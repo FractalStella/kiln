@@ -71,9 +71,11 @@ fn checker(fp: vec2<f32>, a: vec3<f32>, b: vec3<f32>, origin: vec2<f32>) -> vec3
             }
             let k = select(0.6, 1.0, center);
             col = mix(bg, mix(bg, px.rgb, px.a), k);
-            if ((u.flags & 2u) != 0u && u.zoom / u.ppp >= 6.0) {
+            if ((u.flags & 2u) != 0u && u.zoom / u.ppp >= 4.0) {
                 let f = fract(t); let d = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * u.zoom;
-                if (d < 0.5 * u.ppp) { col = mix(col, vec3<f32>(1.0), 0.13); }
+                // Darkens a light picture and lightens a dark one, so the lines show on white as well as on black.
+                let ink = select(vec3<f32>(1.0), vec3<f32>(0.0), dot(col, vec3<f32>(0.299, 0.587, 0.114)) > 0.5);
+                if (d < 0.5 * u.ppp) { col = mix(col, ink, 0.25); }
             }
             if (tiled && abs(dpx) <= 0.5 * u.ppp) { col = vec3<f32>(1.0, 0.416, 0.102); }
         }

@@ -164,6 +164,12 @@ pub struct Paint {
     /// The brush colour and the second colour set to transparent (QA-0045): every tool erases with it. The RGB stays,
     /// so picking the colour again in the wheel brings it back.
     clear: [bool; 2],
+    /// Where the copy of the picture a selection drag began in lies, so it counts as the middle copy (3x3 preview).
+    tile_off: (i32, i32),
+    /// A pen has sent a pressure reading: a press with none yet is the pen touching down, not a mouse click.
+    pen_seen: bool,
+    /// The pointer is over the canvas, so the Back button (pen, mouse, Alt+Left) undoes instead of leaving Paint.
+    back_undoes: bool,
     recent: Vec<[u8; 3]>,
     palette: Vec<[u8; 3]>,
     hex1: String,
@@ -212,7 +218,6 @@ pub struct Paint {
     pen_pressure: bool,
     spring: Option<(Tool, Instant, bool)>,
     dock: u8,
-    edit2: bool,
     /// The colour wheel's shape, and the HSV it shows (kept so the hue holds while a grey is picked).
     wheel: crate::theme::colour_wheel::Shape,
     wheel_hsv: crate::theme::colour_wheel::Hsv,
@@ -419,6 +424,9 @@ impl Paint {
             c1: s.c1,
             c2: s.c2,
             clear: s.clear,
+            tile_off: (0, 0),
+            pen_seen: false,
+            back_undoes: false,
             recent: vec![],
             palette: s.palette,
             hex1: ops::rgb2hex(s.c1),
@@ -462,7 +470,6 @@ impl Paint {
             pen_pressure: true,
             spring: None,
             dock: 0,
-            edit2: false,
             wheel: s.wheel,
             wheel_hsv: crate::theme::colour_wheel::hsv_from_rgb(s.c1),
             shift_held: false,
@@ -679,6 +686,10 @@ impl Paint {
             }
             return;
         }
+        if !doc.stack.list[doc.stack.active].shown && !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
+            self.status = "This layer is hidden: show it to draw on it".into();
+            return;
+        }
         let (a, o) = if button == 2 { (self.paint_colour(2), self.paint_colour(1)) } else { (self.paint_colour(1), self.paint_colour(2)) };
         let tool = self.tool;
         if !matches!(tool, Tool::Select | Tool::Lasso | Tool::Move) {
@@ -741,7 +752,7 @@ impl Paint {
                         let from = mirrored(start, flip, shift, w, h);
                         let (main, other) = ([a[0], a[1], a[2]], [o[0], o[1], o[2]]);
                         let mut stroke = soft::Stroke::new(&eo.brush, from, main, other, t == Tool::Eraser || a[3] == 0, keep, &group);
-                        stroke.dab(&mut doc.buf, from, self.force(), sel);
+                        stroke.dab(&mut doc.buf, from, self.start_force(), sel);
                         if start != at {
                             stroke.move_to(&mut doc.buf, mirrored(at, flip, shift, w, h), self.force(), sel, false);
                         }
@@ -964,6 +975,11 @@ impl Paint {
     }
     fn force(&self) -> f32 {
         if self.pen_pressure { self.pressure.unwrap_or(1.0) } else { 1.0 }
+    }
+    /// The pressure for the first dab of a stroke. A pen's press arrives before its first reading: drawing that dab at
+    /// full size left a stray dot at the start of the line (QA-0077), so it starts light instead.
+    fn start_force(&self) -> f32 {
+        if self.pen_pressure && self.pen_seen && self.pressure.is_none() { 0.0 } else { self.force() }
     }
     fn after_history(&mut self, doc: &Doc) {
         self.sel = self.sel.map(|s| s.clip(doc.buf.w, doc.buf.h)).filter(|s| !s.is_empty());

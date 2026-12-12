@@ -12,10 +12,16 @@ impl Paint {
                 }
             }
             ui.add_space(12.0);
-            let (r, resp) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::click());
-            let p = ui.painter();
+            let (r, _) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::hover());
             let back = ERect::from_min_size(r.min + vec2(13.0, 13.0), vec2(22.0, 22.0));
             let front = ERect::from_min_size(r.min + vec2(1.0, 1.0), vec2(22.0, 22.0));
+            // The second colour swaps in without opening the picker (QA-0089); the front square opens it.
+            let swap_hit = ui.interact(back, ui.scope_id().with("second_colour"), Sense::click());
+            let resp = ui.interact(front, ui.scope_id().with("brush_colour"), Sense::click());
+            if swap_hit.on_hover_text("Second colour (right mouse). Click to swap it with the brush colour").clicked() {
+                self.swap_colors();
+            }
+            let p = ui.painter();
             colour_panel::swatch(p, back, self.c2, self.clear[1]);
             p.rect_stroke(back, 3.0, EStroke::new(1.0, crate::theme::BORDER), egui::StrokeKind::Outside);
             colour_panel::swatch(p, front, self.c1, self.clear[0]);
@@ -43,22 +49,21 @@ impl Paint {
     pub(super) fn colour_popover(&mut self, ui: &mut egui::Ui) {
         ui.set_min_width(250.0);
         ui.horizontal(|ui| {
-            crate::theme::segmented(ui, &mut self.edit2, &[(false, "Brush colour", "Left mouse"), (true, "Second colour", "Right mouse")]);
             if crate::theme::icon_btn(ui, "switch", "Swap the brush colour and the second colour (X)").clicked() {
                 self.swap_colors();
             }
             self.clear_button(ui);
         });
         ui.add_space(4.0);
-        let n = if self.edit2 { 2 } else { 1 };
-        let cur = if self.edit2 { self.c2 } else { self.c1 };
+        let n = 1;
+        let cur = self.c1;
         let mut c = c32(cur);
         if egui::color_picker::color_picker_color32(ui, &mut c, egui::color_picker::Alpha::Opaque) {
             self.set_color(n, [c.r(), c.g(), c.b()]);
         }
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("Hex").color(crate::theme::TEXT_SECONDARY));
-            let hex = if self.edit2 { &mut self.hex2 } else { &mut self.hex1 };
+            let hex = &mut self.hex1;
             let r = ui.add(egui::TextEdit::singleline(hex).desired_width(80.0));
             if r.lost_focus() {
                 let h = hex.clone();
@@ -280,7 +285,12 @@ impl Paint {
                 ui.separator();
                 self.edit_menu(ui, d);
                 self.import_menu(ui);
-                crate::forge_ui::toggle(ui, &mut self.opts.grid, "Grid", "Pixel grid (H)");
+                crate::forge_ui::toggle(
+                    ui,
+                    &mut self.opts.grid,
+                    "Grid",
+                    "Pixel grid (H). It shows once the picture is zoomed in to 4x or more",
+                );
                 if crate::forge_ui::toggle(ui, &mut self.opts.tile, "Tile 3×3", "See the canvas repeated, to check seams (T)") {
                     self.fit_pending = true;
                 }

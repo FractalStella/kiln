@@ -714,7 +714,7 @@ impl eframe::App for Shell {
                     self.save_project(ctx, false);
                 }
             }
-            if self.module.is_some() && take_key(ctx, egui::Modifiers::ALT, egui::Key::ArrowLeft) {
+            if self.module.is_some() && !crate::modules::back_is_undo(ctx) && take_key(ctx, egui::Modifiers::ALT, egui::Key::ArrowLeft) {
                 self.switch_to(None);
             }
             if let Some(m) = self.module {
