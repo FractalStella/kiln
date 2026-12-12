@@ -49,7 +49,9 @@ impl Paint {
                 ui.close();
             }
             if crate::theme::menu_item(ui, "Copy canvas to clipboard  Ctrl+Shift+C")
-                .on_hover_text("Copy the picture as all visible layers show it (only the selected area if there is one), to paste in another program")
+                .on_hover_text(
+                    "Copy the picture as all visible layers show it (only the selected area if there is one), to paste in another program",
+                )
                 .clicked()
             {
                 self.copy_canvas(d);
