@@ -7,3 +7,6 @@ Module-scope exceptions (docs/design.md, "Two scopes"):
 - A selection started in any copy of the 3x3 preview belongs to the middle copy; hidden layers take no paint.
 
 Keys (QA-0119): every key except the fixed ones (Ctrl+Z/Y, Ctrl+C/X/V, Esc, Backspace) is an action in `tabs/paint/actions.rs`; the user changes them in More > Keyboard shortcuts (`ui/shortcuts_window.rs`, saved by `ui/keymap.rs`). Tooltips and menu labels must read keys through `actions::tip/keys/menu_label`, never hard-code them.
+
+Canvas tabs (QA-0121, `tabs/paint/canvas_tabs.rs`): every canvas you open is a tab in a strip under the top bar (`Paint::open`, saved in state.json). Closing a tab only puts the canvas away; Delete canvas is in More. Next/Previous canvas are actions (Ctrl+PageDown / Ctrl+PageUp). The Canvases list (doc picker) still shows every canvas of the project.
+Reference images (QA-0121, `references.rs`): pictures floating over the canvas area, one list per canvas, never part of the picture. Saved as `refs/<canvas>_<n>.img` (the imported file's bytes) with their place and width in state.json. Click one to pick a colour.

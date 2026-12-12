@@ -56,7 +56,7 @@ impl Paint {
         };
         crate::theme::icon_menu(ui, "assets", &tip, |ui| {
             if crate::theme::menu_item(ui, "Add reference image…")
-                .on_hover_text("A picture to look at while you paint. It floats over the canvas and is not part of it")
+                .on_hover_text("A picture to look at while you paint, not part of the canvas")
                 .clicked()
             {
                 crate::ui::files::pick(PICK_KEY, || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS));
@@ -104,7 +104,6 @@ impl Paint {
         let area = self.canvas_rect;
         let mut gone = None;
         let mut picked = None;
-        let mut top = None;
         for (k, r) in list.iter_mut().enumerate() {
             let max_pos = (area.size() - vec2(40.0, HEAD_H + 20.0)).max(vec2(0.0, 0.0));
             let pos = vec2(r.meta.pos[0].clamp(0.0, max_pos.x), r.meta.pos[1].clamp(0.0, max_pos.y));
@@ -117,7 +116,7 @@ impl Paint {
                 .id();
             let (w, ih) = (r.meta.width, r.height());
             let id = egui::Id::unique(("paint_ref", cur, k));
-            let resp = egui::Area::new(id).order(egui::Order::Middle).fixed_pos(area.min + pos).constrain_to(area).show(ctx, |ui| {
+            egui::Area::new(id).order(egui::Order::Middle).fixed_pos(area.min + pos).constrain_to(area).show(ctx, |ui| {
                 crate::theme::card().outer_margin(egui::Margin::ZERO).inner_margin(egui::Margin::same(4)).show(ui, |ui| {
                     ui.spacing_mut().item_spacing = vec2(0.0, 4.0);
                     let (head, hresp) = ui.allocate_exact_size(vec2(w, HEAD_H), Sense::drag());
@@ -173,15 +172,9 @@ impl Paint {
                     }
                 });
             });
-            if resp.response.clicked() || resp.response.dragged() {
-                top = Some(k);
-            }
         }
         if let Some(k) = gone {
             list.remove(k);
-        } else if let Some(k) = top.filter(|k| *k + 1 < list.len()) {
-            let r = list.remove(k);
-            list.push(r);
         }
         if !list.is_empty() {
             self.refs.insert(cur, list);
