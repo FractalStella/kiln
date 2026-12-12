@@ -338,7 +338,7 @@ impl Shell {
                 }
                 ui.add_space(theme::SPACE_S);
                 ui.horizontal(|ui| {
-                    ui.add_enabled_ui(!busy && !fetching, |ui| {
+                    theme::enabled_group(ui, !busy && !fetching, "Wait for the backup or download to finish", |ui| {
                         let without = if older { "Update without a backup" } else { "Use it here without a backup" };
                         keep |= link(ui, "warning", theme::WARNING, without)
                             .on_hover_text(format!("Faster, but there is no going back to {pinned}"))
@@ -346,7 +346,7 @@ impl Shell {
                     });
                     get_old = link(ui, "search", blue, "All Kiln versions").on_hover_text("Opens the Kiln download page").clicked();
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.add_enabled_ui(!busy, |ui| {
+                        theme::enabled_group(ui, !busy, "Wait for the backup to finish", |ui| {
                             leave |= link(ui, "left", theme::TEXT_MUTED, "Back to projects").clicked();
                         });
                     });

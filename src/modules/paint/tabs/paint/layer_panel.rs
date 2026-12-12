@@ -42,20 +42,18 @@ const MENU_MERGE_SELECTED: u8 = 2;
 /// waits for them.
 fn row_menu(resp: &egui::Response, uid: u32, k: usize, layers: usize, marked: usize, out: &mut Option<(u8, u32, usize)>) {
     resp.context_menu(|ui| {
-        if ui.add_enabled_ui(k > 0, |ui| crate::theme::btn(ui, "Merge down")).inner.clicked() {
+        if crate::theme::btn_if(ui, k > 0, "Merge down").on_disabled_hover_text("Nothing to merge into below this layer").clicked() {
             *out = Some((MENU_MERGE_DOWN, uid, k));
             ui.close();
         }
-        if ui
-            .add_enabled_ui(marked > 0, |ui| crate::theme::btn(ui, "Merge selected"))
-            .inner
+        if crate::theme::btn_if(ui, marked > 0, "Merge selected")
             .on_disabled_hover_text("Ctrl+click layers to select them")
             .clicked()
         {
             *out = Some((MENU_MERGE_SELECTED, uid, k));
             ui.close();
         }
-        if ui.add_enabled_ui(layers > 1, |ui| crate::theme::btn(ui, "Merge visible")).inner.clicked() {
+        if crate::theme::btn_if(ui, layers > 1, "Merge visible").on_disabled_hover_text("Only one layer: nothing to merge").clicked() {
             *out = Some((MENU_MERGE_VISIBLE, uid, k));
             ui.close();
         }

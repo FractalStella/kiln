@@ -64,18 +64,18 @@ fn source_rows(ui: &mut egui::Ui, v: &mut Vals, table: &[(&str, &str, &str, &str
     for &(id, label, glyph, tip, first_min) in table.iter().filter(|t| ids.contains(&t.0)) {
         let has = find(id).is_some_and(|s| s.apps & app != 0);
         let mixing = id != "wet_dyn" || v.on("mix_on");
-        ui.add_enabled_ui(has && mixing, |ui| {
+        let why = if !has {
+            format!("{label}: the app this brush draws like has no {what} for it")
+        } else if !mixing {
+            format!("{label}: turn on Color mixing in Brush settings first")
+        } else {
+            let what = if src == TILT { "Tilt" } else { "Pressure" };
+            format!("{what} changes {}: {tip}", label.to_lowercase())
+        };
+        crate::theme::enabled_group(ui, has && mixing, &why, |ui| {
             ui.horizontal(|ui| {
                 let mut d = v.dynm(id);
                 let mut on = d.src & src != 0;
-                let why = if !has {
-                    format!("{label}: the app this brush draws like has no {what} for it")
-                } else if !mixing {
-                    format!("{label}: turn on Color mixing in Brush settings first")
-                } else {
-                    let what = if src == TILT { "Tilt" } else { "Pressure" };
-                    format!("{what} changes {}: {tip}", label.to_lowercase())
-                };
                 if crate::theme::icon_toggle(ui, &mut on, glyph, &why).changed() {
                     set_source(v, id, src, on, first_min);
                     d = v.dynm(id);
