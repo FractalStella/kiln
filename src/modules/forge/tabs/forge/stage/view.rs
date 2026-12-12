@@ -424,6 +424,7 @@ impl Engine {
                     (f.w, f.h)
                 };
                 self.fps.1 += 1;
+                self.xf.x.cam2_frame = self.xf.x.cam2_applied;
                 if let Some(sent) = self.xf.x.cam_sent.take() {
                     self.xf.x.latency_ms = sent.elapsed().as_secs_f32() * 1000.0;
                 }
@@ -489,9 +490,19 @@ impl Engine {
         let k = sc / ppp;
         self.xf.x.view_rects = (resp.rect, img);
         let quad: bool = self.xf.nav.quad && scene3;
-        painter.image(
+        // The engine's picture arrives a few frames after the camera moved, so while panning or zooming in 2D it
+        // trailed the mouse like a damped spring (QA-0132). It is moved by the camera change it has not drawn yet.
+        let shown: Rect = match self.xf.x.cam2_frame {
+            Some(drawn) if !scene3 && !split && !resizing && !self.playing && drawn != self.cam2 && drawn[0] > 0.0 => {
+                let s = self.cam2[0] / drawn[0];
+                let shift = vec2(self.cam2[1] - drawn[1] * s, self.cam2[2] - drawn[2] * s) * k;
+                Rect::from_min_size(img.min + shift, img.size() * s)
+            }
+            _ => img,
+        };
+        painter.with_clip_rect(img.intersect(painter.clip_rect())).image(
             texture_id,
-            img,
+            shown,
             Rect::from_min_max(
                 pos2(0.0, 0.0),
                 pos2(

@@ -2,7 +2,7 @@
 # X.Y.Z-beta.N does on Bliss. Only on request ("Build", "deploy a new beta version"): Actions, beta, Run workflow on
 # release, or from a Claude thread (docs/releasing.md). Never on a merge.
 # Version: Cargo.toml's version + "-beta.N", one more than any beta of it on the site or in the tags.
-# A pull request that changes this pipeline runs it as a dry run: everything but the upload, the tag and Ember.
+# Dry run (the dry_run input): everything but the upload, the tag and Ember. Never runs on its own (owner, 2026-12-12).
 # Secrets live only in the `beta` environment (release branch only): SITE_SSH_KEY, SITE_SSH, SITE_KNOWN_HOSTS,
 # EMBER_TOKEN. Nothing a pull request starts can read them.
 name: beta
@@ -26,15 +26,6 @@ on:
         description: Dry run (build and test, upload nothing)
         type: boolean
         default: false
-  pull_request:
-    branches: [release]
-    paths:
-      - .github/workflows/beta.yml
-      - tools/preview_manifest.py
-      - tools/preview_deploy.sh
-      - tools/ember_notify.py
-      - tools/build_windows.sh
-      - tools/build_engine*.sh
 permissions:
   contents: read
 concurrency:
@@ -203,41 +194,6 @@ jobs:
           path: out/
           retention-days: 7
 
-  engine-linux:
-    needs: prepare
-    if: needs.prepare.outputs.engine == 'yes'
-    runs-on: ubuntu-latest
-    timeout-minutes: 240
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: System libraries
-        run: (sudo apt-get update -qq || echo "::warning::apt update had errors") && sudo apt-get install -y -qq $KILN_LIBS $GODOT_LIBS
-      - name: Rust (the engine build draws Kiln's logo into Godot with Kiln itself)
-        run: rustup toolchain install stable --profile minimal && rustup default stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          key: engine
-          save-if: ${{ github.ref == 'refs/heads/release' }}
-      - name: Godot docs (the build script reads them)
-        run: tools/fetch_godot_docs.sh
-      - name: Every crate (build/credits.rs runs cargo metadata offline)
-        run: cargo fetch --locked
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.scons-cache
-          key: scons-linux-${{ hashFiles('godot/patches/**') }}
-          restore-keys: scons-linux-
-      # Clang, as the Windows engine: with the runner's GCC 13 the editor fails to link (embree, in module_raycast).
-      - name: Build the Linux engine
-        run: SCONS_ARGS="use_llvm=yes cache_path=$HOME/.scons-cache cache_limit=2" GODOT_SRC="$RUNNER_TEMP/godot" tools/build_engine_linux.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: engine-linux
-          path: dist/kiln-engine-linux-x86_64.tar.gz
-          retention-days: 7
-
   engine-windows:
     needs: prepare
     if: needs.prepare.outputs.engine == 'yes' && needs.prepare.outputs.linux_only != 'true'
@@ -280,78 +236,16 @@ jobs:
           path: dist/kiln-engine-windows-x86_64.tar.gz
           retention-days: 7
 
-  # Every test (tools/test.sh all), next to the builds. Engine tests use this beta's engine when it was rebuilt,
-  # else the one a beta's Kiln downloads: the newest test build's, then the newest kiln-releases release's.
+  # The Linux engine, its debug template and the C# engine built on GitHub, and every test against them
+  # (.github/workflows/engine_tests.yml, shared with tests.yml).
   test:
-    needs: [prepare, engine-linux]
-    if: >-
-      !cancelled()
-      && needs.prepare.result == 'success'
-      && (needs.engine-linux.result == 'success' || (needs.engine-linux.result == 'skipped' && needs.prepare.outputs.engine != 'yes'))
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: System libraries
-        run: (sudo apt-get update -qq || echo "::warning::apt update had errors") && sudo apt-get install -y -qq $KILN_LIBS mesa-vulkan-drivers python3-pil
-      - name: Rust
-        run: rustup toolchain install stable --profile minimal && rustup default stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          key: tests
-          save-if: ${{ github.ref == 'refs/heads/release' }}
-      - name: Godot docs (the build script reads them)
-        run: tools/fetch_godot_docs.sh
-      - name: Every crate (build/credits.rs runs cargo metadata offline)
-        run: cargo fetch --locked
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: meta
-          path: meta
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.prepare.outputs.engine == 'yes'
-        with:
-          name: engine-linux
-          path: engine-new
-      - name: Patched engine
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/engine"
-          if [ -f engine-new/kiln-engine-linux-x86_64.tar.gz ]; then
-            tar -xzf engine-new/kiln-engine-linux-x86_64.tar.gz -C "$RUNNER_TEMP/engine"
-          else
-            read -r url sum < <(python3 tools/preview_manifest.py asset meta/old.json kiln-engine-linux-x86_64.tar.gz) || url=""
-            if [ -z "$url" ]; then
-              url=$(gh api 'repos/FractalStella/kiln-releases/releases?per_page=12' --jq '[.[].assets[] | select(.name == "kiln-engine-linux-x86_64.tar.gz")][0].browser_download_url')
-              sum=""
-            fi
-            echo "Engine: $url"
-            curl -fsSL -o engine.tar.gz "$url"
-            [ -z "$sum" ] || echo "$sum  engine.tar.gz" | sha256sum -c -
-            tar -xzf engine.tar.gz -C "$RUNNER_TEMP/engine"
-          fi
-          bin=$(find "$RUNNER_TEMP/engine" -name kiln-godot -type f | head -1)
-          chmod +x "$bin"
-          echo "KILN_GODOT=$bin" >> "$GITHUB_ENV"
-      - name: Every test
-        run: KILN_TEST_JOBS=2 tools/test.sh all
-      - name: Why the tests failed
-        if: failure()
-        run: |
-          for f in target/test-logs/*.log; do echo "== $f"; tail -n 40 "$f"; done
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
-        with:
-          name: test-logs
-          path: target/test-logs/
-          retention-days: 7
+    needs: prepare
+    uses: ./.github/workflows/engine_tests.yml
+    with:
+      group: all
 
   deploy:
-    needs: [prepare, linux, windows, engine-linux, engine-windows, test]
+    needs: [prepare, linux, windows, engine-windows, test]
     if: >-
       !cancelled()
       && github.ref == 'refs/heads/release'
@@ -359,7 +253,6 @@ jobs:
       && needs.linux.result == 'success'
       && needs.test.result == 'success'
       && (needs.windows.result == 'success' || needs.prepare.outputs.linux_only == 'true')
-      && (needs.engine-linux.result == 'success' || needs.prepare.outputs.engine != 'yes')
       && (needs.engine-windows.result == 'success' || needs.prepare.outputs.engine != 'yes' || needs.prepare.outputs.linux_only == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -368,16 +261,19 @@ jobs:
       contents: write
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
+      ENGINE: ${{ needs.prepare.outputs.engine }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: art
+          pattern: "{meta,linux,windows,engine-linux,engine-windows}"
       - name: Files and checksums
         run: |
           set -euo pipefail
           out="out/$VERSION"; mkdir -p "$out"
-          for d in linux windows engine-linux engine-windows; do [ -d "art/$d" ] && cp "art/$d"/* "$out/"; done
+          dirs="linux windows"; [ "$ENGINE" = yes ] && dirs="$dirs engine-linux engine-windows"
+          for d in $dirs; do [ -d "art/$d" ] && cp "art/$d"/* "$out/"; done
           files=$(cd "$out" && ls)
           for f in kiln-linux-x86_64 kiln-blender-scripts.zip; do [ -s "$out/$f" ] || { echo "::error::Missing: $f"; exit 1; }; done
           (cd "$out" && sha256sum $files > SHA256SUMS.txt)

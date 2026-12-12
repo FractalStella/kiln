@@ -1,6 +1,13 @@
 //! Paint's tool column, document picker, gallery, top bar and palettes.
 use super::*;
 
+/// The canvas list: cards per row, card size, the gap between cards, the scrollbar's room and the list's tallest height.
+const GALLERY_COLS: f32 = 5.0;
+const GALLERY_CARD: egui::Vec2 = vec2(86.0, 104.0);
+const GALLERY_GAP: f32 = 6.0;
+const GALLERY_SCROLLBAR: f32 = 12.0;
+const GALLERY_MAX_H: f32 = 560.0;
+
 impl Paint {
     pub(super) fn tool_column(&mut self, ui: &mut egui::Ui) {
         ui.vertical_centered(|ui| {
@@ -18,7 +25,11 @@ impl Paint {
             // The second colour swaps in without opening the picker (QA-0089); the front square opens it.
             let swap_hit = ui.interact(back, ui.scope_id().with("second_colour"), Sense::click());
             let resp = ui.interact(front, ui.scope_id().with("brush_colour"), Sense::click());
-            if swap_hit.on_hover_text(colour_panel::SECOND_COLOUR_TIP).clicked() {
+            if crate::theme::steady_tip(swap_hit, |ui| {
+                ui.label(colour_panel::SECOND_COLOUR_TIP);
+            })
+            .clicked()
+            {
                 self.swap_colors();
             }
             let p = ui.painter();
@@ -31,7 +42,9 @@ impl Paint {
                 EStroke::new(1.5, if resp.hovered() { crate::theme::ACCENT } else { crate::theme::BACKGROUND }),
                 egui::StrokeKind::Outside,
             );
-            let resp = resp.on_hover_text("Colours: primary (left mouse) and secondary (right mouse). Click to pick colours");
+            let resp = crate::theme::steady_tip(resp, |ui| {
+                ui.label("Colours: primary (left mouse) and secondary (right mouse). Click to pick colours");
+            });
             egui::Popup::menu(&resp)
                 .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                 .align(egui::RectAlign::RIGHT_START)
@@ -128,7 +141,7 @@ impl Paint {
         egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| self.gallery(ui, cx, doc));
     }
     pub(super) fn gallery(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
-        ui.set_width(372.0);
+        ui.set_width(GALLERY_COLS * (GALLERY_CARD.x + GALLERY_GAP) + GALLERY_SCROLLBAR);
         ui.horizontal(|ui| {
             ui.label(
                 egui::RichText::new("Canvases")
@@ -140,10 +153,13 @@ impl Paint {
         ui.add_space(4.0);
         let list: Vec<(u32, String, u32, u32)> = cx.shared.textures.iter().map(|t| (t.id, t.name.clone(), t.w, t.h)).collect();
         let mut act: Option<(&'static str, u32)> = None;
-        egui::ScrollArea::vertical().max_height(430.0).show(ui, |ui| {
+        // The list opens tall enough for every card up to its cap, instead of one row with a scrollbar (QA-0120).
+        let rows = (list.len() + 2).div_ceil(GALLERY_COLS as usize) as f32;
+        let tall = (rows * (GALLERY_CARD.y + GALLERY_GAP)).min(GALLERY_MAX_H);
+        egui::ScrollArea::vertical().max_height(GALLERY_MAX_H).min_scrolled_height(tall).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-                let cs = vec2(86.0, 104.0);
+                ui.spacing_mut().item_spacing = vec2(GALLERY_GAP, GALLERY_GAP);
+                let cs = GALLERY_CARD;
                 for (k, (g, l, tip)) in [
                     ("plus", "New", "A blank canvas"),
                     ("import", "Import", "A picture as a new canvas or into this one. Dropping an image on the window works too"),

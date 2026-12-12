@@ -35,3 +35,14 @@ fn gifs_open_with_their_see_through_colour() {
     assert_eq!(back.get_pixel(0, 1).0, [0, 0, 255, 255]);
     assert!(load(b"GIF89a\x01\x00").is_err());
 }
+
+#[test]
+fn an_svg_previews_at_the_asked_size() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("icon.svg");
+    std::fs::write(&path, "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 20'><rect width='40' height='20' fill='red'/></svg>")
+        .unwrap();
+    let picture = open_preview(&path, 64).unwrap();
+    assert_eq!((picture.width(), picture.height()), (64, 32));
+    assert_eq!(picture.to_rgba8().get_pixel(10, 10).0, [255, 0, 0, 255]);
+}

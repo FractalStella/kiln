@@ -31,10 +31,12 @@ struct State {
     polling: Option<mpsc::Receiver<anyhow::Result<remote::Poll>>>,
     starting: Option<mpsc::Receiver<anyhow::Result<remote::Device>>>,
     other_ways: bool,
+    then: Vec<&'static str>,
 }
 
 static OPEN: Mutex<Option<State>> = Mutex::new(None);
 static SIGNED_IN: AtomicU64 = AtomicU64::new(0);
+static READY: Mutex<Vec<&'static str>> = Mutex::new(vec![]);
 
 pub fn generation() -> u64 {
     SIGNED_IN.load(Ordering::Relaxed)
@@ -63,6 +65,26 @@ pub fn ask(why: &str) {
     if let Ok(mut open) = OPEN.lock() {
         open.get_or_insert_with(State::default).why = why.to_string();
     }
+}
+/// `ask`, and once the user is signed in `ready(then)` answers true once, so the button that asked carries on by itself.
+pub fn ask_then(why: &str, then: &'static str) {
+    if let Ok(mut ready) = READY.lock() {
+        ready.clear();
+    }
+    if let Ok(mut open) = OPEN.lock() {
+        let state = open.get_or_insert_with(State::default);
+        state.why = why.to_string();
+        if !state.then.contains(&then) {
+            state.then.push(then);
+        }
+    }
+}
+/// Whether a sign-in asked for with `ask_then(_, then)` has just finished; true only once.
+pub fn ready(then: &str) -> bool {
+    let Ok(mut ready) = READY.lock() else { return false };
+    let Some(i) = ready.iter().position(|t| *t == then) else { return false };
+    ready.remove(i);
+    true
 }
 pub fn ask_if_auth(message: &str) -> bool {
     let auth = is_auth_error(message);
@@ -109,7 +131,14 @@ pub fn window(ctx: &egui::Context) {
                 cfg.login = name.clone();
                 net::save(&cfg);
                 SIGNED_IN.fetch_add(1, Ordering::Relaxed);
-                notify(Level::Success, format!("Signed in to GitHub as {name}. Try that again"));
+                if state.then.is_empty() {
+                    notify(Level::Success, format!("Signed in to GitHub as {name}. Try that again"));
+                } else {
+                    notify(Level::Success, format!("Signed in to GitHub as {name}"));
+                    if let Ok(mut ready) = READY.lock() {
+                        ready.append(&mut state.then);
+                    }
+                }
                 close = true;
             }
             Err(e) => state.problem = format!("{e:#}"),

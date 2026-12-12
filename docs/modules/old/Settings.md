@@ -11,3 +11,4 @@
 - Storage (`customize/storage.rs`): what you imported and the space it takes (`shelves`, `measure`, `size_of`, `human`). The examples card was removed 2026-12-05 (examples are built on the fly).
 - Built-in wallpapers live in `wallpaper::BUILTIN` (assets/backgrounds/*.jpg, 2560x1440). Pictures listed in `wallpaper::ADULT` only show with Customize > "Show adult backgrounds" (off by default, `Config::show_adult`): they are left out of `choices()`, `builtin_texture` refuses them, and `Config::drop_adult` resets an earlier pick to the default. To add one, put it in BUILTIN and list its id in ADULT.
 - 2026-12-10 QA-0017: Strength sliders (built-in and own pictures) are 0..1, 0 draws nothing, alpha capped (wallpaper::picture_alpha); field builtin_strength.
+- 2026-12-12 QA-0095: a second adult background, "Ember by SweaterWeather" (ember_sweaterweather_nsfw.jpg, in `wallpaper::ADULT`). QA-0127: Paint shows the built-in background by default (`Config::show_paint_once`).

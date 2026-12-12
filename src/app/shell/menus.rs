@@ -188,7 +188,8 @@ impl Shell {
                     egui::TextEdit::singleline(&mut pal.query).hint_text("Find a workspace, file or command").desired_width(f32::INFINITY),
                 );
                 r.request_focus();
-                if r.changed() {
+                let typed = r.changed();
+                if typed {
                     pal.sel = 0;
                 }
                 ui.separator();
@@ -215,7 +216,7 @@ impl Shell {
                             ui.horizontal(|ui| {
                                 let w = ui.available_width();
                                 let resp = ui.add_sized([w - 80.0, 26.0], egui::Button::selectable(i == pal.sel, c.0.as_str()));
-                                if i == pal.sel {
+                                if i == pal.sel && (down || up || typed) {
                                     resp.scroll_to_me(None);
                                 }
                                 if resp.clicked() {

@@ -24,7 +24,7 @@ pub const SLOTS: [(&str, &str); 10] = [
     ("engine_story", "Engine story pages (Content package)"),
     ("loading", "Boot screen while a game loads"),
 ];
-pub const BUILTIN: [(&str, &str, &[u8]); 11] = [
+pub const BUILTIN: [(&str, &str, &[u8]); 12] = [
     ("forge_smith", "Ember by Fractal", include_bytes!("../../assets/backgrounds/forge_smith.jpg")),
     ("ember_pauline", "Ember by MissPauline", include_bytes!("../../assets/backgrounds/ember_pauline.jpg")),
     ("ember_sweaterweather", "Ember by SweaterWeather", include_bytes!("../../assets/backgrounds/ember_sweaterweather.jpg")),
@@ -34,12 +34,13 @@ pub const BUILTIN: [(&str, &str, &[u8]); 11] = [
     ("ember_nehneh_chibi", "Ember by NehNeh", include_bytes!("../../assets/backgrounds/ember_nehneh_chibi.jpg")),
     ("ember_nehneh_goggles", "Ember by NehNeh", include_bytes!("../../assets/backgrounds/ember_nehneh_goggles.jpg")),
     ("ember_nehneh_nsfw", "Ember by NehNeh", include_bytes!("../../assets/backgrounds/ember_nehneh_nsfw.jpg")),
+    ("ember_sweaterweather_nsfw", "Ember by SweaterWeather", include_bytes!("../../assets/backgrounds/ember_sweaterweather_nsfw.jpg")),
     ("ember_glow", "Ember glow", &[]),
     ("deep_slate", "Deep slate", &[]),
 ];
 
 // Backgrounds only shown when "Show adult backgrounds" is on. To add one, put it in BUILTIN and list its id here.
-pub const ADULT: [&str; 1] = ["ember_nehneh_nsfw"];
+pub const ADULT: [&str; 2] = ["ember_nehneh_nsfw", "ember_sweaterweather_nsfw"];
 pub fn is_adult(id: &str) -> bool {
     ADULT.contains(&id)
 }
@@ -277,8 +278,27 @@ pub struct Config {
     pub builtin_by: std::collections::BTreeMap<String, String>,
     #[serde(default)]
     pub show_adult: bool,
+    /// Set once Paint has been taken out of the "art" group's off switch (QA-0079, QA-0127), so a later choice stays.
+    #[serde(default)]
+    pub paint_shown: bool,
 }
 impl Config {
+    // Paint shows the background by default (QA-0127). The other art modules stay off, one by one, as before.
+    pub fn show_paint_once(&mut self) {
+        if self.paint_shown {
+            return;
+        }
+        self.paint_shown = true;
+        if !self.builtin_off.iter().any(|g| g == "art") {
+            return;
+        }
+        self.builtin_off.retain(|g| g != "art" && g != "paint");
+        for m in crate::suite::MODULES.iter().filter(|m| m.group == "art" && m.id != "paint") {
+            if !self.builtin_off.iter().any(|g| g == m.id) {
+                self.builtin_off.push(m.id.to_string());
+            }
+        }
+    }
     // With adult backgrounds off, a pick made earlier falls back to the default background and the pool forgets them.
     pub fn drop_adult(&mut self) {
         if self.show_adult {
@@ -326,6 +346,7 @@ impl Default for Config {
             builtin_views: false,
             builtin_by: Default::default(),
             show_adult: false,
+            paint_shown: false,
             builtin_random: false,
             builtin_pool: vec![],
             pattern: first_pattern(),
@@ -352,6 +373,7 @@ pub fn config() -> Config {
             .unwrap_or_default();
         let mut loaded: Config = loaded;
         loaded.drop_adult();
+        loaded.show_paint_once();
         *guard = Some(loaded);
     }
     guard.clone().unwrap_or_default()

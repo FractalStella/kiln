@@ -47,6 +47,7 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | ttf-parser | 0.25 | MIT/Apache-2.0 | font file reader | reads fonts (3D text, Vector letters) |
 | ureq | 3.5 | MIT/Apache-2.0 | HTTP client | HTTP: downloads, GitHub API, updates |
 | vt100 | 0.18 | MIT | terminal screen parser | reads the terminal's screen for the Code module |
+| windows-sys | 0.61 (Windows only) | MIT/Apache-2.0 | Microsoft's raw bindings to the Windows API | Kiln's window hears Windows shutting down and stops its engines first (platform/session_end.rs, QA-0134); already in the build through winit |
 | windows-native-keyring-store | 1 (Windows only) | MIT/Apache-2.0 | Windows Credential Manager store for keyring-core | the password store on Windows |
 | wayland-backend | 0.3 (Linux only) | MIT | Wayland connection backend | shares winit's libwayland connection (client_system) for tablet input |
 | wayland-client | 0.31 (Linux only) | MIT | Wayland client library | reads tablet pens on Wayland (platform/tablet.rs); winit 0.30 has no tablet events |
@@ -111,12 +112,17 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 
 ### Used only by CI (GitHub Actions on GitHub's machines, never shipped with Kiln)
 
+PulseAudio, Mesa EGL and the .NET SDK in beta.yml's test jobs: approved by the owner 2026-12-12.
+
 | Program | Licence | What it is | Used by |
 |---|---|---|---|
 | actions/checkout, actions/cache, actions/upload-artifact, actions/download-artifact | MIT | GitHub's own workflow steps | every workflow; beta.yml pins them by commit |
 | Swatinem/rust-cache | LGPL-3.0 (runs on the CI machine only) | caches Rust dependencies between runs | every workflow |
 | dtolnay/rust-toolchain | MIT/Apache-2.0 | installs Rust | check.yml, tests.yml, release.yml (beta.yml calls rustup itself) |
 | llvm-mingw 20261117 (from its GitHub release, SHA256 checked) | as below | Windows cross-compiler | beta.yml |
+| PulseAudio (Ubuntu package) | LGPL-2.1 (separate program, not part of Kiln) | a sound server with no sound card, so games the engine tests start find an audio device | beta.yml test job |
+| Mesa EGL and drivers (libegl1, libgl1-mesa-dri, mesa-vulkan-drivers; Ubuntu packages) | MIT | off-screen OpenGL and Vulkan without a GPU | beta.yml test job |
+| .NET SDK 10.0.404 (from Microsoft, SHA512 checked) | MIT | builds the C# engine's assemblies for the C# engine test | beta.yml csharp-linux job |
 | rsync, rrsync (on the site's server) | GPL-3.0 (separate programs, not part of Kiln) | file upload, limited to the site folder | tools/preview_deploy.sh |
 
 ### Used only to build a release (tools/release.sh on the maintainer's computer, never shipped with Kiln)

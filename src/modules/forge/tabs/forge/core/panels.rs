@@ -1193,6 +1193,8 @@ impl Engine {
             }
             let _ = er_resp;
             right -= 20.0;
+        } else if n["v"].as_bool().is_some() {
+            right -= 20.0;
         }
         let locked: bool = n["l"].as_bool() == Some(true);
         if (locked || resp.hovered()) && path != "." {
@@ -1202,6 +1204,8 @@ impl Engine {
             if lr_resp.on_hover_text(if locked { "Locked: click to unlock" } else { "Lock it so it cannot be picked" }).clicked() {
                 acts.push(Act::Call("lock", json!([path.clone(), !locked]), Rk::Mut));
             }
+            right -= 20.0;
+        } else if path != "." {
             right -= 20.0;
         }
         if let Some(w) = n["w"].as_array().filter(|w| !w.is_empty()) {

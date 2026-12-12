@@ -83,7 +83,6 @@ impl Paint {
     pub(super) fn canvas_ui(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) -> Option<usize> {
         let rect = ui.available_rect_before_wrap();
         self.canvas_rect = rect;
-        crate::wallpaper::exclude(rect);
         let resp = ui.allocate_rect(rect, Sense::click_and_drag());
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, crate::theme::BACKGROUND);
@@ -207,6 +206,10 @@ impl Paint {
         }
         let ppp = ctx.pixels_per_point();
         let o = rect.min + self.pan;
+        // Only the canvas itself keeps its true colours; Kiln's background shows faintly around it (QA-0127).
+        let page = vec2(d.buf.w as f32, d.buf.h as f32) * self.zoom;
+        let around = if self.opts.tile { page } else { vec2(0.0, 0.0) };
+        crate::wallpaper::exclude(ERect::from_min_size(o - around, page + around * 2.0).intersect(rect));
         let sel = self.sel.unwrap_or(d.buf.full());
         let mut flags = if self.srgb_target { canvas::F_SRGB } else { 0 };
         if self.opts.tile {

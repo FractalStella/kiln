@@ -115,7 +115,7 @@ impl Paint {
             self.brushes_mine.armed = None;
         }
         if let Some(b) = pick {
-            self.opts.brush = b;
+            self.pick_brush(b);
             self.tool = Tool::Brush;
         }
         if let Some(k) = forget
@@ -153,6 +153,7 @@ impl Paint {
                 }
                 self.brush_name.clear();
                 self.brush_error = library::save(&b).err().map(|e| format!("Could not save the brush: {e:#}"));
+                self.brush_tweaks.remove(&b.uuid);
                 self.opts.brush = b;
                 self.brushes_mine = load_mine();
             }
@@ -166,7 +167,8 @@ impl Paint {
     /// One brush: its sample stroke and name; lit when it is the current brush. True when clicked.
     fn brush_row(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, brush: &Brush, tip: &str) -> bool {
         let texture = self.brush_preview(ctx, brush);
-        let on = self.tool == Tool::Brush && self.opts.brush == *brush;
+        // By uuid: a brush with changed settings (QA-0088) is still that brush.
+        let on = self.tool == Tool::Brush && self.opts.brush.uuid == brush.uuid;
         let width = (ui.available_width() - 30.0).max(PREVIEW_W as f32 + 40.0);
         let (rect, r) = ui.allocate_exact_size(egui::vec2(width, PREVIEW_H as f32 + 4.0), egui::Sense::click());
         let p = ui.painter();
@@ -185,6 +187,33 @@ impl Paint {
             if on { crate::theme::ACCENT } else { crate::theme::TEXT },
         );
         r.on_hover_text(format!("{}: {tip}. {} px", brush.name, brush.vals.num("size"))).clicked()
+    }
+
+    /// The brush as it is stored (built in or in Mine), before any change made in Paint.
+    pub(super) fn brush_original(&self, uuid: &str) -> Option<Brush> {
+        let mine = self.brushes_mine.list.iter().map(|(_, b)| b);
+        mine.chain(kiln::builtins()).find(|b| b.uuid == uuid).cloned()
+    }
+
+    /// Makes `b` the current brush. The brush being left keeps its changed settings, so coming back to it finds
+    /// them again; a brush that is back to how it is stored keeps nothing (QA-0088).
+    pub(super) fn pick_brush(&mut self, b: Brush) {
+        let left = self.opts.brush.clone();
+        match self.brush_original(&left.uuid) {
+            Some(original) if original == left => drop(self.brush_tweaks.remove(&left.uuid)),
+            Some(_) => drop(self.brush_tweaks.insert(left.uuid.clone(), left)),
+            None => {}
+        }
+        self.opts.brush = self.brush_tweaks.get(&b.uuid).cloned().unwrap_or(b);
+    }
+
+    /// Puts the current brush back to how it is stored, forgetting its changes.
+    pub(super) fn reset_brush(&mut self) {
+        let uuid = self.opts.brush.uuid.clone();
+        if let Some(original) = self.brush_original(&uuid) {
+            self.brush_tweaks.remove(&uuid);
+            self.opts.brush = original;
+        }
     }
 
     /// The brush's sample stroke, made once per brush setting.

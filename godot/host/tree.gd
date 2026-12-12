@@ -45,7 +45,7 @@ func _api_instance(a):
 	if scene_path != "" and (str(a[1]) == scene_path or _scene_uses(str(a[1]), scene_path, 0)):
 		return _err(str(a[1]).get_file() + " already contains this scene, so it cannot go inside it (that would loop forever)")
 	var n: Node = _edit_instantiate(ps)
-	return _adopt(parent, n)
+	return _adopt_at(parent, n, str(a[2]) if a.size() > 2 else "")
 
 func _api_delete(a):
 	var n = _node(a[0])
@@ -350,7 +350,7 @@ func _api_add_image(a):
 		n = Sprite2D.new()
 		n.texture = tex
 	n.name = str(a[1]).get_file().get_basename()
-	return _adopt(parent, n)
+	return _adopt_at(parent, n, str(a[2]) if a.size() > 2 else "")
 
 func _api_add_sound(a):
 	var parent = _node(a[0])

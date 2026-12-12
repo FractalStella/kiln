@@ -36,6 +36,7 @@ mod layer_panel;
 mod layers;
 pub(crate) mod new_texture;
 mod ops;
+mod pressure_panel;
 mod side_panels;
 mod smudge;
 mod soft;
@@ -83,6 +84,7 @@ impl Paint {
             cur: self.cur,
             tool: self.tool,
             wheel: self.wheel,
+            brush_tweaks: self.brush_tweaks.clone(),
         }
     }
 }
@@ -196,6 +198,8 @@ struct Saved {
     tool: Tool,
     /// The shape inside the colour wheel's hue ring.
     wheel: crate::theme::colour_wheel::Shape,
+    /// Settings changed on a brush since it was picked, by brush uuid (QA-0088), so each brush keeps its own.
+    brush_tweaks: std::collections::BTreeMap<String, crate::gfx::brush::model::Brush>,
 }
 fn default_palette() -> Vec<[u8; 3]> {
     ops::palette_presets()[0].1.iter().filter_map(|h| ops::hex2rgb(h)).collect()
@@ -212,6 +216,7 @@ impl Default for Saved {
             cur: None,
             tool: Tool::Brush,
             wheel: Default::default(),
+            brush_tweaks: Default::default(),
         }
     }
 }
@@ -221,6 +226,8 @@ pub struct Paint {
     gpu: Gpu,
     srgb_target: bool,
     docs: HashMap<u32, Doc>,
+    /// The canvas opened from a game file through Forge's Edit in Paint, the only one written back to it (QA-0104).
+    linked: Option<u32>,
     cur: Option<u32>,
     tool: Tool,
     opts: Opts,
@@ -275,6 +282,8 @@ pub struct Paint {
     brush_error: Option<String>,
     /// The compact brush settings window (QA-0058): open on this category, or closed.
     brush_pop: Option<&'static str>,
+    /// Each brush's own changed settings (QA-0088), see `Saved::brush_tweaks`.
+    brush_tweaks: std::collections::BTreeMap<String, crate::gfx::brush::model::Brush>,
     status: String,
     start: Instant,
     ev_cursor: u64,
@@ -421,7 +430,7 @@ fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: &str) 
             crate::theme::TEXT_SECONDARY
         },
     );
-    resp.on_hover_ui(|ui| {
+    crate::theme::steady_tip(resp, |ui| {
         ui.horizontal(|ui| {
             ui.label(
                 egui::RichText::new(title)
@@ -484,6 +493,7 @@ impl Paint {
             gpu: gpu.clone(),
             srgb_target: rs.target_format.is_srgb(),
             docs: HashMap::new(),
+            linked: None,
             cur: None,
             tool: s.tool,
             opts: s.opts,
@@ -528,6 +538,7 @@ impl Paint {
             brush_name: String::new(),
             brush_error: None,
             brush_pop: None,
+            brush_tweaks: Default::default(),
             status: String::new(),
             start: Instant::now(),
             ev_cursor: 0,
@@ -1298,7 +1309,7 @@ impl Tab for Paint {
                         egui::CentralPanel::default().frame(crate::theme::dock()).show(ui, |ui| body(ui));
                     } else {
                         // fixed_panel does not report its height, so the dock gets a starting height to drag from.
-                        let start = if k == 0 { 300.0 } else { 220.0 };
+                        let start = if k == 0 { 340.0 } else { 220.0 };
                         egui::Panel::top(id)
                             .resizable(true)
                             .default_size(start)
@@ -1337,6 +1348,29 @@ impl Tab for Paint {
         if let Some(d) = doc {
             self.docs.insert(d.id, d);
         }
+    }
+    fn open_asset_file(&mut self, p: &std::path::Path, cx: &mut TabCtx) -> bool {
+        let Some((w, h, px)) = std::fs::read(p).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)) else { return false };
+        let side = new_texture::MIN_SIDE as u32..=new_texture::MAX_SIDE as u32;
+        if !side.contains(&w) || !side.contains(&h) {
+            self.status = format!("Paint edits pictures from {} to {} pixels a side", side.start(), side.end());
+            return false;
+        }
+        let name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("image").to_string();
+        self.linked = Some(self.add_tex(cx, &name, w as i32, h as i32, px));
+        true
+    }
+    fn asset_bytes(&mut self, ext: &str, cx: &mut TabCtx) -> Option<anyhow::Result<Vec<u8>>> {
+        use anyhow::Context as _;
+        if ext != "png" {
+            return None;
+        }
+        let made = self.linked.context("this canvas was not opened from the game").and_then(|id| {
+            let doc = self.docs.get(&id).context("the canvas opened from the game was closed")?;
+            let tags = cx.shared.texture(id).map(|t| t.tags).unwrap_or_default();
+            crate::imgfmt::png_tagged(doc.buf.w as u32, doc.buf.h as u32, &doc.stack.flat(&doc.buf), tags)
+        });
+        Some(made)
     }
     fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         if is_img_ext(p) {
@@ -1438,6 +1472,7 @@ impl Tab for Paint {
             self.cur = s.cur;
             self.tool = s.tool;
             self.wheel = s.wheel;
+            self.brush_tweaks = s.brush_tweaks;
         }
         if let Some(v) = e.get("anims.json").and_then(|b| crate::project::parse::<serde_json::Value>(b)) {
             for a in v["animations"].as_array().cloned().unwrap_or_default() {
@@ -1466,7 +1501,11 @@ fn panel_toggle(ui: &mut egui::Ui, open: &mut bool, icon: &str, name: &str) {
         ui.painter().rect_filled(bar, 1.5, crate::theme::ACCENT);
     }
     crate::forge_ui::icon(ui.painter(), icon, spot.center(), if lit { crate::theme::ACCENT } else { crate::theme::TEXT_SECONDARY });
-    if toggle.on_hover_text(format!("Show or hide the {} panel", name.to_lowercase())).clicked() {
+    if crate::theme::steady_tip(toggle, |ui| {
+        ui.label(format!("Show or hide the {} panel", name.to_lowercase()));
+    })
+    .clicked()
+    {
         *open = !*open;
     }
 }

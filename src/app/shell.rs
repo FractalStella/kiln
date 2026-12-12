@@ -519,13 +519,20 @@ impl Shell {
             sundo: HashMap::new(),
             home_undo: Default::default(),
         };
+        crate::platform::session_end::watch(cc);
         crate::ui::files::init(&cc.egui_ctx);
         crate::update::cleanup();
         crate::update::set_channel(s.prefs.update_channel);
         if s.data_dir.is_some() && !crate::update::is_dev_build() {
             crate::update::check(&cc.egui_ctx);
         }
-        s.open = s.prefs.open_tabs.iter().filter_map(|t| suite::module(t)).filter(|m| suite::built(m.id)).collect();
+        let updated = s.data_dir.is_some() && !cfg!(test) && s.ws.active().is_some_and(pinned_version::asks_first);
+        if updated {
+            s.ws.current = None;
+            notify(Level::Info, format!("Kiln {} is new here: pick a project to open", crate::update::VERSION));
+        } else {
+            s.open = s.prefs.open_tabs.iter().filter_map(|t| suite::module(t)).filter(|m| suite::built(m.id)).collect();
+        }
         let start = module
             .as_deref()
             .and_then(suite::module)
@@ -540,7 +547,7 @@ impl Shell {
         if let Some(p) = open {
             s.open_file(p, &cc.egui_ctx);
         }
-        for id in s.prefs.popped.clone() {
+        for id in if updated { vec![] } else { s.prefs.popped.clone() } {
             if let Some(m) = s.open.iter().copied().find(|m| m.id == id) {
                 s.pop_out(m, &cc.egui_ctx);
             }

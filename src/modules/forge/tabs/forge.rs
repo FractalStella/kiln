@@ -216,7 +216,7 @@ mod drawer;
 mod editor_prefs;
 #[path = "forge/host/embed.rs"]
 mod embed;
-pub(crate) use embed::{editor_for, write_back};
+pub(crate) use embed::{editors_for, write_back};
 #[path = "forge/inspect/curve_ed.rs"]
 mod curve_ed;
 #[path = "forge/script/engine_complete.rs"]
