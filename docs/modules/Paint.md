@@ -18,3 +18,5 @@ The shown/hidden choice is shared by every open Paint tab (one saved setting).
 The Tool properties dock shows the current brush as a header (sample stroke, name, settings window, Reset, "Draws like" badges) and Tip, Stroke and Pen pressure groups of `theme::BarSlider` bars, folded with `forge_ui::fold_band` like Forge's inspector (`brush_props.rs`). Mirror X/Y, Wrap and Pen pressure are icon toggles under it. Not run in the real app yet.
 
 Undo keys (QA-0147): holding Ctrl+Z or Ctrl+Y repeats undo or redo (the OS key repeat, input.rs); other keys ignore repeats. Other modules keep their own Ctrl+Z handling.
+
+Toolbar and Layer colour (QA-0148, 0150, 0141): the Animate button is gone from the top bar (the anim panel code stays, unreachable, until the owner decides). The Tool properties dock has a Layer colour toggle next to Mirror/Wrap/Pen force; it switches the active layer's tint on or off (the colour is picked in the Layers dock) and pushes an undo step. The active layer's name field has a finite width so the Layers dock row is not wider than the dock.
