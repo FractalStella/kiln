@@ -42,6 +42,7 @@ impl Paint {
     /// Keeps the strip to canvases that exist and makes sure the open one has its tab.
     pub(super) fn tidy_tabs(&mut self, ids: &[u32]) {
         self.open.retain(|t| ids.contains(t));
+        self.board_pos.retain(|t, _| ids.contains(t));
         if let Some(c) = self.cur {
             self.open_tab(c);
         }
@@ -135,6 +136,13 @@ impl Paint {
                 }
                 if crate::theme::icon_btn(ui, "plus", "A new canvas, opened in its own tab").clicked() {
                     new = true;
+                }
+                ui.separator();
+                let tip = "Lay every open canvas out side by side on one board, and draw in any of them";
+                if crate::theme::tool_button(ui, "group", self.board_on, "Board", "", tip).clicked() {
+                    self.board_on = !self.board_on;
+                    self.fit_pending = true;
+                    self.view_set = false;
                 }
             });
         });

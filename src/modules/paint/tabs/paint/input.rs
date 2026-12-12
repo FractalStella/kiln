@@ -114,7 +114,7 @@ impl Paint {
         for e in events {
             match e {
                 egui::Event::PointerButton { pos, button, pressed: true, modifiers, .. }
-                    if rect.contains(pos) && own(pos) && self.drag.is_none() && button != egui::PointerButton::Extra1 =>
+                    if rect.contains(pos) && own(pos) && !self.over_header(pos) && self.drag.is_none() && button != egui::PointerButton::Extra1 =>
                 {
                     let (x, y) = self.to_texel(pos);
                     self.tile_off = self.tile_origin(d, x, y);
@@ -205,7 +205,7 @@ impl Paint {
             d.gpu.sync(&self.gpu.device, &self.gpu.queue, &mut d.buf);
         }
         let ppp = ctx.pixels_per_point();
-        let o = rect.min + self.pan;
+        let o = rect.min + self.pan + self.board_offset();
         // Only the canvas itself keeps its true colours; Kiln's background shows faintly around it (QA-0127).
         let page = vec2(d.buf.w as f32, d.buf.h as f32) * self.zoom;
         let around = if self.opts.tile { page } else { vec2(0.0, 0.0) };

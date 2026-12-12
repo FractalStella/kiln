@@ -19,6 +19,7 @@ mod actions;
 mod anim;
 mod brush_panel;
 mod brush_popup;
+mod board;
 mod buf;
 mod canvas;
 mod canvas_tabs;
@@ -88,6 +89,8 @@ impl Paint {
             wheel: self.wheel,
             brush_tweaks: self.brush_tweaks.clone(),
             open: self.open.clone(),
+            board_on: self.board_on,
+            board_pos: self.board_pos.clone(),
             refs: self.reference_entries().0,
             refs_shown: self.refs_shown,
         }
@@ -207,6 +210,9 @@ struct Saved {
     brush_tweaks: std::collections::BTreeMap<String, crate::gfx::brush::model::Brush>,
     /// The canvases with a tab, in order (QA-0121).
     open: Vec<u32>,
+    /// The board: open canvases side by side on one surface (board.rs), and where each lies on it.
+    board_on: bool,
+    board_pos: std::collections::BTreeMap<u32, [i32; 2]>,
     /// Reference images by canvas (QA-0121); the pictures are the `refs/` files.
     refs: std::collections::BTreeMap<u32, Vec<references::RefMeta>>,
     refs_shown: bool,
@@ -228,6 +234,8 @@ impl Default for Saved {
             wheel: Default::default(),
             brush_tweaks: Default::default(),
             open: vec![],
+            board_on: false,
+            board_pos: Default::default(),
             refs: Default::default(),
             refs_shown: true,
         }
@@ -244,6 +252,13 @@ pub struct Paint {
     cur: Option<u32>,
     /// The canvases with a tab (canvas_tabs.rs) and the reference images floating over each canvas (references.rs).
     open: Vec<u32>,
+    board_on: bool,
+    board_pos: std::collections::BTreeMap<u32, [i32; 2]>,
+    /// The open canvases' places on the board this frame, in board pixels, and the part of a header drag not yet applied.
+    board_rects: Vec<(u32, ERect)>,
+    board_acc: egui::Vec2,
+    /// The view has been set once on the board, so opening another canvas does not move it.
+    view_set: bool,
     refs: HashMap<u32, Vec<references::Reference>>,
     refs_shown: bool,
     tool: Tool,
@@ -513,6 +528,11 @@ impl Paint {
             linked: None,
             cur: None,
             open: vec![],
+            board_on: false,
+            board_pos: Default::default(),
+            board_rects: vec![],
+            board_acc: vec2(0.0, 0.0),
+            view_set: false,
             refs: HashMap::new(),
             refs_shown: s.refs_shown,
             tool: s.tool,
@@ -636,8 +656,9 @@ impl Paint {
             let d = self.load_doc(cx, id)?;
             self.kept.remove(&id);
             self.docs.insert(id, d);
-            self.fit_pending = true;
+            self.fit_pending = !(self.board_on && self.view_set);
         }
+        self.load_open(cx);
         let dragging = self.drag.is_some();
         for d in self.docs.values_mut() {
             if let Some(t) = d.push_at.get() {
@@ -672,6 +693,8 @@ impl Paint {
                     self.thumbs.clear();
                     self.refs.clear();
                     self.open.clear();
+                    self.board_pos.clear();
+                    self.view_set = false;
                     self.cur = None;
                     self.reset_view_state();
                 }
@@ -695,6 +718,9 @@ impl Paint {
             self.line_from = None;
             self.cur = Some(id);
             self.reset_view_state();
+            if self.board_on && self.view_set {
+                self.fit_pending = false;
+            }
         }
         self.open_tab(id);
     }
@@ -720,6 +746,10 @@ impl Paint {
     }
 
     fn fit(&mut self, doc: &Doc) {
+        if self.board_on && !self.board_rects.is_empty() {
+            self.view_set = true;
+            return self.fit_board();
+        }
         let k = if self.opts.tile { 3.0 } else { 1.0 };
         let r = self.canvas_rect;
         let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
@@ -732,7 +762,7 @@ impl Paint {
         (x.floor() as i32, y.floor() as i32)
     }
     fn to_texel_f(&self, p: Pos2) -> (f32, f32) {
-        let o = self.canvas_rect.min + self.pan;
+        let o = self.canvas_rect.min + self.pan + self.board_offset();
         let x = (p.x - o.x) / self.zoom;
         (self.flip_w.map_or(x, |w| w - x), (p.y - o.y) / self.zoom)
     }
@@ -1275,7 +1305,9 @@ impl Tab for Paint {
         let ctx = ui.ctx().clone();
         self.shortcuts.show(&ctx, "Paint shortcuts", actions::TAB, &actions::ACTIONS);
         self.consume_shared_events(cx);
+        self.board_pick(ui);
         let mut doc = self.sync(cx);
+        self.place_on_board(cx);
         self.run_queued(doc.as_mut());
         self.thumbs(&ctx, cx);
         if let Some(p) = crate::ui::files::take("paint_img") {
@@ -1367,7 +1399,14 @@ impl Tab for Paint {
                 .frame(crate::theme::dock())
                 .show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.tool_panel(ui, &mut doc)));
         }
-        let empty = egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.canvas_ui(ui, &mut doc)).inner;
+        let empty = egui::CentralPanel::default()
+            .frame(egui::Frame::NONE)
+            .show(ui, |ui| {
+                let empty = self.canvas_ui(ui, &mut doc);
+                self.board_ui(ui, cx);
+                empty
+            })
+            .inner;
         match empty {
             Some(0) => self.new_dialog(cx),
             Some(_) => crate::ui::files::pick("paint_img", || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS)),
@@ -1508,6 +1547,8 @@ impl Tab for Paint {
             self.wheel = s.wheel;
             self.brush_tweaks = s.brush_tweaks;
             self.open = s.open;
+            self.board_on = s.board_on;
+            self.board_pos = s.board_pos;
             self.refs_shown = s.refs_shown;
             self.load_references(s.refs, e);
         }
