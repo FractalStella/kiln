@@ -107,7 +107,18 @@ Limits to know: GitHub and other web views do not run local drivers, so pull req
 
 Size in git: Stored zip + canonical JSON + tiles means consecutive versions share most bytes, so `git gc` packs them as small deltas. Loose objects before gc are full copies; Kiln's git module can run `git gc --auto` after commits. Git LFS stays an option for huge source art but is not needed for this.
 
-### 2.6 One reader and writer
+### 2.6 Autosave
+
+Autosave writes only the documents that changed since the last autosave, one pack each in the session's autosave folder, instead of one zip for the whole session. With the tile cache, an autosave encodes only changed tiles. Later, only if measured slow: append changed entries to the pack (zip allows a new index at the end) and compact on a real save.
+
+### 2.7 Size limit (GitHub refuses files over 100 MB, warns over 50 MB)
+
+Git has no limit, GitHub does. A pack must not hold what makes files big:
+- Imported media (sounds, reference pictures, meshes brought in from outside) stay normal files in the project folder, referenced by path; the pack holds only Kiln's own edit data. The shared library (.kassets) becomes an index of those files, not a copy.
+- Kiln warns when a pack it saves passes 50 MB, says what is big in it, and offers Git LFS for that file type (opt-in; GitHub's free LFS quota is small).
+- Autosaves live in the private, git-ignored folder and are never committed.
+
+### 2.8 One reader and writer
 
 `project::pack` (one module, replacing `write_zip`/`read_zip` and the three other zip writers):
 - `write(path, kind, entries)` through `save_with` (temp, fsync, rename, `.bak`), with the tile and blob cache.
@@ -118,7 +129,7 @@ Size in git: Stored zip + canonical JSON + tiles means consecutive versions shar
   - no header (today's files): refused, no migration (rule: no backward compatibility).
 - `peek(path)` reads only 32 bytes, for Home's recent files, the file list and thumbnails.
 
-### 2.7 Text files (.kchar, .kdlg, project.kproject, workspace.json)
+### 2.9 Text files (.kchar, .kdlg, project.kproject, workspace.json)
 
 They stay JSON (Godot reads .kdlg; people read the others) and get the same identity as their first key, written first and canonical:
 
@@ -131,7 +142,7 @@ They stay JSON (Godot reads .kdlg; people read the others) and get the same iden
 
 So the first bytes always read `{\n  "kiln": "<kind>"`. Replaces `kiln_character`, `"format": "kiln_dialogue"` (the Godot importer checks `kiln == "story/dialogue"` instead) and adds one to project.kproject. All written through `save_with`. `script_lines` reads .kdlg as JSON.
 
-### 2.8 game.kgame
+### 2.10 game.kgame
 
 It must stay Godot's text config (the engine reads it). Two changes:
 - Engine patch: `_save_settings_text` writes `; Kiln game settings (game.kgame), format 1` instead of Godot's "Engine configuration file" header, so the marker survives every engine save. Kiln checks that first line on open.
@@ -153,7 +164,8 @@ It must stay Godot's text config (the engine reads it). Two changes:
 
 1. `project::pack` reader/writer with header, kind check, blob store and tests; switch `write_zip`/`read_zip` callers.
 2. Canonical JSON helper in `project::entries` and the HashMap sweep; the save-twice test.
-3. Shared library per project, references only, Paint without the flattened copy.
+3. Shared library per project, references only, Paint without the flattened copy; imported media as files in the project; 50 MB warning.
+3b. Autosave per changed document.
 4. Tiles for Paint, Photo, Pixel, Tiles, Fonts glyphs, UI images; tile cache.
 5. .kbrush, .kbrushes (brushes as blobs, not nested zips), .kasset, dialogue add-on onto `pack`.
 6. JSON identity for .kchar, .kdlg (and the Godot importer), project.kproject.
