@@ -242,7 +242,7 @@ pub(super) fn play_chip(
 ) -> egui::Response {
     let on: bool = ui.is_enabled();
     let galley = ui.painter().layout_no_wrap(label.to_string(), egui::FontId::proportional(crate::theme::text::BODY), fg);
-    let (rect, resp) = ui.allocate_exact_size(vec2(if compact { 34.0 } else { galley.size().x + 40.0 }, 26.0), egui::Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(if compact { 34.0 } else { galley.size().x + 40.0 }, 28.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, on, label));
     let shade: Color32 = if !on {
         theme::SURFACE

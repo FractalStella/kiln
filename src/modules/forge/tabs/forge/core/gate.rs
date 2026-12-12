@@ -362,6 +362,9 @@ impl Engine {
         let w = &mut self.xf.x.wizard;
         if w.folder.is_empty() {
             w.folder = folder.to_string_lossy().into_owned();
+            if let Some(repo) = folder.file_name().map(|n| n.to_string_lossy().into_owned()).filter(|n| !newgame::clean_name(n).is_empty()) {
+                w.name = repo;
+            }
         }
         let width: f32 = ((ui.available_width().min(720.0) - 20.0) / 3.0).max(120.0);
         ui.allocate_ui_with_layout(egui::vec2(width * 3.0 + 20.0, 90.0), egui::Layout::left_to_right(egui::Align::TOP), |ui| {
@@ -407,10 +410,6 @@ impl Engine {
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        // Far right; it replaces an "Esc closes" caption, and Esc still works.
-                        if theme::icon_btn(ui, "close", "Close the new game form").clicked() {
-                            close = true;
-                        }
                         let enter = name.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
                             || name.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                         if theme::primary_button(ui, "", "Create", "Make the game and open it (Enter)").clicked() || enter {
