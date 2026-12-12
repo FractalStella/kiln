@@ -154,9 +154,15 @@ fn place_moved(buf: &mut PixBuf, m: &Mv, nx: i32, ny: i32, wrap: bool) -> Option
     }
 }
 enum Drag {
-    Pan { start: Pos2, pan0: egui::Vec2 },
+    Pan {
+        start: Pos2,
+        pan0: egui::Vec2,
+    },
     /// Ctrl+Space drag (QA-0090): zooms about where the drag started, right to zoom in, left to zoom out.
-    Zoom { anchor: Pos2, zoom0: f32 },
+    Zoom {
+        anchor: Pos2,
+        zoom0: f32,
+    },
     Pick(u8),
     Draw(Draw),
 }
