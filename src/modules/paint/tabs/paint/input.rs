@@ -4,9 +4,6 @@ use super::*;
 impl Paint {
     pub(super) fn handle_keys(&mut self, ui: &egui::Ui, doc: &mut Doc) {
         let ctx = ui.ctx();
-        let down = ctx.input(|i| [i.key_down(egui::Key::Z), i.key_down(egui::Key::Y)]);
-        let fresh = [!self.history_held[0], !self.history_held[1]];
-        self.history_held = down;
         if ctx.text_edit_focused() {
             return;
         }
@@ -39,12 +36,12 @@ impl Paint {
                     copied = true;
                 }
                 egui::Event::Paste(_) => self.paste(doc),
-                egui::Event::Key { key, pressed: true, modifiers, repeat: false, .. } => {
+                egui::Event::Key { key, pressed: true, modifiers, repeat, .. }
+                    if !*repeat || (modifiers.command && matches!(key, egui::Key::Z | egui::Key::Y)) =>
+                {
                     use egui::Key as K;
                     if modifiers.command {
                         match key {
-                            K::Z if !fresh[0] => {}
-                            K::Y if !fresh[1] => {}
                             K::Z if modifiers.shift => self.redo(doc),
                             K::Z => self.undo(doc),
                             K::Y => self.redo(doc),
