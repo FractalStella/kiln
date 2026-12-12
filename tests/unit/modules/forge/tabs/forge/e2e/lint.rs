@@ -182,7 +182,7 @@ fn e2e_changing_warning_settings_reaches_the_running_engine() {
     std::fs::write(&path, UNUSED_SCRIPT).unwrap();
     open_script(&mut h, &path);
     until(&mut h, 60, "the warning", |h| has_engine_warning(h, &path));
-    let settings: PathBuf = proj.join("project.godot");
+    let settings: PathBuf = proj.join("project.kiln");
     let original: String = std::fs::read_to_string(&settings).unwrap();
     let with_level = |level: u8| -> String {
         if original.contains("[debug]") {

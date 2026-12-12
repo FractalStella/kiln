@@ -9,7 +9,7 @@ fn project_folder(label: &str, settings: &str) -> PathBuf {
     let folder: PathBuf = std::env::temp_dir().join(format!("kiln-lintsettings-{label}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(folder.join("addons/kit")).unwrap();
-    std::fs::write(folder.join("project.godot"), settings).unwrap();
+    std::fs::write(folder.join("project.kiln"), settings).unwrap();
     folder
 }
 
@@ -37,7 +37,7 @@ fn project_settings_change_the_level_and_the_cache_follows_edits() {
     let project: PathBuf = project_folder("levels", "[debug]\n\ngdscript/warnings/unused_variable=2\n");
     assert_eq!(unused_count(&project, "game.gd"), vec![false]);
     std::thread::sleep(std::time::Duration::from_millis(1100));
-    std::fs::write(project.join("project.godot"), "[debug]\n\ngdscript/warnings/unused_variable=0\n").unwrap();
+    std::fs::write(project.join("project.kiln"), "[debug]\n\ngdscript/warnings/unused_variable=0\n").unwrap();
     assert!(unused_count(&project, "game.gd").is_empty());
     let _ = std::fs::remove_dir_all(&project);
 }

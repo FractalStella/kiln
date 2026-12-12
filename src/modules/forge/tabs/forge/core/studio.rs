@@ -230,7 +230,7 @@ pub(super) fn read_table(project: &Path, lang: &str) -> BTreeMap<String, String>
     table
 }
 /// Writes `kiln/i18n/<lang>.po`, the file the game reads through Godot's own translations,
-/// and lists every language's file in project.godot so Godot loads them.
+/// and lists every language's file in project.kiln so Godot loads them.
 pub(super) fn write_table(
     project: &Path,
     lang: &str,
@@ -250,12 +250,12 @@ pub(super) fn write_table(
     Ok(())
 }
 
-/// Lists `kiln/i18n/*.po` in project.godot (Localization > Translations) and the per-language
+/// Lists `kiln/i18n/*.po` in project.kiln (Localization > Translations) and the per-language
 /// voice files as remaps: `<folder>/<lang>/<file>` or `<name>_<lang>.<ext>` next to the original.
 pub(super) fn register_translations(project: &Path) {
     let langs = languages(project);
     let files: Vec<String> = langs.iter().map(|l| format!("\"res://kiln/i18n/{l}.po\"")).collect();
-    let path = project.join("project.godot");
+    let path = project.join(crate::project::godot::GAME_FILE);
     let text = std::fs::read_to_string(&path).unwrap_or_default();
     let mut out =
         super::refs::ini_set(&text, "internationalization", "locale/translations", &format!("PackedStringArray({})", files.join(", ")));

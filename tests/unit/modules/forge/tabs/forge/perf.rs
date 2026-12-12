@@ -7,7 +7,7 @@ fn big_project(root: &Path, folders: usize, per: usize) -> PathBuf {
     std::fs::create_dir_all(dir.join("scenes")).unwrap();
     std::fs::create_dir_all(dir.join("scripts")).unwrap();
     std::fs::write(
-        dir.join("project.godot"),
+        dir.join("project.kiln"),
         "config_version=5\n[application]\nconfig/name=\"Big\"\nrun/main_scene=\"res://scenes/main.tscn\"\n",
     )
     .unwrap();

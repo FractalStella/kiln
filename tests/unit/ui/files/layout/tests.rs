@@ -61,7 +61,7 @@ fn the_projects_own_folders_win() {
 fn in_a_game_project_assets_go_inside_and_sources_are_hidden_from_it() {
     let project = temp("game");
     std::fs::create_dir_all(project.join("Game")).unwrap();
-    std::fs::write(project.join("Game/project.godot"), "config_version=5\n").unwrap();
+    std::fs::write(project.join("Game/project.kiln"), "config_version=5\n").unwrap();
     assert_eq!(default_folder(&project, "sprites"), "Game/assets/sprites");
     assert_eq!(default_folder(&project, "source_art"), "source/art");
     assert_eq!(
@@ -69,7 +69,7 @@ fn in_a_game_project_assets_go_inside_and_sources_are_hidden_from_it() {
         None,
         "the game is in its own folder, so nothing to hide"
     );
-    std::fs::write(project.join("project.godot"), "config_version=5\n").unwrap();
+    std::fs::write(project.join("project.kiln"), "config_version=5\n").unwrap();
     assert_eq!(newly_made_outside_the_game(&project, &project.join("source/art")), Some(project.join("source")));
     std::fs::create_dir_all(project.join("docs")).unwrap();
     assert_eq!(newly_made_outside_the_game(&project, &project.join("docs/x")), None, "a folder that was already there is left alone");

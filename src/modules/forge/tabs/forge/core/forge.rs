@@ -41,7 +41,7 @@ pub(super) fn station_of_path(rel: &str) -> Station {
         Station::Fire
     } else if r.ends_with(".gd") || r.ends_with(".kn") || r.ends_with(".cs") {
         Station::Code
-    } else if r.starts_with("kiln/") || r == "project.godot" {
+    } else if r.starts_with("kiln/") || r == crate::project::godot::GAME_FILE {
         // Game data, .tres resources included (gacha, relations, goals...).
         Station::Systems
     } else if r.ends_with(".tscn") || r.ends_with(".scn") || r.ends_with(".tres") || r.ends_with(".res") {
@@ -495,7 +495,7 @@ pub(crate) struct Coverage {
 }
 
 pub(super) fn user_dir(project: &Path) -> Option<PathBuf> {
-    let text = std::fs::read_to_string(project.join("project.godot")).ok()?;
+    let text = std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).ok()?;
     let name = text.lines().find_map(|l| l.trim().strip_prefix("config/name=")).map(|v| v.trim().trim_matches('"').to_string())?;
     let custom =
         text.lines().find_map(|l| l.trim().strip_prefix("config/custom_user_dir_name=")).map(|v| v.trim().trim_matches('"').to_string());

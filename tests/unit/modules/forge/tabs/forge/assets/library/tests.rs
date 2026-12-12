@@ -99,7 +99,7 @@ fn deleting_a_folder_closes_the_code_tabs_inside_it() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("old")).unwrap();
     std::fs::create_dir_all(dir.join("keep")).unwrap();
-    std::fs::write(dir.join("project.godot"), "config_version=5\n").unwrap();
+    std::fs::write(dir.join("project.kiln"), "config_version=5\n").unwrap();
     let mut eng = make();
     eng.proj = Some(dir.clone());
     for p in ["old/a.gd", "keep/b.gd"] {

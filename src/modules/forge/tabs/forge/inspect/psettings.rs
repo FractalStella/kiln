@@ -301,7 +301,7 @@ pub(super) struct PSet {
 
 impl PSet {
     pub(super) fn load(&mut self, proj: &Path) {
-        let t = std::fs::read_to_string(proj.join("project.godot")).unwrap_or_default();
+        let t = std::fs::read_to_string(proj.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
         self.rows = basic_specs()
             .into_iter()
             .map(|(n, l, d, k, def)| Row {
@@ -398,7 +398,7 @@ impl PSet {
         self.write(proj, name, None);
     }
     fn write(&mut self, proj: &Path, name: &str, val: Option<&str>) {
-        let p = proj.join("project.godot");
+        let p = proj.join(crate::project::godot::GAME_FILE);
         let t = std::fs::read_to_string(&p).unwrap_or_default();
         let n = match val {
             Some(v) => pcfg::set(&t, name, v),
@@ -626,7 +626,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
             &mut st.adv,
             &[(false, "Basic", "The settings most games change"), (true, "Advanced", "Every setting the engine has")],
         );
-        if theme::quiet_button(ui, "Reload", "Read project.godot and the engine again").clicked() {
+        if theme::quiet_button(ui, "Reload", "Read project.kiln and the engine again").clicked() {
             st.load(proj);
         }
         if st.restart_needed {

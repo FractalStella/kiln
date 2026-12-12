@@ -3,7 +3,7 @@
 - See [[Modules/Engine]] · [[Ember]]
 
 ## What gets installed (Forge > Kits & Hub > Packages)
-Each package goes to `res://addons/kiln_<id>/`, autoloads (from its kiln_plugin.json) are written into project.godot (restart the engine afterwards). Projects stay normal Godot projects.
+Each package goes to `res://addons/kiln_<id>/`, autoloads (from its kiln_plugin.json) are written into project.kiln (restart the engine afterwards). Projects stay normal Godot projects.
 - **KilnSave** (save.gd): slots + thumbnails, autosave (slot 0), versioned payload + migrations, collectors/restorers for extra data, settings (user://kiln_settings.json: text speed, auto delay, volumes, fullscreen, content filters...), shared state: switches, variables, items, seen lines, unlocked moments, flags.
 - **KilnNarration** (narration.gd): text box (typewriter, name, portrait, bbcode), choices (keyboard/gamepad focus), backlog, Auto/Skip (skip-read-only unless the setting says otherwise), fade, shake, toast, `test_mode` for automated tests.
 - **KilnEvents** (events.gd) + **KilnEvent** node (event_node.gd): RPG-Maker-style command lists in JSON: text, choice, if/else with conditions (switch/var/item/moment/flag, all/any/not), loop/break, label/jump, set/toggle switch, set var (= += -= *= /=, rand), items, wait, warp, fade, shake, sounds/music, set property, call, Story dialogue (.kdlg via the Story add-on), unlock/play moment, save, common event, emit, end. Event pages with triggers action/touch/auto/parallel and `once`.

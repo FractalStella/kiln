@@ -49,7 +49,7 @@ fn a_group_nobody_uses_is_warned_about_but_known_groups_are_not() {
     let dir = std::env::temp_dir().join(format!("kiln-groups-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("scripts")).unwrap();
-    std::fs::write(dir.join("project.godot"), "config_version=5\n").unwrap();
+    std::fs::write(dir.join("project.kiln"), "config_version=5\n").unwrap();
     std::fs::write(
         dir.join("main.tscn"),
         "[gd_scene format=3]\n\n[node name=\"Main\" type=\"Node\"]\n\n[node name=\"E\" type=\"Node\" parent=\".\" groups=[\"enemies\"]]\n",
@@ -69,7 +69,7 @@ fn an_animation_no_scene_has_is_warned_about_but_known_ones_are_not() {
     let dir = std::env::temp_dir().join(format!("kiln-anims-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("project.godot"), "config_version=5\n").unwrap();
+    std::fs::write(dir.join("project.kiln"), "config_version=5\n").unwrap();
     std::fs::write(
         dir.join("main.tscn"),
         "[gd_scene format=3]\n\n[sub_resource type=\"Animation\" id=\"Animation_a\"]\n\n[sub_resource type=\"AnimationLibrary\" id=\"AnimationLibrary_b\"]\n_data = {\n&\"RESET\": SubResource(\"Animation_a\"),\n&\"walk\": SubResource(\"Animation_a\")\n}\n\n[sub_resource type=\"SpriteFrames\" id=\"SpriteFrames_c\"]\nanimations = [{\n\"frames\": [],\n\"loop\": true,\n\"name\": &\"idle\",\n\"speed\": 5.0\n}]\n\n[node name=\"Main\" type=\"Node\"]\n",

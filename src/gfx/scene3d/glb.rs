@@ -980,9 +980,9 @@ pub fn engine_bundle(scene: &BuildScene, shared: &Shared, dir: &std::path::Path)
     let mut files = godot_bundle(scene, shared, &crate::export::res_path(dir))?;
     if super::entities::has_entities(scene) {
         // The entities package goes to the game's root (res://addons/kiln_entities): climb
-        // from the export folder to the folder holding project.godot. Outside a game it
+        // from the export folder to the folder holding project.kiln. Outside a game it
         // lands in the export folder, to be moved to the game's root.
-        let up = dir.ancestors().position(|a| a.join("project.godot").exists()).unwrap_or(0);
+        let up = dir.ancestors().position(|a| a.join(crate::project::godot::GAME_FILE).exists()).unwrap_or(0);
         files.extend(super::entities::package_files(&"../".repeat(up)));
     }
     Ok(files)

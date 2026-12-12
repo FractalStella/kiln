@@ -192,7 +192,7 @@ impl Engine {
             return;
         }
         self.xf.x.lint.settings_checked = Some(Instant::now());
-        let file: PathBuf = project.join("project.godot");
+        let file: PathBuf = project.join(crate::project::godot::GAME_FILE);
         let modified: Option<SystemTime> = std::fs::metadata(&file).and_then(|metadata| metadata.modified()).ok();
         if self.xf.x.lint.settings_sent && self.xf.x.lint.settings_stamp == modified {
             return;
@@ -227,9 +227,9 @@ impl Engine {
 #[path = "../../../../../../tests/unit/modules/forge/tabs/forge/host/engine_lint/tests.rs"]
 mod tests;
 
-/// Input actions the project defines in project.godot ([input] section).
+/// Input actions the project defines in project.kiln ([input] section).
 pub(super) fn project_actions(project: &Path) -> Option<Vec<String>> {
-    let text = std::fs::read_to_string(project.join("project.godot")).ok()?;
+    let text = std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).ok()?;
     Some(
         super::pcfg::parse(&text)
             .items

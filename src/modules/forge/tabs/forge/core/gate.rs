@@ -14,9 +14,9 @@ pub(crate) struct Gate {
 }
 
 pub(super) fn game_picture(game: &Path) -> Option<image::RgbaImage> {
-    // The icon the game names in project.godot first, then the usual file names. Godot's stock robot never shows:
+    // The icon the game names in project.kiln first, then the usual file names. Godot's stock robot never shows:
     // Kiln's logo stands in for it (the game's own file is left as it is).
-    let named = std::fs::read_to_string(game.join("project.godot"))
+    let named = std::fs::read_to_string(game.join(crate::project::godot::GAME_FILE))
         .ok()
         .and_then(|t| super::refs::ini_get(&t, "application", "config/icon"))
         .map(|v| v.trim().trim_matches('"').trim_start_matches("res://").to_string())
@@ -121,9 +121,11 @@ fn switcher_row(ui: &mut egui::Ui, game: &Path, picture: Option<&egui::TextureHa
 
 /// Moves a Godot game into the Kiln project's folder and returns where it now is. A game already inside stays put;
 /// a name already taken gets a number ("Racer 2"). The move is a rename, or a full copy then delete across drives.
+/// Its project.godot becomes project.kiln.
 pub(super) fn bring_in(project: &Path, picked: &Path) -> anyhow::Result<PathBuf> {
     let game = workspace::godot_folder(picked)?;
     if game.starts_with(project) {
+        crate::project::godot::adopt_godot_game(&game)?;
         return Ok(game);
     }
     anyhow::ensure!(!project.starts_with(&game), "{} holds this project: pick the game's own folder", game.display());
@@ -135,6 +137,7 @@ pub(super) fn bring_in(project: &Path, picked: &Path) -> anyhow::Result<PathBuf>
         n += 1;
     }
     crate::util::files::move_folder(&game, &target)?;
+    crate::project::godot::adopt_godot_game(&target)?;
     Ok(target)
 }
 
@@ -431,7 +434,10 @@ impl Engine {
     }
 
     pub(super) fn bring_in_button(&mut self, ui: &mut egui::Ui, project: &Path) {
-        if theme::btn(ui, "Import from Godot").on_hover_text("Pick a Godot game's folder: it is moved into this project").clicked() {
+        if theme::btn(ui, "Import from Godot")
+            .on_hover_text("Pick a Godot game's folder: it is moved into this project, its project.godot renamed project.kiln")
+            .clicked()
+        {
             crate::ui::files::pick_folder("bring_in_game", crate::ui::files::Dialog::new);
         }
         let name = project.file_name().map_or_else(|| project.display().to_string(), |n| n.to_string_lossy().into_owned());
@@ -479,7 +485,7 @@ impl Engine {
                 ui.close();
             }
             if theme::menu_item(ui, "Import from Godot")
-                .on_hover_text("Pick a Godot game's folder: it is moved into this project")
+                .on_hover_text("Pick a Godot game's folder: it is moved into this project, its project.godot renamed project.kiln")
                 .clicked()
             {
                 pick = Some(Pick::BringIn);

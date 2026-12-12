@@ -23,21 +23,21 @@ fn install_and_state() {
     let d = std::env::temp_dir().join(format!("kiln-kit-test-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
-    std::fs::write(d.join("project.godot"), "config_version=5\n\n[application]\n\nconfig/name=\"T\"\n").unwrap();
+    std::fs::write(d.join("project.kiln"), "config_version=5\n\n[application]\n\nconfig/name=\"T\"\n").unwrap();
     let sel: HashSet<&'static str> = ["maps"].into_iter().collect();
     assert!(with_deps(&sel).contains("save") && with_deps(&sel).contains("narration") && with_deps(&sel).contains("events"));
     install_kits(&d, &sel).unwrap();
     assert!(d.join("addons/kiln_maps/maps.gd").is_file() && d.join("addons/kiln_save/save.gd").is_file());
     assert_eq!(kit_state(&d, "maps"), "Installed");
     assert_eq!(kit_state(&d, "gallery"), "Not installed");
-    let pg = std::fs::read_to_string(d.join("project.godot")).unwrap();
+    let pg = std::fs::read_to_string(d.join("project.kiln")).unwrap();
     assert!(pg.contains("KilnMaps=\"*res://addons/kiln_maps/maps.gd\"") && pg.contains("KilnEvents="));
     std::fs::write(d.join("addons/kiln_maps/maps.gd"), "x").unwrap();
     forget_kit_states();
     assert_eq!(kit_state(&d, "maps"), "Incomplete".replace("Incomplete", "Update available"));
     remove_kit(&d, "maps").unwrap();
     assert!(!d.join("addons/kiln_maps/maps.gd").exists());
-    assert!(!std::fs::read_to_string(d.join("project.godot")).unwrap().contains("KilnMaps"));
+    assert!(!std::fs::read_to_string(d.join("project.kiln")).unwrap().contains("KilnMaps"));
     let _ = std::fs::remove_dir_all(&d);
 }
 #[test]
@@ -89,7 +89,7 @@ fn plugin_commands_name_a_real_kit_and_only_show_with_it() {
     let d = std::env::temp_dir().join(format!("kiln-have-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
-    std::fs::write(d.join("project.godot"), "config_version=5\n").unwrap();
+    std::fs::write(d.join("project.kiln"), "config_version=5\n").unwrap();
     assert!(installed_kits(&d).is_empty());
     let mut sel = HashSet::new();
     sel.insert("cutscene");
@@ -169,7 +169,7 @@ fn installed_kit_nobody_uses_is_flagged_until_a_script_or_event_uses_it() {
     let d = std::env::temp_dir().join(format!("kiln-unused-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
-    std::fs::write(d.join("project.godot"), "config_version=5\n[application]\nconfig/name=\"x\"\n").unwrap();
+    std::fs::write(d.join("project.kiln"), "config_version=5\n[application]\nconfig/name=\"x\"\n").unwrap();
     let sel: HashSet<&'static str> = HashSet::from(["battle"]);
     install_kits(&d, &with_deps(&sel)).unwrap();
     assert!(unused_kits(&d).contains(&"battle"));
@@ -185,7 +185,7 @@ fn a_cast_card_becomes_a_character_scene() {
     let d = std::env::temp_dir().join(format!("kiln-charscene-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("art")).unwrap();
-    std::fs::write(d.join("project.godot"), "config_version=5\n[application]\nconfig/name=\"x\"\n").unwrap();
+    std::fs::write(d.join("project.kiln"), "config_version=5\n[application]\nconfig/name=\"x\"\n").unwrap();
     std::fs::write(d.join("art/mira.png"), b"png").unwrap();
     install_kits(&d, &with_deps(&HashSet::from(["maps", "events"]))).unwrap();
     let card = serde_json::json!({"id": "mira", "name": "Mira", "portraits": {"default": "res://art/mira.png"}});

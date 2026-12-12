@@ -228,9 +228,8 @@ pub fn ensure_project(root: &Path) -> anyhow::Result<PathBuf> {
         ensure_solution(root)?;
         return Ok(found);
     }
-    let settings_path = root.join("project.godot");
-    let settings =
-        std::fs::read_to_string(&settings_path).map_err(|e| anyhow::anyhow!("This folder has no readable project.godot: {e}"))?;
+    let settings_path = root.join(crate::project::godot::GAME_FILE);
+    let settings = std::fs::read_to_string(&settings_path).map_err(|e| anyhow::anyhow!("This folder has no readable project.kiln: {e}"))?;
     let assembly = identifier(
         &game_name(&settings).unwrap_or_else(|| root.file_name().map_or_else(|| "Game".into(), |n| n.to_string_lossy().into_owned())),
     );

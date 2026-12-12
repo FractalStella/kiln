@@ -17,7 +17,7 @@ pub fn dae_to_glb(src: &Path) -> anyhow::Result<PathBuf> {
     let dir = base.join(format!("convert-dae-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("in"))?;
-    std::fs::write(dir.join("project.godot"), "config_version=5\n\n[application]\n\nconfig/name=\"KilnConvert\"\n")?;
+    std::fs::write(dir.join(crate::project::godot::GAME_FILE), "config_version=5\n\n[application]\n\nconfig/name=\"KilnConvert\"\n")?;
     std::fs::copy(src, dir.join("in").join("model.dae"))?;
     for beside in src.parent().and_then(|p| std::fs::read_dir(p).ok()).into_iter().flatten().flatten().take(400) {
         let path = beside.path();
@@ -56,7 +56,7 @@ pub fn fbx_to_glb(src: &Path) -> anyhow::Result<PathBuf> {
         .context("Reading .fbx files needs Kiln's engine: install it (Engine tab) or export the model as .glb")?;
     let dir = crate::shell::data_dir(false).context("No data folder")?.join("engine").join("convert");
     std::fs::create_dir_all(&dir)?;
-    std::fs::write(dir.join("project.godot"), "config_version=5\n\n[application]\n\nconfig/name=\"KilnConvert\"\n")?;
+    std::fs::write(dir.join(crate::project::godot::GAME_FILE), "config_version=5\n\n[application]\n\nconfig/name=\"KilnConvert\"\n")?;
     let out = std::env::temp_dir().join(format!(
         "kiln_convert_{}_{}.glb",
         std::process::id(),

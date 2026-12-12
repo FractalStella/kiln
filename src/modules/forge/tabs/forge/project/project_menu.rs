@@ -23,7 +23,7 @@ impl Engine {
         }
         if crate::theme::btn_if(ui, project.is_some(), "Reload project")
             .on_disabled_hover_text("Open a game first")
-            .on_hover_text("Restart the engine so it re-reads project.godot and every script")
+            .on_hover_text("Restart the engine so it re-reads project.kiln and every script")
             .clicked()
         {
             acts.push(Act::Restart);

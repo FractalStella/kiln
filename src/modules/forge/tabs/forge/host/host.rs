@@ -197,7 +197,7 @@ pub fn needs_import(project: &Path) -> bool {
             if ext == "uid" {
                 let cache = dir
                     .ancestors()
-                    .find(|a| a.join("project.godot").is_file())
+                    .find(|a| a.join(crate::project::godot::GAME_FILE).is_file())
                     .and_then(|a| std::fs::metadata(a.join(".godot").join("uid_cache.bin")).and_then(|m| m.modified()).ok());
                 if let Ok(a) = std::fs::metadata(&p).and_then(|m| m.modified())
                     && cache.is_none_or(|c| a > c)
@@ -228,7 +228,7 @@ pub fn needs_import(project: &Path) -> bool {
 pub static AUDIO_PEAKS: Mutex<Vec<(String, f32, f32)>> = Mutex::new(Vec::new());
 
 pub(super) fn asked_renderer(project: &Path) -> String {
-    let text: String = std::fs::read_to_string(project.join("project.godot")).unwrap_or_default();
+    let text: String = std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
     super::pcfg::get(&text, "rendering/renderer/rendering_method")
         .map(|v| super::pcfg::unquote(&v))
         .unwrap_or_else(|| "forward_plus".into())

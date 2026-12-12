@@ -549,7 +549,7 @@ fn dogfood_keeper() {
         assert!(walk_files(&dest).iter().any(|f| f.ends_with(".wav")), "no sounds were sent to the game");
     }
     {
-        let pf = root.join("project.godot");
+        let pf = root.join("project.kiln");
         let t = std::fs::read_to_string(&pf).unwrap_or_default();
         if !t.contains("default_texture_filter") {
             std::fs::write(&pf, format!("{}\n[rendering]\n\n2d/snap/snap_2d_transforms_to_pixel=true\n2d/snap/snap_2d_vertices_to_pixel=true\ntextures/canvas_textures/default_texture_filter=0\n", t.trim_end())).unwrap();

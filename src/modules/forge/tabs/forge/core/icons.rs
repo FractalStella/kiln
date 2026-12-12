@@ -52,7 +52,7 @@ pub(super) fn file_icon(path: &Path) -> &'static str {
         "wav" => "AudioStreamWAV",
         "mp3" => "AudioStreamMP3",
         "ttf" | "otf" | "woff" | "woff2" => "Font",
-        "json" | "txt" | "md" | "csv" | "cfg" | "ini" | "godot" | "import" | "kdlg" | "vdf" => "TextFile",
+        "json" | "txt" | "md" | "csv" | "cfg" | "ini" | "kiln" | "import" | "kdlg" | "vdf" => "TextFile",
         "zip" => "File",
         _ => "File",
     }

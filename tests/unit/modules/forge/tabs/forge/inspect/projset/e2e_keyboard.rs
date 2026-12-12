@@ -7,7 +7,7 @@ fn page(sub: Sub, name: &str) -> H<'static> {
     let d = std::env::temp_dir().join(format!("kiln-kbd-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
-    std::fs::write(d.join("project.godot"), "config_version=5\n").unwrap();
+    std::fs::write(d.join("project.kiln"), "config_version=5\n").unwrap();
     let mut st = ProjSet::default();
     st.sub = sub;
     let mut h = Harness::builder().with_size(egui::vec2(900.0, 600.0)).with_context_setup(|c| theme::apply(c)).build_ui_state(
@@ -34,7 +34,7 @@ fn key(h: &mut H, k: egui::Key) {
     h.run_steps(3);
 }
 fn saved(h: &H) -> String {
-    std::fs::read_to_string(h.state().1.join("project.godot")).unwrap()
+    std::fs::read_to_string(h.state().1.join("project.kiln")).unwrap()
 }
 
 #[test]
@@ -69,7 +69,7 @@ fn e2e_input_map_listens_for_a_controller_button() {
     h.run_steps(3);
     assert_eq!(h.state().0.actions[0].ev, vec![Ev::JoyBtn(2)], "the pressed controller button was not added to the action");
     assert!(h.state().0.listen_pad.is_none());
-    let text = std::fs::read_to_string(h.state().1.join("project.godot")).unwrap();
+    let text = std::fs::read_to_string(h.state().1.join("project.kiln")).unwrap();
     assert!(text.contains("InputEventJoypadButton") && text.contains("button_index\":2"), "{text}");
 }
 #[test]

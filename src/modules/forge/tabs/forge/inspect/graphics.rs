@@ -32,7 +32,7 @@ pub(super) const PRESETS: [(&str, &str, &str); 7] = [
     ),
 ];
 
-/// (project.godot setting as section/key, label, what it means, values per preset in the order of PRESETS; "" leaves the setting alone)
+/// (project.kiln setting as section/key, label, what it means, values per preset in the order of PRESETS; "" leaves the setting alone)
 pub(super) const ROWS: &[(&str, &str, &str, [&str; 7])] = &[
     (
         "rendering/renderer/rendering_method",
@@ -189,7 +189,7 @@ fn section_key(full: &str) -> (&str, &str) {
 }
 
 pub(super) fn read_current(project: &Path) -> BTreeMap<String, String> {
-    let text = std::fs::read_to_string(project.join("project.godot")).unwrap_or_default();
+    let text = std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
     let mut out = BTreeMap::new();
     for (full, ..) in ROWS {
         let (sec, key) = section_key(full);
@@ -260,7 +260,7 @@ pub(super) fn preset_settings(preset: usize) -> serde_json::Value {
 }
 
 pub(super) fn apply(project: &Path, preset: usize) -> anyhow::Result<usize> {
-    let f = project.join("project.godot");
+    let f = project.join(crate::project::godot::GAME_FILE);
     let mut text = std::fs::read_to_string(&f)?;
     let mut n = 0;
     for (full, _, _, values) in ROWS {
@@ -464,9 +464,9 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
             }
         });
         ui.horizontal(|ui| {
-            if theme::primary_button(ui, "", &format!("Apply {}", PRESETS[p].0), "Writes these settings into project.godot").clicked() {
+            if theme::primary_button(ui, "", &format!("Apply {}", PRESETS[p].0), "Writes these settings into project.kiln").clicked() {
                 st.msg = match apply(proj, p) {
-                    Ok(n) => format!("{n} setting(s) written to project.godot."),
+                    Ok(n) => format!("{n} setting(s) written to project.kiln."),
                     Err(e) => format!("{e:#}"),
                 };
             }

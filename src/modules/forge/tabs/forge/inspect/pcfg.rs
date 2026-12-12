@@ -238,7 +238,7 @@ pub(super) fn color_fmt(c: [f32; 4]) -> String {
 }
 
 pub fn version_warning(project: &std::path::Path) -> Option<String> {
-    let text: String = std::fs::read_to_string(project.join("project.godot")).ok()?;
+    let text: String = std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).ok()?;
     let config: u32 = text.lines().find_map(|line| line.trim().strip_prefix("config_version=")?.trim().parse().ok()).unwrap_or(5);
     let made_with: Option<(u32, u32)> = text.lines().find(|line| line.trim_start().starts_with("config/features=")).and_then(|line| {
         line.split('"')

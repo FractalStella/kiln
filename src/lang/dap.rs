@@ -308,10 +308,10 @@ impl<W: Write> Session<W> {
     fn launch(&mut self, args: &Value) -> anyhow::Result<Value> {
         let program: Option<PathBuf> = args["project"].as_str().or(args["cwd"].as_str()).map(PathBuf::from);
         let project: PathBuf = program.unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
-        let project = if project.join("project.godot").is_file() {
+        let project = if project.join(crate::project::godot::GAME_FILE).is_file() {
             project
         } else {
-            project_root(&project.join("x")).context("No project.godot in the project folder")?
+            project_root(&project.join("x")).context("No project.kiln in the project folder")?
         };
         let engine = crate::platform::engine::binary().context("The Kiln engine is not installed")?;
         let dbg = Dbg::listen(None).context("Could not open the debugger port")?;

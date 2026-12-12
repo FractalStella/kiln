@@ -21,7 +21,7 @@ fn probe_rewrite_every_script_through_csharp_like() {
     files(&root, &mut all);
     all.sort();
     let mut globals = vec![];
-    if let Ok(t) = std::fs::read_to_string(root.join("project.godot")) {
+    if let Ok(t) = std::fs::read_to_string(root.join("project.kiln")) {
         let mut inside = false;
         for l in t.lines() {
             if l.starts_with('[') {

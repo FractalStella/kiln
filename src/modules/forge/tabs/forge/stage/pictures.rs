@@ -351,7 +351,7 @@ pub(super) fn platform_compression(project: &Path, folder: &Path, target: &str) 
     let mut n = batch_import_value(project, folder, "compress/mode", mode);
     n += batch_import_value(project, folder, "compress/high_quality", high);
     if target == "mobile" || target == "web" {
-        let file = project.join("project.godot");
+        let file = project.join(crate::project::godot::GAME_FILE);
         let text = std::fs::read_to_string(&file)?;
         let text = super::pcfg::set(&text, "rendering/textures/vram_compression/import_etc2_astc", "true");
         crate::util::files::save_file(&file, text)?;

@@ -26,7 +26,7 @@ pub fn godot_scene(name: &str, res_dir: &str) -> String {
 }
 
 pub fn res_path(dir: &std::path::Path) -> String {
-    match dir.ancestors().find(|a| a.join("project.godot").exists()) {
+    match dir.ancestors().find(|a| a.join(crate::project::godot::GAME_FILE).exists()) {
         Some(root) => {
             let rel = dir.strip_prefix(root).unwrap_or(std::path::Path::new("")).to_string_lossy().replace('\\', "/");
             if rel.is_empty() { "res://".into() } else { format!("res://{rel}") }

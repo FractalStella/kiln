@@ -1,0 +1,109 @@
+diff --git a/core/config/project_settings.cpp b/core/config/project_settings.cpp
+index 0e078c3..89cadbc 100644
+--- a/core/config/project_settings.cpp
++++ b/core/config/project_settings.cpp
+@@ -690,7 +690,7 @@ Error ProjectSettings::_setup(const String &p_path, const String &p_main_pack, b
+ 		bool ok = _load_resource_pack(p_main_pack, false, 0, true);
+ 		ERR_FAIL_COND_V_MSG(!ok, ERR_CANT_OPEN, vformat("Cannot open resource pack '%s'.", p_main_pack));
+ 
+-		Error err = _load_settings_text_or_binary("res://project.godot", "res://project.binary");
++		Error err = _load_settings_text_or_binary("res://project.kiln", "res://project.binary");
+ #ifdef OVERRIDE_ENABLED
+ 		if (err == OK && !p_ignore_override) {
+ 			// Load override from location of the main pack
+@@ -745,7 +745,7 @@ Error ProjectSettings::_setup(const String &p_path, const String &p_main_pack, b
+ 
+ 		// If we opened our package, try and load our project.
+ 		if (found) {
+-			Error err = _load_settings_text_or_binary("res://project.godot", "res://project.binary");
++			Error err = _load_settings_text_or_binary("res://project.kiln", "res://project.binary");
+ #ifdef OVERRIDE_ENABLED
+ 			if (err == OK && !p_ignore_override) {
+ 				// Load overrides from the PCK and the executable location.
+@@ -770,7 +770,7 @@ Error ProjectSettings::_setup(const String &p_path, const String &p_main_pack, b
+ 	// (Only Android -when reading from PCK-.)
+ 
+ 	if (!OS::get_singleton()->get_resource_dir().is_empty()) {
+-		Error err = _load_settings_text_or_binary("res://project.godot", "res://project.binary");
++		Error err = _load_settings_text_or_binary("res://project.kiln", "res://project.binary");
+ #ifdef OVERRIDE_ENABLED
+ 		if (err == OK && !p_ignore_override) {
+ 			// Optional, we don't mind if it fails.
+@@ -796,7 +796,7 @@ Error ProjectSettings::_setup(const String &p_path, const String &p_main_pack, b
+ 
+ 		Error err;
+ 
+-		err = _load_settings_text_or_binary(resource_path.path_join("project.godot"), resource_path.path_join("project.binary"));
++		err = _load_settings_text_or_binary(resource_path.path_join("project.kiln"), resource_path.path_join("project.binary"));
+ 		if (err == OK && !p_ignore_override) {
+ 			// Optional, we don't mind if it fails.
+ #ifdef OVERRIDE_ENABLED
+@@ -825,7 +825,7 @@ Error ProjectSettings::_setup(const String &p_path, const String &p_main_pack, b
+ 		// Set the resource path early so things can be resolved when loading.
+ 		resource_path = current_dir;
+ 		resource_path = resource_path.replace_char('\\', '/'); // Windows path to Unix path just in case.
+-		err = _load_settings_text_or_binary(current_dir.path_join("project.godot"), current_dir.path_join("project.binary"));
++		err = _load_settings_text_or_binary(current_dir.path_join("project.kiln"), current_dir.path_join("project.binary"));
+ 		if (err == OK) {
+ #ifdef OVERRIDE_ENABLED
+ 			if (!p_ignore_override) {
+@@ -972,7 +972,7 @@ Error ProjectSettings::_load_settings_text(const String &p_path) {
+ 			// If we're loading a project.godot from source code, we can operate some
+ 			// ProjectSettings conversions if need be.
+ 			_convert_to_last_version(config_version);
+-			last_save_time = FileAccess::get_modified_time(get_resource_path().path_join("project.godot"));
++			last_save_time = FileAccess::get_modified_time(get_resource_path().path_join("project.kiln"));
+ 			return OK;
+ 		}
+ 		ERR_FAIL_COND_V_MSG(err != OK, err, vformat("Error parsing '%s' at line %d: %s File might be corrupted.", p_path, lines, error_text));
+@@ -1067,9 +1067,9 @@ void ProjectSettings::clear(const String &p_name) {
+ }
+ 
+ Error ProjectSettings::save() {
+-	Error error = save_custom(get_resource_path().path_join("project.godot"));
++	Error error = save_custom(get_resource_path().path_join("project.kiln"));
+ 	if (error == OK) {
+-		last_save_time = FileAccess::get_modified_time(get_resource_path().path_join("project.godot"));
++		last_save_time = FileAccess::get_modified_time(get_resource_path().path_join("project.kiln"));
+ 	}
+ 	return error;
+ }
+@@ -1315,7 +1315,7 @@ Error ProjectSettings::save_custom(const String &p_path, const CustomMap &p_cust
+ 		save_features += f;
+ 	}
+ 
+-	if (p_path.ends_with(".godot") || p_path.ends_with("override.cfg")) {
++	if (p_path.ends_with(".kiln") || p_path.ends_with("override.cfg")) {
+ 		return _save_settings_text(p_path, save_props, p_custom, save_features);
+ 	} else if (p_path.ends_with(".binary")) {
+ 		return _save_settings_binary(p_path, save_props, p_custom, save_features);
+diff --git a/editor/file_system/editor_file_system.cpp b/editor/file_system/editor_file_system.cpp
+index 9b3448d..cb169c9 100644
+--- a/editor/file_system/editor_file_system.cpp
++++ b/editor/file_system/editor_file_system.cpp
+@@ -3479,10 +3479,10 @@ bool EditorFileSystem::_should_skip_directory(const String &p_path) {
+ 		return true;
+ 	}
+ 
+-	if (FileAccess::exists(p_path.path_join("project.godot"))) {
++	if (FileAccess::exists(p_path.path_join("project.kiln"))) {
+ 		// Skip if another project inside this.
+ 		if (EditorFileSystem::get_singleton() == nullptr || EditorFileSystem::get_singleton()->first_scan) {
+-			WARN_PRINT_ONCE(vformat("Detected another project.godot at %s. The folder will be ignored.", p_path));
++			WARN_PRINT_ONCE(vformat("Detected another project.kiln at %s. The folder will be ignored.", p_path));
+ 		}
+ 		return true;
+ 	}
+diff --git a/main/main.cpp b/main/main.cpp
+index b8a7c6c..a0d00c7 100644
+--- a/main/main.cpp
++++ b/main/main.cpp
+@@ -1792,7 +1792,7 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
+ 				OS::get_singleton()->print("Missing number of iterations, aborting.\n");
+ 				goto error;
+ 			}
+-		} else if (arg.ends_with("project.godot")) {
++		} else if (arg.ends_with("project.kiln")) {
+ #if defined(OVERRIDE_PATH_ENABLED)
+ 			String path;
+ 			String file = arg;

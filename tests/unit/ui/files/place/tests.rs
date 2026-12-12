@@ -26,7 +26,7 @@ fn exports_go_by_kind_and_module_files_to_source() {
 fn a_project_with_a_game_keeps_assets_where_the_game_can_see_them() {
     let project = temp("game");
     std::fs::create_dir_all(project.join("MyGame")).unwrap();
-    std::fs::write(project.join("MyGame/project.godot"), "config_version=5\n").unwrap();
+    std::fs::write(project.join("MyGame/project.kiln"), "config_version=5\n").unwrap();
     assert_eq!(describe(&project, "", "a.png", vec![], false, None, "paint").folder, "MyGame/assets/sprites");
     assert_eq!(super::super::res_prefix(&project.join("MyGame/assets/sprites")), "res://assets/sprites/");
     assert_eq!(describe(&project, "", "", vec![], true, Some(&project.join("MyGame")), "scenes").folder, "MyGame");

@@ -727,7 +727,7 @@ mod debug_counts;
 mod clip_sample;
 
 pub fn godot_companions(glb: &std::path::Path) -> anyhow::Result<bool> {
-    let Some(root) = glb.ancestors().skip(1).find(|a| a.join("project.godot").is_file()) else { return Ok(false) };
+    let Some(root) = glb.ancestors().skip(1).find(|a| a.join(crate::project::godot::GAME_FILE).is_file()) else { return Ok(false) };
     let import = std::path::PathBuf::from(format!("{}.import", glb.display()));
     if import.exists() {
         return Ok(false);

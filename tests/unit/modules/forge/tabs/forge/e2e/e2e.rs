@@ -183,7 +183,7 @@ fn e2e_new_2d_project_then_play_shows_a_frame() {
     }
     h.run_steps(2);
     click(&mut h, "Create");
-    until(&mut h, 20, "project.godot written", |_| dir.join("E2EGame").join("project.godot").is_file());
+    until(&mut h, 20, "project.kiln written", |_| dir.join("E2EGame").join("project.kiln").is_file());
     until(&mut h, 90, "engine host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
     click(&mut h, "Scene");
     until(&mut h, 20, "Play button", |h| has(h, "Play"));
@@ -207,7 +207,7 @@ fn new_game(h: &mut H, template: &str, name: &str) -> PathBuf {
     }
     h.run_steps(2);
     click(h, "Create");
-    until(h, 20, "project.godot written", |_| dir.join(name).join("project.godot").is_file());
+    until(h, 20, "project.kiln written", |_| dir.join(name).join("project.kiln").is_file());
     until(h, 90, "engine host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
     dir.join(name)
 }
@@ -455,7 +455,7 @@ fn e2e_dogfood_games_open_play_without_errors() {
         println!("SKIPPED: set KILN_GAMES to game folders separated by ':'");
         return;
     };
-    for g in games.split(':').map(PathBuf::from).filter(|p| p.join("project.godot").is_file()) {
+    for g in games.split(':').map(PathBuf::from).filter(|p| p.join("project.kiln").is_file()) {
         let mut h = app();
         h.state_mut().eng.open_game(g.clone());
         h.run_steps(3);
@@ -1292,7 +1292,7 @@ fn e2e_library_shows_folders_moves_files_and_never_overlaps_text() {
         ("art/enemy.png", "x"),
         ("notes.txt", "x"),
         ("addons/x/plugin.cfg", "x"),
-        ("project.godot", ""),
+        ("project.kiln", ""),
     ] {
         let path = dir.join(rel);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -1380,7 +1380,7 @@ fn e2e_a_scene_saved_as_an_asset_shows_in_the_library_and_comes_back_into_anothe
     for d in [&a, &b] {
         std::fs::create_dir_all(d.join("scenes")).unwrap();
         std::fs::create_dir_all(d.join("player")).unwrap();
-        std::fs::write(d.join("project.godot"), "config_version=5\n[application]\nconfig/name=\"G\"\n").unwrap();
+        std::fs::write(d.join("project.kiln"), "config_version=5\n[application]\nconfig/name=\"G\"\n").unwrap();
     }
     std::fs::write(a.join("scenes/player.tscn"), "[gd_scene load_steps=3 format=3]\n\n[ext_resource type=\"Script\" path=\"res://player/controller.gd\" id=\"1_a\"]\n[ext_resource type=\"PackedScene\" path=\"res://models/hero.glb\" id=\"2_b\"]\n\n[node name=\"Player\" type=\"CharacterBody3D\"]\nscript = ExtResource(\"1_a\")\n\n[node name=\"Model\" parent=\".\" instance=ExtResource(\"2_b\")]\n").unwrap();
     std::fs::create_dir_all(a.join("models")).unwrap();
@@ -1464,7 +1464,7 @@ fn e2e_a_scene_saved_as_an_asset_shows_in_the_library_and_comes_back_into_anothe
 fn e2e_files_changed_outside_kiln_show_up_by_themselves_without_a_hitch() {
     let dir = tmp("outside");
     std::fs::create_dir_all(dir.join("art")).unwrap();
-    std::fs::write(dir.join("project.godot"), "config_version=5\n").unwrap();
+    std::fs::write(dir.join("project.kiln"), "config_version=5\n").unwrap();
     for i in 0..5200 {
         std::fs::write(dir.join("art").join(format!("p{i:04}.png")), "x").unwrap();
     }
@@ -1528,7 +1528,7 @@ fn e2e_timings_report_for_open_play_and_stop() {
     h.run_steps(2);
     let t0 = Instant::now();
     click(&mut h, "Create");
-    until(&mut h, 20, "project.godot written", |_| dir.join("Timed").join("project.godot").is_file());
+    until(&mut h, 20, "project.kiln written", |_| dir.join("Timed").join("project.kiln").is_file());
     let t_files = t0.elapsed();
     until(&mut h, 90, "engine host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
     let t_ready = t0.elapsed();
@@ -1581,7 +1581,7 @@ fn e2e_a_real_3d_game_loads_walks_plays_audio_and_reports_problems() {
         println!("SKIPPED: set KILN_REAL_GAME to a 3D game folder");
         return;
     };
-    if !src.join("project.godot").is_file() {
+    if !src.join("project.kiln").is_file() {
         eprintln!("skipped: no {}", src.display());
         return;
     }
@@ -1601,8 +1601,8 @@ fn e2e_a_real_3d_game_loads_walks_plays_audio_and_reports_problems() {
         .success();
     assert!(ok, "could not copy the game");
     std::fs::write(dir.join("kiln_probe.gd"), "extends Node\nvar t := 0.0\nfunc _process(d):\n\tt += d\n\tif t < 0.5: return\n\tt = 0.0\n\tvar bodies := []\n\tfor p in get_tree().root.find_children(\"*\", \"CharacterBody3D\", true, false):\n\t\tbodies.append([str(p.name), snapped(p.global_position.x, 0.01), snapped(p.global_position.y, 0.01), snapped(p.global_position.z, 0.01)])\n\tvar a := 0\n\tfor n in get_tree().root.find_children(\"*\", \"AudioStreamPlayer\", true, false):\n\t\tif n.playing: a += 1\n\tvar a3 := 0\n\tfor n in get_tree().root.find_children(\"*\", \"AudioStreamPlayer3D\", true, false):\n\t\tif n.playing: a3 += 1\n\tvar bus := []\n\tfor i in AudioServer.bus_count:\n\t\tbus.append([AudioServer.get_bus_name(i), snapped(AudioServer.get_bus_peak_volume_left_db(i, 0), 0.1)])\n\tvar cam := get_viewport().get_camera_3d()\n\tprint(\"KPROBE \", JSON.stringify({\"bodies\": bodies, \"audio\": a, \"audio3d\": a3, \"bus\": bus, \"fps\": Engine.get_frames_per_second(), \"cam\": [cam.global_position.x, cam.global_position.y, cam.global_position.z] if cam else [], \"fwd\": Input.is_action_pressed(\"Forward\"), \"axis\": Input.get_vector(\"Left\", \"Right\", \"Forward\", \"Backward\").y, \"size\": [get_viewport().get_visible_rect().size.x, get_viewport().get_visible_rect().size.y]}))\n").unwrap();
-    let pg = std::fs::read_to_string(dir.join("project.godot")).unwrap();
-    std::fs::write(dir.join("project.godot"), pg.replace("[autoload]\n", "[autoload]\n\nKilnProbe=\"*res://kiln_probe.gd\"\n")).unwrap();
+    let pg = std::fs::read_to_string(dir.join("project.kiln")).unwrap();
+    std::fs::write(dir.join("project.kiln"), pg.replace("[autoload]\n", "[autoload]\n\nKilnProbe=\"*res://kiln_probe.gd\"\n")).unwrap();
     let mut h = app();
     let t0 = Instant::now();
     h.state_mut().eng.open_game(dir.clone());
@@ -1850,7 +1850,7 @@ fn e2e_the_reference_window_never_overlaps_text() {
 #[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_the_graphics_page_never_overlaps_text_and_applies_a_preset() {
     let dir = tmp("gfxpage");
-    std::fs::write(dir.join("project.godot"), "config_version=5\n\n[rendering]\n\nanti_aliasing/quality/msaa_3d=3\n").unwrap();
+    std::fs::write(dir.join("project.kiln"), "config_version=5\n\n[rendering]\n\nanti_aliasing/quality/msaa_3d=3\n").unwrap();
     struct G {
         st: super::graphics::GfxUi,
         dir: PathBuf,
@@ -1877,7 +1877,7 @@ fn e2e_the_graphics_page_never_overlaps_text_and_applies_a_preset() {
     assert!(bad.is_empty(), "overlap with a preset chosen: {bad:?}");
     h.query_all_by_label_contains("Apply High").next().expect("the Apply button").click();
     h.run_steps(4);
-    let t = std::fs::read_to_string(dir.join("project.godot")).unwrap();
+    let t = std::fs::read_to_string(dir.join("project.kiln")).unwrap();
     assert!(t.contains("msaa_3d=2") && t.contains("forward_plus"), "{t}");
     assert!(dir.join("kiln/graphics.tres").is_file(), "the presets for KilnQuality");
 }
@@ -1886,7 +1886,7 @@ fn e2e_the_graphics_page_never_overlaps_text_and_applies_a_preset() {
 #[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_the_restyled_panels_never_overlap_text_at_any_width() {
     let dir = tmp("overlaps");
-    std::fs::write(dir.join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Moth\"\n[display]\nwindow/size/viewport_width=640\nwindow/size/viewport_height=360\n").unwrap();
+    std::fs::write(dir.join("project.kiln"), "config_version=5\n[application]\nconfig/name=\"Moth\"\n[display]\nwindow/size/viewport_width=640\nwindow/size/viewport_height=360\n").unwrap();
     struct G {
         gfx: super::graphics::GfxUi,
         web: super::web::WebUi,
@@ -1958,7 +1958,7 @@ fn e2e_plugin_rows_hub_profiler_and_asset_windows_never_overlap_text() {
     for d in [&a, &b] {
         std::fs::create_dir_all(d.join("scenes")).unwrap();
         std::fs::create_dir_all(d.join("player")).unwrap();
-        std::fs::write(d.join("project.godot"), "config_version=5\n[application]\nconfig/name=\"G\"\n").unwrap();
+        std::fs::write(d.join("project.kiln"), "config_version=5\n[application]\nconfig/name=\"G\"\n").unwrap();
     }
     std::fs::write(a.join("scenes/player.tscn"), "[gd_scene load_steps=3 format=3]\n\n[ext_resource type=\"Script\" path=\"res://player/controller.gd\" id=\"1_a\"]\n\n[node name=\"Player\" type=\"CharacterBody3D\"]\nscript = ExtResource(\"1_a\")\n\n[node name=\"Collision_with_a_very_long_node_name_for_testing\" type=\"CollisionShape3D\" parent=\".\"]\n").unwrap();
     std::fs::write(a.join("player/controller.gd"), "extends CharacterBody3D\n").unwrap();
@@ -2151,7 +2151,7 @@ fn e2e_plugin_rows_hub_profiler_and_asset_windows_never_overlap_text() {
 #[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_pictures_studio_help_settings_and_project_pages_never_overlap_text() {
     let dir = tmp("overlaps3");
-    std::fs::write(dir.join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Moth\"\n").unwrap();
+    std::fs::write(dir.join("project.kiln"), "config_version=5\n[application]\nconfig/name=\"Moth\"\n").unwrap();
     std::fs::create_dir_all(dir.join("cg")).unwrap();
     struct W {
         eng: Engine,
@@ -2375,7 +2375,7 @@ fn e2e_the_scene_view_of_a_real_3d_game_fills_its_panel_and_shows_something() {
         println!("SKIPPED: set KILN_REAL_GAME to a 3D game folder");
         return;
     };
-    if !src.join("project.godot").is_file() {
+    if !src.join("project.kiln").is_file() {
         eprintln!("skipped: no {}", src.display());
         return;
     }
@@ -2432,9 +2432,9 @@ fn e2e_a_controller_press_reaches_the_running_game() {
     let mut h = app();
     let proj = new_game(&mut h, "2D project", "PadGame");
     std::fs::write(proj.join("pad_probe.gd"), "extends Node\nfunc _input(e):\n\tif e is InputEventJoypadButton:\n\t\tprint(\"KPAD btn \", e.device, \" \", e.button_index, \" \", e.pressed)\n\tif e is InputEventJoypadMotion and abs(e.axis_value) > 0.5:\n\t\tprint(\"KPAD axis \", e.axis, \" \", snappedf(e.axis_value, 0.1))\n").unwrap();
-    let pg = std::fs::read_to_string(proj.join("project.godot")).unwrap();
+    let pg = std::fs::read_to_string(proj.join("project.kiln")).unwrap();
     std::fs::write(
-        proj.join("project.godot"),
+        proj.join("project.kiln"),
         if pg.contains("[autoload]") {
             pg.replace("[autoload]\n", "[autoload]\n\nPadProbe=\"*res://pad_probe.gd\"\n")
         } else {
@@ -2518,7 +2518,7 @@ fn e2e_ship_settings_and_home_are_pages_that_go_back_to_the_stage() {
 #[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
     let dir = tmp("docks");
-    for (rel, body) in [("scenes/main.tscn", "[gd_scene format=3]\n"), ("art/hero.png", "x"), ("notes.txt", "x"), ("project.godot", "")] {
+    for (rel, body) in [("scenes/main.tscn", "[gd_scene format=3]\n"), ("art/hero.png", "x"), ("notes.txt", "x"), ("project.kiln", "")] {
         let path = dir.join(rel);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, body).unwrap();
@@ -2705,7 +2705,7 @@ fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
 fn e2e_convert_to_ember_keeps_the_game_playable() {
     let dir = tmp("convert");
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("project.godot"), "config_version=5\n").unwrap();
+    std::fs::write(dir.join("project.kiln"), "config_version=5\n").unwrap();
     let gd = dir.join("hero.gd");
     let source = "extends Node2D\nvar speed := 3\nfunc _process(delta):\n\tposition.x += speed * delta\n";
     std::fs::write(&gd, source).unwrap();
@@ -2886,7 +2886,7 @@ fn e2e_project_settings() {
         hs.ps.g.set_val(&proj, "physics/common/physics_ticks_per_second", "120");
     }
     h.run_steps(3);
-    let t = std::fs::read_to_string(proj.join("project.godot")).unwrap();
+    let t = std::fs::read_to_string(proj.join("project.kiln")).unwrap();
     assert!(t.contains("config/name=\"Renamed Game\""), "name not saved:\n{t}");
     assert!(t.contains("physics_ticks_per_second=120"), "physics not saved:\n{t}");
     assert!(has(&h, "Restart the engine"), "no restart prompt after a change; visible: {:?}", labels(&h));
@@ -2894,7 +2894,7 @@ fn e2e_project_settings() {
         let hs = h.state_mut().eng.hub.as_mut().unwrap();
         hs.ps.g.reset(&proj, "physics/common/physics_ticks_per_second");
     }
-    assert!(!std::fs::read_to_string(proj.join("project.godot")).unwrap().contains("physics_ticks_per_second"));
+    assert!(!std::fs::read_to_string(proj.join("project.kiln")).unwrap().contains("physics_ticks_per_second"));
 }
 
 #[test]
@@ -3097,8 +3097,8 @@ fn e2e_kiln_runs_a_game_exactly_like_plain_godot() {
     std::fs::write(proj.join("auto.gd"), "extends Node\nfunc _ready():\n\tprint(\"PARITY autoload ready\")\n").unwrap();
     std::fs::write(proj.join("hello.gd"), "extends Node2D\nfunc _enter_tree():\n\tprint(\"PARITY main enter\")\nfunc _ready():\n\tprint(\"PARITY main ready\")\n\tprint(\"PARITY autoload present \", get_node_or_null(\"/root/Auto\") != null)\n\tprint(\"PARITY edit scene visible to groups \", get_tree().get_nodes_in_group(\"parity_group\").size())\nfunc _process(_d):\n\tprint(\"PARITY first frame\")\n\tget_tree().quit()\n").unwrap();
     std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://hello.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\" groups=[\"parity_group\"]]\nscript = ExtResource(\"1\")\n").unwrap();
-    let cfg = std::fs::read_to_string(proj.join("project.godot")).unwrap();
-    std::fs::write(proj.join("project.godot"), format!("{cfg}\n[autoload]\n\nAuto=\"*res://auto.gd\"\n")).unwrap();
+    let cfg = std::fs::read_to_string(proj.join("project.kiln")).unwrap();
+    std::fs::write(proj.join("project.kiln"), format!("{cfg}\n[autoload]\n\nAuto=\"*res://auto.gd\"\n")).unwrap();
     let bin = crate::platform::engine::binary().expect("engine binary");
     let out = std::process::Command::new(&bin)
         .args(["--headless", "--path"])
@@ -4946,7 +4946,7 @@ fn e2e_csharp_game_exports_for_linux_and_the_export_runs() {
     let root = tmp("csexport");
     std::fs::create_dir_all(root.join("scripts")).unwrap();
     std::fs::write(
-        root.join("project.godot"),
+        root.join("project.kiln"),
         "config_version=5\n\n[application]\n\nconfig/name=\"Export Me\"\nrun/main_scene=\"res://main.tscn\"\n",
     )
     .unwrap();
@@ -5038,7 +5038,7 @@ fn e2e_forge_follows_the_kiln_project_instead_of_listing_projects() {
     h.run_steps(2);
     click(&mut h, "Create");
     until(&mut h, 20, "the game is made inside the project", |h| {
-        h.state().eng.proj.as_ref().is_some_and(|p| p.starts_with(&folder) && p.join("project.godot").is_file())
+        h.state().eng.proj.as_ref().is_some_and(|p| p.starts_with(&folder) && p.join("project.kiln").is_file())
     });
     until(&mut h, 90, "engine host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
     let game = h.state().eng.proj.clone().unwrap();
@@ -5773,9 +5773,9 @@ fn e2e_a_computer_without_opengl_falls_back_to_the_mobile_renderer() {
     unsafe { std::env::set_var("KILN_GODOT", &wrapper) };
     let mut h = app();
     let proj = new_game(&mut h, "2D project", "NoOpenGl");
-    let config = std::fs::read_to_string(proj.join("project.godot")).unwrap();
+    let config = std::fs::read_to_string(proj.join("project.kiln")).unwrap();
     let config = config.replace("renderer/rendering_method=\"forward_plus\"", "").replace("renderer/rendering_method=\"mobile\"", "");
-    std::fs::write(proj.join("project.godot"), format!("{config}\n[rendering]\n\nrenderer/rendering_method=\"gl_compatibility\"\n"))
+    std::fs::write(proj.join("project.kiln"), format!("{config}\n[rendering]\n\nrenderer/rendering_method=\"gl_compatibility\"\n"))
         .unwrap();
     assert!(crate::modules::forge::tabs::forge::host::draws_with_opengl());
     h.state_mut().eng.stop();

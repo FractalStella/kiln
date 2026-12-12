@@ -119,6 +119,7 @@ impl Workspace {
     }
     pub fn import_godot(&mut self, picked: &Path) -> anyhow::Result<PathBuf> {
         let game = godot_folder(picked)?;
+        crate::project::godot::adopt_godot_game(&game)?;
         let known = self.projects.iter().any(|p| p.folder == game);
         let marked = game.join(MARK).exists();
         let folder = self.adopt(&game)?;
@@ -276,19 +277,28 @@ pub enum Ask {
 }
 
 pub fn games_in(folder: &Path) -> Vec<PathBuf> {
-    if folder.join("project.godot").is_file() {
+    games_with(folder, crate::project::godot::GAME_FILE)
+}
+
+fn games_with(folder: &Path, file: &str) -> Vec<PathBuf> {
+    if folder.join(file).is_file() {
         return vec![folder.to_path_buf()];
     }
-    let mut found = crate::modules::git::tabs::projects::core::godot_projects(folder);
+    let mut found = crate::modules::git::tabs::projects::core::folders_with(folder, file);
     found.sort();
     found
 }
 
+/// The game folder picked for Import from Godot: a stock Godot game (project.godot) or a Kiln game (project.kiln).
 pub fn godot_folder(picked: &Path) -> anyhow::Result<PathBuf> {
-    if picked.file_name().is_some_and(|n| n == "project.godot") && picked.is_file() {
+    use crate::project::godot::{GAME_FILE, GODOT_FILE};
+    if picked.file_name().is_some_and(|n| n == GODOT_FILE || n == GAME_FILE) && picked.is_file() {
         return picked.parent().map(Path::to_path_buf).ok_or_else(|| "That file has no folder".to_string()).map_err(anyhow::Error::msg);
     }
-    let games = games_in(picked);
+    let mut games = games_with(picked, GAME_FILE);
+    games.extend(games_with(picked, GODOT_FILE));
+    games.sort();
+    games.dedup();
     match games.len() {
         0 => Err(anyhow::anyhow!("{} has no game in it. Pick the game's own folder", picked.display())),
         1 => Ok(games[0].clone()),
@@ -297,7 +307,7 @@ pub fn godot_folder(picked: &Path) -> anyhow::Result<PathBuf> {
 }
 
 pub fn godot_name(folder: &Path) -> Option<String> {
-    let text = std::fs::read_to_string(folder.join("project.godot")).ok()?;
+    let text = std::fs::read_to_string(folder.join(crate::project::godot::GAME_FILE)).ok()?;
     text.lines()
         .find_map(|l| l.trim().strip_prefix("config/name="))
         .map(|v| v.trim().trim_matches('"').to_string())

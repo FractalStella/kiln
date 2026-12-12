@@ -8,7 +8,7 @@ fn e2e_a_csharp_game_builds_runs_and_gets_engine_completion() {
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("scripts")).unwrap();
     std::fs::write(
-        root.join("project.godot"),
+        root.join("project.kiln"),
         "config_version=5\n\n[application]\n\nconfig/name=\"Spark Test\"\nrun/main_scene=\"res://main.tscn\"\n",
     )
     .unwrap();
@@ -110,11 +110,11 @@ fn names_become_class_names_and_projects_are_created_once() {
     std::fs::create_dir_all(&d).unwrap();
     assert!(ensure_project(&d).is_err());
     assert!(!is_csharp_project(&d));
-    std::fs::write(d.join("project.godot"), "config_version=5\n\n[application]\n\nconfig/name=\"Sky Keep\"\n").unwrap();
+    std::fs::write(d.join("project.kiln"), "config_version=5\n\n[application]\n\nconfig/name=\"Sky Keep\"\n").unwrap();
     let made = ensure_project(&d).unwrap();
     assert_eq!(made.file_name().unwrap(), "SkyKeep.csproj");
     assert!(is_csharp_project(&d));
-    let settings = std::fs::read_to_string(d.join("project.godot")).unwrap();
+    let settings = std::fs::read_to_string(d.join("project.kiln")).unwrap();
     assert!(std::fs::read_to_string(d.join("SkyKeep.sln")).unwrap().contains("ExportRelease|Any CPU"));
     assert!(
         settings.contains("[dotnet]")

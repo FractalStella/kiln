@@ -309,7 +309,7 @@ impl Engine {
             return Some(s);
         }
         let root: PathBuf = self.project()?;
-        let text: String = std::fs::read_to_string(root.join("project.godot")).ok()?;
+        let text: String = std::fs::read_to_string(root.join(crate::project::godot::GAME_FILE)).ok()?;
         let raw: String = pcfg::get(&text, "application/run/main_scene")?.trim().trim_matches('"').to_string();
         let res: String = if raw.starts_with("uid://") { scene_by_uid(&root, &raw)? } else { raw };
         if res.is_empty() || !root.join(res.trim_start_matches("res://")).is_file() {
@@ -320,12 +320,12 @@ impl Engine {
 
     pub(super) fn set_main_scene(&mut self, res: &str) {
         let Some(root) = self.project() else { return };
-        let file: PathBuf = root.join("project.godot");
+        let file: PathBuf = root.join(crate::project::godot::GAME_FILE);
         let Ok(text) = std::fs::read_to_string(&file) else { return };
         let next: String = pcfg::set(&text, "application/run/main_scene", &format!("\"{res}\""));
         match crate::util::files::save_file(&file, next) {
             Ok(_) => notify(Level::Success, format!("{} is now the main scene", res.trim_start_matches("res://"))),
-            Err(e) => notify(Level::Error, format!("Could not save project.godot: {e}")),
+            Err(e) => notify(Level::Error, format!("Could not save project.kiln: {e}")),
         }
     }
 

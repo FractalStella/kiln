@@ -461,12 +461,12 @@ impl Scenes {
         ));
         files.extend(crate::project::packages::package("scenes").map_or_else(Vec::new, |p| p.game_files("")));
         if sub.is_empty() {
-            files.push(("project.godot".into(), format!("; Made with Kiln Scenes\nconfig_version=5\n\n[application]\n\nconfig/name=\"{}\"\nrun/main_scene=\"res://menu.tscn\"\nconfig/features=PackedStringArray(\"4.3\")\n\n[display]\n\nwindow/size/viewport_width={}\nwindow/size/viewport_height={}\nwindow/stretch/mode=\"canvas_items\"\nwindow/stretch/aspect=\"keep\"\n\n[rendering]\n\nrenderer/rendering_method=\"gl_compatibility\"\n", g.title.replace('"', "'"), g.w, g.h).into_bytes()));
+            files.push((crate::project::godot::GAME_FILE.into(), format!("; Made with Kiln Scenes\nconfig_version=5\n\n[application]\n\nconfig/name=\"{}\"\nrun/main_scene=\"res://menu.tscn\"\nconfig/features=PackedStringArray(\"4.3\")\n\n[display]\n\nwindow/size/viewport_width={}\nwindow/size/viewport_height={}\nwindow/stretch/mode=\"canvas_items\"\nwindow/stretch/aspect=\"keep\"\n\n[rendering]\n\nrenderer/rendering_method=\"gl_compatibility\"\n", g.title.replace('"', "'"), g.w, g.h).into_bytes()));
         }
         Ok(files)
     }
     fn export_to(&mut self, dir: &Path) {
-        let inside = dir.join("project.godot").exists();
+        let inside = dir.join(crate::project::godot::GAME_FILE).exists();
         let sub = if inside { "kiln_scenes" } else { "" };
         match self.godot_files(sub) {
             Ok(files) => {
@@ -1294,7 +1294,7 @@ impl Tab for Scenes {
         "scenes"
     }
     fn help(&self) -> &'static str {
-        "1. In Rig, save your character with Export > Kiln asset (every clip is baked).\n2. Add a scene: pick the character, a background, music. Each step under the stage plays a clip, can show a dialogue line (speaker + text) and play sounds a number of seconds in.\n3. Play mode tries it: the stage's Next / Back / Menu buttons work, sounds play, steps with 'Go on when it ends' move on by themselves. In Edit mode drag the character to place it.\n4. Export Godot project: an empty folder becomes a runnable Godot 4 project (menu.tscn is the main scene); a folder that already has project.godot gets a kiln_scenes subfolder."
+        "1. In Rig, save your character with Export > Kiln asset (every clip is baked).\n2. Add a scene: pick the character, a background, music. Each step under the stage plays a clip, can show a dialogue line (speaker + text) and play sounds a number of seconds in.\n3. Play mode tries it: the stage's Next / Back / Menu buttons work, sounds play, steps with 'Go on when it ends' move on by themselves. In Edit mode drag the character to place it.\n4. Export Godot project: an empty folder becomes a runnable game (menu.tscn is the main scene); a game folder (one with project.kiln) gets a kiln_scenes subfolder."
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if crate::theme::rename_key(ui.ctx()) {
@@ -1352,7 +1352,7 @@ impl Tab for Scenes {
                 }
             },
             |ui| {
-                if theme::primary_button(ui, "export", "Export", "A Godot project. An empty folder becomes a runnable Godot 4 project; a folder with project.godot gets a kiln_scenes subfolder").clicked() { if self.g.scenes.is_empty() { notify(Level::Info, "Add a scene first"); } else { crate::ui::files::export_folder("sc_export", || { let d = crate::ui::files::Dialog::new().set_title("Export the scene viewer into this folder"); match crate::workspace::current_folder() { Some(p) => { let base = crate::ui::files::place::asset_base(&p); d.set_directory(if base.join("project.godot").is_file() { base } else { p.join("scenes_game") }) } None => d } }); } }
+                if theme::primary_button(ui, "export", "Export", "A Godot project. An empty folder becomes a runnable game; a game folder (one with project.kiln) gets a kiln_scenes subfolder").clicked() { if self.g.scenes.is_empty() { notify(Level::Info, "Add a scene first"); } else { crate::ui::files::export_folder("sc_export", || { let d = crate::ui::files::Dialog::new().set_title("Export the scene viewer into this folder"); match crate::workspace::current_folder() { Some(p) => { let base = crate::ui::files::place::asset_base(&p); d.set_directory(if base.join(crate::project::godot::GAME_FILE).is_file() { base } else { p.join("scenes_game") }) } None => d } }); } }
             },
         );
         egui::Panel::left("sc_left").default_size(240.0).min_size(200.0).max_size(320.0).frame(theme::card()).show(ui, |ui| {

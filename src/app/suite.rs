@@ -568,7 +568,10 @@ pub fn tab_for(p: &Path) -> Option<&'static str> {
     }
 }
 pub fn is_project(p: &Path) -> bool {
-    module_for(p).is_some() || p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("kiln"))
+    // A game's settings file shares the .kiln extension but is not a Kiln file.
+    module_for(p).is_some()
+        || (p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("kiln"))
+            && p.file_name().is_none_or(|n| n != crate::project::godot::GAME_FILE))
 }
 pub fn window_title() -> String {
     let app = crate::update::app_name();

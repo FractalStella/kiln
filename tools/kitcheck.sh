@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.." || exit 1
 engine="${KILN_GODOT:-../godot-src/bin/godot.linuxbsd.editor.x86_64}"
 [ -x "$engine" ] || { echo "kitcheck: no engine at $engine (set KILN_GODOT); nothing checked" >&2; exit 2; }
 dir=$(mktemp -d)
-printf 'config_version=5\n\n[application]\n\nconfig/name="check"\n' > "$dir/project.godot"
+printf 'config_version=5\n\n[application]\n\nconfig/name="check"\n' > "$dir/project.kiln"
 mkdir -p "$dir/addons"
 for p in godot/addons/*/; do cp -r "$p" "$dir/addons/"; done
 bad=0

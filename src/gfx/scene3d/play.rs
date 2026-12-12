@@ -510,8 +510,8 @@ impl BuildTab {
             self.toast("Export to Godot once first (Export > bundle into your Godot project), then Run in Godot");
             return;
         };
-        let Some(root) = dir.ancestors().find(|a| a.join("project.godot").exists()).map(|p| p.to_path_buf()) else {
-            self.toast(format!("{} is not inside a Godot project (no project.godot above it)", dir.display()));
+        let Some(root) = crate::project::godot::game_of(dir) else {
+            self.toast(format!("{} is not inside a game (no project.kiln above it)", dir.display()));
             return;
         };
         let Some(exe) = godot_exe() else {

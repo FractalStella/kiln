@@ -525,7 +525,7 @@ impl Engine {
         }
         ember::names::set_pascal_members(pascal);
         let mut autoloads = HashSet::new();
-        if let Ok(t) = std::fs::read_to_string(root.join("project.godot")) {
+        if let Ok(t) = std::fs::read_to_string(root.join(crate::project::godot::GAME_FILE)) {
             let mut inside = false;
             for l in t.lines() {
                 if l.starts_with('[') {
@@ -1659,7 +1659,7 @@ impl Engine {
         let world: u64 = hash_of(&format!(
             "{:?} {}",
             self.xf.x.lint.settings_stamp,
-            std::fs::read_to_string(root.join("project.godot")).unwrap_or_default()
+            std::fs::read_to_string(root.join(crate::project::godot::GAME_FILE)).unwrap_or_default()
         ));
         let scripts: Vec<super::lint_scope::Script> = files
             .iter()

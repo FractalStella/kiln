@@ -15,6 +15,7 @@ fn a_godot_project_is_imported_where_it_is() {
     assert!(ws.import_godot(&base.join("nothing")).is_err());
     let made = ws.import_godot(&game.join("project.godot")).unwrap();
     assert_eq!(made, game);
+    assert!(game.join("project.kiln").is_file() && !game.join("project.godot").exists(), "project.godot became project.kiln");
     assert_eq!(ws.projects[0].about.name, "Moss Tower");
     assert_eq!(games_in(&made), vec![game.clone()]);
     assert_eq!(ws.import_godot(&base.join("holder")).unwrap(), game);

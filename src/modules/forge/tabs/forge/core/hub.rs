@@ -55,7 +55,7 @@ pub(super) fn with_deps(sel: &HashSet<&'static str>) -> HashSet<&'static str> {
     out
 }
 
-/// Sets the `[autoload]` entries in the text of a project.godot.
+/// Sets the `[autoload]` entries in the text of a project.kiln.
 pub(super) fn set_autoloads(text: &str, entries: &[(String, String)], remove: &[String]) -> String {
     let mut lines: Vec<String> = text.lines().map(String::from).collect();
     let start = lines.iter().position(|l| l.trim() == "[autoload]");
@@ -104,9 +104,9 @@ pub(super) fn set_autoloads(text: &str, entries: &[(String, String)], remove: &[
     s
 }
 
-/// The kits whose autoload the project already lists in project.godot (what a teammate's copy needs on this computer).
+/// The kits whose autoload the project already lists in project.kiln (what a teammate's copy needs on this computer).
 pub(super) fn needed_kits(project: &Path) -> HashSet<&'static str> {
-    let text = std::fs::read_to_string(project.join("project.godot")).unwrap_or_default();
+    let text = std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
     KITS.iter().filter(|k| k.4.is_some_and(|(_, file)| text.contains(&kit_res(k.0, file)))).map(|k| k.0).collect()
 }
 
@@ -140,7 +140,7 @@ pub(super) fn install_kits(project: &Path, sel: &HashSet<&'static str>) -> anyho
             let _ = std::fs::write(kd.join(n), t);
         }
     }
-    let pg = project.join("project.godot");
+    let pg = project.join(crate::project::godot::GAME_FILE);
     let text = std::fs::read_to_string(&pg)?;
     let entries: Vec<(String, String)> =
         KITS.iter().filter(|k| sel.contains(k.0)).filter_map(|k| k.4.map(|(n, f)| (n.to_string(), kit_res(k.0, f)))).collect();
@@ -168,7 +168,7 @@ pub(super) fn remove_kit(project: &Path, kit: &str) -> anyhow::Result<()> {
         let _ = std::fs::remove_dir_all(&dir).or_else(|_| std::fs::remove_dir(&dir));
     }
     if let Some((_, _, _, _, Some((n, _)))) = KITS.iter().find(|k| k.0 == kit) {
-        let pg = project.join("project.godot");
+        let pg = project.join(crate::project::godot::GAME_FILE);
         if let Ok(t) = std::fs::read_to_string(&pg) {
             let _ = crate::util::files::save_file(&pg, set_autoloads(&t, &[], &[n.to_string()]));
         }

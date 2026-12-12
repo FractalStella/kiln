@@ -146,7 +146,7 @@ pub(super) struct Info {
 }
 
 pub(super) fn project_info(project: &Path) -> Info {
-    let t = std::fs::read_to_string(project.join("project.godot")).unwrap_or_default();
+    let t = std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
     let num = |k: &str, d: u32| super::refs::ini_get(&t, "display", k).and_then(|v| v.trim().parse::<u32>().ok()).unwrap_or(d);
     let name = super::refs::ini_get(&t, "application", "config/name")
         .map(|v| v.trim().trim_matches('"').to_string())

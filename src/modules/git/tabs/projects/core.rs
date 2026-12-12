@@ -77,7 +77,7 @@ fn has_prefix(p: &Path, pre: &str) -> bool {
 }
 
 pub fn detect(p: &Path) -> (Kind, String) {
-    if p.join("project.godot").exists() {
+    if p.join(crate::project::godot::GAME_FILE).exists() || p.join(crate::project::godot::GODOT_FILE).exists() {
         return (Kind::Godot, String::new());
     }
     if has_ext(p, "blend") {
@@ -507,7 +507,7 @@ pub fn scaffold(dest: &Path, template: &str) -> anyhow::Result<()> {
     let files: Vec<(String, String)> = match template {
         "godot2d" | "godot3d" => vec![
             (
-                "project.godot".into(),
+                crate::project::godot::GAME_FILE.into(),
                 format!(
                     "; Engine configuration file.\n\nconfig_version=5\n\n[application]\n\nconfig/name=\"{name}\"\nrun/main_scene=\"res://main.tscn\"\nconfig/features=PackedStringArray(\"4.7\", \"Forward Plus\")\n"
                 ),
@@ -532,14 +532,19 @@ pub fn scaffold(dest: &Path, template: &str) -> anyhow::Result<()> {
 }
 
 pub fn godot_projects(root: &Path) -> Vec<PathBuf> {
+    folders_with(root, crate::project::godot::GAME_FILE)
+}
+
+/// Folders one or two levels under `root` that hold `file`.
+pub fn folders_with(root: &Path, file: &str) -> Vec<PathBuf> {
     let mut out = vec![];
     for d in visible_dirs(root) {
-        if d.join("project.godot").exists() {
+        if d.join(file).exists() {
             out.push(d);
             continue;
         }
         for s in visible_dirs(&d) {
-            if s.join("project.godot").exists() {
+            if s.join(file).exists() {
                 out.push(s);
             }
         }
