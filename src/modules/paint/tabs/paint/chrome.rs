@@ -356,7 +356,7 @@ impl Paint {
                 }
                 // One turned view for several open canvases is not supported: the button says so instead of doing nothing.
                 let one = self.docs.len() <= 1;
-                let turn = crate::theme::enabled_group(ui, one, "Close the other canvases to turn the view", |ui| {
+                let turn = crate::theme::enabled_group(ui, one, "Close the other canvases to rotate the view", |ui| {
                     crate::theme::tool_button(
                         ui,
                         "rotate",

@@ -41,7 +41,7 @@ const MENU_MERGE_SELECTED: u8 = 2;
 /// The right-click menu of a layer row (QA-0151). Folders have their own menu with "Convert to layer".
 fn row_menu(resp: &egui::Response, uid: u32, k: usize, down: bool, layers: usize, marked: usize, out: &mut Option<(u8, u32, usize)>) {
     resp.context_menu(|ui| {
-        if crate::theme::enabled_group(ui, down, "No plain layer right below in the same folder to merge into", |ui| {
+        if crate::theme::enabled_group(ui, down, "Nothing below in this folder to merge into", |ui| {
             crate::theme::btn(ui, "Merge down")
         })
         .inner
@@ -233,22 +233,15 @@ impl Paint {
                             ui.painter().rect_filled(strip, 0.0, egui::Color32::from_rgb(l.tint[0], l.tint[1], l.tint[2]));
                         }
                         let marked = self.layer_marks.contains(&l.uid);
-                        let ring = if k == active {
-                            crate::theme::ACCENT
-                        } else if marked {
+                        // A mark wins over "current": the current row already shows as the one with the name field.
+                        let ring = if marked {
                             crate::theme::INFO
+                        } else if k == active {
+                            crate::theme::ACCENT
                         } else {
                             crate::theme::BORDER
                         };
                         ui.painter().rect_stroke(rect, 2.0, egui::Stroke::new(1.0, ring), egui::StrokeKind::Inside);
-                        if marked && k == active {
-                            ui.painter().rect_stroke(
-                                rect.shrink(2.0),
-                                2.0,
-                                egui::Stroke::new(1.0, crate::theme::INFO),
-                                egui::StrokeKind::Inside,
-                            );
-                        }
                         if r.clicked() && ui.input(|i| i.modifiers.command) {
                             if !self.layer_marks.remove(&l.uid) {
                                 self.layer_marks.insert(l.uid);
@@ -381,7 +374,7 @@ impl Paint {
             {
                 act = Some(5);
             }
-            if !d.stack.removed.is_empty() && crate::theme::icon_btn(ui, "undo", "Bring back the last removed layer").clicked() {
+            if !d.stack.removed.is_empty() && crate::theme::icon_btn(ui, "undo", "Bring back the last removed layers").clicked() {
                 act = Some(6);
             }
             ui.separator();
