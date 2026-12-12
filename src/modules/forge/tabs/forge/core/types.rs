@@ -280,6 +280,7 @@ pub(super) enum Act {
     CloseFile(PathBuf),
     MoveFile(String, String),
     EditAsset(PathBuf),
+    EditAssetIn(PathBuf, &'static str),
     Multi(String),
     Select(String),
     Call(&'static str, Value, Rk),

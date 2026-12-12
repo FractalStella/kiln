@@ -403,9 +403,9 @@ impl Engine {
                 }
                 _ => {}
             }
-            if let Some((title, _, _)) = super::embed::editor_for(path) {
+            for (title, tab, _) in super::embed::editors_for(path) {
                 if wide(ui, &format!("Edit in {title}"), "Open it in a Kiln editor", false) {
-                    acts.push(Act::EditAsset(path.to_path_buf()));
+                    acts.push(Act::EditAssetIn(path.to_path_buf(), tab));
                 }
             }
             let used = match uses.len() {

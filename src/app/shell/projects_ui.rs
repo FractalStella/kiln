@@ -883,7 +883,8 @@ impl Shell {
                     continue;
                 }
                 "link" => {
-                    self.open_linked(std::path::PathBuf::from(&payload), ctx);
+                    let (tab, path) = payload.split_once('\t').map_or((None, payload.as_str()), |(t, p)| (Some(t), p));
+                    self.open_linked(std::path::PathBuf::from(path), tab, ctx);
                     continue;
                 }
                 "module" => {

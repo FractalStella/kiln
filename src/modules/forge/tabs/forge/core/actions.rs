@@ -250,6 +250,9 @@ impl Engine {
             Act::EditAsset(p) => {
                 self.open_asset(p);
             }
+            Act::EditAssetIn(p, tab) => {
+                self.open_asset_in(p, Some(tab));
+            }
             Act::ThemeOpen(res) => self.open_theme_editor(res),
             Act::FindReplace => {
                 self.xf.x.find_replace.open = true;

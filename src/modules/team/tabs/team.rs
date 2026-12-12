@@ -166,10 +166,19 @@ impl Tab for TeamTab {
                 connect = true;
             }
         }
+        if crate::github_login::ready("team_connect") {
+            connect = true;
+        }
+        if crate::github_login::ready("team_people") {
+            from_github = slug.is_some();
+        }
         if connect || from_github {
             let token = crate::modules::git::tabs::projects::net::load().token;
             if token.is_empty() {
-                crate::github_login::ask("Sign in first, then press the button again");
+                crate::github_login::ask_then(
+                    "Sign in to ask GitHub",
+                    if from_github { "team_people" } else { "team_connect" },
+                );
             } else {
                 let (tx, rx) = std::sync::mpsc::channel();
                 self.fetching = Some(rx);
