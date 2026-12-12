@@ -31,6 +31,17 @@ pub fn open(path: impl AsRef<Path>) -> ImageResult<DynamicImage> {
     load(&bytes)
 }
 
+/// `open` for a preview at most `max` pixels wide and tall; an SVG is drawn at that size (QA-0106).
+pub fn open_preview(path: impl AsRef<Path>, max: u32) -> ImageResult<DynamicImage> {
+    let path = path.as_ref();
+    if !path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("svg")) {
+        return open(path).map(|picture| picture.thumbnail(max, max));
+    }
+    let text = std::fs::read_to_string(path).map_err(ImageError::IoError)?;
+    let (w, h, pixels) = crate::util::svg::rasterize(&text, max, max).ok_or_else(|| bad("damaged SVG"))?;
+    image::RgbaImage::from_raw(w as u32, h as u32, pixels).map(DynamicImage::ImageRgba8).ok_or_else(|| bad("damaged SVG"))
+}
+
 pub fn web_bytes(bytes: Vec<u8>) -> Vec<u8> {
     if bytes.starts_with(b"\x89PNG")
         || bytes.starts_with(&[0xff, 0xd8])

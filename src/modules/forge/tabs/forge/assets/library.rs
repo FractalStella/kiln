@@ -166,8 +166,8 @@ pub(super) fn thumb(ctx: &egui::Context, project: &Path, relative: &str, budget:
             if path.metadata().map_or(true, |m| m.len() > 120_000_000) {
                 return None;
             }
-            crate::imgfmt::open(&path).ok().map(|picture| {
-                let small = picture.thumbnail(256, 256).to_rgba8();
+            crate::imgfmt::open_preview(&path, 256).ok().map(|picture| {
+                let small = picture.to_rgba8();
                 egui::ColorImage::from_rgba_unmultiplied([small.width() as usize, small.height() as usize], small.as_raw())
             })
         })
