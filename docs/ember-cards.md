@@ -10,26 +10,29 @@ merge train itself. Each batch of cards is fixed by one `qa-card-worker` agent (
 
 ## 1. Talking to Ember
 
-Ember runs on the VPS (not on this computer). Her source is `~/Projects/base/ember-bot` (`bot.py`, `deploy.sh`,
-`README.md`). Cards change only when a button is pressed in Discord, or through her **control API**:
+Ember runs on the VPS. Her source is the repo `FractalStella/ember-bot` (`bot.py`, `README.md` "Control API"). Cards
+change only when a button is pressed in Discord, or through her **control API**, which any session (cloud or local)
+reaches over HTTPS, no ssh:
 
-- The API listens on `127.0.0.1:8787` of the VPS (loopback only). Reach it through ssh with the key `~/.ssh/duster`.
-- The token is in `~/.config/ember-api-token` here and as `EMBER_API_TOKEN` in the VPS's `.env`. Never print it in chat,
-  a PR or a file in the repo.
-- If the API is missing (new machine, redeploy): set `EMBER_API_TOKEN` in `/data/services/bots/Ember/.env` on the VPS,
-  then run `~/Projects/base/ember-bot/deploy.sh`.
+- Base URL: `https://files.fractalstella.com/ember` (the host must be on the environment's network allowlist).
+- The token is the environment variable `EMBER_API_TOKEN` (an environment secret). Send it as
+  `Authorization: Bearer $EMBER_API_TOKEN`. Never print it in chat, a PR, a log or a file in the repo.
+- Errors are `{"error": "..."}` (400 input, 401 token, 404 no such card, 409 wrong state, 502 Discord refused).
+  Every POST answers with the card as it is afterwards.
+- Deleting a card is not in the API: the owner presses Delete in Discord.
+- If the API is down: the owner redeploys Ember (`ember-bot/deploy.sh`, needs their ssh key on Bliss).
 
 ```bash
-# The token goes over stdin (-H @-), never on the VPS command line where `ps` would show it.
-ember() { ssh -i ~/.ssh/duster fractal@163.172.53.10 "curl -s $2 -H @- http://127.0.0.1:8787$1" < ~/.config/ember-api-token.header; }
-# One-time: printf 'Authorization: Bearer %s\n' "$(cat ~/.config/ember-api-token)" > ~/.config/ember-api-token.header; chmod 600 it.
-ember '/cards?n=20'                                   # oldest open cards, with their full text and attachment links
-ember /card/12/status
-ember /card/12/working "-X POST -H 'Content-Type: application/json' -d '{\"branch\":\"claude/qa-0012-bring-in-wording\"}'"
-ember /card/12/done    "-X POST"                      # also archives it, like the Done button
-ember /card/12/open    "-X POST"                      # stop working, back to open
-ember /card/12/note    "-X POST -H 'Content-Type: application/json' -d '{\"text\":\"Held: needs the owner to decide X\"}'"
-ember /card/12/delete  "-X POST"                      # only when the owner says the card is a mistake (takes the XP back)
+ember() { curl -sS -H "Authorization: Bearer $EMBER_API_TOKEN" -H 'Content-Type: application/json' "${@:2}" "https://files.fractalstella.com/ember$1"; }
+ember '/cards?n=20'                       # oldest open cards, with full text and attachment links; ?status=working|done|all, &after=<n> pages
+ember /card/12                            # one card in full (text, fields with notes and comments, url), also archived ones
+ember /card/12/working -X POST -d '{"branch":"claude/qa-0012-bring-in-wording"}'
+ember /card/12/open    -X POST            # stop working, back to open
+ember /card/12/done    -X POST            # also archives it, like the Done button; check channel_id/url in the answer
+ember /card/12/archive -X POST            # move an already-done card from the forge to the archive
+ember /card/12/comment -X POST -d '{"text":"PR 123 is up, waiting for review"}'   # adds a comment, any state
+ember /card/12/note    -X POST -d '{"text":"Held: needs the owner to decide X"}'  # the single "Note from Claude" field
+ember /card/12/edit    -X POST -d '{"title":"New title","details":"New details"}'  # either optional, any state
 ```
 
 Card attachments are image links on `files.fractalstella.com`. Open them with the built-in browser (navigate, then
@@ -46,7 +49,7 @@ screenshot). Cards the owner deleted or moved elsewhere simply disappear from `/
    - needs a product or design decision: ask the owner (see 3), or note it (card and `docs/status/questions.md`) and move on;
    - asks for mockups: make 3 mockups as pictures, show them to the owner, build the pick;
    - belongs to a module another open PR or branch owns (clash): note it, or put it on that module's branch;
-   - not reproducible: note it with a question for the reporter; the owner may withdraw a card (then `/delete`).
+   - not reproducible: note it with a question for the reporter; the owner may withdraw a card (then the owner deletes it in Discord).
 5. A card is **Done** in Ember when its fix is in a pushed PR. Put the numbers in the PR title, so the owner can match them.
 
 ## 3. Asking the owner
