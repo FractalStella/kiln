@@ -46,7 +46,6 @@ enum Page {
     History,
     Branches,
     Issues,
-    Tasks,
     Release,
 }
 struct NewForm {
@@ -114,8 +113,6 @@ pub struct Projects {
     branch_in: String,
     issues: Option<anyhow::Result<Vec<net::Issue>>>,
     issues_rx: Option<mpsc::Receiver<anyhow::Result<Vec<net::Issue>>>>,
-    task_in: String,
-    ms_in: String,
     steam_user: String,
     private: bool,
     changelog: (String, Vec<String>),
@@ -162,8 +159,6 @@ fn with_root(root: PathBuf) -> Projects {
         branch_in: String::new(),
         issues: None,
         issues_rx: None,
-        task_in: String::new(),
-        ms_in: String::new(),
         steam_user: String::new(),
         private: true,
         changelog: (String::new(), vec![]),
@@ -277,7 +272,6 @@ impl Projects {
                     });
                 }
             }
-            Page::Tasks => {}
         }
     }
     fn poll_reading(&mut self) {
@@ -845,7 +839,6 @@ impl Tab for Projects {
                 if net::github_slug(&p.remote).is_some() {
                     tabs.push((Page::Issues, "Issues & PRs", "Open issues and pull requests on GitHub"));
                 }
-                tabs.push((Page::Tasks, "My to-dos", "Private to-dos on this computer only. Team tasks belong on the Board"));
                 if p.kind == Kind::Godot {
                     tabs.push((Page::Release, "Release", "Build, itch.io, stores, changelog"));
                 }
@@ -1026,47 +1019,6 @@ impl Tab for Projects {
                                     });
                                 }
                             }
-                        }
-                    }
-                    Page::Tasks => {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(
-                                egui::RichText::new("Only you see these, on this computer. For work the team shares, use the Board.")
-                                    .color(theme::TEXT_MUTED),
-                            );
-                            if crate::theme::btn(ui, "Open Board").clicked() {
-                                crate::modules::mailbox::post("workspace", "module", "board".to_string());
-                            }
-                        });
-                        ui.add_space(6.0);
-                        for (title, is_ms) in [("Tasks", false), ("Milestones", true)] {
-                            let list = if is_ms { &mut pc.milestones } else { &mut pc.tasks };
-                            let done = list.iter().filter(|t| t.done).count();
-                            theme::section(ui, &format!("{title} ({done}/{})", list.len()));
-                            let mut del = None;
-                            for (i, t) in list.iter_mut().enumerate() {
-                                ui.horizontal(|ui| {
-                                    crate::forge_ui::toggle(ui, &mut t.done, "", "");
-                                    ui.label(egui::RichText::new(&t.text).color(if t.done { theme::TEXT_MUTED } else { theme::TEXT }));
-                                    if crate::theme::small(ui, "x").clicked() {
-                                        del = Some(i);
-                                    }
-                                });
-                            }
-                            if let Some(i) = del {
-                                list.remove(i);
-                            }
-                            let buf = if is_ms { &mut self.ms_in } else { &mut self.task_in };
-                            let r = ui.add(
-                                egui::TextEdit::singleline(buf)
-                                    .hint_text(if is_ms { "Add a milestone (Enter)" } else { "Add a task (Enter)" })
-                                    .desired_width(280.0),
-                            );
-                            if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !buf.trim().is_empty() {
-                                list.push(net::Task { text: std::mem::take(buf).trim().to_string(), done: false });
-                                r.request_focus();
-                            }
-                            ui.add_space(10.0);
                         }
                     }
                     Page::Release => {
