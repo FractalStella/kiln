@@ -184,13 +184,13 @@ impl Shell {
                     theme::glyph(ui.painter(), "help", r.center(), theme::WARNING);
                     ui.vertical(|ui| {
                         ui.label(
-                            egui::RichText::new(format!("This project was made with Kiln {pinned}"))
+                            egui::RichText::new(format!("This project was last saved in Kiln {pinned}"))
                                 .size(crate::theme::text::HEADING)
                                 .strong()
                                 .color(theme::TEXT),
                         );
                         ui.label(
-                            egui::RichText::new(format!("You have Kiln {now}. Mixing versions can break things."))
+                            egui::RichText::new(format!("You are running Kiln {now}. Opening it here can change it so Kiln {pinned} may no longer read it."))
                                 .size(crate::theme::text::BODY)
                                 .color(theme::WARNING),
                         );
@@ -204,24 +204,24 @@ impl Shell {
                         ui,
                         "export",
                         green,
-                        &format!("Back it up, then use {now}"),
-                        "Recommended: a copy is saved next to the project",
+                        "Back up, then open here",
+                        &format!("Recommended. Saves a copy next to the project, then opens it in Kiln {now}"),
                     )
                     .clicked();
                     run_old = choice(
                         ui,
                         "open",
                         blue,
-                        &format!("Open it in Kiln {pinned}"),
-                        "Gets that version once and opens the project there, apart from this one",
+                        &format!("Open in Kiln {pinned}"),
+                        "Downloads that version once and runs it on its own, apart from this one",
                     )
                     .clicked();
-                    keep |= choice(ui, "play", theme::WARNING, &format!("Use {now} without a backup"), "Fast, but there is no way back")
+                    keep |= choice(ui, "play", theme::WARNING, "Open here without a backup", "Fastest, but you cannot go back")
                         .clicked();
-                    leave |= choice(ui, "close", theme::DANGER, "Close the project", "Leave it as it is").clicked();
+                    leave |= choice(ui, "close", theme::DANGER, "Don't open it", "Closes the project and changes nothing").clicked();
                 });
                 ui.horizontal(|ui| {
-                    if theme::quiet_button(ui, "Open the Kiln download page", "See every version").clicked() {
+                    if theme::quiet_button(ui, "See all Kiln versions", "Opens the download page").clicked() {
                         get_old = true;
                     }
                 });
