@@ -94,6 +94,20 @@ impl Engine {
             let s = self.sel.clone();
             self.call("info", json!([s]), Rk::Info);
         }
+        // QA-0112: any host edit (a move in the view, undo, a tool) can change the selected node's values, so the
+        // inspector re-reads them instead of waiting for the node to be picked again.
+        if !self.playing
+            && !self.need_refresh
+            && !self.sel.is_empty()
+            && self.scene.is_some()
+            && self.xf.x.props_read_at.elapsed() > Duration::from_millis(150)
+            && self.take_edits(3)
+        {
+            self.xf.x.props_read_at = Instant::now();
+            self.props_for = (self.sel.clone(), self.sub.clone());
+            let (sel, sub) = self.props_for.clone();
+            self.call("props", json!([sel.clone(), sub.clone()]), Rk::Props(sel, sub));
+        }
         if self.playing && self.remote_at.elapsed() > Duration::from_millis(700) {
             self.remote_at = Instant::now();
             self.call("play_tree", Value::Null, Rk::RTree);
@@ -417,7 +431,7 @@ impl Engine {
 }
 
 impl Engine {
-    /// True once per new batch of host edits for poll `which` (0 info, 1 bottom panel, 2 history).
+    /// True once per new batch of host edits for poll `which` (0 info, 1 bottom panel, 2 history, 3 inspector).
     pub(super) fn take_edits(&mut self, which: usize) -> bool {
         let edits: u64 = self.host.as_ref().map_or(0, |host| host.edits());
         let fresh: bool = edits != self.xf.x.edits_seen[which];
