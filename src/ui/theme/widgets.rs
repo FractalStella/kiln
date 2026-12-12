@@ -308,7 +308,7 @@ pub fn infer_glyph(text: &str) -> &'static str {
         "eye"
     } else if has(&["select", "pick all"]) {
         "select"
-    } else if has(&["resize", "scale", "fit", "zoom", "frame", "focus", "normalize", "normalise"]) {
+    } else if has(&["resize", "transform", "scale", "fit", "zoom", "frame", "focus", "normalize", "normalise"]) {
         "fit"
     } else if has(&["move", "to front", "to back", "send backward", "bring forward", "distribute"]) {
         "move"

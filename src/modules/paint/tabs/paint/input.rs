@@ -60,6 +60,8 @@ impl Paint {
                             }
                             K::Y => self.redo(doc),
                             K::A => self.sel = Some(doc.buf.full()),
+                            K::T => self.start_transform(doc),
+                            K::C if modifiers.shift => self.copy_canvas(doc),
                             K::D => self.deselect(),
                             K::C if !copied => self.copy_sel(doc),
                             K::X if !copied => {
@@ -171,7 +173,9 @@ impl Paint {
                     let (x, y) = (x - self.tile_off.0, y - self.tile_off.1);
                     self.fine = Some(self.shifted_fine(pos));
                     self.shift_held = modifiers.shift;
-                    if button == egui::PointerButton::Middle || (space && button == egui::PointerButton::Primary) {
+                    if space && modifiers.command && button == egui::PointerButton::Primary {
+                        self.drag = Some(Drag::Zoom { anchor: pos, zoom0: self.zoom });
+                    } else if button == egui::PointerButton::Middle || (space && button == egui::PointerButton::Primary) {
                         self.drag = Some(Drag::Pan { start: pos, pan0: self.pan });
                     } else if button == egui::PointerButton::Primary || button == egui::PointerButton::Secondary {
                         if self.adj != [0.0; 4] {
@@ -203,6 +207,10 @@ impl Paint {
                     let shift = ctx.input(|i| i.modifiers.shift);
                     match &self.drag {
                         Some(Drag::Pan { start, pan0 }) => self.pan = *pan0 + (pos - *start),
+                        Some(Drag::Zoom { anchor, zoom0 }) => {
+                            let (anchor, goal) = (*anchor, *zoom0 * ((pos.x - anchor.x) * ZOOM_DRAG_RATE).exp());
+                            self.zoom_at(anchor, goal / self.zoom);
+                        }
                         Some(Drag::Pick(b)) => {
                             let b = *b;
                             self.pick_at(d, x, y, b);
@@ -230,7 +238,10 @@ impl Paint {
             self.handle_keys(ui, d);
         }
         if resp.hovered() {
-            ctx.set_cursor_icon(if space {
+            let zooming = matches!(self.drag, Some(Drag::Zoom { .. })) || (space && ctx.input(|i| i.modifiers.command));
+            ctx.set_cursor_icon(if zooming {
+                egui::CursorIcon::ZoomIn
+            } else if space {
                 egui::CursorIcon::Grab
             } else if self.tool == Tool::Pick {
                 egui::CursorIcon::Copy

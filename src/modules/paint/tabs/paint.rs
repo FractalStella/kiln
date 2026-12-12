@@ -22,6 +22,7 @@ mod buf;
 mod canvas;
 mod chrome;
 mod colour_panel;
+mod copy_out;
 mod dialogs;
 mod edit_menu;
 mod float;
@@ -39,6 +40,7 @@ mod smudge;
 mod soft;
 mod tool_panel;
 mod tools;
+mod transform;
 use anim::{Kind, QuickAnim};
 use buf::{PixBuf, Rect};
 use canvas::{DrawCb, GpuDoc, Pipes, U};
@@ -53,6 +55,8 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
 const PUBLISH_DELAY: Duration = Duration::from_millis(120);
 const MAX_BRUSH: i32 = 128;
 const SPRING: Duration = Duration::from_millis(250);
+/// How fast a Ctrl+Space drag zooms: the zoom doubles about every 100 points dragged to the right.
+const ZOOM_DRAG_RATE: f32 = std::f32::consts::LN_2 / 100.0;
 const FLIP_TIP: &str = "See the canvas mirrored, to check the drawing; the picture does not change";
 
 struct Doc {
@@ -150,7 +154,15 @@ fn place_moved(buf: &mut PixBuf, m: &Mv, nx: i32, ny: i32, wrap: bool) -> Option
     }
 }
 enum Drag {
-    Pan { start: Pos2, pan0: egui::Vec2 },
+    Pan {
+        start: Pos2,
+        pan0: egui::Vec2,
+    },
+    /// Ctrl+Space drag (QA-0090): zooms about where the drag started, right to zoom in, left to zoom out.
+    Zoom {
+        anchor: Pos2,
+        zoom0: f32,
+    },
     Pick(u8),
     Draw(Draw),
 }
