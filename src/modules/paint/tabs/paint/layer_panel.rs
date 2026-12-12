@@ -41,11 +41,9 @@ const MENU_MERGE_SELECTED: u8 = 2;
 /// The right-click menu of a layer row (QA-0151). Folders have their own menu with "Convert to layer".
 fn row_menu(resp: &egui::Response, uid: u32, k: usize, down: bool, layers: usize, marked: usize, out: &mut Option<(u8, u32, usize)>) {
     resp.context_menu(|ui| {
-        if crate::theme::enabled_group(ui, down, "Nothing below in this folder to merge into", |ui| {
-            crate::theme::btn(ui, "Merge down")
-        })
-        .inner
-        .clicked()
+        if crate::theme::enabled_group(ui, down, "Nothing below in this folder to merge into", |ui| crate::theme::btn(ui, "Merge down"))
+            .inner
+            .clicked()
         {
             *out = Some((MENU_MERGE_DOWN, uid, k));
             ui.close();
