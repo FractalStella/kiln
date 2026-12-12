@@ -53,6 +53,9 @@ env:
   KILN_LIBS: libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libx11-dev
   GODOT_LIBS: build-essential scons pkg-config libx11-dev libxcursor-dev libxinerama-dev libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libpulse-dev libudev-dev libxi-dev libxrandr-dev libwayland-dev
   KILN_BUILD_JOBS: "4"
+  # The .NET SDK Kiln's C# installer downloads (src/services/csharp/install.rs), for the C# engine test's build.
+  DOTNET_URL: https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.404/dotnet-sdk-10.0.404-linux-x64.tar.gz
+  DOTNET_SHA512: 577d0eb17fec33d029104c5c63a1ab0accc3e28776274abef2218dbac5af18d2109b5406d26b31d76f5c245215e3ba0926a94c20246c672c41847c9e1eb1dc50
 
 jobs:
   prepare:
@@ -203,9 +206,11 @@ jobs:
           path: out/
           retention-days: 7
 
+  # Runs on every beta, not only when the engine changed: the engines built on Bliss need a newer glibc than GitHub's
+  # machines have, so the tests always use this build (fast from the scons cache when the patches did not change).
+  # The beta ships it only when prepare says engine=yes.
   engine-linux:
     needs: prepare
-    if: needs.prepare.outputs.engine == 'yes'
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
@@ -231,11 +236,86 @@ jobs:
           restore-keys: scons-linux-
       # Clang, as the Windows engine: with the runner's GCC 13 the editor fails to link (embree, in module_raycast).
       - name: Build the Linux engine
-        run: SCONS_ARGS="use_llvm=yes cache_path=$HOME/.scons-cache cache_limit=2" GODOT_SRC="$RUNNER_TEMP/godot" tools/build_engine_linux.sh
+        run: SCONS_ARGS="use_llvm=yes cache_path=$HOME/.scons-cache cache_limit=4" GODOT_SRC="$RUNNER_TEMP/godot" tools/build_engine_linux.sh
+      # For the tests only (a built debug game stopping at breakpoints): Bliss ships the templates (tools/build_templates.sh).
+      - name: Linux debug export template
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/godot"
+          scons platform=linuxbsd target=template_debug use_llvm=yes debug_symbols=no module_mono_enabled=no \
+            cache_path="$HOME/.scons-cache" cache_limit=4 -j"$KILN_BUILD_JOBS"
+          version="$(python3 -c "import version as v; print(f'{v.major}.{v.minor}' + (f'.{v.patch}' if v.patch else '') + f'.{v.status}')")"
+          out="$GITHUB_WORKSPACE/dist/templates/$version"; mkdir -p "$out"
+          install -m755 "$(ls bin/godot.linuxbsd.template_debug.x86_64* | grep -v console | head -1)" "$out/linux_debug.x86_64"
+          strip "$out/linux_debug.x86_64"
+          echo "$version" > "$out/version.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: engine-linux
           path: dist/kiln-engine-linux-x86_64.tar.gz
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: templates-linux
+          path: dist/templates/
+          retention-days: 7
+
+  # The C# edition of the Linux engine and its NuGet packages, for the C# engine test only (Bliss builds the C# pack
+  # that ships, tools/build_csharp.sh). Same steps as that script, Linux part, without the export templates.
+  csharp-linux:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: System libraries
+        run: (sudo apt-get update -qq || echo "::warning::apt update had errors") && sudo apt-get install -y -qq $KILN_LIBS $GODOT_LIBS
+      - name: Rust (the engine build draws Kiln's logo into Godot with Kiln itself)
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: engine
+          save-if: false
+      - name: Godot docs (the build script reads them)
+        run: tools/fetch_godot_docs.sh
+      - name: Every crate (build/credits.rs runs cargo metadata offline)
+        run: cargo fetch --locked
+      - name: .NET SDK
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/dotnet.tar.gz" "$DOTNET_URL"
+          echo "$DOTNET_SHA512  $RUNNER_TEMP/dotnet.tar.gz" | sha512sum -c -
+          mkdir -p "$RUNNER_TEMP/dotnet" && tar -xzf "$RUNNER_TEMP/dotnet.tar.gz" -C "$RUNNER_TEMP/dotnet"
+          echo "$RUNNER_TEMP/dotnet" >> "$GITHUB_PATH"
+          echo "DOTNET_ROOT=$RUNNER_TEMP/dotnet" >> "$GITHUB_ENV"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.scons-cache
+          key: scons-csharp-linux-${{ hashFiles('godot/patches/**') }}
+          restore-keys: scons-csharp-linux-
+      - name: Build the C# engine
+        run: |
+          git clone -q --depth 1 --branch 4.7-stable https://github.com/godotengine/godot "$RUNNER_TEMP/godot"
+          GODOT_SRC="$RUNNER_TEMP/godot" KILN_MONO=yes SCONS_ARGS="use_llvm=yes cache_path=$HOME/.scons-cache cache_limit=4" tools/build_engine.sh linuxbsd
+      - name: C# glue, assemblies and pack
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/godot"
+          engine="$(ls bin/godot.linuxbsd.editor.x86_64*.mono | head -1)"
+          "$engine" --headless --rendering-driver dummy --generate-mono-glue modules/mono/glue
+          python3 modules/mono/build_scripts/build_assemblies.py --godot-output-dir=bin --push-nupkgs-local "$RUNNER_TEMP/nupkgs" --godot-platform=linuxbsd
+          out="$RUNNER_TEMP/csharp-pack"; mkdir -p "$out/engine" "$out/nupkgs"
+          install -m755 "$engine" "$out/engine/kiln-godot-mono"
+          cp -r bin/GodotSharp "$out/engine/"
+          cp "$RUNNER_TEMP"/nupkgs/*.nupkg "$out/nupkgs/"
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          tar -C "$out" -czf "$GITHUB_WORKSPACE/dist/kiln-csharp-linux-x86_64.tar.gz" engine nupkgs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: csharp-linux
+          path: dist/kiln-csharp-linux-x86_64.tar.gz
           retention-days: 7
 
   engine-windows:
@@ -280,14 +360,14 @@ jobs:
           path: dist/kiln-engine-windows-x86_64.tar.gz
           retention-days: 7
 
-  # Every test (tools/test.sh all), next to the builds. Engine tests use this beta's engine when it was rebuilt,
-  # else the one a beta's Kiln downloads: the newest test build's, then the newest kiln-releases release's.
+  # Every test (tools/test.sh all), next to the builds, with the engine, debug template and C# engine built above.
   test:
-    needs: [prepare, engine-linux]
+    needs: [prepare, engine-linux, csharp-linux]
     if: >-
       !cancelled()
       && needs.prepare.result == 'success'
-      && (needs.engine-linux.result == 'success' || (needs.engine-linux.result == 'skipped' && needs.prepare.outputs.engine != 'yes'))
+      && needs.engine-linux.result == 'success'
+      && needs.csharp-linux.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -295,7 +375,18 @@ jobs:
         with:
           persist-credentials: false
       - name: System libraries
-        run: (sudo apt-get update -qq || echo "::warning::apt update had errors") && sudo apt-get install -y -qq $KILN_LIBS mesa-vulkan-drivers python3-pil
+        run: (sudo apt-get update -qq || echo "::warning::apt update had errors") && sudo apt-get install -y -qq $KILN_LIBS mesa-vulkan-drivers libegl1 libgl1-mesa-dri pulseaudio python3-pil
+      # No sound card here: without a sound server the engine falls back to ALSA, prints "ERR_CANT_OPEN" errors, and
+      # the tests that check a game prints no engine errors fail. tools/test.sh links this server into each test.
+      - name: Sound server
+        run: |
+          set -euo pipefail
+          run="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+          [ -d "$run" ] || { sudo mkdir -p "$run"; sudo chown "$(id -u):$(id -g)" "$run"; chmod 700 "$run"; }
+          echo "XDG_RUNTIME_DIR=$run" >> "$GITHUB_ENV"
+          XDG_RUNTIME_DIR="$run" pulseaudio --start --exit-idle-time=-1
+          XDG_RUNTIME_DIR="$run" pactl info | grep -E "Server Name|Default Sink"
+          [ -S "$run/pulse/native" ]
       - name: Rust
         run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -311,32 +402,30 @@ jobs:
           name: meta
           path: meta
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.prepare.outputs.engine == 'yes'
         with:
           name: engine-linux
           path: engine-new
-      - name: Patched engine
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: templates-linux
+          path: ${{ runner.temp }}/templates
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: csharp-linux
+          path: csharp-new
+      - name: Patched engine and export template
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/engine"
-          if [ -f engine-new/kiln-engine-linux-x86_64.tar.gz ]; then
-            tar -xzf engine-new/kiln-engine-linux-x86_64.tar.gz -C "$RUNNER_TEMP/engine"
-          else
-            read -r url sum < <(python3 tools/preview_manifest.py asset meta/old.json kiln-engine-linux-x86_64.tar.gz) || url=""
-            if [ -z "$url" ]; then
-              url=$(gh api 'repos/FractalStella/kiln-releases/releases?per_page=12' --jq '[.[].assets[] | select(.name == "kiln-engine-linux-x86_64.tar.gz")][0].browser_download_url')
-              sum=""
-            fi
-            echo "Engine: $url"
-            curl -fsSL -o engine.tar.gz "$url"
-            [ -z "$sum" ] || echo "$sum  engine.tar.gz" | sha256sum -c -
-            tar -xzf engine.tar.gz -C "$RUNNER_TEMP/engine"
-          fi
+          tar -xzf engine-new/kiln-engine-linux-x86_64.tar.gz -C "$RUNNER_TEMP/engine"
           bin=$(find "$RUNNER_TEMP/engine" -name kiln-godot -type f | head -1)
-          chmod +x "$bin"
+          chmod +x "$bin" "$RUNNER_TEMP"/templates/*/linux_debug.x86_64
+          "$bin" --version
           echo "KILN_GODOT=$bin" >> "$GITHUB_ENV"
+          echo "KILN_TEST_TEMPLATES=$(ls -d "$RUNNER_TEMP"/templates/*/ | head -1 | sed 's:/$::')" >> "$GITHUB_ENV"
+      # tools/test.sh hands target/csdata to the tests (KILN_CSHARP_DATA), as on a computer where Kiln installed C#.
+      - name: C# for the C# engine test (Kiln's own installer, this beta's C# engine)
+        run: KILN_CSHARP_DATA="$PWD/target/csdata" KILN_CSHARP_PACK="$PWD/csharp-new/kiln-csharp-linux-x86_64.tar.gz" cargo test --profile quick --lib install_csharp_for_the_engine_tests -- --ignored
       - name: Every test
         run: KILN_TEST_JOBS=2 tools/test.sh all
       - name: Why the tests failed
@@ -368,6 +457,7 @@ jobs:
       contents: write
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
+      ENGINE: ${{ needs.prepare.outputs.engine }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -377,7 +467,8 @@ jobs:
         run: |
           set -euo pipefail
           out="out/$VERSION"; mkdir -p "$out"
-          for d in linux windows engine-linux engine-windows; do [ -d "art/$d" ] && cp "art/$d"/* "$out/"; done
+          dirs="linux windows"; [ "$ENGINE" = yes ] && dirs="$dirs engine-linux engine-windows"
+          for d in $dirs; do [ -d "art/$d" ] && cp "art/$d"/* "$out/"; done
           files=$(cd "$out" && ls)
           for f in kiln-linux-x86_64 kiln-blender-scripts.zip; do [ -s "$out/$f" ] || { echo "::error::Missing: $f"; exit 1; }; done
           (cd "$out" && sha256sum $files > SHA256SUMS.txt)

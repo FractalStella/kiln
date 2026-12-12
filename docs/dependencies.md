@@ -117,6 +117,9 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | Swatinem/rust-cache | LGPL-3.0 (runs on the CI machine only) | caches Rust dependencies between runs | every workflow |
 | dtolnay/rust-toolchain | MIT/Apache-2.0 | installs Rust | check.yml, tests.yml, release.yml (beta.yml calls rustup itself) |
 | llvm-mingw 20261117 (from its GitHub release, SHA256 checked) | as below | Windows cross-compiler | beta.yml |
+| PulseAudio (Ubuntu package) | LGPL-2.1 (separate program, not part of Kiln) | a sound server with no sound card, so games the engine tests start find an audio device | beta.yml test job |
+| Mesa EGL and drivers (libegl1, libgl1-mesa-dri, mesa-vulkan-drivers; Ubuntu packages) | MIT | off-screen OpenGL and Vulkan without a GPU | beta.yml test job |
+| .NET SDK 10.0.404 (from Microsoft, SHA512 checked) | MIT | builds the C# engine's assemblies for the C# engine test | beta.yml csharp-linux job |
 | rsync, rrsync (on the site's server) | GPL-3.0 (separate programs, not part of Kiln) | file upload, limited to the site folder | tools/preview_deploy.sh |
 
 ### Used only to build a release (tools/release.sh on the maintainer's computer, never shipped with Kiln)

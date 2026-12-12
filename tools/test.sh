@@ -19,6 +19,11 @@ if [ "${1:-}" = "--one" ]; then
   for s in pulse pipewire-0; do [ -e "$REAL_RUNTIME/$s" ] && ln -sfn "$REAL_RUNTIME/$s" "$run/$s"; done
   log="$LOGS/${name//:/_}.log"; start=$SECONDS
   [ -d "$ROOT/target/csdata/dotnet" ] && export KILN_CSHARP_DATA="${KILN_CSHARP_DATA:-$ROOT/target/csdata}"
+  # KILN_TEST_TEMPLATES: a folder of export templates named after its engine version (4.7.stable), as CI builds them.
+  if [ -n "${KILN_TEST_TEMPLATES:-}" ]; then
+    mkdir -p "$home/.local/share/godot/export_templates"
+    ln -sfn "$KILN_TEST_TEMPLATES" "$home/.local/share/godot/export_templates/$(basename "$KILN_TEST_TEMPLATES")"
+  fi
   env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u HYPRLAND_INSTANCE_SIGNATURE \
     HOME="$home" TMPDIR="$tmp" XDG_RUNTIME_DIR="$run" KILN_AUDIO=off KILN_GODOT="$ENGINE_BIN" \
     timeout --kill-after=10 "$LIMIT" "$TEST_BIN" "$name" --exact --ignored --nocapture --test-threads=1 > "$log" 2>&1 </dev/null

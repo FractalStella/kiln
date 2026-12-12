@@ -4310,7 +4310,13 @@ fn e2e_play_and_stop_many_times_leaves_no_engine_processes_behind() {
     let _ = new_game(&mut h, "2D project", "Cycles");
     station(&mut h, PLAY);
     wait_frames(&mut h, 2);
+    // Freed memory that glibc keeps for later is not a leak: hand it back before reading VmRSS. Without a GPU
+    // (GitHub's machines draw with lavapipe) every frame texture is ordinary memory of this process.
+    unsafe extern "C" {
+        fn malloc_trim(pad: usize) -> i32;
+    }
     let rss = || {
+        unsafe { malloc_trim(0) };
         std::fs::read_to_string("/proc/self/status")
             .ok()
             .and_then(|t| {
@@ -4334,6 +4340,7 @@ fn e2e_play_and_stop_many_times_leaves_no_engine_processes_behind() {
         click(&mut h, "Stop");
         until(&mut h, 20, "stopped", |h| h.state().eng.game_host.is_none() && !h.state().eng.playing);
         wait_frames(&mut h, 1);
+        println!("CYCLE rss {} kB", rss());
     }
     std::thread::sleep(Duration::from_millis(500));
     let (k, r1) = (kids(), rss());
