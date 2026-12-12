@@ -104,3 +104,40 @@ fn records_read_from_bytes_stop_at_damage() {
     bytes[good + 30] ^= 1;
     assert_eq!(records(&bytes).len(), 1);
 }
+
+#[test]
+fn a_commit_carries_the_store_and_lost_data_comes_back_from_history() {
+    let d = temp("git");
+    let git = |args: &[&str]| crate::platform::git::run(&d, args).unwrap();
+    git(&["init", "-q"]);
+    git(&["config", "user.email", "t@example.com"]);
+    git(&["config", "user.name", "T"]);
+    std::fs::write(d.join(crate::project::workspace::MARK), "{\"name\": \"P\"}").unwrap();
+    let px: Vec<u8> = (0..64 * 64 * 4).map(|i| (i % 199) as u8 + 1).collect();
+    let png = crate::imgfmt::png(64, 64, &px, image::ExtendedColorType::Rgba8).unwrap();
+    let doc = d.join("a.kpaint");
+    crate::project::pack::save(&doc, "paint", &[("p.png".into(), png)]).unwrap();
+    assert!(std::fs::read_to_string(d.join(".gitattributes")).unwrap().contains("*.kpaint text eol=lf merge=kiln"));
+    git(&["add", "--", "a.kpaint", ".gitattributes", crate::project::workspace::MARK]);
+    before_git(&d, true).unwrap();
+    git(&["commit", "-q", "-m", "art"]);
+    let tracked = git(&["ls-files", DIR]);
+    assert!(tracked.contains(".kblob"), "{tracked}");
+    // The pack is lost from the working tree (a bad copy, a clean): opening reads it back from git.
+    let store = Store::shared(&d).unwrap();
+    let packs = store.lock().unwrap().packs.clone();
+    for p in &packs {
+        std::fs::remove_file(p).unwrap();
+    }
+    {
+        let mut s = store.lock().unwrap();
+        s.packs.clear();
+        s.sizes.clear();
+        s.index.clear();
+    }
+    let _ = crate::project::take_damage();
+    let l = crate::project::pack::load(&doc).unwrap();
+    assert!(crate::project::take_damage().is_empty());
+    assert_eq!(crate::imgfmt::decode_rgba(&l.entries["p.png"]).unwrap().2, px);
+    let _ = std::fs::remove_dir_all(&d);
+}
