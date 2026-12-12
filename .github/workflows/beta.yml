@@ -341,7 +341,7 @@ jobs:
           trap 'rm -f "$RUNNER_TEMP/site_key"' EXIT
           install -m 600 /dev/null "$RUNNER_TEMP/site_key" && printf '%s\n' "$SITE_SSH_KEY" > "$RUNNER_TEMP/site_key"
           printf '%s\n' "$SITE_KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
-          KILN_SITE_KEY="$RUNNER_TEMP/site_key" KILN_SITE_KNOWN_HOSTS="$RUNNER_TEMP/known_hosts" KILN_SITE_DIR=downloads/preview \
+          KILN_SITE_KEY="$RUNNER_TEMP/site_key" KILN_SITE_KNOWN_HOSTS="$RUNNER_TEMP/known_hosts" KILN_SITE_DIR=/data/www/sites/kiln/downloads/preview \
             tools/preview_deploy.sh "$VERSION" "out/$VERSION" channels.json prune.txt
       - name: Tag
         run: |
