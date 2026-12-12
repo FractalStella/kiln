@@ -61,12 +61,9 @@ impl Paint {
                     "Clip to the layer below: only shows where the one below has paint",
                 )
                 .changed();
-                crate::theme::icon_toggle(
-                    ui,
-                    &mut l.keep_alpha,
-                    "lock",
-                    "Lock see-through parts: the smooth brush only repaints what is already there",
-                );
+                changed |=
+                    crate::theme::icon_toggle(ui, &mut l.keep_alpha, "lock", "Alpha lock: paint only where this layer already has paint")
+                        .changed();
                 changed |= tint_toggle(ui, &mut l.tint_on, l.tint).changed();
                 if l.tint_on {
                     changed |= ui.color_edit_button_srgb(&mut l.tint).on_hover_text("This layer's colour").changed();
