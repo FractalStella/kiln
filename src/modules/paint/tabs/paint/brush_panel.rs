@@ -66,7 +66,6 @@ fn preview_key(b: &Brush) -> String {
 
 impl Paint {
     pub(super) fn brush_panel(&mut self, ui: &mut egui::Ui) {
-        crate::theme::section(ui, "Brushes");
         let ctx = ui.ctx().clone();
         let now = ui.input(|i| i.time);
         let mut pick = None;

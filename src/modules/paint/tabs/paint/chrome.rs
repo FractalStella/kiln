@@ -33,11 +33,6 @@ impl Paint {
             if crate::theme::icon_btn(ui, "switch", "Swap the brush colour and the second colour (X)").clicked() {
                 self.swap_colors();
             }
-            ui.add_space(6.0);
-            panel_toggle(ui, &mut self.props_open, "gear", "Tool properties");
-            panel_toggle(ui, &mut self.colour_open, "paint", "Colour");
-            panel_toggle(ui, &mut self.brushes_open, "brush", "Brushes");
-            panel_toggle(ui, &mut self.layers_open, "layers2", "Layers");
         });
     }
     pub(super) fn colour_popover(&mut self, ui: &mut egui::Ui) {
@@ -361,6 +356,7 @@ impl Paint {
                 });
                 crate::theme::enabled_group(ui, has, "There is no canvas yet", |ui| {
                     ui.separator();
+                    crate::ui::docks::docks_menu(ui, DOCKS_KEY, &DOCKS);
                     if crate::theme::icon_text_button(
                         ui,
                         "animate",

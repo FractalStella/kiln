@@ -5,8 +5,6 @@ use eframe::egui_wgpu;
 use egui::{Color32, Pos2, Rect as ERect, Sense, Stroke as EStroke, pos2, vec2};
 use serde::{Deserialize, Serialize};
 
-const DOCK_MOVER_OFFSET: egui::Vec2 = egui::vec2(-80.0, crate::theme::SPACE_M);
-const DOCK_MOVER_SIZE: egui::Vec2 = egui::vec2(78.0, 24.0);
 #[allow(unused_imports)]
 use std::{any::Any, path::Path, sync::Arc, sync::Mutex};
 use std::{
@@ -23,6 +21,7 @@ mod canvas;
 mod chrome;
 mod colour_panel;
 mod dialogs;
+mod docks;
 mod edit_menu;
 mod float;
 pub mod gradient;
@@ -42,6 +41,7 @@ mod tools;
 use anim::{Kind, QuickAnim};
 use buf::{PixBuf, Rect};
 use canvas::{DrawCb, GpuDoc, Pipes, U};
+use docks::{DOCKS, DOCKS_KEY, LayerRows};
 use float::{Float, Mv};
 use ops::Img;
 use tools::*;
@@ -131,6 +131,8 @@ struct Saved {
     tool: Tool,
     /// The shape inside the colour wheel's hue ring.
     wheel: crate::theme::colour_wheel::Shape,
+    /// The size of the layer previews (a Layers dock setting, QA-0125).
+    layer_rows: LayerRows,
 }
 fn default_palette() -> Vec<[u8; 3]> {
     ops::palette_presets()[0].1.iter().filter_map(|h| ops::hex2rgb(h)).collect()
@@ -147,6 +149,7 @@ impl Default for Saved {
             cur: None,
             tool: Tool::Brush,
             wheel: Default::default(),
+            layer_rows: LayerRows::default(),
         }
     }
 }
@@ -216,15 +219,11 @@ pub struct Paint {
     /// The colour wheel's shape, and the HSV it shows (kept so the hue holds while a grey is picked).
     wheel: crate::theme::colour_wheel::Shape,
     wheel_hsv: crate::theme::colour_wheel::Hsv,
+    layer_rows: LayerRows,
     shift_held: bool,
     fine: Option<(f32, f32)>,
     line_from: Option<(f32, f32)>,
     kept: HashMap<u32, (serde_json::Value, Vec<Vec<u8>>)>,
-    colour_open: bool,
-    brushes_open: bool,
-    layers_open: bool,
-    /// The Tool properties dock (QA-0027).
-    props_open: bool,
     /// The canvas shown mirrored left to right, to check a drawing; the picture itself is not changed (QA-0055).
     flip_view: bool,
     /// The open canvas's width while the view is flipped, so screen points map back to the right pixel.
@@ -464,15 +463,12 @@ impl Paint {
             dock: 0,
             edit2: false,
             wheel: s.wheel,
+            layer_rows: s.layer_rows,
             wheel_hsv: crate::theme::colour_wheel::hsv_from_rgb(s.c1),
             shift_held: false,
             fine: None,
             line_from: None,
             kept: HashMap::new(),
-            colour_open: true,
-            brushes_open: true,
-            layers_open: true,
-            props_open: true,
             flip_view: false,
             flip_w: None,
         }
@@ -1167,76 +1163,10 @@ impl Tab for Paint {
             .resizable(false)
             .frame(crate::theme::dock())
             .show(ui, |ui| self.tool_column(ui));
-        // Colour, Brushes and Layers are separate docks, each shown or hidden on its own (QA review F4). They share a
-        // column and touch from top to bottom; the last one open takes the rest of the height. Their order and side
-        // are moved with the buttons on each dock (QA-0044) and kept between runs.
-        let lay_id = egui::Id::unique("paint_dock_layout");
-        let mut lay: ([usize; 3], [bool; 3]) = ctx.data_mut(|m| *m.get_persisted_mut_or(lay_id, ([0, 1, 2], [false; 3])));
-        let open = [self.colour_open, self.brushes_open, self.layers_open];
-        let mut moved = None;
-        for left in [false, true] {
-            let shown: Vec<usize> = lay.0.iter().copied().filter(|k| open[*k] && lay.1[*k] == left).collect();
-            let Some(d) = doc.as_mut().filter(|_| !shown.is_empty()) else { continue };
-            let side = if left { egui::Panel::left("paint_docks_left") } else { egui::Panel::right("paint_layers") };
-            side.default_size(230.0).size_range(200.0..=340.0).frame(egui::Frame::NONE).show(ui, |ui| {
-                for (n, &k) in shown.iter().enumerate() {
-                    let id = ["paint_colour_dock", "paint_brushes_dock", "paint_layers_dock"][k];
-                    let mut body = |ui: &mut egui::Ui| {
-                        let top = ui.max_rect().right_top();
-                        crate::theme::fixed_panel(ui, |ui| match k {
-                            0 => self.colour_panel(ui),
-                            1 => self.brush_panel(ui),
-                            _ => self.layer_panel(ui, d),
-                        });
-                        let r = egui::Rect::from_min_size(top + DOCK_MOVER_OFFSET, DOCK_MOVER_SIZE);
-                        ui.put(r, |ui: &mut egui::Ui| {
-                            ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = crate::theme::SPACE_XS;
-                                let name = ["Colour", "Brushes", "Layers"][k];
-                                if crate::theme::icon_btn_if(ui, n > 0, "up", &format!("Move {name} up")).clicked() {
-                                    moved = Some((k, shown[n - 1]));
-                                }
-                                if crate::theme::icon_btn_if(ui, n + 1 < shown.len(), "down", &format!("Move {name} down")).clicked() {
-                                    moved = Some((k, shown[n + 1]));
-                                }
-                                let (icon, to) = if left { ("right", "right") } else { ("left", "left") };
-                                if crate::theme::icon_btn(ui, icon, &format!("Move {name} to the {to} of the canvas")).clicked() {
-                                    moved = Some((k, k));
-                                }
-                            })
-                            .response
-                        });
-                    };
-                    if n + 1 == shown.len() {
-                        egui::CentralPanel::default().frame(crate::theme::dock()).show(ui, |ui| body(ui));
-                    } else {
-                        // fixed_panel does not report its height, so the dock gets a starting height to drag from.
-                        let start = if k == 0 { 300.0 } else { 220.0 };
-                        egui::Panel::top(id)
-                            .resizable(true)
-                            .default_size(start)
-                            .size_range(120.0..=640.0)
-                            .frame(crate::theme::dock())
-                            .show(ui, |ui| body(ui));
-                    }
-                }
-            });
-        }
-        if let Some((a, b)) = moved {
-            if a == b {
-                lay.1[a] = !lay.1[a];
-            } else if let (Some(i), Some(j)) = (lay.0.iter().position(|x| *x == a), lay.0.iter().position(|x| *x == b)) {
-                lay.0.swap(i, j);
-            }
-            ctx.data_mut(|m| m.insert_persisted(lay_id, lay));
-        }
-        // Added after the layers dock so it sits between that dock and the canvas.
-        if self.props_open && doc.is_some() {
-            egui::Panel::right("paint_tool_props")
-                .default_size(230.0)
-                .size_range(200.0..=340.0)
-                .frame(crate::theme::dock())
-                .show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.tool_panel(ui, &mut doc)));
+        // Tool properties, Colour, Brushes and Layers are docks (QA-0125): each has its settings menu, and the Docks
+        // panel in the top bar shows and hides them.
+        if let Some(d) = doc.as_mut() {
+            crate::ui::docks::show(ui, DOCKS_KEY, &DOCKS, |ui, k, part| self.dock_part(ui, k, part, d));
         }
         let empty = egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.canvas_ui(ui, &mut doc)).inner;
         match empty {
@@ -1276,6 +1206,7 @@ impl Tab for Paint {
             cur: self.cur,
             tool: self.tool,
             wheel: self.wheel,
+            layer_rows: self.layer_rows,
         };
         let mut anims: Vec<serde_json::Value> = self
             .anims
@@ -1333,6 +1264,7 @@ impl Tab for Paint {
             self.cur = s.cur;
             self.tool = s.tool;
             self.wheel = s.wheel;
+            self.layer_rows = s.layer_rows;
         }
         if let Some(v) = e.get("anims.json").and_then(|b| crate::project::parse::<serde_json::Value>(b)) {
             for a in v["animations"].as_array().cloned().unwrap_or_default() {
@@ -1344,24 +1276,5 @@ impl Tab for Paint {
     }
     fn test_scenario(&mut self, cx: &mut TabCtx) {
         self.scenario(cx);
-    }
-}
-
-/// A show / hide button for one of Paint's docks, at the foot of the tool column.
-fn panel_toggle(ui: &mut egui::Ui, open: &mut bool, icon: &str, name: &str) {
-    let (spot, toggle) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::click());
-    let lit = *open;
-    toggle.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, name));
-    // Hover and "on" share the lifted shade (as every button does); "on" is marked by the accent bar (docs/design.md).
-    if lit || toggle.hovered() {
-        ui.painter().rect_filled(spot, 5.0, crate::theme::SURFACE_SELECTED);
-    }
-    if lit {
-        let bar = egui::Rect::from_min_size(spot.left_top() + egui::vec2(0.0, 4.0), egui::vec2(3.0, spot.height() - 8.0));
-        ui.painter().rect_filled(bar, 1.5, crate::theme::ACCENT);
-    }
-    crate::forge_ui::icon(ui.painter(), icon, spot.center(), if lit { crate::theme::ACCENT } else { crate::theme::TEXT_SECONDARY });
-    if toggle.on_hover_text(format!("Show or hide the {} panel", name.to_lowercase())).clicked() {
-        *open = !*open;
     }
 }

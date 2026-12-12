@@ -1,13 +1,13 @@
-use super::{Doc, Paint, layers, ops};
+use super::{Doc, LayerRows, Paint, layers, ops};
 use eframe::egui::{self, RichText};
 
-/// Layer previews' side, as in the usual paint programs' layer lists (QA-0006).
-const PREVIEW: f32 = 36.0;
-const ROW_H: f32 = 40.0;
+/// The space between a layer preview and its row's edges.
+const ROW_PAD: f32 = 4.0;
 
 impl Paint {
     pub(super) fn layer_panel(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
-        crate::theme::section(ui, "Layers");
+        let side = self.layer_rows.side();
+        let row_h = side + ROW_PAD;
         let mut changed = false;
         let mut act: Option<u8> = None;
         let mut switch = None;
@@ -45,7 +45,7 @@ impl Paint {
         }
         // The buttons under the list, as icons with their names in the tooltips.
         let bar_h = 30.0;
-        let list_h = (ui.available_height() - bar_h).max(ROW_H);
+        let list_h = (ui.available_height() - bar_h).max(row_h);
         egui::ScrollArea::vertical().id_salt("paint_layer_list").max_height(list_h).auto_shrink([false, false]).show(ui, |ui| {
             let active = d.stack.active;
             let ctx = ui.ctx().clone();
@@ -59,7 +59,7 @@ impl Paint {
                 let l = &mut d.stack.list[k];
                 ui.push_id(l.uid, |ui| {
                     ui.horizontal(|ui| {
-                        ui.set_min_height(ROW_H);
+                        ui.set_min_height(row_h);
                         let mut shown = l.shown;
                         let tip = if shown { "Shown: click to hide this layer" } else { "Hidden: click to show this layer" };
                         if crate::theme::icon_toggle(ui, &mut shown, "eye", tip).changed() {
@@ -69,16 +69,16 @@ impl Paint {
                         if l.clipped {
                             ui.label(RichText::new("↳").color(crate::theme::TEXT_MUTED)).on_hover_text("Clipped to the layer below");
                         }
-                        let (rect, r) = ui.allocate_exact_size(egui::vec2(PREVIEW, PREVIEW), egui::Sense::click());
+                        let (rect, r) = ui.allocate_exact_size(egui::vec2(side, side), egui::Sense::click());
                         crate::ui::canvas2d::checker_with(
                             ui.painter(),
                             rect,
-                            PREVIEW / 6.0,
+                            side / 6.0,
                             crate::theme::SURFACE_RAISED,
                             crate::theme::SURFACE,
                         );
                         if let Some(t) = &preview {
-                            let fit = t.size_vec2() * (PREVIEW / t.size_vec2().max_elem().max(1.0));
+                            let fit = t.size_vec2() * (side / t.size_vec2().max_elem().max(1.0));
                             let at = egui::Rect::from_center_size(rect.center(), fit);
                             ui.painter().image(
                                 t.id(),
@@ -196,10 +196,29 @@ impl Paint {
             return Some(t.clone());
         }
         let pixels = if k == d.stack.active { Some(&d.buf) } else { d.stack.list[k].buf.as_ref() }?;
-        let (tw, th, px) = ops::thumb(pixels.w as usize, pixels.h as usize, &pixels.px, PREVIEW as usize * 2);
+        let (tw, th, px) = ops::thumb(pixels.w as usize, pixels.h as usize, &pixels.px, LayerRows::Large.side() as usize * 2);
         let img = egui::ColorImage::from_rgba_unmultiplied([tw, th], &px);
         let t = ctx.load_texture(format!("paint_layer_{uid}"), img, egui::TextureOptions::LINEAR);
         self.layer_thumbs.insert(uid, (version, t.clone()));
         Some(t)
+    }
+}
+
+impl Paint {
+    /// The Layers dock's settings (QA-0125): the size of the layer previews, as in the usual paint programs.
+    pub(super) fn layer_settings(&mut self, ui: &mut egui::Ui) {
+        ui.label(RichText::new("Preview size").color(crate::theme::TEXT_SECONDARY));
+        ui.horizontal(|ui| {
+            for (size, icon, name) in [
+                (LayerRows::Small, "rows_compact", "Small"),
+                (LayerRows::Medium, "rows", "Medium"),
+                (LayerRows::Large, "rows_large", "Large"),
+            ] {
+                let tip = format!("{name} layer previews");
+                if crate::theme::icon_text_button(ui, icon, name, self.layer_rows == size, &tip).clicked() {
+                    self.layer_rows = size;
+                }
+            }
+        });
     }
 }

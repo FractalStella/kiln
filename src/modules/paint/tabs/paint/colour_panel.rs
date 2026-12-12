@@ -24,7 +24,6 @@ pub(super) fn swatch(p: &egui::Painter, rect: egui::Rect, colour: [u8; 3], clear
 
 impl Paint {
     pub(super) fn colour_panel(&mut self, ui: &mut egui::Ui) {
-        crate::theme::section(ui, "Colour");
         let n = if self.edit2 { 2 } else { 1 };
         let cur = if self.edit2 { self.c2 } else { self.c1 };
         // The colour changed elsewhere (picker, palette, popover): follow it, keeping the hue when it is a grey.
@@ -65,16 +64,20 @@ impl Paint {
                 self.set_color(n, ops::hex2rgb(&h).unwrap_or(cur));
             }
         });
-        ui.horizontal(|ui| {
-            let mut shape = self.wheel;
-            crate::theme::segmented(
-                ui,
-                &mut shape,
-                &[(Shape::Square, "▢", "Square inside the hue ring"), (Shape::Triangle, "△", "Triangle inside the hue ring")],
-            );
-            self.wheel = shape;
-        });
         ui.add_space(4.0);
+    }
+
+    /// The Colour dock's settings (QA-0125): the shape inside the hue ring, kept in its settings menu as in the usual
+    /// paint programs.
+    pub(super) fn colour_settings(&mut self, ui: &mut egui::Ui) {
+        ui.label(egui::RichText::new("Wheel shape").color(crate::theme::TEXT_SECONDARY));
+        let mut shape = self.wheel;
+        crate::theme::segmented(
+            ui,
+            &mut shape,
+            &[(Shape::Square, "▢ Square", "Square inside the hue ring"), (Shape::Triangle, "△ Triangle", "Triangle inside the hue ring")],
+        );
+        self.wheel = shape;
     }
 
     /// A checkerboard swatch beside the two colours: it sets the colour being edited to transparent, so every brush

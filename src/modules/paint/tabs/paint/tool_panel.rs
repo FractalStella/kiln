@@ -58,7 +58,7 @@ fn pressure(ui: &mut egui::Ui, v: &mut crate::gfx::brush::settings::Vals, id: &s
 }
 
 impl Paint {
-    pub(super) fn tool_panel(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
+    pub(super) fn tool_panel(&mut self, ui: &mut egui::Ui, mut doc: Option<&mut Doc>) {
         let t = self.tool;
         crate::theme::section(ui, TOOLS.iter().find(|x| x.0 == t).map_or("", |x| x.1));
         let ends = (self.paint_colour(1), self.paint_colour(2));
