@@ -190,7 +190,7 @@ impl Shell {
                                 .color(theme::TEXT),
                         );
                         ui.label(
-                            egui::RichText::new(format!("You are running Kiln {now}. Opening it here can change it so Kiln {pinned} may no longer read it."))
+                            egui::RichText::new(format!("Opening it in Kiln {now} may stop Kiln {pinned} from reading it."))
                                 .size(crate::theme::text::BODY)
                                 .color(theme::WARNING),
                         );
@@ -205,7 +205,7 @@ impl Shell {
                         "export",
                         green,
                         "Back up, then open here",
-                        &format!("Recommended. Saves a copy next to the project, then opens it in Kiln {now}"),
+                        "Recommended. Saves a copy next to the project",
                     )
                     .clicked();
                     run_old = choice(
@@ -213,7 +213,7 @@ impl Shell {
                         "open",
                         blue,
                         &format!("Open in Kiln {pinned}"),
-                        "Downloads that version once and runs it on its own, apart from this one",
+                        "Downloads it once and runs it apart from this one",
                     )
                     .clicked();
                     keep |= choice(ui, "play", theme::WARNING, "Open here without a backup", "Fastest, but you cannot go back")

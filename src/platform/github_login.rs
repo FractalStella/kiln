@@ -188,6 +188,7 @@ pub fn window(ctx: &egui::Context) {
                 ui.label(RichText::new(&d.user_code).monospace().size(crate::theme::text::TITLE).color(theme::ACCENT));
                 if crate::theme::btn(ui, "Copy code").clicked() {
                     ui.ctx().copy_text(d.user_code.clone());
+                    notify(Level::Success, "Code copied");
                 }
             });
             ui.horizontal(|ui| {
