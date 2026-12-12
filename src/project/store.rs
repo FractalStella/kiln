@@ -277,7 +277,12 @@ impl Store {
     fn lock_pack(&self, name: &str) -> Option<std::fs::File> {
         let dir = private(&self.root).join("locks");
         std::fs::create_dir_all(&dir).ok()?;
-        let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join(format!("{}.lock", name.replace('/', "_")))).ok()?;
+        let f = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(dir.join(format!("{}.lock", name.replace('/', "_"))))
+            .ok()?;
         f.try_lock().ok()?;
         Some(f)
     }

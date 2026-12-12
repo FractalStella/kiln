@@ -188,7 +188,8 @@ pub fn load_bytes(path: &Path, bytes: &[u8]) -> Result<Loaded> {
         Ident::Text { kind, format } => {
             newer(format);
             let doc: serde_json::Value = serde_json::from_slice(bytes).context("reading the document")?;
-            let root = project_of(path).context("it is outside its Kiln project. Open it from the project, or save a copy with File > Save as single file")?;
+            let root = project_of(path)
+                .context("it is outside its Kiln project. Open it from the project, or save a copy with File > Save as single file")?;
             let store = super::store::Store::shared(&root)?;
             let mut s = store.lock().map_err(|_| anyhow::anyhow!("the project store is unusable after an earlier error"))?;
             let missing: Vec<Hash> = doc::hashes(&doc).into_iter().filter(|h| !s.has(h)).collect();
