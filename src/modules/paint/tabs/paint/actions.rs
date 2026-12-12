@@ -70,8 +70,8 @@ const MOUSE: [Action; 7] = [
     Action::new("drop", "Import an image").mouse("Drop it on the window").not_in_palette(),
 ];
 
-const fn all() -> [Action; 50] {
-    let mut out = [FIT; 50];
+const fn all() -> [Action; 48] {
+    let mut out = [FIT; 48];
     let mut n = 0;
     while n < 18 {
         out[n] = TOOL_ACTIONS[n];
@@ -97,16 +97,7 @@ const fn all() -> [Action; 50] {
 }
 
 /// Every action of Paint, as `Tab::actions` gives them.
-pub(super) static ACTIONS: [Action; 48] = {
-    let a = all();
-    let mut out = [FIT; 48];
-    let mut n = 0;
-    while n < 48 {
-        out[n] = a[n];
-        n += 1;
-    }
-    out
-};
+pub(super) static ACTIONS: [Action; 48] = all();
 
 /// The action that picks the tool `t`.
 pub(super) fn tool_action(t: Tool) -> &'static Action {

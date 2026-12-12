@@ -70,7 +70,7 @@ impl ShortcutsWindow {
                     }
                 });
                 if let Some(why) = &self.refused {
-                    ui.colored_label(theme::WARNING, why);
+                    ui.colored_label(theme::WARNING, format!("{why}. Press other keys."));
                 }
                 let needle = self.filter.trim().to_lowercase();
                 egui::ScrollArea::vertical().max_height(LIST_MAX_H).auto_shrink([false, true]).show(ui, |ui| {
@@ -109,7 +109,7 @@ impl ShortcutsWindow {
         let right = rect.right_center() - egui::vec2(theme::SPACE_S, 0.0);
         if listening {
             let font = egui::FontId::proportional(theme::text::SMALL);
-            p.text(rect.center(), egui::Align2::CENTER_CENTER, "Press the new keys", font, theme::ACCENT);
+            p.text(rect.center(), egui::Align2::CENTER_CENTER, "Press keys, Esc cancels", font, theme::ACCENT);
         } else if let Some(k) = keys {
             theme::keycaps(p, right, &keymap::label(&k), theme::TEXT_SECONDARY);
         }

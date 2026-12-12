@@ -23,6 +23,9 @@ pub const RESERVED: &[(Modifiers, Key, &str)] = &[
     (Modifiers::COMMAND, Key::Comma, "settings"),
     (Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::M, "messages"),
     (Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::D, "the developer overlay"),
+    (Modifiers::COMMAND, Key::W, "close"),
+    (Modifiers::COMMAND, Key::N, "new file"),
+    (Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::P, "the dock"),
     (Modifiers::NONE, Key::F1, "help"),
     (Modifiers::NONE, Key::Escape, "cancel"),
 ];

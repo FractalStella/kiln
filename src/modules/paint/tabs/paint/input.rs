@@ -184,7 +184,6 @@ impl Paint {
         }
         // A window over the canvas (New canvas, Import...) has the keys; Ctrl+Z must not undo a hidden canvas step.
         if self.dialog.is_none() {
-            self.run_queued(Some(d));
             self.handle_keys(ui, d);
         }
         if resp.hovered() {

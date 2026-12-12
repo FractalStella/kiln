@@ -1232,9 +1232,6 @@ impl Tab for Paint {
     fn run(&mut self, action: &crate::ui::actions::Action, _cx: &mut TabCtx) {
         self.queued.push(action.id);
     }
-    fn help(&self) -> &'static str {
-        "P smooth brush (Shift+click draws a straight line from the last stroke, number keys set opacity), layers on the right\nB pencil, E eraser, G fill, D dither, S spray, L line, R rect, O ellipse, J gradient, I picker, M select\nLeft/Right mouse - draw primary / secondary color\nAlt+click or hold I - pick color (tap I = Picker tool)      X - swap colors\n[ ] - brush size      H - grid      T - tile preview      F - flip view\nSpace+drag / middle drag - pan      Wheel / pinch - zoom\nCtrl+Z / Ctrl+Y (Shift+Z) - undo / redo\nCtrl+A/C/X/V - select all / copy / cut / paste      Delete - clear selection\nShift while dragging a shape - constrain\nDrop an image - import as a canvas (or into the current one)"
-    }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if crate::theme::rename_key(ui.ctx()) {
             crate::theme::focus_field(ui.ctx(), "paint_layer_name");
@@ -1243,6 +1240,7 @@ impl Tab for Paint {
         self.shortcuts.show(&ctx, "Paint shortcuts", actions::TAB, &actions::ACTIONS);
         self.consume_shared_events(cx);
         let mut doc = self.sync(cx);
+        self.run_queued(doc.as_mut());
         self.thumbs(&ctx, cx);
         if let Some(p) = crate::ui::files::take("paint_img") {
             self.start_import(&p);

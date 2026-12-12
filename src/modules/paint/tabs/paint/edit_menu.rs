@@ -1,6 +1,6 @@
 //! The Edit menu of Paint's top bar: the clipboard and the selection, where painting apps keep them (QA review F2,
-//! F3). It only calls what Paint already has; the keys (Ctrl+C, Ctrl+X, Ctrl+V, Delete, Ctrl+A, Ctrl+D, Esc, Ctrl+T,
-//! Ctrl+Shift+C) work too.
+//! F3). It only calls what Paint already has; their keys work too (the ones in
+//! `actions.rs`, which the user can change).
 use super::{Doc, Paint, actions};
 use eframe::egui;
 
