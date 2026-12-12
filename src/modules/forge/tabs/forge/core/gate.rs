@@ -331,7 +331,7 @@ impl Engine {
                                 let hint = if workspace::stock_games_in(folder).is_empty() {
                                     "Pick a starting point. The game is made inside the project's folder."
                                 } else {
-                                    "A Godot game is in this folder (project.godot): Import from Godot below makes it a Kiln game."
+                                    "A Godot game is in this folder: import it below."
                                 };
                                 title(ui, "This project has no game yet", hint);
                                 self.xf.x.wizard.open = true;
@@ -436,10 +436,7 @@ impl Engine {
     }
 
     pub(super) fn bring_in_button(&mut self, ui: &mut egui::Ui, project: &Path) {
-        if theme::btn(ui, "Import from Godot")
-            .on_hover_text("Pick a Godot game's folder: it is moved into this project, its project.godot renamed game.kgame")
-            .clicked()
-        {
+        if theme::btn(ui, "Import from Godot").on_hover_text("Moves a Godot game into this project").clicked() {
             crate::ui::files::pick_folder("bring_in_game", crate::ui::files::Dialog::new);
         }
         let name = project.file_name().map_or_else(|| project.display().to_string(), |n| n.to_string_lossy().into_owned());
@@ -486,10 +483,7 @@ impl Engine {
                 pick = Some(Pick::New);
                 ui.close();
             }
-            if theme::menu_item(ui, "Import from Godot")
-                .on_hover_text("Pick a Godot game's folder: it is moved into this project, its project.godot renamed game.kgame")
-                .clicked()
-            {
+            if theme::menu_item(ui, "Import from Godot").on_hover_text("Moves a Godot game into this project").clicked() {
                 pick = Some(Pick::BringIn);
                 ui.close();
             }

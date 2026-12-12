@@ -977,7 +977,7 @@ impl Engine {
                     self.xf.x.start_open = false;
                     self.xf.station = forge::Station::Forge;
                 } else if p.join(crate::project::godot::GODOT_FILE).is_file() {
-                    notify(Level::Warn, "That is a Godot game: bring it in with Import from Godot (it becomes a Kiln game).");
+                    crate::modules::mailbox::post("workspace", "import", p.display().to_string());
                 } else {
                     notify(Level::Warn, "That folder is not a Kiln game yet. Start a new game instead.");
                 }
