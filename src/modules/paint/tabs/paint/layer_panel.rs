@@ -312,8 +312,8 @@ impl Paint {
             }
         });
         ui.horizontal(|ui| {
-            // Tight gaps: with folders, merge and Bring back the bar is wider than a narrow dock.
-            ui.spacing_mut().item_spacing.x = 2.0;
+            // SPACE_XS, not the toolbar's SPACE_S: with folders, merge and Bring back the bar is wider than a narrow dock.
+            ui.spacing_mut().item_spacing.x = crate::theme::SPACE_XS;
             let can_delete = d.stack.can_remove();
             if crate::theme::icon_btn(ui, "plus", "New layer").clicked() {
                 act = Some(0);
