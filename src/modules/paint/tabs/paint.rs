@@ -1212,7 +1212,7 @@ impl Tab for Paint {
                         egui::CentralPanel::default().frame(crate::theme::dock()).show(ui, |ui| body(ui));
                     } else {
                         // fixed_panel does not report its height, so the dock gets a starting height to drag from.
-                        let start = if k == 0 { 300.0 } else { 220.0 };
+                        let start = if k == 0 { 340.0 } else { 220.0 };
                         egui::Panel::top(id)
                             .resizable(true)
                             .default_size(start)
