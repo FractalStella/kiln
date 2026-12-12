@@ -98,7 +98,8 @@ impl Paint {
         }
         {
             let l = &mut d.stack.list[d.stack.active];
-            ui.horizontal(|ui| {
+            // Wraps: with the alpha lock and the layer colour the row is wider than a narrow dock.
+            ui.horizontal_wrapped(|ui| {
                 egui::ComboBox::from_id_salt("paint_layer_mode")
                     .width(120.0)
                     .selected_text(layers::MODES[l.mode as usize % layers::MODES.len()])
@@ -311,6 +312,8 @@ impl Paint {
             }
         });
         ui.horizontal(|ui| {
+            // Tight gaps: with folders, merge and Bring back the bar is wider than a narrow dock.
+            ui.spacing_mut().item_spacing.x = 2.0;
             let can_delete = d.stack.can_remove();
             if crate::theme::icon_btn(ui, "plus", "New layer").clicked() {
                 act = Some(0);
