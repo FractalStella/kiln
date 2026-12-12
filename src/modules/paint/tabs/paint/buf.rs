@@ -64,6 +64,7 @@ pub struct PixBuf {
     undo_bytes: usize,
     stroke: Option<Stroke>,
     pub guard: Option<super::lasso::Shape>,
+    pub lock_alpha: bool,
 }
 
 impl PixBuf {
@@ -80,6 +81,7 @@ impl PixBuf {
             undo_bytes: 0,
             stroke: None,
             guard: None,
+            lock_alpha: false,
         }
     }
     pub fn full(&self) -> Rect {
@@ -181,20 +183,31 @@ impl PixBuf {
         self.version += 1;
     }
     pub fn keep_inside_guard(&mut self) {
-        let Some(guard) = self.guard.clone() else { return };
+        let guard = self.guard.clone();
+        if guard.is_none() && !self.lock_alpha {
+            return;
+        }
+        let lock = self.lock_alpha;
         let Some(s) = self.stroke.take() else { return };
         for (tx, ty, old) in &s.tiles {
             let r = self.tile_rect(*tx, *ty);
             let mut changed = false;
             for y in r.y..r.y + r.h {
                 for x in r.x..r.x + r.w {
-                    if !guard.holds(x, y) {
-                        let from = (((y - r.y) * r.w + (x - r.x)) * 4) as usize;
-                        let to = ((y * self.w + x) * 4) as usize;
+                    let from = (((y - r.y) * r.w + (x - r.x)) * 4) as usize;
+                    let to = ((y * self.w + x) * 4) as usize;
+                    if guard.as_ref().is_some_and(|g| !g.holds(x, y)) {
                         if self.px[to..to + 4] != old[from..from + 4] {
                             self.px[to..to + 4].copy_from_slice(&old[from..from + 4]);
                             changed = true;
                         }
+                    } else if lock && self.px[to + 3] != old[from + 3] {
+                        if old[from + 3] == 0 {
+                            self.px[to..to + 4].copy_from_slice(&old[from..from + 4]);
+                        } else {
+                            self.px[to + 3] = old[from + 3];
+                        }
+                        changed = true;
                     }
                 }
             }

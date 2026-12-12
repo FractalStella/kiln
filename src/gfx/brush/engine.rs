@@ -118,6 +118,12 @@ fn sources(app: u8, d: Dyn) -> u8 {
     let one = [FADE, PRESS, TILT, WHEEL, ROT, DIR].into_iter().find(|b| d.src & b != 0).unwrap_or(0);
     one | (d.src & RAND)
 }
+pub fn pressure_size_factor(app: u8, d: Dyn, p: f32) -> f32 {
+    if sources(app, d) & PRESS == 0 {
+        return 1.0;
+    }
+    d.min + (1.0 - d.min) * p.clamp(0.0, 1.0).powf(d.curve.max(0.05))
+}
 fn dynf(app: u8, d: Dyn, pt: &Pt, r: f32, idx: usize, fade: f32) -> f32 {
     let src = sources(app, d);
     let k = |x: f32| d.min + (1.0 - d.min) * x.clamp(0.0, 1.0).powf(d.curve.max(0.05));

@@ -46,6 +46,8 @@ pub(super) const DESELECT: Action = Action::new("deselect", "Deselect").keys(M::
 pub(super) const ERASE: Action = Action::new("erase_selection", "Erase selected area").keys(M::NONE, Key::Delete);
 pub(super) const TRANSFORM: Action = Action::new("transform", "Transform").keys(M::COMMAND, Key::T);
 pub(super) const COPY_CANVAS: Action = Action::new("copy_canvas", "Copy canvas to clipboard").keys(M::COMMAND.plus(M::SHIFT), Key::C);
+pub(super) const NEXT_CANVAS: Action = Action::new("next_canvas", "Next canvas").keys(M::COMMAND, Key::PageDown);
+pub(super) const PREV_CANVAS: Action = Action::new("prev_canvas", "Previous canvas").keys(M::COMMAND, Key::PageUp);
 pub(super) const SHORTCUTS: Action = Action::new("shortcuts", "Keyboard shortcuts");
 
 /// Brush opacity 10 % to 100 % on the number keys, smooth brush only.
@@ -73,8 +75,8 @@ const MOUSE: [Action; 7] = [
     Action::new("drop", "Import an image").mouse("Drop it on the window").not_in_palette(),
 ];
 
-const fn all() -> [Action; 51] {
-    let mut out = [FIT; 51];
+const fn all() -> [Action; 53] {
+    let mut out = [FIT; 53];
     let mut n = 0;
     while n < 18 {
         out[n] = TOOL_ACTIONS[n];
@@ -96,6 +98,8 @@ const fn all() -> [Action; 51] {
         ERASE,
         TRANSFORM,
         COPY_CANVAS,
+        NEXT_CANVAS,
+        PREV_CANVAS,
         SHORTCUTS,
     ];
     let mut k = 0;
@@ -105,19 +109,19 @@ const fn all() -> [Action; 51] {
     }
     let mut k = 0;
     while k < 10 {
-        out[34 + k] = OPACITY[k];
+        out[36 + k] = OPACITY[k];
         k += 1;
     }
     let mut k = 0;
     while k < 7 {
-        out[44 + k] = MOUSE[k];
+        out[46 + k] = MOUSE[k];
         k += 1;
     }
     out
 }
 
 /// Every action of Paint, as `Tab::actions` gives them.
-pub(super) static ACTIONS: [Action; 51] = all();
+pub(super) static ACTIONS: [Action; 53] = all();
 
 /// The action that picks the tool `t`.
 pub(super) fn tool_action(t: Tool) -> &'static Action {
@@ -190,6 +194,8 @@ impl Paint {
             "fit" => self.fit_pending = true,
             "brush_smaller" => self.step_brush_size(false),
             "brush_bigger" => self.step_brush_size(true),
+            "next_canvas" => self.step_canvas(1),
+            "prev_canvas" => self.step_canvas(-1),
             "shortcuts" => self.shortcuts.open = true,
             _ => {
                 let Some(doc) = doc else { return };

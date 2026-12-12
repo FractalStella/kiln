@@ -72,16 +72,19 @@ impl Paint {
                 self.set_color(n, ops::hex2rgb(&h).unwrap_or(cur));
             }
         });
-        ui.horizontal(|ui| {
-            let mut shape = self.wheel;
-            crate::theme::segmented(
-                ui,
-                &mut shape,
-                &[(Shape::Square, "▢", "Square inside the hue ring"), (Shape::Triangle, "△", "Triangle inside the hue ring")],
-            );
-            self.wheel = shape;
-        });
+        ui.horizontal(|ui| self.wheel_shape(ui));
         ui.add_space(4.0);
+    }
+
+    /// The colour wheel's inner shape, in the Colour dock and in its dock menu (QA-0125).
+    pub(super) fn wheel_shape(&mut self, ui: &mut egui::Ui) {
+        let mut shape = self.wheel;
+        crate::theme::segmented(
+            ui,
+            &mut shape,
+            &[(Shape::Square, "▢", "Square inside the hue ring"), (Shape::Triangle, "△", "Triangle inside the hue ring")],
+        );
+        self.wheel = shape;
     }
 
     /// A checkerboard swatch beside the two colours: it sets the brush colour to transparent, so every brush
