@@ -111,6 +111,8 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 
 ### Used only by CI (GitHub Actions on GitHub's machines, never shipped with Kiln)
 
+PulseAudio, Mesa EGL and the .NET SDK in beta.yml's test jobs: approved by the owner 2026-12-12.
+
 | Program | Licence | What it is | Used by |
 |---|---|---|---|
 | actions/checkout, actions/cache, actions/upload-artifact, actions/download-artifact | MIT | GitHub's own workflow steps | every workflow; beta.yml pins them by commit |
