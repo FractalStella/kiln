@@ -33,7 +33,7 @@ fn bar(
     };
     let mut slider = BarSlider::new(&mut x, range, label).icon(icon.0, icon.1).suffix(suffix);
     if id == "size" {
-        slider = slider.logarithmic();
+        slider = slider.logarithmic().decimals(1);
     }
     if ui.add(slider).on_hover_text(tip).changed() {
         v.set(id, x);
@@ -41,7 +41,8 @@ fn bar(
 }
 
 impl Paint {
-    /// The current brush's settings. `eraser` is the smooth eraser, which has no shape, colour or "draws like".
+    /// The current brush's settings; its other settings (tip picture, grain, dual tip, spray, colour jitter) are edited in the
+    /// Brushes module, which shares the brush library. `eraser` is the smooth eraser, which has no shape, colour or "draws like".
     pub(super) fn brush_properties(&mut self, ui: &mut egui::Ui, eraser: bool) -> bool {
         let changed = self.brush_original(&self.opts.brush.uuid).is_some_and(|b| b != self.opts.brush);
         let mut reset = false;
@@ -76,7 +77,7 @@ impl Paint {
         reset
     }
 
-    /// Sample stroke with the name over it, the settings window, Reset and "Draws like". True when Reset was pressed.
+    /// Sample stroke with the name under it, the settings window, Reset and "Draws like". True when Reset was pressed.
     fn brush_header(&mut self, ui: &mut egui::Ui, changed: bool) -> bool {
         let ctx = ui.ctx().clone();
         let brush = self.opts.brush.clone();
@@ -97,8 +98,7 @@ impl Paint {
                     self.brush_pop = if open { None } else { Some("Brush") };
                 }
                 if changed {
-                    let tip = "Put this brush's settings back to how the brush is saved (each brush keeps its own changes until then)";
-                    reset = theme::icon_btn(ui, "undo", &format!("Reset brush. {tip}")).clicked();
+                    reset = theme::icon_btn(ui, "undo", "Reset brush to how it is saved").clicked();
                 }
             });
         });

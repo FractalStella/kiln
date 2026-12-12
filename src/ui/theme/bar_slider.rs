@@ -82,7 +82,6 @@ impl egui::Widget for BarSlider<'_> {
                 bar,
                 egui::TextEdit::singleline(&mut text).id(edit_id.with("box")).align(egui::Align2::RIGHT_CENTER).margin(vec2(TEXT_PAD, 2.0)),
             );
-            edit.request_focus();
             let (enter, escape) = ui.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
             if escape {
                 ui.data_mut(|d| d.remove::<String>(edit_id));
@@ -95,9 +94,18 @@ impl egui::Widget for BarSlider<'_> {
                 ui.data_mut(|d| d.insert_temp(edit_id, text));
             }
         } else if resp.double_clicked() {
+            // The first press of the double click moved the value: put it back before typing.
+            if let Some(old) = ui.data(|d| d.get_temp::<f32>(edit_id.with("old"))) {
+                *self.value = old;
+            }
+            ui.memory_mut(|m| m.request_focus(edit_id.with("box")));
             let shown = format!("{:.*}", self.decimals, *self.value);
             ui.data_mut(|d| d.insert_temp(edit_id, shown));
         } else if let Some(at) = resp.interact_pointer_pos().filter(|_| resp.is_pointer_button_down_on()) {
+            if resp.is_pointer_button_down_on() && !resp.dragged() {
+                let old = *self.value;
+                ui.data_mut(|d| d.insert_temp(edit_id.with("old"), old));
+            }
             let fine = ui.input(|i| i.modifiers.shift);
             let t = if fine {
                 self.to_t(*self.value) + resp.drag_delta().x / bar.width().max(1.0) * FINE
@@ -125,8 +133,11 @@ impl egui::Widget for BarSlider<'_> {
                 let font = FontId::proportional(super::text::BODY);
                 let words = if enabled { TEXT_SECONDARY } else { a(TEXT_SECONDARY, 110) };
                 let left = egui::pos2(bar.left() + TEXT_PAD, bar.center().y);
-                p.text(left, egui::Align2::LEFT_CENTER, self.label, font.clone(), words);
                 let right = egui::pos2(bar.right() - TEXT_PAD, bar.center().y);
+                let value_w = p.layout_no_wrap(shown.clone(), font.clone(), TEXT).size().x;
+                // The name gives way to the value in a narrow dock.
+                let room = Rect::from_min_max(bar.min, egui::pos2(right.x - value_w - TEXT_PAD, bar.bottom()));
+                p.with_clip_rect(room).text(left, egui::Align2::LEFT_CENTER, self.label, font.clone(), words);
                 p.text(right, egui::Align2::RIGHT_CENTER, &shown, font, if enabled { TEXT } else { a(TEXT, 110) });
             }
         }

@@ -108,7 +108,7 @@ impl Paint {
                 (&mut o.sym_x, "mirror", "Mirror X", "Draw the same on the other half"),
                 (&mut o.sym_y, "mirror", "Mirror Y", "Draw the same upside down"),
                 (&mut o.wrap, "loop", "Wrap", "Strokes that leave one edge come back on the other, for tiling patterns"),
-                (&mut self.pen_pressure, "pen", "Pen pressure", "Use the pen's force. Off, every brush draws as if pressed fully"),
+                (&mut self.pen_pressure, "pen", "Pen force", "Use the pen's pressure. Off, every brush draws as if pressed fully"),
             ];
             for (on, icon, label, tip) in items {
                 if crate::theme::icon_text_button(ui, icon, label, *on, tip).clicked() {
