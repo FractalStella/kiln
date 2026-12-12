@@ -164,7 +164,7 @@ impl Paint {
         for e in events {
             match e {
                 egui::Event::PointerButton { pos, button, pressed: true, modifiers, .. }
-                    if rect.contains(pos) && own(pos) && self.drag.is_none() =>
+                    if rect.contains(pos) && own(pos) && self.drag.is_none() && button != egui::PointerButton::Extra1 =>
                 {
                     let (x, y) = self.to_texel(pos);
                     self.tile_off = self.tile_origin(d, x, y);

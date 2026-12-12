@@ -18,7 +18,7 @@ impl Paint {
             // The second colour swaps in without opening the picker (QA-0089); the front square opens it.
             let swap_hit = ui.interact(back, ui.scope_id().with("second_colour"), Sense::click());
             let resp = ui.interact(front, ui.scope_id().with("brush_colour"), Sense::click());
-            if swap_hit.on_hover_text("Second colour (right mouse). Click to swap it with the brush colour").clicked() {
+            if swap_hit.on_hover_text(colour_panel::SECOND_COLOUR_TIP).clicked() {
                 self.swap_colors();
             }
             let p = ui.painter();
@@ -285,12 +285,7 @@ impl Paint {
                 ui.separator();
                 self.edit_menu(ui, d);
                 self.import_menu(ui);
-                crate::forge_ui::toggle(
-                    ui,
-                    &mut self.opts.grid,
-                    "Grid",
-                    "Pixel grid (H). It shows once the picture is zoomed in to 4x or more",
-                );
+                crate::forge_ui::toggle(ui, &mut self.opts.grid, "Grid", "Pixel grid (H), from 4x zoom");
                 if crate::forge_ui::toggle(ui, &mut self.opts.tile, "Tile 3×3", "See the canvas repeated, to check seams (T)") {
                     self.fit_pending = true;
                 }

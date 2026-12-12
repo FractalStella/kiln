@@ -9,6 +9,8 @@ use eframe::egui;
 /// The wheel's largest size; it shrinks with a narrow panel.
 const WHEEL_MAX: f32 = 220.0;
 const SWATCH: f32 = 28.0;
+/// The second swatch swaps it with the brush colour, as the swap button and X do.
+pub(super) const SECOND_COLOUR_TIP: &str = "Second colour (right mouse). Click to swap it with the brush colour (X)";
 /// One square of the checkerboard that shows the transparent colour.
 const CHECK: f32 = 5.0;
 const SWATCH_ROUND: f32 = 3.0;
@@ -39,10 +41,8 @@ impl Paint {
             }
         });
         ui.horizontal(|ui| {
-            for (second, c, name) in [
-                (false, self.c1, "Brush colour (left mouse): the wheel edits it"),
-                (true, self.c2, "Second colour (right mouse): click to swap it with the brush colour"),
-            ] {
+            for (second, c, name) in [(false, self.c1, "Brush colour (left mouse): the wheel edits it"), (true, self.c2, SECOND_COLOUR_TIP)]
+            {
                 let (rect, r) = ui.allocate_exact_size(egui::vec2(SWATCH, SWATCH), egui::Sense::click());
                 // The wheel always edits the brush colour, the one the left mouse paints with; the second colour is swapped in.
                 let on = !second;
@@ -81,7 +81,7 @@ impl Paint {
         ui.add_space(4.0);
     }
 
-    /// A checkerboard swatch beside the two colours: it sets the colour being edited to transparent, so every brush
+    /// A checkerboard swatch beside the two colours: it sets the brush colour to transparent, so every brush
     /// and tool erases with it (QA-0045).
     pub(super) fn clear_button(&mut self, ui: &mut egui::Ui) {
         let (n, on) = (1, self.clear[0]);
