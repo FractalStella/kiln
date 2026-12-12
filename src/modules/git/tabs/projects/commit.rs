@@ -305,7 +305,7 @@ impl Commit {
         changed
     }
 
-    pub(crate) fn ui(&mut self, ui: &mut egui::Ui, suggest: &mut bool) -> bool {
+    pub(crate) fn ui(&mut self, ui: &mut egui::Ui) -> bool {
         let mut changed = self.watch(ui.ctx());
         self.skip.retain(|p| self.files.iter().any(|f| &f.path == p));
         if !self.picked.as_ref().is_some_and(|p| self.files.iter().any(|f| &f.path == p)) {
@@ -324,10 +324,10 @@ impl Commit {
                     ui.set_width(left);
                     if short {
                         egui::ScrollArea::vertical().id_salt("commit_side").max_height(height).auto_shrink([false, false]).show(ui, |ui| {
-                            self.side(ui, 120.0, suggest, &mut did);
+                            self.side(ui, 120.0, &mut did);
                         });
                     } else {
-                        self.side(ui, height - 235.0, suggest, &mut did);
+                        self.side(ui, height - 235.0, &mut did);
                     }
                 });
                 ui.add_space(6.0);
@@ -338,7 +338,7 @@ impl Commit {
                 });
             });
         } else {
-            self.side(ui, 200.0, suggest, &mut did);
+            self.side(ui, 200.0, &mut did);
             ui.add_space(8.0);
             self.look_at(ui, 340.0);
         }
@@ -420,7 +420,7 @@ impl Commit {
         }
     }
 
-    fn side(&mut self, ui: &mut egui::Ui, list_height: f32, suggest: &mut bool, did: &mut Option<anyhow::Result<()>>) {
+    fn side(&mut self, ui: &mut egui::Ui, list_height: f32, did: &mut Option<anyhow::Result<()>>) {
         let merging = self.merging;
         let list_height = if merging {
             self.skip.clear();
@@ -535,9 +535,6 @@ impl Commit {
                 .hint_text("Description (optional)"),
         );
         ui.horizontal(|ui| {
-            if theme::quiet_button(ui, "Suggest summary", "Write a line from the changes").clicked() {
-                *suggest = true;
-            }
             self.with.retain(|n| team.who(n).is_some() && *n != team.me);
             let others: Vec<String> = team.names().into_iter().filter(|n| *n != team.me).collect();
             if !others.is_empty() {

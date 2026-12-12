@@ -73,7 +73,7 @@ struct Job {
 enum Act {
     Open,
     Reread,
-    Suggest,
+    Key,
     Pull,
     Fetch,
     Push,
@@ -223,14 +223,6 @@ impl Projects {
                 c.request_repaint();
             }
         });
-    }
-    fn set_root(&mut self, p: PathBuf) {
-        if let Some(s) = net::dir() {
-            let _ = std::fs::create_dir_all(&s);
-            let _ = std::fs::write(s.join("root.txt"), p.to_string_lossy().as_bytes());
-        }
-        self.root = p;
-        self.refresh();
     }
     fn current(&self) -> Option<&Project> {
         self.sel.as_ref().and_then(|s| self.list.iter().find(|p| &p.path == s))
@@ -543,7 +535,7 @@ impl Tab for Projects {
             self.sel_cloud = None;
         }
         let mut show_all: Option<bool> = None;
-        let (mut want_new, mut want_refresh, mut want_folder, mut want_clone, mut want_account, mut want_key) =
+        let (mut want_new, mut want_refresh, mut want_clone, mut want_account, mut want_key) =
             (false, false, false, false, false, false);
         let scoped = only.as_ref().and_then(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned());
         let in_project = self.local.is_some();
@@ -599,17 +591,9 @@ impl Tab for Projects {
                         want_account = true;
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "itch.io API key…").clicked() {
-                        want_key = true;
-                        ui.close();
-                    }
                     ui.separator();
                     if crate::theme::btn(ui, "Refresh").clicked() {
                         want_refresh = true;
-                        ui.close();
-                    }
-                    if crate::theme::btn(ui, "Change projects folder…").on_hover_text(self.root.to_string_lossy()).clicked() {
-                        want_folder = true;
                         ui.close();
                     }
                 });
@@ -635,15 +619,6 @@ impl Tab for Projects {
         if want_refresh {
             self.refresh();
             self.load_repos();
-        }
-        if want_folder {
-            let s = self.root.clone();
-            crate::ui::files::pick_folder("projects_root", move || crate::ui::files::Dialog::new().outside_projects().set_directory(s));
-        }
-        if let Some(mut v) = crate::ui::files::take_many("projects_root") {
-            if let Some(p) = v.pop() {
-                self.set_root(p);
-            }
         }
         let q = self.search.to_lowercase();
         let f = self.filter;
@@ -824,6 +799,16 @@ impl Tab for Projects {
                     {
                         acts.push(Act::Url(url));
                     }
+                    let (open_label, open_tip) = if !self.pcfg(&p.path).editor.trim().is_empty() {
+                        ("Open in editor", "Open the project in the editor chosen in Git tools > Setup")
+                    } else if p.kind == Kind::Godot {
+                        ("Open in Godot", "Open the project in the Godot editor")
+                    } else {
+                        ("Open folder", "Show the project folder in your file manager")
+                    };
+                    if theme::quiet_button(ui, open_label, open_tip).clicked() {
+                        acts.push(Act::Open);
+                    }
                     if net::github_slug(&p.remote).is_some()
                         && theme::quiet_button(ui, "Add collaborator", "Invite someone on GitHub to this repository").clicked()
                     {
@@ -832,9 +817,6 @@ impl Tab for Projects {
                     if p.is_git && theme::quiet_button(ui, "Git tools", "Branches, stash, tags, merge, conflicts, pull requests").clicked()
                     {
                         self.tools.open = true;
-                    }
-                    if theme::quiet_button(ui, "Open", "Open the project in its tool").clicked() {
-                        acts.push(Act::Open);
                     }
                 });
                 ui.add(
@@ -878,13 +860,9 @@ impl Tab for Projects {
                             }
                             return;
                         }
-                        let mut suggest = false;
                         self.commit.branch = p.branch.clone();
-                        if self.commit.ui(ui, &mut suggest) {
+                        if self.commit.ui(ui) {
                             acts.push(Act::Reread);
-                        }
-                        if suggest {
-                            acts.push(Act::Suggest);
                         }
                     }
                     Page::History => {
@@ -1137,6 +1115,9 @@ impl Tab for Projects {
                                     .color(theme::TEXT_MUTED)
                                     .size(crate::theme::text::SMALL),
                             );
+                            if crate::theme::btn(ui, "itch.io API key…").clicked() {
+                                acts.push(Act::Key);
+                            }
                         });
                         ui.add_space(10.0);
                         theme::section(ui, "Steam");
@@ -1203,7 +1184,7 @@ impl Tab for Projects {
         for a in acts {
             match a {
                 Act::Open => self.open_in_editor(&p),
-                Act::Suggest => self.commit.summary = core::suggest_message(&path),
+                Act::Key => self.key_edit = Some(self.cfg.itch_key.clone()),
                 Act::Reread => {
                     if let Some(entry) = self.list.iter_mut().find(|x| x.path == path) {
                         core::fill_git(entry);
