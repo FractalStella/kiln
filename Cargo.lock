@@ -2420,6 +2420,7 @@ dependencies = [
  "wayland-client",
  "wayland-protocols",
  "windows-native-keyring-store",
+ "windows-sys 0.61.2",
  "winresource",
  "zbus-secret-service-keyring-store",
  "zip",

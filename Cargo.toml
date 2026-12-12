@@ -79,6 +79,8 @@ keyring-core = "1"
 # Secret Service on Linux (pure Rust over D-Bus, no libdbus or secret-tool needed).
 [target.'cfg(windows)'.dependencies]
 windows-native-keyring-store = "1"
+# Kiln's window hears Windows shutting down (platform/session_end.rs, QA-0134); winit does not pass it on.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_System_Diagnostics_Debug"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-crypto-rust"] }

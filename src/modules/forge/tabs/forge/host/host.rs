@@ -413,6 +413,7 @@ impl Host {
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| anyhow::anyhow!("Could not start the engine: {e}"))?;
+        crate::platform::session_end::track(child.id());
         let stdin = child.stdin.take().context("no stdin")?;
         let out = child.stdout.take().context("no stdout")?;
         let err = child.stderr.take().context("no stderr")?;
@@ -767,6 +768,7 @@ impl Drop for Host {
         }
         let _ = self.child.kill();
         let _ = self.child.wait();
+        crate::platform::session_end::untrack(self.child.id());
         let _ = std::fs::remove_file(&self.shm);
         let _ = std::fs::remove_file(&self.shm2);
     }
