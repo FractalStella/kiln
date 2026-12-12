@@ -29,7 +29,7 @@ What it does (.github/workflows/beta.yml):
    rebuilt when `godot/patches` changed since then (`engine` overrides it).
 2. **In parallel**: Linux build, Windows cross build with llvm-mingw (as on Bliss), the Windows engine when needed, and
    for the tests on every beta: the Linux engine with a Linux debug export template, and the Linux C# engine
-   (`KILN_CSHARP_TESTS=yes tools/build_csharp.sh`). Engines built on Bliss need a newer glibc than GitHub's machines,
+   (`KILN_CSHARP_TESTS=yes tools/build_csharp.sh`), in .github/workflows/engine_tests.yml, which tests.yml shares. These are built once per change of godot/patches or their build scripts and kept in GitHub's cache (built on release when those change, so every branch can reuse them); otherwise the steps are skipped. Engines built on Bliss need a newer glibc than GitHub's machines,
    so the tests always use these. The beta ships a new engine only when step 1 says so. Then every test
    (`tools/test.sh all`, engine tests 2 at a time, with a PulseAudio sound server, Mesa's EGL, the template and C# set
    up by Kiln's own installer).
@@ -43,7 +43,7 @@ What it does (.github/workflows/beta.yml):
 
 A **dry run** (`dry_run`, or any pull request that changes the pipeline) does steps 1 and 2 only. A failure anywhere
 before step 3 publishes nothing. Times on GitHub's 4-core machines: about two hours when the engine patches changed (the
-engines build from scratch), less when the scons caches still hold them (estimates until measured; the scons caches
+engines build from scratch), about 45 minutes (the Kiln builds and the tests) when the built engines are cached (estimates until measured; the scons caches
 add up to about 10 GB, GitHub's limit per repository, so one may push another out).
 
 Fallback on Bliss: `tools/release.sh X.Y.Z-beta.N` (tools/release_preview.sh), same deploy script.
