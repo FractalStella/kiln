@@ -604,13 +604,14 @@ impl Shell {
         }
         let damage = project::take_damage();
         if !damage.is_empty() {
-            notify(
+            // What was lost, one line each, under the short notice.
+            crate::modules::notify_detail(
                 Level::Error,
-                crate::pl(format!(
-                    "{} is damaged: {} node(s) could not be read and were left out. To keep the original safe, Save will ask for a new file name",
+                format!(
+                    "{} is damaged: some of it could not be read. To keep the original safe, Save will ask for a new file name",
                     p.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()),
-                    damage.len()
-                )),
+                ),
+                Some(damage.join("\n")),
             );
             self.project_path = None;
             if let Some(m) = self.module {

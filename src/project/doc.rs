@@ -112,9 +112,9 @@ struct Pending {
 static TILE_CACHE: Mutex<(usize, Option<HashMap<Hash, Arc<Vec<u8>>>>)> = Mutex::new((0, None));
 // A picture entry seen before (by the hash of its PNG bytes): its tile table, so
 // an unchanged layer is neither decoded nor cut again.
-// `true` marks a picture read with missing tiles: saving it unchanged keeps the
-// missing names instead of storing the checkerboard.
-static PICTURE_CACHE: Mutex<Option<HashMap<[u8; 32], (Value, bool)>>> = Mutex::new(None);
+// With it, the tiles that were missing when the picture was read: saving it
+// unchanged keeps their names instead of storing the checkerboard.
+static PICTURE_CACHE: Mutex<Option<HashMap<[u8; 32], (Value, Vec<Hash>)>>> = Mutex::new(None);
 
 fn cached_tile(h: &Hash) -> Option<Arc<Vec<u8>>> {
     TILE_CACHE.lock().ok()?.1.as_ref()?.get(h).cloned()
@@ -200,7 +200,7 @@ fn plain_png(b: &[u8]) -> bool {
 fn picture(png: &[u8], blobs: &dyn Blobs) -> Option<(Value, Vec<Pending>)> {
     let key: [u8; 32] = Sha256::digest(png).into();
     let known = PICTURE_CACHE.lock().ok().and_then(|c| c.as_ref().and_then(|m| m.get(&key).cloned()));
-    if let Some((v, lossy)) = known {
+    if let Some((v, lost)) = known {
         let mut pending = vec![];
         let mut complete = true;
         for h in tile_hashes(&v) {
@@ -209,10 +209,11 @@ fn picture(png: &[u8], blobs: &dyn Blobs) -> Option<(Value, Vec<Pending>)> {
             }
             match cached_tile(&h) {
                 Some(bytes) => pending.push(Pending { hash: h, enc: ENC_PNG, bytes }),
+                None if lost.contains(&h) => {}
                 None => complete = false,
             }
         }
-        if complete || lossy {
+        if complete {
             return Some((v, pending));
         }
     }
@@ -220,7 +221,10 @@ fn picture(png: &[u8], blobs: &dyn Blobs) -> Option<(Value, Vec<Pending>)> {
     let cols = w.div_ceil(TILE);
     let rows = h.div_ceil(TILE);
     let cells: Vec<(u32, u32)> = (0..rows).flat_map(|y| (0..cols).map(move |x| (x, y))).collect();
-    let made: Vec<Option<(u32, u32, Hash, Option<Arc<Vec<u8>>>)>> = cells
+    // Outer None: blank paper. Inner None: a tile that could not be encoded, which
+    // makes the whole picture fall back to its exact bytes rather than lose it.
+    type Cell = Option<Option<(u32, u32, Hash, Option<Arc<Vec<u8>>>)>>;
+    let made: Vec<Cell> = cells
         .par_iter()
         .map(|&(cx, cy)| {
             let (tw, th) = ((w - cx * TILE).min(TILE), (h - cy * TILE).min(TILE));
@@ -233,39 +237,40 @@ fn picture(png: &[u8], blobs: &dyn Blobs) -> Option<(Value, Vec<Pending>)> {
             if raw.iter().all(|&b| b == 0) {
                 return None;
             }
+            let encoded = |raw: &[u8]| crate::imgfmt::png(tw, th, raw, image::ExtendedColorType::Rgba8).ok().map(Arc::new);
             let hash = hash_of("tile/rgba8", tw, th, &raw);
             let bytes = if blobs.has(&hash) {
                 None
             } else {
-                let b =
-                    cached_tile(&hash).or_else(|| crate::imgfmt::png(tw, th, &raw, image::ExtendedColorType::Rgba8).ok().map(Arc::new))?;
+                let Some(b) = cached_tile(&hash).or_else(|| encoded(&raw)) else { return Some(None) };
                 keep_tile(hash, b.clone());
                 Some(b)
             };
-            Some((cx, cy, hash, bytes))
+            Some(Some((cx, cy, hash, bytes)))
         })
         .collect();
     let mut tiles = vec![];
     let mut pending = vec![];
-    for (cx, cy, hash, bytes) in made.into_iter().flatten() {
+    for cell in made.into_iter().flatten() {
+        let (cx, cy, hash, bytes) = cell?;
         tiles.push(json!([cx * TILE, cy * TILE, hex(&hash)]));
         if let Some(bytes) = bytes {
             pending.push(Pending { hash, enc: ENC_PNG, bytes });
         }
     }
     let v = json!({"picture": {"w": w, "h": h, "tile": TILE, "tiles": tiles}});
-    remember_picture(key, v.clone(), false);
+    remember_picture(key, v.clone(), vec![]);
     Some((v, pending))
 }
 
-fn remember_picture(key: [u8; 32], v: Value, lossy: bool) {
+fn remember_picture(key: [u8; 32], v: Value, lost: Vec<Hash>) {
     if let Ok(mut c) = PICTURE_CACHE.lock() {
         let m = c.get_or_insert_with(HashMap::new);
         // Old layers' tables are small; a bound keeps a long session from piling them up.
         if m.len() > 4096 {
             m.clear();
         }
-        m.insert(key, (v, lossy));
+        m.insert(key, (v, lost));
     }
 }
 
@@ -335,7 +340,7 @@ fn back(name: &str, v: &Value, blobs: &dyn Blobs) -> Option<Vec<u8>> {
 fn assemble(name: &str, p: &Value, blobs: &dyn Blobs) -> Option<Vec<u8>> {
     let (w, h) = (p["w"].as_u64()? as u32, p["h"].as_u64()? as u32);
     let mut rgba = vec![0u8; (w as usize) * (h as usize) * 4];
-    let mut lost = 0;
+    let mut lost = vec![];
     let tiles: BTreeMap<(u32, u32), Hash> = p["tiles"]
         .as_array()?
         .iter()
@@ -365,15 +370,15 @@ fn assemble(name: &str, p: &Value, blobs: &dyn Blobs) -> Option<Vec<u8>> {
             }
         }
         if px.is_none() {
-            lost += 1;
+            lost.push(hash);
         }
     }
-    if lost > 0 {
-        super::note_damage(format!("{name} ({lost} picture tiles are missing and show as a checkerboard)"));
+    if !lost.is_empty() {
+        super::note_damage(format!("{name} ({} picture tiles are missing and show as a checkerboard)", lost.len()));
     }
     let png = crate::imgfmt::png(w, h, &rgba, image::ExtendedColorType::Rgba8).ok()?;
     // Saving this picture unchanged then needs no decoding, and keeps missing tiles' names.
-    remember_picture(Sha256::digest(&png).into(), json!({ "picture": p }), lost > 0);
+    remember_picture(Sha256::digest(&png).into(), json!({ "picture": p }), lost);
     Some(png)
 }
 

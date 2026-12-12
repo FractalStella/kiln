@@ -37,6 +37,9 @@ struct Open {
     pack: usize,
     file: std::fs::File,
     size: u64,
+    // Held while this Kiln writes the pack. A separate file: on Windows a lock on
+    // the pack itself would keep every other reader (git too) out of it.
+    _lock: std::fs::File,
 }
 
 pub struct Store {
@@ -47,6 +50,9 @@ pub struct Store {
     open: Option<Open>,
     // Packs this copy made and has not sealed yet, by name relative to kiln-store/.
     own: Vec<String>,
+    // Blobs already looked for in git history this session, so a document with
+    // truly lost data does not search again on every open.
+    tried: HashSet<Hash>,
 }
 
 static STORES: Mutex<Vec<(PathBuf, Arc<Mutex<Store>>)>> = Mutex::new(Vec::new());
@@ -55,7 +61,8 @@ fn private(root: &Path) -> PathBuf {
     root.join(".kiln").join("store")
 }
 
-fn random_hex() -> Result<String> {
+/// 128 random bits as hex: pack names and project ids. Never zeros on failure.
+pub(crate) fn random_hex() -> Result<String> {
     let mut b = [0u8; 16];
     getrandom::fill(&mut b).map_err(|e| anyhow::anyhow!("no random numbers: {e}"))?;
     Ok(super::doc::hex(&b))
@@ -100,7 +107,8 @@ impl Store {
 
     pub fn open(root: &Path) -> Result<Store> {
         let own = read_own(root);
-        let mut s = Store { root: root.to_path_buf(), packs: vec![], sizes: vec![], index: HashMap::new(), open: None, own };
+        let mut s =
+            Store { root: root.to_path_buf(), packs: vec![], sizes: vec![], index: HashMap::new(), open: None, own, tried: HashSet::new() };
         s.rescan();
         Ok(s)
     }
@@ -122,6 +130,14 @@ impl Store {
         let mut found = vec![];
         crate::util::files::files_into(&self.dir(), &|_| false, &|p| p.extension().is_some_and(|e| e == EXT), &mut found);
         found.sort();
+        // A pack gone or shorter (a checkout, a reset, a pull) leaves stale entries: start over.
+        let stale = self.packs.iter().zip(&self.sizes).any(|(p, &size)| std::fs::metadata(p).map_or(true, |m| m.len() < size));
+        if stale {
+            self.open = None;
+            self.packs.clear();
+            self.sizes.clear();
+            self.index.clear();
+        }
         for p in found {
             let size = std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
             match self.packs.iter().position(|q| *q == p) {
@@ -148,7 +164,7 @@ impl Store {
         let Ok(mut f) = std::fs::File::open(&path) else { return };
         let mut head = [0u8; pack::HEADER_LEN];
         if f.read_exact(&mut head).is_err() || !matches!(pack::identify(&head), pack::Ident::Binary { ref kind, .. } if kind == KIND) {
-            super::note_damage(format!("{} is not a Kiln store pack", path.display()));
+            crate::modules::notify(crate::modules::Level::Warn, format!("{} is not a Kiln store pack and was skipped", path.display()));
             return;
         }
         let size = self.sizes[i];
@@ -179,14 +195,21 @@ impl Store {
             good_end = end;
         }
         if good_end < size {
-            if mine {
-                if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&path) {
-                    let _ = f.set_len(good_end);
-                    let _ = f.sync_all();
+            let rel = self.rel(&path);
+            // Only cut a pack no other Kiln window is writing to right now.
+            match mine.then(|| self.lock_pack(&rel)).flatten() {
+                Some(_held) => {
+                    if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&path) {
+                        let _ = f.set_len(good_end);
+                        let _ = f.sync_all();
+                    }
+                    self.sizes[i] = good_end;
                 }
-                self.sizes[i] = good_end;
-            } else {
-                super::note_damage(format!("{} is damaged after byte {good_end}", path.display()));
+                None if mine => {}
+                None => crate::modules::notify(
+                    crate::modules::Level::Warn,
+                    format!("{} is damaged; some pictures may be missing.", path.display()),
+                ),
             }
         }
     }
@@ -207,12 +230,10 @@ impl Store {
                 if self.sizes[i] + need > PACK_MAX {
                     continue;
                 }
-                let Ok(file) = std::fs::OpenOptions::new().read(true).write(true).open(&path) else { continue };
                 // Two Kiln windows on one project each get a pack of their own.
-                if file.try_lock().is_err() {
-                    continue;
-                }
-                self.open = Some(Open { pack: i, file, size: self.sizes[i] });
+                let Some(lock) = self.lock_pack(&name) else { continue };
+                let Ok(file) = std::fs::OpenOptions::new().read(true).write(true).open(&path) else { continue };
+                self.open = Some(Open { pack: i, file, size: self.sizes[i], _lock: lock });
                 break;
             }
         }
@@ -230,14 +251,17 @@ impl Store {
         let gdignore = dir.join(".gdignore");
         if !gdignore.exists() {
             let _ = std::fs::write(&gdignore, "");
+            // A crash can leave save_file's temporary files; they are never data.
+            let _ = std::fs::write(dir.join(".gitignore"), "*.kiln-tmp\n");
             ensure_attributes(&self.root);
         }
         let path = sub.join(format!("{name}.{EXT}"));
+        let rel_name = format!("{}/{name}.{EXT}", &name[..2]);
+        let lock = self.lock_pack(&rel_name).context("locking a new store pack")?;
         let mut file = std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(&path).context("making a store pack")?;
-        file.try_lock().map_err(|e| anyhow::anyhow!("locking a new store pack: {e}"))?;
         file.write_all(&pack::header(KIND))?;
         let mut writer = [0u8; WRITER_LEN as usize];
-        let _ = getrandom::fill(&mut writer);
+        getrandom::fill(&mut writer).map_err(|e| anyhow::anyhow!("no random numbers: {e}"))?;
         file.write_all(&writer)?;
         file.sync_all()?;
         sync_folder(&sub);
@@ -246,12 +270,16 @@ impl Store {
         self.change_own(&[rel.clone()], &[])?;
         self.packs.push(path.clone());
         self.sizes.push(BODY_AT);
-        // Listed for git at once, so `git commit -a` and GUIs commit it with the documents
-        // and `git clean` leaves it alone.
-        if crate::platform::git::is_repo(&self.root) {
-            let _ = crate::platform::git::run(&self.root, &["add", "--intent-to-add", "--", &format!("{DIR}/{rel}")]);
-        }
-        Ok(Open { pack: self.packs.len() - 1, file, size: BODY_AT })
+        Ok(Open { pack: self.packs.len() - 1, file, size: BODY_AT, _lock: lock })
+    }
+
+    // The lock that says a Kiln is writing this pack: None when another one is.
+    fn lock_pack(&self, name: &str) -> Option<std::fs::File> {
+        let dir = private(&self.root).join("locks");
+        std::fs::create_dir_all(&dir).ok()?;
+        let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join(format!("{}.lock", name.replace('/', "_")))).ok()?;
+        f.try_lock().ok()?;
+        Some(f)
     }
 
     // Another Kiln window may change the list too, so it is read again before each change.
@@ -294,21 +322,30 @@ impl Store {
     /// stashed documents may still use those records.
     pub fn seal_all(&mut self, compact: bool) -> Result<()> {
         self.open = None;
-        let names = self.own.clone();
+        let names = read_own(&self.root);
         if names.is_empty() {
             return Ok(());
         }
+        // A pack another Kiln window is writing to stays open: it seals it itself.
+        let held: Vec<(String, std::fs::File)> = names.iter().filter_map(|n| self.lock_pack(n).map(|l| (n.clone(), l))).collect();
+        let mut result = Ok(());
         if compact {
-            let used: HashSet<Hash> = referenced_in(&self.root).into_iter().collect();
-            for name in &names {
-                self.compact_pack(name, &used)?;
+            let used: HashSet<Hash> = referenced_for_commit(&self.root).into_iter().collect();
+            for (name, _) in &held {
+                if let Err(e) = self.compact_pack(name, &used) {
+                    result = Err(e);
+                    break;
+                }
             }
+            // Offsets changed in every rewritten pack, whatever happened.
             self.packs.clear();
             self.sizes.clear();
             self.index.clear();
             self.rescan();
         }
-        self.seal_named(&names)
+        result?;
+        let sealed: Vec<String> = held.into_iter().map(|(n, _)| n).collect();
+        self.seal_named(&sealed)
     }
 
     fn compact_pack(&mut self, name: &str, used: &HashSet<Hash>) -> Result<()> {
@@ -348,7 +385,8 @@ impl Store {
             return 0;
         }
         self.rescan();
-        want.retain(|h| !self.index.contains_key(h));
+        want.retain(|h| !self.index.contains_key(h) && !self.tried.contains(h));
+        self.tried.extend(want.iter().copied());
         if want.is_empty() || !crate::platform::git::is_repo(&self.root) {
             return missing.len() - want.len();
         }
@@ -383,6 +421,7 @@ impl Store {
         let old = self.packs.clone();
         let mut fresh: Vec<(Hash, u8, Vec<u8>)> = vec![];
         let mut index: Vec<(Hash, Loc)> = self.index.iter().filter(|(h, _)| keep.contains(*h)).map(|(h, l)| (*h, *l)).collect();
+        // Records read back are checked: a damaged one is not carried into the new store.
         index.sort_by_key(|(_, l)| (l.pack, l.at));
         for (h, l) in index {
             let mut f = std::fs::File::open(&self.packs[l.pack])?;
@@ -496,10 +535,48 @@ pub fn referenced_in(root: &Path) -> Vec<Hash> {
     files.iter().flat_map(|f| pack::referenced(f)).collect()
 }
 
+/// Every blob a commit may still need from this project: the documents in the
+/// working tree, their staged versions, and their versions in each stash.
+pub fn referenced_for_commit(root: &Path) -> Vec<Hash> {
+    use crate::platform::git;
+    let mut out = referenced_in(root);
+    if !git::is_repo(root) {
+        return out;
+    }
+    let is_doc = |n: &&str| crate::suite::module_for(Path::new(n)).is_some();
+    let mut add = |names: String, rev: &str| {
+        for n in names.lines().filter(is_doc) {
+            if let Ok(b) = git::run_bytes(root, &["show", &format!("{rev}:./{n}")]) {
+                out.extend(pack::referenced_bytes(&b));
+            }
+        }
+    };
+    if let Ok(names) = git::run(root, &["diff", "--cached", "--name-only", "--relative"]) {
+        add(names, "");
+    }
+    // The empty tree: diffing against it lists every file of a stash's untracked part.
+    const EMPTY: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+    for s in git::run(root, &["stash", "list", "--format=%gd"]).unwrap_or_default().lines() {
+        for (from, to) in [(format!("{s}^1"), s.to_string()), (format!("{s}^1"), format!("{s}^2")), (EMPTY.into(), format!("{s}^3"))] {
+            if let Ok(names) = git::run(root, &["diff", "--name-only", "--relative", &from, &to]) {
+                add(names, &to);
+            }
+        }
+    }
+    out
+}
+
 /// The Kiln projects of a git work tree that have a store: the project the tree
 /// is in, and projects inside it.
 pub fn roots_in(repo: &Path) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = repo.ancestors().filter(|d| d.join(super::workspace::MARK).is_file()).map(Path::to_path_buf).collect();
+    // Projects above the work tree are not in this repository: their store is not ours to stage.
+    let top = crate::platform::git::run(repo, &["rev-parse", "--show-toplevel"])
+        .ok()
+        .map(|t| PathBuf::from(t.trim()))
+        .and_then(|t| std::fs::canonicalize(t).ok());
+    let inside = |d: &Path| top.as_ref().is_none_or(|t| std::fs::canonicalize(d).is_ok_and(|d| d.starts_with(t)));
+    let mut out: Vec<PathBuf> =
+        repo.ancestors().filter(|d| d.join(super::workspace::MARK).is_file() && inside(d)).map(Path::to_path_buf).collect();
     let mut marks = vec![];
     crate::util::files::files_into(
         repo,
@@ -533,18 +610,28 @@ pub fn before_git(repo: &Path, commit: bool) -> Result<()> {
             if !missing.is_empty() {
                 let found = s.recover(&missing);
                 if found < missing.len() {
-                    super::note_damage(format!(
-                        "{} pieces of picture data used by documents in {} are missing",
-                        missing.len() - found,
-                        root.display()
-                    ));
+                    crate::modules::notify(
+                        crate::modules::Level::Warn,
+                        format!("{} pieces of picture data used by documents in {} are missing", missing.len() - found, root.display()),
+                    );
                 }
             }
         }
         s.seal_all(commit)?;
         drop(s);
+        let dir = rel_to(repo, &root.join(DIR));
         if commit {
-            crate::platform::git::run(repo, &["add", "-A", "--", &rel_to(repo, &root.join(DIR))])?;
+            crate::platform::git::run(repo, &["add", "-A", "--", &dir])?;
+        } else {
+            // Staged but uncommitted packs leave the index, so a stash, reset or
+            // checkout never moves or deletes them: packs only gain records, and
+            // the files stay where they are.
+            let has_head = crate::platform::git::run(repo, &["rev-parse", "-q", "--verify", "HEAD"]).is_ok();
+            let _ = if has_head {
+                crate::platform::git::run(repo, &["reset", "-q", "--", &dir])
+            } else {
+                crate::platform::git::run(repo, &["rm", "-r", "--cached", "-q", "--ignore-unmatch", "--", &dir])
+            };
         }
     }
     Ok(())
@@ -574,8 +661,9 @@ pub fn stash_pathspecs() -> Vec<String> {
 const ATTR_START: &str = "# Kiln (written by Kiln, do not edit this block)";
 const ATTR_END: &str = "# end Kiln";
 
-/// The project's .gitattributes block: documents are text merged by Kiln's
-/// driver where it is set up (git's text merge elsewhere), packs are binary.
+/// The project's .gitattributes block: documents are merged by Kiln's driver
+/// where it is set up (git's own merge elsewhere), packs are binary. No eol
+/// rule: a single-file document is binary and must never be converted.
 pub fn ensure_attributes(root: &Path) {
     let mut exts: Vec<&str> = crate::suite::MODULES.iter().map(|m| m.ext).filter(|e| !e.is_empty()).collect();
     exts.extend(["kbuild", "kfoley", "ksfx", "kanim", "kpose", "kroom"]);
@@ -583,7 +671,7 @@ pub fn ensure_attributes(root: &Path) {
     exts.dedup();
     let mut block = format!("{ATTR_START}\n");
     for e in exts {
-        block.push_str(&format!("*.{e} text eol=lf merge=kiln\n"));
+        block.push_str(&format!("*.{e} merge=kiln\n"));
     }
     block.push_str(&format!("{DIR}/** binary\n{ATTR_END}\n"));
     let path = root.join(".gitattributes");

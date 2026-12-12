@@ -16,9 +16,12 @@ pub fn file_states(p: &Path) -> Vec<FileState> {
     crate::modules::forge::tabs::forge::newgame::tidy_git_once(p);
     super::kiln_merge::install_driver_once(p);
     let Ok(status) = git::status(p) else { return vec![] };
+    let store = format!("{}/", crate::project::store::DIR);
     status
         .changes
         .into_iter()
+        // The project store is Kiln's own: it is staged and sealed with the documents, never by hand.
+        .filter(|c| !(c.path.starts_with(&store) || c.path.contains(&format!("/{store}"))))
         .map(|c| {
             // Untracked files count as added in the working tree; a type change counts as a change.
             let shown = |x: Option<char>| match x {

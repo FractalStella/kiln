@@ -175,6 +175,7 @@ pub fn shelve(path: &Path) -> Result<Vec<Shelved>> {
     if !git::has_commits(path) {
         bail!("Make a first commit first");
     }
+    crate::project::store::before_git(path, false)?;
     super::vcs::rescue(path, None)?;
     let mut out = vec![];
     for f in super::vcs::file_states(path) {

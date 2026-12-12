@@ -66,7 +66,7 @@ fn home() -> PathBuf {
 pub fn write_about(folder: &Path, about: &About) -> anyhow::Result<()> {
     let mut about = about.clone();
     if about.id.is_empty() {
-        about.id = new_id();
+        about.id = super::store::random_hex()?;
     }
     let mut v = serde_json::to_value(&about)?;
     v["kiln"] = serde_json::json!(KIND);
@@ -75,12 +75,6 @@ pub fn write_about(folder: &Path, about: &About) -> anyhow::Result<()> {
 }
 
 pub const KIND: &str = "kiln/project";
-
-fn new_id() -> String {
-    let mut b = [0u8; 16];
-    let _ = getrandom::fill(&mut b);
-    super::doc::hex(&b)
-}
 
 /// The project's id, given to it now if it has none yet.
 pub fn project_id(folder: &Path) -> Option<String> {

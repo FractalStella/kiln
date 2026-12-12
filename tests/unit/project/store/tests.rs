@@ -117,7 +117,7 @@ fn a_commit_carries_the_store_and_lost_data_comes_back_from_history() {
     let png = crate::imgfmt::png(64, 64, &px, image::ExtendedColorType::Rgba8).unwrap();
     let doc = d.join("a.kpaint");
     crate::project::pack::save(&doc, "paint", &[("p.png".into(), png)]).unwrap();
-    assert!(std::fs::read_to_string(d.join(".gitattributes")).unwrap().contains("*.kpaint text eol=lf merge=kiln"));
+    assert!(std::fs::read_to_string(d.join(".gitattributes")).unwrap().contains("*.kpaint merge=kiln"));
     git(&["add", "--", "a.kpaint", ".gitattributes", crate::project::workspace::MARK]);
     before_git(&d, true).unwrap();
     git(&["commit", "-q", "-m", "art"]);
@@ -139,5 +139,36 @@ fn a_commit_carries_the_store_and_lost_data_comes_back_from_history() {
     let l = crate::project::pack::load(&doc).unwrap();
     assert!(crate::project::take_damage().is_empty());
     assert_eq!(crate::imgfmt::decode_rgba(&l.entries["p.png"]).unwrap().2, px);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_staged_document_keeps_its_data_and_a_stash_leaves_packs_alone() {
+    let d = temp("staged");
+    let git = |args: &[&str]| crate::platform::git::run(&d, args).unwrap();
+    git(&["init", "-q"]);
+    git(&["config", "user.email", "t@example.com"]);
+    git(&["config", "user.name", "T"]);
+    std::fs::write(d.join(crate::project::workspace::MARK), "{\"name\": \"P\"}").unwrap();
+    git(&["add", "-A"]);
+    git(&["commit", "-q", "-m", "start"]);
+    let pic = |seed: u8| {
+        let px: Vec<u8> = (0..64 * 64 * 4).map(|i| (i % 97) as u8 + seed).collect();
+        crate::imgfmt::png(64, 64, &px, image::ExtendedColorType::Rgba8).unwrap()
+    };
+    let doc = d.join("a.kpaint");
+    crate::project::pack::save(&doc, "paint", &[("p.png".into(), pic(1))]).unwrap();
+    git(&["add", "--", "a.kpaint"]);
+    let staged = referenced_for_commit(&d);
+    // The working copy moves on; the staged version's tiles must survive compaction.
+    crate::project::pack::save(&doc, "paint", &[("p.png".into(), pic(2))]).unwrap();
+    let all = referenced_for_commit(&d);
+    assert!(staged.iter().all(|h| all.contains(h)), "staged tiles are still referenced");
+    // Before a stash, packs leave the index: the stash never takes them away.
+    stage_with(&d);
+    before_git(&d, false).unwrap();
+    assert!(!git(&["diff", "--cached", "--name-only"]).contains(DIR));
+    let packs: Vec<_> = Store::shared(&d).unwrap().lock().unwrap().packs.clone();
+    assert!(packs.iter().all(|p| p.is_file()));
     let _ = std::fs::remove_dir_all(&d);
 }

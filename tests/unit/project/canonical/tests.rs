@@ -25,3 +25,11 @@ fn only_the_top_level_puts_identity_keys_first() {
     let s = to_string(&v);
     assert!(s.find("\"a\": 2").unwrap() < s.find("\"version\"").unwrap());
 }
+
+#[test]
+fn an_entrys_own_json_keeps_its_key_order() {
+    let v: serde_json::Value = serde_json::from_str(r#"{"entries": {"a": {"json": {"z": 1, "b": {"y": 2, "c": 3}}}}}"#).unwrap();
+    let s = to_string(&v);
+    assert!(s.find("\"z\"").unwrap() < s.find("\"b\"").unwrap(), "{s}");
+    assert!(s.find("\"y\"").unwrap() < s.find("\"c\"").unwrap(), "{s}");
+}

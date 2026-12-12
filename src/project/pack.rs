@@ -188,7 +188,7 @@ pub fn load_bytes(path: &Path, bytes: &[u8]) -> Result<Loaded> {
         Ident::Text { kind, format } => {
             newer(format);
             let doc: serde_json::Value = serde_json::from_slice(bytes).context("reading the document")?;
-            let root = project_of(path).context("this document's pictures and data are in its Kiln project, and it is not inside one. Open it from its project, or ask for a copy saved with File > Save as single file")?;
+            let root = project_of(path).context("it is outside its Kiln project. Open it from the project, or save a copy with File > Save as single file")?;
             let store = super::store::Store::shared(&root)?;
             let mut s = store.lock().map_err(|_| anyhow::anyhow!("the project store is unusable after an earlier error"))?;
             let missing: Vec<Hash> = doc::hashes(&doc).into_iter().filter(|h| !s.has(h)).collect();
@@ -199,7 +199,7 @@ pub fn load_bytes(path: &Path, bytes: &[u8]) -> Result<Loaded> {
             Ok(Loaded { kind, format, version: version_of(&doc), entries })
         }
         Ident::Foreign => {
-            bail!("This is not a Kiln file, or it was saved by a Kiln older than format {FORMAT}, which this Kiln no longer opens")
+            bail!("This is not a Kiln file, or it was saved by an older Kiln that this version no longer opens")
         }
     }
 }
@@ -210,9 +210,11 @@ fn version_of(doc: &serde_json::Value) -> Option<String> {
 
 fn newer(format: u16) {
     if format > FORMAT {
-        super::note_damage(format!(
-            "This file was saved by a newer Kiln (format {format}). Some of it may not load; update Kiln before saving over it"
-        ));
+        // A warning, not damage: nothing was lost yet, and Save keeps its file name.
+        crate::modules::notify(
+            crate::modules::Level::Warn,
+            "This file was saved by a newer Kiln. Some of it may not load; update Kiln before saving over it",
+        );
     }
 }
 
@@ -249,11 +251,15 @@ pub fn export_single(from: &Path, to: &Path) -> Result<()> {
 /// Every blob a document refers to, read from its text. Used by the store's
 /// seal-time compaction and by commit checks.
 pub fn referenced(path: &Path) -> Vec<Hash> {
-    let Ok(b) = std::fs::read(path) else { return vec![] };
+    std::fs::read(path).map(|b| referenced_bytes(&b)).unwrap_or_default()
+}
+
+/// The blobs a text document's bytes use (none for any other file).
+pub fn referenced_bytes(b: &[u8]) -> Vec<Hash> {
     if !matches!(identify(&b[..b.len().min(PEEK_LEN)]), Ident::Text { .. }) {
         return vec![];
     }
-    serde_json::from_slice::<serde_json::Value>(&b).map(|v| doc::hashes(&v)).unwrap_or_default()
+    serde_json::from_slice::<serde_json::Value>(b).map(|v| doc::hashes(&v)).unwrap_or_default()
 }
 
 #[cfg(test)]
