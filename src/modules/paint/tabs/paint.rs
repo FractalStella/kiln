@@ -21,6 +21,7 @@ mod brush_panel;
 mod brush_popup;
 mod buf;
 mod canvas;
+mod canvas_tabs;
 mod chrome;
 mod colour_panel;
 mod copy_out;
@@ -37,6 +38,7 @@ mod layers;
 pub(crate) mod new_texture;
 mod ops;
 mod pressure_panel;
+mod references;
 mod side_panels;
 mod smudge;
 mod soft;
@@ -85,6 +87,9 @@ impl Paint {
             tool: self.tool,
             wheel: self.wheel,
             brush_tweaks: self.brush_tweaks.clone(),
+            open: self.open.clone(),
+            refs: self.reference_entries().0,
+            refs_shown: self.refs_shown,
         }
     }
 }
@@ -200,6 +205,11 @@ struct Saved {
     wheel: crate::theme::colour_wheel::Shape,
     /// Settings changed on a brush since it was picked, by brush uuid (QA-0088), so each brush keeps its own.
     brush_tweaks: std::collections::BTreeMap<String, crate::gfx::brush::model::Brush>,
+    /// The canvases with a tab, in order (QA-0121).
+    open: Vec<u32>,
+    /// Reference images by canvas (QA-0121); the pictures are the `refs/` files.
+    refs: std::collections::BTreeMap<u32, Vec<references::RefMeta>>,
+    refs_shown: bool,
 }
 fn default_palette() -> Vec<[u8; 3]> {
     ops::palette_presets()[0].1.iter().filter_map(|h| ops::hex2rgb(h)).collect()
@@ -217,6 +227,9 @@ impl Default for Saved {
             tool: Tool::Brush,
             wheel: Default::default(),
             brush_tweaks: Default::default(),
+            open: vec![],
+            refs: Default::default(),
+            refs_shown: true,
         }
     }
 }
@@ -229,6 +242,10 @@ pub struct Paint {
     /// The canvas opened from a game file through Forge's Edit in Paint, the only one written back to it (QA-0104).
     linked: Option<u32>,
     cur: Option<u32>,
+    /// The canvases with a tab (canvas_tabs.rs) and the reference images floating over each canvas (references.rs).
+    open: Vec<u32>,
+    refs: HashMap<u32, Vec<references::Reference>>,
+    refs_shown: bool,
     tool: Tool,
     opts: Opts,
     c1: [u8; 3],
@@ -495,6 +512,9 @@ impl Paint {
             docs: HashMap::new(),
             linked: None,
             cur: None,
+            open: vec![],
+            refs: HashMap::new(),
+            refs_shown: s.refs_shown,
             tool: s.tool,
             opts: s.opts,
             c1: s.c1,
@@ -610,6 +630,7 @@ impl Paint {
             self.cur = ids.first().copied();
             self.reset_view_state();
         }
+        self.tidy_tabs(&ids);
         let id = self.cur?;
         if !self.docs.contains_key(&id) {
             let d = self.load_doc(cx, id)?;
@@ -635,6 +656,7 @@ impl Paint {
                     self.kept.remove(&id);
                     self.anims.remove(&id);
                     self.thumbs.remove(&id);
+                    self.refs.remove(&id);
                     if self.cur == Some(id) {
                         self.cur = None;
                         self.reset_view_state();
@@ -648,6 +670,8 @@ impl Paint {
                     self.kept.clear();
                     self.anims.clear();
                     self.thumbs.clear();
+                    self.refs.clear();
+                    self.open.clear();
                     self.cur = None;
                     self.reset_view_state();
                 }
@@ -672,6 +696,7 @@ impl Paint {
             self.cur = Some(id);
             self.reset_view_state();
         }
+        self.open_tab(id);
     }
     fn add_tex(&mut self, cx: &mut TabCtx, name: &str, w: i32, h: i32, px: Vec<u8>) -> u32 {
         let id = cx.shared.add_texture(name, w as u32, h as u32, px);
@@ -1257,8 +1282,14 @@ impl Tab for Paint {
             self.start_import(&p);
         }
         self.take_imports(&mut doc);
+        if let Some(p) = crate::ui::files::take(references::PICK_KEY) {
+            self.add_reference(&p);
+        }
         // Docked panels touch each other and the window edges, each outlined (docs/design.md, QA-0007).
         egui::Panel::top("paint_top").frame(crate::theme::dock_bar()).show(ui, |ui| self.top_bar(ui, cx, &mut doc));
+        if doc.is_some() {
+            egui::Panel::top("paint_tabs").frame(crate::theme::dock_bar()).show(ui, |ui| self.tab_strip(ui, cx));
+        }
         egui::Panel::bottom("paint_status").frame(crate::theme::dock_bar()).show(ui, |ui| self.palette_bar(ui, cx, doc.as_ref()));
         egui::Panel::left("paint_tools")
             .exact_size(TOOL_COLUMN_W)
@@ -1342,6 +1373,7 @@ impl Tab for Paint {
             Some(_) => crate::ui::files::pick("paint_img", || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS)),
             None => {}
         }
+        self.references_ui(&ctx);
         self.float_card(&ctx, cx, &mut doc);
         self.brush_popup(&ctx);
         self.dialogs(&ctx, cx, &mut doc);
@@ -1416,6 +1448,7 @@ impl Tab for Paint {
             }
         }
         let saved = self.saved();
+        let ref_files = self.reference_entries().1;
         let mut anims: Vec<serde_json::Value> = self
             .anims
             .iter()
@@ -1428,6 +1461,7 @@ impl Tab for Paint {
             ("state.json".into(), serde_json::to_vec_pretty(&saved).unwrap_or_default()),
             ("anims.json".into(), serde_json::to_vec_pretty(&serde_json::json!({"version": 1, "animations": anims})).unwrap_or_default()),
         ];
+        out.extend(ref_files);
         let mut all: std::collections::BTreeMap<u32, (serde_json::Value, Vec<Vec<u8>>)> =
             self.kept.iter().map(|(id, v)| (*id, v.clone())).collect();
         for (id, d) in &self.docs {
@@ -1473,6 +1507,9 @@ impl Tab for Paint {
             self.tool = s.tool;
             self.wheel = s.wheel;
             self.brush_tweaks = s.brush_tweaks;
+            self.open = s.open;
+            self.refs_shown = s.refs_shown;
+            self.load_references(s.refs, e);
         }
         if let Some(v) = e.get("anims.json").and_then(|b| crate::project::parse::<serde_json::Value>(b)) {
             for a in v["animations"].as_array().cloned().unwrap_or_default() {

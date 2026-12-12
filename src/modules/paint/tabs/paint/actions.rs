@@ -43,6 +43,8 @@ pub(super) const DESELECT: Action = Action::new("deselect", "Deselect").keys(M::
 pub(super) const ERASE: Action = Action::new("erase_selection", "Erase selected area").keys(M::NONE, Key::Delete);
 pub(super) const TRANSFORM: Action = Action::new("transform", "Transform").keys(M::COMMAND, Key::T);
 pub(super) const COPY_CANVAS: Action = Action::new("copy_canvas", "Copy canvas to clipboard").keys(M::COMMAND.plus(M::SHIFT), Key::C);
+pub(super) const NEXT_CANVAS: Action = Action::new("next_canvas", "Next canvas").keys(M::COMMAND, Key::PageDown);
+pub(super) const PREV_CANVAS: Action = Action::new("prev_canvas", "Previous canvas").keys(M::COMMAND, Key::PageUp);
 pub(super) const SHORTCUTS: Action = Action::new("shortcuts", "Keyboard shortcuts");
 
 /// Brush opacity 10 % to 100 % on the number keys, smooth brush only.
@@ -70,14 +72,14 @@ const MOUSE: [Action; 7] = [
     Action::new("drop", "Import an image").mouse("Drop it on the window").not_in_palette(),
 ];
 
-const fn all() -> [Action; 48] {
-    let mut out = [FIT; 48];
+const fn all() -> [Action; 50] {
+    let mut out = [FIT; 50];
     let mut n = 0;
     while n < 18 {
         out[n] = TOOL_ACTIONS[n];
         n += 1;
     }
-    let rest = [SWAP, GRID, TILE, FLIP, FIT, SMALLER, BIGGER, SELECT_ALL, DESELECT, ERASE, TRANSFORM, COPY_CANVAS, SHORTCUTS];
+    let rest = [SWAP, GRID, TILE, FLIP, FIT, SMALLER, BIGGER, SELECT_ALL, DESELECT, ERASE, TRANSFORM, COPY_CANVAS, NEXT_CANVAS, PREV_CANVAS, SHORTCUTS];
     let mut k = 0;
     while k < rest.len() {
         out[18 + k] = rest[k];
@@ -85,19 +87,19 @@ const fn all() -> [Action; 48] {
     }
     let mut k = 0;
     while k < 10 {
-        out[31 + k] = OPACITY[k];
+        out[33 + k] = OPACITY[k];
         k += 1;
     }
     let mut k = 0;
     while k < 7 {
-        out[41 + k] = MOUSE[k];
+        out[43 + k] = MOUSE[k];
         k += 1;
     }
     out
 }
 
 /// Every action of Paint, as `Tab::actions` gives them.
-pub(super) static ACTIONS: [Action; 48] = all();
+pub(super) static ACTIONS: [Action; 50] = all();
 
 /// The action that picks the tool `t`.
 pub(super) fn tool_action(t: Tool) -> &'static Action {
@@ -167,6 +169,8 @@ impl Paint {
             "fit" => self.fit_pending = true,
             "brush_smaller" => self.step_brush_size(false),
             "brush_bigger" => self.step_brush_size(true),
+            "next_canvas" => self.step_canvas(1),
+            "prev_canvas" => self.step_canvas(-1),
             "shortcuts" => self.shortcuts.open = true,
             _ => {
                 let Some(doc) = doc else { return };

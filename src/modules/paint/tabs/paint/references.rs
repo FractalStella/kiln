@@ -1,0 +1,228 @@
+//! Reference images (QA-0121): pictures kept beside a canvas to look at while painting. They float over the canvas
+//! area, are never part of the picture, belong to one canvas and are saved with the project. Drag the header to move
+//! one, drag the corner to resize it, click it to pick a colour from it.
+use super::Paint;
+use egui::{Sense, pos2, vec2};
+use serde::{Deserialize, Serialize};
+
+const MIN_W: f32 = 80.0;
+const MAX_W: f32 = 1600.0;
+const START_W: f32 = 240.0;
+const HEAD_H: f32 = 22.0;
+
+/// What is saved in state.json about a reference; the picture itself is `refs/<canvas>_<n>.img`, as it was imported.
+#[derive(Clone, Serialize, Deserialize)]
+pub(super) struct RefMeta {
+    pub name: String,
+    pub pos: [f32; 2],
+    pub width: f32,
+}
+
+pub(super) struct Reference {
+    pub bytes: Vec<u8>,
+    pub meta: RefMeta,
+    w: u32,
+    h: u32,
+    px: Vec<u8>,
+    tex: Option<egui::TextureHandle>,
+}
+
+impl Reference {
+    pub(super) fn new(bytes: Vec<u8>, meta: RefMeta) -> Option<Self> {
+        let (w, h, px) = crate::imgfmt::decode_rgba(&bytes)?;
+        (w > 0 && h > 0).then_some(Self { bytes, meta, w, h, px, tex: None })
+    }
+    fn height(&self) -> f32 {
+        self.meta.width * self.h as f32 / self.w as f32
+    }
+    fn rgb_at(&self, u: f32, v: f32) -> Option<[u8; 3]> {
+        let x = ((u * self.w as f32) as u32).min(self.w - 1) as usize;
+        let y = ((v * self.h as f32) as u32).min(self.h - 1) as usize;
+        let p = self.px.get((y * self.w as usize + x) * 4..)?.get(..4)?;
+        (p[3] > 0).then_some([p[0], p[1], p[2]])
+    }
+}
+
+pub(super) const PICK_KEY: &str = "paint_ref";
+
+impl Paint {
+    /// The References icon menu of the top bar: add one, show or hide them, take them all off this canvas.
+    pub(super) fn references_menu(&mut self, ui: &mut egui::Ui) {
+        let n = self.cur.and_then(|c| self.refs.get(&c)).map_or(0, Vec::len);
+        let tip = if n == 0 {
+            "Reference images: pictures kept beside this canvas to look at".to_string()
+        } else {
+            format!("Reference images ({n})")
+        };
+        crate::theme::icon_menu(ui, "assets", &tip, |ui| {
+            if crate::theme::menu_item(ui, "Add reference image…")
+                .on_hover_text("A picture to look at while you paint. It floats over the canvas and is not part of it")
+                .clicked()
+            {
+                crate::ui::files::pick(PICK_KEY, || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS));
+                ui.close();
+            }
+            let label = if self.refs_shown { "Hide references" } else { "Show references" };
+            if crate::theme::menu_item(ui, label).clicked() {
+                self.refs_shown = !self.refs_shown;
+                ui.close();
+            }
+            crate::theme::enabled_group(ui, n > 0, "This canvas has no reference images", |ui| {
+                if crate::theme::menu_item(ui, "Remove all references").clicked() {
+                    if let Some(c) = self.cur {
+                        self.refs.remove(&c);
+                    }
+                    ui.close();
+                }
+            });
+        });
+    }
+
+    /// Takes a picked file as a reference of the open canvas.
+    pub(super) fn add_reference(&mut self, path: &std::path::Path) {
+        let Some(cur) = self.cur else { return };
+        let Some(bytes) = std::fs::read(path).ok() else {
+            self.status = format!("Could not read {}", path.display());
+            return;
+        };
+        let list = self.refs.entry(cur).or_default();
+        let at = list.len() as f32 * 24.0 + 16.0;
+        let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("reference").to_string();
+        match Reference::new(bytes, RefMeta { name, pos: [at, at], width: START_W }) {
+            Some(r) => {
+                list.push(r);
+                self.refs_shown = true;
+            }
+            None => self.status = format!("Could not read {}", path.display()),
+        }
+    }
+
+    /// Draws the open canvas's references over the canvas area.
+    pub(super) fn references_ui(&mut self, ctx: &egui::Context) {
+        let Some(cur) = self.cur.filter(|_| self.refs_shown) else { return };
+        let Some(mut list) = self.refs.remove(&cur) else { return };
+        let area = self.canvas_rect;
+        let mut gone = None;
+        let mut picked = None;
+        let mut top = None;
+        for (k, r) in list.iter_mut().enumerate() {
+            let max_pos = (area.size() - vec2(40.0, HEAD_H + 20.0)).max(vec2(0.0, 0.0));
+            let pos = vec2(r.meta.pos[0].clamp(0.0, max_pos.x), r.meta.pos[1].clamp(0.0, max_pos.y));
+            let tex = r
+                .tex
+                .get_or_insert_with(|| {
+                    let img = egui::ColorImage::from_rgba_unmultiplied([r.w as usize, r.h as usize], &r.px);
+                    ctx.load_texture(format!("paint_ref_{cur}_{k}"), img, egui::TextureOptions::LINEAR)
+                })
+                .id();
+            let (w, ih) = (r.meta.width, r.height());
+            let id = egui::Id::unique(("paint_ref", cur, k));
+            let resp = egui::Area::new(id).order(egui::Order::Middle).fixed_pos(area.min + pos).constrain_to(area).show(ctx, |ui| {
+                crate::theme::card().outer_margin(egui::Margin::ZERO).inner_margin(egui::Margin::same(4)).show(ui, |ui| {
+                    ui.spacing_mut().item_spacing = vec2(0.0, 4.0);
+                    let (head, hresp) = ui.allocate_exact_size(vec2(w, HEAD_H), Sense::drag());
+                    let p = ui.painter();
+                    p.text(
+                        head.left_center() + vec2(2.0, 0.0),
+                        egui::Align2::LEFT_CENTER,
+                        &r.meta.name,
+                        egui::FontId::proportional(crate::theme::text::SMALL),
+                        crate::theme::TEXT_SECONDARY,
+                    );
+                    let hresp = hresp.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text("Drag to move this reference");
+                    if hresp.dragged() {
+                        let d = hresp.drag_delta();
+                        r.meta.pos = [r.meta.pos[0] + d.x, r.meta.pos[1] + d.y];
+                    }
+                    let close_r =
+                        egui::Rect::from_center_size(head.right_center() - vec2(HEAD_H / 2.0, 0.0), vec2(HEAD_H - 4.0, HEAD_H - 4.0));
+                    let c = ui.interact(close_r, id.with("close"), Sense::click());
+                    if c.hovered() {
+                        ui.painter().rect_filled(close_r, 4.0, crate::theme::SURFACE_RAISED);
+                    }
+                    crate::theme::glyph(
+                        ui.painter(),
+                        "close",
+                        close_r.center(),
+                        if c.hovered() { crate::theme::TEXT } else { crate::theme::TEXT_MUTED },
+                    );
+                    if c.on_hover_text("Remove this reference").clicked() {
+                        gone = Some(k);
+                    }
+                    let (img, iresp) = ui.allocate_exact_size(vec2(w, ih), Sense::click());
+                    ui.painter().rect_filled(img, 3.0, crate::theme::SURFACE_SUNKEN);
+                    ui.painter().image(tex, img, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
+                    let iresp =
+                        iresp.on_hover_cursor(egui::CursorIcon::Crosshair).on_hover_text("Click to pick a colour from this reference");
+                    if iresp.clicked()
+                        && let Some(at) = iresp.interact_pointer_pos()
+                    {
+                        picked = r.rgb_at((at.x - img.min.x) / img.width(), (at.y - img.min.y) / img.height());
+                    }
+                    let grip = egui::Rect::from_min_size(img.right_bottom() - vec2(14.0, 14.0), vec2(14.0, 14.0));
+                    let g = ui.interact(grip, id.with("grip"), Sense::drag()).on_hover_cursor(egui::CursorIcon::ResizeNwSe);
+                    let col = if g.hovered() || g.dragged() { crate::theme::ACCENT } else { crate::theme::TEXT_SECONDARY };
+                    for o in [4.0, 8.0, 12.0] {
+                        ui.painter().line_segment(
+                            [grip.right_bottom() - vec2(o, 1.0), grip.right_bottom() - vec2(1.0, o)],
+                            egui::Stroke::new(1.5, col),
+                        );
+                    }
+                    if g.dragged() {
+                        r.meta.width = (r.meta.width + g.drag_delta().x).clamp(MIN_W, MAX_W);
+                    }
+                });
+            });
+            if resp.response.clicked() || resp.response.dragged() {
+                top = Some(k);
+            }
+        }
+        if let Some(k) = gone {
+            list.remove(k);
+        } else if let Some(k) = top.filter(|k| *k + 1 < list.len()) {
+            let r = list.remove(k);
+            list.push(r);
+        }
+        if !list.is_empty() {
+            self.refs.insert(cur, list);
+        }
+        if let Some(c) = picked {
+            self.set_color(1, c);
+        }
+    }
+
+    /// The references as state.json metas and the picture files to save.
+    pub(super) fn reference_entries(&self) -> (std::collections::BTreeMap<u32, Vec<RefMeta>>, Vec<(String, Vec<u8>)>) {
+        let mut metas = std::collections::BTreeMap::new();
+        let mut files = vec![];
+        for (id, list) in &self.refs {
+            metas.insert(*id, list.iter().map(|r| r.meta.clone()).collect());
+            for (k, r) in list.iter().enumerate() {
+                files.push((format!("refs/{id}_{k}.img"), r.bytes.clone()));
+            }
+        }
+        (metas, files)
+    }
+
+    pub(super) fn load_references(
+        &mut self,
+        metas: std::collections::BTreeMap<u32, Vec<RefMeta>>,
+        e: &std::collections::HashMap<String, Vec<u8>>,
+    ) {
+        self.refs.clear();
+        for (id, list) in metas {
+            let made: Vec<Reference> = list
+                .into_iter()
+                .enumerate()
+                .filter_map(|(k, m)| Reference::new(e.get(&format!("refs/{id}_{k}.img"))?.clone(), m))
+                .collect();
+            if !made.is_empty() {
+                self.refs.insert(id, made);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/paint/tabs/paint/references/tests.rs"]
+mod tests;
