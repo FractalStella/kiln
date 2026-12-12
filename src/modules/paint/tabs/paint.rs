@@ -1302,7 +1302,7 @@ impl Tab for Paint {
                                 if crate::theme::icon_btn_if(ui, n + 1 < shown.len(), "down", &format!("Move {name} down")).clicked() {
                                     moved = Some((k, shown[n + 1]));
                                 }
-                                if crate::theme::icon_btn(ui, "close", &format!("Hide {name} (Docks menu shows it again)")).clicked() {
+                                if crate::theme::icon_btn(ui, "eye", &format!("Hide {name}")).clicked() {
                                     hidden = Some(k);
                                 }
                                 let (icon, to) = if left { ("right", "right") } else { ("left", "left") };
@@ -1344,11 +1344,17 @@ impl Tab for Paint {
         }
         // Added after the layers dock so it sits between that dock and the canvas.
         if self.props_open && doc.is_some() {
-            egui::Panel::right("paint_tool_props")
-                .default_size(230.0)
-                .size_range(200.0..=340.0)
-                .frame(crate::theme::dock())
-                .show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.tool_panel(ui, &mut doc)));
+            egui::Panel::right("paint_tool_props").default_size(230.0).size_range(200.0..=340.0).frame(crate::theme::dock()).show(
+                ui,
+                |ui| {
+                    let top = ui.max_rect().right_top();
+                    crate::theme::fixed_panel(ui, |ui| self.tool_panel(ui, &mut doc));
+                    let r = egui::Rect::from_min_size(top + egui::vec2(-30.0, crate::theme::SPACE_M), egui::vec2(28.0, 24.0));
+                    if ui.put(r, |ui: &mut egui::Ui| crate::theme::icon_btn(ui, "eye", "Hide Tool properties")).clicked() {
+                        self.props_open = false;
+                    }
+                },
+            );
         }
         let empty = egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.canvas_ui(ui, &mut doc)).inner;
         match empty {
