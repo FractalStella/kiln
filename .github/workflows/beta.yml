@@ -138,7 +138,7 @@ jobs:
         with:
           persist-credentials: false
       - name: System libraries
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq $KILN_LIBS
+        run: (sudo apt-get update -qq || echo "::warning::apt update had errors") && sudo apt-get install -y -qq $KILN_LIBS
       - name: Rust
         run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -174,7 +174,7 @@ jobs:
         with:
           persist-credentials: false
       - name: System libraries
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq $KILN_LIBS
+        run: (sudo apt-get update -qq || echo "::warning::apt update had errors") && sudo apt-get install -y -qq $KILN_LIBS
       - name: llvm-mingw
         run: |
           curl -fsSL -o "$RUNNER_TEMP/llvm-mingw.tar.xz" "$LLVM_MINGW_URL"
@@ -213,7 +213,7 @@ jobs:
         with:
           persist-credentials: false
       - name: System libraries
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq $KILN_LIBS $GODOT_LIBS
+        run: (sudo apt-get update -qq || echo "::warning::apt update had errors") && sudo apt-get install -y -qq $KILN_LIBS $GODOT_LIBS
       - name: Rust (the engine build draws Kiln's logo into Godot with Kiln itself)
         run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -248,7 +248,7 @@ jobs:
         with:
           persist-credentials: false
       - name: System libraries
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq $KILN_LIBS scons
+        run: (sudo apt-get update -qq || echo "::warning::apt update had errors") && sudo apt-get install -y -qq $KILN_LIBS scons
       - name: llvm-mingw
         run: |
           curl -fsSL -o "$RUNNER_TEMP/llvm-mingw.tar.xz" "$LLVM_MINGW_URL"
@@ -295,7 +295,7 @@ jobs:
         with:
           persist-credentials: false
       - name: System libraries
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq $KILN_LIBS mesa-vulkan-drivers python3-pil
+        run: (sudo apt-get update -qq || echo "::warning::apt update had errors") && sudo apt-get install -y -qq $KILN_LIBS mesa-vulkan-drivers python3-pil
       - name: Rust
         run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -339,6 +339,12 @@ jobs:
           echo "KILN_GODOT=$bin" >> "$GITHUB_ENV"
       - name: Every test
         run: KILN_TEST_JOBS=2 tools/test.sh all
+      - name: Why the tests failed
+        if: failure()
+        run: |
+          tail -n 60 target/test-logs/unit.log 2>/dev/null || true
+          bin=$(ls -t target/quick/deps/kiln_rs-* 2>/dev/null | grep -v '\.d$' | head -n 1)
+          [ -n "$bin" ] && { ldd "$bin" | grep 'not found' || true; "$bin" --ignored --list 2>&1 | tail -n 20; }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
