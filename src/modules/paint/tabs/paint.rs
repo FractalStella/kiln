@@ -224,6 +224,9 @@ impl Default for Saved {
 
 pub struct Paint {
     wanted_history: Option<bool>,
+    /// Ctrl+Z and Ctrl+Y held last frame. A press while still held is the OS key repeat, not a new step: holding the key
+    /// must not run undo again and again (QA-0147). Kept per key, so Z held does not swallow a Ctrl+Y.
+    history_held: [bool; 2],
     gpu: Gpu,
     srgb_target: bool,
     docs: HashMap<u32, Doc>,
@@ -491,6 +494,7 @@ impl Paint {
         let s = Saved::default();
         Self {
             wanted_history: None,
+            history_held: [false; 2],
             gpu: gpu.clone(),
             srgb_target: rs.target_format.is_srgb(),
             docs: HashMap::new(),
