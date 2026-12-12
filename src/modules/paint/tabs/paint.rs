@@ -1443,7 +1443,11 @@ fn panel_toggle(ui: &mut egui::Ui, open: &mut bool, icon: &str, name: &str) {
         ui.painter().rect_filled(bar, 1.5, crate::theme::ACCENT);
     }
     crate::forge_ui::icon(ui.painter(), icon, spot.center(), if lit { crate::theme::ACCENT } else { crate::theme::TEXT_SECONDARY });
-    if toggle.on_hover_text(format!("Show or hide the {} panel", name.to_lowercase())).clicked() {
+    if crate::theme::steady_tip(toggle, |ui| {
+        ui.label(format!("Show or hide the {} panel", name.to_lowercase()));
+    })
+    .clicked()
+    {
         *open = !*open;
     }
 }

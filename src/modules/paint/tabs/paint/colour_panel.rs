@@ -6,7 +6,7 @@ use crate::theme::colour_wheel::{self, Shape};
 use crate::ui::egui_util::rgb as c32;
 use eframe::egui;
 
-/// The wheel's largest size; it shrinks with a narrow panel.
+/// The wheel's largest size; it shrinks with a narrow or short dock.
 const WHEEL_MAX: f32 = 220.0;
 const SWATCH: f32 = 28.0;
 /// The least the wheel shrinks to, and the height kept under it for the swatches, hex field and shape toggle.

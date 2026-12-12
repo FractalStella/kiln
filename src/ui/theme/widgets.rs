@@ -789,7 +789,14 @@ pub fn icon_btn(ui: &mut egui::Ui, id: &str, tip: &str) -> egui::Response {
         );
     }
     let resp = if hot { resp.on_hover_cursor(egui::CursorIcon::PointingHand) } else { resp };
-    if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
+    if tip.is_empty() {
+        resp
+    } else {
+        // An icon alone says nothing, so its tip must open with a pen too (QA-0118).
+        steady_tip(resp, |ui| {
+            ui.label(tip);
+        })
+    }
 }
 
 /// An icon that switches a setting on or off: lit in the accent colour while on. Flips `on` when clicked.

@@ -25,7 +25,11 @@ impl Paint {
             // The second colour swaps in without opening the picker (QA-0089); the front square opens it.
             let swap_hit = ui.interact(back, ui.scope_id().with("second_colour"), Sense::click());
             let resp = ui.interact(front, ui.scope_id().with("brush_colour"), Sense::click());
-            if swap_hit.on_hover_text(colour_panel::SECOND_COLOUR_TIP).clicked() {
+            if crate::theme::steady_tip(swap_hit, |ui| {
+                ui.label(colour_panel::SECOND_COLOUR_TIP);
+            })
+            .clicked()
+            {
                 self.swap_colors();
             }
             let p = ui.painter();
@@ -38,7 +42,9 @@ impl Paint {
                 EStroke::new(1.5, if resp.hovered() { crate::theme::ACCENT } else { crate::theme::BACKGROUND }),
                 egui::StrokeKind::Outside,
             );
-            let resp = resp.on_hover_text("Colours: primary (left mouse) and secondary (right mouse). Click to pick colours");
+            let resp = crate::theme::steady_tip(resp, |ui| {
+                ui.label("Colours: primary (left mouse) and secondary (right mouse). Click to pick colours");
+            });
             egui::Popup::menu(&resp)
                 .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                 .align(egui::RectAlign::RIGHT_START)
