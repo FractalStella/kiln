@@ -3,7 +3,7 @@ fn project(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("kiln-plug-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
-    std::fs::write(d.join("project.kiln"), "config_version=5\n[application]\nconfig/name=\"x\"\n").unwrap();
+    std::fs::write(d.join("game.kgame"), "config_version=5\n[application]\nconfig/name=\"x\"\n").unwrap();
     d
 }
 #[test]
@@ -31,11 +31,11 @@ fn a_new_plugin_starts_off_and_switches_on_and_off() {
     assert!(!p[0].enabled && p[0].name == "Sparkle");
     set_enabled(&d, "sparkle", true).unwrap();
     assert!(scan(&d)[0].enabled);
-    let t = std::fs::read_to_string(d.join("project.kiln")).unwrap();
+    let t = std::fs::read_to_string(d.join("game.kgame")).unwrap();
     assert!(t.contains("PluginSparkle=\"*res://addons/sparkle/sparkle.gd\""));
     set_enabled(&d, "sparkle", false).unwrap();
     assert!(!scan(&d)[0].enabled);
-    assert!(!std::fs::read_to_string(d.join("project.kiln")).unwrap().contains("PluginSparkle"));
+    assert!(!std::fs::read_to_string(d.join("game.kgame")).unwrap().contains("PluginSparkle"));
     let _ = std::fs::remove_dir_all(&d);
 }
 #[test]

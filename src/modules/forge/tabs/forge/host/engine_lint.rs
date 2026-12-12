@@ -227,7 +227,7 @@ impl Engine {
 #[path = "../../../../../../tests/unit/modules/forge/tabs/forge/host/engine_lint/tests.rs"]
 mod tests;
 
-/// Input actions the project defines in project.kiln ([input] section).
+/// Input actions the project defines in game.kgame ([input] section).
 pub(super) fn project_actions(project: &Path) -> Option<Vec<String>> {
     let text = std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).ok()?;
     Some(

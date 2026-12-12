@@ -918,7 +918,7 @@ fn e2e_what_modules_export_on_save_loads_in_a_real_game() {
     let game = std::env::temp_dir().join(format!("kiln_export_load_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&game);
     std::fs::create_dir_all(&game).unwrap();
-    std::fs::write(game.join("project.kiln"), "config_version=5\n[application]\nconfig/name=\"loads\"\n").unwrap();
+    std::fs::write(game.join("game.kgame"), "config_version=5\n[application]\nconfig/name=\"loads\"\n").unwrap();
     let mut open_here = crate::workspace::Workspace::default();
     open_here.current = Some(game.clone());
     crate::workspace::announce(&open_here);

@@ -32,11 +32,11 @@ fn presets_step_up_in_cost() {
 #[test]
 fn applying_writes_settings_and_is_detected_afterwards() {
     let d = tmp("apply");
-    std::fs::write(d.join("project.kiln"), "config_version=5\n\n[application]\n\nconfig/name=\"X\"\n\n[display]\n\nwindow/size/viewport_width=640\n\n[rendering]\n\nanti_aliasing/quality/msaa_3d=3\n").unwrap();
+    std::fs::write(d.join("game.kgame"), "config_version=5\n\n[application]\n\nconfig/name=\"X\"\n\n[display]\n\nwindow/size/viewport_width=640\n\n[rendering]\n\nanti_aliasing/quality/msaa_3d=3\n").unwrap();
     assert!(detect(&d).is_none());
     let n = apply(&d, 0).unwrap();
     assert!(n > 10, "{n}");
-    let t = std::fs::read_to_string(d.join("project.kiln")).unwrap();
+    let t = std::fs::read_to_string(d.join("game.kgame")).unwrap();
     assert!(
         t.contains("msaa_3d=0")
             && t.contains("renderer/rendering_method=\"gl_compatibility\"")
@@ -59,9 +59,9 @@ fn applying_writes_settings_and_is_detected_afterwards() {
 #[test]
 fn pixel_art_sets_the_2d_settings_and_leaves_the_3d_ones() {
     let d = tmp("pixel");
-    std::fs::write(d.join("project.kiln"), "config_version=5\n\n[rendering]\n\nanti_aliasing/quality/msaa_3d=2\n").unwrap();
+    std::fs::write(d.join("game.kgame"), "config_version=5\n\n[rendering]\n\nanti_aliasing/quality/msaa_3d=2\n").unwrap();
     apply(&d, 6).unwrap();
-    let t = std::fs::read_to_string(d.join("project.kiln")).unwrap();
+    let t = std::fs::read_to_string(d.join("game.kgame")).unwrap();
     assert!(t.contains("default_texture_filter=0") && t.contains("window/stretch/mode=\"viewport\"") && t.contains("msaa_3d=2"), "{t}");
     let _ = std::fs::remove_dir_all(&d);
 }

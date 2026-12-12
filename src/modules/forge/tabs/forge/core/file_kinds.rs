@@ -21,7 +21,7 @@ const TEXT: [&str; 28] = [
     "glsl",
     "hlsl",
     "tres",
-    "kiln",
+    "kgame",
     "log",
     "gitignore",
     "gitattributes",

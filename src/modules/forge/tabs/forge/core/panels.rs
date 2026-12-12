@@ -2562,7 +2562,7 @@ impl Engine {
                 &|p| {
                     matches!(
                         p.extension().and_then(|e| e.to_str()),
-                        Some("gd" | "kn" | "cs" | "tscn" | "tres" | "gdshader" | "cfg" | "kiln" | "json" | "md" | "txt")
+                        Some("gd" | "kn" | "cs" | "tscn" | "tres" | "gdshader" | "cfg" | "kgame" | "json" | "md" | "txt")
                     )
                 },
                 out,

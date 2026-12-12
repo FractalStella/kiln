@@ -27,7 +27,7 @@ fn e2e_every_plugin_sample_loads_in_the_engine() {
     let project = std::env::temp_dir().join(format!("kiln-samples-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&project);
     std::fs::create_dir_all(&project).unwrap();
-    std::fs::write(project.join("project.kiln"), "config_version=5\n\n[application]\n\nconfig/name=\"samples\"\n").unwrap();
+    std::fs::write(project.join("game.kgame"), "config_version=5\n\n[application]\n\nconfig/name=\"samples\"\n").unwrap();
     let all = super::hub::KITS.iter().map(|k| k.0).collect();
     super::hub::install_kits(&project, &all).unwrap();
     let mut script =

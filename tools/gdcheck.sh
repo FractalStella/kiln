@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.." || exit 1
 engine="${KILN_GODOT:-../godot-src/bin/godot.linuxbsd.editor.x86_64}"
 [ -x "$engine" ] || { echo "gdcheck: no engine at $engine (set KILN_GODOT); nothing checked" >&2; exit 2; }
 dir=$(mktemp -d)
-printf 'config_version=5\n\n[application]\n\nconfig/name="check"\n' > "$dir/project.kiln"
+printf 'config_version=5\n\n[application]\n\nconfig/name="check"\n' > "$dir/game.kgame"
 cp godot/host/*.gd godot/tools/*.gd "$dir/"
 bad=0
 for f in "$dir"/*.gd; do

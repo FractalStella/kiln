@@ -16,7 +16,7 @@ fn e2e_live_edits_reach_a_running_game() {
     let engine: PathBuf = PathBuf::from(std::env::var("KILN_GODOT").expect("KILN_GODOT"));
     let folder: PathBuf = std::env::temp_dir().join(format!("kiln-live-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(folder.join("project.kiln"), "config_version=5\n\n[application]\n\nrun/main_scene=\"res://main.tscn\"\n").unwrap();
+    std::fs::write(folder.join("game.kgame"), "config_version=5\n\n[application]\n\nrun/main_scene=\"res://main.tscn\"\n").unwrap();
     std::fs::write(folder.join("main.tscn"), "[gd_scene format=3]\n\n[ext_resource type=\"Script\" path=\"res://watch.gd\" id=\"1\"]\n[ext_resource type=\"GradientTexture1D\" path=\"res://ramp.tres\" id=\"2\"]\n\n[sub_resource type=\"CanvasItemMaterial\" id=\"3\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n\n[node name=\"Box\" type=\"Node2D\" parent=\".\"]\n\n[node name=\"Glow\" type=\"Sprite2D\" parent=\".\"]\nmaterial = SubResource(\"3\")\ntexture = ExtResource(\"2\")\n").unwrap();
     std::fs::write(folder.join("ramp.tres"), "[gd_resource type=\"GradientTexture1D\" format=3]\n\n[resource]\nwidth = 16\n").unwrap();
     std::fs::write(folder.join("watch.gd"), "extends Node2D\n\nvar frames := 0\n\nfunc _process(_d):\n\tframes += 1\n\tif frames == 420:\n\t\tvar names := []\n\t\tfor c in get_children():\n\t\t\tnames.append(str(c.name))\n\t\tvar f := FileAccess.open(\"res://seen.txt\", FileAccess.WRITE)\n\t\tf.store_string(str(get_node(\"Box\").position) + \" \" + str(names) + \" light=\" + str(get_node(\"Glow\").material.light_mode) + \" width=\" + str(get_node(\"Glow\").texture.width))\n\t\tf.close()\n\t\tget_tree().quit()\n").unwrap();

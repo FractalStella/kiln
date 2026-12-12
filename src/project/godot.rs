@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 /// A game's settings file: Godot's project.godot under Kiln's own name (Kiln's engine reads only this one).
-pub const GAME_FILE: &str = "project.kiln";
+pub const GAME_FILE: &str = "game.kgame";
 /// The settings file of a game made in stock Godot. Import from Godot renames it to `GAME_FILE`.
 pub const GODOT_FILE: &str = "project.godot";
 
@@ -36,8 +36,8 @@ pub fn is_game_file(name: &std::ffi::OsStr) -> bool {
     name.to_string_lossy().eq_ignore_ascii_case(GAME_FILE)
 }
 
-/// Makes a stock Godot game a Kiln game: renames its project.godot to project.kiln. A game that already has
-/// project.kiln is left as it is.
+/// Makes a stock Godot game a Kiln game: renames its project.godot to game.kgame. A game that already has
+/// game.kgame is left as it is.
 pub fn adopt_godot_game(game: &Path) -> anyhow::Result<()> {
     let godot = game.join(GODOT_FILE);
     if is_game(game) || !godot.is_file() {
@@ -62,12 +62,12 @@ pub fn plugin_name(game: &Path, dir: &str) -> String {
     })
 }
 
-/// True when the plugin is in the game but not switched on in project.kiln.
+/// True when the plugin is in the game but not switched on in game.kgame.
 pub fn plugin_is_off(game: &Path, dir: &str) -> bool {
     game.join("addons").join(dir).join("plugin.cfg").is_file() && !settings_text(game).contains(&plugin_cfg(dir))
 }
 
-/// Switches a plugin on in project.kiln (the person asked for it).
+/// Switches a plugin on in game.kgame (the person asked for it).
 pub fn enable_plugin(game: &Path, dir: &str) -> bool {
     let file = settings_file(game);
     let Ok(text) = std::fs::read_to_string(&file) else { return false };

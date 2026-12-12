@@ -5,7 +5,7 @@ fn a_template_zip_has_a_manifest_and_a_signature_can_be_added() {
     let d = std::env::temp_dir().join(format!("kiln-modtpl-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
-    std::fs::write(d.join("project.kiln"), "config/name=\"Quest\"\n").unwrap();
+    std::fs::write(d.join("game.kgame"), "config/name=\"Quest\"\n").unwrap();
     let zip_path = template(&d, "winter pack!", &d).unwrap();
     assert!(zip_path.ends_with("winterpack.zip"));
     assert_eq!(mod_folder(&zip_path).as_deref(), Some("winterpack"));

@@ -3,4 +3,4 @@ Translating a game into many languages, in one place. Today an empty placeholder
 Files: none yet
 
 ## Architecture
-The game's translations are Godot .po files in `res://kiln/i18n/`, listed in project.kiln; Forge's Translations tab writes them today (`forge/core/studio.rs`, `project/po.rs`, `project/loc_extra.rs`). When this module is built, it reuses that code instead of a second copy, and Forge's tab either moves here or stays as a quick view.
+The game's translations are Godot .po files in `res://kiln/i18n/`, listed in game.kgame; Forge's Translations tab writes them today (`forge/core/studio.rs`, `project/po.rs`, `project/loc_extra.rs`). When this module is built, it reuses that code instead of a second copy, and Forge's tab either moves here or stays as a quick view.

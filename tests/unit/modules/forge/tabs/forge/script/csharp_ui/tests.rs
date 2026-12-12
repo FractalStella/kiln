@@ -50,7 +50,7 @@ fn a_new_csharp_script_makes_the_project_ready() {
     let d = std::env::temp_dir().join(format!("kiln-csadd-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
-    std::fs::write(d.join("project.kiln"), "config_version=5\n\n[application]\n\nconfig/name=\"Demo\"\n").unwrap();
+    std::fs::write(d.join("game.kgame"), "config_version=5\n\n[application]\n\nconfig/name=\"Demo\"\n").unwrap();
     let made = add_script(&d, &d.join("scripts"), "player mover", 0, "Node2D").unwrap();
     assert!(made.ends_with("scripts/PlayerMover.cs"));
     assert!(csharp::is_csharp_project(&d));

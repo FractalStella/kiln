@@ -295,7 +295,7 @@ fn games_with(folder: &Path, file: &str) -> Vec<PathBuf> {
     found
 }
 
-/// The game folder picked for Import from Godot: a stock Godot game (project.godot) or a Kiln game (project.kiln).
+/// The game folder picked for Import from Godot: a stock Godot game (project.godot) or a Kiln game (game.kgame).
 pub fn godot_folder(picked: &Path) -> anyhow::Result<PathBuf> {
     use crate::project::godot::{GAME_FILE, GODOT_FILE};
     if picked.file_name().is_some_and(|n| n == GODOT_FILE || n == GAME_FILE) && picked.is_file() {

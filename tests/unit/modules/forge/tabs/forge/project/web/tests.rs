@@ -121,7 +121,7 @@ fn project_defaults_come_from_project_godot_and_settings_persist() {
     let d = std::env::temp_dir().join(format!("kiln-web-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
-    std::fs::write(d.join("project.kiln"), "config_version=5\n[application]\nconfig/name=\"Moth\"\n[display]\nwindow/size/viewport_width=480\nwindow/size/viewport_height=270\nwindow/handheld/orientation=1\n").unwrap();
+    std::fs::write(d.join("game.kgame"), "config_version=5\n[application]\nconfig/name=\"Moth\"\n[display]\nwindow/size/viewport_width=480\nwindow/size/viewport_height=270\nwindow/handheld/orientation=1\n").unwrap();
     let mut o = load(&d);
     assert_eq!((o.title.as_str(), o.width, o.height, o.orientation.as_str()), ("Moth", 480, 270, "portrait"));
     o.accent = "#00ff00".into();
@@ -164,7 +164,7 @@ fn real_project(name: &str) -> PathBuf {
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("scenes")).unwrap();
     std::fs::create_dir_all(d.join("art")).unwrap();
-    std::fs::write(d.join("project.kiln"), "config_version=5\n\n[application]\nconfig/name=\"Probe\"\nrun/main_scene=\"res://scenes/main.tscn\"\n\n[display]\nwindow/size/viewport_width=640\nwindow/size/viewport_height=360\n").unwrap();
+    std::fs::write(d.join("game.kgame"), "config_version=5\n\n[application]\nconfig/name=\"Probe\"\nrun/main_scene=\"res://scenes/main.tscn\"\n\n[display]\nwindow/size/viewport_width=640\nwindow/size/viewport_height=360\n").unwrap();
     std::fs::write(d.join("scenes/main.tscn"), "[gd_scene format=3]\n\n[node name=\"Main\" type=\"Node2D\"]\n").unwrap();
     let mut img = image::RgbaImage::new(64, 36);
     for p in img.pixels_mut() {
