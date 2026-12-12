@@ -18,11 +18,13 @@ pub struct Action {
     pub mouse: Option<&'static str>,
     /// Listed in the command palette (false for things only a key or the mouse does).
     pub in_palette: bool,
+    /// Runs again while its keys are held down (brush size); otherwise once per press.
+    pub repeats: bool,
 }
 
 impl Action {
     pub const fn new(id: &'static str, label: &'static str) -> Action {
-        Action { id, label, keys: None, mouse: None, in_palette: true }
+        Action { id, label, keys: None, mouse: None, in_palette: true, repeats: false }
     }
 
     /// Keys that run the action, e.g. `.keys(Modifiers::COMMAND, Key::L)` for Ctrl+L.
@@ -43,6 +45,12 @@ impl Action {
         self
     }
 
+    /// Runs again while its keys are held down.
+    pub const fn repeats(mut self) -> Action {
+        self.repeats = true;
+        self
+    }
+
     /// The keys as text for this platform ("Ctrl+L"), or None.
     pub fn keys_text(&self, ctx: &Context) -> Option<String> {
         self.keys.map(|k| ctx.format_shortcut(&k))
@@ -60,11 +68,21 @@ impl Action {
     /// Keys without Ctrl or Alt are ignored while a text field has focus, so typing
     /// "b" in a name does not pick the brush.
     pub fn pressed(&self, i: &mut InputState, typing: bool) -> bool {
-        let Some(k) = self.keys else { return false };
+        self.pressed_with(self.keys, i, typing)
+    }
+
+    /// `pressed` with other keys: the ones the user gave it (`ui::keymap::keys`). Shift and Alt must match exactly,
+    /// so Ctrl+Shift+C does not also run the action on Ctrl+C.
+    pub fn pressed_with(&self, keys: Option<KeyboardShortcut>, i: &mut InputState, typing: bool) -> bool {
+        let Some(k) = keys else { return false };
         if typing && !(k.modifiers.command || k.modifiers.ctrl || k.modifiers.alt) {
             return false;
         }
-        i.consume_shortcut(&k)
+        let at = i.events.iter().position(|e| {
+            matches!(e, egui::Event::Key { key, pressed: true, repeat, modifiers, .. }
+                if *key == k.logical_key && modifiers.matches_exact(k.modifiers) && (self.repeats || !*repeat))
+        });
+        at.map(|n| i.events.remove(n)).is_some()
     }
 }
 

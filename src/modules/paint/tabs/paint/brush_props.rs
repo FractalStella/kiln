@@ -49,11 +49,16 @@ impl Paint {
         if !eraser {
             reset = self.brush_header(ui, changed);
         }
+        let size_tip = format!(
+            "How wide the brush is ({} and {} change it)",
+            super::actions::keys(&super::actions::SMALLER),
+            super::actions::keys(&super::actions::BIGGER)
+        );
         let flat = self.opts.brush.vals.num("roundness") < 99.9;
         let b = &mut self.opts.brush.vals;
         let id = ui.make_persistent_id("brush_props");
         if theme_band(ui, id.with("tip"), "Tip", "nib", GROUP_2) {
-            bar(ui, b, "size", "Size", "How wide the brush is ([ and ] change it)", ("scale", GROUP_2), SIZE_RANGE);
+            bar(ui, b, "size", "Size", &size_tip, ("scale", GROUP_2), SIZE_RANGE);
             if !eraser {
                 bar(ui, b, "roundness", "Round", "100 % is a round tip; lower is a flat, calligraphy tip", ("nib", GROUP_2), 5.0..=100.0);
                 if flat {
