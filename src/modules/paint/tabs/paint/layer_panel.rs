@@ -44,7 +44,12 @@ fn row_menu(resp: &egui::Response, uid: u32, k: usize, layers: usize, marked: us
             *out = Some((MENU_MERGE_DOWN, uid, k));
             ui.close();
         }
-        if ui.add_enabled_ui(marked > 0, |ui| crate::theme::btn(ui, "Merge selected").on_hover_text("Ctrl+click layers to select them")).inner.clicked() {
+        if ui
+            .add_enabled_ui(marked > 0, |ui| crate::theme::btn(ui, "Merge selected"))
+            .inner
+            .on_disabled_hover_text("Ctrl+click layers to select them")
+            .clicked()
+        {
             *out = Some((MENU_MERGE_SELECTED, uid, k));
             ui.close();
         }
@@ -148,7 +153,13 @@ impl Paint {
                             ui.painter().rect_filled(strip, 0.0, egui::Color32::from_rgb(l.tint[0], l.tint[1], l.tint[2]));
                         }
                         let marked = self.layer_marks.contains(&l.uid);
-                        let ring = if k == active || marked { crate::theme::ACCENT } else { crate::theme::BORDER };
+                        let ring = if k == active {
+                            crate::theme::ACCENT
+                        } else if marked {
+                            crate::theme::INFO
+                        } else {
+                            crate::theme::BORDER
+                        };
                         ui.painter().rect_stroke(rect, 2.0, egui::Stroke::new(1.0, ring), egui::StrokeKind::Inside);
                         if r.clicked() && ui.input(|i| i.modifiers.command) {
                             if !self.layer_marks.remove(&l.uid) {
@@ -234,6 +245,7 @@ impl Paint {
             }
         });
         let before = d.stack.list.len();
+        self.layer_marks.retain(|uid| d.stack.list.iter().any(|l| l.uid == *uid));
         if let Some((what, uid, k)) = menu {
             match what {
                 MENU_MERGE_DOWN => {

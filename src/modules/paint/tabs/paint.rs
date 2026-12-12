@@ -63,7 +63,8 @@ const SPRING: Duration = Duration::from_millis(250);
 const ZOOM_DRAG_RATE: f32 = std::f32::consts::LN_2 / 100.0;
 /// One press of Rotate view turns the canvas this far (QA-0143).
 const ROTATE_STEP: f32 = std::f32::consts::PI / 12.0;
-const ROTATE_TIP: &str = "Turn the view to draw at a comfortable angle; the picture does not change";
+const ROTATE_TIP: &str =
+    "Turn the view to draw at a comfortable angle; the picture does not change. Click turns it right, right-click turns it upright";
 const FLIP_TIP: &str = "See the canvas mirrored, to check the drawing; the picture does not change";
 
 struct Doc {

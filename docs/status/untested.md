@@ -276,3 +276,4 @@ Compiled only (cloud, no GUI). Never seen on screen:
 - Paint brush settings redesign (QA-0126, brush_props.rs, BarSlider): compiled and unit tested only; never looked at on screen (no screenshot taken).
 - Forge inspector class bands (now forge_ui::fold_band_with, QA-0126): compiled only, not seen on screen.
 - 2026-12-12 (QA-0151, 0143, 0142): compiled and unit-tested headless only; not seen in a real window: the layer right-click menu, Ctrl+click marks, view rotation (shader, pointer mapping, selection and brush outline while turned, Tile 3x3 and flipped view) and the six redrawn tool icons.
+- 2026-12-12 (QA-0151): Merge selected and Merge visible keep only the last removed layer for Undo Layer, so Ctrl+Z does not bring back every merged layer in one step.

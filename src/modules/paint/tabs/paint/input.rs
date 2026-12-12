@@ -211,7 +211,10 @@ impl Paint {
         let page = vec2(d.buf.w as f32, d.buf.h as f32) * self.zoom;
         let around = if self.opts.tile { page } else { vec2(0.0, 0.0) };
         let reach = (page + around * 2.0) * 0.5;
-        let spread = vec2(reach.x * self.rot.cos().abs() + reach.y * self.rot.sin().abs(), reach.x * self.rot.sin().abs() + reach.y * self.rot.cos().abs());
+        let spread = vec2(
+            reach.x * self.rot.cos().abs() + reach.y * self.rot.sin().abs(),
+            reach.x * self.rot.sin().abs() + reach.y * self.rot.cos().abs(),
+        );
         crate::wallpaper::exclude(ERect::from_center_size(o + page * 0.5, spread * 2.0).intersect(rect));
         let sel = self.sel.unwrap_or(d.buf.full());
         let mut flags = if self.srgb_target { canvas::F_SRGB } else { 0 };

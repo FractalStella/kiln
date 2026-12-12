@@ -13,5 +13,5 @@ The Tool properties dock shows the current brush as a header (sample stroke, nam
 
 ## Layer menu, view rotation, tool icons (QA-0151, 0143, 0142)
 - Right-click a layer row: Merge down, Merge selected (Ctrl+click marks layers, kept in `Paint::layer_marks`) and Merge visible (`Stack::merge_many` / `merge_visible`: into the lowest layer, bottom to top). "Convert to layer" waits for layer folders (QA-0149).
-- View rotation: `Paint::rot` (radians, about the canvas centre) is applied in the shader (`U::turn`), in `to_texel_f` and in the overlay mapping `tp`; keys `,` and `.` turn by 15 degrees, the top bar has Rotate view and a turn-upright button. Only the view turns, never the pixels.
+- View rotation: `Paint::rot` (radians, about the canvas centre) is applied in the shader (`U::turn`), in `to_texel_f` and in the overlay mapping `tp`; keys `,` and `.` turn by 15 degrees (no field habit: painting apps differ), the top bar Rotate view button turns right, right-click turns upright. Only the view turns, never the pixels.
 - Tool icons: Brush, Wand, Smudge, Blur, Picker and Lasso were redrawn in `tool_icon` to read as a paintbrush, sparkle wand, finger smear, water drop, eyedropper and rope loop.

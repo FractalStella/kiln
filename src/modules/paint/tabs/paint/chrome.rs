@@ -312,12 +312,18 @@ impl Paint {
                 {
                     self.flip_view = !self.flip_view;
                 }
-                if crate::theme::tool_button(ui, "rotate", self.rot != 0.0, "Rotate view", &actions::keys(&actions::ROTATE_RIGHT), ROTATE_TIP)
-                    .clicked()
-                {
+                let turn = crate::theme::tool_button(
+                    ui,
+                    "rotate",
+                    self.rot != 0.0,
+                    "Rotate view",
+                    &format!("{} {}", actions::keys(&actions::ROTATE_LEFT), actions::keys(&actions::ROTATE_RIGHT)),
+                    ROTATE_TIP,
+                );
+                if turn.clicked() {
                     self.rotate_view(ROTATE_STEP);
                 }
-                if self.rot != 0.0 && crate::theme::tool_button(ui, "undo", false, "Turn the view upright", "", "").clicked() {
+                if turn.secondary_clicked() {
                     self.rot = 0.0;
                 }
             }

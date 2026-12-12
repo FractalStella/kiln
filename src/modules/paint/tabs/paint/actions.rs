@@ -80,7 +80,24 @@ const fn all() -> [Action; 51] {
         out[n] = TOOL_ACTIONS[n];
         n += 1;
     }
-    let rest = [SWAP, GRID, TILE, FLIP, ROTATE_LEFT, ROTATE_RIGHT, ROTATE_RESET, FIT, SMALLER, BIGGER, SELECT_ALL, DESELECT, ERASE, TRANSFORM, COPY_CANVAS, SHORTCUTS];
+    let rest = [
+        SWAP,
+        GRID,
+        TILE,
+        FLIP,
+        ROTATE_LEFT,
+        ROTATE_RIGHT,
+        ROTATE_RESET,
+        FIT,
+        SMALLER,
+        BIGGER,
+        SELECT_ALL,
+        DESELECT,
+        ERASE,
+        TRANSFORM,
+        COPY_CANVAS,
+        SHORTCUTS,
+    ];
     let mut k = 0;
     while k < rest.len() {
         out[18 + k] = rest[k];
