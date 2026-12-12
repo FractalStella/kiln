@@ -58,19 +58,15 @@ pub fn rows_for(ui: &mut egui::Ui, v: &mut Vals, ids: &[&str]) {
                     set_pressure(v, id, on, first_min);
                     d = v.dynm(id);
                 }
-                ui.label(egui::RichText::new(label).color(if on { crate::theme::TEXT } else { crate::theme::TEXT_SECONDARY }));
                 if on {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let mut lowest = d.min * 100.0;
-                        if ui
-                            .add(crate::theme::drag_value(&mut lowest).range(0.0..=100.0).speed(0.5).max_decimals(0).suffix(" %"))
-                            .on_hover_text(format!("The lightest touch gives this much of the brush's {}", label.to_lowercase()))
-                            .changed()
-                        {
-                            d.min = lowest.round() / 100.0;
-                            v.d.insert(id.into(), d);
-                        }
-                    });
+                    let mut lowest = d.min * 100.0;
+                    let tip = format!("The lightest touch gives this much of the brush's {}", label.to_lowercase());
+                    if ui.add(crate::theme::BarSlider::new(&mut lowest, 0.0..=100.0, label).suffix(" %")).on_hover_text(tip).changed() {
+                        d.min = lowest.round() / 100.0;
+                        v.d.insert(id.into(), d);
+                    }
+                } else {
+                    ui.label(egui::RichText::new(label).color(crate::theme::TEXT_SECONDARY));
                 }
             });
         });

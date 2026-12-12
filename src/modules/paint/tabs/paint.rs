@@ -19,6 +19,7 @@ mod actions;
 mod anim;
 mod brush_panel;
 mod brush_popup;
+mod brush_props;
 mod buf;
 mod canvas;
 mod chrome;

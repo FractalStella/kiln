@@ -217,7 +217,7 @@ impl Paint {
     }
 
     /// The brush's sample stroke, made once per brush setting.
-    fn brush_preview(&mut self, ctx: &egui::Context, brush: &Brush) -> egui::TextureHandle {
+    pub(super) fn brush_preview(&mut self, ctx: &egui::Context, brush: &Brush) -> egui::TextureHandle {
         let key = preview_key(brush);
         if let Some(t) = self.brush_previews.get(&key) {
             return t.clone();

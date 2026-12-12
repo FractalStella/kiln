@@ -10,3 +10,6 @@ Keys (QA-0119): every key except the fixed ones (Ctrl+Z/Y, Ctrl+C/X/V, Esc, Back
 
 Docks (QA-0125): the tool column holds only tools and colours. Which docks are shown is set in the top bar's Docks menu (`chrome.rs::docks_menu`, docks icon) or in each dock's own ≡ menu (its settings, such as the colour wheel's shape, and Hide; moving stays on the dock's arrows), as painting apps give each palette; the choice is saved by `keep_docks`. Not done: dragging a dock out to float it (docs/design.md asks docks to float), see docs/status/untested.md.
 The shown/hidden choice is shared by every open Paint tab (one saved setting).
+
+## Brush settings (QA-0126)
+The Tool properties dock shows the current brush as a header (sample stroke, name, settings window, Reset, "Draws like" badges) and Tip, Stroke and Pen pressure groups of `theme::BarSlider` bars, folded with `forge_ui::fold_band` like Forge's inspector (`brush_props.rs`). Mirror X/Y, Wrap and Pen pressure are icon toggles under it. Not run in the real app yet.
