@@ -20,3 +20,7 @@ Universal Base Characters by Quaternius (quaternius.com), CC0 1.0 Universal (pub
 PROGRAMS KILN DOWNLOADS
 =======================
 MinGit 2.56.1 (Git for Windows), GNU General Public License version 2. On Windows Kiln downloads it on first use into its own data folder and runs it as a separate program for every git job; it is not part of Kiln's code. Source: https://github.com/git-for-windows/git (the release tag v2.56.1.windows.2). Its licence and those of the libraries it carries are inside the download (LICENSE.txt, mingw64/share/licenses).
+
+CODE
+====
+Kiln's drop target on Windows (src/platform/drops/win.rs) follows winit's drop_handler.rs, Apache License 2.0, (c) the winit contributors (https://github.com/rust-windowing/winit).

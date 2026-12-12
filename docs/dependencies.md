@@ -47,10 +47,10 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | ttf-parser | 0.25 | MIT/Apache-2.0 | font file reader | reads fonts (3D text, Vector letters) |
 | ureq | 3.5 | MIT/Apache-2.0 | HTTP client | HTTP: downloads, GitHub API, updates |
 | vt100 | 0.18 | MIT | terminal screen parser | reads the terminal's screen for the Code module |
-| windows-sys | 0.61 (Windows only) | MIT/Apache-2.0 | Microsoft's raw bindings to the Windows API | Kiln's window hears Windows shutting down and stops its engines first (platform/session_end.rs, QA-0134), and reads pen tilt from pen messages (Win32_UI_Input_Pointer, platform/tablet.rs, QA-0145); already in the build through winit |
+| windows-sys | 0.61 (Windows only) | MIT/Apache-2.0 | Microsoft's raw bindings to the Windows API | Kiln's window hears Windows shutting down and stops its engines first (platform/session_end.rs, QA-0134); Kiln's own drop target takes pictures dragged from a browser (platform/drops/win.rs, QA-0135: more features of the same crate); already in the build through winit; it also reads pen tilt from pen messages (Win32_UI_Input_Pointer, platform/tablet.rs, QA-0145) |
 | windows-native-keyring-store | 1 (Windows only) | MIT/Apache-2.0 | Windows Credential Manager store for keyring-core | the password store on Windows |
-| wayland-backend | 0.3 (Linux only) | MIT | Wayland connection backend | shares winit's libwayland connection (client_system) for tablet input |
-| wayland-client | 0.31 (Linux only) | MIT | Wayland client library | reads tablet pens on Wayland (platform/tablet.rs); winit 0.30 has no tablet events |
+| wayland-backend | 0.3 (Linux only) | MIT | Wayland connection backend | shares winit's libwayland connection (client_system) for tablet input and drops (platform/wayland.rs) |
+| wayland-client | 0.31 (Linux only) | MIT | Wayland client library | reads tablet pens and drag-and-drop on Wayland (platform/tablet.rs, platform/drops/wl.rs); winit 0.30 has neither |
 | wayland-protocols | 0.32 (Linux only) | MIT | Wayland protocol bindings | the tablet protocol (zwp_tablet_v2) for pens |
 | x11rb | 0.13 (Linux only, xinput feature) | MIT/Apache-2.0 | pure-Rust X11 client (XCB protocol bindings) | reads pen tilt on X11 from XInput 2 valuators, which winit 0.30 drops (platform/tablet.rs, QA-0145); already in the build through winit. Approved by the owner 2026-12-12 |
 | zbus-secret-service-keyring-store | 1 (Linux only) | MIT/Apache-2.0 | Secret Service store for keyring-core, pure Rust | the password store on Linux (GNOME Keyring, KWallet), no secret-tool needed |

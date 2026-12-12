@@ -145,7 +145,7 @@ pub struct Tablet {
     frames: std::sync::mpsc::Receiver<PenFrame>,
     state: PenState,
     #[cfg(target_os = "linux")]
-    reader: Option<wl::Stop>,
+    reader: Option<crate::platform::wayland::Stop<wl::Reader>>,
 }
 
 impl Drop for Tablet {
@@ -363,12 +363,9 @@ mod x11 {
 #[cfg(target_os = "linux")]
 mod wl {
     use super::{PenFrame, Tablet, stylus_button};
-    use eframe::wgpu::rwh::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::mpsc::{Receiver, Sender};
-    use wayland_backend::client::{Backend, ObjectId};
-    use wayland_client::protocol::{wl_callback::WlCallback, wl_registry, wl_seat, wl_surface::WlSurface};
+    use std::sync::mpsc::Sender;
+    use wayland_backend::client::ObjectId;
+    use wayland_client::protocol::{wl_callback::WlCallback, wl_registry, wl_seat};
     use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum, event_created_child};
     use wayland_protocols::wp::tablet::zv2::client::{
         zwp_tablet_manager_v2::ZwpTabletManagerV2,
@@ -398,69 +395,24 @@ mod wl {
     }
 
     pub fn start(cc: &eframe::CreationContext<'_>) -> Option<Tablet> {
-        let RawDisplayHandle::Wayland(d) = cc.display_handle().ok()?.as_raw() else {
-            return None;
-        };
-        let RawWindowHandle::Wayland(w) = cc.window_handle().ok()?.as_raw() else {
-            return None;
-        };
-        // Safety (no other way: winit offers no tablet events, and they only reach the connection that owns the
-        // window): both pointers come from winit's live window and display. The `Tablet` lives in the app, which
-        // eframe drops before winit closes the display, and its Drop stops this thread first. libwayland lets a
-        // second event queue read the same connection from another thread.
-        let (conn, window) = unsafe {
-            let backend = Backend::from_foreign_display(d.display.as_ptr().cast());
-            let window = ObjectId::from_ptr(WlSurface::interface(), w.surface.as_ptr().cast()).ok()?;
-            (Connection::from_backend(backend), window)
-        };
+        let (conn, window) = crate::platform::wayland::connect(cc)?;
         let (tx, rx) = std::sync::mpsc::channel();
-        let (alive, ended) = std::sync::mpsc::channel::<()>();
-        let stop = Arc::new(AtomicBool::new(false));
-        let mut queue = conn.new_event_queue();
-        let qh = queue.handle();
-        let mut r =
-            Reader { window, manager: None, seat: None, inside: false, frame: PenFrame::default(), out: tx, ctx: cc.egui_ctx.clone() };
-        let quit = stop.clone();
-        let waker = conn.clone();
-        std::thread::Builder::new()
-            .name("tablet".into())
-            .spawn(move || {
-                let _alive = alive;
-                let qh = queue.handle();
-                conn.display().get_registry(&qh, ());
-                if queue.roundtrip(&mut r).is_err() {
-                    return;
-                }
-                let (Some(m), Some(s)) = (&r.manager, &r.seat) else {
-                    return;
-                };
-                m.get_tablet_seat(s, &qh, ());
-                while !quit.load(Ordering::Relaxed) && queue.blocking_dispatch(&mut r).is_ok() {}
-            })
-            .ok()?;
-        let reader = Stop { conn: waker, qh, stop, ended };
+        let queue = conn.new_event_queue();
+        let r = Reader { window, manager: None, seat: None, inside: false, frame: PenFrame::default(), out: tx, ctx: cc.egui_ctx.clone() };
+        let display = conn.display();
+        let reader = crate::platform::wayland::spawn("tablet", conn, queue, r, move |queue, r| {
+            let qh = queue.handle();
+            display.get_registry(&qh, ());
+            if queue.roundtrip(r).is_err() {
+                return false;
+            }
+            let (Some(m), Some(s)) = (&r.manager, &r.seat) else {
+                return false;
+            };
+            m.get_tablet_seat(s, &qh, ());
+            true
+        })?;
         Some(Tablet { frames: rx, state: Default::default(), reader: Some(reader) })
-    }
-
-    /// Stops the reader thread: sets the flag, then wakes it with a server round trip (`sync`).
-    pub struct Stop {
-        conn: Connection,
-        qh: QueueHandle<Reader>,
-        stop: Arc<AtomicBool>,
-        ended: Receiver<()>,
-    }
-
-    /// How long quitting waits for the reader thread; the compositor answers a `sync` at once.
-    const STOP_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
-
-    impl Stop {
-        pub fn stop(self) {
-            self.stop.store(true, Ordering::Relaxed);
-            self.conn.display().sync(&self.qh, ());
-            let _ = self.conn.flush();
-            // On a timeout (compositor not answering) quitting goes on; the thread may then read a closed display.
-            let _ = self.ended.recv_timeout(STOP_WAIT);
-        }
     }
 
     impl Dispatch<wl_registry::WlRegistry, ()> for Reader {
