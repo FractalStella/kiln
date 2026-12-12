@@ -350,7 +350,7 @@ fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: char) 
             crate::theme::TEXT_SECONDARY
         },
     );
-    resp.on_hover_ui(|ui| {
+    crate::theme::steady_tip(resp, |ui| {
         ui.horizontal(|ui| {
             ui.label(
                 egui::RichText::new(title)
@@ -1100,7 +1100,6 @@ impl Paint {
         ops::add_noise(&mut i, 15.0, 7);
         i.d
     }
-
 }
 
 #[cfg(test)]

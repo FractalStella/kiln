@@ -30,7 +30,7 @@ pub fn tool_button(ui: &mut egui::Ui, id: &str, selected: bool, title: &str, sho
         TEXT_SECONDARY
     };
     glyph(p, id, rect.center() - vec2(0.0, 0.5), col);
-    resp.on_hover_ui(|ui| {
+    steady_tip(resp, |ui| {
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new(title).font(FontId::new(crate::theme::text::BODY, semibold())).color(TEXT));
             if !shortcut.is_empty() {
@@ -41,6 +41,27 @@ pub fn tool_button(ui: &mut egui::Ui, id: &str, selected: bool, title: &str, sho
             ui.label(egui::RichText::new(desc).small().color(TEXT_SECONDARY));
         }
     })
+}
+
+/// A tooltip that opens after the usual delay over one control, even while the pointer keeps moving a little.
+/// egui's own tooltip waits for a pointer that sits still, and a pen held over a tablet never does, so Paint's tool
+/// rails showed no tips at all with a pen (QA-0118, QA-0123).
+pub fn steady_tip(resp: egui::Response, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
+    let key = resp.id.with("steady_tip");
+    let ctx = resp.ctx.clone();
+    if !resp.hovered() || ctx.input(|i| i.pointer.any_down()) {
+        ctx.data_mut(|d| d.remove::<f64>(key));
+        return resp;
+    }
+    let now = ctx.input(|i| i.time);
+    let start = ctx.data_mut(|d| *d.get_temp_mut_or(key, now));
+    let wait = f64::from(ctx.global_style().interaction.tooltip_delay) - (now - start);
+    if wait > 0.0 {
+        ctx.request_repaint_after_secs(wait as f32);
+    } else {
+        resp.show_tooltip_ui(add);
+    }
+    resp
 }
 
 pub fn icon_text_button(ui: &mut egui::Ui, id: &str, text: &str, selected: bool, tip: &str) -> egui::Response {
