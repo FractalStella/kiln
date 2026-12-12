@@ -3,7 +3,7 @@
 //! `paint_brushes.json` hold it, and each one becomes a library brush drawn the Kiln Paint way.
 
 use super::model::{self, Brush};
-use super::settings::{Dyn, PRESS};
+use super::settings::{Dyn, PRESS, TILT};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
@@ -77,7 +77,7 @@ impl Soft {
 }
 
 /// Groups in Paint's Brushes panel, in order; the Brushes module's own starting brushes come last.
-pub const GROUPS: [&str; 6] = ["Ink", "Pencil", "Paint", "Airbrush and markers", "Calligraphy", "Textured"];
+pub const GROUPS: [&str; 7] = ["Ink", "Pencil", "Paint", "Airbrush and markers", "Calligraphy", "Tilt", "Textured"];
 
 struct Preset {
     name: &'static str,
@@ -154,12 +154,46 @@ const PRESETS: [Preset; 12] = [
     ),
 ];
 
+/// Sample brushes for a pen that tilts (QA-0145): each a `Soft` brush with tilt added to some of its dynamics as
+/// (dynamic, sources, lowest). Upright they draw like their plain kin, so a mouse still gets a usable brush.
+type TiltPreset = (&'static str, &'static str, Soft, &'static [(&'static str, u8, f32)]);
+const TILT_PRESETS: [TiltPreset; 3] = [
+    (
+        "Tilt pencil",
+        "Thin lines upright; lean the pen over to shade wide and dark with the side of the lead",
+        Soft { size: 18.0, hardness: 0.55, opacity: 0.9, flow: 0.35, steady: 0.15, ..ROUND },
+        &[("size_dyn", TILT, 0.2), ("opacity_dyn", PRESS, PRESSURE_OPACITY_MIN), ("flow_dyn", TILT, 0.45)],
+    ),
+    (
+        "Tilt nib",
+        "A flat nib that turns to the way the pen leans, like a real calligraphy pen",
+        Soft { size: 18.0, hardness: 1.0, roundness: 0.2, angle: 0.0, spacing: 0.04, steady: 0.35, pressure_size: false, ..ROUND },
+        &[("angle_dyn", TILT, 0.0), ("size_dyn", PRESS, 0.6)],
+    ),
+    (
+        "Tilt shader",
+        "A soft, flattened tip for blending: it grows and stretches the way the pen leans",
+        Soft {
+            size: 60.0,
+            hardness: 0.1,
+            flow: 0.15,
+            roundness: 0.55,
+            angle: 0.0,
+            spacing: 0.06,
+            steady: 0.1,
+            pressure_size: false,
+            ..ROUND
+        },
+        &[("size_dyn", TILT, 0.35), ("angle_dyn", TILT, 0.0), ("flow_dyn", PRESS, PRESSURE_FLOW_MIN)],
+    ),
+];
+
 /// A built-in brush's id: fixed, so Paint knows it again in a saved canvas and its preview is drawn once.
 fn builtin_uuid(name: &str) -> String {
     format!("kiln-builtin-{}", name.to_lowercase().replace(' ', "-"))
 }
 
-/// Every built-in brush: Paint's, then the Brushes module's starting brushes under "Textured".
+/// Every built-in brush: Paint's, the tilt samples, then the Brushes module's starting brushes under "Textured".
 pub fn builtins() -> &'static [Brush] {
     static ALL: std::sync::OnceLock<Vec<Brush>> = std::sync::OnceLock::new();
     ALL.get_or_init(|| {
@@ -169,6 +203,15 @@ pub fn builtins() -> &'static [Brush] {
             b.note = p.note.into();
             b
         });
+        let tilt = TILT_PRESETS.iter().map(|(name, note, soft, dyns)| {
+            let mut b = soft.brush(name);
+            for &(id, src, min) in dyns.iter() {
+                b.vals.d.insert(id.into(), Dyn { src, min, curve: 1.0, ..Dyn::default() });
+            }
+            b.group = "Tilt".into();
+            b.note = (*note).into();
+            b
+        });
         let more = model::PRESETS.iter().map(|&n| {
             let mut b = model::preset(n);
             b.group = "Textured".into();
@@ -176,6 +219,7 @@ pub fn builtins() -> &'static [Brush] {
             b
         });
         paint
+            .chain(tilt)
             .chain(more)
             .map(|mut b| {
                 b.uuid = builtin_uuid(&b.name);

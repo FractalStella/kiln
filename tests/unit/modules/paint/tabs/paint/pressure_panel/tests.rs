@@ -5,18 +5,39 @@ use crate::gfx::brush::settings::RAND;
 fn pressure_switch_keeps_other_sources_and_sets_a_first_minimum() {
     let mut v = Vals::default();
     v.d.insert("flow_dyn".into(), Dyn { src: RAND, min: 0.0, ..Dyn::default() });
-    set_pressure(&mut v, "flow_dyn", true, 0.3);
+    set_source(&mut v, "flow_dyn", PRESS, true, 0.3);
     let d = v.dynm("flow_dyn");
     assert_eq!(d.src, RAND | PRESS);
     assert_eq!(d.min, 0.3);
-    set_pressure(&mut v, "flow_dyn", false, 0.3);
+    set_source(&mut v, "flow_dyn", PRESS, false, 0.3);
     assert_eq!(v.dynm("flow_dyn").src, RAND);
 }
 
 #[test]
 fn every_pressure_target_is_a_brush_dynamic() {
-    for (id, ..) in TARGETS {
+    for (id, ..) in TARGETS.into_iter().chain(TILT_TARGETS) {
         let s = find(id).unwrap_or_else(|| panic!("{id} is not a brush setting"));
         assert!(matches!(s.k, crate::gfx::brush::settings::K::D(..)), "{id} is not a dynamic");
     }
+}
+
+#[test]
+fn tilt_switch_keeps_pressure_on_the_same_dynamic() {
+    let mut v = Vals::default();
+    set_source(&mut v, "size_dyn", PRESS, true, 0.2);
+    set_source(&mut v, "size_dyn", TILT, true, 0.3);
+    let d = v.dynm("size_dyn");
+    assert_eq!(d.src, PRESS | TILT);
+    assert_eq!(d.min, 0.2, "the minimum already set is kept");
+    set_source(&mut v, "size_dyn", TILT, false, 0.3);
+    assert_eq!(v.dynm("size_dyn").src, PRESS);
+}
+
+#[test]
+fn kiln_paint_brushes_can_follow_tilt() {
+    let kiln = crate::gfx::brush::settings::KILN;
+    for (id, ..) in TILT_TARGETS {
+        assert!(find(id).is_some_and(|s| s.apps & kiln != 0), "{id} is not a Kiln Paint setting");
+    }
+    assert!(crate::gfx::brush::settings::SOURCES.iter().any(|s| s.0 == TILT && s.3 & kiln != 0));
 }

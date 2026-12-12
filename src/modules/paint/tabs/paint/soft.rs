@@ -17,6 +17,10 @@ impl Stroke {
     pub fn new(brush: &Brush, at: (f32, f32), colour: [u8; 3], second: [u8; 3], erase: bool, keep_alpha: bool, group: &Group) -> Stroke {
         Stroke(live::Stroke::new(brush, at, colour, second, erase, keep_alpha, group))
     }
+    /// How the pen leans (`platform::tablet::Lean`), for the next stamps.
+    pub fn lean(&mut self, lean: crate::platform::tablet::Lean) {
+        self.0.lean(lean.tilt, lean.az);
+    }
     pub fn dab(&mut self, b: &mut PixBuf, at: (f32, f32), pressure: f32, sel: Option<Rect>) {
         self.0.dab(b, at, pressure, clip(sel));
     }

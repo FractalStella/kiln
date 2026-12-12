@@ -2422,6 +2422,7 @@ dependencies = [
  "windows-native-keyring-store",
  "windows-sys 0.61.2",
  "winresource",
+ "x11rb",
  "zbus-secret-service-keyring-store",
  "zip",
 ]
