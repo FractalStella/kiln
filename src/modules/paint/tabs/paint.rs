@@ -275,6 +275,8 @@ pub struct Paint {
     thumbs: HashMap<u32, (u32, egui::TextureHandle)>,
     /// Layer previews by layer uid, with the pixel version they show.
     layer_thumbs: HashMap<u32, (u64, egui::TextureHandle)>,
+    /// The layer being dragged in the Layers list (QA-0137), by uid.
+    layer_drag: Option<u32>,
     /// The Brushes panel: the user's saved brushes, sample strokes by brush setting, the name being typed, and the
     /// last save error.
     brushes_mine: brush_panel::Mine,
@@ -534,6 +536,7 @@ impl Paint {
             dialog: None,
             thumbs: HashMap::new(),
             layer_thumbs: HashMap::new(),
+            layer_drag: None,
             brushes_mine: brush_panel::load_mine(),
             brush_previews: HashMap::new(),
             brush_name: String::new(),

@@ -32,12 +32,27 @@ fn tint_toggle(ui: &mut egui::Ui, on: &mut bool, tint: [u8; 3]) -> egui::Respons
     resp.on_hover_text(tip)
 }
 
+/// The layer whose row is under height `y` while a layer is dragged; above the list is the top layer, below it the
+/// bottom one.
+pub(super) fn drop_slot(rows: &[(usize, egui::Rect)], y: f32) -> Option<usize> {
+    let first = rows.first()?;
+    let last = rows.last()?;
+    if y < first.1.top() {
+        return Some(first.0);
+    }
+    if y >= last.1.bottom() {
+        return Some(last.0);
+    }
+    rows.iter().find(|(_, r)| y < r.bottom()).map(|(k, _)| *k)
+}
+
 impl Paint {
     pub(super) fn layer_panel(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         crate::theme::section(ui, "Layers");
         let mut changed = false;
         let mut act: Option<u8> = None;
         let mut switch = None;
+        let mut moved: Option<(usize, usize)> = None;
         if d.stack.list.len() > 1 && crate::theme::delete_here(ui) {
             act = Some(3);
         }
@@ -80,6 +95,7 @@ impl Paint {
         egui::ScrollArea::vertical().id_salt("paint_layer_list").max_height(list_h).auto_shrink([false, false]).show(ui, |ui| {
             let active = d.stack.active;
             let ctx = ui.ctx().clone();
+            let mut rows: Vec<(usize, egui::Rect)> = vec![];
             for k in (0..d.stack.list.len()).rev() {
                 let (uid, version) = {
                     let l = &d.stack.list[k];
@@ -89,6 +105,17 @@ impl Paint {
                 let preview = self.layer_preview(&ctx, d, k, uid, version);
                 let l = &mut d.stack.list[k];
                 ui.push_id(l.uid, |ui| {
+                    // Registered before the row's own widgets, so buttons keep their clicks and the name field its
+                    // text selection; a drag anywhere else on the row picks the layer up (QA-0137).
+                    let row = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width(), ROW_H));
+                    let grab = ui.interact(row, egui::Id::unique(("paint_layer_grab", l.uid)), egui::Sense::drag());
+                    if grab.drag_started() {
+                        self.layer_drag = Some(l.uid);
+                    }
+                    if grab.hovered() || grab.dragged() {
+                        ui.ctx().set_cursor_icon(if grab.dragged() { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab });
+                    }
+                    rows.push((k, row));
                     ui.horizontal(|ui| {
                         ui.set_min_height(ROW_H);
                         let mut shown = l.shown;
@@ -145,6 +172,42 @@ impl Paint {
                         }
                     })
                 });
+            }
+            if let Some(uid) = self.layer_drag {
+                let from = d.stack.list.iter().position(|l| l.uid == uid);
+                let pointer = ctx.input(|i| i.pointer.interact_pos());
+                let to = pointer.and_then(|p| drop_slot(&rows, p.y));
+                if let (Some(from), Some(to)) = (from, to)
+                    && from != to
+                    && let Some(&(_, r)) = rows.iter().find(|(k, _)| *k == to)
+                {
+                    let y = if to > from { r.top() } else { r.bottom() };
+                    ui.painter().hline(r.x_range(), y, egui::Stroke::new(2.0, crate::theme::ACCENT));
+                }
+                if let Some(p) = pointer {
+                    let list = ui.clip_rect();
+                    let edge = ROW_H * 0.5;
+                    let push = if p.y < list.top() + edge {
+                        8.0
+                    } else if p.y > list.bottom() - edge {
+                        -8.0
+                    } else {
+                        0.0
+                    };
+                    if push != 0.0 {
+                        ui.scroll_with_delta(egui::vec2(0.0, push));
+                    }
+                }
+                if !ctx.input(|i| i.pointer.any_down()) {
+                    self.layer_drag = None;
+                    if let (Some(from), Some(to)) = (from, to)
+                        && from != to
+                    {
+                        moved = Some((from, to));
+                    }
+                } else {
+                    ctx.request_repaint();
+                }
             }
         });
         ui.horizontal(|ui| {
@@ -206,6 +269,10 @@ impl Paint {
             d.stack.switch(&mut d.buf, k);
             changed = true;
         }
+        if let Some((from, to)) = moved {
+            d.stack.move_to(&mut d.buf, from, to);
+            changed = true;
+        }
         match act {
             Some(0) => d.stack.add(&mut d.buf, None, None),
             Some(1) => d.stack.duplicate(&mut d.buf),
@@ -238,3 +305,7 @@ impl Paint {
         Some(t)
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/paint/tabs/paint/layer_panel/tests.rs"]
+mod tests;

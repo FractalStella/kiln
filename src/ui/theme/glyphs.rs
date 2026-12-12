@@ -761,6 +761,14 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
             p.add(Shape::closed_line(vec![pt(-8.0, -5.0), pt(-3.0, -5.0), pt(-1.5, -3.0), pt(6.0, -3.0), pt(6.0, 6.0), pt(-8.0, 6.0)], st));
             p.add(Shape::line(vec![pt(-8.0, 6.0), pt(-5.0, 0.0), pt(8.5, 0.0), pt(6.0, 6.0)], thin));
         }
+        "ref" => {
+            let back = Rect::from_min_max(pt(-7.5, -6.5), pt(2.0, 1.5));
+            let front = Rect::from_min_max(pt(-2.0, -1.5), pt(7.5, 6.5));
+            p.rect_stroke(back, 1.0, thin, StrokeKind::Middle);
+            p.rect_filled(front, 1.0, soft);
+            p.rect_stroke(front, 1.0, st, StrokeKind::Middle);
+            p.add(Shape::line(vec![pt(-0.5, 5.0), pt(2.5, 1.8), pt(4.2, 3.6), pt(6.0, 1.5)], thin));
+        }
         "fit" => {
             for (sx, sy) in [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
                 p.add(Shape::line(vec![pt(sx * 7.0, sy * 3.0), pt(sx * 7.0, sy * 7.0), pt(sx * 3.0, sy * 7.0)], st));

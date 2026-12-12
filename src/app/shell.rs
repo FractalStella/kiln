@@ -346,6 +346,8 @@ pub struct Shell {
     ids_checked: Instant,
     script: Option<Script>,
     pen: Option<crate::platform::tablet::Tablet>,
+    /// Drops winit misses, such as pictures from a web browser (QA-0135).
+    drops: Option<crate::platform::drops::Drops>,
     input_frame: u64,
     shot_frame: u64,
     ready: bool,
@@ -497,6 +499,7 @@ impl Shell {
             script,
             input_frame: 0,
             pen: crate::platform::tablet::start(cc),
+            drops: crate::platform::drops::start(cc),
             shot_frame,
             ready: false,
             ws: data_dir.as_deref().map(crate::workspace::Workspace::load).unwrap_or_default(),
@@ -582,6 +585,9 @@ impl eframe::App for Shell {
         }
         if let Some(pen) = &mut self.pen {
             pen.feed(ctx, raw);
+        }
+        if let Some(d) = &mut self.drops {
+            d.feed(raw);
         }
         if self.ready {
             self.input_frame += 1;
@@ -901,6 +907,19 @@ impl eframe::App for Shell {
                 if let Some(i) = self.tabs.iter().position(|x| x.id() == t) {
                     self.cur = i;
                 }
+            }
+        }
+        if let Some(id) = crate::modules::take_beside_request() {
+            match suite::module(&id).filter(|m| suite::built(m.id)) {
+                Some(m) => {
+                    if !self.open.iter().any(|o| o.id == m.id) {
+                        let back = self.module;
+                        self.switch_to(Some(m));
+                        self.switch_to(back);
+                    }
+                    self.pop_out(m, ctx);
+                }
+                None => notify(Level::Info, "That module is not part of this edition of Kiln"),
             }
         }
         self.popped_windows(ctx, dt);
