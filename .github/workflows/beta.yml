@@ -342,9 +342,7 @@ jobs:
       - name: Why the tests failed
         if: failure()
         run: |
-          tail -n 60 target/test-logs/unit.log 2>/dev/null || true
-          bin=$(ls -t target/quick/deps/kiln_rs-* 2>/dev/null | grep -v '\.d$' | head -n 1)
-          [ -n "$bin" ] && { ldd "$bin" | grep 'not found' || true; "$bin" --ignored --list 2>&1 | tail -n 20; }
+          for f in target/test-logs/*.log; do echo "== $f"; tail -n 40 "$f"; done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
