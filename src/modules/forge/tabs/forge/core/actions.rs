@@ -46,7 +46,15 @@ impl Engine {
             self.call("tree", Value::Null, Rk::Tree);
             if !sel.is_empty() {
                 self.props_for = (sel.clone(), self.sub.clone());
-                self.xf.x.inline.clear();
+                // QA-0129: open resource rows keep their values while they are read again, instead of flashing "Loading…".
+                let mine = format!("{}|{}|", sel, self.sub.join("/"));
+                self.xf.x.inline.retain(|key, _| key.starts_with(&mine));
+                let open: Vec<String> = self.xf.x.inline.keys().cloned().collect();
+                for key in open {
+                    let mut deeper = self.sub.clone();
+                    deeper.push(key[mine.len()..].to_string());
+                    self.call("props", json!([sel.clone(), deeper]), Rk::Inline(key));
+                }
                 let sub = self.sub.clone();
                 self.call("props", json!([sel.clone(), sub.clone()]), Rk::Props(sel.clone(), sub));
                 self.call("groups", json!([sel.clone()]), Rk::Groups);
@@ -349,7 +357,10 @@ impl Engine {
             Act::SetInline(slot, name, text) => {
                 let mut deeper = self.sub.clone();
                 deeper.push(slot.clone());
-                self.xf.x.inline.remove(&self.inline_key(&slot));
+                let key = self.inline_key(&slot);
+                if let Some(value) = self.xf.x.inline.get_mut(&key).and_then(|rows| rows.iter_mut().find(|row| row.n == name)) {
+                    value.s = text.clone();
+                }
                 self.call("set", json!([self.sel.clone(), deeper, name, text]), Rk::Mut);
             }
             Act::PushSub(n) => {
