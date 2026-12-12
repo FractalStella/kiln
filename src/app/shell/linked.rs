@@ -114,7 +114,7 @@ fn keep_copy(path: &std::path::Path) -> std::io::Result<()> {
     if !path.is_file() {
         return Ok(());
     }
-    let Some(game) = path.ancestors().skip(1).find(|a| a.join("project.godot").is_file()) else { return Ok(()) };
+    let Some(game) = path.ancestors().skip(1).find(|a| a.join(crate::project::godot::GAME_FILE).is_file()) else { return Ok(()) };
     let relative = path.strip_prefix(game).unwrap_or(path).to_string_lossy().replace(['/', '\\'], "__");
     let folder = game.join(".kiln").join("before-edit").join(relative);
     std::fs::create_dir_all(&folder)?;

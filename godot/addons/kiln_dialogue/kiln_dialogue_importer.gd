@@ -53,7 +53,7 @@ func _import(source_file: String, save_path: String, _options: Dictionary, _plat
 	if file == null:
 		return FileAccess.get_open_error()
 	var parsed: Variant = JSON.parse_string(file.get_as_text())
-	if typeof(parsed) != TYPE_DICTIONARY or str((parsed as Dictionary).get("format", "")) != "kiln_dialogue":
+	if typeof(parsed) != TYPE_DICTIONARY or str((parsed as Dictionary).get("kiln", "")) != "story/dialogue":
 		push_error("KILN Dialogue: %s is not a valid .kdlg file" % source_file)
 		return ERR_PARSE_ERROR
 	var res: Resource = ResourceScript.new()

@@ -147,3 +147,25 @@ fn a_transparent_shape_erases_what_is_under_it() {
     assert_eq!(b.get(25, 20)[3], 0, "inside is cleared");
     assert_eq!(b.get(2, 2), [9, 8, 7, 255], "outside is kept");
 }
+
+/// QA-0086: the Paint brush at 100 % opacity covers what is under it at an everyday pen pressure, and light pressure
+/// still mixes with it (pressure thins each stamp's paint, not the most a stroke can cover).
+#[test]
+fn the_paint_brush_covers_at_full_opacity_and_mixes_at_light_pressure() {
+    let mut brush = crate::gfx::brush::kiln::builtins().iter().find(|b| b.name == "Paint brush").cloned().expect("Paint brush");
+    brush.vals.set("stabilize", 0.0);
+    let across = |pressure: f32| {
+        let mut b = PixBuf::new(96, 64, [255u8, 0, 0, 255].repeat(96 * 64));
+        let mut s = stroke(&brush, (10.0, 32.0), [0, 0, 255], false, false);
+        s.dab(&mut b, (10.0, 32.0), pressure, None);
+        s.move_to(&mut b, (86.0, 32.0), pressure, None, false);
+        s.finish(&mut b, None);
+        b.get(48, 32)
+    };
+    for p in [0.4, 0.6, 1.0] {
+        let px = across(p);
+        assert!(px[0] <= 3 && px[2] >= 252, "pressure {p}: the red shows through {px:?}");
+    }
+    let light = across(0.05);
+    assert!(light[0] > 20 && light[2] > 20, "light pressure mixes: {light:?}");
+}

@@ -14,9 +14,10 @@ pub const COLOURS: [[u8; 3]; 8] =
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
 #[serde(default)]
 pub struct About {
+    /// Names the project in its documents, so a document found elsewhere can say where its data lives.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub id: String,
     pub name: String,
-    pub colour: [u8; 3],
-    pub notes: String,
     pub jam: String,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub no_auto_export: bool,
@@ -37,6 +38,8 @@ pub struct Project {
     pub about: About,
     pub folder: PathBuf,
     pub pinned: bool,
+    pub colour: [u8; 3],
+    pub notes: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
@@ -57,6 +60,30 @@ pub struct Workspace {
 
 fn home() -> PathBuf {
     std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// project.kproject in canonical JSON, saying what it is first.
+pub fn write_about(folder: &Path, about: &About) -> anyhow::Result<()> {
+    let mut about = about.clone();
+    if about.id.is_empty() {
+        about.id = super::store::random_hex()?;
+    }
+    let mut v = serde_json::to_value(&about)?;
+    v["kiln"] = serde_json::json!(KIND);
+    v["format"] = serde_json::json!(1);
+    crate::util::files::save_file(folder.join(MARK), super::canonical::to_vec(&v)).map_err(anyhow::Error::from)
+}
+
+pub const KIND: &str = "kiln/project";
+
+/// The project's id, given to it now if it has none yet.
+pub fn project_id(folder: &Path) -> Option<String> {
+    let about: About = serde_json::from_slice(&std::fs::read(folder.join(MARK)).ok()?).ok()?;
+    if !about.id.is_empty() {
+        return Some(about.id);
+    }
+    write_about(folder, &about).ok()?;
+    serde_json::from_slice::<About>(&std::fs::read(folder.join(MARK)).ok()?).ok().map(|a| a.id)
 }
 
 pub fn safe_name(name: &str) -> String {
@@ -105,7 +132,7 @@ impl Workspace {
             return Err(anyhow::anyhow!("{} is already a project", folder.display()));
         }
         std::fs::create_dir_all(&folder).map_err(|e| anyhow::anyhow!("Could not make {}: {e}", folder.display()))?;
-        let about = About { name: name.trim().to_string(), colour: COLOURS[self.projects.len() % COLOURS.len()], ..Default::default() };
+        let about = About { name: name.trim().to_string(), ..Default::default() };
         self.write_about(&folder, &about)?;
         if git && !folder.join(".git").exists() {
             crate::platform::git::init(&folder).map_err(|e| anyhow::anyhow!("{e:#}"))?;
@@ -114,11 +141,13 @@ impl Workspace {
                 let _ = std::fs::write(ignore, "*.bak\n.godot/\n.kiln/\n");
             }
         }
-        self.remember(Project { about, folder: folder.clone(), pinned: false });
+        let colour = self.next_colour();
+        self.remember(Project { about, folder: folder.clone(), colour, ..Default::default() });
         Ok(folder)
     }
     pub fn import_godot(&mut self, picked: &Path) -> anyhow::Result<PathBuf> {
         let game = godot_folder(picked)?;
+        crate::project::godot::adopt_godot_game(&game)?;
         let known = self.projects.iter().any(|p| p.folder == game);
         let marked = game.join(MARK).exists();
         let folder = self.adopt(&game)?;
@@ -142,16 +171,21 @@ impl Workspace {
             None => {
                 let a = About {
                     name: folder.file_name().map_or_else(|| "Project".into(), |n| n.to_string_lossy().to_string()),
-                    colour: COLOURS[self.projects.len() % COLOURS.len()],
                     ..Default::default()
                 };
                 self.write_about(folder, &a)?;
                 a
             }
         };
-        let pinned = self.projects.iter().any(|p| p.folder == folder && p.pinned);
-        self.remember(Project { about, folder: folder.to_path_buf(), pinned });
+        let project = match self.projects.iter().find(|p| p.folder == folder) {
+            Some(known) => Project { about, ..known.clone() },
+            None => Project { about, folder: folder.to_path_buf(), colour: self.next_colour(), ..Default::default() },
+        };
+        self.remember(project);
         Ok(folder.to_path_buf())
+    }
+    fn next_colour(&self) -> [u8; 3] {
+        COLOURS[self.projects.len() % COLOURS.len()]
     }
     fn remember(&mut self, project: Project) {
         match self.find_mut(&project.folder) {
@@ -160,7 +194,7 @@ impl Workspace {
         }
     }
     pub fn write_about(&self, folder: &Path, about: &About) -> anyhow::Result<()> {
-        crate::util::files::save_file(&folder.join(MARK), &serde_json::to_vec_pretty(about)?).map_err(anyhow::Error::from)
+        write_about(folder, about)
     }
     pub fn forget(&mut self, folder: &Path) {
         self.projects.retain(|p| p.folder != folder);
@@ -276,19 +310,33 @@ pub enum Ask {
 }
 
 pub fn games_in(folder: &Path) -> Vec<PathBuf> {
-    if folder.join("project.godot").is_file() {
+    games_with(folder, crate::project::godot::GAME_FILE)
+}
+
+/// Stock Godot games (project.godot) in a folder: not Kiln games until Import from Godot renames their file.
+pub fn stock_games_in(folder: &Path) -> Vec<PathBuf> {
+    games_with(folder, crate::project::godot::GODOT_FILE)
+}
+
+fn games_with(folder: &Path, file: &str) -> Vec<PathBuf> {
+    if folder.join(file).is_file() {
         return vec![folder.to_path_buf()];
     }
-    let mut found = crate::modules::git::tabs::projects::core::godot_projects(folder);
+    let mut found = crate::modules::git::tabs::projects::core::folders_with(folder, file);
     found.sort();
     found
 }
 
+/// The game folder picked for Import from Godot: a stock Godot game (project.godot) or a Kiln game (game.kgame).
 pub fn godot_folder(picked: &Path) -> anyhow::Result<PathBuf> {
-    if picked.file_name().is_some_and(|n| n == "project.godot") && picked.is_file() {
+    use crate::project::godot::{GAME_FILE, GODOT_FILE};
+    if picked.file_name().is_some_and(|n| n == GODOT_FILE || n == GAME_FILE) && picked.is_file() {
         return picked.parent().map(Path::to_path_buf).ok_or_else(|| "That file has no folder".to_string()).map_err(anyhow::Error::msg);
     }
-    let games = games_in(picked);
+    let mut games = games_with(picked, GAME_FILE);
+    games.extend(games_with(picked, GODOT_FILE));
+    games.sort();
+    games.dedup();
     match games.len() {
         0 => Err(anyhow::anyhow!("{} has no game in it. Pick the game's own folder", picked.display())),
         1 => Ok(games[0].clone()),
@@ -296,8 +344,11 @@ pub fn godot_folder(picked: &Path) -> anyhow::Result<PathBuf> {
     }
 }
 
+/// The name a game gives itself, from game.kgame or, for a stock Godot game not imported yet, project.godot.
 pub fn godot_name(folder: &Path) -> Option<String> {
-    let text = std::fs::read_to_string(folder.join("project.godot")).ok()?;
+    let text = std::fs::read_to_string(folder.join(crate::project::godot::GAME_FILE))
+        .or_else(|_| std::fs::read_to_string(folder.join(crate::project::godot::GODOT_FILE)))
+        .ok()?;
     text.lines()
         .find_map(|l| l.trim().strip_prefix("config/name="))
         .map(|v| v.trim().trim_matches('"').to_string())
@@ -322,7 +373,7 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
             for p in &list {
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(egui::vec2(10.0, 18.0), egui::Sense::hover());
-                    ui.painter().circle_filled(r.center(), 4.5, rgb(p.about.colour));
+                    ui.painter().circle_filled(r.center(), 4.5, rgb(p.colour));
                     let on = ws.current.as_ref() == Some(&p.folder);
                     if ui
                         .add(egui::Button::selectable(on, p.about.name.as_str()).truncate().min_size(egui::vec2(180.0, 22.0)))
@@ -353,9 +404,7 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
         ask = Some(Ask::AddFolder);
         ui.close();
     }
-    if crate::theme::menu_item(ui, "Open Godot game…")
-        .on_hover_text("Pick the game's folder. It becomes a Kiln project and its files stay where they are")
-        .clicked()
+    if crate::theme::menu_item(ui, "Open Godot game…").on_hover_text("Pick the game's folder: it becomes a Kiln game where it is").clicked()
     {
         ask = Some(Ask::ImportGodot);
         ui.close();
@@ -367,7 +416,7 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
             .filter(|(at, _)| ui.input(|i| i.time) - at < 5.0)
             .map(|c| c.1)
             .unwrap_or_else(|| {
-                let list = crate::modules::git::tabs::projects::godot_projects();
+                let list = crate::modules::git::tabs::projects::any_godot_games();
                 let now = ui.input(|i| i.time);
                 ui.data_mut(|d| d.insert_temp(id, (now, list.clone())));
                 list

@@ -124,9 +124,13 @@ pub fn too_old(said: &str) -> Option<String> {
     })
 }
 
+pub fn installed_dir() -> Option<PathBuf> {
+    crate::shell::data_dir(cfg!(test)).map(|d| d.join("blender"))
+}
+
 pub fn script(name: &str) -> Option<PathBuf> {
     let beside = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("blender")));
-    let installed = crate::shell::data_dir(false).map(|d| d.join("blender"));
+    let installed = installed_dir();
     let source = cfg!(debug_assertions).then(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/blender"));
     [installed, beside, source].into_iter().flatten().map(|d| d.join(name)).find(|p| p.is_file())
 }

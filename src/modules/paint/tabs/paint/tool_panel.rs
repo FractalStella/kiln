@@ -103,6 +103,7 @@ impl Paint {
             percent_of(ui, b, "stabilize", "Steady", "Smooths out a shaky hand", 0.0..=95.0);
             pressure(ui, b, "size_dyn", "Pressure changes size", crate::gfx::brush::kiln::PRESSURE_SIZE_MIN);
             pressure(ui, b, "opacity_dyn", "Pressure changes strength", crate::gfx::brush::kiln::PRESSURE_OPACITY_MIN);
+            pressure(ui, b, "flow_dyn", "Pressure changes flow", crate::gfx::brush::kiln::PRESSURE_FLOW_MIN);
             if t == Tool::Brush
                 && crate::theme::icon_text_button(
                     ui,

@@ -204,7 +204,7 @@ pub fn entry(file: &Path, name: &str) -> Option<std::sync::Arc<serde_json::Value
         return known.2;
     }
     let made =
-        crate::project::read_zip(file).ok().and_then(|z| z.get(name).and_then(|b| serde_json::from_slice(b).ok())).map(std::sync::Arc::new);
+        crate::project::load_doc(file).ok().and_then(|z| z.get(name).and_then(|b| serde_json::from_slice(b).ok())).map(std::sync::Arc::new);
     if let Ok(mut cache) = READ.lock() {
         cache.get_or_insert_with(Default::default).insert(file.to_path_buf(), (stamp.0, stamp.1, made.clone()));
     }

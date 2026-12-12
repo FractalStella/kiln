@@ -1,12 +1,16 @@
 use super::*;
 fn pack(path: &Path, files: &[&str]) {
+    let with: Vec<(&str, &[u8])> = files.iter().map(|name| (*name, &b"x"[..])).collect();
+    pack_with(path, &with);
+}
+fn pack_with(path: &Path, files: &[(&str, &[u8])]) {
     let mut builder = tar::Builder::new(flate2::write::GzEncoder::new(std::fs::File::create(path).unwrap(), flate2::Compression::fast()));
-    for name in files {
+    for (name, data) in files {
         let mut header = tar::Header::new_gnu();
-        header.set_size(1);
+        header.set_size(data.len() as u64);
         header.set_mode(0o755);
         header.set_cksum();
-        builder.append_data(&mut header, name, &b"x"[..]).unwrap();
+        builder.append_data(&mut header, name, *data).unwrap();
     }
     builder.into_inner().unwrap().finish().unwrap();
 }
@@ -41,10 +45,16 @@ fn a_pack_installs_removes_and_wrong_files_change_nothing() {
     assert!(install_pack(&setup, &d.join("wrong.tar.gz")).is_err());
     assert!(!setup.engine_dir().exists() && !setup.root.join("pack.new").exists());
     let program = format!("engine/{}", crate::csharp::ENGINE_BINARY);
-    pack(&d.join("good.tar.gz"), &[program.as_str(), "engine/GodotSharp/Api/a.dll", "nupkgs/Godot.NET.Sdk.4.7.0.nupkg"]);
+    let files = [program.as_str(), "engine/GodotSharp/Api/a.dll", "nupkgs/Godot.NET.Sdk.4.7.0.nupkg"];
+    pack(&d.join("unstamped.tar.gz"), &files);
+    install_pack(&setup, &d.join("unstamped.tar.gz")).unwrap();
+    assert!(!setup.parts()[2].1 || env!("KILN_ENGINE_PATCHES").is_empty(), "an engine without this Kiln's patches id is refused");
+    let mut with: Vec<(&str, &[u8])> = files.iter().map(|name| (*name, &b"x"[..])).collect();
+    with.push(("engine/kiln-patches.txt", env!("KILN_ENGINE_PATCHES").as_bytes()));
+    pack_with(&d.join("good.tar.gz"), &with);
     install_pack(&setup, &d.join("good.tar.gz")).unwrap();
     let have = setup.parts();
-    assert!(have[2].1 && have[3].1 && !have[0].1 && !setup.ready());
+    assert!(have[2].1 && have[3].1 && !have[0].1 && !setup.ready(), "{have:?}");
     remove(&setup).unwrap();
     assert!(!setup.root.exists() && d.join("good.tar.gz").exists());
     let _ = std::fs::remove_dir_all(d);

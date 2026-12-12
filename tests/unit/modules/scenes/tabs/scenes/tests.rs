@@ -13,8 +13,7 @@ fn export_without_rigs_is_a_project() {
     }
     let f = s.godot_files("").unwrap();
     let names: Vec<&str> = f.iter().map(|x| x.0.as_str()).collect();
-    for n in
-        ["project.godot", "menu.tscn", "scenes.tres", "addons/kiln_scenes/kiln_scene_player.gd", "addons/kiln_scenes/kiln_scene_book.gd"]
+    for n in ["game.kgame", "menu.tscn", "scenes.tres", "addons/kiln_scenes/kiln_scene_player.gd", "addons/kiln_scenes/kiln_scene_book.gd"]
     {
         assert!(names.contains(&n), "{n}");
     }
@@ -43,7 +42,7 @@ fn export_without_rigs_is_a_project() {
         }
     }
     let sub = s.godot_files("kiln_scenes").unwrap();
-    assert!(!sub.iter().any(|x| x.0 == "project.godot"));
+    assert!(!sub.iter().any(|x| x.0 == "game.kgame"));
     assert!(sub.iter().any(|x| x.0 == "kiln_scenes/scenes.tres") && sub.iter().any(|x| x.0 == "addons/kiln_scenes/kiln_scene_menu.gd"));
     let menu = String::from_utf8(sub.iter().find(|x| x.0 == "kiln_scenes/menu.tscn").unwrap().1.clone()).unwrap();
     assert!(menu.contains("path=\"res://kiln_scenes/scenes.tres\""));

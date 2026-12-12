@@ -126,7 +126,7 @@ pub(super) fn report_for(project: &Path, folder: &str) -> Report {
 }
 
 pub(super) fn enabled_types(project: &Path) -> Vec<CustomType> {
-    let text: String = std::fs::read_to_string(project.join("project.godot")).unwrap_or_default();
+    let text: String = std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
     pcfg::get(&text, "editor_plugins/enabled")
         .map(|v| pcfg::psa_parse(&v))
         .unwrap_or_default()

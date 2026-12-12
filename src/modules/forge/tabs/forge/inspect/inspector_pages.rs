@@ -52,13 +52,26 @@ pub(super) fn stops(sections: &[Section]) -> Vec<Stop> {
     out
 }
 
-pub(super) fn main_rows<'a>(sections: &[Section<'a>], pins: &[String]) -> (Vec<&'a PropItem>, Vec<&'a PropItem>, Vec<&'a PropItem>) {
+/// `held`: the names listed under You Changed last time, kept while the mouse is down so a row being dragged does not jump (QA-0110).
+pub(super) fn main_rows<'a>(
+    sections: &[Section<'a>],
+    pins: &[String],
+    held: Option<&[String]>,
+) -> (Vec<&'a PropItem>, Vec<&'a PropItem>, Vec<&'a PropItem>) {
     let all: Vec<&'a PropItem> = sections.iter().flat_map(|s| s.2.iter().flat_map(|g| g.1.iter().copied())).collect();
-    let changed: Vec<&PropItem> = all.iter().copied().filter(|p| p.r).collect();
-    let pinned: Vec<&PropItem> = pins.iter().filter_map(|n| all.iter().copied().find(|p| &p.n == n && !p.r)).collect();
+    let changed: Vec<&PropItem> = match held {
+        Some(names) => all.iter().copied().filter(|p| names.contains(&p.n)).collect(),
+        None => all.iter().copied().filter(|p| p.r).collect(),
+    };
+    let listed = |p: &PropItem| changed.iter().any(|c| c.n == p.n);
+    let pinned: Vec<&PropItem> = pins.iter().filter_map(|n| all.iter().copied().find(|p| &p.n == n && !listed(p))).collect();
     let everyday: Vec<&PropItem> =
-        EVERYDAY.iter().filter_map(|n| all.iter().copied().find(|p| p.n == *n && !p.r && !pins.contains(&p.n))).collect();
+        EVERYDAY.iter().filter_map(|n| all.iter().copied().find(|p| p.n == *n && !listed(p) && !pins.contains(&p.n))).collect();
     (changed, pinned, everyday)
+}
+
+pub(super) fn main_salt(salt: &str, group: &str) -> String {
+    format!("{salt} main {group}")
 }
 
 fn pins_file() -> Option<PathBuf> {
@@ -273,16 +286,22 @@ impl Engine {
                                     continue;
                                 }
                                 self.special_cards(ui, acts);
-                                let (changed, pinned, everyday) = main_rows(sections, pins);
+                                let held_id = egui::Id::unique(("insp_changed_held", &self.sel, &self.sub));
+                                let pressing = ui.input(|i| i.pointer.any_down()) || ui.ctx().dragged_id().is_some();
+                                let held: Option<Vec<String>> = if pressing { ui.data(|d| d.get_temp(held_id)) } else { None };
+                                let (changed, pinned, everyday) = main_rows(sections, pins, held.as_deref());
+                                let names: Vec<String> = changed.iter().map(|p| p.n.clone()).collect();
+                                ui.data_mut(|d| d.insert_temp(held_id, names));
                                 for (title, list, open) in
-                                    [("You Changed", changed, true), ("Pinned", pinned, true), ("Common", everyday, true)]
+                                    [("You changed", changed, true), ("Pinned", pinned, true), ("Common", everyday, true)]
                                 {
                                     if list.is_empty() {
                                         continue;
                                     }
                                     let id = egui::Id::unique(("main_group", title));
                                     if group_head(ui, id, title, open) {
-                                        ui.indent(id, |ui| self.rows(ui, &list, salt, want, pk, acts));
+                                        let salt = main_salt(salt, title);
+                                        ui.indent(id, |ui| self.rows(ui, &list, &salt, want, pk, acts));
                                     }
                                 }
                                 ui.add_space(8.0);

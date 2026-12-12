@@ -45,7 +45,7 @@ fn disabled_plugins_are_left_out_of_the_export() {
     std::fs::create_dir_all(d.join("addons/mine")).unwrap();
     std::fs::write(d.join("addons/mine/kiln_plugin.json"), r#"{"id":"mine","name":"Mine","autoload":{"Mine":"mine.gd"}}"#).unwrap();
     std::fs::write(d.join("addons/mine/mine.gd"), "extends Node\n").unwrap();
-    std::fs::write(d.join("project.godot"), "config_version=5\n").unwrap();
+    std::fs::write(d.join("game.kgame"), "config_version=5\n").unwrap();
     std::fs::write(d.join("export_presets.cfg"), "[preset.0]\nexclude_filter=\"\"\n").unwrap();
     apply(&d).unwrap();
     assert!(std::fs::read_to_string(d.join("export_presets.cfg")).unwrap().contains("addons/mine/*"));
@@ -59,7 +59,7 @@ fn disabled_plugins_are_left_out_of_the_export() {
 #[test]
 fn a_new_project_exports_almost_nothing() {
     let d = project("blank");
-    std::fs::write(d.join("project.godot"), "config_version=5\n[application]\nconfig/name=\"x\"\n").unwrap();
+    std::fs::write(d.join("game.kgame"), "config_version=5\n[application]\nconfig/name=\"x\"\n").unwrap();
     std::fs::create_dir_all(d.join("scenes")).unwrap();
     std::fs::write(d.join("scenes/main.tscn"), "[gd_scene format=3]\n[node name=\"Main\" type=\"Node2D\"]\n").unwrap();
     std::fs::create_dir_all(d.join("kiln")).unwrap();

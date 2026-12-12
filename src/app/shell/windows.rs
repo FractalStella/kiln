@@ -70,7 +70,7 @@ impl Shell {
                     ui.label(format!("Kiln found work that was not saved when it last closed{age}."));
                     let known = egui::Id::unique(("recover_project", &a));
                     let from: Option<String> = ui.data(|d| d.get_temp::<Option<String>>(known)).unwrap_or_else(|| {
-                        let found = project::read_zip(&a)
+                        let found = project::load_doc(&a)
                             .ok()
                             .and_then(|all| self.autosaved_in(&all))
                             .and_then(|f| self.project_name(f.as_deref()));

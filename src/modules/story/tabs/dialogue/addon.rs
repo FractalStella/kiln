@@ -7,7 +7,7 @@ pub fn build_files(d: &Dialogue, name: &str, image_png: &dyn Fn(u32) -> Option<V
         ["dialogue", "narration"].iter().filter_map(|id| crate::project::packages::package(id)).flat_map(|p| p.game_files("")).collect();
     let png: HashMap<u32, Vec<u8>> =
         d.characters.iter().flat_map(|c| c.portraits.iter()).filter_map(|p| p.tex).filter_map(|t| image_png(t).map(|b| (t, b))).collect();
-    files.push((format!("dialogue/{name}.kdlg"), json_pretty1(&to_kdlg(d, name, &|t| png.contains_key(&t))).into_bytes()));
+    files.push((format!("dialogue/{name}.kdlg"), kdlg_text(&to_kdlg(d, name, &|t| png.contains_key(&t))).into_bytes()));
     for c in &d.characters {
         for p in &c.portraits {
             if let Some(b) = p.tex.and_then(|t| png.get(&t)) {

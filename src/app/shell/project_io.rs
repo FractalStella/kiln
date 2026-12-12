@@ -63,7 +63,7 @@ impl Shell {
     }
 
     pub(super) fn recover_all(&mut self, p: &Path, ctx: &egui::Context) -> bool {
-        let all = match project::read_zip(p) {
+        let all = match project::load_doc(p) {
             Ok(a) => a,
             Err(e) => {
                 notify(Level::Error, format!("Could not read the autosave: {e}"));
@@ -432,6 +432,22 @@ impl Shell {
         }
     }
 
+    /// File > Save as single file: saves, then writes a self-contained copy where the person picks.
+    pub(super) fn save_single_copy(&mut self, ctx: &egui::Context) {
+        let Some(from) = self.project_path.clone() else { return };
+        if !self.save_project(ctx, false) {
+            return;
+        }
+        let name = from.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        crate::ui::files::save(
+            move || crate::ui::files::Dialog::new().outside_projects().set_title("Save as single file").set_file_name(name),
+            move |to| {
+                crate::project::pack::export_single(&from, to)?;
+                Ok(format!("Saved a single-file copy at {}", to.display()))
+            },
+        );
+    }
+
     pub(super) fn save_to(&mut self, path: PathBuf) -> bool {
         let t = Instant::now();
         let (mut entries, texs) = self.collect_entries();
@@ -443,7 +459,6 @@ impl Shell {
             );
             return false;
         }
-        entries.push(("kiln.json".into(), serde_json::to_vec(&serde_json::json!({"version": crate::update::VERSION})).unwrap_or_default()));
         if let (Some(known), Some(now)) = (self.live_seen.get(&path).copied(), file_time(&path))
             && known != now
         {
@@ -481,7 +496,7 @@ impl Shell {
             }
         }
         project::keep_backup(&path);
-        match project::write_zip(&path, &entries) {
+        match project::save_doc(&path, &entries) {
             Ok(_) => {
                 if let Some(t) = file_time(&path) {
                     self.live_seen.insert(path.clone(), t);
@@ -533,24 +548,20 @@ impl Shell {
 
     pub(super) fn open_project(&mut self, p: &Path, reset: bool) -> bool {
         let t = Instant::now();
-        let mut all = match project::read_zip(p) {
-            Ok(a) => a,
+        let _ = project::take_damage();
+        let (mut all, version) = match project::pack::load(p) {
+            Ok(l) => (l.entries, l.version),
             Err(e) => {
                 notify(Level::Error, format!("Could not open {}: {e}", p.display()));
                 return false;
             }
         };
-        let _ = project::take_damage();
         for (k, b) in &all {
             if k.ends_with(".json") && serde_json::from_slice::<serde::de::IgnoredAny>(b).is_err() {
                 project::note_damage(k.clone());
             }
         }
-        if let Some(v) = all
-            .get("kiln.json")
-            .and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok())
-            .and_then(|v| v["version"].as_str().map(String::from))
-        {
+        if let Some(v) = version {
             if crate::update::newer(&v, crate::update::VERSION) {
                 notify(
                     Level::Warn,
@@ -593,13 +604,14 @@ impl Shell {
         }
         let damage = project::take_damage();
         if !damage.is_empty() {
-            notify(
+            // What was lost, one line each, under the short notice.
+            crate::modules::notify_detail(
                 Level::Error,
-                crate::pl(format!(
-                    "{} is damaged: {} node(s) could not be read and were left out. To keep the original safe, Save will ask for a new file name",
+                format!(
+                    "{} is damaged: some of it could not be read. To keep the original safe, Save will ask for a new file name",
                     p.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()),
-                    damage.len()
-                )),
+                ),
+                Some(damage.join("\n")),
             );
             self.project_path = None;
             if let Some(m) = self.module {

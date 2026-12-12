@@ -47,7 +47,7 @@ pub(super) fn users_of(files: &[(PathBuf, usize, bool)], target: &Path, resource
         if !path
             .extension()
             .and_then(|e| e.to_str())
-            .is_some_and(|e| matches!(e, "tscn" | "tres" | "gd" | "cs" | "kn" | "gdshader" | "godot"))
+            .is_some_and(|e| matches!(e, "tscn" | "tres" | "gd" | "cs" | "kn" | "gdshader" | "kgame"))
         {
             continue;
         }
@@ -56,7 +56,7 @@ pub(super) fn users_of(files: &[(PathBuf, usize, bool)], target: &Path, resource
         }
         let Ok(text) = std::fs::read_to_string(path) else { continue };
         if text.contains(&format!("\"{resource}\"")) || text.contains(&format!("'{resource}'")) {
-            let name = if path.extension().is_some_and(|e| e == "godot") {
+            let name = if path.extension().is_some_and(|e| e == "kgame") {
                 "the game settings".to_string()
             } else {
                 path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()

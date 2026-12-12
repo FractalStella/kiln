@@ -17,6 +17,8 @@ pub struct Soft {
     pub steady: f32,
     pub pressure_size: bool,
     pub pressure_opacity: bool,
+    /// Pressure thins the paint each stamp lays down: light pressure mixes and builds up, firm pressure covers.
+    pub pressure_flow: bool,
     /// The tip's width across its angle as a part of its size: 1 is round, lower is a flat, calligraphy tip.
     pub roundness: f32,
     /// The flat tip's angle in degrees.
@@ -37,6 +39,7 @@ const ROUND: Soft = Soft {
     steady: 0.3,
     pressure_size: true,
     pressure_opacity: false,
+    pressure_flow: false,
     roundness: 1.0,
     angle: 45.0,
 };
@@ -44,6 +47,7 @@ const ROUND: Soft = Soft {
 /// How far pressure shrinks the size and the strength, as Paint always did (0.2 + 0.8 × pressure, and 0.15 + 0.85).
 pub const PRESSURE_SIZE_MIN: f32 = 0.2;
 pub const PRESSURE_OPACITY_MIN: f32 = 0.15;
+pub const PRESSURE_FLOW_MIN: f32 = 0.15;
 
 /// A 0..1 fraction as a percent, rounded to 0.01 so 0.3 reads back as exactly 30, not 30.000002.
 fn pct(f: f32) -> f32 {
@@ -67,6 +71,7 @@ impl Soft {
         let press = |on: bool, min: f32| Dyn { src: if on { PRESS } else { 0 }, min, curve: 1.0, ..Dyn::default() };
         v.d.insert("size_dyn".into(), press(self.pressure_size, PRESSURE_SIZE_MIN));
         v.d.insert("opacity_dyn".into(), press(self.pressure_opacity, PRESSURE_OPACITY_MIN));
+        v.d.insert("flow_dyn".into(), press(self.pressure_flow, PRESSURE_FLOW_MIN));
         b
     }
 }
@@ -109,7 +114,7 @@ const PRESETS: [Preset; 12] = [
         "Paint brush",
         "Round brush with a gentle edge",
         "Paint",
-        Soft { size: 28.0, hardness: 0.7, flow: 0.6, steady: 0.2, pressure_opacity: true, ..ROUND },
+        Soft { size: 28.0, hardness: 0.7, flow: 0.6, steady: 0.2, pressure_flow: true, ..ROUND },
     ),
     preset(
         "Soft round",

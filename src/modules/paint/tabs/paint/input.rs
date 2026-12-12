@@ -238,26 +238,12 @@ impl Paint {
                 egui::CursorIcon::Crosshair
             });
         }
-        d.stack.same_size(d.buf.w, d.buf.h);
-        if d.stack.simple() {
-            if d.view.take().is_some() {
-                d.buf.dirty = Some(d.buf.full());
-            }
-            d.gpu.sync(&self.gpu.device, &self.gpu.queue, &mut d.buf);
-        } else {
-            let fresh = d.view.as_ref().is_none_or(|v| (v.w, v.h) != (d.buf.w, d.buf.h));
-            if fresh {
-                d.view = Some(PixBuf::new(d.buf.w, d.buf.h, vec![0; d.buf.px.len()]));
-                d.buf.dirty = Some(d.buf.full());
-            }
+        if d.refresh_view() {
             if let Some(view) = &mut d.view {
-                if let Some(area) = d.buf.dirty.take() {
-                    d.buf.resized = false;
-                    d.stack.compose_into(&d.buf, &mut view.px, area);
-                    view.mark(area);
-                }
                 d.gpu.sync(&self.gpu.device, &self.gpu.queue, view);
             }
+        } else {
+            d.gpu.sync(&self.gpu.device, &self.gpu.queue, &mut d.buf);
         }
         let ppp = ctx.pixels_per_point();
         let o = rect.min + self.pan;

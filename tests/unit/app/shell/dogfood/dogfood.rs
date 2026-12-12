@@ -289,12 +289,11 @@ impl Rig {
 fn ext(module: &str) -> &'static str {
     suite::module(module).map_or("kdoc", |m| m.ext)
 }
-fn doc(root: &Path, module: &str, name: &str, mut e: E) -> PathBuf {
+fn doc(root: &Path, module: &str, name: &str, e: E) -> PathBuf {
     let dir = root.join("kiln");
     std::fs::create_dir_all(&dir).unwrap();
-    e.insert(0, ("manifest.json".into(), project::manifest()));
     let p = dir.join(format!("{name}.{}", ext(module)));
-    project::write_zip(&p, &e).unwrap();
+    project::save_doc(&p, &e).unwrap();
     p
 }
 fn put(root: &Path, rel: &str, b: &[u8]) {
@@ -549,7 +548,7 @@ fn dogfood_keeper() {
         assert!(walk_files(&dest).iter().any(|f| f.ends_with(".wav")), "no sounds were sent to the game");
     }
     {
-        let pf = root.join("project.godot");
+        let pf = root.join("game.kgame");
         let t = std::fs::read_to_string(&pf).unwrap_or_default();
         if !t.contains("default_texture_filter") {
             std::fs::write(&pf, format!("{}\n[rendering]\n\n2d/snap/snap_2d_transforms_to_pixel=true\n2d/snap/snap_2d_vertices_to_pixel=true\ntextures/canvas_textures/default_texture_filter=0\n", t.trim_end())).unwrap();
@@ -876,9 +875,8 @@ fn dogfood_planning_modules() {
             let m = suite::MODULES.iter().find(|m| m.tabs.contains(&tab)).map_or(tab, |m| m.id);
             let dir = root.join("kiln/samples");
             std::fs::create_dir_all(&dir).unwrap();
-            let mut e = saved;
-            e.insert(0, ("manifest.json".into(), project::manifest()));
-            project::write_zip(&dir.join(format!("{tab}.{}", ext(m))), &e).unwrap();
+            let e = saved;
+            project::save_doc(&dir.join(format!("{tab}.{}", ext(m))), &e).unwrap();
         }
     }
     println!("{}", report.join("\n"));
@@ -1560,6 +1558,17 @@ fn screenshot_every_module() {
             });
         }
     }
+    // The colour wheel with each shape inside the ring (QA-0128).
+    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "colour_wheel")) {
+        use crate::theme::colour_wheel::{self, Shape};
+        for (name, shape) in [("colour_wheel_square", Shape::Square), ("colour_wheel_triangle", Shape::Triangle)] {
+            shoot_png_of(&mut r, w, h, &dir, name, |_, ui| {
+                ui.painter().rect_filled(ui.max_rect(), 0.0, theme::SURFACE);
+                let mut hsv = [0.6, 0.7, 0.8];
+                let _ = colour_wheel::wheel(ui, &mut hsv, shape, 220.0);
+            });
+        }
+    }
     // Paint's gradient presets and preview strip on their own, one shot per preset.
     if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "paint_gradient")) {
         use crate::modules::paint::tabs::paint::gradient::{self, Fade};
@@ -1808,7 +1817,7 @@ fn reopening_and_recovering_stay_inside_the_project() {
     entries.extend(encode_shared(textures));
     assert!(entries.iter().any(|e| e.0.starts_with(&format!("copy/{kept}/paint/"))), "a second copy is autosaved under its own name");
     let crash = root.join("crash.kiln");
-    crate::project::write_zip(&crash, &entries).unwrap();
+    crate::project::save_doc(&crash, &entries).unwrap();
     r.app.request(Act::Project(Some(two.clone())), &ctx);
     assert!(r.app.recover_all(&crash, &ctx));
     assert_eq!(r.app.ws.current.as_ref(), Some(&one), "recovered work goes back to the project it came from");

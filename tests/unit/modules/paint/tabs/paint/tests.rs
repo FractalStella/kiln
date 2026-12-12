@@ -135,6 +135,51 @@ fn selections_move_without_new_holes_and_clear_from_every_tool() {
     press(&mut paint, &mut doc, egui::Modifiers::NONE, egui::Key::Escape);
     assert!(paint.sel.is_none(), "Esc deselects");
 }
+
+/// QA-0122: on a 4K canvas with layers, lifting the pen publishes the picture from the all-layers view the canvas
+/// already keeps (no full composite of every layer), and the unsaved check reads a revision instead of encoding
+/// the layers.
+#[cfg(feature = "m-engine")]
+#[test]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
+fn lifting_the_pen_on_a_4k_canvas_with_layers_stays_fast() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    let (w, h) = (3840, 2160);
+    let id = paint.add_tex(&mut cx, "4k", w, h, vec![255; (w * h * 4) as usize]);
+    let (mut stack, mut live) = layers::Stack::with_background(w, h, vec![255; (w * h * 4) as usize]);
+    stack.add(&mut live, None, None);
+    let mut doc = paint.doc_from(id, 1, stack, live);
+    assert!(doc.refresh_view(), "three layers draw through the view");
+    paint.docs.insert(id, doc);
+    let before = paint.revision();
+    let mut doc = paint.docs.remove(&id).unwrap();
+    paint.tool = Tool::Brush;
+    paint.opts.brush = soft::Soft { size: 40.0, steady: 0.0, ..soft::Soft::default() }.brush("test");
+    paint.set_color(1, [20, 60, 200]);
+    paint.begin_draw(&mut doc, 100, 100, 1, false, false);
+    paint.move_draw(&mut doc, 900, 400, false);
+    doc.refresh_view();
+    paint.move_draw(&mut doc, 1800, 1200, false);
+    paint.end_draw(&mut doc);
+    let t = std::time::Instant::now();
+    Paint::publish(&mut doc, &mut cx);
+    let publish = t.elapsed();
+    let t = std::time::Instant::now();
+    let full = doc.stack.flat(&doc.buf);
+    let compose = t.elapsed();
+    assert!(cx.shared.texture(id).unwrap().rgba.as_slice() == full.as_slice(), "the published picture is every layer");
+    assert!(publish * 3 < compose, "publishing took {publish:?}, a full composite {compose:?}");
+    paint.docs.insert(id, doc);
+    let t = std::time::Instant::now();
+    let after = paint.revision();
+    assert!(t.elapsed() < std::time::Duration::from_millis(20), "the revision took {:?}", t.elapsed());
+    assert_ne!(before, after, "a stroke changes the revision");
+    assert_eq!(after, paint.revision(), "nothing changed, same revision");
+}
+
 #[cfg(feature = "m-engine")]
 #[test]
 #[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]

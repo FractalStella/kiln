@@ -128,7 +128,7 @@ pub(super) fn install_paths(names: &[String]) -> Vec<(usize, PathBuf)> {
                 Some(top) if top != "addons" => &name[top.len() + 1..],
                 _ => name,
             };
-            if inner == "project.godot" {
+            if inner == crate::project::godot::GODOT_FILE || inner == crate::project::godot::GAME_FILE {
                 return None;
             }
             safe_relative(inner).map(|path| (index, path))
