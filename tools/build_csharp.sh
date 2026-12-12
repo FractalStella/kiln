@@ -5,8 +5,8 @@
 #   LLVM_MINGW               llvm-mingw for the Windows build (required)
 #   KILN_CSHARP_SRC          Godot 4.7-stable checkout for Linux (default ../kiln-godot-mono-src, cloned when missing)
 #   KILN_CSHARP_WINDOWS_SRC  the same for Windows (default ../kiln-godot-mono-windows-src, cloned when missing)
-#   KILN_CSHARP_TESTS=yes    only the Linux C# engine and its NuGet packages, no export templates and no Windows
-#                            (the beta workflow's C# engine test); LLVM_MINGW is then not needed
+#   KILN_CSHARP_TESTS=yes    only Linux: the C# engine, its NuGet packages and the release export template, no
+#                            Windows (the beta workflow's C# engine tests); LLVM_MINGW is then not needed
 # Needs scons (as tools/build_engine_linux.sh) and the .NET SDK (dotnet on PATH) for the assemblies.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -27,7 +27,7 @@ rm -rf "$NUPKGS"; mkdir -p "$NUPKGS"
 # one builds every platform into dist/templates for the plain templates, which this must not overwrite.
 templates() {
     local dir="$1"; shift
-    for t in template_release template_debug; do
+    for t in ${TEMPLATE_TARGETS:-template_release template_debug}; do
         (cd "$dir" && nice -n 19 "$SCONS" "$@" target="$t" module_mono_enabled=yes debug_symbols=no -j"$JOBS")
     done
 }
@@ -39,7 +39,9 @@ GODOT_SRC="$SRC" KILN_MONO=yes tools/build_engine.sh linuxbsd
 python3 "$SRC/modules/mono/build_scripts/build_assemblies.py" --godot-output-dir="$SRC/bin" \
     --push-nupkgs-local "$NUPKGS" --godot-platform=linuxbsd
 if [ "$TESTS" = yes ]; then
-    KILN_CSHARP_SRC="$SRC" KILN_CSHARP_NUPKGS="$NUPKGS" KILN_CSHARP_ENGINE_ONLY=yes tools/package_csharp.sh linux
+    # shellcheck disable=SC2086
+    TEMPLATE_TARGETS=template_release templates "$SRC" platform=linuxbsd ${SCONS_ARGS:-}
+    KILN_CSHARP_SRC="$SRC" KILN_CSHARP_NUPKGS="$NUPKGS" KILN_CSHARP_LINUX_ONLY=yes tools/package_csharp.sh linux
     rm -rf "$NUPKGS"
     exit 0
 fi

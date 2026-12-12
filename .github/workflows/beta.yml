@@ -358,16 +358,19 @@ jobs:
       - name: System libraries
         run: (sudo apt-get update -qq || echo "::warning::apt update had errors") && sudo apt-get install -y -qq $KILN_LIBS mesa-vulkan-drivers libegl1 libgl1-mesa-dri pulseaudio python3-pil
       # No sound card here: without a sound server the engine falls back to ALSA, prints "ERR_CANT_OPEN" errors, and
-      # the tests that check a game prints no engine errors fail. tools/test.sh links this server into each test.
+      # the tests that check a game prints no engine errors fail. Each test runs with its own HOME (tools/test.sh), so
+      # it has no PulseAudio cookie: the server takes clients without one, and PULSE_SERVER names its socket.
       - name: Sound server
         run: |
           set -euo pipefail
           run="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
           [ -d "$run" ] || { sudo mkdir -p "$run"; sudo chown "$(id -u):$(id -g)" "$run"; chmod 700 "$run"; }
-          echo "XDG_RUNTIME_DIR=$run" >> "$GITHUB_ENV"
-          XDG_RUNTIME_DIR="$run" pulseaudio --start --exit-idle-time=-1
-          XDG_RUNTIME_DIR="$run" pactl info | grep -E "Server Name|Default Sink"
-          [ -S "$run/pulse/native" ]
+          XDG_RUNTIME_DIR="$run" pulseaudio -D -n --exit-idle-time=-1 \
+            --load="module-null-sink sink_name=silent" --load="module-native-protocol-unix auth-anonymous=1"
+          for _ in 1 2 3 4 5 6 7 8 9 10; do [ -S "$run/pulse/native" ] && break; sleep 1; done
+          { echo "XDG_RUNTIME_DIR=$run"; echo "PULSE_SERVER=unix:$run/pulse/native"; } >> "$GITHUB_ENV"
+          # As a test sees it: another HOME, no cookie, no session bus.
+          env -i PATH="$PATH" HOME="$(mktemp -d)" PULSE_SERVER="unix:$run/pulse/native" pactl info | grep -E "Server Name|Default Sink"
       - name: Rust
         run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3

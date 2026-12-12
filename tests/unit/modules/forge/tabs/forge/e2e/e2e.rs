@@ -33,6 +33,11 @@ fn app_here() -> H<'static> {
             |ui, st: &mut App| {
                 let mut cx = TabCtx { gpu: &st.gpu, rs: &st.rs, shared: &mut st.shared, dt: 0.016 };
                 st.eng.ui(ui, &mut cx);
+                // eframe submits to the GPU queue after every frame; this harness draws nothing, so do it here. Without it
+                // wgpu keeps every texture upload and every dropped texture waiting, which on a machine without a GPU
+                // (lavapipe) can grow this process by tens of MB per play.
+                st.rs.queue.submit([]);
+                let _ = st.rs.device.poll(egui_wgpu::wgpu::PollType::Poll);
             },
             state,
         );
@@ -4310,18 +4315,7 @@ fn e2e_play_and_stop_many_times_leaves_no_engine_processes_behind() {
     let _ = new_game(&mut h, "2D project", "Cycles");
     station(&mut h, PLAY);
     wait_frames(&mut h, 2);
-    // Freed memory that glibc keeps for later is not a leak: hand it back before reading VmRSS. Without a GPU
-    // (GitHub's machines draw with lavapipe) every frame texture is ordinary memory of this process.
-    #[cfg(target_os = "linux")]
-    unsafe extern "C" {
-        fn malloc_trim(pad: usize) -> i32;
-    }
     let rss = || {
-        // SAFETY: glibc's malloc_trim only releases free heap memory; it takes no pointers.
-        #[cfg(target_os = "linux")]
-        unsafe {
-            malloc_trim(0)
-        };
         std::fs::read_to_string("/proc/self/status")
             .ok()
             .and_then(|t| {
