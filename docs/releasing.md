@@ -1,0 +1,67 @@
+# Releasing
+
+Betas are built by GitHub Actions on request; stable releases still come from `tools/release.sh` on Bliss until the
+stable workflow lands (docs/status/tasks.md).
+
+## A beta
+
+Only when the owner or a collaborator asks ("Build", "deploy a new beta version"). Never on a merge. Everything must be
+in `release` first.
+
+- **By hand**: GitHub, Actions, beta, Run workflow, Use workflow from `release`.
+- **From a Claude session** (cloud or local, with `gh`):
+  ```bash
+  gh api -X POST repos/FractalStella/kiln/actions/workflows/beta.yml/dispatches -f ref=release \
+    -f 'inputs[notes]=- Paint: soft brushes fill to the edge'
+  # notes is required; the rest is optional: engine auto|always|never, linux_only, dry_run
+  gh api -X POST repos/FractalStella/kiln/actions/workflows/beta.yml/dispatches -f ref=release \
+    -f 'inputs[engine]=always' -f 'inputs[linux_only]=false' -f "inputs[notes]=$(printf -- '- One\n- Two')"
+  # follow it
+  gh api 'repos/FractalStella/kiln/actions/workflows/beta.yml/runs?per_page=1' --jq '.workflow_runs[0] | {status, conclusion, html_url}'
+  ```
+
+What it does (.github/workflows/beta.yml):
+
+1. **Prepare**: version = `Cargo.toml`'s version + `-beta.N`, N one more than any beta of it on the site or in the tags. It
+   stops when that stable version already has its tag (bump `Cargo.toml` on release first). Notes = the `notes` input,
+   required for a real beta because Kiln's update window shows them: plain lines about what testers will see, no card
+   numbers. The previous beta is the commit `channels.json` records for the newest build (else its tag); engines are
+   rebuilt when `godot/patches` changed since then (`engine` overrides it).
+2. **In parallel**: Linux build, Windows cross build with llvm-mingw (as on Bliss), both engines when needed, and every test
+   (`tools/test.sh all`, engine tests 2 at a time, against this beta's engine or the newest one Kiln downloads).
+3. **Deploy** (environment `beta`): `tools/preview_deploy.sh` uploads to `downloads/preview/<version>/`, downloads each
+   file back from the site and checks its SHA256, then replaces `channels.json` and removes builds beyond the newest 8.
+   The website lists betas from `channels.json`, so it needs no rebuild.
+4. **Tag** `vX.Y.Z-beta.N` on GitHub.
+5. **Ember** (`tools/ember_notify.py`, never fails the run): asks her to announce it now (she also finds it within 5
+   minutes in `channels.json`), and comments "Shipped in Kiln X" on every QA card named in the commits and pull request
+   titles since the previous beta (skipped when the previous beta's commit is not known, so no card is told twice).
+
+A **dry run** (`dry_run`, or any pull request that changes the pipeline) does steps 1 and 2 only. A failure anywhere
+before step 3 publishes nothing. Times on GitHub's 4-core machines: about an hour, about two with the engines (estimates
+until measured).
+
+Fallback on Bliss: `tools/release.sh X.Y.Z-beta.N` (tools/release_preview.sh), same deploy script.
+
+## Secrets and setup (once, by the owner)
+
+Secrets live only in the `beta` environment, which only the `release` branch may use; pull requests, forks and other
+branches never see them.
+
+1. GitHub, Settings, Environments, New environment `beta`: Deployment branches, Selected branches, `release`.
+   Secrets:
+   - `SITE_SSH_KEY`: a new key made only for CI (`ssh-keygen -t ed25519 -N '' -C kiln-ci -f kiln-ci`), the private half.
+   - `SITE_SSH`: the ssh user and host, as in tools/release_preview.sh (`fractal@...`).
+   - `SITE_KNOWN_HOSTS`: the server's host key line, from `ssh-keyscan <the site's server>` checked against
+     `~/.ssh/known_hosts` on Bliss.
+   - `EMBER_TOKEN`: an Ember token named `kiln-ci`, scope write (docs/ember-cards.md, section 1).
+2. On the server, the public half goes into `~fractal/.ssh/authorized_keys` limited to rsync inside the site folder (no
+   shell, no other folders):
+   `restrict,command="rrsync /data/www/sites/kiln" ssh-ed25519 AAAA... kiln-ci` (rrsync ships with rsync 3.2.4 and later).
+3. GitHub, Settings, Actions, General: "Require approval for all external contributors" for fork pull requests.
+4. Push the beta tags that exist only on Bliss, so the next notes start at the right place:
+   `git push origin v0.32.0-beta.3 v0.32.0-beta.4 v0.32.0-beta.5 v0.32.0-beta.6` in `~/Projects/base/kiln-rs`.
+
+Rules beta.yml keeps: deploy only on Run workflow from `release` (never `pull_request_target`), every job has
+`contents: read` except the deploy job (`contents: write`, for the tag), actions are pinned by commit, inputs reach
+scripts through environment variables only.

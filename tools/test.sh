@@ -115,7 +115,10 @@ began=$SECONDS
 
 echo "building tests"
 if ! cargo test --profile quick --lib --no-run > "$LOGS/build.log" 2>&1; then grep -A12 '^error' "$LOGS/build.log"; exit 1; fi
-export TEST_BIN="$ROOT/$(grep -oE 'target/quick/deps/kiln_rs-[a-f0-9]+' "$LOGS/build.log" | tail -1)"
+# Ask cargo where the test binary is (newer cargo keeps build output outside target/quick/deps).
+export TEST_BIN="$(cargo test --profile quick --lib --no-run --message-format=json 2>/dev/null \
+  | grep -oE '"executable":"[^"]*kiln_rs-[a-f0-9]+(\.exe)?"' | tail -1 | cut -d'"' -f4)"
+[ -x "$TEST_BIN" ] || { echo "no test binary found (cargo test --no-run --message-format=json)"; exit 1; }
 echo "built in $((SECONDS - began))s"
 
 # A test name matches when it contains one filter (as cargo does) and no skip.

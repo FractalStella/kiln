@@ -216,7 +216,8 @@ impl Stroke {
         let (app, b) = (self.app, &self.brush);
         let edges = engine::has_edges(app, b, done);
         let (cw, ch) = c.size();
-        let pad = if edges { (b.num(app, "wc_range").max(b.num(app, "size") * 0.18) + b.num(app, "wc_blur")).ceil() as i32 * 2 + 2 } else { 0 };
+        let pad =
+            if edges { (b.num(app, "wc_range").max(b.num(app, "size") * 0.18) + b.num(app, "wc_blur")).ceil() as i32 * 2 + 2 } else { 0 };
         let window = |p: i32| ((r.0 - p).max(0), (r.1 - p).max(0), (r.2 + p).min(cw - 1), (r.3 + p).min(ch - 1));
         let (x0, y0, x1, y1) = window(pad * 2);
         let (wx0, wy0, wx1, wy1) = window(pad);
@@ -291,7 +292,8 @@ pub fn needs_length(app: u8, b: &Brush) -> bool {
     let taper = matches!(app, CSP | PC | KILN) && (b.num(app, "taper_start") > 0.0 || b.num(app, "taper_end") > 0.0);
     let charge = (app == PC && (b.num(app, "pc_charge") < 100.0 || b.num(app, "pc_falloff") > 0.0))
         || (matches!(app, PS | KILN) && b.on(app, "mix_on") && b.num(app, "paint_amount") < 100.0);
-    let pick = (matches!(app, CSP | PS | KILN) && b.on(app, "mix_on")) || (app == PC && (b.num(app, "pc_pull") > 0.0 || b.num(app, "pc_dilution") > 0.0));
+    let pick = (matches!(app, CSP | PS | KILN) && b.on(app, "mix_on"))
+        || (app == PC && (b.num(app, "pc_pull") > 0.0 || b.num(app, "pc_dilution") > 0.0));
     taper || charge || pick
 }
 
