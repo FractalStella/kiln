@@ -200,11 +200,9 @@ impl PhotoTab {
         }
         let flat = self.doc.flat();
         let (w, h) = (flat.width() as usize, flat.height() as usize);
-        match arboard::Clipboard::new()
-            .and_then(|mut c| c.set_image(arboard::ImageData { width: w, height: h, bytes: flat.into_raw().into() }))
-        {
+        match crate::platform::clipboard::copy_image(w, h, flat.into_raw()) {
             Ok(()) => notify(Level::Success, "Copied the picture"),
-            Err(e) => notify(Level::Warn, format!("Could not copy: {e}")),
+            Err(e) => notify(Level::Warn, format!("Could not copy: {e:#}")),
         }
     }
     fn encoded(&self, ext: &str) -> anyhow::Result<Vec<u8>> {
