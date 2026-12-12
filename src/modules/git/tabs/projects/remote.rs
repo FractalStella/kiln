@@ -241,6 +241,8 @@ pub fn open_with(editor: &str, path: &Path) -> anyhow::Result<()> {
         .map_err(|e| anyhow::anyhow!("Could not start {prog}: {e}"))
 }
 
+// An outside terminal on purpose: Kiln's own terminal (ui::code::terminal) lives inside the Code module's IDE, and the
+// Git tracker only needs a shell in the project folder for the git commands it has no button for.
 pub fn open_shell(dir: &Path) -> anyhow::Result<()> {
     use std::process::Command;
     #[cfg(windows)]

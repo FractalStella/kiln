@@ -589,13 +589,11 @@ impl Tab for Projects {
                     }
                     ui.separator();
                     crate::theme::enabled_group(ui, cur_git, "Pick a git project first", |ui| {
-                        if crate::theme::btn(ui, "Merge and conflicts…").clicked() {
-                            want_tools = Some(tools::TTab::Merge);
-                            ui.close();
-                        }
-                        if crate::theme::btn(ui, "Project setup…").on_hover_text("Editor, .gitignore, licence, steamcmd").clicked() {
-                            want_tools = Some(tools::TTab::Setup);
-                            ui.close();
+                        for (tab, name, tip) in tools::PAGES {
+                            if crate::theme::btn(ui, &format!("{name}…")).on_hover_text(tip).clicked() {
+                                want_tools = Some(tab);
+                                ui.close();
+                            }
                         }
                         if crate::theme::btn(ui, "Open in terminal")
                             .on_hover_text("A shell in the project folder, for any other git command")
@@ -762,9 +760,7 @@ impl Tab for Projects {
                 ui.centered_and_justified(|ui| {
                     ui.label(egui::RichText::new("Scanning…").color(theme::TEXT_MUTED));
                 });
-            } else if theme::empty_state(ui, r, "No projects found", "Clone one or change the folder in the menu.", &["New project"])
-                .is_some()
-            {
+            } else if theme::empty_state(ui, r, "No projects found", "Clone one or make a new project.", &["New project"]).is_some() {
                 self.new = Some(NewForm { name: String::new(), template: 0 });
             }
             self.windows(ui);
@@ -1084,14 +1080,16 @@ impl Tab for Projects {
                         ui.horizontal(|ui| {
                             ui.label("itch.io target");
                             ui.add(egui::TextEdit::singleline(&mut pc.itch).hint_text("user/game").desired_width(200.0));
+                            if theme::quiet_button(ui, "Set itch.io API key…", "The key butler uploads with, kept on this computer only")
+                                .clicked()
+                            {
+                                acts.push(Act::Key);
+                            }
                             ui.label(
                                 egui::RichText::new("butler downloads itself on first push")
                                     .color(theme::TEXT_MUTED)
                                     .size(crate::theme::text::SMALL),
                             );
-                            if crate::theme::btn(ui, "itch.io API key…").clicked() {
-                                acts.push(Act::Key);
-                            }
                         });
                         ui.add_space(10.0);
                         theme::section(ui, "Steam");
@@ -1276,7 +1274,8 @@ impl Projects {
         let ctx = ui.ctx().clone();
         if let Some(p) = self.current().cloned() {
             if self.tools.open {
-                if self.tools.show(&ctx, &p.path, &p.branch, &mut self.cfg) {
+                let slug = net::github_slug(&p.remote);
+                if self.tools.show(&ctx, &p.path, &p.branch, slug.as_deref(), &mut self.cfg) {
                     self.refresh_selected();
                 }
             }
