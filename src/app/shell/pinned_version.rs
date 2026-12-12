@@ -344,7 +344,7 @@ impl Shell {
                 }
                 ui.add_space(theme::SPACE_S);
                 ui.horizontal(|ui| {
-                    theme::enabled_group(ui, !busy && !fetching, "Wait for the backup or download to finish", |ui| {
+                    theme::enabled_group(ui, !busy && !fetching, "Wait for the running step to finish", |ui| {
                         let without = if older { "Update without a backup" } else { "Use it here without a backup" };
                         keep |= link(ui, "warning", theme::WARNING, without)
                             .on_hover_text(format!("Faster, but there is no going back to {pinned}"))
