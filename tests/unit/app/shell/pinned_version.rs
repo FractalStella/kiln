@@ -16,7 +16,11 @@ fn only_a_project_saved_by_another_breaking_line_asks_first() {
     assert!(asks_first(&made_with(&newer_patch)), "a newer patch asks: this Kiln may drop what it added");
     if now.patch > 0 {
         let older_patch = format!("{}.{}.{}", now.major, now.minor, now.patch - 1);
-        assert_eq!(asks_first(&made_with(&older_patch)), crate::update::is_preview(crate::update::VERSION), "an older patch asks only a beta");
+        assert_eq!(
+            asks_first(&made_with(&older_patch)),
+            crate::update::is_preview(crate::update::VERSION),
+            "an older patch asks only a beta"
+        );
     }
     assert!(asks_first(&made_with(&format!("{}.{}.{}-beta.999", now.major, now.minor, now.patch))), "another beta asks");
     assert!(!asks_first(&made_with("")));
