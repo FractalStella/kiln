@@ -12,7 +12,7 @@ const TINT_SWATCH: f32 = 12.0;
 
 /// Layer colour on or off (QA-0081): a swatch of the layer's colour, lit like `theme::icon_toggle` while on.
 fn tint_toggle(ui: &mut egui::Ui, on: &mut bool, tint: [u8; 3]) -> egui::Response {
-    let tip = "Layer colour: show this layer in one colour, dark lines in the colour and light parts white (the pixels stay)";
+    let tip = "Show this layer in one colour";
     let (rect, mut resp) = ui.allocate_exact_size(egui::vec2(TINT_BUTTON, TINT_BUTTON), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), *on, tip));
     if resp.clicked() {

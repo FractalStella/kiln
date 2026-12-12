@@ -89,8 +89,8 @@ impl Paint {
             percent_of(ui, b, "opacity", "Opacity", "The darkest one stroke can get (number keys)", 1.0..=100.0);
             percent_of(ui, b, "flow", "Flow", "How fast colour builds up", 1.0..=100.0);
             percent_of(ui, b, "stabilize", "Steady", "Smooths out a shaky hand", 0.0..=95.0);
+            crate::theme::section(ui, "Pen pressure");
             if t == Tool::Brush {
-                crate::theme::section(ui, "Pen pressure");
                 super::pressure_panel::rows(ui, b);
             } else {
                 super::pressure_panel::rows_for(ui, b, &["size_dyn", "opacity_dyn"]);
@@ -216,7 +216,7 @@ impl Paint {
             ui,
             &mut self.pen_pressure,
             "Pen pressure",
-            "Use the pen's force at all. Off, every brush draws as if pressed fully; each brush picks what pressure changes under Pen pressure",
+            "Use the pen's force. Off, every brush draws as if pressed fully",
         );
         if reset {
             self.reset_brush();
