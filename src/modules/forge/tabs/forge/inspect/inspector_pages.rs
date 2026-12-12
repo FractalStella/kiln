@@ -61,6 +61,10 @@ pub(super) fn main_rows<'a>(sections: &[Section<'a>], pins: &[String]) -> (Vec<&
     (changed, pinned, everyday)
 }
 
+pub(super) fn main_salt(salt: &str, group: &str) -> String {
+    format!("{salt} main {group}")
+}
+
 fn pins_file() -> Option<PathBuf> {
     crate::shell::data_dir(cfg!(test)).map(|d| d.join("inspector_pins.json"))
 }
@@ -282,7 +286,8 @@ impl Engine {
                                     }
                                     let id = egui::Id::unique(("main_group", title));
                                     if group_head(ui, id, title, open) {
-                                        ui.indent(id, |ui| self.rows(ui, &list, salt, want, pk, acts));
+                                        let salt = main_salt(salt, title);
+                                        ui.indent(id, |ui| self.rows(ui, &list, &salt, want, pk, acts));
                                     }
                                 }
                                 ui.add_space(8.0);

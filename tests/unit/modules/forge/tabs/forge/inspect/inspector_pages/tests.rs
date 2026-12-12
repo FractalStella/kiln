@@ -32,3 +32,30 @@ fn group_rows_lose_the_prefix_godot_strips() {
     assert_eq!(super::super::traits_card::group_prefix("Offset Transform", &["offset_transform_enabled"]), "offset_transform_");
     assert_eq!(super::super::traits_card::group_prefix("Gravity", &["gravity_space_override", "gravity"]), "gravity_");
 }
+
+#[test]
+fn a_changed_field_shown_twice_takes_each_key_once() {
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+    let item = PropItem { n: "text".into(), t: 4, r: true, ..Default::default() };
+    let copy = main_salt("props", "You Changed");
+    let mut h = Harness::builder().with_size(egui::vec2(400.0, 120.0)).with_accessibility_check(false).build_ui(move |ui| {
+        let project = std::path::PathBuf::new();
+        let pick = super::super::panels::Pk { files: &[], proj: &project, tree: None, sel: "." };
+        for salt in [copy.as_str(), "props"] {
+            ui.push_id(salt, |ui| {
+                let _ = super::super::panels::prop_edit(ui, &item, salt, &HashMap::new(), &mut None, &pick);
+            });
+        }
+    });
+    h.run();
+    let fields: Vec<_> = h.query_all_by_label("text").collect();
+    assert_eq!(fields.len(), 2, "the changed field is shown in You Changed and in its class");
+    fields[1].click();
+    h.run();
+    h.get_all_by_label("text").nth(1).unwrap().type_text("7");
+    h.run();
+    let typed = |salt: &str| h.ctx.data(|d| d.get_temp::<String>(egui::Id::unique((salt, &"text".to_string())))).unwrap_or_default();
+    assert_eq!(typed("props"), "7", "the clicked copy gets the key once");
+    assert_eq!(typed(&main_salt("props", "You Changed")), "", "the other copy is not focused");
+}

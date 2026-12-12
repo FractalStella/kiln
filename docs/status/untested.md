@@ -2,6 +2,7 @@
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
 
+- 2026-12-12 (QA-0113): Forge inspector fields shown twice (under You Changed, Pinned or Common and again in their class) now have their own edit ids, so a key is typed once. Unit-tested headless with two copies of a text field (a_changed_field_shown_twice_takes_each_key_once); not tried in Kiln's window with the engine, nor on number spinners, vectors or the inline resource rows.
 - 2026-12-11 (QA-0068): the editor view keeping its own camera (a scene Camera2D no longer takes the 2D view when it or a parent is dragged; a Camera3D that enters with current on no longer takes the 3D view) is only parse-checked: not run with the engine (the Bliss engine build needs a newer glibc than the cloud) and not tried on screen. A Camera2D that enters the tree may still show for one frame before the host takes the view back.
 - 2026-12-11 (QA-0054): Preferences preview pane only seen in a windowless screenshot; dragging the size slider (preview follows, applied on release) and the test sound not tried by hand.
 - 2026-12-11 (QA-0056): Rising sparks toggle in Settings > Look and the one-time carry-over of an old Preferences "sparks off" only compiled, not looked at on screen.
