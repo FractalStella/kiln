@@ -29,6 +29,10 @@ on:
         description: Notes for testers, shown in Kiln and by Ember (required unless dry run; plain words, no card numbers)
         type: string
         required: false
+      skip_tests:
+        description: Build and deploy without running the tests (owner, 2026-12-12)
+        type: boolean
+        default: false
       deploy_run:
         description: Deploy only - the id of an earlier beta run whose builds to upload (no build, no tests); needs version
         type: string
@@ -281,7 +285,7 @@ jobs:
   # (.github/workflows/engine_tests.yml, shared with tests.yml).
   test:
     needs: prepare
-    if: inputs.deploy_run == ''
+    if: inputs.deploy_run == '' && !inputs.skip_tests
     uses: ./.github/workflows/engine_tests.yml
     with:
       group: all
@@ -295,7 +299,7 @@ jobs:
       && (inputs.deploy_run != '' || (
       needs.prepare.outputs.dry_run == 'false'
       && needs.linux.result == 'success'
-      && (needs.test.result == 'success' || needs.test.result == 'failure')
+      && (needs.test.result == 'success' || needs.test.result == 'failure' || (needs.test.result == 'skipped' && inputs.skip_tests))
       && (needs.windows.result == 'success' || needs.prepare.outputs.linux_only == 'true')
       && (needs.engine-windows.result == 'success' || needs.prepare.outputs.engine != 'yes' || needs.prepare.outputs.linux_only == 'true')))
     runs-on: ubuntu-latest
