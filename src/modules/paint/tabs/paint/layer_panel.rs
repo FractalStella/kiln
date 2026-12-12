@@ -89,12 +89,13 @@ impl Paint {
                 )
                 .changed();
                 if !l.folder {
-                    crate::theme::icon_toggle(
+                    changed |= crate::theme::icon_toggle(
                         ui,
                         &mut l.keep_alpha,
                         "lock",
-                        "Lock see-through parts: the smooth brush only repaints what is already there",
-                    );
+                        "Alpha lock: paint only where this layer already has paint",
+                    )
+                    .changed();
                 }
                 changed |= tint_toggle(ui, &mut l.tint_on, l.tint).changed();
                 if l.tint_on {

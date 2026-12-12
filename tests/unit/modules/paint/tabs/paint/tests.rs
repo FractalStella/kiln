@@ -116,7 +116,7 @@ fn selections_move_without_new_holes_and_clear_from_every_tool() {
     drag_with(&mut paint, &mut doc, Tool::Lasso, (2, 60), (2, 60));
     assert!(paint.sel.is_none(), "a click away clears a lasso selection");
 
-    // Ctrl+D and Esc.
+    // Ctrl+D and Esc (a fixed key, read by handle_keys).
     let ctx = egui::Context::default();
     let press = |paint: &mut Paint, doc: &mut Doc, mods: egui::Modifiers, key: egui::Key| {
         let raw = egui::RawInput {
@@ -129,7 +129,9 @@ fn selections_move_without_new_holes_and_clear_from_every_tool() {
         let _ = ctx.run_ui(raw, |ui| paint.handle_keys(ui, doc));
     };
     paint.sel = Some(Rect::new(1, 1, 5, 5));
-    press(&mut paint, &mut doc, egui::Modifiers::COMMAND, egui::Key::D);
+    // Ctrl+D is a shell action since QA-0119: the shell queues it, Paint runs it.
+    paint.queued.push(actions::DESELECT.id);
+    paint.run_queued(Some(&mut doc));
     assert!(paint.sel.is_none() && paint.shape.is_none(), "Ctrl+D deselects");
     paint.sel = Some(Rect::new(1, 1, 5, 5));
     press(&mut paint, &mut doc, egui::Modifiers::NONE, egui::Key::Escape);

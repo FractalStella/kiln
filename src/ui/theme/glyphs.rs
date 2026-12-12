@@ -970,6 +970,11 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
             p.circle_stroke(pt(-1.0, 1.0), 4.0, st);
             p.circle_filled(pt(4.0, -4.0), 1.4, col);
         }
+        "docks" => {
+            p.rect_stroke(Rect::from_center_size(c, vec2(16.0, 14.0)), 1.5, st, StrokeKind::Inside);
+            l((2.5, -6.5), (2.5, 6.5), st);
+            l((2.5, 0.0), (7.5, 0.0), thin);
+        }
         "menu" => {
             for y in [-4.5f32, 0.0, 4.5] {
                 l((-6.5, y), (6.5, y), st);
