@@ -12,3 +12,6 @@ Keys (QA-0119): every key except the fixed ones (Ctrl+Z/Y, Ctrl+C/X/V, Esc, Back
 
 ## Brush settings (QA-0126)
 The Tool properties dock shows the current brush as a header (sample stroke, name, settings window, Reset, "Draws like" badges) and Tip, Stroke and Pen pressure groups of `theme::BarSlider` bars, folded with `forge_ui::fold_band` like Forge's inspector (`brush_props.rs`). Mirror X/Y, Wrap and Pen pressure are icon toggles under it. Not run in the real app yet.
+
+## Layer folders (QA-0149)
+`Stack::list` stays flat, bottom first. A folder is a `Layer` with `folder` set and an empty buffer; its contents sit right under it and name it as `parent` (uid, 0 = top level). `layers/folders.rs` reads that as a tree: a folder's contents are mixed on their own, then mixed in like one layer, so its opacity, blend mode, colour and visibility act on the whole folder. Structural changes call `tidy()` to repair parents. Folders can't be painted on, merged down or merged into; Convert to layer (right-click a folder row) bakes the folder into one layer and puts the folder in Bring back. Saved as `folder`, `parent` (index) and `open` in the layer metadata.

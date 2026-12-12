@@ -132,13 +132,91 @@ fn a_dragged_layer_lands_where_it_was_dropped_and_the_live_layer_stays_active() 
     s.add(&mut b, None, Some("C".into()));
     s.switch(&mut b, 1);
     let names = |s: &Stack| s.list.iter().map(|l| l.name.clone()).collect::<Vec<_>>();
-    s.move_to(&mut b, 2, 0);
+    s.move_block(&mut b, 2, 0, Place::Below);
     assert_eq!(names(&s), ["C", "Layer 1", "B"]);
     assert_eq!(s.list[s.active].name, "B");
     assert!(s.list[s.active].buf.is_none(), "the active layer's pixels are the live buffer");
-    s.move_to(&mut b, 2, 0);
+    s.move_block(&mut b, 2, 0, Place::Below);
     assert_eq!(names(&s), ["B", "C", "Layer 1"]);
     assert_eq!(s.active, 0);
-    s.move_to(&mut b, 0, 9);
+    s.move_block(&mut b, 0, 9, Place::Above);
     assert_eq!(names(&s), ["B", "C", "Layer 1"], "out of range moves nothing");
+}
+fn names(s: &Stack) -> Vec<String> {
+    s.list.iter().map(|l| l.name.clone()).collect()
+}
+/// Background, then a folder holding one red layer, with "Top" over the folder.
+fn with_folder() -> (Stack, PixBuf) {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.add_folder(&mut b);
+    s.add(&mut b, Some([255u8, 0, 0, 255].repeat(16)), Some("Red".into()));
+    s.list[2].open = false;
+    s.switch(&mut b, 2);
+    s.add(&mut b, None, Some("Top".into()));
+    s.list[2].open = true;
+    (s, b)
+}
+#[test]
+fn a_new_layer_on_an_open_folder_goes_inside_it_and_a_folder_shows_as_one_picture() {
+    let (mut s, b) = with_folder();
+    assert_eq!(names(&s), ["Layer 1", "Red", "Folder 1", "Top"]);
+    assert!(s.is_inside(1, s.list[2].uid) && !s.is_inside(3, s.list[2].uid));
+    assert_eq!(s.depth(1), 1);
+    assert_eq!(s.block(2), 1..3);
+    assert_eq!(&s.flat(&b)[0..4], &[255, 0, 0, 255]);
+    s.list[2].opacity = 0.5;
+    assert_eq!(&s.flat(&b)[0..4], &[228, 100, 100, 255], "the folder's opacity acts on its contents");
+    s.list[2].shown = false;
+    assert_eq!(&s.flat(&b)[0..4], &[200, 200, 200, 255], "a hidden folder hides its contents");
+    assert!(s.hidden_by_folder(1));
+    s.list[2].shown = true;
+    s.list[2].open = false;
+    assert!(s.folded_away(1) && !s.folded_away(2));
+}
+#[test]
+fn convert_to_layer_keeps_the_look_and_bring_back_returns_the_folder() {
+    let (mut s, mut b) = with_folder();
+    s.list[2].opacity = 0.5;
+    let before = s.flat(&b);
+    s.switch(&mut b, 2);
+    s.convert_to_layer(&mut b);
+    assert_eq!(names(&s), ["Layer 1", "Folder 1", "Top"]);
+    assert!(!s.list[1].folder && s.active == 1);
+    assert_eq!(s.flat(&b), before, "the new layer looks like the folder did");
+    s.restore(&mut b);
+    assert_eq!(names(&s), ["Layer 1", "Red", "Folder 1", "Folder 1", "Top"]);
+    assert!(s.list[2].folder && s.is_inside(1, s.list[2].uid));
+}
+#[test]
+fn folders_move_delete_and_duplicate_with_their_contents() {
+    let (mut s, mut b) = with_folder();
+    s.move_block(&mut b, 2, 0, Place::Below);
+    assert_eq!(names(&s), ["Red", "Folder 1", "Layer 1", "Top"], "the folder moves with its contents");
+    assert_eq!(s.list[s.active].name, "Top");
+    s.move_block(&mut b, 3, 1, Place::Into);
+    assert_eq!(names(&s), ["Red", "Top", "Folder 1", "Layer 1"]);
+    assert!(s.is_inside(1, s.list[2].uid), "dropped into the folder, at the top of its contents");
+    s.move_block(&mut b, 2, 0, Place::Above);
+    assert_eq!(names(&s), ["Red", "Top", "Folder 1", "Layer 1"], "a folder can't go inside itself");
+    assert_eq!(s.shift_target(true), None, "Top is at the top of its folder");
+    assert_eq!(s.shift_target(false), Some(0));
+    assert!(s.can_merge_down(), "Top merges into Red, both in the folder");
+    s.switch(&mut b, 2);
+    s.duplicate(&mut b);
+    assert_eq!(names(&s), ["Red", "Top", "Folder 1", "Red", "Top", "Folder 1 copy", "Layer 1"]);
+    assert!(s.is_inside(3, s.list[5].uid) && !s.is_inside(3, s.list[2].uid));
+    s.remove(&mut b);
+    assert_eq!(names(&s), ["Red", "Top", "Folder 1", "Layer 1"]);
+    s.restore(&mut b);
+    assert_eq!(s.list.len(), 7);
+}
+#[test]
+fn folders_survive_save_and_load() {
+    let (s, b) = with_folder();
+    let (meta, pictures) = s.save(&b).unwrap();
+    let flat = s.flat(&b);
+    let (t, _) = Stack::load(&meta, &pictures, &flat, 4, 4).unwrap();
+    assert_eq!(names(&t), names(&s));
+    assert!(t.list[2].folder && t.is_inside(1, t.list[2].uid) && t.list[3].parent == 0);
 }

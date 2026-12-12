@@ -771,6 +771,17 @@ impl Paint {
             self.status = "This layer is hidden: show it to draw on it".into();
             return;
         }
+        if !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
+            let k = doc.stack.active;
+            if doc.stack.list[k].folder {
+                self.status = "This is a folder: pick a layer in it to draw".into();
+                return;
+            }
+            if doc.stack.hidden_by_folder(k) {
+                self.status = "This layer's folder is hidden: show it to draw on the layer".into();
+                return;
+            }
+        }
         let (a, o) = if button == 2 { (self.paint_colour(2), self.paint_colour(1)) } else { (self.paint_colour(1), self.paint_colour(2)) };
         let tool = self.tool;
         if !matches!(tool, Tool::Select | Tool::Lasso | Tool::Move) {

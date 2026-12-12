@@ -9,6 +9,8 @@ const TINT_STRIP: f32 = 4.0;
 /// The layer colour toggle's side and its swatch inside, the size of `theme::icon_toggle`.
 const TINT_BUTTON: f32 = 24.0;
 const TINT_SWATCH: f32 = 12.0;
+/// How far a layer inside a folder is pushed in, per folder (QA-0149).
+const FOLDER_INDENT: f32 = crate::theme::SPACE_L;
 
 /// Layer colour on or off (QA-0081): a swatch of the layer's colour, lit like `theme::icon_toggle` while on.
 fn tint_toggle(ui: &mut egui::Ui, on: &mut bool, tint: [u8; 3]) -> egui::Response {
@@ -46,13 +48,23 @@ pub(super) fn drop_slot(rows: &[(usize, egui::Rect)], y: f32) -> Option<usize> {
     rows.iter().find(|(_, r)| y < r.bottom()).map(|(k, _)| *k)
 }
 
+/// Where a dragged layer lands on the row under the pointer (QA-0149): on a folder, the upper half of its row puts it
+/// over the folder and the lower half inside it; on a layer, it lands past the row in the direction it moved.
+pub(super) fn drop_place(folder: bool, moving_up: bool, lower_half: bool) -> layers::Place {
+    match (folder, lower_half, moving_up) {
+        (true, true, _) => layers::Place::Into,
+        (true, false, _) | (false, _, true) => layers::Place::Above,
+        (false, _, false) => layers::Place::Below,
+    }
+}
+
 impl Paint {
     pub(super) fn layer_panel(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         crate::theme::section(ui, "Layers");
         let mut changed = false;
         let mut act: Option<u8> = None;
         let mut switch = None;
-        let mut moved: Option<(usize, usize)> = None;
+        let mut moved: Option<(usize, usize, layers::Place)> = None;
         if d.stack.list.len() > 1 && crate::theme::delete_here(ui) {
             act = Some(3);
         }
@@ -76,12 +88,14 @@ impl Paint {
                     "Clip to the layer below: only shows where the one below has paint",
                 )
                 .changed();
-                crate::theme::icon_toggle(
-                    ui,
-                    &mut l.keep_alpha,
-                    "lock",
-                    "Lock see-through parts: the smooth brush only repaints what is already there",
-                );
+                if !l.folder {
+                    crate::theme::icon_toggle(
+                        ui,
+                        &mut l.keep_alpha,
+                        "lock",
+                        "Lock see-through parts: the smooth brush only repaints what is already there",
+                    );
+                }
                 changed |= tint_toggle(ui, &mut l.tint_on, l.tint).changed();
                 if l.tint_on {
                     changed |= ui.color_edit_button_srgb(&mut l.tint).on_hover_text("This layer's colour").changed();
@@ -97,18 +111,34 @@ impl Paint {
             let ctx = ui.ctx().clone();
             let mut rows: Vec<(usize, egui::Rect)> = vec![];
             for k in (0..d.stack.list.len()).rev() {
+                if d.stack.folded_away(k) {
+                    continue;
+                }
+                let indent = d.stack.depth(k) as f32 * FOLDER_INDENT;
                 let (uid, version) = {
                     let l = &d.stack.list[k];
                     let pixels = if k == active { Some(&d.buf) } else { l.buf.as_ref() };
                     (l.uid, pixels.map_or(0, |b| b.version))
                 };
-                let preview = self.layer_preview(&ctx, d, k, uid, version);
+                let preview = if d.stack.list[k].folder { None } else { self.layer_preview(&ctx, d, k, uid, version) };
                 let l = &mut d.stack.list[k];
                 ui.push_id(l.uid, |ui| {
                     // Registered before the row's own widgets, so buttons keep their clicks and the name field its
                     // text selection; a drag anywhere else on the row picks the layer up (QA-0137).
                     let row = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width(), ROW_H));
-                    let grab = ui.interact(row, egui::Id::unique(("paint_layer_grab", l.uid)), egui::Sense::drag());
+                    let grab = ui.interact(row, egui::Id::unique(("paint_layer_grab", l.uid)), egui::Sense::click_and_drag());
+                    if l.folder {
+                        grab.context_menu(|ui| {
+                            if crate::theme::btn(ui, "Convert to layer")
+                                .on_hover_text("Turn this folder into one layer that looks the same")
+                                .clicked()
+                            {
+                                switch = Some(k);
+                                act = Some(8);
+                                ui.close();
+                            }
+                        });
+                    }
                     if grab.drag_started() {
                         self.layer_drag = Some(l.uid);
                     }
@@ -118,6 +148,7 @@ impl Paint {
                     rows.push((k, row));
                     ui.horizontal(|ui| {
                         ui.set_min_height(ROW_H);
+                        ui.add_space(indent);
                         let mut shown = l.shown;
                         let tip = if shown { "Shown: click to hide this layer" } else { "Hidden: click to show this layer" };
                         if crate::theme::icon_toggle(ui, &mut shown, "eye", tip).changed() {
@@ -135,6 +166,9 @@ impl Paint {
                             crate::theme::SURFACE_RAISED,
                             crate::theme::SURFACE,
                         );
+                        if l.folder {
+                            crate::theme::glyph(ui.painter(), "open", rect.center(), crate::theme::glyph_tint("open"));
+                        }
                         if let Some(t) = &preview {
                             let fit = t.size_vec2() * (PREVIEW / t.size_vec2().max_elem().max(1.0));
                             let at = egui::Rect::from_center_size(rect.center(), fit);
@@ -153,6 +187,13 @@ impl Paint {
                         ui.painter().rect_stroke(rect, 2.0, egui::Stroke::new(1.0, ring), egui::StrokeKind::Inside);
                         if r.clicked() && k != active {
                             switch = Some(k);
+                        }
+                        if l.folder {
+                            let (glyph, tip) = if l.open { ("down", "Fold this folder shut") } else { ("right", "Fold this folder open") };
+                            if crate::theme::icon_btn(ui, glyph, tip).clicked() {
+                                l.open = !l.open;
+                                changed = true;
+                            }
                         }
                         if k == active {
                             ui.add(
@@ -177,12 +218,26 @@ impl Paint {
                 let from = d.stack.list.iter().position(|l| l.uid == uid);
                 let pointer = ctx.input(|i| i.pointer.interact_pos());
                 let to = pointer.and_then(|p| drop_slot(&rows, p.y));
-                if let (Some(from), Some(to)) = (from, to)
+                let mut place = None;
+                if let (Some(from), Some(to), Some(p)) = (from, to, pointer)
                     && from != to
                     && let Some(&(_, r)) = rows.iter().find(|(k, _)| *k == to)
                 {
-                    let y = if to > from { r.top() } else { r.bottom() };
-                    ui.painter().hline(r.x_range(), y, egui::Stroke::new(2.0, crate::theme::ACCENT));
+                    let folder = d.stack.list[to].folder;
+                    let here = drop_place(folder, to > from, p.y > r.center().y);
+                    let line = egui::Stroke::new(2.0, crate::theme::ACCENT);
+                    match here {
+                        layers::Place::Into => {
+                            ui.painter().rect_stroke(r, 2.0, line, egui::StrokeKind::Inside);
+                        }
+                        layers::Place::Above => {
+                            ui.painter().hline(r.x_range(), r.top(), line);
+                        }
+                        layers::Place::Below => {
+                            ui.painter().hline(r.x_range(), r.bottom(), line);
+                        }
+                    }
+                    place = Some(here);
                 }
                 if let Some(p) = pointer {
                     let list = ui.clip_rect();
@@ -200,10 +255,8 @@ impl Paint {
                 }
                 if !ctx.input(|i| i.pointer.any_down()) {
                     self.layer_drag = None;
-                    if let (Some(from), Some(to)) = (from, to)
-                        && from != to
-                    {
-                        moved = Some((from, to));
+                    if let (Some(from), Some(to), Some(place)) = (from, to, place) {
+                        moved = Some((from, to, place));
                     }
                 } else {
                     ctx.request_repaint();
@@ -211,38 +264,38 @@ impl Paint {
             }
         });
         ui.horizontal(|ui| {
-            let (n, at) = (d.stack.list.len(), d.stack.active);
+            let n = d.stack.list.len();
             if crate::theme::icon_btn(ui, "plus", "New layer").clicked() {
                 act = Some(0);
+            }
+            if crate::theme::icon_btn(ui, "open", "New folder").clicked() {
+                act = Some(7);
             }
             if crate::theme::icon_btn(ui, "duplicate", "Duplicate this layer").clicked() {
                 act = Some(1);
             }
+            let can_merge = d.stack.can_merge_down();
             if crate::theme::icon_btn_if(
                 ui,
-                at > 0,
+                can_merge,
                 "merge",
-                if at > 0 { "Merge down into the layer below" } else { "Merge down: there is no layer below" },
+                if can_merge { "Merge down into the layer below" } else { "Merge down: needs a layer right below, in the same folder" },
             )
             .clicked()
             {
                 act = Some(2);
             }
-            if crate::theme::icon_btn_if(
-                ui,
-                at + 1 < n,
-                "up",
-                if at + 1 < n { "Move this layer up" } else { "Move up: already at the top" },
-            )
-            .clicked()
+            let (can_up, can_down) = (d.stack.shift_target(true).is_some(), d.stack.shift_target(false).is_some());
+            if crate::theme::icon_btn_if(ui, can_up, "up", if can_up { "Move this layer up" } else { "Move up: already at the top" })
+                .clicked()
             {
                 act = Some(4);
             }
             if crate::theme::icon_btn_if(
                 ui,
-                at > 0,
+                can_down,
                 "down",
-                if at > 0 { "Move this layer down" } else { "Move down: already at the bottom" },
+                if can_down { "Move this layer down" } else { "Move down: already at the bottom" },
             )
             .clicked()
             {
@@ -269,8 +322,8 @@ impl Paint {
             d.stack.switch(&mut d.buf, k);
             changed = true;
         }
-        if let Some((from, to)) = moved {
-            d.stack.move_to(&mut d.buf, from, to);
+        if let Some((from, to, place)) = moved {
+            d.stack.move_block(&mut d.buf, from, to, place);
             changed = true;
         }
         match act {
@@ -281,6 +334,8 @@ impl Paint {
             Some(4) => d.stack.shift(&mut d.buf, true),
             Some(5) => d.stack.shift(&mut d.buf, false),
             Some(6) => d.stack.restore(&mut d.buf),
+            Some(7) => d.stack.add_folder(&mut d.buf),
+            Some(8) => d.stack.convert_to_layer(&mut d.buf),
             _ => {}
         }
         if changed || act.is_some() || d.stack.list.len() != before {
