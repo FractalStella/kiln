@@ -224,8 +224,17 @@ fn hidden_folder(relative: &str) -> bool {
     matches!(first, "addons" | "builds") || (first == "kiln" && !relative.starts_with("kiln/editors") && !show_internal())
 }
 
+fn kiln_folder_boilerplate(path: &Path) -> bool {
+    path.components().any(|c| c.as_os_str() == "kiln")
+        && path.file_name().is_some_and(|n| {
+            let name = n.to_string_lossy().to_ascii_lowercase();
+            name == "project.godot" || name.starts_with("readme")
+        })
+}
+
 fn internal_file(path: &Path) -> bool {
-    !show_internal()
+    kiln_folder_boilerplate(path)
+        || !show_internal()
         && (path.extension().is_some_and(|e| e.eq_ignore_ascii_case("kdlg"))
             || path.file_name().is_some_and(|n| n.to_string_lossy().ends_with(".kiln.json")))
 }
@@ -309,12 +318,15 @@ enum FolderCmd {
 
 fn folder_menu(ui: &mut egui::Ui, path: &Path, has_color: bool, has_icon: bool, current_icon: &str, cmd: &mut Option<FolderCmd>) {
     ui.set_min_width(230.0);
+    if crate::theme::btn(ui, "New folder inside…").clicked() {
+        *cmd = Some(FolderCmd::NewFolder(path.to_path_buf()));
+        ui.close();
+    }
     for (label, make) in [
         ("Open", FolderCmd::Open as fn(PathBuf) -> FolderCmd),
         ("Show in the file explorer", FolderCmd::Reveal),
         ("Copy the res:// path", FolderCmd::CopyRes),
         ("Copy the full path", FolderCmd::CopyFull),
-        ("New folder inside…", FolderCmd::NewFolder),
     ] {
         if crate::theme::btn(ui, label).clicked() {
             *cmd = Some(make(path.to_path_buf()));
@@ -1599,10 +1611,6 @@ Double-click to open. Drop files on it to move them in.",
                                                 ui.close();
                                             }
                                             ui.separator();
-                                            if crate::theme::btn(ui, "New folder inside...").clicked() {
-                                                acts.push(Act::Dlg(Dlg::NewFolder { dir: path.clone(), name: "folder".into() }));
-                                                ui.close();
-                                            }
                                             if crate::theme::btn(ui, "New scene inside...").clicked() {
                                                 acts.push(Act::Dlg(Dlg::NewScene { dir: path.clone(), name: "new_scene".into(), root: 0 }));
                                                 ui.close();
