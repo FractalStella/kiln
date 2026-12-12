@@ -47,6 +47,8 @@ pub(super) const ERASE: Action = Action::new("erase_selection", "Erase selected 
 pub(super) const TRANSFORM: Action = Action::new("transform", "Transform").keys(M::COMMAND, Key::T);
 pub(super) const COPY_CANVAS: Action = Action::new("copy_canvas", "Copy canvas to clipboard").keys(M::COMMAND.plus(M::SHIFT), Key::C);
 pub(super) const LOCK_ALPHA: Action = Action::new("lock_alpha", "Lock transparency (alpha lock)").keys(M::NONE, Key::Slash);
+pub(super) const NEXT_CANVAS: Action = Action::new("next_canvas", "Next canvas").keys(M::COMMAND, Key::PageDown);
+pub(super) const PREV_CANVAS: Action = Action::new("prev_canvas", "Previous canvas").keys(M::COMMAND, Key::PageUp);
 pub(super) const SHORTCUTS: Action = Action::new("shortcuts", "Keyboard shortcuts");
 
 /// Brush opacity 10 % to 100 % on the number keys, smooth brush only.
@@ -75,8 +77,8 @@ const MOUSE: [Action; 8] = [
     Action::new("drop", "Import an image").mouse("Drop it on the window").not_in_palette(),
 ];
 
-const fn all() -> [Action; 53] {
-    let mut out = [FIT; 53];
+const fn all() -> [Action; 55] {
+    let mut out = [FIT; 55];
     let mut n = 0;
     while n < 18 {
         out[n] = TOOL_ACTIONS[n];
@@ -99,6 +101,8 @@ const fn all() -> [Action; 53] {
         TURN_LEFT,
         TURN_RIGHT,
         TURN_RESET,
+        NEXT_CANVAS,
+        PREV_CANVAS,
         SHORTCUTS,
     ];
     let mut k = 0;
@@ -108,19 +112,19 @@ const fn all() -> [Action; 53] {
     }
     let mut k = 0;
     while k < 10 {
-        out[35 + k] = OPACITY[k];
+        out[37 + k] = OPACITY[k];
         k += 1;
     }
     let mut k = 0;
     while k < 8 {
-        out[45 + k] = MOUSE[k];
+        out[47 + k] = MOUSE[k];
         k += 1;
     }
     out
 }
 
 /// Every action of Paint, as `Tab::actions` gives them.
-pub(super) static ACTIONS: [Action; 53] = all();
+pub(super) static ACTIONS: [Action; 55] = all();
 
 /// The action that picks the tool `t`.
 pub(super) fn tool_action(t: Tool) -> &'static Action {
@@ -193,6 +197,8 @@ impl Paint {
             "turn_reset" => self.view_turn = 0.0,
             "brush_smaller" => self.step_brush_size(false),
             "brush_bigger" => self.step_brush_size(true),
+            "next_canvas" => self.step_canvas(1),
+            "prev_canvas" => self.step_canvas(-1),
             "shortcuts" => self.shortcuts.open = true,
             _ => {
                 let Some(doc) = doc else { return };

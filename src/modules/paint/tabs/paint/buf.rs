@@ -64,8 +64,6 @@ pub struct PixBuf {
     undo_bytes: usize,
     stroke: Option<Stroke>,
     pub guard: Option<super::lasso::Shape>,
-    /// The layer's alpha lock (QA-0138): every tool keeps each pixel's own see-through amount, so paint lands only
-    /// where the layer already has some. Set for a stroke, like `guard`.
     pub lock_alpha: bool,
 }
 
@@ -184,12 +182,12 @@ impl PixBuf {
         d.h = y1.max(y + 1) - d.y;
         self.version += 1;
     }
-    /// Puts back what the stroke changed outside the selection, and the see-through amount under the alpha lock.
     pub fn keep_inside_guard(&mut self) {
         let guard = self.guard.clone();
         if guard.is_none() && !self.lock_alpha {
             return;
         }
+        let lock = self.lock_alpha;
         let Some(s) = self.stroke.take() else { return };
         for (tx, ty, old) in &s.tiles {
             let r = self.tile_rect(*tx, *ty);
@@ -198,16 +196,17 @@ impl PixBuf {
                 for x in r.x..r.x + r.w {
                     let from = (((y - r.y) * r.w + (x - r.x)) * 4) as usize;
                     let to = ((y * self.w + x) * 4) as usize;
-                    let was = &old[from..from + 4];
-                    let kept = if guard.as_ref().is_some_and(|g| !g.holds(x, y)) {
-                        [was[0], was[1], was[2], was[3]]
-                    } else if self.lock_alpha {
-                        locked_alpha(was, &self.px[to..to + 4])
-                    } else {
-                        continue;
-                    };
-                    if self.px[to..to + 4] != kept {
-                        self.px[to..to + 4].copy_from_slice(&kept);
+                    if guard.as_ref().is_some_and(|g| !g.holds(x, y)) {
+                        if self.px[to..to + 4] != old[from..from + 4] {
+                            self.px[to..to + 4].copy_from_slice(&old[from..from + 4]);
+                            changed = true;
+                        }
+                    } else if lock && self.px[to + 3] != old[from + 3] {
+                        if old[from + 3] == 0 {
+                            self.px[to..to + 4].copy_from_slice(&old[from..from + 4]);
+                        } else {
+                            self.px[to + 3] = old[from + 3];
+                        }
                         changed = true;
                     }
                 }
@@ -311,12 +310,6 @@ impl PixBuf {
         self.touch(r);
         self.write_region(r, &img.d);
     }
-}
-
-/// A pixel under the alpha lock: the new colour with the old see-through amount. Where the new pixel is fully clear (an
-/// eraser) it has no colour of its own, so the old pixel stays as it was.
-pub fn locked_alpha(was: &[u8], now: &[u8]) -> [u8; 4] {
-    if was[3] == 0 || now[3] == 0 { [was[0], was[1], was[2], was[3]] } else { [now[0], now[1], now[2], was[3]] }
 }
 
 impl crate::gfx::brush::live::Canvas for PixBuf {

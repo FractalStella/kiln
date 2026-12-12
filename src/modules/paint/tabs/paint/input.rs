@@ -36,7 +36,9 @@ impl Paint {
                     copied = true;
                 }
                 egui::Event::Paste(_) => self.paste(doc),
-                egui::Event::Key { key, pressed: true, modifiers, repeat: false, .. } => {
+                egui::Event::Key { key, pressed: true, modifiers, repeat, .. }
+                    if !*repeat || (modifiers.command && matches!(key, egui::Key::Z | egui::Key::Y)) =>
+                {
                     use egui::Key as K;
                     if modifiers.command {
                         match key {
@@ -81,6 +83,9 @@ impl Paint {
         let at = self.screen_of(self.view_wh.x * 0.5, self.view_wh.y * 0.5);
         (pos.y - at.y).atan2(pos.x - at.x)
     }
+    fn stray(&self, pos: Pos2) -> bool {
+        self.pen_at.is_some_and(|(p, t)| t.elapsed().as_millis() < 400 && p.distance(pos) > 12.0)
+    }
     fn shifted_fine(&self, pos: Pos2) -> (f32, f32) {
         let (fx, fy) = self.to_texel_f(pos);
         (fx - self.tile_off.0 as f32, fy - self.tile_off.1 as f32)
@@ -119,7 +124,12 @@ impl Paint {
         for e in events {
             match e {
                 egui::Event::PointerButton { pos, button, pressed: true, modifiers, .. }
-                    if rect.contains(pos) && own(pos) && self.drag.is_none() && button != egui::PointerButton::Extra1 =>
+                    if rect.contains(pos)
+                        && own(pos)
+                        && !self.over_header(pos)
+                        && self.drag.is_none()
+                        && button != egui::PointerButton::Extra1
+                        && !self.stray(pos) =>
                 {
                     let (x, y) = self.to_texel(pos);
                     self.tile_off = self.tile_origin(d, x, y);
@@ -128,7 +138,7 @@ impl Paint {
                     self.shift_held = modifiers.shift;
                     if space && modifiers.command && button == egui::PointerButton::Primary {
                         self.drag = Some(Drag::Zoom { anchor: pos, zoom0: self.zoom });
-                    } else if space && modifiers.shift && button == egui::PointerButton::Primary {
+                    } else if space && modifiers.shift && button == egui::PointerButton::Primary && !self.board_on {
                         self.drag = Some(Drag::Turn { from: self.pointer_angle(pos), turn0: self.view_turn });
                     } else if button == egui::PointerButton::Middle || (space && button == egui::PointerButton::Primary) {
                         self.drag = Some(Drag::Pan { start: pos, pan0: self.pan });
@@ -147,14 +157,14 @@ impl Paint {
                     }
                 }
                 egui::Event::PointerButton { button: egui::PointerButton::Extra1, pressed: true, .. } if self.back_undoes => self.undo(d),
-                egui::Event::PointerButton { pressed: false, .. } => {
+                egui::Event::PointerButton { pos, pressed: false, .. } if !self.stray(pos) => {
                     self.end_draw(d);
                     self.tile_off = (0, 0);
                     self.fine = None;
                     self.shift_held = false;
                     self.pressure = None;
                 }
-                egui::Event::PointerMoved(pos) => {
+                egui::Event::PointerMoved(pos) if !self.stray(pos) => {
                     let (x, y) = self.to_texel(pos);
                     self.mouse = Some((x, y));
                     let (x, y) = (x - self.tile_off.0, y - self.tile_off.1);
@@ -179,10 +189,18 @@ impl Paint {
                     }
                 }
                 egui::Event::PointerGone => {
+                    self.pen_at = None;
                     self.mouse = None;
                     self.pressure = None;
                 }
-                egui::Event::Touch { phase, force, .. } => {
+                egui::Event::Touch { phase, force, pos, .. } => {
+                    if force.is_some() {
+                        self.pen_at = if matches!(phase, egui::TouchPhase::End | egui::TouchPhase::Cancel) {
+                            None
+                        } else {
+                            Some((pos, std::time::Instant::now()))
+                        };
+                    }
                     self.pressure = crate::modules::pen_force(self.pressure, phase, force);
                     self.pen_seen |= force.is_some();
                 }
@@ -211,6 +229,7 @@ impl Paint {
                 egui::CursorIcon::Crosshair
             });
         }
+        self.board_draw(&painter, ctx.pixels_per_point());
         if d.refresh_view() {
             if let Some(view) = &mut d.view {
                 d.gpu.sync(&self.gpu.device, &self.gpu.queue, view);
@@ -219,7 +238,7 @@ impl Paint {
             d.gpu.sync(&self.gpu.device, &self.gpu.queue, &mut d.buf);
         }
         let ppp = ctx.pixels_per_point();
-        let o = rect.min + self.pan;
+        let o = rect.min + self.pan + self.board_offset();
         // Only the canvas itself keeps its true colours; Kiln's background shows faintly around it (QA-0127).
         let k = if self.opts.tile { 1.0 } else { 0.0 };
         let (w, h) = (d.buf.w as f32, d.buf.h as f32);
@@ -250,7 +269,7 @@ impl Paint {
             adj: self.adj,
             sel: [sel.x as f32, sel.y as f32, sel.w as f32, sel.h as f32],
             // The turned view (QA-0143): screen to unturned screen, about the canvas's middle in device pixels.
-            m: [self.view_turn.cos(), self.view_turn.sin(), -self.view_turn.sin(), self.view_turn.cos()],
+            m: [self.turn_now().cos(), self.turn_now().sin(), -self.turn_now().sin(), self.turn_now().cos()],
             p0: [(o.x + w * self.zoom * 0.5) * ppp, (o.y + h * self.zoom * 0.5) * ppp, 0.0, 0.0],
             p1: [0.0; 4],
             glow_col: [0.0; 4],
@@ -300,7 +319,16 @@ impl Paint {
                 // While the pen presses, the outline shows the size the pressure gives, not the full size (QA-0144).
                 let pressed = matches!(self.drag, Some(Drag::Draw(_))).then(|| self.pressure.filter(|_| self.pen_pressure)).flatten();
                 let round = if self.is_soft(self.tool) {
-                    Some(pressed.map_or(self.opts.brush.vals.num("size"), |p| crate::gfx::brush::engine::pressed_size(&self.opts.brush, p)))
+                    let vals = &self.opts.brush.vals;
+                    let held = if self.pen_pressure { self.pressure } else { None };
+                    let factor = held.map_or(1.0, |p| {
+                        crate::gfx::brush::engine::pressure_size_factor(
+                            crate::gfx::brush::settings::paint_app(vals),
+                            vals.dynm("size_dyn"),
+                            p,
+                        )
+                    });
+                    Some(vals.num("size") * factor)
                 } else if matches!(self.tool, Tool::Smudge | Tool::Blur) {
                     Some(self.opts.smear_size)
                 } else {

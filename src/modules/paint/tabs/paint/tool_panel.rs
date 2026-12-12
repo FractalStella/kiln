@@ -119,6 +119,24 @@ impl Paint {
                     *on = !*on;
                 }
             }
+            // The current layer's colour (QA-0081 in the Layers dock); this switches it on or off (QA-0150).
+            if let Some(d) = doc.as_mut() {
+                let on = d.stack.list[d.stack.active].tint_on;
+                if crate::theme::icon_text_button(
+                    ui,
+                    "layers",
+                    "Layer colour",
+                    on,
+                    "Show the current layer in its colour (set the colour in the Layers dock)",
+                )
+                .clicked()
+                {
+                    d.stack.list[d.stack.active].tint_on = !on;
+                    d.buf.dirty = Some(d.buf.full());
+                    d.buf.version += 1;
+                    Self::mark_changed(d);
+                }
+            }
         });
         if reset {
             self.reset_brush();

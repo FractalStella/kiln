@@ -7,23 +7,27 @@ pub(super) const TURN_STEP: f32 = std::f32::consts::PI / 12.0;
 impl Paint {
     /// The canvas's middle on screen; the view turns about it.
     fn view_middle(&self) -> Pos2 {
-        self.canvas_rect.min + self.pan + self.view_wh * self.zoom * 0.5
+        self.canvas_rect.min + self.pan + self.board_offset() + self.view_wh * self.zoom * 0.5
+    }
+    /// The turn in use: the board lays every canvas out straight, so it shows them unturned.
+    pub(super) fn turn_now(&self) -> f32 {
+        if self.board_on { 0.0 } else { self.view_turn }
     }
     /// The screen point of canvas pixel position (x, y).
     pub(super) fn screen_of(&self, x: f32, y: f32) -> Pos2 {
         let x = if self.flip_view { self.view_wh.x - x } else { x };
         let local = vec2(x, y) * self.zoom - self.view_wh * self.zoom * 0.5;
-        self.view_middle() + egui::emath::Rot2::from_angle(self.view_turn) * local
+        self.view_middle() + egui::emath::Rot2::from_angle(self.turn_now()) * local
     }
     pub(super) fn to_texel_f(&self, p: Pos2) -> (f32, f32) {
-        let local = egui::emath::Rot2::from_angle(-self.view_turn) * (p - self.view_middle());
+        let local = egui::emath::Rot2::from_angle(-self.turn_now()) * (p - self.view_middle());
         let at = (local + self.view_wh * self.zoom * 0.5) / self.zoom;
         (if self.flip_view { self.view_wh.x - at.x } else { at.x }, at.y)
     }
     /// Zooms by `f`, keeping the pixel under `p` where it is.
     pub(super) fn zoom_at(&mut self, p: Pos2, f: f32) {
         let nz = (self.zoom * f).clamp(0.02, 128.0);
-        if self.view_turn == 0.0 {
+        if self.turn_now() == 0.0 {
             self.pan = crate::ui::canvas2d::zoom_about(self.pan, p - self.canvas_rect.min, self.zoom, nz);
             self.zoom = nz;
             return;
@@ -35,6 +39,9 @@ impl Paint {
     }
     /// Turns the view to `angle` radians, keeping the canvas's middle where it is; kept within half a turn either way.
     pub(super) fn turn_to(&mut self, angle: f32) {
+        if self.board_on {
+            return;
+        }
         use std::f32::consts::{PI, TAU};
         let a = (angle + PI).rem_euclid(TAU) - PI;
         // Snaps to straight when within a hair, so stepping back and forth lands on 0 exactly.
@@ -47,14 +54,12 @@ impl Paint {
     /// The turn menu beside Flip view: turn by a step either way, any angle on the slider, and back to straight.
     pub(super) fn turn_menu(&mut self, ui: &mut egui::Ui) {
         let desc = "Turns the view, not the picture: any angle, a step either way, or back to straight. Or hold Shift+Space and drag";
-        let resp = crate::theme::tool_button(
-            ui,
-            "rotate",
-            self.view_turn != 0.0,
-            "Rotate view",
-            &super::actions::keys(&super::actions::TURN_RIGHT),
-            desc,
-        );
+        let keys = super::actions::keys(&super::actions::TURN_RIGHT);
+        let why = "The board shows every canvas straight: turn the board off to rotate";
+        let resp = crate::theme::enabled_group(ui, !self.board_on, why, |ui| {
+            crate::theme::tool_button(ui, "rotate", self.turn_now() != 0.0, "Rotate view", &keys, desc)
+        })
+        .inner;
         egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
             ui.horizontal(|ui| {
                 if crate::theme::icon_btn(ui, "undo", &super::actions::tip(&super::actions::TURN_LEFT)).clicked() {

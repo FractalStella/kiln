@@ -52,12 +52,52 @@ impl Paint {
             if crate::theme::icon_btn(ui, "switch", "Swap the brush colour and the second colour (X)").clicked() {
                 self.swap_colors();
             }
-            ui.add_space(6.0);
-            panel_toggle(ui, &mut self.props_open, "gear", "Tool properties");
-            panel_toggle(ui, &mut self.colour_open, "paint", "Colour");
-            panel_toggle(ui, &mut self.brushes_open, "brush", "Brushes");
-            panel_toggle(ui, &mut self.layers_open, "layers2", "Layers");
         });
+    }
+    /// The Docks menu (QA-0125): one row per dock to show or hide it, and one to bring them all back.
+    pub(super) fn docks_menu(&mut self, ui: &mut egui::Ui) {
+        crate::theme::icon_menu(ui, "docks", "Docks: show or hide the panels around the canvas", |ui| {
+            let rows: [(&str, &str, &str, bool); 4] = [
+                ("gear", "Tool properties", "The settings of the tool in use", self.props_open),
+                ("paint", "Colour", "The colour wheel", self.colour_open),
+                ("brush", "Brushes", "The brush library", self.brushes_open),
+                ("layers2", "Layers", "The layers of this canvas", self.layers_open),
+            ];
+            let mut flip = None;
+            for (n, (icon, name, tip, on)) in rows.iter().enumerate() {
+                if crate::theme::icon_text_button(ui, icon, name, *on, tip).clicked() {
+                    flip = Some(n);
+                }
+            }
+            ui.separator();
+            if crate::theme::btn(ui, "Show all docks").clicked() {
+                (self.props_open, self.colour_open, self.brushes_open, self.layers_open) = (true, true, true, true);
+                ui.close();
+            }
+            match flip {
+                Some(0) => self.props_open = !self.props_open,
+                Some(1) => self.colour_open = !self.colour_open,
+                Some(2) => self.brushes_open = !self.brushes_open,
+                Some(_) => self.layers_open = !self.layers_open,
+                None => {}
+            }
+        });
+    }
+    /// Keeps the shown / hidden docks in the saved settings, shared by every Paint tab: a choice saved by another tab
+    /// (or at start) is taken over, a change made here is saved.
+    pub(super) fn keep_docks(&mut self, ctx: &egui::Context) {
+        let id = egui::Id::unique("paint_docks_open");
+        let stored: Option<[bool; 4]> = ctx.data_mut(|m| m.get_persisted(id));
+        if let Some(s) = stored.filter(|s| Some(*s) != self.docks_seen) {
+            (self.props_open, self.colour_open, self.brushes_open, self.layers_open) = (s[0], s[1], s[2], s[3]);
+            self.docks_seen = Some(s);
+            return;
+        }
+        let now = [self.props_open, self.colour_open, self.brushes_open, self.layers_open];
+        if Some(now) != self.docks_seen {
+            ctx.data_mut(|m| m.insert_persisted(id, now));
+            self.docks_seen = Some(now);
+        }
     }
     pub(super) fn colour_popover(&mut self, ui: &mut egui::Ui) {
         ui.set_min_width(250.0);
@@ -301,6 +341,8 @@ impl Paint {
                 ui.separator();
                 self.edit_menu(ui, d);
                 self.import_menu(ui);
+                self.references_menu(ui);
+                self.docks_menu(ui);
                 crate::forge_ui::toggle(ui, &mut self.opts.grid, "Grid", &format!("{}, from 4x zoom", actions::tip(&actions::GRID)));
                 if crate::forge_ui::toggle(ui, &mut self.opts.tile, "Tile 3×3", &actions::tip(&actions::TILE)) {
                     self.fit_pending = true;
@@ -388,19 +430,20 @@ impl Paint {
                         ui.close();
                     }
                 });
+                if crate::theme::tool_button(
+                    ui,
+                    "ref",
+                    false,
+                    "Ref board",
+                    "",
+                    "Your reference board in its own window beside Paint (QA-0136): drop pictures from a browser or your files on it",
+                )
+                .clicked()
+                {
+                    crate::modules::request_beside("ref");
+                }
                 crate::theme::enabled_group(ui, has, "There is no canvas yet", |ui| {
                     ui.separator();
-                    if crate::theme::icon_text_button(
-                        ui,
-                        "animate",
-                        "Animate",
-                        self.dock == 2,
-                        "Quick canvas animations: scroll, water, pulse, flipbook…",
-                    )
-                    .clicked()
-                    {
-                        self.dock = if self.dock == 2 { 0 } else { 2 };
-                    }
                     if crate::theme::icon_text_button(
                         ui,
                         "filter",
@@ -559,7 +602,7 @@ impl Paint {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let Some(d) = doc else { return };
                 ui.label(egui::RichText::new(format!("{}%", (self.zoom * 100.0).round())).color(crate::theme::TEXT_MUTED));
-                if self.view_turn != 0.0
+                if self.turn_now() != 0.0
                     && crate::theme::icon_text_button(
                         ui,
                         "rotate",
