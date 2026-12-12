@@ -1,6 +1,6 @@
 # Kiln file formats: audit and proposal
 
-Status: v3 (2026-12-12), approved by the owner and being built: what is built and what is left is in docs/status/tasks.md (task 10). Section 7 lists the review fixes. Replaces task 10 in docs/status/tasks.md. No backward compatibility: old files are not read once this lands.
+Status: v3 (2026-12-12), approved by the owner and being built: what is built and what is left is in docs/status/tasks.md (task 11). Section 7 lists the review fixes. Replaces task 10 in docs/status/tasks.md. No backward compatibility: old files are not read once this lands.
 
 Goals (owner): every Kiln file says it is a Kiln file and which module wrote it; git diff and merge work; the repository does not grow much per commit. Rejected already: one folder per layer (too many files), SQLite (binary churn, no merges).
 

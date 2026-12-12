@@ -24,6 +24,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Godot docs (the build script reads them)
         run: tools/fetch_godot_docs.sh
+      - name: Every crate (build/credits.rs runs cargo metadata offline)
+        run: cargo fetch --locked
       - name: Unit tests
         run: env -u WAYLAND_DISPLAY -u DISPLAY cargo test --profile quick --lib -- --test-threads=4
 
@@ -42,6 +44,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Godot docs (the build script reads them)
         run: tools/fetch_godot_docs.sh
+      - name: Every crate (build/credits.rs runs cargo metadata offline)
+        run: cargo fetch --locked
       - name: Unit tests
         run: cargo test --profile quick --lib -- --test-threads=4
 
@@ -59,6 +63,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Godot docs (the build script reads them)
         run: tools/fetch_godot_docs.sh
+      - name: Every crate (build/credits.rs runs cargo metadata offline)
+        run: cargo fetch --locked
       - name: Patched engine (the newest kiln-releases release that has it, as Kiln downloads it)
         env:
           GH_TOKEN: ${{ github.token }}

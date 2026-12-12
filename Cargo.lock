@@ -2371,7 +2371,7 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
 name = "kiln-rs"
-version = "0.31.3"
+version = "0.32.0"
 dependencies = [
  "ab_glyph",
  "anyhow",

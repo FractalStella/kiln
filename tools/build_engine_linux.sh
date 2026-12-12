@@ -11,7 +11,10 @@ GODOT_SRC="$GODOT_SRC" tools/build_engine.sh linuxbsd
 cd "$GODOT_SRC"
 OUT="$KILN/dist/engine-pack-linux"
 rm -rf "$OUT"; mkdir -p "$OUT"
-install -m755 bin/godot.linuxbsd.editor.x86_64 "$OUT/kiln-godot"
+# A clang build (SCONS_ARGS use_llvm=yes, as CI does) gets a .llvm suffix.
+ENGINE_BIN=bin/godot.linuxbsd.editor.x86_64
+[[ " ${SCONS_ARGS:-} " == *" use_llvm=yes "* ]] && ENGINE_BIN+=.llvm
+install -m755 "$ENGINE_BIN" "$OUT/kiln-godot"
 cp bin/kiln-patches.txt "$OUT/"
 for f in LICENSE.txt COPYRIGHT.txt AUTHORS.md DONORS.md; do [ -f "$f" ] && install -m644 "$f" "$OUT/godot-$f"; done
 mkdir -p "$KILN/dist"
