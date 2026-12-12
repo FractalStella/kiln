@@ -377,9 +377,7 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
         ask = Some(Ask::AddFolder);
         ui.close();
     }
-    if crate::theme::menu_item(ui, "Open Godot game…")
-        .on_hover_text("Pick the game's folder. It becomes a Kiln project where it is; its project.godot is renamed game.kgame")
-        .clicked()
+    if crate::theme::menu_item(ui, "Open Godot game…").on_hover_text("Pick the game's folder: it becomes a Kiln game where it is").clicked()
     {
         ask = Some(Ask::ImportGodot);
         ui.close();
