@@ -172,3 +172,29 @@ fn a_staged_document_keeps_its_data_and_a_stash_leaves_packs_alone() {
     assert!(packs.iter().all(|p| p.is_file()));
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn a_stash_leaves_the_store_in_place() {
+    let d = temp("stash");
+    let git = |args: &[&str]| crate::platform::git::run(&d, args).unwrap();
+    git(&["init", "-q"]);
+    git(&["config", "user.email", "t@example.com"]);
+    git(&["config", "user.name", "T"]);
+    std::fs::write(d.join(crate::project::workspace::MARK), "{\"name\": \"P\"}").unwrap();
+    git(&["add", "-A"]);
+    git(&["commit", "-q", "-m", "start"]);
+    let px: Vec<u8> = (0..64 * 64 * 4).map(|i| (i % 89) as u8 + 3).collect();
+    let png = crate::imgfmt::png(64, 64, &px, image::ExtendedColorType::Rgba8).unwrap();
+    crate::project::pack::save(&d.join("a.kpaint"), "paint", &[("p.png".into(), png)]).unwrap();
+    before_git(&d, false).unwrap();
+    // As the git module's stash does: pathspec magic on, the store left out.
+    let mut c = crate::platform::git::command(&d);
+    c.env("GIT_LITERAL_PATHSPECS", "0").args(["stash", "push", "-q", "--include-untracked", "--"]).args(stash_pathspecs(&d));
+    crate::platform::git::run_command(&mut c).unwrap();
+    assert!(!d.join("a.kpaint").exists());
+    let packs: Vec<_> = Store::shared(&d).unwrap().lock().unwrap().packs.clone();
+    assert!(!packs.is_empty() && packs.iter().all(|p| p.is_file()));
+    git(&["stash", "pop", "-q"]);
+    assert!(crate::project::pack::load(&d.join("a.kpaint")).is_ok());
+    let _ = std::fs::remove_dir_all(&d);
+}

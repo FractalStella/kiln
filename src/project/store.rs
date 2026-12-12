@@ -321,13 +321,22 @@ impl Store {
     /// compacts only on commit; before a stash or checkout it seals as it is, since
     /// stashed documents may still use those records.
     pub fn seal_all(&mut self, compact: bool) -> Result<()> {
-        self.open = None;
+        // The open pack's lock is kept, not dropped and taken again: a child process
+        // started meanwhile (git, a language server) may briefly share the old handle.
+        let mine = self.open.take().map(|o| (self.rel(&self.packs[o.pack]), o._lock));
         let names = read_own(&self.root);
         if names.is_empty() {
             return Ok(());
         }
         // A pack another Kiln window is writing to stays open: it seals it itself.
-        let held: Vec<(String, std::fs::File)> = names.iter().filter_map(|n| self.lock_pack(n).map(|l| (n.clone(), l))).collect();
+        let mut mine = mine;
+        let held: Vec<(String, std::fs::File)> = names
+            .iter()
+            .filter_map(|n| match mine.take_if(|(m, _)| m == n) {
+                Some(own) => Some(own),
+                None => self.lock_pack(n).map(|l| (n.clone(), l)),
+            })
+            .collect();
         let mut result = Ok(());
         if compact {
             let used: HashSet<Hash> = referenced_for_commit(&self.root).into_iter().collect();
@@ -654,8 +663,11 @@ pub fn restore_after_revert(repo: &Path) {
 /// Pathspecs that keep stores out of a stash: packs only ever gain records, so
 /// leaving them in place is always safe, and stashing one would take it from
 /// under a running Kiln.
-pub fn stash_pathspecs() -> Vec<String> {
-    vec![".".into(), format!(":(exclude,glob)**/{DIR}/**"), format!(":(exclude){DIR}")]
+pub fn stash_pathspecs(repo: &Path) -> Vec<String> {
+    // git refuses a pathspec that matches no file, so only stores that exist are named.
+    let mut out = vec![".".to_string()];
+    out.extend(roots_in(repo).iter().map(|r| format!(":(exclude){}", rel_to(repo, &r.join(DIR)))));
+    out
 }
 
 const ATTR_START: &str = "# Kiln (written by Kiln, do not edit this block)";

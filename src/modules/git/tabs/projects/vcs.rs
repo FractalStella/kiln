@@ -273,8 +273,12 @@ pub fn cherry_pick(p: &Path, rev: &str) -> Result<String> {
 
 pub fn stash_save(p: &Path, msg: &str) -> Result<()> {
     crate::project::store::before_git(p, false)?;
-    let keep_out = crate::project::store::stash_pathspecs();
-    git::run_command(as_me(p)?.args(["stash", "push", "-q", "--include-untracked", "-m", msg, "--"]).args(&keep_out)).map(|_| ())
+    let keep_out = crate::project::store::stash_pathspecs(p);
+    // Kiln runs git with literal pathspecs; the store exclusion needs pathspec magic.
+    git::run_command(
+        as_me(p)?.env("GIT_LITERAL_PATHSPECS", "0").args(["stash", "push", "-q", "--include-untracked", "-m", msg, "--"]).args(&keep_out),
+    )
+    .map(|_| ())
 }
 pub fn stash_list(p: &Path) -> Vec<String> {
     let raw = git::run(p, &["stash", "list", "--format=%gs"]).unwrap_or_default();
