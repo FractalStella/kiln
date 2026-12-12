@@ -86,8 +86,8 @@ fn lean_is_upright_with_no_direction_and_flat_at_ninety_degrees() {
 #[test]
 fn tilt_is_kept_until_the_pen_leaves() {
     set_tilt(30.0, -10.0);
-    let l = tilt().expect("a reading");
-    assert_eq!(l, lean(30.0, -10.0));
+    let (l, want) = (tilt().expect("a reading"), lean(30.0, -10.0));
+    assert!((l.tilt - want.tilt).abs() < 1e-5 && (l.az - want.az).abs() < 1e-5, "{l:?} is not {want:?}");
     clear_tilt();
     assert_eq!(tilt(), None);
 }

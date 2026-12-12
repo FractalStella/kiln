@@ -74,6 +74,9 @@ pub struct Stroke {
     started: bool,
 }
 
+/// Below this lean (about 4°) the pen's direction is too unsteady to follow.
+const STEADY_TILT: f32 = 0.05;
+
 impl Stroke {
     /// `colour` paints, `second` is the other colour (for brushes that mix towards it).
     pub fn new(brush: &Brush, at: (f32, f32), colour: [u8; 3], second: [u8; 3], erase: bool, keep_alpha: bool, group: &Group) -> Stroke {
@@ -99,6 +102,9 @@ impl Stroke {
 
     /// How the pen leans from now on: `tilt` 0 upright to 1 flat, `az` which way, in radians. A mouse stays upright.
     pub fn lean(&mut self, tilt: f32, az: f32) {
+        // Near upright the direction comes from tilt readings of a degree or two, so it jumps by quarter turns:
+        // the last direction is kept there, or a tip that follows it would spin.
+        let az = if tilt < STEADY_TILT { self.lean.1 } else { az };
         self.lean = (tilt.clamp(0.0, 1.0), az);
     }
 

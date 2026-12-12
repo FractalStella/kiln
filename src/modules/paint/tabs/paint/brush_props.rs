@@ -79,9 +79,12 @@ impl Paint {
                 super::pressure_panel::rows(ui, b);
             }
         }
-        if theme_band(ui, id.with("tilt"), "Pen tilt", "pose", GROUP_7) {
-            let ids: &[&str] =
-                if eraser { &["size_dyn", "opacity_dyn"] } else { &["size_dyn", "opacity_dyn", "flow_dyn", "roundness_dyn", "angle_dyn"] };
+        if theme_band(ui, id.with("tilt"), "Pen tilt", "tilt", GROUP_7) {
+            let ids: &[&str] = match (eraser, flat) {
+                (true, _) => &["size_dyn", "opacity_dyn"],
+                (false, false) => &["size_dyn", "opacity_dyn", "flow_dyn", "roundness_dyn"],
+                (false, true) => &["size_dyn", "opacity_dyn", "flow_dyn", "roundness_dyn", "angle_dyn"],
+            };
             super::pressure_panel::tilt_rows(ui, b, ids);
         }
         reset

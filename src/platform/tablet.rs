@@ -6,7 +6,8 @@
 //!
 //! Pen tilt (QA-0145) has no egui event at all, on any platform, so it is kept here as the pen's latest lean
 //! (`tilt`): the Wayland reader sets it, and on Windows Kiln's window reads it from each pen message (`watch`).
-//! On X11, a thread on Kiln's own X connection reads the tilt valuators of XInput 2 motion over Kiln's window (`x11`).
+//! On X11, a thread on Kiln's own X connection reads the tilt valuators of XInput 2 raw motion while the pen is
+//! over Kiln's window (`x11`).
 //! It is the newest reading, not one per stroke point: a pen's lean changes slowly next to how often Paint draws.
 
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -277,14 +278,20 @@ mod x11 {
         conn.xinput_xi_query_version(2, 2)?.reply()?;
         let atom = |name: &[u8]| -> Result<Atom, Box<dyn std::error::Error>> { Ok(conn.intern_atom(false, name)?.reply()?.atom) };
         let (tilt_x, tilt_y) = (atom(b"Abs Tilt X")?, atom(b"Abs Tilt Y")?);
-        // Device 1 is "all master devices": the pointer a pen drives. Another client may select the same events.
-        let mask = EventMask { deviceid: 1, mask: vec![XIEventMask::MOTION | XIEventMask::LEAVE | XIEventMask::DEVICE_CHANGED] };
-        conn.xinput_xi_select_events(window, &[mask])?;
+        // Device 1 is "all master devices": the pointer a pen drives. Raw motion is read on the root window because
+        // while the tip is down winit's connection holds the pointer grab, and only raw events still reach other
+        // clients then (XInput 2.1 and later). Enter and leave on Kiln's window say whether the pen is over Kiln.
+        let root = conn.setup().roots.first().ok_or("no screen")?.root;
+        let raw = EventMask { deviceid: 1, mask: vec![XIEventMask::RAW_MOTION | XIEventMask::DEVICE_CHANGED] };
+        conn.xinput_xi_select_events(root, &[raw])?;
+        let over = EventMask { deviceid: 1, mask: vec![XIEventMask::ENTER | XIEventMask::LEAVE] };
+        conn.xinput_xi_select_events(window, &[over])?;
         conn.flush()?;
         let mut tablets: HashMap<u16, Axes> = HashMap::new();
+        let mut inside = false;
         loop {
             match conn.wait_for_event()? {
-                Event::XinputMotion(e) => {
+                Event::XinputRawMotion(e) if inside => {
                     let axes = match tablets.get(&e.sourceid) {
                         Some(a) => *a,
                         None => {
@@ -317,7 +324,11 @@ mod x11 {
                         super::set_tilt(x.unwrap_or(last.0), y.unwrap_or(last.1));
                     }
                 }
-                Event::XinputLeave(_) => super::clear_tilt(),
+                Event::XinputEnter(_) => inside = true,
+                Event::XinputLeave(_) => {
+                    inside = false;
+                    super::clear_tilt();
+                }
                 Event::XinputDeviceChanged(e) => {
                     tablets.remove(&e.sourceid);
                 }

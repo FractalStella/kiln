@@ -10,7 +10,7 @@ use eframe::egui;
 /// switched on (size and opacity as Paint always did, `kiln::PRESSURE_SIZE_MIN` and `PRESSURE_OPACITY_MIN`).
 pub const TARGETS: [(&str, &str, &str, &str, f32); 6] = [
     ("size_dyn", "Size", "scale", "A light touch draws thinner", crate::gfx::brush::kiln::PRESSURE_SIZE_MIN),
-    ("opacity_dyn", "Opacity", "blend", "A light touch draws fainter", crate::gfx::brush::kiln::PRESSURE_OPACITY_MIN),
+    ("opacity_dyn", "Opacity", "mask", "A light touch draws fainter", crate::gfx::brush::kiln::PRESSURE_OPACITY_MIN),
     ("flow_dyn", "Flow", "fog", "A light touch builds colour up more slowly", FLOW_MIN),
     ("wet_dyn", "Wetness", "liquid", "A light touch picks up less colour from the canvas (needs Color mixing)", WET_MIN),
     ("roundness_dyn", "Roundness", "nib", "A light touch flattens the tip", ROUND_MIN),
@@ -20,10 +20,10 @@ pub const TARGETS: [(&str, &str, &str, &str, f32); 6] = [
 /// with the way the pen leans.
 pub const TILT_TARGETS: [(&str, &str, &str, &str, f32); 5] = [
     ("size_dyn", "Size", "scale", "An upright pen draws thinner, a tilted one wider, like shading with a pencil's side", 0.3),
-    ("opacity_dyn", "Opacity", "blend", "An upright pen draws fainter, a tilted one darker", 0.3),
+    ("opacity_dyn", "Opacity", "mask", "An upright pen draws fainter, a tilted one darker", 0.3),
     ("flow_dyn", "Flow", "fog", "An upright pen builds colour up more slowly", FLOW_MIN),
     ("roundness_dyn", "Roundness", "nib", "An upright pen flattens the tip", ROUND_MIN),
-    ("angle_dyn", "Angle", "rotate", "The tip turns to the way the pen leans (for a flat tip)", 0.0),
+    ("angle_dyn", "Angle", "rotate", "The flat tip turns to the way the pen leans", 0.0),
 ];
 const FLOW_MIN: f32 = 0.15;
 const WET_MIN: f32 = 0.0;
