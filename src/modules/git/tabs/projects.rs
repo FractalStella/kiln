@@ -760,8 +760,15 @@ impl Tab for Projects {
                 ui.centered_and_justified(|ui| {
                     ui.label(egui::RichText::new("Scanning…").color(theme::TEXT_MUTED));
                 });
-            } else if theme::empty_state(ui, r, "No projects found", "Clone one or make a new project.", &["New project"]).is_some() {
-                self.new = Some(NewForm { name: String::new(), template: 0 });
+            } else if let Some(k) =
+                theme::empty_state(ui, r, "No projects found", "Clone one or make a new project.", &["New project", "Clone from GitHub…"])
+            {
+                if k == 0 {
+                    self.new = Some(NewForm { name: String::new(), template: 0 });
+                } else {
+                    self.clone = Some(CloneForm { url: String::new(), name: String::new() });
+                    self.load_repos();
+                }
             }
             self.windows(ui);
             return;

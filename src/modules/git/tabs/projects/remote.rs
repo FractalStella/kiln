@@ -252,7 +252,7 @@ pub fn open_shell(dir: &Path) -> anyhow::Result<()> {
             .arg(dir)
             .spawn()
             .or_else(|_| Command::new("cmd").args(["/C", "start", "cmd"]).current_dir(dir).spawn());
-        return r.map(|_| ()).map_err(|e| anyhow::anyhow!("{e}"));
+        return r.map(|_| ()).map_err(|e| anyhow::anyhow!("Could not open a terminal in {}: {e}", dir.display()));
     }
     #[cfg(not(windows))]
     {
@@ -261,7 +261,7 @@ pub fn open_shell(dir: &Path) -> anyhow::Result<()> {
                 return Ok(());
             }
         }
-        Err(anyhow::anyhow!("no terminal program found"))
+        Err(anyhow::anyhow!("Could not open a terminal in {}: no terminal program found", dir.display()))
     }
 }
 

@@ -17,6 +17,7 @@ fn every_page_draws_and_shows_what_it_is_for() {
         (TTab::Files, "Commit message"),
         (TTab::Branches, "new-branch"),
         (TTab::Merge, "Merge into main"),
+        (TTab::History, "Oldest first. Only rewrite commits you have not pushed."),
         (TTab::GitHub, "Sign in with GitHub"),
         (TTab::Setup, "Your name"),
     ] {
