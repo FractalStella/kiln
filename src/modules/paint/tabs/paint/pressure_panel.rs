@@ -64,7 +64,8 @@ fn source_rows(ui: &mut egui::Ui, v: &mut Vals, table: &[(&str, &str, &str, &str
     for &(id, label, glyph, tip, first_min) in table.iter().filter(|t| ids.contains(&t.0)) {
         let has = find(id).is_some_and(|s| s.apps & app != 0);
         let mixing = id != "wet_dyn" || v.on("mix_on");
-        ui.add_enabled_ui(has && mixing, |ui| {
+        let off = if !has { format!("The app this brush draws like has no {what} for {}", label.to_lowercase()) } else { "Turn on Color mixing in Brush settings first".to_string() };
+        crate::theme::enabled_group(ui, has && mixing, &off, |ui| {
             ui.horizontal(|ui| {
                 let mut d = v.dynm(id);
                 let mut on = d.src & src != 0;
