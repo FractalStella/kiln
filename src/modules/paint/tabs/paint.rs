@@ -241,6 +241,7 @@ pub struct Paint {
     tile_off: (i32, i32),
     /// A pen has sent a pressure reading: a press with none yet is the pen touching down, not a mouse click.
     pen_seen: bool,
+    pen_at: Option<(Pos2, std::time::Instant)>,
     /// The pointer is over the canvas, so the Back button (pen, mouse, Alt+Left) undoes instead of leaving Paint.
     back_undoes: bool,
     recent: Vec<[u8; 3]>,
@@ -503,6 +504,7 @@ impl Paint {
             clear: s.clear,
             tile_off: (0, 0),
             pen_seen: false,
+            pen_at: None,
             back_undoes: false,
             recent: vec![],
             palette: s.palette,
@@ -774,6 +776,8 @@ impl Paint {
             self.float = None;
         }
         doc.buf.guard = self.guard_for_tool();
+        doc.buf.lock_alpha =
+            doc.stack.list[doc.stack.active].keep_alpha && !matches!(tool, Tool::Select | Tool::Lasso | Tool::Wand | Tool::Move);
         doc.buf.begin();
         if a[3] != 0 {
             self.push_recent(if button == 2 { self.c2 } else { self.c1 });
@@ -984,6 +988,7 @@ impl Paint {
                     Self::mark_changed(doc);
                 }
                 doc.buf.guard = None;
+                doc.buf.lock_alpha = false;
                 // A carried selection stays floating: the next drag moves the same piece.
                 self.float = match (d.mv, self.sel) {
                     (Some(mv), Some(at)) if !self.opts.wrap => {
