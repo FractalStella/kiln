@@ -1132,8 +1132,16 @@ impl Engine {
                 "This folder is empty. Drag files here from another folder, or use + New."
             };
             ui.label(RichText::new(text).color(theme::TEXT_MUTED));
+            if self.xf.lib_q.is_empty() {
+                let rest = ui.available_rect_before_wrap();
+                let mut cmd: Option<FolderCmd> = None;
+                let here = self.lib_here_menu(&project);
+                ui.interact(rest, ui.scope_id().with("lib_empty_space"), egui::Sense::click()).context_menu(|ui| here(ui, &mut cmd));
+                self.apply_folder_cmd(cmd, acts, ui.ctx());
+            }
             return;
         }
+        let here_menu = self.lib_here_menu(&project);
         let grid: bool = self.xf.lib_view == 0;
         let cell: f32 = self.xf.lib_size;
         if ui.rect_contains_pointer(ui.max_rect()) {
@@ -1159,6 +1167,11 @@ impl Engine {
             row_height,
             total_rows,
             |ui, range| {
+                // Registered before the files, so a file under the pointer wins and only the empty space opens the
+                // folder's own menu (QA-0117).
+                let space = ui.max_rect().intersect(ui.clip_rect());
+                ui.interact(space, ui.scope_id().with("lib_space"), egui::Sense::click())
+                    .context_menu(|ui| here_menu(ui, &mut folder_cmd));
                 for row in range {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
@@ -1810,6 +1823,13 @@ Double-click to open. Drop files on it to move them in.",
             self.library_go(&dir);
         }
         self.apply_folder_cmd(folder_cmd, acts, ui.ctx());
+    }
+
+    /// The menu of the folder the files pane shows, for a right-click on its empty space.
+    fn lib_here_menu(&self, project: &Path) -> impl Fn(&mut egui::Ui, &mut Option<FolderCmd>) + use<> {
+        let dir: PathBuf = project.join(&self.xf.x.lib_dir);
+        let (color, icon_set, icon) = (self.fcol.has_color_override(&dir), self.fcol.has_icon_override(&dir), self.fcol.icon_of(&dir));
+        move |ui, cmd| folder_menu(ui, &dir, color, icon_set, icon, cmd)
     }
 
     fn apply_folder_cmd(&mut self, cmd: Option<FolderCmd>, acts: &mut Vec<Act>, ctx: &egui::Context) {
