@@ -218,7 +218,8 @@ pub fn folder(project: &Path, key: &str, own: &BTreeMap<String, String>) -> Stri
 pub fn newly_made_outside_the_game(project: &Path, folder: &Path) -> Option<PathBuf> {
     let first = folder.strip_prefix(project).ok()?.components().next()?.as_os_str().to_string_lossy().into_owned();
     let top = project.join(&first);
-    (matches!(first.as_str(), "source" | "docs") && project.join("project.godot").is_file() && !top.exists()).then_some(top)
+    (matches!(first.as_str(), "source" | "docs") && project.join(crate::project::godot::GAME_FILE).is_file() && !top.exists())
+        .then_some(top)
 }
 
 #[cfg(test)]

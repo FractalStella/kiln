@@ -2,7 +2,7 @@ use super::*;
 
 fn resaved_by_the_engine(folder: &Path, text: &str) -> String {
     let engine: String = std::env::var("KILN_GODOT").expect("KILN_GODOT");
-    std::fs::write(folder.join("project.godot"), "config_version=5\n").unwrap();
+    std::fs::write(folder.join("game.kgame"), "config_version=5\n").unwrap();
     std::fs::write(folder.join("in.cfg"), text).unwrap();
     std::fs::write(folder.join("resave.gd"), "extends SceneTree\nfunc _initialize():\n\tvar file := ConfigFile.new()\n\tif file.load(\"res://in.cfg\") != OK:\n\t\tquit(1)\n\t\treturn\n\tfile.save(\"res://out.cfg\")\n\tquit()\n").unwrap();
     let status = crate::quiet_command::quiet_command(engine)

@@ -133,6 +133,11 @@ pub(super) fn spin(
         let mut r = ui.add_sized([width, height], field);
         if ui.data(|d| d.get_temp::<bool>(edit_id.with("fresh"))).unwrap_or(false) {
             r.request_focus();
+            // QA-0111: the whole value is selected, so typing replaces it instead of adding to it.
+            let text_id = id.with("spin_text");
+            let mut state = egui::TextEdit::load_state(ui.ctx(), text_id).unwrap_or_default();
+            state.cursor.set_char_range(Some(egui::text::CCursorRange::select_all_str(&text)));
+            state.store(ui.ctx(), text_id);
             ui.data_mut(|d| d.remove::<bool>(edit_id.with("fresh")));
         }
         let done = r.lost_focus() || ui.input(|i| i.key_pressed(egui::Key::Enter));
@@ -156,7 +161,9 @@ pub(super) fn spin(
         }
         return r;
     }
-    let (rect, mut resp) = ui.allocate_exact_size(vec2(width, height), egui::Sense::click_and_drag());
+    // A fixed id (not the layout's next one) keeps a drag alive when the row around it changes (QA-0110).
+    let (rect, _) = ui.allocate_exact_size(vec2(width, height), egui::Sense::hover());
+    let mut resp = ui.interact(rect, id.with("spin_area"), egui::Sense::click_and_drag());
     let p = ui.painter();
     p.rect_filled(rect, 2.0, if resp.hovered() || resp.dragged() { theme::SURFACE_RAISED } else { theme::SURFACE_SUNKEN });
     let mut x = rect.left() + 6.0;
@@ -2555,7 +2562,7 @@ impl Engine {
                 &|p| {
                     matches!(
                         p.extension().and_then(|e| e.to_str()),
-                        Some("gd" | "kn" | "cs" | "tscn" | "tres" | "gdshader" | "cfg" | "godot" | "json" | "md" | "txt")
+                        Some("gd" | "kn" | "cs" | "tscn" | "tres" | "gdshader" | "cfg" | "kgame" | "json" | "md" | "txt")
                     )
                 },
                 out,

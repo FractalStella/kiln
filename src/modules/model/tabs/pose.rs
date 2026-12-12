@@ -237,7 +237,7 @@ impl Tab for Pose {
         }
         if let Some(path) = crate::ui::files::take("pose_char").or_else(look::library::take_picked) {
             match std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) {
-                Some(c) if c["kiln_character"].is_number() => {
+                Some(c) if c["kiln"] == look::library::KIND => {
                     if let Some(k) = self.sel {
                         if let Some(p) = self.sc_mut().props.get_mut(k) {
                             let f = c["figure"].as_u64().unwrap_or(1) as u8;

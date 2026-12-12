@@ -989,7 +989,7 @@ pub(super) fn install(project: &Path, store: &Path, id: &str) -> anyhow::Result<
     }
     if !part.requires.is_empty() {
         let set: HashSet<&'static str> = super::hub::KITS.iter().filter(|k| part.requires.iter().any(|r| r == k.0)).map(|k| k.0).collect();
-        if project.join("project.godot").is_file() && !set.is_empty() {
+        if project.join(crate::project::godot::GAME_FILE).is_file() && !set.is_empty() {
             super::hub::install_kits(project, &set)?;
         }
     }

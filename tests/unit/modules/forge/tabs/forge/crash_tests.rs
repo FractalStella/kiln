@@ -4,7 +4,7 @@ fn temp_project() -> PathBuf {
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("events")).unwrap();
     std::fs::create_dir_all(d.join("kiln")).unwrap();
-    std::fs::write(d.join("project.godot"), "config_version=5\n").unwrap();
+    std::fs::write(d.join("game.kgame"), "config_version=5\n").unwrap();
     std::fs::write(d.join("events/a.json"), r#"[{"c":"text","text":"Hello"},{"c":"choice","options":[{"text":"Yes"}]}]"#).unwrap();
     super::goals_data::write(
         &d,

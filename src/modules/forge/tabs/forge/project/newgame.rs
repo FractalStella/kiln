@@ -62,7 +62,7 @@ pub fn use_kiln_icon(project: &Path) -> Option<String> {
 
 /// Projects without any icon setting get the Kiln logo (Godot would show its own robot).
 pub fn ensure_default_icon(project: &Path) {
-    let file: PathBuf = project.join("project.godot");
+    let file: PathBuf = project.join(crate::project::godot::GAME_FILE);
     let Ok(text) = std::fs::read_to_string(&file) else { return };
     if super::refs::ini_get(&text, "application", "config/icon").is_some() {
         return;
@@ -98,8 +98,10 @@ pub fn project_file(name: &str, template: &Template) -> String {
         ""
     };
     format!(
-        "; Kiln project file\n\nconfig_version=5\n\n[application]\n\nconfig/name=\"{name}\"\nrun/main_scene=\"res://scenes/main.tscn\"\nconfig/features=PackedStringArray(\"4.7\", \"Forward Plus\")\nconfig/icon=\"res://icon.svg\"\n\n[display]\n\nwindow/size/viewport_width={}\nwindow/size/viewport_height={}\n{stretch}{crisp}",
-        template.size.0, template.size.1
+        "{}\n\nconfig_version=5\n\n[application]\n\nconfig/name=\"{name}\"\nrun/main_scene=\"res://scenes/main.tscn\"\nconfig/features=PackedStringArray(\"4.7\", \"Forward Plus\")\nconfig/icon=\"res://icon.svg\"\n\n[display]\n\nwindow/size/viewport_width={}\nwindow/size/viewport_height={}\n{stretch}{crisp}",
+        crate::project::kgame::HEADER,
+        template.size.0,
+        template.size.1
     )
 }
 
@@ -186,7 +188,7 @@ fn untrack(game: &Path, folders: &[&str]) {
 
 /// Kiln packages the project uses but this computer does not have (they are not in git): (name, where to install).
 pub fn missing_packages(game: &Path) -> Vec<(&'static str, &'static str)> {
-    let text = std::fs::read_to_string(game.join("project.godot")).unwrap_or_default();
+    let text = std::fs::read_to_string(game.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
     let mut out = vec![];
     for p in crate::project::packages::PACKAGES {
         if text.contains(&format!("addons/{}/", p.dir)) && !game.join("addons").join(p.dir).is_dir() {
@@ -198,7 +200,7 @@ pub fn missing_packages(game: &Path) -> Vec<(&'static str, &'static str)> {
 
 pub fn files_for(name: &str, template: &Template) -> Vec<(String, String)> {
     vec![
-        ("project.godot".into(), project_file(name, template)),
+        (crate::project::godot::GAME_FILE.into(), project_file(name, template)),
         ("scenes/main.tscn".into(), scene_text(template.starter)),
         ("icon.svg".into(), KILN_LOGO.into()),
         (".gitignore".into(), ".godot/\nbuilds/\n.kiln/\n.kiln_preview/\naddons/\nkiln_samples/\nkiln/builds.json\nkiln/thumbs/\nkiln/web/\nkiln/stage.json\nkiln/played\n".into()),
@@ -239,7 +241,7 @@ static TIDIED: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new
 
 /// Once per run, for any Godot project whose git status is read: keep Kiln's own and personal files out of git, so they never show up as changes.
 pub fn tidy_git_once(game: &Path) {
-    if !game.join("project.godot").is_file() || !game.join(".git").exists() {
+    if !game.join(crate::project::godot::GAME_FILE).is_file() || !game.join(".git").exists() {
         return;
     }
     let Ok(mut done) = TIDIED.lock() else { return };

@@ -1,6 +1,6 @@
 extends SceneTree
 # Loads every *.gdshader in the project dir and renders it for two frames; shader compile errors show up as SHADER ERROR lines in the log.
-# Usage: copy dumped shaders + this file + a project.godot next to each other, run `godot --headless -s check.gd` (see README "Screen FX").
+# Usage: copy dumped shaders + this file + a game.kgame next to each other, run `godot --headless -s check.gd` (see README "Screen FX").
 func _init():
 	var d := DirAccess.open("res://")
 	for f in d.get_files():

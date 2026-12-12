@@ -305,7 +305,7 @@ pub fn insertion_for_node(path: &str, quoted: bool) -> String {
 pub fn loose_project(base: &Path) -> Option<PathBuf> {
     let root = base.join("kiln-loose-scripts");
     std::fs::create_dir_all(&root).ok()?;
-    let settings = root.join("project.godot");
+    let settings = root.join(crate::project::godot::GAME_FILE);
     if !settings.is_file() {
         std::fs::write(settings, "config_version=5\n\n[application]\n\nconfig/name=\"Loose scripts\"\n").ok()?;
     }

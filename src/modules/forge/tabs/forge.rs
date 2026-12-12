@@ -645,8 +645,9 @@ impl Tab for Engine {
         "Make a game: start or open a project, build scenes on the Stage, write scripts, play it and export it."
     }
     fn open_path(&mut self, p: &Path, _cx: &mut TabCtx) -> bool {
-        if p.join("project.godot").is_file() {
-            self.open_game(p.to_path_buf());
+        let game = if p.file_name().is_some_and(crate::project::godot::is_game_file) { p.parent().unwrap_or(p) } else { p };
+        if crate::project::godot::is_game(game) {
+            self.open_game(game.to_path_buf());
             self.apply_workspace(1);
             self.xf.x.start_open = false;
             true
@@ -963,7 +964,7 @@ impl Engine {
         }
         if let Some(mut v) = crate::ui::files::take_many("engine_pick") {
             if let Some(p) = v.pop() {
-                if p.join("project.godot").exists() {
+                if p.join(crate::project::godot::GAME_FILE).exists() {
                     if !self.projects.contains(&p) {
                         self.projects.push(p.clone());
                     }
@@ -975,6 +976,8 @@ impl Engine {
                     self.purge_old_trash();
                     self.xf.x.start_open = false;
                     self.xf.station = forge::Station::Forge;
+                } else if p.join(crate::project::godot::GODOT_FILE).is_file() {
+                    crate::modules::mailbox::post("workspace", "import", p.display().to_string());
                 } else {
                     notify(Level::Warn, "That folder is not a Kiln game yet. Start a new game instead.");
                 }

@@ -113,7 +113,7 @@ func _apply_run_opts() -> void:
 	debug_collisions_hint = bool(run_opts.get("collisions", false))
 	debug_paths_hint = bool(run_opts.get("paths", false))
 	debug_navigation_hint = bool(run_opts.get("navigation", false))
-	# KilnDebug (Kiln's engine module) reads it; reset at Stop so a settings save never writes it to project.godot.
+	# KilnDebug (Kiln's engine module) reads it; reset at Stop so a settings save never writes it to game.kgame.
 	ProjectSettings.set_setting("debug/kiln/debug_draw", bool(run_opts.get("debug_draw", false)))
 	if playing and current_scene != null:
 		var all := [current_scene]

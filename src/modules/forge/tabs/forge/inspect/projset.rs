@@ -466,7 +466,7 @@ pub(super) struct ProjSet {
 
 impl ProjSet {
     fn load(&mut self, proj: &Path) {
-        let t = std::fs::read_to_string(proj.join("project.godot")).unwrap_or_default();
+        let t = std::fs::read_to_string(proj.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
         self.actions = read_actions(&t);
         self.autoloads = read_autoloads3(&t);
         self.layers = read_layers(&t, LAYER_KINDS[self.kind].0);
@@ -476,7 +476,7 @@ impl ProjSet {
         self.loaded = true;
     }
     fn edit(&mut self, proj: &Path, f: impl FnOnce(&str) -> String) {
-        let p = proj.join("project.godot");
+        let p = proj.join(crate::project::godot::GAME_FILE);
         let t = std::fs::read_to_string(&p).unwrap_or_default();
         let n = f(&t);
         if n != t {
@@ -1097,11 +1097,11 @@ fn layers_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
             for (i, k) in LAYER_KINDS.iter().enumerate() {
                 if ui.selectable_label(cur == i, k.1).clicked() {
                     st.kind = i;
-                    st.layers = read_layers(&std::fs::read_to_string(proj.join("project.godot")).unwrap_or_default(), k.0);
+                    st.layers = read_layers(&std::fs::read_to_string(proj.join(crate::project::godot::GAME_FILE)).unwrap_or_default(), k.0);
                 }
             }
         });
-        if theme::quiet_button(ui, "Save names", "Write layer names to project.godot (Enter in a name does this too)").clicked() {
+        if theme::quiet_button(ui, "Save names", "Saved with the game (Enter in a name does this too)").clicked() {
             let (k, n) = (LAYER_KINDS[st.kind].0, st.layers.clone());
             st.edit(proj, |t| write_layers(t, k, &n));
         }
@@ -1240,7 +1240,7 @@ fn locale_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         }
     });
     theme::section(ui, "Pseudolocalization");
-    let t = std::fs::read_to_string(proj.join("project.godot")).unwrap_or_default();
+    let t = std::fs::read_to_string(proj.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
     let key = "internationalization/pseudolocalization/use_pseudolocalization";
     let mut on = pcfg::get(&t, key).as_deref() == Some("true");
     if crate::forge_ui::toggle(
@@ -1255,7 +1255,7 @@ fn locale_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
 }
 
 fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
-    info(ui, "Plugins found in res://addons. Enabled plugins are saved to project.godot.");
+    info(ui, "Plugins found in res://addons. Enabled plugins are saved with the game.");
     if st.plugins.is_empty() {
         info(ui, "No plugins in this project");
     }
@@ -1278,7 +1278,7 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                         if p.enabled { crate::forge_ui::Tone::Moss } else { crate::forge_ui::Tone::Plain },
                     ),
                     if p.enabled { "Switched on" } else { "Switched off" },
-                    "Tick the box to change it. It is saved to project.godot.",
+                    "Tick the box to change it. It is saved with the game.",
                 );
             });
             if !p.desc.is_empty() {
@@ -1321,7 +1321,7 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     }
     if let Some(i) = flip {
         let path = format!("res://addons/{}/plugin.cfg", st.plugins[i].dir);
-        let mut on = read_list(&std::fs::read_to_string(proj.join("project.godot")).unwrap_or_default(), PLUGIN_KEY);
+        let mut on = read_list(&std::fs::read_to_string(proj.join(crate::project::godot::GAME_FILE)).unwrap_or_default(), PLUGIN_KEY);
         let enabling: bool = !st.plugins[i].enabled;
         let report: super::addons::Report = super::addons::report_for(proj, &st.plugins[i].dir);
         if st.plugins[i].enabled {

@@ -22,9 +22,9 @@ STAMP="$(git ls-tree -r HEAD godot/patches | grep -v '/README.md$' | git hash-ob
 # Kiln's logo in place of Godot's default pictures (splash, window icon, Windows .ico, Android icons), at their own sizes.
 (cd "$KILN" && cargo run --release --quiet -- --brand-godot "$GODOT_SRC")
 cd "$GODOT_SRC"
-git checkout -- core scene servers platform
+git checkout -- core scene servers platform main/main.cpp editor/file_system
 rm -rf "platform/$PLATFORM/kiln"
-for patch in $PATCH scene_tree rd object editor_guard lightmap perf; do git apply "$KILN/godot/patches/$patch.patch"; done
+for patch in $PATCH scene_tree rd object editor_guard lightmap perf project; do git apply "$KILN/godot/patches/$patch.patch"; done
 if [ "$PLATFORM" = windows ]; then
     grep -q "^#include <stdlib.h>" thirdparty/xatlas/xatlas.cpp || sed -i "0,/^#include/s//#include <stdlib.h>\n#include/" thirdparty/xatlas/xatlas.cpp
 fi

@@ -368,7 +368,7 @@ impl Engine {
             out = Out::None;
         }
         if item.t == 24 && !item.res.is_empty() && ui.data(|d| d.get_temp::<bool>(self.inline_flag(&item.n))).unwrap_or(false) {
-            self.inline_values(ui, item, acts);
+            self.inline_values(ui, item, salt, acts);
         }
         if revert {
             out = if item.d.is_empty() && item.t == 24 { Out::Clear } else { Out::Set(item.d.clone()) };
@@ -435,7 +435,7 @@ impl Engine {
         format!("{}|{}|{}", self.sel, self.sub.join("/"), name)
     }
 
-    fn inline_values(&self, ui: &mut egui::Ui, item: &PropItem, acts: &mut Vec<Act>) {
+    fn inline_values(&self, ui: &mut egui::Ui, item: &PropItem, outer: &str, acts: &mut Vec<Act>) {
         let key = self.inline_key(&item.n);
         let mut deeper = self.sub.clone();
         deeper.push(item.n.clone());
@@ -529,7 +529,7 @@ impl Engine {
                         },
                     );
                     let value_width = (edge - ui.cursor().left()).max(40.0);
-                    let salt = format!("inline {key} {index}");
+                    let salt = format!("{outer} inline {key} {index}");
                     let mut no_classes = None;
                     let project = self.project().unwrap_or_default();
                     let pick = super::panels::Pk { files: &self.files, proj: &project, tree: None, sel: &self.sel };

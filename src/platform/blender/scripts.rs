@@ -38,6 +38,6 @@ pub fn unpack(zip: impl Read + Seek, into: &Path) -> anyhow::Result<usize> {
 pub fn fetch(url: &str) -> anyhow::Result<()> {
     let mut resp = ureq::get(url).header("User-Agent", "kiln-updater").call().map_err(|e| anyhow::anyhow!("Blender scripts: {e}"))?;
     let data = resp.body_mut().with_config().limit(MOST).read_to_vec().map_err(|e| anyhow::anyhow!("Blender scripts: {e}"))?;
-    let folder = crate::shell::data_dir(true).context("there is no Kiln data folder")?.join("blender");
+    let folder = super::installed_dir().context("there is no Kiln data folder")?;
     unpack(std::io::Cursor::new(data), &folder).map(|_| ())
 }

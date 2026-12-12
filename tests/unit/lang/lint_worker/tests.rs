@@ -5,7 +5,7 @@ fn a_project_root_is_the_nearest_folder_with_project_godot() {
     let root: PathBuf = std::env::temp_dir().join(format!("kiln-worker-root-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("scripts/deep")).unwrap();
-    std::fs::write(root.join("project.godot"), "config_version=5\n").unwrap();
+    std::fs::write(root.join("game.kgame"), "config_version=5\n").unwrap();
     assert_eq!(project_root(&root.join("scripts/deep/a.gd")), Some(root.clone()));
     assert_eq!(project_root(Path::new("/definitely/not/a/project/a.gd")), None);
     assert_eq!(resource_path(&root, &root.join("scripts/deep/a.gd")), "res://scripts/deep/a.gd");
@@ -19,7 +19,7 @@ fn e2e_the_worker_answers_validate_complete_hint_and_lookup_with_a_real_engine()
     let root: PathBuf = std::env::temp_dir().join(format!("kiln-worker-real-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    std::fs::write(root.join("project.godot"), "config_version=5\n\n[application]\n\nconfig/name=\"worker\"\n").unwrap();
+    std::fs::write(root.join("game.kgame"), "config_version=5\n\n[application]\n\nconfig/name=\"worker\"\n").unwrap();
     let mut worker: LintWorker = LintWorker::start(&engine, &root).expect("the worker starts");
     let source: &str = "extends Node\nfunc f():\n\tvar unused = 1\n\tvar wrong: int = \"x\"\n";
     let found: Value = worker.call("validate", json!([source, "res://a.gd"]), Duration::from_secs(20)).unwrap();

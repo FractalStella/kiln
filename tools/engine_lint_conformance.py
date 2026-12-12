@@ -15,7 +15,7 @@ project = work / "project"
 for folder in ("completion", "lsp"):
     shutil.rmtree(project / folder, ignore_errors=True)
 settings = "config_version=5\n\n[application]\n\nconfig/name=\"lint conformance\"\n\n[debug]\n\n" + "".join(f"gdscript/warnings/{name.lower()}=1\n" for name in warning_names if name not in ("UNTYPED_DECLARATION", "INFERRED_DECLARATION")) + "gdscript/warnings/directory_rules={}\n"
-(project / "project.godot").write_text(settings)
+(project / "game.kgame").write_text(settings)
 
 scripts = sorted(path for path in project.rglob("*.gd") if ".notest." not in path.name and (path.with_suffix(".out")).exists())
 listing = work / "list.txt"

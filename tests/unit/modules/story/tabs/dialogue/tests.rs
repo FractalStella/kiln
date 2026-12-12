@@ -40,7 +40,7 @@ fn kdlg_roundtrip() {
     let _ = std::fs::remove_dir_all(&dir);
     addon::write_dir(&dir, &files).unwrap();
     let v: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join("dialogue/story.kdlg")).unwrap()).unwrap();
-    assert_eq!(v["format"], "kiln_dialogue");
+    assert_eq!(v["kiln"], "story/dialogue");
     let mut u = DialogueTab::new();
     let mut sh = Shared::default();
     let r = u.import_kdlg_value(&v, &dir.join("dialogue"), "story", &mut sh);

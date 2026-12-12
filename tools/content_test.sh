@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 W="$(mktemp -d)"; mkdir -p "$W/project"; cd "$W/project"
-printf 'config_version=5\n[application]\nconfig/name="X"\n' > project.godot
+printf 'config_version=5\n[application]\nconfig/name="X"\n' > game.kgame
 python3 - <<'PY'
 from PIL import Image
 im = Image.new("RGBA", (64, 32), (200, 100, 50, 255)); im.save("sheet.png")

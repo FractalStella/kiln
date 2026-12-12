@@ -339,6 +339,17 @@ pub fn request_open_file(path: &Path) {
 pub fn take_open_file() -> Option<std::path::PathBuf> {
     OPEN_FILE.lock().ok().and_then(|mut n| n.take())
 }
+static BACK_IS_UNDO: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// A canvas where a pen's Back button should undo calls this each frame it is true (QA-0070): the Shell then leaves
+/// Alt+Left (what many tablet drivers send for it) alone instead of going back to Home. A frame without the call ends it.
+pub fn set_back_is_undo(ctx: &egui::Context, on: bool) {
+    let at = if on { ctx.cumulative_frame_nr().max(1) } else { 0 };
+    BACK_IS_UNDO.store(at, std::sync::atomic::Ordering::Relaxed);
+}
+pub fn back_is_undo(ctx: &egui::Context) -> bool {
+    let at = BACK_IS_UNDO.load(std::sync::atomic::Ordering::Relaxed);
+    at != 0 && ctx.cumulative_frame_nr().saturating_sub(at) <= 1
+}
 static NEW_FILE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub fn request_new_file() {
     NEW_FILE.store(true, std::sync::atomic::Ordering::Relaxed);

@@ -10,8 +10,8 @@ on:
         description: tools/test.sh group (all, engine, ...)
         type: string
         default: all
-  # Builds (no tests) on release when what the engines are built from changes, so their caches, which every branch
-  # can read, are ready before the next beta or pull request needs them.
+  # Builds (no tests) on release when what the engines are built from changes, so their caches are ready for the next
+  # beta and for pull requests to release (a pull request reads its base branch's caches; PRs to master do not get these).
   push:
     branches: [release]
     paths:
@@ -21,6 +21,8 @@ on:
       - tools/build_csharp.sh
       - tools/package_csharp.sh
       - src/services/csharp/install.rs
+      - src/modules/forge/branding.rs
+      - assets/icons/kiln.svg
       - .github/workflows/engine_tests.yml
 permissions:
   contents: read
@@ -52,7 +54,7 @@ jobs:
           path: |
             dist/kiln-engine-linux-x86_64.tar.gz
             dist/templates
-          key: built-engine-linux-v1-${{ hashFiles('godot/patches/**', 'tools/build_engine.sh', 'tools/build_engine_linux.sh', 'tools/build_templates.sh') }}
+          key: built-engine-linux-v1-${{ hashFiles('godot/patches/**', 'tools/build_engine.sh', 'tools/build_engine_linux.sh', 'tools/build_templates.sh', 'src/modules/forge/branding.rs', 'assets/icons/kiln.svg', '.github/workflows/engine_tests.yml') }}
       - name: System libraries
         if: steps.built.outputs.cache-hit != 'true'
         run: (sudo apt-get update -qq || echo "::warning::apt update had errors") && sudo apt-get install -y -qq $KILN_LIBS $GODOT_LIBS
@@ -111,7 +113,7 @@ jobs:
         id: built
         with:
           path: dist/kiln-csharp-linux-x86_64.tar.gz
-          key: built-csharp-linux-v1-${{ hashFiles('godot/patches/**', 'tools/build_engine.sh', 'tools/build_csharp.sh', 'tools/package_csharp.sh', 'src/services/csharp/install.rs') }}
+          key: built-csharp-linux-v1-${{ hashFiles('godot/patches/**', 'tools/build_engine.sh', 'tools/build_csharp.sh', 'tools/package_csharp.sh', 'src/services/csharp/install.rs', 'src/modules/forge/branding.rs', 'assets/icons/kiln.svg', '.github/workflows/engine_tests.yml') }}
       - name: System libraries
         if: steps.built.outputs.cache-hit != 'true'
         run: (sudo apt-get update -qq || echo "::warning::apt update had errors") && sudo apt-get install -y -qq $KILN_LIBS $GODOT_LIBS
@@ -159,7 +161,7 @@ jobs:
           path: dist/kiln-csharp-linux-x86_64.tar.gz
           retention-days: 7
 
-  # Every test (tools/test.sh all), next to the builds, with the engine, debug template and C# engine built above.
+  # tools/test.sh with the given group, with the engine, debug template and C# engine built above (skipped on push).
   test:
     needs: [engine-linux, csharp-linux]
     if: inputs.group != ''

@@ -77,7 +77,7 @@ fn has_prefix(p: &Path, pre: &str) -> bool {
 }
 
 pub fn detect(p: &Path) -> (Kind, String) {
-    if p.join("project.godot").exists() {
+    if p.join(crate::project::godot::GAME_FILE).exists() || p.join(crate::project::godot::GODOT_FILE).exists() {
         return (Kind::Godot, String::new());
     }
     if has_ext(p, "blend") {
@@ -351,18 +351,19 @@ pub struct Preset {
     pub platform: String,
 }
 
-/// The engine program Kiln uses for every command line job (export, version): its own bundled one, never a Godot the user happens to have installed.
-pub fn godot_tool() -> std::path::PathBuf {
-    crate::platform::engine::any().unwrap_or_else(|| std::path::PathBuf::from("godot"))
+/// The engine program Kiln uses for every command line job (export, version): its own bundled one, never a Godot the user
+/// happens to have installed, and only one built for this Kiln (an older engine cannot read game.kgame).
+pub fn godot_tool() -> Option<std::path::PathBuf> {
+    crate::platform::engine::binary()
 }
 
-pub fn godot_tool_for(project: &Path) -> std::path::PathBuf {
+pub fn godot_tool_for(project: &Path) -> anyhow::Result<std::path::PathBuf> {
     if crate::csharp::is_csharp_project(project)
         && let Some(launcher) = crate::csharp::setup().filter(|s| s.ready()).and_then(|s| s.write_launcher().ok())
     {
-        return launcher;
+        return Ok(launcher);
     }
-    godot_tool()
+    godot_tool().ok_or_else(|| anyhow::anyhow!("Kiln's engine is missing or out of date: update it in the Engine tab"))
 }
 
 pub fn godot_presets(path: &Path) -> Vec<Preset> {
@@ -507,9 +508,10 @@ pub fn scaffold(dest: &Path, template: &str) -> anyhow::Result<()> {
     let files: Vec<(String, String)> = match template {
         "godot2d" | "godot3d" => vec![
             (
-                "project.godot".into(),
+                crate::project::godot::GAME_FILE.into(),
                 format!(
-                    "; Engine configuration file.\n\nconfig_version=5\n\n[application]\n\nconfig/name=\"{name}\"\nrun/main_scene=\"res://main.tscn\"\nconfig/features=PackedStringArray(\"4.7\", \"Forward Plus\")\n"
+                    "{}\n\nconfig_version=5\n\n[application]\n\nconfig/name=\"{name}\"\nrun/main_scene=\"res://main.tscn\"\nconfig/features=PackedStringArray(\"4.7\", \"Forward Plus\")\n",
+                    crate::project::kgame::HEADER
                 ),
             ),
             ("main.tscn".into(), if template == "godot2d" { GODOT_2D } else { GODOT_3D }.to_string()),
@@ -532,14 +534,19 @@ pub fn scaffold(dest: &Path, template: &str) -> anyhow::Result<()> {
 }
 
 pub fn godot_projects(root: &Path) -> Vec<PathBuf> {
+    folders_with(root, crate::project::godot::GAME_FILE)
+}
+
+/// Folders one or two levels under `root` that hold `file`.
+pub fn folders_with(root: &Path, file: &str) -> Vec<PathBuf> {
     let mut out = vec![];
     for d in visible_dirs(root) {
-        if d.join("project.godot").exists() {
+        if d.join(file).exists() {
             out.push(d);
             continue;
         }
         for s in visible_dirs(&d) {
-            if s.join("project.godot").exists() {
+            if s.join(file).exists() {
                 out.push(s);
             }
         }
