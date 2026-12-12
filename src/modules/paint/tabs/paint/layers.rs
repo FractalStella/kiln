@@ -263,6 +263,18 @@ impl Stack {
         live.dirty = Some(live.full());
         live.version += 1;
     }
+    /// Moves layer `from` to index `to` (QA-0137, dragged in the list); the active layer stays the one drawn on.
+    pub fn move_to(&mut self, live: &mut PixBuf, from: usize, to: usize) {
+        if from == to || from >= self.list.len() || to >= self.list.len() {
+            return;
+        }
+        let uid = self.list[self.active].uid;
+        let l = self.list.remove(from);
+        self.list.insert(to, l);
+        self.active = self.list.iter().position(|l| l.uid == uid).unwrap_or(0);
+        live.dirty = Some(live.full());
+        live.version += 1;
+    }
     pub fn merge_down(&mut self, live: &mut PixBuf) {
         if self.active == 0 {
             return;
