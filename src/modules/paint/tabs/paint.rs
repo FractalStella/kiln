@@ -35,6 +35,7 @@ mod layer_panel;
 mod layers;
 pub(crate) mod new_texture;
 mod ops;
+mod pressure_panel;
 mod side_panels;
 mod smudge;
 mod soft;
@@ -81,6 +82,7 @@ impl Paint {
             cur: self.cur,
             tool: self.tool,
             wheel: self.wheel,
+            brush_tweaks: self.brush_tweaks.clone(),
         }
     }
 }
@@ -194,6 +196,8 @@ struct Saved {
     tool: Tool,
     /// The shape inside the colour wheel's hue ring.
     wheel: crate::theme::colour_wheel::Shape,
+    /// Settings changed on a brush since it was picked, by brush uuid (QA-0088), so each brush keeps its own.
+    brush_tweaks: std::collections::BTreeMap<String, crate::gfx::brush::model::Brush>,
 }
 fn default_palette() -> Vec<[u8; 3]> {
     ops::palette_presets()[0].1.iter().filter_map(|h| ops::hex2rgb(h)).collect()
@@ -210,6 +214,7 @@ impl Default for Saved {
             cur: None,
             tool: Tool::Brush,
             wheel: Default::default(),
+            brush_tweaks: Default::default(),
         }
     }
 }
@@ -273,6 +278,8 @@ pub struct Paint {
     brush_error: Option<String>,
     /// The compact brush settings window (QA-0058): open on this category, or closed.
     brush_pop: Option<&'static str>,
+    /// Each brush's own changed settings (QA-0088), see `Saved::brush_tweaks`.
+    brush_tweaks: std::collections::BTreeMap<String, crate::gfx::brush::model::Brush>,
     status: String,
     start: Instant,
     ev_cursor: u64,
@@ -524,6 +531,7 @@ impl Paint {
             brush_name: String::new(),
             brush_error: None,
             brush_pop: None,
+            brush_tweaks: Default::default(),
             status: String::new(),
             start: Instant::now(),
             ev_cursor: 0,
@@ -1427,6 +1435,7 @@ impl Tab for Paint {
             self.cur = s.cur;
             self.tool = s.tool;
             self.wheel = s.wheel;
+            self.brush_tweaks = s.brush_tweaks;
         }
         if let Some(v) = e.get("anims.json").and_then(|b| crate::project::parse::<serde_json::Value>(b)) {
             for a in v["animations"].as_array().cloned().unwrap_or_default() {

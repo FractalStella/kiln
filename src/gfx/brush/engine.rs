@@ -414,7 +414,9 @@ impl Planner {
             col = hsv_jitter(col, dh, ds, dv);
         }
         let pick = match app {
-            CSP | KILN if b.on(app, "mix_on") => 1.0 - b.num(app, "paint_amount") / 100.0 * 0.8,
+            CSP | KILN if b.on(app, "mix_on") => {
+                (1.0 - b.num(app, "paint_amount") / 100.0 * 0.8) * dynf(app, b.dynm(app, "wet_dyn"), &pt, rng.f(), idx, fade)
+            }
             PS if b.on(app, "mix_on") => b.num(app, "ps_wet") / 100.0 * b.num(app, "ps_mix") / 100.0,
             PC => b.num(app, "pc_pull") / 100.0 * 0.7 + b.num(app, "pc_dilution") / 100.0 * 0.3,
             _ => 0.0,
