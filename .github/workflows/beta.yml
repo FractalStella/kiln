@@ -229,8 +229,9 @@ jobs:
           path: ~/.scons-cache
           key: scons-linux-${{ hashFiles('godot/patches/**') }}
           restore-keys: scons-linux-
+      # Clang, as the Windows engine: with the runner's GCC 13 the editor fails to link (embree, in module_raycast).
       - name: Build the Linux engine
-        run: SCONS_ARGS="cache_path=$HOME/.scons-cache cache_limit=2" GODOT_SRC="$RUNNER_TEMP/godot" tools/build_engine_linux.sh
+        run: SCONS_ARGS="use_llvm=yes cache_path=$HOME/.scons-cache cache_limit=2" GODOT_SRC="$RUNNER_TEMP/godot" tools/build_engine_linux.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: engine-linux
