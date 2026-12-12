@@ -2,6 +2,7 @@
 
 One line per bug: what happens, where, how to see it. Delete the line when fixed; the commit message says how.
 
+- On GitHub (no GPU, 2 engine tests at a time), two engine tests failed once and passed on retry in beta dry runs 3 and 4 (2026-12-12): `e2e_scene_view_keeps_up_while_flying_around_a_3d_scene` (56 of the 60 fps it asks for, drawing with lavapipe) and `e2e_running_game_tree_and_properties_can_be_inspected_and_edited`. tools/test.sh counts a pass on retry as a pass. Not looked into yet.
 - Unit tests can hang under load: once the texgen and embed GPU tests hung with 4 threads and passed on re-run. Re-run before assuming a real bug.
 - PureRef import (Ref): notes rotate as boxes but their text is drawn unrotated.
 - Texgen filters on Windows (found 2026-12-07, first Windows test run): the `filt` shader (src/gfx/texgen/filt.wgsl) makes the DirectX shader compiler (FXC) abort ("compilation aborted unexpectedly") on the CI runner, so tests filters_do_something and seamless_filter_removes_seams fail; they are skipped on Windows until fixed (remove the cfg_attr in tests/unit/gfx/texgen/tests.rs). Check on a real Windows PC whether Texgen filters work there. Not checked yet whether players' Windows machines hit it (DX12 with DXC may not). Not caused by the architecture review: the shader is unchanged.

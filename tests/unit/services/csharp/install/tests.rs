@@ -35,6 +35,17 @@ fn the_real_package_installs() {
     }
     let _ = std::fs::remove_dir_all(d);
 }
+// CI runs this before tools/test.sh so the C# engine test finds every part in target/csdata, as on a machine where
+// Kiln installed C#. The same downloads and checksums as Kiln's own installer.
+#[test]
+#[ignore = "dev tool: installs C# into KILN_CSHARP_DATA from the pack at KILN_CSHARP_PACK"]
+fn install_csharp_for_the_engine_tests() {
+    let data = PathBuf::from(std::env::var("KILN_CSHARP_DATA").expect("KILN_CSHARP_DATA"));
+    let archive = PathBuf::from(std::env::var("KILN_CSHARP_PACK").expect("KILN_CSHARP_PACK"));
+    let setup = Setup::at(&data);
+    run(&setup, Some(&archive)).unwrap();
+    assert!(setup.ready(), "{:?}", setup.parts());
+}
 #[test]
 fn a_pack_installs_removes_and_wrong_files_change_nothing() {
     let d = std::env::temp_dir().join(format!("kiln-cspack-{}", std::process::id()));
