@@ -515,6 +515,14 @@ fn copies(o: &Opts, w: f32, h: f32) -> Vec<Copy2> {
     }
     all
 }
+/// The pen's lean (QA-0145): upright for a mouse or a pen without tilt.
+fn pen_lean() -> crate::platform::tablet::Lean {
+    crate::platform::tablet::tilt().unwrap_or_default()
+}
+/// The lean for a mirrored copy of the stroke: its direction flips with the copy.
+fn leaned(l: crate::platform::tablet::Lean, flip: (f32, f32)) -> crate::platform::tablet::Lean {
+    crate::platform::tablet::Lean { az: (flip.1 * l.az.sin()).atan2(flip.0 * l.az.cos()), ..l }
+}
 fn mirrored(p: (f32, f32), flip: (f32, f32), shift: (f32, f32), w: f32, h: f32) -> (f32, f32) {
     ((if flip.0 < 0.0 { w - p.0 } else { p.0 }) + shift.0, (if flip.1 < 0.0 { h - p.1 } else { p.1 }) + shift.1)
 }
@@ -894,11 +902,13 @@ impl Paint {
                     let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
                     let keep = doc.stack.list[doc.stack.active].keep_alpha;
                     let group = soft::Group::new();
+                    let lean = pen_lean();
                     for (flip, shift) in copies(&eo, w, h) {
                         let start = if self.shift_held { self.line_from.unwrap_or(at) } else { at };
                         let from = mirrored(start, flip, shift, w, h);
                         let (main, other) = ([a[0], a[1], a[2]], [o[0], o[1], o[2]]);
                         let mut stroke = soft::Stroke::new(&eo.brush, from, main, other, t == Tool::Eraser || a[3] == 0, keep, &group);
+                        stroke.lean(leaned(lean, flip));
                         stroke.dab(&mut doc.buf, from, self.start_force(), sel);
                         if start != at {
                             stroke.move_to(&mut doc.buf, mirrored(at, flip, shift, w, h), self.force(), sel, false);
@@ -941,7 +951,9 @@ impl Paint {
         }
         if !d.soft.is_empty() {
             let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
+            let lean = pen_lean();
             for (flip, shifted, stroke) in &mut d.soft {
+                stroke.lean(leaned(lean, *flip));
                 stroke.move_to(&mut doc.buf, mirrored(fine, *flip, *shifted, w, h), force, sel, true);
             }
             doc.buf.keep_inside_guard();

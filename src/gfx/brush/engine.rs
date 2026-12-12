@@ -12,6 +12,12 @@ pub struct Pt {
     pub speed: f32,
 }
 
+/// An angle difference the short way round, in -π..π: a pen's direction that crosses ±π between two points must not
+/// sweep the tip through a whole turn.
+pub fn turn(d: f32) -> f32 {
+    (d + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI
+}
+
 pub fn path(which: u8, w: f32, h: f32) -> Vec<Pt> {
     let band = h * 0.5;
     let cy = band * (which as f32 + 0.5);
@@ -223,7 +229,14 @@ impl Planner {
         let lerp = |at: f32| {
             let t = if length > 1e-4 { ((at - from) / length).clamp(0.0, 1.0) } else { 0.0 };
             let m = |p: f32, q: f32| p + (q - p) * t;
-            Pt { x: m(a.x, z.x), y: m(a.y, z.y), p: m(a.p, z.p), tilt: m(a.tilt, z.tilt), az: m(a.az, z.az), speed: m(a.speed, z.speed) }
+            Pt {
+                x: m(a.x, z.x),
+                y: m(a.y, z.y),
+                p: m(a.p, z.p),
+                tilt: m(a.tilt, z.tilt),
+                az: a.az + turn(z.az - a.az) * t,
+                speed: m(a.speed, z.speed),
+            }
         };
         while self.at <= to && self.idx < self.most {
             let pt = lerp(self.at);

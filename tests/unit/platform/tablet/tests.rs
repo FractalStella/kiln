@@ -71,3 +71,30 @@ fn pressure_alone_still_reaches_the_stroke() {
     let evs = pen_events(&mut st, &frame(None, Some(0.9), None), 1.0, m);
     assert_eq!(touch(&evs), vec![(TouchPhase::Move, Some(0.9))]);
 }
+
+#[test]
+fn lean_is_upright_with_no_direction_and_flat_at_ninety_degrees() {
+    assert_eq!(lean(0.0, 0.0), Lean { tilt: 0.0, az: 0.0 });
+    let right = lean(45.0, 0.0);
+    assert!((right.tilt - 0.5).abs() < 1e-4 && right.az.abs() < 1e-4);
+    let down = lean(0.0, 60.0);
+    assert!((down.az - std::f32::consts::FRAC_PI_2).abs() < 1e-4);
+    assert!(lean(90.0, 0.0).tilt > 0.99);
+    assert!(lean(-30.0, -30.0).az < 0.0);
+}
+
+#[test]
+fn tilt_is_kept_until_the_pen_leaves() {
+    set_tilt(30.0, -10.0);
+    let (l, want) = (tilt().expect("a reading"), lean(30.0, -10.0));
+    assert!((l.tilt - want.tilt).abs() < 1e-5 && (l.az - want.az).abs() < 1e-5, "{l:?} is not {want:?}");
+    clear_tilt();
+    assert_eq!(tilt(), None);
+}
+
+#[test]
+fn x11_tilt_ranges_become_degrees() {
+    assert_eq!(x11_degrees(32.0, -64.0, 63.0), 32.0);
+    assert_eq!(x11_degrees(9000.0, -9000.0, 9000.0), 64.0);
+    assert_eq!(x11_degrees(5.0, 0.0, 0.0), 0.0);
+}
