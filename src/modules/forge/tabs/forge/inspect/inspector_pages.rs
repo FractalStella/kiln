@@ -293,7 +293,7 @@ impl Engine {
                                 let names: Vec<String> = changed.iter().map(|p| p.n.clone()).collect();
                                 ui.data_mut(|d| d.insert_temp(held_id, names));
                                 for (title, list, open) in
-                                    [("You Changed", changed, true), ("Pinned", pinned, true), ("Common", everyday, true)]
+                                    [("You changed", changed, true), ("Pinned", pinned, true), ("Common", everyday, true)]
                                 {
                                     if list.is_empty() {
                                         continue;

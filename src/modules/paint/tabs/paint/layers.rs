@@ -112,6 +112,15 @@ impl Stack {
         }
         self.seen_at(live, (y as usize * live.w as usize + x as usize) * 4)
     }
+    /// Feeds everything `save` would write into `h`, without encoding a picture: the layers' settings and each
+    /// one's pixel version (QA-0122).
+    pub fn revision(&self, live: &PixBuf, h: &mut impl std::hash::Hasher) {
+        use std::hash::Hash;
+        (self.active, self.list.len(), live.w, live.h).hash(h);
+        for (k, l) in self.list.iter().enumerate() {
+            (l.uid, &l.name, l.shown, l.opacity.to_bits(), l.mode, l.clipped, l.keep_alpha, self.pixels(k, live).version).hash(h);
+        }
+    }
     pub fn flat(&self, live: &PixBuf) -> Vec<u8> {
         if self.simple() {
             return live.px.clone();

@@ -1558,6 +1558,17 @@ fn screenshot_every_module() {
             });
         }
     }
+    // The colour wheel with each shape inside the ring (QA-0128).
+    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "colour_wheel")) {
+        use crate::theme::colour_wheel::{self, Shape};
+        for (name, shape) in [("colour_wheel_square", Shape::Square), ("colour_wheel_triangle", Shape::Triangle)] {
+            shoot_png_of(&mut r, w, h, &dir, name, |_, ui| {
+                ui.painter().rect_filled(ui.max_rect(), 0.0, theme::SURFACE);
+                let mut hsv = [0.6, 0.7, 0.8];
+                let _ = colour_wheel::wheel(ui, &mut hsv, shape, 220.0);
+            });
+        }
+    }
     // Paint's gradient presets and preview strip on their own, one shot per preset.
     if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "paint_gradient")) {
         use crate::modules::paint::tabs::paint::gradient::{self, Fade};

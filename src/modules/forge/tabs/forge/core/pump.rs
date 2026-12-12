@@ -664,7 +664,9 @@ impl Engine {
             Rk::Curve => curve_ed::store(&v),
             Rk::Gradient => gradient_ed::store(&v),
             Rk::Inline(key) => {
-                if v["ok"] != Value::Bool(false) {
+                if v["ok"] == Value::Bool(false) {
+                    self.xf.x.inline.remove(&key);
+                } else {
                     self.xf.x.inline.insert(key, parse_props(&v));
                 }
             }

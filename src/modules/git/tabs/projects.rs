@@ -191,13 +191,27 @@ pub fn new() -> Box<dyn Tab> {
     Box::new(projects)
 }
 
-pub fn godot_projects() -> Vec<PathBuf> {
-    let root = net::dir()
+fn projects_root() -> PathBuf {
+    net::dir()
         .and_then(|s| std::fs::read_to_string(s.join("root.txt")).ok())
         .map(|t| PathBuf::from(t.trim()))
         .filter(|p| p.is_dir())
-        .unwrap_or_else(default_root);
-    core::godot_projects(&root)
+        .unwrap_or_else(default_root)
+}
+
+/// Kiln games (game.kgame) in the projects folder.
+pub fn godot_projects() -> Vec<PathBuf> {
+    core::godot_projects(&projects_root())
+}
+
+/// Kiln games and stock Godot games (project.godot, made a Kiln game by Import from Godot) in the projects folder.
+pub fn any_godot_games() -> Vec<PathBuf> {
+    let root = projects_root();
+    let mut games = core::godot_projects(&root);
+    games.extend(core::folders_with(&root, crate::project::godot::GODOT_FILE));
+    games.sort();
+    games.dedup();
+    games
 }
 
 fn open_url(u: &str) {
@@ -307,7 +321,7 @@ impl Projects {
             _ if !editor.trim().is_empty() => remote::open_with(&editor, &p.path).map_err(std::io::Error::other),
             // Stock Godot cannot open a Kiln game: it only reads project.godot.
             Kind::Godot if crate::project::godot::is_game(&p.path) => {
-                notify(Level::Info, format!("{} is a Kiln game: open its project in Kiln and pick Forge", p.name()));
+                crate::modules::request_open_file(&crate::project::godot::settings_file(&p.path));
                 Ok(())
             }
             Kind::Godot => crate::quiet_command::quiet_command("godot").args(["--editor", "--path"]).arg(&p.path).spawn().map(|_| ()),

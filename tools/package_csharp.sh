@@ -21,6 +21,9 @@ LT="$SRC/bin/godot.linuxbsd.template_release.x86_64.mono"; WT="$WSRC/bin/godot.w
 [ -f "$LT" ] && [ -f "$WT" ] || { echo "export templates not found: $LT and $WT"; exit 1; }
 OUT=dist/csharp-pack; rm -rf "$OUT"; mkdir -p "$OUT/engine" "$OUT/nupkgs" "$OUT/templates"
 install -m755 "$ENGINE" "$OUT/engine/$NAME"
+# Kiln refuses a C# engine without the patches id it was built from (as for the main engine).
+stamp="$(dirname "$ENGINE")/kiln-patches.txt"; [ -f "$stamp" ] || stamp="$SRC/bin/kiln-patches.txt"
+install -m644 "$stamp" "$OUT/engine/kiln-patches.txt"
 cp -r "$SRC/bin/GodotSharp" "$OUT/engine/"
 for f in LICENSE.txt COPYRIGHT.txt AUTHORS.md DONORS.md; do install -m644 "$SRC/$f" "$OUT/engine/godot-$f"; done
 cp "$NUPKGS"/*.nupkg "$OUT/nupkgs/"

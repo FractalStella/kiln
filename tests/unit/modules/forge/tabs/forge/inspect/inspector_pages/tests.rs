@@ -43,7 +43,7 @@ fn a_changed_field_shown_twice_takes_each_key_once() {
     use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable;
     let item = PropItem { n: "text".into(), t: 4, r: true, ..Default::default() };
-    let copy = main_salt("props", "You Changed");
+    let copy = main_salt("props", "You changed");
     let mut h = Harness::builder().with_size(egui::vec2(400.0, 120.0)).with_accessibility_check(false).build_ui(move |ui| {
         let project = std::path::PathBuf::new();
         let pick = super::super::panels::Pk { files: &[], proj: &project, tree: None, sel: "." };
@@ -62,5 +62,47 @@ fn a_changed_field_shown_twice_takes_each_key_once() {
     h.run();
     let typed = |salt: &str| h.ctx.data(|d| d.get_temp::<String>(egui::Id::unique((salt, &"text".to_string())))).unwrap_or_default();
     assert_eq!(typed("props"), "7", "the clicked copy gets the key once");
-    assert_eq!(typed(&main_salt("props", "You Changed")), "", "the other copy is not focused");
+    assert_eq!(typed(&main_salt("props", "You changed")), "", "the other copy is not focused");
+}
+
+#[test]
+fn a_number_field_selects_its_value_then_takes_a_click_between_digits() {
+    use egui_kittest::Harness;
+    struct State {
+        value: f64,
+        rect: egui::Rect,
+        one: f32,
+    }
+    let id = egui::Id::unique("spin_select_test");
+    let mut h = Harness::builder().with_size(egui::vec2(300.0, 80.0)).with_accessibility_check(false).build_ui_state(
+        move |ui, s: &mut State| {
+            s.one = ui.painter().layout_no_wrap("1".into(), egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT).size().x;
+            s.rect = super::super::panels::spin(ui, id, &mut s.value, None, 1.0, 0, "", None, 160.0).rect;
+        },
+        State { value: 130.0, rect: egui::Rect::NOTHING, one: 0.0 },
+    );
+    h.run();
+    let click = |h: &mut Harness<State>, at: egui::Pos2| {
+        h.drag_at(at);
+        h.run();
+        h.drop_at(at);
+        h.run();
+    };
+    let middle = h.state().rect.center();
+    click(&mut h, middle);
+    h.event(egui::Event::Text("7".into()));
+    h.run();
+    h.key_press(egui::Key::Enter);
+    h.run();
+    assert_eq!(h.state().value, 7.0, "the first click selects the whole value, so typing replaces it (QA-0111)");
+    h.state_mut().value = 130.0;
+    h.run();
+    click(&mut h, middle);
+    let between = egui::pos2(h.state().rect.left() + 8.0 + h.state().one + 1.0, middle.y);
+    click(&mut h, between);
+    h.event(egui::Event::Text("5".into()));
+    h.run();
+    h.key_press(egui::Key::Enter);
+    h.run();
+    assert_eq!(h.state().value, 1530.0, "a second click places the cursor between the digits (QA-0130)");
 }

@@ -94,7 +94,7 @@ pub(super) fn build(
         target.display()
     ));
     crate::modules::git::tabs::projects::net::run(
-        crate::quiet_command::quiet_command(crate::modules::git::tabs::projects::core::godot_tool_for(path))
+        crate::quiet_command::quiet_command(crate::modules::git::tabs::projects::core::godot_tool_for(path)?)
             .args(["--headless", "--path"])
             .arg(path)
             .args([export_args(debug, pack), p.name.as_str()])
@@ -136,7 +136,7 @@ pub(super) fn templates_dir(version: &str) -> Option<PathBuf> {
 }
 pub(super) fn tool_version() -> Option<String> {
     static KNOWN: std::sync::Mutex<Option<(PathBuf, String)>> = std::sync::Mutex::new(None);
-    let tool = PathBuf::from(crate::modules::git::tabs::projects::core::godot_tool());
+    let tool = crate::modules::git::tabs::projects::core::godot_tool()?;
     if let Some((_, v)) = KNOWN.lock().ok().and_then(|k| k.clone()).filter(|k| k.0 == tool) {
         return Some(v);
     }
