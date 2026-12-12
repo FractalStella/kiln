@@ -16,20 +16,22 @@ fn a_breaking_line_is_the_middle_number_before_1_0_and_the_first_after() {
     assert!(!same_line("1.9.9", "2.0.0"));
 }
 
+// Here, not in tools/: the beta workflow's version rule (tools/preview_manifest.py base) must agree with same_line, and
+// tools/*_test.sh only run with an engine.
 #[test]
 fn the_beta_workflow_bumps_from_the_newest_build() {
     let dir = tempfile::tempdir().unwrap();
     let old = dir.path().join("old.json");
     std::fs::write(&old, r#"{"builds": [{"version": "0.32.0-beta.6"}]}"#).unwrap();
     let base = |floor: &str, bump: &str, tags: &[&str]| {
-        let out = std::process::Command::new("python3")
+        let out = std::process::Command::new(if cfg!(windows) { "python" } else { "python3" })
             .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tools/preview_manifest.py"))
             .args(["base", floor])
             .arg(&old)
             .arg(bump)
             .args(tags)
             .output()
-            .expect("python3");
+            .expect("python");
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
         String::from_utf8(out.stdout).unwrap().trim().to_string()
     };

@@ -75,7 +75,8 @@ def holds(version, how):
 
 
 def base(floor, old, how, tags):
-    seen = [b["version"] for b in load(old)["builds"]] + list(tags)
+    shaped = re.compile(r"v?\d+\.\d+\.\d+(-(alpha|beta)\.\d+)?")
+    seen = [b["version"] for b in load(old)["builds"]] + [t for t in tags if shaped.fullmatch(t.strip())]
     newest = max(seen, key=key, default=None)
     stable = max((v for v in seen if key(v)[3] == 2), key=key, default=None)
     if not newest:
