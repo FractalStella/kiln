@@ -19,6 +19,7 @@ Brush list left, settings categories middle, drawing pad right; primary Export s
 
 ## Status
 - 2026-11-17: redesigned to the Brush Studio layout. Exports untested in real apps (see note in memory).
+- 2026-12-12 (QA-0088): new setting `wet_dyn` (Wet paint & mixing, "Wetness dynamics", Clip Studio and Kiln rules): scales how much colour Color mixing picks up from the canvas; Paint's Pen pressure rows switch it.
 
 ## Changes from the 2026-11-29 sweeps
 
