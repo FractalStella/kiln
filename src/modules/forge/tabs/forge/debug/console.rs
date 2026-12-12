@@ -313,7 +313,10 @@ impl Engine {
             ui.horizontal(|ui| {
                 let words = format!("{hidden} known engine message{} hidden", if hidden == 1 { "" } else { "s" });
                 ui.label(egui::RichText::new(words).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
-                if ui.small_button("Show").on_hover_text("Also in Settings > Editor").clicked() {
+                if crate::theme::btn_icon(ui, "eye", crate::theme::glyph_tint("eye"), "Show them")
+                    .on_hover_text("Also in Settings > Editor")
+                    .clicked()
+                {
                     self.xf.x.ep.prefs.show_known_godot_messages = true;
                 }
             });
