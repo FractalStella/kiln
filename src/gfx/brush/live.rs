@@ -69,6 +69,8 @@ pub struct Stroke {
     points: Vec<Pt>,
     /// Where the steadied pen is.
     pub pen: (f32, f32),
+    /// How the pen leans (tilt 0 upright to 1 flat, direction in radians), for brushes that follow tilt (QA-0145).
+    lean: (f32, f32),
     started: bool,
 }
 
@@ -90,13 +92,19 @@ impl Stroke {
             planner: Planner::new(app, brush, 1.0, seed, None, usize::MAX),
             points: vec![],
             pen: at,
+            lean: (0.0, 0.0),
             started: false,
         }
     }
 
+    /// How the pen leans from now on: `tilt` 0 upright to 1 flat, `az` which way, in radians. A mouse stays upright.
+    pub fn lean(&mut self, tilt: f32, az: f32) {
+        self.lean = (tilt.clamp(0.0, 1.0), az);
+    }
+
     /// A stamp where the pen is: the stroke's first, or one more where the pen rests.
     pub fn dab(&mut self, c: &mut dyn Canvas, at: (f32, f32), pressure: f32, clip: Clip) {
-        let p = Pt { x: at.0, y: at.1, p: pressure.clamp(0.0, 1.0), tilt: 0.0, az: 0.0, speed: 0.05 };
+        let p = Pt { x: at.0, y: at.1, p: pressure.clamp(0.0, 1.0), tilt: self.lean.0, az: self.lean.1, speed: 0.05 };
         self.pen = at;
         if !self.started {
             self.started = true;
@@ -126,7 +134,14 @@ impl Stroke {
         self.pen = to;
         let Some(&last) = self.points.last() else { return };
         let far = (to.0 - last.x).hypot(to.1 - last.y);
-        let p = Pt { x: to.0, y: to.1, p: pressure.clamp(0.0, 1.0), tilt: 0.0, az: 0.0, speed: (far / SPEED_SPAN).clamp(0.05, 1.0) };
+        let p = Pt {
+            x: to.0,
+            y: to.1,
+            p: pressure.clamp(0.0, 1.0),
+            tilt: self.lean.0,
+            az: self.lean.1,
+            speed: (far / SPEED_SPAN).clamp(0.05, 1.0),
+        };
         self.points.push(p);
         self.walk(c, last, p, clip);
     }

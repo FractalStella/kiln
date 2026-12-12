@@ -80,9 +80,12 @@ keyring-core = "1"
 [target.'cfg(windows)'.dependencies]
 windows-native-keyring-store = "1"
 # Kiln's window hears Windows shutting down (platform/session_end.rs, QA-0134); winit does not pass it on.
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_System_Diagnostics_Debug"] }
+# Win32_UI_Input_Pointer: pen tilt (platform/tablet.rs, QA-0145); winit reads only the pressure.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_Pointer", "Win32_System_Threading", "Win32_System_Diagnostics_Debug"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# Pen tilt on X11 (platform/tablet.rs, QA-0145): XInput 2 valuators, which winit drops. Already in the build through winit.
+x11rb = { version = "0.13", features = ["xinput"] }
 zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-crypto-rust"] }
 # Tablet pens on Wayland (platform/tablet.rs): winit 0.30 has no tablet support. The same versions winit already
 # builds, so nothing new is downloaded; client_system shares winit's libwayland connection.

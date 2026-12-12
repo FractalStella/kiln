@@ -520,6 +520,7 @@ impl Shell {
             home_undo: Default::default(),
         };
         crate::platform::session_end::watch(cc);
+        crate::platform::tablet::watch(cc);
         crate::ui::files::init(&cc.egui_ctx);
         crate::update::cleanup();
         crate::update::set_channel(s.prefs.update_channel);
