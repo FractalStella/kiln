@@ -314,6 +314,8 @@ pub struct Paint {
     layer_thumbs: HashMap<u32, (u64, egui::TextureHandle)>,
     /// Layers marked with Ctrl+click for Merge selected (QA-0151), by uid.
     layer_marks: std::collections::HashSet<u32>,
+    /// The canvas the marks belong to: uids repeat across canvases, so the marks are dropped on a switch.
+    layer_marks_doc: Option<u32>,
     /// The layer being dragged in the Layers list (QA-0137), by uid.
     layer_drag: Option<u32>,
     /// The Brushes panel: the user's saved brushes, sample strokes by brush setting, the name being typed, and the
@@ -621,6 +623,7 @@ impl Paint {
             thumbs: HashMap::new(),
             layer_thumbs: HashMap::new(),
             layer_marks: std::collections::HashSet::new(),
+            layer_marks_doc: None,
             layer_drag: None,
             brushes_mine: brush_panel::load_mine(),
             brush_previews: HashMap::new(),
@@ -834,10 +837,22 @@ impl Paint {
         }
         self.rot = (self.rot + by).rem_euclid(std::f32::consts::TAU);
     }
+    /// Zooms keeping the canvas point under `p` in place, also with the view turned (QA-0143): the screen point is
+    /// o + half + turn(texel * zoom - half), so o is solved again for the new zoom.
     fn zoom_at(&mut self, p: Pos2, f: f32) {
         let nz = (self.zoom * f).clamp(0.02, 128.0);
-        self.pan = crate::ui::canvas2d::zoom_about(self.pan, p - self.canvas_rect.min, self.zoom, nz);
+        let o = self.canvas_rect.min + self.pan + self.board_offset();
+        let t = (self.turn(p - o - self.half_page(), -self.rot) + self.half_page()) / self.zoom;
         self.zoom = nz;
+        let half = self.half_page();
+        let o2 = p - self.turn(t * nz - half, self.rot) - half;
+        self.pan = o2 - self.canvas_rect.min - self.board_offset();
+    }
+    /// The pen's lean in canvas directions: the view's turn and flip undone (QA-0145 with QA-0143).
+    fn canvas_lean(&self) -> crate::platform::tablet::Lean {
+        let l = pen_lean();
+        let l = crate::platform::tablet::Lean { az: l.az - self.rot, ..l };
+        if self.flip_w.is_some() { leaned(l, (-1.0, 1.0)) } else { l }
     }
 
     fn set_color(&mut self, n: u8, c: [u8; 3]) {
@@ -952,7 +967,7 @@ impl Paint {
                     let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
                     let keep = doc.stack.list[doc.stack.active].keep_alpha;
                     let group = soft::Group::new();
-                    let lean = pen_lean();
+                    let lean = self.canvas_lean();
                     for (flip, shift) in copies(&eo, w, h) {
                         let start = if self.shift_held { self.line_from.unwrap_or(at) } else { at };
                         let from = mirrored(start, flip, shift, w, h);
@@ -980,6 +995,7 @@ impl Paint {
         let (sel, mut rng) = (self.sel, self.rng);
         let wrap = self.opts.wrap;
         let eo = self.eff_opts();
+        let lean_now = self.canvas_lean();
         let force = self.force();
         let fine = self.fine.unwrap_or((x as f32 + 0.5, y as f32 + 0.5));
         let Some(Drag::Draw(d)) = &mut self.drag else {
@@ -1001,7 +1017,7 @@ impl Paint {
         }
         if !d.soft.is_empty() {
             let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
-            let lean = pen_lean();
+            let lean = lean_now;
             for (flip, shifted, stroke) in &mut d.soft {
                 stroke.lean(leaned(lean, *flip));
                 stroke.move_to(&mut doc.buf, mirrored(fine, *flip, *shifted, w, h), force, sel, true);

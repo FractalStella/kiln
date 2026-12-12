@@ -188,12 +188,12 @@ impl Paint {
                     self.pressure = None;
                 }
                 egui::Event::Touch { phase, force, pos, .. } => {
-                    if force.is_some() {
-                        self.pen_at = if matches!(phase, egui::TouchPhase::End | egui::TouchPhase::Cancel) {
-                            None
-                        } else {
-                            Some((pos, std::time::Instant::now()))
-                        };
+                    // A lift clears the pen's spot even when its end event carries no force, so the mouse is not
+                    // held back after the pen leaves (QA-0153).
+                    if matches!(phase, egui::TouchPhase::End | egui::TouchPhase::Cancel) {
+                        self.pen_at = None;
+                    } else if force.is_some() {
+                        self.pen_at = Some((pos, std::time::Instant::now()));
                     }
                     self.pressure = crate::modules::pen_force(self.pressure, phase, force);
                     self.pen_seen |= force.is_some();
@@ -306,7 +306,9 @@ impl Paint {
         }
         if let Some(s) = self.sel {
             let (a, b) = (tp(s.x as f32, s.y as f32), tp((s.x + s.w) as f32, (s.y + s.h) as f32));
-            let mut pts = vec![a, pos2(b.x, a.y), b, pos2(a.x, b.y), a];
+            // All four corners go through tp: with the view turned (QA-0143) the box is not upright on screen.
+            let (c, e) = (tp((s.x + s.w) as f32, s.y as f32), tp(s.x as f32, (s.y + s.h) as f32));
+            let mut pts = vec![a, c, b, e, a];
             if let Some(shape) = self.active_shape() {
                 if !shape.edges.is_empty() {
                     // A wand selection can have holes and several parts: its border is drawn line by line.
@@ -357,10 +359,11 @@ impl Paint {
                         1
                     };
                     let off = -((sz - 1) / 2);
-                    let r =
-                        ERect::from_two_pos(tp((mx + off) as f32, (my + off) as f32), tp((mx + off + sz) as f32, (my + off + sz) as f32));
-                    painter.rect_stroke(r, 0.0, EStroke::new(1.0, crate::theme::TEXT), egui::StrokeKind::Inside);
-                    painter.rect_stroke(r.expand(1.0), 0.0, EStroke::new(1.0, crate::theme::BACKGROUND), egui::StrokeKind::Outside);
+                    let (x0, y0, x1, y1) = ((mx + off) as f32, (my + off) as f32, (mx + off + sz) as f32, (my + off + sz) as f32);
+                    // Drawn as four turned corners, so the box stays square when the view is turned (QA-0143).
+                    let box_pts = vec![tp(x0, y0), tp(x1, y0), tp(x1, y1), tp(x0, y1), tp(x0, y0)];
+                    painter.add(egui::Shape::line(box_pts.clone(), EStroke::new(3.0, crate::theme::BACKGROUND)));
+                    painter.add(egui::Shape::line(box_pts, EStroke::new(1.0, crate::theme::TEXT)));
                 }
             }
         }
@@ -368,7 +371,7 @@ impl Paint {
             if let Some((sx, sy)) = self.sample_xy(d, mx, my) {
                 crate::texgen::ui::loupe(
                     &painter,
-                    ERect::from_two_pos(tp(mx as f32, my as f32), tp(mx as f32 + 1.0, my as f32 + 1.0)),
+                    ERect::from_center_size(tp(mx as f32 + 0.5, my as f32 + 0.5), egui::vec2(self.zoom, self.zoom)),
                     rect,
                     self.c1,
                     d.stack.seen(&d.buf, sx, sy),

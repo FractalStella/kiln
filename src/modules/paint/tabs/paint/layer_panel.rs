@@ -38,13 +38,14 @@ const MENU_MERGE_DOWN: u8 = 0;
 const MENU_MERGE_VISIBLE: u8 = 1;
 const MENU_MERGE_SELECTED: u8 = 2;
 
-/// The right-click menu of a layer row (QA-0151). Layer folders do not exist yet (QA-0149), so "Convert to layer"
-/// waits for them.
-fn row_menu(resp: &egui::Response, uid: u32, k: usize, layers: usize, marked: usize, out: &mut Option<(u8, u32, usize)>) {
+/// The right-click menu of a layer row (QA-0151). Folders have their own menu with "Convert to layer".
+fn row_menu(resp: &egui::Response, uid: u32, k: usize, down: bool, layers: usize, marked: usize, out: &mut Option<(u8, u32, usize)>) {
     resp.context_menu(|ui| {
-        if crate::theme::enabled_group(ui, k > 0, "There is no layer below to merge into", |ui| crate::theme::btn(ui, "Merge down"))
-            .inner
-            .clicked()
+        if crate::theme::enabled_group(ui, down, "No plain layer right below in the same folder to merge into", |ui| {
+            crate::theme::btn(ui, "Merge down")
+        })
+        .inner
+        .clicked()
         {
             *out = Some((MENU_MERGE_DOWN, uid, k));
             ui.close();
@@ -98,6 +99,10 @@ impl Paint {
         let mut switch = None;
         let mut menu: Option<(u8, u32, usize)> = None;
         let d_len = d.stack.list.len();
+        if self.layer_marks_doc != self.cur {
+            self.layer_marks.clear();
+            self.layer_marks_doc = self.cur;
+        }
         let mut moved: Option<(usize, usize, layers::Place)> = None;
         if d.stack.can_remove() && crate::theme::delete_here(ui) {
             act = Some(3);
@@ -157,6 +162,7 @@ impl Paint {
                     (l.uid, pixels.map_or(0, |b| b.version))
                 };
                 let preview = if d.stack.list[k].folder { None } else { self.layer_preview(&ctx, d, k, uid, version) };
+                let down = d.stack.can_merge_down_at(k);
                 let l = &mut d.stack.list[k];
                 ui.push_id(l.uid, |ui| {
                     // Registered before the row's own widgets, so buttons keep their clicks and the name field its
@@ -235,6 +241,14 @@ impl Paint {
                             crate::theme::BORDER
                         };
                         ui.painter().rect_stroke(rect, 2.0, egui::Stroke::new(1.0, ring), egui::StrokeKind::Inside);
+                        if marked && k == active {
+                            ui.painter().rect_stroke(
+                                rect.shrink(2.0),
+                                2.0,
+                                egui::Stroke::new(1.0, crate::theme::INFO),
+                                egui::StrokeKind::Inside,
+                            );
+                        }
                         if r.clicked() && ui.input(|i| i.modifiers.command) {
                             if !self.layer_marks.remove(&l.uid) {
                                 self.layer_marks.insert(l.uid);
@@ -242,24 +256,28 @@ impl Paint {
                         } else if r.clicked() && k != active {
                             switch = Some(k);
                         }
-                        row_menu(&r, l.uid, k, d_len, self.layer_marks.len(), &mut menu);
+                        row_menu(&r, l.uid, k, down, d_len, self.layer_marks.len(), &mut menu);
                         if k == active {
                             // Finite width: an infinite one made the highlighted row wider than the dock (QA-0141).
                             let name_w = (ui.available_width() - 4.0).max(40.0);
                             let name = ui.add(
                                 egui::TextEdit::singleline(&mut l.name).id(egui::Id::unique("paint_layer_name")).desired_width(name_w),
                             );
-                            row_menu(&name, l.uid, k, d_len, self.layer_marks.len(), &mut menu);
+                            row_menu(&name, l.uid, k, down, d_len, self.layer_marks.len(), &mut menu);
                         } else {
                             let name = ui.add(
                                 egui::Button::selectable(false, l.name.as_str())
                                     .truncate()
                                     .min_size(egui::vec2((ui.available_width() - 4.0).max(40.0), 22.0)),
                             );
-                            if name.clicked() {
+                            if name.clicked() && ui.input(|i| i.modifiers.command) {
+                                if !self.layer_marks.remove(&l.uid) {
+                                    self.layer_marks.insert(l.uid);
+                                }
+                            } else if name.clicked() {
                                 switch = Some(k);
                             }
-                            row_menu(&name, l.uid, k, d_len, self.layer_marks.len(), &mut menu);
+                            row_menu(&name, l.uid, k, down, d_len, self.layer_marks.len(), &mut menu);
                         }
                     })
                 });
@@ -363,7 +381,7 @@ impl Paint {
             {
                 act = Some(5);
             }
-            if d.stack.removed.is_some() && crate::theme::icon_btn(ui, "undo", "Bring back the last removed layer").clicked() {
+            if !d.stack.removed.is_empty() && crate::theme::icon_btn(ui, "undo", "Bring back the last removed layer").clicked() {
                 act = Some(6);
             }
             ui.separator();

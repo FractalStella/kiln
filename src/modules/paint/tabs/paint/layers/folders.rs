@@ -263,8 +263,10 @@ impl Stack {
     }
     /// Merge down needs a plain layer right under a plain layer, in the same folder.
     pub fn can_merge_down(&self) -> bool {
-        let k = self.active;
-        k > 0 && !self.list[k].folder && !self.list[k - 1].folder && self.list[k - 1].parent == self.list[k].parent
+        self.can_merge_down_at(self.active)
+    }
+    pub fn can_merge_down_at(&self, k: usize) -> bool {
+        k > 0 && k < self.list.len() && !self.list[k].folder && !self.list[k - 1].folder && self.list[k - 1].parent == self.list[k].parent
     }
     /// Turns the current folder into one layer that looks the same (its contents mixed together, with the folder's
     /// own opacity, blend mode, colour and visibility). The folder and its contents go to "Bring back".
@@ -289,7 +291,7 @@ impl Stack {
         self.switch(live, f + 1);
         let gone: Vec<Layer> = self.list.drain(run.clone()).collect();
         self.active = run.start;
-        self.removed = Some((run.start, gone));
+        self.removed = vec![(run.start, gone)];
         self.tidy();
         live.dirty = Some(live.full());
         live.version += 1;

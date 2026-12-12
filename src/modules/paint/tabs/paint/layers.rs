@@ -71,11 +71,11 @@ pub struct Stack {
     undone: Vec<u32>,
     /// The last layers taken out (a deleted layer or folder with its contents, a merged layer), with the index the
     /// lowest one had, for "Bring back".
-    pub removed: Option<(usize, Vec<Layer>)>,
+    pub removed: Vec<(usize, Vec<Layer>)>,
 }
 impl Default for Stack {
     fn default() -> Self {
-        Stack { list: vec![Layer::plain(1, "Layer 1")], active: 0, next: 1, history: vec![], undone: vec![], removed: None }
+        Stack { list: vec![Layer::plain(1, "Layer 1")], active: 0, next: 1, history: vec![], undone: vec![], removed: vec![] }
     }
 }
 
@@ -225,7 +225,7 @@ impl Stack {
         let mut background = Layer::plain(1, "Background");
         background.buf = Some(PixBuf::new(w, h, fill));
         let list = vec![background, Layer::plain(2, "Layer 1")];
-        let stack = Stack { list, active: 1, next: 2, history: vec![], undone: vec![], removed: None };
+        let stack = Stack { list, active: 1, next: 2, history: vec![], undone: vec![], removed: vec![] };
         (stack, PixBuf::new(w, h, vec![0; (w * h * 4) as usize]))
     }
     /// The first "Layer N" no layer is called yet, so a canvas with a Background still gets Layer 2 next.
@@ -278,15 +278,17 @@ impl Stack {
         if self.active > gone.start {
             self.active -= layers.len();
         }
-        self.removed = Some((gone.start, layers));
+        self.removed = vec![(gone.start, layers)];
         self.tidy();
         live.dirty = Some(live.full());
         live.version += 1;
     }
     pub fn restore(&mut self, live: &mut PixBuf) {
-        if let Some((at, layers)) = self.removed.take() {
+        let mut groups = std::mem::take(&mut self.removed);
+        groups.sort_by_key(|g| g.0);
+        for (at, layers) in groups {
             if layers.is_empty() {
-                return;
+                continue;
             }
             let (at, n) = (at.min(self.list.len()), layers.len());
             let parent = self.slot_parent(at);
@@ -329,10 +331,10 @@ impl Stack {
         live.replace_all(live.w, live.h, out);
         self.wrote();
         let layer = self.list.remove(top);
-        self.removed = Some((top, vec![layer]));
+        self.removed = vec![(top, vec![layer])];
     }
     /// Merges the layers at `at` (QA-0151) into the lowest of them, bottom to top as each one is seen; the others are
-    /// removed (Undo Layer brings back the last one). Layers in between that are not listed keep their place.
+    /// removed (Undo Layer brings them all back). Layers in between that are not listed keep their place.
     pub fn merge_many(&mut self, live: &mut PixBuf, at: &[usize]) {
         let mut at: Vec<usize> = at.iter().copied().filter(|k| *k < self.list.len() && !self.list[*k].folder).collect();
         at.sort_unstable();
@@ -364,14 +366,19 @@ impl Stack {
         }
         live.replace_all(live.w, live.h, out);
         self.wrote();
+        self.removed.clear();
         for &k in rest.iter().rev() {
+            if self.active > k {
+                self.active -= 1;
+            }
             let layer = self.list.remove(k);
-            self.removed = Some((k, vec![layer]));
+            self.removed.push((k, vec![layer]));
         }
     }
-    /// Merge visible (QA-0151): every shown layer into the lowest shown one.
+    /// Merge visible (QA-0151): every shown layer, outside hidden folders, into the lowest shown one.
     pub fn merge_visible(&mut self, live: &mut PixBuf) {
-        let shown: Vec<usize> = (0..self.list.len()).filter(|k| self.list[*k].shown && !self.list[*k].folder).collect();
+        let shown: Vec<usize> =
+            (0..self.list.len()).filter(|k| self.list[*k].shown && !self.list[*k].folder && !self.hidden_by_folder(*k)).collect();
         self.merge_many(live, &shown);
     }
     pub fn wrote(&mut self) {
@@ -424,7 +431,7 @@ impl Stack {
         if list.is_empty() || list.len() != pictures.len() {
             return None;
         }
-        let mut stack = Stack { list: vec![], active: 0, next: 0, history: vec![], undone: vec![], removed: None };
+        let mut stack = Stack { list: vec![], active: 0, next: 0, history: vec![], undone: vec![], removed: vec![] };
         for (k, (m, bytes)) in list.iter().zip(pictures).enumerate() {
             let (pw, ph, px) = crate::imgfmt::decode_rgba(bytes)?;
             if (pw as i32, ph as i32) != (w, h) {

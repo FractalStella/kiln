@@ -250,3 +250,18 @@ fn a_folder_holding_everything_stays_and_into_a_plain_layer_just_lands_over_it()
     assert_eq!(names(&s), ["Top", "Layer 1", "Folder 1"]);
     assert!(s.is_inside(1, s.list[2].uid));
 }
+
+/// Merging three or more layers keeps every merged-away layer for Bring back, in its old place.
+#[test]
+fn bring_back_after_merging_many_returns_every_layer() {
+    let (mut s, mut b) = Stack::with_background(1, 1, vec![255, 0, 0, 255]);
+    for _ in 0..3 {
+        s.add(&mut b, Some(vec![0, 255, 0, 128]), None);
+    }
+    let names: Vec<String> = s.list.iter().map(|l| l.name.clone()).collect();
+    s.merge_many(&mut b, &[1, 2, 3, 4]);
+    assert_eq!(s.list.len(), 2);
+    s.restore(&mut b);
+    assert_eq!(s.list.len(), 5, "all three merged-away layers come back");
+    assert_eq!(s.list.iter().map(|l| l.name.clone()).collect::<Vec<_>>(), names, "in their old order");
+}
