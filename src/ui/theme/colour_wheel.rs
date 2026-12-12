@@ -218,7 +218,10 @@ fn draw(p: &egui::Painter, lay: &Layout, shape: Shape, hsv: Hsv) {
             p.rect_stroke(lay.square(), 0.0, edge, egui::StrokeKind::Outside);
         }
         Shape::Triangle => {
-            p.add(egui::Shape::closed_line(lay.triangle().to_vec(), edge));
+            // Pushed out by half the stroke, like the square's outside stroke, so it never covers the colours.
+            let mid = lay.centre;
+            let out = lay.triangle().map(|c| c + (c - mid).normalized() * edge.width);
+            p.add(egui::Shape::closed_line(out.to_vec(), edge));
         }
     }
     // Markers: a ring on the hue, a ring on the shade; dark and light strokes so they show on any colour.
