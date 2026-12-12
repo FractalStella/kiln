@@ -323,6 +323,7 @@ fn folder_menu(ui: &mut egui::Ui, path: &Path, has_color: bool, has_icon: bool, 
         *cmd = Some(FolderCmd::NewFolder(path.to_path_buf()));
         ui.close();
     }
+    ui.separator();
     for (label, make) in [
         ("Open", FolderCmd::Open as fn(PathBuf) -> FolderCmd),
         ("Show in the file explorer", FolderCmd::Reveal),
