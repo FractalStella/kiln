@@ -1,5 +1,6 @@
 //! The Edit menu of Paint's top bar: the clipboard and the selection, where painting apps keep them (QA review F2,
-//! F3). It only calls what Paint already has; the keys (Ctrl+C, Ctrl+X, Ctrl+V, Delete, Ctrl+A, Ctrl+D, Esc) work too.
+//! F3). It only calls what Paint already has; the keys (Ctrl+C, Ctrl+X, Ctrl+V, Delete, Ctrl+A, Ctrl+D, Esc, Ctrl+T,
+//! Ctrl+Shift+C) work too.
 use super::{Doc, Paint};
 use eframe::egui;
 
@@ -45,6 +46,20 @@ impl Paint {
             .clicked()
             {
                 self.clear_sel(d);
+                ui.close();
+            }
+            if crate::theme::menu_item(ui, "Copy canvas  Ctrl+Shift+C")
+                .on_hover_text("Copy all visible layers, or the selection, to paste elsewhere")
+                .clicked()
+            {
+                self.copy_canvas(d);
+                ui.close();
+            }
+            if crate::theme::menu_item(ui, "Transform  Ctrl+T")
+                .on_hover_text("Select this layer's drawing and open Turn, Wide, Tall")
+                .clicked()
+            {
+                self.start_transform(d);
                 ui.close();
             }
             ui.separator();

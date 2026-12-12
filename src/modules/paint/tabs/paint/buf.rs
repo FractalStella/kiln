@@ -85,6 +85,20 @@ impl PixBuf {
     pub fn full(&self) -> Rect {
         Rect::new(0, 0, self.w, self.h)
     }
+    /// The smallest area holding every pixel that is not fully transparent, or None on an empty layer.
+    pub fn drawn_area(&self) -> Option<Rect> {
+        let (mut x0, mut y0, mut x1, mut y1) = (self.w, self.h, -1, -1);
+        for (i, px) in self.px.chunks_exact(4).enumerate() {
+            if px[3] != 0 {
+                let (x, y) = (i as i32 % self.w, i as i32 / self.w);
+                x0 = x0.min(x);
+                y0 = y0.min(y);
+                x1 = x1.max(x);
+                y1 = y1.max(y);
+            }
+        }
+        (x1 >= 0).then(|| Rect::new(x0, y0, x1 - x0 + 1, y1 - y0 + 1))
+    }
     fn tiles_w(&self) -> i32 {
         (self.w + TILE - 1) / TILE
     }

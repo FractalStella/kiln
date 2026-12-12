@@ -41,3 +41,12 @@ fn full_replace_undo() {
     assert!(b.redo());
     assert_eq!(b.w, 2);
 }
+#[test]
+fn drawn_area_is_the_box_around_visible_pixels() {
+    let mut b = PixBuf::new(10, 8, vec![0; 10 * 8 * 4]);
+    assert!(b.drawn_area().is_none());
+    b.put(2, 3, [1, 1, 1, 255]);
+    assert_eq!(b.drawn_area(), Some(Rect::new(2, 3, 1, 1)));
+    b.put(6, 5, [1, 1, 1, 9]);
+    assert_eq!(b.drawn_area(), Some(Rect::new(2, 3, 5, 3)));
+}
