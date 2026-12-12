@@ -205,10 +205,15 @@ pub(super) fn run_old_kiln(
     Ok(())
 }
 
-/// Whether a project was last saved by another Kiln than this one, so opening it asks first.
+/// Whether a project was last saved by a Kiln that may read it differently, so opening it asks first: another breaking
+/// line, another beta (betas of one version can break each other), or a newer patch (this Kiln may drop what it added).
+/// An older patch of the same stable line opens it silently and only takes over the stamp.
 pub(super) fn asks_first(project: &crate::workspace::Project) -> bool {
-    let pinned = &project.about.kiln_version;
-    !pinned.is_empty() && pinned != crate::update::VERSION
+    use crate::update::{VERSION, is_preview, newer, same_line};
+    let pinned = project.about.kiln_version.as_str();
+    !pinned.is_empty()
+        && pinned != VERSION
+        && (!same_line(pinned, VERSION) || is_preview(pinned) || is_preview(VERSION) || newer(pinned, VERSION))
 }
 
 fn megabytes(bytes: u64) -> String {
@@ -222,8 +227,9 @@ impl Shell {
         let Some(project) = self.ws.active().cloned() else { return };
         let pinned = project.about.kiln_version.clone();
         let now = crate::update::VERSION;
-        let stamp_only = pinned.is_empty();
-        if !(asks_first(&project) || stamp_only) || self.data_dir.is_none() || cfg!(test) {
+        let asks = asks_first(&project);
+        let stamp_only = !asks && pinned != now;
+        if !(asks || stamp_only) || self.data_dir.is_none() || cfg!(test) {
             return;
         }
         let mut keep = stamp_only;

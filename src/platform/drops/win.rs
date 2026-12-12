@@ -4,6 +4,7 @@
 //! (Apache-2.0, assets/licenses).
 
 use super::{Got, Msg};
+use std::cell::Cell;
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::Sender;
@@ -12,7 +13,7 @@ use windows_sys::Win32::System::Com::{DVASPECT_CONTENT, FORMATETC, STGMEDIUM, TY
 use windows_sys::Win32::System::DataExchange::RegisterClipboardFormatW;
 use windows_sys::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
 use windows_sys::Win32::System::Ole::{
-    CF_HDROP, CF_UNICODETEXT, DROPEFFECT_COPY, DROPEFFECT_NONE, RegisterDragDrop, ReleaseStgMedium, RevokeDragDrop,
+    CF_HDROP, CF_UNICODETEXT, DROPEFFECT_COPY, DROPEFFECT_LINK, DROPEFFECT_NONE, RegisterDragDrop, ReleaseStgMedium, RevokeDragDrop,
 };
 use windows_sys::Win32::UI::Shell::{DragQueryFileW, HDROP};
 use windows_sys::core::{GUID, HRESULT};
@@ -49,7 +50,7 @@ struct StreamVtbl {
 const IID_IUNKNOWN: GUID = GUID::from_u128(0x00000000_0000_0000_c000_000000000046);
 const IID_IDROPTARGET: GUID = GUID::from_u128(0x00000122_0000_0000_c000_000000000046);
 
-/// The most a drop may carry.
+/// The most a drop may carry; more is refused rather than cut off.
 const MAX_BYTES: usize = 64 << 20;
 
 /// Clipboard formats browsers offer, registered by name.
@@ -68,7 +69,8 @@ struct Target {
     out: Sender<Msg>,
     ctx: egui::Context,
     formats: Formats,
-    effect: u32,
+    /// The effect agreed on entering, from those the source allows.
+    effect: Cell<u32>,
 }
 
 static VTBL: DropTargetVtbl = DropTargetVtbl { query_interface, add_ref, release, drag_enter, drag_over, drag_leave, drop: drop_on };
@@ -97,21 +99,27 @@ pub fn start(cc: &eframe::CreationContext<'_>, out: Sender<Msg>) -> Option<()> {
         out,
         ctx: cc.egui_ctx.clone(),
         formats,
-        effect: DROPEFFECT_NONE,
+        effect: Cell::new(DROPEFFECT_NONE),
     }));
     // SAFETY: `hwnd` is Kiln's live main window; `target` is a complete IDropTarget. OLE takes its own reference, ours is
     // given up below; winit's RevokeDragDrop when the window closes releases OLE's.
+    // If registering fails after winit's target is gone, the main window takes no drops: that only happens when OLE
+    // is not set up on this thread, and then winit's own registration had failed the same way.
     unsafe {
         RevokeDragDrop(hwnd);
         let ok = RegisterDragDrop(hwnd, target.cast()) >= 0;
         release(target.cast());
+        if !ok {
+            eprintln!("drops: could not register Kiln's drop target");
+        }
         ok.then_some(())
     }
 }
 
-unsafe fn target<'a>(this: This) -> &'a mut Target {
+/// Shared only: OLE can call back in while `GetData` waits on another process.
+unsafe fn target<'a>(this: This) -> &'a Target {
     // SAFETY: OLE only calls these methods with the pointer it was given, a live `Target`.
-    unsafe { &mut *this.cast::<Target>() }
+    unsafe { &*this.cast::<Target>() }
 }
 
 unsafe extern "system" fn query_interface(this: This, iid: *const GUID, out: *mut *mut c_void) -> HRESULT {
@@ -172,8 +180,15 @@ unsafe fn bytes(data: This, format: u16, index: i32) -> Option<Vec<u8>> {
         if medium.tymed == TYMED_HGLOBAL as u32 {
             let g = medium.u.hGlobal;
             let p = GlobalLock(g).cast::<u8>();
+            if GlobalSize(g) > MAX_BYTES {
+                if !p.is_null() {
+                    GlobalUnlock(g);
+                }
+                ReleaseStgMedium(&mut medium);
+                return None;
+            }
             if !p.is_null() {
-                out.extend_from_slice(std::slice::from_raw_parts(p, GlobalSize(g).min(MAX_BYTES)));
+                out.extend_from_slice(std::slice::from_raw_parts(p, GlobalSize(g)));
                 GlobalUnlock(g);
             }
         } else if medium.tymed == TYMED_ISTREAM as u32 {
@@ -184,13 +199,13 @@ unsafe fn bytes(data: This, format: u16, index: i32) -> Option<Vec<u8>> {
                 let mut got = 0u32;
                 let r = (svt.read)(stream, chunk.as_mut_ptr().cast(), chunk.len() as u32, &mut got);
                 out.extend_from_slice(&chunk[..got as usize]);
-                if r < 0 || got == 0 || out.len() >= MAX_BYTES {
+                if r < 0 || got == 0 || out.len() > MAX_BYTES {
                     break;
                 }
             }
         }
         ReleaseStgMedium(&mut medium);
-        Some(out)
+        (out.len() <= MAX_BYTES).then_some(out)
     }
 }
 
@@ -268,32 +283,43 @@ impl Target {
     }
 }
 
+/// Copy when the source allows it, else link (a browser's address-bar link allows only that).
+fn pick(allowed: u32) -> u32 {
+    if allowed & DROPEFFECT_COPY != 0 {
+        DROPEFFECT_COPY
+    } else if allowed & DROPEFFECT_LINK != 0 {
+        DROPEFFECT_LINK
+    } else {
+        DROPEFFECT_NONE
+    }
+}
+
 unsafe extern "system" fn drag_enter(this: This, data: This, _keys: u32, _at: POINTL, effect: *mut u32) -> HRESULT {
     // SAFETY: see `target`; `effect` is OLE's out value.
     unsafe {
         let t = target(this);
-        t.effect = if t.usable(data) { DROPEFFECT_COPY } else { DROPEFFECT_NONE };
-        if t.effect == DROPEFFECT_COPY {
+        t.effect.set(if t.usable(data) { pick(*effect) } else { DROPEFFECT_NONE });
+        if t.effect.get() != DROPEFFECT_NONE {
             t.send(Msg::Hover(true));
         }
-        *effect = t.effect;
+        *effect = t.effect.get();
     }
     S_OK
 }
 
 unsafe extern "system" fn drag_over(this: This, _keys: u32, _at: POINTL, effect: *mut u32) -> HRESULT {
     // SAFETY: as `drag_enter`.
-    unsafe { *effect = target(this).effect };
+    unsafe { *effect = target(this).effect.get() & *effect };
     S_OK
 }
 
 unsafe extern "system" fn drag_leave(this: This) -> HRESULT {
     // SAFETY: see `target`.
     let t = unsafe { target(this) };
-    if t.effect == DROPEFFECT_COPY {
+    if t.effect.get() != DROPEFFECT_NONE {
         t.send(Msg::Hover(false));
     }
-    t.effect = DROPEFFECT_NONE;
+    t.effect.set(DROPEFFECT_NONE);
     S_OK
 }
 
@@ -302,12 +328,17 @@ unsafe extern "system" fn drop_on(this: This, data: This, _keys: u32, _at: POINT
     unsafe {
         let t = target(this);
         t.send(Msg::Hover(false));
-        match t.take(data) {
-            Some(g) => t.send(Msg::Got(g)),
-            None => t.send(Msg::Failed("Kiln could not read what was dropped".into())),
-        }
-        *effect = t.effect;
-        t.effect = DROPEFFECT_NONE;
+        let chosen = t.effect.replace(DROPEFFECT_NONE);
+        *effect = match t.take(data) {
+            Some(g) => {
+                t.send(Msg::Got(g));
+                chosen
+            }
+            None => {
+                t.send(Msg::Failed("Kiln could not read what was dropped (too big, or not a picture or file)".into()));
+                DROPEFFECT_NONE
+            }
+        };
     }
     S_OK
 }

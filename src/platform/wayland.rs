@@ -28,23 +28,24 @@ pub fn connect(cc: &eframe::CreationContext<'_>) -> Option<(Connection, ObjectId
     }
 }
 
-/// Runs `setup` then dispatches `queue` into `state` on a new thread named `name`, until stopped.
+/// Runs `setup` (given the stop flag, for a reader that waits inside an event) then dispatches `queue` into `state` on a new thread named `name`, until stopped.
 pub fn spawn<R: Dispatch<WlCallback, ()> + Send + 'static>(
     name: &str,
     conn: Connection,
     mut queue: EventQueue<R>,
     mut state: R,
-    setup: impl FnOnce(&mut EventQueue<R>, &mut R) -> bool + Send + 'static,
+    setup: impl FnOnce(&mut EventQueue<R>, &mut R, Arc<AtomicBool>) -> bool + Send + 'static,
 ) -> Option<Stop<R>> {
     let (alive, ended) = std::sync::mpsc::channel::<()>();
     let stop = Arc::new(AtomicBool::new(false));
     let qh = queue.handle();
     let quit = stop.clone();
+    let told = stop.clone();
     std::thread::Builder::new()
         .name(name.into())
         .spawn(move || {
             let _alive = alive;
-            if !setup(&mut queue, &mut state) {
+            if !setup(&mut queue, &mut state, told) {
                 return;
             }
             while !quit.load(Ordering::Relaxed) && queue.blocking_dispatch(&mut state).is_ok() {}

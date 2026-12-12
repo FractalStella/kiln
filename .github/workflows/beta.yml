@@ -1,7 +1,9 @@
 # A Kiln beta, built on GitHub's machines and put on kiln.genofrac.com/downloads/preview: what tools/release.sh
 # X.Y.Z-beta.N does on Bliss. Only on request ("Build", "deploy a new beta version"): Actions, beta, Run workflow on
 # release, or from a Claude thread (docs/releasing.md). Never on a merge.
-# Version: Cargo.toml's version + "-beta.N", one more than any beta of it on the site or in the tags.
+# Version (docs/releasing.md, Versions): X.Y.Z-beta.N, where X.Y.Z is the coming stable. Betas keep it and count N up;
+# a `breaking` label or "BREAKING:" line on anything merged since the previous beta moves it only when it is not already
+# a breaking step over the last stable (0.x: the middle number). The `bump` input overrides; Cargo.toml is the floor.
 # Dry run (the dry_run input): everything but the upload, the tag and Ember. Never runs on its own (owner, 2026-12-12).
 # Secrets live only in the `beta` environment (release branch only): SITE_SSH_KEY, SITE_SSH, SITE_KNOWN_HOSTS,
 # EMBER_TOKEN. Nothing a pull request starts can read them.
@@ -13,6 +15,11 @@ on:
         description: Rebuild both engines (auto = only when godot/patches changed since the last beta)
         type: choice
         options: [auto, always, never]
+        default: auto
+      bump:
+        description: Version bump (auto = breaking when anything merged since the last beta is marked breaking, else patch; betas of an unreleased version only count up)
+        type: choice
+        options: [auto, patch, minor, major]
         default: auto
       linux_only:
         description: Linux only (no Windows build)
@@ -49,6 +56,9 @@ jobs:
   prepare:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       version: ${{ steps.plan.outputs.version }}
       engine: ${{ steps.plan.outputs.engine }}
@@ -66,6 +76,8 @@ jobs:
           LINUX_ONLY: ${{ inputs.linux_only == true }}
           DRY_RUN: ${{ github.event_name == 'pull_request' || inputs.dry_run == true }}
           NOTES: ${{ inputs.notes }}
+          BUMP: ${{ inputs.bump || 'auto' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [ "$DRY_RUN" != true ] && [ "$GITHUB_REF" != refs/heads/release ]; then
@@ -77,11 +89,7 @@ jobs:
             echo "::error::Write the notes: 3 to 8 plain lines about what testers will see (no card numbers, no jargon)."
             exit 1
           fi
-          base=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          if git rev-parse -q --verify "refs/tags/v$base" >/dev/null; then
-            echo "::error::v$base is already released. Bump the version in Cargo.toml on release to the next stable version first."
-            exit 1
-          fi
+          floor=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
           mkdir -p meta
           code=$(curl -sS -o meta/old.json -w '%{http_code}' "$SITE/channels.json" || true)
           case "$code" in
@@ -89,11 +97,33 @@ jobs:
             404) echo '{"builds": []}' > meta/old.json ;;
             *) echo "::error::Cannot read $SITE/channels.json (HTTP $code)."; exit 1 ;;
           esac
-          version=$(python3 tools/preview_manifest.py next "$base" meta/old.json $(git tag -l "v$base-beta.*"))
-          python3 tools/preview_manifest.py check meta/old.json "$version"
           # The commit the newest build on the site came from; "guess" when only an older tag is known here.
           read -r previous how < <(python3 tools/preview_manifest.py previous meta/old.json) || { previous=""; how=""; }
           range=${previous:+$previous..HEAD}
+          bump=$BUMP; why="asked"
+          if [ "$bump" = auto ] && [ -z "$range" ]; then bump=patch; why="first beta: Cargo.toml's version"
+          elif [ "$bump" = auto ]; then
+            bump=patch; why="nothing marked breaking"
+            if git log --format=%B $range | grep -q '^BREAKING:'; then bump=breaking; why="a BREAKING: line in a commit"; fi
+            # Pull requests merged in the range: "Merge pull request #N" and squash merges ending in "(#N)".
+            for pr in $(git log --format=%s $range | sed -nE 's/^Merge pull request #([0-9]+).*/\1/p; s/.*\(#([0-9]+)\)$/\1/p' | sort -un); do
+              [ "$bump" = breaking ] && break
+              hit=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" \
+                --jq '(.labels | map(.name) | index("breaking")) != null or ((.body // "") | test("(?m)^BREAKING:"))' 2>/dev/null) \
+                || { echo "::warning::Could not read pull request #$pr: counted as not breaking."; continue; }
+              if [ "$hit" = true ]; then bump=breaking; why="pull request #$pr is marked breaking"; fi
+            done
+          fi
+          # Stable releases are published on kiln-releases; its newest tag says whether this beta line has shipped.
+          stable=$(gh api repos/FractalStella/kiln-releases/releases/latest --jq .tag_name 2>/dev/null) \
+            || { stable=""; echo "::warning::Could not read the newest stable release: only this repository's tags count."; }
+          base=$(python3 tools/preview_manifest.py base "$floor" meta/old.json "$bump" $(git tag -l 'v[0-9]*') $stable)
+          if git rev-parse -q --verify "refs/tags/v$base" >/dev/null; then
+            echo "::error::v$base is already released. Raise the version in Cargo.toml on release above it first."
+            exit 1
+          fi
+          version=$(python3 tools/preview_manifest.py next "$base" meta/old.json $(git tag -l "v$base-beta.*"))
+          python3 tools/preview_manifest.py check meta/old.json "$version"
           case "$ENGINE" in
             always) engine=yes ;;
             never) engine=no ;;
@@ -112,6 +142,7 @@ jobs:
           {
             echo "### Kiln $version"
             echo "From \`${previous:-the start}\` (${how:-none}) to \`$(git rev-parse --short HEAD)\`. Engines: $engine. Linux only: $LINUX_ONLY. Dry run: $DRY_RUN."
+            echo "Bump: $bump ($why)."
             echo; cat meta/notes.txt
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

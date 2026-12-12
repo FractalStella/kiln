@@ -7,6 +7,47 @@ fn versions() {
 }
 
 #[test]
+fn a_breaking_line_is_the_middle_number_before_1_0_and_the_first_after() {
+    use super::same_line;
+    assert!(same_line("0.33.0-beta.1", "0.33.4"));
+    assert!(!same_line("0.32.0-beta.6", "0.33.0-beta.1"));
+    assert!(!same_line("0.33.2", "1.0.0"));
+    assert!(same_line("1.2.0", "1.7.3-beta.2"));
+    assert!(!same_line("1.9.9", "2.0.0"));
+}
+
+// Here, not in tools/: the beta workflow's version rule (tools/preview_manifest.py base) must agree with same_line, and
+// tools/*_test.sh only run with an engine.
+#[test]
+fn the_beta_workflow_bumps_from_the_newest_build() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = dir.path().join("old.json");
+    std::fs::write(&old, r#"{"builds": [{"version": "0.32.0-beta.6"}]}"#).unwrap();
+    let base = |floor: &str, bump: &str, tags: &[&str]| {
+        let out = std::process::Command::new(if cfg!(windows) { "python" } else { "python3" })
+            .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tools/preview_manifest.py"))
+            .args(["base", floor])
+            .arg(&old)
+            .arg(bump)
+            .args(tags)
+            .output()
+            .expect("python");
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8(out.stdout).unwrap().trim().to_string()
+    };
+    assert_eq!(base("0.32.0", "patch", &[]), "0.32.0", "betas of an unreleased version keep it");
+    assert_eq!(base("0.32.0", "breaking", &[]), "0.32.0", "0.32.0 already breaks from the 0.31 stables");
+    assert_eq!(base("0.32.0", "patch", &["v0.32.0"]), "0.32.1", "after the stable, the next patch");
+    assert_eq!(base("0.32.0", "breaking", &["v0.32.0"]), "0.33.0");
+    assert_eq!(base("0.34.0", "patch", &[]), "0.34.0", "Cargo.toml's version is the floor");
+    assert_eq!(base("1.0.0", "breaking", &["v1.4.2"]), "2.0.0");
+    assert_eq!(base("1.0.0", "minor", &["v1.4.2"]), "1.5.0");
+    std::fs::write(&old, r#"{"builds": [{"version": "0.32.1-beta.2"}]}"#).unwrap();
+    assert_eq!(base("0.32.0", "patch", &["v0.32.0"]), "0.32.1");
+    assert_eq!(base("0.32.0", "breaking", &["v0.32.0"]), "0.33.0", "a fixes-only beta line moves up on a breaking change");
+}
+
+#[test]
 fn preview_versions_sort_before_their_release() {
     assert!(super::newer("0.32.0-alpha.2", "0.32.0-alpha.1"));
     assert!(super::newer("0.32.0-alpha.10", "0.32.0-alpha.9"));

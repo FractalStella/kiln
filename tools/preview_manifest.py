@@ -4,6 +4,11 @@
       fails unless VERSION is newer than every build in OLD.
   preview_manifest.py next BASE OLD [TAG...]
       prints BASE-beta.N for the next beta of BASE (X.Y.Z): N is one more than any BASE beta in OLD or among the TAGs.
+  preview_manifest.py base FLOOR OLD BUMP [TAG...]
+      prints the X.Y.Z the next beta is a test build of. Betas of a version not released yet keep it (only N counts up)
+      unless BUMP needs more than it already holds over the stable before it; once that version is released, the next
+      one is the newest stable bumped by BUMP (breaking: the middle number while Kiln is 0.x, the first from 1.0 on;
+      patch, minor or major as named). FLOOR (Cargo.toml's version) wins when higher, or when there is no build yet.
   preview_manifest.py previous OLD
       prints "REF exact" for the commit the newest build in OLD came from (its "commit", else its tag), or "TAG guess"
       for the newest alpha or beta tag when that build is not known here, or nothing when there is no test build at all.
@@ -43,6 +48,45 @@ def next_beta(base, old, tags):
     seen = [b["version"] for b in load(old)["builds"]] + list(tags)
     numbers = [int(m.group(1)) for v in seen if (m := re.fullmatch(rf"v?{re.escape(base)}-beta\.(\d+)", v.strip()))]
     print(f"{base}-beta.{max(numbers, default=0) + 1}")
+
+
+def kind(version, how):
+    if how == "breaking":
+        return "minor" if key(version)[0] == 0 else "major"
+    if how not in ("patch", "minor", "major"):
+        raise SystemExit(f"not a bump: {how}")
+    return how
+
+
+def bump(version, how):
+    major, minor, patch = key(version)[:3]
+    how = kind(version, how)
+    if how == "major":
+        return f"{major + 1}.0.0"
+    if how == "minor":
+        return f"{major}.{minor + 1}.0"
+    return f"{major}.{minor}.{patch + 1}"
+
+
+def holds(version, how):
+    _, minor, patch = key(version)[:3]
+    how = kind(version, how)
+    return how == "patch" or patch == 0 and (how == "minor" or minor == 0)
+
+
+def base(floor, old, how, tags):
+    shaped = re.compile(r"v?\d+\.\d+\.\d+(-(alpha|beta)\.\d+)?")
+    seen = [b["version"] for b in load(old)["builds"]] + [t for t in tags if shaped.fullmatch(t.strip())]
+    newest = max(seen, key=key, default=None)
+    stable = max((v for v in seen if key(v)[3] == 2), key=key, default=None)
+    if not newest:
+        found = floor
+    elif newest == stable:
+        found = bump(stable, how)
+    else:
+        coming = ".".join(map(str, key(newest)[:3]))
+        found = coming if holds(coming, how) else bump(coming, how)
+    print(max(found, floor, key=key).lstrip("v"))
 
 
 def git(*args):
@@ -101,6 +145,8 @@ if __name__ == "__main__":
         check(a[1], a[2])
     elif a[:1] == ["next"] and len(a) >= 3:
         next_beta(a[1], a[2], a[3:])
+    elif a[:1] == ["base"] and len(a) >= 4:
+        base(a[1], a[2], a[3], a[4:])
     elif a[:1] == ["previous"] and len(a) == 2:
         previous(a[1])
     elif a[:1] == ["asset"] and len(a) == 3:
