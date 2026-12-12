@@ -1,0 +1,404 @@
+# A Kiln beta, built on GitHub's machines and put on kiln.genofrac.com/downloads/preview: what tools/release.sh
+# X.Y.Z-beta.N does on Bliss. Only on request ("Build", "deploy a new beta version"): Actions, beta, Run workflow on
+# release, or from a Claude thread (docs/releasing.md). Never on a merge.
+# Version: Cargo.toml's version + "-beta.N", one more than any beta of it on the site or in the tags.
+# A pull request that changes this pipeline runs it as a dry run: everything but the upload, the tag and Ember.
+# Secrets live only in the `beta` environment (release branch only): SITE_SSH_KEY, SITE_SSH, SITE_KNOWN_HOSTS,
+# EMBER_TOKEN. Nothing a pull request starts can read them.
+name: beta
+on:
+  workflow_dispatch:
+    inputs:
+      engine:
+        description: Rebuild both engines (auto = only when godot/patches changed since the last beta)
+        type: choice
+        options: [auto, always, never]
+        default: auto
+      linux_only:
+        description: Linux only (no Windows build)
+        type: boolean
+        default: false
+      notes:
+        description: Notes for testers (empty = the commit subjects since the last beta)
+        type: string
+        required: false
+      dry_run:
+        description: Dry run (build and test, upload nothing)
+        type: boolean
+        default: false
+  pull_request:
+    branches: [release]
+    paths:
+      - .github/workflows/beta.yml
+      - tools/preview_manifest.py
+      - tools/preview_deploy.sh
+      - tools/ember_notify.py
+      - tools/build_windows.sh
+      - tools/build_engine*.sh
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('beta-pr-{0}', github.head_ref) || 'beta' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+defaults:
+  run:
+    shell: bash
+env:
+  CARGO_TERM_COLOR: always
+  KILN_AUDIO: "off"
+  SITE: https://kiln.genofrac.com/downloads/preview
+  # The Windows cross compiler Bliss uses (docs/dependencies.md), checked by SHA256.
+  LLVM_MINGW_URL: https://github.com/mstorsjo/llvm-mingw/releases/download/20261117/llvm-mingw-20261117-ucrt-ubuntu-22.04-x86_64.tar.xz
+  LLVM_MINGW_SHA256: e7a15a49a2ea95e9f3d8a9d0cfabe5052a4b10fb4777cc54de5a8c27b64bb701
+  KILN_LIBS: libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libx11-dev
+  GODOT_LIBS: build-essential scons pkg-config libx11-dev libxcursor-dev libxinerama-dev libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libpulse-dev libudev-dev libxi-dev libxrandr-dev libwayland-dev
+  KILN_BUILD_JOBS: "4"
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      engine: ${{ steps.plan.outputs.engine }}
+      linux_only: ${{ steps.plan.outputs.linux_only }}
+      dry_run: ${{ steps.plan.outputs.dry_run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Version, notes and engine
+        id: plan
+        env:
+          ENGINE: ${{ inputs.engine || 'auto' }}
+          LINUX_ONLY: ${{ inputs.linux_only == true }}
+          DRY_RUN: ${{ github.event_name == 'pull_request' || inputs.dry_run == true }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          set -euo pipefail
+          if [ "$DRY_RUN" != true ] && [ "$GITHUB_REF" != refs/heads/release ]; then
+            echo "::error::A real beta is built only from release (Use workflow from: release), or tick Dry run."
+            exit 1
+          fi
+          base=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          if git rev-parse -q --verify "refs/tags/v$base" >/dev/null; then
+            echo "::error::v$base is already released. Bump the version in Cargo.toml on release to the next stable version first."
+            exit 1
+          fi
+          mkdir -p meta
+          code=$(curl -sS -o meta/old.json -w '%{http_code}' "$SITE/channels.json" || true)
+          case "$code" in
+            200) ;;
+            404) echo '{"builds": []}' > meta/old.json ;;
+            *) echo "::error::Cannot read $SITE/channels.json (HTTP $code)."; exit 1 ;;
+          esac
+          version=$(python3 tools/preview_manifest.py next "$base" meta/old.json $(git tag -l "v$base-beta.*"))
+          python3 tools/preview_manifest.py check meta/old.json "$version"
+          # The commit of the newest beta on the site (channels.json keeps it), else the newest beta tag.
+          previous=$(python3 tools/preview_manifest.py commit meta/old.json)
+          if [ -z "$previous" ] || ! git cat-file -e "$previous^{commit}" 2>/dev/null; then
+            previous=$(git tag -l 'v*-alpha.*' 'v*-beta.*' --sort=-creatordate | head -1)
+          fi
+          range=${previous:+$previous..HEAD}
+          case "$ENGINE" in
+            always) engine=yes ;;
+            never) engine=no ;;
+            *) if [ -z "$previous" ] || ! git diff --quiet "$previous" HEAD -- godot/patches; then engine=yes; else engine=no; fi ;;
+          esac
+          if [ -n "$NOTES" ]; then printf '%s\n' "$NOTES" > meta/notes.txt
+          else git log --no-merges --format='- %s' -n 40 $range > meta/notes.txt; fi
+          [ -s meta/notes.txt ] || echo "- Small fixes" > meta/notes.txt
+          # Merge commits carry the pull request titles, where the QA card numbers are.
+          git log --format='%s%n%b' $range > meta/changes.txt
+          {
+            echo "version=$version"; echo "engine=$engine"; echo "linux_only=$LINUX_ONLY"; echo "dry_run=$DRY_RUN"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Kiln $version"
+            echo "From \`${previous:-the start}\` to \`$(git rev-parse --short HEAD)\`. Engines: $engine. Linux only: $LINUX_ONLY. Dry run: $DRY_RUN."
+            echo; cat meta/notes.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: meta
+          path: meta/
+          retention-days: 7
+
+  linux:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: System libraries
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq $KILN_LIBS
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: dist-linux
+          save-if: ${{ github.ref == 'refs/heads/release' }}
+      - name: Godot docs (the build script reads them)
+        run: tools/fetch_godot_docs.sh
+      - name: Build
+        env:
+          KILN_VERSION: ${{ needs.prepare.outputs.version }}
+        run: cargo build --profile dist -j "$KILN_BUILD_JOBS"
+      - name: Package
+        run: |
+          mkdir -p out
+          cp target/dist/kiln-rs out/kiln-linux-x86_64
+          (cd tools && python3 -m zipfile -c ../out/kiln-blender-scripts.zip blender/)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux
+          path: out/
+          retention-days: 7
+
+  windows:
+    needs: prepare
+    if: needs.prepare.outputs.linux_only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: System libraries
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq $KILN_LIBS
+      - name: llvm-mingw
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/llvm-mingw.tar.xz" "$LLVM_MINGW_URL"
+          echo "$LLVM_MINGW_SHA256  $RUNNER_TEMP/llvm-mingw.tar.xz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/llvm-mingw" && tar -xJf "$RUNNER_TEMP/llvm-mingw.tar.xz" -C "$RUNNER_TEMP/llvm-mingw" --strip-components=1
+          echo "LLVM_MINGW=$RUNNER_TEMP/llvm-mingw" >> "$GITHUB_ENV"
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add x86_64-pc-windows-gnullvm
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: dist-windows
+          save-if: ${{ github.ref == 'refs/heads/release' }}
+      - name: Godot docs (the build script reads them)
+        run: tools/fetch_godot_docs.sh
+      - name: Build
+        env:
+          KILN_VERSION: ${{ needs.prepare.outputs.version }}
+        run: tools/build_windows.sh
+      - name: Package
+        run: mkdir -p out && cp dist/kiln-windows-x86_64.exe dist/kiln-setup-windows-x86_64.exe out/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: out/
+          retention-days: 7
+
+  engine-linux:
+    needs: prepare
+    if: needs.prepare.outputs.engine == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: System libraries
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq $KILN_LIBS $GODOT_LIBS
+      - name: Rust (the engine build draws Kiln's logo into Godot with Kiln itself)
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: engine
+          save-if: ${{ github.ref == 'refs/heads/release' }}
+      - name: Godot docs (the build script reads them)
+        run: tools/fetch_godot_docs.sh
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.scons-cache
+          key: scons-linux-${{ hashFiles('godot/patches/**') }}
+          restore-keys: scons-linux-
+      - name: Build the Linux engine
+        run: SCONS_ARGS="cache_path=$HOME/.scons-cache cache_limit=2" GODOT_SRC="$RUNNER_TEMP/godot" tools/build_engine_linux.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: engine-linux
+          path: dist/kiln-engine-linux-x86_64.tar.gz
+          retention-days: 7
+
+  engine-windows:
+    needs: prepare
+    if: needs.prepare.outputs.engine == 'yes' && needs.prepare.outputs.linux_only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: System libraries
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq $KILN_LIBS scons
+      - name: llvm-mingw
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/llvm-mingw.tar.xz" "$LLVM_MINGW_URL"
+          echo "$LLVM_MINGW_SHA256  $RUNNER_TEMP/llvm-mingw.tar.xz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/llvm-mingw" && tar -xJf "$RUNNER_TEMP/llvm-mingw.tar.xz" -C "$RUNNER_TEMP/llvm-mingw" --strip-components=1
+      - name: Rust (the engine build draws Kiln's logo into Godot with Kiln itself)
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: engine
+          save-if: false
+      - name: Godot docs (the build script reads them)
+        run: tools/fetch_godot_docs.sh
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.scons-cache
+          key: scons-windows-${{ hashFiles('godot/patches/**') }}
+          restore-keys: scons-windows-
+      - name: Build the Windows engine (cross build, as on Bliss)
+        run: |
+          PATH="$RUNNER_TEMP/llvm-mingw/bin:$PATH" \
+          SCONS_ARGS="use_mingw=yes use_llvm=yes cache_path=$HOME/.scons-cache cache_limit=2" \
+          GODOT_SRC="$RUNNER_TEMP/godot" tools/build_engine_windows.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: engine-windows
+          path: dist/kiln-engine-windows-x86_64.tar.gz
+          retention-days: 7
+
+  # Every test (tools/test.sh all), next to the builds. Engine tests use this beta's engine when it was rebuilt,
+  # else the one a beta's Kiln downloads: the newest test build's, then the newest kiln-releases release's.
+  test:
+    needs: [prepare, engine-linux]
+    if: >-
+      !cancelled()
+      && needs.prepare.result == 'success'
+      && (needs.engine-linux.result == 'success' || (needs.engine-linux.result == 'skipped' && needs.prepare.outputs.engine != 'yes'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: System libraries
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq $KILN_LIBS mesa-vulkan-drivers python3-pil
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: tests
+          save-if: ${{ github.ref == 'refs/heads/release' }}
+      - name: Godot docs (the build script reads them)
+        run: tools/fetch_godot_docs.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: meta
+          path: meta
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.prepare.outputs.engine == 'yes'
+        with:
+          name: engine-linux
+          path: engine-new
+      - name: Patched engine
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/engine"
+          if [ -f engine-new/kiln-engine-linux-x86_64.tar.gz ]; then
+            tar -xzf engine-new/kiln-engine-linux-x86_64.tar.gz -C "$RUNNER_TEMP/engine"
+          else
+            read -r url sum < <(python3 - <<'EOF'
+          import json, re
+          def key(v):
+              m = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta)\.(\d+))?", v)
+              return (int(m[1]), int(m[2]), int(m[3]), {"alpha": 0, "beta": 1, None: 2}[m[4]], int(m[5] or 0)) if m else ()
+          builds = sorted(json.load(open("meta/old.json")).get("builds", []), key=lambda b: key(b.get("version", "")), reverse=True)
+          f = next((b["files"]["kiln-engine-linux-x86_64.tar.gz"] for b in builds if "kiln-engine-linux-x86_64.tar.gz" in b.get("files", {})), None)
+          print(f"{f['url']} {f['sha256']}" if f else "- -")
+          EOF
+            )
+            if [ "$url" = - ]; then
+              url=$(gh api 'repos/FractalStella/kiln-releases/releases?per_page=12' --jq '[.[].assets[] | select(.name == "kiln-engine-linux-x86_64.tar.gz")][0].browser_download_url')
+              sum=""
+            fi
+            echo "Engine: $url"
+            curl -fsSL -o engine.tar.gz "$url"
+            [ -z "$sum" ] || echo "$sum  engine.tar.gz" | sha256sum -c -
+            tar -xzf engine.tar.gz -C "$RUNNER_TEMP/engine"
+          fi
+          bin=$(find "$RUNNER_TEMP/engine" -name kiln-godot -type f | head -1)
+          chmod +x "$bin"
+          echo "KILN_GODOT=$bin" >> "$GITHUB_ENV"
+      - name: Every test
+        run: KILN_TEST_JOBS=2 tools/test.sh all
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: test-logs
+          path: target/test-logs/
+          retention-days: 7
+
+  deploy:
+    needs: [prepare, linux, windows, engine-linux, engine-windows, test]
+    if: >-
+      !cancelled()
+      && github.ref == 'refs/heads/release'
+      && needs.prepare.outputs.dry_run == 'false'
+      && needs.linux.result == 'success'
+      && needs.test.result == 'success'
+      && (needs.windows.result == 'success' || needs.prepare.outputs.linux_only == 'true')
+      && (needs.engine-linux.result == 'success' || needs.prepare.outputs.engine != 'yes')
+      && (needs.engine-windows.result == 'success' || needs.prepare.outputs.engine != 'yes' || needs.prepare.outputs.linux_only == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: beta
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: art
+      - name: Files and checksums
+        run: |
+          set -euo pipefail
+          out="out/$VERSION"; mkdir -p "$out"
+          for d in linux windows engine-linux engine-windows; do [ -d "art/$d" ] && cp "art/$d"/* "$out/"; done
+          files=$(cd "$out" && ls)
+          for f in kiln-linux-x86_64 kiln-blender-scripts.zip; do [ -s "$out/$f" ] || { echo "::error::Missing: $f"; exit 1; }; done
+          (cd "$out" && sha256sum $files > SHA256SUMS.txt)
+          python3 tools/preview_manifest.py add art/meta/old.json channels.json "$VERSION" beta "$(cat art/meta/notes.txt)" "$SITE" "$out" 8 $files > prune.txt
+          ls -la "$out"
+      - name: Upload to the website
+        env:
+          SITE_SSH_KEY: ${{ secrets.SITE_SSH_KEY }}
+          SITE_KNOWN_HOSTS: ${{ secrets.SITE_KNOWN_HOSTS }}
+          KILN_SITE_SSH: ${{ secrets.SITE_SSH }}
+        run: |
+          set -euo pipefail
+          [ -n "$SITE_SSH_KEY" ] && [ -n "$SITE_KNOWN_HOSTS" ] && [ -n "$KILN_SITE_SSH" ] \
+            || { echo "::error::The beta environment needs SITE_SSH_KEY, SITE_KNOWN_HOSTS and SITE_SSH (docs/releasing.md)."; exit 1; }
+          install -m 600 /dev/null "$RUNNER_TEMP/site_key" && printf '%s\n' "$SITE_SSH_KEY" > "$RUNNER_TEMP/site_key"
+          printf '%s\n' "$SITE_KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
+          KILN_SITE_KEY="$RUNNER_TEMP/site_key" KILN_SITE_KNOWN_HOSTS="$RUNNER_TEMP/known_hosts" KILN_SITE_DIR=downloads/preview \
+            tools/preview_deploy.sh "$VERSION" "out/$VERSION" channels.json prune.txt
+          rm -f "$RUNNER_TEMP/site_key"
+      - name: Tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "v$VERSION" -F art/meta/notes.txt "$GITHUB_SHA"
+          git push origin "v$VERSION"
+      - name: Ember
+        continue-on-error: true
+        env:
+          EMBER_TOKEN: ${{ secrets.EMBER_TOKEN }}
+        run: |
+          python3 tools/ember_notify.py announce beta "$VERSION"
+          python3 tools/ember_notify.py cards "$VERSION" art/meta/changes.txt
+      - name: Summary
+        run: echo "Live at $SITE/$VERSION" >> "$GITHUB_STEP_SUMMARY"

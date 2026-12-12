@@ -161,26 +161,24 @@ notices that arrive during a train are expected: leave the PRs to the train.
 
 ## 8. The beta build
 
-Only when the owner asks for it ("make a beta build", "deploy"). Everything must be in `release` first.
+Only when the owner or a collaborator asks for it ("Build", "deploy a new beta version"). Everything must be in `release`
+first. GitHub Actions builds it: docs/releasing.md has the command and what the workflow does.
 
-1. Worktree on `origin/release` (`git worktree add -b claude/beta-build ../kiln-beta origin/release`, then `git -C ../kiln-beta branch --unset-upstream`); symlink its `target`
-   to the main checkout's `target` (see the lesson in 5).
-2. Version: the stable version is in `Cargo.toml`. List the builds already on the site:
-   `curl -s https://kiln.genofrac.com/downloads/preview/channels.json`. A beta is `X.Y.Z-beta.N`, newer than every build
-   there (the script refuses otherwise): take the highest version on the site and add 1 to N, or start `X.Y+1.0-beta.1`.
-3. Notes: 3 to 8 plain lines about what players see (no card numbers, no jargon).
-4. Windows needs `LLVM_MINGW` (found at `~/Projects/base/toolchains/llvm-mingw-*`); without it use `--linux-only` and say so.
-5. `tools/release.sh <version> "<notes>"` hands it to `tools/release_preview.sh`: full tests (20 to 60 minutes), builds,
-   and asks "Upload?". Answer y only after the tests passed. It uploads to `kiln.genofrac.com/downloads/preview/<version>/`,
-   checks every SHA256 on the server, replaces `channels.json`, and tags locally (never push the tag).
-6. Test failures: a test that expects an old label, colour, count or text is fixed through a small PR and the train
+1. Start it: `gh api -X POST repos/FractalStella/kiln/actions/workflows/beta.yml/dispatches -f ref=release` (add
+   `-f 'inputs[notes]=...'` for 3 to 8 plain lines about what players see; without it the notes are the commit subjects).
+   The version is picked for you (`Cargo.toml` + `-beta.N`).
+2. Follow the run (`gh api 'repos/FractalStella/kiln/actions/workflows/beta.yml/runs?per_page=1'`), about an hour, two with
+   the engines. Nothing is uploaded unless every build and every test passed.
+3. Test failures: a test that expects an old label, colour, count or text is fixed through a small PR and the train
    (never weaken or skip a test unless the owner changed that behaviour on purpose). A real bug stops the run: publish
-   nothing and report. Known flaky tests that pass on the script's retry: `e2e_build_profile_and_project_input`,
+   nothing and report. Known flaky tests: `e2e_build_profile_and_project_input`,
    `e2e_surface_snap_lands_on_a_csg_shape`, `e2e_games_can_use_window_mouse_and_display_apis` (a transient
-   "Parse error res://scenes/main.tscn"). Note flaky ones in `docs/status/broken.md`.
-7. Ember announces new test builds herself: she reads `channels.json` every 5 minutes. Nothing to do, but verify the file
-   shows the new version.
-8. Do not run `tools/install.sh`, do not open Kiln's window.
+   "Parse error res://scenes/main.tscn"); start the run again for those. Note flaky ones in `docs/status/broken.md`.
+4. When it is live, the workflow tags it on GitHub, asks Ember to announce it and comments "Shipped in Kiln X" on every
+   card in it. Check that `channels.json` shows the new version.
+5. Fallback when Actions is down: `tools/release.sh <version> "<notes>"` on Bliss (LLVM_MINGW for Windows, else
+   `--linux-only`), which runs the tests, builds and asks "Upload?".
+6. Do not run `tools/install.sh`, do not open Kiln's window.
 
 ## 9. Rules of engagement
 

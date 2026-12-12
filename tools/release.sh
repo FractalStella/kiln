@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Kiln release: builds everything on this machine and publishes it to FractalStella/kiln-releases.
-# The source repo (FractalStella/kiln) is private; builds go to that public repo, where Kiln's updater looks.
+# Builds go to that repo's releases, where Kiln's updater looks.
 #
-# Alpha and beta versions (X.Y.Z-alpha.N, X.Y.Z-beta.N) go to the website instead: see tools/release_preview.sh.
+# Alpha and beta versions (X.Y.Z-alpha.N, X.Y.Z-beta.N) go to the website instead: see tools/release_preview.sh. Betas are
+# normally built by GitHub Actions (docs/releasing.md).
 #
 # Usage (from master, with everything committed):
 #   tools/release.sh 0.32.0 "What changed, written for users"

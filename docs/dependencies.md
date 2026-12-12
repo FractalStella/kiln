@@ -109,6 +109,15 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | openssl | Apache-2.0 | crypto toolkit | a self-signed certificate for testing web exports on phones over HTTPS (optional) |
 | pyright, typescript-language-server, gopls | MIT, MIT, BSD-3-Clause | language servers | Python, TypeScript and Go editing help |
 
+### Used only by CI (GitHub Actions on GitHub's machines, never shipped with Kiln)
+
+| Program | Licence | What it is | Used by |
+|---|---|---|---|
+| actions/checkout, actions/cache, actions/upload-artifact, actions/download-artifact | MIT | GitHub's own workflow steps | every workflow; beta.yml pins them by commit |
+| Swatinem/rust-cache | LGPL-3.0 (runs on the CI machine only) | caches Rust dependencies between runs | every workflow |
+| llvm-mingw 20261117 (from its GitHub release, SHA256 checked) | as below | Windows cross-compiler | beta.yml |
+| rsync, rrsync (on the site's server) | GPL-3.0 (separate programs, not part of Kiln) | file upload, limited to the site folder | tools/preview_deploy.sh |
+
 ### Used only to build a release (tools/release.sh on the maintainer's computer, never shipped with Kiln)
 
 | Program | Licence | What it is | What it builds |

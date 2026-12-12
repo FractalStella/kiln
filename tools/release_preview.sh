@@ -14,9 +14,10 @@
 #      Both engines too when godot/patches changed since the previous test build (or there is none; --engine forces it,
 #      --no-engine skips it): a test build's Kiln takes its engine from the test builds first (update::own_preview_asset).
 #      Export templates and the C# pack are not rebuilt: test builds use the ones of the latest stable release.
-#   4. Lists the files and asks "Upload?". y: uploads them into downloads/preview/<version>/, checks every file's SHA256
-#      on the server, then replaces channels.json (the list Kiln and the site read), removes test builds beyond the
-#      newest 8, and tags vX.Y.Z-alpha.N locally (never pushed).
+#   4. Lists the files and asks "Upload?". y: tools/preview_deploy.sh uploads them into downloads/preview/<version>/,
+#      downloads each back from the site to check its SHA256, then replaces channels.json (the list Kiln and the site
+#      read) and removes test builds beyond the newest 8; then it tags vX.Y.Z-alpha.N locally.
+# Betas are normally built by CI instead (.github/workflows/beta.yml, docs/releasing.md); this script is the fallback.
 #
 # Needs: ssh to the site as KILN_SITE_USER (default fractal) with the key ~/.ssh/duster, as ../kiln-site/deploy.sh;
 # LLVM_MINGW for the Windows build.
@@ -112,20 +113,8 @@ echo "Notes:"; echo "$notes"
 read -r -p "Upload $channel $version to ${DEST:-kiln.genofrac.com}? [y/N] " answer || answer=""
 [ "$answer" = y ] || { echo "Stopped; nothing was uploaded. The build stays in $out."; exit 1; }
 
-if [ -n "$DEST" ]; then
-    mkdir -p "$DEST/$version"; cp "$out"/* "$DEST/$version/"
-    (cd "$DEST/$version" && sha256sum -c --quiet SHA256SUMS.txt)
-    cp "$work/channels.json" "$DEST/channels.json.part" && mv "$DEST/channels.json.part" "$DEST/channels.json"
-    while read -r old; do [ -n "$old" ] && rm -rf "${DEST:?}/$old"; done < "$work/prune.txt"
-else
-    SSH=(ssh -i "$KEY" "$HOST")
-    "${SSH[@]}" "mkdir -p '$REMOTE/$version'"
-    rsync -a --partial -e "ssh -i $KEY" "$out/" "$HOST:$REMOTE/$version/"
-    "${SSH[@]}" "cd '$REMOTE/$version' && sha256sum -c --quiet SHA256SUMS.txt" || { echo "Upload damaged: channels.json was not changed, so nobody is offered it."; exit 1; }
-    rsync -a -e "ssh -i $KEY" "$work/channels.json" "$HOST:$REMOTE/channels.json.part"
-    "${SSH[@]}" "mv '$REMOTE/channels.json.part' '$REMOTE/channels.json'"
-    while read -r old; do [ -n "$old" ] && "${SSH[@]}" "rm -rf '$REMOTE/$old'"; done < "$work/prune.txt"
-fi
+KILN_PREVIEW_DEST="$DEST" KILN_SITE_SSH="$HOST" KILN_SITE_KEY="$KEY" KILN_SITE_DIR="$REMOTE" KILN_PREVIEW_URL="$SITE" \
+    tools/preview_deploy.sh "$version" "$out" "$work/channels.json" "$work/prune.txt"
 
 git tag -a "v$version" -m "$notes"
 echo "Uploaded: ${DEST:-$SITE}/$version (tagged v$version locally; push the tag only if you want it on GitHub)"

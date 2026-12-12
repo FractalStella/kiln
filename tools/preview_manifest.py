@@ -2,10 +2,14 @@
 """channels.json for Kiln's test builds (tools/release_preview.sh uses it; src/platform/update.rs and the site read it).
   preview_manifest.py check OLD VERSION
       fails unless VERSION is newer than every build in OLD.
+  preview_manifest.py next BASE OLD [TAG...]
+      prints BASE-beta.N for the next beta of BASE (X.Y.Z): N is one more than any BASE beta in OLD or among the TAGs.
+  preview_manifest.py commit OLD
+      prints the commit the newest build in OLD was made from (empty when it does not say).
   preview_manifest.py add OLD NEW VERSION CHANNEL NOTES SITE FOLDER KEEP FILE...
-      writes NEW: OLD with VERSION first (url, sha256 and size of each FILE in FOLDER), the newest KEEP builds only;
-      prints the versions it dropped, one per line, so their folders can be removed."""
-import datetime, hashlib, json, os, re, sys
+      writes NEW: OLD with VERSION first (url, sha256 and size of each FILE in FOLDER, and the commit at HEAD), the newest
+      KEEP builds only; prints the versions it dropped, one per line, so their folders can be removed."""
+import datetime, hashlib, json, os, re, subprocess, sys
 
 
 def key(v):
@@ -30,6 +34,20 @@ def check(old, version):
         raise SystemExit(f"{version} is not newer than {newest}, the newest test build on the site.")
 
 
+def next_beta(base, old, tags):
+    if not re.fullmatch(r"\d+\.\d+\.\d+", base):
+        raise SystemExit(f"not a stable version: {base}")
+    seen = [b["version"] for b in load(old)["builds"]] + list(tags)
+    numbers = [int(m.group(1)) for v in seen if (m := re.fullmatch(rf"v?{re.escape(base)}-beta\.(\d+)", v.strip()))]
+    print(f"{base}-beta.{max(numbers, default=0) + 1}")
+
+
+def newest_commit(old):
+    builds = load(old)["builds"]
+    newest = max(builds, key=lambda b: key(b["version"]), default={})
+    print(newest.get("commit", ""))
+
+
 def add(old, new, version, channel, notes, site, folder, keep, files):
     data = load(old)
     entry = {
@@ -37,6 +55,7 @@ def add(old, new, version, channel, notes, site, folder, keep, files):
         "channel": channel,
         "date": datetime.date.today().isoformat(),
         "notes": notes,
+        "commit": subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip(),
         "files": {},
     }
     for name in files:
@@ -58,6 +77,10 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     if a[:1] == ["check"] and len(a) == 3:
         check(a[1], a[2])
+    elif a[:1] == ["next"] and len(a) >= 3:
+        next_beta(a[1], a[2], a[3:])
+    elif a[:1] == ["commit"] and len(a) == 2:
+        newest_commit(a[1])
     elif a[:1] == ["add"] and len(a) >= 10:
         add(a[1], a[2], a[3], a[4], a[5], a[6], a[7], int(a[8]), a[9:])
     else:
