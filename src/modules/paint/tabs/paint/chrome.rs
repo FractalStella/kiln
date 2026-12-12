@@ -354,6 +354,20 @@ impl Paint {
                 {
                     self.flip_view = !self.flip_view;
                 }
+                let turn = crate::theme::tool_button(
+                    ui,
+                    "rotate",
+                    self.rot != 0.0,
+                    "Rotate view",
+                    &format!("{} {}", actions::keys(&actions::ROTATE_LEFT), actions::keys(&actions::ROTATE_RIGHT)),
+                    ROTATE_TIP,
+                );
+                if turn.clicked() {
+                    self.rotate_view(ROTATE_STEP);
+                }
+                if turn.secondary_clicked() {
+                    self.rot = 0.0;
+                }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;

@@ -5,6 +5,7 @@ Module-scope exceptions (docs/design.md, "Two scopes"):
 - Back: over the canvas, a pen's Back button (Alt+Left, Browser Back or the mouse's Back button) undoes, and the Shell's Alt+Left (go Home) stays off for that frame (`modules::set_back_is_undo`; QA-0070).
 - The pixel grid shows from 4x zoom and inks dark on light pixels and light on dark ones.
 - A selection started in any copy of the 3x3 preview belongs to the middle copy; hidden layers take no paint.
+- Brushes panel: the "Tilt" group is named for the pen input, not a kind of brush (QA-0145), so the tilt samples are found in one place.
 
 Keys (QA-0119): every key except the fixed ones (Ctrl+Z/Y, Ctrl+C/X/V, Esc, Backspace) is an action in `tabs/paint/actions.rs`; the user changes them in More > Keyboard shortcuts (`ui/shortcuts_window.rs`, saved by `ui/keymap.rs`). Tooltips and menu labels must read keys through `actions::tip/keys/menu_label`, never hard-code them.
 
@@ -27,5 +28,15 @@ Toolbar and Layer colour (QA-0148, 0150, 0141): the Animate button is gone from 
 - Not tested: the pressure cursor and the pen priority need a real pen; not run in the real app.
 
 ## Layer drag, reference board (QA-0137, QA-0136)
-- Dragging a layer row moves the layer (`Stack::move_to`, which keeps the active layer the live buffer). Not undoable, like the up/down buttons. Only a release seen while the list is drawn moves it.
+- Dragging a layer row moves the layer (`Stack::move_block`, see Layer folders). Only a release seen while the list is drawn moves it.
 - "Open reference board" sits in the reference images menu, not as its own button, so Paint has one place for references.
+## Layer folders (QA-0149)
+`Stack::list` stays flat, bottom first. A folder is a `Layer` with `folder` set and an empty buffer; its contents sit right under it and name it as `parent` (uid, 0 = top level). `layers/folders.rs` reads that as a tree: a folder's contents are mixed on their own, then mixed in like one layer, so its opacity, blend mode, colour and visibility act on the whole folder. Structural changes call `tidy()` to repair parents. Folders can't be painted on, merged down or merged into; Convert to layer (right-click a folder row) bakes the folder into one layer and puts the folder in Bring back. Saved as `folder`, `parent` (index) and `open` in the layer metadata.
+
+## Pen tilt (QA-0145)
+`platform::tablet` keeps the pen's latest lean (`tilt()`, upright 0 to flat 1 plus its direction): the Wayland reader sets it from `zwp_tablet_tool_v2.tilt`, Windows from each pen message (`GetPointerPenInfo` in a window subclass), X11 from the XInput 2 "Abs Tilt X/Y" valuators of raw motion (root window; the tip-down grab belongs to winit) on Kiln's own x11rb connection, while the pen is over Kiln's window. Near upright (under about 4°) a stroke keeps its last direction, and the engine blends directions the short way round. Paint hands it to every soft-brush stroke copy (`soft::Stroke::lean`, mirrored with the copy) and the shared engine reads it as `Pt::tilt`/`Pt::az`. Tilt is one more dynamics source (`settings::TILT`, now for Kiln Paint too), so a dynamic can follow pressure and tilt at once, sharing one lowest value. The Tool properties dock has a Pen tilt group (size, opacity, flow, roundness, angle; `pressure_panel::tilt_rows`). Built-in group "Tilt": Tilt pencil, Tilt nib, Tilt shader; upright (and with a mouse) they draw like plain brushes. The brush previews lean the pen with the pressure.
+
+## Layer menu, view rotation, tool icons (QA-0151, 0143, 0142)
+- Right-click a layer row: Merge down, Merge selected (Ctrl+click marks layers, kept in `Paint::layer_marks`) and Merge visible (`Stack::merge_many` / `merge_visible`: into the lowest layer, bottom to top). "Convert to layer" waits for layer folders (QA-0149).
+- View rotation (single canvas only: with several canvases on the board it stays upright): `Paint::rot` (radians, about the canvas centre) is applied in the shader (`U::turn`), in `to_texel_f` and in the overlay mapping `tp`; keys `,` and `.` turn by 15 degrees (no field habit: painting apps differ), the top bar Rotate view button turns right, right-click turns upright. Only the view turns, never the pixels.
+- Tool icons: Brush, Wand, Smudge, Blur, Picker and Lasso were redrawn in `tool_icon` to read as a paintbrush, sparkle wand, finger smear, water drop, eyedropper and rope loop.
