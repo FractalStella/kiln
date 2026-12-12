@@ -42,7 +42,7 @@ fn a_changed_field_shown_twice_takes_each_key_once() {
     use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable;
     let item = PropItem { n: "text".into(), t: 4, r: true, ..Default::default() };
-    let copy = main_salt("props", "You Changed");
+    let copy = main_salt("props", "You changed");
     let mut h = Harness::builder().with_size(egui::vec2(400.0, 120.0)).with_accessibility_check(false).build_ui(move |ui| {
         let project = std::path::PathBuf::new();
         let pick = super::super::panels::Pk { files: &[], proj: &project, tree: None, sel: "." };
@@ -61,7 +61,7 @@ fn a_changed_field_shown_twice_takes_each_key_once() {
     h.run();
     let typed = |salt: &str| h.ctx.data(|d| d.get_temp::<String>(egui::Id::unique((salt, &"text".to_string())))).unwrap_or_default();
     assert_eq!(typed("props"), "7", "the clicked copy gets the key once");
-    assert_eq!(typed(&main_salt("props", "You Changed")), "", "the other copy is not focused");
+    assert_eq!(typed(&main_salt("props", "You changed")), "", "the other copy is not focused");
 }
 
 #[test]
