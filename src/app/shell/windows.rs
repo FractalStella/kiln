@@ -32,7 +32,8 @@ impl Shell {
                         .actions()
                         .iter()
                         .filter_map(|a| {
-                            let how: Vec<String> = a.keys_text(ctx).into_iter().chain(a.mouse.map(str::to_string)).collect();
+                            let how: Vec<String> =
+                                crate::ui::keymap::keys_label(id, a).into_iter().chain(a.mouse.map(str::to_string)).collect();
                             (!how.is_empty()).then(|| (how.join(" or "), a.label))
                         })
                         .collect();

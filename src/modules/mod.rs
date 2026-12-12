@@ -402,9 +402,15 @@ pub fn run_pressed_actions(tab: &mut dyn Tab, ctx: &egui::Context, cx: &mut TabC
     if actions.is_empty() {
         return;
     }
+    // A shortcuts editor is waiting for keys: they are the new keys, not a command.
+    if crate::ui::shortcuts_window::recording(ctx) {
+        return;
+    }
     let typing = ctx.egui_wants_keyboard_input();
+    let tab_id = tab.id();
     for a in actions {
-        if ctx.input_mut(|i| a.pressed(i, typing)) {
+        let keys = crate::ui::keymap::keys(tab_id, a);
+        if ctx.input_mut(|i| a.pressed_with(keys, i, typing)) {
             tab.run(a, cx);
         }
     }
