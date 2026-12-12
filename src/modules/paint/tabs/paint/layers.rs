@@ -1,5 +1,8 @@
 use super::buf::{PixBuf, Rect};
 
+mod folders;
+pub use folders::Place;
+
 pub const MODES: [&str; 7] = ["Normal", "Multiply", "Screen", "Overlay", "Add", "Darken", "Lighten"];
 
 pub struct Layer {
@@ -14,6 +17,13 @@ pub struct Layer {
     /// light parts fading to white, without changing its pixels. Merging down bakes it in, as it is seen.
     pub tint_on: bool,
     pub tint: [u8; 3],
+    /// A layer folder (QA-0149): it has no paint of its own (its buffer stays empty) and shows the layers inside it
+    /// as one picture, with its own visibility, opacity, blend mode and colour.
+    pub folder: bool,
+    /// The uid of the folder this layer is in, 0 at the top level. A folder's contents sit right under it in `list`.
+    pub parent: u32,
+    /// A folder's contents are listed (folded open) in the Layers panel.
+    pub open: bool,
     pub buf: Option<PixBuf>,
 }
 
@@ -42,11 +52,14 @@ impl Layer {
             keep_alpha: false,
             tint_on: false,
             tint: default_tint(),
+            folder: false,
+            parent: 0,
+            open: true,
             buf: None,
         }
     }
     fn is_plain(&self) -> bool {
-        self.shown && self.opacity >= 0.999 && self.mode == 0 && !self.clipped && !self.tint_on
+        self.shown && self.opacity >= 0.999 && self.mode == 0 && !self.clipped && !self.tint_on && !self.folder
     }
 }
 
@@ -56,7 +69,9 @@ pub struct Stack {
     next: u32,
     history: Vec<u32>,
     undone: Vec<u32>,
-    pub removed: Option<(usize, Layer)>,
+    /// The last layers taken out (a deleted layer or folder with its contents, a merged layer), with the index the
+    /// lowest one had, for "Bring back".
+    pub removed: Option<(usize, Vec<Layer>)>,
 }
 impl Default for Stack {
     fn default() -> Self {
@@ -106,26 +121,36 @@ impl Stack {
     pub fn compose_into(&self, live: &PixBuf, out: &mut [u8], area: Rect) {
         let r = area.clip(live.w, live.h);
         let w = live.w as usize;
+        let tree = self.tree();
         for y in r.y..r.y + r.h {
             for x in r.x..r.x + r.w {
                 let i = (y as usize * w + x as usize) * 4;
-                out[i..i + 4].copy_from_slice(&self.seen_at(live, i));
+                out[i..i + 4].copy_from_slice(&self.seen_in(&tree, live, i));
             }
         }
     }
-    /// The pixel at byte offset `i` as every shown layer makes it.
-    fn seen_at(&self, live: &PixBuf, i: usize) -> [u8; 4] {
+    /// The pixel at byte offset `i` as the shown layers of `nodes` make it. A folder's contents are mixed on their
+    /// own first, then the result is mixed in like one layer, so its opacity and blend mode act on the whole folder.
+    fn seen_in(&self, nodes: &[folders::Node], live: &PixBuf, i: usize) -> [u8; 4] {
         let mut seen = [0u8; 4];
         let mut base_alpha = 0u8;
-        for (k, layer) in self.list.iter().enumerate() {
-            let px = self.pixels(k, live);
+        for node in nodes {
+            let k = node.index();
+            let layer = &self.list[k];
+            let mut top = match node {
+                folders::Node::Folder(_, inside) if layer.shown => self.seen_in(inside, live, i),
+                folders::Node::Folder(..) => [0; 4],
+                folders::Node::Layer(_) => {
+                    let px = self.pixels(k, live);
+                    [px.px[i], px.px[i + 1], px.px[i + 2], px.px[i + 3]]
+                }
+            };
             if !layer.clipped {
-                base_alpha = if layer.shown { px.px[i + 3] } else { 0 };
+                base_alpha = if layer.shown { top[3] } else { 0 };
             }
             if !layer.shown {
                 continue;
             }
-            let mut top = [px.px[i], px.px[i + 1], px.px[i + 2], px.px[i + 3]];
             if layer.clipped {
                 top[3] = ((top[3] as u32 * base_alpha as u32) / 255) as u8;
             }
@@ -142,7 +167,7 @@ impl Stack {
         if x < 0 || y < 0 || x >= live.w || y >= live.h {
             return [0; 4];
         }
-        self.seen_at(live, (y as usize * live.w as usize + x as usize) * 4)
+        self.seen_in(&self.tree(), live, (y as usize * live.w as usize + x as usize) * 4)
     }
     /// Feeds everything `save` would write into `h`, without encoding a picture: the layers' settings and each
     /// one's pixel version (QA-0122).
@@ -151,6 +176,7 @@ impl Stack {
         (self.active, self.list.len(), live.w, live.h).hash(h);
         for (k, l) in self.list.iter().enumerate() {
             (l.uid, &l.name, l.shown, l.opacity.to_bits(), l.mode, l.clipped, l.keep_alpha, self.pixels(k, live).version).hash(h);
+            (l.tint_on, l.tint, l.folder, l.parent, l.open).hash(h);
         }
     }
     pub fn flat(&self, live: &PixBuf) -> Vec<u8> {
@@ -211,11 +237,21 @@ impl Stack {
         let mut layer = Layer::plain(self.next, name.unwrap_or_else(|| self.free_name()));
         let px = pixels.filter(|p| p.len() == live.px.len()).unwrap_or_else(|| vec![0u8; live.px.len()]);
         layer.buf = Some(PixBuf::new(live.w, live.h, px));
-        let at = self.active + 1;
+        // Over the current layer, beside it; on a folder that is open, at the top of its contents.
+        let current = &self.list[self.active];
+        let (at, parent) = if current.folder && current.open { (self.active, current.uid) } else { (self.active + 1, current.parent) };
+        layer.parent = parent;
         self.list.insert(at, layer);
+        if at <= self.active {
+            self.active += 1;
+        }
         self.switch(live, at);
     }
     pub fn duplicate(&mut self, live: &mut PixBuf) {
+        if self.list[self.active].folder {
+            self.duplicate_folder(live);
+            return;
+        }
         let (px, name, from) = (live.px.clone(), format!("{} copy", self.list[self.active].name), self.active);
         let (o, m, c) = (self.list[from].opacity, self.list[from].mode, self.list[from].clipped);
         let (tint_on, tint) = (self.list[from].tint_on, self.list[from].tint);
@@ -227,56 +263,51 @@ impl Stack {
         l.tint_on = tint_on;
         l.tint = tint;
     }
+    /// Deletes the current layer, or the current folder with everything in it. Something always stays.
     pub fn remove(&mut self, live: &mut PixBuf) {
-        if self.list.len() < 2 {
+        let gone = self.block(self.active);
+        let to = if gone.start > 0 {
+            gone.start - 1
+        } else if gone.end < self.list.len() {
+            gone.end
+        } else {
             return;
-        }
-        let gone = self.active;
-        let to = if gone == 0 { 1 } else { gone - 1 };
+        };
         self.switch(live, to);
-        let layer = self.list.remove(gone);
-        if self.active > gone {
-            self.active -= 1;
+        let layers: Vec<Layer> = self.list.drain(gone.clone()).collect();
+        if self.active > gone.start {
+            self.active -= layers.len();
         }
-        self.removed = Some((gone, layer));
+        self.removed = Some((gone.start, layers));
+        self.tidy();
         live.dirty = Some(live.full());
         live.version += 1;
     }
     pub fn restore(&mut self, live: &mut PixBuf) {
-        if let Some((at, layer)) = self.removed.take() {
-            let at = at.min(self.list.len());
-            self.list.insert(at, layer);
-            if at <= self.active {
-                self.active += 1;
+        if let Some((at, layers)) = self.removed.take() {
+            if layers.is_empty() {
+                return;
             }
-            self.switch(live, at);
+            let (at, n) = (at.min(self.list.len()), layers.len());
+            let parent = self.slot_parent(at);
+            self.list.splice(at..at, layers);
+            self.list[at + n - 1].parent = parent;
+            if at <= self.active {
+                self.active += n;
+            }
+            self.switch(live, at + n - 1);
             self.same_size(live.w, live.h);
+            self.tidy();
         }
     }
+    /// Moves the current layer or folder past the next one beside it, up or down, staying in its folder.
     pub fn shift(&mut self, live: &mut PixBuf, up: bool) {
-        let to = if up { self.active + 1 } else { self.active.wrapping_sub(1) };
-        if to >= self.list.len() {
-            return;
+        if let Some(past) = self.shift_target(up) {
+            self.move_block(live, self.active, past, if up { Place::Above } else { Place::Below });
         }
-        self.list.swap(self.active, to);
-        self.active = to;
-        live.dirty = Some(live.full());
-        live.version += 1;
-    }
-    /// Moves layer `from` to index `to` (QA-0137, dragged in the list); the active layer stays the one drawn on.
-    pub fn move_to(&mut self, live: &mut PixBuf, from: usize, to: usize) {
-        if from == to || from >= self.list.len() || to >= self.list.len() {
-            return;
-        }
-        let uid = self.list[self.active].uid;
-        let l = self.list.remove(from);
-        self.list.insert(to, l);
-        self.active = self.list.iter().position(|l| l.uid == uid).unwrap_or(0);
-        live.dirty = Some(live.full());
-        live.version += 1;
     }
     pub fn merge_down(&mut self, live: &mut PixBuf) {
-        if self.active == 0 {
+        if !self.can_merge_down() {
             return;
         }
         let top = self.active;
@@ -298,12 +329,12 @@ impl Stack {
         live.replace_all(live.w, live.h, out);
         self.wrote();
         let layer = self.list.remove(top);
-        self.removed = Some((top, layer));
+        self.removed = Some((top, vec![layer]));
     }
     /// Merges the layers at `at` (QA-0151) into the lowest of them, bottom to top as each one is seen; the others are
     /// removed (Undo Layer brings back the last one). Layers in between that are not listed keep their place.
     pub fn merge_many(&mut self, live: &mut PixBuf, at: &[usize]) {
-        let mut at: Vec<usize> = at.iter().copied().filter(|k| *k < self.list.len()).collect();
+        let mut at: Vec<usize> = at.iter().copied().filter(|k| *k < self.list.len() && !self.list[*k].folder).collect();
         at.sort_unstable();
         at.dedup();
         let Some((&low, rest)) = at.split_first() else { return };
@@ -335,12 +366,12 @@ impl Stack {
         self.wrote();
         for &k in rest.iter().rev() {
             let layer = self.list.remove(k);
-            self.removed = Some((k, layer));
+            self.removed = Some((k, vec![layer]));
         }
     }
     /// Merge visible (QA-0151): every shown layer into the lowest shown one.
     pub fn merge_visible(&mut self, live: &mut PixBuf) {
-        let shown: Vec<usize> = (0..self.list.len()).filter(|k| self.list[*k].shown).collect();
+        let shown: Vec<usize> = (0..self.list.len()).filter(|k| self.list[*k].shown && !self.list[*k].folder).collect();
         self.merge_many(live, &shown);
     }
     pub fn wrote(&mut self) {
@@ -379,7 +410,7 @@ impl Stack {
         if self.simple() {
             return None;
         }
-        let meta = serde_json::json!({ "active": self.active, "layers": self.list.iter().map(|l| serde_json::json!({ "name": l.name, "shown": l.shown, "opacity": l.opacity, "mode": l.mode, "clipped": l.clipped, "keep_alpha": l.keep_alpha, "tint_on": l.tint_on, "tint": l.tint })).collect::<Vec<_>>() });
+        let meta = serde_json::json!({ "active": self.active, "layers": self.list.iter().map(|l| serde_json::json!({ "name": l.name, "shown": l.shown, "opacity": l.opacity, "mode": l.mode, "clipped": l.clipped, "keep_alpha": l.keep_alpha, "tint_on": l.tint_on, "tint": l.tint, "folder": l.folder, "parent": self.index_of(l.parent), "open": l.open })).collect::<Vec<_>>() });
         let pictures = (0..self.list.len())
             .map(|k| {
                 let b = self.pixels(k, live);
@@ -410,10 +441,15 @@ impl Stack {
             if let Ok(t) = serde_json::from_value::<[u8; 3]>(m["tint"].clone()) {
                 l.tint = t;
             }
+            l.folder = m["folder"].as_bool().unwrap_or(false);
+            l.open = m["open"].as_bool().unwrap_or(true);
+            // Saved as the folder's index; uids here are index + 1.
+            l.parent = m["parent"].as_u64().map_or(0, |p| p as u32 + 1);
             l.buf = Some(PixBuf::new(w, h, px));
             stack.list.push(l);
             let _ = k;
         }
+        stack.tidy();
         let active = (meta["active"].as_u64().unwrap_or(0) as usize).min(stack.list.len() - 1);
         let live = stack.list[active].buf.take()?;
         stack.active = active;

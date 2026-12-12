@@ -882,6 +882,9 @@ impl Paint {
             self.status = "This layer is hidden: show it to draw on it".into();
             return;
         }
+        if !matches!(self.tool, Tool::Select | Tool::Lasso) && self.refuse_folder(doc) {
+            return;
+        }
         let (a, o) = if button == 2 { (self.paint_colour(2), self.paint_colour(1)) } else { (self.paint_colour(1), self.paint_colour(2)) };
         let tool = self.tool;
         if !matches!(tool, Tool::Select | Tool::Lasso | Tool::Move) {
@@ -1180,7 +1183,24 @@ impl Paint {
         self.sel = self.sel.map(|s| s.clip(doc.buf.w, doc.buf.h)).filter(|s| !s.is_empty());
         Self::mark_changed(doc);
     }
+    /// True (and says why in the status bar) when the current layer can't take paint because it is a folder or in a
+    /// hidden folder (QA-0149): its pixels would never show.
+    fn refuse_folder(&mut self, doc: &Doc) -> bool {
+        let k = doc.stack.active;
+        if doc.stack.list[k].folder {
+            self.status = "This is a folder: pick a layer in it to paint on".into();
+            return true;
+        }
+        if doc.stack.hidden_by_folder(k) {
+            self.status = "This layer's folder is hidden: show the folder to paint on the layer".into();
+            return true;
+        }
+        false
+    }
     fn filter(&mut self, doc: &mut Doc, whole: bool, f: impl FnOnce(Img) -> Img) {
+        if self.refuse_folder(doc) {
+            return;
+        }
         doc.buf.guard = if whole { None } else { self.active_shape() };
         let r = if whole { doc.buf.full() } else { self.sel.unwrap_or(doc.buf.full()) };
         let out = f(doc.buf.crop(r));
@@ -1206,6 +1226,9 @@ impl Paint {
         if matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Text | Tool::Move | Tool::Wand) { None } else { self.active_shape() }
     }
     fn transform_selection(&mut self, doc: &mut Doc) {
+        if self.refuse_folder(doc) {
+            return;
+        }
         let Some(area) = self.sel else {
             self.status = "Select something first".into();
             return;
@@ -1237,6 +1260,9 @@ impl Paint {
         }
     }
     fn clear_sel(&mut self, doc: &mut Doc) {
+        if self.refuse_folder(doc) {
+            return;
+        }
         if let Some(s) = self.sel {
             doc.buf.guard = None;
             doc.buf.begin();
@@ -1251,6 +1277,9 @@ impl Paint {
         }
     }
     fn paste(&mut self, doc: &mut Doc) {
+        if self.refuse_folder(doc) {
+            return;
+        }
         let Some(c) = self.clip.clone() else {
             self.status = "Clipboard empty".into();
             return;
