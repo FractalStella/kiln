@@ -173,7 +173,6 @@ pub struct Paint {
     recent: Vec<[u8; 3]>,
     palette: Vec<[u8; 3]>,
     hex1: String,
-    hex2: String,
     zoom: f32,
     pan: egui::Vec2,
     fit_pending: bool,
@@ -430,7 +429,6 @@ impl Paint {
             recent: vec![],
             palette: s.palette,
             hex1: ops::rgb2hex(s.c1),
-            hex2: ops::rgb2hex(s.c2),
             zoom: 8.0,
             pan: vec2(0.0, 0.0),
             fit_pending: true,
@@ -643,7 +641,6 @@ impl Paint {
         self.clear[usize::from(n == 2)] = false;
         if n == 2 {
             self.c2 = c;
-            self.hex2 = ops::rgb2hex(c);
         } else {
             self.c1 = c;
             self.hex1 = ops::rgb2hex(c);
