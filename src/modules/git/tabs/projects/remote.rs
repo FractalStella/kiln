@@ -241,6 +241,24 @@ pub fn open_with(editor: &str, path: &Path) -> anyhow::Result<()> {
         .map_err(|e| anyhow::anyhow!("Could not start {prog}: {e}"))
 }
 
+pub fn open_shell(dir: &Path) -> anyhow::Result<()> {
+    use std::process::Command;
+    #[cfg(windows)]
+    {
+        let r = Command::new("wt").arg("-d").arg(dir).spawn().or_else(|_| Command::new("cmd").args(["/C", "start", "cmd"]).current_dir(dir).spawn());
+        return r.map(|_| ()).map_err(|e| anyhow::anyhow!("{e}"));
+    }
+    #[cfg(not(windows))]
+    {
+        for t in ["x-terminal-emulator", "gnome-terminal", "konsole", "xfce4-terminal", "kitty", "alacritty", "xterm"] {
+            if Command::new(t).current_dir(dir).spawn().is_ok() {
+                return Ok(());
+            }
+        }
+        Err(anyhow::anyhow!("no terminal program found"))
+    }
+}
+
 #[cfg(test)]
 #[path = "../../../../../tests/unit/modules/git/tabs/projects/remote/tests.rs"]
 mod tests;

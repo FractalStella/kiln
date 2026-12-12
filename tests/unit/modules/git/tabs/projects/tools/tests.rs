@@ -14,17 +14,14 @@ fn every_page_draws_and_shows_what_it_is_for() {
     let mut wrong = vec![];
     // Each page draws, and shows the thing it is for (a whole line of its text).
     for (tab, shows) in [
-        (TTab::Files, "Commit message"),
-        (TTab::Branches, "new-branch"),
         (TTab::Merge, "Merge into main"),
-        (TTab::GitHub, "Sign in with GitHub"),
         (TTab::Setup, "Your name"),
     ] {
         t.tab = tab;
         let mut text = String::new();
         for _ in 0..2 {
             let out = crate::theme::run_headless(&ctx, egui::RawInput::default(), |ui| {
-                t.show(ui.ctx(), &d, "main", Some("a/b"), &mut cfg);
+                t.show(ui.ctx(), &d, "main", &mut cfg);
             });
             text = crate::theme::long_text(&out, 0).join("\n");
         }

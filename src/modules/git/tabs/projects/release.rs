@@ -159,7 +159,7 @@ pub fn itch_push(dir: &Path, target: &str, channel: &str, key: &str, version: &s
         return Err(anyhow::anyhow!("Set the itch target first, like user/game"));
     }
     if key.trim().is_empty() {
-        return Err(anyhow::anyhow!("Add your itch.io API key first (More > itch.io key)"));
+        return Err(anyhow::anyhow!("Add your itch.io API key first (Release tab > itch.io API key)"));
     }
     log("Getting butler…".into());
     let b = butler()?;

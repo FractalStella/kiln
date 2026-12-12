@@ -1,5 +1,5 @@
 use super::*;
-use crate::modules::git::tabs::projects::{core, net};
+use crate::modules::git::tabs::projects::net;
 
 #[derive(Default)]
 pub struct GitView {
@@ -114,12 +114,8 @@ impl Engine {
         let page = &mut self.xf.x.gitv.page;
         page.follow(&root);
         page.branch = branches.iter().find(|b| b.1).map(|b| b.0.clone()).unwrap_or_default();
-        let mut suggest = false;
-        if page.ui(ui, &mut suggest) {
+        if page.ui(ui) {
             acts.push(Act::RefreshFiles);
-        }
-        if suggest {
-            page.summary = core::suggest_message(&root);
         }
         if page.confirm_window(ui.ctx()) {
             acts.push(Act::RefreshFiles);
