@@ -25,6 +25,7 @@ fn table_is_consistent() {
     assert_eq!(tab_ids().len(), ALL_TABS.len());
     assert!(is_project(Path::new("a.KILN")));
     assert!(!is_project(Path::new("game/project.kiln")), "a game's settings file is not a Kiln file");
+    assert!(!is_project(Path::new("game/Project.KILN")));
     assert!(is_project(Path::new("x.kfont")));
     assert!(!is_project(Path::new("a.png")));
     assert_eq!(module_for(Path::new("a.KRIG")).map(|m| m.id), Some("rig"));

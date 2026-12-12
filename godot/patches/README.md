@@ -36,7 +36,7 @@ Copied to `modules/kiln/` by tools/build_engine.sh and tools/build_templates.sh,
 | `object.patch` | When scripts are off, a node's script gets a placeholder instance, as in the editor. | Scenes are opened for editing with scripts off; the placeholder keeps the script's exported values so they are not lost on save. |
 | `editor_guard.patch` | Guards 7 places that call editor singletons (`EditorNode`, `EditorSettings`, `EditorUndoRedoManager`). | Kiln turns the editor flag on without loading the editor; those calls would crash. After a Godot update, search for new ones. |
 | `lightmap.patch` | After a bake, builds the lightmap texture directly and saves it as `.atlas.res`. | Godot normally imports the baked pictures through the editor's import system, which Kiln's engine does not have. |
-| `project.patch` | The project settings file is `project.kiln` instead of `project.godot` (load, save, the upward search, a path given on the command line, nested games skipped by the file scan). Exported games still read `project.binary`. | A Kiln game is not a stock Godot project (QA-0105). Import from Godot renames the file. |
+| `project.patch` | The project settings file is `project.kiln` instead of `project.godot` (load, save, the upward search, a path given on the command line, nested games skipped by the file scan). Exported games still read `project.binary`. | A Kiln game is not a stock Godot project (QA-0105). Import from Godot renames the file. `save_custom` no longer writes a `.godot` file, so the project manager and the 3-to-4 converter would fail (Kiln uses neither). |
 | `perf.patch` | The debugger sends performance numbers every 0.2 s instead of every 1 s. | Forge's performance graphs update smoothly. |
 
 ## Pictures

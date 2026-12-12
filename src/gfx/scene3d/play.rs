@@ -510,10 +510,15 @@ impl BuildTab {
             self.toast("Export to Godot once first (Export > bundle into your Godot project), then Run in Godot");
             return;
         };
-        let Some(root) = crate::project::godot::game_of(dir) else {
-            self.toast(format!("{} is not inside a game (no project.kiln above it)", dir.display()));
+        let Some(root) = crate::project::godot::godot_root(&dir) else {
+            self.toast(format!("{} is not inside a Godot project (no project.godot above it)", dir.display()));
             return;
         };
+        // Stock Godot cannot open a Kiln game: it only reads project.godot.
+        if crate::project::godot::is_game(&root) {
+            self.toast("This is a Kiln game: open it in Forge and press Play");
+            return;
+        }
         let Some(exe) = godot_exe() else {
             crate::ui::files::pick("godot_exe", || crate::ui::files::Dialog::new().set_title("Where is the Godot program?"));
             self.toast("Godot not found: pick the Godot program");

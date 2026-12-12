@@ -26,6 +26,16 @@ pub fn game_of(path: &Path) -> Option<PathBuf> {
     path.ancestors().find(|folder| is_game(folder)).map(Path::to_path_buf)
 }
 
+/// The Godot project `path` is in, a Kiln game or a stock Godot one: exports can go into either.
+pub fn godot_root(path: &Path) -> Option<PathBuf> {
+    path.ancestors().find(|folder| is_game(folder) || folder.join(GODOT_FILE).is_file()).map(Path::to_path_buf)
+}
+
+/// True for a name that is a game's settings file, whatever its case (Windows names ignore case).
+pub fn is_game_file(name: &std::ffi::OsStr) -> bool {
+    name.to_string_lossy().eq_ignore_ascii_case(GAME_FILE)
+}
+
 /// Makes a stock Godot game a Kiln game: renames its project.godot to project.kiln. A game that already has
 /// project.kiln is left as it is.
 pub fn adopt_godot_game(game: &Path) -> anyhow::Result<()> {

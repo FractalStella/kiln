@@ -305,6 +305,11 @@ impl Projects {
         let editor = self.pcfg(&p.path).editor;
         let r = match p.kind {
             _ if !editor.trim().is_empty() => remote::open_with(&editor, &p.path).map_err(std::io::Error::other),
+            // Stock Godot cannot open a Kiln game: it only reads project.godot.
+            Kind::Godot if crate::project::godot::is_game(&p.path) => {
+                notify(Level::Info, format!("{} is a Kiln game: open its project in Kiln and pick Forge", p.name()));
+                Ok(())
+            }
             Kind::Godot => crate::quiet_command::quiet_command("godot").args(["--editor", "--path"]).arg(&p.path).spawn().map(|_| ()),
             _ => {
                 open_url(&p.path.to_string_lossy());
