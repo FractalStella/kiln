@@ -2,6 +2,8 @@ use super::*;
 
 #[derive(Clone, Debug)]
 pub(super) enum Rk {
+    /// The engine took this 2D camera: the next picture is drawn with it.
+    Cam2([f32; 3]),
     Inline(String),
     Overrides(String),
     AnimStart(u8),
@@ -280,6 +282,7 @@ pub(super) enum Act {
     CloseFile(PathBuf),
     MoveFile(String, String),
     EditAsset(PathBuf),
+    EditAssetIn(PathBuf, &'static str),
     Multi(String),
     Select(String),
     Call(&'static str, Value, Rk),

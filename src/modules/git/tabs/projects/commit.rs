@@ -671,10 +671,10 @@ impl Commit {
                 notify(Level::Error, format!("{e:#}"));
             }
         }
-        if connect {
+        if connect || crate::github_login::ready("git_connect") {
             let token = super::net::load().token;
             if token.is_empty() {
-                crate::github_login::ask("Sign in first, then choose Connect GitHub again");
+                crate::github_login::ask_then("Sign in to fill in your name, e-mail and handle", "git_connect");
             } else {
                 let (tx, rx) = mpsc::channel();
                 self.profile = Some(rx);

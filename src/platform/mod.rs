@@ -7,6 +7,7 @@ pub mod github_login;
 pub mod open_target;
 pub mod quiet_command;
 pub mod secret;
+pub mod session_end;
 pub mod tablet;
 pub mod update;
 pub mod winsetup;

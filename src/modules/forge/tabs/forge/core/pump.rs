@@ -805,6 +805,7 @@ impl Engine {
                             self.cam2[i] = x as f32;
                         }
                     }
+                    self.xf.x.cam2_applied = Some(self.cam2);
                 }
             }
             Rk::RTree => self.remote = v["tree"].clone(),
@@ -861,6 +862,7 @@ impl Engine {
             Rk::Complete(target) => self.apply_engine_completion(target, &v),
             Rk::Hint(target) => self.apply_engine_hint(target, &v),
             Rk::Lookup(target) => self.apply_engine_lookup(target, &v),
+            Rk::Cam2(cam) => self.xf.x.cam2_applied = Some(cam),
             Rk::Quiet => {}
         }
     }

@@ -37,3 +37,4 @@ Any of them is an external dependency (approval, docs/dependencies.md). Meanwhil
 - NehNeh background pictures (2026-12-11): the 4 pictures (incl. the adult one) have no credit file in assets/licenses. The owner said "not now": add the licence and artist link when known.
 - KilnLint and the host display server editor-only (2026-12-11, approved by the user once Fractal confirms): wrap kiln_lint.h and display_server_kiln in `#ifdef TOOLS_ENABLED` like kiln_tools.h? Waiting for Fractal to confirm nothing in exported games uses them.
 - File formats (2026-12-12, task 11, docs/file-formats.md section 6): tile size 256; kind names; folder name kiln-store/.
+- QA-0132 follow-up (2026-12-12): a Stage frame is not tied to the camera it was drawn with (shared memory vs pipe replies). If panning shows a one-frame jump back, the host should write the camera it rendered with into the frame header (engine change).

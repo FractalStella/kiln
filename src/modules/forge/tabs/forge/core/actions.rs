@@ -8,7 +8,7 @@ impl Engine {
     pub(super) fn send_cams(&mut self) {
         self.xf.x.cam_sent = Some(Instant::now());
         let (c2, c3) = (self.cam2, self.cam3);
-        self.call("cam2", json!([c2[0], c2[1], c2[2]]), Rk::Quiet);
+        self.call("cam2", json!([c2[0], c2[1], c2[2]]), Rk::Cam2(c2));
         if self.scene.as_ref().is_some_and(|s| s.is3d) {
             self.call("cam3", json!([c3[0], c3[1], c3[2], c3[3], c3[4], c3[5]]), Rk::Quiet);
         }
@@ -249,6 +249,9 @@ impl Engine {
             }
             Act::EditAsset(p) => {
                 self.open_asset(p);
+            }
+            Act::EditAssetIn(p, tab) => {
+                self.open_asset_in(p, Some(tab));
             }
             Act::ThemeOpen(res) => self.open_theme_editor(res),
             Act::FindReplace => {

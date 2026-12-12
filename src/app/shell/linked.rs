@@ -1,16 +1,17 @@
 use super::*;
 
 impl Shell {
-    pub(super) fn open_linked(&mut self, path: PathBuf, ctx: &egui::Context) {
+    pub(super) fn open_linked(&mut self, path: PathBuf, tab: Option<&str>, ctx: &egui::Context) {
         #[cfg(not(feature = "m-engine"))]
-        let _ = (path, ctx);
+        let _ = (path, tab, ctx);
         #[cfg(feature = "m-engine")]
-        self.open_linked_file(path, ctx);
+        self.open_linked_file(path, tab, ctx);
     }
 
     #[cfg(feature = "m-engine")]
-    fn open_linked_file(&mut self, path: PathBuf, ctx: &egui::Context) {
-        let Some((_, tab_id, _)) = crate::modules::forge::tabs::forge::editor_for(&path) else { return };
+    fn open_linked_file(&mut self, path: PathBuf, tab: Option<&str>, ctx: &egui::Context) {
+        let editors = crate::modules::forge::tabs::forge::editors_for(&path);
+        let Some((_, tab_id, _)) = editors.iter().find(|e| tab.is_none_or(|t| t == e.1)).cloned() else { return };
         let Some(m) = suite::MODULES.iter().find(|m| m.tabs.contains(&tab_id) && suite::built(m.id)) else {
             notify(Level::Warn, "Kiln has no module for this kind of file");
             return;
@@ -53,7 +54,8 @@ impl Shell {
 
     #[cfg(feature = "m-engine")]
     fn save_linked_file(&mut self, path: PathBuf) -> Option<bool> {
-        if !crate::modules::forge::tabs::forge::editor_for(&path).is_some_and(|(_, _, writes)| writes) {
+        let here = self.tabs[self.cur].id();
+        if !crate::modules::forge::tabs::forge::editors_for(&path).iter().any(|(_, tab, writes)| *tab == here && *writes) {
             notify(Level::Info, "This kind of file cannot be written back. Use the module's Export instead");
             return Some(false);
         }
