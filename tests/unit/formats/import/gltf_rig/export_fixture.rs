@@ -29,7 +29,7 @@ fn write_godot_fixture() {
     let p = std::path::Path::new(&path);
     let g = crate::gpu::blend_test::test_gpu().expect("gpu");
     let kdoc = crate::dev_env("KILN_DOC").ok().map(|f| {
-        let all = crate::project::read_zip(std::path::Path::new(&f)).unwrap();
+        let all = crate::project::load_doc(std::path::Path::new(&f)).unwrap();
         let pre = all.keys().find_map(|k| k.strip_suffix("doc.json")).expect("no rig in project").to_string();
         let mine: std::collections::HashMap<String, Vec<u8>> =
             all.iter().filter_map(|(k, v)| k.strip_prefix(&pre).map(|r| (r.to_string(), v.clone()))).collect();

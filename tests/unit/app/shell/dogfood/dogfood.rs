@@ -289,12 +289,11 @@ impl Rig {
 fn ext(module: &str) -> &'static str {
     suite::module(module).map_or("kdoc", |m| m.ext)
 }
-fn doc(root: &Path, module: &str, name: &str, mut e: E) -> PathBuf {
+fn doc(root: &Path, module: &str, name: &str, e: E) -> PathBuf {
     let dir = root.join("kiln");
     std::fs::create_dir_all(&dir).unwrap();
-    e.insert(0, ("manifest.json".into(), project::manifest()));
     let p = dir.join(format!("{name}.{}", ext(module)));
-    project::write_zip(&p, &e).unwrap();
+    project::save_doc(&p, &e).unwrap();
     p
 }
 fn put(root: &Path, rel: &str, b: &[u8]) {
@@ -876,9 +875,8 @@ fn dogfood_planning_modules() {
             let m = suite::MODULES.iter().find(|m| m.tabs.contains(&tab)).map_or(tab, |m| m.id);
             let dir = root.join("kiln/samples");
             std::fs::create_dir_all(&dir).unwrap();
-            let mut e = saved;
-            e.insert(0, ("manifest.json".into(), project::manifest()));
-            project::write_zip(&dir.join(format!("{tab}.{}", ext(m))), &e).unwrap();
+            let e = saved;
+            project::save_doc(&dir.join(format!("{tab}.{}", ext(m))), &e).unwrap();
         }
     }
     println!("{}", report.join("\n"));
@@ -1808,7 +1806,7 @@ fn reopening_and_recovering_stay_inside_the_project() {
     entries.extend(encode_shared(textures));
     assert!(entries.iter().any(|e| e.0.starts_with(&format!("copy/{kept}/paint/"))), "a second copy is autosaved under its own name");
     let crash = root.join("crash.kiln");
-    crate::project::write_zip(&crash, &entries).unwrap();
+    crate::project::save_doc(&crash, &entries).unwrap();
     r.app.request(Act::Project(Some(two.clone())), &ctx);
     assert!(r.app.recover_all(&crash, &ctx));
     assert_eq!(r.app.ws.current.as_ref(), Some(&one), "recovered work goes back to the project it came from");

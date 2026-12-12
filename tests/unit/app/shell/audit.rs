@@ -387,7 +387,7 @@ fn hostile_files() {
         let mut cx_entries = app.collect_entries();
         cx_entries.0.extend(encode_shared(cx_entries.1));
         let p = dir.join("good.kiln");
-        project::write_zip(&p, &cx_entries.0).unwrap();
+        project::save_doc(&p, &cx_entries.0).unwrap();
         good = std::fs::read(&p).ok().or(good);
     }
     let good = good.unwrap();
@@ -408,7 +408,7 @@ fn hostile_files() {
         ("x.tres".into(), vec![0; 10]),
     ];
     {
-        let entries = project::read_zip(&dir.join("good.kiln")).unwrap();
+        let entries = project::load_doc(&dir.join("good.kiln")).unwrap();
         let names: Vec<String> = entries.keys().cloned().collect();
         for n in names.iter().take(400) {
             for mode in 0..3 {
@@ -430,7 +430,7 @@ fn hostile_files() {
                     }
                 }
                 let p = dir.join(format!("bad{mode}_{}.kiln", n.replace('/', "_")));
-                project::write_zip(&p, &e).unwrap();
+                project::save_doc(&p, &e).unwrap();
                 cases.push((p.file_name().unwrap().to_string_lossy().to_string(), std::fs::read(&p).unwrap()));
             }
         }
@@ -720,7 +720,7 @@ fn project_round_trip() {
     };
     let a = snapshot(&mut app);
     let p = dir.join("rt.kiln");
-    project::write_zip(&p, &a).unwrap();
+    project::save_doc(&p, &a).unwrap();
     assert!(app.open_project(&p, true));
     for f in 0..3 {
         let input = egui::RawInput {

@@ -62,17 +62,17 @@ fn remove_cuts_wires() {
 fn kdlg_shape() {
     let d = sample();
     let v = to_kdlg(&d, "story", &|_| true);
-    assert_eq!(v["format"], "kiln_dialogue");
+    assert_eq!(v["kiln"], "story/dialogue");
     assert_eq!(v["graphs"][0]["nodes"].as_object().unwrap().len(), 16, "comments are not exported");
     assert_eq!(v["characters"][0]["portraits"]["angry"], "portraits/brom_angry.png");
     assert_eq!(v["variables"][1]["default"], false);
     assert_eq!(v["variables"][0]["default"], 10);
-    let s = json_pretty1(&v);
-    assert!(s.starts_with("{\n \"format\": \"kiln_dialogue\",\n \"version\": 1,\n \"name\": \"story\""), "{}", &s[..80]);
+    let s = kdlg_text(&v);
+    assert!(s.starts_with("{\n  \"kiln\": \"story/dialogue\",\n  \"format\": 1,\n"), "{}", &s[..80]);
     let set = d.graphs[0].nodes.iter().find(|n| n.ty == Ty::Random).unwrap();
     let nv = &v["graphs"][0]["nodes"][&set.id];
     assert_eq!(nv["outs"][1]["weight"], 2);
-    assert!(json_pretty1(nv).contains("\"weight\": 2,"));
+    assert!(kdlg_text(nv).contains("\"weight\": 2"));
 }
 #[test]
 fn layout_places_columns() {

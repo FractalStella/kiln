@@ -319,6 +319,7 @@ fn pull_with(path: &Path, before: &mut dyn FnMut() -> Result<()>) -> Result<Stri
 
 /// Moves the current branch forward to `to`; git refuses, changing nothing, when uncommitted changes touch the same files.
 pub fn forward(path: &Path, to: &str) -> Result<()> {
+    crate::project::store::before_git(path, false)?;
     git::run(path, &["merge", "--ff-only", "-q", to])
         .map(|_| ())
         .context("Your uncommitted changes touch the same files. Commit them first, then try again. Nothing was changed")
@@ -461,6 +462,7 @@ pub fn issues(token: &str, slug: &str) -> anyhow::Result<Vec<Issue>> {
 }
 
 pub fn checkout(path: &Path, name: &str) -> Result<()> {
+    crate::project::store::before_git(path, false)?;
     git::run(path, &["switch", "-q", name]).map(|_| ()).context("Commit or discard your changes first")
 }
 pub fn new_branch(path: &Path, name: &str) -> Result<()> {

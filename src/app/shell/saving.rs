@@ -173,7 +173,7 @@ impl Shell {
             .name("kiln-autosave".into())
             .spawn(move || {
                 entries.extend(encode_shared(texs));
-                let _ = tx.send(project::write_zip(&path, &entries).map_err(anyhow::Error::from));
+                let _ = tx.send(project::save_single(&path, &entries).map_err(anyhow::Error::from));
             })
             .ok();
         if handle.is_none() {

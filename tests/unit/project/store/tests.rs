@@ -1,0 +1,106 @@
+use super::*;
+use crate::project::doc::hash_of;
+
+fn temp(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("kiln-store-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn blob(n: u8) -> (Hash, Vec<u8>) {
+    let b = vec![n; 1000 + n as usize];
+    (hash_of("raw", b.len() as u32, 0, &b), b)
+}
+
+#[test]
+fn records_are_found_again_after_reopening() {
+    let d = temp("reopen");
+    let mut s = Store::open(&d).unwrap();
+    for n in 1..5 {
+        let (h, b) = blob(n);
+        s.put(h, 2, &b).unwrap();
+    }
+    s.flush().unwrap();
+    drop(s);
+    let s = Store::open(&d).unwrap();
+    assert_eq!(s.len(), 4);
+    let (h, b) = blob(3);
+    assert_eq!(s.get(&h), Some((2, b)));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_damaged_tail_of_our_own_pack_is_cut_off() {
+    let d = temp("tail");
+    let mut s = Store::open(&d).unwrap();
+    let (h1, b1) = blob(1);
+    let (h2, b2) = blob(2);
+    s.put(h1, 2, &b1).unwrap();
+    s.put(h2, 2, &b2).unwrap();
+    s.flush().unwrap();
+    let pack = s.packs[0].clone();
+    drop(s);
+    // A power loss can leave the right length filled with zeros.
+    let len = std::fs::metadata(&pack).unwrap().len();
+    let f = std::fs::OpenOptions::new().write(true).open(&pack).unwrap();
+    let keep = len - b2.len() as u64 - REC_HEAD;
+    f.set_len(keep).unwrap();
+    f.set_len(len).unwrap();
+    drop(f);
+    let s = Store::open(&d).unwrap();
+    assert!(s.has(&h1));
+    assert!(!s.has(&h2));
+    assert_eq!(std::fs::metadata(&pack).unwrap().len(), keep);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn two_kilns_on_one_project_write_to_different_packs() {
+    let d = temp("two");
+    let mut a = Store::open(&d).unwrap();
+    let mut b = Store::open(&d).unwrap();
+    let (h1, b1) = blob(1);
+    let (h2, b2) = blob(2);
+    a.put(h1, 2, &b1).unwrap();
+    b.put(h2, 2, &b2).unwrap();
+    assert_ne!(a.packs.last(), b.packs.last());
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn sealing_with_compaction_keeps_only_what_documents_use() {
+    let d = temp("seal");
+    std::fs::write(d.join(crate::project::workspace::MARK), "{\"name\": \"P\"}").unwrap();
+    let px: Vec<u8> = (0..64 * 64 * 4).map(|i| (i % 200) as u8 + 1).collect();
+    let png = crate::imgfmt::png(64, 64, &px, image::ExtendedColorType::Rgba8).unwrap();
+    crate::project::pack::save(&d.join("a.kpaint"), "paint", &[("p.png".into(), png)]).unwrap();
+    let store = Store::shared(&d).unwrap();
+    let mut s = store.lock().unwrap();
+    let (h, b) = blob(9);
+    s.put(h, 2, &b).unwrap();
+    assert_eq!(s.len(), 2);
+    assert_eq!(s.unsealed().len(), 1);
+    s.seal_all(true).unwrap();
+    assert_eq!(s.len(), 1);
+    assert!(!s.has(&h));
+    assert!(s.unsealed().is_empty());
+    // A sealed pack is never written again: the next record starts a new one.
+    let before = s.packs.len();
+    s.put(h, 2, &b).unwrap();
+    assert_eq!(s.packs.len(), before + 1);
+    drop(s);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn records_read_from_bytes_stop_at_damage() {
+    let mut bytes = pack::header(KIND).to_vec();
+    bytes.extend_from_slice(&[0u8; WRITER_LEN as usize]);
+    let (h, b) = blob(4);
+    push_record(&mut bytes, &h, 2, &b);
+    let good = bytes.len();
+    push_record(&mut bytes, &h, 2, &b);
+    bytes[good + 30] ^= 1;
+    assert_eq!(records(&bytes).len(), 1);
+}

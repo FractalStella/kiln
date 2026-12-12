@@ -229,7 +229,7 @@ impl Pose {
                                         let c = look::library::record(&p);
                                         let kept = clips::STATE.lock().ok().and_then(|g| g.clone());
                                         let c = clips::with_character(c, kept.as_ref());
-                                        std::fs::write(path, serde_json::to_string_pretty(&c).unwrap_or_default())
+                                        crate::util::files::save_file(path, crate::project::canonical::to_vec(&c))
                                             .map(|_| format!("Saved {}", path.display()))
                                             .map_err(anyhow::Error::from)
                                     } else {

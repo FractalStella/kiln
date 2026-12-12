@@ -39,10 +39,7 @@ fn key_ui(ui: &mut egui::Ui, anim: &mut dyn ParamAnim, uid: u32, key: &str, v: f
             *rel = true;
             ui.close();
         }
-        if crate::theme::btn_if(ui, on, crate::theme::danger("Remove keys"))
-            .on_disabled_hover_text("This setting has no keys")
-            .clicked()
-        {
+        if crate::theme::btn_if(ui, on, crate::theme::danger("Remove keys")).on_disabled_hover_text("This setting has no keys").clicked() {
             anim.clear(uid, key);
             *rel = true;
             ui.close();

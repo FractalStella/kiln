@@ -12,7 +12,8 @@ fn main_shows_changes_first_then_pins_then_everyday_without_repeats() {
         ("Canvas".into(), "CanvasItem".into(), vec![(String::new(), vec![&props[2], &props[3]])]),
         ("Empty".into(), "Node".into(), vec![]),
     ];
-    let (changed, pinned, everyday) = main_rows(&sections, &["light_mask".to_string(), "position".to_string(), "not_here".to_string()], None);
+    let (changed, pinned, everyday) =
+        main_rows(&sections, &["light_mask".to_string(), "position".to_string(), "not_here".to_string()], None);
     let names = |v: &[&PropItem]| v.iter().map(|p| p.n.clone()).collect::<Vec<_>>();
     assert_eq!(names(&changed), ["hframes", "position"]);
     assert_eq!(names(&pinned), ["light_mask"]);

@@ -14,6 +14,9 @@ pub const COLOURS: [[u8; 3]; 8] =
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
 #[serde(default)]
 pub struct About {
+    /// Names the project in its documents, so a document found elsewhere can say where its data lives.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub id: String,
     pub name: String,
     pub jam: String,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -57,6 +60,36 @@ pub struct Workspace {
 
 fn home() -> PathBuf {
     std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// project.kproject in canonical JSON, saying what it is first.
+pub fn write_about(folder: &Path, about: &About) -> anyhow::Result<()> {
+    let mut about = about.clone();
+    if about.id.is_empty() {
+        about.id = new_id();
+    }
+    let mut v = serde_json::to_value(&about)?;
+    v["kiln"] = serde_json::json!(KIND);
+    v["format"] = serde_json::json!(1);
+    crate::util::files::save_file(folder.join(MARK), super::canonical::to_vec(&v)).map_err(anyhow::Error::from)
+}
+
+pub const KIND: &str = "kiln/project";
+
+fn new_id() -> String {
+    let mut b = [0u8; 16];
+    let _ = getrandom::fill(&mut b);
+    super::doc::hex(&b)
+}
+
+/// The project's id, given to it now if it has none yet.
+pub fn project_id(folder: &Path) -> Option<String> {
+    let about: About = serde_json::from_slice(&std::fs::read(folder.join(MARK)).ok()?).ok()?;
+    if !about.id.is_empty() {
+        return Some(about.id);
+    }
+    write_about(folder, &about).ok()?;
+    serde_json::from_slice::<About>(&std::fs::read(folder.join(MARK)).ok()?).ok().map(|a| a.id)
 }
 
 pub fn safe_name(name: &str) -> String {
@@ -167,7 +200,7 @@ impl Workspace {
         }
     }
     pub fn write_about(&self, folder: &Path, about: &About) -> anyhow::Result<()> {
-        crate::util::files::save_file(&folder.join(MARK), &serde_json::to_vec_pretty(about)?).map_err(anyhow::Error::from)
+        write_about(folder, about)
     }
     pub fn forget(&mut self, folder: &Path) {
         self.projects.retain(|p| p.folder != folder);

@@ -1,6 +1,6 @@
 # Kiln file formats: audit and proposal
 
-Status: proposal v3 (2026-12-12): v2 plus the fixes from an independent review (section 7). Waiting for Zirk's yes; no code yet. Replaces task 10 in docs/status/tasks.md. No backward compatibility: old files are not read once this lands.
+Status: v3 (2026-12-12), approved by Zirk and being built: what is built and what is left is in docs/status/tasks.md (task 10). Section 7 lists the review fixes. Replaces task 10 in docs/status/tasks.md. No backward compatibility: old files are not read once this lands.
 
 Goals (Zirk): every Kiln file says it is a Kiln file and which module wrote it; git diff and merge work; the repository does not grow much per commit. Rejected already: one folder per layer (too many files), SQLite (binary churn, no merges).
 

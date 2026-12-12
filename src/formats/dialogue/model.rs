@@ -4,8 +4,11 @@ use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-pub const FORMAT: &str = "kiln_dialogue";
+/// What a .kdlg file says it is, as its first key (docs/file-formats.md 2.12).
+pub const KIND: &str = "story/dialogue";
 pub const VERSION: u32 = 1;
+/// Story's graph export (File > Export graphs), read back by Import.
+pub const GRAPHS_KIND: &str = "story/graphs";
 
 static COUNTER: AtomicU64 = AtomicU64::new(1);
 fn b36(mut n: u64) -> String {
@@ -596,14 +599,10 @@ pub fn to_kdlg(d: &Dialogue, name: &str, has_image: &dyn Fn(u32) -> bool) -> Val
             json!({"id": g.id, "name": g.name, "start": g.start, "nodes": Value::Object(nodes)})
         })
         .collect();
-    json!({"format": FORMAT, "version": VERSION, "name": name, "characters": chars, "variables": vars, "functions": funcs, "graphs": graphs})
+    json!({"kiln": KIND, "format": VERSION, "name": name, "characters": chars, "variables": vars, "functions": funcs, "graphs": graphs})
 }
-pub fn json_pretty1(v: &Value) -> String {
-    use serde::Serialize;
-    let mut buf = Vec::new();
-    let f = serde_json::ser::PrettyFormatter::with_indent(b" ");
-    v.serialize(&mut serde_json::Serializer::with_formatter(&mut buf, f)).unwrap();
-    String::from_utf8(buf).unwrap()
+pub fn kdlg_text(v: &Value) -> String {
+    crate::project::canonical::to_string(v)
 }
 
 pub struct Face {

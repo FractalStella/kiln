@@ -571,7 +571,7 @@ impl Shell {
             return;
         };
         let Some(module) = suite::module_for(&source).filter(|m| suite::built(m.id)) else { return };
-        let Ok(entries) = project::read_zip(&source) else { return };
+        let Ok(entries) = project::load_doc(&source) else { return };
         let mut shared = Shared::default();
         if let Some(list) = entries.get("shared.json").and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok()) {
             for t in list["textures"].as_array().into_iter().flatten() {

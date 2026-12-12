@@ -24,7 +24,7 @@ fn a_clip_blends_between_keys_and_travels_with_the_character() {
     let mut mine = ClipState::default();
     mine.clips.insert("wave".into(), keys.clone());
     mine.poses.insert("sit".into(), keys[1].1.clone());
-    let file = with_character(serde_json::json!({"kiln_character": 1}), Some(&mine));
+    let file = with_character(serde_json::json!({"kiln": "pose/character", "format": 1}), Some(&mine));
     let mut other = ClipState::default();
     assert_eq!(take_from_character(&file, &mut other), 2);
     assert_eq!((other.clips["wave"].len(), other.poses.len()), (2, 1));

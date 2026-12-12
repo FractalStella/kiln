@@ -461,7 +461,7 @@ impl Scenes {
         ));
         files.extend(crate::project::packages::package("scenes").map_or_else(Vec::new, |p| p.game_files("")));
         if sub.is_empty() {
-            files.push((crate::project::godot::GAME_FILE.into(), format!("; Made with Kiln Scenes\nconfig_version=5\n\n[application]\n\nconfig/name=\"{}\"\nrun/main_scene=\"res://menu.tscn\"\nconfig/features=PackedStringArray(\"4.3\")\n\n[display]\n\nwindow/size/viewport_width={}\nwindow/size/viewport_height={}\nwindow/stretch/mode=\"canvas_items\"\nwindow/stretch/aspect=\"keep\"\n\n[rendering]\n\nrenderer/rendering_method=\"gl_compatibility\"\n", g.title.replace('"', "'"), g.w, g.h).into_bytes()));
+            files.push((crate::project::godot::GAME_FILE.into(), format!("{}\n\nconfig_version=5\n\n[application]\n\nconfig/name=\"{}\"\nrun/main_scene=\"res://menu.tscn\"\nconfig/features=PackedStringArray(\"4.3\")\n\n[display]\n\nwindow/size/viewport_width={}\nwindow/size/viewport_height={}\nwindow/stretch/mode=\"canvas_items\"\nwindow/stretch/aspect=\"keep\"\n\n[rendering]\n\nrenderer/rendering_method=\"gl_compatibility\"\n", crate::project::kgame::HEADER, g.title.replace('"', "'"), g.w, g.h).into_bytes()));
         }
         Ok(files)
     }

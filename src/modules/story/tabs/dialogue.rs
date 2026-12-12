@@ -533,11 +533,11 @@ impl DialogueTab {
             .filter(|i| used.contains(&i.id))
             .filter_map(|i| Some(serde_json::json!({"id": i.id, "name": i.name, "png": b64(&self.images.png(i.id)?)})))
             .collect();
-        serde_json::json!({"format": "kiln_dialogue_graphs", "version": 1, "dialogue": self.d, "images": imgs})
+        serde_json::json!({"kiln": model::GRAPHS_KIND, "format": 1, "dialogue": self.d, "images": imgs})
     }
     fn import_json(&mut self, bytes: &[u8]) -> anyhow::Result<String> {
         let v: serde_json::Value = serde_json::from_slice(bytes)?;
-        if v["format"] != "kiln_dialogue_graphs" {
+        if v["kiln"] != model::GRAPHS_KIND {
             return Err(anyhow::anyhow!("not a KILN dialogue graphs file"));
         }
         let mut d: Dialogue = serde_json::from_value(v["dialogue"].clone())?;
@@ -640,7 +640,7 @@ impl DialogueTab {
         self.import_kdlg_value(&v, p.parent().unwrap_or(Path::new("")), &stem, &mut *cx.shared)
     }
     fn import_kdlg_value(&mut self, v: &serde_json::Value, dir: &Path, stem: &str, shared: &mut Shared) -> anyhow::Result<String> {
-        if v["format"] != model::FORMAT {
+        if v["kiln"] != model::KIND {
             return Err(anyhow::anyhow!("not a .kdlg dialogue file"));
         }
         let mut cmap: HashMap<String, String> = HashMap::new();
@@ -2187,7 +2187,7 @@ impl Tab for DialogueTab {
         }
         if p.extension().is_some_and(|e| e == "json") {
             if let Ok(b) = std::fs::read(p) {
-                if serde_json::from_slice::<serde_json::Value>(&b).is_ok_and(|v| v["format"] == "kiln_dialogue_graphs") {
+                if serde_json::from_slice::<serde_json::Value>(&b).is_ok_and(|v| v["kiln"] == model::GRAPHS_KIND) {
                     self.status = match self.import_json(&b) {
                         Ok(s) => s,
                         Err(e) => format!("{e:#}"),

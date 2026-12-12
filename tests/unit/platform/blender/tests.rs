@@ -21,7 +21,8 @@ fn no_real_build_asks_for_the_test_data_folder() {
             let p = e.path();
             if p.is_dir() {
                 walk(&p, found);
-            } else if p.extension().is_some_and(|x| x == "rs") && std::fs::read_to_string(&p).unwrap_or_default().contains("data_dir(true)") {
+            } else if p.extension().is_some_and(|x| x == "rs") && std::fs::read_to_string(&p).unwrap_or_default().contains("data_dir(true)")
+            {
                 found.push(p.display().to_string());
             }
         }

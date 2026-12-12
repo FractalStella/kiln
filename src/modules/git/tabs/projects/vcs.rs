@@ -33,7 +33,11 @@ pub fn file_states(p: &Path) -> Vec<FileState> {
 
 pub fn stage(p: &Path, file: &str) -> Result<()> {
     // -A stages a deleted file as a deletion too.
-    git::run(p, &["add", "-A", "--", file]).map(|_| ())
+    git::run(p, &["add", "-A", "--", file])?;
+    if crate::suite::module_for(Path::new(file)).is_some() {
+        crate::project::store::stage_with(p);
+    }
+    Ok(())
 }
 pub fn unstage(p: &Path, file: &str) -> Result<()> {
     if git::has_commits(p) {
@@ -161,6 +165,7 @@ fn short_head(p: &Path) -> Result<String> {
 
 /// Commits with the message kept as written (lines starting with # too).
 fn commit_with(p: &Path, msg: &str, extra: &[&str]) -> Result<String> {
+    crate::project::store::before_git(p, true)?;
     let mut c = as_me(p)?;
     c.args(["commit", "-q", "--cleanup=whitespace"]).args(extra).args(["-m", msg]);
     git::run_command(&mut c)?;
@@ -173,6 +178,7 @@ pub fn commit_staged(p: &Path, msg: &str, amend: bool) -> Result<String> {
             bail!("Nothing to amend");
         }
         if msg.trim().is_empty() {
+            crate::project::store::before_git(p, true)?;
             let mut c = as_me(p)?;
             git::run_command(c.args(["commit", "-q", "--amend", "--no-edit", "--allow-empty"]))?;
             return short_head(p);
@@ -187,7 +193,9 @@ pub fn commit_staged(p: &Path, msg: &str, amend: bool) -> Result<String> {
 }
 
 pub fn revert(p: &Path, hash: &str) -> Result<()> {
+    crate::project::store::before_git(p, false)?;
     let r = git::run_command(as_me(p)?.args(["revert", "--no-commit", hash]));
+    crate::project::store::restore_after_revert(p);
     if !git::conflicts(p).is_empty() {
         bail!("The revert has conflicts: resolve them, then commit");
     }
@@ -196,6 +204,7 @@ pub fn revert(p: &Path, hash: &str) -> Result<()> {
 
 pub fn reset_hard(p: &Path, rev: &str) -> Result<()> {
     rescue(p, None)?;
+    crate::project::store::before_git(p, false)?;
     git::run(p, &["reset", "-q", "--hard", rev])?;
     git::clear_busy(p)
 }
@@ -213,7 +222,9 @@ pub fn revert_commit(p: &Path, rev: &str) -> Result<String> {
     if parent_count(p, &id)? > 1 {
         bail!("That is a merge commit: revert it with git on the command line");
     }
+    crate::project::store::before_git(p, false)?;
     let started = git::run_command(as_me(p)?.args(["revert", "--no-commit", &id]));
+    crate::project::store::restore_after_revert(p);
     if started.is_err() || !git::conflicts(p).is_empty() {
         git::clear_busy(p)?;
         reset_hard(p, "HEAD")?;
@@ -238,6 +249,7 @@ pub fn cherry_pick(p: &Path, rev: &str) -> Result<String> {
     if git::succeeds(p, &["merge-base", "--is-ancestor", &id, "HEAD"]) {
         bail!("This branch already has that commit");
     }
+    crate::project::store::before_git(p, false)?;
     let started = git::run_command(as_me(p)?.args(["cherry-pick", "--no-commit", &id]));
     if started.is_err() || !git::conflicts(p).is_empty() {
         git::clear_busy(p)?;
@@ -257,7 +269,9 @@ pub fn cherry_pick(p: &Path, rev: &str) -> Result<String> {
 }
 
 pub fn stash_save(p: &Path, msg: &str) -> Result<()> {
-    git::run_command(as_me(p)?.args(["stash", "push", "-q", "--include-untracked", "-m", msg])).map(|_| ())
+    crate::project::store::before_git(p, false)?;
+    let keep_out = crate::project::store::stash_pathspecs();
+    git::run_command(as_me(p)?.args(["stash", "push", "-q", "--include-untracked", "-m", msg, "--"]).args(&keep_out)).map(|_| ())
 }
 pub fn stash_list(p: &Path) -> Vec<String> {
     let raw = git::run(p, &["stash", "list", "--format=%gs"]).unwrap_or_default();
@@ -322,6 +336,7 @@ pub fn merge(p: &Path, branch: &str) -> Result<Merged> {
 /// Starts a merge of `their` without committing; Kiln's merge driver and [`combine_all`] settle what they can.
 /// Returns the files still in conflict and Kiln's notes on the ones it combined.
 pub fn start_merge(p: &Path, their: &str, why: &str) -> Result<(Vec<String>, Vec<String>)> {
+    crate::project::store::before_git(p, false)?;
     let started = git::output(as_me(p)?.args(["merge", "--no-commit", "--no-ff", "-q", their]))?;
     if !started.status.success() && !git::busy(p) {
         let said = git::friendly(&String::from_utf8_lossy(&started.stderr));
@@ -507,6 +522,7 @@ pub fn finish_merge(p: &Path, msg: &str) -> Result<String> {
 }
 
 pub fn rebase(p: &Path, onto: &str) -> Result<String> {
+    crate::project::store::before_git(p, false)?;
     let count = git::run(p, &["rev-list", "--count", &format!("refs/heads/{onto}..HEAD")])?.trim().parse::<usize>().unwrap_or(0);
     if git::run_command(as_me(p)?.args(["rebase", "-q", &format!("refs/heads/{onto}")])).is_err() {
         let _ = git::run(p, &["rebase", "--abort"]);

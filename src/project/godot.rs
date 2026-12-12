@@ -43,7 +43,9 @@ pub fn adopt_godot_game(game: &Path) -> anyhow::Result<()> {
     if is_game(game) || !godot.is_file() {
         return Ok(());
     }
-    std::fs::rename(&godot, settings_file(game)).map_err(|e| anyhow::anyhow!("Could not rename {}: {e}", godot.display()))
+    std::fs::rename(&godot, settings_file(game)).map_err(|e| anyhow::anyhow!("Could not rename {}: {e}", godot.display()))?;
+    // Godot's own header becomes Kiln's, so the file says it is a Kiln game.
+    super::kgame::write(game, &settings_text(game))
 }
 
 pub fn plugin_cfg(dir: &str) -> String {

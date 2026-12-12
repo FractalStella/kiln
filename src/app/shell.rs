@@ -197,7 +197,7 @@ impl Session {
     }
 }
 fn legacy_owner(p: &Path, wall: &[String]) -> Option<&'static Module> {
-    let keys: Vec<String> = project::read_zip(p).ok()?.into_keys().collect();
+    let keys: Vec<String> = project::load_doc(p).ok()?.into_keys().collect();
     let has = |m: &Module| m.tabs.iter().any(|t| keys.iter().any(|k| k.starts_with(&format!("{t}/"))));
     wall.iter().filter_map(|w| suite::module(w)).chain(suite::MODULES.iter()).find(|m| suite::built(m.id) && has(m))
 }

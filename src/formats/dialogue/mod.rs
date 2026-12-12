@@ -14,7 +14,7 @@ pub fn script_lines(path: &std::path::Path) -> anyhow::Result<Vec<(String, Strin
             ink_read::from_ink(&text, &model::Dialogue::default()).map_err(|e| e.join("; ")).map_err(anyhow::Error::msg)?
         }
         _ => {
-            let entries = crate::project::read_zip(path)?;
+            let entries = crate::project::load_doc(path)?;
             let bytes = entries
                 .iter()
                 .find(|(n, _)| n.as_str() == "doc.json" || n.ends_with("/doc.json") && n.contains("dialogue"))

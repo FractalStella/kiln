@@ -509,7 +509,8 @@ pub fn scaffold(dest: &Path, template: &str) -> anyhow::Result<()> {
             (
                 crate::project::godot::GAME_FILE.into(),
                 format!(
-                    "; Engine configuration file.\n\nconfig_version=5\n\n[application]\n\nconfig/name=\"{name}\"\nrun/main_scene=\"res://main.tscn\"\nconfig/features=PackedStringArray(\"4.7\", \"Forward Plus\")\n"
+                    "{}\n\nconfig_version=5\n\n[application]\n\nconfig/name=\"{name}\"\nrun/main_scene=\"res://main.tscn\"\nconfig/features=PackedStringArray(\"4.7\", \"Forward Plus\")\n",
+                    crate::project::kgame::HEADER
                 ),
             ),
             ("main.tscn".into(), if template == "godot2d" { GODOT_2D } else { GODOT_3D }.to_string()),

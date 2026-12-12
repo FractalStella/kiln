@@ -245,65 +245,11 @@ pub fn replace_picks(picks: &[(PathBuf, u32)], find: &str, with: &str) -> (usize
 }
 
 pub fn ini_get(text: &str, section: &str, key: &str) -> Option<String> {
-    let mut inside: bool = false;
-    for line in text.lines() {
-        let trimmed: &str = line.trim();
-        if trimmed.starts_with('[') && trimmed.ends_with(']') {
-            inside = &trimmed[1..trimmed.len() - 1] == section;
-        } else if inside {
-            if let Some((name, value)) = trimmed.split_once('=') {
-                if name.trim() == key {
-                    return Some(value.trim().to_string());
-                }
-            }
-        }
-    }
-    None
+    crate::project::kgame::value(text, section, key)
 }
 
 pub fn ini_set(text: &str, section: &str, key: &str, value: &str) -> String {
-    let mut lines: Vec<String> = text.lines().map(|line| line.to_string()).collect();
-    let header: String = format!("[{section}]");
-    let mut section_at: Option<usize> = None;
-    let mut insert_at: Option<usize> = None;
-    let mut replaced: bool = false;
-    for index in 0..lines.len() {
-        let trimmed: String = lines[index].trim().to_string();
-        if trimmed == header {
-            section_at = Some(index);
-            insert_at = Some(index + 1);
-            continue;
-        }
-        if section_at.is_some() && !replaced {
-            if trimmed.starts_with('[') {
-                break;
-            }
-            if let Some((name, _)) = trimmed.split_once('=') {
-                if name.trim() == key {
-                    lines[index] = format!("{key}={value}");
-                    replaced = true;
-                } else {
-                    insert_at = Some(index + 1);
-                }
-            }
-        }
-    }
-    if !replaced {
-        match (section_at, insert_at) {
-            (Some(_), Some(at)) => lines.insert(at, format!("{key}={value}")),
-            _ => {
-                if !lines.last().is_some_and(|line| line.is_empty()) && !lines.is_empty() {
-                    lines.push(String::new());
-                }
-                lines.push(header);
-                lines.push(String::new());
-                lines.push(format!("{key}={value}"));
-            }
-        }
-    }
-    let mut out: String = lines.join("\n");
-    out.push('\n');
-    out
+    crate::project::kgame::set(text, &format!("{section}/{key}"), value)
 }
 
 #[cfg(test)]
