@@ -55,6 +55,8 @@ const MAX_BRUSH: i32 = 128;
 const SPRING: Duration = Duration::from_millis(250);
 const FLIP_TIP: &str = "See the canvas mirrored, to check the drawing; the picture does not change";
 
+/// How fast a Ctrl+Space drag zooms: the zoom doubles about every 100 points dragged to the right.
+const ZOOM_DRAG_RATE: f32 = std::f32::consts::LN_2 / 100.0;
 struct Doc {
     id: u32,
     buf: PixBuf,
@@ -102,6 +104,8 @@ enum Drag {
     Pan { start: Pos2, pan0: egui::Vec2 },
     Pick(u8),
     Draw(Draw),
+    /// Ctrl+Space drag (QA-0090): zooms about where the drag started, right to zoom in, left to zoom out.
+    Zoom { anchor: Pos2, zoom0: f32 },
 }
 
 #[derive(Clone, Copy, PartialEq)]
