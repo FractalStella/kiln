@@ -10,20 +10,13 @@ on:
         description: tools/test.sh group (all, engine, ...)
         type: string
         default: all
-  # Builds (no tests) on release when what the engines are built from changes, so their caches are ready for the next
-  # beta and for pull requests to release (a pull request reads its base branch's caches; PRs to master do not get these).
-  push:
-    branches: [release]
-    paths:
-      - godot/patches/**
-      - tools/build_engine*.sh
-      - tools/build_templates.sh
-      - tools/build_csharp.sh
-      - tools/package_csharp.sh
-      - src/services/csharp/install.rs
-      - src/modules/forge/branding.rs
-      - assets/icons/kiln.svg
-      - .github/workflows/engine_tests.yml
+  # By hand, to build the engines once (group none) or run tests: run it on release, whose caches every branch reads.
+  workflow_dispatch:
+    inputs:
+      group:
+        description: tools/test.sh group after building (none = only build and cache the engines)
+        type: string
+        default: none
 permissions:
   contents: read
 defaults:
@@ -161,10 +154,10 @@ jobs:
           path: dist/kiln-csharp-linux-x86_64.tar.gz
           retention-days: 7
 
-  # tools/test.sh with the given group, with the engine, debug template and C# engine built above (skipped on push).
+  # tools/test.sh with the given group, with the engine, debug template and C# engine built above (skipped for group none).
   test:
     needs: [engine-linux, csharp-linux]
-    if: inputs.group != ''
+    if: inputs.group != 'none'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:

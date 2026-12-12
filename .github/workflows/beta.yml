@@ -2,7 +2,7 @@
 # X.Y.Z-beta.N does on Bliss. Only on request ("Build", "deploy a new beta version"): Actions, beta, Run workflow on
 # release, or from a Claude thread (docs/releasing.md). Never on a merge.
 # Version: Cargo.toml's version + "-beta.N", one more than any beta of it on the site or in the tags.
-# A pull request that changes this pipeline runs it as a dry run: everything but the upload, the tag and Ember.
+# Dry run (the dry_run input): everything but the upload, the tag and Ember. Never runs on its own (owner, 2026-12-12).
 # Secrets live only in the `beta` environment (release branch only): SITE_SSH_KEY, SITE_SSH, SITE_KNOWN_HOSTS,
 # EMBER_TOKEN. Nothing a pull request starts can read them.
 name: beta
@@ -26,19 +26,6 @@ on:
         description: Dry run (build and test, upload nothing)
         type: boolean
         default: false
-  pull_request:
-    branches: [release]
-    paths:
-      - .github/workflows/beta.yml
-      - .github/workflows/engine_tests.yml
-      - tools/preview_manifest.py
-      - tools/preview_deploy.sh
-      - tools/ember_notify.py
-      - tools/build_windows.sh
-      - tools/build_engine*.sh
-      - tools/build_csharp.sh
-      - tools/package_csharp.sh
-      - tools/build_templates.sh
 permissions:
   contents: read
 concurrency:

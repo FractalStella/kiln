@@ -1,6 +1,6 @@
 # Testing
 
-CI runs every test on each pull request to release or master; locally, run only the tests for what you changed.
+CI runs only on request (owner, 2026-12-12): `gh workflow run tests.yml --ref <branch>` (Linux, Windows and the engine group) or a beta dry run; only the compile check (check.yml) runs on every push. Locally, run only the tests for what you changed.
 
 ## By part: tools/test.sh
 tests/unit mirrors src, and a test's name is its path (src/gfx/rig2d → `gfx::rig2d::`), so a part is a name prefix. Forge's files skip their folder in the name (forge.rs pulls them in with `#[path]`): src/modules/forge/tabs/forge/debug/console.rs → `modules::forge::tabs::forge::console::`; tools/test.sh knows this. A path that matches no test fails.

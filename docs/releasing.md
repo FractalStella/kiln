@@ -29,7 +29,7 @@ What it does (.github/workflows/beta.yml):
    rebuilt when `godot/patches` changed since then (`engine` overrides it).
 2. **In parallel**: Linux build, Windows cross build with llvm-mingw (as on Bliss), the Windows engine when needed, and
    for the tests on every beta: the Linux engine with a Linux debug export template, and the Linux C# engine
-   (`KILN_CSHARP_TESTS=yes tools/build_csharp.sh`), in .github/workflows/engine_tests.yml, which tests.yml shares. These are built once per change of godot/patches or their build scripts and kept in GitHub's cache (built on release when those change, so betas and pull requests to release reuse them; a pull request's own builds stay in its own cache, so release builds once more after the merge); otherwise the steps are skipped. Engines built on Bliss need a newer glibc than GitHub's machines,
+   (`KILN_CSHARP_TESTS=yes tools/build_csharp.sh`), in .github/workflows/engine_tests.yml, which tests.yml shares. These are built once per change of godot/patches or their build scripts and kept in GitHub's cache (nothing builds them on its own: after the engine patches change, run the `engine tests` workflow by hand on `release` with group `none` to build and cache them once; every branch then reads release's cache. A beta or test run on a cache miss builds them itself); otherwise the steps are skipped. Engines built on Bliss need a newer glibc than GitHub's machines,
    so the tests always use these. The beta ships a new engine only when step 1 says so. Then every test
    (`tools/test.sh all`, engine tests 2 at a time, with a PulseAudio sound server, Mesa's EGL, the template and C# set
    up by Kiln's own installer).
@@ -41,7 +41,7 @@ What it does (.github/workflows/beta.yml):
    minutes in `channels.json`), and comments "Shipped in Kiln X" on every QA card named in the commits and pull request
    titles since the previous beta (skipped when the previous beta's commit is not known, so no card is told twice).
 
-A **dry run** (`dry_run`, or any pull request that changes the pipeline) does steps 1 and 2 only. A failure anywhere
+A **dry run** (the `dry_run` input; no workflow runs on its own, on pull requests or on merges) does steps 1 and 2 only. A failure anywhere
 before step 3 publishes nothing. Times on GitHub's 4-core machines: about two hours when the engine patches changed (the
 engines build from scratch), about 45 minutes (the Kiln builds and the tests) when the built engines are cached (estimates until measured; the scons caches
 add up to about 10 GB, GitHub's limit per repository, so one may push another out).
