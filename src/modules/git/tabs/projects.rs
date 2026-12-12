@@ -529,8 +529,11 @@ impl Tab for Projects {
             self.sel_cloud = None;
         }
         let mut show_all: Option<bool> = None;
-        let (mut want_new, mut want_refresh, mut want_clone, mut want_account, mut want_key) =
-            (false, false, false, false, false, false);
+        let (mut want_new, mut want_refresh, mut want_clone, mut want_account) =
+            (false, false, false, false);
+        let mut want_tools: Option<tools::TTab> = None;
+        let mut want_shell = false;
+        let cur_git = self.current().is_some_and(|p| p.is_git);
         let scoped = only.as_ref().and_then(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned());
         let in_project = self.local.is_some();
         theme::top_bar(
@@ -586,6 +589,21 @@ impl Tab for Projects {
                         ui.close();
                     }
                     ui.separator();
+                    crate::theme::enabled_group(ui, cur_git, "Pick a git project first", |ui| {
+                        if crate::theme::btn(ui, "Merge and conflicts…").clicked() {
+                            want_tools = Some(tools::TTab::Merge);
+                            ui.close();
+                        }
+                        if crate::theme::btn(ui, "Project setup…").on_hover_text("Editor, .gitignore, licence, steamcmd").clicked() {
+                            want_tools = Some(tools::TTab::Setup);
+                            ui.close();
+                        }
+                        if crate::theme::btn(ui, "Open in terminal").on_hover_text("A shell in the project folder, for any other git command").clicked() {
+                            want_shell = true;
+                            ui.close();
+                        }
+                    });
+                    ui.separator();
                     if crate::theme::btn(ui, "Refresh").clicked() {
                         want_refresh = true;
                         ui.close();
@@ -607,8 +625,14 @@ impl Tab for Projects {
                 self.account = Some(String::new());
             }
         }
-        if want_key {
-            self.key_edit = Some(self.cfg.itch_key.clone());
+        if let Some(t) = want_tools {
+            self.tools.open_at(t);
+        }
+        if want_shell
+            && let Some(p) = self.current()
+            && let Err(e) = remote::open_shell(&p.path)
+        {
+            notify(Level::Error, format!("Could not open a terminal: {e}"));
         }
         if want_refresh {
             self.refresh();
@@ -794,7 +818,7 @@ impl Tab for Projects {
                         acts.push(Act::Url(url));
                     }
                     let (open_label, open_tip) = if !self.pcfg(&p.path).editor.trim().is_empty() {
-                        ("Open in editor", "Open the project in the editor chosen in Git tools > Setup")
+                        ("Open in editor", "Open the project in the editor chosen in More > Project setup")
                     } else if p.kind == Kind::Godot {
                         ("Open in Godot", "Open the project in the Godot editor")
                     } else {
@@ -807,10 +831,6 @@ impl Tab for Projects {
                         && theme::quiet_button(ui, "Add collaborator", "Invite someone on GitHub to this repository").clicked()
                     {
                         self.invite = Some(String::new());
-                    }
-                    if p.is_git && theme::quiet_button(ui, "Git tools", "Branches, stash, tags, merge, conflicts, pull requests").clicked()
-                    {
-                        self.tools.open = true;
                     }
                 });
                 ui.add(
@@ -1254,8 +1274,7 @@ impl Projects {
         let ctx = ui.ctx().clone();
         if let Some(p) = self.current().cloned() {
             if self.tools.open {
-                let slug = net::github_slug(&p.remote);
-                if self.tools.show(&ctx, &p.path, &p.branch, slug.as_deref(), &mut self.cfg) {
+                if self.tools.show(&ctx, &p.path, &p.branch, &mut self.cfg) {
                     self.refresh_selected();
                 }
             }
