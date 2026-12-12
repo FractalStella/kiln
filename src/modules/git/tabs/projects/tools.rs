@@ -25,12 +25,7 @@ struct Snapshot {
 
 impl Snapshot {
     fn read(p: &Path) -> Self {
-        Self {
-            files: vcs::file_states(p),
-            branches: vcs::branches(p),
-            merging: vcs::in_merge(p),
-            submodules: history::submodules(p),
-        }
+        Self { files: vcs::file_states(p), branches: vcs::branches(p), merging: vcs::in_merge(p), submodules: history::submodules(p) }
     }
 }
 

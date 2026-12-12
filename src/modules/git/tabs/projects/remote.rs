@@ -245,7 +245,11 @@ pub fn open_shell(dir: &Path) -> anyhow::Result<()> {
     use std::process::Command;
     #[cfg(windows)]
     {
-        let r = Command::new("wt").arg("-d").arg(dir).spawn().or_else(|_| Command::new("cmd").args(["/C", "start", "cmd"]).current_dir(dir).spawn());
+        let r = Command::new("wt")
+            .arg("-d")
+            .arg(dir)
+            .spawn()
+            .or_else(|_| Command::new("cmd").args(["/C", "start", "cmd"]).current_dir(dir).spawn());
         return r.map(|_| ()).map_err(|e| anyhow::anyhow!("{e}"));
     }
     #[cfg(not(windows))]

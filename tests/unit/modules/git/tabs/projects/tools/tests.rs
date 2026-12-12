@@ -13,10 +13,7 @@ fn every_page_draws_and_shows_what_it_is_for() {
     let mut cfg = net::Cfg::default();
     let mut wrong = vec![];
     // Each page draws, and shows the thing it is for (a whole line of its text).
-    for (tab, shows) in [
-        (TTab::Merge, "Merge into main"),
-        (TTab::Setup, "Your name"),
-    ] {
+    for (tab, shows) in [(TTab::Merge, "Merge into main"), (TTab::Setup, "Your name")] {
         t.tab = tab;
         let mut text = String::new();
         for _ in 0..2 {

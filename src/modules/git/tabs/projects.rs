@@ -529,8 +529,7 @@ impl Tab for Projects {
             self.sel_cloud = None;
         }
         let mut show_all: Option<bool> = None;
-        let (mut want_new, mut want_refresh, mut want_clone, mut want_account) =
-            (false, false, false, false);
+        let (mut want_new, mut want_refresh, mut want_clone, mut want_account) = (false, false, false, false);
         let mut want_tools: Option<tools::TTab> = None;
         let mut want_shell = false;
         let cur_git = self.current().is_some_and(|p| p.is_git);
@@ -598,7 +597,10 @@ impl Tab for Projects {
                             want_tools = Some(tools::TTab::Setup);
                             ui.close();
                         }
-                        if crate::theme::btn(ui, "Open in terminal").on_hover_text("A shell in the project folder, for any other git command").clicked() {
+                        if crate::theme::btn(ui, "Open in terminal")
+                            .on_hover_text("A shell in the project folder, for any other git command")
+                            .clicked()
+                        {
                             want_shell = true;
                             ui.close();
                         }
