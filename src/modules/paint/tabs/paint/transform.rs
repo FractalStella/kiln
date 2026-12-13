@@ -11,7 +11,7 @@ use eframe::egui::{self, Pos2, vec2};
 /// The eight handles: which side each one pulls, as (x, y) in -1, 0 or 1.
 const HANDLES: [(i32, i32); 8] = [(-1, -1), (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0)];
 /// How close, in screen pixels, a press must be to a handle, and how far outside the box it still turns.
-const GRAB: f32 = 10.0;
+const GRAB: f32 = 14.0;
 const TURN_REACH: f32 = 48.0;
 const MIN_SCALE: f32 = 0.02;
 
@@ -74,6 +74,14 @@ impl Xform {
     pub fn handle(&self, k: (i32, i32)) -> (f32, f32) {
         let (hw, hh) = self.half();
         self.at((k.0 as f32 * hw, k.1 as f32 * hh))
+    }
+    fn flip(&mut self, horizontal: bool) {
+        if horizontal {
+            super::ops::flip_h(&mut self.src);
+        } else {
+            self.src = super::ops::flip_v(&self.src);
+        }
+        self.dirty = true;
     }
     /// What dragging the box with `grab` from `held` does at canvas point `p`.
     fn drag(&mut self, h: &Held, p: (f32, f32), alt: bool, shift: bool) {
@@ -281,29 +289,57 @@ impl Paint {
         let Some(x) = &self.xform else { return };
         let mut pts: Vec<Pos2> = x.corners().iter().map(|p| self.to_screen(p.0, p.1)).collect();
         pts.push(pts[0]);
-        painter.add(egui::Shape::line(pts.clone(), egui::Stroke::new(3.0, crate::theme::BACKGROUND)));
-        painter.add(egui::Shape::line(pts, egui::Stroke::new(1.0, crate::theme::ACCENT)));
+        painter.add(egui::Shape::line(pts.clone(), egui::Stroke::new(4.0, crate::theme::BACKGROUND)));
+        painter.add(egui::Shape::line(pts, egui::Stroke::new(2.0, crate::theme::ACCENT)));
         for k in HANDLES {
             let c = self.to_screen(x.handle(k).0, x.handle(k).1);
-            let r = egui::Rect::from_center_size(c, vec2(9.0, 9.0));
-            painter.rect_filled(r, 1.0, crate::theme::TEXT);
-            painter.rect_stroke(r, 1.0, egui::Stroke::new(1.0, crate::theme::BACKGROUND), egui::StrokeKind::Outside);
+            let r = egui::Rect::from_center_size(c, vec2(14.0, 14.0));
+            painter.rect_filled(r, 2.0, crate::theme::TEXT);
+            painter.rect_stroke(r, 2.0, egui::Stroke::new(2.0, crate::theme::ACCENT), egui::StrokeKind::Outside);
         }
     }
 
-    /// Apply and Cancel while the box is up, in Tool properties.
-    pub(super) fn xform_buttons(&mut self, ui: &mut egui::Ui, doc: &mut Doc) {
-        if self.xform.is_none() {
-            return;
-        }
-        ui.horizontal_wrapped(|ui| {
-            if crate::theme::btn(ui, "Apply transform").on_hover_text("Keep the transform (Enter)").clicked() {
-                self.xform_commit(doc);
-            }
-            if crate::theme::btn(ui, "Cancel transform").on_hover_text("Put the layer back (Esc). Undo does the same").clicked() {
-                self.xform_cancel(doc);
-            }
-        });
+    /// A bar over the canvas while the box is up (QA-0092 follow-up): Apply, Cancel, Flip, so none of it needs the dock.
+    pub(super) fn xform_bar(&mut self, ctx: &egui::Context, doc: &mut Option<Doc>) {
+        let (Some(d), true) = (doc.as_mut(), self.xform.is_some()) else { return };
+        let r = self.canvas_rect;
+        egui::Area::new(egui::Id::unique("paint_xform_bar"))
+            .order(egui::Order::Middle)
+            .pivot(egui::Align2::CENTER_TOP)
+            .fixed_pos(egui::pos2(r.center().x, r.top() + 8.0))
+            .show(ctx, |ui| {
+                crate::theme::card().outer_margin(egui::Margin::ZERO).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        use crate::theme::{GROUP_2, GROUP_4, GROUP_5};
+                        if crate::theme::btn_icon(ui, "check", GROUP_4, "Apply transform")
+                            .on_hover_text("Keep the transform (Enter)")
+                            .clicked()
+                        {
+                            self.xform_commit(d);
+                        } else if crate::theme::btn_icon(ui, "undo", GROUP_2, "Cancel transform")
+                            .on_hover_text("Put the layer back (Esc)")
+                            .clicked()
+                        {
+                            self.xform_cancel(d);
+                        } else if crate::theme::btn_icon(ui, "mirror", GROUP_5, "Flip horizontally")
+                            .on_hover_text("Mirror the piece left to right")
+                            .clicked()
+                        {
+                            if let Some(x) = self.xform.as_mut() {
+                                x.flip(true);
+                            }
+                        } else if crate::theme::btn_icon(ui, "rotate", GROUP_5, "Flip vertically")
+                            .on_hover_text("Mirror the piece top to bottom")
+                            .clicked()
+                        {
+                            if let Some(x) = self.xform.as_mut() {
+                                x.flip(false);
+                            }
+                        }
+                    });
+                });
+            });
+        self.xform_paint(d);
     }
 }
 

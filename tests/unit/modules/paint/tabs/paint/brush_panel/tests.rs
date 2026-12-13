@@ -84,3 +84,15 @@ fn leaning_the_pen_widens_the_tilt_pencil() {
     };
     assert!(painted(0.9) > painted(0.0) * 2, "a leaning pen should draw a much wider line");
 }
+
+#[test]
+fn smudge_and_blur_previews_show_the_smear_over_stripes() {
+    for name in ["Smudge", "Blur"] {
+        let b = kiln::builtins().iter().find(|b| b.name == name).unwrap();
+        let px = preview_pixels(b, [255, 255, 255]);
+        let plain = |x: usize, y: usize| px.get(x as i32, y as i32);
+        let stripes = (0..PREVIEW_H).map(|y| plain(2, y)).collect::<std::collections::HashSet<_>>();
+        assert!(stripes.len() >= 2, "{name}: two stripe colours at the edge");
+        assert!((0..PREVIEW_W).any(|x| (0..PREVIEW_H).any(|y| !stripes.contains(&plain(x, y)))), "{name}: the stroke changed the stripes");
+    }
+}

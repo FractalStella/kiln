@@ -42,15 +42,24 @@ const MENU_MERGE_SELECTED: u8 = 2;
 /// waits for them.
 fn row_menu(resp: &egui::Response, uid: u32, k: usize, layers: usize, marked: usize, out: &mut Option<(u8, u32, usize)>) {
     resp.context_menu(|ui| {
-        if crate::theme::enabled_group(ui, k > 0, "There is no layer below to merge into", |ui| crate::theme::btn(ui, "Merge down")).inner.clicked() {
+        if crate::theme::enabled_group(ui, k > 0, "There is no layer below to merge into", |ui| crate::theme::btn(ui, "Merge down"))
+            .inner
+            .clicked()
+        {
             *out = Some((MENU_MERGE_DOWN, uid, k));
             ui.close();
         }
-        if crate::theme::enabled_group(ui, marked > 0, "Ctrl+click layers to select them", |ui| crate::theme::btn(ui, "Merge selected")).inner.clicked() {
+        if crate::theme::enabled_group(ui, marked > 0, "Ctrl+click layers to select them", |ui| crate::theme::btn(ui, "Merge selected"))
+            .inner
+            .clicked()
+        {
             *out = Some((MENU_MERGE_SELECTED, uid, k));
             ui.close();
         }
-        if crate::theme::enabled_group(ui, layers > 1, "There is only one layer", |ui| crate::theme::btn(ui, "Merge visible")).inner.clicked() {
+        if crate::theme::enabled_group(ui, layers > 1, "There is only one layer", |ui| crate::theme::btn(ui, "Merge visible"))
+            .inner
+            .clicked()
+        {
             *out = Some((MENU_MERGE_VISIBLE, uid, k));
             ui.close();
         }
@@ -361,7 +370,7 @@ impl Paint {
             {
                 act = Some(5);
             }
-            if d.stack.removed.is_some() && crate::theme::icon_btn(ui, "undo", "Bring back the last removed layer").clicked() {
+            if !d.stack.removed.is_empty() && crate::theme::icon_btn(ui, "undo", "Bring back the last removed layer").clicked() {
                 act = Some(6);
             }
             ui.separator();

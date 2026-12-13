@@ -47,6 +47,15 @@ pub fn preview_pixels(brush: &Brush, colour: [u8; 3]) -> PixBuf {
         (x, y)
     };
     let pressure = |t: f32| (t * std::f32::consts::PI).sin().max(0.2);
+    // Smudge and Blur carry no paint, so their sample stroke drags across two stripes of colour.
+    if brush.on(crate::gfx::brush::settings::KILN, "wet_on") && brush.num(crate::gfx::brush::settings::KILN, "wet_load") == 0.0 {
+        for y in 0..PREVIEW_H {
+            for x in 0..PREVIEW_W {
+                let stripe = (y * 4 / PREVIEW_H) % 2 == 0;
+                b.put(x as i32, y as i32, if stripe { [236, 120, 70, 255] } else { [70, 130, 210, 255] });
+            }
+        }
+    }
     b.begin();
     let mut s = soft::Stroke::new(&brush, point(0.0), colour, colour, false, false, &soft::Group::new());
     s.dab(&mut b, point(0.0), pressure(0.0), None);
@@ -211,6 +220,40 @@ impl Paint {
             None => {}
         }
         self.opts.brush = self.brush_tweaks.get(&b.uuid).cloned().unwrap_or(b);
+    }
+
+    /// Picks a tool. Smudge and Blur are brushes of the shared engine (QA-0165): their buttons and keys pick that brush.
+    pub(super) fn select_tool(&mut self, t: Tool) {
+        let wet = [kiln::SMUDGE, kiln::BLUR];
+        let id = match t {
+            Tool::Smudge => kiln::SMUDGE,
+            Tool::Blur => kiln::BLUR,
+            _ => {
+                // The Brush button from Smudge or Blur goes back to the brush that was in use before.
+                if t == Tool::Brush && wet.contains(&self.opts.brush.uuid.as_str()) {
+                    let back = self.before_wet.take().and_then(|id| self.brush_original(&id)).unwrap_or_else(kiln::default_brush);
+                    self.pick_brush(back);
+                }
+                return self.tool = t;
+            }
+        };
+        if !wet.contains(&self.opts.brush.uuid.as_str()) {
+            self.before_wet = Some(self.opts.brush.uuid.clone());
+        }
+        if let Some(b) = self.brush_original(id) {
+            self.pick_brush(b);
+        }
+        self.tool = Tool::Brush;
+    }
+
+    /// Whether the tool column lights the tool `t`: Smudge and Blur are lit while their brush is the current one.
+    pub(super) fn tool_lit(&self, t: Tool) -> bool {
+        match t {
+            Tool::Smudge => self.tool == Tool::Brush && self.opts.brush.uuid == kiln::SMUDGE,
+            Tool::Blur => self.tool == Tool::Brush && self.opts.brush.uuid == kiln::BLUR,
+            Tool::Brush => self.tool == Tool::Brush && ![kiln::SMUDGE, kiln::BLUR].contains(&self.opts.brush.uuid.as_str()),
+            _ => self.tool == t,
+        }
     }
 
     /// Puts the current brush back to how it is stored, forgetting its changes.

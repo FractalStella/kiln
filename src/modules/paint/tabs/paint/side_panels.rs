@@ -75,6 +75,7 @@ impl Paint {
         }
         let pal = self.palette.clone();
         let (qc, lv, na, off, sb) = (self.quant_cols, self.levels, self.noise_amt, self.off_xy, self.seam_blend);
+        let (bpx, sam) = (self.blur_px, self.sharp_amt / 100.0);
         let seed = (self.start.elapsed().as_micros() & 0xffff_ffff) as u32;
         macro_rules! b {
             ($ui:expr, $icon:expr, $col:expr, $l:expr, $tip:expr, $w:expr, $whole:expr, $f:expr) => {
@@ -91,16 +92,20 @@ impl Paint {
                     ops::invert(&mut i);
                     i
                 });
-                b!(ui, "fog", GROUP_6, "Blur", "Soften the picture", w, false, |mut i| {
-                    ops::blur(&mut i);
+                b!(ui, "fog", GROUP_6, "Blur", "Soften the picture by the radius below", w, false, move |mut i| {
+                    ops::blur(&mut i, bpx);
+                    i
+                });
+                b!(ui, "nib", GROUP_6, "Sharpen", "Make edges crisper (unsharp mask: radius and amount below)", w, false, move |mut i| {
+                    ops::sharpen(&mut i, bpx, sam);
                     i
                 });
             });
+            ui.add(crate::theme::BarSlider::new(&mut self.blur_px, 0.5..=50.0, "Radius").icon("fog", GROUP_6).suffix(" px"))
+                .on_hover_text("How far Blur and Sharpen reach");
+            ui.add(crate::theme::BarSlider::new(&mut self.sharp_amt, 0.0..=500.0, "Amount").icon("nib", GROUP_6).suffix(" %"))
+                .on_hover_text("How hard Sharpen pulls edges apart");
             ui.horizontal(|ui| {
-                b!(ui, "nib", GROUP_6, "Sharpen", "Make edges crisper", w, false, |mut i| {
-                    ops::sharpen(&mut i);
-                    i
-                });
                 b!(ui, "grid", GROUP_6, "PSX 15-bit", "Cut colours to 5 bits per channel, like a PlayStation", w, false, |mut i| {
                     ops::psx15(&mut i);
                     i

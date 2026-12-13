@@ -44,7 +44,7 @@ impl Paint {
     /// The current brush's settings; its other settings (tip picture, grain, dual tip, spray, colour jitter) are edited in the
     /// Brushes module, which shares the brush library. `eraser` is the smooth eraser, which has no shape, colour or "draws like".
     pub(super) fn brush_properties(&mut self, ui: &mut egui::Ui, eraser: bool) -> bool {
-        let changed = self.brush_original(&self.opts.brush.uuid).is_some_and(|b| b != self.opts.brush);
+        let changed = self.brush_original(&self.opts.brush.uuid).is_some_and(|b| !b.same_as(&self.opts.brush));
         let mut reset = false;
         if !eraser {
             reset = self.brush_header(ui, changed);
@@ -80,6 +80,34 @@ impl Paint {
             ];
             if theme::segmented(ui, &mut mix, &items) {
                 b.set("mixing", mix as f32);
+            }
+        }
+        if !eraser && theme_band(ui, id.with("wet"), "Wet brush", "fog", GROUP_4) {
+            flag(ui, b, "wet_on", "Carry paint", "The brush carries paint: it picks up the colour it passes over and drags it along");
+            if b.on("wet_on") {
+                bar(
+                    ui,
+                    b,
+                    "wet_load",
+                    "Load",
+                    "Paint on the brush at the start; 0 carries only what it picks up, like a finger",
+                    ("paint", GROUP_4),
+                    0.0..=100.0,
+                );
+                bar(
+                    ui,
+                    b,
+                    "wet_drag",
+                    "Drag",
+                    "How long the brush keeps its paint: low picks up the colour under it at once, high drags it far",
+                    ("curve", GROUP_4),
+                    0.0..=100.0,
+                );
+                bar(ui, b, "wet_dilution", "Water", "Thins the paint and mixes it with what is under it", ("fog", GROUP_4), 0.0..=100.0);
+                bar(ui, b, "wet_blur", "Soften", "Takes the average colour around the tip, like the Blur brush", ("blend", GROUP_4), 0.0..=100.0);
+                flag(ui, b, "wet_clean", "Clean brush", "Every stroke starts with fresh paint; off keeps what the last stroke carried");
+                flag(ui, b, "wet_all", "Sample all layers", "Picks up colour from every visible layer, not only this one");
+                flag(ui, b, "wet_dry", "Dry brush", "As the paint runs low the stroke breaks up on the grain and gets thinner");
             }
         }
         if theme_band(ui, id.with("pressure"), "Pen pressure", "pencil", GROUP_6) {
@@ -142,6 +170,14 @@ impl Paint {
             }
         });
         reset
+    }
+}
+
+/// An on/off setting as a chip.
+fn flag(ui: &mut egui::Ui, v: &mut Vals, id: &str, label: &str, tip: &str) {
+    let mut on = v.on(id);
+    if theme::chip_toggle(ui, &mut on, label).on_hover_text(tip).changed() {
+        v.set(id, on as u8 as f32);
     }
 }
 

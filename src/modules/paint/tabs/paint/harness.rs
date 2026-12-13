@@ -122,7 +122,7 @@ impl Paint {
         eprintln!("bench: flood fill 4096^2 {:.1} ms", t2.elapsed().as_secs_f64() * 1e3);
         let t3 = Instant::now();
         self.filter(&mut d, false, |mut i| {
-            ops::blur(&mut i);
+            ops::blur(&mut i, 2.0);
             i
         });
         eprintln!("bench: blur 4096^2 (rayon) {:.1} ms", t3.elapsed().as_secs_f64() * 1e3);
