@@ -72,7 +72,7 @@ impl Paint {
             bar(ui, b, "flow", "Flow", "How fast colour builds up", ("fog", GROUP_5), 1.0..=100.0);
             bar(ui, b, "stabilize", "Steady", "Smooths out a shaky hand", ("curve", GROUP_5), 0.0..=95.0);
         }
-        if !eraser && theme_band(ui, id.with("paint"), "Paint", "paint", GROUP_4) {
+        if !eraser && theme_band(ui, id.with("paint"), "Colour mixing", "paint", GROUP_4) {
             let mut mix = b.pick("mixing");
             let items = [
                 (0, "Digital", "Colours mix like light on a screen"),

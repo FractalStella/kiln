@@ -45,7 +45,7 @@ fn only_paints_in_kiln_paint_mix_like_pigment() {
 #[test]
 fn painting_presets_mix_like_pigment_and_pencils_and_inks_do_not() {
     let mixes = |n: &str| crate::gfx::brush::kiln::builtins().iter().find(|b| b.name == n).is_some_and(|b| pigment_mixing(KILN, b));
-    for n in ["Paint brush", "Soft round", "Flat brush", "Airbrush"] {
+    for n in ["Paint brush", "Soft round", "Flat brush", "Airbrush", "Tilt shader"] {
         assert!(mixes(n), "{n}");
     }
     for n in ["Hard round", "Ink pen", "Soft pencil", "Marker", "Calligraphy pen"] {
