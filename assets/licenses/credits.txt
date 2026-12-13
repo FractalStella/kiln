@@ -12,6 +12,10 @@ GAME ENGINE
 ===========
 Godot Engine 4.7, MIT License. Copyright (c) 2014-present Godot Engine contributors. Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. Runs inside Kiln's Engine module (https://godotengine.org). Its own bundled third-party notices ship with the engine (Godot: Help > Copyright / COPYRIGHT.txt).
 
+PIGMENT MIXING
+==============
+spectral.js by Ronald van Wijnen, MIT License, Copyright (c) 2025 Ronald van Wijnen (https://github.com/rvanwijnen/spectral.js). Its Kubelka-Munk colour mixing and base spectra are ported to Rust in src/gfx/pigment (Paint's Pigment colour mixing).
+
 3D MODELS
 =========
 Human Base Meshes v1.4.1 by Blender Studio (blender.org), CC0 1.0 Universal (public domain). Used by Pose (assets/humans).

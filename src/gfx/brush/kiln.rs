@@ -188,6 +188,9 @@ const TILT_PRESETS: [TiltPreset; 3] = [
     ),
 ];
 
+/// Painting brushes outside the Paint group that mix like paint (card 166); pencils, inks and markers stay Digital.
+const PIGMENT: [&str; 2] = ["Airbrush", "Tilt shader"];
+
 /// A built-in brush's id: fixed, so Paint knows it again in a saved canvas and its preview is drawn once.
 fn builtin_uuid(name: &str) -> String {
     format!("kiln-builtin-{}", name.to_lowercase().replace(' ', "-"))
@@ -222,6 +225,9 @@ pub fn builtins() -> &'static [Brush] {
             .chain(tilt)
             .chain(more)
             .map(|mut b| {
+                if b.group == "Paint" || PIGMENT.contains(&b.name.as_str()) {
+                    b.vals.set("mixing", 1.0);
+                }
                 b.uuid = builtin_uuid(&b.name);
                 b.author = "Kiln".into();
                 b

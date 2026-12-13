@@ -5,7 +5,8 @@ use eframe::egui_wgpu;
 use egui::{Color32, Pos2, Rect as ERect, Sense, Stroke as EStroke, pos2, vec2};
 use serde::{Deserialize, Serialize};
 
-const DOCK_MOVER_OFFSET: egui::Vec2 = egui::vec2(-108.0, crate::theme::SPACE_M);
+// The dock frame's margin (theme::dock) is SPACE_M, so the bar starts SPACE_M above and right of the content's top-right corner: flush with the dock's top edge (QA-0160).
+const DOCK_MOVER_OFFSET: egui::Vec2 = egui::vec2(-(DOCK_MOVER_SIZE.x - crate::theme::SPACE_M), -crate::theme::SPACE_M);
 const DOCK_MOVER_SIZE: egui::Vec2 = egui::vec2(106.0, 24.0);
 #[allow(unused_imports)]
 use std::{any::Any, path::Path, sync::Arc, sync::Mutex};
@@ -476,6 +477,14 @@ fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
         }
     }
 }
+/// Dock sizes: narrower than DOCK_MIN_W or shorter than DOCK_MIN_H would cut off buttons and text, so a drag cannot
+/// go below them (QA-0154).
+const DOCK_W: f32 = 260.0;
+const DOCK_MIN_W: f32 = 256.0;
+const DOCK_MAX_W: f32 = 420.0;
+const DOCK_MIN_H: f32 = 150.0;
+const DOCK_MIN_H_COLOUR: f32 = 230.0;
+
 /// The tool column's width: a 30 px tool button, the dock's 8 px margin on each side and its outline.
 const TOOL_COLUMN_W: f32 = 48.0;
 fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: &str) -> egui::Response {
@@ -1446,11 +1455,13 @@ impl Tab for Paint {
             let shown: Vec<usize> = lay.0.iter().copied().filter(|k| open[*k] && lay.1[*k] == left).collect();
             let Some(d) = doc.as_mut().filter(|_| !shown.is_empty()) else { continue };
             let side = if left { egui::Panel::left("paint_docks_left") } else { egui::Panel::right("paint_layers") };
-            side.default_size(230.0).size_range(200.0..=340.0).frame(egui::Frame::NONE).show(ui, |ui| {
+            side.default_size(DOCK_W).size_range(DOCK_MIN_W..=DOCK_MAX_W).frame(egui::Frame::NONE).show(ui, |ui| {
                 for (n, &k) in shown.iter().enumerate() {
                     let id = ["paint_colour_dock", "paint_brushes_dock", "paint_layers_dock"][k];
                     let mut body = |ui: &mut egui::Ui| {
                         let top = ui.max_rect().right_top();
+                        // The bar sits over the dock's top edge, so the content starts below it.
+                        ui.add_space(DOCK_MOVER_SIZE.y - crate::theme::SPACE_M);
                         crate::theme::fixed_panel(ui, |ui| match k {
                             0 => self.colour_panel(ui),
                             1 => self.brush_panel(ui),
@@ -1496,7 +1507,7 @@ impl Tab for Paint {
                         egui::Panel::top(id)
                             .resizable(true)
                             .default_size(start)
-                            .size_range(120.0..=640.0)
+                            .size_range(if k == 0 { DOCK_MIN_H_COLOUR } else { DOCK_MIN_H }..=640.0)
                             .frame(crate::theme::dock())
                             .show(ui, |ui| body(ui));
                     }
@@ -1519,7 +1530,7 @@ impl Tab for Paint {
         }
         // Added after the layers dock so it sits between that dock and the canvas.
         if self.props_open && doc.is_some() {
-            egui::Panel::right("paint_tool_props").default_size(230.0).size_range(200.0..=340.0).frame(crate::theme::dock()).show(
+            egui::Panel::right("paint_tool_props").default_size(DOCK_W).size_range(DOCK_MIN_W..=DOCK_MAX_W).frame(crate::theme::dock()).show(
                 ui,
                 |ui| {
                     let top = ui.max_rect().right_top();
