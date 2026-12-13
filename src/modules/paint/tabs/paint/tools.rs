@@ -89,6 +89,11 @@ pub struct Opts {
     pub smooth: bool,
     pub size: i32,
     pub round: bool,
+    /// The smooth eraser's own brush, and the pixel eraser's own size and tip: the eraser keeps its own settings (card 140).
+    #[serde(serialize_with = "brush_with_pictures", deserialize_with = "brush_or_soft")]
+    pub eraser_brush: crate::gfx::brush::model::Brush,
+    pub eraser_size: i32,
+    pub eraser_round: bool,
     pub fill_shape: bool,
     pub tol: f32,
     /// Fill by every layer as it shows, not the current layer alone.
@@ -146,6 +151,9 @@ impl Default for Opts {
             smooth: true,
             size: 1,
             round: false,
+            eraser_brush: crate::gfx::brush::kiln::default_brush(),
+            eraser_size: 8,
+            eraser_round: false,
             fill_shape: false,
             tol: 0.0,
             fill_all: false,
@@ -157,7 +165,7 @@ impl Default for Opts {
             sym_x: false,
             sym_y: false,
             wrap: false,
-            grid: true,
+            grid: false,
             tile: false,
             gdither: true,
             gmode: super::gradient::Fade::Colours,
