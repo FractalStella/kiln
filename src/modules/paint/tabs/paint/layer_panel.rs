@@ -139,7 +139,7 @@ impl Paint {
                     changed |= crate::theme::icon_toggle(
                         ui,
                         &mut l.lock_pixels,
-                        "lock",
+                        "pencil",
                         "Lock pixels: no paint tool or fill changes this layer",
                     )
                     .changed();
@@ -154,7 +154,7 @@ impl Paint {
                     if crate::theme::icon_toggle(
                         ui,
                         &mut l.reference,
-                        "eye",
+                        "onion",
                         "Reference layer: Fill and the magic wand look at this layer's colours, not the current layer's. One at a time",
                     )
                     .changed()

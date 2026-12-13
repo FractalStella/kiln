@@ -1028,12 +1028,14 @@ impl Paint {
         let mut d = Draw { soft: vec![], from: at, raw: at, tool, x0: x, y0: y, lx: x, ly: y, a, o, new_sel: false, mv: None };
         let (sel, mut rng) = (self.sel, self.rng);
         let eo = self.eff_opts();
+        // A locked layer's selection does not carry its pixels away: a press inside it starts a new selection.
+        let pinned = doc.stack.list[doc.stack.active].lock_pixels || doc.stack.list[doc.stack.active].lock_pos;
         {
             let mut c = Ctx { o: &eo, sel, rng: &mut rng };
             match tool {
                 // Inside a selection the lasso carries it like the rectangle does; anywhere else it starts a new one.
                 Tool::Lasso => {
-                    if self.inside_selection(x, y) && self.cur_mode == lasso::SelMode::Replace {
+                    if self.inside_selection(x, y) && self.cur_mode == lasso::SelMode::Replace && !pinned {
                         d.mv = Some(self.carry(doc, ctrl));
                     } else {
                         if self.cur_mode == lasso::SelMode::Replace {
@@ -1049,7 +1051,7 @@ impl Paint {
                     None => self.status = "Type some words in the options first".into(),
                 },
                 Tool::Select => {
-                    if self.inside_selection(x, y) && self.cur_mode == lasso::SelMode::Replace {
+                    if self.inside_selection(x, y) && self.cur_mode == lasso::SelMode::Replace && !pinned {
                         d.mv = Some(self.carry(doc, ctrl));
                     } else {
                         self.sel = None;
@@ -1326,9 +1328,13 @@ impl Paint {
         let (mut sum, mut alpha) = ([0f32; 3], 0f32);
         for py in y - r..=y + r {
             for px in x - r..=x + r {
-                if px < 0 || py < 0 || px >= doc.buf.w || py >= doc.buf.h {
+                let (px, py) = if self.opts.tile {
+                    (px.rem_euclid(doc.buf.w), py.rem_euclid(doc.buf.h))
+                } else if px < 0 || py < 0 || px >= doc.buf.w || py >= doc.buf.h {
                     continue;
-                }
+                } else {
+                    (px, py)
+                };
                 let p = if self.opts.pick_layer { doc.buf.get(px, py) } else { doc.stack.seen(&doc.buf, px, py) };
                 let a = p[3] as f32 / 255.0;
                 alpha += a;
@@ -1395,6 +1401,13 @@ impl Paint {
     }
     /// True (and says why in the status bar) when the current layer can't take paint because it is a folder or in a
     /// hidden folder (QA-0149): its pixels would never show.
+    fn refuse_locked(&mut self, doc: &Doc) -> bool {
+        if doc.stack.list[doc.stack.active].lock_pixels {
+            self.status = "This layer's pixels are locked: unlock it in the Layers panel to change them".into();
+            return true;
+        }
+        false
+    }
     fn refuse_folder(&mut self, doc: &Doc) -> bool {
         let k = doc.stack.active;
         if doc.stack.list[k].folder {
@@ -1409,6 +1422,9 @@ impl Paint {
     }
     fn filter(&mut self, doc: &mut Doc, whole: bool, f: impl FnOnce(Img) -> Img) {
         if self.refuse_folder(doc) {
+            return;
+        }
+        if self.refuse_locked(doc) {
             return;
         }
         doc.buf.guard = if whole { None } else { self.active_shape() };
@@ -1455,6 +1471,9 @@ impl Paint {
         if self.refuse_folder(doc) {
             return;
         }
+        if self.refuse_locked(doc) {
+            return;
+        }
         if let Some(s) = self.sel {
             doc.buf.guard = None;
             doc.buf.begin();
@@ -1472,6 +1491,9 @@ impl Paint {
     /// own copy, as a new layer in the transform box, centred, ready to move and size.
     fn paste(&mut self, doc: &mut Doc) {
         if self.refuse_folder(doc) {
+            return;
+        }
+        if self.refuse_locked(doc) {
             return;
         }
         let outside = crate::platform::clipboard::paste_image().filter(|(w, h, d)| d.len() == w * h * 4).map(|(w, h, d)| Img {

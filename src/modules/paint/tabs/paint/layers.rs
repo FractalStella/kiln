@@ -674,6 +674,14 @@ impl Stack {
             stack.list.push(l);
             let _ = k;
         }
+        // One reference layer at a time: a hand-edited file with more keeps only the first.
+        let mut kept = false;
+        for l in stack.list.iter_mut() {
+            if l.reference && kept {
+                l.reference = false;
+            }
+            kept |= l.reference;
+        }
         stack.tidy();
         let active = (meta["active"].as_u64().unwrap_or(0) as usize).min(stack.list.len() - 1);
         let live = stack.list[active].buf.take()?;
