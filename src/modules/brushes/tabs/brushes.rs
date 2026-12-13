@@ -178,7 +178,7 @@ impl Brushes {
         let held: Option<f32> = self.pad.pen;
         let (force, down) = ui.input(|i| {
             (
-                i.events.iter().fold(held, |held, e| {
+                crate::platform::tablet::merged(&i.events).iter().fold(held, |held, e| {
                     if let egui::Event::Touch { phase, force, .. } = e { crate::modules::pen_force(held, *phase, *force) } else { held }
                 }),
                 i.pointer.any_down(),
