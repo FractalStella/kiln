@@ -1268,11 +1268,11 @@ impl Paint {
     fn tool_brush_mut(&mut self) -> &mut crate::gfx::brush::model::Brush {
         if self.tool == Tool::Eraser { &mut self.opts.eraser_brush } else { &mut self.opts.brush }
     }
-    /// The size the current tool draws at: the pixel eraser keeps its own (card 140).
     /// Smooth shapes are drawn analytically (soft::smooth_shape), so they take the soft brush's size; hard-pixel tools stamp every pixel and stay at MAX_BRUSH.
     fn size_cap(&self) -> i32 {
         if matches!(self.tool, Tool::Line | Tool::Rect | Tool::Ellipse) && self.opts.smooth { MAX_SOFT_BRUSH as i32 } else { MAX_BRUSH }
     }
+    /// The size the current tool draws at: the pixel eraser keeps its own (card 140).
     fn tool_size_mut(&mut self) -> &mut i32 {
         if self.tool == Tool::Eraser { &mut self.opts.eraser_size } else { &mut self.opts.size }
     }
@@ -1335,7 +1335,8 @@ impl Paint {
             Some(s) => {
                 let piece = lasso::crop(&doc.buf, s, self.active_shape().as_ref());
                 // Also on the system clipboard, so Paste takes the newest copy from here or from another program.
-                self.clip_local_only = crate::platform::clipboard::copy_image(piece.w as usize, piece.h as usize, piece.d.clone()).is_err();
+                self.clip_local_only =
+                    crate::platform::clipboard::copy_image(piece.w as usize, piece.h as usize, piece.d.clone()).is_err();
                 self.clip = Some(piece);
                 self.status = "Copied".into();
             }
@@ -1562,7 +1563,7 @@ impl Tab for Paint {
                                     if hresp.hovered() || hresp.dragged() { crate::theme::TEXT } else { crate::theme::TEXT_SECONDARY };
                                 crate::theme::glyph(ui.painter(), "move", hr.center(), tint);
                                 let hresp = hresp
-                                    .on_hover_text(format!("Drag to move {name}: onto another dock, or to the other side"))
+                                    .on_hover_text(format!("Drag to move {name}"))
                                     .on_hover_cursor(egui::CursorIcon::Grab);
                                 if hresp.dragged() {
                                     ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
@@ -1587,7 +1588,7 @@ impl Tab for Paint {
                                             }
                                         });
                                         ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("paint_dock_drop")))
-                                            .rect_filled(area, 6.0, crate::theme::ACCENT.gamma_multiply(0.25));
+                                            .rect_filled(area, 6.0, crate::theme::a(crate::theme::ACCENT, 64));
                                     }
                                 }
                                 if hresp.drag_stopped()
@@ -1596,7 +1597,7 @@ impl Tab for Paint {
                                     let (to_left, target) = dock_drop(p, centre, &prev, &lay, &open, k);
                                     dropped = Some((k, to_left, target));
                                 }
-                                // The dock's own menu, as painting apps give each palette: its settings and Hide. Moving stays on the arrows.
+                                // The dock's own menu, as painting apps give each palette: its settings and Hide. Moving also works by dragging the handle.
                                 crate::theme::icon_menu(ui, "menu", &format!("{name} dock: settings and hide"), |ui| {
                                     let tip = "Show it again from the Docks menu";
                                     if crate::theme::icon_text_button(ui, "eye", &format!("Hide {name}"), false, tip).clicked() {

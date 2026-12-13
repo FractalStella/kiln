@@ -37,7 +37,7 @@ impl Paint {
             *self.tool_size_mut() = (*self.tool_size_mut()).min(cap);
             field(ui, "Size", |ui| {
                 ui.add(crate::theme::drag_value(self.tool_size_mut()).range(1..=cap).suffix(" px")).on_hover_text(&format!(
-                    "{} and {} change it",
+                    "{} and {} change it. Up to 500 px with Smooth edges on, 128 px without",
                     actions::keys(&actions::SMALLER),
                     actions::keys(&actions::BIGGER)
                 ));
