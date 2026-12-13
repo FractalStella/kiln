@@ -68,7 +68,8 @@ const OPACITY: [Action; 10] = [
 ];
 
 /// What the mouse does, for F1 only: the canvas handles these itself.
-const MOUSE: [Action; 7] = [
+const MOUSE: [Action; 8] = [
+    Action::new("turn", "Turn the view").mouse("Shift+Space+drag").not_in_palette(),
     Action::new("pan", "Pan").mouse("Space+drag or middle drag").not_in_palette(),
     Action::new("zoom", "Zoom").mouse("Wheel, pinch or Ctrl+Space+drag").not_in_palette(),
     Action::new("pick", "Pick a colour").mouse("Alt+click, or hold the Picker's key").not_in_palette(),
@@ -78,8 +79,8 @@ const MOUSE: [Action; 7] = [
     Action::new("drop", "Import an image").mouse("Drop it on the window").not_in_palette(),
 ];
 
-const fn all() -> [Action; 56] {
-    let mut out = [FIT; 56];
+const fn all() -> [Action; 57] {
+    let mut out = [FIT; 57];
     let mut n = 0;
     while n < 18 {
         out[n] = TOOL_ACTIONS[n];
@@ -119,7 +120,7 @@ const fn all() -> [Action; 56] {
         k += 1;
     }
     let mut k = 0;
-    while k < 7 {
+    while k < 8 {
         out[49 + k] = MOUSE[k];
         k += 1;
     }
@@ -127,7 +128,7 @@ const fn all() -> [Action; 56] {
 }
 
 /// Every action of Paint, as `Tab::actions` gives them.
-pub(super) static ACTIONS: [Action; 56] = all();
+pub(super) static ACTIONS: [Action; 57] = all();
 
 /// The action that picks the tool `t`.
 pub(super) fn tool_action(t: Tool) -> &'static Action {
