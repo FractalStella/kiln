@@ -176,8 +176,10 @@ impl Paint {
         let p = ui.painter();
         // The active brush gets a fill and an accent bar, so a hovered row (grey only) is never mistaken for it (QA gap 10).
         if on {
-            p.rect_filled(rect, 4.0, crate::theme::a(crate::theme::ACCENT, 45));
-            p.rect_filled(egui::Rect::from_min_size(rect.min, egui::vec2(3.0, rect.height())), 2.0, crate::theme::ACCENT);
+            const ACTIVE_FILL_ALPHA: u8 = 45;
+            const ACCENT_BAR_W: f32 = 3.0;
+            p.rect_filled(rect, 4.0, crate::theme::a(crate::theme::ACCENT, ACTIVE_FILL_ALPHA));
+            p.rect_filled(egui::Rect::from_min_size(rect.min, egui::vec2(ACCENT_BAR_W, rect.height())), 2.0, crate::theme::ACCENT);
         } else if r.hovered() {
             p.rect_filled(rect, 4.0, crate::theme::SURFACE_RAISED);
         }

@@ -247,6 +247,8 @@ impl Paint {
                             }
                             row_menu(&name, l.uid, k, d_len, self.layer_marks.len(), &mut menu);
                         } else {
+                            // Leaving the rename (the row stops being active, or undo) must not reopen it later.
+                            ui.data_mut(|d| d.remove::<bool>(edit_id));
                             let name = ui.add(
                                 egui::Button::selectable(false, l.name.as_str())
                                     .truncate()

@@ -623,7 +623,7 @@ impl Paint {
                 ui.data_mut(|d| d.insert_temp(seen_id, (self.status.clone(), since)));
                 if !self.status.is_empty() {
                     if now - since < STATUS_SHOWN_SECS {
-                        ui.colored_label(crate::theme::TEXT_SECONDARY, &self.status);
+                        ui.colored_label(crate::theme::WARNING, &self.status);
                         ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(STATUS_SHOWN_SECS - (now - since)));
                     } else {
                         self.status.clear();

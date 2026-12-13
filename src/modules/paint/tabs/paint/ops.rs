@@ -349,6 +349,9 @@ fn cubic(t: f32) -> f32 {
 /// Pixel art wants `resize_nearest`, which keeps the pixels hard.
 pub fn resize_bicubic(img: &Img, w: i32, h: i32) -> Img {
     let mut o = Img::new(w, h);
+    // Shrinking widens the kernel by the scale, so every source pixel counts and the picture does not alias.
+    let (rx, ry) = ((img.w as f32 / w as f32).max(1.0), (img.h as f32 / h as f32).max(1.0));
+    let (ex, ey) = ((2.0 * rx).ceil() as i32, (2.0 * ry).ceil() as i32);
     o.d.par_chunks_mut((w * 4).max(4) as usize).enumerate().for_each(|(y, row)| {
         let fy = (y as f32 + 0.5) * img.h as f32 / h as f32 - 0.5;
         let iy = fy.floor() as i32;
@@ -359,11 +362,11 @@ pub fn resize_bicubic(img: &Img, w: i32, h: i32) -> Img {
             // [0..3] premultiplied colour sums, [3] alpha sum, weighted by the kernel.
             let mut acc = [0.0f32; 4];
             let mut wsum = 0.0f32;
-            for j in -1..=2 {
-                let wy = cubic(ty - j as f32);
+            for j in (1 - ey)..=ey {
+                let wy = cubic((ty - j as f32) / ry);
                 let sy = (iy + j).clamp(0, img.h - 1);
-                for i in -1..=2 {
-                    let wgt = cubic(tx - i as f32) * wy;
+                for i in (1 - ex)..=ex {
+                    let wgt = cubic((tx - i as f32) / rx) * wy;
                     let sx = (ix + i).clamp(0, img.w - 1);
                     let s = ((sy * img.w + sx) * 4) as usize;
                     let a = img.d[s + 3] as f32;

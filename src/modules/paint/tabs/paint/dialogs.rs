@@ -3,19 +3,21 @@ use super::*;
 
 /// A 3x3 grid of cells: the one picked is the part of the picture a crop keeps. Each cell is a small square.
 fn anchor_grid(ui: &mut egui::Ui, anchor: &mut (i32, i32)) {
-    egui::Grid::new("paint_resize_anchor").spacing([3.0, 3.0]).show(ui, |ui| {
+    const CELL: f32 = 18.0;
+    const CORNER: f32 = 3.0;
+    egui::Grid::new("paint_resize_anchor").spacing([crate::theme::SPACE_XS; 2]).show(ui, |ui| {
         for ay in 0..3 {
             for ax in 0..3 {
-                let (rect, resp) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::click());
+                let (rect, resp) = ui.allocate_exact_size(egui::vec2(CELL, CELL), egui::Sense::click());
                 let on = *anchor == (ax, ay);
                 let fill = if on {
                     crate::theme::ACCENT
                 } else if resp.hovered() {
-                    crate::theme::SURFACE_RAISED
+                    crate::theme::a(crate::theme::ACCENT, 80)
                 } else {
-                    crate::theme::BORDER
+                    crate::theme::SURFACE_RAISED
                 };
-                ui.painter().rect_filled(rect, 3.0, fill);
+                ui.painter().rect_filled(rect, CORNER, fill);
                 if resp.clicked() {
                     *anchor = (ax, ay);
                 }
