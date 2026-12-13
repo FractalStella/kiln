@@ -478,7 +478,7 @@ fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
 }
 /// Dock sizes: narrower than DOCK_MIN_W or shorter than DOCK_MIN_H would cut off buttons and text, so a drag cannot
 /// go below them (QA-0154).
-const DOCK_W: f32 = 272.0;
+const DOCK_W: f32 = 260.0;
 const DOCK_MIN_W: f32 = 256.0;
 const DOCK_MAX_W: f32 = 420.0;
 const DOCK_MIN_H: f32 = 150.0;

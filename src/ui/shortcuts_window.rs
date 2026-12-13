@@ -11,7 +11,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 const KEYS_W: f32 = 150.0;
 /// The window's starting width and its list's tallest height.
 const WINDOW_W: f32 = 460.0;
-const LIST_MAX_H: f32 = 480.0;
+/// Room taken by the search row, the title and the window frame; the list gets the rest of the window.
+const LIST_CHROME_H: f32 = 160.0;
+const LIST_MIN_H: f32 = 120.0;
 
 /// Pass number (plus one) of the last frame an editor was recording; 0 = never.
 static RECORDING_PASS: AtomicU64 = AtomicU64::new(0);
@@ -50,13 +52,14 @@ impl ShortcutsWindow {
         }
         let mut open = self.open;
         // The list grows with the window (QA-0157): the window's room, less the search row and the frame.
-        let list_h = (ctx.content_rect().height() - 160.0).max(LIST_MAX_H.min(200.0));
+        let screen = ctx.content_rect();
+        let list_h = (screen.height() - LIST_CHROME_H).max(LIST_MIN_H);
         egui::Window::new(title)
             .id(egui::Id::unique(("shortcuts_window", tab)))
             .open(&mut open)
-            .default_width((ctx.content_rect().width() * 0.4).clamp(WINDOW_W, 900.0))
-            .min_width(WINDOW_W.min(ctx.content_rect().width() - 32.0))
-            .max_height((ctx.content_rect().height() - 80.0).max(200.0))
+            .default_width((screen.width() * 0.4).clamp(WINDOW_W, 900.0))
+            .min_width(WINDOW_W.min((screen.width() - 32.0).max(200.0)))
+            .max_height((screen.height() - 80.0).max(LIST_MIN_H))
             .resizable(true)
             .collapsible(false)
             .show(ctx, |ui| {
