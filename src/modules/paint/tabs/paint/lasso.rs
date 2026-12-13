@@ -5,7 +5,8 @@ use std::sync::Arc;
 #[derive(Clone, Debug)]
 pub struct Shape {
     pub area: Rect,
-    pub bits: Arc<Vec<bool>>,
+    /// How much each pixel of `area` is selected, 0 to 255: feathering makes the edge soft.
+    pub bits: Arc<Vec<u8>>,
     pub outline: Arc<Vec<(f32, f32)>>,
     /// The border as separate lines, relative to `area`, for shapes with holes or several parts (magic wand);
     /// empty when `outline` draws it.
@@ -14,7 +15,11 @@ pub struct Shape {
 
 impl Shape {
     pub fn holds(&self, x: i32, y: i32) -> bool {
-        self.area.contains(x, y) && self.bits[((y - self.area.y) * self.area.w + (x - self.area.x)) as usize]
+        self.cover(x, y) > 0
+    }
+
+    pub fn cover(&self, x: i32, y: i32) -> u8 {
+        if self.area.contains(x, y) { self.bits[((y - self.area.y) * self.area.w + (x - self.area.x)) as usize] } else { 0 }
     }
 
     pub fn moved_to(&self, x: i32, y: i32) -> Shape {
@@ -50,11 +55,118 @@ impl Shape {
             crossings.sort_by(f32::total_cmp);
             for x in x0..x1 {
                 let middle = x as f32 + 0.5;
-                bits.push(crossings.iter().take_while(|c| **c <= middle).count() % 2 == 1);
+                bits.push(if crossings.iter().take_while(|c| **c <= middle).count() % 2 == 1 { 255 } else { 0 });
             }
         }
         let outline = points.iter().map(|p| (p.0 - x0 as f32, p.1 - y0 as f32)).collect();
-        bits.iter().any(|b| *b).then(|| Shape { area, bits: Arc::new(bits), outline: Arc::new(outline), edges: Arc::default() })
+        bits.iter().any(|b| *b > 0).then(|| Shape { area, bits: Arc::new(bits), outline: Arc::new(outline), edges: Arc::default() })
+    }
+
+
+    pub fn from_rect(r: Rect) -> Option<Shape> {
+        (!r.is_empty()).then(|| Shape::from_mask(r, vec![255; (r.w * r.h) as usize]))
+    }
+
+    /// A shape from a coverage mask over `area`; the border is drawn from where the mask is at least half.
+    fn from_mask(area: Rect, bits: Vec<u8>) -> Shape {
+        let edges = border(&bits, area.w, area.h);
+        Shape { area, bits: Arc::new(bits), outline: Arc::default(), edges: Arc::new(edges) }
+    }
+
+    /// The mask cut down to the smallest rectangle that holds every selected pixel; `None` when nothing is.
+    fn trimmed(area: Rect, bits: Vec<u8>) -> Option<Shape> {
+        let (mut x0, mut y0, mut x1, mut y1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
+        for y in 0..area.h {
+            for x in 0..area.w {
+                if bits[(y * area.w + x) as usize] > 0 {
+                    (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+                }
+            }
+        }
+        if x1 < x0 {
+            return None;
+        }
+        let cut = Rect::new(area.x + x0, area.y + y0, x1 - x0 + 1, y1 - y0 + 1);
+        let mut out = Vec::with_capacity((cut.w * cut.h) as usize);
+        for y in y0..=y1 {
+            out.extend_from_slice(&bits[(y * area.w + x0) as usize..(y * area.w + x1 + 1) as usize]);
+        }
+        Some(Shape::from_mask(cut, out))
+    }
+
+    /// `a` and `b` joined by `mode`: Add keeps what either holds, Subtract takes `b` out of `a`, Intersect keeps
+    /// what both hold (QA-0152).
+    pub fn combine(a: &Shape, b: &Shape, mode: SelMode) -> Option<Shape> {
+        let (x0, y0) = (a.area.x.min(b.area.x), a.area.y.min(b.area.y));
+        let (x1, y1) = ((a.area.x + a.area.w).max(b.area.x + b.area.w), (a.area.y + a.area.h).max(b.area.y + b.area.h));
+        let area = Rect::new(x0, y0, x1 - x0, y1 - y0);
+        let mut bits = Vec::with_capacity((area.w * area.h) as usize);
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let (p, q) = (a.cover(x, y), b.cover(x, y));
+                bits.push(match mode {
+                    SelMode::Replace => q,
+                    SelMode::Add => p.max(q),
+                    SelMode::Subtract => (p as u32 * (255 - q as u32) / 255) as u8,
+                    SelMode::Intersect => p.min(q),
+                });
+            }
+        }
+        Shape::trimmed(area, bits)
+    }
+
+    /// The edge made soft over `radius` pixels, which reach out as far on each side.
+    pub fn feathered(&self, radius: i32, width: i32, height: i32) -> Option<Shape> {
+        let r = radius.max(0);
+        let x0 = (self.area.x - r).max(0);
+        let y0 = (self.area.y - r).max(0);
+        let area = Rect::new(x0, y0, (self.area.x + self.area.w + r).min(width) - x0, (self.area.y + self.area.h + r).min(height) - y0);
+        let (w, h) = (area.w as usize, area.h as usize);
+        let mut a: Vec<f32> = (0..w * h).map(|i| self.cover(area.x + (i % w) as i32, area.y + (i / w) as i32) as f32).collect();
+        // Three box blurs of about a third of the radius each look like a Gaussian.
+        let k = ((r as f32 / 3.0).ceil() as usize).max(1);
+        for _ in 0..3 {
+            a = blur_line(&a, w, h, k, true);
+            a = blur_line(&a, w, h, k, false);
+        }
+        Shape::trimmed(area, a.iter().map(|v| v.round().clamp(0.0, 255.0) as u8).collect())
+    }
+
+    /// The selection grown (`by` > 0) or shrunk (`by` < 0) by that many pixels.
+    pub fn resized(&self, by: i32, width: i32, height: i32) -> Option<Shape> {
+        let n = by.abs();
+        let grow = by > 0;
+        let x0 = if grow { (self.area.x - n).max(0) } else { self.area.x };
+        let y0 = if grow { (self.area.y - n).max(0) } else { self.area.y };
+        let x1 = if grow { (self.area.x + self.area.w + n).min(width) } else { self.area.x + self.area.w };
+        let y1 = if grow { (self.area.y + self.area.h + n).min(height) } else { self.area.y + self.area.h };
+        let area = Rect::new(x0, y0, x1 - x0, y1 - y0);
+        let pick = |a: u8, b: u8| if grow { a.max(b) } else { a.min(b) };
+        // Beyond the shape counts as empty, so shrinking also eats the edge of the picture.
+        let mut cur: Vec<u8> = (0..area.h).flat_map(|y| (0..area.w).map(move |x| (x, y))).map(|(x, y)| self.cover(area.x + x, area.y + y)).collect();
+        for _ in 0..n {
+            let mut next = cur.clone();
+            for y in 0..area.h {
+                for x in 0..area.w {
+                    let mut v = cur[(y * area.w + x) as usize];
+                    for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                        let (nx, ny) = (x + dx, y + dy);
+                        let o = if nx < 0 || ny < 0 || nx >= area.w || ny >= area.h { 0 } else { cur[(ny * area.w + nx) as usize] };
+                        v = pick(v, o);
+                    }
+                    next[(y * area.w + x) as usize] = v;
+                }
+            }
+            cur = next;
+        }
+        Shape::trimmed(area, cur)
+    }
+
+    /// What this selection leaves out, over the whole picture.
+    pub fn inverted(&self, width: i32, height: i32) -> Option<Shape> {
+        let area = Rect::new(0, 0, width, height);
+        let bits = (0..height).flat_map(|y| (0..width).map(move |x| (x, y))).map(|(x, y)| 255 - self.cover(x, y)).collect();
+        Shape::trimmed(area, bits)
     }
 
     /// A shape from rows of filled spans (y, first x, last x), as a flood fill finds them.
@@ -67,10 +179,10 @@ impl Shape {
             return None;
         }
         let area = Rect::new(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
-        let mut bits = vec![false; (area.w * area.h) as usize];
+        let mut bits = vec![0u8; (area.w * area.h) as usize];
         for &(y, a, z) in spans {
             for x in a..=z {
-                bits[((y - y0) * area.w + x - x0) as usize] = true;
+                bits[((y - y0) * area.w + x - x0) as usize] = 255;
             }
         }
         let edges = border(&bits, area.w, area.h);
@@ -84,9 +196,14 @@ pub fn crop(buf: &PixBuf, area: Rect, shape: Option<&Shape>) -> Img {
     if let Some(shape) = shape {
         for y in 0..image.h {
             for x in 0..image.w {
-                if !shape.holds(area.x + x, area.y + y) {
+                let cover = shape.cover(area.x + x, area.y + y);
+                if cover < 255 {
                     let i = ((y * image.w + x) * 4) as usize;
-                    image.d[i..i + 4].fill(0);
+                    if cover == 0 {
+                        image.d[i..i + 4].fill(0);
+                    } else {
+                        image.d[i + 3] = (image.d[i + 3] as u32 * cover as u32 / 255) as u8;
+                    }
                 }
             }
         }
@@ -98,8 +215,14 @@ pub fn clear(buf: &mut PixBuf, area: Rect, shape: Option<&Shape>) {
     let area = area.clip(buf.w, buf.h);
     for y in area.y..area.y + area.h {
         for x in area.x..area.x + area.w {
-            if shape.is_none_or(|s| s.holds(x, y)) {
-                buf.put(x, y, [0; 4]);
+            match shape.map_or(255, |s| s.cover(x, y)) {
+                0 => {}
+                255 => buf.put(x, y, [0; 4]),
+                cover => {
+                    let mut px = buf.get(x, y);
+                    px[3] = (px[3] as u32 * (255 - cover as u32) / 255) as u8;
+                    buf.put(x, y, px);
+                }
             }
         }
     }
@@ -239,8 +362,8 @@ pub fn text(words: &str, size: f32, colour: [u8; 4], smooth: bool) -> Option<Img
 mod tests;
 
 /// The lines between filled and empty cells, joined into runs along each row and column.
-fn border(bits: &[bool], w: i32, h: i32) -> Vec<((f32, f32), (f32, f32))> {
-    let on = |x: i32, y: i32| x >= 0 && y >= 0 && x < w && y < h && bits[(y * w + x) as usize];
+fn border(bits: &[u8], w: i32, h: i32) -> Vec<((f32, f32), (f32, f32))> {
+    let on = |x: i32, y: i32| x >= 0 && y >= 0 && x < w && y < h && bits[(y * w + x) as usize] >= 128;
     let mut out = vec![];
     // Horizontal lines at y (between rows y - 1 and y), then vertical lines at x.
     for y in 0..=h {
@@ -268,6 +391,37 @@ fn border(bits: &[bool], w: i32, h: i32) -> Vec<((f32, f32), (f32, f32))> {
                     run = None;
                 }
                 _ => {}
+            }
+        }
+    }
+    out
+}
+
+/// How a new selection joins the one there is: Shift adds, Alt takes away, both keep the overlap.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum SelMode {
+    #[default]
+    Replace,
+    Add,
+    Subtract,
+    Intersect,
+}
+
+/// A box blur of half-width `k` along rows (`rows`) or columns, edges counting as empty.
+fn blur_line(a: &[f32], w: usize, h: usize, k: usize, rows: bool) -> Vec<f32> {
+    let (len, lines) = if rows { (w, h) } else { (h, w) };
+    let idx = |line: usize, i: usize| if rows { line * w + i } else { i * w + line };
+    let mut out = vec![0.0; a.len()];
+    let span = (2 * k + 1) as f32;
+    for line in 0..lines {
+        let mut sum: f32 = (0..=k.min(len - 1)).map(|i| a[idx(line, i)]).sum();
+        for i in 0..len {
+            out[idx(line, i)] = sum / span;
+            if i + k + 1 < len {
+                sum += a[idx(line, i + k + 1)];
+            }
+            if i >= k {
+                sum -= a[idx(line, i - k)];
             }
         }
     }

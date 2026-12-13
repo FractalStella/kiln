@@ -196,11 +196,19 @@ impl PixBuf {
                 for x in r.x..r.x + r.w {
                     let from = (((y - r.y) * r.w + (x - r.x)) * 4) as usize;
                     let to = ((y * self.w + x) * 4) as usize;
-                    if guard.as_ref().is_some_and(|g| !g.holds(x, y)) {
-                        if self.px[to..to + 4] != old[from..from + 4] {
+                    let cover = guard.as_ref().map_or(255, |g| g.cover(x, y));
+                    if cover < 255 {
+                        let before = self.px[to..to + 4].to_vec();
+                        if cover == 0 {
                             self.px[to..to + 4].copy_from_slice(&old[from..from + 4]);
-                            changed = true;
+                        } else {
+                            // A soft edge lets through part of the change.
+                            for k in 0..4 {
+                                let (o, n) = (old[from + k] as i32, self.px[to + k] as i32);
+                                self.px[to + k] = (o + (n - o) * cover as i32 / 255) as u8;
+                            }
                         }
+                        changed |= self.px[to..to + 4] != before[..];
                     } else if lock && self.px[to + 3] != old[from + 3] {
                         if old[from + 3] == 0 {
                             self.px[to..to + 4].copy_from_slice(&old[from..from + 4]);

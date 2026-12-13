@@ -6,7 +6,7 @@ use crate::theme::BarSlider;
 use eframe::egui;
 
 /// A word and then its control, the control at the right edge.
-fn field(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) {
+pub(super) fn field(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) {
     ui.horizontal(|ui| {
         ui.label(egui::RichText::new(label).color(crate::theme::TEXT_SECONDARY));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), add);
@@ -76,6 +76,8 @@ impl Paint {
             && self.xform.is_none()
             && let Some(d) = doc.as_mut()
         {
+            self.mode_buttons(ui);
+            self.edge_fields(ui);
             field(ui, "Turn", |ui| {
                 ui.add(crate::theme::drag_value(&mut self.turn).range(-180.0..=180.0).suffix("°"));
             });
