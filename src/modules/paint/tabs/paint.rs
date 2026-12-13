@@ -1621,7 +1621,10 @@ impl Tab for Paint {
                             _ => self.layer_panel(ui, d),
                         });
                         let r = egui::Rect::from_min_size(top + DOCK_MOVER_OFFSET, DOCK_MOVER_SIZE);
-                        ui.put(r, |ui: &mut egui::Ui| {
+                        // A child ui, not ui.put: the bar overhangs the dock's top edge, and put would count that overhang in the panel's
+                        // content height, so the resizable dock grew a little every frame.
+                        let mut bar = ui.new_child(egui::UiBuilder::new().max_rect(r));
+                        (|ui: &mut egui::Ui| {
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = crate::theme::SPACE_XS;
                                 let name = ["Colour", "Brushes", "Layers"][k];
@@ -1683,7 +1686,7 @@ impl Tab for Paint {
                                 });
                             })
                             .response
-                        });
+                        })(&mut bar);
                     };
                     if n + 1 == shown.len() {
                         egui::CentralPanel::default().frame(crate::theme::dock()).show(ui, |ui| body(ui));
