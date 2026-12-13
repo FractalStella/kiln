@@ -3,11 +3,11 @@
 
 use super::Paint;
 use crate::gfx::brush::settings::{APPS, Vals, paint_app_index};
-use crate::theme::{self, BarSlider, GROUP_2, GROUP_4, GROUP_5, GROUP_6, GROUP_7};
+use crate::theme::{self, BarSlider, GROUP_2, GROUP_4, GROUP_5};
 use eframe::egui;
 
 /// The header's sample stroke is drawn this much taller than the list's rows.
-const HEADER_H: f32 = 40.0;
+const HEADER_H: f32 = 28.0;
 /// Size of the "Draws like" badges.
 const BADGE: f32 = 22.0;
 /// A brush's size range in pixels.
@@ -57,83 +57,100 @@ impl Paint {
         let flat = self.opts.brush.vals.num("roundness") < 99.9;
         let b = &mut self.opts.brush.vals;
         let id = ui.make_persistent_id("brush_props");
-        if theme_band(ui, id.with("tip"), "Tip", "nib", GROUP_2) {
-            bar(ui, b, "size", "Size", &size_tip, ("scale", GROUP_2), SIZE_RANGE);
-            if !eraser {
-                bar(ui, b, "roundness", "Round", "100 % is a round tip; lower is a flat, calligraphy tip", ("nib", GROUP_2), 5.0..=100.0);
-                if flat {
-                    bar(ui, b, "angle", "Angle", "The flat tip's angle", ("rotate", GROUP_2), -90.0..=90.0);
+        let mut tab: u8 = ui.data_mut(|d| d.get_persisted(id.with("tab"))).unwrap_or(0);
+        let mut tabs = vec![(0u8, "Tip", "Size, shape and edge of the brush"), (1, "Stroke", "Opacity, flow and steadiness")];
+        if !eraser {
+            tabs.push((2, "Paint", "How colours mix, and a brush that carries paint"));
+        }
+        tabs.push((3, "Pen", "What the pen's pressure and tilt change"));
+        if !tabs.iter().any(|t| t.0 == tab) {
+            tab = 0;
+        }
+        theme::segmented(ui, &mut tab, &tabs);
+        ui.data_mut(|d| d.insert_persisted(id.with("tab"), tab));
+        ui.add_space(2.0);
+        match tab {
+            0 => {
+                bar(ui, b, "size", "Size", &size_tip, ("scale", GROUP_2), SIZE_RANGE);
+                if !eraser {
+                    bar(ui, b, "roundness", "Round", "100 % is a round tip; lower is a flat, calligraphy tip", ("nib", GROUP_2), 5.0..=100.0);
+                    if flat {
+                        bar(ui, b, "angle", "Angle", "The flat tip's angle", ("rotate", GROUP_2), -90.0..=90.0);
+                    }
+                }
+                bar(ui, b, "hardness", "Hard", "How crisp the edge is", ("blend", GROUP_2), 0.0..=100.0);
+            }
+            1 => {
+                bar(ui, b, "opacity", "Opacity", "The darkest one stroke can get (number keys)", ("mask", GROUP_5), 1.0..=100.0);
+                bar(ui, b, "flow", "Flow", "How fast colour builds up", ("fog", GROUP_5), 1.0..=100.0);
+                bar(ui, b, "stabilize", "Steady", "Smooths out a shaky hand", ("curve", GROUP_5), 0.0..=95.0);
+            }
+            2 => Self::paint_tab(ui, b),
+            _ => {
+                let mut tilt: bool = ui.data_mut(|d| d.get_persisted(id.with("tilt"))).unwrap_or(false);
+                theme::segmented(ui, &mut tilt, &[(false, "Pressure", "What a harder press changes"), (true, "Tilt", "What leaning the pen changes")]);
+                ui.data_mut(|d| d.insert_persisted(id.with("tilt"), tilt));
+                if tilt {
+                    let ids: &[&str] = match (eraser, flat) {
+                        (true, _) => &["size_dyn", "opacity_dyn"],
+                        (false, false) => &["size_dyn", "opacity_dyn", "flow_dyn", "roundness_dyn"],
+                        (false, true) => &["size_dyn", "opacity_dyn", "flow_dyn", "roundness_dyn", "angle_dyn"],
+                    };
+                    super::pressure_panel::tilt_rows(ui, b, ids);
+                } else if eraser {
+                    super::pressure_panel::rows_for(ui, b, &["size_dyn", "opacity_dyn"]);
+                } else {
+                    super::pressure_panel::rows(ui, b);
                 }
             }
-            bar(ui, b, "hardness", "Hard", "How crisp the edge is", ("blend", GROUP_2), 0.0..=100.0);
-        }
-        if theme_band(ui, id.with("stroke"), "Stroke", "pen", GROUP_5) {
-            bar(ui, b, "opacity", "Opacity", "The darkest one stroke can get (number keys)", ("mask", GROUP_5), 1.0..=100.0);
-            bar(ui, b, "flow", "Flow", "How fast colour builds up", ("fog", GROUP_5), 1.0..=100.0);
-            bar(ui, b, "stabilize", "Steady", "Smooths out a shaky hand", ("curve", GROUP_5), 0.0..=95.0);
-        }
-        if !eraser && theme_band(ui, id.with("paint"), "Colour mixing", "paint", GROUP_4) {
-            let mut mix = b.pick("mixing");
-            let items = [
-                (0, "Digital", "Colours mix like light on a screen"),
-                (1, "Pigment", "Colours mix like paint: yellow over blue gives green"),
-            ];
-            if theme::segmented(ui, &mut mix, &items) {
-                b.set("mixing", mix as f32);
-            }
-        }
-        if !eraser && theme_band(ui, id.with("wet"), "Wet brush", "fog", GROUP_4) {
-            flag(ui, b, "wet_on", "Carry paint", "The brush carries paint: it picks up the colour it passes over and drags it along");
-            if b.on("wet_on") {
-                bar(
-                    ui,
-                    b,
-                    "wet_load",
-                    "Load",
-                    "Paint on the brush at the start; 0 carries only what it picks up, like a finger",
-                    ("paint", GROUP_4),
-                    0.0..=100.0,
-                );
-                bar(
-                    ui,
-                    b,
-                    "wet_drag",
-                    "Drag",
-                    "How long the brush keeps its paint: low picks up the colour under it at once, high drags it far",
-                    ("curve", GROUP_4),
-                    0.0..=100.0,
-                );
-                bar(ui, b, "wet_dilution", "Water", "Thins the paint and mixes it with what is under it", ("fog", GROUP_4), 0.0..=100.0);
-                bar(
-                    ui,
-                    b,
-                    "wet_blur",
-                    "Soften",
-                    "Takes the average colour around the tip, like the Blur brush",
-                    ("blend", GROUP_4),
-                    0.0..=100.0,
-                );
-                flag(ui, b, "wet_clean", "Clean brush", "Every stroke starts with fresh paint; off keeps what the last stroke carried");
-                flag(ui, b, "wet_all", "Sample all layers", "Picks up colour from every visible layer, not only this one");
-                flag(ui, b, "wet_dry", "Dry brush", "As the paint runs low the stroke breaks up on the grain and gets thinner");
-            }
-        }
-        if theme_band(ui, id.with("pressure"), "Pen pressure", "pencil", GROUP_6) {
-            if eraser {
-                super::pressure_panel::rows_for(ui, b, &["size_dyn", "opacity_dyn"]);
-            } else {
-                super::pressure_panel::rows(ui, b);
-            }
-        }
-        if theme_band(ui, id.with("tilt"), "Pen tilt", "tilt", GROUP_7) {
-            let ids: &[&str] = match (eraser, flat) {
-                (true, _) => &["size_dyn", "opacity_dyn"],
-                (false, false) => &["size_dyn", "opacity_dyn", "flow_dyn", "roundness_dyn"],
-                (false, true) => &["size_dyn", "opacity_dyn", "flow_dyn", "roundness_dyn", "angle_dyn"],
-            };
-            super::pressure_panel::tilt_rows(ui, b, ids);
         }
         reset
+    }
+
+    /// Colour mixing and the wet brush's settings.
+    fn paint_tab(ui: &mut egui::Ui, b: &mut Vals) {
+        let mut mix = b.pick("mixing");
+        let items = [
+            (0, "Digital", "Colours mix like light on a screen"),
+            (1, "Pigment", "Colours mix like paint: yellow over blue gives green"),
+        ];
+        if theme::segmented(ui, &mut mix, &items) {
+            b.set("mixing", mix as f32);
+        }
+        flag(ui, b, "wet_on", "Carry paint", "The brush carries paint: it picks up the colour it passes over and drags it along");
+        if b.on("wet_on") {
+            bar(
+                ui,
+                b,
+                "wet_load",
+                "Load",
+                "Paint on the brush at the start; 0 carries only what it picks up, like a finger",
+                ("paint", GROUP_4),
+                0.0..=100.0,
+            );
+            bar(
+                ui,
+                b,
+                "wet_drag",
+                "Drag",
+                "How long the brush keeps its paint: low picks up the colour under it at once, high drags it far",
+                ("curve", GROUP_4),
+                0.0..=100.0,
+            );
+            bar(ui, b, "wet_dilution", "Water", "Thins the paint and mixes it with what is under it", ("fog", GROUP_4), 0.0..=100.0);
+            bar(
+                ui,
+                b,
+                "wet_blur",
+                "Soften",
+                "Takes the average colour around the tip, like the Blur brush",
+                ("blend", GROUP_4),
+                0.0..=100.0,
+            );
+            flag(ui, b, "wet_clean", "Clean brush", "Every stroke starts with fresh paint; off keeps what the last stroke carried");
+            flag(ui, b, "wet_all", "Sample all layers", "Picks up colour from every visible layer, not only this one");
+            flag(ui, b, "wet_dry", "Dry brush", "As the paint runs low the stroke breaks up on the grain and gets thinner");
+        }
     }
 
     /// Sample stroke with the name under it, the settings window, Reset and "Draws like". True when Reset was pressed.
@@ -187,9 +204,4 @@ fn flag(ui: &mut egui::Ui, v: &mut Vals, id: &str, label: &str, tip: &str) {
     if theme::chip_toggle(ui, &mut on, label).on_hover_text(tip).changed() {
         v.set(id, on as u8 as f32);
     }
-}
-
-/// A folded group's band: its icon and title in the group's colour. True while open.
-fn theme_band(ui: &mut egui::Ui, id: egui::Id, title: &str, icon: &str, colour: egui::Color32) -> bool {
-    crate::forge_ui::fold_band(ui, id, title, icon, colour, "group")
 }
