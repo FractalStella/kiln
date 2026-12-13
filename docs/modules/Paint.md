@@ -60,4 +60,4 @@ Dock columns are 256 to 420 px wide and a stacked dock is at least 150 px tall (
 - Colour docks start 260 px tall and Brushes 180 px, so Layers gets room at 1366x768 (`DOCK_START_H_*`).
 - Tool panel: Mirror X/Y and Wrap show only for painting tools; Pen force only for pressure tools. Layer colour shows for every tool (it is the layer's state).
 - Fix 7 (one copy per control, Fractal's picks 2026-12-13): the wheel shape stays in the Colour dock body (not its menu); More has no New or Import (top bar and tab strip + keep New, top bar and empty screen keep Import); the canvas picker has no New card; the numeric Turn, Wide, Tall fields and Transform button are gone from the tool panel, the Ctrl+T box with its handles does the transform (`transform_selection` removed).
-- Not done: the canvas picker still has an Import card, which was not in the agreed list.
+- The canvas picker has no New or Import card any more; it lists canvases only (Import stays in the top bar and on the start screen).
