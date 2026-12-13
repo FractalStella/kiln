@@ -42,6 +42,7 @@ pub(crate) mod new_texture;
 mod ops;
 mod pressure_panel;
 mod references;
+mod sel_bar;
 mod side_panels;
 mod soft;
 mod tip_cursor;
@@ -307,6 +308,14 @@ pub struct Paint {
     drag: Option<Drag>,
     sel: Option<Rect>,
     shape: Option<lasso::Shape>,
+    /// How a new selection joins the one there is (the buttons of the selection tools; Shift and Alt override it).
+    sel_mode: lasso::SelMode,
+    /// The mode of the selection being drawn, and the selection it joins when the pen lifts.
+    cur_mode: lasso::SelMode,
+    sel_base: Option<(Rect, Option<lasso::Shape>)>,
+    /// Pixels for Feather, and for Grow and Shrink, in the selection bar.
+    feather: i32,
+    resize_by: i32,
     /// The lifted selection that stays floating between drags (see float.rs).
     float: Option<Float>,
     /// The free transform box that is up, if any (transform.rs).
@@ -639,6 +648,11 @@ impl Paint {
             drag: None,
             sel: None,
             shape: None,
+            sel_mode: lasso::SelMode::Replace,
+            cur_mode: lasso::SelMode::Replace,
+            sel_base: None,
+            feather: 8,
+            resize_by: 4,
             float: None,
             xform: None,
             outline: vec![],
@@ -942,7 +956,9 @@ impl Paint {
         o
     }
     fn begin_draw(&mut self, doc: &mut Doc, x: i32, y: i32, button: u8, alt: bool, ctrl: bool) {
-        if alt || self.tool == Tool::Pick {
+        let selecting = matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand);
+        // On the selection tools Alt takes away from the selection, as in other painting apps; elsewhere it picks a colour.
+        if (alt && !selecting) || self.tool == Tool::Pick {
             self.pick_at(doc, x, y, button);
             self.drag = Some(Drag::Pick(button));
             if let Some(s) = &mut self.spring {
@@ -959,6 +975,16 @@ impl Paint {
         }
         let (a, o) = if button == 2 { (self.paint_colour(2), self.paint_colour(1)) } else { (self.paint_colour(1), self.paint_colour(2)) };
         let tool = self.tool;
+        self.cur_mode = match (selecting, self.shift_held, alt) {
+            (false, ..) => lasso::SelMode::Replace,
+            (_, true, true) => lasso::SelMode::Intersect,
+            (_, true, false) => lasso::SelMode::Add,
+            (_, false, true) => lasso::SelMode::Subtract,
+            _ => self.sel_mode,
+        };
+        self.sel_base = (self.cur_mode != lasso::SelMode::Replace && tool != Tool::Wand)
+            .then(|| self.sel.map(|r| (r, self.active_shape())))
+            .flatten();
         if !matches!(tool, Tool::Select | Tool::Lasso | Tool::Move) {
             self.float = None;
         }
@@ -978,10 +1004,12 @@ impl Paint {
             match tool {
                 // Inside a selection the lasso carries it like the rectangle does; anywhere else it starts a new one.
                 Tool::Lasso => {
-                    if self.inside_selection(x, y) {
+                    if self.inside_selection(x, y) && self.cur_mode == lasso::SelMode::Replace {
                         d.mv = Some(self.carry(doc, ctrl));
                     } else {
-                        self.deselect();
+                        if self.cur_mode == lasso::SelMode::Replace {
+                            self.deselect();
+                        }
                         self.outline = vec![at];
                     }
                 }
@@ -992,10 +1020,11 @@ impl Paint {
                     None => self.status = "Type some words in the options first".into(),
                 },
                 Tool::Select => {
-                    if self.inside_selection(x, y) {
+                    if self.inside_selection(x, y) && self.cur_mode == lasso::SelMode::Replace {
                         d.mv = Some(self.carry(doc, ctrl));
                     } else {
                         self.sel = None;
+                        self.shape = None;
                         d.new_sel = true;
                     }
                 }
@@ -1005,7 +1034,13 @@ impl Paint {
                 Tool::Move => d.mv = Some(self.carry(doc, ctrl)),
                 Tool::Wand => {
                     let spans = ops::flood_spans(&doc.buf.px, doc.buf.w, doc.buf.h, x, y, eo.tol, None);
-                    self.shape = lasso::Shape::from_spans(&spans);
+                    let new = lasso::Shape::from_spans(&spans);
+                    let base = if self.cur_mode == lasso::SelMode::Replace { None } else { self.base_shape() };
+                    self.shape = match (base, new) {
+                        (Some(b), Some(n)) => lasso::Shape::combine(&b, &n, self.cur_mode),
+                        (Some(b), None) => Some(b),
+                        (None, n) => n,
+                    };
                     self.sel = self.shape.as_ref().map(|s| s.area);
                 }
                 t if self.is_soft(t) => {
@@ -1182,6 +1217,24 @@ impl Paint {
                 if d.tool == Tool::Select && d.new_sel && self.sel.is_some_and(|s| s.w * s.h <= 1) {
                     self.sel = None;
                 }
+                if let Some((rect, shape)) = self.sel_base.take()
+                    && matches!(d.tool, Tool::Select | Tool::Lasso)
+                    && d.mv.is_none()
+                {
+                    let new = if d.tool == Tool::Select { self.sel.and_then(lasso::Shape::from_rect) } else { self.shape.clone() };
+                    let base = shape.clone().or_else(|| lasso::Shape::from_rect(rect));
+                    match (base, new) {
+                        (Some(b), Some(n)) => {
+                            self.shape = lasso::Shape::combine(&b, &n, self.cur_mode);
+                            self.sel = self.shape.as_ref().map(|s| s.area);
+                        }
+                        // A click or a tiny loop leaves the selection as it was.
+                        _ => {
+                            self.shape = shape;
+                            self.sel = Some(rect);
+                        }
+                    }
+                }
                 if doc.buf.end() {
                     doc.stack.wrote();
                     Self::mark_changed(doc);
@@ -1318,6 +1371,10 @@ impl Paint {
             self.fit_pending = true;
         }
         Self::mark_changed(doc);
+    }
+    /// The selection as a shape, a plain rectangle included.
+    fn base_shape(&self) -> Option<lasso::Shape> {
+        self.active_shape().or_else(|| self.sel.and_then(lasso::Shape::from_rect))
     }
     fn active_shape(&self) -> Option<lasso::Shape> {
         self.shape.clone().filter(|shape| Some(shape.area) == self.sel)
@@ -1632,6 +1689,7 @@ impl Tab for Paint {
         self.references_ui(&ctx);
         self.float_card(&ctx, cx, &mut doc);
         self.xform_bar(&ctx, &mut doc);
+        self.sel_bar(&ctx, &mut doc);
         self.brush_popup(&ctx);
         self.dialogs(&ctx, cx, &mut doc);
         if let Some(d) = doc {

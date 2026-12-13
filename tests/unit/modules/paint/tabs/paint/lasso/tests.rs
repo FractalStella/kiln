@@ -66,3 +66,36 @@ fn transparent_text_cuts_its_words_out() {
     assert!(cleared > 20, "the letters are see-through: {cleared}");
     assert_eq!(buf.get(63, 63), [200, 10, 10, 255], "away from the words nothing changes");
 }
+
+fn square(x: i32, y: i32, n: i32) -> Shape {
+    Shape::from_rect(Rect::new(x, y, n, n)).unwrap()
+}
+
+#[test]
+fn selections_add_subtract_and_overlap() {
+    let (a, b) = (square(0, 0, 10), square(5, 5, 10));
+    let added = Shape::combine(&a, &b, SelMode::Add).unwrap();
+    assert!(added.holds(1, 1) && added.holds(12, 12) && !added.holds(12, 1));
+    let cut = Shape::combine(&a, &b, SelMode::Subtract).unwrap();
+    assert!(cut.holds(1, 1) && !cut.holds(6, 6));
+    let both = Shape::combine(&a, &b, SelMode::Intersect).unwrap();
+    assert_eq!((both.area.x, both.area.w), (5, 5));
+    assert!(Shape::combine(&a, &a, SelMode::Subtract).is_none());
+}
+
+#[test]
+fn feathering_softens_the_edge() {
+    let soft = square(10, 10, 20).feathered(6, 64, 64).unwrap();
+    let (inside, edge, outside) = (soft.cover(20, 20), soft.cover(10, 20), soft.cover(8, 20));
+    assert!(inside > 240 && edge > 20 && edge < inside && outside < edge, "{inside} {edge} {outside}");
+}
+
+#[test]
+fn grow_shrink_and_invert() {
+    let s = square(10, 10, 10);
+    assert_eq!(s.resized(2, 64, 64).unwrap().area, Rect::new(8, 8, 14, 14));
+    assert_eq!(s.resized(-2, 64, 64).unwrap().area, Rect::new(12, 12, 6, 6));
+    assert!(s.resized(-6, 64, 64).is_none());
+    let inv = s.inverted(64, 64).unwrap();
+    assert!(inv.holds(0, 0) && !inv.holds(15, 15));
+}
