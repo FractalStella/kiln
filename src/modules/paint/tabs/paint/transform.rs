@@ -132,6 +132,11 @@ impl Paint {
         if self.refuse_folder(doc) {
             return;
         }
+        let layer = &doc.stack.list[doc.stack.active];
+        if layer.lock_pixels || layer.lock_pos {
+            self.status = "This layer is locked: unlock it in the Layers panel to transform it".into();
+            return;
+        }
         if self.sel.is_none() {
             let Some(drawn) = doc.buf.drawn_area() else {
                 crate::modules::notify(crate::modules::Level::Info, "Nothing to transform: draw on this layer or select an area first");

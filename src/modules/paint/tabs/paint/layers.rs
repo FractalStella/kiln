@@ -5,7 +5,31 @@ mod undo;
 pub use folders::Place;
 use undo::Step;
 
-pub const MODES: [&str; 7] = ["Normal", "Multiply", "Screen", "Overlay", "Add", "Darken", "Lighten"];
+/// Layer blend modes. The first seven were saved before the rest; new ones go at the end so old saves keep their modes.
+pub const MODES: [&str; 22] = [
+    "Normal",
+    "Multiply",
+    "Screen",
+    "Overlay",
+    "Add",
+    "Darken",
+    "Lighten",
+    "Colour dodge",
+    "Colour burn",
+    "Linear burn",
+    "Soft light",
+    "Hard light",
+    "Vivid light",
+    "Linear light",
+    "Difference",
+    "Exclusion",
+    "Subtract",
+    "Divide",
+    "Hue",
+    "Saturation",
+    "Colour",
+    "Luminosity",
+];
 
 pub struct Layer {
     pub uid: u32,
@@ -15,6 +39,12 @@ pub struct Layer {
     pub mode: u8,
     pub clipped: bool,
     pub keep_alpha: bool,
+    /// Lock pixels: no paint tool or fill changes this layer (the picker and selections still work).
+    pub lock_pixels: bool,
+    /// Lock position: Move and the transform leave this layer where it is.
+    pub lock_pos: bool,
+    /// The reference layer: Fill and the magic wand find their regions on it instead of the current layer.
+    pub reference: bool,
     /// Layer colour (QA-0081, as in Clip Studio): while on, the layer shows in `tint`, dark parts in the colour and
     /// light parts fading to white, without changing its pixels. Merging down bakes it in, as it is seen.
     pub tint_on: bool,
@@ -52,6 +82,9 @@ impl Layer {
             mode: 0,
             clipped: false,
             keep_alpha: false,
+            lock_pixels: false,
+            lock_pos: false,
+            reference: false,
             tint_on: false,
             tint: default_tint(),
             folder: false,
@@ -105,21 +138,103 @@ impl Default for Stack {
     }
 }
 
-fn blend(mode: u8, under: f32, top: f32) -> f32 {
+/// One channel of a separable blend mode: `under` is what is below, `top` the layer.
+fn separable(mode: u8, under: f32, top: f32) -> f32 {
+    let overlay = |b: f32, s: f32| if b < 0.5 { 2.0 * b * s } else { 1.0 - 2.0 * (1.0 - b) * (1.0 - s) };
     match mode {
         1 => under * top,
         2 => 1.0 - (1.0 - under) * (1.0 - top),
-        3 => {
-            if under < 0.5 {
-                2.0 * under * top
-            } else {
-                1.0 - 2.0 * (1.0 - under) * (1.0 - top)
-            }
-        }
+        3 => overlay(under, top),
         4 => (under + top).min(1.0),
         5 => under.min(top),
         6 => under.max(top),
+        7 => {
+            if under <= 0.0 {
+                0.0
+            } else if top >= 1.0 {
+                1.0
+            } else {
+                (under / (1.0 - top)).min(1.0)
+            }
+        }
+        8 => {
+            if under >= 1.0 {
+                1.0
+            } else if top <= 0.0 {
+                0.0
+            } else {
+                1.0 - ((1.0 - under) / top).min(1.0)
+            }
+        }
+        9 => (under + top - 1.0).max(0.0),
+        10 => {
+            if top <= 0.5 {
+                under - (1.0 - 2.0 * top) * under * (1.0 - under)
+            } else {
+                let d = if under <= 0.25 { ((16.0 * under - 12.0) * under + 4.0) * under } else { under.sqrt() };
+                under + (2.0 * top - 1.0) * (d - under)
+            }
+        }
+        11 => overlay(top, under),
+        12 => {
+            if top <= 0.5 {
+                separable(8, under, 2.0 * top)
+            } else {
+                separable(7, under, 2.0 * (top - 0.5))
+            }
+        }
+        13 => (under + 2.0 * top - 1.0).clamp(0.0, 1.0),
+        14 => (under - top).abs(),
+        15 => under + top - 2.0 * under * top,
+        16 => (under - top).max(0.0),
+        17 => {
+            if top <= 0.0 {
+                1.0
+            } else {
+                (under / top).min(1.0)
+            }
+        }
         _ => top,
+    }
+}
+
+fn lum(c: [f32; 3]) -> f32 {
+    0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]
+}
+fn sat(c: [f32; 3]) -> f32 {
+    c.iter().cloned().fold(f32::MIN, f32::max) - c.iter().cloned().fold(f32::MAX, f32::min)
+}
+/// Pulls an out-of-range colour back into 0..1 around its luminosity (the W3C compositing formulas).
+fn clip_colour(c: [f32; 3]) -> [f32; 3] {
+    let l = lum(c);
+    let n = c.iter().cloned().fold(f32::MAX, f32::min);
+    let x = c.iter().cloned().fold(f32::MIN, f32::max);
+    let mut o = c;
+    if n < 0.0 && l - n > 0.0 {
+        o = o.map(|v| l + (v - l) * l / (l - n));
+    }
+    if x > 1.0 && x - l > 0.0 {
+        o = o.map(|v| l + (v - l) * (1.0 - l) / (x - l));
+    }
+    o
+}
+fn set_lum(c: [f32; 3], l: f32) -> [f32; 3] {
+    let d = l - lum(c);
+    clip_colour(c.map(|v| v + d))
+}
+fn set_sat(c: [f32; 3], s: f32) -> [f32; 3] {
+    let (mx, mn) = (c.iter().cloned().fold(f32::MIN, f32::max), c.iter().cloned().fold(f32::MAX, f32::min));
+    if mx > mn { c.map(|v| (v - mn) * s / (mx - mn)) } else { [0.0; 3] }
+}
+
+/// The colour a layer `top` makes over `under` (both 0..1 RGB) in `mode`, before it is mixed by alpha.
+fn blend_rgb(mode: u8, under: [f32; 3], top: [f32; 3]) -> [f32; 3] {
+    match mode {
+        18 => set_lum(set_sat(top, sat(under)), lum(under)),
+        19 => set_lum(set_sat(under, sat(top)), lum(under)),
+        20 => set_lum(top, lum(under)),
+        21 => set_lum(under, lum(top)),
+        _ => std::array::from_fn(|k| separable(mode, under[k], top[k])),
     }
 }
 pub fn mix(under: [u8; 4], top: [u8; 4], opacity: f32, mode: u8) -> [u8; 4] {
@@ -129,15 +244,22 @@ pub fn mix(under: [u8; 4], top: [u8; 4], opacity: f32, mode: u8) -> [u8; 4] {
     }
     let da = under[3] as f32 / 255.0;
     let out = sa + da * (1.0 - sa);
+    let u: [f32; 3] = std::array::from_fn(|k| under[k] as f32 / 255.0);
+    let t: [f32; 3] = std::array::from_fn(|k| top[k] as f32 / 255.0);
+    let b = blend_rgb(mode, u, t);
     let c: [u8; 3] = std::array::from_fn(|k| {
-        let (u, t) = (under[k] as f32 / 255.0, top[k] as f32 / 255.0);
-        let seen = (1.0 - da) * t + da * blend(mode, u, t);
-        (((seen * sa + u * da * (1.0 - sa)) / out) * 255.0).round().clamp(0.0, 255.0) as u8
+        let seen = (1.0 - da) * t[k] + da * b[k];
+        (((seen * sa + u[k] * da * (1.0 - sa)) / out) * 255.0).round().clamp(0.0, 255.0) as u8
     });
     [c[0], c[1], c[2], (out * 255.0).round() as u8]
 }
 
 impl Stack {
+    /// The picture of the reference layer (Fill and the wand search it), when one is set and is not the current layer.
+    pub fn reference_px(&self, live: &PixBuf) -> Option<Vec<u8>> {
+        let k = self.list.iter().position(|l| l.reference && !l.folder)?;
+        (k != self.active).then(|| self.pixels(k, live).px.clone())
+    }
     pub fn simple(&self) -> bool {
         self.list.len() == 1 && self.list[0].is_plain()
     }
@@ -201,7 +323,18 @@ impl Stack {
         use std::hash::Hash;
         (self.active, self.list.len(), live.w, live.h).hash(h);
         for (k, l) in self.list.iter().enumerate() {
-            (l.uid, &l.name, l.shown, l.opacity.to_bits(), l.mode, l.clipped, l.keep_alpha, self.pixels(k, live).version).hash(h);
+            (
+                l.uid,
+                &l.name,
+                l.shown,
+                l.opacity.to_bits(),
+                l.mode,
+                l.clipped,
+                l.keep_alpha,
+                (l.lock_pixels, l.lock_pos, l.reference),
+                self.pixels(k, live).version,
+            )
+                .hash(h);
             (l.tint_on, l.tint, l.folder, l.parent, l.open).hash(h);
         }
     }
@@ -499,7 +632,7 @@ impl Stack {
         if self.simple() {
             return None;
         }
-        let meta = serde_json::json!({ "active": self.active, "layers": self.list.iter().map(|l| serde_json::json!({ "name": l.name, "shown": l.shown, "opacity": l.opacity, "mode": l.mode, "clipped": l.clipped, "keep_alpha": l.keep_alpha, "tint_on": l.tint_on, "tint": l.tint, "folder": l.folder, "parent": self.index_of(l.parent), "open": l.open })).collect::<Vec<_>>() });
+        let meta = serde_json::json!({ "active": self.active, "layers": self.list.iter().map(|l| serde_json::json!({ "name": l.name, "shown": l.shown, "opacity": l.opacity, "mode": l.mode, "clipped": l.clipped, "keep_alpha": l.keep_alpha, "lock_pixels": l.lock_pixels, "lock_pos": l.lock_pos, "reference": l.reference, "tint_on": l.tint_on, "tint": l.tint, "folder": l.folder, "parent": self.index_of(l.parent), "open": l.open })).collect::<Vec<_>>() });
         let pictures = (0..self.list.len())
             .map(|k| {
                 let b = self.pixels(k, live);
@@ -537,6 +670,9 @@ impl Stack {
             l.mode = m["mode"].as_u64().unwrap_or(0) as u8;
             l.clipped = m["clipped"].as_bool().unwrap_or(false);
             l.keep_alpha = m["keep_alpha"].as_bool().unwrap_or(false);
+            l.lock_pixels = m["lock_pixels"].as_bool().unwrap_or(false);
+            l.lock_pos = m["lock_pos"].as_bool().unwrap_or(false);
+            l.reference = m["reference"].as_bool().unwrap_or(false);
             l.tint_on = m["tint_on"].as_bool().unwrap_or(false);
             if let Ok(t) = serde_json::from_value::<[u8; 3]>(m["tint"].clone()) {
                 l.tint = t;
@@ -548,6 +684,14 @@ impl Stack {
             l.buf = Some(PixBuf::new(w, h, px));
             stack.list.push(l);
             let _ = k;
+        }
+        // One reference layer at a time: a hand-edited file with more keeps only the first.
+        let mut kept = false;
+        for l in stack.list.iter_mut() {
+            if l.reference && kept {
+                l.reference = false;
+            }
+            kept |= l.reference;
         }
         stack.tidy();
         let active = (meta["active"].as_u64().unwrap_or(0) as usize).min(stack.list.len() - 1);

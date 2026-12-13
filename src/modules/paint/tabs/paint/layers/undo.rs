@@ -12,6 +12,9 @@ pub(super) struct Meta {
     mode: u8,
     clipped: bool,
     keep_alpha: bool,
+    lock_pixels: bool,
+    lock_pos: bool,
+    reference: bool,
     tint_on: bool,
     tint: [u8; 3],
     folder: bool,
@@ -28,6 +31,9 @@ impl Meta {
             mode: l.mode,
             clipped: l.clipped,
             keep_alpha: l.keep_alpha,
+            lock_pixels: l.lock_pixels,
+            lock_pos: l.lock_pos,
+            reference: l.reference,
             tint_on: l.tint_on,
             tint: l.tint,
             folder: l.folder,
@@ -41,6 +47,9 @@ impl Meta {
         l.mode = self.mode;
         l.clipped = self.clipped;
         l.keep_alpha = self.keep_alpha;
+        l.lock_pixels = self.lock_pixels;
+        l.lock_pos = self.lock_pos;
+        l.reference = self.reference;
         l.tint_on = self.tint_on;
         l.tint = self.tint;
         l.folder = self.folder;

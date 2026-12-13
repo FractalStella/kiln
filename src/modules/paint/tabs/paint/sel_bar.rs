@@ -119,7 +119,7 @@ impl Paint {
 
     /// Paints the selection with the main colour; a soft edge paints less towards its outside.
     pub(super) fn fill_selection(&mut self, doc: &mut Doc) {
-        if self.refuse_folder(doc) {
+        if self.refuse_folder(doc) || self.refuse_locked(doc) {
             return;
         }
         let Some(area) = self.sel.map(|s| s.clip(doc.buf.w, doc.buf.h)).filter(|s| !s.is_empty()) else { return };
