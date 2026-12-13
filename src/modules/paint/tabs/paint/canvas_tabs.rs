@@ -73,13 +73,14 @@ impl Paint {
                         if sel { crate::theme::TEXT } else { crate::theme::TEXT_SECONDARY },
                     );
                     let nw = ng.size().x.min(TAB_MAX_NAME);
-                    let (r, resp) = ui.allocate_exact_size(vec2(nw + 26.0 + CLOSE + 14.0, TAB_H), Sense::click());
+                    let tab_w = nw + 26.0 + if single { 4.0 } else { CLOSE + 14.0 };
+                    let (r, resp) = ui.allocate_exact_size(vec2(tab_w, TAB_H), Sense::click());
                     let close_r = egui::Rect::from_center_size(pos2(r.right() - CLOSE / 2.0 - 6.0, r.center().y), vec2(CLOSE, CLOSE));
                     let close_resp = (!single).then(|| ui.interact(close_r, egui::Id::unique(("paint_tab_close", id)), Sense::click()));
                     let p = ui.painter();
                     let fill = if sel {
                         crate::theme::SURFACE_SELECTED
-                    } else if resp.hovered() {
+                    } else if ui.rect_contains_pointer(r) {
                         crate::theme::SURFACE_RAISED
                     } else {
                         egui::Color32::TRANSPARENT
@@ -104,7 +105,7 @@ impl Paint {
                     );
                     if let Some(c) = &close_resp {
                         if c.hovered() {
-                            p.rect_filled(close_r, 4.0, crate::theme::SURFACE_RAISED);
+                            p.rect_filled(close_r, 4.0, crate::theme::SURFACE_SELECTED);
                         }
                         crate::theme::glyph(
                             p,
