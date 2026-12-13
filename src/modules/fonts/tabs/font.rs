@@ -1977,7 +1977,7 @@ impl FontTab {
                 i.pointer.latest_pos(),
             )
         });
-        for e in crate::platform::tablet::merged(&ctx.input(|i| i.events.clone())) {
+        for e in crate::platform::tablet::merged(ctx.viewport_id(), &ctx.input(|i| i.events.clone())) {
             if let egui::Event::Touch { phase, force, .. } = e {
                 self.pressure = crate::modules::pen_force(self.pressure, phase, force);
             }

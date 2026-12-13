@@ -176,9 +176,10 @@ impl Brushes {
         let size = vec2(wide.min(CW as f32 * 1.5), wide.min(CW as f32 * 1.5) * CH as f32 / CW as f32);
         let (r, resp) = ui.allocate_exact_size(size, egui::Sense::drag());
         let held: Option<f32> = self.pad.pen;
+        let vp = ui.ctx().viewport_id();
         let (force, down) = ui.input(|i| {
             (
-                crate::platform::tablet::merged(&i.events).iter().fold(held, |held, e| {
+                crate::platform::tablet::merged(vp, &i.events).iter().fold(held, |held, e| {
                     if let egui::Event::Touch { phase, force, .. } = e { crate::modules::pen_force(held, *phase, *force) } else { held }
                 }),
                 i.pointer.any_down(),

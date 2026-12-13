@@ -164,14 +164,14 @@ impl BuildTab {
             }
         }
         ctx.input(|i| {
-            for e in &crate::platform::tablet::merged(&i.events) {
+            for e in &crate::platform::tablet::merged(ctx.viewport_id(), &i.events) {
                 if let egui::Event::Touch { phase, force, .. } = e {
                     self.sculpt.pen = crate::modules::pen_force(self.sculpt.pen, *phase, *force);
                 }
             }
         });
         if ctx.input(|i| i.pointer.button_released(PointerButton::Primary))
-            && !ctx.input(|i| crate::platform::tablet::merged(&i.events).iter().any(|e| matches!(e, egui::Event::Touch { .. })))
+            && !ctx.input(|i| crate::platform::tablet::merged(ctx.viewport_id(), &i.events).iter().any(|e| matches!(e, egui::Event::Touch { .. })))
         {
             self.sculpt.pen = None;
         }
