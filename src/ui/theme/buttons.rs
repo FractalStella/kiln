@@ -74,6 +74,11 @@ pub fn btn_icon(ui: &mut egui::Ui, id: &str, tint: Color32, text: &str) -> egui:
     btn_drawn(ui, id, tint, text, keys, 0.0)
 }
 
+/// `btn_icon` at least `min_width` wide, so a row of buttons shares the width evenly.
+pub fn btn_icon_wide(ui: &mut egui::Ui, id: &str, tint: Color32, text: &str, min_width: f32) -> egui::Response {
+    btn_drawn(ui, id, tint, text, "", min_width)
+}
+
 fn btn_drawn(ui: &mut egui::Ui, id: &str, tint: Color32, text: &str, keys: &str, min_width: f32) -> egui::Response {
     let shown: &str = if id == "plus" { text.trim_start_matches('+').trim_start() } else { text };
     let pad = ui.spacing().button_padding;
