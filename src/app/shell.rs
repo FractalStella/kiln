@@ -584,6 +584,17 @@ impl eframe::App for Shell {
         if crate::dev_env("KILN_DEBUG").is_ok() {
             eprintln!("hook ready={} f={}", self.ready, self.input_frame);
         }
+        // KILN_KEYLOG=1 prints every key and modifier event as egui gets it, to find out why a key combination does
+        // nothing on a desktop (QA-0156, Wayland): run Kiln from a terminal and press the keys.
+        if std::env::var_os("KILN_KEYLOG").is_some() {
+            for e in &raw.events {
+                if let egui::Event::Key { key, physical_key, pressed, repeat, modifiers } = e {
+                    eprintln!("key {key:?} physical {physical_key:?} pressed {pressed} repeat {repeat} {modifiers:?}");
+                } else if let egui::Event::ModifiersChanged(m) = e {
+                    eprintln!("modifiers {m:?}");
+                }
+            }
+        }
         if let Some(pen) = &mut self.pen {
             pen.feed(ctx, raw);
         }
