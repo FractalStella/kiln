@@ -604,6 +604,7 @@ impl eframe::App for Shell {
             self.release_keys = true;
             ctx.request_repaint();
         }
+        crate::platform::tablet::absorb(raw);
     }
     fn on_exit(&mut self) {
         crate::auto_export::wait();

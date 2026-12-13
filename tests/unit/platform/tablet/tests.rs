@@ -98,3 +98,39 @@ fn x11_tilt_ranges_become_degrees() {
     assert_eq!(x11_degrees(9000.0, -9000.0, 9000.0), 64.0);
     assert_eq!(x11_degrees(5.0, 0.0, 0.0), 0.0);
 }
+
+fn touch_event(device: u64, phase: TouchPhase, force: Option<f32>) -> Event {
+    Event::Touch { device_id: egui::TouchDeviceId(device), id: egui::TouchId(0), phase, pos: egui::pos2(1.0, 2.0), force }
+}
+
+#[test]
+fn a_pens_touches_never_reach_egui_but_come_back_in_order() {
+    let mut raw = egui::RawInput::default();
+    raw.events = vec![Event::PointerMoved(egui::pos2(0.0, 0.0)), touch_event(0x5e11, TouchPhase::Move, Some(0.5)), Event::PointerMoved(egui::pos2(1.0, 1.0))];
+    absorb(&mut raw);
+    assert!(raw.events.iter().all(|e| !matches!(e, Event::Touch { .. })));
+    let back = merged(&raw.events);
+    assert_eq!(touch(&back), vec![(TouchPhase::Move, Some(0.5))]);
+    assert!(matches!(back[1], Event::Touch { .. }));
+    assert_eq!(back.len(), 3);
+}
+
+#[test]
+fn a_pens_lift_without_force_is_still_the_pens_and_fingers_pass() {
+    let mut raw = egui::RawInput::default();
+    raw.events = vec![touch_event(0x5e12, TouchPhase::Move, Some(0.2)), touch_event(0x5e12, TouchPhase::End, None), touch_event(0x5e13, TouchPhase::Start, None)];
+    absorb(&mut raw);
+    assert_eq!(touch(&raw.events), vec![(TouchPhase::Start, None)]);
+    assert_eq!(touch(&merged(&[])), vec![(TouchPhase::Move, Some(0.2)), (TouchPhase::End, None)]);
+}
+
+#[test]
+fn each_tool_keeps_its_own_pen_state() {
+    let mut tip = PenState::default();
+    let mut eraser = PenState::default();
+    let m = Default::default();
+    pen_events(&mut tip, &frame(Some((5.0, 5.0)), Some(0.9), Some(true)), 1.0, m);
+    let hover = pen_events(&mut eraser, &frame(Some((50.0, 50.0)), None, None), 1.0, m);
+    assert_eq!(hover, vec![Event::PointerMoved(egui::pos2(50.0, 50.0))]);
+    assert_eq!(clicks(&pen_events(&mut tip, &frame(None, None, Some(false)), 1.0, m)), vec![(PointerButton::Primary, false)]);
+}
