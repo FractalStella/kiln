@@ -87,6 +87,26 @@ impl Brush {
     pub fn mask(&self, slot: u8) -> Mask {
         resolve(&self.pics[slot as usize], slot)
     }
+    /// The tip's edge as points of the unit square (-1..1 both ways), before the brush's roundness and angle: what a
+    /// cursor draws. Found by walking out from the middle along rays to the farthest painted point.
+    pub fn tip_outline(&self) -> Vec<(f32, f32)> {
+        let tip = self.tip_picture();
+        let rays = 48;
+        (0..rays)
+            .map(|i| {
+                let a = i as f32 / rays as f32 * std::f32::consts::TAU;
+                let (sin, cos) = a.sin_cos();
+                let reach = (0..=64)
+                    .map(|k| k as f32 / 64.0)
+                    .filter(|&t| {
+                        let (x, y) = (cos * t, sin * t);
+                        x.abs() <= 1.0 && y.abs() <= 1.0 && tip.sample(x * 0.5 + 0.5, y * 0.5 + 0.5, false) > 0.5
+                    })
+                    .fold(0.0_f32, f32::max);
+                (cos * reach, sin * reach)
+            })
+            .collect()
+    }
     pub fn tip_picture(&self) -> Mask {
         if self.vals.pick("tip_kind") != 1 {
             return self.mask(0);

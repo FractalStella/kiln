@@ -9,6 +9,7 @@ impl Paint {
         }
         let (events, mods) = ctx.input(|i| (i.events.clone(), i.modifiers));
         let mut copied = false;
+        let mut pasted = false;
         let picker_key = crate::ui::keymap::keys(super::actions::TAB, super::actions::tool_action(Tool::Pick)).map(|k| k.logical_key);
         for e in &events {
             match e {
@@ -35,7 +36,10 @@ impl Paint {
                     self.clear_sel(doc);
                     copied = true;
                 }
-                egui::Event::Paste(_) => self.paste(doc),
+                egui::Event::Paste(_) if !pasted => {
+                    pasted = true;
+                    self.paste(doc);
+                }
                 egui::Event::Key { key, pressed: true, modifiers, repeat, .. }
                     if !*repeat || (modifiers.command && matches!(key, egui::Key::Z | egui::Key::Y)) =>
                 {
@@ -45,6 +49,11 @@ impl Paint {
                             K::Z if modifiers.shift => self.redo(doc),
                             K::Z => self.undo(doc),
                             K::Y => self.redo(doc),
+                            // A picture alone on the clipboard sends no Paste text event, only the key.
+                            K::V if !modifiers.shift && !pasted => {
+                                pasted = true;
+                                self.paste(doc);
+                            }
                             K::C if !modifiers.shift && !copied => self.copy_sel(doc),
                             K::X if !copied => {
                                 self.copy_sel(doc);
@@ -361,8 +370,14 @@ impl Paint {
                 if let Some(size) = round {
                     if let Some(at) = ctx.input(|i| i.pointer.hover_pos()) {
                         let r = size * 0.5 * self.zoom;
-                        painter.circle_stroke(at, r + 1.0, EStroke::new(1.0, crate::theme::BACKGROUND));
-                        painter.circle_stroke(at, r, EStroke::new(1.0, crate::theme::TEXT));
+                        if self.is_soft(self.tool) {
+                            let edge = self.tip_edge(at, r);
+                            painter.add(egui::Shape::closed_line(edge.clone(), EStroke::new(2.0, crate::theme::BACKGROUND)));
+                            painter.add(egui::Shape::closed_line(edge, EStroke::new(1.0, crate::theme::TEXT)));
+                        } else {
+                            painter.circle_stroke(at, r + 1.0, EStroke::new(1.0, crate::theme::BACKGROUND));
+                            painter.circle_stroke(at, r, EStroke::new(1.0, crate::theme::TEXT));
+                        }
                     }
                 } else {
                     let sz = if is_brush(self.tool) {

@@ -45,6 +45,7 @@ mod references;
 mod side_panels;
 mod smudge;
 mod soft;
+mod tip_cursor;
 mod tool_panel;
 mod tools;
 mod transform;
@@ -301,6 +302,8 @@ pub struct Paint {
     turn: f32,
     grow: [f32; 2],
     clip: Option<Img>,
+    /// The soft brush's tip edge for the cursor, with what it was made from, so it is found again only when the tip changes.
+    tip_cursor: Option<(TipKey, Vec<(f32, f32)>)>,
     mouse: Option<(i32, i32)>,
     rng: u32,
     adj: [f32; 4],
@@ -490,6 +493,8 @@ const DOCK_MIN_H: f32 = 150.0;
 const DOCK_MIN_H_COLOUR: f32 = 230.0;
 
 /// The tool column's width: a 30 px tool button, the dock's 8 px margin on each side and its outline.
+/// What the cursor's tip edge was made from: the tip's name and picture size, its type and hardness.
+type TipKey = (String, usize, usize, u32);
 const TOOL_COLUMN_W: f32 = 48.0;
 fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: &str) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 28.0), Sense::click());
@@ -621,6 +626,7 @@ impl Paint {
             turn: 0.0,
             grow: [100.0, 100.0],
             clip: None,
+            tip_cursor: None,
             mouse: None,
             rng: 0x9e3779b9,
             adj: [0.0; 4],
@@ -1293,7 +1299,10 @@ impl Paint {
     fn copy_sel(&mut self, doc: &Doc) {
         match self.sel {
             Some(s) => {
-                self.clip = Some(lasso::crop(&doc.buf, s, self.active_shape().as_ref()));
+                let piece = lasso::crop(&doc.buf, s, self.active_shape().as_ref());
+                // Also on the system clipboard, so Paste takes the newest copy from here or from another program.
+                let _ = crate::platform::clipboard::copy_image(piece.w as usize, piece.h as usize, piece.d.clone());
+                self.clip = Some(piece);
                 self.status = "Copied".into();
             }
             None => self.status = "Nothing selected".into(),
@@ -1316,23 +1325,23 @@ impl Paint {
             }
         }
     }
+    /// Paste: a picture from the system clipboard (a screenshot, a copy from another program), else Paint's
+    /// own copy, as a new layer in the transform box, centred, ready to move and size.
     fn paste(&mut self, doc: &mut Doc) {
         if self.refuse_folder(doc) {
             return;
         }
-        let Some(c) = self.clip.clone() else {
+        let outside = crate::platform::clipboard::paste_image().filter(|(w, h, d)| d.len() == w * h * 4).map(|(w, h, d)| Img {
+            w: w as i32,
+            h: h as i32,
+            d,
+        });
+        let Some(img) = outside.or_else(|| self.clip.clone()) else {
             self.status = "Clipboard empty".into();
             return;
         };
-        let (x, y) = self.sel.map_or((0, 0), |s| (s.x, s.y));
-        doc.buf.guard = None;
-        doc.buf.begin();
-        blit(&mut doc.buf, &c, x, y, true, self.opts.wrap);
-        if doc.buf.end() {
-            doc.stack.wrote();
-        }
-        Self::mark_changed(doc);
-        self.sel = Some(Rect::new(x, y, c.w, c.h).clip(doc.buf.w, doc.buf.h));
+        doc.stack.add(&mut doc.buf, None, Some("Pasted".into()));
+        self.place_import(doc, img);
     }
     fn apply_adj(&mut self, doc: &mut Doc) {
         doc.buf.guard = self.active_shape();

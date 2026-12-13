@@ -8,17 +8,44 @@ const GALLERY_GAP: f32 = 6.0;
 const GALLERY_SCROLLBAR: f32 = 12.0;
 const GALLERY_MAX_H: f32 = 560.0;
 
+/// Room the colour squares and the swap button need under the tools.
+const COLOUR_BLOCK_H: f32 = 96.0;
+/// The tools in the column, grouped: painting, pixel art, fills, shapes, selecting. A thin line separates groups.
+const TOOL_GROUPS: [&[Tool]; 5] = [
+    &[Tool::Brush, Tool::Eraser, Tool::Smudge, Tool::Blur, Tool::Spray],
+    &[Tool::Pencil, Tool::Dither],
+    &[Tool::Fill, Tool::Gradient, Tool::Pick],
+    &[Tool::Line, Tool::Rect, Tool::Ellipse, Tool::Text],
+    &[Tool::Select, Tool::Lasso, Tool::Wand, Tool::Move],
+];
+
 impl Paint {
     pub(super) fn tool_column(&mut self, ui: &mut egui::Ui) {
         ui.vertical_centered(|ui| {
             ui.spacing_mut().item_spacing.y = 3.0;
-            for (t, name, _) in TOOLS {
-                if tool_btn(ui, t, self.tool == t, name, &actions::keys(actions::tool_action(t))).clicked() {
-                    self.tool = t;
-                    self.spring = None;
-                }
-            }
-            ui.add_space(12.0);
+            // The colours stay in view: when the window is short the tools scroll above them.
+            egui::ScrollArea::vertical().max_height((ui.available_height() - COLOUR_BLOCK_H).max(60.0)).auto_shrink([false, true]).show(
+                ui,
+                |ui| {
+                    ui.spacing_mut().item_spacing.y = 3.0;
+                    for (n, group) in TOOL_GROUPS.iter().enumerate() {
+                        if n > 0 {
+                            ui.add_space(3.0);
+                            let (r, _) = ui.allocate_exact_size(vec2(24.0, 1.0), Sense::hover());
+                            ui.painter().rect_filled(r, 0.0, crate::theme::BORDER);
+                            ui.add_space(3.0);
+                        }
+                        for &t in *group {
+                            let name = TOOLS.iter().find(|x| x.0 == t).map_or("", |x| x.1);
+                            if tool_btn(ui, t, self.tool == t, name, &actions::keys(actions::tool_action(t))).clicked() {
+                                self.tool = t;
+                                self.spring = None;
+                            }
+                        }
+                    }
+                },
+            );
+            ui.add_space(8.0);
             let (r, _) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::hover());
             let back = ERect::from_min_size(r.min + vec2(13.0, 13.0), vec2(22.0, 22.0));
             let front = ERect::from_min_size(r.min + vec2(1.0, 1.0), vec2(22.0, 22.0));
@@ -99,33 +126,12 @@ impl Paint {
             self.docks_seen = Some(now);
         }
     }
+    /// The swatches' popover: the same wheel, swatches and hex field as the Colour dock, so one picker looks the same
+    /// everywhere, then the recent colours.
     pub(super) fn colour_popover(&mut self, ui: &mut egui::Ui) {
-        ui.set_min_width(250.0);
-        ui.horizontal(|ui| {
-            if crate::theme::icon_btn(ui, "switch", "Swap the brush colour and the second colour (X)").clicked() {
-                self.swap_colors();
-            }
-            self.clear_button(ui);
-        });
-        ui.add_space(4.0);
-        let n = 1;
-        let cur = self.c1;
-        let mut c = c32(cur);
-        if egui::color_picker::color_picker_color32(ui, &mut c, egui::color_picker::Alpha::Opaque) {
-            self.set_color(n, [c.r(), c.g(), c.b()]);
-        }
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Hex").color(crate::theme::TEXT_SECONDARY));
-            let hex = &mut self.hex1;
-            let r = ui.add(egui::TextEdit::singleline(hex).desired_width(80.0));
-            if r.lost_focus() {
-                let h = hex.clone();
-                match ops::hex2rgb(&h) {
-                    Some(c) => self.set_color(n, c),
-                    None => self.set_color(n, cur),
-                }
-            }
-        });
+        ui.set_min_width(230.0);
+        ui.set_max_width(230.0);
+        self.colour_panel(ui);
         if !self.recent.is_empty() {
             crate::theme::section(ui, "Recent");
             let (p, _) = Self::swatches(ui, &self.recent.clone(), false, true, 16.0);
