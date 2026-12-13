@@ -294,6 +294,7 @@ fn two_merges_undo_one_after_the_other() {
     let mut s = Stack::default();
     for x in [0, 1] {
         s.add(&mut b, None, None);
+        s.resync();
         b.begin();
         b.put(x, 0, [9, 9, 9, 255]);
         assert!(b.end());
@@ -308,6 +309,7 @@ fn two_merges_undo_one_after_the_other() {
 }
 
 fn undoing_layer_changes_in(s: &mut Stack, b: &mut PixBuf) {
+    s.track(true);
     s.add(b, None, Some("B".into()));
     s.track(true);
     s.list[s.active].opacity = 0.5;
@@ -364,7 +366,7 @@ fn delete_and_move_undo_with_the_strokes_between() {
     assert_eq!(s.list.len(), 1);
     assert!(s.redo(&mut b) && s.redo(&mut b) && s.redo(&mut b));
     assert_eq!(s.list.len(), 1, "redo of the delete");
-    s.restore(&mut b);
+    s.add(&mut b, None, Some("B".into()));
     s.track(true);
     assert_eq!(s.list.len(), 2);
     s.shift(&mut b, false);

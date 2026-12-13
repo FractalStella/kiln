@@ -199,20 +199,9 @@ enum Dialog {
         mode: ResizeMode,
         anchor: (i32, i32),
     },
-    Rename {
-        id: u32,
-        name: String,
-    },
-    Delete {
-        id: u32,
-    },
-    Import {
-        name: String,
-        img: Img,
-        into: bool,
-        w: i32,
-        h: i32,
-    },
+    Rename { id: u32, name: String },
+    Delete { id: u32 },
+    Import { name: String, img: Img, into: bool, w: i32, h: i32 },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -1008,8 +997,9 @@ impl Paint {
                     let group = soft::Group::new();
                     let lean = pen_lean();
                     // A wet brush can look at every layer; one that is not cleaned starts with the last stroke's paint (QA-0165).
-                    let flat = soft::Stroke::wants_flat(&eo.brush)
-                        .then(|| Arc::new(crate::gfx::brush::wet::Flat { w: doc.buf.w, h: doc.buf.h, px: doc.stack.flat(&doc.buf) }));
+                    let flat = soft::Stroke::wants_flat(&eo.brush).then(|| {
+                        Arc::new(crate::gfx::brush::wet::Flat { w: doc.buf.w, h: doc.buf.h, px: doc.stack.flat(&doc.buf) })
+                    });
                     let resume = self.wet_carry.clone().filter(|(uuid, _)| *uuid == eo.brush.uuid && soft::Stroke::keeps_paint(&eo.brush));
                     for (flip, shift) in copies(&eo, w, h) {
                         let start = if self.shift_held { self.line_from.unwrap_or(at) } else { at };
@@ -1165,12 +1155,7 @@ impl Paint {
                         stroke.finish(&mut doc.buf, sel);
                     }
                     let uuid = self.opts.brush.uuid.clone();
-                    self.wet_carry = d
-                        .soft
-                        .first()
-                        .and_then(|(_, _, s)| s.carried())
-                        .filter(|_| soft::Stroke::keeps_paint(&self.opts.brush))
-                        .map(|c| (uuid, c));
+                    self.wet_carry = d.soft.first().and_then(|(_, _, s)| s.carried()).filter(|_| soft::Stroke::keeps_paint(&self.opts.brush)).map(|c| (uuid, c));
                     self.line_from = Some(d.raw);
                 }
                 if d.tool == Tool::Select && d.new_sel && self.sel.is_some_and(|s| s.w * s.h <= 1) {
@@ -1339,7 +1324,8 @@ impl Paint {
             Some(s) => {
                 let piece = lasso::crop(&doc.buf, s, self.active_shape().as_ref());
                 // Also on the system clipboard, so Paste takes the newest copy from here or from another program.
-                self.clip_local_only = crate::platform::clipboard::copy_image(piece.w as usize, piece.h as usize, piece.d.clone()).is_err();
+                self.clip_local_only =
+                    crate::platform::clipboard::copy_image(piece.w as usize, piece.h as usize, piece.d.clone()).is_err();
                 self.clip = Some(piece);
                 self.status = "Copied".into();
             }

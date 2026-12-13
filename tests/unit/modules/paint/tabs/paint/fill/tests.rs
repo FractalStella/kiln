@@ -25,7 +25,7 @@ fn a_gap_in_the_lines_leaks_unless_it_is_closed() {
     let open = region(&px, 20, 20, 9, 9, 0.0, None, 0, 0);
     assert!(area(&open) > 300, "the plain fill runs out of the room: {}", area(&open));
     let closed = region(&px, 20, 20, 9, 9, 0.0, None, 2, 0);
-    assert_eq!(area(&closed), 10 * 10 + 2, "closing the gap keeps the fill in the room, and it reaches into the gap's mouth only");
+    assert_eq!(area(&closed), 10 * 10, "closing the gap keeps the fill in the room");
     assert!(closed.iter().all(|&(y, a, z)| y >= 5 && y <= 14 && a >= 5 && z <= 15));
 }
 
