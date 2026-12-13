@@ -181,6 +181,10 @@ impl Paint {
                     self.shift_held = modifiers.shift;
                     if space && modifiers.command && button == egui::PointerButton::Primary {
                         self.drag = Some(Drag::Zoom { anchor: pos, zoom0: self.zoom });
+                    } else if space && modifiers.shift && button == egui::PointerButton::Primary && self.docs.len() <= 1 {
+                        let centre = self.to_screen(self.page_px.x * 0.5, self.page_px.y * 0.5);
+                        let angle0 = (pos - centre).angle();
+                        self.drag = Some(Drag::Turn { centre, angle0, rot0: self.rot });
                     } else if button == egui::PointerButton::Middle || (space && button == egui::PointerButton::Primary) {
                         self.drag = Some(Drag::Pan { start: pos, pan0: self.pan });
                     } else if (button == egui::PointerButton::Primary || button == egui::PointerButton::Secondary) && self.xform.is_none() {
@@ -213,6 +217,10 @@ impl Paint {
                         Some(Drag::Zoom { anchor, zoom0 }) => {
                             let (anchor, goal) = (*anchor, *zoom0 * ((pos.x - anchor.x) * ZOOM_DRAG_RATE).exp());
                             self.zoom_at(anchor, goal / self.zoom);
+                        }
+                        Some(Drag::Turn { centre, angle0, rot0 }) => {
+                            let (centre, angle0, rot0) = (*centre, *angle0, *rot0);
+                            self.rot = (rot0 + (pos - centre).angle() - angle0).rem_euclid(std::f32::consts::TAU);
                         }
                         Some(Drag::Pick(b)) => {
                             let b = *b;
@@ -250,8 +258,11 @@ impl Paint {
         }
         if resp.hovered() {
             let zooming = matches!(self.drag, Some(Drag::Zoom { .. })) || (space && ctx.input(|i| i.modifiers.command));
+            let turning = matches!(self.drag, Some(Drag::Turn { .. }));
             ctx.set_cursor_icon(if zooming {
                 egui::CursorIcon::ZoomIn
+            } else if turning {
+                egui::CursorIcon::Alias
             } else if space {
                 egui::CursorIcon::Grab
             } else {

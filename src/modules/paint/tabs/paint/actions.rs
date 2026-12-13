@@ -4,7 +4,7 @@
 //! Shortcuts) and are handled in input.rs, like holding the Picker's key to pick for a moment.
 use super::{Doc, Paint, TOOLS, Tool};
 use crate::ui::actions::Action;
-use egui::{Key, Modifiers as M};
+use egui::{Key, KeyboardShortcut, Modifiers as M};
 
 /// Paint's tab id, which keeps the user's keys apart from other tabs'.
 pub(super) const TAB: &str = "paint";
@@ -38,7 +38,8 @@ pub(super) const FLIP: Action = Action::new("flip_view", "Flip view").keys(M::NO
 pub(super) const ROTATE_LEFT: Action = Action::new("rotate_left", "Rotate view left").keys(M::NONE, Key::Comma).repeats();
 pub(super) const ROTATE_RIGHT: Action = Action::new("rotate_right", "Rotate view right").keys(M::NONE, Key::Period).repeats();
 pub(super) const ROTATE_RESET: Action = Action::new("rotate_reset", "Turn the view upright again");
-pub(super) const FIT: Action = Action::new("fit", "Fit in view");
+pub(super) const FIT: Action = Action::new("fit", "Fit in view").keys(M::COMMAND, Key::Num0);
+pub(super) const ACTUAL_SIZE: Action = Action::new("actual_size", "Actual size (100%)").keys(M::COMMAND, Key::Num1);
 pub(super) const ZOOM_IN: Action = Action::new("zoom_in", "Zoom in").keys(M::NONE, Key::Equals).repeats();
 pub(super) const ZOOM_OUT: Action = Action::new("zoom_out", "Zoom out").keys(M::NONE, Key::Minus).repeats();
 pub(super) const SMALLER: Action = Action::new("brush_smaller", "Smaller brush").keys(M::NONE, Key::OpenBracket).repeats();
@@ -77,8 +78,8 @@ const MOUSE: [Action; 7] = [
     Action::new("drop", "Import an image").mouse("Drop it on the window").not_in_palette(),
 ];
 
-const fn all() -> [Action; 55] {
-    let mut out = [FIT; 55];
+const fn all() -> [Action; 56] {
+    let mut out = [FIT; 56];
     let mut n = 0;
     while n < 18 {
         out[n] = TOOL_ACTIONS[n];
@@ -93,6 +94,7 @@ const fn all() -> [Action; 55] {
         ROTATE_RIGHT,
         ROTATE_RESET,
         FIT,
+        ACTUAL_SIZE,
         ZOOM_IN,
         ZOOM_OUT,
         SMALLER,
@@ -113,19 +115,19 @@ const fn all() -> [Action; 55] {
     }
     let mut k = 0;
     while k < 10 {
-        out[38 + k] = OPACITY[k];
+        out[39 + k] = OPACITY[k];
         k += 1;
     }
     let mut k = 0;
     while k < 7 {
-        out[48 + k] = MOUSE[k];
+        out[49 + k] = MOUSE[k];
         k += 1;
     }
     out
 }
 
 /// Every action of Paint, as `Tab::actions` gives them.
-pub(super) static ACTIONS: [Action; 55] = all();
+pub(super) static ACTIONS: [Action; 56] = all();
 
 /// The action that picks the tool `t`.
 pub(super) fn tool_action(t: Tool) -> &'static Action {
@@ -196,6 +198,7 @@ impl Paint {
             "rotate_right" => self.rotate_view(super::ROTATE_STEP),
             "rotate_reset" => self.rot = 0.0,
             "fit" => self.fit_pending = true,
+            "actual_size" => self.set_zoom_at_centre(1.0),
             "zoom_in" => self.zoom_at(self.canvas_rect.center(), 1.25),
             "zoom_out" => self.zoom_at(self.canvas_rect.center(), 0.8),
             "brush_smaller" => self.step_brush_size(false),
@@ -232,6 +235,46 @@ impl Paint {
             let step = (s / 8).max(1);
             *size = if bigger { (s + step).min(cap) } else { (s - step).max(1) };
         }
+    }
+}
+
+/// The keys Paint's letters change to in the Photoshop key set (QA-0176): each action listed here gets these keys,
+/// the others keep theirs, and the letters the set gives away (P, J, Q, O, R, D, H) are free.
+const PHOTOSHOP: [(&str, Option<(M, Key)>); 11] = [
+    ("tool_brush", Some((M::NONE, Key::B))),
+    ("tool_pencil", Some((M::SHIFT, Key::B))),
+    ("tool_dither", None),
+    ("tool_line", None),
+    ("tool_rect", Some((M::NONE, Key::U))),
+    ("tool_ellipse", Some((M::SHIFT, Key::U))),
+    ("tool_gradient", Some((M::SHIFT, Key::G))),
+    ("tool_lasso", Some((M::NONE, Key::L))),
+    ("tool_text", Some((M::NONE, Key::T))),
+    ("grid", None),
+    ("tile", None),
+];
+
+/// Puts Paint's keys back to Kiln's own (`photoshop` false), or switches to the Photoshop key set. Choosing a set
+/// replaces the keys the user gave earlier, so the More menu says so.
+pub(super) fn apply_key_set(photoshop: bool) {
+    crate::ui::keymap::reset_tab(TAB);
+    if !photoshop {
+        return;
+    }
+    for (id, keys) in PHOTOSHOP {
+        let Some(action) = ACTIONS.iter().find(|a| a.id == id) else { continue };
+        let keys = keys.map(|(m, k)| KeyboardShortcut::new(m, k));
+        if keys != action.keys {
+            crate::ui::keymap::set(TAB, action, keys);
+        }
+    }
+}
+
+impl Paint {
+    /// Zoom to `zoom` (1.0 is 100 %) about the middle of the canvas area.
+    pub(super) fn set_zoom_at_centre(&mut self, zoom: f32) {
+        let centre = self.canvas_rect.center();
+        self.zoom_at(centre, zoom / self.zoom);
     }
 }
 
