@@ -57,17 +57,22 @@ impl Paint {
         let flat = self.opts.brush.vals.num("roundness") < 99.9;
         let b = &mut self.opts.brush.vals;
         let id = ui.make_persistent_id("brush_props");
-        let mut tab: u8 = ui.data_mut(|d| d.get_persisted(id.with("tab"))).unwrap_or(0);
-        let mut tabs = vec![(0u8, "Tip", "Size, shape and edge of the brush"), (1, "Stroke", "Opacity, flow and steadiness")];
+        let saved: u8 = ui.data_mut(|d| d.get_persisted(id.with("tab"))).unwrap_or(0);
+        let mut tabs = vec![(0u8, "nib", "Tip", "Size, shape and edge of the brush"), (1, "pen", "Stroke", "Opacity, flow and steadiness")];
         if !eraser {
-            tabs.push((2, "Paint", "How colours mix, and a brush that carries paint"));
+            tabs.push((2, "paint", "Paint", "How colours mix, and a brush that carries paint"));
         }
-        tabs.push((3, "Pen", "What the pen's pressure and tilt change"));
-        if !tabs.iter().any(|t| t.0 == tab) {
-            tab = 0;
-        }
-        theme::segmented(ui, &mut tab, &tabs);
-        ui.data_mut(|d| d.insert_persisted(id.with("tab"), tab));
+        tabs.push((3, "pencil", "Pressure", "What a harder press changes"));
+        tabs.push((4, "tilt", "Tilt", "What leaning the pen changes"));
+        let mut tab = if tabs.iter().any(|t| t.0 == saved) { saved } else { 0 };
+        ui.horizontal_wrapped(|ui| {
+            for &(k, icon, name, tip) in &tabs {
+                if theme::icon_text_button(ui, icon, if k == tab { name } else { "" }, k == tab, &format!("{name}: {tip}")).clicked() {
+                    tab = k;
+                    ui.data_mut(|d| d.insert_persisted(id.with("tab"), tab));
+                }
+            }
+        });
         ui.add_space(2.0);
         match tab {
             0 => {
@@ -86,22 +91,20 @@ impl Paint {
                 bar(ui, b, "stabilize", "Steady", "Smooths out a shaky hand", ("curve", GROUP_5), 0.0..=95.0);
             }
             2 => Self::paint_tab(ui, b),
-            _ => {
-                let mut tilt: bool = ui.data_mut(|d| d.get_persisted(id.with("tilt"))).unwrap_or(false);
-                theme::segmented(ui, &mut tilt, &[(false, "Pressure", "What a harder press changes"), (true, "Tilt", "What leaning the pen changes")]);
-                ui.data_mut(|d| d.insert_persisted(id.with("tilt"), tilt));
-                if tilt {
-                    let ids: &[&str] = match (eraser, flat) {
-                        (true, _) => &["size_dyn", "opacity_dyn"],
-                        (false, false) => &["size_dyn", "opacity_dyn", "flow_dyn", "roundness_dyn"],
-                        (false, true) => &["size_dyn", "opacity_dyn", "flow_dyn", "roundness_dyn", "angle_dyn"],
-                    };
-                    super::pressure_panel::tilt_rows(ui, b, ids);
-                } else if eraser {
+            3 => {
+                if eraser {
                     super::pressure_panel::rows_for(ui, b, &["size_dyn", "opacity_dyn"]);
                 } else {
                     super::pressure_panel::rows(ui, b);
                 }
+            }
+            _ => {
+                let ids: &[&str] = match (eraser, flat) {
+                    (true, _) => &["size_dyn", "opacity_dyn"],
+                    (false, false) => &["size_dyn", "opacity_dyn", "flow_dyn", "roundness_dyn"],
+                    (false, true) => &["size_dyn", "opacity_dyn", "flow_dyn", "roundness_dyn", "angle_dyn"],
+                };
+                super::pressure_panel::tilt_rows(ui, b, ids);
             }
         }
         reset
@@ -147,9 +150,11 @@ impl Paint {
                 ("blend", GROUP_4),
                 0.0..=100.0,
             );
+            ui.horizontal_wrapped(|ui| {
             flag(ui, b, "wet_clean", "Clean brush", "Every stroke starts with fresh paint; off keeps what the last stroke carried");
-            flag(ui, b, "wet_all", "Sample all layers", "Picks up colour from every visible layer, not only this one");
-            flag(ui, b, "wet_dry", "Dry brush", "As the paint runs low the stroke breaks up on the grain and gets thinner");
+                flag(ui, b, "wet_all", "Sample all layers", "Picks up colour from every visible layer, not only this one");
+                flag(ui, b, "wet_dry", "Dry brush", "As the paint runs low the stroke breaks up on the grain and gets thinner");
+        });
         }
     }
 
