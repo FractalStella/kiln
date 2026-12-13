@@ -486,6 +486,9 @@ const DOCK_MIN_W: f32 = 256.0;
 const DOCK_MAX_W: f32 = 420.0;
 const DOCK_MIN_H: f32 = 150.0;
 const DOCK_MIN_H_COLOUR: f32 = 230.0;
+/// Where Colour and Brushes start, so the Layers dock keeps room below them at 1366x768.
+const DOCK_START_H_COLOUR: f32 = 260.0;
+const DOCK_START_H_BRUSHES: f32 = 180.0;
 
 /// The tool column's width: a 30 px tool button, the dock's 8 px margin on each side and its outline.
 const TOOL_COLUMN_W: f32 = 48.0;
@@ -794,6 +797,15 @@ impl Paint {
         self.select_tex(id);
         id
     }
+    /// A new canvas with the layers of `d`: its flat picture is the texture and the layers are kept beside it. Duplicate
+    /// used to flatten them into one layer.
+    fn duplicate_canvas(&mut self, cx: &mut TabCtx, d: &Doc, name: &str) {
+        let made = d.stack.save(&d.buf);
+        let id = self.add_tex(cx, name, d.buf.w, d.buf.h, d.stack.flat(&d.buf));
+        if let Some(made) = made {
+            self.kept.insert(id, made);
+        }
+    }
     fn mark_changed(doc: &Doc) {
         doc.push_at.set(Some(Instant::now()));
     }
@@ -890,6 +902,11 @@ impl Paint {
 
     fn eff_opts(&self) -> Opts {
         let mut o = self.opts.clone();
+        if self.tool == Tool::Eraser {
+            o.brush = o.eraser_brush.clone();
+            o.size = o.eraser_size;
+            o.round = o.eraser_round;
+        }
         if let (true, Some(p)) = (self.pen_pressure, self.pressure) {
             o.size = ((o.size as f32 * (0.25 + 0.75 * p.clamp(0.0, 1.0))).round() as i32).max(1);
         }
@@ -1206,6 +1223,17 @@ impl Paint {
     }
     fn is_soft(&self, t: Tool) -> bool {
         t == Tool::Brush || (t == Tool::Eraser && self.opts.smooth)
+    }
+    /// The brush the current tool draws with: the smooth eraser has its own (card 140).
+    fn tool_brush(&self) -> &crate::gfx::brush::model::Brush {
+        if self.tool == Tool::Eraser { &self.opts.eraser_brush } else { &self.opts.brush }
+    }
+    fn tool_brush_mut(&mut self) -> &mut crate::gfx::brush::model::Brush {
+        if self.tool == Tool::Eraser { &mut self.opts.eraser_brush } else { &mut self.opts.brush }
+    }
+    /// The size the current tool draws at: the pixel eraser keeps its own (card 140).
+    fn tool_size_mut(&mut self) -> &mut i32 {
+        if self.tool == Tool::Eraser { &mut self.opts.eraser_size } else { &mut self.opts.size }
     }
     fn force(&self) -> f32 {
         if self.pen_pressure { self.pressure.unwrap_or(1.0) } else { 1.0 }
@@ -1524,7 +1552,7 @@ impl Tab for Paint {
                         egui::CentralPanel::default().frame(crate::theme::dock()).show(ui, |ui| body(ui));
                     } else {
                         // fixed_panel does not report its height, so the dock gets a starting height to drag from.
-                        let start = if k == 0 { 340.0 } else { 220.0 };
+                        let start = if k == 0 { DOCK_START_H_COLOUR } else { DOCK_START_H_BRUSHES };
                         egui::Panel::top(id)
                             .resizable(true)
                             .default_size(start)

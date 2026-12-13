@@ -180,7 +180,7 @@ impl Paint {
         }
         if let Some(n) = OPACITY.iter().position(|a| a.id == id) {
             if self.is_soft(self.tool) {
-                self.opts.brush.vals.set("opacity", (n + 1) as f32 * 10.0);
+                self.tool_brush_mut().vals.set("opacity", (n + 1) as f32 * 10.0);
             }
             return;
         }
@@ -220,14 +220,16 @@ impl Paint {
     /// [ and ]: an eighth of the size, at least one pixel.
     fn step_brush_size(&mut self, bigger: bool) {
         if self.is_soft(self.tool) {
-            let s = self.opts.brush.vals.num("size");
+            let vals = &mut self.tool_brush_mut().vals;
+            let s = vals.num("size");
             let step = (s / 8.0).max(1.0);
             let next = if bigger { (s + step).min(super::MAX_SOFT_BRUSH) } else { (s - step).max(1.0) };
-            self.opts.brush.vals.set("size", next);
+            vals.set("size", next);
         } else {
-            let s = self.opts.size;
+            let size = self.tool_size_mut();
+            let s = *size;
             let step = (s / 8).max(1);
-            self.opts.size = if bigger { (s + step).min(super::MAX_BRUSH) } else { (s - step).max(1) };
+            *size = if bigger { (s + step).min(super::MAX_BRUSH) } else { (s - step).max(1) };
         }
     }
 }

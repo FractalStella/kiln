@@ -305,13 +305,14 @@ impl Paint {
                 self.dialog = Some(Dialog::Rename { id, name });
             }
             "dup" => {
-                let src = match doc.as_ref().filter(|d| d.id == id) {
-                    Some(d) => Some((d.buf.w, d.buf.h, d.buf.px.clone())),
-                    None => cx.shared.texture(id).map(|t| (t.w as i32, t.h as i32, t.rgba.to_vec())),
-                };
                 let name = cx.shared.texture(id).map_or("texture".into(), |t| format!("{}_copy", t.name));
-                if let Some((w, h, px)) = src {
-                    self.add_tex(cx, &name, w, h, px);
+                match doc.as_ref().filter(|d| d.id == id) {
+                    Some(d) => self.duplicate_canvas(cx, d, &name),
+                    None => {
+                        if let Some((w, h, px)) = cx.shared.texture(id).map(|t| (t.w as i32, t.h as i32, t.rgba.to_vec())) {
+                            self.add_tex(cx, &name, w, h, px);
+                        }
+                    }
                 }
             }
             "delete" => self.dialog = Some(Dialog::Delete { id }),
@@ -470,8 +471,7 @@ impl Paint {
                     }
                     (Some("dup"), Some(_)) => {
                         if let Some(d) = doc.as_ref() {
-                            let (w, h, px) = (d.buf.w, d.buf.h, d.stack.flat(&d.buf));
-                            self.add_tex(cx, &format!("{name}_copy"), w, h, px);
+                            self.duplicate_canvas(cx, d, &format!("{name}_copy"));
                         }
                     }
                     (Some("delete"), Some(id)) => self.dialog = Some(Dialog::Delete { id }),
