@@ -7,6 +7,8 @@ use eframe::egui;
 
 const LABEL_SIZE: [f32; 2] = [118.0, 18.0];
 const COMBO_W: f32 = 130.0;
+/// Room the popup's title, tabs and offset take; the settings list gets the rest of the window height.
+const POPUP_CHROME_H: f32 = 220.0;
 const WINDOW_W: f32 = 380.0;
 const WINDOW_OFFSET: [f32; 2] = [-250.0, 80.0];
 const COLUMN_W: f32 = 330.0;
@@ -118,7 +120,7 @@ impl Paint {
                     ui.vertical(|ui| {
                         ui.set_width(COLUMN_W);
                         crate::theme::section(ui, sec);
-                        egui::ScrollArea::vertical().id_salt("paint_pop_rows").max_height(ROWS_MAX_H).show(ui, |ui| {
+                        egui::ScrollArea::vertical().id_salt("paint_pop_rows").max_height((ctx.content_rect().height() - POPUP_CHROME_H).max(ROWS_MAX_H)).show(ui, |ui| {
                             for s in rows(sec) {
                                 row(ui, &mut self.opts.brush.vals, s);
                             }
