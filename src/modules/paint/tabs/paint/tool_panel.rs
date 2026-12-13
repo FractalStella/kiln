@@ -2,6 +2,7 @@
 //! options row that ran along the top of the canvas. The settings are the same ones the row had, moved here.
 
 use super::{Doc, Dpat, MAX_BRUSH, Paint, TOOLS, Tool, actions};
+use crate::theme::BarSlider;
 use eframe::egui;
 
 /// A word and then its control, the control at the right edge.
@@ -57,11 +58,11 @@ impl Paint {
                     ui.selectable_value(&mut self.opts.dpat, Dpat::VLines, "Columns");
                 });
             if self.opts.dpat == Dpat::Bayer {
-                ui.add(crate::theme::slider(&mut self.opts.density, 0.0..=1.0).step_by(0.0625).text("Density"));
+                crate::theme::percent_slider(ui, "Density", &mut self.opts.density, 0.0..=1.0);
             }
         }
         if t == Tool::Spray {
-            ui.add(crate::theme::slider(&mut self.opts.spray, 0.02..=1.0).text("Density"));
+            crate::theme::percent_slider(ui, "Density", &mut self.opts.spray, 0.02..=1.0);
         }
         if t == Tool::Gradient {
             crate::forge_ui::toggle(ui, &mut self.opts.gdither, "Ordered dither", "");
@@ -69,7 +70,7 @@ impl Paint {
         }
         if t == Tool::Text {
             ui.add(egui::TextEdit::singleline(&mut self.words).hint_text("Words").desired_width(f32::INFINITY));
-            ui.add(crate::theme::slider(&mut self.word_size, 6.0..=256.0).logarithmic(true).text("Size"));
+            ui.add(BarSlider::new(&mut self.word_size, 6.0..=256.0, "Size").suffix(" px").logarithmic());
         }
         if matches!(t, Tool::Select | Tool::Lasso | Tool::Wand)
             && self.xform.is_none()
