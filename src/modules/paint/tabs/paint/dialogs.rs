@@ -174,14 +174,16 @@ impl Paint {
                             match (into, doc.as_mut()) {
                                 (true, Some(d)) => {
                                     if (w, h) == (d.buf.w, d.buf.h) {
-                                        d.stack.add(&mut d.buf, Some(out.d), Some(name.trim().to_string()));
+                                        // A new layer with the picture in the transform box, to place and size (QA-0158).
+                                        d.stack.add(&mut d.buf, None, Some(name.trim().to_string()));
+                                        self.place_import(d, out);
                                     } else {
                                         d.buf.replace_all(w, h, out.d);
                                         d.stack.wrote();
                                         d.stack.same_size(w, h);
+                                        self.sel = None;
+                                        self.fit_pending = true;
                                     }
-                                    self.sel = None;
-                                    self.fit_pending = true;
                                     Self::mark_changed(d);
                                 }
                                 _ => {

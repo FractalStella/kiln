@@ -96,9 +96,9 @@ impl Paint {
     pub(super) fn clear_button(&mut self, ui: &mut egui::Ui) {
         let (n, on) = (1, self.clear[0]);
         let (rect, r) = ui.allocate_exact_size(egui::vec2(SWATCH, SWATCH), egui::Sense::click());
-        swatch(ui.painter(), rect.shrink(6.0), [0; 3], true);
+        swatch(ui.painter(), rect.shrink(3.0), [0; 3], true);
         let ring = if on { crate::theme::ACCENT } else { crate::theme::BORDER };
-        ui.painter().rect_stroke(rect.shrink(5.0), SWATCH_ROUND, egui::Stroke::new(1.0, ring), egui::StrokeKind::Outside);
+        ui.painter().rect_stroke(rect.shrink(1.0), SWATCH_ROUND, egui::Stroke::new(1.0, ring), egui::StrokeKind::Inside);
         let tip = "Make the brush colour transparent: every brush and tool erases with it";
         if r.on_hover_text(tip).clicked() {
             self.set_clear(n);

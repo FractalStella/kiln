@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 /// Width of the column that shows an action's keys.
 const KEYS_W: f32 = 150.0;
 /// The window's starting width and its list's tallest height.
-const WINDOW_W: f32 = 460.0;
+const WINDOW_W: f32 = 640.0;
 /// Room taken by the search row, the title and the window frame; the list gets the rest of the window.
 const LIST_CHROME_H: f32 = 160.0;
 const LIST_MIN_H: f32 = 120.0;
@@ -128,6 +128,30 @@ impl ShortcutsWindow {
         }
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = theme::SPACE_XS;
+            // Ctrl, Alt and Shift as tick boxes beside the key, so a combination needs no recording.
+            if let Some(k) = keys {
+                let mut m = k.modifiers;
+                let mut ticks = [m.command || m.ctrl, m.alt, m.shift];
+                let before = ticks;
+                for (on, name) in ticks.iter_mut().zip(["Ctrl", "Alt", "Shift"]) {
+                    ui.checkbox(on, name).on_hover_text(format!("Hold {name} with the key"));
+                }
+                if ticks != before {
+                    m = egui::Modifiers::NONE;
+                    m.command = ticks[0];
+                    m.ctrl = false;
+                    m.alt = ticks[1];
+                    m.shift = ticks[2];
+                    let new = KeyboardShortcut::new(m, k.logical_key);
+                    match keymap::reserved_for(&new) {
+                        Some(what) => self.refused = Some(format!("Kiln uses {} for {what} in every module", keymap::label(&new))),
+                        None => {
+                            self.refused = None;
+                            keymap::set(tab, action, Some(new));
+                        }
+                    }
+                }
+            }
             if theme::icon_btn_if(ui, keys.is_some(), "close", "Remove the keys").clicked() {
                 keymap::set(tab, action, None);
             }
@@ -170,3 +194,7 @@ impl ShortcutsWindow {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/ui/shortcuts_window/tests.rs"]
+mod tests;

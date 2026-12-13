@@ -39,6 +39,8 @@ pub(super) const ROTATE_LEFT: Action = Action::new("rotate_left", "Rotate view l
 pub(super) const ROTATE_RIGHT: Action = Action::new("rotate_right", "Rotate view right").keys(M::NONE, Key::Period).repeats();
 pub(super) const ROTATE_RESET: Action = Action::new("rotate_reset", "Turn the view upright again");
 pub(super) const FIT: Action = Action::new("fit", "Fit in view");
+pub(super) const ZOOM_IN: Action = Action::new("zoom_in", "Zoom in").keys(M::NONE, Key::Equals).repeats();
+pub(super) const ZOOM_OUT: Action = Action::new("zoom_out", "Zoom out").keys(M::NONE, Key::Minus).repeats();
 pub(super) const SMALLER: Action = Action::new("brush_smaller", "Smaller brush").keys(M::NONE, Key::OpenBracket).repeats();
 pub(super) const BIGGER: Action = Action::new("brush_bigger", "Bigger brush").keys(M::NONE, Key::CloseBracket).repeats();
 pub(super) const SELECT_ALL: Action = Action::new("select_all", "Select all").keys(M::COMMAND, Key::A);
@@ -75,8 +77,8 @@ const MOUSE: [Action; 7] = [
     Action::new("drop", "Import an image").mouse("Drop it on the window").not_in_palette(),
 ];
 
-const fn all() -> [Action; 53] {
-    let mut out = [FIT; 53];
+const fn all() -> [Action; 55] {
+    let mut out = [FIT; 55];
     let mut n = 0;
     while n < 18 {
         out[n] = TOOL_ACTIONS[n];
@@ -91,6 +93,8 @@ const fn all() -> [Action; 53] {
         ROTATE_RIGHT,
         ROTATE_RESET,
         FIT,
+        ZOOM_IN,
+        ZOOM_OUT,
         SMALLER,
         BIGGER,
         SELECT_ALL,
@@ -109,19 +113,19 @@ const fn all() -> [Action; 53] {
     }
     let mut k = 0;
     while k < 10 {
-        out[36 + k] = OPACITY[k];
+        out[38 + k] = OPACITY[k];
         k += 1;
     }
     let mut k = 0;
     while k < 7 {
-        out[46 + k] = MOUSE[k];
+        out[48 + k] = MOUSE[k];
         k += 1;
     }
     out
 }
 
 /// Every action of Paint, as `Tab::actions` gives them.
-pub(super) static ACTIONS: [Action; 53] = all();
+pub(super) static ACTIONS: [Action; 55] = all();
 
 /// The action that picks the tool `t`.
 pub(super) fn tool_action(t: Tool) -> &'static Action {
@@ -192,6 +196,8 @@ impl Paint {
             "rotate_right" => self.rotate_view(super::ROTATE_STEP),
             "rotate_reset" => self.rot = 0.0,
             "fit" => self.fit_pending = true,
+            "zoom_in" => self.zoom_at(self.canvas_rect.center(), 1.25),
+            "zoom_out" => self.zoom_at(self.canvas_rect.center(), 0.8),
             "brush_smaller" => self.step_brush_size(false),
             "brush_bigger" => self.step_brush_size(true),
             "next_canvas" => self.step_canvas(1),

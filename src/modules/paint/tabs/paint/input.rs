@@ -55,6 +55,9 @@ impl Paint {
                         continue;
                     }
                     match key {
+                        K::Enter if self.xform.is_some() => self.xform_commit(doc),
+                        K::Escape if self.xform.is_some() => self.xform_cancel(doc),
+                        K::Backspace if self.xform.is_some() => {}
                         K::Backspace => self.clear_sel(doc),
                         K::Escape => {
                             self.deselect();
@@ -122,6 +125,15 @@ impl Paint {
         let space = ctx.input(|i| i.key_down(egui::Key::Space)) && !ctx.text_edit_focused();
         let events = ctx.input(|i| i.events.clone());
         for e in events {
+            let inside = |p: Pos2| rect.contains(p) && own(p) && !self.over_header(p);
+            let mods = ctx.input(|i| i.modifiers);
+            let used = match &e {
+                egui::Event::PointerButton { pos, .. } => self.xform_event(&e, d, inside(*pos), space, mods),
+                _ => self.xform_event(&e, d, false, space, mods),
+            };
+            if used {
+                continue;
+            }
             match e {
                 egui::Event::PointerButton { pos, button, pressed: true, modifiers, .. }
                     if rect.contains(pos)
@@ -140,7 +152,7 @@ impl Paint {
                         self.drag = Some(Drag::Zoom { anchor: pos, zoom0: self.zoom });
                     } else if button == egui::PointerButton::Middle || (space && button == egui::PointerButton::Primary) {
                         self.drag = Some(Drag::Pan { start: pos, pan0: self.pan });
-                    } else if button == egui::PointerButton::Primary || button == egui::PointerButton::Secondary {
+                    } else if (button == egui::PointerButton::Primary || button == egui::PointerButton::Secondary) && self.xform.is_none() {
                         if self.adj != [0.0; 4] {
                             self.adj = [0.0; 4];
                         }
@@ -220,6 +232,7 @@ impl Paint {
                 egui::CursorIcon::Crosshair
             });
         }
+        self.xform_paint(d);
         self.board_draw(&painter, ctx.pixels_per_point());
         if d.refresh_view() {
             if let Some(view) = &mut d.view {
@@ -304,6 +317,7 @@ impl Paint {
             painter.add(egui::Shape::line(line.clone(), EStroke::new(2.0, crate::theme::BACKGROUND)));
             painter.add(egui::Shape::line(line, EStroke::new(1.0, crate::theme::TEXT)));
         }
+        self.xform_draw(&painter);
         if let Some(s) = self.sel {
             let (a, b) = (tp(s.x as f32, s.y as f32), tp((s.x + s.w) as f32, (s.y + s.h) as f32));
             let mut pts = vec![a, pos2(b.x, a.y), b, pos2(a.x, b.y), a];

@@ -145,7 +145,8 @@ impl Paint {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let open = self.brush_pop.is_some();
                 let tip = "Every setting Paint uses, by category, in a small window (Open in Brushes there for the rest)";
-                if theme::icon_text_button(ui, "gear", "", open, tip).clicked() {
+                let mut shown = open;
+                if theme::icon_toggle(ui, &mut shown, "gear", tip).clicked() {
                     self.brush_pop = if open { None } else { Some("Brush") };
                 }
                 if changed {

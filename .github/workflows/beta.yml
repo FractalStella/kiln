@@ -358,6 +358,7 @@ jobs:
         env:
           EMBER_TOKEN: ${{ secrets.EMBER_TOKEN }}
         run: |
+          [ -n "$EMBER_TOKEN" ] || { echo "::warning::EMBER_TOKEN is not set in the beta environment: Ember was not told."; exit 0; }
           python3 tools/ember_notify.py announce beta "$VERSION"
           python3 tools/ember_notify.py cards "$VERSION" art/meta/changes.txt
       - name: Summary
