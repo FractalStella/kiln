@@ -43,7 +43,7 @@ impl Paint {
                 self.set_color(n, colour_wheel::rgb_from_hsv(self.wheel_hsv));
             }
         });
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             for (second, c, name) in [(false, self.c1, "Brush colour (left mouse): the wheel edits it"), (true, self.c2, SECOND_COLOUR_TIP)]
             {
                 let (rect, r) = ui.allocate_exact_size(egui::vec2(SWATCH, SWATCH), egui::Sense::click());

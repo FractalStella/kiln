@@ -118,7 +118,7 @@ impl Paint {
                     ui.vertical(|ui| {
                         ui.set_width(COLUMN_W);
                         crate::theme::section(ui, sec);
-                        egui::ScrollArea::vertical().id_salt("paint_pop_rows").max_height(ROWS_MAX_H).show(ui, |ui| {
+                        egui::ScrollArea::vertical().id_salt("paint_pop_rows").max_height((ctx.content_rect().height() - 220.0).max(ROWS_MAX_H)).show(ui, |ui| {
                             for s in rows(sec) {
                                 row(ui, &mut self.opts.brush.vals, s);
                             }

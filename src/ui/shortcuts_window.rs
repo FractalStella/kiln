@@ -49,10 +49,15 @@ impl ShortcutsWindow {
             }
         }
         let mut open = self.open;
+        // The list grows with the window (QA-0157): the window's room, less the search row and the frame.
+        let list_h = (ctx.content_rect().height() - 160.0).max(LIST_MAX_H.min(200.0));
         egui::Window::new(title)
             .id(egui::Id::unique(("shortcuts_window", tab)))
             .open(&mut open)
-            .default_width(WINDOW_W)
+            .default_width((ctx.content_rect().width() * 0.4).clamp(WINDOW_W, 900.0))
+            .min_width(WINDOW_W.min(ctx.content_rect().width() - 32.0))
+            .max_height((ctx.content_rect().height() - 80.0).max(200.0))
+            .resizable(true)
             .collapsible(false)
             .show(ctx, |ui| {
                 theme::dialog_look(ui);
@@ -73,7 +78,7 @@ impl ShortcutsWindow {
                     ui.colored_label(theme::WARNING, format!("{why}. Press other keys."));
                 }
                 let needle = self.filter.trim().to_lowercase();
-                egui::ScrollArea::vertical().max_height(LIST_MAX_H).auto_shrink([false, true]).show(ui, |ui| {
+                egui::ScrollArea::vertical().max_height(list_h).auto_shrink([false, true]).show(ui, |ui| {
                     theme::grid(("shortcuts_grid", tab)).num_columns(3).show(ui, |ui| {
                         for action in actions.iter().filter(|a| a.mouse.is_none()) {
                             if !needle.is_empty() && !action.label.to_lowercase().contains(&needle) {
