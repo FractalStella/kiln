@@ -8,7 +8,17 @@ impl Paint {
     pub(super) fn tip_edge(&mut self, at: Pos2, r: f32) -> Vec<Pos2> {
         let vals = &self.opts.brush.vals;
         let pic = &self.opts.brush.pics[0];
-        let key = (pic.builtin.clone(), pic.png.len(), usize::from(vals.pick("tip_kind") == 1), vals.num("hardness").to_bits());
+        let key = (
+            pic.builtin.clone(),
+            {
+                use std::hash::{Hash, Hasher};
+                let mut h = std::collections::hash_map::DefaultHasher::new();
+                pic.png.hash(&mut h);
+                h.finish()
+            },
+            usize::from(vals.pick("tip_kind") == 1),
+            vals.num("hardness").to_bits(),
+        );
         if self.tip_cursor.as_ref().is_none_or(|(k, _)| *k != key) {
             let mut edge = self.opts.brush.tip_outline();
             if edge.iter().all(|p| p.0 == 0.0 && p.1 == 0.0) {

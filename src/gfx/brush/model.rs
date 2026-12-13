@@ -96,7 +96,7 @@ impl Brush {
             .map(|i| {
                 let a = i as f32 / rays as f32 * std::f32::consts::TAU;
                 let (sin, cos) = a.sin_cos();
-                let reach = (0..=64)
+                let reach = (0..=96)
                     .map(|k| k as f32 / 64.0)
                     .filter(|&t| {
                         let (x, y) = (cos * t, sin * t);

@@ -302,6 +302,7 @@ pub struct Paint {
     turn: f32,
     grow: [f32; 2],
     clip: Option<Img>,
+    clip_local_only: bool,
     /// The soft brush's tip edge for the cursor, with what it was made from, so it is found again only when the tip changes.
     tip_cursor: Option<(TipKey, Vec<(f32, f32)>)>,
     mouse: Option<(i32, i32)>,
@@ -494,7 +495,7 @@ const DOCK_MIN_H_COLOUR: f32 = 230.0;
 
 /// The tool column's width: a 30 px tool button, the dock's 8 px margin on each side and its outline.
 /// What the cursor's tip edge was made from: the tip's name and picture size, its type and hardness.
-type TipKey = (String, usize, usize, u32);
+type TipKey = (String, u64, usize, u32);
 const TOOL_COLUMN_W: f32 = 48.0;
 fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: &str) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 28.0), Sense::click());
@@ -626,6 +627,7 @@ impl Paint {
             turn: 0.0,
             grow: [100.0, 100.0],
             clip: None,
+            clip_local_only: false,
             tip_cursor: None,
             mouse: None,
             rng: 0x9e3779b9,
@@ -1301,7 +1303,8 @@ impl Paint {
             Some(s) => {
                 let piece = lasso::crop(&doc.buf, s, self.active_shape().as_ref());
                 // Also on the system clipboard, so Paste takes the newest copy from here or from another program.
-                let _ = crate::platform::clipboard::copy_image(piece.w as usize, piece.h as usize, piece.d.clone());
+                self.clip_local_only =
+                    crate::platform::clipboard::copy_image(piece.w as usize, piece.h as usize, piece.d.clone()).is_err();
                 self.clip = Some(piece);
                 self.status = "Copied".into();
             }
