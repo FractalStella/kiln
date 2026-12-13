@@ -98,7 +98,7 @@ impl Paint {
             }
             if crate::theme::icon_text_button(
                 ui,
-                "fit",
+                "patterns",
                 "Navigator",
                 self.navigator,
                 "The whole picture with the visible part outlined: drag to pan, zoom, fit",

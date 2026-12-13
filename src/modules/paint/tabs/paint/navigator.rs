@@ -22,7 +22,6 @@ impl Paint {
         let aspect = dh / dw;
         let avail = w - 20.0;
         let (pw, ph) = if avail * aspect > NAV_MAX { (NAV_MAX / aspect, NAV_MAX) } else { (avail, avail * aspect) };
-        let group = crate::theme::GROUP_2;
         egui::Area::new(egui::Id::unique("paint_navigator_card"))
             .order(egui::Order::Middle)
             .fixed_pos(pos2(r.left() + 8.0, r.top() + 8.0))
@@ -48,7 +47,7 @@ impl Paint {
                     } else {
                         ERect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0))
                     };
-                    ui.painter().image(tex.id(), pic, uv, egui::Color32::WHITE);
+                    ui.painter().image(tex.id(), pic, uv, crate::theme::NO_TINT);
                     // Picture (texture) pixel to a point on the navigator, and back; the flip is shown on the picture too.
                     let to_pic = |x: f32, y: f32| {
                         let fx = if flip { 1.0 - x / dw } else { x / dw };
@@ -84,8 +83,13 @@ impl Paint {
                     resp.on_hover_text("Drag to move the view over the picture").on_hover_cursor(egui::CursorIcon::Grab);
                     let mut pct = self.zoom * 100.0;
                     let before = pct;
-                    ui.add(crate::theme::BarSlider::new(&mut pct, 2.0..=1200.0, "Zoom").icon("fit", group).suffix(" %").logarithmic())
-                        .on_hover_text("Zoom the picture about the middle of the canvas");
+                    ui.add(
+                        crate::theme::BarSlider::new(&mut pct, 2.0..=1200.0, "Zoom")
+                            .icon("fit", crate::theme::GROUP_4)
+                            .suffix(" %")
+                            .logarithmic(),
+                    )
+                    .on_hover_text("Zoom the picture about the middle of the canvas");
                     if pct != before {
                         let factor = (pct / 100.0) / self.zoom;
                         self.zoom_at(r.center(), factor);
