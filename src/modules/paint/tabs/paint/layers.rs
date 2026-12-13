@@ -83,7 +83,15 @@ struct Merge {
 }
 impl Default for Stack {
     fn default() -> Self {
-        Stack { list: vec![Layer::plain(1, "Layer 1")], active: 0, next: 1, history: vec![], undone: vec![], removed: vec![], merges: vec![] }
+        Stack {
+            list: vec![Layer::plain(1, "Layer 1")],
+            active: 0,
+            next: 1,
+            history: vec![],
+            undone: vec![],
+            removed: vec![],
+            merges: vec![],
+        }
     }
 }
 

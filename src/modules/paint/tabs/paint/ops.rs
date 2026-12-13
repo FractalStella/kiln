@@ -224,10 +224,14 @@ pub fn blur(img: &mut Img, radius: f32) {
     let sum: f32 = k.iter().sum();
     k.iter_mut().for_each(|v| *v /= sum);
     let (w, h) = (img.w, img.h);
-    let mut a: Vec<f32> = img.d.chunks_exact(4).flat_map(|p| {
-        let al = p[3] as f32 / 255.0;
-        [p[0] as f32 * al, p[1] as f32 * al, p[2] as f32 * al, p[3] as f32]
-    }).collect();
+    let mut a: Vec<f32> = img
+        .d
+        .chunks_exact(4)
+        .flat_map(|p| {
+            let al = p[3] as f32 / 255.0;
+            [p[0] as f32 * al, p[1] as f32 * al, p[2] as f32 * al, p[3] as f32]
+        })
+        .collect();
     let mut b = vec![0.0f32; a.len()];
     let row = (w * 4) as usize;
     b.par_chunks_mut(row.max(4)).enumerate().for_each(|(y, out)| {
