@@ -49,7 +49,6 @@ fn a_damaged_tail_of_our_own_pack_is_cut_off() {
     f.set_len(len).unwrap();
     drop(f);
     let s = Store::open(&d).unwrap();
-    eprintln!("TAILDEBUG own={:?} pack={:?} rel={:?} sizes={:?} len_now={} keep={keep} has1={} has2={} locks={:?}", s.own, pack, s.rel(&pack), s.sizes, std::fs::metadata(&pack).unwrap().len(), s.has(&h1), s.has(&h2), std::fs::read_dir(d.join(".kiln/store/locks")).map(|r| r.flatten().map(|e| e.file_name()).collect::<Vec<_>>()));
     assert!(s.has(&h1));
     assert!(!s.has(&h2));
     assert_eq!(std::fs::metadata(&pack).unwrap().len(), keep);
