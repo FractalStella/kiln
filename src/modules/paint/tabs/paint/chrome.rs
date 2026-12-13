@@ -200,46 +200,12 @@ impl Paint {
         let list: Vec<(u32, String, u32, u32)> = cx.shared.textures.iter().map(|t| (t.id, t.name.clone(), t.w, t.h)).collect();
         let mut act: Option<(&'static str, u32)> = None;
         // The list opens tall enough for every card up to its cap, instead of one row with a scrollbar (QA-0120).
-        let rows = (list.len() + 2).div_ceil(GALLERY_COLS as usize) as f32;
+        let rows = list.len().max(1).div_ceil(GALLERY_COLS as usize) as f32;
         let tall = (rows * (GALLERY_CARD.y + GALLERY_GAP)).min(GALLERY_MAX_H);
         egui::ScrollArea::vertical().max_height(GALLERY_MAX_H).min_scrolled_height(tall).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(GALLERY_GAP, GALLERY_GAP);
                 let cs = GALLERY_CARD;
-                for (k, (g, l, tip)) in [
-                    ("plus", "New", "A blank canvas"),
-                    ("import", "Import", "A picture as a new canvas or into this one. Dropping an image on the window works too"),
-                ]
-                .into_iter()
-                .enumerate()
-                {
-                    let (r, resp) = ui.allocate_exact_size(cs, Sense::click());
-                    let p = ui.painter();
-                    let hot = resp.hovered();
-                    p.rect_filled(r, 8.0, if hot { crate::theme::SURFACE_RAISED } else { crate::theme::BACKGROUND });
-                    p.rect_stroke(
-                        r,
-                        8.0,
-                        EStroke::new(1.0, if k == 0 { crate::theme::a(crate::theme::ACCENT, 140) } else { crate::theme::BORDER }),
-                        egui::StrokeKind::Inside,
-                    );
-                    crate::theme::glyph(
-                        p,
-                        g,
-                        r.center() - vec2(0.0, 12.0),
-                        if k == 0 { crate::theme::ACCENT } else { crate::theme::TEXT_SECONDARY },
-                    );
-                    p.text(
-                        r.center() + vec2(0.0, 14.0),
-                        egui::Align2::CENTER_CENTER,
-                        l,
-                        egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()),
-                        crate::theme::TEXT,
-                    );
-                    if resp.on_hover_text(tip).clicked() {
-                        act = Some((if k == 0 { "new" } else { "import" }, 0));
-                    }
-                }
                 for (id, name, w, h) in &list {
                     let (r, resp) = ui.allocate_exact_size(cs, Sense::click());
                     let p = ui.painter();
@@ -303,21 +269,20 @@ impl Paint {
         });
         let Some((a, id)) = act else { return };
         match a {
-            "new" => self.new_dialog(cx),
-            "import" => crate::ui::files::pick("paint_img", || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS)),
             "open" => self.select_tex(id),
             "rename" => {
                 let name = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
                 self.dialog = Some(Dialog::Rename { id, name });
             }
             "dup" => {
-                let src = match doc.as_ref().filter(|d| d.id == id) {
-                    Some(d) => Some((d.buf.w, d.buf.h, d.buf.px.clone())),
-                    None => cx.shared.texture(id).map(|t| (t.w as i32, t.h as i32, t.rgba.to_vec())),
-                };
                 let name = cx.shared.texture(id).map_or("texture".into(), |t| format!("{}_copy", t.name));
-                if let Some((w, h, px)) = src {
-                    self.add_tex(cx, &name, w, h, px);
+                match doc.as_ref().filter(|d| d.id == id) {
+                    Some(d) => self.duplicate_canvas(cx, d, &name),
+                    None => {
+                        if let Some((w, h, px)) = cx.shared.texture(id).map(|t| (t.w as i32, t.h as i32, t.rgba.to_vec())) {
+                            self.add_tex(cx, &name, w, h, px);
+                        }
+                    }
                 }
             }
             "delete" => self.dialog = Some(Dialog::Delete { id }),
@@ -393,18 +358,6 @@ impl Paint {
                 let g = id.and_then(|i| self.anims.get(&i)).and_then(|a| a.graph_json());
                 let mut act: Option<&'static str> = None;
                 crate::theme::more_menu(ui, "More", |ui| {
-                    if crate::theme::btn(ui, "New canvas…").clicked() {
-                        act = Some("new");
-                        ui.close();
-                    }
-                    if ui
-                        .button("Import…")
-                        .on_hover_text("An image as a new canvas or into this one. Dropping an image on the window works too")
-                        .clicked()
-                    {
-                        act = Some("import");
-                        ui.close();
-                    }
                     ui.separator();
                     if crate::theme::btn(ui, "Keyboard shortcuts").on_hover_text("See and change the keys of every Paint action").clicked()
                     {
@@ -463,10 +416,6 @@ impl Paint {
                     }
                 });
                 match (act, id) {
-                    (Some("new"), _) => self.new_dialog(cx),
-                    (Some("import"), _) => {
-                        crate::ui::files::pick("paint_img", || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS))
-                    }
                     (Some("rename"), Some(id)) => self.dialog = Some(Dialog::Rename { id, name: name.clone() }),
                     (Some("resize"), Some(_)) => {
                         if let Some(d) = doc.as_ref() {
@@ -475,8 +424,7 @@ impl Paint {
                     }
                     (Some("dup"), Some(_)) => {
                         if let Some(d) = doc.as_ref() {
-                            let (w, h, px) = (d.buf.w, d.buf.h, d.stack.flat(&d.buf));
-                            self.add_tex(cx, &format!("{name}_copy"), w, h, px);
+                            self.duplicate_canvas(cx, d, &format!("{name}_copy"));
                         }
                     }
                     (Some("delete"), Some(id)) => self.dialog = Some(Dialog::Delete { id }),

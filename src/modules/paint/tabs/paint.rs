@@ -198,9 +198,20 @@ enum Dialog {
         mode: ResizeMode,
         anchor: (i32, i32),
     },
-    Rename { id: u32, name: String },
-    Delete { id: u32 },
-    Import { name: String, img: Img, into: bool, w: i32, h: i32 },
+    Rename {
+        id: u32,
+        name: String,
+    },
+    Delete {
+        id: u32,
+    },
+    Import {
+        name: String,
+        img: Img,
+        into: bool,
+        w: i32,
+        h: i32,
+    },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -303,8 +314,6 @@ pub struct Paint {
     outline: Vec<(f32, f32)>,
     words: String,
     word_size: f32,
-    turn: f32,
-    grow: [f32; 2],
     clip: Option<Img>,
     clip_local_only: bool,
     /// The soft brush's tip edge for the cursor, with what it was made from, so it is found again only when the tip changes.
@@ -500,6 +509,9 @@ const DOCK_MIN_W: f32 = 256.0;
 const DOCK_MAX_W: f32 = 420.0;
 const DOCK_MIN_H: f32 = 150.0;
 const DOCK_MIN_H_COLOUR: f32 = 230.0;
+/// Where Colour and Brushes start, so the Layers dock keeps room below them at 1366x768.
+const DOCK_START_H_COLOUR: f32 = 260.0;
+const DOCK_START_H_BRUSHES: f32 = 180.0;
 
 /// The tool column's width: a 30 px tool button, the dock's 8 px margin on each side and its outline.
 /// What the cursor's tip edge was made from: the tip's name and picture size, its type and hardness.
@@ -632,8 +644,6 @@ impl Paint {
             outline: vec![],
             words: String::new(),
             word_size: 24.0,
-            turn: 0.0,
-            grow: [100.0, 100.0],
             clip: None,
             clip_local_only: false,
             tip_cursor: None,
@@ -816,6 +826,15 @@ impl Paint {
         self.select_tex(id);
         id
     }
+    /// A new canvas with the layers of `d`: its flat picture is the texture and the layers are kept beside it. Duplicate
+    /// used to flatten them into one layer.
+    fn duplicate_canvas(&mut self, cx: &mut TabCtx, d: &Doc, name: &str) {
+        let made = d.stack.save(&d.buf);
+        let id = self.add_tex(cx, name, d.buf.w, d.buf.h, d.stack.flat(&d.buf));
+        if let Some(made) = made {
+            self.kept.insert(id, made);
+        }
+    }
     fn mark_changed(doc: &Doc) {
         doc.push_at.set(Some(Instant::now()));
     }
@@ -912,6 +931,11 @@ impl Paint {
 
     fn eff_opts(&self) -> Opts {
         let mut o = self.opts.clone();
+        if self.tool == Tool::Eraser {
+            o.brush = o.eraser_brush.clone();
+            o.size = o.eraser_size;
+            o.round = o.eraser_round;
+        }
         if let (true, Some(p)) = (self.pen_pressure, self.pressure) {
             o.size = ((o.size as f32 * (0.25 + 0.75 * p.clamp(0.0, 1.0))).round() as i32).max(1);
         }
@@ -990,9 +1014,8 @@ impl Paint {
                     let group = soft::Group::new();
                     let lean = pen_lean();
                     // A wet brush can look at every layer; one that is not cleaned starts with the last stroke's paint (QA-0165).
-                    let flat = soft::Stroke::wants_flat(&eo.brush).then(|| {
-                        Arc::new(crate::gfx::brush::wet::Flat { w: doc.buf.w, h: doc.buf.h, px: doc.stack.flat(&doc.buf) })
-                    });
+                    let flat = soft::Stroke::wants_flat(&eo.brush)
+                        .then(|| Arc::new(crate::gfx::brush::wet::Flat { w: doc.buf.w, h: doc.buf.h, px: doc.stack.flat(&doc.buf) }));
                     let resume = self.wet_carry.clone().filter(|(uuid, _)| *uuid == eo.brush.uuid && soft::Stroke::keeps_paint(&eo.brush));
                     for (flip, shift) in copies(&eo, w, h) {
                         let start = if self.shift_held { self.line_from.unwrap_or(at) } else { at };
@@ -1148,7 +1171,12 @@ impl Paint {
                         stroke.finish(&mut doc.buf, sel);
                     }
                     let uuid = self.opts.brush.uuid.clone();
-                    self.wet_carry = d.soft.first().and_then(|(_, _, s)| s.carried()).filter(|_| soft::Stroke::keeps_paint(&self.opts.brush)).map(|c| (uuid, c));
+                    self.wet_carry = d
+                        .soft
+                        .first()
+                        .and_then(|(_, _, s)| s.carried())
+                        .filter(|_| soft::Stroke::keeps_paint(&self.opts.brush))
+                        .map(|c| (uuid, c));
                     self.line_from = Some(d.raw);
                 }
                 if d.tool == Tool::Select && d.new_sel && self.sel.is_some_and(|s| s.w * s.h <= 1) {
@@ -1233,6 +1261,17 @@ impl Paint {
     fn is_soft(&self, t: Tool) -> bool {
         t == Tool::Brush || (t == Tool::Eraser && self.opts.smooth)
     }
+    /// The brush the current tool draws with: the smooth eraser has its own (card 140).
+    fn tool_brush(&self) -> &crate::gfx::brush::model::Brush {
+        if self.tool == Tool::Eraser { &self.opts.eraser_brush } else { &self.opts.brush }
+    }
+    fn tool_brush_mut(&mut self) -> &mut crate::gfx::brush::model::Brush {
+        if self.tool == Tool::Eraser { &mut self.opts.eraser_brush } else { &mut self.opts.brush }
+    }
+    /// The size the current tool draws at: the pixel eraser keeps its own (card 140).
+    fn tool_size_mut(&mut self) -> &mut i32 {
+        if self.tool == Tool::Eraser { &mut self.opts.eraser_size } else { &mut self.opts.size }
+    }
     fn force(&self) -> f32 {
         if self.pen_pressure { self.pressure.unwrap_or(1.0) } else { 1.0 }
     }
@@ -1286,31 +1325,6 @@ impl Paint {
     fn guard_for_tool(&self) -> Option<lasso::Shape> {
         // Tools that move or pick the selection itself are not held inside it.
         if matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Text | Tool::Move | Tool::Wand) { None } else { self.active_shape() }
-    }
-    fn transform_selection(&mut self, doc: &mut Doc) {
-        if self.refuse_folder(doc) {
-            return;
-        }
-        let Some(area) = self.sel else {
-            self.status = "Select something first".into();
-            return;
-        };
-        let shape = self.active_shape();
-        let lifted = lasso::crop(&doc.buf, area, shape.as_ref());
-        let made = lasso::transform(&lifted, self.turn, self.grow[0] / 100.0, self.grow[1] / 100.0, true);
-        let (x, y) = (area.x + (area.w - made.w) / 2, area.y + (area.h - made.h) / 2);
-        doc.buf.guard = None;
-        doc.buf.begin();
-        lasso::clear(&mut doc.buf, area, shape.as_ref());
-        lasso::stamp(&mut doc.buf, &made, x, y);
-        if doc.buf.end() {
-            doc.stack.wrote();
-            Self::mark_changed(doc);
-        }
-        self.shape = None;
-        self.sel = Some(Rect::new(x, y, made.w, made.h).clip(doc.buf.w, doc.buf.h)).filter(|r| !r.is_empty());
-        self.turn = 0.0;
-        self.grow = [100.0, 100.0];
     }
     fn copy_sel(&mut self, doc: &Doc) {
         match self.sel {
@@ -1535,11 +1549,6 @@ impl Tab for Paint {
                                 }
                                 // The dock's own menu, as painting apps give each palette: its settings and Hide. Moving stays on the arrows.
                                 crate::theme::icon_menu(ui, "menu", &format!("{name} dock: settings and hide"), |ui| {
-                                    if k == 0 {
-                                        ui.label(egui::RichText::new("Wheel shape").color(crate::theme::TEXT_SECONDARY));
-                                        self.wheel_shape(ui);
-                                        ui.separator();
-                                    }
                                     let tip = "Show it again from the Docks menu";
                                     if crate::theme::icon_text_button(ui, "eye", &format!("Hide {name}"), false, tip).clicked() {
                                         hidden = Some(k);
@@ -1554,7 +1563,7 @@ impl Tab for Paint {
                         egui::CentralPanel::default().frame(crate::theme::dock()).show(ui, |ui| body(ui));
                     } else {
                         // fixed_panel does not report its height, so the dock gets a starting height to drag from.
-                        let start = if k == 0 { 340.0 } else { 220.0 };
+                        let start = if k == 0 { DOCK_START_H_COLOUR } else { DOCK_START_H_BRUSHES };
                         egui::Panel::top(id)
                             .resizable(true)
                             .default_size(start)

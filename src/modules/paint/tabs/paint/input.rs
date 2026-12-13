@@ -172,9 +172,6 @@ impl Paint {
                     } else if button == egui::PointerButton::Middle || (space && button == egui::PointerButton::Primary) {
                         self.drag = Some(Drag::Pan { start: pos, pan0: self.pan });
                     } else if (button == egui::PointerButton::Primary || button == egui::PointerButton::Secondary) && self.xform.is_none() {
-                        if self.adj != [0.0; 4] {
-                            self.adj = [0.0; 4];
-                        }
                         self.begin_draw(
                             d,
                             x,
@@ -360,7 +357,7 @@ impl Paint {
         if let (Some((mx, my)), true) = (self.mouse, drawing_or_idle) {
             if resp.hovered() && !space {
                 let round = if self.is_soft(self.tool) {
-                    let vals = &self.opts.brush.vals;
+                    let vals = &self.tool_brush().vals;
                     let held = if self.pen_pressure { self.pressure } else { None };
                     let factor = held.map_or(1.0, |p| {
                         crate::gfx::brush::engine::pressure_size_factor(
@@ -387,7 +384,8 @@ impl Paint {
                     }
                 } else {
                     let sz = if is_brush(self.tool) {
-                        if self.tool == Tool::Spray { (self.opts.size * 3).max(3) } else { self.opts.size }
+                        let size = if self.tool == Tool::Eraser { self.opts.eraser_size } else { self.opts.size };
+                        if self.tool == Tool::Spray { (size * 3).max(3) } else { size }
                     } else {
                         1
                     };
