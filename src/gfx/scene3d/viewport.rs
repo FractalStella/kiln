@@ -171,7 +171,9 @@ impl BuildTab {
             }
         });
         if ctx.input(|i| i.pointer.button_released(PointerButton::Primary))
-            && !ctx.input(|i| crate::platform::tablet::merged(ctx.viewport_id(), &i.events).iter().any(|e| matches!(e, egui::Event::Touch { .. })))
+            && !ctx.input(|i| {
+                crate::platform::tablet::merged(ctx.viewport_id(), &i.events).iter().any(|e| matches!(e, egui::Event::Touch { .. }))
+            })
         {
             self.sculpt.pen = None;
         }

@@ -125,8 +125,10 @@ pub fn absorb(raw: &mut egui::RawInput) {
 /// `events` (egui's events of this pass) with the pen's touches put back where they came in, for the code that reads
 /// pen pressure from `Touch` events (`modules::pen_force`). Never feed the result to egui.
 pub fn merged(viewport: egui::ViewportId, events: &[egui::Event]) -> Vec<egui::Event> {
-    let touches: Vec<PenTouch> = TOUCHES.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|(v, _)| *v == viewport).map(|(_, t)| *t).collect();
-    let touch = |t: &PenTouch| egui::Event::Touch { device_id: PEN_DEVICE, id: egui::TouchId(0), phase: t.phase, pos: t.pos, force: t.force };
+    let touches: Vec<PenTouch> =
+        TOUCHES.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|(v, _)| *v == viewport).map(|(_, t)| *t).collect();
+    let touch =
+        |t: &PenTouch| egui::Event::Touch { device_id: PEN_DEVICE, id: egui::TouchId(0), phase: t.phase, pos: t.pos, force: t.force };
     let mut out = Vec::with_capacity(events.len() + touches.len());
     let mut next = touches.iter().peekable();
     for (k, e) in events.iter().enumerate() {
@@ -436,8 +438,8 @@ mod x11 {
 #[cfg(target_os = "linux")]
 mod wl {
     use super::{PenFrame, Tablet, stylus_button};
-    use std::sync::mpsc::Sender;
     use std::collections::HashMap;
+    use std::sync::mpsc::Sender;
     use wayland_backend::client::ObjectId;
     use wayland_client::protocol::{wl_callback::WlCallback, wl_registry, wl_seat};
     use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum, event_created_child};

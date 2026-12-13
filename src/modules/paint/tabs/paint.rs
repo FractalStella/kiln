@@ -1640,9 +1640,7 @@ impl Tab for Paint {
                                 let tint =
                                     if hresp.hovered() || hresp.dragged() { crate::theme::TEXT } else { crate::theme::TEXT_SECONDARY };
                                 crate::theme::glyph(ui.painter(), "move", hr.center(), tint);
-                                let hresp = hresp
-                                    .on_hover_text(format!("Drag to move {name}"))
-                                    .on_hover_cursor(egui::CursorIcon::Grab);
+                                let hresp = hresp.on_hover_text(format!("Drag to move {name}")).on_hover_cursor(egui::CursorIcon::Grab);
                                 if hresp.dragged() {
                                     ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
                                     if let Some(p) = ctx.pointer_latest_pos() {
