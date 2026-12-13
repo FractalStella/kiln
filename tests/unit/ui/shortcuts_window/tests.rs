@@ -1,0 +1,67 @@
+use super::*;
+use egui::{Event, Modifiers};
+
+const TRANSFORM: Action = Action::new("transform", "Transform").keys(Modifiers::COMMAND, Key::T);
+const TILE: Action = Action::new("tile", "Tile").keys(Modifiers::NONE, Key::T);
+
+/// What a real keyboard sends for Ctrl+Alt+Shift: ctrl and command both set (`Modifiers::COMMAND` alone is only what
+/// code writes).
+fn pressed(ctrl: bool, alt: bool, shift: bool) -> Modifiers {
+    Modifiers { ctrl, command: ctrl, alt, shift, ..Modifiers::NONE }
+}
+
+fn record(tab: &str, action: &Action, mods: Modifiers, key: Key) {
+    let ctx = egui::Context::default();
+    let mut w = ShortcutsWindow { open: true, waiting: Some(action.id), ..Default::default() };
+    let raw = egui::RawInput {
+        events: vec![
+            Event::ModifiersChanged(mods),
+            Event::Key { key, physical_key: Some(key), pressed: true, repeat: false, modifiers: mods },
+        ],
+        ..Default::default()
+    };
+    let _ = ctx.run_ui(raw, |ui| w.show(ui.ctx(), "Test shortcuts", tab, &[*action]));
+}
+
+#[test]
+fn keys_with_ctrl_alt_and_shift_can_be_recorded_and_then_run_the_action() {
+    for (ctrl, alt, shift) in [(true, false, false), (true, false, true), (false, true, false), (true, true, false), (false, false, true)] {
+        let tab = "shortcuts_record_test";
+        let mods = pressed(ctrl, alt, shift);
+        record(tab, &TILE, mods, Key::J);
+        let keys = keymap::keys(tab, &TILE).unwrap_or_else(|| panic!("nothing recorded for {mods:?}"));
+        assert_eq!(keys.logical_key, Key::J);
+        assert!(mods.matches_exact(keys.modifiers), "recorded {keys:?} does not match what was pressed ({mods:?})");
+        let ctx = egui::Context::default();
+        let raw = egui::RawInput {
+            events: vec![
+                Event::ModifiersChanged(mods),
+                Event::Key { key: Key::J, physical_key: Some(Key::J), pressed: true, repeat: false, modifiers: mods },
+            ],
+            ..Default::default()
+        };
+        let mut ran = false;
+        let _ = ctx.run_ui(raw, |ui| ran = ui.input_mut(|i| TILE.pressed_with(Some(keys), i, false)));
+        assert!(ran, "{mods:?} did not run the action");
+        keymap::reset_tab(tab);
+    }
+}
+
+#[test]
+fn ctrl_t_runs_the_action_that_has_it_and_not_the_one_on_plain_t() {
+    let mods = pressed(true, false, false);
+    let ctx = egui::Context::default();
+    let raw = egui::RawInput {
+        events: vec![
+            Event::ModifiersChanged(mods),
+            Event::Key { key: Key::T, physical_key: Some(Key::T), pressed: true, repeat: false, modifiers: mods },
+        ],
+        ..Default::default()
+    };
+    let (mut a, mut b) = (false, false);
+    let _ = ctx.run_ui(raw, |ui| {
+        a = ui.input_mut(|i| TILE.pressed(i, false));
+        b = ui.input_mut(|i| TRANSFORM.pressed(i, false));
+    });
+    assert!(!a && b);
+}

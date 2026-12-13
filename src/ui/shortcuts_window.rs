@@ -170,3 +170,7 @@ impl ShortcutsWindow {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/ui/shortcuts_window/tests.rs"]
+mod tests;
