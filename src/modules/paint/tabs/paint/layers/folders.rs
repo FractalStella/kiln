@@ -191,6 +191,7 @@ impl Stack {
             let mut copy =
                 Layer { buf: Some(PixBuf::new(live.w, live.h, self.pixels(k, live).px.clone())), ..Layer::plain(self.next, name) };
             (copy.shown, copy.opacity, copy.mode, copy.clipped, copy.keep_alpha) = (l.shown, l.opacity, l.mode, l.clipped, l.keep_alpha);
+            (copy.lock_pixels, copy.lock_pos) = (l.lock_pixels, l.lock_pos);
             (copy.tint_on, copy.tint, copy.folder, copy.open, copy.parent) = (l.tint_on, l.tint, l.folder, l.open, l.parent);
             copies.push(copy);
         }

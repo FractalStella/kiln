@@ -994,6 +994,15 @@ impl Paint {
         if !matches!(self.tool, Tool::Select | Tool::Lasso) && self.refuse_folder(doc) {
             return;
         }
+        let locked = &doc.stack.list[doc.stack.active];
+        if locked.lock_pixels && !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
+            self.status = "This layer's pixels are locked: unlock it in the Layers panel to paint".into();
+            return;
+        }
+        if locked.lock_pos && self.tool == Tool::Move {
+            self.status = "This layer's position is locked: unlock it in the Layers panel to move it".into();
+            return;
+        }
         let (a, o) = if button == 2 { (self.paint_colour(2), self.paint_colour(1)) } else { (self.paint_colour(1), self.paint_colour(2)) };
         let tool = self.tool;
         self.cur_mode = match (selecting, self.shift_held, alt) {
@@ -1049,12 +1058,14 @@ impl Paint {
                     }
                 }
                 Tool::Fill => {
-                    let seen = eo.fill_all.then(|| doc.stack.flat(&doc.buf));
+                    // A reference layer (not the current one) is the picture the fill finds its region in.
+                    let seen = doc.stack.reference_px(&doc.buf).or_else(|| eo.fill_all.then(|| doc.stack.flat(&doc.buf)));
                     flood_seen(&mut doc.buf, seen.as_deref(), &c, x, y, a);
                 }
                 Tool::Move => d.mv = Some(self.carry(doc, ctrl)),
                 Tool::Wand => {
-                    let spans = ops::flood_spans(&doc.buf.px, doc.buf.w, doc.buf.h, x, y, eo.tol, None);
+                    let reference = doc.stack.reference_px(&doc.buf);
+                    let spans = ops::flood_spans(reference.as_deref().unwrap_or(&doc.buf.px[..]), doc.buf.w, doc.buf.h, x, y, eo.tol, None);
                     let new = lasso::Shape::from_spans(&spans);
                     let base = if self.cur_mode == lasso::SelMode::Replace { None } else { self.base_shape() };
                     self.shape = match (base, new) {
@@ -1306,13 +1317,32 @@ impl Paint {
     }
     fn pick_at(&mut self, doc: &Doc, x: i32, y: i32, button: u8) {
         let Some((x, y)) = self.sample_xy(doc, x, y) else { return };
-        let p = doc.stack.seen(&doc.buf, x, y);
-        // An empty pixel picks transparent, so the picker can take the eraser colour back (QA-0045).
-        if p[3] == 0 {
+        // The sample is the pixel, or a 3x3 or 5x5 square of them, averaged by alpha so empty pixels do not dim it.
+        let r = match self.opts.pick_size {
+            3 => 1,
+            5 => 2,
+            _ => 0,
+        };
+        let (mut sum, mut alpha) = ([0f32; 3], 0f32);
+        for py in y - r..=y + r {
+            for px in x - r..=x + r {
+                if px < 0 || py < 0 || px >= doc.buf.w || py >= doc.buf.h {
+                    continue;
+                }
+                let p = if self.opts.pick_layer { doc.buf.get(px, py) } else { doc.stack.seen(&doc.buf, px, py) };
+                let a = p[3] as f32 / 255.0;
+                alpha += a;
+                for k in 0..3 {
+                    sum[k] += p[k] as f32 * a;
+                }
+            }
+        }
+        // An empty sample picks transparent, so the picker can take the eraser colour back (QA-0045).
+        if alpha <= 0.0 {
             self.set_clear(button);
             return;
         }
-        let c = [p[0], p[1], p[2]];
+        let c = sum.map(|v| (v / alpha).round().clamp(0.0, 255.0) as u8);
         self.set_color(button, c);
         self.push_recent(c);
     }

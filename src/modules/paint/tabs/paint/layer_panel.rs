@@ -94,6 +94,7 @@ impl Paint {
         crate::theme::section(ui, "Layers");
         let mut changed = false;
         let mut act: Option<u8> = None;
+        let mut new_reference: Option<usize> = None;
         let mut switch = None;
         let mut menu: Option<(u8, u32, usize)> = None;
         let d_len = d.stack.list.len();
@@ -106,7 +107,8 @@ impl Paint {
             act = Some(3);
         }
         {
-            let l = &mut d.stack.list[d.stack.active];
+            let active = d.stack.active;
+            let l = &mut d.stack.list[active];
             // Wraps: with the alpha lock and the layer colour the row is wider than a narrow dock.
             ui.horizontal_wrapped(|ui| {
                 egui::ComboBox::from_id_salt("paint_layer_mode")
@@ -134,6 +136,32 @@ impl Paint {
                         "Alpha lock: paint only where this layer already has paint",
                     )
                     .changed();
+                    changed |= crate::theme::icon_toggle(
+                        ui,
+                        &mut l.lock_pixels,
+                        "lock",
+                        "Lock pixels: no paint tool or fill changes this layer",
+                    )
+                    .changed();
+                    changed |= crate::theme::icon_toggle(
+                        ui,
+                        &mut l.lock_pos,
+                        "anchor",
+                        "Lock position: Move and the transform leave this layer where it is",
+                    )
+                    .changed();
+                    let was = l.reference;
+                    if crate::theme::icon_toggle(
+                        ui,
+                        &mut l.reference,
+                        "eye",
+                        "Reference layer: Fill and the magic wand look at this layer's colours, not the current layer's. One at a time",
+                    )
+                    .changed()
+                    {
+                        changed = true;
+                        new_reference = (!was).then_some(active);
+                    }
                 }
                 changed |= tint_toggle(ui, &mut l.tint_on, l.tint).changed();
                 if l.tint_on {
@@ -141,6 +169,14 @@ impl Paint {
                 }
             });
             changed |= crate::theme::percent_slider(ui, "Opacity", &mut l.opacity, 0.0..=1.0);
+        }
+        // One reference layer at a time: switching one on switches the others off.
+        if let Some(on) = new_reference {
+            for (k, other) in d.stack.list.iter_mut().enumerate() {
+                if k != on {
+                    other.reference = false;
+                }
+            }
         }
         // The buttons under the list, as icons with their names in the tooltips.
         let bar_h = 30.0;

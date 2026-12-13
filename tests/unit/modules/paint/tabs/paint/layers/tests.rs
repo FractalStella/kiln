@@ -406,3 +406,37 @@ fn bring_back_after_merging_many_returns_every_layer() {
     assert_eq!(s.list.len(), 5, "all three merged-away layers come back");
     assert_eq!(s.list.iter().map(|l| l.name.clone()).collect::<Vec<_>>(), names, "in their old order");
 }
+
+#[test]
+fn the_old_blend_mode_numbers_keep_their_names_and_the_new_ones_work() {
+    assert_eq!(MODES.len(), 22);
+    assert_eq!(MODES[1], "Multiply");
+    assert_eq!(MODES[6], "Lighten");
+    let grey = [200u8, 200, 200, 255];
+    // Difference and Subtract of a 50 layer over a 200 backdrop.
+    assert_eq!(mix(grey, [50, 50, 50, 255], 1.0, 14), [150, 150, 150, 255]);
+    assert_eq!(mix(grey, [50, 50, 50, 255], 1.0, 16), [150, 150, 150, 255]);
+    // Divide: 100 over 200 is one half.
+    let half = mix([100, 100, 100, 255], [200, 200, 200, 255], 1.0, 17)[0];
+    assert!(half.abs_diff(128) <= 1, "{half}");
+    // Hue and Saturation over grey: a grey has no saturation, so Hue keeps the backdrop's grey.
+    let hue = mix([128, 128, 128, 255], [255, 0, 0, 255], 1.0, 18);
+    assert!(hue[0].abs_diff(128) <= 1 && hue[1].abs_diff(128) <= 1 && hue[2].abs_diff(128) <= 1, "{hue:?}");
+    // Every mode stays inside 0..255 and keeps an opaque backdrop opaque.
+    for mode in 0..MODES.len() as u8 {
+        let out = mix([30, 90, 200, 255], [250, 10, 120, 255], 0.7, mode);
+        assert_eq!(out[3], 255, "mode {mode}");
+    }
+}
+
+#[test]
+fn a_reference_layer_is_the_picture_fill_and_the_wand_search_when_it_is_not_the_current_layer() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.add(&mut b, None, None);
+    s.list[0].reference = true;
+    s.active = 1;
+    assert!(s.reference_px(&b).is_some());
+    s.active = 0;
+    assert!(s.reference_px(&b).is_none());
+}
