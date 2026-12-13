@@ -85,3 +85,6 @@ Dock drag (gap item 34): each dock's bar has a move handle (`paint.rs`, `dock_dr
 - Blend modes: `layers::MODES` has 22 entries. 0-6 are the saved numbers; new modes are appended and must stay at the end. Separable modes in `separable`, Hue/Saturation/Colour/Luminosity in `blend_rgb` (W3C formulas).
 - Per layer: `lock_pixels` (refuses paint, fill, text, erase, filter, paste, fill selection, transform), `lock_pos` (refuses Move and transform), `reference` (one per stack; Fill and the wand search it when it is not the current layer and override "Fill across all layers"). All three are saved, in undo `Meta`, and copied with a duplicated layer except `reference`.
 - Picker: `opts.pick_layer` (current layer only) and `opts.pick_size` (1, 3 or 5 square, averaged by alpha; tile mode wraps the square).
+## Selection outline (QA-0199)
+- The selection border is marching ants: the dashes slide about 8 px a second (`paint/tabs/paint/input.rs`, phase from `ctx.input(time)`), and the canvas asks for a repaint every 60 ms while a selection exists. The black base line is 2 px, the white dashes 1 px.
+- The moving dashes are a deliberate exception to the quiet-animation rule: they animate only while the window has focus, and they are the one way a selection stays visible at a glance.
