@@ -42,6 +42,22 @@ impl Paint {
                 ui.add(crate::theme::drag_value(&mut self.opts.tol).range(0.0..=100.0).speed(0.5).suffix(" %"));
             });
         }
+        if t == Tool::Fill {
+            crate::forge_ui::toggle(
+                ui,
+                &mut self.opts.fill_all,
+                "All layers",
+                "Find the area in every layer as it shows, not only the current layer, so a fill stays inside lines drawn on another layer",
+            );
+            field(ui, "Close gaps", |ui| {
+                ui.add(crate::theme::drag_value(&mut self.opts.fill_gap).range(0..=super::fill::MAX_REACH).suffix(" px"))
+                    .on_hover_text("The widest opening in the lines the fill does not leak through");
+            });
+            field(ui, "Expand", |ui| {
+                ui.add(crate::theme::drag_value(&mut self.opts.fill_grow).range(0..=super::fill::MAX_REACH).suffix(" px"))
+                    .on_hover_text("Spreads the fill this far past its area, so it tucks under the lines");
+            });
+        }
         if t == Tool::Dither {
             egui::ComboBox::from_id_salt("dpat")
                 .selected_text(match self.opts.dpat {

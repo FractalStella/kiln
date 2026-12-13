@@ -306,3 +306,86 @@ fn two_merges_undo_one_after_the_other() {
     assert!(s.undo(&mut b) && s.undo(&mut b));
     assert_eq!(s.list.len(), 3, "the first merge's layer comes back too");
 }
+
+fn undoing_layer_changes_in(s: &mut Stack, b: &mut PixBuf) {
+    s.add(b, None, Some("B".into()));
+    s.track(true);
+    s.list[s.active].opacity = 0.5;
+    s.track(true);
+    s.list[s.active].mode = 2;
+    s.track(true);
+    assert_eq!(s.list.len(), 2);
+    assert!(s.undo(b));
+    assert_eq!(s.list[1].mode, 0, "the blend mode change is undone first");
+    assert_eq!(s.list[1].opacity, 0.5);
+    assert!(s.undo(b));
+    assert_eq!(s.list[1].opacity, 1.0);
+    assert!(s.undo(b));
+    assert_eq!(s.list.len(), 1, "then the new layer goes");
+    assert_eq!(s.active, 0);
+    assert!(s.redo(b));
+    assert_eq!(s.list.len(), 2, "redo brings it back");
+    assert_eq!(s.active, 1);
+    assert!(s.redo(b) && s.redo(b));
+    assert_eq!((s.list[1].opacity, s.list[1].mode), (0.5, 2));
+}
+
+/// Gap review 30: add, opacity and blend mode changes are undo steps in the order they were made.
+#[test]
+fn layer_changes_undo_and_redo_in_order() {
+    let mut b = live();
+    let mut s = Stack::default();
+    undoing_layer_changes_in(&mut s, &mut b);
+}
+
+/// Gap review 30: deleting a layer and moving one are undoable, and strokes interleave with them in order.
+#[test]
+fn delete_and_move_undo_with_the_strokes_between() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.track(true);
+    s.add(&mut b, None, Some("B".into()));
+    s.track(true);
+    b.begin();
+    b.put(0, 0, [9, 9, 9, 255]);
+    assert!(b.end());
+    s.wrote();
+    s.remove(&mut b);
+    s.track(true);
+    assert_eq!(s.list.len(), 1);
+    assert!(s.undo(&mut b), "the delete");
+    assert_eq!(s.list.len(), 2);
+    assert_eq!(s.list[1].name, "B");
+    assert_eq!(s.active, 1);
+    assert_eq!(b.get(0, 0), [9, 9, 9, 255], "the deleted layer comes back with its paint");
+    assert!(s.undo(&mut b), "the stroke");
+    assert_eq!(b.get(0, 0), [0; 4]);
+    assert!(s.undo(&mut b), "the new layer");
+    assert_eq!(s.list.len(), 1);
+    assert!(s.redo(&mut b) && s.redo(&mut b) && s.redo(&mut b));
+    assert_eq!(s.list.len(), 1, "redo of the delete");
+    s.restore(&mut b);
+    s.track(true);
+    assert_eq!(s.list.len(), 2);
+    s.shift(&mut b, false);
+    s.track(true);
+    assert_eq!(s.list[0].name, "B");
+    assert!(s.undo(&mut b));
+    assert_eq!(s.list[1].name, "B");
+}
+
+/// A slider drag is one step: nothing is recorded while the pointer is down.
+#[test]
+fn a_drag_is_one_step() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.track(true);
+    for o in [0.9, 0.7, 0.4] {
+        s.list[0].opacity = o;
+        s.track(false);
+    }
+    s.track(true);
+    assert!(s.undo(&mut b));
+    assert_eq!(s.list[0].opacity, 1.0);
+    assert!(!s.undo(&mut b), "nothing else was recorded");
+}

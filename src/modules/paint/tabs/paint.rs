@@ -30,6 +30,7 @@ mod colour_panel;
 mod copy_out;
 mod dialogs;
 mod edit_menu;
+mod fill;
 mod float;
 pub mod gradient;
 mod harness;
@@ -198,9 +199,20 @@ enum Dialog {
         mode: ResizeMode,
         anchor: (i32, i32),
     },
-    Rename { id: u32, name: String },
-    Delete { id: u32 },
-    Import { name: String, img: Img, into: bool, w: i32, h: i32 },
+    Rename {
+        id: u32,
+        name: String,
+    },
+    Delete {
+        id: u32,
+    },
+    Import {
+        name: String,
+        img: Img,
+        into: bool,
+        w: i32,
+        h: i32,
+    },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -292,6 +304,9 @@ pub struct Paint {
     zoom: f32,
     pan: egui::Vec2,
     fit_pending: bool,
+    /// The pan and zoom `fit` last set: while the view still has them, a changed canvas area (a dock resized or
+    /// shown) fits again; otherwise the view keeps the picture in the middle of the area it was in.
+    fit_state: Option<(egui::Vec2, f32)>,
     canvas_rect: ERect,
     drag: Option<Drag>,
     sel: Option<Rect>,
@@ -623,6 +638,7 @@ impl Paint {
             zoom: 8.0,
             pan: vec2(0.0, 0.0),
             fit_pending: true,
+            fit_state: None,
             canvas_rect: ERect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0)),
             drag: None,
             sel: None,
@@ -843,6 +859,7 @@ impl Paint {
         let z = ((r.width() - 40.0) / (w * k)).min((r.height() - 40.0) / (h * k)).max(0.02);
         self.zoom = if z >= 1.0 { ((z * 2.0).floor() / 2.0).max(1.0) } else { z };
         self.pan = vec2((r.width() - w * self.zoom) / 2.0, (r.height() - h * self.zoom) / 2.0);
+        self.fit_state = Some((self.pan, self.zoom));
     }
     fn to_texel(&self, p: Pos2) -> (i32, i32) {
         let (x, y) = self.to_texel_f(p);
@@ -976,7 +993,8 @@ impl Paint {
                     }
                 }
                 Tool::Fill => {
-                    flood(&mut doc.buf, &c, x, y, a);
+                    let seen = eo.fill_all.then(|| doc.stack.flat(&doc.buf));
+                    flood_seen(&mut doc.buf, seen.as_deref(), &c, x, y, a);
                 }
                 Tool::Move => d.mv = Some(self.carry(doc, ctrl)),
                 Tool::Wand => {
@@ -990,9 +1008,8 @@ impl Paint {
                     let group = soft::Group::new();
                     let lean = pen_lean();
                     // A wet brush can look at every layer; one that is not cleaned starts with the last stroke's paint (QA-0165).
-                    let flat = soft::Stroke::wants_flat(&eo.brush).then(|| {
-                        Arc::new(crate::gfx::brush::wet::Flat { w: doc.buf.w, h: doc.buf.h, px: doc.stack.flat(&doc.buf) })
-                    });
+                    let flat = soft::Stroke::wants_flat(&eo.brush)
+                        .then(|| Arc::new(crate::gfx::brush::wet::Flat { w: doc.buf.w, h: doc.buf.h, px: doc.stack.flat(&doc.buf) }));
                     let resume = self.wet_carry.clone().filter(|(uuid, _)| *uuid == eo.brush.uuid && soft::Stroke::keeps_paint(&eo.brush));
                     for (flip, shift) in copies(&eo, w, h) {
                         let start = if self.shift_held { self.line_from.unwrap_or(at) } else { at };
@@ -1148,7 +1165,12 @@ impl Paint {
                         stroke.finish(&mut doc.buf, sel);
                     }
                     let uuid = self.opts.brush.uuid.clone();
-                    self.wet_carry = d.soft.first().and_then(|(_, _, s)| s.carried()).filter(|_| soft::Stroke::keeps_paint(&self.opts.brush)).map(|c| (uuid, c));
+                    self.wet_carry = d
+                        .soft
+                        .first()
+                        .and_then(|(_, _, s)| s.carried())
+                        .filter(|_| soft::Stroke::keeps_paint(&self.opts.brush))
+                        .map(|c| (uuid, c));
                     self.line_from = Some(d.raw);
                 }
                 if d.tool == Tool::Select && d.new_sel && self.sel.is_some_and(|s| s.w * s.h <= 1) {
@@ -1317,8 +1339,7 @@ impl Paint {
             Some(s) => {
                 let piece = lasso::crop(&doc.buf, s, self.active_shape().as_ref());
                 // Also on the system clipboard, so Paste takes the newest copy from here or from another program.
-                self.clip_local_only =
-                    crate::platform::clipboard::copy_image(piece.w as usize, piece.h as usize, piece.d.clone()).is_err();
+                self.clip_local_only = crate::platform::clipboard::copy_image(piece.w as usize, piece.h as usize, piece.d.clone()).is_err();
                 self.clip = Some(piece);
                 self.status = "Copied".into();
             }
@@ -1625,6 +1646,10 @@ impl Tab for Paint {
         self.xform_bar(&ctx, &mut doc);
         self.brush_popup(&ctx);
         self.dialogs(&ctx, cx, &mut doc);
+        if let Some(d) = doc.as_mut() {
+            // Layer changes become one undo step each, a slider drag when the pointer is let go.
+            d.stack.track(!ctx.input(|i| i.pointer.any_down()));
+        }
         if let Some(d) = doc {
             self.docs.insert(d.id, d);
         }

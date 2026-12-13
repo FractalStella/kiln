@@ -109,7 +109,7 @@ impl Paint {
     }
     pub(super) fn canvas_ui(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) -> Option<usize> {
         let rect = ui.available_rect_before_wrap();
-        self.canvas_rect = rect;
+        let before = std::mem::replace(&mut self.canvas_rect, rect);
         let resp = ui.allocate_rect(rect, Sense::click_and_drag());
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, crate::theme::BACKGROUND);
@@ -119,6 +119,13 @@ impl Paint {
         if self.fit_pending {
             self.fit(d);
             self.fit_pending = false;
+        } else if before.width() > 1.0 && before.height() > 1.0 && (before.size() - rect.size()).abs().max_elem() > 0.5 {
+            // A dock was resized, shown or hidden: the view fits again, or keeps the picture where it was in the middle.
+            if self.fit_state == Some((self.pan, self.zoom)) && self.xform.is_none() {
+                self.fit(d);
+            } else {
+                self.pan += (rect.size() - before.size()) * 0.5;
+            }
         }
         self.flip_w = self.flip_view.then_some(d.buf.w as f32);
         if self.docs.len() > 1 {
