@@ -6,3 +6,4 @@
 2026-12-13 Wet brush Carry paint: reservoir keeps the bristles covered, empties slower (factor e per 25 widths), gentler drag when loaded (gfx/brush/wet.rs), two new tests; not seen on screen.
 2026-12-13 QA-0171, QA-0200, QA-0173 Paint Colour dock: HSV and RGB bars (typed values), harmony row (Pair, Near, Triad, Split) and recent colours in a scrolling strip; Navigator card (whole picture, visible part outlined, drag to pan, zoom, Fit, Flip view) from the Docks menu; compiled only
 2026-12-13 QA-0199 marching ants: animated dashes and 2 px base line in Paint selection (input.rs); compiles. QA-0210 not reproduced, see untested.md. Branch claude/project-thread-0osnpj.
+2026-12-13 QA-0210 dock bar pulled inside the dock edge, clear of scrollbars (paint.rs); compiles, not screenshotted.
