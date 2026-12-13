@@ -99,12 +99,15 @@ fn x11_tilt_ranges_become_degrees() {
     assert_eq!(x11_degrees(5.0, 0.0, 0.0), 0.0);
 }
 
+static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn touch_event(device: u64, phase: TouchPhase, force: Option<f32>) -> Event {
     Event::Touch { device_id: egui::TouchDeviceId(device), id: egui::TouchId(0), phase, pos: egui::pos2(1.0, 2.0), force }
 }
 
 #[test]
 fn a_pens_touches_never_reach_egui_but_come_back_in_order() {
+    let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let mut raw = egui::RawInput::default();
     raw.events = vec![Event::PointerMoved(egui::pos2(0.0, 0.0)), touch_event(0x5e11, TouchPhase::Move, Some(0.5)), Event::PointerMoved(egui::pos2(1.0, 1.0))];
     absorb(&mut raw);
@@ -117,6 +120,7 @@ fn a_pens_touches_never_reach_egui_but_come_back_in_order() {
 
 #[test]
 fn a_pens_lift_without_force_is_still_the_pens_and_fingers_pass() {
+    let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let mut raw = egui::RawInput::default();
     raw.events = vec![touch_event(0x5e12, TouchPhase::Move, Some(0.2)), touch_event(0x5e12, TouchPhase::End, None), touch_event(0x5e13, TouchPhase::Start, None)];
     absorb(&mut raw);

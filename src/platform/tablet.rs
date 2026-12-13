@@ -96,6 +96,10 @@ static PEN_DEVICES: std::sync::Mutex<Vec<u64>> = std::sync::Mutex::new(Vec::new(
 /// device for the rest of the session, which makes lists drag-scroll and labels refuse drag-select, so a pen's
 /// pressure must never reach it as a touch. Fingers (devices that never gave a force) pass through.
 pub fn absorb(raw: &mut egui::RawInput) {
+    // The pen is read on the main window only (broken.md: other windows), and another viewport's pass must not wipe its touches.
+    if raw.viewport_id != egui::ViewportId::ROOT {
+        return;
+    }
     let (mut mine, mut kept) = (vec![], 0);
     let mut devices = PEN_DEVICES.lock().unwrap_or_else(|e| e.into_inner());
     raw.events.retain(|e| {
@@ -507,7 +511,13 @@ mod wl {
             let number = id.protocol_id();
             let window = r.window.clone();
             if matches!(e, E::Removed) {
-                r.tools.remove(&id);
+                if let Some((true, mut f)) = r.tools.remove(&id) {
+                    f.gone = true;
+                    f.tool = number;
+                    if r.out.send(f).is_ok() {
+                        r.ctx.request_repaint_of(egui::ViewportId::ROOT);
+                    }
+                }
                 return;
             }
             let slot = r.tools.entry(id).or_default();
