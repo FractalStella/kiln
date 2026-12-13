@@ -136,3 +136,33 @@ fn a_brush_over_bare_canvas_has_nothing_to_carry() {
     let bare = |_: f32, _: f32| [1.0, 1.0, 1.0, 0.0];
     assert_eq!(w.step([1.0, 0.0, 0.0], &bare, (0.0, 0.0), 5.0, 0.0).cover, 0.0);
 }
+
+#[test]
+fn a_loaded_brush_keeps_covering_bare_canvas() {
+    let mut b = Brush::default();
+    b.vals.set("wet_on", 1.0);
+    b.vals.set("wet_load", 100.0);
+    let mut w = Wet::of(KILN, &b).unwrap();
+    let bare = |_: f32, _: f32| [1.0, 1.0, 1.0, 0.0];
+    let mut out = w.step([1.0, 0.0, 0.0], &bare, (0.0, 0.0), 5.0, 0.0);
+    for i in 1..100 {
+        out = w.step([1.0, 0.0, 0.0], &bare, (i as f32 * 2.0, 0.0), 5.0, i as f32 * 2.0);
+    }
+    assert!(out.cover > 0.6, "still paints after several brush widths on bare canvas: {out:?}");
+}
+
+#[test]
+fn an_empty_brush_over_bare_canvas_still_fades() {
+    let mut b = Brush::default();
+    b.vals.set("wet_on", 1.0);
+    b.vals.set("wet_load", 0.0);
+    let mut w = Wet::of(KILN, &b).unwrap();
+    let paper = |_: f32, _: f32| [1.0, 1.0, 1.0, 1.0];
+    let bare = |_: f32, _: f32| [1.0, 1.0, 1.0, 0.0];
+    w.step([1.0, 0.0, 0.0], &paper, (0.0, 0.0), 5.0, 0.0);
+    let mut out = w.step([1.0, 0.0, 0.0], &bare, (2.0, 0.0), 5.0, 2.0);
+    for i in 2..100 {
+        out = w.step([1.0, 0.0, 0.0], &bare, (i as f32 * 2.0, 0.0), 5.0, i as f32 * 2.0);
+    }
+    assert!(out.cover < 0.2, "{out:?}");
+}
