@@ -307,7 +307,7 @@ impl Paint {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "m-engine"))]
 impl Xform {
     /// Pulls the handle `k` to the canvas point `to`, as a drag would.
     pub(super) fn pull_for_test(&mut self, k: (i32, i32), to: (f32, f32)) {
