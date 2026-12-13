@@ -5,8 +5,8 @@ use eframe::egui_wgpu;
 use egui::{Color32, Pos2, Rect as ERect, Sense, Stroke as EStroke, pos2, vec2};
 use serde::{Deserialize, Serialize};
 
-// The dock's frame has an 8 px margin, so the bar starts 8 px above and right of the content's top-right corner: flush with the dock's top edge (QA-0160).
-const DOCK_MOVER_OFFSET: egui::Vec2 = egui::vec2(-98.0, -8.0);
+// The dock frame's margin (theme::dock) is SPACE_M, so the bar starts SPACE_M above and right of the content's top-right corner: flush with the dock's top edge (QA-0160).
+const DOCK_MOVER_OFFSET: egui::Vec2 = egui::vec2(-(DOCK_MOVER_SIZE.x - crate::theme::SPACE_M), -crate::theme::SPACE_M);
 const DOCK_MOVER_SIZE: egui::Vec2 = egui::vec2(106.0, 24.0);
 #[allow(unused_imports)]
 use std::{any::Any, path::Path, sync::Arc, sync::Mutex};
@@ -1453,7 +1453,7 @@ impl Tab for Paint {
                     let mut body = |ui: &mut egui::Ui| {
                         let top = ui.max_rect().right_top();
                         // The bar sits over the dock's top edge, so the content starts below it.
-                        ui.add_space(DOCK_MOVER_SIZE.y - 8.0);
+                        ui.add_space(DOCK_MOVER_SIZE.y - crate::theme::SPACE_M);
                         crate::theme::fixed_panel(ui, |ui| match k {
                             0 => self.colour_panel(ui),
                             1 => self.brush_panel(ui),
