@@ -49,7 +49,7 @@ fn fill_is_undoable() {
     let mut rng = 1;
     let mut b = buf();
     let c = Ctx { o: &o, sel: None, rng: &mut rng };
-    flood(&mut b, &c, 3, 3, [1, 2, 3, 255]);
+    flood_seen(&mut b, None, &c, 3, 3, [1, 2, 3, 255]);
     b.end();
     assert_eq!(b.get(31, 31), [1, 2, 3, 255]);
     b.undo();
@@ -139,7 +139,7 @@ fn a_fill_covers_the_soft_edge_of_a_line_but_not_the_line() {
         b.put(9, y, [128, 128, 128, 255]);
     }
     let c = Ctx { o: &o, sel: None, rng: &mut rng };
-    flood(&mut b, &c, 2, 4, [255, 0, 0, 255]);
+    flood_seen(&mut b, None, &c, 2, 4, [255, 0, 0, 255]);
     assert_eq!(b.get(2, 4), [255, 0, 0, 255]);
     assert!(b.get(7, 4)[0] > 150 && b.get(7, 4)[1] < 128, "the soft edge takes on the fill: {:?}", b.get(7, 4));
     assert_eq!(b.get(8, 4), [0, 0, 0, 255], "the line itself stays");
@@ -157,7 +157,7 @@ fn a_fill_goes_behind_a_see_through_line_edge() {
         b.put(9, y, [0, 0, 0, 100]);
     }
     let c = Ctx { o: &o, sel: None, rng: &mut rng };
-    flood(&mut b, &c, 2, 4, [255, 0, 0, 255]);
+    flood_seen(&mut b, None, &c, 2, 4, [255, 0, 0, 255]);
     let edge = b.get(9, 4);
     assert_eq!(edge[3], 255, "the edge is solid now, over the fill");
     assert!(edge[0] > 100 && edge[0] < 200, "black mixed with red by its alpha: {edge:?}");
@@ -177,7 +177,7 @@ fn a_transparent_colour_erases_with_the_pencil_and_the_fill() {
         b.put(8, y, [0, 0, 0, 255]);
         b.put(9, y, [128, 128, 128, 255]);
     }
-    flood(&mut b, &c, 12, 4, [0; 4]);
+    flood_seen(&mut b, None, &c, 12, 4, [0; 4]);
     assert_eq!(b.get(12, 4), [0; 4], "the filled area is cleared");
     assert!(b.get(9, 4)[3] < 255 && b.get(9, 4)[0] == 128, "the soft edge fades without turning dark: {:?}", b.get(9, 4));
     assert_eq!(b.get(8, 4), [0, 0, 0, 255], "the line stays");

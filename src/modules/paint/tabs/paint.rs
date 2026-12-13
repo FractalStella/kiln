@@ -30,6 +30,7 @@ mod colour_panel;
 mod copy_out;
 mod dialogs;
 mod edit_menu;
+mod fill;
 mod float;
 pub mod gradient;
 mod harness;
@@ -42,6 +43,7 @@ pub(crate) mod new_texture;
 mod ops;
 mod pressure_panel;
 mod references;
+mod sel_bar;
 mod side_panels;
 mod soft;
 mod tip_cursor;
@@ -303,10 +305,21 @@ pub struct Paint {
     zoom: f32,
     pan: egui::Vec2,
     fit_pending: bool,
+    /// The pan and zoom `fit` last set: while the view still has them, a changed canvas area (a dock resized or
+    /// shown) fits again; otherwise the view keeps the picture in the middle of the area it was in.
+    fit_state: Option<(egui::Vec2, f32)>,
     canvas_rect: ERect,
     drag: Option<Drag>,
     sel: Option<Rect>,
     shape: Option<lasso::Shape>,
+    /// How a new selection joins the one there is (the buttons of the selection tools; Shift and Alt override it).
+    sel_mode: lasso::SelMode,
+    /// The mode of the selection being drawn, and the selection it joins when the pen lifts.
+    cur_mode: lasso::SelMode,
+    sel_base: Option<(Rect, Option<lasso::Shape>)>,
+    /// Pixels for Feather, and for Grow and Shrink, in the selection bar.
+    feather: i32,
+    resize_by: i32,
     /// The lifted selection that stays floating between drags (see float.rs).
     float: Option<Float>,
     /// The free transform box that is up, if any (transform.rs).
@@ -336,6 +349,8 @@ pub struct Paint {
     layer_thumbs: HashMap<u32, (u64, egui::TextureHandle)>,
     /// Layers marked with Ctrl+click for Merge selected (QA-0151), by uid.
     layer_marks: std::collections::HashSet<u32>,
+    /// The canvas the marks belong to: uids repeat across canvases, so the marks are dropped on a switch.
+    layer_marks_doc: Option<u32>,
     /// The layer being dragged in the Layers list (QA-0137), by uid.
     layer_drag: Option<u32>,
     /// The Brushes panel: the user's saved brushes, sample strokes by brush setting, the name being typed, and the
@@ -635,10 +650,16 @@ impl Paint {
             zoom: 8.0,
             pan: vec2(0.0, 0.0),
             fit_pending: true,
+            fit_state: None,
             canvas_rect: ERect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0)),
             drag: None,
             sel: None,
             shape: None,
+            sel_mode: lasso::SelMode::Replace,
+            cur_mode: lasso::SelMode::Replace,
+            sel_base: None,
+            feather: 8,
+            resize_by: 4,
             float: None,
             xform: None,
             outline: vec![],
@@ -663,6 +684,7 @@ impl Paint {
             thumbs: HashMap::new(),
             layer_thumbs: HashMap::new(),
             layer_marks: std::collections::HashSet::new(),
+            layer_marks_doc: None,
             layer_drag: None,
             brushes_mine: brush_panel::load_mine(),
             brush_previews: HashMap::new(),
@@ -862,6 +884,7 @@ impl Paint {
         let z = ((r.width() - 40.0) / (w * k)).min((r.height() - 40.0) / (h * k)).max(0.02);
         self.zoom = if z >= 1.0 { ((z * 2.0).floor() / 2.0).max(1.0) } else { z };
         self.pan = vec2((r.width() - w * self.zoom) / 2.0, (r.height() - h * self.zoom) / 2.0);
+        self.fit_state = Some((self.pan, self.zoom));
     }
     fn to_texel(&self, p: Pos2) -> (i32, i32) {
         let (x, y) = self.to_texel_f(p);
@@ -893,10 +916,22 @@ impl Paint {
         }
         self.rot = (self.rot + by).rem_euclid(std::f32::consts::TAU);
     }
+    /// Zooms keeping the canvas point under `p` in place, also with the view turned (QA-0143): the screen point is
+    /// o + half + turn(texel * zoom - half), so o is solved again for the new zoom.
     fn zoom_at(&mut self, p: Pos2, f: f32) {
         let nz = (self.zoom * f).clamp(0.02, 128.0);
-        self.pan = crate::ui::canvas2d::zoom_about(self.pan, p - self.canvas_rect.min, self.zoom, nz);
+        let o = self.canvas_rect.min + self.pan + self.board_offset();
+        let t = (self.turn(p - o - self.half_page(), -self.rot) + self.half_page()) / self.zoom;
         self.zoom = nz;
+        let half = self.half_page();
+        let o2 = p - self.turn(t * nz - half, self.rot) - half;
+        self.pan = o2 - self.canvas_rect.min - self.board_offset();
+    }
+    /// The pen's lean in canvas directions: the view's turn and flip undone (QA-0145 with QA-0143).
+    fn canvas_lean(&self) -> crate::platform::tablet::Lean {
+        let l = pen_lean();
+        let l = crate::platform::tablet::Lean { az: l.az - self.rot, ..l };
+        if self.flip_w.is_some() { leaned(l, (-1.0, 1.0)) } else { l }
     }
 
     fn set_color(&mut self, n: u8, c: [u8; 3]) {
@@ -942,7 +977,9 @@ impl Paint {
         o
     }
     fn begin_draw(&mut self, doc: &mut Doc, x: i32, y: i32, button: u8, alt: bool, ctrl: bool) {
-        if alt || self.tool == Tool::Pick {
+        let selecting = matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand);
+        // On the selection tools Alt takes away from the selection, as in other painting apps; elsewhere it picks a colour.
+        if (alt && !selecting) || self.tool == Tool::Pick {
             self.pick_at(doc, x, y, button);
             self.drag = Some(Drag::Pick(button));
             if let Some(s) = &mut self.spring {
@@ -959,6 +996,15 @@ impl Paint {
         }
         let (a, o) = if button == 2 { (self.paint_colour(2), self.paint_colour(1)) } else { (self.paint_colour(1), self.paint_colour(2)) };
         let tool = self.tool;
+        self.cur_mode = match (selecting, self.shift_held, alt) {
+            (false, ..) => lasso::SelMode::Replace,
+            (_, true, true) => lasso::SelMode::Intersect,
+            (_, true, false) => lasso::SelMode::Add,
+            (_, false, true) => lasso::SelMode::Subtract,
+            _ => self.sel_mode,
+        };
+        self.sel_base =
+            (self.cur_mode != lasso::SelMode::Replace && tool != Tool::Wand).then(|| self.sel.map(|r| (r, self.active_shape()))).flatten();
         if !matches!(tool, Tool::Select | Tool::Lasso | Tool::Move) {
             self.float = None;
         }
@@ -978,10 +1024,12 @@ impl Paint {
             match tool {
                 // Inside a selection the lasso carries it like the rectangle does; anywhere else it starts a new one.
                 Tool::Lasso => {
-                    if self.inside_selection(x, y) {
+                    if self.inside_selection(x, y) && self.cur_mode == lasso::SelMode::Replace {
                         d.mv = Some(self.carry(doc, ctrl));
                     } else {
-                        self.deselect();
+                        if self.cur_mode == lasso::SelMode::Replace {
+                            self.deselect();
+                        }
                         self.outline = vec![at];
                     }
                 }
@@ -992,27 +1040,35 @@ impl Paint {
                     None => self.status = "Type some words in the options first".into(),
                 },
                 Tool::Select => {
-                    if self.inside_selection(x, y) {
+                    if self.inside_selection(x, y) && self.cur_mode == lasso::SelMode::Replace {
                         d.mv = Some(self.carry(doc, ctrl));
                     } else {
                         self.sel = None;
+                        self.shape = None;
                         d.new_sel = true;
                     }
                 }
                 Tool::Fill => {
-                    flood(&mut doc.buf, &c, x, y, a);
+                    let seen = eo.fill_all.then(|| doc.stack.flat(&doc.buf));
+                    flood_seen(&mut doc.buf, seen.as_deref(), &c, x, y, a);
                 }
                 Tool::Move => d.mv = Some(self.carry(doc, ctrl)),
                 Tool::Wand => {
                     let spans = ops::flood_spans(&doc.buf.px, doc.buf.w, doc.buf.h, x, y, eo.tol, None);
-                    self.shape = lasso::Shape::from_spans(&spans);
+                    let new = lasso::Shape::from_spans(&spans);
+                    let base = if self.cur_mode == lasso::SelMode::Replace { None } else { self.base_shape() };
+                    self.shape = match (base, new) {
+                        (Some(b), Some(n)) => lasso::Shape::combine(&b, &n, self.cur_mode),
+                        (Some(b), None) => Some(b),
+                        (None, n) => n,
+                    };
                     self.sel = self.shape.as_ref().map(|s| s.area);
                 }
                 t if self.is_soft(t) => {
                     let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
                     let keep = doc.stack.list[doc.stack.active].keep_alpha;
                     let group = soft::Group::new();
-                    let lean = pen_lean();
+                    let lean = self.canvas_lean();
                     // A wet brush can look at every layer; one that is not cleaned starts with the last stroke's paint (QA-0165).
                     let flat = soft::Stroke::wants_flat(&eo.brush)
                         .then(|| Arc::new(crate::gfx::brush::wet::Flat { w: doc.buf.w, h: doc.buf.h, px: doc.stack.flat(&doc.buf) }));
@@ -1050,6 +1106,7 @@ impl Paint {
         let (sel, mut rng) = (self.sel, self.rng);
         let wrap = self.opts.wrap;
         let eo = self.eff_opts();
+        let lean_now = self.canvas_lean();
         let force = self.force();
         let fine = self.fine.unwrap_or((x as f32 + 0.5, y as f32 + 0.5));
         let Some(Drag::Draw(d)) = &mut self.drag else {
@@ -1066,7 +1123,7 @@ impl Paint {
         }
         if !d.soft.is_empty() {
             let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
-            let lean = pen_lean();
+            let lean = lean_now;
             for (flip, shifted, stroke) in &mut d.soft {
                 stroke.lean(leaned(lean, *flip));
                 stroke.move_to(&mut doc.buf, mirrored(fine, *flip, *shifted, w, h), force, sel, true);
@@ -1181,6 +1238,24 @@ impl Paint {
                 }
                 if d.tool == Tool::Select && d.new_sel && self.sel.is_some_and(|s| s.w * s.h <= 1) {
                     self.sel = None;
+                }
+                if let Some((rect, shape)) = self.sel_base.take()
+                    && matches!(d.tool, Tool::Select | Tool::Lasso)
+                    && d.mv.is_none()
+                {
+                    let new = if d.tool == Tool::Select { self.sel.and_then(lasso::Shape::from_rect) } else { self.shape.clone() };
+                    let base = shape.clone().or_else(|| lasso::Shape::from_rect(rect));
+                    match (base, new) {
+                        (Some(b), Some(n)) => {
+                            self.shape = lasso::Shape::combine(&b, &n, self.cur_mode);
+                            self.sel = self.shape.as_ref().map(|s| s.area);
+                        }
+                        // A click or a tiny loop leaves the selection as it was.
+                        _ => {
+                            self.shape = shape;
+                            self.sel = Some(rect);
+                        }
+                    }
                 }
                 if doc.buf.end() {
                     doc.stack.wrote();
@@ -1323,6 +1398,10 @@ impl Paint {
         }
         Self::mark_changed(doc);
     }
+    /// The selection as a shape, a plain rectangle included.
+    fn base_shape(&self) -> Option<lasso::Shape> {
+        self.active_shape().or_else(|| self.sel.and_then(lasso::Shape::from_rect))
+    }
     fn active_shape(&self) -> Option<lasso::Shape> {
         self.shape.clone().filter(|shape| Some(shape.area) == self.sel)
     }
@@ -1335,8 +1414,7 @@ impl Paint {
             Some(s) => {
                 let piece = lasso::crop(&doc.buf, s, self.active_shape().as_ref());
                 // Also on the system clipboard, so Paste takes the newest copy from here or from another program.
-                self.clip_local_only =
-                    crate::platform::clipboard::copy_image(piece.w as usize, piece.h as usize, piece.d.clone()).is_err();
+                self.clip_local_only = crate::platform::clipboard::copy_image(piece.w as usize, piece.h as usize, piece.d.clone()).is_err();
                 self.clip = Some(piece);
                 self.status = "Copied".into();
             }
@@ -1691,8 +1769,13 @@ impl Tab for Paint {
         self.references_ui(&ctx);
         self.float_card(&ctx, cx, &mut doc);
         self.xform_bar(&ctx, &mut doc);
+        self.sel_bar(&ctx, &mut doc);
         self.brush_popup(&ctx);
         self.dialogs(&ctx, cx, &mut doc);
+        if let Some(d) = doc.as_mut() {
+            // Layer changes become one undo step each, a slider drag when the pointer is let go.
+            d.stack.track(!ctx.input(|i| i.pointer.any_down()));
+        }
         if let Some(d) = doc {
             self.docs.insert(d.id, d);
         }

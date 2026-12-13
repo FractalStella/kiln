@@ -1,4 +1,5 @@
 use super::*;
+use crate::gfx::brush::settings::CSP;
 
 const BLUE: [u8; 4] = [0, 25, 204, 255];
 const YELLOW: [f32; 3] = [1.0, 0.9, 0.0];
@@ -45,7 +46,19 @@ fn only_paints_in_kiln_paint_mix_like_pigment() {
 #[test]
 fn painting_presets_mix_like_pigment_and_pencils_and_inks_do_not() {
     let mixes = |n: &str| crate::gfx::brush::kiln::builtins().iter().find(|b| b.name == n).is_some_and(|b| pigment_mixing(KILN, b));
-    for n in ["Paint brush", "Soft round", "Flat brush", "Airbrush", "Tilt shader", "Oil brush", "Acrylic brush", "Gouache", "Watercolour", "Blender", "Palette knife"] {
+    for n in [
+        "Paint brush",
+        "Soft round",
+        "Flat brush",
+        "Airbrush",
+        "Tilt shader",
+        "Oil brush",
+        "Acrylic brush",
+        "Gouache",
+        "Watercolour",
+        "Blender",
+        "Palette knife",
+    ] {
         assert!(mixes(n), "{n}");
     }
     for n in ["Hard round", "Ink pen", "Soft pencil", "Marker", "Calligraphy pen"] {

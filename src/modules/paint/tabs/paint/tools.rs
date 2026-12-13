@@ -96,6 +96,12 @@ pub struct Opts {
     pub eraser_round: bool,
     pub fill_shape: bool,
     pub tol: f32,
+    /// Fill by every layer as it shows, not the current layer alone.
+    pub fill_all: bool,
+    /// The widest opening in the lines a fill does not leak through, in pixels.
+    pub fill_gap: i32,
+    /// How far a fill spreads past its region, under the lines, in pixels.
+    pub fill_grow: i32,
     pub dpat: Dpat,
     pub density: f32,
     pub spray: f32,
@@ -150,6 +156,9 @@ impl Default for Opts {
             eraser_round: false,
             fill_shape: false,
             tol: 0.0,
+            fill_all: false,
+            fill_gap: 0,
+            fill_grow: 0,
             dpat: Dpat::Checker,
             density: 0.5,
             spray: 0.35,
@@ -353,14 +362,18 @@ pub fn gradient(b: &mut PixBuf, c: &Ctx, x0: i32, y0: i32, x1: i32, y1: i32, a: 
         }
     });
 }
-pub fn flood(b: &mut PixBuf, c: &Ctx, x: i32, y: i32, col: [u8; 4]) {
+/// A flood fill. `seen` is the picture the region is found in (every layer as it shows, QA gap review 29); None
+/// reads the layer itself. With a picture of its own the soft-edge fringe is skipped: the layer's own pixels say
+/// nothing about where the lines in that picture are, so use Expand to tuck the fill under them.
+pub fn flood_seen(b: &mut PixBuf, seen: Option<&[u8]>, c: &Ctx, x: i32, y: i32, col: [u8; 4]) {
     if x < 0 || y < 0 || x >= b.w || y >= b.h {
         return;
     }
-    if c.o.tol == 0.0 && b.get(x, y) == col {
+    if seen.is_none() && c.o.tol == 0.0 && c.o.fill_gap == 0 && c.o.fill_grow == 0 && b.get(x, y) == col {
         return;
     }
-    let spans = ops::flood_spans(&b.px, b.w, b.h, x, y, c.o.tol, c.sel);
+    let src = seen.filter(|s| s.len() == b.px.len()).unwrap_or(&b.px);
+    let spans = super::fill::region(src, b.w, b.h, x, y, c.o.tol, c.sel, c.o.fill_gap, c.o.fill_grow);
     if spans.is_empty() {
         return;
     }
@@ -383,7 +396,9 @@ pub fn flood(b: &mut PixBuf, c: &Ctx, x: i32, y: i32, col: [u8; 4]) {
             b.px[i..i + 4].copy_from_slice(&col);
         }
     }
-    fill_fringe(b, &filled, area, c.sel, seed, col);
+    if seen.is_none() {
+        fill_fringe(b, &filled, area, c.sel, seed, col);
+    }
 }
 
 /// How far the edge of a flood fill reaches into the soft pixels along a line, so no pale outline is left inside the shape.

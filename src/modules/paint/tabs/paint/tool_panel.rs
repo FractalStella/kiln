@@ -5,8 +5,17 @@ use super::{Doc, Dpat, Paint, TOOLS, Tool, actions};
 use crate::theme::BarSlider;
 use eframe::egui;
 
+/// `field` with a small icon before the word (Hard UI rule: icons over plain text).
+fn field_icon(ui: &mut egui::Ui, icon: &str, label: &str, add: impl FnOnce(&mut egui::Ui)) {
+    ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+        crate::theme::glyph(ui.painter(), icon, rect.center(), crate::theme::TEXT_SECONDARY);
+        ui.label(egui::RichText::new(label).color(crate::theme::TEXT_SECONDARY));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), add);
+    });
+}
 /// A word and then its control, the control at the right edge.
-fn field(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) {
+pub(super) fn field(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) {
     ui.horizontal(|ui| {
         ui.label(egui::RichText::new(label).color(crate::theme::TEXT_SECONDARY));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), add);
@@ -53,6 +62,20 @@ impl Paint {
                 ui.add(crate::theme::drag_value(&mut self.opts.tol).range(0.0..=100.0).speed(0.5).suffix(" %"));
             });
         }
+        if t == Tool::Fill {
+            let on = self.opts.fill_all;
+            if crate::theme::icon_text_button(ui, "layers", "Fill across all layers", on, "Lines on other layers stop the fill").clicked() {
+                self.opts.fill_all = !on;
+            }
+            field_icon(ui, "merge", "Close line gaps", |ui| {
+                ui.add(crate::theme::drag_value(&mut self.opts.fill_gap).range(0..=super::fill::MAX_REACH).suffix(" px"))
+                    .on_hover_text("The widest opening in the lines the fill does not leak through");
+            });
+            field_icon(ui, "plus", "Expand fill", |ui| {
+                ui.add(crate::theme::drag_value(&mut self.opts.fill_grow).range(0..=super::fill::MAX_REACH).suffix(" px"))
+                    .on_hover_text("Spreads the fill this far past its area, so it tucks under the lines");
+            });
+        }
         if t == Tool::Dither {
             egui::ComboBox::from_id_salt("dpat")
                 .selected_text(match self.opts.dpat {
@@ -82,6 +105,10 @@ impl Paint {
         if t == Tool::Text {
             ui.add(egui::TextEdit::singleline(&mut self.words).hint_text("Words").desired_width(f32::INFINITY));
             ui.add(BarSlider::new(&mut self.word_size, 6.0..=256.0, "Size").suffix(" px").logarithmic());
+        }
+        if matches!(t, Tool::Select | Tool::Lasso | Tool::Wand) && self.xform.is_none() {
+            self.mode_buttons(ui);
+            self.edge_fields(ui);
         }
         // Only the tools that paint get the mirror, wrap and pen force rows (fix 6 of the Paint gap review).
         let picks = matches!(t, Tool::Pick | Tool::Move | Tool::Select | Tool::Lasso | Tool::Wand);

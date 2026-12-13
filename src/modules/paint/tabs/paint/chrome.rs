@@ -325,14 +325,19 @@ impl Paint {
                 {
                     self.flip_view = !self.flip_view;
                 }
-                let turn = crate::theme::tool_button(
-                    ui,
-                    "rotate",
-                    self.rot != 0.0,
-                    "Rotate view",
-                    &format!("{} {}", actions::keys(&actions::ROTATE_LEFT), actions::keys(&actions::ROTATE_RIGHT)),
-                    ROTATE_TIP,
-                );
+                // One turned view for several open canvases is not supported: the button says so instead of doing nothing.
+                let one = self.docs.len() <= 1;
+                let turn = crate::theme::enabled_group(ui, one, "Close the other canvases to rotate the view", |ui| {
+                    crate::theme::tool_button(
+                        ui,
+                        "rotate",
+                        self.rot != 0.0,
+                        "Rotate view",
+                        &format!("{} {}", actions::keys(&actions::ROTATE_LEFT), actions::keys(&actions::ROTATE_RIGHT)),
+                        ROTATE_TIP,
+                    )
+                })
+                .inner;
                 if turn.clicked() {
                     self.rotate_view(ROTATE_STEP);
                 }

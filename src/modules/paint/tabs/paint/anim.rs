@@ -14,6 +14,7 @@ pub enum Kind {
     Blink,
     Breathe,
 }
+
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 pub struct QuickAnim {
     pub kind: Kind,

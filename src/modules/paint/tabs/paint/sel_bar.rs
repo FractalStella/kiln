@@ -1,0 +1,143 @@
+use super::lasso::{self, SelMode};
+use super::ops::Img;
+use super::*;
+
+/// What a button of the bar under the selection asks for.
+enum Act {
+    Fill,
+    Transform,
+    Invert,
+    Grow,
+    Shrink,
+    Feather,
+    Deselect,
+}
+
+impl Paint {
+    /// The buttons of the selection tools that say how a new selection joins the old one (QA-0152). Shift and Alt
+    /// do the same for one drag.
+    pub(super) fn mode_buttons(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_wrapped(|ui| {
+            let modes = [
+                (SelMode::Replace, "select", "Replace", "A new selection replaces the old one"),
+                (SelMode::Add, "plus", "Add", "A new selection joins the old one (hold Shift)"),
+                (SelMode::Subtract, "minus", "Take away", "A new selection is cut out of the old one (hold Alt)"),
+                (SelMode::Intersect, "mask", "Intersect", "Keep only where the old and the new selection meet (hold Shift and Alt)"),
+            ];
+            for (mode, icon, label, tip) in modes {
+                if crate::theme::icon_text_button(ui, icon, label, self.sel_mode == mode, tip).clicked() {
+                    self.sel_mode = mode;
+                }
+            }
+        });
+    }
+
+    /// The pixel counts that Feather, Grow and Shrink use.
+    pub(super) fn edge_fields(&mut self, ui: &mut egui::Ui) {
+        super::tool_panel::field(ui, "Feather", |ui| {
+            ui.add(crate::theme::drag_value(&mut self.feather).range(1..=200).suffix(" px"));
+        });
+        super::tool_panel::field(ui, "Grow / shrink", |ui| {
+            ui.add(crate::theme::drag_value(&mut self.resize_by).range(1..=200).suffix(" px"));
+        });
+    }
+
+    /// A floating bar under the selection, as in other painting apps: Fill, Transform, Invert, Grow, Shrink, Feather
+    /// and Deselect, so none of it needs a menu.
+    pub(super) fn sel_bar(&mut self, ctx: &egui::Context, doc: &mut Option<Doc>) {
+        let (Some(d), Some(s)) = (doc.as_mut(), self.sel) else { return };
+        if self.xform.is_some() || self.drag.is_some() || !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
+            return;
+        }
+        let (a, b) = (self.to_screen(s.x as f32, s.y as f32), self.to_screen((s.x + s.w) as f32, (s.y + s.h) as f32));
+        let view = self.canvas_rect;
+        let below = b.y + 8.0;
+        // Under the selection, or above it when the picture's edge is in the way; always inside the canvas.
+        let y = if below + 44.0 < view.bottom() { below } else { (a.y - 52.0).max(view.top() + 8.0) };
+        let x = ((a.x + b.x) / 2.0).clamp(view.left() + 150.0, (view.right() - 150.0).max(view.left() + 150.0));
+        let mut act = None;
+        egui::Area::new(egui::Id::unique("paint_sel_bar"))
+            .order(egui::Order::Middle)
+            .pivot(egui::Align2::CENTER_TOP)
+            .fixed_pos(pos2(x, y))
+            .show(ctx, |ui| {
+                crate::theme::card().outer_margin(egui::Margin::ZERO).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        use crate::theme::{GROUP_2, GROUP_4, GROUP_5, GROUP_6};
+                        let tip_transform = format!("Move, resize and turn what is selected ({})", actions::tip(&actions::TRANSFORM));
+                        let tip_deselect = format!("Clear the selection ({} or Esc)", actions::tip(&actions::DESELECT));
+                        let items = [
+                            (Act::Fill, "bucket", GROUP_4, "Fill", "Paint the selection with the main colour"),
+                            (Act::Transform, "scale", GROUP_5, "Transform", &tip_transform),
+                            (Act::Invert, "hole", GROUP_6, "Invert", "Select everything that is not selected now"),
+                            (Act::Grow, "grow", GROUP_6, "Grow", "Make the selection bigger by the Grow / shrink amount"),
+                            (Act::Shrink, "fit", GROUP_6, "Shrink", "Make the selection smaller by the Grow / shrink amount"),
+                            (Act::Feather, "liquid", GROUP_6, "Feather", "Soften the edge by the Feather amount"),
+                            (Act::Deselect, "close", GROUP_2, "Deselect", &tip_deselect),
+                        ];
+                        for (what, icon, tint, label, tip) in items {
+                            if crate::theme::btn_icon(ui, icon, tint, label).on_hover_text(tip).clicked() {
+                                act = Some(what);
+                            }
+                        }
+                    });
+                });
+            });
+        match act {
+            Some(Act::Fill) => self.fill_selection(d),
+            Some(Act::Transform) => self.start_transform(d),
+            Some(Act::Invert) => {
+                let shape = self.base_shape().and_then(|s| s.inverted(d.buf.w, d.buf.h));
+                self.reshape(shape);
+            }
+            Some(Act::Grow) => {
+                let shape = self.base_shape().and_then(|s| s.resized(self.resize_by, d.buf.w, d.buf.h));
+                self.reshape(shape);
+            }
+            Some(Act::Shrink) => {
+                let shape = self.base_shape().and_then(|s| s.resized(-self.resize_by, d.buf.w, d.buf.h));
+                self.reshape(shape);
+            }
+            Some(Act::Feather) => {
+                let shape = self.base_shape().and_then(|s| s.feathered(self.feather, d.buf.w, d.buf.h));
+                self.reshape(shape);
+            }
+            Some(Act::Deselect) => self.deselect(),
+            None => {}
+        }
+    }
+
+    /// Makes `shape` the selection; nothing left means nothing selected.
+    fn reshape(&mut self, shape: Option<lasso::Shape>) {
+        self.float = None;
+        if shape.is_none() {
+            self.status = "Nothing is left selected".into();
+        }
+        self.sel = shape.as_ref().map(|s| s.area);
+        self.shape = shape;
+    }
+
+    /// Paints the selection with the main colour; a soft edge paints less towards its outside.
+    pub(super) fn fill_selection(&mut self, doc: &mut Doc) {
+        if self.refuse_folder(doc) {
+            return;
+        }
+        let Some(area) = self.sel.map(|s| s.clip(doc.buf.w, doc.buf.h)).filter(|s| !s.is_empty()) else { return };
+        let shape = self.active_shape();
+        let c = self.paint_colour(1);
+        let mut d = Vec::with_capacity((area.w * area.h * 4) as usize);
+        for y in 0..area.h {
+            for x in 0..area.w {
+                let cover = shape.as_ref().map_or(255, |s| s.cover(area.x + x, area.y + y)) as u32;
+                d.extend_from_slice(&[c[0], c[1], c[2], (c[3] as u32 * cover / 255) as u8]);
+            }
+        }
+        doc.buf.guard = None;
+        doc.buf.begin();
+        lasso::stamp(&mut doc.buf, &Img { w: area.w, h: area.h, d }, area.x, area.y);
+        if doc.buf.end() {
+            doc.stack.wrote();
+            Self::mark_changed(doc);
+        }
+    }
+}

@@ -11,6 +11,11 @@ fn tool_cursor(tool: Tool) -> egui::CursorIcon {
     }
 }
 
+/// A canvas area smaller than this (in points) is the empty one from before the first frame.
+const HAD_AREA: f32 = 1.0;
+/// The least change of the canvas area's size that counts as a resize.
+const AREA_CHANGED: f32 = 0.5;
+
 impl Paint {
     pub(super) fn handle_keys(&mut self, ui: &egui::Ui, doc: &mut Doc) {
         let ctx = ui.ctx();
@@ -109,7 +114,7 @@ impl Paint {
     }
     pub(super) fn canvas_ui(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) -> Option<usize> {
         let rect = ui.available_rect_before_wrap();
-        self.canvas_rect = rect;
+        let before = std::mem::replace(&mut self.canvas_rect, rect);
         let resp = ui.allocate_rect(rect, Sense::click_and_drag());
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, crate::theme::BACKGROUND);
@@ -119,6 +124,13 @@ impl Paint {
         if self.fit_pending {
             self.fit(d);
             self.fit_pending = false;
+        } else if before.width() > HAD_AREA && before.height() > HAD_AREA && (before.size() - rect.size()).abs().max_elem() > AREA_CHANGED {
+            // A dock was resized, shown or hidden: the view fits again, or keeps the picture where it was in the middle.
+            if self.fit_state == Some((self.pan, self.zoom)) && self.xform.is_none() {
+                self.fit(d);
+            } else {
+                self.pan += (rect.size() - before.size()) * 0.5;
+            }
         }
         self.flip_w = self.flip_view.then_some(d.buf.w as f32);
         if self.docs.len() > 1 {
@@ -216,12 +228,12 @@ impl Paint {
                     self.pressure = None;
                 }
                 egui::Event::Touch { phase, force, pos, .. } => {
-                    if force.is_some() {
-                        self.pen_at = if matches!(phase, egui::TouchPhase::End | egui::TouchPhase::Cancel) {
-                            None
-                        } else {
-                            Some((pos, std::time::Instant::now()))
-                        };
+                    // A lift clears the pen's spot even when its end event carries no force, so the mouse is not
+                    // held back after the pen leaves (QA-0153).
+                    if matches!(phase, egui::TouchPhase::End | egui::TouchPhase::Cancel) {
+                        self.pen_at = None;
+                    } else if force.is_some() {
+                        self.pen_at = Some((pos, std::time::Instant::now()));
                     }
                     self.pressure = crate::modules::pen_force(self.pressure, phase, force);
                     self.pen_seen |= force.is_some();
@@ -334,7 +346,9 @@ impl Paint {
         self.xform_draw(&painter);
         if let Some(s) = self.sel {
             let (a, b) = (tp(s.x as f32, s.y as f32), tp((s.x + s.w) as f32, (s.y + s.h) as f32));
-            let mut pts = vec![a, pos2(b.x, a.y), b, pos2(a.x, b.y), a];
+            // All four corners go through tp: with the view turned (QA-0143) the box is not upright on screen.
+            let (c, e) = (tp((s.x + s.w) as f32, s.y as f32), tp(s.x as f32, (s.y + s.h) as f32));
+            let mut pts = vec![a, c, b, e, a];
             if let Some(shape) = self.active_shape() {
                 if !shape.edges.is_empty() {
                     // A wand selection can have holes and several parts: its border is drawn line by line.
@@ -390,18 +404,24 @@ impl Paint {
                         1
                     };
                     let off = -((sz - 1) / 2);
-                    let r =
-                        ERect::from_two_pos(tp((mx + off) as f32, (my + off) as f32), tp((mx + off + sz) as f32, (my + off + sz) as f32));
-                    painter.rect_stroke(r, 0.0, EStroke::new(1.0, crate::theme::TEXT), egui::StrokeKind::Inside);
-                    painter.rect_stroke(r.expand(1.0), 0.0, EStroke::new(1.0, crate::theme::BACKGROUND), egui::StrokeKind::Outside);
+                    let (x0, y0, x1, y1) = ((mx + off) as f32, (my + off) as f32, (mx + off + sz) as f32, (my + off + sz) as f32);
+                    // Drawn as four turned corners, so the box stays square when the view is turned (QA-0143).
+                    let box_pts = vec![tp(x0, y0), tp(x1, y0), tp(x1, y1), tp(x0, y1), tp(x0, y0)];
+                    painter.add(egui::Shape::line(box_pts.clone(), EStroke::new(3.0, crate::theme::BACKGROUND)));
+                    painter.add(egui::Shape::line(box_pts, EStroke::new(1.0, crate::theme::TEXT)));
                 }
             }
         }
-        if let (Some((mx, my)), true) = (self.mouse, resp.hovered() && (ctx.input(|i| i.modifiers.alt) || self.tool == Tool::Pick)) {
+        if let (Some((mx, my)), true) = (
+            self.mouse,
+            resp.hovered()
+                && (ctx.input(|i| i.modifiers.alt) && !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand)
+                    || self.tool == Tool::Pick),
+        ) {
             if let Some((sx, sy)) = self.sample_xy(d, mx, my) {
                 crate::texgen::ui::loupe(
                     &painter,
-                    ERect::from_two_pos(tp(mx as f32, my as f32), tp(mx as f32 + 1.0, my as f32 + 1.0)),
+                    ERect::from_center_size(tp(mx as f32 + 0.5, my as f32 + 0.5), egui::vec2(self.zoom, self.zoom)),
                     rect,
                     self.c1,
                     d.stack.seen(&d.buf, sx, sy),
