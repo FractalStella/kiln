@@ -64,11 +64,23 @@ impl Paint {
         }
         if t == Tool::Pick {
             let on = self.opts.pick_layer;
-            if crate::theme::icon_text_button(ui, "layers", "Current layer only", on, "Pick from the current layer alone, not every layer as it shows").clicked() {
+            if crate::theme::icon_text_button(
+                ui,
+                "layers",
+                "Current layer only",
+                on,
+                "Pick from the current layer alone, not every layer as it shows",
+            )
+            .clicked()
+            {
                 self.opts.pick_layer = !on;
             }
             field_icon(ui, "pen", "Sample", |ui| {
-                crate::theme::segmented(ui, &mut self.opts.pick_size, &[(1, "1x1", "One pixel"), (3, "3x3", "Average of 3 by 3 pixels"), (5, "5x5", "Average of 5 by 5 pixels")]);
+                crate::theme::segmented(
+                    ui,
+                    &mut self.opts.pick_size,
+                    &[(1, "1x1", "One pixel"), (3, "3x3", "Average of 3 by 3 pixels"), (5, "5x5", "Average of 5 by 5 pixels")],
+                );
             });
         }
         if t == Tool::Fill {

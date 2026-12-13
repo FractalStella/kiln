@@ -323,7 +323,18 @@ impl Stack {
         use std::hash::Hash;
         (self.active, self.list.len(), live.w, live.h).hash(h);
         for (k, l) in self.list.iter().enumerate() {
-            (l.uid, &l.name, l.shown, l.opacity.to_bits(), l.mode, l.clipped, l.keep_alpha, (l.lock_pixels, l.lock_pos, l.reference), self.pixels(k, live).version).hash(h);
+            (
+                l.uid,
+                &l.name,
+                l.shown,
+                l.opacity.to_bits(),
+                l.mode,
+                l.clipped,
+                l.keep_alpha,
+                (l.lock_pixels, l.lock_pos, l.reference),
+                self.pixels(k, live).version,
+            )
+                .hash(h);
             (l.tint_on, l.tint, l.folder, l.parent, l.open).hash(h);
         }
     }
