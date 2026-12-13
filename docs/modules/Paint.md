@@ -3,7 +3,7 @@
 Module-scope exceptions (docs/design.md, "Two scopes"):
 - Colours: the wheel, the Colour popover and the hex field always edit the brush colour (left mouse). The second colour is changed by swapping it in (second swatch, swap button or X), editing, and swapping back. A highlighted swatch is therefore always the colour that paints (QA-0066, 0067, 0089).
 - Back: over the canvas, a pen's Back button (Alt+Left, Browser Back or the mouse's Back button) undoes, and the Shell's Alt+Left (go Home) stays off for that frame (`modules::set_back_is_undo`; QA-0070).
-- The pixel grid shows from 4x zoom and inks dark on light pixels and light on dark ones.
+- The pixel grid shows from 2x zoom (QA-0161; it was 4x, so the Grid button looked dead at normal zoom) and inks dark on light pixels and light on dark ones.
 - A selection started in any copy of the 3x3 preview belongs to the middle copy; hidden layers take no paint.
 - Brushes panel: the "Tilt" group is named for the pen input, not a kind of brush (QA-0145), so the tilt samples are found in one place.
 
