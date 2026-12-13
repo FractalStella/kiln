@@ -289,7 +289,7 @@ impl Stack {
         self.switch(live, f + 1);
         let gone: Vec<Layer> = self.list.drain(run.clone()).collect();
         self.active = run.start;
-        self.removed = Some((run.start, gone));
+        self.removed = Some(vec![(run.start, gone)]);
         self.tidy();
         live.dirty = Some(live.full());
         live.version += 1;

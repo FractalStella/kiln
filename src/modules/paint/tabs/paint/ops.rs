@@ -215,31 +215,64 @@ pub fn add_noise(img: &mut Img, amt: f32, seed: u32) {
         }
     });
 }
-fn conv(img: &mut Img, k: [f32; 9], div: f32) {
+/// Gaussian blur of `radius` pixels (the standard deviation), edges clamped, colour weighted by alpha so clear
+/// pixels do not darken the edges.
+pub fn blur(img: &mut Img, radius: f32) {
+    let r = radius.clamp(0.1, 100.0);
+    let reach = (r * 3.0).ceil() as i32;
+    let mut k: Vec<f32> = (-reach..=reach).map(|i| (-((i * i) as f32) / (2.0 * r * r)).exp()).collect();
+    let sum: f32 = k.iter().sum();
+    k.iter_mut().for_each(|v| *v /= sum);
     let (w, h) = (img.w, img.h);
-    let src = img.d.clone();
-    rows_mut(img).enumerate().for_each(|(y, row)| {
-        let y = y as i32;
+    let mut a: Vec<f32> = img.d.chunks_exact(4).flat_map(|p| {
+        let al = p[3] as f32 / 255.0;
+        [p[0] as f32 * al, p[1] as f32 * al, p[2] as f32 * al, p[3] as f32]
+    }).collect();
+    let mut b = vec![0.0f32; a.len()];
+    let row = (w * 4) as usize;
+    b.par_chunks_mut(row.max(4)).enumerate().for_each(|(y, out)| {
         for x in 0..w {
-            for c in 0..4 {
-                let mut a = 0.0;
-                let mut n = 0;
-                for j in -1..=1 {
-                    for i in -1..=1 {
-                        a += src[((((y + j + h) % h) * w + (x + i + w) % w) * 4) as usize + c] as f32 * k[n];
-                        n += 1;
-                    }
+            let mut acc = [0.0f32; 4];
+            for (j, kv) in k.iter().enumerate() {
+                let sx = (x + j as i32 - reach).clamp(0, w - 1);
+                let i = y * row + (sx * 4) as usize;
+                for c in 0..4 {
+                    acc[c] += a[i + c] * kv;
                 }
-                row[(x * 4) as usize + c] = (a / div).round().clamp(0.0, 255.0) as u8;
             }
+            out[(x * 4) as usize..(x * 4) as usize + 4].copy_from_slice(&acc);
         }
     });
+    a.par_chunks_mut(row.max(4)).enumerate().for_each(|(y, out)| {
+        for x in 0..w {
+            let mut acc = [0.0f32; 4];
+            for (j, kv) in k.iter().enumerate() {
+                let sy = (y as i32 + j as i32 - reach).clamp(0, h - 1) as usize;
+                let i = sy * row + (x * 4) as usize;
+                for c in 0..4 {
+                    acc[c] += b[i + c] * kv;
+                }
+            }
+            out[(x * 4) as usize..(x * 4) as usize + 4].copy_from_slice(&acc);
+        }
+    });
+    img.d.par_chunks_mut(4).zip(a.par_chunks(4)).for_each(|(p, v)| {
+        let al = v[3] / 255.0;
+        for c in 0..3 {
+            p[c] = if al > 0.0 { (v[c] / al).round().clamp(0.0, 255.0) as u8 } else { 0 };
+        }
+        p[3] = v[3].round().clamp(0.0, 255.0) as u8;
+    });
 }
-pub fn blur(img: &mut Img) {
-    conv(img, [1., 2., 1., 2., 4., 2., 1., 2., 1.], 16.0);
-}
-pub fn sharpen(img: &mut Img) {
-    conv(img, [0., -1., 0., -1., 5., -1., 0., -1., 0.], 1.0);
+/// Unsharp mask: the picture plus `amount` (1.0 is 100%) times what a blur of `radius` took out. Alpha is kept.
+pub fn sharpen(img: &mut Img, radius: f32, amount: f32) {
+    let mut soft = img.clone();
+    blur(&mut soft, radius);
+    img.d.par_chunks_mut(4).zip(soft.d.par_chunks(4)).for_each(|(p, s)| {
+        for c in 0..3 {
+            p[c] = (p[c] as f32 + (p[c] as f32 - s[c] as f32) * amount).round().clamp(0.0, 255.0) as u8;
+        }
+    });
 }
 pub fn flip_h(img: &mut Img) {
     rows_mut(img).for_each(|row| {

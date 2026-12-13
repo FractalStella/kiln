@@ -433,11 +433,10 @@ impl Paint {
                             ui.close();
                         }
                     });
-                    if ui
-                        .add_enabled(g.is_some(), egui::Button::new("Animate in Anim nodes"))
-                        .on_hover_text("Open the node graph of this canvas's animation (pick an effect under Animate first)")
-                        .on_disabled_hover_text("Pick an effect under Animate (top bar) first")
-                        .clicked()
+                    if g.is_some()
+                        && crate::theme::btn(ui, "Animate in Anim nodes")
+                            .on_hover_text("Open the node graph of this canvas's saved animation")
+                            .clicked()
                     {
                         act = Some("nodes");
                         ui.close();
