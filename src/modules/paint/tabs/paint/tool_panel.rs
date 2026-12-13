@@ -12,16 +12,6 @@ fn field(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) {
     });
 }
 
-/// A percentage field over a 0..1 value.
-fn percent(ui: &mut egui::Ui, label: &str, tip: &str, value: &mut f32, range: std::ops::RangeInclusive<f32>) {
-    field(ui, label, |ui| {
-        let mut p = *value * 100.0;
-        if ui.add(crate::theme::drag_value(&mut p).range(range).speed(0.5).max_decimals(0).suffix(" %")).on_hover_text(tip).changed() {
-            *value = p / 100.0;
-        }
-    });
-}
-
 impl Paint {
     /// The smooth eraser's panel edits its own brush: that brush is swapped in for the panel's run, then put back.
     fn eraser_brush_panel(&mut self, ui: &mut egui::Ui) -> bool {
@@ -86,20 +76,9 @@ impl Paint {
             crate::forge_ui::toggle(ui, &mut self.opts.gdither, "Ordered dither", "");
             super::gradient::panel(ui, &mut self.opts.gmode, ends.0, ends.1);
         }
-        if matches!(t, Tool::Smudge | Tool::Blur) {
-            field(ui, "Size", |ui| {
-                ui.add(crate::theme::drag_value(&mut self.opts.smear_size).range(2.0..=500.0).speed(0.4).max_decimals(0).suffix(" px"));
-            });
-            percent(ui, "Strength", "How much each stroke drags or softens", &mut self.opts.smear_strength, 1.0..=100.0);
-        }
         if t == Tool::Text {
             ui.add(egui::TextEdit::singleline(&mut self.words).hint_text("Words").desired_width(f32::INFINITY));
             ui.add(crate::theme::slider(&mut self.word_size, 6.0..=256.0).logarithmic(true).text("Size"));
-        }
-        if matches!(t, Tool::Select | Tool::Lasso | Tool::Wand)
-            && let Some(d) = doc.as_mut()
-        {
-            self.xform_buttons(ui, d);
         }
         // Only the tools that paint get the mirror, wrap and pen force rows (fix 6 of the Paint gap review).
         let picks = matches!(t, Tool::Pick | Tool::Move | Tool::Select | Tool::Lasso | Tool::Wand);

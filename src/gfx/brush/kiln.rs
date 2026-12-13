@@ -77,7 +77,7 @@ impl Soft {
 }
 
 /// Groups in Paint's Brushes panel, in order; the Brushes module's own starting brushes come last.
-pub const GROUPS: [&str; 7] = ["Ink", "Pencil", "Paint", "Airbrush and markers", "Calligraphy", "Tilt", "Textured"];
+pub const GROUPS: [&str; 8] = ["Ink", "Pencil", "Paint", "Airbrush and markers", "Calligraphy", "Tilt", "Wet", "Textured"];
 
 struct Preset {
     name: &'static str,
@@ -191,6 +191,39 @@ const TILT_PRESETS: [TiltPreset; 3] = [
 /// Painting brushes outside the Paint group that mix like paint (card 166); pencils, inks and markers stay Digital.
 const PIGMENT: [&str; 2] = ["Airbrush", "Tilt shader"];
 
+/// Wet brushes (QA-0165): name, note, settings of the wet model, and the round brush they start from. Smudge and
+/// Blur carry no paint of their own; Wet round carries its colour and drags what it passes over.
+struct Wet {
+    name: &'static str,
+    note: &'static str,
+    soft: Soft,
+    set: &'static [(&'static str, f32)],
+}
+const WET: [Wet; 3] = [
+    Wet {
+        name: "Wet round",
+        note: "Carries its colour and drags what it passes over; runs out of paint",
+        soft: Soft { size: 24.0, hardness: 0.7, flow: 0.6, spacing: 0.06, steady: 0.2, ..ROUND },
+        set: &[("wet_on", 1.0), ("wet_load", 80.0), ("wet_drag", 60.0), ("mixing", 1.0)],
+    },
+    Wet {
+        name: "Smudge",
+        note: "Drags colour along the stroke, like a finger in wet paint",
+        soft: Soft { size: 24.0, hardness: 0.3, opacity: 0.5, flow: 0.6, spacing: 0.06, steady: 0.1, pressure_size: false, ..ROUND },
+        set: &[("wet_on", 1.0), ("wet_load", 0.0), ("wet_drag", 65.0)],
+    },
+    Wet {
+        name: "Blur",
+        note: "Softens what the brush passes over",
+        soft: Soft { size: 24.0, hardness: 0.3, opacity: 0.6, flow: 0.6, spacing: 0.06, steady: 0.1, pressure_size: false, ..ROUND },
+        set: &[("wet_on", 1.0), ("wet_load", 0.0), ("wet_drag", 0.0), ("wet_blur", 100.0)],
+    },
+];
+
+/// The ids of the Smudge and Blur brushes, which Paint's tool column picks.
+pub const SMUDGE: &str = "kiln-builtin-smudge";
+pub const BLUR: &str = "kiln-builtin-blur";
+
 /// A built-in brush's id: fixed, so Paint knows it again in a saved canvas and its preview is drawn once.
 fn builtin_uuid(name: &str) -> String {
     format!("kiln-builtin-{}", name.to_lowercase().replace(' ', "-"))
@@ -221,8 +254,18 @@ pub fn builtins() -> &'static [Brush] {
             b.note = "A starting brush from the Brushes module".into();
             b
         });
+        let wet = WET.iter().map(|w| {
+            let mut b = w.soft.brush(w.name);
+            for &(id, v) in w.set {
+                b.vals.set(id, v);
+            }
+            b.group = "Wet".into();
+            b.note = w.note.into();
+            b
+        });
         paint
             .chain(tilt)
+            .chain(wet)
             .chain(more)
             .map(|mut b| {
                 if b.group == "Paint" || PIGMENT.contains(&b.name.as_str()) {

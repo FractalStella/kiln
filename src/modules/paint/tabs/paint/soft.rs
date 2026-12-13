@@ -28,6 +28,23 @@ impl Stroke {
     pub fn move_to(&mut self, b: &mut PixBuf, to: (f32, f32), pressure: f32, sel: Option<Rect>, steady: bool) {
         self.0.move_to(b, to, pressure, clip(sel), steady);
     }
+    /// Whether the brush wants every layer flattened for it to look at (a wet brush set to sample all layers).
+    pub fn wants_flat(brush: &Brush) -> bool {
+        live::Stroke::wants_flat(brush)
+    }
+    /// Whether the brush's paint goes on to the next stroke (a wet brush that is not cleaned).
+    pub fn keeps_paint(brush: &Brush) -> bool {
+        live::Stroke::keeps_paint(brush)
+    }
+    pub fn sample_from(&mut self, flat: std::sync::Arc<crate::gfx::brush::wet::Flat>) {
+        self.0.sample_from(flat);
+    }
+    pub fn resume(&mut self, c: crate::gfx::brush::wet::Carry) {
+        self.0.resume(c);
+    }
+    pub fn carried(&self) -> Option<crate::gfx::brush::wet::Carry> {
+        self.0.carried()
+    }
     /// The pen lifted (taper end, wet edges).
     pub fn finish(&mut self, b: &mut PixBuf, sel: Option<Rect>) {
         self.0.finish(b, clip(sel));
