@@ -231,11 +231,11 @@ impl Paint {
                             ui.painter().rect_filled(strip, 0.0, egui::Color32::from_rgb(l.tint[0], l.tint[1], l.tint[2]));
                         }
                         let marked = self.layer_marks.contains(&l.uid);
-                        // A mark wins over "current": the current row already shows as the one with the name field.
-                        let ring = if marked {
-                            crate::theme::INFO
-                        } else if k == active {
+                        // The current layer keeps its ACCENT ring; a mark also lights the name (see below).
+                        let ring = if k == active {
                             crate::theme::ACCENT
+                        } else if marked {
+                            crate::theme::INFO
                         } else {
                             crate::theme::BORDER
                         };
@@ -265,7 +265,7 @@ impl Paint {
                             // Leaving the rename (the row stops being active, or undo) must not reopen it later.
                             ui.data_mut(|d| d.remove::<bool>(edit_id));
                             let name = ui.add(
-                                egui::Button::selectable(false, l.name.as_str())
+                                egui::Button::selectable(marked, l.name.as_str())
                                     .truncate()
                                     .min_size(egui::vec2((ui.available_width() - 4.0).max(40.0), 22.0)),
                             );
