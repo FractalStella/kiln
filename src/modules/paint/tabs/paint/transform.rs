@@ -118,7 +118,10 @@ impl Xform {
 impl Paint {
     /// Ctrl+T: lifts the selection (the drawn part of the layer when nothing is selected) into the transform box.
     pub(super) fn start_transform(&mut self, doc: &mut Doc) {
-        if self.xform.is_some() || self.refuse_folder(doc) {
+        if self.xform.is_some() {
+            self.xform_commit(doc);
+        }
+        if self.refuse_folder(doc) {
             return;
         }
         if self.sel.is_none() {
@@ -139,6 +142,7 @@ impl Paint {
     /// An imported picture as a new layer: centred, shrunk to fit if it is bigger than the canvas, ready to move,
     /// size and turn before it stays (QA-0158).
     pub(super) fn place_import(&mut self, doc: &mut Doc, img: Img) {
+        self.xform_commit(doc);
         let fit = (doc.buf.w as f32 / img.w as f32).min(doc.buf.h as f32 / img.h as f32).min(1.0);
         let c = (doc.buf.w as f32 / 2.0, doc.buf.h as f32 / 2.0);
         self.deselect();
@@ -293,10 +297,10 @@ impl Paint {
             return;
         }
         ui.horizontal_wrapped(|ui| {
-            if crate::theme::btn(ui, "Apply").on_hover_text("Keep the transform (Enter)").clicked() {
+            if crate::theme::btn(ui, "Apply transform").on_hover_text("Keep the transform (Enter)").clicked() {
                 self.xform_commit(doc);
             }
-            if crate::theme::btn(ui, "Cancel").on_hover_text("Put the layer back (Esc)").clicked() {
+            if crate::theme::btn(ui, "Cancel transform").on_hover_text("Put the layer back (Esc). Undo does the same").clicked() {
                 self.xform_cancel(doc);
             }
         });

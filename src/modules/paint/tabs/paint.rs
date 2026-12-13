@@ -1428,6 +1428,11 @@ impl Tab for Paint {
         let mut doc = self.sync(cx);
         self.place_on_board(cx);
         self.xform_check(doc.as_mut());
+        if !self.queued.is_empty()
+            && let Some(d) = doc.as_mut()
+        {
+            self.xform_commit(d);
+        }
         self.run_queued(doc.as_mut());
         self.thumbs(&ctx, cx);
         if let Some(p) = crate::ui::files::take("paint_img") {
