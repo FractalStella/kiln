@@ -363,8 +363,15 @@ impl Paint {
                     pts.extend(pts.first().copied());
                 }
             }
-            painter.extend(egui::Shape::dashed_line(&pts, EStroke::new(1.0, crate::theme::BACKGROUND), 5.0, 4.0));
-            painter.extend(egui::Shape::dashed_line_with_offset(&pts, EStroke::new(1.0, crate::theme::TEXT), &[5.0], &[4.0], 4.5));
+            // Marching ants: the dashes slide along the border (about 8 px a second) and the view repaints to keep them moving.
+            let period = 9.0;
+            let phase = (ctx.input(|i| i.time) * 8.0).rem_euclid(period as f64) as f32;
+            painter.extend(egui::Shape::dashed_line_with_offset(&pts, EStroke::new(2.0, crate::theme::BACKGROUND), &[5.0], &[4.0], phase));
+            painter.extend(egui::Shape::dashed_line_with_offset(&pts, EStroke::new(1.0, crate::theme::TEXT), &[5.0], &[4.0], phase + 4.5));
+            // Only while the window has focus: an unfocused Paint keeps its ants still (the design rule for quiet animation).
+            if ctx.input(|i| i.focused) {
+                ctx.request_repaint_after(std::time::Duration::from_millis(60));
+            }
         }
         // The brush outline stays while drawing, so the eraser is still seen at work (QA-0084); panning and picking hide it.
         let drawing_or_idle = matches!(self.drag, None | Some(Drag::Draw(_)));

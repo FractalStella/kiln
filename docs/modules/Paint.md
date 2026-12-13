@@ -84,3 +84,6 @@ Dock drag (gap item 34): each dock's bar has a move handle (`paint.rs`, `dock_dr
 ## Colour dock sliders, harmony and Navigator (QA-0171, QA-0200, QA-0173)
 - Colour dock (`colour_panel.rs`, `colour_details`): HSV and RGB bars edit the brush colour (double-click a bar to type). Below the wheel a scrolling strip (`DETAILS_ROOM`) holds the harmony row (`Paint::harmony`: Pair, Near, Triad, Split, picked from the wheel's hue; a click sets the brush colour) and the recent colours. The swatch popover shows the same picker.
 - Navigator (`navigator.rs`): a floating card at the canvas's top left, shown from Docks > Navigator (`Paint::navigator`, not saved). Its picture is `nav_tex`, rebuilt when the canvas revision changes. The outline is the canvas area mapped back through `to_texel_f`, so it follows the flip and the turn.
+## Selection outline (QA-0199)
+- The selection border is marching ants: the dashes slide about 8 px a second (`paint/tabs/paint/input.rs`, phase from `ctx.input(time)`), and the canvas asks for a repaint every 60 ms while a selection exists. The black base line is 2 px, the white dashes 1 px.
+- The moving dashes are a deliberate exception to the quiet-animation rule: they animate only while the window has focus, and they are the one way a selection stays visible at a glance.
