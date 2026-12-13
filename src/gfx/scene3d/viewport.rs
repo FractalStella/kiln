@@ -163,17 +163,17 @@ impl BuildTab {
                 xform::push_operator(&mut self.modal_num, &t);
             }
         }
+        // Read outside ctx.input: asking the context inside its own input lock deadlocks.
+        let vp = ctx.viewport_id();
         ctx.input(|i| {
-            for e in &crate::platform::tablet::merged(ctx.viewport_id(), &i.events) {
+            for e in &crate::platform::tablet::merged(vp, &i.events) {
                 if let egui::Event::Touch { phase, force, .. } = e {
                     self.sculpt.pen = crate::modules::pen_force(self.sculpt.pen, *phase, *force);
                 }
             }
         });
         if ctx.input(|i| i.pointer.button_released(PointerButton::Primary))
-            && !ctx.input(|i| {
-                crate::platform::tablet::merged(ctx.viewport_id(), &i.events).iter().any(|e| matches!(e, egui::Event::Touch { .. }))
-            })
+            && !ctx.input(|i| crate::platform::tablet::merged(vp, &i.events).iter().any(|e| matches!(e, egui::Event::Touch { .. })))
         {
             self.sculpt.pen = None;
         }
