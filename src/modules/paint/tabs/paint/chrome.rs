@@ -322,7 +322,7 @@ impl Paint {
                 if crate::forge_ui::toggle(ui, &mut self.opts.tile, "Tile 3×3", &actions::tip(&actions::TILE)) {
                     self.fit_pending = true;
                 }
-                if crate::theme::tool_button(ui, "fit", false, "Fit in view", "", "").clicked() {
+                if crate::theme::tool_button(ui, "fit", false, "Fit in view", &actions::keys(&actions::FIT), "").clicked() {
                     self.fit_pending = true;
                 }
                 if crate::theme::tool_button(ui, "mirror", self.flip_view, "Flip view", &actions::keys(&actions::FLIP), FLIP_TIP).clicked()
@@ -371,6 +371,17 @@ impl Paint {
                     if crate::theme::btn(ui, "Keyboard shortcuts").on_hover_text("See and change the keys of every Paint action").clicked()
                     {
                         self.shortcuts.open = true;
+                        ui.close();
+                    }
+                    if crate::theme::btn(ui, "Kiln keys").on_hover_text("Paint's own keys, the default").clicked() {
+                        actions::apply_key_set(false);
+                        ui.close();
+                    }
+                    if crate::theme::btn(ui, "Photoshop keys")
+                        .on_hover_text("The keys Photoshop uses for the common tools. Replaces the keys you set before")
+                        .clicked()
+                    {
+                        actions::apply_key_set(true);
                         ui.close();
                     }
                     ui.separator();
@@ -564,7 +575,34 @@ impl Paint {
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let Some(d) = doc else { return };
-                ui.label(egui::RichText::new(format!("{}%", (self.zoom * 100.0).round())).color(crate::theme::TEXT_MUTED));
+                // The zoom is typed here or picked from the presets (QA-0174); Ctrl+0 fits, Ctrl+1 is 100 %.
+                let mut percent = (self.zoom * 100.0).round();
+                if ui.add(crate::theme::drag_value(&mut percent).range(2.0..=12800.0).suffix("%").speed(1.0).fixed_decimals(0)).changed() {
+                    self.set_zoom_at_centre(percent / 100.0);
+                }
+                crate::theme::more_menu(ui, "Zoom presets", |ui| {
+                    // The same actions the keys run, so the behaviour lives in one place.
+                    if crate::theme::btn(ui, "Fit in view").clicked() {
+                        self.queued.push(actions::FIT.id);
+                        ui.close();
+                    }
+                    if crate::theme::btn(ui, "100%").clicked() {
+                        self.queued.push(actions::ACTUAL_SIZE.id);
+                        ui.close();
+                    }
+                    if crate::theme::btn(ui, "200%").clicked() {
+                        self.set_zoom_at_centre(2.0);
+                        ui.close();
+                    }
+                });
+                // The turned view's angle (QA-0175); a click turns the view upright again.
+                if self.rot != 0.0 {
+                    let degrees = self.rot.to_degrees().round().rem_euclid(360.0);
+                    ui.label(egui::RichText::new(format!("{degrees}°")).color(crate::theme::TEXT_MUTED));
+                    if crate::theme::icon_btn(ui, "rotate", "Turned view: click to turn it upright").clicked() {
+                        self.rot = 0.0;
+                    }
+                }
                 if let Some((x, y)) = self.mouse {
                     if x >= 0 && y >= 0 && x < d.buf.w && y < d.buf.h {
                         // The colour you see (every layer and its opacity), not just the current layer's pixel.
