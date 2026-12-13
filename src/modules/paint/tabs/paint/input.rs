@@ -154,7 +154,7 @@ impl Paint {
         self.back_undoes = resp.hovered() && self.dialog.is_none();
         crate::modules::set_back_is_undo(&ctx, self.back_undoes);
         let space = ctx.input(|i| i.key_down(egui::Key::Space)) && !ctx.text_edit_focused();
-        let events = crate::platform::tablet::merged(&ctx.input(|i| i.events.clone()));
+        let events = crate::platform::tablet::merged(ctx.viewport_id(), &ctx.input(|i| i.events.clone()));
         for e in events {
             let inside = |p: Pos2| rect.contains(p) && own(p) && !self.over_header(p);
             let mods = ctx.input(|i| i.modifiers);

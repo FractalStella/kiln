@@ -15,7 +15,7 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | color_quant | 2.0 | MIT | colour palette reduction (NeuQuant) | reduces colours for GIF export |
 | cpal | 0.18 | Apache-2.0 | cross-platform audio input/output | audio playback and recording |
 | crc32fast | 1.5 | MIT/Apache-2.0 | CRC32 checksums | checksums in the PNG/APNG writers and Present's export |
-| eframe | 0.37 | MIT/Apache-2.0 | window and app framework for egui | the app window and main loop |
+| eframe | 0.37 | MIT/Apache-2.0 | window and app framework for egui | the app window and main loop. Patched copy in vendor/eframe, see "Patched eframe" below |
 | egui | 0.37 | MIT/Apache-2.0 | immediate-mode UI toolkit | the whole UI |
 | egui-wgpu | 0.37 | MIT/Apache-2.0 | egui renderer on wgpu (GPU) | GPU drawing inside the UI (canvases, 3D views) |
 | flate2 | 1.1 | MIT/Apache-2.0 | gzip/deflate compression | gzip (downloads, archives; build script credits) |
@@ -56,6 +56,13 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | zbus-secret-service-keyring-store | 1 (Linux only) | MIT/Apache-2.0 | Secret Service store for keyring-core, pure Rust | the password store on Linux (GNOME Keyring, KWallet), no secret-tool needed |
 | zip | 9.1 | MIT | zip archives | zip files (project files, add-ons, downloads) |
 
+
+### Patched eframe (vendor/eframe)
+
+eframe 0.37.0 (MIT/Apache-2.0, unchanged licence) is vendored, used through `[patch.crates-io]` in Cargo.toml. Approved by the owner (Fractal, 2026-12-13: "cant we fork the library and fix that"; vendored instead of a GitHub fork so the build needs no extra repository).
+- Why: on Wayland, `platform/tablet.rs` reads the pen on Kiln's own connection and gets the `wl_surface` a pen is over, but eframe does not say which egui viewport (popped-out tab, presenter view, game window) owns which surface, so pen events could only go to the main window.
+- What changed (every spot is marked `KILN PATCH`): `src/lib.rs` gains `pub mod window_surfaces` (a table of viewport id to `wl_surface` pointer, with `surface_of` and `viewport_of`); `src/native/wgpu_integration.rs` fills it when a window is created (root and `initialize_window`, via `note_surface`) and empties it when a viewport is pruned or its window recreated. Only the wgpu backend is patched (Kiln does not use glow). Nothing else differs from the crate (no `Cargo.lock`, no `Cargo.toml.orig` change).
+- Re-apply on an eframe update: copy the new crate into vendor/eframe and re-do the `KILN PATCH` spots (`grep -rn "KILN PATCH" vendor/eframe`); or drop the patch if upstream exposes each viewport's window handle. The change is small and clean, so it could be offered upstream.
 
 ### Build only (the build script in build/, never shipped)
 

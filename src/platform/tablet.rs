@@ -63,6 +63,8 @@ pub struct PenFrame {
     pub gone: bool,
     /// Which tool (a pen's tip or its eraser end, one per tablet) sent it: each keeps its own state.
     pub tool: u32,
+    /// The Kiln window the pen is over (the main window unless it was popped out).
+    pub viewport: egui::ViewportId,
 }
 
 /// What the pen did in earlier frames, needed to place clicks and pressure.
@@ -88,7 +90,7 @@ pub struct PenTouch {
     pub at: usize,
 }
 
-static TOUCHES: std::sync::Mutex<Vec<PenTouch>> = std::sync::Mutex::new(Vec::new());
+static TOUCHES: std::sync::Mutex<Vec<(egui::ViewportId, PenTouch)>> = std::sync::Mutex::new(Vec::new());
 /// Touch devices that gave a force, so every event of theirs (a lift carries none) is a pen's.
 static PEN_DEVICES: std::sync::Mutex<Vec<u64>> = std::sync::Mutex::new(Vec::new());
 
@@ -96,10 +98,6 @@ static PEN_DEVICES: std::sync::Mutex<Vec<u64>> = std::sync::Mutex::new(Vec::new(
 /// device for the rest of the session, which makes lists drag-scroll and labels refuse drag-select, so a pen's
 /// pressure must never reach it as a touch. Fingers (devices that never gave a force) pass through.
 pub fn absorb(raw: &mut egui::RawInput) {
-    // The pen is read on the main window only (broken.md: other windows), and another viewport's pass must not wipe its touches.
-    if raw.viewport_id != egui::ViewportId::ROOT {
-        return;
-    }
     let (mut mine, mut kept) = (vec![], 0);
     let mut devices = PEN_DEVICES.lock().unwrap_or_else(|e| e.into_inner());
     raw.events.retain(|e| {
@@ -118,13 +116,16 @@ pub fn absorb(raw: &mut egui::RawInput) {
         mine.push(PenTouch { phase: *phase, force: *force, pos: *pos, at: kept });
         false
     });
-    *TOUCHES.lock().unwrap_or_else(|e| e.into_inner()) = mine;
+    // Each viewport's pass replaces only its own touches.
+    let mut all = TOUCHES.lock().unwrap_or_else(|e| e.into_inner());
+    all.retain(|(v, _)| *v != raw.viewport_id);
+    all.extend(mine.into_iter().map(|t| (raw.viewport_id, t)));
 }
 
 /// `events` (egui's events of this pass) with the pen's touches put back where they came in, for the code that reads
 /// pen pressure from `Touch` events (`modules::pen_force`). Never feed the result to egui.
-pub fn merged(events: &[egui::Event]) -> Vec<egui::Event> {
-    let touches = TOUCHES.lock().unwrap_or_else(|e| e.into_inner()).clone();
+pub fn merged(viewport: egui::ViewportId, events: &[egui::Event]) -> Vec<egui::Event> {
+    let touches: Vec<PenTouch> = TOUCHES.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|(v, _)| *v == viewport).map(|(_, t)| *t).collect();
     let touch = |t: &PenTouch| egui::Event::Touch { device_id: PEN_DEVICE, id: egui::TouchId(0), phase: t.phase, pos: t.pos, force: t.force };
     let mut out = Vec::with_capacity(events.len() + touches.len());
     let mut next = touches.iter().peekable();
@@ -206,6 +207,7 @@ pub fn stylus_button(code: u32) -> Option<egui::PointerButton> {
 pub struct Tablet {
     frames: std::sync::mpsc::Receiver<PenFrame>,
     state: std::collections::HashMap<u32, PenState>,
+    pending: std::collections::HashMap<egui::ViewportId, Vec<PenFrame>>,
     #[cfg(target_os = "linux")]
     reader: Option<crate::platform::wayland::Stop<wl::Reader>>,
 }
@@ -220,20 +222,29 @@ impl Drop for Tablet {
 }
 
 impl Tablet {
-    /// Adds this frame's pen events to egui's input.
+    /// Adds this pass's pen events to egui's input: those of the window (viewport) whose input it is.
     pub fn feed(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
-        if raw.viewport_id != egui::ViewportId::ROOT {
-            return;
+        while let Ok(f) = self.frames.try_recv() {
+            let queue = self.pending.entry(f.viewport).or_default();
+            if queue.len() < MAX_PENDING {
+                queue.push(f);
+            }
         }
+        let Some(frames) = self.pending.remove(&raw.viewport_id) else {
+            return;
+        };
         let zoom = ctx.zoom_factor();
         let newest = raw.events.iter().rev().find_map(|e| if let egui::Event::ModifiersChanged(m) = e { Some(*m) } else { None });
         let modifiers = newest.unwrap_or_else(|| ctx.input(|i| i.modifiers));
-        while let Ok(f) = self.frames.try_recv() {
+        for f in frames {
             let evs = pen_events(self.state.entry(f.tool).or_default(), &f, zoom, modifiers);
             raw.events.extend(evs);
         }
     }
 }
+
+/// Frames waiting for a window that is not drawing (closed or hidden) are dropped past this many.
+const MAX_PENDING: usize = 512;
 
 /// Windows: Kiln's window reads the tilt of each pen message (winit reads only the pressure). Elsewhere nothing.
 #[cfg(not(windows))]
@@ -446,22 +457,20 @@ mod wl {
     const PRESSURE_MAX: f32 = 65535.0;
 
     pub struct Reader {
-        /// Kiln's main window; pens over other Kiln windows (presenter view, popped-out tabs) are left alone.
-        window: ObjectId,
         manager: Option<ZwpTabletManagerV2>,
         seats: Vec<wl_seat::WlSeat>,
-        /// Per tool (a tip and an eraser end, or two tablets, can be in range together): inside Kiln's main window since
-        /// `proximity_in`, and its frame so far.
-        tools: HashMap<ObjectId, (bool, PenFrame)>,
+        /// Per tool (a tip and an eraser end, or two tablets, can be in range together): the Kiln window it is over since
+        /// `proximity_in` (None over another program's window), and its frame so far.
+        tools: HashMap<ObjectId, (Option<egui::ViewportId>, PenFrame)>,
         out: Sender<PenFrame>,
         ctx: egui::Context,
     }
 
     pub fn start(cc: &eframe::CreationContext<'_>) -> Option<Tablet> {
-        let (conn, window) = crate::platform::wayland::connect(cc)?;
+        let (conn, _) = crate::platform::wayland::connect(cc)?;
         let (tx, rx) = std::sync::mpsc::channel();
         let queue = conn.new_event_queue();
-        let r = Reader { window, manager: None, seats: vec![], tools: HashMap::new(), out: tx, ctx: cc.egui_ctx.clone() };
+        let r = Reader { manager: None, seats: vec![], tools: HashMap::new(), out: tx, ctx: cc.egui_ctx.clone() };
         let display = conn.display();
         let reader = crate::platform::wayland::spawn("tablet", conn, queue, r, move |queue, r, _| {
             let qh = queue.handle();
@@ -480,7 +489,7 @@ mod wl {
             }
             true
         })?;
-        Some(Tablet { frames: rx, state: Default::default(), reader: Some(reader) })
+        Some(Tablet { frames: rx, state: Default::default(), pending: Default::default(), reader: Some(reader) })
     }
 
     impl Dispatch<wl_registry::WlRegistry, ()> for Reader {
@@ -509,30 +518,31 @@ mod wl {
             use zwp_tablet_tool_v2::Event as E;
             let id = tool.id();
             let number = id.protocol_id();
-            let window = r.window.clone();
             if matches!(e, E::Removed) {
-                if let Some((true, mut f)) = r.tools.remove(&id) {
+                if let Some((Some(viewport), mut f)) = r.tools.remove(&id) {
                     f.gone = true;
                     f.tool = number;
+                    f.viewport = viewport;
                     if r.out.send(f).is_ok() {
-                        r.ctx.request_repaint_of(egui::ViewportId::ROOT);
+                        r.ctx.request_repaint_of(viewport);
                     }
                 }
                 return;
             }
             let slot = r.tools.entry(id).or_default();
             match e {
-                E::ProximityIn { surface, .. } => slot.0 = surface.id() == window,
+                E::ProximityIn { surface, .. } => slot.0 = eframe::window_surfaces::viewport_of(surface.id().as_ptr() as usize),
                 E::ProximityOut => {
-                    if slot.0 {
+                    if slot.0.is_some() {
                         slot.1.gone = true;
                         super::clear_tilt();
+                        slot.1.viewport = slot.0.unwrap_or_default();
                     }
-                    slot.0 = false;
+                    slot.0 = None;
                 }
                 E::Motion { x, y } => slot.1.pos = Some((x as f32, y as f32)),
                 E::Pressure { pressure } => slot.1.pressure = Some(pressure as f32 / PRESSURE_MAX),
-                E::Tilt { tilt_x, tilt_y } if slot.0 => super::set_tilt(tilt_x as f32, tilt_y as f32),
+                E::Tilt { tilt_x, tilt_y } if slot.0.is_some() => super::set_tilt(tilt_x as f32, tilt_y as f32),
                 E::Down { .. } => slot.1.tip = Some(true),
                 E::Up => slot.1.tip = Some(false),
                 E::Button { button, state, .. } => {
@@ -543,8 +553,12 @@ mod wl {
                 E::Frame { .. } => {
                     let mut f = std::mem::take(&mut slot.1);
                     f.tool = number;
-                    if (slot.0 || f.gone) && r.out.send(f).is_ok() {
-                        r.ctx.request_repaint_of(egui::ViewportId::ROOT);
+                    if let Some(v) = slot.0 {
+                        f.viewport = v;
+                    }
+                    let viewport = f.viewport;
+                    if (slot.0.is_some() || f.gone) && r.out.send(f).is_ok() {
+                        r.ctx.request_repaint_of(viewport);
                     }
                 }
                 _ => {}
