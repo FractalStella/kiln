@@ -94,3 +94,6 @@ Dock drag (gap item 34): each dock's bar has a move handle (`paint.rs`, `dock_dr
 ## Selection outline (QA-0199)
 - The selection border is marching ants: the dashes slide about 8 px a second (`paint/tabs/paint/input.rs`, phase from `ctx.input(time)`), and the canvas asks for a repaint every 60 ms while a selection exists. The black base line is 2 px, the white dashes 1 px.
 - The moving dashes are a deliberate exception to the quiet-animation rule: they animate only while the window has focus, and they are the one way a selection stays visible at a glance.
+
+## Dock header menu (QA-0210)
+- Each dock's bar (up, down, side, move, and the dock menu) sits 24 px inside the dock's right edge (`paint.rs` DOCK_MOVER_OFFSET), clear of the scrollbars.
