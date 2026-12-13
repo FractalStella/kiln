@@ -120,11 +120,14 @@ impl Paint {
                     ui.vertical(|ui| {
                         ui.set_width(COLUMN_W);
                         crate::theme::section(ui, sec);
-                        egui::ScrollArea::vertical().id_salt("paint_pop_rows").max_height((ctx.content_rect().height() - POPUP_CHROME_H).max(ROWS_MAX_H)).show(ui, |ui| {
-                            for s in rows(sec) {
-                                row(ui, &mut self.opts.brush.vals, s);
-                            }
-                        });
+                        egui::ScrollArea::vertical()
+                            .id_salt("paint_pop_rows")
+                            .max_height((ctx.content_rect().height() - POPUP_CHROME_H).max(ROWS_MAX_H))
+                            .show(ui, |ui| {
+                                for s in rows(sec) {
+                                    row(ui, &mut self.opts.brush.vals, s);
+                                }
+                            });
                         ui.add_space(crate::theme::SPACE_M);
                         if crate::theme::icon_text_button(
                             ui,

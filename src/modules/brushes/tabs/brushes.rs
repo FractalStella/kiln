@@ -707,7 +707,7 @@ impl Tab for Brushes {
         // A brush Paint sent here: selected if the set holds it unchanged, else added beside it, so edits made
         // here are never replaced.
         if let Some(b) = crate::gfx::brush::library::take_for_editor() {
-            self.info.cur = match self.set.iter().position(|x| *x == b) {
+            self.info.cur = match self.set.iter().position(|x| x.same_as(&b)) {
                 Some(k) => k,
                 None => {
                     self.set.push(b);

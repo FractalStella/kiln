@@ -308,6 +308,8 @@ pub struct Paint {
     quant_cols: i32,
     levels: i32,
     noise_amt: f32,
+    blur_px: f32,
+    sharp_amt: f32,
     off_xy: [i32; 2],
     seam_blend: f32,
     anims: HashMap<u32, QuickAnim>,
@@ -626,6 +628,8 @@ impl Paint {
             quant_cols: 16,
             levels: 4,
             noise_amt: 8.0,
+            blur_px: 2.0,
+            sharp_amt: 100.0,
             off_xy: [0, 0],
             seam_blend: 0.3,
             anims: HashMap::new(),
@@ -1551,11 +1555,15 @@ impl Tab for Paint {
         }
         // Added after the layers dock so it sits between that dock and the canvas.
         if self.props_open && doc.is_some() {
-            egui::Panel::right("paint_tool_props").default_size(DOCK_W).size_range(DOCK_MIN_W..=DOCK_MAX_W).frame(crate::theme::dock()).show(
-                ui,
-                |ui| {
+            egui::Panel::right("paint_tool_props")
+                .default_size(DOCK_W)
+                .size_range(DOCK_MIN_W..=DOCK_MAX_W)
+                .frame(crate::theme::dock())
+                .show(ui, |ui| {
                     let top = ui.max_rect().right_top();
-                    crate::theme::fixed_panel(ui, |ui| self.tool_panel(ui, &mut doc));
+                    crate::theme::fixed_panel(ui, |ui| {
+                        egui::ScrollArea::vertical().auto_shrink([false, true]).show(ui, |ui| self.tool_panel(ui, &mut doc));
+                    });
                     let r = egui::Rect::from_min_size(top + egui::vec2(-30.0, crate::theme::SPACE_M), egui::vec2(28.0, 24.0));
                     let mut hide = false;
                     ui.put(r, |ui: &mut egui::Ui| {
@@ -1571,8 +1579,7 @@ impl Tab for Paint {
                     if hide {
                         self.props_open = false;
                     }
-                },
-            );
+                });
         }
         let empty = egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
@@ -1589,6 +1596,7 @@ impl Tab for Paint {
         }
         self.references_ui(&ctx);
         self.float_card(&ctx, cx, &mut doc);
+        self.xform_bar(&ctx, &mut doc);
         self.brush_popup(&ctx);
         self.dialogs(&ctx, cx, &mut doc);
         if let Some(d) = doc {

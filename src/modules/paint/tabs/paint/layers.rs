@@ -71,11 +71,27 @@ pub struct Stack {
     undone: Vec<u32>,
     /// The last layers taken out (a deleted layer or folder with its contents, a merged layer), with the index the
     /// lowest one had, for "Bring back".
-    pub removed: Option<(usize, Vec<Layer>)>,
+    pub removed: Vec<Vec<(usize, Vec<Layer>)>>,
+    merges: Vec<Merge>,
+}
+
+/// The layers a merge took out (their pieces wait in `removed`), tied to the undo step it made (`pos` in
+/// `history`), so Undo gives them back and Redo merges again.
+struct Merge {
+    pos: usize,
+    uids: Vec<u32>,
 }
 impl Default for Stack {
     fn default() -> Self {
-        Stack { list: vec![Layer::plain(1, "Layer 1")], active: 0, next: 1, history: vec![], undone: vec![], removed: None }
+        Stack {
+            list: vec![Layer::plain(1, "Layer 1")],
+            active: 0,
+            next: 1,
+            history: vec![],
+            undone: vec![],
+            removed: vec![],
+            merges: vec![],
+        }
     }
 }
 
@@ -225,7 +241,7 @@ impl Stack {
         let mut background = Layer::plain(1, "Background");
         background.buf = Some(PixBuf::new(w, h, fill));
         let list = vec![background, Layer::plain(2, "Layer 1")];
-        let stack = Stack { list, active: 1, next: 2, history: vec![], undone: vec![], removed: None };
+        let stack = Stack { list, active: 1, next: 2, history: vec![], undone: vec![], removed: vec![], merges: vec![] };
         (stack, PixBuf::new(w, h, vec![0; (w * h * 4) as usize]))
     }
     /// The first "Layer N" no layer is called yet, so a canvas with a Background still gets Layer 2 next.
@@ -278,15 +294,15 @@ impl Stack {
         if self.active > gone.start {
             self.active -= layers.len();
         }
-        self.removed = Some((gone.start, layers));
+        self.keep_removed(vec![(gone.start, layers)]);
         self.tidy();
         live.dirty = Some(live.full());
         live.version += 1;
     }
     pub fn restore(&mut self, live: &mut PixBuf) {
-        if let Some((at, layers)) = self.removed.take() {
+        for (at, layers) in self.removed.pop().unwrap_or_default() {
             if layers.is_empty() {
-                return;
+                continue;
             }
             let (at, n) = (at.min(self.list.len()), layers.len());
             let parent = self.slot_parent(at);
@@ -306,33 +322,38 @@ impl Stack {
             self.move_block(live, self.active, past, if up { Place::Above } else { Place::Below });
         }
     }
+    /// The alpha of the layer a clipped layer `k` is clipped to (the nearest unclipped layer under it in its folder),
+    /// as the Layers view uses it; zero where there is none. None for a folder base, which merges do not clip to.
+    fn clip_base(&self, k: usize, live: &PixBuf) -> Option<Vec<u8>> {
+        let parent = self.list[k].parent;
+        let base = (0..k).rev().find(|&j| self.list[j].parent == parent && !self.list[j].clipped);
+        match base {
+            Some(j) if self.list[j].folder => None,
+            Some(j) => Some(self.pixels(j, live).px.chunks_exact(4).map(|p| p[3]).collect()),
+            None => Some(vec![0; live.px.len() / 4]),
+        }
+    }
+    fn mix_in(out: &mut [u8], upper: &[u8], (o, m): (f32, u8), tint: Option<[u8; 3]>, mask: Option<&[u8]>) {
+        for (i, (u, t)) in out.chunks_exact_mut(4).zip(upper.chunks_exact(4)).enumerate() {
+            let mut t = [t[0], t[1], t[2], t[3]];
+            if let Some(mask) = mask {
+                t[3] = ((t[3] as u32 * mask[i] as u32) / 255) as u8;
+            }
+            if let Some(tint) = tint {
+                t = tinted(t, tint);
+            }
+            u.copy_from_slice(&mix([u[0], u[1], u[2], u[3]], t, o, m));
+        }
+    }
     pub fn merge_down(&mut self, live: &mut PixBuf) {
         if !self.can_merge_down() {
             return;
         }
-        let top = self.active;
-        let (o, m, shown) = (self.list[top].opacity, self.list[top].mode, self.list[top].shown);
-        let tint = self.list[top].tint_on.then_some(self.list[top].tint);
-        let upper = live.px.clone();
-        self.switch(live, top - 1);
-        let mut out = live.px.clone();
-        if shown {
-            for (u, t) in out.chunks_exact_mut(4).zip(upper.chunks_exact(4)) {
-                let mut t = [t[0], t[1], t[2], t[3]];
-                if let Some(tint) = tint {
-                    t = tinted(t, tint);
-                }
-                let c = mix([u[0], u[1], u[2], u[3]], t, o, m);
-                u.copy_from_slice(&c);
-            }
-        }
-        live.replace_all(live.w, live.h, out);
-        self.wrote();
-        let layer = self.list.remove(top);
-        self.removed = Some((top, vec![layer]));
+        self.merge_many(live, &[self.active - 1, self.active]);
     }
-    /// Merges the layers at `at` (QA-0151) into the lowest of them, bottom to top as each one is seen; the others are
-    /// removed (Undo Layer brings back the last one). Layers in between that are not listed keep their place.
+    /// Merges the layers at `at` (QA-0151) into the lowest of them, bottom to top as each one is seen, a clipped one
+    /// only where its base has paint; the others are removed. Undo gives them all back, and so does "Bring back".
+    /// Layers in between that are not listed keep their place.
     pub fn merge_many(&mut self, live: &mut PixBuf, at: &[usize]) {
         let mut at: Vec<usize> = at.iter().copied().filter(|k| *k < self.list.len() && !self.list[*k].folder).collect();
         at.sort_unstable();
@@ -341,33 +362,31 @@ impl Stack {
         if rest.is_empty() {
             return;
         }
-        let tops: Vec<(Vec<u8>, f32, u8, bool, Option<[u8; 3]>)> = rest
+        let tops: Vec<(Vec<u8>, (f32, u8), bool, Option<[u8; 3]>, Option<Vec<u8>>)> = rest
             .iter()
             .map(|&k| {
                 let l = &self.list[k];
-                (self.pixels(k, live).px.clone(), l.opacity, l.mode, l.shown, l.tint_on.then_some(l.tint))
+                let mask = if l.clipped { self.clip_base(k, live) } else { None };
+                (self.pixels(k, live).px.clone(), (l.opacity, l.mode), l.shown, l.tint_on.then_some(l.tint), mask)
             })
             .collect();
         self.switch(live, low);
         let mut out = live.px.clone();
-        for (upper, o, m, shown, tint) in tops {
-            if !shown {
-                continue;
-            }
-            for (u, t) in out.chunks_exact_mut(4).zip(upper.chunks_exact(4)) {
-                let mut t = [t[0], t[1], t[2], t[3]];
-                if let Some(tint) = tint {
-                    t = tinted(t, tint);
-                }
-                u.copy_from_slice(&mix([u[0], u[1], u[2], u[3]], t, o, m));
+        for (upper, om, shown, tint, mask) in tops {
+            if shown {
+                Self::mix_in(&mut out, &upper, om, tint, mask.as_deref());
             }
         }
         live.replace_all(live.w, live.h, out);
         self.wrote();
+        let mut groups = vec![];
         for &k in rest.iter().rev() {
-            let layer = self.list.remove(k);
-            self.removed = Some((k, vec![layer]));
+            groups.push((k, vec![self.list.remove(k)]));
         }
+        groups.reverse();
+        let uids = groups.iter().map(|(_, l)| l[0].uid).collect();
+        self.keep_removed(groups);
+        self.merges.push(Merge { pos: self.history.len() - 1, uids });
     }
     /// Merge visible (QA-0151): every shown layer into the lowest shown one.
     pub fn merge_visible(&mut self, live: &mut PixBuf) {
@@ -375,11 +394,53 @@ impl Stack {
         self.merge_many(live, &shown);
     }
     pub fn wrote(&mut self) {
+        let len = self.history.len();
+        self.merges.retain(|m| m.pos < len);
         self.history.push(self.list[self.active].uid);
         if self.history.len() > 400 {
             self.history.remove(0);
+            self.merges.retain_mut(|m| match m.pos.checked_sub(1) {
+                Some(p) => {
+                    m.pos = p;
+                    true
+                }
+                None => false,
+            });
         }
         self.undone.clear();
+    }
+    /// Undo of a merge: its layers come back from "Bring back" (unless that already took them).
+    fn unmerge(&mut self, pos: usize) {
+        let Some(m) = self.merges.iter().find(|m| m.pos == pos) else { return };
+        let Some(e) = self.removed.iter().position(|e| e.iter().all(|(_, g)| g.iter().all(|l| m.uids.contains(&l.uid)))) else { return };
+        for (at, layers) in self.removed.remove(e) {
+            let at = at.min(self.list.len());
+            self.list.splice(at..at, layers);
+        }
+        self.tidy();
+    }
+    /// Puts layers taken out on the "Bring back" stack (the last 32 kept).
+    pub(super) fn keep_removed(&mut self, groups: Vec<(usize, Vec<Layer>)>) {
+        self.removed.push(groups);
+        if self.removed.len() > 32 {
+            self.removed.remove(0);
+        }
+    }
+    /// Redo of a merge: the layers go out again.
+    fn remerge(&mut self, pos: usize) {
+        let Some(m) = self.merges.iter().find(|m| m.pos == pos) else { return };
+        let mut groups = vec![];
+        for k in (0..self.list.len()).rev() {
+            if m.uids.contains(&self.list[k].uid) {
+                groups.push((k, vec![self.list.remove(k)]));
+            }
+        }
+        groups.reverse();
+        if groups.is_empty() {
+            return;
+        }
+        self.keep_removed(groups);
+        self.active = self.active.min(self.list.len() - 1);
     }
     fn step(&mut self, live: &mut PixBuf, back: bool) -> bool {
         loop {
@@ -391,10 +452,13 @@ impl Stack {
             let done = if back { live.undo() } else { live.redo() };
             if done {
                 if back {
-                    self.undone.push(uid)
+                    self.undone.push(uid);
+                    self.unmerge(self.history.len());
                 } else {
-                    self.history.push(uid)
+                    self.remerge(self.history.len());
+                    self.history.push(uid);
                 }
+                live.dirty = Some(live.full());
                 return true;
             }
         }
@@ -424,7 +488,7 @@ impl Stack {
         if list.is_empty() || list.len() != pictures.len() {
             return None;
         }
-        let mut stack = Stack { list: vec![], active: 0, next: 0, history: vec![], undone: vec![], removed: None };
+        let mut stack = Stack { list: vec![], active: 0, next: 0, history: vec![], undone: vec![], removed: vec![], merges: vec![] };
         for (k, (m, bytes)) in list.iter().zip(pictures).enumerate() {
             let (pw, ph, px) = crate::imgfmt::decode_rgba(bytes)?;
             if (pw as i32, ph as i32) != (w, h) {
