@@ -174,8 +174,10 @@ impl Paint {
         let width = (ui.available_width() - 30.0).max(PREVIEW_W as f32 + 40.0);
         let (rect, r) = ui.allocate_exact_size(egui::vec2(width, PREVIEW_H as f32 + 4.0), egui::Sense::click());
         let p = ui.painter();
+        // The active brush gets a fill and an accent bar, so a hovered row (grey only) is never mistaken for it (QA gap 10).
         if on {
-            p.rect_filled(rect, 4.0, crate::theme::a(crate::theme::ACCENT, 30));
+            p.rect_filled(rect, 4.0, crate::theme::a(crate::theme::ACCENT, 45));
+            p.rect_filled(egui::Rect::from_min_size(rect.min, egui::vec2(3.0, rect.height())), 2.0, crate::theme::ACCENT);
         } else if r.hovered() {
             p.rect_filled(rect, 4.0, crate::theme::SURFACE_RAISED);
         }

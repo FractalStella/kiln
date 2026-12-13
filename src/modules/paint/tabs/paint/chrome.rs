@@ -61,7 +61,7 @@ impl Paint {
                 ("gear", "Tool properties", "The settings of the tool in use", self.props_open),
                 ("paint", "Colour", "The colour wheel", self.colour_open),
                 ("brush", "Brushes", "The brush library", self.brushes_open),
-                ("layers2", "Layers", "The layers of this canvas", self.layers_open),
+                ("layers", "Layers", "The layers of this canvas", self.layers_open),
             ];
             let mut flip = None;
             for (n, (icon, name, tip, on)) in rows.iter().enumerate() {
@@ -465,7 +465,7 @@ impl Paint {
                     (Some("rename"), Some(id)) => self.dialog = Some(Dialog::Rename { id, name: name.clone() }),
                     (Some("resize"), Some(_)) => {
                         if let Some(d) = doc.as_ref() {
-                            self.dialog = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Scale });
+                            self.dialog = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Smooth, anchor: (1, 1) });
                         }
                     }
                     (Some("dup"), Some(_)) => {
@@ -605,7 +605,8 @@ impl Paint {
                 ui.label(egui::RichText::new(format!("{}%", (self.zoom * 100.0).round())).color(crate::theme::TEXT_MUTED));
                 if let Some((x, y)) = self.mouse {
                     if x >= 0 && y >= 0 && x < d.buf.w && y < d.buf.h {
-                        let p = d.buf.get(x, y);
+                        // The colour you see (every layer and its opacity), not just the current layer's pixel.
+                        let p = d.stack.seen(&d.buf, x, y);
                         ui.monospace(format!(
                             "{x},{y}  {}{}",
                             ops::rgb2hex([p[0], p[1], p[2]]),
@@ -613,8 +614,20 @@ impl Paint {
                         ));
                     }
                 }
+                // A message fades after a few seconds, so an old one never sits in the bar.
+                const STATUS_SHOWN_SECS: f64 = 5.0;
+                let now = ui.input(|i| i.time);
+                let seen_id = egui::Id::unique("paint_status_seen");
+                let (seen, since) = ui.data(|d| d.get_temp::<(String, f64)>(seen_id)).unwrap_or_default();
+                let since = if seen == self.status { since } else { now };
+                ui.data_mut(|d| d.insert_temp(seen_id, (self.status.clone(), since)));
                 if !self.status.is_empty() {
-                    ui.colored_label(crate::theme::WARNING, &self.status);
+                    if now - since < STATUS_SHOWN_SECS {
+                        ui.colored_label(crate::theme::TEXT_SECONDARY, &self.status);
+                        ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(STATUS_SHOWN_SECS - (now - since)));
+                    } else {
+                        self.status.clear();
+                    }
                 }
                 let _ = cx;
             });

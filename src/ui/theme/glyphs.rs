@@ -840,6 +840,12 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
             p.rect_filled(Rect::from_min_size(pt(-2.5, -2.5), vec2(9.5, 9.5)), 0.0, soft);
             p.rect_stroke(Rect::from_min_size(pt(-2.5, -2.5), vec2(9.5, 9.5)), 0.0, st, StrokeKind::Inside);
         }
+        "paint" => {
+            // Three paint dots, fading out: the colour wheel's stand-in in the Docks menu.
+            for (x, y, alpha) in [(-3.5f32, -3.0f32, 255u8), (3.5, -3.0, 170), (0.0, 3.5, 90)] {
+                p.circle_filled(pt(x, y), 3.2, a(col, alpha));
+            }
+        }
         "layers" => {
             for (k, o) in [4.0f32, 0.0, -4.0].iter().enumerate() {
                 let cl = if k == 2 { col } else { a(col, 150) };
