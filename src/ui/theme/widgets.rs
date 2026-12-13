@@ -49,7 +49,9 @@ pub fn tool_button(ui: &mut egui::Ui, id: &str, selected: bool, title: &str, sho
 pub fn steady_tip(resp: egui::Response, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
     let key = resp.id.with("steady_tip");
     let ctx = resp.ctx.clone();
-    if !resp.hovered() || ctx.input(|i| i.pointer.any_down()) {
+    // A control whose own menu is open shows no tip: it would sit over the menu or push it off screen (QA-0155).
+    let menu_open = egui::Popup::is_id_open(&ctx, egui::Popup::default_response_id(&resp));
+    if !resp.hovered() || menu_open || ctx.input(|i| i.pointer.any_down()) {
         ctx.data_mut(|d| d.remove::<f64>(key));
         return resp;
     }
@@ -161,6 +163,24 @@ pub fn drag_value<'a, N: egui::emath::Numeric>(v: &'a mut N) -> egui::DragValue<
 
 pub fn slider<'a, N: egui::emath::Numeric>(v: &'a mut N, range: std::ops::RangeInclusive<N>) -> egui::Slider<'a> {
     egui::Slider::new(v, range).custom_parser(parse_number)
+}
+
+/// A slider over a 0 to 1 value that shows and types percentages (0.35 reads 35 %). True when it changed.
+pub fn percent_slider(ui: &mut egui::Ui, label: &str, value: &mut f32, range: std::ops::RangeInclusive<f32>) -> bool {
+    let mut pct = *value * 100.0;
+    let (lo, hi) = (*range.start() * 100.0, *range.end() * 100.0);
+    let changed = ui
+        .add(
+            slider(&mut pct, lo..=hi)
+                .text(label)
+                .custom_formatter(|n, _| format!("{n:.0}%"))
+                .custom_parser(|s| s.trim().trim_end_matches('%').parse::<f64>().ok()),
+        )
+        .changed();
+    if changed {
+        *value = pct / 100.0;
+    }
+    changed
 }
 
 pub fn color_rgb(ui: &mut egui::Ui, c: &mut [f32; 3]) -> egui::Response {

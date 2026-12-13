@@ -29,6 +29,18 @@ on:
         description: Notes for testers, shown in Kiln and by Ember (required unless dry run; plain words, no card numbers)
         type: string
         required: false
+      skip_tests:
+        description: Build and deploy without running the tests (owner, 2026-12-12)
+        type: boolean
+        default: false
+      deploy_run:
+        description: Deploy only - the id of an earlier beta run whose builds to upload (no build, no tests); needs version
+        type: string
+        required: false
+      version:
+        description: With deploy_run - that run's version (for example 0.32.0-beta.7)
+        type: string
+        required: false
       dry_run:
         description: Dry run (build and test, upload nothing)
         type: boolean
@@ -54,6 +66,7 @@ env:
 
 jobs:
   prepare:
+    if: inputs.deploy_run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -153,6 +166,7 @@ jobs:
 
   linux:
     needs: prepare
+    if: inputs.deploy_run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
@@ -188,7 +202,7 @@ jobs:
 
   windows:
     needs: prepare
-    if: needs.prepare.outputs.linux_only != 'true'
+    if: inputs.deploy_run == '' && needs.prepare.outputs.linux_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
@@ -227,7 +241,7 @@ jobs:
 
   engine-windows:
     needs: prepare
-    if: needs.prepare.outputs.engine == 'yes' && needs.prepare.outputs.linux_only != 'true'
+    if: inputs.deploy_run == '' && needs.prepare.outputs.engine == 'yes' && needs.prepare.outputs.linux_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
@@ -271,33 +285,39 @@ jobs:
   # (.github/workflows/engine_tests.yml, shared with tests.yml).
   test:
     needs: prepare
+    if: inputs.deploy_run == '' && !inputs.skip_tests
     uses: ./.github/workflows/engine_tests.yml
     with:
       group: all
 
+  # Owner, 2026-12-12: a beta whose builds all succeeded ships even when tests fail; the failure stays red on the run.
   deploy:
     needs: [prepare, linux, windows, engine-windows, test]
     if: >-
       !cancelled()
       && github.ref == 'refs/heads/release'
-      && needs.prepare.outputs.dry_run == 'false'
+      && (inputs.deploy_run != '' || (
+      needs.prepare.outputs.dry_run == 'false'
       && needs.linux.result == 'success'
-      && needs.test.result == 'success'
+      && (needs.test.result == 'success' || needs.test.result == 'failure' || (needs.test.result == 'skipped' && inputs.skip_tests))
       && (needs.windows.result == 'success' || needs.prepare.outputs.linux_only == 'true')
-      && (needs.engine-windows.result == 'success' || needs.prepare.outputs.engine != 'yes' || needs.prepare.outputs.linux_only == 'true')
+      && (needs.engine-windows.result == 'success' || needs.prepare.outputs.engine != 'yes' || needs.prepare.outputs.linux_only == 'true')))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: beta
     permissions:
       contents: write
+      actions: read
     env:
-      VERSION: ${{ needs.prepare.outputs.version }}
-      ENGINE: ${{ needs.prepare.outputs.engine }}
+      VERSION: ${{ inputs.deploy_run != '' && inputs.version || needs.prepare.outputs.version }}
+      ENGINE: ${{ inputs.deploy_run != '' && (inputs.engine == 'always' && 'yes' || 'no') || needs.prepare.outputs.engine }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: art
+          run-id: ${{ inputs.deploy_run || github.run_id }}
+          github-token: ${{ github.token }}
           pattern: "{meta,linux,windows,engine-linux,engine-windows}"
       - name: Files and checksums
         run: |
@@ -325,7 +345,7 @@ jobs:
           trap 'rm -f "$RUNNER_TEMP/site_key"' EXIT
           install -m 600 /dev/null "$RUNNER_TEMP/site_key" && printf '%s\n' "$SITE_SSH_KEY" > "$RUNNER_TEMP/site_key"
           printf '%s\n' "$SITE_KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
-          KILN_SITE_KEY="$RUNNER_TEMP/site_key" KILN_SITE_KNOWN_HOSTS="$RUNNER_TEMP/known_hosts" KILN_SITE_DIR=downloads/preview \
+          KILN_SITE_KEY="$RUNNER_TEMP/site_key" KILN_SITE_KNOWN_HOSTS="$RUNNER_TEMP/known_hosts" KILN_SITE_DIR=/data/www/sites/kiln/downloads/preview \
             tools/preview_deploy.sh "$VERSION" "out/$VERSION" channels.json prune.txt
       - name: Tag
         run: |
@@ -338,6 +358,7 @@ jobs:
         env:
           EMBER_TOKEN: ${{ secrets.EMBER_TOKEN }}
         run: |
+          [ -n "$EMBER_TOKEN" ] || { echo "::warning::EMBER_TOKEN is not set in the beta environment: Ember was not told."; exit 0; }
           python3 tools/ember_notify.py announce beta "$VERSION"
           python3 tools/ember_notify.py cards "$VERSION" art/meta/changes.txt
       - name: Summary

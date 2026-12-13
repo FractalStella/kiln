@@ -4,6 +4,8 @@
 use super::engine::{self, BEHIND, CLEAR, Finish, Look, Pics, Planner, Pt, Px, Store};
 use super::model::Brush;
 use super::settings::{CSP, KILN, PC, PS, paint_app};
+use super::wet::{Carry, Flat};
+use crate::gfx::pigment::Mixer;
 use std::collections::HashMap;
 
 /// The picture a stroke paints on.
@@ -63,6 +65,8 @@ pub struct Stroke {
     erase: bool,
     keep_alpha: bool,
     fin: Finish,
+    /// Set when the brush mixes like paint (the "mixing" setting): its colour mixes with what is under it.
+    mixer: Option<Mixer>,
     group: Group,
     planner: Planner,
     /// The steadied points so far, to draw the stroke again once its length is known.
@@ -72,6 +76,9 @@ pub struct Stroke {
     /// How the pen leans (tilt 0 upright to 1 flat, direction in radians), for brushes that follow tilt (QA-0145).
     lean: (f32, f32),
     started: bool,
+    /// What a wet brush that samples all layers looks at, flattened when the stroke began.
+    sample: Option<std::sync::Arc<Flat>>,
+    resumed: Option<Carry>,
 }
 
 /// Below this lean (about 4°) the pen's direction is too unsteady to follow.
@@ -91,13 +98,44 @@ impl Stroke {
             erase,
             keep_alpha,
             fin: Finish::new(app, brush),
+            mixer: pigment_mixing(app, brush).then(Mixer::default),
             group: group.clone(),
             planner: Planner::new(app, brush, 1.0, seed, None, usize::MAX),
             points: vec![],
             pen: at,
             lean: (0.0, 0.0),
             started: false,
+            sample: None,
+            resumed: None,
         }
+    }
+
+    /// Makes a wet brush look at `flat` (every visible layer) instead of the layer it paints on.
+    pub fn sample_from(&mut self, flat: std::sync::Arc<Flat>) {
+        self.sample = Some(flat);
+    }
+
+    /// Whether the brush wants the picture flattened (a wet brush set to sample all layers).
+    pub fn wants_flat(brush: &Brush) -> bool {
+        let app = paint_app(&brush.vals);
+        app == KILN && brush.on(app, "wet_on") && brush.on(app, "wet_all")
+    }
+
+    /// Whether the paint on the bristles goes on to the next stroke (a wet brush that is not cleaned).
+    pub fn keeps_paint(brush: &Brush) -> bool {
+        let app = paint_app(&brush.vals);
+        app == KILN && brush.on(app, "wet_on") && !brush.on(app, "wet_clean")
+    }
+
+    /// Starts from the paint a last stroke left on the brush. Call before the first dab.
+    pub fn resume(&mut self, c: Carry) {
+        self.resumed = Some(c);
+        self.planner.resume(c);
+    }
+
+    /// The paint on the bristles now.
+    pub fn carried(&self) -> Option<Carry> {
+        self.planner.carried()
     }
 
     /// How the pen leans from now on: `tilt` 0 upright to 1 flat, `az` which way, in radians. A mouse stays upright.
@@ -119,9 +157,10 @@ impl Stroke {
             return;
         }
         let group = self.group.clone();
+        let sample = self.sample.clone();
         let dabs = group.with(|g| {
             let mut dabs = vec![];
-            let under = |x: f32, y: f32| under_at(&g.cells, c, x, y);
+            let under = |x: f32, y: f32| under_at(&g.cells, c, sample.as_deref(), x, y);
             self.planner.stamp_at(&self.brush, &self.look, p, &under, &mut dabs);
             dabs
         });
@@ -170,11 +209,15 @@ impl Stroke {
                 g.seed
             });
             self.planner = Planner::new(app, &self.brush, 1.0, seed, Some(total), usize::MAX);
+            if let Some(c) = self.resumed {
+                self.planner.resume(c);
+            }
             let points = std::mem::take(&mut self.points);
             let group = self.group.clone();
+            let sample = self.sample.clone();
             let dabs = group.with(|g| {
                 let mut dabs = vec![];
-                let under = |x: f32, y: f32| under_at(&g.cells, c, x, y);
+                let under = |x: f32, y: f32| under_at(&g.cells, c, sample.as_deref(), x, y);
                 if let Some(&first) = points.first() {
                     self.planner.walk(&self.brush, &self.look, first, first, &under, &mut dabs);
                 }
@@ -198,9 +241,10 @@ impl Stroke {
 
     fn walk(&mut self, c: &mut dyn Canvas, a: Pt, z: Pt, clip: Clip) {
         let group = self.group.clone();
+        let sample = self.sample.clone();
         let dabs = group.with(|g| {
             let mut dabs = vec![];
-            let under = |x: f32, y: f32| under_at(&g.cells, c, x, y);
+            let under = |x: f32, y: f32| under_at(&g.cells, c, sample.as_deref(), x, y);
             self.planner.walk(&self.brush, &self.look, a, z, &under, &mut dabs);
             dabs
         });
@@ -248,6 +292,7 @@ impl Stroke {
         let (w, h) = ((x1 - x0 + 1) as usize, (y1 - y0 + 1) as usize);
         let at = |x: usize, y: usize| (x0 + x as i32, y0 + y as i32);
         let fin = &self.fin;
+        let mixer = &mut self.mixer;
         let mut out = vec![];
         self.group.with(|g| {
             let mut a = vec![0.0f32; w * h];
@@ -269,7 +314,7 @@ impl Stroke {
                     let i = y * w + x;
                     let al = fin.alpha(a[i], px as usize, py as usize);
                     let col = engine::colour(&cell.px, dark[i]);
-                    out.push((px, py, onto(cell.base, col, al, fin.blend, self.erase, self.keep_alpha)));
+                    out.push((px, py, onto(cell.base, col, al, fin.blend, self.erase, self.keep_alpha, mixer.as_mut())));
                 }
             }
         });
@@ -308,6 +353,11 @@ fn digest(bytes: &[u8]) -> u64 {
     h.finish()
 }
 
+/// Whether the brush mixes its colour like paint: the setting is Kiln Paint's own.
+pub fn pigment_mixing(app: u8, b: &Brush) -> bool {
+    app == KILN && b.pick(app, "mixing") == 1
+}
+
 /// Whether the brush's look depends on the stroke's whole length, so Paint draws it again when the pen lifts.
 pub fn needs_length(app: u8, b: &Brush) -> bool {
     let taper = matches!(app, CSP | PC | KILN) && (b.num(app, "taper_start") > 0.0 || b.num(app, "taper_end") > 0.0);
@@ -319,13 +369,17 @@ pub fn needs_length(app: u8, b: &Brush) -> bool {
 }
 
 /// The colour under a point before the stroke, for brushes that pick paint up.
-fn under_at(cells: &HashMap<(i32, i32), Cell>, c: &dyn Canvas, x: f32, y: f32) -> [f32; 3] {
+fn under_at(cells: &HashMap<(i32, i32), Cell>, c: &dyn Canvas, flat: Option<&Flat>, x: f32, y: f32) -> [f32; 4] {
     let (w, h) = c.size();
     let (x, y) = ((x.floor() as i32).clamp(0, (w - 1).max(0)), (y.floor() as i32).clamp(0, (h - 1).max(0)));
-    let px = cells.get(&(x, y)).map_or_else(|| c.get(x, y), |cell| cell.base);
-    // A clear pixel counts as white paper, like the Brushes module's previews.
+    let px = match flat {
+        Some(f) => f.at(x, y),
+        None => cells.get(&(x, y)).map_or_else(|| c.get(x, y), |cell| cell.base),
+    };
+    // A clear pixel counts as white paper, like the Brushes module's previews; the fourth value is how much was there.
     let a = px[3] as f32 / 255.0;
-    [0, 1, 2].map(|k| px[k] as f32 / 255.0 * a + (1.0 - a))
+    let [r, g, b] = [0, 1, 2].map(|k| px[k] as f32 / 255.0 * a + (1.0 - a));
+    [r, g, b, a]
 }
 
 struct Cells<'a> {
@@ -354,7 +408,8 @@ impl Store for Cells<'_> {
 }
 
 /// One stroke pixel over what was under it: colour `col` at opacity `al`, in the brush's blend mode.
-pub fn onto(under: [u8; 4], col: [f32; 3], al: f32, blend: usize, erase: bool, keep_alpha: bool) -> [u8; 4] {
+/// With a `mixer` and the Normal blend mode the colour mixes like paint instead of covering by opacity.
+pub fn onto(under: [u8; 4], col: [f32; 3], al: f32, blend: usize, erase: bool, keep_alpha: bool, mixer: Option<&mut Mixer>) -> [u8; 4] {
     if al <= 0.0 {
         return under;
     }
@@ -370,6 +425,13 @@ pub fn onto(under: [u8; 4], col: [f32; 3], al: f32, blend: usize, erase: bool, k
         return over(stroke, [under[0], under[1], under[2]], under[3] as f32 / 255.0, false);
     }
     let ua = under[3] as f32 / 255.0;
+    if let (Some(mixer), 0) = (mixer, blend) {
+        // Over transparent pixels there is nothing to mix with: the paint goes down as it is.
+        let m = mixer.over([under[0], under[1], under[2]], col, al);
+        let rgb: [u8; 3] = std::array::from_fn(|k| ((col[k] * (1.0 - ua) + m[k] * ua) * 255.0).round().clamp(0.0, 255.0) as u8);
+        let out = if keep_alpha { under[3] } else { ((al + ua * (1.0 - al)).clamp(0.0, 1.0) * 255.0).round() as u8 };
+        return [rgb[0], rgb[1], rgb[2], out];
+    }
     let mixed: [u8; 3] = std::array::from_fn(|k| {
         let ub = under[k] as f32 / 255.0;
         let v = col[k] * (1.0 - ua) + engine::blend(blend, col[k], ub) * ua;
@@ -399,3 +461,7 @@ pub fn erased(under: [u8; 4], amount: f32) -> [u8; 4] {
     let a = (under[3] as f32 * (1.0 - amount.clamp(0.0, 1.0))).round() as u8;
     if a == 0 { [0; 4] } else { [under[0], under[1], under[2], a] }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/gfx/brush/live/tests.rs"]
+mod tests;

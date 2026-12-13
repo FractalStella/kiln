@@ -89,6 +89,11 @@ pub struct Opts {
     pub smooth: bool,
     pub size: i32,
     pub round: bool,
+    /// The smooth eraser's own brush, and the pixel eraser's own size and tip: the eraser keeps its own settings (card 140).
+    #[serde(serialize_with = "brush_with_pictures", deserialize_with = "brush_or_soft")]
+    pub eraser_brush: crate::gfx::brush::model::Brush,
+    pub eraser_size: i32,
+    pub eraser_round: bool,
     pub fill_shape: bool,
     pub tol: f32,
     pub dpat: Dpat,
@@ -102,9 +107,6 @@ pub struct Opts {
     pub gdither: bool,
     /// Gradient: colour to colour, or with one end invisible so the drawing shows through.
     pub gmode: super::gradient::Fade,
-    /// Smudge and Blur: brush size in pixels, and how strongly each dab acts (0 to 1).
-    pub smear_size: f32,
-    pub smear_strength: f32,
 }
 /// The brush with its tip, grain and second-tip pictures, which a brush's own JSON leaves out (a `.kbrush` keeps
 /// them as files beside it).
@@ -143,6 +145,9 @@ impl Default for Opts {
             smooth: true,
             size: 1,
             round: false,
+            eraser_brush: crate::gfx::brush::kiln::default_brush(),
+            eraser_size: 8,
+            eraser_round: false,
             fill_shape: false,
             tol: 0.0,
             dpat: Dpat::Checker,
@@ -151,12 +156,10 @@ impl Default for Opts {
             sym_x: false,
             sym_y: false,
             wrap: false,
-            grid: true,
+            grid: false,
             tile: false,
             gdither: true,
             gmode: super::gradient::Fade::Colours,
-            smear_size: 24.0,
-            smear_strength: 0.5,
         }
     }
 }

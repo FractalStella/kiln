@@ -231,3 +231,63 @@ fn hidden_layers_take_no_paint_and_tile_selections_start_in_the_middle_copy() {
     paint.tool = Tool::Pencil;
     assert_eq!(paint.tile_origin(&doc, -3, 20), (0, 0), "only selections are folded");
 }
+
+/// QA-0163, QA-0158: Ctrl+T puts a box on the drawing, dragging a handle resizes it in one undo step, Esc puts it back,
+/// and an imported picture waits in the box centred on the canvas.
+#[cfg(feature = "m-engine")]
+#[test]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
+fn the_transform_box_resizes_cancels_and_places_imports() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    let id = paint.add_tex(&mut cx, "t", 64, 64, vec![0; 64 * 64 * 4]);
+    let mut doc = paint.load_doc(&cx, id).unwrap();
+    let red = [255u8, 0, 0, 255];
+    doc.buf.begin();
+    for y in 10..14 {
+        for x in 10..14 {
+            doc.buf.put(x, y, red);
+        }
+    }
+    doc.buf.end();
+    paint.queued.push(actions::TRANSFORM.id);
+    paint.run_queued(Some(&mut doc));
+    assert!(paint.xform.is_some(), "Ctrl+T opens the box on the drawn part of the layer");
+    let ctx = egui::Context::default();
+    let key = |paint: &mut Paint, doc: &mut Doc, key: egui::Key| {
+        let raw = egui::RawInput {
+            events: vec![egui::Event::Key { key, physical_key: Some(key), pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }],
+            ..Default::default()
+        };
+        let _ = ctx.run_ui(raw, |ui| paint.handle_keys(ui, doc));
+    };
+    // Pull the bottom right handle from (14, 14) to (22, 22): the patch becomes twice as big, same top left.
+    let x = paint.xform.as_mut().unwrap();
+    x.pull_for_test((1, 1), (22.0, 22.0));
+    paint.xform_paint(&mut doc);
+    assert_eq!(doc.buf.get(20, 20), red, "the patch grew");
+    assert_eq!(doc.buf.get(25, 25)[3], 0);
+    key(&mut paint, &mut doc, egui::Key::Escape);
+    assert!(paint.xform.is_none());
+    assert_eq!(doc.buf.get(20, 20)[3], 0, "Esc puts the layer back");
+    assert_eq!(doc.buf.get(11, 11), red);
+    paint.queued.push(actions::TRANSFORM.id);
+    paint.run_queued(Some(&mut doc));
+    let x = paint.xform.as_mut().unwrap();
+    x.pull_for_test((1, 1), (22.0, 22.0));
+    key(&mut paint, &mut doc, egui::Key::Enter);
+    assert!(paint.xform.is_none() && paint.sel.is_some());
+    assert_eq!(doc.buf.get(20, 20), red);
+    paint.undo(&mut doc);
+    assert_eq!(doc.buf.get(20, 20)[3], 0, "one undo step takes the whole transform back");
+    assert_eq!(doc.buf.get(11, 11), red);
+    // An imported picture sits centred, on its own layer, until it is applied.
+    doc.stack.add(&mut doc.buf, None, Some("pic".into()));
+    paint.place_import(&mut doc, Img { w: 8, h: 8, d: [0u8, 255, 0, 255].repeat(64) });
+    assert_eq!(doc.buf.get(32, 32), [0, 255, 0, 255]);
+    assert_eq!(doc.buf.get(2, 2)[3], 0, "not at the top left");
+    paint.xform_commit(&mut doc);
+    assert_eq!(doc.buf.get(32, 32), [0, 255, 0, 255]);
+}

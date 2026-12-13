@@ -24,6 +24,10 @@ pub(super) fn swatch(p: &egui::Painter, rect: egui::Rect, colour: [u8; 3], clear
         crate::ui::canvas2d::checker_with(p, rect, CHECK, crate::theme::TEXT_MUTED, crate::theme::SURFACE_RAISED);
     } else {
         p.rect_filled(rect, SWATCH_ROUND, c32(colour));
+        // A thin light edge on dark colours and a dark one on light colours, so the swatch shows on the dark dock (QA-0159).
+        let lum = (0.299 * f32::from(colour[0]) + 0.587 * f32::from(colour[1]) + 0.114 * f32::from(colour[2])) / 255.0;
+        let edge = if lum < 0.5 { crate::theme::a(crate::theme::TEXT, 140) } else { crate::theme::a(crate::theme::BACKGROUND, 110) };
+        p.rect_stroke(rect, SWATCH_ROUND, egui::Stroke::new(1.0, edge), egui::StrokeKind::Inside);
     }
 }
 
@@ -43,7 +47,7 @@ impl Paint {
                 self.set_color(n, colour_wheel::rgb_from_hsv(self.wheel_hsv));
             }
         });
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             for (second, c, name) in [(false, self.c1, "Brush colour (left mouse): the wheel edits it"), (true, self.c2, SECOND_COLOUR_TIP)]
             {
                 let (rect, r) = ui.allocate_exact_size(egui::vec2(SWATCH, SWATCH), egui::Sense::click());
@@ -76,7 +80,7 @@ impl Paint {
         ui.add_space(4.0);
     }
 
-    /// The colour wheel's inner shape, in the Colour dock and in its dock menu (QA-0125).
+    /// The colour wheel's inner shape, in the Colour dock (QA-0125).
     pub(super) fn wheel_shape(&mut self, ui: &mut egui::Ui) {
         let mut shape = self.wheel;
         crate::theme::segmented(
@@ -92,9 +96,9 @@ impl Paint {
     pub(super) fn clear_button(&mut self, ui: &mut egui::Ui) {
         let (n, on) = (1, self.clear[0]);
         let (rect, r) = ui.allocate_exact_size(egui::vec2(SWATCH, SWATCH), egui::Sense::click());
-        swatch(ui.painter(), rect.shrink(6.0), [0; 3], true);
+        swatch(ui.painter(), rect.shrink(3.0), [0; 3], true);
         let ring = if on { crate::theme::ACCENT } else { crate::theme::BORDER };
-        ui.painter().rect_stroke(rect.shrink(5.0), SWATCH_ROUND, egui::Stroke::new(1.0, ring), egui::StrokeKind::Outside);
+        ui.painter().rect_stroke(rect.shrink(1.0), SWATCH_ROUND, egui::Stroke::new(1.0, ring), egui::StrokeKind::Inside);
         let tip = "Make the brush colour transparent: every brush and tool erases with it";
         if r.on_hover_text(tip).clicked() {
             self.set_clear(n);

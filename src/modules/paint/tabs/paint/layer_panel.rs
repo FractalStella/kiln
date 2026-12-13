@@ -140,7 +140,7 @@ impl Paint {
                     changed |= ui.color_edit_button_srgb(&mut l.tint).on_hover_text("This layer's colour").changed();
                 }
             });
-            changed |= ui.add(crate::theme::slider(&mut l.opacity, 0.0..=1.0).text("Opacity")).changed();
+            changed |= crate::theme::percent_slider(ui, "Opacity", &mut l.opacity, 0.0..=1.0);
         }
         // The buttons under the list, as icons with their names in the tooltips.
         let bar_h = 30.0;
@@ -248,14 +248,22 @@ impl Paint {
                             switch = Some(k);
                         }
                         row_menu(&r, l.uid, k, down, d_len, self.layer_marks.len(), &mut menu);
-                        if k == active {
+                        // Every row shows its name the same way; a double-click on the active row opens the name for typing.
+                        let edit_id = egui::Id::unique(("paint_layer_name", l.uid));
+                        let renaming = k == active && ui.data(|d| d.get_temp::<bool>(edit_id)).unwrap_or(false);
+                        if renaming {
                             // Finite width: an infinite one made the highlighted row wider than the dock (QA-0141).
                             let name_w = (ui.available_width() - 4.0).max(40.0);
-                            let name = ui.add(
-                                egui::TextEdit::singleline(&mut l.name).id(egui::Id::unique("paint_layer_name")).desired_width(name_w),
-                            );
+                            let name = ui.add(egui::TextEdit::singleline(&mut l.name).id(edit_id).desired_width(name_w));
+                            if name.lost_focus() {
+                                ui.data_mut(|d| d.insert_temp(edit_id, false));
+                            } else {
+                                name.request_focus();
+                            }
                             row_menu(&name, l.uid, k, down, d_len, self.layer_marks.len(), &mut menu);
                         } else {
+                            // Leaving the rename (the row stops being active, or undo) must not reopen it later.
+                            ui.data_mut(|d| d.remove::<bool>(edit_id));
                             let name = ui.add(
                                 egui::Button::selectable(false, l.name.as_str())
                                     .truncate()
@@ -265,7 +273,9 @@ impl Paint {
                                 if !self.layer_marks.remove(&l.uid) {
                                     self.layer_marks.insert(l.uid);
                                 }
-                            } else if name.clicked() {
+                            } else if name.double_clicked() && k == active {
+                                ui.data_mut(|d| d.insert_temp(edit_id, true));
+                            } else if name.clicked() && k != active {
                                 switch = Some(k);
                             }
                             row_menu(&name, l.uid, k, down, d_len, self.layer_marks.len(), &mut menu);

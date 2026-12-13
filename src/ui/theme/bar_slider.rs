@@ -125,7 +125,8 @@ impl egui::Widget for BarSlider<'_> {
             if let Some((id, tint)) = self.icon {
                 glyph(p, id, egui::pos2(outer.left() + ICON_W / 2.0 - 1.0, outer.center().y), if enabled { tint } else { a(tint, 90) });
             }
-            p.rect_filled(bar, CORNER, if resp.hovered() { SURFACE_RAISED } else { SURFACE_SUNKEN });
+            let over_bar = resp.hovered() && ui.input(|i| i.pointer.hover_pos()).is_some_and(|at| bar.contains(at));
+            p.rect_filled(bar, CORNER, if over_bar { SURFACE_RAISED } else { SURFACE_SUNKEN });
             let hot = resp.dragged() || resp.is_pointer_button_down_on();
             let fill = Rect::from_min_max(bar.min, egui::pos2(bar.left() + bar.width() * self.to_t(*self.value), bar.bottom()));
             p.rect_filled(fill, CORNER, a(accent(), if hot { FILL_ALPHA_HOT } else { FILL_ALPHA }));

@@ -53,6 +53,10 @@ fn a_flat_kiln_tip_is_thin_across_its_angle() {
 fn kiln_paint_draws_every_preset_too() {
     let look = Look { main: [0.1, 0.1, 0.3], second: [0.9, 0.3, 0.2], bg: 0 };
     for b in super::super::kiln::builtins() {
+        // Smudge and Blur carry no paint of their own: over a flat preview paper they lay down only the paper.
+        if b.on(KILN, "wet_on") && b.num(KILN, "wet_load") == 0.0 {
+            continue;
+        }
         let px = render(KILN, b, 160, 80, &look);
         assert!(px.chunks_exact(4).any(|c| c[0] < 200), "{} drew nothing in Kiln Paint", b.name);
     }
@@ -64,4 +68,15 @@ fn a_direction_turns_the_short_way_round() {
     assert!((turn(PI * 1.9) + PI * 0.1).abs() < 1e-4);
     assert!((turn(-PI * 1.5) - PI * 0.5).abs() < 1e-4);
     assert!((turn(0.3) - 0.3).abs() < 1e-6);
+}
+
+#[test]
+fn a_tip_outline_follows_the_tip_shape() {
+    let mut b = super::super::model::preset("Inking pen");
+    b.vals.set("tip_kind", 0.0);
+    b.pics[0].builtin = "Square".into();
+    let far = |b: &super::super::model::Brush| b.tip_outline().iter().map(|p| (p.0 * p.0 + p.1 * p.1).sqrt()).fold(0.0_f32, f32::max);
+    assert!(far(&b) > 1.2, "a square tip reaches its corners");
+    b.pics[0].builtin = "Round".into();
+    assert!(far(&b) < 1.1, "a round tip stays on the circle");
 }

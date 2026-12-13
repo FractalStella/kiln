@@ -215,31 +215,68 @@ pub fn add_noise(img: &mut Img, amt: f32, seed: u32) {
         }
     });
 }
-fn conv(img: &mut Img, k: [f32; 9], div: f32) {
+/// Gaussian blur of `radius` pixels (the standard deviation), edges clamped, colour weighted by alpha so clear
+/// pixels do not darken the edges.
+pub fn blur(img: &mut Img, radius: f32) {
+    let r = radius.clamp(0.1, 100.0);
+    let reach = (r * 3.0).ceil() as i32;
+    let mut k: Vec<f32> = (-reach..=reach).map(|i| (-((i * i) as f32) / (2.0 * r * r)).exp()).collect();
+    let sum: f32 = k.iter().sum();
+    k.iter_mut().for_each(|v| *v /= sum);
     let (w, h) = (img.w, img.h);
-    let src = img.d.clone();
-    rows_mut(img).enumerate().for_each(|(y, row)| {
-        let y = y as i32;
+    let mut a: Vec<f32> = img
+        .d
+        .chunks_exact(4)
+        .flat_map(|p| {
+            let al = p[3] as f32 / 255.0;
+            [p[0] as f32 * al, p[1] as f32 * al, p[2] as f32 * al, p[3] as f32]
+        })
+        .collect();
+    let mut b = vec![0.0f32; a.len()];
+    let row = (w * 4) as usize;
+    b.par_chunks_mut(row.max(4)).enumerate().for_each(|(y, out)| {
         for x in 0..w {
-            for c in 0..4 {
-                let mut a = 0.0;
-                let mut n = 0;
-                for j in -1..=1 {
-                    for i in -1..=1 {
-                        a += src[((((y + j + h) % h) * w + (x + i + w) % w) * 4) as usize + c] as f32 * k[n];
-                        n += 1;
-                    }
+            let mut acc = [0.0f32; 4];
+            for (j, kv) in k.iter().enumerate() {
+                let sx = (x + j as i32 - reach).clamp(0, w - 1);
+                let i = y * row + (sx * 4) as usize;
+                for c in 0..4 {
+                    acc[c] += a[i + c] * kv;
                 }
-                row[(x * 4) as usize + c] = (a / div).round().clamp(0.0, 255.0) as u8;
             }
+            out[(x * 4) as usize..(x * 4) as usize + 4].copy_from_slice(&acc);
         }
     });
+    a.par_chunks_mut(row.max(4)).enumerate().for_each(|(y, out)| {
+        for x in 0..w {
+            let mut acc = [0.0f32; 4];
+            for (j, kv) in k.iter().enumerate() {
+                let sy = (y as i32 + j as i32 - reach).clamp(0, h - 1) as usize;
+                let i = sy * row + (x * 4) as usize;
+                for c in 0..4 {
+                    acc[c] += b[i + c] * kv;
+                }
+            }
+            out[(x * 4) as usize..(x * 4) as usize + 4].copy_from_slice(&acc);
+        }
+    });
+    img.d.par_chunks_mut(4).zip(a.par_chunks(4)).for_each(|(p, v)| {
+        let al = v[3] / 255.0;
+        for c in 0..3 {
+            p[c] = if al > 0.0 { (v[c] / al).round().clamp(0.0, 255.0) as u8 } else { 0 };
+        }
+        p[3] = v[3].round().clamp(0.0, 255.0) as u8;
+    });
 }
-pub fn blur(img: &mut Img) {
-    conv(img, [1., 2., 1., 2., 4., 2., 1., 2., 1.], 16.0);
-}
-pub fn sharpen(img: &mut Img) {
-    conv(img, [0., -1., 0., -1., 5., -1., 0., -1., 0.], 1.0);
+/// Unsharp mask: the picture plus `amount` (1.0 is 100%) times what a blur of `radius` took out. Alpha is kept.
+pub fn sharpen(img: &mut Img, radius: f32, amount: f32) {
+    let mut soft = img.clone();
+    blur(&mut soft, radius);
+    img.d.par_chunks_mut(4).zip(soft.d.par_chunks(4)).for_each(|(p, s)| {
+        for c in 0..3 {
+            p[c] = (p[c] as f32 + (p[c] as f32 - s[c] as f32) * amount).round().clamp(0.0, 255.0) as u8;
+        }
+    });
 }
 pub fn flip_h(img: &mut Img) {
     rows_mut(img).for_each(|row| {
@@ -318,14 +355,74 @@ pub fn resize_nearest(img: &Img, w: i32, h: i32) -> Img {
     });
     o
 }
-pub fn crop_pad(img: &Img, w: i32, h: i32) -> Img {
+/// Crops or pads to `w` x `h`. `ax` and `ay` pick where the picture stays: 0 start, 1 middle, 2 end of each side.
+pub fn crop_pad(img: &Img, w: i32, h: i32, ax: i32, ay: i32) -> Img {
     let mut o = Img::new(w, h);
-    let cw = w.min(img.w) as usize * 4;
-    for y in 0..h.min(img.h) {
-        let s = (y * img.w * 4) as usize;
-        let d = (y * w * 4) as usize;
-        o.d[d..d + cw].copy_from_slice(&img.d[s..s + cw]);
+    let (ox, oy) = ((w - img.w) * ax / 2, (h - img.h) * ay / 2);
+    let (x0, x1) = (ox.max(0), (ox + img.w).min(w));
+    if x0 >= x1 {
+        return o;
     }
+    for y in oy.max(0)..(oy + img.h).min(h) {
+        let s = (((y - oy) * img.w + (x0 - ox)) * 4) as usize;
+        let d = ((y * w + x0) * 4) as usize;
+        let n = ((x1 - x0) * 4) as usize;
+        o.d[d..d + n].copy_from_slice(&img.d[s..s + n]);
+    }
+    o
+}
+/// Catmull-Rom weight (a = -0.5) for a sample `t` pixels from the one being made.
+fn cubic(t: f32) -> f32 {
+    let t = t.abs();
+    if t <= 1.0 {
+        (1.5 * t - 2.5) * t * t + 1.0
+    } else if t < 2.0 {
+        ((-0.5 * t + 2.5) * t - 4.0) * t + 2.0
+    } else {
+        0.0
+    }
+}
+/// Smooth resize by bicubic (Catmull-Rom) filtering over premultiplied colour, so transparent edges do not darken.
+/// Pixel art wants `resize_nearest`, which keeps the pixels hard.
+pub fn resize_bicubic(img: &Img, w: i32, h: i32) -> Img {
+    let mut o = Img::new(w, h);
+    // Shrinking widens the kernel by the scale, so every source pixel counts and the picture does not alias.
+    let (rx, ry) = ((img.w as f32 / w as f32).max(1.0), (img.h as f32 / h as f32).max(1.0));
+    let (ex, ey) = ((2.0 * rx).ceil() as i32, (2.0 * ry).ceil() as i32);
+    o.d.par_chunks_mut((w * 4).max(4) as usize).enumerate().for_each(|(y, row)| {
+        let fy = (y as f32 + 0.5) * img.h as f32 / h as f32 - 0.5;
+        let iy = fy.floor() as i32;
+        for x in 0..w {
+            let fx = (x as f32 + 0.5) * img.w as f32 / w as f32 - 0.5;
+            let ix = fx.floor() as i32;
+            let (tx, ty) = (fx - ix as f32, fy - iy as f32);
+            // [0..3] premultiplied colour sums, [3] alpha sum, weighted by the kernel.
+            let mut acc = [0.0f32; 4];
+            let mut wsum = 0.0f32;
+            for j in (1 - ey)..=ey {
+                let wy = cubic((ty - j as f32) / ry);
+                let sy = (iy + j).clamp(0, img.h - 1);
+                for i in (1 - ex)..=ex {
+                    let wgt = cubic((tx - i as f32) / rx) * wy;
+                    let sx = (ix + i).clamp(0, img.w - 1);
+                    let s = ((sy * img.w + sx) * 4) as usize;
+                    let a = img.d[s + 3] as f32;
+                    for c in 0..3 {
+                        acc[c] += wgt * a * img.d[s + c] as f32;
+                    }
+                    acc[3] += wgt * a;
+                    wsum += wgt;
+                }
+            }
+            let p = (x * 4) as usize;
+            if acc[3] > 0.0 {
+                for c in 0..3 {
+                    row[p + c] = (acc[c] / acc[3]).round().clamp(0.0, 255.0) as u8;
+                }
+            }
+            row[p + 3] = (acc[3] / wsum).round().clamp(0.0, 255.0) as u8;
+        }
+    });
     o
 }
 pub fn hsbc(img: &mut Img, hue: f32, sat: f32, bri: f32, con: f32) {

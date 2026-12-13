@@ -250,6 +250,62 @@ fn a_folder_holding_everything_stays_and_into_a_plain_layer_just_lands_over_it()
     assert_eq!(names(&s), ["Top", "Layer 1", "Folder 1"]);
     assert!(s.is_inside(1, s.list[2].uid));
 }
+#[test]
+fn undo_after_merging_down_brings_the_upper_layer_back() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.add(&mut b, None, None);
+    b.begin();
+    b.put(1, 1, [1, 2, 3, 255]);
+    assert!(b.end());
+    s.wrote();
+    s.merge_down(&mut b);
+    assert_eq!(s.list.len(), 1);
+    assert!(s.undo(&mut b));
+    assert_eq!(s.list.len(), 2, "the merged layer is back");
+    assert_eq!(s.flat(&b)[20..24], [1, 2, 3, 255]);
+    assert!(s.undo(&mut b));
+    assert_eq!(s.flat(&b)[20..24], [200, 200, 200, 255], "the stroke undoes on its own layer");
+    assert!(s.redo(&mut b) && s.redo(&mut b));
+    assert_eq!(s.list.len(), 1);
+    assert_eq!(s.flat(&b)[20..24], [1, 2, 3, 255]);
+}
+#[test]
+fn merging_keeps_clipped_paint_inside_its_base_and_brings_every_layer_back() {
+    let mut base = PixBuf::new(4, 4, vec![0; 64]);
+    base.put(0, 0, [0, 0, 0, 255]);
+    let mut s = Stack::default();
+    s.add(&mut base, Some([255u8, 0, 0, 255].repeat(16)), None);
+    s.list[1].clipped = true;
+    s.add(&mut base, Some([0u8, 255, 0, 255].repeat(16)), None);
+    s.list[2].clipped = true;
+    let seen = s.flat(&base);
+    s.merge_many(&mut base, &[0, 1, 2]);
+    assert_eq!(s.list.len(), 1);
+    assert_eq!(s.flat(&base), seen, "merged looks the same as the clipped stack");
+    assert_eq!(base.get(3, 3)[3], 0);
+    assert_eq!(s.removed.last().map(|r| r.len()), Some(2), "Bring back keeps both layers");
+    s.restore(&mut base);
+    assert_eq!(s.list.len(), 3);
+}
+#[test]
+fn two_merges_undo_one_after_the_other() {
+    let mut b = live();
+    let mut s = Stack::default();
+    for x in [0, 1] {
+        s.add(&mut b, None, None);
+        b.begin();
+        b.put(x, 0, [9, 9, 9, 255]);
+        assert!(b.end());
+        s.wrote();
+        s.merge_down(&mut b);
+    }
+    assert_eq!(s.list.len(), 1);
+    assert!(s.undo(&mut b));
+    assert_eq!(s.list.len(), 2);
+    assert!(s.undo(&mut b) && s.undo(&mut b));
+    assert_eq!(s.list.len(), 3, "the first merge's layer comes back too");
+}
 
 /// Merging three or more layers keeps every merged-away layer for Bring back, in its old place.
 #[test]

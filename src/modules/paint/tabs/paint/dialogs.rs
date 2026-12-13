@@ -1,6 +1,33 @@
 //! Paint's modal dialogs.
 use super::*;
 
+/// A 3x3 grid of cells: the one picked is the part of the picture a crop keeps. Each cell is a small square.
+fn anchor_grid(ui: &mut egui::Ui, anchor: &mut (i32, i32)) {
+    const CELL: f32 = 18.0;
+    const CORNER: f32 = 3.0;
+    egui::Grid::new("paint_resize_anchor").spacing([crate::theme::SPACE_XS; 2]).show(ui, |ui| {
+        for ay in 0..3 {
+            for ax in 0..3 {
+                let (rect, resp) = ui.allocate_exact_size(egui::vec2(CELL, CELL), egui::Sense::click());
+                let on = *anchor == (ax, ay);
+                let fill = if on {
+                    crate::theme::ACCENT
+                } else if resp.hovered() {
+                    crate::theme::a(crate::theme::ACCENT, 80)
+                } else {
+                    crate::theme::SURFACE_RAISED
+                };
+                ui.painter().rect_filled(rect, CORNER, fill);
+                if resp.clicked() {
+                    *anchor = (ax, ay);
+                }
+                resp.on_hover_text("Keep this part of the picture when cropping");
+            }
+            ui.end_row();
+        }
+    });
+}
+
 impl Paint {
     pub(super) fn dialogs(&mut self, ctx: &egui::Context, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         let Some(dlg) = self.dialog.take() else { return };
@@ -52,13 +79,17 @@ impl Paint {
                     self.park(doc);
                 }
             },
-            Dialog::Resize { mut w, mut h, mut mode } => {
+            Dialog::Resize { mut w, mut h, mut mode, mut anchor } => {
                 win("Resize canvas").show(ctx, |ui| {
                     size_ui(ui, &mut w, &mut h);
                     ui.horizontal(|ui| {
+                        ui.selectable_value(&mut mode, ResizeMode::Smooth, "Scale (smooth)");
                         ui.selectable_value(&mut mode, ResizeMode::Scale, "Scale (nearest)");
-                        ui.selectable_value(&mut mode, ResizeMode::Crop, "Crop / pad (top-left)");
+                        ui.selectable_value(&mut mode, ResizeMode::Crop, "Crop / pad");
                     });
+                    if mode == ResizeMode::Crop {
+                        anchor_grid(ui, &mut anchor);
+                    }
                     ui.horizontal(|ui| {
                         if crate::theme::btn(ui, "Cancel").clicked() {
                             keep = false;
@@ -66,8 +97,10 @@ impl Paint {
                         if crate::theme::btn(ui, "Resize").clicked() {
                             keep = false;
                             if let Some(d) = doc.as_mut() {
-                                let resize = |src: &Img| {
-                                    if mode == ResizeMode::Scale { ops::resize_nearest(src, w, h) } else { ops::crop_pad(src, w, h) }
+                                let resize = |src: &Img| match mode {
+                                    ResizeMode::Smooth => ops::resize_bicubic(src, w, h),
+                                    ResizeMode::Scale => ops::resize_nearest(src, w, h),
+                                    ResizeMode::Crop => ops::crop_pad(src, w, h, anchor.0, anchor.1),
                                 };
                                 for l in &mut d.stack.list {
                                     if let Some(b) = &mut l.buf {
@@ -86,7 +119,7 @@ impl Paint {
                     });
                 });
                 if keep {
-                    next = Some(Dialog::Resize { w, h, mode });
+                    next = Some(Dialog::Resize { w, h, mode, anchor });
                 }
             }
             Dialog::Rename { id, mut name } => {
@@ -174,14 +207,16 @@ impl Paint {
                             match (into, doc.as_mut()) {
                                 (true, Some(d)) => {
                                     if (w, h) == (d.buf.w, d.buf.h) {
-                                        d.stack.add(&mut d.buf, Some(out.d), Some(name.trim().to_string()));
+                                        // A new layer with the picture in the transform box, to place and size (QA-0158).
+                                        d.stack.add(&mut d.buf, None, Some(name.trim().to_string()));
+                                        self.place_import(d, out);
                                     } else {
                                         d.buf.replace_all(w, h, out.d);
                                         d.stack.wrote();
                                         d.stack.same_size(w, h);
+                                        self.sel = None;
+                                        self.fit_pending = true;
                                     }
-                                    self.sel = None;
-                                    self.fit_pending = true;
                                     Self::mark_changed(d);
                                 }
                                 _ => {
