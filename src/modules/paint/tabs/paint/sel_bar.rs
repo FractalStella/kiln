@@ -19,10 +19,10 @@ impl Paint {
     pub(super) fn mode_buttons(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
             let modes = [
-                (SelMode::Replace, "select", "New", "A new selection replaces the old one"),
+                (SelMode::Replace, "select", "Replace", "A new selection replaces the old one"),
                 (SelMode::Add, "plus", "Add", "A new selection joins the old one (hold Shift)"),
                 (SelMode::Subtract, "minus", "Take away", "A new selection is cut out of the old one (hold Alt)"),
-                (SelMode::Intersect, "mask", "Overlap", "Keep only where the old and the new selection meet (hold Shift and Alt)"),
+                (SelMode::Intersect, "mask", "Intersect", "Keep only where the old and the new selection meet (hold Shift and Alt)"),
             ];
             for (mode, icon, label, tip) in modes {
                 if crate::theme::icon_text_button(ui, icon, label, self.sel_mode == mode, tip).clicked() {
@@ -64,14 +64,16 @@ impl Paint {
                 crate::theme::card().outer_margin(egui::Margin::ZERO).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         use crate::theme::{GROUP_2, GROUP_4, GROUP_5, GROUP_6};
+                        let tip_transform = format!("Move, resize and turn what is selected ({})", actions::tip(&actions::TRANSFORM));
+                        let tip_deselect = format!("Clear the selection ({} or Esc)", actions::tip(&actions::DESELECT));
                         let items = [
                             (Act::Fill, "bucket", GROUP_4, "Fill", "Paint the selection with the main colour"),
-                            (Act::Transform, "scale", GROUP_5, "Transform", "Move, resize and turn what is selected (Ctrl+T)"),
-                            (Act::Invert, "invert", GROUP_6, "Invert", "Select everything that is not selected now"),
+                            (Act::Transform, "scale", GROUP_5, "Transform", &tip_transform),
+                            (Act::Invert, "hole", GROUP_6, "Invert", "Select everything that is not selected now"),
                             (Act::Grow, "grow", GROUP_6, "Grow", "Make the selection bigger by the Grow / shrink amount"),
                             (Act::Shrink, "fit", GROUP_6, "Shrink", "Make the selection smaller by the Grow / shrink amount"),
                             (Act::Feather, "liquid", GROUP_6, "Feather", "Soften the edge by the Feather amount"),
-                            (Act::Deselect, "close", GROUP_2, "Deselect", "Clear the selection (Ctrl+D or Esc)"),
+                            (Act::Deselect, "close", GROUP_2, "Deselect", &tip_deselect),
                         ];
                         for (what, icon, tint, label, tip) in items {
                             if crate::theme::btn_icon(ui, icon, tint, label).on_hover_text(tip).clicked() {

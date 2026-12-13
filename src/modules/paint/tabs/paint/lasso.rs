@@ -62,7 +62,6 @@ impl Shape {
         bits.iter().any(|b| *b > 0).then(|| Shape { area, bits: Arc::new(bits), outline: Arc::new(outline), edges: Arc::default() })
     }
 
-
     pub fn from_rect(r: Rect) -> Option<Shape> {
         (!r.is_empty()).then(|| Shape::from_mask(r, vec![255; (r.w * r.h) as usize]))
     }
@@ -143,7 +142,8 @@ impl Shape {
         let area = Rect::new(x0, y0, x1 - x0, y1 - y0);
         let pick = |a: u8, b: u8| if grow { a.max(b) } else { a.min(b) };
         // Beyond the shape counts as empty, so shrinking also eats the edge of the picture.
-        let mut cur: Vec<u8> = (0..area.h).flat_map(|y| (0..area.w).map(move |x| (x, y))).map(|(x, y)| self.cover(area.x + x, area.y + y)).collect();
+        let mut cur: Vec<u8> =
+            (0..area.h).flat_map(|y| (0..area.w).map(move |x| (x, y))).map(|(x, y)| self.cover(area.x + x, area.y + y)).collect();
         for _ in 0..n {
             let mut next = cur.clone();
             for y in 0..area.h {

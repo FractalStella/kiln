@@ -198,7 +198,7 @@ impl PixBuf {
                     let to = ((y * self.w + x) * 4) as usize;
                     let cover = guard.as_ref().map_or(255, |g| g.cover(x, y));
                     if cover < 255 {
-                        let before = self.px[to..to + 4].to_vec();
+                        let before: [u8; 4] = [self.px[to], self.px[to + 1], self.px[to + 2], self.px[to + 3]];
                         if cover == 0 {
                             self.px[to..to + 4].copy_from_slice(&old[from..from + 4]);
                         } else {
@@ -208,7 +208,7 @@ impl PixBuf {
                                 self.px[to + k] = (o + (n - o) * cover as i32 / 255) as u8;
                             }
                         }
-                        changed |= self.px[to..to + 4] != before[..];
+                        changed |= self.px[to..to + 4] != before;
                     } else if lock && self.px[to + 3] != old[from + 3] {
                         if old[from + 3] == 0 {
                             self.px[to..to + 4].copy_from_slice(&old[from..from + 4]);

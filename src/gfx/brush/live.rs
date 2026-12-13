@@ -188,8 +188,7 @@ impl Stroke {
 
     /// The pen lifted: adds wet edges. The stroke is never drawn again here (QA-0167): what the pen drew stays as it
     /// was, so taper end and running out of paint use the length the stroke has so far.
-    pub fn finish(&mut self, c: &mut dyn Canvas, clip: Clip) {
-        let _ = clip;
+    pub fn finish(&mut self, c: &mut dyn Canvas, _clip: Clip) {
         if engine::has_edges(self.app, &self.brush, true)
             && let Some(r) = self.bounds()
         {
