@@ -1,6 +1,16 @@
 //! Paint's keyboard shortcuts and the canvas: view, pointer and tool input.
 use super::*;
 
+/// The pointer shape for a tool. egui has no eyedropper or bucket cursor, so each tool takes the closest standard shape.
+fn tool_cursor(tool: Tool) -> egui::CursorIcon {
+    match tool {
+        Tool::Fill => egui::CursorIcon::Cell,
+        Tool::Text => egui::CursorIcon::Text,
+        Tool::Move => egui::CursorIcon::Move,
+        _ => egui::CursorIcon::Crosshair,
+    }
+}
+
 impl Paint {
     pub(super) fn handle_keys(&mut self, ui: &egui::Ui, doc: &mut Doc) {
         let ctx = ui.ctx();
@@ -235,10 +245,8 @@ impl Paint {
                 egui::CursorIcon::ZoomIn
             } else if space {
                 egui::CursorIcon::Grab
-            } else if self.tool == Tool::Pick {
-                egui::CursorIcon::Copy
             } else {
-                egui::CursorIcon::Crosshair
+                tool_cursor(self.tool)
             });
         }
         self.xform_paint(d);
@@ -362,8 +370,6 @@ impl Paint {
                         )
                     });
                     Some(vals.num("size") * factor)
-                } else if matches!(self.tool, Tool::Smudge | Tool::Blur) {
-                    Some(self.opts.smear_size)
                 } else {
                     None
                 };

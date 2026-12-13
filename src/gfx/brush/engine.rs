@@ -1,6 +1,8 @@
 use super::model::Brush;
 use super::settings::{CSP, DIR, Dyn, FADE, KILN, PC, PRESS, PS, RAND, ROT, SPEED, TILT, WHEEL};
 use super::tips::Mask;
+pub use super::wet::Under;
+use super::wet::{Carry, Wet};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Pt {
@@ -161,7 +163,10 @@ pub fn plan(app: u8, b: &Brush, w: f32, h: f32, scale: f32, look: &Look) -> [Vec
 const PREVIEW_DABS: usize = 6000;
 
 pub fn plan_strokes(app: u8, b: &Brush, w: f32, h: f32, scale: f32, look: &Look, strokes: &[Vec<Pt>]) -> Vec<Vec<Dab>> {
-    let under = |x: f32, y: f32| background(look.bg, x, y, w, h);
+    let under = |x: f32, y: f32| {
+        let [r, g, b] = background(look.bg, x, y, w, h);
+        [r, g, b, 1.0]
+    };
     strokes
         .iter()
         .enumerate()
@@ -202,6 +207,7 @@ pub struct Planner {
     stroke_rand: f32,
     stroke_hsv: [f32; 3],
     stroke_jit: [f32; 3],
+    wet: Option<Wet>,
 }
 
 impl Planner {
@@ -215,12 +221,39 @@ impl Planner {
             (rng.f() - 0.5) * (b.num(app, "pc_stroke_bri") - b.num(app, "pc_stroke_dark")) / 100.0,
         ];
         let stroke_jit = [rng.f() - 0.5, rng.f() - 0.5, rng.f() - 0.5];
-        Planner { app, rng, scale, total, most, at: 0.0, walked: 0.0, idx: 0, dual_at: 0.0, dir: 0.0, stroke_rand, stroke_hsv, stroke_jit }
+        Planner {
+            app,
+            rng,
+            scale,
+            total,
+            most,
+            at: 0.0,
+            walked: 0.0,
+            idx: 0,
+            dual_at: 0.0,
+            dir: 0.0,
+            stroke_rand,
+            stroke_hsv,
+            stroke_jit,
+            wet: Wet::of(app, b),
+        }
+    }
+
+    /// Starts a wet brush from the paint a last stroke left on it (a brush that is not cleaned).
+    pub fn resume(&mut self, c: Carry) {
+        if let Some(w) = &mut self.wet {
+            w.resume(c);
+        }
+    }
+
+    /// The paint on a wet brush's bristles now.
+    pub fn carried(&self) -> Option<Carry> {
+        self.wet.as_ref().and_then(|w| w.carried())
     }
 
     /// Stamps for the piece of line from `a` to `z`; the first call gives `a == z` for the stroke's first stamp.
     /// `under` is the colour already under a point, for brushes that pick up paint.
-    pub fn walk(&mut self, b: &Brush, look: &Look, a: Pt, z: Pt, under: &dyn Fn(f32, f32) -> [f32; 3], out: &mut Vec<Dab>) {
+    pub fn walk(&mut self, b: &Brush, look: &Look, a: Pt, z: Pt, under: &Under, out: &mut Vec<Dab>) {
         let length = (z.x - a.x).hypot(z.y - a.y);
         if length > 1e-4 {
             self.dir = (z.y - a.y).atan2(z.x - a.x);
@@ -283,12 +316,12 @@ impl Planner {
     }
 
     /// One more stamp where the pen rests, without moving along the stroke (Paint: a click held in place).
-    pub fn stamp_at(&mut self, b: &Brush, look: &Look, pt: Pt, under: &dyn Fn(f32, f32) -> [f32; 3], out: &mut Vec<Dab>) {
+    pub fn stamp_at(&mut self, b: &Brush, look: &Look, pt: Pt, under: &Under, out: &mut Vec<Dab>) {
         self.stamp(b, look, pt, under, out);
     }
 
     /// The stamps at one spacing step; returns the stamp size, which sets the gap to the next one.
-    fn stamp(&mut self, b: &Brush, look: &Look, pt: Pt, under: &dyn Fn(f32, f32) -> [f32; 3], out: &mut Vec<Dab>) -> f32 {
+    fn stamp(&mut self, b: &Brush, look: &Look, pt: Pt, under: &Under, out: &mut Vec<Dab>) -> f32 {
         let (app, at, idx, dir) = (self.app, self.at, self.idx, self.dir);
         let kiln = app == KILN;
         let size = b.num(app, "size") * self.scale;
@@ -444,9 +477,17 @@ impl Planner {
             let bgc = under(pt.x, pt.y);
             col = [0, 1, 2].map(|c| col[c] + (bgc[c] - col[c]) * pick.min(1.0) * (at / total).min(1.0).sqrt());
         }
-        let depth = b.num(app, "grain_depth") / 100.0
+        let mut dry = 0.0;
+        if let Some(w) = &mut self.wet {
+            let out = w.step(col, under, (pt.x, pt.y), s * 0.5, at);
+            col = out.colour;
+            cap *= out.cover;
+            dry = out.dry;
+        }
+        let depth = (b.num(app, "grain_depth") / 100.0
             * dynf(app, gd_d, &pt, rng.f(), idx, fade)
-            * (1.0 + b.num(app, "pc_press_bleed") / 100.0 * (1.0 - pt.p) + b.num(app, "pc_tilt_bleed") / 100.0 * pt.tilt);
+            * (1.0 + b.num(app, "pc_press_bleed") / 100.0 * (1.0 - pt.p) + b.num(app, "pc_tilt_bleed") / 100.0 * pt.tilt))
+            .max(dry);
         let mut n = b.num(app, "count").round().max(1.0) as i32;
         let cj = b.num(app, "count_jitter") / 100.0;
         if cj > 0.0 {
@@ -664,6 +705,9 @@ fn softness(depth: f32, minor: f32, hardness: f32) -> f32 {
 }
 
 /// Lays the stamps into `buf`. Returns the pixels it may have changed, as (x0, y0, x1, y1) inclusive, or None.
+/// How close to its opacity a stroke's coverage must get at the middle of a stamp to count as covering.
+const NEARLY_COVERED: f32 = 0.02;
+
 pub fn paint<S: Store>(app: u8, b: &Brush, pics: &Pics, buf: &mut S, dabs: &[Dab]) -> Option<(usize, usize, usize, usize)> {
     let kiln = app == KILN;
     let round_tip = app != PC && b.pick(app, "tip_kind") == 1;
@@ -762,6 +806,9 @@ pub fn paint<S: Store>(app: u8, b: &Brush, pics: &Pics, buf: &mut S, dabs: &[Dab
                     // where it crosses itself but never past its opacity; full flow paints straight at it.
                     let flow = d.alpha.clamp(0.01, 1.0);
                     let na = if flow >= 0.999 { a.max(m * d.cap) } else { a + m * flow * (d.cap - a).max(0.0) };
+                    // Flow only approaches the opacity: close enough counts as there, or a few percent of the colour
+                    // below would always show (and Pigment mixing makes even a few percent visible).
+                    let na = if m >= 0.999 && d.cap - na < NEARLY_COVERED { d.cap.max(na) } else { na };
                     if na <= a {
                         continue;
                     }

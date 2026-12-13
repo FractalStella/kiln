@@ -43,7 +43,6 @@ mod ops;
 mod pressure_panel;
 mod references;
 mod side_panels;
-mod smudge;
 mod soft;
 mod tip_cursor;
 mod tool_panel;
@@ -152,8 +151,6 @@ struct Draw {
     o: [u8; 4],
     new_sel: bool,
     mv: Option<Mv>,
-    /// A Smudge or Blur stroke under way.
-    smear: Option<smudge::Smear>,
 }
 /// Puts a picked-up piece at (nx, ny) over the picture as it was when the drag began, clearing where it came from
 /// unless it is a copy. Returns the piece's lasso shape at its new place, if it has one.
@@ -188,12 +185,19 @@ enum Drag {
 
 #[derive(Clone, Copy, PartialEq)]
 enum ResizeMode {
+    Smooth,
     Scale,
     Crop,
 }
 enum Dialog {
     New(Box<new_texture::Form>),
-    Resize { w: i32, h: i32, mode: ResizeMode },
+    /// `anchor` is the 3x3 cell the picture keeps when cropping: (0, 0) top-left, (1, 1) centre.
+    Resize {
+        w: i32,
+        h: i32,
+        mode: ResizeMode,
+        anchor: (i32, i32),
+    },
     Rename { id: u32, name: String },
     Delete { id: u32 },
     Import { name: String, img: Img, into: bool, w: i32, h: i32 },
@@ -335,6 +339,10 @@ pub struct Paint {
     brush_pop: Option<&'static str>,
     /// Each brush's own changed settings (QA-0088), see `Saved::brush_tweaks`.
     brush_tweaks: std::collections::BTreeMap<String, crate::gfx::brush::model::Brush>,
+    /// The paint a wet brush that is not cleaned still holds from its last stroke, with its brush's id (QA-0165).
+    wet_carry: Option<(String, crate::gfx::brush::wet::Carry)>,
+    /// The brush in use before Smudge or Blur was picked, for the Brush button to go back to.
+    before_wet: Option<String>,
     status: String,
     start: Instant,
     ev_cursor: u64,
@@ -652,6 +660,8 @@ impl Paint {
             brush_error: None,
             brush_pop: None,
             brush_tweaks: Default::default(),
+            wet_carry: None,
+            before_wet: None,
             status: String::new(),
             start: Instant::now(),
             ev_cursor: 0,
@@ -936,7 +946,7 @@ impl Paint {
             self.push_recent(if button == 2 { self.c2 } else { self.c1 });
         }
         let at = self.fine.unwrap_or((x as f32 + 0.5, y as f32 + 0.5));
-        let mut d = Draw { soft: vec![], from: at, raw: at, tool, x0: x, y0: y, lx: x, ly: y, a, o, new_sel: false, mv: None, smear: None };
+        let mut d = Draw { soft: vec![], from: at, raw: at, tool, x0: x, y0: y, lx: x, ly: y, a, o, new_sel: false, mv: None };
         let (sel, mut rng) = (self.sel, self.rng);
         let eo = self.eff_opts();
         {
@@ -974,21 +984,28 @@ impl Paint {
                     self.shape = lasso::Shape::from_spans(&spans);
                     self.sel = self.shape.as_ref().map(|s| s.area);
                 }
-                Tool::Smudge | Tool::Blur => {
-                    let kind = if tool == Tool::Smudge { smudge::Kind::Smudge } else { smudge::Kind::Blur };
-                    d.smear = Some(smudge::Smear::new(&mut doc.buf, kind, at, eo.smear_size, eo.smear_strength, sel));
-                }
                 t if self.is_soft(t) => {
                     let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
                     let keep = doc.stack.list[doc.stack.active].keep_alpha;
                     let group = soft::Group::new();
                     let lean = pen_lean();
+                    // A wet brush can look at every layer; one that is not cleaned starts with the last stroke's paint (QA-0165).
+                    let flat = soft::Stroke::wants_flat(&eo.brush).then(|| {
+                        Arc::new(crate::gfx::brush::wet::Flat { w: doc.buf.w, h: doc.buf.h, px: doc.stack.flat(&doc.buf) })
+                    });
+                    let resume = self.wet_carry.clone().filter(|(uuid, _)| *uuid == eo.brush.uuid && soft::Stroke::keeps_paint(&eo.brush));
                     for (flip, shift) in copies(&eo, w, h) {
                         let start = if self.shift_held { self.line_from.unwrap_or(at) } else { at };
                         let from = mirrored(start, flip, shift, w, h);
                         let (main, other) = ([a[0], a[1], a[2]], [o[0], o[1], o[2]]);
                         let mut stroke = soft::Stroke::new(&eo.brush, from, main, other, t == Tool::Eraser || a[3] == 0, keep, &group);
                         stroke.lean(leaned(lean, flip));
+                        if let Some(f) = &flat {
+                            stroke.sample_from(f.clone());
+                        }
+                        if let Some((_, c)) = &resume {
+                            stroke.resume(*c);
+                        }
                         stroke.dab(&mut doc.buf, from, self.start_force(), sel);
                         if start != at {
                             stroke.move_to(&mut doc.buf, mirrored(at, flip, shift, w, h), self.force(), sel, false);
@@ -1021,11 +1038,6 @@ impl Paint {
             if self.outline.last().is_none_or(|p| (p.0 - fine.0).hypot(p.1 - fine.1) >= 0.7) {
                 self.outline.push(fine);
             }
-            self.rng = rng;
-            return;
-        }
-        if let Some(smear) = &mut d.smear {
-            smear.move_to(&mut doc.buf, fine, sel);
             self.rng = rng;
             return;
         }
@@ -1135,6 +1147,8 @@ impl Paint {
                     for (_, _, stroke) in &mut d.soft {
                         stroke.finish(&mut doc.buf, sel);
                     }
+                    let uuid = self.opts.brush.uuid.clone();
+                    self.wet_carry = d.soft.first().and_then(|(_, _, s)| s.carried()).filter(|_| soft::Stroke::keeps_paint(&self.opts.brush)).map(|c| (uuid, c));
                     self.line_from = Some(d.raw);
                 }
                 if d.tool == Tool::Select && d.new_sel && self.sel.is_some_and(|s| s.w * s.h <= 1) {
@@ -1738,7 +1752,10 @@ impl Tab for Paint {
             self.recent = s.recent;
             self.palette = s.palette;
             self.cur = s.cur;
-            self.tool = s.tool;
+            self.tool = match s.tool {
+                Tool::Smudge | Tool::Blur => Tool::Brush,
+                t => t,
+            };
             self.wheel = s.wheel;
             self.brush_tweaks = s.brush_tweaks;
             self.open = s.open;

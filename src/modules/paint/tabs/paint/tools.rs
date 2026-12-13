@@ -102,9 +102,6 @@ pub struct Opts {
     pub gdither: bool,
     /// Gradient: colour to colour, or with one end invisible so the drawing shows through.
     pub gmode: super::gradient::Fade,
-    /// Smudge and Blur: brush size in pixels, and how strongly each dab acts (0 to 1).
-    pub smear_size: f32,
-    pub smear_strength: f32,
 }
 /// The brush with its tip, grain and second-tip pictures, which a brush's own JSON leaves out (a `.kbrush` keeps
 /// them as files beside it).
@@ -155,8 +152,6 @@ impl Default for Opts {
             tile: false,
             gdither: true,
             gmode: super::gradient::Fade::Colours,
-            smear_size: 24.0,
-            smear_strength: 0.5,
         }
     }
 }
