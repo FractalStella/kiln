@@ -19,6 +19,7 @@ impl Paint {
         }
         let (events, mods) = ctx.input(|i| (i.events.clone(), i.modifiers));
         let mut copied = false;
+        let mut pasted = false;
         let picker_key = crate::ui::keymap::keys(super::actions::TAB, super::actions::tool_action(Tool::Pick)).map(|k| k.logical_key);
         for e in &events {
             match e {
@@ -45,7 +46,10 @@ impl Paint {
                     self.clear_sel(doc);
                     copied = true;
                 }
-                egui::Event::Paste(_) => self.paste(doc),
+                egui::Event::Paste(_) if !pasted => {
+                    pasted = true;
+                    self.paste(doc);
+                }
                 egui::Event::Key { key, pressed: true, modifiers, repeat, .. }
                     if !*repeat || (modifiers.command && matches!(key, egui::Key::Z | egui::Key::Y)) =>
                 {
@@ -55,6 +59,11 @@ impl Paint {
                             K::Z if modifiers.shift => self.redo(doc),
                             K::Z => self.undo(doc),
                             K::Y => self.redo(doc),
+                            // A picture alone on the clipboard sends no Paste text event, only the key.
+                            K::V if !modifiers.shift && !pasted => {
+                                pasted = true;
+                                self.paste(doc);
+                            }
                             K::C if !modifiers.shift && !copied => self.copy_sel(doc),
                             K::X if !copied => {
                                 self.copy_sel(doc);
@@ -163,9 +172,6 @@ impl Paint {
                     } else if button == egui::PointerButton::Middle || (space && button == egui::PointerButton::Primary) {
                         self.drag = Some(Drag::Pan { start: pos, pan0: self.pan });
                     } else if (button == egui::PointerButton::Primary || button == egui::PointerButton::Secondary) && self.xform.is_none() {
-                        if self.adj != [0.0; 4] {
-                            self.adj = [0.0; 4];
-                        }
                         self.begin_draw(
                             d,
                             x,
@@ -351,7 +357,7 @@ impl Paint {
         if let (Some((mx, my)), true) = (self.mouse, drawing_or_idle) {
             if resp.hovered() && !space {
                 let round = if self.is_soft(self.tool) {
-                    let vals = &self.opts.brush.vals;
+                    let vals = &self.tool_brush().vals;
                     let held = if self.pen_pressure { self.pressure } else { None };
                     let factor = held.map_or(1.0, |p| {
                         crate::gfx::brush::engine::pressure_size_factor(
@@ -367,12 +373,19 @@ impl Paint {
                 if let Some(size) = round {
                     if let Some(at) = ctx.input(|i| i.pointer.hover_pos()) {
                         let r = size * 0.5 * self.zoom;
-                        painter.circle_stroke(at, r + 1.0, EStroke::new(1.0, crate::theme::BACKGROUND));
-                        painter.circle_stroke(at, r, EStroke::new(1.0, crate::theme::TEXT));
+                        if self.is_soft(self.tool) {
+                            let edge = self.tip_edge(at, r);
+                            painter.add(egui::Shape::closed_line(edge.clone(), EStroke::new(2.0, crate::theme::BACKGROUND)));
+                            painter.add(egui::Shape::closed_line(edge, EStroke::new(1.0, crate::theme::TEXT)));
+                        } else {
+                            painter.circle_stroke(at, r + 1.0, EStroke::new(1.0, crate::theme::BACKGROUND));
+                            painter.circle_stroke(at, r, EStroke::new(1.0, crate::theme::TEXT));
+                        }
                     }
                 } else {
                     let sz = if is_brush(self.tool) {
-                        if self.tool == Tool::Spray { (self.opts.size * 3).max(3) } else { self.opts.size }
+                        let size = if self.tool == Tool::Eraser { self.opts.eraser_size } else { self.opts.size };
+                        if self.tool == Tool::Spray { (size * 3).max(3) } else { size }
                     } else {
                         1
                     };
