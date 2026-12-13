@@ -400,7 +400,12 @@ impl Paint {
                 }
             }
         }
-        if let (Some((mx, my)), true) = (self.mouse, resp.hovered() && (ctx.input(|i| i.modifiers.alt) && !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) || self.tool == Tool::Pick)) {
+        if let (Some((mx, my)), true) = (
+            self.mouse,
+            resp.hovered()
+                && (ctx.input(|i| i.modifiers.alt) && !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand)
+                    || self.tool == Tool::Pick),
+        ) {
             if let Some((sx, sy)) = self.sample_xy(d, mx, my) {
                 crate::texgen::ui::loupe(
                     &painter,

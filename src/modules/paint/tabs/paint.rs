@@ -997,9 +997,8 @@ impl Paint {
             (_, false, true) => lasso::SelMode::Subtract,
             _ => self.sel_mode,
         };
-        self.sel_base = (self.cur_mode != lasso::SelMode::Replace && tool != Tool::Wand)
-            .then(|| self.sel.map(|r| (r, self.active_shape())))
-            .flatten();
+        self.sel_base =
+            (self.cur_mode != lasso::SelMode::Replace && tool != Tool::Wand).then(|| self.sel.map(|r| (r, self.active_shape()))).flatten();
         if !matches!(tool, Tool::Select | Tool::Lasso | Tool::Move) {
             self.float = None;
         }
