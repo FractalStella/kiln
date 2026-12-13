@@ -226,10 +226,11 @@ impl Paint {
             let next = if bigger { (s + step).min(super::MAX_SOFT_BRUSH) } else { (s - step).max(1.0) };
             vals.set("size", next);
         } else {
+            let cap = self.size_cap();
             let size = self.tool_size_mut();
             let s = *size;
             let step = (s / 8).max(1);
-            *size = if bigger { (s + step).min(super::MAX_BRUSH) } else { (s - step).max(1) };
+            *size = if bigger { (s + step).min(cap) } else { (s - step).max(1) };
         }
     }
 }
