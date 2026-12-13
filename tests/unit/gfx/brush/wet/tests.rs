@@ -1,0 +1,138 @@
+use super::*;
+use crate::gfx::brush::kiln;
+use crate::gfx::brush::live::{Canvas, Group, Stroke};
+
+struct Pic {
+    w: i32,
+    h: i32,
+    px: Vec<[u8; 4]>,
+}
+impl Pic {
+    /// Black on the left half, white on the right.
+    fn halves() -> Pic {
+        let px = (0..32 * 32).map(|i| if i % 32 < 16 { [0, 0, 0, 255] } else { [255, 255, 255, 255] }).collect();
+        Pic { w: 32, h: 32, px }
+    }
+}
+impl Canvas for Pic {
+    fn size(&self) -> (i32, i32) {
+        (self.w, self.h)
+    }
+    fn get(&self, x: i32, y: i32) -> [u8; 4] {
+        self.px[(y * self.w + x) as usize]
+    }
+    fn put(&mut self, x: i32, y: i32, px: [u8; 4]) {
+        self.px[(y * self.w + x) as usize] = px;
+    }
+}
+
+fn built_in(id: &str) -> Brush {
+    kiln::builtins().iter().find(|b| b.uuid == id).cloned().expect("built-in brush")
+}
+
+fn stroke(pic: &mut Pic, brush: &Brush, from: (f32, f32), to: (f32, f32)) -> Stroke {
+    let mut s = Stroke::new(brush, from, [255, 0, 0], [255, 0, 0], false, false, &Group::new());
+    s.dab(pic, from, 1.0, None);
+    s.move_to(pic, to, 1.0, None, false);
+    s
+}
+
+#[test]
+fn only_wet_brushes_have_a_wet_model() {
+    let mut b = Brush::default();
+    assert!(Wet::of(KILN, &b).is_none());
+    b.vals.set("wet_on", 1.0);
+    assert!(Wet::of(KILN, &b).is_some());
+    assert!(Wet::of(super::super::settings::CSP, &b).is_none());
+}
+
+#[test]
+fn smudge_drags_black_into_the_white_side() {
+    let mut pic = Pic::halves();
+    let mut brush = built_in(kiln::SMUDGE);
+    brush.vals.set("size", 8.0);
+    brush.vals.set("opacity", 100.0);
+    brush.vals.set("flow", 100.0);
+    stroke(&mut pic, &brush, (10.0, 16.0), (26.0, 16.0));
+    assert!(pic.get(22, 16)[0] < 255, "black was carried across: {:?}", pic.get(22, 16));
+    assert_eq!(pic.get(30, 2), [255, 255, 255, 255], "far away is untouched");
+}
+
+#[test]
+fn blur_softens_an_edge() {
+    let mut pic = Pic::halves();
+    let mut brush = built_in(kiln::BLUR);
+    brush.vals.set("size", 10.0);
+    brush.vals.set("opacity", 100.0);
+    brush.vals.set("flow", 100.0);
+    stroke(&mut pic, &brush, (16.0, 10.0), (16.0, 22.0));
+    let (l, r) = (pic.get(15, 16)[0], pic.get(16, 16)[0]);
+    assert!(l > 0 && r < 255, "the edge went grey: {l} {r}");
+}
+
+#[test]
+fn a_wet_brush_paints_its_colour_and_pulls_in_the_picture() {
+    let mut pic = Pic::halves();
+    let mut brush = built_in("kiln-builtin-wet-round");
+    brush.vals.set("size", 8.0);
+    brush.vals.set("opacity", 100.0);
+    brush.vals.set("flow", 100.0);
+    stroke(&mut pic, &brush, (4.0, 16.0), (28.0, 16.0));
+    let start = pic.get(5, 16);
+    assert!(start[0] > 150 && start[1] < 100, "starts as the brush colour: {start:?}");
+}
+
+#[test]
+fn paint_runs_out_with_distance() {
+    let mut b = Brush::default();
+    b.vals.set("wet_on", 1.0);
+    b.vals.set("wet_load", 100.0);
+    b.vals.set("wet_drag", 90.0);
+    let mut w = Wet::of(KILN, &b).unwrap();
+    let under = |_: f32, _: f32| [1.0, 1.0, 1.0, 1.0];
+    let first = w.step([1.0, 0.0, 0.0], &under, (0.0, 0.0), 5.0, 0.0);
+    let mut last = first;
+    for i in 1..200 {
+        last = w.step([1.0, 0.0, 0.0], &under, (i as f32 * 2.0, 0.0), 5.0, i as f32 * 2.0);
+    }
+    assert!(w.carried().unwrap().load < 0.5, "reservoir emptied");
+    assert!(last.colour[1] > first.colour[1], "more of the paper's white mixed in: {:?} {:?}", first.colour, last.colour);
+}
+
+#[test]
+fn a_dry_brush_breaks_up_as_paint_runs_low() {
+    let mut b = Brush::default();
+    b.vals.set("wet_on", 1.0);
+    b.vals.set("wet_load", 30.0);
+    b.vals.set("wet_dry", 1.0);
+    let mut w = Wet::of(KILN, &b).unwrap();
+    let under = |_: f32, _: f32| [1.0, 1.0, 1.0, 1.0];
+    let fresh = w.step([0.0; 3], &under, (0.0, 0.0), 5.0, 0.0);
+    let mut late = fresh;
+    for i in 1..300 {
+        late = w.step([0.0; 3], &under, (i as f32 * 2.0, 0.0), 5.0, i as f32 * 2.0);
+    }
+    assert!(late.dry > fresh.dry && late.cover < fresh.cover, "{fresh:?} {late:?}");
+}
+
+#[test]
+fn a_brush_that_is_not_cleaned_resumes_the_old_paint() {
+    let mut b = Brush::default();
+    b.vals.set("wet_on", 1.0);
+    let mut w = Wet::of(KILN, &b).unwrap();
+    let old = Carry { colour: [0.0, 1.0, 0.0], cover: 1.0, load: 0.4 };
+    w.resume(old);
+    let under = |_: f32, _: f32| [1.0, 1.0, 1.0, 1.0];
+    let out = w.step([1.0, 0.0, 0.0], &under, (0.0, 0.0), 5.0, 0.0);
+    assert_eq!(out.colour, old.colour, "the first stamp is the old paint, not the new colour");
+}
+
+#[test]
+fn a_brush_over_bare_canvas_has_nothing_to_carry() {
+    let mut b = Brush::default();
+    b.vals.set("wet_on", 1.0);
+    b.vals.set("wet_load", 0.0);
+    let mut w = Wet::of(KILN, &b).unwrap();
+    let bare = |_: f32, _: f32| [1.0, 1.0, 1.0, 0.0];
+    assert_eq!(w.step([1.0, 0.0, 0.0], &bare, (0.0, 0.0), 5.0, 0.0).cover, 0.0);
+}

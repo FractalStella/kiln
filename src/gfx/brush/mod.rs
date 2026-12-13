@@ -8,3 +8,4 @@ pub mod live;
 pub mod model;
 pub mod settings;
 pub mod tips;
+pub mod wet;

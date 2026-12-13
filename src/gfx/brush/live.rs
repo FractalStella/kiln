@@ -4,6 +4,7 @@
 use super::engine::{self, BEHIND, CLEAR, Finish, Look, Pics, Planner, Pt, Px, Store};
 use super::model::Brush;
 use super::settings::{CSP, KILN, PC, PS, paint_app};
+use super::wet::{Carry, Flat};
 use crate::gfx::pigment::Mixer;
 use std::collections::HashMap;
 
@@ -75,6 +76,9 @@ pub struct Stroke {
     /// How the pen leans (tilt 0 upright to 1 flat, direction in radians), for brushes that follow tilt (QA-0145).
     lean: (f32, f32),
     started: bool,
+    /// What a wet brush that samples all layers looks at, flattened when the stroke began.
+    sample: Option<std::sync::Arc<Flat>>,
+    resumed: Option<Carry>,
 }
 
 /// Below this lean (about 4°) the pen's direction is too unsteady to follow.
@@ -101,7 +105,37 @@ impl Stroke {
             pen: at,
             lean: (0.0, 0.0),
             started: false,
+            sample: None,
+            resumed: None,
         }
+    }
+
+    /// Makes a wet brush look at `flat` (every visible layer) instead of the layer it paints on.
+    pub fn sample_from(&mut self, flat: std::sync::Arc<Flat>) {
+        self.sample = Some(flat);
+    }
+
+    /// Whether the brush wants the picture flattened (a wet brush set to sample all layers).
+    pub fn wants_flat(brush: &Brush) -> bool {
+        let app = paint_app(&brush.vals);
+        app == KILN && brush.on(app, "wet_on") && brush.on(app, "wet_all")
+    }
+
+    /// Whether the paint on the bristles goes on to the next stroke (a wet brush that is not cleaned).
+    pub fn keeps_paint(brush: &Brush) -> bool {
+        let app = paint_app(&brush.vals);
+        app == KILN && brush.on(app, "wet_on") && !brush.on(app, "wet_clean")
+    }
+
+    /// Starts from the paint a last stroke left on the brush. Call before the first dab.
+    pub fn resume(&mut self, c: Carry) {
+        self.resumed = Some(c);
+        self.planner.resume(c);
+    }
+
+    /// The paint on the bristles now.
+    pub fn carried(&self) -> Option<Carry> {
+        self.planner.carried()
     }
 
     /// How the pen leans from now on: `tilt` 0 upright to 1 flat, `az` which way, in radians. A mouse stays upright.
@@ -123,9 +157,10 @@ impl Stroke {
             return;
         }
         let group = self.group.clone();
+        let sample = self.sample.clone();
         let dabs = group.with(|g| {
             let mut dabs = vec![];
-            let under = |x: f32, y: f32| under_at(&g.cells, c, x, y);
+            let under = |x: f32, y: f32| under_at(&g.cells, c, sample.as_deref(), x, y);
             self.planner.stamp_at(&self.brush, &self.look, p, &under, &mut dabs);
             dabs
         });
@@ -174,11 +209,15 @@ impl Stroke {
                 g.seed
             });
             self.planner = Planner::new(app, &self.brush, 1.0, seed, Some(total), usize::MAX);
+            if let Some(c) = self.resumed {
+                self.planner.resume(c);
+            }
             let points = std::mem::take(&mut self.points);
             let group = self.group.clone();
+            let sample = self.sample.clone();
             let dabs = group.with(|g| {
                 let mut dabs = vec![];
-                let under = |x: f32, y: f32| under_at(&g.cells, c, x, y);
+                let under = |x: f32, y: f32| under_at(&g.cells, c, sample.as_deref(), x, y);
                 if let Some(&first) = points.first() {
                     self.planner.walk(&self.brush, &self.look, first, first, &under, &mut dabs);
                 }
@@ -202,9 +241,10 @@ impl Stroke {
 
     fn walk(&mut self, c: &mut dyn Canvas, a: Pt, z: Pt, clip: Clip) {
         let group = self.group.clone();
+        let sample = self.sample.clone();
         let dabs = group.with(|g| {
             let mut dabs = vec![];
-            let under = |x: f32, y: f32| under_at(&g.cells, c, x, y);
+            let under = |x: f32, y: f32| under_at(&g.cells, c, sample.as_deref(), x, y);
             self.planner.walk(&self.brush, &self.look, a, z, &under, &mut dabs);
             dabs
         });
@@ -329,13 +369,17 @@ pub fn needs_length(app: u8, b: &Brush) -> bool {
 }
 
 /// The colour under a point before the stroke, for brushes that pick paint up.
-fn under_at(cells: &HashMap<(i32, i32), Cell>, c: &dyn Canvas, x: f32, y: f32) -> [f32; 3] {
+fn under_at(cells: &HashMap<(i32, i32), Cell>, c: &dyn Canvas, flat: Option<&Flat>, x: f32, y: f32) -> [f32; 4] {
     let (w, h) = c.size();
     let (x, y) = ((x.floor() as i32).clamp(0, (w - 1).max(0)), (y.floor() as i32).clamp(0, (h - 1).max(0)));
-    let px = cells.get(&(x, y)).map_or_else(|| c.get(x, y), |cell| cell.base);
-    // A clear pixel counts as white paper, like the Brushes module's previews.
+    let px = match flat {
+        Some(f) => f.at(x, y),
+        None => cells.get(&(x, y)).map_or_else(|| c.get(x, y), |cell| cell.base),
+    };
+    // A clear pixel counts as white paper, like the Brushes module's previews; the fourth value is how much was there.
     let a = px[3] as f32 / 255.0;
-    [0, 1, 2].map(|k| px[k] as f32 / 255.0 * a + (1.0 - a))
+    let [r, g, b] = [0, 1, 2].map(|k| px[k] as f32 / 255.0 * a + (1.0 - a));
+    [r, g, b, a]
 }
 
 struct Cells<'a> {

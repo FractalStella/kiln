@@ -353,8 +353,6 @@ impl Paint {
                         )
                     });
                     Some(vals.num("size") * factor)
-                } else if matches!(self.tool, Tool::Smudge | Tool::Blur) {
-                    Some(self.opts.smear_size)
                 } else {
                     None
                 };
