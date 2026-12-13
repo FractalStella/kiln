@@ -53,3 +53,16 @@ fn constrain_square() {
     assert_eq!(constrain(false, 0, 0, 5, 3), (5, 5));
     assert_eq!(constrain(true, 0, 0, 10, 1), (10, 0));
 }
+#[test]
+fn blur_spreads_a_dot_and_sharpen_keeps_alpha() {
+    let mut img = Img::new(9, 9);
+    let c = (4 * 9 + 4) * 4;
+    img.d[c..c + 4].copy_from_slice(&[255, 0, 0, 255]);
+    let mut soft = img.clone();
+    blur(&mut soft, 1.5);
+    assert!(soft.d[c + 3] < 255 && soft.d[c - 4 + 3] > 0, "the dot spreads");
+    assert_eq!(soft.d[c - 4], 255, "colour stays red, not darkened by clear neighbours");
+    let mut sharp = soft.clone();
+    sharpen(&mut sharp, 1.5, 1.0);
+    assert_eq!(sharp.d[c + 3], soft.d[c + 3]);
+}

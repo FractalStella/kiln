@@ -72,11 +72,6 @@ impl Paint {
             ui.add(crate::theme::slider(&mut self.word_size, 6.0..=256.0).logarithmic(true).text("Size"));
         }
         if matches!(t, Tool::Select | Tool::Lasso | Tool::Wand)
-            && let Some(d) = doc.as_mut()
-        {
-            self.xform_buttons(ui, d);
-        }
-        if matches!(t, Tool::Select | Tool::Lasso | Tool::Wand)
             && self.xform.is_none()
             && let Some(d) = doc.as_mut()
         {

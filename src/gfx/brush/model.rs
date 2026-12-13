@@ -56,6 +56,16 @@ pub fn new_uuid() -> String {
 }
 
 impl Brush {
+    /// Equal but for float noise: brushes saved before percents were rounded (about 1e-6 off) still count as the
+    /// built-in they came from, so Paint shows no changed dot and Edit in Brushes finds the brush instead of copying it.
+    pub fn same_as(&self, other: &Brush) -> bool {
+        let close = self.vals.n.len() == other.vals.n.len()
+            && self.vals.n.iter().all(|(k, v)| other.vals.n.get(k).is_some_and(|o| (o - v).abs() < 1e-3));
+        close
+            && self.vals.d == other.vals.d
+            && (&self.name, &self.author, &self.uuid, &self.pics, &self.group, &self.note)
+                == (&other.name, &other.author, &other.uuid, &other.pics, &other.group, &other.note)
+    }
     pub fn num(&self, app: u8, id: &str) -> f32 {
         if find(id).is_some_and(|s| s.apps & app != 0) { self.vals.num(id) } else { Vals::default().num(id) }
     }

@@ -44,7 +44,7 @@ impl Paint {
     /// The current brush's settings; its other settings (tip picture, grain, dual tip, spray, colour jitter) are edited in the
     /// Brushes module, which shares the brush library. `eraser` is the smooth eraser, which has no shape, colour or "draws like".
     pub(super) fn brush_properties(&mut self, ui: &mut egui::Ui, eraser: bool) -> bool {
-        let changed = self.brush_original(&self.opts.brush.uuid).is_some_and(|b| b != self.opts.brush);
+        let changed = self.brush_original(&self.opts.brush.uuid).is_some_and(|b| !b.same_as(&self.opts.brush));
         let mut reset = false;
         if !eraser {
             reset = self.brush_header(ui, changed);
