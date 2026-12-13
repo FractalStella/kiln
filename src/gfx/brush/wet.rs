@@ -59,8 +59,8 @@ pub struct Wet {
 
 /// The most drag a brush can have: at 1 the colour would never change, however far the stroke goes.
 const MAX_DRAG: f32 = 0.97;
-/// Reservoir paint used up per brush width of stroke.
-const USE_UP: f32 = 0.08;
+/// How fast the reservoir empties: it falls by a factor of e every 1 / (2 * USE_UP) = 25 brush widths.
+const USE_UP: f32 = 0.02;
 
 impl Wet {
     /// The wet model of `b`, or None when the brush is not a wet brush.
@@ -145,14 +145,16 @@ impl Wet {
                 self.carry = Some(c);
             }
             Some(_) => {
+                let c_loaded = self.carry.map_or(false, |c| c.load > 0.0);
                 // The more the stroke moves, the more of the picture's colour the bristles take on; water helps it.
-                let keep = self.drag.powf((k * 4.0).max(0.0));
+                let keep = self.drag.powf((k * if c_loaded { 2.0 } else { 4.0 }).max(0.0));
                 let mut refresh = 1.0 - keep;
                 refresh += (1.0 - refresh) * self.dilution * 0.5;
                 let mut c = self.carry.unwrap_or(Carry { colour: paint, cover: 0.0, load: 0.0 });
                 // Bare canvas has no colour to give: only covered canvas mixes in.
                 c.colour = self.mix(c.colour, seen, refresh * seen_cover);
-                c.cover += (seen_cover - c.cover) * refresh;
+                // Paint in the reservoir keeps the bristles covered: only what is not fed from it fades to the canvas.
+                c.cover += (seen_cover - c.cover) * refresh * (1.0 - c.load);
                 if c.load > 0.0 {
                     let feed = c.load * (k * 4.0).min(1.0) * 0.5;
                     c.colour = self.mix(c.colour, paint, feed);
