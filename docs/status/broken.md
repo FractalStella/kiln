@@ -2,7 +2,7 @@
 
 One line per bug: what happens, where, how to see it. Delete the line when fixed; the commit message says how.
 
-- On GitHub (no GPU, 2 engine tests at a time), two engine tests failed once and passed on retry in beta dry runs 3 and 4 (2026-12-12): `e2e_scene_view_keeps_up_while_flying_around_a_3d_scene` (56 of the 60 fps it asks for, drawing with lavapipe) and `e2e_running_game_tree_and_properties_can_be_inspected_and_edited`. tools/test.sh counts a pass on retry as a pass. Not looked into yet.
+- On GitHub (no GPU, 2 engine tests at a time), one engine test failed once and passed on retry in beta dry runs 3 and 4 (2026-12-12): `e2e_running_game_tree_and_properties_can_be_inspected_and_edited`. tools/test.sh counts a pass on retry as a pass. Not looked into yet.
 - Unit tests can hang under load: once the texgen and embed GPU tests hung with 4 threads and passed on re-run. Re-run before assuming a real bug.
 - Drops on popped-out windows (found by code review of QA-0135/0136, 2026-12-12): Kiln's own drop readers (platform/drops) serve only the main window, because egui does not say which Wayland surface or Windows window belongs to a popped-out viewport. On Wayland a popped-out window takes no drops at all (winit 0.30 has none), so the reference board opened beside Paint can't take drops there; on Windows and X11 it takes files only. Drop on the main window instead.
 - PureRef import (Ref): notes rotate as boxes but their text is drawn unrotated.
