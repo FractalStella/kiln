@@ -6,7 +6,7 @@ use crate::theme::BarSlider;
 use eframe::egui;
 
 /// A word and then its control, the control at the right edge.
-fn field(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) {
+pub(super) fn field(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) {
     ui.horizontal(|ui| {
         ui.label(egui::RichText::new(label).color(crate::theme::TEXT_SECONDARY));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), add);
@@ -80,6 +80,10 @@ impl Paint {
         if t == Tool::Text {
             ui.add(egui::TextEdit::singleline(&mut self.words).hint_text("Words").desired_width(f32::INFINITY));
             ui.add(BarSlider::new(&mut self.word_size, 6.0..=256.0, "Size").suffix(" px").logarithmic());
+        }
+        if matches!(t, Tool::Select | Tool::Lasso | Tool::Wand) && self.xform.is_none() {
+            self.mode_buttons(ui);
+            self.edge_fields(ui);
         }
         // Only the tools that paint get the mirror, wrap and pen force rows (fix 6 of the Paint gap review).
         let picks = matches!(t, Tool::Pick | Tool::Move | Tool::Select | Tool::Lasso | Tool::Wand);

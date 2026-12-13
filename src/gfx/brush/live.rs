@@ -3,7 +3,7 @@
 
 use super::engine::{self, BEHIND, CLEAR, Finish, Look, Pics, Planner, Pt, Px, Store};
 use super::model::Brush;
-use super::settings::{CSP, KILN, PC, PS, paint_app};
+use super::settings::{KILN, paint_app};
 use super::wet::{Carry, Flat};
 use crate::gfx::pigment::Mixer;
 use std::collections::HashMap;
@@ -35,8 +35,6 @@ pub struct Group(std::sync::Arc<std::sync::Mutex<Shared>>);
 struct Shared {
     seed: u32,
     cells: HashMap<(i32, i32), Cell>,
-    /// Set by the first copy to finish, which clears the stroke before every copy draws itself again.
-    cleared: bool,
 }
 
 impl Group {
@@ -44,7 +42,7 @@ impl Group {
         use std::sync::atomic::{AtomicU32, Ordering};
         static N: AtomicU32 = AtomicU32::new(0);
         let seed = N.fetch_add(1, Ordering::Relaxed);
-        Group(std::sync::Arc::new(std::sync::Mutex::new(Shared { seed, cells: HashMap::new(), cleared: false })))
+        Group(std::sync::Arc::new(std::sync::Mutex::new(Shared { seed, cells: HashMap::new() })))
     }
     fn with<R>(&self, f: impl FnOnce(&mut Shared) -> R) -> R {
         let mut g = self.0.lock().unwrap_or_else(|e| e.into_inner());
@@ -78,7 +76,6 @@ pub struct Stroke {
     started: bool,
     /// What a wet brush that samples all layers looks at, flattened when the stroke began.
     sample: Option<std::sync::Arc<Flat>>,
-    resumed: Option<Carry>,
 }
 
 /// Below this lean (about 4°) the pen's direction is too unsteady to follow.
@@ -106,7 +103,6 @@ impl Stroke {
             lean: (0.0, 0.0),
             started: false,
             sample: None,
-            resumed: None,
         }
     }
 
@@ -129,7 +125,6 @@ impl Stroke {
 
     /// Starts from the paint a last stroke left on the brush. Call before the first dab.
     pub fn resume(&mut self, c: Carry) {
-        self.resumed = Some(c);
         self.planner.resume(c);
     }
 
@@ -191,48 +186,10 @@ impl Stroke {
         self.walk(c, last, p, clip);
     }
 
-    /// The pen lifted: draws the stroke again if its look depends on its whole length (taper end, running out of
-    /// paint) and adds wet edges. Call it on every copy of the stroke, after the last `move_to` of every copy: the
-    /// first copy to finish clears the stroke for all of them.
-    pub fn finish(&mut self, c: &mut dyn Canvas, clip: Clip) {
-        let app = self.app;
-        let again = needs_length(app, &self.brush);
-        if again {
-            let total = self.points.windows(2).map(|p| (p[1].x - p[0].x).hypot(p[1].y - p[0].y)).sum::<f32>();
-            let seed = self.group.with(|g| {
-                if !g.cleared {
-                    g.cleared = true;
-                    for cell in g.cells.values_mut() {
-                        cell.px = Px::default();
-                    }
-                }
-                g.seed
-            });
-            self.planner = Planner::new(app, &self.brush, 1.0, seed, Some(total), usize::MAX);
-            if let Some(c) = self.resumed {
-                self.planner.resume(c);
-            }
-            let points = std::mem::take(&mut self.points);
-            let group = self.group.clone();
-            let sample = self.sample.clone();
-            let dabs = group.with(|g| {
-                let mut dabs = vec![];
-                let under = |x: f32, y: f32| under_at(&g.cells, c, sample.as_deref(), x, y);
-                if let Some(&first) = points.first() {
-                    self.planner.walk(&self.brush, &self.look, first, first, &under, &mut dabs);
-                }
-                for p in points.windows(2) {
-                    self.planner.walk(&self.brush, &self.look, p[0], p[1], &under, &mut dabs);
-                }
-                dabs
-            });
-            self.points = points;
-            group.with(|g| {
-                let mut store = Cells { cells: &mut g.cells, canvas: &*c, clip };
-                engine::paint(app, &self.brush, &self.pics, &mut store, &dabs);
-            });
-        }
-        if (again || engine::has_edges(app, &self.brush, true))
+    /// The pen lifted: adds wet edges. The stroke is never drawn again here (QA-0167): what the pen drew stays as it
+    /// was, so taper end and running out of paint use the length the stroke has so far.
+    pub fn finish(&mut self, c: &mut dyn Canvas, _clip: Clip) {
+        if engine::has_edges(self.app, &self.brush, true)
             && let Some(r) = self.bounds()
         {
             self.show(c, r, true);
@@ -356,16 +313,6 @@ fn digest(bytes: &[u8]) -> u64 {
 /// Whether the brush mixes its colour like paint: the setting is Kiln Paint's own.
 pub fn pigment_mixing(app: u8, b: &Brush) -> bool {
     app == KILN && b.pick(app, "mixing") == 1
-}
-
-/// Whether the brush's look depends on the stroke's whole length, so Paint draws it again when the pen lifts.
-pub fn needs_length(app: u8, b: &Brush) -> bool {
-    let taper = matches!(app, CSP | PC | KILN) && (b.num(app, "taper_start") > 0.0 || b.num(app, "taper_end") > 0.0);
-    let charge = (app == PC && (b.num(app, "pc_charge") < 100.0 || b.num(app, "pc_falloff") > 0.0))
-        || (matches!(app, PS | KILN) && b.on(app, "mix_on") && b.num(app, "paint_amount") < 100.0);
-    let pick = (matches!(app, CSP | PS | KILN) && b.on(app, "mix_on"))
-        || (app == PC && (b.num(app, "pc_pull") > 0.0 || b.num(app, "pc_dilution") > 0.0));
-    taper || charge || pick
 }
 
 /// The colour under a point before the stroke, for brushes that pick paint up.
