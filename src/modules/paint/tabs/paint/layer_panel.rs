@@ -38,11 +38,10 @@ const MENU_MERGE_DOWN: u8 = 0;
 const MENU_MERGE_VISIBLE: u8 = 1;
 const MENU_MERGE_SELECTED: u8 = 2;
 
-/// The right-click menu of a layer row (QA-0151). Layer folders do not exist yet (QA-0149), so "Convert to layer"
-/// waits for them.
-fn row_menu(resp: &egui::Response, uid: u32, k: usize, layers: usize, marked: usize, out: &mut Option<(u8, u32, usize)>) {
+/// The right-click menu of a layer row (QA-0151). Folders have their own menu with "Convert to layer".
+fn row_menu(resp: &egui::Response, uid: u32, k: usize, down: bool, layers: usize, marked: usize, out: &mut Option<(u8, u32, usize)>) {
     resp.context_menu(|ui| {
-        if crate::theme::enabled_group(ui, k > 0, "There is no layer below to merge into", |ui| crate::theme::btn(ui, "Merge down"))
+        if crate::theme::enabled_group(ui, down, "Nothing below in this folder to merge into", |ui| crate::theme::btn(ui, "Merge down"))
             .inner
             .clicked()
         {
@@ -98,13 +97,18 @@ impl Paint {
         let mut switch = None;
         let mut menu: Option<(u8, u32, usize)> = None;
         let d_len = d.stack.list.len();
+        if self.layer_marks_doc != self.cur {
+            self.layer_marks.clear();
+            self.layer_marks_doc = self.cur;
+        }
         let mut moved: Option<(usize, usize, layers::Place)> = None;
         if d.stack.can_remove() && crate::theme::delete_here(ui) {
             act = Some(3);
         }
         {
             let l = &mut d.stack.list[d.stack.active];
-            ui.horizontal(|ui| {
+            // Wraps: with the alpha lock and the layer colour the row is wider than a narrow dock.
+            ui.horizontal_wrapped(|ui| {
                 egui::ComboBox::from_id_salt("paint_layer_mode")
                     .width(120.0)
                     .selected_text(layers::MODES[l.mode as usize % layers::MODES.len()])
@@ -156,6 +160,7 @@ impl Paint {
                     (l.uid, pixels.map_or(0, |b| b.version))
                 };
                 let preview = if d.stack.list[k].folder { None } else { self.layer_preview(&ctx, d, k, uid, version) };
+                let down = d.stack.can_merge_down_at(k);
                 let l = &mut d.stack.list[k];
                 ui.push_id(l.uid, |ui| {
                     // Registered before the row's own widgets, so buttons keep their clicks and the name field its
@@ -226,6 +231,7 @@ impl Paint {
                             ui.painter().rect_filled(strip, 0.0, egui::Color32::from_rgb(l.tint[0], l.tint[1], l.tint[2]));
                         }
                         let marked = self.layer_marks.contains(&l.uid);
+                        // The current layer keeps its ACCENT ring; a mark also lights the name (see below).
                         let ring = if k == active {
                             crate::theme::ACCENT
                         } else if marked {
@@ -241,7 +247,7 @@ impl Paint {
                         } else if r.clicked() && k != active {
                             switch = Some(k);
                         }
-                        row_menu(&r, l.uid, k, d_len, self.layer_marks.len(), &mut menu);
+                        row_menu(&r, l.uid, k, down, d_len, self.layer_marks.len(), &mut menu);
                         // Every row shows its name the same way; a double-click on the active row opens the name for typing.
                         let edit_id = egui::Id::unique(("paint_layer_name", l.uid));
                         let renaming = k == active && ui.data(|d| d.get_temp::<bool>(edit_id)).unwrap_or(false);
@@ -254,21 +260,25 @@ impl Paint {
                             } else {
                                 name.request_focus();
                             }
-                            row_menu(&name, l.uid, k, d_len, self.layer_marks.len(), &mut menu);
+                            row_menu(&name, l.uid, k, down, d_len, self.layer_marks.len(), &mut menu);
                         } else {
                             // Leaving the rename (the row stops being active, or undo) must not reopen it later.
                             ui.data_mut(|d| d.remove::<bool>(edit_id));
                             let name = ui.add(
-                                egui::Button::selectable(false, l.name.as_str())
+                                egui::Button::selectable(marked, l.name.as_str())
                                     .truncate()
                                     .min_size(egui::vec2((ui.available_width() - 4.0).max(40.0), 22.0)),
                             );
-                            if name.double_clicked() && k == active {
+                            if name.clicked() && ui.input(|i| i.modifiers.command) {
+                                if !self.layer_marks.remove(&l.uid) {
+                                    self.layer_marks.insert(l.uid);
+                                }
+                            } else if name.double_clicked() && k == active {
                                 ui.data_mut(|d| d.insert_temp(edit_id, true));
                             } else if name.clicked() && k != active {
                                 switch = Some(k);
                             }
-                            row_menu(&name, l.uid, k, d_len, self.layer_marks.len(), &mut menu);
+                            row_menu(&name, l.uid, k, down, d_len, self.layer_marks.len(), &mut menu);
                         }
                     })
                 });
@@ -327,6 +337,8 @@ impl Paint {
             }
         });
         ui.horizontal(|ui| {
+            // SPACE_XS, not the toolbar's SPACE_S: with folders, merge and Bring back the bar is wider than a narrow dock.
+            ui.spacing_mut().item_spacing.x = crate::theme::SPACE_XS;
             let can_delete = d.stack.can_remove();
             if crate::theme::icon_btn(ui, "plus", "New layer").clicked() {
                 act = Some(0);
@@ -370,7 +382,7 @@ impl Paint {
             {
                 act = Some(5);
             }
-            if !d.stack.removed.is_empty() && crate::theme::icon_btn(ui, "undo", "Bring back the last removed layer").clicked() {
+            if !d.stack.removed.is_empty() && crate::theme::icon_btn(ui, "undo", "Bring back the last removed layers").clicked() {
                 act = Some(6);
             }
             ui.separator();

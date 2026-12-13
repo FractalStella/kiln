@@ -411,9 +411,10 @@ impl Stack {
         self.merges.push(Merge { pos: self.history.len() - 1, uids });
         self.resync();
     }
-    /// Merge visible (QA-0151): every shown layer into the lowest shown one.
+    /// Merge visible (QA-0151): every shown layer, outside hidden folders, into the lowest shown one.
     pub fn merge_visible(&mut self, live: &mut PixBuf) {
-        let shown: Vec<usize> = (0..self.list.len()).filter(|k| self.list[*k].shown && !self.list[*k].folder).collect();
+        let shown: Vec<usize> =
+            (0..self.list.len()).filter(|k| self.list[*k].shown && !self.list[*k].folder && !self.hidden_by_folder(*k)).collect();
         self.merge_many(live, &shown);
     }
     pub fn wrote(&mut self) {
