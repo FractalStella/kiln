@@ -49,7 +49,9 @@ pub fn tool_button(ui: &mut egui::Ui, id: &str, selected: bool, title: &str, sho
 pub fn steady_tip(resp: egui::Response, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
     let key = resp.id.with("steady_tip");
     let ctx = resp.ctx.clone();
-    if !resp.hovered() || ctx.input(|i| i.pointer.any_down()) {
+    // A control whose own menu is open shows no tip: it would sit over the menu or push it off screen (QA-0155).
+    let menu_open = egui::Popup::is_id_open(&ctx, egui::Popup::default_response_id(&resp));
+    if !resp.hovered() || menu_open || ctx.input(|i| i.pointer.any_down()) {
         ctx.data_mut(|d| d.remove::<f64>(key));
         return resp;
     }
