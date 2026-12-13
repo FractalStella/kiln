@@ -91,15 +91,16 @@ fn btn_drawn(ui: &mut egui::Ui, id: &str, tint: Color32, text: &str, keys: &str,
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
     let visuals = ui.style().interact(&resp).clone();
     let p = ui.painter();
+    let slack = ((rect.width() - (gal.size().x + 22.0 + keys_room(p, keys) + pad.x * 2.0)) / 2.0).max(0.0);
     p.rect_filled(rect.expand(visuals.expansion), visuals.corner_radius, visuals.weak_bg_fill);
     p.rect_stroke(rect.expand(visuals.expansion), visuals.corner_radius, visuals.bg_stroke, StrokeKind::Inside);
     let on = ui.is_enabled();
-    glyph(p, id, pos2(rect.min.x + pad.x + 9.0, rect.center().y), if on { tint } else { a(tint, 70) });
-    let text_pos = pos2(rect.min.x + pad.x + 22.0, rect.center().y - gal.size().y / 2.0);
+    glyph(p, id, pos2(rect.min.x + slack + pad.x + 9.0, rect.center().y), if on { tint } else { a(tint, 70) });
+    let text_pos = pos2(rect.min.x + slack + pad.x + 22.0, rect.center().y - gal.size().y / 2.0);
     p.galley(text_pos, gal, visuals.text_color());
     if !keys.is_empty() {
         // TEXT_SECONDARY, not TEXT_MUTED: small muted text on the button fill is under 4.5:1 (design.md, Colours).
-        crate::theme::keycaps(p, pos2(rect.max.x - pad.x, rect.center().y), keys, if on { TEXT_SECONDARY } else { TEXT_MUTED });
+        crate::theme::keycaps(p, pos2(rect.max.x - slack - pad.x, rect.center().y), keys, if on { TEXT_SECONDARY } else { TEXT_MUTED });
     }
     resp
 }

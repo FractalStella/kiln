@@ -18,7 +18,7 @@ impl Paint {
             .show(ctx, |ui| {
                 crate::theme::card().outer_margin(egui::Margin::ZERO).show(ui, |ui| {
                     ui.set_width(w - 20.0);
-                                        ui.horizontal(|ui| {
+                    ui.horizontal(|ui| {
                         ui.label(
                             egui::RichText::new(title)
                                 .font(egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()))
@@ -58,12 +58,14 @@ impl Paint {
             .into_iter()
             .enumerate()
             {
-                ui.add(crate::theme::BarSlider::new(&mut self.adj[i], lo..=hi, l).icon(icon, GROUP_2).suffix(suffix))
-                    .on_hover_text(tip);
+                ui.add(crate::theme::BarSlider::new(&mut self.adj[i], lo..=hi, l).icon(icon, GROUP_2).suffix(suffix)).on_hover_text(tip);
             }
             let w = ((ui.available_width() - ui.spacing().item_spacing.x) / 2.0).floor();
             ui.horizontal(|ui| {
-                if crate::theme::btn_icon_wide(ui, "check", GROUP_4, "Apply", w).on_hover_text("Bake the preview into the picture").clicked() {
+                if crate::theme::btn_icon_wide(ui, "check", GROUP_4, "Apply", w)
+                    .on_hover_text("Bake the preview into the picture")
+                    .clicked()
+                {
                     self.apply_adj(d);
                 }
                 if crate::theme::btn_icon_wide(ui, "undo", GROUP_2, "Reset", w).on_hover_text("Put the sliders back to zero").clicked() {
@@ -105,32 +107,34 @@ impl Paint {
                 });
             });
             ui.horizontal(|ui| {
-                b!(ui, "sparkle", GROUP_6, "Add noise", "Sprinkle grain over the picture (amount below)", w, false, move |mut i| {
+                b!(ui, "sparkle", GROUP_6, "Add noise", "Sprinkle grain over the picture (amount at right)", w, false, move |mut i| {
                     ops::add_noise(&mut i, na, seed);
                     i
                 });
-                ui.add(crate::theme::drag_value(&mut self.noise_amt).range(0.0..=100.0).suffix(" %"));
+                ui.add_sized([w, 24.0], crate::theme::drag_value(&mut self.noise_amt).range(0.0..=100.0).suffix(" % noise"));
             });
         }
         if band(ui, "palette", "Colours", "paint", GROUP_7) {
+            let w = half(ui);
+            let full = ui.available_width();
             ui.horizontal(|ui| {
-                ui.add(crate::theme::drag_value(&mut self.quant_cols).range(2..=256).suffix(" colours"));
-                b!(ui, "paint", GROUP_7, "Quantize", "Reduce the picture to this many colours", 0.0, false, move |mut i| {
+                ui.add_sized([w, 24.0], crate::theme::drag_value(&mut self.quant_cols).range(2..=256).suffix(" colours"));
+                b!(ui, "paint", GROUP_7, "Quantize", "Reduce the picture to this many colours", w, false, move |mut i| {
                     ops::quantize_median(&mut i, qc as usize);
                     i
                 });
             });
-            b!(ui, "assets", GROUP_7, "Snap to palette", "Move every colour to the nearest palette colour", ui.available_width(), false, move |mut i| {
+            b!(ui, "assets", GROUP_7, "Snap to palette", "Move every colour to the nearest palette colour", full, false, move |mut i| {
                 ops::quantize_palette(&mut i, &pal);
                 i
             });
+            ui.add_sized([full, 24.0], crate::theme::drag_value(&mut self.levels).range(2..=16).suffix(" levels"));
             ui.horizontal(|ui| {
-                ui.add(crate::theme::drag_value(&mut self.levels).range(2..=16).suffix(" levels"));
-                b!(ui, "grid", GROUP_7, "Dither", "Ordered dither with this many levels", 0.0, false, move |mut i| {
+                b!(ui, "grid", GROUP_7, "Dither", "Ordered dither with this many levels", w, false, move |mut i| {
                     ops::ordered_dither(&mut i, lv);
                     i
                 });
-                b!(ui, "layers", GROUP_7, "Poster", "Posterize to this many levels", 0.0, false, move |mut i| {
+                b!(ui, "layers", GROUP_7, "Poster", "Posterize to this many levels", w, false, move |mut i| {
                     ops::posterize(&mut i, lv);
                     i
                 });
@@ -145,19 +149,23 @@ impl Paint {
                 });
                 b!(ui, "mirror", GROUP_5, "Flip V", "Mirror top to bottom", w, false, |i| ops::flip_v(&i));
             });
-            b!(ui, "rotate", GROUP_5, "Rotate 90", "Turn the whole picture a quarter", ui.available_width(), true, |i| ops::rot90(&i));
+            let full = ui.available_width();
+            b!(ui, "rotate", GROUP_5, "Rotate 90", "Turn the whole picture a quarter", full, true, |i| ops::rot90(&i));
         }
         if band(ui, "tiling", "Tiling", "patterns", GROUP_8) {
+            let w = half(ui);
+            let full = ui.available_width();
+            let (ox, oy) = (off[0], off[1]);
             ui.horizontal(|ui| {
-                ui.add(crate::theme::drag_value(&mut self.off_xy[0]).prefix("X "));
-                ui.add(crate::theme::drag_value(&mut self.off_xy[1]).prefix("Y "));
-                b!(ui, "move", GROUP_8, "Offset", "Slide the picture and wrap what falls off", 0.0, true, move |i| ops::offset_wrap(&i, off[0], off[1]));
-                b!(ui, "move", GROUP_8, "Half", "Slide by half the size, to see the seams", 0.0, true, |i| ops::offset_wrap(&i, i.w >> 1, i.h >> 1));
+                ui.add_sized([w, 24.0], crate::theme::drag_value(&mut self.off_xy[0]).prefix("X "));
+                ui.add_sized([w, 24.0], crate::theme::drag_value(&mut self.off_xy[1]).prefix("Y "));
             });
             ui.horizontal(|ui| {
-                ui.add(crate::theme::drag_value(&mut self.seam_blend).range(0.02..=0.5).speed(0.01).prefix("Blend "));
-                b!(ui, "patterns", GROUP_8, "Make seamless", "Blend the edges so the picture tiles", 0.0, true, move |i| ops::make_seamless(&i, sb));
+                b!(ui, "move", GROUP_8, "Offset", "Slide and wrap round", w, true, move |i| ops::offset_wrap(&i, ox, oy));
+                b!(ui, "move", GROUP_8, "Half", "Slide by half, to see seams", w, true, |i| ops::offset_wrap(&i, i.w >> 1, i.h >> 1));
             });
+            ui.add_sized([full, 24.0], crate::theme::drag_value(&mut self.seam_blend).range(0.02..=0.5).speed(0.01).prefix("Blend "));
+            b!(ui, "patterns", GROUP_8, "Make seamless", "Blend edges so it tiles", full, true, move |i| ops::make_seamless(&i, sb));
         }
         crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Adjust ops act on the selection if one exists.");
     }
@@ -167,6 +175,7 @@ impl Paint {
             ui.weak("No canvas selected.");
             return;
         };
+        ui.spacing_mut().slider_width = (ui.available_width() - 130.0).max(60.0);
         let mut qa = self.anims.get(&d.id).cloned().unwrap_or_default();
         let before = qa.clone();
         crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Pick an effect. It plays here and is saved with the project.");
