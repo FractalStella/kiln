@@ -171,7 +171,7 @@ impl Paint {
             } else {
                 self.spring = None;
             }
-            self.tool = t;
+            self.select_tool(t);
             return;
         }
         if let Some(n) = OPACITY.iter().position(|a| a.id == id) {

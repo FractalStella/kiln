@@ -13,8 +13,8 @@ impl Paint {
         ui.vertical_centered(|ui| {
             ui.spacing_mut().item_spacing.y = 3.0;
             for (t, name, _) in TOOLS {
-                if tool_btn(ui, t, self.tool == t, name, &actions::keys(actions::tool_action(t))).clicked() {
-                    self.tool = t;
+                if tool_btn(ui, t, self.tool_lit(t), name, &actions::keys(actions::tool_action(t))).clicked() {
+                    self.select_tool(t);
                     self.spring = None;
                 }
             }

@@ -209,6 +209,32 @@ impl Paint {
         self.opts.brush = self.brush_tweaks.get(&b.uuid).cloned().unwrap_or(b);
     }
 
+    /// Picks a tool. Smudge and Blur are brushes of the shared engine (QA-0165): their buttons and keys pick that brush.
+    pub(super) fn select_tool(&mut self, t: Tool) {
+        let id = match t {
+            Tool::Smudge => kiln::SMUDGE,
+            Tool::Blur => kiln::BLUR,
+            _ => return self.tool = t,
+        };
+        match self.brush_original(id) {
+            Some(b) => {
+                self.pick_brush(b);
+                self.tool = Tool::Brush;
+            }
+            None => self.tool = t,
+        }
+    }
+
+    /// Whether the tool column lights the tool `t`: Smudge and Blur are lit while their brush is the current one.
+    pub(super) fn tool_lit(&self, t: Tool) -> bool {
+        match t {
+            Tool::Smudge => self.tool == Tool::Brush && self.opts.brush.uuid == kiln::SMUDGE,
+            Tool::Blur => self.tool == Tool::Brush && self.opts.brush.uuid == kiln::BLUR,
+            Tool::Brush => self.tool == Tool::Brush && ![kiln::SMUDGE, kiln::BLUR].contains(&self.opts.brush.uuid.as_str()),
+            _ => self.tool == t,
+        }
+    }
+
     /// Puts the current brush back to how it is stored, forgetting its changes.
     pub(super) fn reset_brush(&mut self) {
         let uuid = self.opts.brush.uuid.clone();
