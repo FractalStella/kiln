@@ -134,6 +134,14 @@ pub const TABLE: &[S] = &[
     s("hardness", "Brush", "Hardness", CSP | PS, n(0.0, 100.0, 100.0, "%"), "Soft or hard edge of a round tip"),
     s("blend", "Brush", "Blend mode", ALL, K::C(BLENDS, 0), "How the stroke combines with the colours under it"),
     s(
+        "mixing",
+        "Brush",
+        "Colour mixing",
+        KILN,
+        K::C(&["Digital", "Pigment"], 0),
+        "Digital mixes colours like light on a screen; Pigment mixes them like paint, so yellow over blue gives green",
+    ),
+    s(
         "paint_app",
         "Brush",
         "Paint draws it like",
