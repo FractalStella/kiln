@@ -19,7 +19,7 @@ Docks (QA-0125): the tool column holds only tools and colours. Which docks are s
 The shown/hidden choice is shared by every open Paint tab (one saved setting).
 
 ## Brush settings (QA-0126)
-The Tool properties dock shows the current brush as a header (sample stroke, name, settings window, Reset, "Draws like" badges) and Tip, Stroke and Pen pressure groups of `theme::BarSlider` bars, folded with `forge_ui::fold_band` like Forge's inspector (`brush_props.rs`). Mirror X/Y, Wrap and Pen pressure are icon toggles under it. Not run in the real app yet.
+The Tool properties dock shows the current brush as a compact header (sample stroke, name, settings window, Reset, "Draws like" badges) and one tab at a time (Tip, Stroke, Paint, Pressure, Tilt as icon buttons, the open one with its name; remembered) so the settings fit without scrolling: Tip and Stroke are `theme::BarSlider` bars, Paint holds Digital/Pigment mixing and the Wet brush settings (`brush_props.rs`). Mirror X/Y, Wrap and Pen pressure are icon toggles under it. Not run in the real app yet.
 
 Undo keys (QA-0147): holding Ctrl+Z or Ctrl+Y repeats undo or redo (the OS key repeat, input.rs); other keys ignore repeats. Other modules keep their own Ctrl+Z handling.
 
