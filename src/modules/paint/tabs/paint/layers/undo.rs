@@ -1,0 +1,175 @@
+use super::super::buf::PixBuf;
+use super::{Layer, Stack};
+
+/// What undo restores of a layer: everything but its pixels (they have their own history) and its fold state
+/// (a panel setting, not work).
+#[derive(Clone, PartialEq)]
+pub(super) struct Meta {
+    uid: u32,
+    name: String,
+    shown: bool,
+    opacity: f32,
+    mode: u8,
+    clipped: bool,
+    keep_alpha: bool,
+    tint_on: bool,
+    tint: [u8; 3],
+    folder: bool,
+    parent: u32,
+}
+
+impl Meta {
+    fn of(l: &Layer) -> Meta {
+        Meta {
+            uid: l.uid,
+            name: l.name.clone(),
+            shown: l.shown,
+            opacity: l.opacity,
+            mode: l.mode,
+            clipped: l.clipped,
+            keep_alpha: l.keep_alpha,
+            tint_on: l.tint_on,
+            tint: l.tint,
+            folder: l.folder,
+            parent: l.parent,
+        }
+    }
+    fn put(&self, l: &mut Layer) {
+        l.name = self.name.clone();
+        l.shown = self.shown;
+        l.opacity = self.opacity;
+        l.mode = self.mode;
+        l.clipped = self.clipped;
+        l.keep_alpha = self.keep_alpha;
+        l.tint_on = self.tint_on;
+        l.tint = self.tint;
+        l.folder = self.folder;
+        l.parent = self.parent;
+    }
+}
+
+/// One undo step of the layer list: the layers, their order and settings before and after, and which layer was current.
+pub(super) struct Change {
+    before: Vec<Meta>,
+    after: Vec<Meta>,
+    from: u32,
+    to: u32,
+}
+
+/// One entry of the undo order: a stroke on a layer, or a change of the layer list.
+pub(super) enum Step {
+    Paint(u32),
+    Layers(Box<Change>),
+}
+
+impl Step {
+    fn uses(&self, uid: u32) -> bool {
+        match self {
+            Step::Paint(_) => false,
+            Step::Layers(c) => c.before.iter().chain(&c.after).any(|m| m.uid == uid),
+        }
+    }
+}
+
+impl Stack {
+    fn metas(&self) -> Vec<Meta> {
+        self.list.iter().map(Meta::of).collect()
+    }
+    /// Takes the layer list as it is now as the starting point of the next change (after a merge, which has its own
+    /// undo step, and after undo or redo).
+    pub(super) fn resync(&mut self) {
+        self.last = Some(self.metas());
+        self.last_active = self.list[self.active].uid;
+    }
+    /// Layer changes made through the panel (add, delete, move, folders, opacity, blend mode, visibility, colour,
+    /// names) are found by comparing the list with how it was at the last call, so every way of making one is
+    /// undoable without each tool recording its own. `settled` is false while a pointer is down: a slider drag is
+    /// one step, taken when it is let go.
+    pub fn track(&mut self, settled: bool) {
+        let now = self.metas();
+        let Some(last) = &self.last else {
+            self.resync();
+            return;
+        };
+        if *last == now {
+            self.last_active = self.list[self.active].uid;
+            return;
+        }
+        if !settled {
+            return;
+        }
+        let change = Change { before: last.clone(), after: now, from: self.last_active, to: self.list[self.active].uid };
+        self.resync();
+        self.push(Step::Layers(Box::new(change)));
+    }
+    pub(super) fn push(&mut self, step: Step) {
+        let len = self.history.len();
+        self.merges.retain(|m| m.pos < len);
+        self.history.push(step);
+        if self.history.len() > 400 {
+            self.history.remove(0);
+            self.merges.retain_mut(|m| match m.pos.checked_sub(1) {
+                Some(p) => {
+                    m.pos = p;
+                    true
+                }
+                None => false,
+            });
+        }
+        self.undone.clear();
+        let (history, undone) = (&self.history, &self.undone);
+        self.limbo.retain(|l| history.iter().chain(undone).any(|s| s.uses(l.uid)));
+    }
+    fn take_removed(&mut self, uid: u32) -> Option<Layer> {
+        for e in 0..self.removed.len() {
+            for g in 0..self.removed[e].len() {
+                if let Some(i) = self.removed[e][g].1.iter().position(|l| l.uid == uid) {
+                    let l = self.removed[e][g].1.remove(i);
+                    self.removed[e].retain(|(_, layers)| !layers.is_empty());
+                    self.removed.retain(|e| !e.is_empty());
+                    return Some(l);
+                }
+            }
+        }
+        None
+    }
+    /// Puts the list back as `shot` says: layers that are gone wait in `limbo`, and layers it names come back from
+    /// there (or from "Bring back").
+    fn apply(&mut self, live: &mut PixBuf, shot: &[Meta], active: u32) {
+        let (w, h, version) = (live.w, live.h, live.version);
+        let parked = std::mem::replace(live, PixBuf::new(1, 1, vec![0; 4]));
+        self.list[self.active].buf = Some(parked);
+        let mut pool = std::mem::take(&mut self.list);
+        pool.append(&mut self.limbo);
+        let mut list = Vec::with_capacity(shot.len());
+        for m in shot {
+            let found = match pool.iter().position(|l| l.uid == m.uid) {
+                Some(i) => Some(pool.remove(i)),
+                None => self.take_removed(m.uid),
+            };
+            if let Some(mut l) = found {
+                m.put(&mut l);
+                list.push(l);
+            }
+        }
+        self.limbo = pool;
+        if list.is_empty() {
+            list.push(self.limbo.pop().unwrap_or_else(|| Layer::plain(1, "Layer 1")));
+        }
+        self.list = list;
+        let at = self.list.iter().position(|l| l.uid == active).unwrap_or(0);
+        let mut incoming = self.list[at].buf.take().unwrap_or_else(|| PixBuf::new(w, h, vec![0; (w * h * 4) as usize]));
+        incoming.resized = true;
+        incoming.dirty = Some(incoming.full());
+        incoming.version = version + 1;
+        *live = incoming;
+        self.active = at;
+        self.same_size(w, h);
+        self.resync();
+    }
+    /// Undo (`back`) or redo of a layer list change.
+    pub(super) fn step_layers(&mut self, live: &mut PixBuf, change: &Change, back: bool) {
+        let (shot, active) = if back { (&change.before, change.from) } else { (&change.after, change.to) };
+        self.apply(live, shot, active);
+    }
+}

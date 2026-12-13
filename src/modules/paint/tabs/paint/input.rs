@@ -11,6 +11,11 @@ fn tool_cursor(tool: Tool) -> egui::CursorIcon {
     }
 }
 
+/// A canvas area smaller than this (in points) is the empty one from before the first frame.
+const HAD_AREA: f32 = 1.0;
+/// The least change of the canvas area's size that counts as a resize.
+const AREA_CHANGED: f32 = 0.5;
+
 impl Paint {
     pub(super) fn handle_keys(&mut self, ui: &egui::Ui, doc: &mut Doc) {
         let ctx = ui.ctx();
@@ -109,7 +114,7 @@ impl Paint {
     }
     pub(super) fn canvas_ui(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) -> Option<usize> {
         let rect = ui.available_rect_before_wrap();
-        self.canvas_rect = rect;
+        let before = std::mem::replace(&mut self.canvas_rect, rect);
         let resp = ui.allocate_rect(rect, Sense::click_and_drag());
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, crate::theme::BACKGROUND);
@@ -119,6 +124,13 @@ impl Paint {
         if self.fit_pending {
             self.fit(d);
             self.fit_pending = false;
+        } else if before.width() > HAD_AREA && before.height() > HAD_AREA && (before.size() - rect.size()).abs().max_elem() > AREA_CHANGED {
+            // A dock was resized, shown or hidden: the view fits again, or keeps the picture where it was in the middle.
+            if self.fit_state == Some((self.pan, self.zoom)) && self.xform.is_none() {
+                self.fit(d);
+            } else {
+                self.pan += (rect.size() - before.size()) * 0.5;
+            }
         }
         self.flip_w = self.flip_view.then_some(d.buf.w as f32);
         if self.docs.len() > 1 {

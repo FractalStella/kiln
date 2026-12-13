@@ -243,7 +243,10 @@ pub fn collider_toggle(ui: &mut egui::Ui, role: u8, tip: &str) -> egui::Response
 }
 
 pub fn fixed_panel<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    let rect = ui.max_rect();
+    // What is left, not the whole panel: anything placed above (Paint's dock bar space) is not covered twice, and the
+    // cursor ends exactly at the panel's edge. Item spacing added past it made a resizable panel a little taller on
+    // every frame, so a dock grew while you picked colours.
+    let rect = ui.available_rect_before_wrap();
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(*ui.layout()));
     child.set_clip_rect(rect.intersect(ui.clip_rect()));
     let sw = (rect.width() - 150.0).min(child.spacing().slider_width).max(50.0);
@@ -258,7 +261,9 @@ pub fn fixed_panel<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -
             }
         }
     }
+    let spacing = std::mem::take(&mut ui.spacing_mut().item_spacing);
     ui.advance_cursor_after_rect(rect);
+    ui.spacing_mut().item_spacing = spacing;
     r
 }
 

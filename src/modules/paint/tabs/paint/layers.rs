@@ -1,7 +1,9 @@
 use super::buf::{PixBuf, Rect};
 
 mod folders;
+mod undo;
 pub use folders::Place;
+use undo::Step;
 
 pub const MODES: [&str; 7] = ["Normal", "Multiply", "Screen", "Overlay", "Add", "Darken", "Lighten"];
 
@@ -67,8 +69,13 @@ pub struct Stack {
     pub list: Vec<Layer>,
     pub active: usize,
     next: u32,
-    history: Vec<u32>,
-    undone: Vec<u32>,
+    history: Vec<Step>,
+    undone: Vec<Step>,
+    /// The list as it was when `track` last looked, and which layer was current.
+    last: Option<Vec<undo::Meta>>,
+    last_active: u32,
+    /// Layers an undo took out of the list, kept while a Redo can bring them back.
+    limbo: Vec<Layer>,
     /// The last layers taken out (a deleted layer or folder with its contents, a merged layer), with the index the
     /// lowest one had, for "Bring back".
     pub removed: Vec<Vec<(usize, Vec<Layer>)>>,
@@ -89,6 +96,9 @@ impl Default for Stack {
             next: 1,
             history: vec![],
             undone: vec![],
+            last: None,
+            last_active: 0,
+            limbo: vec![],
             removed: vec![],
             merges: vec![],
         }
@@ -241,7 +251,18 @@ impl Stack {
         let mut background = Layer::plain(1, "Background");
         background.buf = Some(PixBuf::new(w, h, fill));
         let list = vec![background, Layer::plain(2, "Layer 1")];
-        let stack = Stack { list, active: 1, next: 2, history: vec![], undone: vec![], removed: vec![], merges: vec![] };
+        let stack = Stack {
+            list,
+            active: 1,
+            next: 2,
+            history: vec![],
+            undone: vec![],
+            last: None,
+            last_active: 0,
+            limbo: vec![],
+            removed: vec![],
+            merges: vec![],
+        };
         (stack, PixBuf::new(w, h, vec![0; (w * h * 4) as usize]))
     }
     /// The first "Layer N" no layer is called yet, so a canvas with a Background still gets Layer 2 next.
@@ -362,6 +383,7 @@ impl Stack {
         if rest.is_empty() {
             return;
         }
+        self.track(true);
         let tops: Vec<(Vec<u8>, (f32, u8), bool, Option<[u8; 3]>, Option<Vec<u8>>)> = rest
             .iter()
             .map(|&k| {
@@ -387,6 +409,7 @@ impl Stack {
         let uids = groups.iter().map(|(_, l)| l[0].uid).collect();
         self.keep_removed(groups);
         self.merges.push(Merge { pos: self.history.len() - 1, uids });
+        self.resync();
     }
     /// Merge visible (QA-0151): every shown layer, outside hidden folders, into the lowest shown one.
     pub fn merge_visible(&mut self, live: &mut PixBuf) {
@@ -395,20 +418,7 @@ impl Stack {
         self.merge_many(live, &shown);
     }
     pub fn wrote(&mut self) {
-        let len = self.history.len();
-        self.merges.retain(|m| m.pos < len);
-        self.history.push(self.list[self.active].uid);
-        if self.history.len() > 400 {
-            self.history.remove(0);
-            self.merges.retain_mut(|m| match m.pos.checked_sub(1) {
-                Some(p) => {
-                    m.pos = p;
-                    true
-                }
-                None => false,
-            });
-        }
-        self.undone.clear();
+        self.push(Step::Paint(self.list[self.active].uid));
     }
     /// Undo of a merge: its layers come back from "Bring back" (unless that already took them).
     fn unmerge(&mut self, pos: usize) {
@@ -444,21 +454,35 @@ impl Stack {
         self.active = self.active.min(self.list.len() - 1);
     }
     fn step(&mut self, live: &mut PixBuf, back: bool) -> bool {
+        self.track(true);
         loop {
-            let Some(uid) = (if back { self.history.pop() } else { self.undone.pop() }) else {
+            let Some(step) = (if back { self.history.pop() } else { self.undone.pop() }) else {
                 return if back { live.undo() } else { live.redo() };
+            };
+            let uid = match &step {
+                Step::Layers(c) => {
+                    self.step_layers(live, c, back);
+                    if back {
+                        self.undone.push(step);
+                    } else {
+                        self.history.push(step);
+                    }
+                    return true;
+                }
+                Step::Paint(uid) => *uid,
             };
             let Some(at) = self.list.iter().position(|l| l.uid == uid) else { continue };
             self.switch(live, at);
             let done = if back { live.undo() } else { live.redo() };
             if done {
                 if back {
-                    self.undone.push(uid);
+                    self.undone.push(Step::Paint(uid));
                     self.unmerge(self.history.len());
                 } else {
                     self.remerge(self.history.len());
-                    self.history.push(uid);
+                    self.history.push(Step::Paint(uid));
                 }
+                self.resync();
                 live.dirty = Some(live.full());
                 return true;
             }
@@ -489,7 +513,18 @@ impl Stack {
         if list.is_empty() || list.len() != pictures.len() {
             return None;
         }
-        let mut stack = Stack { list: vec![], active: 0, next: 0, history: vec![], undone: vec![], removed: vec![], merges: vec![] };
+        let mut stack = Stack {
+            list: vec![],
+            active: 0,
+            next: 0,
+            history: vec![],
+            undone: vec![],
+            last: None,
+            last_active: 0,
+            limbo: vec![],
+            removed: vec![],
+            merges: vec![],
+        };
         for (k, (m, bytes)) in list.iter().zip(pictures).enumerate() {
             let (pw, ph, px) = crate::imgfmt::decode_rgba(bytes)?;
             if (pw as i32, ph as i32) != (w, h) {

@@ -30,6 +30,7 @@ mod colour_panel;
 mod copy_out;
 mod dialogs;
 mod edit_menu;
+mod fill;
 mod float;
 pub mod gradient;
 mod harness;
@@ -304,6 +305,9 @@ pub struct Paint {
     zoom: f32,
     pan: egui::Vec2,
     fit_pending: bool,
+    /// The pan and zoom `fit` last set: while the view still has them, a changed canvas area (a dock resized or
+    /// shown) fits again; otherwise the view keeps the picture in the middle of the area it was in.
+    fit_state: Option<(egui::Vec2, f32)>,
     canvas_rect: ERect,
     drag: Option<Drag>,
     sel: Option<Rect>,
@@ -646,6 +650,7 @@ impl Paint {
             zoom: 8.0,
             pan: vec2(0.0, 0.0),
             fit_pending: true,
+            fit_state: None,
             canvas_rect: ERect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0)),
             drag: None,
             sel: None,
@@ -879,6 +884,7 @@ impl Paint {
         let z = ((r.width() - 40.0) / (w * k)).min((r.height() - 40.0) / (h * k)).max(0.02);
         self.zoom = if z >= 1.0 { ((z * 2.0).floor() / 2.0).max(1.0) } else { z };
         self.pan = vec2((r.width() - w * self.zoom) / 2.0, (r.height() - h * self.zoom) / 2.0);
+        self.fit_state = Some((self.pan, self.zoom));
     }
     fn to_texel(&self, p: Pos2) -> (i32, i32) {
         let (x, y) = self.to_texel_f(p);
@@ -1043,7 +1049,8 @@ impl Paint {
                     }
                 }
                 Tool::Fill => {
-                    flood(&mut doc.buf, &c, x, y, a);
+                    let seen = eo.fill_all.then(|| doc.stack.flat(&doc.buf));
+                    flood_seen(&mut doc.buf, seen.as_deref(), &c, x, y, a);
                 }
                 Tool::Move => d.mv = Some(self.carry(doc, ctrl)),
                 Tool::Wand => {
@@ -1706,6 +1713,10 @@ impl Tab for Paint {
         self.sel_bar(&ctx, &mut doc);
         self.brush_popup(&ctx);
         self.dialogs(&ctx, cx, &mut doc);
+        if let Some(d) = doc.as_mut() {
+            // Layer changes become one undo step each, a slider drag when the pointer is let go.
+            d.stack.track(!ctx.input(|i| i.pointer.any_down()));
+        }
         if let Some(d) = doc {
             self.docs.insert(d.id, d);
         }
