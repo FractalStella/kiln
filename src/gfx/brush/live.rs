@@ -4,6 +4,7 @@
 use super::engine::{self, BEHIND, CLEAR, Finish, Look, Pics, Planner, Pt, Px, Store};
 use super::model::Brush;
 use super::settings::{CSP, KILN, PC, PS, paint_app};
+use crate::gfx::pigment::Mixer;
 use std::collections::HashMap;
 
 /// The picture a stroke paints on.
@@ -63,6 +64,8 @@ pub struct Stroke {
     erase: bool,
     keep_alpha: bool,
     fin: Finish,
+    /// Set when the brush mixes like paint (the "mixing" setting): its colour mixes with what is under it.
+    mixer: Option<Mixer>,
     group: Group,
     planner: Planner,
     /// The steadied points so far, to draw the stroke again once its length is known.
@@ -91,6 +94,7 @@ impl Stroke {
             erase,
             keep_alpha,
             fin: Finish::new(app, brush),
+            mixer: pigment_mixing(app, brush).then(Mixer::default),
             group: group.clone(),
             planner: Planner::new(app, brush, 1.0, seed, None, usize::MAX),
             points: vec![],
@@ -248,6 +252,7 @@ impl Stroke {
         let (w, h) = ((x1 - x0 + 1) as usize, (y1 - y0 + 1) as usize);
         let at = |x: usize, y: usize| (x0 + x as i32, y0 + y as i32);
         let fin = &self.fin;
+        let mixer = &mut self.mixer;
         let mut out = vec![];
         self.group.with(|g| {
             let mut a = vec![0.0f32; w * h];
@@ -269,7 +274,7 @@ impl Stroke {
                     let i = y * w + x;
                     let al = fin.alpha(a[i], px as usize, py as usize);
                     let col = engine::colour(&cell.px, dark[i]);
-                    out.push((px, py, onto(cell.base, col, al, fin.blend, self.erase, self.keep_alpha)));
+                    out.push((px, py, onto(cell.base, col, al, fin.blend, self.erase, self.keep_alpha, mixer.as_mut())));
                 }
             }
         });
@@ -306,6 +311,11 @@ fn digest(bytes: &[u8]) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     bytes.hash(&mut h);
     h.finish()
+}
+
+/// Whether the brush mixes its colour like paint: the setting is Kiln Paint's own.
+pub fn pigment_mixing(app: u8, b: &Brush) -> bool {
+    app == KILN && b.pick(app, "mixing") == 1
 }
 
 /// Whether the brush's look depends on the stroke's whole length, so Paint draws it again when the pen lifts.
@@ -354,7 +364,8 @@ impl Store for Cells<'_> {
 }
 
 /// One stroke pixel over what was under it: colour `col` at opacity `al`, in the brush's blend mode.
-pub fn onto(under: [u8; 4], col: [f32; 3], al: f32, blend: usize, erase: bool, keep_alpha: bool) -> [u8; 4] {
+/// With a `mixer` and the Normal blend mode the colour mixes like paint instead of covering by opacity.
+pub fn onto(under: [u8; 4], col: [f32; 3], al: f32, blend: usize, erase: bool, keep_alpha: bool, mixer: Option<&mut Mixer>) -> [u8; 4] {
     if al <= 0.0 {
         return under;
     }
@@ -370,6 +381,13 @@ pub fn onto(under: [u8; 4], col: [f32; 3], al: f32, blend: usize, erase: bool, k
         return over(stroke, [under[0], under[1], under[2]], under[3] as f32 / 255.0, false);
     }
     let ua = under[3] as f32 / 255.0;
+    if let (Some(mixer), 0) = (mixer, blend) {
+        // Over transparent pixels there is nothing to mix with: the paint goes down as it is.
+        let m = mixer.over([under[0], under[1], under[2]], col, al);
+        let rgb: [u8; 3] = std::array::from_fn(|k| ((col[k] * (1.0 - ua) + m[k] * ua) * 255.0).round().clamp(0.0, 255.0) as u8);
+        let out = if keep_alpha { under[3] } else { ((al + ua * (1.0 - al)).clamp(0.0, 1.0) * 255.0).round() as u8 };
+        return [rgb[0], rgb[1], rgb[2], out];
+    }
     let mixed: [u8; 3] = std::array::from_fn(|k| {
         let ub = under[k] as f32 / 255.0;
         let v = col[k] * (1.0 - ua) + engine::blend(blend, col[k], ub) * ua;
@@ -399,3 +417,7 @@ pub fn erased(under: [u8; 4], amount: f32) -> [u8; 4] {
     let a = (under[3] as f32 * (1.0 - amount.clamp(0.0, 1.0))).round() as u8;
     if a == 0 { [0; 4] } else { [under[0], under[1], under[2], a] }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/gfx/brush/live/tests.rs"]
+mod tests;
