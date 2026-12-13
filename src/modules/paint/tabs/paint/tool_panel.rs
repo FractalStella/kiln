@@ -1,7 +1,7 @@
 //! Paint's Tool properties dock (QA-0027): the active tool's settings in a docked panel on the right, in place of the
 //! options row that ran along the top of the canvas. The settings are the same ones the row had, moved here.
 
-use super::{Doc, Dpat, MAX_BRUSH, Paint, TOOLS, Tool, actions};
+use super::{Doc, Dpat, Paint, TOOLS, Tool, actions};
 use crate::theme::BarSlider;
 use eframe::egui;
 
@@ -33,8 +33,10 @@ impl Paint {
         if t == Tool::Brush || (t == Tool::Eraser && self.opts.smooth) {
             reset = if t == Tool::Eraser { self.eraser_brush_panel(ui) } else { self.brush_properties(ui, false) };
         } else if matches!(t, Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray | Tool::Line | Tool::Rect | Tool::Ellipse) {
+            let cap = self.size_cap();
+            *self.tool_size_mut() = (*self.tool_size_mut()).min(cap);
             field(ui, "Size", |ui| {
-                ui.add(crate::theme::drag_value(self.tool_size_mut()).range(1..=MAX_BRUSH).suffix(" px")).on_hover_text(&format!(
+                ui.add(crate::theme::drag_value(self.tool_size_mut()).range(1..=cap).suffix(" px")).on_hover_text(&format!(
                     "{} and {} change it",
                     actions::keys(&actions::SMALLER),
                     actions::keys(&actions::BIGGER)

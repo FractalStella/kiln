@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 // The dock frame's margin (theme::dock) is SPACE_M, so the bar starts SPACE_M above and right of the content's top-right corner: flush with the dock's top edge (QA-0160).
 const DOCK_MOVER_OFFSET: egui::Vec2 = egui::vec2(-(DOCK_MOVER_SIZE.x - crate::theme::SPACE_M), -crate::theme::SPACE_M);
-const DOCK_MOVER_SIZE: egui::Vec2 = egui::vec2(106.0, 24.0);
+const DOCK_MOVER_SIZE: egui::Vec2 = egui::vec2(134.0, 24.0);
 #[allow(unused_imports)]
 use std::{any::Any, path::Path, sync::Arc, sync::Mutex};
 use std::{
@@ -1269,6 +1269,10 @@ impl Paint {
         if self.tool == Tool::Eraser { &mut self.opts.eraser_brush } else { &mut self.opts.brush }
     }
     /// The size the current tool draws at: the pixel eraser keeps its own (card 140).
+    /// Smooth shapes are drawn analytically (soft::smooth_shape), so they take the soft brush's size; hard-pixel tools stamp every pixel and stay at MAX_BRUSH.
+    fn size_cap(&self) -> i32 {
+        if matches!(self.tool, Tool::Line | Tool::Rect | Tool::Ellipse) && self.opts.smooth { MAX_SOFT_BRUSH as i32 } else { MAX_BRUSH }
+    }
     fn tool_size_mut(&mut self) -> &mut i32 {
         if self.tool == Tool::Eraser { &mut self.opts.eraser_size } else { &mut self.opts.size }
     }
@@ -1331,8 +1335,7 @@ impl Paint {
             Some(s) => {
                 let piece = lasso::crop(&doc.buf, s, self.active_shape().as_ref());
                 // Also on the system clipboard, so Paste takes the newest copy from here or from another program.
-                self.clip_local_only =
-                    crate::platform::clipboard::copy_image(piece.w as usize, piece.h as usize, piece.d.clone()).is_err();
+                self.clip_local_only = crate::platform::clipboard::copy_image(piece.w as usize, piece.h as usize, piece.d.clone()).is_err();
                 self.clip = Some(piece);
                 self.status = "Copied".into();
             }
@@ -1516,6 +1519,11 @@ impl Tab for Paint {
         let open = [self.colour_open, self.brushes_open, self.layers_open];
         let mut moved = None;
         let mut hidden = None;
+        let rects_id = egui::Id::unique("paint_dock_rects");
+        let prev: [Option<ERect>; 3] = ctx.data(|m| m.get_temp(rects_id)).unwrap_or_default();
+        let mut rects: [Option<ERect>; 3] = [None; 3];
+        let mut dropped = None;
+        let centre = ctx.content_rect().center().x;
         for left in [false, true] {
             let shown: Vec<usize> = lay.0.iter().copied().filter(|k| open[*k] && lay.1[*k] == left).collect();
             let Some(d) = doc.as_mut().filter(|_| !shown.is_empty()) else { continue };
@@ -1525,6 +1533,7 @@ impl Tab for Paint {
                     let id = ["paint_colour_dock", "paint_brushes_dock", "paint_layers_dock"][k];
                     let mut body = |ui: &mut egui::Ui| {
                         let top = ui.max_rect().right_top();
+                        rects[k] = Some(ui.max_rect());
                         // The bar sits over the dock's top edge, so the content starts below it.
                         ui.add_space(DOCK_MOVER_SIZE.y - crate::theme::SPACE_M);
                         crate::theme::fixed_panel(ui, |ui| match k {
@@ -1546,6 +1555,46 @@ impl Tab for Paint {
                                 let (icon, to) = if left { ("right", "right") } else { ("left", "left") };
                                 if crate::theme::icon_btn(ui, icon, &format!("Move {name} to the {to} of the canvas")).clicked() {
                                     moved = Some((k, k));
+                                }
+                                // Dragging the handle moves the dock: drop it on another dock (above or below it) or on the other half of the window.
+                                let (hr, hresp) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::drag());
+                                let tint =
+                                    if hresp.hovered() || hresp.dragged() { crate::theme::TEXT } else { crate::theme::TEXT_SECONDARY };
+                                crate::theme::glyph(ui.painter(), "move", hr.center(), tint);
+                                let hresp = hresp
+                                    .on_hover_text(format!("Drag to move {name}: onto another dock, or to the other side"))
+                                    .on_hover_cursor(egui::CursorIcon::Grab);
+                                if hresp.dragged() {
+                                    ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+                                    if let Some(p) = ctx.pointer_latest_pos() {
+                                        let (to_left, target) = dock_drop(p, centre, &prev, &lay, &open, k);
+                                        let area = match target {
+                                            Some((j, after)) => prev[j].map(|r| {
+                                                if after {
+                                                    ERect::from_min_max(pos2(r.min.x, r.center().y), r.max)
+                                                } else {
+                                                    ERect::from_min_max(r.min, pos2(r.max.x, r.center().y))
+                                                }
+                                            }),
+                                            None => None,
+                                        }
+                                        .unwrap_or_else(|| {
+                                            let c = ctx.content_rect();
+                                            if to_left {
+                                                ERect::from_min_max(c.min, pos2(centre, c.max.y))
+                                            } else {
+                                                ERect::from_min_max(pos2(centre, c.min.y), c.max)
+                                            }
+                                        });
+                                        ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("paint_dock_drop")))
+                                            .rect_filled(area, 6.0, crate::theme::ACCENT.gamma_multiply(0.25));
+                                    }
+                                }
+                                if hresp.drag_stopped()
+                                    && let Some(p) = ctx.pointer_latest_pos()
+                                {
+                                    let (to_left, target) = dock_drop(p, centre, &prev, &lay, &open, k);
+                                    dropped = Some((k, to_left, target));
                                 }
                                 // The dock's own menu, as painting apps give each palette: its settings and Hide. Moving stays on the arrows.
                                 crate::theme::icon_menu(ui, "menu", &format!("{name} dock: settings and hide"), |ui| {
@@ -1579,6 +1628,15 @@ impl Tab for Paint {
             Some(1) => self.brushes_open = false,
             Some(_) => self.layers_open = false,
             None => {}
+        }
+        ctx.data_mut(|m| m.insert_temp(rects_id, rects));
+        if let Some((k, to_left, target)) = dropped {
+            lay.1[k] = to_left;
+            let mut order: Vec<usize> = lay.0.iter().copied().filter(|x| *x != k).collect();
+            let at = target.and_then(|(j, after)| order.iter().position(|x| *x == j).map(|i| i + usize::from(after)));
+            order.insert(at.unwrap_or(order.len()), k);
+            lay.0 = [order[0], order[1], order[2]];
+            ctx.data_mut(|m| m.insert_persisted(lay_id, lay));
         }
         if let Some((a, b)) = moved {
             if a == b {
@@ -1784,4 +1842,23 @@ impl Tab for Paint {
     fn test_scenario(&mut self, cx: &mut TabCtx) {
         self.scenario(cx);
     }
+}
+
+/// Where a dragged dock lands: the side under the pointer, and the dock it is over with whether it goes after it.
+fn dock_drop(
+    p: Pos2,
+    centre: f32,
+    rects: &[Option<ERect>; 3],
+    lay: &([usize; 3], [bool; 3]),
+    open: &[bool; 3],
+    k: usize,
+) -> (bool, Option<(usize, bool)>) {
+    let left = p.x < centre;
+    let target = lay
+        .0
+        .iter()
+        .copied()
+        .filter(|j| *j != k && open[*j] && lay.1[*j] == left)
+        .find_map(|j| rects[j].filter(|r| r.contains(p)).map(|r| (j, p.y > r.center().y)));
+    (left, target)
 }

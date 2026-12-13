@@ -2,7 +2,7 @@
 use super::*;
 
 impl Paint {
-    pub(super) fn float_card(&mut self, ctx: &egui::Context, cx: &mut TabCtx, doc: &mut Option<Doc>) {
+    pub(super) fn float_card(&mut self, ctx: &egui::Context, _cx: &mut TabCtx, doc: &mut Option<Doc>) {
         if self.dock == 0 || doc.is_none() {
             return;
         }
