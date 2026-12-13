@@ -83,7 +83,7 @@ impl Paint {
             }
         }
         if !eraser && theme_band(ui, id.with("wet"), "Wet brush", "fog", GROUP_4) {
-            flag(ui, b, "wet_on", "Wet brush", "The brush carries paint: it picks up the colour it passes over and drags it along");
+            flag(ui, b, "wet_on", "Carry paint", "The brush carries paint: it picks up the colour it passes over and drags it along");
             if b.on("wet_on") {
                 bar(
                     ui,
@@ -104,7 +104,7 @@ impl Paint {
                     0.0..=100.0,
                 );
                 bar(ui, b, "wet_dilution", "Water", "Thins the paint and mixes it with what is under it", ("fog", GROUP_4), 0.0..=100.0);
-                bar(ui, b, "wet_blur", "Soften", "Takes the average colour around the tip, like Blur", ("blend", GROUP_4), 0.0..=100.0);
+                bar(ui, b, "wet_blur", "Soften", "Takes the average colour around the tip, like the Blur brush", ("blend", GROUP_4), 0.0..=100.0);
                 flag(ui, b, "wet_clean", "Clean brush", "Every stroke starts with fresh paint; off keeps what the last stroke carried");
                 flag(ui, b, "wet_all", "Sample all layers", "Picks up colour from every visible layer, not only this one");
                 flag(ui, b, "wet_dry", "Dry brush", "As the paint runs low the stroke breaks up on the grain and gets thinner");

@@ -211,18 +211,26 @@ impl Paint {
 
     /// Picks a tool. Smudge and Blur are brushes of the shared engine (QA-0165): their buttons and keys pick that brush.
     pub(super) fn select_tool(&mut self, t: Tool) {
+        let wet = [kiln::SMUDGE, kiln::BLUR];
         let id = match t {
             Tool::Smudge => kiln::SMUDGE,
             Tool::Blur => kiln::BLUR,
-            _ => return self.tool = t,
-        };
-        match self.brush_original(id) {
-            Some(b) => {
-                self.pick_brush(b);
-                self.tool = Tool::Brush;
+            _ => {
+                // The Brush button from Smudge or Blur goes back to the brush that was in use before.
+                if t == Tool::Brush && wet.contains(&self.opts.brush.uuid.as_str()) {
+                    let back = self.before_wet.take().and_then(|id| self.brush_original(&id)).unwrap_or_else(kiln::default_brush);
+                    self.pick_brush(back);
+                }
+                return self.tool = t;
             }
-            None => self.tool = t,
+        };
+        if !wet.contains(&self.opts.brush.uuid.as_str()) {
+            self.before_wet = Some(self.opts.brush.uuid.clone());
         }
+        if let Some(b) = self.brush_original(id) {
+            self.pick_brush(b);
+        }
+        self.tool = Tool::Brush;
     }
 
     /// Whether the tool column lights the tool `t`: Smudge and Blur are lit while their brush is the current one.

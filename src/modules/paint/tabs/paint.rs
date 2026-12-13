@@ -326,6 +326,8 @@ pub struct Paint {
     brush_tweaks: std::collections::BTreeMap<String, crate::gfx::brush::model::Brush>,
     /// The paint a wet brush that is not cleaned still holds from its last stroke, with its brush's id (QA-0165).
     wet_carry: Option<(String, crate::gfx::brush::wet::Carry)>,
+    /// The brush in use before Smudge or Blur was picked, for the Brush button to go back to.
+    before_wet: Option<String>,
     status: String,
     start: Instant,
     ev_cursor: u64,
@@ -637,6 +639,7 @@ impl Paint {
             brush_pop: None,
             brush_tweaks: Default::default(),
             wet_carry: None,
+            before_wet: None,
             status: String::new(),
             start: Instant::now(),
             ev_cursor: 0,
