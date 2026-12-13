@@ -4,10 +4,6 @@ use super::*;
 fn every_built_in_brush_draws_a_preview_and_sits_in_a_group() {
     for b in kiln::builtins() {
         assert!(kiln::GROUPS.contains(&b.group.as_str()), "{} has an unknown group", b.name);
-        // Smudge and Blur carry no paint, so over the plain preview paper they draw nothing visible.
-        if b.on(crate::gfx::brush::settings::KILN, "wet_on") && b.num(crate::gfx::brush::settings::KILN, "wet_load") == 0.0 {
-            continue;
-        }
         let px = preview_pixels(b, [255, 255, 255]);
         assert!(px.px.chunks(4).any(|c| c[3] > 0), "{} drew nothing", b.name);
     }
@@ -87,4 +83,16 @@ fn leaning_the_pen_widens_the_tilt_pencil() {
         b.px.chunks(4).filter(|p| p[3] > 0).count()
     };
     assert!(painted(0.9) > painted(0.0) * 2, "a leaning pen should draw a much wider line");
+}
+
+#[test]
+fn smudge_and_blur_previews_show_the_smear_over_stripes() {
+    for name in ["Smudge", "Blur"] {
+        let b = kiln::builtins().iter().find(|b| b.name == name).unwrap();
+        let px = preview_pixels(b, [255, 255, 255]);
+        let plain = |x: usize, y: usize| px.get(x as i32, y as i32);
+        let stripes = (0..PREVIEW_H).map(|y| plain(2, y)).collect::<std::collections::HashSet<_>>();
+        assert!(stripes.len() >= 2, "{name}: two stripe colours at the edge");
+        assert!((0..PREVIEW_W).any(|x| (0..PREVIEW_H).any(|y| !stripes.contains(&plain(x, y)))), "{name}: the stroke changed the stripes");
+    }
 }

@@ -47,6 +47,15 @@ pub fn preview_pixels(brush: &Brush, colour: [u8; 3]) -> PixBuf {
         (x, y)
     };
     let pressure = |t: f32| (t * std::f32::consts::PI).sin().max(0.2);
+    // Smudge and Blur carry no paint, so their sample stroke drags across two stripes of colour.
+    if brush.on(crate::gfx::brush::settings::KILN, "wet_on") && brush.num(crate::gfx::brush::settings::KILN, "wet_load") == 0.0 {
+        for y in 0..PREVIEW_H {
+            for x in 0..PREVIEW_W {
+                let stripe = (y * 4 / PREVIEW_H) % 2 == 0;
+                b.put(x as i32, y as i32, if stripe { [236, 120, 70, 255] } else { [70, 130, 210, 255] });
+            }
+        }
+    }
     b.begin();
     let mut s = soft::Stroke::new(&brush, point(0.0), colour, colour, false, false, &soft::Group::new());
     s.dab(&mut b, point(0.0), pressure(0.0), None);

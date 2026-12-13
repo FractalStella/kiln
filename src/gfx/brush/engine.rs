@@ -705,6 +705,9 @@ fn softness(depth: f32, minor: f32, hardness: f32) -> f32 {
 }
 
 /// Lays the stamps into `buf`. Returns the pixels it may have changed, as (x0, y0, x1, y1) inclusive, or None.
+/// How close to its opacity a stroke's coverage must get at the middle of a stamp to count as covering.
+const NEARLY_COVERED: f32 = 0.02;
+
 pub fn paint<S: Store>(app: u8, b: &Brush, pics: &Pics, buf: &mut S, dabs: &[Dab]) -> Option<(usize, usize, usize, usize)> {
     let kiln = app == KILN;
     let round_tip = app != PC && b.pick(app, "tip_kind") == 1;
@@ -803,6 +806,9 @@ pub fn paint<S: Store>(app: u8, b: &Brush, pics: &Pics, buf: &mut S, dabs: &[Dab
                     // where it crosses itself but never past its opacity; full flow paints straight at it.
                     let flow = d.alpha.clamp(0.01, 1.0);
                     let na = if flow >= 0.999 { a.max(m * d.cap) } else { a + m * flow * (d.cap - a).max(0.0) };
+                    // Flow only approaches the opacity: close enough counts as there, or a few percent of the colour
+                    // below would always show (and Pigment mixing makes even a few percent visible).
+                    let na = if m >= 0.999 && d.cap - na < NEARLY_COVERED { d.cap.max(na) } else { na };
                     if na <= a {
                         continue;
                     }
