@@ -78,7 +78,15 @@ impl Paint {
             0 => {
                 bar(ui, b, "size", "Size", &size_tip, ("scale", GROUP_2), SIZE_RANGE);
                 if !eraser {
-                    bar(ui, b, "roundness", "Round", "100 % is a round tip; lower is a flat, calligraphy tip", ("nib", GROUP_2), 5.0..=100.0);
+                    bar(
+                        ui,
+                        b,
+                        "roundness",
+                        "Round",
+                        "100 % is a round tip; lower is a flat, calligraphy tip",
+                        ("nib", GROUP_2),
+                        5.0..=100.0,
+                    );
                     if flat {
                         bar(ui, b, "angle", "Angle", "The flat tip's angle", ("rotate", GROUP_2), -90.0..=90.0);
                     }
@@ -113,10 +121,8 @@ impl Paint {
     /// Colour mixing and the wet brush's settings.
     fn paint_tab(ui: &mut egui::Ui, b: &mut Vals) {
         let mut mix = b.pick("mixing");
-        let items = [
-            (0, "Digital", "Colours mix like light on a screen"),
-            (1, "Pigment", "Colours mix like paint: yellow over blue gives green"),
-        ];
+        let items =
+            [(0, "Digital", "Colours mix like light on a screen"), (1, "Pigment", "Colours mix like paint: yellow over blue gives green")];
         if theme::segmented(ui, &mut mix, &items) {
             b.set("mixing", mix as f32);
         }
@@ -151,10 +157,10 @@ impl Paint {
                 0.0..=100.0,
             );
             ui.horizontal_wrapped(|ui| {
-            flag(ui, b, "wet_clean", "Clean brush", "Every stroke starts with fresh paint; off keeps what the last stroke carried");
+                flag(ui, b, "wet_clean", "Clean brush", "Every stroke starts with fresh paint; off keeps what the last stroke carried");
                 flag(ui, b, "wet_all", "Sample all layers", "Picks up colour from every visible layer, not only this one");
                 flag(ui, b, "wet_dry", "Dry brush", "As the paint runs low the stroke breaks up on the grain and gets thinner");
-        });
+            });
         }
     }
 
