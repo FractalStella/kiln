@@ -191,29 +191,76 @@ const TILT_PRESETS: [TiltPreset; 3] = [
 /// Painting brushes outside the Paint group that mix like paint (card 166); pencils, inks and markers stay Digital.
 const PIGMENT: [&str; 2] = ["Airbrush", "Tilt shader"];
 
-/// Wet brushes (QA-0165): name, note, settings of the wet model, and the round brush they start from. Smudge and
-/// Blur carry no paint of their own; Wet round carries its colour and drags what it passes over.
+/// Wet brushes (QA-0165) and the realistic paint brushes (QA-0146): name, group, note, settings of the wet model, and
+/// the round brush they start from. Smudge and Blur carry no paint of their own; Wet round carries its colour and
+/// drags what it passes over. Paint-group entries mix like pigment by default (QA-0166).
 struct Wet {
     name: &'static str,
+    group: &'static str,
     note: &'static str,
     soft: Soft,
     set: &'static [(&'static str, f32)],
 }
-const WET: [Wet; 3] = [
+const WET: [Wet; 9] = [
     Wet {
         name: "Wet round",
+        group: "Wet",
         note: "Carries its colour and drags what it passes over; runs out of paint",
         soft: Soft { size: 24.0, hardness: 0.7, flow: 0.6, spacing: 0.06, steady: 0.2, ..ROUND },
         set: &[("wet_on", 1.0), ("wet_load", 80.0), ("wet_drag", 60.0), ("mixing", 1.0)],
     },
     Wet {
+        name: "Oil brush",
+        group: "Paint",
+        note: "Thick, flat bristles: the paint drags and blends into what is wet under it",
+        soft: Soft { size: 32.0, hardness: 0.75, flow: 0.5, roundness: 0.5, angle: 35.0, steady: 0.25, pressure_flow: true, ..ROUND },
+        set: &[("wet_on", 1.0), ("wet_load", 90.0), ("wet_drag", 50.0), ("wet_dilution", 10.0), ("mixing", 1.0)],
+    },
+    Wet {
+        name: "Acrylic brush",
+        group: "Paint",
+        note: "Flat, quick-drying paint: opaque strokes that barely blend",
+        soft: Soft { size: 26.0, hardness: 0.85, flow: 0.8, roundness: 0.6, angle: 40.0, steady: 0.2, ..ROUND },
+        set: &[("wet_on", 1.0), ("wet_load", 100.0), ("wet_drag", 15.0), ("mixing", 1.0)],
+    },
+    Wet {
+        name: "Gouache",
+        group: "Paint",
+        note: "Opaque matte paint: each stroke covers what is under it and does not drag",
+        soft: Soft { size: 22.0, hardness: 0.9, flow: 0.9, steady: 0.25, pressure_flow: true, ..ROUND },
+        set: &[],
+    },
+    Wet {
+        name: "Watercolour",
+        group: "Wet",
+        note: "Thin, see-through wash that spreads and mixes into the paper around it",
+        soft: Soft { size: 40.0, hardness: 0.25, opacity: 0.6, flow: 0.35, spacing: 0.05, steady: 0.15, pressure_flow: true, ..ROUND },
+        set: &[("wet_on", 1.0), ("wet_load", 70.0), ("wet_drag", 70.0), ("wet_dilution", 60.0), ("mixing", 1.0)],
+    },
+    Wet {
+        name: "Blender",
+        group: "Wet",
+        note: "Soft, empty brush that blends the paint on the canvas, like a blending brush in real oils",
+        soft: Soft { size: 30.0, hardness: 0.4, opacity: 0.6, flow: 0.5, steady: 0.1, pressure_size: false, ..ROUND },
+        set: &[("wet_on", 1.0), ("wet_load", 0.0), ("wet_drag", 70.0), ("wet_blur", 30.0), ("mixing", 1.0)],
+    },
+    Wet {
+        name: "Palette knife",
+        group: "Wet",
+        note: "A flat blade that lays a slab of paint and drags it in one wide stroke",
+        soft: Soft { size: 36.0, hardness: 1.0, roundness: 0.12, angle: 0.0, spacing: 0.04, steady: 0.3, pressure_size: false, ..ROUND },
+        set: &[("wet_on", 1.0), ("wet_load", 100.0), ("wet_drag", 80.0), ("mixing", 1.0)],
+    },
+    Wet {
         name: "Smudge",
+        group: "Wet",
         note: "Drags colour along the stroke, like a finger in wet paint",
         soft: Soft { size: 24.0, hardness: 0.3, opacity: 0.5, flow: 0.6, spacing: 0.06, steady: 0.1, pressure_size: false, ..ROUND },
         set: &[("wet_on", 1.0), ("wet_load", 0.0), ("wet_drag", 65.0)],
     },
     Wet {
         name: "Blur",
+        group: "Wet",
         note: "Softens what the brush passes over",
         soft: Soft { size: 24.0, hardness: 0.3, opacity: 0.6, flow: 0.6, spacing: 0.06, steady: 0.1, pressure_size: false, ..ROUND },
         set: &[("wet_on", 1.0), ("wet_load", 0.0), ("wet_drag", 0.0), ("wet_blur", 100.0)],
@@ -259,7 +306,7 @@ pub fn builtins() -> &'static [Brush] {
             for &(id, v) in w.set {
                 b.vals.set(id, v);
             }
-            b.group = "Wet".into();
+            b.group = w.group.into();
             b.note = w.note.into();
             b
         });
