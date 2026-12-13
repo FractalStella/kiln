@@ -173,3 +173,7 @@ impl Wet {
         Out { colour: c.colour, cover: cover.clamp(0.0, 1.0), dry }
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/gfx/brush/wet/tests.rs"]
+mod tests;
