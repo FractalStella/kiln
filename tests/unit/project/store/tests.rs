@@ -48,7 +48,16 @@ fn a_damaged_tail_of_our_own_pack_is_cut_off() {
     f.set_len(keep).unwrap();
     f.set_len(len).unwrap();
     drop(f);
-    let s = Store::open(&d).unwrap();
+    let mut s = Store::open(&d).unwrap();
+    // A child process another test is starting can hold a copy of the first store's lock until it runs its
+    // program; the pack is then left for a later open to cut, so a few opens are allowed.
+    for _ in 0..50 {
+        if std::fs::metadata(&pack).unwrap().len() == keep {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        s = Store::open(&d).unwrap();
+    }
     assert!(s.has(&h1));
     assert!(!s.has(&h2));
     assert_eq!(std::fs::metadata(&pack).unwrap().len(), keep);
