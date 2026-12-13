@@ -184,15 +184,33 @@ enum Drag {
 
 #[derive(Clone, Copy, PartialEq)]
 enum ResizeMode {
+    Smooth,
     Scale,
     Crop,
 }
 enum Dialog {
     New(Box<new_texture::Form>),
-    Resize { w: i32, h: i32, mode: ResizeMode },
-    Rename { id: u32, name: String },
-    Delete { id: u32 },
-    Import { name: String, img: Img, into: bool, w: i32, h: i32 },
+    /// `anchor` is the 3x3 cell the picture keeps when cropping: (0, 0) top-left, (1, 1) centre.
+    Resize {
+        w: i32,
+        h: i32,
+        mode: ResizeMode,
+        anchor: (i32, i32),
+    },
+    Rename {
+        id: u32,
+        name: String,
+    },
+    Delete {
+        id: u32,
+    },
+    Import {
+        name: String,
+        img: Img,
+        into: bool,
+        w: i32,
+        h: i32,
+    },
 }
 
 #[derive(Serialize, Deserialize)]

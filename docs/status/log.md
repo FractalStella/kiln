@@ -1,3 +1,4 @@
 2026-12-13 QA-0163/0158/0156 Paint: free transform box with handles (Ctrl+T), imported layers open it; shortcut recorder tested for Ctrl/Alt/Shift, cause of 0156 not found
 - 2026-12-13 Paint gap review fixes 1 to 6 (release, branch claude/project-thread-aqrmwi): compiled, not run.
 - 2026-12-13 Paint gap review fix 7 (duplicate controls removed, as Fractal picked): compiled, not run.
+2026-12-13 Paint gap items 8-13 and 16: percent sliders (opacity, density), Text size bar slider, layer rename by double-click, brush row accent bar, fading status and composite readout, per-tool cursors, Docks glyphs (paint added, layers2 to layers), Resize smooth/nearest/crop with 3x3 anchor [compile only]
