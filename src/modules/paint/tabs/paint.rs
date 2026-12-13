@@ -39,6 +39,7 @@ mod input;
 pub mod lasso;
 mod layer_panel;
 mod layers;
+mod navigator;
 pub(crate) mod new_texture;
 mod ops;
 mod pressure_panel;
@@ -299,6 +300,12 @@ pub struct Paint {
     pen_at: Option<(Pos2, std::time::Instant)>,
     /// The pointer is over the canvas, so the Back button (pen, mouse, Alt+Left) undoes instead of leaving Paint.
     back_undoes: bool,
+    /// The Navigator card (QA-0173) is shown over the canvas.
+    navigator: bool,
+    /// The Navigator's picture, kept while the canvas does not change: (doc id, revision, texture).
+    nav_tex: Option<(u32, u32, egui::TextureHandle)>,
+    /// Which colours go with the brush hue in the Colour dock: 0 pair, 1 near, 2 triad, 3 split.
+    harmony: usize,
     recent: Vec<[u8; 3]>,
     palette: Vec<[u8; 3]>,
     hex1: String,
@@ -644,6 +651,9 @@ impl Paint {
             pen_seen: false,
             pen_at: None,
             back_undoes: false,
+            navigator: false,
+            nav_tex: None,
+            harmony: 0,
             recent: vec![],
             palette: s.palette,
             hex1: ops::rgb2hex(s.c1),
@@ -1769,6 +1779,7 @@ impl Tab for Paint {
         }
         self.references_ui(&ctx);
         self.float_card(&ctx, cx, &mut doc);
+        self.navigator_card(&ctx, cx, &doc);
         self.xform_bar(&ctx, &mut doc);
         self.sel_bar(&ctx, &mut doc);
         self.brush_popup(&ctx);

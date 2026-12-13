@@ -96,6 +96,17 @@ impl Paint {
                     flip = Some(n);
                 }
             }
+            if crate::theme::icon_text_button(
+                ui,
+                "fit",
+                "Navigator",
+                self.navigator,
+                "The whole picture with the visible part outlined: drag to pan, zoom, fit",
+            )
+            .clicked()
+            {
+                self.navigator = !self.navigator;
+            }
             ui.separator();
             if crate::theme::btn(ui, "Show all docks").clicked() {
                 (self.props_open, self.colour_open, self.brushes_open, self.layers_open) = (true, true, true, true);
@@ -126,19 +137,12 @@ impl Paint {
             self.docks_seen = Some(now);
         }
     }
-    /// The swatches' popover: the same wheel, swatches and hex field as the Colour dock, so one picker looks the same
-    /// everywhere, then the recent colours.
+    /// The swatches' popover: the same picker as the Colour dock (wheel, sliders, harmony, recent colours), so one picker
+    /// looks the same everywhere.
     pub(super) fn colour_popover(&mut self, ui: &mut egui::Ui) {
         ui.set_min_width(230.0);
         ui.set_max_width(230.0);
         self.colour_panel(ui);
-        if !self.recent.is_empty() {
-            crate::theme::section(ui, "Recent");
-            let (p, _) = Self::swatches(ui, &self.recent.clone(), false, true, 16.0);
-            if let Some((m, c)) = p {
-                self.set_color(m, c);
-            }
-        }
         ui.label(egui::RichText::new("The palette is in the bar under the canvas").small().color(crate::theme::TEXT_MUTED));
     }
     pub(super) fn new_dialog(&mut self, cx: &TabCtx) {
