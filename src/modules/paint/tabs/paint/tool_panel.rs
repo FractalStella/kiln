@@ -101,25 +101,6 @@ impl Paint {
         {
             self.xform_buttons(ui, d);
         }
-        if matches!(t, Tool::Select | Tool::Lasso | Tool::Wand)
-            && self.xform.is_none()
-            && let Some(d) = doc.as_mut()
-        {
-            field(ui, "Turn", |ui| {
-                ui.add(crate::theme::drag_value(&mut self.turn).range(-180.0..=180.0).suffix("°"));
-            });
-            field(ui, "Wide", |ui| {
-                ui.add(crate::theme::drag_value(&mut self.grow[0]).range(-800.0..=800.0).suffix("%"));
-            });
-            field(ui, "Tall", |ui| {
-                ui.add(crate::theme::drag_value(&mut self.grow[1]).range(-800.0..=800.0).suffix("%"));
-            });
-            let changed = self.turn != 0.0 || self.grow != [100.0, 100.0];
-            let apply = ui.add_enabled(changed && self.sel.is_some(), egui::Button::new("Transform"));
-            if apply.on_disabled_hover_text("Select something, then change a number").clicked() {
-                self.transform_selection(d);
-            }
-        }
         // Only the tools that paint get the mirror, wrap and pen force rows (fix 6 of the Paint gap review).
         let picks = matches!(t, Tool::Pick | Tool::Move | Tool::Select | Tool::Lasso | Tool::Wand);
         let draws = !picks && !matches!(t, Tool::Text | Tool::Fill | Tool::Gradient | Tool::Smudge | Tool::Blur);

@@ -298,8 +298,6 @@ pub struct Paint {
     outline: Vec<(f32, f32)>,
     words: String,
     word_size: f32,
-    turn: f32,
-    grow: [f32; 2],
     clip: Option<Img>,
     mouse: Option<(i32, i32)>,
     rng: u32,
@@ -619,8 +617,6 @@ impl Paint {
             outline: vec![],
             words: String::new(),
             word_size: 24.0,
-            turn: 0.0,
-            grow: [100.0, 100.0],
             clip: None,
             mouse: None,
             rng: 0x9e3779b9,
@@ -1289,31 +1285,6 @@ impl Paint {
         // Tools that move or pick the selection itself are not held inside it.
         if matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Text | Tool::Move | Tool::Wand) { None } else { self.active_shape() }
     }
-    fn transform_selection(&mut self, doc: &mut Doc) {
-        if self.refuse_folder(doc) {
-            return;
-        }
-        let Some(area) = self.sel else {
-            self.status = "Select something first".into();
-            return;
-        };
-        let shape = self.active_shape();
-        let lifted = lasso::crop(&doc.buf, area, shape.as_ref());
-        let made = lasso::transform(&lifted, self.turn, self.grow[0] / 100.0, self.grow[1] / 100.0, true);
-        let (x, y) = (area.x + (area.w - made.w) / 2, area.y + (area.h - made.h) / 2);
-        doc.buf.guard = None;
-        doc.buf.begin();
-        lasso::clear(&mut doc.buf, area, shape.as_ref());
-        lasso::stamp(&mut doc.buf, &made, x, y);
-        if doc.buf.end() {
-            doc.stack.wrote();
-            Self::mark_changed(doc);
-        }
-        self.shape = None;
-        self.sel = Some(Rect::new(x, y, made.w, made.h).clip(doc.buf.w, doc.buf.h)).filter(|r| !r.is_empty());
-        self.turn = 0.0;
-        self.grow = [100.0, 100.0];
-    }
     fn copy_sel(&mut self, doc: &Doc) {
         match self.sel {
             Some(s) => {
@@ -1533,11 +1504,6 @@ impl Tab for Paint {
                                 }
                                 // The dock's own menu, as painting apps give each palette: its settings and Hide. Moving stays on the arrows.
                                 crate::theme::icon_menu(ui, "menu", &format!("{name} dock: settings and hide"), |ui| {
-                                    if k == 0 {
-                                        ui.label(egui::RichText::new("Wheel shape").color(crate::theme::TEXT_SECONDARY));
-                                        self.wheel_shape(ui);
-                                        ui.separator();
-                                    }
                                     let tip = "Show it again from the Docks menu";
                                     if crate::theme::icon_text_button(ui, "eye", &format!("Hide {name}"), false, tip).clicked() {
                                         hidden = Some(k);

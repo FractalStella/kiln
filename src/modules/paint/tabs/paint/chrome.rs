@@ -200,29 +200,15 @@ impl Paint {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(GALLERY_GAP, GALLERY_GAP);
                 let cs = GALLERY_CARD;
-                for (k, (g, l, tip)) in [
-                    ("plus", "New", "A blank canvas"),
-                    ("import", "Import", "A picture as a new canvas or into this one. Dropping an image on the window works too"),
-                ]
-                .into_iter()
-                .enumerate()
+                for (g, l, tip) in
+                    [("import", "Import", "A picture as a new canvas or into this one. Dropping an image on the window works too")]
                 {
                     let (r, resp) = ui.allocate_exact_size(cs, Sense::click());
                     let p = ui.painter();
                     let hot = resp.hovered();
                     p.rect_filled(r, 8.0, if hot { crate::theme::SURFACE_RAISED } else { crate::theme::BACKGROUND });
-                    p.rect_stroke(
-                        r,
-                        8.0,
-                        EStroke::new(1.0, if k == 0 { crate::theme::a(crate::theme::ACCENT, 140) } else { crate::theme::BORDER }),
-                        egui::StrokeKind::Inside,
-                    );
-                    crate::theme::glyph(
-                        p,
-                        g,
-                        r.center() - vec2(0.0, 12.0),
-                        if k == 0 { crate::theme::ACCENT } else { crate::theme::TEXT_SECONDARY },
-                    );
+                    p.rect_stroke(r, 8.0, EStroke::new(1.0, crate::theme::BORDER), egui::StrokeKind::Inside);
+                    crate::theme::glyph(p, g, r.center() - vec2(0.0, 12.0), crate::theme::TEXT_SECONDARY);
                     p.text(
                         r.center() + vec2(0.0, 14.0),
                         egui::Align2::CENTER_CENTER,
@@ -231,7 +217,7 @@ impl Paint {
                         crate::theme::TEXT,
                     );
                     if resp.on_hover_text(tip).clicked() {
-                        act = Some((if k == 0 { "new" } else { "import" }, 0));
+                        act = Some(("import", 0));
                     }
                 }
                 for (id, name, w, h) in &list {
@@ -388,18 +374,6 @@ impl Paint {
                 let g = id.and_then(|i| self.anims.get(&i)).and_then(|a| a.graph_json());
                 let mut act: Option<&'static str> = None;
                 crate::theme::more_menu(ui, "More", |ui| {
-                    if crate::theme::btn(ui, "New canvas…").clicked() {
-                        act = Some("new");
-                        ui.close();
-                    }
-                    if ui
-                        .button("Import…")
-                        .on_hover_text("An image as a new canvas or into this one. Dropping an image on the window works too")
-                        .clicked()
-                    {
-                        act = Some("import");
-                        ui.close();
-                    }
                     ui.separator();
                     if crate::theme::btn(ui, "Keyboard shortcuts").on_hover_text("See and change the keys of every Paint action").clicked()
                     {
@@ -459,7 +433,6 @@ impl Paint {
                     }
                 });
                 match (act, id) {
-                    (Some("new"), _) => self.new_dialog(cx),
                     (Some("import"), _) => {
                         crate::ui::files::pick("paint_img", || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS))
                     }

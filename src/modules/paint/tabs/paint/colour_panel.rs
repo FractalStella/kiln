@@ -80,7 +80,7 @@ impl Paint {
         ui.add_space(4.0);
     }
 
-    /// The colour wheel's inner shape, in the Colour dock and in its dock menu (QA-0125).
+    /// The colour wheel's inner shape, in the Colour dock (QA-0125).
     pub(super) fn wheel_shape(&mut self, ui: &mut egui::Ui) {
         let mut shape = self.wheel;
         crate::theme::segmented(
