@@ -311,15 +311,15 @@ impl Paint {
                 crate::theme::card().outer_margin(egui::Margin::ZERO).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         use crate::theme::{GROUP_2, GROUP_4, GROUP_5};
-                        if crate::theme::btn_icon(ui, "check", GROUP_4, "Apply").on_hover_text("Keep the transform (Enter)").clicked() {
+                        if crate::theme::btn_icon(ui, "check", GROUP_4, "Apply transform").on_hover_text("Keep the transform (Enter)").clicked() {
                             self.xform_commit(d);
-                        } else if crate::theme::btn_icon(ui, "undo", GROUP_2, "Cancel").on_hover_text("Put the layer back (Esc)").clicked() {
+                        } else if crate::theme::btn_icon(ui, "undo", GROUP_2, "Cancel transform").on_hover_text("Put the layer back (Esc)").clicked() {
                             self.xform_cancel(d);
-                        } else if crate::theme::btn_icon(ui, "mirror", GROUP_5, "Flip H").on_hover_text("Mirror the piece left to right").clicked() {
+                        } else if crate::theme::btn_icon(ui, "mirror", GROUP_5, "Flip horizontally").on_hover_text("Mirror the piece left to right").clicked() {
                             if let Some(x) = self.xform.as_mut() {
                                 x.flip(true);
                             }
-                        } else if crate::theme::btn_icon(ui, "mirror", GROUP_5, "Flip V").on_hover_text("Mirror the piece top to bottom").clicked() {
+                        } else if crate::theme::btn_icon(ui, "rotate", GROUP_5, "Flip vertically").on_hover_text("Mirror the piece top to bottom").clicked() {
                             if let Some(x) = self.xform.as_mut() {
                                 x.flip(false);
                             }
@@ -328,21 +328,6 @@ impl Paint {
                 });
             });
         self.xform_paint(d);
-    }
-
-    /// Apply and Cancel while the box is up, in Tool properties.
-    pub(super) fn xform_buttons(&mut self, ui: &mut egui::Ui, doc: &mut Doc) {
-        if self.xform.is_none() {
-            return;
-        }
-        ui.horizontal_wrapped(|ui| {
-            if crate::theme::btn(ui, "Apply transform").on_hover_text("Keep the transform (Enter)").clicked() {
-                self.xform_commit(doc);
-            }
-            if crate::theme::btn(ui, "Cancel transform").on_hover_text("Put the layer back (Esc). Undo does the same").clicked() {
-                self.xform_cancel(doc);
-            }
-        });
     }
 }
 

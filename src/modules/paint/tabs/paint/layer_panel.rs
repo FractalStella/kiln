@@ -351,7 +351,7 @@ impl Paint {
             {
                 act = Some(5);
             }
-            if d.stack.removed.is_some() && crate::theme::icon_btn(ui, "undo", "Bring back the last removed layer").clicked() {
+            if !d.stack.removed.is_empty() && crate::theme::icon_btn(ui, "undo", "Bring back the last removed layer").clicked() {
                 act = Some(6);
             }
             ui.separator();

@@ -284,7 +284,25 @@ fn merging_keeps_clipped_paint_inside_its_base_and_brings_every_layer_back() {
     assert_eq!(s.list.len(), 1);
     assert_eq!(s.flat(&base), seen, "merged looks the same as the clipped stack");
     assert_eq!(base.get(3, 3)[3], 0);
-    assert_eq!(s.removed.as_ref().map(|r| r.len()), Some(2), "Bring back keeps both layers");
+    assert_eq!(s.removed.last().map(|r| r.len()), Some(2), "Bring back keeps both layers");
     s.restore(&mut base);
     assert_eq!(s.list.len(), 3);
+}
+#[test]
+fn two_merges_undo_one_after_the_other() {
+    let mut b = live();
+    let mut s = Stack::default();
+    for x in [0, 1] {
+        s.add(&mut b, None, None);
+        b.begin();
+        b.put(x, 0, [9, 9, 9, 255]);
+        assert!(b.end());
+        s.wrote();
+        s.merge_down(&mut b);
+    }
+    assert_eq!(s.list.len(), 1);
+    assert!(s.undo(&mut b));
+    assert_eq!(s.list.len(), 2);
+    assert!(s.undo(&mut b) && s.undo(&mut b));
+    assert_eq!(s.list.len(), 3, "the first merge's layer comes back too");
 }
