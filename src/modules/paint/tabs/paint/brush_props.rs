@@ -3,7 +3,7 @@
 
 use super::Paint;
 use crate::gfx::brush::settings::{APPS, Vals, paint_app_index};
-use crate::theme::{self, BarSlider, GROUP_2, GROUP_5, GROUP_6, GROUP_7};
+use crate::theme::{self, BarSlider, GROUP_2, GROUP_4, GROUP_5, GROUP_6, GROUP_7};
 use eframe::egui;
 
 /// The header's sample stroke is drawn this much taller than the list's rows.
@@ -72,6 +72,16 @@ impl Paint {
             bar(ui, b, "flow", "Flow", "How fast colour builds up", ("fog", GROUP_5), 1.0..=100.0);
             bar(ui, b, "stabilize", "Steady", "Smooths out a shaky hand", ("curve", GROUP_5), 0.0..=95.0);
         }
+        if !eraser && theme_band(ui, id.with("paint"), "Colour mixing", "paint", GROUP_4) {
+            let mut mix = b.pick("mixing");
+            let items = [
+                (0, "Digital", "Colours mix like light on a screen"),
+                (1, "Pigment", "Colours mix like paint: yellow over blue gives green"),
+            ];
+            if theme::segmented(ui, &mut mix, &items) {
+                b.set("mixing", mix as f32);
+            }
+        }
         if theme_band(ui, id.with("pressure"), "Pen pressure", "pencil", GROUP_6) {
             if eraser {
                 super::pressure_panel::rows_for(ui, b, &["size_dyn", "opacity_dyn"]);
@@ -107,7 +117,8 @@ impl Paint {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let open = self.brush_pop.is_some();
                 let tip = "Every setting Paint uses, by category, in a small window (Open in Brushes there for the rest)";
-                if theme::icon_text_button(ui, "gear", "", open, tip).clicked() {
+                let mut shown = open;
+                if theme::icon_toggle(ui, &mut shown, "gear", tip).clicked() {
                     self.brush_pop = if open { None } else { Some("Brush") };
                 }
                 if changed {

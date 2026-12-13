@@ -56,7 +56,7 @@ impl Paint {
                 ui.close();
             }
             if crate::theme::menu_item(ui, &actions::menu_label(&actions::TRANSFORM))
-                .on_hover_text("Select this layer's drawing and open Turn, Wide, Tall")
+                .on_hover_text("Put handles on the selection (or this layer's drawing) to move, resize and turn it")
                 .clicked()
             {
                 self.start_transform(d);
