@@ -3203,7 +3203,7 @@ fn e2e_scene_view_keeps_up_while_flying_around_a_3d_scene() {
     // A machine that renders slower than the display (GitHub's software GPU draws this scene at 56 fps) can only
     // show what the engine draws: the view must keep up with the engine, up to 60.
     let engine_fps = h.state().eng.xf.stats_val["fps"].as_f64().unwrap_or(0.0) as f32;
-    let want_fps = if engine_fps > 0.0 { (engine_fps * 0.9).min(60.0) } else { 60.0 };
+    let want_fps = if engine_fps > 0.0 { (engine_fps * 0.9).clamp(30.0, 60.0) } else { 60.0 };
     println!(
         "VIEWGEOM frame={:?} rects={:?} pane_want={:?} sent={:?}",
         h.state().eng.frame_size,
