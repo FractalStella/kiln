@@ -292,6 +292,8 @@ pub struct Paint {
     shape: Option<lasso::Shape>,
     /// The lifted selection that stays floating between drags (see float.rs).
     float: Option<Float>,
+    /// The free transform box that is up, if any (transform.rs).
+    xform: Option<transform::Xform>,
     outline: Vec<(f32, f32)>,
     words: String,
     word_size: f32,
@@ -601,6 +603,7 @@ impl Paint {
             sel: None,
             shape: None,
             float: None,
+            xform: None,
             outline: vec![],
             words: String::new(),
             word_size: 24.0,
@@ -819,6 +822,12 @@ impl Paint {
         let v = self.turn(p - o - self.half_page(), -self.rot) + self.half_page();
         let x = v.x / self.zoom;
         (self.flip_w.map_or(x, |w| w - x), v.y / self.zoom)
+    }
+    /// Where a canvas point is on screen: the other way round from `to_texel_f`.
+    fn to_screen(&self, x: f32, y: f32) -> Pos2 {
+        let o = self.canvas_rect.min + self.pan + self.board_offset();
+        let v = vec2(self.flip_w.map_or(x, |w| w - x) * self.zoom, y * self.zoom) - self.half_page();
+        o + self.half_page() + self.turn(v, self.rot)
     }
     /// Half the canvas on screen: the point the view turns about.
     fn half_page(&self) -> egui::Vec2 {
@@ -1171,11 +1180,17 @@ impl Paint {
     }
 
     fn undo(&mut self, doc: &mut Doc) {
+        if self.xform.is_some() {
+            return self.xform_cancel(doc);
+        }
         if doc.stack.undo(&mut doc.buf) {
             self.after_history(doc);
         }
     }
     fn redo(&mut self, doc: &mut Doc) {
+        if self.xform.is_some() {
+            return;
+        }
         if doc.stack.redo(&mut doc.buf) {
             self.after_history(doc);
         }
@@ -1412,6 +1427,7 @@ impl Tab for Paint {
         self.board_pick(ui);
         let mut doc = self.sync(cx);
         self.place_on_board(cx);
+        self.xform_check(doc.as_mut());
         self.run_queued(doc.as_mut());
         self.thumbs(&ctx, cx);
         if let Some(p) = crate::ui::files::take("paint_img") {

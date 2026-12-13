@@ -1,0 +1,81 @@
+use super::*;
+
+fn xf(w: i32, h: i32, c: (f32, f32)) -> Xform {
+    Xform {
+        doc: 1,
+        layer: 0,
+        tool: Tool::Select,
+        area: None,
+        shape: None,
+        src: Img::new(w, h),
+        c,
+        scale: (1.0, 1.0),
+        deg: 0.0,
+        held: None,
+        dirty: false,
+        bounds: Rect::new(0, 0, 0, 0),
+    }
+}
+
+fn held(x: &Xform, grab: Grab, at: (f32, f32)) -> Held {
+    Held { grab, c: x.c, scale: x.scale, deg: x.deg, at }
+}
+
+fn near(a: (f32, f32), b: (f32, f32)) -> bool {
+    (a.0 - b.0).abs() < 0.01 && (a.1 - b.1).abs() < 0.01
+}
+
+#[test]
+fn the_box_starts_on_the_piece_and_its_handles_sit_on_its_sides() {
+    let x = xf(20, 10, (50.0, 40.0));
+    assert!(near(x.handle((-1, -1)), (40.0, 35.0)));
+    assert!(near(x.handle((1, 1)), (60.0, 45.0)));
+    assert!(near(x.handle((0, -1)), (50.0, 35.0)));
+}
+
+#[test]
+fn dragging_the_inside_moves_the_box() {
+    let mut x = xf(20, 10, (50.0, 40.0));
+    let h = held(&x, Grab::Move, (50.0, 40.0));
+    x.drag(&h, (58.0, 33.0), false, false);
+    assert!(near(x.c, (58.0, 33.0)) && x.dirty);
+}
+
+#[test]
+fn a_corner_resizes_from_the_opposite_corner_and_alt_from_the_middle() {
+    let mut x = xf(20, 10, (50.0, 40.0));
+    let h = held(&x, Grab::Scale(1, 1), (60.0, 45.0));
+    x.drag(&h, (80.0, 55.0), false, false);
+    assert!(near(x.scale, (2.0, 2.0)), "{:?}", x.scale);
+    assert!(near(x.handle((-1, -1)), (40.0, 35.0)), "the opposite corner stays");
+    let mut y = xf(20, 10, (50.0, 40.0));
+    y.drag(&held(&y, Grab::Scale(1, 1), (60.0, 45.0)), (70.0, 50.0), true, false);
+    assert!(near(y.c, (50.0, 40.0)) && near(y.scale, (2.0, 2.0)), "Alt grows about the middle");
+}
+
+#[test]
+fn an_edge_changes_one_side_only_and_shift_keeps_the_shape_on_a_corner() {
+    let mut x = xf(20, 10, (50.0, 40.0));
+    x.drag(&held(&x, Grab::Scale(1, 0), (60.0, 40.0)), (70.0, 90.0), false, false);
+    assert!(near(x.scale, (1.5, 1.0)), "{:?}", x.scale);
+    let mut y = xf(20, 10, (50.0, 40.0));
+    y.drag(&held(&y, Grab::Scale(1, 1), (60.0, 45.0)), (80.0, 47.0), false, true);
+    assert!((y.scale.0 - y.scale.1).abs() < 0.001, "{:?}", y.scale);
+}
+
+#[test]
+fn turning_follows_the_pointer_around_the_middle_and_shift_snaps() {
+    let mut x = xf(20, 10, (50.0, 40.0));
+    x.drag(&held(&x, Grab::Turn, (70.0, 40.0)), (50.0, 60.0), false, false);
+    assert!((x.deg - 90.0).abs() < 0.01, "{}", x.deg);
+    x.drag(&held(&x, Grab::Turn, (70.0, 40.0)), (69.0, 46.0), false, true);
+    assert_eq!(x.deg % 15.0, 0.0);
+}
+
+#[test]
+fn a_turned_box_keeps_its_handles_on_its_corners() {
+    let mut x = xf(20, 10, (0.0, 0.0));
+    x.deg = 90.0;
+    assert!(near(x.handle((1, 0)), (0.0, 10.0)), "{:?}", x.handle((1, 0)));
+    assert!(near(x.local((0.0, 10.0)), (10.0, 0.0)));
+}

@@ -90,6 +90,7 @@ impl Paint {
         if matches!(t, Tool::Select | Tool::Lasso | Tool::Wand)
             && let Some(d) = doc.as_mut()
         {
+            self.xform_buttons(ui, d);
             field(ui, "Turn", |ui| {
                 ui.add(crate::theme::drag_value(&mut self.turn).range(-180.0..=180.0).suffix("°"));
             });

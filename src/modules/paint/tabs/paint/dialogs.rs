@@ -173,15 +173,9 @@ impl Paint {
                             let out = if (w, h) == (img.w, img.h) { img.clone() } else { ops::resize_nearest(&img, w, h) };
                             match (into, doc.as_mut()) {
                                 (true, Some(d)) => {
-                                    if (w, h) == (d.buf.w, d.buf.h) {
-                                        d.stack.add(&mut d.buf, Some(out.d), Some(name.trim().to_string()));
-                                    } else {
-                                        d.buf.replace_all(w, h, out.d);
-                                        d.stack.wrote();
-                                        d.stack.same_size(w, h);
-                                    }
-                                    self.sel = None;
-                                    self.fit_pending = true;
+                                    // A new layer with the picture in the transform box, to place and size (QA-0158).
+                                    d.stack.add(&mut d.buf, None, Some(name.trim().to_string()));
+                                    self.place_import(d, out);
                                     Self::mark_changed(d);
                                 }
                                 _ => {
