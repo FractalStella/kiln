@@ -65,3 +65,23 @@ fn ctrl_t_runs_the_action_that_has_it_and_not_the_one_on_plain_t() {
     });
     assert!(!a && b);
 }
+
+#[test]
+fn the_tick_boxes_add_modifiers_to_the_key() {
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+    let tab = "shortcuts_tick_test";
+    let mut w = ShortcutsWindow { open: true, ..Default::default() };
+    let mut h = Harness::builder().with_size(egui::vec2(900.0, 500.0)).build_ui(move |ui| {
+        w.show(ui.ctx(), "Test shortcuts", tab, &[TILE]);
+    });
+    h.run_steps(3);
+    h.get_by_label("Shift").click();
+    h.run_steps(3);
+    h.get_by_label("Ctrl").click();
+    h.run_steps(3);
+    let k = keymap::keys(tab, &TILE).unwrap();
+    assert_eq!(k.logical_key, Key::T);
+    assert!(k.modifiers.shift && k.modifiers.command && !k.modifiers.alt, "{k:?}");
+    keymap::reset_tab(tab);
+}
