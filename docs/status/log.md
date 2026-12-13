@@ -1,2 +1,3 @@
 2026-12-13 QA-0163/0158/0156 Paint: free transform box with handles (Ctrl+T), imported layers open it; shortcut recorder tested for Ctrl/Alt/Shift, cause of 0156 not found
+2026-12-13 Paint gap items 8-13 and 16: percent sliders (opacity, density), Text size bar slider, layer rename by double-click, brush row accent bar, fading status and composite readout, per-tool cursors, Docks glyphs (paint added, layers2 to layers), Resize smooth/nearest/crop with 3x3 anchor [compile only]
 2026-12-13 QA-0146 Paint: realistic presets Oil brush, Acrylic brush, Gouache (Paint group), Watercolour, Blender, Palette knife (Wet group) in gfx/brush/kiln.rs WET table; paint-carrying ones mix as Pigment; compiled, mixing test extended, not on screen

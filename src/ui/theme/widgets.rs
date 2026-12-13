@@ -165,6 +165,24 @@ pub fn slider<'a, N: egui::emath::Numeric>(v: &'a mut N, range: std::ops::RangeI
     egui::Slider::new(v, range).custom_parser(parse_number)
 }
 
+/// A slider over a 0 to 1 value that shows and types percentages (0.35 reads 35 %). True when it changed.
+pub fn percent_slider(ui: &mut egui::Ui, label: &str, value: &mut f32, range: std::ops::RangeInclusive<f32>) -> bool {
+    let mut pct = *value * 100.0;
+    let (lo, hi) = (*range.start() * 100.0, *range.end() * 100.0);
+    let changed = ui
+        .add(
+            slider(&mut pct, lo..=hi)
+                .text(label)
+                .custom_formatter(|n, _| format!("{n:.0}%"))
+                .custom_parser(|s| s.trim().trim_end_matches('%').parse::<f64>().ok()),
+        )
+        .changed();
+    if changed {
+        *value = pct / 100.0;
+    }
+    changed
+}
+
 pub fn color_rgb(ui: &mut egui::Ui, c: &mut [f32; 3]) -> egui::Response {
     let to = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     let mut b = [to(c[0]), to(c[1]), to(c[2])];

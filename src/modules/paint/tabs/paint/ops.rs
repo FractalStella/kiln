@@ -355,14 +355,74 @@ pub fn resize_nearest(img: &Img, w: i32, h: i32) -> Img {
     });
     o
 }
-pub fn crop_pad(img: &Img, w: i32, h: i32) -> Img {
+/// Crops or pads to `w` x `h`. `ax` and `ay` pick where the picture stays: 0 start, 1 middle, 2 end of each side.
+pub fn crop_pad(img: &Img, w: i32, h: i32, ax: i32, ay: i32) -> Img {
     let mut o = Img::new(w, h);
-    let cw = w.min(img.w) as usize * 4;
-    for y in 0..h.min(img.h) {
-        let s = (y * img.w * 4) as usize;
-        let d = (y * w * 4) as usize;
-        o.d[d..d + cw].copy_from_slice(&img.d[s..s + cw]);
+    let (ox, oy) = ((w - img.w) * ax / 2, (h - img.h) * ay / 2);
+    let (x0, x1) = (ox.max(0), (ox + img.w).min(w));
+    if x0 >= x1 {
+        return o;
     }
+    for y in oy.max(0)..(oy + img.h).min(h) {
+        let s = (((y - oy) * img.w + (x0 - ox)) * 4) as usize;
+        let d = ((y * w + x0) * 4) as usize;
+        let n = ((x1 - x0) * 4) as usize;
+        o.d[d..d + n].copy_from_slice(&img.d[s..s + n]);
+    }
+    o
+}
+/// Catmull-Rom weight (a = -0.5) for a sample `t` pixels from the one being made.
+fn cubic(t: f32) -> f32 {
+    let t = t.abs();
+    if t <= 1.0 {
+        (1.5 * t - 2.5) * t * t + 1.0
+    } else if t < 2.0 {
+        ((-0.5 * t + 2.5) * t - 4.0) * t + 2.0
+    } else {
+        0.0
+    }
+}
+/// Smooth resize by bicubic (Catmull-Rom) filtering over premultiplied colour, so transparent edges do not darken.
+/// Pixel art wants `resize_nearest`, which keeps the pixels hard.
+pub fn resize_bicubic(img: &Img, w: i32, h: i32) -> Img {
+    let mut o = Img::new(w, h);
+    // Shrinking widens the kernel by the scale, so every source pixel counts and the picture does not alias.
+    let (rx, ry) = ((img.w as f32 / w as f32).max(1.0), (img.h as f32 / h as f32).max(1.0));
+    let (ex, ey) = ((2.0 * rx).ceil() as i32, (2.0 * ry).ceil() as i32);
+    o.d.par_chunks_mut((w * 4).max(4) as usize).enumerate().for_each(|(y, row)| {
+        let fy = (y as f32 + 0.5) * img.h as f32 / h as f32 - 0.5;
+        let iy = fy.floor() as i32;
+        for x in 0..w {
+            let fx = (x as f32 + 0.5) * img.w as f32 / w as f32 - 0.5;
+            let ix = fx.floor() as i32;
+            let (tx, ty) = (fx - ix as f32, fy - iy as f32);
+            // [0..3] premultiplied colour sums, [3] alpha sum, weighted by the kernel.
+            let mut acc = [0.0f32; 4];
+            let mut wsum = 0.0f32;
+            for j in (1 - ey)..=ey {
+                let wy = cubic((ty - j as f32) / ry);
+                let sy = (iy + j).clamp(0, img.h - 1);
+                for i in (1 - ex)..=ex {
+                    let wgt = cubic((tx - i as f32) / rx) * wy;
+                    let sx = (ix + i).clamp(0, img.w - 1);
+                    let s = ((sy * img.w + sx) * 4) as usize;
+                    let a = img.d[s + 3] as f32;
+                    for c in 0..3 {
+                        acc[c] += wgt * a * img.d[s + c] as f32;
+                    }
+                    acc[3] += wgt * a;
+                    wsum += wgt;
+                }
+            }
+            let p = (x * 4) as usize;
+            if acc[3] > 0.0 {
+                for c in 0..3 {
+                    row[p + c] = (acc[c] / acc[3]).round().clamp(0.0, 255.0) as u8;
+                }
+            }
+            row[p + 3] = (acc[3] / wsum).round().clamp(0.0, 255.0) as u8;
+        }
+    });
     o
 }
 pub fn hsbc(img: &mut Img, hue: f32, sat: f32, bri: f32, con: f32) {
