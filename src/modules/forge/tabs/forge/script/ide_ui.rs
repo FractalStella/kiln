@@ -576,8 +576,7 @@ impl Engine {
             (f.path.clone(), line, f.text.clone())
         } else {
             let root = self.project()?;
-            crate::util::files::source_files(&root, &["gd", "kn"])
-                .into_iter().find_map(|p| {
+            crate::util::files::source_files(&root, &["gd", "kn"]).into_iter().find_map(|p| {
                 let text = std::fs::read_to_string(&p).ok()?;
                 first_line(&text).map(|line| (p, line, text))
             })?
