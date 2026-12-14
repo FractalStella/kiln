@@ -7,6 +7,7 @@ use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2, pos2, vec2};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, sync::Arc};
 
+mod docks;
 mod pur;
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
@@ -75,6 +76,7 @@ pub struct RefBoard {
     sel: Option<u32>,
     drag: Option<(u32, bool, Pos2)>,
     on_top: bool,
+    filter: String,
     editing: Option<u32>,
     todo: Vec<&'static str>,
     loading: Vec<std::sync::mpsc::Receiver<anyhow::Result<Fetched>>>,
@@ -115,6 +117,7 @@ impl RefBoard {
             sel: None,
             drag: None,
             on_top: false,
+            filter: String::new(),
             editing: None,
             todo: vec![],
             loading: vec![],
@@ -341,9 +344,9 @@ impl RefBoard {
                 ui.close();
             }
             go(ui, &mut self.todo, "Flip", "H", "flip");
-            go(ui, &mut self.todo, "Quarter turn", "R", "turn");
+            go(ui, &mut self.todo, "Turn 90\u{b0}", "R", "turn");
             let it = &mut self.doc.items[k];
-            if ui.checkbox(&mut it.grey, "Greyscale").clicked() {
+            if ui.add(egui::Checkbox::new(&mut it.grey, "Greyscale")).clicked() {
                 ui.close();
             }
             if ui.checkbox(&mut it.locked, "Locked").on_hover_text("Locked pictures cannot be moved").clicked() {
@@ -354,8 +357,8 @@ impl RefBoard {
                 ui.add(theme::slider(&mut it.opacity, 0.1..=1.0).show_value(false));
             });
             ui.separator();
-            go(ui, &mut self.todo, "Bring to front", "", "front");
-            go(ui, &mut self.todo, "Send to back", "", "back");
+            go(ui, &mut self.todo, "Bring to front", "Ctrl+]", "front");
+            go(ui, &mut self.todo, "Send to back", "Ctrl+[", "back");
             go(ui, &mut self.todo, "Remove", "Del", "delete");
             ui.separator();
         }
@@ -490,8 +493,14 @@ impl Tab for RefBoard {
         if !self.loading.is_empty() {
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
         }
+        egui::Panel::bottom("ref_status").frame(theme::dock_bar()).show(ui, |ui| self.status_bar(ui));
+        egui::Panel::right("ref_side")
+            .default_size(theme::size::CARD_W)
+            .size_range(theme::size::CARD_W..=theme::size::CARD_W * 1.5)
+            .frame(theme::flush_dock())
+            .show(ui, |ui| self.side_docks(ui));
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| {
-            let (rect, bg) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag()); crate::wallpaper::exclude(rect); let p = ui.painter_at(rect); let org = rect.min;
+            let (rect, bg) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag()); crate::wallpaper::solid(ui, rect, crate::wallpaper::Solid::Canvas); let p = ui.painter_at(rect); let org = rect.min;
             let step = 40.0 * self.zoom; if step > 8.0 { let off = vec2(self.pan.x.rem_euclid(step), self.pan.y.rem_euclid(step)); let mut y = rect.top() + off.y; while y < rect.bottom() { let mut x = rect.left() + off.x; while x < rect.right() { p.circle_filled(pos2(x, y), 1.0, theme::CONTROL); x += step; } y += step; } }
             if self.doc.items.is_empty() { p.text(rect.center(), egui::Align2::CENTER_CENTER, "Drop pictures here, paste one with Ctrl+V, or use Add pictures.\nScroll to zoom, drag the empty board to move around, right-click for everything else.", egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT_MUTED); }
             let idle: bool = !ctx.text_edit_focused(); let (pointer, picking) = ctx.input(|i| (i.pointer.hover_pos(), i.key_down(egui::Key::I) && idle));
@@ -531,9 +540,9 @@ impl Tab for RefBoard {
             if bg.secondary_clicked() { self.sel = hit.map(|h| h.0); }
             let k = self.sel.and_then(|id| self.doc.items.iter().position(|i| i.id == id));
             bg.context_menu(|ui| { ui.set_min_width(210.0); self.board_menu(ui, k); });
-            let pill = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui)| { egui::Frame::new().fill(theme::FIELD).stroke(Stroke::new(1.0, theme::SEPARATOR)).corner_radius(10.0).inner_margin(egui::Margin::symmetric(8, 5)).show(ui, |ui| ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 6.0; add(ui); })); };
+            let pill = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui)| { egui::Frame::new().fill(theme::FIELD).stroke(Stroke::new(1.0, theme::SEPARATOR)).corner_radius(theme::size::GAP_L).inner_margin(egui::Margin::symmetric(theme::size::GAP_M as i8, theme::size::GAP_S as i8)).show(ui, |ui| ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = theme::size::GAP_S; add(ui); })); };
             let mut want: Option<&'static str> = None; let on_top = self.on_top;
-            egui::Area::new(egui::Id::unique("ref_bar")).order(egui::Order::Middle).pivot(egui::Align2::RIGHT_TOP).fixed_pos(pos2(rect.right() - 12.0, rect.top() + 12.0)).show(&ctx, |ui| pill(ui, &mut |ui| {
+            egui::Area::new(egui::Id::unique("ref_bar")).order(egui::Order::Middle).pivot(egui::Align2::RIGHT_TOP).fixed_pos(pos2(rect.right() - theme::size::GAP_L, rect.top() + theme::size::GAP_L)).show(&ctx, |ui| pill(ui, &mut |ui| {
                 let mut ot = on_top; if ui.checkbox(&mut ot, "Keep on top").on_hover_text("Kiln stays above other windows, so the board floats over the program you draw in").clicked() { want = Some("ontop"); }
                 if theme::tool_button(ui, "fit", false, "Fit everything in view", "F", "").clicked() { want = Some("fit"); }
                 theme::more_menu(ui, "More", |ui| {
@@ -545,22 +554,16 @@ impl Tab for RefBoard {
                 if theme::primary_button(ui, "plus", "Add pictures", "Pictures from files. Dropping them on the window or pasting (Ctrl+V) works too").clicked() { want = Some("import"); }
             }));
             if let Some(k) = k {
-                egui::Area::new(egui::Id::unique("ref_sel")).order(egui::Order::Middle).fixed_pos(pos2(rect.left() + 12.0, rect.top() + 12.0)).show(&ctx, |ui| pill(ui, &mut |ui| {
+                egui::Area::new(egui::Id::unique("ref_sel")).order(egui::Order::Middle).fixed_pos(pos2(rect.left() + theme::size::GAP_L, rect.top() + theme::size::GAP_L)).show(&ctx, |ui| pill(ui, &mut |ui| {
                     let it = &self.doc.items[k];
-                    for (l, id, tip, on) in [("Flip", "flip", "Mirror left to right (H)", it.flip), ("Turn", "turn", "Quarter turn (R)", it.turn != 0), ("Grey", "grey", "Show in greyscale, to judge values (G)", it.grey), ("Lock", "lock", "Locked pictures cannot be moved", it.locked)] { if ui.selectable_label(on, l).on_hover_text(tip).clicked() { want = Some(id); } }
-                    ui.label(egui::RichText::new("Opacity").color(theme::TEXT_MUTED)); ui.spacing_mut().slider_width = 80.0; ui.add(theme::slider(&mut self.doc.items[k].opacity, 0.1..=1.0).show_value(false));
+                    for (g, id, tip, on) in [("mirror", "flip", "Mirror left to right (H)", it.flip), ("rotate", "turn", "Quarter turn (R)", it.turn != 0), ("blend", "grey", "Show in greyscale, to judge values (G)", it.grey), ("lock", "lock", "Locked pictures cannot be moved", it.locked)] { if theme::tool_button(ui, g, on, tip, "", "").clicked() { want = Some(id); } }
+                    ui.label(egui::RichText::new("Opacity").color(theme::TEXT_MUTED)); ui.spacing_mut().slider_width = theme::size::CARD_W / 3.0; ui.add(theme::slider(&mut self.doc.items[k].opacity, 0.1..=1.0).show_value(false));
                     if theme::tool_button(ui, "delete", false, "Remove from the board", "Del", "").clicked() { want = Some("delete"); }
                 }));
             }
-            if !self.doc.picks.is_empty() {
-                egui::Area::new(egui::Id::unique("ref_picks")).order(egui::Order::Middle).pivot(egui::Align2::LEFT_BOTTOM).fixed_pos(pos2(rect.left() + 12.0, rect.bottom() - 12.0)).show(&ctx, |ui| pill(ui, &mut |ui| {
-                    ui.label(egui::RichText::new("Picked").color(theme::TEXT_MUTED));
-                    for c in self.doc.picks.iter().rev().take(12) { let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::click()); ui.painter().rect_filled(r, 4.0, Color32::from_rgb(c[0], c[1], c[2])); let hex = format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]); if resp.on_hover_text(format!("{hex} - click to copy")).clicked() { ctx.copy_text(hex); } }
-                }));
-            }
             if let Some(w) = want { self.todo.push(w); }
-            if !ctx.text_edit_focused() && self.editing.is_none() { let (del, f, h, r, g, v) = ctx.input(|i| (i.key_pressed(egui::Key::Delete), i.key_pressed(egui::Key::F), i.key_pressed(egui::Key::H), i.key_pressed(egui::Key::R), i.key_pressed(egui::Key::G), i.events.iter().any(|e| matches!(e, egui::Event::Paste(_))) || i.modifiers.command && i.key_pressed(egui::Key::V)));
-                if del { self.todo.push("delete"); } if f { self.todo.push("fit"); } if h { self.todo.push("flip"); } if r { self.todo.push("turn"); } if g { self.todo.push("grey"); } if v { self.todo.push("paste"); } }
+            if !ctx.text_edit_focused() && self.editing.is_none() { let (del, f, h, r, g, fr, bk, v) = ctx.input(|i| (i.key_pressed(egui::Key::Delete), i.key_pressed(egui::Key::F), i.key_pressed(egui::Key::H), i.key_pressed(egui::Key::R), i.key_pressed(egui::Key::G), i.modifiers.command && i.key_pressed(egui::Key::CloseBracket), i.modifiers.command && i.key_pressed(egui::Key::OpenBracket), i.events.iter().any(|e| matches!(e, egui::Event::Paste(_))) || i.modifiers.command && i.key_pressed(egui::Key::V)));
+                if del { self.todo.push("delete"); } if f { self.todo.push("fit"); } if h { self.todo.push("flip"); } if r { self.todo.push("turn"); } if g { self.todo.push("grey"); } if fr { self.todo.push("front"); } if bk { self.todo.push("back"); } if v { self.todo.push("paste"); } }
             for t in std::mem::take(&mut self.todo) { self.run(t, &ctx, rect); }
         });
         if self.doc != self.seen {
