@@ -134,3 +134,27 @@ Pattern: the same four faults come back under new cards (clipping, not resizing,
 5. The Colour popover on the tool column swatch is removed: the swatch scrolls the Colour section into view and opens it.
 6. New canvas: presets as a chip grid on top (with the paper size under each), sizes and DPI below, a small live paper preview, swap button with orientation icon (card 50); Create is the one filled button.
 7. Every new panel from the open cards (History 189, Navigator, Workspaces 202, Selection bar 181) is a Section in the right column, so none gets its own chrome.
+
+# Part 4: make it modern, visual and quiet (Fractal, 00:54: "rn it's words and sliders and that's it")
+References read (2026-12-14): [Procreate interface](https://help.procreate.com/procreate/handbook/interface-gestures/interface), [Clip Studio Paint palettes](https://help.clip-studio.com/en-us/manual_en/060_pc/Interface.htm), [Photoshop workspace](https://helpx.adobe.com/photoshop/using/workspace-web.html), [Procreate critique](https://ixd.prattsi.org/2024/09/design-critique-procreate-app/).
+
+## What the three do that Paint does not
+| App | Habit worth copying | Paint today |
+|-----|--------------------|-------------|
+| Procreate | Size and opacity are two vertical rails at the canvas edge, always there, drag to set, a dot shows the size live. Colour is a swatch top right that opens a disc popover. Layers and brushes open as popovers; the interface hides with one gesture. Almost no words. | Size and opacity are rows of text and numbers inside a dock; colour, brushes, layers, navigator are all permanent docks. |
+| Clip Studio | A Tool Slider palette for size and opacity, Tool Group palette as big brush tiles with a preview stroke, Color Wheel next to a Color Set of swatches, a customizable Command bar of icons, palettes hidden from the Window menu. | Brushes are 24 px strokes in a text list; Color Set is a bar at the bottom; no command bar. |
+| Photoshop | Options bar and the Contextual task bar: the current tool's two or three key settings sit on the canvas edge; the Properties panel shows only what applies to the selection. | One Brush dock shows every setting for every tool. |
+
+## The direction: quiet chrome, visual controls
+1. Contextual tool bar (top of the canvas, 44 px): the current tool as a big brush tile, then Size, Opacity, Flow as compact pills with a live value, a ⋯ for the full settings panel. Replaces the docked Brush properties list.
+2. Size and opacity rails on the left edge of the canvas (Procreate): drag a vertical pill; a round dot shows the real size; works with the pen. Optional, off in a narrow window.
+3. Brushes as tiles: a popover grid of 3 columns, each tile a big preview stroke (96 x 44) with the name under it, groups as chips on top, a search field; click picks and closes.
+4. Colour: a round swatch (brush over second colour) in the top bar; click opens the disc popover with the wheel, a swatch grid (palette) and recent colours. The Colour dock goes; the bottom palette bar stays as the Color Set.
+5. Layers: the only permanent dock on the right: big thumbnails, eye on the left, lock and clip as small icons on hover, blend and opacity in a single row, a + button floating at the bottom. Folded sections for Navigator, History.
+6. Surfaces, not outlines: panels are slightly lighter surfaces with a 10 px radius and a soft shadow when floating; separators are spacing; the 1 px ember border stays only on the focused panel. One radius scale (4 controls, 10 panels), one icon size (20), controls 32 high, spacing 4 / 8 / 16.
+7. Colour use: the ember accent marks only "current" and the one primary action; tool-group colours are kept for icons (rule from design.md), but sliders and tiles stay neutral so the artwork is the only saturated thing on screen.
+8. Motion (quiet): popovers fade and slide 120 ms, rails grow on hover, nothing blocks drawing.
+9. Hide interface: Tab hides everything but the canvas and the tool bar; Tab again restores it (Procreate, Photoshop).
+
+## Mockup
+Board "Modern" in the mockup artifact shows this: left tools and size/opacity rails, top contextual bar, colour disc popover and brush tile popover open, Layers as the only dock.
