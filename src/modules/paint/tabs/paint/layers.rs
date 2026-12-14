@@ -1,9 +1,11 @@
 use super::buf::{PixBuf, Rect};
 
 mod folders;
+mod picks;
 mod undo;
 pub use folders::Place;
 use undo::Step;
+pub use undo::{KEPT, StepRow};
 
 /// Layer blend modes. The first seven were saved before the rest; new ones go at the end so old saves keep their modes.
 pub const MODES: [&str; 22] = [
@@ -102,8 +104,9 @@ pub struct Stack {
     pub list: Vec<Layer>,
     pub active: usize,
     next: u32,
-    history: Vec<Step>,
-    undone: Vec<Step>,
+    /// The undo order, each step with the Unix second it was done (the History panel says how long ago).
+    history: Vec<(Step, i64)>,
+    undone: Vec<(Step, i64)>,
     /// The list as it was when `track` last looked, and which layer was current.
     last: Option<Vec<undo::Meta>>,
     last_active: u32,
@@ -263,7 +266,7 @@ impl Stack {
     pub fn simple(&self) -> bool {
         self.list.len() == 1 && self.list[0].is_plain()
     }
-    fn pixels<'a>(&'a self, k: usize, live: &'a PixBuf) -> &'a PixBuf {
+    pub fn pixels<'a>(&'a self, k: usize, live: &'a PixBuf) -> &'a PixBuf {
         if k == self.active { live } else { self.list[k].buf.as_ref().unwrap_or(live) }
     }
     pub fn compose_into(&self, live: &PixBuf, out: &mut [u8], area: Rect) {
@@ -589,31 +592,31 @@ impl Stack {
     fn step(&mut self, live: &mut PixBuf, back: bool) -> bool {
         self.track(true);
         loop {
-            let Some(step) = (if back { self.history.pop() } else { self.undone.pop() }) else {
+            let Some((step, at)) = (if back { self.history.pop() } else { self.undone.pop() }) else {
                 return if back { live.undo() } else { live.redo() };
             };
             let uid = match &step {
                 Step::Layers(c) => {
                     self.step_layers(live, c, back);
                     if back {
-                        self.undone.push(step);
+                        self.undone.push((step, at));
                     } else {
-                        self.history.push(step);
+                        self.history.push((step, at));
                     }
                     return true;
                 }
                 Step::Paint(uid) => *uid,
             };
-            let Some(at) = self.list.iter().position(|l| l.uid == uid) else { continue };
-            self.switch(live, at);
+            let Some(here) = self.list.iter().position(|l| l.uid == uid) else { continue };
+            self.switch(live, here);
             let done = if back { live.undo() } else { live.redo() };
             if done {
                 if back {
-                    self.undone.push(Step::Paint(uid));
+                    self.undone.push((Step::Paint(uid), at));
                     self.unmerge(self.history.len());
                 } else {
                     self.remerge(self.history.len());
-                    self.history.push(Step::Paint(uid));
+                    self.history.push((Step::Paint(uid), at));
                 }
                 self.resync();
                 live.dirty = Some(live.full());
@@ -622,10 +625,12 @@ impl Stack {
         }
     }
     /// The History panel's rows: the steps done, oldest first, and the steps undone, next redo first.
-    pub fn steps(&self) -> (Vec<(&'static str, String)>, Vec<(&'static str, String)>) {
-        let done = self.history.iter().map(|s| s.label(&self.list)).collect();
-        let undone = self.undone.iter().rev().map(|s| s.label(&self.list)).collect();
-        (done, undone)
+    pub fn steps(&self) -> (Vec<StepRow>, Vec<StepRow>) {
+        let row = |(s, at): &(Step, i64)| {
+            let (glyph, text) = s.label(&self.list);
+            StepRow { glyph, text, at: *at }
+        };
+        (self.history.iter().map(row).collect(), self.undone.iter().rev().map(row).collect())
     }
     pub fn undo(&mut self, live: &mut PixBuf) -> bool {
         self.step(live, true)

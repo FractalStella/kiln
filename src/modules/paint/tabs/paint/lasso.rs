@@ -162,6 +162,11 @@ impl Shape {
         Shape::trimmed(area, cur)
     }
 
+    /// The painted part of a layer, as much selected as it is opaque (Select pixels in the layer menu).
+    pub fn from_alpha(px: &[u8], width: i32, height: i32) -> Option<Shape> {
+        Shape::trimmed(Rect::new(0, 0, width, height), px.chunks_exact(4).map(|p| p[3]).collect())
+    }
+
     /// What this selection leaves out, over the whole picture.
     pub fn inverted(&self, width: i32, height: i32) -> Option<Shape> {
         let area = Rect::new(0, 0, width, height);

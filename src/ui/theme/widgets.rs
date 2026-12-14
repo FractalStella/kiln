@@ -787,6 +787,16 @@ pub fn named(resp: egui::Response, label: &str) -> egui::Response {
 }
 
 pub fn icon_btn(ui: &mut egui::Ui, id: &str, tip: &str) -> egui::Response {
+    icon_btn_drawn(ui, id, None, tip)
+}
+
+/// `icon_btn` whose icon keeps its own colour (a panel footer: create actions in their colour, Delete red), greyed
+/// with its tooltip still showing when `enabled` is false.
+pub fn icon_btn_tinted(ui: &mut egui::Ui, enabled: bool, id: &str, tint: Color32, tip: &str) -> egui::Response {
+    ui.add_enabled_ui(enabled, |ui| icon_btn_drawn(ui, id, Some(tint), tip)).inner
+}
+
+fn icon_btn_drawn(ui: &mut egui::Ui, id: &str, tint: Option<Color32>, tip: &str) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(24.0, 24.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), if tip.is_empty() { id } else { tip }));
     let on = ui.is_enabled();
@@ -802,12 +812,11 @@ pub fn icon_btn(ui: &mut egui::Ui, id: &str, tip: &str) -> egui::Response {
             p,
             id,
             rect.center(),
-            if !on {
-                a(TEXT_MUTED, 90)
-            } else if hot {
-                TEXT
-            } else {
-                TEXT_SECONDARY
+            match tint {
+                _ if !on => a(TEXT_MUTED, 90),
+                Some(c) => c,
+                None if hot => TEXT,
+                None => TEXT_SECONDARY,
             },
         );
     }

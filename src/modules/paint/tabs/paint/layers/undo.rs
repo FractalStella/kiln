@@ -101,6 +101,17 @@ impl Change {
     }
 }
 
+/// How many steps the layer list remembers (each layer's pixels keep their own, shorter history: `buf.rs`).
+pub const KEPT: usize = 400;
+
+/// One row of the History panel: the step's icon, its words and the Unix second it was done.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StepRow {
+    pub glyph: &'static str,
+    pub text: String,
+    pub at: i64,
+}
+
 /// One entry of the undo order: a stroke on a layer, or a change of the layer list.
 pub(super) enum Step {
     Paint(u32),
@@ -160,8 +171,8 @@ impl Stack {
     pub(super) fn push(&mut self, step: Step) {
         let len = self.history.len();
         self.merges.retain(|m| m.pos < len);
-        self.history.push(step);
-        if self.history.len() > 400 {
+        self.history.push((step, crate::util::time::unix_now()));
+        if self.history.len() > KEPT {
             self.history.remove(0);
             self.merges.retain_mut(|m| match m.pos.checked_sub(1) {
                 Some(p) => {
@@ -173,7 +184,7 @@ impl Stack {
         }
         self.undone.clear();
         let (history, undone) = (&self.history, &self.undone);
-        self.limbo.retain(|l| history.iter().chain(undone).any(|s| s.uses(l.uid)));
+        self.limbo.retain(|l| history.iter().chain(undone).any(|(s, _)| s.uses(l.uid)));
     }
     fn take_removed(&mut self, uid: u32) -> Option<Layer> {
         for e in 0..self.removed.len() {

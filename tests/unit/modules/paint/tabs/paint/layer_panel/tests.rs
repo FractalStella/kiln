@@ -18,3 +18,24 @@ fn a_drop_on_a_folder_goes_inside_from_the_lower_half_and_over_it_from_the_upper
     assert_eq!(drop_place(false, true, true), Place::Above);
     assert_eq!(drop_place(false, false, false), Place::Below);
 }
+
+#[test]
+fn menu_labels_count_the_picked_layers() {
+    assert_eq!(for_picks("Delete", 1, "layer"), "Delete layer");
+    assert_eq!(for_picks("Group", 3, "folder"), "Group 3 layers");
+}
+
+#[test]
+fn a_menu_acts_on_every_pick_only_from_a_picked_row() {
+    assert_eq!(targets(&[4, 7], 7), vec![4, 7]);
+    assert_eq!(targets(&[4, 7], 9), vec![9]);
+    assert_eq!(targets(&[4], 4), vec![4]);
+}
+
+#[test]
+fn shift_click_picks_every_listed_row_between() {
+    let rows = [9, 5, 3, 1];
+    assert_eq!(pick_range(&rows, 5, 1), vec![5, 3, 1]);
+    assert_eq!(pick_range(&rows, 1, 9), vec![9, 5, 3, 1]);
+    assert_eq!(pick_range(&rows, 2, 3), vec![3], "a current layer folded away picks the clicked row alone");
+}
