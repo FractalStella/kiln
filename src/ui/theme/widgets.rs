@@ -459,6 +459,7 @@ pub fn primary_button(ui: &mut egui::Ui, glyph_id: &str, text: &str, tip: &str) 
         glyph(p, glyph_id, pos2(rect.min.x + 16.0, rect.center().y - 0.5), TEXT);
     }
     p.galley(pos2(rect.min.x + 12.0 + gw, rect.center().y - gal.size().y / 2.0), gal, TEXT);
+    focus_ring(ui, &resp);
     if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
 }
 
@@ -648,6 +649,7 @@ pub fn quiet_button(ui: &mut egui::Ui, text: &str, tip: &str) -> egui::Response 
         gal,
         if ui.is_enabled() { ink } else { ink.gamma_multiply(0.5) },
     );
+    focus_ring(ui, &r);
     if tip.is_empty() { r } else { r.on_hover_text(tip) }
 }
 

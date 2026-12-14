@@ -52,3 +52,37 @@ fn the_ember_stands_out_on_every_surface() {
 fn a_separator_is_quiet_not_an_outline() {
     assert!(ratio(SEPARATOR, DOCK) < 1.5, "{}", ratio(SEPARATOR, DOCK));
 }
+
+#[test]
+fn state_and_group_colours_read_on_every_panel_surface() {
+    let inks = [DANGER, WARNING, SUCCESS, INFO, GROUP_1, GROUP_2, GROUP_3, GROUP_4, GROUP_5, GROUP_6, GROUP_7, GROUP_8];
+    for ink in inks {
+        for back in [DOCK, BACKGROUND, FIELD, PANEL_HEADER, CONTROL] {
+            assert!(ratio(ink, back) >= 4.5, "{ink:?} on {back:?}: {}", ratio(ink, back));
+        }
+    }
+}
+
+#[test]
+fn state_badges_are_visible_on_their_disc() {
+    for kind in [StateKind::Empty, StateKind::Loading, StateKind::Error, StateKind::Offline, StateKind::Missing] {
+        assert!(ratio(kind.ink(), FIELD) >= 3.0, "{kind:?}: {}", ratio(kind.ink(), FIELD));
+    }
+}
+
+#[test]
+fn the_selected_row_edge_and_text_pass() {
+    for text in [TEXT, TEXT_SECONDARY, TEXT_MUTED] {
+        assert!(ratio(text, SELECTED) >= 4.5, "{text:?}: {}", ratio(text, SELECTED));
+    }
+    assert!(ratio(TEXT_SECONDARY, SELECTED) >= 3.0);
+}
+
+#[test]
+fn the_focus_ring_is_thick_and_visible_on_every_surface() {
+    assert!(FOCUS_RING_WIDTH >= 2.0);
+    for back in CHROME {
+        assert!(ratio(TEXT, back) >= 3.0);
+    }
+    assert!(ratio(TEXT, ACCENT_FILL) >= 3.0);
+}

@@ -13,6 +13,11 @@ mod colours;
 pub use colours::*;
 mod plate;
 pub use plate::note_plate;
+mod states;
+pub use states::{
+    FOCUS_RING_WIDTH, StateKind, UI_SCALE_MAX, UI_SCALE_MIN, clamp_scale, error_state, focus_ring, loading_state, missing_file_state,
+    offline_state, state_card,
+};
 mod rows;
 pub use rows::{selected_row_paint, selected_row_rects, selected_row_slot};
 mod buttons;
@@ -93,57 +98,8 @@ pub fn toggle_dev() -> bool {
 }
 pub fn empty_state(ui: &mut egui::Ui, rect: Rect, title: &str, body: &str, buttons: &[&str]) -> Option<usize> {
     heat_lines(ui, rect, 1.0);
-    let mut out = None;
-    let w = 460.0f32.min(rect.width() - 24.0);
-    let r = Rect::from_center_size(rect.center(), vec2(w, 210.0));
-    ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
-        ui.vertical_centered(|ui| {
-            let badge = buttons.first().map(|b| infer_glyph(b)).filter(|g| !g.is_empty()).unwrap_or("star");
-            let (hole, _) = ui.allocate_exact_size(vec2(52.0, 52.0), egui::Sense::hover());
-            ui.painter().circle_filled(hole.center(), 26.0, a(ACCENT, 28));
-            ui.painter().circle_stroke(hole.center(), 26.0, Stroke::new(1.2, a(ACCENT, 120)));
-            glyph(ui.painter(), badge, hole.center(), ACCENT);
-            ui.add_space(8.0);
-            ui.label(egui::RichText::new(title).size(text::TITLE).color(TEXT));
-            if !body.is_empty() {
-                ui.add_space(4.0);
-                ui.label(egui::RichText::new(body).color(TEXT_SECONDARY));
-            }
-            ui.add_space(12.0);
-            // The row is centred on its width as measured last frame (QA-0004: a guess from the label lengths left it
-            // off-centre); the first frame, or a width change, measures and redraws before anything is shown.
-            // The title is in the id so two empty states in one panel do not share a measured width.
-            let row_id = ui.make_persistent_id(("empty_state_row", title));
-            let known: Option<f32> = ui.data(|d| d.get_temp(row_id));
-            let row = ui.horizontal(|ui| {
-                let left = ui.min_rect().left();
-                ui.add_space(((ui.available_width() - known.unwrap_or(0.0)) / 2.0).max(0.0));
-                let start = ui.cursor().left() - left;
-                for (i, b) in buttons.iter().enumerate() {
-                    let clicked = if i == 0 {
-                        primary_button(ui, "", b, "").clicked()
-                    } else {
-                        let g = infer_glyph(b);
-                        if g.is_empty() {
-                            ui.add(egui::Button::new(egui::RichText::new(*b).strong()).min_size(vec2(0.0, 30.0))).clicked()
-                        } else {
-                            quiet_button(ui, b, "").clicked()
-                        }
-                    };
-                    if clicked {
-                        out = Some(i);
-                    }
-                }
-                ui.min_rect().width() - start
-            });
-            let width = row.inner;
-            if known.is_none_or(|k| (k - width).abs() > 0.5) {
-                ui.data_mut(|d| d.insert_temp(row_id, width));
-                ui.ctx().request_discard("empty state buttons measured: centring them");
-            }
-        });
-    });
-    out
+    let badge = buttons.first().map(|b| infer_glyph(b)).filter(|g| !g.is_empty()).unwrap_or("");
+    state_card(ui, rect, StateKind::Empty, badge, title, body, buttons, "", "")
 }
 pub fn semibold() -> FontFamily {
     FontFamily::Name("semibold".into())
@@ -301,7 +257,7 @@ pub fn apply(ctx: &egui::Context) {
     v.window_shadow = Shadow { offset: [0, 12], blur: 32, spread: 0, color: a(BACKGROUND, 120) };
     v.popup_shadow = Shadow { offset: [0, 6], blur: 18, spread: 0, color: a(BACKGROUND, 110) };
     v.selection.bg_fill = ACCENT_FILL;
-    v.selection.stroke = Stroke::new(1.0, TEXT);
+    v.selection.stroke = Stroke::new(FOCUS_RING_WIDTH, TEXT);
     v.slider_trailing_fill = true;
     v.handle_shape = egui::style::HandleShape::Circle;
     v.weak_text_color = Some(TEXT_MUTED);
@@ -449,6 +405,9 @@ mod keys_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/spacing_tests.rs"]
 mod spacing_tests;
+#[cfg(test)]
+#[path = "../../tests/unit/ui/theme/states_tests.rs"]
+mod states_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/type_scale.rs"]
 mod type_scale_tests;

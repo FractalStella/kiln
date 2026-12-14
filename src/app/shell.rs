@@ -454,7 +454,7 @@ impl Shell {
                 }
                 theme::set_density(&cc.egui_ctx, prefs.density);
                 if prefs.ui_scale > 0.1 {
-                    cc.egui_ctx.set_zoom_factor(prefs.ui_scale);
+                    cc.egui_ctx.set_zoom_factor(theme::clamp_scale(prefs.ui_scale));
                 }
                 prefs.clone()
             },
@@ -647,6 +647,9 @@ impl eframe::App for Shell {
             theme::set_see_through(ctx, picture || pattern);
         }
         self.manage_focus(ctx);
+        if (ctx.zoom_factor() - theme::clamp_scale(ctx.zoom_factor())).abs() > 0.001 {
+            ctx.set_zoom_factor(theme::clamp_scale(ctx.zoom_factor()));
+        }
         self.prefs.ui_scale = ctx.zoom_factor();
         let now = Instant::now();
         let dt = (now - self.last).as_secs_f32().min(0.1);

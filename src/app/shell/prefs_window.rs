@@ -1,7 +1,7 @@
 use super::*;
 
-const ZOOM_MIN: f32 = 0.7;
-const ZOOM_MAX: f32 = 2.0;
+const ZOOM_MIN: f32 = theme::UI_SCALE_MIN;
+const ZOOM_MAX: f32 = theme::UI_SCALE_MAX;
 const SIZE_PRESETS: [f32; 4] = [0.9, 1.0, 1.25, 1.5];
 const PREVIEW: egui::Vec2 = vec2(300.0, 190.0);
 const PREVIEW_SIDE_W: f32 = 96.0;
