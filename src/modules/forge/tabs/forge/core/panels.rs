@@ -1529,7 +1529,15 @@ impl Engine {
         let sel_now = this.sel.clone();
         let pins = this.inspector_pins();
         ui.data_mut(|d| d.insert_temp(egui::Id::unique("insp_pins"), pins.clone()));
-        let props = this.props.clone();
+        let hold_id = egui::Id::unique("insp_held_rows");
+        let key = (this.sel.clone(), this.sub.clone());
+        let held: Option<Vec<PropItem>> = super::inspector_pages::editing(ui.ctx(), ui.clip_rect())
+            .then(|| ui.data(|d| d.get_temp::<((String, Vec<String>), Vec<PropItem>)>(hold_id)))
+            .flatten()
+            .filter(|(k, _)| *k == key)
+            .map(|(_, rows)| rows);
+        let props = super::inspector_pages::hold_rows(&this.props, held.as_deref());
+        ui.data_mut(|d| d.insert_temp(hold_id, (key, props.clone())));
         let go = {
             let sections = this.property_sections(&props, &q);
             let stops = super::inspector_pages::stops(&sections);

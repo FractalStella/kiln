@@ -242,20 +242,20 @@ impl Engine {
                 acts.push(Act::Call("anims", json!([self.anim_for.clone()]), Rk::Anims));
             }
         };
+        // The slot is kept empty when nothing changed, so the value field does not shrink once a value changes.
         let reset_slot = |ui: &mut egui::Ui| -> bool {
-            changed
-                && ui
-                    .scope(|ui| {
-                        ui.spacing_mut().button_padding.x = 3.0;
-                        ui.spacing_mut().interact_size.x = 22.0;
-                        ui.add_sized(
-                            [24.0, 24.0],
-                            crate::theme::kit::Button::new("↺").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(24.0, 24.0)),
-                        )
-                        .on_hover_text("Back to the default")
-                        .clicked()
-                    })
-                    .inner
+            if !changed {
+                ui.allocate_exact_size(vec2(24.0, 24.0), egui::Sense::hover());
+                return false;
+            }
+            ui.scope(|ui| {
+                ui.spacing_mut().button_padding.x = 3.0;
+                ui.spacing_mut().interact_size.x = 22.0;
+                ui.add_sized([24.0, 24.0], crate::theme::kit::Button::new("↺").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(24.0, 24.0)))
+                    .on_hover_text("Back to the default")
+                    .clicked()
+            })
+            .inner
         };
         if too_wide {
             ui.horizontal(|ui| {
@@ -270,10 +270,7 @@ impl Engine {
         } else {
             theme::row(ui, |ui| {
                 name_column(ui, label_width, acts);
-                let value_width = (ui.available_width().min(edge - ui.cursor().left())
-                    - if changed { 34.0 } else { 2.0 }
-                    - if keyable { 28.0 } else { 0.0 })
-                .max(40.0);
+                let value_width = (ui.available_width().min(edge - ui.cursor().left()) - 34.0 - if keyable { 28.0 } else { 0.0 }).max(40.0);
                 let area = egui::Rect::from_min_size(ui.cursor().min, vec2(value_width, theme::ROW_H));
                 let mut child =
                     ui.new_child(egui::UiBuilder::new().max_rect(area).layout(egui::Layout::left_to_right(egui::Align::Center)));
