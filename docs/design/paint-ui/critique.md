@@ -158,3 +158,45 @@ References read (2026-12-14): [Procreate interface](https://help.procreate.com/p
 
 ## Mockup
 Board "Modern" in the mockup artifact shows this: left tools and size/opacity rails, top contextual bar, colour disc popover and brush tile popover open, Layers as the only dock.
+
+# Part 5: code architecture of the UI (Fractal, 00:55: "proper architecture, manual building and hardcoded numbers are bad")
+
+## What the code looks like today (counted in src/, 2026-12-14)
+| Measure | Number | Meaning |
+|---------|--------|---------|
+| Theme module | 4000 lines, 140 pub fns, SPACE_*, text::*, ROW_H, dock(), section(), BarSlider exist | The tokens and some components exist. They are not used enough. |
+| Literal sizes (vec2, add_space, set_width, min_size with a number) | 2270 in the app, 90 in Paint | The scale is bypassed 10 times for each use of it. |
+| `SPACE_*` used in Paint | 9 | vs 90 literals. |
+| Alpha numbers (`theme::a(ROLE, 140)`) in Paint | 9 | opacity values are invented per call; no ALPHA_HOVER or ALPHA_ACTIVE. |
+| Windows (`egui::Window::new`) | 97 in the app, 4 in Paint plus the shared shortcuts window | no shared frame, each sets its own size, anchor and resizable flag. |
+| Buttons | btn 861, btn_any 335, quiet_button 142, primary_button 122, icon_btn 96, sbtn 84, tool_button 75, icon_text_button 39, btn_icon_wide 4, ui.button 3, egui Button::new 377 | 11 entry points for one widget. |
+| Sliders and number fields | drag_value 272, theme::slider 158, BarSlider 223 | 3 designs. |
+| Toggles | forge_ui::toggle 271, checkbox 174, selectable_label 322, segmented 87, icon_toggle 11, chip_toggle 5 | 6 designs. |
+| `Paint` struct | 109 fields, paint.rs 2036 lines, `&mut self` for every panel | every panel can touch everything; a panel cannot be reused or tested alone. |
+| Dock layout | about 190 inline lines inside Paint::ui (rects, drag and drop, persisted order, handle, menu) | Model, Code and Forge hand-build the same thing again. CLAUDE.md says one engine per kind of work; docks have none. |
+| What tests enforce | colours must be roles (`every_colour_is_a_role`), text sizes name a role (`type_scale`), minimum gap and row height, no cropped text | nothing stops a literal height, a new window frame, a 12th button helper or a new slider. |
+Result: design.md says "One way to do each action" and the type scale, but the code can break both silently. That is why QA cards 154, 141, 157, 160, 168 and 169 each fixed one panel and the next panel had the same fault.
+
+## Proposed structure (no new dependency: everything inside egui and src/ui)
+1. **Tokens** (`ui/theme/tokens.rs`, one file, all `const`): CONTROL_H 28, ROW_H 32, ROW_H_THUMB 40, ICON 20 and ICON_S 16, HIT 28, RADIUS_S 4 and RADIUS_L 10, WINDOW_S 420, WINDOW_M 560, WINDOW_L 760, DOCK_W 300 and DOCK_MIN 240, ALPHA_HOVER, ALPHA_ACTIVE, ALPHA_EDGE, MOTION_MS 120, SHADOW_FLOAT. SPACE_* and text::* stay. Every literal in Paint's layout becomes a token.
+2. **Kit** (`ui/kit/`, one file per component, each with a doc line and a test):
+   - `Button { kind: Primary | Normal | Quiet | Danger, icon, label, keys }` and `IconButton`: replace the 11 helpers (the old names stay as thin wrappers for one release, then are deleted).
+   - `Field` (label left, control right, aligned on one grid), `Slider` (the BarSlider, with unit and typed entry), `Toggle`, `Chip`, `Segmented`.
+   - `Section` (fold header, title, optional menu, body closure) and `Panel`.
+   - `DockHost` (sides, order, drag to move, resize, persistence, hide) used by Paint first, then Model, Code, Forge.
+   - `Window` frame: `kit::window("Resize canvas", WINDOW_S).show(ctx, body, Footer { primary, secondary })`; every dialog uses it, Esc and Enter handled once.
+   - `Popover`, `TileGrid` (brush tiles), `Rail` (vertical size and opacity), `ContextBar`.
+3. **Panels as data, not code.** A panel is a small struct: `PanelSpec { id, title, icon, default_side, min, default, body: fn(&mut Ctx, &mut Ui) }`. Paint's `ui()` only builds the registry and hands it to `DockHost`. The View menu, the F1 list and saved workspaces (card 202) are generated from the same registry, so adding History (card 189) is one entry.
+4. **State split.** `Paint`'s 109 fields become a few owned structs (`BrushState`, `ColourState`, `LayerPanelState`, `ViewState`, `SelectionState`); a panel gets only the one it needs, so it can be tested alone. New panels live in files under 300 lines.
+5. **Guard rails in tests** (the same ratchet idea as `every_colour_is_a_role`): (a) a lint test that counts numeric literals in layout calls outside `ui/theme` and `ui/kit` and fails when a module's count goes up (baseline file, checked in, only goes down); (b) a test that bans new `egui::Window::new` outside the kit; (c) a contrast test for every text-on-surface role pair (the table in part 2); (d) a kittest per kit component at min and max width, run through the existing `text_cropped` check; (e) a test that every registered panel renders at DOCK_MIN without cropped text.
+6. **Docs.** docs/design.md gets the tokens and the kit as the single list; docs/coding.md gets "no numbers in layout, no new button or window helper; extend the kit". A CLAUDE.md line is suggested only after you approve it.
+
+## Order of work (one PR each, each compiles and keeps the screen working)
+1. Tokens plus the lint ratchet baseline. No visual change.
+2. Button, Slider, Toggle unified inside Paint only (Paint's 90 literals go to tokens).
+3. Window frame; Paint's dialogs, Brush settings, Shortcuts move onto it.
+4. Section and DockHost; Paint docks onto them (the Modern layout lands here).
+5. PanelSpec registry and generated View menu.
+6. Paint state split.
+7. Other modules adopt the kit one at a time, only when you ask (CLAUDE.md: ask before moving or simplifying an existing feature).
+The first three steps are small and safe and fix most of the clutter and size complaints; the Modern layout needs step 4.
