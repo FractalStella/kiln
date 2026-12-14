@@ -28,23 +28,23 @@ def switcher():
             out += (f'<div class="row" style="height:28px;padding:0 8px;border-radius:4px;gap:8px;{selrow(cur)}">{ic(i, C[c], 15)}<span style="flex:1;{"" if cur else "color:%s" % C["t2"]}">{n}</span>'
                     + (f'<span class="sm mut">{"Current" if cur else "Open"}</span>' if st else '') + '</div>')
     return floatbox(f'<div style="padding:4px 5px 6px">{out}</div>', 'width:250px')
-def home():
-    rec = [('Forest jam', 'Documents/Kiln/forest-jam', '2 min ago', 'g2'), ('Fox platformer', 'Documents/Kiln/fox-platformer', 'Yesterday', 'g4'), ('Pixel mushrooms', 'Documents/Kiln/mushrooms', 'Mon', 'g6'), ('Night market', 'Documents/Kiln/night-market', '3 Dec', 'g7'), ('Tile tests', 'Documents/Kiln/tile-tests', '28 Nov', 'g4'), ('Cave story', 'Documents/Kiln/cave-story', '21 Nov', 'g1')]
-    rows = ''.join(f'<div class="row" style="height:48px;padding:0 12px;gap:12px;{selrow(i == 0)}"><span style="width:32px;height:32px;border-radius:6px;background:{C["field"]};display:flex;align-items:center;justify-content:center">{ic("folder", C[c], 16)}</span>'
-                   f'<div style="flex:1;display:flex;flex-direction:column;line-height:1.3"><span style="font-size:13px">{n}</span><span class="sm mut">{p}</span></div><span class="sm mut">{t}</span>{ibtn("more", "Project menu", C["t3"], s=24, isz=14)}</div>' for i, (n, p, t, c) in enumerate(rec[:2]))
-    big = lambda i, c, t, s, main=False: (f'<div style="flex:1;height:70px;border-radius:6px;background:{C["fill"] if main else C["dock"]};padding:14px;display:flex;flex-direction:column;gap:6px;{"color:#fff" if main else ""}">{ic(i, "#fff" if main else C[c], 22)}<b style="font-weight:600;font-size:13px">{t}</b><span class="sm" style="opacity:.75">{s}</span></div>')
-    mg = [[('Forge', 'ember', [('flame', 'Forge', 'Build, test and ship your game')])],
-          [('Art', 'g2', [('brush', 'Paint', 'Pixel and raster art'), ('text', 'Fonts', 'Bitmap fonts'), ('brush', 'Brushes', 'Custom brush sets'), ('pin', 'Rig', '2D skeletons'), ('ref', 'Ref', 'Reference boards')])],
-          [('3D', 'g7', [('game', 'Model', 'Meshes and scenes')]), ('Levels', 'g4', [('grid', 'Level', 'Tile levels')]), ('Writing', 'g1', [('text', 'Story', 'Dialogue and text')])],
-          [('Planning', 'g3', [('grid', 'Board', 'Tasks'), ('text', 'Notes', 'Notes'), ('user', 'Team', 'People'), ('history', 'Git Tracker', 'Commits')]), ('Kiln', 'g6', [('settings', 'Settings', 'Preferences')])]]
-    tile = lambda i, c, n, d: f'<div class="row" style="flex:1;min-width:0;height:44px;border-radius:6px;background:{C["field"]};padding:0 10px;gap:10px">{ic(i, C[c], 20)}<div style="display:flex;flex-direction:column;line-height:1.25;min-width:0"><b style="font-weight:600;font-size:12px">{n}</b><span class="sm mut" style="white-space:nowrap">{d}</span></div></div>'
-    grp = lambda g, c, ts: f'<div style="flex:{len(ts)};display:flex;flex-direction:column;gap:4px;min-width:0"><span class="sm" style="color:{C[c]};font-weight:600">{g}</span><div class="row" style="gap:6px">{"".join(tile(i, c, n, d) for i, n, d in ts)}</div></div>'
-    mods = ''.join('<div class="row" style="gap:14px;align-items:flex-start">' + ''.join(grp(*g) for g in r) + '</div>' for r in mg)
-    left = (f'<div style="padding:16px 40px;display:flex;flex-direction:column;gap:12px;flex:1"><div><div style="font:600 26px \'Chakra Petch\',sans-serif">Welcome back</div><div class="mut" style="margin-top:4px">Pick up where you left off, or start something new.</div></div>'
-            f'<div class="row" style="gap:12px">{big("plus", "ember", "New project", "Start empty", True)}{big("folder", "g3", "Open project…", "Ctrl O")}{big("download", "g6", "Clone from GitHub", "Optional, needs a network")}</div>'
-            f'<div style="background:{C["dock"]};border-radius:6px;padding:10px 12px;display:flex;flex-direction:column;gap:8px"><b style="font-weight:600;color:{C["t2"]}">Modules</b>{mods}</div>'
-            f'<div style="background:{C["dock"]};border-radius:6px"><div class="row" style="height:34px;padding:0 12px;border-bottom:1px solid {C["line"]}"><b style="font-weight:600;color:{C["t2"]};flex:1">Recent projects</b>{search("Filter", 180)}</div>{rows}</div></div>')
-    return left
+def home(w=1100):
+    pins = [('flame', 'Forge', 'ember'), ('transform', 'Rig', 'g8'), ('grid', 'Board', 'g3'), ('box', 'Model', 'g7'), ('brush', 'Paint', 'g8'), ('note', 'Story', 'g1')]
+    pin = ''.join(f'<div style="flex:1;min-width:0;height:62px;border-radius:6px;background:{C["dock"]};position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px">{ic(i, C[c], 20)}<b style="font-weight:500">{n}</b><span class="sm mut" style="position:absolute;right:8px;top:4px">{k + 1}</span><span style="position:absolute;left:10px;right:10px;bottom:0;height:2px;border-radius:1px;background:{C[c]};opacity:.8"></span></div>' for k, (i, n, c) in enumerate(pins))
+    rec = [('Dusk forest', 'Paint', 'yesterday', 'brush', 'g8'), ('Forest jam board', 'Board', 'yesterday', 'grid', 'g3'), ('Hero font', 'Fonts', '2 weeks ago', 'text', 'g8'), ('Fox rig', 'Rig', '3 weeks ago', 'transform', 'g8')]
+    rc = ''.join(f'<div class="row" style="flex:1;min-width:0;height:46px;border-radius:6px;background:{C["dock"]};padding:0 8px;gap:10px;{selrow(k == 0)}"><span style="width:30px;height:30px;border-radius:4px;background:{C["field"]};display:flex;align-items:center;justify-content:center;flex:none">{ic(g, C[c], 16)}</span><div style="display:flex;flex-direction:column;line-height:1.3;min-width:0"><b style="font-weight:500;white-space:nowrap">{n}</b><span class="sm mut" style="white-space:nowrap">{m} · {t}</span></div></div>' for k, (n, m, t, g, c) in enumerate(rec))
+    row = lambda i, n, c: f'<div class="row" style="height:28px;padding:0 8px;border-radius:4px;background:{C["dock"]};gap:8px">{ic(i, C[c], 15)}<span>{n}</span></div>'
+    col = lambda g, c, ts: (f'<div style="display:flex;flex-direction:column;gap:3px"><span class="sm" style="color:{C[c]};font-weight:600;padding:0 2px 3px;border-bottom:2px solid {C[c]};opacity:.95">{g}</span>' + ''.join(row(i, n, cc) for i, n, cc, _ in ts) + '</div>')
+    G = {g: (ts, c) for g, ts, c in GROUPS}
+    stack = lambda names: '<div style="display:flex;flex-direction:column;gap:10px">' + ''.join(col(n, G[n][1], G[n][0]) for n in names) + '</div>'
+    cols = f'<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:14px;align-items:start">{col("Art", "g8", G["Art"][0])}{col("Planning", "g3", G["Planning"][0])}{stack(["3D", "Levels"])}{stack(["Writing", "Forge"])}{stack(["Kiln"])}</div>'
+    lbl = lambda t, extra='': f'<div class="row" style="gap:8px"><b style="font-weight:600;color:{C["t2"]}">{t}</b>{extra}</div>'
+    head = (f'<div class="row" style="gap:10px">{ic("flame", C["ember"], 22, 1.8)}<span style="font:600 22px \'Chakra Petch\',sans-serif;flex:1">What are you making?</span>{search("Find a module or file", 320)}</div>'
+            f'<div class="row" style="gap:8px"><span class="mut">Project</span><button class="pill" style="height:24px;gap:6px">{ic("folder", C["g3"], 13)}Forest jam{ic("chev", C["t3"], 12)}</button><button class="pill" style="height:24px;gap:6px">{ic("sun", C["g6"], 13)}New to making games?</button></div>')
+    return (f'<div style="padding:18px 28px;display:flex;flex-direction:column;gap:12px;flex:1">{head}'
+            f'{lbl("Pinned", "<span class=sm mut>drag a module here</span>")}<div class="row" style="gap:8px">{pin}</div>'
+            f'{lbl("Recent files")}<div class="row" style="gap:8px">{rc}</div>'
+            f'<div style="height:1px;background:{C["line"]}"></div><div class="row">{btn("Arrange modules", "grid")}</div>{cols}</div>')
 def savedlg():
     return floatbox(f'<div style="padding:16px 18px;display:flex;flex-direction:column;gap:12px;width:360px"><div class="row" style="gap:10px">{ic("save", C["g2"], 20)}<b style="font-size:14px;font-weight:600">Save changes?</b></div>'
         f'<span style="color:{C["t2"]};line-height:1.5">dusk_forest_bg.kpaint has changes since 14:02. Closing without saving loses them.</span>'
@@ -203,4 +203,7 @@ def board_access():
     body = f'<div style="position:absolute;left:24px;top:0;right:24px;display:flex;gap:16px"><div style="display:flex;flex-direction:column;gap:16px">{table}{focus}</div><div style="flex:1;min-width:0">{scalep}</div></div>'
     return 'Access', W, H, shell('Accessibility: contrast, UI scale, keyboard focus', body, sub='Ratios computed from the Kiln palette')
 
-BOARDS_M = [('M-Shell.dc.html', board_shell), ('M-Adaptive.dc.html', board_adaptive), ('M-States.dc.html', board_states), ('M-Access.dc.html', board_access)]
+def board_home():
+    bar = shell_bar(1920, 'Home', [('Home', C['ember']), ('Paint', C['g8']), ('Ref', C['g6'])])
+    return 'Home', W, H, f'<div class="k" style="width:{W}px;height:{H}px;background:{C["bg"]};display:flex;flex-direction:column;overflow:hidden">{bar}<div style="flex:1;min-height:0;overflow:hidden;display:flex;justify-content:center"><div style="width:1500px;display:flex">{home()}</div></div></div>'
+BOARDS_M = [('M-Home.dc.html', board_home), ('M-Shell.dc.html', board_shell), ('M-Adaptive.dc.html', board_adaptive), ('M-States.dc.html', board_states), ('M-Access.dc.html', board_access)]

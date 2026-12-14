@@ -11,3 +11,4 @@ Background: set in settings/tabs/customize.rs, drawn by app/wallpaper.rs as an o
 Third pass: missing features placed (see feature parity list); background rule in docs/design.md and Settings board.
 Fourth pass: shell, adaptive, states, access boards + expanded Environment; Opus reviewed, fixes applied. Open: Model Env panel clips Ground and Export rows; Shell/States/Access/Level not re-viewed after fixes.
 Shell: templates and module switcher removed; Home shows module tiles; open modules are top-bar tabs. Selected-row contrast fixed (Access board not re-viewed).
+Home redone to match today's structure: pinned row, recent files, compact grouped module columns, no scroll; no big tiles, no switcher.
