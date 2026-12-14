@@ -532,8 +532,8 @@ impl Mind {
         {
             let mr = Rect::from_min_size(zr.min - vec2(0.0, 132.0), vec2(200.0, 124.0));
             let p = ui.painter().with_clip_rect(mr);
-            p.rect_filled(mr, 8.0, theme::SURFACE_SUNKEN);
-            p.rect_stroke(mr, 8.0, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Inside);
+            p.rect_filled(mr, 8.0, theme::FIELD);
+            p.rect_stroke(mr, 8.0, Stroke::new(1.0, theme::SEPARATOR), egui::StrokeKind::Inside);
             let view_b = Rect::from_min_max(self.view().b(self.canvas.min), self.view().b(self.canvas.max));
             let world = all.union(view_b).expand(40.0);
             let k = ((mr.width() - 12.0) / world.width()).min((mr.height() - 12.0) / world.height());
@@ -543,7 +543,7 @@ impl Mind {
                 p.rect_filled(
                     Rect::from_min_max(m(o.aabb().min), m(o.aabb().max)),
                     1.0,
-                    if o.kind == Kind::Frame { theme::SURFACE } else { draw::c32(o.fill).gamma_multiply(0.9) },
+                    if o.kind == Kind::Frame { theme::DOCK } else { draw::c32(o.fill).gamma_multiply(0.9) },
                 );
             }
             p.rect_stroke(Rect::from_min_max(m(view_b.min), m(view_b.max)), 2.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Inside);
@@ -1136,7 +1136,7 @@ impl Mind {
             for (_, a) in &anchors {
                 let hot = resp.hover_pos().is_some_and(|q| a.distance(q) < 15.0);
                 let r = if hot { 10.0 } else { 7.0 };
-                p.circle_filled(*a, r, if hot { ember } else { theme::SURFACE_SUNKEN });
+                p.circle_filled(*a, r, if hot { ember } else { theme::FIELD });
                 p.circle_stroke(*a, r, Stroke::new(2.0, ember));
                 if hot {
                     ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
@@ -1201,7 +1201,7 @@ impl Mind {
                 m.h = h;
             }
             if let Some(g) = grip {
-                p.rect_filled(g, 9.0, theme::SURFACE);
+                p.rect_filled(g, 9.0, theme::DOCK);
                 p.rect_stroke(g, 9.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Inside);
                 for dx in [-10.0, 0.0, 10.0] {
                     p.circle_filled(g.center() + vec2(dx, 0.0), 2.0, theme::TEXT);

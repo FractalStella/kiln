@@ -492,7 +492,7 @@ impl Tab for RefBoard {
         }
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| {
             let (rect, bg) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag()); crate::wallpaper::exclude(rect); let p = ui.painter_at(rect); let org = rect.min;
-            let step = 40.0 * self.zoom; if step > 8.0 { let off = vec2(self.pan.x.rem_euclid(step), self.pan.y.rem_euclid(step)); let mut y = rect.top() + off.y; while y < rect.bottom() { let mut x = rect.left() + off.x; while x < rect.right() { p.circle_filled(pos2(x, y), 1.0, theme::SURFACE_RAISED); x += step; } y += step; } }
+            let step = 40.0 * self.zoom; if step > 8.0 { let off = vec2(self.pan.x.rem_euclid(step), self.pan.y.rem_euclid(step)); let mut y = rect.top() + off.y; while y < rect.bottom() { let mut x = rect.left() + off.x; while x < rect.right() { p.circle_filled(pos2(x, y), 1.0, theme::CONTROL); x += step; } y += step; } }
             if self.doc.items.is_empty() { p.text(rect.center(), egui::Align2::CENTER_CENTER, "Drop pictures here, paste one with Ctrl+V, or use Add pictures.\nScroll to zoom, drag the empty board to move around, right-click for everything else.", egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT_MUTED); }
             let idle: bool = !ctx.text_edit_focused(); let (pointer, picking) = ctx.input(|i| (i.pointer.hover_pos(), i.key_down(egui::Key::I) && idle));
             if bg.hovered() { let (scroll, at) = ctx.input(|i| (i.smooth_scroll_delta.y, i.pointer.hover_pos())); if scroll != 0.0 { if let Some(at) = at { let z = (self.zoom * (1.0 + scroll * 0.0022)).clamp(0.05, 8.0); self.pan = crate::ui::canvas2d::zoom_about(self.pan, at - org, self.zoom, z); self.zoom = z; } } }
@@ -531,7 +531,7 @@ impl Tab for RefBoard {
             if bg.secondary_clicked() { self.sel = hit.map(|h| h.0); }
             let k = self.sel.and_then(|id| self.doc.items.iter().position(|i| i.id == id));
             bg.context_menu(|ui| { ui.set_min_width(210.0); self.board_menu(ui, k); });
-            let pill = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui)| { egui::Frame::new().fill(theme::SURFACE_SUNKEN).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(10.0).inner_margin(egui::Margin::symmetric(8, 5)).show(ui, |ui| ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 6.0; add(ui); })); };
+            let pill = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui)| { egui::Frame::new().fill(theme::FIELD).stroke(Stroke::new(1.0, theme::SEPARATOR)).corner_radius(10.0).inner_margin(egui::Margin::symmetric(8, 5)).show(ui, |ui| ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 6.0; add(ui); })); };
             let mut want: Option<&'static str> = None; let on_top = self.on_top;
             egui::Area::new(egui::Id::unique("ref_bar")).order(egui::Order::Middle).pivot(egui::Align2::RIGHT_TOP).fixed_pos(pos2(rect.right() - 12.0, rect.top() + 12.0)).show(&ctx, |ui| pill(ui, &mut |ui| {
                 let mut ot = on_top; if ui.checkbox(&mut ot, "Keep on top").on_hover_text("Kiln stays above other windows, so the board floats over the program you draw in").clicked() { want = Some("ontop"); }

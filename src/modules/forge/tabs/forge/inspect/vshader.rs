@@ -216,7 +216,7 @@ impl Engine {
     }
 
     pub(super) fn shader_side_panel(&mut self, ui: &mut egui::Ui, code: &str, height: f32) {
-        egui::Frame::NONE.fill(theme::SURFACE_SUNKEN).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
+        egui::Frame::NONE.fill(theme::FIELD).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
             ui.set_width(232.0);
             ui.set_height(height);
             ui.vertical(|ui| {
@@ -433,14 +433,14 @@ impl Engine {
                 }
             });
             let chosen: bool = self.xf.x.vs.selected == Some(id) || self.xf.x.vs.picks.contains(&id);
-            painter.rect_filled(rect, 5.0, theme::SURFACE);
+            painter.rect_filled(rect, 5.0, theme::DOCK);
             painter.rect_stroke(
                 rect,
                 5.0,
-                Stroke::new(if chosen { 1.8 } else { 1.0 }, if chosen { theme::ACCENT } else { theme::BORDER }),
+                Stroke::new(if chosen { 1.8 } else { 1.0 }, if chosen { theme::ACCENT } else { theme::SEPARATOR }),
                 StrokeKind::Inside,
             );
-            painter.rect_filled(Rect::from_min_size(origin, vec2(NODE_WIDTH, HEAD)), 5.0, theme::SURFACE_RAISED);
+            painter.rect_filled(Rect::from_min_size(origin, vec2(NODE_WIDTH, HEAD)), 5.0, theme::CONTROL);
             theme::text_fit(
                 &painter,
                 origin + vec2(8.0, HEAD * 0.5),

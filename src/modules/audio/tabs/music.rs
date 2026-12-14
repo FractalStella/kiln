@@ -237,12 +237,12 @@ fn audio_prefs_path() -> Option<std::path::PathBuf> {
 }
 
 use crate::modules::audio::tabs::studio::kit;
-use crate::theme::{ACCENT, DANGER, DECORATION, INFO, SUCCESS, SURFACE, SURFACE_SUNKEN};
+use crate::theme::{ACCENT, DANGER, DECORATION, DOCK, FIELD, INFO, SUCCESS};
 fn accent() -> Color32 {
     ACCENT
 }
 fn panel_bg() -> Color32 {
-    SURFACE
+    DOCK
 }
 
 impl Music {
@@ -2108,7 +2108,7 @@ fn piano(ui: &mut egui::Ui, from: i32, to: i32) -> Option<i32> {
         }
     }
     for (m, r, blk) in keys.iter().filter(|k| !k.2).chain(keys.iter().filter(|k| k.2)) {
-        p.rect_filled(*r, 1.0, if *blk { crate::theme::SURFACE } else { crate::theme::TEXT });
+        p.rect_filled(*r, 1.0, if *blk { crate::theme::DOCK } else { crate::theme::TEXT });
         if !blk && m % 12 == 0 {
             p.text(
                 pos2(r.min.x + 3.0, r.max.y - 9.0),

@@ -181,7 +181,7 @@ impl Library {
             crate::theme::section(ui, "Listen");
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 56.0), Sense::click());
             let p = ui.painter_at(r);
-            p.rect_filled(r, 4.0, SURFACE_SUNKEN);
+            p.rect_filled(r, 4.0, FIELD);
             let wide = r.width() / s.wave.len().max(1) as f32;
             for (k, (lo, hi)) in s.wave.iter().enumerate() {
                 let x = r.left() + k as f32 * wide;
@@ -221,7 +221,7 @@ impl Library {
 
 fn badge(ui: &mut egui::Ui, text: &str, colour: Color32, tip: &str) {
     let r = egui::Frame::new()
-        .fill(SURFACE_SUNKEN)
+        .fill(FIELD)
         .stroke(Stroke::new(1.0, colour.gamma_multiply(0.7)))
         .corner_radius(8.0)
         .inner_margin(egui::Margin::symmetric(7, 2))

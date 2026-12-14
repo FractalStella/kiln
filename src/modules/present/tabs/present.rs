@@ -221,7 +221,7 @@ fn paint_obj(p: &egui::Painter, ctx: &egui::Context, o: &Obj, v: &View, alpha: f
             p.add(m);
         } else {
             let c: Vec<Pos2> = o.corners().iter().map(|q| v.sp(*q)).collect();
-            p.add(egui::Shape::convex_polygon(c, a(crate::theme::SURFACE_SELECTED), Stroke::NONE));
+            p.add(egui::Shape::convex_polygon(c, a(crate::theme::SELECTED), Stroke::NONE));
         }
         if o.stroke.visible(th) {
             p.add(egui::Shape::closed_line(
@@ -1183,7 +1183,10 @@ impl Present {
                         ui.painter().rect_stroke(
                             tr,
                             3.0,
-                            Stroke::new(if i == self.cur { 2.0 } else { 1.0 }, if i == self.cur { theme::ACCENT } else { theme::BORDER }),
+                            Stroke::new(
+                                if i == self.cur { 2.0 } else { 1.0 },
+                                if i == self.cur { theme::ACCENT } else { theme::SEPARATOR },
+                            ),
                             egui::StrokeKind::Outside,
                         );
                         if resp.clicked() {

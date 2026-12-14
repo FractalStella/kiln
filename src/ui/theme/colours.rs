@@ -6,30 +6,36 @@ const fn hex(v: u32) -> Color32 {
     Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
 }
 
-// Surfaces, darkest to lightest.
-/// The window's back.
-pub const BACKGROUND: Color32 = hex(0x0c0605);
-/// Inputs, meters.
-pub const SURFACE_SUNKEN: Color32 = hex(0x110b09);
-/// Panels, cards.
-pub const SURFACE: Color32 = hex(0x160f0d);
-/// Hovered, or on top.
-pub const SURFACE_RAISED: Color32 = hex(0x6a3425);
-/// The selected card.
-pub const SURFACE_SELECTED: Color32 = hex(0x7a3c2a);
-/// The one border style.
-pub const BORDER: Color32 = hex(0xa8714f);
+// Chrome surfaces, darkest to lightest: quiet warm charcoal (docs/design.md, Redesign system).
+/// The dark gap that splits docks from each other and from the work area; never an outline.
+pub const WINDOW_GAP: Color32 = hex(0x080606);
+/// Text fields, meters and other inputs.
+pub const FIELD: Color32 = hex(0x0f0c0b);
+/// The window's back and the work area around a canvas.
+pub const BACKGROUND: Color32 = hex(0x120f0e);
+/// A panel header: tabs, menu and fold.
+pub const PANEL_HEADER: Color32 = hex(0x151110);
+/// Docks, panels, cards and floating windows.
+pub const DOCK: Color32 = hex(0x1a1614);
+/// A control at rest: buttons, dropdowns, sliders.
+pub const CONTROL: Color32 = hex(0x241e1b);
+/// Thin lines inside a panel (separators, grid lines); never around a control.
+pub const SEPARATOR: Color32 = hex(0x2a221e);
+/// A hovered control or row.
+pub const HOVER: Color32 = hex(0x2e2622);
+/// A pressed control and the fill of a selected row (with a SELECTED_EDGE in TEXT_SECONDARY).
+pub const SELECTED: Color32 = hex(0x2f2723);
 
 // Text.
-pub const TEXT: Color32 = hex(0xfff4e8);
-pub const TEXT_SECONDARY: Color32 = hex(0xe0d0c2);
-/// Hints, dim labels.
-pub const TEXT_MUTED: Color32 = hex(0xb8a396);
+pub const TEXT: Color32 = hex(0xf3ebe4);
+pub const TEXT_SECONDARY: Color32 = hex(0xc9bbb0);
+/// Hints, dim labels, units and keys.
+pub const TEXT_MUTED: Color32 = hex(0xa39385);
 
 // Accents.
-/// Selection, focus: the ember orange.
+/// The ember orange: only what is current (active tab underline, active tool, playhead, selected key).
 pub const ACCENT: Color32 = hex(0xff7a2e);
-/// The one filled main-action button per screen.
+/// The one filled main action per screen, at the right of the module bar.
 pub const ACCENT_FILL: Color32 = hex(0xd44a00);
 /// Small details only: outlines, ornaments.
 pub const DECORATION: Color32 = hex(0xe8b65e);

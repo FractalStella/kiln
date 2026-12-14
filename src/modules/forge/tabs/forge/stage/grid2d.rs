@@ -73,8 +73,8 @@ pub fn draw_rulers(painter: &Painter, area: Rect, mapper: &Mapper) {
     let fill: Color32 = theme::BACKGROUND;
     painter.rect_filled(top, 0.0, fill);
     painter.rect_filled(left, 0.0, fill);
-    painter.line_segment([top.left_bottom(), top.right_bottom()], Stroke::new(1.0, theme::SURFACE_RAISED));
-    painter.line_segment([left.right_top(), left.right_bottom()], Stroke::new(1.0, theme::SURFACE_RAISED));
+    painter.line_segment([top.left_bottom(), top.right_bottom()], Stroke::new(1.0, theme::CONTROL));
+    painter.line_segment([left.right_top(), left.right_bottom()], Stroke::new(1.0, theme::CONTROL));
     let step: f32 = step_for(mapper.zoom * mapper.k);
     let (x0, y0, x1, y1) = world_bounds(area, mapper);
     let (first_x, last_x): (i64, i64) = ((x0 / step).floor() as i64, (x1 / step).ceil() as i64);

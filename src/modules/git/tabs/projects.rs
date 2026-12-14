@@ -694,7 +694,7 @@ impl Tab for Projects {
                             let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), egui::Sense::click());
                             let pa = ui.painter();
                             if on || resp.hovered() {
-                                pa.rect_filled(rect, 4.0, if on { theme::SURFACE_RAISED } else { theme::SURFACE });
+                                pa.rect_filled(rect, 4.0, if on { theme::CONTROL } else { theme::DOCK });
                             }
                             pa.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 6.0), vec2(3.0, 34.0)), 1.5, kind_col(p.kind));
                             pa.text(
@@ -925,7 +925,7 @@ impl Tab for Projects {
                                 continue;
                             }
                             if hit.hovered() {
-                                ui.painter().rect_filled(rect, 4.0, theme::SURFACE);
+                                ui.painter().rect_filled(rect, 4.0, theme::DOCK);
                             }
                             hit.context_menu(|ui| {
                                 if crate::theme::btn(ui, "Revert this commit…")

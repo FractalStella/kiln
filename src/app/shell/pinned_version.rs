@@ -45,7 +45,7 @@ fn big(ui: &mut egui::Ui, glyph_id: &str, tint: egui::Color32, filled: bool, lab
         p.rect_stroke(
             rect,
             8.0,
-            egui::Stroke::new(1.0, if on { theme::BORDER } else { theme::a(theme::BORDER, 90) }),
+            egui::Stroke::new(1.0, if on { theme::SEPARATOR } else { theme::a(theme::SEPARATOR, 90) }),
             egui::StrokeKind::Inside,
         );
     }
@@ -284,7 +284,7 @@ impl Shell {
                         ui.horizontal(|ui| {
                             let tag = |ui: &mut egui::Ui, what: &str, v: &str| {
                                 egui::Frame::new()
-                                    .stroke(egui::Stroke::new(1.0, theme::BORDER))
+                                    .stroke(egui::Stroke::new(1.0, theme::SEPARATOR))
                                     .corner_radius(6.0)
                                     .inner_margin(egui::Margin::symmetric(theme::SPACE_M as i8, theme::SPACE_XS as i8))
                                     .show(ui, |ui| {

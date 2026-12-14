@@ -1136,13 +1136,13 @@ impl UiDesign {
                 }
                 K::Slider => {
                     let y = r.center().y;
-                    p.line_segment([pos2(r.min.x, y), pos2(r.max.x, y)], Stroke::new(4.0 * z, crate::theme::BORDER));
+                    p.line_segment([pos2(r.min.x, y), pos2(r.max.x, y)], Stroke::new(4.0 * z, crate::theme::SEPARATOR));
                     let x = r.min.x + r.width() * n.value / 100.0;
                     p.line_segment([pos2(r.min.x, y), pos2(x, y)], Stroke::new(4.0 * z, c32(n.fg)));
                     p.circle_filled(pos2(x, y), 9.0 * z, crate::theme::TEXT);
                 }
                 K::Progress => {
-                    p.rect_filled(r, 4.0 * z, crate::theme::SURFACE_SELECTED);
+                    p.rect_filled(r, 4.0 * z, crate::theme::SELECTED);
                     p.rect_filled(Rect::from_min_size(r.min, vec2(r.width() * n.value / 100.0, r.height())), 4.0 * z, c32(n.fg));
                 }
                 K::Image => match n.image.and_then(|im| self.tex(ctx, im)) {
@@ -1219,8 +1219,8 @@ impl UiDesign {
     }
     fn size_strip(&mut self, ui: &mut egui::Ui, s: &Screen, area: Rect, sizes: &[[f32; 2]]) {
         let p = ui.painter_at(area);
-        p.rect_filled(area, 0.0, theme::SURFACE_SUNKEN);
-        p.line_segment([area.left_top(), area.right_top()], Stroke::new(1.0, theme::BORDER));
+        p.rect_filled(area, 0.0, theme::FIELD);
+        p.line_segment([area.left_top(), area.right_top()], Stroke::new(1.0, theme::SEPARATOR));
         let (pad, label_h, gap) = (10.0, 16.0, 14.0);
         let n = sizes.len() as f32;
         let tall = sizes.iter().map(|s| s[1]).fold(1.0, f32::max);
@@ -1238,7 +1238,7 @@ impl UiDesign {
                 egui::FontId::proportional(crate::theme::text::SMALL),
                 theme::TEXT_MUTED,
             );
-            p.rect_filled(cell, 0.0, crate::theme::SURFACE);
+            p.rect_filled(cell, 0.0, crate::theme::DOCK);
             let rects = layout_at(s, design, sz[0], sz[1]);
             let cp = p.with_clip_rect(cell.intersect(area));
             self.paint(ui.ctx(), &cp, s, &rects, cell.min, k, None, false);
@@ -1250,7 +1250,7 @@ impl UiDesign {
                     egui::StrokeKind::Inside,
                 );
             }
-            p.rect_stroke(cell, 0.0, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Outside);
+            p.rect_stroke(cell, 0.0, Stroke::new(1.0, theme::SEPARATOR), egui::StrokeKind::Outside);
             let resp = ui
                 .interact(cell, ui.scope_id().with(("ui_size", i)), Sense::click())
                 .on_hover_text(format!("{}: click a control to select it", size_label(*sz)));
@@ -1298,8 +1298,8 @@ impl UiDesign {
         let origin = area.center() - vec2(w, h) * z / 2.0;
         let tr = |r: Rect| Rect::from_min_max(origin + r.min.to_vec2() * z, origin + r.max.to_vec2() * z);
         let screen = Rect::from_min_size(origin, vec2(w, h) * z);
-        painter.rect_filled(screen, 0.0, crate::theme::SURFACE);
-        painter.rect_stroke(screen, 0.0, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Outside);
+        painter.rect_filled(screen, 0.0, crate::theme::DOCK);
+        painter.rect_stroke(screen, 0.0, Stroke::new(1.0, theme::SEPARATOR), egui::StrokeKind::Outside);
         let rects = layout(&s, w, h);
         let ptr = resp.hover_pos();
         let p = painter.with_clip_rect(screen.intersect(area));
@@ -1452,7 +1452,7 @@ fn anchor_picker(ui: &mut egui::Ui, a: &mut u8) -> bool {
         let (rect, _) = ui.allocate_exact_size(vec2(62.0, 62.0), Sense::hover());
         let p = ui.painter().clone();
         p.rect_filled(rect, 4.0, theme::BACKGROUND);
-        p.rect_stroke(rect, 4.0, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Inside);
+        p.rect_stroke(rect, 4.0, Stroke::new(1.0, theme::SEPARATOR), egui::StrokeKind::Inside);
         let inner = rect.shrink(10.0);
         for k in 0..9u8 {
             let c = pos2(inner.min.x + (k % 3) as f32 * inner.width() / 2.0, inner.min.y + (k / 3) as f32 * inner.height() / 2.0);
@@ -1460,7 +1460,7 @@ fn anchor_picker(ui: &mut egui::Ui, a: &mut u8) -> bool {
             let resp = ui.interact(hr, ui.scope_id().with(("ui_anchor", k)), Sense::click()).on_hover_text(ANCHORS[k as usize]);
             let on = *a == k;
             if resp.hovered() && !on {
-                p.circle_filled(c, 6.0, theme::SURFACE_RAISED);
+                p.circle_filled(c, 6.0, theme::CONTROL);
             }
             if on {
                 p.circle_filled(c, 5.0, theme::ACCENT);
@@ -1488,14 +1488,19 @@ fn anchor_picker(ui: &mut egui::Ui, a: &mut u8) -> bool {
                             r,
                             4.0,
                             if on {
-                                theme::SURFACE_RAISED
+                                theme::CONTROL
                             } else if resp.hovered() {
-                                theme::SURFACE
+                                theme::DOCK
                             } else {
                                 theme::BACKGROUND
                             },
                         );
-                        p.rect_stroke(r, 4.0, Stroke::new(1.0, if on { theme::ACCENT } else { theme::BORDER }), egui::StrokeKind::Inside);
+                        p.rect_stroke(
+                            r,
+                            4.0,
+                            Stroke::new(1.0, if on { theme::ACCENT } else { theme::SEPARATOR }),
+                            egui::StrokeKind::Inside,
+                        );
                         let b = r.shrink(6.0);
                         let col = if on {
                             theme::ACCENT

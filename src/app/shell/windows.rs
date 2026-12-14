@@ -335,8 +335,8 @@ impl Shell {
                         Level::Info => (theme::TEXT_MUTED, ""),
                     };
                     let r = egui::Frame::new()
-                        .fill(theme::SURFACE)
-                        .stroke(egui::Stroke::new(1.0, if t.level == Level::Error { accent } else { theme::BORDER }))
+                        .fill(theme::DOCK)
+                        .stroke(egui::Stroke::new(1.0, if t.level == Level::Error { accent } else { theme::SEPARATOR }))
                         .corner_radius(8.0)
                         .shadow(egui::epaint::Shadow {
                             offset: [0, 4],

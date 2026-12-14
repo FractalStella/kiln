@@ -29,3 +29,22 @@ fn adjacent_buttons_never_touch() {
     assert!(c.min.x - b.max.x >= 8.0 - 0.01 && d.min.x - c.max.x >= 8.0 - 0.01, "{b:?} {c:?} {d:?}");
     assert!(h.get_by_label("path").rect().max.x + 7.99 <= b.min.x);
 }
+#[test]
+fn chrome_sizes_match_the_redesign() {
+    use super::size::*;
+    assert_eq!((HEADER, ROW, CONTROL, ICON, TOOL_BUTTON, FOOTER), (28.0, 30.0, 22.0, 16.0, 32.0, 30.0));
+    assert_eq!((INSET, GAP_S, GAP_M, GAP_L), (8.0, 4.0, 8.0, 12.0));
+    assert!((1.0..=3.0).contains(&SPLIT));
+    assert_eq!(TOOLTIP_DELAY, 0.5);
+}
+#[test]
+fn tooltips_wait_half_a_second() {
+    let ctx = egui::Context::default();
+    apply(&ctx);
+    assert_eq!(ctx.global_style().interaction.tooltip_delay, 0.5);
+}
+#[test]
+fn an_icon_button_without_a_tip_gets_its_name() {
+    assert_eq!(icon_tip("step_frame", ""), "Step frame");
+    assert_eq!(icon_tip("menu", "Panel menu"), "Panel menu");
+}

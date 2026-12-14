@@ -103,7 +103,7 @@ impl Shell {
 fn message_row(ui: &mut egui::Ui, i: usize, m: &Message, now: i64) {
     let accent = level_colour(m.level);
     // A row is a shade and a margin, not an outlined box (docs/design.md, "Fewer boxes"); the level word carries the colour.
-    egui::Frame::new().fill(theme::SURFACE).corner_radius(theme::SPACE_S).inner_margin(egui::Margin::same(theme::SPACE_M as i8)).show(
+    egui::Frame::new().fill(theme::DOCK).corner_radius(theme::SPACE_S).inner_margin(egui::Margin::same(theme::SPACE_M as i8)).show(
         ui,
         |ui| {
             ui.set_width(ui.available_width().min(PAGE_WIDTH));

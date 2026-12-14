@@ -19,6 +19,39 @@ pub const BORDER_WIDTH: f32 = 1.0;
 
 pub const ROW_H: f32 = 28.0;
 
+/// Chrome sizes of the redesign (docs/design.md, Redesign system): every panel, row and control takes its size from
+/// here, never from a written number.
+pub mod size {
+    /// A panel header: tabs, menu and fold.
+    pub const HEADER: f32 = 28.0;
+    /// A body row in a panel list (layers, brushes, files).
+    pub const ROW: f32 = 30.0;
+    /// A tall body row, with a thumbnail.
+    pub const ROW_TALL: f32 = 34.0;
+    /// A control row and the controls on it (dropdown, bar slider, icon toggle).
+    pub const CONTROL: f32 = 22.0;
+    /// An icon.
+    pub const ICON: f32 = 16.0;
+    /// A tool button in a tool column or strip.
+    pub const TOOL_BUTTON: f32 = 32.0;
+    /// A panel footer: create actions left, Delete right.
+    pub const FOOTER: f32 = 30.0;
+    /// Room between a panel's edge and its content.
+    pub const INSET: f32 = 8.0;
+    /// Gaps: inside a group, between items, between groups.
+    pub const GAP_S: f32 = 4.0;
+    pub const GAP_M: f32 = 8.0;
+    pub const GAP_L: f32 = 12.0;
+    /// The dark gap between two docks (half on each side, so a dock alone keeps a thin dark edge).
+    pub const SPLIT: f32 = 2.0;
+    /// The ember underline under the active tab.
+    pub const TAB_UNDERLINE: f32 = 2.0;
+    /// The edge on the left of a selected row.
+    pub const SELECTED_EDGE: f32 = 2.0;
+    /// Seconds before a tooltip shows.
+    pub const TOOLTIP_DELAY: f32 = 0.5;
+}
+
 pub const LABEL_W: f32 = 150.0;
 
 /// Width of a small question window (one sentence and its buttons).

@@ -61,7 +61,7 @@ pub fn panel(ui: &mut egui::Ui, mode: &mut Fade, a: [u8; 4], o: [u8; 4]) {
     let (start, end) = ends(*mode, a, o);
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), STRIP_H), egui::Sense::hover());
     let p = ui.painter_at(rect);
-    crate::ui::canvas2d::checker_with(&p, rect, CHECK, crate::theme::TEXT_MUTED, crate::theme::SURFACE_RAISED);
+    crate::ui::canvas2d::checker_with(&p, rect, CHECK, crate::theme::TEXT_MUTED, crate::theme::CONTROL);
     // A mesh blends premultiplied colours, which is what mix does.
     let to_c = |c: [u8; 4]| Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]);
     let mut m = Mesh::default();
@@ -74,5 +74,5 @@ pub fn panel(ui: &mut egui::Ui, mode: &mut Fade, a: [u8; 4], o: [u8; 4]) {
     }
     m.indices.extend([0, 1, 2, 0, 2, 3]);
     p.add(Shape::mesh(m));
-    p.rect_stroke(rect, STRIP_ROUND, Stroke::new(1.0, crate::theme::BORDER), StrokeKind::Inside);
+    p.rect_stroke(rect, STRIP_ROUND, Stroke::new(1.0, crate::theme::SEPARATOR), StrokeKind::Inside);
 }

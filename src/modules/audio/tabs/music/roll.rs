@@ -478,11 +478,11 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
     }
 
     let painter = ui.painter_at(avail);
-    let c_bg = crate::theme::SURFACE;
-    let c_black = crate::theme::SURFACE_SUNKEN;
-    let c_line = crate::theme::SURFACE;
-    let c_beat = crate::theme::SURFACE_SELECTED;
-    let c_bar = crate::theme::BORDER;
+    let c_bg = crate::theme::DOCK;
+    let c_black = crate::theme::FIELD;
+    let c_line = crate::theme::DOCK;
+    let c_beat = crate::theme::SELECTED;
+    let c_bar = crate::theme::SEPARATOR;
     painter.rect_filled(canvas, 0.0, c_bg);
     for p in LOW..=HIGH {
         let y = py(p);
@@ -567,7 +567,7 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
         let x = bx(pb);
         bp.rect_filled(Rect::from_min_size(pos2(x - 1.0, body.min.y), vec2(2.0, body.height())), 0.0, crate::theme::GROUP_3);
     }
-    painter.rect_filled(Rect::from_min_size(canvas.min, vec2(w, RULER)), 0.0, crate::theme::SURFACE);
+    painter.rect_filled(Rect::from_min_size(canvas.min, vec2(w, RULER)), 0.0, crate::theme::DOCK);
     let rp = ui.painter_at(Rect::from_min_size(pos2(canvas.min.x + KEYW, canvas.min.y), vec2(w - KEYW, RULER)));
     let mut b = b0;
     while b <= b1 {
@@ -626,7 +626,7 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
         kp.rect_filled(
             Rect::from_min_size(pos2(canvas.min.x, y), vec2(if blk { KEYW * 0.62 } else { KEYW }, KH - 1.0)),
             0.0,
-            if blk { crate::theme::SURFACE } else { crate::theme::TEXT },
+            if blk { crate::theme::DOCK } else { crate::theme::TEXT },
         );
         if p % 12 == 0 {
             kp.text(
@@ -634,13 +634,13 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
                 Align2::LEFT_CENTER,
                 note_name(p),
                 FontId::monospace(crate::theme::text::SMALL),
-                crate::theme::SURFACE,
+                crate::theme::DOCK,
             );
         }
     }
-    painter.rect_filled(Rect::from_min_size(pos2(canvas.min.x + KEYW - 1.0, canvas.min.y), vec2(1.0, h)), 0.0, crate::theme::SURFACE);
-    painter.rect_filled(vel, 0.0, crate::theme::SURFACE_SUNKEN);
-    painter.rect_filled(Rect::from_min_size(vel.min, vec2(KEYW, VEL_H)), 0.0, crate::theme::SURFACE);
+    painter.rect_filled(Rect::from_min_size(pos2(canvas.min.x + KEYW - 1.0, canvas.min.y), vec2(1.0, h)), 0.0, crate::theme::DOCK);
+    painter.rect_filled(vel, 0.0, crate::theme::FIELD);
+    painter.rect_filled(Rect::from_min_size(vel.min, vec2(KEYW, VEL_H)), 0.0, crate::theme::DOCK);
     painter.text(
         vel.min + vec2(4.0, 10.0),
         Align2::LEFT_CENTER,

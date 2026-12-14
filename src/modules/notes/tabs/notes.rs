@@ -762,9 +762,9 @@ impl Tab for Notes {
                                 &crate::ui::markdown::Look {
                                     size: 14.0,
                                     ink: theme::TEXT,
-                                    soft: theme::BORDER,
+                                    soft: theme::SEPARATOR,
                                     accent: theme::ACCENT,
-                                    panel: theme::SURFACE,
+                                    panel: theme::DOCK,
                                 },
                                 &mut |src| Notes::texture(&ctx, imgs, tex, src),
                             ) {

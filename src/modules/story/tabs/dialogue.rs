@@ -19,7 +19,7 @@ pub fn new(_gpu: &Gpu, _rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
     Box::new(DialogueTab::new())
 }
 
-use crate::theme::{ACCENT_FILL, BORDER, DANGER as RED, SURFACE_SUNKEN, TEXT, TEXT_SECONDARY as DIM};
+use crate::theme::{ACCENT_FILL, DANGER as RED, FIELD, SEPARATOR, TEXT, TEXT_SECONDARY as DIM};
 const CHAR_COLORS: [&str; 5] = ["#e8400c", "#1f5fd6", "#2f7d32", "#8a5cd6", "#b57a00"];
 
 pub struct Img {
@@ -1021,7 +1021,7 @@ impl DialogueTab {
                 for (i, p) in c.portraits.iter_mut().enumerate() {
                     ui.vertical(|ui| {
                         let (r, _) = ui.allocate_exact_size(vec2(72.0, 72.0), egui::Sense::hover());
-                        ui.painter().rect_filled(r, 0.0, SURFACE_SUNKEN);
+                        ui.painter().rect_filled(r, 0.0, FIELD);
                         if let Some(t) = p.tex.and_then(|t| self.images.tex(ctx, t)) {
                             ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                         }
@@ -1258,7 +1258,7 @@ impl DialogueTab {
             Ty::Line => {
                 ui.horizontal_wrapped(|ui| {
                     let (r, _) = ui.allocate_exact_size(vec2(84.0, 84.0), egui::Sense::hover());
-                    ui.painter().rect_filled(r, 0.0, SURFACE_SUNKEN);
+                    ui.painter().rect_filled(r, 0.0, FIELD);
                     if let Some(t) = face {
                         ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                     }
@@ -1504,8 +1504,8 @@ impl DialogueTab {
         let wide = ui.available_width();
         let box_h = if self.stage.active { (wide * 0.3).clamp(120.0, 190.0) } else { 52.0 };
         egui::Frame::new()
-            .fill(crate::theme::SURFACE_SUNKEN)
-            .stroke(egui::Stroke::new(1.0, BORDER))
+            .fill(crate::theme::FIELD)
+            .stroke(egui::Stroke::new(1.0, SEPARATOR))
             .corner_radius(10.0)
             .inner_margin(egui::Margin::symmetric(16, 12))
             .show(ui, |ui| {
@@ -1518,7 +1518,7 @@ impl DialogueTab {
                     }
                     if let Some(t) = self.stage.face.and_then(|t| self.images.tex(ctx, t)) {
                         let (r, _) = ui.allocate_exact_size(vec2(88.0, 88.0), egui::Sense::hover());
-                        ui.painter().rect_filled(r.expand(2.0), 8.0, crate::theme::SURFACE);
+                        ui.painter().rect_filled(r.expand(2.0), 8.0, crate::theme::DOCK);
                         ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                     }
                     ui.vertical(|ui| {

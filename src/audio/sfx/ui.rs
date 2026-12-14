@@ -58,8 +58,8 @@ pub fn lane(
     let mut out = LaneOut::default();
     let p = ui.painter_at(rect);
     let snap = |t: f32| ((t * fps.max(1.0)).round() / fps.max(1.0)).clamp(0.0, len.max(0.0));
-    p.rect_filled(rect, 0.0, theme::SURFACE);
-    p.line_segment([rect.left_top(), rect.right_top()], Stroke::new(1.0, theme::BORDER));
+    p.rect_filled(rect, 0.0, theme::DOCK);
+    p.line_segment([rect.left_top(), rect.right_top()], Stroke::new(1.0, theme::SEPARATOR));
     p.text(
         pos2(rect.min.x + 6.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
@@ -74,7 +74,7 @@ pub fn lane(
         let x = t2x(e.t);
         let nm = name_of(e.sound);
         let c = sound_color(e.sound);
-        let g = p.layout_no_wrap(nm, egui::FontId::proportional(crate::theme::text::SMALL), theme::SURFACE_SUNKEN);
+        let g = p.layout_no_wrap(nm, egui::FontId::proportional(crate::theme::text::SMALL), theme::FIELD);
         let r = Rect::from_min_size(pos2(x, rect.min.y + 4.0), vec2(g.size().x + 10.0, rect.height() - 8.0));
         p.rect_filled(r, 4.0, c.gamma_multiply(if st.sel == Some(e.id) { 1.0 } else { 0.8 }));
         p.line_segment([pos2(x, rect.min.y + 2.0), pos2(x, rect.max.y - 2.0)], Stroke::new(2.0, c));

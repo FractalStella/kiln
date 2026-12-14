@@ -220,7 +220,7 @@ fn plans(ui: &mut egui::Ui) -> Option<usize> {
                 let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, PLAN_H), egui::Sense::click());
                 resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, path.title));
                 let p = ui.painter();
-                p.rect_filled(rect, 8.0, if resp.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE });
+                p.rect_filled(rect, 8.0, if resp.hovered() { theme::CONTROL } else { theme::DOCK });
                 if resp.hovered() {
                     p.rect_stroke(rect, 8.0, egui::Stroke::new(1.0, theme::ACCENT), egui::StrokeKind::Inside);
                 }
@@ -261,7 +261,7 @@ fn steps(ui: &mut egui::Ui, path: &Path, examples: &[&str]) -> Option<Go> {
         for k in 1..n {
             p.line_segment(
                 [centre(k - 1) + egui::vec2(DISC * 0.5, 0.0), centre(k) - egui::vec2(DISC * 0.5, 0.0)],
-                egui::Stroke::new(2.0, theme::BORDER),
+                egui::Stroke::new(2.0, theme::SEPARATOR),
             );
         }
         for (k, step) in path.steps.iter().enumerate() {
@@ -288,7 +288,7 @@ fn steps(ui: &mut egui::Ui, path: &Path, examples: &[&str]) -> Option<Go> {
     let mut card = |ui: &mut egui::Ui, k: usize, step: &Step| {
         let Some(module) = suite::module(step.module) else { return };
         // The same flat card as the plans: one fill, no outline (fewer boxes).
-        let frame = egui::Frame::new().fill(theme::SURFACE).corner_radius(8.0).inner_margin(egui::Margin::same(SPACE as i8));
+        let frame = egui::Frame::new().fill(theme::DOCK).corner_radius(8.0).inner_margin(egui::Margin::same(SPACE as i8));
         let inner = w - SPACE * 2.0;
         ui.allocate_ui_with_layout(egui::vec2(w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
             frame.show(ui, |ui| {

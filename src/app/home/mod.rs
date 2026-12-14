@@ -366,7 +366,7 @@ impl Home {
                         let (when, file, m) = (&x.0, &x.1, x.2);
                         let r = Rect::from_min_size(pos2(zone.left() + k as f32 * (cw + gap), zone.top()), vec2(cw, card_h));
                         let resp = ui.interact(r, ui.scope_id().with(("recent_card", k)), egui::Sense::click());
-                        q.rect_filled(r, 9.0, if resp.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE });
+                        q.rect_filled(r, 9.0, if resp.hovered() { theme::CONTROL } else { theme::DOCK });
                         q.rect_stroke(
                             r,
                             9.0,
@@ -395,7 +395,7 @@ impl Home {
                                 hearth::mark(&q, m.id, th.center(), 0.7, g);
                             }
                         }
-                        q.rect_stroke(th, 5.0, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Inside);
+                        q.rect_stroke(th, 5.0, Stroke::new(1.0, theme::SEPARATOR), egui::StrokeKind::Inside);
                         let tx = th.right() + 11.0;
                         let room = r.right() - tx - 10.0;
                         theme::text_fit(
@@ -431,7 +431,7 @@ impl Home {
                 let cw = (aw - (ncols as f32 - 1.0) * 12.0) / ncols as f32;
                 if !wall.is_empty() {
                     let (line, _) = ui.allocate_exact_size(vec2(aw, 1.0), egui::Sense::hover());
-                    q.rect_filled(line, 0.0, theme::SURFACE_RAISED);
+                    q.rect_filled(line, 0.0, theme::CONTROL);
                     ui.add_space(8.0);
                     if in_project {
                         heading(ui, &q, aw, "All modules", "");
@@ -511,7 +511,7 @@ impl Home {
                                         )
                                         .on_hover_text(if at_end { "Already at this end" } else { tip });
                                     hit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{tip}: {label}")));
-                                    q.rect_filled(b, 4.0, if hit.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE });
+                                    q.rect_filled(b, 4.0, if hit.hovered() { theme::CONTROL } else { theme::DOCK });
                                     theme::glyph(&q, glyph, b.center(), if at_end { theme::TEXT_MUTED } else { theme::TEXT_SECONDARY });
                                     if hit.clicked() {
                                         acts.push(Act::MoveGroup(*g, step));

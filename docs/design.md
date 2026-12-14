@@ -21,7 +21,7 @@
 - The current project is the world: recent files, git, search and lists show this project only, unless the user asks for more (the shared library is the exception).
 - Kiln only replaces files it made itself; it never overwrites a file the user made or changed without asking.
 - Fewer boxes: inside a panel, separate areas with a margin and a slightly different shade, not outlines. At most one border style; never a box inside a box. Margins are inside panels; between docks there is no gap (next rule).
-- Docked panels (tool column, bars, side panels) touch the window edges and each other with no gap: vertical panels run from top to bottom, horizontal ones from left to right, and they resize together when one changes. Each is outlined with the one border (BORDER), with an inner margin so nothing sits on the edge (`theme::dock`, `theme::dock_bar`). Floating cards keep their space and shadow. (Fractal, 2026-12-10, QA-0007; 2026-12-11.)
+- Docked panels (tool column, bars, side panels) touch the window edges and each other with no gap: vertical panels run from top to bottom, horizontal ones from left to right, and they resize together when one changes. Each is split from its neighbours by a dark WINDOW_GAP gap, never an outline, with an inner margin so nothing sits on the edge (`theme::dock`, `theme::dock_bar`, `theme::flush_dock` under a panel frame; Redesign system 2026-12-14). Floating cards keep their space and shadow. (Fractal, 2026-12-10, QA-0007; 2026-12-11.)
 - Text sizes, one per role:
   - Small, 11: secondary details (shortcut keys, hints, metadata).
   - Body, 13: most text (buttons, labels, lists).
@@ -78,27 +78,30 @@ Defaults for a module whose field has no stronger habit (a module follows its fi
 | Shift while dragging | Constrain (straight lines, keep proportions) | |
 
 ## Colours
-Superseded for the chrome by 'Redesign system' at the end of this file (approved 2026-12-14); the group, state and axis colours below stay. Update this section when step 1 of docs/design/redesign-modules/PLAN.md lands.
-Every colour in Kiln is one of these roles; code uses the role's name, never a raw colour (docs/coding.md). Approved 2026-12-09.
+Chrome roles follow 'Redesign system' at the end of this file (step 1 of docs/design/redesign-modules/PLAN.md, landed 2026-12-14); the group, state and axis colours below are unchanged.
+Every colour in Kiln is one of these roles; code uses the role's name, never a raw colour (docs/coding.md).
 
-Contrast: every group colour is at least 7:1 on SURFACE. Three pairs are under 4.5:1 on purpose (the owner's raised-contrast decision, QA-0018): light text on ACCENT_FILL (4.1:1), TEXT_MUTED on SURFACE_RAISED (4.1:1) and TEXT_MUTED on SURFACE_SELECTED (3.5:1). Keep text on them short and not small.
+Contrast: every text role passes AA (4.5:1) on every chrome surface, the selected row included, and the ember is over 4.5:1 on all of them (tests/unit/ui/theme/contrast_tests.rs). One pair is under on purpose: light text on ACCENT_FILL (3.7:1, medium weight, short labels only; docs/status/questions.md).
 
-Surfaces, darkest to lightest (warm, like coal and copper):
-- BACKGROUND #0c0605: the window's back
-- SURFACE_SUNKEN #110b09: inputs, meters
-- SURFACE #160f0d: panels, cards
-- SURFACE_RAISED #6a3425: buttons and anything on top, at rest
-- SURFACE_SELECTED #7a3c2a: a hovered or pressed button, and the background of a selected card. It is only a slight lift over SURFACE_RAISED, so a selection is marked by the ACCENT edge or bar, not by this shade (Fractal, 2026-12-11).
-- BORDER #a8714f: the one border style (3:1 or more on SURFACE: QA-0018)
+Chrome surfaces, darkest to lightest (quiet warm charcoal; replaced the old SURFACE_SUNKEN, SURFACE, SURFACE_RAISED, SURFACE_SELECTED and BORDER on 2026-12-14):
+- WINDOW_GAP #080606: the dark 1 to 3 px gap that splits docks; never an outline
+- FIELD #0f0c0b: text fields, meters, inputs
+- BACKGROUND #120f0e: the window's back, the work area around a canvas
+- PANEL_HEADER #151110: a panel header (tabs, menu, fold)
+- DOCK #1a1614: docks, panels, cards, floating windows
+- CONTROL #241e1b: a control at rest (no outline: a control is found by its fill)
+- SEPARATOR #2a221e: thin lines inside a panel; never around a control
+- HOVER #2e2622: a hovered control or row
+- SELECTED #2f2723: a pressed control, and a selected row with a 2 px TEXT_SECONDARY edge on its left
 
 Text:
-- TEXT #fff4e8: main text
-- TEXT_SECONDARY #e0d0c2: secondary text
-- TEXT_MUTED #b8a396: hints, dim labels
+- TEXT #f3ebe4: main text
+- TEXT_SECONDARY #c9bbb0: secondary text, the selected-row edge
+- TEXT_MUTED #a39385: hints, dim labels, units and keys
 
 Accents:
-- ACCENT #ff7a2e: the main accent: selection, focus (the ember orange)
-- ACCENT_FILL #d44a00: the one filled main-action button per screen
+- ACCENT #ff7a2e: the ember orange, only for what is current (active tab underline, active tool, playhead, selected key)
+- ACCENT_FILL #d44a00: the one filled main action per screen, at the right of the module bar
 - DECORATION #e8b65e: small details only: outlines, ornaments (the old gold)
 
 States:
@@ -129,6 +132,12 @@ Every gap comes from this scale, by name; nothing in between.
 - SPACE_L 16: between groups, inside panels and cards
 - SPACE_XL 24: between sections of a screen
 - BORDER_WIDTH 1: the one border width
+
+## Sizes (theme::size, Redesign system)
+- HEADER 28 (panel header), ROW 30 (body row; ROW_TALL 34 with a thumbnail), CONTROL 22 (control rows and their controls), ICON 16, TOOL_BUTTON 32, FOOTER 30.
+- INSET 8 from every panel edge; gaps GAP_S 4, GAP_M 8, GAP_L 12; SPLIT 2 (the dark gap between docks); TAB_UNDERLINE 2; SELECTED_EDGE 2; tooltips after TOOLTIP_DELAY 0.5 s.
+- Text: text::PANEL 12 for panel tabs, body rows and values; SMALL 11 for units and keys.
+- One panel frame for every panel: crate::ui::dock (PanelSpec: tabs, menu, fold, control rows, body, footer). The dock host draws it; the body fills its frame; the dock moves by dragging its tab.
 
 ## Key caps
 - A shortcut shown on a button or menu entry goes at the end of its label after two spaces ("Duplicate  Ctrl+D", "Search  Ctrl+K"); the kit (`theme::btn`, `menu_item`, `icon_text_button`, through `theme::split_keys`) draws it as small key caps, apart from the label (QA-0057). Shortcuts are a modifier, a function key or one letter, digit or punctuation key.

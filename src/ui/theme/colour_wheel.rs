@@ -212,7 +212,7 @@ fn draw(p: &egui::Painter, lay: &Layout, shape: Shape, hsv: Hsv) {
     }
     p.add(mesh);
     // An outline, so the dark corner does not melt into a dark panel and the shape reads as see-through (QA-0128).
-    let edge = Stroke::new(theme::BORDER_WIDTH, theme::BORDER);
+    let edge = Stroke::new(theme::BORDER_WIDTH, theme::SEPARATOR);
     match shape {
         Shape::Square => {
             p.rect_stroke(lay.square(), 0.0, edge, egui::StrokeKind::Outside);

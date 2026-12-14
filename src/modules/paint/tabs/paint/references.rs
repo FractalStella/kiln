@@ -154,7 +154,7 @@ impl Paint {
                         egui::Rect::from_center_size(head.right_center() - vec2(HEAD_H / 2.0, 0.0), vec2(HEAD_H - 4.0, HEAD_H - 4.0));
                     let c = ui.interact(close_r, id.with("close"), Sense::click());
                     if c.hovered() {
-                        ui.painter().rect_filled(close_r, 4.0, crate::theme::SURFACE_RAISED);
+                        ui.painter().rect_filled(close_r, 4.0, crate::theme::CONTROL);
                     }
                     crate::theme::glyph(
                         ui.painter(),
@@ -166,7 +166,7 @@ impl Paint {
                         gone = Some(k);
                     }
                     let (img, iresp) = ui.allocate_exact_size(vec2(w, ih), Sense::click());
-                    ui.painter().rect_filled(img, 3.0, crate::theme::SURFACE_SUNKEN);
+                    ui.painter().rect_filled(img, 3.0, crate::theme::FIELD);
                     ui.painter().image(tex, img, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                     let iresp =
                         iresp.on_hover_cursor(egui::CursorIcon::Crosshair).on_hover_text("Click to pick a colour from this reference");

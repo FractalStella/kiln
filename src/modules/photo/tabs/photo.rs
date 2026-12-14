@@ -373,7 +373,7 @@ impl PhotoTab {
                     p.rect_filled(
                         Rect::from_min_max(pos2(x, y), pos2((x + s).min(seen.right()), (y + s).min(seen.bottom()))),
                         0.0,
-                        crate::theme::SURFACE_SELECTED,
+                        crate::theme::SELECTED,
                     );
                     x += s * 2.0;
                 }
@@ -400,7 +400,7 @@ impl PhotoTab {
                 crate::theme::TEXT.gamma_multiply(*opacity),
             );
         }
-        p.rect_stroke(page, 0.0, Stroke::new(1.0, theme::BORDER), StrokeKind::Outside);
+        p.rect_stroke(page, 0.0, Stroke::new(1.0, theme::SEPARATOR), StrokeKind::Outside);
         let box_of = |k: usize, doc: &Photo| {
             doc.layers.get(k).map(|l| {
                 Rect::from_min_size(to_screen(vec2(l.x as f32, l.y as f32)), vec2(l.image.width() as f32, l.image.height() as f32) * zoom)

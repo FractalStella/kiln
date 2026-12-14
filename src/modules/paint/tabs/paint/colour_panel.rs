@@ -24,7 +24,7 @@ const SWATCH_ROUND: f32 = 3.0;
 /// A colour swatch, or a checkerboard when the colour is set to transparent (QA-0045).
 pub(super) fn swatch(p: &egui::Painter, rect: egui::Rect, colour: [u8; 3], clear: bool) {
     if clear {
-        crate::ui::canvas2d::checker_with(p, rect, CHECK, crate::theme::TEXT_MUTED, crate::theme::SURFACE_RAISED);
+        crate::ui::canvas2d::checker_with(p, rect, CHECK, crate::theme::TEXT_MUTED, crate::theme::CONTROL);
     } else {
         p.rect_filled(rect, SWATCH_ROUND, c32(colour));
         // A thin light edge on dark colours and a dark one on light colours, so the swatch shows on the dark dock (QA-0159).
@@ -36,7 +36,6 @@ pub(super) fn swatch(p: &egui::Painter, rect: egui::Rect, colour: [u8; 3], clear
 
 impl Paint {
     pub(super) fn colour_panel(&mut self, ui: &mut egui::Ui) {
-        crate::theme::section(ui, "Colour");
         let n = 1;
         let cur = self.c1;
         // The colour changed elsewhere (picker, palette, popover): follow it, keeping the hue when it is a grey.
@@ -57,7 +56,7 @@ impl Paint {
                 // The wheel always edits the brush colour, the one the left mouse paints with; the second colour is swapped in.
                 let on = !second;
                 swatch(ui.painter(), rect.shrink(3.0), c, self.clear[usize::from(second)]);
-                let ring = if on { crate::theme::ACCENT } else { crate::theme::BORDER };
+                let ring = if on { crate::theme::ACCENT } else { crate::theme::SEPARATOR };
                 ui.painter().rect_stroke(
                     rect.shrink(1.0),
                     4.0,
@@ -161,7 +160,7 @@ impl Paint {
         let (n, on) = (1, self.clear[0]);
         let (rect, r) = ui.allocate_exact_size(egui::vec2(SWATCH, SWATCH), egui::Sense::click());
         swatch(ui.painter(), rect.shrink(3.0), [0; 3], true);
-        let ring = if on { crate::theme::ACCENT } else { crate::theme::BORDER };
+        let ring = if on { crate::theme::ACCENT } else { crate::theme::SEPARATOR };
         ui.painter().rect_stroke(rect.shrink(1.0), SWATCH_ROUND, egui::Stroke::new(1.0, ring), egui::StrokeKind::Inside);
         let tip = "Make the brush colour transparent: every brush and tool erases with it";
         if r.on_hover_text(tip).clicked() {

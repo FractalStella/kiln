@@ -60,7 +60,7 @@ impl Engine {
                     Color32::from_rgba_unmultiplied((c[0] * 255.0) as u8, (c[1] * 255.0) as u8, (c[2] * 255.0) as u8, 255),
                 );
             }
-            painter.rect_stroke(bar, 2.0, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Inside);
+            painter.rect_stroke(bar, 2.0, Stroke::new(1.0, theme::SEPARATOR), egui::StrokeKind::Inside);
             let marker = |offset: f32| pos2(bar.left() + bar.width() * offset, bar.bottom() + 12.0);
             let id: egui::Id = ui.scope_id().with("gradient_sel");
             let mut selected: usize = ui.data_mut(|d| d.get_temp::<usize>(id)).unwrap_or(0).min(stops.len().saturating_sub(1));

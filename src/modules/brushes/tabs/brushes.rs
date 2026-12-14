@@ -240,7 +240,7 @@ impl Brushes {
                 theme::TEXT_MUTED,
             );
         }
-        ui.painter().rect_stroke(r, 4.0, egui::Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Outside);
+        ui.painter().rect_stroke(r, 4.0, egui::Stroke::new(1.0, theme::SEPARATOR), egui::StrokeKind::Outside);
         ui.add_space(10.0);
     }
     fn cur(&mut self) -> &mut Brush {
@@ -906,50 +906,47 @@ impl Tab for Brushes {
                 })
                 .collect()
         };
-        egui::Panel::left("br_cats").default_size(168.0).size_range(150.0..=230.0).frame(theme::card().fill(theme::SURFACE)).show(
-            ui,
-            |ui| {
-                theme::fixed_panel(ui, |ui| {
-                    ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Find a setting").desired_width(f32::INFINITY));
-                    ui.add_space(4.0);
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                        for (i, sec) in SECTIONS.iter().enumerate() {
-                            let n = rows_of(self, sec, false).len();
-                            let changed = TABLE.iter().filter(|s| s.sec == *sec && self.set[cur].vals.changed(s)).count();
-                            let sel = self.search.is_empty() && self.section == i;
-                            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), egui::Sense::click());
-                            let p = ui.painter();
-                            if sel {
-                                p.rect_filled(r, 5.0, theme::SURFACE_SELECTED);
-                            } else if resp.hovered() && n > 0 {
-                                p.rect_filled(r, 5.0, theme::SURFACE_RAISED);
-                            }
-                            p.text(
-                                pos2(r.left() + 8.0, r.center().y),
-                                egui::Align2::LEFT_CENTER,
-                                *sec,
-                                egui::FontId::proportional(crate::theme::text::BODY),
-                                if n == 0 {
-                                    theme::TEXT_MUTED.gamma_multiply(0.6)
-                                } else if sel {
-                                    theme::TEXT
-                                } else {
-                                    theme::TEXT_SECONDARY
-                                },
-                            );
-                            if changed > 0 {
-                                p.circle_filled(pos2(r.right() - 10.0, r.center().y), 3.0, theme::ACCENT);
-                            }
-                            let resp = if changed > 0 { resp.on_hover_text(format!("{changed} changed")) } else { resp };
-                            if resp.clicked() && n > 0 {
-                                self.section = i;
-                                self.search.clear();
-                            }
+        egui::Panel::left("br_cats").default_size(168.0).size_range(150.0..=230.0).frame(theme::card().fill(theme::DOCK)).show(ui, |ui| {
+            theme::fixed_panel(ui, |ui| {
+                ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Find a setting").desired_width(f32::INFINITY));
+                ui.add_space(4.0);
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    for (i, sec) in SECTIONS.iter().enumerate() {
+                        let n = rows_of(self, sec, false).len();
+                        let changed = TABLE.iter().filter(|s| s.sec == *sec && self.set[cur].vals.changed(s)).count();
+                        let sel = self.search.is_empty() && self.section == i;
+                        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), egui::Sense::click());
+                        let p = ui.painter();
+                        if sel {
+                            p.rect_filled(r, 5.0, theme::SELECTED);
+                        } else if resp.hovered() && n > 0 {
+                            p.rect_filled(r, 5.0, theme::CONTROL);
                         }
-                    });
-                })
-            },
-        );
+                        p.text(
+                            pos2(r.left() + 8.0, r.center().y),
+                            egui::Align2::LEFT_CENTER,
+                            *sec,
+                            egui::FontId::proportional(crate::theme::text::BODY),
+                            if n == 0 {
+                                theme::TEXT_MUTED.gamma_multiply(0.6)
+                            } else if sel {
+                                theme::TEXT
+                            } else {
+                                theme::TEXT_SECONDARY
+                            },
+                        );
+                        if changed > 0 {
+                            p.circle_filled(pos2(r.right() - 10.0, r.center().y), 3.0, theme::ACCENT);
+                        }
+                        let resp = if changed > 0 { resp.on_hover_text(format!("{changed} changed")) } else { resp };
+                        if resp.clicked() && n > 0 {
+                            self.section = i;
+                            self.search.clear();
+                        }
+                    }
+                });
+            })
+        });
 
         egui::Panel::left("br_props").default_size(PROPS_W).size_range(PROPS_MIN_W..=PROPS_MAX_W).frame(theme::card()).show(ui, |ui| {
             theme::fixed_panel(ui, |ui| {

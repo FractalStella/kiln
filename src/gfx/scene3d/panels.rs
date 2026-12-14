@@ -1501,7 +1501,7 @@ impl BuildTab {
             let r = ui.available_rect_before_wrap();
             ui.painter().line_segment(
                 [egui::pos2(r.left() + 6.0, r.top()), egui::pos2(r.left() + 57.0, r.top())],
-                egui::Stroke::new(1.0, crate::theme::BORDER),
+                egui::Stroke::new(1.0, crate::theme::SEPARATOR),
             );
             ui.add_space(5.0);
         };
@@ -1730,7 +1730,7 @@ impl BuildTab {
             ui.painter().rect_stroke(
                 rect,
                 2.0,
-                egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { crate::theme::ACCENT } else { crate::theme::SURFACE_SELECTED }),
+                egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { crate::theme::ACCENT } else { crate::theme::SELECTED }),
                 egui::StrokeKind::Inside,
             );
             if scene.mat(id).is_some_and(|m| m.fav) {
@@ -1857,7 +1857,7 @@ impl BuildTab {
             if let Some(t) = self.thumb(ui.ctx(), cx.shared, tid) {
                 ui.painter().image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             }
-            ui.painter().rect_stroke(rect, 2.0, egui::Stroke::new(1.0, crate::theme::SURFACE_SELECTED), egui::StrokeKind::Inside);
+            ui.painter().rect_stroke(rect, 2.0, egui::Stroke::new(1.0, crate::theme::SELECTED), egui::StrokeKind::Inside);
             let animated = crate::texgen::anim::store_has(tid);
             if animated {
                 Self::anim_badge(ui, rect);
@@ -1987,14 +1987,14 @@ impl BuildTab {
         let (rect, r) = ui.allocate_exact_size(vec2(56.0, 52.0), egui::Sense::click_and_drag());
         let p = ui.painter_at(rect);
         if ui.is_rect_visible(rect) {
-            p.rect_filled(rect, 4.0, if r.hovered() { crate::theme::SURFACE_RAISED } else { crate::theme::SURFACE });
+            p.rect_filled(rect, 4.0, if r.hovered() { crate::theme::CONTROL } else { crate::theme::DOCK });
             let c = rect.center() - vec2(0.0, 6.0);
             if let Some(k) = prim {
                 for (poly, l) in shape_thumb(k) {
                     let pts: Vec<egui::Pos2> = poly.iter().map(|q| c + q.to_vec2() * 16.0).collect();
                     let (fill, st) = (
                         Color32::from_rgb((140.0 + 100.0 * l) as u8, (120.0 + 90.0 * l) as u8, (84.0 + 70.0 * l) as u8),
-                        egui::Stroke::new(0.8, crate::theme::SURFACE),
+                        egui::Stroke::new(0.8, crate::theme::DOCK),
                     );
                     if thumb_convex(&pts) {
                         p.add(egui::Shape::convex_polygon(pts, fill, st));
@@ -3167,7 +3167,7 @@ impl Tab for BuildTab {
             .show(ui, |ui| self.strip(ui, scene, cx));
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
             if self.has_options(scene) {
-                egui::Frame::new().fill(crate::theme::SURFACE).inner_margin(egui::Margin::symmetric(10, 5)).show(ui, |ui| {
+                egui::Frame::new().fill(crate::theme::DOCK).inner_margin(egui::Margin::symmetric(10, 5)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     self.tool_options(ui, scene);
                 });

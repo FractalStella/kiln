@@ -577,13 +577,10 @@ impl Playtest {
                     ui.add_space(20.0);
                     ui.vertical(|ui| {
                         ui.set_width(side);
-                        egui::Frame::new().fill(theme::SURFACE_SUNKEN).corner_radius(8.0).inner_margin(egui::Margin::same(12)).show(
-                            ui,
-                            |ui| {
-                                ui.set_width(side - 24.0);
-                                props(ui, r, &mut act);
-                            },
-                        );
+                        egui::Frame::new().fill(theme::FIELD).corner_radius(8.0).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
+                            ui.set_width(side - 24.0);
+                            props(ui, r, &mut act);
+                        });
                     });
                 }
             });
@@ -864,11 +861,11 @@ impl Tab for Playtest {
                                 rect,
                                 6.0,
                                 if on {
-                                    theme::SURFACE_SELECTED
+                                    theme::SELECTED
                                 } else if resp.hovered() {
-                                    theme::SURFACE
+                                    theme::DOCK
                                 } else {
-                                    theme::SURFACE_SUNKEN
+                                    theme::FIELD
                                 },
                             );
                             if glow > 0.0 {

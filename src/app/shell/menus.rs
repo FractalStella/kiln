@@ -66,7 +66,7 @@ impl Shell {
                 let cross = egui::Rect::from_center_size(egui::pos2(head.right() - 16.0, head.center().y), vec2(26.0, 26.0));
                 let hit = ui.interact(cross, egui::Id::unique(("kiln_sheet_close", m.id)), egui::Sense::click());
                 if hit.hovered() {
-                    ui.painter().rect_filled(cross, 6.0, theme::SURFACE_RAISED);
+                    ui.painter().rect_filled(cross, 6.0, theme::CONTROL);
                 }
                 theme::glyph(ui.painter(), "close", cross.center(), if hit.hovered() { theme::TEXT } else { theme::TEXT_SECONDARY });
                 if hit.on_hover_text("Close  Esc").clicked() {

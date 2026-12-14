@@ -535,7 +535,7 @@ fn paint_prio(p: &egui::Painter, r: Rect, prio: u8) {
                 p.rect_filled(
                     Rect::from_min_max(pos2(x, c.y + 5.0 - h), pos2(x + 2.6, c.y + 5.0)),
                     1.0,
-                    if k < n { on } else { theme::SURFACE_RAISED },
+                    if k < n { on } else { theme::CONTROL },
                 );
             }
         }
@@ -644,9 +644,9 @@ fn card_ui(
     id: egui::Id,
 ) -> egui::Response {
     let out = egui::Frame::new()
-        .fill(if picked { theme::SURFACE_SELECTED } else { theme::SURFACE })
+        .fill(if picked { theme::SELECTED } else { theme::DOCK })
         .corner_radius(6.0)
-        .stroke(if picked { Stroke::new(1.0, theme::ACCENT_FILL) } else { Stroke::new(1.0, theme::SURFACE_RAISED) })
+        .stroke(if picked { Stroke::new(1.0, theme::ACCENT_FILL) } else { Stroke::new(1.0, theme::CONTROL) })
         .inner_margin(egui::Margin { left: 9, right: 9, top: if c.cover.is_some() { 10 } else { 7 }, bottom: 7 })
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -1715,7 +1715,7 @@ impl Board {
                     let (count, pts) = col.cards.iter().filter(|c| !c.archived).fold((0u32, 0u32), |a, c| (a.0 + 1, a.1 + c.points));
                     let over = col.wip > 0 && count > col.wip;
                     let r = egui::Frame::new()
-                        .fill(theme::SURFACE_SUNKEN)
+                        .fill(theme::FIELD)
                         .corner_radius(8.0)
                         .inner_margin(egui::Margin { left: 8, right: 6, top: 9, bottom: 6 })
                         .show(ui, |ui| {
@@ -1874,7 +1874,7 @@ impl Board {
                     for (ci, col) in bd.columns.iter().enumerate() {
                         let mut ys = vec![];
                         let out = egui::Frame::new()
-                            .fill(if col.state >= 3 { theme::SURFACE_SUNKEN.gamma_multiply(0.9) } else { theme::SURFACE_SUNKEN })
+                            .fill(if col.state >= 3 { theme::FIELD.gamma_multiply(0.9) } else { theme::FIELD })
                             .corner_radius(8.0)
                             .inner_margin(egui::Margin::same(7))
                             .show(ui, |ui| {
@@ -2209,7 +2209,7 @@ impl Board {
                         let inside = date[5..7].parse::<u32>().ok() == Some(m);
                         let (r, _) = ui.allocate_exact_size(vec2(cw, ch), egui::Sense::hover());
                         let p = ui.painter();
-                        p.rect_filled(r, 6.0, if inside { theme::SURFACE_SUNKEN } else { theme::BACKGROUND });
+                        p.rect_filled(r, 6.0, if inside { theme::FIELD } else { theme::BACKGROUND });
                         if date == f.today {
                             p.rect_stroke(r, 6.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Inside);
                         }
@@ -2242,11 +2242,11 @@ impl Board {
                                 rr,
                                 4.0,
                                 if picked {
-                                    theme::SURFACE_SELECTED
+                                    theme::SELECTED
                                 } else if resp.hovered() {
-                                    theme::SURFACE_RAISED
+                                    theme::CONTROL
                                 } else {
-                                    theme::SURFACE
+                                    theme::DOCK
                                 },
                             );
                             p.rect_filled(Rect::from_min_size(rr.min, vec2(3.0, rr.height())), 1.5, rgb(col.color));
@@ -2503,7 +2503,7 @@ impl Board {
                             if ui
                                 .add(
                                     egui::Button::new(egui::RichText::new(name).color(if on { crate::theme::TEXT } else { rgb(*col) }))
-                                        .fill(if on { rgb(*col).gamma_multiply(0.6) } else { theme::SURFACE })
+                                        .fill(if on { rgb(*col).gamma_multiply(0.6) } else { theme::DOCK })
                                         .corner_radius(10.0),
                                 )
                                 .clicked()
@@ -2552,9 +2552,9 @@ impl Board {
                                 &crate::ui::markdown::Look {
                                     size: 13.0,
                                     ink: theme::TEXT,
-                                    soft: theme::BORDER,
+                                    soft: theme::SEPARATOR,
                                     accent: theme::ACCENT,
-                                    panel: theme::SURFACE_RAISED,
+                                    panel: theme::CONTROL,
                                 },
                             );
                         });
@@ -2820,7 +2820,7 @@ impl Board {
                     ui.label(head(&format!("COMMENTS  {}", c.comments.len())));
                     let mut del = None;
                     for (n, cm) in c.comments.iter().enumerate() {
-                        egui::Frame::new().fill(theme::SURFACE).corner_radius(6.0).inner_margin(egui::Margin::symmetric(8, 5)).show(
+                        egui::Frame::new().fill(theme::DOCK).corner_radius(6.0).inner_margin(egui::Margin::symmetric(8, 5)).show(
                             ui,
                             |ui| {
                                 ui.set_width(ui.available_width());
@@ -3190,7 +3190,7 @@ impl Board {
                     let r = ui
                         .scope_builder(egui::UiBuilder::new().sense(egui::Sense::click()), |ui| {
                             egui::Frame::new()
-                                .fill(if on || side { theme::SURFACE_RAISED } else { theme::SURFACE })
+                                .fill(if on || side { theme::CONTROL } else { theme::DOCK })
                                 .corner_radius(egui::CornerRadius { nw: 7, ne: 7, sw: 0, se: 0 })
                                 .inner_margin(egui::Margin { left: 10, right: 6, top: 5, bottom: 5 })
                                 .show(ui, |ui| {
@@ -3829,7 +3829,7 @@ impl Tab for Board {
                     if k == 0 && panes.len() > 1 {
                         ui.painter().line_segment(
                             [pos2(r.max.x + gap / 2.0, r.min.y), pos2(r.max.x + gap / 2.0, r.max.y)],
-                            Stroke::new(1.0, theme::SURFACE_RAISED),
+                            Stroke::new(1.0, theme::CONTROL),
                         );
                     }
                 }
@@ -3843,7 +3843,7 @@ impl Tab for Board {
                 let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("board_drag")));
                 let g = p.layout_no_wrap(t, egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT);
                 let r = Rect::from_min_size(pos + vec2(12.0, 8.0), g.size() + vec2(18.0, 12.0));
-                p.rect_filled(r, 6.0, theme::SURFACE_SELECTED);
+                p.rect_filled(r, 6.0, theme::SELECTED);
                 p.rect_stroke(r, 6.0, Stroke::new(1.0, theme::ACCENT_FILL), egui::StrokeKind::Inside);
                 p.galley(r.min + vec2(9.0, 6.0), g, theme::TEXT);
             }

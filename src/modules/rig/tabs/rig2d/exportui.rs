@@ -101,7 +101,7 @@ fn row(ui: &mut egui::Ui, glyph: &str, text: &str, on: bool, enabled: bool) -> e
         p.rect_filled(rect, 3.0, theme::ACCENT_FILL);
         p.rect_stroke(rect, 3.0, Stroke::new(1.0, theme::ACCENT), egui::StrokeKind::Inside);
     } else if hot {
-        p.rect_filled(rect, 3.0, theme::SURFACE_RAISED);
+        p.rect_filled(rect, 3.0, theme::CONTROL);
     }
     let col = if !enabled {
         theme::TEXT_MUTED

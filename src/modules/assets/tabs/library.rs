@@ -31,12 +31,12 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
     Box::new(Library::new(gpu, rs))
 }
 
-use crate::theme::{ACCENT, BACKGROUND, DANGER, DECORATION, SURFACE, SURFACE_RAISED, SURFACE_SELECTED, SURFACE_SUNKEN};
+use crate::theme::{ACCENT, BACKGROUND, CONTROL, DANGER, DECORATION, DOCK, FIELD, SELECTED};
 fn accent() -> Color32 {
     ACCENT
 }
 fn panel_bg() -> Color32 {
-    SURFACE
+    DOCK
 }
 const MAX_LIVE: usize = 96;
 const MAX_SRC: usize = 64;
@@ -329,7 +329,7 @@ impl Library {
                 p.image(self.atlas.id, rect, Atlas::uv(s), crate::theme::NO_TINT);
             }
             None => {
-                p.rect_filled(rect, 2.0, SURFACE_SUNKEN);
+                p.rect_filled(rect, 2.0, FIELD);
             }
         }
     }
@@ -857,11 +857,11 @@ impl Library {
             rect,
             4.0,
             if sel {
-                SURFACE_SELECTED
+                SELECTED
             } else if hov {
-                SURFACE_RAISED
+                CONTROL
             } else {
-                SURFACE
+                DOCK
             },
         );
         let tr = Rect::from_min_size(rect.min + vec2(5.0, 5.0), vec2(self.tile, self.tile));
@@ -1599,7 +1599,7 @@ impl Library {
 }
 
 fn glyph(p: &egui::Painter, r: Rect, kind: Kind) {
-    p.rect_filled(r, 2.0, SURFACE_SUNKEN);
+    p.rect_filled(r, 2.0, FIELD);
     let s = Stroke::new(3.0, DECORATION);
     let c = r.center();
     let u = r.width() / 96.0;

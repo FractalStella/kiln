@@ -29,7 +29,7 @@ impl Engine {
             .anchor(Align2::CENTER_BOTTOM, vec2(0.0, -14.0))
             .show(ctx, |ui| {
                 egui::Frame::NONE
-                    .fill(theme::SURFACE_SUNKEN)
+                    .fill(theme::FIELD)
                     .stroke(Stroke::new(1.0, theme::ACCENT_FILL))
                     .corner_radius(12)
                     .inner_margin(Margin::same(12))

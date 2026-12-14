@@ -228,7 +228,7 @@ fn changes_page_screenshots() {
             (w as u32, h as u32),
             &Path::new(&out).join(format!("{name}.png")),
             |ui| {
-                egui::Frame::new().fill(theme::SURFACE_SUNKEN).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+                egui::Frame::new().fill(theme::FIELD).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
                     page.ui(ui);
                 });
             },

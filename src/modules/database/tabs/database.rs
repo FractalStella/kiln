@@ -751,7 +751,7 @@ impl Database {
                     } else {
                         format!("{}:{}", formula::name_of(picked.0.0, picked.0.1), formula::name_of(picked.1.0, picked.1.1))
                     };
-                    egui::Frame::new().fill(theme::SURFACE).corner_radius(5.0).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
+                    egui::Frame::new().fill(theme::DOCK).corner_radius(5.0).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
                         ui.label(egui::RichText::new(label).monospace().color(theme::TEXT));
                     });
                     let i = self.sheet;
@@ -951,7 +951,7 @@ impl Database {
                                 for c in 0..nc {
                                     let (rect, resp) = ui.allocate_exact_size(vec2(cw, ch), egui::Sense::click());
                                     let on = c >= selection.0.1 && c <= selection.1.1;
-                                    ui.painter().rect_filled(rect, 0.0, theme::SURFACE);
+                                    ui.painter().rect_filled(rect, 0.0, theme::DOCK);
                                     ui.painter().with_clip_rect(rect.intersect(ui.clip_rect())).text(
                                         rect.left_center() + vec2(6.0, 0.0),
                                         egui::Align2::LEFT_CENTER,
@@ -968,11 +968,7 @@ impl Database {
                                     resp.context_menu(|ui| col_menu(ui, todo));
                                 }
                                 let (rect, resp) = ui.allocate_exact_size(vec2(ch + 6.0, ch), egui::Sense::click());
-                                ui.painter().rect_filled(
-                                    rect,
-                                    0.0,
-                                    if resp.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE_SUNKEN },
-                                );
+                                ui.painter().rect_filled(rect, 0.0, if resp.hovered() { theme::CONTROL } else { theme::FIELD });
                                 ui.painter().text(
                                     rect.center(),
                                     egui::Align2::CENTER_CENTER,
@@ -989,7 +985,7 @@ impl Database {
                                 let w = nc as f32 * (cw + 1.0) - 1.0;
                                 let (rect, resp) = ui.allocate_exact_size(vec2(w, ch), egui::Sense::click());
                                 if resp.hovered() {
-                                    ui.painter().rect_filled(rect, 0.0, theme::SURFACE_SUNKEN);
+                                    ui.painter().rect_filled(rect, 0.0, theme::FIELD);
                                 }
                                 ui.painter().text(
                                     rect.left_center() + vec2(6.0, 0.0),
@@ -1029,11 +1025,11 @@ impl Database {
                                     rect,
                                     0.0,
                                     if inside(selection, r, c) {
-                                        theme::SURFACE_SELECTED
+                                        theme::SELECTED
                                     } else if resp.hovered() {
-                                        theme::SURFACE_RAISED
+                                        theme::CONTROL
                                     } else {
-                                        theme::SURFACE_SUNKEN
+                                        theme::FIELD
                                     },
                                 );
                                 let number = matches!(book.value(r, c), Ok(formula::Val::Num(..)));

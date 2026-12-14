@@ -16,7 +16,7 @@ pub fn dial(ui: &mut egui::Ui, deg: &mut f32, size: f32) -> egui::Response {
     let r = size / 2.0 - 3.0;
     let p = ui.painter();
     p.circle_filled(c, r, theme::BACKGROUND);
-    p.circle_stroke(c, r, Stroke::new(1.0, if resp.hovered() || resp.dragged() { theme::ACCENT_FILL } else { theme::BORDER }));
+    p.circle_stroke(c, r, Stroke::new(1.0, if resp.hovered() || resp.dragged() { theme::ACCENT_FILL } else { theme::SEPARATOR }));
     for k in 0..8 {
         let a = k as f32 * std::f32::consts::FRAC_PI_4;
         let (s, co) = a.sin_cos();

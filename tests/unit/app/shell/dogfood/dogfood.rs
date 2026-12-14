@@ -1563,7 +1563,7 @@ fn screenshot_every_module() {
         use crate::theme::colour_wheel::{self, Shape};
         for (name, shape) in [("colour_wheel_square", Shape::Square), ("colour_wheel_triangle", Shape::Triangle)] {
             shoot_png_of(&mut r, w, h, &dir, name, |_, ui| {
-                ui.painter().rect_filled(ui.max_rect(), 0.0, theme::SURFACE);
+                ui.painter().rect_filled(ui.max_rect(), 0.0, theme::DOCK);
                 let mut hsv = [0.6, 0.7, 0.8];
                 let _ = colour_wheel::wheel(ui, &mut hsv, shape, 220.0);
             });
@@ -1576,7 +1576,7 @@ fn screenshot_every_module() {
             [("paint_gradient", Fade::Colours), ("paint_gradient_to_clear", Fade::ToClear), ("paint_gradient_from_clear", Fade::FromClear)]
         {
             shoot_png_of(&mut r, w, h, &dir, name, |_, ui| {
-                ui.painter().rect_filled(ui.max_rect(), 0.0, theme::SURFACE);
+                ui.painter().rect_filled(ui.max_rect(), 0.0, theme::DOCK);
                 ui.allocate_ui(egui::vec2(224.0, 90.0), |ui| gradient::panel(ui, &mut mode, [255, 122, 46, 255], [40, 90, 200, 255]));
             });
         }
@@ -1586,7 +1586,7 @@ fn screenshot_every_module() {
         use crate::theme::colour_wheel::{self, Shape};
         let mut hsv = colour_wheel::hsv_from_rgb([255, 122, 46]);
         shoot_png_of(&mut r, w, h, &dir, "colour_wheel", |_, ui| {
-            ui.painter().rect_filled(ui.max_rect(), 0.0, theme::SURFACE);
+            ui.painter().rect_filled(ui.max_rect(), 0.0, theme::DOCK);
             ui.horizontal(|ui| {
                 for shape in [Shape::Square, Shape::Triangle] {
                     colour_wheel::wheel(ui, &mut hsv, shape, 240.0);

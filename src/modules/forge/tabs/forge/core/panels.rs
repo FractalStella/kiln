@@ -56,7 +56,7 @@ fn turn_line(ui: &egui::Ui, rect: Rect, degrees: f32, color: Color32) {
     let (left, right, y): (f32, f32, f32) = (rect.left() + 2.0, rect.right() - 2.0, rect.bottom() - 1.0);
     let middle: f32 = (left + right) * 0.5;
     let at: f32 = middle + (degrees / 360.0).clamp(-1.0, 1.0) * (right - left) * 0.5;
-    ui.painter().line_segment([pos2(left, y), pos2(right, y)], Stroke::new(1.0, theme::BORDER));
+    ui.painter().line_segment([pos2(left, y), pos2(right, y)], Stroke::new(1.0, theme::SEPARATOR));
     ui.painter().line_segment([pos2(middle, y), pos2(at, y)], Stroke::new(2.0, color));
 }
 
@@ -165,7 +165,7 @@ pub(super) fn spin(
     let (rect, _) = ui.allocate_exact_size(vec2(width, height), egui::Sense::hover());
     let mut resp = ui.interact(rect, id.with("spin_area"), egui::Sense::click_and_drag());
     let p = ui.painter();
-    p.rect_filled(rect, 2.0, if resp.hovered() || resp.dragged() { theme::SURFACE_RAISED } else { theme::SURFACE_SUNKEN });
+    p.rect_filled(rect, 2.0, if resp.hovered() || resp.dragged() { theme::CONTROL } else { theme::FIELD });
     let mut x = rect.left() + 6.0;
     if let Some((letter, colour)) = axis {
         p.text(pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, letter, egui::FontId::proportional(crate::theme::text::SMALL), colour);
@@ -189,7 +189,7 @@ pub(super) fn spin(
     if let Some((low, high)) = range {
         let t = ((*value - low) / (high - low)).clamp(0.0, 1.0) as f32;
         let y = rect.bottom() - 2.0;
-        p.line_segment([pos2(rect.left() + 3.0, y), pos2(rect.right() - 3.0, y)], egui::Stroke::new(2.0, theme::SURFACE_RAISED));
+        p.line_segment([pos2(rect.left() + 3.0, y), pos2(rect.right() - 3.0, y)], egui::Stroke::new(2.0, theme::CONTROL));
         p.line_segment(
             [pos2(rect.left() + 3.0, y), pos2(rect.left() + 3.0 + (rect.width() - 6.0) * t, y)],
             egui::Stroke::new(2.0, theme::TEXT_MUTED),
@@ -244,9 +244,9 @@ pub(super) fn resource_field(ui: &mut egui::Ui, name: &str, class: &str, open: b
     let w = ui.available_width().max(60.0);
     let (r, resp) = ui.allocate_exact_size(vec2(w, theme::ROW_H - 4.0), egui::Sense::click());
     let p = ui.painter();
-    let fill = if resp.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE_SUNKEN };
+    let fill = if resp.hovered() { theme::CONTROL } else { theme::FIELD };
     p.rect_filled(r, 3.0, fill);
-    p.rect_stroke(r, 3.0, egui::Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Inside);
+    p.rect_stroke(r, 3.0, egui::Stroke::new(1.0, theme::SEPARATOR), egui::StrokeKind::Inside);
     let arrow = if open { "▾" } else { "▸" };
     p.text(
         r.left_center() + vec2(8.0, 0.0),
@@ -1136,9 +1136,9 @@ impl Engine {
                 if drop_hover {
                     theme::ACCENT_FILL
                 } else if sel {
-                    theme::SURFACE_SELECTED
+                    theme::SELECTED
                 } else {
-                    theme::SURFACE
+                    theme::DOCK
                 },
             );
         }
@@ -1146,7 +1146,7 @@ impl Engine {
             pa.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, theme::ACCENT);
         }
         for level in 0..depth {
-            pa.vline(rect.left() + 10.0 + level as f32 * 14.0, rect.y_range(), Stroke::new(1.0, theme::BORDER));
+            pa.vline(rect.left() + 10.0 + level as f32 * 14.0, rect.y_range(), Stroke::new(1.0, theme::SEPARATOR));
         }
         let hidden_node: bool = n["v"].as_bool() == Some(false);
         let x = rect.left() + 4.0 + depth as f32 * 14.0;

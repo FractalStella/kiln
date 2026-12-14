@@ -11,9 +11,9 @@ pub fn tool_button(ui: &mut egui::Ui, id: &str, selected: bool, title: &str, sho
         p.rect_filled(rect, 6.0, a(ACCENT, 30));
         p.rect_stroke(rect, 6.0, Stroke::new(1.0, a(ACCENT, 110)), StrokeKind::Inside);
     } else if down {
-        p.rect_filled(rect, 6.0, SURFACE_SELECTED);
+        p.rect_filled(rect, 6.0, SELECTED);
     } else if hot {
-        p.rect_filled(rect, 6.0, SURFACE_RAISED);
+        p.rect_filled(rect, 6.0, CONTROL);
     }
     if resp.has_focus() {
         p.rect_stroke(rect, 6.0, Stroke::new(1.0, TEXT), StrokeKind::Inside);
@@ -86,9 +86,9 @@ pub fn icon_text_button_min(ui: &mut egui::Ui, id: &str, text: &str, selected: b
         p.rect_filled(rect, 6.0, a(ACCENT, 30));
         p.rect_stroke(rect, 6.0, Stroke::new(1.0, a(ACCENT, 110)), StrokeKind::Inside);
     } else if down {
-        p.rect_filled(rect, 6.0, SURFACE_SELECTED);
+        p.rect_filled(rect, 6.0, SELECTED);
     } else if hot {
-        p.rect_filled(rect, 6.0, SURFACE_RAISED);
+        p.rect_filled(rect, 6.0, CONTROL);
     }
     if resp.has_focus() {
         p.rect_stroke(rect, 6.0, Stroke::new(1.0, TEXT), StrokeKind::Inside);
@@ -129,10 +129,10 @@ pub fn icon_count_button(ui: &mut egui::Ui, label: &str, icon: &str, colour: Col
     let (rect, resp) = ui.allocate_exact_size(vec2(w, ROW_H), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, false, format!("{label}: {tip}")));
     let p = ui.painter();
-    // Same fill as every other button in the bar (SURFACE_RAISED); hover and press go lighter.
-    let fill = if resp.is_pointer_button_down_on() || resp.hovered() { SURFACE_SELECTED } else { SURFACE_RAISED };
+    // Same fill as every other button in the bar (CONTROL); hover and press go lighter.
+    let fill = if resp.is_pointer_button_down_on() || resp.hovered() { SELECTED } else { CONTROL };
     p.rect_filled(rect, 6.0, fill);
-    p.rect_stroke(rect, 6.0, Stroke::new(1.0, if resp.has_focus() { TEXT } else { BORDER }), StrokeKind::Inside);
+    p.rect_stroke(rect, 6.0, Stroke::new(1.0, if resp.has_focus() { TEXT } else { SEPARATOR }), StrokeKind::Inside);
     let mut x = rect.min.x + CHIP_PAD;
     let y = rect.center().y;
     p.galley(pos2(x, y - name.size().y / 2.0), name.clone(), TEXT_SECONDARY);
@@ -546,12 +546,12 @@ pub fn chip_toggle(ui: &mut egui::Ui, on: &mut bool, text: &str) -> egui::Respon
     let fill = if *on {
         a(ACCENT, 38)
     } else if resp.hovered() {
-        SURFACE_RAISED
+        CONTROL
     } else {
-        SURFACE
+        DOCK
     };
     p.rect_filled(rect, 6.0, fill);
-    p.rect_stroke(rect, 6.0, Stroke::new(1.0, if *on { a(ACCENT, 170) } else { BORDER }), StrokeKind::Inside);
+    p.rect_stroke(rect, 6.0, Stroke::new(1.0, if *on { a(ACCENT, 170) } else { SEPARATOR }), StrokeKind::Inside);
     if *on {
         glyph(p, "check", pos2(rect.min.x + 14.0, rect.center().y), ACCENT);
     } else {
@@ -583,7 +583,7 @@ pub fn stretch_button(ui: &mut egui::Ui, preset: i64, colour: Color32, tip: &str
     let (rect, resp) = ui.allocate_exact_size(vec2(36.0, 28.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
     let p = ui.painter();
-    p.rect_filled(rect, 5.0, if resp.hovered() { a(colour, 48) } else { SURFACE_SUNKEN });
+    p.rect_filled(rect, 5.0, if resp.hovered() { a(colour, 48) } else { FIELD });
     stretch_symbol(p, rect.shrink2(vec2(8.0, 6.0)), preset, colour);
     resp.on_hover_text(tip)
 }
@@ -595,7 +595,7 @@ pub fn sub_menu(ui: &mut egui::Ui, text: &str, glyph_id: &str, add: impl FnOnce(
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
     let p = ui.painter();
     if resp.hovered() {
-        p.rect_filled(rect, 4.0, SURFACE_RAISED);
+        p.rect_filled(rect, 4.0, CONTROL);
     }
     glyph(p, glyph_id, rect.left_center() + vec2(14.0, 0.0), glyph_tint(glyph_id));
     p.galley(pos2(rect.min.x + 30.0, rect.center().y - gal.size().y / 2.0), gal, TEXT);
@@ -639,7 +639,7 @@ pub fn quiet_button(ui: &mut egui::Ui, text: &str, tip: &str) -> egui::Response 
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
     let p = ui.painter();
     if r.hovered() {
-        p.rect_filled(rect, 6.0, SURFACE_RAISED);
+        p.rect_filled(rect, 6.0, CONTROL);
     }
     let tint = if ui.is_enabled() { glyph_tint(id) } else { glyph_tint(id).gamma_multiply(0.5) };
     glyph(p, id, pos2(rect.min.x + 14.0, rect.center().y - 0.5), tint);
@@ -721,7 +721,7 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &
     let (rect, _) = ui.allocate_exact_size(vec2(wide + 4.0, rows as f32 * 24.0 + 4.0), egui::Sense::hover());
     let p = ui.painter().clone();
     p.rect_filled(rect, 7.0, BACKGROUND);
-    p.rect_stroke(rect, 7.0, Stroke::new(1.0, BORDER), StrokeKind::Inside);
+    p.rect_stroke(rect, 7.0, Stroke::new(1.0, SEPARATOR), StrokeKind::Inside);
     let mut changed = false;
     for (i, (v, t, tip)) in items.iter().enumerate() {
         let (_, x, row) = places[i];
@@ -732,11 +732,11 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &
         let named = infer_glyph(t);
         let accent_col = label_tint(t).unwrap_or(if named.is_empty() { ACCENT } else { glyph_tint(named) });
         if on {
-            p.rect_filled(r, 5.0, SURFACE_RAISED);
+            p.rect_filled(r, 5.0, CONTROL);
             p.rect_stroke(r, 5.0, Stroke::new(1.0, a(accent_col, 150)), StrokeKind::Inside);
             p.rect_filled(Rect::from_min_size(pos2(r.left() + 6.0, r.bottom() - 3.0), vec2(r.width() - 12.0, 2.0)), 1.0, accent_col);
         } else if resp.hovered() {
-            p.rect_filled(r, 5.0, SURFACE);
+            p.rect_filled(r, 5.0, DOCK);
         }
         p.text(
             r.center(),
@@ -792,9 +792,9 @@ pub fn icon_btn(ui: &mut egui::Ui, id: &str, tip: &str) -> egui::Response {
     if ui.is_rect_visible(rect) {
         let p = ui.painter();
         if resp.is_pointer_button_down_on() && on {
-            p.rect_filled(rect, 5.0, SURFACE);
+            p.rect_filled(rect, 5.0, SELECTED);
         } else if hot {
-            p.rect_filled(rect, 5.0, SURFACE_RAISED);
+            p.rect_filled(rect, 5.0, HOVER);
         }
         glyph(
             p,
@@ -810,14 +810,22 @@ pub fn icon_btn(ui: &mut egui::Ui, id: &str, tip: &str) -> egui::Response {
         );
     }
     let resp = if hot { resp.on_hover_cursor(egui::CursorIcon::PointingHand) } else { resp };
-    if tip.is_empty() {
-        resp
-    } else {
-        // An icon alone says nothing, so its tip must open with a pen too (QA-0118).
-        steady_tip(resp, |ui| {
-            ui.label(tip);
-        })
+    // An icon alone says nothing, so it always has a tip, which must open with a pen too (QA-0118); with no tip given
+    // the icon's own name stands in.
+    let tip = icon_tip(id, tip);
+    steady_tip(resp, |ui| {
+        ui.label(tip);
+    })
+}
+
+/// The tooltip of an icon-only button: `tip`, or the icon's name in sentence case when no tip was given.
+pub fn icon_tip(id: &str, tip: &str) -> String {
+    if !tip.trim().is_empty() {
+        return tip.to_string();
     }
+    let words = id.replace(['_', '-'], " ");
+    let mut c = words.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
 
 /// An icon that switches a setting on or off: lit in the accent colour while on. Flips `on` when clicked.
@@ -833,7 +841,7 @@ pub fn icon_toggle(ui: &mut egui::Ui, on: &mut bool, id: &str, tip: &str) -> egu
         if *on {
             p.rect_filled(rect, 5.0, a(ACCENT, 40));
         } else if resp.hovered() {
-            p.rect_filled(rect, 5.0, SURFACE_RAISED);
+            p.rect_filled(rect, 5.0, CONTROL);
         }
         glyph(p, id, rect.center(), if *on { ACCENT } else { TEXT_MUTED });
     }
@@ -866,7 +874,7 @@ pub fn disclosure(ui: &mut egui::Ui, open: bool, text: egui::RichText) -> egui::
 }
 
 pub fn group() -> egui::Frame {
-    egui::Frame::new().fill(SURFACE).corner_radius(3).inner_margin(egui::Margin { left: 12, right: 10, top: 8, bottom: 10 })
+    egui::Frame::new().fill(DOCK).corner_radius(3).inner_margin(egui::Margin { left: 12, right: 10, top: 8, bottom: 10 })
 }
 
 pub(super) static ACCENT_OVERRIDE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -893,7 +901,7 @@ pub fn section(ui: &mut egui::Ui, title: &str) {
     let galley = ui.painter().layout_no_wrap(title.to_string(), FontId::new(crate::theme::text::BODY, semibold()), TEXT_SECONDARY);
     let (rect, _) = ui.allocate_exact_size(vec2(w, 24.0), egui::Sense::hover());
     let p = ui.painter();
-    p.rect_filled(rect, 7.0, SURFACE);
+    p.rect_filled(rect, 7.0, DOCK);
     p.line_segment([rect.left_top() + vec2(7.0, 0.5), rect.right_top() + vec2(-7.0, 0.5)], Stroke::new(1.0, a(TEXT, 18)));
     p.line_segment([rect.left_bottom() + vec2(7.0, -0.5), rect.right_bottom() + vec2(-7.0, -0.5)], Stroke::new(1.0, a(BACKGROUND, 140)));
     p.rect_filled(Rect::from_min_size(rect.left_top() + vec2(8.0, 6.0), vec2(3.0, 12.0)), 1.5, accent());

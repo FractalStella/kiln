@@ -140,7 +140,7 @@ pub fn scrollbar(ui: &mut egui::Ui, id: &str, rect: Rect, vertical: bool, pos: &
         )
     };
     p.rect_filled(track, 4.0, BACKGROUND);
-    p.rect_stroke(track, 4.0, Stroke::new(1.0, BORDER), egui::StrokeKind::Inside);
+    p.rect_stroke(track, 4.0, Stroke::new(1.0, SEPARATOR), egui::StrokeKind::Inside);
     let step = (view * 0.15).max(max / 200.0).max(1e-4);
     for (k, b) in [b0, b1].into_iter().enumerate() {
         let r = ui.interact(b, egui::Id::unique((id, "arrow", k)), egui::Sense::click_and_drag());
@@ -203,9 +203,9 @@ pub fn scrollbar(ui: &mut egui::Ui, id: &str, rect: Rect, vertical: bool, pos: &
             if tr.dragged() {
                 ACCENT
             } else if hot {
-                BORDER
+                TEXT_MUTED
             } else {
-                SURFACE_RAISED.gamma_multiply(1.6)
+                crate::theme::a(TEXT_MUTED, 110)
             },
         );
         p.rect_stroke(handle, 3.0, Stroke::new(1.0, crate::theme::a(TEXT, if hot { 50 } else { 22 })), egui::StrokeKind::Inside);

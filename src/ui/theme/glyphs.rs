@@ -186,7 +186,7 @@ pub(super) fn icon_button(ui: &mut egui::Ui, tip: &str, draw: impl FnOnce(&Paint
     let (rect, resp) = ui.allocate_exact_size(vec2(20.0, 18.0), egui::Sense::click());
     let hot = resp.hovered();
     if hot {
-        ui.painter().rect_filled(rect, 4.0, SURFACE_RAISED);
+        ui.painter().rect_filled(rect, 4.0, CONTROL);
     }
     draw(ui.painter(), rect.center(), hot);
     resp.on_hover_text(tip)
@@ -224,7 +224,7 @@ pub fn collider_toggle(ui: &mut egui::Ui, role: u8, tip: &str) -> egui::Response
                 if hot {
                     TEXT_SECONDARY
                 } else {
-                    BORDER
+                    SEPARATOR
                 }
             }
             _ => green,
@@ -274,7 +274,7 @@ pub fn tab_bar(ui: &mut egui::Ui, items: &[&str], cur: usize) -> Option<usize> {
     let mut out = None;
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), egui::Sense::hover());
     let line = ui.painter();
-    line.line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, BORDER));
+    line.line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, SEPARATOR));
     let mut size = 13.0f32;
     let measure = |size: f32| -> Vec<f32> {
         items.iter().map(|l| line.layout_no_wrap(l.to_string(), FontId::new(size, semibold()), TEXT).size().x).collect()
@@ -327,7 +327,7 @@ pub fn lock_toggle(ui: &mut egui::Ui, on: bool) -> egui::Response {
         } else if hot {
             TEXT_SECONDARY
         } else {
-            BORDER
+            SEPARATOR
         };
         let st = Stroke::new(1.3, col);
         p.rect_stroke(Rect::from_min_size(pos2(c.x - 4.5, c.y - 1.0), vec2(9.0, 6.5)), 1.0, st, StrokeKind::Inside);

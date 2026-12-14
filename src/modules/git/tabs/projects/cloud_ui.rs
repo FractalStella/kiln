@@ -98,7 +98,7 @@ impl Projects {
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, repo.full.clone()));
         let painter: &egui::Painter = ui.painter();
         if selected || response.hovered() {
-            painter.rect_filled(rect, 4.0, if selected { theme::SURFACE_RAISED } else { theme::SURFACE });
+            painter.rect_filled(rect, 4.0, if selected { theme::CONTROL } else { theme::DOCK });
         }
         painter.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 6.0), vec2(3.0, 34.0)), 1.5, theme::TEXT_MUTED);
         let text_width: f32 = rect.width() - 20.0;

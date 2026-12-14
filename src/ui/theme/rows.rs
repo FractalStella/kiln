@@ -1,8 +1,8 @@
-//! The selected-row look shared by list panels: a full-width fill and an accent bar on the left edge.
+//! The selected-row look shared by list panels: a full-width SELECTED fill and a TEXT_SECONDARY edge on the left
+//! (docs/design.md, Redesign system: the ember marks only what is current, not every selection).
 use super::*;
 
-/// Width of the accent bar on the left edge of a selected row.
-const MARK_W: f32 = 3.0;
+const MARK_W: f32 = size::SELECTED_EDGE;
 const ROW_ROUND: f32 = 2.0;
 
 /// Fill and bar rectangles of a selected row spanning `left..right` at the height of `row`.
@@ -16,9 +16,9 @@ pub fn selected_row_slot(ui: &egui::Ui) -> egui::layers::ShapeIdx {
     ui.painter().add(egui::Shape::Noop)
 }
 
-/// Fill the reserved slot with the selected look (theme selected surface + accent bar) across the panel width.
+/// Fill the reserved slot with the selected look (SELECTED fill + edge) across the panel width.
 pub fn selected_row_paint(ui: &egui::Ui, slot: egui::layers::ShapeIdx, row: Rect) {
     let (fill, bar) = selected_row_rects(row, ui.min_rect().left(), ui.max_rect().right());
-    ui.painter().set(slot, egui::Shape::rect_filled(fill, ROW_ROUND, SURFACE_SELECTED));
-    ui.painter().rect_filled(bar, ROW_ROUND, ACCENT);
+    ui.painter().set(slot, egui::Shape::rect_filled(fill, ROW_ROUND, SELECTED));
+    ui.painter().rect_filled(bar, ROW_ROUND, TEXT_SECONDARY);
 }

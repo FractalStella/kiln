@@ -121,7 +121,7 @@ pub(crate) fn field_menu(ui: &mut egui::Ui, text: &str, add: impl FnOnce(&mut eg
     let button = egui::Button::new(egui::RichText::new(text).size(crate::theme::text::BODY))
         .right_text(egui::RichText::new("▾").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED))
         .min_size(egui::vec2(width, theme::ROW_H - 4.0))
-        .fill(theme::SURFACE_SUNKEN)
+        .fill(theme::FIELD)
         .corner_radius(2.0)
         .truncate();
     egui::containers::menu::MenuButton::from_button(button)
