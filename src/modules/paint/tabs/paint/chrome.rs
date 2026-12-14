@@ -32,7 +32,7 @@ impl Paint {
                         if n > 0 {
                             ui.add_space(3.0);
                             let (r, _) = ui.allocate_exact_size(vec2(24.0, 1.0), Sense::hover());
-                            ui.painter().rect_filled(r, 0.0, crate::theme::BORDER);
+                            ui.painter().rect_filled(r, 0.0, crate::theme::SEPARATOR);
                             ui.add_space(3.0);
                         }
                         for &t in *group {
@@ -61,7 +61,7 @@ impl Paint {
             }
             let p = ui.painter();
             colour_panel::swatch(p, back, self.c2, self.clear[1]);
-            p.rect_stroke(back, 3.0, EStroke::new(1.0, crate::theme::BORDER), egui::StrokeKind::Outside);
+            p.rect_stroke(back, 3.0, EStroke::new(1.0, crate::theme::SEPARATOR), egui::StrokeKind::Outside);
             colour_panel::swatch(p, front, self.c1, self.clear[0]);
             p.rect_stroke(
                 front,
@@ -142,6 +142,7 @@ impl Paint {
     pub(super) fn colour_popover(&mut self, ui: &mut egui::Ui) {
         ui.set_min_width(230.0);
         ui.set_max_width(230.0);
+        crate::theme::section(ui, "Colour");
         self.colour_panel(ui);
         ui.label(egui::RichText::new("The palette is in the bar under the canvas").small().color(crate::theme::TEXT_MUTED));
     }
@@ -164,10 +165,10 @@ impl Paint {
         let w = (ng.size().x.min(180.0) + sg.size().x + 70.0).max(150.0);
         let (r, resp) = ui.allocate_exact_size(vec2(w, 30.0), Sense::click());
         let p = ui.painter();
-        p.rect_filled(r, 7.0, if resp.hovered() { crate::theme::SURFACE_RAISED } else { crate::theme::BACKGROUND });
-        p.rect_stroke(r, 7.0, EStroke::new(1.0, crate::theme::BORDER), egui::StrokeKind::Inside);
+        p.rect_filled(r, 7.0, if resp.hovered() { crate::theme::CONTROL } else { crate::theme::BACKGROUND });
+        p.rect_stroke(r, 7.0, EStroke::new(1.0, crate::theme::SEPARATOR), egui::StrokeKind::Inside);
         let tr = ERect::from_min_size(r.min + vec2(5.0, 4.0), vec2(22.0, 22.0));
-        p.rect_filled(tr, 3.0, crate::theme::SURFACE_SUNKEN);
+        p.rect_filled(tr, 3.0, crate::theme::FIELD);
         if let Some((_, th)) = doc.as_ref().and_then(|d| self.thumbs.get(&d.id)) {
             let s = th.size_vec2();
             let ir = ERect::from_center_size(tr.center(), s * (22.0 / s.x.max(s.y)));
@@ -218,18 +219,18 @@ impl Paint {
                         r,
                         8.0,
                         if sel {
-                            crate::theme::SURFACE_SELECTED
+                            crate::theme::SELECTED
                         } else if resp.hovered() {
-                            crate::theme::SURFACE_RAISED
+                            crate::theme::CONTROL
                         } else {
-                            crate::theme::SURFACE
+                            crate::theme::DOCK
                         },
                     );
                     if sel {
                         p.rect_stroke(r, 8.0, EStroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 150)), egui::StrokeKind::Inside);
                     }
                     let tr = ERect::from_min_size(r.min + vec2(7.0, 7.0), vec2(72.0, 64.0));
-                    p.rect_filled(tr, 4.0, crate::theme::SURFACE_SUNKEN);
+                    p.rect_filled(tr, 4.0, crate::theme::FIELD);
                     if let Some((_, th)) = self.thumbs.get(id) {
                         let s = th.size_vec2();
                         let k = (72.0 / s.x).min(64.0 / s.y);

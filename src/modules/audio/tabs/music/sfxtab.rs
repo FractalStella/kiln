@@ -390,8 +390,8 @@ impl Music {
                     self.sfx_render();
                     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 120.0), egui::Sense::click());
                     let p = ui.painter_at(r);
-                    p.rect_filled(r, 6.0, theme::SURFACE_SUNKEN);
-                    p.line_segment([pos2(r.left(), r.center().y), pos2(r.right(), r.center().y)], Stroke::new(1.0, theme::BORDER));
+                    p.rect_filled(r, 6.0, theme::FIELD);
+                    p.line_segment([pos2(r.left(), r.center().y), pos2(r.right(), r.center().y)], Stroke::new(1.0, theme::SEPARATOR));
                     let wide = r.width().max(1.0) as usize;
                     let step = (self.sx.wave.len() as f32 / wide as f32).max(1.0);
                     for x in 0..wide {

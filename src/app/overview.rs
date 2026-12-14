@@ -712,7 +712,7 @@ impl Overview {
     fn welcome_card(&self, ui: &mut egui::Ui, width: f32, name: &str, acts: &mut Vec<Do>) {
         let data = &self.data;
         egui::Frame::new()
-            .fill(theme::SURFACE)
+            .fill(theme::DOCK)
             .stroke(egui::Stroke::new(1.5, theme::ACCENT))
             .corner_radius(10.0)
             .inner_margin(egui::Margin::same(14))
@@ -774,7 +774,7 @@ fn row(ui: &mut egui::Ui, tint: egui::Color32, title: &str, side: &str) -> egui:
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{title} {side}")));
     let p = ui.painter();
     if resp.hovered() {
-        p.rect_filled(rect, 4.0, theme::SURFACE_RAISED);
+        p.rect_filled(rect, 4.0, theme::CONTROL);
     }
     p.rect_filled(egui::Rect::from_min_size(rect.min + vec2(2.0, 5.0), vec2(3.0, 12.0)), 1.0, tint);
     let side_font = egui::FontId::proportional(crate::theme::text::SMALL);

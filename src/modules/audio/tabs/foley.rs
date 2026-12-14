@@ -285,7 +285,7 @@ impl Foley {
             egui::Sense::click_and_drag(),
         );
         let p = ui.painter();
-        p.rect_filled(rect, 6.0, theme::SURFACE_SUNKEN);
+        p.rect_filled(rect, 6.0, theme::FIELD);
         let n = pcm.data.len().max(1);
         let len = n as f32 / pcm.rate.max(1.0);
         let cols = rect.width() as usize;
@@ -300,7 +300,7 @@ impl Foley {
             let inside = x >= a && x <= b;
             p.line_segment(
                 [pos2(x, mid - hi * rect.height() * 0.46), pos2(x, mid - lo * rect.height() * 0.46)],
-                Stroke::new(1.0, if inside { theme::ACCENT } else { theme::SURFACE_RAISED }),
+                Stroke::new(1.0, if inside { theme::ACCENT } else { theme::CONTROL }),
             );
         }
         for (x, i) in [(a, 0u8), (b, 1u8)] {
@@ -523,11 +523,11 @@ impl Foley {
                     r,
                     6.0,
                     if on || picked {
-                        theme::SURFACE_SELECTED
+                        theme::SELECTED
                     } else if resp.hovered() {
-                        theme::SURFACE
+                        theme::DOCK
                     } else {
-                        theme::SURFACE_SUNKEN
+                        theme::FIELD
                     },
                 );
                 let wr = Rect::from_min_size(r.min + vec2(8.0, 7.0), vec2(72.0, 32.0));

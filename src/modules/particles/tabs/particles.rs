@@ -1096,7 +1096,7 @@ impl Tab for Particles {
                                 p.rect_stroke(
                                     img,
                                     4.0,
-                                    egui::Stroke::new(1.0, if r.hovered() { theme::ACCENT } else { theme::BORDER }),
+                                    egui::Stroke::new(1.0, if r.hovered() { theme::ACCENT } else { theme::SEPARATOR }),
                                     egui::StrokeKind::Inside,
                                 );
                                 p.text(
@@ -1351,7 +1351,7 @@ impl Tab for Particles {
                 crate::wallpaper::exclude(rect);
                 let p = ui.painter_at(rect);
                 if self.fx.bg == 2 {
-                    crate::ui::canvas2d::checker_with(&p, rect, 16.0, crate::theme::SURFACE_SELECTED, crate::theme::BACKGROUND);
+                    crate::ui::canvas2d::checker_with(&p, rect, 16.0, crate::theme::SELECTED, crate::theme::BACKGROUND);
                 }
                 let base = pos2(rect.center().x, rect.top() + rect.height() * 0.62);
                 self.view.input(ui, &resp, Rect::from_center_size(base, rect.size()));
@@ -1362,8 +1362,8 @@ impl Tab for Particles {
                 }
                 let org = base + self.view.pan;
                 let z = self.view.zoom;
-                p.line_segment([org - vec2(8.0, 0.0), org + vec2(8.0, 0.0)], egui::Stroke::new(1.0, theme::BORDER));
-                p.line_segment([org - vec2(0.0, 8.0), org + vec2(0.0, 8.0)], egui::Stroke::new(1.0, theme::BORDER));
+                p.line_segment([org - vec2(8.0, 0.0), org + vec2(8.0, 0.0)], egui::Stroke::new(1.0, theme::SEPARATOR));
+                p.line_segment([org - vec2(0.0, 8.0), org + vec2(0.0, 8.0)], egui::Stroke::new(1.0, theme::SEPARATOR));
                 let mut meshes: HashMap<u8, egui::Mesh> = HashMap::new();
                 let tids: Vec<egui::TextureId> =
                     (0..6u8).map(|l| self.tex(&ctx, if l == 5 && self.custom.is_none() { 1 } else { l })).collect();

@@ -19,7 +19,7 @@ impl Pose {
                 pt.rect_filled(r, 5.0, crate::theme::a(crate::theme::ACCENT, 40));
                 pt.rect_filled(Rect::from_min_size(r.min, vec2(3.0, r.height())), 1.0, theme::ACCENT);
             } else if resp.hovered() {
-                pt.rect_filled(r, 5.0, theme::SURFACE);
+                pt.rect_filled(r, 5.0, theme::DOCK);
             }
             theme::glyph(
                 pt,
@@ -45,7 +45,7 @@ impl Pose {
         let row = |ui: &mut egui::Ui, name: &str, c: [u8; 3], hot: bool| -> egui::Response {
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::click_and_drag());
             if hot || resp.hovered() {
-                ui.painter().rect_filled(r, 5.0, theme::SURFACE);
+                ui.painter().rect_filled(r, 5.0, theme::DOCK);
             }
             ui.painter().rect_filled(
                 Rect::from_center_size(pos2(r.left() + 12.0, r.center().y), vec2(12.0, 12.0)),

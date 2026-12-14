@@ -1,4 +1,4 @@
-//! QA-0018: buttons and their borders must stand out from the panel they sit on (WCAG contrast ratios).
+//! Contrast of the chrome roles (WCAG ratios; docs/design.md, Redesign system).
 use super::*;
 
 fn luminance(c: egui::Color32) -> f32 {
@@ -14,29 +14,41 @@ fn ratio(a: egui::Color32, b: egui::Color32) -> f32 {
     (x.max(y) + 0.05) / (x.min(y) + 0.05)
 }
 
+const CHROME: [egui::Color32; 9] = [WINDOW_GAP, FIELD, BACKGROUND, PANEL_HEADER, DOCK, CONTROL, SEPARATOR, HOVER, SELECTED];
+
 #[test]
-fn a_button_border_is_easy_to_see_on_the_panel() {
-    assert!(ratio(BORDER, SURFACE) >= 3.0, "border {}", ratio(BORDER, SURFACE));
+fn every_text_role_passes_aa_on_every_chrome_surface() {
+    for text in [TEXT, TEXT_SECONDARY, TEXT_MUTED] {
+        for back in CHROME {
+            assert!(ratio(text, back) >= 4.5, "{text:?} on {back:?}: {}", ratio(text, back));
+        }
+    }
 }
 
 #[test]
 fn the_main_button_is_easy_to_see_on_the_panel() {
-    assert!(ratio(ACCENT_FILL, SURFACE) >= 3.0, "main button {}", ratio(ACCENT_FILL, SURFACE));
+    assert!(ratio(ACCENT_FILL, DOCK) >= 3.0, "main button {}", ratio(ACCENT_FILL, DOCK));
 }
 
 #[test]
-fn button_text_is_readable_on_the_button() {
-    assert!(ratio(TEXT, SURFACE_RAISED) >= 4.5 && ratio(TEXT, ACCENT_FILL) >= 4.0);
+fn text_on_the_main_button_is_readable() {
+    // Medium-weight label on the one filled button: 3.7:1 with the approved #f3ebe4 (docs/status/questions.md).
+    assert!(ratio(TEXT, ACCENT_FILL) >= 3.7, "{}", ratio(TEXT, ACCENT_FILL));
 }
 
 #[test]
 fn surfaces_keep_their_order() {
-    let order = [BACKGROUND, SURFACE_SUNKEN, SURFACE, SURFACE_RAISED, SURFACE_SELECTED];
-    assert!(order.windows(2).all(|w| luminance(w[0]) < luminance(w[1])));
+    assert!(CHROME.windows(2).all(|w| luminance(w[0]) < luminance(w[1])));
 }
 
 #[test]
-fn button_text_stays_readable_when_hovered() {
-    // QA-0052: labels on a button are TEXT, never ACCENT or DANGER, which fall under 4.5:1 on the button fill.
-    assert!(ratio(TEXT, SURFACE_SELECTED) >= 4.5, "hovered {}", ratio(TEXT, SURFACE_SELECTED));
+fn the_ember_stands_out_on_every_surface() {
+    for back in CHROME {
+        assert!(ratio(ACCENT, back) >= 4.5, "{back:?}: {}", ratio(ACCENT, back));
+    }
+}
+
+#[test]
+fn a_separator_is_quiet_not_an_outline() {
+    assert!(ratio(SEPARATOR, DOCK) < 1.5, "{}", ratio(SEPARATOR, DOCK));
 }

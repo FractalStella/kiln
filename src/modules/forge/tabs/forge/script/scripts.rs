@@ -252,7 +252,7 @@ pub(super) fn new_script_window(
             let shown: String = if *kind == SHARP { let class = crate::csharp::identifier(name); super::csharp_ui::preview(if name.trim().is_empty() { "Mover" } else { &class }, base, *template) } else { let stem = safe_stem(name); script_text(base, *template, *kind, &crate::ember::names::to_pascal(if stem.is_empty() { "mover" } else { &stem })) };
             ui.add_space(4.0);
             ui.label(RichText::new("What you get").color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
-            egui::Frame::NONE.fill(theme::BACKGROUND).stroke(egui::Stroke::new(1.0, theme::SURFACE_RAISED)).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
+            egui::Frame::NONE.fill(theme::BACKGROUND).stroke(egui::Stroke::new(1.0, theme::CONTROL)).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
                 egui::ScrollArea::both().id_salt("script_preview").max_height(190.0).min_scrolled_height(190.0).auto_shrink([false, false]).show(ui, |ui| { ui.add(egui::Label::new(RichText::new(shown.trim_end()).monospace().size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY)).extend()); });
             });
             if *kind == SHARP { ui.add(egui::Label::new(RichText::new("\"partial\" has to stay: Godot writes the other half of the class itself, for signals and exported values. Without it the game does not build.").color(theme::TEXT_MUTED).size(crate::theme::text::BODY)).wrap()); }
@@ -480,11 +480,11 @@ impl Engine {
                 let (rect, response): (Rect, egui::Response) =
                     ui.allocate_exact_size(vec2(ui.available_width().min(560.0), 62.0), egui::Sense::click());
                 let painter: egui::Painter = ui.painter().clone();
-                painter.rect_filled(rect, 10.0, if response.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE });
+                painter.rect_filled(rect, 10.0, if response.hovered() { theme::CONTROL } else { theme::DOCK });
                 painter.rect_stroke(
                     rect,
                     10.0,
-                    Stroke::new(1.0, if response.hovered() { theme::ACCENT_FILL } else { theme::SURFACE_RAISED }),
+                    Stroke::new(1.0, if response.hovered() { theme::ACCENT_FILL } else { theme::CONTROL }),
                     StrokeKind::Inside,
                 );
                 kind_glyphs::paint(&painter, rect.left_center() + vec2(28.0, 0.0), Glyph::Script, theme::ACCENT);
@@ -557,11 +557,11 @@ impl Engine {
                     rect,
                     6.0,
                     if active {
-                        theme::SURFACE_RAISED
+                        theme::CONTROL
                     } else if response.hovered() {
-                        theme::SURFACE
+                        theme::DOCK
                     } else {
-                        theme::SURFACE_SUNKEN
+                        theme::FIELD
                     },
                 );
                 if active {

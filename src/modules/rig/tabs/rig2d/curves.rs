@@ -233,7 +233,7 @@ impl Rig2d {
         };
         let (resp, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
         let rect = resp.rect;
-        painter.rect_filled(rect, 0.0, theme::SURFACE_SUNKEN);
+        painter.rect_filled(rect, 0.0, theme::FIELD);
         let lm = 48.0;
         let plot = Rect::from_min_max(rect.min + vec2(lm, 0.0), rect.max);
         if self.x.cv.fit_pending {
@@ -285,7 +285,7 @@ impl Rig2d {
         let mut t = (x2t(plot.min.x) / ts).floor() * ts;
         while t <= x2t(plot.max.x) {
             let x = t2x(t);
-            pa.line_segment([pos2(x, plot.min.y), pos2(x, plot.max.y)], Stroke::new(1.0, theme::SURFACE_RAISED));
+            pa.line_segment([pos2(x, plot.min.y), pos2(x, plot.max.y)], Stroke::new(1.0, theme::CONTROL));
             pa.text(
                 pos2(x + 3.0, plot.max.y - 8.0),
                 egui::Align2::LEFT_CENTER,
@@ -301,7 +301,7 @@ impl Rig2d {
             let y = v2y(v);
             painter.line_segment(
                 [pos2(plot.min.x, y), pos2(plot.max.x, y)],
-                Stroke::new(1.0, if v.abs() < vs * 0.01 { theme::BORDER } else { theme::SURFACE_RAISED }),
+                Stroke::new(1.0, if v.abs() < vs * 0.01 { theme::SEPARATOR } else { theme::CONTROL }),
             );
             painter.text(
                 pos2(rect.min.x + 4.0, y),
@@ -343,13 +343,13 @@ impl Rig2d {
                         if i > 0 && keys[i - 1].e == Ease::Bezier {
                             let h = pos2(t2x(k.t + hl[0]), v2y(k.v + hl[1]));
                             pa.line_segment([p, h], Stroke::new(1.0, col));
-                            pa.circle(h, 3.5, theme::SURFACE_SUNKEN, Stroke::new(1.5, col));
+                            pa.circle(h, 3.5, theme::FIELD, Stroke::new(1.5, col));
                             hpts.push((h, ks, false));
                         }
                         if k.e == Ease::Bezier && i + 1 < keys.len() {
                             let h = pos2(t2x(k.t + hr[0]), v2y(k.v + hr[1]));
                             pa.line_segment([p, h], Stroke::new(1.0, col));
-                            pa.circle(h, 3.5, theme::SURFACE_SUNKEN, Stroke::new(1.5, col));
+                            pa.circle(h, 3.5, theme::FIELD, Stroke::new(1.5, col));
                             hpts.push((h, ks, true));
                         }
                     }

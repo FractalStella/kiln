@@ -117,11 +117,11 @@ pub(super) fn is_content(station: Station) -> bool {
 pub(super) fn gauge(ui: &mut egui::Ui, level: f32, width: f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(width, 16.0), egui::Sense::hover());
     let pa = ui.painter();
-    pa.rect_filled(rect, 8.0, theme::SURFACE_SUNKEN);
-    pa.rect_stroke(rect, 8.0, Stroke::new(1.0, theme::SURFACE_RAISED), egui::StrokeKind::Inside);
+    pa.rect_filled(rect, 8.0, theme::FIELD);
+    pa.rect_stroke(rect, 8.0, Stroke::new(1.0, theme::CONTROL), egui::StrokeKind::Inside);
     let fill = Rect::from_min_size(rect.min, vec2((rect.width() * level).max(if level > 0.0 { 10.0 } else { 0.0 }), rect.height()));
     let col = |t: f32| {
-        let (a, b, c) = (crate::theme::BORDER, theme::ACCENT, crate::theme::TEXT);
+        let (a, b, c) = (crate::theme::SEPARATOR, theme::ACCENT, crate::theme::TEXT);
         if t < 0.5 { lerp(a, b, t * 2.0) } else { lerp(b, c, (t - 0.5) * 2.0) }
     };
     let steps = 24;
@@ -136,7 +136,7 @@ pub(super) fn gauge(ui: &mut egui::Ui, level: f32, width: f32) {
     }
     for i in 1..10 {
         let x = rect.left() + rect.width() * i as f32 / 10.0;
-        pa.line_segment([pos2(x, rect.bottom() - 4.0), pos2(x, rect.bottom() - 1.0)], Stroke::new(1.0, theme::SURFACE_RAISED));
+        pa.line_segment([pos2(x, rect.bottom() - 4.0), pos2(x, rect.bottom() - 1.0)], Stroke::new(1.0, theme::CONTROL));
     }
 }
 fn lerp(a: Color32, b: Color32, t: f32) -> Color32 {
@@ -242,7 +242,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                 let lit = !src.is_empty() && !hidden;
                 let (rect, resp) = ui.allocate_exact_size(vec2(tw, th), egui::Sense::click());
                 let pa = ui.painter();
-                pa.rect_filled(rect, 8.0, theme::SURFACE);
+                pa.rect_filled(rect, 8.0, theme::DOCK);
                 let img_rect = Rect::from_min_size(rect.min + vec2(4.0, 4.0), vec2(tw - 8.0, th - 36.0));
                 let rel =
                     m["thumb"].as_str().filter(|s| !s.is_empty()).or_else(|| m["path"].as_str().filter(|s| !s.is_empty())).unwrap_or("");
@@ -252,17 +252,17 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                             t,
                             img_rect,
                             Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                            if lit { crate::theme::TEXT } else { crate::theme::BORDER },
+                            if lit { crate::theme::TEXT } else { crate::theme::SEPARATOR },
                         );
                     }
                     None => {
-                        pa.rect_filled(img_rect, 6.0, if lit { theme::ACCENT_FILL.gamma_multiply(0.6) } else { theme::SURFACE_SUNKEN });
+                        pa.rect_filled(img_rect, 6.0, if lit { theme::ACCENT_FILL.gamma_multiply(0.6) } else { theme::FIELD });
                         pa.text(
                             img_rect.center(),
                             egui::Align2::CENTER_CENTER,
                             title.chars().next().unwrap_or('?').to_uppercase().to_string(),
                             egui::FontId::proportional(crate::theme::text::DISPLAY),
-                            if lit { theme::TEXT_SECONDARY } else { theme::SURFACE_RAISED },
+                            if lit { theme::TEXT_SECONDARY } else { theme::CONTROL },
                         );
                     }
                 }
@@ -279,7 +279,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                 pa.rect_stroke(
                     rect,
                     8.0,
-                    Stroke::new(if lit { 1.6 } else { 1.0 }, if lit { theme::ACCENT } else { theme::SURFACE_RAISED }),
+                    Stroke::new(if lit { 1.6 } else { 1.0 }, if lit { theme::ACCENT } else { theme::CONTROL }),
                     egui::StrokeKind::Inside,
                 );
                 pa.text(
@@ -293,7 +293,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                 for t in tgs.iter().take(2) {
                     let g = pa.layout_no_wrap(t.clone(), egui::FontId::proportional(crate::theme::text::SMALL), theme::TEXT_MUTED);
                     let w = g.size().x;
-                    pa.rect_filled(Rect::from_min_size(pos2(x, rect.bottom() - 15.0), vec2(w + 8.0, 12.0)), 3.0, theme::SURFACE_SUNKEN);
+                    pa.rect_filled(Rect::from_min_size(pos2(x, rect.bottom() - 15.0), vec2(w + 8.0, 12.0)), 3.0, theme::FIELD);
                     pa.galley(pos2(x + 4.0, rect.bottom() - 14.0), g, theme::TEXT_MUTED);
                     x += w + 12.0;
                 }
@@ -626,7 +626,7 @@ pub(super) fn flow_ui(ui: &mut egui::Ui, nodes: &[FlowNode], edges: &[FlowEdge],
             now_hover = Some(i);
         }
         let lit = hover == Some(i) || over;
-        pa.rect_filled(*r, 6.0, if lit { theme::SURFACE_RAISED } else { theme::SURFACE });
+        pa.rect_filled(*r, 6.0, if lit { theme::CONTROL } else { theme::DOCK });
         pa.rect_stroke(
             *r,
             6.0,
@@ -730,7 +730,7 @@ impl Engine {
                 .resizable(true)
                 .default_size(170.0)
                 .size_range(60.0..=520.0)
-                .frame(egui::Frame::NONE.fill(theme::SURFACE_SUNKEN).inner_margin(egui::Margin::symmetric(8, 4)))
+                .frame(egui::Frame::NONE.fill(theme::FIELD).inner_margin(egui::Margin::symmetric(8, 4)))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("Output").size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));

@@ -51,7 +51,7 @@ pub fn draw(ui: &mut egui::Ui, area: Rect, cam: &Cam3, ortho: bool) -> Option<Cl
     let painter: egui::Painter = ui.painter().clone();
     let center: Pos2 = pos2(area.center().x, area.top() + 50.0);
     painter.circle_filled(center, 46.0, theme::BACKGROUND.gamma_multiply(0.72));
-    painter.circle_stroke(center, 46.0, Stroke::new(1.0, theme::SURFACE_RAISED));
+    painter.circle_stroke(center, 46.0, Stroke::new(1.0, theme::CONTROL));
     let list: Vec<Ball> = balls(cam, center, 32.0);
     for ball in list.iter().filter(|b| b.positive) {
         painter.line_segment([center, ball.at], Stroke::new(1.6, ball.color.gamma_multiply(0.7)));
@@ -79,9 +79,9 @@ pub fn draw(ui: &mut egui::Ui, area: Rect, cam: &Cam3, ortho: bool) -> Option<Cl
     }
     let pill: Rect = Rect::from_center_size(pos2(center.x, center.y + 62.0), vec2(64.0, 20.0));
     let pill_response: egui::Response = ui.interact(pill, egui::Id::unique("viewcube_projection"), egui::Sense::click());
-    let fill: Color32 = if pill_response.hovered() { theme::SURFACE } else { theme::BACKGROUND.gamma_multiply(0.72) };
+    let fill: Color32 = if pill_response.hovered() { theme::DOCK } else { theme::BACKGROUND.gamma_multiply(0.72) };
     painter.rect_filled(pill, 10.0, fill);
-    painter.rect_stroke(pill, 10.0, Stroke::new(1.0, theme::SURFACE_RAISED), egui::StrokeKind::Inside);
+    painter.rect_stroke(pill, 10.0, Stroke::new(1.0, theme::CONTROL), egui::StrokeKind::Inside);
     painter.text(
         pill.center(),
         egui::Align2::CENTER_CENTER,

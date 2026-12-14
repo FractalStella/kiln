@@ -379,7 +379,7 @@ fn keys_strip(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
             let short = n.trim_start_matches(&pre).to_string();
             ui.add_sized([62.0, 14.0], egui::Label::new(egui::RichText::new(short).small()).truncate());
             let (r, p) = ui.allocate_painter(vec2(width.max(40.0), 14.0), egui::Sense::click());
-            p.rect_filled(r.rect, 2.0, crate::theme::SURFACE);
+            p.rect_filled(r.rect, 2.0, crate::theme::DOCK);
             let x = |t: f32| r.rect.min.x + t / a.length.max(0.1) * r.rect.width();
             for k in &a.params[n] {
                 let c = pos2(x(k.t), r.rect.center().y);

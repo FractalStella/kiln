@@ -1,5 +1,5 @@
 use crate::sfx::Pcm;
-use crate::theme::{ACCENT, DECORATION, SURFACE_SUNKEN, TEXT, TEXT_MUTED};
+use crate::theme::{ACCENT, DECORATION, FIELD, TEXT, TEXT_MUTED};
 use eframe::egui::{self, Align2, Color32, FontId, Rect, Sense, Stroke, pos2, vec2};
 use std::sync::Arc;
 
@@ -88,7 +88,7 @@ pub fn show(ui: &mut egui::Ui, st: &mut WaveUi, m: &Mip, key: (u32, usize), regi
     }
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click_and_drag());
     let p = ui.painter_at(rect);
-    p.rect_filled(rect, 4.0, SURFACE_SUNKEN);
+    p.rect_filled(rect, 4.0, FIELD);
     let (v0, span) = (st.v0, st.span);
     let t2x = |t: f32| rect.left() + (t - v0) / span * rect.width();
     let x2t = |x: f32| (v0 + (x - rect.left()) / rect.width() * span).clamp(0.0, total);

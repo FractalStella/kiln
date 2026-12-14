@@ -188,7 +188,7 @@ impl Paint {
             painter.rect_stroke(
                 s.expand(1.0),
                 0.0,
-                EStroke::new(1.0, if is_cur { crate::theme::ACCENT } else { crate::theme::BORDER }),
+                EStroke::new(1.0, if is_cur { crate::theme::ACCENT } else { crate::theme::SEPARATOR }),
                 egui::StrokeKind::Outside,
             );
             let head = self.header_of(*r);
@@ -197,11 +197,11 @@ impl Paint {
             }
             let resp = ui.interact(head, egui::Id::unique(("paint_board_head", *id)), Sense::click_and_drag());
             let fill = if is_cur {
-                crate::theme::SURFACE_SELECTED
+                crate::theme::SELECTED
             } else if resp.hovered() {
-                crate::theme::SURFACE_RAISED
+                crate::theme::CONTROL
             } else {
-                crate::theme::SURFACE
+                crate::theme::DOCK
             };
             painter.rect_filled(head, 4.0, fill);
             let name = cx.shared.texture(*id).map_or(String::new(), |t| t.name.clone());

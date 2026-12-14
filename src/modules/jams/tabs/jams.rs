@@ -89,7 +89,7 @@ const STATUS_COL: [Color32; 7] = [
     crate::theme::GROUP_4,
     crate::theme::GROUP_7,
     crate::theme::GROUP_5,
-    crate::theme::BORDER,
+    crate::theme::SEPARATOR,
 ];
 const PRIORITY: [&str; 5] = ["None", "Low", "Medium", "High", "Top"];
 const NSFW: [&str; 4] = ["Unknown", "Allowed", "Allowed if tagged", "Not allowed"];
@@ -929,7 +929,7 @@ impl Jams {
         let name_w = 170.0f32.min(w * 0.3);
         let (r, _) = ui.allocate_exact_size(vec2(w, 36.0 + rh * list.len() as f32), egui::Sense::hover());
         let p = ui.painter_at(r);
-        p.rect_filled(r, 8.0, theme::SURFACE_SUNKEN);
+        p.rect_filled(r, 8.0, theme::FIELD);
         let x = |s: i64| r.min.x + name_w + (s - lo) as f32 / (hi - lo).max(1) as f32 * (r.width() - name_w - 10.0);
         let first = (lo + offset()).div_euclid(86400) + 1;
         for d in first..=(hi + offset()).div_euclid(86400) {
@@ -938,7 +938,7 @@ impl Jams {
             let monday = (d + 3).rem_euclid(7) == 0;
             p.line_segment(
                 [pos2(xx, r.min.y + (if monday { 16.0 } else { 19.0 })), pos2(xx, r.max.y - 4.0)],
-                Stroke::new(1.0, if monday { theme::SURFACE_RAISED } else { theme::SURFACE }),
+                Stroke::new(1.0, if monday { theme::CONTROL } else { theme::DOCK }),
             );
             if monday {
                 let (_, m, dd) = civil(d);
@@ -957,7 +957,7 @@ impl Jams {
             let row = Rect::from_min_size(pos2(r.min.x, y), vec2(r.width(), rh));
             let on = self.sel == Some(j.id);
             if on {
-                p.rect_filled(row, 0.0, theme::SURFACE);
+                p.rect_filled(row, 0.0, theme::DOCK);
             }
             p.circle_filled(pos2(r.min.x + 12.0, y + rh / 2.0), 3.5, hue(j.id));
             let name = elide(ui, &j.title, &egui::FontId::proportional(crate::theme::text::BODY), name_w - 30.0);
@@ -1026,7 +1026,7 @@ impl Jams {
         let r = ui
             .scope_builder(egui::UiBuilder::new().sense(egui::Sense::click()).layout(egui::Layout::top_down(egui::Align::Min)), |ui| {
                 egui::Frame::new()
-                    .fill(if on { theme::SURFACE_SELECTED } else { theme::SURFACE_SUNKEN })
+                    .fill(if on { theme::SELECTED } else { theme::FIELD })
                     .corner_radius(8.0)
                     .stroke(Stroke::new(
                         1.0,
@@ -1035,7 +1035,7 @@ impl Jams {
                         } else if on {
                             theme::ACCENT_FILL
                         } else {
-                            theme::SURFACE_RAISED
+                            theme::CONTROL
                         },
                     ))
                     .inner_margin(egui::Margin::same(0))
@@ -1056,7 +1056,7 @@ impl Jams {
                             };
                             p.image(tex.id(), br, uv, crate::theme::NO_TINT);
                         } else {
-                            p.rect_filled(br, egui::CornerRadius { nw: 8, ne: 8, sw: 0, se: 0 }, theme::SURFACE);
+                            p.rect_filled(br, egui::CornerRadius { nw: 8, ne: 8, sw: 0, se: 0 }, theme::DOCK);
                             p.text(
                                 br.center(),
                                 egui::Align2::CENTER_CENTER,
@@ -1444,7 +1444,7 @@ impl Tab for Jams {
                         let (fid, title, left, pr) = (f.id, f.title.clone(), f.end - t, f.priority);
                         let others = live.len() - 1;
                         let r = egui::Frame::new()
-                            .fill(theme::SURFACE_SUNKEN)
+                            .fill(theme::FIELD)
                             .corner_radius(8.0)
                             .stroke(Stroke::new(1.0, theme::ACCENT_FILL))
                             .inner_margin(egui::Margin::symmetric(12, 8))

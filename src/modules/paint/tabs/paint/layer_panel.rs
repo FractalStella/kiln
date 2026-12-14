@@ -25,12 +25,12 @@ fn tint_toggle(ui: &mut egui::Ui, on: &mut bool, tint: [u8; 3]) -> egui::Respons
     if *on {
         p.rect_filled(rect, 5.0, crate::theme::a(crate::theme::ACCENT, 40));
     } else if resp.hovered() {
-        p.rect_filled(rect, 5.0, crate::theme::SURFACE_RAISED);
+        p.rect_filled(rect, 5.0, crate::theme::CONTROL);
     }
     let swatch = egui::Rect::from_center_size(rect.center(), egui::vec2(TINT_SWATCH, TINT_SWATCH));
     let fill = if *on { egui::Color32::from_rgb(tint[0], tint[1], tint[2]) } else { crate::theme::TEXT_MUTED };
     p.rect_filled(swatch, 2.0, fill);
-    p.rect_stroke(swatch, 2.0, egui::Stroke::new(1.0, crate::theme::BORDER), egui::StrokeKind::Inside);
+    p.rect_stroke(swatch, 2.0, egui::Stroke::new(1.0, crate::theme::SEPARATOR), egui::StrokeKind::Inside);
     resp.on_hover_text(tip)
 }
 
@@ -91,7 +91,6 @@ pub(super) fn drop_place(folder: bool, moving_up: bool, lower_half: bool) -> lay
 
 impl Paint {
     pub(super) fn layer_panel(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
-        crate::theme::section(ui, "Layers");
         let mut changed = false;
         let mut act: Option<u8> = None;
         let mut new_reference: Option<usize> = None;
@@ -242,13 +241,7 @@ impl Paint {
                             ui.label(RichText::new("↳").color(crate::theme::TEXT_MUTED)).on_hover_text("Clipped to the layer below");
                         }
                         let (rect, r) = ui.allocate_exact_size(egui::vec2(PREVIEW, PREVIEW), egui::Sense::click());
-                        crate::ui::canvas2d::checker_with(
-                            ui.painter(),
-                            rect,
-                            PREVIEW / 6.0,
-                            crate::theme::SURFACE_RAISED,
-                            crate::theme::SURFACE,
-                        );
+                        crate::ui::canvas2d::checker_with(ui.painter(), rect, PREVIEW / 6.0, crate::theme::CONTROL, crate::theme::DOCK);
                         if l.folder {
                             crate::theme::glyph(ui.painter(), "folder", rect.center(), crate::theme::glyph_tint("folder"));
                         }
@@ -273,7 +266,7 @@ impl Paint {
                         } else if marked {
                             crate::theme::INFO
                         } else {
-                            crate::theme::BORDER
+                            crate::theme::SEPARATOR
                         };
                         ui.painter().rect_stroke(rect, 2.0, egui::Stroke::new(1.0, ring), egui::StrokeKind::Inside);
                         if r.clicked() && ui.input(|i| i.modifiers.command) {

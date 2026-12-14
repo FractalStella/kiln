@@ -23,7 +23,7 @@ fn c32(c: [f32; 3], k: f32, a: u8) -> Color32 {
     )
 }
 pub fn style_swatch(p: &egui::Painter, r: egui::Rect, st: Style, c: [f32; 3]) {
-    p.rect_filled(r, 3.0, crate::theme::SURFACE_SELECTED);
+    p.rect_filled(r, 3.0, crate::theme::SELECTED);
     for i in 0..4 {
         let x = r.left() + 8.0 + i as f32 * 20.0;
         p.rect_filled(egui::Rect::from_min_max(pos2(x, r.top()), pos2(x + 8.0, r.bottom())), 0.0, crate::theme::a(crate::theme::TEXT, 10));
@@ -64,7 +64,7 @@ pub fn style_swatch(p: &egui::Painter, r: egui::Rect, st: Style, c: [f32; 3]) {
             p.rect_filled(
                 egui::Rect::from_min_max(pos2(body.left() + 2.0, body.center().y + 1.0), pos2(body.right() - 2.0, body.bottom())),
                 rad * 0.8,
-                crate::theme::a(crate::theme::BORDER, 40),
+                crate::theme::a(crate::theme::SEPARATOR, 40),
             );
             p.rect_filled(
                 egui::Rect::from_min_size(body.min + vec2(rad, 2.5), vec2(body.width() * 0.4, 3.5)),
@@ -482,7 +482,7 @@ impl Rig2d {
         {
             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width().min(300.0), 110.0), egui::Sense::hover());
             let p = ui.painter_at(rect);
-            p.rect_filled(rect, 3.0, crate::theme::SURFACE);
+            p.rect_filled(rect, 3.0, crate::theme::DOCK);
             let g = liquid2::gdir(&lq);
             let gu = [g[0], -g[1]];
             let gs = 900.0 * liquid2::gfac(&lq);

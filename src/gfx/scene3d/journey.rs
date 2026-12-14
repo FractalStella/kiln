@@ -345,7 +345,7 @@ impl BuildTab {
         }
         let Some(stage) = self.journey.open.and_then(|k| stages.get(k)) else { return };
         let mut chosen = None;
-        egui::Frame::new().fill(crate::theme::SURFACE).corner_radius(6.0).inner_margin(6.0).show(ui, |ui| {
+        egui::Frame::new().fill(crate::theme::DOCK).corner_radius(6.0).inner_margin(6.0).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             for note in &stage.notes {
                 ui.add(egui::Label::new(egui::RichText::new(note).small()).wrap());

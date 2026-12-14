@@ -887,7 +887,7 @@ impl Tiles {
     fn draw_map(&mut self, ctx: &egui::Context, p: &egui::Painter, org: Pos2, px: f32, clip: Rect) -> Rect {
         let t = self.map.tile() as f32;
         let map_r = Rect::from_min_size(org, vec2(self.map.w as f32, self.map.h as f32) * t * px);
-        p.rect_filled(map_r, 0.0, theme::SURFACE_SUNKEN);
+        p.rect_filled(map_r, 0.0, theme::FIELD);
         for li in 0..self.map.layers.len() {
             if !self.map.layers[li].visible {
                 continue;
@@ -1008,12 +1008,12 @@ impl Tiles {
         }
         for n in 1..3 {
             let d = n as f32 * t * k;
-            let g = Stroke::new(1.0, theme::BORDER);
+            let g = Stroke::new(1.0, theme::SEPARATOR);
             p.line_segment([pos2(o.x + d, block.top()), pos2(o.x + d, block.bottom())], g);
             p.line_segment([pos2(block.left(), o.y + d), pos2(block.right(), o.y + d)], g);
         }
         p.rect_stroke(mid, 0.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Outside);
-        p.rect_stroke(block, 0.0, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Outside);
+        p.rect_stroke(block, 0.0, Stroke::new(1.0, theme::SEPARATOR), egui::StrokeKind::Outside);
         let (c, r) = (self.edit % ts.cols(), self.edit / ts.cols());
         p.text(
             pos2(block.left(), block.top() - 8.0),
@@ -1050,7 +1050,7 @@ impl Tiles {
             let z = (sr.width() / mw).min((sr.height() - 60.0) / mh).max(0.01);
             let mo = pos2(sr.left(), sr.top() + 18.0);
             let mr = self.draw_map(ctx, &p, mo, z, sr);
-            p.rect_stroke(mr, 0.0, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Outside);
+            p.rect_stroke(mr, 0.0, Stroke::new(1.0, theme::SEPARATOR), egui::StrokeKind::Outside);
             let hit =
                 ui.interact(mr, ui.scope_id().with("tiles_live"), egui::Sense::click()).on_hover_text("Click to draw straight on the map");
             if hit.clicked() {
@@ -2003,7 +2003,7 @@ impl Tab for Tiles {
                     Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)),
                 );
             }
-            p.rect_stroke(map_r, 0.0, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Outside);
+            p.rect_stroke(map_r, 0.0, Stroke::new(1.0, theme::SEPARATOR), egui::StrokeKind::Outside);
             let note = |p: &egui::Painter, t: String| {
                 let g = p.layout_no_wrap(t, egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT_SECONDARY);
                 let r = Rect::from_min_size(rect.left_bottom() + vec2(8.0, -8.0 - g.size().y - 6.0), g.size() + vec2(12.0, 6.0));

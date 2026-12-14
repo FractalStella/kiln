@@ -171,7 +171,7 @@ impl Paint {
         let texture = self.brush_preview(&ctx, &brush);
         let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), HEADER_H), egui::Sense::hover());
         let p = ui.painter();
-        p.rect_filled(rect, 4.0, theme::SURFACE_SUNKEN);
+        p.rect_filled(rect, 4.0, theme::FIELD);
         let img = egui::Rect::from_center_size(rect.center(), egui::vec2(rect.width() - 8.0, HEADER_H - 8.0));
         p.image(texture.id(), img, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), theme::NO_TINT);
         resp.on_hover_text(format!("{}: the current brush", brush.name));

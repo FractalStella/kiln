@@ -7,7 +7,7 @@ pub fn sec(ui: &mut egui::Ui, id: &str, title: &str, default_open: bool) -> bool
     let mut open = ui.data_mut(|d| *d.get_persisted_mut_or(key, default_open));
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::click());
     let p = ui.painter();
-    p.rect_filled(rect, 0.0, if resp.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE });
+    p.rect_filled(rect, 0.0, if resp.hovered() { theme::CONTROL } else { theme::DOCK });
     p.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, theme::ACCENT);
     let c = pos2(rect.min.x + 14.0, rect.center().y);
     let col = if resp.hovered() { theme::ACCENT } else { theme::TEXT_SECONDARY };
@@ -40,7 +40,7 @@ pub fn menu_item(ui: &mut egui::Ui, glyph: &str, text: &str, tip: &str) -> egui:
     let p = ui.painter();
     let hot = resp.hovered();
     if hot {
-        p.rect_filled(rect, 2.0, theme::SURFACE_RAISED);
+        p.rect_filled(rect, 2.0, theme::CONTROL);
         p.rect_stroke(rect, 2.0, Stroke::new(1.0, theme::ACCENT_FILL), egui::StrokeKind::Inside);
     }
     theme::glyph(p, glyph, pos2(rect.min.x + 14.0, rect.center().y), if hot { theme::TEXT } else { theme::TEXT_SECONDARY });
@@ -85,7 +85,7 @@ fn itb(ui: &mut egui::Ui, compact: bool, id: &str, text: &str, selected: bool, t
 }
 fn vsep(ui: &mut egui::Ui) {
     let (r, _) = ui.allocate_exact_size(vec2(9.0, 28.0), Sense::hover());
-    ui.painter().line_segment([pos2(r.center().x, r.min.y + 3.0), pos2(r.center().x, r.max.y - 1.0)], Stroke::new(1.0, theme::BORDER));
+    ui.painter().line_segment([pos2(r.center().x, r.min.y + 3.0), pos2(r.center().x, r.max.y - 1.0)], Stroke::new(1.0, theme::SEPARATOR));
 }
 
 impl Rig2d {
@@ -266,7 +266,7 @@ impl Rig2d {
         ui.scope_builder(
             egui::UiBuilder::new().max_rect(Rect::from_min_size(egui::pos2(rect.center().x - w * 0.5, top), vec2(w, h))),
             |ui| {
-                egui::Frame::new().fill(theme::SURFACE_SUNKEN).stroke(Stroke::new(1.0, theme::BORDER)).inner_margin(20.0).show(ui, |ui| {
+                egui::Frame::new().fill(theme::FIELD).stroke(Stroke::new(1.0, theme::SEPARATOR)).inner_margin(20.0).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
                         let (r, _) = ui.allocate_exact_size(vec2(4.0, 30.0), Sense::hover());

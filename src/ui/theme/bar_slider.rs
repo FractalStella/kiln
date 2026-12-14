@@ -2,7 +2,7 @@
 //! painting apps show brush settings (QA-0126). Press or drag anywhere on it to set the value, hold Shift to move it
 //! slowly, double-click to type a number (Enter keeps it, Escape cancels).
 
-use super::{ROW_H, SURFACE_RAISED, SURFACE_SUNKEN, TEXT, TEXT_SECONDARY, a, accent, glyph, parse_number};
+use super::{CONTROL, FIELD, ROW_H, TEXT, TEXT_SECONDARY, a, accent, glyph, parse_number};
 use eframe::egui::{self, Color32, FontId, Rect, Sense, vec2};
 use std::ops::RangeInclusive;
 
@@ -126,7 +126,7 @@ impl egui::Widget for BarSlider<'_> {
                 glyph(p, id, egui::pos2(outer.left() + ICON_W / 2.0 - 1.0, outer.center().y), if enabled { tint } else { a(tint, 90) });
             }
             let over_bar = resp.hovered() && ui.input(|i| i.pointer.hover_pos()).is_some_and(|at| bar.contains(at));
-            p.rect_filled(bar, CORNER, if over_bar { SURFACE_RAISED } else { SURFACE_SUNKEN });
+            p.rect_filled(bar, CORNER, if over_bar { CONTROL } else { FIELD });
             let hot = resp.dragged() || resp.is_pointer_button_down_on();
             let fill = Rect::from_min_max(bar.min, egui::pos2(bar.left() + bar.width() * self.to_t(*self.value), bar.bottom()));
             p.rect_filled(fill, CORNER, a(accent(), if hot { FILL_ALPHA_HOT } else { FILL_ALPHA }));

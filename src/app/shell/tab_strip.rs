@@ -81,7 +81,7 @@ impl Shell {
                             );
                             let (rect, chip) = ui.allocate_exact_size(vec2(36.0 + gal.size().x, 28.0), egui::Sense::click());
                             if chip.hovered() {
-                                ui.painter().rect_filled(rect, 6.0, theme::SURFACE_RAISED);
+                                ui.painter().rect_filled(rect, 6.0, theme::CONTROL);
                             }
                             let badge = rect.left_center() + vec2(14.0, 0.0);
                             ui.painter().circle_filled(badge, 10.0, ink.gamma_multiply(0.28));

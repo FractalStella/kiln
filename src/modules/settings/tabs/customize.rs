@@ -228,7 +228,7 @@ impl Tab for Customize {
         self.page = page;
         if self.page == Page::Storage {
             egui::CentralPanel::default()
-                .frame(egui::Frame::NONE.fill(theme::SURFACE_SUNKEN).inner_margin(egui::Margin::same(16)))
+                .frame(egui::Frame::NONE.fill(theme::FIELD).inner_margin(egui::Margin::same(16)))
                 .show(ui, |ui| self.storage.ui(ui));
             return;
         }
@@ -283,7 +283,7 @@ impl Tab for Customize {
                 }
             })
         });
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::SURFACE_SUNKEN).inner_margin(egui::Margin::same(16))).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::FIELD).inner_margin(egui::Margin::same(16))).show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 pattern_slab(ui, &mut cfg);
                 f::slab(ui, "Background", "", "layers", |ui| {

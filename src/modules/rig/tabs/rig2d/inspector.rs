@@ -51,13 +51,10 @@ impl SelKind {
 }
 
 pub fn card(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
-    egui::Frame::new().fill(theme::SURFACE_SUNKEN).stroke(Stroke::new(1.0, theme::BORDER)).inner_margin(egui::Margin::same(8)).show(
-        ui,
-        |ui| {
-            ui.set_width(ui.available_width());
-            add(ui);
-        },
-    );
+    egui::Frame::new().fill(theme::FIELD).stroke(Stroke::new(1.0, theme::SEPARATOR)).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        add(ui);
+    });
     ui.add_space(4.0);
 }
 pub fn chip(ui: &mut egui::Ui, text: &str) {

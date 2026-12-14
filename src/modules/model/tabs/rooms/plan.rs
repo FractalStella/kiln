@@ -1141,7 +1141,7 @@ impl Rooms {
         while s(Vec2::new(x, 0.0)).x < rect.right() {
             p.line_segment(
                 [pos2(s(Vec2::new(x, 0.0)).x, rect.top()), pos2(s(Vec2::new(x, 0.0)).x, rect.bottom())],
-                Stroke::new(1.0, theme::BORDER.gamma_multiply(if x.rem_euclid(5.0) < 0.5 { 0.9 } else { 0.4 })),
+                Stroke::new(1.0, theme::SEPARATOR.gamma_multiply(if x.rem_euclid(5.0) < 0.5 { 0.9 } else { 0.4 })),
             );
             x += every;
         }
@@ -1149,7 +1149,7 @@ impl Rooms {
         while s(Vec2::new(0.0, y)).y < rect.bottom() {
             p.line_segment(
                 [pos2(rect.left(), s(Vec2::new(0.0, y)).y), pos2(rect.right(), s(Vec2::new(0.0, y)).y)],
-                Stroke::new(1.0, theme::BORDER.gamma_multiply(if y.rem_euclid(5.0) < 0.5 { 0.9 } else { 0.4 })),
+                Stroke::new(1.0, theme::SEPARATOR.gamma_multiply(if y.rem_euclid(5.0) < 0.5 { 0.9 } else { 0.4 })),
             );
             y += every;
         }

@@ -15,7 +15,7 @@ pub(super) fn checker(painter: &egui::Painter, area: Rect) {
                 continue;
             }
             let cell = Rect::from_min_size(inner.min + vec2(column as f32 * side, row as f32 * side), vec2(side, side)).intersect(inner);
-            painter.rect_filled(cell, 0.0, theme::SURFACE);
+            painter.rect_filled(cell, 0.0, theme::DOCK);
         }
     }
 }
@@ -78,7 +78,7 @@ fn view_toggle(ui: &mut egui::Ui, view: &mut u8) {
     let text = if grid { "Show as a list" } else { "Show as a grid" };
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, if grid { "List" } else { "Grid" }));
     let painter = ui.painter();
-    painter.rect_filled(rect, 5.0, if response.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE });
+    painter.rect_filled(rect, 5.0, if response.hovered() { theme::CONTROL } else { theme::DOCK });
     let colour = theme::TEXT_SECONDARY;
     if grid {
         for x in [-3.5, 3.5] {
@@ -192,7 +192,7 @@ impl Engine {
     fn library_new(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, here: &Path) {
         let button =
             egui::Button::new(RichText::new("+ New").font(FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT))
-                .fill(theme::SURFACE_RAISED)
+                .fill(theme::CONTROL)
                 .min_size(vec2(0.0, 26.0));
         egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
             super::library::new_scene_menu(ui, here, acts);
@@ -357,7 +357,7 @@ impl Engine {
                 });
                 ui.add_sized(
                     vec2(ui.available_width(), 27.0),
-                    egui::Button::new(rich).fill(if primary { theme::ACCENT } else { theme::SURFACE }).truncate(),
+                    egui::Button::new(rich).fill(if primary { theme::ACCENT } else { theme::DOCK }).truncate(),
                 )
                 .on_hover_text(tip)
                 .clicked()

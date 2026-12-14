@@ -2,8 +2,8 @@
 //! heat meters, chips, callouts, switches and rich tooltips. They follow the Design system note: soot surfaces, one ember accent,
 //! bevels (lit top edge, dark bottom edge), recessed wells, no flat cards or gradients.
 use crate::theme::{
-    self, ACCENT, ACCENT_FILL, BACKGROUND, BORDER, DANGER, DECORATION, INFO, SUCCESS, SURFACE, SURFACE_RAISED, SURFACE_SUNKEN, TEXT,
-    TEXT_MUTED, TEXT_SECONDARY, a,
+    self, ACCENT, ACCENT_FILL, BACKGROUND, CONTROL, DANGER, DECORATION, DOCK, FIELD, INFO, SEPARATOR, SUCCESS, TEXT, TEXT_MUTED,
+    TEXT_SECONDARY, a,
 };
 use eframe::egui::{
     self, Align2, Color32, FontId, Painter, Rect, Response, RichText, Sense, Stroke, StrokeKind, epaint::Shadow, pos2, vec2,
@@ -176,11 +176,11 @@ fn bevel(p: &Painter, r: Rect, radius: f32, hot: bool, down: bool) {
         r,
         radius,
         if down {
-            crate::theme::SURFACE
+            crate::theme::DOCK
         } else if hot {
-            SURFACE_RAISED
+            CONTROL
         } else {
-            SURFACE
+            DOCK
         },
     );
     p.line_segment(
@@ -287,10 +287,10 @@ pub fn bricks(ui: &mut egui::Ui, min_w: f32, items: &[Brick], selected: Option<u
     hit
 }
 
-/// A panel section: SURFACE_SUNKEN face, lit edge, a recessed well with an icon and the title in the display face.
+/// A panel section: FIELD face, lit edge, a recessed well with an icon and the title in the display face.
 pub fn slab<R>(ui: &mut egui::Ui, title: &str, subtitle: &str, icon_id: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let frame = egui::Frame::NONE
-        .fill(SURFACE_SUNKEN)
+        .fill(FIELD)
         .corner_radius(10)
         .stroke(Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 16)))
         .inner_margin(egui::Margin { left: 14, right: 14, top: 10, bottom: 12 })
@@ -358,7 +358,7 @@ pub fn slab_fold<R>(
     ui.add_space(2.0);
     if *open {
         let r = egui::Frame::NONE
-            .fill(SURFACE_SUNKEN)
+            .fill(FIELD)
             .corner_radius(10)
             .stroke(Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 16)))
             .inner_margin(egui::Margin::same(14))
@@ -389,7 +389,7 @@ pub fn fold_band_with(
     ui.add_space(6.0);
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
     let painter = ui.painter();
-    painter.rect_filled(rect, 3.0, if resp.hovered() { SURFACE } else { SURFACE_RAISED });
+    painter.rect_filled(rect, 3.0, if resp.hovered() { DOCK } else { CONTROL });
     let font = FontId::new(crate::theme::text::BODY, theme::semibold());
     let text_w = painter.layout_no_wrap(title.to_string(), font.clone(), TEXT).size().x;
     let start = rect.center().x - (text_w + 22.0) * 0.5;
@@ -503,7 +503,7 @@ pub fn chip(ui: &mut egui::Ui, text: &str, tone: Tone) -> Response {
 /// A note with a coloured bar on the left. Use instead of coloured loose text.
 pub fn callout(ui: &mut egui::Ui, tone: Tone, text: &str) {
     let col = tone_color(tone);
-    let r = egui::Frame::NONE.fill(SURFACE).corner_radius(6).inner_margin(egui::Margin { left: 12, right: 10, top: 7, bottom: 7 }).show(
+    let r = egui::Frame::NONE.fill(DOCK).corner_radius(6).inner_margin(egui::Margin { left: 12, right: 10, top: 7, bottom: 7 }).show(
         ui,
         |ui| {
             ui.set_width(ui.available_width());
@@ -530,7 +530,7 @@ pub fn card_marked<R>(
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
     let frame = egui::Frame::NONE
-        .fill(SURFACE_SUNKEN)
+        .fill(FIELD)
         .corner_radius(10)
         .stroke(Stroke::new(1.0, if lit { a(ACCENT, 110) } else { crate::theme::a(crate::theme::TEXT, 16) }))
         .inner_margin(egui::Margin { left: 10, right: 12, top: 9, bottom: 10 })
@@ -602,9 +602,9 @@ pub fn tab_chip_icon(ui: &mut egui::Ui, selected: bool, glyph_id: &str, tint: Co
         if selected {
             a(tint, 40)
         } else if resp.hovered() {
-            SURFACE_RAISED
+            CONTROL
         } else {
-            SURFACE
+            DOCK
         },
     );
     p.rect_stroke(
@@ -641,7 +641,7 @@ pub fn chip_color(ui: &mut egui::Ui, text: &str, col: Color32) -> Response {
 /// A bevelled box that groups a few controls (a list entry, an option). Free content, lit top edge.
 pub fn group<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let r = egui::Frame::NONE
-        .fill(SURFACE)
+        .fill(DOCK)
         .corner_radius(9)
         .stroke(Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)))
         .inner_margin(egui::Margin::symmetric(9, 8))
@@ -684,7 +684,7 @@ pub fn toggle_resp(ui: &mut egui::Ui, on: &mut bool, label: &str, tip_body: &str
     let p = ui.painter();
     let track = Rect::from_min_size(r.left_top() + vec2(0.0, 3.0), vec2(32.0, 16.0));
     p.rect_filled(track, 8.0, if *on { a(ACCENT, 70) } else { BACKGROUND });
-    p.rect_stroke(track, 8.0, Stroke::new(1.0, if *on { a(ACCENT, 190) } else { BORDER }), StrokeKind::Inside);
+    p.rect_stroke(track, 8.0, Stroke::new(1.0, if *on { a(ACCENT, 190) } else { SEPARATOR }), StrokeKind::Inside);
     let kx = if *on { track.right() - 8.0 } else { track.left() + 8.0 };
     p.circle_filled(pos2(kx, track.center().y), 5.5, if *on { ACCENT } else { TEXT_MUTED });
     p.galley(pos2(r.left() + 40.0, r.center().y - g.size().y * 0.5), g, TEXT);

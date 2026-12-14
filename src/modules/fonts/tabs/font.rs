@@ -374,7 +374,7 @@ fn progress(ui: &mut egui::Ui, done: usize, total: usize) {
         theme::TEXT_SECONDARY,
     );
     let bar = Rect::from_min_size(pos2(rect.left(), rect.bottom() - 7.0), vec2(rect.width(), 3.0));
-    p.rect_filled(bar, 1.5, theme::SURFACE_RAISED);
+    p.rect_filled(bar, 1.5, theme::CONTROL);
     if total > 0 {
         p.rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * done as f32 / total as f32, bar.height())), 1.5, theme::ACCENT);
     }
@@ -1366,7 +1366,7 @@ impl FontTab {
         ui.add_space(6.0);
         if done == 0 {
             let mut go: Option<View> = None;
-            theme::card().fill(theme::SURFACE).corner_radius(8.0).show(ui, |ui| {
+            theme::card().fill(theme::DOCK).corner_radius(8.0).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.label(
                     egui::RichText::new("Start your font")
@@ -1454,7 +1454,7 @@ impl FontTab {
         let has = self.thumbs.contains_key(&c);
         let pic = Rect::from_min_size(rect.min, vec2(size, size));
         let foot = Rect::from_min_max(pos2(rect.min.x, pic.max.y), rect.max);
-        p.rect_filled(rect, 6.0, if resp.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE });
+        p.rect_filled(rect, 6.0, if resp.hovered() { theme::CONTROL } else { theme::DOCK });
         p.rect_filled(foot, egui::CornerRadius { nw: 0, ne: 0, sw: 6, se: 6 }, theme::BACKGROUND);
         match self.thumbs.get(&c) {
             Some(t) => {
@@ -1487,7 +1487,7 @@ impl FontTab {
         if sel {
             p.rect_stroke(rect, 6.0, Stroke::new(1.5, theme::ACCENT), StrokeKind::Inside);
         } else if resp.hovered() {
-            p.rect_stroke(rect, 6.0, Stroke::new(1.0, theme::BORDER), StrokeKind::Inside);
+            p.rect_stroke(rect, 6.0, Stroke::new(1.0, theme::SEPARATOR), StrokeKind::Inside);
         }
         let mut out = None;
         if resp.clicked() {
@@ -1685,11 +1685,11 @@ impl FontTab {
             rect,
             4.0,
             if sel {
-                theme::SURFACE_SELECTED
+                theme::SELECTED
             } else if resp.hovered() {
-                theme::SURFACE_RAISED
+                theme::CONTROL
             } else {
-                theme::SURFACE
+                theme::DOCK
             },
         );
         match self.thumbs.get(&c) {
@@ -1825,7 +1825,7 @@ impl FontTab {
                     egui::Align2::CENTER_BOTTOM,
                     self.label(*c),
                     egui::FontId::proportional((b.height() * 0.22).clamp(5.0, 9.0)),
-                    theme::BORDER,
+                    theme::SEPARATOR,
                 );
             }
         }
@@ -1906,8 +1906,8 @@ impl FontTab {
         let panning = self.cam.input(ui, &resp, area);
         let rect = self.cam.content_rect(area, cell);
         let k = self.cam.zoom;
-        p.rect_filled(rect, 8.0, theme::SURFACE_SUNKEN);
-        p.rect_stroke(rect, 8.0, Stroke::new(1.0, theme::BORDER), StrokeKind::Outside);
+        p.rect_filled(rect, 8.0, theme::FIELD);
+        p.rect_stroke(rect, 8.0, Stroke::new(1.0, theme::SEPARATOR), StrokeKind::Outside);
         let names = ["ascender", "capitals", "x-height", "baseline", "descender"];
         for (i, gy) in self.guides().iter().enumerate() {
             let y = rect.top() + gy * k;

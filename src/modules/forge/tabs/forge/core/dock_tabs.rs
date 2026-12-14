@@ -166,10 +166,10 @@ impl Engine {
                 response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, *text));
                 let painter = ui.painter();
                 if on {
-                    painter.rect_filled(rect, egui::CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, theme::SURFACE);
+                    painter.rect_filled(rect, egui::CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, theme::DOCK);
                     painter.hline(rect.left() + 4.0..=rect.right() - 4.0, rect.top() + 1.0, Stroke::new(2.0, family_tint(*family)));
                 } else if response.hovered() {
-                    painter.rect_filled(rect, 6.0, theme::SURFACE_SUNKEN);
+                    painter.rect_filled(rect, 6.0, theme::FIELD);
                 }
                 let colour = if on {
                     theme::TEXT
@@ -215,7 +215,7 @@ impl Engine {
             }
         });
         let line = ui.cursor().top() - 1.0;
-        ui.painter().hline(ui.max_rect().x_range(), line, Stroke::new(1.0, theme::BORDER));
+        ui.painter().hline(ui.max_rect().x_range(), line, Stroke::new(1.0, theme::SEPARATOR));
         ui.add_space(4.0);
         if let Some(family) = picked {
             self.bottom = open(family, self.bottom, &self.xf.x.dock_last);

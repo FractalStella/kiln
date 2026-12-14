@@ -187,7 +187,7 @@ impl Engine {
                     for (preset, tip) in row {
                         let (rect, response) = ui.allocate_exact_size(vec2(26.0, 20.0), egui::Sense::click());
                         let painter: egui::Painter = ui.painter().clone();
-                        painter.rect_filled(rect, 4.0, if response.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE_SUNKEN });
+                        painter.rect_filled(rect, 4.0, if response.hovered() { theme::CONTROL } else { theme::FIELD });
                         painter.circle_filled(rect.center(), 3.0, theme::ACCENT);
                         if response.on_hover_text(tip).clicked() {
                             acts.push(Act::Call("anchors", json!([self.sel.clone(), preset]), Rk::Mut));

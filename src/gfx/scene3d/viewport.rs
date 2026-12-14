@@ -95,13 +95,13 @@ impl BuildTab {
                 egui::FontId::proportional(crate::theme::text::BODY),
                 crate::theme::TEXT,
             );
-            p.line_segment([pos2(cx0, area.min.y), pos2(cx0, area.max.y)], egui::Stroke::new(2.0, crate::theme::SURFACE_SUNKEN));
-            p.line_segment([pos2(area.min.x, cy0), pos2(area.max.x, cy0)], egui::Stroke::new(2.0, crate::theme::SURFACE_SUNKEN));
-            p.rect_stroke(r, 0.0, egui::Stroke::new(1.0, crate::theme::BORDER), egui::StrokeKind::Inside);
+            p.line_segment([pos2(cx0, area.min.y), pos2(cx0, area.max.y)], egui::Stroke::new(2.0, crate::theme::FIELD));
+            p.line_segment([pos2(area.min.x, cy0), pos2(area.max.x, cy0)], egui::Stroke::new(2.0, crate::theme::FIELD));
+            p.rect_stroke(r, 0.0, egui::Stroke::new(1.0, crate::theme::SEPARATOR), egui::StrokeKind::Inside);
         }
         let p = ui.painter_at(bar);
-        p.rect_filled(bar, 0.0, crate::theme::SURFACE_SUNKEN);
-        p.line_segment([bar.left_top(), bar.right_top()], egui::Stroke::new(1.0, crate::theme::BORDER));
+        p.rect_filled(bar, 0.0, crate::theme::FIELD);
+        p.line_segment([bar.left_top(), bar.right_top()], egui::Stroke::new(1.0, crate::theme::SEPARATOR));
         let (step, msg) = self.coach(scene);
         let g = p.text(
             bar.left_center() + vec2(10.0, 0.0),

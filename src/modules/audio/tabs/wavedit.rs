@@ -927,7 +927,7 @@ impl WaveEdit {
         }
         let mid = body.center().y;
         let half = body.height() * 0.46;
-        p.line_segment([pos2(rect.left(), mid), pos2(rect.right(), mid)], Stroke::new(1.0, theme::BORDER));
+        p.line_segment([pos2(rect.left(), mid), pos2(rect.right(), mid)], Stroke::new(1.0, theme::SEPARATOR));
         let wide = rect.width() as usize;
         let coarse = per >= BLOCK as f64 * 2.0;
         if coarse {
@@ -961,7 +961,7 @@ impl WaveEdit {
                 );
             }
         }
-        p.rect_filled(Rect::from_min_size(rect.min, vec2(rect.width(), ruler)), 0.0, theme::SURFACE_SUNKEN);
+        p.rect_filled(Rect::from_min_size(rect.min, vec2(rect.width(), ruler)), 0.0, theme::FIELD);
         let rate = self.rate.max(1) as f64;
         let step = [0.001, 0.005, 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0, 300.0]
             .into_iter()
@@ -1033,12 +1033,13 @@ impl Tab for WaveEdit {
             ctx.request_repaint_after(std::time::Duration::from_millis(60));
         }
         self.keys(&ctx);
-        egui::Panel::top("wave_menu")
-            .frame(egui::Frame::new().fill(theme::SURFACE_SUNKEN).inner_margin(egui::Margin::symmetric(10, 2)))
-            .show(ui, |ui| {
+        egui::Panel::top("wave_menu").frame(egui::Frame::new().fill(theme::FIELD).inner_margin(egui::Margin::symmetric(10, 2))).show(
+            ui,
+            |ui| {
                 self.menus(ui);
                 self.track_bar(ui);
-            });
+            },
+        );
         egui::Panel::top("wave_transport").frame(theme::bar_card()).show(ui, |ui| {
             let mut act = vec![];
             let recording = self.rec.is_some();

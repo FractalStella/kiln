@@ -855,7 +855,7 @@ pub(super) fn boot_screen(painter: &egui::Painter, rect: Rect, time: f64, projec
         theme::TEXT_SECONDARY,
     );
     let bar = Rect::from_center_size(c + vec2(0.0, 56.0), vec2(260.0, 6.0));
-    painter.rect_filled(bar, 3.0, theme::SURFACE);
+    painter.rect_filled(bar, 3.0, theme::DOCK);
     let t: f32 = ((time * 0.8).fract()) as f32;
     let w: f32 = 90.0;
     let x: f32 = bar.left() - w + t * (bar.width() + w * 2.0);

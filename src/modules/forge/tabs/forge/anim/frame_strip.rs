@@ -143,8 +143,8 @@ impl Engine {
                         painter.rect(
                             rect,
                             6.0,
-                            theme::SURFACE,
-                            Stroke::new(if picked { 2.0 } else { 1.0 }, if picked { theme::ACCENT } else { theme::BORDER }),
+                            theme::DOCK,
+                            Stroke::new(if picked { 2.0 } else { 1.0 }, if picked { theme::ACCENT } else { theme::SEPARATOR }),
                             StrokeKind::Inside,
                         );
                         if let Some((resource, uv, aspect)) = cell_uv(cell) {
@@ -203,7 +203,7 @@ impl Engine {
                         ui.painter().rect_stroke(
                             rect,
                             6.0,
-                            Stroke::new(1.0, if response.hovered() { theme::ACCENT } else { theme::BORDER }),
+                            Stroke::new(1.0, if response.hovered() { theme::ACCENT } else { theme::SEPARATOR }),
                             StrokeKind::Inside,
                         );
                         ui.painter().text(

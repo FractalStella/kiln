@@ -139,7 +139,7 @@ fn draw(ui: &mut egui::Ui, rect: Rect, kind: u8, data: &Data) {
         let y = |v: f64| plot.bottom() - ((v - low) / span) as f32 * plot.height();
         for k in 0..=4 {
             let v = low + span * k as f64 / 4.0;
-            p.line_segment([pos2(plot.left(), y(v)), pos2(plot.right(), y(v))], Stroke::new(1.0, theme::BORDER));
+            p.line_segment([pos2(plot.left(), y(v)), pos2(plot.right(), y(v))], Stroke::new(1.0, theme::SEPARATOR));
             p.text(
                 pos2(plot.left() - 6.0, y(v)),
                 egui::Align2::RIGHT_CENTER,
@@ -243,7 +243,7 @@ pub fn float(ui: &mut egui::Ui, sheet: &mut Sheet, origin: egui::Pos2, step: (f3
         p.rect_stroke(
             rect,
             8.0,
-            Stroke::new(1.0, if back.hovered() || back.dragged() { theme::ACCENT } else { theme::BORDER }),
+            Stroke::new(1.0, if back.hovered() || back.dragged() { theme::ACCENT } else { theme::SEPARATOR }),
             egui::StrokeKind::Inside,
         );
         let inner = rect.shrink(8.0);

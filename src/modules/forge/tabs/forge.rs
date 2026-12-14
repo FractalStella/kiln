@@ -844,11 +844,11 @@ impl Engine {
                             v.widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
                             v.widgets.inactive.bg_fill = Color32::TRANSPARENT;
                             v.widgets.inactive.bg_stroke = none;
-                            v.widgets.hovered.weak_bg_fill = theme::SURFACE_RAISED;
+                            v.widgets.hovered.weak_bg_fill = theme::CONTROL;
                             v.widgets.hovered.bg_stroke = none;
-                            v.widgets.active.weak_bg_fill = theme::SURFACE_RAISED;
+                            v.widgets.active.weak_bg_fill = theme::CONTROL;
                             v.widgets.active.bg_stroke = none;
-                            v.widgets.open.weak_bg_fill = theme::SURFACE_RAISED;
+                            v.widgets.open.weak_bg_fill = theme::CONTROL;
                             v.widgets.open.bg_stroke = none;
                             ui.spacing_mut().button_padding = egui::vec2(9.0, 5.0);
                             ui.spacing_mut().item_spacing.x = 0.0;
@@ -1070,36 +1070,33 @@ impl Engine {
                     let width = (avail.width() - 48.0).clamp(240.0, 620.0);
                     let card = egui::Rect::from_center_size(avail.center(), egui::vec2(width, 240.0));
                     ui.scope_builder(egui::UiBuilder::new().max_rect(card), |ui| {
-                        egui::Frame::new().fill(theme::SURFACE_SUNKEN).corner_radius(10.0).inner_margin(egui::Margin::same(18)).show(
-                            ui,
-                            |ui| {
-                                ui.set_width(width - 36.0);
-                                let stopped = self.crash.count > 0;
-                                ui.label(
-                                    egui::RichText::new(if stopped { "The engine stopped" } else { "The engine is off" })
-                                        .size(crate::theme::text::HEADING)
-                                        .color(if stopped { theme::DANGER } else { theme::TEXT }),
-                                );
-                                ui.add_space(6.0);
-                                ui.add(egui::Label::new(egui::RichText::new(&why).color(theme::TEXT_SECONDARY)).wrap());
-                                ui.add_space(6.0);
-                                ui.label(
-                                    egui::RichText::new(
-                                        "Your scenes and scripts on disk are safe. Unsaved scene changes are offered back when it starts.",
-                                    )
-                                    .small()
-                                    .color(theme::TEXT_MUTED),
-                                );
-                                ui.add_space(10.0);
-                                ui.horizontal_wrapped(|ui| {
-                                    again = ui.add(theme::main_button("Try again")).clicked();
-                                    if log.is_some() {
-                                        open_log = crate::theme::btn(ui, "Open the crash log").clicked();
-                                    }
-                                    copy = crate::theme::btn(ui, "Copy details").on_hover_text("For a bug report").clicked();
-                                });
-                            },
-                        );
+                        egui::Frame::new().fill(theme::FIELD).corner_radius(10.0).inner_margin(egui::Margin::same(18)).show(ui, |ui| {
+                            ui.set_width(width - 36.0);
+                            let stopped = self.crash.count > 0;
+                            ui.label(
+                                egui::RichText::new(if stopped { "The engine stopped" } else { "The engine is off" })
+                                    .size(crate::theme::text::HEADING)
+                                    .color(if stopped { theme::DANGER } else { theme::TEXT }),
+                            );
+                            ui.add_space(6.0);
+                            ui.add(egui::Label::new(egui::RichText::new(&why).color(theme::TEXT_SECONDARY)).wrap());
+                            ui.add_space(6.0);
+                            ui.label(
+                                egui::RichText::new(
+                                    "Your scenes and scripts on disk are safe. Unsaved scene changes are offered back when it starts.",
+                                )
+                                .small()
+                                .color(theme::TEXT_MUTED),
+                            );
+                            ui.add_space(10.0);
+                            ui.horizontal_wrapped(|ui| {
+                                again = ui.add(theme::main_button("Try again")).clicked();
+                                if log.is_some() {
+                                    open_log = crate::theme::btn(ui, "Open the crash log").clicked();
+                                }
+                                copy = crate::theme::btn(ui, "Copy details").on_hover_text("For a bug report").clicked();
+                            });
+                        });
                     });
                     if again {
                         self.crash = Crash::default();
@@ -1491,17 +1488,17 @@ fn home_button(ui: &mut egui::Ui, label: &str, tip: &str) -> egui::Response {
     let galley = ui.painter().layout_no_wrap(label.to_string(), font.clone(), theme::TEXT);
     let (rect, response) = ui.allocate_exact_size(vec2(14.0 + 18.0 + galley.size().x + 14.0, 28.0), egui::Sense::click());
     let fill: Color32 = if response.is_pointer_button_down_on() {
-        theme::SURFACE_RAISED
+        theme::CONTROL
     } else if response.hovered() {
-        theme::SURFACE_RAISED
+        theme::CONTROL
     } else {
-        theme::SURFACE
+        theme::DOCK
     };
     ui.painter().rect_filled(rect, 8.0, fill);
     ui.painter().rect_stroke(
         rect,
         8.0,
-        egui::Stroke::new(1.0, if response.hovered() { theme::ACCENT_FILL } else { theme::SURFACE_RAISED }),
+        egui::Stroke::new(1.0, if response.hovered() { theme::ACCENT_FILL } else { theme::CONTROL }),
         egui::StrokeKind::Inside,
     );
     let c: egui::Pos2 = pos2(rect.left() + 14.0 + 7.0, rect.center().y + 1.0);
@@ -1528,17 +1525,12 @@ fn top_button(ui: &mut egui::Ui, label: &str, on: bool, tip: &str) -> egui::Resp
     let fill: Color32 = if on {
         theme::ACCENT_FILL
     } else if response.hovered() {
-        theme::SURFACE_RAISED
+        theme::CONTROL
     } else {
-        theme::SURFACE
+        theme::DOCK
     };
     ui.painter().rect_filled(rect, 8.0, fill);
-    ui.painter().rect_stroke(
-        rect,
-        8.0,
-        egui::Stroke::new(1.0, if on { theme::ACCENT } else { theme::SURFACE_RAISED }),
-        egui::StrokeKind::Inside,
-    );
+    ui.painter().rect_stroke(rect, 8.0, egui::Stroke::new(1.0, if on { theme::ACCENT } else { theme::CONTROL }), egui::StrokeKind::Inside);
     let at: egui::Pos2 = pos2(rect.left() + 12.0, rect.center().y - galley.size().y * 0.5);
     let _ = Rect::NOTHING;
     ui.painter().galley(at, galley, theme::TEXT);

@@ -79,9 +79,9 @@ impl Paint {
                     let close_resp = (!single).then(|| ui.interact(close_r, egui::Id::unique(("paint_tab_close", id)), Sense::click()));
                     let p = ui.painter();
                     let fill = if sel {
-                        crate::theme::SURFACE_SELECTED
+                        crate::theme::SELECTED
                     } else if ui.rect_contains_pointer(r) {
-                        crate::theme::SURFACE_RAISED
+                        crate::theme::CONTROL
                     } else {
                         egui::Color32::TRANSPARENT
                     };
@@ -91,7 +91,7 @@ impl Paint {
                         p.rect_filled(bar, 1.0, crate::theme::ACCENT);
                     }
                     let tr = egui::Rect::from_min_size(r.min + vec2(5.0, 5.0), vec2(18.0, 18.0));
-                    p.rect_filled(tr, 3.0, crate::theme::SURFACE_SUNKEN);
+                    p.rect_filled(tr, 3.0, crate::theme::FIELD);
                     if let Some((_, th)) = self.thumbs.get(&id) {
                         let s = th.size_vec2();
                         let ir = egui::Rect::from_center_size(tr.center(), s * (18.0 / s.x.max(s.y)));
@@ -105,7 +105,7 @@ impl Paint {
                     );
                     if let Some(c) = &close_resp {
                         if c.hovered() {
-                            p.rect_filled(close_r, 4.0, crate::theme::SURFACE_SELECTED);
+                            p.rect_filled(close_r, 4.0, crate::theme::SELECTED);
                         }
                         crate::theme::glyph(
                             p,

@@ -15,7 +15,7 @@ fn anchor_grid(ui: &mut egui::Ui, anchor: &mut (i32, i32)) {
                 } else if resp.hovered() {
                     crate::theme::a(crate::theme::ACCENT, 80)
                 } else {
-                    crate::theme::SURFACE_RAISED
+                    crate::theme::CONTROL
                 };
                 ui.painter().rect_filled(rect, CORNER, fill);
                 if resp.clicked() {

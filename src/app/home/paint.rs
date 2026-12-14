@@ -15,7 +15,7 @@ pub(super) fn mark_well(p: &Painter, r: Rect, m: &suite::Module) {
 }
 pub(super) fn project_card(p: &Painter, r: Rect, m: &suite::Module, words: &str, hot: bool) {
     let g = hearth::glaze(m.id);
-    p.rect_filled(r, 9.0, theme::SURFACE);
+    p.rect_filled(r, 9.0, theme::DOCK);
     p.rect_filled(r, 9.0, g.gamma_multiply(if hot { 0.22 } else { 0.13 }));
     p.rect_stroke(r, 9.0, Stroke::new(1.5, g.gamma_multiply(if hot { 1.0 } else { 0.75 })), egui::StrokeKind::Inside);
     let well = Rect::from_min_size(pos2(r.left() + 11.0, r.center().y - 18.0), vec2(36.0, 36.0));
@@ -71,11 +71,11 @@ pub(super) fn brick_face(p: &Painter, r: Rect, hot: bool, down: bool, lit: bool)
         r,
         8.0,
         if down {
-            theme::SURFACE
+            theme::DOCK
         } else if hot || lit {
-            theme::SURFACE_RAISED
+            theme::CONTROL
         } else {
-            theme::SURFACE
+            theme::DOCK
         },
     );
     p.line_segment(
@@ -140,7 +140,7 @@ pub(super) fn slot(p: &Painter, r: Rect, hot: bool, label: &str) {
     p.rect_stroke(
         r,
         8.0,
-        Stroke::new(1.0, if hot { crate::theme::a(crate::theme::ACCENT, 170) } else { theme::BORDER }),
+        Stroke::new(1.0, if hot { crate::theme::a(crate::theme::ACCENT, 170) } else { theme::SEPARATOR }),
         egui::StrokeKind::Inside,
     );
     let col = if hot { theme::ACCENT } else { theme::TEXT_SECONDARY };

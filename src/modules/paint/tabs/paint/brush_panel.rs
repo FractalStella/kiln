@@ -11,8 +11,10 @@ use std::path::PathBuf;
 
 const PREVIEW_W: usize = 96;
 const PREVIEW_H: usize = 24;
-/// The list's height before it scrolls, so the layers keep their room.
-const LIST_H: f32 = 220.0;
+/// The brush list never gets shorter than this, however small the dock.
+const LIST_MIN_H: f32 = 120.0;
+/// Room under the list for the save row, an error line and the gaps around them.
+const SAVE_ROW_ROOM: f32 = crate::theme::size::ROW * 2.0 + crate::theme::size::GAP_M * 2.0;
 /// The largest brush size a preview draws at; bigger brushes are drawn at this size so the stroke fits.
 const PREVIEW_SIZE_MAX: f32 = 16.0;
 /// Seconds before the armed Delete button acts, so the second click of a double click on the cross does not delete.
@@ -77,7 +79,6 @@ fn preview_key(b: &Brush) -> String {
 
 impl Paint {
     pub(super) fn brush_panel(&mut self, ui: &mut egui::Ui) {
-        crate::theme::section(ui, "Brushes");
         let ctx = ui.ctx().clone();
         let now = ui.input(|i| i.time);
         let mut pick = None;
@@ -85,7 +86,9 @@ impl Paint {
         if self.brushes_mine.rev != library::revision() {
             self.brushes_mine = load_mine();
         }
-        egui::ScrollArea::vertical().id_salt("paint_brushes").max_height(LIST_H).auto_shrink([false, true]).show(ui, |ui| {
+        // The list takes what the dock leaves under it after the save row, so it grows with the dock (QA-0214).
+        let list_h = (ui.available_height() - SAVE_ROW_ROOM).max(LIST_MIN_H);
+        egui::ScrollArea::vertical().id_salt("paint_brushes").max_height(list_h).auto_shrink([false, false]).show(ui, |ui| {
             if !self.brushes_mine.list.is_empty() {
                 group_label(ui, "Mine");
                 let mine = std::mem::take(&mut self.brushes_mine.list);
@@ -190,7 +193,7 @@ impl Paint {
             p.rect_filled(rect, 4.0, crate::theme::a(crate::theme::ACCENT, ACTIVE_FILL_ALPHA));
             p.rect_filled(egui::Rect::from_min_size(rect.min, egui::vec2(ACCENT_BAR_W, rect.height())), 2.0, crate::theme::ACCENT);
         } else if r.hovered() {
-            p.rect_filled(rect, 4.0, crate::theme::SURFACE_RAISED);
+            p.rect_filled(rect, 4.0, crate::theme::CONTROL);
         }
         let img = egui::Rect::from_min_size(rect.min + egui::vec2(2.0, 2.0), egui::vec2(PREVIEW_W as f32, PREVIEW_H as f32));
         p.image(texture.id(), img, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), crate::theme::NO_TINT);

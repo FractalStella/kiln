@@ -195,11 +195,11 @@ fn count_pill(ui: &mut egui::Ui, on: &mut bool, level: Level, count: usize, name
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 25.0), egui::Sense::click());
     let selected = *on;
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, format!("{name} {count}")));
-    let edge = if selected && level != Level::Info && count > 0 { level_colour(level).gamma_multiply(0.7) } else { theme::BORDER };
+    let edge = if selected && level != Level::Info && count > 0 { level_colour(level).gamma_multiply(0.7) } else { theme::SEPARATOR };
     ui.painter().rect(
         rect,
         12.5,
-        if selected { theme::SURFACE } else { Color32::TRANSPARENT },
+        if selected { theme::DOCK } else { Color32::TRANSPARENT },
         egui::Stroke::new(1.0, edge),
         egui::StrokeKind::Inside,
     );
@@ -360,7 +360,7 @@ impl Engine {
                         if row.hovered() {
                             painter.rect_filled(rect, 0.0, theme::a(crate::theme::TEXT, 8));
                         }
-                        painter.hline(rect.x_range(), rect.bottom() - 0.5, egui::Stroke::new(1.0, theme::a(theme::BORDER, 120)));
+                        painter.hline(rect.x_range(), rect.bottom() - 0.5, egui::Stroke::new(1.0, theme::a(theme::SEPARATOR, 120)));
                         let time = super::host::stamp_of(&lines[0], *later).map(|seconds| format!("{seconds:.1}s")).unwrap_or_default();
                         painter.text(
                             egui::pos2(rect.left() + 8.0, rect.center().y),

@@ -111,7 +111,7 @@ pub fn paint(ui: &egui::Ui, rect: Rect, title: &str, detail: &str) {
     );
     let wide = room.min(240.0);
     let track = Rect::from_center_size(title_at + vec2(0.0, 24.0), vec2(wide, 4.0));
-    painter.rect_filled(track, 2.0, theme::SURFACE_RAISED);
+    painter.rect_filled(track, 2.0, theme::CONTROL);
     let (from, to) = stripe(time, wide);
     if to > from {
         painter.rect_filled(
