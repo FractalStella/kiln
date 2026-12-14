@@ -256,12 +256,27 @@ pub fn tool_bar(
     values: impl FnOnce(&mut egui::Ui),
     switches: impl FnOnce(&mut egui::Ui),
 ) -> Option<Pending> {
+    let glyph = badge.glyph;
+    tool_bar_drawn(ui, badge.name, badge.colour, |p, c, col| theme::glyph(p, glyph, c, col), pending, values, switches)
+}
+
+/// `tool_bar` for a module that draws its own tool icons: `icon` paints the badge at a point in a colour. Esc and
+/// Enter are taken from the frame's keys while something is pending, so nothing else handles them twice.
+pub fn tool_bar_drawn(
+    ui: &mut egui::Ui,
+    name: &str,
+    colour: Color32,
+    icon: impl FnOnce(&egui::Painter, egui::Pos2, Color32),
+    pending: bool,
+    values: impl FnOnce(&mut egui::Ui),
+    switches: impl FnOnce(&mut egui::Ui),
+) -> Option<Pending> {
     let mut out = None;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = size::GAP_M;
         let (r, _) = ui.allocate_exact_size(vec2(size::ICON, size::CONTROL), Sense::hover());
-        theme::glyph(ui.painter(), badge.glyph, r.center(), badge.colour);
-        ui.label(egui::RichText::new(badge.name).font(tab_font(true)).color(theme::TEXT));
+        icon(ui.painter(), r.center(), colour);
+        ui.label(egui::RichText::new(name).font(tab_font(true)).color(theme::TEXT));
         ui.add_space(size::GAP_L - size::GAP_M);
         values(ui);
         ui.add_space(size::GAP_L - size::GAP_M);
@@ -278,10 +293,10 @@ pub fn tool_bar(
         }
     });
     if pending && out.is_none() && !ui.ctx().egui_wants_keyboard_input() {
-        out = ui.input(|i| {
-            if i.key_pressed(egui::Key::Escape) {
+        out = ui.input_mut(|i| {
+            if i.consume_key(egui::Modifiers::NONE, egui::Key::Escape) {
                 Some(Pending::Cancel)
-            } else if i.key_pressed(egui::Key::Enter) {
+            } else if i.consume_key(egui::Modifiers::NONE, egui::Key::Enter) {
                 Some(Pending::Apply)
             } else {
                 None

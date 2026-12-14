@@ -1,15 +1,8 @@
 //! Paint's keyboard shortcuts and the canvas: view, pointer and tool input.
 use super::*;
 
-/// The pointer shape for a tool. egui has no eyedropper or bucket cursor, so each tool takes the closest standard shape.
-fn tool_cursor(tool: Tool) -> egui::CursorIcon {
-    match tool {
-        Tool::Fill => egui::CursorIcon::Cell,
-        Tool::Text => egui::CursorIcon::Text,
-        Tool::Move => egui::CursorIcon::Move,
-        _ => egui::CursorIcon::Crosshair,
-    }
-}
+/// How far, in points, an Alt + right press must move before it sizes the tip instead of picking a colour.
+const SIZE_DRAG_SLOP: f32 = 3.0;
 
 /// A canvas area smaller than this (in points) is the empty one from before the first frame.
 const HAD_AREA: f32 = 1.0;
@@ -187,6 +180,14 @@ impl Paint {
                         self.drag = Some(Drag::Turn { centre, angle0, rot0: self.rot });
                     } else if button == egui::PointerButton::Middle || (space && button == egui::PointerButton::Primary) {
                         self.drag = Some(Drag::Pan { start: pos, pan0: self.pan });
+                    } else if button == egui::PointerButton::Secondary && modifiers.alt && self.xform.is_none() && self.sizes_tip() {
+                        let (size0, opacity0) = if self.is_soft(self.tool) {
+                            let v = &self.tool_brush().vals;
+                            (v.num("size"), Some(v.num("opacity")))
+                        } else {
+                            (*self.tool_size_mut() as f32, None)
+                        };
+                        self.drag = Some(Drag::Size { start: pos, at: (x, y), size0, opacity0, moved: false });
                     } else if (button == egui::PointerButton::Primary || button == egui::PointerButton::Secondary) && self.xform.is_none() {
                         self.begin_draw(
                             d,
@@ -200,6 +201,10 @@ impl Paint {
                 }
                 egui::Event::PointerButton { button: egui::PointerButton::Extra1, pressed: true, .. } if self.back_undoes => self.undo(d),
                 egui::Event::PointerButton { pos, pressed: false, .. } if !self.stray(pos) => {
+                    if let Some(Drag::Size { at, moved: false, .. }) = self.drag {
+                        self.drag = None;
+                        self.begin_draw(d, at.0, at.1, 2, true, false);
+                    }
                     self.end_draw(d);
                     self.tile_off = (0, 0);
                     self.fine = None;
@@ -227,6 +232,15 @@ impl Paint {
                             self.pick_at(d, x, y, b);
                         }
                         Some(Drag::Draw(_)) => self.move_draw(d, x, y, shift),
+                        Some(Drag::Size { start, size0, opacity0, moved, .. }) => {
+                            let (start, size0, opacity0, moved) = (*start, *size0, *opacity0, *moved);
+                            if moved || pos.distance(start) > SIZE_DRAG_SLOP {
+                                if let Some(Drag::Size { moved, .. }) = &mut self.drag {
+                                    *moved = true;
+                                }
+                                self.size_tip(size0, opacity0, pos - start);
+                            }
+                        }
                         None => {}
                     }
                 }
@@ -256,6 +270,12 @@ impl Paint {
         if self.dialog.is_none() {
             self.handle_keys(ui, d);
         }
+        let mut own_cursor = false;
+        let shown = self.shown_tool();
+        if shown != self.cursor_tool {
+            self.cursor_tool = shown;
+            self.tool_flash = resp.hovered().then(std::time::Instant::now);
+        }
         if resp.hovered() {
             let zooming = matches!(self.drag, Some(Drag::Zoom { .. })) || (space && ctx.input(|i| i.modifiers.command));
             let turning = matches!(self.drag, Some(Drag::Turn { .. }));
@@ -265,8 +285,11 @@ impl Paint {
                 egui::CursorIcon::Alias
             } else if space {
                 egui::CursorIcon::Grab
+            } else if matches!(self.drag, Some(Drag::Pan { .. })) {
+                egui::CursorIcon::Grabbing
             } else {
-                tool_cursor(self.tool)
+                own_cursor = true;
+                egui::CursorIcon::None
             });
         }
         self.xform_paint(d);
@@ -444,8 +467,14 @@ impl Paint {
                     self.c1,
                     d.stack.seen(&d.buf, sx, sy),
                 );
-                ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
             }
+        }
+        if let Some(Drag::Size { start, moved: true, .. }) = self.drag {
+            let (size, opacity) = self.tip_now();
+            cursor::size_ring(&painter, start, size * self.zoom * 0.5, size, opacity);
+        }
+        if let (true, Some(at)) = (own_cursor, ctx.input(|i| i.pointer.hover_pos())) {
+            self.draw_cursor(&painter, &ctx, at);
         }
         if self.drag.is_some() || d.push_at.get().is_some() {
             ctx.request_repaint();

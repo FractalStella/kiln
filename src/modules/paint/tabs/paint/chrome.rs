@@ -21,6 +21,11 @@ const TOOL_GROUPS: [(&[Tool], egui::Color32); 6] = [
     (&[Tool::Pick], crate::theme::GROUP_8),
 ];
 
+/// The group colour of tool `t` in the tool column.
+pub(super) fn tool_colour(t: Tool) -> egui::Color32 {
+    TOOL_GROUPS.iter().find(|g| g.0.contains(&t)).map_or(crate::theme::TEXT_SECONDARY, |g| g.1)
+}
+
 impl Paint {
     pub(super) fn tool_column(&mut self, ui: &mut egui::Ui) {
         ui.vertical_centered(|ui| {
