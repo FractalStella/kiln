@@ -25,7 +25,7 @@ The canvas is the least important thing on screen. Side docks plus the floating 
 9. 🟢 Slider bars: label inside the bar left, value right, the fill is a quiet tint so text keeps 4.5:1.
 
 ## Accessibility
-- Muted group labels (11 px, TEXT_MUTED on dark brown) are about 3.9:1: raise to 13 px TEXT_SECONDARY.
+- (Corrected in part 2: muted labels measure 7.6:1, they pass; the real contrast problems are listed there.)
 - Icon-only controls are 24 px, ok with a pen; mouse hit area could be 28 for the tool column (already 30).
 
 ## What works
@@ -35,3 +35,73 @@ The canvas is the least important thing on screen. Side docks plus the floating 
 
 ## Result
 Canvas goes from about 20% to about 60% of the width at 1600 px: tools 44 + one right column 232 = 276 px, the rest is canvas.
+
+
+# Part 2: element by element (design-critique + design-system audit + accessibility-review, measured)
+
+Numbers come from the palette (src/ui/theme/colours.rs) and from pixels of the real screenshot. View px are those of the 2000 px wide view.
+
+## A. Layout and grid
+| # | Where | Finding | Fix |
+|---|-------|---------|-----|
+| A1 | Whole window | Canvas 472 of 2000 px wide (24%) and about 470 of 1182 px high; chrome is 76% of the width. | One right column (300), canvas about 70%. |
+| A2 | Docks | Four docks at 322-330 px for content that needs 220. Two columns left and right plus a floating card: three places to look. | One column; the left side holds only the tools. |
+| A3 | Left column | Brushes (about 450 px) and Layers (about 600 px) share one column but the brush list scrolls at 5 rows while Brush dock on the right is half empty. Space is not shared between docks. | Sections in one scroll column; each folds; heights follow content. |
+| A4 | Navigator | Floating card 350 x 440 over the canvas, overlaps the canvas margin, covers its own subject; its 280 px thumbnail repeats the canvas 400 px away. | Section, folded by default, 96 px thumbnail. |
+| A5 | Top of window | Two bars (app 42 + module 52) and a bottom bar 44: 138 px of 1182 (12%) before any dock. The module bar has 17 controls and 5 menus in one row, three of them icon-only with no label. | Module bar: canvas picker, New, Edit, Import, View, Adjust, Export. |
+| A6 | Alignment | Brush names start at x=196 (after a 120 px preview) but group labels start at x=60 and the Name field at x=62: three left edges in one dock. Layer names are centred in the row. Slider labels sit inside the bar, "Draws like", "Mirror X" sit outside bars, so labels have two alignments. | One left edge per section (12 px inset); every label left, every value right. |
+| A7 | Spacing grid | Row heights found in Paint code: 20, 22, 24, 26, 28, 30, 32, 36, 40, 44, 48 (11 values). Literal numbers instead of the SPACE_* scale: 43 literal sizes and 14 literal `add_space`. Gaps between groups vary 4 to 12. | Rows 32 (36 for rows with a thumbnail), gaps 4 / 8 / 16 only (SPACE_S, M, L). |
+
+## B. Typography
+| # | Where | Finding | Fix |
+|---|-------|---------|-----|
+| B1 | Docks | Sizes seen: 11 (group labels Ink, Pencil), 13 (rows, labels), 16 (Calligraphy), semibold 13 (dock titles), plus the number font in sliders. 15 places in Paint set a size or `.small()` by hand instead of theme::text. | Body 13 for all, semibold 13 for section titles, 11 only for units; delete the 16. |
+| B2 | Weights | Titles (Brushes, Layers, Colour) are semibold, the section title in Brush dock is a different grey, the Navigator title is white. Three treatments of the same role. | One section title style: semibold, TEXT_SECONDARY. |
+| B3 | Numbers | Values (192.6 px, 22 %, 40°, 100 %) are left to right-align but decimals differ (192.6 vs 22) and units are inside the number. | Tabular figures, right aligned, unit muted. |
+| B4 | Labels | Truncated placeholder "Name this b..." and "Save brush" button wider than the field. | Field plus a save icon; hint "Name" only. |
+
+## C. Icons
+| # | Where | Finding | Fix |
+|---|-------|---------|-----|
+| C1 | Icon sizes | Icons are drawn at 14, 16, 18, 20 and 24 px boxes in the same screen; stroke weights differ (tool column thin, dock header bold). | One size: 20 px glyph in a 28 px hit box, one stroke (1.6). |
+| C2 | Dock header | 5 icon-only controls (up, down, side, move, menu) in a row above each title: affordance unclear (chevrons look like fold arrows), the disabled ones are 1.6:1 to 2.7:1 and look like rendering errors. | One chevron (fold) and one ⋯ menu. |
+| C3 | Layer controls | Anchor, mask, lock, pencil icons with no labels, in two rows; meaning is guessable only by hover. | One row, grouped with the blend mode; selected state tinted. |
+| C4 | Colour by group | The Hard UI rule (icons and colour) works in the tool column and the bars (GROUP_2 amber for brush bars) but the Draws like badges use three unrelated colours and the Mirror X / Mirror Y icons share a grey with Wrap: related things do not share a colour. | Toggles of one family share one GROUP colour; badges get one outline colour. |
+| C5 | Hamburgers | Six identical ≡ buttons with different contents (dock, top bar, palette, zoom). | Name the menu where it holds more than 3 items (View, Palette). |
+
+## D. Controls and affordance
+| # | Where | Finding | Fix |
+|---|-------|---------|-----|
+| D1 | Control kinds | Paint uses 8 button helpers (btn 32 calls, icon_btn 17, icon_text_button 16, tool_button 5, btn_any 4, btn_icon_wide 3, quiet_button 2, primary_button 2), 3 menu kinds (icon_menu, more_menu, menu_button) and 3 egui ComboBoxes. Buttons seen on screen: filled, outlined, text-only, icon-only, toggle chip, all at different heights (24, 30, 34). | Three kinds: primary (Export), normal 28-32 high, icon 28 square; menus only one kind. |
+| D2 | Sliders | Bar sliders show a value fill, so the whole bar looks "pressed"; the fill colour (#47301d) is close to the track (#140c0b) and low in affordance; Size and Hard use different fill ratios with no scale. Double-click to type is hidden. | Fill 28% tint, handle line at the value, tooltip "double-click to type". |
+| D3 | Brush list | Row height 46 px for a 24 px preview, preview sits left, name far right; selected row only has a light fill. | 28 px rows, name first, preview as a thin stroke at the right, accent bar (kept). |
+| D4 | Layers | The opacity slider has a thumb knob, unlike all other bar sliders: a second slider design. | Same bar slider as everywhere. |
+| D5 | Duplicates | Brush colour swatch pair is in the tool column AND the Colour dock; the zoom is in the Navigator AND the bottom bar; Fit is in the top bar, the Navigator and the zoom menu. design.md: "One way to do each action". | Keep one of each: swatches in the Colour section, zoom in the bottom bar, Fit in View. |
+| D6 | Hit targets | Dock chevrons and layer icons 22 px, toggle chips 22 px: under 28 for a mouse and well under 44 for a pen (the user paints with a pen). | 28 px minimum; the tool column stays 30. |
+| D7 | Empty states | The dock keeps empty space (right column under Brush: 40% empty) while the left list scrolls. | Single column fills to the bottom, Layers takes what is left. |
+
+## E. Accessibility (WCAG 2.1 AA)
+Measured contrast (text on surface, ratio):
+| Element | Ratio | Required | Pass |
+|---------|-------|----------|------|
+| TEXT on SURFACE | 17.5 | 4.5 | yes |
+| TEXT_SECONDARY on SURFACE | 12.6 | 4.5 | yes |
+| TEXT_MUTED on SURFACE | 7.9 | 4.5 | yes |
+| ACCENT text on SURFACE | 7.3 | 4.5 | yes |
+| ACCENT text on RAISED hover fill | 3.8 | 4.5 | no |
+| TEXT_MUTED on RAISED | 4.1 | 4.5 | no |
+| Slider label on bar fill | 7.7 | 4.5 | yes |
+| Disabled dock chevron up/down (measured) | 2.7 and 1.6 | 3 (non-text) | no |
+| "Ps" draws-like badge (measured) | 1.6 | 3 (non-text) | no |
+| Disabled Save brush text | 4.6 | exempt (disabled) | n/a |
+| BORDER on SURFACE (component outline) | 4.6 | 3 | yes |
+| Brush colour swatches on dock | edge drawn at alpha 140 | 3 | yes |
+Other findings: the ACCENT-on-RAISED hover state fails text contrast (E1); the Draws like badges are icon-only with a 1.6:1 dim state for the unselected app logos (E2); focus: egui focus ring exists but dock handles are not reachable by keyboard (E3); icon-only dock chevrons rely on hover tooltips (E4); target size 22 px (E5, see D6); colour is the only difference between brush toggles Mirror X on/off for some chips (E6, add a filled state).
+
+## F. Priority order
+1. One right column of foldable sections, floating Navigator removed (A1-A4, C2, D5).
+2. One type scale, one row height, SPACE_* only (A7, B1, B2).
+3. Brush section merges Brushes + Brush props (A3, D3).
+4. Menus: top bar 5 -> 3, bottom bar 2 -> 1 (A5, C5).
+5. Control kinds 8 -> 3 (D1).
+6. Contrast and hit-target fixes (E1, E2, D6).
