@@ -1,0 +1,5 @@
+# Opus review of first-pass boards (2026-12-14), verdict: fix first
+Cross-module: one level file name (forest_level.tscn / .kscene / .klevel mixed); one team cast and state set (Board vs Team differ); sentence-case section headers (Rig, Brushes, Fonts use capitals).
+Real product names to remove: GDScript tab (Forge-Code), Push to itch / On GitHub (Git), Blender (Settings), Ink (Story).
+Board: lower half of columns empty; ticks use t2 not orange. Brushes: export menu covers .sut header, empty middle below y700, drop "Export untested" status. Fonts: hole in Glyph panel y580-770. Forge-Code: autocomplete and tip overlap lines 22-30, ruler label cut. Forge: drop Search tab. Git: two filled orange buttons (keep Push), Changes list empty. Level: Side/Front views empty. Model: title wraps, Shapes strip gap. Notes: empty below y470. Ref: selection bar hides label, duplicate Picked palette. Rig: all keys orange (only selected + playhead), flat thumbnails, "Look at: carrot". Settings: Look panel empty, nav duplicates tabs. Story: wires cross nodes, empty lower-left. Team: orange "This is me" chip, empty below y820.
+Close to ready: Forge, Model, Level.
