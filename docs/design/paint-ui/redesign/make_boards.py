@@ -440,7 +440,7 @@ BOARDS = [('Main.dc.html', board_wide), ('Laptop.dc.html', board_laptop), ('Narr
 def _main():
     os.makedirs(OUT, exist_ok=True); os.makedirs(LOCAL, exist_ok=True)
     layout = {}; x = 0; y = 0
-    pos = {'Main.dc.html': (0, 0), 'Laptop.dc.html': (2000, 0), 'Narrow.dc.html': (2000, 900), 'System.dc.html': (0, 1220), 'Behaviour.dc.html': (0, 2400), 'Tools.dc.html': (1720, 2400)}
+    pos = {'Main.dc.html': (0, 0), 'Laptop.dc.html': (2000, 0), 'Narrow.dc.html': (2000, 900), 'System.dc.html': (0, 1220), 'Behaviour.dc.html': (0, 2400), 'Tools.dc.html': (1720, 2400), 'InUse.dc.html': (3500, 0), 'More.dc.html': (3500, 1200)}
     for fn, f in BOARDS:
         title, w, h, body = f()
         open(f'{OUT}/{fn}', 'w').write(page(title, w, h, body))
@@ -623,6 +623,129 @@ def board_tools():
     return 'Tools', W, H, body
 
 BOARDS.append(('Tools.dc.html', board_tools))
+
+
+def qa(n):
+    return f'<span style="display:inline-flex;height:16px;padding:0 5px;border-radius:8px;background:#ff7a2e;color:#1a0d08;font:600 10px Inter,sans-serif;align-items:center;flex:none">QA-{n}</span>'
+
+def tagat(x, y, n):
+    return f'<span style="position:absolute;left:{x}px;top:{y}px;z-index:5">{qa(n)}</span>'
+
+def menu_list(items, w=230):
+    out = ''
+    for it in items:
+        if it == '-':
+            out += f'<div style="height:1px;background:{C["line"]};margin:4px 6px"></div>'; continue
+        g, t, k, c = (it + (None,) * 4)[:4]
+        out += (f'<div class="row" style="height:26px;padding:0 8px;border-radius:4px;gap:8px">{ic(g, C[c] if c else C["t2"], 14) if g else "<span style=width:14px></span>"}'
+                f'<span style="flex:1;white-space:nowrap">{t}</span>{(keycap(k) if k and k != ">" else "") }{ic("chevr", C["t3"], 12) if k == ">" else ""}</div>')
+    return f'<div style="width:{w}px;border-radius:8px;background:#2a2320;box-shadow:0 14px 36px rgba(0,0,0,.6),0 0 0 1px #3a2f29;padding:5px">{out}</div>'
+
+def board_inuse():
+    W, H = 1920, 1080
+    # module bar with a workspace switcher
+    mb = module_bar(W).replace('<span class="row sm mut" style="gap:5px;margin:0 8px">',
+        f'<button class="pill" style="height:24px;margin-right:8px">{ic("grid", C["t3"], 12)}Workspace: Painting{ic("chev", C["t3"], 12)}</button><span class="row sm mut" style="gap:5px;margin:0 8px">', 1)
+    tb = ctx_bar('transform', 'Free transform', 'g7', [f'<span class="pill">X 412  Y 198</span>', f'<span class="pill">W 112 %  H 112 %</span>', f'<span class="pill">{ic("rot", C["t3"], 12)}-8°</span>', seg([(None, 'Smooth'), (None, 'Pixel')], 0), chk('Keep ratio', True), '<span style="flex:1"></span>', f'<span class="row" style="height:26px;padding:0 10px;border-radius:4px;background:{C["ctl"]};gap:6px">Cancel{keycap("Esc")}</span>', f'<span class="row" style="height:26px;padding:0 10px;border-radius:4px;background:#4a3a30;font-weight:600;gap:6px">Apply{keycap("Enter")}</span>']).replace('border-radius:6px;gap:10px', 'border-radius:0;gap:10px;border-bottom:1px solid #080606')
+    # canvas with rulers, guides, transform box + rotate handles and the selection bar
+    ruler_h = ''.join(f'<span style="position:absolute;left:{i * 50}px;bottom:0;width:1px;height:{8 if i % 2 else 12}px;background:#5a4a40"></span>' + (f'<span class="sm mut" style="position:absolute;left:{i * 50 + 3}px;top:1px;font-size:9px">{i * 100}</span>' if i % 2 == 0 else '') for i in range(30))
+    ruler_v = ''.join(f'<span style="position:absolute;top:{i * 50}px;right:0;height:1px;width:{8 if i % 2 else 12}px;background:#5a4a40"></span>' for i in range(20))
+    hx, hy, hw, hh = 520, 300, 300, 200
+    handles = ''.join(f'<span style="position:absolute;left:{x - 4}px;top:{y - 4}px;width:8px;height:8px;background:#fff;box-shadow:0 0 0 1px #000"></span>' for x, y in [(0, 0), (hw / 2, 0), (hw, 0), (0, hh / 2), (hw, hh / 2), (0, hh), (hw / 2, hh), (hw, hh)])
+    rot = ''.join(f'<span style="position:absolute;left:{x - 6}px;top:{y - 6}px;width:12px;height:12px;border-radius:6px;background:#fff;box-shadow:0 0 0 1px #000;display:flex;align-items:center;justify-content:center">{ic("rot", "#000", 9, 3)}</span>' for x, y in [(-16, -16), (hw + 16, -16), (hw + 16, hh + 16), (-16, hh + 16)])
+    tbox = (f'<div style="position:absolute;left:{hx}px;top:{hy}px;width:{hw}px;height:{hh}px;transform:rotate(-8deg);outline:1px solid #fff;box-shadow:0 0 0 1px #000">{handles}{rot}'
+            f'<span style="position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px;border-radius:5px;border:1px solid #fff;box-shadow:0 0 0 1px #000"></span></div>')
+    selbar = (f'<div class="row" style="position:absolute;left:{hx - 30}px;top:{hy + hh + 62}px;height:34px;padding:0 4px;border-radius:17px;background:rgba(26,22,20,.95);box-shadow:0 8px 24px rgba(0,0,0,.5),0 0 0 1px #2a221e;gap:2px">'
+              + ''.join(f'<button class="row" title="{t}" style="height:28px;padding:0 9px;border-radius:14px;gap:6px">{ic(g, C[c], 14)}<span>{t}</span></button>' for g, t, c in [('fill', 'Fill', 'g4'), ('transform', 'Transform', 'g7'), ('close', 'Deselect', 't2'), ('swap', 'Invert', 't2'), ('plus', 'Grow', 't2'), ('minusb', 'Shrink', 't2')])
+              + ibtn('more', 'More selection actions', C['t2'], s=28, isz=14) + '</div>')
+    guides = f'<span style="position:absolute;left:0;right:0;top:250px;height:1px;background:#3fc4b2;opacity:.85"></span><span style="position:absolute;top:0;bottom:0;left:700px;width:1px;background:#3fc4b2;opacity:.85"></span>'
+    cv = (f'<div style="flex:1;min-width:0;position:relative;background:{C["bg"]};overflow:hidden">'
+          f'<div style="position:absolute;left:0;top:0;right:0;height:18px;background:{C["head"]};border-bottom:1px solid {C["gap"]};overflow:hidden;padding-left:18px"><div style="position:relative;height:18px">{ruler_h}</div></div>'
+          f'<div style="position:absolute;left:0;top:18px;bottom:0;width:18px;background:{C["head"]};border-right:1px solid {C["gap"]};overflow:hidden"><div style="position:relative;height:100%">{ruler_v}</div></div>'
+          f'<div style="position:absolute;left:18px;top:18px;right:0;bottom:0;display:flex;align-items:center;justify-content:center">'
+          f'<div style="position:relative;width:1088px;height:612px;flex:none;background:url({BLOB}) center/cover;box-shadow:0 10px 40px rgba(0,0,0,.6)">{guides}{tbox}{selbar}'
+          + tagat(hx + hw + 30, hy - 30, '0212') + tagat(hx + 470, hy + hh + 70, '0181') + tagat(710, 225, '0186') + '</div></div></div>')
+    # layers with multi-select and the right-click menu
+    rows = []
+    for i, (ind, name, th, vis, ex, sel, folder) in enumerate(LAYERS):
+        selx = name in ('Near hills', 'Shading')
+        bg = f'background:{C["sel"]};box-shadow:inset 2px 0 {C["t2"]};' if selx else ''
+        thumb = (f'<span style="width:30px;height:22px;border-radius:3px;flex:none;background:{th}"></span>' if th else f'<span style="width:30px;height:22px;display:flex;align-items:center;justify-content:center">{ic("folder", C["g2"], 16)}</span>')
+        rows.append(f'<div class="row" style="height:34px;padding:0 8px 0 3px;gap:6px;{bg}">' + ibtn('eye' if vis else 'eyeoff', 'Show or hide. Alt click shows only this layer', C['t2'] if vis else C['t3'], s=24, isz=14) + f'<span style="width:{ind * 14}px;flex:none"></span>' + (ic('chev', C['t3'], 12) if folder else '') + thumb + f'<span style="flex:1">{name}</span>{"".join(ic(e, C["t3"], 13) for e in ex)}</div>')
+    lb = (f'<div class="row" style="padding:6px 8px;gap:6px"><button class="pill" style="flex:1;justify-content:space-between">Normal{ic("chev", C["t3"], 12)}</button><div class="bar" style="flex:0 0 92px"><b style="width:100%"></b><span class="mut">Opacity</span><span>100</span></div></div>'
+          f'<div class="row sm" style="height:24px;padding:0 8px;color:{C["t2"]};gap:6px;background:{C["field"]}">2 layers picked<span style="flex:1"></span><span class="mut">Ctrl or Shift click</span></div>'
+          f'<div style="flex:1;overflow:hidden;border-top:1px solid {C["line"]}">{"".join(rows)}</div>')
+    lf = (''.join(ibtn(n, l, col, s=26, isz=15) for n, l, col in [('plus', 'New layer', C['ok']), ('folder', 'Group picked layers  Ctrl G', C['g2']), ('mask', 'Add mask', C['t2']), ('merge', 'Merge picked  Ctrl E', C['t2'])]) + '<span style="flex:1"></span>' + ibtn('trash', 'Delete picked layers', C['danger'], s=26, isz=15))
+    cm = menu_list([('plus', 'New layer above', 'Ctrl Shift N', 'ok'), ('plus', 'New layer below', None, 'ok'), ('folder', 'Group 2 layers', 'Ctrl G', 'g2'), ('copy' if False else 'swatch', 'Duplicate', 'Ctrl J'), ('text', 'Rename', 'F2'), '-',
+                    ('clip', 'Clip to layer below', 'Ctrl Alt G'), ('lock', 'Lock', None), ('rect', 'Select pixels', 'Ctrl click', 'g6'), '-', ('merge', 'Merge 2 layers', 'Ctrl E'), ('trash', 'Delete 2 layers', 'Del', 'danger')], 250)
+    right = (f'<div style="width:304px;flex:none;display:flex;flex-direction:column;border-left:1px solid {C["gap"]};position:relative">'
+             + panel([('colour', 'Colour', 'g2'), ('swatch', 'Swatches', 't3')], colour_panel(130, True), h=170)
+             + split() + panel([('folder', 'Layers', 'info'), ('history', 'History', 't3')], lb, footer=lf, flex='1 1 0') + '</div>')
+    menu = f'<div style="position:absolute;right:250px;top:560px;z-index:6">{cm}</div>' + f'<span style="position:absolute;left:1404px;top:550px;z-index:7">{qa("0182")}</span>'
+    body = (f'<div class="k" style="width:{W}px;height:{H}px;display:flex;flex-direction:column;background:{C["bg"]};overflow:hidden;position:relative">'
+            + shell_bar(W) + mb + tb
+            + f'<div style="flex:1;min-height:0;display:flex">{tool_col(compact=True).replace(ic("brush", C["ember"], 18), ic("brush", C["g2"], 18)).replace("background:rgba(255,122,46,.15);", "", 1)}{cv}{right}{icon_strip([("game", "Game preview", "g7"), ("nav", "Navigator", "t2"), ("ref", "References", "g6"), ("frames", "Frames", "g7")])}</div>'
+            + status_bar(W) + menu + f'<span style="position:absolute;left:1500px;top:44px;z-index:7">{qa("0202")}</span></div>')
+    return 'Paint in use', W, H, body
+
+def board_more():
+    W, H = 1600, 1010
+    h2 = lambda t, n: f'<div class="row" style="gap:8px;margin-bottom:10px"><h2 style="margin:0;font-size:15px;font-weight:600">{t}</h2>{"".join(qa(x) for x in n)}</div>'
+    # brush library
+    cats = ''.join(f'<div class="row" style="height:28px;padding:0 8px;border-radius:4px;gap:8px;{"background:%s;box-shadow:inset 2px 0 %s" % (C["sel"], C["t2"]) if i == 1 else ""}">{ic(g, C[c], 14)}<span style="flex:1">{t}</span><span class="sm mut">{n}</span></div>'
+                   for i, (g, t, c, n) in enumerate([('pin', 'Favourites', 'g2', 6), ('pencil', 'Sketch', 'g2', 9), ('pen' if False else 'brush', 'Ink', 'g2', 7), ('brush', 'Paint', 'g2', 12), ('blur', 'Texture', 'g2', 8), ('dither', 'Pixel', 'g2', 5), ('folder', 'Imported', 'g2', 14)]))
+    tiles = ''.join(f'<div style="border-radius:6px;background:{C["field"]};padding:8px;display:flex;flex-direction:column;gap:6px;{"box-shadow:0 0 0 1px %s" % C["t2"] if i == 0 else ""}">'
+                    f'<div style="height:44px;border-radius:4px;background:#0a0807;display:flex;align-items:center;justify-content:center">{stroke_svg(k, 200, 40)}</div>'
+                    f'<div class="row" style="gap:6px"><span style="flex:1">{n}</span>{ic("pin", C["g2"] if i in (0, 2) else C["t3"], 12)}</div></div>'
+                    for i, (n, k) in enumerate(BRUSHES[:8]))
+    lib = (f'<div style="width:700px;height:470px;border-radius:8px;background:{C["dock"]};box-shadow:0 0 0 1px #3a2f29;display:flex;flex-direction:column">'
+           f'<div class="row" style="height:36px;padding:0 8px;border-bottom:1px solid {C["line"]};gap:8px">{ic("brush", C["g2"], 15)}<b style="font-weight:600">Brush library</b><span style="flex:1"></span>'
+           f'<div class="pill" style="width:200px;height:24px">{ic("search", C["t3"], 13)}<span class="mut">Search 61 brushes</span></div>{seg([("swatch", "Big"), ("frames", "List")])}{ibtn("close", "Close  Esc", C["t3"], s=24, isz=14)}</div>'
+           f'<div style="flex:1;display:flex;min-height:0"><div style="width:170px;padding:8px;border-right:1px solid {C["line"]};display:flex;flex-direction:column;gap:2px">{cats}</div>'
+           f'<div style="flex:1;padding:8px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;overflow:hidden;align-content:start">{tiles}</div></div>'
+           f'<div class="row" style="height:36px;padding:0 8px;border-top:1px solid {C["line"]};gap:6px">{ibtn("plus", "New brush from current", C["ok"], s=26, isz=15)}{ibtn("folder", "Import brushes", C["g2"], s=26, isz=15)}<span class="sm mut">Drag tiles to reorder. Star keeps a brush in Favourites.</span><span style="flex:1"></span>{ibtn("trash", "Delete brush", C["danger"], s=26, isz=15)}</div></div>')
+    # adjustments: image menu + levels window
+    im = menu_list([('sliders', 'Adjustments', '>', 'g4'), ('transform', 'Canvas size', 'Ctrl Alt C'), ('fit', 'Image size', 'Ctrl Alt I'), ('rotate', 'Turn and flip', '>'), '-', ('blur', 'Filters', '>', 'g8')], 220)
+    sub = menu_list([('sliders', 'Levels…', 'Ctrl L', 'g4'), ('pressure', 'Curves…', 'Ctrl M', 'g4'), ('colour', 'Hue and saturation…', 'Ctrl U', 'g4'), ('swap', 'Colour balance…', 'Ctrl B', 'g4'), ('gradient', 'Gradient map…', None, 'g4'), ('dither', 'Threshold…', None, 'g4'), '-', ('folder', 'As an adjustment layer', '>', 'info')], 250)
+    hist = ''.join(f'<span style="flex:1;align-self:flex-end;height:{h}%;background:#6a5a50"></span>' for h in [4, 6, 9, 14, 20, 28, 35, 44, 50, 58, 62, 70, 66, 60, 55, 48, 52, 61, 72, 80, 75, 63, 50, 41, 30, 24, 18, 12, 8, 5])
+    lev = (f'<div style="width:330px;border-radius:8px;background:{C["dock"]};box-shadow:0 14px 36px rgba(0,0,0,.55),0 0 0 1px #3a2f29;display:flex;flex-direction:column">'
+           f'<div class="row" style="height:32px;padding:0 8px;border-bottom:1px solid {C["line"]}">{ic("sliders", C["g4"], 14)}<b style="font-weight:600">Levels</b><span class="sm mut">on Near hills</span><span style="flex:1"></span>{chk("Preview", True)}</div>'
+           f'<div style="padding:8px;display:flex;flex-direction:column;gap:8px"><div class="row" style="gap:4px">{seg([(None, "RGB"), (None, "R"), (None, "G"), (None, "B")])}</div>'
+           f'<div style="height:80px;border-radius:4px;background:{C["field"]};display:flex;gap:1px;padding:4px">{hist}</div>'
+           f'<div style="position:relative;height:12px">' + ''.join(f'<span style="position:absolute;left:{x}%;top:0;width:0;height:0;margin-left:-6px;border:6px solid transparent;border-bottom:9px solid {c};border-top:0"></span>' for x, c in [(8, '#000'), (46, '#888'), (92, '#fff')]) + '</div>'
+           f'<div class="row" style="gap:6px"><span class="pill">In 20</span><span class="pill">1.10</span><span class="pill">235</span><span style="flex:1"></span><span class="pill">Out 0 to 255</span></div></div>'
+           f'<div class="row" style="padding:0 8px 8px;gap:6px;justify-content:flex-end"><span class="row" style="height:26px;padding:0 10px;border-radius:4px;background:{C["ctl"]};gap:6px">Cancel{keycap("Esc")}</span><span class="row" style="height:26px;padding:0 10px;border-radius:4px;background:#4a3a30;font-weight:600;gap:6px">Apply to Near hills{keycap("Enter")}</span></div></div>')
+    adj = f'<div style="position:relative;height:330px"><div style="position:absolute;left:0;top:0">{im}</div><div style="position:absolute;left:232px;top:4px">{sub}</div><div style="position:absolute;left:500px;top:24px">{lev}</div></div>'
+    # history
+    steps = [('brush', 'Brush stroke', 'g2'), ('brush', 'Brush stroke', 'g2'), ('fill', 'Fill', 'g4'), ('transform', 'Free transform', 'g7'), ('sliders', 'Levels', 'g4'), ('brush', 'Brush stroke', 'g2'), ('eraser', 'Eraser stroke', 'g2'), ('merge', 'Merge 2 layers', 't2')]
+    hrows = ''.join(f'<div class="row" style="height:28px;padding:0 8px;gap:8px;{"background:%s;box-shadow:inset 2px 0 %s" % (C["sel"], C["t2"]) if i == 5 else ""}{"opacity:.45;" if i > 5 else ""}">{ic(g, C[c], 14)}<span style="flex:1">{t}</span><span class="sm mut">{["2 min", "2 min", "90 s", "70 s", "50 s", "now", "", ""][i]}</span></div>' for i, (g, t, c) in enumerate(steps))
+    histp = panel([('history', 'History', 't2'), ('folder', 'Layers', 't3')], f'<div class="sm mut" style="padding:6px 8px">Click a step to go back to it. Greyed steps are redo.</div>' + hrows, w=280, h=330, footer=ibtn('undo', 'Undo  Ctrl Z', C['t2'], s=26, isz=15) + ibtn('redo', 'Redo  Ctrl Y', C['t2'], s=26, isz=15) + '<span style="flex:1"></span><span class="sm mut">50 steps kept</span>')
+    # size drag on canvas
+    drag = (f'<div style="width:280px;height:230px;border-radius:6px;position:relative;background:url({BLOB}) 40% 60%/700px">'
+            f'<span style="position:absolute;left:140px;top:110px;width:64px;height:64px;margin:-32px;border-radius:50%;border:1px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.7)"></span>'
+            f'<span style="position:absolute;left:140px;top:110px;width:64px;height:64px;margin:-32px;border-radius:50%;background:rgba(217,98,43,.35)"></span>'
+            f'<div class="row" style="position:absolute;left:182px;top:84px;height:24px;padding:0 8px;border-radius:12px;background:rgba(26,22,20,.95);gap:8px"><b style="font-weight:600">64 px</b><span class="mut">80 %</span></div>'
+            f'<p class="sm" style="position:absolute;left:10px;bottom:8px;margin:0;padding:4px 8px;border-radius:4px;background:rgba(26,22,20,.9);color:{C["t2"]}">Alt + right drag: sideways for size, up and down for opacity</p></div>')
+    # keys
+    keys = (f'<div style="width:420px;border-radius:8px;background:{C["dock"]};box-shadow:0 0 0 1px #3a2f29;padding:12px;display:flex;flex-direction:column;gap:10px">'
+            f'<div class="row" style="gap:8px">{ic("settings", C["t2"], 15)}<b style="font-weight:600">Keys for Paint</b><span style="flex:1"></span><span class="sm mut">Help › Keyboard shortcuts  Ctrl /</span></div>'
+            f'{seg([(None, "Kiln keys"), (None, "Photoshop-style keys"), (None, "My keys")], 1).replace("flex:none", "flex:none;align-self:flex-start")}'
+            f'<div class="row" style="gap:8px;padding:8px;border-radius:6px;background:{C["field"]}">{ic("dot", C["ok"], 10, 6)}<span>Brush is now B, Pixel pencil N, Eraser E. 42 keys changed.</span><span style="flex:1"></span><span class="row" style="height:24px;padding:0 8px;border-radius:4px;background:{C["ctl"]};gap:6px">{ic("undo", C["t2"], 12)}Undo</span></div>'
+            f'<p class="sm mut" style="margin:0">Picking a scheme answers at once and says what changed. The full list opens from Help; the old ☰ menu is gone.</p></div>')
+    # workspaces
+    ws = menu_list([('pin', 'Painting', None, 'g2'), (None, 'Pixel art', 'Alt 2'), (None, 'Compact', 'Alt 3'), '-', ('plus', 'Save this layout as…', None, 'ok'), ('rotate', 'Reset Painting to default', None)], 240)
+    body = (f'<div class="k" style="width:{W}px;height:{H}px;background:{C["back"]};padding:40px;box-sizing:border-box;position:relative">'
+            f'<h1 style="margin:0 0 28px;font-size:28px;font-weight:600">More panels from the Ember cards, on the same frame</h1>'
+            f'<div style="position:absolute;left:40px;top:100px">{h2("Brush library", ["0191", "0214"])}{lib}</div>'
+            f'<div style="position:absolute;left:800px;top:100px">{h2("History panel", ["0189"])}{histp}</div>'
+            f'<div style="position:absolute;left:1120px;top:100px">{h2("Size and opacity on the canvas", ["0177"])}{drag}</div>'
+            f'<div style="position:absolute;left:1120px;top:400px">{h2("Workspaces", ["0202"])}{ws}</div>'
+            f'<div style="position:absolute;left:40px;top:650px;width:860px">{h2("Adjustments in a menu, each in its own window with live preview", ["0218", "0195"])}{adj}</div>'
+            f'<div style="position:absolute;left:1000px;top:690px">{h2("Key schemes that answer", ["0219"])}{keys}</div>'
+            '</div>')
+    return 'More panels', W, H, body
+
+BOARDS += [('InUse.dc.html', board_inuse), ('More.dc.html', board_more)]
 
 if __name__ == '__main__':
     _main()

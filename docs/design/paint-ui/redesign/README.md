@@ -31,6 +31,25 @@ Mockups: design canvas "Kiln Paint workspace redesign" (https://claude.ai/artifa
 Today input.rs gives Fill a cell cursor, Text a text cursor, Move a move cursor and every other tool a plain crosshair, because egui has no bucket or picker shape. Plan: Kiln draws its own cursors (hide the system cursor over the canvas, draw after the canvas): a small cross on the exact pixel, the tool glyph offset below right, white with a dark halo; brush-like tools keep the tip outline (tip_cursor.rs) with the glyph only when the tip is under 4 px; modifier badges (+ add, − take away) and handle cursors (resize, rotate).
 Tool bar per tool, always in the same order: tool badge, main values, switches, then Cancel and Apply when something is pending. Behaviour: spring-loaded keys (hold to borrow a tool, release to return), each tool keeps its own settings, live outlines with handles before committing, Esc backs out one step, group flyouts with keys, the tool name shows briefly on a key switch.
 
+## Ember UI/UX cards folded in (15, read-only, none marked; boards InUse and More)
+| Card | Where it lives in the redesign |
+|------|------|
+| 0177 size and opacity by dragging on the canvas | Alt + right drag, ring plus readout (More) |
+| 0181 floating selection bar | pill bar under the selection: Fill, Transform, Deselect, Invert, Grow, Shrink (InUse) |
+| 0182 layer right-click menu, multi-select | full menu, Ctrl/Shift click picks, "2 layers picked" strip, Alt click eye solos (InUse) |
+| 0185 group and colour the tool column | grouped column with flyouts, group colours (Main, Tools) |
+| 0186 guides, rulers, grid with snapping | rulers and guides from src/ui/canvas2d (InUse) |
+| 0189 History panel | History tab beside Layers, steps with icons, greyed redo (More) |
+| 0191 brush library browser | window with categories, search, big tiles, favourites, drag to reorder (More) |
+| 0195 live adjustments | Levels, Curves, HSL, Colour balance, Gradient map, Threshold, each a window with live preview, or as an adjustment layer (More) |
+| 0202 saved workspaces | Workspace switcher in the module bar: Painting, Pixel art, Compact, Save as, Reset (InUse, More) |
+| 0212 transform rotation handles | round rotate handles outside the corners, rotate cursor (InUse, Tools) |
+| 0214 brushes list does not grow with its panel | panel bodies fill their frame (System: one frame) |
+| 0215 remove dock arrows | headers have only tabs, menu and fold; move by dragging the tab (System) |
+| 0216 colour wheel see-through | wheel drawn on the opaque panel surface (Main) |
+| 0218 Adjust panel cluttered | Image › Adjustments menu, one window per adjustment (More) |
+| 0219 key scheme buttons do nothing | Keys segmented control with a result line and Undo; shortcuts under Help (More) |
+
 ## Margins
 One inset: 8 px from every panel edge to its content (header tabs, rows, toolbars, footer icons). Gaps 4 between controls in a row, 8 between rows of controls, 12 between a picture and its controls. Docks are split by 1 to 3 px dark gaps, never outlines.
 
