@@ -4,7 +4,7 @@ use super::*;
 fn every_built_in_brush_draws_a_preview_and_sits_in_a_group() {
     for b in kiln::builtins() {
         assert!(kiln::GROUPS.contains(&b.group.as_str()), "{} has an unknown group", b.name);
-        let px = preview_pixels(b, [255, 255, 255]);
+        let px = preview_pixels(b, [255, 255, 255], [PREVIEW_W, PREVIEW_H], PREVIEW_SIZE_MAX);
         assert!(px.px.chunks(4).any(|c| c[3] > 0), "{} drew nothing", b.name);
     }
 }
@@ -89,7 +89,7 @@ fn leaning_the_pen_widens_the_tilt_pencil() {
 fn smudge_and_blur_previews_show_the_smear_over_stripes() {
     for name in ["Smudge", "Blur"] {
         let b = kiln::builtins().iter().find(|b| b.name == name).unwrap();
-        let px = preview_pixels(b, [255, 255, 255]);
+        let px = preview_pixels(b, [255, 255, 255], [PREVIEW_W, PREVIEW_H], PREVIEW_SIZE_MAX);
         let plain = |x: usize, y: usize| px.get(x as i32, y as i32);
         let stripes = (0..PREVIEW_H).map(|y| plain(2, y)).collect::<std::collections::HashSet<_>>();
         assert!(stripes.len() >= 2, "{name}: two stripe colours at the edge");

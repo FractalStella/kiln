@@ -13,47 +13,51 @@ const PREVIEW_W: usize = 96;
 const PREVIEW_H: usize = 24;
 /// The brush list never gets shorter than this, however small the dock.
 const LIST_MIN_H: f32 = 120.0;
-/// Room under the list for the save row, an error line and the gaps around them.
-const SAVE_ROW_ROOM: f32 = crate::theme::size::ROW * 2.0 + crate::theme::size::GAP_M * 2.0;
+/// Room under the list for the footer, an error line and the gaps around them.
+const FOOTER_ROOM: f32 = crate::theme::size::FOOTER + crate::theme::size::ROW + crate::theme::size::GAP_M;
 /// The largest brush size a preview draws at; bigger brushes are drawn at this size so the stroke fits.
 const PREVIEW_SIZE_MAX: f32 = 16.0;
 /// Seconds before the armed Delete button acts, so the second click of a double click on the cross does not delete.
 const CONFIRM_DELAY: f64 = 0.5;
-/// Room left next to the name field for the Save brush button.
-const SAVE_BUTTON_W: f32 = 130.0;
+/// The name field of the save form.
+const NAME_FIELD_W: f32 = 200.0;
+pub(super) const FAVOURITES: &str = "Favourites";
+pub(super) const MINE: &str = "Mine";
+const LIBRARY_HINT: &str = "Drag tiles to reorder. The star keeps a brush in Favourites.";
 
 /// The brushes in the shared library ("Mine"), listed again when the Brushes module saves or deletes one.
 /// `armed` is the brush whose delete button was pressed once, and when: a second press, not part of a double
-/// click, deletes its file; any other choice in the panel or Escape disarms it.
+/// click, deletes its file; picking a brush or Escape disarms it.
 pub struct Mine {
     pub list: Vec<(PathBuf, Brush)>,
     rev: u64,
-    armed: Option<(PathBuf, f64)>,
+    pub(super) armed: Option<(PathBuf, f64)>,
 }
 
 pub fn load_mine() -> Mine {
     Mine { list: library::list(), rev: library::revision(), armed: None }
 }
 
-/// A sample S-shaped stroke with the brush, pressure rising then falling, in `colour` on a clear picture. The pen
-/// leans over with the pressure, so a brush that follows tilt (QA-0145) shows it too.
-pub fn preview_pixels(brush: &Brush, colour: [u8; 3]) -> PixBuf {
-    let mut b = PixBuf::new(PREVIEW_W as i32, PREVIEW_H as i32, vec![0; PREVIEW_W * PREVIEW_H * 4]);
+/// A sample S-shaped stroke with the brush, pressure rising then falling, in `colour` on a clear `w` x `h` picture,
+/// the brush at its own size up to `size_max`. The pen leans over with the pressure, so a brush that follows tilt
+/// (QA-0145) shows it too.
+pub fn preview_pixels(brush: &Brush, colour: [u8; 3], [w, h]: [usize; 2], size_max: f32) -> PixBuf {
+    let mut b = PixBuf::new(w as i32, h as i32, vec![0; w * h * 4]);
     let mut brush = brush.clone();
-    brush.vals.set("size", brush.vals.num("size").min(PREVIEW_SIZE_MAX));
+    brush.vals.set("size", brush.vals.num("size").min(size_max));
     brush.vals.set("stabilize", 0.0);
-    let margin = PREVIEW_SIZE_MAX / 2.0;
+    let margin = size_max / 2.0;
     let point = |t: f32| {
-        let x = margin + t * (PREVIEW_W as f32 - 2.0 * margin);
-        let y = PREVIEW_H as f32 / 2.0 + (t * std::f32::consts::TAU).sin() * (PREVIEW_H as f32 / 2.0 - margin / 2.0).max(1.0);
+        let x = margin + t * (w as f32 - 2.0 * margin);
+        let y = h as f32 / 2.0 + (t * std::f32::consts::TAU).sin() * (h as f32 / 2.0 - margin / 2.0).max(1.0);
         (x, y)
     };
     let pressure = |t: f32| (t * std::f32::consts::PI).sin().max(0.2);
     // Smudge and Blur carry no paint, so their sample stroke drags across two stripes of colour.
     if brush.on(crate::gfx::brush::settings::KILN, "wet_on") && brush.num(crate::gfx::brush::settings::KILN, "wet_load") == 0.0 {
-        for y in 0..PREVIEW_H {
-            for x in 0..PREVIEW_W {
-                let stripe = (y * 4 / PREVIEW_H) % 2 == 0;
+        for y in 0..h {
+            for x in 0..w {
+                let stripe = (y * 4 / h) % 2 == 0;
                 b.put(x as i32, y as i32, if stripe { [236, 120, 70, 255] } else { [70, 130, 210, 255] });
             }
         }
@@ -80,69 +84,161 @@ fn preview_key(b: &Brush) -> String {
 impl Paint {
     pub(super) fn brush_panel(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
-        let now = ui.input(|i| i.time);
         let mut pick = None;
-        let mut forget = None;
-        if self.brushes_mine.rev != library::revision() {
-            self.brushes_mine = load_mine();
-        }
-        // The list takes what the dock leaves under it after the save row, so it grows with the dock (QA-0214).
-        let list_h = (ui.available_height() - SAVE_ROW_ROOM).max(LIST_MIN_H);
+        self.refresh_mine();
+        // The list takes what the dock leaves above the footer, so it grows with the dock (QA-0214).
+        let list_h = (ui.available_height() - FOOTER_ROOM).max(LIST_MIN_H);
         egui::ScrollArea::vertical().id_salt("paint_brushes").max_height(list_h).auto_shrink([false, false]).show(ui, |ui| {
-            if !self.brushes_mine.list.is_empty() {
-                group_label(ui, "Mine");
-                let mine = std::mem::take(&mut self.brushes_mine.list);
-                for (k, (path, b)) in mine.iter().enumerate() {
-                    ui.horizontal(|ui| {
-                        if self.brush_row(ui, &ctx, b, "One of your brushes in the brush library") {
-                            pick = Some(b.clone());
-                        }
-                        // Deleting removes the file for the Brushes module too and cannot be undone: it takes two presses.
-                        if let Some((_, since)) = self.brushes_mine.armed.as_ref().filter(|(p, _)| p == path) {
-                            let settled = now - since > CONFIRM_DELAY;
-                            if crate::theme::btn(ui, "Delete")
-                                .on_hover_text(format!("Delete {} from the brush library for good", b.name))
-                                .clicked()
-                                && settled
-                            {
-                                forget = Some(k);
-                            }
-                        } else if crate::theme::icon_btn(ui, "close", &format!("Delete the brush {} from the brush library", b.name))
-                            .clicked()
-                        {
-                            self.brushes_mine.armed = Some((path.clone(), now));
-                        }
-                    });
-                }
-                self.brushes_mine.list = mine;
-            }
-            for group in kiln::GROUPS {
-                group_label(ui, group);
-                for b in kiln::builtins().iter().filter(|b| b.group == group) {
-                    if self.brush_row(ui, &ctx, b, &b.note) {
-                        pick = Some(b.clone());
+            for (name, list) in self.brush_groups() {
+                group_label(ui, &name);
+                for b in list {
+                    let tip = if name == MINE || b.note.is_empty() {
+                        "One of your brushes in the brush library".to_string()
+                    } else {
+                        b.note.clone()
+                    };
+                    if self.brush_row(ui, &ctx, &b, &tip) {
+                        pick = Some(b);
                     }
                 }
             }
         });
-        if pick.is_some() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-            self.brushes_mine.armed = None;
-        }
         if let Some(b) = pick {
+            self.brushes_mine.armed = None;
             self.pick_brush(b);
             self.tool = Tool::Brush;
         }
-        if let Some(k) = forget
-            && let Some((path, _)) = self.brushes_mine.list.get(k)
-        {
-            self.brush_error = library::remove(path).err().map(|e| format!("Could not delete the brush: {e:#}"));
+        self.brush_footer(ui, true);
+        if let Some(e) = &self.brush_error {
+            ui.label(egui::RichText::new(e).color(crate::theme::DANGER));
+        }
+    }
+
+    pub(super) fn mine_ids(&self) -> std::collections::HashSet<String> {
+        self.brushes_mine.list.iter().map(|(_, b)| b.uuid.clone()).collect()
+    }
+
+    pub(super) fn refresh_mine(&mut self) {
+        if self.brushes_mine.rev != library::revision() {
             self.brushes_mine = load_mine();
         }
+    }
+
+    /// The dock's list: Favourites first, then Mine and the built-in groups, each in the dragged order.
+    fn brush_groups(&self) -> Vec<(String, Vec<Brush>)> {
+        let all = self.all_brushes();
+        let shelf = &self.brush_shelf;
+        let mine = self.mine_ids();
+        let mut out = vec![];
+        let mut add = |name: &str, keep: &dyn Fn(&Brush) -> bool| {
+            let list: Vec<Brush> = shelf.arrange(all.iter().filter(|b| keep(b)).collect()).into_iter().cloned().collect();
+            if !list.is_empty() {
+                out.push((name.to_string(), list));
+            }
+        };
+        add(FAVOURITES, &|b| shelf.is_favourite(&b.uuid));
+        add(MINE, &|b| mine.contains(&b.uuid));
+        for group in kiln::GROUPS {
+            add(group, &|b| !mine.contains(&b.uuid) && b.group == group);
+        }
+        out
+    }
+
+    /// Every brush: the painter's own (Mine) then the built-in ones.
+    pub(super) fn all_brushes(&self) -> Vec<Brush> {
+        self.brushes_mine.list.iter().map(|(_, b)| b.clone()).chain(kiln::builtins().iter().cloned()).collect()
+    }
+
+    /// Create actions on the left (save the current brush; in the dock also open the library), Delete of the
+    /// current brush, when it is one of Mine, in red at the right.
+    pub(super) fn brush_footer(&mut self, ui: &mut egui::Ui, dock: bool) {
+        use crate::theme::size;
+        let now = ui.input(|i| i.time);
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.brushes_mine.armed = None;
+        }
+        ui.allocate_ui_with_layout(
+            egui::vec2(ui.available_width(), size::FOOTER),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.spacing_mut().item_spacing.x = size::GAP_S;
+                let save = crate::theme::icon_btn_tinted(
+                    ui,
+                    true,
+                    "plus",
+                    crate::theme::SUCCESS,
+                    "Save the current brush in Mine: the brush library, which the Brushes module shares",
+                );
+                egui::Popup::from_toggle_button_response(&save)
+                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                    .show(|ui| self.save_brush_form(ui));
+                if dock {
+                    if crate::theme::icon_btn_tinted(ui, true, "library", crate::theme::GROUP_1, "Brush library: every brush in big tiles")
+                        .clicked()
+                    {
+                        self.brush_lib.get_or_insert_with(Default::default);
+                    }
+                } else {
+                    let folder = library::dir();
+                    let tip = "Show the brush library's folder in the file manager";
+                    if crate::theme::icon_btn_tinted(ui, folder.is_some(), "folder", crate::theme::GROUP_2, tip).clicked()
+                        && let Some(d) = folder
+                    {
+                        let shown =
+                            std::fs::create_dir_all(&d).and_then(|_| crate::platform::open_target::open_target(&d.to_string_lossy()));
+                        self.brush_error = shown.err().map(|e| format!("Could not open {}: {e}", d.display()));
+                    }
+                    ui.label(egui::RichText::new(LIBRARY_HINT).size(crate::theme::text::SMALL).color(crate::theme::TEXT_MUTED));
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let uuid = self.opts.brush.uuid.clone();
+                    let mine = self.brushes_mine.list.iter().find(|(_, b)| b.uuid == uuid).map(|(p, b)| (p.clone(), b.name.clone()));
+                    // Deleting removes the file for the Brushes module too and cannot be undone: it takes two presses.
+                    let armed = self.brushes_mine.armed.clone().filter(|(p, _)| mine.as_ref().is_some_and(|(m, _)| m == p));
+                    match (&mine, armed) {
+                        (Some((path, name)), Some((_, since))) => {
+                            if crate::theme::btn(ui, &format!("Delete {name}"))
+                                .on_hover_text(format!("Delete {name} from the brush library for good"))
+                                .clicked()
+                                && now - since > CONFIRM_DELAY
+                            {
+                                self.brush_error = library::remove(path).err().map(|e| format!("Could not delete the brush: {e:#}"));
+                                self.brushes_mine = load_mine();
+                                self.reset_after_delete();
+                            }
+                        }
+                        (Some((path, name)), None) => {
+                            let tip = format!("Delete {name} from the brush library (asks again)");
+                            if crate::theme::icon_btn_tinted(ui, true, "delete", crate::theme::DANGER, &tip).clicked() {
+                                self.brushes_mine.armed = Some((path.clone(), now));
+                            }
+                        }
+                        (None, _) => {
+                            let tip = "Delete: only your own brushes (Mine) can be deleted";
+                            crate::theme::icon_btn_tinted(ui, false, "delete", crate::theme::DANGER, tip);
+                        }
+                    }
+                });
+            },
+        );
+    }
+
+    /// The current brush was just deleted from Mine: Paint keeps drawing with the default brush.
+    fn reset_after_delete(&mut self) {
+        let gone = self.opts.brush.uuid.clone();
+        self.brush_tweaks.remove(&gone);
+        self.brush_shelf.favourites.retain(|u| *u != gone);
+        self.opts.brush = kiln::default_brush();
+    }
+
+    /// The name field and Save button of the footer's plus.
+    fn save_brush_form(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut self.brush_name)
+                    .id(egui::Id::unique("paint_brush_name"))
                     .hint_text("Name this brush, e.g. my_inker")
-                    .desired_width((ui.available_width() - SAVE_BUTTON_W).max(60.0)),
+                    .desired_width(NAME_FIELD_W),
             );
             let can = !self.brush_name.trim().is_empty();
             // A name already in Mine turns the button into Replace, so replacing that brush is always a choice.
@@ -151,31 +247,34 @@ impl Paint {
                 Some(_) => ("Replace brush", "Mine has a brush with this name: replace it with the current brush (a new name keeps both)"),
                 None => ("Save brush", "Keep the current brush in Mine: the brush library, which the Brushes module shares"),
             };
+            let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
             if crate::theme::enabled_group(ui, can, "Name the brush first", |ui| crate::theme::btn(ui, label))
                 .inner
                 .on_hover_text(tip)
                 .clicked()
+                || (enter && can)
             {
-                let name = self.brush_name.trim().to_string();
-                let mut b = self.opts.brush.clone();
-                b.uuid = same.unwrap_or_else(crate::gfx::brush::model::new_uuid);
-                b.name = name;
-                b.group.clear();
-                b.note.clear();
-                if b.author == "Kiln" {
-                    b.author.clear();
-                }
-                self.brush_name.clear();
-                self.brush_error = library::save(&b).err().map(|e| format!("Could not save the brush: {e:#}"));
-                self.brush_tweaks.remove(&b.uuid);
-                self.opts.brush = b;
-                self.brushes_mine = load_mine();
+                self.save_brush(same);
+                ui.close();
             }
         });
-        if let Some(e) = &self.brush_error {
-            ui.label(egui::RichText::new(e).color(crate::theme::DANGER));
+    }
+
+    fn save_brush(&mut self, same: Option<String>) {
+        let name = self.brush_name.trim().to_string();
+        let mut b = self.opts.brush.clone();
+        b.uuid = same.unwrap_or_else(crate::gfx::brush::model::new_uuid);
+        b.name = name;
+        b.group.clear();
+        b.note.clear();
+        if b.author == "Kiln" {
+            b.author.clear();
         }
-        ui.add_space(4.0);
+        self.brush_name.clear();
+        self.brush_error = library::save(&b).err().map(|e| format!("Could not save the brush: {e:#}"));
+        self.brush_tweaks.remove(&b.uuid);
+        self.opts.brush = b;
+        self.brushes_mine = load_mine();
     }
 
     /// One brush: its sample stroke and name; lit when it is the current brush. True when clicked.
@@ -270,13 +369,27 @@ impl Paint {
 
     /// The brush's sample stroke, made once per brush setting.
     pub(super) fn brush_preview(&mut self, ctx: &egui::Context, brush: &Brush) -> egui::TextureHandle {
-        let key = preview_key(brush);
+        self.brush_preview_sized(ctx, brush, [PREVIEW_W, PREVIEW_H], PREVIEW_SIZE_MAX)
+    }
+
+    pub(super) fn brush_preview_cached(&self, brush: &Brush, size: [usize; 2]) -> Option<egui::TextureHandle> {
+        self.brush_previews.get(&format!("{size:?}|{}", preview_key(brush))).cloned()
+    }
+
+    pub(super) fn brush_preview_sized(
+        &mut self,
+        ctx: &egui::Context,
+        brush: &Brush,
+        size: [usize; 2],
+        size_max: f32,
+    ) -> egui::TextureHandle {
+        let key = format!("{size:?}|{}", preview_key(brush));
         if let Some(t) = self.brush_previews.get(&key) {
             return t.clone();
         }
         let ink = crate::theme::TEXT;
-        let b = preview_pixels(brush, [ink.r(), ink.g(), ink.b()]);
-        let img = egui::ColorImage::from_rgba_unmultiplied([PREVIEW_W, PREVIEW_H], &b.px);
+        let b = preview_pixels(brush, [ink.r(), ink.g(), ink.b()], size, size_max);
+        let img = egui::ColorImage::from_rgba_unmultiplied(size, &b.px);
         let t = ctx.load_texture(format!("paint_brush_{}", self.brush_previews.len()), img, egui::TextureOptions::LINEAR);
         self.brush_previews.insert(key, t.clone());
         t
