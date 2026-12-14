@@ -161,7 +161,7 @@ Mockups: docs/design/redesign-modules/*.png (13 modules, Home, Shell, Adaptive, 
 
 ### Layout
 - The work gets the room; tools take little. Module bar: document or project name left, a few actions, the main action right, rare actions in a menu. Status bar shows only real facts.
-- Adaptive: 1600 px and up two docks; 1200 to 1600 one right dock with tabs and an icon strip; under 1200 an icon strip only, panels open as floating cards that can be pinned; Tab hides all panels. The work area never drops under 60% of the width (M-Adaptive).
+- Adaptive: 1600 px and up two docks; 1200 to 1600 one right dock with tabs and an icon strip; under 1200 an icon strip only, panels open as floating cards that can be pinned; Tab hides all panels. The work area never drops under 60% of the width (M-Adaptive). Built once in crate::ui::dock::adaptive (breakpoints in theme::size, BREAK_SLACK hysteresis so a resize near a breakpoint never flickers); saved workspaces in crate::ui::dock::workspace with a switcher in the module bar.
 - Inside a module follow the habits of the apps its users know, with Kiln's identity (links to where things are used in the project, the project palette, Forest-jam style sample content). Never name a real product in the UI, except tools Kiln really integrates (Blender, Ink, GDScript, Godot).
 
 ### Shell and Home (M-Home, M-Shell)

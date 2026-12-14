@@ -50,6 +50,18 @@ pub mod size {
     pub const SELECTED_EDGE: f32 = 2.0;
     /// Seconds before a tooltip shows.
     pub const TOOLTIP_DELAY: f32 = 0.5;
+    /// Window widths where the layout changes (M-Adaptive): two docks from WIDE, one right dock from LAPTOP.
+    pub const WIDE: f32 = 1600.0;
+    pub const LAPTOP: f32 = 1200.0;
+    /// How far past a width the window must go before the layout changes, so a drag near it does not flicker.
+    pub const BREAK_SLACK: f32 = 32.0;
+    /// The smallest share of the width the work area keeps.
+    pub const WORK_SHARE: f32 = 0.6;
+    /// An icon strip: one tool button with a gap each side.
+    pub const STRIP: f32 = TOOL_BUTTON + 2.0 * GAP_S;
+    /// A floating panel card opened from an icon strip.
+    pub const CARD_W: f32 = 280.0;
+    pub const CARD_H: f32 = 420.0;
 }
 
 pub const LABEL_W: f32 = 150.0;

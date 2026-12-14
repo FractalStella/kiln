@@ -89,3 +89,40 @@ fn min_height_fits_one_body_row() {
     let r = layout(Rect::from_min_size(pos2(0.0, 0.0), vec2(300.0, h)), &s, &[40.0], false);
     assert!(r.body.height() + 0.01 >= size::ROW, "{r:?}");
 }
+
+#[test]
+fn strip_buttons_stack_from_the_top_one_tool_button_each() {
+    let strip = Rect::from_min_size(pos2(0.0, 100.0), vec2(size::STRIP, 600.0));
+    let s = strip_slots(strip, 3);
+    assert_eq!(s.len(), 3);
+    assert_eq!(s[0].top(), 100.0 + size::GAP_S);
+    assert_eq!(s[1].top(), s[0].bottom() + size::GAP_S);
+    assert!(s.iter().all(|r| r.size() == vec2(size::TOOL_BUTTON, size::TOOL_BUTTON) && strip.contains_rect(*r)));
+}
+
+#[test]
+fn a_card_opens_beside_its_strip_toward_the_work_and_stays_on_screen() {
+    let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 600.0));
+    let left = Rect::from_min_size(pos2(4.0, 50.0), vec2(32.0, 32.0));
+    let c = card_rect(left, true, screen);
+    assert_eq!(c.left(), left.right() + size::GAP_S);
+    assert_eq!(c.size(), vec2(size::CARD_W, size::CARD_H));
+    let right = Rect::from_min_size(pos2(864.0, 500.0), vec2(32.0, 32.0));
+    let c = card_rect(right, false, screen);
+    assert_eq!(c.right(), right.left() - size::GAP_S);
+    assert!(screen.contains_rect(c), "{c:?}");
+    let tiny = Rect::from_min_size(pos2(0.0, 0.0), vec2(200.0, 150.0));
+    assert!(tiny.contains_rect(card_rect(left, true, tiny)));
+}
+
+#[test]
+fn a_strip_click_opens_a_card_and_a_second_click_closes_it() {
+    let mut s = CardState::default();
+    s.toggle(1);
+    assert_eq!(s.open, Some(1));
+    s.pinned = true;
+    s.toggle(2);
+    assert_eq!(s, CardState { open: Some(2), pinned: true });
+    s.toggle(2);
+    assert_eq!(s, CardState::default());
+}

@@ -1,6 +1,9 @@
 //! The one panel frame (docs/design.md, Redesign system; docs/design/paint-ui/redesign/System.png). A panel is data, a
 //! `PanelSpec`; the dock host draws its frame: a header with tabs, menu and fold, optional control rows, the body that
 //! fills the rest, and an optional footer. No panel builds its own header, sizes or menu.
+pub mod adaptive;
+pub mod workspace;
+
 use crate::theme::{self, size};
 use eframe::egui::{self, Color32, FontFamily, FontId, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
 
@@ -129,6 +132,8 @@ pub struct Parts<'b> {
     pub menu: Option<&'b mut dyn FnMut(&mut egui::Ui)>,
     pub controls: Option<&'b mut dyn FnMut(&mut egui::Ui)>,
     pub footer: Option<&'b mut dyn FnMut(&mut egui::Ui)>,
+    /// A pin in place of the fold (a floating card): pinned, the card stays open.
+    pub pin: Option<&'b mut bool>,
 }
 
 /// What happened in a panel's frame this frame.
@@ -153,7 +158,7 @@ fn tab_font(on: bool) -> FontId {
 pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl FnOnce(&mut egui::Ui) -> R) -> PanelOut<R> {
     let frame = ui.available_rect_before_wrap();
     let ctx = ui.ctx().clone();
-    let mut is_folded = spec.fold && folded(&ctx, spec.id);
+    let mut is_folded = spec.fold && parts.pin.is_none() && folded(&ctx, spec.id);
     let widths: Vec<f32> =
         spec.tabs.iter().map(|t| ui.painter().layout_no_wrap(t.name.to_string(), tab_font(true), theme::TEXT).size().x).collect();
     let rects = layout(frame, spec, &widths, is_folded);
@@ -200,7 +205,11 @@ pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r));
         theme::icon_menu(&mut child, "menu", &format!("{name}: panel menu"), |ui| menu(ui));
     }
-    if let Some(r) = rects.fold {
+    if let (Some(r), Some(pin)) = (rects.fold, parts.pin) {
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r));
+        let tip = if *pin { format!("Unpin {name}: it closes when you click elsewhere") } else { format!("Pin {name} open") };
+        theme::icon_toggle(&mut child, pin, "anchor", &tip);
+    } else if let Some(r) = rects.fold {
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r));
         let (icon, tip) = if is_folded { ("down", format!("Unfold {name}")) } else { ("up", format!("Fold {name} to its header")) };
         if theme::icon_btn(&mut child, icon, &tip).clicked() {
@@ -228,6 +237,187 @@ pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl
     ui.advance_cursor_after_rect(frame);
     ui.spacing_mut().item_spacing = spacing;
     PanelOut { inner, picked, drag, folded: is_folded, frame }
+}
+
+/// What a tool bar's Cancel and Apply did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pending {
+    Apply,
+    Cancel,
+}
+
+/// A tool bar, always in the same order (docs/design/paint-ui/redesign/README.md): the tool badge, its main values,
+/// its switches, then Cancel and Apply while something is pending (Esc cancels, Enter applies).
+pub fn tool_bar(
+    ui: &mut egui::Ui,
+    badge: PanelTab,
+    pending: bool,
+    values: impl FnOnce(&mut egui::Ui),
+    switches: impl FnOnce(&mut egui::Ui),
+) -> Option<Pending> {
+    let mut out = None;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = size::GAP_M;
+        let (r, _) = ui.allocate_exact_size(vec2(size::ICON, size::CONTROL), Sense::hover());
+        theme::glyph(ui.painter(), badge.glyph, r.center(), badge.colour);
+        ui.label(egui::RichText::new(badge.name).font(tab_font(true)).color(theme::TEXT));
+        ui.add_space(size::GAP_L - size::GAP_M);
+        values(ui);
+        ui.add_space(size::GAP_L - size::GAP_M);
+        switches(ui);
+        if pending {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if theme::btn_icon(ui, "check", theme::ACCENT, "Apply  Enter").clicked() {
+                    out = Some(Pending::Apply);
+                }
+                if theme::btn_icon(ui, "close", theme::TEXT_SECONDARY, "Cancel  Esc").clicked() {
+                    out = Some(Pending::Cancel);
+                }
+            });
+        }
+    });
+    if pending && out.is_none() && !ui.ctx().egui_wants_keyboard_input() {
+        out = ui.input(|i| {
+            if i.key_pressed(egui::Key::Escape) {
+                Some(Pending::Cancel)
+            } else if i.key_pressed(egui::Key::Enter) {
+                Some(Pending::Apply)
+            } else {
+                None
+            }
+        });
+    }
+    out
+}
+
+fn active_id(id: &str) -> egui::Id {
+    egui::Id::unique(("dock_active_tab", id))
+}
+
+/// The active tab of a tabbed dock, kept between runs; never past its last tab.
+pub fn active(ctx: &egui::Context, id: &str, tabs: usize) -> usize {
+    ctx.data_mut(|d| d.get_persisted::<usize>(active_id(id))).unwrap_or(0).min(tabs.saturating_sub(1))
+}
+
+pub fn set_active(ctx: &egui::Context, id: &str, tab: usize) {
+    ctx.data_mut(|d| d.insert_persisted(active_id(id), tab));
+}
+
+/// The rectangles of an icon strip's buttons from the top of `strip`, one TOOL_BUTTON square each.
+pub fn strip_slots(strip: Rect, n: usize) -> Vec<Rect> {
+    let x = strip.center().x - size::TOOL_BUTTON / 2.0;
+    (0..n)
+        .map(|i| {
+            let y = strip.top() + size::GAP_S + i as f32 * (size::TOOL_BUTTON + size::GAP_S);
+            Rect::from_min_size(pos2(x, y), vec2(size::TOOL_BUTTON, size::TOOL_BUTTON))
+        })
+        .collect()
+}
+
+/// An icon strip (a dock closed to its icons): one button per panel in its group colour. Gives the clicked panel and
+/// every button's rectangle, to anchor the card it opens.
+pub fn icon_strip(ui: &mut egui::Ui, id: &str, tabs: &[PanelTab], open: Option<usize>) -> (Option<usize>, Vec<Rect>) {
+    let strip = ui.available_rect_before_wrap();
+    let slots = strip_slots(strip, tabs.len());
+    let mut clicked = None;
+    for (i, (tab, r)) in tabs.iter().zip(&slots).enumerate() {
+        let resp = ui.interact(*r, ui.scope_id().with((id, "strip", i)), Sense::click());
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open == Some(i), tab.name));
+        let p = ui.painter();
+        if open == Some(i) {
+            p.rect_filled(*r, size::GAP_S, theme::SELECTED);
+            let edge =
+                Rect::from_min_max(pos2(r.left(), r.top() + size::GAP_S), pos2(r.left() + size::SELECTED_EDGE, r.bottom() - size::GAP_S));
+            p.rect_filled(edge, 0.0, theme::ACCENT);
+        } else if resp.hovered() {
+            p.rect_filled(*r, size::GAP_S, theme::HOVER);
+        }
+        theme::glyph(p, tab.glyph, r.center(), tab.colour);
+        if resp.has_focus() {
+            p.rect_stroke(*r, size::GAP_S, Stroke::new(size::SPLIT, theme::TEXT_SECONDARY), StrokeKind::Inside);
+        }
+        let resp = theme::steady_tip(resp, |ui| {
+            ui.label(format!("{}: open as a card, pin it to keep it open", tab.name));
+        });
+        if resp.clicked() {
+            clicked = Some(i);
+        }
+    }
+    let spacing = std::mem::take(&mut ui.spacing_mut().item_spacing);
+    ui.advance_cursor_after_rect(strip);
+    ui.spacing_mut().item_spacing = spacing;
+    (clicked, slots)
+}
+
+/// Where a card opened from `anchor` goes: beside the strip, toward the work area, inside `screen`.
+pub fn card_rect(anchor: Rect, strip_on_left: bool, screen: Rect) -> Rect {
+    let w = size::CARD_W.min(screen.width());
+    let h = size::CARD_H.min(screen.height());
+    let x = if strip_on_left { anchor.right() + size::GAP_S } else { anchor.left() - size::GAP_S - w };
+    let x = x.clamp(screen.left(), (screen.right() - w).max(screen.left()));
+    let y = anchor.top().clamp(screen.top(), (screen.bottom() - h).max(screen.top()));
+    Rect::from_min_size(pos2(x, y), vec2(w, h))
+}
+
+/// Which card an icon strip has open, and whether it is pinned.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct CardState {
+    pub open: Option<usize>,
+    pub pinned: bool,
+}
+
+impl CardState {
+    /// A click on strip button `i`: opens its card, or closes it when it is the one open.
+    pub fn toggle(&mut self, i: usize) {
+        if self.open == Some(i) {
+            *self = Self::default();
+        } else {
+            self.open = Some(i);
+        }
+    }
+}
+
+fn card_id(id: &str) -> egui::Id {
+    egui::Id::unique(("dock_card", id))
+}
+
+pub fn card_state(ctx: &egui::Context, id: &str) -> CardState {
+    ctx.data(|d| d.get_temp(card_id(id))).unwrap_or_default()
+}
+
+pub fn set_card_state(ctx: &egui::Context, id: &str, state: CardState) {
+    ctx.data_mut(|d| d.insert_temp(card_id(id), state));
+}
+
+/// A panel floating as a card at `rect` above the work area, framed like a docked panel with a pin. An unpinned card
+/// closes on Esc or a click outside it and `keep` (its strip); the answer says whether it is still open.
+pub fn card(
+    ctx: &egui::Context,
+    id: &str,
+    rect: Rect,
+    keep: Rect,
+    tab: PanelTab,
+    pinned: &mut bool,
+    body: impl FnOnce(&mut egui::Ui),
+) -> bool {
+    let tabs = [tab];
+    let spec = PanelSpec { id, tabs: &tabs, active: 0, menu: false, fold: true, control_rows: 0, footer: false };
+    let frame = egui::Frame::new().fill(theme::DOCK).shadow(theme::card().shadow).corner_radius(size::GAP_S);
+    let area = egui::Area::new(card_id(id).with("area")).order(egui::Order::Foreground).fixed_pos(rect.min).show(ctx, |ui| {
+        frame.show(ui, |ui| {
+            ui.set_min_size(rect.size());
+            ui.set_max_size(rect.size());
+            show(ui, &spec, Parts { pin: Some(pinned), ..Default::default() }, body);
+        });
+    });
+    if *pinned {
+        return true;
+    }
+    let esc = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+    let away = ctx.input(|i| {
+        i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !area.response.rect.contains(p) && !keep.contains(p))
+    });
+    !(esc || away)
 }
 
 #[cfg(test)]
