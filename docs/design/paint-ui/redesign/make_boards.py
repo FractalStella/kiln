@@ -144,8 +144,9 @@ def page(title, w, h, body, local=False):
     return html
 
 # ---------- shared pieces ----------
-def shell_bar(w):
-    mods = [('Paint', C['g2'], True), ('Ref', C['g6'], False), ('Model', C['g7'], False), ('Forge', C['ember'], False)]
+def shell_bar(w, active='Paint', open_mods=None):
+    open_mods = open_mods or [('Paint', C['g2']), ('Ref', C['g6']), ('Model', C['g7']), ('Forge', C['ember'])]
+    mods = [(n, c, n == active) for n, c in open_mods]
     tabs = ''.join(f'<button class="tab" style="height:34px;{"color:%s" % C["t1"] if on else ""}">{ic("dot", col, 10, 6)}{n}</button>' for n, col, on in mods)
     search = '' if w < 1200 else f'<div class="pill" style="width:220px;height:24px">{ic("search", C["t3"], 13)}<span class="mut">Search Kiln</span><span style="flex:1"></span><span class="sm mut">Ctrl K</span></div>'
     return (f'<div class="row" style="height:34px;padding:0 6px 0 12px;background:{C["gap"]};border-bottom:1px solid {C["line"]};gap:4px">'
