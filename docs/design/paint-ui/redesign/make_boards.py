@@ -440,7 +440,7 @@ BOARDS = [('Main.dc.html', board_wide), ('Laptop.dc.html', board_laptop), ('Narr
 def _main():
     os.makedirs(OUT, exist_ok=True); os.makedirs(LOCAL, exist_ok=True)
     layout = {}; x = 0; y = 0
-    pos = {'Main.dc.html': (0, 0), 'Laptop.dc.html': (2000, 0), 'Narrow.dc.html': (2000, 900), 'System.dc.html': (0, 1220), 'Behaviour.dc.html': (0, 2400)}
+    pos = {'Main.dc.html': (0, 0), 'Laptop.dc.html': (2000, 0), 'Narrow.dc.html': (2000, 900), 'System.dc.html': (0, 1220), 'Behaviour.dc.html': (0, 2400), 'Tools.dc.html': (1720, 2400)}
     for fn, f in BOARDS:
         title, w, h, body = f()
         open(f'{OUT}/{fn}', 'w').write(page(title, w, h, body))
@@ -529,6 +529,100 @@ def board_behaviour():
     return 'How it behaves', W, H, body
 
 BOARDS.append(('Behaviour.dc.html', board_behaviour))
+
+P.update({
+ 'dither': 'M4 4h4v4H4zM12 4h4v4h-4zM8 8h4v4H8zM16 8h4v4h-4zM4 12h4v4H4zM12 12h4v4h-4zM8 16h4v4H8zM16 16h4v4h-4z',
+ 'spray': 'M9 9h6v12H9zM10 9V6h4v3M17 5h.01M20 3h.01M20 7h.01M17 9h.01M21 10h.01',
+ 'line': 'M5 19L19 5M5 19h.01M19 5h.01',
+ 'ellipse': 'M12 6c4.4 0 8 2.7 8 6s-3.6 6-8 6-8-2.7-8-6 3.6-6 8-6z',
+ 'plusb': 'M12 7v10M7 12h10', 'minusb': 'M7 12h10',
+ 'resize': 'M5 5l14 14M5 5h5M5 5v5M19 19h-5M19 19v-5',
+ 'rot': 'M5 12a7 7 0 0112-5M17 3v4h-4',
+})
+
+TOOLSET = [('Paint', 'g2', [('brush', 'Brush', 'P'), ('pencil', 'Pixel pencil', 'B'), ('eraser', 'Eraser', 'E'), ('spray', 'Spray', 'S'), ('dither', 'Dither', 'D'), ('smudge', 'Smudge', 'K'), ('blur', 'Blur', 'N')]),
+           ('Fill', 'g4', [('fill', 'Fill', 'G'), ('gradient', 'Gradient', 'J')]),
+           ('Shapes and text', 'g5', [('line', 'Line', 'L'), ('rect', 'Rectangle', 'R'), ('ellipse', 'Ellipse', 'O'), ('text', 'Text', 'U')]),
+           ('Select', 'g6', [('rect', 'Select', 'M'), ('lasso', 'Lasso', 'Q'), ('wand', 'Magic wand', 'W')]),
+           ('Move', 'g7', [('move', 'Move layer', 'V'), ('transform', 'Free transform', 'Ctrl T')]),
+           ('Pick', 'g8', [('pick', 'Picker', 'I')]),
+           ('View', 't2', [('hand', 'Pan', 'Space'), ('zoom', 'Zoom', 'Ctrl Space')])]
+
+def cursor(glyph=None, col='#fff', ring=None, badge=None, cross=True):
+    # A Kiln cursor: a precise hotspot (small cross) with the tool's glyph beside it, white with a dark halo.
+    halo = 'filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000)'
+    out = f'<span style="position:relative;display:inline-block;width:56px;height:56px">'
+    if ring:
+        out += f'<span style="position:absolute;left:{28 - ring}px;top:{28 - ring}px;width:{ring * 2}px;height:{ring * 2}px;border-radius:50%;border:1px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.7),inset 0 0 0 1px rgba(0,0,0,.7)"></span>'
+    if cross:
+        out += (f'<svg width="56" height="56" style="position:absolute;left:0;top:0;{halo}" aria-hidden="true"><path d="M28 21v5M28 30v5M21 28h5M30 28h5" stroke="#fff" stroke-width="1.4"/></svg>')
+    if glyph:
+        out += f'<span style="position:absolute;left:33px;top:33px;{halo}">{ic(glyph, col, 15, 1.8)}</span>'
+    if badge:
+        out += f'<span style="position:absolute;left:22px;top:34px;{halo}">{ic(badge, "#fff", 11, 2.4)}</span>'
+    return out + '</span>'
+
+def ctx_bar(glyph, name, gcol, parts):
+    badge = (f'<span class="row" style="height:26px;padding:0 10px 0 8px;border-radius:4px;background:{C["field"]};gap:6px;flex:none">{ic(glyph, C[gcol], 15)}<b style="font-weight:600">{name}</b></span>')
+    return (f'<div class="row" style="height:36px;padding:0 8px;background:{C["dock"]};border-radius:6px;gap:10px;overflow:hidden">{badge}<span class="sep"></span>{"".join(parts)}</div>')
+
+def bar(l, v, pct, wd=110):
+    return f'<div class="row" style="gap:6px;flex:none"><span class="lbl">{l}</span><div class="bar" style="width:{wd}px;flex:none"><b style="width:{pct}%"></b><span></span><span>{v}</span></div></div>'
+
+def seg(items, on=0):
+    return '<div class="row" style="gap:2px;flex:none;padding:2px;border-radius:5px;background:%s">' % C['field'] + ''.join(
+        f'<span class="row" title="{t}" style="height:22px;padding:0 6px;border-radius:4px;gap:4px;{"background:%s;color:%s" % (C["hov"], C["t1"]) if i == on else "color:%s" % C["t2"]}">{ic(g, C["t1"] if i == on else C["t3"], 13) if g else ""}{t if not g else ""}</span>' for i, (g, t) in enumerate(items)) + '</div>'
+
+def chk(label, on):
+    return f'<span class="row" style="gap:6px;flex:none"><span style="width:14px;height:14px;border-radius:3px;{"background:%s" % C["fill"] if on else "box-shadow:inset 0 0 0 1px %s" % C["t3"]};display:inline-flex;align-items:center;justify-content:center">{ic("chevr", "#fff", 10, 3) if False else ("<svg width=10 height=10 viewBox=\'0 0 24 24\' fill=none stroke=#fff stroke-width=4><path d=\'M5 12l5 5 9-10\'/></svg>" if on else "")}</span><span class="lbl">{label}</span></span>'
+
+def board_tools():
+    W, H = 1600, 1290
+    h2 = lambda t, sub: f'<h2 style="margin:0 0 4px;font-size:17px;font-weight:600">{t}</h2><p class="mut" style="margin:0 0 14px">{sub}</p>'
+    # 1. cursors
+    curs = [('Brush', cursor(None, ring=14)), ('Small brush, under 4 px', cursor('brush', '#fff')), ('Pixel pencil', cursor(None, ring=0) .replace('', '') if False else f'<span style="position:relative;display:inline-block;width:56px;height:56px"><span style="position:absolute;left:24px;top:24px;width:8px;height:8px;box-shadow:0 0 0 1px #fff,0 0 0 2px #000"></span></span>'),
+            ('Eraser', cursor(None, ring=12).replace('border:1px solid #fff', 'border:1px dashed #fff')), ('Fill', cursor('fill')), ('Gradient', cursor('gradient')),
+            ('Line, shapes', cursor('line')), ('Text', cursor('text', cross=False).replace('left:33px;top:33px', 'left:20px;top:20px')), ('Select', cursor('rect')),
+            ('Add to selection  Shift', cursor('rect', badge='plusb')), ('Take away  Alt', cursor('lasso', badge='minusb')), ('Magic wand', cursor('wand')),
+            ('Move', cursor('move', cross=False).replace('left:33px;top:33px', 'left:20px;top:20px')), ('Picker  Alt', cursor('pick')), ('Smudge, blur', cursor(None, ring=16).replace('border:1px solid #fff', 'border:1px solid #fff;background:rgba(255,255,255,.06)')),
+            ('Pan  Space', cursor('hand', cross=False).replace('left:33px;top:33px', 'left:20px;top:20px')), ('Over a corner handle', cursor('resize', cross=False).replace('left:33px;top:33px', 'left:20px;top:20px')), ('Outside: rotate', cursor('rot', cross=False).replace('left:33px;top:33px', 'left:20px;top:20px'))]
+    cgrid = ''.join(f'<div style="display:flex;flex-direction:column;align-items:center;gap:6px"><div style="width:96px;height:96px;border-radius:6px;background:url({BLOB}) {30 + i * 7}% 70%/900px;display:flex;align-items:center;justify-content:center"><span style="transform:scale(1.5);display:inline-flex">{c}</span></div><span class="sm lbl" style="text-align:center;max-width:90px">{n}</span></div>' for i, (n, c) in enumerate(curs))
+    cur_block = (f'<div>{h2("Every tool has its own cursor", "Kiln draws them itself (the system has no bucket or picker). A cross marks the exact pixel; the tool glyph sits off the hotspot so it never hides what you hit. White with a dark halo reads on any picture. Shown here at 1.5x.")}'
+                 f'<div style="display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:14px 8px">{cgrid}</div></div>')
+    # 2. context bars
+    bars = [
+        ctx_bar('brush', 'Brush', 'g2', [f'<button class="pill" style="height:24px">{stroke_svg("pencil", 40, 14)}Soft pencil{ic("chev", C["t3"], 12)}</button>', bar('Size', '24 px', 34), bar('Opacity', '80 %', 80), bar('Flow', '100 %', 100), bar('Smoothing', '30 %', 30), ibtn('pressure', 'Pressure changes size', C['g2'], True), ibtn('mirror', 'Mirror', C['g2']), ibtn('alock', 'Lock transparent pixels', C['g2'])]),
+        ctx_bar('fill', 'Fill', 'g4', [bar('Tolerance', '12', 12), seg([(None, 'This layer'), (None, 'All layers')]), chk('Touching only', True), chk('Soft edge', False), bar('Grow', '1 px', 10, 80), ibtn('alock', 'Lock transparent pixels', C['g4'])]),
+        ctx_bar('gradient', 'Gradient', 'g4', [f'<span class="row" style="width:120px;height:20px;border-radius:4px;background:linear-gradient(90deg,#d9622b,#e8dccd);flex:none"></span>', seg([('line', 'Linear'), ('ellipse', 'Radial'), ('rot', 'Angle')]), seg([(None, 'Colours'), (None, 'To clear')]), chk('Dither', True), bar('Opacity', '100 %', 100)]),
+        ctx_bar('rect', 'Rectangle', 'g5', [seg([(None, 'Outline'), (None, 'Filled'), (None, 'Both')], 1), bar('Line', '3 px', 15, 80), bar('Corners', '8 px', 20, 80), chk('From centre  Alt', False), chk('Square  Shift', False), f'<span class="pill">W 320  H 180 px</span>']),
+        ctx_bar('lasso', 'Lasso', 'g6', [seg([('rect', 'New'), ('plusb', 'Add  Shift'), ('minusb', 'Take away  Alt'), ('mask', 'Overlap')]), bar('Feather', '0 px', 0, 80), chk('Smooth edge', True), seg([('lasso', 'Freehand'), ('line', 'Polygon')]), '<span style="flex:1"></span>', f'<span class="pill">Select all  Ctrl A</span>']),
+        ctx_bar('text', 'Text', 'g5', [f'<button class="pill" style="height:24px;width:130px;justify-content:space-between">Inter{ic("chev", C["t3"], 12)}</button>', bar('Size', '48 px', 30, 90), seg([(None, 'B'), (None, 'I')], -1), seg([(None, 'Left'), (None, 'Centre'), (None, 'Right')]), bar('Line', '1.2', 40, 70), chk('Pixel font, no blur', False)]),
+        ctx_bar('transform', 'Free transform', 'g7', [f'<span class="pill">X 412  Y 198</span>', f'<span class="pill">W 100 %  H 100 %</span>', f'<span class="pill">{ic("rot", C["t3"], 12)}0°</span>', seg([(None, 'Smooth'), (None, 'Pixel')], 1), chk('Keep ratio', True), '<span style="flex:1"></span>', f'<span class="row" style="height:26px;padding:0 10px;border-radius:4px;background:{C["ctl"]};gap:6px">Cancel{keycap("Esc")}</span>', f'<span class="row" style="height:26px;padding:0 10px;border-radius:4px;background:#4a3a30;font-weight:600;gap:6px">Apply{keycap("Enter")}</span>']),
+    ]
+    bar_block = f'<div>{h2("The tool bar changes with the tool", "Same place, same height, same order: the tool, then its main values, then its switches. Only what this tool uses; the rest of its settings open from the tool bar menu.")}<div style="display:flex;flex-direction:column;gap:8px">{"".join(bars)}</div></div>'
+    # 3. flyout + behaviour rules
+    fly = (f'<div style="position:relative;width:300px;height:230px;flex:none">'
+           f'<div style="position:absolute;left:0;top:0;width:40px;background:{C["dock"]};border-radius:6px;display:flex;flex-direction:column;align-items:center;padding:6px 0;gap:2px">'
+           + ''.join(f'<button class="ib" style="position:relative;width:32px;height:32px;{"background:%s" % C["esoft"] if n == "brush" else ""}">{ic(n, C["ember"] if n == "brush" else C[c], 18)}<span style="position:absolute;right:3px;bottom:3px;border-left:4px solid transparent;border-bottom:4px solid {C["t3"]}"></span></button>' for n, c in [('move', 'g7'), ('rect', 'g6'), ('brush', 'g2'), ('fill', 'g4'), ('line', 'g5'), ('pick', 'g8')])
+           + '</div>'
+           f'<div style="position:absolute;left:48px;top:72px;width:220px;border-radius:8px;background:#2a2320;box-shadow:0 14px 36px rgba(0,0,0,.55);padding:6px">'
+           + ''.join(f'<div class="row" style="height:28px;padding:0 8px;border-radius:4px;gap:10px;{"background:%s" % C["sel"] if i == 0 else ""}">{ic(g, C["g2"], 15)}<span style="flex:1">{n}</span>{keycap(k)}</div>' for i, (g, n, k) in enumerate(TOOLSET[0][2]))
+           + '</div></div>')
+    rules = [('Hold a key for a moment, let go to go back', 'Hold I to pick, Space to pan, Ctrl Space to zoom, E to erase; the cursor shows the borrowed tool; release returns to the brush with its settings.'),
+             ('Each tool keeps its own settings', 'Eraser size is not brush size. Switching never changes another tool.'),
+             ('See it before it happens', 'Line, shapes and gradients draw a live outline with handles and a size readout. Enter or a click applies, Esc drops it.'),
+             ('Esc always backs out one step', 'It cancels the stroke, shape, transform or selection in progress, never more.'),
+             ('Group flyout', 'Press and hold, or right-click, a tool button to see its group with keys. The column shows the last tool used in each group.'),
+             ('The switch is visible', 'On a key press the new tool name shows for 1 s beside the cursor, then fades. The tool bar swaps in place without moving the canvas.')]
+    rl = ''.join(f'<div style="display:flex;gap:10px"><span style="width:6px;height:6px;border-radius:3px;background:{C["ember"]};margin-top:6px;flex:none"></span><div><b style="font-weight:600">{t}</b><p class="lbl" style="margin:2px 0 0">{d}</p></div></div>' for t, d in rules)
+    beh = (f'<div>{h2("How tools behave", "Fast for experts, discoverable for everyone, and nothing surprising.")}'
+           f'<div class="row" style="gap:28px;align-items:flex-start">{fly}<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 28px;flex:1">{rl}</div></div></div>')
+    body = (f'<div class="k" style="width:{W}px;height:{H}px;background:{C["back"]};padding:40px;box-sizing:border-box;display:flex;flex-direction:column;gap:34px">'
+            f'<h1 style="margin:0;font-size:28px;font-weight:600">Tools: a cursor, a tool bar and a behaviour for each</h1>'
+            + cur_block + bar_block + beh + '</div>')
+    return 'Tools', W, H, body
+
+BOARDS.append(('Tools.dc.html', board_tools))
 
 if __name__ == '__main__':
     _main()
