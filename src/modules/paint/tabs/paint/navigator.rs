@@ -4,10 +4,10 @@
 use super::*;
 
 /// The Navigator's picture is at most this many points across or tall.
-const NAV_MAX: f32 = 220.0;
+const NAV_MAX: f32 = 120.0;
 /// The picture's size in pixels, the most it is shrunk to for the Navigator.
 const NAV_PIXELS: usize = 440;
-const CARD_W: f32 = 272.0;
+const CARD_W: f32 = 196.0;
 
 impl Paint {
     pub(super) fn navigator_card(&mut self, ctx: &egui::Context, cx: &TabCtx, doc: &Option<Doc>) {
@@ -32,10 +32,10 @@ impl Paint {
                         ui.label(
                             egui::RichText::new("Navigator")
                                 .font(egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()))
-                                .color(crate::theme::TEXT),
+                                .color(crate::theme::TEXT_SECONDARY),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if crate::theme::quiet_button(ui, "Close", "Hide this card").clicked() {
+                            if crate::theme::icon_btn(ui, "close", "Hide the Navigator").clicked() {
                                 self.navigator = false;
                             }
                         });
@@ -81,32 +81,25 @@ impl Paint {
                         }
                     }
                     resp.on_hover_text("Drag to move the view over the picture").on_hover_cursor(egui::CursorIcon::Grab);
-                    let mut pct = self.zoom * 100.0;
-                    let before = pct;
-                    ui.add(
-                        crate::theme::BarSlider::new(&mut pct, 2.0..=1200.0, "Zoom")
-                            .icon("fit", crate::theme::GROUP_4)
-                            .suffix(" %")
-                            .logarithmic(),
-                    )
-                    .on_hover_text("Zoom the picture about the middle of the canvas");
-                    if pct != before {
-                        let factor = (pct / 100.0) / self.zoom;
-                        self.zoom_at(r.center(), factor);
-                    }
                     ui.horizontal(|ui| {
-                        let half = ((ui.available_width() - ui.spacing().item_spacing.x) / 2.0).floor();
-                        if crate::theme::btn_icon_wide(ui, "fit", crate::theme::GROUP_4, "Fit", half)
-                            .on_hover_text("Fit the whole picture on the canvas")
-                            .clicked()
-                        {
+                        if crate::theme::icon_btn(ui, "fit", "Fit the whole picture on the canvas").clicked() {
                             self.fit(d);
                         }
-                        if crate::theme::btn_icon_wide(ui, "mirror", crate::theme::GROUP_5, "Flip view", half)
-                            .on_hover_text("Mirror the view (F)")
-                            .clicked()
-                        {
+                        if crate::theme::icon_btn(ui, "mirror", "Mirror the view (F)").clicked() {
                             self.flip_view = !self.flip_view;
+                        }
+                        let mut pct = self.zoom * 100.0;
+                        let before = pct;
+                        ui.add(
+                            crate::theme::BarSlider::new(&mut pct, 2.0..=1200.0, "Zoom")
+                                .icon("fit", crate::theme::GROUP_4)
+                                .suffix(" %")
+                                .logarithmic(),
+                        )
+                        .on_hover_text("Zoom the picture about the middle of the canvas");
+                        if pct != before {
+                            let factor = (pct / 100.0) / self.zoom;
+                            self.zoom_at(r.center(), factor);
                         }
                     });
                 });

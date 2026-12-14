@@ -22,10 +22,10 @@ impl Paint {
                         ui.label(
                             egui::RichText::new(title)
                                 .font(egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()))
-                                .color(crate::theme::TEXT),
+                                .color(crate::theme::TEXT_SECONDARY),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if crate::theme::quiet_button(ui, "Close", "Hide this card").clicked() {
+                            if crate::theme::icon_btn(ui, "close", "Hide the Adjust card").clicked() {
                                 self.dock = 0;
                             }
                         });
