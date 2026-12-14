@@ -2,6 +2,7 @@
 //! `PanelSpec`; the dock host draws its frame: a header with tabs, menu and fold, optional control rows, the body that
 //! fills the rest, and an optional footer. No panel builds its own header, sizes or menu.
 pub mod adaptive;
+pub mod flyout;
 pub mod workspace;
 
 use crate::theme::{self, size};

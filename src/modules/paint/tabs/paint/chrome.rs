@@ -10,13 +10,15 @@ const GALLERY_MAX_H: f32 = 560.0;
 
 /// Room the colour squares and the swap button need under the tools.
 const COLOUR_BLOCK_H: f32 = 96.0;
-/// The tools in the column, grouped: painting, pixel art, fills, shapes, selecting. A thin line separates groups.
-const TOOL_GROUPS: [&[Tool]; 5] = [
-    &[Tool::Brush, Tool::Eraser, Tool::Smudge, Tool::Blur, Tool::Spray],
-    &[Tool::Pencil, Tool::Dither],
-    &[Tool::Fill, Tool::Gradient, Tool::Pick],
-    &[Tool::Line, Tool::Rect, Tool::Ellipse, Tool::Text],
-    &[Tool::Select, Tool::Lasso, Tool::Wand, Tool::Move],
+const TOOL_COLUMN_ID: &str = "paint_tools";
+/// The tool column's groups (QA-0185): move and select, paint, fill, shapes, text, picker; each in its group colour.
+const TOOL_GROUPS: [(&[Tool], egui::Color32); 6] = [
+    (&[Tool::Move, Tool::Select, Tool::Lasso, Tool::Wand], crate::theme::GROUP_6),
+    (&[Tool::Brush, Tool::Pencil, Tool::Eraser, Tool::Spray, Tool::Dither, Tool::Smudge, Tool::Blur], crate::theme::GROUP_2),
+    (&[Tool::Fill, Tool::Gradient], crate::theme::GROUP_4),
+    (&[Tool::Line, Tool::Rect, Tool::Ellipse], crate::theme::GROUP_5),
+    (&[Tool::Text], crate::theme::GROUP_7),
+    (&[Tool::Pick], crate::theme::GROUP_8),
 ];
 
 impl Paint {
@@ -27,20 +29,21 @@ impl Paint {
             egui::ScrollArea::vertical().max_height((ui.available_height() - COLOUR_BLOCK_H).max(60.0)).auto_shrink([false, true]).show(
                 ui,
                 |ui| {
-                    ui.spacing_mut().item_spacing.y = 3.0;
-                    for (n, group) in TOOL_GROUPS.iter().enumerate() {
-                        if n > 0 {
-                            ui.add_space(3.0);
-                            let (r, _) = ui.allocate_exact_size(vec2(24.0, 1.0), Sense::hover());
-                            ui.painter().rect_filled(r, 0.0, crate::theme::SEPARATOR);
-                            ui.add_space(3.0);
-                        }
-                        for &t in *group {
-                            let name = TOOLS.iter().find(|x| x.0 == t).map_or("", |x| x.1);
-                            if tool_btn(ui, t, self.tool_lit(t), name, &actions::keys(actions::tool_action(t))).clicked() {
-                                self.select_tool(t);
-                                self.spring = None;
-                            }
+                    ui.spacing_mut().item_spacing.y = crate::theme::size::GAP_S;
+                    for (n, (group, colour)) in TOOL_GROUPS.iter().enumerate() {
+                        let items: Vec<crate::ui::dock::flyout::Item> = group
+                            .iter()
+                            .map(|&t| crate::ui::dock::flyout::Item {
+                                name: TOOLS.iter().find(|x| x.0 == t).map_or("", |x| x.1).to_string(),
+                                keys: actions::keys(actions::tool_action(t)),
+                                hint: hint(t).to_string(),
+                            })
+                            .collect();
+                        let lit = group.iter().position(|t| self.tool_lit(*t));
+                        let mut icon = |p: &egui::Painter, i: usize, c: Pos2, col: egui::Color32| tool_icon(p, group[i], c, col);
+                        if let Some(i) = crate::ui::dock::flyout::group(ui, TOOL_COLUMN_ID, n, *colour, &items, lit, &mut icon) {
+                            self.select_tool(group[i]);
+                            self.spring = None;
                         }
                     }
                 },
@@ -84,11 +87,12 @@ impl Paint {
     /// The Docks menu (QA-0125): one row per dock to show or hide it, and one to bring them all back.
     pub(super) fn docks_menu(&mut self, ui: &mut egui::Ui) {
         crate::theme::icon_menu(ui, "docks", "Docks: show or hide the panels around the canvas", |ui| {
-            let rows: [(&str, &str, &str, bool); 4] = [
+            let rows: [(&str, &str, &str, bool); 5] = [
                 ("gear", "Tool properties", "The settings of the tool in use", self.props_open),
                 ("paint", "Colour", "The colour wheel", self.colour_open),
                 ("brush", "Brushes", "The brush library", self.brushes_open),
-                ("layers", "Layers", "The layers of this canvas", self.layers_open),
+                ("layers", "Layers", "The layers of this canvas and its History tab", self.layers_open),
+                ("play", "Game preview", "The picture as the game shows it, and the Navigator tab", self.preview_open),
             ];
             let mut flip = None;
             for (n, (icon, name, tip, on)) in rows.iter().enumerate() {
@@ -109,14 +113,16 @@ impl Paint {
             }
             ui.separator();
             if crate::theme::btn(ui, "Show all docks").clicked() {
-                (self.props_open, self.colour_open, self.brushes_open, self.layers_open) = (true, true, true, true);
+                (self.props_open, self.colour_open, self.brushes_open, self.layers_open, self.preview_open) =
+                    (true, true, true, true, true);
                 ui.close();
             }
             match flip {
                 Some(0) => self.props_open = !self.props_open,
                 Some(1) => self.colour_open = !self.colour_open,
                 Some(2) => self.brushes_open = !self.brushes_open,
-                Some(_) => self.layers_open = !self.layers_open,
+                Some(3) => self.layers_open = !self.layers_open,
+                Some(_) => self.preview_open = !self.preview_open,
                 None => {}
             }
         });
@@ -125,13 +131,13 @@ impl Paint {
     /// (or at start) is taken over, a change made here is saved.
     pub(super) fn keep_docks(&mut self, ctx: &egui::Context) {
         let id = egui::Id::unique("paint_docks_open");
-        let stored: Option<[bool; 4]> = ctx.data_mut(|m| m.get_persisted(id));
+        let stored: Option<[bool; 5]> = ctx.data_mut(|m| m.get_persisted(id));
         if let Some(s) = stored.filter(|s| Some(*s) != self.docks_seen) {
-            (self.props_open, self.colour_open, self.brushes_open, self.layers_open) = (s[0], s[1], s[2], s[3]);
+            [self.props_open, self.colour_open, self.brushes_open, self.layers_open, self.preview_open] = s;
             self.docks_seen = Some(s);
             return;
         }
-        let now = [self.props_open, self.colour_open, self.brushes_open, self.layers_open];
+        let now = [self.props_open, self.colour_open, self.brushes_open, self.layers_open, self.preview_open];
         if Some(now) != self.docks_seen {
             ctx.data_mut(|m| m.insert_persisted(id, now));
             self.docks_seen = Some(now);

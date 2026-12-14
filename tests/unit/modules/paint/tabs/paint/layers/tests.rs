@@ -440,3 +440,23 @@ fn a_reference_layer_is_the_picture_fill_and_the_wand_search_when_it_is_not_the_
     s.active = 0;
     assert!(s.reference_px(&b).is_none());
 }
+
+#[test]
+fn history_names_each_step_and_lists_undone_ones_apart() {
+    let mut s = Stack::default();
+    let mut b = live();
+    s.track(true);
+    s.add(&mut b, None, Some("Sky".into()));
+    s.track(true);
+    s.list[s.active].opacity = 0.5;
+    s.track(true);
+    let (done, undone) = s.steps();
+    assert_eq!(done.len(), 2);
+    assert_eq!(done[0], ("plus", "New layer: Sky".to_string()));
+    assert_eq!(done[1], ("layers", "Opacity of Sky".to_string()));
+    assert!(undone.is_empty());
+    assert!(s.undo(&mut b));
+    let (done, undone) = s.steps();
+    assert_eq!(done.len(), 1);
+    assert_eq!(undone, vec![("layers", "Opacity of Sky".to_string())]);
+}
