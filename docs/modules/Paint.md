@@ -97,3 +97,6 @@ Dock drag (gap item 34): each dock's bar has a move handle (`paint.rs`, `dock_dr
 
 ## Dock header menu (QA-0210)
 - Each dock's bar (up, down, side, move, and the dock menu) sits 24 px inside the content's right edge (`paint.rs` DOCK_MOVER_OFFSET), clear of the scrollbars.
+
+## Adaptive docks and workspaces (redesign step 4, 2026-12-14)
+Paint's docks run on the shared adaptive host (`crate::ui::dock::adaptive`, `paint/docks.rs`): Wide (1600 px and up) keeps today's docks; Laptop (1200 to 1600) stacks the right side's docks as tabs of one dock and closes the left side to an icon strip; Narrow shows icon strips whose buttons open a panel as a floating card with a pin. The work area keeps at least 60% of the width (the left dock closes first). Tab with nothing focused hides the tool column and every dock. The module bar has a workspace switcher (QA-0202): Painting, Pixel art, Compact, the user's own (Save as), Reset, Delete, and a forced layout (Follow the window, Wide, Laptop, Narrow). A workspace keeps each dock's side, order, shown state and fold, not its size.

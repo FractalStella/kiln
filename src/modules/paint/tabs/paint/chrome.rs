@@ -319,6 +319,10 @@ impl Paint {
                 self.import_menu(ui);
                 self.references_menu(ui);
                 self.docks_menu(ui);
+                let now = self.layout_now(ui.ctx());
+                if let Some(l) = crate::ui::dock::workspace::switcher(ui, docks::MODULE, &docks::presets(), &now) {
+                    self.apply_layout(ui.ctx(), &l);
+                }
                 crate::forge_ui::toggle(ui, &mut self.opts.grid, "Grid", &format!("{}, from 2x zoom", actions::tip(&actions::GRID)));
                 if crate::forge_ui::toggle(ui, &mut self.opts.tile, "Tile 3×3", &actions::tip(&actions::TILE)) {
                     self.fit_pending = true;

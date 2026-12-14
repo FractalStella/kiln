@@ -28,6 +28,7 @@ mod chrome;
 mod colour_panel;
 mod copy_out;
 mod dialogs;
+mod docks;
 mod edit_menu;
 mod fill;
 mod float;
@@ -1651,6 +1652,8 @@ impl Tab for Paint {
         if let Some(p) = crate::ui::files::take(references::PICK_KEY) {
             self.add_reference(&p);
         }
+        let width = ui.available_rect_before_wrap().width();
+        let hidden = crate::ui::dock::adaptive::tab_hides(&ctx);
         // Docked panels touch each other and the window edges, each outlined (docs/design.md, QA-0007).
         egui::Panel::top("paint_top").frame(crate::theme::dock_bar()).show(ui, |ui| self.top_bar(ui, cx, &mut doc));
         // One canvas needs no strip: it shows from the second open canvas on, so the work keeps the room.
@@ -1658,17 +1661,21 @@ impl Tab for Paint {
             egui::Panel::top("paint_tabs").frame(crate::theme::dock_bar()).show(ui, |ui| self.tab_strip(ui, cx));
         }
         egui::Panel::bottom("paint_status").frame(crate::theme::dock_bar()).show(ui, |ui| self.palette_bar(ui, cx, doc.as_ref()));
-        egui::Panel::left("paint_tools")
-            .exact_size(TOOL_COLUMN_W)
-            .resizable(false)
-            .frame(crate::theme::dock())
-            .show(ui, |ui| self.tool_column(ui));
+        if !hidden {
+            egui::Panel::left("paint_tools")
+                .exact_size(TOOL_COLUMN_W)
+                .resizable(false)
+                .frame(crate::theme::dock())
+                .show(ui, |ui| self.tool_column(ui));
+        }
         // Colour, Brushes and Layers are separate docks, each shown or hidden on its own (QA review F4). They share a
         // column and touch from top to bottom; the last one open takes the rest of the height. Their order and side
         // are moved with the buttons on each dock (QA-0044) and kept between runs.
-        let lay_id = egui::Id::unique("paint_dock_layout");
+        let lay_id = docks::lay_id();
         self.keep_docks(&ctx);
-        let mut lay: ([usize; 3], [bool; 3]) = ctx.data_mut(|m| *m.get_persisted_mut_or(lay_id, ([0, 1, 2], [false; 3])));
+        let plan = self.dock_plan(ui, width, doc.is_some(), hidden);
+        let docked = |s: crate::ui::dock::adaptive::Side| matches!(s, crate::ui::dock::adaptive::Side::Dock { tabbed: false, .. });
+        let mut lay = docks::read_lay(&ctx);
         let open = [self.colour_open, self.brushes_open, self.layers_open];
         let mut moved = None;
         let mut hidden = None;
@@ -1678,6 +1685,9 @@ impl Tab for Paint {
         let mut dropped = None;
         let centre = ctx.content_rect().center().x;
         for left in [false, true] {
+            if !docked(if left { plan.left } else { plan.right }) {
+                continue;
+            }
             let shown: Vec<usize> = lay.0.iter().copied().filter(|k| open[*k] && lay.1[*k] == left).collect();
             let Some(d) = doc.as_mut().filter(|_| !shown.is_empty()) else { continue };
             let side = if left { egui::Panel::left("paint_docks_left") } else { egui::Panel::right("paint_layers") };
@@ -1812,7 +1822,8 @@ impl Tab for Paint {
             ctx.data_mut(|m| m.insert_persisted(lay_id, lay));
         }
         // Added after the layers dock so it sits between that dock and the canvas.
-        if self.props_open && doc.is_some() {
+        self.adaptive_docks(ui, &plan, &mut doc);
+        if self.props_open && doc.is_some() && docked(plan.right) {
             egui::Panel::right("paint_tool_props")
                 .default_size(DOCK_W)
                 .size_range(DOCK_MIN_W..=DOCK_MAX_W)
