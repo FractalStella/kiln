@@ -499,8 +499,26 @@ pub fn is_panel(id: &str) -> bool {
 // Modules kept in the code but hidden from users until they are reworked or merged into a visible one.
 // The one list: take an id out of it to show the module again.
 pub const HIDDEN: &[&str] = &[
-    "texture", "audio", "assets", "scribe", "present", "cut", "pixel", "mind", "particles", "tiles", "photo", "vector", "playtest", "jams", "code",
-    "ui", "translate", "scenes", "database", "foley",
+    "texture",
+    "audio",
+    "assets",
+    "scribe",
+    "present",
+    "cut",
+    "pixel",
+    "mind",
+    "particles",
+    "tiles",
+    "photo",
+    "vector",
+    "playtest",
+    "jams",
+    "code",
+    "ui",
+    "translate",
+    "scenes",
+    "database",
+    "foley",
 ];
 pub fn hidden(id: &str) -> bool {
     HIDDEN.contains(&base_id(id))
