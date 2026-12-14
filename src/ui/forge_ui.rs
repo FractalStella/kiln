@@ -586,48 +586,6 @@ pub fn empty(ui: &mut egui::Ui, icon_id: &str, title: &str, body: &str) {
     ui.add_space(4.0);
 }
 
-/// A pill that toggles a filter on and off, lit in its tone when on. Returns true when clicked.
-
-/// One of several exclusive pills (a tab strip that wraps). Lit with an ember edge when selected.
-pub fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, tip_body: &str) -> Response {
-    let g = ui.painter().layout_no_wrap(
-        text.to_string(),
-        FontId::new(crate::theme::text::BODY, theme::medium()),
-        if selected { TEXT } else { TEXT_SECONDARY },
-    );
-    let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 22.0, 26.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, text));
-    let p = ui.painter();
-    p.rect_filled(
-        r,
-        13.0,
-        if selected {
-            a(ACCENT, 46)
-        } else if resp.hovered() {
-            SURFACE_RAISED
-        } else {
-            SURFACE
-        },
-    );
-    p.rect_stroke(
-        r,
-        13.0,
-        Stroke::new(
-            1.0,
-            if selected {
-                a(ACCENT, 190)
-            } else if resp.hovered() {
-                a(ACCENT, 90)
-            } else {
-                crate::theme::a(crate::theme::TEXT, 16)
-            },
-        ),
-        StrokeKind::Inside,
-    );
-    p.galley(pos2(r.left() + 11.0, r.center().y - g.size().y * 0.5), g, TEXT);
-    if tip_body.is_empty() { resp } else { tip(resp, text, tip_body) }
-}
-
 /// A tab chip with a coloured icon in front of its label.
 pub fn tab_chip_icon(ui: &mut egui::Ui, selected: bool, glyph_id: &str, tint: Color32, text: &str, tip_body: &str) -> Response {
     let g = ui.painter().layout_no_wrap(
@@ -698,25 +656,6 @@ pub fn group<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
         Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 16)),
     );
     r.inner
-}
-
-/// A recessed box for code and commands, the same one the Reference uses.
-pub fn code_box(ui: &mut egui::Ui, text: &str) {
-    let r = egui::Frame::NONE
-        .fill(BACKGROUND)
-        .corner_radius(8)
-        .stroke(Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 160)))
-        .inner_margin(egui::Margin::symmetric(12, 8))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.add(egui::Label::new(RichText::new(text).monospace().size(crate::theme::text::BODY).color(TEXT)).wrap());
-        });
-    let rect = r.response.rect;
-    ui.painter().line_segment(
-        [rect.left_bottom() + vec2(8.0, -0.5), rect.right_bottom() + vec2(-8.0, -0.5)],
-        Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)),
-    );
-    ui.add_space(4.0);
 }
 
 /// A switch in place of a checkbox. Returns true when it changed.

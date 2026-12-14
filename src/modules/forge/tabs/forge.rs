@@ -195,7 +195,6 @@ use pump::*;
 mod actions;
 #[allow(unused_imports)]
 use actions::*;
-mod panels_git {}
 #[path = "forge/assets/add_part.rs"]
 mod add_part;
 #[path = "forge/assets/assets.rs"]
