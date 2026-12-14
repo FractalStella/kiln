@@ -65,6 +65,42 @@ pub(super) struct Change {
     to: u32,
 }
 
+impl Change {
+    fn label(&self) -> (&'static str, String) {
+        let name = |m: &[Meta]| m.first().map_or(String::new(), |m| m.name.clone());
+        let gone: Vec<Meta> = self.before.iter().filter(|b| !self.after.iter().any(|a| a.uid == b.uid)).cloned().collect();
+        let new: Vec<Meta> = self.after.iter().filter(|a| !self.before.iter().any(|b| b.uid == a.uid)).cloned().collect();
+        if !new.is_empty() {
+            return ("plus", format!("New {}: {}", if new[0].folder { "folder" } else { "layer" }, name(&new)));
+        }
+        if !gone.is_empty() {
+            return ("delete", format!("Delete {}", name(&gone)));
+        }
+        let changed = self.after.iter().find(|a| self.before.iter().find(|b| b.uid == a.uid).is_some_and(|b| b != *a));
+        let Some(a) = changed else {
+            return ("move", "Move layer".to_string());
+        };
+        let Some(b) = self.before.iter().find(|b| b.uid == a.uid) else {
+            return ("layers", "Change layer".to_string());
+        };
+        if a.name != b.name {
+            ("text", format!("Rename to {}", a.name))
+        } else if a.shown != b.shown {
+            ("eye", format!("{} {}", if a.shown { "Show" } else { "Hide" }, a.name))
+        } else if a.opacity != b.opacity {
+            ("layers", format!("Opacity of {}", a.name))
+        } else if a.mode != b.mode {
+            ("blend", format!("Blend mode of {}", a.name))
+        } else if (a.keep_alpha, a.lock_pixels, a.lock_pos) != (b.keep_alpha, b.lock_pixels, b.lock_pos) {
+            ("lock", format!("Lock on {}", a.name))
+        } else if a.parent != b.parent {
+            ("folder", format!("Move {}", a.name))
+        } else {
+            ("layers", format!("Change {}", a.name))
+        }
+    }
+}
+
 /// One entry of the undo order: a stroke on a layer, or a change of the layer list.
 pub(super) enum Step {
     Paint(u32),
@@ -72,6 +108,16 @@ pub(super) enum Step {
 }
 
 impl Step {
+    /// The History panel's icon and words for this step; `list` names the layer a stroke was on.
+    pub(super) fn label(&self, list: &[Layer]) -> (&'static str, String) {
+        match self {
+            Step::Paint(uid) => match list.iter().find(|l| l.uid == *uid) {
+                Some(l) => ("brush", format!("Paint on {}", l.name)),
+                None => ("brush", "Paint".to_string()),
+            },
+            Step::Layers(c) => c.label(),
+        }
+    }
     fn uses(&self, uid: u32) -> bool {
         match self {
             Step::Paint(_) => false,

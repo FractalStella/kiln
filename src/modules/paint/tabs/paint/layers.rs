@@ -621,6 +621,12 @@ impl Stack {
             }
         }
     }
+    /// The History panel's rows: the steps done, oldest first, and the steps undone, next redo first.
+    pub fn steps(&self) -> (Vec<(&'static str, String)>, Vec<(&'static str, String)>) {
+        let done = self.history.iter().map(|s| s.label(&self.list)).collect();
+        let undone = self.undone.iter().rev().map(|s| s.label(&self.list)).collect();
+        (done, undone)
+    }
     pub fn undo(&mut self, live: &mut PixBuf) -> bool {
         self.step(live, true)
     }

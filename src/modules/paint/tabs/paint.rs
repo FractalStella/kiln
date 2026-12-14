@@ -34,6 +34,7 @@ mod fill;
 mod float;
 pub mod gradient;
 mod harness;
+mod history_panel;
 mod import_menu;
 mod input;
 pub mod lasso;
@@ -43,6 +44,7 @@ mod navigator;
 pub(crate) mod new_texture;
 mod ops;
 mod pressure_panel;
+mod preview;
 mod references;
 mod sel_bar;
 mod side_panels;
@@ -399,10 +401,13 @@ pub struct Paint {
     colour_open: bool,
     brushes_open: bool,
     layers_open: bool,
+    /// The Game preview dock, with the Navigator as its second tab.
+    preview_open: bool,
+    game: preview::GamePreview,
     /// The Tool properties dock (QA-0027).
     props_open: bool,
     /// The docks' shown / hidden choice this tab last read or saved, to tell its own changes from another tab's (QA-0125).
-    docks_seen: Option<[bool; 4]>,
+    docks_seen: Option<[bool; 5]>,
     /// The canvas shown mirrored left to right, to check a drawing; the picture itself is not changed (QA-0055).
     flip_view: bool,
     /// The view turned by this angle in radians about the canvas centre (QA-0143); only the drawing on screen.
@@ -533,12 +538,20 @@ fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
 /// Dock sizes: narrower than DOCK_MIN_W or shorter than DOCK_MIN_H would cut off buttons and text, so a drag cannot
 /// go below them (QA-0154).
 const DOCK_W: f32 = 260.0;
-/// The tabs of Colour, Brushes, Layers and Tool properties, in the colours of the Docks menu's groups.
-const DOCK_TABS: [crate::ui::dock::PanelTab<'static>; 4] = [
-    crate::ui::dock::PanelTab { glyph: "paint", name: "Colour", colour: crate::theme::GROUP_2 },
-    crate::ui::dock::PanelTab { glyph: "brush", name: "Brushes", colour: crate::theme::GROUP_1 },
-    crate::ui::dock::PanelTab { glyph: "layers", name: "Layers", colour: crate::theme::GROUP_6 },
-    crate::ui::dock::PanelTab { glyph: "gear", name: "Tool properties", colour: crate::theme::GROUP_3 },
+/// The tabs of each dock (Colour, Brushes, Layers with History, Game preview with Navigator, Tool properties), in the
+/// colours of the Docks menu's groups.
+const DOCK_TABS: [&[crate::ui::dock::PanelTab<'static>]; 5] = [
+    &[crate::ui::dock::PanelTab { glyph: "paint", name: "Colour", colour: crate::theme::GROUP_2 }],
+    &[crate::ui::dock::PanelTab { glyph: "brush", name: "Brushes", colour: crate::theme::GROUP_1 }],
+    &[
+        crate::ui::dock::PanelTab { glyph: "layers", name: "Layers", colour: crate::theme::GROUP_6 },
+        crate::ui::dock::PanelTab { glyph: "undo", name: "History", colour: crate::theme::GROUP_6 },
+    ],
+    &[
+        crate::ui::dock::PanelTab { glyph: "play", name: "Game preview", colour: crate::theme::GROUP_5 },
+        crate::ui::dock::PanelTab { glyph: "patterns", name: "Navigator", colour: crate::theme::GROUP_5 },
+    ],
+    &[crate::ui::dock::PanelTab { glyph: "gear", name: "Tool properties", colour: crate::theme::GROUP_3 }],
 ];
 const DOCK_MIN_W: f32 = 256.0;
 const DOCK_MAX_W: f32 = 420.0;
@@ -552,41 +565,6 @@ const DOCK_START_H_BRUSHES: f32 = 180.0;
 /// What the cursor's tip edge was made from: the tip's name and picture size, its type and hardness.
 type TipKey = (String, u64, usize, u32);
 const TOOL_COLUMN_W: f32 = 48.0;
-fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: &str) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 28.0), Sense::click());
-    let p = ui.painter();
-    let hot = resp.hovered();
-    if selected {
-        p.rect_filled(rect, 6.0, crate::theme::a(crate::theme::ACCENT, 30));
-        p.rect_stroke(rect, 6.0, EStroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 110)), egui::StrokeKind::Inside);
-    } else if hot {
-        p.rect_filled(rect, 6.0, crate::theme::CONTROL);
-    }
-    tool_icon(
-        p,
-        t,
-        rect.center() - vec2(0.0, 0.5),
-        if selected {
-            crate::theme::ACCENT
-        } else if hot {
-            crate::theme::TEXT
-        } else {
-            crate::theme::TEXT_SECONDARY
-        },
-    );
-    crate::theme::steady_tip(resp, |ui| {
-        ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new(title)
-                    .font(egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()))
-                    .color(crate::theme::TEXT),
-            );
-            ui.label(egui::RichText::new(key).monospace().color(crate::theme::TEXT_MUTED));
-        });
-        ui.label(egui::RichText::new(hint(t)).small().color(crate::theme::TEXT_SECONDARY));
-    })
-}
-
 use crate::ui::egui_util::rgb as c32;
 fn rgba(c: [u8; 3]) -> [u8; 4] {
     [c[0], c[1], c[2], 255]
@@ -735,6 +713,8 @@ impl Paint {
             colour_open: true,
             brushes_open: true,
             layers_open: true,
+            preview_open: true,
+            game: Default::default(),
             props_open: true,
             docks_seen: None,
             flip_view: false,
@@ -1676,12 +1656,12 @@ impl Tab for Paint {
         let plan = self.dock_plan(ui, width, doc.is_some(), hidden);
         let docked = |s: crate::ui::dock::adaptive::Side| matches!(s, crate::ui::dock::adaptive::Side::Dock { tabbed: false, .. });
         let mut lay = docks::read_lay(&ctx);
-        let open = [self.colour_open, self.brushes_open, self.layers_open];
+        let open = [self.colour_open, self.brushes_open, self.layers_open, self.preview_open];
         let mut moved = None;
         let mut hidden = None;
         let rects_id = egui::Id::unique("paint_dock_rects");
-        let prev: [Option<ERect>; 3] = ctx.data(|m| m.get_temp(rects_id)).unwrap_or_default();
-        let mut rects: [Option<ERect>; 3] = [None; 3];
+        let prev: [Option<ERect>; docks::COLUMN] = ctx.data(|m| m.get_temp(rects_id)).unwrap_or_default();
+        let mut rects: [Option<ERect>; docks::COLUMN] = [None; docks::COLUMN];
         let mut dropped = None;
         let centre = ctx.content_rect().center().x;
         for left in [false, true] {
@@ -1693,13 +1673,13 @@ impl Tab for Paint {
             let side = if left { egui::Panel::left("paint_docks_left") } else { egui::Panel::right("paint_layers") };
             side.default_size(DOCK_W).size_range(DOCK_MIN_W..=DOCK_MAX_W).frame(egui::Frame::NONE).show(ui, |ui| {
                 for (n, &k) in shown.iter().enumerate() {
-                    let id = ["paint_colour_dock", "paint_brushes_dock", "paint_layers_dock"][k];
-                    let tabs = [DOCK_TABS[k]];
+                    let id = docks::FOLD_IDS[k];
+                    let tabs = DOCK_TABS[k];
                     let name = tabs[0].name;
+                    let active = crate::ui::dock::active(&ctx, id, tabs.len());
                     // The frame (crate::ui::dock) draws the header: the tab, which moves the dock when dragged, the
                     // dock's menu and its fold (QA-0215: no arrows on the header).
-                    let spec =
-                        crate::ui::dock::PanelSpec { id, tabs: &tabs, active: 0, menu: true, fold: true, control_rows: 0, footer: false };
+                    let spec = crate::ui::dock::PanelSpec { id, tabs, active, menu: true, fold: true, control_rows: 0, footer: false };
                     let folded = crate::ui::dock::folded(&ctx, id);
                     let mut body = |ui: &mut egui::Ui| {
                         let mut menu = |ui: &mut egui::Ui| {
@@ -1738,11 +1718,10 @@ impl Tab for Paint {
                             }
                         };
                         let parts = crate::ui::dock::Parts { menu: Some(&mut menu), ..Default::default() };
-                        let out = crate::ui::dock::show(ui, &spec, parts, |ui| match k {
-                            0 => self.colour_panel(ui),
-                            1 => self.brush_panel(ui),
-                            _ => self.layer_panel(ui, d),
-                        });
+                        let out = crate::ui::dock::show(ui, &spec, parts, |ui| self.dock_page(ui, cx, k, active, d));
+                        if let Some(i) = out.picked {
+                            crate::ui::dock::set_active(&ctx, id, i);
+                        }
                         rects[k] = Some(out.frame);
                         // Dragging the tab moves the dock: drop it on another dock (above or below it) or on the other half of the window.
                         let Some(tab) = out.drag else { return };
@@ -1801,7 +1780,8 @@ impl Tab for Paint {
         match hidden {
             Some(0) => self.colour_open = false,
             Some(1) => self.brushes_open = false,
-            Some(_) => self.layers_open = false,
+            Some(2) => self.layers_open = false,
+            Some(_) => self.preview_open = false,
             None => {}
         }
         ctx.data_mut(|m| m.insert_temp(rects_id, rects));
@@ -1810,7 +1790,7 @@ impl Tab for Paint {
             let mut order: Vec<usize> = lay.0.iter().copied().filter(|x| *x != k).collect();
             let at = target.and_then(|(j, after)| order.iter().position(|x| *x == j).map(|i| i + usize::from(after)));
             order.insert(at.unwrap_or(order.len()), k);
-            lay.0 = [order[0], order[1], order[2]];
+            lay.0 = std::array::from_fn(|i| order[i]);
             ctx.data_mut(|m| m.insert_persisted(lay_id, lay));
         }
         if let Some((a, b)) = moved {
@@ -1822,7 +1802,7 @@ impl Tab for Paint {
             ctx.data_mut(|m| m.insert_persisted(lay_id, lay));
         }
         // Added after the layers dock so it sits between that dock and the canvas.
-        self.adaptive_docks(ui, &plan, &mut doc);
+        self.adaptive_docks(ui, cx, &plan, &mut doc);
         if self.props_open && doc.is_some() && docked(plan.right) {
             egui::Panel::right("paint_tool_props")
                 .default_size(DOCK_W)
@@ -1837,10 +1817,9 @@ impl Tab for Paint {
                             ui.close();
                         }
                     };
-                    let tabs = [DOCK_TABS[3]];
                     let spec = crate::ui::dock::PanelSpec {
                         id: "paint_tool_props",
-                        tabs: &tabs,
+                        tabs: DOCK_TABS[docks::PROPS],
                         active: 0,
                         menu: true,
                         fold: false,
@@ -2036,9 +2015,9 @@ impl Tab for Paint {
 fn dock_drop(
     p: Pos2,
     centre: f32,
-    rects: &[Option<ERect>; 3],
-    lay: &([usize; 3], [bool; 3]),
-    open: &[bool; 3],
+    rects: &[Option<ERect>; docks::COLUMN],
+    lay: &docks::DockLay,
+    open: &[bool; docks::COLUMN],
     k: usize,
 ) -> (bool, Option<(usize, bool)>) {
     let left = p.x < centre;
