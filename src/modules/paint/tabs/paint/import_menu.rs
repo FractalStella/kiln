@@ -16,7 +16,7 @@ fn pick(key: &'static str) {
 impl Paint {
     /// The icon menu of the top bar, shown while a canvas is open.
     pub(super) fn import_menu(&mut self, ui: &mut egui::Ui) {
-        crate::theme::icon_menu(ui, "import", "Import: bring a picture into this canvas", |ui| {
+        crate::theme::icon_menu(ui, "import", "Import: bring a picture into this canvas, or keep one beside it as a reference", |ui| {
             if crate::theme::menu_item(ui, "Image as new layer…")
                 .on_hover_text("A picture on its own layer, with handles to place and size it before it stays")
                 .clicked()
@@ -35,6 +35,8 @@ impl Paint {
                 pick(PICK_CANVAS);
                 ui.close();
             }
+            ui.separator();
+            self.references_items(ui);
         });
     }
 

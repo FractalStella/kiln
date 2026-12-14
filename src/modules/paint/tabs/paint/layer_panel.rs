@@ -2,8 +2,8 @@ use super::{Doc, Paint, layers, ops};
 use eframe::egui::{self, RichText};
 
 /// Layer previews' side, as in the usual paint programs' layer lists (QA-0006).
-const PREVIEW: f32 = 36.0;
-const ROW_H: f32 = 40.0;
+const PREVIEW: f32 = 28.0;
+const ROW_H: f32 = 32.0;
 /// The layer colour's strip along a preview's left edge (QA-0081).
 const TINT_STRIP: f32 = 4.0;
 /// The layer colour toggle's side and its swatch inside, the size of `theme::icon_toggle`.

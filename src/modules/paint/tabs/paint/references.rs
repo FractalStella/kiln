@@ -55,14 +55,9 @@ const MAX_SIDE: u32 = 4096;
 
 impl Paint {
     /// The References icon menu of the top bar: add one, show or hide them, take them all off this canvas.
-    pub(super) fn references_menu(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn references_items(&mut self, ui: &mut egui::Ui) {
         let n = self.cur.and_then(|c| self.refs.get(&c)).map_or(0, Vec::len);
-        let tip = if n == 0 {
-            "Reference images: pictures kept beside this canvas to look at".to_string()
-        } else {
-            format!("Reference images ({n})")
-        };
-        crate::theme::icon_menu(ui, "assets", &tip, |ui| {
+        {
             if crate::theme::menu_item(ui, "Add reference image…")
                 .on_hover_text("A picture to look at while you paint, not part of the canvas")
                 .clicked()
@@ -91,7 +86,7 @@ impl Paint {
                     ui.close();
                 }
             }
-        });
+        }
     }
 
     /// Takes a picked file as a reference of the open canvas.

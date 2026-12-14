@@ -5,10 +5,10 @@ use eframe::egui_wgpu;
 use egui::{Color32, Pos2, Rect as ERect, Sense, Stroke as EStroke, pos2, vec2};
 use serde::{Deserialize, Serialize};
 
-// The dock frame's margin (theme::dock) is SPACE_M, so the bar starts SPACE_M above and right of the content's top-right corner: flush with the dock's top edge (QA-0160).
+// The handle and menu share the title row of each dock (QA-0220): one header per dock, the moves live in its menu.
 // The bar stays clear of the dock's right edge, where the scrollbars sit (QA-0210: its menu button overlapped them).
-const DOCK_MOVER_OFFSET: egui::Vec2 = egui::vec2(-(DOCK_MOVER_SIZE.x + 3.0 * crate::theme::SPACE_M), -crate::theme::SPACE_M);
-const DOCK_MOVER_SIZE: egui::Vec2 = egui::vec2(134.0, 24.0);
+const DOCK_MOVER_OFFSET: egui::Vec2 = egui::vec2(-(DOCK_MOVER_SIZE.x + crate::theme::SPACE_M), 10.0);
+const DOCK_MOVER_SIZE: egui::Vec2 = egui::vec2(54.0, 24.0);
 #[allow(unused_imports)]
 use std::{any::Any, path::Path, sync::Arc, sync::Mutex};
 use std::{
@@ -533,8 +533,8 @@ fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
 }
 /// Dock sizes: narrower than DOCK_MIN_W or shorter than DOCK_MIN_H would cut off buttons and text, so a drag cannot
 /// go below them (QA-0154).
-const DOCK_W: f32 = 260.0;
-const DOCK_MIN_W: f32 = 256.0;
+const DOCK_W: f32 = 240.0;
+const DOCK_MIN_W: f32 = 228.0;
 const DOCK_MAX_W: f32 = 420.0;
 const DOCK_MIN_H: f32 = 150.0;
 const DOCK_MIN_H_COLOUR: f32 = 230.0;
@@ -1682,8 +1682,7 @@ impl Tab for Paint {
                     let mut body = |ui: &mut egui::Ui| {
                         let top = ui.max_rect().right_top();
                         rects[k] = Some(ui.max_rect());
-                        // The bar sits over the dock's top edge, so the content starts below it.
-                        ui.add_space(DOCK_MOVER_SIZE.y - crate::theme::SPACE_M);
+                        // The handle and menu sit on the dock's title row (offset 10 = the title's top margin), not on a row of their own.
                         crate::theme::fixed_panel(ui, |ui| match k {
                             0 => self.colour_panel(ui),
                             1 => self.brush_panel(ui),
@@ -1697,16 +1696,6 @@ impl Tab for Paint {
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = crate::theme::SPACE_XS;
                                 let name = ["Colour", "Brushes", "Layers"][k];
-                                if crate::theme::icon_btn_if(ui, n > 0, "up", &format!("Move {name} up")).clicked() {
-                                    moved = Some((k, shown[n - 1]));
-                                }
-                                if crate::theme::icon_btn_if(ui, n + 1 < shown.len(), "down", &format!("Move {name} down")).clicked() {
-                                    moved = Some((k, shown[n + 1]));
-                                }
-                                let (icon, to) = if left { ("right", "right") } else { ("left", "left") };
-                                if crate::theme::icon_btn(ui, icon, &format!("Move {name} to the {to} of the canvas")).clicked() {
-                                    moved = Some((k, k));
-                                }
                                 // Dragging the handle moves the dock: drop it on another dock (above or below it) or on the other half of the window.
                                 let (hr, hresp) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::drag());
                                 let tint =
@@ -1747,6 +1736,34 @@ impl Tab for Paint {
                                 }
                                 // The dock's own menu, as painting apps give each palette: its settings and Hide. Moving also works by dragging the handle.
                                 crate::theme::icon_menu(ui, "menu", &format!("{name} dock: settings and hide"), |ui| {
+                                    if n > 0
+                                        && crate::theme::icon_text_button(ui, "up", "Move up", false, "Swap places with the dock above")
+                                            .clicked()
+                                    {
+                                        moved = Some((k, shown[n - 1]));
+                                        ui.close();
+                                    }
+                                    if n + 1 < shown.len()
+                                        && crate::theme::icon_text_button(ui, "down", "Move down", false, "Swap places with the dock below")
+                                            .clicked()
+                                    {
+                                        moved = Some((k, shown[n + 1]));
+                                        ui.close();
+                                    }
+                                    let (icon, to) = if left { ("right", "right") } else { ("left", "left") };
+                                    if crate::theme::icon_text_button(
+                                        ui,
+                                        icon,
+                                        &format!("Move to the {to}"),
+                                        false,
+                                        "Put this dock on the other side of the canvas",
+                                    )
+                                    .clicked()
+                                    {
+                                        moved = Some((k, k));
+                                        ui.close();
+                                    }
+                                    ui.separator();
                                     let tip = "Show it again from the Docks menu";
                                     if crate::theme::icon_text_button(ui, "eye", &format!("Hide {name}"), false, tip).clicked() {
                                         hidden = Some(k);
@@ -1806,7 +1823,7 @@ impl Tab for Paint {
                     crate::theme::fixed_panel(ui, |ui| {
                         egui::ScrollArea::vertical().auto_shrink([false, true]).show(ui, |ui| self.tool_panel(ui, &mut doc));
                     });
-                    let r = egui::Rect::from_min_size(top + egui::vec2(-30.0, crate::theme::SPACE_M), egui::vec2(28.0, 24.0));
+                    let r = egui::Rect::from_min_size(top + egui::vec2(-30.0, 10.0), egui::vec2(28.0, 24.0));
                     let mut hide = false;
                     ui.put(r, |ui: &mut egui::Ui| {
                         crate::theme::icon_menu(ui, "menu", "Tool properties dock: hide", |ui| {

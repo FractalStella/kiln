@@ -177,7 +177,7 @@ impl Paint {
         resp.on_hover_text(format!("{}: the current brush", brush.name));
         let mut reset = false;
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(&brush.name).size(theme::text::HEADING).color(theme::TEXT));
+            ui.label(egui::RichText::new(&brush.name).font(egui::FontId::new(theme::text::BODY, theme::semibold())).color(theme::TEXT));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let open = self.brush_pop.is_some();
                 let tip = "Every setting Paint uses, by category, in a small window (Open in Brushes there for the rest)";

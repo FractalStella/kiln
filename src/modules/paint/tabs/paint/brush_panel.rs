@@ -9,16 +9,16 @@ use crate::gfx::brush::{kiln, library, model::Brush};
 use eframe::egui;
 use std::path::PathBuf;
 
-const PREVIEW_W: usize = 96;
-const PREVIEW_H: usize = 24;
+const PREVIEW_W: usize = 80;
+const PREVIEW_H: usize = 20;
 /// The list's height before it scrolls, so the layers keep their room.
-const LIST_H: f32 = 220.0;
+const LIST_H: f32 = 190.0;
 /// The largest brush size a preview draws at; bigger brushes are drawn at this size so the stroke fits.
 const PREVIEW_SIZE_MAX: f32 = 16.0;
 /// Seconds before the armed Delete button acts, so the second click of a double click on the cross does not delete.
 const CONFIRM_DELAY: f64 = 0.5;
 /// Room left next to the name field for the Save brush button.
-const SAVE_BUTTON_W: f32 = 130.0;
+const SAVE_BUTTON_W: f32 = 110.0;
 
 /// The brushes in the shared library ("Mine"), listed again when the Brushes module saves or deletes one.
 /// `armed` is the brush whose delete button was pressed once, and when: a second press, not part of a double
@@ -282,7 +282,7 @@ impl Paint {
 
 fn group_label(ui: &mut egui::Ui, text: &str) {
     ui.add_space(4.0);
-    ui.label(egui::RichText::new(text).size(crate::theme::text::SMALL).color(crate::theme::TEXT_MUTED));
+    ui.label(egui::RichText::new(text).size(crate::theme::text::BODY).color(crate::theme::TEXT_MUTED));
 }
 
 #[cfg(test)]

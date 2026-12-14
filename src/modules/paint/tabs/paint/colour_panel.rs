@@ -8,8 +8,8 @@ use crate::ui::egui_util::rgb as c32;
 use eframe::egui;
 
 /// The wheel's largest size; it shrinks with a narrow or short dock.
-const WHEEL_MAX: f32 = 220.0;
-const SWATCH: f32 = 28.0;
+const WHEEL_MAX: f32 = 190.0;
+const SWATCH: f32 = 24.0;
 /// The least the wheel shrinks to, and the height kept under it for the swatches, hex field and shape toggle.
 const WHEEL_MIN: f32 = 80.0;
 const BELOW_WHEEL: f32 = 80.0;
@@ -110,7 +110,7 @@ impl Paint {
             let to_byte = |x: f32| x.round().clamp(0.0, 255.0) as u8;
             self.set_color(1, [to_byte(r), to_byte(g), to_byte(b)]);
         }
-        ui.label(egui::RichText::new("Harmony").small().color(crate::theme::TEXT_MUTED));
+        ui.label(egui::RichText::new("Harmony").color(crate::theme::TEXT_MUTED));
         let mut scheme = self.harmony;
         crate::theme::segmented(
             ui,
@@ -136,7 +136,7 @@ impl Paint {
             self.set_color(n, c);
         }
         if !self.recent.is_empty() {
-            ui.label(egui::RichText::new("Recent").small().color(crate::theme::TEXT_MUTED));
+            ui.label(egui::RichText::new("Recent").color(crate::theme::TEXT_MUTED));
             let (pick, _) = Self::swatches(ui, &self.recent.clone(), false, true, 16.0);
             if let Some((n, c)) = pick {
                 self.set_color(n, c);
