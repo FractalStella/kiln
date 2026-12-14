@@ -806,8 +806,10 @@ impl Rig2d {
                     theme::GROUP_8
                 } else if e == Ease::Bezier {
                     theme::SUCCESS
+                } else if matches!(row.target, Target::Bone(_)) {
+                    theme::GROUP_5
                 } else {
-                    theme::ACCENT
+                    theme::GROUP_6
                 };
                 kp.add(egui::Shape::convex_polygon(
                     vec![p + vec2(0.0, -5.0), p + vec2(5.0, 0.0), p + vec2(0.0, 5.0), p + vec2(-5.0, 0.0)],

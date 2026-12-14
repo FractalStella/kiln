@@ -160,6 +160,23 @@ const BG: [f32; 3] = [0.078, 0.067, 0.055];
 const UNDO_BUDGET: usize = 768 << 20;
 const INSPECTOR_MIN: f32 = 260.0;
 const INSPECTOR_WIDE: f32 = 360.0;
+use crate::ui::dock::{PanelSpec, PanelTab};
+const LAYERS_TABS: &[PanelTab<'static>] = &[
+    PanelTab { glyph: "layers", name: "Layers", colour: theme::GROUP_2 },
+    PanelTab { glyph: "bone", name: "Bones", colour: theme::GROUP_5 },
+];
+const TIMELINE_TAB: &[PanelTab<'static>] = &[PanelTab { glyph: "key", name: "Timeline", colour: theme::GROUP_6 }];
+const INSPECTOR_TAB: &[PanelTab<'static>] = &[PanelTab { glyph: "fit", name: "Inspector", colour: theme::GROUP_5 }];
+
+fn spec(id: &'static str, tabs: &'static [PanelTab<'static>]) -> PanelSpec<'static> {
+    PanelSpec { id, tabs, active: 0, menu: false, fold: false, control_rows: 0, footer: false }
+}
+
+fn dock_frame(recording: bool, col: Color32) -> egui::Frame {
+    let f = theme::flush_dock();
+    if recording { f.stroke(egui::Stroke::new(1.5, col.gamma_multiply(0.75))) } else { f }
+}
+
 fn accent() -> Color32 {
     theme::ACCENT
 }
@@ -1057,30 +1074,42 @@ impl Rig2d {
         let (w, h) = (ui.available_width(), ui.available_height());
         let mc = self.mode_col();
         let recording = self.mode == Mode::Animate;
-        let mcard = || if recording { theme::card().stroke(egui::Stroke::new(1.5, mc.gamma_multiply(0.75))) } else { theme::card() };
         egui::Panel::bottom("timeline")
             .default_size((h * 0.3).clamp(170.0, 360.0))
             .min_size(140.0)
             .max_size((h * 0.55).max(160.0))
-            .frame(mcard().inner_margin(egui::Margin::same(6)))
+            .frame(dock_frame(recording, mc))
             .show(ui, |ui| {
-                self.timeline(ui);
+                crate::ui::dock::show(ui, &spec("rig_timeline", TIMELINE_TAB), Default::default(), |ui| {
+                    egui::Frame::NONE.inner_margin(egui::Margin::same(theme::size::GAP_S as i8)).show(ui, |ui| self.timeline(ui));
+                });
             });
         egui::Panel::left("layers")
             .default_size((w * 0.24).clamp(230.0, 360.0))
             .min_size(200.0)
             .max_size((w * 0.32).max(220.0))
-            .frame(mcard())
-            .show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.layers_panel(ui)));
+            .frame(dock_frame(recording, mc))
+            .show(ui, |ui| {
+                let id = ui.make_persistent_id("rig_layers_tab");
+                let active = ui.data(|d| d.get_temp::<usize>(id)).unwrap_or(0);
+                let out = crate::ui::dock::show(ui, &PanelSpec { active, ..spec("rig_layers", LAYERS_TABS) }, Default::default(), |ui| {
+                    crate::theme::fixed_panel(ui, |ui| self.layers_panel(ui, active))
+                });
+                if let Some(i) = out.picked {
+                    ui.data_mut(|d| d.insert_temp(id, i));
+                }
+            });
         egui::Panel::right("inspector")
             .default_size((w * 0.24).clamp(INSPECTOR_MIN, INSPECTOR_WIDE))
             .min_size(INSPECTOR_MIN)
             .max_size((w * 0.34).max(INSPECTOR_MIN))
-            .frame(mcard())
+            .frame(dock_frame(recording, mc))
             .show(ui, |ui| {
-                crate::theme::fixed_panel(ui, |ui| {
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.inspector(ui));
-                })
+                crate::ui::dock::show(ui, &spec("rig_inspector", INSPECTOR_TAB), Default::default(), |ui| {
+                    crate::theme::fixed_panel(ui, |ui| {
+                        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.inspector(ui));
+                    })
+                });
             });
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(theme::BACKGROUND).inner_margin(egui::Margin::same(5)))
@@ -1391,11 +1420,12 @@ impl Rig2d {
         }
     }
 
-    fn layers_panel(&mut self, ui: &mut egui::Ui) {
+    fn layers_panel(&mut self, ui: &mut egui::Ui, tab: usize) {
         if ui.ui_contains_pointer() {
             self.multi.scene_hover = true;
         }
-        ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 2.0; ui.heading("Layers");
+        if tab == 0 {
+            ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 2.0;
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if theme::tool_button(ui, "delete", false, "Delete", "Del", "Delete the selected layers and groups (the same key works anywhere in this tab). In Animate mode you are asked first.").clicked() { self.request_delete(); }
                 if theme::tool_button(ui, "duplicate", false, "Duplicate", "Ctrl+D", "Copy the selected layers or groups.").clicked() { self.duplicate_selection(); }
@@ -1405,17 +1435,17 @@ impl Rig2d {
                 if theme::tool_button(ui, "switch", false, "Swap set", "", "Swap set: wraps the selected layer or group as one of several options of which only one is shown (mouths, hands, eyes). Hold Shift to make every neighbouring layer an option too. With nothing selected: an empty swap set.").clicked() { let sibs = ui.input(|i| i.modifiers.shift) || self.dr.wrap_sibs; self.new_switch(sibs); }
             });
         });
-        let lh = ui.available_height() * 0.62;
-        theme::scroll_list(ui, "layers_scroll", lh, |ui| {
-            if let Some(d) = &self.doc {
-                let roots = d.roots.clone();
-                self.layer_tree(ui, roots);
-            }
-        });
-        self.apply_layer_drop();
-        ui.separator();
+            let lh = ui.available_height();
+            theme::scroll_list(ui, "layers_scroll", lh, |ui| {
+                if let Some(d) = &self.doc {
+                    let roots = d.roots.clone();
+                    self.layer_tree(ui, roots);
+                }
+            });
+            self.apply_layer_drop();
+            return;
+        }
         ui.horizontal(|ui| {
-            ui.heading("Bones");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if theme::tool_button(
                     ui,
