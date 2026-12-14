@@ -15,9 +15,9 @@ def shell(title, body, w=W, h=H, sub=''):
 
 # ---------- 1. SHELL ----------
 GROUPS = [('Forge', [('flame', 'Forge', 'ember', '')], 'ember'),
- ('Art', [('brush', 'Paint', 'g8', 'open'), ('type', 'Fonts', 'g8', ''), ('pencil', 'Brushes', 'g8', ''), ('transform', 'Rig', 'g8', ''), ('ref', 'Ref', 'g6', 'open')], 'g8'),
+ ('Art', [('brush', 'Paint', 'g8', 'open'), ('text', 'Fonts', 'g8', ''), ('pencil', 'Brushes', 'g8', ''), ('transform', 'Rig', 'g8', ''), ('ref', 'Ref', 'g6', 'open')], 'g8'),
  ('3D', [('box', 'Model', 'g7', 'open')], 'g7'), ('Levels', [('grid', 'Level', 'g4', '')], 'g4'), ('Writing', [('note', 'Story', 'g1', '')], 'g1'),
- ('Planning', [('board', 'Board', 'g3', ''), ('note', 'Notes', 'g3', ''), ('user', 'Team', 'g5', ''), ('branch', 'Git Tracker', 'g4', '')], 'g3'),
+ ('Planning', [('grid', 'Board', 'g3', ''), ('note', 'Notes', 'g3', ''), ('user', 'Team', 'g5', ''), ('branch', 'Git Tracker', 'g4', '')], 'g3'),
  ('Kiln', [('settings', 'Settings', 't2', '')], 't2')]
 def switcher():
     out = ''
@@ -31,19 +31,19 @@ def switcher():
 def home():
     rec = [('Forest jam', 'Documents/Kiln/forest-jam', '2 min ago', 'g2'), ('Fox platformer', 'Documents/Kiln/fox-platformer', 'Yesterday', 'g4'), ('Pixel mushrooms', 'Documents/Kiln/mushrooms', 'Mon', 'g6'), ('Night market', 'Documents/Kiln/night-market', '3 Dec', 'g7'), ('Tile tests', 'Documents/Kiln/tile-tests', '28 Nov', 'g4'), ('Cave story', 'Documents/Kiln/cave-story', '21 Nov', 'g1')]
     rows = ''.join(f'<div class="row" style="height:48px;padding:0 12px;gap:12px;{selrow(i == 0)}"><span style="width:32px;height:32px;border-radius:6px;background:{C["field"]};display:flex;align-items:center;justify-content:center">{ic("folder", C[c], 16)}</span>'
-                   f'<div style="flex:1;display:flex;flex-direction:column;line-height:1.3"><span style="font-size:13px">{n}</span><span class="sm mut">{p}</span></div><span class="sm mut">{t}</span>{ibtn("more", "Project menu", C["t3"], s=24, isz=14)}</div>' for i, (n, p, t, c) in enumerate(rec))
+                   f'<div style="flex:1;display:flex;flex-direction:column;line-height:1.3"><span style="font-size:13px">{n}</span><span class="sm mut">{p}</span></div><span class="sm mut">{t}</span>{ibtn("more", "Project menu", C["t3"], s=24, isz=14)}</div>' for i, (n, p, t, c) in enumerate(rec[:2]))
     big = lambda i, c, t, s, main=False: (f'<div style="flex:1;height:84px;border-radius:6px;background:{C["fill"] if main else C["dock"]};padding:14px;display:flex;flex-direction:column;gap:6px;{"color:#fff" if main else ""}">{ic(i, "#fff" if main else C[c], 22)}<b style="font-weight:600;font-size:13px">{t}</b><span class="sm" style="opacity:.75">{s}</span></div>')
-    tips = [('keyboard', 'g5', 'Ctrl K searches every module, asset and setting'), ('link', 'g6', 'Drag a picture onto a level to use it as a tile'), ('history', 'g4', 'Every module keeps undo until you close the project')]
-    tl = ''.join(f'<div class="row" style="height:34px;gap:10px">{ic(i, C[c], 15)}<span style="color:{C["t2"]}">{t}</span></div>' for i, c, t in tips)
-    left = (f'<div style="padding:32px 40px;display:flex;flex-direction:column;gap:20px;flex:1"><div><div style="font:600 26px \'Chakra Petch\',sans-serif">Welcome back</div><div class="mut" style="margin-top:4px">Pick up where you left off, or start something new.</div></div>'
-            f'<div class="row" style="gap:12px">{big("plus", "ember", "New project", "Empty, or from a template", True)}{big("folder", "g3", "Open project…", "Ctrl O")}{big("download", "g6", "Clone from GitHub", "Optional, needs a network")}</div>'
-            f'{fpanel(f"<div class=row style=height:34px;padding:0_12px>".replace("_"," ") + f"</div>", extra="display:none")}'
+    mg = [[('Art', 'g2', [('brush', 'Paint', 'Pixel and raster art'), ('text', 'Fonts', 'Bitmap fonts'), ('brush', 'Brushes', 'Custom brush sets'), ('pin', 'Rig', '2D skeletons'), ('ref', 'Ref', 'Reference boards')])],
+          [('3D', 'g7', [('game', 'Model', 'Meshes and scenes')]), ('Levels', 'g4', [('grid', 'Level', 'Tile levels')]), ('Writing', 'g1', [('text', 'Story', 'Dialogue and text')])],
+          [('Planning', 'g3', [('grid', 'Board', 'Tasks'), ('text', 'Notes', 'Notes'), ('user', 'Team', 'People'), ('history', 'Git Tracker', 'Commits')]), ('Forge', 'ember', [('flame', 'Forge', 'Build and ship')]), ('Kiln', 'g6', [('settings', 'Settings', 'Preferences')])]]
+    tile = lambda i, c, n, d: f'<div class="row" style="flex:1;min-width:0;height:44px;border-radius:6px;background:{C["field"]};padding:0 10px;gap:10px">{ic(i, C[c], 20)}<div style="display:flex;flex-direction:column;line-height:1.25;min-width:0"><b style="font-weight:600;font-size:12px">{n}</b><span class="sm mut" style="white-space:nowrap">{d}</span></div></div>'
+    grp = lambda g, c, ts: f'<div style="flex:{len(ts)};display:flex;flex-direction:column;gap:4px;min-width:0"><span class="sm" style="color:{C[c]};font-weight:600">{g}</span><div class="row" style="gap:6px">{"".join(tile(i, c, n, d) for i, n, d in ts)}</div></div>'
+    mods = ''.join('<div class="row" style="gap:14px;align-items:flex-start">' + ''.join(grp(*g) for g in r) + '</div>' for r in mg)
+    left = (f'<div style="padding:24px 40px;display:flex;flex-direction:column;gap:14px;flex:1"><div><div style="font:600 26px \'Chakra Petch\',sans-serif">Welcome back</div><div class="mut" style="margin-top:4px">Pick up where you left off, or start something new.</div></div>'
+            f'<div class="row" style="gap:12px">{big("plus", "ember", "New project", "Start empty", True)}{big("folder", "g3", "Open project…", "Ctrl O")}{big("download", "g6", "Clone from GitHub", "Optional, needs a network")}</div>'
+            f'<div style="background:{C["dock"]};border-radius:6px;padding:10px 12px;display:flex;flex-direction:column;gap:8px"><b style="font-weight:600;color:{C["t2"]}">Modules</b>{mods}</div>'
             f'<div style="background:{C["dock"]};border-radius:6px"><div class="row" style="height:34px;padding:0 12px;border-bottom:1px solid {C["line"]}"><b style="font-weight:600;color:{C["t2"]};flex:1">Recent projects</b>{search("Filter", 180)}</div>{rows}</div></div>')
-    right = (f'<div style="width:360px;flex:none;padding:32px 24px 0 0;display:flex;flex-direction:column;gap:12px">'
-             f'<div style="background:{C["dock"]};border-radius:6px;padding:12px"><b style="font-weight:600;color:{C["t2"]}">Tips</b><div style="margin-top:6px">{tl}</div></div>'
-             f'<div style="background:{C["dock"]};border-radius:6px;padding:12px;display:flex;flex-direction:column;gap:8px"><b style="font-weight:600;color:{C["t2"]}">Templates</b>'
-             + ''.join(f'<div class="row" style="height:28px;gap:10px">{ic(i, C[c], 15)}<span style="flex:1;color:{C["t2"]}">{t}</span><span class="sm mut">{k}</span></div>' for i, c, t, k in [('grid', 'g4', 'Platformer', '3 levels'), ('image', 'g2', 'Pixel art', '32 px tiles'), ('box', 'g7', '3D scene', 'Godot')]) + '</div></div>')
-    return left + right
+    return left
 def savedlg():
     return floatbox(f'<div style="padding:16px 18px;display:flex;flex-direction:column;gap:12px;width:360px"><div class="row" style="gap:10px">{ic("save", C["g2"], 20)}<b style="font-size:14px;font-weight:600">Save changes?</b></div>'
         f'<span style="color:{C["t2"]};line-height:1.5">dusk_forest_bg.kpaint has changes since 14:02. Closing without saving loses them.</span>'
@@ -59,8 +59,8 @@ def board_shell():
     bar = shell_bar(W, 'Paint', mods)
     # row A: Home | right column of menus
     homebox = f'<div style="position:absolute;left:24px;top:0;width:1100px;height:700px;background:{C["bg"]};border-radius:8px;box-shadow:0 0 0 1px {C["line"]};overflow:hidden;display:flex;flex-direction:column">{shell_bar(1100, "Home", [("Home", C["ember"])]) .replace(">Home<", ">Home<")}<div style="flex:1;display:flex;background:{C["back"]}">{home()}</div></div>'
-    sw_ = f'<div style="position:absolute;left:1160px;top:0;width:736px;height:648px;background:{C["bg"]};border-radius:8px;box-shadow:0 0 0 1px {C["line"]};overflow:hidden">{shell_bar(736, "Paint", mods)}<div style="position:absolute;left:10px;top:36px">{switcher()}</div>'
-    sw_ += f'<div style="position:absolute;left:280px;top:50px;width:430px;color:{C["t2"]};line-height:1.55"><b style="color:{C["t1"]};font-weight:600">Module switcher</b><br>Click the Kiln flame or press Ctrl Tab. 13 modules in 6 groups, plus Settings. Group colour on every icon. Open ones show a dot in the tab bar. Search Kiln (Ctrl K) also jumps to modules.<br><br><span class="mut">Settings stays last, away from the tools you reach for.</span></div>'
+    sw_ = f'<div style="position:absolute;left:1160px;top:0;width:736px;height:300px;background:{C["bg"]};border-radius:8px;box-shadow:0 0 0 1px {C["line"]};overflow:hidden">{shell_bar(736, "Paint", mods)}'
+    sw_ += f'<div style="position:absolute;left:24px;top:56px;width:690px;color:{C["t2"]};line-height:1.55"><b style="color:{C["t1"]};font-weight:600">Module tabs</b><br>Home tiles open a module. Open modules stay as tabs in the top bar: Home first, then one tab per open module with its group dot. The close button shows on hover. Search Kiln (Ctrl K) also jumps to modules.</div></div>'
     notes_in = None
     fm = (f'<div style="position:absolute;left:1160px;top:668px;width:360px;height:320px;background:{C["bg"]};border-radius:8px;box-shadow:0 0 0 1px {C["line"]};overflow:hidden">'
           f'<div class="row" style="height:30px;padding:0 8px;background:{C["head"]};border-bottom:1px solid {C["line"]}"><button class="menu" style="background:{C["hov"]};color:{C["t1"]}">File{ic("chev", C["t3"], 12)}</button><button class="menu">Edit</button><button class="menu">View</button></div>'
@@ -74,8 +74,8 @@ def board_shell():
              f'The one orange fill on each screen is the main action: New project, Save, Restart to update.<br>'
              f'The update toast never blocks: Later hides it until the next launch. Without a network it never appears.<br>'
              f'The Save dialog names the file, says what is lost, and puts the safe choice (Cancel, Save) at the right.</div>')
-    sw_ += notes.replace('left:1450px','left:280px').replace('top:280px','top:270px').replace('width:420px','width:430px') + '</div>'
-    return 'Shell', W, H, shell('Shell: Home, module switcher, File menu, dialog, updater', homebox + sw_ + fm + tt + dlg, sub='Forest jam')
+    sw_ += notes.replace('left:1450px','left:1160px').replace('top:280px','top:316px').replace('width:420px','width:700px') + ''
+    return 'Shell', W, H, shell('Shell: Home, module tabs, File menu, dialog, updater', homebox + sw_ + fm + tt + dlg, sub='Forest jam')
 
 # ---------- 2. ADAPTIVE ----------
 def mini(w, h, mode, kind):
@@ -119,7 +119,7 @@ def mini(w, h, mode, kind):
 def board_adaptive():
     sizes = [('Wide', 'wide', 1920, '1600 px and up'), ('Laptop', 'laptop', 1366, '1200 to 1600 px'), ('Narrow', 'narrow', 900, 'under 1200 px')]
     rows = ''
-    for kind, kn in [('board', 'Board'), ('model', 'Model')]:
+    for kind, kn in [('grid', 'Board'), ('model', 'Model')]:
         cells = ''
         for lab_, m, wpx, rng in sizes:
             mw = int(wpx * .3); mh = 380
@@ -175,9 +175,10 @@ def board_access():
     for n, k in fgs:
         cells = ''; worst = 99
         for bn, bk in bgs:
-            r = ratio(C[k], C[bk]); worst = min(worst, r)
-            cells += f'<span style="width:100px;display:flex;align-items:center;gap:6px"><span style="width:14px;height:14px;border-radius:3px;background:{C[bk]};box-shadow:inset 0 0 0 1px {C["line"]};color:{C[k]};font:600 9px Inter;display:flex;align-items:center;justify-content:center">A</span>{r:.1f}:1</span>'
-        res = 'AA; large text and icons on selected' if n == 'Danger' else 'Passes AAA' if worst >= 7 else 'Passes AA' if worst >= 4.5 else 'Large text, icons' if worst >= 3 else 'Decoration only'
+            fc = '#ff9390' if (k == 'danger' and bk == 'sel') else C[k]  # lighter danger on selected rows keeps AA
+            r = ratio(fc, C[bk]); worst = min(worst, r)
+            cells += f'<span style="width:100px;display:flex;align-items:center;gap:6px"><span style="width:14px;height:14px;border-radius:3px;background:{C[bk]};box-shadow:inset 0 0 0 1px {C["line"]};color:{fc};font:600 9px Inter;display:flex;align-items:center;justify-content:center">A</span>{r:.1f}:1</span>'
+        res = 'Passes AAA' if worst >= 7 else 'Passes AA' if worst >= 4.5 else 'Large text, icons' if worst >= 3 else 'Decoration only'
         rc = C['ok'] if worst >= 4.5 else C['t2']
         tr += f'<div class="row" style="height:32px;border-bottom:1px solid {C["line"]}"><span style="width:200px;padding-left:12px;color:{C[k]}">{n}</span>{cells}<span style="width:260px;color:{rc}">{res}</span></div>'
     table = (f'<div style="width:1180px;background:{C["dock"]};border-radius:6px"><div class="row" style="height:34px;padding:0 12px"><b style="font-weight:600;color:{C["t2"]}">Contrast of text roles on panel colours</b><span style="flex:1"></span><span class="sm mut">WCAG 2.1 · text needs 4.5:1, icons and large text 3:1</span></div>{th}{tr}'

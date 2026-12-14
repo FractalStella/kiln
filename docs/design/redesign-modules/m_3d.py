@@ -320,7 +320,7 @@ def board_model():
           + orow(0, 'camera', C['g5'], 'Preview camera', vis=False, dim=True))
     ol_foot = (ibtn('plus', 'Add  Shift A', C['ok'], s=26, isz=15) + ibtn('folder', 'New group', C['g7'], s=26, isz=15) + ibtn('copy', 'Duplicate  Shift D', C['t2'], s=26, isz=15)
                + '<span style="flex:1"></span>' + ibtn('trash', 'Delete  X', C['danger'], s=26, isz=15))
-    outl = panel([('layers', 'Outliner', 'g7'), ('search', 'Find', 't3')], ol, footer=ol_foot, h=316)
+    outl = panel([('layers', 'Outliner', 'g7'), ('search', 'Find', 't3')], ol, footer=ol_foot, h=214)
 
     props = (sec('Transform', 'move', C['g7']) + xyz('Position', ['1.11', '0.00', '1.42'], 'm') + xyz('Rotation', ['0', '0', '0'], '°') + xyz('Scale', ['1.00', '1.00', '1.00'], '')
              + sec('Mesh', 'cube', C['g7'], False)
@@ -335,7 +335,7 @@ def board_model():
            f'<div class="row" style="gap:8px"><span class="lbl" style="width:62px;flex:none">Textures</span><div class="bar"><b style="width:25%"></b><span></span><span>1 of 4 · 128 px</span></div></div>'
            f'<div class="row" style="gap:6px">{ic("game", C["g7"], 13)}<span class="mut">Used in</span><a href="#" style="color:{C["g6"]};text-decoration:underline;text-underline-offset:2px">player.tscn</a><span style="flex:1"></span><span class="mut">Fox hero</span></div>'
            f'<div class="row" style="gap:6px">{ic("check", C["ok"], 13)}<span class="mut">Skeleton matches the Rig fox_run</span></div></div>')
-    gu = panel([('game', 'Game use', 'g7'), ('uv', 'UV', 't3')], use, h=142)
+    gu = panel([('game', 'Game use', 'g7'), ('uv', 'UV', 't3')], use, h=128)
 
     right = (f'<div style="width:304px;flex:none;display:flex;flex-direction:column;border-left:1px solid {C["gap"]}">{outl}{split()}{pr}{split()}{gu}</div>')
     strip = icon_strip([('uv', 'UV editor', 'g8'), ('brush', 'Paint 3D', 'g8'), ('ref', 'Reference images', 'g6'), ('history', 'History', 't2'), ('grid', 'Grid and snap', 't2')])
