@@ -97,8 +97,7 @@ impl Engine {
             let pictures: Vec<String> = self
                 .project()
                 .map(|p| {
-                    let mut found = vec![];
-                    super::hub::walk_files_pub(&p, &p, &mut found, &["png", "jpg", "jpeg", "webp", "exr", "hdr"]);
+                    let found = crate::util::files::source_files(&p, &["png", "jpg", "jpeg", "webp", "exr", "hdr"]);
                     found
                         .iter()
                         .filter(|f| !f.starts_with(p.join("addons")) && !f.starts_with(p.join(".godot")))
@@ -294,18 +293,13 @@ impl Engine {
                 }
                 if !flat {
                     ui.menu_button("Emit from a mesh ▾", |ui| {
-                        let mut meshes: Vec<String> = vec![];
-                        fn walk(node: &Value, out: &mut Vec<String>) {
-                            if node["c"].as_str() == Some("MeshInstance3D") {
-                                out.extend(node["p"].as_str().map(String::from));
-                            }
-                            for child in node["k"].as_array().into_iter().flatten() {
-                                walk(child, out);
-                            }
-                        }
-                        if let Some(scene) = &self.scene {
-                            walk(&scene.tree, &mut meshes);
-                        }
+                        let meshes: Vec<String> = self.scene.as_ref().map_or_else(Vec::new, |scene| {
+                            tree_nodes(&scene.tree)
+                                .into_iter()
+                                .filter(|n| n["c"].as_str() == Some("MeshInstance3D"))
+                                .filter_map(|n| n["p"].as_str().map(String::from))
+                                .collect()
+                        });
                         if meshes.is_empty() {
                             ui.label("Add a mesh to the scene first");
                         }

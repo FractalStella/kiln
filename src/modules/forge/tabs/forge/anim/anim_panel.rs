@@ -1060,10 +1060,7 @@ impl Engine {
                         ui.selectable_value(&mut self.xf.x.anim.kind, value, label);
                     }
                 });
-                let mut nodes: Vec<String> = vec![];
-                if let Some(scene) = &self.scene {
-                    super::anim_ed::walk_nodes(&scene.tree, &mut nodes);
-                }
+                let nodes: Vec<String> = self.scene.as_ref().map(|scene| tree_paths(&scene.tree).collect()).unwrap_or_default();
                 if self.xf.x.anim.node.is_empty() {
                     self.xf.x.anim.node = if self.sel.is_empty() { ".".into() } else { self.sel.clone() };
                 }

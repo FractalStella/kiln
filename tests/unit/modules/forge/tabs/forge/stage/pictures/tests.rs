@@ -19,7 +19,6 @@ fn optimise_shrinks_into_a_copy_and_leaves_originals() {
     make(&d.join("cg/a.png"), 400, 200, false);
     make(&d.join("cg/sub/b.png"), 100, 100, true);
     let r = optimise(
-        &d,
         &d.join("cg"),
         &d.join("cg_optimised"),
         Opts { max_edge: 200, jpeg_quality: 80, opaque_to_jpeg: true, lossy_webp: false },
@@ -85,7 +84,7 @@ fn batch_import_edits_only_existing_sidecars() {
     make(&d.join("cg/a.png"), 8, 8, false);
     make(&d.join("cg/b.png"), 8, 8, false);
     std::fs::write(d.join("cg/a.png.import"), "[remap]\nimporter=\"texture\"\n\n[params]\n\ncompress/mode=0\n").unwrap();
-    let n = batch_import_value(&d, &d.join("cg"), "compress/mode", "2");
+    let n = batch_import_value(&d.join("cg"), "compress/mode", "2");
     assert_eq!(n, 1);
     assert!(std::fs::read_to_string(d.join("cg/a.png.import")).unwrap().contains("compress/mode=2"));
     assert!(!d.join("cg/b.png.import").exists());

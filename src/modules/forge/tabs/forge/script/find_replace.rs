@@ -13,22 +13,13 @@ pub struct FindReplace {
 }
 
 fn text_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
-    for entry in entries.flatten() {
-        let path: PathBuf = entry.path();
-        let name: String = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') || name == "builds" || (path.is_dir() && matches!(name.as_str(), "bin" | "obj")) {
-            continue;
-        }
-        if path.is_dir() {
-            text_files(&path, out);
-        } else if matches!(
-            path.extension().and_then(|e| e.to_str()),
-            Some("gd" | "cs" | "csproj" | "tscn" | "tres" | "kn" | "gdshader" | "cfg" | "json" | "txt" | "md" | "csv")
-        ) {
-            out.push(path);
-        }
-    }
+    crate::util::files::files_into(
+        dir,
+        // C# build output (bin, obj) holds copies of the scripts.
+        &|n| crate::util::files::not_source(n) || matches!(n, "bin" | "obj"),
+        &|p| crate::util::files::has_ext(p, &["gd", "cs", "csproj", "tscn", "tres", "kn", "gdshader", "cfg", "json", "txt", "md", "csv"]),
+        out,
+    )
 }
 
 fn matches_at(line: &str, find: &str, case: bool, whole: bool) -> Vec<usize> {

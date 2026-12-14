@@ -84,7 +84,7 @@ pub(super) fn compute_heat(proj: &Path) -> Heat {
         for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
             let p = e.path();
             let n = e.file_name().to_string_lossy().into_owned();
-            if n.starts_with('.') || matches!(n.as_str(), "builds" | "addons" | "node_modules" | "target") {
+            if crate::util::files::not_source(&n) || n == "addons" {
                 continue;
             }
             if p.is_dir() {
@@ -362,8 +362,7 @@ pub(super) fn build_flow(project: &Path) -> (Vec<FlowNode>, Vec<FlowEdge>) {
             nodes.len() - 1
         })
     };
-    let mut files = vec![];
-    super::hub::walk_files_pub(project, &project.join("events"), &mut files, &["json"]);
+    let mut files = crate::util::files::source_files(&project.join("events"), &["json"]);
     files.sort();
     let moments: Vec<Value> = std::fs::read_to_string(project.join("kiln").join("moments.json"))
         .ok()
@@ -447,8 +446,7 @@ pub(super) fn build_flow(project: &Path) -> (Vec<FlowNode>, Vec<FlowEdge>) {
             }
         }
     }
-    let mut stories = vec![];
-    super::hub::walk_files_pub(project, project, &mut stories, &["kdlg"]);
+    let mut stories = crate::util::files::source_files(project, &["kdlg"]);
     stories.sort();
     for file in &stories {
         let Some(v) = std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { continue };
@@ -515,8 +513,7 @@ pub(super) fn user_dir(project: &Path) -> Option<PathBuf> {
 
 pub(super) fn story_coverage(project: &Path, seen: &Value) -> Vec<Coverage> {
     let mut out = vec![];
-    let mut stories = vec![];
-    super::hub::walk_files_pub(project, project, &mut stories, &["kdlg"]);
+    let mut stories = crate::util::files::source_files(project, &["kdlg"]);
     stories.sort();
     for file in &stories {
         let Some(v) = std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { continue };

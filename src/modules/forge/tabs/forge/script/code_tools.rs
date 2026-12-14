@@ -148,7 +148,7 @@ pub fn test_scripts(project: &Path) -> Vec<String> {
     let mut files = vec![];
     crate::util::files::files_into(
         project,
-        &crate::util::files::hidden,
+        &crate::util::files::not_source,
         &|p| p.extension().is_some_and(|x| x == "gd") && p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("test_")),
         &mut files,
     );
@@ -373,13 +373,7 @@ impl Engine {
 }
 
 fn stats_tab(ui: &mut egui::Ui, project: &Path) {
-    let mut files = vec![];
-    crate::util::files::files_into(
-        project,
-        &crate::util::files::hidden,
-        &|p| p.extension().is_some_and(|x| x == "gd" || x == "kn" || x == "cs"),
-        &mut files,
-    );
+    let mut files = crate::util::files::source_files(project, &["gd", "kn", "cs"]);
     files.sort();
     let all: Vec<(String, Metrics)> = files
         .iter()

@@ -82,19 +82,12 @@ fn scene_strings(source: &str) -> Vec<(String, usize)> {
 }
 
 fn files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
-    for entry in entries.flatten() {
-        let path: PathBuf = entry.path();
-        let name: String = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') || name == "addons" || name == "builds" {
-            continue;
-        }
-        if path.is_dir() {
-            files(&path, out);
-        } else if matches!(path.extension().and_then(|e| e.to_str()), Some("gd" | "tscn" | "tres" | "kn")) {
-            out.push(path);
-        }
-    }
+    crate::util::files::files_into(
+        dir,
+        &|n| crate::util::files::not_source(n) || n == "addons",
+        &|p| crate::util::files::has_ext(p, &["gd", "tscn", "tres", "kn"]),
+        out,
+    )
 }
 
 fn quote(text: &str) -> String {

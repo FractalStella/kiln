@@ -44,15 +44,6 @@ pub(super) fn snapped(time: f32, step: f32, on: bool) -> f32 {
     if on && step > 0.0001 { (time / step).round() * step } else { time }
 }
 
-pub(super) fn walk_nodes(node: &Value, out: &mut Vec<String>) {
-    if let Some(path) = node["p"].as_str() {
-        out.push(path.to_string());
-    }
-    for child in node["k"].as_array().into_iter().flatten() {
-        walk_nodes(child, out);
-    }
-}
-
 impl Engine {
     pub(super) fn anim_reload(&self, acts: &mut Vec<Act>) {
         acts.push(Act::Call("anims", json!([self.anim_for.clone()]), Rk::Anims));

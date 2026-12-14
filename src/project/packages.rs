@@ -47,11 +47,6 @@ pub fn file_res(file: &str) -> Option<(&'static Package, String)> {
     PACKAGES.iter().find(|p| p.files.iter().any(|(n, _)| *n == file)).map(|p| (p, p.res(file)))
 }
 
-/// The package files to write with a game export, as `auto_export` files at the game's root.
-pub fn forge_files(id: &str) -> Vec<crate::auto_export::ForgeFile> {
-    package(id).map_or_else(Vec::new, |p| p.game_files("").into_iter().map(|(n, b)| crate::auto_export::ForgeFile::new("", n, b)).collect())
-}
-
 #[cfg(test)]
 #[path = "../../tests/unit/project/packages/tests.rs"]
 mod tests;

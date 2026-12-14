@@ -299,8 +299,7 @@ pub(super) fn command_docs() -> Vec<crate::ember::docs::Entry> {
 
 pub(super) fn unused_kits(project: &Path) -> Vec<&'static str> {
     let installed: Vec<String> = installed_kits(project);
-    let mut files: Vec<PathBuf> = vec![];
-    walk_files(project, project, &mut files, &["gd", "kn", "cs", "json", "tscn", "kdlg"]);
+    let files: Vec<PathBuf> = crate::util::files::source_files(project, &["gd", "kn", "cs", "json", "tscn", "kdlg"]);
     let mut texts: Vec<(bool, String)> = vec![];
     for file in files.iter().filter(|f| {
         !f.starts_with(project.join("addons"))
@@ -1168,25 +1167,6 @@ pub(super) fn save_json(p: &Path, v: &Value) -> bool {
         }
     }
 }
-pub(super) fn walk_files_pub(root: &Path, dir: &Path, out: &mut Vec<PathBuf>, exts: &[&str]) {
-    walk_files(root, dir, out, exts)
-}
-fn walk_files(root: &Path, dir: &Path, out: &mut Vec<PathBuf>, exts: &[&str]) {
-    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let p = e.path();
-        if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) {
-            continue;
-        }
-        if p.is_dir() {
-            if p != root.join("builds") {
-                walk_files(root, &p, out, exts);
-            }
-        } else if p.extension().and_then(|x| x.to_str()).is_some_and(|x| exts.contains(&x)) {
-            out.push(p);
-        }
-    }
-}
-
 fn collect_unlocks(v: &Value, out: &mut Vec<String>) {
     match v {
         Value::Object(o) => {
@@ -1210,9 +1190,8 @@ fn collect_unlocks(v: &Value, out: &mut Vec<String>) {
 
 /// Which events unlock which moment, plus problems (unreachable moments, unknown ids).
 pub(super) fn build_ledger(project: &Path, moments: &[Value]) -> (Vec<(String, String, Vec<String>, Vec<String>)>, Vec<String>) {
-    let mut files = vec![];
-    walk_files(project, &project.join("events"), &mut files, &["json"]);
-    walk_files(project, &project.join("kiln"), &mut files, &["json"]);
+    let mut files = crate::util::files::source_files(&project.join("events"), &["json"]);
+    files.extend(crate::util::files::source_files(&project.join("kiln"), &["json"]));
     let mut sources: HashMap<String, Vec<String>> = HashMap::new();
     let mut unknown = vec![];
     let ids: HashSet<String> = moments.iter().filter_map(|m| m["id"].as_str().map(String::from)).collect();
@@ -1266,11 +1245,9 @@ impl Engine {
     pub(super) fn open_hub(&mut self) {
         let Some(p) = self.project() else { return };
         let kd = p.join("kiln");
-        let mut events = vec![];
-        walk_files(&p, &p.join("events"), &mut events, &["json"]);
+        let mut events = crate::util::files::source_files(&p.join("events"), &["json"]);
         events.sort();
-        let mut files = vec![];
-        walk_files(&p, &p, &mut files, &["tscn", "json", "kdlg", "ogg", "wav", "mp3", "png", "webp"]);
+        let files = crate::util::files::source_files(&p, &["tscn", "json", "kdlg", "ogg", "wav", "mp3", "png", "webp"]);
         let mut files: Vec<String> = files
             .iter()
             .filter(|f| !f.starts_with(p.join("addons")) && !f.starts_with(p.join(".godot")))
