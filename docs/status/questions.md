@@ -2,7 +2,6 @@
 
 Ask, do not guess. When answered, delete the line, write the answer where it belongs (CLAUDE.md, docs/design.md, docs/architecture.md, docs/coding.md or the module note) and act on it.
 
-- Redesign step 1: the approved text colour #f3ebe4 on the filled main button #d44a00 is 3.7:1 (the old #fff4e8 was 4.1:1; the test now asks 3.7). Keep it, darken ACCENT_FILL, or use a lighter label on that one button?
 - Q35: exported games use the Kiln icon by default. Project icon instead, or no Kiln icon?
 - Forge: gesture to drag a node out of the scene view onto an `@export` field (dragging in the view moves objects, clicking selects).
 - Web export pages: are the names (fullscreen, framed, embed, landing, `kiln-loader.js`) OK? Include send/on messaging in v1?

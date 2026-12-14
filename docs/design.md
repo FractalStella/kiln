@@ -81,7 +81,7 @@ Defaults for a module whose field has no stronger habit (a module follows its fi
 Chrome roles follow 'Redesign system' at the end of this file (step 1 of docs/design/redesign-modules/PLAN.md, landed 2026-12-14); the group, state and axis colours below are unchanged.
 Every colour in Kiln is one of these roles; code uses the role's name, never a raw colour (docs/coding.md).
 
-Contrast: every text role passes AA (4.5:1) on every chrome surface, the selected row included, and the ember is over 4.5:1 on all of them (tests/unit/ui/theme/contrast_tests.rs). One pair is under on purpose: light text on ACCENT_FILL (3.7:1, medium weight, short labels only; docs/status/questions.md).
+Contrast: every text role passes AA (4.5:1) on every chrome surface, the selected row included, and the ember is over 4.5:1 on all of them (tests/unit/ui/theme/contrast_tests.rs). The label on ACCENT_FILL (#b84000) passes too (4.7:1).
 
 Chrome surfaces, darkest to lightest (quiet warm charcoal; replaced the old SURFACE_SUNKEN, SURFACE, SURFACE_RAISED, SURFACE_SELECTED and BORDER on 2026-12-14):
 - WINDOW_GAP #080606: the dark 1 to 3 px gap that splits docks; never an outline
@@ -101,7 +101,7 @@ Text:
 
 Accents:
 - ACCENT #ff7a2e: the ember orange, only for what is current (active tab underline, active tool, playhead, selected key)
-- ACCENT_FILL #d44a00: the one filled main action per screen, at the right of the module bar
+- ACCENT_FILL #b84000: the one filled main action per screen, at the right of the module bar
 - DECORATION #e8b65e: small details only: outlines, ornaments (the old gold)
 
 States:
@@ -154,7 +154,7 @@ Mockups: docs/design/redesign-modules/*.png (13 modules, Home, Shell, Adaptive, 
 
 ### Look
 - Quiet warm charcoal chrome. Surfaces: window gap #080606, back #120f0e, dock #1a1614, header #151110, field #0f0c0b, control #241e1b, hover #2e2622, line #2a221e, selected #2f2723. Text: #f3ebe4, #c9bbb0, #a39385. Dark 1 to 3 px gaps split docks, never outlines.
-- Ember orange #ff7a2e only marks what is current (active tab underline, active tool, playhead, selected key). One filled main action per screen in #d44a00 at the right of the module bar. Selected rows: selected fill plus a 2 px edge in the secondary text colour.
+- Ember orange #ff7a2e only marks what is current (active tab underline, active tool, playhead, selected key). One filled main action per screen in #b84000 at the right of the module bar. Selected rows: selected fill plus a 2 px edge in the secondary text colour.
 - Icons over text, each in its group colour; related things share a colour. Every icon-only button has a tooltip label. Sentence case, units beside numbers, 11 px for units and keys.
 - One panel frame for every panel (data, drawn by the dock host): 28 px header with tabs, menu and fold; optional 22 px control rows; 30 to 34 px body rows; 30 px footer. 12 px body text. 8 px inset from every panel edge; gaps 4, 8, 12.
 - Behaviour rules for every module are in docs/design/paint-ui/redesign/README.md (five control states, tooltips after 500 ms, nothing moves under the pointer, popovers anchored, one toast with Undo, confirm only the irreversible, empty and error states with a fixing button, motion 80 and 120 ms).

@@ -32,8 +32,8 @@ fn the_main_button_is_easy_to_see_on_the_panel() {
 
 #[test]
 fn text_on_the_main_button_is_readable() {
-    // Medium-weight label on the one filled button: 3.7:1 with the approved #f3ebe4 (docs/status/questions.md).
-    assert!(ratio(TEXT, ACCENT_FILL) >= 3.7, "{}", ratio(TEXT, ACCENT_FILL));
+    // The label on the one filled button passes AA (4.72:1 with #f3ebe4 on #b84000).
+    assert!(ratio(TEXT, ACCENT_FILL) >= 4.5, "{}", ratio(TEXT, ACCENT_FILL));
 }
 
 #[test]

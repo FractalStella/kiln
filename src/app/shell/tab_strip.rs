@@ -17,13 +17,8 @@ impl Shell {
             ui,
             |ui| {
                 let full = ui.max_rect();
-                theme::heat_lines(ui, full, 0.5);
                 let p = ui.painter().clone();
-                p.line_segment(
-                    [full.left_bottom() - vec2(0.0, 0.5), full.right_bottom() - vec2(0.0, 0.5)],
-                    egui::Stroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 60)),
-                );
-                let (top, bot) = (full.top() + 7.0, full.bottom() - 7.0);
+                let (top, bot) = (full.top() + 4.0, full.bottom() - 4.0);
                 let font = egui::FontId::new(crate::theme::text::BODY, theme::semibold());
                 let module = self.module;
                 let has_file = module.is_some_and(|m| !m.ext.is_empty());
