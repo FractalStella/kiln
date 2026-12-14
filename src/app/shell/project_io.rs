@@ -392,7 +392,13 @@ impl Shell {
             Err(_) => None,
         };
         let Some((kind, _)) = self.dlg.take() else { return };
-        let Some(p) = res else { return };
+        let Some(p) = res else {
+            // Save As was cancelled while closing for an update: a later ordinary quit must not restart Kiln.
+            if matches!(kind, Dlg::SaveAs(Some(Act::Close), _)) {
+                crate::update::cancel_relaunch();
+            }
+            return;
+        };
         match kind {
             Dlg::Open => self.open_file(p, ctx),
             Dlg::SaveAs(after, target) => {
