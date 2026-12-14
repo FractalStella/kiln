@@ -286,6 +286,15 @@ pub fn new() -> Box<dyn Tab> {
 }
 
 use crate::ui::egui_util::rgb;
+const CARD_TAB: &[crate::ui::dock::PanelTab<'static>] =
+    &[crate::ui::dock::PanelTab { glyph: "layers", name: "Card", colour: theme::GROUP_6 }];
+const BULK_TAB: &[crate::ui::dock::PanelTab<'static>] =
+    &[crate::ui::dock::PanelTab { glyph: "layers", name: "Picked cards", colour: theme::GROUP_2 }];
+
+fn dock_spec(id: &'static str, tabs: &'static [crate::ui::dock::PanelTab<'static>]) -> crate::ui::dock::PanelSpec<'static> {
+    crate::ui::dock::PanelSpec { id, tabs, active: 0, menu: false, fold: false, control_rows: 0, footer: false }
+}
+
 fn key(bd: &Bd, id: u32) -> String {
     format!("{}-{id}", bd.key)
 }
@@ -2362,8 +2371,8 @@ impl Board {
         owners.sort();
         let name_of = |x: u32| others.iter().find(|o| o.0 == x).map_or_else(|| format!("#{x}"), |o| o.1.clone());
         let mut add_label = false;
-        egui::Panel::right("board_card").default_size(350.0).size_range(290.0..=560.0).frame(theme::card()).show(ui, |ui| {
-            theme::fixed_panel(ui, |ui| {
+        egui::Panel::right("board_card").default_size(350.0).size_range(290.0..=560.0).frame(theme::flush_dock()).show(ui, |ui| {
+            crate::ui::dock::show(ui, &dock_spec("board_card", CARD_TAB), Default::default(), |ui| {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     let c = &mut self.doc.boards[b].columns[ci].cards[i];
                     let soft = |t: &str| egui::RichText::new(t).color(theme::TEXT_SECONDARY);
@@ -2896,8 +2905,8 @@ impl Board {
         let b = self.pb;
         let all = self.picked_ids();
         let n = all.len();
-        egui::Panel::right("board_bulk").default_size(310.0).size_range(250.0..=460.0).frame(theme::card()).show(ui, |ui| {
-            theme::fixed_panel(ui, |ui| {
+        egui::Panel::right("board_bulk").default_size(310.0).size_range(250.0..=460.0).frame(theme::flush_dock()).show(ui, |ui| {
+            crate::ui::dock::show(ui, &dock_spec("board_bulk", BULK_TAB), Default::default(), |ui| {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     let soft = |t: &str| egui::RichText::new(t).color(theme::TEXT_SECONDARY);
                     let bd = &self.doc.boards[b];
