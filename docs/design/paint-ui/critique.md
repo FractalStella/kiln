@@ -105,3 +105,32 @@ Other findings: the ACCENT-on-RAISED hover state fails text contrast (E1); the D
 4. Menus: top bar 5 -> 3, bottom bar 2 -> 1 (A5, C5).
 5. Control kinds 8 -> 3 (D1).
 6. Contrast and hit-target fixes (E1, E2, D6).
+
+# Part 3: the windows and panels (Fractal, 00:48: "think of the panels like New canvas, Adjust, settings too")
+
+## What Paint opens besides the docks
+| Surface | Code | Size and kind today | Problems |
+|---------|------|---------------------|----------|
+| Adjust | side_panels.rs | floating card 272 px, 5 fold bands (Colour, Filters, Colours, Flip and turn, Tiling), 24 buttons and 14 fields in one scroll | cards 169 and 218: scattered buttons, cramped, one panel for 5 jobs; wide icon buttons in pairs and triples with different widths; "Radius", "Amount", "% noise", "colours", "levels" fields bare in the flow; Apply only exists for Colour, the rest act at once so nothing can be previewed |
+| New canvas | new_texture.rs | modal, fixed (not resizable), two columns LEFT_W and RIGHT_W | cards 42, 43, 50: preset list, sizes, swap, DPI all at once; no live preview of the paper |
+| Rename, Resize, Delete | dialogs.rs | each its own fixed centred window, not resizable | three looks for three confirmations; Resize has anchor grid and mode with no preview |
+| Brush settings | brush_popup.rs | window 380 px, 8 category tabs, label 118 px, uses `theme::slider` (not BarSlider) | a second slider design next to the docks' bar sliders; not resizable (card 157 asks for responsive windows) |
+| Keyboard shortcuts | ui/shortcuts_window.rs | resizable window, list with key caps | card 219: Kiln keys and Photoshop keys are menu items that give no feedback and live in the burger menu |
+| Import | start_import | window with its own options | its own layout again |
+| Gradient | gradient.rs | strip inside the tool panel | its own layout again |
+| Colour popover | chrome.rs colour_popover | 230 px popup with the whole Colour dock inside | the same picker twice (dock and popover); the popover repeats the sliders at another width |
+| Menus | chrome.rs | More (burger), Edit, Import, Docks, Palette, Zoom presets | card 219 wants the burger deleted |
+So there are 8 different window frames and 2 slider designs. None of them are one component.
+
+## Cards that already complain about this (all Paint cards read, 215 total in Ember, 121 are Paint)
+Open: 214 brushes list does not grow with its dock; 215 dock arrows must go (drag exists); 218 Adjust is cluttered, wants File/Edit-style menus and one panel per setting; 219 Kiln and Photoshop keys give no feedback, shortcuts need a better place, burger menu to delete; 185 group and colour the tool column; 202 saved workspaces; 189 History panel; 181 floating selection bar; 182 full layer right-click menu. Done but visible again: 154 and 141 (clipped content), 157 (popups not responsive), 160 (header bars float), 168 (off-centre dock content), 169 (Adjust look), 43 (preset labels wrap), 120 (canvases list cramped), 155 (tooltip pushes More menu off screen).
+Pattern: the same four faults come back under new cards (clipping, not resizing, scattered controls, floating chrome) because every panel is hand-built. That is the strongest argument for one Section component and one Window frame.
+
+## Plan for windows and panels
+1. One window frame (`theme::panel_window`): 13 semibold title, close icon, 16 padding, resizable, content width follows the window, buttons right: one primary (filled), Cancel (quiet). New canvas, Rename, Resize, Delete, Import, Brush settings, Shortcuts all use it. Delete is the same frame with the danger button.
+2. One slider: BarSlider everywhere (brush popup and layer opacity change), label left, value right, double-click to type.
+3. Adjust becomes a menu (card 218): top bar `Adjust ▾` with groups Colour (Hue and saturation, Brightness and contrast), Filters (Blur, Sharpen, Noise, Invert), Palette (Reduce colours, Dither, Posterize, Snap to palette), Transform (Flip horizontal, Flip vertical, Rotate 90), Tiling (Offset, Make seamless). Instant ones apply at once (one undo step); the ones with settings open their own small panel in the frame above with live preview on the canvas, Apply and Cancel. The floating card and its 5 bands are deleted.
+4. The burger menu (219) becomes `Canvas ▾` (Rename, Resize, Duplicate, Delete, Open in Generate, Animate) and Settings gets Paint's keys: the shortcuts window has a "Key set" dropdown (Kiln, Photoshop) that shows the active set and says "Photoshop keys on" on change.
+5. The Colour popover on the tool column swatch is removed: the swatch scrolls the Colour section into view and opens it.
+6. New canvas: presets as a chip grid on top (with the paper size under each), sizes and DPI below, a small live paper preview, swap button with orientation icon (card 50); Create is the one filled button.
+7. Every new panel from the open cards (History 189, Navigator, Workspaces 202, Selection bar 181) is a Section in the right column, so none gets its own chrome.
