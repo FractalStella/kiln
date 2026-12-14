@@ -2547,7 +2547,8 @@ impl Engine {
     pub(super) fn search_project(&self, q: &str) -> Vec<(PathBuf, u32, String)> {
         let Some(root) = self.project() else { return vec![] };
         let ql = q.to_lowercase();
-        let files = crate::util::files::source_files(&root, &["gd", "kn", "cs", "tscn", "tres", "gdshader", "cfg", "kgame", "json", "md", "txt"]);
+        let files =
+            crate::util::files::source_files(&root, &["gd", "kn", "cs", "tscn", "tres", "gdshader", "cfg", "kgame", "json", "md", "txt"]);
         let mut out = vec![];
         for p in files {
             let Ok(t) = std::fs::read_to_string(&p) else { continue };

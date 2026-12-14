@@ -1,6 +1,6 @@
+use super::theme_ed::colour;
 use super::*;
 use eframe::egui::{Color32, Rect, Stroke, pos2, vec2};
-use super::theme_ed::colour;
 use std::sync::Mutex;
 
 #[derive(Clone, Default)]

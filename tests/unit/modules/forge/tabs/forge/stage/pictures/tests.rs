@@ -18,11 +18,8 @@ fn optimise_shrinks_into_a_copy_and_leaves_originals() {
     let d = project("opt");
     make(&d.join("cg/a.png"), 400, 200, false);
     make(&d.join("cg/sub/b.png"), 100, 100, true);
-    let r = optimise(
-        &d.join("cg"),
-        &d.join("cg_optimised"),
-        Opts { max_edge: 200, jpeg_quality: 80, opaque_to_jpeg: true, lossy_webp: false },
-    );
+    let r =
+        optimise(&d.join("cg"), &d.join("cg_optimised"), Opts { max_edge: 200, jpeg_quality: 80, opaque_to_jpeg: true, lossy_webp: false });
     assert_eq!(r.files, 2);
     assert!(r.failed.is_empty());
     assert_eq!(image::image_dimensions(d.join("cg/a.png")).unwrap(), (400, 200));
