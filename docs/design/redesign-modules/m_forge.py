@@ -431,7 +431,7 @@ def code_editor(cur=21):
                   f'<span style="white-space:pre">{text}</span></div>')
     # guide for indent, completion popup and hover card
     comp_items = [('sliders', 'g2', 'velocity', 'Vector2'), ('func', 'g7', 'velocity_limited', 'float'), ('func', 'g5', 'is_on_floor', 'bool'), ('func', 'g5', 'is_on_wall', 'bool'), ('dot', 'g2', 'up_direction', 'Vector2')]
-    comp = ''.join(f'<div class="row" style="height:24px;padding:0 8px;gap:8px;{"background:%s;box-shadow:inset 2px 0 %s" % (C["sel"], C["t2"]) if i == 0 else ""}">{ic(g, C[c], 13)}<span style="flex:1">{n}</span><span class="sm mut">{t}</span></div>' for i, (g, c, n, t) in enumerate(comp_items))
+    comp = ''.join(f'<div class="row" style="height:24px;padding:0 8px;gap:8px;{"background:%s;box-shadow:inset 2px 0 %s" % (C["sel"], C["t2"]) if i == 0 else ""}">{ic(g, C[c], 13)}<span style="flex:1">{n}</span><span class="sm mut">{t}</span></div>' for i, (g, c, n, t) in enumerate(comp_items[:3]))
     popup = (f'<div style="position:absolute;left:112px;top:{LH * 21 + 6}px;width:240px;border-radius:6px;background:#2a2320;box-shadow:0 14px 36px rgba(0,0,0,.6),0 0 0 1px #3a2f29;padding:4px">{comp}'
              f'<div class="sm mut" style="padding:4px 8px 2px;border-top:1px solid {C["line"]};margin-top:4px">Vector2 velocity · current velocity in px/s</div></div>')
     hover = (f'<div style="position:absolute;left:370px;top:{LH * 26 + 14}px;width:252px;border-radius:6px;background:#2a2320;box-shadow:0 10px 28px rgba(0,0,0,.55),0 0 0 1px #3a2f29;padding:8px 10px;font:12px/1.4 Inter,sans-serif">'
