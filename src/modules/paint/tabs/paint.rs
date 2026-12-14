@@ -16,6 +16,8 @@ use std::{
 };
 
 mod actions;
+mod adjust;
+mod adjust_ui;
 mod anim;
 mod board;
 mod brush_panel;
@@ -34,6 +36,7 @@ mod edit_menu;
 mod fill;
 mod float;
 pub mod gradient;
+mod guides;
 mod harness;
 mod history_panel;
 mod import_menu;
@@ -48,7 +51,6 @@ mod pressure_panel;
 mod preview;
 mod references;
 mod sel_bar;
-mod side_panels;
 mod soft;
 mod tip_cursor;
 mod tool_bar;
@@ -106,6 +108,7 @@ impl Paint {
             board_pos: self.board_pos.clone(),
             refs: self.reference_metas(),
             refs_shown: self.refs_shown,
+            guides: self.guides.clone(),
         }
     }
 }
@@ -260,6 +263,8 @@ struct Saved {
     /// Reference images by canvas (QA-0121); the pictures are the `refs/` files.
     refs: std::collections::BTreeMap<u32, Vec<references::RefMeta>>,
     refs_shown: bool,
+    /// Guides by canvas (QA-0186).
+    guides: std::collections::BTreeMap<u32, guides::Guides>,
 }
 fn default_palette() -> Vec<[u8; 3]> {
     ops::palette_presets()[0].1.iter().filter_map(|h| ops::hex2rgb(h)).collect()
@@ -282,6 +287,7 @@ impl Default for Saved {
             board_pos: Default::default(),
             refs: Default::default(),
             refs_shown: true,
+            guides: Default::default(),
         }
     }
 }
@@ -359,15 +365,13 @@ pub struct Paint {
     tip_cursor: Option<(TipKey, Vec<(f32, f32)>)>,
     mouse: Option<(i32, i32)>,
     rng: u32,
-    adj: [f32; 4],
     extract_n: i32,
-    quant_cols: i32,
-    levels: i32,
-    noise_amt: f32,
-    blur_px: f32,
-    sharp_amt: f32,
-    off_xy: [i32; 2],
-    seam_blend: f32,
+    /// The adjustments' and filters' settings, and the one whose window is open with its live preview (adjust_ui.rs).
+    adjust: adjust::Params,
+    live: Option<adjust_ui::Live>,
+    /// Guides by canvas (QA-0186), and the one being dragged.
+    guides: std::collections::BTreeMap<u32, guides::Guides>,
+    guide_drag: Option<(guides::Axis, usize)>,
     anims: HashMap<u32, QuickAnim>,
     dialog: Option<Dialog>,
     thumbs: HashMap<u32, (u32, egui::TextureHandle)>,
@@ -404,7 +408,6 @@ pub struct Paint {
     tool_flash: Option<Instant>,
     queued: Vec<&'static str>,
     shortcuts: crate::ui::shortcuts_window::ShortcutsWindow,
-    dock: u8,
     /// The colour wheel's shape, and the HSV it shows (kept so the hue holds while a grey is picked).
     wheel: crate::theme::colour_wheel::Shape,
     wheel_hsv: crate::theme::colour_wheel::Hsv,
@@ -685,15 +688,11 @@ impl Paint {
             tip_cursor: None,
             mouse: None,
             rng: 0x9e3779b9,
-            adj: [0.0; 4],
             extract_n: 16,
-            quant_cols: 16,
-            levels: 4,
-            noise_amt: 8.0,
-            blur_px: 2.0,
-            sharp_amt: 100.0,
-            off_xy: [0, 0],
-            seam_blend: 0.3,
+            adjust: adjust::Params::default(),
+            live: None,
+            guides: Default::default(),
+            guide_drag: None,
             anims: HashMap::new(),
             dialog: None,
             thumbs: HashMap::new(),
@@ -719,7 +718,6 @@ impl Paint {
             tool_flash: None,
             queued: Vec::new(),
             shortcuts: Default::default(),
-            dock: 0,
             wheel: s.wheel,
             wheel_hsv: crate::theme::colour_wheel::hsv_from_rgb(s.c1),
             shift_held: false,
@@ -846,7 +844,6 @@ impl Paint {
     }
     fn reset_view_state(&mut self) {
         self.sel = None;
-        self.adj = [0.0; 4];
         self.drag = None;
         self.fit_pending = true;
     }
@@ -1373,6 +1370,9 @@ impl Paint {
     }
 
     fn undo(&mut self, doc: &mut Doc) {
+        if self.live.is_some() {
+            return self.adjust_cancel(doc);
+        }
         if self.xform.is_some() {
             return self.xform_cancel(doc);
         }
@@ -1381,7 +1381,7 @@ impl Paint {
         }
     }
     fn redo(&mut self, doc: &mut Doc) {
-        if self.xform.is_some() {
+        if self.xform.is_some() || self.live.is_some() {
             return;
         }
         if doc.stack.redo(&mut doc.buf) {
@@ -1526,18 +1526,6 @@ impl Paint {
         };
         doc.stack.add(&mut doc.buf, None, Some("Pasted".into()));
         self.place_import(doc, img);
-    }
-    fn apply_adj(&mut self, doc: &mut Doc) {
-        doc.buf.guard = self.active_shape();
-        let a = self.adj;
-        if a == [0.0; 4] {
-            return;
-        }
-        self.filter(doc, false, |mut i| {
-            ops::hsbc(&mut i, a[0], a[1], a[2], a[3]);
-            i
-        });
-        self.adj = [0.0; 4];
     }
     fn export_png(&mut self, doc: &Doc, name: &str, tags: crate::modules::PictureTags) {
         let n = format!("{name}.png");
@@ -1868,7 +1856,7 @@ impl Tab for Paint {
             None => {}
         }
         self.references_ui(&ctx);
-        self.float_card(&ctx, cx, &mut doc);
+        self.adjust_window(&ctx, &mut doc);
         self.navigator_card(&ctx, cx, &doc);
         if let Some(d) = doc.as_mut() {
             self.xform_paint(d);
@@ -2017,6 +2005,7 @@ impl Tab for Paint {
             self.board_on = s.board_on;
             self.board_pos = s.board_pos;
             self.refs_shown = s.refs_shown;
+            self.guides = s.guides;
             self.load_references(s.refs, e);
         }
         if let Some(v) = e.get("anims.json").and_then(|b| crate::project::parse::<serde_json::Value>(b)) {

@@ -52,6 +52,14 @@ pub(super) const COPY_CANVAS: Action = Action::new("copy_canvas", "Copy canvas t
 pub(super) const NEXT_CANVAS: Action = Action::new("next_canvas", "Next canvas").keys(M::COMMAND, Key::PageDown);
 pub(super) const PREV_CANVAS: Action = Action::new("prev_canvas", "Previous canvas").keys(M::COMMAND, Key::PageUp);
 pub(super) const SHORTCUTS: Action = Action::new("shortcuts", "Keyboard shortcuts");
+pub(super) const RULERS: Action = Action::new("rulers", "Rulers").keys(M::COMMAND, Key::R);
+pub(super) const GUIDES: Action = Action::new("guides", "Guides").keys(M::COMMAND, Key::Semicolon);
+pub(super) const SNAP: Action = Action::new("snap", "Snap").keys(M::COMMAND.plus(M::SHIFT), Key::Semicolon);
+pub(super) const LAYOUT_GRID: Action = Action::new("layout_grid", "Layout grid").keys(M::COMMAND, Key::Quote);
+pub(super) const LEVELS: Action = Action::new("levels", "Levels…").keys(M::COMMAND, Key::L);
+pub(super) const CURVES: Action = Action::new("curves", "Curves…").keys(M::COMMAND, Key::M);
+pub(super) const HUE_SAT: Action = Action::new("hue_saturation", "Hue and saturation…").keys(M::COMMAND, Key::U);
+pub(super) const BALANCE: Action = Action::new("colour_balance", "Colour balance…").keys(M::COMMAND, Key::B);
 
 /// Brush opacity 10 % to 100 % on the number keys, smooth brush only.
 const OPACITY: [Action; 10] = [
@@ -79,8 +87,8 @@ const MOUSE: [Action; 8] = [
     Action::new("drop", "Import an image").mouse("Drop it on the window").not_in_palette(),
 ];
 
-const fn all() -> [Action; 57] {
-    let mut out = [FIT; 57];
+const fn all() -> [Action; 65] {
+    let mut out = [FIT; 65];
     let mut n = 0;
     while n < 18 {
         out[n] = TOOL_ACTIONS[n];
@@ -108,6 +116,14 @@ const fn all() -> [Action; 57] {
         NEXT_CANVAS,
         PREV_CANVAS,
         SHORTCUTS,
+        RULERS,
+        GUIDES,
+        SNAP,
+        LAYOUT_GRID,
+        LEVELS,
+        CURVES,
+        HUE_SAT,
+        BALANCE,
     ];
     let mut k = 0;
     while k < rest.len() {
@@ -116,19 +132,19 @@ const fn all() -> [Action; 57] {
     }
     let mut k = 0;
     while k < 10 {
-        out[39 + k] = OPACITY[k];
+        out[47 + k] = OPACITY[k];
         k += 1;
     }
     let mut k = 0;
     while k < 8 {
-        out[49 + k] = MOUSE[k];
+        out[57 + k] = MOUSE[k];
         k += 1;
     }
     out
 }
 
 /// Every action of Paint, as `Tab::actions` gives them.
-pub(super) static ACTIONS: [Action; 57] = all();
+pub(super) static ACTIONS: [Action; 65] = all();
 
 /// The action that picks the tool `t`.
 pub(super) fn tool_action(t: Tool) -> &'static Action {
@@ -207,6 +223,10 @@ impl Paint {
             "next_canvas" => self.step_canvas(1),
             "prev_canvas" => self.step_canvas(-1),
             "shortcuts" => self.shortcuts.open = true,
+            "rulers" => self.opts.rulers = !self.opts.rulers,
+            "guides" => self.opts.show_guides = !self.opts.show_guides,
+            "snap" => self.opts.snap = !self.opts.snap,
+            "layout_grid" => self.opts.layout_grid = !self.opts.layout_grid,
             _ => {
                 let Some(doc) = doc else { return };
                 match id {
@@ -215,6 +235,10 @@ impl Paint {
                     "erase_selection" => self.clear_sel(doc),
                     "transform" => self.start_transform(doc),
                     "copy_canvas" => self.copy_canvas(doc),
+                    "levels" => self.adjust_open(doc, super::adjust::Kind::Levels),
+                    "curves" => self.adjust_open(doc, super::adjust::Kind::Curves),
+                    "hue_saturation" => self.adjust_open(doc, super::adjust::Kind::HueSat),
+                    "colour_balance" => self.adjust_open(doc, super::adjust::Kind::Balance),
                     _ => {}
                 }
             }

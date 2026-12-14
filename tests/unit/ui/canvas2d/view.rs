@@ -67,3 +67,26 @@ fn ruler_steps_grow_as_zoom_falls() {
     assert!(nice_step(32.0) <= 5.0);
     assert_eq!(nice_step(1.0), 100.0);
 }
+
+#[test]
+fn ruler_ticks_follow_origin_and_scale() {
+    let t = ruler_ticks(0.0, 300.0, 100.0, 1.0);
+    assert!(t.contains(&(100.0, 0)));
+    assert!(t.contains(&(200.0, 100)));
+    assert!(t.iter().all(|(at, _)| (0.0..=300.0).contains(at)));
+    assert!(t.iter().any(|(_, v)| *v < 0));
+}
+
+#[test]
+fn mirrored_ruler_counts_leftwards() {
+    let t = ruler_ticks(0.0, 400.0, 400.0, -2.0);
+    assert!(t.contains(&(400.0, 0)));
+    let at = t.iter().find(|(_, v)| *v == 50).map(|(a, _)| *a);
+    assert_eq!(at, Some(300.0));
+}
+
+#[test]
+fn ruler_without_scale_has_no_ticks() {
+    assert!(ruler_ticks(0.0, 100.0, 0.0, 0.0).is_empty());
+    assert!(ruler_ticks(100.0, 0.0, 0.0, 1.0).is_empty());
+}

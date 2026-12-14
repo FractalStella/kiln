@@ -20,28 +20,6 @@ struct U {
 }
 fn s2l(c: vec3<f32>) -> vec3<f32> { return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045)); }
 fn load_wrapped(p: vec2<i32>) -> vec4<f32> { let sz = vec2<i32>(u.tex_size); let q = ((p % sz) + sz) % sz; return textureLoad(tex, q, 0); }
-fn hue_f(p: f32, q: f32, t0: f32) -> f32 {
-    let t = ((t0 + 360.0) % 360.0 + 360.0) % 360.0;
-    if (t < 60.0) { return p + (q - p) * t / 60.0; }
-    if (t < 180.0) { return q; }
-    if (t < 240.0) { return p + (q - p) * (240.0 - t) / 60.0; }
-    return p;
-}
-fn hsbc(c: vec3<f32>, hue: f32, sat: f32, bri: f32, con: f32) -> vec3<f32> {
-    let mx = max(c.r, max(c.g, c.b)); let mn = min(c.r, min(c.g, c.b)); let l = (mx + mn) * 0.5; let dl = mx - mn;
-    var hh = 0.0; var s = 0.0;
-    if (dl > 0.0) {
-        if (l > 0.5) { s = dl / (2.0 - mx - mn); } else { s = dl / (mx + mn); }
-        if (mx == c.r) { hh = (c.g - c.b) / dl + select(0.0, 6.0, c.g < c.b); } else if (mx == c.g) { hh = (c.b - c.r) / dl + 2.0; } else { hh = (c.r - c.g) / dl + 4.0; }
-        hh = hh * 60.0;
-    }
-    hh = ((hh + hue + 360.0) % 360.0 + 360.0) % 360.0; s = clamp(s * (100.0 + sat) / 100.0, 0.0, 1.0);
-    var q = l + s - l * s; if (l < 0.5) { q = l * (1.0 + s); }
-    let p = 2.0 * l - q; var o = vec3<f32>(l);
-    if (s != 0.0) { o = vec3<f32>(hue_f(p, q, hh + 120.0), hue_f(p, q, hh), hue_f(p, q, hh - 120.0)); }
-    let f = (100.0 + con) / 100.0;
-    return clamp(((o * 255.0 + bri * 2.55) - 128.0) * (f * f) + 128.0, vec3<f32>(0.0), vec3<f32>(255.0)) / 255.0;
-}
 fn checker(fp: vec2<f32>, a: vec3<f32>, b: vec3<f32>, origin: vec2<f32>) -> vec3<f32> {
     let cs = floor((fp - origin) / (8.0 * u.ppp)); let k = (i32(cs.x) + i32(cs.y)) & 1;
     return select(b, a, k == 0);
@@ -67,11 +45,7 @@ fn checker(fp: vec2<f32>, a: vec3<f32>, b: vec3<f32>, origin: vec2<f32>) -> vec3
         } else {
             let bg = checker(fp.xy, vec3<f32>(0.22, 0.188, 0.153), vec3<f32>(0.169, 0.145, 0.114), u.canvas_origin);
             let ip = vec2<i32>(floor(t));
-            var px = load_wrapped(ip);
-            if ((u.flags & 8u) != 0u) {
-                let sz = vec2<i32>(size); let q = ((ip % sz) + sz) % sz; let sp = vec2<f32>(q);
-                if (sp.x >= u.sel.x && sp.y >= u.sel.y && sp.x < u.sel.x + u.sel.z && sp.y < u.sel.y + u.sel.w) { px = vec4<f32>(hsbc(px.rgb, u.adj.x, u.adj.y, u.adj.z, u.adj.w), px.a); }
-            }
+            let px = load_wrapped(ip);
             let k = select(0.6, 1.0, center);
             col = mix(bg, mix(bg, px.rgb, px.a), k);
             if ((u.flags & 2u) != 0u && u.zoom / u.ppp >= 2.0) {

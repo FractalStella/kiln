@@ -327,6 +327,9 @@ impl Paint {
                 }
                 ui.separator();
                 self.edit_menu(ui, d);
+                self.image_menu(ui, d);
+                self.filter_menu(ui, d);
+                self.view_menu(ui, d);
                 self.import_menu(ui);
                 self.references_menu(ui);
                 self.docks_menu(ui);
@@ -435,20 +438,6 @@ impl Paint {
                     {
                         act = Some("nodes");
                         ui.close();
-                    }
-                });
-                crate::theme::enabled_group(ui, has, "There is no canvas yet", |ui| {
-                    ui.separator();
-                    if crate::theme::icon_text_button(
-                        ui,
-                        "filter",
-                        "Adjust",
-                        self.dock == 1,
-                        "Hue, saturation, brightness, contrast and filters (blur, quantize, dither, make seamless…)",
-                    )
-                    .clicked()
-                    {
-                        self.dock = if self.dock == 1 { 0 } else { 1 };
                     }
                 });
                 match (act, id) {

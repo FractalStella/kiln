@@ -253,6 +253,11 @@ impl PixBuf {
         }
         self.stroke = Some(s);
     }
+    /// Puts back what the open stroke changed and drops it, leaving no undo step.
+    pub fn cancel(&mut self) {
+        self.revert();
+        self.stroke = None;
+    }
     fn apply(&mut self, e: Entry) -> Entry {
         match e {
             Entry::Tiles(t) => Entry::Tiles(
