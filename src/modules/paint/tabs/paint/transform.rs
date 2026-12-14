@@ -10,10 +10,16 @@ use eframe::egui::{self, Pos2, vec2};
 
 /// The eight handles: which side each one pulls, as (x, y) in -1, 0 or 1.
 const HANDLES: [(i32, i32); 8] = [(-1, -1), (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0)];
+const CORNERS: [(i32, i32); 4] = [(-1, -1), (1, -1), (1, 1), (-1, 1)];
 /// How close, in screen pixels, a press must be to a handle, and how far outside the box it still turns.
 const GRAB: f32 = 14.0;
 const TURN_REACH: f32 = 48.0;
+/// How far outside each corner, in screen pixels, its round turn handle sits (QA-0212), and that handle's radius.
+const TURN_OUT: f32 = 20.0;
+const TURN_HANDLE_R: f32 = 6.0;
 const MIN_SCALE: f32 = 0.02;
+/// Width of a number in the tool bar while the box is up.
+const VALUE_W: f32 = 74.0;
 
 #[derive(Clone, Copy)]
 enum Grab {
@@ -43,6 +49,8 @@ pub struct Xform {
     pub c: (f32, f32),
     pub scale: (f32, f32),
     pub deg: f32,
+    /// Smooth resampling; off keeps hard pixels, for pixel art.
+    pub smooth: bool,
     held: Option<Held>,
     dirty: bool,
     bounds: Rect,
@@ -74,6 +82,34 @@ impl Xform {
     pub fn handle(&self, k: (i32, i32)) -> (f32, f32) {
         let (hw, hh) = self.half();
         self.at((k.0 as f32 * hw, k.1 as f32 * hh))
+    }
+    /// The round turn handle outside corner `k`, on the line from the middle through that corner, `out` canvas pixels
+    /// past it.
+    pub fn turn_handle(&self, k: (i32, i32), out: f32) -> (f32, f32) {
+        let (cx, cy) = self.handle(k);
+        let (dx, dy) = (cx - self.c.0, cy - self.c.1);
+        let len = (dx * dx + dy * dy).sqrt().max(f32::EPSILON);
+        (cx + dx / len * out, cy + dy / len * out)
+    }
+    /// What a press at canvas point `at` grabs: a resize handle, a turn handle, the inside, or the ring just outside
+    /// that also turns. `zoom` is screen pixels per canvas pixel.
+    fn grab_at(&self, at: (f32, f32), zoom: f32) -> Option<Grab> {
+        let dist = |a: (f32, f32)| ((a.0 - at.0).powi(2) + (a.1 - at.1).powi(2)).sqrt() * zoom;
+        if let Some(k) = HANDLES.iter().find(|k| dist(self.handle(**k)) <= GRAB) {
+            return Some(Grab::Scale(k.0, k.1));
+        }
+        if CORNERS.iter().any(|k| dist(self.turn_handle(*k, TURN_OUT / zoom)) <= GRAB) {
+            return Some(Grab::Turn);
+        }
+        let (l, (hw, hh)) = (self.local(at), self.half());
+        let out = ((l.0.abs() - hw).max(0.0).powi(2) + (l.1.abs() - hh).max(0.0).powi(2)).sqrt() * zoom;
+        if l.0.abs() <= hw && l.1.abs() <= hh {
+            Some(Grab::Move)
+        } else if out <= TURN_REACH {
+            Some(Grab::Turn)
+        } else {
+            None
+        }
     }
     fn flip(&mut self, horizontal: bool) {
         if horizontal {
@@ -183,6 +219,7 @@ impl Paint {
             c,
             scale,
             deg: 0.0,
+            smooth: true,
             held: None,
             dirty: true,
             bounds: Rect::new(0, 0, 0, 0),
@@ -200,7 +237,7 @@ impl Paint {
         if let Some(area) = x.area {
             lasso::clear(&mut doc.buf, area, x.shape.as_ref());
         }
-        let made = lasso::transform(&x.src, x.deg, x.scale.0, x.scale.1, true);
+        let made = lasso::transform(&x.src, x.deg, x.scale.0, x.scale.1, x.smooth);
         let (px, py) = ((x.c.0 - made.w as f32 / 2.0).round() as i32, (x.c.1 - made.h as f32 / 2.0).round() as i32);
         lasso::stamp(&mut doc.buf, &made, px, py);
         x.bounds = Rect::new(px, py, made.w, made.h);
@@ -238,8 +275,22 @@ impl Paint {
         }
     }
 
-    fn xform_screen_dist(&self, a: (f32, f32), b: Pos2) -> f32 {
-        self.to_screen(a.0, a.1).distance(b)
+    /// The pointer the box asks for at screen point `pos`: what a drag there would do, or what the held drag does.
+    pub(super) fn xform_cursor(&self, pos: Pos2) -> Option<super::cursor::Look> {
+        let x = self.xform.as_ref()?;
+        let grab = match &x.held {
+            Some(h) => h.grab,
+            None => x.grab_at(self.to_texel_f(pos), self.zoom)?,
+        };
+        let centre = self.to_screen(x.c.0, x.c.1);
+        Some(match grab {
+            Grab::Move => super::cursor::Look::Move,
+            Grab::Turn => super::cursor::Look::Rotate,
+            Grab::Scale(kx, ky) => {
+                let h = x.handle((kx, ky));
+                super::cursor::Look::Resize((self.to_screen(h.0, h.1) - centre).angle())
+            }
+        })
     }
 
     /// One pointer event while the box is up. True when the box used it.
@@ -248,21 +299,7 @@ impl Paint {
         match e {
             egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, .. } if inside && !space => {
                 let at = self.to_texel_f(*pos);
-                let x = self.xform.as_ref().unwrap();
-                let grab =
-                    HANDLES.iter().find(|k| self.xform_screen_dist(x.handle(**k), *pos) <= GRAB).map(|k| Grab::Scale(k.0, k.1)).or_else(
-                        || {
-                            let (l, (hw, hh)) = (x.local(at), x.half());
-                            let out = ((l.0.abs() - hw).max(0.0).powi(2) + (l.1.abs() - hh).max(0.0).powi(2)).sqrt() * self.zoom;
-                            if l.0.abs() <= hw && l.1.abs() <= hh {
-                                Some(Grab::Move)
-                            } else if out <= TURN_REACH {
-                                Some(Grab::Turn)
-                            } else {
-                                None
-                            }
-                        },
-                    );
+                let grab = self.xform.as_ref().unwrap().grab_at(at, self.zoom);
                 match grab {
                     Some(grab) => {
                         let x = self.xform.as_mut().unwrap();
@@ -302,49 +339,65 @@ impl Paint {
             painter.rect_filled(r, 2.0, crate::theme::TEXT);
             painter.rect_stroke(r, 2.0, egui::Stroke::new(2.0, crate::theme::ACCENT), egui::StrokeKind::Outside);
         }
+        for k in CORNERS {
+            let t = x.turn_handle(k, TURN_OUT / self.zoom);
+            let c = self.to_screen(t.0, t.1);
+            painter.circle_filled(c, TURN_HANDLE_R + 1.0, crate::theme::BACKGROUND);
+            painter.circle_filled(c, TURN_HANDLE_R, crate::theme::TEXT);
+            super::cursor::turn_arrow(painter, c, TURN_HANDLE_R * 0.55, crate::theme::BACKGROUND);
+        }
     }
 
-    /// A bar over the canvas while the box is up (QA-0092 follow-up): Apply, Cancel, Flip, so none of it needs the dock.
-    pub(super) fn xform_bar(&mut self, ctx: &egui::Context, doc: &mut Option<Doc>) {
-        let (Some(d), true) = (doc.as_mut(), self.xform.is_some()) else { return };
-        let r = self.canvas_rect;
-        egui::Area::new(egui::Id::unique("paint_xform_bar"))
-            .order(egui::Order::Middle)
-            .pivot(egui::Align2::CENTER_TOP)
-            .fixed_pos(egui::pos2(r.center().x, r.top() + 8.0))
-            .show(ctx, |ui| {
-                crate::theme::card().outer_margin(egui::Margin::ZERO).show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        use crate::theme::{GROUP_2, GROUP_4, GROUP_5};
-                        if crate::theme::btn_icon(ui, "check", GROUP_4, "Apply transform")
-                            .on_hover_text("Keep the transform (Enter)")
-                            .clicked()
-                        {
-                            self.xform_commit(d);
-                        } else if crate::theme::btn_icon(ui, "undo", GROUP_2, "Cancel transform")
-                            .on_hover_text("Put the layer back (Esc)")
-                            .clicked()
-                        {
-                            self.xform_cancel(d);
-                        } else if crate::theme::btn_icon(ui, "mirror", GROUP_5, "Flip horizontally")
-                            .on_hover_text("Mirror the piece left to right")
-                            .clicked()
-                        {
-                            if let Some(x) = self.xform.as_mut() {
-                                x.flip(true);
-                            }
-                        } else if crate::theme::btn_icon(ui, "rotate", GROUP_5, "Flip vertically")
-                            .on_hover_text("Mirror the piece top to bottom")
-                            .clicked()
-                        {
-                            if let Some(x) = self.xform.as_mut() {
-                                x.flip(false);
-                            }
-                        }
-                    });
-                });
-            });
-        self.xform_paint(d);
+    /// The tool bar's values while the box is up: where it is, its size in percent and its turn.
+    pub(super) fn xform_values(&mut self, ui: &mut egui::Ui) {
+        let Some(x) = self.xform.as_mut() else { return };
+        let (w, h) = (x.src.w as f32 * x.scale.0, x.src.h as f32 * x.scale.1);
+        let (mut left, mut top) = (x.c.0 - w / 2.0, x.c.1 - h / 2.0);
+        let (mut sw, mut sh) = (x.scale.0 * 100.0, x.scale.1 * 100.0);
+        let mut deg = x.deg;
+        let mut changed = false;
+        let mut num = |ui: &mut egui::Ui, v: &mut f32, pre: &str, suf: &str, tip: &str| {
+            changed |= ui
+                .add_sized(
+                    [VALUE_W, crate::theme::size::CONTROL],
+                    crate::theme::drag_value(v).prefix(pre).suffix(suf).max_decimals(0).speed(1.0),
+                )
+                .on_hover_text(tip)
+                .changed();
+        };
+        num(ui, &mut left, "X ", "", "Left edge of the box, in canvas pixels");
+        num(ui, &mut top, "Y ", "", "Top edge of the box, in canvas pixels");
+        num(ui, &mut sw, "W ", " %", "Width of the piece, in percent of its own size");
+        num(ui, &mut sh, "H ", " %", "Height of the piece, in percent of its own size");
+        let (r, _) = ui.allocate_exact_size(vec2(crate::theme::size::ICON, crate::theme::size::CONTROL), egui::Sense::hover());
+        crate::theme::glyph(ui.painter(), "rotate", r.center(), crate::theme::TEXT_SECONDARY);
+        num(ui, &mut deg, "", "°", "Turn, in degrees (drag a round handle outside a corner)");
+        if changed {
+            x.scale = ((sw / 100.0).max(MIN_SCALE), (sh / 100.0).max(MIN_SCALE));
+            let (w, h) = (x.src.w as f32 * x.scale.0, x.src.h as f32 * x.scale.1);
+            x.c = (left + w / 2.0, top + h / 2.0);
+            x.deg = (deg + 180.0).rem_euclid(360.0) - 180.0;
+            x.dirty = true;
+        }
+    }
+
+    /// The tool bar's switches while the box is up: flip the piece either way.
+    pub(super) fn xform_switches(&mut self, ui: &mut egui::Ui) {
+        use crate::theme::GROUP_5;
+        let Some(x) = self.xform.as_mut() else { return };
+        if crate::theme::segmented(
+            ui,
+            &mut x.smooth,
+            &[(true, "Smooth", "Smooth resampling, for painted pictures"), (false, "Pixel", "Hard pixels, for pixel art")],
+        ) {
+            x.dirty = true;
+        }
+        if crate::theme::btn_icon(ui, "mirror", GROUP_5, "Flip horizontally").on_hover_text("Mirror the piece left to right").clicked() {
+            x.flip(true);
+        }
+        if crate::theme::btn_icon(ui, "rotate", GROUP_5, "Flip vertically").on_hover_text("Mirror the piece top to bottom").clicked() {
+            x.flip(false);
+        }
     }
 }
 

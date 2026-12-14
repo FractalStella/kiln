@@ -27,6 +27,7 @@ mod canvas_tabs;
 mod chrome;
 mod colour_panel;
 mod copy_out;
+mod cursor;
 mod dialogs;
 mod docks;
 mod edit_menu;
@@ -50,6 +51,7 @@ mod sel_bar;
 mod side_panels;
 mod soft;
 mod tip_cursor;
+mod tool_bar;
 mod tool_panel;
 mod tools;
 mod transform;
@@ -192,6 +194,15 @@ enum Drag {
     },
     Pick(u8),
     Draw(Draw),
+    /// Alt + right drag (QA-0177): sideways sizes the tip, up and down sets the brush's opacity. A press let go
+    /// without moving still picks the second colour, as Alt + right click did before.
+    Size {
+        start: Pos2,
+        at: (i32, i32),
+        size0: f32,
+        opacity0: Option<f32>,
+        moved: bool,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -388,6 +399,9 @@ pub struct Paint {
     pressure: Option<f32>,
     pen_pressure: bool,
     spring: Option<(Tool, Instant, bool)>,
+    /// The tool the canvas pointer last showed, and when it changed while over the canvas (its name shows a moment).
+    cursor_tool: Tool,
+    tool_flash: Option<Instant>,
     queued: Vec<&'static str>,
     shortcuts: crate::ui::shortcuts_window::ShortcutsWindow,
     dock: u8,
@@ -701,6 +715,8 @@ impl Paint {
             pressure: None,
             pen_pressure: true,
             spring: None,
+            cursor_tool: Tool::Brush,
+            tool_flash: None,
             queued: Vec::new(),
             shortcuts: Default::default(),
             dock: 0,
@@ -1636,6 +1652,9 @@ impl Tab for Paint {
         let hidden = crate::ui::dock::adaptive::tab_hides(&ctx);
         // Docked panels touch each other and the window edges, each outlined (docs/design.md, QA-0007).
         egui::Panel::top("paint_top").frame(crate::theme::dock_bar()).show(ui, |ui| self.top_bar(ui, cx, &mut doc));
+        if doc.is_some() {
+            egui::Panel::top("paint_tool_bar").frame(crate::theme::dock_bar()).show(ui, |ui| self.tool_bar(ui, &mut doc));
+        }
         // One canvas needs no strip: it shows from the second open canvas on, so the work keeps the room.
         if doc.is_some() && (self.open.len() > 1 || self.board_on) {
             egui::Panel::top("paint_tabs").frame(crate::theme::dock_bar()).show(ui, |ui| self.tab_strip(ui, cx));
@@ -1851,7 +1870,9 @@ impl Tab for Paint {
         self.references_ui(&ctx);
         self.float_card(&ctx, cx, &mut doc);
         self.navigator_card(&ctx, cx, &doc);
-        self.xform_bar(&ctx, &mut doc);
+        if let Some(d) = doc.as_mut() {
+            self.xform_paint(d);
+        }
         self.sel_bar(&ctx, &mut doc);
         self.brush_popup(&ctx);
         self.dialogs(&ctx, cx, &mut doc);

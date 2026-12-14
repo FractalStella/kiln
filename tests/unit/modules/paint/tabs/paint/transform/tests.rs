@@ -11,6 +11,7 @@ fn xf(w: i32, h: i32, c: (f32, f32)) -> Xform {
         c,
         scale: (1.0, 1.0),
         deg: 0.0,
+        smooth: true,
         held: None,
         dirty: false,
         bounds: Rect::new(0, 0, 0, 0),
@@ -78,4 +79,23 @@ fn a_turned_box_keeps_its_handles_on_its_corners() {
     x.deg = 90.0;
     assert!(near(x.handle((1, 0)), (0.0, 10.0)), "{:?}", x.handle((1, 0)));
     assert!(near(x.local((0.0, 10.0)), (10.0, 0.0)));
+}
+
+#[test]
+fn a_round_turn_handle_sits_outside_each_corner_and_turns_the_box() {
+    let x = xf(20, 10, (50.0, 40.0));
+    let t = x.turn_handle((1, 1), TURN_OUT);
+    assert!(t.0 > 60.0 && t.1 > 45.0);
+    let far = ((t.0 - 60.0).powi(2) + (t.1 - 45.0).powi(2)).sqrt();
+    assert!((far - TURN_OUT).abs() < 0.01);
+    assert!(matches!(x.grab_at(t, 1.0), Some(Grab::Turn)));
+}
+
+#[test]
+fn a_press_grabs_a_handle_then_the_inside_then_the_ring_around() {
+    let x = xf(200, 100, (500.0, 400.0));
+    assert!(matches!(x.grab_at((600.0, 450.0), 1.0), Some(Grab::Scale(1, 1))));
+    assert!(matches!(x.grab_at((500.0, 400.0), 1.0), Some(Grab::Move)));
+    assert!(matches!(x.grab_at((500.0, 330.0), 1.0), Some(Grab::Turn)));
+    assert!(x.grab_at((500.0, 100.0), 1.0).is_none());
 }
