@@ -785,7 +785,7 @@ impl BuildTab {
             ui.close();
         }
     }
-    fn add_menu_bar(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
+    pub(super) fn add_menu_bar(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         ui.set_min_width(220.0);
         let level = self.kind == Kind::Level;
         if level {
@@ -1492,22 +1492,22 @@ impl BuildTab {
         format!("Imported {}: {}{vrm}{warn}", p.file_name().and_then(|n| n.to_str()).unwrap_or("file"), rep.summary())
     }
 
-    fn tool_panel(&mut self, ui: &mut egui::Ui, _scene: &mut BuildScene) {
+    pub(super) fn tool_panel(&mut self, ui: &mut egui::Ui, _scene: &mut BuildScene) {
         let tb = |ui: &mut egui::Ui, on: bool, icon: &str, name: &str, key: &str, tip: &str| {
             crate::theme::tool_button(ui, icon, on, name, key, tip).clicked()
         };
         let gap = |ui: &mut egui::Ui| {
-            ui.add_space(3.0);
+            ui.add_space(crate::theme::size::GAP_S);
             let r = ui.available_rect_before_wrap();
             ui.painter().line_segment(
-                [egui::pos2(r.left() + 6.0, r.top()), egui::pos2(r.left() + 57.0, r.top())],
-                egui::Stroke::new(1.0, crate::theme::SEPARATOR),
+                [egui::pos2(r.left() + crate::theme::size::GAP_S, r.top()), egui::pos2(r.right() - crate::theme::size::GAP_S, r.top())],
+                egui::Stroke::new(crate::theme::size::SPLIT / 2.0, crate::theme::SEPARATOR),
             );
-            ui.add_space(5.0);
+            ui.add_space(crate::theme::size::GAP_S);
         };
         let grid = |ui: &mut egui::Ui, f: &mut dyn FnMut(&mut egui::Ui)| {
             ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
+                ui.spacing_mut().item_spacing = egui::vec2(crate::theme::size::GAP_S, crate::theme::size::GAP_S);
                 f(ui);
             });
         };
@@ -1653,54 +1653,29 @@ impl BuildTab {
             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "To move or size one, unlock it in the outliner.");
         }
     }
-    fn strip(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        self.mat_drag = None;
-        ui.horizontal(|ui| {
-            ui.vertical(|ui| {
-                ui.add_space(12.0);
-                crate::theme::segmented(
-                    ui,
-                    &mut self.shelf,
-                    &[
-                        (
-                            0u8,
-                            "Shapes",
-                            "Drag a shape into the view (snaps to the grid and surfaces), or click to drop it at the view centre",
-                        ),
-                        (1, "Textures", "Click to give the selection this texture, or drag it onto a model (Shift = one face)"),
-                    ],
-                );
-            });
-            ui.add_space(6.0);
-            egui::ScrollArea::horizontal().auto_shrink([false, true]).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    if self.shelf == 0 {
-                        self.shapes_shelf(ui, scene, cx);
-                    } else {
-                        self.texture_shelf(ui, scene, cx);
-                    }
-                });
-            });
-        });
-    }
-    fn shapes_shelf(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
+    pub(super) fn shapes_shelf(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         for group in ["", "foliage", "character"] {
             if !group.is_empty() {
                 ui.separator();
             }
-            for p in emesh::PRIMS.iter().filter(|p| p.group == group) {
+            let shown: Vec<&emesh::Prim> =
+                emesh::PRIMS.iter().filter(|p| p.group == group && (self.shelf_shows(p.label) || self.shelf_shows(p.short))).collect();
+            for p in shown {
                 self.tile(ui, scene, cx, p.key, p.short, Some(p.key), None);
             }
         }
         ui.separator();
         for (k, l) in [("omni", "Light"), ("spot", "Spot"), ("dir", "Sun"), ("spawn", "Spawn"), ("empty", "Marker")] {
+            if !self.shelf_shows(l) {
+                continue;
+            }
             self.tile(ui, scene, cx, &format!("ent:{k}"), l, None, Some(k));
         }
         if self.kind == Kind::Level {
             self.level_shelf(ui, scene, cx);
         }
     }
-    fn texture_shelf(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
+    pub(super) fn texture_shelf(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         let level = self.kind == Kind::Level;
         if level {
             self.shelf_filter_ui(ui, scene);
@@ -1710,13 +1685,13 @@ impl BuildTab {
             .materials
             .iter()
             .map(|m| (m.id, m.name.clone(), m.tex, m.color))
-            .filter(|(id, n, _, _)| !level || self.shelf_keep(scene, *id, n))
+            .filter(|(id, n, _, _)| self.shelf_shows(n) && (!level || self.shelf_keep(scene, *id, n)))
             .collect();
         if level && self.lv.tex_filter == 2 {
             mats.sort_by_key(|m| self.lv.recent.iter().position(|r| *r == m.0).unwrap_or(usize::MAX));
         }
         for (id, name, tex, color) in mats {
-            let (rect, r) = ui.allocate_exact_size(vec2(52.0, 52.0), egui::Sense::click_and_drag());
+            let (rect, r) = ui.allocate_exact_size(super::docks::TILE, egui::Sense::click_and_drag());
             if let Some(t) = tex.and_then(|t| self.thumb(ui.ctx(), cx.shared, t)) {
                 ui.painter().image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             } else {
@@ -1853,7 +1828,10 @@ impl BuildTab {
             ui.separator();
         }
         for (tid, name) in free {
-            let (rect, r) = ui.allocate_exact_size(vec2(52.0, 52.0), egui::Sense::click_and_drag());
+            if !self.shelf_shows(&name) {
+                continue;
+            }
+            let (rect, r) = ui.allocate_exact_size(super::docks::TILE, egui::Sense::click_and_drag());
             if let Some(t) = self.thumb(ui.ctx(), cx.shared, tid) {
                 ui.painter().image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             }
@@ -1909,30 +1887,9 @@ impl BuildTab {
         .on_hover_text("New material");
     }
 
-    fn side_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
+    pub(super) fn side_body(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         let level = self.kind == Kind::Level;
-        let h = (ui.available_height() * 0.38).clamp(110.0, 340.0);
-        ui.allocate_ui(vec2(ui.available_width(), h), |ui| {
-            ui.set_min_height(h);
-            self.scene_list(ui, scene, h);
-        });
-        self.collections_list(ui, scene, cx);
-        ui.add_space(4.0);
-        self.journey_strip(ui, scene);
-        {
-            let tabs = [
-                (SideTab::Edit, "Object"),
-                (SideTab::Mods, "Modifiers"),
-                (SideTab::Look, if level { "Texture" } else { "Material" }),
-                (SideTab::Scene, "Scene"),
-            ];
-            let cur = tabs.iter().position(|t| t.0 == self.side).unwrap_or(0);
-            if let Some(i) = crate::theme::tab_bar(ui, &tabs.map(|t| t.1), cur) {
-                self.side = tabs[i].0;
-            }
-        }
-        ui.add_space(2.0);
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| match self.side {
+        match self.side {
             SideTab::Mods => self.modifiers_panel(ui, scene),
             SideTab::Edit if self.tool == Tool::Weights => self.weight_panel(ui, scene),
             SideTab::Edit => {
@@ -1968,11 +1925,10 @@ impl BuildTab {
                     self.layers_ui(ui, scene);
                     self.level_scene_ui(ui, scene, cx);
                 }
-                self.env_panel(ui, scene, cx);
                 self.world_picture(ui, scene, cx.shared);
                 self.references_ui(ui, scene, cx);
             }
-        });
+        }
     }
     pub(super) fn tile(
         &mut self,
@@ -1984,7 +1940,7 @@ impl BuildTab {
         prim: Option<&'static str>,
         ent: Option<&str>,
     ) {
-        let (rect, r) = ui.allocate_exact_size(vec2(56.0, 52.0), egui::Sense::click_and_drag());
+        let (rect, r) = ui.allocate_exact_size(super::docks::TILE, egui::Sense::click_and_drag());
         let p = ui.painter_at(rect);
         if ui.is_rect_visible(rect) {
             p.rect_filled(rect, 4.0, if r.hovered() { crate::theme::CONTROL } else { crate::theme::DOCK });
@@ -2069,14 +2025,9 @@ impl BuildTab {
         }
     }
 
-    fn scene_list(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, h: f32) {
-        let top = ui.cursor().top();
-        ui.label(egui::RichText::new("Outliner").size(crate::theme::text::SMALL).color(crate::theme::TEXT_MUTED));
+    pub(super) fn scene_list(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, h: f32) {
         if self.order.0 != scene.sgen || self.order.1.len() != scene.objects.len() {
             self.order = (scene.sgen, scene.ordered());
-        }
-        if scene.objects.len() > 8 {
-            ui.add(egui::TextEdit::singleline(&mut self.list_q).hint_text("Find an object…").desired_width(f32::INFINITY));
         }
         let q = self.list_q.to_lowercase();
         let order: Vec<(usize, usize)> = self
@@ -2090,16 +2041,18 @@ impl BuildTab {
         let mut clicks: Vec<(ObjId, egui::Modifiers)> = vec![];
         let mut colliders: Vec<(ObjId, Option<u8>, Option<bool>)> = vec![];
         let mut ctx_op: Option<ObjOp> = None;
-        egui::ScrollArea::vertical()
-            .id_salt("objlist")
-            .max_height((h - (ui.cursor().top() - top)).max(60.0))
-            .auto_shrink([false, false])
-            .show_rows(ui, 18.0, order.len(), |ui, range| {
+        egui::ScrollArea::vertical().id_salt("objlist").max_height(h.max(crate::theme::size::ROW)).auto_shrink([false, false]).show_rows(
+            ui,
+            crate::theme::size::CONTROL,
+            order.len(),
+            |ui, range| {
                 for k in range {
                     let (i, depth) = order[k];
                     let Some(o) = scene.objects.get(i) else { continue };
-                    ui.horizontal(|ui| {
-                        ui.add_space(depth as f32 * 12.0);
+                    let slot = crate::theme::selected_row_slot(ui);
+                    let row = ui.horizontal(|ui| {
+                        ui.set_min_height(crate::theme::size::CONTROL);
+                        ui.add_space(crate::theme::size::GAP_S + depth as f32 * crate::theme::size::GAP_L);
                         let kind = match o.kind {
                             ObjKind::Mesh => "mesh",
                             ObjKind::Light => "light",
@@ -2114,7 +2067,7 @@ impl BuildTab {
                             if self.sel.objs.contains(&o.id) { crate::theme::ACCENT } else { crate::theme::TEXT_MUTED },
                         );
                         let on = self.sel.objs.contains(&o.id);
-                        let r = ui.selectable_label(on, o.name.as_str());
+                        let r = ui.selectable_label(false, o.name.as_str());
                         if r.clicked() || (r.secondary_clicked() && !on) {
                             clicks.push((o.id, if r.clicked() { ui.input(|i| i.modifiers) } else { egui::Modifiers::NONE }));
                         }
@@ -2165,8 +2118,12 @@ impl BuildTab {
                             }
                         });
                     });
+                    if self.sel.objs.contains(&o.id) {
+                        crate::theme::selected_row_paint(ui, slot, row.response.rect);
+                    }
                 }
-            });
+            },
+        );
         if scene.objects.is_empty() {
             crate::forge_ui::empty(ui, "plus", "Empty", "Press B and drag in the view, or drag a shape in from the shelf below.");
         }
@@ -2946,8 +2903,7 @@ impl BuildTab {
             });
         });
     }
-    fn env_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        crate::theme::section(ui, "Environment");
+    pub(super) fn env_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         ui.label(
             egui::RichText::new(if self.kind == Kind::Level {
                 "Sky, fog and light. Exported with the level."
@@ -2976,6 +2932,13 @@ impl BuildTab {
             });
         }
         let changed = ui.scope(|ui| crate::gfx::scene3d::world::env_ui(ui, scene, cx.shared)).inner;
+        ui.add_space(crate::theme::size::GAP_M);
+        if crate::theme::btn_icon(ui, "export", crate::theme::GROUP_6, "Export .tres")
+            .on_hover_text("Save the sky, sun, ambient light and fog as a Godot Environment (_env.tres) for your own scene")
+            .clicked()
+        {
+            crate::gfx::scene3d::world::save_env_only(scene, cx.shared);
+        }
         if changed {
             self.env_dirty = true;
             scene.touch_xf();
@@ -3148,30 +3111,19 @@ impl Tab for BuildTab {
             self.run_named(&c, scene);
         }
         self.top_bar(ui, scene, cx);
+        self.status_bar(ui, scene);
         if !self.hide_tools {
-            egui::Panel::left("build_tools")
-                .exact_size(80.0)
-                .frame(crate::theme::card().inner_margin(egui::Margin::same(8)))
-                .show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.tool_panel(ui, scene)));
+            self.tool_column(ui, scene);
         }
         if !self.hide_side {
-            let w = (ui.available_width() * 0.24).clamp(250.0, 360.0);
-            egui::Panel::right("build_side")
-                .default_size(w)
-                .size_range(240.0..=420.0)
-                .frame(crate::theme::card())
-                .show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.side_panel(ui, scene, cx)));
+            self.side_column(ui, scene, cx);
         }
-        egui::Panel::bottom("build_strip")
-            .frame(crate::theme::card().inner_margin(egui::Margin::symmetric(10, 6)))
-            .show(ui, |ui| self.strip(ui, scene, cx));
+        self.shelf_dock(ui, scene, cx);
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
             if self.has_options(scene) {
-                egui::Frame::new().fill(crate::theme::DOCK).inner_margin(egui::Margin::symmetric(10, 5)).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    self.tool_options(ui, scene);
-                });
+                self.tool_bar_row(ui, scene);
             }
+            crate::wallpaper::solid(ui, ui.available_rect_before_wrap(), crate::wallpaper::Solid::Viewport);
             self.viewport(ui, scene, cx);
         });
         if self.kind == Kind::Model {

@@ -95,6 +95,109 @@ fn drag(ui: &mut egui::Ui, label: &str, v: &mut f32, speed: f32, range: std::ops
     ui.add(crate::theme::drag_value(v).speed(speed).range(range).max_decimals(3)).changed()
 }
 
+const ROW_LABEL_SHARE: f32 = 0.34;
+
+pub fn hex_of(c: [f32; 3]) -> String {
+    let b = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    format!("#{:02X}{:02X}{:02X}", b(c[0]), b(c[1]), b(c[2]))
+}
+
+pub fn sun_angle(pitch: f32) -> f32 {
+    (-pitch).clamp(0.0, 89.0)
+}
+pub fn sun_pitch(angle: f32) -> f32 {
+    -angle.clamp(0.0, 89.0)
+}
+
+fn env_row<R>(ui: &mut egui::Ui, label: &str, tip: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    use crate::theme::size;
+    ui.horizontal(|ui| {
+        ui.set_min_height(size::CONTROL);
+        let w = ui.available_width() * ROW_LABEL_SHARE;
+        let (r, resp) = ui.allocate_exact_size(egui::vec2(w, size::CONTROL), egui::Sense::hover());
+        ui.painter().text(
+            r.left_center(),
+            egui::Align2::LEFT_CENTER,
+            label,
+            egui::FontId::proportional(crate::theme::text::BODY),
+            crate::theme::TEXT_SECONDARY,
+        );
+        if !tip.is_empty() {
+            resp.on_hover_text(tip);
+        }
+        add(ui)
+    })
+    .inner
+}
+
+fn swatch_hex(ui: &mut egui::Ui, c: &mut [f32; 3]) -> bool {
+    let changed = crate::theme::color_rgb(ui, c).changed();
+    let code = hex_of(*c);
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.label(RichText::new(code).size(crate::theme::text::SMALL).color(crate::theme::TEXT_MUTED));
+    });
+    changed
+}
+
+fn switch_row(ui: &mut egui::Ui, glyph: &str, label: &str, on: &mut bool, tip: &str) -> bool {
+    use crate::theme::size;
+    ui.horizontal(|ui| {
+        ui.set_min_height(size::CONTROL);
+        let (r, _) = ui.allocate_exact_size(egui::vec2(size::ICON, size::CONTROL), egui::Sense::hover());
+        crate::theme::glyph(ui.painter(), glyph, r.center(), crate::theme::GROUP_2);
+        ui.label(RichText::new(label).strong().color(crate::theme::TEXT));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| crate::forge_ui::toggle(ui, on, "", tip)).inner
+    })
+    .inner
+}
+
+pub fn env_rows(ui: &mut egui::Ui, e: &mut Env) -> bool {
+    use crate::theme::BarSlider;
+    let mut ch = false;
+    env_row(
+        ui,
+        "Sky",
+        "The sky from its top to the horizon. Exports as a ProceduralSkyMaterial. Fog hides the sky: turn it off to see the gradient",
+        |ui| {
+            ch |= crate::theme::color_rgb(ui, &mut e.sky.top).changed();
+            ui.label(RichText::new("to").size(crate::theme::text::SMALL).color(crate::theme::TEXT_MUTED));
+            ch |= swatch_hex(ui, &mut e.sky.horizon);
+        },
+    );
+    env_row(ui, "Ground", "The colour under the horizon", |ui| ch |= swatch_hex(ui, &mut e.sky.ground));
+    ch |= switch_row(ui, "light", "Sun light", &mut e.sun.on, "A sun that lights the whole scene and casts shadows");
+    crate::theme::enabled_group(ui, e.sun.on, "Turn the sun light on first", |ui| {
+        let mut angle = sun_angle(e.sun.pitch);
+        if ui.add(BarSlider::new(&mut angle, 0.0..=89.0, "Angle").suffix("\u{b0}")).changed() {
+            e.sun.pitch = sun_pitch(angle);
+            ch = true;
+        }
+        let mut turn = e.sun.yaw.rem_euclid(360.0);
+        if ui.add(BarSlider::new(&mut turn, 0.0..=359.0, "Turn").suffix("\u{b0}")).changed() {
+            e.sun.yaw = turn;
+            ch = true;
+        }
+        ch |= ui.add(BarSlider::new(&mut e.sun.energy, 0.0..=16.0, "Strength").decimals(1)).changed();
+        env_row(ui, "Colour", "", |ui| ch |= swatch_hex(ui, &mut e.sun.color));
+    });
+    env_row(ui, "Ambient", "The light that reaches everything, even in shadow", |ui| ch |= swatch_hex(ui, &mut e.ambient));
+    ch |= ui.add(BarSlider::new(&mut e.ambient_energy, 0.0..=8.0, "Ambient strength").decimals(1)).changed();
+    ch |= switch_row(ui, "fog", "Fog", &mut e.fog.on, "Distance fog. Its mode and the rarer settings are under More fog");
+    crate::theme::enabled_group(ui, e.fog.on, "Turn the fog on first", |ui| {
+        if e.fog.exp {
+            ch |= ui.add(BarSlider::new(&mut e.fog.density, 0.0..=1.0, "Fog density").decimals(3)).changed();
+        } else {
+            ch |= ui.add(BarSlider::new(&mut e.fog.near, 0.0..=500.0, "Fog starts").suffix(" m").decimals(1)).changed();
+            ch |= ui.add(BarSlider::new(&mut e.fog.far, 0.1..=1000.0, "Fog full").suffix(" m").decimals(1)).changed();
+            if e.fog.far < e.fog.near + 0.1 {
+                e.fog.far = e.fog.near + 0.1;
+            }
+        }
+        env_row(ui, "Fog colour", "", |ui| ch |= swatch_hex(ui, &mut e.fog.color));
+    });
+    ch
+}
+
 pub fn env_ui(ui: &mut egui::Ui, scene: &mut BuildScene, shared: &mut Shared) -> bool {
     let mut ch = false;
     ui.horizontal(|ui| {
@@ -114,9 +217,8 @@ pub fn env_ui(ui: &mut egui::Ui, scene: &mut BuildScene, shared: &mut Shared) ->
             .on_hover_text("Start from a ready-made sky, fog and light. Everything stays editable below");
     });
     let e = &mut scene.env;
-    egui::CollapsingHeader::new(RichText::new("Fog").strong()).default_open(true).show(ui, |ui| {
-        ch |= crate::forge_ui::toggle(ui, &mut e.fog.on, "enabled", "");
-        ch |= color_row(ui, "color", &mut e.fog.color);
+    ch |= env_rows(ui, e);
+    egui::CollapsingHeader::new(RichText::new("More fog").strong()).show(ui, |ui| {
         let mode_name = if !e.fog.exp { "Depth" } else { "Exponential" };
         ui.horizontal_wrapped(|ui| {
             ui.label("mode");
@@ -133,19 +235,6 @@ pub fn env_ui(ui: &mut egui::Ui, scene: &mut BuildScene, shared: &mut Shared) ->
                 }
             });
         });
-        if e.fog.exp {
-            ui.horizontal_wrapped(|ui| {
-                ch |= drag(ui, "density", &mut e.fog.density, 0.002, 0.0..=1.0);
-            });
-        } else {
-            ui.horizontal_wrapped(|ui| {
-                ch |= drag(ui, "near", &mut e.fog.near, 0.25, 0.0..=500.0);
-                ch |= drag(ui, "far", &mut e.fog.far, 0.5, 0.1..=1000.0);
-                if e.fog.far < e.fog.near + 0.1 {
-                    e.fog.far = e.fog.near + 0.1;
-                }
-            });
-        }
         {
             if !e.fog.exp {
                 ui.horizontal_wrapped(|ui| {
@@ -179,27 +268,6 @@ pub fn env_ui(ui: &mut egui::Ui, scene: &mut BuildScene, shared: &mut Shared) ->
                     ui.small("GI inject, detail spread and temporal reprojection have no visible effect in this preview, only in Godot.");
                 });
             });
-    egui::CollapsingHeader::new(RichText::new("Sky").strong()).default_open(true).show(ui, |ui| {
-        ch |= color_row(ui, "top", &mut e.sky.top);
-        ch |= color_row(ui, "horizon", &mut e.sky.horizon);
-        ch |= color_row(ui, "ground", &mut e.sky.ground);
-        ui.small("Exports as a ProceduralSkyMaterial. Fog hides the sky: turn it off to see the gradient.");
-    });
-    egui::CollapsingHeader::new(RichText::new("Ambient + Sun").strong()).default_open(true).show(ui, |ui| {
-        ui.horizontal_wrapped(|ui| {
-            ch |= color_row(ui, "ambient", &mut e.ambient);
-            ch |= drag(ui, "energy", &mut e.ambient_energy, 0.02, 0.0..=8.0);
-        });
-        ch |= crate::forge_ui::toggle(ui, &mut e.sun.on, "sun light", "");
-        ui.horizontal_wrapped(|ui| {
-            ch |= color_row(ui, "sun", &mut e.sun.color);
-            ch |= drag(ui, "energy", &mut e.sun.energy, 0.02, 0.0..=16.0);
-        });
-        ui.horizontal_wrapped(|ui| {
-            ch |= drag(ui, "yaw", &mut e.sun.yaw, 1.0, -720.0..=720.0);
-            ch |= drag(ui, "pitch", &mut e.sun.pitch, 1.0, -89.0..=0.0);
-        });
-    });
     egui::CollapsingHeader::new(RichText::new("Post").strong()).default_open(true).show(ui, |ui| {
         ui.horizontal_wrapped(|ui| {
             ui.label("tonemap");
@@ -254,3 +322,7 @@ pub fn save_env_only(scene: &BuildScene, shared: &Shared) {
         },
     );
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/gfx/scene3d/world/tests.rs"]
+mod tests;
