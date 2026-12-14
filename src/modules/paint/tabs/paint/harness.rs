@@ -66,7 +66,8 @@ impl Paint {
             self.anims.insert(id, QuickAnim { kind: Kind::Flipbook, cols: 8, rows: 8, fps: 2.0, ..Default::default() });
         }
         if crate::dev_env("KILN_PAINT_ADJ").is_ok() {
-            self.adj = [30.0, 20.0, 0.0, 10.0];
+            self.adjust.hsbc = [30.0, 20.0, 0.0, 10.0];
+            self.adjust_open(d, super::adjust::Kind::HueSat);
         }
         let (undos, _) = (d.buf.can_undo(), 0);
         self.status = format!("scenario ok (undo available: {undos})");

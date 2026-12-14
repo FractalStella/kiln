@@ -84,7 +84,6 @@ pub struct U {
 pub const F_TILE: u32 = 1;
 pub const F_GRID: u32 = 2;
 pub const F_SRGB: u32 = 4;
-pub const F_ADJ: u32 = 8;
 /// The view mirrored left to right (QA-0055): only the drawing on screen, not the pixels.
 pub const F_FLIP_X: u32 = 16;
 

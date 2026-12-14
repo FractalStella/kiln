@@ -2,7 +2,10 @@ mod draw;
 mod tool;
 mod zoom;
 
-pub use draw::{checker, checker_with, guide_pos, guides, marquee, nice_step, pixel_grid, ruler_h, ruler_v, unit_grid};
+pub use draw::{
+    checker, checker_with, guide_pos, guides, marquee, nice_step, pixel_grid, ruler_h, ruler_h_at, ruler_ticks, ruler_v, ruler_v_at,
+    unit_grid,
+};
 pub use tool::{Tool, ToolEvent, UndoHook};
 pub use zoom::zoom_about;
 

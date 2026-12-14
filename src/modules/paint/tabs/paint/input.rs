@@ -76,10 +76,7 @@ impl Paint {
                         K::Escape if self.xform.is_some() => self.xform_cancel(doc),
                         K::Backspace if self.xform.is_some() => {}
                         K::Backspace => self.clear_sel(doc),
-                        K::Escape => {
-                            self.deselect();
-                            self.adj = [0.0; 4];
-                        }
+                        K::Escape => self.deselect(),
                         _ => {}
                     }
                 }
@@ -149,8 +146,17 @@ impl Paint {
         let space = ctx.input(|i| i.key_down(egui::Key::Space)) && !ctx.text_edit_focused();
         let events = crate::platform::tablet::merged(ctx.viewport_id(), &ctx.input(|i| i.events.clone()));
         for e in events {
-            let inside = |p: Pos2| rect.contains(p) && own(p) && !self.over_header(p);
             let mods = ctx.input(|i| i.modifiers);
+            let guide_ok = match &e {
+                egui::Event::PointerButton { pos, pressed: true, .. } => {
+                    rect.contains(*pos) && own(*pos) && !self.over_header(*pos) && !space && self.xform.is_none()
+                }
+                _ => true,
+            };
+            if guide_ok && self.guide_event(&e, d) {
+                continue;
+            }
+            let inside = |p: Pos2| rect.contains(p) && own(p) && !self.over_header(p);
             let used = match &e {
                 egui::Event::PointerButton { pos, .. } => self.xform_event(&e, d, inside(*pos), space, mods),
                 _ => self.xform_event(&e, d, false, space, mods),
@@ -163,6 +169,7 @@ impl Paint {
                     if rect.contains(pos)
                         && own(pos)
                         && !self.over_header(pos)
+                        && !self.over_ruler(pos)
                         && self.drag.is_none()
                         && button != egui::PointerButton::Extra1
                         && !self.stray(pos) =>
@@ -170,7 +177,8 @@ impl Paint {
                     let (x, y) = self.to_texel(pos);
                     self.tile_off = self.tile_origin(d, x, y);
                     let (x, y) = (x - self.tile_off.0, y - self.tile_off.1);
-                    self.fine = Some(self.shifted_fine(pos));
+                    let ((x, y), fine) = self.snapped(d, (x, y), self.shifted_fine(pos), None);
+                    self.fine = Some(fine);
                     self.shift_held = modifiers.shift;
                     if space && modifiers.command && button == egui::PointerButton::Primary {
                         self.drag = Some(Drag::Zoom { anchor: pos, zoom0: self.zoom });
@@ -188,7 +196,10 @@ impl Paint {
                             (*self.tool_size_mut() as f32, None)
                         };
                         self.drag = Some(Drag::Size { start: pos, at: (x, y), size0, opacity0, moved: false });
-                    } else if (button == egui::PointerButton::Primary || button == egui::PointerButton::Secondary) && self.xform.is_none() {
+                    } else if (button == egui::PointerButton::Primary || button == egui::PointerButton::Secondary)
+                        && self.xform.is_none()
+                        && self.live.is_none()
+                    {
                         self.begin_draw(
                             d,
                             x,
@@ -215,7 +226,16 @@ impl Paint {
                     let (x, y) = self.to_texel(pos);
                     self.mouse = Some((x, y));
                     let (x, y) = (x - self.tile_off.0, y - self.tile_off.1);
-                    self.fine = Some(self.shifted_fine(pos));
+                    let from = match &self.drag {
+                        Some(Drag::Draw(dr)) => Some((dr.x0, dr.y0)),
+                        _ => None,
+                    };
+                    let ((x, y), fine) = if from.is_some() {
+                        self.snapped(d, (x, y), self.shifted_fine(pos), from)
+                    } else {
+                        ((x, y), self.shifted_fine(pos))
+                    };
+                    self.fine = Some(fine);
                     let shift = ctx.input(|i| i.modifiers.shift);
                     match &self.drag {
                         Some(Drag::Pan { start, pan0 }) => self.pan = *pan0 + (pos - *start),
@@ -267,7 +287,7 @@ impl Paint {
             self.mouse = None;
         }
         // A window over the canvas (New canvas, Import...) has the keys; Ctrl+Z must not undo a hidden canvas step.
-        if self.dialog.is_none() {
+        if self.dialog.is_none() && self.live.is_none() {
             self.handle_keys(ui, d);
         }
         let mut own_cursor = false;
@@ -320,9 +340,6 @@ impl Paint {
         if self.opts.grid {
             flags |= canvas::F_GRID;
         }
-        if self.adj != [0.0; 4] {
-            flags |= canvas::F_ADJ;
-        }
         if self.flip_view {
             flags |= canvas::F_FLIP_X;
         }
@@ -333,7 +350,7 @@ impl Paint {
             tex_size: [d.buf.w as f32, d.buf.h as f32],
             flags,
             mode: 0,
-            adj: self.adj,
+            adj: [0.0; 4],
             sel: [sel.x as f32, sel.y as f32, sel.w as f32, sel.h as f32],
             m: [0.0; 4],
             p0: [0.0; 4],
@@ -377,6 +394,7 @@ impl Paint {
             painter.add(egui::Shape::line(line.clone(), EStroke::new(2.0, crate::theme::BACKGROUND)));
             painter.add(egui::Shape::line(line, EStroke::new(1.0, crate::theme::TEXT)));
         }
+        self.guides_draw(&painter, d, &tp);
         self.xform_draw(&painter);
         if let Some(s) = self.sel {
             let (a, b) = (tp(s.x as f32, s.y as f32), tp((s.x + s.w) as f32, (s.y + s.h) as f32));

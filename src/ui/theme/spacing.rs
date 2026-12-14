@@ -46,6 +46,10 @@ pub mod size {
     pub const SPLIT: f32 = 2.0;
     /// The ember underline under the active tab.
     pub const TAB_UNDERLINE: f32 = 2.0;
+    /// A ruler along a canvas edge.
+    pub const RULER: f32 = 18.0;
+    /// How near, in points, the pointer snaps to a guide or grid line, or grabs a guide.
+    pub const SNAP_REACH: f32 = 6.0;
     /// The edge on the left of a selected row.
     pub const SELECTED_EDGE: f32 = 2.0;
     /// Seconds before a tooltip shows.
