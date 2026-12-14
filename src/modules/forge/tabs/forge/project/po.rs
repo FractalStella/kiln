@@ -254,8 +254,7 @@ fn story_graph_texts(v: &Value, out: &mut BTreeMap<String, String>) {
 }
 
 pub(super) fn extract_story_texts(project: &Path, out: &mut BTreeMap<String, String>) {
-    let mut files = vec![];
-    super::hub::walk_files_pub(project, project, &mut files, &["kdlg"]);
+    let files = crate::util::files::source_files(project, &["kdlg"]);
     for f in files {
         if let Some(v) = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
             story_graph_texts(&v, out);

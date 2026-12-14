@@ -391,8 +391,7 @@ fn group_candidates(text: &str) -> Vec<(u32, u32, String)> {
 }
 
 fn group_used_in_scripts(project: &Path, name: &str) -> bool {
-    let mut files = vec![];
-    super::hub::walk_files_pub(project, project, &mut files, &["gd", "kn", "cs"]);
+    let files = crate::util::files::source_files(project, &["gd", "kn", "cs"]);
     let wanted = format!("\"{name}\"");
     files.iter().any(|f| {
         std::fs::read_to_string(f).is_ok_and(|t| {
@@ -492,8 +491,7 @@ pub(crate) fn unknown_animation_diags(project: &Path, text: &str) -> Vec<Diag> {
             continue;
         }
         let texts = script_cache.get_or_insert_with(|| {
-            let mut files = vec![];
-            super::hub::walk_files_pub(project, project, &mut files, &["gd", "kn", "cs"]);
+            let files = crate::util::files::source_files(project, &["gd", "kn", "cs"]);
             files
                 .iter()
                 .filter_map(|f| std::fs::read_to_string(f).ok())

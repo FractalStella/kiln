@@ -97,8 +97,7 @@ impl Engine {
             let pictures: Vec<String> = self
                 .project()
                 .map(|p| {
-                    let mut found = vec![];
-                    super::hub::walk_files_pub(&p, &p, &mut found, &["png", "jpg", "jpeg", "webp", "exr", "hdr"]);
+                    let found = crate::util::files::source_files(&p, &["png", "jpg", "jpeg", "webp", "exr", "hdr"]);
                     found
                         .iter()
                         .filter(|f| !f.starts_with(p.join("addons")) && !f.starts_with(p.join(".godot")))

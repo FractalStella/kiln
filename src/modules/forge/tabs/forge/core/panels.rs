@@ -2557,22 +2557,8 @@ impl Engine {
     }
     pub(super) fn search_project(&self, q: &str) -> Vec<(PathBuf, u32, String)> {
         let Some(root) = self.project() else { return vec![] };
-        let mut files = vec![];
         let ql = q.to_lowercase();
-        fn walk(d: &Path, out: &mut Vec<PathBuf>) {
-            crate::util::files::files_into(
-                d,
-                &crate::util::files::hidden,
-                &|p| {
-                    matches!(
-                        p.extension().and_then(|e| e.to_str()),
-                        Some("gd" | "kn" | "cs" | "tscn" | "tres" | "gdshader" | "cfg" | "kgame" | "json" | "md" | "txt")
-                    )
-                },
-                out,
-            )
-        }
-        walk(&root, &mut files);
+        let files = crate::util::files::source_files(&root, &["gd", "kn", "cs", "tscn", "tres", "gdshader", "cfg", "kgame", "json", "md", "txt"]);
         let mut out = vec![];
         for p in files {
             let Ok(t) = std::fs::read_to_string(&p) else { continue };
@@ -2616,23 +2602,7 @@ pub(super) fn drop_into_node(acts: &mut Vec<Act>, path: &str, p: &str) {
 }
 
 pub(super) fn scenes_in(root: &Path) -> Vec<String> {
-    fn walk(d: &Path, root: &Path, out: &mut Vec<String>) {
-        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
-            let p = e.path();
-            if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) {
-                continue;
-            }
-            if p.is_dir() {
-                walk(&p, root, out);
-            } else if p.extension().is_some_and(|x| x == "tscn") && out.len() < 2000 {
-                out.push(res_path(root, &p));
-            }
-        }
-    }
-    let mut v = vec![];
-    walk(root, root, &mut v);
-    v.sort();
-    v
+    super::scene_ops::project_files(root, &["tscn"])
 }
 
 fn all_paths(node: &Value, into: &mut std::collections::HashSet<String>) {

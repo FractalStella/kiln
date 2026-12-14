@@ -227,22 +227,21 @@ fn walk_story(v: &Value, place: &str, book: &mut Book) {
     }
 }
 
-fn files_in(project: &Path, dir: &Path, exts: &[&str]) -> Vec<PathBuf> {
-    let mut f = vec![];
-    super::hub::walk_files_pub(project, dir, &mut f, exts);
+fn files_in(dir: &Path, exts: &[&str]) -> Vec<PathBuf> {
+    let mut f = crate::util::files::source_files(dir, exts);
     f.sort();
     f
 }
 
 pub(super) fn scan(project: &Path) -> Vec<FlagRow> {
     let mut book = Book { rows: BTreeMap::new() };
-    for f in files_in(project, &project.join("events"), &["json"]) {
+    for f in files_in(&project.join("events"), &["json"]) {
         let place = f.strip_prefix(project).unwrap_or(&f).to_string_lossy().replace('\\', "/");
         if let Some(v) = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
             walk(&v, &place, &mut book);
         }
     }
-    for f in files_in(project, project, &["kdlg"]) {
+    for f in files_in(project, &["kdlg"]) {
         let place = f.strip_prefix(project).unwrap_or(&f).to_string_lossy().replace('\\', "/");
         if let Some(v) = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
             walk_story(&v, &place, &mut book);
@@ -276,7 +275,7 @@ pub(super) fn find_text(project: &Path, query: &str) -> Vec<(String, String)> {
         return out;
     }
     let mut texts: Vec<(String, String)> = vec![];
-    for f in files_in(project, &project.join("events"), &["json"]) {
+    for f in files_in(&project.join("events"), &["json"]) {
         let place = f.strip_prefix(project).unwrap_or(&f).to_string_lossy().replace('\\', "/");
         if let Some(v) = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
             let mut m = BTreeMap::new();
@@ -286,7 +285,7 @@ pub(super) fn find_text(project: &Path, query: &str) -> Vec<(String, String)> {
             }
         }
     }
-    for f in files_in(project, project, &["kdlg"]) {
+    for f in files_in(project, &["kdlg"]) {
         let place = f.strip_prefix(project).unwrap_or(&f).to_string_lossy().replace('\\', "/");
         if let Some(v) = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
             let mut m = BTreeMap::new();

@@ -152,8 +152,7 @@ fn collect_texts(v: &Value, out: &mut BTreeMap<String, String>) {
 }
 
 pub(super) fn extract_texts(project: &Path) -> BTreeMap<String, String> {
-    let mut files = vec![];
-    super::hub::walk_files_pub(project, &project.join("events"), &mut files, &["json"]);
+    let files = crate::util::files::source_files(&project.join("events"), &["json"]);
     let mut out = BTreeMap::new();
     for f in files {
         if let Ok(t) = std::fs::read_to_string(&f) {
@@ -289,7 +288,7 @@ pub(super) fn voice_remaps(project: &Path, langs: &[String]) -> BTreeMap<String,
     let mut out: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
     let res = |p: &Path| p.strip_prefix(project).ok().map(|r| format!("res://{}", r.to_string_lossy().replace('\\', "/")));
     let mut files = vec![];
-    crate::util::files::files_into(project, &crate::util::files::hidden, &|_| true, &mut files);
+    crate::util::files::files_into(project, &crate::util::files::not_source, &|_| true, &mut files);
     for p in &files {
         let ext = p.extension().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
         if !["ogg", "wav", "mp3"].contains(&ext.as_str()) {
