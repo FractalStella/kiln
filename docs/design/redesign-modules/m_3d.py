@@ -215,6 +215,20 @@ def fox():
     ]
     return parts
 
+def csw(label, hexc, hexc2=None):
+    sq = lambda c: f'<span style="width:22px;height:16px;border-radius:3px;background:{c};border:1px solid rgba(255,255,255,.2);flex:none"></span>'
+    return (f'<div class="row" style="height:26px;padding:0 8px;gap:6px"><span class="lbl" style="width:78px;flex:none">{label}</span>{sq(hexc)}'
+            + (f'<span class="mut sm">to</span>{sq(hexc2)}' if hexc2 else '') + f'<span class="mut sm" style="flex:1;text-align:right">{hexc.upper()}</span></div>')
+
+def env_block(extra_open=True):
+    return (sec('Environment', 'light', C['g5'])
+            + csw('Sky', '#6fa8dc', '#f3d9b1') + sw('Gradient', True)
+            + sec('Sun light', 'light', C['g5']) + bar_row('Angle', '45°', 50) + bar_row('Strength', '1.2', 60) + csw('Colour', '#fff1d0')
+            + csw('Ambient', '#4a5568') + bar_row('Ambient str.', '0.4', 40)
+            + sw('Fog', True) + bar_row('Fog density', '0.02', 20) + csw('Fog colour', '#b8c4d0')
+            + csw('Ground', '#5b4a3a')
+            + f'<div class="row" style="height:30px;padding:0 8px"><button class="pill" style="flex:1;justify-content:center;height:24px;gap:6px">{ic("export", C["g5"], 13)}Export .tres</button></div>')
+
 def board_model():
     W, H = 1920, 1080
     CW, CH = 1576 - 40, 0
@@ -242,7 +256,7 @@ def board_model():
     mp = [cam.pt(x, 0, z) for x, z in [(-3.2, 0), (2.3, 0), (2.3, 2.3), (-3.2, 2.3)]]
     inner += f'<polygon points="{" ".join("%.0f,%.0f" % (p[0], p[1]) for p in mp)}" fill="#5cb4ef" fill-opacity=".05" stroke="#5cb4ef" stroke-opacity=".35" stroke-dasharray="4 4"/>'
     # measure label
-    inner += f'<text x="{cen[0] + 18:.0f}" y="{cen[1] - 22:.0f}" fill="#f3ebe4" font-size="11" font-family="Inter">Z +0.32 m</text>'
+    inner += f'<rect x="{cen[0] + 34:.0f}" y="{cen[1] - 42:.0f}" width="72" height="20" rx="4" fill="#15110f" fill-opacity=".9" stroke="#3a2f29"/><text x="{cen[0] + 44:.0f}" y="{cen[1] - 28:.0f}" fill="#f3ebe4" font-size="11" font-family="Inter">Z +0.32 m</text>'
     view = svg(vw, vh, inner)
 
     # view overlays
@@ -309,11 +323,12 @@ def board_model():
     outl = panel([('layers', 'Outliner', 'g7'), ('search', 'Find', 't3')], ol, footer=ol_foot, h=316)
 
     props = (sec('Transform', 'move', C['g7']) + xyz('Position', ['1.11', '0.00', '1.42'], 'm') + xyz('Rotation', ['0', '0', '0'], '°') + xyz('Scale', ['1.00', '1.00', '1.00'], '')
-             + sec('Mesh', 'cube', C['g7']) + pick('Shading', 'Flat') + sw('Cast shadows', True)
-             + sec('Engine settings', 'game', C['g7']) + pick('Collision', 'Convex') + pick('Layer', 'Player') + sw('Export to game', True)
-             + sec('Shape keys', 'face', C['g7'], False) + sec('Custom properties', 'plus', C['g7'], False) + sec('Environment', 'light', C['g5'], False))
+             + sec('Mesh', 'cube', C['g7'], False)
+             + sec('Engine settings', 'game', C['g7'], False)
+             + sec('Shape keys', 'face', C['g7'], False) + sec('Custom properties', 'plus', C['g7'], False))
     proptabs = [('cube', 'Object', 'g7'), ('wrench', 'Modifiers', 't3'), ('sphere', 'Look', 't3'), ('light', 'Env', 'g5')]
     pr = panel(proptabs, props, flex='1 1 0', menu=False)
+    pr += split() + panel([('light', 'Env', 'g5')], env_block(), flex='1 1 0', menu=False)
 
     use = (f'<div style="padding:8px;display:flex;flex-direction:column;gap:8px">'
            f'<div class="row" style="gap:8px"><span class="lbl" style="width:62px;flex:none">Triangles</span><div class="bar"><b style="width:62%"></b><span></span><span>1,248 / 2,000</span></div></div>'
@@ -328,7 +343,7 @@ def board_model():
     body = (f'<div class="k" style="width:{W}px;height:{H}px;display:flex;flex-direction:column;background:{C["bg"]};overflow:hidden">'
             + shell_bar(W, 'Model', [('Paint', C['g2']), ('Ref', C['g6']), ('Model', C['g7']), ('Level', C['g4']), ('Forge', C['ember'])])
             + mbar([('cube', C['g7'], 'fox_hero.kmodel', True), ('cube', C['g7'], 'crate_wood.kmodel', False)], ['File', 'Edit', 'Add', 'Mesh', 'Select', 'View'], ('Export', 'Export  Ctrl Shift E', 'export'),
-                   extra=f'<button class="row" style="height:26px;padding:0 10px;border-radius:4px;background:{C["ctl"]};gap:6px;margin-right:6px">{ic("play", C["g7"], 13)}Test in game</button>' + ibtn('more', 'More: Import, History, Panels', C['t2'], isz=16))
+                   extra=f'<button class="row" style="height:26px;padding:0 10px;border-radius:4px;background:{C["ctl"]};gap:6px;margin-right:6px">{ic("play", C["g7"], 13)}Play{keycap("F5")}</button>' + ibtn('more', 'More: Import, History, Panels', C['t2'], isz=16))
             + f'<div style="flex:1;min-height:0;display:flex">{tools}{center}{right}{strip}</div>'
             + statusbar(['Edit mode', 'Face select · 1 of 312', 'Verts 642', 'Tris 1,248', 'Grid 0.25 m', 'Drag: move · Shift: snap · Alt: duplicate · Esc: cancel'], 'Forest jam / art / models')
             + '</div>')
@@ -377,7 +392,7 @@ def level_view(kind, w, h, hl):
     def marker(x, y, z, col, r=7, label=None, shape='c'):
         p = cam.pt(x, y, z)
         s = f'<circle cx="{p[0]:.1f}" cy="{p[1]:.1f}" r="{r}" fill="{col}" stroke="#15110f" stroke-width="1.4"/>' if shape == 'c' else f'<rect x="{p[0] - r:.1f}" y="{p[1] - r:.1f}" width="{2 * r}" height="{2 * r}" rx="2" fill="{col}" stroke="#15110f" stroke-width="1.4"/>'
-        if label and kind in ('persp', 'top'): s += f'<text x="{p[0] + r + 4:.1f}" y="{p[1] + 4:.1f}" fill="#d8cbbf" font-size="11" font-family="Inter">{label}</text>'
+        if label and kind in ('persp', 'top'): s += f'<rect x="{p[0] + r + 8:.1f}" y="{p[1] - 18:.1f}" width="{len(label) * 6.4 + 12:.0f}" height="18" rx="4" fill="#15110f" fill-opacity=".9" stroke="#3a2f29"/><text x="{p[0] + r + 14:.1f}" y="{p[1] - 5:.1f}" fill="#d8cbbf" font-size="11" font-family="Inter">{label}</text>'
         return s, p
     s1, spawn = marker(2, 3.5, 0.9, C['g4'], label='Player spawn')
     s2, en = marker(21.5, 2.6, 0.9, C['danger'], 6, 'Boar', 'r')
@@ -479,8 +494,8 @@ def board_level():
              + bar_row('Open speed', '1.5 m/s', 50) + bar_row('Width', '2.2 m', 60) + bar_row('Height', '2.2 m', 65)
              + sec('Transform', 'move', C['g7']) + xyz('Position', ['8.85', '3.50', '1.10'], 'm') + xyz('Size', ['0.30', '2.20', '2.20'], 'm')
              + sec('Links', 'link', C['g5']) + link_row('button_door', 'opens') + link_row('Boss trigger', 'closes')
-             + sec('Godot node', 'game', C['g7'], False) + sec('Environment', 'light', C['g5'], False))
-    pr = panel([('door', 'Object', 'g4'), ('texture', 'Texture', 't3'), ('light', 'Env', 'g5')], props, flex='1 1 0')
+             + sec('Godot node', 'game', C['g7'], False))
+    pr = panel([('door', 'Object', 'g4'), ('texture', 'Texture', 't3')], props, flex='1 1 0') + split() + panel([('light', 'Env', 'g5')], env_block(), flex='1 1 0')
 
     chk_body = (f'<div style="padding:4px 0">'
                 + f'<div class="row" style="height:28px;padding:0 8px;gap:8px">{ic("warn", C["danger"], 14)}<span style="flex:1">Leak from the spawn</span><span class="sm mut">Entrance hall</span></div>'
