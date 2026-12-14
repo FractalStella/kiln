@@ -311,8 +311,8 @@ def board_model():
     props = (sec('Transform', 'move', C['g7']) + xyz('Position', ['1.11', '0.00', '1.42'], 'm') + xyz('Rotation', ['0', '0', '0'], '°') + xyz('Scale', ['1.00', '1.00', '1.00'], '')
              + sec('Mesh', 'cube', C['g7']) + pick('Shading', 'Flat') + sw('Cast shadows', True)
              + sec('Engine settings', 'game', C['g7']) + pick('Collision', 'Convex') + pick('Layer', 'Player') + sw('Export to game', True)
-             + sec('Shape keys', 'face', C['g7'], False) + sec('Custom properties', 'plus', C['g7'], False))
-    proptabs = [('cube', 'Object', 'g7'), ('wrench', 'Modifiers', 't3'), ('sphere', 'Look', 't3'), ('grid', 'Scene', 't3')]
+             + sec('Shape keys', 'face', C['g7'], False) + sec('Custom properties', 'plus', C['g7'], False) + sec('Environment', 'light', C['g5'], False))
+    proptabs = [('cube', 'Object', 'g7'), ('wrench', 'Modifiers', 't3'), ('sphere', 'Look', 't3'), ('light', 'Env', 'g5')]
     pr = panel(proptabs, props, flex='1 1 0', menu=False)
 
     use = (f'<div style="padding:8px;display:flex;flex-direction:column;gap:8px">'
@@ -330,7 +330,7 @@ def board_model():
             + mbar([('cube', C['g7'], 'fox_hero.kmodel', True), ('cube', C['g7'], 'crate_wood.kmodel', False)], ['File', 'Edit', 'Add', 'Mesh', 'Select', 'View'], ('Export', 'Export  Ctrl Shift E', 'export'),
                    extra=f'<button class="row" style="height:26px;padding:0 10px;border-radius:4px;background:{C["ctl"]};gap:6px;margin-right:6px">{ic("play", C["g7"], 13)}Test in game</button>' + ibtn('more', 'More: Import, History, Panels', C['t2'], isz=16))
             + f'<div style="flex:1;min-height:0;display:flex">{tools}{center}{right}{strip}</div>'
-            + statusbar(['Edit mode', 'Face select · 1 of 312', 'Verts 642', 'Tris 1,248', 'Grid 0.25 m'], 'Forest jam / art / models')
+            + statusbar(['Edit mode', 'Face select · 1 of 312', 'Verts 642', 'Tris 1,248', 'Grid 0.25 m', 'Drag: move · Shift: snap · Alt: duplicate · Esc: cancel'], 'Forest jam / art / models')
             + '</div>')
     return 'Model', W, H, body
 
@@ -479,8 +479,8 @@ def board_level():
              + bar_row('Open speed', '1.5 m/s', 50) + bar_row('Width', '2.2 m', 60) + bar_row('Height', '2.2 m', 65)
              + sec('Transform', 'move', C['g7']) + xyz('Position', ['8.85', '3.50', '1.10'], 'm') + xyz('Size', ['0.30', '2.20', '2.20'], 'm')
              + sec('Links', 'link', C['g5']) + link_row('button_door', 'opens') + link_row('Boss trigger', 'closes')
-             + sec('Godot node', 'game', C['g7'], False))
-    pr = panel([('door', 'Object', 'g4'), ('texture', 'Texture', 't3'), ('grid', 'Scene', 't3')], props, flex='1 1 0')
+             + sec('Godot node', 'game', C['g7'], False) + sec('Environment', 'light', C['g5'], False))
+    pr = panel([('door', 'Object', 'g4'), ('texture', 'Texture', 't3'), ('light', 'Env', 'g5')], props, flex='1 1 0')
 
     chk_body = (f'<div style="padding:4px 0">'
                 + f'<div class="row" style="height:28px;padding:0 8px;gap:8px">{ic("warn", C["danger"], 14)}<span style="flex:1">Leak from the spawn</span><span class="sm mut">Entrance hall</span></div>'
@@ -495,7 +495,7 @@ def board_level():
             + mbar([('room', C['g4'], 'forest_level.klevel', True), ('room', C['g4'], 'forest_gate.klevel', False)], ['File', 'Edit', 'Add', 'Select', 'View', 'Generate'], ('Export', 'Export  Ctrl Shift E', 'export'),
                    extra=f'<button class="row" title="Play  F5" aria-label="Play" style="height:26px;padding:0 10px;border-radius:4px;background:{C["ctl"]};gap:6px;margin-right:6px">{ic("play", C["g4"], 13)}Play{keycap("F5")}</button>' + ibtn('more', 'More: Import, Run in Godot, History', C['t2'], isz=16))
             + f'<div style="flex:1;min-height:0;display:flex">{tools}{center}{right}{strip}</div>'
-            + statusbar(['Room · drag in a view', 'Snap 0.5 m', 'Brushes 19', 'Entities 11', '2 problems'], 'Forest jam / levels / forest_level.klevel')
+            + statusbar(['Room · Drag: draw · Shift: square · Esc: cancel', 'Snap 0.5 m', 'Brushes 19', 'Entities 11', '2 problems'], 'Forest jam / levels / forest_level.klevel')
             + '</div>')
     return 'Level', W, H, body
 

@@ -137,6 +137,10 @@ def board_team():
     return 'Team', W, H, root('Team', MODS, bar, left + vs() + mid + vs() + right, st)
 
 # ---------------- GIT TRACKER ----------------
+def stash_rows():
+    it = [('Half-done fox rig', 'fox-rig · 2 h ago', '4 files'), ('Try new parallax', 'main · Mon', '2 files')]
+    return ''.join(f'<div class="row" style="height:34px;padding:0 8px;gap:8px">{ic("box", C["g4"], 14)}<div style="flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25"><span>{n}</span><span class="sm mut">{s} · {k}</span></div>{btn("Apply", None, None, h=22)}{ibtn("trash", "Drop this stash", C["danger"], s=22, isz=13)}</div>' for n, s, k in it)
+
 def git_left():
     projs = [('Forest jam', 'main', 'g4', True, '14 changes'), ('Fox sprites pack', 'main', 'g2', False, 'Up to date'), ('Moss tileset', 'art-pass', 'g4', False, '2 to pull'), ('Jam entry 12', 'main', 'g6', False, 'Not a git project'), ('Sound sketches', 'main', 'g5', False, 'Up to date')]
     rows = ''.join(f'<div class="row" style="height:34px;padding:0 8px;gap:10px;{selrow(s)}">{ic("folder", C[c], 15)}<div style="flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25"><span>{n}</span><span class="sm mut">{b} · {st}</span></div></div>' for n, b, c, s, st in projs)
@@ -145,7 +149,8 @@ def git_left():
     brs = ''.join(f'<div class="row" style="height:30px;padding:0 8px;gap:8px;{selrow(s)}">{ic("branch", C[c], 14)}<span style="flex:1">{n}</span><span class="sm mut">{t}</span>{ic("check", C["ok"], 13) if s else ""}</div>' for n, s, t, c in br)
     return (panel([('folder', 'Projects', 'g4'), ('cloud', 'On GitHub', 't3')], top + f'<div style="border-top:1px solid {C["line"]};flex:1;overflow:hidden">{rows}</div>',
                   footer=ibtn('plus', 'New project from a template', C['ok'], s=26, isz=15) + ibtn('download', 'Clone from GitHub', C['g4'], s=26, isz=15) + '<span style="flex:1"></span>' + ibtn('ext', 'Open folder', C['t2'], s=26, isz=15), flex='1 1 0')
-            + split() + panel([('branch', 'Branches', 'g4')], brs, footer=ibtn('plus', 'New branch', C['ok'], s=26, isz=15) + ibtn('merge', 'Merge a branch', C['g4'], s=26, isz=15), h=250))
+            + split() + panel([('branch', 'Branches', 'g4')], brs, footer=ibtn('plus', 'New branch', C['ok'], s=26, isz=15) + ibtn('merge', 'Merge a branch', C['g4'], s=26, isz=15), h=232)
+            + split() + panel([('box', 'Stash', 'g4')], stash_rows(), footer=btn('Stash changes', 'download', h=22) + '<span style="flex:1"></span>' + '<span class="sm mut">2 saved</span>', h=140))
 
 FILES = [('scenes/forest_level.tscn', 'game', 'g7', 'M', True), ('art/fox_run.kpaint', 'brush', 'g2', 'M', True), ('art/backgrounds/dusk_forest_bg.png', 'image', 'g2', 'A', True),
          ('audio/forest_loop.ogg', 'sound', 'g5', 'A', True), ('scripts/fox_controller.gd', 'code', 'g6', 'M', True), ('boards/jam_tasks.kboard', 'board', 'g3', 'M', False), ('project.godot', 'settings', 't2', 'M', False)]
@@ -166,7 +171,9 @@ def git_changes():
     cm = (f'<div style="padding:8px;display:flex;flex-direction:column;gap:6px;border-top:1px solid {C["line"]}"><div class="pill" style="height:26px">Fox run cycle: 8 frames and a landing squash</div>'
           f'<div class="pill" style="height:54px;align-items:flex-start;padding-top:6px;color:{C["t3"]};white-space:normal">Description (optional)</div>'
           f'<div class="row" style="gap:6px"><span class="sm mut" style="flex:1">5 files · as Mira Lindqvist</span>{btn("Commit 5 files", "commit", h=26)}</div></div>')
-    return top + f'<div style="border-top:1px solid {C["line"]};flex:1;overflow:hidden">{hd("Staged", 5, "Unstage all")}{rows(staged, True, 1)}{hd("Unstaged", 9, "Stage all")}{rows(unst, False)}</div>' + cm
+    cf = (f'<div class="row" style="height:28px;padding:0 8px;gap:8px;background:{C["head"]};border-top:1px solid {C["line"]}">{ic("warn", C["danger"], 14)}<b style="font-weight:600;color:{C["danger"]}">Merge conflict</b><span class="sm mut">2 files need a choice</span><span style="flex:1"></span>{btn("Abort merge", None, None, h=22)}</div>'
+          + ''.join(f'<div class="row" style="height:30px;padding:0 8px;gap:8px">{ic(g, C[c], 14)}<span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">{p}</span>{btn("Keep mine", None, None, h=22)}{btn("Keep theirs", None, None, h=22)}{btn("Open", "ext", None, h=22)}</div>' for p, g, c in [('scenes/forest_level.tscn', 'game', 'g7'), ('project.godot', 'settings', 't2')]))
+    return top + cf + f'<div style="border-top:1px solid {C["line"]};flex:1;overflow:hidden">{hd("Staged", 5, "Unstage all")}{rows(staged, True, 1)}{hd("Unstaged", 9, "Stage all")}{rows(unst, False)}</div>' + cm
 
 def git_diff():
     # Art diff: before/after, then the scene-file text diff below; shows Kiln knows what a file is used for.
@@ -217,6 +224,13 @@ def set_nav():
     rows = ''.join(f'<div class="row" style="height:34px;padding:0 10px;gap:10px;{selrow(s)}">{ic(g, C[c] if s else C["t3"], 16)}<span style="{"" if s else "color:%s" % C["t2"]}">{t}</span></div>' for t, g, c, s in [(a[1], a[0], a[2], a[3]) for a in items])
     return f'<div style="padding:4px 0">{rows}</div>'
 
+
+def set_solid():
+    items = [('sun', 'Colour wheel and sliders'), ('grid', 'Swatches and palettes'), ('image', 'Canvases, viewports and previews'), ('box', 'Thumbnails and layer images'), ('type', 'Text fields and code')]
+    rows = ''.join(f'<div class="row" style="height:28px;padding:0 16px;gap:8px">{ic(g, C["g2"], 14)}<span style="flex:1;color:{C["t2"]}">{t}</span><span class="pill" style="height:20px;padding:0 8px;gap:4px">{ic("lock", C["t3"], 11)}Always solid</span></div>' for g, t in items)
+    note = f'<div class="row" style="min-height:34px;padding:0 16px"><span class="sm mut">The picture shows only on panel backgrounds and the gaps between panels, behind a warm tint. Anywhere colour or pixels must be exact it is never drawn, so no lines in the colour wheel.</span></div>'
+    return sect('Where the picture never shows') + note + rows
+
 def set_main():
     areas = [('HOME', 'Home screen'), ('', 'Forge, UI and Scenes'), ('', 'Writing'), ('', 'Planning'), ('', 'Sound'), ('', 'Art tools'), ('', 'Level and tile editors')]
     def tile(g, on=False):
@@ -224,18 +238,19 @@ def set_main():
     pics = (f'<div class="row" style="padding:4px 16px 8px;gap:8px">{tile("linear-gradient(135deg,#1c2b22,#2f4a46)")}{tile("linear-gradient(135deg,#3a1d12,#d9622b)", True)}{tile("linear-gradient(135deg,#1f3b5c,#e9a46a)")}{tile("url(%s) center/cover" % BLOB)}'
             f'<span class="row" style="width:72px;height:46px;border-radius:4px;box-shadow:inset 0 0 0 1px {C["line"]};justify-content:center;">{ic("plus", C["t3"], 16)}</span></div>')
     areas_rows = ''.join(f'<div class="row" style="height:30px;padding:0 16px;gap:8px"><span style="flex:1;color:{C["t2"]}">{t}</span><button class="pill" style="height:22px;min-width:140px;justify-content:space-between">{"Built-in background" if i % 3 else "Random from the ones you choose"}{ic("chev", C["t3"], 12)}</button></div>' for i, (_, t) in enumerate(areas[:5]))
+    rand = f'<div class="row" style="min-height:34px;padding:0 16px;gap:8px">{ic("dice", C["g2"], 15)}<span style="flex:1">Random pool</span>{chip("Dusk forest", True)}{chip("Ember", True)}{chip("Brook", False)}{chip("+ pictures")}</div>'
     return (f'<div style="display:flex;gap:24px"><div style="flex:1;min-width:0;padding:16px 0 0">'
             + f'<div style="padding:0 16px 4px;font-size:15px;font-weight:600">Look</div>'
             + sect('Background', f'<span class="sm mut">One switch for the built-in background and your pictures</span>') + sw_row('Show backgrounds', 'Behind panels in every module', True, 'image', 'g2')
-            + sw_row('Show the pattern', 'Heat lines; also inside modules', True, 'flame', 'g2') + slider('Pattern strength', '40 %', 40, 'sliders', 'g2')
+            + sw_row('Heat lines', 'The warm line pattern behind panels', True, 'flame', 'g2') + sw_row('Also inside modules', 'Not only on the home screen', True, 'grid', 'g2') + slider('Pattern strength', '40 %', 40, 'sliders', 'g2')
             + sw_row('Ligatures', 'Joined letters in headings', False, 'type', 'g2') + sw_row('Rising sparks', 'A few sparks drift up on the home screen', True, 'flame', 'g2')
-            + sect('Colours') + slider('Warmth', '55 %', 55, 'sun', 'g2') + slider('Panel contrast', '60 %', 60, 'sliders', 'g2') + sw_row('Match the system dark mode', 'Follows Windows or your Linux theme', False, 'sun', 'g2') + sw_row('Reduce motion', 'Stops sparks and slow fades', False, 'flame', 'g2')
+            + sect('Colours') + slider('Warmth', '55 %', 55, 'sun', 'g2') + slider('Panel contrast', '60 %', 60, 'sliders', 'g2') + sw_row('Match the system dark mode', 'Follows Windows or your Linux theme', False, 'sun', 'g2') + f'<div class="row" style="min-height:34px;padding:0 16px;gap:10px">{ic("flame", C["g2"], 15)}<span style="flex:1">Motion</span>{seg([(None, "Full"), (None, "Reduced"), (None, "Off")], 0)}</div>'
             + sect('Text') + slider('Text size', '110 %', 46, 'type', 'g2') + sw_row('Bold small labels', 'Easier to read at small sizes', False, 'type', 'g2') + sw_row('Show tooltips', 'Names and shortcuts when you hover', True, 'sliders', 'g2')
             + sect('Panels') + sw_row('Rounded corners', 'On panels, cards and buttons', True, 'grid', 'g2') + sw_row('Compact rows', 'Smaller lists in every module', False, 'grid', 'g2') + slider('Panel gap', '3 px', 30, 'grid', 'g2')
             + '</div><div style="flex:1;min-width:0;padding:44px 0 0">' + sect('Pictures', f'{btn("Add your own pictures", "plus", C["ok"], h=22)}') + pics
-            + sect('Effects and backgrounds per area') + areas_rows
+            + sect('Background per module') + areas_rows + rand + sw_row('Adult backgrounds', 'Allow pictures marked 18+ in the pool', False, 'eye', 'g2') + slider('Strength', '70 %', 70, 'sliders', 'g2') + set_solid()
             + sect('Window') + sw_row('Start full screen', 'Opens Kiln on the whole screen', False, 'grid', 'g2') + sw_row('Show the status bar', 'Counts and file name along the bottom', True, 'grid', 'g2') + sw_row('Show module tabs', 'Paint, Story, Board and the rest', True, 'grid', 'g2') + slider('Background blur', '20 %', 20, 'image', 'g2')
-            + sect('Home screen') + sw_row('Show recent projects', 'Up to 8 projects under the title', True, 'folder', 'g2') + sw_row('Show tips', 'One short tip at a time', False, 'sliders', 'g2') + sw_row('Rising sparks', 'A few sparks drift up', True, 'flame', 'g2') + '</div></div>')
+            + sect('Home screen') + sw_row('Show recent projects', 'Up to 8 projects under the title', True, 'folder', 'g2') + sw_row('Show tips', 'One short tip at a time', False, 'sliders', 'g2')+ '</div></div>')
 
 def set_preview():
     # Live preview of Kiln at the chosen layout and size (QA-0054 behaviour).

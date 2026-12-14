@@ -122,10 +122,12 @@ def board_rig():
     toolcol = f'<div style="width:40px;flex:none;background:{C["dock"]};border-right:1px solid {C["gap"]};display:flex;flex-direction:column;align-items:center;padding:6px 0;gap:2px">{tc}</div>'
     # left: Layers / Bones
     lay = [(0, 'Head', 'g6', True), (1, 'Ear front', 'g6', True), (1, 'Eye', 'g6', True), (0, 'Body', 'g6', True), (0, 'Chest white', 'g6', True), (0, 'Tail', 'g6', True),
-           (0, 'Front leg', 'g6', True), (0, 'Back leg', 'g6', True), (0, 'Far legs', 'g6', False), (0, 'Shadow', 'g8', True)]
+           (0, 'Legs', 'grp', True), (1, 'Front leg', 'g6', True), (1, 'Back leg', 'g6', True), (1, 'Far legs', 'g6', False), (0, 'Shadow', 'g8', True)]
     rows = ''
     for i, (ind, n, c, vis) in enumerate(lay):
         sel = n == 'Head'
+        if c == 'grp':
+            rows += srow(ibtn('eye', 'Show or hide', C['t2'], s=24, isz=14) + ic('chev', C['t3'], 11) + ic('folder', C['g2'], 14) + f'<b style="font-weight:600;flex:1">{n}</b><span class="sm mut">3 layers · group</span>', h=32); continue
         rows += srow(ibtn('eye' if vis else 'eyeoff', 'Show or hide', C['t2'] if vis else C['t3'], s=24, isz=14) + f'<span style="width:{ind * 14}px;flex:none"></span>'
                      + f'<span style="width:30px;height:22px;border-radius:3px;flex:none;background:url({BLOB}) {(i*37)%90}% {(i*53)%90}%/420px auto;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)"></span>'
                      + f'<span style="flex:1;{"color:%s" % C["t3"] if not vis else ""}">{n}</span>' + (ic('mesh', C['g5'], 13) if n in ('Tail', 'Head') else ''), sel=sel, h=32)
@@ -184,7 +186,7 @@ def board_rig():
     ph = 8 * fw + 14
     tl_body = (f'<div class="row" style="height:30px;padding:0 8px;gap:4px;flex:none;border-bottom:1px solid {C["line"]}">'
                f'<button class="pill" style="height:24px;gap:6px">{ic("frames", C["g7"], 13)}run{ic("chev", C["t3"], 12)}</button><span class="sep" style="margin:0 4px"></span>'
-               + ibtn('skipb', 'Previous key  ,', C['t2'], s=24, isz=14) + ibtn('play', 'Play  Enter', C['ember'], on=True, s=26, isz=14) + ibtn('skipf', 'Next key  .', C['t2'], s=24, isz=14) + ibtn('loop', 'Loop', C['t2'], s=24, isz=14)
+               + ibtn('skipb', 'Previous key  ,', C['t2'], s=24, isz=14) + ibtn('play', 'Play  Enter', C['ember'], on=True, s=26, isz=14) + ibtn('skipf', 'Next key  .', C['t2'], s=24, isz=14) + ibtn('loop', 'Loop', C['t2'], s=24, isz=14) + '' + f'<span class="sep" style="margin:0 4px"></span><span class="pill" style="height:24px;gap:6px;background:{C["esoft"]}" title="Onion skin: ghost frames before and after">{ic("eye", C["g7"], 13)}Onion skin<span class="mut">2 before · 2 after</span></span>'
                + f'<span class="sep" style="margin:0 4px"></span><span class="pill" style="height:22px">Frame 8 / 24</span><span class="pill" style="height:22px">0.27 s</span><span class="sep" style="margin:0 4px"></span>'
                + seg([('key', 'Dope sheet'), ('wave', 'Curves')], 0).replace('Dope sheet', '').replace('Curves', '') + f'<span class="sm mut" style="margin-left:4px">Dope sheet · Curves</span>'
                + '<span style="flex:1"></span>' + ibtn('key', 'Key selection  I', C['g2'], s=24, isz=14) + ibtn('copy', 'Copy keys  Ctrl C', C['t2'], s=24, isz=14) + ibtn('trash', 'Delete keys', C['danger'], s=24, isz=14) + ibtn('more', 'Keys menu', C['t3'], s=24, isz=14) + '</div>'
@@ -199,7 +201,12 @@ def board_rig():
     mb = mbar('hero_fox.krig', True, 'bone', mid=ibtn('undo', 'Undo  Ctrl Z', C['t2']) + ibtn('redo', 'Redo  Ctrl Y', C['t3']) + ibtn('more', 'More: close file, import options', C['t3'], s=26) , main=('export', 'Export'), menus=['File', 'Edit', 'Keys', 'View'], switch=modesw)
     main = f'<div style="flex:1;min-height:0;display:flex">{toolcol}{left}{mid}{right}</div>'
     st = stat(['Setup pose saved', '9 bones · 10 layers', 'Frame 8 / 24 · 30 fps', 'Selected: head'], 'Forest jam / art / characters')
-    return 'Rig redesigned', W, H, root('Rig', mb, main, st)
+    def fr(k, v): return f'<div class="row" style="height:26px;padding:0 8px;gap:8px"><span class="lbl" style="width:84px;flex:none">{k}</span><span class="pill" style="flex:1;height:22px;justify-content:space-between"><span>{v}</span>{ic("chev", C["t3"], 12)}</span></div>'
+    pop = (f'<div style="position:absolute;right:10px;top:78px;width:280px;z-index:20;border-radius:8px;background:#2a2320;box-shadow:0 14px 36px rgba(0,0,0,.6),0 0 0 1px #3a2f29;padding:6px 0">'
+           + srow('<b style="font-weight:600;flex:1">Export rig</b><span class="sm mut">hero_fox.krig</span>', h=28)
+           + fr('Format', '.glb') + fr('Clips', 'All 6') + fr('Frame rate', '30 fps') + fr('Scale', '1.00')
+           + srow(chk('Include meshes', True) + chk('Bake IK', True), h=28) + srow(ic('folder', C['g2'], 13) + '<span class="mut" style="flex:1">art/characters/</span>' + btn('Export', 'export', C['g2'], 24, True), h=34) + '</div>')
+    return 'Rig redesigned', W, H, root('Rig', mb, main, st, pop)
 
 # ====================================================================== REF
 def pic(x, y, w, h, bg, label=None, sel=False, rot=0, extra=''):
@@ -250,13 +257,13 @@ def board_ref():
     ib = ''.join(srow(ic('ref' if t[3] != 'note' else 'note', C[t[1]], 14) + f'<span style="flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;{"color:%s" % C["t1"] if t[2] else "color:%s" % C["t2"]}">{t[0]}</span><span class="sm mut">{t[3]}</span>', sel=t[2], h=30) for t in its)
     items_p = (f'<div class="row" style="padding:6px 8px;gap:6px">{search("Search pictures and notes")}</div><div style="border-top:1px solid {C["line"]}">{ib}</div>')
     pal = ''.join(f'<div style="display:flex;flex-direction:column;gap:3px"><span class="sw" style="width:auto;height:34px;border-radius:4px;background:{c}"></span><span class="sm mut" style="text-align:center">{c[1:].upper()}</span></div>' for c in ['#d9622b', '#f3c27a', '#2f4a46', '#e9a46a', '#8f7fa0', '#1f3b5c', '#4f6d78', '#24392f'])
-    pal_p = (f'<div class="row sm mut" style="padding:8px 8px 6px;justify-content:space-between"><span>Picked from this board</span><span>8</span></div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:0 8px 8px">{pal}</div>'
+    pal_p = (f'<div class="row sm mut" style="padding:8px 8px 6px;justify-content:space-between"><span>Picked colours · hold I on the board</span><span>8</span></div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:0 8px 8px">{pal}</div>'
              f'<div class="row" style="padding:0 8px 8px;gap:6px">{btn("Add to project palette", "swatch", C["g2"])}</div>')
     right = col(264, panel([('ref', 'Items', 'g6'), ('swatch', 'Palette', 't3')], items_p, flex='1 1 0', footer=ibtn('plus', 'Add pictures  Ctrl O', C['ok'], s=26, isz=15) + ibtn('note', 'New note  N', C['g2'], s=26, isz=15) + '<span style="flex:1"></span>' + ibtn('trash', 'Remove', C['danger'], s=26, isz=15))
                 + split() + panel([('swatch', 'Palette', 'g2'), ('game', 'Used in', 't3')], pal_p, h=250), 'l')
     mb = mbar('forest_fox.kref', False, 'ref', mid=btn('Keep on top', 'keep', C['t2']).replace('background:%s' % C['ctl'], 'background:transparent') + ibtn('fit', 'Fit all  F', C['t2']) + ibtn('arrange', 'Arrange', C['t2'])
               + ibtn('copy', 'Paste  Ctrl V', C['t2']) + ibtn('more', 'More: paste, new note, arrange, import board', C['t3'], s=26), main=('plus', 'Add pictures'), saved='Saved')
-    st = stat(['12 items', '1 selected · 300 × 200 px', 'Hold I to pick a colour', 'Tab hides the panels'], 'Forest jam / art / reference')
+    st = stat(['12 items', '1 selected · 300 × 200 px', 'Right-click: flip H · turn R · grey G · lock · front ] · back [', 'I picks a colour · Tab hides panels'], 'Forest jam / art / reference')
     main = f'<div style="flex:1;min-height:0;display:flex">{canvas}{right}</div>'
     return 'Ref redesigned', W, H, root('Ref', mb, main, st)
 
@@ -302,13 +309,15 @@ def board_fonts():
     gp = (srow(ic('font', C['g2'], 14) + '<b style="font-weight:600;flex:1">F</b><span class="sm mut">U+0046 · drawn</span>', h=30) + big
           + kv('Left room', '42', 'units') + kv('Right room', '38', 'units') + kv('Width', '520', 'units')
           + f'<div class="row" style="padding:6px 8px 0;gap:6px">{btn("Edit glyph", "brush", C["g2"], strong=True)}{btn("Copy", "copy")}{btn("Paste", "swatch")}</div>'
+          + srow(ic('lig', C['g5'], 13) + '<span class="sm mut" style="flex:1">Ligatures</span>' + ''.join(f'<span class="pill" style="height:22px;margin-left:4px">{x}</span>' for x in ('fi', 'fl', 'ff')), h=30)
           + f'<div class="row sm mut" style="padding:12px 8px 4px;justify-content:space-between"><span>At game sizes</span><span>16 · 24 · 32 px</span></div>'
           + f'<div class="row" style="margin:0 8px;height:64px;border-radius:4px;background:{C["field"]};padding:0 12px;gap:14px;align-items:flex-end;padding-bottom:10px">' + ''.join(f'<span style="font:600 {z}px/1 \'Chakra Petch\',sans-serif">F</span>' for z in (16, 24, 32)) + '</div>'
           + srow(ic('game', C['g7'], 13) + '<span class="mut">Used in</span><a href="#" style="color:%s;text-decoration:underline;text-underline-offset:2px">hud.tscn</a><span style="flex:1"></span><span class="mut">Label Score</span>' % C['g6'], h=34))
     info = (f'<div class="row sm mut" style="padding:8px 8px 4px;justify-content:space-between"><span>Metrics</span><span>units per em 1000</span></div>'
-            + kv('Ascender', '800', 'u') + kv('Cap height', '700', 'u') + kv('x height', '500', 'u') + kv('Descender', '−200', 'u') + kv('Space width', '320', 'u') + kv('Line gap', '120', 'u') + kv('Family', 'Fox Pixel') + kv('Style', 'Regular') + kv('Author', 'Forest jam team') + kv('Licence', 'OFL 1.1'))
+            + kv('Ascender', '800', 'u') + kv('Cap height', '700', 'u') + kv('x height', '500', 'u') + kv('Descender', '−200', 'u') + kv('Space width', '320', 'u') + kv('Line gap', '120', 'u') + kv('Family', 'Fox Pixel') + kv('Style', 'Regular') + kv('Author', 'Forest jam team') + kv('Licence', 'OFL 1.1')
+            + f'<div class="row sm mut" style="padding:8px 8px 4px">Spacing and guide heights</div>' + kv('Letter spacing', '0', 'u') + kv('Kerning pairs', '14') + kv('Baseline', '0', 'u') + kv('Overshoot', '12', 'u'))
     right = col(300, panel([('font', 'Glyph', 'g2'), ('ruler', 'Spacing', 't3')], gp, flex='1 1 0', footer=ibtn('copy', 'Copy to uppercase set', C['t2'], s=26, isz=15) + '<span style="flex:1"></span>' + ibtn('trash', 'Clear character', C['danger'], s=26, isz=15))
-                + split() + panel([('ruler', 'Font info', 'g4')], info, h=390), 'l')
+                + split() + panel([('ruler', 'Font info', 'g4')], info, h=470), 'l')
     views = (f'<div class="row" style="gap:2px;padding:2px;border-radius:5px;background:{C["field"]};margin-right:8px">'
              + ''.join(f'<span class="row" style="height:22px;padding:0 10px;border-radius:4px;gap:5px;{"background:%s;color:%s" % (C["hov"], C["t1"]) if i == 0 else "color:%s" % C["t2"]}">{ic(g, C["t1"] if i == 0 else C["t3"], 13)}{t}</span>' for i, (g, t) in enumerate([('grid', 'Characters'), ('brush', 'Draw'), ('print', 'Print and scan')])) + '</div>')
     prog = f'<span class="row" style="gap:8px;margin:0 6px 0 0"><span style="width:90px;height:4px;border-radius:2px;background:{C["ctl"]};position:relative;overflow:hidden"><span style="position:absolute;left:0;top:0;bottom:0;width:78%;background:{C["g4"]}"></span></span><span class="sm mut">74 / 95 drawn</span></span>'

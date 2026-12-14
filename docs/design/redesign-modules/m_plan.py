@@ -94,6 +94,13 @@ def curve(x1, y1, x2, y2, col):
     dx = max(40, abs(x2 - x1) * .5)
     return f'<path d="M{x1} {y1} C{x1 + dx} {y1} {x2 - dx} {y2} {x2} {y2}" stroke="{col}" stroke-width="1.6" fill="none" opacity=".85"/>'
 
+def btn(label, icon=None, col=None, h=26):
+    return f'<button class="row" style="height:{h}px;padding:0 12px;border-radius:4px;background:{C["ctl"]};gap:6px;white-space:nowrap">{ic(icon, col or C["t2"], 14) if icon else ""}{label}</button>'
+
+def overlay(body, inner, top, right):
+    body = body.replace('<div class="k" style="', '<div class="k" style="position:relative;', 1)
+    return body[:-6] + f'<div style="position:absolute;top:{top}px;right:{right}px;z-index:9">{inner}</div></div>'
+
 def board_story():
     W, H = 1920, 1080
     # left: conversations / characters / variables
@@ -102,7 +109,9 @@ def board_story():
     chars = [('Fox', C['g2'], 'Hero'), ('Owl', C['g7'], 'Elder'), ('Hedgehog', C['g3'], 'Merchant'), ('Narrator', C['t3'], '')]
     crow = ''.join(sel_row(av(n[0], c, 20) + f'<span style="flex:1">{n}</span><span class="sm mut">{r}</span>', 30) for n, c, r in chars)
     sec = lambda t, n, add: f'<div class="row sm mut" style="height:26px;padding:0 8px;gap:6px;border-top:1px solid {C["line"]}">{ic("chev", C["t3"], 12)}<span style="text-transform:none">{t}</span><span class="pill" style="height:16px;padding:0 5px">{n}</span><span style="flex:1"></span>{ibtn(add, "Add", C["ok"], s=22, isz=13)}</div>'
-    left_body = (srch('Search nodes and text') + f'<div style="border-top:1px solid {C["line"]}"></div>' + sec('Conversations', 6, 'plus') + rows + sec('Characters', 4, 'plus') + crow)
+    left_body = (srch('Search nodes and text') + f'<div style="border-top:1px solid {C["line"]}"></div>' + sec('Conversations', 6, 'plus') + rows + sec('Characters', 4, 'plus') + crow
+                 + sec('Functions', 2, 'plus') + ''.join(sel_row(ic('fn', C['g5'], 14) + f'<span style="flex:1;font-family:monospace;font-size:11px;color:{C["t2"]}">{n}</span><span class="sm mut">{k}</span>', 30) for n, k in [('fox_mood()', 'returns text'), ('has_item(name)', 'returns true or false')])
+                 + f'<div class="row" style="height:34px;padding:0 8px">{btn("New function", "plus", C["ok"], h=24)}</div>')
     left = panel([('msg', 'Story', 'g6'), ('var', 'Variables', 't3'), ('fn', 'Functions', 't3')], left_body,
                  footer=ibtn('plus', 'New conversation', C['ok'], s=26, isz=15) + ibtn('users', 'New character', C['g2'], s=26, isz=15) + '<span style="flex:1"></span>' + ibtn('trash', 'Delete', C['danger'], s=26, isz=15), w=272)
     # canvas
@@ -289,6 +298,10 @@ def board_board():
     stat = sbar([f'{ic("sync", C["ok"], 12)}Live file: forest_jam.kboard', '26 cards · 3 overdue or blocked', 'Sprint 3 ends 21 Dec'], f'{ic("folder", C["g4"], 12)}<span>Forest jam / planning</span>')
     body = shell(shell_bar(W, 'Board', [('Paint', C['g2']), ('Story', C['g6']), ('Board', C['g4']), ('Forge', C['ember'])]) + top
                  + f'<div style="flex:1;min-height:0;display:flex">{stage}<div style="width:3px;background:{C["gap"]}"></div>{right}</div>' + stat)
+    bulk = (f'<div class="row" style="height:36px;padding:0 10px;gap:8px;border-radius:8px;background:#2a2320;box-shadow:0 10px 28px rgba(0,0,0,.6),0 0 0 1px #3a2f29"><b style="font-weight:600">3 cards selected</b><span class="sep"></span>'
+            + btn('Move to', 'chevr', C['g4'], 24) + btn('Owner', 'user', C['g7'], 24) + btn('Label', 'tag', C['g2'], 24) + btn('Priority', 'flag', C['g2'], 24) + btn('Delete', 'trash', C['danger'], 24) + ibtn('close', 'Clear selection', C['t3'], s=24, isz=13) + '</div>')
+    body = overlay(body, bulk, 940, 1100)
+    body = overlay(body, menu_list([('sync', 'Keep this board in a live file', None, 'ok'), ('jump', 'Open the live file'), ('stop', 'Stop keeping it live', None, 'danger'), '-', ('export', 'Export cards'), ('settings', 'Board settings')], 250), 76, 120)
     return 'Board redesign', W, H, body
 
 # ======================================================= NOTES
@@ -367,6 +380,7 @@ def board_notes():
     stat = sbar(['24 notes · 6 folders', '402 words in this note', f'{ic("link", C["g6"], 12)}7 links, 3 backlinks'], f'{ic("folder", C["g3"], 12)}<span>Forest jam / notes</span>')
     body = shell(shell_bar(W, 'Notes', [('Paint', C['g2']), ('Story', C['g6']), ('Notes', C['g3']), ('Forge', C['ember'])]) + top
                  + f'<div style="flex:1;min-height:0;display:flex">{left}<div style="width:3px;background:{C["gap"]}"></div>{center}<div style="width:3px;background:{C["gap"]}"></div>{right}</div>' + stat)
+    body = overlay(body, menu_list([('folder', 'Import folder', None, 'g3'), ('export', 'Export files', None, 'g3'), '-', ('trash', 'Delete note', None, 'danger')], 220), 76, 120)
     return 'Notes redesign', W, H, body
 
 BOARDS_M = [('M-Story.dc.html', board_story), ('M-Board.dc.html', board_board), ('M-Notes.dc.html', board_notes)]

@@ -138,3 +138,8 @@ Every gap comes from this scale, by name; nothing in between.
 - Play and Stop are always visible.
 - Habit test: do the muscle memories from Unity and Godot work (keys, mouse, menus, drag and drop)? A missing habit is a bug. Tools on Q W E R T; WASD flies only while the right mouse button is held.
 - Identity test: Godot-friendly (Godot's class names, layout logic and habits are welcome) but with Kiln's own look: Kiln's colour roles (primary, secondary, ...) used where Godot uses its colours (for example one colour per node family), no Godot icons, no Godot panel re-skinned in a new colour, Godot never named in the UI.
+
+## Background picture (redesign)
+- The picture sits behind see-through panel chrome (panel backgrounds and the gaps between panels), under a warm tint set by Strength.
+- Never draw it where colour or pixels must be exact: colour wheel and sliders, swatches and palettes, canvases, viewports and previews, thumbnails and layer images, text fields and code. Define these areas once in the shared panel system (the existing wallpaper::exclude), not per module. A picture behind the colour wheel causes visible lines.
+- Shown on the Settings board ("Where the picture never shows"). Keep the existing Look controls (strength, per-module pick, random pool, adult toggle, heat lines, motion, sparks, reset).

@@ -8,3 +8,4 @@ Second pass applied (Sonnet). Popover over content and the completion list over 
 ## Feature parity (Sonnet, from generators + code, images not viewed)
 Unplaced: Git stash, merge conflicts; Rig onion skin, bone groups, export window; Model/Level Environment panel (.tres), tool-options strip, coach hints; Story custom functions; Settings Look controls (heat lines, pattern strength/motion, rising sparks, per-module background, random pool, adult toggle, strength, reset); Ref right-click menu and shortcuts, Picked pill; Fonts ligatures, font info window.
 Background: set in settings/tabs/customize.rs, drawn by app/wallpaper.rs as an overlay over the whole window at strength alpha (not behind panels); canvases are cut out. Opaque chrome => faint wash only; decide before dropping the options.
+Third pass: missing features placed (see feature parity list); background rule in docs/design.md and Settings board.
