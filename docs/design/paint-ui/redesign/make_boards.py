@@ -115,16 +115,15 @@ body{margin:0;background:#0d0a09}
 .k .row{display:flex;align-items:center;gap:8px;min-width:0}
 .k .tab{height:28px;display:inline-flex;align-items:center;gap:6px;padding:0 8px;color:#a39385;font-weight:500;position:relative}
 .k .tab.on{color:#f3ebe4}
-.k .tab.on::after{content:"";position:absolute;left:8px;right:8px;bottom:0;height:2px;border-radius:2px;background:#ff7a2e}
+.k .tab.on::after{content:"";position:absolute;left:8px;right:8px;bottom:-1px;height:2px;background:#ff7a2e}
 .k .pill{height:22px;display:inline-flex;align-items:center;gap:6px;padding:0 8px;border-radius:4px;background:#0f0c0b;color:#c9bbb0;white-space:nowrap}
 .k .sep{width:1px;height:18px;background:#2a221e;flex:none}
 .k .mut{color:#a39385}
 .k .sm{font-size:11px}
 .k .lbl{color:#c9bbb0}
 .k .bar{position:relative;height:22px;border-radius:4px;background:#0f0c0b;display:flex;align-items:center;justify-content:space-between;padding:0 8px;overflow:hidden;flex:1;min-width:0}
-.k .bar i{position:absolute;left:0;bottom:0;height:2px;background:#ff7a2e}
-.k .bar::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:#2a221e;z-index:0}
-.k .bar b{position:absolute;left:0;top:0;bottom:0;background:rgba(243,235,228,.07)}
+.k .bar i{display:none}
+.k .bar b{position:absolute;left:0;top:0;bottom:0;background:#3a2f29}
 .k .bar i{z-index:1}
 .k .bar span{position:relative}
 .k .sw{width:16px;height:16px;border-radius:3px;flex:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
@@ -147,7 +146,7 @@ def page(title, w, h, body, local=False):
 # ---------- shared pieces ----------
 def shell_bar(w):
     mods = [('Paint', C['g2'], True), ('Ref', C['g6'], False), ('Model', C['g7'], False), ('Forge', C['ember'], False)]
-    tabs = ''.join(f'<button class="tab{" on" if on else ""}" style="height:34px">{ic("dot", col, 10, 6)}{n}</button>' for n, col, on in mods)
+    tabs = ''.join(f'<button class="tab" style="height:34px;{"color:%s" % C["t1"] if on else ""}">{ic("dot", col, 10, 6)}{n}</button>' for n, col, on in mods)
     search = '' if w < 1200 else f'<div class="pill" style="width:220px;height:24px">{ic("search", C["t3"], 13)}<span class="mut">Search Kiln</span><span style="flex:1"></span><span class="sm mut">Ctrl K</span></div>'
     return (f'<div class="row" style="height:34px;padding:0 6px 0 12px;background:{C["gap"]};border-bottom:1px solid {C["line"]};gap:4px">'
             f'{ic("flame", C["ember"], 16, 1.8)}<b style="font:600 13px \'Chakra Petch\',sans-serif;letter-spacing:.02em;margin:0 10px 0 4px">Kiln</b>{tabs}'
@@ -156,16 +155,16 @@ def shell_bar(w):
 def module_bar(w, doc='dusk_forest_bg.kpaint'):
     narrow = w < 1200
     menus = '' if narrow else ''.join(f'<button class="menu">{n}{ic("chev", C["t3"], 12)}</button>' for n in ['File', 'Edit', 'Image', 'Layer', 'Select', 'Filter', 'View'])
-    docs = (f'<div class="row" style="height:34px;gap:0">'
-            f'<div class="row" style="height:34px;padding:0 10px;background:{C["dock"]};border-top:2px solid {C["ember"]};gap:8px">{ic("brush", C["g2"], 13)}<span>{doc}</span><span style="width:6px;height:6px;border-radius:3px;background:{C["g2"]}"></span>{ic("close", C["t3"], 12)}</div>'
+    docs = (f'<div class="row" style="height:34px;gap:2px;align-items:flex-end">'
+            f'<div class="row" style="height:35px;margin-bottom:-1px;padding:0 10px;background:{C["dock"]};border-radius:6px 6px 0 0;gap:8px">{ic("brush", C["g2"], 13)}<span>{doc}</span><span style="width:6px;height:6px;border-radius:3px;background:{C["g2"]}"></span>{ic("close", C["t3"], 12)}</div>'
             + ('' if narrow else f'<div class="row" style="height:34px;padding:0 10px;color:{C["t3"]};gap:8px">{ic("brush", C["t3"], 13)}<span>hero_idle.kpaint</span></div>')
-            + f'<button class="ib" aria-label="New canvas" style="width:28px;height:28px">{ic("plus", C["t3"], 14)}</button></div>')
+            + f'<button class="ib" aria-label="New canvas" title="New canvas  Ctrl N" style="width:28px;height:28px;margin-bottom:3px">{ic("plus", C["t3"], 14)}</button></div>')
     right = (f'{ibtn("undo", "Undo  Ctrl Z", C["t2"])}{ibtn("redo", "Redo  Ctrl Y", C["t3"])}'
              f'<span class="row sm mut" style="gap:5px;margin:0 8px">{ic("dot", C["ok"], 10, 6)}Saved</span>'
              f'<button class="row" title="Export  Ctrl Shift E" aria-label="Export" style="height:26px;padding:0 12px;border-radius:4px;background:{C["fill"]};color:#fff;font-weight:600;gap:6px">{ic("export", "#fff", 14)}{"" if narrow else "Export"}</button>')
     lead = f'<button class="ib" aria-label="Menu" style="width:28px;height:28px">{ic("more", C["t2"], 16, 2.4)}</button>' if narrow else ''
-    return (f'<div class="row" style="height:34px;padding:0 8px 0 4px;background:{C["head"]};border-bottom:1px solid {C["line"]};gap:2px">'
-            f'{lead}{docs}<span class="sep" style="margin:0 6px"></span>{menus}<span style="flex:1"></span>{right}</div>')
+    return (f'<div class="row" style="height:34px;padding:0 8px 0 4px;background:{C["head"]};border-bottom:1px solid {C["line"]};gap:2px;align-items:flex-end">'
+            f'{lead}{docs}<div class="row" style="height:34px;gap:2px"><span class="sep" style="margin:0 6px"></span>{menus}</div><span style="flex:1"></span><div class="row" style="height:34px;gap:2px">{right}</div></div>')
 
 def opt_bar(level):
     # The tool's context bar: what the current tool needs, nothing else. level 2 wide, 1 laptop, 0 narrow.
@@ -213,7 +212,7 @@ def tool_col(compact=False):
 def panel(tabs, body, menu=True, footer=None, flex=None, h=None, float_=False, w=None):
     # One frame for every panel: tab header (icon + name), panel menu, body, optional footer of actions.
     t = ''.join(f'<button class="tab{" on" if i == 0 else ""}">{ic(n, C[c] if i == 0 else C["t3"], 13)}{l}</button>' for i, (n, l, c) in enumerate(tabs))
-    hd = (f'<div class="row" style="height:28px;padding:0 2px 0 2px;background:{C["head"]};gap:0;border-bottom:1px solid {C["line"]}">{t}<span style="flex:1"></span>'
+    hd = (f'<div class="row" style="height:28px;padding:0 3px 0 0;background:{C["head"]};gap:0;border-bottom:1px solid {C["line"]}">{t}<span style="flex:1"></span>'
           + (ibtn('more', 'Panel menu', C['t3'], s=24, isz=14) if menu else '') + ibtn('chev', 'Fold', C['t3'], s=24, isz=14) + '</div>')
     ft = ''
     if footer:
@@ -241,8 +240,8 @@ def colour_panel(sz=150, compact=False):
              f'<div class="row" style="gap:6px"><span style="width:30px;height:30px;border-radius:5px;background:#d9622b;box-shadow:0 0 0 2px {C["ember"]}"></span><span style="width:22px;height:22px;border-radius:4px;background:#e8dccd"></span>{ibtn("swap", "Swap colours  X", C["t3"], s=22, isz=13)}</div>'
              f'<div class="pill" style="justify-content:space-between"><span class="mut">Hex</span><span>D9622B</span></div>'
              f'<div class="row sm mut" style="gap:4px"><span class="pill" style="height:20px;padding:0 6px;background:{C["sel"]};color:{C["t1"]}">HSV</span><span class="pill" style="height:20px;padding:0 6px">RGB</span><span class="pill" style="height:20px;padding:0 6px">Mix</span></div></div>')
-    top = f'<div class="row" style="padding:10px;gap:12px;align-items:flex-start">{wheel(sz)}{right}</div>'
-    rec = (f'<div style="padding:0 10px 10px"><div class="row sm mut" style="justify-content:space-between;margin-bottom:6px"><span>Recent</span><span>Project palette{ic("chev", C["t3"], 11)}</span></div>'
+    top = f'<div class="row" style="padding:8px;gap:12px;align-items:flex-start">{wheel(sz)}{right}</div>'
+    rec = (f'<div style="padding:0 8px 8px"><div class="row sm mut" style="justify-content:space-between;margin-bottom:6px"><span>Recent</span><span>Project palette{ic("chev", C["t3"], 11)}</span></div>'
            f'<div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px">' + ''.join(f'<span class="sw" style="width:auto;aspect-ratio:1;background:{c}"></span>' for c in RECENT) + '</div></div>')
     return top + ('' if compact else rec)
 
@@ -271,7 +270,7 @@ def layers_panel(rows=9, compact=False):
                  else f'<span style="width:30px;height:22px;display:flex;align-items:center;justify-content:center">{ic("folder", C["g2"], 16)}</span>')
         exs = ''.join(ic(e, C['t3'], 13) for e in ex)
         name_st = '' if vis else f'color:{C["t3"]}'
-        out.append(f'<div class="row" style="height:34px;padding:0 8px 0 4px;gap:6px;{bg}">'
+        out.append(f'<div class="row" style="height:34px;padding:0 8px 0 3px;gap:6px;{bg}">'
                    + ibtn('eye' if vis else 'eyeoff', 'Show or hide', C['t2'] if vis else C['t3'], s=24, isz=14)
                    + f'<span style="width:{ind * 14}px;flex:none"></span>' + (ic('chev', C['t3'], 12) if folder else '')
                    + thumb + f'<span style="flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;{name_st}">{name}</span>{exs}</div>')
@@ -289,25 +288,25 @@ def brushes_body(n=11, chips=True):
               + ''.join(f'<span class="pill" style="height:22px;padding:0 7px;{"background:%s;color:%s" % (C["sel"], C["t1"]) if i == 0 else ""}">{t}</span>' for i, t in enumerate(['Sketch', 'Ink', 'Paint', 'Texture', 'Pixel']))
               + '</div>')
     rows = ''.join(
-        f'<div class="row" style="height:30px;padding:0 10px;gap:10px;{"background:%s;box-shadow:inset 2px 0 %s" % (C["sel"], C["t2"]) if i == 0 else ""}">'
+        f'<div class="row" style="height:30px;padding:0 8px;gap:10px;{"background:%s;box-shadow:inset 2px 0 %s" % (C["sel"], C["t2"]) if i == 0 else ""}">'
         f'<span style="flex:1;overflow:hidden;white-space:nowrap;{"color:%s" % C["t1"] if i == 0 else "color:%s" % C["t2"]}">{nm}</span>{stroke_svg(k, 110, 22)}</div>'
         for i, (nm, k) in enumerate(BRUSHES[:n]))
     return ch + f'<div style="border-top:1px solid {C["line"]};flex:1;overflow:hidden">{rows}</div>'
 
 def field(label, val, pct=None):
     if pct is None:
-        return f'<div class="row" style="height:26px;padding:0 10px"><span class="lbl" style="flex:1">{label}</span><span class="pill" style="min-width:64px;justify-content:flex-end">{val}</span></div>'
-    return f'<div class="row" style="height:26px;padding:0 10px"><span class="lbl" style="width:78px;flex:none">{label}</span><div class="bar"><b style="width:{pct}%"></b><i style="width:{pct}%"></i><span></span><span>{val}</span></div></div>'
+        return f'<div class="row" style="height:26px;padding:0 8px"><span class="lbl" style="flex:1">{label}</span><span class="pill" style="min-width:64px;justify-content:flex-end">{val}</span></div>'
+    return f'<div class="row" style="height:26px;padding:0 8px"><span class="lbl" style="width:78px;flex:none">{label}</span><div class="bar"><b style="width:{pct}%"></b><i style="width:{pct}%"></i><span></span><span>{val}</span></div></div>'
 
 def toggle(label, on, icon):
     knob = f'<span style="width:26px;height:14px;border-radius:7px;background:{C["fill"] if on else C["ctl"]};position:relative;flex:none"><span style="position:absolute;top:2px;{"right" if on else "left"}:2px;width:10px;height:10px;border-radius:5px;background:{"#fff" if on else C["t3"]}"></span></span>'
-    return f'<div class="row" style="height:26px;padding:0 10px">{ic(icon, C["g2"], 14)}<span class="lbl" style="flex:1">{label}</span>{knob}</div>'
+    return f'<div class="row" style="height:26px;padding:0 8px">{ic(icon, C["g2"], 14)}<span class="lbl" style="flex:1">{label}</span>{knob}</div>'
 
 def settings_body():
     seg = (f'<div class="row" style="padding:6px 8px;gap:4px">' + ''.join(f'<span class="pill" style="height:22px;flex:1;justify-content:center;{"background:%s;color:%s" % (C["sel"], C["t1"]) if i == 0 else ""}">{t}</span>' for i, t in enumerate(['Shape', 'Pen', 'Texture', 'Mixing'])) + '</div>')
-    preview = f'<div style="margin:2px 10px 8px;height:46px;border-radius:4px;background:#0a0807;display:flex;align-items:center;justify-content:center">{stroke_svg("pencil", 220, 40)}</div>'
+    preview = f'<div style="margin:2px 8px 8px;height:46px;border-radius:4px;background:#0a0807;display:flex;align-items:center;justify-content:center">{stroke_svg("pencil", 220, 40)}</div>'
     rows = (field('Hardness', '45 %', 45) + field('Spacing', '8 %', 8) + field('Angle', '0°', 0) + field('Roundness', '100 %', 100) + field('Scatter', '0 %', 0)
-            + f'<div style="height:1px;background:{C["line"]};margin:6px 10px"></div>'
+            + f'<div style="height:1px;background:{C["line"]};margin:6px 8px"></div>'
             + toggle('Pressure changes size', True, 'pressure') + toggle('Pressure changes opacity', False, 'pressure') + toggle('Tilt changes angle', False, 'pencil'))
     return seg + preview + rows
 
@@ -331,7 +330,7 @@ def canvas_area(img_w, img_h, hud=True, brush_ring=True):
 
 def status_bar(w):
     extra = '' if w < 1200 else f'<span class="sep"></span><span>x 1184  y 702</span><span class="sep"></span><span>Layer: Ink sketch</span>'
-    return (f'<div class="row sm" style="height:24px;padding:0 10px;background:{C["head"]};border-top:1px solid {C["gap"]};color:{C["t3"]};gap:10px">'
+    return (f'<div class="row sm" style="height:24px;padding:0 8px;background:{C["head"]};border-top:1px solid {C["gap"]};color:{C["t3"]};gap:10px">'
             f'<span>1920 × 1080 px</span><span class="sep"></span><span>RGBA 8-bit · sRGB</span>{extra}<span style="flex:1"></span>'
             f'{ic("folder", C["g2"], 12)}<span>Forest jam / art / backgrounds</span></div>')
 
@@ -438,10 +437,10 @@ def board_system():
 
 BOARDS = [('Main.dc.html', board_wide), ('Laptop.dc.html', board_laptop), ('Narrow.dc.html', board_narrow), ('System.dc.html', board_system)]
 
-if __name__ == '__main__':
+def _main():
     os.makedirs(OUT, exist_ok=True); os.makedirs(LOCAL, exist_ok=True)
     layout = {}; x = 0; y = 0
-    pos = {'Main.dc.html': (0, 0), 'Laptop.dc.html': (2000, 0), 'Narrow.dc.html': (2000, 900), 'System.dc.html': (0, 1220)}
+    pos = {'Main.dc.html': (0, 0), 'Laptop.dc.html': (2000, 0), 'Narrow.dc.html': (2000, 900), 'System.dc.html': (0, 1220), 'Behaviour.dc.html': (0, 2400)}
     for fn, f in BOARDS:
         title, w, h, body = f()
         open(f'{OUT}/{fn}', 'w').write(page(title, w, h, body))
@@ -449,3 +448,87 @@ if __name__ == '__main__':
         layout[fn] = {"x": pos[fn][0], "y": pos[fn][1], "w": w, "h": h, "title": title}
         print(fn, len(body))
     json.dump(layout, open('/home/user/pm/layout.json', 'w'))
+
+def keycap(k):
+    return f'<span style="display:inline-flex;height:16px;padding:0 4px;border-radius:3px;box-shadow:inset 0 0 0 1px rgba(201,187,176,.55);font-size:11px;align-items:center;color:{C["t2"]}">{k}</span>'
+
+def tip(name, keys):
+    return (f'<div class="row" style="height:26px;padding:0 8px;border-radius:5px;background:#2a2320;box-shadow:0 6px 18px rgba(0,0,0,.5);gap:8px;width:max-content">'
+            f'<span>{name}</span>{"".join(keycap(k) for k in keys)}</div>')
+
+def card(title, rule, demo, w=480, h=300):
+    return (f'<div style="width:{w}px;height:{h}px;box-sizing:border-box;background:{C["dock"]};border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:12px">'
+            f'<h2 style="margin:0;font-size:15px;font-weight:600">{title}</h2><p class="lbl" style="margin:0;font-size:12px;line-height:1.5">{rule}</p>'
+            f'<div style="flex:1;min-height:0;border-radius:6px;background:{C["bg"]};padding:16px;display:flex;flex-direction:column;gap:10px;justify-content:center;position:relative">{demo}</div></div>')
+
+def board_behaviour():
+    W, H = 1600, 1100
+    def b(label, st, extra=''):
+        return f'<div style="display:flex;flex-direction:column;gap:6px;align-items:center"><span class="row" style="height:28px;padding:0 12px;border-radius:4px;gap:6px;white-space:nowrap;{st}">Merge</span><span class="sm mut">{label}</span>{extra}</div>'
+    states = ('<div class="row" style="gap:14px;justify-content:center">'
+              + b('Rest', f'background:{C["ctl"]}') + b('Hover', f'background:{C["hov"]}') + b('Pressed', f'background:#3a302a;box-shadow:inset 0 1px 2px rgba(0,0,0,.5)')
+              + b('Key focus', f'background:{C["ctl"]};box-shadow:0 0 0 2px {C["bg"]},0 0 0 4px {C["ember"]}') + b('Off', f'background:{C["ctl"]};opacity:.4') + '</div>'
+              + f'<p class="sm mut" style="margin:6px 0 0;text-align:center">Off controls still show a tooltip saying why: "Pick a layer first".</p>')
+    hover = (f'<div class="row" style="gap:6px;justify-content:center">{ibtn("pencil", "Pencil", C["g2"], s=32, isz=18)}<span style="position:relative;display:inline-flex">'
+             f'<button class="ib" style="width:32px;height:32px;background:{C["hov"]}">{ic("eraser", C["g2"], 18)}</button>'
+             f'<span style="position:absolute;left:0;top:40px">{tip("Eraser", ["E"])}</span></span>{ibtn("smudge", "Smudge", C["g2"], s=32, isz=18)}</div>'
+             f'<div style="height:30px"></div><p class="sm mut" style="margin:0;text-align:center">Tooltip after 500 ms, below the control, never over the pointer. Name plus keys, the same everywhere.</p>')
+    still = (f'<div class="row" style="gap:20px;justify-content:center;align-items:flex-start">'
+             f'<div style="display:flex;flex-direction:column;gap:6px;width:170px"><span class="sm mut">Value changes width</span>'
+             f'<div class="bar" style="flex:none"><b style="width:9%"></b><span class="lbl">Size</span><span>9 px</span></div>'
+             f'<div class="bar" style="flex:none"><b style="width:100%"></b><span class="lbl">Size</span><span>100 px</span></div><span class="sm" style="color:{C["ok"]}">Fixed width, tabular figures</span></div>'
+             f'<div style="display:flex;flex-direction:column;gap:6px;width:170px"><span class="sm mut">Row under the pointer</span>'
+             f'<div class="row" style="height:30px;padding:0 8px;background:{C["hov"]};border-radius:4px"><span style="flex:1">Near hills</span>{ic("eye", C["t2"], 14)}{ic("more", C["t2"], 14, 2.4)}</div>'
+             f'<span class="sm" style="color:{C["ok"]}">Hover shows its actions in space it already had: no shift, no bold</span></div></div>')
+    pop = (f'<div style="position:relative;height:150px">'
+           f'<span style="position:absolute;left:10px;top:4px">{ibtn("brush", "Brushes", C["ember"], on=True, s=30, isz=16)}</span>'
+           f'<span style="position:absolute;left:24px;top:34px;width:0;height:0;border:6px solid transparent;border-bottom-color:#2a2320"></span>'
+           f'<div style="position:absolute;left:0;top:46px;width:250px;border-radius:8px;background:#2a2320;box-shadow:0 14px 36px rgba(0,0,0,.55);padding:6px">'
+           + ''.join(f'<div class="row" style="height:28px;padding:0 8px;border-radius:4px;{"background:%s" % C["sel"] if i == 0 else ""}"><span style="flex:1">{n}</span>{stroke_svg(k, 90, 18)}</div>' for i, (n, k) in enumerate(BRUSHES[:3]))
+           + f'</div><div style="position:absolute;left:280px;top:50px;width:150px" class="sm lbl">Opens at its button, never moves. Esc or a click outside closes it. {ic("pin", C["t2"], 12)} Pin docks it.</div></div>')
+    toast = (f'<div style="height:120px;position:relative;border-radius:4px;background:url({BLOB}) center/cover">'
+             f'<div class="row" style="position:absolute;left:50%;bottom:10px;transform:translateX(-50%);height:32px;padding:0 6px 0 12px;border-radius:16px;background:rgba(26,22,20,.95);box-shadow:0 6px 20px rgba(0,0,0,.5);gap:10px;white-space:nowrap">'
+             f'{ic("merge", C["t2"], 14)}<span>Merged Shading into Near hills</span><button class="row" style="height:24px;padding:0 10px;border-radius:12px;background:{C["ctl"]};gap:6px">{ic("undo", C["t2"], 13)}Undo{keycap("Ctrl Z")}</button></div></div>'
+             f'<p class="sm mut" style="margin:0">Every action says what it did, in place, with Undo. It fades after 4 s and never covers the tool bar.</p>')
+    danger = (f'<div style="width:330px;align-self:center;border-radius:8px;background:{C["dock"]};box-shadow:0 14px 36px rgba(0,0,0,.55),0 0 0 1px #3a2f29">'
+              f'<div class="row" style="height:36px;padding:0 12px;border-bottom:1px solid {C["line"]}">{ic("trash", C["danger"], 15)}<b style="font-weight:600">Delete layer "Shading"?</b></div>'
+              f'<p class="lbl" style="margin:10px 12px">It has 1,284 strokes. Ctrl Z brings it back.</p>'
+              f'<div class="row" style="padding:0 12px 12px;justify-content:flex-end;gap:8px"><span class="row" style="height:28px;padding:0 12px;border-radius:4px;background:{C["ctl"]}">Cancel{keycap("Esc")}</span>'
+              f'<span class="row" style="height:28px;padding:0 12px;border-radius:4px;background:#8f2b22;color:#fff;font-weight:600;gap:6px">Delete layer{keycap("Enter")}</span></div></div>')
+    drag = (f'<div style="width:260px;align-self:center;background:{C["dock"]};border-radius:4px;overflow:hidden;position:relative">'
+            + ''.join(f'<div class="row" style="height:30px;padding:0 8px;gap:8px">{ic("eye", C["t2"], 14)}<span style="width:26px;height:18px;border-radius:3px;background:{t}"></span>{n}</div>' for n, t in [('Foreground trees', 'linear-gradient(#121b15,#24392f)'), ('Near hills', 'linear-gradient(#2f4a46,#4f6d78)'), ('Sky', 'linear-gradient(#1f3b5c,#e9a46a)')])
+            + f'<span style="position:absolute;left:6px;right:6px;top:29px;height:2px;background:{C["ember"]}"></span>'
+            f'<div class="row" style="position:absolute;left:150px;top:16px;height:30px;padding:0 10px;border-radius:4px;background:{C["sel"]};opacity:.92;box-shadow:0 8px 20px rgba(0,0,0,.5);gap:8px">{ic("move", C["t2"], 13)}Sun glow</div></div>'
+            f'<p class="sm mut" style="margin:0;text-align:center">Drag shows where it will land. Rows open a gap only on drop, so nothing slides under the pen.</p>')
+    preview = (f'<div class="row" style="gap:12px;align-items:stretch;height:150px">'
+               f'<div style="flex:1;border-radius:4px;background:url({BLOB}) center/cover;filter:saturate(1.6) hue-rotate(-12deg)"></div>'
+               f'<div style="width:190px;border-radius:8px;background:{C["dock"]};display:flex;flex-direction:column">'
+               f'<div class="row" style="height:28px;padding:0 8px;border-bottom:1px solid {C["line"]}">{ic("sliders", C["g4"], 13)}<b style="font-weight:600">Hue and saturation</b></div>'
+               f'<div style="padding:8px;display:flex;flex-direction:column;gap:6px;flex:1"><div class="bar" style="flex:none"><b style="width:40%"></b><span class="lbl">Hue</span><span>-12°</span></div><div class="bar" style="flex:none"><b style="width:80%"></b><span class="lbl">Saturation</span><span>+60</span></div></div>'
+               f'<div class="row" style="padding:0 8px 8px;justify-content:flex-end;gap:6px"><span class="row" style="height:24px;padding:0 10px;border-radius:4px;background:{C["ctl"]}">Cancel</span><span class="row" style="height:24px;padding:0 10px;border-radius:4px;background:#4a3a30;font-weight:600">Apply to layer</span></div></div></div>'
+               f'<p class="sm mut" style="margin:0">Live on the canvas, beside it, never over it. Cancel puts back every pixel.</p>')
+    empty = (f'<div style="width:260px;align-self:center;background:{C["dock"]};border-radius:4px;padding:8px">'
+             f'<div class="pill" style="height:24px;margin-bottom:8px">{ic("search", C["t3"], 13)}<span>charc</span></div>'
+             f'<div style="display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 0">{ic("brush", C["t3"], 22)}<span class="lbl">No brush matches "charc"</span>'
+             f'<span class="row" style="height:26px;padding:0 10px;border-radius:4px;background:{C["ctl"]};gap:6px">{ic("close", C["t2"], 12)}Clear search</span></div></div>'
+             f'<p class="sm mut" style="margin:0;text-align:center">An empty or failed state says what happened and gives the button that fixes it.</p>')
+    cards = [('Five states, one look', 'Every control has rest, hover, pressed, keyboard focus and off. Hover is a lighter fill, never a new colour or size.', states),
+             ('Hover helps, it does not shout', 'Hover lightens the target and, after a pause, names it with its keys.', hover),
+             ('Nothing moves under the pointer', 'Sizes never depend on the value or the hover. Panels never resize themselves.', still),
+             ('Popovers stay put', 'Short lists open as a card anchored to their button. Anything you work in for long is a panel.', pop),
+             ('Say what happened', 'One toast per action, with Undo and its keys.', toast),
+             ('Ask only when it cannot be undone', 'Name the thing, say what is lost, put the safe choice first. Esc cancels, Enter confirms.', danger),
+             ('Drag shows the landing spot', 'A 2 px line marks the drop. The dragged row follows the pointer, half see-through.', drag),
+             ('Preview, then commit', 'Adjustments preview live. Apply names its target.', preview),
+             ('Empty and error states help', 'Never a blank panel.', empty)]
+    grid = ''.join(card(t, r, d) for t, r, d in cards)
+    body = (f'<div class="k" style="width:{W}px;height:{H}px;background:{C["back"]};padding:40px;box-sizing:border-box">'
+            f'<h1 style="margin:0 0 6px;font-size:28px;font-weight:600">How it behaves: calm, predictable, out of the way</h1>'
+            f'<p class="mut" style="margin:0 0 24px;font-size:13px">These rules hold in every Kiln module. Motion: hover 80 ms, popover 120 ms, tooltip delay 500 ms. Nothing animates while you draw.</p>'
+            f'<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px">{grid}</div></div>')
+    return 'How it behaves', W, H, body
+
+BOARDS.append(('Behaviour.dc.html', board_behaviour))
+
+if __name__ == '__main__':
+    _main()

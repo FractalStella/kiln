@@ -1,6 +1,6 @@
 # Paint workspace redesign, part 7 (Fractal, 2026-12-14: "looks like a noob made it")
 
-Mockups: design canvas "Kiln Paint workspace redesign" (https://claude.ai/artifact/JrJRH3iVnBnsnpeBL76A9a), PNGs here: Main (1920), Laptop (1366), Narrow (1024), System (the panel frame, sizes, palette). make_boards.py writes them; make_art.py draws the sample game background.
+Mockups: design canvas "Kiln Paint workspace redesign" (https://claude.ai/artifact/JrJRH3iVnBnsnpeBL76A9a), PNGs here: Main (1920, Fractal's favourite), Laptop (1366), Narrow (1024), System (the panel frame, sizes, palette), Behaviour (hover, states, feedback). make_boards.py writes them; make_art.py draws the sample game background.
 
 ## Why today's Paint reads as amateur
 - Loud chrome: every button is brick (#6a3425) and every dock has a copper outline (#a8714f), so the UI is as colourful as the art. Pro apps keep chrome near neutral.
@@ -17,7 +17,21 @@ Mockups: design canvas "Kiln Paint workspace redesign" (https://claude.ai/artifa
 6. Kiln's own context, game art: a Game preview panel shows the picture at game size (1x, tiled) and where it is used in the project ("Used in forest_level.tscn"), the status bar shows the project folder, the palette is the project palette, a Pixel brush group.
 7. Compact sizes as tokens: header 28, row 30, control 22, icon 16, tool button 32, pen hit 28; 12 px body text in Paint, 11 for units and keys.
 
-## Needs Fractal's approval (guide changes)
+## Behaviour (board Behaviour, from part 6, for every module)
+- Five states per control (rest, hover, pressed, key focus, off); hover is a lighter fill, never a new colour, size or weight. Off controls say why in their tooltip.
+- Tooltip after 500 ms, below the control, name plus key caps.
+- Nothing moves under the pointer: fixed widths, tabular figures, hover actions use space the row already has, panels never resize themselves, list gaps open only on drop.
+- Popovers anchor to their button, never move, close on Esc or a click outside, pin to dock.
+- One toast per action with Undo; confirm only what cannot be undone, naming the thing, safe choice first.
+- Adjustments preview live beside the canvas; Apply names its target; Cancel restores every pixel.
+- Empty and error states say what happened and give the fixing button.
+- Motion: hover 80 ms, popover 120 ms; nothing animates while drawing.
+
+## Margins
+One inset: 8 px from every panel edge to its content (header tabs, rows, toolbars, footer icons). Gaps 4 between controls in a row, 8 between rows of controls, 12 between a picture and its controls. Docks are split by 1 to 3 px dark gaps, never outlines.
+
+## Approved by Fractal 2026-12-14: Paint first, then all of Kiln
+Guide changes to make in docs/design.md when building:
 - New chrome colours replace SURFACE_RAISED, BORDER and the surfaces (design.md palette approved 2026-12-09; QA-0018 raised contrast).
 - 12 px body text in Paint (design.md says 13).
 - Dark gaps instead of BORDER outlines between docks.
