@@ -27,8 +27,8 @@ impl BuildTab {
         if !self.quad && crate::dev_env("KILN_SHOT_QUAD").is_ok() {
             self.toggle_quad();
         }
-        let bar = Rect::from_min_max(pos2(full.min.x, full.max.y - 24.0), full.max);
-        let area = Rect::from_min_max(full.min, pos2(full.max.x, bar.min.y));
+        let area = full;
+        let mut pane = area;
         if !self.quad {
             self.r.select_slot(0);
             ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| self.viewport_pane(ui, scene, cx));
@@ -86,6 +86,7 @@ impl BuildTab {
             }
             self.r.select_slot(self.pane);
             let r = rects[self.pane];
+            pane = r;
             ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| self.viewport_pane(ui, scene, cx));
             let p = ui.painter();
             p.text(
@@ -99,52 +100,7 @@ impl BuildTab {
             p.line_segment([pos2(area.min.x, cy0), pos2(area.max.x, cy0)], egui::Stroke::new(2.0, crate::theme::FIELD));
             p.rect_stroke(r, 0.0, egui::Stroke::new(1.0, crate::theme::SEPARATOR), egui::StrokeKind::Inside);
         }
-        let p = ui.painter_at(bar);
-        p.rect_filled(bar, 0.0, crate::theme::FIELD);
-        p.line_segment([bar.left_top(), bar.right_top()], egui::Stroke::new(1.0, crate::theme::SEPARATOR));
-        let (step, msg) = self.coach(scene);
-        let g = p.text(
-            bar.left_center() + vec2(10.0, 0.0),
-            Align2::LEFT_CENTER,
-            step,
-            egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()),
-            crate::theme::TEXT,
-        );
-        let stats = match self.sel.active().and_then(|i| scene.obj(i)).filter(|o| o.is_mesh()) {
-            Some(o) => format!("{}  ·  {} verts  {} faces  {} tris", o.name, o.mesh.verts.len(), o.mesh.faces.len(), o.mesh.tri_count()),
-            None => format!("{} objects  ·  {} tris", scene.objects.len(), self.r.stats.tris),
-        };
-        let right = p.text(
-            bar.right_center() - vec2(10.0, 0.0),
-            Align2::RIGHT_CENTER,
-            stats,
-            egui::FontId::proportional(crate::theme::text::BODY),
-            crate::theme::TEXT_MUTED,
-        );
-        let right = if self.iso.is_some() {
-            p.text(
-                right.left_center() - vec2(12.0, 0.0),
-                Align2::RIGHT_CENTER,
-                "Isolated (/ to exit)",
-                egui::FontId::proportional(crate::theme::text::BODY),
-                crate::theme::ACCENT,
-            )
-        } else {
-            right
-        };
-        let room = (right.left() - 12.0 - (g.right() + 10.0)).max(0.0);
-        let mut job = egui::text::LayoutJob::simple_singleline(
-            msg.clone(),
-            egui::FontId::proportional(crate::theme::text::BODY),
-            crate::theme::TEXT_SECONDARY,
-        );
-        job.wrap = egui::text::TextWrapping { max_width: room, max_rows: 1, break_anywhere: false, overflow_character: Some('…') };
-        let galley = ui.fonts_mut(|f| f.layout_job(job));
-        let cut = galley.elided;
-        p.galley(egui::pos2(g.right() + 10.0, bar.center().y - galley.size().y / 2.0), galley, crate::theme::TEXT_SECONDARY);
-        if cut {
-            ui.interact(bar, ui.scope_id().with("coach_bar"), egui::Sense::hover()).on_hover_text(msg);
-        }
+        self.coach_hints(ui, pane);
     }
     fn viewport_pane(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
@@ -1360,7 +1316,7 @@ impl BuildTab {
             _ => {}
         }
     }
-    fn coach(&self, scene: &BuildScene) -> (String, String) {
+    pub(super) fn coach(&self, scene: &BuildScene) -> (String, String) {
         let m = self.sel.mode;
         let n = self.sel.sub_count();
         let o = self.sel.active().and_then(|i| scene.obj(i));

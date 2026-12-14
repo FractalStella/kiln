@@ -17,6 +17,7 @@ pub mod composite;
 pub mod csg;
 mod curveedit;
 pub mod curves;
+mod docks;
 pub mod formats;
 mod formatui;
 pub mod geonodes;
@@ -327,6 +328,7 @@ pub struct BuildTab {
     mirror_axis: usize,
     mirror_sym: bool,
     shelf: u8,
+    shelf_q: String,
     edge_cache: Option<(ObjId, u64, Arc<Vec<emesh::Edge>>)>,
 
     lv: texlevel::LevelExt,
@@ -484,6 +486,7 @@ fn new_with(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScen
         mirror_axis: 0,
         mirror_sym: false,
         shelf: 0,
+        shelf_q: String::new(),
         edge_cache: None,
         lv: Default::default(),
     }

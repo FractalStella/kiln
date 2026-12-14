@@ -10,7 +10,7 @@ Brush tools left, 3D/2D views, texture browser, entity/env inspector; primary: E
 
 ## Code map
 - `level` = `BuildTab` with `Kind::Level` (see [[Model]] code map; `Kind::allows` hides the Model-only tools). Level defaults the shelf to Textures and the primary reads "Export" ("a ready-to-drag engine bundle or a plain glTF") with the bundle first in its menu.
-- World settings are no longer a tab: they sit in the Scene side tab of Model/Level (`scene3d/panels.rs` `env_panel`, Environment section). `src/modules/world.rs` keeps `presets`, `env_ui` (Fog, Volumetric fog, Sky, Ambient + Sun, Post, All engine settings) and `save_env_only` (env .tres); preview and demo scene in `world/preview.rs`.
+- World settings sit in the Env dock of Model and Level (`scene3d/docks.rs` `env_dock` around `scene3d/panels.rs` `env_panel`, with Export .tres). `src/gfx/scene3d/world.rs` keeps `presets`, `env_rows` (sky, ground, sun, ambient, fog rows), `env_ui` (the rows, then More fog, Volumetric fog, Post, All engine settings) and `save_env_only` (env .tres); preview and demo scene in `world/preview.rs`. The panels Level shares with Model (tool column, Outliner, Properties tabs, Env dock, shelf dock, tool bar row, coach hints, status bar) are in `scene3d/docks.rs`; Level-only docks (Checker) are step 13.
 
 ## Layout
 - Level (TrenchBroom / Hammer): header [Object | Edit] + menus | Snap, grid, Import…, **Export**; brush tool column left (select/block/room, transform, extrude/knife/hole/merge, collider/fog/light/camera, texture faces/UV); outliner + Object / Texture / Scene tabs right; Textures / Shapes shelf under the view.

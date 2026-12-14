@@ -7,6 +7,10 @@ use eframe::egui::{self, Color32, Rect, pos2, vec2};
 use glam::{Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, sync::Arc};
+const LIB_TAB: &[crate::ui::dock::PanelTab<'static>] =
+    &[crate::ui::dock::PanelTab { glyph: "library", name: "Rooms", colour: theme::GROUP_2 }];
+const PROPS_TAB: &[crate::ui::dock::PanelTab<'static>] =
+    &[crate::ui::dock::PanelTab { glyph: "obj", name: "Properties", colour: theme::GROUP_6 }];
 mod plan;
 fn shot_mode() -> u8 {
     1
@@ -1817,22 +1821,46 @@ impl Tab for Rooms {
             (view, cam, fov, light, style, guides, size, guides_file);
         self.todo.extend(todo);
         let w = ui.available_width();
-        egui::Panel::left("rooms_lib").default_size((w * 0.17).clamp(200.0, 260.0)).size_range(180.0..=320.0).frame(theme::card()).show(
-            ui,
-            |ui| {
-                theme::fixed_panel(ui, |ui| {
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.catalogue(ui, cx));
-                })
-            },
-        );
-        egui::Panel::right("rooms_props").default_size((w * 0.2).clamp(240.0, 300.0)).size_range(220.0..=360.0).frame(theme::card()).show(
-            ui,
-            |ui| {
-                theme::fixed_panel(ui, |ui| {
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.inspector(ui));
-                })
-            },
-        );
+        egui::Panel::left("rooms_lib")
+            .default_size((w * 0.17).clamp(200.0, 260.0))
+            .size_range(180.0..=320.0)
+            .frame(theme::flush_dock())
+            .show(ui, |ui| {
+                let spec = crate::ui::dock::PanelSpec {
+                    id: "rooms_lib_dock",
+                    tabs: LIB_TAB,
+                    active: 0,
+                    menu: false,
+                    fold: false,
+                    control_rows: 0,
+                    footer: false,
+                };
+                crate::ui::dock::show(ui, &spec, Default::default(), |ui| {
+                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                        egui::Frame::NONE.inner_margin(egui::Margin::same(theme::size::INSET as i8)).show(ui, |ui| self.catalogue(ui, cx))
+                    });
+                });
+            });
+        egui::Panel::right("rooms_props")
+            .default_size((w * 0.2).clamp(240.0, 300.0))
+            .size_range(220.0..=360.0)
+            .frame(theme::flush_dock())
+            .show(ui, |ui| {
+                let spec = crate::ui::dock::PanelSpec {
+                    id: "rooms_props_dock",
+                    tabs: PROPS_TAB,
+                    active: 0,
+                    menu: false,
+                    fold: false,
+                    control_rows: 0,
+                    footer: false,
+                };
+                crate::ui::dock::show(ui, &spec, Default::default(), |ui| {
+                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                        egui::Frame::NONE.inner_margin(egui::Margin::same(theme::size::INSET as i8)).show(ui, |ui| self.inspector(ui))
+                    });
+                });
+            });
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin::same(12))).show(
             ui,
             |ui| {
