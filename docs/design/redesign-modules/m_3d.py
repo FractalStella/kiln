@@ -270,7 +270,7 @@ def board_model():
         return (f'<div style="width:72px;flex:none;display:flex;flex-direction:column;align-items:center;gap:4px">'
                 f'<div style="width:72px;height:60px;border-radius:5px;{bg}display:flex;align-items:center;justify-content:center"><svg width="60" height="60" viewBox="0 0 60 60">{g}</svg></div>'
                 f'<span class="sm" style="color:{C["t1"] if sel else C["t2"]}">{name}</span></div>')
-    shapes = [('Cube', 'cube'), ('Sphere', 'sphere'), ('Cylinder', 'cyl'), ('Cone', 'cone'), ('Plane', 'plane'), ('Stairs', 'stairs'), ('Arch', 'arch'), ('Low-poly character', 'low')]
+    shapes = [('Cube', 'cube'), ('Sphere', 'sphere'), ('Cylinder', 'cyl'), ('Cone', 'cone'), ('Plane', 'plane'), ('Stairs', 'stairs'), ('Arch', 'arch'), ('Low-poly', 'low'), ('Ramp', 'stairs'), ('Pillar', 'cyl')]
     shelf_body = (f'<div class="row" style="padding:8px;gap:10px;align-items:flex-start">' + ''.join(shape_tile(n, k, i == 0) for i, (n, k) in enumerate(shapes))
                   + f'<span style="flex:1"></span><div style="display:flex;flex-direction:column;gap:6px;width:200px"><div class="pill" style="height:24px">{ic("search", C["t3"], 13)}<span class="mut">Search shapes</span></div>'
                   f'<span class="sm mut">Click adds at the 3D cursor. Drag into the view to place.</span></div></div>')
@@ -365,9 +365,9 @@ def level_view(kind, w, h, hl):
     elif kind == 'top':
         cam = Cam(0, 90, 24, w * .5, h * .5, (13, 3.5, 0))
     elif kind == 'front':
-        cam = Cam(0, 0, 24, w * .5, h * .66, (13, 3.5, 0))
+        cam = Cam(0, 0, 28, w * .5, h * .5, (13, 3.5, 1.7))
     else:
-        cam = Cam(90, 0, 34, w * .5, h * .66, (13, 3.5, 0))
+        cam = Cam(90, 0, 62, w * .5, h * .5, (13, 3.5, 1.7))
     inner = ''
     if kind != 'persp': inner += grid_floor(cam, -4, 30, -6, 14, 1, 0, col='#211b18', major='#332a25', axes=False)
     else: inner += grid_floor(cam, -4, 32, -6, 14, 1, -0.3, col='#211b18', major='#332a25', axes=False)
@@ -492,10 +492,10 @@ def board_level():
 
     body = (f'<div class="k" style="width:{W}px;height:{H}px;display:flex;flex-direction:column;background:{C["bg"]};overflow:hidden">'
             + shell_bar(W, 'Level', [('Paint', C['g2']), ('Ref', C['g6']), ('Model', C['g7']), ('Level', C['g4']), ('Forge', C['ember'])])
-            + mbar([('room', C['g4'], 'fox_den.klevel', True), ('room', C['g4'], 'forest_gate.klevel', False)], ['File', 'Edit', 'Add', 'Select', 'View', 'Generate'], ('Export', 'Export  Ctrl Shift E', 'export'),
+            + mbar([('room', C['g4'], 'forest_level.klevel', True), ('room', C['g4'], 'forest_gate.klevel', False)], ['File', 'Edit', 'Add', 'Select', 'View', 'Generate'], ('Export', 'Export  Ctrl Shift E', 'export'),
                    extra=f'<button class="row" title="Play  F5" aria-label="Play" style="height:26px;padding:0 10px;border-radius:4px;background:{C["ctl"]};gap:6px;margin-right:6px">{ic("play", C["g4"], 13)}Play{keycap("F5")}</button>' + ibtn('more', 'More: Import, Run in Godot, History', C['t2'], isz=16))
             + f'<div style="flex:1;min-height:0;display:flex">{tools}{center}{right}{strip}</div>'
-            + statusbar(['Room · drag in a view', 'Snap 0.5 m', 'Brushes 19', 'Entities 11', '2 problems'], 'Forest jam / levels / fox_den')
+            + statusbar(['Room · drag in a view', 'Snap 0.5 m', 'Brushes 19', 'Entities 11', '2 problems'], 'Forest jam / levels / forest_level.klevel')
             + '</div>')
     return 'Level', W, H, body
 

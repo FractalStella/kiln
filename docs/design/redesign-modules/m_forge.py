@@ -53,7 +53,7 @@ def module_bar(code=False):
             return (f'<div class="row" style="height:35px;margin-bottom:-1px;padding:0 10px;background:{C["dock"]};border-radius:6px 6px 0 0;gap:8px">{ic(g, C[col], 13)}<span>{name}</span>'
                     + (dotc(C['t3']) if dirty else '') + ic('close', C['t3'], 12) + '</div>')
         return f'<div class="row" style="height:34px;padding:0 10px;color:{C["t3"]};gap:8px">{ic(g, C["t3"], 13)}<span>{name}</span></div>'
-    docs = (f'<div class="row" style="height:34px;gap:2px;align-items:flex-end">{doc("forest_level.kscene", True, True)}{doc("fox.kscene", False)}{doc("boss_arena.kscene", False)}'
+    docs = (f'<div class="row" style="height:34px;gap:2px;align-items:flex-end">{doc("forest_level.klevel", True, True)}{doc("fox.kscene", False)}{doc("boss_arena.kscene", False)}'
             f'<button class="ib" aria-label="New scene" title="New scene  Ctrl N" style="width:28px;height:28px;margin-bottom:3px">{ic("plus", C["t3"], 14)}</button></div>')
     dim = 'opacity:.4;'
     right = (f'{ibtn("undo", "Undo  Ctrl Z", C["t2"])}{ibtn("redo", "Redo  Ctrl Y", C["t3"])}'
@@ -87,7 +87,7 @@ def ctx_code():
              f'<span class="pill" style="height:24px">{ic("bookmark", C["g5"], 13)}Go to  F12</span>', f'<span class="pill" style="height:24px">{ic("search", C["t3"], 13)}Find  Ctrl F</span>',
              f'<span class="pill" style="height:24px">{ic("refresh" if "refresh" in P else "rotate", C["t3"], 13)}Rename  F2</span>', '<span class="sep"></span>',
              ibtn('bug', 'Breakpoint  F9', C['danger'], s=24, isz=14), ibtn('step', 'Step over  F10', C['t2'], s=24, isz=14), ibtn('play', 'Continue  F5', C['ok'], s=24, isz=13),
-             '<span style="flex:1"></span>', f'<span class="row sm mut" style="gap:6px">{ic("link", C["g4"], 13)}Attached to Fox in forest_level.kscene</span>']
+             '<span style="flex:1"></span>', f'<span class="row sm mut" style="gap:6px">{ic("link", C["g4"], 13)}Attached to Fox in forest_level.klevel</span>']
     return ctx_row('script', 'Script', 'g7', parts)
 
 
@@ -111,10 +111,10 @@ def status_bar(code=False):
     if code:
         mid = '<span>Ln 21, Col 10</span><span class="sep"></span><span>fox.kn · Ember (indent style)</span><span class="sep"></span><span>1 error, 1 warning</span>'
     else:
-        mid = '<span>forest_level.kscene · 41 parts · 1 selected</span><span class="sep"></span><span>x 412  y 640 px</span><span class="sep"></span><span>Tile layer: ground · 16 px</span>'
+        mid = '<span>forest_level.klevel · 41 parts · 1 selected</span><span class="sep"></span><span>x 412  y 640 px</span><span class="sep"></span><span>Tile layer: ground · 16 px</span>'
     return (f'<div class="row sm" style="height:24px;padding:0 8px;background:{C["head"]};border-top:1px solid {C["gap"]};color:{C["t3"]};gap:10px;flex:none">'
             f'{dotc(C["ok"])}<span>Engine ready</span><span class="sep"></span>{mid}<span style="flex:1"></span>'
-            f'{ic("folder", C["g3"], 12)}<span>Forest jam / levels / forest_level.kscene</span></div>')
+            f'{ic("folder", C["g3"], 12)}<span>Forest jam / levels / forest_level.klevel</span></div>')
 
 
 # ---------- scene tree ----------
@@ -180,7 +180,7 @@ def files_body(outline=False):
     crumb = (f'<div class="row" style="height:32px;padding:0 8px;gap:6px;flex:none">{ic("folder", C["g3"], 14)}<span class="mut">Forest jam</span>{ic("chevr", C["t3"], 11)}<span>levels</span><span style="flex:1"></span>'
              f'<div class="pill" style="width:104px;height:22px">{ic("search", C["t3"], 12)}<span class="mut">Search</span></div></div>')
     rows = [frow(0, 'folder', C['g3'], 'levels', chev='open'),
-            frow(1, 'scene', C['g3'], 'forest_level.kscene', sel=True, used='open'),
+            frow(1, 'scene', C['g3'], 'forest_level.klevel', sel=True, used='open'),
             frow(1, 'scene', C['g3'], 'cave_01.kscene'),
             frow(1, 'scene', C['g3'], 'boss_arena.kscene'),
             frow(0, 'folder', C['g4'], 'parts', chev='open'),
@@ -276,7 +276,7 @@ def output_body(problems=False):
     else:
         rows = [log_row('12:41:07', 'check', C['ok'], 'Engine ready. Forest jam (2D), 41 parts in the open scene.'),
                 log_row('12:41:09', 'rotate', C['t3'], 'Imported 3 files: fox_run.kpaint, berry.kpaint, forest_tiles.kpaint'),
-                log_row('12:41:22', 'play', C['ok'], 'Play. forest_level.kscene'),
+                log_row('12:41:22', 'play', C['ok'], 'Play. forest_level.klevel'),
                 log_row('12:41:23', None, C['t3'], 'Fox: coyote_time is 0.1 s, jump_height is 96 px'),
                 log_row('12:41:31', 'warn', C['g2'], 'Number 980.0 is used twice. Use one gravity value.', 'fox.kn:26'),
                 log_row('12:41:40', 'close', C['danger'], 'Beetle: path "patrol" not found in beetle.kscene', 'beetle.kn:19'),
@@ -301,7 +301,7 @@ def stage_art():
     berries = ''.join(f'<span style="position:absolute;left:{x}px;top:{y}px;width:16px;height:16px;border-radius:8px;background:#d44a4a;box-shadow:0 0 0 2px rgba(0,0,0,.25)"></span>' for x, y in [(760, 430), (800, 424), (840, 430)])
     beetle = ('<svg width="48" height="30" viewBox="0 0 48 30" style="position:absolute;left:880px;top:440px"><path d="M4 26a20 20 0 0140 0z" fill="#3a2f46"/><path d="M24 8v18" stroke="#1a1420" stroke-width="2"/><circle cx="12" cy="24" r="3" fill="#8f7fa0"/></svg>')
     cam = (f'<div style="position:absolute;left:250px;top:238px;width:760px;height:380px;border:1px dashed {C["g6"]};box-sizing:border-box">'
-           f'<span class="sm" style="position:absolute;left:6px;top:-18px;color:{C["g6"]}">Camera · 1920 × 1080 px</span></div>')
+           f'<span class="sm" style="position:absolute;right:6px;top:4px;color:{C["g6"]}">Camera · 1920 × 1080 px</span></div>')
     coll = f'<div style="position:absolute;left:514px;top:490px;width:46px;height:68px;border:1px solid {C["g5"]};background:rgba(37,194,194,.12);box-sizing:border-box"></div>'
     coll2 = f'<div style="position:absolute;left:880px;top:442px;width:48px;height:28px;border:1px solid {C["g5"]};background:rgba(37,194,194,.10);box-sizing:border-box"></div>'
     sel = f'<div style="position:absolute;left:482px;top:466px;width:108px;height:96px;outline:1px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.6)"></div>'
@@ -424,7 +424,7 @@ def code_editor(cur=21):
             text = text.replace('velocity.y += 980.0 * delta', f'<span style="text-decoration:underline wavy {C["g2"]};text-underline-offset:3px">velocity.y += 980.0 * delta</span>')
         gut = ''
         if i == 18: gut = f'<span style="width:10px;height:10px;border-radius:5px;background:{C["danger"]};display:inline-block"></span>'
-        elif ln.startswith('func') or ln.startswith('\tif') and False: gut = ic('chev', C['t3'], 11)
+        elif i == 26: gut = ic('warn', C['g2'], 12)
         elif ln.startswith('func'): gut = ic('chev', C['t3'], 11)
         lines += (f'<div style="height:{LH}px;display:flex;align-items:center;{bg}"><span style="width:22px;display:flex;justify-content:center">{gut}</span>'
                   f'<span style="width:30px;text-align:right;color:{C["ember"] if i == cur else C["t3"]};padding-right:12px;font-size:11px;box-sizing:content-box">{n}</span>'
@@ -442,7 +442,7 @@ def code_editor(cur=21):
                f'<span style="position:absolute;left:0;right:0;top:0;height:150px;background:rgba(255,255,255,.05)"></span></div>')
     sb = f'<div style="width:8px;flex:none"></div>'
     body = (f'<div style="flex:1;min-height:0;display:flex;background:{C["field"]};font:12.5px/{LH}px {MONO};position:relative">'
-            f'<div style="flex:1;position:relative;overflow:hidden;padding-top:6px">{lines}{hover}{popup}</div>{minimap}</div>')
+            f'<div style="flex:1;position:relative;overflow:hidden;padding-top:6px">{lines}{popup}</div>{minimap}</div>')
     return body
 
 
@@ -471,7 +471,7 @@ def build(code):
     fb, ff = outline_body() if code else files_body()
     left = (f'<div style="width:290px;flex:none;display:flex;flex-direction:column;border-right:1px solid {C["gap"]}">'
             + panelx([('folder', 'Parts', 'g3'), ('swatch', 'Library', 't3')], 0, tb, footer=tf, flex='1 1 0') + split()
-            + (panelx([('func', 'Outline', 'g7'), ('folder', 'Files', 't3')], 0, fb, footer=ff, h=330) if code else panelx([('folder', 'Files', 'g3'), ('search', 'Search', 't3')], 0, fb, footer=ff, h=330)) + '</div>')
+            + (panelx([('func', 'Outline', 'g7'), ('folder', 'Files', 't3')], 0, fb, footer=ff, h=330) if code else panelx([('folder', 'Files', 'g3')], 0, fb, footer=ff, h=330)) + '</div>')
     ob, of_ = output_body(problems=code)
     out_tabs = [('script', 'Output', 'g3'), ('warn', 'Problems', 'g2'), ('bug', 'Debugger', 'g1'), ('anim', 'Animation', 'g7'), ('branch', 'Changes', 'g4')]
     outp = panelx(out_tabs, 1 if code else 0, ob, footer=of_, h=222, badge={'Problems': 2, 'Changes': 3})

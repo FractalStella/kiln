@@ -53,7 +53,7 @@ def inp(v, w=None, icon=None, mut=False):
     return f'<div class="pill" style="height:26px;{"flex:1;" if not w else "width:%dpx;" % w}min-width:0;gap:6px">{ic(icon, C["t3"], 13) if icon else ""}<span style="{"color:%s" % C["t3"] if mut else ""}">{v}</span></div>'
 def frow(l, inner): return f'<div class="row" style="min-height:30px;gap:8px">{lab(l)}{inner}</div>'
 def avatar(name, c, s=24):
-    return f'<span style="width:{s}px;height:{s}px;border-radius:50%;background:{c};color:#1a1210;font:600 {11 if s<30 else 15}px Inter;display:inline-flex;align-items:center;justify-content:center;flex:none">{name[0]}</span>'
+    return f'<span style="width:{s}px;height:{s}px;border-radius:50%;background:{c};color:#1a1210;font:600 {11 if s<30 else 15}px Inter;display:inline-flex;align-items:center;justify-content:center;flex:none">{name[:2]}</span>'
 def sect(t, right=''): return f'<div class="row" style="height:30px;padding:0 8px;gap:8px"><b style="font-weight:600;color:{C["t2"]};flex:1">{t}</b>{right}</div>'
 def hr(): return f'<div style="height:1px;background:{C["line"]};margin:4px 0"></div>'
 
@@ -79,8 +79,8 @@ def col(inner, w=None, flex=None):
 MODS = [('Team', C['g8']), ('Git Tracker', C['g4']), ('Board', C['g3']), ('Paint', C['g2'])]
 
 # ---------------- TEAM ----------------
-PEOPLE = [('Mira Lindqvist', 'Art', 'g2', True, 4), ('Tobi Haru', 'Code', 'g6', False, 6), ('Juno Park', 'Sound', 'g5', False, 3),
-          ('Pip Okafor', 'Writing', 'g7', False, 2), ('Sol Brandt', 'Levels', 'g4', False, 5), ('Ada Reyes', 'Testing', 'g8', False, 0)]
+PEOPLE = [('Mira Lindqvist', 'Art', 'g2', True, 4), ('Tobi Haru', 'Code', 'g6', False, 4), ('Juno Park', 'Sound', 'g5', False, 3),
+          ('Pip Okafor', 'Writing', 'g7', False, 3), ('Sol Brandt', 'Levels', 'g4', False, 3), ('Ada Reyes', 'Testing', 'g8', False, 4)]
 
 def people_panel():
     rows = ''
@@ -96,14 +96,14 @@ def team_detail():
     n = PEOPLE[0]
     head = (f'<div class="row" style="padding:16px 16px 12px;gap:16px">{avatar("Mira", C["g2"], 56)}<div style="flex:1;display:flex;flex-direction:column;gap:2px">'
             f'<span style="font-size:18px;font-weight:600">Mira Lindqvist</span><span class="row mut" style="gap:6px">{ic("brush", C["g2"], 13)}Art · 4 cards · 112 commits</span></div>'
-            f'<span class="row" style="height:26px;padding:0 10px;border-radius:13px;background:{C["esoft"]};color:{C["ember"]};gap:6px">{ic("user", C["ember"], 13)}This is me</span></div>')
+            f'<span class="row" style="height:26px;padding:0 10px;border-radius:13px;background:{C["ctl"]};color:{C["t2"]};gap:6px">{ic("user", C["t2"], 13)}This is me</span></div>')
     form = (f'<div style="padding:0 16px;display:flex;flex-direction:column;gap:6px;max-width:640px">'
             + frow('Name', inp('Mira Lindqvist', icon='user')) + frow('Role', inp('Art', icon='brush'))
             + frow('E-mail', inp('mira@foxjam.example', icon='mail') ) + f'<div class="row" style="padding-left:92px;margin-top:-2px"><span class="sm mut">The address on their commits</span></div>'
             + frow('Colour', f'<div class="row" style="gap:6px">' + ''.join(f'<span style="width:22px;height:22px;border-radius:50%;background:{C[g]};{"box-shadow:0 0 0 2px %s,0 0 0 4px %s" % (C["dock"], C["t2"]) if g == "g2" else ""}"></span>' for g in ['g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8']) + f'</div>')
             + f'<div class="row" style="padding-left:92px"><span class="sm mut">As you want it on cards</span></div>'
             + frow('Notes', f'<div class="pill" style="flex:1;height:56px;align-items:flex-start;padding-top:6px;white-space:normal;line-height:1.4">Does the fox and the forest backgrounds. Free Tuesdays and Thursdays.</div>') + '</div>')
-    cards = [('Fox run cycle', 'Doing', 'g2'), ('Parallax forest background', 'Review', 'g4'), ('Title screen art', 'To do', 't3'), ('Hero hurt and win poses', 'To do', 't3')]
+    cards = [('Fox run cycle, 8 frames', 'To do', 't3'), ('Parallax layers for the dusk forest', 'In progress', 'g2'), ('Mushroom tileset, autumn colours', 'To do', 't3'), ('Fox idle animation', 'Done', 'ok')]
     crow = ''.join(f'<div class="row" style="height:32px;padding:0 8px;gap:10px;border-radius:4px">{ic("board", C["g3"], 14)}<span style="flex:1">{t}</span><span class="pill" style="height:20px;padding:0 8px;background:{C["field"]}"><span style="width:6px;height:6px;border-radius:3px;background:{C[c]}"></span>{s}</span>{ic("ext", C["t3"], 13)}</div>' for t, s, c in cards)
     cardsec = (f'<div style="padding:12px 8px 0">{sect("Cards they own", f"<span class=sm style=color:{C["g6"]};text-decoration:underline>Open in Board</span>")}{crow}</div>')
     gh = (f'<div style="margin:12px 16px 0;padding:10px 12px;border-radius:6px;background:{C["field"]};display:flex;flex-direction:column;gap:8px">'
@@ -112,7 +112,11 @@ def team_detail():
     foot = f'<div class="row" style="height:32px;padding:0 12px;border-top:1px solid {C["line"]};margin-top:auto;gap:8px">{btn("Remove from the team", "trash", C["danger"], h=24)}<span style="flex:1"></span><span class="sm mut">Cards they own keep their name</span></div>'
     com = ''.join(f'<div class="row" style="height:30px;padding:0 8px;gap:10px">{ic("commit", C["g4"], 14)}<span style="flex:1">{t}</span><span class="sm mut">{d}</span></div>' for t, d in [('Fox run cycle: 8 frames and a landing squash', 'now'), ('Merge art-pass', 'Mon'), ('Fox idle and jump sprites', 'Mon')])
     recent = f'<div style="padding:8px 8px 0">{sect("Recent commits", f"<span class=sm style=color:{C["g6"]};text-decoration:underline>Open in Git Tracker</span>")}{com}</div>'
-    return head + form + cardsec + recent + gh + f'<div style="flex:1"></div>' + foot
+    wk = ''.join(f'<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px"><span class="sm mut">{d}</span><span style="width:100%;height:22px;border-radius:4px;background:{C["t3"] if on else C["ctl"]};opacity:{1 if on else .6}"></span></div>' for d, on in [('Mon', 1), ('Tue', 0), ('Wed', 1), ('Thu', 0), ('Fri', 1), ('Sat', 0), ('Sun', 0)])
+    load = ''.join(f'<div class="row" style="height:26px;padding:0 8px;gap:10px"><span style="width:96px;color:{C["t2"]}">{t}</span><span style="width:{p * 3}px;height:6px;border-radius:3px;background:{C[c]}"></span><span class="sm mut">{n}</span></div>' for t, p, c, n in [('To do', 20, 't3', '2 cards · 8 points'), ('In progress', 10, 'g2', '1 card · 5 points'), ('Done', 10, 'ok', '1 card · 3 points')])
+    extra = (f'<div style="padding:12px 8px 0">{sect("Workload")}{load}</div>'
+             f'<div style="padding:12px 8px 0">{sect("Usually free", f"<span class=sm mut>Tue and Thu, as in the notes</span>")}<div class="row" style="padding:4px 8px;gap:6px">{wk}</div></div>')
+    return head + form + cardsec + extra + recent + gh + f'<div style="flex:1"></div>' + foot
 
 def team_right():
     gh = (f'<div class="row" style="padding:8px;gap:8px;border-bottom:1px solid {C["line"]}">{ic("github", C["g4"], 16)}<div style="flex:1;display:flex;flex-direction:column;line-height:1.3"><span>Connected as mira-l</span><span class="sm mut">Everyone with access to this repository</span></div>{ibtn("sync", "Ask GitHub again", C["t2"], s=24, isz=14)}</div>')
@@ -129,12 +133,12 @@ def board_team():
     mid = col(panel([('user', 'Mira Lindqvist', 'g8')], team_detail(), flex='1 1 0'), flex='1')
     right = col(team_right(), 380)
     bar = module_bar2('Forest jam team', 'user', 'g8', left_extra='', right=ibtn('undo', 'Undo  Ctrl Z', C['t2']) + ibtn('redo', 'Redo  Ctrl Y', C['t3']) + f'<span class="row sm mut" style="gap:5px;margin:0 8px">{ic("dot", C["ok"], 10, 6)}Saved</span>' + ibtn('more', 'More', C['t2']), main=('plus', 'Add person'))
-    st = sbar(['6 people', '5 with cards', '3 linked to GitHub'], f'{ic("folder", C["g8"], 12)}<span>Forest jam / team.json</span>')
+    st = sbar(['6 people', '6 with cards', '3 linked to GitHub'], f'{ic("folder", C["g8"], 12)}<span>Forest jam / team.json</span>')
     return 'Team', W, H, root('Team', MODS, bar, left + vs() + mid + vs() + right, st)
 
 # ---------------- GIT TRACKER ----------------
 def git_left():
-    projs = [('Forest jam', 'main', 'g4', True, '3 changes'), ('Fox sprites pack', 'main', 'g2', False, 'Up to date'), ('Moss tileset', 'art-pass', 'g4', False, '2 to pull'), ('Jam entry 12', 'main', 'g6', False, 'Not a git project'), ('Sound sketches', 'main', 'g5', False, 'Up to date')]
+    projs = [('Forest jam', 'main', 'g4', True, '14 changes'), ('Fox sprites pack', 'main', 'g2', False, 'Up to date'), ('Moss tileset', 'art-pass', 'g4', False, '2 to pull'), ('Jam entry 12', 'main', 'g6', False, 'Not a git project'), ('Sound sketches', 'main', 'g5', False, 'Up to date')]
     rows = ''.join(f'<div class="row" style="height:34px;padding:0 8px;gap:10px;{selrow(s)}">{ic("folder", C[c], 15)}<div style="flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25"><span>{n}</span><span class="sm mut">{b} · {st}</span></div></div>' for n, b, c, s, st in projs)
     top = f'<div class="row" style="padding:6px 8px;gap:6px">{search("Search projects")}{chip("All", True)}{chip("Godot")}</div>'
     br = [('main', True, '3 ahead', 'g4'), ('art-pass', False, '', 't2'), ('level-2', False, '2 behind', 't2'), ('fox-rig', False, '', 't2'), ('origin/title-screen', False, 'remote', 't3')]
@@ -147,17 +151,22 @@ FILES = [('scenes/forest_level.tscn', 'game', 'g7', 'M', True), ('art/fox_run.kp
          ('audio/forest_loop.ogg', 'sound', 'g5', 'A', True), ('scripts/fox_controller.gd', 'code', 'g6', 'M', True), ('boards/jam_tasks.kboard', 'board', 'g3', 'M', False), ('project.godot', 'settings', 't2', 'M', False)]
 
 def git_changes():
-    top = f'<div class="row" style="padding:6px 8px;gap:8px">{chk("7 files", True)}<span class="mut">·</span><span class="mut">5 ticked</span><span style="flex:1"></span>{search("Filter files", 140)}</div>'
     stc = {'M': C['g2'], 'A': C['ok'], 'D': C['danger']}
-    rows = ''
-    for i, (p, g, c, s, on) in enumerate(FILES):
-        d, f = p.rsplit('/', 1) if '/' in p else ('', p)
-        rows += (f'<div class="row" style="height:30px;padding:0 8px;gap:8px;{selrow(i == 1)}">{chk("", on)}{ic(g, C[c], 14)}<span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis"><span class="mut">{d + "/" if d else ""}</span>{f}</span>'
-                 f'<span style="width:16px;text-align:center;font-weight:600;color:{stc[s]}">{s}</span></div>')
+    def rows(fs, on, sel=-1):
+        out = ''
+        for i, (p, g, c, st) in enumerate(fs):
+            d, f = p.rsplit('/', 1) if '/' in p else ('', p)
+            out += (f'<div class="row" style="height:30px;padding:0 8px;gap:8px;{selrow(i == sel)}">{chk("", on)}{ic(g, C[c], 14)}<span style="flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis"><span class="mut">{d + "/" if d else ""}</span>{f}</span>'
+                    f'<span style="width:16px;text-align:center;font-weight:600;color:{stc[st]}">{st}</span></div>')
+        return out
+    staged = [('scenes/forest_level.tscn', 'game', 'g7', 'M'), ('art/fox_run.kpaint', 'brush', 'g2', 'M'), ('art/backgrounds/dusk_forest_bg.png', 'image', 'g2', 'A'), ('audio/forest_loop.ogg', 'sound', 'g5', 'A'), ('scripts/fox_controller.gd', 'code', 'g6', 'M')]
+    unst = [('boards/jam_tasks.kboard', 'board', 'g3', 'M'), ('project.godot', 'settings', 't2', 'M'), ('art/fox_idle.kpaint', 'brush', 'g2', 'M'), ('art/tiles/mushroom_tileset.png', 'image', 'g2', 'A'), ('story/forest_story.kstory', 'msg', 'g6', 'M'), ('notes/level_1_flow.md', 'note', 'g3', 'M'), ('audio/owl_hoot.ogg', 'sound', 'g5', 'A'), ('art/old_fox_sketch.kpaint', 'brush', 'g2', 'D'), ('scenes/title_screen.tscn', 'game', 'g7', 'M')]
+    hd = lambda t, n, act: f'<div class="row" style="height:28px;padding:0 8px;gap:8px;background:{C["head"]}"><b style="font-weight:600;color:{C["t2"]}">{t}</b><span class="pill" style="height:18px;padding:0 6px">{n}</span><span style="flex:1"></span>{btn(act, None, None, h=22)}</div>'
+    top = f'<div class="row" style="padding:6px 8px;gap:8px">{search("Filter files")}</div>'
     cm = (f'<div style="padding:8px;display:flex;flex-direction:column;gap:6px;border-top:1px solid {C["line"]}"><div class="pill" style="height:26px">Fox run cycle: 8 frames and a landing squash</div>'
           f'<div class="pill" style="height:54px;align-items:flex-start;padding-top:6px;color:{C["t3"]};white-space:normal">Description (optional)</div>'
-          f'<div class="row" style="gap:6px"><span class="sm mut" style="flex:1">5 files · as Mira Lindqvist</span>{btn("Commit 5 files", "commit", main=True, h=26)}</div></div>')
-    return top + f'<div style="border-top:1px solid {C["line"]};flex:1;overflow:hidden">{rows}</div>' + cm
+          f'<div class="row" style="gap:6px"><span class="sm mut" style="flex:1">5 files · as Mira Lindqvist</span>{btn("Commit 5 files", "commit", h=26)}</div></div>')
+    return top + f'<div style="border-top:1px solid {C["line"]};flex:1;overflow:hidden">{hd("Staged", 5, "Unstage all")}{rows(staged, True, 1)}{hd("Unstaged", 9, "Stage all")}{rows(unst, False)}</div>' + cm
 
 def git_diff():
     # Art diff: before/after, then the scene-file text diff below; shows Kiln knows what a file is used for.
@@ -193,7 +202,7 @@ def board_git():
     right = col(git_right(), 420)
     bar = module_bar2('Forest jam', 'folder', 'g4', left_extra=f'<span style="width:12px"></span><button class="pill" style="height:26px;margin-bottom:4px;gap:6px">{ic("branch", C["g4"], 13)}main{ic("chev", C["t3"], 12)}</button>',
                       right=f'<span class="sm mut" style="margin-right:6px">Checked 2 min ago</span>' + ibtn('sync', 'Check for new work', C['t2']) + btn('Pull 2', 'arrowdown', h=26) + ibtn('terminal', 'Open in terminal', C['t2']) + ibtn('more', 'More', C['t2']), main=('arrowup', 'Push 3'))
-    st = sbar(['main · 3 ahead, 2 behind', '5 of 7 files ticked', 'Signed in to GitHub as mira-l'], f'{ic("cloud", C["g4"], 12)}<span>fox-jam / forest-jam</span>')
+    st = sbar(['main · 3 ahead, 2 behind', '5 staged, 9 unstaged', 'Signed in to GitHub as mira-l'], f'{ic("cloud", C["g4"], 12)}<span>fox-jam / forest-jam</span>')
     return 'Git Tracker', W, H, root('Git Tracker', MODS, bar, left + vs() + mid + vs() + ctr + vs() + right, st)
 
 # ---------------- SETTINGS ----------------
@@ -220,8 +229,13 @@ def set_main():
             + sect('Background', f'<span class="sm mut">One switch for the built-in background and your pictures</span>') + sw_row('Show backgrounds', 'Behind panels in every module', True, 'image', 'g2')
             + sw_row('Show the pattern', 'Heat lines; also inside modules', True, 'flame', 'g2') + slider('Pattern strength', '40 %', 40, 'sliders', 'g2')
             + sw_row('Ligatures', 'Joined letters in headings', False, 'type', 'g2') + sw_row('Rising sparks', 'A few sparks drift up on the home screen', True, 'flame', 'g2')
+            + sect('Colours') + slider('Warmth', '55 %', 55, 'sun', 'g2') + slider('Panel contrast', '60 %', 60, 'sliders', 'g2') + sw_row('Match the system dark mode', 'Follows Windows or your Linux theme', False, 'sun', 'g2') + sw_row('Reduce motion', 'Stops sparks and slow fades', False, 'flame', 'g2')
+            + sect('Text') + slider('Text size', '110 %', 46, 'type', 'g2') + sw_row('Bold small labels', 'Easier to read at small sizes', False, 'type', 'g2') + sw_row('Show tooltips', 'Names and shortcuts when you hover', True, 'sliders', 'g2')
+            + sect('Panels') + sw_row('Rounded corners', 'On panels, cards and buttons', True, 'grid', 'g2') + sw_row('Compact rows', 'Smaller lists in every module', False, 'grid', 'g2') + slider('Panel gap', '3 px', 30, 'grid', 'g2')
             + '</div><div style="flex:1;min-width:0;padding:44px 0 0">' + sect('Pictures', f'{btn("Add your own pictures", "plus", C["ok"], h=22)}') + pics
-            + sect('Effects and backgrounds per area') + areas_rows + '</div></div>')
+            + sect('Effects and backgrounds per area') + areas_rows
+            + sect('Window') + sw_row('Start full screen', 'Opens Kiln on the whole screen', False, 'grid', 'g2') + sw_row('Show the status bar', 'Counts and file name along the bottom', True, 'grid', 'g2') + sw_row('Show module tabs', 'Paint, Story, Board and the rest', True, 'grid', 'g2') + slider('Background blur', '20 %', 20, 'image', 'g2')
+            + sect('Home screen') + sw_row('Show recent projects', 'Up to 8 projects under the title', True, 'folder', 'g2') + sw_row('Show tips', 'One short tip at a time', False, 'sliders', 'g2') + sw_row('Rising sparks', 'A few sparks drift up', True, 'flame', 'g2') + '</div></div>')
 
 def set_preview():
     # Live preview of Kiln at the chosen layout and size (QA-0054 behaviour).
@@ -246,11 +260,10 @@ def set_tools():
             + r('code', 'g4', 'C# for Forge', 'Not set up. 64-bit Windows and Linux only', btn('Download C#', 'download', C['g4'], h=22) + btn('Install from a file…', None, None, h=22)))
 
 def board_settings():
-    nav = col(panel([('settings', 'Settings', 't2')], set_nav(), menu=False, flex='1 1 0'), 232)
     mid = col(panel([('sun', 'Look', 'g2'), ('grid', 'Interface', 't3'), ('volume', 'Sound', 't3')], set_main(), flex='1 1 0', footer=btn('Reset the look', 'rotate', h=22, extra='background:none;') + '<span style="flex:1"></span><span class="sm mut" style="padding-right:8px">Changes apply as you make them</span>'), flex='1')
     right = col(panel([('grid', 'Preview', 'g6')], set_preview(), h=470) + split() + panel([('box', 'Storage', 'g3')], set_storage(), h=240) + split() + panel([('blender', 'Tools', 'g7')], set_tools(), flex='1 1 0'), 400)
     bar = module_bar2('Settings', 'settings', 't2', right=f'<span class="row sm mut" style="gap:5px;margin:0 8px">{ic("dot", C["ok"], 10, 6)}Saved</span>' + ibtn('more', 'More', C['t2']) + btn('Done', 'check', h=26))
     st = sbar(['Kiln 0.9 beta', 'Layout: Laptop · 110 %', 'Documents/Kiln'], f'{ic("folder", C["g3"], 12)}<span>Forest jam</span>')
-    return 'Settings', W, H, root('Settings', MODS[:3] + [('Settings', C['t2'])], bar, nav + vs() + mid + vs() + right, st)
+    return 'Settings', W, H, root('Settings', MODS[:3] + [('Settings', C['t2'])], bar, mid + vs() + right, st)
 
 BOARDS_M = [('M-Team.dc.html', board_team), ('M-Git.dc.html', board_git), ('M-Settings.dc.html', board_settings)]

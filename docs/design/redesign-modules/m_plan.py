@@ -116,28 +116,39 @@ def board_story():
     nodes += N(190, 96, 260, 'Line', 126, f'<div class="row" style="gap:6px">{av("O", C["g7"], 18)}<b style="font-weight:600">Owl</b><span class="pill" style="height:18px;font-size:11px">wary</span></div><div style="line-height:1.5">Who goes wandering under my branches at dusk? Speak, little fox.</div>', title='3 lines')
     nodes += N(500, 70, 270, 'Choice', 160,
         ''.join(f'<div class="row" style="height:28px;padding:0 8px;border-radius:4px;background:{C["field"]};gap:6px"><span style="flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">{t}</span><span class="sm mut">{k}</span></div>' for t, k in [('I seek the lost acorn.', 'A'), ('Show the golden acorn', 'if acorn'), ('Just passing through.', 'B')]), title='3 options', sel=True)
-    nodes += N(820, 36, 220, 'If', 84, f'<div class="row" style="height:24px;padding:0 8px;border-radius:4px;background:{C["field"]};font-family:monospace;font-size:11px">trust &gt;= 2</div><div class="row sm mut" style="justify-content:space-between"><span>true</span><span>false</span></div>')
-    nodes += N(1080, 36, 220, 'Set var', 70, f'<div class="row" style="height:24px;padding:0 8px;border-radius:4px;background:{C["field"]};font-family:monospace;font-size:11px">trust += 1</div>')
-    nodes += N(820, 250, 220, 'Line', 126, f'<div class="row" style="gap:6px">{av("O", C["g7"], 18)}<b style="font-weight:600">Owl</b><span class="pill" style="height:18px;font-size:11px">pleased</span></div><div style="line-height:1.5">That acorn fell from my tree. Take the path past the brook.</div>')
-    nodes += N(1080, 250, 220, 'Call', 70, f'<div class="row" style="height:24px;padding:0 8px;border-radius:4px;background:{C["field"]};font-family:monospace;font-size:11px">play_sfx("owl")</div>')
+    fb = lambda t: f'<div class="row" style="height:24px;padding:0 8px;border-radius:4px;background:{C["field"]};font-family:monospace;font-size:11px">{t}</div>'
+    # column 4 (x=820), ordered like the choice options so the wires never cross
+    nodes += N(820, 90, 220, 'Line', 126, f'<div class="row" style="gap:6px">{av("O", C["g7"], 18)}<b style="font-weight:600">Owl</b><span class="pill" style="height:18px;font-size:11px">pleased</span></div><div style="line-height:1.5">That acorn fell from my tree. Take the path past the brook.</div>')
+    nodes += N(820, 250, 220, 'If', 84, fb('trust &gt;= 2') + '<div class="row sm mut" style="justify-content:space-between"><span>true</span><span>false</span></div>')
+    nodes += N(820, 410, 220, 'Jump', 62, '<span class="mut">to Brook crossing</span>')
+    # column 5 (x=1080)
+    nodes += N(1080, 90, 220, 'Call', 70, fb('play_sfx("owl")'))
+    nodes += N(1080, 250, 220, 'Set var', 70, fb('trust += 1'))
     nodes += N(1080, 350, 220, 'Random', 98, ''.join(f'<div class="row sm" style="justify-content:space-between"><span>{a}</span><span class="mut">{b}</span></div>' for a, b in [('Owl hoots', '50 %'), ('Moth drifts by', '30 %'), ('Nothing', '20 %')]))
     nodes += N(1080, 500, 220, 'End', 62, '<span class="mut">Set flag met_owl</span>')
-    nodes += N(820, 460, 220, 'Jump', 62, '<span class="mut">to Brook crossing</span>')
-    nodes += N(190, 260, 200, 'Note', 82, '<span class="mut" style="line-height:1.45">Tone: dry, gentle. Owl never swears.</span>')
-    cG = C['t3']
-    links += curve(160, Y(120) + 31, 190, Y(96) + 54, C['g4'])
-    links += curve(450, Y(96) + 54, 500, Y(70) + 30, C['g6'])
-    links += curve(770, Y(70) + 46, 820, Y(250) + 54, C['g2'])
-    links += curve(770, Y(70) + 80, 820, Y(36) + 24, C['g2'])
-    links += curve(770, Y(70) + 114, 820, Y(460) + 30, C['g2'])
-    links += curve(1040, Y(36) + 52, 1080, Y(36) + 40, C['g7'])
-    links += curve(1040, Y(250) + 54, 1080, Y(250) + 40, C['g6'])
+    # free notes fill the lower left; they have no wires
+    nodes += N(30, 330, 200, 'Note', 96, '<span class="mut" style="line-height:1.45">Variables used here: trust, has_acorn, met_owl.</span>')
+    nodes += N(260, 330, 200, 'Note', 96, '<span class="mut" style="line-height:1.45">Tone: dry, gentle. Owl never swears.</span>')
+    nodes += N(500, 330, 270, 'Note', 96, '<span class="mut" style="line-height:1.45">To do: add a Wait of 0.5 s before the owl hoots.</span>')
+    nodes += N(30, 470, 200, 'Note', 96, '<span class="mut" style="line-height:1.45">Art: owl portrait needs a wary and a pleased face.</span>')
+    nodes += N(260, 470, 200, 'Note', 96, '<span class="mut" style="line-height:1.45">Check lines against the Owl voice and tone note.</span>')
+    nodes += N(500, 470, 270, 'Note', 96, '<span class="mut" style="line-height:1.45">Idea: the moth could return in Night camp.</span>')
+    links = ''; ptsA = []; ptsB = []
+    def W_(a, b, col, ca='t3'):
+        nonlocal links
+        links += curve(a[0], a[1], b[0], b[1], C[col]); ptsA.append((a, col)); ptsB.append(b)
+    W_((160, Y(120) + 31), (190, Y(96) + 54), 'g4')
+    W_((450, Y(96) + 54), (500, Y(70) + 30), 'g6')
+    W_((770, Y(70) + 46), (820, Y(90) + 54), 'g2')
+    W_((770, Y(70) + 80), (820, Y(250) + 30), 'g2')
+    W_((770, Y(70) + 114), (820, Y(410) + 30), 'g2')
+    W_((1040, Y(90) + 54), (1080, Y(90) + 40), 'g6')
+    W_((1040, Y(250) + 52), (1080, Y(250) + 40), 'g7')
     links += f'<path d="M1190 {Y(250) + 70} L1190 {Y(350)}" stroke="{C["g8"]}" stroke-width="1.6" fill="none" opacity=".85"/>'
     links += f'<path d="M1190 {Y(350) + 98} L1190 {Y(500)}" stroke="{C["g8"]}" stroke-width="1.6" fill="none" opacity=".85"/>'
-    for p, c in [((160, Y(120) + 31), 'g4'), ((450, Y(96) + 54), 'g6'), ((770, Y(70) + 46), 'g2'), ((770, Y(70) + 80), 'g2'), ((770, Y(70) + 114), 'g2'), ((1040, Y(36) + 52), 'g7'), ((1040, Y(250) + 54), 'g6'), ((1190, Y(250) + 70), 'g8'), ((1190, Y(350) + 98), 'g8')]:
-        ports += port(p[0], p[1], C[c])
-    for p in [(190, Y(96) + 54), (500, Y(70) + 30), (820, Y(250) + 54), (820, Y(36) + 24), (820, Y(460) + 30), (1080, Y(36) + 40), (1080, Y(250) + 40), (1190, Y(350)), (1190, Y(500))]:
-        ports += port(p[0], p[1], C['t3'])
+    for p, c in ptsA: ports += port(p[0], p[1], C[c])
+    for p in ptsB: ports += port(p[0], p[1], C['t3'])
+    ports += port(1190, Y(250) + 70, C['g8']) + port(1190, Y(350) + 98, C['g8']) + port(1190, Y(350), C['t3']) + port(1190, Y(500), C['t3'])
     # add node palette (floating)
     pal = ''.join(f'<button class="ib" aria-label="Add {k} node" title="Add {k} node" style="width:30px;height:30px;position:relative">{ic(NODE[k][0], C[NODE[k][1]], 17)}</button>' for k in ['Line', 'Choice', 'If', 'Set var', 'Call', 'Jump', 'Random', 'Wait', 'End', 'Note'])
     palette = (f'<div class="row" style="position:absolute;left:50%;top:12px;transform:translateX(-50%);height:38px;padding:0 6px;gap:2px;border-radius:19px;background:rgba(26,22,20,.94);box-shadow:0 6px 20px rgba(0,0,0,.45),0 0 0 1px {C["line"]}">'
@@ -207,28 +218,39 @@ def bcard(kind, title, no, labels=(), pri=2, who=None, due=None, chk_=None, wait
 
 def board_board():
     W, H = 1920, 1080
-    A = ('Ma', C['g2']); B = ('Io', C['g6']); Cc = ('Jo', C['g4']); D = ('Ed', C['g7'])
+    A = ('Mi', C['g2']); B = ('To', C['g6']); Cc = ('Pi', C['g7']); D = ('Ad', C['g8']); J = ('Ju', C['g5']); S = ('So', C['g4'])
     LB = lambda t: (t, {'Art': C['g2'], 'Level': C['g4'], 'Code': C['g6'], 'Audio': C['g7'], 'Story': C['g8'], 'Polish': C['g3']}[t])
     cols = [
         ('Backlog', C['t3'], 0, [
             bcard('Idea', 'Fireflies that react to the fox\'s jump', 61, [LB('Art')], 1, None, None, None),
             bcard('Epic', 'Night forest area', 58, [LB('Level')], 3, D, None, '2 / 7', None, ('board', 'g4', 'Levels: night_forest.klevel'), pts='21'),
-            bcard('Task', 'Ambient owl and cricket loop', 63, [LB('Audio')], 2, None, None, None),
+            bcard('Task', 'Ambient owl and cricket loop', 63, [LB('Audio')], 2, J, None, None),
+            bcard('Task', 'Title screen art', 64, [LB('Art')], 2, None, None, None),
+            bcard('Task', 'Hero hurt and win poses', 67, [LB('Art')], 2, None, None, None),
+            bcard('Task', 'Wind sound for the cliffs', 68, [LB('Audio')], 1, None, None, None),
             bcard('Chore', 'Rename sprite folders to snake_case', 66, [], 1, None, None, None)]),
-        ('To do', C['g6'], 6, [
+        ('To do', C['g6'], 8, [
             bcard('Task', 'Fox run cycle, 8 frames', 47, [LB('Art')], 3, A, ('14 Dec', False), '3 / 8', None, ('brush', 'g2', 'fox_run.kpaint'), pts='5'),
             bcard('Story', 'Owl asks about the lost acorn', 52, [LB('Story')], 2, Cc, ('16 Dec', False), None, None, ('msg', 'g6', 'Story: Meet the owl'), pts='3'),
             bcard('Bug', 'Fox clips through the brook bridge', 55, [LB('Code'), LB('Level')], 4, B, ('12 Dec', True), None, None, None, pts='2'),
-            bcard('Task', 'Mushroom tileset, autumn colours', 49, [LB('Art')], 2, A, None, '0 / 4', None, None, pts='3')]),
-        ('In progress', C['g2'], 3, [
+            bcard('Task', 'Mushroom tileset, autumn colours', 49, [LB('Art')], 2, A, None, '0 / 4', None, None, pts='3'),
+            bcard('Story', 'Hedgehog shop dialogue', 53, [LB('Story')], 2, Cc, ('17 Dec', False), None, None, ('msg', 'g6', 'Story: Mushroom market'), pts='3'),
+            bcard('Task', 'Footstep sounds on grass', 54, [LB('Audio')], 2, J, None, '0 / 3', None, None, pts='2'),
+            bcard('Task', 'Playtest the brook crossing', 56, [LB('Polish')], 2, D, ('19 Dec', False), None, None, None, pts='2')]),
+        ('In progress', C['g2'], 5, [
             bcard('Task', 'Parallax layers for the dusk forest', 44, [LB('Art')], 3, A, ('15 Dec', False), '4 / 6', None, ('brush', 'g2', 'dusk_forest_bg.kpaint'), True, pts='5'),
-            bcard('Task', 'Level 1: brook and stepping stones', 45, [LB('Level')], 3, Cc, ('18 Dec', False), '5 / 9', None, ('board', 'g4', 'Levels: forest_level.klevel'), pts='8'),
-            bcard('Task', 'Jump buffer and coyote time', 50, [LB('Code')], 2, B, None, '1 / 3', '#55 Fox clips through the bridge', None, pts='3')]),
+            bcard('Task', 'Level 1: brook and stepping stones', 45, [LB('Level')], 3, S, ('18 Dec', False), '5 / 9', None, ('board', 'g4', 'Levels: forest_level.klevel'), pts='8'),
+            bcard('Task', 'Jump buffer and coyote time', 50, [LB('Code')], 2, B, None, '1 / 3', '#55 Fox clips through the bridge', None, pts='3'),
+            bcard('Task', 'Camera follow and screen shake', 46, [LB('Code')], 2, B, None, '2 / 5', None, None, pts='3'),
+            bcard('Task', 'Mushroom market layout', 48, [LB('Level')], 2, S, ('20 Dec', False), '1 / 4', None, ('board', 'g4', 'Levels: forest_level.klevel'), pts='5')]),
         ('Done', C['ok'], 0, [
             bcard('Task', 'Fox idle animation', 40, [LB('Art')], 2, A, None, '4 / 4', None, ('brush', 'g2', 'fox_idle.kpaint')),
             bcard('Task', 'Pick a palette for the forest', 38, [LB('Art')], 2, D, None, None, None, ('swatch', 'g2', 'forest_palette')),
             bcard('Story', 'Write the opening scene', 36, [LB('Story')], 2, Cc, None, None, None, ('msg', 'g6', 'Story: Fox den, morning')),
-            bcard('Chore', 'Set up the project folders', 31, [], 1, B, None, None)])]
+            bcard('Chore', 'Set up the project folders', 31, [], 1, B, None, None),
+            bcard('Task', 'Menu click sounds', 34, [LB('Audio')], 2, J, None, '3 / 3'),
+            bcard('Task', 'Collision shapes for the roots', 35, [LB('Level')], 2, S, None, '4 / 4', None, ('board', 'g4', 'Levels: forest_level.klevel')),
+            bcard('Task', 'Test the first playable build', 33, [LB('Polish')], 2, D, None, None)])]
     colh = ''
     cwid = 364
     out = ''
@@ -236,35 +258,35 @@ def board_board():
         wipt = f'<span class="sm" style="color:{C["g2"] if name == "In progress" else C["t3"]}">{len(cards)} / {wip}</span>' if wip else f'<span class="sm mut">{len(cards)}</span>'
         out += (f'<div style="width:{cwid}px;flex:none;display:flex;flex-direction:column;min-height:0;background:{C["dock"]};border-radius:6px 6px 0 0">'
                 f'<div class="row" style="height:34px;padding:0 6px 0 10px;gap:8px;border-bottom:2px solid {col}"><b style="font-weight:600">{name}</b>{wipt}<span style="flex:1"></span>{ibtn("plus", "New card in " + name, C["ok"], s=24, isz=14)}{ibtn("more", "Column menu", C["t3"], s=24, isz=14)}</div>'
-                f'<div style="flex:1;min-height:0;padding:8px;display:flex;flex-direction:column;gap:8px;overflow:hidden">{"".join(cards)}</div></div>')
+                f'<div style="flex:1;min-height:0;padding:8px;display:flex;flex-direction:column;gap:6px;overflow:hidden">{"".join(cards)}</div></div>')
     folded = f'<div style="width:36px;flex:none;background:{C["dock"]};border-radius:6px 6px 0 0;display:flex;flex-direction:column;align-items:center;padding-top:8px;gap:10px">{ic("chevr", C["t3"], 14)}<span style="writing-mode:vertical-rl;color:{C["t3"]}">Cancelled · 2</span></div>'
     filt = (f'<div class="row" style="height:40px;padding:0 8px;gap:8px;background:{C["bg"]}">'
             f'<div class="pill" style="height:26px;width:240px">{ic("search", C["t3"], 13)}<span class="mut">Search cards</span><span style="flex:1"></span><span class="sm mut">/</span></div>'
             + chip('Mine', None) + chip('Overdue', C['danger'], False) + chip('Due this week', None) + chip('Blocked', C['danger']) + '<span class="sep"></span>'
             + f'<button class="pill" style="height:26px;gap:6px">{ic("filter", C["t2"], 13)}Filter<span class="pill" style="height:16px;padding:0 5px;background:{C["sel"]}">2</span></button>'
             + f'<button class="pill" style="height:26px;gap:6px">{ic("list", C["t2"], 13)}Swimlanes: none{ic("chev", C["t3"], 12)}</button>'
-            + '<span style="flex:1"></span>' + f'<span class="sm mut">17 cards · 41 points</span><span class="sep"></span>' + ibtn('board', 'Split view', C['t2']) + '</div>')
+            + '<span style="flex:1"></span>' + f'<span class="sm mut">26 cards · 66 points</span><span class="sep"></span>' + ibtn('board', 'Split view', C['t2']) + '</div>')
     stage = (f'<div style="flex:1;min-width:0;display:flex;flex-direction:column;background:{C["bg"]}">{filt}'
              f'<div style="flex:1;min-height:0;display:flex;gap:8px;padding:0 8px;overflow:hidden">{out}{folded}</div></div>')
     # right: card detail
     fld = lambda ico, col, l, v: f'<div class="row" style="height:28px;padding:0 8px">{ic(ico, C[col], 14)}<span class="lbl" style="width:78px">{l}</span><span class="pill" style="flex:1;height:22px;justify-content:space-between">{v}</span></div>'
-    chks = ''.join(f'<div class="row" style="height:26px;padding:0 8px;gap:8px"><span style="width:14px;height:14px;border-radius:3px;display:inline-flex;align-items:center;justify-content:center;{"background:%s" % C["fill"] if d else "box-shadow:inset 0 0 0 1px %s" % C["t3"]}">{ic("check", "#fff", 10, 2.6) if d else ""}</span><span style="{"color:%s;text-decoration:line-through" % C["t3"] if d else ""}">{t}</span></div>' for d, t in [(True, 'Far mountains'), (True, 'Near hills'), (True, 'Tree line'), (True, 'Sun glow'), (False, 'Mist and clouds'), (False, 'Export as 6 layers')])
+    chks = ''.join(f'<div class="row" style="height:26px;padding:0 8px;gap:8px"><span style="width:14px;height:14px;border-radius:3px;display:inline-flex;align-items:center;justify-content:center;{"background:%s" % C["t2"] if d else "box-shadow:inset 0 0 0 1px %s" % C["t3"]}">{ic("check", C["bg"], 10, 2.6) if d else ""}</span><span style="{"color:%s;text-decoration:line-through" % C["t3"] if d else ""}">{t}</span></div>' for d, t in [(True, 'Far mountains'), (True, 'Near hills'), (True, 'Tree line'), (True, 'Sun glow'), (False, 'Mist and clouds'), (False, 'Export as 6 layers')])
     sect = lambda t, r='': f'<div class="row sm mut" style="height:26px;padding:0 8px;border-top:1px solid {C["line"]}"><span>{t}</span><span style="flex:1"></span>{r}</div>'
     linkrow = lambda ico, col, t, sub: f'<div class="row" style="height:30px;padding:0 8px;gap:8px">{ic(ico, C[col], 14)}<a href="#" style="color:{C["g6"]};text-decoration:underline;text-underline-offset:2px;flex:1">{t}</a><span class="sm mut">{sub}</span></div>'
     detail = (f'<div class="row" style="padding:8px 8px 4px;gap:8px;align-items:flex-start">{ic("check", C["g6"], 16)}<b style="font-weight:600;font-size:13px;line-height:1.4;flex:1">Parallax layers for the dusk forest</b></div>'
               f'<div class="row sm mut" style="padding:0 8px 8px">#44 · created 2 Dec · Art</div>'
               + fld('dot', 'g2', 'State', 'In progress' + ic('chev', C['t3'], 12)) + fld('check', 'g6', 'Type', 'Task' + ic('chev', C['t3'], 12)) + fld('flag', 'g2', 'Priority', 'High' + ic('chev', C['t3'], 12))
-              + fld('user', 'g7', 'Owner', 'Ma, Art lead' + ic('chev', C['t3'], 12)) + fld('calendar', 'g3', 'Due', '15 Dec') + fld('bolt', 'g7', 'Epic', 'Forest level')
+              + fld('user', 'g7', 'Owner', 'Mira, Art lead' + ic('chev', C['t3'], 12)) + fld('calendar', 'g3', 'Due', '15 Dec') + fld('bolt', 'g7', 'Epic', 'Forest level')
               + sect('Checklist', f'<span>4 / 6</span>') + chks
               + sect('Waits for / blocks') + linkrow('lock', 'g1', '#41 Final colour palette', 'done')
               + sect('Used in the project') + linkrow('brush', 'g2', 'dusk_forest_bg.kpaint', 'Paint') + linkrow('board', 'g4', 'forest_level.klevel', 'Levels · ParallaxLayer 3')
-              + sect('Comments', '<span>2</span>') + f'<div class="row" style="padding:4px 8px;gap:8px;align-items:flex-start">{av("Io", C["g6"], 20)}<span style="line-height:1.45;flex:1">Need the mist layer as a separate file for the shader.</span></div>')
+              + sect('Comments', '<span>2</span>') + f'<div class="row" style="padding:4px 8px;gap:8px;align-items:flex-start">{av("To", C["g6"], 20)}<span style="line-height:1.45;flex:1">Need the mist layer as a separate file for the shader.</span></div>')
     right = panel([('check', 'Card', 'g6'), ('history', 'Activity', 't3')], detail,
                   footer=ibtn('plus', 'Add subtask', C['ok'], s=26, isz=15) + ibtn('file', 'Attach file', C['g2'], s=26, isz=15) + '<span style="flex:1"></span>' + ibtn('trash', 'Delete card', C['danger'], s=26, isz=15), w=372)
     mid = seg([('board', 'Board'), ('list', 'List'), ('calendar', 'Calendar'), ('flag', 'Roadmap'), ('box', 'Archive')], 0)
     top = mbar([('board', C['g4'], 'Sprint 3: forest level', True, False), ('board', C['t3'], 'Backlog', False, False), ('board', C['t3'], 'Art pipeline', False, False)], mid,
                main=('plus', 'New card', 'New card  N'), status='Live file')
-    stat = sbar([f'{ic("sync", C["ok"], 12)}Live file: forest_jam.kboard', '17 cards · 3 overdue or blocked', 'Sprint 3 ends 21 Dec'], f'{ic("folder", C["g4"], 12)}<span>Forest jam / planning</span>')
+    stat = sbar([f'{ic("sync", C["ok"], 12)}Live file: forest_jam.kboard', '26 cards · 3 overdue or blocked', 'Sprint 3 ends 21 Dec'], f'{ic("folder", C["g4"], 12)}<span>Forest jam / planning</span>')
     body = shell(shell_bar(W, 'Board', [('Paint', C['g2']), ('Story', C['g6']), ('Board', C['g4']), ('Forge', C['ember'])]) + top
                  + f'<div style="flex:1;min-height:0;display:flex">{stage}<div style="width:3px;background:{C["gap"]}"></div>{right}</div>' + stat)
     return 'Board redesign', W, H, body
@@ -292,20 +314,35 @@ def board_notes():
            ln(3, f'The player enters from the <b style="font-weight:600">fox den</b> and follows the brook east. Target time: <span style="color:{C["g3"]}">4 min</span>.') + ln(4, '') +
            ln(5, hs('## Beats')) + ln(6, f'- Tutorial jump over roots (see {wl("Fox abilities")})') + ln(7, f'- Meet the owl, who gives the first quest ({wl("The lost acorn")})') +
            ln(8, '- Stepping stones: first real risk, no checkpoint') + ln(9, f'- Mushroom market, safe zone, the hedgehog sells a lantern') + ln(10, '') +
-           ln(11, hs('## Open')) + ln(12, f'- [ ] Where does the lantern help? <span style="color:{C["danger"]}">#todo</span>') + ln(13, f'- [x] Pick the camera zoom, see {wl("Camera and parallax")}'))
+           ln(11, hs('## Open')) + ln(12, f'- [ ] Where does the lantern help? <span style="color:{C["danger"]}">#todo</span>') + ln(13, f'- [x] Pick the camera zoom, see {wl("Camera and parallax")}') + ln(14, f'- [ ] Decide if the owl can be skipped <span style="color:{C["danger"]}">#todo</span>') + ln(15, '') +
+           ln(16, hs('## Pacing')) + ln(17, 'Calm start, one scare at the stepping stones, then a long breather at the market.') + ln(18, '- 0:00 to 1:00 tutorial jumps, no enemies') + ln(19, '- 1:00 to 2:30 brook, owl quest, first moths') +
+           ln(20, '- 2:30 to 3:30 stepping stones, falling means a restart from the brook') + ln(21, '- 3:30 to 4:00 market, buy the lantern, exit east') + ln(22, '') +
+           ln(23, hs('## Hazards')) + ln(24, '- Slippery moss on the third stone, lasts 2 s after rain') + ln(25, '- Coyote time of 0.1 s must be kept (card #50)') + ln(26, f'- Moths push the fox, never hurt it, see {wl("Fox abilities")}') + ln(27, '') +
+           ln(28, hs('## Sound')) + ln(29, '- Brook loop fades in at the first bend') + ln(30, '- Owl hoot plays once, never twice in a row') + ln(31, '- Market music starts when the lantern shop is visible') + ln(32, '') +
+           ln(33, hs('## Art needs')) + ln(34, '- Parallax set: mountains, hills, trees, mist (card #44)') + ln(35, '- Mushroom tileset in autumn colours (card #49)') + ln(36, f'- Level file: <span style="color:{C["g6"]};text-decoration:underline">forest_level.klevel</span>'))
     rd = (f'<div style="line-height:1.6;font-size:12px"><div style="font-size:20px;font-weight:600;margin-bottom:10px">Level 1 flow</div>'
           f'<p style="margin:0 0 10px">The player enters from the <b style="font-weight:600">fox den</b> and follows the brook east. Target time: 4 min.</p>'
           f'<div style="font-size:15px;font-weight:600;margin:14px 0 6px">Beats</div>'
           + ''.join(f'<div class="row" style="gap:8px;align-items:flex-start"><span style="width:5px;height:5px;border-radius:3px;background:{C["t3"]};margin-top:8px;flex:none"></span><span>{t}</span></div>' for t in [f'Tutorial jump over roots (see {wl("Fox abilities")})', f'Meet the owl, who gives the first quest ({wl("The lost acorn")})', 'Stepping stones: first real risk, no checkpoint', 'Mushroom market, safe zone, the hedgehog sells a lantern'])
           + f'<div style="font-size:15px;font-weight:600;margin:14px 0 6px">Open</div>'
           + f'<div class="row" style="gap:8px"><span style="width:14px;height:14px;border-radius:3px;box-shadow:inset 0 0 0 1px {C["t3"]}"></span>Where does the lantern help? {chip("#todo", C["danger"])}</div>'
-          + f'<div class="row" style="gap:8px;margin-top:4px;color:{C["t3"]}"><span style="width:14px;height:14px;border-radius:3px;background:{C["fill"]};display:inline-flex;align-items:center;justify-content:center">{ic("check", "#fff", 10, 2.6)}</span><span style="text-decoration:line-through">Pick the camera zoom</span></div></div>')
+          + f'<div class="row" style="gap:8px;margin-top:4px"><span style="width:14px;height:14px;border-radius:3px;box-shadow:inset 0 0 0 1px {C["t3"]}"></span>Decide if the owl can be skipped {chip("#todo", C["danger"])}</div>'
+          + f'<div class="row" style="gap:8px;margin-top:4px;color:{C["t3"]}"><span style="width:14px;height:14px;border-radius:3px;background:{C["t2"]};display:inline-flex;align-items:center;justify-content:center">{ic("check", C["bg"], 10, 2.6)}</span><span style="text-decoration:line-through">Pick the camera zoom</span></div>'
+          + f'<div style="font-size:15px;font-weight:600;margin:14px 0 6px">Pacing</div><p style="margin:0 0 6px">Calm start, one scare at the stepping stones, then a long breather at the market.</p>'
+          + ''.join(f'<div class="row" style="gap:8px;align-items:flex-start"><span style="width:5px;height:5px;border-radius:3px;background:{C["t3"]};margin-top:8px;flex:none"></span><span>{t}</span></div>' for t in ['0:00 to 1:00 tutorial jumps, no enemies', '1:00 to 2:30 brook, owl quest, first moths', '2:30 to 3:30 stepping stones, falling means a restart from the brook', '3:30 to 4:00 market, buy the lantern, exit east'])
+          + f'<div style="font-size:15px;font-weight:600;margin:14px 0 6px">Hazards</div>'
+          + ''.join(f'<div class="row" style="gap:8px;align-items:flex-start"><span style="width:5px;height:5px;border-radius:3px;background:{C["t3"]};margin-top:8px;flex:none"></span><span>{t}</span></div>' for t in ['Slippery moss on the third stone, lasts 2 s after rain', 'Coyote time of 0.1 s must be kept (card #50)', f'Moths push the fox, never hurt it, see {wl("Fox abilities")}'])
+          + f'<div style="font-size:15px;font-weight:600;margin:14px 0 6px">Sound</div>'
+          + ''.join(f'<div class="row" style="gap:8px;align-items:flex-start"><span style="width:5px;height:5px;border-radius:3px;background:{C["t3"]};margin-top:8px;flex:none"></span><span>{t}</span></div>' for t in ['Brook loop fades in at the first bend', 'Owl hoot plays once, never twice in a row', 'Market music starts when the lantern shop is visible'])
+          + f'<div style="font-size:15px;font-weight:600;margin:14px 0 6px">Art needs</div>'
+          + ''.join(f'<div class="row" style="gap:8px;align-items:flex-start"><span style="width:5px;height:5px;border-radius:3px;background:{C["t3"]};margin-top:8px;flex:none"></span><span>{t}</span></div>' for t in ['Parallax set: mountains, hills, trees, mist (card #44)', 'Mushroom tileset in autumn colours (card #49)', 'Level file: forest_level.klevel'])
+          + '</div>')
     tb = (f'<div class="row" style="height:36px;padding:0 8px;background:{C["dock"]};border-bottom:1px solid {C["gap"]};gap:4px">'
           + ibtn('head', 'Heading', C['t2']) + ibtn('bold', 'Bold  Ctrl B', C['t2']) + ibtn('italic', 'Italic  Ctrl I', C['t2']) + ibtn('list', 'List', C['t2']) + ibtn('check', 'Checklist', C['t2']) + ibtn('quote', 'Quote', C['t2']) + '<span class="sep" style="margin:0 4px"></span>'
           + ibtn('link', 'Link a note  [[', C['g6']) + ibtn('tag', 'Tag  #', C['g2']) + ibtn('ref', 'Insert picture', C['g6'])
           + '<span style="flex:1"></span>' + f'<span class="sm mut">Autosaved 12:04</span></div>')
     head = (f'<div class="row" style="padding:14px 24px 6px;gap:10px"><span style="font-size:22px;font-weight:600;flex:1">Level 1 flow</span>{ic("pin", C["g3"], 15)}</div>'
-            f'<div class="row sm mut" style="padding:0 24px 12px;gap:8px">{ic("folder", C["g3"], 12)}Design<span class="sep" style="height:12px"></span>Edited today 12:04<span class="sep" style="height:12px"></span>214 words</div>')
+            f'<div class="row sm mut" style="padding:0 24px 12px;gap:8px">{ic("folder", C["g3"], 12)}Design<span class="sep" style="height:12px"></span>Edited today 12:04<span class="sep" style="height:12px"></span>402 words</div>')
     pane = lambda t, inner, pad='0 24px 24px': f'<div style="flex:1;min-width:0;overflow:hidden;padding:{pad}">{inner}</div>'
     center = (f'<div style="flex:1;min-width:0;display:flex;flex-direction:column;background:{C["dock"]}">{tb}{head}'
               f'<div style="flex:1;min-height:0;display:flex"><div style="flex:1;min-width:0;padding:0 8px 24px 0;overflow:hidden;font-family:\'Inter\',sans-serif">{src}</div>'
@@ -319,12 +356,15 @@ def board_notes():
              f'<div class="row" style="padding:4px 8px 8px;gap:4px">{chip("#level", C["g4"])}{chip("#design", C["g2"])}{chip("#todo", C["danger"])}<button class="pill" style="height:20px;padding:0 6px">{ic("plus", C["t3"], 11)}</button></div>')
     rb = (sect('info' if False else 'link', 'g6', 'Properties') + props
           + sect('jump', 'g6', 'Links out', '4') + lrow('note', 'g3', 'Fox abilities', 'note') + lrow('note', 'g3', 'The lost acorn', 'note') + lrow('note', 'g3', 'Camera and parallax', 'note')
-          + lrow('board', 'g4', 'forest_level.klevel', 'Levels')
-          + sect('link', 'g3', 'Mentioned in', '3') + lrow('note', 'g3', 'Game pillars', 'note') + lrow('note', 'g3', 'Sprint 3 plan', 'meeting') + lrow('check', 'g6', '#45 Level 1: brook', 'Board card'))
+          + lrow('board', 'g4', 'forest_level.klevel', 'Levels') + lrow('brush', 'g2', 'dusk_forest_bg.kpaint', 'Paint')
+          + sect('link', 'g3', 'Mentioned in', '3') + lrow('note', 'g3', 'Game pillars', 'note') + lrow('note', 'g3', 'Sprint 3 plan', 'meeting') + lrow('check', 'g6', '#45 Level 1: brook', 'Board card') + lrow('check', 'g6', '#48 Mushroom market layout', 'Board card')
+          + sect('history', 'g3', 'Earlier versions', '5') + lrow('history', 't3', 'Today 12:04', 'now') + lrow('history', 't3', 'Today 10:41', '+38 words') + lrow('history', 't3', 'Yesterday 17:20', '+61 words') + lrow('history', 't3', 'Mon 09:15', '+112 words')
+          + sect('note', 'g3', 'Related notes', '3') + lrow('note', 'g3', 'Camera and parallax', 'note') + lrow('note', 'g3', 'Combat? No.', 'note') + lrow('note', 'g3', 'Owl voice and tone', 'note')
+          + sect('tag', 'g2', 'Tags in this note', '3') + f'<div class="row" style="padding:4px 8px 8px;gap:4px">{chip("#level", C["g4"])}{chip("#design", C["g2"])}{chip("#todo", C["danger"])}</div>')
     right = panel([('link', 'Links', 'g6'), ('list', 'Outline', 't3')], rb[rb.index('<div'):], w=312)
     mid = seg([('note', 'Write'), ('columns' if False else 'board', 'Split'), ('eye', 'Read')], 1)
     top = mbar([('note', C['g3'], 'Forest jam notes', True, False)], mid, main=('plus', 'New note', 'New note  Ctrl N'), undo=True, status='Saved')
-    stat = sbar(['24 notes · 6 folders', '214 words in this note', f'{ic("link", C["g6"], 12)}7 links, 3 backlinks'], f'{ic("folder", C["g3"], 12)}<span>Forest jam / notes</span>')
+    stat = sbar(['24 notes · 6 folders', '402 words in this note', f'{ic("link", C["g6"], 12)}7 links, 3 backlinks'], f'{ic("folder", C["g3"], 12)}<span>Forest jam / notes</span>')
     body = shell(shell_bar(W, 'Notes', [('Paint', C['g2']), ('Story', C['g6']), ('Notes', C['g3']), ('Forge', C['ember'])]) + top
                  + f'<div style="flex:1;min-height:0;display:flex">{left}<div style="width:3px;background:{C["gap"]}"></div>{center}<div style="width:3px;background:{C["gap"]}"></div>{right}</div>' + stat)
     return 'Notes redesign', W, H, body
