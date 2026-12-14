@@ -205,7 +205,20 @@ def board_access():
     body = f'<div style="position:absolute;left:24px;top:0;right:24px;display:flex;gap:16px"><div style="display:flex;flex-direction:column;gap:16px">{table}{focus}</div><div style="flex:1;min-width:0">{scalep}</div></div>'
     return 'Access', W, H, shell('Accessibility: contrast, UI scale, keyboard focus', body, sub='Ratios computed from the Kiln palette')
 
+
+def heat_pattern(w=1920, h=1080):
+    import math, random
+    r = random.Random(11); o = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" style="position:absolute;left:0;top:0;pointer-events:none"><g fill="none" stroke="#ff7a2e" stroke-width="1.3" opacity=".2">']
+    for k in range(9):
+        y0 = 120 + k * 110; a = 40 + r.random() * 50; ph = r.random() * 6; f = 0.0035 + r.random() * 0.003
+        pts = ' '.join(f'{"M" if x == 0 else "L"}{x},{y0 + a * math.sin(x * f + ph) + a * 0.5 * math.sin(x * f * 2.7 + ph * 2):.0f}' for x in range(0, w + 40, 40))
+        o.append(f'<path d="{pts}"/>')
+    o.append('</g><g fill="#ff9a4e">')
+    for _ in range(26):
+        o.append(f'<circle cx="{r.randint(20, w - 20)}" cy="{r.randint(60, h - 20)}" r="{r.choice([1, 1.5, 2])}" opacity="{r.choice([.25, .4, .55])}"/>')
+    o.append('</g></svg>')
+    return ''.join(o)
 def board_home():
     bar = shell_bar(1920, 'Home', [('Home', C['ember']), ('Paint', C['g8']), ('Ref', C['g6'])])
-    return 'Home', W, H, f'<div class="k" style="width:{W}px;height:{H}px;background:linear-gradient(rgba(13,10,9,.86),rgba(13,10,9,.9)),url({BLOB}) center/cover;display:flex;flex-direction:column;overflow:hidden">{bar}<div style="flex:1;min-height:0;overflow:hidden;display:flex;justify-content:center"><div style="width:1500px;display:flex">{home()}</div></div></div>'
+    return 'Home', W, H, f'<div class="k" style="width:{W}px;height:{H}px;background:linear-gradient(rgba(13,10,9,.86),rgba(13,10,9,.9)),url({BLOB}) center/cover;display:flex;flex-direction:column;overflow:hidden">{bar}<div style="flex:1;min-height:0;overflow:hidden;display:flex;justify-content:center;position:relative">{heat_pattern()}<div style="width:1500px;display:flex;position:relative">{home()}</div></div></div>'
 BOARDS_M = [('M-Home.dc.html', board_home), ('M-Shell.dc.html', board_shell), ('M-Adaptive.dc.html', board_adaptive), ('M-States.dc.html', board_states), ('M-Access.dc.html', board_access)]
