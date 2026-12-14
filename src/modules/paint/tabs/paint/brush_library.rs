@@ -390,3 +390,7 @@ fn tile(
 
 /// The star of a brush that is not a favourite: faint, so the tiles stay quiet.
 const STAR_OFF_ALPHA: u8 = 120;
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/paint/tabs/paint/brush_library/tests.rs"]
+mod tests;
