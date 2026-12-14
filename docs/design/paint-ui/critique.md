@@ -200,3 +200,33 @@ Result: design.md says "One way to do each action" and the type scale, but the c
 6. Paint state split.
 7. Other modules adopt the kit one at a time, only when you ask (CLAUDE.md: ask before moving or simplifying an existing feature).
 The first three steps are small and safe and fix most of the clutter and size complaints; the Modern layout needs step 4.
+
+# Part 6: trust and UX (Fractal, 00:56: "it scares me that the UX would be clunky; make it look more trustworthy")
+
+## Where the Modern direction could turn clunky, and the answer
+| Risk | Answer in the design |
+|------|----------------------|
+| Things hidden in popovers are hard to find | Every popover has a View menu entry and a key; Tab hides the interface and an edge tab brings it back; a pin turns a popover into a dock. Layers (the thing you use all the time) stays docked. |
+| Rails at the canvas edge get in the way of the drawing | They are optional (View), sit outside the paper, hide when the pen is on the canvas and come back on hover; the contextual bar has the same two values as pills. |
+| Popovers cover the picture | They anchor to their button, never move, close on Esc or a click outside, and can be pinned to a dock. |
+| Floating bar and rails look unstable | The contextual bar is centred and fixed at the top of the canvas, never follows the pointer; it does not change height. |
+| Too many ways to do one thing | One place per action; the same value on a rail, a pill and in the panel is one control shown three ways (design.md: one way to do each action holds). |
+| Pen users miss small targets | 28 px minimum, 36 on a pen; icons draw 20 px inside a larger hit area. |
+| Windows and panels feel different | One window frame and one panel header (part 5), same radius, shadow and footer buttons. |
+
+## What makes an interface read as trustworthy (applied)
+1. State is always visible: tool, brush, size, opacity, colour, zoom, saved or not, undo and redo (top bar: "● Saved", undo, redo).
+2. Every action is reversible and acknowledged: a toast says what happened with Undo; destructive actions name what they delete; export shows progress with Cancel.
+3. Predictable controls: one Button (Primary, Normal, Quiet, Danger), identical states (default, hover, pressed, keyboard focus, disabled with a reason, working); one Slider with drag, fine step, typed value and reset.
+4. Nothing moves under the pointer; panels never resize themselves; no layout jumps when a value changes length (tabular figures).
+5. Live preview then Apply or Cancel, and Cancel restores the picture exactly.
+6. Visible keys: every tooltip shows the action's key as a key cap.
+7. Honest empty and error states (design.md): an error says what failed, where, and what to do next.
+8. Calm look: fewer outlines, more even surfaces, one accent, 10 px radius, soft shadows only on floating things, 120 ms motion.
+Board "Trust" in the mockup shows the states, the feedback patterns, the tooltip and these rules; the Windows board uses the same frame (rounded, no outline, footer buttons right).
+
+## Panels and windows (not forgotten)
+Windows, Adjust, New canvas, Resize, Delete, Brush settings and Shortcuts follow part 3 with the same look as Modern: one frame, soft shadow, Primary at the right of the footer, Cancel next to it, Esc closes, Enter confirms, the window never covers its own preview (it opens beside the canvas). Adjust panels preview live on the canvas.
+
+## Test it before trusting it
+Build in the order of part 5 and check each step on these flows with the real engine and a pen: draw and change brush size, pick a colour, add and reorder layers, open and close each popover, apply and undo an adjustment, resize a window, hide and restore the UI. Any flow that needs more than two clicks more than today is a regression.
