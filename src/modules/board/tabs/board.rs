@@ -137,7 +137,7 @@ const KINDS: [(&str, Color32); 6] = [
     ("Chore", crate::theme::TEXT_MUTED),
 ];
 const PRIORITY: [&str; 5] = ["None", "Low", "Medium", "High", "Urgent"];
-const STATES: [&str; 5] = ["Backlog", "To do", "In progress", "Done", "Cancelled"];
+pub const STATES: [&str; 5] = ["Backlog", "To do", "In progress", "Done", "Cancelled"];
 const GROUPS: [&str; 6] = ["No swimlanes", "Owner", "Priority", "Type", "Epic", "Label"];
 const PALETTE: [[u8; 3]; 12] = [
     [214, 96, 150],
