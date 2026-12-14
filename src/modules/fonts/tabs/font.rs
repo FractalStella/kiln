@@ -199,7 +199,7 @@ impl Default for FontTab {
             todo: vec![],
             lig_new: String::new(),
             view: View::Glyphs,
-            info_open: false,
+            info_open: true,
         }
     }
 }
@@ -1152,44 +1152,95 @@ impl FontTab {
             }
         });
     }
-    fn info_window(&mut self, ctx: &egui::Context) {
-        let mut open = self.info_open;
-        if open && crate::theme::esc(ctx) {
-            open = false;
-        }
-        egui::Window::new("Font info")
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(false)
-            .default_width(260.0)
-            .anchor(egui::Align2::RIGHT_TOP, vec2(-16.0, 60.0))
-            .show(ctx, |ui| {
-                theme::section(ui, "Spacing");
-                metric(
-                    ui,
-                    "Side room",
-                    &mut self.doc.bearing,
-                    0..=300,
-                    "Space on each side of every character, in font units (1000 = the font size)",
-                );
-                metric(ui, "Space width", &mut self.doc.space, 50..=1000, "Width of the space character");
-                metric(ui, "Letter spacing", &mut self.doc.tracking, -100..=400, "Extra room after every character");
-                metric(ui, "Line spacing", &mut self.doc.line_gap, 0..=1000, "Extra room between lines");
-                theme::section(ui, "Guide lines");
-                metric(ui, "Ascender", &mut self.doc.asc, 300..=880, "Top of tall letters such as b, d, h");
-                metric(ui, "Capital height", &mut self.doc.cap, 200..=880, "Top of capital letters");
-                metric(ui, "x-height", &mut self.doc.xh, 100..=800, "Top of small letters such as a, e, x");
-                metric(ui, "Descender", &mut self.doc.desc, 50..=370, "How far g, p, y hang below the line");
-                ui.add_space(4.0);
-                ui.label(
-                    egui::RichText::new("1000 units = the font size. The guide lines show in the drawing area and on printed templates.")
+    fn info_dock(&mut self, ui: &mut egui::Ui) {
+        const TAB: &[crate::ui::dock::PanelTab<'static>] =
+            &[crate::ui::dock::PanelTab { glyph: "gear", name: "Font info", colour: theme::GROUP_5 }];
+        let spec =
+            crate::ui::dock::PanelSpec { id: "font_info", tabs: TAB, active: 0, menu: false, fold: false, control_rows: 0, footer: false };
+        crate::ui::dock::show(ui, &spec, Default::default(), |ui| {
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                theme::fixed_panel(ui, |ui| {
+                    theme::section(ui, "Spacing");
+                    metric(
+                        ui,
+                        "Side room",
+                        &mut self.doc.bearing,
+                        0..=300,
+                        "Space on each side of every character, in font units (1000 = the font size)",
+                    );
+                    metric(ui, "Space width", &mut self.doc.space, 50..=1000, "Width of the space character");
+                    metric(ui, "Letter spacing", &mut self.doc.tracking, -100..=400, "Extra room after every character");
+                    metric(ui, "Line spacing", &mut self.doc.line_gap, 0..=1000, "Extra room between lines");
+                    theme::section(ui, "Guide lines");
+                    metric(ui, "Ascender", &mut self.doc.asc, 300..=880, "Top of tall letters such as b, d, h");
+                    metric(ui, "Capital height", &mut self.doc.cap, 200..=880, "Top of capital letters");
+                    metric(ui, "x-height", &mut self.doc.xh, 100..=800, "Top of small letters such as a, e, x");
+                    metric(ui, "Descender", &mut self.doc.desc, 50..=370, "How far g, p, y hang below the line");
+                    ui.add_space(4.0);
+                    ui.label(
+                        egui::RichText::new(
+                            "1000 units = the font size. The guide lines show in the drawing area and on printed templates.",
+                        )
                         .small()
                         .color(theme::TEXT_MUTED),
-                );
+                    );
+                });
             });
-        self.info_open = open;
+        });
     }
 
+    fn sets_dock(&mut self, ui: &mut egui::Ui) {
+        const TABS: &[crate::ui::dock::PanelTab<'static>] = &[
+            crate::ui::dock::PanelTab { glyph: "layers", name: "Sets", colour: theme::GROUP_1 },
+            crate::ui::dock::PanelTab { glyph: "text", name: "Accents", colour: theme::GROUP_2 },
+        ];
+        let ctx = ui.ctx().clone();
+        let active = crate::ui::dock::active(&ctx, "font_sets", TABS.len());
+        let spec =
+            crate::ui::dock::PanelSpec { id: "font_sets", tabs: TABS, active, menu: false, fold: false, control_rows: 0, footer: false };
+        let out = crate::ui::dock::show(ui, &spec, Default::default(), |ui| {
+            theme::fixed_panel(ui, |ui| if active == 1 { self.accents_panel(ui) } else { self.sets_panel(ui) })
+        });
+        if let Some(i) = out.picked {
+            crate::ui::dock::set_active(&ctx, "font_sets", i);
+        }
+    }
+    fn glyph_column(&mut self, ui: &mut egui::Ui) {
+        if self.info_open {
+            egui::Panel::bottom("font_info")
+                .default_size(300.0)
+                .size_range(200.0..=460.0)
+                .resizable(true)
+                .frame(theme::flush_dock())
+                .show(ui, |ui| self.info_dock(ui));
+        }
+        const TAB: &[crate::ui::dock::PanelTab<'static>] =
+            &[crate::ui::dock::PanelTab { glyph: "font", name: "Glyph", colour: theme::GROUP_3 }];
+        let spec = crate::ui::dock::PanelSpec {
+            id: "font_glyph_dock",
+            tabs: TAB,
+            active: 0,
+            menu: false,
+            fold: false,
+            control_rows: 0,
+            footer: false,
+        };
+        crate::ui::dock::show(ui, &spec, Default::default(), |ui| theme::fixed_panel(ui, |ui| self.glyph_panel(ui)));
+    }
+    fn preview_dock(&mut self, ui: &mut egui::Ui) {
+        const TAB: &[crate::ui::dock::PanelTab<'static>] =
+            &[crate::ui::dock::PanelTab { glyph: "text", name: "Type test", colour: theme::GROUP_4 }];
+        let spec = crate::ui::dock::PanelSpec {
+            id: "font_preview",
+            tabs: TAB,
+            active: 0,
+            menu: false,
+            fold: false,
+            control_rows: 0,
+            footer: false,
+        };
+        crate::ui::dock::show(ui, &spec, Default::default(), |ui| self.preview_panel(ui));
+    }
     fn sets_panel(&mut self, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             theme::section(ui, "The font covers");
@@ -1305,7 +1356,10 @@ impl FontTab {
                     self.set_mask(l.cp, None);
                 }
             }
-
+        });
+    }
+    fn accents_panel(&mut self, ui: &mut egui::Ui) {
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let accented = self.list.iter().filter(|c| !self.masks.contains_key(c) && chars::decompose(**c).is_some()).count();
             if accented > 0 {
                 theme::section(ui, "Accents");
@@ -1837,7 +1891,6 @@ impl FontTab {
 
     fn preview_panel(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Type test").color(theme::TEXT_SECONDARY));
             ui.add(theme::slider(&mut self.preview_px, 20.0..=120.0).show_value(false)).on_hover_text("Text size");
             ui.add(egui::TextEdit::singleline(&mut self.preview).hint_text("Type to try the font").desired_width(f32::INFINITY));
         });
@@ -2088,14 +2141,19 @@ impl Tab for FontTab {
                 egui::Panel::left("font_sets")
                     .default_size(260.0)
                     .size_range(220.0..=360.0)
-                    .frame(theme::card())
-                    .show(ui, |ui| theme::fixed_panel(ui, |ui| self.sets_panel(ui)));
+                    .frame(theme::flush_dock())
+                    .show(ui, |ui| self.sets_dock(ui));
+                egui::Panel::right("font_glyph")
+                    .default_size(300.0)
+                    .size_range(220.0..=340.0)
+                    .frame(theme::flush_dock())
+                    .show(ui, |ui| self.glyph_column(ui));
                 egui::Panel::bottom("font_preview")
                     .default_size(110.0)
                     .size_range(80.0..=360.0)
                     .resizable(true)
-                    .frame(theme::card())
-                    .show(ui, |ui| self.preview_panel(ui));
+                    .frame(theme::flush_dock())
+                    .show(ui, |ui| self.preview_dock(ui));
                 egui::CentralPanel::default()
                     .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(14, 10)))
                     .show(ui, |ui| self.glyph_grid(ui));
@@ -2109,14 +2167,14 @@ impl Tab for FontTab {
                 egui::Panel::right("font_glyph")
                     .default_size(250.0)
                     .size_range(220.0..=340.0)
-                    .frame(theme::card())
-                    .show(ui, |ui| theme::fixed_panel(ui, |ui| self.glyph_panel(ui)));
+                    .frame(theme::flush_dock())
+                    .show(ui, |ui| self.glyph_column(ui));
                 egui::Panel::bottom("font_preview")
                     .default_size(110.0)
                     .size_range(80.0..=360.0)
                     .resizable(true)
-                    .frame(theme::card())
-                    .show(ui, |ui| self.preview_panel(ui));
+                    .frame(theme::flush_dock())
+                    .show(ui, |ui| self.preview_dock(ui));
                 egui::Panel::top("font_opts").frame(theme::bar_card().fill(theme::BACKGROUND)).show(ui, |ui| self.tool_options(ui));
                 egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.canvas_ui(ui));
             }
@@ -2125,9 +2183,6 @@ impl Tab for FontTab {
                     .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(24, 14)))
                     .show(ui, |ui| self.paper_view(ui));
             }
-        }
-        if self.info_open {
-            self.info_window(&ctx);
         }
         for t in std::mem::take(&mut self.todo) {
             self.run(t);
