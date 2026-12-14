@@ -298,6 +298,7 @@ pub fn code_view(
     host: &mut dyn Surround,
 ) -> ViewOut {
     let mut res = ViewOut::default();
+    crate::wallpaper::solid(ui, ui.available_rect_before_wrap(), crate::wallpaper::Solid::Code);
     let ctx = ui.ctx().clone();
     let lang = doc.lang();
     let code = lang.is_code();

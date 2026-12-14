@@ -43,8 +43,8 @@ mod chrome;
 #[allow(unused_imports)]
 use chrome::*;
 pub use chrome::{
-    brick_motif, delete_here, delete_twice, dialog_look, esc, focus_field, heat_lines, heat_lines_later, heat_on, list_keys, rename_key,
-    scroll_list, scrollbar, set_heat, window_heat,
+    back_fill, brick_motif, chrome, delete_here, delete_twice, dialog_look, esc, focus_field, heat_lines, heat_lines_later, heat_on,
+    list_keys, rename_key, scroll_list, scrollbar, see_through, set_heat, set_see_through, window_heat,
 };
 mod textcheck;
 #[cfg(test)]
@@ -174,7 +174,7 @@ pub fn dock() -> egui::Frame {
 }
 /// A dock with no inset, for a panel frame (crate::ui::dock) that places its header, rows and footer itself.
 pub fn flush_dock() -> egui::Frame {
-    egui::Frame::new().fill(DOCK).stroke(Stroke::new(size::SPLIT / 2.0, WINDOW_GAP))
+    egui::Frame::new().fill(chrome(DOCK)).stroke(Stroke::new(size::SPLIT / 2.0, chrome(WINDOW_GAP)))
 }
 /// A docked bar (top bar, options, status): `dock` with less height.
 pub fn dock_bar() -> egui::Frame {

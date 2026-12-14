@@ -174,6 +174,7 @@ Mockups: docs/design/redesign-modules/*.png (13 modules, Home, Shell, Adaptive, 
 ### Background picture and pattern
 - The picture and the heat-line pattern with sparks sit behind see-through chrome (panel backgrounds and the gaps between panels), under a warm tint set by Strength.
 - Never draw them where colour or pixels must be exact: colour wheel and sliders, swatches and palettes, canvases, viewports and previews, thumbnails and layer images, text fields and code. Define these areas once in the shared panel system (extend wallpaper::exclude), never per module. A picture behind the colour wheel caused visible lines.
+- How it is built (step 2): the shell paints the window's back, the picture (alpha set by Strength: the tint) and the pattern on the background layer before any panel; while either shows, chrome surfaces (`theme::chrome`: docks, panel headers, gaps; `theme::back_fill` for the back) are see-through at CHROME_ALPHA, otherwise exact. Floating windows, menus, controls and fields stay opaque. Solid areas: `wallpaper::solid(ui, rect, Solid::..)` before drawing (an opaque backing now, cut out of the picture and pattern from the next frame); `wallpaper::exclude(rect)` for canvases and views that paint themselves opaque.
 - Keep every Look control (strength, per-module pick, random pool, adult toggle, heat lines, pattern strength, motion, sparks, reset). Settings shows the list as "Where the picture never shows".
 
 ### States and accessibility (M-States, M-Access)

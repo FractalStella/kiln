@@ -9,6 +9,8 @@ const fn hex(v: u32) -> Color32 {
 // Chrome surfaces, darkest to lightest: quiet warm charcoal (docs/design.md, Redesign system).
 /// The dark gap that splits docks from each other and from the work area; never an outline.
 pub const WINDOW_GAP: Color32 = hex(0x080606);
+/// How opaque the chrome is while the background picture shows behind it.
+pub const CHROME_ALPHA: u8 = 168;
 /// Text fields, meters and other inputs.
 pub const FIELD: Color32 = hex(0x0f0c0b);
 /// The window's back and the work area around a canvas.
