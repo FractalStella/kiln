@@ -1,0 +1,451 @@
+# Generates the Kiln Paint workspace mockup artboards (design canvas) and local preview pages.
+import json, math, os, sys
+
+OUT = '/home/user/pm/root/project'
+LOCAL = '/home/user/pm/local'
+BLOB = '/_blob/e6e9bb640a5ec86838a2ff0a563ec58e'
+
+# Quiet chrome: Kiln's warm coal, low chroma; the ember accent only marks what is current.
+C = dict(bg='#0d0a09', back='#120f0e', dock='#1a1614', head='#151110', field='#0f0c0b', ctl='#241e1b',
+         hov='#2e2622', line='#2a221e', gap='#080606', sel='#2f2723', t1='#f3ebe4', t2='#c9bbb0',
+         t3='#a39385', ember='#ff7a2e', fill='#d44a00', esoft='rgba(255,122,46,.15)',
+         g1='#ed8b8b', g2='#df9a53', g3='#afb151', g4='#6fc082', g5='#25c2c2', g6='#5cb4ef', g7='#a3a0f3', g8='#d58ecf',
+         ok='#88c868', info='#3fc4b2', danger='#f14d4c')
+
+P = {  # 24x24 stroke icons
+ 'move': 'M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3',
+ 'transform': 'M5 5h4M5 5v4M19 5h-4M19 5v4M5 19h4M5 19v-4M19 19h-4M19 19v-4M9 9h6v6H9z',
+ 'rect': 'M4 6h3M10 6h4M17 6h3v3M20 12v3M20 18v0M4 9v3M4 15v3h3M10 18h4M17 18h3',
+ 'lasso': 'M12 4c5 0 8 2.5 8 5.5S16.5 15 12 15 4 12.5 4 9.5 7 4 12 4zM7 14c-1 2 0 4 2 4s2 2 1 3',
+ 'wand': 'M4 20L14 10M16 3v3M16 12v3M12 7h-1M21 7h-3M19 4l-1.5 1.5M19 10l-1.5-1.5',
+ 'brush': 'M14 4l6 6-8 8c-1 1-3 1-4 0l-2-2c-1-1-1-3 0-4zM6 16c-2 1-2 3-3 5 2-1 4-1 5-3',
+ 'pencil': 'M4 20l1-5L16 4l4 4L9 19zM14 6l4 4',
+ 'eraser': 'M8 20h12M5 15l9-9 5 5-8 8H8z M9 11l5 5',
+ 'smudge': 'M9 21V11a2 2 0 014 0v-1a2 2 0 014 0v6c0 3-2 5-5 5H9zM9 13l-2-2a1.5 1.5 0 00-2 2l4 6',
+ 'blur': 'M12 3c3 4 6 7 6 11a6 6 0 01-12 0c0-4 3-7 6-11z',
+ 'fill': 'M5 11l7-7 7 7-7 7zM5 11h14M20 15c0 1.5 1 2.5 1 3.5a1 1 0 01-2 0c0-1 1-2 1-3.5z',
+ 'gradient': 'M4 4h16v16H4zM8 4v16M12 4v16M16 4v16',
+ 'shape': 'M4 14h8v6H4zM17 4l4 7h-8z',
+ 'text': 'M5 5h14M12 5v14M9 19h6',
+ 'pick': 'M14 4l6 6M11 7l6 6M16 9L7 18l-3 1 1-3 9-9',
+ 'hand': 'M8 13V6a1.5 1.5 0 013 0v5V4.5a1.5 1.5 0 013 0V11V6a1.5 1.5 0 013 0v8c0 4-2.5 7-6 7-3 0-4-2-6-5l-2-3a1.5 1.5 0 012.5-1.5z',
+ 'zoom': 'M10.5 4a6.5 6.5 0 110 13 6.5 6.5 0 010-13zM15.5 15.5L21 21M8 10.5h5',
+ 'undo': 'M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-3',
+ 'redo': 'M15 7l5 5-5 5M20 12H9a5 5 0 000 10h3',
+ 'export': 'M12 15V3M7 8l5-5 5 5M4 15v5h16v-5',
+ 'eye': 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 110 6 3 3 0 010-6z',
+ 'eyeoff': 'M3 3l18 18M10 6c.7-.1 1.3-.2 2-.2 6 0 10 6.2 10 6.2a17 17 0 01-3 3.5M6.5 7.5C3.8 9.3 2 12 2 12s4 7 10 7c1.4 0 2.7-.3 3.8-.9',
+ 'lock': 'M6 11h12v9H6zM9 11V8a3 3 0 016 0v3',
+ 'alock': 'M6 11h12v9H6zM9 11V8a3 3 0 016 0v3M9 14h2v2H9zM13 16h2v2h-2z',
+ 'clip': 'M7 5v8a3 3 0 003 3h8M15 13l3 3-3 3',
+ 'mask': 'M4 4h16v16H4zM12 8a4 4 0 110 8 4 4 0 010-8z',
+ 'folder': 'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z',
+ 'plus': 'M12 5v14M5 12h14',
+ 'trash': 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
+ 'merge': 'M7 4v5l5 5 5-5V4M12 14v6',
+ 'more': 'M5 12h.01M12 12h.01M19 12h.01',
+ 'chev': 'M7 10l5 5 5-5',
+ 'chevr': 'M10 7l5 5-5 5',
+ 'close': 'M6 6l12 12M18 6L6 18',
+ 'search': 'M10.5 4a6.5 6.5 0 110 13 6.5 6.5 0 010-13zM15.5 15.5L21 21',
+ 'history': 'M4 12a8 8 0 108-8 8 8 0 00-6 3M4 4v4h4M12 8v4l3 2',
+ 'ref': 'M4 5h16v14H4zM4 15l5-5 4 4 2-2 5 5M15 8.5h.01',
+ 'frames': 'M3 6h18v12H3zM8 6v12M16 6v12M3 10h2M3 14h2M19 10h2M19 14h2',
+ 'swatch': 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+ 'nav': 'M3 5h18v14H3zM8 9h6v5H8z',
+ 'game': 'M7 8h10a4 4 0 014 4v1a3 3 0 01-5 2l-1-1H9l-1 1a3 3 0 01-5-2v-1a4 4 0 014-4zM8 11v3M6.5 12.5h3M16 11h.01M18 13h.01',
+ 'settings': 'M12 9a3 3 0 110 6 3 3 0 010-6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1',
+ 'sliders': 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4',
+ 'mirror': 'M12 3v18M9 6L4 18h5zM15 6l5 12h-5z',
+ 'wrap': 'M4 4h7v7H4zM13 13h7v7h-7zM13 4h7v7h-7zM4 13h7v7H4z',
+ 'pressure': 'M4 18c4 0 5-12 8-12s4 12 8 12',
+ 'swap': 'M7 4l-3 3 3 3M4 7h11a4 4 0 014 4M17 20l3-3-3-3M20 17H9a4 4 0 01-4-4',
+ 'fit': 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
+ 'rotate': 'M20 12a8 8 0 11-3-6.2M20 4v4h-4',
+ 'flip': 'M12 3v18M8 7L3 12l5 5M16 7l5 5-5 5',
+ 'pin': 'M9 4h6l-1 6 3 3H7l3-3zM12 13v8',
+ 'dot': 'M12 9a3 3 0 110 6 3 3 0 010-6z',
+ 'grid': 'M4 4h16v16H4zM4 12h16M12 4v16',
+ 'user': 'M12 4a4 4 0 110 8 4 4 0 010-8zM4 21c1-4 4-6 8-6s7 2 8 6',
+ 'kiln': 'M5 21V11a7 7 0 0114 0v10M9 21v-5a3 3 0 016 0v5M12 4V2',
+ 'colour': 'M12 3a9 9 0 100 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 004-4c0-4.5-4-8-9-8zM7.5 11h.01M10 7.5h.01M15 7.5h.01',
+ 'flame': 'M12 3c1 4 6 6 6 11a6 6 0 01-12 0c0-3 2-4 3-6 0 2 1 3 2 3 0-3-1-5 1-8z',
+}
+
+def ic(name, col=None, s=16, sw=1.6):
+    col = col or C['t2']
+    return (f'<svg width="{s}" height="{s}" viewBox="0 0 24 24" fill="none" stroke="{col}" stroke-width="{sw}" '
+            f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="{P[name]}"/></svg>')
+
+def ibtn(name, label, col=None, on=False, s=26, isz=16):
+    st = f'width:{s}px;height:{s}px;' + (f'background:{C["esoft"]};' if on else '')
+    return f'<button class="ib" aria-label="{label}" title="{label}" style="{st}">{ic(name, C["ember"] if on else col, isz)}</button>'
+
+def stroke_svg(kind, w=120, h=22, col='#eadfd5'):
+    # A brush preview stroke: a tapered S curve, styled per brush family.
+    pts = [(x, h / 2 + math.sin(x / w * math.pi * 2) * (h * .28)) for x in range(4, w - 3, 3)]
+    def poly(wmax, taper=True):
+        up, dn = [], []
+        for i, (x, y) in enumerate(pts):
+            t = i / (len(pts) - 1)
+            r = wmax * (math.sin(t * math.pi) ** .6 if taper else 1)
+            up.append(f'{x:.1f},{y - r:.1f}'); dn.append(f'{x:.1f},{y + r:.1f}')
+        return 'M' + ' L'.join(up + dn[::-1]) + 'Z'
+    line = 'M' + ' L'.join(f'{x:.1f},{y:.1f}' for x, y in pts)
+    if kind == 'pencil':   body = f'<path d="{line}" stroke="{col}" stroke-width="1.6" fill="none" stroke-dasharray="3 1 1 1" opacity=".85"/>'
+    elif kind == 'ink':    body = f'<path d="{poly(2.6)}" fill="{col}"/>'
+    elif kind == 'marker': body = f'<path d="{line}" stroke="{col}" stroke-width="5" fill="none" opacity=".75" stroke-linecap="square"/>'
+    elif kind == 'soft':   body = f'<path d="{line}" stroke="{col}" stroke-width="9" fill="none" opacity=".22" stroke-linecap="round"/><path d="{line}" stroke="{col}" stroke-width="4" fill="none" opacity=".35" stroke-linecap="round"/>'
+    elif kind == 'chalk':  body = f'<path d="{line}" stroke="{col}" stroke-width="5" fill="none" stroke-dasharray="2 1.5 4 1" opacity=".8"/>'
+    elif kind == 'oil':    body = f'<path d="{poly(5, False)}" fill="{col}" opacity=".9"/><path d="{line}" stroke="#8c7d72" stroke-width="1" fill="none" stroke-dasharray="6 3"/>'
+    elif kind == 'water':  body = f'<path d="{poly(5)}" fill="{col}" opacity=".3"/><path d="{poly(5)}" fill="none" stroke="{col}" stroke-width=".8" opacity=".6"/>'
+    elif kind == 'pixel':
+        body = ''.join(f'<rect x="{x - x % 3}" y="{round(y / 3) * 3 - 1.5}" width="3" height="3" fill="{col}"/>' for x, y in pts)
+    else:                  body = f'<path d="{poly(1.4)}" fill="{col}"/>'
+    return f'<svg width="{w}" height="{h}" viewBox="0 0 {w} {h}" aria-hidden="true" style="flex:none">{body}</svg>'
+
+HELMET = '''<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Chakra+Petch:wght@600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0d0a09}
+.k{font:12px/1.35 Inter,system-ui,sans-serif;color:#f3ebe4;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+.k button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+.k .ib{display:inline-flex;align-items:center;justify-content:center;border-radius:4px;flex:none}
+.k .row{display:flex;align-items:center;gap:8px;min-width:0}
+.k .tab{height:28px;display:inline-flex;align-items:center;gap:6px;padding:0 8px;color:#a39385;font-weight:500;position:relative}
+.k .tab.on{color:#f3ebe4}
+.k .tab.on::after{content:"";position:absolute;left:8px;right:8px;bottom:0;height:2px;border-radius:2px;background:#ff7a2e}
+.k .pill{height:22px;display:inline-flex;align-items:center;gap:6px;padding:0 8px;border-radius:4px;background:#0f0c0b;color:#c9bbb0;white-space:nowrap}
+.k .sep{width:1px;height:18px;background:#2a221e;flex:none}
+.k .mut{color:#a39385}
+.k .sm{font-size:11px}
+.k .lbl{color:#c9bbb0}
+.k .bar{position:relative;height:22px;border-radius:4px;background:#0f0c0b;display:flex;align-items:center;justify-content:space-between;padding:0 8px;overflow:hidden;flex:1;min-width:0}
+.k .bar i{position:absolute;left:0;bottom:0;height:2px;background:#ff7a2e}
+.k .bar::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:#2a221e;z-index:0}
+.k .bar b{position:absolute;left:0;top:0;bottom:0;background:rgba(243,235,228,.07)}
+.k .bar i{z-index:1}
+.k .bar span{position:relative}
+.k .sw{width:16px;height:16px;border-radius:3px;flex:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+.k .menu{height:26px;display:inline-flex;align-items:center;gap:6px;padding:0 8px;border-radius:4px;color:#c9bbb0}
+.k .menu:hover,.k .ib:hover{background:#2e2622}
+</style>
+</helmet>'''
+
+def page(title, w, h, body, local=False):
+    head = '' if local else '<script src="./support.js"></script>\n'
+    helm = HELMET.replace('<helmet>', '').replace('</helmet>', '') if local else HELMET
+    props = json.dumps({"$preview": {"width": w, "height": h}})
+    html = (f'<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>{title}</title>\n{head}</head>\n<body>\n'
+            + ('' if local else '<x-dc>\n') + helm + '\n' + body + ('' if local else '\n</x-dc>')
+            + f"\n<script type=\"text/x-dc\" data-dc-script data-props='{props}'>\nclass Component extends DCLogic {{\nrenderVals() {{ return {{}}; }}\n}}\n</script>\n</body>\n</html>\n")
+    if local:
+        html = html.replace(BLOB, '/home/user/pm/assets/land.jpg')
+    return html
+
+# ---------- shared pieces ----------
+def shell_bar(w):
+    mods = [('Paint', C['g2'], True), ('Ref', C['g6'], False), ('Model', C['g7'], False), ('Forge', C['ember'], False)]
+    tabs = ''.join(f'<button class="tab{" on" if on else ""}" style="height:34px">{ic("dot", col, 10, 6)}{n}</button>' for n, col, on in mods)
+    search = '' if w < 1200 else f'<div class="pill" style="width:220px;height:24px">{ic("search", C["t3"], 13)}<span class="mut">Search Kiln</span><span style="flex:1"></span><span class="sm mut">Ctrl K</span></div>'
+    return (f'<div class="row" style="height:34px;padding:0 6px 0 12px;background:{C["gap"]};border-bottom:1px solid {C["line"]};gap:4px">'
+            f'{ic("flame", C["ember"], 16, 1.8)}<b style="font:600 13px \'Chakra Petch\',sans-serif;letter-spacing:.02em;margin:0 10px 0 4px">Kiln</b>{tabs}'
+            f'<span style="flex:1"></span>{search}{ibtn("settings", "Settings", C["t3"])}{ibtn("user", "Account", C["t3"])}</div>')
+
+def module_bar(w, doc='dusk_forest_bg.kpaint'):
+    narrow = w < 1200
+    menus = '' if narrow else ''.join(f'<button class="menu">{n}{ic("chev", C["t3"], 12)}</button>' for n in ['File', 'Edit', 'Image', 'Layer', 'Select', 'Filter', 'View'])
+    docs = (f'<div class="row" style="height:34px;gap:0">'
+            f'<div class="row" style="height:34px;padding:0 10px;background:{C["dock"]};border-top:2px solid {C["ember"]};gap:8px">{ic("brush", C["g2"], 13)}<span>{doc}</span><span style="width:6px;height:6px;border-radius:3px;background:{C["g2"]}"></span>{ic("close", C["t3"], 12)}</div>'
+            + ('' if narrow else f'<div class="row" style="height:34px;padding:0 10px;color:{C["t3"]};gap:8px">{ic("brush", C["t3"], 13)}<span>hero_idle.kpaint</span></div>')
+            + f'<button class="ib" aria-label="New canvas" style="width:28px;height:28px">{ic("plus", C["t3"], 14)}</button></div>')
+    right = (f'{ibtn("undo", "Undo  Ctrl Z", C["t2"])}{ibtn("redo", "Redo  Ctrl Y", C["t3"])}'
+             f'<span class="row sm mut" style="gap:5px;margin:0 8px">{ic("dot", C["ok"], 10, 6)}Saved</span>'
+             f'<button class="row" title="Export  Ctrl Shift E" aria-label="Export" style="height:26px;padding:0 12px;border-radius:4px;background:{C["fill"]};color:#fff;font-weight:600;gap:6px">{ic("export", "#fff", 14)}{"" if narrow else "Export"}</button>')
+    lead = f'<button class="ib" aria-label="Menu" style="width:28px;height:28px">{ic("more", C["t2"], 16, 2.4)}</button>' if narrow else ''
+    return (f'<div class="row" style="height:34px;padding:0 8px 0 4px;background:{C["head"]};border-bottom:1px solid {C["line"]};gap:2px">'
+            f'{lead}{docs}<span class="sep" style="margin:0 6px"></span>{menus}<span style="flex:1"></span>{right}</div>')
+
+def opt_bar(level):
+    # The tool's context bar: what the current tool needs, nothing else. level 2 wide, 1 laptop, 0 narrow.
+    brush = (f'<button class="row" style="height:26px;padding:0 6px 0 4px;border-radius:4px;background:{C["field"]};gap:6px">'
+             f'<span style="display:flex;width:56px;height:20px;border-radius:3px;background:#0a0807;align-items:center;justify-content:center;overflow:hidden">{stroke_svg("pencil", 52, 18)}</span>'
+             f'<span>Soft pencil</span>{ic("chev", C["t3"], 12)}</button>')
+    def bar(l, v, pct, wd=150):
+        return f'<div class="row" style="gap:6px"><span class="lbl">{l}</span><div class="bar" style="width:{wd}px;flex:none"><b style="width:{pct}%"></b><i style="width:{pct}%"></i><span></span><span>{v}</span></div></div>'
+    parts = [brush, '<span class="sep"></span>', bar('Size', '24 px', 34), bar('Opacity', '80 %', 80, 110 if level else 90)]
+    if level >= 1: parts += [bar('Flow', '100 %', 100, 100)]
+    if level >= 2: parts += [bar('Smoothing', '30 %', 30, 100), '<span class="sep"></span>',
+                             f'<button class="pill" style="height:24px">Normal{ic("chev", C["t3"], 12)}</button>']
+    tog = [('pressure', 'Pen pressure changes size', True), ('mirror', 'Mirror across X', False), ('wrap', 'Wrap around edges (tiles)', False), ('alock', 'Lock transparent pixels', False)]
+    if level >= 1:
+        parts += ['<span class="sep"></span>'] + [ibtn(n, l, C['g2'], on) for n, l, on in tog]
+    parts += ['<span style="flex:1"></span>', ibtn('more' if level < 2 else 'sliders', 'All brush settings', C['t2'])]
+    return f'<div class="row" style="height:36px;padding:0 8px;background:{C["dock"]};border-bottom:1px solid {C["gap"]};gap:10px">{"".join(parts)}</div>'
+
+TOOLS = [[('move', 'Move  V', 'g7'), ('transform', 'Free transform  Ctrl T', 'g7')],
+         [('rect', 'Rectangle select  M', 'g6'), ('lasso', 'Lasso  L', 'g6'), ('wand', 'Magic wand  W', 'g6')],
+         [('brush', 'Brush  B', 'g2'), ('pencil', 'Pencil  N', 'g2'), ('eraser', 'Eraser  E', 'g2'), ('smudge', 'Smudge  S', 'g2'), ('blur', 'Blur  R', 'g2')],
+         [('fill', 'Fill  G', 'g4'), ('gradient', 'Gradient  Shift G', 'g4')],
+         [('shape', 'Shapes  U', 'g5'), ('text', 'Text  T', 'g5')],
+         [('pick', 'Colour picker  I', 'g8')],
+         [('hand', 'Pan  H / Space', 't2'), ('zoom', 'Zoom  Z', 't2')]]
+
+def tool_col(compact=False):
+    out = []
+    groups = TOOLS if not compact else [[g[0]] if len(g) > 1 and g[0][0] != 'pencil' else g[:1] for g in TOOLS]
+    if compact: groups[2] = [('brush', 'Brush  B', 'g2'), ('eraser', 'Eraser  E', 'g2')]
+    for gi, g in enumerate(groups):
+        for n, l, col in g:
+            on = n == 'brush'
+            tri = '' if not compact or n == 'eraser' else f'<span style="position:absolute;right:3px;bottom:3px;width:0;height:0;border-left:4px solid transparent;border-bottom:4px solid {C["t3"]}"></span>'
+            out.append(f'<button class="ib" aria-label="{l}" title="{l}" style="position:relative;width:32px;height:32px;{"background:%s;" % C["esoft"] if on else ""}">'
+                       + (f'<span style="position:absolute;left:-4px;top:6px;bottom:6px;width:2px;border-radius:2px;background:{C["ember"]}"></span>' if on else '')
+                       + ic(n, C['ember'] if on else C[col], 18) + tri + '</button>')
+        if gi < len(groups) - 1: out.append(f'<span style="width:18px;height:1px;background:{C["line"]};margin:3px 0"></span>')
+    chips = (f'<div style="position:relative;width:32px;height:34px;margin-top:6px">'
+             f'<span style="position:absolute;right:0;bottom:0;width:20px;height:20px;border-radius:4px;background:#e8dccd;box-shadow:0 0 0 2px {C["dock"]}"></span>'
+             f'<span style="position:absolute;left:0;top:0;width:22px;height:22px;border-radius:4px;background:#d9622b;box-shadow:0 0 0 2px {C["dock"]},0 0 0 3px {C["t3"]}"></span></div>')
+    return (f'<div style="width:40px;flex:none;background:{C["dock"]};border-right:1px solid {C["gap"]};display:flex;flex-direction:column;align-items:center;padding:6px 0;gap:2px">'
+            + ''.join(out) + '<span style="flex:1"></span>' + chips + '</div>')
+
+def panel(tabs, body, menu=True, footer=None, flex=None, h=None, float_=False, w=None):
+    # One frame for every panel: tab header (icon + name), panel menu, body, optional footer of actions.
+    t = ''.join(f'<button class="tab{" on" if i == 0 else ""}">{ic(n, C[c] if i == 0 else C["t3"], 13)}{l}</button>' for i, (n, l, c) in enumerate(tabs))
+    hd = (f'<div class="row" style="height:28px;padding:0 2px 0 2px;background:{C["head"]};gap:0;border-bottom:1px solid {C["line"]}">{t}<span style="flex:1"></span>'
+          + (ibtn('more', 'Panel menu', C['t3'], s=24, isz=14) if menu else '') + ibtn('chev', 'Fold', C['t3'], s=24, isz=14) + '</div>')
+    ft = ''
+    if footer:
+        ft = f'<div class="row" style="height:30px;padding:0 4px;border-top:1px solid {C["line"]};gap:2px;flex:none">{footer}</div>'
+    st = f'background:{C["dock"]};display:flex;flex-direction:column;min-height:0;overflow:hidden;'
+    if flex: st += f'flex:{flex};'
+    if h: st += f'height:{h}px;flex:none;'
+    if w: st += f'width:{w}px;'
+    if float_: st += 'border-radius:8px;box-shadow:0 18px 48px rgba(0,0,0,.55),0 0 0 1px #3a2f29;'
+    return f'<section style="{st}">{hd}<div style="flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column">{body}</div>{ft}</section>'
+
+def wheel(sz):
+    ring = 12
+    inner = (sz - 2 * ring) / math.sqrt(2) - 6
+    return (f'<div style="position:relative;width:{sz}px;height:{sz}px;flex:none;border-radius:50%;background:conic-gradient(from 90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)">'
+            f'<div style="position:absolute;inset:{ring}px;border-radius:50%;background:{C["dock"]}"></div>'
+            f'<div style="position:absolute;left:{(sz - inner) / 2:.0f}px;top:{(sz - inner) / 2:.0f}px;width:{inner:.0f}px;height:{inner:.0f}px;border-radius:3px;background:linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,#ff5a00)"></div>'
+            f'<span style="position:absolute;left:{sz / 2 + inner * .28:.0f}px;top:{sz / 2 - inner * .15:.0f}px;width:10px;height:10px;margin:-5px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #000"></span>'
+            f'<span style="position:absolute;left:{sz / 2 + (sz / 2 - ring / 2) * math.cos(-0.42):.0f}px;top:{sz / 2 + (sz / 2 - ring / 2) * math.sin(-0.42):.0f}px;width:12px;height:12px;margin:-6px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #000"></span></div>')
+
+RECENT = ['#d9622b', '#f3c27a', '#2f4a46', '#4f6d78', '#8f7fa0', '#1f3b5c', '#e9a46a', '#24392f', '#c98a52', '#fff1cf', '#121b15', '#6a6f8e']
+
+def colour_panel(sz=150, compact=False):
+    right = (f'<div style="display:flex;flex-direction:column;gap:8px;flex:1;min-width:0">'
+             f'<div class="row" style="gap:6px"><span style="width:30px;height:30px;border-radius:5px;background:#d9622b;box-shadow:0 0 0 2px {C["ember"]}"></span><span style="width:22px;height:22px;border-radius:4px;background:#e8dccd"></span>{ibtn("swap", "Swap colours  X", C["t3"], s=22, isz=13)}</div>'
+             f'<div class="pill" style="justify-content:space-between"><span class="mut">Hex</span><span>D9622B</span></div>'
+             f'<div class="row sm mut" style="gap:4px"><span class="pill" style="height:20px;padding:0 6px;background:{C["sel"]};color:{C["t1"]}">HSV</span><span class="pill" style="height:20px;padding:0 6px">RGB</span><span class="pill" style="height:20px;padding:0 6px">Mix</span></div></div>')
+    top = f'<div class="row" style="padding:10px;gap:12px;align-items:flex-start">{wheel(sz)}{right}</div>'
+    rec = (f'<div style="padding:0 10px 10px"><div class="row sm mut" style="justify-content:space-between;margin-bottom:6px"><span>Recent</span><span>Project palette{ic("chev", C["t3"], 11)}</span></div>'
+           f'<div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px">' + ''.join(f'<span class="sw" style="width:auto;aspect-ratio:1;background:{c}"></span>' for c in RECENT) + '</div></div>')
+    return top + ('' if compact else rec)
+
+LAYERS = [  # (indent, name, thumb css, visible, extra icons, selected, folder)
+    (0, 'Ink sketch', 'linear-gradient(#e9e2d8,#e9e2d8)', True, ['alock'], True, False),
+    (0, 'Character guide', 'linear-gradient(#123,#123)', True, ['lock'], False, False),
+    (0, 'Foreground trees', 'linear-gradient(#121b15,#24392f)', True, [], False, False),
+    (0, 'Hills', None, True, [], False, True),
+    (1, 'Shading', 'linear-gradient(#1c2b22,#2f4a46)', True, ['clip'], False, False),
+    (1, 'Near hills', 'linear-gradient(#2f4a46,#4f6d78)', True, [], False, False),
+    (1, 'Far mountains', 'linear-gradient(#7a6e93,#8f7fa0)', False, [], False, False),
+    (0, 'Sun glow', 'radial-gradient(#fff4dc,#e9a46a 60%,#6a6f8e)', True, [], False, False),
+    (0, 'Sky', 'linear-gradient(#1f3b5c,#e9a46a)', True, ['lock'], False, False),
+]
+
+def layers_panel(rows=9, compact=False):
+    tools = (f'<div class="row" style="padding:6px 8px;gap:6px"><button class="pill" style="flex:1;justify-content:space-between">Normal{ic("chev", C["t3"], 12)}</button>'
+             f'<div class="bar" style="flex:0 0 92px"><b style="width:100%"></b><i style="width:100%"></i><span class="mut">Opacity</span><span>100</span></div></div>'
+             f'<div class="row" style="padding:0 8px 6px;gap:2px"><span class="sm mut" style="margin-right:4px">Lock</span>'
+             + ''.join(ibtn(n, l, C['t2'], on, s=24, isz=14) for n, l, on in [('alock', 'Lock transparent pixels', True), ('brush', 'Lock painting', False), ('move', 'Lock position', False), ('lock', 'Lock all', False)])
+             + f'<span class="sep" style="margin:0 4px"></span>' + ibtn('clip', 'Clip to layer below', C['t2'], s=24, isz=14) + ibtn('ref', 'Reference layer', C['t2'], s=24, isz=14) + '</div>')
+    out = []
+    for ind, name, th, vis, ex, sel, folder in LAYERS[:rows]:
+        bg = f'background:{C["sel"]};box-shadow:inset 2px 0 {C["t2"]};' if sel else ''
+        thumb = (f'<span style="width:30px;height:22px;border-radius:3px;flex:none;background:{th};box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)"></span>' if th
+                 else f'<span style="width:30px;height:22px;display:flex;align-items:center;justify-content:center">{ic("folder", C["g2"], 16)}</span>')
+        exs = ''.join(ic(e, C['t3'], 13) for e in ex)
+        name_st = '' if vis else f'color:{C["t3"]}'
+        out.append(f'<div class="row" style="height:34px;padding:0 8px 0 4px;gap:6px;{bg}">'
+                   + ibtn('eye' if vis else 'eyeoff', 'Show or hide', C['t2'] if vis else C['t3'], s=24, isz=14)
+                   + f'<span style="width:{ind * 14}px;flex:none"></span>' + (ic('chev', C['t3'], 12) if folder else '')
+                   + thumb + f'<span style="flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;{name_st}">{name}</span>{exs}</div>')
+    foot = (''.join(ibtn(n, l, col, s=26, isz=15) for n, l, col in [('plus', 'New layer  Ctrl Shift N', C['ok']), ('folder', 'New folder', C['g2']), ('mask', 'Add mask', C['t2']), ('merge', 'Merge down  Ctrl E', C['t2'])])
+            + '<span style="flex:1"></span>' + ibtn('trash', 'Delete layer', C['danger'], s=26, isz=15))
+    return (tools if not compact else '') + f'<div style="flex:1;overflow:hidden;border-top:1px solid {C["line"]}">{"".join(out)}</div>', foot
+
+BRUSHES = [('Soft pencil', 'pencil'), ('Hard pencil', 'ink2'), ('Ink pen', 'ink'), ('Marker', 'marker'), ('Airbrush', 'soft'),
+           ('Chalk', 'chalk'), ('Oil flat', 'oil'), ('Watercolour', 'water'), ('Pixel 1 px', 'pixel'), ('Blender', 'soft'), ('Gouache', 'oil')]
+
+def brushes_body(n=11, chips=True):
+    ch = ''
+    if chips:
+        ch = (f'<div class="row" style="padding:6px 8px;gap:4px">'
+              + ''.join(f'<span class="pill" style="height:22px;padding:0 7px;{"background:%s;color:%s" % (C["sel"], C["t1"]) if i == 0 else ""}">{t}</span>' for i, t in enumerate(['Sketch', 'Ink', 'Paint', 'Texture', 'Pixel']))
+              + '</div>')
+    rows = ''.join(
+        f'<div class="row" style="height:30px;padding:0 10px;gap:10px;{"background:%s;box-shadow:inset 2px 0 %s" % (C["sel"], C["t2"]) if i == 0 else ""}">'
+        f'<span style="flex:1;overflow:hidden;white-space:nowrap;{"color:%s" % C["t1"] if i == 0 else "color:%s" % C["t2"]}">{nm}</span>{stroke_svg(k, 110, 22)}</div>'
+        for i, (nm, k) in enumerate(BRUSHES[:n]))
+    return ch + f'<div style="border-top:1px solid {C["line"]};flex:1;overflow:hidden">{rows}</div>'
+
+def field(label, val, pct=None):
+    if pct is None:
+        return f'<div class="row" style="height:26px;padding:0 10px"><span class="lbl" style="flex:1">{label}</span><span class="pill" style="min-width:64px;justify-content:flex-end">{val}</span></div>'
+    return f'<div class="row" style="height:26px;padding:0 10px"><span class="lbl" style="width:78px;flex:none">{label}</span><div class="bar"><b style="width:{pct}%"></b><i style="width:{pct}%"></i><span></span><span>{val}</span></div></div>'
+
+def toggle(label, on, icon):
+    knob = f'<span style="width:26px;height:14px;border-radius:7px;background:{C["fill"] if on else C["ctl"]};position:relative;flex:none"><span style="position:absolute;top:2px;{"right" if on else "left"}:2px;width:10px;height:10px;border-radius:5px;background:{"#fff" if on else C["t3"]}"></span></span>'
+    return f'<div class="row" style="height:26px;padding:0 10px">{ic(icon, C["g2"], 14)}<span class="lbl" style="flex:1">{label}</span>{knob}</div>'
+
+def settings_body():
+    seg = (f'<div class="row" style="padding:6px 8px;gap:4px">' + ''.join(f'<span class="pill" style="height:22px;flex:1;justify-content:center;{"background:%s;color:%s" % (C["sel"], C["t1"]) if i == 0 else ""}">{t}</span>' for i, t in enumerate(['Shape', 'Pen', 'Texture', 'Mixing'])) + '</div>')
+    preview = f'<div style="margin:2px 10px 8px;height:46px;border-radius:4px;background:#0a0807;display:flex;align-items:center;justify-content:center">{stroke_svg("pencil", 220, 40)}</div>'
+    rows = (field('Hardness', '45 %', 45) + field('Spacing', '8 %', 8) + field('Angle', '0°', 0) + field('Roundness', '100 %', 100) + field('Scatter', '0 %', 0)
+            + f'<div style="height:1px;background:{C["line"]};margin:6px 10px"></div>'
+            + toggle('Pressure changes size', True, 'pressure') + toggle('Pressure changes opacity', False, 'pressure') + toggle('Tilt changes angle', False, 'pencil'))
+    return seg + preview + rows
+
+def game_preview(w, h):
+    ih = int(h * 0.56)
+    return (f'<div class="row" style="padding:6px 8px;gap:4px"><span class="pill" style="height:22px;background:{C["sel"]};color:{C["t1"]}">1×  640 × 360</span><span class="pill" style="height:22px">Tiled</span><span style="flex:1"></span>{ibtn("fit", "Fit", C["t3"], s=22, isz=13)}</div>'
+            f'<div style="margin:0 8px;flex:1;min-height:0;border-radius:4px;background:#000 url({BLOB}) center/cover;image-rendering:pixelated;position:relative">'
+            f'<span style="position:absolute;left:38%;top:34%;width:24%;height:30%;border:1px solid {C["ember"]};border-radius:2px"></span></div>'
+            f'<div class="row" style="height:28px;padding:0 8px;gap:6px">{ic("game", C["g7"], 13)}<span class="mut">Used in</span><a href="#" style="color:{C["g6"]};text-decoration:underline;text-underline-offset:2px">forest_level.tscn</a><span style="flex:1"></span><span class="mut">ParallaxLayer 3</span></div>')
+
+def canvas_area(img_w, img_h, hud=True, brush_ring=True):
+    ring = f'<span style="position:absolute;left:58%;top:62%;width:34px;height:34px;margin:-17px;border-radius:50%;border:1px solid rgba(255,255,255,.85);box-shadow:0 0 0 1px rgba(0,0,0,.6)"></span>' if brush_ring else ''
+    hudh = ''
+    if hud:
+        hudh = (f'<div class="row" style="position:absolute;left:50%;bottom:14px;transform:translateX(-50%);height:30px;padding:0 4px;gap:2px;border-radius:15px;background:rgba(26,22,20,.92);box-shadow:0 6px 20px rgba(0,0,0,.45),0 0 0 1px #2a221e">'
+                + ibtn('zoom', 'Zoom out  -', C['t2'], s=24, isz=14) + f'<span class="pill" style="height:22px;background:none;color:{C["t1"]}">68 %</span>'
+                + ibtn('fit', 'Fit to window  Ctrl 0', C['t2'], s=24, isz=14) + '<span class="sep"></span>'
+                + ibtn('rotate', 'Rotate view  R + drag', C['t2'], s=24, isz=14) + f'<span class="sm mut" style="padding:0 4px">0°</span>' + ibtn('flip', 'Flip view  F', C['t2'], s=24, isz=14) + '</div>')
+    return (f'<div style="flex:1;min-width:0;position:relative;background:{C["bg"]};display:flex;align-items:center;justify-content:center;overflow:hidden">'
+            f'<div style="position:relative;width:{img_w}px;height:{img_h}px;flex:none;background:url({BLOB}) center/cover;box-shadow:0 10px 40px rgba(0,0,0,.6)">{ring}</div>{hudh}</div>')
+
+def status_bar(w):
+    extra = '' if w < 1200 else f'<span class="sep"></span><span>x 1184  y 702</span><span class="sep"></span><span>Layer: Ink sketch</span>'
+    return (f'<div class="row sm" style="height:24px;padding:0 10px;background:{C["head"]};border-top:1px solid {C["gap"]};color:{C["t3"]};gap:10px">'
+            f'<span>1920 × 1080 px</span><span class="sep"></span><span>RGBA 8-bit · sRGB</span>{extra}<span style="flex:1"></span>'
+            f'{ic("folder", C["g2"], 12)}<span>Forest jam / art / backgrounds</span></div>')
+
+def icon_strip(items, active=None):
+    out = ''.join(f'<button class="ib" aria-label="{l}" title="{l}" style="width:30px;height:30px;{"background:%s;" % C["esoft"] if n == active else ""}">{ic(n, C["ember"] if n == active else C[c], 17)}</button>' for n, l, c in items)
+    return f'<div style="width:36px;flex:none;background:{C["dock"]};border-left:1px solid {C["gap"]};display:flex;flex-direction:column;align-items:center;padding:6px 0;gap:4px">{out}</div>'
+
+def split():
+    return f'<div style="height:3px;flex:none;background:{C["gap"]}"></div>'
+
+# ---------- boards ----------
+def board_wide():
+    W, H = 1920, 1080
+    lp_body = brushes_body(11)
+    left = (f'<div style="width:272px;flex:none;display:flex;flex-direction:column;border-right:1px solid {C["gap"]}">'
+            + panel([('brush', 'Brushes', 'g2'), ('swatch', 'Library', 't3')], lp_body, flex='1 1 0',
+                    footer=ibtn('plus', 'New brush', C['ok'], s=26, isz=15) + ibtn('folder', 'Import brushes', C['g2'], s=26, isz=15) + '<span style="flex:1"></span>' + ibtn('trash', 'Delete brush', C['danger'], s=26, isz=15))
+            + split() + panel([('sliders', 'Brush settings', 'g2')], settings_body(), h=430) + '</div>')
+    lb, lf = layers_panel()
+    right = (f'<div style="width:304px;flex:none;display:flex;flex-direction:column;border-left:1px solid {C["gap"]}">'
+             + panel([('colour', 'Colour', 'g2'), ('swatch', 'Swatches', 't3'), ('sliders', 'Sliders', 't3')], colour_panel(150), h=250)
+             + split() + panel([('folder', 'Layers', 'info'), ('history', 'History', 't3')], lb, footer=lf, flex='1 1 0')
+             + split() + panel([('game', 'Game preview', 'g7'), ('nav', 'Navigator', 't3')], game_preview(304, 230), h=236) + '</div>')
+    strip = icon_strip([('ref', 'References', 'g6'), ('frames', 'Frames', 'g7'), ('history', 'History', 't2'), ('swatch', 'Swatch library', 'g2'), ('grid', 'Grid and guides', 't2')])
+    body = (f'<div class="k" style="width:{W}px;height:{H}px;display:flex;flex-direction:column;background:{C["bg"]};overflow:hidden">'
+            + shell_bar(W) + module_bar(W) + opt_bar(2)
+            + f'<div style="flex:1;min-height:0;display:flex">{tool_col(compact=True)}{left}{canvas_area(1088, 612)}{right}{strip}</div>'
+            + status_bar(W) + '</div>')
+    return 'Paint workspace, wide', W, H, body
+
+def board_laptop():
+    W, H = 1366, 768
+    lb, lf = layers_panel(rows=9)
+    right = (f'<div style="width:276px;flex:none;display:flex;flex-direction:column;border-left:1px solid {C["gap"]}">'
+             + panel([('colour', 'Colour', 'g2'), ('brush', 'Brushes', 't3'), ('sliders', 'Brush', 't3')], colour_panel(118, compact=False), h=222)
+             + split() + panel([('folder', 'Layers', 'info'), ('history', 'History', 't3')], lb, footer=lf, flex='1 1 0') + '</div>')
+    strip = icon_strip([('game', 'Game preview', 'g7'), ('nav', 'Navigator', 't2'), ('ref', 'References', 'g6'), ('frames', 'Frames', 'g7'), ('swatch', 'Swatch library', 'g2')])
+    body = (f'<div class="k" style="width:{W}px;height:{H}px;display:flex;flex-direction:column;background:{C["bg"]};overflow:hidden">'
+            + shell_bar(W) + module_bar(W) + opt_bar(1)
+            + f'<div style="flex:1;min-height:0;display:flex">{tool_col(compact=True)}{canvas_area(880, 495)}{right}{strip}</div>'
+            + status_bar(W) + '</div>')
+    return 'Paint workspace, laptop', W, H, body
+
+def board_narrow():
+    W, H = 1024, 700
+    lb, lf = layers_panel(rows=8, compact=False)
+    fly = (f'<div style="position:absolute;right:44px;top:8px;width:288px;height:470px;display:flex">'
+           + panel([('folder', 'Layers', 'info'), ('history', 'History', 't3')], lb, footer=lf, flex='1', float_=True)
+           + f'<button class="ib" aria-label="Dock this panel" title="Dock this panel" style="position:absolute;right:58px;top:2px;width:24px;height:24px">{ic("pin", C["t3"], 13)}</button></div>')
+    strip = icon_strip([('colour', 'Colour', 'g2'), ('brush', 'Brushes', 'g2'), ('sliders', 'Brush settings', 'g2'), ('folder', 'Layers', 'info'), ('game', 'Game preview', 'g7'), ('history', 'History', 't2'), ('ref', 'References', 'g6')], active='folder')
+    body = (f'<div class="k" style="width:{W}px;height:{H}px;display:flex;flex-direction:column;background:{C["bg"]};overflow:hidden">'
+            + shell_bar(W) + module_bar(W) + opt_bar(0)
+            + f'<div style="flex:1;min-height:0;display:flex;position:relative">{tool_col(compact=True)}{canvas_area(800, 450)}{strip}{fly}</div>'
+            + status_bar(W) + '</div>')
+    return 'Paint workspace, narrow', W, H, body
+
+def note(x, y, txt, w=210):
+    return (f'<div style="position:absolute;left:{x}px;top:{y}px;width:{w}px;font:12px/1.45 Inter,sans-serif;color:{C["t2"]}">'
+            f'<span style="display:inline-flex;width:18px;height:18px;border-radius:9px;background:{C["ember"]};color:#1a0d08;font-weight:700;align-items:center;justify-content:center;font-size:11px;margin-right:6px">{txt[0]}</span>{txt[1]}</div>')
+
+def board_system():
+    W, H = 1600, 1060
+    lb, lf = layers_panel(rows=6)
+    anat = panel([('folder', 'Layers', 'info'), ('history', 'History', 't3')], lb, footer=lf, w=300, h=420)
+    marks = [(332, 0, ('1', 'Header 28 px: tabs with icon and name. The active tab is bright with an ember underline. A panel menu and a fold button sit at the right, the same on every panel.')),
+             (332, 112, ('2', 'Panel toolbar rows: 22 px controls (dropdown, bar slider, icon toggles) on an 8 px grid.')),
+             (332, 200, ('3', 'Body rows 30 to 34 px. Selected row: warm fill plus a 2 px ember edge. Names left, badges right.')),
+             (332, 372, ('4', 'Footer 30 px: create actions in their colour on the left, Delete in red at the far right.'))]
+    states = []
+    for label, inner in [('Docked', panel([('colour', 'Colour', 'g2')], colour_panel(96, True), w=230, h=150)),
+                         ('Floating', panel([('colour', 'Colour', 'g2')], colour_panel(96, True), w=230, h=150, float_=True)),
+                         ('Folded', f'<div style="width:230px">{panel([("dot", "Colour", "ember")], "", w=230, h=28)}</div>'),
+                         ('Icon in the strip', f'<div class="row" style="gap:10px">{icon_strip([("dot", "Colour", "ember"), ("folder", "Layers", "info"), ("game", "Game preview", "g7")], active="dot")}<span class="mut" style="width:150px">Click opens the panel as a floating card. The pin docks it.</span></div>')]:
+        states.append(f'<div style="display:flex;flex-direction:column;gap:8px"><b style="font-weight:600;color:{C["t2"]}">{label}</b>{inner}</div>')
+    tok = [('Header', 28), ('Row', 30), ('Control', 22), ('Icon', 16), ('Tool button', 32), ('Hit area, pen', 28)]
+    toks = ''.join(f'<div class="row" style="height:24px;gap:10px"><span class="lbl" style="width:110px">{n}</span><span style="height:10px;width:{v * 4}px;border-radius:2px;background:{C["ember"] if n == "Row" else "#4a3a31"}"></span><span class="mut">{v} px</span></div>' for n, v in tok)
+    old = [('#6a3425', 'Button today'), ('#a8714f', 'Border today'), ('#160f0d', 'Panel today')]
+    new = [('#241e1b', 'Control'), ('#2a221e', 'Separator'), ('#1a1614', 'Panel'), ('#151110', 'Header'), ('#0d0a09', 'Canvas back'), ('#33241c', 'Selected'), ('#ff7a2e', 'Ember: current'), ('#d44a00', 'Export only')]
+    def chips(lst):
+        return ''.join(f'<div style="display:flex;flex-direction:column;gap:4px;width:64px"><span style="height:34px;border-radius:5px;background:{c};box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)"></span><span class="sm lbl">{n}</span><span class="sm mut">{c}</span></div>' for c, n in lst)
+    groups = ''.join(f'<span class="row" style="gap:5px">{ic(n, C[c], 16)}<span class="sm lbl">{l}</span></span>' for n, l, c in [('move', 'Move', 'g7'), ('lasso', 'Select', 'g6'), ('brush', 'Paint', 'g2'), ('fill', 'Fill', 'g4'), ('text', 'Shape, text', 'g5'), ('pick', 'Pick', 'g8')])
+    typ = (f'<div style="display:flex;flex-direction:column;gap:6px"><span style="font-size:12px;font-weight:600">Panel tab, 12 semibold</span><span>Body, rows and values, 12</span><span class="sm mut">Units, hints, keys, 11</span>'
+           f'<span style="font:600 13px \'Chakra Petch\',sans-serif">Kiln, Chakra Petch: only the app mark</span></div>')
+    h2 = lambda t: f'<h2 style="margin:0 0 12px;font-size:15px;font-weight:600">{t}</h2>'
+    body = (f'<div class="k" style="width:{W}px;height:{H}px;background:{C["back"]};position:relative;padding:40px;box-sizing:border-box">'
+            f'<h1 style="margin:0 0 6px;font-size:28px;font-weight:600">One panel frame, used by every panel</h1>'
+            f'<p class="mut" style="margin:0 0 28px;font-size:13px">Panels are data (name, icon, size limits, body). The dock host draws the frame, so no panel builds its own header, sizes or menu.</p>'
+            f'<div style="position:relative;height:500px;width:620px">{anat}' + ''.join(note(*m) for m in marks) + '</div>'
+            f'<div style="position:absolute;left:720px;top:118px;width:840px;display:flex;flex-direction:column;gap:34px">'
+            f'<div>{h2("Four states, one frame")}<div class="row" style="gap:22px;align-items:flex-start;flex-wrap:wrap">{"".join(states)}</div></div>'
+            f'<div class="row" style="gap:48px;align-items:flex-start"><div>{h2("Sizes (tokens, never numbers in code)")}{toks}</div><div>{h2("Type")}{typ}</div></div>'
+            f'<div>{h2("Quiet chrome: same warm coal, less colour")}<div class="row" style="gap:10px;align-items:flex-start;flex-wrap:wrap">{chips(old)}<span style="width:16px;align-self:center">{ic("chevr", C["t3"], 18)}</span>{chips(new)}</div></div>'
+            f'<div>{h2("Colour means something")}<div class="row" style="gap:18px;flex-wrap:wrap">{groups}</div><p class="mut" style="margin:10px 0 0;max-width:720px">Tool icons keep their group colour. Ember marks only what is current (tool, tab, row, value) and the one Export button. The artwork is the most colourful thing on screen.</p></div>'
+            f'</div>'
+            f'<div style="position:absolute;left:40px;bottom:40px;width:620px">{h2("How it resizes")}'
+            f'<div style="display:flex;flex-direction:column;gap:6px">'
+            + ''.join(f'<div class="row" style="gap:10px"><span class="pill" style="width:96px;justify-content:center">{a}</span><span class="lbl">{b}</span></div>' for a, b in
+                      [('1600 px +', 'Two docks: brushes left, colour, layers and game preview right'),
+                       ('1200 to 1600', 'One right dock with tabs; the rest goes to the icon strip'),
+                       ('under 1200', 'Icon strip only; panels open as floating cards, tool groups fold'),
+                       ('Tab', 'Hides every panel; the canvas and the tool bar stay')])
+            + '</div></div></div>')
+    return 'Panel system', W, H, body
+
+BOARDS = [('Main.dc.html', board_wide), ('Laptop.dc.html', board_laptop), ('Narrow.dc.html', board_narrow), ('System.dc.html', board_system)]
+
+if __name__ == '__main__':
+    os.makedirs(OUT, exist_ok=True); os.makedirs(LOCAL, exist_ok=True)
+    layout = {}; x = 0; y = 0
+    pos = {'Main.dc.html': (0, 0), 'Laptop.dc.html': (2000, 0), 'Narrow.dc.html': (2000, 900), 'System.dc.html': (0, 1220)}
+    for fn, f in BOARDS:
+        title, w, h, body = f()
+        open(f'{OUT}/{fn}', 'w').write(page(title, w, h, body))
+        open(f'{LOCAL}/{fn.replace(".dc.html", ".html")}', 'w').write(page(title, w, h, body, local=True))
+        layout[fn] = {"x": pos[fn][0], "y": pos[fn][1], "w": w, "h": h, "title": title}
+        print(fn, len(body))
+    json.dump(layout, open('/home/user/pm/layout.json', 'w'))
