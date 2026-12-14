@@ -498,7 +498,7 @@ impl DialogueTab {
     pub(super) fn canvas(&mut self, ui: &mut egui::Ui, images: &mut Images) {
         let (resp, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
         let rect = resp.rect;
-        painter.rect_filled(rect, 0.0, crate::theme::FIELD);
+        crate::wallpaper::solid(ui, rect, crate::wallpaper::Solid::Canvas);
         self.cv.size = rect.size();
         #[cfg(test)]
         ui.data_mut(|d| d.insert_temp(egui::Id::unique("story_canvas_for_tests"), rect));
