@@ -496,7 +496,19 @@ pub const ALL_TABS: &[&str] = &[
 pub fn is_panel(id: &str) -> bool {
     matches!(base_id(id), "customize" | "projects" | "team")
 }
+// Modules kept in the code but hidden from users until they are reworked or merged into a visible one.
+// The one list: take an id out of it to show the module again.
+pub const HIDDEN: &[&str] = &[
+    "texture", "audio", "assets", "scribe", "present", "cut", "pixel", "mind", "particles", "tiles", "photo", "vector", "playtest", "jams", "code",
+    "ui", "translate", "scenes", "database", "foley",
+];
+pub fn hidden(id: &str) -> bool {
+    HIDDEN.contains(&base_id(id))
+}
 pub fn built(id: &str) -> bool {
+    if hidden(id) {
+        return false;
+    }
     match base_id(id) {
         "engine" => cfg!(feature = "m-engine"),
         "foley" | "pose" | "rooms" => true,
