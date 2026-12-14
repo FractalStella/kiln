@@ -127,6 +127,15 @@ pub struct Projects {
     reading: Option<(Option<(PathBuf, Page)>, mpsc::Receiver<(Vec<Row>, Vec<(String, bool)>)>)>,
 }
 
+const PROJECTS_TAB: &[crate::ui::dock::PanelTab<'static>] =
+    &[crate::ui::dock::PanelTab { glyph: "layers", name: "Projects", colour: theme::GROUP_2 }];
+const OUTPUT_TAB: &[crate::ui::dock::PanelTab<'static>] =
+    &[crate::ui::dock::PanelTab { glyph: "text", name: "Output", colour: theme::GROUP_5 }];
+
+fn spec(id: &'static str, tabs: &'static [crate::ui::dock::PanelTab<'static>]) -> crate::ui::dock::PanelSpec<'static> {
+    crate::ui::dock::PanelSpec { id, tabs, active: 0, menu: false, fold: false, control_rows: 0, footer: false }
+}
+
 fn default_root() -> PathBuf {
     std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
@@ -674,15 +683,15 @@ impl Tab for Projects {
             self.shown = None;
         }
         if only.is_none() {
-            egui::Panel::left("projects_list").default_size(330.0).size_range(260.0..=480.0).frame(theme::card()).show(ui, |ui| {
-                theme::fixed_panel(ui, |ui| {
-                    theme::section(
-                        ui,
-                        &if f == Filter::Cloud {
+            egui::Panel::left("projects_list").default_size(330.0).size_range(260.0..=480.0).frame(theme::flush_dock()).show(ui, |ui| {
+                crate::ui::dock::show(ui, &spec("projects_list", PROJECTS_TAB), Default::default(), |ui| {
+                    ui.label(
+                        egui::RichText::new(if f == Filter::Cloud {
                             format!("{} not cloned", self.cloud_matches().len())
                         } else {
                             format!("{} projects", shown.len())
-                        },
+                        })
+                        .color(theme::TEXT_MUTED),
                     );
                     if self.rx.is_some() {
                         ui.label(egui::RichText::new("Scanning…").color(theme::TEXT_MUTED));
@@ -741,10 +750,10 @@ impl Tab for Projects {
         }
         if !self.log.is_empty() {
             let mut close = false;
-            egui::Panel::bottom("projects_log").default_size(120.0).size_range(60.0..=300.0).frame(theme::card()).show(ui, |ui| {
-                theme::fixed_panel(ui, |ui| {
+            egui::Panel::bottom("projects_log").default_size(120.0).size_range(60.0..=300.0).frame(theme::flush_dock()).show(ui, |ui| {
+                crate::ui::dock::show(ui, &spec("projects_log", OUTPUT_TAB), Default::default(), |ui| {
                     ui.horizontal(|ui| {
-                        theme::section(ui, if self.job.is_some() { "Working…" } else { "Output" });
+                        ui.label(egui::RichText::new(if self.job.is_some() { "Working…" } else { "Finished" }).color(theme::TEXT_MUTED));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if self.job.is_none() && theme::quiet_button(ui, "Close", "Hide this panel").clicked() {
                                 close = true;
