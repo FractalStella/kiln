@@ -480,8 +480,8 @@ pub fn draw_on(painter: &egui::Painter, ctx: &egui::Context, rect: Rect, key: &s
 
 pub fn apply_look(ctx: &egui::Context) {
     let c = config();
-    if (ctx.zoom_factor() - c.zoom).abs() > 0.001 {
-        ctx.set_zoom_factor(c.zoom.clamp(0.7, 1.8));
+    if (ctx.zoom_factor() - crate::theme::clamp_scale(c.zoom)).abs() > 0.001 {
+        ctx.set_zoom_factor(crate::theme::clamp_scale(c.zoom));
     }
     crate::theme::set_heat(c.heat);
     crate::theme::set_ligatures(ctx, c.ligatures);
