@@ -1,6 +1,7 @@
 // Home: the screen Kiln opens on. This file draws the screen and returns what the user asked for as `Act`s;
 // the shell applies them. Pure wall logic is in wall.rs, drawing helpers in paint.rs.
 mod add;
+mod fit;
 /// Home's search box: wall undo keys work while it has focus and is empty (it always has focus on Home).
 pub(crate) fn find_id() -> egui::Id {
     egui::Id::unique("home_find")
@@ -14,6 +15,7 @@ mod wall;
 
 use crate::{hearth, suite, theme};
 use eframe::egui::{self, Color32, Painter, Rect, Stroke, epaint::Shadow, pos2, vec2};
+use fit::*;
 use menu::*;
 use paint::*;
 use std::{
@@ -311,7 +313,7 @@ impl Home {
                     heading(ui, &q, aw, "Pinned", "drag a module here");
                     let per: usize = if aw >= 600.0 { PIN_MAX } else { 3 };
                     let slots = (pins.len() + 1).min(PIN_MAX);
-                    let ph = 66.0f32;
+                    let ph = PIN_H;
                     let pw = (aw - (per as f32 - 1.0) * gap) / per as f32;
                     let rows = slots.div_ceil(per);
                     let (zone, _) = ui.allocate_exact_size(vec2(aw, rows as f32 * ph + (rows as f32 - 1.0) * gap), egui::Sense::hover());
@@ -348,7 +350,7 @@ impl Home {
                     recent.iter().filter(|x| wall.iter().any(|w| w.id == x.2.id)).collect();
                 if !on_recent.is_empty() {
                     heading(ui, &q, aw, "Recent files", "");
-                    let card_h = 46.0f32;
+                    let card_h = RECENT_H;
                     let cw = (aw - (rcols as f32 - 1.0) * gap) / rcols as f32;
                     let (zone, _) = ui.allocate_exact_size(vec2(aw, card_h), egui::Sense::hover());
                     let shown: Vec<_> =
@@ -376,7 +378,10 @@ impl Home {
                             ),
                             egui::StrokeKind::Inside,
                         );
-                        let th = Rect::from_min_size(r.left_top() + vec2(6.0, 6.0), vec2(40.0f32.min(cw * 0.3), card_h - 12.0));
+                        let th = Rect::from_min_size(
+                            r.left_top() + vec2(THUMB_INSET, THUMB_INSET),
+                            vec2(THUMB_W.min(cw * 0.3), card_h - 2.0 * THUMB_INSET),
+                        );
                         match self.preview(&ctx, file) {
                             Some(tex) => {
                                 let sz = tex.size_vec2();
@@ -471,15 +476,10 @@ impl Home {
                     let used_groups: Vec<&str> =
                         ordered_groups(&self.group_order).into_iter().filter(|g| wall.iter().any(|m| shelf(m) == *g)).collect();
                     let (first_group, last_group) = (used_groups.first().copied(), used_groups.last().copied());
-                    let (rh, head_h, between) = (30.0f32, 24.0f32, 8.0f32);
-                    let tall = cols
-                        .iter()
-                        .map(|c| {
-                            c.iter()
-                                .map(|g| head_h + wall.iter().filter(|m| shelf(m) == *g).count() as f32 * (rh + 2.0) + between)
-                                .sum::<f32>()
-                        })
-                        .fold(0.0, f32::max);
+                    let (rh, head_h, between) = (SHELF_ROW_H, SHELF_HEAD_H, SHELF_BETWEEN);
+                    let counts: Vec<Vec<usize>> =
+                        cols.iter().map(|c| c.iter().map(|g| wall.iter().filter(|m| shelf(m) == *g).count()).collect()).collect();
+                    let tall = wall_height(&counts);
                     let (zone, _) = ui.allocate_exact_size(vec2(aw, tall), egui::Sense::hover());
                     for (ci, col) in cols.iter().enumerate() {
                         let x = zone.left() + ci as f32 * (cw + 12.0);
@@ -522,7 +522,7 @@ impl Home {
                             y += head_h;
                             for m in wall.iter().copied().filter(|m| shelf(m) == *g) {
                                 let r = Rect::from_min_size(pos2(x, y), vec2(cw, rh));
-                                y += rh + 2.0;
+                                y += SHELF_ROW_STEP;
                                 let resp = ui.interact(r, ui.scope_id().with(("brick", m.id)), egui::Sense::click_and_drag());
                                 if std::mem::take(&mut into_wall) {
                                     resp.request_focus();
