@@ -157,7 +157,7 @@ pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl
     let widths: Vec<f32> =
         spec.tabs.iter().map(|t| ui.painter().layout_no_wrap(t.name.to_string(), tab_font(true), theme::TEXT).size().x).collect();
     let rects = layout(frame, spec, &widths, is_folded);
-    ui.painter().rect_filled(rects.header, 0.0, theme::PANEL_HEADER);
+    ui.painter().rect_filled(rects.header, 0.0, theme::chrome(theme::PANEL_HEADER));
     let mut picked = None;
     let mut drag = None;
     for (i, (tab, r)) in spec.tabs.iter().zip(&rects.tabs).enumerate() {

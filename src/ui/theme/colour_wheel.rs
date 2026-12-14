@@ -122,6 +122,7 @@ enum Part {
 /// Draws the wheel in a square of side `size` and lets the user drag on it. Returns true when `hsv` changed.
 pub fn wheel(ui: &mut egui::Ui, hsv: &mut Hsv, shape: Shape, size: f32) -> bool {
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::click_and_drag());
+    crate::wallpaper::solid(ui, rect, crate::wallpaper::Solid::Colour);
     let lay = Layout::new(rect.center(), size);
     let id = resp.id.with("part");
     let mut changed = false;

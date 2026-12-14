@@ -241,6 +241,7 @@ pub fn thumb_row(ui: &mut egui::Ui, tex: Option<egui::TextureId>, label: &str, s
         ui.painter().rect_filled(rect, 3.0, vis.widgets.hovered.weak_bg_fill);
     }
     let img = egui::Rect::from_min_size(rect.min + vec2(2.0, 2.0), vec2(40.0, 40.0));
+    crate::wallpaper::solid(ui, img, crate::wallpaper::Solid::Thumbnail);
     if let Some(t) = tex {
         ui.painter().image(t, img, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), crate::theme::NO_TINT);
     } else {

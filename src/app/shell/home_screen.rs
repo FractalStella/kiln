@@ -51,7 +51,7 @@ impl Shell {
         self.home.thumbs =
             self.data_dir.as_ref().map(|d| d.join("thumbs")).or_else(|| crate::dev_env("KILN_SHOT_THUMBS").ok().map(PathBuf::from));
         let mut acts = vec![];
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::BACKGROUND)).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::back_fill())).show(ui, |ui| {
             self.home.examples = self.example_ids();
             acts = self.home.ui(ui, &wall, &recent);
         });

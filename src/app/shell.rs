@@ -639,12 +639,13 @@ impl eframe::App for Shell {
             let module = self.module.map_or("home", |m| m.id);
             let holes = crate::wallpaper::take_holes();
             let dims = crate::wallpaper::take_dims();
-            crate::wallpaper::draw_builtin_overlay(ctx, group, module, &key, &holes, &dims);
+            crate::wallpaper::paint_base(ctx);
+            let behind = ctx.layer_painter(egui::LayerId::background());
+            let picture = crate::wallpaper::draw_builtin_behind(&behind, ctx, group, module, &key, &holes, &dims);
             let cfg = crate::wallpaper::config();
             crate::backdrop::choose(&crate::wallpaper::pattern_for(&cfg, module), cfg.pattern_strength);
-            if let Some(area) = self.content_rect {
-                crate::wallpaper::draw_pattern_overlay(ctx, module, area, &holes);
-            }
+            let pattern = self.content_rect.is_some_and(|area| crate::wallpaper::draw_pattern_behind(&behind, ctx, module, area, &holes));
+            theme::set_see_through(ctx, picture || pattern);
         }
         self.manage_focus(ctx);
         self.prefs.ui_scale = ctx.zoom_factor();
@@ -814,7 +815,7 @@ impl eframe::App for Shell {
         let mut cx = cx!(self, dt);
         let crashed = self.crashed.as_ref().filter(|c| c.0 == cur).map(|c| c.1.clone());
         let (mut crash_now, mut card) = (false, 0u8);
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::BACKGROUND)).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::back_fill())).show(ui, |ui| {
             self.content_rect = Some(ui.max_rect());
             match &crashed {
                 _ if away => card = popped_card(ui, _module.title),
