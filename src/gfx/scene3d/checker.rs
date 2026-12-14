@@ -307,54 +307,68 @@ impl BuildTab {
         self.lv.check.leak = leak;
         self.lv.check.ran = true;
     }
-    pub(super) fn checker_window(&mut self, ctx: &egui::Context, scene: &mut BuildScene, cx: &mut TabCtx) {
-        if !self.lv.check.open {
-            return;
-        }
-        let mut open = true;
+    pub(super) fn checker_dock(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
+        use crate::theme::{self, size, text};
+        use crate::ui::dock::{self, PanelSpec, PanelTab, Parts};
+        const TABS: &[PanelTab<'static>] = &[PanelTab { glyph: "check", name: "Checker F7", colour: theme::GROUP_4 }];
+        let spec = PanelSpec { id: "build_check", tabs: TABS, active: 0, menu: false, fold: true, control_rows: 1, footer: false };
         let mut go: Option<Problem> = None;
         let mut rerun = false;
-        egui::Window::new("Problems").open(&mut open).default_size([420.0, 320.0]).resizable(true).show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                if crate::theme::btn(ui, "Check again").clicked() {
-                    rerun = true;
-                }
-                if crate::forge_ui::toggle(
-                    ui,
-                    &mut self.lv.check.outdoor,
-                    "Outdoor level",
-                    "Open to the sky on purpose: skip the leak check",
-                ) {
-                    rerun = true;
-                }
-                let (e, wn) = (
-                    self.lv.check.items.iter().filter(|p| p.level == 2).count(),
-                    self.lv.check.items.iter().filter(|p| p.level == 1).count(),
-                );
-                ui.label(format!("{e} errors, {wn} warnings"));
-            });
-            ui.separator();
-            if self.lv.check.items.is_empty() {
-                ui.label(egui::RichText::new("No problems found.").color(crate::theme::TEXT_SECONDARY));
+        let (e, wn) =
+            (self.lv.check.items.iter().filter(|p| p.level == 2).count(), self.lv.check.items.iter().filter(|p| p.level == 1).count());
+        let names: Vec<Option<String>> =
+            self.lv.check.items.iter().map(|p| p.obj.and_then(|id| scene.obj(id)).map(|o| o.name.clone())).collect();
+        let mut outdoor = self.lv.check.outdoor;
+        let mut controls = |ui: &mut egui::Ui| {
+            if theme::btn_icon(ui, "redo", theme::GROUP_4, "Check again").clicked() {
+                rerun = true;
             }
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                for pr in &self.lv.check.items {
-                    ui.horizontal_wrapped(|ui| {
-                        let c = match pr.level {
-                            2 => crate::theme::DANGER,
-                            1 => crate::theme::WARNING,
-                            _ => crate::theme::TEXT_MUTED,
+            if crate::forge_ui::toggle(ui, &mut outdoor, "Outdoor level", "Open to the sky on purpose: skip the leak check") {
+                rerun = true;
+            }
+            ui.label(egui::RichText::new(format!("{e} errors, {wn} warnings")).size(text::SMALL).color(theme::TEXT_MUTED));
+        };
+        let items = &self.lv.check.items;
+        let parts = Parts { controls: Some(&mut controls), ..Parts::default() };
+        dock::show(ui, &spec, parts, |ui| {
+            egui::ScrollArea::vertical().id_salt("build_check_scroll").auto_shrink([false, false]).show(ui, |ui| {
+                super::docks::inset(ui, |ui| {
+                    if items.is_empty() {
+                        ui.horizontal(|ui| {
+                            let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON), egui::Sense::hover());
+                            theme::glyph(ui.painter(), "check", r.center(), theme::SUCCESS);
+                            ui.label(egui::RichText::new("No problems found").color(theme::TEXT_SECONDARY));
+                        });
+                    }
+                    for (pr, name) in items.iter().zip(&names) {
+                        let colour = match pr.level {
+                            2 => theme::DANGER,
+                            1 => theme::WARNING,
+                            _ => theme::TEXT_MUTED,
                         };
-                        let (r, _) = ui.allocate_exact_size(vec2(10.0, 14.0), egui::Sense::hover());
-                        ui.painter().circle_filled(r.center(), 4.0, c);
-                        let l = ui.add(egui::Label::new(&pr.msg).sense(egui::Sense::click()));
-                        if (pr.obj.is_some() || pr.at.is_some()) && l.on_hover_text("Click to select it and look at it").clicked() {
-                            go = Some(pr.clone());
-                        }
-                    });
-                }
+                        ui.horizontal(|ui| {
+                            ui.set_min_height(size::ROW);
+                            let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON), egui::Sense::hover());
+                            theme::glyph(ui.painter(), "warning", r.center(), colour);
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if let Some(n) = name {
+                                    ui.label(egui::RichText::new(n).size(text::SMALL).color(theme::TEXT_MUTED));
+                                }
+                                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                                    let l = ui.add(egui::Label::new(&pr.msg).truncate().sense(egui::Sense::click()));
+                                    if (pr.obj.is_some() || pr.at.is_some())
+                                        && l.on_hover_text("Click to select it and look at it").clicked()
+                                    {
+                                        go = Some(pr.clone());
+                                    }
+                                });
+                            });
+                        });
+                    }
+                });
             });
         });
+        self.lv.check.outdoor = outdoor;
         if rerun {
             self.run_checks(scene, cx.shared);
         }
@@ -369,10 +383,6 @@ impl BuildTab {
             } else if pr.obj.is_some() {
                 self.focus(scene);
             }
-        }
-        if !open {
-            self.lv.check.open = false;
-            self.lv.check.leak.clear();
         }
     }
 }

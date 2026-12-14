@@ -270,6 +270,45 @@ impl BuildTab {
                 {
                     this.view.game = !this.view.game;
                 }
+                if this.kind == Kind::Level {
+                    ui.menu_button("World", |ui| {
+                        for (name, env) in crate::gfx::scene3d::world::presets() {
+                            if ui
+                                .button(name)
+                                .on_hover_text("Start from this sky, fog and light. Everything stays editable in Env")
+                                .clicked()
+                            {
+                                scene.env = env;
+                                scene.touch_xf();
+                                this.commit(scene, "environment");
+                                ui.close();
+                            }
+                        }
+                    });
+                    ui.menu_button("Camera", |ui| {
+                        for v in [ViewName::Persp, ViewName::Top, ViewName::Front, ViewName::Right] {
+                            if ui.add(egui::Button::selectable(this.cam.view == v, v.label())).clicked() {
+                                this.cam.set_view(v);
+                                ui.close();
+                            }
+                        }
+                        let cams: Vec<(ObjId, String)> =
+                            scene.objects.iter().filter(|o| o.kind == ObjKind::Camera).map(|o| (o.id, o.name.clone())).collect();
+                        if !cams.is_empty() {
+                            ui.separator();
+                        }
+                        for (id, name) in cams {
+                            if ui.button(format!("Look through {name}")).clicked() {
+                                if let Some(o) = scene.obj(id) {
+                                    let fov = o.cam.as_ref().map_or(50.0, |c| c.fov);
+                                    let w = scene.world_of(id);
+                                    this.cam.look_through(w, fov);
+                                }
+                                ui.close();
+                            }
+                        }
+                    });
+                }
                 ui.menu_button("Select", |ui| {
                     this.select_menu(ui, scene);
                     if edit && this.kind == Kind::Model {
@@ -3091,7 +3130,6 @@ impl Tab for BuildTab {
         }
         let ctx = ui.ctx().clone();
         self.handle_keys(&ctx, scene, cx);
-        self.checker_window(&ui.ctx().clone(), scene, cx);
         self.poll_entity_files(scene);
         if let Some(p) = crate::ui::files::take("godot_exe") {
             super::play::remember_godot(&p);
