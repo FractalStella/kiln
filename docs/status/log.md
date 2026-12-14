@@ -17,3 +17,4 @@
 2026-12-18 Paint: Smudge, Blur, Spray, Dither, Clone stamp and Healing brush are pinned brushes instead of column tools, pinned once with their old keys; old saved tools load as Brush (card 225).
 2026-12-18 Paint: drag tools in the column to reorder them, Shift+drag moves a whole group; the order is kept app-wide in its own file (card 226).
 2026-12-18 Paint: Quick access dock: named sets of tools, brushes, colours and actions; drag brush tiles and tool buttons in, + adds the tool, brush or colour in use or any action, right-click a tool or pinned brush to add it (card 227).
+2026-12-18 Forge inspector: keep the layout still while a value is edited, rebuilt on release for PR 129 (the Paint redesign work is left out; it is already on release through later Paint PRs).
