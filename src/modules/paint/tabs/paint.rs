@@ -20,6 +20,7 @@ mod adjust;
 mod adjust_ui;
 mod anim;
 mod board;
+mod brush_library;
 mod brush_panel;
 mod brush_popup;
 mod brush_props;
@@ -386,6 +387,10 @@ pub struct Paint {
     /// The Brushes panel: the user's saved brushes, sample strokes by brush setting, the name being typed, and the
     /// last save error.
     brushes_mine: brush_panel::Mine,
+    /// Favourites and the dragged order of the brushes, Kiln-wide (QA-0191).
+    brush_shelf: crate::gfx::brush::library::Shelf,
+    /// The brush library window, while open.
+    brush_lib: Option<brush_library::View>,
     brush_previews: HashMap<String, egui::TextureHandle>,
     brush_name: String,
     brush_error: Option<String>,
@@ -701,6 +706,8 @@ impl Paint {
             layer_marks_doc: None,
             layer_drag: None,
             brushes_mine: brush_panel::load_mine(),
+            brush_shelf: crate::gfx::brush::library::Shelf::load(),
+            brush_lib: None,
             brush_previews: HashMap::new(),
             brush_name: String::new(),
             brush_error: None,
@@ -1863,6 +1870,7 @@ impl Tab for Paint {
         }
         self.sel_bar(&ctx, &mut doc);
         self.brush_popup(&ctx);
+        self.brush_library(&ctx);
         self.dialogs(&ctx, cx, &mut doc);
         if let Some(d) = doc.as_mut() {
             // Layer changes become one undo step each, a slider drag when the pointer is let go.

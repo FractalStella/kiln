@@ -1,0 +1,53 @@
+use super::*;
+
+fn brush(uuid: &str, name: &str) -> Brush {
+    Brush { uuid: uuid.into(), name: name.into(), group: "Ink".into(), note: "Crisp lines".into(), ..Brush::default() }
+}
+
+fn ids(v: &[&Brush]) -> Vec<String> {
+    v.iter().map(|b| b.uuid.clone()).collect()
+}
+
+#[test]
+fn a_star_adds_and_takes_away_a_favourite() {
+    let mut s = Shelf::default();
+    s.toggle_favourite("a");
+    assert!(s.is_favourite("a"));
+    s.toggle_favourite("a");
+    assert!(!s.is_favourite("a"));
+}
+
+#[test]
+fn dragged_brushes_come_first_in_their_order_and_the_rest_keep_theirs() {
+    let (a, b, c, d) = (brush("a", "A"), brush("b", "B"), brush("c", "C"), brush("d", "D"));
+    let s = Shelf { order: vec!["c".into(), "a".into()], ..Shelf::default() };
+    assert_eq!(ids(&s.arrange(vec![&a, &b, &c, &d])), ["c", "a", "b", "d"]);
+}
+
+#[test]
+fn moving_a_tile_keeps_the_new_order_and_other_lists_untouched() {
+    let mut s = Shelf { order: vec!["x".into(), "a".into(), "y".into()], ..Shelf::default() };
+    let shown: Vec<String> = ["a", "b", "c"].map(String::from).to_vec();
+    s.move_to(&shown, 2, 0);
+    assert_eq!(s.order, ["x", "c", "a", "b", "y"]);
+    let (a, b, c) = (brush("a", "A"), brush("b", "B"), brush("c", "C"));
+    assert_eq!(ids(&s.arrange(vec![&a, &b, &c])), ["c", "a", "b"]);
+    s.move_to(&shown, 9, 0);
+    assert_eq!(s.order.len(), 5);
+}
+
+#[test]
+fn search_matches_every_word_in_name_group_or_note() {
+    let b = brush("a", "Soft pencil");
+    assert!(matches(&b, "PENCIL"));
+    assert!(matches(&b, "ink crisp"));
+    assert!(matches(&b, ""));
+    assert!(!matches(&b, "pencil oil"));
+}
+
+#[test]
+fn a_shelf_reads_back_what_it_wrote() {
+    let s = Shelf { favourites: vec!["a".into()], order: vec!["b".into(), "a".into()] };
+    let back: Shelf = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
+    assert_eq!(back, s);
+}
