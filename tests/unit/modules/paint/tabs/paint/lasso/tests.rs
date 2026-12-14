@@ -99,3 +99,13 @@ fn grow_shrink_and_invert() {
     let inv = s.inverted(64, 64).unwrap();
     assert!(inv.holds(0, 0) && !inv.holds(15, 15));
 }
+
+#[test]
+fn select_pixels_takes_a_layers_painted_part_as_soft_as_its_alpha() {
+    let mut px = vec![0u8; 4 * 4 * 4];
+    px[(5 * 4) + 3] = 255;
+    px[(6 * 4) + 3] = 128;
+    let s = Shape::from_alpha(&px, 4, 4).expect("painted pixels");
+    assert_eq!((s.cover(1, 1), s.cover(2, 1), s.cover(0, 0)), (255, 128, 0));
+    assert!(Shape::from_alpha(&[0; 16], 2, 2).is_none());
+}

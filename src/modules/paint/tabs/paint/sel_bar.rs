@@ -2,6 +2,9 @@ use super::lasso::{self, SelMode};
 use super::ops::Img;
 use super::*;
 
+/// Half the selection bar's width, to keep it inside the canvas area.
+const SEL_BAR_HALF_W: f32 = 260.0;
+
 /// What a button of the bar under the selection asks for.
 enum Act {
     Fill,
@@ -42,46 +45,68 @@ impl Paint {
         });
     }
 
-    /// A floating bar under the selection, as in other painting apps: Fill, Transform, Invert, Grow, Shrink, Feather
-    /// and Deselect, so none of it needs a menu.
+    /// The pill bar under the selection (QA-0181): Fill, Transform, Deselect, Invert, Grow and Shrink, with Feather and
+    /// the pixel amounts in its More menu, so none of it needs a menu bar.
     pub(super) fn sel_bar(&mut self, ctx: &egui::Context, doc: &mut Option<Doc>) {
+        use crate::theme::size;
         let (Some(d), Some(s)) = (doc.as_mut(), self.sel) else { return };
         if self.xform.is_some() || self.drag.is_some() || !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
             return;
         }
         let (a, b) = (self.to_screen(s.x as f32, s.y as f32), self.to_screen((s.x + s.w) as f32, (s.y + s.h) as f32));
         let view = self.canvas_rect;
-        let below = b.y + 8.0;
+        let tall = size::TOOL_BUTTON + size::GAP_M;
+        let below = b.y + size::GAP_M;
         // Under the selection, or above it when the picture's edge is in the way; always inside the canvas.
-        let y = if below + 44.0 < view.bottom() { below } else { (a.y - 52.0).max(view.top() + 8.0) };
-        let x = ((a.x + b.x) / 2.0).clamp(view.left() + 150.0, (view.right() - 150.0).max(view.left() + 150.0));
+        let y = if below + tall < view.bottom() { below } else { (a.y - tall - size::GAP_M).max(view.top() + size::GAP_M) };
+        let half = SEL_BAR_HALF_W;
+        let x = ((a.x + b.x) / 2.0).clamp(view.left() + half, (view.right() - half).max(view.left() + half));
         let mut act = None;
         egui::Area::new(egui::Id::unique("paint_sel_bar"))
             .order(egui::Order::Middle)
             .pivot(egui::Align2::CENTER_TOP)
             .fixed_pos(pos2(x, y))
             .show(ctx, |ui| {
-                crate::theme::card().outer_margin(egui::Margin::ZERO).show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        use crate::theme::{GROUP_2, GROUP_4, GROUP_5, GROUP_6};
-                        let tip_transform = format!("Move, resize and turn what is selected ({})", actions::tip(&actions::TRANSFORM));
-                        let tip_deselect = format!("Clear the selection ({} or Esc)", actions::tip(&actions::DESELECT));
-                        let items = [
-                            (Act::Fill, "bucket", GROUP_4, "Fill", "Paint the selection with the main colour"),
-                            (Act::Transform, "scale", GROUP_5, "Transform", &tip_transform),
-                            (Act::Invert, "hole", GROUP_6, "Invert", "Select everything that is not selected now"),
-                            (Act::Grow, "grow", GROUP_6, "Grow", "Make the selection bigger by the Grow / shrink amount"),
-                            (Act::Shrink, "fit", GROUP_6, "Shrink", "Make the selection smaller by the Grow / shrink amount"),
-                            (Act::Feather, "liquid", GROUP_6, "Feather", "Soften the edge by the Feather amount"),
-                            (Act::Deselect, "close", GROUP_2, "Deselect", &tip_deselect),
-                        ];
-                        for (what, icon, tint, label, tip) in items {
-                            if crate::theme::btn_icon(ui, icon, tint, label).on_hover_text(tip).clicked() {
-                                act = Some(what);
+                crate::theme::bar_card()
+                    .outer_margin(egui::Margin::ZERO)
+                    .inner_margin(egui::Margin::same(size::GAP_S as i8))
+                    .corner_radius(egui::CornerRadius::same((size::TOOL_BUTTON / 2.0) as u8))
+                    .show(ui, |ui| {
+                        // Flat buttons on the pill: only hover and press fill them.
+                        let rest = &mut ui.visuals_mut().widgets.inactive;
+                        rest.weak_bg_fill = egui::Color32::TRANSPARENT;
+                        rest.bg_stroke = egui::Stroke::NONE;
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = size::GAP_S;
+                            use crate::theme::{GROUP_2, GROUP_4, GROUP_5, GROUP_6};
+                            let tip_transform = format!("Move, resize and turn what is selected ({})", actions::tip(&actions::TRANSFORM));
+                            let tip_deselect = format!("Clear the selection ({} or Esc)", actions::tip(&actions::DESELECT));
+                            let items = [
+                                (Act::Fill, "bucket", GROUP_4, "Fill", "Paint the selection with the main colour"),
+                                (Act::Transform, "scale", GROUP_5, "Transform", &tip_transform),
+                                (Act::Deselect, "close", GROUP_2, "Deselect", &tip_deselect),
+                                (Act::Invert, "hole", GROUP_6, "Invert", "Select everything that is not selected now"),
+                                (Act::Grow, "grow", GROUP_6, "Grow", "Make the selection bigger by the Grow / shrink amount"),
+                                (Act::Shrink, "fit", GROUP_6, "Shrink", "Make the selection smaller by the Grow / shrink amount"),
+                            ];
+                            for (what, icon, tint, label, tip) in items {
+                                if crate::theme::btn_icon(ui, icon, tint, label).on_hover_text(tip).clicked() {
+                                    act = Some(what);
+                                }
                             }
-                        }
+                            crate::theme::icon_menu(ui, "menu", "More: Feather, and how many pixels Grow, Shrink and Feather use", |ui| {
+                                if crate::theme::btn_icon(ui, "liquid", GROUP_6, "Feather")
+                                    .on_hover_text("Soften the edge by the Feather amount")
+                                    .clicked()
+                                {
+                                    act = Some(Act::Feather);
+                                    ui.close();
+                                }
+                                ui.separator();
+                                self.edge_fields(ui);
+                            });
+                        });
                     });
-                });
             });
         match act {
             Some(Act::Fill) => self.fill_selection(d),
@@ -108,7 +133,7 @@ impl Paint {
     }
 
     /// Makes `shape` the selection; nothing left means nothing selected.
-    fn reshape(&mut self, shape: Option<lasso::Shape>) {
+    pub(super) fn reshape(&mut self, shape: Option<lasso::Shape>) {
         self.float = None;
         if shape.is_none() {
             self.status = "Nothing is left selected".into();

@@ -452,11 +452,28 @@ fn history_names_each_step_and_lists_undone_ones_apart() {
     s.track(true);
     let (done, undone) = s.steps();
     assert_eq!(done.len(), 2);
-    assert_eq!(done[0], ("plus", "New layer: Sky".to_string()));
-    assert_eq!(done[1], ("layers", "Opacity of Sky".to_string()));
+    let words = |r: &StepRow| (r.glyph, r.text.clone());
+    assert_eq!(words(&done[0]), ("plus", "New layer: Sky".to_string()));
+    assert_eq!(words(&done[1]), ("layers", "Opacity of Sky".to_string()));
     assert!(undone.is_empty());
     assert!(s.undo(&mut b));
     let (done, undone) = s.steps();
     assert_eq!(done.len(), 1);
-    assert_eq!(undone, vec![("layers", "Opacity of Sky".to_string())]);
+    assert_eq!(undone.iter().map(words).collect::<Vec<_>>(), vec![("layers", "Opacity of Sky".to_string())]);
+}
+
+#[test]
+fn a_step_keeps_the_time_it_was_done_through_undo_and_redo() {
+    let mut s = Stack::default();
+    let mut b = live();
+    s.track(true);
+    let before = crate::util::time::unix_now();
+    s.add(&mut b, None, Some("Sky".into()));
+    s.track(true);
+    let at = s.steps().0[0].at;
+    assert!(at >= before && at <= crate::util::time::unix_now());
+    assert!(s.undo(&mut b));
+    assert_eq!(s.steps().1[0].at, at);
+    assert!(s.redo(&mut b));
+    assert_eq!(s.steps().0[0].at, at);
 }

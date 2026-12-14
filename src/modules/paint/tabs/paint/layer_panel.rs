@@ -1,9 +1,12 @@
-use super::{Doc, Paint, layers, ops};
-use eframe::egui::{self, RichText};
+use super::{Doc, Paint, lasso, layers, ops};
+use crate::theme::size;
+use eframe::egui;
 
-/// Layer previews' side, as in the usual paint programs' layer lists (QA-0006).
-const PREVIEW: f32 = 36.0;
-const ROW_H: f32 = 40.0;
+/// A layer row: the tall panel row, with its preview inside the row's gaps (QA-0006).
+const ROW_H: f32 = size::ROW_TALL;
+const PREVIEW: f32 = size::ROW_TALL - 2.0 * size::GAP_S;
+/// The blend mode dropdown beside the opacity bar.
+const LAYER_MODE_W: f32 = 104.0;
 /// The layer colour's strip along a preview's left edge (QA-0081).
 const TINT_STRIP: f32 = 4.0;
 /// The layer colour toggle's side and its swatch inside, the size of `theme::icon_toggle`.
@@ -34,34 +37,101 @@ fn tint_toggle(ui: &mut egui::Ui, on: &mut bool, tint: [u8; 3]) -> egui::Respons
     resp.on_hover_text(tip)
 }
 
-const MENU_MERGE_DOWN: u8 = 0;
-const MENU_MERGE_VISIBLE: u8 = 1;
-const MENU_MERGE_SELECTED: u8 = 2;
+/// What the right-click menu of a layer row asks for (QA-0151, QA-0182).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Menu {
+    Above,
+    Below,
+    Group,
+    Duplicate,
+    Rename,
+    Clip,
+    Lock,
+    SelectPixels,
+    MergeDown,
+    MergePicked,
+    MergeVisible,
+    Delete,
+    Convert,
+}
 
-/// The right-click menu of a layer row (QA-0151). Folders have their own menu with "Convert to layer".
-fn row_menu(resp: &egui::Response, uid: u32, k: usize, down: bool, layers: usize, marked: usize, out: &mut Option<(u8, u32, usize)>) {
+/// A menu label for one layer or folder, or for `n` picked layers ("Delete layer", "Delete 3 layers").
+pub(super) fn for_picks(verb: &str, n: usize, what: &str) -> String {
+    if n > 1 { format!("{verb} {n} layers") } else { format!("{verb} {what}") }
+}
+
+/// The layers a menu entry or a key acts on: every picked layer when the row is one of two or more picks, else the
+/// row alone.
+pub(super) fn targets(marks: &[u32], row: u32) -> Vec<u32> {
+    if marks.len() > 1 && marks.contains(&row) { marks.to_vec() } else { vec![row] }
+}
+
+/// The rows from `from` to `to` in list order (both kept), for Shift+click; `rows` are the uids as listed.
+pub(super) fn pick_range(rows: &[u32], from: u32, to: u32) -> Vec<u32> {
+    let (Some(a), Some(b)) = (rows.iter().position(|u| *u == from), rows.iter().position(|u| *u == to)) else { return vec![to] };
+    rows[a.min(b)..=a.max(b)].to_vec()
+}
+
+/// What a row's menu needs to know about its layer.
+struct RowFacts {
+    folder: bool,
+    clipped: bool,
+    locked: bool,
+    down: bool,
+    removable: bool,
+    layers: usize,
+    picks: usize,
+}
+
+/// The right-click menu of a layer row: new layers, group, duplicate, rename, clip, lock, select pixels, merges and
+/// delete; folders add "Convert to layer". Entries name how many picked layers they act on.
+fn row_menu(resp: &egui::Response, f: &RowFacts, out: &mut Option<Menu>) {
+    use crate::theme::{DANGER, GROUP_2, GROUP_6, INFO, SUCCESS, TEXT_SECONDARY, enabled_group, menu_item_icon};
+    let what = if f.folder { "folder" } else { "layer" };
     resp.context_menu(|ui| {
-        if crate::theme::enabled_group(ui, down, "Nothing below in this folder to merge into", |ui| crate::theme::btn(ui, "Merge down"))
-            .inner
-            .clicked()
-        {
-            *out = Some((MENU_MERGE_DOWN, uid, k));
-            ui.close();
+        let mut item = |ui: &mut egui::Ui, on: bool, why: &str, icon: &str, tint: egui::Color32, text: &str, m: Menu| {
+            if enabled_group(ui, on, why, |ui| menu_item_icon(ui, icon, tint, text)).inner.clicked() {
+                *out = Some(m);
+                ui.close();
+            }
+        };
+        item(ui, true, "", "plus", SUCCESS, "New layer above", Menu::Above);
+        item(ui, true, "", "plus", SUCCESS, "New layer below", Menu::Below);
+        item(ui, true, "", "folder", GROUP_2, &for_picks("Group", f.picks, what), Menu::Group);
+        item(ui, true, "", "duplicate", GROUP_6, &format!("Duplicate {what}"), Menu::Duplicate);
+        item(ui, true, "", "text", GROUP_6, "Rename", Menu::Rename);
+        ui.separator();
+        let clip = if f.clipped { "Unclip from the layer below" } else { "Clip to layer below" };
+        item(ui, true, "", "clip", INFO, clip, Menu::Clip);
+        if !f.folder {
+            item(ui, true, "", "lock", TEXT_SECONDARY, if f.locked { "Unlock pixels" } else { "Lock pixels" }, Menu::Lock);
         }
-        if crate::theme::enabled_group(ui, marked > 0, "Ctrl+click layers to select them", |ui| crate::theme::btn(ui, "Merge selected"))
-            .inner
-            .clicked()
-        {
-            *out = Some((MENU_MERGE_SELECTED, uid, k));
-            ui.close();
+        item(ui, !f.folder, "A folder has no pixels of its own", "select", GROUP_6, "Select pixels", Menu::SelectPixels);
+        if f.folder {
+            item(ui, true, "", "layers", INFO, "Convert to layer", Menu::Convert);
         }
-        if crate::theme::enabled_group(ui, layers > 1, "There is only one layer", |ui| crate::theme::btn(ui, "Merge visible"))
-            .inner
-            .clicked()
-        {
-            *out = Some((MENU_MERGE_VISIBLE, uid, k));
-            ui.close();
-        }
+        ui.separator();
+        item(ui, f.down, "Nothing below in this folder to merge into", "merge", INFO, "Merge down", Menu::MergeDown);
+        item(
+            ui,
+            f.picks > 1,
+            "Ctrl or Shift click layers to pick them",
+            "merge",
+            INFO,
+            &for_picks("Merge", f.picks.max(2), what),
+            Menu::MergePicked,
+        );
+        item(ui, f.layers > 1, "There is only one layer", "merge", INFO, "Merge visible", Menu::MergeVisible);
+        ui.separator();
+        item(
+            ui,
+            f.removable,
+            "Something has to stay",
+            "delete",
+            DANGER,
+            &format!("{}   Del", for_picks("Delete", f.picks, what)),
+            Menu::Delete,
+        );
     });
 }
 
@@ -95,7 +165,8 @@ impl Paint {
         let mut act: Option<u8> = None;
         let mut new_reference: Option<usize> = None;
         let mut switch = None;
-        let mut menu: Option<(u8, u32, usize)> = None;
+        let mut menu: Option<(Menu, usize)> = None;
+        let mut solo: Option<usize> = None;
         let d_len = d.stack.list.len();
         if self.layer_marks_doc != self.cur {
             self.layer_marks.clear();
@@ -105,70 +176,7 @@ impl Paint {
         if d.stack.can_remove() && crate::theme::delete_here(ui) {
             act = Some(3);
         }
-        {
-            let active = d.stack.active;
-            let l = &mut d.stack.list[active];
-            // Wraps: with the alpha lock and the layer colour the row is wider than a narrow dock.
-            ui.horizontal_wrapped(|ui| {
-                egui::ComboBox::from_id_salt("paint_layer_mode")
-                    .width(120.0)
-                    .selected_text(layers::MODES[l.mode as usize % layers::MODES.len()])
-                    .show_ui(ui, |ui| {
-                        for (k, name) in layers::MODES.iter().enumerate() {
-                            changed |= ui.selectable_value(&mut l.mode, k as u8, *name).changed();
-                        }
-                    })
-                    .response
-                    .on_hover_text("Blend mode: how this layer mixes with the ones below");
-                changed |= crate::theme::icon_toggle(
-                    ui,
-                    &mut l.clipped,
-                    "clip",
-                    "Clip to the layer below: only shows where the one below has paint",
-                )
-                .changed();
-                if !l.folder {
-                    changed |= crate::theme::icon_toggle(
-                        ui,
-                        &mut l.keep_alpha,
-                        "lock",
-                        "Alpha lock: paint only where this layer already has paint",
-                    )
-                    .changed();
-                    changed |= crate::theme::icon_toggle(
-                        ui,
-                        &mut l.lock_pixels,
-                        "pencil",
-                        "Lock pixels: no paint tool or fill changes this layer",
-                    )
-                    .changed();
-                    changed |= crate::theme::icon_toggle(
-                        ui,
-                        &mut l.lock_pos,
-                        "anchor",
-                        "Lock position: Move and the transform leave this layer where it is",
-                    )
-                    .changed();
-                    let was = l.reference;
-                    if crate::theme::icon_toggle(
-                        ui,
-                        &mut l.reference,
-                        "onion",
-                        "Reference layer: Fill and the magic wand look at this layer's colours, not the current layer's. One at a time",
-                    )
-                    .changed()
-                    {
-                        changed = true;
-                        new_reference = (!was).then_some(active);
-                    }
-                }
-                changed |= tint_toggle(ui, &mut l.tint_on, l.tint).changed();
-                if l.tint_on {
-                    changed |= ui.color_edit_button_srgb(&mut l.tint).on_hover_text("This layer's colour").changed();
-                }
-            });
-            changed |= crate::theme::percent_slider(ui, "Opacity", &mut l.opacity, 0.0..=1.0);
-        }
+        self.layer_controls(ui, d, &mut changed, &mut new_reference);
         // One reference layer at a time: switching one on switches the others off.
         if let Some(on) = new_reference {
             for (k, other) in d.stack.list.iter_mut().enumerate() {
@@ -177,11 +185,35 @@ impl Paint {
                 }
             }
         }
-        // The buttons under the list, as icons with their names in the tooltips.
-        let bar_h = 30.0;
-        let list_h = (ui.available_height() - bar_h).max(ROW_H);
+        // The picked-layers strip: always there, so the list never jumps when a pick starts.
+        ui.allocate_ui_with_layout(
+            egui::vec2(ui.available_width(), size::CONTROL),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                let small = |t: &str| egui::RichText::new(t).size(crate::theme::text::SMALL);
+                let n = self.layer_marks.len();
+                if n > 1 {
+                    ui.label(small(&format!("{n} layers picked")).color(crate::theme::TEXT_SECONDARY));
+                } else {
+                    ui.label(small("Ctrl or Shift click to pick layers").color(crate::theme::TEXT_MUTED));
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if n > 0 && crate::theme::icon_btn(ui, "close", "Clear the picks").clicked() {
+                        self.layer_marks.clear();
+                    }
+                    if n > 1 {
+                        ui.label(small("Ctrl or Shift click").color(crate::theme::TEXT_MUTED));
+                    }
+                });
+            },
+        );
+        let marks: Vec<u32> = d.stack.list.iter().rev().map(|l| l.uid).filter(|u| self.layer_marks.contains(u)).collect();
+        let listed: Vec<u32> = (0..d_len).rev().filter(|k| !d.stack.folded_away(*k)).map(|k| d.stack.list[k].uid).collect();
+        let list_h = (ui.available_height() - size::FOOTER).max(ROW_H);
         egui::ScrollArea::vertical().id_salt("paint_layer_list").max_height(list_h).auto_shrink([false, false]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
             let active = d.stack.active;
+            let active_uid = d.stack.list[active].uid;
             let ctx = ui.ctx().clone();
             let mut rows: Vec<(usize, egui::Rect)> = vec![];
             for k in (0..d.stack.list.len()).rev() {
@@ -195,35 +227,79 @@ impl Paint {
                     (l.uid, pixels.map_or(0, |b| b.version))
                 };
                 let preview = if d.stack.list[k].folder { None } else { self.layer_preview(&ctx, d, k, uid, version) };
-                let down = d.stack.can_merge_down_at(k);
+                let picks = targets(&marks, uid).len();
+                let facts = RowFacts {
+                    folder: d.stack.list[k].folder,
+                    clipped: d.stack.list[k].clipped,
+                    locked: d.stack.list[k].lock_pixels,
+                    down: d.stack.can_merge_down_at(k),
+                    removable: d.stack.block(k).len() < d_len,
+                    layers: d_len,
+                    picks,
+                };
+                let marked = self.layer_marks.contains(&uid);
+                let mut row_pick = None;
                 let l = &mut d.stack.list[k];
                 ui.push_id(l.uid, |ui| {
+                    let slot = crate::theme::selected_row_slot(ui);
                     // Registered before the row's own widgets, so buttons keep their clicks and the name field its
-                    // text selection; a drag anywhere else on the row picks the layer up (QA-0137).
+                    // text selection; a click anywhere else picks the layer, a drag picks it up (QA-0137).
                     let row = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width(), ROW_H));
                     let grab = ui.interact(row, egui::Id::unique(("paint_layer_grab", l.uid)), egui::Sense::click_and_drag());
-                    if l.folder {
-                        grab.context_menu(|ui| {
-                            if crate::theme::menu_item(ui, "Convert to layer")
-                                .on_hover_text("Turn this folder into one layer that looks the same")
-                                .clicked()
-                            {
-                                switch = Some(k);
-                                act = Some(8);
-                                ui.close();
-                            }
-                        });
+                    if k == active {
+                        crate::theme::selected_row_paint(ui, slot, row);
+                    } else if marked {
+                        ui.painter().set(slot, egui::Shape::rect_filled(row, size::GAP_S, crate::theme::SELECTED));
+                    } else if grab.hovered() {
+                        ui.painter().set(slot, egui::Shape::rect_filled(row, size::GAP_S, crate::theme::HOVER));
                     }
+                    row_menu(&grab, &facts, &mut row_pick);
                     if grab.drag_started() {
                         self.layer_drag = Some(l.uid);
                     }
-                    if grab.hovered() || grab.dragged() {
-                        ui.ctx().set_cursor_icon(if grab.dragged() { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab });
+                    if grab.dragged() {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
                     }
                     rows.push((k, row.with_min_x(row.min.x + indent)));
+                    let edit_id = egui::Id::unique(("paint_layer_name", l.uid));
+                    if grab.clicked() {
+                        let m = ui.input(|i| i.modifiers);
+                        if m.shift {
+                            self.layer_marks = pick_range(&listed, active_uid, l.uid).into_iter().collect();
+                        } else if m.command {
+                            if self.layer_marks.is_empty() {
+                                self.layer_marks.insert(active_uid);
+                            }
+                            if !self.layer_marks.remove(&l.uid) {
+                                self.layer_marks.insert(l.uid);
+                            }
+                        } else {
+                            self.layer_marks.clear();
+                            if k != active {
+                                switch = Some(k);
+                            }
+                        }
+                    }
+                    if grab.double_clicked() && k == active {
+                        ui.data_mut(|d| d.insert_temp(edit_id, true));
+                    }
                     ui.horizontal(|ui| {
                         ui.set_min_height(ROW_H);
-                        ui.add_space(indent);
+                        ui.spacing_mut().item_spacing.x = size::GAP_S;
+                        ui.add_space(size::GAP_S + indent);
+                        let mut shown = l.shown;
+                        let tip = if shown {
+                            "Shown: click to hide this layer, Alt+click to show it alone"
+                        } else {
+                            "Hidden: click to show this layer, Alt+click to show it alone"
+                        };
+                        let eye = crate::theme::icon_toggle(ui, &mut shown, "eye", tip);
+                        if eye.clicked() && ui.input(|i| i.modifiers.alt) {
+                            solo = Some(k);
+                        } else if eye.changed() {
+                            l.shown = shown;
+                            changed = true;
+                        }
                         if l.folder {
                             let (glyph, tip) = if l.open { ("down", "Collapse this folder") } else { ("right", "Expand this folder") };
                             if crate::theme::icon_btn(ui, glyph, tip).clicked() {
@@ -231,19 +307,12 @@ impl Paint {
                                 changed = true;
                             }
                         }
-                        let mut shown = l.shown;
-                        let tip = if shown { "Shown: click to hide this layer" } else { "Hidden: click to show this layer" };
-                        if crate::theme::icon_toggle(ui, &mut shown, "eye", tip).changed() {
-                            l.shown = shown;
-                            changed = true;
-                        }
-                        if l.clipped {
-                            ui.label(RichText::new("↳").color(crate::theme::TEXT_MUTED)).on_hover_text("Clipped to the layer below");
-                        }
-                        let (rect, r) = ui.allocate_exact_size(egui::vec2(PREVIEW, PREVIEW), egui::Sense::click());
-                        crate::ui::canvas2d::checker_with(ui.painter(), rect, PREVIEW / 6.0, crate::theme::CONTROL, crate::theme::DOCK);
+                        let (rect, _) = ui.allocate_exact_size(egui::vec2(PREVIEW, PREVIEW), egui::Sense::hover());
                         if l.folder {
                             crate::theme::glyph(ui.painter(), "folder", rect.center(), crate::theme::glyph_tint("folder"));
+                        } else {
+                            crate::app::wallpaper::solid(ui, rect, crate::app::wallpaper::Solid::Thumbnail);
+                            crate::ui::canvas2d::checker_with(ui.painter(), rect, PREVIEW / 6.0, crate::theme::CONTROL, crate::theme::DOCK);
                         }
                         if let Some(t) = &preview {
                             let fit = t.size_vec2() * (PREVIEW / t.size_vec2().max_elem().max(1.0));
@@ -259,58 +328,56 @@ impl Paint {
                             let strip = egui::Rect::from_min_size(rect.left_top(), egui::vec2(TINT_STRIP, rect.height()));
                             ui.painter().rect_filled(strip, 0.0, egui::Color32::from_rgb(l.tint[0], l.tint[1], l.tint[2]));
                         }
-                        let marked = self.layer_marks.contains(&l.uid);
-                        // The current layer keeps its ACCENT ring; a mark also lights the name (see below).
-                        let ring = if k == active {
-                            crate::theme::ACCENT
-                        } else if marked {
-                            crate::theme::INFO
-                        } else {
-                            crate::theme::SEPARATOR
-                        };
-                        ui.painter().rect_stroke(rect, 2.0, egui::Stroke::new(1.0, ring), egui::StrokeKind::Inside);
-                        if r.clicked() && ui.input(|i| i.modifiers.command) {
-                            if !self.layer_marks.remove(&l.uid) {
-                                self.layer_marks.insert(l.uid);
-                            }
-                        } else if r.clicked() && k != active {
-                            switch = Some(k);
+                        if !l.folder {
+                            let ring = if k == active { crate::theme::TEXT_SECONDARY } else { crate::theme::SEPARATOR };
+                            ui.painter().rect_stroke(rect, 2.0, egui::Stroke::new(1.0, ring), egui::StrokeKind::Inside);
                         }
-                        row_menu(&r, l.uid, k, down, d_len, self.layer_marks.len(), &mut menu);
-                        // Every row shows its name the same way; a double-click on the active row opens the name for typing.
-                        let edit_id = egui::Id::unique(("paint_layer_name", l.uid));
                         let renaming = k == active && ui.data(|d| d.get_temp::<bool>(edit_id)).unwrap_or(false);
+                        // The marks a layer carries, at the row's right end: clipped, locks, reference.
+                        let badges: Vec<(&str, &str)> = [
+                            (l.clipped, "clip", "Clipped to the layer below"),
+                            (l.keep_alpha, "lock", "Alpha lock"),
+                            (l.lock_pixels, "pencil", "Pixels locked"),
+                            (l.lock_pos, "anchor", "Position locked"),
+                            (l.reference, "onion", "Reference layer"),
+                        ]
+                        .into_iter()
+                        .filter(|b| b.0)
+                        .map(|b| (b.1, b.2))
+                        .collect();
+                        let badge_w = badges.len() as f32 * (size::ICON + size::GAP_S) + size::INSET;
+                        let name_w = (ui.available_width() - badge_w).max(40.0);
                         if renaming {
                             // Finite width: an infinite one made the highlighted row wider than the dock (QA-0141).
-                            let name_w = (ui.available_width() - 4.0).max(40.0);
                             let name = ui.add(egui::TextEdit::singleline(&mut l.name).id(edit_id).desired_width(name_w));
                             if name.lost_focus() {
                                 ui.data_mut(|d| d.insert_temp(edit_id, false));
                             } else {
                                 name.request_focus();
                             }
-                            row_menu(&name, l.uid, k, down, d_len, self.layer_marks.len(), &mut menu);
+                            row_menu(&name, &facts, &mut row_pick);
                         } else {
                             // Leaving the rename (the row stops being active, or undo) must not reopen it later.
                             ui.data_mut(|d| d.remove::<bool>(edit_id));
-                            let name = ui.add(
-                                egui::Button::selectable(marked, l.name.as_str())
+                            let ink = if l.shown { crate::theme::TEXT } else { crate::theme::TEXT_MUTED };
+                            ui.add_sized(
+                                egui::vec2(name_w, ROW_H),
+                                egui::Label::new(egui::RichText::new(l.name.as_str()).size(crate::theme::text::PANEL).color(ink))
                                     .truncate()
-                                    .min_size(egui::vec2((ui.available_width() - 4.0).max(40.0), 22.0)),
+                                    .selectable(false)
+                                    .sense(egui::Sense::hover()),
                             );
-                            if name.clicked() && ui.input(|i| i.modifiers.command) {
-                                if !self.layer_marks.remove(&l.uid) {
-                                    self.layer_marks.insert(l.uid);
-                                }
-                            } else if name.double_clicked() && k == active {
-                                ui.data_mut(|d| d.insert_temp(edit_id, true));
-                            } else if name.clicked() && k != active {
-                                switch = Some(k);
-                            }
-                            row_menu(&name, l.uid, k, down, d_len, self.layer_marks.len(), &mut menu);
                         }
-                    })
+                        for (glyph, tip) in badges {
+                            let (r, resp) = ui.allocate_exact_size(egui::vec2(size::ICON, size::ICON), egui::Sense::hover());
+                            crate::theme::glyph(ui.painter(), glyph, r.center(), crate::theme::TEXT_MUTED);
+                            resp.on_hover_text(tip);
+                        }
+                    });
                 });
+                if let Some(m) = row_pick {
+                    menu = Some((m, k));
+                }
             }
             if let Some(uid) = self.layer_drag {
                 let from = d.stack.list.iter().position(|l| l.uid == uid);
@@ -365,83 +432,17 @@ impl Paint {
                 }
             }
         });
-        ui.horizontal(|ui| {
-            // SPACE_XS, not the toolbar's SPACE_S: with folders, merge and Bring back the bar is wider than a narrow dock.
-            ui.spacing_mut().item_spacing.x = crate::theme::SPACE_XS;
-            let can_delete = d.stack.can_remove();
-            if crate::theme::icon_btn(ui, "plus", "New layer").clicked() {
-                act = Some(0);
-            }
-            let what = if d.stack.list[d.stack.active].folder { "folder" } else { "layer" };
-            if crate::theme::icon_btn(ui, "folder", "New folder").clicked() {
-                act = Some(7);
-            }
-            if crate::theme::icon_btn(ui, "duplicate", &format!("Duplicate this {what}")).clicked() {
-                act = Some(1);
-            }
-            let can_merge = d.stack.can_merge_down();
-            if crate::theme::icon_btn_if(
-                ui,
-                can_merge,
-                "merge",
-                if can_merge { "Merge down into the layer below" } else { "Merge down: needs a layer right below, in the same folder" },
-            )
-            .clicked()
-            {
-                act = Some(2);
-            }
-            let (can_up, can_down) = (d.stack.shift_target(true).is_some(), d.stack.shift_target(false).is_some());
-            if crate::theme::icon_btn_if(
-                ui,
-                can_up,
-                "up",
-                &if can_up { format!("Move this {what} up") } else { "Move up: already at the top".into() },
-            )
-            .clicked()
-            {
-                act = Some(4);
-            }
-            if crate::theme::icon_btn_if(
-                ui,
-                can_down,
-                "down",
-                &if can_down { format!("Move this {what} down") } else { "Move down: already at the bottom".into() },
-            )
-            .clicked()
-            {
-                act = Some(5);
-            }
-            if !d.stack.removed.is_empty() && crate::theme::icon_btn(ui, "undo", "Bring back the last removed layers").clicked() {
-                act = Some(6);
-            }
-            ui.separator();
-            if crate::theme::icon_btn_if(
-                ui,
-                can_delete,
-                "delete",
-                &if can_delete { format!("Delete this {what} (Delete)") } else { "Delete: something has to stay".into() },
-            )
-            .clicked()
-            {
-                act = Some(3);
-            }
-        });
+        self.layer_footer(ui, d, &mut act);
         let before = d.stack.list.len();
         self.layer_marks.retain(|uid| d.stack.list.iter().any(|l| l.uid == *uid));
-        if let Some((what, uid, k)) = menu {
-            match what {
-                MENU_MERGE_DOWN => {
-                    switch = Some(k);
-                    act = Some(2);
-                }
-                MENU_MERGE_VISIBLE => d.stack.merge_visible(&mut d.buf),
-                _ => {
-                    self.layer_marks.insert(uid);
-                    let at: Vec<usize> = (0..d.stack.list.len()).filter(|k| self.layer_marks.contains(&d.stack.list[*k].uid)).collect();
-                    d.stack.merge_many(&mut d.buf, &at);
-                    self.layer_marks.clear();
-                }
-            }
+        if let Some((what, k)) = menu
+            && k < d.stack.list.len()
+        {
+            self.layer_menu(ui.ctx(), d, what, k, &marks);
+            changed = true;
+        }
+        if let Some(k) = solo {
+            d.stack.solo(k);
             changed = true;
         }
         if let Some(k) = switch {
@@ -457,18 +458,172 @@ impl Paint {
             Some(0) => d.stack.add(&mut d.buf, None, None),
             Some(1) => d.stack.duplicate(&mut d.buf),
             Some(2) => d.stack.merge_down(&mut d.buf),
-            Some(3) => d.stack.remove(&mut d.buf),
+            Some(3) => {
+                let uid = d.stack.list[d.stack.active].uid;
+                let gone = targets(&marks, uid);
+                d.stack.remove_many(&mut d.buf, &gone);
+                self.layer_marks.clear();
+            }
             Some(4) => d.stack.shift(&mut d.buf, true),
             Some(5) => d.stack.shift(&mut d.buf, false),
             Some(6) => d.stack.restore(&mut d.buf),
             Some(7) => d.stack.add_folder(&mut d.buf),
-            Some(8) => d.stack.convert_to_layer(&mut d.buf),
             _ => {}
         }
         if changed || act.is_some() || d.stack.list.len() != before {
             d.buf.dirty = Some(d.buf.full());
             d.buf.version += 1;
             Self::mark_changed(d);
+        }
+    }
+
+    /// The current layer's controls over the list: blend mode, opacity, then clip, the locks, reference and colour.
+    fn layer_controls(&mut self, ui: &mut egui::Ui, d: &mut Doc, changed: &mut bool, new_reference: &mut Option<usize>) {
+        let active = d.stack.active;
+        let l = &mut d.stack.list[active];
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = size::GAP_S;
+            egui::ComboBox::from_id_salt("paint_layer_mode")
+                .width(LAYER_MODE_W)
+                .selected_text(layers::MODES[l.mode as usize % layers::MODES.len()])
+                .show_ui(ui, |ui| {
+                    for (k, name) in layers::MODES.iter().enumerate() {
+                        *changed |= ui.selectable_value(&mut l.mode, k as u8, *name).changed();
+                    }
+                })
+                .response
+                .on_hover_text("Blend mode: how this layer mixes with the ones below");
+            *changed |= crate::theme::percent_slider(ui, "Opacity", &mut l.opacity, 0.0..=1.0);
+        });
+        // Wraps: with the alpha lock and the layer colour the row is wider than a narrow dock.
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = size::GAP_S;
+            *changed |=
+                crate::theme::icon_toggle(ui, &mut l.clipped, "clip", "Clip to the layer below: only shows where the one below has paint")
+                    .changed();
+            if !l.folder {
+                *changed |=
+                    crate::theme::icon_toggle(ui, &mut l.keep_alpha, "lock", "Alpha lock: paint only where this layer already has paint")
+                        .changed();
+                *changed |=
+                    crate::theme::icon_toggle(ui, &mut l.lock_pixels, "pencil", "Lock pixels: no paint tool or fill changes this layer")
+                        .changed();
+                *changed |= crate::theme::icon_toggle(
+                    ui,
+                    &mut l.lock_pos,
+                    "anchor",
+                    "Lock position: Move and the transform leave this layer where it is",
+                )
+                .changed();
+                let was = l.reference;
+                if crate::theme::icon_toggle(
+                    ui,
+                    &mut l.reference,
+                    "onion",
+                    "Reference layer: Fill and the magic wand look at this layer's colours, not the current layer's. One at a time",
+                )
+                .changed()
+                {
+                    *changed = true;
+                    *new_reference = (!was).then_some(active);
+                }
+            }
+            *changed |= tint_toggle(ui, &mut l.tint_on, l.tint).changed();
+            if l.tint_on {
+                *changed |= ui.color_edit_button_srgb(&mut l.tint).on_hover_text("This layer's colour").changed();
+            }
+        });
+    }
+
+    /// The footer under the list: create actions on the left in their colours, Delete in red at the right.
+    fn layer_footer(&mut self, ui: &mut egui::Ui, d: &Doc, act: &mut Option<u8>) {
+        ui.allocate_ui_with_layout(
+            egui::vec2(ui.available_width(), size::FOOTER),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                // GAP_S: with folders, merge and Bring back the bar is wider than a narrow dock.
+                ui.spacing_mut().item_spacing.x = size::GAP_S;
+                let what = if d.stack.list[d.stack.active].folder { "folder" } else { "layer" };
+                let can_merge = d.stack.can_merge_down();
+                let (can_up, can_down) = (d.stack.shift_target(true).is_some(), d.stack.shift_target(false).is_some());
+                let up_tip = if can_up { format!("Move this {what} up") } else { "Move up: already at the top".into() };
+                let down_tip = if can_down { format!("Move this {what} down") } else { "Move down: already at the bottom".into() };
+                let merge_tip =
+                    if can_merge { "Merge down into the layer below" } else { "Merge down: needs a layer right below, in the same folder" };
+                let buttons: [(u8, bool, &str, egui::Color32, String); 6] = [
+                    (0, true, "plus", crate::theme::SUCCESS, "New layer".into()),
+                    (7, true, "folder", crate::theme::GROUP_2, "New folder".into()),
+                    (1, true, "duplicate", crate::theme::GROUP_6, format!("Duplicate this {what}")),
+                    (2, can_merge, "merge", crate::theme::INFO, merge_tip.into()),
+                    (4, can_up, "up", crate::theme::TEXT_SECONDARY, up_tip),
+                    (5, can_down, "down", crate::theme::TEXT_SECONDARY, down_tip),
+                ];
+                for (code, on, icon, tint, tip) in buttons {
+                    if crate::theme::icon_btn_tinted(ui, on, icon, tint, &tip).clicked() {
+                        *act = Some(code);
+                    }
+                }
+                if !d.stack.removed.is_empty()
+                    && crate::theme::icon_btn_tinted(ui, true, "undo", crate::theme::GROUP_6, "Bring back the last removed layers")
+                        .clicked()
+                {
+                    *act = Some(6);
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let can_delete = d.stack.can_remove();
+                    let n = targets(&self.layer_marks.iter().copied().collect::<Vec<_>>(), d.stack.list[d.stack.active].uid).len();
+                    let tip = if can_delete {
+                        format!("{} (Delete)", for_picks("Delete", n, &format!("this {what}")))
+                    } else {
+                        "Delete: something has to stay".into()
+                    };
+                    if crate::theme::icon_btn_tinted(ui, can_delete, "delete", crate::theme::DANGER, &tip).clicked() {
+                        *act = Some(3);
+                    }
+                });
+            },
+        );
+    }
+
+    /// Does what the layer menu of row `k` asked; `marks` are the picked layers, top first.
+    fn layer_menu(&mut self, ctx: &egui::Context, d: &mut Doc, what: Menu, k: usize, marks: &[u32]) {
+        let uid = d.stack.list[k].uid;
+        let picked = targets(marks, uid);
+        let mut clear = true;
+        match what {
+            Menu::Above | Menu::Below | Menu::Duplicate | Menu::Rename | Menu::MergeDown | Menu::Convert => {
+                self.sel = None;
+                d.stack.switch(&mut d.buf, k);
+                match what {
+                    Menu::Above => d.stack.add(&mut d.buf, None, None),
+                    Menu::Below => d.stack.add_below(&mut d.buf),
+                    Menu::Duplicate => d.stack.duplicate(&mut d.buf),
+                    Menu::MergeDown => d.stack.merge_down(&mut d.buf),
+                    Menu::Convert => d.stack.convert_to_layer(&mut d.buf),
+                    _ => {
+                        ctx.data_mut(|m| m.insert_temp(egui::Id::unique(("paint_layer_name", uid)), true));
+                        clear = false;
+                    }
+                }
+            }
+            Menu::Group => d.stack.group(&mut d.buf, &picked),
+            Menu::Clip => d.stack.list[k].clipped = !d.stack.list[k].clipped,
+            Menu::Lock => d.stack.list[k].lock_pixels = !d.stack.list[k].lock_pixels,
+            Menu::SelectPixels => {
+                let px = d.stack.pixels(k, &d.buf);
+                let shape = lasso::Shape::from_alpha(&px.px, px.w, px.h);
+                self.reshape(shape);
+                clear = false;
+            }
+            Menu::MergePicked => {
+                let at: Vec<usize> = (0..d.stack.list.len()).filter(|i| picked.contains(&d.stack.list[*i].uid)).collect();
+                d.stack.merge_many(&mut d.buf, &at);
+            }
+            Menu::MergeVisible => d.stack.merge_visible(&mut d.buf),
+            Menu::Delete => d.stack.remove_many(&mut d.buf, &picked),
+        }
+        if clear {
+            self.layer_marks.clear();
         }
     }
 
