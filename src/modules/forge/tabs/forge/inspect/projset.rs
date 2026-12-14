@@ -692,7 +692,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         let key = ui.input(|inp| {
             inp.events
                 .iter()
-                .find_map(|e| if let egui::Event::Key { key, pressed: true, .. } = e { super::view::godot_key_pub(*key) } else { None })
+                .find_map(|e| if let egui::Event::Key { key, pressed: true, .. } = e { super::view::godot_key(*key) } else { None })
         });
         let held_id = egui::Id::unique("ps_listen_held");
         let mut held: Option<i64> = ui.data(|d| d.get_temp(held_id)).flatten();
@@ -910,7 +910,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                     }
                     egui::Key::Tab | egui::Key::Escape => {}
                     other => {
-                        if let Some(g) = super::view::godot_key_pub(other) {
+                        if let Some(g) = super::view::godot_key(other) {
                             st.new_key = Some(g);
                         }
                     }

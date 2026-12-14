@@ -25,10 +25,7 @@ pub(super) enum Drag {
     GmBox,
 }
 
-pub(super) fn godot_key_pub(k: egui::Key) -> Option<i64> {
-    godot_key(k)
-}
-fn godot_key(k: egui::Key) -> Option<i64> {
+pub(super) fn godot_key(k: egui::Key) -> Option<i64> {
     use egui::Key::*;
     let s = |n: i64| 4194304 + n;
     Some(match k {

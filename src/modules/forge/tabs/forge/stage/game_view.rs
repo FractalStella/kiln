@@ -543,8 +543,8 @@ impl Engine {
                 }
             }
         }
-        let pause_key: i64 = super::view::godot_key_pub(self.xf.x.settings.key("pause")).unwrap_or(-1);
-        let step_key: i64 = super::view::godot_key_pub(self.xf.x.settings.key("step")).unwrap_or(-1);
+        let pause_key: i64 = super::view::godot_key(self.xf.x.settings.key("pause")).unwrap_or(-1);
+        let step_key: i64 = super::view::godot_key(self.xf.x.settings.key("step")).unwrap_or(-1);
         let Some(host) = (if self.game_host.is_some() { self.game_host.as_mut() } else { self.host.as_mut() }) else { return };
         let game: &mut Game = &mut self.xf.x.game;
         if game.deferred != 0 {
@@ -759,8 +759,8 @@ pub fn translate_keys(events: &[egui::Event]) -> Vec<KeyOut> {
         match &events[index] {
             egui::Event::Key { key, physical_key, pressed, repeat, modifiers } => {
                 if *key != egui::Key::Escape {
-                    if let Some(typed) = super::view::godot_key_pub(*key) {
-                        let phys: i64 = physical_key.and_then(super::view::godot_key_pub).unwrap_or(typed);
+                    if let Some(typed) = super::view::godot_key(*key) {
+                        let phys: i64 = physical_key.and_then(super::view::godot_key).unwrap_or(typed);
                         let shifted: bool = matches!(
                             *key,
                             egui::Key::Exclamationmark

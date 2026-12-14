@@ -607,6 +607,19 @@ fn parse_props(v: &Value) -> Vec<PropItem> {
     blocks.into_iter().flatten().collect()
 }
 
+/// Every node of a scene tree from the host (p path, n name, c class, k children), parents first.
+fn tree_nodes(n: &Value) -> Vec<&Value> {
+    let mut out = vec![n];
+    for child in n["k"].as_array().into_iter().flatten() {
+        out.extend(tree_nodes(child));
+    }
+    out
+}
+
+fn tree_paths(n: &Value) -> impl Iterator<Item = String> + '_ {
+    tree_nodes(n).into_iter().filter_map(|n| n["p"].as_str().map(String::from))
+}
+
 fn find<'a>(n: &'a Value, path: &str) -> Option<&'a Value> {
     if n["p"].as_str() == Some(path) {
         return Some(n);

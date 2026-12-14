@@ -279,7 +279,7 @@ pub(super) fn find_text(project: &Path, query: &str) -> Vec<(String, String)> {
         let place = f.strip_prefix(project).unwrap_or(&f).to_string_lossy().replace('\\', "/");
         if let Some(v) = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
             let mut m = BTreeMap::new();
-            collect(&v, &mut m);
+            super::studio::collect_texts(&v, &mut m);
             for t in m.into_values() {
                 texts.push((place.clone(), t));
             }
@@ -301,10 +301,6 @@ pub(super) fn find_text(project: &Path, query: &str) -> Vec<(String, String)> {
         }
     }
     out
-}
-
-fn collect(v: &Value, out: &mut BTreeMap<String, String>) {
-    super::studio::collect_texts_pub(v, out);
 }
 
 pub(super) fn ui(

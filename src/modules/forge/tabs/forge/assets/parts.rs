@@ -207,7 +207,7 @@ fn ext_id_in(v: &str) -> Option<String> {
     Some(rest[q1 + 1..q1 + 1 + q2].to_string())
 }
 
-fn node_path(parent: Option<&str>, name: &str) -> String {
+pub(super) fn node_path(parent: Option<&str>, name: &str) -> String {
     match parent {
         None => ".".into(),
         Some(".") => name.to_string(),

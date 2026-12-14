@@ -1,5 +1,6 @@
 use super::*;
 use eframe::egui::{Color32, Rect, Stroke, pos2, vec2};
+use super::theme_ed::colour;
 use std::sync::Mutex;
 
 #[derive(Clone, Default)]
@@ -26,11 +27,6 @@ pub fn store(reply: &Value) {
         state.data = reply.clone();
     }
     put(state);
-}
-
-fn colour(value: &Value) -> [f32; 4] {
-    let get = |index: usize| value[index].as_f64().unwrap_or(1.0) as f32;
-    [get(0), get(1), get(2), get(3)]
 }
 
 impl Engine {

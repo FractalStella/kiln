@@ -277,18 +277,18 @@ fn node_pick(ui: &mut egui::Ui, id: egui::Id, pk: &Pk, cur: &str, label: &str, r
         let mut find: String = ui.data(|d| d.get_temp(find_id)).unwrap_or_default();
         ui.add(egui::TextEdit::singleline(&mut find).hint_text("Filter nodes").desired_width(f32::INFINITY));
         ui.data_mut(|d| d.insert_temp(find_id, find.clone()));
-        let mut all: Vec<(String, String, String)> = vec![];
-        fn walk(n: &Value, out: &mut Vec<(String, String, String)>) {
-            if let Some(p) = n["p"].as_str() {
-                out.push((p.to_string(), n["n"].as_str().unwrap_or(p).to_string(), n["c"].as_str().unwrap_or("").to_string()));
-            }
-            for k in n["k"].as_array().into_iter().flatten() {
-                walk(k, out);
-            }
-        }
-        if let Some(t) = pk.tree {
-            walk(t, &mut all);
-        }
+        let all: Vec<(String, String, String)> = pk
+            .tree
+            .map(|t| {
+                tree_nodes(t)
+                    .into_iter()
+                    .filter_map(|n| {
+                        let p = n["p"].as_str()?;
+                        Some((p.to_string(), n["n"].as_str().unwrap_or(p).to_string(), n["c"].as_str().unwrap_or("").to_string()))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         let find = find.to_lowercase();
         egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
             for (path, name, kind) in
@@ -830,7 +830,7 @@ impl Engine {
                     .on_hover_text("Make a new scene  Ctrl+N");
                     if crate::theme::btn(ui, "Open every branch").clicked() {
                         if let Some(s) = &this.scene {
-                            all_paths(&s.tree, &mut this.expanded);
+                            this.expanded.extend(tree_paths(&s.tree));
                         }
                         ui.close();
                     }
@@ -1572,18 +1572,7 @@ impl Engine {
         ui.add_space(8.0);
         theme::section(ui, "Signals");
         let sigs: Vec<Value> = self.groups["signals"].as_array().cloned().unwrap_or_default();
-        let mut node_paths: Vec<String> = vec![];
-        fn collect(n: &Value, out: &mut Vec<String>) {
-            if let Some(p) = n["p"].as_str() {
-                out.push(p.to_string());
-            }
-            for c in n["k"].as_array().into_iter().flatten() {
-                collect(c, out);
-            }
-        }
-        if let Some(sc) = &self.scene {
-            collect(&sc.tree, &mut node_paths);
-        }
+        let node_paths: Vec<String> = self.scene.as_ref().map(|sc| tree_paths(&sc.tree).collect()).unwrap_or_default();
         let methods: Vec<String> =
             self.groups["methods"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
         let mut target_changed: bool = false;
@@ -2603,15 +2592,6 @@ pub(super) fn drop_into_node(acts: &mut Vec<Act>, path: &str, p: &str) {
 
 pub(super) fn scenes_in(root: &Path) -> Vec<String> {
     super::scene_ops::project_files(root, &["tscn"])
-}
-
-fn all_paths(node: &Value, into: &mut std::collections::HashSet<String>) {
-    if let Some(path) = node["p"].as_str() {
-        into.insert(path.to_string());
-    }
-    for child in node["k"].as_array().into_iter().flatten() {
-        all_paths(child, into);
-    }
 }
 
 fn effect_button(ui: &mut egui::Ui, acts: &mut Vec<Act>, bus: usize, slot: usize, effect: &Value) {

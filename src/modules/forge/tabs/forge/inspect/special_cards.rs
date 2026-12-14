@@ -293,18 +293,13 @@ impl Engine {
                 }
                 if !flat {
                     ui.menu_button("Emit from a mesh ▾", |ui| {
-                        let mut meshes: Vec<String> = vec![];
-                        fn walk(node: &Value, out: &mut Vec<String>) {
-                            if node["c"].as_str() == Some("MeshInstance3D") {
-                                out.extend(node["p"].as_str().map(String::from));
-                            }
-                            for child in node["k"].as_array().into_iter().flatten() {
-                                walk(child, out);
-                            }
-                        }
-                        if let Some(scene) = &self.scene {
-                            walk(&scene.tree, &mut meshes);
-                        }
+                        let meshes: Vec<String> = self.scene.as_ref().map_or_else(Vec::new, |scene| {
+                            tree_nodes(&scene.tree)
+                                .into_iter()
+                                .filter(|n| n["c"].as_str() == Some("MeshInstance3D"))
+                                .filter_map(|n| n["p"].as_str().map(String::from))
+                                .collect()
+                        });
                         if meshes.is_empty() {
                             ui.label("Add a mesh to the scene first");
                         }

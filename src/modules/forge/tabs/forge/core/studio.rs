@@ -119,11 +119,7 @@ pub(super) fn text_key(text: &str) -> String {
     format!("t_{}", &crate::util::text::sha256_hex(text.as_bytes())[..12])
 }
 
-pub(super) fn collect_texts_pub(v: &Value, out: &mut BTreeMap<String, String>) {
-    collect_texts(v, out)
-}
-
-fn collect_texts(v: &Value, out: &mut BTreeMap<String, String>) {
+pub(super) fn collect_texts(v: &Value, out: &mut BTreeMap<String, String>) {
     match v {
         Value::Object(o) => {
             if o.get("c").and_then(|c| c.as_str()) == Some("text") {
