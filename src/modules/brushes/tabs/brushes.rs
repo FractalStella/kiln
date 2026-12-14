@@ -16,6 +16,18 @@ use settings::{ALL, APPS, Dyn, K, PS, SECTIONS, SOURCES, TABLE};
 use std::collections::HashMap;
 use std::io::Write;
 
+use crate::ui::dock::{self, PanelSpec, PanelTab};
+
+const SET_TAB: &[PanelTab<'static>] = &[PanelTab { glyph: "brush", name: "Brush set", colour: theme::GROUP_2 }];
+const CATS_TAB: &[PanelTab<'static>] = &[PanelTab { glyph: "layers", name: "Categories", colour: theme::GROUP_5 }];
+const PREVIEW_TAB: &[PanelTab<'static>] = &[PanelTab { glyph: "eye", name: "Previews", colour: theme::GROUP_3 }];
+
+fn spec(id: &'static str, tabs: &'static [PanelTab<'static>]) -> PanelSpec<'static> {
+    PanelSpec { id, tabs, active: 0, menu: false, fold: false, control_rows: 0, footer: false }
+}
+
+const CURVE_W: f32 = 240.0;
+const CURVE_H: f32 = 90.0;
 const CW: usize = 720;
 const CH: usize = 250;
 const DRAW_TIME: f32 = 1.6;
@@ -111,6 +123,7 @@ pub struct Brushes {
     pics: Option<Pics>,
     section: usize,
     pad: Pad,
+    shelf: Option<crate::gfx::brush::library::Shelf>,
 }
 pub fn new() -> Box<dyn Tab> {
     Box::new(Brushes::fresh())
@@ -138,6 +151,7 @@ impl Brushes {
             pics: None,
             section: 0,
             pad: Pad::default(),
+            shelf: None,
         }
     }
     fn draw_pad(&mut self, ui: &mut egui::Ui, b: &Brush, scale: f32) {
@@ -678,6 +692,31 @@ impl Brushes {
                     .on_hover_text("1 is even. Below 1 reacts to light pressure, above 1 only to strong pressure");
                 ui.add(theme::drag_value(&mut d.curve).range(0.2..=5.0).speed(0.02));
             });
+            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width().min(CURVE_W), CURVE_H), egui::Sense::hover());
+            let p = ui.painter();
+            p.rect_filled(r, 4.0, theme::BACKGROUND);
+            let pts: Vec<egui::Pos2> = (0..=32)
+                .map(|i| {
+                    let x = i as f32 / 32.0;
+                    let y = d.min + (1.0 - d.min) * x.powf(d.curve);
+                    pos2(r.left() + x * r.width(), r.bottom() - y * r.height())
+                })
+                .collect();
+            p.add(egui::Shape::line(pts, Stroke::new(1.5, theme::ACCENT)));
+            p.text(
+                r.left_bottom() + vec2(4.0, -2.0),
+                egui::Align2::LEFT_BOTTOM,
+                "light",
+                egui::FontId::new(theme::text::SMALL, theme::medium()),
+                theme::TEXT_MUTED,
+            );
+            p.text(
+                r.right_bottom() + vec2(-4.0, -2.0),
+                egui::Align2::RIGHT_BOTTOM,
+                "hard press",
+                egui::FontId::new(theme::text::SMALL, theme::medium()),
+                theme::TEXT_MUTED,
+            );
         }
         if d != before {
             v.d.insert(s.id.to_string(), d);
@@ -823,8 +862,8 @@ impl Tab for Brushes {
             })
         });
 
-        egui::Panel::left("br_set").default_size(190.0).size_range(160.0..=280.0).frame(theme::card()).show(ui, |ui| {
-            theme::fixed_panel(ui, |ui| {
+        egui::Panel::left("br_set").default_size(190.0).size_range(160.0..=280.0).frame(theme::flush_dock()).show(ui, |ui| {
+            dock::show(ui, &spec("br_set", SET_TAB), Default::default(), |ui| {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     theme::section(ui, "This set");
                     ui.add(egui::TextEdit::singleline(&mut self.info.name).hint_text("Set name").desired_width(f32::INFINITY))
@@ -860,25 +899,61 @@ impl Tab for Brushes {
                     theme::section(ui, "My brushes");
                     let mut add = None;
                     let mut del = None;
-                    let list: Vec<(std::path::PathBuf, String)> = self.saved().iter().map(|(p, b)| (p.clone(), b.name.clone())).collect();
+                    let shelf = self.shelf.get_or_insert_with(crate::gfx::brush::library::Shelf::load).clone();
+                    let mut star = None;
+                    let list: Vec<(std::path::PathBuf, String, String)> = {
+                        let saved = self.saved();
+                        shelf
+                            .arrange(saved.iter().map(|(_, b)| b).collect())
+                            .iter()
+                            .filter_map(|b| {
+                                saved.iter().find(|(_, x)| x.uuid == b.uuid).map(|(p, x)| (p.clone(), x.name.clone(), x.uuid.clone()))
+                            })
+                            .collect()
+                    };
                     if list.is_empty() {
                         ui.label(egui::RichText::new("None yet").small().color(theme::TEXT_MUTED));
                     }
-                    for (k, (p, n)) in list.iter().enumerate() {
+                    for (p, n, u) in list.iter() {
                         ui.horizontal(|ui| {
                             if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Add to this set").clicked() {
-                                add = Some(k);
+                                add = Some(u.clone());
                             }
                             ui.label(n);
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 if crate::theme::icon_btn(ui, "close", "").on_hover_text("Remove from My brushes").clicked() {
                                     del = Some(p.clone());
                                 }
+                                let fav = shelf.is_favourite(u);
+                                let tip = if fav {
+                                    "Favourite in Paint's brush library: click to unstar"
+                                } else {
+                                    "Star it in Paint's brush library"
+                                };
+                                if crate::theme::icon_btn_tinted(
+                                    ui,
+                                    true,
+                                    "star",
+                                    if fav { theme::GROUP_3 } else { theme::TEXT_MUTED },
+                                    tip,
+                                )
+                                .clicked()
+                                {
+                                    star = Some(u.clone());
+                                }
                             });
                         });
                     }
-                    if let Some(k) = add {
-                        let mut b = self.saved()[k].1.clone();
+                    if let Some(u) = star {
+                        let sh = self.shelf.get_or_insert_with(crate::gfx::brush::library::Shelf::load);
+                        sh.toggle_favourite(&u);
+                        if let Err(e) = sh.save() {
+                            notify(Level::Error, format!("{e:#}"));
+                        }
+                    }
+                    if let Some(u) = add {
+                        let found = self.saved().iter().find(|(_, b)| b.uuid == u).map(|(_, b)| b.clone());
+                        let Some(mut b) = found else { return };
                         b.uuid = model::new_uuid();
                         self.set.push(b);
                         self.info.cur = self.set.len() - 1;
@@ -906,8 +981,8 @@ impl Tab for Brushes {
                 })
                 .collect()
         };
-        egui::Panel::left("br_cats").default_size(168.0).size_range(150.0..=230.0).frame(theme::card().fill(theme::DOCK)).show(ui, |ui| {
-            theme::fixed_panel(ui, |ui| {
+        egui::Panel::left("br_cats").default_size(168.0).size_range(150.0..=230.0).frame(theme::flush_dock()).show(ui, |ui| {
+            dock::show(ui, &spec("br_cats", CATS_TAB), Default::default(), |ui| {
                 ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Find a setting").desired_width(f32::INFINITY));
                 ui.add_space(4.0);
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -948,82 +1023,93 @@ impl Tab for Brushes {
             })
         });
 
-        egui::Panel::left("br_props").default_size(PROPS_W).size_range(PROPS_MIN_W..=PROPS_MAX_W).frame(theme::card()).show(ui, |ui| {
-            theme::fixed_panel(ui, |ui| {
-                let searching = !self.search.is_empty();
-                self.section = self.section.min(SECTIONS.len() - 1);
-                ui.horizontal(|ui| {
-                    ui.label(
-                        egui::RichText::new(if searching { "Search results" } else { SECTIONS[self.section] })
-                            .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold()))
-                            .color(theme::TEXT),
-                    );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        crate::forge_ui::toggle(ui, &mut self.only_changed, "Changed", "Only the settings you changed");
-                        ui.add_space(4.0);
-                        for (app, name) in APPS.iter().rev() {
-                            let (r, resp) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::click());
-                            if self.filter == *app {
-                                ui.painter().rect_stroke(r.expand(2.0), 4.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Outside);
+        egui::Panel::left("br_props").default_size(PROPS_W).size_range(PROPS_MIN_W..=PROPS_MAX_W).frame(theme::flush_dock()).show(
+            ui,
+            |ui| {
+                let sec_name = if self.search.is_empty() { SECTIONS[self.section.min(SECTIONS.len() - 1)] } else { "Search results" };
+                let tabs = [PanelTab { glyph: "brush", name: sec_name, colour: theme::GROUP_4 }];
+                let sp = PanelSpec { id: "br_props", tabs: &tabs, active: 0, menu: false, fold: false, control_rows: 0, footer: false };
+                dock::show(ui, &sp, Default::default(), |ui| {
+                    let searching = !self.search.is_empty();
+                    self.section = self.section.min(SECTIONS.len() - 1);
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            egui::RichText::new(if searching { "Search results" } else { SECTIONS[self.section] })
+                                .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold()))
+                                .color(theme::TEXT),
+                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            crate::forge_ui::toggle(ui, &mut self.only_changed, "Changed", "Only the settings you changed");
+                            ui.add_space(4.0);
+                            for (app, name) in APPS.iter().rev() {
+                                let (r, resp) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::click());
+                                if self.filter == *app {
+                                    ui.painter().rect_stroke(
+                                        r.expand(2.0),
+                                        4.0,
+                                        Stroke::new(1.5, theme::ACCENT),
+                                        egui::StrokeKind::Outside,
+                                    );
+                                }
+                                badge(ui.painter(), *app, r, self.filter == ALL || self.filter == *app);
+                                if resp.on_hover_text(format!("Only the settings {name} has")).clicked() {
+                                    self.filter = if self.filter == *app { ALL } else { *app };
+                                }
                             }
-                            badge(ui.painter(), *app, r, self.filter == ALL || self.filter == *app);
-                            if resp.on_hover_text(format!("Only the settings {name} has")).clicked() {
-                                self.filter = if self.filter == *app { ALL } else { *app };
-                            }
-                        }
-                        ui.label(egui::RichText::new("Apps").color(theme::TEXT_MUTED));
+                            ui.label(egui::RichText::new("Apps").color(theme::TEXT_MUTED));
+                        });
                     });
-                });
-                ui.separator();
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    if searching {
-                        let mut any = false;
-                        for sec in SECTIONS {
-                            let rows: Vec<&'static settings::S> = rows_of(self, sec, true).into_iter().filter(|s| s.sec == *sec).collect();
-                            if rows.is_empty() {
-                                continue;
+                    ui.separator();
+                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                        if searching {
+                            let mut any = false;
+                            for sec in SECTIONS {
+                                let rows: Vec<&'static settings::S> =
+                                    rows_of(self, sec, true).into_iter().filter(|s| s.sec == *sec).collect();
+                                if rows.is_empty() {
+                                    continue;
+                                }
+                                any = true;
+                                theme::section(ui, sec);
+                                for s in rows {
+                                    self.setting_row(ui, s);
+                                }
                             }
-                            any = true;
-                            theme::section(ui, sec);
+                            if !any {
+                                ui.add_space(12.0);
+                                ui.label(egui::RichText::new("No setting matches").color(theme::TEXT_MUTED));
+                            }
+                        } else {
+                            let rows = rows_of(self, SECTIONS[self.section], false);
+                            let apps = rows.iter().fold(0, |m, s| m | s.apps);
+                            if apps != ALL && apps != 0 {
+                                ui.horizontal(|ui| {
+                                    ui.label(egui::RichText::new("Only in").small().color(theme::TEXT_MUTED));
+                                    badges(ui, apps);
+                                });
+                            }
+                            if rows.is_empty() {
+                                ui.add_space(12.0);
+                                ui.label(
+                                    egui::RichText::new(if self.only_changed {
+                                        "Nothing changed here"
+                                    } else {
+                                        "None of these exist in the chosen app"
+                                    })
+                                    .color(theme::TEXT_MUTED),
+                                );
+                            }
                             for s in rows {
                                 self.setting_row(ui, s);
                             }
                         }
-                        if !any {
-                            ui.add_space(12.0);
-                            ui.label(egui::RichText::new("No setting matches").color(theme::TEXT_MUTED));
-                        }
-                    } else {
-                        let rows = rows_of(self, SECTIONS[self.section], false);
-                        let apps = rows.iter().fold(0, |m, s| m | s.apps);
-                        if apps != ALL && apps != 0 {
-                            ui.horizontal(|ui| {
-                                ui.label(egui::RichText::new("Only in").small().color(theme::TEXT_MUTED));
-                                badges(ui, apps);
-                            });
-                        }
-                        if rows.is_empty() {
-                            ui.add_space(12.0);
-                            ui.label(
-                                egui::RichText::new(if self.only_changed {
-                                    "Nothing changed here"
-                                } else {
-                                    "None of these exist in the chosen app"
-                                })
-                                .color(theme::TEXT_MUTED),
-                            );
-                        }
-                        for s in rows {
-                            self.setting_row(ui, s);
-                        }
-                    }
-                });
-            })
-        });
+                    });
+                })
+            },
+        );
 
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin::same(10))).show(
-            ui,
-            |ui| {
+        egui::CentralPanel::default().frame(theme::flush_dock()).show(ui, |ui| {
+            dock::show(ui, &spec("br_previews", PREVIEW_TAB), Default::default(), |ui| {
                 self.step_previews(&ctx);
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
@@ -1123,13 +1209,13 @@ impl Tab for Brushes {
                                 theme::a(theme::TEXT_MUTED, 200),
                             );
                         };
-                        lab(0.02, "PRESSURE");
-                        lab(0.52, "TILT");
+                        lab(0.02, "Pressure");
+                        lab(0.52, "Tilt");
                         ui.add_space(8.0);
                     }
                 });
-            },
-        );
+            });
+        });
         for t in std::mem::take(&mut self.todo) {
             self.run(&t);
         }
