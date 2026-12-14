@@ -10,6 +10,7 @@ const SIDE_MAX_W: f32 = 420.0;
 const OUTLINER_SHARE: f32 = 0.3;
 const ENV_SHARE: f32 = 0.34;
 const GAME_USE_ROWS: f32 = 4.0;
+const CHECK_ROWS: f32 = 3.0;
 const COLLECTIONS_SHARE: f32 = 0.6;
 
 const OUTLINER: &[PanelTab<'static>] = &[PanelTab { glyph: "layers", name: "Outliner", colour: theme::GROUP_6 }];
@@ -131,6 +132,10 @@ impl BuildTab {
             if self.kind == Kind::Model {
                 let open = size::HEADER + size::ROW * GAME_USE_ROWS;
                 bottom_dock(&ctx, "build_game_use", open).show(ui, |ui| self.game_use_dock(ui, scene));
+            }
+            if self.kind == Kind::Level && self.lv.check.open {
+                let open = size::HEADER + size::CONTROL + size::ROW * CHECK_ROWS;
+                bottom_dock(&ctx, "build_check", open).show(ui, |ui| self.checker_dock(ui, scene, cx));
             }
             bottom_dock(&ctx, "build_env", h * ENV_SHARE).show(ui, |ui| self.env_dock(ui, scene, cx));
             egui::CentralPanel::default().frame(theme::flush_dock()).show(ui, |ui| self.props_dock(ui, scene, cx));

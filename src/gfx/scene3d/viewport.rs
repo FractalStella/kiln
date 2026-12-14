@@ -28,6 +28,10 @@ impl BuildTab {
             self.toggle_quad();
         }
         let area = full;
+        if self.quad && self.quad_frame && !scene.objects.is_empty() {
+            self.quad_frame = false;
+            self.focus_on(scene, true);
+        }
         let mut pane = area;
         if !self.quad {
             self.r.select_slot(0);
@@ -76,31 +80,28 @@ impl BuildTab {
                 if let Some(t) = tex {
                     p.image(t, r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                 }
-                p.text(
-                    r.min + vec2(8.0, 6.0),
-                    Align2::LEFT_TOP,
-                    self.panes[i].view.label(),
-                    egui::FontId::proportional(crate::theme::text::BODY),
-                    crate::theme::TEXT_MUTED,
-                );
+                self.pane_label(&p, r, self.panes[i].view, crate::theme::TEXT_MUTED, scene);
             }
             self.r.select_slot(self.pane);
             let r = rects[self.pane];
             pane = r;
             ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| self.viewport_pane(ui, scene, cx));
             let p = ui.painter();
-            p.text(
-                r.min + vec2(8.0, 6.0),
-                Align2::LEFT_TOP,
-                self.cam.view.label(),
-                egui::FontId::proportional(crate::theme::text::BODY),
-                crate::theme::TEXT,
-            );
+            self.pane_label(p, r, self.cam.view, crate::theme::TEXT, scene);
             p.line_segment([pos2(cx0, area.min.y), pos2(cx0, area.max.y)], egui::Stroke::new(2.0, crate::theme::FIELD));
             p.line_segment([pos2(area.min.x, cy0), pos2(area.max.x, cy0)], egui::Stroke::new(2.0, crate::theme::FIELD));
             p.rect_stroke(r, 0.0, egui::Stroke::new(1.0, crate::theme::SEPARATOR), egui::StrokeKind::Inside);
         }
         self.coach_hints(ui, pane);
+    }
+    fn pane_label(&self, p: &egui::Painter, r: Rect, view: ViewName, colour: Color32, scene: &BuildScene) {
+        let font = egui::FontId::proportional(crate::theme::text::BODY);
+        let at = r.min + vec2(crate::theme::size::INSET, crate::theme::size::GAP_M);
+        let name = p.text(at, Align2::LEFT_TOP, view.label(), font.clone(), colour);
+        if view != ViewName::Persp {
+            let grid = super::docks::grid_label(scene.grid, self.snap);
+            p.text(pos2(name.max.x + crate::theme::size::GAP_L, at.y), Align2::LEFT_TOP, grid, font, crate::theme::TEXT_MUTED);
+        }
     }
     fn viewport_pane(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
@@ -1193,15 +1194,21 @@ impl BuildTab {
                 k
             };
             let cam = self.cam.clone();
-            self.panes = [mk(ViewName::Top, &cam), mk(ViewName::Front, &cam), mk(ViewName::Right, &cam), {
-                let mut k = cam.clone();
-                if k.view != ViewName::Persp {
-                    k.set_view(ViewName::Persp);
-                }
-                k
-            }];
-            self.pane = 3;
-            self.cam = self.panes[3].clone();
+            self.panes = [
+                {
+                    let mut k = cam.clone();
+                    if k.view != ViewName::Persp {
+                        k.set_view(ViewName::Persp);
+                    }
+                    k
+                },
+                mk(ViewName::Top, &cam),
+                mk(ViewName::Front, &cam),
+                mk(ViewName::Right, &cam),
+            ];
+            self.pane = 0;
+            self.cam = self.panes[0].clone();
+            self.quad_frame = true;
         }
     }
     pub(super) fn toggle_isolate(&mut self, scene: &mut BuildScene) {

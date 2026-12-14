@@ -297,6 +297,7 @@ pub struct BuildTab {
     knife: Vec<Vec3>,
     knife_hover: Option<Vec3>,
     quad: bool,
+    quad_frame: bool,
     pane: usize,
     panes: [Cam; 4],
     iso: Option<Vec<(ObjId, bool)>>,
@@ -455,6 +456,7 @@ fn new_with(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScen
         knife: vec![],
         knife_hover: None,
         quad: false,
+        quad_frame: false,
         pane: 0,
         panes: [Cam::default(), Cam::default(), Cam::default(), Cam::default()],
         iso: None,
@@ -668,9 +670,13 @@ impl BuildTab {
         }
     }
     fn focus(&mut self, scene: &BuildScene) {
-        let ids: Vec<ObjId> = if self.sel.objs.is_empty() { scene.objects.iter().map(|o| o.id).collect() } else { self.sel.objs.clone() };
+        self.focus_on(scene, false);
+    }
+    fn focus_on(&mut self, scene: &BuildScene, whole: bool) {
+        let ids: Vec<ObjId> =
+            if whole || self.sel.objs.is_empty() { scene.objects.iter().map(|o| o.id).collect() } else { self.sel.objs.clone() };
         let (mut mn, mut mx) = (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY));
-        if self.sel.mode != Mode::Object {
+        if self.sel.mode != Mode::Object && !whole {
             if let Some(o) = self.sel.active().and_then(|i| scene.obj(i)).filter(|o| o.is_mesh()) {
                 let w = scene.world_of(o.id);
                 for v in self.sel.sel_verts(&o.mesh) {
