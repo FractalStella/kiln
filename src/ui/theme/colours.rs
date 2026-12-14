@@ -38,7 +38,7 @@ pub const TEXT_MUTED: Color32 = hex(0xa39385);
 /// The ember orange: only what is current (active tab underline, active tool, playhead, selected key).
 pub const ACCENT: Color32 = hex(0xff7a2e);
 /// The one filled main action per screen, at the right of the module bar.
-pub const ACCENT_FILL: Color32 = hex(0xd44a00);
+pub const ACCENT_FILL: Color32 = hex(0xb84000);
 /// Small details only: outlines, ornaments.
 pub const DECORATION: Color32 = hex(0xe8b65e);
 

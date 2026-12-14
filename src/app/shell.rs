@@ -56,12 +56,11 @@ mod undo;
 use undo::*;
 
 const AUTOSAVE_EVERY: Duration = Duration::from_secs(120);
-const TAB_H: f32 = 46.0;
+const TAB_H: f32 = 36.0;
 fn tab_shape(p: &egui::Painter, r: egui::Rect, on: bool, hot: bool, accent: egui::Color32) {
     let r = r.shrink2(vec2(0.0, 1.0));
     if on {
         p.rect_filled(r, 8.0, theme::DOCK);
-        p.rect_stroke(r, 8.0, egui::Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)), egui::StrokeKind::Inside);
         p.rect_filled(
             egui::Rect::from_center_size(egui::pos2(r.center().x, r.bottom() - 1.5), vec2((r.width() * 0.5).min(56.0), 2.0)),
             1.0,
@@ -71,7 +70,7 @@ fn tab_shape(p: &egui::Painter, r: egui::Rect, on: bool, hot: bool, accent: egui
         p.rect_filled(r, 8.0, crate::theme::a(crate::theme::TEXT, 10));
     }
 }
-const HEADER: egui::Color32 = crate::theme::BACKGROUND;
+const HEADER: egui::Color32 = crate::theme::WINDOW_GAP;
 const RECENT_MAX: usize = 8;
 const AUTOSAVE_PROJECT: &str = "kiln-project.json";
 pub(crate) fn n_tabs() -> usize {
@@ -1403,3 +1402,75 @@ mod audit;
 #[cfg(test)]
 #[path = "../../tests/unit/app/shell/tutorial.rs"]
 mod tutorial;
+
+static UPDATE_LATER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The toast's height plus gap: other toasts stack above it.
+pub(super) const UPDATE_TOAST_LIFT: f32 = 104.0;
+
+pub(super) fn update_toast_wanted() -> bool {
+    use crate::update::State;
+    !UPDATE_LATER.load(std::sync::atomic::Ordering::Relaxed)
+        && matches!(crate::update::state(), State::Available { .. } | State::Ready { .. })
+}
+
+/// A card at the bottom right, never modal: "Later" hides it until the next launch. No network, no card.
+pub(super) fn update_toast(ctx: &egui::Context) {
+    use crate::update::{self, State};
+    if !update_toast_wanted() {
+        return;
+    }
+    let st = update::state();
+    let (ver, ready) = match &st {
+        State::Available { ver, .. } => (ver.clone(), false),
+        State::Ready { ver } => (ver.clone(), true),
+        _ => return,
+    };
+    let (what, why) = if ready {
+        ("Restart to update", "Installed. Kiln asks you to save first.")
+    } else {
+        ("Install update", "Nothing is downloaded until you press Install update.")
+    };
+    let (mut later, mut go) = (false, false);
+    egui::Area::new(egui::Id::unique("kiln_update_toast"))
+        .anchor(egui::Align2::RIGHT_BOTTOM, vec2(-16.0, -16.0))
+        .order(egui::Order::Foreground)
+        .interactable(true)
+        .show(ctx, |ui| {
+            let width = (ctx.content_rect().width() - 32.0).clamp(220.0, 340.0);
+            egui::Frame::new()
+                .fill(theme::DOCK)
+                .stroke(egui::Stroke::new(1.0, theme::SEPARATOR))
+                .corner_radius(8.0)
+                .inner_margin(egui::Margin::same(12))
+                .show(ui, |ui| {
+                    ui.set_width(width - 24.0);
+                    ui.horizontal(|ui| {
+                        let (r, _) = ui.allocate_exact_size(vec2(20.0, 20.0), egui::Sense::hover());
+                        theme::glyph(ui.painter(), theme::infer_glyph("install"), r.center(), theme::SUCCESS);
+                        ui.label(egui::RichText::new(format!("Kiln {ver} is ready")).strong().color(theme::TEXT));
+                    });
+                    ui.add(egui::Label::new(egui::RichText::new(why).color(theme::TEXT_SECONDARY)).wrap());
+                    ui.add_space(4.0);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.add(theme::main_button(what)).clicked() {
+                            go = true;
+                        }
+                        if theme::btn(ui, "Later").clicked() {
+                            later = true;
+                        }
+                    });
+                });
+        });
+    if later {
+        UPDATE_LATER.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+    if go {
+        if ready {
+            update::request_relaunch();
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        } else {
+            update::install(ctx);
+        }
+    }
+}

@@ -139,7 +139,12 @@ impl Shell {
             let m = egui::Modal::new(egui::Id::unique("kiln_unsaved")).show(ctx, |ui| {
                 theme::window_heat(ui);
                 ui.set_max_width(420.0);
-                ui.heading("Save changes?");
+                ui.horizontal(|ui| {
+                    let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::hover());
+                    theme::glyph(ui.painter(), "save", r.center(), theme::WARNING);
+                    ui.heading("Save changes?");
+                });
+                ui.add_space(4.0);
                 let name = self
                     .project_path
                     .as_ref()
@@ -201,15 +206,15 @@ impl Shell {
                     ui.label(format!("Unsaved files: {}{more}", files[..files.len().min(5)].join(", ")));
                 }
                 ui.add_space(8.0);
-                ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.add(crate::theme::main_button("Save")).clicked() {
                         choice = Some(0);
                     }
-                    if crate::theme::btn_any(ui, egui::RichText::new("Don't save").color(theme::DANGER)).clicked() {
-                        choice = Some(1);
-                    }
                     if crate::theme::btn(ui, "Cancel").clicked() {
                         choice = Some(2);
+                    }
+                    if crate::theme::btn_any(ui, egui::RichText::new("Don't save").color(theme::DANGER)).clicked() {
+                        choice = Some(1);
                     }
                 });
             });
@@ -294,6 +299,7 @@ impl Shell {
     }
 
     pub(super) fn toasts(&mut self, ctx: &egui::Context) {
+        super::update_toast(ctx);
         for note in tabs::take_notes() {
             let (level, msg) = (note.level, note.msg.clone());
             super::messages::record(&mut self.messages, note, crate::util::time::unix_now());
@@ -321,7 +327,10 @@ impl Shell {
         let mut dismiss = None;
         let mut open_messages = false;
         egui::Area::new(egui::Id::unique("kiln_toasts"))
-            .anchor(egui::Align2::RIGHT_BOTTOM, vec2(-16.0, -16.0))
+            .anchor(
+                egui::Align2::RIGHT_BOTTOM,
+                vec2(-16.0, -16.0 - if super::update_toast_wanted() { super::UPDATE_TOAST_LIFT } else { 0.0 }),
+            )
             .order(egui::Order::Foreground)
             .interactable(true)
             .show(ctx, |ui| {

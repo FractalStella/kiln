@@ -6,6 +6,8 @@ const SETTINGS_MENU_WIDTH: f32 = 230.0;
 /// Below this width the idle version chip is left out (the version is in Settings); the right side is too wide to share the bar with the tabs.
 const NARROW_BAR: f32 = 700.0;
 
+const SEARCH_W: f32 = 190.0;
+
 impl Shell {
     pub(super) fn tab_strip(&mut self, ui: &mut egui::Ui) {
         let busy = self.unsaved.is_some() || !self.recover.is_empty();
@@ -17,13 +19,8 @@ impl Shell {
             ui,
             |ui| {
                 let full = ui.max_rect();
-                theme::heat_lines(ui, full, 0.5);
                 let p = ui.painter().clone();
-                p.line_segment(
-                    [full.left_bottom() - vec2(0.0, 0.5), full.right_bottom() - vec2(0.0, 0.5)],
-                    egui::Stroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 60)),
-                );
-                let (top, bot) = (full.top() + 7.0, full.bottom() - 7.0);
+                let (top, bot) = (full.top() + 4.0, full.bottom() - 4.0);
                 let font = egui::FontId::new(crate::theme::text::BODY, theme::semibold());
                 let module = self.module;
                 let has_file = module.is_some_and(|m| !m.ext.is_empty());
@@ -95,15 +92,7 @@ impl Shell {
                                 self.switch_to(Some(m));
                             }
                         }
-                        if theme::icon_text_button(
-                            ui,
-                            "search",
-                            "Search  Ctrl+K",
-                            false,
-                            "Jump to a module, a workspace or a command (Ctrl+K)",
-                        )
-                        .clicked()
-                        {
+                        if search_field(ui).clicked() {
                             self.palette = Some(Palette::default());
                         }
                         if self.ws.current.is_some()
@@ -690,7 +679,7 @@ impl Shell {
     pub(super) fn file_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, _busy: bool) {
         ui.set_min_width(210.0);
         let m = self.module;
-        let row = |ui: &mut egui::Ui, l: &str, k: &str| ui.add(egui::Button::new(l).shortcut_text(k)).clicked();
+        let row = |ui: &mut egui::Ui, l: &str, k: &str| theme::menu_item(ui, &format!("{l}  {k}")).clicked();
         if row(ui, &format!("New {}", m.map_or("project", |m| m.title)), "Ctrl+N") {
             self.request(Act::New, ctx);
             ui.close();
@@ -754,11 +743,10 @@ impl Shell {
                 ui.close();
             }
         });
-        if ui
-            .add_enabled(self.project_path.is_some(), egui::Button::new("Rename…"))
-            .on_disabled_hover_text("Save it first")
-            .on_hover_text("Renames the file itself, and the game files made from it")
-            .clicked()
+        if crate::theme::enabled_group(ui, self.project_path.is_some(), "Save it first", |ui| {
+            theme::menu_item(ui, "Rename…").on_hover_text("Renames the file itself, and the game files made from it").clicked()
+        })
+        .inner
         {
             self.begin_rename();
             ui.close();
@@ -768,7 +756,7 @@ impl Shell {
             self.show_prefs = true;
             ui.close();
         }
-        if ui.add(egui::Button::new("Help").shortcut_text("F1")).clicked() {
+        if theme::menu_item(ui, "Help  F1").clicked() {
             self.help = true;
             ui.close();
         }
@@ -777,4 +765,20 @@ impl Shell {
             ui.close();
         }
     }
+}
+
+/// The top bar's Search: looks like a text field, opens the palette (a click or Ctrl K), so it never holds text itself.
+fn search_field(ui: &mut egui::Ui) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(SEARCH_W, 26.0), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Search Kiln"));
+    let p = ui.painter();
+    p.rect_filled(rect, 6.0, if resp.hovered() { theme::HOVER } else { theme::FIELD });
+    if resp.has_focus() {
+        p.rect_stroke(rect, 6.0, egui::Stroke::new(1.0, theme::TEXT), egui::StrokeKind::Inside);
+    }
+    theme::glyph(p, "search", rect.left_center() + vec2(14.0, 0.0), theme::TEXT_SECONDARY);
+    let font = egui::FontId::proportional(crate::theme::text::BODY);
+    p.text(rect.left_center() + vec2(28.0, 0.0), egui::Align2::LEFT_CENTER, "Search Kiln", font.clone(), theme::TEXT_SECONDARY);
+    p.text(rect.right_center() - vec2(8.0, 0.0), egui::Align2::RIGHT_CENTER, "Ctrl K", font, theme::TEXT_MUTED);
+    resp.on_hover_text("Jump to a module, a workspace or a command (Ctrl+K)")
 }
