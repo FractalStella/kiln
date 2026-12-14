@@ -35,6 +35,7 @@ P = {  # 24x24 stroke icons
  'export': 'M12 15V3M7 8l5-5 5 5M4 15v5h16v-5',
  'eye': 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 110 6 3 3 0 010-6z',
  'eyeoff': 'M3 3l18 18M10 6c.7-.1 1.3-.2 2-.2 6 0 10 6.2 10 6.2a17 17 0 01-3 3.5M6.5 7.5C3.8 9.3 2 12 2 12s4 7 10 7c1.4 0 2.7-.3 3.8-.9',
+ 'help': 'M12 21a9 9 0 100-18 9 9 0 000 18zM9.5 9.5a2.5 2.5 0 114 2c-1 .7-1.500 1-1.500 2M12 17h.01',
  'lock': 'M6 11h12v9H6zM9 11V8a3 3 0 016 0v3',
  'alock': 'M6 11h12v9H6zM9 11V8a3 3 0 016 0v3M9 14h2v2H9zM13 16h2v2h-2z',
  'clip': 'M7 5v8a3 3 0 003 3h8M15 13l3 3-3 3',
@@ -149,9 +150,13 @@ def shell_bar(w, active='Paint', open_mods=None):
     mods = [(n, c, n == active) for n, c in open_mods]
     tabs = ''.join(f'<button class="tab" style="height:34px;{"color:%s" % C["t1"] if on else ""}">{ic("dot", col, 10, 6)}{n}</button>' for n, col, on in mods)
     search = '' if w < 1200 else f'<div class="pill" style="width:220px;height:24px">{ic("search", C["t3"], 13)}<span class="mut">Search Kiln</span><span style="flex:1"></span><span class="sm mut">Ctrl K</span></div>'
+    wide = w >= 1200
+    chip = lambda i, t, col: f'<span class="row" style="height:26px;padding:0 8px;gap:6px;border-radius:4px;color:{C["t2"]}">{ic(i, col, 15)}{t if wide else ""}</span>'
+    acct = (chip("user", "fractalstella", C["g2"]) + chip("settings", "Settings", C["t3"]) + chip("help", "Help", C["t3"])
+            + (f'<span class="sm" style="color:{C["t3"]};margin-left:6px;white-space:nowrap"><span style="color:{C["ok"]}">●</span> v0.32.0-beta.11 · up to date</span>' if wide else ''))
     return (f'<div class="row" style="height:34px;padding:0 6px 0 12px;background:{C["gap"]};border-bottom:1px solid {C["line"]};gap:4px">'
             f'{ic("flame", C["ember"], 16, 1.8)}<b style="font:600 13px \'Chakra Petch\',sans-serif;letter-spacing:.02em;margin:0 10px 0 4px">Kiln</b>{tabs}'
-            f'<span style="flex:1"></span>{search}{ibtn("settings", "Settings", C["t3"])}{ibtn("user", "Account", C["t3"])}</div>')
+            f'<span style="flex:1"></span>{search}{acct}</div>')
 
 def module_bar(w, doc='dusk_forest_bg.kpaint'):
     narrow = w < 1200

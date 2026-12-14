@@ -40,7 +40,7 @@ def home(w=1100):
     cols = f'<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:14px;align-items:start">{col("Art", "g8", G["Art"][0])}{col("Planning", "g3", G["Planning"][0])}{stack(["3D", "Levels"])}{stack(["Writing", "Forge"])}{stack(["Kiln"])}</div>'
     lbl = lambda t, extra='': f'<div class="row" style="gap:8px"><b style="font-weight:600;color:{C["t2"]}">{t}</b>{extra}</div>'
     head = (f'<div class="row" style="gap:10px">{ic("flame", C["ember"], 22, 1.8)}<span style="font:600 22px \'Chakra Petch\',sans-serif;flex:1">What are you making?</span>{search("Find a module or file", 320)}</div>'
-            f'<div class="row" style="gap:8px"><span class="mut">Project</span><button class="pill" style="height:24px;gap:6px">{ic("folder", C["g3"], 13)}Forest jam{ic("chev", C["t3"], 12)}</button><button class="pill" style="height:24px;gap:6px">{ic("sun", C["g6"], 13)}New to making games?</button></div>')
+            f'<div class="row" style="gap:8px"><span class="mut">Project</span><button class="pill" style="height:24px;gap:6px">{ic("folder", C["g3"], 13)}Forest jam{ic("chev", C["t3"], 12)}</button><button class="pill" style="height:24px;gap:6px">{ic("sun", C["g6"], 13)}New to making games?</button><button class="pill" style="height:24px;gap:6px">{ic("download", C["g4"], 13)}Clone from GitHub</button><button class="pill" style="height:24px;gap:6px">{ic("branch", C["g4"], 13)}Git Tracker · 3 changes</button></div>')
     return (f'<div style="padding:18px 28px;display:flex;flex-direction:column;gap:12px;flex:1">{head}'
             f'{lbl("Pinned", "<span class=sm mut>drag a module here</span>")}<div class="row" style="gap:8px">{pin}</div>'
             f'{lbl("Recent files")}<div class="row" style="gap:8px">{rc}</div>'
