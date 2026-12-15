@@ -7,7 +7,7 @@
 name: stable
 on:
   push:
-    branches: [main, claude/project-thread-o3iz0f] # TEMPORARY: one dry run from the PR branch; removed before merge
+    branches: [main]
   workflow_dispatch:
     inputs:
       dry_run:
