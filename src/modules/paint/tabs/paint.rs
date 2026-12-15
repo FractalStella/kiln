@@ -64,6 +64,7 @@ mod tip_cursor;
 mod tip_picker;
 mod tool_bar;
 mod text_edit;
+mod timelapse;
 mod tool_panel;
 mod tools;
 mod transform;
@@ -362,6 +363,14 @@ pub struct Paint {
     navigator: bool,
     /// The Navigator's picture, kept while the canvas does not change: (doc id, revision, texture).
     nav_tex: Option<(u32, u32, egui::TextureHandle)>,
+    /// Timelapse recordings by canvas (QA-0205).
+    timelapse: HashMap<u32, timelapse::Rec>,
+    /// The timelapse Replay window, when open.
+    replay: Option<timelapse::Replay>,
+    /// Timelapse export length: Short (spread frames) or Full.
+    timelapse_short: bool,
+    /// Clear recording was pressed once; the second press clears.
+    timelapse_clear_armed: bool,
     /// Which colours go with the brush hue in the Colour dock: 0 pair, 1 near, 2 triad, 3 split.
     harmony: usize,
     recent: Vec<[u8; 3]>,
@@ -739,6 +748,10 @@ impl Paint {
             back_undoes: false,
             navigator: false,
             nav_tex: None,
+            timelapse: HashMap::new(),
+            replay: None,
+            timelapse_short: false,
+            timelapse_clear_armed: false,
             harmony: 0,
             recent: vec![],
             palette: s.palette,
@@ -913,6 +926,10 @@ impl Paint {
                     self.anims.remove(&id);
                     self.thumbs.remove(&id);
                     self.refs.remove(&id);
+                    self.timelapse.remove(&id);
+                    if self.replay.as_ref().is_some_and(|r| r.id == id) {
+                        self.replay = None;
+                    }
                     if self.cur == Some(id) {
                         self.cur = None;
                         self.reset_view_state();
@@ -927,6 +944,8 @@ impl Paint {
                     self.anims.clear();
                     self.thumbs.clear();
                     self.refs.clear();
+                    self.timelapse.clear();
+                    self.replay = None;
                     self.open.clear();
                     self.board_pos.clear();
                     self.view_set = false;
@@ -1902,6 +1921,7 @@ impl Tab for Paint {
         self.consume_shared_events(cx);
         self.board_pick(ui);
         let mut doc = self.sync(cx);
+        self.timelapse_capture(cx);
         self.place_on_board(cx);
         self.xform_check(doc.as_mut());
         if !self.queued.is_empty()
@@ -2140,6 +2160,7 @@ impl Tab for Paint {
         self.references_ui(&ctx);
         self.adjust_window(&ctx, &mut doc);
         self.navigator_card(&ctx, cx, &doc);
+        self.timelapse_window(&ctx);
         self.xform_tick(&ctx);
         self.xform_settle(ctx.input(|i| i.pointer.any_down()));
         if let Some(d) = doc.as_mut() {
@@ -2207,6 +2228,7 @@ impl Tab for Paint {
             d.id.hash(&mut h);
             d.stack.revision(&d.buf, &mut h);
         }
+        self.timelapse_revision(&mut h);
         let mut kept: Vec<_> = self.kept.iter().collect();
         kept.sort_by_key(|(id, _)| **id);
         for (id, (meta, pictures)) in kept {
@@ -2240,6 +2262,7 @@ impl Tab for Paint {
             ("anims.json".into(), serde_json::to_vec_pretty(&serde_json::json!({"version": 1, "animations": anims})).unwrap_or_default()),
         ];
         out.extend(ref_files);
+        out.extend(self.timelapse_files());
         let mut all: std::collections::BTreeMap<u32, (serde_json::Value, Vec<Vec<u8>>)> =
             self.kept.iter().map(|(id, v)| (*id, v.clone())).collect();
         for (id, d) in &self.docs {
@@ -2266,6 +2289,7 @@ impl Tab for Paint {
         self.anims.clear();
         self.kept.clear();
         self.reset_view_state();
+        self.load_timelapse(e);
         for (name, bytes) in e {
             let Some(id) = name.strip_prefix("layers/").and_then(|n| n.strip_suffix(".json")).and_then(|n| n.parse::<u32>().ok()) else {
                 continue;
