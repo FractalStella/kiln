@@ -308,7 +308,7 @@ fn paint_canvas_screenshots() {
         let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
         paint.add_tex(&mut cx, "t", 256, 256, vec![200; 256 * 256 * 4]);
     }
-    for (name, size) in [("paint-canvas-1600", (1600, 900)), ("paint-canvas-1100", (1100, 760))] {
+    for (name, size) in [("paint-canvas-1600", (1600, 900)), ("paint-canvas-1920", (1920, 1080)), ("paint-canvas-1100", (1100, 760))] {
         crate::modules::forge::tabs::forge::shots::png(&rs, &ctx, size, &std::path::Path::new(&dir).join(format!("{name}.png")), |ui| {
             let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
             paint.ui(ui, &mut cx);
