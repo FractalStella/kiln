@@ -140,7 +140,8 @@ jobs:
           case "$ENGINE" in
             always) engine=yes ;;
             never) engine=no ;;
-            *) if [ -z "$previous" ] || ! git diff --quiet "$previous" HEAD -- godot/patches; then engine=yes; else engine=no; fi ;;
+            *) engine_base=$(python3 tools/preview_manifest.py engine_base meta/old.json)
+               if [ -z "$engine_base" ] || ! git diff --quiet "$engine_base" HEAD -- godot/patches; then engine=yes; else engine=no; fi ;;
           esac
           if [ -n "$NOTES" ]; then printf '%s\n' "$NOTES" > meta/notes.txt
           else git log --no-merges --format='- %s' -n 40 $range > meta/notes.txt; fi

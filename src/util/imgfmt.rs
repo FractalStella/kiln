@@ -220,6 +220,10 @@ pub fn embedded_icc(bytes: &[u8]) -> Option<Vec<u8>> {
     if bytes.starts_with(b"GIF8") {
         return None;
     }
+    if bytes.starts_with(b"II*\0") || bytes.starts_with(b"MM\0*") {
+        // ImageReader sets limits on the TIFF decoder, after which it no longer finds the profile tag.
+        return image::codecs::tiff::TiffDecoder::new(std::io::Cursor::new(bytes)).ok()?.icc_profile().ok().flatten();
+    }
     let mut dec = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?.into_decoder().ok()?;
     dec.icc_profile().ok().flatten()
 }

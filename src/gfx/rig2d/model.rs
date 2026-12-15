@@ -23,9 +23,16 @@ pub enum Blend {
     LinearLight,
     PinLight,
     HardMix,
+    Hue,
+    Saturation,
+    Color,
+    Luminosity,
+    DarkerColor,
+    LighterColor,
+    Dissolve,
 }
 impl Blend {
-    pub const ALL: [Blend; 20] = [
+    pub const ALL: [Blend; 27] = [
         Blend::Normal,
         Blend::Multiply,
         Blend::Screen,
@@ -46,6 +53,13 @@ impl Blend {
         Blend::LinearLight,
         Blend::PinLight,
         Blend::HardMix,
+        Blend::Hue,
+        Blend::Saturation,
+        Blend::Color,
+        Blend::Luminosity,
+        Blend::DarkerColor,
+        Blend::LighterColor,
+        Blend::Dissolve,
     ];
     pub fn index(self) -> u32 {
         Self::ALL.iter().position(|b| *b == self).unwrap_or(0) as u32
@@ -72,6 +86,13 @@ impl Blend {
             Blend::LinearLight => "Linear light",
             Blend::PinLight => "Pin light",
             Blend::HardMix => "Hard mix",
+            Blend::Hue => "Hue",
+            Blend::Saturation => "Saturation",
+            Blend::Color => "Color",
+            Blend::Luminosity => "Luminosity",
+            Blend::DarkerColor => "Darker color",
+            Blend::LighterColor => "Lighter color",
+            Blend::Dissolve => "Dissolve",
         }
     }
 }
@@ -83,7 +104,7 @@ pub struct GroupProps {
 }
 impl GroupProps {
     pub fn blend(&self) -> Blend {
-        Blend::ALL[(self.blend as usize).min(19)]
+        Blend::ALL[(self.blend as usize).min(Blend::ALL.len() - 1)]
     }
 }
 
