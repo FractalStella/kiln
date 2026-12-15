@@ -99,6 +99,8 @@ pub struct Stroke {
     started: bool,
     /// What a wet brush that samples all layers looks at, flattened when the stroke began.
     sample: Option<std::sync::Arc<Flat>>,
+    /// The canvas's paper texture, which the stamps catch on (QA-0206).
+    paper: Option<engine::Paper>,
 }
 
 /// Below this lean (about 4°) the pen's direction is too unsteady to follow.
@@ -126,12 +128,18 @@ impl Stroke {
             lean: (0.0, 0.0),
             started: false,
             sample: None,
+            paper: None,
         }
     }
 
     /// Makes a wet brush look at `flat` (every visible layer) instead of the layer it paints on.
     pub fn sample_from(&mut self, flat: std::sync::Arc<Flat>) {
         self.sample = Some(flat);
+    }
+
+    /// Makes the stamps catch on a paper texture fixed to the canvas.
+    pub fn on_paper(&mut self, paper: engine::Paper) {
+        self.paper = Some(paper);
     }
 
     /// Whether the brush wants the picture flattened (a wet brush set to sample all layers).
@@ -238,7 +246,7 @@ impl Stroke {
         }
         let touched = self.group.with(|g| {
             let mut store = Cells { cells: &mut g.cells, canvas: &*c, clip };
-            engine::paint(self.app, &self.brush, &self.pics, &mut store, dabs)
+            engine::paint_on(self.app, &self.brush, &self.pics, self.paper.as_ref(), &mut store, dabs)
         });
         if let Some((x0, y0, x1, y1)) = touched {
             self.show(c, (x0 as i32, y0 as i32, x1 as i32, y1 as i32), false);

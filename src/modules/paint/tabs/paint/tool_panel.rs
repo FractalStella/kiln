@@ -164,6 +164,9 @@ impl Paint {
         if draws {
             self.symmetry_rows(ui);
         }
+        if t == Tool::Brush {
+            self.paper_rows(ui);
+        }
         ui.horizontal_wrapped(|ui| {
             let o = &mut self.opts;
             let mut items: Vec<(&mut bool, &str, &str, &str)> = Vec::new();
@@ -234,5 +237,27 @@ impl Paint {
         if reset {
             self.reset_brush();
         }
+    }
+    /// The canvas's paper texture (QA-0206): on or off, which grain, its size and depth. Shared by every brush, as
+    /// the paper in Rebelle and Procreate is.
+    fn paper_rows(&mut self, ui: &mut egui::Ui) {
+        let o = &mut self.opts;
+        ui.add_space(6.0);
+        if crate::theme::icon_text_button(ui, "patterns", "Paper", o.paper, "Paper texture: every brush stroke catches on it").clicked() {
+            o.paper = !o.paper;
+        }
+        if !o.paper {
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
+            for g in crate::gfx::brush::tips::GRAINS {
+                if crate::theme::icon_text_button(ui, "patterns", g, o.paper_kind == *g, &format!("{g} paper")).clicked() {
+                    o.paper_kind = g.to_string();
+                }
+            }
+        });
+        let (lo, hi) = super::tools::PAPER_SCALE;
+        ui.add(crate::theme::BarSlider::new(&mut o.paper_scale, lo..=hi, "Paper size").icon("scale", crate::theme::GROUP_3).suffix(" %"));
+        ui.add(crate::theme::BarSlider::new(&mut o.paper_depth, 0.0..=100.0, "Paper depth").icon("sculpt", crate::theme::GROUP_3).suffix(" %"));
     }
 }

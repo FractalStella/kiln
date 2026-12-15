@@ -608,6 +608,53 @@ impl Pics {
     }
 }
 
+/// A paper texture fixed to the canvas that every stroke catches on (QA-0206), as in Rebelle, Procreate's paper or
+/// Photoshop's "Protect texture": the paint settles on the paper's peaks and skips its valleys, the same place for
+/// every brush and stroke. `depth` 0 is smooth paper, 1 lets nothing into the deepest valleys.
+#[derive(Clone)]
+pub struct Paper {
+    pub mask: std::sync::Arc<Mask>,
+    /// Texture size, 1 = one texture pixel per canvas pixel.
+    pub scale: f32,
+    pub depth: f32,
+}
+impl Paper {
+    /// A built-in grain (`tips::GRAINS`) as paper. The grains are generated, so each is made once and kept.
+    pub fn builtin(name: &str, scale: f32, depth: f32) -> Paper {
+        use std::sync::{Arc, Mutex};
+        static MADE: Mutex<Vec<(String, Arc<Mask>)>> = Mutex::new(vec![]);
+        let make = || Arc::new(super::tips::builtin_grain(name));
+        let mask = match MADE.lock() {
+            Ok(mut made) => match made.iter().find(|(n, _)| n == name) {
+                Some((_, m)) => m.clone(),
+                None => {
+                    let m = make();
+                    made.push((name.to_string(), m.clone()));
+                    m
+                }
+            },
+            Err(_) => make(),
+        };
+        Paper { mask, scale, depth }
+    }
+    /// The paper's height at canvas point (x, y), 0 (valley) to 1 (peak).
+    pub fn height(&self, x: f32, y: f32) -> f32 {
+        let s = self.scale.max(0.01);
+        self.mask.sample(x / (self.mask.w as f32 * s), y / (self.mask.h as f32 * s), true)
+    }
+    /// How much of coverage `m` stays at (x, y) on this paper.
+    pub fn catch(&self, m: f32, x: f32, y: f32) -> f32 {
+        paper_catch(m, self.height(x, y), self.depth)
+    }
+}
+
+/// Coverage `m` on paper of height `h` (0 valley to 1 peak) and `depth`: the valleys take away up to `depth` of the
+/// coverage, so a light stroke only touches the peaks and a full one fills in all but the deepest valleys.
+pub fn paper_catch(m: f32, h: f32, depth: f32) -> f32 {
+    let depth = depth.clamp(0.0, 1.0);
+    (m - (1.0 - h.clamp(0.0, 1.0)) * depth).max(0.0)
+}
+
 /// The grain settings, read once per batch of stamps rather than for every pixel.
 struct Grain {
     scale: f32,
@@ -709,6 +756,18 @@ fn softness(depth: f32, minor: f32, hardness: f32) -> f32 {
 const NEARLY_COVERED: f32 = 0.02;
 
 pub fn paint<S: Store>(app: u8, b: &Brush, pics: &Pics, buf: &mut S, dabs: &[Dab]) -> Option<(usize, usize, usize, usize)> {
+    paint_on(app, b, pics, None, buf, dabs)
+}
+
+/// `paint`, with the stamps catching on `paper` (canvas pixels in `buf`).
+pub fn paint_on<S: Store>(
+    app: u8,
+    b: &Brush,
+    pics: &Pics,
+    paper: Option<&Paper>,
+    buf: &mut S,
+    dabs: &[Dab],
+) -> Option<(usize, usize, usize, usize)> {
     let kiln = app == KILN;
     let round_tip = app != PC && b.pick(app, "tip_kind") == 1;
     let hard = b.num(app, "hardness") / 100.0;
@@ -803,6 +862,12 @@ pub fn paint<S: Store>(app: u8, b: &Brush, pics: &Pics, buf: &mut S, dabs: &[Dab
                         }
                         _ => m * (1.0 - dep + g * dep),
                     };
+                }
+                if let Some(p) = paper {
+                    m = p.catch(m, x as f32 + 0.5, y as f32 + 0.5);
+                    if m <= 0.0 {
+                        continue;
+                    }
                 }
                 let a = px.a;
                 if kiln {
