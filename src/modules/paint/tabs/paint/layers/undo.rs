@@ -1,5 +1,5 @@
 use super::super::buf::PixBuf;
-use super::{Layer, Stack};
+use super::{Fill, Layer, Stack};
 
 /// What undo restores of a layer: everything but its pixels (they have their own history) and its fold state
 /// (a panel setting, not work).
@@ -19,6 +19,7 @@ pub(super) struct Meta {
     tint: [u8; 3],
     folder: bool,
     parent: u32,
+    fill: Option<Fill>,
 }
 
 impl Meta {
@@ -38,6 +39,7 @@ impl Meta {
             tint: l.tint,
             folder: l.folder,
             parent: l.parent,
+            fill: l.fill,
         }
     }
     fn put(&self, l: &mut Layer) {
@@ -54,6 +56,7 @@ impl Meta {
         l.tint = self.tint;
         l.folder = self.folder;
         l.parent = self.parent;
+        l.fill = self.fill;
     }
 }
 
@@ -93,6 +96,8 @@ impl Change {
             ("blend", format!("Blend mode of {}", a.name))
         } else if (a.keep_alpha, a.lock_pixels, a.lock_pos) != (b.keep_alpha, b.lock_pixels, b.lock_pos) {
             ("lock", format!("Lock on {}", a.name))
+        } else if a.fill != b.fill {
+            ("layers", format!("Fill of {}", a.name))
         } else if a.parent != b.parent {
             ("folder", format!("Move {}", a.name))
         } else {

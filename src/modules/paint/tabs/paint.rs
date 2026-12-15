@@ -1020,8 +1020,8 @@ impl Paint {
             return;
         }
         let locked = &doc.stack.list[doc.stack.active];
-        if locked.lock_pixels && !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
-            self.status = "This layer's pixels are locked: unlock it in the Layers panel to paint".into();
+        if locked.refuses_paint() && !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
+            self.status = "This layer can't take paint: unlock its pixels, or rasterize its fill, in the Layers panel".into();
             return;
         }
         if locked.lock_pos && self.tool == Tool::Move {
@@ -1462,8 +1462,8 @@ impl Paint {
     /// True (and says why in the status bar) when the current layer can't take paint because it is a folder or in a
     /// hidden folder (QA-0149): its pixels would never show.
     fn refuse_locked(&mut self, doc: &Doc) -> bool {
-        if doc.stack.list[doc.stack.active].lock_pixels {
-            self.status = "This layer's pixels are locked: unlock it in the Layers panel to change them".into();
+        if doc.stack.list[doc.stack.active].refuses_paint() {
+            self.status = "This layer can't take paint: unlock its pixels, or rasterize its fill, in the Layers panel".into();
             return true;
         }
         false
