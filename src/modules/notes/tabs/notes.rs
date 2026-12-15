@@ -84,6 +84,11 @@ fn continue_list(text: &str, at: usize) -> Option<(String, usize)> {
     Some((out.into_iter().collect(), at + n))
 }
 
+fn tag_colour(t: &str) -> egui::Color32 {
+    const C: [egui::Color32; 6] = [theme::GROUP_2, theme::GROUP_7, theme::GROUP_4, theme::DANGER, theme::GROUP_6, theme::GROUP_1];
+    C[t.bytes().fold(0usize, |a, b| a.wrapping_mul(31).wrapping_add(b as usize)) % C.len()]
+}
+
 #[derive(Clone, Copy)]
 struct NoteDrag(usize);
 
@@ -98,6 +103,7 @@ pub struct Notes {
     search: String,
     tag: Option<String>,
     view: u8,
+    cursor: usize,
     todo: Vec<&'static str>,
 }
 const NOTES_TAB: &[crate::ui::dock::PanelTab<'static>] =
@@ -188,6 +194,7 @@ impl Notes {
             search: String::new(),
             tag: None,
             view: 1,
+            cursor: 0,
             todo: vec![],
         }
     }
@@ -227,12 +234,19 @@ impl Notes {
     }
     fn row(&mut self, ui: &mut egui::Ui, i: usize, f: &str) {
         let Some(n) = self.doc.notes.get(i) else { return };
-        let r = ui.add(
-            egui::Button::selectable(i == self.cur, if n.title.trim().is_empty() { "Untitled" } else { n.title.as_str() })
-                .right_text("")
-                .min_size(vec2(ui.available_width(), 24.0))
-                .sense(egui::Sense::click_and_drag()),
-        );
+        let title = if n.title.trim().is_empty() { "Untitled" } else { n.title.as_str() };
+        let r = ui
+            .horizontal(|ui| {
+                let (g, _) = ui.allocate_exact_size(vec2(18.0, 24.0), egui::Sense::hover());
+                theme::glyph(ui.painter(), "text", g.center(), theme::TEXT_MUTED);
+                ui.add(
+                    egui::Button::selectable(i == self.cur, title)
+                        .right_text("")
+                        .min_size(vec2(ui.available_width(), 24.0))
+                        .sense(egui::Sense::click_and_drag()),
+                )
+            })
+            .inner;
         r.dnd_set_drag_payload(NoteDrag(i));
         if r.clicked() || r.secondary_clicked() {
             self.cur = i;
@@ -320,6 +334,24 @@ impl Notes {
                         Ok(format!("Wrote {} notes to {}", notes.len(), dir.display()))
                     },
                 );
+            }
+            "heading" | "bold" | "italic" | "list" | "task" | "link" | "wiki" | "tag" => {
+                let snip = match what {
+                    "heading" => "## ",
+                    "bold" => "**bold**",
+                    "italic" => "*italic*",
+                    "list" => "- ",
+                    "task" => "- [ ] ",
+                    "link" => "[text](https://)",
+                    "wiki" => "[[Note name]]",
+                    _ => "#",
+                };
+                let n = &mut self.doc.notes[self.cur];
+                let mut chars: Vec<char> = n.text.chars().collect();
+                let at = self.cursor.min(chars.len());
+                chars.splice(at..at, snip.chars());
+                n.text = chars.into_iter().collect();
+                self.cursor = at + snip.chars().count();
             }
             _ => {}
         }
@@ -463,15 +495,15 @@ impl Tab for Notes {
             "notes",
             |ui| {
                 if has {
-                    theme::segmented(
-                        ui,
-                        &mut self.view,
-                        &[
-                            (0, "Write", "Only the Markdown"),
-                            (1, "Split", "Markdown beside the finished note"),
-                            (2, "Read", "Only the finished note; links are bold"),
-                        ],
-                    );
+                    for (v, id, tip) in [
+                        (0u8, "text", "Write: only the Markdown"),
+                        (1, "layers", "Split: Markdown beside the finished note"),
+                        (2, "eye", "Read: only the finished note; links are bold"),
+                    ] {
+                        if theme::icon_text_button(ui, id, "", self.view == v, tip).clicked() {
+                            self.view = v;
+                        }
+                    }
                     crate::forge_ui::toggle(
                         ui,
                         &mut details,
@@ -508,18 +540,49 @@ impl Tab for Notes {
                         ui.close();
                     }
                 });
-                ui.label(
-                    egui::RichText::new(format!("{} note{}", self.doc.notes.len(), if self.doc.notes.len() == 1 { "" } else { "s" }))
-                        .color(theme::TEXT_MUTED),
-                );
             },
         );
+        egui::Panel::bottom(egui::Id::unique("notes_status")).frame(theme::dock_bar()).show(ui, |ui| {
+            let muted = |t: String| egui::RichText::new(t).small().color(theme::TEXT_MUTED);
+            ui.horizontal(|ui| {
+                ui.label(muted(format!("{} notes · {} folders", self.doc.notes.len(), self.all_folders().len())));
+                if has {
+                    let n = &self.doc.notes[self.cur];
+                    ui.label(muted(format!("{} words in this note", n.text.split_whitespace().count())));
+                    let (out, back) = (links(&n.text).len(), self.backlinks(self.cur).len());
+                    ui.label(muted(format!("{out} links, {back} backlinks")));
+                    let folder = if n.folder.trim().is_empty() { "No folder".to_string() } else { n.folder.trim().to_string() };
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(muted(format!("{folder} / notes")));
+                    });
+                }
+            });
+        });
         crate::ui::dock::side_panel("notes_left", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_MEDIUM)
             .frame(theme::flush_dock())
             .show(ui, |ui| {
                 crate::ui::dock::show(ui, &spec("notes_left", NOTES_TAB), Default::default(), |ui| {
+                    egui::Panel::bottom(egui::Id::unique("notes_left_footer")).frame(theme::flush_dock()).show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            if theme::btn_icon(ui, "plus", theme::SUCCESS, "").on_hover_text("A new note").clicked() {
+                                self.todo.push("new");
+                            }
+                            if theme::btn_icon(ui, "folder", theme::TEXT_SECONDARY, "")
+                                .on_hover_text("A folder to group notes. Drag notes onto it")
+                                .clicked()
+                            {
+                                self.new_folder = Some(String::new());
+                            }
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                let del = ui.add_enabled(has, |ui: &mut egui::Ui| theme::btn_icon(ui, "delete", theme::DANGER, ""));
+                                if del.on_hover_text("Delete this note").clicked() {
+                                    self.todo.push("delete");
+                                }
+                            });
+                        });
+                    });
                     theme::fixed_panel(ui, |ui| {
-                        ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Search every note").desired_width(f32::INFINITY));
+                        ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Search notes").desired_width(f32::INFINITY));
                         let mut all: BTreeMap<String, usize> = BTreeMap::new();
                         for n in &self.doc.notes {
                             for t in tags(&n.text) {
@@ -530,18 +593,18 @@ impl Tab for Notes {
                             ui.horizontal_wrapped(|ui| {
                                 for (t, n) in &all {
                                     let on = self.tag.as_ref() == Some(t);
-                                    if ui.selectable_label(on, egui::RichText::new(format!("#{t} {n}")).small()).clicked() {
+                                    if ui
+                                        .add(egui::Button::selectable(
+                                            on,
+                                            egui::RichText::new(format!("#{t}  {n}")).small().color(tag_colour(t)),
+                                        ))
+                                        .clicked()
+                                    {
                                         self.tag = if on { None } else { Some(t.clone()) };
                                     }
                                 }
                             });
                         }
-                        ui.separator();
-                        ui.horizontal(|ui| {
-                            if crate::theme::btn(ui, "+ Folder").on_hover_text("A folder to group notes. Drag notes onto it").clicked() {
-                                self.new_folder = Some(String::new());
-                            }
-                        });
                         if let Some(mut name) = self.new_folder.take() {
                             let e = ui.add(
                                 egui::TextEdit::singleline(&mut name)
@@ -683,20 +746,25 @@ impl Tab for Notes {
                         crate::ui::dock::show(ui, &spec("notes_right", DETAILS_TAB), Default::default(), |ui| {
                             theme::fixed_panel(ui, |ui| {
                                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                                    let head = |ui: &mut egui::Ui, t: &str| {
+                                    let head = |ui: &mut egui::Ui, t: &str, n: usize| {
                                         ui.add_space(crate::theme::size::GAP_M);
-                                        ui.label(
-                                            egui::RichText::new(t)
-                                                .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
-                                                .color(theme::TEXT),
-                                        );
+                                        ui.horizontal(|ui| {
+                                            ui.label(
+                                                egui::RichText::new(t)
+                                                    .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
+                                                    .color(theme::TEXT),
+                                            );
+                                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                                ui.label(egui::RichText::new(n.to_string()).small().color(theme::TEXT_MUTED));
+                                            });
+                                        });
                                     };
                                     let n = &mut self.doc.notes[self.cur];
                                     theme::section(ui, "Properties");
                                     ui.label(egui::RichText::new("Folder").color(theme::TEXT_SECONDARY));
                                     ui.add(egui::TextEdit::singleline(&mut n.folder).hint_text("None").desired_width(f32::INFINITY));
                                     crate::forge_ui::toggle(ui, &mut n.pinned, "Pinned to the top", "");
-                                    head(ui, "Links from this note");
+                                    head(ui, "Links out", out.len());
                                     if out.is_empty() {
                                         ui.label(
                                             egui::RichText::new("Write [[Another note]] to link to it.").small().color(theme::TEXT_MUTED),
@@ -712,7 +780,7 @@ impl Tab for Notes {
                                             go = Some(l.clone());
                                         }
                                     }
-                                    head(ui, "Mentioned in");
+                                    head(ui, "Mentioned in", back.len());
                                     if back.is_empty() {
                                         ui.label(egui::RichText::new("No other note links here yet.").small().color(theme::TEXT_MUTED));
                                     }
@@ -723,7 +791,7 @@ impl Tab for Notes {
                                         }
                                     }
                                     if !my_tags.is_empty() {
-                                        head(ui, "Tags");
+                                        head(ui, "Tags in this note", my_tags.len());
                                         ui.horizontal_wrapped(|ui| {
                                             for t in &my_tags {
                                                 if ui.link(format!("#{t}")).clicked() {
@@ -740,6 +808,22 @@ impl Tab for Notes {
             egui::CentralPanel::default()
                 .frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin::symmetric(16, 10)))
                 .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        for (label, action, tip) in [
+                            ("H", "heading", "Heading"),
+                            ("B", "bold", "Bold"),
+                            ("I", "italic", "Italic"),
+                            ("List", "list", "Bulleted list"),
+                            ("Task", "task", "Checkbox"),
+                            ("URL", "link", "A web link"),
+                            ("[[ ]]", "wiki", "Link to another note"),
+                            ("#", "tag", "Tag"),
+                        ] {
+                            if theme::btn(ui, label).on_hover_text(tip).clicked() {
+                                self.todo.push(action);
+                            }
+                        }
+                    });
                     ui.add(
                         egui::TextEdit::singleline(&mut self.doc.notes[self.cur].title)
                             .id(egui::Id::unique("notes_title"))
@@ -748,6 +832,17 @@ impl Tab for Notes {
                             .frame(egui::Frame::NONE)
                             .font(egui::FontId::new(crate::theme::text::TITLE, theme::semibold())),
                     );
+                    let (folder, words) = {
+                        let n = &self.doc.notes[self.cur];
+                        (n.folder.trim().to_string(), n.text.split_whitespace().count())
+                    };
+                    ui.horizontal(|ui| {
+                        let (g, _) = ui.allocate_exact_size(vec2(14.0, 14.0), egui::Sense::hover());
+                        theme::glyph(ui.painter(), "folder", g.center(), theme::TEXT_MUTED);
+                        let folder = if folder.is_empty() { "No folder".to_string() } else { folder };
+                        ui.label(egui::RichText::new(folder).small().color(theme::TEXT_MUTED));
+                        ui.label(egui::RichText::new(format!("{words} words")).small().color(theme::TEXT_MUTED));
+                    });
                     ui.separator();
                     let cur = self.cur;
                     let edit = |ui: &mut egui::Ui, s: &mut Self| {
@@ -760,6 +855,9 @@ impl Tab for Notes {
                                 .font(egui::FontId::monospace(crate::theme::text::BODY))
                                 .hint_text("Markdown. [[Another note]] links, #tag tags")
                                 .show(ui);
+                            if let Some(r) = &out.cursor_range {
+                                s.cursor = r.primary.index.0;
+                            }
                             if out.response.changed()
                                 && ui.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.shift)
                                 && let Some(range) = out.cursor_range
