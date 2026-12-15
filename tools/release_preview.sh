@@ -86,7 +86,9 @@ else
     (cd tools && python3 -m zipfile -c "../$out/kiln-blender-scripts.zip" blender/)
 fi
 if [ "$engine" = auto ]; then
-    if [ -z "$previous" ] || ! git diff --quiet "$previous" HEAD -- godot/patches; then engine=yes; else engine=no; fi
+    # Against the newest build that shipped an engine, not the previous build: that one may have shipped none.
+    read -r engine_base _ < <(python3 tools/preview_manifest.py engine_base "$work/old.json") || engine_base=""
+    if [ -z "$engine_base" ] || ! git diff --quiet "$engine_base" HEAD -- godot/patches; then engine=yes; else engine=no; fi
 fi
 if [ "$engine" = yes ]; then
     echo "== Engine, Linux"

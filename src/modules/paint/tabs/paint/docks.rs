@@ -180,9 +180,9 @@ impl Paint {
 
     fn dock_body(&mut self, ui: &mut egui::Ui, cx: &TabCtx, (k, tab): (usize, usize), doc: &mut Option<Doc>) {
         if k == PROPS {
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                if tab == PEN_TAB { self.pen_curve_page(ui) } else { self.tool_panel(ui, doc) }
-            });
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(ui, |ui| if tab == PEN_TAB { self.pen_curve_page(ui) } else { self.tool_panel(ui, doc) });
         } else if let Some(d) = doc.as_mut() {
             self.dock_page(ui, cx, k, tab, d);
         }

@@ -16,8 +16,8 @@ const MIN_REACH: f32 = 4.0;
 const LINE_DEV: f32 = 0.07;
 /// A closed stroke: its ends are this close (share of the box's longer side).
 const CLOSE_GAP: f32 = 0.35;
-/// A rectangle: the mean distance from the box's border, as a share of the box's shorter side.
-const RECT_DEV: f32 = 0.05;
+/// A rectangle: the mean distance from the box's border, as a share of the box's shorter side. A circle sits at 0.05, so this stays well below it.
+const RECT_DEV: f32 = 0.035;
 /// An ellipse: the mean distance of the path from the ellipse, in radii.
 const ELLIPSE_DEV: f32 = 0.09;
 /// An ellipse this near round is made a circle.

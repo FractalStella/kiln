@@ -158,8 +158,8 @@ Edit menu: Invert selection, Select layer pixels, Colour range (fuzz 40, joins b
 
 ## Open gaps (compiled only, nothing run in the real app; see docs/status/untested.md)
 - Brushes: brush sets per tool, tile right-click menu and an open-library key not built. Adjustment layers not built. Brushes module previews draw no bleed; Pencil, Dither, Spray and the brush preview ignore paper; Fonts, Brushes and sculpt use raw pressure.
-- Layers: masks not linked to Move/transform; no PSD mask records; PSD/ORA export drops effects; folders have no effects; text layers cannot be moved or transformed and the caret ignores view rotation; older Kiln drops the layers of files with masks.
+- Layers: masks not linked to Move/transform; PSD export writes masks as mask records but opening a PSD still bakes them into the alpha; PSD export writes effects as an "(effects)" picture layer, ORA export drops them; folders have no effects; text layers cannot be moved or transformed and the caret ignores view rotation; older Kiln drops the layers of files with masks.
 - Transform: free-resize of a pulled box keeps the pull in absolute px; concave quads partly handled; Liquify stays inside the piece's box. Crop to selection is not one undo step.
-- PSD: export writes Hue/Saturation/Colour/Luminosity as Normal and has no clipping; import turns PinLight and HardMix into Normal; WebP is lossless only.
+- PSD: export and import keep clipping and every blend mode Paint has (Hue to Dissolve included); import turns PinLight and HardMix into Normal; WebP is lossless only.
 - Clone ignores mirror and wrap, its source is not per document, and the classic key set does not remap it. Symmetry has no Shift-snap for the angle; Line/Rect/Ellipse with symmetry use the pixel path. Gradient shape selector has no icons. Rulers: no parallel line ruler or concentric ellipses; lines, shapes and selections do not follow.
 - Colour: no 16-bit/float canvas, per-canvas working space, soft proofing, LUT/CMYK/Lab profiles or PSD profile. Quick-shape thresholds untuned; soft-brush speed-up and effects speed unmeasured; MP4 export and long timelapse memory untested.
