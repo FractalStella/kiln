@@ -150,3 +150,48 @@ fn a_lasso_fill_paints_the_loop_and_stays_inside_the_old_selection() {
     let apart = Shape::from_rect(Rect::new(6, 6, 2, 2)).unwrap();
     assert!(tri.kept_inside(Some(&apart)).is_none());
 }
+
+#[test]
+fn a_picture_warped_onto_its_own_rectangle_is_unchanged() {
+    let mut image = Img::new(4, 4);
+    for (i, px) in image.d.chunks_mut(4).enumerate() {
+        px.copy_from_slice(&[i as u8 * 10, 5, 6, 255]);
+    }
+    let quad = [(10.0, 10.0), (14.0, 10.0), (14.0, 14.0), (10.0, 14.0)];
+    let (out, x0, y0) = warp(&image, quad, false, (32, 32));
+    assert_eq!((x0, y0, out.w, out.h), (10, 10, 4, 4));
+    assert_eq!(out.d, image.d);
+}
+
+#[test]
+fn a_skewed_quad_keeps_the_corners_where_they_were_put() {
+    let image = Img { w: 2, h: 2, d: vec![255; 16] };
+    let quad = [(6.0, 0.0), (10.0, 0.0), (4.0, 4.0), (0.0, 4.0)];
+    let (out, x0, y0) = warp(&image, quad, false, (32, 32));
+    assert_eq!((x0, y0, out.w, out.h), (0, 0, 10, 4));
+    assert_eq!(out.d[3], 0);
+    assert_eq!(out.d[((0 * 10 + 8) * 4 + 3) as usize], 255);
+    assert_eq!(out.d[((3 * 10 + 1) * 4 + 3) as usize], 255);
+    assert_eq!(out.d[((3 * 10 + 8) * 4 + 3) as usize], 0);
+}
+
+#[test]
+fn a_perspective_quad_maps_its_corners_back_to_the_picture_corners() {
+    let quad = [(2.0, 0.0), (8.0, 0.0), (10.0, 6.0), (0.0, 6.0)];
+    let near = |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).abs() < 0.01 && (a.1 - b.1).abs() < 0.01;
+    assert!(near(quad_source(quad, (4, 2), 2.0, 0.0).unwrap(), (0.0, 0.0)));
+    assert!(near(quad_source(quad, (4, 2), 10.0, 6.0).unwrap(), (4.0, 2.0)));
+    assert!(near(quad_source(quad, (4, 2), 0.0, 6.0).unwrap(), (0.0, 2.0)));
+    let far = quad_source(quad, (4, 2), 5.0, 3.0).unwrap();
+    assert!(far.0 > 0.0 && far.0 < 4.0 && far.1 > 0.0 && far.1 < 2.0);
+}
+
+#[test]
+fn a_flat_quad_or_one_off_the_canvas_makes_nothing() {
+    let image = Img { w: 2, h: 2, d: vec![255; 16] };
+    let flat = [(0.0, 0.0), (4.0, 0.0), (8.0, 0.0), (12.0, 0.0)];
+    assert!(quad_source(flat, (2, 2), 1.0, 1.0).is_none());
+    assert_eq!(warp(&image, flat, true, (32, 32)).0.w, 1);
+    let away = [(40.0, 0.0), (44.0, 0.0), (44.0, 4.0), (40.0, 4.0)];
+    assert_eq!(warp(&image, away, true, (32, 32)).0.w, 1);
+}
