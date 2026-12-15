@@ -4,7 +4,7 @@
 use super::engine::{self, BEHIND, CLEAR, Finish, Look, Pics, Planner, Pt, Px, Store};
 use super::model::Brush;
 use super::settings::{KILN, paint_app};
-use super::wet::{Carry, Flat};
+use super::wet::{Carry, Damp, Flat};
 use crate::gfx::pigment::Mixer;
 use std::collections::HashMap as StdMap;
 use std::hash::{BuildHasherDefault, Hasher};
@@ -58,6 +58,8 @@ pub struct Group(std::sync::Arc<std::sync::Mutex<Shared>>);
 struct Shared {
     seed: u32,
     cells: HashMap<(i32, i32), Cell>,
+    /// Whether the stroke has bled already: the copies share their pixels, so the first to finish bleeds them all.
+    bled: bool,
 }
 
 impl Group {
@@ -65,7 +67,7 @@ impl Group {
         use std::sync::atomic::{AtomicU32, Ordering};
         static N: AtomicU32 = AtomicU32::new(0);
         let seed = N.fetch_add(1, Ordering::Relaxed);
-        Group(std::sync::Arc::new(std::sync::Mutex::new(Shared { seed, cells: HashMap::default() })))
+        Group(std::sync::Arc::new(std::sync::Mutex::new(Shared { seed, cells: HashMap::default(), bled: false })))
     }
     fn with<R>(&self, f: impl FnOnce(&mut Shared) -> R) -> R {
         let mut g = self.0.lock().unwrap_or_else(|e| e.into_inner());
@@ -101,6 +103,10 @@ pub struct Stroke {
     sample: Option<std::sync::Arc<Flat>>,
     /// The canvas's paper texture, which the stamps catch on (QA-0206).
     paper: Option<engine::Paper>,
+    /// Impasto lighting, when the brush has thick paint (QA-0208).
+    relief: Option<engine::Relief>,
+    /// Watercolour granulation, 0 to 1.
+    granulate: f32,
 }
 
 /// Below this lean (about 4°) the pen's direction is too unsteady to follow.
@@ -129,6 +135,8 @@ impl Stroke {
             started: false,
             sample: None,
             paper: None,
+            relief: engine::Relief::new(app, brush),
+            granulate: engine::granulation(app, brush),
         }
     }
 
@@ -217,14 +225,75 @@ impl Stroke {
         self.walk(c, last, p, clip);
     }
 
-    /// The pen lifted: adds wet edges. The stroke is never drawn again here (QA-0167): what the pen drew stays as it
-    /// was, so taper end and running out of paint use the length the stroke has so far.
-    pub fn finish(&mut self, c: &mut dyn Canvas, _clip: Clip) {
-        if engine::has_edges(self.app, &self.brush, true)
+    /// The pen lifted: adds wet edges and lets a watercolour bleed into dry paper. The stroke is never drawn again
+    /// here (QA-0167): what the pen drew stays as it was, so taper end and running out of paint use the length the
+    /// stroke has so far.
+    pub fn finish(&mut self, c: &mut dyn Canvas, clip: Clip) {
+        self.finish_on(c, clip, &mut Damp::default(), 0.0);
+    }
+
+    /// `finish`, on paper that earlier strokes may have left wet: a bleeding stroke runs further into it, and wets
+    /// it in turn until its "Stays wet" time is up. `now` is in seconds, on the same clock as earlier strokes.
+    pub fn finish_on(&mut self, c: &mut dyn Canvas, clip: Clip, damp: &mut Damp, now: f64) {
+        let bled = self.bleed(c, clip, damp, now);
+        if (bled || engine::has_edges(self.app, &self.brush, true))
             && let Some(r) = self.bounds()
         {
             self.show(c, r, true);
         }
+    }
+
+    /// Watercolour bleed (QA-0208): the stroke's paint runs out past its edge, further into wet paper. Once per
+    /// group of copies. True when it changed the stroke.
+    fn bleed(&mut self, c: &dyn Canvas, clip: Clip, damp: &mut Damp, now: f64) -> bool {
+        let reach = engine::bleed_reach(self.app, &self.brush);
+        if self.erase || reach < 0.5 || self.group.with(|g| std::mem::replace(&mut g.bled, true)) {
+            return false;
+        }
+        let Some(r) = self.bounds() else { return false };
+        let (cw, ch) = c.size();
+        let pad = (reach * engine::WET_REACH).ceil() as i32 * 2 + 2;
+        let (x0, y0, x1, y1) = ((r.0 - pad).max(0), (r.1 - pad).max(0), (r.2 + pad).min(cw - 1), (r.3 + pad).min(ch - 1));
+        if x0 > x1 || y0 > y1 {
+            return false;
+        }
+        let (w, h) = ((x1 - x0 + 1) as usize, (y1 - y0 + 1) as usize);
+        let at = |i: usize| (x0 + (i % w) as i32, y0 + (i / w) as i32);
+        let (mut a, mut col) = (vec![0.0f32; w * h], vec![[0.0f32; 3]; w * h]);
+        self.group.with(|g| {
+            for i in 0..w * h {
+                if let Some(cell) = g.cells.get(&at(i)) {
+                    (a[i], col[i]) = (cell.px.a, cell.px.c);
+                }
+            }
+        });
+        let wet: Vec<f32> = (0..w * h).map(at).map(|(x, y)| damp.wet(x, y, now)).collect();
+        let tex = self.texture();
+        let rough: Vec<f32> = (0..w * h).map(at).map(|(x, y)| tex.height(x as f32 + 0.5, y as f32 + 0.5)).collect();
+        let was = a.clone();
+        let changed = engine::bleed(&mut a, &mut col, w, h, reach, &wet, &rough);
+        if changed {
+            self.group.with(|g| {
+                let mut store = Cells { cells: &mut g.cells, canvas: c, clip };
+                for i in 0..w * h {
+                    if a[i] <= was[i] {
+                        continue;
+                    }
+                    let (x, y) = at(i);
+                    // `get` makes the cell (outside a selection it refuses).
+                    if let Some(px) = store.get(x as usize, y as usize) {
+                        store.set(x as usize, y as usize, Px { a: a[i], c: col[i], ..px });
+                    }
+                }
+            });
+        }
+        damp.add(x0, y0, w, h, &a, now, self.brush.num(self.app, "wet_time"));
+        changed
+    }
+
+    /// The paper the paint settles into: the canvas's, or the built-in paper grain when the canvas has none.
+    fn texture(&self) -> engine::Paper {
+        self.paper.clone().unwrap_or_else(|| engine::Paper::builtin(super::tips::GRAINS[0], 1.0, 0.0))
     }
 
     fn walk(&mut self, c: &mut dyn Canvas, a: Pt, z: Pt, clip: Clip) {
@@ -271,6 +340,8 @@ impl Stroke {
         let (cw, ch) = c.size();
         let pad =
             if edges { (b.num(app, "wc_range").max(b.num(app, "size") * 0.18) + b.num(app, "wc_blur")).ceil() as i32 * 2 + 2 } else { 0 };
+        // Impasto lights a pixel from its neighbours two pixels away (a one-pixel blur, then the slope).
+        let pad = if self.relief.is_some() { pad.max(2) } else { pad };
         let window = |p: i32| ((r.0 - p).max(0), (r.1 - p).max(0), (r.2 + p).min(cw - 1), (r.3 + p).min(ch - 1));
         let (x0, y0, x1, y1) = window(pad * 2);
         let (wx0, wy0, wx1, wy1) = window(pad);
@@ -280,6 +351,9 @@ impl Stroke {
         let (w, h) = ((x1 - x0 + 1) as usize, (y1 - y0 + 1) as usize);
         let at = |x: usize, y: usize| (x0 + x as i32, y0 + y as i32);
         let fin = &self.fin;
+        let relief = self.relief.as_ref();
+        let gran = self.granulate;
+        let tex = (gran > 0.0).then(|| self.texture());
         let mixer = &mut self.mixer;
         let mut out = vec![];
         self.group.with(|g| {
@@ -292,6 +366,7 @@ impl Stroke {
                 }
             }
             let dark = if edges { engine::edges(app, b, &mut a, w, h, 1.0) } else { vec![0.0; a.len()] };
+            let shade = relief.map(|r| r.shade(&a, w, h));
             for y in 0..h {
                 for x in 0..w {
                     let (px, py) = at(x, y);
@@ -300,8 +375,14 @@ impl Stroke {
                     }
                     let Some(cell) = g.cells.get(&(px, py)) else { continue };
                     let i = y * w + x;
-                    let al = fin.alpha(a[i], px as usize, py as usize);
-                    let col = engine::colour(&cell.px, dark[i]);
+                    let mut al = fin.alpha(a[i], px as usize, py as usize);
+                    if let Some(t) = &tex {
+                        al = engine::settle(al, gran, t.height(px as f32 + 0.5, py as f32 + 0.5));
+                    }
+                    let mut col = engine::colour(&cell.px, dark[i]);
+                    if let Some(s) = &shade {
+                        col = engine::lit(col, s[i]);
+                    }
                     out.push((px, py, onto(cell.base, col, al, fin.blend, self.erase, self.keep_alpha, mixer.as_mut())));
                 }
             }

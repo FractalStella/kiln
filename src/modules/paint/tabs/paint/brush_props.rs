@@ -24,12 +24,11 @@ fn bar(
     range: std::ops::RangeInclusive<f32>,
 ) {
     let mut x = v.num(id);
-    let suffix = if id == "size" {
-        " px"
-    } else if id == "angle" {
-        "°"
-    } else {
-        " %"
+    let suffix = match id {
+        "size" => " px",
+        "angle" | "impasto_light" => "°",
+        "wet_time" => " s",
+        _ => " %",
     };
     let mut slider = BarSlider::new(&mut x, range, label).icon(icon.0, icon.1).suffix(suffix);
     if id == "size" {
@@ -165,6 +164,56 @@ impl Paint {
                 flag(ui, b, "wet_dry", "Dry brush", "As the paint runs low the stroke breaks up on the grain and gets thinner");
             });
         }
+        // Thick paint and watercolour (QA-0208): they work with or without carried paint.
+        bar(
+            ui,
+            b,
+            "impasto",
+            "Impasto",
+            "Thick paint: the stroke stands up and catches the light on its ridges",
+            ("sculpt", GROUP_4),
+            0.0..=100.0,
+        );
+        if b.num("impasto") > 0.0 {
+            bar(
+                ui,
+                b,
+                "impasto_light",
+                "Light",
+                "Where the light on thick paint comes from: 90 is the top",
+                ("light", GROUP_4),
+                0.0..=360.0,
+            );
+        }
+        bar(
+            ui,
+            b,
+            "bleed",
+            "Bleed",
+            "When the pen lifts the paint runs out into the paper, further where it is still wet",
+            ("liquid", GROUP_4),
+            0.0..=100.0,
+        );
+        if b.num("bleed") > 0.0 {
+            bar(
+                ui,
+                b,
+                "wet_time",
+                "Stays wet",
+                "How long a bled stroke keeps the paper wet for the next one",
+                ("loop", GROUP_4),
+                0.0..=60.0,
+            );
+        }
+        bar(
+            ui,
+            b,
+            "granulate",
+            "Granulation",
+            "The pigment settles into the paper's grain, lighter on its peaks",
+            ("patterns", GROUP_4),
+            0.0..=100.0,
+        );
     }
 
     /// Sample stroke with the name under it, the settings window, Reset and "Draws like". True when Reset was pressed.

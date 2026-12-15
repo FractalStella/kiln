@@ -166,3 +166,78 @@ fn an_empty_brush_over_bare_canvas_still_fades() {
     }
     assert!(out.cover < 0.2, "{out:?}");
 }
+
+#[test]
+fn damp_paper_dries_over_its_time() {
+    let mut d = Damp::default();
+    d.add(10, 10, 8, 8, &[1.0; 64], 0.0, 10.0);
+    assert!((d.wet(12, 12, 0.0) - 1.0).abs() < 1e-4);
+    assert!((d.wet(12, 12, 5.0) - 0.5).abs() < 1e-4, "half dry after half its time");
+    assert_eq!(d.wet(12, 12, 10.0), 0.0, "dry once its time is up");
+    assert_eq!(d.wet(40, 40, 0.0), 0.0, "dry outside the stroke");
+    d.clear();
+    assert_eq!(d.wet(12, 12, 0.0), 0.0);
+}
+
+#[test]
+fn a_stroke_that_does_not_stay_wet_leaves_the_paper_dry() {
+    let mut d = Damp::default();
+    d.add(0, 0, 4, 4, &[1.0; 16], 0.0, 0.0);
+    assert_eq!(d.wet(1, 1, 0.0), 0.0);
+}
+
+/// A clear 64 × 32 canvas.
+fn clear_pic() -> Pic {
+    Pic { w: 64, h: 32, px: vec![[0; 4]; 64 * 32] }
+}
+
+fn bleeding_brush(bleed: f32) -> Brush {
+    let mut b = Brush::default();
+    b.vals.set("size", 8.0);
+    b.vals.set("opacity", 100.0);
+    b.vals.set("flow", 100.0);
+    b.vals.set("bleed", bleed);
+    b
+}
+
+/// How far below the stroke (along y = 16, x = 32) paint reaches, in pixels.
+fn reach_below(pic: &Pic) -> i32 {
+    (16..32).take_while(|&y| pic.get(32, y)[3] > 0).count() as i32
+}
+
+#[test]
+fn a_bleeding_stroke_runs_past_its_edge_when_the_pen_lifts() {
+    let mut plain = clear_pic();
+    let mut s = stroke(&mut plain, &bleeding_brush(0.0), (8.0, 16.0), (56.0, 16.0));
+    s.finish(&mut plain, None);
+    let mut bled = clear_pic();
+    let mut s = stroke(&mut bled, &bleeding_brush(100.0), (8.0, 16.0), (56.0, 16.0));
+    s.finish(&mut bled, None);
+    assert!(reach_below(&bled) > reach_below(&plain), "{} vs {}", reach_below(&bled), reach_below(&plain));
+}
+
+#[test]
+fn a_bleed_runs_further_into_wet_paper() {
+    let brush = bleeding_brush(60.0);
+    let mut dry = clear_pic();
+    let mut s = stroke(&mut dry, &brush, (8.0, 16.0), (56.0, 16.0));
+    s.finish_on(&mut dry, None, &mut Damp::default(), 0.0);
+    let mut wet = Damp::default();
+    wet.add(0, 0, 64, 32, &[1.0; 64 * 32], 0.0, 30.0);
+    let mut soaked = clear_pic();
+    let mut s = stroke(&mut soaked, &brush, (8.0, 16.0), (56.0, 16.0));
+    s.finish_on(&mut soaked, None, &mut wet, 1.0);
+    assert!(reach_below(&soaked) > reach_below(&dry), "{} vs {}", reach_below(&soaked), reach_below(&dry));
+}
+
+#[test]
+fn a_bleeding_stroke_wets_the_paper_for_its_time() {
+    let mut brush = bleeding_brush(50.0);
+    brush.vals.set("wet_time", 4.0);
+    let mut pic = clear_pic();
+    let mut damp = Damp::default();
+    let mut s = stroke(&mut pic, &brush, (8.0, 16.0), (56.0, 16.0));
+    s.finish_on(&mut pic, None, &mut damp, 100.0);
+    assert!(damp.wet(32, 16, 100.0) > 0.9);
+    assert_eq!(damp.wet(32, 16, 104.0), 0.0);
+}
