@@ -42,6 +42,10 @@ fn tint_toggle(ui: &mut egui::Ui, on: &mut bool, tint: [u8; 3]) -> egui::Respons
 enum Menu {
     Above,
     Below,
+    SolidFill,
+    PatternFill,
+    FillSettings,
+    Rasterize,
     Group,
     Duplicate,
     Rename,
@@ -75,6 +79,7 @@ pub(super) fn pick_range(rows: &[u32], from: u32, to: u32) -> Vec<u32> {
 /// What a row's menu needs to know about its layer.
 struct RowFacts {
     folder: bool,
+    fill: bool,
     clipped: bool,
     locked: bool,
     down: bool,
@@ -86,7 +91,7 @@ struct RowFacts {
 /// The right-click menu of a layer row: new layers, group, duplicate, rename, clip, lock, select pixels, merges and
 /// delete; folders add "Convert to layer". Entries name how many picked layers they act on.
 fn row_menu(resp: &egui::Response, f: &RowFacts, out: &mut Option<Menu>) {
-    use crate::theme::{DANGER, GROUP_2, GROUP_6, INFO, SUCCESS, TEXT_SECONDARY, enabled_group, menu_item_icon};
+    use crate::theme::{DANGER, GROUP_2, GROUP_5, GROUP_6, INFO, SUCCESS, TEXT_SECONDARY, enabled_group, menu_item_icon};
     let what = if f.folder { "folder" } else { "layer" };
     resp.context_menu(|ui| {
         let mut item = |ui: &mut egui::Ui, on: bool, why: &str, icon: &str, tint: egui::Color32, text: &str, m: Menu| {
@@ -97,6 +102,12 @@ fn row_menu(resp: &egui::Response, f: &RowFacts, out: &mut Option<Menu>) {
         };
         item(ui, true, "", "plus", SUCCESS, "New layer above", Menu::Above);
         item(ui, true, "", "plus", SUCCESS, "New layer below", Menu::Below);
+        item(ui, true, "", "bucket", GROUP_5, "New solid fill layer", Menu::SolidFill);
+        item(ui, true, "", "grid", GROUP_5, "New pattern layer", Menu::PatternFill);
+        if f.fill {
+            item(ui, true, "", "gear", GROUP_5, "Fill settings...", Menu::FillSettings);
+            item(ui, true, "", "pencil", TEXT_SECONDARY, "Rasterize fill", Menu::Rasterize);
+        }
         item(ui, true, "", "folder", GROUP_2, &for_picks("Group", f.picks, what), Menu::Group);
         item(ui, true, "", "duplicate", GROUP_6, &format!("Duplicate {what}"), Menu::Duplicate);
         item(ui, true, "", "text", GROUP_6, "Rename", Menu::Rename);
@@ -230,6 +241,7 @@ impl Paint {
                 let picks = targets(&marks, uid).len();
                 let facts = RowFacts {
                     folder: d.stack.list[k].folder,
+                    fill: d.stack.list[k].fill.is_some(),
                     clipped: d.stack.list[k].clipped,
                     locked: d.stack.list[k].lock_pixels,
                     down: d.stack.can_merge_down_at(k),
@@ -447,6 +459,7 @@ impl Paint {
             self.layer_menu(ui.ctx(), d, what, k, &marks);
             changed = true;
         }
+        self.fill_window(ui.ctx(), d);
         if let Some(k) = solo {
             d.stack.solo(k);
             changed = true;
@@ -597,12 +610,31 @@ impl Paint {
         let picked = targets(marks, uid);
         let mut clear = true;
         match what {
-            Menu::Above | Menu::Below | Menu::Duplicate | Menu::Rename | Menu::MergeDown | Menu::Convert => {
+            Menu::Above
+            | Menu::Below
+            | Menu::SolidFill
+            | Menu::PatternFill
+            | Menu::FillSettings
+            | Menu::Rasterize
+            | Menu::Duplicate
+            | Menu::Rename
+            | Menu::MergeDown
+            | Menu::Convert => {
                 self.sel = None;
                 d.stack.switch(&mut d.buf, k);
                 match what {
                     Menu::Above => d.stack.add(&mut d.buf, None, None),
                     Menu::Below => d.stack.add_below(&mut d.buf),
+                    Menu::SolidFill => d.stack.add_fill(&mut d.buf, layers::Fill::solid(self.paint_colour(1))),
+                    Menu::PatternFill => {
+                        let pattern = layers::Fill::pattern(layers::FillKind::Checker, self.paint_colour(1), self.paint_colour(2));
+                        d.stack.add_fill(&mut d.buf, pattern)
+                    }
+                    Menu::FillSettings => {
+                        ctx.data_mut(|m| m.insert_temp(egui::Id::new("paint_fill_settings"), uid));
+                        clear = false;
+                    }
+                    Menu::Rasterize => d.stack.rasterize(),
                     Menu::Duplicate => d.stack.duplicate(&mut d.buf),
                     Menu::MergeDown => d.stack.merge_down(&mut d.buf),
                     Menu::Convert => d.stack.convert_to_layer(&mut d.buf),
@@ -630,6 +662,52 @@ impl Paint {
         }
         if clear {
             self.layer_marks.clear();
+        }
+    }
+
+    /// The Fill layer window (QA-0201) for the fill layer the Fill settings entry opened: its kind, colours and cell
+    /// size. Changes make the layer's pixels again; the window closes when another layer becomes current.
+    fn fill_window(&mut self, ctx: &egui::Context, d: &mut Doc) {
+        let id = egui::Id::new("paint_fill_settings");
+        let Some(uid) = ctx.data(|m| m.get_temp::<u32>(id)) else { return };
+        let active = d.stack.active;
+        let Some(mut fill) = d.stack.list[active].fill.filter(|_| d.stack.list[active].uid == uid) else {
+            ctx.data_mut(|m| m.remove::<u32>(id));
+            return;
+        };
+        let (brush, second) = (self.paint_colour(1), self.paint_colour(2));
+        let (mut open, mut raster) = (true, false);
+        let before = fill;
+        egui::Window::new("Fill layer")
+            .id(egui::Id::new(("paint_fill_win", uid)))
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut open)
+            .show(ctx, |ui| {
+                egui::ComboBox::from_id_salt("paint_fill_kind").selected_text(fill.kind.name()).show_ui(ui, |ui| {
+                    for kind in layers::FILL_KINDS {
+                        ui.selectable_value(&mut fill.kind, kind, kind.name());
+                    }
+                });
+                ui.add(egui::DragValue::new(&mut fill.cell).range(1..=512).prefix("Cell "));
+                if crate::theme::btn(ui, "Use brush colours").clicked() {
+                    fill.ink = brush;
+                    fill.paper = second;
+                }
+                if crate::theme::btn(ui, "Rasterize").on_hover_text("Keep the pixels, drop the settings: paint tools work on it").clicked() {
+                    raster = true;
+                }
+            });
+        if raster {
+            d.stack.rasterize();
+            ctx.data_mut(|m| m.remove::<u32>(id));
+        } else {
+            if fill != before {
+                d.stack.refill(&mut d.buf, fill);
+            }
+            if !open {
+                ctx.data_mut(|m| m.remove::<u32>(id));
+            }
         }
     }
 

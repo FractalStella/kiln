@@ -1,0 +1,66 @@
+use super::*;
+
+const RED: [u8; 4] = [255, 0, 0, 255];
+const BLUE: [u8; 4] = [0, 0, 255, 255];
+
+fn at(px: &[u8], w: usize, x: usize, y: usize) -> [u8; 4] {
+    let i = (y * w + x) * 4;
+    [px[i], px[i + 1], px[i + 2], px[i + 3]]
+}
+
+#[test]
+fn solid_fill_is_one_colour() {
+    let px = paint(&Fill::solid(RED), 5, 3);
+    assert_eq!(px.len(), 5 * 3 * 4);
+    assert!(px.chunks(4).all(|c| c == &RED[..]));
+}
+
+#[test]
+fn checker_alternates_cells() {
+    let f = Fill { kind: Kind::Checker, ink: RED, paper: BLUE, cell: 2 };
+    let px = paint(&f, 4, 4);
+    assert_eq!(at(&px, 4, 0, 0), RED);
+    assert_eq!(at(&px, 4, 2, 0), BLUE);
+    assert_eq!(at(&px, 4, 0, 2), BLUE);
+    assert_eq!(at(&px, 4, 2, 2), RED);
+}
+
+#[test]
+fn stripes_and_grid_use_the_cell_size() {
+    let s = paint(&Fill { kind: Kind::Stripes, ink: RED, paper: BLUE, cell: 2 }, 2, 4);
+    assert_eq!(at(&s, 2, 0, 1), RED);
+    assert_eq!(at(&s, 2, 0, 2), BLUE);
+    let g = paint(&Fill { kind: Kind::Grid, ink: RED, paper: BLUE, cell: 10 }, 10, 10);
+    assert_eq!(at(&g, 10, 0, 5), RED);
+    assert_eq!(at(&g, 10, 5, 5), BLUE);
+}
+
+#[test]
+fn settings_survive_json() {
+    let f = Fill { kind: Kind::Dots, ink: RED, paper: BLUE, cell: 7 };
+    assert_eq!(Fill::from_json(&f.json()), Some(f));
+    assert_eq!(Fill::from_json(&serde_json::Value::Null), None);
+}
+
+#[test]
+fn fill_layer_adds_and_rasterizes() {
+    let mut live = PixBuf::new(4, 4, [0u8; 64].to_vec());
+    let mut s = Stack::default();
+    s.add_fill(&mut live, Fill::solid(RED));
+    assert_eq!(s.list[s.active].fill, Some(Fill::solid(RED)));
+    assert_eq!(&s.flat(&live)[0..4], &RED[..]);
+    s.rasterize();
+    assert!(s.list[s.active].fill.is_none());
+    assert!(!s.list[s.active].refuses_paint());
+}
+
+#[test]
+fn refill_changes_pixels_and_ignores_plain_layers() {
+    let mut live = PixBuf::new(4, 4, [0u8; 64].to_vec());
+    let mut s = Stack::default();
+    s.refill(&mut live, Fill::solid(BLUE));
+    assert!(live.px.iter().all(|b| *b == 0));
+    s.add_fill(&mut live, Fill::solid(RED));
+    s.refill(&mut live, Fill::solid(BLUE));
+    assert_eq!(&live.px[0..4], &BLUE[..]);
+}

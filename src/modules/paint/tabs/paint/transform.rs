@@ -169,7 +169,7 @@ impl Paint {
             return;
         }
         let layer = &doc.stack.list[doc.stack.active];
-        if layer.lock_pixels || layer.lock_pos {
+        if layer.refuses_paint() || layer.lock_pos {
             self.status = "This layer is locked: unlock it in the Layers panel to transform it".into();
             return;
         }

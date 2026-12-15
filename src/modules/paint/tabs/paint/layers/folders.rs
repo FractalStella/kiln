@@ -192,6 +192,7 @@ impl Stack {
                 Layer { buf: Some(PixBuf::new(live.w, live.h, self.pixels(k, live).px.clone())), ..Layer::plain(self.next, name) };
             (copy.shown, copy.opacity, copy.mode, copy.clipped, copy.keep_alpha) = (l.shown, l.opacity, l.mode, l.clipped, l.keep_alpha);
             (copy.lock_pixels, copy.lock_pos) = (l.lock_pixels, l.lock_pos);
+            copy.fill = l.fill;
             (copy.tint_on, copy.tint, copy.folder, copy.open, copy.parent) = (l.tint_on, l.tint, l.folder, l.open, l.parent);
             copies.push(copy);
         }
@@ -288,6 +289,7 @@ impl Stack {
         let mut layer = Layer { buf: Some(PixBuf::new(live.w, live.h, px)), ..Layer::plain(self.next, l.name.clone()) };
         (layer.shown, layer.opacity, layer.mode, layer.clipped) = (l.shown, l.opacity, l.mode, l.clipped);
         (layer.tint_on, layer.tint, layer.parent) = (l.tint_on, l.tint, l.parent);
+        layer.fill = l.fill;
         self.list.insert(f + 1, layer);
         self.switch(live, f + 1);
         let gone: Vec<Layer> = self.list.drain(run.clone()).collect();
