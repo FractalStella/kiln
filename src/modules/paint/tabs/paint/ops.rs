@@ -118,6 +118,39 @@ pub fn ellipse_pixels(x0: i32, y0: i32, x1: i32, y1: i32, filled: bool, t: i32, 
     }
 }
 
+/// Whether the pixel at byte `i` is within `tol` (summed channel difference) of the colour `t`.
+fn within(px: &[u8], i: usize, t: [i32; 4], tol: i32) -> bool {
+    (px[i] as i32 - t[0]).abs() + (px[i + 1] as i32 - t[1]).abs() + (px[i + 2] as i32 - t[2]).abs() + (px[i + 3] as i32 - t[3]).abs()
+        <= tol
+}
+
+/// Every pixel of the picture within `tol_pct` of the colour at (x0, y0), wherever it is: the magic wand with
+/// Contiguous off (spans as `flood_spans`, row by row).
+pub fn colour_spans(px: &[u8], w: i32, h: i32, x0: i32, y0: i32, tol_pct: f32) -> Vec<(i32, i32, i32)> {
+    if x0 < 0 || y0 < 0 || x0 >= w || y0 >= h {
+        return vec![];
+    }
+    let ti = ((y0 * w + x0) * 4) as usize;
+    let t = [px[ti] as i32, px[ti + 1] as i32, px[ti + 2] as i32, px[ti + 3] as i32];
+    let tol = (tol_pct / 100.0 * 255.0 * 4.0) as i32;
+    let mut out = vec![];
+    for y in 0..h {
+        let mut start = None;
+        for x in 0..=w {
+            let hit = x < w && within(px, ((y * w + x) * 4) as usize, t, tol);
+            match (hit, start) {
+                (true, None) => start = Some(x),
+                (false, Some(a)) => {
+                    out.push((y, a, x - 1));
+                    start = None;
+                }
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
 pub fn flood_spans(px: &[u8], w: i32, h: i32, x0: i32, y0: i32, tol_pct: f32, sel: Option<Rect>) -> Vec<(i32, i32, i32)> {
     if x0 < 0 || y0 < 0 || x0 >= w || y0 >= h {
         return vec![];
@@ -125,10 +158,7 @@ pub fn flood_spans(px: &[u8], w: i32, h: i32, x0: i32, y0: i32, tol_pct: f32, se
     let ti = ((y0 * w + x0) * 4) as usize;
     let t = [px[ti] as i32, px[ti + 1] as i32, px[ti + 2] as i32, px[ti + 3] as i32];
     let tol = (tol_pct / 100.0 * 255.0 * 4.0) as i32;
-    let near = |i: usize| {
-        (px[i] as i32 - t[0]).abs() + (px[i + 1] as i32 - t[1]).abs() + (px[i + 2] as i32 - t[2]).abs() + (px[i + 3] as i32 - t[3]).abs()
-            <= tol
-    };
+    let near = |i: usize| within(px, i, t, tol);
     let ok = |x: i32, y: i32| sel.is_none_or(|s| s.contains(x, y));
     let mut seen = vec![false; (w * h) as usize];
     let mut st = vec![(x0, y0)];

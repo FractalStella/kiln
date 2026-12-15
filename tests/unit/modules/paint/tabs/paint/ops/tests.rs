@@ -66,3 +66,16 @@ fn blur_spreads_a_dot_and_sharpen_keeps_alpha() {
     sharpen(&mut sharp, 1.5, 1.0);
     assert_eq!(sharp.d[c + 3], soft.d[c + 3]);
 }
+
+#[test]
+fn colour_spans_picks_every_pixel_of_the_colour_not_only_the_touching_ones() {
+    let (w, h) = (4, 2);
+    let mut px = vec![0u8; (w * h * 4) as usize];
+    for (x, y) in [(0, 0), (3, 1)] {
+        let k = ((y * w + x) * 4) as usize;
+        px[k..k + 4].copy_from_slice(&[255; 4]);
+    }
+    let spans = colour_spans(&px, w, h, 0, 0, 0.0);
+    assert_eq!(spans, vec![(0, 0, 0), (1, 3, 3)]);
+    assert!(colour_spans(&px, w, h, 9, 9, 0.0).is_empty());
+}

@@ -74,6 +74,8 @@ impl Paint {
                     match key {
                         K::Enter if self.xform.is_some() => self.xform_commit(doc),
                         K::Escape if self.xform.is_some() => self.xform_cancel(doc),
+                        K::Enter if !self.outline.is_empty() => self.poly_close(doc),
+                        K::Escape if !self.outline.is_empty() => self.outline.clear(),
                         K::Backspace if self.xform.is_some() => {}
                         K::Backspace => self.clear_sel(doc),
                         K::Escape => self.deselect(),

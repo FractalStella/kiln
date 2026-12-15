@@ -155,7 +155,9 @@ impl Paint {
                 );
             }
             Tool::Wand => {
-                number(ui, &mut self.opts.tol, 0.0..=100.0, "Tolerance ", " %", "How different a colour may be and still be picked")
+                number(ui, &mut self.opts.tol, 0.0..=100.0, "Tolerance ", " %", "How different a colour may be and still be picked");
+                switch(ui, &mut self.opts.wand_contig, "linked", "Contiguous", "Only the area the click reaches, not every pixel of that colour");
+                switch(ui, &mut self.opts.wand_all, "layers", "All layers", "Pick by the picture as it shows, not the current layer alone");
             }
             Tool::Dither => {
                 crate::theme::segmented(
@@ -198,6 +200,11 @@ impl Paint {
             Tool::Select | Tool::Lasso => {
                 self.mode_icons(ui);
                 number(ui, &mut self.feather, 1..=200, "Feather ", " px", "How far Feather softens the selection's edge");
+                if tool == Tool::Select {
+                    switch(ui, &mut self.opts.sel_ellipse, "ellipse", "Ellipse", "Select an ellipse inside the drag instead of a rectangle");
+                } else {
+                    switch(ui, &mut self.opts.lasso_poly, "poly", "Polygon", "Click out the corners; click the first corner or press Enter to close");
+                }
             }
             _ => {}
         }
