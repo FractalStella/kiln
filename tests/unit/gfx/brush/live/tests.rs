@@ -83,6 +83,6 @@ fn pixel_map_hasher_keeps_neighbours_apart() {
 fn a_round_tip_reaches_nothing_past_radius_plus_one() {
     let r = 20.0f32;
     for (dx, dy) in [(21.0, 0.0), (15.0, 15.0), (0.0, -21.5)] {
-        assert_eq!(tip_cover(dx, dy, r, 1.0, 0.0, 0.0), 0.0);
+        assert_eq!(engine::tip_cover(dx, dy, r, 1.0, 0.0, 0.0), 0.0);
     }
 }
