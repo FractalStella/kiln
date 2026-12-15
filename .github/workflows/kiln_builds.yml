@@ -46,7 +46,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: dist-linux
-          save-if: ${{ github.ref == 'refs/heads/release' }}
+          save-if: ${{ github.ref == 'refs/heads/release' || github.ref == 'refs/heads/main' }}
       - name: Godot docs (the build script reads them)
         run: tools/fetch_godot_docs.sh
       - name: Every crate (build/credits.rs runs cargo metadata offline)
@@ -87,7 +87,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: dist-windows
-          save-if: ${{ github.ref == 'refs/heads/release' }}
+          save-if: ${{ github.ref == 'refs/heads/release' || github.ref == 'refs/heads/main' }}
       - name: Godot docs (the build script reads them)
         run: tools/fetch_godot_docs.sh
       - name: Every crate (build/credits.rs runs cargo metadata offline)

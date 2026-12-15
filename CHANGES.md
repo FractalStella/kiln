@@ -1,9 +1,9 @@
 # Changes
 
-What changed in each stable Kiln, newest first. Merging release into main ships the first section below
-(.github/workflows/stable.yml, docs/releasing.md): its lines are the release notes on kiln-releases, in Kiln's update
-window and in Ember's post. Plain lines about what people will see; no card numbers. The 0.32.0 section is a draft gathered from its betas: edit it before
-merging into main.
+What changed in each stable Kiln, newest first. Merging release into main ships the first `## X.Y.Z` section
+below (.github/workflows/stable.yml, docs/releasing.md): its lines are the release notes on kiln-releases, in Kiln's
+update window and in Ember's post. Plain lines about what people will see; no card numbers, no subheadings.
+The 0.32.0 section is a draft gathered from its betas: edit it before merging into main.
 
 ## 0.32.0
 

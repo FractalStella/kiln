@@ -62,11 +62,13 @@ What it does (.github/workflows/stable.yml, on every push to `main`):
    Engines ship again when `godot/patches` changed since the last stable's tag (always when that tag is missing).
 2. **In parallel**: the same builds as a beta (.github/workflows/kiln_builds.yml, built with the stable version) and
    every test (engine_tests.yml).
-3. **Publish** (environment `stable`: waits for the owner's approval on the run page; test failures do not stop it, the
-   owner sees them first): a kiln-releases release `vX.Y.Z` with the Linux and Windows programs, the Blender scripts,
-   both engines when they changed, and SHA256SUMS.txt; every file's SHA256 is checked against GitHub's before it goes
-   live as the latest release, which Kiln's updater reads. Then the tag `vX.Y.Z` here, and Ember: a stable post and
-   "Shipped in Kiln X.Y.Z" on every QA card named since the last stable.
+3. **Publish**, only when every test passed (the betas' "ship even when tests fail" is not decided for stable), in
+   environment `stable`, which waits for the owner's approval on the run page. Approve within 7 days: the builds are
+   kept that long. First the tag `vX.Y.Z` here, then a kiln-releases release `vX.Y.Z` with the Linux and Windows
+   programs, the Blender scripts, both engines when they changed, and SHA256SUMS.txt; every file's SHA256 is checked
+   against GitHub's before it goes live as the latest release, which Kiln's updater reads. Then Ember: a stable post and
+   "Shipped in Kiln X.Y.Z" on every QA card named since the last stable. Re-running a failed publish is safe: it reuses
+   the tag and a draft, and goes on to Ember when the release is already live with the same files.
 
 A **dry run**: Actions, stable, Run workflow (dry run is ticked), on any branch: steps 1 and 2 only.
 Not done by CI yet: the website's stable download page (kiln-site is still only on Bliss), and the export templates and

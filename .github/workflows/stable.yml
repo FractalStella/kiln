@@ -47,10 +47,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p meta
-          version=$(sed -nE 's/^## ([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$/\1/p' CHANGES.md | head -1)
+          version=$(sed -nE '/^## [0-9]+\.[0-9]+\.[0-9]+[[:space:]]*$/{s/^## ([0-9.]+).*/\1/p;q}' CHANGES.md)
           [ -n "$version" ] || { echo "::error::CHANGES.md has no '## X.Y.Z' section."; exit 1; }
-          # The lines between the first section's heading and the next one.
-          awk '/^## /{n++; next} n==1' CHANGES.md | sed -e '/./,$!d' > meta/notes.txt
+          # The lines under that heading, up to the next heading of any kind.
+          awk -v h="## $version" '$0 ~ /^#/ {if (n) exit} n {print} $0 == h || $0 ~ "^" h "[[:space:]]+$" {n=1}' CHANGES.md \
+            | sed -e '/./,$!d' > meta/notes.txt
           [ -n "$(tr -d '[:space:]' < meta/notes.txt)" ] || { echo "::error::CHANGES.md's $version section is empty."; exit 1; }
           floor=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
           newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$1" ]; }
@@ -102,7 +103,8 @@ jobs:
     with:
       group: all
 
-  # Waits for the owner's approval (the stable environment). Test failures do not stop it: the owner sees them first.
+  # Waits for the owner's approval (the stable environment), and only after every test passed: the owner's
+  # "ship even when tests fail" (2026-12-12) is for betas only until the owner says otherwise.
   publish:
     needs: [prepare, builds, test]
     if: >-
@@ -110,7 +112,7 @@ jobs:
       && github.ref == 'refs/heads/main'
       && needs.prepare.outputs.dry_run == 'false'
       && needs.builds.result == 'success'
-      && (needs.test.result == 'success' || needs.test.result == 'failure')
+      && needs.test.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: stable
@@ -137,6 +139,20 @@ jobs:
             cp "$src" out/
           done
           (cd out && sha256sum $need > SHA256SUMS.txt && cat SHA256SUMS.txt)
+      # The tag first: a release that is live without its tag could not be finished by a re-run.
+      - name: Tag
+        run: |
+          set -euo pipefail
+          git fetch -q origin "refs/tags/v$VERSION:refs/tags/v$VERSION" 2>/dev/null || true
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            [ "$(git rev-parse "v$VERSION^{commit}")" = "$GITHUB_SHA" ] \
+              || { echo "::error::v$VERSION already tags another commit."; exit 1; }
+            echo "v$VERSION is already here (a re-run)."; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "v$VERSION" -F art/meta/notes.txt "$GITHUB_SHA"
+          git push origin "v$VERSION"
       - name: Publish on kiln-releases
         env:
           GH_TOKEN: ${{ secrets.KILN_RELEASES_TOKEN }}
@@ -144,23 +160,35 @@ jobs:
           set -euo pipefail
           [ -n "$GH_TOKEN" ] || { echo "::error::The stable environment needs KILN_RELEASES_TOKEN (docs/releasing.md)."; exit 1; }
           tag="v$VERSION"
-          # A draft left by a failed run is filled again; a published release is never touched.
-          # (Drafts have no tag yet, so they are found in the list, which shows them to this token.)
+          # GitHub's own SHA256 of every file on the release, in sha256sum's format.
+          served() {
+            gh api "repos/$RELEASES_REPO/releases?per_page=30" \
+              --jq ".[] | select(.tag_name == \"$tag\") | .assets[] | \"\(.digest // \"none\" | ltrimstr(\"sha256:\"))  \(.name)\"" > served.txt
+          }
+          # Drafts have no tag yet, so they are found in the list, which shows them to this token.
           state=$(gh api "repos/$RELEASES_REPO/releases?per_page=30" --jq "[.[] | select(.tag_name == \"$tag\") | .draft | tostring][0] // \"none\"")
-          [ "$state" = false ] && { echo "::error::$tag is already published."; exit 1; }
-          [ "$state" = none ] && gh release create "$tag" --repo "$RELEASES_REPO" --draft --title "Kiln $VERSION" --notes-file art/meta/notes.txt
+          if [ "$state" = false ]; then
+            # Published by an earlier attempt of this run: go on to Ember only when it holds exactly these files.
+            served
+            (cd out && sha256sum -c --quiet ../served.txt) && [ "$(wc -l < served.txt)" -eq "$(ls out | wc -l)" ] \
+              || { echo "::error::$tag is already published with other files."; exit 1; }
+            echo "$tag is already published with these files (a re-run)."; exit 0
+          fi
+          if [ "$state" = none ]; then
+            gh release create "$tag" --repo "$RELEASES_REPO" --draft --title "Kiln $VERSION" --notes-file art/meta/notes.txt
+          else
+            # A draft left by a failed attempt: this run's notes, and none of its files that this run does not ship.
+            gh release edit "$tag" --repo "$RELEASES_REPO" --title "Kiln $VERSION" --notes-file art/meta/notes.txt
+            served
+            while read -r _ name; do
+              [ -e "out/$name" ] || gh release delete-asset "$tag" "$name" --repo "$RELEASES_REPO" --yes
+            done < served.txt
+          fi
           gh release upload "$tag" --repo "$RELEASES_REPO" --clobber out/*
-          # GitHub's own SHA256 of every file, against ours, before the release goes live.
-          gh api "repos/$RELEASES_REPO/releases?per_page=20" --jq ".[] | select(.tag_name == \"$tag\") | .assets[] | \"\(.digest | ltrimstr(\"sha256:\"))  \(.name)\"" > served.txt
-          (cd out && sha256sum -c --quiet ../served.txt)
-          [ "$(wc -l < served.txt)" -ge "$(ls out | wc -l)" ] || { echo "::error::Not every file is on the release."; exit 1; }
+          served
+          (cd out && sha256sum -c --quiet ../served.txt) || { echo "::error::A file on the release differs from this run's."; exit 1; }
+          [ "$(wc -l < served.txt)" -eq "$(ls out | wc -l)" ] || { echo "::error::The release does not hold exactly this run's files."; exit 1; }
           gh release edit "$tag" --repo "$RELEASES_REPO" --draft=false --latest
-      - name: Tag
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "v$VERSION" -F art/meta/notes.txt "$GITHUB_SHA"
-          git push origin "v$VERSION"
       - name: Ember
         continue-on-error: true
         env:
