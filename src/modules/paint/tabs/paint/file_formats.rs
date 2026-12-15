@@ -6,6 +6,15 @@ use super::layers::{self, Layer, Stack};
 use crate::formats::psd::Node;
 use crate::gfx::rig2d::model::{Blend, ImpDoc, ImpNode, Mask};
 use crate::modules::PictureTags;
+use crate::util::colour_space::Space;
+
+/// The colour profile and depth of an exported file (QA-0209). Paint works in sRGB, 8 bits per channel; Display P3,
+/// Adobe RGB and Rec. 2020 are conversions on the way out, as in the export windows of Photoshop and Krita.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct ExportColour {
+    pub space: Space,
+    pub deep: bool,
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ExportFmt {
@@ -57,14 +66,28 @@ impl ExportFmt {
     pub fn has_quality(self) -> bool {
         self == ExportFmt::Jpeg
     }
+    /// Every flat type can be converted to another colour profile; PSD keeps Paint's sRGB.
+    pub fn has_profile(self) -> bool {
+        self != ExportFmt::Psd
+    }
+    /// PNG and TIFF can hold 16 bits per channel.
+    pub fn has_deep(self) -> bool {
+        matches!(self, ExportFmt::Png | ExportFmt::Tiff)
+    }
     pub fn encode(self, stack: &Stack, live: &PixBuf, tags: PictureTags, quality: u8) -> anyhow::Result<Vec<u8>> {
+        self.encode_in(stack, live, tags, quality, ExportColour::default())
+    }
+    /// `encode` with the colours converted to another profile and, for PNG and TIFF, 16 bits per channel (QA-0209).
+    pub fn encode_in(self, stack: &Stack, live: &PixBuf, tags: PictureTags, quality: u8, colour: ExportColour) -> anyhow::Result<Vec<u8>> {
         let (w, h) = (live.w as u32, live.h as u32);
         let flat = stack.flat(live);
+        let space = if self.has_profile() { colour.space } else { Space::Srgb };
+        let deep = self.has_deep() && colour.deep;
         match self {
-            ExportFmt::Png => crate::imgfmt::png_tagged(w, h, &flat, tags),
-            ExportFmt::Jpeg => crate::imgfmt::jpeg(w, h, &flat, quality, tags.dpi),
-            ExportFmt::Webp => crate::imgfmt::webp(w, h, &flat),
-            ExportFmt::Tiff => crate::imgfmt::tiff(w, h, &flat),
+            ExportFmt::Png => crate::imgfmt::png_in(w, h, &flat, tags, space, deep),
+            ExportFmt::Jpeg => crate::imgfmt::jpeg(w, h, &flat, quality, tags.dpi, space),
+            ExportFmt::Webp => crate::imgfmt::webp(w, h, &flat, space),
+            ExportFmt::Tiff => crate::imgfmt::tiff(w, h, &flat, space, deep),
             ExportFmt::Psd => Ok(crate::psd::write(w, h, &psd_nodes(stack, live), Some(&flat))),
         }
     }
@@ -279,13 +302,18 @@ pub fn is_layered(p: &std::path::Path) -> bool {
 pub fn open_layered(p: &std::path::Path) -> Option<(Stack, PixBuf)> {
     stack_from(&crate::import::open(p, &crate::gfx::rig2d::model::ImportOpts::default()).ok()?)
 }
-/// A picture file as flat RGBA: a layered file is its layers composed.
-pub fn decode_any(p: &std::path::Path) -> Option<(u32, u32, Vec<u8>)> {
+/// A picture file as flat RGBA in sRGB: a layered file is its layers composed. The fourth value names the colour
+/// profile the picture was converted from, if it had one other than sRGB (`imgfmt::decode_rgba_managed`).
+pub fn decode_any(p: &std::path::Path) -> Option<(u32, u32, Vec<u8>, Option<String>)> {
     if is_layered(p) {
         let (stack, live) = open_layered(p)?;
-        return Some((live.w as u32, live.h as u32, stack.flat(&live)));
+        return Some((live.w as u32, live.h as u32, stack.flat(&live), None));
     }
-    std::fs::read(p).ok().and_then(|b| crate::imgfmt::decode_rgba(&b))
+    std::fs::read(p).ok().and_then(|b| crate::imgfmt::decode_rgba_managed(&b))
+}
+/// The status line after a picture came in converted from another profile.
+pub fn converted_note(from: &str) -> String {
+    format!("Converted from {from} to sRGB")
 }
 
 #[cfg(test)]

@@ -173,7 +173,7 @@ impl Paint {
                     next = Some(Dialog::Delete { id });
                 }
             }
-            Dialog::Export { mut name, mut fmt, mut quality } => {
+            Dialog::Export { mut name, mut fmt, mut quality, mut colour } => {
                 win("Export").show(ctx, |ui| {
                     ui.horizontal(|ui| {
                         ui.label("Name");
@@ -192,23 +192,37 @@ impl Paint {
                             ui.add(egui::Slider::new(&mut quality, 1..=100));
                         });
                     }
+                    // Colour profile and depth (QA-0209), as in the export windows of Photoshop and Krita.
+                    if fmt.has_profile() {
+                        ui.horizontal(|ui| {
+                            ui.label("Profile");
+                            egui::ComboBox::from_id_salt("paint_export_space").selected_text(colour.space.label()).show_ui(ui, |ui| {
+                                for s in crate::util::colour_space::Space::ALL {
+                                    ui.selectable_value(&mut colour.space, s, s.label());
+                                }
+                            });
+                            if fmt.has_deep() {
+                                crate::theme::chip_toggle(ui, &mut colour.deep, "16-bit");
+                            }
+                        });
+                    }
                     ui.horizontal(|ui| {
                         if crate::theme::btn(ui, "Cancel").clicked() {
                             keep = false;
                         }
                         if crate::theme::primary_button(ui, "export", "Export", "Choose where to save the file").clicked() {
                             keep = false;
-                            self.export_pick = (fmt, quality);
+                            self.export_pick = (fmt, quality, colour);
                             if let Some(d) = doc.as_ref() {
                                 let tags = cx.shared.texture(d.id).map(|t| t.tags).unwrap_or_default();
                                 let n = name.trim();
-                                self.export_as(d, if n.is_empty() { "texture" } else { n }, fmt, quality, tags);
+                                self.export_as(d, if n.is_empty() { "texture" } else { n }, fmt, quality, tags, colour);
                             }
                         }
                     });
                 });
                 if keep {
-                    next = Some(Dialog::Export { name, fmt, quality });
+                    next = Some(Dialog::Export { name, fmt, quality, colour });
                 }
             }
             Dialog::Import { mut name, img, mut into, mut w, mut h, layered } => {

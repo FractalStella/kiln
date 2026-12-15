@@ -1,4 +1,5 @@
 use image::{DynamicImage, ImageError, ImageResult};
+use crate::util::colour_space::{Profile, Space, Transform};
 use std::path::Path;
 
 pub const EXTS: [&str; 13] = ["png", "jpg", "jpeg", "webp", "gif", "bmp", "tga", "tif", "tiff", "ico", "pnm", "ppm", "pgm"];
@@ -111,34 +112,65 @@ fn encode_png(
 /// An RGBA picture as PNG with its print resolution (pHYs) and colour space: sRGB colours (sRGB chunk) or linear
 /// data (gamma 1.0), so other programs print it at the right size and do not colour-correct data.
 pub fn png_tagged(w: u32, h: u32, rgba: &[u8], tags: crate::modules::PictureTags) -> anyhow::Result<Vec<u8>> {
+    png_in(w, h, rgba, tags, Space::Srgb, false)
+}
+/// `png_tagged` with the sRGB colours converted to `space` (its ICC profile embedded) and, with `deep`, 16 bits per
+/// channel (QA-0209). Linear data is never converted.
+pub fn png_in(w: u32, h: u32, rgba: &[u8], tags: crate::modules::PictureTags, space: Space, deep: bool) -> anyhow::Result<Vec<u8>> {
     use anyhow::Context;
     // pHYs counts pixels per metre; an inch is 0.0254 m.
     let per_metre = (tags.dpi as f64 / 0.0254).round() as u32;
-    let mut out = Vec::new();
-    let mut enc = png::Encoder::new(&mut out, w, h);
-    enc.set_color(png::ColorType::Rgba);
-    enc.set_depth(png::BitDepth::Eight);
-    enc.set_pixel_dims(Some(png::PixelDimensions { xppu: per_metre, yppu: per_metre, unit: png::Unit::Meter }));
+    let space = if tags.linear { Space::Srgb } else { space };
+    let mut info = png::Info::with_size(w, h);
+    info.color_type = png::ColorType::Rgba;
+    info.bit_depth = if deep { png::BitDepth::Sixteen } else { png::BitDepth::Eight };
+    info.pixel_dims = Some(png::PixelDimensions { xppu: per_metre, yppu: per_metre, unit: png::Unit::Meter });
     if tags.linear {
-        enc.set_source_gamma(png::ScaledFloat::new(1.0));
+        info.source_gamma = Some(png::ScaledFloat::new(1.0));
+    } else if space == Space::Srgb {
+        info.srgb = Some(png::SrgbRenderingIntent::Perceptual);
     } else {
-        enc.set_source_srgb(png::SrgbRenderingIntent::Perceptual);
+        info.icc_profile = Some(std::borrow::Cow::Owned(space.profile().to_icc()));
     }
+    let px = colours_in(rgba, space, deep);
+    let mut out = Vec::new();
+    let enc = png::Encoder::with_info(&mut out, info).context("writing the PNG header")?;
     let mut writer = enc.write_header().context("writing the PNG header")?;
-    writer.write_image_data(rgba).context("writing the PNG pixels")?;
+    writer.write_image_data(&px).context("writing the PNG pixels")?;
     writer.finish().context("finishing the PNG")?;
     Ok(out)
 }
+/// sRGB RGBA as the bytes of a picture in `space`: 8-bit, or 16-bit big-endian (the order the png crate writes as is).
+fn colours_in(rgba: &[u8], space: Space, deep: bool) -> Vec<u8> {
+    match (space, deep) {
+        (Space::Srgb, false) => rgba.to_vec(),
+        (_, false) => Transform::new(&Space::Srgb.profile(), &space.profile()).rgba8_to8(rgba),
+        (_, true) => deep_rgba(rgba, space).iter().flat_map(|v| v.to_be_bytes()).collect(),
+    }
+}
+fn deep_rgba(rgba: &[u8], space: Space) -> Vec<u16> {
+    if space == Space::Srgb {
+        return rgba.iter().map(|v| *v as u16 * 257).collect();
+    }
+    Transform::new(&Space::Srgb.profile(), &space.profile()).rgba8_to16(rgba)
+}
 /// An RGBA picture as JPEG: the transparent parts are flattened over white (JPEG has no alpha), `quality` is 1 to 100,
-/// and `dpi` is the print resolution other programs read.
-pub fn jpeg(w: u32, h: u32, rgba: &[u8], quality: u8, dpi: u32) -> anyhow::Result<Vec<u8>> {
+/// and `dpi` is the print resolution other programs read. Colours are converted to `space`, whose profile is embedded.
+pub fn jpeg(w: u32, h: u32, rgba: &[u8], quality: u8, dpi: u32, space: Space) -> anyhow::Result<Vec<u8>> {
     use anyhow::Context;
     use image::ImageEncoder;
     let mut out = Vec::new();
     let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality.clamp(1, 100));
     enc.set_pixel_density(image::codecs::jpeg::PixelDensity::dpi(dpi.clamp(1, u16::MAX as u32) as u16));
-    enc.write_image(&over_white(rgba), w, h, image::ExtendedColorType::Rgb8).context("encoding the JPEG")?;
+    embed(&mut enc, space);
+    enc.write_image(&over_white(&colours_in(rgba, space, false)), w, h, image::ExtendedColorType::Rgb8).context("encoding the JPEG")?;
     Ok(out)
+}
+// sRGB needs no profile: programs take an untagged picture as sRGB.
+fn embed(enc: &mut impl image::ImageEncoder, space: Space) {
+    if space != Space::Srgb {
+        let _ = enc.set_icc_profile(space.profile().to_icc());
+    }
 }
 /// RGBA over a white page as RGB.
 pub fn over_white(rgba: &[u8]) -> Vec<u8> {
@@ -151,25 +183,60 @@ pub fn over_white(rgba: &[u8]) -> Vec<u8> {
     }
     rgb
 }
-/// An RGBA picture as lossless WebP, transparency kept.
-pub fn webp(w: u32, h: u32, rgba: &[u8]) -> anyhow::Result<Vec<u8>> {
+/// An RGBA picture as lossless WebP, transparency kept, colours converted to `space` (profile embedded).
+pub fn webp(w: u32, h: u32, rgba: &[u8], space: Space) -> anyhow::Result<Vec<u8>> {
     use anyhow::Context;
     use image::ImageEncoder;
     let mut out = Vec::new();
-    image::codecs::webp::WebPEncoder::new_lossless(&mut out).write_image(rgba, w, h, image::ExtendedColorType::Rgba8).context("encoding the WebP")?;
+    let mut enc = image::codecs::webp::WebPEncoder::new_lossless(&mut out);
+    embed(&mut enc, space);
+    enc.write_image(&colours_in(rgba, space, false), w, h, image::ExtendedColorType::Rgba8).context("encoding the WebP")?;
     Ok(out)
 }
-/// An RGBA picture as TIFF, transparency kept.
-pub fn tiff(w: u32, h: u32, rgba: &[u8]) -> anyhow::Result<Vec<u8>> {
+/// An RGBA picture as TIFF, transparency kept, colours converted to `space` (profile embedded), 16 bits per channel
+/// with `deep`.
+pub fn tiff(w: u32, h: u32, rgba: &[u8], space: Space, deep: bool) -> anyhow::Result<Vec<u8>> {
     use anyhow::Context;
     use image::ImageEncoder;
     let mut out = std::io::Cursor::new(Vec::new());
-    image::codecs::tiff::TiffEncoder::new(&mut out).write_image(rgba, w, h, image::ExtendedColorType::Rgba8).context("encoding the TIFF")?;
+    let mut enc = image::codecs::tiff::TiffEncoder::new(&mut out);
+    embed(&mut enc, space);
+    if deep {
+        // The image encoders take 16-bit samples in the machine's own byte order.
+        let px: Vec<u8> = deep_rgba(rgba, space).iter().flat_map(|v| v.to_ne_bytes()).collect();
+        enc.write_image(&px, w, h, image::ExtendedColorType::Rgba16).context("encoding the TIFF")?;
+    } else {
+        enc.write_image(&colours_in(rgba, space, false), w, h, image::ExtendedColorType::Rgba8).context("encoding the TIFF")?;
+    }
     Ok(out.into_inner())
 }
 pub fn decode_rgba(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
     let rgba = load(bytes).ok()?.to_rgba8();
     Some((rgba.width(), rgba.height(), rgba.into_raw()))
+}
+/// The ICC profile a picture file carries (PNG iCCP, JPEG APP2, WebP ICCP, TIFF), if any.
+pub fn embedded_icc(bytes: &[u8]) -> Option<Vec<u8>> {
+    use image::ImageDecoder;
+    if bytes.starts_with(b"GIF8") {
+        return None;
+    }
+    let mut dec = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?.into_decoder().ok()?;
+    dec.icc_profile().ok().flatten()
+}
+/// `decode_rgba` with colour management (QA-0209): a picture tagged with another RGB profile (Display P3 from a
+/// phone, Adobe RGB from a camera) is converted to sRGB, Kiln's working space, from its full depth (16-bit pictures
+/// are rounded once, at the end). The fourth value names the profile it was converted from.
+pub fn decode_rgba_managed(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>, Option<String>)> {
+    let from = embedded_icc(bytes).and_then(|icc| Profile::from_icc(&icc)).filter(|p| !p.is_srgb());
+    let img = load(bytes).ok()?;
+    let (w, h) = (img.width(), img.height());
+    match from {
+        None => Some((w, h, img.to_rgba8().into_raw(), None)),
+        Some(p) => {
+            let px = Transform::new(&p, &Space::Srgb.profile()).rgba16_to8(img.to_rgba16().as_raw());
+            Some((w, h, px, Some(p.name)))
+        }
+    }
 }
 
 #[cfg(test)]

@@ -269,6 +269,7 @@ enum Dialog {
         name: String,
         fmt: file_formats::ExportFmt,
         quality: u8,
+        colour: file_formats::ExportColour,
     },
 }
 
@@ -493,7 +494,7 @@ pub struct Paint {
     line_from: Option<(f32, f32)>,
     kept: HashMap<u32, (serde_json::Value, Vec<Vec<u8>>)>,
     /// The file type and JPEG quality the Export window opens with: the ones used last.
-    export_pick: (file_formats::ExportFmt, u8),
+    export_pick: (file_formats::ExportFmt, u8, file_formats::ExportColour),
     colour_open: bool,
     brushes_open: bool,
     layers_open: bool,
@@ -841,7 +842,7 @@ impl Paint {
             fine: None,
             line_from: None,
             kept: HashMap::new(),
-            export_pick: (file_formats::ExportFmt::Png, 90),
+            export_pick: (file_formats::ExportFmt::Png, 90, file_formats::ExportColour::default()),
             colour_open: true,
             brushes_open: true,
             layers_open: true,
@@ -1833,11 +1834,19 @@ impl Paint {
         doc.stack.add(&mut doc.buf, None, Some("Pasted".into()));
         self.place_import(doc, img);
     }
-    fn export_as(&mut self, doc: &Doc, name: &str, fmt: file_formats::ExportFmt, quality: u8, tags: crate::modules::PictureTags) {
+    fn export_as(
+        &mut self,
+        doc: &Doc,
+        name: &str,
+        fmt: file_formats::ExportFmt,
+        quality: u8,
+        tags: crate::modules::PictureTags,
+        colour: file_formats::ExportColour,
+    ) {
         let n = format!("{name}.{}", fmt.ext());
         let (label, ext) = (fmt.label(), fmt.ext());
         match fmt
-            .encode(&doc.stack, &doc.buf, tags, quality)
+            .encode_in(&doc.stack, &doc.buf, tags, quality, colour)
             .map(|b| crate::ui::files::save_bytes(move || crate::ui::files::Dialog::new().add_filter(label, &[ext]).set_file_name(&n), b))
         {
             Ok(_) => {}
@@ -1859,10 +1868,13 @@ impl Paint {
                 self.status = format!("Could not read {}", p.display());
                 return;
             };
-            let Some((w, h, d)) = crate::imgfmt::decode_rgba(&b) else {
+            let Some((w, h, d, from)) = crate::imgfmt::decode_rgba_managed(&b) else {
                 self.status = "Could not decode image".into();
                 return;
             };
+            if let Some(from) = from {
+                self.status = file_formats::converted_note(&from);
+            }
             (w, h, d, None)
         };
         let name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("image").to_string();
