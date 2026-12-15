@@ -75,6 +75,11 @@ pub(super) fn props_left(lay: &DockLay, open: &[bool; 5]) -> bool {
     lay.0.iter().any(|k| open[*k] && lay.1[*k])
 }
 
+/// Laptop's right column: the tabs of Colour, Brushes and Tool properties (the upper dock) and the rest (the lower).
+pub(super) fn split_pages(ps: &[(usize, usize)]) -> (Vec<(usize, usize)>, Vec<(usize, usize)>) {
+    ps.iter().copied().partition(|(k, _)| *k == 0 || *k == 1 || *k == PROPS)
+}
+
 /// Every tab of the docks `ks`, as (dock, tab) pairs, for the tabbed dock and the icon strips.
 pub(super) fn pages(ks: &[usize]) -> Vec<(usize, usize)> {
     ks.iter().flat_map(|&k| (0..DOCK_TABS[k].len()).map(move |t| (k, t))).collect()
@@ -171,6 +176,14 @@ impl Paint {
         let left = k < COLUMN && lay.1[k];
         let Some(i) = pages(&side_panels(&lay, &open, left)).iter().position(|p| *p == (k, tab)) else { return };
         crate::ui::dock::set_active(ctx, "paint_right_tabs", i);
+        if !left {
+            let (upper, lower) = split_pages(&pages(&side_panels(&lay, &open, false)));
+            if let Some(j) = upper.iter().position(|p| *p == (k, tab)) {
+                crate::ui::dock::set_active(ctx, "paint_right_upper", j);
+            } else if let Some(j) = lower.iter().position(|p| *p == (k, tab)) {
+                crate::ui::dock::set_active(ctx, "paint_right_lower", j);
+            }
+        }
         let strip = if left { "paint_strip_left" } else { "paint_strip_right" };
         let mut state = crate::ui::dock::card_state(ctx, strip);
         state.open = Some(i);
@@ -260,16 +273,36 @@ impl Paint {
             let tabs: Vec<crate::ui::dock::PanelTab> = ks.iter().map(|(k, t)| DOCK_TABS[*k][*t]).collect();
             match side {
                 Side::Dock { tabbed: true, .. } => {
-                    let id = "paint_right_tabs";
-                    let active = crate::ui::dock::active(&ctx, id, tabs.len());
-                    let spec =
-                        crate::ui::dock::PanelSpec { id, tabs: &tabs, active, menu: false, fold: false, control_rows: 0, footer: false };
-                    egui::Panel::right(id).default_size(DOCK_W).size_range(DOCK_MIN_W..=DOCK_MAX_W).frame(crate::theme::flush_dock()).show(
+                    // Laptop: the right column holds two stacked tabbed docks, as the mockup (Laptop.png): Colour,
+                    // Brushes and Tool properties above, Layers and the Game preview below.
+                    let (upper, lower) = split_pages(&ks);
+                    let groups = [("paint_right_upper", upper), ("paint_right_lower", lower)];
+                    let shown = groups.iter().filter(|(_, g)| !g.is_empty()).count().max(1) as f32;
+                    egui::Panel::right("paint_right_tabs").default_size(DOCK_W).size_range(DOCK_MIN_W..=DOCK_MAX_W).frame(crate::theme::flush_dock()).show(
                         ui,
                         |ui| {
-                            let out = crate::ui::dock::show(ui, &spec, Default::default(), |ui| self.dock_body(ui, cx, ks[active], doc));
-                            if let Some(i) = out.picked {
-                                crate::ui::dock::set_active(&ctx, id, i);
+                            let h = ui.available_height() / shown;
+                            for (id, group) in groups {
+                                if group.is_empty() {
+                                    continue;
+                                }
+                                let group_tabs: Vec<crate::ui::dock::PanelTab> = group.iter().map(|(k, t)| DOCK_TABS[*k][*t]).collect();
+                                let active = crate::ui::dock::active(&ctx, id, group_tabs.len());
+                                let spec = crate::ui::dock::PanelSpec {
+                                    id,
+                                    tabs: &group_tabs,
+                                    active,
+                                    menu: false,
+                                    fold: false,
+                                    control_rows: 0,
+                                    footer: false,
+                                };
+                                ui.allocate_ui(egui::vec2(ui.available_width(), h), |ui| {
+                                    let out = crate::ui::dock::show(ui, &spec, Default::default(), |ui| self.dock_body(ui, cx, group[active], doc));
+                                    if let Some(i) = out.picked {
+                                        crate::ui::dock::set_active(&ctx, id, i);
+                                    }
+                                });
                             }
                         },
                     );

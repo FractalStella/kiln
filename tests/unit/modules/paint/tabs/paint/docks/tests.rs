@@ -60,3 +60,12 @@ fn laptop_stacks_the_left_column_on_the_right() {
     assert_eq!(side_panels(&s, &[true; 5], false), vec![0, 1, 2, 3, PROPS]);
     assert_eq!(stacked(lay, false), lay);
 }
+
+#[test]
+fn laptop_upper_dock_holds_colour_brushes_and_tool_properties() {
+    let all = pages(&[0, 1, 2, 3, PROPS]);
+    let (upper, lower) = split_pages(&all);
+    assert!(upper.iter().all(|(k, _)| *k == 0 || *k == 1 || *k == PROPS));
+    assert!(lower.iter().all(|(k, _)| *k == 2 || *k == 3));
+    assert_eq!(upper.len() + lower.len(), all.len());
+}
