@@ -23,6 +23,8 @@ pub struct Probe {
     pub items: Vec<(&'static str, Rect)>,
 }
 
+/// What the bars, rails and dock headers drew this frame, for the layout check (tests/unit/modules/panel_check.rs).
+/// Every drawing test adds to it and only that check clears it, so the check runs on its own (tools/test.sh).
 #[cfg(test)]
 pub static PROBES: std::sync::Mutex<Vec<Probe>> = std::sync::Mutex::new(Vec::new());
 
@@ -93,6 +95,7 @@ pub fn bar(ui: &mut egui::Ui, id: &str, height: f32, slots: Slots) {
     let mut now = Widths::default();
     let centre_w = if slots.centre.is_some() { last.centre } else { -1.0 };
     let fits = place(inner, (last.left, centre_w, last.right));
+    // Only the test probe reads what was drawn, so outside tests it is written and never read.
     #[cfg_attr(not(test), allow(unused_mut, unused_variables))]
     let mut drawn: Vec<(&'static str, Rect)> = Vec::new();
     let used = match fits {
@@ -254,7 +257,8 @@ pub fn chrome_scale(style: &mut egui::Style) {
     style.text_styles.insert(TextStyle::Monospace, FontId::new(panel, FontFamily::Monospace));
     style.text_styles.insert(TextStyle::Small, FontId::new(super::text::SMALL, FontFamily::Proportional));
     style.spacing.interact_size.y = size::CONTROL;
-    style.spacing.button_padding = vec2(size::GAP_M, (size::CONTROL - panel) / 2.0 - 2.0);
+    // A little less than centring the text height: egui adds the font's line gap below the text.
+    style.spacing.button_padding = vec2(size::GAP_M, (size::CONTROL - panel) / 2.0 - super::SPACE_XS);
     style.spacing.item_spacing = vec2(size::GAP_M, size::GAP_S);
 }
 

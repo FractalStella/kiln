@@ -139,3 +139,14 @@ fn round_trips_through_serde() {
     let s = serde_json::to_string(&t).unwrap();
     assert_eq!(serde_json::from_str::<Tree>(&s).unwrap(), t);
 }
+
+#[test]
+fn a_drop_beside_a_float_splits_the_float_and_keeps_both() {
+    let mut t = mockup();
+    t.move_panel("preview", Drop::Float([100.0, 100.0, 260.0, 380.0]), 260.0);
+    t.move_panel("colour", Drop::Beside("preview".into(), Side::Bottom), 260.0);
+    assert_eq!(t.floats.len(), 1);
+    assert!(matches!(t.floats[0].node, Node::Split { axis: Axis::Column, .. }));
+    assert_eq!(t.floats[0].node.names(), ["preview", "colour"]);
+    assert!(t.shown("colour") && t.shown("preview"));
+}

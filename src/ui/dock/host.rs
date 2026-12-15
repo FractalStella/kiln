@@ -49,6 +49,7 @@ pub fn write(ctx: &egui::Context, module: &str, tree: &Tree) {
 struct Dragging {
     panel: String,
     /// The group was a float of this one panel: it moves with the pointer instead of showing a preview frame.
+    /// An index into `Tree::floats`, safe across frames because floats are only added or removed on release.
     live: Option<usize>,
 }
 
@@ -94,6 +95,31 @@ impl Host<'_> {
         adaptive::plan(fit, need, hidden)
     }
 
+    /// Brings a shown `panel` to the front wherever it is: its tab becomes active and unfolds (also in Laptop's
+    /// derived column), and when its edge is an icon strip, its card opens.
+    pub fn front(&self, ctx: &egui::Context, default: impl FnOnce() -> Tree, panel: &str) {
+        let mut tree = read(ctx, self.module, default);
+        if let Some(Node::Tabs { tabs, active, folded }) = tree.group_mut(panel) {
+            *active = tabs.iter().position(|p| p == panel).unwrap_or(0);
+            *folded = false;
+        }
+        write(ctx, self.module, &tree);
+        let view = tree.laptop_view(self.laptop_upper);
+        for side in Side::ALL {
+            if let Some(n) = view.edge(side) {
+                set_front(ctx, self, n, panel);
+            }
+        }
+        let now = ctx.cumulative_pass_nr();
+        for on_left in [true, false] {
+            let id = format!("{}_strip_{}", self.module, if on_left { "left" } else { "right" });
+            let recent = ctx.data(|d| d.get_temp::<u64>(strip_shown_id(self.module, on_left))).is_some_and(|n| n + 2 >= now);
+            if recent && let Some(i) = strip_names(&tree, on_left).iter().position(|p| p == panel) {
+                super::set_card_state(ctx, &id, super::CardState { open: Some(i), pinned: false });
+            }
+        }
+    }
+
     /// Draws the docks around what is left of `ui` (the module adds its work area after). `hidden` hides every dock
     /// (Tab). Changes to the tree are kept.
     pub fn show(&self, ui: &mut egui::Ui, default: impl FnOnce() -> Tree, hidden: bool, content: &mut dyn Content) -> Plan {
@@ -111,8 +137,20 @@ impl Host<'_> {
                 Fit::Laptop | Fit::Narrow => {
                     let mut view = tree.laptop_view(self.laptop_upper);
                     // Laptop: every docked panel is in the one right column, so the left edge shows nothing of its own.
+                    // The view is rebuilt each frame, so the shares of its seams are kept on their own.
+                    let shares_id = egui::Id::unique(("dock_laptop_shares", self.module));
+                    if let Some(Node::Split { kids, .. }) = view.edges[Side::Right as usize].as_mut()
+                        && let Some(kept) = ctx.data(|d| d.get_temp::<Vec<f32>>(shares_id))
+                        && kept.len() == kids.len()
+                    {
+                        kids.iter_mut().zip(kept).for_each(|(k, s)| k.0 = s);
+                    }
                     frame.derived = true;
                     self.edges(ui, &mut view, &mut frame);
+                    if let Some(Node::Split { kids, .. }) = view.edges[Side::Right as usize].as_ref() {
+                        let shares: Vec<f32> = kids.iter().map(|k| k.0).collect();
+                        ctx.data_mut(|d| d.insert_temp(shares_id, shares));
+                    }
                     tree.sizes[Side::Right as usize] = view.sizes[Side::Right as usize];
                     frame.derived = false;
                 }
@@ -133,6 +171,9 @@ impl Host<'_> {
             }
             self.floats(&ctx, &mut tree, &mut frame);
             self.drag(&ctx, area, &mut tree, &mut frame);
+        } else {
+            // Hiding the docks mid-drag ends the drag.
+            ctx.data_mut(|d| d.remove::<Option<Dragging>>(drag_id(self.module)));
         }
         for (p, to) in std::mem::take(&mut frame.moves) {
             let size = if matches!(to, Drop::Edge(Side::Top | Side::Bottom)) { self.row.default } else { self.column.default };
@@ -312,8 +353,9 @@ impl Host<'_> {
     fn floats(&self, ctx: &egui::Context, tree: &mut Tree, frame: &mut Frame) {
         let screen = ctx.content_rect();
         for (n, f) in tree.floats.iter_mut().enumerate() {
-            let Node::Tabs { tabs, active, folded } = &mut f.node else { continue };
-            let first = tabs.first().cloned().unwrap_or_default();
+            // A float can hold a split too (a drop on a float's outer quarter): it is drawn like a docked one.
+            let first = f.node.names().first().cloned().unwrap_or_default();
+            let groups_before = frame.groups.len();
             let pos = super::movable::clamp_float(pos2(f.rect[0], f.rect[1]), screen);
             let want = vec2(f.rect[2].max(self.column.min), f.rect[3].max(size::HEADER * 4.0));
             let area = egui::Area::new(egui::Id::unique(("dock_float", self.module, first.as_str())))
@@ -323,9 +365,8 @@ impl Host<'_> {
                     theme::chrome_scale(ui.style_mut());
                     let (r, _) = ui.allocate_exact_size(want, Sense::hover());
                     ui.painter().rect_filled(r.expand(1.0), size::GAP_S, theme::chrome(theme::WINDOW_GAP));
-                    let shadow = egui::Shadow { offset: [0, 4], blur: 16, spread: 0, color: egui::Color32::from_black_alpha(90) };
-                    ui.painter().add(shadow.as_shape(r, size::GAP_S));
-                    self.group(ui, r, tabs, active, folded, frame);
+                    ui.painter().add(theme::card_shadow().as_shape(r, size::GAP_S));
+                    self.node(ui, r, &mut f.node, &format!("float{n}"), frame);
                     // The corner grip resizes the float.
                     let grip = Rect::from_min_max(r.max - vec2(size::GAP_L, size::GAP_L), r.max);
                     let resp = ui.interact(grip, egui::Id::unique(("dock_float_grip", self.module, first.as_str())), Sense::drag());
@@ -338,15 +379,18 @@ impl Host<'_> {
                 f.rect[2] = (want.x + d.x).clamp(self.column.min, screen.width());
                 f.rect[3] = (want.y + d.y).clamp(size::HEADER * 4.0, screen.height());
             }
+            let lone = matches!(&f.node, Node::Tabs { tabs, .. } if tabs.len() == 1);
             if let Some((p, live)) = frame.picked_up.as_mut()
                 && live.is_none()
-                && tabs.len() == 1
-                && tabs[0] == *p
+                && lone
+                && first == *p
             {
                 *live = Some(n);
             }
-            if let Some(last) = frame.groups.last_mut()
-                && last.0 == first
+            // A lone group's drop target is the whole float window.
+            if lone
+                && frame.groups.len() == groups_before + 1
+                && let Some(last) = frame.groups.last_mut()
             {
                 last.1 = area.response.rect;
             }
@@ -360,6 +404,11 @@ impl Host<'_> {
             state = Some(Dragging { panel, live });
         }
         let Some(st) = state.clone() else { return };
+        // A release no group saw (its group was not drawn that frame) still ends the drag.
+        if !frame.dropped && !ctx.input(|i| i.pointer.any_down()) {
+            ctx.data_mut(|d| d.remove::<Option<Dragging>>(drag_id(self.module)));
+            return;
+        }
         let Some(p) = ctx.pointer_latest_pos() else { return };
         let delta = ctx.input(|i| i.pointer.delta());
         if let Some(n) = st.live
@@ -404,16 +453,8 @@ impl Host<'_> {
             if (on_left && !left) || (!on_left && !right) {
                 continue;
             }
-            let mut names = Vec::new();
-            for side in Side::ALL {
-                if (side == Side::Left) == on_left
-                    && let Some(n) = tree.edge(side)
-                {
-                    let mut out = Vec::new();
-                    collect(n, &mut out);
-                    names.extend(out);
-                }
-            }
+            let names = strip_names(tree, on_left);
+            ctx.data_mut(|d| d.insert_temp(strip_shown_id(self.module, on_left), ctx.cumulative_pass_nr()));
             if names.is_empty() {
                 continue;
             }
@@ -464,6 +505,36 @@ fn columns(node: &Node, side: Side) -> f32 {
     match node {
         Node::Split { axis, kids } if (*axis == Axis::Row) == side.upright() => kids.len().max(1) as f32,
         _ => 1.0,
+    }
+}
+
+/// The panels an icon strip shows: the left edge's, or every other edge's.
+fn strip_names(tree: &Tree, on_left: bool) -> Vec<String> {
+    let mut names = Vec::new();
+    for side in Side::ALL {
+        if (side == Side::Left) == on_left
+            && let Some(n) = tree.edge(side)
+        {
+            collect(n, &mut names);
+        }
+    }
+    names
+}
+
+/// The pass in which an icon strip was last drawn, so `front` opens a card only where strips are showing.
+fn strip_shown_id(module: &str, on_left: bool) -> egui::Id {
+    egui::Id::unique(("dock_strip_shown", module, on_left))
+}
+
+/// Makes `panel` the active tab of every group under `node` that holds it, in the per-group state a derived view uses.
+fn set_front(ctx: &egui::Context, host: &Host, node: &Node, panel: &str) {
+    match node {
+        Node::Tabs { tabs, .. } => {
+            if let Some(i) = tabs.iter().position(|p| p == panel) {
+                super::set_active(ctx, &host.group_id(&tabs[0]), i);
+            }
+        }
+        Node::Split { kids, .. } => kids.iter().for_each(|(_, k)| set_front(ctx, host, k, panel)),
     }
 }
 

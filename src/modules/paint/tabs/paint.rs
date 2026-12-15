@@ -655,10 +655,8 @@ const DOCK_W: f32 = 260.0;
 const DOCK_MIN_W: f32 = 256.0;
 const DOCK_MAX_W: f32 = 420.0;
 
-/// The tool column's width: the shared rail's (a tool button with a gap each side).
 /// What the cursor's tip edge was made from: the tip's name and picture size, its type and hardness.
 type TipKey = (String, u64, usize, u32);
-const TOOL_COLUMN_W: f32 = crate::theme::size::STRIP;
 use crate::ui::egui_util::rgb as c32;
 fn rgba(c: [u8; 3]) -> [u8; 4] {
     [c[0], c[1], c[2], 255]

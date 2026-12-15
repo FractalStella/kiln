@@ -112,6 +112,10 @@ impl Paint {
     /// Filter > Snap to palette: every colour of the current layer (or the selection) moves to the nearest palette
     /// colour. When nothing would change it says why instead of doing nothing.
     pub(super) fn snap_to_palette(&mut self, d: &mut Doc) {
+        // The layer checks come first, so a locked layer or a folder says so rather than "nothing to change".
+        if self.refuse_folder(d) || self.refuse_locked(d) {
+            return;
+        }
         if self.palette.is_empty() {
             self.status = "The palette is empty: add colours to it first".into();
             return;
@@ -120,8 +124,13 @@ impl Paint {
         let before = d.buf.crop(r);
         let mut after = before.clone();
         ops::quantize_palette(&mut after, &self.palette);
-        if after.d == before.d {
-            self.status = if before.d.chunks(4).all(|p| p[3] == 0) {
+        // With a lasso, only the pixels inside it count.
+        let shape = self.active_shape();
+        let inside = |i: usize| shape.as_ref().is_none_or(|s| s.holds(r.x + (i % r.w as usize) as i32, r.y + (i / r.w as usize) as i32));
+        let px = |img: &Img| img.d.chunks(4).enumerate().filter(|(i, _)| inside(*i)).map(|(_, p)| [p[0], p[1], p[2], p[3]]).collect::<Vec<_>>();
+        let (was, now) = (px(&before), px(&after));
+        if was == now {
+            self.status = if was.iter().all(|p| p[3] == 0) {
                 "This layer is empty: pick the layer to snap".into()
             } else {
                 "Every colour here is already in the palette".into()

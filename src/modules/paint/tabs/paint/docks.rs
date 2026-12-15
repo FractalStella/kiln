@@ -108,14 +108,15 @@ pub(super) fn presets() -> Vec<Workspace> {
     ]
 }
 
-fn host() -> Host<'static> {
+fn host(ctx: &egui::Context) -> Host<'static> {
     Host {
         module: MODULE,
         panels: &PANELS,
         column: COLUMN_W,
         row: crate::theme::size::DOCK_BOTTOM,
         laptop_upper: &LAPTOP_UPPER,
-        fixed: TOOL_COLUMN_W,
+        // The tool rail at the window edge, one or two columns wide.
+        fixed: crate::theme::rail_width(ctx, "paint_tools"),
     }
 }
 
@@ -233,24 +234,8 @@ impl Paint {
     }
 
     fn front(ctx: &egui::Context, panel: &str) {
-        edit(ctx, |t| {
-            bring_back(t, panel);
-            if let Some(Node::Tabs { tabs, active, folded }) = t.group_mut(panel) {
-                *active = tabs.iter().position(|p| p == panel).unwrap_or(0);
-                *folded = false;
-            }
-        });
-        // In Laptop's derived column the front tab is kept per group.
-        let view = tree(ctx).laptop_view(&LAPTOP_UPPER);
-        if let Some(Node::Split { kids, .. }) = view.edge(Side::Right) {
-            for (_, k) in kids {
-                if let Node::Tabs { tabs, .. } = k
-                    && let Some(i) = tabs.iter().position(|p| p == panel)
-                {
-                    crate::ui::dock::set_active(ctx, &format!("{MODULE}:{}", tabs[0]), i);
-                }
-            }
-        }
+        edit(ctx, |t| bring_back(t, panel));
+        host(ctx).front(ctx, default_tree, panel);
     }
 
     /// Paint's docks around the canvas; the canvas goes in what is left.
@@ -260,7 +245,7 @@ impl Paint {
             Self::front(&ctx, p);
         }
         let mut bodies = Bodies { paint: self, cx, doc };
-        host().show(ui, default_tree, hidden, &mut bodies);
+        host(&ctx).show(ui, default_tree, hidden, &mut bodies);
     }
 }
 

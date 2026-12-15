@@ -13,8 +13,8 @@ const PREVIEW_W: usize = 96;
 const PREVIEW_H: usize = 24;
 /// The brush list never gets shorter than this, however small the dock.
 const LIST_MIN_H: f32 = 120.0;
-/// Room under the list for the footer, an error line and the gaps around them.
-const FOOTER_ROOM: f32 = crate::theme::size::FOOTER + crate::theme::size::ROW + crate::theme::size::GAP_M;
+/// Room under the list for the footer; an error line, while there is one, takes `size::ROW` more.
+const FOOTER_ROOM: f32 = crate::theme::size::FOOTER;
 /// The largest brush size a preview draws at; bigger brushes are drawn at this size so the stroke fits.
 const PREVIEW_SIZE_MAX: f32 = 16.0;
 /// Seconds before the armed Delete button acts, so the second click of a double click on the cross does not delete.
@@ -91,6 +91,11 @@ impl Paint {
         // Wrapped rather than scrolled sideways: a scrolled row cuts a chip's name at the dock's edge.
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = egui::vec2(crate::theme::size::GAP_S, crate::theme::size::GAP_S);
+            // "All" leads the row, filled while no group is picked, so one chip always shows what the list holds and
+            // the row's first filled edge sits on the panel inset like the labels below.
+            if category_chip(ui, "All", self.brush_chip.is_none()).clicked() {
+                self.brush_chip = None;
+            }
             for (name, _) in &groups {
                 let on = self.brush_chip.as_deref() == Some(name.as_str());
                 if category_chip(ui, name, on).clicked() {
@@ -102,7 +107,8 @@ impl Paint {
             self.brush_chip = None;
         }
         // The list takes what the dock leaves above the footer, so it grows with the dock (QA-0214).
-        let list_h = (ui.available_height() - FOOTER_ROOM).max(LIST_MIN_H);
+        let error_room = if self.brush_error.is_some() { crate::theme::size::ROW } else { 0.0 };
+        let list_h = (ui.available_height() - FOOTER_ROOM - error_room - ui.spacing().item_spacing.y).max(LIST_MIN_H);
         let chip = self.brush_chip.clone();
         egui::ScrollArea::vertical().id_salt("paint_brushes").max_height(list_h).auto_shrink([false, false]).show(ui, |ui| {
             for (name, list) in groups.into_iter().filter(|(n, _)| chip.as_ref().is_none_or(|c| c == n)) {
@@ -421,7 +427,8 @@ impl Paint {
 /// A small flat chip with the category's name (mockup Main): filled while it is the one shown.
 fn category_chip(ui: &mut egui::Ui, text: &str, on: bool) -> egui::Response {
     use crate::theme::size;
-    let font = egui::FontId::proportional(crate::theme::text::BODY);
+    // The body size of the screen it is on (text::PANEL in docked chrome).
+    let font = egui::TextStyle::Body.resolve(ui.style());
     let col = if on { crate::theme::TEXT } else { crate::theme::TEXT_SECONDARY };
     let gal = ui.painter().layout_no_wrap(text.to_string(), font, col);
     let (r, resp) = ui.allocate_exact_size(egui::vec2(gal.size().x + 2.0 * size::GAP_M, size::CONTROL), egui::Sense::click());
@@ -435,11 +442,16 @@ fn category_chip(ui: &mut egui::Ui, text: &str, on: bool) -> egui::Response {
     };
     ui.painter().rect_filled(r, size::GAP_S, fill);
     ui.painter().galley(r.center() - gal.size() / 2.0, gal, col);
-    resp.on_hover_text(if on { format!("{text}: click again to show every brush") } else { format!("Show only {text}") })
+    let tip = match (text, on) {
+        ("All", _) => "Show every brush".to_string(),
+        (_, true) => format!("{text}: click again to show every brush"),
+        (_, false) => format!("Show only {text}"),
+    };
+    resp.on_hover_text(tip)
 }
 
 fn group_label(ui: &mut egui::Ui, text: &str) {
-    ui.add_space(4.0);
+    ui.add_space(crate::theme::SPACE_S);
     ui.label(egui::RichText::new(text).size(crate::theme::text::SMALL).color(crate::theme::TEXT_MUTED));
 }
 

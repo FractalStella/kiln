@@ -32,7 +32,7 @@ pub fn tool_button(ui: &mut egui::Ui, id: &str, selected: bool, title: &str, sho
     glyph(p, id, rect.center() - vec2(0.0, 0.5), col);
     steady_tip(resp, |ui| {
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(title).font(FontId::new(crate::theme::text::BODY, semibold())).color(TEXT));
+            ui.label(egui::RichText::new(title).font(FontId::new(body(ui), semibold())).color(TEXT));
             if !shortcut.is_empty() {
                 ui.label(egui::RichText::new(shortcut).monospace().color(TEXT_MUTED));
             }
@@ -74,7 +74,7 @@ pub fn icon_text_button(ui: &mut egui::Ui, id: &str, text: &str, selected: bool,
 /// A shortcut at the end of `text` ("Search  Ctrl+K") is drawn as key caps at the right end.
 pub fn icon_text_button_min(ui: &mut egui::Ui, id: &str, text: &str, selected: bool, tip: &str, min_width: f32) -> egui::Response {
     let (text, keys) = crate::theme::split_keys(text);
-    let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::new(crate::theme::text::BODY, semibold()), TEXT);
+    let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::new(body(ui), semibold()), TEXT);
     let keys_w = super::buttons::keys_room(ui.painter(), keys);
     // With no words the button is a square icon button: the icon sits in its middle, with no room kept for a label.
     let bare = text.is_empty() && keys.is_empty();
@@ -108,7 +108,7 @@ pub fn icon_text_button_min(ui: &mut egui::Ui, id: &str, text: &str, selected: b
         pos2(rect.min.x + 28.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
         text,
-        FontId::new(crate::theme::text::BODY, semibold()),
+        FontId::new(body(ui), semibold()),
         if selected { TEXT } else { col },
     );
     if !keys.is_empty() {
@@ -125,7 +125,7 @@ const CHIP_ICON: f32 = 14.0;
 /// A bordered button with a label, a state icon in the state's colour and, when `count` is above 0, that number
 /// (the top bar's Git chip: the state is told by icon and colour, the tip says it in words).
 pub fn icon_count_button(ui: &mut egui::Ui, label: &str, icon: &str, colour: Color32, count: usize, tip: &str) -> egui::Response {
-    let font = FontId::new(crate::theme::text::BODY, semibold());
+    let font = FontId::new(body(ui), semibold());
     let name = ui.painter().layout_no_wrap(label.to_string(), font.clone(), TEXT_SECONDARY);
     let number = (count > 0).then(|| ui.painter().layout_no_wrap(count.to_string(), font, colour));
     let w = CHIP_PAD + name.size().x + GAP + CHIP_ICON + number.as_ref().map_or(0.0, |n| GAP / 2.0 + n.size().x) + CHIP_PAD;
@@ -454,7 +454,7 @@ pub fn infer_glyph(text: &str) -> &'static str {
 pub fn primary_button(ui: &mut egui::Ui, glyph_id: &str, text: &str, tip: &str) -> egui::Response {
     let glyph_id = if glyph_id.is_empty() { infer_glyph(text) } else { glyph_id };
     let shown: &str = if glyph_id == "plus" { text.trim_start_matches('+').trim_start() } else { text };
-    let gal = ui.painter().layout_no_wrap(shown.to_string(), FontId::new(crate::theme::text::BODY, semibold()), TEXT);
+    let gal = ui.painter().layout_no_wrap(shown.to_string(), FontId::new(body(ui), semibold()), TEXT);
     let gw = if glyph_id.is_empty() { 0.0 } else { 22.0 };
     let (rect, resp) = ui.allocate_exact_size(vec2(gal.size().x + 24.0 + gw, 28.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
@@ -552,7 +552,7 @@ pub fn tinted_icon_button(ui: &mut egui::Ui, id: &str, tint: Color32, title: &st
 pub fn chip_toggle(ui: &mut egui::Ui, on: &mut bool, text: &str) -> egui::Response {
     let gal = ui.painter().layout_no_wrap(
         text.to_string(),
-        FontId::proportional(crate::theme::text::BODY),
+        FontId::proportional(body(ui)),
         if *on { TEXT } else { TEXT_SECONDARY },
     );
     let pad = ui.spacing().button_padding;
@@ -611,7 +611,7 @@ pub fn stretch_button(ui: &mut egui::Ui, preset: i64, colour: Color32, tip: &str
 
 /// A sub-menu entry with its own icon and colour: "Add scene" opens the kinds of scene.
 pub fn sub_menu(ui: &mut egui::Ui, text: &str, glyph_id: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
-    let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(crate::theme::text::BODY), TEXT);
+    let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(body(ui)), TEXT);
     let (rect, resp) = ui.allocate_exact_size(vec2(gal.size().x + 62.0, 24.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
     let p = ui.painter();
@@ -624,7 +624,7 @@ pub fn sub_menu(ui: &mut egui::Ui, text: &str, glyph_id: &str, add: impl FnOnce(
         rect.right_center() - vec2(10.0, 0.0),
         egui::Align2::CENTER_CENTER,
         "›",
-        FontId::proportional(crate::theme::text::BODY),
+        FontId::proportional(body(ui)),
         TEXT_MUTED,
     );
     egui::containers::menu::SubMenu::new().show(ui, &resp, add);
@@ -655,7 +655,7 @@ pub fn quiet_button(ui: &mut egui::Ui, text: &str, tip: &str) -> egui::Response 
         return if tip.is_empty() { r } else { r.on_hover_text(tip) };
     }
     let shown: &str = if id == "plus" { text.trim_start_matches('+').trim_start() } else { text };
-    let gal = ui.painter().layout_no_wrap(shown.to_string(), FontId::proportional(crate::theme::text::BODY), ink);
+    let gal = ui.painter().layout_no_wrap(shown.to_string(), FontId::proportional(body(ui)), ink);
     let (rect, r) = ui.allocate_exact_size(vec2(gal.size().x + 34.0, 28.0), egui::Sense::click());
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
     let p = ui.painter();
@@ -719,7 +719,7 @@ fn even_rows(widths: &mut [f32], wrapped: &[(usize, f32, usize)], room: f32) -> 
     out
 }
 pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &[(T, &str, &str)]) -> bool {
-    let font = FontId::new(crate::theme::text::BODY, semibold());
+    let font = FontId::new(body(ui), semibold());
     let natural: Vec<f32> =
         items.iter().map(|(_, t, _)| ui.painter().layout_no_wrap(t.to_string(), font.clone(), TEXT).size().x + 22.0).collect();
     let avail: f32 = ui.available_width();
@@ -895,7 +895,7 @@ pub fn icon_menu(ui: &mut egui::Ui, id: &str, tip: &str, add: impl FnOnce(&mut e
 /// A menu in a module's menu bar, as the redesign mockups draw it: the name and a small down chevron, quiet until
 /// hovered or open (File, Edit, Image, Layer, Select, Filter, View).
 pub fn menu_text(ui: &mut egui::Ui, text: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
-    let font = FontId::proportional(crate::theme::text::BODY);
+    let font = FontId::proportional(body(ui));
     let gal = ui.painter().layout_no_wrap(text.to_string(), font, TEXT_SECONDARY);
     let (rect, resp) = ui.allocate_exact_size(vec2(gal.size().x + 30.0, 28.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
@@ -960,12 +960,12 @@ pub fn section(ui: &mut egui::Ui, title: &str) {
         ui.spacing_mut().item_spacing.x = 8.0;
         let (notch, _) = ui.allocate_exact_size(vec2(3.0, 12.0), egui::Sense::hover());
         ui.painter().rect_filled(notch, 1.5, accent());
-        ui.add(egui::Label::new(egui::RichText::new(title).size(crate::theme::text::BODY).strong().color(TEXT_SECONDARY)).truncate());
+        ui.add(egui::Label::new(egui::RichText::new(title).size(body(ui)).strong().color(TEXT_SECONDARY)).truncate());
         return;
     }
     ui.add_space(10.0);
     let w = ui.available_width();
-    let galley = ui.painter().layout_no_wrap(title.to_string(), FontId::new(crate::theme::text::BODY, semibold()), TEXT_SECONDARY);
+    let galley = ui.painter().layout_no_wrap(title.to_string(), FontId::new(body(ui), semibold()), TEXT_SECONDARY);
     let (rect, _) = ui.allocate_exact_size(vec2(w, 24.0), egui::Sense::hover());
     let p = ui.painter();
     p.rect_filled(rect, 7.0, DOCK);
@@ -974,7 +974,7 @@ pub fn section(ui: &mut egui::Ui, title: &str) {
     p.rect_filled(Rect::from_min_size(rect.left_top() + vec2(8.0, 6.0), vec2(3.0, 12.0)), 1.5, accent());
     let max_w = (w - 28.0).max(20.0);
     let shown = if galley.size().x > max_w {
-        elide(p, title, &FontId::new(crate::theme::text::BODY, semibold()), max_w, false)
+        elide(p, title, &FontId::new(body(ui), semibold()), max_w, false)
     } else {
         title.to_string()
     };
@@ -982,7 +982,7 @@ pub fn section(ui: &mut egui::Ui, title: &str) {
         rect.left_center() + vec2(18.0, 0.0),
         egui::Align2::LEFT_CENTER,
         shown,
-        FontId::new(crate::theme::text::BODY, semibold()),
+        FontId::new(body(ui), semibold()),
         TEXT_SECONDARY,
     );
     ui.add_space(4.0);
@@ -1053,4 +1053,10 @@ pub fn not_reworked_corner(p: &egui::Painter, r: egui::Rect) {
     let size = 11.0;
     let tip = egui::pos2(r.right() - 3.0, r.top() + 3.0);
     p.add(egui::Shape::convex_polygon(vec![tip + egui::vec2(-size, 0.0), tip, tip + egui::vec2(0.0, size)], DANGER, egui::Stroke::NONE));
+}
+
+/// The body text size where `ui` is: text::BODY, or text::PANEL inside docked chrome (`theme::chrome_scale`), so the
+/// kit widgets follow the one type scale of the screen they are on.
+fn body(ui: &egui::Ui) -> f32 {
+    ui.style().text_styles.get(&egui::TextStyle::Body).map_or(crate::theme::text::BODY, |f| f.size)
 }
