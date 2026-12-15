@@ -47,7 +47,7 @@ Pen pressure: `platform::tablet::absorb` takes the pen's `Touch` events out of e
 - Zoom keys (QA-0162): `=` zooms in and `-` zooms out about the canvas centre (actions `zoom_in` / `zoom_out` in `tabs/paint/actions.rs`, repeat while held). Plain keys only, except Ctrl+0 (fit, QA-0174) and Ctrl+1 (100 %, QA-0174); other Ctrl-based keys stay with QA-0156.
 - Zoom field (QA-0174): the bottom bar's zoom % is typed in (a drag value) and its More menu holds Fit in view, 100 % and 200 %.
 - Turn by dragging (QA-0175): Shift+Space and a left drag turn the view about the canvas centre, following the pointer's angle (single canvas only). The bar shows the angle; a click on its icon turns the view upright.
-- Key sets (QA-0176): More > Kiln keys puts Paint's keys back; More > Classic keys sets B brush, Shift+B pencil, U rect, Shift+U ellipse, Shift+G gradient, L lasso, T text, and clears line, dither, grid and tile keys. Choosing one replaces keys set before. Painter-standard keys are not done.
+- One key set, the classic one, is the default: B brush, Shift+B pencil, U rect, Shift+U ellipse, Shift+G gradient, L lasso, T text; dither, line, grid and tile have no key. The Kiln keys / Classic keys buttons were removed. Keys the user set earlier stay until reset in the shortcuts window. Painter-standard keys are not done.
 
 ## Hover audit (QA-0168)
 `BarSlider` lights only the bar under the pointer, not its icon column. Tab hover uses `rect_contains_pointer`, so the close cross does not blank the tab. The old Adjust card (QA-0169) is replaced by the Image and Filter menus (redesign step 6d below).
@@ -155,7 +155,6 @@ Edit menu: Invert selection, Select layer pixels, Colour range (fuzz 40, joins b
 - File types (`file_formats.rs`): the Export window has PNG, JPEG (quality), WebP (lossless), TIFF and layered PSD, with a colour profile and 16-bit for PNG/TIFF; opening .psd/.psb reads the layers. Layered file dialogs say "Layered images".
 - Colour management (`util/colour_space.rs`: sRGB, Display P3, Adobe RGB, Rec. 2020 as matrix ICC profiles; the sRGB curve is `util::color::srgb_to_linear`, shared with `gfx::pigment`): imports convert to sRGB, exports convert out.
 - Timelapse (`timelapse.rs`): per-canvas record from the top bar, Replay in the Timelapse tab of the Game preview dock (`timelapse_page`), Full/Short export to MP4/GIF/APNG through `texgen::animenc`; frames up to 512 px, thinned past 600; saved as `timelapse/<canvas>.json` + PNGs.
-- Key sets: More > Classic keys / Kiln keys give a message and show which is on; the top bar uses icon buttons.
 
 ## Open gaps (compiled only, nothing run in the real app; see docs/status/untested.md)
 - Brushes: brush sets per tool, tile right-click menu and an open-library key not built. Adjustment layers not built. Brushes module previews draw no bleed; Pencil, Dither, Spray and the brush preview ignore paper; Fonts, Brushes and sculpt use raw pressure.

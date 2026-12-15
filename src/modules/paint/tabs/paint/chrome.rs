@@ -398,30 +398,6 @@ impl Paint {
                 {
                     self.shortcuts.open = true;
                 }
-                let kiln = actions::key_set_active(false);
-                let photoshop = actions::key_set_active(true);
-                if crate::theme::icon_text_button(
-                    ui,
-                    "key",
-                    "Kiln keys",
-                    kiln,
-                    "Paint's own keys, the default. Replaces the keys you set before",
-                )
-                .clicked()
-                {
-                    actions::apply_key_set(false);
-                }
-                if crate::theme::icon_text_button(
-                    ui,
-                    "key",
-                    "Classic keys",
-                    photoshop,
-                    "Common tools on the keys other painting programs use; replaces your own keys",
-                )
-                .clicked()
-                {
-                    actions::apply_key_set(true);
-                }
                 if crate::theme::icon_btn_if(ui, has, "pen", "Rename canvas").clicked() {
                     act = Some("rename");
                 }
