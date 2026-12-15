@@ -45,10 +45,13 @@ impl Paint {
         }
         let Some(p) = crate::ui::files::take(PICK_LAYER) else { return };
         let Some(d) = doc.as_mut() else { return };
-        let Some((w, h, px)) = super::file_formats::decode_any(&p) else {
+        let Some((w, h, px, from)) = super::file_formats::decode_any(&p) else {
             self.status = format!("Could not read {}", p.display());
             return;
         };
+        if let Some(from) = from {
+            self.status = super::file_formats::converted_note(&from);
+        }
         let name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("image").to_string();
         d.stack.add(&mut d.buf, None, Some(name));
         self.place_import(d, super::Img { w: w as i32, h: h as i32, d: px });

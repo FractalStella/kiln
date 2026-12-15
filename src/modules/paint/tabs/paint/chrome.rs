@@ -379,8 +379,9 @@ impl Paint {
                 .clicked()
                 {
                     if doc.is_some() {
-                        let (fmt, quality) = self.export_pick;
-                        self.dialog = Some(Dialog::Export { name: if name.is_empty() { "texture".into() } else { name.to_string() }, fmt, quality });
+                        let (fmt, quality, colour) = self.export_pick;
+                        self.dialog =
+                            Some(Dialog::Export { name: if name.is_empty() { "texture".into() } else { name.to_string() }, fmt, quality, colour });
                     }
                 }
                 let id = doc.as_ref().map(|d| d.id);

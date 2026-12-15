@@ -1,4 +1,5 @@
 pub mod color;
+pub mod colour_space;
 pub mod files;
 pub mod geom;
 pub mod imgfmt;
