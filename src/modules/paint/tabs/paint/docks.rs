@@ -26,6 +26,26 @@ const CARD_IDS: [[&str; 4]; 5] = [
     ["paint_tool_props", "paint_pen_card", "", ""],
 ];
 
+pub(super) fn float_id() -> egui::Id {
+    egui::Id::unique("paint_dock_float")
+}
+
+/// Where each column dock floats (top-left), or None while it sits in its column.
+pub(super) type Floats = [Option<[f32; 2]>; COLUMN];
+
+pub(super) fn read_floats(ctx: &egui::Context) -> Floats {
+    ctx.data_mut(|m| *m.get_persisted_mut_or(float_id(), [None; COLUMN]))
+}
+
+/// What a floating dock asks for this frame.
+#[derive(Default)]
+pub(super) struct FloatOut {
+    pub moved: Option<[f32; 2]>,
+    /// Dock it back into the left (true) or right (false) column.
+    pub dock_to: Option<bool>,
+    pub hide: bool,
+}
+
 pub(super) fn lay_id() -> egui::Id {
     egui::Id::unique("paint_dock_layout")
 }
@@ -260,6 +280,61 @@ impl Paint {
         hide
     }
 
+    /// A column dock out in its own panel: its tab drags it, and letting go over a side zone docks it there.
+    pub(super) fn float_dock(&mut self, ctx: &egui::Context, cx: &TabCtx, k: usize, pos: [f32; 2], d: &mut Doc) -> FloatOut {
+        use crate::ui::dock::{Edge, movable};
+        let (id, tabs) = (FOLD_IDS[k], DOCK_TABS[k]);
+        let name = tabs[0].name;
+        let active = crate::ui::dock::active(ctx, id, tabs.len());
+        let spec = crate::ui::dock::PanelSpec { id, tabs, active, menu: true, fold: false, control_rows: 0, footer: false };
+        let (mut dock_to, mut hide) = (None, false);
+        let mut menu = |ui: &mut egui::Ui| {
+            for (left, icon) in [(true, "left"), (false, "right")] {
+                let side = if left { "left" } else { "right" };
+                let tip = "Back into the column";
+                if crate::theme::icon_text_button(ui, icon, &format!("Dock {name} on the {side}"), false, tip).clicked() {
+                    dock_to = Some(left);
+                    ui.close();
+                }
+            }
+            let tip = "Show it again from the Docks menu";
+            if crate::theme::icon_text_button(ui, "eye", &format!("Hide {name}"), false, tip).clicked() {
+                hide = true;
+                ui.close();
+            }
+        };
+        let size = movable::float_size(crate::theme::size::DockSize { default: DOCK_W, min: DOCK_MIN_W, max: DOCK_MAX_W }, Edge::Right);
+        let out = movable::float_area(ctx, id, egui::pos2(pos[0], pos[1]), size, |ui| {
+            let parts = crate::ui::dock::Parts { menu: Some(&mut menu), ..Default::default() };
+            crate::ui::dock::show(ui, &spec, parts, |ui| self.dock_page(ui, cx, k, active, d))
+        });
+        if let Some(i) = out.picked {
+            crate::ui::dock::set_active(ctx, id, i);
+        }
+        let mut res = FloatOut { dock_to, hide, ..Default::default() };
+        if let Some(tab) = out.drag {
+            let area = ctx.content_rect();
+            let over = ctx.pointer_latest_pos().and_then(|p| movable::zone_at(area, p));
+            if tab.dragged() {
+                ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+                let delta = tab.drag_delta();
+                res.moved = Some([pos[0] + delta.x, pos[1] + delta.y]);
+                if let Some(r) = movable::zones(area).into_iter().find(|(e, _)| Some(*e) == over && *e != Edge::Bottom).map(|(_, r)| r) {
+                    let layer = egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique(("paint_float_drop", k)));
+                    ctx.layer_painter(layer).rect_filled(r, 6.0, crate::theme::a(crate::theme::TEXT_SECONDARY, 48));
+                }
+            }
+            if tab.drag_stopped() {
+                match over {
+                    Some(Edge::Left) => res.dock_to = Some(true),
+                    Some(Edge::Right) => res.dock_to = Some(false),
+                    _ => {}
+                }
+            }
+        }
+        res
+    }
+
     fn dock_body(&mut self, ui: &mut egui::Ui, cx: &TabCtx, (k, tab): (usize, usize), doc: &mut Option<Doc>) {
         if k == PROPS {
             egui::ScrollArea::vertical()
@@ -331,6 +406,26 @@ impl Paint {
                         .inner;
                     if let Some(i) = clicked {
                         state.toggle(i);
+                    }
+                    // Dragging an icon to the other half of the window moves its dock to that side.
+                    for (i, &(k, _)) in ks.iter().enumerate() {
+                        let Some(t) = crate::ui::dock::movable::tab_drag(&ctx, &crate::ui::dock::strip_tab_id(id, i)) else { continue };
+                        let area = ctx.content_rect();
+                        let Some(p) = ctx.pointer_latest_pos() else { continue };
+                        let to_left = p.x < area.center().x;
+                        if t.dragged && to_left != left {
+                            ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+                            let zone = Some(crate::ui::dock::movable::zones(area)[usize::from(!to_left)].1);
+                            if let Some(r) = zone {
+                                let layer = egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique(("paint_strip_drop", k)));
+                                ctx.layer_painter(layer).rect_filled(r, 6.0, crate::theme::a(crate::theme::TEXT_SECONDARY, 48));
+                            }
+                        }
+                        if t.stopped && to_left != left {
+                            let mut flipped = read_lay(&ctx);
+                            flipped.1[k] = to_left;
+                            ctx.data_mut(|m| m.insert_persisted(lay_id(), flipped));
+                        }
                     }
                     if let Some(i) = state.open {
                         let strip = slots.iter().fold(slots[i], |a, b| a.union(*b));

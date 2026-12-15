@@ -187,3 +187,32 @@ fn a_drop_docks_to_the_zone_it_lands_in_and_floats_elsewhere() {
     let p = clamp_float(pos2(5000.0, -40.0), area);
     assert!(area.contains(p), "{p:?}");
 }
+
+#[test]
+fn dragging_a_strip_icon_is_reported_under_the_strips_key() {
+    use egui_kittest::Harness;
+    let mut h = Harness::builder().with_size(vec2(300.0, 300.0)).with_step_dt(0.02).build_ui_state(
+        |ui, seen: &mut (bool, bool)| {
+            crate::theme::apply(ui.ctx());
+            icon_strip(ui, "s", &TABS, None);
+            if let Some(t) = movable::tab_drag(ui.ctx(), &strip_tab_id("s", 0)) {
+                seen.0 |= t.dragged;
+                seen.1 |= t.stopped;
+            }
+        },
+        (false, false),
+    );
+    h.run_steps(3);
+    let from = pos2(150.0, 20.0);
+    h.hover_at(from);
+    h.run_steps(1);
+    h.drag_at(from);
+    h.run_steps(1);
+    for dx in [10.0, 40.0, 90.0] {
+        h.hover_at(from + vec2(dx, 0.0));
+        h.run_steps(1);
+    }
+    h.drop_at(from + vec2(90.0, 0.0));
+    h.run_steps(2);
+    assert_eq!(*h.state(), (true, true));
+}

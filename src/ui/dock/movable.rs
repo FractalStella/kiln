@@ -116,23 +116,7 @@ pub fn host_many<R>(
     let area = ctx.content_rect();
     let inner = match at {
         Place::Docked(edge) => side_panel(id, edge, dock).frame(theme::flush_dock()).show(ui, content).inner,
-        Place::Floating(pos) => {
-            let boxed = float_size(dock, home);
-            egui::Area::new(egui::Id::unique(("dock_float", id)))
-                .order(egui::Order::Foreground)
-                .fixed_pos(clamp_float(pos2(pos[0], pos[1]), area))
-                .show(&ctx, |ui| {
-                    theme::flush_dock()
-                        .shadow(egui::Shadow { offset: [0, 4], blur: 16, spread: 0, color: egui::Color32::from_black_alpha(90) })
-                        .show(ui, |ui| {
-                            ui.set_min_size(boxed);
-                            ui.set_max_size(boxed);
-                            content(ui)
-                        })
-                        .inner
-                })
-                .inner
-        }
+        Place::Floating(pos) => float_area(&ctx, id, pos2(pos[0], pos[1]), float_size(dock, home), content),
     };
     let tab = spec_ids
         .iter()
@@ -179,4 +163,27 @@ pub fn host_many<R>(
         }
     }
     Some(inner)
+}
+
+/// Draws `content` in a floating panel with its top-left at `pos` (kept on screen): a shadowed frame of `size`.
+pub fn float_area<R>(ctx: &egui::Context, id: &str, pos: Pos2, size: egui::Vec2, content: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    egui::Area::new(egui::Id::unique(("dock_float", id)))
+        .order(egui::Order::Foreground)
+        .fixed_pos(clamp_float(pos, ctx.content_rect()))
+        .show(ctx, |ui| {
+            theme::flush_dock()
+                .shadow(egui::Shadow { offset: [0, 4], blur: 16, spread: 0, color: egui::Color32::from_black_alpha(90) })
+                .show(ui, |ui| {
+                    ui.set_min_size(size);
+                    ui.set_max_size(size);
+                    content(ui)
+                })
+                .inner
+        })
+        .inner
+}
+
+/// What the tab (or strip icon) stored under `key` did this frame.
+pub fn tab_drag(ctx: &egui::Context, key: &str) -> Option<TabDrag> {
+    ctx.data(|d| d.get_temp::<Option<TabDrag>>(drag_key(key))).flatten()
 }
