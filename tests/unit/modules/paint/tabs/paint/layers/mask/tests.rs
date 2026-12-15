@@ -1,0 +1,133 @@
+use super::*;
+
+const RED: [u8; 4] = [255, 0, 0, 255];
+const GREY: [u8; 4] = [200, 200, 200, 255];
+
+/// A grey layer under a red one whose new mask hides pixel 0 only; the mask is being painted on.
+fn masked() -> (Stack, PixBuf) {
+    let mut b = PixBuf::new(4, 4, GREY.repeat(16));
+    let mut s = Stack::default();
+    s.add(&mut b, Some(RED.repeat(16)), None);
+    s.track(true);
+    let mut values = vec![255u8; 16];
+    values[0] = 0;
+    s.add_mask(&mut b, Some(values));
+    s.track(true);
+    (s, b)
+}
+
+fn at(px: &[u8], i: usize) -> [u8; 4] {
+    [px[i * 4], px[i * 4 + 1], px[i * 4 + 2], px[i * 4 + 3]]
+}
+
+#[test]
+fn mask_value_is_lightness_times_alpha() {
+    assert_eq!(mask_value(&[255, 255, 255, 255]), 255);
+    assert_eq!(mask_value(&[0, 0, 0, 255]), 0);
+    assert_eq!(mask_value(&[255, 255, 255, 0]), 0, "an erased mask hides");
+    assert_eq!(values_to_mask(&[7]), vec![7, 7, 7, 255]);
+    assert_eq!(times(Some(vec![255, 128]), Some(vec![128, 0])), Some(vec![128, 0]));
+    assert_eq!(times(None, Some(vec![3])), Some(vec![3]));
+}
+
+#[test]
+fn a_mask_hides_its_layer_where_it_is_dark_and_can_be_turned_off() {
+    let (mut s, b) = masked();
+    assert!(s.editing_mask(), "a new mask is what the tools paint on");
+    assert!(!s.simple());
+    let flat = s.flat(&b);
+    assert_eq!(at(&flat, 0), GREY);
+    assert_eq!(at(&flat, 1), RED);
+    s.list[1].mask_on = false;
+    assert_eq!(at(&s.flat(&b), 0), RED);
+}
+
+#[test]
+fn painting_on_the_mask_undoes_on_the_mask() {
+    let (mut s, mut b) = masked();
+    b.begin();
+    b.put(1, 0, [0, 0, 0, 255]);
+    assert!(b.end());
+    s.wrote();
+    assert_eq!(at(&s.flat(&b), 1), GREY);
+    assert_eq!(s.steps().0.last().map(|r| r.glyph), Some("mask"));
+    assert!(s.edit_mask(&mut b, false));
+    assert_eq!(b.get(1, 0), RED, "the live buffer holds the layer's pixels again");
+    assert!(s.undo(&mut b));
+    assert!(s.editing_mask(), "undo goes back to the mask it changes");
+    assert_eq!(at(&s.flat(&b), 1), RED);
+}
+
+#[test]
+fn adding_and_deleting_a_mask_undo() {
+    let (mut s, mut b) = masked();
+    assert!(s.undo(&mut b));
+    assert!(!s.list[1].masked && !s.editing_mask());
+    assert_eq!(at(&s.flat(&b), 0), RED);
+    assert!(s.redo(&mut b));
+    assert!(s.list[1].masked);
+    assert_eq!(at(&s.flat(&b), 0), GREY, "redo brings the same mask back");
+    s.delete_mask(&mut b);
+    s.track(true);
+    assert_eq!(at(&s.flat(&b), 0), RED);
+    assert!(s.undo(&mut b));
+    assert_eq!(at(&s.flat(&b), 0), GREY);
+}
+
+#[test]
+fn apply_mask_bakes_it_in_as_one_step() {
+    let (mut s, mut b) = masked();
+    s.apply_mask(&mut b);
+    assert!(!s.list[1].masked && !s.editing_mask());
+    assert_eq!(b.get(0, 0)[3], 0);
+    assert_eq!(at(&s.flat(&b), 0), GREY);
+    assert!(s.undo(&mut b));
+    assert!(s.list[1].masked);
+    assert_eq!(b.get(0, 0), RED);
+    assert_eq!(at(&s.flat(&b), 0), GREY);
+    assert!(s.redo(&mut b));
+    assert!(!s.list[1].masked);
+    assert_eq!(b.get(0, 0)[3], 0);
+}
+
+#[test]
+fn merging_down_keeps_what_the_mask_hid_hidden() {
+    let (mut s, mut b) = masked();
+    s.merge_down(&mut b);
+    assert_eq!(s.list.len(), 1);
+    assert_eq!(b.get(0, 0), GREY);
+    assert_eq!(b.get(1, 0), RED);
+}
+
+#[test]
+fn masks_survive_save_and_load_and_copies() {
+    let (mut s, mut b) = masked();
+    s.list[1].mask_on = false;
+    let flat = s.flat(&b);
+    let (meta, pics) = s.save(&b).unwrap();
+    assert_eq!(pics.len(), 3, "two layers and one mask");
+    let (mut back, mut live) = Stack::load(&meta, &pics, &flat, 4, 4).unwrap();
+    assert!(back.list[1].masked && !back.list[1].mask_on && !back.editing_mask());
+    back.list[1].mask_on = true;
+    assert_eq!(at(&back.flat(&live), 0), GREY);
+    back.duplicate(&mut live);
+    assert!(back.list[2].masked);
+    assert_eq!(back.mask_values(2, &live).unwrap()[0], 0);
+    s.list[1].mask_on = true;
+    for buf in s.stored_bufs() {
+        buf.replace_all(2, 2, vec![0; 16]);
+    }
+    assert_eq!(s.list[1].buf.as_ref().map(|m| m.w), Some(2), "resize reaches the pixels waiting behind a mask");
+}
+
+#[test]
+fn a_selection_turns_into_mask_values_and_back() {
+    use super::super::super::lasso::Shape;
+    let sel = Shape::from_rect(super::super::super::buf::Rect::new(1, 1, 2, 2)).unwrap();
+    let values = sel.values(4, 4);
+    assert_eq!(values.iter().filter(|v| **v == 255).count(), 4);
+    assert_eq!(values[5], 255);
+    assert_eq!(values[0], 0);
+    let back = Shape::from_values(values, 4, 4).unwrap();
+    assert_eq!(back.area, sel.area);
+}
