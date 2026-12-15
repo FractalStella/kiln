@@ -1096,25 +1096,133 @@ pub fn edges(app: u8, b: &Brush, a: &mut Vec<f32>, w: usize, h: usize, scale: f3
     dark
 }
 
+/// Thick paint (impasto, QA-0208): the stroke's coverage is its height, and light from one side brightens the
+/// slopes that face it and shades the others, so ridges, edges and bristle marks stand out. Like Rebelle's and
+/// Krita's impasto, but each stroke is lit by its own thickness (Paint keeps no height layer).
+pub struct Relief {
+    strength: f32,
+    light: (f32, f32),
+}
+impl Relief {
+    /// None when the brush has no impasto (Kiln Paint brushes only).
+    pub fn new(app: u8, b: &Brush) -> Option<Relief> {
+        let strength = if app == KILN { b.num(app, "impasto") / 100.0 } else { 0.0 };
+        if strength <= 0.0 {
+            return None;
+        }
+        let (s, c) = b.num(app, "impasto_light").to_radians().sin_cos();
+        // Screen y grows downwards, so a light from the top (90°) is towards -y.
+        Some(Relief { strength, light: (c, -s) })
+    }
+    /// How much lighter (above 0) or darker (below 0) each pixel of a `w` × `h` block of coverage looks, -1 to 1.
+    pub fn shade(&self, a: &[f32], w: usize, h: usize) -> Vec<f32> {
+        // A one-pixel blur first: the anti-aliased edge alone would light as a hard one-pixel line.
+        let hb = box_blur(a, w, h, 1);
+        let at = |x: usize, y: usize| hb[y * w + x];
+        let mut out = vec![0.0f32; w * h];
+        for y in 0..h {
+            for x in 0..w {
+                if a[y * w + x] <= 0.0 {
+                    continue;
+                }
+                let gx = (at((x + 1).min(w - 1), y) - at(x.saturating_sub(1), y)) * 0.5;
+                let gy = (at(x, (y + 1).min(h - 1)) - at(x, y.saturating_sub(1))) * 0.5;
+                // A slope that falls towards the light (rises away from it) faces it.
+                let facing = -(gx * self.light.0 + gy * self.light.1);
+                out[y * w + x] = (facing * RELIEF_GAIN * self.strength).clamp(-1.0, 1.0);
+            }
+        }
+        out
+    }
+}
+/// How strongly a slope of the stroke's coverage catches light at full impasto.
+const RELIEF_GAIN: f32 = 6.0;
+
+/// `col` lit by `shade` (from `Relief::shade`): towards white on the lit side, towards black in the shade.
+pub fn lit(col: [f32; 3], shade: f32) -> [f32; 3] {
+    if shade >= 0.0 { col.map(|v| v + (1.0 - v) * shade * 0.7) } else { col.map(|v| v * (1.0 + shade * 0.6)) }
+}
+
+/// Watercolour granulation, 0 to 1 (Kiln Paint brushes only).
+pub fn granulation(app: u8, b: &Brush) -> f32 {
+    if app == KILN { (b.num(app, "granulate") / 100.0).clamp(0.0, 1.0) } else { 0.0 }
+}
+
+/// Opacity `al` where the paper is `height` high (0 valley to 1 peak), with granulation `g`: the pigment settles into
+/// the valleys and thins on the peaks (QA-0208).
+pub fn settle(al: f32, g: f32, height: f32) -> f32 {
+    (al * (1.0 + g * (0.5 - height.clamp(0.0, 1.0)) * 1.2)).clamp(0.0, 1.0)
+}
+
+/// How far (pixels) a watercolour stroke runs out into dry paper when the pen lifts; 0 when it does not bleed.
+pub fn bleed_reach(app: u8, b: &Brush) -> f32 {
+    if app == KILN { b.num(app, "bleed") / 100.0 * b.num(app, "size") * 0.5 } else { 0.0 }
+}
+/// Paper that is fully wet lets a bleed run this many times further.
+pub const WET_REACH: f32 = 2.5;
+
+/// Watercolour bleed (QA-0208) over a `w` × `h` block: the stroke's coverage `a` and premultiplied colour `c` run out
+/// by about `reach` pixels, further where the paper is `wet` (0 to 1 per pixel), with an uneven edge that follows the
+/// paper's `rough` height (0 to 1 per pixel). The stroke's own pixels keep their colour; the paint that runs out has
+/// the colour around it. Returns whether anything changed.
+pub fn bleed(a: &mut [f32], c: &mut [[f32; 3]], w: usize, h: usize, reach: f32, wet: &[f32], rough: &[f32]) -> bool {
+    if reach < 0.5 || w == 0 || h == 0 {
+        return false;
+    }
+    let top = a.iter().cloned().fold(0.0f32, f32::max);
+    if top <= 0.0 {
+        return false;
+    }
+    let near = box_blur(&box_blur(a, w, h, (reach * 0.5).ceil() as usize), w, h, (reach * 0.5).ceil() as usize);
+    let far_r = (reach * WET_REACH).ceil() as usize;
+    let far = box_blur(a, w, h, far_r);
+    let tint: Vec<[f32; 3]> = {
+        let ch: [Vec<f32>; 3] = [0, 1, 2].map(|k| box_blur(&c.iter().map(|v| v[k]).collect::<Vec<_>>(), w, h, far_r));
+        (0..w * h).map(|i| if far[i] > 0.0 { [0, 1, 2].map(|k| (ch[k][i] / far[i]).clamp(0.0, 1.0)) } else { [0.0; 3] }).collect()
+    };
+    let mut any = false;
+    for i in 0..w * h {
+        let wet = wet[i].clamp(0.0, 1.0);
+        let spread = near[i] + (far[i] - near[i]).max(0.0) * wet;
+        // The paper's grain makes the edge creep further in some places than others.
+        let na = (spread * (0.6 + 0.8 * rough[i].clamp(0.0, 1.0)) * 1.6).min(top);
+        if na <= a[i] + 0.004 {
+            continue;
+        }
+        let col = if a[i] > 0.0 { c[i].map(|v| v / a[i]) } else { tint[i] };
+        c[i] = col.map(|v| v * na);
+        a[i] = na;
+        any = true;
+    }
+    any
+}
+
 pub fn compose(app: u8, b: &Brush, bufs: &[Buf], look: &Look, done: &[bool], scale: f32) -> Vec<u8> {
     let (w, h) = (bufs[0].w, bufs[0].h);
     let mut out = vec![0u8; w * h * 4];
     let fin = Finish::new(app, b);
-    let mut done_a: Vec<(Vec<f32>, Vec<f32>)> = vec![];
+    let relief = Relief::new(app, b);
+    let gran = granulation(app, b);
+    let paper = (gran > 0.0).then(|| Paper::builtin(super::tips::GRAINS[0], 1.0, 0.0));
+    let mut done_a: Vec<(Vec<f32>, Vec<f32>, Vec<f32>)> = vec![];
     for (si, buf) in bufs.iter().enumerate() {
         let mut a: Vec<f32> = buf.a.iter().zip(&buf.dual).map(|(&a, &d)| fin.dual(a, d)).collect();
         let dark = if has_edges(app, b, done[si]) { edges(app, b, &mut a, w, h, scale) } else { vec![0.0; a.len()] };
-        done_a.push((a, dark));
+        let shade = relief.as_ref().map_or_else(|| vec![0.0; a.len()], |r| r.shade(&a, w, h));
+        done_a.push((a, dark, shade));
     }
     for y in 0..h {
         let si = (y * bufs.len() / h).min(bufs.len() - 1);
         let buf = &bufs[si];
-        let (a, dark) = &done_a[si];
+        let (a, dark, shade) = &done_a[si];
         for x in 0..w {
             let i = y * w + x;
             let o = i * 4;
-            let al = fin.alpha(a[i], x, y);
-            let col = colour(&Px { a: buf.a[i], c: buf.c[i], dual: 0.0 }, dark[i]);
+            let mut al = fin.alpha(a[i], x, y);
+            if let Some(p) = &paper {
+                al = settle(al, gran, p.height(x as f32 + 0.5, y as f32 + 0.5));
+            }
+            let col = lit(colour(&Px { a: buf.a[i], c: buf.c[i], dual: 0.0 }, dark[i]), shade[i]);
             if look.bg == 3 {
                 out[o..o + 4].copy_from_slice(&[
                     (col[0] * 255.0) as u8,

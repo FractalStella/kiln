@@ -462,6 +462,8 @@ pub struct Paint {
     brush_tweaks: std::collections::BTreeMap<String, crate::gfx::brush::model::Brush>,
     /// The paint a wet brush that is not cleaned still holds from its last stroke, with its brush's id (QA-0165).
     wet_carry: Option<(String, crate::gfx::brush::wet::Carry)>,
+    /// Paper left wet by watercolour strokes that bled, with the canvas it is on (QA-0208, wet on wet).
+    damp: (Option<u32>, crate::gfx::brush::wet::Damp),
     /// The brush in use before Smudge or Blur was picked, for the Brush button to go back to.
     before_wet: Option<String>,
     /// Where the Clone stamp and Healing brush copy from (set with Ctrl+click), and how far that is from the pen once a
@@ -815,6 +817,7 @@ impl Paint {
             brush_pop: None,
             brush_tweaks: Default::default(),
             wet_carry: None,
+            damp: Default::default(),
             before_wet: None,
             clone_src: None,
             clone_off: None,
@@ -1552,8 +1555,13 @@ impl Paint {
                     for (flip, shift, stroke) in &mut d.soft {
                         stroke.move_to(&mut doc.buf, mirrored(d.raw, *flip, *shift), force, sel, false);
                     }
+                    // Wet paper belongs to one canvas: another canvas starts dry.
+                    if self.damp.0 != self.cur {
+                        self.damp = (self.cur, Default::default());
+                    }
+                    let now = self.start.elapsed().as_secs_f64();
                     for (_, _, stroke) in &mut d.soft {
-                        stroke.finish(&mut doc.buf, sel);
+                        stroke.finish_on(&mut doc.buf, sel, &mut self.damp.1, now);
                     }
                     let uuid = self.opts.brush.uuid.clone();
                     self.wet_carry = d

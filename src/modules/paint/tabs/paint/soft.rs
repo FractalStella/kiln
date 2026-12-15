@@ -53,6 +53,10 @@ impl Stroke {
     pub fn finish(&mut self, b: &mut PixBuf, sel: Option<Rect>) {
         self.0.finish(b, clip(sel));
     }
+    /// `finish` on paper earlier strokes may have left wet (`now` in seconds), for watercolour bleed (QA-0208).
+    pub fn finish_on(&mut self, b: &mut PixBuf, sel: Option<Rect>, damp: &mut crate::gfx::brush::wet::Damp, now: f64) {
+        self.0.finish_on(b, clip(sel), damp, now);
+    }
 }
 
 fn segment(p: (f32, f32), a: (f32, f32), b: (f32, f32)) -> f32 {
