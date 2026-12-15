@@ -49,6 +49,7 @@ mod layers;
 mod navigator;
 pub(crate) mod new_texture;
 mod ops;
+mod pen_curve;
 mod pressure_panel;
 mod preview;
 mod references;
@@ -417,6 +418,10 @@ pub struct Paint {
     ev_cursor: u64,
     pressure: Option<f32>,
     pen_pressure: bool,
+    pen_curve: pen_curve::PenCurve,
+    pen_curve_open: bool,
+    pen_curve_loaded: bool,
+    pen_cal: Vec<f32>,
     spring: Option<(Tool, Instant, bool)>,
     /// The tool the canvas pointer last showed, and when it changed while over the canvas (its name shows a moment).
     cursor_tool: Tool,
@@ -732,6 +737,10 @@ impl Paint {
             ev_cursor: 0,
             pressure: None,
             pen_pressure: true,
+            pen_curve: pen_curve::PenCurve::default(),
+            pen_curve_open: false,
+            pen_curve_loaded: false,
+            pen_cal: Vec::new(),
             spring: None,
             cursor_tool: Tool::Brush,
             tool_flash: None,
@@ -1007,7 +1016,7 @@ impl Paint {
             o.size = o.eraser_size;
             o.round = o.eraser_round;
         }
-        if let (true, Some(p)) = (self.pen_pressure, self.pressure) {
+        if let (true, Some(p)) = (self.pen_pressure, self.shaped_pressure()) {
             o.size = ((o.size as f32 * (0.25 + 0.75 * p.clamp(0.0, 1.0))).round() as i32).max(1);
         }
         o
@@ -1462,7 +1471,7 @@ impl Paint {
         if self.tool == Tool::Eraser { &mut self.opts.eraser_size } else { &mut self.opts.size }
     }
     fn force(&self) -> f32 {
-        if self.pen_pressure { self.pressure.unwrap_or(1.0) } else { 1.0 }
+        if self.pen_pressure { self.shaped_pressure().unwrap_or(1.0) } else { 1.0 }
     }
     /// The pressure for the first dab of a stroke. A pen's press arrives before its first reading: drawing that dab at
     /// full size left a stray dot at the start of the line (QA-0077), so it starts light instead.
@@ -1930,6 +1939,7 @@ impl Tab for Paint {
         }
         self.sel_bar(&ctx, &mut doc);
         self.brush_popup(&ctx);
+        self.pen_curve_window(&ctx);
         self.brush_library(&ctx);
         self.dialogs(&ctx, cx, &mut doc);
         if let Some(d) = doc.as_mut() {

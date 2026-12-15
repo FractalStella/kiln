@@ -254,6 +254,7 @@ impl Paint {
         }
         if pressed {
             switch(ui, &mut self.pen_pressure, "pen", "", "Pen force: use the pen's pressure");
+            switch(ui, &mut self.pen_curve_open, "curve", "", "Pen pressure curve: shape and calibrate the pen's pressure for every brush");
         }
     }
 }
