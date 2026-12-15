@@ -262,7 +262,7 @@ pub(super) const TABS: &[TabDef] = &[
     },
     TabDef {
         id: "board",
-        title: "Board",
+        title: "Artboards",
         needs: None,
         blurb: "Task board: cards, labels, due dates",
         make: |_, _| crate::modules::board::tabs::board::new(),
