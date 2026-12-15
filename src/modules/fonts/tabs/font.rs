@@ -1133,12 +1133,13 @@ impl FontTab {
             }
         });
         theme::section(ui, "Characters you did not draw");
-        crate::forge_ui::toggle(
-            ui,
-            &mut self.doc.fallback,
-            "Fill in from a fallback font",
-            "Characters you have not drawn are borrowed from another font instead of showing an empty box. Your own drawings always win",
-        );
+        if !self.doc.fallback {
+            ui.label(
+                egui::RichText::new("Off. Turn on Use fallback for undrawn in Type test to borrow from another font.")
+                    .small()
+                    .color(theme::TEXT_MUTED),
+            );
+        }
         if self.doc.fallback {
             ui.radio_value(&mut self.doc.fallback_all, false, "Only my character sets")
                 .on_hover_text("The ticked sets, extra characters and ligature letters");
