@@ -65,3 +65,24 @@ fn painting_presets_mix_like_pigment_and_pencils_and_inks_do_not() {
         assert!(!mixes(n), "{n}");
     }
 }
+
+#[test]
+fn pixel_map_hasher_keeps_neighbours_apart() {
+    let mut map: HashMap<(i32, i32), u32> = HashMap::default();
+    for y in 0..64 {
+        for x in 0..64 {
+            map.insert((x, y), (y * 64 + x) as u32);
+        }
+    }
+    assert_eq!(map.len(), 4096);
+    assert_eq!(map[&(5, 7)], 7 * 64 + 5);
+    assert_eq!(map.get(&(64, 0)), None);
+}
+
+#[test]
+fn a_round_tip_reaches_nothing_past_radius_plus_one() {
+    let r = 20.0f32;
+    for (dx, dy) in [(21.0, 0.0), (15.0, 15.0), (0.0, -21.5)] {
+        assert_eq!(engine::tip_cover(dx, dy, r, 1.0, 0.0, 0.0), 0.0);
+    }
+}

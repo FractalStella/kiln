@@ -721,7 +721,9 @@ pub fn paint<S: Store>(app: u8, b: &Brush, pics: &Pics, buf: &mut S, dabs: &[Dab
     let (w, h) = buf.size();
     let mut touched: Option<(usize, usize, usize, usize)> = None;
     for d in dabs {
-        let ext = d.r * 1.42 + 1.0;
+        let smooth_round = kiln && round_tip && !d.dual;
+        let ext = if smooth_round { d.r.max(0.4) + 1.0 } else { d.r * 1.42 + 1.0 };
+        let reach2 = ext * ext;
         let (x0, x1) = (((d.x - ext).floor() as i32).max(0), ((d.x + ext).ceil() as i32).min(w as i32 - 1));
         let (y0, y1) = (((d.y - ext).floor() as i32).max(0), ((d.y + ext).ceil() as i32).min(h as i32 - 1));
         if x0 > x1 || y0 > y1 {
@@ -732,10 +734,12 @@ pub fn paint<S: Store>(app: u8, b: &Brush, pics: &Pics, buf: &mut S, dabs: &[Dab
         let (s, c) = d.angle.sin_cos();
         let ry = (d.r * d.round).max(0.3);
         let tip = if d.dual { &pics.dual } else { &pics.tip };
-        let smooth_round = kiln && round_tip && !d.dual;
         for y in y0..=y1 {
             for x in x0..=x1 {
                 let (dx, dy) = (x as f32 + 0.5 - d.x, y as f32 + 0.5 - d.y);
+                if smooth_round && dx * dx + dy * dy > reach2 {
+                    continue;
+                }
                 let mut lx = (dx * c + dy * s) / d.r;
                 let mut ly = (-dx * s + dy * c) / ry;
                 if d.fx {

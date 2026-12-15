@@ -6,7 +6,30 @@ use super::model::Brush;
 use super::settings::{KILN, paint_app};
 use super::wet::{Carry, Flat};
 use crate::gfx::pigment::Mixer;
-use std::collections::HashMap;
+use std::collections::HashMap as StdMap;
+use std::hash::{BuildHasherDefault, Hasher};
+
+/// A cheap hasher for the pixel map: a stroke looks up every pixel of every stamp, and the default SipHash made soft,
+/// big brushes lag (QA-0213). Keys are small pixel coordinates, so no attack resistance is needed.
+#[derive(Default, Clone, Copy)]
+pub struct PixHash(u64);
+impl Hasher for PixHash {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.write_u64(b as u64);
+        }
+    }
+    fn write_i32(&mut self, v: i32) {
+        self.write_u64(v as u32 as u64);
+    }
+    fn write_u64(&mut self, v: u64) {
+        self.0 = (self.0.rotate_left(5) ^ v).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+}
+pub type HashMap<K, V> = StdMap<K, V, BuildHasherDefault<PixHash>>;
 
 /// The picture a stroke paints on.
 pub trait Canvas {
@@ -42,7 +65,7 @@ impl Group {
         use std::sync::atomic::{AtomicU32, Ordering};
         static N: AtomicU32 = AtomicU32::new(0);
         let seed = N.fetch_add(1, Ordering::Relaxed);
-        Group(std::sync::Arc::new(std::sync::Mutex::new(Shared { seed, cells: HashMap::new() })))
+        Group(std::sync::Arc::new(std::sync::Mutex::new(Shared { seed, cells: HashMap::default() })))
     }
     fn with<R>(&self, f: impl FnOnce(&mut Shared) -> R) -> R {
         let mut g = self.0.lock().unwrap_or_else(|e| e.into_inner());
