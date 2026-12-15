@@ -100,6 +100,7 @@ Dock drag (gap item 34): each dock's bar has a move handle (`paint.rs`, `dock_dr
 ## Dock tree and layout layer (2026-12-15)
 - Every tab is its own panel (`docks.rs::PANELS`: colour, swatches, sliders, brushes, library, layers, history, fill, effects, preview, navigator, timelapse, props) in Paint's dock tree, drawn by the shared host (`crate::ui::dock::host`). `docks::FAMILIES` groups them for the Docks menu (one row shows or hides a family); `Paint::show_panel(name)` brings a panel back, puts its tab in front and unfolds its dock at the next frame (menus and buttons that used to open windows call it). The six templates (`docks::presets`) and saved workspaces are trees. Laptop shows a derived right column of two groups (`LAPTOP_UPPER`); Narrow shows icon strips with cards. This replaces the column order, side flags, float slots and `dock_drop` of steps 4 to 6 (the notes below that name them are history).
 - Paint's module bar, tool bar and status bar are `theme::bar` (canvases left, menus centred, workspaces and Export right); the tool column is `theme::rail` (`TOOL_COLUMN_W` = `size::STRIP`). `theme::chrome_scale` sets Paint's one type scale at the top of `Paint::ui`.
+- Pen pressure moved from View to Paint's settings (gear menu at the right of the module bar, `chrome.rs::settings_menu`; owner's pick 2026-12-15).
 - Snap to palette (`adjust_ui.rs::snap_to_palette`) says why when nothing changes (empty palette, empty layer, colours already in the palette).
 
 ## Adaptive docks and workspaces (redesign step 4, 2026-12-14)

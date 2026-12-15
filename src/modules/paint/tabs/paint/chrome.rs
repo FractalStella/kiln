@@ -295,6 +295,7 @@ impl Paint {
         };
         let right = |ui: &mut egui::Ui| {
             let (p, cx, doc) = &mut *me.borrow_mut();
+            p.settings_menu(ui);
             let now = p.layout_now(ui.ctx());
             if let Some(l) = crate::ui::dock::workspace::switcher(ui, docks::MODULE, &docks::presets(), &now) {
                 p.apply_layout(ui.ctx(), &l);
@@ -424,9 +425,14 @@ impl Paint {
         }
         ui.separator();
         self.docks_menu(ui);
-        crate::theme::sub_menu(ui, "Pen pressure", "curve", |ui| {
-            ui.set_min_width(260.0);
-            self.pen_curve_page(ui);
+    }
+    /// Paint's settings (gear, module bar): settings of Paint itself rather than of a canvas, Pen pressure first.
+    pub(super) fn settings_menu(&mut self, ui: &mut egui::Ui) {
+        crate::theme::icon_menu(ui, "gear", "Paint settings: pen pressure", |ui| {
+            crate::theme::sub_menu(ui, "Pen pressure", "curve", |ui| {
+                ui.set_min_width(crate::theme::size::CARD_W);
+                self.pen_curve_page(ui);
+            });
         });
     }
     pub(super) fn swatches(
