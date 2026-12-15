@@ -262,27 +262,10 @@ impl Paint {
                     }
                     rows.push((k, row.with_min_x(row.min.x + indent)));
                     let edit_id = egui::Id::unique(("paint_layer_name", l.uid));
-                    if grab.clicked() {
-                        let m = ui.input(|i| i.modifiers);
-                        if m.shift {
-                            self.layer_marks = pick_range(&listed, active_uid, l.uid).into_iter().collect();
-                        } else if m.command {
-                            if self.layer_marks.is_empty() {
-                                self.layer_marks.insert(active_uid);
-                            }
-                            if !self.layer_marks.remove(&l.uid) {
-                                self.layer_marks.insert(l.uid);
-                            }
-                        } else {
-                            self.layer_marks.clear();
-                            if k != active {
-                                switch = Some(k);
-                            }
-                        }
-                    }
                     if grab.double_clicked() && k == active {
                         ui.data_mut(|d| d.insert_temp(edit_id, true));
                     }
+                    let mut thumb_clicked = false;
                     ui.horizontal(|ui| {
                         ui.set_min_height(ROW_H);
                         ui.spacing_mut().item_spacing.x = size::GAP_S;
@@ -307,7 +290,8 @@ impl Paint {
                                 changed = true;
                             }
                         }
-                        let (rect, _) = ui.allocate_exact_size(egui::vec2(PREVIEW, PREVIEW), egui::Sense::hover());
+                        let (rect, thumb) = ui.allocate_exact_size(egui::vec2(PREVIEW, PREVIEW), egui::Sense::click());
+                        thumb_clicked = thumb.clicked();
                         if l.folder {
                             crate::theme::glyph(ui.painter(), "folder", rect.center(), crate::theme::glyph_tint("folder"));
                         } else {
@@ -375,6 +359,28 @@ impl Paint {
                         }
                     });
                 });
+                // A click on the thumbnail counts as a click on the row. Ctrl+click on a layer's thumbnail selects
+                // its pixels (Photoshop, Clip Studio); Ctrl+click on the row marks it for several-layer actions.
+                if grab.clicked() || thumb_clicked {
+                    let m = ui.input(|i| i.modifiers);
+                    if thumb_clicked && m.command && !l.folder {
+                        row_pick = Some(Menu::SelectPixels);
+                    } else if m.shift {
+                        self.layer_marks = pick_range(&listed, active_uid, l.uid).into_iter().collect();
+                    } else if m.command {
+                        if self.layer_marks.is_empty() {
+                            self.layer_marks.insert(active_uid);
+                        }
+                        if !self.layer_marks.remove(&l.uid) {
+                            self.layer_marks.insert(l.uid);
+                        }
+                    } else {
+                        self.layer_marks.clear();
+                        if k != active {
+                            switch = Some(k);
+                        }
+                    }
+                }
                 if let Some(m) = row_pick {
                     menu = Some((m, k));
                 }
