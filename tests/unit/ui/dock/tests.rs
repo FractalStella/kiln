@@ -131,3 +131,37 @@ fn every_dock_token_orders_min_default_max() {
         assert!(d.min <= d.default && d.default <= d.max, "{d:?}");
     }
 }
+
+#[test]
+fn dragging_a_tab_reports_the_drag_and_its_end() {
+    use egui_kittest::Harness;
+    let mut seen = (false, false);
+    let mut h = Harness::builder().with_size(vec2(400.0, 300.0)).with_step_dt(0.02).build_ui_state(
+        |ui, seen: &mut (bool, bool)| {
+            crate::theme::apply(ui.ctx());
+            egui::Panel::top("t").frame(crate::theme::flush_dock()).show(ui, |ui| {
+                let out = show(ui, &spec(0, false), Parts::default(), |_| {});
+                if let Some(d) = out.drag {
+                    seen.0 |= d.dragged();
+                    seen.1 |= d.drag_stopped();
+                }
+            });
+        },
+        seen,
+    );
+    h.run_steps(3);
+    let from = pos2(40.0, 14.0);
+    h.hover_at(from);
+    h.run_steps(1);
+    h.drag_at(from);
+    h.run_steps(1);
+    for dx in [10.0, 30.0, 60.0] {
+        h.hover_at(from + vec2(dx, 80.0));
+        h.run_steps(1);
+    }
+    h.drop_at(from + vec2(60.0, 80.0));
+    h.run_steps(2);
+    assert_eq!(*h.state(), (true, true));
+    seen = *h.state();
+    let _ = seen;
+}
