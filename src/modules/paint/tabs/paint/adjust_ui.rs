@@ -125,6 +125,7 @@ impl Paint {
             return;
         }
         let before = doc.buf.crop(area);
+        self.adjust.halftone.at = [area.x, area.y];
         let hist = [0, 1, 2, 3].map(|c| adjust::histogram(&before, c));
         let target = doc.stack.list.get(doc.stack.active).map_or(String::new(), |l| l.name.clone());
         self.live = Some(Live {
@@ -352,6 +353,41 @@ impl Paint {
                 ui.add(BarSlider::new(&mut n, 2.0..=16.0, "Levels").icon(kind.icon(), tint));
                 p.steps = n.round() as i32;
             }
+            Kind::Halftone => {
+                use super::ops::{Dot, ToneInk};
+                let h = &mut p.halftone;
+                h.colour = brush[1];
+                crate::theme::segmented(
+                    ui,
+                    &mut h.ink,
+                    &[
+                        (ToneInk::Tone, "Tone", "Dots in the brush colour on a clear layer, like a manga tone layer"),
+                        (ToneInk::Mono, "Black and white", "Black dots on white"),
+                        (ToneInk::Rgb, "Colour", "One screen for each of red, green and blue, like a colour print"),
+                    ],
+                );
+                crate::theme::segmented(
+                    ui,
+                    &mut h.dot,
+                    &[
+                        (Dot::Round, "Round", "Round dots"),
+                        (Dot::Square, "Square", "Square dots"),
+                        (Dot::Diamond, "Diamond", "Diamond dots"),
+                        (Dot::Line, "Lines", "Parallel lines that thicken with the tone"),
+                    ],
+                );
+                ui.add(BarSlider::new(&mut h.cell, 3.0..=64.0, "Cell size").icon("grid", tint).suffix(" px").decimals(1))
+                    .on_hover_text("Distance between dots: smaller makes a finer screen");
+                ui.add(BarSlider::new(&mut h.angle, 0.0..=180.0, "Angle").icon("rotate", tint).suffix("°"));
+                crate::theme::segmented(
+                    ui,
+                    &mut h.flat,
+                    &[(false, "From picture", "Darker parts get bigger dots"), (true, "Even tone", "Fill with one screentone at this density")],
+                );
+                if h.flat {
+                    ui.add(BarSlider::new(&mut h.density, 0.0..=100.0, "Density").icon("scatter", tint).suffix(" %"));
+                }
+            }
             Kind::Offset => {
                 let mut xy = p.off_xy.map(|v| v as f32);
                 ui.add(BarSlider::new(&mut xy[0], -w..=w, "X").icon("move", tint).suffix(" px"));
@@ -372,7 +408,7 @@ impl Paint {
 fn kind_tint(kind: Kind) -> Color32 {
     match kind {
         Kind::Offset | Kind::Seamless => crate::theme::GROUP_8,
-        Kind::Quantize | Kind::Dither | Kind::Posterize => crate::theme::GROUP_7,
+        Kind::Quantize | Kind::Dither | Kind::Halftone | Kind::Posterize => crate::theme::GROUP_7,
         k if ADJUSTMENTS.contains(&k) => crate::theme::GROUP_2,
         _ => crate::theme::GROUP_6,
     }
