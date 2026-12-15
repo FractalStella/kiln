@@ -1,8 +1,12 @@
 //! The Edit menu of Paint's top bar: the clipboard and the selection, where painting apps keep them (QA review F2,
 //! F3). It only calls what Paint already has; their keys work too (the ones in
 //! `actions.rs`, which the user can change).
-use super::{Doc, Paint, actions};
+use super::{Doc, Paint, actions, lasso};
+use crate::theme::{GROUP_4, GROUP_5, GROUP_6};
 use eframe::egui;
+
+/// How close (per channel, 0 to 255) a pixel's colour must be to the main colour for Colour range (Photoshop's default).
+const COLOUR_RANGE_FUZZ: u8 = 40;
 
 impl Paint {
     /// The Edit menu; `d` is the canvas that is open.
@@ -73,6 +77,126 @@ impl Paint {
                 self.deselect();
                 ui.close();
             }
+            ui.separator();
+            if crate::theme::enabled_group(ui, selected, none, |ui| {
+                crate::theme::menu_item_icon(ui, "hole", GROUP_6, "Invert selection").on_hover_text("Select what is not selected now")
+            })
+            .inner
+            .clicked()
+            {
+                self.sel_invert(d);
+                ui.close();
+            }
+            if crate::theme::menu_item_icon(ui, "select", GROUP_6, "Select layer pixels")
+                .on_hover_text("Select the drawn part of the current layer, as soft as its opacity")
+                .clicked()
+            {
+                let px = d.stack.pixels(d.stack.active, &d.buf);
+                let shape = lasso::Shape::from_alpha(&px.px, px.w, px.h);
+                self.reshape(shape);
+                ui.close();
+            }
+            if crate::theme::menu_item_icon(ui, "mask", GROUP_6, "Colour range")
+                .on_hover_text("Select the pixels of the current layer close to the main colour; joins the selection by the Add, Take away or Intersect mode")
+                .clicked()
+            {
+                let px = d.stack.pixels(d.stack.active, &d.buf);
+                let near = lasso::Shape::from_colour(&px.px, px.w, px.h, self.paint_colour(1), COLOUR_RANGE_FUZZ);
+                let shape = match self.base_shape() {
+                    Some(old) if self.sel_mode != lasso::SelMode::Replace => {
+                        near.and_then(|n| lasso::Shape::combine(&old, &n, self.sel_mode))
+                    }
+                    _ => near,
+                };
+                self.reshape(shape);
+                ui.close();
+            }
+            ui.separator();
+            if crate::theme::enabled_group(ui, selected, none, |ui| {
+                crate::theme::menu_item_icon(ui, "grow", GROUP_6, "Grow").on_hover_text("Make the selection bigger by the Grow / shrink amount")
+            })
+            .inner
+            .clicked()
+            {
+                self.sel_resize(d, self.resize_by);
+                ui.close();
+            }
+            if crate::theme::enabled_group(ui, selected, none, |ui| {
+                crate::theme::menu_item_icon(ui, "fit", GROUP_6, "Shrink").on_hover_text("Make the selection smaller by the Grow / shrink amount")
+            })
+            .inner
+            .clicked()
+            {
+                self.sel_resize(d, -self.resize_by);
+                ui.close();
+            }
+            if crate::theme::enabled_group(ui, selected, none, |ui| {
+                crate::theme::menu_item_icon(ui, "liquid", GROUP_6, "Feather").on_hover_text("Soften the selection's edge by the Feather amount")
+            })
+            .inner
+            .clicked()
+            {
+                self.sel_feather(d);
+                ui.close();
+            }
+            if crate::theme::enabled_group(ui, selected, none, |ui| {
+                crate::theme::menu_item_icon(ui, "outline", GROUP_6, "Border").on_hover_text("Select a band the Grow / shrink amount wide inside the selection's edge")
+            })
+            .inner
+            .clicked()
+            {
+                let band = self.sel_band(d, self.resize_by);
+                self.reshape(band);
+                ui.close();
+            }
+            ui.separator();
+            if crate::theme::enabled_group(ui, selected, none, |ui| {
+                crate::theme::menu_item_icon(ui, "bucket", GROUP_4, "Fill selection").on_hover_text("Paint the selection with the main colour")
+            })
+            .inner
+            .clicked()
+            {
+                self.fill_selection(d);
+                ui.close();
+            }
+            if crate::theme::enabled_group(ui, selected, none, |ui| {
+                crate::theme::menu_item_icon(ui, "outline", GROUP_4, "Stroke selection")
+                    .on_hover_text("Paint the border of the selection with the main colour, the Grow / shrink amount wide")
+            })
+            .inner
+            .clicked()
+            {
+                self.stroke_selection(d);
+                ui.close();
+            }
+            ui.separator();
+            if crate::theme::enabled_group(ui, selected, none, |ui| {
+                crate::theme::menu_item_icon(ui, "fit", GROUP_5, "Crop to selection")
+                    .on_hover_text("Cut the canvas down to the selection's bounds, on every layer")
+            })
+            .inner
+            .clicked()
+            {
+                self.crop_to_selection(d);
+                ui.close();
+            }
         });
+    }
+
+    /// Crops every layer and the picture to the selection's bounds, as Resize's crop does (not one undo step).
+    fn crop_to_selection(&mut self, d: &mut Doc) {
+        let Some(sel) = self.sel.map(|s| s.clip(d.buf.w, d.buf.h)).filter(|s| !s.is_empty()) else { return };
+        for l in &mut d.stack.list {
+            if let Some(b) = &mut l.buf {
+                let out = b.crop(sel);
+                b.replace_all(out.w, out.h, out.d);
+            }
+        }
+        let out = d.buf.crop(sel);
+        d.buf.replace_all(out.w, out.h, out.d);
+        d.stack.wrote();
+        self.deselect();
+        self.fit_pending = true;
+        Self::mark_changed(d);
     }
 }
