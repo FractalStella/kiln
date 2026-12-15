@@ -287,7 +287,12 @@ impl Engine {
                             check(ui.ctx());
                         }
                         ui.add_space(6.0);
-                        if theme::btn(ui, "Use it anyway").on_hover_text("Run the installed engine although it was made for another Kiln version. Some things may not work.").clicked() {
+                        if theme::btn(ui, "Use it anyway")
+                            .on_hover_text(
+                                "Run the installed engine although it was made for another Kiln version. Some things may not work.",
+                            )
+                            .clicked()
+                        {
                             engine::allow_stale();
                             self.bin = engine::binary();
                         }
