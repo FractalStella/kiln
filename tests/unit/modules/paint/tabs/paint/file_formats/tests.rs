@@ -22,10 +22,10 @@ fn doc(nodes: Vec<ImpNode>) -> ImpDoc {
 
 #[test]
 fn modes_round_trip_except_the_ones_paint_has_no_name_for() {
-    for m in 0..18u8 {
+    for m in 0..22u8 {
         assert_eq!(mode_of(blend_of(m)), m);
     }
-    assert_eq!(blend_of(18), Blend::Normal);
+    assert_eq!(blend_of(22), Blend::Normal);
     assert_eq!(mode_of(Blend::PinLight), 0);
 }
 

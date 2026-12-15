@@ -352,3 +352,4 @@ Notes restyle (redesign step 16): the list and details panels are on crate::ui::
 
 ## Paint cards (2026-12-15): compiled only
 QA-0177 to QA-0219 Paint work below compiles in both editions; no unit test was run (test split pending) and nothing was tried in the real app. Gaps are in docs/modules/Paint.md, "Open gaps". The review-fix commit (text undo, merge undo of fill/text, liquify memory, UI renames) is compiled only too.
+- 2026-12-15 (PSD/CLIP fidelity): the Hue, Saturation, Color and Luminosity blend shader (layer.wgsl) is only checked by blend_test, which skips without a GPU adapter, and by a compile. CLIP blend ids 23-26 are assumed to be Hue, Saturation, Color, Luminosity (not checked against a real .clip). Darker/Lighter Color and Dissolve still import as Darken, Lighten and Normal with a note.

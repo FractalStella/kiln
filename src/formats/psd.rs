@@ -1,12 +1,12 @@
 use crate::gfx::rig2d::model::Blend;
 
 pub enum Node {
-    Layer { name: String, x: i32, y: i32, w: u32, h: u32, rgba: Vec<u8>, opacity: f32, hidden: bool, blend: Blend },
+    Layer { name: String, x: i32, y: i32, w: u32, h: u32, rgba: Vec<u8>, opacity: f32, hidden: bool, blend: Blend, clipped: bool },
     Group { name: String, children: Vec<Node>, open: bool, hidden: bool, opacity: f32, blend: Option<Blend> },
 }
 impl Node {
     pub fn layer(name: &str, x: i32, y: i32, w: u32, h: u32, rgba: Vec<u8>) -> Self {
-        Node::Layer { name: name.into(), x, y, w, h, rgba, opacity: 1.0, hidden: false, blend: Blend::Normal }
+        Node::Layer { name: name.into(), x, y, w, h, rgba, opacity: 1.0, hidden: false, blend: Blend::Normal, clipped: false }
     }
     pub fn empty(name: &str) -> Self {
         Node::layer(name, 0, 0, 0, 0, vec![])
@@ -35,6 +35,10 @@ pub fn blend_key(b: Blend) -> &'static [u8; 4] {
         LinearLight => b"lLit",
         PinLight => b"pLit",
         HardMix => b"hMix",
+        Hue => b"hue ",
+        Saturation => b"sat ",
+        Color => b"colr",
+        Luminosity => b"lum ",
         Difference => b"diff",
         Exclusion => b"smud",
         Subtract => b"fsub",
@@ -51,12 +55,14 @@ struct Rec<'a> {
     hidden: bool,
     blend: [u8; 4],
     divider: Option<u32>,
+    clipped: bool,
 }
 
 fn flatten<'a>(items: &'a [Node], out: &mut Vec<Rec<'a>>) {
     for it in items.iter().rev() {
         match it {
-            Node::Layer { name, x, y, w, h, rgba, opacity, hidden, blend } => out.push(Rec {
+            Node::Layer { name, x, y, w, h, rgba, opacity, hidden, blend, clipped } => out.push(Rec {
+                clipped: *clipped,
                 name,
                 px: (*w > 0 && *h > 0 && rgba.len() >= (*w * *h * 4) as usize).then_some((*x, *y, *w, *h, &rgba[..])),
                 opacity: op(*opacity),
@@ -65,9 +71,10 @@ fn flatten<'a>(items: &'a [Node], out: &mut Vec<Rec<'a>>) {
                 divider: None,
             }),
             Node::Group { name, children, open, hidden, opacity, blend } => {
-                out.push(Rec { name: "</Layer group>", px: None, opacity: 255, hidden: false, blend: *b"norm", divider: Some(3) });
+                out.push(Rec { clipped: false, name: "</Layer group>", px: None, opacity: 255, hidden: false, blend: *b"norm", divider: Some(3) });
                 flatten(children, out);
                 out.push(Rec {
+                    clipped: false,
                     name,
                     px: None,
                     opacity: op(*opacity),
@@ -121,7 +128,7 @@ pub fn write(w: u32, h: u32, items: &[Node], composite: Option<&[u8]>) -> Vec<u8
         if r.divider.is_some() {
             flags |= 0x18;
         }
-        rb.extend_from_slice(&[r.opacity, 0, flags, 0]);
+        rb.extend_from_slice(&[r.opacity, r.clipped as u8, flags, 0]);
         let mut extra = vec![0u8; 8];
         let nb: Vec<u8> = r.name.chars().map(|c| if c.is_ascii() { c as u8 } else { b'_' }).take(255).collect();
         let mut pas = vec![nb.len() as u8];

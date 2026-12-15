@@ -110,11 +110,14 @@ pub fn mode_of(b: Blend) -> u8 {
         Blend::Exclusion => 15,
         Blend::Subtract => 16,
         Blend::Divide => 17,
+        Blend::Hue => 18,
+        Blend::Saturation => 19,
+        Blend::Color => 20,
+        Blend::Luminosity => 21,
         _ => 0,
     }
 }
-/// The file blend mode for a Paint mode number. Hue, Saturation, Colour and Luminosity are not in the PSD writer's
-/// list yet and are written as Normal.
+/// The file blend mode for a Paint mode number.
 pub fn blend_of(mode: u8) -> Blend {
     match mode {
         1 => Blend::Multiply,
@@ -134,6 +137,10 @@ pub fn blend_of(mode: u8) -> Blend {
         15 => Blend::Exclusion,
         16 => Blend::Subtract,
         17 => Blend::Divide,
+        18 => Blend::Hue,
+        19 => Blend::Saturation,
+        20 => Blend::Color,
+        21 => Blend::Luminosity,
         _ => Blend::Normal,
     }
 }
@@ -169,6 +176,7 @@ pub fn psd_nodes(stack: &Stack, live: &PixBuf) -> Vec<Node> {
                     opacity: l.opacity,
                     hidden: !l.shown,
                     blend: blend_of(l.mode),
+                    clipped: l.clipped,
                 });
                 continue;
             };
@@ -193,6 +201,7 @@ pub fn psd_nodes(stack: &Stack, live: &PixBuf) -> Vec<Node> {
                 opacity: l.opacity,
                 hidden: !l.shown,
                 blend: blend_of(l.mode),
+                clipped: l.clipped,
             });
         }
         out.reverse();

@@ -75,6 +75,10 @@ fn blend_of(id: i64) -> (Blend, bool) {
         20 => (HardMix, true),
         21 => (Difference, true),
         22 => (Exclusion, true),
+        23 => (Hue, true),
+        24 => (Saturation, true),
+        25 => (Color, true),
+        26 => (Luminosity, true),
         27 => (Divide, true),
         _ => (Normal, false),
     }

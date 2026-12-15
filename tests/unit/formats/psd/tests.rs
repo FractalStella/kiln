@@ -4,7 +4,7 @@ fn round_trips_through_the_importer() {
     let red: Vec<u8> = (0..20 * 10).flat_map(|_| [255, 0, 0, 255]).collect();
     let items = vec![
         Node::group("Mascot", vec![Node::layer("head ✿", 5, 6, 20, 10, red.clone()), Node::empty("arm L")]),
-        Node::Layer { name: "shade".into(), x: 0, y: 0, w: 20, h: 10, rgba: red, opacity: 0.5, hidden: true, blend: Blend::Multiply },
+        Node::Layer { name: "shade".into(), x: 0, y: 0, w: 20, h: 10, rgba: red, opacity: 0.5, hidden: true, blend: Blend::Multiply, clipped: true },
     ];
     let b = write(64, 32, &items, None);
     let dir = std::env::temp_dir().join(format!("kiln_psd_{}", std::process::id()));
@@ -29,6 +29,46 @@ fn round_trips_through_the_importer() {
     let names = format!("{v:?}");
     assert!(names.contains("[Mascot]") && names.contains("head ✿") && names.contains("shade@0.5"), "{names}");
     std::fs::remove_dir_all(dir).ok();
+}
+
+/// A file must come back as it was written: clipping, every blend mode, groups, opacity and hidden layers.
+#[test]
+fn keeps_clipping_blend_modes_opacity_and_hidden() {
+    use crate::gfx::rig2d::model::{Blend, ImpNode, ImportOpts};
+    let px: Vec<u8> = (0..4 * 4).flat_map(|_| [10, 20, 30, 255]).collect();
+    let layer = |name: &str, blend: Blend, clipped: bool, hidden: bool, opacity: f32| Node::Layer {
+        name: name.into(), x: 0, y: 0, w: 4, h: 4, rgba: px.clone(), opacity, hidden, blend, clipped,
+    };
+    let mut items = vec![Node::group("top", vec![layer("tint", Blend::Color, true, false, 0.4), layer("under", Blend::Normal, false, false, 1.0)])];
+    for b in Blend::ALL.iter().rev() {
+        items.push(layer(b.label(), *b, false, false, 1.0));
+    }
+    items.push(layer("clipped", Blend::Normal, true, true, 0.7));
+    items.push(layer("base", Blend::Normal, false, false, 1.0));
+    let bytes = write(4, 4, &items, None);
+    let dir = std::env::temp_dir().join(format!("kiln_psd_keep_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = dir.join("k.psd");
+    std::fs::write(&p, &bytes).unwrap();
+    let doc = crate::import::psd::read(&p, &ImportOpts::default()).unwrap();
+    std::fs::remove_dir_all(dir).ok();
+    assert!(doc.notes.is_empty(), "nothing may be dropped: {:?}", doc.notes);
+    fn flat<'a>(n: &'a [ImpNode], out: &mut Vec<&'a ImpNode>) {
+        for x in n {
+            out.push(x);
+            if let ImpNode::Group { children, .. } = x {
+                flat(children, out);
+            }
+        }
+    }
+    let mut all = vec![];
+    flat(&doc.nodes, &mut all);
+    for b in Blend::ALL {
+        assert!(all.iter().any(|n| matches!(n, ImpNode::Layer { name, blend, .. } if name == b.label() && *blend == b)), "{b:?} lost");
+    }
+    assert!(all.iter().any(|n| matches!(n, ImpNode::Layer { name, clip_base: Some(_), hidden: true, opacity, .. } if name == "clipped" && (*opacity - 0.7).abs() < 0.01)));
+    assert!(all.iter().any(|n| matches!(n, ImpNode::Layer { name, clip_base: Some(_), blend: Blend::Color, .. } if name == "tint")));
+    assert!(all.iter().any(|n| matches!(n, ImpNode::Layer { name, clip_base: None, .. } if name == "base")));
 }
 
 /// Writes target/character.psd, a layered sample character for the Rig screenshots
@@ -73,4 +113,15 @@ fn make_sample_layered_character() {
         parts.iter().map(|(name, x, y, w, h, c, round)| Node::layer(name, *x, *y, *w, *h, blob(*w, *h, *c, *round))).collect();
     let bytes = write(560, 820, &[Node::group("character", nodes)], None);
     std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/target/character.psd"), bytes).unwrap();
+}
+
+/// A real layered file: every layer comes in, and nothing is reported as dropped.
+/// Run with KILN_TEST_PSD=<file.psd> cargo test --lib reads_a_real_psd -- --ignored
+#[test]
+#[ignore = "reads a real PSD named by KILN_TEST_PSD"]
+fn reads_a_real_psd() {
+    let Some(p) = std::env::var_os("KILN_TEST_PSD") else { return };
+    let doc = crate::import::psd::read(std::path::Path::new(&p), &crate::gfx::rig2d::model::ImportOpts::default()).unwrap();
+    assert!(!doc.nodes.is_empty());
+    assert!(doc.notes.is_empty(), "dropped: {:?}", doc.notes);
 }

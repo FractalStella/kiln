@@ -107,12 +107,48 @@ pub fn reference(mode: Blend, b: f64, s: f64) -> f64 {
                 0.0
             }
         }
+        Blend::Hue | Blend::Saturation | Blend::Color | Blend::Luminosity => unreachable!("not per channel: see blend3"),
+    }
+}
+fn lum(c: [f64; 3]) -> f64 {
+    0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]
+}
+fn sat(c: [f64; 3]) -> f64 {
+    c[0].max(c[1]).max(c[2]) - c[0].min(c[1]).min(c[2])
+}
+fn clip_colour(c: [f64; 3]) -> [f64; 3] {
+    let (l, n, x) = (lum(c), c[0].min(c[1]).min(c[2]), c[0].max(c[1]).max(c[2]));
+    let mut o = c;
+    if n < 0.0 {
+        o = o.map(|v| l + (v - l) * l / (l - n).max(1e-6));
+    }
+    if x > 1.0 {
+        o = o.map(|v| l + (v - l) * (1.0 - l) / (x - l).max(1e-6));
+    }
+    o
+}
+fn set_lum(c: [f64; 3], l: f64) -> [f64; 3] {
+    let d = l - lum(c);
+    clip_colour(c.map(|v| v + d))
+}
+fn set_sat(c: [f64; 3], s: f64) -> [f64; 3] {
+    let (mn, mx) = (c[0].min(c[1]).min(c[2]), c[0].max(c[1]).max(c[2]));
+    if mx <= mn { [0.0; 3] } else { c.map(|v| (v - mn) * s / (mx - mn)) }
+}
+pub fn blend3(mode: Blend, cb: [f64; 3], cs: [f64; 3]) -> [f64; 3] {
+    match mode {
+        Blend::Hue => set_lum(set_sat(cs, sat(cb)), lum(cb)),
+        Blend::Saturation => set_lum(set_sat(cb, sat(cs)), lum(cb)),
+        Blend::Color => set_lum(cs, lum(cb)),
+        Blend::Luminosity => set_lum(cb, lum(cs)),
+        _ => [0, 1, 2].map(|k| reference(mode, cb[k], cs[k])),
     }
 }
 pub fn composite(mode: Blend, cb: [f64; 3], ab: f64, cs: [f64; 3], a: f64) -> [f64; 4] {
     let mut out = [0.0; 4];
+    let bl3 = blend3(mode, cb, cs);
     for k in 0..3 {
-        let bl = reference(mode, cb[k], cs[k]);
+        let bl = bl3[k];
         let c2 = (1.0 - ab) * cs[k] + ab * bl;
         out[k] = a * c2 + (1.0 - a) * ab * cb[k];
     }

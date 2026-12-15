@@ -178,6 +178,7 @@ pub fn psd_layers(g: &Gpu, doc: &Doc) -> Result<(Vec<u8>, String)> {
                             opacity: n.xf.alpha,
                             hidden: n.hidden,
                             blend: l.blend,
+                            clipped: l.clip.is_some(),
                         })
                     }
                 }
