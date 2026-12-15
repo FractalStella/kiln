@@ -61,7 +61,10 @@ fn preview_versions_sort_before_their_release() {
 #[test]
 fn channel_of_a_version() {
     use super::Channel;
-    assert_eq!(Channel::of("0.32.0-alpha.3"), Channel::Alpha);
+    assert_eq!(serde_json::from_str::<Option<Channel>>("\"alpha\"").unwrap(), Some(Channel::Beta));
+    assert_eq!(serde_json::from_str::<Option<Channel>>("\"beta\"").unwrap(), Some(Channel::Beta));
+    assert_eq!(serde_json::from_str::<Option<Channel>>("null").unwrap(), None);
+    assert_eq!(Channel::of("0.32.0-alpha.3"), Channel::Beta);
     assert_eq!(Channel::of("v0.32.0-beta.1"), Channel::Beta);
     assert_eq!(Channel::of("0.32.0"), Channel::Stable);
     assert!(super::is_preview("1.0.0-alpha.1") && !super::is_preview("1.0.0"));
@@ -97,7 +100,7 @@ fn reads_the_preview_manifest() {
     assert_eq!(c[0].ver, "0.32.0-beta.1");
     assert_eq!(c[0].sha256.as_deref(), Some("bb"));
     assert!(c[0].scripts.as_deref().is_some_and(|s| s.ends_with("kiln-blender-scripts.zip")));
-    assert_eq!(c[1].channel, super::Channel::Alpha);
+    assert_eq!(c[1].channel, super::Channel::Beta);
     assert!(super::preview_candidates(&serde_json::json!({}), "kiln-linux-x86_64").is_empty());
 }
 
@@ -109,18 +112,13 @@ fn picks_the_newest_build_the_channel_takes() {
         v.push(stable("0.31.3"));
         v
     };
-    assert_eq!(super::pick(all(), Channel::Alpha, "0.31.3").map(|c| c.ver), Some("0.32.0-beta.1".into()));
-    assert_eq!(super::pick(all(), Channel::Alpha, "0.32.0-alpha.1").map(|c| c.ver), Some("0.32.0-beta.1".into()));
+    assert_eq!(super::pick(all(), Channel::Beta, "0.32.0-alpha.1").map(|c| c.ver), Some("0.32.0-beta.1".into()));
     assert_eq!(super::pick(all(), Channel::Beta, "0.31.3").map(|c| c.ver), Some("0.32.0-beta.1".into()));
     assert_eq!(super::pick(all(), Channel::Stable, "0.31.2").map(|c| c.ver), Some("0.31.3".into()));
-    assert_eq!(super::pick(all(), Channel::Stable, "0.32.0-alpha.4"), None, "leaving alpha never downgrades");
-    let mut only_alpha = super::preview_candidates(&manifest(), "kiln-linux-x86_64");
-    only_alpha.retain(|c| c.channel == Channel::Alpha);
-    assert_eq!(super::pick(only_alpha.clone(), Channel::Beta, "0.31.3"), None);
-    assert_eq!(super::pick(only_alpha, Channel::Alpha, "0.31.3").map(|c| c.ver), Some("0.32.0-alpha.4".into()));
+    assert_eq!(super::pick(all(), Channel::Stable, "0.32.0-alpha.4"), None, "leaving a test build never downgrades");
     let mut with_release = all();
     with_release.push(stable("0.32.0"));
-    assert_eq!(super::pick(with_release, Channel::Alpha, "0.32.0-beta.1").map(|c| c.ver), Some("0.32.0".into()));
+    assert_eq!(super::pick(with_release, Channel::Beta, "0.32.0-beta.1").map(|c| c.ver), Some("0.32.0".into()));
 }
 
 #[test]

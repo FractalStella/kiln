@@ -4,27 +4,27 @@
 //! Shortcuts) and are handled in input.rs, like holding the Picker's key to pick for a moment.
 use super::{Doc, Paint, TOOLS, Tool};
 use crate::ui::actions::Action;
-use egui::{Key, KeyboardShortcut, Modifiers as M};
+use egui::{Key, Modifiers as M};
 
 /// Paint's tab id, which keeps the user's keys apart from other tabs'.
 pub(super) const TAB: &str = "paint";
 
 /// One action per tool, in the order of `TOOLS`.
 pub(super) const TOOL_ACTIONS: [Action; 20] = [
-    Action::new("tool_brush", "Brush").keys(M::NONE, Key::P),
-    Action::new("tool_pencil", "Pixel pencil").keys(M::NONE, Key::B),
+    Action::new("tool_brush", "Brush").keys(M::NONE, Key::B),
+    Action::new("tool_pencil", "Pixel pencil").keys(M::SHIFT, Key::B),
     Action::new("tool_eraser", "Eraser").keys(M::NONE, Key::E),
     Action::new("tool_fill", "Fill").keys(M::NONE, Key::G),
-    Action::new("tool_dither", "Dither").keys(M::NONE, Key::D),
+    Action::new("tool_dither", "Dither"),
     Action::new("tool_spray", "Spray").keys(M::NONE, Key::S),
-    Action::new("tool_line", "Line").keys(M::NONE, Key::L),
-    Action::new("tool_rect", "Rect").keys(M::NONE, Key::R),
-    Action::new("tool_ellipse", "Ellipse").keys(M::NONE, Key::O),
-    Action::new("tool_gradient", "Gradient").keys(M::NONE, Key::J),
+    Action::new("tool_line", "Line"),
+    Action::new("tool_rect", "Rect").keys(M::NONE, Key::U),
+    Action::new("tool_ellipse", "Ellipse").keys(M::SHIFT, Key::U),
+    Action::new("tool_gradient", "Gradient").keys(M::SHIFT, Key::G),
     Action::new("tool_picker", "Picker").keys(M::NONE, Key::I),
     Action::new("tool_select", "Select").keys(M::NONE, Key::M),
-    Action::new("tool_lasso", "Lasso").keys(M::NONE, Key::Q),
-    Action::new("tool_text", "Text").keys(M::NONE, Key::U),
+    Action::new("tool_lasso", "Lasso").keys(M::NONE, Key::L),
+    Action::new("tool_text", "Text").keys(M::NONE, Key::T),
     Action::new("tool_move", "Move layer").keys(M::NONE, Key::V),
     Action::new("tool_wand", "Magic wand").keys(M::NONE, Key::W),
     Action::new("tool_smudge", "Smudge").keys(M::NONE, Key::K),
@@ -34,8 +34,8 @@ pub(super) const TOOL_ACTIONS: [Action; 20] = [
 ];
 
 pub(super) const SWAP: Action = Action::new("swap_colours", "Swap the brush colour and the second colour").keys(M::NONE, Key::X);
-pub(super) const GRID: Action = Action::new("grid", "Pixel grid").keys(M::NONE, Key::H);
-pub(super) const TILE: Action = Action::new("tile", "See the canvas repeated, to check seams").keys(M::NONE, Key::T);
+pub(super) const GRID: Action = Action::new("grid", "Pixel grid");
+pub(super) const TILE: Action = Action::new("tile", "See the canvas repeated, to check seams");
 pub(super) const FLIP: Action = Action::new("flip_view", "Flip view").keys(M::NONE, Key::F);
 pub(super) const ROTATE_LEFT: Action = Action::new("rotate_left", "Rotate view left").keys(M::NONE, Key::Comma).repeats();
 pub(super) const ROTATE_RIGHT: Action = Action::new("rotate_right", "Rotate view right").keys(M::NONE, Key::Period).repeats();
@@ -268,48 +268,6 @@ impl Paint {
             *size = if bigger { (s + step).min(cap) } else { (s - step).max(1) };
         }
     }
-}
-
-/// The keys Paint's letters change to in the classic key set (QA-0176): each action listed here gets these keys,
-/// the others keep theirs, and the letters the set gives away (P, J, Q, O, R, D, H) are free.
-const PHOTOSHOP: [(&str, Option<(M, Key)>); 11] = [
-    ("tool_brush", Some((M::NONE, Key::B))),
-    ("tool_pencil", Some((M::SHIFT, Key::B))),
-    ("tool_dither", None),
-    ("tool_line", None),
-    ("tool_rect", Some((M::NONE, Key::U))),
-    ("tool_ellipse", Some((M::SHIFT, Key::U))),
-    ("tool_gradient", Some((M::SHIFT, Key::G))),
-    ("tool_lasso", Some((M::NONE, Key::L))),
-    ("tool_text", Some((M::NONE, Key::T))),
-    ("grid", None),
-    ("tile", None),
-];
-
-/// Puts Paint's keys back to Kiln's own (`photoshop` false), or switches to the classic key set. Choosing a set
-/// replaces the keys the user gave earlier, and says so in a message, so the button always answers.
-pub(super) fn apply_key_set(photoshop: bool) {
-    crate::ui::keymap::reset_tab(TAB);
-    if photoshop {
-        for (id, keys) in PHOTOSHOP {
-            let Some(action) = ACTIONS.iter().find(|a| a.id == id) else { continue };
-            let keys = keys.map(|(m, k)| KeyboardShortcut::new(m, k));
-            if keys != action.keys {
-                crate::ui::keymap::set(TAB, action, keys);
-            }
-        }
-    }
-    let msg = if photoshop { "Classic keys are on: B brush, U rect, L lasso, T text" } else { "Kiln keys are back" };
-    crate::modules::notify(crate::modules::Level::Success, msg);
-}
-
-/// True when Paint's keys are the classic set (`photoshop`) or Kiln's own (not `photoshop`), for the top bar's buttons.
-pub(super) fn key_set_active(photoshop: bool) -> bool {
-    PHOTOSHOP.iter().all(|(id, keys)| {
-        let Some(action) = ACTIONS.iter().find(|a| a.id == *id) else { return true };
-        let want = if photoshop { keys.map(|(m, k)| KeyboardShortcut::new(m, k)) } else { action.keys };
-        crate::ui::keymap::keys(TAB, action) == want
-    })
 }
 
 impl Paint {
