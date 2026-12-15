@@ -232,13 +232,11 @@ impl Tab for TeamTab {
                 add = true;
             }
         };
-        crate::ui::dock::side_panel("team_list", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_MEDIUM)
-            .frame(theme::flush_dock())
-            .show(ui, |ui| {
-                let spec =
+                        let spec =
                     PanelSpec { id: "team_people", tabs: PEOPLE_TAB, active: 0, menu: false, fold: false, control_rows: 0, footer: true };
                 let parts = dock::Parts { footer: Some(&mut add_footer), ..Default::default() };
-                dock::show(ui, &spec, parts, |ui| {
+                
+        crate::ui::dock::movable::movable(ui, "team_list", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_MEDIUM, &spec, parts, |ui| {
                     theme::fixed_panel(ui, |ui| {
                         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                             for (k, m) in self.team.members.iter().enumerate() {
@@ -280,7 +278,6 @@ impl Tab for TeamTab {
                         });
                     })
                 });
-            });
         if add {
             self.team.members.push(Member { colour: team::COLOURS[self.team.members.len() % team::COLOURS.len()], ..Default::default() });
             self.sel = self.team.members.len() - 1;

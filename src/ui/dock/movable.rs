@@ -1,0 +1,142 @@
+//! The one way to make a panel movable: its tab drags it to the left, right or bottom edge, or out into a floating
+//! panel, and it keeps its place between runs. Every module's docks go through `movable`, never their own copy.
+use super::{Edge, PanelSpec, Parts, show, side_panel};
+use crate::theme::{self, size};
+use eframe::egui::{self, Pos2, Rect, pos2, vec2};
+use serde::{Deserialize, Serialize};
+
+/// Where a panel is now.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Place {
+    Docked(Edge),
+    Floating([f32; 2]),
+}
+
+fn place_id(id: &str) -> egui::Id {
+    egui::Id::unique(("dock_place", id))
+}
+
+/// Where the panel `id` sits; `home` until it is moved.
+pub fn place(ctx: &egui::Context, id: &str, home: Edge) -> Place {
+    ctx.data_mut(|d| d.get_persisted::<Place>(place_id(id))).unwrap_or(Place::Docked(home))
+}
+
+pub fn set_place(ctx: &egui::Context, id: &str, to: Place) {
+    ctx.data_mut(|d| d.insert_persisted(place_id(id), to));
+}
+
+/// The strips of `area` a panel docks to when dropped on them; anywhere else it floats.
+pub fn zones(area: Rect) -> [(Edge, Rect); 3] {
+    let wide = (area.width() * 0.2).clamp(70.0, 320.0);
+    let tall = (area.height() * 0.28).clamp(60.0, 280.0);
+    [
+        (Edge::Left, Rect::from_min_max(area.left_top(), pos2(area.left() + wide, area.bottom()))),
+        (Edge::Right, Rect::from_min_max(pos2(area.right() - wide, area.top()), area.right_bottom())),
+        (Edge::Bottom, Rect::from_min_max(pos2(area.left() + wide, area.bottom() - tall), pos2(area.right() - wide, area.bottom()))),
+    ]
+}
+
+/// The edge a drop at `p` docks to, or None to float.
+pub fn zone_at(area: Rect, p: Pos2) -> Option<Edge> {
+    zones(area).into_iter().find(|(_, r)| r.contains(p)).map(|(e, _)| e)
+}
+
+/// The size of a floating panel.
+pub fn float_size(dock: size::DockSize, edge: Edge) -> egui::Vec2 {
+    match edge {
+        Edge::Bottom => vec2(dock.default.max(480.0), dock.default + 80.0),
+        _ => vec2(dock.default.max(240.0), 380.0),
+    }
+}
+
+/// Keeps a floating panel's top-left inside `area` so its header stays reachable.
+pub fn clamp_float(pos: Pos2, area: Rect) -> Pos2 {
+    pos2(pos.x.clamp(area.left(), (area.right() - 120.0).max(area.left())), pos.y.clamp(area.top(), (area.bottom() - 40.0).max(area.top())))
+}
+
+/// Draws the panel where it was left (docked at an edge or floating) with its frame, and moves it when its tab is
+/// dragged: the zone it would dock to lights up, and letting go outside every zone floats it. None when it is hidden.
+pub fn movable<R>(
+    ui: &mut egui::Ui,
+    id: &str,
+    home: Edge,
+    dock: size::DockSize,
+    spec: &PanelSpec,
+    parts: Parts<'_>,
+    body: impl FnOnce(&mut egui::Ui) -> R,
+) -> Option<R> {
+    let ctx = ui.ctx().clone();
+    let at = place(&ctx, id, home);
+    let area = ctx.content_rect();
+    let (inner, drag, picked) = match at {
+        Place::Docked(edge) => {
+            let r = side_panel(id, edge, dock).frame(theme::flush_dock()).show(ui, |ui| {
+                let out = show(ui, spec, parts, body);
+                (out.inner, out.drag, out.picked)
+            });
+            r.inner
+        }
+        Place::Floating(pos) => {
+            let boxed = float_size(dock, home);
+            let r = egui::Area::new(egui::Id::unique(("dock_float", id)))
+                .order(egui::Order::Foreground)
+                .fixed_pos(clamp_float(pos2(pos[0], pos[1]), area))
+                .show(&ctx, |ui| {
+                    theme::flush_dock()
+                        .show(ui, |ui| {
+                            ui.set_min_size(boxed);
+                            ui.set_max_size(boxed);
+                            let out = show(ui, spec, parts, body);
+                            (out.inner, out.drag, out.picked)
+                        })
+                        .inner
+                });
+            r.inner
+        }
+    };
+    if let Some(i) = picked {
+        super::set_active(&ctx, spec.id, i);
+    }
+    if let Some(tab) = drag {
+        let pointer = ctx.pointer_latest_pos();
+        if tab.dragged() {
+            ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+            if let Some(p) = pointer {
+                let over = zone_at(area, p);
+                let lit = zones(area).into_iter().find(|(e, _)| Some(*e) == over).map(|(_, r)| r);
+                let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique(("dock_drop", id))));
+                match lit {
+                    Some(r) => {
+                        painter.rect_filled(r, 6.0, theme::a(theme::ACCENT, 64));
+                    }
+                    None => {
+                        let r = Rect::from_min_size(p - vec2(60.0, 14.0), float_size(dock, home));
+                        painter.rect_stroke(r, 6.0, egui::Stroke::new(2.0, theme::ACCENT), egui::StrokeKind::Inside);
+                    }
+                }
+            }
+            if let Place::Floating(pos) = at {
+                let d = tab.drag_delta();
+                set_place(&ctx, id, Place::Floating([pos[0] + d.x, pos[1] + d.y]));
+            }
+        }
+        if tab.drag_stopped()
+            && let Some(p) = pointer
+        {
+            match zone_at(area, p) {
+                Some(edge) => set_place(&ctx, id, Place::Docked(edge)),
+                None => {
+                    let to = match at {
+                        Place::Floating(pos) => pos,
+                        Place::Docked(_) => {
+                            let q = clamp_float(p - vec2(60.0, 14.0), area);
+                            [q.x, q.y]
+                        }
+                    };
+                    set_place(&ctx, id, Place::Floating(to));
+                }
+            }
+        }
+    }
+    inner
+}

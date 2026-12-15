@@ -172,3 +172,18 @@ fn dragging_a_tab_reports_the_drag_and_its_end() {
     seen = *h.state();
     let _ = seen;
 }
+
+#[test]
+fn a_drop_docks_to_the_zone_it_lands_in_and_floats_elsewhere() {
+    use super::movable::{clamp_float, zone_at, zones};
+    let area = Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 600.0));
+    assert_eq!(zone_at(area, pos2(10.0, 300.0)), Some(Edge::Left));
+    assert_eq!(zone_at(area, pos2(990.0, 300.0)), Some(Edge::Right));
+    assert_eq!(zone_at(area, pos2(500.0, 590.0)), Some(Edge::Bottom));
+    assert_eq!(zone_at(area, pos2(500.0, 300.0)), None);
+    for (_, r) in zones(area) {
+        assert!(area.contains_rect(r));
+    }
+    let p = clamp_float(pos2(5000.0, -40.0), area);
+    assert!(area.contains(p), "{p:?}");
+}

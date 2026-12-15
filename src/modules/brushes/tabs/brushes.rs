@@ -862,10 +862,8 @@ impl Tab for Brushes {
             })
         });
 
-        crate::ui::dock::side_panel("br_set", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_NARROW)
-            .frame(theme::flush_dock())
-            .show(ui, |ui| {
-                dock::show(ui, &spec("br_set", SET_TAB), Default::default(), |ui| {
+                        
+        crate::ui::dock::movable::movable(ui, "br_set", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_NARROW, &spec("br_set", SET_TAB), Default::default(), |ui| {
                     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                         theme::section(ui, "This set");
                         ui.add(egui::TextEdit::singleline(&mut self.info.name).hint_text("Set name").desired_width(f32::INFINITY))
@@ -967,8 +965,7 @@ impl Tab for Brushes {
                             self.saved = None;
                         }
                     });
-                })
-            });
+                });
 
         let q = self.search.to_lowercase();
         let cur = self.info.cur;
@@ -983,10 +980,8 @@ impl Tab for Brushes {
                 })
                 .collect()
         };
-        crate::ui::dock::side_panel("br_cats", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_NARROW)
-            .frame(theme::flush_dock())
-            .show(ui, |ui| {
-                dock::show(ui, &spec("br_cats", CATS_TAB), Default::default(), |ui| {
+                        
+        crate::ui::dock::movable::movable(ui, "br_cats", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_NARROW, &spec("br_cats", CATS_TAB), Default::default(), |ui| {
                     ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Find a setting").desired_width(f32::INFINITY));
                     ui.add_space(crate::theme::size::GAP_S);
                     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -1024,8 +1019,7 @@ impl Tab for Brushes {
                             }
                         }
                     });
-                })
-            });
+                });
 
         egui::Panel::left("br_props").default_size(PROPS_W).size_range(PROPS_MIN_W..=PROPS_MAX_W).frame(theme::flush_dock()).show(
             ui,

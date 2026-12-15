@@ -514,10 +514,8 @@ impl Tab for Notes {
                 );
             },
         );
-        crate::ui::dock::side_panel("notes_left", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_MEDIUM)
-            .frame(theme::flush_dock())
-            .show(ui, |ui| {
-                crate::ui::dock::show(ui, &spec("notes_left", NOTES_TAB), Default::default(), |ui| {
+                        
+        crate::ui::dock::movable::movable(ui, "notes_left", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_MEDIUM, &spec("notes_left", NOTES_TAB), Default::default(), |ui| {
                     theme::fixed_panel(ui, |ui| {
                         ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Search every note").desired_width(f32::INFINITY));
                         let mut all: BTreeMap<String, usize> = BTreeMap::new();
@@ -661,8 +659,7 @@ impl Tab for Notes {
                             }
                         });
                     })
-                })
-            });
+                });
         if self.doc.notes.is_empty() {
             egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| {
                 let r = ui.max_rect();

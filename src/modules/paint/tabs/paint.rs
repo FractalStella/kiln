@@ -2155,7 +2155,7 @@ impl Tab for Paint {
                 }
                 if props_here {
                     egui::CentralPanel::default().frame(crate::theme::flush_dock()).show(ui, |ui| {
-                        if self.props_dock(ui, Some(d)) {
+                        if self.props_dock(ui, Some(d), false) {
                             self.props_open = false;
                         }
                     });
@@ -2189,15 +2189,9 @@ impl Tab for Paint {
         // Added after the layers dock so it sits between that dock and the canvas.
         self.adaptive_docks(ui, cx, &plan, &mut doc);
         if self.props_open && !props_left && doc.is_some() && docked(plan.right) {
-            egui::Panel::right("paint_tool_props")
-                .default_size(DOCK_W)
-                .size_range(DOCK_MIN_W..=DOCK_MAX_W)
-                .frame(crate::theme::flush_dock())
-                .show(ui, |ui| {
-                    if self.props_dock(ui, doc.as_mut()) {
-                        self.props_open = false;
-                    }
-                });
+            if self.props_dock(ui, doc.as_mut(), true) {
+                self.props_open = false;
+            }
         }
         let empty = egui::CentralPanel::default()
             .frame(egui::Frame::NONE)

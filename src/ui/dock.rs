@@ -3,6 +3,7 @@
 //! fills the rest, and an optional footer. No panel builds its own header, sizes or menu.
 pub mod adaptive;
 pub mod flyout;
+pub mod movable;
 pub mod workspace;
 
 use crate::theme::{self, size};
@@ -149,7 +150,7 @@ pub struct Parts<'b> {
 }
 
 /// The edge of the work area a dock sits on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Edge {
     Left,
     Right,

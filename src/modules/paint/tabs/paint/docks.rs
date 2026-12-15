@@ -192,7 +192,7 @@ impl Paint {
     }
 
     /// The Tool properties dock (mockup: Brush settings) with its Pen pressure tab. True when it was hidden.
-    pub(super) fn props_dock(&mut self, ui: &mut egui::Ui, doc: Option<&mut Doc>) -> bool {
+    pub(super) fn props_dock(&mut self, ui: &mut egui::Ui, doc: Option<&mut Doc>, movable: bool) -> bool {
         let ctx = ui.ctx().clone();
         let mut hide = false;
         let props = DOCK_TABS[PROPS];
@@ -214,13 +214,19 @@ impl Paint {
             footer: false,
         };
         let parts = crate::ui::dock::Parts { menu: Some(&mut menu), ..Default::default() };
-        let out = crate::ui::dock::show(ui, &spec, parts, |ui| {
+        let page = |ui: &mut egui::Ui| {
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .show(ui, |ui| if active == PEN_TAB { self.pen_curve_page(ui) } else { self.tool_panel(ui, doc) });
-        });
-        if let Some(i) = out.picked {
-            crate::ui::dock::set_active(&ctx, FOLD_IDS[PROPS], i);
+        };
+        if movable {
+            let dock = crate::theme::size::DockSize { default: DOCK_W, min: DOCK_MIN_W, max: DOCK_MAX_W };
+            crate::ui::dock::movable::movable(ui, spec.id, crate::ui::dock::Edge::Right, dock, &spec, parts, page);
+        } else {
+            let out = crate::ui::dock::show(ui, &spec, parts, page);
+            if let Some(i) = out.picked {
+                crate::ui::dock::set_active(&ctx, FOLD_IDS[PROPS], i);
+            }
         }
         hide
     }
@@ -253,15 +259,10 @@ impl Paint {
                     let active = crate::ui::dock::active(&ctx, id, tabs.len());
                     let spec =
                         crate::ui::dock::PanelSpec { id, tabs: &tabs, active, menu: false, fold: false, control_rows: 0, footer: false };
-                    egui::Panel::right(id).default_size(DOCK_W).size_range(DOCK_MIN_W..=DOCK_MAX_W).frame(crate::theme::flush_dock()).show(
-                        ui,
-                        |ui| {
-                            let out = crate::ui::dock::show(ui, &spec, Default::default(), |ui| self.dock_body(ui, cx, ks[active], doc));
-                            if let Some(i) = out.picked {
-                                crate::ui::dock::set_active(&ctx, id, i);
-                            }
-                        },
-                    );
+                    let dock = crate::theme::size::DockSize { default: DOCK_W, min: DOCK_MIN_W, max: DOCK_MAX_W };
+                    crate::ui::dock::movable::movable(ui, id, crate::ui::dock::Edge::Right, dock, &spec, Default::default(), |ui| {
+                        self.dock_body(ui, cx, ks[active], doc)
+                    });
                 }
                 Side::Strip => {
                     let id = if left { "paint_strip_left" } else { "paint_strip_right" };

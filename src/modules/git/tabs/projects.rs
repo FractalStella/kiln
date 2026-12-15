@@ -683,10 +683,8 @@ impl Tab for Projects {
             self.shown = None;
         }
         if only.is_none() {
-            crate::ui::dock::side_panel("projects_list", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_WIDE)
-                .frame(theme::flush_dock())
-                .show(ui, |ui| {
-                    crate::ui::dock::show(ui, &spec("projects_list", PROJECTS_TAB), Default::default(), |ui| {
+                                
+        crate::ui::dock::movable::movable(ui, "projects_list", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_WIDE, &spec("projects_list", PROJECTS_TAB), Default::default(), |ui| {
                         ui.label(
                             egui::RichText::new(if f == Filter::Cloud {
                                 format!("{} not cloned", self.cloud_matches().len())
@@ -739,8 +737,7 @@ impl Tab for Projects {
                                 pick_cloud = self.cloud_section(ui, f == Filter::All);
                             }
                         });
-                    })
-                });
+                    });
         }
         if let Some(p) = pick {
             self.sel = Some(p);
@@ -752,10 +749,8 @@ impl Tab for Projects {
         }
         if !self.log.is_empty() {
             let mut close = false;
-            crate::ui::dock::side_panel("projects_log", crate::ui::dock::Edge::Bottom, crate::theme::size::DOCK_BOTTOM)
-                .frame(theme::flush_dock())
-                .show(ui, |ui| {
-                    crate::ui::dock::show(ui, &spec("projects_log", OUTPUT_TAB), Default::default(), |ui| {
+                                
+        crate::ui::dock::movable::movable(ui, "projects_log", crate::ui::dock::Edge::Bottom, crate::theme::size::DOCK_BOTTOM, &spec("projects_log", OUTPUT_TAB), Default::default(), |ui| {
                         ui.horizontal(|ui| {
                             ui.label(
                                 egui::RichText::new(if self.job.is_some() { "Working…" } else { "Finished" }).color(theme::TEXT_MUTED),
@@ -771,8 +766,7 @@ impl Tab for Projects {
                                 ui.label(egui::RichText::new(l).monospace().size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
                             }
                         });
-                    })
-                });
+                    });
             if close {
                 self.log.clear();
             }

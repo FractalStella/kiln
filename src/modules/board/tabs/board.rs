@@ -2371,10 +2371,8 @@ impl Board {
         owners.sort();
         let name_of = |x: u32| others.iter().find(|o| o.0 == x).map_or_else(|| format!("#{x}"), |o| o.1.clone());
         let mut add_label = false;
-        crate::ui::dock::side_panel("board_card", crate::ui::dock::Edge::Right, crate::theme::size::DOCK_CARD)
-            .frame(theme::flush_dock())
-            .show(ui, |ui| {
-                crate::ui::dock::show(ui, &dock_spec("board_card", CARD_TAB), Default::default(), |ui| {
+                        
+        crate::ui::dock::movable::movable(ui, "board_card", crate::ui::dock::Edge::Right, crate::theme::size::DOCK_CARD, &dock_spec("board_card", CARD_TAB), Default::default(), |ui| {
                     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                         let c = &mut self.doc.boards[b].columns[ci].cards[i];
                         let soft = |t: &str| egui::RichText::new(t).color(theme::TEXT_SECONDARY);
@@ -2905,8 +2903,7 @@ impl Board {
                             }
                         });
                     });
-                })
-            });
+                });
         if add_label {
             let n = std::mem::take(&mut self.new_label);
             let bd = &mut self.doc.boards[b];
@@ -2922,10 +2919,8 @@ impl Board {
         let b = self.pb;
         let all = self.picked_ids();
         let n = all.len();
-        crate::ui::dock::side_panel("board_bulk", crate::ui::dock::Edge::Right, crate::theme::size::DOCK_WIDE)
-            .frame(theme::flush_dock())
-            .show(ui, |ui| {
-                crate::ui::dock::show(ui, &dock_spec("board_bulk", BULK_TAB), Default::default(), |ui| {
+                        
+        crate::ui::dock::movable::movable(ui, "board_bulk", crate::ui::dock::Edge::Right, crate::theme::size::DOCK_WIDE, &dock_spec("board_bulk", BULK_TAB), Default::default(), |ui| {
                     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                         let soft = |t: &str| egui::RichText::new(t).color(theme::TEXT_SECONDARY);
                         let bd = &self.doc.boards[b];
@@ -3072,8 +3067,7 @@ impl Board {
                             }
                         });
                     });
-                })
-            });
+                });
     }
     fn settings_window(&mut self, ctx: &egui::Context) {
         let Some(k) = self.settings.filter(|k| *k < self.doc.boards.len()) else {
