@@ -298,6 +298,8 @@ pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl
     let spacing = std::mem::take(&mut ui.spacing_mut().item_spacing);
     ui.advance_cursor_after_rect(frame);
     ui.spacing_mut().item_spacing = spacing;
+    let tab = drag.as_ref().map(|d| movable::TabDrag { dragged: d.dragged(), stopped: d.drag_stopped(), delta: d.drag_delta() });
+    ctx.data_mut(|d| d.insert_temp(movable::drag_key(spec.id), tab));
     PanelOut { inner, picked, drag, folded: is_folded, frame }
 }
 

@@ -1,6 +1,7 @@
 //! The one way to make a panel movable: its tab drags it to the left, right or bottom edge, or out into a floating
 //! panel, and it keeps its place between runs. Every module's docks go through `movable`, never their own copy.
 use super::{Edge, PanelSpec, Parts, show, side_panel};
+
 use crate::theme::{self, size};
 use eframe::egui::{self, Pos2, Rect, pos2, vec2};
 use serde::{Deserialize, Serialize};
@@ -27,8 +28,8 @@ pub fn set_place(ctx: &egui::Context, id: &str, to: Place) {
 
 /// The strips of `area` a panel docks to when dropped on them; anywhere else it floats.
 pub fn zones(area: Rect) -> [(Edge, Rect); 3] {
-    let wide = (area.width() * 0.2).clamp(70.0, 320.0);
-    let tall = (area.height() * 0.28).clamp(60.0, 280.0);
+    let wide = (area.width() * 0.22).clamp(70.0, 360.0);
+    let tall = (area.height() * 0.3).clamp(60.0, 300.0);
     [
         (Edge::Left, Rect::from_min_max(area.left_top(), pos2(area.left() + wide, area.bottom()))),
         (Edge::Right, Rect::from_min_max(pos2(area.right() - wide, area.top()), area.right_bottom())),
@@ -54,8 +55,19 @@ pub fn clamp_float(pos: Pos2, area: Rect) -> Pos2 {
     pos2(pos.x.clamp(area.left(), (area.right() - 120.0).max(area.left())), pos.y.clamp(area.top(), (area.bottom() - 40.0).max(area.top())))
 }
 
-/// Draws the panel where it was left (docked at an edge or floating) with its frame, and moves it when its tab is
-/// dragged: the zone it would dock to lights up, and letting go outside every zone floats it. None when it is hidden.
+/// What the tab of the panel `spec_id` did this frame, written by `dock::show` for `host`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TabDrag {
+    pub dragged: bool,
+    pub stopped: bool,
+    pub delta: egui::Vec2,
+}
+
+pub(super) fn drag_key(spec_id: &str) -> egui::Id {
+    egui::Id::unique(("dock_tab_drag", spec_id))
+}
+
+/// `host` around one `dock::show` with the given spec: the usual way to make a panel movable.
 pub fn movable<R>(
     ui: &mut egui::Ui,
     id: &str,
@@ -65,20 +77,36 @@ pub fn movable<R>(
     parts: Parts<'_>,
     body: impl FnOnce(&mut egui::Ui) -> R,
 ) -> Option<R> {
+    let spec_id = spec.id;
+    host(ui, id, spec_id, home, dock, |ui| {
+        let out = show(ui, spec, parts, body);
+        if let Some(i) = out.picked {
+            super::set_active(ui.ctx(), spec_id, i);
+        }
+        out.inner
+    })
+    .flatten()
+}
+
+/// Puts whatever `content` draws (it must end in one `dock::show` whose spec id is `spec_id`) where the panel `id` was
+/// left: docked at an edge, or floating. Its tab drags it: the zone it would dock to lights up, and letting go outside
+/// every zone floats it.
+pub fn host<R>(
+    ui: &mut egui::Ui,
+    id: &str,
+    spec_id: &str,
+    home: Edge,
+    dock: size::DockSize,
+    content: impl FnOnce(&mut egui::Ui) -> R,
+) -> Option<R> {
     let ctx = ui.ctx().clone();
     let at = place(&ctx, id, home);
     let area = ctx.content_rect();
-    let (inner, drag, picked) = match at {
-        Place::Docked(edge) => {
-            let r = side_panel(id, edge, dock).frame(theme::flush_dock()).show(ui, |ui| {
-                let out = show(ui, spec, parts, body);
-                (out.inner, out.drag, out.picked)
-            });
-            r.inner
-        }
+    let inner = match at {
+        Place::Docked(edge) => side_panel(id, edge, dock).frame(theme::flush_dock()).show(ui, content).inner,
         Place::Floating(pos) => {
             let boxed = float_size(dock, home);
-            let r = egui::Area::new(egui::Id::unique(("dock_float", id)))
+            egui::Area::new(egui::Id::unique(("dock_float", id)))
                 .order(egui::Order::Foreground)
                 .fixed_pos(clamp_float(pos2(pos[0], pos[1]), area))
                 .show(&ctx, |ui| {
@@ -86,20 +114,17 @@ pub fn movable<R>(
                         .show(ui, |ui| {
                             ui.set_min_size(boxed);
                             ui.set_max_size(boxed);
-                            let out = show(ui, spec, parts, body);
-                            (out.inner, out.drag, out.picked)
+                            content(ui)
                         })
                         .inner
-                });
-            r.inner
+                })
+                .inner
         }
     };
-    if let Some(i) = picked {
-        super::set_active(&ctx, spec.id, i);
-    }
-    if let Some(tab) = drag {
+    let tab = ctx.data(|d| d.get_temp::<Option<TabDrag>>(drag_key(spec_id))).flatten();
+    if let Some(tab) = tab {
         let pointer = ctx.pointer_latest_pos();
-        if tab.dragged() {
+        if tab.dragged {
             ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
             if let Some(p) = pointer {
                 let over = zone_at(area, p);
@@ -116,11 +141,10 @@ pub fn movable<R>(
                 }
             }
             if let Place::Floating(pos) = at {
-                let d = tab.drag_delta();
-                set_place(&ctx, id, Place::Floating([pos[0] + d.x, pos[1] + d.y]));
+                set_place(&ctx, id, Place::Floating([pos[0] + tab.delta.x, pos[1] + tab.delta.y]));
             }
         }
-        if tab.drag_stopped()
+        if tab.stopped
             && let Some(p) = pointer
         {
             match zone_at(area, p) {
@@ -138,5 +162,5 @@ pub fn movable<R>(
             }
         }
     }
-    inner
+    Some(inner)
 }

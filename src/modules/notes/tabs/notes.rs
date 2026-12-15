@@ -673,11 +673,8 @@ impl Tab for Notes {
             let my_tags = tags(&self.doc.notes[self.cur].text);
             let widest = (ui.available_width() - 360.0).clamp(170.0, 360.0);
             if details {
-                crate::ui::dock::side_panel("notes_right", crate::ui::dock::Edge::Right, crate::theme::size::DOCK_NARROW)
-                    .size_range(crate::theme::size::DOCK_NARROW.min..=widest)
-                    .frame(theme::flush_dock())
-                    .show(ui, |ui| {
-                        crate::ui::dock::show(ui, &spec("notes_right", DETAILS_TAB), Default::default(), |ui| {
+                                        
+        crate::ui::dock::movable::movable(ui, "notes_right", crate::ui::dock::Edge::Right, crate::theme::size::DockSize { max: widest, ..crate::theme::size::DOCK_NARROW }, &spec("notes_right", DETAILS_TAB), Default::default(), |ui| {
                             theme::fixed_panel(ui, |ui| {
                                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                                     let head = |ui: &mut egui::Ui, t: &str| {
@@ -731,8 +728,7 @@ impl Tab for Notes {
                                     }
                                 });
                             })
-                        })
-                    });
+                        });
             }
             egui::CentralPanel::default()
                 .frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin::symmetric(16, 10)))

@@ -2136,16 +2136,9 @@ impl Tab for FontTab {
         egui::Panel::top("font_top").frame(theme::bar_card()).show(ui, |ui| self.top_bar(ui));
         match self.view {
             View::Glyphs => {
-                crate::ui::dock::side_panel("font_sets", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_MEDIUM)
-                    .frame(theme::flush_dock())
-                    .show(ui, |ui| self.sets_dock(ui));
-                crate::ui::dock::side_panel("font_glyph", crate::ui::dock::Edge::Right, crate::theme::size::DOCK_MEDIUM)
-                    .frame(theme::flush_dock())
-                    .show(ui, |ui| self.glyph_column(ui));
-                crate::ui::dock::side_panel("font_preview", crate::ui::dock::Edge::Bottom, crate::theme::size::DOCK_BOTTOM)
-                    .resizable(true)
-                    .frame(theme::flush_dock())
-                    .show(ui, |ui| self.preview_dock(ui));
+                crate::ui::dock::movable::host(ui, "font_sets", "font_sets", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_MEDIUM, |ui| self.sets_dock(ui));
+                crate::ui::dock::movable::host(ui, "font_glyph", "font_glyph_dock", crate::ui::dock::Edge::Right, crate::theme::size::DOCK_MEDIUM, |ui| self.glyph_column(ui));
+                crate::ui::dock::movable::host(ui, "font_preview", "font_preview", crate::ui::dock::Edge::Bottom, crate::theme::size::DOCK_BOTTOM, |ui| self.preview_dock(ui));
                 egui::CentralPanel::default()
                     .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(14, 10)))
                     .show(ui, |ui| self.glyph_grid(ui));
@@ -2156,13 +2149,8 @@ impl Tab for FontTab {
                     .resizable(false)
                     .frame(theme::card().inner_margin(egui::Margin::symmetric(4, 8)))
                     .show(ui, |ui| self.tool_strip(ui));
-                crate::ui::dock::side_panel("font_glyph", crate::ui::dock::Edge::Right, crate::theme::size::DOCK_MEDIUM)
-                    .frame(theme::flush_dock())
-                    .show(ui, |ui| self.glyph_column(ui));
-                crate::ui::dock::side_panel("font_preview", crate::ui::dock::Edge::Bottom, crate::theme::size::DOCK_BOTTOM)
-                    .resizable(true)
-                    .frame(theme::flush_dock())
-                    .show(ui, |ui| self.preview_dock(ui));
+                crate::ui::dock::movable::host(ui, "font_glyph", "font_glyph_dock", crate::ui::dock::Edge::Right, crate::theme::size::DOCK_MEDIUM, |ui| self.glyph_column(ui));
+                crate::ui::dock::movable::host(ui, "font_preview", "font_preview", crate::ui::dock::Edge::Bottom, crate::theme::size::DOCK_BOTTOM, |ui| self.preview_dock(ui));
                 egui::Panel::top("font_opts").frame(theme::bar_card().fill(theme::BACKGROUND)).show(ui, |ui| self.tool_options(ui));
                 egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.canvas_ui(ui));
             }
