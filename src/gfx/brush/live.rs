@@ -297,7 +297,10 @@ impl Stroke {
         let (mut a, mut col) = (vec![0.0f32; w * h], vec![[0.0f32; 3]; w * h]);
         self.group.with(|g| {
             for i in 0..w * h {
-                if let Some(cell) = { let (x, y) = at(i); g.cells.get(x, y) } {
+                if let Some(cell) = {
+                    let (x, y) = at(i);
+                    g.cells.get(x, y)
+                } {
                     (a[i], col[i]) = (cell.px.a, cell.px.c);
                 }
             }
@@ -392,7 +395,10 @@ impl Stroke {
             let mut a = vec![0.0f32; w * h];
             for y in 0..h {
                 for x in 0..w {
-                    if let Some(cell) = { let (px, py) = at(x, y); g.cells.get(px, py) } {
+                    if let Some(cell) = {
+                        let (px, py) = at(x, y);
+                        g.cells.get(px, py)
+                    } {
                         a[y * w + x] = fin.dual(cell.px.a, cell.px.dual);
                     }
                 }

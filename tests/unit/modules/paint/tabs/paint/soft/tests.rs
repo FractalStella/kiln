@@ -194,7 +194,10 @@ fn paint_frame_speed() {
                 stack.list[k].effects.shadow.on = true;
             }
             if case == "lasso" {
-                let ring: Vec<(f32, f32)> = (0..64).map(|i| i as f32 / 64.0 * std::f32::consts::TAU).map(|a| (1024.0 + a.cos() * 1000.0, 1024.0 + a.sin() * 1000.0)).collect();
+                let ring: Vec<(f32, f32)> = (0..64)
+                    .map(|i| i as f32 / 64.0 * std::f32::consts::TAU)
+                    .map(|a| (1024.0 + a.cos() * 1000.0, 1024.0 + a.sin() * 1000.0))
+                    .collect();
                 buf.guard = super::super::lasso::Shape::from_outline(&ring, n, n);
             }
             let mut view = vec![0u8; buf.px.len()];

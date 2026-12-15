@@ -558,7 +558,13 @@ impl Tab for Notes {
                 }
             });
         });
-        crate::ui::dock::movable::host(ui, "notes_left", "notes_left", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_MEDIUM, |ui| {
+        crate::ui::dock::movable::host(
+            ui,
+            "notes_left",
+            "notes_left",
+            crate::ui::dock::Edge::Left,
+            crate::theme::size::DOCK_MEDIUM,
+            |ui| {
                 crate::ui::dock::show(ui, &spec("notes_left", NOTES_TAB), Default::default(), |ui| {
                     egui::Panel::bottom(egui::Id::unique("notes_left_footer")).frame(theme::flush_dock()).show(ui, |ui| {
                         ui.horizontal(|ui| {
@@ -723,7 +729,8 @@ impl Tab for Notes {
                         });
                     })
                 })
-            });
+            },
+        );
         if self.doc.notes.is_empty() {
             egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| {
                 let r = ui.max_rect();
@@ -804,7 +811,8 @@ impl Tab for Notes {
                                 });
                             })
                         })
-                    });
+                    },
+                );
             }
             egui::CentralPanel::default()
                 .frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin::symmetric(16, 10)))
