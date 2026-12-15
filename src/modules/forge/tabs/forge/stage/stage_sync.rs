@@ -39,6 +39,8 @@ impl Engine {
         }
         if !playing {
             self.xf.paused_game = false;
+            self.xf.x.step_until = None;
+            self.paused = None;
         }
         self.watch_sync();
         let profiling: bool = self.profiler_active() && self.game_host.is_none();
