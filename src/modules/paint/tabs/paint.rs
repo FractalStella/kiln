@@ -34,6 +34,7 @@ mod cursor;
 mod dialogs;
 mod docks;
 mod edit_menu;
+mod file_formats;
 mod fill;
 mod float;
 pub mod gradient;
@@ -239,6 +240,13 @@ enum Dialog {
         into: bool,
         w: i32,
         h: i32,
+        /// The layers of an opened layered file, kept when it opens as a canvas at its own size.
+        layered: Option<Box<(layers::Stack, PixBuf)>>,
+    },
+    Export {
+        name: String,
+        fmt: file_formats::ExportFmt,
+        quality: u8,
     },
 }
 
@@ -422,6 +430,8 @@ pub struct Paint {
     fine: Option<(f32, f32)>,
     line_from: Option<(f32, f32)>,
     kept: HashMap<u32, (serde_json::Value, Vec<Vec<u8>>)>,
+    /// The file type and JPEG quality the Export window opens with: the ones used last.
+    export_pick: (file_formats::ExportFmt, u8),
     colour_open: bool,
     brushes_open: bool,
     layers_open: bool,
@@ -733,6 +743,7 @@ impl Paint {
             fine: None,
             line_from: None,
             kept: HashMap::new(),
+            export_pick: (file_formats::ExportFmt::Png, 90),
             colour_open: true,
             brushes_open: true,
             layers_open: true,
@@ -1571,10 +1582,12 @@ impl Paint {
         doc.stack.add(&mut doc.buf, None, Some("Pasted".into()));
         self.place_import(doc, img);
     }
-    fn export_png(&mut self, doc: &Doc, name: &str, tags: crate::modules::PictureTags) {
-        let n = format!("{name}.png");
-        match crate::imgfmt::png_tagged(doc.buf.w as u32, doc.buf.h as u32, &doc.stack.flat(&doc.buf), tags)
-            .map(|b| crate::ui::files::save_bytes(move || crate::ui::files::Dialog::new().add_filter("PNG", &["png"]).set_file_name(&n), b))
+    fn export_as(&mut self, doc: &Doc, name: &str, fmt: file_formats::ExportFmt, quality: u8, tags: crate::modules::PictureTags) {
+        let n = format!("{name}.{}", fmt.ext());
+        let (label, ext) = (fmt.label(), fmt.ext());
+        match fmt
+            .encode(&doc.stack, &doc.buf, tags, quality)
+            .map(|b| crate::ui::files::save_bytes(move || crate::ui::files::Dialog::new().add_filter(label, &[ext]).set_file_name(&n), b))
         {
             Ok(_) => {}
             Err(e) => self.status = format!("Export failed: {e}"),
@@ -1584,18 +1597,27 @@ impl Paint {
         self.start_import_as(p, false);
     }
     fn start_import_as(&mut self, p: &std::path::Path, into: bool) {
-        let Ok(b) = std::fs::read(p) else {
-            self.status = format!("Could not read {}", p.display());
-            return;
-        };
-        let Some((w, h, d)) = crate::imgfmt::decode_rgba(&b) else {
-            self.status = "Could not decode image".into();
-            return;
+        let (w, h, d, layered) = if file_formats::is_layered(p) {
+            let Some((stack, live)) = file_formats::open_layered(p) else {
+                self.status = format!("Could not read {}", p.display());
+                return;
+            };
+            (live.w as u32, live.h as u32, stack.flat(&live), Some(Box::new((stack, live))))
+        } else {
+            let Ok(b) = std::fs::read(p) else {
+                self.status = format!("Could not read {}", p.display());
+                return;
+            };
+            let Some((w, h, d)) = crate::imgfmt::decode_rgba(&b) else {
+                self.status = "Could not decode image".into();
+                return;
+            };
+            (w, h, d, None)
         };
         let name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("image").to_string();
         let (iw, ih) = (w.min(new_texture::MAX_SIDE as u32) as i32, h.min(new_texture::MAX_SIDE as u32) as i32);
         self.dialog =
-            Some(Dialog::Import { name, img: Img { w: w as i32, h: h as i32, d }, into: into && self.cur.is_some(), w: iw, h: ih });
+            Some(Dialog::Import { name, img: Img { w: w as i32, h: h as i32, d }, into: into && self.cur.is_some(), w: iw, h: ih, layered });
     }
 
     fn draw_noise(w: i32, h: i32) -> Vec<u8> {
@@ -1896,7 +1918,7 @@ impl Tab for Paint {
             .inner;
         match empty {
             Some(0) => self.new_dialog(cx),
-            Some(_) => crate::ui::files::pick("paint_img", || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS)),
+            Some(_) => crate::ui::files::pick("paint_img", || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS).add_filter("Photoshop", &file_formats::LAYERED)),
             None => {}
         }
         self.references_ui(&ctx);
@@ -1942,7 +1964,7 @@ impl Tab for Paint {
         Some(made)
     }
     fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
-        if is_img_ext(p) {
+        if is_img_ext(p) || file_formats::is_layered(p) {
             self.start_import(p);
             true
         } else {

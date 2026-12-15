@@ -175,7 +175,45 @@ impl Paint {
                     next = Some(Dialog::Delete { id });
                 }
             }
-            Dialog::Import { mut name, img, mut into, mut w, mut h } => {
+            Dialog::Export { mut name, mut fmt, mut quality } => {
+                win("Export").show(ctx, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label("Name");
+                        ui.text_edit_singleline(&mut name);
+                    });
+                    ui.horizontal(|ui| {
+                        for f in file_formats::ExportFmt::ALL {
+                            if crate::theme::icon_text_button(ui, f.glyph(), f.label(), fmt == f, f.tip()).clicked() {
+                                fmt = f;
+                            }
+                        }
+                    });
+                    if fmt.has_quality() {
+                        ui.horizontal(|ui| {
+                            ui.label("Quality");
+                            ui.add(egui::Slider::new(&mut quality, 1..=100));
+                        });
+                    }
+                    ui.horizontal(|ui| {
+                        if crate::theme::btn(ui, "Cancel").clicked() {
+                            keep = false;
+                        }
+                        if crate::theme::primary_button(ui, "export", "Export", "Choose where to save the file").clicked() {
+                            keep = false;
+                            self.export_pick = (fmt, quality);
+                            if let Some(d) = doc.as_ref() {
+                                let tags = cx.shared.texture(d.id).map(|t| t.tags).unwrap_or_default();
+                                let n = name.trim();
+                                self.export_as(d, if n.is_empty() { "texture" } else { n }, fmt, quality, tags);
+                            }
+                        }
+                    });
+                });
+                if keep {
+                    next = Some(Dialog::Export { name, fmt, quality });
+                }
+            }
+            Dialog::Import { mut name, img, mut into, mut w, mut h, layered } => {
                 win("Import").show(ctx, |ui| {
                     ui.label(format!("Source {}x{} - scaled with nearest-neighbour.", img.w, img.h));
                     ui.horizontal(|ui| {
@@ -220,7 +258,12 @@ impl Paint {
                                     Self::mark_changed(d);
                                 }
                                 _ => {
-                                    self.add_tex(cx, name.trim(), w, h, out.d);
+                                    let id = self.add_tex(cx, name.trim(), w, h, out.d);
+                                    if let Some(l) = layered.as_ref().filter(|_| (w, h) == (img.w, img.h))
+                                        && let Some(made) = l.0.save(&l.1)
+                                    {
+                                        self.kept.insert(id, made);
+                                    }
                                     self.park(doc);
                                 }
                             }
@@ -228,7 +271,7 @@ impl Paint {
                     });
                 });
                 if keep {
-                    next = Some(Dialog::Import { name, img, into, w, h });
+                    next = Some(Dialog::Import { name, img, into, w, h, layered });
                 }
             }
         }

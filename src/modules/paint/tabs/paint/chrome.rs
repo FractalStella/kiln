@@ -372,14 +372,14 @@ impl Paint {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 let has = doc.is_some();
                 if crate::theme::enabled_group(ui, has, "There is no canvas to export yet", |ui| {
-                    crate::theme::primary_button(ui, "export", "Export", "Save this canvas as a PNG file")
+                    crate::theme::primary_button(ui, "export", "Export", "Save this canvas as a PNG, JPEG, WebP, TIFF or layered PSD file")
                 })
                 .inner
                 .clicked()
                 {
-                    if let Some(d) = doc.as_ref() {
-                        let tags = cx.shared.texture(d.id).map(|t| t.tags).unwrap_or_default();
-                        self.export_png(d, if name.is_empty() { "texture" } else { &name }, tags);
+                    if doc.is_some() {
+                        let (fmt, quality) = self.export_pick;
+                        self.dialog = Some(Dialog::Export { name: if name.is_empty() { "texture".into() } else { name.to_string() }, fmt, quality });
                     }
                 }
                 let id = doc.as_ref().map(|d| d.id);

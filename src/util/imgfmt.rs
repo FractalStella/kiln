@@ -129,6 +129,44 @@ pub fn png_tagged(w: u32, h: u32, rgba: &[u8], tags: crate::modules::PictureTags
     writer.finish().context("finishing the PNG")?;
     Ok(out)
 }
+/// An RGBA picture as JPEG: the transparent parts are flattened over white (JPEG has no alpha), `quality` is 1 to 100,
+/// and `dpi` is the print resolution other programs read.
+pub fn jpeg(w: u32, h: u32, rgba: &[u8], quality: u8, dpi: u32) -> anyhow::Result<Vec<u8>> {
+    use anyhow::Context;
+    use image::ImageEncoder;
+    let mut out = Vec::new();
+    let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality.clamp(1, 100));
+    enc.set_pixel_density(image::codecs::jpeg::PixelDensity::dpi(dpi.clamp(1, u16::MAX as u32) as u16));
+    enc.write_image(&over_white(rgba), w, h, image::ExtendedColorType::Rgb8).context("encoding the JPEG")?;
+    Ok(out)
+}
+/// RGBA over a white page as RGB.
+pub fn over_white(rgba: &[u8]) -> Vec<u8> {
+    let mut rgb = Vec::with_capacity(rgba.len() / 4 * 3);
+    for p in rgba.chunks_exact(4) {
+        let a = p[3] as u32;
+        for c in &p[..3] {
+            rgb.push(((*c as u32 * a + 255 * (255 - a) + 127) / 255) as u8);
+        }
+    }
+    rgb
+}
+/// An RGBA picture as lossless WebP, transparency kept.
+pub fn webp(w: u32, h: u32, rgba: &[u8]) -> anyhow::Result<Vec<u8>> {
+    use anyhow::Context;
+    use image::ImageEncoder;
+    let mut out = Vec::new();
+    image::codecs::webp::WebPEncoder::new_lossless(&mut out).write_image(rgba, w, h, image::ExtendedColorType::Rgba8).context("encoding the WebP")?;
+    Ok(out)
+}
+/// An RGBA picture as TIFF, transparency kept.
+pub fn tiff(w: u32, h: u32, rgba: &[u8]) -> anyhow::Result<Vec<u8>> {
+    use anyhow::Context;
+    use image::ImageEncoder;
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::codecs::tiff::TiffEncoder::new(&mut out).write_image(rgba, w, h, image::ExtendedColorType::Rgba8).context("encoding the TIFF")?;
+    Ok(out.into_inner())
+}
 pub fn decode_rgba(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
     let rgba = load(bytes).ok()?.to_rgba8();
     Some((rgba.width(), rgba.height(), rgba.into_raw()))
