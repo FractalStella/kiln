@@ -5,7 +5,7 @@ use super::{Doc, Paint, actions, lasso};
 use crate::theme::{GROUP_4, GROUP_5, GROUP_6};
 use eframe::egui;
 
-/// How close (per channel, 0 to 255) a pixel's colour must be to the main colour for Colour range (Photoshop's default).
+/// How close (per channel, 0 to 255) a pixel's colour must be to the main colour for Colour range.
 const COLOUR_RANGE_FUZZ: u8 = 40;
 
 impl Paint {
@@ -88,7 +88,7 @@ impl Paint {
                 ui.close();
             }
             if crate::theme::menu_item_icon(ui, "select", GROUP_6, "Select layer pixels")
-                .on_hover_text("Select the drawn part of the current layer, as soft as its opacity")
+                .on_hover_text("Select the drawn part of the layer, as soft as its opacity")
                 .clicked()
             {
                 let px = d.stack.pixels(d.stack.active, &d.buf);
@@ -97,7 +97,7 @@ impl Paint {
                 ui.close();
             }
             if crate::theme::menu_item_icon(ui, "mask", GROUP_6, "Colour range")
-                .on_hover_text("Select the pixels of the current layer close to the main colour; joins the selection by the Add, Take away or Intersect mode")
+                .on_hover_text("Select pixels close to the main colour")
                 .clicked()
             {
                 let px = d.stack.pixels(d.stack.active, &d.buf);
@@ -113,7 +113,8 @@ impl Paint {
             }
             ui.separator();
             if crate::theme::enabled_group(ui, selected, none, |ui| {
-                crate::theme::menu_item_icon(ui, "grow", GROUP_6, "Grow").on_hover_text("Make the selection bigger by the Grow / shrink amount")
+                crate::theme::menu_item_icon(ui, "grow", GROUP_6, "Grow")
+                    .on_hover_text("Make the selection bigger by the Grow / shrink amount")
             })
             .inner
             .clicked()
@@ -122,7 +123,8 @@ impl Paint {
                 ui.close();
             }
             if crate::theme::enabled_group(ui, selected, none, |ui| {
-                crate::theme::menu_item_icon(ui, "fit", GROUP_6, "Shrink").on_hover_text("Make the selection smaller by the Grow / shrink amount")
+                crate::theme::menu_item_icon(ui, "fit", GROUP_6, "Shrink")
+                    .on_hover_text("Make the selection smaller by the Grow / shrink amount")
             })
             .inner
             .clicked()
@@ -131,7 +133,8 @@ impl Paint {
                 ui.close();
             }
             if crate::theme::enabled_group(ui, selected, none, |ui| {
-                crate::theme::menu_item_icon(ui, "liquid", GROUP_6, "Feather").on_hover_text("Soften the selection's edge by the Feather amount")
+                crate::theme::menu_item_icon(ui, "liquid", GROUP_6, "Feather")
+                    .on_hover_text("Soften the selection's edge by the Feather amount")
             })
             .inner
             .clicked()
@@ -140,7 +143,7 @@ impl Paint {
                 ui.close();
             }
             if crate::theme::enabled_group(ui, selected, none, |ui| {
-                crate::theme::menu_item_icon(ui, "outline", GROUP_6, "Border").on_hover_text("Select a band the Grow / shrink amount wide inside the selection's edge")
+                crate::theme::menu_item_icon(ui, "outline", GROUP_6, "Border").on_hover_text("Select a band inside the selection's edge")
             })
             .inner
             .clicked()
@@ -151,7 +154,8 @@ impl Paint {
             }
             ui.separator();
             if crate::theme::enabled_group(ui, selected, none, |ui| {
-                crate::theme::menu_item_icon(ui, "bucket", GROUP_4, "Fill selection").on_hover_text("Paint the selection with the main colour")
+                crate::theme::menu_item_icon(ui, "bucket", GROUP_4, "Fill selection")
+                    .on_hover_text("Paint the selection with the main colour")
             })
             .inner
             .clicked()
@@ -161,7 +165,7 @@ impl Paint {
             }
             if crate::theme::enabled_group(ui, selected, none, |ui| {
                 crate::theme::menu_item_icon(ui, "outline", GROUP_4, "Stroke selection")
-                    .on_hover_text("Paint the border of the selection with the main colour, the Grow / shrink amount wide")
+                    .on_hover_text("Paint the selection's border with the main colour")
             })
             .inner
             .clicked()

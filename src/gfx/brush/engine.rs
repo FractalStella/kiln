@@ -608,8 +608,7 @@ impl Pics {
     }
 }
 
-/// A paper texture fixed to the canvas that every stroke catches on (QA-0206), as in Rebelle, Procreate's paper or
-/// Photoshop's "Protect texture": the paint settles on the paper's peaks and skips its valleys, the same place for
+/// A paper texture fixed to the canvas that every stroke catches on (QA-0206): the paint settles on the paper's peaks and skips its valleys, the same place for
 /// every brush and stroke. `depth` 0 is smooth paper, 1 lets nothing into the deepest valleys.
 #[derive(Clone)]
 pub struct Paper {
@@ -1097,8 +1096,7 @@ pub fn edges(app: u8, b: &Brush, a: &mut Vec<f32>, w: usize, h: usize, scale: f3
 }
 
 /// Thick paint (impasto, QA-0208): the stroke's coverage is its height, and light from one side brightens the
-/// slopes that face it and shades the others, so ridges, edges and bristle marks stand out. Like Rebelle's and
-/// Krita's impasto, but each stroke is lit by its own thickness (Paint keeps no height layer).
+/// slopes that face it and shades the others, so ridges, edges and bristle marks stand out. Each stroke is lit by its own thickness (Paint keeps no height layer).
 pub struct Relief {
     strength: f32,
     light: (f32, f32),

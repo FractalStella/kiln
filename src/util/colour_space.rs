@@ -1,10 +1,11 @@
 //! Colour management (QA-0209): RGB colour spaces as ICC matrix/shaper profiles, the conversion between two of them,
 //! reading the profile embedded in a picture and writing one for an exported picture. No colour library: matrix/TRC
-//! profiles (what cameras, phones, Photoshop's RGB working spaces and screens use) are a 3x3 matrix and three tone
+//! profiles (what cameras, phones, common RGB working spaces and screens use) are a 3x3 matrix and three tone
 //! curves, so they are done here. LUT-based profiles (A2B0 only, CMYK, Lab) are not read: `Profile::from_icc` gives
 //! None and the picture is taken as sRGB, as before.
-//! Conversions go through the ICC connection space (XYZ, D50) with clipping, which is the relative colorimetric intent
-//! Photoshop, Krita and Clip Studio use by default for RGB to RGB.
+//! Conversions go through the ICC connection space (XYZ, D50) with clipping, which is the relative colorimetric intent,
+//! the usual choice for RGB to RGB.
+use super::color::{linear_to_srgb, srgb_to_linear};
 use rayon::prelude::*;
 
 pub type M3 = [[f32; 3]; 3];
@@ -46,9 +47,7 @@ impl Space {
             Space::Srgb | Space::DisplayP3 => Curve::SRGB,
             // 563/256 is the exact gamma of the Adobe RGB (1998) specification and of its u8.8 ICC curve.
             Space::AdobeRgb => Curve::gamma(563.0 / 256.0),
-            Space::Rec2020 => {
-                Curve::Param { g: 1.0 / 0.45, a: 1.0 / 1.099, b: 0.099 / 1.099, c: 1.0 / 4.5, d: 0.081, e: 0.0, f: 0.0 }
-            }
+            Space::Rec2020 => Curve::Param { g: 1.0 / 0.45, a: 1.0 / 1.099, b: 0.099 / 1.099, c: 1.0 / 4.5, d: 0.081, e: 0.0, f: 0.0 },
         }
     }
     pub fn profile(self) -> Profile {
@@ -63,11 +62,13 @@ impl Space {
 pub enum Curve {
     /// ICC parametric curve type 4: Y = (aX + b)^g + e for X >= d, else cX + f. Types 0 to 3 are special cases.
     Param { g: f32, a: f32, b: f32, c: f32, d: f32, e: f32, f: f32 },
+    /// The sRGB curve, from the one transfer function Kiln has (`util::color`).
+    Srgb,
     /// Sampled curve, evenly spaced over 0..1, interpolated.
     Table(Vec<f32>),
 }
 impl Curve {
-    pub const SRGB: Curve = Curve::Param { g: 2.4, a: 1.0 / 1.055, b: 0.055 / 1.055, c: 1.0 / 12.92, d: 0.04045, e: 0.0, f: 0.0 };
+    pub const SRGB: Curve = Curve::Srgb;
     pub const LINEAR: Curve = Curve::Param { g: 1.0, a: 1.0, b: 0.0, c: 0.0, d: 0.0, e: 0.0, f: 0.0 };
     pub fn gamma(g: f32) -> Curve {
         Curve::Param { g, a: 1.0, b: 0.0, c: 0.0, d: 0.0, e: 0.0, f: 0.0 }
@@ -75,6 +76,7 @@ impl Curve {
     pub fn eval(&self, x: f32) -> f32 {
         let x = x.clamp(0.0, 1.0);
         match self {
+            Curve::Srgb => srgb_to_linear(x),
             Curve::Param { g, a, b, c, d, e, f } => {
                 if x >= *d {
                     (a * x + b).max(0.0).powf(*g) + e
@@ -98,6 +100,7 @@ impl Curve {
     pub fn invert(&self, y: f32) -> f32 {
         let y = y.clamp(0.0, 1.0);
         let x = match self {
+            Curve::Srgb => linear_to_srgb(y),
             Curve::Param { g, a, b, c, d, e, f } => {
                 let knee = if *d > 0.0 { (a * d + b).max(0.0).powf(*g) + e } else { f32::NEG_INFINITY };
                 if y >= knee && *a != 0.0 && *g != 0.0 {
@@ -322,8 +325,7 @@ fn read_desc(t: &[u8]) -> Option<String> {
                 return None;
             }
             let (len, off) = (be32(t, 20)? as usize, be32(t, 24)? as usize);
-            let units: Vec<u16> =
-                t.get(off..off + len)?.chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
+            let units: Vec<u16> = t.get(off..off + len)?.chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
             String::from_utf16_lossy(&units).trim_end_matches('\0').to_string()
         }
         b"text" => String::from_utf8_lossy(t.get(8..)?).trim_end_matches('\0').to_string(),

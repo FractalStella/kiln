@@ -1,6 +1,6 @@
 //! The Text tool (QA-0192): a click on the canvas starts a text layer, or reopens the one under the pointer, and the
 //! words are typed right there on the canvas, several lines at a time. Font, size, alignment, line spacing and colour
-//! stay settings of the layer (`layers::TextLayer`) until it is rasterized, as in Clip Studio and Photoshop.
+//! stay settings of the layer (`layers::TextLayer`) until it is rasterized.
 use super::layers::{self, TextLayer};
 use super::{Doc, Paint, Tool};
 use eframe::egui;
@@ -137,7 +137,8 @@ impl Paint {
         let focus = std::mem::take(&mut self.text_focus);
         egui::Area::new(egui::Id::unique("paint_text_edit")).order(egui::Order::Middle).fixed_pos(at).show(ctx, |ui| {
             let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _wrap: f32| {
-                let mut job = egui::text::LayoutJob::simple(text.as_str().to_string(), font.clone(), egui::Color32::TRANSPARENT, f32::INFINITY);
+                let mut job =
+                    egui::text::LayoutJob::simple(text.as_str().to_string(), font.clone(), egui::Color32::TRANSPARENT, f32::INFINITY);
                 job.halign = align;
                 ui.fonts_mut(|f| f.layout_job(job))
             };
@@ -188,7 +189,10 @@ impl Paint {
         let size_changed = ui
             .add_sized(
                 [150.0, size::CONTROL],
-                BarSlider::new(&mut self.word_size, 6.0..=layers::TEXT_MAX as f32, "Size").suffix(" px").logarithmic().icon("text", GROUP_7),
+                BarSlider::new(&mut self.word_size, 6.0..=layers::TEXT_MAX as f32, "Size")
+                    .suffix(" px")
+                    .logarithmic()
+                    .icon("text", GROUP_7),
             )
             .on_hover_text("Size of the letters")
             .changed();
@@ -207,7 +211,9 @@ impl Paint {
         let gap_changed = ui
             .add_sized(
                 [150.0, size::CONTROL],
-                BarSlider::new(&mut gap, *layers::TEXT_GAP.start() as f32..=*layers::TEXT_GAP.end() as f32, "Lines").suffix(" %").icon("rows", GROUP_7),
+                BarSlider::new(&mut gap, *layers::TEXT_GAP.start() as f32..=*layers::TEXT_GAP.end() as f32, "Lines")
+                    .suffix(" %")
+                    .icon("rows", GROUP_7),
             )
             .on_hover_text("Space between lines")
             .changed();

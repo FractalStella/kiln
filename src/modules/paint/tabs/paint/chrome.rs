@@ -14,7 +14,10 @@ const TOOL_COLUMN_ID: &str = "paint_tools";
 /// The tool column's groups (QA-0185): move and select, paint, fill, shapes, text, picker; each in its group colour.
 const TOOL_GROUPS: [(&[Tool], egui::Color32); 6] = [
     (&[Tool::Move, Tool::Select, Tool::Lasso, Tool::Wand], crate::theme::GROUP_6),
-    (&[Tool::Brush, Tool::Pencil, Tool::Eraser, Tool::Spray, Tool::Dither, Tool::Smudge, Tool::Blur, Tool::Clone, Tool::Heal], crate::theme::GROUP_2),
+    (
+        &[Tool::Brush, Tool::Pencil, Tool::Eraser, Tool::Spray, Tool::Dither, Tool::Smudge, Tool::Blur, Tool::Clone, Tool::Heal],
+        crate::theme::GROUP_2,
+    ),
     (&[Tool::Fill, Tool::Gradient], crate::theme::GROUP_4),
     (&[Tool::Line, Tool::Rect, Tool::Ellipse], crate::theme::GROUP_5),
     (&[Tool::Text], crate::theme::GROUP_7),
@@ -373,30 +376,49 @@ impl Paint {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 let has = doc.is_some();
                 if crate::theme::enabled_group(ui, has, "There is no canvas to export yet", |ui| {
-                    crate::theme::primary_button(ui, "export", "Export", "Save this canvas as a PNG, JPEG, WebP, TIFF or layered PSD file")
+                    crate::theme::primary_button(ui, "export", "Export", "Save this canvas as a picture or layered file")
                 })
                 .inner
                 .clicked()
                 {
                     if doc.is_some() {
                         let (fmt, quality, colour) = self.export_pick;
-                        self.dialog =
-                            Some(Dialog::Export { name: if name.is_empty() { "texture".into() } else { name.to_string() }, fmt, quality, colour });
+                        self.dialog = Some(Dialog::Export {
+                            name: if name.is_empty() { "texture".into() } else { name.to_string() },
+                            fmt,
+                            quality,
+                            colour,
+                        });
                     }
                 }
                 let id = doc.as_ref().map(|d| d.id);
                 let g = id.and_then(|i| self.anims.get(&i)).and_then(|a| a.graph_json());
                 let mut act: Option<&'static str> = None;
-                if crate::theme::icon_btn_if(ui, true, "key", "Keyboard shortcuts: see and change the keys of every Paint action").clicked() {
+                if crate::theme::icon_btn_if(ui, true, "key", "Keyboard shortcuts: see and change the keys of every Paint action").clicked()
+                {
                     self.shortcuts.open = true;
                 }
                 let kiln = actions::key_set_active(false);
                 let photoshop = actions::key_set_active(true);
-                if crate::theme::icon_text_button(ui, "key", "Kiln keys", kiln, "Paint's own keys, the default. Replaces the keys you set before").clicked() {
+                if crate::theme::icon_text_button(
+                    ui,
+                    "key",
+                    "Kiln keys",
+                    kiln,
+                    "Paint's own keys, the default. Replaces the keys you set before",
+                )
+                .clicked()
+                {
                     actions::apply_key_set(false);
                 }
-                if crate::theme::icon_text_button(ui, "key", "Photoshop keys", photoshop, "The keys Photoshop uses for the common tools. Replaces the keys you set before")
-                    .clicked()
+                if crate::theme::icon_text_button(
+                    ui,
+                    "key",
+                    "Classic keys",
+                    photoshop,
+                    "Common tools on the keys other painting programs use; replaces your own keys",
+                )
+                .clicked()
                 {
                     actions::apply_key_set(true);
                 }
@@ -415,7 +437,8 @@ impl Paint {
                 if crate::theme::icon_btn_if(ui, has, "generate", "Open this canvas in Generate").clicked() {
                     act = Some("generate");
                 }
-                if g.is_some() && crate::theme::icon_btn_if(ui, true, "nodes", "Open this canvas's saved animation in Anim nodes").clicked() {
+                if g.is_some() && crate::theme::icon_btn_if(ui, true, "nodes", "Open this canvas's saved animation in Anim nodes").clicked()
+                {
                     act = Some("nodes");
                 }
                 match (act, id) {

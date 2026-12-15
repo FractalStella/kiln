@@ -220,10 +220,7 @@ impl Shape {
 
     /// The pixels close to `colour` (each channel within `fuzz`) that are not transparent: Colour range.
     pub fn from_colour(px: &[u8], width: i32, height: i32, colour: [u8; 4], fuzz: u8) -> Option<Shape> {
-        let bits = px
-            .chunks_exact(4)
-            .map(|p| if p[3] > 0 && (0..3).all(|c| p[c].abs_diff(colour[c]) <= fuzz) { 255 } else { 0 })
-            .collect();
+        let bits = px.chunks_exact(4).map(|p| if p[3] > 0 && (0..3).all(|c| p[c].abs_diff(colour[c]) <= fuzz) { 255 } else { 0 }).collect();
         Shape::trimmed(Rect::new(0, 0, width, height), bits)
     }
 

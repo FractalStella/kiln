@@ -62,7 +62,9 @@ pub fn look(tool: Tool, tip: Option<f32>, shift: bool, alt: bool, mode: SelMode)
     match tool {
         Tool::Text => Look::Text,
         Tool::Move => Look::Move,
-        Tool::Brush | Tool::Smudge | Tool::Blur | Tool::Clone | Tool::Heal => Look::Tool { tool, cross: true, icon: small, badge: Badge::None },
+        Tool::Brush | Tool::Smudge | Tool::Blur | Tool::Clone | Tool::Heal => {
+            Look::Tool { tool, cross: true, icon: small, badge: Badge::None }
+        }
         Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray if tip.is_some() => {
             Look::Tool { tool, cross: tool == Tool::Eraser, icon: small, badge: Badge::None }
         }
@@ -218,11 +220,14 @@ impl Paint {
             let v = &self.tool_brush().vals;
             (v.num("size"), Some(v.num("opacity")))
         } else {
-            (match self.tool {
-                Tool::Eraser => self.opts.eraser_size,
-                Tool::Clone | Tool::Heal => self.opts.clone_size,
-                _ => self.opts.size,
-            } as f32, None)
+            (
+                match self.tool {
+                    Tool::Eraser => self.opts.eraser_size,
+                    Tool::Clone | Tool::Heal => self.opts.clone_size,
+                    _ => self.opts.size,
+                } as f32,
+                None,
+            )
         }
     }
 

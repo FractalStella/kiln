@@ -1,5 +1,5 @@
-use image::{DynamicImage, ImageError, ImageResult};
 use crate::util::colour_space::{Profile, Space, Transform};
+use image::{DynamicImage, ImageError, ImageResult};
 use std::path::Path;
 
 pub const EXTS: [&str; 13] = ["png", "jpg", "jpeg", "webp", "gif", "bmp", "tga", "tif", "tiff", "ico", "pnm", "ppm", "pgm"];

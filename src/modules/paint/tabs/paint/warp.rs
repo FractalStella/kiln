@@ -1,5 +1,4 @@
-//! Mesh warp and Liquify for the transform box (QA-0197), as Photoshop's Warp and Liquify, Krita's Warp and Liquify
-//! transform modes and Clip Studio's Mesh transformation and Liquify tool.
+//! Mesh warp and Liquify for the transform box (QA-0197): a grid of points that bends the piece, and a brush that pushes it about.
 //!
 //! Warp: a grid of control points over the box. Each point carries an offset from where the box (with its skew,
 //! distort or perspective) would put it; between the points the offsets follow a smooth Catmull-Rom surface, which
@@ -52,9 +51,7 @@ impl Field {
         let (ix, iy) = (fx.floor() as i32, fy.floor() as i32);
         let (tx, ty) = (fx - ix as f32, fy - iy as f32);
         let (a, b, c, d) = (self.at(ix, iy), self.at(ix + 1, iy), self.at(ix, iy + 1), self.at(ix + 1, iy + 1));
-        let mix = |k: usize| {
-            (a[k] * (1.0 - tx) + b[k] * tx) * (1.0 - ty) + (c[k] * (1.0 - tx) + d[k] * tx) * ty
-        };
+        let mix = |k: usize| (a[k] * (1.0 - tx) + b[k] * tx) * (1.0 - ty) + (c[k] * (1.0 - tx) + d[k] * tx) * ty;
         [mix(0), mix(1)]
     }
     /// A copy of the pixels (x0, y0) to (x1, y1), end exclusive.
@@ -67,18 +64,13 @@ impl Field {
         }
         out
     }
-    #[cfg(test)]
-    pub fn is_zero(&self) -> bool {
-        self.d.iter().all(|v| v[0] == 0.0 && v[1] == 0.0)
-    }
     /// The field of the piece mirrored left to right (`horizontal`) or top to bottom.
     pub fn flipped(&self, horizontal: bool) -> Self {
         let mut out = Self::new(self.w, self.h);
         for y in 0..self.h {
             for x in 0..self.w {
                 let v = self.d[(y * self.w + x) as usize];
-                let (tx, ty, v) =
-                    if horizontal { (self.w - 1 - x, y, [-v[0], v[1]]) } else { (x, self.h - 1 - y, [v[0], -v[1]]) };
+                let (tx, ty, v) = if horizontal { (self.w - 1 - x, y, [-v[0], v[1]]) } else { (x, self.h - 1 - y, [v[0], -v[1]]) };
                 out.d[(ty * self.w + tx) as usize] = v;
             }
         }
@@ -99,7 +91,15 @@ pub fn falloff(dist: f32, r: f32) -> f32 {
 /// One Liquify dab at piece point `c` with radius `r` (piece pixels) and `strength` 0 to 1. `push` is how far the
 /// brush moved since the last dab (Push only); `reverse` turns Twirl the other way and swaps Pinch and Bloat.
 /// Returns the pixels it changed (x0, y0, x1, y1, end exclusive), None when it touched none.
-pub fn dab(f: &mut Field, kind: Liq, c: (f32, f32), r: f32, strength: f32, push: (f32, f32), reverse: bool) -> Option<(i32, i32, i32, i32)> {
+pub fn dab(
+    f: &mut Field,
+    kind: Liq,
+    c: (f32, f32),
+    r: f32,
+    strength: f32,
+    push: (f32, f32),
+    reverse: bool,
+) -> Option<(i32, i32, i32, i32)> {
     if r < 0.5 || strength <= 0.0 {
         return None;
     }
@@ -195,7 +195,10 @@ pub fn liquify(src: &Img, f: &Field, smooth: bool) -> Img {
 
 fn catmull(p: [f32; 4], t: f32) -> f32 {
     let (t2, t3) = (t * t, t * t * t);
-    0.5 * (2.0 * p[1] + (p[2] - p[0]) * t + (2.0 * p[0] - 5.0 * p[1] + 4.0 * p[2] - p[3]) * t2 + (3.0 * p[1] - p[0] - 3.0 * p[2] + p[3]) * t3)
+    0.5 * (2.0 * p[1]
+        + (p[2] - p[0]) * t
+        + (2.0 * p[0] - 5.0 * p[1] + 4.0 * p[2] - p[3]) * t2
+        + (3.0 * p[1] - p[0] - 3.0 * p[2] + p[3]) * t3)
 }
 
 /// The smooth surface through the `n` by `n` grid of offsets `g` (row by row) at (`u`, `v`), each 0 to 1. It passes

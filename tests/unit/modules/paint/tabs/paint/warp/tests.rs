@@ -22,7 +22,7 @@ fn the_falloff_is_full_in_the_middle_and_gone_at_the_rim() {
 fn an_untouched_field_gives_the_piece_back() {
     let src = solid(8, 6);
     let f = Field::new(8, 6);
-    assert!(f.is_zero());
+    assert!(is_zero(&f));
     assert_eq!(liquify(&src, &f, true).d, src.d);
 }
 
@@ -42,7 +42,7 @@ fn push_moves_the_pixels_along_the_stroke() {
 fn a_push_that_does_not_move_does_nothing() {
     let mut f = Field::new(10, 10);
     assert!(dab(&mut f, Liq::Push, (5.0, 5.0), 4.0, 1.0, (0.0, 0.0), false).is_none());
-    assert!(f.is_zero());
+    assert!(is_zero(&f));
 }
 
 #[test]
@@ -133,4 +133,9 @@ fn quad_at_follows_the_corners() {
     let p = quad_at(m, c, 0.5, 0.25);
     assert!((p.0 - 5.0).abs() < 1e-4 && (p.1 - 5.0).abs() < 1e-4);
     assert_eq!(quad_at(None, c, 1.0, 1.0), (10.0, 20.0));
+}
+
+/// True when no point of the field moves.
+fn is_zero(f: &Field) -> bool {
+    f.d.iter().all(|v| v[0] == 0.0 && v[1] == 0.0)
 }

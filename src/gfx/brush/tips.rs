@@ -100,7 +100,7 @@ impl Mask {
 pub const TIP_MAX: usize = 256;
 
 /// An image file (any format Kiln reads) as the bytes to keep in a brush's tip: a transparent picture paints where it
-/// has colour, an opaque one where it is dark (white is empty), as in Clip Studio and Photoshop. None if unreadable.
+/// has colour, an opaque one where it is dark (white is empty). None if unreadable.
 pub fn import_tip(file: &[u8]) -> Option<Vec<u8>> {
     let m = Mask::from_png(file)?;
     let out = m.tip_png();

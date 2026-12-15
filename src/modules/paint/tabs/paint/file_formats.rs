@@ -9,7 +9,7 @@ use crate::modules::PictureTags;
 use crate::util::colour_space::Space;
 
 /// The colour profile and depth of an exported file (QA-0209). Paint works in sRGB, 8 bits per channel; Display P3,
-/// Adobe RGB and Rec. 2020 are conversions on the way out, as in the export windows of Photoshop and Krita.
+/// Adobe RGB and Rec. 2020 are conversions on the way out.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct ExportColour {
     pub space: Space,
@@ -59,7 +59,7 @@ impl ExportFmt {
             ExportFmt::Jpeg => "JPEG: small photo-like file, no transparency (shown over white), quality set below",
             ExportFmt::Webp => "WebP: lossless, keeps transparency, small web file",
             ExportFmt::Tiff => "TIFF: lossless print file, keeps transparency",
-            ExportFmt::Psd => "PSD: every layer and folder with its opacity, visibility and blend mode, for Photoshop, Krita and Clip Studio",
+            ExportFmt::Psd => "Layered PSD: every layer and folder with its opacity, visibility and blend mode",
         }
     }
     /// JPEG is the one type with a quality to choose.
@@ -74,11 +74,7 @@ impl ExportFmt {
     pub fn has_deep(self) -> bool {
         matches!(self, ExportFmt::Png | ExportFmt::Tiff)
     }
-    #[cfg(test)]
-    pub fn encode(self, stack: &Stack, live: &PixBuf, tags: PictureTags, quality: u8) -> anyhow::Result<Vec<u8>> {
-        self.encode_in(stack, live, tags, quality, ExportColour::default())
-    }
-    /// `encode` with the colours converted to another profile and, for PNG and TIFF, 16 bits per channel (QA-0209).
+    /// The picture in this format, with the colours converted to another profile and, for PNG and TIFF, 16 bits per channel (QA-0209).
     pub fn encode_in(self, stack: &Stack, live: &PixBuf, tags: PictureTags, quality: u8, colour: ExportColour) -> anyhow::Result<Vec<u8>> {
         let (w, h) = (live.w as u32, live.h as u32);
         let flat = stack.flat(live);

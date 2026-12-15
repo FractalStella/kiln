@@ -13,7 +13,10 @@ const FAN: usize = 24;
 
 /// The freehand tools, which follow the rulers. Lines and shapes are straight already; selections stay free.
 pub fn follows(t: Tool) -> bool {
-    matches!(t, Tool::Brush | Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray | Tool::Smudge | Tool::Blur | Tool::Clone | Tool::Heal)
+    matches!(
+        t,
+        Tool::Brush | Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray | Tool::Smudge | Tool::Blur | Tool::Clone | Tool::Heal
+    )
 }
 
 /// The rulers' colour on the canvas and in the menus, one for all of them.
@@ -140,7 +143,10 @@ impl Paint {
             let icon = if self.opts.assist { "check" } else { "measure" };
             let tip = "Freehand strokes started near a line, curve or ellipse ruler run along it; with a perspective ruler \
                        they run toward a vanishing point. Drag a handle to move it, right-click it to take the ruler away";
-            if crate::theme::menu_item_icon(ui, icon, TINT, &super::actions::menu_label(&super::actions::DRAW_RULERS)).on_hover_text(tip).clicked() {
+            if crate::theme::menu_item_icon(ui, icon, TINT, &super::actions::menu_label(&super::actions::DRAW_RULERS))
+                .on_hover_text(tip)
+                .clicked()
+            {
                 self.opts.assist = !self.opts.assist;
             }
             ui.separator();

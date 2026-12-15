@@ -7,7 +7,7 @@ pub const MAX_SIZE: u32 = 128;
 /// How far a shadow may sit from its layer, in pixels.
 pub const MAX_OFFSET: i32 = 512;
 
-/// An outline around what the layer shows (Clip Studio's Border effect, Photoshop's Stroke placed outside).
+/// An outline around what the layer shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Outline {
     pub on: bool,
@@ -15,7 +15,7 @@ pub struct Outline {
     pub size: u32,
 }
 
-/// A soft copy of the layer's shape under it, moved by `dx`, `dy` (Photoshop's Drop Shadow).
+/// A soft copy of the layer's shape under it, moved by `dx`, `dy`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Shadow {
     pub on: bool,
@@ -25,7 +25,7 @@ pub struct Shadow {
     pub blur: u32,
 }
 
-/// Light around the layer's shape that fades out over `size` pixels (Photoshop's Outer Glow).
+/// Light around the layer's shape that fades out over `size` pixels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Glow {
     pub on: bool,
@@ -43,7 +43,7 @@ pub struct Effects {
 }
 
 impl Default for Effects {
-    /// All off, with Photoshop's and Clip Studio's starting values ready for when one is turned on.
+    /// All off, with usual starting values ready for when one is turned on.
     fn default() -> Self {
         Effects {
             outline: Outline { on: false, colour: [0, 0, 0, 255], size: 3 },
@@ -361,7 +361,7 @@ impl Stack {
         l.effects.glow.on = false;
         Some((l.uid, had))
     }
-    /// Apply effects (Photoshop's Rasterize Layer Style): the current layer's pixels take its effects as they show,
+    /// Apply effects: the current layer's pixels take its effects as they show,
     /// and the effects turn off, as one undo step.
     pub fn apply_effects(&mut self, live: &mut PixBuf) {
         self.edit_mask(live, false);
@@ -371,14 +371,13 @@ impl Stack {
         }
         self.track(true);
         // The pixels now hold more than a fill or text layer's settings make, so it becomes an ordinary layer.
-        self.list[a].fill = None;
-        self.list[a].text = None;
+        let low_set = self.drop_settings(a);
         let mut out = live.px.clone();
         let low_mask = self.bake_mask_into(a, &mut out);
         let low_fx = self.bake_fx_into(a, &mut out, live.w, live.h);
         live.replace_all(live.w, live.h, out);
         self.wrote();
-        self.merges.push(Merge { pos: self.history.len() - 1, uids: vec![], low_mask, low_fx });
+        self.merges.push(Merge { pos: self.history.len() - 1, uids: vec![], low_mask, low_fx, low_set });
         self.resync();
     }
 }

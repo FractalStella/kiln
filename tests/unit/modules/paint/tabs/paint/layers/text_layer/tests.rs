@@ -144,3 +144,30 @@ fn retext_makes_the_pixels_again() {
     stack.retext(&mut live, layer(""), false);
     assert!(live.px.iter().all(|b| *b == 0));
 }
+
+#[test]
+fn undo_brings_back_the_text_with_its_pixels() {
+    let (mut stack, mut live) = Stack::with_background(64, 64, vec![255; 64 * 64 * 4]);
+    stack.add_text(&mut live, layer("Hi"));
+    stack.retext(&mut live, layer("Hello"), true);
+    stack.retext(&mut live, layer("Hello!"), false);
+    let after = live.px.clone();
+    assert!(stack.undo(&mut live));
+    assert_eq!(stack.list[stack.active].text.as_ref().map(|t| t.words.as_str()), Some("Hi"));
+    assert_eq!(live.px, paint(&layer("Hi"), 64, 64));
+    assert!(stack.redo(&mut live));
+    assert_eq!(stack.list[stack.active].text.as_ref().map(|t| t.words.as_str()), Some("Hello!"));
+    assert_eq!(live.px, after);
+}
+
+#[test]
+fn undo_of_rasterize_brings_the_text_back() {
+    let (mut stack, mut live) = Stack::with_background(64, 64, vec![255; 64 * 64 * 4]);
+    stack.add_text(&mut live, layer("Hi"));
+    stack.track(true);
+    stack.rasterize();
+    stack.track(true);
+    assert!(stack.list[stack.active].text.is_none());
+    assert!(stack.undo(&mut live));
+    assert!(stack.list[stack.active].text.is_some());
+}

@@ -26,12 +26,12 @@ const MIN_SCALE: f32 = 0.02;
 /// Width of a number in the tool bar while the box is up.
 const VALUE_W: f32 = 74.0;
 /// A Twirl, Pinch, Bloat or Restore dab's share of the strength (a stroke lays many), and how many dabs' worth a
-/// second of holding the brush still adds, as Photoshop's Liquify keeps working while held.
+/// second of holding the brush still adds (Liquify keeps working while held).
 const LIQ_DAB: f32 = 0.3;
 const LIQ_PER_SECOND: f32 = 20.0;
 
 /// What the handles do (QA-0193): Free resizes, Skew slides a side along itself, Distort drags a corner anywhere,
-/// Perspective drags a corner and moves its neighbours the other way, as in Photoshop and Krita. Warp bends the piece
+/// Perspective drags a corner and moves its neighbours the other way. Warp bends the piece
 /// with a grid of points and Liquify reshapes its pixels with a brush (QA-0197, `warp.rs`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Mode {
@@ -95,7 +95,7 @@ pub struct Xform {
     liq: Option<Field>,
     liq_img: Option<Img>,
     liq_ver: u32,
-    liq_store: Vec<Rc<Field>>,
+    liq_store: Vec<Option<Rc<Field>>>,
     /// Where the stroke's last dab was (canvas texels), whether Alt turns it the other way, and whether it changed
     /// the field yet.
     liq_last: (f32, f32),
@@ -149,6 +149,10 @@ impl Hist {
         self.future.push(now);
         self.last = Some(prev);
         Some(prev)
+    }
+    /// Every Liquify field (`Pose::liq`) the history can still come back to.
+    fn liq_reachable(&self) -> impl Iterator<Item = u32> + '_ {
+        self.last.iter().chain(&self.past).chain(&self.future).map(|p| p.liq)
     }
     pub fn forward(&mut self, now: Pose) -> Option<Pose> {
         let next = self.future.pop()?;
@@ -204,7 +208,7 @@ impl Xform {
         self.mesh = p.mesh;
         if p.liq != self.liq_ver {
             self.liq_ver = p.liq;
-            self.liq = p.liq.checked_sub(1).and_then(|i| self.liq_store.get(i as usize)).map(|f| (**f).clone());
+            self.liq = p.liq.checked_sub(1).and_then(|i| self.liq_store.get(i as usize)).and_then(|f| f.as_deref().cloned());
         }
         self.liq_img = None;
         self.dirty = true;
@@ -267,8 +271,20 @@ impl Xform {
             return;
         }
         if let Some(f) = &self.liq {
-            self.liq_store.push(Rc::new(f.clone()));
+            self.liq_store.push(Some(Rc::new(f.clone())));
             self.liq_ver = self.liq_store.len() as u32;
+        }
+    }
+    /// Frees the Liquify fields no pose of the undo history (or the box itself) names any more, so a long session of
+    /// strokes after undos does not keep every field it ever made. Indices stay put (poses name them), so the slot
+    /// is emptied, not removed.
+    fn free_liq(&mut self) {
+        let shown = self.liq_ver;
+        let live: Vec<u32> = self.hist.liq_reachable().chain([shown]).collect();
+        for (i, f) in self.liq_store.iter_mut().enumerate() {
+            if f.is_some() && !live.contains(&(i as u32 + 1)) {
+                *f = None;
+            }
         }
     }
     fn half(&self) -> (f32, f32) {
@@ -380,7 +396,7 @@ impl Xform {
         if let Some(f) = self.liq.as_mut() {
             *f = f.flipped(horizontal);
         }
-        self.liq_store = self.liq_store.iter().map(|f| Rc::new(f.flipped(horizontal))).collect();
+        self.liq_store = self.liq_store.iter().map(|f| f.as_ref().map(|f| Rc::new(f.flipped(horizontal)))).collect();
         self.liq_img = None;
         self.dirty = true;
     }
@@ -599,6 +615,7 @@ impl Paint {
             let busy = pointer_down || x.held.is_some();
             let now = x.pose();
             x.hist.settle(now, busy);
+            x.free_liq();
         }
     }
 
@@ -737,7 +754,11 @@ impl Paint {
         let (grid, side) = if warped { x.mesh_grid(warp::FINE) } else { (Vec::new(), 0) };
         let mut pts: Vec<Pos2> = if warped {
             let s = side - 1;
-            let ring = (0..s).map(|i| (i, 0)).chain((0..s).map(|j| (s, j))).chain((1..=s).rev().map(|i| (i, s))).chain((1..=s).rev().map(|j| (0, j)));
+            let ring = (0..s)
+                .map(|i| (i, 0))
+                .chain((0..s).map(|j| (s, j)))
+                .chain((1..=s).rev().map(|i| (i, s)))
+                .chain((1..=s).rev().map(|j| (0, j)));
             ring.map(|(i, j)| grid[j * side + i]).map(|p| self.to_screen(p.0, p.1)).collect()
         } else {
             x.corners().iter().map(|p| self.to_screen(p.0, p.1)).collect()
@@ -848,7 +869,9 @@ impl Paint {
             x.mode = mode;
         }
         if x.mode == Mode::Warp {
-            for (n, label, tip) in [(4, "3×3", "A grid of 3 by 3 cells"), (5, "4×4", "A grid of 4 by 4 cells"), (6, "5×5", "A grid of 5 by 5 cells")] {
+            for (n, label, tip) in
+                [(4, "3×3", "A grid of 3 by 3 cells"), (5, "4×4", "A grid of 4 by 4 cells"), (6, "5×5", "A grid of 5 by 5 cells")]
+            {
                 if crate::theme::icon_text_button(ui, "grid", label, x.mesh_n == n, tip).clicked() && x.mesh_n != n {
                     let old = x.mesh_n.clamp(2, warp::MESH_MAX);
                     x.mesh = warp::regrid(&x.mesh[..old * old], old, n);
@@ -867,7 +890,7 @@ impl Paint {
                 (Liq::Push, "move", "Push: drag the pixels along the stroke"),
                 (Liq::Twirl, "rotate", "Twirl: turn the pixels clockwise while held (Alt: the other way)"),
                 (Liq::Pinch, "merge", "Pinch: pull the pixels towards the middle of the brush (Alt: bloat)"),
-                (Liq::Bloat, "grow", "Bloat: push the pixels out from the middle of the brush (Alt: pinch)"),
+                (Liq::Bloat, "grow", "Bloat: push pixels out from the brush middle (Alt: pinch)"),
                 (Liq::Restore, "undo", "Restore: paint the piece back as it was"),
             ] {
                 if crate::theme::icon_text_button(ui, icon, "", self.opts.liq_kind == kind, tip).clicked() {
@@ -881,13 +904,20 @@ impl Paint {
             .on_hover_text("Brush width, in canvas pixels");
             let mut pct = self.opts.liq_strength * 100.0;
             if ui
-                .add_sized([VALUE_W, crate::theme::size::CONTROL], crate::theme::drag_value(&mut pct).range(1.0..=100.0).suffix(" %").max_decimals(0))
+                .add_sized(
+                    [VALUE_W, crate::theme::size::CONTROL],
+                    crate::theme::drag_value(&mut pct).range(1.0..=100.0).suffix(" %").max_decimals(0),
+                )
                 .on_hover_text("Strength of the brush")
                 .changed()
             {
                 self.opts.liq_strength = pct / 100.0;
             }
-            if x.liq.is_some() && crate::theme::btn_icon(ui, "undo", GROUP_5, "Reset liquify").on_hover_text("Bring back the piece as it was before Liquify").clicked() {
+            if x.liq.is_some()
+                && crate::theme::btn_icon(ui, "undo", GROUP_5, "Reset liquify")
+                    .on_hover_text("Bring back the piece as it was before Liquify")
+                    .clicked()
+            {
                 x.liq = None;
                 x.liq_img = None;
                 x.liq_ver = 0;

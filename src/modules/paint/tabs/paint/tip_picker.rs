@@ -41,8 +41,7 @@ fn round_mask(hard: f32) -> Mask {
 }
 
 /// The tip's shape (QA-0217): a thumbnail of the current tip that opens a grid of the built-in tips and the round
-/// tip, and an Import button that makes any picture the tip (Clip Studio's "Image material" tip, Photoshop's
-/// "Define brush preset"): a transparent picture paints where it has colour, an opaque one where it is dark.
+/// tip, and an Import button that makes any picture the tip: a transparent picture paints where it has colour, an opaque one where it is dark.
 pub fn tip_picker(ui: &mut egui::Ui, brush: &mut Brush) {
     if let Some(path) = crate::ui::files::take("paint_tip_pic") {
         match std::fs::read(&path).ok().and_then(|b| tips::import_tip(&b)) {
@@ -51,7 +50,7 @@ pub fn tip_picker(ui: &mut egui::Ui, brush: &mut Brush) {
                 brush.pics[0].builtin.clear();
                 brush.vals.set("tip_kind", 0.0);
             }
-            None => notify(Level::Warn, "That picture could not be read. Use a PNG, JPG, WebP, GIF or BMP file"),
+            None => notify(Level::Warn, "That picture could not be read (PNG, JPG, WebP, GIF, BMP)"),
         }
     }
     let ctx = ui.ctx().clone();
@@ -84,7 +83,9 @@ pub fn tip_picker(ui: &mut egui::Ui, brush: &mut Brush) {
             egui::Grid::new("paint_tip_grid").spacing(vec2(size::GAP_S, size::GAP_S)).show(ui, |ui| {
                 for (i, (label, tip)) in entries.iter().enumerate() {
                     let tex = match tip {
-                        None => thumb(&ctx, &format!("round{}", brush.vals.num("hardness") as i32), || round_mask(brush.vals.num("hardness"))),
+                        None => {
+                            thumb(&ctx, &format!("round{}", brush.vals.num("hardness") as i32), || round_mask(brush.vals.num("hardness")))
+                        }
                         Some(t) => thumb(&ctx, &format!("tip_{t}"), || tips::builtin_tip(t)),
                     };
                     let chosen = match tip {
@@ -109,7 +110,7 @@ pub fn tip_picker(ui: &mut egui::Ui, brush: &mut Brush) {
         });
         ui.vertical(|ui| {
             ui.label(egui::RichText::new(name).size(theme::text::BODY).color(theme::TEXT));
-            if theme::icon_text_button(ui, "import", "Import picture", false, "Use any picture as the tip: transparent parts and white stay empty, dark or coloured parts paint")
+            if theme::icon_text_button(ui, "import", "Import picture", false, "Use a picture as the tip: dark or coloured parts paint")
                 .clicked()
             {
                 crate::ui::files::pick("paint_tip_pic", || {

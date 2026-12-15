@@ -165,15 +165,7 @@ impl Paint {
             });
         }
         // Thick paint and watercolour (QA-0208): they work with or without carried paint.
-        bar(
-            ui,
-            b,
-            "impasto",
-            "Impasto",
-            "Thick paint: the stroke stands up and catches the light on its ridges",
-            ("sculpt", GROUP_4),
-            0.0..=100.0,
-        );
+        bar(ui, b, "impasto", "Impasto", "Thick paint: strokes stand up and catch the light", ("sculpt", GROUP_4), 0.0..=100.0);
         if b.num("impasto") > 0.0 {
             bar(
                 ui,
@@ -185,25 +177,9 @@ impl Paint {
                 0.0..=360.0,
             );
         }
-        bar(
-            ui,
-            b,
-            "bleed",
-            "Bleed",
-            "When the pen lifts the paint runs out into the paper, further where it is still wet",
-            ("liquid", GROUP_4),
-            0.0..=100.0,
-        );
+        bar(ui, b, "bleed", "Bleed", "Paint runs into the paper when the pen lifts", ("liquid", GROUP_4), 0.0..=100.0);
         if b.num("bleed") > 0.0 {
-            bar(
-                ui,
-                b,
-                "wet_time",
-                "Stays wet",
-                "How long a bled stroke keeps the paper wet for the next one",
-                ("loop", GROUP_4),
-                0.0..=60.0,
-            );
+            bar(ui, b, "wet_time", "Stays wet", "How long the paper stays wet for the next stroke", ("loop", GROUP_4), 0.0..=60.0);
         }
         bar(
             ui,

@@ -10,7 +10,11 @@ const PICK_LAYER: &str = "paint_layer_img";
 const PICK_RESIZED: &str = "paint_img_into";
 
 fn pick(key: &'static str) {
-    crate::ui::files::pick(key, || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS).add_filter("Photoshop", &super::file_formats::LAYERED));
+    crate::ui::files::pick(key, || {
+        crate::ui::files::Dialog::new()
+            .add_filter("Images", &crate::imgfmt::EXTS)
+            .add_filter("Layered images", &super::file_formats::LAYERED)
+    });
 }
 
 impl Paint {

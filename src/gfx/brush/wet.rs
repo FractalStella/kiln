@@ -177,7 +177,7 @@ impl Wet {
 }
 
 /// Paper still wet from watercolour strokes that bled (QA-0208), so the next stroke over it runs further (wet on
-/// wet, as in Rebelle). Each bled stroke leaves a spot that dries evenly over its "Stays wet" time. Times are
+/// wet). Each bled stroke leaves a spot that dries evenly over its "Stays wet" time. Times are
 /// seconds from any fixed start; positions are canvas pixels.
 #[derive(Default)]
 pub struct Damp {

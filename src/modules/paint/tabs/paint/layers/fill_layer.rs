@@ -1,7 +1,7 @@
 use super::super::buf::PixBuf;
 use super::Stack;
 
-/// What a fill layer is filled with (QA-0201, as Clip Studio and Photoshop fill layers): a solid colour or a pattern
+/// What a fill layer is filled with (QA-0201): a solid colour or a pattern
 /// made from two colours and a cell size.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {

@@ -1,7 +1,7 @@
 //! Timelapse (QA-0205): while recording is on for a canvas, every change that settles (the same moment the canvas is
 //! published to the other modules) adds one small frame of the whole picture. The frames are replayed in a window
 //! and exported as MP4 (with ffmpeg), GIF or APNG through the shared encoder (`texgen::animenc`). Recording is per
-//! canvas and off until turned on, as in Clip Studio and Krita; the frames are saved with the project.
+//! canvas and off until turned on; the frames are saved with the project.
 
 use super::*;
 use crate::texgen::animenc::{self, Format};
@@ -188,19 +188,22 @@ impl Paint {
         let id = d.id;
         let on = self.timelapse.get(&id).is_some_and(|r| r.on);
         let n = self.timelapse.get(&id).map_or(0, |r| r.frames.len());
-        let tip = if on { format!("Timelapse: recording this canvas ({n} frames)") } else { "Timelapse: record this canvas as you paint".into() };
+        let tip =
+            if on { format!("Timelapse: recording this canvas ({n} frames)") } else { "Timelapse: record this canvas as you paint".into() };
         let r = crate::theme::icon_btn_tinted(ui, true, "record", if on { DANGER } else { TEXT_SECONDARY }, &tip);
         egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
             ui.set_min_width(200.0);
             let label = if on { "Stop recording" } else { "Record timelapse" };
             if crate::theme::menu_item_icon(ui, if on { "stop" } else { "record" }, DANGER, label)
-                .on_hover_text("Adds a frame each time the picture changes. Recorded per canvas and saved with the project")
+                .on_hover_text("Adds a frame each time the picture changes")
                 .clicked()
             {
                 let rec = self.timelapse.entry(id).or_default();
                 rec.on = !rec.on;
                 rec.seen = None;
-                if rec.on && let Some(t) = cx.shared.texture(id) {
+                if rec.on
+                    && let Some(t) = cx.shared.texture(id)
+                {
                     rec.seen = Some(t.rev);
                     rec.capture(t.w, t.h, &t.rgba);
                 }
@@ -216,7 +219,9 @@ impl Paint {
                 }
                 ui.horizontal(|ui| {
                     let short = self.timelapse_short;
-                    if crate::theme::icon_text_button(ui, "loop", "Full", !short, &format!("Every frame: {:.0} s", length_secs(n, false))).clicked() {
+                    if crate::theme::icon_text_button(ui, "loop", "Full", !short, &format!("Every frame: {:.0} s", length_secs(n, false)))
+                        .clicked()
+                    {
                         self.timelapse_short = false;
                     }
                     let tip = format!("At most {SHORT_FRAMES} frames spread over the whole recording: {:.0} s", length_secs(n, true));
@@ -241,7 +246,10 @@ impl Paint {
                 }
                 ui.separator();
                 let label = if self.timelapse_clear_armed { "Click again to clear" } else { "Clear recording" };
-                if crate::theme::menu_item_icon(ui, "delete", DANGER, label).on_hover_text("Delete every frame of this canvas's recording").clicked() {
+                if crate::theme::menu_item_icon(ui, "delete", DANGER, label)
+                    .on_hover_text("Delete every frame of this canvas's recording")
+                    .clicked()
+                {
                     if self.timelapse_clear_armed {
                         if let Some(r) = self.timelapse.get_mut(&id) {
                             r.clear();
@@ -312,19 +320,22 @@ impl Paint {
                 ui.painter().image(t.id(), r, ERect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             }
             ui.horizontal(|ui| {
-                let (icon, tint, title) = if rp.playing { ("pause", crate::theme::WARNING, "Pause") } else { ("play", crate::theme::SUCCESS, "Play") };
+                let (icon, tint, title) =
+                    if rp.playing { ("pause", crate::theme::WARNING, "Pause") } else { ("play", crate::theme::SUCCESS, "Play") };
                 if crate::theme::tinted_icon_button(ui, icon, tint, title, "").clicked() {
                     if !rp.playing && k + 1 >= n {
                         rp.at = 0.0;
                     }
                     rp.playing = !rp.playing;
                 }
-                let mut f = k;
-                if ui.add(egui::Slider::new(&mut f, 0..=n - 1).show_value(false)).changed() {
-                    rp.at = f as f32;
+                let (mut f, of) = ((k + 1) as f32, format!(" / {n}"));
+                let moved = ui.add(
+                    crate::theme::BarSlider::new(&mut f, 1.0..=n.max(2) as f32, "Frame").icon("animate", crate::theme::GROUP_5).suffix(&of),
+                );
+                if moved.changed() {
+                    rp.at = (f.round().max(1.0) - 1.0).min((n - 1) as f32);
                     rp.playing = false;
                 }
-                ui.label(format!("{} / {n}", k + 1));
             });
         });
         if open {
@@ -364,7 +375,8 @@ impl Paint {
     /// What the unsaved check counts of the recordings.
     pub(super) fn timelapse_revision(&self, h: &mut impl std::hash::Hasher) {
         use std::hash::Hash;
-        let mut ids: Vec<_> = self.timelapse.iter().map(|(id, r)| (*id, r.on, r.w, r.h, r.frames.len(), r.frames.last().map(Vec::len))).collect();
+        let mut ids: Vec<_> =
+            self.timelapse.iter().map(|(id, r)| (*id, r.on, r.w, r.h, r.frames.len(), r.frames.last().map(Vec::len))).collect();
         ids.sort();
         ids.hash(h);
     }

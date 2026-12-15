@@ -1,9 +1,10 @@
 use super::super::buf::PixBuf;
 use super::super::ops::Img;
 use super::Stack;
+use super::undo::Step;
 use ab_glyph::{Font as _, FontRef, PxScale, ScaleFont as _, point};
 
-/// How the lines of a text layer sit against each other (QA-0192, as in Clip Studio, Photoshop and Krita).
+/// How the lines of a text layer sit against each other (QA-0192).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Align {
     Left,
@@ -216,15 +217,32 @@ impl Stack {
             return;
         }
         let px = paint(&t, live.w, live.h);
+        if undo {
+            // Settle what came before, so this edit is its own step and Undo puts the old settings back with the
+            // old pixels.
+            self.track(true);
+        }
         if !t.blank() {
             self.list[self.active].name = t.title();
         }
-        self.list[self.active].text = Some(t);
+        let uid = self.list[self.active].uid;
         if undo {
+            let before = self.list[self.active].text.replace(t.clone());
             live.replace_all(live.w, live.h, px);
+            if let Some(before) = before {
+                self.push(Step::Text(uid, Box::new((before, t))));
+            }
         } else {
+            // The keystrokes after the first belong to that step: its "after" settings follow them.
+            if let Some((Step::Text(u, pair), _)) = self.history.last_mut()
+                && *u == uid
+            {
+                pair.1 = t.clone();
+            }
+            self.list[self.active].text = Some(t);
             live.replace_quiet(px);
         }
+        self.resync();
     }
 }
 

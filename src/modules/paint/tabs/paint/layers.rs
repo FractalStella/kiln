@@ -8,11 +8,11 @@ mod picks;
 mod text_layer;
 mod undo;
 pub use effects::{Effects, MAX_OFFSET as FX_MAX_OFFSET, MAX_SIZE as FX_MAX_SIZE};
-pub use fill_layer::{Fill, Kind as FillKind, KINDS as FILL_KINDS};
+pub use fill_layer::{Fill, KINDS as FILL_KINDS, Kind as FillKind};
 pub use folders::Place;
-pub use text_layer::{covers as text_covers, default_size as text_default_size, image as text_image, measure as text_measure};
-pub use text_layer::{ALIGNS, Align, FONTS, GAP as TEXT_GAP, MAX_SIZE as TEXT_MAX, TextLayer};
 pub use mask::{mask_value, values_to_mask};
+pub use text_layer::{ALIGNS, Align, FONTS, GAP as TEXT_GAP, MAX_SIZE as TEXT_MAX, TextLayer};
+pub use text_layer::{covers as text_covers, default_size as text_default_size, image as text_image, measure as text_measure};
 use undo::Step;
 pub use undo::{KEPT, StepRow};
 
@@ -56,7 +56,7 @@ pub struct Layer {
     pub lock_pos: bool,
     /// The reference layer: Fill and the magic wand find their regions on it instead of the current layer.
     pub reference: bool,
-    /// Layer colour (QA-0081, as in Clip Studio): while on, the layer shows in `tint`, dark parts in the colour and
+    /// Layer colour (QA-0081): while on, the layer shows in `tint`, dark parts in the colour and
     /// light parts fading to white, without changing its pixels. Merging down bakes it in, as it is seen.
     pub tint_on: bool,
     pub tint: [u8; 3],
@@ -72,7 +72,7 @@ pub struct Layer {
     /// A text layer's settings (QA-0192): its pixels are made from them until it is rasterized.
     pub text: Option<TextLayer>,
     pub buf: Option<PixBuf>,
-    /// A layer mask (QA-0194, as in Photoshop and Clip Studio): white shows the layer, black hides it, grey in
+    /// A layer mask (QA-0194): white shows the layer, black hides it, grey in
     /// between. `masked` is the truth; the mask's pixels are in `mask`, or in the live buffer while it is painted on.
     pub masked: bool,
     /// Off: the mask is kept but hides nothing (Shift+click on its preview).
@@ -126,7 +126,14 @@ impl Layer {
         }
     }
     fn is_plain(&self) -> bool {
-        self.shown && self.opacity >= 0.999 && self.mode == 0 && !self.clipped && !self.tint_on && !self.folder && !self.masked && !self.effects.any()
+        self.shown
+            && self.opacity >= 0.999
+            && self.mode == 0
+            && !self.clipped
+            && !self.tint_on
+            && !self.folder
+            && !self.masked
+            && !self.effects.any()
     }
 }
 
@@ -163,6 +170,8 @@ struct Merge {
     low_mask: Option<u32>,
     /// The layer whose effects the step baked in, with the effects it had.
     low_fx: Option<(u32, Effects)>,
+    /// The layer whose fill or text settings the step dropped (its pixels no longer match them), with what it had.
+    low_set: Option<(u32, Option<Fill>, Option<TextLayer>)>,
 }
 impl Default for Stack {
     fn default() -> Self {
@@ -626,8 +635,7 @@ impl Stack {
             .collect();
         self.switch(live, low);
         // The lowest layer takes the picture's pixels, so its settings no longer describe them.
-        self.list[low].fill = None;
-        self.list[low].text = None;
+        let low_set = self.drop_settings(low);
         let mut out = live.px.clone();
         let low_mask = self.bake_mask_into(low, &mut out);
         let low_fx = self.bake_fx_into(low, &mut out, live.w, live.h);
@@ -645,7 +653,7 @@ impl Stack {
         groups.reverse();
         let uids = groups.iter().map(|(_, l)| l[0].uid).collect();
         self.keep_removed(groups);
-        self.merges.push(Merge { pos: self.history.len() - 1, uids, low_mask, low_fx });
+        self.merges.push(Merge { pos: self.history.len() - 1, uids, low_mask, low_fx, low_set });
         self.resync();
     }
     /// Merge visible (QA-0151): every shown layer, outside hidden folders, into the lowest shown one.
@@ -657,6 +665,13 @@ impl Stack {
     pub fn wrote(&mut self) {
         let uid = self.list[self.active].uid;
         self.push(if self.mask_edit { Step::Mask(uid) } else { Step::Paint(uid) });
+    }
+    /// Turns layer `k` into an ordinary layer (its pixels no longer match its fill or text settings); the uid and
+    /// the settings it had, for undo. None when it had none.
+    pub(super) fn drop_settings(&mut self, k: usize) -> Option<(u32, Option<Fill>, Option<TextLayer>)> {
+        let l = &mut self.list[k];
+        let had = (l.uid, l.fill.take(), l.text.take());
+        (had.1.is_some() || had.2.is_some()).then_some(had)
     }
     /// Undo of a merge: its layers come back from "Bring back" (unless that already took them).
     fn unmerge(&mut self, pos: usize) {
@@ -671,6 +686,12 @@ impl Stack {
             && let Some(l) = self.list.iter_mut().find(|l| l.uid == uid)
         {
             l.effects = fx;
+        }
+        if let Some((uid, fill, text)) = m.low_set.clone()
+            && let Some(l) = self.list.iter_mut().find(|l| l.uid == uid)
+        {
+            l.fill = fill;
+            l.text = text;
         }
         if m.uids.is_empty() {
             return;
@@ -703,6 +724,11 @@ impl Stack {
         {
             (l.effects.outline.on, l.effects.shadow.on, l.effects.glow.on) = (false, false, false);
         }
+        if let Some((uid, ..)) = m.low_set
+            && let Some(l) = self.list.iter_mut().find(|l| l.uid == uid)
+        {
+            (l.fill, l.text) = (None, None);
+        }
         let mut groups = vec![];
         for k in (0..self.list.len()).rev() {
             if m.uids.contains(&self.list[k].uid) {
@@ -723,6 +749,7 @@ impl Stack {
                 return if back { live.undo() } else { live.redo() };
             };
             let (uid, on_mask) = match &step {
+                Step::Text(uid, _) => (*uid, false),
                 Step::Layers(c) => {
                     self.step_layers(live, c, back);
                     if back {
@@ -740,7 +767,19 @@ impl Stack {
             if on_mask && !self.edit_mask(live, true) {
                 continue;
             }
-            let redone = if on_mask { Step::Mask(uid) } else { Step::Paint(uid) };
+            // A text edit keeps its step and puts the settings that go with the pixels it just restored.
+            let redone = match step {
+                Step::Text(uid, t) => {
+                    let now = if back { t.0.clone() } else { t.1.clone() };
+                    if !now.blank() {
+                        self.list[here].name = now.title();
+                    }
+                    self.list[here].text = Some(now);
+                    Step::Text(uid, t)
+                }
+                _ if on_mask => Step::Mask(uid),
+                _ => Step::Paint(uid),
+            };
             let done = if back { live.undo() } else { live.redo() };
             if done {
                 if back {
@@ -775,8 +814,7 @@ impl Stack {
         if self.simple() {
             return None;
         }
-        let meta = serde_json::json!({ "active": self.active, "layers": self.list.iter().map(|l| serde_json::json!({ "name": l.name, "shown": l.shown, "opacity": l.opacity, "mode": l.mode, "clipped": l.clipped, "keep_alpha": l.keep_alpha, "lock_pixels": l.lock_pixels, "lock_pos": l.lock_pos, "reference": l.reference, "tint_on": l.tint_on, "tint": l.tint, "folder": l.folder, "parent": self.index_of(l.parent), "open": l.open, "fill": l.fill.as_ref().map(Fill::json), "text": l.text.as_ref().map(TextLayer::json), "fx": l.effects.any().then(|| l.effects.json()), "mask_on": l.mask_on })).collect::<Vec<_>>() });
-        let mut meta = meta;
+        let mut meta = serde_json::json!({ "active": self.active, "layers": self.list.iter().map(|l| serde_json::json!({ "name": l.name, "shown": l.shown, "opacity": l.opacity, "mode": l.mode, "clipped": l.clipped, "keep_alpha": l.keep_alpha, "lock_pixels": l.lock_pixels, "lock_pos": l.lock_pos, "reference": l.reference, "tint_on": l.tint_on, "tint": l.tint, "folder": l.folder, "parent": self.index_of(l.parent), "open": l.open, "fill": l.fill.as_ref().map(Fill::json), "text": l.text.as_ref().map(TextLayer::json), "fx": l.effects.any().then(|| l.effects.json()), "mask_on": l.mask_on })).collect::<Vec<_>>() });
         let mut masks = vec![];
         for k in 0..self.list.len() {
             if let Some(b) = self.mask_px(k, live) {
@@ -843,12 +881,13 @@ impl Stack {
             l.buf = Some(PixBuf::new(w, h, px));
             l.mask_on = m["mask_on"].as_bool().unwrap_or(true);
             if let Some(at) = m["mask"].as_u64() {
-                let (mw, mh, mpx) = crate::imgfmt::decode_rgba(pictures.get(at as usize)?)?;
-                if (mw as i32, mh as i32) != (w, h) {
-                    return None;
+                // A mask picture that is missing or the wrong size loses only that mask, not the document.
+                if let Some((mw, mh, mpx)) = pictures.get(at as usize).and_then(|b| crate::imgfmt::decode_rgba(b))
+                    && (mw as i32, mh as i32) == (w, h)
+                {
+                    l.masked = true;
+                    l.mask = Some(PixBuf::new(w, h, mpx));
                 }
-                l.masked = true;
-                l.mask = Some(PixBuf::new(w, h, mpx));
             }
             stack.list.push(l);
             let _ = k;

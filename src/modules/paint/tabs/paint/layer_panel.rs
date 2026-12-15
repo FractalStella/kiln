@@ -156,7 +156,7 @@ fn row_menu(resp: &egui::Response, f: &RowFacts, out: &mut Option<Menu>) {
             item(ui, true, "", "layers", INFO, "Convert to layer", Menu::Convert);
         }
         ui.separator();
-        // Layer mask (QA-0194), the entries Photoshop's Layer > Layer Mask menu has.
+        // Layer mask (QA-0194), the usual mask entries.
         if f.masked {
             let (edit, edit_icon) = if f.on_mask { ("Paint on the pixels", "brush") } else { ("Paint on the mask", "mask") };
             item(ui, true, "", edit_icon, MASK_TINT, edit, Menu::MaskEdit);
@@ -386,7 +386,7 @@ impl Paint {
                             ui.painter().rect_stroke(rect, 2.0, egui::Stroke::new(1.0, ring), egui::StrokeKind::Inside);
                         }
                         // The mask's preview (QA-0194): click paints on it, Shift+click turns it off or on, Alt+click
-                        // shows it alone on the canvas, Ctrl+click selects from it (Photoshop's clicks).
+                        // shows it alone on the canvas, Ctrl+click selects from it.
                         if let Some(t) = &mask_preview {
                             let (mrect, mresp) = ui.allocate_exact_size(egui::vec2(PREVIEW, PREVIEW), egui::Sense::click());
                             let p = ui.painter();
@@ -462,31 +462,31 @@ impl Paint {
                             resp.on_hover_text(tip);
                         }
                     });
-                // A click on the thumbnail counts as a click on the row. Ctrl+click on a layer's thumbnail selects
-                // its pixels (Photoshop, Clip Studio); Ctrl+click on the row marks it for several-layer actions.
-                if grab.clicked() || thumb_clicked {
-                    let m = ui.input(|i| i.modifiers);
-                    if thumb_clicked && m.command && !l.folder {
-                        row_pick = Some(Menu::SelectPixels);
-                    } else if m.shift {
-                        self.layer_marks = pick_range(&listed, active_uid, l.uid).into_iter().collect();
-                    } else if m.command {
-                        if self.layer_marks.is_empty() {
-                            self.layer_marks.insert(active_uid);
-                        }
-                        if !self.layer_marks.remove(&l.uid) {
-                            self.layer_marks.insert(l.uid);
-                        }
-                    } else {
-                        self.layer_marks.clear();
-                        if k != active {
-                            switch = Some(k);
-                        } else if thumb_clicked && on_mask {
-                            // A click on the layer's own preview goes back to painting its pixels.
-                            row_pick = Some(Menu::MaskEdit);
+                    // A click on the thumbnail counts as a click on the row. Ctrl+click on a layer's thumbnail selects
+                    // its pixels; Ctrl+click on the row marks it for several-layer actions.
+                    if grab.clicked() || thumb_clicked {
+                        let m = ui.input(|i| i.modifiers);
+                        if thumb_clicked && m.command && !l.folder {
+                            row_pick = Some(Menu::SelectPixels);
+                        } else if m.shift {
+                            self.layer_marks = pick_range(&listed, active_uid, l.uid).into_iter().collect();
+                        } else if m.command {
+                            if self.layer_marks.is_empty() {
+                                self.layer_marks.insert(active_uid);
+                            }
+                            if !self.layer_marks.remove(&l.uid) {
+                                self.layer_marks.insert(l.uid);
+                            }
+                        } else {
+                            self.layer_marks.clear();
+                            if k != active {
+                                switch = Some(k);
+                            } else if thumb_clicked && on_mask {
+                                // A click on the layer's own preview goes back to painting its pixels.
+                                row_pick = Some(Menu::MaskEdit);
+                            }
                         }
                     }
-                }
                 });
                 if let Some(m) = mask_click {
                     // Alt+click comes as MaskHide: show the mask alone. A plain click on the mask painted on stays.
@@ -703,7 +703,7 @@ impl Paint {
                         *act = Some(code);
                     }
                 }
-                // Add mask (QA-0194): from the selection when there is one, Alt+click hides all (Photoshop).
+                // Add mask (QA-0194): from the selection when there is one, Alt+click hides all.
                 let masked = d.stack.list[d.stack.active].masked;
                 let mask_tip = if masked { "Add mask: this layer has one" } else { "Add a layer mask (Alt+click: hide all)" };
                 if crate::theme::icon_btn_tinted(ui, !masked, "mask", MASK_TINT, mask_tip).clicked() {
@@ -860,12 +860,17 @@ impl Paint {
                         ui.selectable_value(&mut fill.kind, kind, kind.name());
                     }
                 });
-                ui.add(egui::DragValue::new(&mut fill.cell).range(1..=512).prefix("Cell "));
-                if crate::theme::btn(ui, "Use brush colours").clicked() {
+                let mut cell = fill.cell as f32;
+                ui.add(crate::theme::BarSlider::new(&mut cell, 1.0..=512.0, "Cell").icon("grid", crate::theme::GROUP_5).suffix(" px"));
+                fill.cell = cell.round() as u32;
+                if crate::theme::btn_icon(ui, "brush", crate::theme::GROUP_5, "Use brush colours").clicked() {
                     fill.ink = brush;
                     fill.paper = second;
                 }
-                if crate::theme::btn(ui, "Rasterize").on_hover_text("Keep the pixels, drop the settings: paint tools work on it").clicked() {
+                if crate::theme::btn_icon(ui, "pencil", crate::theme::TEXT_SECONDARY, "Rasterize")
+                    .on_hover_text("Keep the pixels, drop the settings: paint tools work on it")
+                    .clicked()
+                {
                     raster = true;
                 }
             });
@@ -883,7 +888,7 @@ impl Paint {
     }
 
     /// The Layer effects window (QA-0204) for the layer the Layer effects entry opened: outline, drop shadow and
-    /// glow, each with its switch, colour and sizes, as in Photoshop's Layer Style. True when a setting changed;
+    /// glow, each with its switch, colour and sizes. True when a setting changed;
     /// the window closes when another layer becomes current.
     fn effects_window(&mut self, ctx: &egui::Context, d: &mut Doc) -> bool {
         use layers::{FX_MAX_OFFSET, FX_MAX_SIZE};
@@ -903,9 +908,12 @@ impl Paint {
                 *c = col.to_srgba_unmultiplied();
             }
         };
-        let head = |ui: &mut egui::Ui, on: &mut bool, icon: &str, name: &str| {
-            crate::theme::icon_toggle(ui, on, icon, &format!("{name} on or off"));
-            ui.label(egui::RichText::new(name).color(if *on { FX_TINT } else { crate::theme::TEXT_MUTED }));
+        let head = |ui: &mut egui::Ui, on: &mut bool, icon: &str, name: &str, c: &mut [u8; 4]| {
+            ui.horizontal(|ui| {
+                crate::theme::icon_toggle(ui, on, icon, &format!("{name} on or off"));
+                ui.label(egui::RichText::new(name).color(if *on { FX_TINT } else { crate::theme::TEXT_MUTED }));
+                colour(ui, c);
+            });
         };
         egui::Window::new("Layer effects")
             .id(egui::Id::unique(("paint_fx_win", uid)))
@@ -913,26 +921,22 @@ impl Paint {
             .resizable(false)
             .open(&mut open)
             .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    head(ui, &mut fx.outline.on, "edge", "Outline");
-                    colour(ui, &mut fx.outline.colour);
-                    ui.add(crate::theme::slider(&mut fx.outline.size, 1..=FX_MAX_SIZE).text("Size").suffix(" px"));
-                });
-                ui.horizontal(|ui| {
-                    head(ui, &mut fx.shadow.on, "light", "Drop shadow");
-                    colour(ui, &mut fx.shadow.colour);
-                    ui.add(egui::DragValue::new(&mut fx.shadow.dx).range(-FX_MAX_OFFSET..=FX_MAX_OFFSET).prefix("X ").suffix(" px"));
-                    ui.add(egui::DragValue::new(&mut fx.shadow.dy).range(-FX_MAX_OFFSET..=FX_MAX_OFFSET).prefix("Y ").suffix(" px"));
-                    ui.add(crate::theme::slider(&mut fx.shadow.blur, 0..=FX_MAX_SIZE).text("Blur").suffix(" px"));
-                });
-                ui.horizontal(|ui| {
-                    head(ui, &mut fx.glow.on, "sparkle", "Glow");
-                    colour(ui, &mut fx.glow.colour);
-                    ui.add(crate::theme::slider(&mut fx.glow.size, 1..=FX_MAX_SIZE).text("Size").suffix(" px"));
-                });
+                head(ui, &mut fx.outline.on, "edge", "Outline", &mut fx.outline.colour);
+                px_bar(ui, &mut fx.outline.size, 1..=FX_MAX_SIZE, "Size", "scale");
+                head(ui, &mut fx.shadow.on, "light", "Drop shadow", &mut fx.shadow.colour);
+                px_bar(ui, &mut fx.shadow.dx, -FX_MAX_OFFSET..=FX_MAX_OFFSET, "X", "move");
+                px_bar(ui, &mut fx.shadow.dy, -FX_MAX_OFFSET..=FX_MAX_OFFSET, "Y", "move");
+                px_bar(ui, &mut fx.shadow.blur, 0..=FX_MAX_SIZE, "Blur", "liquid");
+                head(ui, &mut fx.glow.on, "sparkle", "Glow", &mut fx.glow.colour);
+                px_bar(ui, &mut fx.glow.size, 1..=FX_MAX_SIZE, "Size", "scale");
                 ui.separator();
                 let can = fx.any();
-                if crate::theme::enabled_group(ui, can, "No effect is on", |ui| crate::theme::btn(ui, "Apply effects")).inner.clicked() {
+                if crate::theme::enabled_group(ui, can, "No effect is on", |ui| {
+                    crate::theme::btn_icon(ui, "check", FX_TINT, "Apply effects")
+                })
+                .inner
+                .clicked()
+                {
                     apply = true;
                 }
             });
@@ -949,7 +953,7 @@ impl Paint {
         changed || apply
     }
 
-    /// A mask for the current layer from the selection (Photoshop's Add mask with a selection), which then goes;
+    /// A mask for the current layer from the selection, which then goes;
     /// with no selection the mask shows everything.
     fn add_mask_from_selection(&mut self, d: &mut Doc) {
         let (w, h) = (d.buf.w, d.buf.h);
@@ -998,3 +1002,13 @@ impl Paint {
 #[cfg(test)]
 #[path = "../../../../../tests/unit/modules/paint/tabs/paint/layer_panel/tests.rs"]
 mod tests;
+
+/// One whole-pixel setting of the layer effects as a bar slider with its icon (u32 or i32 fields).
+fn px_bar<N: Copy + TryFrom<i64> + Into<i64>>(ui: &mut egui::Ui, v: &mut N, range: std::ops::RangeInclusive<N>, label: &str, icon: &str) {
+    let mut f = Into::<i64>::into(*v) as f32;
+    let (lo, hi) = (Into::<i64>::into(*range.start()) as f32, Into::<i64>::into(*range.end()) as f32);
+    ui.add(crate::theme::BarSlider::new(&mut f, lo..=hi, label).icon(icon, crate::theme::GROUP_3).suffix(" px"));
+    if let Ok(n) = N::try_from(f.round() as i64) {
+        *v = n;
+    }
+}

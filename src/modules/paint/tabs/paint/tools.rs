@@ -73,7 +73,7 @@ pub fn hint(t: Tool) -> &'static str {
         Tool::Smudge => "Drags colour along the stroke, like a finger in wet paint",
         Tool::Blur => "Softens what the brush passes over",
         Tool::Clone => "Ctrl+click sets the source, then paint to copy it over",
-        Tool::Heal => "Ctrl+click sets the source, then paint: the copy blends with the tone around it",
+        Tool::Heal => "Ctrl+click sets the source, then paint to copy",
     }
 }
 pub fn is_brush(t: Tool) -> bool {
@@ -265,7 +265,7 @@ impl Default for Opts {
             sym_angle: 0.0,
             sym_at: (0.5, 0.5),
             wrap: false,
-            hold_snap: true,
+            hold_snap: false,
             grid: false,
             rulers: false,
             show_guides: true,

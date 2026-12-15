@@ -1,6 +1,5 @@
 //! The global pen pressure curve (QA-0183): one shaping of the pen's raw pressure for every brush, set by hand or by
-//! drawing a test stroke (as Clip Studio's "Pen pressure settings" and Krita's tablet sensitivity curve do). It runs
-//! before the brush's own per-setting dynamics, so a pen that never reaches full pressure, or feels too stiff or too
+//! drawing a test stroke. It runs before the brush's own per-setting dynamics, so a pen that never reaches full pressure, or feels too stiff or too
 //! soft, is fixed once for all brushes.
 
 use super::Paint;
@@ -92,15 +91,17 @@ impl Paint {
                 self.curve_graph(ui);
                 ui.add_space(crate::theme::SPACE_M);
                 let c = &mut self.pen_curve;
-                ui.add(crate::theme::BarSlider::new(&mut c.gamma, GAMMA_RANGE.0..=GAMMA_RANGE.1, "Curve").icon("curve", GROUP_2).decimals(2))
-                    .on_hover_text("Below 1 a light touch already draws strongly; above 1 it takes a harder press");
+                ui.add(
+                    crate::theme::BarSlider::new(&mut c.gamma, GAMMA_RANGE.0..=GAMMA_RANGE.1, "Curve").icon("curve", GROUP_2).decimals(2),
+                )
+                .on_hover_text("Below 1 a light touch draws strongly; above 1 it needs a harder press");
                 let mut full = c.hi * 100.0;
                 let bar = crate::theme::BarSlider::new(&mut full, HI_MIN * 100.0..=100.0, "Full at").icon("pen", GROUP_5).suffix(" %");
                 if ui.add(bar).on_hover_text("The pressure your pen reaches at its hardest counts as full").changed() {
                     c.hi = (full / 100.0).max(c.lo + 0.05);
                 }
                 self.calibration_pad(ui);
-                if !self.pen_curve.is_default() && crate::theme::btn(ui, "Reset").clicked() {
+                if !self.pen_curve.is_default() && crate::theme::btn_icon(ui, "undo", GROUP_5, "Reset").clicked() {
                     self.pen_curve = PenCurve::default();
                 }
             });
@@ -152,7 +153,7 @@ impl Paint {
         p.rect_filled(rect, 0.0, crate::theme::BACKGROUND);
         p.rect_stroke(rect, 0.0, egui::Stroke::new(1.0, if active { GROUP_5 } else { crate::theme::TEXT_MUTED }), egui::StrokeKind::Inside);
         crate::theme::glyph(p, "pen", rect.center(), crate::theme::TEXT_MUTED);
-        resp.on_hover_text("Test stroke: scribble here, light to hard, and the curve fits your pen");
+        resp.on_hover_text("Scribble here, light to hard, and the curve fits your pen");
     }
 }
 

@@ -64,7 +64,7 @@ fn directions_follow_the_copy() {
     assert!((flip.dir(0.0).abs() - PI).abs() < 1e-4);
     let quarter = sym(Kind::Radial).nth(1);
     assert!((quarter.dir(0.0) - FRAC_PI_2).abs() < 1e-4);
-    assert_eq!(Aff::ID.dir(0.7), 0.7);
+    assert_eq!(Aff { m: [1.0, 0.0, 0.0, 1.0], c: (0.0, 0.0) }.dir(0.7), 0.7);
 }
 #[test]
 fn the_turn_handle_gives_the_angle_back() {

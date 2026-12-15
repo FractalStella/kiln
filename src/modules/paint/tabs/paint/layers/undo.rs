@@ -1,5 +1,5 @@
 use super::super::buf::PixBuf;
-use super::{Effects, Fill, Layer, Stack};
+use super::{Effects, Fill, Layer, Stack, TextLayer};
 
 /// What undo restores of a layer: everything but its pixels (they have their own history) and its fold state
 /// (a panel setting, not work).
@@ -20,6 +20,7 @@ pub(super) struct Meta {
     folder: bool,
     parent: u32,
     fill: Option<Fill>,
+    text: Option<TextLayer>,
     effects: Effects,
     masked: bool,
     mask_on: bool,
@@ -43,6 +44,7 @@ impl Meta {
             folder: l.folder,
             parent: l.parent,
             fill: l.fill,
+            text: l.text.clone(),
             effects: l.effects,
             masked: l.masked,
             mask_on: l.mask_on,
@@ -63,6 +65,7 @@ impl Meta {
         l.folder = self.folder;
         l.parent = self.parent;
         l.fill = self.fill;
+        l.text = self.text.clone();
         l.effects = self.effects;
         l.masked = self.masked;
         l.mask_on = self.mask_on;
@@ -111,6 +114,8 @@ impl Change {
             ("mask", format!("Turn {} mask {}", a.name, if a.mask_on { "on" } else { "off" }))
         } else if a.fill != b.fill {
             ("layers", format!("Fill of {}", a.name))
+        } else if a.text != b.text {
+            ("text", format!("Text of {}", a.name))
         } else if a.effects != b.effects {
             ("fxlayer", format!("Effects of {}", a.name))
         } else if a.parent != b.parent {
@@ -136,6 +141,8 @@ pub struct StepRow {
 pub(super) enum Step {
     Paint(u32),
     Mask(u32),
+    /// A text layer's words or settings changed with its pixels: the settings before and after.
+    Text(u32, Box<(TextLayer, TextLayer)>),
     Layers(Box<Change>),
 }
 
@@ -151,12 +158,16 @@ impl Step {
                 Some(l) => ("mask", format!("Paint on the mask of {}", l.name)),
                 None => ("mask", "Paint on a mask".to_string()),
             },
+            Step::Text(uid, _) => match list.iter().find(|l| l.uid == *uid) {
+                Some(l) => ("text", format!("Edit {}", l.name)),
+                None => ("text", "Edit text".to_string()),
+            },
             Step::Layers(c) => c.label(),
         }
     }
     fn uses(&self, uid: u32) -> bool {
         match self {
-            Step::Paint(_) | Step::Mask(_) => false,
+            Step::Paint(_) | Step::Mask(_) | Step::Text(..) => false,
             Step::Layers(c) => c.before.iter().chain(&c.after).any(|m| m.uid == uid),
         }
     }

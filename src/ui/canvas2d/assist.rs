@@ -1,5 +1,5 @@
 //! Drawing rulers (QA-0196), the shared maths of the 2D canvas: a line, curve, ellipse or perspective ruler that a
-//! freehand stroke follows, as Clip Studio's special rulers and Krita's assistants do. A stroke that starts near a
+//! freehand stroke follows. A stroke that starts near a
 //! line, curve or ellipse ruler is drawn on it; with a perspective ruler every other stroke runs toward the vanishing
 //! point (or along the fixed direction) nearest to the way it first moves. Points are canvas pixels.
 use serde::{Deserialize, Serialize};
@@ -206,11 +206,18 @@ pub fn handle_at(rulers: &[Ruler], p: P, reach: f32) -> Option<(usize, usize)> {
 /// What one stroke follows.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Track {
-    Line { at: P, dir: P },
+    Line {
+        at: P,
+        dir: P,
+    },
     Path(Vec<P>),
     Ellipse(Ellipse),
     /// A perspective stroke that has not moved far enough to show its way: held at `start` until then.
-    Pending { start: P, vps: Vec<P>, fixed: Vec<P> },
+    Pending {
+        start: P,
+        vps: Vec<P>,
+        fixed: Vec<P>,
+    },
 }
 
 impl Track {

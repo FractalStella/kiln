@@ -91,7 +91,7 @@ impl Paint {
                         anchor_grid(ui, &mut anchor);
                     }
                     ui.horizontal(|ui| {
-                        if crate::theme::btn(ui, "Cancel").clicked() {
+                        if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel").clicked() {
                             keep = false;
                         }
                         if crate::theme::btn(ui, "Resize").clicked() {
@@ -129,7 +129,7 @@ impl Paint {
                     }
                     let mut ok = enter;
                     ui.horizontal(|ui| {
-                        if crate::theme::btn(ui, "Cancel").clicked() {
+                        if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel").clicked() {
                             keep = false;
                         }
                         if crate::theme::btn(ui, "Rename").clicked() {
@@ -154,7 +154,7 @@ impl Paint {
                 win("Delete canvas").show(ctx, |ui| {
                     ui.label(format!("Delete \"{nm}\"? Materials using it lose their texture."));
                     ui.horizontal(|ui| {
-                        if crate::theme::btn(ui, "Cancel").clicked() {
+                        if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel").clicked() {
                             keep = false;
                         }
                         if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
@@ -176,8 +176,8 @@ impl Paint {
             Dialog::Export { mut name, mut fmt, mut quality, mut colour } => {
                 win("Export").show(ctx, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label("Name");
-                        ui.text_edit_singleline(&mut name);
+                        row_icon(ui, "pen");
+                        ui.add(egui::TextEdit::singleline(&mut name).hint_text("my_picture").desired_width(f32::INFINITY));
                     });
                     ui.horizontal(|ui| {
                         for f in file_formats::ExportFmt::ALL {
@@ -187,15 +187,18 @@ impl Paint {
                         }
                     });
                     if fmt.has_quality() {
-                        ui.horizontal(|ui| {
-                            ui.label("Quality");
-                            ui.add(egui::Slider::new(&mut quality, 1..=100));
-                        });
+                        let mut q = f32::from(quality);
+                        ui.add(
+                            crate::theme::BarSlider::new(&mut q, 1.0..=100.0, "Quality")
+                                .icon("sparkle", crate::theme::GROUP_5)
+                                .suffix(" %"),
+                        );
+                        quality = q.round() as u8;
                     }
-                    // Colour profile and depth (QA-0209), as in the export windows of Photoshop and Krita.
+                    // Colour profile and depth (QA-0209).
                     if fmt.has_profile() {
                         ui.horizontal(|ui| {
-                            ui.label("Profile");
+                            row_icon(ui, "filter");
                             egui::ComboBox::from_id_salt("paint_export_space").selected_text(colour.space.label()).show_ui(ui, |ui| {
                                 for s in crate::util::colour_space::Space::ALL {
                                     ui.selectable_value(&mut colour.space, s, s.label());
@@ -207,7 +210,7 @@ impl Paint {
                         });
                     }
                     ui.horizontal(|ui| {
-                        if crate::theme::btn(ui, "Cancel").clicked() {
+                        if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel").clicked() {
                             keep = false;
                         }
                         if crate::theme::primary_button(ui, "export", "Export", "Choose where to save the file").clicked() {
@@ -244,7 +247,7 @@ impl Paint {
                         h = img.h.clamp(new_texture::MIN_SIDE, new_texture::MAX_SIDE);
                     }
                     ui.horizontal(|ui| {
-                        if crate::theme::btn(ui, "Cancel").clicked() {
+                        if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel").clicked() {
                             keep = false;
                         }
                         if crate::theme::btn(ui, "Import").clicked() {
@@ -289,4 +292,14 @@ impl Paint {
         }
         self.dialog = next;
     }
+}
+
+/// A small icon in front of a dialog row, in place of its word.
+fn row_icon(ui: &mut egui::Ui, id: &str) {
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::hover());
+    crate::theme::glyph(ui.painter(), id, rect.center(), crate::theme::GROUP_5);
+    resp.on_hover_text(match id {
+        "pen" => "Name",
+        _ => "Colour profile",
+    });
 }

@@ -158,8 +158,19 @@ impl Paint {
         // Only the tools that paint get the mirror, wrap and pen force rows (fix 6 of the Paint gap review).
         let picks = matches!(t, Tool::Pick | Tool::Move | Tool::Select | Tool::Lasso | Tool::Wand);
         let draws = !picks && !matches!(t, Tool::Text | Tool::Fill | Tool::Gradient | Tool::Smudge | Tool::Blur | Tool::Clone | Tool::Heal);
-        let pressed =
-            matches!(t, Tool::Brush | Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray | Tool::Line | Tool::Rect | Tool::Ellipse | Tool::Clone | Tool::Heal);
+        let pressed = matches!(
+            t,
+            Tool::Brush
+                | Tool::Pencil
+                | Tool::Eraser
+                | Tool::Dither
+                | Tool::Spray
+                | Tool::Line
+                | Tool::Rect
+                | Tool::Ellipse
+                | Tool::Clone
+                | Tool::Heal
+        );
         ui.add_space(6.0);
         if draws {
             self.symmetry_rows(ui);
@@ -174,12 +185,7 @@ impl Paint {
                 items.push((&mut o.wrap, "loop", "Wrap", "Strokes that leave one edge come back on the other, for tiling patterns"));
             }
             if matches!(t, Tool::Brush | Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray) {
-                items.push((
-                    &mut o.hold_snap,
-                    "ellipse",
-                    "Hold to snap",
-                    "Rest the pen at the end of a stroke to make it a straight line, rectangle or ellipse",
-                ));
+                items.push((&mut o.hold_snap, "ellipse", "Hold to snap", "Rest the pen at the end to make a line, rectangle or ellipse"));
             }
             if pressed {
                 items.push((
@@ -193,11 +199,16 @@ impl Paint {
                 items.push((&mut o.sel_ellipse, "ellipse", "Ellipse", "Select an ellipse inside the drag instead of a rectangle"));
             }
             if t == Tool::Lasso {
-                items.push((&mut o.lasso_poly, "poly", "Polygon", "Click out the corners; click the first corner or press Enter to close"));
-                items.push((&mut o.lasso_fill, "bucket", "Lasso fill", "Paint the loop with the main colour when it closes, instead of selecting it. Inside a selection it stays inside"));
+                items.push((&mut o.lasso_poly, "poly", "Polygon", "Click the corners; Enter or the first corner closes it"));
+                items.push((
+                    &mut o.lasso_fill,
+                    "bucket",
+                    "Lasso fill",
+                    "Paint the closed loop with the main colour instead of selecting it",
+                ));
             }
             if matches!(t, Tool::Clone | Tool::Heal) {
-                items.push((&mut o.clone_aligned, "linked", "Aligned", "Each stroke goes on copying from where the last one stopped, not from the first spot again"));
+                items.push((&mut o.clone_aligned, "linked", "Aligned", "Each stroke goes on from where the last one stopped"));
                 items.push((&mut o.clone_all, "layers", "All layers", "Copy the picture as it shows, not the current layer alone"));
             }
             if t == Tool::Wand {
@@ -211,7 +222,15 @@ impl Paint {
             }
             if pressed {
                 let open = self.pen_curve_open;
-                if crate::theme::icon_text_button(ui, "curve", "Pressure curve", open, "Shape and calibrate the pen's pressure for every brush").clicked() {
+                if crate::theme::icon_text_button(
+                    ui,
+                    "curve",
+                    "Pressure curve",
+                    open,
+                    "Shape and calibrate the pen's pressure for every brush",
+                )
+                .clicked()
+                {
                     self.pen_curve_open = !open;
                 }
             }
@@ -238,8 +257,7 @@ impl Paint {
             self.reset_brush();
         }
     }
-    /// The canvas's paper texture (QA-0206): on or off, which grain, its size and depth. Shared by every brush, as
-    /// the paper in Rebelle and Procreate is.
+    /// The canvas's paper texture (QA-0206): on or off, which grain, its size and depth. Shared by every brush.
     fn paper_rows(&mut self, ui: &mut egui::Ui) {
         let o = &mut self.opts;
         ui.add_space(6.0);
@@ -258,6 +276,8 @@ impl Paint {
         });
         let (lo, hi) = super::tools::PAPER_SCALE;
         ui.add(crate::theme::BarSlider::new(&mut o.paper_scale, lo..=hi, "Paper size").icon("scale", crate::theme::GROUP_3).suffix(" %"));
-        ui.add(crate::theme::BarSlider::new(&mut o.paper_depth, 0.0..=100.0, "Paper depth").icon("sculpt", crate::theme::GROUP_3).suffix(" %"));
+        ui.add(
+            crate::theme::BarSlider::new(&mut o.paper_depth, 0.0..=100.0, "Paper depth").icon("sculpt", crate::theme::GROUP_3).suffix(" %"),
+        );
     }
 }

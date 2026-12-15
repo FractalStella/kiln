@@ -361,9 +361,9 @@ impl Paint {
                     ui,
                     &mut h.ink,
                     &[
-                        (ToneInk::Tone, "Tone", "Dots in the brush colour on a clear layer, like a manga tone layer"),
+                        (ToneInk::Tone, "Tone", "Dots in the brush colour on a clear layer"),
                         (ToneInk::Mono, "Black and white", "Black dots on white"),
-                        (ToneInk::Rgb, "Colour", "One screen for each of red, green and blue, like a colour print"),
+                        (ToneInk::Rgb, "Colour", "One screen each for red, green and blue"),
                     ],
                 );
                 crate::theme::segmented(
@@ -382,7 +382,10 @@ impl Paint {
                 crate::theme::segmented(
                     ui,
                     &mut h.flat,
-                    &[(false, "From picture", "Darker parts get bigger dots"), (true, "Even tone", "Fill with one screentone at this density")],
+                    &[
+                        (false, "From picture", "Darker parts get bigger dots"),
+                        (true, "Even tone", "Fill with one screentone at this density"),
+                    ],
                 );
                 if h.flat {
                     ui.add(BarSlider::new(&mut h.density, 0.0..=100.0, "Density").icon("scatter", tint).suffix(" %"));

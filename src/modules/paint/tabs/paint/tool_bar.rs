@@ -169,7 +169,13 @@ impl Paint {
             }
             Tool::Wand => {
                 number(ui, &mut self.opts.tol, 0.0..=100.0, "Tolerance ", " %", "How different a colour may be and still be picked");
-                switch(ui, &mut self.opts.wand_contig, "linked", "Contiguous", "Only the area the click reaches, not every pixel of that colour");
+                switch(
+                    ui,
+                    &mut self.opts.wand_contig,
+                    "linked",
+                    "Contiguous",
+                    "Only the area the click reaches, not every pixel of that colour",
+                );
                 switch(ui, &mut self.opts.wand_all, "layers", "All layers", "Pick by the picture as it shows, not the current layer alone");
             }
             Tool::Dither => {
@@ -202,7 +208,11 @@ impl Paint {
                 let tip = format!("{} and {} change it", actions::keys(&actions::SMALLER), actions::keys(&actions::BIGGER));
                 number(ui, &mut self.opts.clone_size, 1..=cap, "Size ", " px", &tip);
                 let mut hard = self.opts.clone_hard * 100.0;
-                if slider(ui, BarSlider::new(&mut hard, 0.0..=100.0, "Hardness").suffix(" %"), "How much of the dab is solid before its edge fades") {
+                if slider(
+                    ui,
+                    BarSlider::new(&mut hard, 0.0..=100.0, "Hardness").suffix(" %"),
+                    "How much of the dab is solid before its edge fades",
+                ) {
                     self.opts.clone_hard = hard / 100.0;
                 }
                 let mut alpha = self.opts.clone_alpha * 100.0;
@@ -228,10 +238,22 @@ impl Paint {
                 self.mode_icons(ui);
                 number(ui, &mut self.feather, 1..=200, "Feather ", " px", "How far Feather softens the selection's edge");
                 if tool == Tool::Select {
-                    switch(ui, &mut self.opts.sel_ellipse, "ellipse", "Ellipse", "Select an ellipse inside the drag instead of a rectangle");
+                    switch(
+                        ui,
+                        &mut self.opts.sel_ellipse,
+                        "ellipse",
+                        "Ellipse",
+                        "Select an ellipse inside the drag instead of a rectangle",
+                    );
                 } else {
-                    switch(ui, &mut self.opts.lasso_poly, "poly", "Polygon", "Click out the corners; click the first corner or press Enter to close");
-                    switch(ui, &mut self.opts.lasso_fill, "bucket", "Lasso fill", "Paint the loop with the main colour when it closes, instead of selecting it. Inside a selection it stays inside");
+                    switch(ui, &mut self.opts.lasso_poly, "poly", "Polygon", "Click the corners; Enter or the first corner closes it");
+                    switch(
+                        ui,
+                        &mut self.opts.lasso_fill,
+                        "bucket",
+                        "Lasso fill",
+                        "Paint the closed loop with the main colour instead of selecting it",
+                    );
                 }
             }
             _ => {}
@@ -263,7 +285,7 @@ impl Paint {
         match t {
             Tool::Gradient => switch(ui, &mut self.opts.gdither, "grid", "Dither", "Ordered dither, for pixel art"),
             Tool::Clone | Tool::Heal => {
-                switch(ui, &mut self.opts.clone_aligned, "linked", "Aligned", "Each stroke goes on copying from where the last one stopped, not from the first spot again");
+                switch(ui, &mut self.opts.clone_aligned, "linked", "Aligned", "Each stroke goes on from where the last one stopped");
                 switch(ui, &mut self.opts.clone_all, "layers", "All layers", "Copy the picture as it shows, not the current layer alone");
             }
             Tool::Pick => switch(
@@ -277,14 +299,25 @@ impl Paint {
         }
         let picks = matches!(t, Tool::Pick | Tool::Move | Tool::Select | Tool::Lasso | Tool::Wand);
         let draws = !picks && !matches!(t, Tool::Text | Tool::Fill | Tool::Gradient | Tool::Smudge | Tool::Blur | Tool::Clone | Tool::Heal);
-        let pressed =
-            matches!(t, Tool::Brush | Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray | Tool::Line | Tool::Rect | Tool::Ellipse | Tool::Clone | Tool::Heal);
+        let pressed = matches!(
+            t,
+            Tool::Brush
+                | Tool::Pencil
+                | Tool::Eraser
+                | Tool::Dither
+                | Tool::Spray
+                | Tool::Line
+                | Tool::Rect
+                | Tool::Ellipse
+                | Tool::Clone
+                | Tool::Heal
+        );
         if draws {
             self.symmetry_bar(ui);
             switch(ui, &mut self.opts.wrap, "loop", "", "Wrap: strokes that leave one edge come back on the other");
         }
         if t == Tool::Brush {
-            switch(ui, &mut self.opts.paper, "patterns", "", "Paper texture: every brush stroke catches on it (kind, size and depth in Tool properties)");
+            switch(ui, &mut self.opts.paper, "patterns", "", "Paper texture: every stroke catches on it");
         }
         if super::assist_ui::follows(t) {
             let tip = format!("Drawing rulers: strokes follow them ({}, View › Drawing rulers)", actions::keys(&actions::DRAW_RULERS));

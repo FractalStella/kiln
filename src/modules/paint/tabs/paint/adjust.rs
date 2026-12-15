@@ -25,17 +25,8 @@ pub enum Kind {
 /// The adjustments, in the Image › Adjustments menu.
 pub const ADJUSTMENTS: [Kind; 6] = [Kind::Levels, Kind::Curves, Kind::HueSat, Kind::Balance, Kind::GradientMap, Kind::Threshold];
 /// The filters with settings, in the Filter menu.
-pub const FILTERS: [Kind; 9] = [
-    Kind::Blur,
-    Kind::Sharpen,
-    Kind::Noise,
-    Kind::Quantize,
-    Kind::Dither,
-    Kind::Halftone,
-    Kind::Posterize,
-    Kind::Offset,
-    Kind::Seamless,
-];
+pub const FILTERS: [Kind; 9] =
+    [Kind::Blur, Kind::Sharpen, Kind::Noise, Kind::Quantize, Kind::Dither, Kind::Halftone, Kind::Posterize, Kind::Offset, Kind::Seamless];
 
 impl Kind {
     pub fn name(self) -> &'static str {
@@ -89,7 +80,7 @@ impl Kind {
             Kind::Noise => "Sprinkle grain over the picture",
             Kind::Quantize => "Reduce the picture to this many colours",
             Kind::Dither => "Ordered dither with this many levels",
-            Kind::Halftone => "Turn the tones into dots or lines, or fill with an even screentone",
+            Kind::Halftone => "Turn the tones into dots, lines or an even screentone",
             Kind::Posterize => "Cut each channel to this many levels",
             Kind::Offset => "Slide the picture and wrap it round, to see seams",
             Kind::Seamless => "Blend the edges so the picture tiles",
@@ -300,11 +291,6 @@ pub fn balance(img: &mut Img, b: &[[f32; 3]; 3]) {
             px[k] = (px[k] as f32 + shift).round().clamp(0.0, 255.0) as u8;
         }
     });
-}
-
-#[cfg(test)]
-pub fn gradient_map(img: &mut Img, g: [[u8; 3]; 2]) {
-    gradient_map_stops(img, &super::gradient::two(g[0], g[1]));
 }
 
 /// Colours every pixel by its lightness along the stops (dark at 0, light at 1); alpha stays.

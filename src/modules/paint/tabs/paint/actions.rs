@@ -57,7 +57,7 @@ pub(super) const SHORTCUTS: Action = Action::new("shortcuts", "Keyboard shortcut
 pub(super) const RULERS: Action = Action::new("rulers", "Rulers").keys(M::COMMAND, Key::R);
 pub(super) const GUIDES: Action = Action::new("guides", "Guides").keys(M::COMMAND, Key::Semicolon);
 pub(super) const SNAP: Action = Action::new("snap", "Snap").keys(M::COMMAND.plus(M::SHIFT), Key::Semicolon);
-/// Ctrl+2 as Clip Studio's snap to special ruler.
+/// Ctrl+2 snap to special ruler.
 pub(super) const DRAW_RULERS: Action = Action::new("drawing_rulers", "Follow drawing rulers").keys(M::COMMAND, Key::Num2);
 pub(super) const LAYOUT_GRID: Action = Action::new("layout_grid", "Layout grid").keys(M::COMMAND, Key::Quote);
 pub(super) const LEVELS: Action = Action::new("levels", "Levels…").keys(M::COMMAND, Key::L);
@@ -270,7 +270,7 @@ impl Paint {
     }
 }
 
-/// The keys Paint's letters change to in the Photoshop key set (QA-0176): each action listed here gets these keys,
+/// The keys Paint's letters change to in the classic key set (QA-0176): each action listed here gets these keys,
 /// the others keep theirs, and the letters the set gives away (P, J, Q, O, R, D, H) are free.
 const PHOTOSHOP: [(&str, Option<(M, Key)>); 11] = [
     ("tool_brush", Some((M::NONE, Key::B))),
@@ -286,7 +286,7 @@ const PHOTOSHOP: [(&str, Option<(M, Key)>); 11] = [
     ("tile", None),
 ];
 
-/// Puts Paint's keys back to Kiln's own (`photoshop` false), or switches to the Photoshop key set. Choosing a set
+/// Puts Paint's keys back to Kiln's own (`photoshop` false), or switches to the classic key set. Choosing a set
 /// replaces the keys the user gave earlier, and says so in a message, so the button always answers.
 pub(super) fn apply_key_set(photoshop: bool) {
     crate::ui::keymap::reset_tab(TAB);
@@ -299,11 +299,11 @@ pub(super) fn apply_key_set(photoshop: bool) {
             }
         }
     }
-    let msg = if photoshop { "Photoshop keys are on: B brush, U rect, L lasso, T text" } else { "Kiln keys are back" };
+    let msg = if photoshop { "Classic keys are on: B brush, U rect, L lasso, T text" } else { "Kiln keys are back" };
     crate::modules::notify(crate::modules::Level::Success, msg);
 }
 
-/// True when Paint's keys are the Photoshop set (`photoshop`) or Kiln's own (not `photoshop`), for the top bar's buttons.
+/// True when Paint's keys are the classic set (`photoshop`) or Kiln's own (not `photoshop`), for the top bar's buttons.
 pub(super) fn key_set_active(photoshop: bool) -> bool {
     PHOTOSHOP.iter().all(|(id, keys)| {
         let Some(action) = ACTIONS.iter().find(|a| a.id == *id) else { return true };

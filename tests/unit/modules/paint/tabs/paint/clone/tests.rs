@@ -75,7 +75,8 @@ fn clone_reads_the_snapshot_not_its_own_paint() {
 fn line_leaves_no_gap() {
     let b = buf(60, 20, [9, 9, 9, 255]);
     let mut dst = buf(60, 20, [0; 4]);
-    let r = Run { src: Arc::new(b.px.clone()), base: Arc::new(dst.px.clone()), w: 60, h: 20, off: (0, 0), heal: false, hard: 1.0, alpha: 1.0 };
+    let r =
+        Run { src: Arc::new(b.px.clone()), base: Arc::new(dst.px.clone()), w: 60, h: 20, off: (0, 0), heal: false, hard: 1.0, alpha: 1.0 };
     dab(&mut dst, &r, 5, 10, 6, None);
     line(&mut dst, &r, (5, 10), (50, 10), 6, None);
     for x in 5..=50 {

@@ -74,10 +74,7 @@ pub fn recognise(path: &[(f32, f32)]) -> Option<Snap> {
     let (a, b) = (pts[0], pts[pts.len() - 1]);
     let chord = dist(a, b);
     if chord >= long * 0.6 {
-        let worst = pts
-            .iter()
-            .map(|p| ((b.0 - a.0) * (a.1 - p.1) - (a.0 - p.0) * (b.1 - a.1)).abs() / chord)
-            .fold(0.0, f32::max);
+        let worst = pts.iter().map(|p| ((b.0 - a.0) * (a.1 - p.1) - (a.0 - p.0) * (b.1 - a.1)).abs() / chord).fold(0.0, f32::max);
         return (worst <= chord * LINE_DEV).then_some(Snap::Line(a, b));
     }
     if chord > long * CLOSE_GAP || w.min(h) < MIN_REACH {
@@ -89,7 +86,8 @@ pub fn recognise(path: &[(f32, f32)]) -> Option<Snap> {
         return Some(Snap::Rect(x0, y0, x1, y1));
     }
     let (cx, cy, rx, ry) = ((x0 + x1) * 0.5, (y0 + y1) * 0.5, w * 0.5, h * 0.5);
-    let off = pts.iter().map(|p| (((p.0 - cx) / rx).powi(2) + ((p.1 - cy) / ry).powi(2)).sqrt() - 1.0).map(f32::abs).sum::<f32>() / pts.len() as f32;
+    let off = pts.iter().map(|p| (((p.0 - cx) / rx).powi(2) + ((p.1 - cy) / ry).powi(2)).sqrt() - 1.0).map(f32::abs).sum::<f32>()
+        / pts.len() as f32;
     if off > ELLIPSE_DEV {
         return None;
     }

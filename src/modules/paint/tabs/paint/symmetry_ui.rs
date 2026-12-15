@@ -15,7 +15,19 @@ pub enum Grab {
 
 /// The tools that paint, and so copy through the symmetry.
 pub fn draws(t: Tool) -> bool {
-    !matches!(t, Tool::Pick | Tool::Move | Tool::Select | Tool::Lasso | Tool::Wand | Tool::Text | Tool::Fill | Tool::Gradient | Tool::Smudge | Tool::Blur)
+    !matches!(
+        t,
+        Tool::Pick
+            | Tool::Move
+            | Tool::Select
+            | Tool::Lasso
+            | Tool::Wand
+            | Tool::Text
+            | Tool::Fill
+            | Tool::Gradient
+            | Tool::Smudge
+            | Tool::Blur
+    )
 }
 
 impl Paint {
@@ -110,7 +122,7 @@ fn round_to(part: f32, size: f32) -> f32 {
 impl Paint {
     fn sym_kind_buttons(&mut self, ui: &mut egui::Ui, labels: bool) {
         for (kind, icon, name, tip) in [
-            (Kind::Mirror, "mirror", "Mirror", "Mirror across the axis: X is the line up and down, Y the line across"),
+            (Kind::Mirror, "mirror", "Mirror", "Mirror across the axis: X up and down, Y across"),
             (Kind::Radial, "world", "Radial", "Copy the stroke around the centre, turn by turn"),
             (Kind::Kaleido, "sparkle", "Kaleidoscope", "Copy the stroke around the centre and mirror every copy"),
         ] {
@@ -149,12 +161,17 @@ impl Paint {
         let on = o.sym_kind != Kind::Mirror || o.sym_x || o.sym_y;
         if o.sym_kind != Kind::Mirror {
             let mut n = o.sym_n.clamp(super::symmetry::MIN_N, super::symmetry::MAX_N) as f32;
-            ui.add(crate::theme::BarSlider::new(&mut n, super::symmetry::MIN_N as f32..=super::symmetry::MAX_N as f32, "Turns").icon("rotate", crate::theme::GROUP_5));
+            ui.add(
+                crate::theme::BarSlider::new(&mut n, super::symmetry::MIN_N as f32..=super::symmetry::MAX_N as f32, "Turns")
+                    .icon("rotate", crate::theme::GROUP_5),
+            );
             o.sym_n = n.round() as u32;
         }
         if on && o.sym_kind != Kind::Radial {
             ui.add(
-                crate::theme::BarSlider::new(&mut o.sym_angle, -180.0..=180.0, "Axis angle").icon("rotate", crate::theme::GROUP_5).suffix(" deg"),
+                crate::theme::BarSlider::new(&mut o.sym_angle, -180.0..=180.0, "Axis angle")
+                    .icon("rotate", crate::theme::GROUP_5)
+                    .suffix(" deg"),
             );
         }
         if on {
@@ -162,7 +179,7 @@ impl Paint {
             ui.add(crate::theme::BarSlider::new(&mut at.0, 0.0..=100.0, "Centre X").icon("move", crate::theme::GROUP_5).suffix(" %"));
             ui.add(crate::theme::BarSlider::new(&mut at.1, 0.0..=100.0, "Centre Y").icon("move", crate::theme::GROUP_5).suffix(" %"));
             o.sym_at = (at.0 / 100.0, at.1 / 100.0);
-            if crate::theme::icon_text_button(ui, "fit", "Centre", false, "Put the centre in the middle of the canvas and the axis upright").clicked() {
+            if crate::theme::icon_text_button(ui, "fit", "Centre", false, "Centre the axis on the canvas and stand it upright").clicked() {
                 o.sym_at = (0.5, 0.5);
                 o.sym_angle = 0.0;
             }

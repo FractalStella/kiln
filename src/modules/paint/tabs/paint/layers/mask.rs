@@ -1,11 +1,11 @@
-//! Layer masks (QA-0194): a grey picture per layer or folder that hides the layer where it is dark, as in Photoshop,
-//! Clip Studio and Krita. Painting on a mask swaps it into the live buffer, so every paint tool, filter and undo
+//! Layer masks (QA-0194): a grey picture per layer or folder that hides the layer where it is dark.
+//! Painting on a mask swaps it into the live buffer, so every paint tool, filter and undo
 //! works on it unchanged; the layer's own pixels wait in `buf` meanwhile.
 use super::super::buf::PixBuf;
 use super::{Layer, Merge, Stack};
 
 /// How much a mask pixel shows its layer, 0 (hidden) to 255 (shown): its lightness times its alpha, so the eraser
-/// hides like black paint (Krita).
+/// hides like black paint.
 pub fn mask_value(p: &[u8]) -> u8 {
     // Rec. 601 luma weights, in thousandths, as `tinted`.
     let light = (299 * p[0] as u32 + 587 * p[1] as u32 + 114 * p[2] as u32) / 1000;
@@ -112,8 +112,8 @@ impl Stack {
         self.mask_edit = on;
         true
     }
-    /// Gives the current layer a mask (`values`, one per pixel; None shows everything) and paints on it next, as
-    /// Photoshop does. A layer that has one keeps it.
+    /// Gives the current layer a mask (`values`, one per pixel; None shows everything) and paints on it next.
+    /// A layer that has one keeps it.
     pub fn add_mask(&mut self, live: &mut PixBuf, values: Option<Vec<u8>>) {
         self.edit_mask(live, false);
         let n = (live.w * live.h) as usize;
@@ -170,7 +170,7 @@ impl Stack {
         let low_mask = self.bake_mask_into(a, &mut out);
         live.replace_all(live.w, live.h, out);
         self.wrote();
-        self.merges.push(Merge { pos: self.history.len() - 1, uids: vec![], low_mask, low_fx: None });
+        self.merges.push(Merge { pos: self.history.len() - 1, uids: vec![], low_mask, low_fx: None, low_set: None });
         self.resync();
     }
 }

@@ -18,18 +18,18 @@ use std::{
 mod actions;
 mod adjust;
 mod adjust_ui;
-mod assist_ui;
 mod anim;
+mod assist_ui;
 mod board;
 mod brush_library;
 mod brush_panel;
 mod brush_popup;
 mod brush_props;
 mod buf;
-mod clone;
 mod canvas;
 mod canvas_tabs;
 mod chrome;
+mod clone;
 mod colour_panel;
 mod copy_out;
 mod cursor;
@@ -60,11 +60,11 @@ mod sel_bar;
 mod soft;
 mod symmetry;
 mod symmetry_ui;
+mod text_edit;
+mod timelapse;
 mod tip_cursor;
 mod tip_picker;
 mod tool_bar;
-mod text_edit;
-mod timelapse;
 mod tool_panel;
 mod tools;
 mod transform;
@@ -1145,7 +1145,7 @@ impl Paint {
         }
         let locked = &doc.stack.list[doc.stack.active];
         if doc.stack.refuses_paint() && !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
-            self.status = "This layer can't take paint: unlock its pixels, or rasterize its fill, in the Layers panel".into();
+            self.status = "This layer can't take paint: unlock or rasterize it".into();
             return;
         }
         if locked.lock_pos && self.tool == Tool::Move {
@@ -1153,7 +1153,7 @@ impl Paint {
             return;
         }
         if matches!(self.tool, Tool::Clone | Tool::Heal) {
-            // Ctrl+click picks where to copy from, as in Krita; Alt stays the picker.
+            // Ctrl+click picks where to copy from; Alt stays the picker.
             if ctrl {
                 self.clone_src = Some((x, y));
                 self.clone_off = None;
@@ -1180,16 +1180,33 @@ impl Paint {
             self.float = None;
         }
         doc.buf.guard = self.guard_for_tool();
-        doc.buf.lock_alpha =
-            doc.stack.list[doc.stack.active].keep_alpha
-                && !doc.stack.editing_mask()
-                && !matches!(tool, Tool::Select | Tool::Lasso | Tool::Wand | Tool::Move);
+        doc.buf.lock_alpha = doc.stack.list[doc.stack.active].keep_alpha
+            && !doc.stack.editing_mask()
+            && !matches!(tool, Tool::Select | Tool::Lasso | Tool::Wand | Tool::Move);
         doc.buf.begin();
         if a[3] != 0 {
             self.push_recent(if button == 2 { self.c2 } else { self.c1 });
         }
         let at = self.fine.unwrap_or((x as f32 + 0.5, y as f32 + 0.5));
-        let mut d = Draw { soft: vec![], from: at, raw: at, tool, x0: x, y0: y, lx: x, ly: y, a, o, new_sel: false, mv: None, path: vec![at], rest_at: at, rest_since: std::time::Instant::now(), snapped: false, clone: None };
+        let mut d = Draw {
+            soft: vec![],
+            from: at,
+            raw: at,
+            tool,
+            x0: x,
+            y0: y,
+            lx: x,
+            ly: y,
+            a,
+            o,
+            new_sel: false,
+            mv: None,
+            path: vec![at],
+            rest_at: at,
+            rest_since: std::time::Instant::now(),
+            snapped: false,
+            clone: None,
+        };
         let (sel, mut rng) = (self.sel, self.rng);
         let eo = self.eff_opts();
         // A locked layer's selection does not carry its pixels away: a press inside it starts a new selection.
@@ -1426,7 +1443,9 @@ impl Paint {
                     d.lx = x;
                     d.ly = y;
                 }
-                Tool::Line | Tool::Rect | Tool::Ellipse if eo.smooth && !eo.wrap && !symmetry::Sym::of(&eo, doc.buf.w as f32, doc.buf.h as f32).active() => {
+                Tool::Line | Tool::Rect | Tool::Ellipse
+                    if eo.smooth && !eo.wrap && !symmetry::Sym::of(&eo, doc.buf.w as f32, doc.buf.h as f32).active() =>
+                {
                     doc.buf.revert();
                     let mut to = fine;
                     if shift {
@@ -1576,9 +1595,17 @@ impl Paint {
                 if d.tool == Tool::Select && d.new_sel && self.sel.is_some_and(|s| s.w * s.h <= 1) {
                     self.sel = None;
                 }
-                if matches!(d.tool, Tool::Select | Tool::Lasso) && d.mv.is_none() && !(d.tool == Tool::Lasso && self.opts.lasso_poly) && !(d.tool == Tool::Lasso && self.opts.lasso_fill) {
+                if matches!(d.tool, Tool::Select | Tool::Lasso)
+                    && d.mv.is_none()
+                    && !(d.tool == Tool::Lasso && self.opts.lasso_poly)
+                    && !(d.tool == Tool::Lasso && self.opts.lasso_fill)
+                {
                     if let Some(base) = self.sel_base.take() {
-                        let new = if d.tool == Tool::Select { self.shape.clone().or_else(|| self.sel.and_then(lasso::Shape::from_rect)) } else { self.shape.clone() };
+                        let new = if d.tool == Tool::Select {
+                            self.shape.clone().or_else(|| self.sel.and_then(lasso::Shape::from_rect))
+                        } else {
+                            self.shape.clone()
+                        };
                         self.join_sel(Some(base), new);
                     }
                 }
@@ -1728,7 +1755,7 @@ impl Paint {
     /// hidden folder (QA-0149): its pixels would never show.
     fn refuse_locked(&mut self, doc: &Doc) -> bool {
         if doc.stack.refuses_paint() {
-            self.status = "This layer can't take paint: unlock its pixels, or rasterize its fill, in the Layers panel".into();
+            self.status = "This layer can't take paint: unlock or rasterize it".into();
             return true;
         }
         false
@@ -1879,8 +1906,14 @@ impl Paint {
         };
         let name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("image").to_string();
         let (iw, ih) = (w.min(new_texture::MAX_SIDE as u32) as i32, h.min(new_texture::MAX_SIDE as u32) as i32);
-        self.dialog =
-            Some(Dialog::Import { name, img: Img { w: w as i32, h: h as i32, d }, into: into && self.cur.is_some(), w: iw, h: ih, layered });
+        self.dialog = Some(Dialog::Import {
+            name,
+            img: Img { w: w as i32, h: h as i32, d },
+            into: into && self.cur.is_some(),
+            w: iw,
+            h: ih,
+            layered,
+        });
     }
 
     fn draw_noise(w: i32, h: i32) -> Vec<u8> {
@@ -2182,7 +2215,11 @@ impl Tab for Paint {
             .inner;
         match empty {
             Some(0) => self.new_dialog(cx),
-            Some(_) => crate::ui::files::pick("paint_img", || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS).add_filter("Photoshop", &file_formats::LAYERED)),
+            Some(_) => crate::ui::files::pick("paint_img", || {
+                crate::ui::files::Dialog::new()
+                    .add_filter("Images", &crate::imgfmt::EXTS)
+                    .add_filter("Layered images", &file_formats::LAYERED)
+            }),
             None => {}
         }
         self.references_ui(&ctx);
