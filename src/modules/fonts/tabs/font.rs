@@ -1903,8 +1903,10 @@ impl FontTab {
 
     fn preview_panel(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.add(egui::DragValue::new(&mut self.preview_px).range(20.0..=120.0).speed(0.5).fixed_decimals(0).suffix(" px")).on_hover_text("Text size");
-            ui.checkbox(&mut self.doc.fallback, "Use fallback for undrawn").on_hover_text("Fill in undrawn characters from a fallback font");
+            ui.add(egui::DragValue::new(&mut self.preview_px).range(20.0..=120.0).speed(0.5).fixed_decimals(0).suffix(" px"))
+                .on_hover_text("Text size");
+            ui.checkbox(&mut self.doc.fallback, "Use fallback for undrawn")
+                .on_hover_text("Fill in undrawn characters from a fallback font");
         });
         ui.add(egui::TextEdit::singleline(&mut self.preview).hint_text("Type to try the font").desired_width(f32::INFINITY));
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), ui.available_height().max(40.0)), Sense::hover());
