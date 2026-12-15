@@ -1,4 +1,4 @@
-//! Paint's compact brush settings (QA-0058): a small window beside the canvas with the current brush's settings by
+//! Paint's compact brush settings (QA-0058): in the Tool properties dock, beside the canvas, with the current brush's settings by
 //! category, in place of opening the whole Brushes module. Only the settings Kiln Paint draws with are listed.
 
 use super::Paint;
@@ -7,12 +7,6 @@ use eframe::egui;
 
 const LABEL_SIZE: [f32; 2] = [118.0, 18.0];
 const COMBO_W: f32 = 130.0;
-/// Room the popup's title, tabs and offset take; the settings list gets the rest of the window height.
-const POPUP_CHROME_H: f32 = 220.0;
-const WINDOW_W: f32 = 380.0;
-const WINDOW_OFFSET: [f32; 2] = [-250.0, 80.0];
-const COLUMN_W: f32 = 330.0;
-const ROWS_MAX_H: f32 = 320.0;
 
 /// The categories with at least one setting Paint uses, each with its icon.
 const CATS: &[(&str, &str)] = &[
@@ -95,58 +89,35 @@ fn row(ui: &mut egui::Ui, v: &mut Vals, s: &'static S) {
 }
 
 impl Paint {
-    pub(super) fn brush_popup(&mut self, ctx: &egui::Context) {
-        let Some(mut sec) = self.brush_pop else { return };
-        let mut open = true;
-        let mut full = false;
-        let title = format!("{} settings", self.opts.brush.name);
-        egui::Window::new(title)
-            .id(egui::Id::unique("paint_brush_popup"))
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(false)
-            .default_width(WINDOW_W)
-            .anchor(egui::Align2::RIGHT_TOP, WINDOW_OFFSET)
-            .show(ctx, |ui| {
-                ui.horizontal_top(|ui| {
-                    ui.vertical(|ui| {
-                        for (name, icon) in CATS {
-                            if crate::theme::tool_button(ui, icon, sec == *name, name, "", "Show these settings").clicked() {
-                                sec = name;
-                            }
-                        }
-                    });
-                    ui.separator();
-                    ui.vertical(|ui| {
-                        ui.set_width(COLUMN_W);
-                        crate::theme::section(ui, sec);
-                        egui::ScrollArea::vertical()
-                            .id_salt("paint_pop_rows")
-                            .max_height((ctx.content_rect().height() - POPUP_CHROME_H).max(ROWS_MAX_H))
-                            .show(ui, |ui| {
-                                for s in rows(sec) {
-                                    row(ui, &mut self.opts.brush.vals, s);
-                                }
-                            });
-                        ui.add_space(crate::theme::SPACE_M);
-                        if crate::theme::icon_text_button(
-                            ui,
-                            "open",
-                            "Open in Brushes",
-                            false,
-                            "Every setting, tip and grain pictures included, in the Brushes module",
-                        )
-                        .clicked()
-                        {
-                            full = true;
-                        }
-                    });
-                });
-            });
-        if full {
+    /// The brush's settings by category, inside the Tool properties dock (mockup Main: Brush settings with its
+    /// category tabs), in place of the window this used to be. `brush_pop` keeps the category shown.
+    pub(super) fn brush_settings(&mut self, ui: &mut egui::Ui) {
+        let mut sec = self.brush_pop.unwrap_or(CATS[0].0);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(2.0, 2.0);
+            for (name, icon) in CATS {
+                if crate::theme::tool_button(ui, icon, sec == *name, name, "", "Show these settings").clicked() {
+                    sec = name;
+                }
+            }
+        });
+        crate::theme::section(ui, sec);
+        for s in rows(sec) {
+            row(ui, &mut self.opts.brush.vals, s);
+        }
+        ui.add_space(crate::theme::SPACE_M);
+        if crate::theme::icon_text_button(
+            ui,
+            "open",
+            "Open in Brushes",
+            false,
+            "Every setting, tip and grain pictures included, in the Brushes module",
+        )
+        .clicked()
+        {
             crate::gfx::brush::library::send_to_editor(&self.opts.brush);
             crate::modules::request_tab("brushes");
         }
-        self.brush_pop = (open && !full).then_some(sec);
+        self.brush_pop = Some(sec);
     }
 }

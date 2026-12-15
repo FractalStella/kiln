@@ -1,0 +1,235 @@
+//! Paint's status bar, zoom pill and palette row, laid out as the redesign mockup (docs/design/paint-ui/redesign/Main.png):
+//! facts about the canvas along the bottom, the zoom and view turn on a pill over the canvas, the palette in the Colour dock.
+use super::*;
+
+/// The gap between facts in the status bar.
+const FACT_GAP: f32 = 20.0;
+/// The palette's swatch sizes in the Colour tab and in the Swatches tab.
+const SWATCH_SMALL: f32 = 18.0;
+const SWATCH_BIG: f32 = 26.0;
+/// How long a status message stays before it fades.
+const STATUS_SHOWN_SECS: f64 = 5.0;
+
+impl Paint {
+    /// The bottom bar: size, colour format, the pixel under the pointer and the current layer; messages at the right.
+    pub(super) fn status_bar(&mut self, ui: &mut egui::Ui, doc: Option<&Doc>) {
+        ui.horizontal(|ui| {
+            ui.set_height(crate::theme::size::CONTROL);
+            ui.spacing_mut().item_spacing.x = FACT_GAP;
+            let fact = |ui: &mut egui::Ui, text: String| {
+                ui.label(egui::RichText::new(text).size(crate::theme::text::SMALL).color(crate::theme::TEXT_SECONDARY));
+            };
+            if let Some(d) = doc {
+                fact(ui, format!("{} × {} px", d.buf.w, d.buf.h));
+                // Every Paint canvas is 8-bit RGBA in sRGB until Paint gains other formats (docs/modules/Paint.md).
+                fact(ui, "RGBA 8-bit · sRGB".into());
+                match self.mouse.filter(|(x, y)| *x >= 0 && *y >= 0 && *x < d.buf.w && *y < d.buf.h) {
+                    Some((x, y)) => {
+                        // The colour you see (every layer and its opacity), not just the current layer's pixel.
+                        let p = d.stack.seen(&d.buf, x, y);
+                        let alpha = if p[3] < 255 { format!(" a{}", p[3]) } else { String::new() };
+                        fact(ui, format!("x {x} y {y}  {}{alpha}", ops::rgb2hex([p[0], p[1], p[2]])));
+                    }
+                    None => fact(ui, "x – y –".into()),
+                }
+                if let Some(l) = d.stack.list.get(d.stack.active) {
+                    fact(ui, format!("Layer: {}", l.name));
+                }
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                // A message fades after a few seconds, so an old one never sits in the bar.
+                let now = ui.input(|i| i.time);
+                let seen_id = egui::Id::unique("paint_status_seen");
+                let (seen, since) = ui.data(|d| d.get_temp::<(String, f64)>(seen_id)).unwrap_or_default();
+                let since = if seen == self.status { since } else { now };
+                ui.data_mut(|d| d.insert_temp(seen_id, (self.status.clone(), since)));
+                if !self.status.is_empty() {
+                    if now - since < STATUS_SHOWN_SECS {
+                        ui.label(egui::RichText::new(&self.status).size(crate::theme::text::SMALL).color(crate::theme::WARNING));
+                        ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(STATUS_SHOWN_SECS - (now - since)));
+                    } else {
+                        self.status.clear();
+                    }
+                }
+            });
+        });
+    }
+
+    /// The pill under the canvas: zoom out, the zoom typed or picked, fit, turn the view and its angle, flip.
+    pub(super) fn zoom_pill(&mut self, ctx: &egui::Context, doc: Option<&Doc>) {
+        use crate::theme::size;
+        if doc.is_none() || self.canvas_rect.width() < 200.0 {
+            return;
+        }
+        let at = pos2(self.canvas_rect.center().x, self.canvas_rect.bottom() - size::GAP_M);
+        egui::Area::new(egui::Id::unique("paint_zoom_pill"))
+            .order(egui::Order::Middle)
+            .pivot(egui::Align2::CENTER_BOTTOM)
+            .fixed_pos(at)
+            .show(ctx, |ui| {
+                crate::theme::bar_card()
+                    .outer_margin(egui::Margin::ZERO)
+                    .inner_margin(egui::Margin::same(size::GAP_S as i8))
+                    .corner_radius(egui::CornerRadius::same((size::TOOL_BUTTON / 2.0) as u8))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = size::GAP_S;
+                            if crate::theme::icon_btn(ui, "search", "Zoom out").clicked() {
+                                self.set_zoom_at_centre(self.zoom / 2.0);
+                            }
+                            // The zoom is typed here or picked from the presets (QA-0174); Ctrl+0 fits, Ctrl+1 is 100 %.
+                            let mut percent = (self.zoom * 100.0).round();
+                            let field =
+                                crate::theme::drag_value(&mut percent).range(2.0..=12800.0).suffix(" %").speed(1.0).fixed_decimals(0);
+                            let r = ui.add_sized([56.0, size::CONTROL], field).on_hover_text("Zoom: drag or type; right-click for presets");
+                            if r.changed() {
+                                self.set_zoom_at_centre(percent / 100.0);
+                            }
+                            r.context_menu(|ui| {
+                                // The same actions the keys run, so the behaviour lives in one place.
+                                if crate::theme::btn(ui, "Fit in view").clicked() {
+                                    self.queued.push(actions::FIT.id);
+                                    ui.close();
+                                }
+                                if crate::theme::btn(ui, "100%").clicked() {
+                                    self.queued.push(actions::ACTUAL_SIZE.id);
+                                    ui.close();
+                                }
+                                if crate::theme::btn(ui, "200%").clicked() {
+                                    self.set_zoom_at_centre(2.0);
+                                    ui.close();
+                                }
+                            });
+                            if crate::theme::icon_btn(ui, "fit", &format!("Fit in view ({})", actions::keys(&actions::FIT))).clicked() {
+                                self.fit_pending = true;
+                            }
+                            // The turned view's angle (QA-0175); a click turns the view on, a right-click upright again.
+                            let turn = crate::theme::icon_btn(ui, "rotate", "Rotate view; right-click to turn it upright");
+                            if turn.clicked() && self.docs.len() <= 1 {
+                                self.rotate_view(ROTATE_STEP);
+                            }
+                            if turn.secondary_clicked() {
+                                self.rot = 0.0;
+                            }
+                            let degrees = self.rot.to_degrees().round().rem_euclid(360.0);
+                            ui.label(egui::RichText::new(format!("{degrees}°")).color(crate::theme::TEXT_SECONDARY));
+                            if crate::theme::tool_button(
+                                ui,
+                                "mirror",
+                                self.flip_view,
+                                "Flip view",
+                                &actions::keys(&actions::FLIP),
+                                FLIP_TIP,
+                            )
+                            .clicked()
+                            {
+                                self.flip_view = !self.flip_view;
+                            }
+                        });
+                    });
+            });
+    }
+
+    /// The palette under the colour picker (mockup: "Recent" and "Project palette"): swatches, add, presets, more.
+    /// `full` is the Swatches tab: the palette's controls and bigger swatches; the Colour tab shows the swatches only.
+    pub(super) fn palette_row(&mut self, ui: &mut egui::Ui, doc: Option<&Doc>, full: bool) {
+        if !full {
+            ui.label(egui::RichText::new("Palette").size(crate::theme::text::SMALL).color(crate::theme::TEXT_SECONDARY));
+        } else {
+            self.palette_controls(ui, doc);
+        }
+        self.palette_swatches(ui, full);
+    }
+
+    fn palette_controls(&mut self, ui: &mut egui::Ui, doc: Option<&Doc>) {
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("Palette").size(crate::theme::text::SMALL).color(crate::theme::TEXT_SECONDARY));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                self.palette_more(ui, doc);
+                egui::ComboBox::from_id_salt("palpreset").selected_text("Presets").width(78.0).show_ui(ui, |ui| {
+                    for (name, cols) in ops::palette_presets() {
+                        if ui.selectable_label(false, name).clicked() {
+                            self.palette = cols.iter().filter_map(|h| ops::hex2rgb(h)).collect();
+                        }
+                    }
+                });
+                if crate::theme::enabled_group(ui, !self.clear[0], "A transparent colour cannot go in the palette", |ui| {
+                    crate::theme::icon_btn(ui, "plus", "Add the primary colour to the palette")
+                })
+                .inner
+                .clicked()
+                    && !self.palette.contains(&self.c1)
+                {
+                    self.palette.push(self.c1);
+                }
+            });
+        });
+    }
+
+    fn palette_swatches(&mut self, ui: &mut egui::Ui, full: bool) {
+        let pal = self.palette.clone();
+        if pal.is_empty() {
+            ui.label(egui::RichText::new("Empty palette").color(crate::theme::TEXT_MUTED));
+        } else {
+            ui.horizontal_wrapped(|ui| {
+                let (p, rem) = Self::swatches(ui, &pal, true, true, if full { SWATCH_BIG } else { SWATCH_SMALL });
+                if let Some((n, c)) = p {
+                    self.set_color(n, c);
+                }
+                if let Some(i) = rem {
+                    self.palette.remove(i);
+                }
+            });
+        }
+        if let Some(p) = crate::ui::files::take("paint_pal") {
+            match std::fs::read_to_string(&p) {
+                Ok(t) => {
+                    let v = parse_palette(&t);
+                    if v.is_empty() {
+                        self.status = "No colors found".into();
+                    } else {
+                        self.palette = v;
+                    }
+                }
+                Err(e) => self.status = format!("Palette: {e}"),
+            }
+        }
+    }
+
+    fn palette_more(&mut self, ui: &mut egui::Ui, doc: Option<&Doc>) {
+        crate::theme::more_menu(ui, "Palette", |ui| {
+            if crate::theme::btn(ui, "Import palette…").clicked() {
+                crate::ui::files::pick("paint_pal", || {
+                    crate::ui::files::Dialog::new().add_filter("Palette", &["hex", "gpl", "txt", "pal"])
+                });
+                ui.close();
+            }
+            if crate::theme::btn(ui, "Export palette…").clicked() {
+                let t: String = self.palette.iter().map(|c| format!("{}\n", &ops::rgb2hex(*c)[1..])).collect();
+                crate::ui::files::save_bytes(|| crate::ui::files::Dialog::new().set_file_name("palette.hex"), t.into_bytes());
+                ui.close();
+            }
+            if crate::theme::btn_any(ui, crate::theme::danger("Clear palette")).clicked() {
+                self.palette.clear();
+                ui.close();
+            }
+            ui.separator();
+            ui.horizontal(|ui| {
+                ui.add(crate::theme::drag_value(&mut self.extract_n).range(2..=64).prefix("Colours "));
+                if crate::theme::enabled_group(ui, doc.is_some(), "Open a canvas first", |ui| crate::theme::btn(ui, "Extract from canvas"))
+                    .inner
+                    .clicked()
+                {
+                    if let Some(d) = doc {
+                        let p = ops::extract_palette(&d.buf.crop(d.buf.full()), self.extract_n as usize);
+                        if !p.is_empty() {
+                            self.palette = p;
+                        }
+                    }
+                    ui.close();
+                }
+            });
+        });
+    }
+}

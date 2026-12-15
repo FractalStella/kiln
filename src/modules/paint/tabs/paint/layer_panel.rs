@@ -112,12 +112,39 @@ struct RowFacts {
     on_mask: bool,
 }
 
+impl RowFacts {
+    fn of(d: &Doc, k: usize, picks: usize, on_mask: bool) -> Self {
+        let l = &d.stack.list[k];
+        let n = d.stack.list.len();
+        RowFacts {
+            folder: l.folder,
+            fill: l.fill.is_some(),
+            text: l.text.is_some(),
+            effects: l.effects.any(),
+            clipped: l.clipped,
+            locked: l.lock_pixels,
+            down: d.stack.can_merge_down_at(k),
+            removable: d.stack.block(k).len() < n,
+            layers: n,
+            picks,
+            masked: l.masked,
+            mask_on: l.mask_on,
+            on_mask,
+        }
+    }
+}
+
 /// The right-click menu of a layer row: new layers, group, duplicate, rename, clip, lock, select pixels, merges and
 /// delete; folders add "Convert to layer". Entries name how many picked layers they act on.
 fn row_menu(resp: &egui::Response, f: &RowFacts, out: &mut Option<Menu>) {
+    resp.context_menu(|ui| row_items(ui, f, out));
+}
+
+/// The entries of a layer's menu, shared by the row's right-click menu and the Layer menu of the menu bar.
+fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
     use crate::theme::{DANGER, GROUP_2, GROUP_5, GROUP_6, INFO, SUCCESS, TEXT_SECONDARY, enabled_group, menu_item_icon};
     let what = if f.folder { "folder" } else { "layer" };
-    resp.context_menu(|ui| {
+    {
         let mut item = |ui: &mut egui::Ui, on: bool, why: &str, icon: &str, tint: egui::Color32, text: &str, m: Menu| {
             if enabled_group(ui, on, why, |ui| menu_item_icon(ui, icon, tint, text)).inner.clicked() {
                 *out = Some(m);
@@ -190,7 +217,7 @@ fn row_menu(resp: &egui::Response, f: &RowFacts, out: &mut Option<Menu>) {
             &format!("{}   Del", for_picks("Delete", f.picks, what)),
             Menu::Delete,
         );
-    });
+    }
 }
 
 /// The layer whose row is under height `y` while a layer is dragged; above the list is the top layer, below it the
@@ -289,21 +316,7 @@ impl Paint {
                 let preview = if d.stack.list[k].folder { None } else { self.layer_preview(&ctx, d, k, uid, version) };
                 let mask_preview = self.mask_preview(&ctx, d, k, uid);
                 let picks = targets(&marks, uid).len();
-                let facts = RowFacts {
-                    folder: d.stack.list[k].folder,
-                    fill: d.stack.list[k].fill.is_some(),
-                    text: d.stack.list[k].text.is_some(),
-                    effects: d.stack.list[k].effects.any(),
-                    clipped: d.stack.list[k].clipped,
-                    locked: d.stack.list[k].lock_pixels,
-                    down: d.stack.can_merge_down_at(k),
-                    removable: d.stack.block(k).len() < d_len,
-                    layers: d_len,
-                    picks,
-                    masked: d.stack.list[k].masked,
-                    mask_on: d.stack.list[k].mask_on,
-                    on_mask,
-                };
+                let facts = RowFacts::of(d, k, picks, on_mask);
                 let marked = self.layer_marks.contains(&uid);
                 let mut row_pick = None;
                 let mut mask_click: Option<Menu> = None;
@@ -447,13 +460,15 @@ impl Paint {
                             // Leaving the rename (the row stops being active, or undo) must not reopen it later.
                             ui.data_mut(|d| d.remove::<bool>(edit_id));
                             let ink = if l.shown { crate::theme::TEXT } else { crate::theme::TEXT_MUTED };
-                            ui.add_sized(
-                                egui::vec2(name_w, ROW_H),
-                                egui::Label::new(egui::RichText::new(l.name.as_str()).size(crate::theme::text::PANEL).color(ink))
-                                    .truncate()
-                                    .selectable(false)
-                                    .sense(egui::Sense::hover()),
-                            );
+                            // Left-aligned after the thumbnail, as every other list (add_sized would centre it).
+                            let label = egui::Label::new(egui::RichText::new(l.name.as_str()).size(crate::theme::text::PANEL).color(ink))
+                                .truncate()
+                                .selectable(false)
+                                .sense(egui::Sense::hover());
+                            ui.allocate_ui_with_layout(egui::vec2(name_w, ROW_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                                ui.set_min_size(egui::vec2(name_w, ROW_H));
+                                ui.add(label);
+                            });
                         }
                         for (glyph, tip) in badges {
                             let (r, resp) = ui.allocate_exact_size(egui::vec2(size::ICON, size::ICON), egui::Sense::hover());
@@ -635,7 +650,13 @@ impl Paint {
                 })
                 .response
                 .on_hover_text("Blend mode: how this layer mixes with the ones below");
-            *changed |= crate::theme::percent_slider(ui, "Opacity", &mut l.opacity, 0.0..=1.0);
+            // The mockup's bar field ("Opacity 100"), filling the rest of the row so it never runs past the dock.
+            let mut pct = l.opacity * 100.0;
+            let bar = crate::theme::BarSlider::new(&mut pct, 0.0..=100.0, "Opacity");
+            if ui.add_sized([ui.available_width(), size::CONTROL], bar).on_hover_text("How see-through this layer is").changed() {
+                l.opacity = pct / 100.0;
+                *changed = true;
+            }
         });
         // Wraps: with the alpha lock and the layer colour the row is wider than a narrow dock.
         ui.horizontal_wrapped(|ui| {
@@ -734,6 +755,23 @@ impl Paint {
     }
 
     /// Does what the layer menu of row `k` asked; `marks` are the picked layers, top first.
+    /// The menu bar's Layer menu: the current layer's own menu (the same entries as its right-click menu).
+    pub(super) fn layer_bar_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
+        let k = d.stack.active;
+        if k >= d.stack.list.len() {
+            return;
+        }
+        let marks: Vec<u32> = d.stack.list.iter().rev().map(|l| l.uid).filter(|u| self.layer_marks.contains(u)).collect();
+        let picks = targets(&marks, d.stack.list[k].uid).len();
+        let facts = RowFacts::of(d, k, picks, d.stack.editing_mask());
+        let mut pick = None;
+        crate::theme::menu_text(ui, "Layer", |ui| row_items(ui, &facts, &mut pick));
+        if let Some(what) = pick {
+            self.layer_menu(ui.ctx(), d, what, k, &marks);
+            Self::touch_all(d);
+        }
+    }
+
     fn layer_menu(&mut self, ctx: &egui::Context, d: &mut Doc, what: Menu, k: usize, marks: &[u32]) {
         let uid = d.stack.list[k].uid;
         let picked = targets(marks, uid);

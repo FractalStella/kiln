@@ -7,14 +7,13 @@ use crate::theme::{GROUP_2, GROUP_4};
 use crate::ui::egui_util::rgb as c32;
 use eframe::egui;
 
-/// The wheel's largest size; it shrinks with a narrow or short dock.
-const WHEEL_MAX: f32 = 220.0;
+/// The wheel's largest size, and its share of the dock's width (the colours and hex sit beside it).
+const WHEEL_MAX: f32 = 160.0;
+const WHEEL_SHARE: f32 = 0.42;
+const HEX_W: f32 = 72.0;
 const SWATCH: f32 = 28.0;
-/// The least the wheel shrinks to, and the height kept under it for the swatches, hex field and shape toggle.
+/// The least the wheel shrinks to.
 const WHEEL_MIN: f32 = 80.0;
-const BELOW_WHEEL: f32 = 80.0;
-/// The strip under the hex field that scrolls: sliders, harmony and recent colours (QA-0171, QA-0200).
-const DETAILS_ROOM: f32 = 100.0;
 /// The second swatch swaps it with the brush colour, as the swap button and X do.
 pub(super) const SECOND_COLOUR_TIP: &str = "Second colour (right mouse). Click to swap it with the brush colour (X)";
 /// One square of the checkerboard that shows the transparent colour.
@@ -43,53 +42,66 @@ impl Paint {
             let hsv = colour_wheel::hsv_from_rgb(cur);
             self.wheel_hsv = if hsv[1] == 0.0 || hsv[2] == 0.0 { [self.wheel_hsv[0], hsv[1], hsv[2]] } else { hsv };
         }
-        let size = ui.available_width().min(WHEEL_MAX).min((ui.available_height() - BELOW_WHEEL - DETAILS_ROOM).max(WHEEL_MIN));
-        ui.vertical_centered(|ui| {
+        // The mockup's Colour tab: the wheel at the left, the two colours, hex and wheel shape beside it; the sliders
+        // are the Sliders tab and the palette goes under it (docs/design/paint-ui/redesign/Main.png).
+        let size = (ui.available_width() * WHEEL_SHARE).clamp(WHEEL_MIN, WHEEL_MAX);
+        ui.horizontal_top(|ui| {
             if colour_wheel::wheel(ui, &mut self.wheel_hsv, self.wheel, size) {
                 self.set_color(n, colour_wheel::rgb_from_hsv(self.wheel_hsv));
             }
-        });
-        ui.horizontal_wrapped(|ui| {
-            for (second, c, name) in [(false, self.c1, "Brush colour (left mouse): the wheel edits it"), (true, self.c2, SECOND_COLOUR_TIP)]
-            {
-                let (rect, r) = ui.allocate_exact_size(egui::vec2(SWATCH, SWATCH), egui::Sense::click());
-                // The wheel always edits the brush colour, the one the left mouse paints with; the second colour is swapped in.
-                let on = !second;
-                swatch(ui.painter(), rect.shrink(3.0), c, self.clear[usize::from(second)]);
-                let ring = if on { crate::theme::ACCENT } else { crate::theme::SEPARATOR };
-                ui.painter().rect_stroke(
-                    rect.shrink(1.0),
-                    4.0,
-                    egui::Stroke::new(if on { 2.0 } else { 1.0 }, ring),
-                    egui::StrokeKind::Inside,
-                );
-                if r.on_hover_text(name).clicked() && second {
-                    self.swap_colors();
+            ui.vertical(|ui| {
+                ui.horizontal(|ui| {
+                    for (second, c, name) in
+                        [(false, self.c1, "Brush colour (left mouse): the wheel edits it"), (true, self.c2, SECOND_COLOUR_TIP)]
+                    {
+                        let (rect, r) = ui.allocate_exact_size(egui::vec2(SWATCH, SWATCH), egui::Sense::click());
+                        // The wheel always edits the brush colour, the one the left mouse paints with; the second colour is swapped in.
+                        let on = !second;
+                        swatch(ui.painter(), rect.shrink(3.0), c, self.clear[usize::from(second)]);
+                        let ring = if on { crate::theme::ACCENT } else { crate::theme::SEPARATOR };
+                        ui.painter().rect_stroke(
+                            rect.shrink(1.0),
+                            4.0,
+                            egui::Stroke::new(if on { 2.0 } else { 1.0 }, ring),
+                            egui::StrokeKind::Inside,
+                        );
+                        if r.on_hover_text(name).clicked() && second {
+                            self.swap_colors();
+                        }
+                    }
+                });
+                let hex = &mut self.hex1;
+                let r = ui
+                    .add(
+                        egui::TextEdit::singleline(hex)
+                            .font(egui::FontId::monospace(crate::theme::text::SMALL))
+                            .desired_width(ui.available_width().min(HEX_W))
+                            .hint_text("#ff7a2e"),
+                    )
+                    .on_hover_text("The colour as hex");
+                if r.lost_focus() {
+                    let h = hex.clone();
+                    self.set_color(n, ops::hex2rgb(&h).unwrap_or(cur));
                 }
-            }
-            if crate::theme::icon_btn(ui, "switch", "Swap the brush colour and the second colour (X)").clicked() {
-                self.swap_colors();
-            }
-            self.clear_button(ui);
-            let hex = &mut self.hex1;
-            let r = ui.add(egui::TextEdit::singleline(hex).desired_width(70.0).hint_text("#ff7a2e")).on_hover_text("The colour as hex");
-            if r.lost_focus() {
-                let h = hex.clone();
-                self.set_color(n, ops::hex2rgb(&h).unwrap_or(cur));
-            }
+                ui.horizontal(|ui| self.wheel_shape(ui));
+                ui.horizontal(|ui| {
+                    if crate::theme::icon_btn(ui, "switch", "Swap the brush colour and the second colour (X)").clicked() {
+                        self.swap_colors();
+                    }
+                    self.clear_button(ui);
+                });
+            });
         });
-        ui.horizontal(|ui| self.wheel_shape(ui));
-        egui::ScrollArea::vertical()
-            .id_salt("paint_colour_details")
-            .max_height(DETAILS_ROOM)
-            .auto_shrink([false, true])
-            .show(ui, |ui| self.colour_details(ui));
-        ui.add_space(4.0);
+    }
+
+    /// The Colour dock's Sliders tab: the sliders, the colours that go with the hue and the recent colours.
+    pub(super) fn sliders_page(&mut self, ui: &mut egui::Ui) {
+        egui::ScrollArea::vertical().id_salt("paint_colour_details").auto_shrink([false, false]).show(ui, |ui| self.colour_details(ui));
     }
 
     /// Typed sliders for the brush colour in HSV and RGB (double-click a bar to type a value), the colours that go with
     /// its hue, and the recent colours (QA-0171, QA-0200).
-    fn colour_details(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn colour_details(&mut self, ui: &mut egui::Ui) {
         let (h0, s0, v0) = (self.wheel_hsv[0] * 360.0, self.wheel_hsv[1] * 100.0, self.wheel_hsv[2] * 100.0);
         let (mut h, mut s, mut v) = (h0, s0, v0);
         ui.add(crate::theme::BarSlider::new(&mut h, 0.0..=360.0, "Hue").icon("sparkle", GROUP_2).suffix("°"));

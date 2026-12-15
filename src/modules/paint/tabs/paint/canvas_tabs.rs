@@ -57,7 +57,9 @@ impl Paint {
         let mut rename: Option<u32> = None;
         let mut new = false;
         let single = self.open.len() <= 1;
-        egui::ScrollArea::horizontal().id_salt("paint_tab_scroll").auto_shrink([false, true]).show(ui, |ui| {
+        // The tabs share the menu bar row (mockup Main): they take what they need, up to half the row, then scroll.
+        let most = (ui.available_width() * 0.5).max(160.0);
+        egui::ScrollArea::horizontal().id_salt("paint_tab_scroll").max_width(most).auto_shrink([true, true]).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 for &id in &self.open {
@@ -139,13 +141,6 @@ impl Paint {
                 }
                 if crate::theme::icon_btn(ui, "plus", "A new canvas, opened in its own tab").clicked() {
                     new = true;
-                }
-                ui.separator();
-                let tip = "Lay every open canvas out side by side on one board, and draw in any of them";
-                if crate::theme::tool_button(ui, "group", self.board_on, "Board", "", tip).clicked() {
-                    self.board_on = !self.board_on;
-                    self.fit_pending = true;
-                    self.view_set = false;
                 }
             });
         });

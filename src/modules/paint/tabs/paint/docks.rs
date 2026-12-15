@@ -19,8 +19,8 @@ pub(super) const FOLD_IDS: [&str; 5] =
     ["paint_colour_dock", "paint_brushes_dock", "paint_layers_dock", "paint_preview_dock", "paint_tool_props"];
 /// The floating card of each tab when the docks close to icon strips: one per dock and tab.
 const CARD_IDS: [[&str; 4]; 5] = [
-    ["paint_colour_dock", "", "", ""],
-    ["paint_brushes_dock", "", "", ""],
+    ["paint_colour_dock", "paint_swatches_card", "paint_sliders_card", ""],
+    ["paint_brushes_dock", "paint_library_card", "", ""],
     ["paint_layers_dock", "paint_history_card", "paint_fill_card", "paint_effects_card"],
     ["paint_preview_dock", "paint_navigator_card_dock", "paint_timelapse_card", ""],
     ["paint_tool_props", "paint_pen_card", "", ""],
@@ -33,7 +33,8 @@ pub(super) fn lay_id() -> egui::Id {
 pub(super) type DockLay = ([usize; COLUMN], [bool; COLUMN]);
 
 pub(super) fn read_lay(ctx: &egui::Context) -> DockLay {
-    ctx.data_mut(|m| *m.get_persisted_mut_or(lay_id(), ([0, 1, 2, 3], [false; COLUMN])))
+    // The mockup's layout (docs/design/paint-ui/redesign/Main.png): Brushes on the left, the rest on the right.
+    ctx.data_mut(|m| *m.get_persisted_mut_or(lay_id(), ([0, 1, 2, 3], [false, true, false, false])))
 }
 
 fn preset(name: &str, places: [(usize, bool, bool); 5]) -> Workspace {
@@ -52,10 +53,31 @@ pub(super) fn presets() -> Vec<Workspace> {
 /// The panels of one side in the order they show: the column's docks, then Tool properties on the right.
 fn side_panels(lay: &DockLay, open: &[bool; 5], left: bool) -> Vec<usize> {
     let mut out: Vec<usize> = lay.0.iter().copied().filter(|k| open[*k] && lay.1[*k] == left).collect();
-    if !left && open[PROPS] {
+    if open[PROPS] && props_left(lay, open) == left {
         out.push(PROPS);
     }
     out
+}
+
+/// Laptop has no left dock: every open panel is a tab of the right dock, so the left column's panels move there.
+pub(super) fn stacked(lay: DockLay, laptop: bool) -> DockLay {
+    if laptop { (lay.0, [false; COLUMN]) } else { lay }
+}
+
+/// Whether the docks are laid out for Laptop (the last frame's layout).
+pub(super) fn laptop(ctx: &egui::Context) -> bool {
+    adaptive::last(ctx, MODULE) == Some(adaptive::Fit::Laptop)
+}
+
+/// Tool properties joins the left column when that column has a dock (mockup Main: Brush settings under Brushes),
+/// else it goes on the right.
+pub(super) fn props_left(lay: &DockLay, open: &[bool; 5]) -> bool {
+    lay.0.iter().any(|k| open[*k] && lay.1[*k])
+}
+
+/// Laptop's right column: the tabs of Colour, Brushes and Tool properties (the upper dock) and the rest (the lower).
+pub(super) fn split_pages(ps: &[(usize, usize)]) -> (Vec<(usize, usize)>, Vec<(usize, usize)>) {
+    ps.iter().copied().partition(|(k, _)| *k == 0 || *k == 1 || *k == PROPS)
 }
 
 /// Every tab of the docks `ks`, as (dock, tab) pairs, for the tabbed dock and the icon strips.
@@ -124,19 +146,23 @@ impl Paint {
     /// Where the docks go this frame: the shared plan for the room `width` leaves.
     pub(super) fn dock_plan(&self, ui: &egui::Ui, width: f32, has_doc: bool, hidden: bool) -> Plan {
         let ctx = ui.ctx();
-        let lay = read_lay(ctx);
+        let fit = adaptive::fit(ctx, MODULE, width);
+        let lay = stacked(read_lay(ctx), fit == adaptive::Fit::Laptop);
         let open = self.open_flags();
         let left = side_panels(&lay, &open, true);
         let right = side_panels(&lay, &open, false);
         let column = right.iter().any(|k| *k < COLUMN).then(|| panel_w(ui, "paint_layers")).unwrap_or(0.0);
-        let props = if open[PROPS] { panel_w(ui, "paint_tool_props") } else { 0.0 };
+        // On the left, Tool properties is stacked in the column and adds no width.
+        // Laptop stacks Tool properties in the right dock as a tab: it adds no width of its own (mockup Laptop.png).
+        let tabbed = fit == adaptive::Fit::Laptop;
+        let props = if open[PROPS] && !props_left(&lay, &open) && !tabbed { panel_w(ui, "paint_tool_props") } else { 0.0 };
         let need = Need {
             width,
             fixed: if hidden { 0.0 } else { TOOL_COLUMN_W },
             left: (has_doc && !left.is_empty()).then(|| panel_w(ui, "paint_docks_left")),
             right: (has_doc && !right.is_empty()).then_some(column + props),
         };
-        adaptive::plan(adaptive::fit(ctx, MODULE, width), need, hidden)
+        adaptive::plan(fit, need, hidden)
     }
 
     /// Shows tab `tab` of dock `k` and brings it to the front: opens and unfolds the dock, makes the tab current and,
@@ -148,10 +174,18 @@ impl Paint {
         [self.colour_open, self.brushes_open, self.layers_open, self.preview_open, self.props_open] = open;
         crate::ui::dock::set_active(ctx, FOLD_IDS[k], tab);
         crate::ui::dock::set_folded(ctx, FOLD_IDS[k], false);
-        let lay = read_lay(ctx);
+        let lay = stacked(read_lay(ctx), laptop(ctx));
         let left = k < COLUMN && lay.1[k];
         let Some(i) = pages(&side_panels(&lay, &open, left)).iter().position(|p| *p == (k, tab)) else { return };
         crate::ui::dock::set_active(ctx, "paint_right_tabs", i);
+        if !left {
+            let (upper, lower) = split_pages(&pages(&side_panels(&lay, &open, false)));
+            if let Some(j) = upper.iter().position(|p| *p == (k, tab)) {
+                crate::ui::dock::set_active(ctx, "paint_right_upper", j);
+            } else if let Some(j) = lower.iter().position(|p| *p == (k, tab)) {
+                crate::ui::dock::set_active(ctx, "paint_right_lower", j);
+            }
+        }
         let strip = if left { "paint_strip_left" } else { "paint_strip_right" };
         let mut state = crate::ui::dock::card_state(ctx, strip);
         state.open = Some(i);
@@ -166,8 +200,15 @@ impl Paint {
     /// The body of tab `tab` of column dock `k`.
     pub(super) fn dock_page(&mut self, ui: &mut egui::Ui, cx: &TabCtx, k: usize, tab: usize, d: &mut Doc) {
         match (k, tab) {
-            (0, _) => self.colour_panel(ui),
-            (1, _) => self.brush_panel(ui),
+            (0, 1) => self.palette_row(ui, Some(d), true),
+            (0, 2) => self.sliders_page(ui),
+            (0, _) => {
+                self.colour_panel(ui);
+                ui.add_space(crate::theme::size::GAP_M);
+                self.palette_row(ui, Some(d), false);
+            }
+            (1, 0) => self.brush_panel(ui),
+            (1, _) => self.library_page(ui),
             (2, 0) => self.layer_panel(ui, d),
             (2, 1) => self.history_panel(ui, d),
             (2, 2) => self.fill_page(ui, d),
@@ -178,11 +219,45 @@ impl Paint {
         }
     }
 
+    /// The Tool properties dock (mockup: Brush settings) with its Pen pressure tab. True when it was hidden.
+    pub(super) fn props_dock(&mut self, ui: &mut egui::Ui, doc: Option<&mut Doc>) -> bool {
+        let ctx = ui.ctx().clone();
+        let mut hide = false;
+        let props = DOCK_TABS[PROPS];
+        let active = crate::ui::dock::active(&ctx, FOLD_IDS[PROPS], props.len());
+        let mut menu = |ui: &mut egui::Ui| {
+            let tip = "Show it again from the Docks menu";
+            if crate::theme::icon_text_button(ui, "eye", "Hide Tool properties", false, tip).clicked() {
+                hide = true;
+                ui.close();
+            }
+        };
+        let spec = crate::ui::dock::PanelSpec {
+            id: FOLD_IDS[PROPS],
+            tabs: props,
+            active,
+            menu: true,
+            fold: false,
+            control_rows: 0,
+            footer: false,
+        };
+        let parts = crate::ui::dock::Parts { menu: Some(&mut menu), ..Default::default() };
+        let out = crate::ui::dock::show(ui, &spec, parts, |ui| {
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(ui, |ui| if active == PEN_TAB { self.pen_curve_page(ui) } else { self.tool_panel(ui, doc) });
+        });
+        if let Some(i) = out.picked {
+            crate::ui::dock::set_active(&ctx, FOLD_IDS[PROPS], i);
+        }
+        hide
+    }
+
     fn dock_body(&mut self, ui: &mut egui::Ui, cx: &TabCtx, (k, tab): (usize, usize), doc: &mut Option<Doc>) {
         if k == PROPS {
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
-                .show(ui, |ui| if tab == PEN_TAB { self.pen_curve_page(ui) } else { self.tool_panel(ui, doc) });
+                .show(ui, |ui| if tab == PEN_TAB { self.pen_curve_page(ui) } else { self.tool_panel(ui, doc.as_mut()) });
         } else if let Some(d) = doc.as_mut() {
             self.dock_page(ui, cx, k, tab, d);
         }
@@ -194,7 +269,7 @@ impl Paint {
             return;
         }
         let ctx = ui.ctx().clone();
-        let lay = read_lay(&ctx);
+        let lay = stacked(read_lay(&ctx), laptop(&ctx));
         let open = self.open_flags();
         for left in [false, true] {
             let side = if left { plan.left } else { plan.right };
@@ -202,19 +277,42 @@ impl Paint {
             let tabs: Vec<crate::ui::dock::PanelTab> = ks.iter().map(|(k, t)| DOCK_TABS[*k][*t]).collect();
             match side {
                 Side::Dock { tabbed: true, .. } => {
-                    let id = "paint_right_tabs";
-                    let active = crate::ui::dock::active(&ctx, id, tabs.len());
-                    let spec =
-                        crate::ui::dock::PanelSpec { id, tabs: &tabs, active, menu: false, fold: false, control_rows: 0, footer: false };
-                    egui::Panel::right(id).default_size(DOCK_W).size_range(DOCK_MIN_W..=DOCK_MAX_W).frame(crate::theme::flush_dock()).show(
-                        ui,
-                        |ui| {
-                            let out = crate::ui::dock::show(ui, &spec, Default::default(), |ui| self.dock_body(ui, cx, ks[active], doc));
-                            if let Some(i) = out.picked {
-                                crate::ui::dock::set_active(&ctx, id, i);
+                    // Laptop: the right column holds two stacked tabbed docks, as the mockup (Laptop.png): Colour,
+                    // Brushes and Tool properties above, Layers and the Game preview below.
+                    let (upper, lower) = split_pages(&ks);
+                    let groups = [("paint_right_upper", upper), ("paint_right_lower", lower)];
+                    let shown = groups.iter().filter(|(_, g)| !g.is_empty()).count().max(1) as f32;
+                    egui::Panel::right("paint_right_tabs")
+                        .default_size(DOCK_W)
+                        .size_range(DOCK_MIN_W..=DOCK_MAX_W)
+                        .frame(crate::theme::flush_dock())
+                        .show(ui, |ui| {
+                            let h = ui.available_height() / shown;
+                            for (id, group) in groups {
+                                if group.is_empty() {
+                                    continue;
+                                }
+                                let group_tabs: Vec<crate::ui::dock::PanelTab> = group.iter().map(|(k, t)| DOCK_TABS[*k][*t]).collect();
+                                let active = crate::ui::dock::active(&ctx, id, group_tabs.len());
+                                let spec = crate::ui::dock::PanelSpec {
+                                    id,
+                                    tabs: &group_tabs,
+                                    active,
+                                    menu: false,
+                                    fold: false,
+                                    control_rows: 0,
+                                    footer: false,
+                                };
+                                ui.allocate_ui(egui::vec2(ui.available_width(), h), |ui| {
+                                    let out = crate::ui::dock::show(ui, &spec, Default::default(), |ui| {
+                                        self.dock_body(ui, cx, group[active], doc)
+                                    });
+                                    if let Some(i) = out.picked {
+                                        crate::ui::dock::set_active(&ctx, id, i);
+                                    }
+                                });
                             }
-                        },
-                    );
+                        });
                 }
                 Side::Strip => {
                     let id = if left { "paint_strip_left" } else { "paint_strip_right" };
