@@ -10,6 +10,7 @@ use std::{
 };
 mod assets;
 mod attach;
+mod bar;
 use crate::gfx::rig2d::bend;
 mod bonesui;
 mod camera;
@@ -165,7 +166,11 @@ const LAYERS_TABS: &[PanelTab<'static>] = &[
     PanelTab { glyph: "layers", name: "Layers", colour: theme::GROUP_2 },
     PanelTab { glyph: "bone", name: "Bones", colour: theme::GROUP_5 },
 ];
-const TIMELINE_TAB: &[PanelTab<'static>] = &[PanelTab { glyph: "key", name: "Timeline", colour: theme::GROUP_6 }];
+const TIMELINE_TABS: &[PanelTab<'static>] = &[
+    PanelTab { glyph: "key", name: "Timeline", colour: theme::GROUP_6 },
+    PanelTab { glyph: "curve", name: "Clips", colour: theme::GROUP_8 },
+];
+const GAME_USE_TAB: &[PanelTab<'static>] = &[PanelTab { glyph: "link", name: "Game use", colour: theme::GROUP_8 }];
 const INSPECTOR_TAB: &[PanelTab<'static>] = &[PanelTab { glyph: "fit", name: "Inspector", colour: theme::GROUP_5 }];
 
 fn spec(id: &'static str, tabs: &'static [PanelTab<'static>]) -> PanelSpec<'static> {
@@ -1066,9 +1071,9 @@ impl Rig2d {
             } else {
                 theme::bar_card()
             })
-            .show(ui, |ui| self.toolbar(ui));
-        if self.has_options_bar() {
-            egui::Panel::top("ext_options").frame(theme::bar_card()).show(ui, |ui| self.ext_options_bar(ui));
+            .show(ui, |ui| self.module_bar(ui));
+        if self.doc.is_some() {
+            egui::Panel::top("ext_options").frame(theme::bar_card()).show(ui, |ui| self.options_bar(ui));
         }
         self.status_bar(ui);
         let (w, h) = (ui.available_width(), ui.available_height());
@@ -1080,10 +1085,22 @@ impl Rig2d {
             .max_size((h * 0.55).max(160.0))
             .frame(dock_frame(recording, mc))
             .show(ui, |ui| {
-                crate::ui::dock::show(ui, &spec("rig_timeline", TIMELINE_TAB), Default::default(), |ui| {
-                    egui::Frame::NONE.inner_margin(egui::Margin::same(theme::size::GAP_S as i8)).show(ui, |ui| self.timeline(ui));
+                let id = ui.make_persistent_id("rig_timeline_tab");
+                let active = ui.data(|d| d.get_temp::<usize>(id)).unwrap_or(0);
+                let out = crate::ui::dock::show(ui, &PanelSpec { active, ..spec("rig_timeline", TIMELINE_TABS) }, Default::default(), |ui| {
+                    egui::Frame::NONE.inner_margin(egui::Margin::same(theme::size::GAP_S as i8)).show(ui, |ui| {
+                        if active == 0 { self.timeline(ui) } else { self.clips_tab(ui) }
+                    });
                 });
+                if let Some(i) = out.picked {
+                    ui.data_mut(|d| d.insert_temp(id, i));
+                }
             });
+        egui::Panel::left("rig_tools")
+            .exact_size(44.0)
+            .resizable(false)
+            .frame(egui::Frame::NONE.fill(theme::BACKGROUND).inner_margin(egui::Margin::symmetric(4, 6)))
+            .show(ui, |ui| self.tool_rail(ui));
         egui::Panel::left("layers")
             .default_size((w * 0.24).clamp(230.0, 360.0))
             .min_size(200.0)
@@ -1092,6 +1109,9 @@ impl Rig2d {
             .show(ui, |ui| {
                 let id = ui.make_persistent_id("rig_layers_tab");
                 let active = ui.data(|d| d.get_temp::<usize>(id)).unwrap_or(0);
+                egui::Panel::bottom("rig_game_use").exact_size(112.0).resizable(false).frame(dock_frame(recording, mc)).show(ui, |ui| {
+                    crate::ui::dock::show(ui, &spec("rig_game_use", GAME_USE_TAB), Default::default(), |ui| self.game_use(ui));
+                });
                 let out = crate::ui::dock::show(ui, &PanelSpec { active, ..spec("rig_layers", LAYERS_TABS) }, Default::default(), |ui| {
                     crate::theme::fixed_panel(ui, |ui| self.layers_panel(ui, active))
                 });
