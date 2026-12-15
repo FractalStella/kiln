@@ -1821,33 +1821,49 @@ impl Tab for Rooms {
             (view, cam, fov, light, style, guides, size, guides_file);
         self.todo.extend(todo);
         let spec = crate::ui::dock::PanelSpec {
-                    id: "rooms_lib_dock",
-                    tabs: LIB_TAB,
-                    active: 0,
-                    menu: false,
-                    fold: false,
-                    control_rows: 0,
-                    footer: false,
-                };
-        crate::ui::dock::movable::movable(ui, "rooms_lib", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_NARROW, &spec, Default::default(), |ui| {
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                        egui::Frame::NONE.inner_margin(egui::Margin::same(theme::size::INSET as i8)).show(ui, |ui| self.catalogue(ui, cx))
-                    });
+            id: "rooms_lib_dock",
+            tabs: LIB_TAB,
+            active: 0,
+            menu: false,
+            fold: false,
+            control_rows: 0,
+            footer: false,
+        };
+        crate::ui::dock::movable::movable(
+            ui,
+            "rooms_lib",
+            crate::ui::dock::Edge::Left,
+            crate::theme::size::DOCK_NARROW,
+            &spec,
+            Default::default(),
+            |ui| {
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    egui::Frame::NONE.inner_margin(egui::Margin::same(theme::size::INSET as i8)).show(ui, |ui| self.catalogue(ui, cx))
                 });
+            },
+        );
         let spec = crate::ui::dock::PanelSpec {
-                    id: "rooms_props_dock",
-                    tabs: PROPS_TAB,
-                    active: 0,
-                    menu: false,
-                    fold: false,
-                    control_rows: 0,
-                    footer: false,
-                };
-        crate::ui::dock::movable::movable(ui, "rooms_props", crate::ui::dock::Edge::Right, crate::theme::size::DOCK_MEDIUM, &spec, Default::default(), |ui| {
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                        egui::Frame::NONE.inner_margin(egui::Margin::same(theme::size::INSET as i8)).show(ui, |ui| self.inspector(ui))
-                    });
+            id: "rooms_props_dock",
+            tabs: PROPS_TAB,
+            active: 0,
+            menu: false,
+            fold: false,
+            control_rows: 0,
+            footer: false,
+        };
+        crate::ui::dock::movable::movable(
+            ui,
+            "rooms_props",
+            crate::ui::dock::Edge::Right,
+            crate::theme::size::DOCK_MEDIUM,
+            &spec,
+            Default::default(),
+            |ui| {
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    egui::Frame::NONE.inner_margin(egui::Margin::same(theme::size::INSET as i8)).show(ui, |ui| self.inspector(ui))
                 });
+            },
+        );
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin::same(12))).show(
             ui,
             |ui| {

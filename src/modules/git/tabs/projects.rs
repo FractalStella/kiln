@@ -683,61 +683,68 @@ impl Tab for Projects {
             self.shown = None;
         }
         if only.is_none() {
-                                
-        crate::ui::dock::movable::movable(ui, "projects_list", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_WIDE, &spec("projects_list", PROJECTS_TAB), Default::default(), |ui| {
-                        ui.label(
-                            egui::RichText::new(if f == Filter::Cloud {
-                                format!("{} not cloned", self.cloud_matches().len())
+            crate::ui::dock::movable::movable(
+                ui,
+                "projects_list",
+                crate::ui::dock::Edge::Left,
+                crate::theme::size::DOCK_WIDE,
+                &spec("projects_list", PROJECTS_TAB),
+                Default::default(),
+                |ui| {
+                    ui.label(
+                        egui::RichText::new(if f == Filter::Cloud {
+                            format!("{} not cloned", self.cloud_matches().len())
+                        } else {
+                            format!("{} projects", shown.len())
+                        })
+                        .color(theme::TEXT_MUTED),
+                    );
+                    if self.rx.is_some() {
+                        ui.label(egui::RichText::new("Scanning…").color(theme::TEXT_MUTED));
+                    }
+                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                        for &i in &shown {
+                            let p = &self.list[i];
+                            let on = self.sel.as_ref() == Some(&p.path);
+                            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), egui::Sense::click());
+                            let pa = ui.painter();
+                            if on || resp.hovered() {
+                                pa.rect_filled(rect, 4.0, if on { theme::CONTROL } else { theme::DOCK });
+                            }
+                            pa.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 6.0), vec2(3.0, 34.0)), 1.5, kind_col(p.kind));
+                            pa.text(
+                                rect.min + vec2(12.0, 14.0),
+                                egui::Align2::LEFT_CENTER,
+                                p.name(),
+                                egui::FontId::proportional(crate::theme::text::BODY),
+                                theme::TEXT,
+                            );
+                            let st = if !p.is_git {
+                                theme::TEXT_MUTED
+                            } else if p.dirty > 0 {
+                                crate::theme::WARNING
+                            } else if p.ahead > 0 {
+                                theme::ACCENT
                             } else {
-                                format!("{} projects", shown.len())
-                            })
-                            .color(theme::TEXT_MUTED),
-                        );
-                        if self.rx.is_some() {
-                            ui.label(egui::RichText::new("Scanning…").color(theme::TEXT_MUTED));
+                                theme::TEXT_SECONDARY
+                            };
+                            pa.text(
+                                rect.min + vec2(12.0, 32.0),
+                                egui::Align2::LEFT_CENTER,
+                                format!("{} · {}", p.label(), p.status()),
+                                egui::FontId::proportional(crate::theme::text::BODY),
+                                st,
+                            );
+                            if resp.clicked() {
+                                pick = Some(p.path.clone());
+                            }
                         }
-                        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                            for &i in &shown {
-                                let p = &self.list[i];
-                                let on = self.sel.as_ref() == Some(&p.path);
-                                let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), egui::Sense::click());
-                                let pa = ui.painter();
-                                if on || resp.hovered() {
-                                    pa.rect_filled(rect, 4.0, if on { theme::CONTROL } else { theme::DOCK });
-                                }
-                                pa.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 6.0), vec2(3.0, 34.0)), 1.5, kind_col(p.kind));
-                                pa.text(
-                                    rect.min + vec2(12.0, 14.0),
-                                    egui::Align2::LEFT_CENTER,
-                                    p.name(),
-                                    egui::FontId::proportional(crate::theme::text::BODY),
-                                    theme::TEXT,
-                                );
-                                let st = if !p.is_git {
-                                    theme::TEXT_MUTED
-                                } else if p.dirty > 0 {
-                                    crate::theme::WARNING
-                                } else if p.ahead > 0 {
-                                    theme::ACCENT
-                                } else {
-                                    theme::TEXT_SECONDARY
-                                };
-                                pa.text(
-                                    rect.min + vec2(12.0, 32.0),
-                                    egui::Align2::LEFT_CENTER,
-                                    format!("{} · {}", p.label(), p.status()),
-                                    egui::FontId::proportional(crate::theme::text::BODY),
-                                    st,
-                                );
-                                if resp.clicked() {
-                                    pick = Some(p.path.clone());
-                                }
-                            }
-                            if list_has_cloud {
-                                pick_cloud = self.cloud_section(ui, f == Filter::All);
-                            }
-                        });
+                        if list_has_cloud {
+                            pick_cloud = self.cloud_section(ui, f == Filter::All);
+                        }
                     });
+                },
+            );
         }
         if let Some(p) = pick {
             self.sel = Some(p);
@@ -749,24 +756,30 @@ impl Tab for Projects {
         }
         if !self.log.is_empty() {
             let mut close = false;
-                                
-        crate::ui::dock::movable::movable(ui, "projects_log", crate::ui::dock::Edge::Bottom, crate::theme::size::DOCK_BOTTOM, &spec("projects_log", OUTPUT_TAB), Default::default(), |ui| {
-                        ui.horizontal(|ui| {
-                            ui.label(
-                                egui::RichText::new(if self.job.is_some() { "Working…" } else { "Finished" }).color(theme::TEXT_MUTED),
-                            );
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if self.job.is_none() && theme::quiet_button(ui, "Close", "Hide this panel").clicked() {
-                                    close = true;
-                                }
-                            });
-                        });
-                        egui::ScrollArea::vertical().stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
-                            for l in self.log.iter().rev().take(400).rev() {
-                                ui.label(egui::RichText::new(l).monospace().size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
+
+            crate::ui::dock::movable::movable(
+                ui,
+                "projects_log",
+                crate::ui::dock::Edge::Bottom,
+                crate::theme::size::DOCK_BOTTOM,
+                &spec("projects_log", OUTPUT_TAB),
+                Default::default(),
+                |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new(if self.job.is_some() { "Working…" } else { "Finished" }).color(theme::TEXT_MUTED));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if self.job.is_none() && theme::quiet_button(ui, "Close", "Hide this panel").clicked() {
+                                close = true;
                             }
                         });
                     });
+                    egui::ScrollArea::vertical().stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
+                        for l in self.log.iter().rev().take(400).rev() {
+                            ui.label(egui::RichText::new(l).monospace().size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
+                        }
+                    });
+                },
+            );
             if close {
                 self.log.clear();
             }
