@@ -355,6 +355,18 @@ Notes restyle (redesign step 16): the list and details panels are on crate::ui::
 QA-0177 to QA-0219 Paint work below compiles in both editions; no unit test was run (test split pending) and nothing was tried in the real app. Gaps are in docs/modules/Paint.md, "Open gaps". The review-fix commit (text undo, merge undo of fill/text, liquify memory, UI renames) is compiled only too.
 
 - Paint mockup match pass 1 (branch claude/project-thread-7jej21, 2026-12-15): menu bar, status bar, zoom pill, palette in the Colour dock, Library tab, brush settings in Tool properties, left Tool properties. Headless screenshots at 1920 and 1366 and the three Paint UI audits pass; not used in a real window; Kiln-only edition not checked.
+
+## Notes mockup match (2026-12-15, branch claude/project-thread-7jej21): partial
+M-Notes.png is matched in the Notes module only. Screenshot checked (quick profile, 1920x1080); no unit test run.
+- Shell chrome (module tabs with colour dots, the "Forest jam notes" document tab strip, Saved state, Autosaved time) is the shared shell, not Notes: not changed. Owner decision.
+- Editor toolbar uses text buttons (H, B, I, List, Task, URL, [[ ]], #), not icons, and has no "Autosaved" status.
+- Split view: no line-number gutter, no colour on the Markdown source.
+- Left dock: Notes and Tags are one list, not two tabs; the Pinned and folder headers are text, the folder icon is not drawn.
+- Details: "Earlier versions" and "Related notes" are missing (they need a version history and a relation rule); link rows have no type label ("note", "Levels", "Paint"); "Properties" (Folder, Pinned) is kept though the mockup has none.
+- The "Notes" drop label under folders shows when there are no loose notes.
+- Selected note row uses the theme selection colour, not the mockup's neutral warm fill with a light edge.
+
+
 - 2026-12-15 (Paint workspace templates, branch claude/project-thread-spq3fb on top of PR 136): at Laptop the left column's docks now stack into the right dock (`stacked` in paint/docks.rs; `adaptive::last`). Unit-tested headless only (docks tests pass, 7). Laptop's right column is now two stacked tabbed docks (upper: Colour, Brushes, Tool properties; lower: Layers and Game preview, the mockup has no preview; split at half height). Headless screenshot at 1366x768 (screenshot_every_module, KILN_SHOT_TABS=paint, /mnt/project-files/screens/paint-laptop-1366-headless.png): the right column now shows two stacked docks at about 260 px (Colour above, Layers below). The upper dock's tabs now show (Colour, then icon tabs for Brushes, the brush and Tool properties). Fixed: adaptive::last read the wrong type, so the Laptop stacking never ran in the layout check. Tool properties no longer adds width at Laptop. Narrow unchanged.
 - 2026-12-15 (Home "No project" icon, PR #134, branch claude/home-no-project-icon): the icon change in src/project/workspace.rs is not compiled and not rustfmt-checked locally (owner asked for no builds); CI compile job failed on rustfmt for the first push, fixed in d2730bc3 by hand; not screenshotted.
 - 2026-12-15 (PSD/CLIP fidelity): the Hue, Saturation, Color and Luminosity blend shader (layer.wgsl) is only checked by blend_test, which skips without a GPU adapter, and by a compile. CLIP blend ids 23-26 are assumed to be Hue, Saturation, Color, Luminosity (not checked against a real .clip).
