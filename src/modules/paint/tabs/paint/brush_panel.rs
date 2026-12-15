@@ -302,7 +302,10 @@ impl Paint {
         // By uuid: a brush with changed settings (QA-0088) is still that brush.
         let on = self.tool == Tool::Brush && self.opts.brush.uuid == brush.uuid;
         let width = (ui.available_width() - 30.0).max(PREVIEW_W as f32 + 40.0);
-        let (rect, r) = ui.allocate_exact_size(egui::vec2(width, PREVIEW_H as f32 + 4.0), egui::Sense::click());
+        let (rect, r) = ui.allocate_exact_size(egui::vec2(width, PREVIEW_H as f32 + 4.0), egui::Sense::click_and_drag());
+        if r.dragged() {
+            ui.scroll_with_delta(egui::vec2(0.0, r.drag_delta().y));
+        }
         let p = ui.painter();
         // The active brush gets a fill and an accent bar, so a hovered row (grey only) is never mistaken for it (QA gap 10).
         if on {

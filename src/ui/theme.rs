@@ -294,6 +294,7 @@ pub fn apply(ctx: &egui::Context) {
     w.open.bg_stroke = Stroke::NONE;
     w.open.fg_stroke = Stroke::new(1.0, TEXT);
     w.open.corner_radius = r;
+    style.interaction.selectable_labels = false;
     let style: std::sync::Arc<egui::Style> = style.into();
     ctx.set_style_of(egui::Theme::Dark, style.clone());
     ctx.set_style_of(egui::Theme::Light, style);

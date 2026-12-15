@@ -437,6 +437,9 @@ pub struct Paint {
     assist_track: Option<crate::ui::canvas2d::assist::Track>,
     /// The symmetry handle being dragged (QA-0187).
     sym_drag: Option<symmetry_ui::Grab>,
+    sym_arm: bool,
+    bar_rulers: bool,
+    bar_add_ruler: bool,
     anims: HashMap<u32, QuickAnim>,
     dialog: Option<Dialog>,
     thumbs: HashMap<u32, (u32, egui::TextureHandle)>,
@@ -680,10 +683,7 @@ const DOCK_TABS: [&[crate::ui::dock::PanelTab<'static>]; 5] = [
         crate::ui::dock::PanelTab { glyph: "patterns", name: "Navigator", colour: crate::theme::GROUP_5 },
         crate::ui::dock::PanelTab { glyph: "animate", name: "Timelapse", colour: crate::theme::GROUP_5 },
     ],
-    &[
-        crate::ui::dock::PanelTab { glyph: "gear", name: "Tool properties", colour: crate::theme::GROUP_3 },
-        crate::ui::dock::PanelTab { glyph: "curve", name: "Pen pressure", colour: crate::theme::GROUP_3 },
-    ],
+    &[crate::ui::dock::PanelTab { glyph: "gear", name: "Tool properties", colour: crate::theme::GROUP_3 }],
 ];
 const DOCK_MIN_W: f32 = 256.0;
 const DOCK_MAX_W: f32 = 420.0;
@@ -817,6 +817,9 @@ impl Paint {
             assist_drag: None,
             assist_track: None,
             sym_drag: None,
+            sym_arm: false,
+            bar_rulers: false,
+            bar_add_ruler: false,
             anims: HashMap::new(),
             dialog: None,
             thumbs: HashMap::new(),
