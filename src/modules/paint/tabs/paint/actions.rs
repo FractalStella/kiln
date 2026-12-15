@@ -11,20 +11,20 @@ pub(super) const TAB: &str = "paint";
 
 /// One action per tool, in the order of `TOOLS`.
 pub(super) const TOOL_ACTIONS: [Action; 20] = [
-    Action::new("tool_brush", "Brush").keys(M::NONE, Key::P),
-    Action::new("tool_pencil", "Pixel pencil").keys(M::NONE, Key::B),
+    Action::new("tool_brush", "Brush").keys(M::NONE, Key::B),
+    Action::new("tool_pencil", "Pixel pencil").keys(M::SHIFT, Key::B),
     Action::new("tool_eraser", "Eraser").keys(M::NONE, Key::E),
     Action::new("tool_fill", "Fill").keys(M::NONE, Key::G),
-    Action::new("tool_dither", "Dither").keys(M::NONE, Key::D),
+    Action::new("tool_dither", "Dither"),
     Action::new("tool_spray", "Spray").keys(M::NONE, Key::S),
-    Action::new("tool_line", "Line").keys(M::NONE, Key::L),
-    Action::new("tool_rect", "Rect").keys(M::NONE, Key::R),
-    Action::new("tool_ellipse", "Ellipse").keys(M::NONE, Key::O),
-    Action::new("tool_gradient", "Gradient").keys(M::NONE, Key::J),
+    Action::new("tool_line", "Line"),
+    Action::new("tool_rect", "Rect").keys(M::NONE, Key::U),
+    Action::new("tool_ellipse", "Ellipse").keys(M::SHIFT, Key::U),
+    Action::new("tool_gradient", "Gradient").keys(M::SHIFT, Key::G),
     Action::new("tool_picker", "Picker").keys(M::NONE, Key::I),
     Action::new("tool_select", "Select").keys(M::NONE, Key::M),
-    Action::new("tool_lasso", "Lasso").keys(M::NONE, Key::Q),
-    Action::new("tool_text", "Text").keys(M::NONE, Key::U),
+    Action::new("tool_lasso", "Lasso").keys(M::NONE, Key::L),
+    Action::new("tool_text", "Text").keys(M::NONE, Key::T),
     Action::new("tool_move", "Move layer").keys(M::NONE, Key::V),
     Action::new("tool_wand", "Magic wand").keys(M::NONE, Key::W),
     Action::new("tool_smudge", "Smudge").keys(M::NONE, Key::K),
@@ -34,8 +34,8 @@ pub(super) const TOOL_ACTIONS: [Action; 20] = [
 ];
 
 pub(super) const SWAP: Action = Action::new("swap_colours", "Swap the brush colour and the second colour").keys(M::NONE, Key::X);
-pub(super) const GRID: Action = Action::new("grid", "Pixel grid").keys(M::NONE, Key::H);
-pub(super) const TILE: Action = Action::new("tile", "See the canvas repeated, to check seams").keys(M::NONE, Key::T);
+pub(super) const GRID: Action = Action::new("grid", "Pixel grid");
+pub(super) const TILE: Action = Action::new("tile", "See the canvas repeated, to check seams");
 pub(super) const FLIP: Action = Action::new("flip_view", "Flip view").keys(M::NONE, Key::F);
 pub(super) const ROTATE_LEFT: Action = Action::new("rotate_left", "Rotate view left").keys(M::NONE, Key::Comma).repeats();
 pub(super) const ROTATE_RIGHT: Action = Action::new("rotate_right", "Rotate view right").keys(M::NONE, Key::Period).repeats();
