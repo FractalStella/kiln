@@ -193,3 +193,7 @@ fn swatch(ui: &mut egui::Ui, c: [u8; 3], w: f32) {
         }
     });
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/refboard/tabs/refboard/docks/tests.rs"]
+mod tests;

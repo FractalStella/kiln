@@ -130,9 +130,9 @@ impl Engine {
                     ui.vertical(|ui| {
                         ui.set_max_width(beside);
                         pick = self.game_switcher(ui, &name);
-                        ui.add_space(4.0);
+                        ui.add_space(crate::theme::size::GAP_S);
                         ui.horizontal_wrapped(|ui| {
-                            ui.spacing_mut().item_spacing.x = 8.0;
+                            ui.spacing_mut().item_spacing.x = crate::theme::size::GAP_M;
                             if !kind.is_empty() {
                                 chip(ui, kind, false);
                             }
@@ -162,7 +162,7 @@ impl Engine {
                     }
                 };
                 if !missing.is_empty() {
-                    ui.add_space(12.0);
+                    ui.add_space(crate::theme::size::GAP_L);
                     egui::Frame::NONE
                         .fill(theme::a(theme::WARNING, 22))
                         .stroke(Stroke::new(1.0, theme::a(theme::WARNING, 130)))
@@ -212,7 +212,7 @@ impl Engine {
                                 if kind == "3D" { Glyph::Mesh } else { Glyph::Scene },
                                 theme::ACCENT_FILL,
                             );
-                            ui.add_space(8.0);
+                            ui.add_space(crate::theme::size::GAP_M);
                             ui.vertical(|ui| {
                                 if let Some(latest) = recent_scenes.first() {
                                     let relative: String = res_path(&project, latest);
@@ -230,7 +230,7 @@ impl Engine {
                                             .size(crate::theme::text::BODY)
                                             .color(theme::TEXT_MUTED),
                                     );
-                                    ui.add_space(8.0);
+                                    ui.add_space(crate::theme::size::GAP_M);
                                     if theme::primary_button(ui, "", "Open scene", "Open this scene on the Stage").clicked() {
                                         open_scene = Some(relative);
                                     }
@@ -241,7 +241,7 @@ impl Engine {
                                             .strong()
                                             .color(theme::TEXT),
                                     );
-                                    ui.add_space(8.0);
+                                    ui.add_space(crate::theme::size::GAP_M);
                                     if theme::primary_button(ui, "", "+ New scene", "Make a scene (Ctrl+N)").clicked() {
                                         new_scene = true;
                                     }
@@ -258,15 +258,15 @@ impl Engine {
                     ui.allocate_ui_with_layout(vec2(left_w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
                         ui.set_width(left_w);
                         ui.horizontal(|ui| {
-                            ui.set_min_height(28.0);
+                            ui.set_min_height(crate::theme::ROW_H);
                             heading(ui, "Scenes");
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.add(egui::Button::new("+ New scene  Ctrl N").min_size(vec2(0.0, 26.0))).clicked() {
+                                if theme::btn_icon(ui, "plus", theme::SUCCESS, "New scene  Ctrl N").clicked() {
                                     new_scene = true;
                                 }
                             });
                         });
-                        ui.add_space(4.0);
+                        ui.add_space(crate::theme::size::GAP_S);
                         if recent_scenes.is_empty() {
                             crate::forge_ui::empty(ui, "nodes", "No scenes yet", "");
                         }
@@ -312,15 +312,15 @@ impl Engine {
                         }
                         ui.add_space(16.0);
                         ui.horizontal(|ui| {
-                            ui.set_min_height(28.0);
+                            ui.set_min_height(crate::theme::ROW_H);
                             heading(ui, "Scripts");
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.add(egui::Button::new("+ New script").min_size(vec2(0.0, 26.0))).clicked() {
+                                if theme::btn_icon(ui, "plus", theme::SUCCESS, "New script").clicked() {
                                     new_script = true;
                                 }
                             });
                         });
-                        ui.add_space(4.0);
+                        ui.add_space(crate::theme::size::GAP_S);
                         if scripts.is_empty() {
                             crate::forge_ui::empty(ui, "text", "No scripts yet", "");
                         }
@@ -373,10 +373,10 @@ impl Engine {
                     ui.allocate_ui_with_layout(vec2(right_w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
                         ui.set_width(right_w);
                         ui.horizontal(|ui| {
-                            ui.set_min_height(28.0);
+                            ui.set_min_height(crate::theme::ROW_H);
                             heading(ui, "Project");
                         });
-                        ui.add_space(4.0);
+                        ui.add_space(crate::theme::size::GAP_S);
                         {
                             let errors: usize = self.project_diags.iter().filter(|(_, d)| !d.warn).count();
                             let warnings: usize = self.project_diags.len() - errors;

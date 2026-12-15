@@ -60,13 +60,6 @@ pub fn folded_height() -> f32 {
     size::HEADER + size::SPLIT
 }
 
-/// The smallest height that shows every fixed part of a panel and one body row.
-pub fn min_height(spec: &PanelSpec) -> f32 {
-    let controls = control_height(spec.control_rows);
-    let footer = if spec.footer { size::FOOTER } else { size::INSET };
-    size::HEADER + size::GAP_S + controls + size::ROW + footer
-}
-
 fn control_height(rows: usize) -> f32 {
     if rows == 0 { 0.0 } else { rows as f32 * (size::CONTROL + size::GAP_S) }
 }
@@ -142,6 +135,24 @@ pub struct Parts<'b> {
     pub pin: Option<&'b mut bool>,
     /// A count shown after each tab's name (problems, changes); zero or missing shows none.
     pub counts: &'b [usize],
+}
+
+/// The edge of the work area a dock sits on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Edge {
+    Left,
+    Right,
+    Bottom,
+}
+
+/// The one way to make a docked side panel: its size and drag range come from a `size::DOCK_*` token, never from numbers.
+pub fn side_panel(id: &str, edge: Edge, dock: size::DockSize) -> egui::Panel {
+    let panel = match edge {
+        Edge::Left => egui::Panel::left(id),
+        Edge::Right => egui::Panel::right(id),
+        Edge::Bottom => egui::Panel::bottom(id),
+    };
+    panel.default_size(dock.default).size_range(dock.min..=dock.max)
 }
 
 /// What happened in a panel's frame this frame.

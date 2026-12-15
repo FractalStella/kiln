@@ -160,7 +160,11 @@ impl Scribe {
         let ib = |ui: &mut egui::Ui, t: RichText, on: bool, tip: &str| {
             ui.add_sized(
                 [28.0, 26.0],
-                egui::Button::new(t).wrap_mode(egui::TextWrapMode::Extend).selected(on).frame_when_inactive(on).min_size(vec2(28.0, 26.0)),
+                egui::Button::new(t)
+                    .wrap_mode(egui::TextWrapMode::Extend)
+                    .selected(on)
+                    .frame_when_inactive(on)
+                    .min_size(vec2(28.0, crate::theme::size::CONTROL)),
             )
             .on_hover_text(tip)
             .clicked()
@@ -259,7 +263,7 @@ impl Scribe {
                 [28.0, 26.0],
                 egui::Button::new(RichText::new("A").font(f(14.0)).color(col).underline())
                     .wrap_mode(egui::TextWrapMode::Extend)
-                    .min_size(vec2(28.0, 26.0))
+                    .min_size(vec2(28.0, crate::theme::size::CONTROL))
                     .frame_when_inactive(false),
             )
             .on_hover_text("Text colour");
@@ -294,7 +298,7 @@ impl Scribe {
                     RichText::new("▮").size(crate::theme::text::ICON).color(st.highlight.map_or(crate::theme::WARNING, rich::layout::rgb)),
                 )
                 .wrap_mode(egui::TextWrapMode::Extend)
-                .min_size(vec2(28.0, 26.0))
+                .min_size(vec2(28.0, crate::theme::size::CONTROL))
                 .frame_when_inactive(false),
             )
             .on_hover_text("Highlight");
@@ -341,7 +345,7 @@ impl Scribe {
                 [28.0, 26.0],
                 egui::Button::new(RichText::new("↕").size(crate::theme::text::BODY))
                     .wrap_mode(egui::TextWrapMode::Extend)
-                    .min_size(vec2(28.0, 26.0))
+                    .min_size(vec2(28.0, crate::theme::size::CONTROL))
                     .frame_when_inactive(false),
             )
             .on_hover_text("Line and paragraph spacing");

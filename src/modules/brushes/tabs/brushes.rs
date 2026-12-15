@@ -784,7 +784,7 @@ impl Tab for Brushes {
 
         egui::Panel::top("br_top").frame(theme::bar_card()).show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
+                ui.spacing_mut().item_spacing.x = crate::theme::size::GAP_M;
                 let n_set = self.set.len();
                 let b = &mut self.set[self.info.cur];
                 ui.add(
@@ -862,111 +862,113 @@ impl Tab for Brushes {
             })
         });
 
-        egui::Panel::left("br_set").default_size(190.0).size_range(160.0..=280.0).frame(theme::flush_dock()).show(ui, |ui| {
-            dock::show(ui, &spec("br_set", SET_TAB), Default::default(), |ui| {
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    theme::section(ui, "This set");
-                    ui.add(egui::TextEdit::singleline(&mut self.info.name).hint_text("Set name").desired_width(f32::INFINITY))
-                        .on_hover_text("Name of the pack when you export the whole set");
-                    ui.add_space(4.0);
-                    for i in 0..self.set.len() {
-                        let n = self.set[i].name.clone();
-                        if ui.add_sized([ui.available_width(), 24.0], egui::Button::selectable(i == self.info.cur, n)).clicked() {
-                            self.info.cur = i;
+        crate::ui::dock::side_panel("br_set", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_NARROW)
+            .frame(theme::flush_dock())
+            .show(ui, |ui| {
+                dock::show(ui, &spec("br_set", SET_TAB), Default::default(), |ui| {
+                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                        theme::section(ui, "This set");
+                        ui.add(egui::TextEdit::singleline(&mut self.info.name).hint_text("Set name").desired_width(f32::INFINITY))
+                            .on_hover_text("Name of the pack when you export the whole set");
+                        ui.add_space(crate::theme::size::GAP_S);
+                        for i in 0..self.set.len() {
+                            let n = self.set[i].name.clone();
+                            if ui.add_sized([ui.available_width(), 24.0], egui::Button::selectable(i == self.info.cur, n)).clicked() {
+                                self.info.cur = i;
+                            }
                         }
-                    }
-                    if self.set.len() > 1 {
-                        let name = self.set.get(self.info.cur).map(|b| b.name.clone()).unwrap_or_default();
-                        if theme::delete_twice(ui, "brush", &name) {
-                            self.todo.push("del".into());
+                        if self.set.len() > 1 {
+                            let name = self.set.get(self.info.cur).map(|b| b.name.clone()).unwrap_or_default();
+                            if theme::delete_twice(ui, "brush", &name) {
+                                self.todo.push("del".into());
+                            }
                         }
-                    }
-                    ui.add_space(4.0);
-                    ui.menu_button("+ New brush", |ui| {
-                        if crate::theme::btn(ui, "Empty brush").clicked() {
-                            self.todo.push("new".into());
-                            ui.close();
-                        }
-                        ui.separator();
-                        ui.label(egui::RichText::new("Start from").small().color(theme::TEXT_MUTED));
-                        for p in PRESETS {
-                            if crate::theme::btn_any(ui, *p).clicked() {
-                                self.todo.push(format!("preset:{p}"));
+                        ui.add_space(crate::theme::size::GAP_S);
+                        ui.menu_button("+ New brush", |ui| {
+                            if crate::theme::btn(ui, "Empty brush").clicked() {
+                                self.todo.push("new".into());
                                 ui.close();
                             }
+                            ui.separator();
+                            ui.label(egui::RichText::new("Start from").small().color(theme::TEXT_MUTED));
+                            for p in PRESETS {
+                                if crate::theme::btn_any(ui, *p).clicked() {
+                                    self.todo.push(format!("preset:{p}"));
+                                    ui.close();
+                                }
+                            }
+                        });
+                        theme::section(ui, "My brushes");
+                        let mut add = None;
+                        let mut del = None;
+                        let shelf = self.shelf.get_or_insert_with(crate::gfx::brush::library::Shelf::load).clone();
+                        let mut star = None;
+                        let list: Vec<(std::path::PathBuf, String, String)> = {
+                            let saved = self.saved();
+                            shelf
+                                .arrange(saved.iter().map(|(_, b)| b).collect())
+                                .iter()
+                                .filter_map(|b| {
+                                    saved.iter().find(|(_, x)| x.uuid == b.uuid).map(|(p, x)| (p.clone(), x.name.clone(), x.uuid.clone()))
+                                })
+                                .collect()
+                        };
+                        if list.is_empty() {
+                            ui.label(egui::RichText::new("None yet").small().color(theme::TEXT_MUTED));
+                        }
+                        for (p, n, u) in list.iter() {
+                            ui.horizontal(|ui| {
+                                if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Add to this set").clicked() {
+                                    add = Some(u.clone());
+                                }
+                                ui.label(n);
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if crate::theme::icon_btn(ui, "close", "").on_hover_text("Remove from My brushes").clicked() {
+                                        del = Some(p.clone());
+                                    }
+                                    let fav = shelf.is_favourite(u);
+                                    let tip = if fav {
+                                        "Favourite in Paint's brush library: click to unstar"
+                                    } else {
+                                        "Star it in Paint's brush library"
+                                    };
+                                    if crate::theme::icon_btn_tinted(
+                                        ui,
+                                        true,
+                                        "star",
+                                        if fav { theme::GROUP_3 } else { theme::TEXT_MUTED },
+                                        tip,
+                                    )
+                                    .clicked()
+                                    {
+                                        star = Some(u.clone());
+                                    }
+                                });
+                            });
+                        }
+                        if let Some(u) = star {
+                            let sh = self.shelf.get_or_insert_with(crate::gfx::brush::library::Shelf::load);
+                            sh.toggle_favourite(&u);
+                            if let Err(e) = sh.save() {
+                                notify(Level::Error, format!("{e:#}"));
+                            }
+                        }
+                        if let Some(u) = add {
+                            let found = self.saved().iter().find(|(_, b)| b.uuid == u).map(|(_, b)| b.clone());
+                            let Some(mut b) = found else { return };
+                            b.uuid = model::new_uuid();
+                            self.set.push(b);
+                            self.info.cur = self.set.len() - 1;
+                        }
+                        if let Some(p) = del {
+                            if let Err(e) = crate::gfx::brush::library::remove(&p) {
+                                notify(Level::Error, format!("{e:#}"));
+                            }
+                            self.saved = None;
                         }
                     });
-                    theme::section(ui, "My brushes");
-                    let mut add = None;
-                    let mut del = None;
-                    let shelf = self.shelf.get_or_insert_with(crate::gfx::brush::library::Shelf::load).clone();
-                    let mut star = None;
-                    let list: Vec<(std::path::PathBuf, String, String)> = {
-                        let saved = self.saved();
-                        shelf
-                            .arrange(saved.iter().map(|(_, b)| b).collect())
-                            .iter()
-                            .filter_map(|b| {
-                                saved.iter().find(|(_, x)| x.uuid == b.uuid).map(|(p, x)| (p.clone(), x.name.clone(), x.uuid.clone()))
-                            })
-                            .collect()
-                    };
-                    if list.is_empty() {
-                        ui.label(egui::RichText::new("None yet").small().color(theme::TEXT_MUTED));
-                    }
-                    for (p, n, u) in list.iter() {
-                        ui.horizontal(|ui| {
-                            if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Add to this set").clicked() {
-                                add = Some(u.clone());
-                            }
-                            ui.label(n);
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if crate::theme::icon_btn(ui, "close", "").on_hover_text("Remove from My brushes").clicked() {
-                                    del = Some(p.clone());
-                                }
-                                let fav = shelf.is_favourite(u);
-                                let tip = if fav {
-                                    "Favourite in Paint's brush library: click to unstar"
-                                } else {
-                                    "Star it in Paint's brush library"
-                                };
-                                if crate::theme::icon_btn_tinted(
-                                    ui,
-                                    true,
-                                    "star",
-                                    if fav { theme::GROUP_3 } else { theme::TEXT_MUTED },
-                                    tip,
-                                )
-                                .clicked()
-                                {
-                                    star = Some(u.clone());
-                                }
-                            });
-                        });
-                    }
-                    if let Some(u) = star {
-                        let sh = self.shelf.get_or_insert_with(crate::gfx::brush::library::Shelf::load);
-                        sh.toggle_favourite(&u);
-                        if let Err(e) = sh.save() {
-                            notify(Level::Error, format!("{e:#}"));
-                        }
-                    }
-                    if let Some(u) = add {
-                        let found = self.saved().iter().find(|(_, b)| b.uuid == u).map(|(_, b)| b.clone());
-                        let Some(mut b) = found else { return };
-                        b.uuid = model::new_uuid();
-                        self.set.push(b);
-                        self.info.cur = self.set.len() - 1;
-                    }
-                    if let Some(p) = del {
-                        if let Err(e) = crate::gfx::brush::library::remove(&p) {
-                            notify(Level::Error, format!("{e:#}"));
-                        }
-                        self.saved = None;
-                    }
-                });
-            })
-        });
+                })
+            });
 
         let q = self.search.to_lowercase();
         let cur = self.info.cur;
@@ -981,47 +983,49 @@ impl Tab for Brushes {
                 })
                 .collect()
         };
-        egui::Panel::left("br_cats").default_size(168.0).size_range(150.0..=230.0).frame(theme::flush_dock()).show(ui, |ui| {
-            dock::show(ui, &spec("br_cats", CATS_TAB), Default::default(), |ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Find a setting").desired_width(f32::INFINITY));
-                ui.add_space(4.0);
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    for (i, sec) in SECTIONS.iter().enumerate() {
-                        let n = rows_of(self, sec, false).len();
-                        let changed = TABLE.iter().filter(|s| s.sec == *sec && self.set[cur].vals.changed(s)).count();
-                        let sel = self.search.is_empty() && self.section == i;
-                        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), egui::Sense::click());
-                        let p = ui.painter();
-                        if sel {
-                            p.rect_filled(r, 5.0, theme::SELECTED);
-                        } else if resp.hovered() && n > 0 {
-                            p.rect_filled(r, 5.0, theme::CONTROL);
+        crate::ui::dock::side_panel("br_cats", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_NARROW)
+            .frame(theme::flush_dock())
+            .show(ui, |ui| {
+                dock::show(ui, &spec("br_cats", CATS_TAB), Default::default(), |ui| {
+                    ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Find a setting").desired_width(f32::INFINITY));
+                    ui.add_space(crate::theme::size::GAP_S);
+                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                        for (i, sec) in SECTIONS.iter().enumerate() {
+                            let n = rows_of(self, sec, false).len();
+                            let changed = TABLE.iter().filter(|s| s.sec == *sec && self.set[cur].vals.changed(s)).count();
+                            let sel = self.search.is_empty() && self.section == i;
+                            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), egui::Sense::click());
+                            let p = ui.painter();
+                            if sel {
+                                p.rect_filled(r, 5.0, theme::SELECTED);
+                            } else if resp.hovered() && n > 0 {
+                                p.rect_filled(r, 5.0, theme::CONTROL);
+                            }
+                            p.text(
+                                pos2(r.left() + 8.0, r.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                *sec,
+                                egui::FontId::proportional(crate::theme::text::BODY),
+                                if n == 0 {
+                                    theme::TEXT_MUTED.gamma_multiply(0.6)
+                                } else if sel {
+                                    theme::TEXT
+                                } else {
+                                    theme::TEXT_SECONDARY
+                                },
+                            );
+                            if changed > 0 {
+                                p.circle_filled(pos2(r.right() - 10.0, r.center().y), 3.0, theme::ACCENT);
+                            }
+                            let resp = if changed > 0 { resp.on_hover_text(format!("{changed} changed")) } else { resp };
+                            if resp.clicked() && n > 0 {
+                                self.section = i;
+                                self.search.clear();
+                            }
                         }
-                        p.text(
-                            pos2(r.left() + 8.0, r.center().y),
-                            egui::Align2::LEFT_CENTER,
-                            *sec,
-                            egui::FontId::proportional(crate::theme::text::BODY),
-                            if n == 0 {
-                                theme::TEXT_MUTED.gamma_multiply(0.6)
-                            } else if sel {
-                                theme::TEXT
-                            } else {
-                                theme::TEXT_SECONDARY
-                            },
-                        );
-                        if changed > 0 {
-                            p.circle_filled(pos2(r.right() - 10.0, r.center().y), 3.0, theme::ACCENT);
-                        }
-                        let resp = if changed > 0 { resp.on_hover_text(format!("{changed} changed")) } else { resp };
-                        if resp.clicked() && n > 0 {
-                            self.section = i;
-                            self.search.clear();
-                        }
-                    }
-                });
-            })
-        });
+                    });
+                })
+            });
 
         egui::Panel::left("br_props").default_size(PROPS_W).size_range(PROPS_MIN_W..=PROPS_MAX_W).frame(theme::flush_dock()).show(
             ui,
@@ -1040,7 +1044,7 @@ impl Tab for Brushes {
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             crate::forge_ui::toggle(ui, &mut self.only_changed, "Changed", "Only the settings you changed");
-                            ui.add_space(4.0);
+                            ui.add_space(crate::theme::size::GAP_S);
                             for (app, name) in APPS.iter().rev() {
                                 let (r, resp) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::click());
                                 if self.filter == *app {
@@ -1076,7 +1080,7 @@ impl Tab for Brushes {
                                 }
                             }
                             if !any {
-                                ui.add_space(12.0);
+                                ui.add_space(crate::theme::size::GAP_L);
                                 ui.label(egui::RichText::new("No setting matches").color(theme::TEXT_MUTED));
                             }
                         } else {
@@ -1089,7 +1093,7 @@ impl Tab for Brushes {
                                 });
                             }
                             if rows.is_empty() {
-                                ui.add_space(12.0);
+                                ui.add_space(crate::theme::size::GAP_L);
                                 ui.label(
                                     egui::RichText::new(if self.only_changed {
                                         "Nothing changed here"
@@ -1191,7 +1195,7 @@ impl Tab for Brushes {
                             }
                         });
                         if !self.show_apps[k] {
-                            ui.add_space(8.0);
+                            ui.add_space(crate::theme::size::GAP_M);
                             continue;
                         }
                         let (row, _) = ui.allocate_exact_size(vec2(w, h_img), egui::Sense::hover());
@@ -1211,7 +1215,7 @@ impl Tab for Brushes {
                         };
                         lab(0.02, "Pressure");
                         lab(0.52, "Tilt");
-                        ui.add_space(8.0);
+                        ui.add_space(crate::theme::size::GAP_M);
                     }
                 });
             });

@@ -86,3 +86,19 @@ fn the_focus_ring_is_thick_and_visible_on_every_surface() {
     }
     assert!(ratio(TEXT, ACCENT_FILL) >= 3.0);
 }
+
+#[test]
+fn muted_text_passes_on_the_hover_and_selected_fills() {
+    for back in [HOVER, SELECTED] {
+        assert!(ratio(TEXT_MUTED, back) >= 4.5, "{back:?}: {}", ratio(TEXT_MUTED, back));
+    }
+}
+
+#[test]
+fn a_disabled_label_stays_readable_on_a_control() {
+    // egui greys a disabled widget by tinting its colour towards the panel fill; the label colours of controls keep 3:1.
+    for text in [TEXT, TEXT_SECONDARY] {
+        let greyed = egui::ecolor::tint_color_towards(text, DOCK);
+        assert!(ratio(greyed, CONTROL) >= 3.0, "{text:?}: {}", ratio(greyed, CONTROL));
+    }
+}

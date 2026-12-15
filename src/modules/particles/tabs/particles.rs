@@ -970,7 +970,7 @@ impl Tab for Particles {
                                     }))
                                     .wrap_mode(egui::TextWrapMode::Extend)
                                     .frame(false)
-                                    .min_size(egui::vec2(22.0, 26.0)),
+                                    .min_size(egui::vec2(22.0, crate::theme::size::CONTROL)),
                                 )
                                 .on_hover_text(if on { "Shown: click to hide" } else { "Hidden: click to show" })
                                 .clicked()
@@ -995,7 +995,10 @@ impl Tab for Particles {
                             );
                             let r = ui
                                 .with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
-                                    ui.add(egui::Button::selectable(i == self.cur, label).min_size(egui::vec2(0.0, 26.0)))
+                                    ui.add(
+                                        egui::Button::selectable(i == self.cur, label)
+                                            .min_size(egui::vec2(0.0, crate::theme::size::CONTROL)),
+                                    )
                                 })
                                 .inner;
                             if r.clicked() {
@@ -1298,7 +1301,7 @@ impl Tab for Particles {
                             [64.0, 26.0],
                             egui::Button::new(if self.playing { "Pause" } else { "Play" })
                                 .wrap_mode(egui::TextWrapMode::Extend)
-                                .min_size(egui::vec2(64.0, 26.0)),
+                                .min_size(egui::vec2(64.0, crate::theme::size::CONTROL)),
                         )
                         .on_hover_text("Space")
                         .clicked()
@@ -1306,7 +1309,7 @@ impl Tab for Particles {
                         self.playing = !self.playing;
                     }
                     if ui
-                        .add(egui::Button::new("Restart").min_size(egui::vec2(0.0, 26.0)))
+                        .add(egui::Button::new("Restart").min_size(egui::vec2(0.0, crate::theme::size::CONTROL)))
                         .on_hover_text("Start the loop again (bursts fire)")
                         .clicked()
                     {

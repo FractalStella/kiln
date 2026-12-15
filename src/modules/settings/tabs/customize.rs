@@ -257,78 +257,82 @@ impl Tab for Customize {
         }
         let mut cfg = wallpaper::config();
         let before = cfg.clone();
-        egui::Panel::left("customize_look").default_size(300.0).size_range(260.0..=380.0).frame(theme::flush_dock()).show(ui, |ui| {
-            let spec = crate::ui::dock::PanelSpec {
-                id: "customize_look",
-                tabs: LOOK_TAB,
-                active: 0,
-                menu: false,
-                fold: false,
-                control_rows: 0,
-                footer: false,
-            };
-            crate::ui::dock::show(ui, &spec, Default::default(), |ui| {
-                theme::fixed_panel(ui, |ui| {
-                    f::slab(ui, "Speed", "", "gauge", |ui| {
-                        ui.label(
-                            RichText::new("Scene view")
-                                .font(egui::FontId::new(crate::theme::text::BODY, theme::medium()))
-                                .color(theme::TEXT_SECONDARY),
-                        );
-                        theme::segmented(
-                            ui,
-                            &mut cfg.view_quality,
-                            &[
-                                (0u8, "Fast", "Fewest pixels and softer while you move: best on slow computers"),
-                                (1u8, "Balanced", "Full detail, softer only while moving if your computer cannot keep up"),
-                                (2u8, "Sharp", "Every pixel, always, even while moving"),
-                            ],
-                        );
-                    });
-                    f::slab(ui, "Updates", "", "import", |ui| {
-                        use crate::update::{self, Channel};
-                        let now = update::channel();
-                        ui.horizontal_wrapped(|ui| {
-                            for c in Channel::ALL {
-                                if theme::icon_text_button(ui, c.glyph(), c.label(), now == c, c.about()).clicked() && now != c {
-                                    update::set_channel(if c == update::build_channel() { None } else { Some(c) });
-                                    update::check(ui.ctx());
+        crate::ui::dock::side_panel("customize_look", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_MEDIUM)
+            .frame(theme::flush_dock())
+            .show(ui, |ui| {
+                let spec = crate::ui::dock::PanelSpec {
+                    id: "customize_look",
+                    tabs: LOOK_TAB,
+                    active: 0,
+                    menu: false,
+                    fold: false,
+                    control_rows: 0,
+                    footer: false,
+                };
+                crate::ui::dock::show(ui, &spec, Default::default(), |ui| {
+                    theme::fixed_panel(ui, |ui| {
+                        f::slab(ui, "Speed", "", "gauge", |ui| {
+                            ui.label(
+                                RichText::new("Scene view")
+                                    .font(egui::FontId::new(crate::theme::text::BODY, theme::medium()))
+                                    .color(theme::TEXT_SECONDARY),
+                            );
+                            theme::segmented(
+                                ui,
+                                &mut cfg.view_quality,
+                                &[
+                                    (0u8, "Fast", "Fewest pixels and softer while you move: best on slow computers"),
+                                    (1u8, "Balanced", "Full detail, softer only while moving if your computer cannot keep up"),
+                                    (2u8, "Sharp", "Every pixel, always, even while moving"),
+                                ],
+                            );
+                        });
+                        f::slab(ui, "Updates", "", "import", |ui| {
+                            use crate::update::{self, Channel};
+                            let now = update::channel();
+                            ui.horizontal_wrapped(|ui| {
+                                for c in Channel::ALL {
+                                    if theme::icon_text_button(ui, c.glyph(), c.label(), now == c, c.about()).clicked() && now != c {
+                                        update::set_channel(if c == update::build_channel() { None } else { Some(c) });
+                                        update::check(ui.ctx());
+                                    }
                                 }
+                            });
+                            ui.label(RichText::new(now.about()).color(now.colour()));
+                            if update::chosen().is_some() {
+                                ui.label(
+                                    RichText::new(format!("This build is {} ({}).", update::build_channel().label(), update::VERSION))
+                                        .color(theme::TEXT_MUTED),
+                                );
                             }
                         });
-                        ui.label(RichText::new(now.about()).color(now.colour()));
-                        if update::chosen().is_some() {
-                            ui.label(
-                                RichText::new(format!("This build is {} ({}).", update::build_channel().label(), update::VERSION))
-                                    .color(theme::TEXT_MUTED),
-                            );
+                        f::slab(ui, "Kiln look", "", "flame", |ui| {
+                            if theme::quiet_button(ui, "Reset the look", "Back to the default effects and backgrounds").clicked() {
+                                let keep = cfg.hidden.clone();
+                                cfg = wallpaper::Config::default();
+                                cfg.hidden = keep;
+                            }
+                        });
+                        if !self.msg.is_empty() {
+                            f::callout(ui, Tone::Moss, &self.msg.clone());
                         }
-                    });
-                    f::slab(ui, "Kiln look", "", "flame", |ui| {
-                        if theme::quiet_button(ui, "Reset the look", "Back to the default effects and backgrounds").clicked() {
-                            let keep = cfg.hidden.clone();
-                            cfg = wallpaper::Config::default();
-                            cfg.hidden = keep;
-                        }
-                    });
-                    if !self.msg.is_empty() {
-                        f::callout(ui, Tone::Moss, &self.msg.clone());
-                    }
-                })
+                    })
+                });
             });
-        });
-        egui::Panel::right("customize_layout").default_size(280.0).size_range(240.0..=340.0).frame(theme::flush_dock()).show(ui, |ui| {
-            let spec = crate::ui::dock::PanelSpec {
-                id: "customize_layout",
-                tabs: LAYOUT_TAB,
-                active: 0,
-                menu: false,
-                fold: false,
-                control_rows: 0,
-                footer: false,
-            };
-            crate::ui::dock::show(ui, &spec, Default::default(), layout_slab);
-        });
+        crate::ui::dock::side_panel("customize_layout", crate::ui::dock::Edge::Right, crate::theme::size::DOCK_MEDIUM)
+            .frame(theme::flush_dock())
+            .show(ui, |ui| {
+                let spec = crate::ui::dock::PanelSpec {
+                    id: "customize_layout",
+                    tabs: LAYOUT_TAB,
+                    active: 0,
+                    menu: false,
+                    fold: false,
+                    control_rows: 0,
+                    footer: false,
+                };
+                crate::ui::dock::show(ui, &spec, Default::default(), layout_slab);
+            });
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::FIELD)).show(ui, |ui| {
             let spec = crate::ui::dock::PanelSpec { id: "customize_pictures", tabs: PICTURES_TAB, active: 0, menu: false, fold: false, control_rows: 0, footer: false };
             crate::ui::dock::show(ui, &spec, Default::default(), |ui| {
@@ -346,7 +350,7 @@ impl Tab for Customize {
                             let pool = wallpaper::usable_pool(&cfg.builtin_pool);
                             if pool.is_empty() { ui.label(RichText::new("Click pictures below to choose them").color(theme::WARNING)); return; }
                             ui.label(RichText::new(format!("{} chosen. Showing now: {}", pool.len(), builtin_name(&wallpaper::current_builtin(&cfg, "customize")))).color(theme::TEXT_SECONDARY));
-                            if ui.add_enabled(pool.len() > 1, egui::Button::new("Pick new ones now")).on_disabled_hover_text("There is nothing else to pick").clicked() { wallpaper::draw_another(&cfg, "customize"); }
+                            if theme::btn_if(ui, pool.len() > 1, "Pick new ones now").on_disabled_hover_text("There is nothing else to pick").clicked() { wallpaper::draw_another(&cfg, "customize"); }
                         });
                     }
                     ui.add_space(4.0);

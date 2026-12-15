@@ -1820,10 +1820,7 @@ impl Tab for Rooms {
         (self.view, self.doc.cam, self.doc.fov, self.doc.light, self.doc.style, self.doc.guides, self.doc.size, self.doc.guides_file) =
             (view, cam, fov, light, style, guides, size, guides_file);
         self.todo.extend(todo);
-        let w = ui.available_width();
-        egui::Panel::left("rooms_lib")
-            .default_size((w * 0.17).clamp(200.0, 260.0))
-            .size_range(180.0..=320.0)
+        crate::ui::dock::side_panel("rooms_lib", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_NARROW)
             .frame(theme::flush_dock())
             .show(ui, |ui| {
                 let spec = crate::ui::dock::PanelSpec {
@@ -1841,9 +1838,7 @@ impl Tab for Rooms {
                     });
                 });
             });
-        egui::Panel::right("rooms_props")
-            .default_size((w * 0.2).clamp(240.0, 300.0))
-            .size_range(220.0..=360.0)
+        crate::ui::dock::side_panel("rooms_props", crate::ui::dock::Edge::Right, crate::theme::size::DOCK_MEDIUM)
             .frame(theme::flush_dock())
             .show(ui, |ui| {
                 let spec = crate::ui::dock::PanelSpec {

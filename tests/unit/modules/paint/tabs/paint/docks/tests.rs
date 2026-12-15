@@ -1,0 +1,41 @@
+use super::*;
+
+#[test]
+fn every_preset_places_every_panel_once() {
+    for w in presets() {
+        let mut names: Vec<&str> = w.layout.places.iter().map(|p| p.panel.as_str()).collect();
+        names.sort_unstable();
+        let mut all = PANELS.to_vec();
+        all.sort_unstable();
+        assert_eq!(names, all, "{}", w.name);
+    }
+}
+
+#[test]
+fn properties_close_the_right_side_after_the_column() {
+    let lay: DockLay = ([0, 1, 2, 3], [true, false, false, false]);
+    assert_eq!(side_panels(&lay, &[true; 5], true), vec![0]);
+    assert_eq!(side_panels(&lay, &[true; 5], false), vec![1, 2, 3, PROPS]);
+    assert_eq!(side_panels(&lay, &[true, true, false, true, false], false), vec![1, 3]);
+}
+
+#[test]
+fn a_closed_panel_is_left_out_of_both_sides() {
+    let lay: DockLay = ([0, 1, 2, 3], [false; COLUMN]);
+    assert!(side_panels(&lay, &[false; 5], true).is_empty());
+    assert!(side_panels(&lay, &[false; 5], false).is_empty());
+}
+
+#[test]
+fn pages_lists_every_tab_of_each_dock() {
+    let all = pages(&[2, 3]);
+    assert!(all.iter().all(|(k, t)| *t < DOCK_TABS[*k].len()));
+    assert_eq!(all.len(), DOCK_TABS[2].len() + DOCK_TABS[3].len());
+    assert!(pages(&[]).is_empty());
+}
+
+#[test]
+fn every_dock_has_a_fold_id_and_a_card_id() {
+    assert!(FOLD_IDS.iter().all(|s| !s.is_empty()));
+    assert!(CARD_IDS.iter().all(|c| !c[0].is_empty()));
+}

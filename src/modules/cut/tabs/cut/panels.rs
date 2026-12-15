@@ -58,7 +58,7 @@ impl Cut {
                 ui.horizontal(|ui| {
                     let has = matches!(self.sel, Sel::Clip(_));
                     if ui
-                        .add_enabled(has, egui::Button::new("✂ Split").min_size(vec2(0.0, 26.0)))
+                        .add_enabled(has, egui::Button::new("✂ Split").min_size(vec2(0.0, crate::theme::size::CONTROL)))
                         .on_disabled_hover_text("Pick a clip on the timeline first")
                         .on_hover_text("S - cut the selected clip at the playhead")
                         .clicked()
@@ -73,7 +73,10 @@ impl Cut {
                         self.todo.push("delete");
                     }
                     if ui
-                        .add_enabled(self.sel_active().is_some(), egui::Button::new("◆ Keyframe").min_size(vec2(0.0, 26.0)))
+                        .add_enabled(
+                            self.sel_active().is_some(),
+                            egui::Button::new("◆ Keyframe").min_size(vec2(0.0, crate::theme::size::CONTROL)),
+                        )
                         .on_disabled_hover_text("Pick a clip or title first")
                         .on_hover_text("K - keep the selected clip's position, size and turn at the playhead (animate between keyframes)")
                         .clicked()
@@ -85,7 +88,7 @@ impl Cut {
                         }
                     }
                     if ui
-                        .add(egui::Button::new("Close gaps").min_size(vec2(0.0, 26.0)))
+                        .add(egui::Button::new("Close gaps").min_size(vec2(0.0, crate::theme::size::CONTROL)))
                         .on_hover_text("Move the V1 clips together so nothing black shows between them")
                         .clicked()
                     {

@@ -519,8 +519,7 @@ impl GitTools {
                             let r = vcs::revert_commit(path, self.hash.trim()).map(|new| format!("Reverted in {new}"));
                             self.run(path, r);
                         }
-                        if ui
-                            .button("Copy it here")
+                        if crate::theme::btn_icon(ui, "duplicate", crate::theme::INFO, "Copy it here")
                             .on_hover_text("Cherry-pick: adds that commit from another branch to this one")
                             .clicked()
                         {
@@ -636,14 +635,10 @@ impl GitTools {
                                         }
                                     },
                                 );
-                                if ui.add_enabled(i > 0, egui::Button::new("↑")).on_disabled_hover_text("Already the oldest").clicked() {
+                                if crate::theme::icon_btn_if(ui, i > 0, "up", "Move earlier: it is not the oldest yet").clicked() {
                                     moved = Some((i, i - 1));
                                 }
-                                if ui
-                                    .add_enabled(i + 1 < count, egui::Button::new("↓"))
-                                    .on_disabled_hover_text("Already the newest")
-                                    .clicked()
-                                {
+                                if crate::theme::icon_btn_if(ui, i + 1 < count, "down", "Move later: it is not the newest yet").clicked() {
                                     moved = Some((i, i + 1));
                                 }
                                 ui.label(RichText::new(&step.id[..7]).monospace().size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));

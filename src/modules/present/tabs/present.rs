@@ -1646,7 +1646,7 @@ impl Tab for Present {
                 .on_hover_text("New slide after this one");
                 ui.separator();
                 let tb = |ui: &mut egui::Ui, on: bool, t: &str, tip: &str| {
-                    ui.add(egui::Button::new(t).selected(on).min_size(vec2(0.0, 26.0))).on_hover_text(tip).clicked()
+                    ui.add(egui::Button::new(t).selected(on).min_size(vec2(0.0, crate::theme::size::CONTROL))).on_hover_text(tip).clicked()
                 };
                 if tb(ui, self.tool == Some(Kind::Text), "T  Text", "T - drag on the slide for a text box") {
                     self.tool = Some(Kind::Text);

@@ -301,7 +301,7 @@ impl Engine {
                         if theme::primary_button(ui, "", "Go to the Kiln home", "Choose a project there").clicked() {
                             crate::modules::mailbox::post("workspace", "home", String::new());
                         }
-                        ui.add_space(8.0);
+                        ui.add_space(crate::theme::size::GAP_M);
                         if crate::theme::btn_wide(ui, "New project…", 230.0).clicked() {
                             crate::modules::mailbox::post("workspace", "new", String::new());
                         }
@@ -312,7 +312,7 @@ impl Engine {
                             crate::modules::mailbox::post("workspace", "import", String::new());
                         }
                         if let Some(open_now) = self.proj.clone() {
-                            ui.add_space(8.0);
+                            ui.add_space(crate::theme::size::GAP_M);
                             if crate::theme::btn_wide(ui, "Back to the open game", 230.0).clicked() {
                                 open = Some(open_now);
                             }

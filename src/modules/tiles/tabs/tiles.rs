@@ -1260,7 +1260,7 @@ impl Tiles {
                             }))
                             .wrap_mode(egui::TextWrapMode::Extend)
                             .frame(false)
-                            .min_size(vec2(22.0, 26.0)),
+                            .min_size(vec2(22.0, crate::theme::size::CONTROL)),
                         )
                         .on_hover_text(if on { "Shown: click to hide" } else { "Hidden: click to show" })
                         .clicked()
@@ -1278,7 +1278,10 @@ impl Tiles {
                     } else {
                         let r = ui
                             .with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
-                                ui.add(egui::Button::selectable(i == self.layer, self.map.layers[i].name.clone()).min_size(vec2(0.0, 26.0)))
+                                ui.add(
+                                    egui::Button::selectable(i == self.layer, self.map.layers[i].name.clone())
+                                        .min_size(vec2(0.0, crate::theme::size::CONTROL)),
+                                )
                             })
                             .inner;
                         if r.double_clicked() {

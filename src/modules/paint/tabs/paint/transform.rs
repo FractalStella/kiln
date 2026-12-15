@@ -299,7 +299,8 @@ impl Paint {
         match e {
             egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, .. } if inside && !space => {
                 let at = self.to_texel_f(*pos);
-                let grab = self.xform.as_ref().unwrap().grab_at(at, self.zoom);
+                let Some(x) = self.xform.as_ref() else { return false };
+                let grab = x.grab_at(at, self.zoom);
                 match grab {
                     Some(grab) => {
                         let x = self.xform.as_mut().unwrap();
