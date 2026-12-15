@@ -41,6 +41,7 @@ fn every_dock_has_a_fold_id_and_a_card_id() {
     assert!(CARD_IDS.iter().all(|c| !c[0].is_empty()));
 }
 
+#[cfg(feature = "m-engine")]
 #[test]
 fn each_template_applies_its_layout() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
