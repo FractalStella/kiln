@@ -184,7 +184,10 @@ impl Paint {
                 }
             }
             Tool::Gradient => {
-                crate::theme::segmented(ui, &mut self.opts.gmode, &super::gradient::PRESETS);
+                crate::theme::segmented(ui, &mut self.opts.gshape, &super::gradient::SHAPES);
+                if crate::theme::segmented(ui, &mut self.opts.gmode, &super::gradient::PRESETS) {
+                    self.opts.gstops.clear();
+                }
             }
             Tool::Text => {
                 ui.add_sized([WORDS_W, size::CONTROL], egui::TextEdit::singleline(&mut self.words).hint_text("Words"));

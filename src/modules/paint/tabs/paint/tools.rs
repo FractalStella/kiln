@@ -132,6 +132,9 @@ pub struct Opts {
     pub gdither: bool,
     /// Gradient: colour to colour, or with one end invisible so the drawing shows through.
     pub gmode: super::gradient::Fade,
+    /// Gradient shape, and the multi-stop colours (two or more replace the two-colour mode; empty uses it).
+    pub gshape: super::gradient::Shape,
+    pub gstops: Vec<super::gradient::Stop>,
 }
 /// The brush with its tip, grain and second-tip pictures, which a brush's own JSON leaves out (a `.kbrush` keeps
 /// them as files beside it).
@@ -200,6 +203,8 @@ impl Default for Opts {
             tile: false,
             gdither: true,
             gmode: super::gradient::Fade::Colours,
+            gshape: super::gradient::Shape::Linear,
+            gstops: vec![],
         }
     }
 }
@@ -374,14 +379,20 @@ pub fn gradient(b: &mut PixBuf, c: &Ctx, x0: i32, y0: i32, x1: i32, y1: i32, a: 
     }
     b.touch(r);
     let w = b.w as usize;
-    let (dx, dy) = ((x1 - x0) as f32, (y1 - y0) as f32);
-    let l2 = (dx * dx + dy * dy).max(1.0);
+    let d = ((x1 - x0) as f32, (y1 - y0) as f32);
     let dith = c.o.gdither;
+    let shape = c.o.gshape;
     let (a, to) = super::gradient::ends(c.o.gmode, a, o);
+    let stops = if c.o.gstops.len() >= 2 { super::gradient::tidy(&c.o.gstops, (a, to)) } else { super::gradient::tidy(&[], (a, to)) };
     b.px.par_chunks_mut(w * 4).enumerate().skip(r.y as usize).take(r.h as usize).for_each(|(y, row)| {
         for x in r.x..r.x + r.w {
-            let t = (((x - x0) as f32 * dx + (y as i32 - y0) as f32 * dy) / l2).clamp(0.0, 1.0);
-            let col = if dith { if ops::bayer_t(x, y as i32) < t { to } else { a } } else { super::gradient::mix(a, to, t) };
+            let t = super::gradient::param(shape, d, ((x - x0) as f32, (y as i32 - y0) as f32));
+            let col = if dith {
+                let (s0, s1, k) = super::gradient::segment(&stops, t);
+                if ops::bayer_t(x, y as i32) < k { s1 } else { s0 }
+            } else {
+                super::gradient::sample(&stops, t)
+            };
             // Laid over what is there by its alpha, never replacing it: a gradient with some clear in it keeps the drawing.
             let at = x as usize * 4;
             let under = [row[at], row[at + 1], row[at + 2], row[at + 3]];
