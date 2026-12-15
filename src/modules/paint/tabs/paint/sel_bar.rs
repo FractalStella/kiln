@@ -111,24 +111,41 @@ impl Paint {
         match act {
             Some(Act::Fill) => self.fill_selection(d),
             Some(Act::Transform) => self.start_transform(d),
-            Some(Act::Invert) => {
-                let shape = self.base_shape().and_then(|s| s.inverted(d.buf.w, d.buf.h));
-                self.reshape(shape);
-            }
-            Some(Act::Grow) => {
-                let shape = self.base_shape().and_then(|s| s.resized(self.resize_by, d.buf.w, d.buf.h));
-                self.reshape(shape);
-            }
-            Some(Act::Shrink) => {
-                let shape = self.base_shape().and_then(|s| s.resized(-self.resize_by, d.buf.w, d.buf.h));
-                self.reshape(shape);
-            }
-            Some(Act::Feather) => {
-                let shape = self.base_shape().and_then(|s| s.feathered(self.feather, d.buf.w, d.buf.h));
-                self.reshape(shape);
-            }
+            Some(Act::Invert) => self.sel_invert(d),
+            Some(Act::Grow) => self.sel_resize(d, self.resize_by),
+            Some(Act::Shrink) => self.sel_resize(d, -self.resize_by),
+            Some(Act::Feather) => self.sel_feather(d),
             Some(Act::Deselect) => self.deselect(),
             None => {}
+        }
+    }
+
+    /// Invert: what the selection leaves out (shared by the selection bar and the Edit menu).
+    pub(super) fn sel_invert(&mut self, doc: &Doc) {
+        let shape = self.base_shape().and_then(|s| s.inverted(doc.buf.w, doc.buf.h));
+        self.reshape(shape);
+    }
+
+    /// Grow (`by` > 0) or Shrink (`by` < 0) the selection by `by` pixels.
+    pub(super) fn sel_resize(&mut self, doc: &Doc, by: i32) {
+        let shape = self.base_shape().and_then(|s| s.resized(by, doc.buf.w, doc.buf.h));
+        self.reshape(shape);
+    }
+
+    /// Feather: soften the selection's edge by the Feather amount.
+    pub(super) fn sel_feather(&mut self, doc: &Doc) {
+        let shape = self.base_shape().and_then(|s| s.feathered(self.feather, doc.buf.w, doc.buf.h));
+        self.reshape(shape);
+    }
+
+    /// The band `width` pixels wide inside the selection's edge: what Border selects and Stroke paints. None with
+    /// no selection.
+    pub(super) fn sel_band(&self, doc: &Doc, width: i32) -> Option<lasso::Shape> {
+        let base = self.base_shape()?;
+        let outer = base.resized(width, doc.buf.w, doc.buf.h)?;
+        match base.resized(-width, doc.buf.w, doc.buf.h) {
+            Some(inner) => lasso::Shape::combine(&outer, &inner, lasso::SelMode::Subtract),
+            None => Some(outer),
         }
     }
 
@@ -144,11 +161,26 @@ impl Paint {
 
     /// Paints the selection with the main colour; a soft edge paints less towards its outside.
     pub(super) fn fill_selection(&mut self, doc: &mut Doc) {
+        let Some(area) = self.sel else { return };
+        let shape = self.active_shape();
+        self.fill_shape(doc, area, shape);
+    }
+
+    /// Edit > Stroke selection: paints the band `resize_by` pixels wide inside the selection's edge with the main colour.
+    pub(super) fn stroke_selection(&mut self, doc: &mut Doc) {
+        let Some(band) = self.sel_band(doc, self.resize_by) else { return };
+        self.fill_shape(doc, band.area, Some(band));
+    }
+
+    /// Paints `shape` (within `area`) with the main colour, one undo step.
+    fn fill_shape(&mut self, doc: &mut Doc, area: super::buf::Rect, shape: Option<lasso::Shape>) {
         if self.refuse_folder(doc) || self.refuse_locked(doc) {
             return;
         }
-        let Some(area) = self.sel.map(|s| s.clip(doc.buf.w, doc.buf.h)).filter(|s| !s.is_empty()) else { return };
-        let shape = self.active_shape();
+        let area = area.clip(doc.buf.w, doc.buf.h);
+        if area.is_empty() {
+            return;
+        }
         let c = self.paint_colour(1);
         let mut d = Vec::with_capacity((area.w * area.h * 4) as usize);
         for y in 0..area.h {

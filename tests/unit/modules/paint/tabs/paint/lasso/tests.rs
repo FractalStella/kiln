@@ -109,3 +109,21 @@ fn select_pixels_takes_a_layers_painted_part_as_soft_as_its_alpha() {
     assert_eq!((s.cover(1, 1), s.cover(2, 1), s.cover(0, 0)), (255, 128, 0));
     assert!(Shape::from_alpha(&[0; 16], 2, 2).is_none());
 }
+
+#[test]
+fn colour_range_takes_the_near_colours_of_the_drawn_pixels() {
+    let px = [255, 0, 0, 255, 250, 5, 5, 255, 0, 0, 255, 255, 255, 0, 0, 0];
+    let shape = Shape::from_colour(&px, 4, 1, [255, 0, 0, 255], 10).unwrap();
+    assert!(shape.holds(0, 0) && shape.holds(1, 0));
+    assert!(!shape.holds(2, 0) && !shape.holds(3, 0));
+}
+
+#[test]
+fn a_border_is_the_grown_selection_without_the_shrunk_one() {
+    let base = Shape::from_rect(Rect::new(2, 2, 6, 6)).unwrap();
+    let outer = base.resized(1, 20, 20).unwrap();
+    let inner = base.resized(-1, 20, 20).unwrap();
+    let band = Shape::combine(&outer, &inner, SelMode::Subtract).unwrap();
+    assert!(band.holds(1, 1) && band.holds(8, 8));
+    assert!(!band.holds(4, 4) && !band.holds(0, 0));
+}
