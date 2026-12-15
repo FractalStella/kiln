@@ -153,7 +153,9 @@ impl Paint {
         let right = side_panels(&lay, &open, false);
         let column = right.iter().any(|k| *k < COLUMN).then(|| panel_w(ui, "paint_layers")).unwrap_or(0.0);
         // On the left, Tool properties is stacked in the column and adds no width.
-        let props = if open[PROPS] && !props_left(&lay, &open) { panel_w(ui, "paint_tool_props") } else { 0.0 };
+        // Laptop stacks Tool properties in the right dock as a tab: it adds no width of its own (mockup Laptop.png).
+        let tabbed = fit == adaptive::Fit::Laptop;
+        let props = if open[PROPS] && !props_left(&lay, &open) && !tabbed { panel_w(ui, "paint_tool_props") } else { 0.0 };
         let need = Need {
             width,
             fixed: if hidden { 0.0 } else { TOOL_COLUMN_W },
@@ -278,9 +280,11 @@ impl Paint {
                     let (upper, lower) = split_pages(&ks);
                     let groups = [("paint_right_upper", upper), ("paint_right_lower", lower)];
                     let shown = groups.iter().filter(|(_, g)| !g.is_empty()).count().max(1) as f32;
-                    egui::Panel::right("paint_right_tabs").default_size(DOCK_W).size_range(DOCK_MIN_W..=DOCK_MAX_W).frame(crate::theme::flush_dock()).show(
-                        ui,
-                        |ui| {
+                    egui::Panel::right("paint_right_tabs")
+                        .default_size(DOCK_W)
+                        .size_range(DOCK_MIN_W..=DOCK_MAX_W)
+                        .frame(crate::theme::flush_dock())
+                        .show(ui, |ui| {
                             let h = ui.available_height() / shown;
                             for (id, group) in groups {
                                 if group.is_empty() {
@@ -298,14 +302,15 @@ impl Paint {
                                     footer: false,
                                 };
                                 ui.allocate_ui(egui::vec2(ui.available_width(), h), |ui| {
-                                    let out = crate::ui::dock::show(ui, &spec, Default::default(), |ui| self.dock_body(ui, cx, group[active], doc));
+                                    let out = crate::ui::dock::show(ui, &spec, Default::default(), |ui| {
+                                        self.dock_body(ui, cx, group[active], doc)
+                                    });
                                     if let Some(i) = out.picked {
                                         crate::ui::dock::set_active(&ctx, id, i);
                                     }
                                 });
                             }
-                        },
-                    );
+                        });
                 }
                 Side::Strip => {
                     let id = if left { "paint_strip_left" } else { "paint_strip_right" };
