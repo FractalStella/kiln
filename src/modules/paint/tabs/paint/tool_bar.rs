@@ -6,10 +6,9 @@ use super::{Doc, Dpat, Paint, TOOLS, Tool, actions};
 use crate::theme::{BarSlider, GROUP_2, GROUP_5, size};
 use eframe::egui;
 
-/// Widths in the bar: a bar slider, a number field and the brush name.
+/// Widths in the bar: a bar slider and a number field.
 const SLIDER_W: f32 = 150.0;
 const NUMBER_W: f32 = 74.0;
-const BRUSH_W: f32 = 140.0;
 
 /// A bar slider at a fixed width, so the row never moves under the pointer.
 fn slider(ui: &mut egui::Ui, s: BarSlider, tip: &str) -> bool {
@@ -57,6 +56,7 @@ impl Paint {
         let pending = boxed && self.dialog.is_none();
         let (name, colour, icon) =
             if boxed { ("Free transform", GROUP_5, Tool::Select) } else { (tool_name(shown), super::chrome::tool_colour(shown), shown) };
+        self.bar_rulers = doc.as_ref().is_some_and(|d| self.assist.get(&d.id).is_some_and(|r| !r.is_empty()));
         let me = std::cell::RefCell::new(&mut *self);
         let out = crate::ui::dock::tool_bar_drawn(
             ui,
@@ -80,6 +80,11 @@ impl Paint {
             },
         );
         drop(me);
+        if std::mem::take(&mut self.bar_add_ruler)
+            && let Some(d) = doc.as_ref()
+        {
+            self.assist_add(d, crate::ui::canvas2d::assist::Kind::Line, 1);
+        }
         if let (Some(p), Some(d)) = (out, doc.as_mut()) {
             match p {
                 crate::ui::dock::Pending::Apply => self.xform_commit(d),
@@ -92,11 +97,8 @@ impl Paint {
         let tool = self.tool;
         if self.is_soft(tool) {
             if tool == Tool::Brush {
-                let font = egui::FontId::proportional(crate::theme::text::PANEL);
-                let name = crate::theme::elide(ui.painter(), &self.opts.brush.name, &font, BRUSH_W - size::ICON - 2.0 * size::INSET, false);
-                if crate::theme::icon_text_button_min(ui, "nib", &name, false, "The current brush: click for all its settings", BRUSH_W)
-                    .clicked()
-                {
+                let tip = format!("Brush: {}. Click for all its settings", self.opts.brush.name);
+                if crate::theme::icon_text_button(ui, "brush", "", false, &tip).clicked() {
                     self.show_dock_tab(ui.ctx(), super::docks::PROPS, 0);
                 }
             }
@@ -313,17 +315,30 @@ impl Paint {
         );
         if draws {
             self.symmetry_bar(ui);
-            switch(ui, &mut self.opts.wrap, "loop", "", "Wrap: strokes that leave one edge come back on the other");
+            switch(ui, &mut self.opts.wrap, "wrap", "", "Wrap: strokes that leave one edge come back on the other");
         }
         if t == Tool::Brush {
-            switch(ui, &mut self.opts.paper, "patterns", "", "Paper texture: every stroke catches on it");
+            switch(ui, &mut self.opts.paper, "paper", "", "Paper texture: every stroke catches on it");
         }
         if super::assist_ui::follows(t) {
-            let tip = format!("Drawing rulers: strokes follow them ({}, View › Drawing rulers)", actions::keys(&actions::DRAW_RULERS));
-            switch(ui, &mut self.opts.assist, "measure", "", &tip);
+            let lit = self.opts.assist && self.bar_rulers;
+            let tip = if !self.bar_rulers {
+                "Drawing rulers: none on this canvas yet. Click to put a line ruler on it (more in View > Drawing rulers)"
+            } else if lit {
+                "Drawing rulers are on: strokes started near one run along it. Click to switch them off"
+            } else {
+                "Drawing rulers are off. Click to switch them on"
+            };
+            if crate::theme::icon_text_button(ui, "measure", "", lit, tip).clicked() {
+                if !self.bar_rulers {
+                    self.bar_add_ruler = true;
+                } else {
+                    self.opts.assist = !self.opts.assist;
+                }
+            }
         }
         if pressed {
-            switch(ui, &mut self.pen_pressure, "pen", "", "Pen force: use the pen's pressure");
+            switch(ui, &mut self.pen_pressure, "pressure", "", "Pen force: use the pen's pressure");
         }
     }
 }
