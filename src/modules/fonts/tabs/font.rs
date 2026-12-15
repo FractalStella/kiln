@@ -1023,6 +1023,21 @@ impl FontTab {
         }
     }
 
+    fn status_bar(&self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            theme::status_item(ui, "font", theme::TEXT_MUTED, &self.doc.name);
+            let n = self.list.len();
+            theme::status_item(ui, "text", theme::TEXT_MUTED, &format!("{n} characters"));
+            let fallback = match (self.doc.fallback, self.doc.fallback_all) {
+                (false, _) => "Fallback: off",
+                (true, false) => "Fallback: for undrawn only",
+                (true, true) => "Fallback: everything",
+            };
+            theme::status_item(ui, "layers", theme::TEXT_MUTED, fallback);
+            theme::status_item(ui, "export", theme::TEXT_MUTED, "Exports .ttf");
+        });
+    }
+
     fn top_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
@@ -1241,7 +1256,6 @@ impl FontTab {
     }
     fn sets_panel(&mut self, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            theme::section(ui, "The font covers");
             let mut bulk: Option<(&str, bool)> = None;
             let mut groups: Vec<&str> = vec![];
             for s in chars::SETS {
@@ -1889,9 +1903,10 @@ impl FontTab {
 
     fn preview_panel(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.add(theme::slider(&mut self.preview_px, 20.0..=120.0).show_value(false)).on_hover_text("Text size");
-            ui.add(egui::TextEdit::singleline(&mut self.preview).hint_text("Type to try the font").desired_width(f32::INFINITY));
+            ui.add(egui::DragValue::new(&mut self.preview_px).range(20.0..=120.0).speed(0.5).fixed_decimals(0).suffix(" px")).on_hover_text("Text size");
+            ui.checkbox(&mut self.doc.fallback, "Use fallback for undrawn").on_hover_text("Fill in undrawn characters from a fallback font");
         });
+        ui.add(egui::TextEdit::singleline(&mut self.preview).hint_text("Type to try the font").desired_width(f32::INFINITY));
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), ui.available_height().max(40.0)), Sense::hover());
         let p = ui.painter_at(rect);
         p.rect_filled(rect, 6.0, theme::BACKGROUND);
@@ -2134,6 +2149,7 @@ impl Tab for FontTab {
         self.keys(&ctx);
         self.sync_textures(&ctx);
         egui::Panel::top("font_top").frame(theme::bar_card()).show(ui, |ui| self.top_bar(ui));
+        egui::Panel::bottom("font_status").frame(theme::dock_bar()).show(ui, |ui| self.status_bar(ui));
         match self.view {
             View::Glyphs => {
                 crate::ui::dock::side_panel("font_sets", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_MEDIUM)
