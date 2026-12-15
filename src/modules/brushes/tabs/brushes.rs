@@ -1190,12 +1190,12 @@ impl Tab for Brushes {
 
         let n_changed_secs = SECTIONS.iter().filter(|sec| TABLE.iter().any(|s| s.sec == **sec && self.set[cur].vals.changed(s))).count();
         let mut want_cat: Option<&'static str> = None;
-        let mut search = std::mem::take(&mut self.search);
+        let search = std::cell::RefCell::new(std::mem::take(&mut self.search));
         {
             let mut search_box = |ui: &mut egui::Ui| {
                 ui.add_sized(
                     vec2(ui.available_width(), crate::theme::size::CONTROL),
-                    egui::TextEdit::singleline(&mut search).hint_text("Search settings"),
+                    egui::TextEdit::singleline(&mut *search.borrow_mut()).hint_text("Search settings"),
                 );
             };
             let mut footer = |ui: &mut egui::Ui| {
@@ -1228,7 +1228,7 @@ impl Tab for Brushes {
                         for (i, sec) in SECTIONS.iter().enumerate() {
                             let n = rows_of_static(sec, self.filter, self.only_changed, &self.set[cur], "").len();
                             let changed = TABLE.iter().filter(|s| s.sec == *sec && self.set[cur].vals.changed(s)).count();
-                            let sel = search.is_empty() && self.section == i;
+                            let sel = search.borrow().is_empty() && self.section == i;
                             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), egui::Sense::click());
                             let p = ui.painter();
                             if sel {
@@ -1262,14 +1262,14 @@ impl Tab for Brushes {
                             let resp = if changed > 0 { resp.on_hover_text(format!("{changed} changed")) } else { resp };
                             if resp.clicked() && n > 0 {
                                 self.section = i;
-                                search.clear();
+                                search.borrow_mut().clear();
                             }
                         }
                     });
                 },
             );
         }
-        self.search = search;
+        self.search = search.into_inner();
         if let Some(w) = want_cat {
             self.todo.push(w.into());
         }
