@@ -684,7 +684,7 @@ const DOCK_MAX_W: f32 = 420.0;
 const DOCK_MIN_H: f32 = 150.0;
 const DOCK_MIN_H_COLOUR: f32 = 230.0;
 /// Where Colour and Brushes start, so the Layers dock keeps room below them at 1366x768.
-const DOCK_START_H_COLOUR: f32 = 260.0;
+const DOCK_START_H_COLOUR: f32 = 330.0;
 const DOCK_START_H_BRUSHES: f32 = 180.0;
 
 /// The tool column's width: a 30 px tool button, the dock's 8 px margin on each side and its outline.

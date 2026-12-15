@@ -53,10 +53,16 @@ pub(super) fn presets() -> Vec<Workspace> {
 /// The panels of one side in the order they show: the column's docks, then Tool properties on the right.
 fn side_panels(lay: &DockLay, open: &[bool; 5], left: bool) -> Vec<usize> {
     let mut out: Vec<usize> = lay.0.iter().copied().filter(|k| open[*k] && lay.1[*k] == left).collect();
-    if !left && open[PROPS] {
+    if open[PROPS] && props_left(lay, open) == left {
         out.push(PROPS);
     }
     out
+}
+
+/// Tool properties joins the left column when that column has a dock (mockup Main: Brush settings under Brushes),
+/// else it goes on the right.
+pub(super) fn props_left(lay: &DockLay, open: &[bool; 5]) -> bool {
+    lay.0.iter().any(|k| open[*k] && lay.1[*k])
 }
 
 /// Every tab of the docks `ks`, as (dock, tab) pairs, for the tabbed dock and the icon strips.
@@ -130,7 +136,8 @@ impl Paint {
         let left = side_panels(&lay, &open, true);
         let right = side_panels(&lay, &open, false);
         let column = right.iter().any(|k| *k < COLUMN).then(|| panel_w(ui, "paint_layers")).unwrap_or(0.0);
-        let props = if open[PROPS] { panel_w(ui, "paint_tool_props") } else { 0.0 };
+        // On the left, Tool properties is stacked in the column and adds no width.
+        let props = if open[PROPS] && !props_left(&lay, &open) { panel_w(ui, "paint_tool_props") } else { 0.0 };
         let need = Need {
             width,
             fixed: if hidden { 0.0 } else { TOOL_COLUMN_W },

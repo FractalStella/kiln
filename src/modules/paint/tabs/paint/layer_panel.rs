@@ -648,7 +648,13 @@ impl Paint {
                 })
                 .response
                 .on_hover_text("Blend mode: how this layer mixes with the ones below");
-            *changed |= crate::theme::percent_slider(ui, "Opacity", &mut l.opacity, 0.0..=1.0);
+            // The mockup's bar field ("Opacity 100"), filling the rest of the row so it never runs past the dock.
+            let mut pct = l.opacity * 100.0;
+            let bar = crate::theme::BarSlider::new(&mut pct, 0.0..=100.0, "Opacity");
+            if ui.add_sized([ui.available_width(), size::CONTROL], bar).on_hover_text("How see-through this layer is").changed() {
+                l.opacity = pct / 100.0;
+                *changed = true;
+            }
         });
         // Wraps: with the alpha lock and the layer colour the row is wider than a narrow dock.
         ui.horizontal_wrapped(|ui| {
