@@ -318,7 +318,8 @@ impl Paint {
             if tab.dragged() {
                 ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
                 let delta = tab.drag_delta();
-                res.moved = Some([pos[0] + delta.x, pos[1] + delta.y]);
+                let at = movable::clamp_float(egui::pos2(pos[0] + delta.x, pos[1] + delta.y), area);
+                res.moved = Some([at.x, at.y]);
                 if let Some(r) = movable::zones(area).into_iter().find(|(e, _)| Some(*e) == over && *e != Edge::Bottom).map(|(_, r)| r) {
                     let layer = egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique(("paint_float_drop", k)));
                     ctx.layer_painter(layer).rect_filled(r, 6.0, crate::theme::a(crate::theme::TEXT_SECONDARY, 48));
@@ -352,7 +353,12 @@ impl Paint {
         }
         let ctx = ui.ctx().clone();
         let lay = stacked(read_lay(&ctx), laptop(&ctx));
-        let open = self.open_flags();
+        let mut open = self.open_flags();
+        // A dock floating over the wide layout is not also an icon in a strip; the other layouts ignore floats.
+        if matches!(plan.left, Side::Dock { tabbed: false, .. }) || matches!(plan.right, Side::Dock { tabbed: false, .. }) {
+            let floats = read_floats(&ctx);
+            open = std::array::from_fn(|k| open[k] && floats[k].is_none());
+        }
         for left in [false, true] {
             let side = if left { plan.left } else { plan.right };
             let ks = pages(&side_panels(&lay, &open, left));
@@ -408,7 +414,7 @@ impl Paint {
                         state.toggle(i);
                     }
                     // Dragging an icon to the other half of the window moves its dock to that side.
-                    for (i, &(k, _)) in ks.iter().enumerate() {
+                    for (i, &(k, _)) in ks.iter().enumerate().filter(|_| !laptop(&ctx)) {
                         let Some(t) = crate::ui::dock::movable::tab_drag(&ctx, &crate::ui::dock::strip_tab_id(id, i)) else { continue };
                         let area = ctx.content_rect();
                         let Some(p) = ctx.pointer_latest_pos() else { continue };

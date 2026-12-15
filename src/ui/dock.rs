@@ -395,13 +395,13 @@ pub fn strip_slots(strip: Rect, n: usize) -> Vec<Rect> {
         .collect()
 }
 
-/// An icon strip (a dock closed to its icons): one button per panel in its group colour. Gives the clicked panel and
-/// every button's rectangle, to anchor the card it opens.
 /// The key under which `movable::tab_drag` finds what strip `id`'s icon `i` did: drag an icon to move its dock.
 pub fn strip_tab_id(id: &str, i: usize) -> String {
     format!("{id}#{i}")
 }
 
+/// An icon strip (a dock closed to its icons): one button per panel in its group colour. Gives the clicked panel and
+/// every button's rectangle, to anchor the card it opens.
 pub fn icon_strip(ui: &mut egui::Ui, id: &str, tabs: &[PanelTab], open: Option<usize>) -> (Option<usize>, Vec<Rect>) {
     let strip = ui.available_rect_before_wrap();
     let slots = strip_slots(strip, tabs.len());
