@@ -39,3 +39,14 @@ fn every_dock_has_a_fold_id_and_a_card_id() {
     assert!(FOLD_IDS.iter().all(|s| !s.is_empty()));
     assert!(CARD_IDS.iter().all(|c| !c[0].is_empty()));
 }
+
+#[test]
+fn each_template_applies_its_layout() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut paint = Paint::new(&gpu, &rs);
+    let ctx = egui::Context::default();
+    for w in presets() {
+        paint.apply_layout(&ctx, &w.layout);
+        assert_eq!(paint.layout_now(&ctx), w.layout, "{}", w.name);
+    }
+}
