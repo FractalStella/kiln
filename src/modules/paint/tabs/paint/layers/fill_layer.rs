@@ -99,7 +99,7 @@ pub fn paint(fill: &Fill, w: i32, h: i32) -> Vec<u8> {
 impl Layer {
     /// Paint tools leave this layer alone: a fill layer's pixels come from its settings until it is rasterized.
     pub fn refuses_paint(&self) -> bool {
-        self.lock_pixels || self.fill.is_some()
+        self.lock_pixels || self.fill.is_some() || self.text.is_some()
     }
 }
 
@@ -122,6 +122,7 @@ impl Stack {
     /// Turns the current fill layer into an ordinary layer: its pixels stay, its settings go, paint tools work on it.
     pub fn rasterize(&mut self) {
         self.list[self.active].fill = None;
+        self.list[self.active].text = None;
     }
 }
 

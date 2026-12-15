@@ -469,49 +469,9 @@ pub fn transform(image: &Img, degrees: f32, scale_x: f32, scale_y: f32, smooth: 
 }
 
 pub fn text(words: &str, size: f32, colour: [u8; 4], smooth: bool) -> Option<Img> {
-    use ab_glyph::{Font, FontRef, PxScale, ScaleFont, point};
-    let font = FontRef::try_from_slice(include_bytes!("../../../../../assets/fonts/Inter-Medium.ttf")).ok()?;
-    let scaled = font.as_scaled(PxScale::from(size.clamp(4.0, 1024.0)));
-    let mut glyphs = vec![];
-    let mut widest = 0.0f32;
-    let line_height = scaled.height() + scaled.line_gap();
-    for (row, line) in words.lines().enumerate() {
-        let mut x = 0.0;
-        for letter in line.chars() {
-            let id = font.glyph_id(letter);
-            glyphs.push(id.with_scale_and_position(scaled.scale(), point(x, scaled.ascent() + row as f32 * line_height)));
-            x += scaled.h_advance(id);
-        }
-        widest = widest.max(x);
-    }
-    let w = (widest.ceil() as i32 + 2).min(8192);
-    let h = ((words.lines().count().max(1) as f32 * line_height).ceil() as i32 + 2).min(8192);
-    let mut d = vec![0u8; (w * h * 4) as usize];
-    let mut inked = false;
-    for glyph in glyphs {
-        let Some(outline) = font.outline_glyph(glyph) else { continue };
-        let at = outline.px_bounds();
-        outline.draw(|gx, gy, cover| {
-            let (x, y) = (at.min.x as i32 + gx as i32, at.min.y as i32 + gy as i32);
-            let cover = if smooth {
-                cover
-            } else if cover >= 0.5 {
-                1.0
-            } else {
-                0.0
-            };
-            if x >= 0 && y >= 0 && x < w && y < h && cover > 0.0 {
-                let i = ((y * w + x) * 4) as usize;
-                let alpha = (cover.min(1.0) * colour[3] as f32).round() as u8;
-                if alpha > d[i + 3] {
-                    d[i..i + 3].copy_from_slice(&colour[..3]);
-                    d[i + 3] = alpha;
-                    inked = true;
-                }
-            }
-        });
-    }
-    inked.then_some(Img { w, h, d })
+    let mut t = super::layers::TextLayer::new(0, 0, size.round().max(1.0) as u32, colour);
+    t.words = words.to_string();
+    super::layers::text_image(&t, smooth)
 }
 
 #[cfg(test)]

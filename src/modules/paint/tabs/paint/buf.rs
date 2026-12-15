@@ -314,6 +314,13 @@ impl PixBuf {
         self.undo.push(old);
         self.trim();
     }
+    /// Swaps in new pixels of the same size without an undo step: the keystrokes of one text edit after the first.
+    pub fn replace_quiet(&mut self, px: Vec<u8>) {
+        self.end();
+        self.px = px;
+        self.dirty = Some(self.full());
+        self.version += 1;
+    }
     pub fn crop(&self, r: Rect) -> super::ops::Img {
         let r = r.clip(self.w, self.h);
         super::ops::Img { w: r.w, h: r.h, d: self.read_region(r) }

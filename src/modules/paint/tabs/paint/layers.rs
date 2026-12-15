@@ -3,9 +3,12 @@ use super::buf::{PixBuf, Rect};
 mod fill_layer;
 mod folders;
 mod picks;
+mod text_layer;
 mod undo;
 pub use fill_layer::{Fill, Kind as FillKind, KINDS as FILL_KINDS};
 pub use folders::Place;
+pub use text_layer::{covers as text_covers, default_size as text_default_size, image as text_image, measure as text_measure};
+pub use text_layer::{ALIGNS, Align, FONTS, GAP as TEXT_GAP, MAX_SIZE as TEXT_MAX, TextLayer};
 use undo::Step;
 pub use undo::{KEPT, StepRow};
 
@@ -62,6 +65,8 @@ pub struct Layer {
     pub open: bool,
     /// A fill layer's settings (QA-0201): its pixels are made from them until it is rasterized.
     pub fill: Option<Fill>,
+    /// A text layer's settings (QA-0192): its pixels are made from them until it is rasterized.
+    pub text: Option<TextLayer>,
     pub buf: Option<PixBuf>,
 }
 
@@ -97,6 +102,7 @@ impl Layer {
             parent: 0,
             open: true,
             fill: None,
+            text: None,
             buf: None,
         }
     }
@@ -344,6 +350,7 @@ impl Stack {
             )
                 .hash(h);
             (l.tint_on, l.tint, l.folder, l.parent, l.open, l.fill).hash(h);
+            l.text.hash(h);
         }
     }
     pub fn flat(&self, live: &PixBuf) -> Vec<u8> {
@@ -445,9 +452,11 @@ impl Stack {
         let (o, m, c) = (self.list[from].opacity, self.list[from].mode, self.list[from].clipped);
         let (tint_on, tint) = (self.list[from].tint_on, self.list[from].tint);
         let fill = self.list[from].fill;
+        let text = self.list[from].text.clone();
         self.add(live, Some(px), Some(name));
         let l = &mut self.list[self.active];
         l.fill = fill;
+        l.text = text;
         l.opacity = o;
         l.mode = m;
         l.clipped = c;
@@ -549,6 +558,7 @@ impl Stack {
         self.switch(live, low);
         // The lowest layer takes the picture's pixels, so its settings no longer describe them.
         self.list[low].fill = None;
+        self.list[low].text = None;
         let mut out = live.px.clone();
         for (upper, om, shown, tint, mask) in tops {
             if shown {
@@ -663,7 +673,7 @@ impl Stack {
         if self.simple() {
             return None;
         }
-        let meta = serde_json::json!({ "active": self.active, "layers": self.list.iter().map(|l| serde_json::json!({ "name": l.name, "shown": l.shown, "opacity": l.opacity, "mode": l.mode, "clipped": l.clipped, "keep_alpha": l.keep_alpha, "lock_pixels": l.lock_pixels, "lock_pos": l.lock_pos, "reference": l.reference, "tint_on": l.tint_on, "tint": l.tint, "folder": l.folder, "parent": self.index_of(l.parent), "open": l.open, "fill": l.fill.as_ref().map(Fill::json) })).collect::<Vec<_>>() });
+        let meta = serde_json::json!({ "active": self.active, "layers": self.list.iter().map(|l| serde_json::json!({ "name": l.name, "shown": l.shown, "opacity": l.opacity, "mode": l.mode, "clipped": l.clipped, "keep_alpha": l.keep_alpha, "lock_pixels": l.lock_pixels, "lock_pos": l.lock_pos, "reference": l.reference, "tint_on": l.tint_on, "tint": l.tint, "folder": l.folder, "parent": self.index_of(l.parent), "open": l.open, "fill": l.fill.as_ref().map(Fill::json), "text": l.text.as_ref().map(TextLayer::json) })).collect::<Vec<_>>() });
         let pictures = (0..self.list.len())
             .map(|k| {
                 let b = self.pixels(k, live);
@@ -704,6 +714,7 @@ impl Stack {
             l.lock_pixels = m["lock_pixels"].as_bool().unwrap_or(false);
             l.lock_pos = m["lock_pos"].as_bool().unwrap_or(false);
             l.fill = Fill::from_json(&m["fill"]);
+            l.text = TextLayer::from_json(&m["text"]);
             l.reference = m["reference"].as_bool().unwrap_or(false);
             l.tint_on = m["tint_on"].as_bool().unwrap_or(false);
             if let Ok(t) = serde_json::from_value::<[u8; 3]>(m["tint"].clone()) {

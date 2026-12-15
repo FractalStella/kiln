@@ -80,6 +80,7 @@ pub(super) fn pick_range(rows: &[u32], from: u32, to: u32) -> Vec<u32> {
 struct RowFacts {
     folder: bool,
     fill: bool,
+    text: bool,
     clipped: bool,
     locked: bool,
     down: bool,
@@ -107,6 +108,9 @@ fn row_menu(resp: &egui::Response, f: &RowFacts, out: &mut Option<Menu>) {
         if f.fill {
             item(ui, true, "", "gear", GROUP_5, "Fill settings...", Menu::FillSettings);
             item(ui, true, "", "pencil", TEXT_SECONDARY, "Rasterize fill", Menu::Rasterize);
+        }
+        if f.text {
+            item(ui, true, "", "pencil", TEXT_SECONDARY, "Rasterize text", Menu::Rasterize);
         }
         item(ui, true, "", "folder", GROUP_2, &for_picks("Group", f.picks, what), Menu::Group);
         item(ui, true, "", "duplicate", GROUP_6, &format!("Duplicate {what}"), Menu::Duplicate);
@@ -242,6 +246,7 @@ impl Paint {
                 let facts = RowFacts {
                     folder: d.stack.list[k].folder,
                     fill: d.stack.list[k].fill.is_some(),
+                    text: d.stack.list[k].text.is_some(),
                     clipped: d.stack.list[k].clipped,
                     locked: d.stack.list[k].lock_pixels,
                     down: d.stack.can_merge_down_at(k),
