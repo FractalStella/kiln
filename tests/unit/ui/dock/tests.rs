@@ -216,3 +216,33 @@ fn dragging_a_strip_icon_is_reported_under_the_strips_key() {
     h.run_steps(2);
     assert_eq!(*h.state(), (true, true));
 }
+
+#[test]
+fn a_dragged_tab_reports_which_tab_it_was() {
+    use egui_kittest::Harness;
+    let mut h = Harness::builder().with_size(vec2(400.0, 300.0)).with_step_dt(0.02).build_ui_state(
+        |ui, seen: &mut Option<usize>| {
+            crate::theme::apply(ui.ctx());
+            egui::Panel::top("t").frame(crate::theme::flush_dock()).show(ui, |ui| {
+                show(ui, &spec(0, false), Parts::default(), |_| {});
+            });
+            if let Some(t) = movable::tab_drag(ui.ctx(), "test").filter(|t| t.dragged) {
+                *seen = Some(t.index);
+            }
+        },
+        None,
+    );
+    h.run_steps(3);
+    let from = pos2(120.0, 14.0);
+    h.hover_at(from);
+    h.run_steps(1);
+    h.drag_at(from);
+    h.run_steps(1);
+    for dy in [10.0, 40.0, 90.0] {
+        h.hover_at(from + vec2(0.0, dy));
+        h.run_steps(1);
+    }
+    h.drop_at(from + vec2(0.0, 90.0));
+    h.run_steps(2);
+    assert_eq!(*h.state(), Some(1));
+}

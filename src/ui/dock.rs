@@ -206,6 +206,7 @@ pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl
     ui.painter().rect_filled(rects.header, 0.0, theme::chrome(theme::PANEL_HEADER));
     let mut picked = None;
     let mut drag = None;
+    let mut drag_index = 0;
     for (i, (tab, r)) in spec.tabs.iter().zip(&rects.tabs).enumerate() {
         if r.width() <= 0.0 {
             continue;
@@ -228,6 +229,7 @@ pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl
             });
             if resp.dragged() || resp.drag_stopped() {
                 drag = Some(resp);
+                drag_index = i;
             }
             continue;
         }
@@ -262,6 +264,7 @@ pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl
         });
         if resp.dragged() || resp.drag_stopped() || (on && drag.is_none()) {
             drag = Some(resp);
+            drag_index = i;
         }
     }
     let name = spec.tabs.get(spec.active).map_or("panel", |t| t.name);
@@ -300,7 +303,12 @@ pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl
     let spacing = std::mem::take(&mut ui.spacing_mut().item_spacing);
     ui.advance_cursor_after_rect(frame);
     ui.spacing_mut().item_spacing = spacing;
-    let tab = drag.as_ref().map(|d| movable::TabDrag { dragged: d.dragged(), stopped: d.drag_stopped(), delta: d.drag_delta() });
+    let tab = drag.as_ref().map(|d| movable::TabDrag {
+        dragged: d.dragged(),
+        stopped: d.drag_stopped(),
+        delta: d.drag_delta(),
+        index: drag_index,
+    });
     ctx.data_mut(|d| d.insert_temp(movable::drag_key(spec.id), tab));
     PanelOut { inner, picked, drag, folded: is_folded, frame }
 }
@@ -429,7 +437,7 @@ pub fn icon_strip(ui: &mut egui::Ui, id: &str, tabs: &[PanelTab], open: Option<u
         if resp.clicked() {
             clicked = Some(i);
         }
-        let tab = movable::TabDrag { dragged: resp.dragged(), stopped: resp.drag_stopped(), delta: resp.drag_delta() };
+        let tab = movable::TabDrag { dragged: resp.dragged(), stopped: resp.drag_stopped(), delta: resp.drag_delta(), index: i };
         ui.ctx().data_mut(|d| d.insert_temp(movable::drag_key(&strip_tab_id(id, i)), Some(tab)));
     }
     let spacing = std::mem::take(&mut ui.spacing_mut().item_spacing);

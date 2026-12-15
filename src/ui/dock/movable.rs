@@ -61,6 +61,8 @@ pub struct TabDrag {
     pub dragged: bool,
     pub stopped: bool,
     pub delta: egui::Vec2,
+    /// Which tab of the panel it was.
+    pub index: usize,
 }
 
 pub(super) fn drag_key(spec_id: &str) -> egui::Id {
