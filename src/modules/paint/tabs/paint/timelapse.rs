@@ -219,7 +219,10 @@ impl Paint {
             ui.separator();
             let has = n >= MIN_FRAMES;
             crate::theme::enabled_group(ui, has, "Nothing recorded on this canvas yet: paint something while recording", |ui| {
-                if crate::theme::menu_item_icon(ui, "play", SUCCESS, "Replay").on_hover_text("Play the recording in the Timelapse tab of the Game preview dock").clicked() {
+                if crate::theme::menu_item_icon(ui, "play", SUCCESS, "Replay")
+                    .on_hover_text("Play the recording in the Timelapse tab of the Game preview dock")
+                    .clicked()
+                {
                     self.replay = Some(Replay { id, at: 0.0, playing: true, tex: None });
                     self.show_dock_tab(ui.ctx(), super::docks::PREVIEW, super::docks::TIMELAPSE_TAB);
                     ui.close();
@@ -253,9 +256,12 @@ impl Paint {
                 }
                 ui.separator();
                 let label = if self.timelapse_clear_armed { "Click again to clear" } else { "Clear recording" };
-                if crate::theme::enabled_group(ui, n > 0, "Nothing recorded on this canvas yet", |ui| crate::theme::menu_item_icon(ui, "delete", DANGER, label)
-                    .on_hover_text("Delete every frame of this canvas's recording")
-                    .clicked()).inner
+                if crate::theme::enabled_group(ui, n > 0, "Nothing recorded on this canvas yet", |ui| {
+                    crate::theme::menu_item_icon(ui, "delete", DANGER, label)
+                        .on_hover_text("Delete every frame of this canvas's recording")
+                        .clicked()
+                })
+                .inner
                 {
                     if self.timelapse_clear_armed {
                         if let Some(r) = self.timelapse.get_mut(&id) {
