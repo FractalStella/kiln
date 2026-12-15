@@ -7,6 +7,7 @@ const SETTINGS_MENU_WIDTH: f32 = 230.0;
 const NARROW_BAR: f32 = 700.0;
 
 const SEARCH_W: f32 = 190.0;
+const SEARCH_COMPACT_BELOW: f32 = 700.0;
 
 impl Shell {
     pub(super) fn tab_strip(&mut self, ui: &mut egui::Ui) {
@@ -769,16 +770,22 @@ impl Shell {
 
 /// The top bar's Search: looks like a text field, opens the palette (a click or Ctrl K), so it never holds text itself.
 fn search_field(ui: &mut egui::Ui) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(SEARCH_W, 26.0), egui::Sense::click());
+    // A narrow window keeps only the magnifier, so the field never runs over the title on the left.
+    let compact = ui.ctx().content_rect().width() < SEARCH_COMPACT_BELOW;
+    let (rect, resp) = ui.allocate_exact_size(vec2(if compact { 28.0 } else { SEARCH_W }, 26.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Search Kiln"));
     let p = ui.painter();
     p.rect_filled(rect, 6.0, if resp.hovered() { theme::HOVER } else { theme::FIELD });
     if resp.has_focus() {
         p.rect_stroke(rect, 6.0, egui::Stroke::new(1.0, theme::TEXT), egui::StrokeKind::Inside);
     }
-    theme::glyph(p, "search", rect.left_center() + vec2(14.0, 0.0), theme::TEXT_SECONDARY);
-    let font = egui::FontId::proportional(crate::theme::text::BODY);
-    p.text(rect.left_center() + vec2(28.0, 0.0), egui::Align2::LEFT_CENTER, "Search Kiln", font.clone(), theme::TEXT_SECONDARY);
-    p.text(rect.right_center() - vec2(8.0, 0.0), egui::Align2::RIGHT_CENTER, "Ctrl K", font, theme::TEXT_MUTED);
+    if compact {
+        theme::glyph(p, "search", rect.center(), theme::TEXT_SECONDARY);
+    } else {
+        theme::glyph(p, "search", rect.left_center() + vec2(14.0, 0.0), theme::TEXT_SECONDARY);
+        let font = egui::FontId::proportional(crate::theme::text::BODY);
+        p.text(rect.left_center() + vec2(28.0, 0.0), egui::Align2::LEFT_CENTER, "Search Kiln", font.clone(), theme::TEXT_SECONDARY);
+        p.text(rect.right_center() - vec2(8.0, 0.0), egui::Align2::RIGHT_CENTER, "Ctrl K", font, theme::TEXT_MUTED);
+    }
     resp.on_hover_text("Jump to a module, a workspace or a command (Ctrl+K)")
 }
