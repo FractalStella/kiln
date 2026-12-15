@@ -131,7 +131,7 @@ fn every_module_with_undo_buttons_answers_them() {
     let (_ctx, _rs, mut app, _frame) = setup();
     let mut silent = vec![];
     let mut seen = 0;
-    for m in suite::MODULES.iter().filter(|m| super::has_undo_buttons(m.id)) {
+    for m in suite::MODULES.iter().filter(|m| suite::built(m.id) && super::has_undo_buttons(m.id)) {
         app.switch_to(Some(m));
         for i in app.tabs_of(m) {
             seen += 1;

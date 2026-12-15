@@ -2204,9 +2204,9 @@ impl Tab for Paint {
                     };
                     let parts = crate::ui::dock::Parts { menu: Some(&mut menu), ..Default::default() };
                     let out = crate::ui::dock::show(ui, &spec, parts, |ui| {
-                        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                            if active == docks::PEN_TAB { self.pen_curve_page(ui) } else { self.tool_panel(ui, &mut doc) }
-                        });
+                        egui::ScrollArea::vertical()
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| if active == docks::PEN_TAB { self.pen_curve_page(ui) } else { self.tool_panel(ui, &mut doc) });
                     });
                     if let Some(i) = out.picked {
                         crate::ui::dock::set_active(&ctx, "paint_tool_props", i);
