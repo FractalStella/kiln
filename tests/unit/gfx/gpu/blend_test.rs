@@ -107,7 +107,8 @@ pub fn reference(mode: Blend, b: f64, s: f64) -> f64 {
                 0.0
             }
         }
-        Blend::Hue | Blend::Saturation | Blend::Color | Blend::Luminosity => unreachable!("not per channel: see blend3"),
+        Blend::Dissolve => unreachable!("random per pixel"),
+        Blend::Hue | Blend::Saturation | Blend::Color | Blend::Luminosity | Blend::DarkerColor | Blend::LighterColor => unreachable!("not per channel: see blend3"),
     }
 }
 fn lum(c: [f64; 3]) -> f64 {
@@ -141,6 +142,9 @@ pub fn blend3(mode: Blend, cb: [f64; 3], cs: [f64; 3]) -> [f64; 3] {
         Blend::Saturation => set_lum(set_sat(cb, sat(cs)), lum(cb)),
         Blend::Color => set_lum(cs, lum(cb)),
         Blend::Luminosity => set_lum(cb, lum(cs)),
+        Blend::DarkerColor => if lum(cs) < lum(cb) { cs } else { cb },
+        Blend::LighterColor => if lum(cs) > lum(cb) { cs } else { cb },
+        Blend::Dissolve => cs,
         _ => [0, 1, 2].map(|k| reference(mode, cb[k], cs[k])),
     }
 }
@@ -216,7 +220,7 @@ fn every_blend_mode_matches_the_reference() {
     let mut comp = Compositor::new(&g);
     comp.resize(N, N);
     let mut worst: Vec<(Blend, f64)> = vec![];
-    for mode in Blend::ALL {
+    for mode in Blend::ALL.into_iter().filter(|m| *m != Blend::Dissolve) {
         let mut mode_worst = 0.0f64;
         for (ab, a) in [(1.0, 1.0), (1.0, 0.6), (0.5, 1.0), (0.5, 0.6), (0.2, 0.35), (0.0, 0.8), (0.0, 1.0)] {
             let px = run(&g, &mut comp, mode, ab, a);

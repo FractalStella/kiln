@@ -64,7 +64,10 @@ fn nonsep(b: vec3<f32>, s: vec3<f32>, mode: u32) -> vec3<f32> {
     case 20u: { return set_lum(set_sat(s, sat3(b)), lum3(b)); }
     case 21u: { return set_lum(set_sat(b, sat3(s)), lum3(b)); }
     case 22u: { return set_lum(s, lum3(b)); }
-    default: { return set_lum(b, lum3(s)); }
+    case 23u: { return set_lum(b, lum3(s)); }
+    case 24u: { if (lum3(s) < lum3(b)) { return s; } return b; }
+    case 25u: { if (lum3(s) > lum3(b)) { return s; } return b; }
+    default: { return s; }
   }
 }
 fn ch(b: f32, s: f32, mode: u32) -> f32 {
@@ -116,7 +119,8 @@ fn ch(b: f32, s: f32, mode: u32) -> f32 {
     let q = in.doc - u.clip.xy;
     if (q.x < 0.0 || q.y < 0.0 || q.x >= u.clip.z || q.y >= u.clip.w) { am = 0.0; } else { am = am * textureLoad(clip_tex, vec2<i32>(q), 0).a; }
   }
-  let a = c.a * am;
+  var a = c.a * am;
+  if (u.mode == 26u) { a = select(0.0, 1.0, fract(sin(dot(floor(in.doc), vec2<f32>(12.9898, 78.233))) * 43758.5453) < a); }
   var bd = textureLoad(backdrop, vec2<i32>(in.pos.xy), 0);
   if ((u.flags.z & 1u) != 0u) {
     let rf = textureSample(refr_tex, samp, in.uv);
@@ -131,7 +135,7 @@ fn ch(b: f32, s: f32, mode: u32) -> f32 {
   var cb = vec3<f32>(0.0); if (ab > 0.0) { cb = bd.rgb / ab; }
   let cs = c.rgb * u.tint.rgb;
   var bl = vec3<f32>(ch(cb.r, cs.r, u.mode), ch(cb.g, cs.g, u.mode), ch(cb.b, cs.b, u.mode));
-  if (u.mode >= 20u) { bl = nonsep(cb, cs, u.mode); }
+  if (u.mode >= 20u && u.mode <= 25u) { bl = nonsep(cb, cs, u.mode); }
   let cs2 = (1.0 - ab) * cs + ab * bl;
   var oc = a * cs2 + (1.0 - a) * bd.rgb; var oa = a + ab * (1.0 - a);
   if ((u.flags.z & 1u) != 0u) {

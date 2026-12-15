@@ -114,6 +114,9 @@ pub fn mode_of(b: Blend) -> u8 {
         Blend::Saturation => 19,
         Blend::Color => 20,
         Blend::Luminosity => 21,
+        Blend::DarkerColor => 22,
+        Blend::LighterColor => 23,
+        Blend::Dissolve => 24,
         _ => 0,
     }
 }
@@ -141,6 +144,9 @@ pub fn blend_of(mode: u8) -> Blend {
         19 => Blend::Saturation,
         20 => Blend::Color,
         21 => Blend::Luminosity,
+        22 => Blend::DarkerColor,
+        23 => Blend::LighterColor,
+        24 => Blend::Dissolve,
         _ => Blend::Normal,
     }
 }

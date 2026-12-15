@@ -27,9 +27,12 @@ pub enum Blend {
     Saturation,
     Color,
     Luminosity,
+    DarkerColor,
+    LighterColor,
+    Dissolve,
 }
 impl Blend {
-    pub const ALL: [Blend; 24] = [
+    pub const ALL: [Blend; 27] = [
         Blend::Normal,
         Blend::Multiply,
         Blend::Screen,
@@ -54,6 +57,9 @@ impl Blend {
         Blend::Saturation,
         Blend::Color,
         Blend::Luminosity,
+        Blend::DarkerColor,
+        Blend::LighterColor,
+        Blend::Dissolve,
     ];
     pub fn index(self) -> u32 {
         Self::ALL.iter().position(|b| *b == self).unwrap_or(0) as u32
@@ -84,6 +90,9 @@ impl Blend {
             Blend::Saturation => "Saturation",
             Blend::Color => "Color",
             Blend::Luminosity => "Luminosity",
+            Blend::DarkerColor => "Darker color",
+            Blend::LighterColor => "Lighter color",
+            Blend::Dissolve => "Dissolve",
         }
     }
 }

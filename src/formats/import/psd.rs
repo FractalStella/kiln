@@ -50,12 +50,13 @@ fn blend_of(key: &[u8]) -> (Blend, bool) {
         b"mul " => (Multiply, true),
         b"idiv" => (ColorBurn, true),
         b"lbrn" => (LinearBurn, true),
-        b"dkCl" => (Darken, false),
+        b"dkCl" => (DarkerColor, true),
         b"lite" => (Lighten, true),
         b"scrn" => (Screen, true),
         b"div " => (ColorDodge, true),
         b"lddg" => (LinearDodge, true),
-        b"lgCl" => (Lighten, false),
+        b"lgCl" => (LighterColor, true),
+        b"diss" => (Dissolve, true),
         b"over" => (Overlay, true),
         b"sLit" => (SoftLight, true),
         b"hLit" => (HardLight, true),
@@ -342,7 +343,7 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
                     let n = u32::from_be_bytes(buf[ds..ds + 4].try_into()?) as usize;
                     let u: Vec<u16> =
                         (0..n).filter_map(|i| buf.get(ds + 4 + i * 2..ds + 6 + i * 2).map(|c| u16::from_be_bytes([c[0], c[1]]))).collect();
-                    rec.name = String::from_utf16_lossy(&u);
+                    rec.name = String::from_utf16_lossy(&u).trim_end_matches('\0').to_string();
                 }
                 b"lsct" | b"lsdk" if l >= 4 && ds.saturating_add(4) <= buf.len() => {
                     rec.divider = u32::from_be_bytes(buf[ds..ds + 4].try_into()?)
@@ -394,6 +395,18 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
         .collect();
 
     let mut notes = Vec::new();
+    // Some apps (Krita among them) write a clipped layer without the clipping flag but keep the clipping in the merged image.
+    // When no layer has the flag, a layer that is named "Inherit Alpha ..." is clipped, as its name says.
+    if opts.clip && recs.iter().all(|r| !r.clipping) {
+        let mut named = 0;
+        for rec in recs.iter_mut().filter(|r| r.divider == 0 && r.name.to_lowercase().starts_with("inherit alpha")) {
+            rec.clipping = true;
+            named += 1;
+        }
+        if named > 0 {
+            notes.push(format!("{named} layer(s) named \"Inherit Alpha\" have no clipping flag in the file: clipped to the layer below, as their name says"));
+        }
+    }
     let mut stack: Vec<Vec<ImpNode>> = vec![vec![]];
     let mut bases: Vec<Option<usize>> = vec![None];
     for (i, rec) in recs.iter().enumerate() {

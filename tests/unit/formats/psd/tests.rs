@@ -123,5 +123,30 @@ fn reads_a_real_psd() {
     let Some(p) = std::env::var_os("KILN_TEST_PSD") else { return };
     let doc = crate::import::psd::read(std::path::Path::new(&p), &crate::gfx::rig2d::model::ImportOpts::default()).unwrap();
     assert!(!doc.nodes.is_empty());
-    assert!(doc.notes.is_empty(), "dropped: {:?}", doc.notes);
+    assert!(!doc.notes.iter().any(|n| n.contains("unsupported")), "dropped: {:?}", doc.notes);
+}
+
+/// A file whose clipped layers carry no clipping flag but are named "Inherit Alpha ..." (the supplied file).
+#[test]
+fn inherit_alpha_layers_without_the_flag_are_clipped() {
+    use crate::gfx::rig2d::model::{ImpNode, ImportOpts};
+    let px: Vec<u8> = (0..4 * 4).flat_map(|_| [10, 20, 30, 255]).collect();
+    let layer = |name: &str| Node::layer(name, 0, 0, 4, 4, px.clone());
+    let bytes = write(4, 4, &[layer("Inherit Alpha - hair"), layer("Base")], None);
+    let dir = std::env::temp_dir().join(format!("kiln_psd_ia_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = dir.join("ia.psd");
+    std::fs::write(&p, &bytes).unwrap();
+    let on = crate::import::psd::read(&p, &ImportOpts::default()).unwrap();
+    let off = crate::import::psd::read(&p, &ImportOpts { clip: false, ..ImportOpts::default() }).unwrap();
+    std::fs::remove_dir_all(dir).ok();
+    let clip_of = |d: &crate::gfx::rig2d::model::ImpDoc, n: &str| {
+        d.nodes.iter().find_map(|x| match x {
+            ImpNode::Layer { name, clip_base, .. } if name == n => Some(clip_base.is_some()),
+            _ => None,
+        })
+    };
+    assert_eq!(clip_of(&on, "Inherit Alpha - hair"), Some(true), "names must not carry a trailing NUL either");
+    assert_eq!(clip_of(&on, "Base"), Some(false));
+    assert_eq!(clip_of(&off, "Inherit Alpha - hair"), Some(false));
 }
