@@ -38,20 +38,24 @@ impl Paint {
                 ui,
                 |ui| {
                     ui.spacing_mut().item_spacing.y = crate::theme::size::GAP_S;
-                    for (n, (group, colour)) in TOOL_GROUPS.iter().enumerate() {
-                        let items: Vec<crate::ui::dock::flyout::Item> = group
-                            .iter()
-                            .map(|&t| crate::ui::dock::flyout::Item {
+                    let mut n = 0;
+                    for (gi, (group, colour)) in TOOL_GROUPS.iter().enumerate() {
+                        if gi > 0 {
+                            ui.add_space(crate::theme::size::GAP_S);
+                        }
+                        for &t in group.iter() {
+                            let items = vec![crate::ui::dock::flyout::Item {
                                 name: TOOLS.iter().find(|x| x.0 == t).map_or("", |x| x.1).to_string(),
                                 keys: actions::keys(actions::tool_action(t)),
                                 hint: hint(t).to_string(),
-                            })
-                            .collect();
-                        let lit = group.iter().position(|t| self.tool_lit(*t));
-                        let mut icon = |p: &egui::Painter, i: usize, c: Pos2, col: egui::Color32| tool_icon(p, group[i], c, col);
-                        if let Some(i) = crate::ui::dock::flyout::group(ui, TOOL_COLUMN_ID, n, *colour, &items, lit, &mut icon) {
-                            self.select_tool(group[i]);
-                            self.spring = None;
+                            }];
+                            let lit = self.tool_lit(t).then_some(0);
+                            let mut icon = |p: &egui::Painter, _: usize, c: Pos2, col: egui::Color32| tool_icon(p, t, c, col);
+                            if crate::ui::dock::flyout::group(ui, TOOL_COLUMN_ID, n, *colour, &items, lit, &mut icon).is_some() {
+                                self.select_tool(t);
+                                self.spring = None;
+                            }
+                            n += 1;
                         }
                     }
                 },
@@ -427,6 +431,10 @@ impl Paint {
         }
         ui.separator();
         self.docks_menu(ui);
+        crate::theme::sub_menu(ui, "Pen pressure", "curve", |ui| {
+            ui.set_min_width(260.0);
+            self.pen_curve_page(ui);
+        });
     }
     pub(super) fn swatches(
         ui: &mut egui::Ui,

@@ -220,9 +220,6 @@ impl Paint {
                     *on = !*on;
                 }
             }
-            if pressed {
-                self.pen_curve_button(ui, "Pressure curve", "Shape and calibrate the pen's pressure for every brush");
-            }
             // The current layer's colour (QA-0081 in the Layers dock); this switches it on or off (QA-0150).
             if let Some(d) = doc {
                 let on = d.stack.list[d.stack.active].tint_on;

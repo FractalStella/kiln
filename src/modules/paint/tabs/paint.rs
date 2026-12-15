@@ -682,7 +682,6 @@ const DOCK_TABS: [&[crate::ui::dock::PanelTab<'static>]; 5] = [
     ],
     &[
         crate::ui::dock::PanelTab { glyph: "gear", name: "Tool properties", colour: crate::theme::GROUP_3 },
-        crate::ui::dock::PanelTab { glyph: "curve", name: "Pen pressure", colour: crate::theme::GROUP_3 },
     ],
 ];
 const DOCK_MIN_W: f32 = 256.0;

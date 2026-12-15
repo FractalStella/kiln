@@ -324,8 +324,6 @@ impl Paint {
         }
         if pressed {
             switch(ui, &mut self.pen_pressure, "pen", "", "Pen force: use the pen's pressure");
-            let tip = "Pen pressure curve: shape and calibrate the pen's pressure for every brush (Tool properties dock)";
-            self.pen_curve_button(ui, "", tip);
         }
     }
 }
