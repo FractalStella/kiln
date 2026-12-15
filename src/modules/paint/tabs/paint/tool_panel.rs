@@ -171,6 +171,7 @@ impl Paint {
             }
             if t == Tool::Lasso {
                 items.push((&mut o.lasso_poly, "poly", "Polygon", "Click out the corners; click the first corner or press Enter to close"));
+                items.push((&mut o.lasso_fill, "bucket", "Lasso fill", "Paint the loop with the main colour when it closes, instead of selecting it. Inside a selection it stays inside"));
             }
             if t == Tool::Wand {
                 items.push((&mut o.wand_contig, "linked", "Contiguous", "Only the area the click reaches, not every pixel of that colour"));

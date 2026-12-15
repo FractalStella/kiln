@@ -62,6 +62,26 @@ impl Shape {
         bits.iter().any(|b| *b > 0).then(|| Shape { area, bits: Arc::new(bits), outline: Arc::new(outline), edges: Arc::default() })
     }
 
+    /// Straight RGBA pixels for `area`, `colour` times how much of each pixel `shape` covers (all of it with no shape).
+    pub fn fill_pixels(shape: Option<&Shape>, area: Rect, colour: [u8; 4]) -> Vec<u8> {
+        let mut d = Vec::with_capacity((area.w.max(0) * area.h.max(0) * 4) as usize);
+        for y in 0..area.h {
+            for x in 0..area.w {
+                let cover = shape.map_or(255, |s| s.cover(area.x + x, area.y + y)) as u32;
+                d.extend_from_slice(&[colour[0], colour[1], colour[2], (colour[3] as u32 * cover / 255) as u8]);
+            }
+        }
+        d
+    }
+
+    /// What a Lasso fill paints: the loop, kept inside `held` (the selection that was there) when there is one.
+    pub fn kept_inside(&self, held: Option<&Shape>) -> Option<Shape> {
+        match held {
+            Some(h) => Shape::combine(h, self, SelMode::Intersect),
+            None => Some(self.clone()),
+        }
+    }
+
     pub fn from_rect(r: Rect) -> Option<Shape> {
         (!r.is_empty()).then(|| Shape::from_mask(r, vec![255; (r.w * r.h) as usize]))
     }

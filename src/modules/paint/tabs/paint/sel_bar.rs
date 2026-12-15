@@ -166,6 +166,14 @@ impl Paint {
         self.fill_shape(doc, area, shape);
     }
 
+    /// Lasso fill (QA-0190): paints the loop with the main colour, inside the selection when there is one, and leaves the selection as it was.
+    pub(super) fn lasso_fill(&mut self, doc: &mut Doc, loop_shape: Option<lasso::Shape>) {
+        let held = self.active_shape().or_else(|| self.sel.and_then(lasso::Shape::from_rect));
+        let Some(shape) = loop_shape.and_then(|s| s.kept_inside(held.as_ref())) else { return };
+        let area = shape.area;
+        self.fill_shape(doc, area, Some(shape));
+    }
+
     /// Edit > Stroke selection: paints the band `resize_by` pixels wide inside the selection's edge with the main colour.
     pub(super) fn stroke_selection(&mut self, doc: &mut Doc) {
         let Some(band) = self.sel_band(doc, self.resize_by) else { return };
@@ -173,7 +181,7 @@ impl Paint {
     }
 
     /// Paints `shape` (within `area`) with the main colour, one undo step.
-    fn fill_shape(&mut self, doc: &mut Doc, area: super::buf::Rect, shape: Option<lasso::Shape>) {
+    pub(super) fn fill_shape(&mut self, doc: &mut Doc, area: super::buf::Rect, shape: Option<lasso::Shape>) {
         if self.refuse_folder(doc) || self.refuse_locked(doc) {
             return;
         }
@@ -182,13 +190,7 @@ impl Paint {
             return;
         }
         let c = self.paint_colour(1);
-        let mut d = Vec::with_capacity((area.w * area.h * 4) as usize);
-        for y in 0..area.h {
-            for x in 0..area.w {
-                let cover = shape.as_ref().map_or(255, |s| s.cover(area.x + x, area.y + y)) as u32;
-                d.extend_from_slice(&[c[0], c[1], c[2], (c[3] as u32 * cover / 255) as u8]);
-            }
-        }
+        let d = lasso::Shape::fill_pixels(shape.as_ref(), area, c);
         doc.buf.guard = None;
         doc.buf.begin();
         lasso::stamp(&mut doc.buf, &Img { w: area.w, h: area.h, d }, area.x, area.y);
