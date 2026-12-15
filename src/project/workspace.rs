@@ -359,8 +359,13 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
     let mut ask = None;
     ui.set_min_width(260.0);
     if ui
-        .add(egui::Button::selectable(ws.current.is_none(), "No project").min_size(egui::vec2(240.0, 24.0)))
-        .on_hover_text("For quick one-off work. New files go into the general Kiln folder")
+        .add(crate::theme::icon_text_button(
+            ui,
+            "open",
+            "No project",
+            ws.current.is_none(),
+            "For quick one-off work. New files go into the general Kiln folder",
+        ))
         .clicked()
     {
         ask = Some(Ask::Switch(None));
