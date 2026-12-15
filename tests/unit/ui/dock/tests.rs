@@ -44,6 +44,13 @@ fn tabs_start_at_the_inset_and_never_reach_the_buttons() {
 }
 
 #[test]
+fn tabs_that_do_not_fit_keep_only_their_icon_and_the_shown_one_its_name() {
+    let r = layout(Rect::from_min_size(pos2(0.0, 0.0), vec2(260.0, 300.0)), &spec(0, false), &[90.0, 90.0], false);
+    assert_eq!(r.tabs[0].width(), tab_width(90.0));
+    assert_eq!(r.tabs[1].width(), icon_tab_width());
+}
+
+#[test]
 fn the_body_fills_the_frame_between_header_controls_and_footer() {
     let r = layout(frame(), &spec(2, true), &[40.0, 50.0], false);
     let controls = r.controls.unwrap();

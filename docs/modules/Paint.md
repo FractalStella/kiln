@@ -164,3 +164,11 @@ Edit menu: Invert selection, Select layer pixels, Colour range (fuzz 40, joins b
 - PSD: export writes Hue/Saturation/Colour/Luminosity as Normal and has no clipping; import turns PinLight and HardMix into Normal; WebP is lossless only.
 - Clone ignores mirror and wrap, its source is not per document, and the classic key set does not remap it. Symmetry has no Shift-snap for the angle; Line/Rect/Ellipse with symmetry use the pixel path. Gradient shape selector has no icons. Rulers: no parallel line ruler or concentric ellipses; lines, shapes and selections do not follow.
 - Colour: no 16-bit/float canvas, per-canvas working space, soft proofing, LUT/CMYK/Lab profiles or PSD profile. Quick-shape thresholds untuned; soft-brush speed-up and effects speed unmeasured; MP4 export and long timelapse memory untested.
+
+## Mockup match, pass 1 (2026-12-15, branch claude/project-thread-7jej21)
+Paint's chrome now follows docs/design/paint-ui/redesign/Main.png:
+- Menu bar (`chrome.rs::top_bar`): the canvas tabs (`canvas_tabs.rs`, always shown, up to half the row), then File, Edit, Image, Layer, Select, Filter, View (`theme::menu_text`: name and chevron); Workspace switcher and Export at the right. The loose buttons moved into menus: File (New, Open canvas = the canvas list, Import, References, Timelapse, Rename, Resize, Duplicate, Open in Generate, Anim nodes, Keyboard shortcuts, Kiln/Classic keys, Export, Delete), Layer (the current layer's row menu, `layer_panel.rs::layer_bar_menu`), Select (split from Edit), View (adds Tile 3×3, Board, Fit, Flip, Rotate, Docks).
+- Status bar (`status_bar.rs`): canvas size, colour format, pixel under the pointer, current layer; messages at the right. The zoom, fit, rotate with its angle and flip are a pill over the bottom of the canvas (`zoom_pill`). The palette moved from the bottom bar into the Colour dock (`palette_row`).
+- Popups became docks: the Brush library window is the Brushes dock's Library tab (`brush_library.rs::library_page`); the brush settings window is inside Tool properties under the brush header (`brush_popup.rs::brush_settings`).
+- Default layout: Brushes on the left with Tool properties under it; Colour, Layers and Game preview on the right (`docks.rs::read_lay`, `props_dock`).
+Not done yet: see docs/status/untested.md (screenshots not taken in this pass).

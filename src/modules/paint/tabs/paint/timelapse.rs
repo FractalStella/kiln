@@ -192,8 +192,15 @@ impl Paint {
         let n = self.timelapse.get(&id).map_or(0, |r| r.frames.len());
         let tip =
             if on { format!("Timelapse: recording this canvas ({n} frames)") } else { "Timelapse: record this canvas as you paint".into() };
-        let r = crate::theme::icon_btn_tinted(ui, true, "record", if on { DANGER } else { TEXT_SECONDARY }, &tip);
-        egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+
+        // The armed Clear goes back to safe when the menu was closed: this entry was not drawn last frame.
+        let frame = ui.ctx().cumulative_frame_nr();
+        let seen = egui::Id::unique("paint_timelapse_menu_seen");
+        if ui.data(|m| m.get_temp::<u64>(seen)).is_none_or(|f| f + 1 < frame) {
+            self.timelapse_clear_armed = false;
+        }
+        ui.data_mut(|m| m.insert_temp(seen, frame));
+        crate::theme::sub_menu(ui, if on { "Timelapse (recording)" } else { "Timelapse" }, "record", |ui| {
             ui.set_min_width(200.0);
             let label = if on { "Stop recording" } else { "Record timelapse" };
             if crate::theme::menu_item_icon(ui, if on { "stop" } else { "record" }, DANGER, label)
@@ -215,7 +222,10 @@ impl Paint {
             ui.separator();
             let has = n > 0;
             crate::theme::enabled_group(ui, has, "Nothing recorded on this canvas yet", |ui| {
-                if crate::theme::menu_item_icon(ui, "play", SUCCESS, "Replay").on_hover_text("Play the recording in the Timelapse tab of the Game preview dock").clicked() {
+                if crate::theme::menu_item_icon(ui, "play", SUCCESS, "Replay")
+                    .on_hover_text("Play the recording in the Timelapse tab of the Game preview dock")
+                    .clicked()
+                {
                     self.replay = Some(Replay { id, at: 0.0, playing: true, tex: None });
                     self.show_dock_tab(ui.ctx(), super::docks::PREVIEW, super::docks::TIMELAPSE_TAB);
                     ui.close();
@@ -267,10 +277,8 @@ impl Paint {
                     }
                 }
             });
-        });
-        if !egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&r)) {
-            self.timelapse_clear_armed = false;
-        }
+        })
+        .on_hover_text(tip);
     }
 
     /// Encodes the recording after the file is chosen, off the interface thread.

@@ -50,6 +50,11 @@ pub fn tab_width(text_w: f32) -> f32 {
     size::GAP_S + size::ICON + size::GAP_S + text_w + size::GAP_S
 }
 
+/// The width of a tab that shows only its icon (a header too narrow for every name).
+pub fn icon_tab_width() -> f32 {
+    size::GAP_S + size::ICON + size::GAP_S
+}
+
 /// The width a count badge adds after a tab name whose count measures `count_w` (zero for no count).
 pub fn count_width(count_w: f32) -> f32 {
     if count_w <= 0.0 { 0.0 } else { size::GAP_S + count_w + size::GAP_M }
@@ -82,12 +87,18 @@ pub fn layout(frame: Rect, spec: &PanelSpec, text_widths: &[f32], folded: bool) 
     let menu = button(spec.menu);
     let limit = right.max(frame.left() + size::INSET);
     let mut left = frame.left() + size::INSET;
+    let named = |i: usize| tab_width(text_widths.get(i).copied().unwrap_or(0.0));
+    let all: f32 = (0..spec.tabs.len()).map(|i| named(i) + size::GAP_M).sum::<f32>() - size::GAP_M;
+    // When the names do not all fit, the tabs that are not showing keep only their icon (the tip names them), so no
+    // name is cut off at the header's end.
+    let compact = all > limit - left;
     let tabs = spec
         .tabs
         .iter()
         .enumerate()
         .map(|(i, _)| {
-            let w = tab_width(text_widths.get(i).copied().unwrap_or(0.0)).min((limit - left).max(0.0));
+            let want = if compact && i != spec.active { icon_tab_width() } else { named(i) };
+            let w = want.min((limit - left).max(0.0));
             let r = Rect::from_min_size(pos2(left, header.top()), vec2(w, header.height()));
             left = (left + w + size::GAP_M).min(limit);
             r
@@ -204,6 +215,19 @@ pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl
             p.rect_filled(r.shrink2(vec2(0.0, size::GAP_S)), size::GAP_S, theme::HOVER);
         }
         theme::glyph(&p, tab.glyph, pos2(r.left() + size::GAP_S + size::ICON / 2.0, r.center().y), tab.colour);
+        if r.width() <= icon_tab_width() + 0.5 && !on {
+            // An icon-only tab: the name is in its tip.
+            if resp.clicked() {
+                picked = Some(i);
+            }
+            let resp = theme::steady_tip(resp.on_hover_cursor(egui::CursorIcon::Grab), |ui| {
+                ui.label(format!("{}: drag the tab to move this panel", tab.name));
+            });
+            if resp.dragged() || resp.drag_stopped() {
+                drag = Some(resp);
+            }
+            continue;
+        }
         let text = if on || resp.hovered() { theme::TEXT } else { theme::TEXT_SECONDARY };
         let name =
             p.text(pos2(r.left() + size::GAP_S * 2.0 + size::ICON, r.center().y), egui::Align2::LEFT_CENTER, tab.name, tab_font(on), text);

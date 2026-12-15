@@ -47,6 +47,7 @@ impl Paint {
         let mut reset = false;
         if !eraser {
             reset = self.brush_header(ui, changed);
+            self.brush_settings(ui);
         }
         let size_tip = format!(
             "How wide the brush is ({} and {} change it)",
@@ -207,12 +208,6 @@ impl Paint {
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new(&brush.name).size(theme::text::HEADING).color(theme::TEXT));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let open = self.brush_pop.is_some();
-                let tip = "Every setting Paint uses, by category, in a small window (Open in Brushes there for the rest)";
-                let mut shown = open;
-                if theme::icon_toggle(ui, &mut shown, "gear", tip).clicked() {
-                    self.brush_pop = if open { None } else { Some("Brush") };
-                }
                 if changed {
                     reset = theme::icon_btn(ui, "undo", "Reset brush to how it is saved").clicked();
                 }

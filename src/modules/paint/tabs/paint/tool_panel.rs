@@ -30,7 +30,7 @@ impl Paint {
         reset
     }
 
-    pub(super) fn tool_panel(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
+    pub(super) fn tool_panel(&mut self, ui: &mut egui::Ui, doc: Option<&mut Doc>) {
         let t = self.tool;
         crate::theme::section(ui, TOOLS.iter().find(|x| x.0 == t).map_or("", |x| x.1));
         let ends = (self.paint_colour(1), self.paint_colour(2));
@@ -224,7 +224,7 @@ impl Paint {
                 self.pen_curve_button(ui, "Pressure curve", "Shape and calibrate the pen's pressure for every brush");
             }
             // The current layer's colour (QA-0081 in the Layers dock); this switches it on or off (QA-0150).
-            if let Some(d) = doc.as_mut() {
+            if let Some(d) = doc {
                 let on = d.stack.list[d.stack.active].tint_on;
                 if crate::theme::icon_text_button(
                     ui,

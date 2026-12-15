@@ -76,7 +76,9 @@ pub fn icon_text_button_min(ui: &mut egui::Ui, id: &str, text: &str, selected: b
     let (text, keys) = crate::theme::split_keys(text);
     let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::new(crate::theme::text::BODY, semibold()), TEXT);
     let keys_w = super::buttons::keys_room(ui.painter(), keys);
-    let w = (35.0 + gal.size().x + keys_w).max(min_width);
+    // With no words the button is a square icon button: the icon sits in its middle, with no room kept for a label.
+    let bare = text.is_empty() && keys.is_empty();
+    let w = if bare { 30.0f32.max(min_width) } else { (35.0 + gal.size().x + keys_w).max(min_width) };
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, text));
     let p = ui.painter();
@@ -100,7 +102,8 @@ pub fn icon_text_button_min(ui: &mut egui::Ui, id: &str, text: &str, selected: b
     } else {
         TEXT_SECONDARY
     };
-    glyph(p, id, pos2(rect.min.x + 15.0, rect.center().y - 0.5), col);
+    let at = if bare { rect.center().x } else { rect.min.x + 15.0 };
+    glyph(p, id, pos2(at, rect.center().y - 0.5), col);
     p.text(
         pos2(rect.min.x + 28.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
@@ -883,6 +886,32 @@ pub fn icon_menu(ui: &mut egui::Ui, id: &str, tip: &str, add: impl FnOnce(&mut e
         add(ui);
     });
     egui::InnerResponse::new((), r)
+}
+
+/// A menu in a module's menu bar, as the redesign mockups draw it: the name and a small down chevron, quiet until
+/// hovered or open (File, Edit, Image, Layer, Select, Filter, View).
+pub fn menu_text(ui: &mut egui::Ui, text: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
+    let font = FontId::proportional(crate::theme::text::BODY);
+    let gal = ui.painter().layout_no_wrap(text.to_string(), font, TEXT_SECONDARY);
+    let (rect, resp) = ui.allocate_exact_size(vec2(gal.size().x + 30.0, 28.0), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
+    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&resp));
+    let p = ui.painter();
+    if open || resp.is_pointer_button_down_on() {
+        p.rect_filled(rect, 5.0, SELECTED);
+    } else if resp.hovered() {
+        p.rect_filled(rect, 5.0, CONTROL);
+    }
+    let col = if open || resp.hovered() { TEXT } else { TEXT_SECONDARY };
+    p.galley(pos2(rect.min.x + 10.0, rect.center().y - gal.size().y / 2.0), gal, col);
+    let c = pos2(rect.max.x - 11.0, rect.center().y + 0.5);
+    p.line_segment([c + vec2(-3.0, -1.5), c + vec2(0.0, 1.5)], Stroke::new(1.0, TEXT_MUTED));
+    p.line_segment([c + vec2(0.0, 1.5), c + vec2(3.0, -1.5)], Stroke::new(1.0, TEXT_MUTED));
+    egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+        ui.set_min_width(180.0);
+        add(ui);
+    });
+    resp
 }
 
 /// A menu in a menu bar: the name with its icon, opening a menu of entries (Image, Filter, View, World, Camera).
