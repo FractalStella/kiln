@@ -55,7 +55,6 @@ impl Paint {
             super::actions::keys(&super::actions::BIGGER)
         );
         let flat = self.opts.brush.vals.num("roundness") < 99.9;
-        let b = &mut self.opts.brush.vals;
         let id = ui.make_persistent_id("brush_props");
         let saved: u8 = ui.data_mut(|d| d.get_persisted(id.with("tab"))).unwrap_or(0);
         let mut tabs = vec![(0u8, "nib", "Tip", "Size, shape and edge of the brush"), (1, "pen", "Stroke", "Opacity, flow and steadiness")];
@@ -74,6 +73,10 @@ impl Paint {
             }
         });
         ui.add_space(2.0);
+        if tab == 0 && !eraser {
+            super::tip_picker::tip_picker(ui, &mut self.opts.brush);
+        }
+        let b = &mut self.opts.brush.vals;
         match tab {
             0 => {
                 bar(ui, b, "size", "Size", &size_tip, ("scale", GROUP_2), SIZE_RANGE);

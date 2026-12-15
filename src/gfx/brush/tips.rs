@@ -36,6 +36,38 @@ impl Mask {
             .collect();
         Some(Mask { w: w as usize, h: h as usize, a })
     }
+    /// The mask scaled down (box average) so its longer side is at most `max`; a smaller one is returned as it is.
+    pub fn shrunk(&self, max: usize) -> Mask {
+        let longest = self.w.max(self.h);
+        if longest <= max || max == 0 {
+            return self.clone();
+        }
+        let k = longest as f32 / max as f32;
+        let (w, h) = (((self.w as f32 / k).round() as usize).max(1), ((self.h as f32 / k).round() as usize).max(1));
+        let mut a = vec![0u8; w * h];
+        for y in 0..h {
+            let (y0, y1) = ((y as f32 * k) as usize, (((y + 1) as f32 * k).ceil() as usize).clamp(1, self.h));
+            for x in 0..w {
+                let (x0, x1) = ((x as f32 * k) as usize, (((x + 1) as f32 * k).ceil() as usize).clamp(1, self.w));
+                let (mut sum, mut n) = (0u32, 0u32);
+                for yy in y0.min(y1 - 1)..y1 {
+                    for xx in x0.min(x1 - 1)..x1 {
+                        sum += self.a[yy * self.w + xx] as u32;
+                        n += 1;
+                    }
+                }
+                a[y * w + x] = (sum / n.max(1)) as u8;
+            }
+        }
+        Mask { w, h, a }
+    }
+    /// A picture as stored in a brush's tip: black with the mask as alpha, at most `TIP_MAX` px a side, so a big photo
+    /// does not slow every stamp. Dark or transparent-free pictures paint where they are dark, as `from_png` reads them.
+    pub fn tip_png(&self) -> Vec<u8> {
+        let m = self.shrunk(TIP_MAX);
+        let px: Vec<u8> = m.a.iter().flat_map(|v| [0, 0, 0, *v]).collect();
+        crate::imgfmt::png(m.w as u32, m.h as u32, &px, image::ExtendedColorType::Rgba8).unwrap_or_default()
+    }
     pub fn png(&self, invert: bool) -> Vec<u8> {
         let px: Vec<u8> = self.a.iter().map(|v| if invert { 255 - v } else { *v }).collect();
         crate::imgfmt::png(self.w as u32, self.h as u32, &px, image::ExtendedColorType::L8).unwrap_or_default()
@@ -62,6 +94,17 @@ impl Mask {
         }
         Mask { w: n, h: n, a }
     }
+}
+
+/// The longest side of an imported tip picture.
+pub const TIP_MAX: usize = 256;
+
+/// An image file (any format Kiln reads) as the bytes to keep in a brush's tip: a transparent picture paints where it
+/// has colour, an opaque one where it is dark (white is empty), as in Clip Studio and Photoshop. None if unreadable.
+pub fn import_tip(file: &[u8]) -> Option<Vec<u8>> {
+    let m = Mask::from_png(file)?;
+    let out = m.tip_png();
+    (!out.is_empty()).then_some(out)
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
@@ -213,3 +256,7 @@ pub fn resolve(p: &Pic, slot: u8) -> Mask {
         builtin_tip(if p.builtin.is_empty() { "Round" } else { &p.builtin })
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/gfx/brush/tips/tests.rs"]
+mod tests;

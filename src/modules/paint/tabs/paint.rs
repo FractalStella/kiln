@@ -60,6 +60,7 @@ mod soft;
 mod symmetry;
 mod symmetry_ui;
 mod tip_cursor;
+mod tip_picker;
 mod tool_bar;
 mod tool_panel;
 mod tools;
