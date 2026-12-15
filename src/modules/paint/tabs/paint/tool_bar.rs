@@ -99,7 +99,7 @@ impl Paint {
             if tool == Tool::Brush {
                 let tip = format!("Brush: {}. Click for all its settings", self.opts.brush.name);
                 if crate::theme::icon_text_button(ui, "brush", "Settings", false, &tip).clicked() {
-                    self.show_dock_tab(ui.ctx(), super::docks::PROPS, 0);
+                    self.show_panel("props");
                 }
             }
             let v = &mut self.tool_brush_mut().vals;

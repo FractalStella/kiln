@@ -26,6 +26,8 @@ mod keys;
 pub use keys::{is_shortcut, key_names, keycaps, keycaps_width, split_keys};
 mod bar_slider;
 pub use bar_slider::BarSlider;
+pub mod bars;
+pub use bars::{Slots, bar, bar_frame, chrome_scale, rail};
 mod widgets;
 #[allow(unused_imports)]
 use widgets::*;

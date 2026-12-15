@@ -231,7 +231,7 @@ impl Paint {
                     .clicked()
                 {
                     self.replay = Some(Replay { id, at: 0.0, playing: true, tex: None });
-                    self.show_dock_tab(ui.ctx(), super::docks::PREVIEW, super::docks::TIMELAPSE_TAB);
+                    self.show_panel("timelapse");
                     ui.close();
                 }
                 ui.horizontal(|ui| {

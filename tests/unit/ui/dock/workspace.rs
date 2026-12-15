@@ -1,7 +1,10 @@
 use super::*;
 
 fn layout(panel: &str, left: bool) -> Layout {
-    Layout { places: vec![Place { panel: panel.to_string(), left, open: true, folded: false, float: None }] }
+    use crate::ui::dock::tree::{Node, Side};
+    let mut t = Layout::default();
+    t.set_edge(if left { Side::Left } else { Side::Right }, Node::tabs(&[panel]), 200.0);
+    t
 }
 
 fn presets() -> Vec<Workspace> {

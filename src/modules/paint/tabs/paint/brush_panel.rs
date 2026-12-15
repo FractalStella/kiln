@@ -195,7 +195,7 @@ impl Paint {
                         .clicked()
                     {
                         // The library is the Brushes dock's Library tab (mockup Main), not a window.
-                        self.show_dock_tab(ui.ctx(), 1, 1);
+                        self.show_panel("library");
                     }
                 } else {
                     let folder = library::dir();

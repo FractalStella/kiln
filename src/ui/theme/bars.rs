@@ -1,0 +1,210 @@
+//! The bar and the rail: the two chrome strips every module builds its top bars, tool bars, status bars and tool
+//! columns from (docs/design.md, Redesign system, Layout). They own spacing, centring and overflow, so no screen
+//! sets its own margins or lets a row run off its edge.
+//! - A bar is one line of controls in three slots: left, centre and right. Every item sits on one centred line, the
+//!   left and right margins are the same, and the centre slot is centred in the bar (so in the window, for a full
+//!   width bar) whenever it fits between the other two. When the slots do not fit, the bar wraps onto more lines; it
+//!   never cuts an item.
+//! - A rail is one column of square buttons with the same margin on both sides; when it is too short it scrolls with
+//!   a floating scrollbar, so the margins stay equal.
+use super::size;
+use eframe::egui::{self, Rect, pos2, vec2};
+
+/// What the layout check (tests/unit/modules/panel_check.rs) reads: each bar, rail and panel header drawn this
+/// frame, with the rectangles of what is in it.
+#[cfg(test)]
+#[derive(Clone, Debug)]
+pub struct Probe {
+    pub kind: &'static str,
+    pub id: String,
+    /// The strip the items must stay inside.
+    pub outer: Rect,
+    /// (role, rectangle) of each slot, button or tab.
+    pub items: Vec<(&'static str, Rect)>,
+}
+
+#[cfg(test)]
+pub static PROBES: std::sync::Mutex<Vec<Probe>> = std::sync::Mutex::new(Vec::new());
+
+#[cfg(test)]
+pub fn probe(kind: &'static str, id: &str, outer: Rect, items: Vec<(&'static str, Rect)>) {
+    if let Ok(mut l) = PROBES.lock() {
+        l.push(Probe { kind, id: id.to_string(), outer, items });
+    }
+}
+
+/// A bar slot: draws its items left to right.
+pub type Slot<'a> = Box<dyn FnOnce(&mut egui::Ui) + 'a>;
+
+/// The three slots of a bar; a missing slot takes no room.
+#[derive(Default)]
+pub struct Slots<'a> {
+    pub left: Option<Slot<'a>>,
+    pub centre: Option<Slot<'a>>,
+    pub right: Option<Slot<'a>>,
+}
+
+/// The widths each slot measured on the last frame, to place them before they are drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Widths {
+    left: f32,
+    centre: f32,
+    right: f32,
+}
+
+/// Where each slot goes in a bar `inner` wide (inside the margins), from the widths they measured: (left start,
+/// centre start, right start), or None when they do not fit on one line. Pure, so it is tested without a window.
+pub fn place(inner: Rect, w: (f32, f32, f32)) -> Option<(f32, Option<f32>, f32)> {
+    let (l, c, r) = w;
+    let gap = size::GAP_L;
+    let gaps = |n: usize| gap * n.saturating_sub(1) as f32;
+    let used = [l, c, r].iter().filter(|x| **x > 0.0).count();
+    if l + c + r + gaps(used) > inner.width() + 0.5 {
+        return None;
+    }
+    let right = inner.right() - r;
+    let centre = (c > 0.0).then(|| {
+        let ideal = inner.center().x - c / 2.0;
+        let lo = inner.left() + l + if l > 0.0 { gap } else { 0.0 };
+        let hi = right - c - if r > 0.0 { gap } else { 0.0 };
+        ideal.clamp(lo, hi.max(lo))
+    });
+    Some((inner.left(), centre, right))
+}
+
+fn line(ui: &mut egui::Ui, rect: Rect, slot: Slot) -> (f32, Rect) {
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::left_to_right(egui::Align::Center)));
+    child.spacing_mut().item_spacing.x = size::GAP_S;
+    let x0 = child.cursor().left();
+    slot(&mut child);
+    ((child.min_rect().right() - x0).max(0.0), child.min_rect())
+}
+
+/// Draws a bar of `height` (one line; it grows by lines when it wraps) over the width left in `ui`, with `INSET`
+/// margins at both ends. `id` keeps the slot widths between frames.
+pub fn bar(ui: &mut egui::Ui, id: &str, height: f32, slots: Slots) {
+    let key = egui::Id::unique(("kiln_bar_widths", id));
+    let last: Widths = ui.data(|d| d.get_temp(key)).unwrap_or_default();
+    let full = ui.available_rect_before_wrap();
+    let inner = Rect::from_min_max(pos2(full.left() + size::INSET, full.top()), pos2(full.right() - size::INSET, full.top() + height));
+    let mut now = Widths::default();
+    let fits = place(inner, (last.left, last.centre, last.right));
+    #[cfg_attr(not(test), allow(unused_mut, unused_variables))]
+    let mut drawn: Vec<(&'static str, Rect)> = Vec::new();
+    let used = match fits {
+        Some((lx, cx, rx)) => {
+            if let Some(s) = slots.left {
+                let (w, r) = line(ui, Rect::from_min_max(pos2(lx, inner.top()), pos2(inner.right(), inner.bottom())), s);
+                now.left = w;
+                drawn.push(("left", r));
+            }
+            if let (Some(s), Some(cx)) = (slots.centre, cx) {
+                let (w, r) = line(ui, Rect::from_min_max(pos2(cx, inner.top()), pos2(inner.right(), inner.bottom())), s);
+                now.centre = w;
+                drawn.push(("centre", r));
+            }
+            if let Some(s) = slots.right {
+                let (w, r) = line(ui, Rect::from_min_max(pos2(rx.max(inner.left()), inner.top()), pos2(inner.right(), inner.bottom())), s);
+                now.right = w;
+                drawn.push(("right", r));
+            }
+            height
+        }
+        None => {
+            // Wrapped: each slot on its own line (left and centre share one when they fit), right aligned last.
+            let mut y = inner.top();
+            let mut row = |ui: &mut egui::Ui, s: Slot, at_right: f32| -> f32 {
+                let r = Rect::from_min_max(pos2(inner.left(), y), pos2(inner.right(), y + height));
+                let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::left_to_right(egui::Align::Center)));
+                child.spacing_mut().item_spacing = vec2(size::GAP_S, size::GAP_S);
+                if at_right > 0.0 {
+                    child.add_space((inner.width() - at_right).max(0.0));
+                }
+                let x0 = child.cursor().left();
+                let inner_ui = child.horizontal_wrapped(|ui| {
+                    ui.set_min_height(height);
+                    s(ui)
+                });
+                let w = inner_ui.response.rect.right() - x0;
+                y += inner_ui.response.rect.height().max(height);
+                w.max(0.0)
+            };
+            if let Some(s) = slots.left {
+                now.left = row(ui, s, 0.0);
+            }
+            if let Some(s) = slots.centre {
+                now.centre = row(ui, s, 0.0);
+            }
+            if let Some(s) = slots.right {
+                now.right = row(ui, s, last.right.min(inner.width()));
+            }
+            y - inner.top()
+        }
+    };
+    ui.advance_cursor_after_rect(Rect::from_min_size(full.min, vec2(full.width(), used)));
+    #[cfg(test)]
+    if fits.is_some() && now == last {
+        probe("bar", id, Rect::from_min_size(full.min, vec2(full.width(), used)), drawn);
+    }
+    if now != last {
+        ui.data_mut(|d| d.insert_temp(key, now));
+        // The slots are placed from these widths: draw again at once so the first frame is not off.
+        if (now.left - last.left).abs() + (now.centre - last.centre).abs() + (now.right - last.right).abs() > 0.5 {
+            ui.ctx().request_discard("a bar's slots changed width");
+        }
+    }
+}
+
+/// The frame of a bar docked at a window edge: the dock colour and outline, no inset (the bar places its margins).
+pub fn bar_frame() -> egui::Frame {
+    super::flush_dock()
+}
+
+/// A rail: square buttons top to bottom, centred with equal margins in a column `size::STRIP` wide. `body` adds
+/// them; anything below them (`foot`) stays pinned to the bottom while the buttons scroll above it.
+pub fn rail(ui: &mut egui::Ui, id: &str, foot_h: f32, body: impl FnOnce(&mut egui::Ui), foot: impl FnOnce(&mut egui::Ui)) {
+    let full = ui.available_rect_before_wrap();
+    let top = Rect::from_min_max(full.min, pos2(full.right(), (full.bottom() - foot_h).max(full.top())));
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(top).layout(egui::Layout::top_down(egui::Align::Center)));
+    child.set_clip_rect(top.intersect(ui.clip_rect()));
+    child.spacing_mut().scroll.floating = true;
+    child.spacing_mut().scroll.bar_width = size::GAP_S;
+    let out = egui::ScrollArea::vertical().id_salt(("kiln_rail", id)).auto_shrink([false, false]).show(&mut child, |ui| {
+        ui.vertical_centered(|ui| {
+            ui.spacing_mut().item_spacing.y = size::GAP_S;
+            ui.add_space(size::GAP_S);
+            let top = ui.cursor().top();
+            body(ui);
+            let r = ui.min_rect();
+            Rect::from_min_max(pos2(r.left(), top), r.max)
+        })
+        .inner
+    });
+    #[cfg(test)]
+    probe("rail", id, top, vec![("buttons", out.inner)]);
+    #[cfg(not(test))]
+    let _ = out;
+    let bottom = Rect::from_min_max(pos2(full.left(), top.bottom()), full.max);
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(bottom).layout(egui::Layout::top_down(egui::Align::Center)));
+    foot(&mut child);
+    ui.advance_cursor_after_rect(full);
+}
+
+/// The one type scale and control size for docked chrome (docs/design.md, Redesign system): every label, button,
+/// field and row in a module's bars and docks uses `text::PANEL` and `size::CONTROL`, small print `text::SMALL`.
+pub fn chrome_scale(style: &mut egui::Style) {
+    use egui::{FontFamily, FontId, TextStyle};
+    let panel = super::text::PANEL;
+    style.text_styles.insert(TextStyle::Body, FontId::new(panel, FontFamily::Proportional));
+    style.text_styles.insert(TextStyle::Button, FontId::new(panel, FontFamily::Name("medium".into())));
+    style.text_styles.insert(TextStyle::Heading, FontId::new(panel, super::semibold()));
+    style.text_styles.insert(TextStyle::Monospace, FontId::new(panel, FontFamily::Monospace));
+    style.text_styles.insert(TextStyle::Small, FontId::new(super::text::SMALL, FontFamily::Proportional));
+    style.spacing.interact_size.y = size::CONTROL;
+    style.spacing.button_padding = vec2(size::GAP_M, (size::CONTROL - panel) / 2.0 - 2.0);
+    style.spacing.item_spacing = vec2(size::GAP_M, size::GAP_S);
+}
+
+#[cfg(test)]
+#[path = "../../../tests/unit/ui/theme/bars.rs"]
+mod tests;

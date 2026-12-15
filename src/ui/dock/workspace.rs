@@ -5,29 +5,8 @@ use crate::theme;
 use eframe::egui;
 use serde::{Deserialize, Serialize};
 
-/// Where one panel sits.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Place {
-    pub panel: String,
-    pub left: bool,
-    pub open: bool,
-    pub folded: bool,
-    /// Floating as its own panel with its top-left here, instead of docked.
-    #[serde(default)]
-    pub float: Option<[f32; 2]>,
-}
-
-/// Every panel of a module, in order from top to bottom within its side.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Layout {
-    pub places: Vec<Place>,
-}
-
-impl Layout {
-    pub fn place(&self, panel: &str) -> Option<&Place> {
-        self.places.iter().find(|p| p.panel == panel)
-    }
-}
+/// Every panel's place: the module's dock tree (`tree::Tree`), the same value its docks run on.
+pub type Layout = super::tree::Tree;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Workspace {

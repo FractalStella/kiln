@@ -523,7 +523,7 @@ impl Paint {
         self.drag = None;
         doc.buf.guard = None;
         doc.buf.lock_alpha = false;
-        self.props_open = true;
+        self.want_panel = Some("props");
         self.status = "Transform: drag a handle to resize, the inside to move, just outside to turn. Enter applies, Esc cancels".into();
         self.xform = Some(Xform {
             doc: doc.id,

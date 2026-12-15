@@ -801,12 +801,12 @@ impl Paint {
                         d.stack.add_fill(&mut d.buf, pattern)
                     }
                     Menu::FillSettings => {
-                        self.show_dock_tab(ctx, 2, super::docks::FILL_TAB);
+                        self.show_panel("fill");
                         clear = false;
                     }
                     Menu::Rasterize => d.stack.rasterize(),
                     Menu::Effects => {
-                        self.show_dock_tab(ctx, 2, super::docks::EFFECTS_TAB);
+                        self.show_panel("effects");
                         clear = false;
                     }
                     Menu::ApplyEffects => d.stack.apply_effects(&mut d.buf),
