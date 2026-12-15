@@ -67,6 +67,7 @@ mod text_edit;
 mod tool_panel;
 mod tools;
 mod transform;
+mod warp;
 use anim::{Kind, QuickAnim};
 use buf::{PixBuf, Rect};
 use canvas::{DrawCb, GpuDoc, Pipes, U};
@@ -2139,6 +2140,7 @@ impl Tab for Paint {
         self.references_ui(&ctx);
         self.adjust_window(&ctx, &mut doc);
         self.navigator_card(&ctx, cx, &doc);
+        self.xform_tick(&ctx);
         self.xform_settle(ctx.input(|i| i.pointer.any_down()));
         if let Some(d) = doc.as_mut() {
             self.xform_paint(d);
