@@ -4,7 +4,7 @@ fn round_trips_through_the_importer() {
     let red: Vec<u8> = (0..20 * 10).flat_map(|_| [255, 0, 0, 255]).collect();
     let items = vec![
         Node::group("Mascot", vec![Node::layer("head ✿", 5, 6, 20, 10, red.clone()), Node::empty("arm L")]),
-        Node::Layer { name: "shade".into(), x: 0, y: 0, w: 20, h: 10, rgba: red, opacity: 0.5, hidden: true, blend: Blend::Multiply, clipped: true },
+        Node::Layer { name: "shade".into(), x: 0, y: 0, w: 20, h: 10, rgba: red, opacity: 0.5, hidden: true, blend: Blend::Multiply, clipped: true, mask: None },
     ];
     let b = write(64, 32, &items, None);
     let dir = std::env::temp_dir().join(format!("kiln_psd_{}", std::process::id()));
@@ -37,7 +37,7 @@ fn keeps_clipping_blend_modes_opacity_and_hidden() {
     use crate::gfx::rig2d::model::{Blend, ImpNode, ImportOpts};
     let px: Vec<u8> = (0..4 * 4).flat_map(|_| [10, 20, 30, 255]).collect();
     let layer = |name: &str, blend: Blend, clipped: bool, hidden: bool, opacity: f32| Node::Layer {
-        name: name.into(), x: 0, y: 0, w: 4, h: 4, rgba: px.clone(), opacity, hidden, blend, clipped,
+        name: name.into(), x: 0, y: 0, w: 4, h: 4, rgba: px.clone(), opacity, hidden, blend, clipped, mask: None,
     };
     let mut items = vec![Node::group("top", vec![layer("tint", Blend::Color, true, false, 0.4), layer("under", Blend::Normal, false, false, 1.0)])];
     for b in Blend::ALL.iter().rev() {
@@ -149,4 +149,57 @@ fn inherit_alpha_layers_without_the_flag_are_clipped() {
     assert_eq!(clip_of(&on, "Inherit Alpha - hair"), Some(true), "names must not carry a trailing NUL either");
     assert_eq!(clip_of(&on, "Base"), Some(false));
     assert_eq!(clip_of(&off, "Inherit Alpha - hair"), Some(false));
+}
+
+#[test]
+fn layer_and_group_masks_round_trip() {
+    use crate::gfx::rig2d::model::{ImpNode, ImportOpts};
+    let px: Vec<u8> = (0..4 * 4).flat_map(|_| [10, 20, 30, 255]).collect();
+    let mask = |v: u8| MaskPlane { x: 0, y: 0, w: 4, h: 4, a: vec![v; 16], init: 0 };
+    let items = vec![
+        Node::Group {
+            name: "g".into(),
+            children: vec![Node::layer("inside", 0, 0, 4, 4, px.clone())],
+            open: true,
+            hidden: false,
+            opacity: 1.0,
+            blend: Some(Blend::Multiply),
+            mask: Some(mask(90)),
+        },
+        Node::Layer {
+            name: "masked".into(),
+            x: 0,
+            y: 0,
+            w: 4,
+            h: 4,
+            rgba: px,
+            opacity: 1.0,
+            hidden: false,
+            blend: Blend::Normal,
+            clipped: false,
+            mask: Some(mask(200)),
+        },
+    ];
+    let bytes = write(4, 4, &items, None);
+    let dir = std::env::temp_dir().join(format!("kiln_psd_mask_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = dir.join("m.psd");
+    std::fs::write(&p, &bytes).unwrap();
+    let doc = crate::import::psd::read(&p, &ImportOpts::default()).unwrap();
+    std::fs::remove_dir_all(dir).ok();
+    let mut found = vec![];
+    fn walk(n: &[ImpNode], out: &mut Vec<(String, Vec<u8>)>) {
+        for x in n {
+            match x {
+                ImpNode::Layer { name, masks, .. } => out.push((name.clone(), masks.iter().map(|m| m.a[0]).collect())),
+                ImpNode::Group { children, blend, .. } => {
+                    assert_eq!(*blend, Blend::Multiply, "group blend");
+                    walk(children, out)
+                }
+            }
+        }
+    }
+    walk(&doc.nodes, &mut found);
+    assert!(found.contains(&("masked".to_string(), vec![200])), "{found:?}");
+    assert!(found.contains(&("inside".to_string(), vec![90])), "{found:?}");
 }

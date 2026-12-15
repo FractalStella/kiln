@@ -147,6 +147,31 @@ fn differs(a: &Option<[f32; 5]>, b: &Option<[f32; 5]>) -> bool {
     }
 }
 
+/// The masks of a layer multiplied into one whole-canvas PSD mask (a PSD layer has one raster mask).
+fn layer_mask(g: &Gpu, doc: &Doc, masks: &[std::sync::Arc<crate::gpu::GpuMask>]) -> Option<crate::psd::MaskPlane> {
+    if masks.is_empty() {
+        return None;
+    }
+    let (w, h) = (doc.width.max(1) as usize, doc.height.max(1) as usize);
+    let mut a = vec![255u8; w * h];
+    let mut init = 255u32;
+    for m in masks {
+        let t = g.read_tex(&m.tex, 1);
+        let (mw, mh) = (m.tex.w as i32, m.tex.h as i32);
+        let outside = (m.init.clamp(0.0, 1.0) * 255.0).round() as u32;
+        init = init * outside / 255;
+        for y in 0..h as i32 {
+            for x in 0..w as i32 {
+                let (qx, qy) = (x - m.x, y - m.y);
+                let v = if qx >= 0 && qy >= 0 && qx < mw && qy < mh { t[(qy * mw + qx) as usize] as u32 } else { outside };
+                let i = y as usize * w + x as usize;
+                a[i] = (a[i] as u32 * v / 255) as u8;
+            }
+        }
+    }
+    Some(crate::psd::MaskPlane { x: 0, y: 0, w: w as u32, h: h as u32, a, init: init as u8 })
+}
+
 pub fn psd_layers(g: &Gpu, doc: &Doc) -> Result<(Vec<u8>, String)> {
     fn walk(g: &Gpu, doc: &Doc, ids: &[Id], skipped: &mut usize) -> Vec<crate::psd::Node> {
         ids.iter()
@@ -160,7 +185,8 @@ pub fn psd_layers(g: &Gpu, doc: &Doc) -> Result<(Vec<u8>, String)> {
                         open: true,
                         hidden: n.hidden,
                         opacity: n.xf.alpha,
-                        blend: None,
+                        blend: doc.ext.groups.get(&id).filter(|p| p.isolated).map(|p| p.blend()),
+                        mask: None,
                     }),
                     Kind::Layer(l) => {
                         if doc.fx.is_effect(id) {
@@ -179,6 +205,7 @@ pub fn psd_layers(g: &Gpu, doc: &Doc) -> Result<(Vec<u8>, String)> {
                             hidden: n.hidden,
                             blend: l.blend,
                             clipped: l.clip.is_some(),
+                            mask: layer_mask(g, doc, &l.masks),
                         })
                     }
                 }

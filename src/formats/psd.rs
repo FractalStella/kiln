@@ -1,18 +1,41 @@
 use crate::gfx::rig2d::model::Blend;
 
+/// A layer or group mask: `a` covers x, y, w, h; outside it the mask is `init`.
+#[derive(Clone)]
+pub struct MaskPlane {
+    pub x: i32,
+    pub y: i32,
+    pub w: u32,
+    pub h: u32,
+    pub a: Vec<u8>,
+    pub init: u8,
+}
+
 pub enum Node {
-    Layer { name: String, x: i32, y: i32, w: u32, h: u32, rgba: Vec<u8>, opacity: f32, hidden: bool, blend: Blend, clipped: bool },
-    Group { name: String, children: Vec<Node>, open: bool, hidden: bool, opacity: f32, blend: Option<Blend> },
+    Layer {
+        name: String,
+        x: i32,
+        y: i32,
+        w: u32,
+        h: u32,
+        rgba: Vec<u8>,
+        opacity: f32,
+        hidden: bool,
+        blend: Blend,
+        clipped: bool,
+        mask: Option<MaskPlane>,
+    },
+    Group { name: String, children: Vec<Node>, open: bool, hidden: bool, opacity: f32, blend: Option<Blend>, mask: Option<MaskPlane> },
 }
 impl Node {
     pub fn layer(name: &str, x: i32, y: i32, w: u32, h: u32, rgba: Vec<u8>) -> Self {
-        Node::Layer { name: name.into(), x, y, w, h, rgba, opacity: 1.0, hidden: false, blend: Blend::Normal, clipped: false }
+        Node::Layer { name: name.into(), x, y, w, h, rgba, opacity: 1.0, hidden: false, blend: Blend::Normal, clipped: false, mask: None }
     }
     pub fn empty(name: &str) -> Self {
         Node::layer(name, 0, 0, 0, 0, vec![])
     }
     pub fn group(name: &str, children: Vec<Node>) -> Self {
-        Node::Group { name: name.into(), children, open: true, hidden: false, opacity: 1.0, blend: None }
+        Node::Group { name: name.into(), children, open: true, hidden: false, opacity: 1.0, blend: None, mask: None }
     }
 }
 
@@ -59,13 +82,15 @@ struct Rec<'a> {
     blend: [u8; 4],
     divider: Option<u32>,
     clipped: bool,
+    mask: Option<&'a MaskPlane>,
 }
 
 fn flatten<'a>(items: &'a [Node], out: &mut Vec<Rec<'a>>) {
     for it in items.iter().rev() {
         match it {
-            Node::Layer { name, x, y, w, h, rgba, opacity, hidden, blend, clipped } => out.push(Rec {
+            Node::Layer { name, x, y, w, h, rgba, opacity, hidden, blend, clipped, mask } => out.push(Rec {
                 clipped: *clipped,
+                mask: mask.as_ref(),
                 name,
                 px: (*w > 0 && *h > 0 && rgba.len() >= (*w * *h * 4) as usize).then_some((*x, *y, *w, *h, &rgba[..])),
                 opacity: op(*opacity),
@@ -73,11 +98,12 @@ fn flatten<'a>(items: &'a [Node], out: &mut Vec<Rec<'a>>) {
                 blend: *blend_key(*blend),
                 divider: None,
             }),
-            Node::Group { name, children, open, hidden, opacity, blend } => {
-                out.push(Rec { clipped: false, name: "</Layer group>", px: None, opacity: 255, hidden: false, blend: *b"norm", divider: Some(3) });
+            Node::Group { name, children, open, hidden, opacity, blend, mask } => {
+                out.push(Rec { clipped: false, mask: None, name: "</Layer group>", px: None, opacity: 255, hidden: false, blend: *b"norm", divider: Some(3) });
                 flatten(children, out);
                 out.push(Rec {
                     clipped: false,
+                    mask: mask.as_ref(),
                     name,
                     px: None,
                     opacity: op(*opacity),
@@ -115,6 +141,10 @@ pub fn write(w: u32, h: u32, items: &[Node], composite: Option<&[u8]>) -> Vec<u8
             }
             None => ([0; 4], vec![(-1, vec![]), (0, vec![]), (1, vec![]), (2, vec![])]),
         };
+        let mut planes = planes;
+        if let Some(m) = r.mask.filter(|m| m.w > 0 && m.h > 0 && m.a.len() >= (m.w * m.h) as usize) {
+            planes.push((-2, m.a[..(m.w * m.h) as usize].to_vec()));
+        }
         for v in rect {
             rb.extend_from_slice(&v.to_be_bytes());
         }
@@ -132,7 +162,18 @@ pub fn write(w: u32, h: u32, items: &[Node], composite: Option<&[u8]>) -> Vec<u8
             flags |= 0x18;
         }
         rb.extend_from_slice(&[r.opacity, r.clipped as u8, flags, 0]);
-        let mut extra = vec![0u8; 8];
+        let mut extra = vec![];
+        match r.mask.filter(|m| m.w > 0 && m.h > 0 && m.a.len() >= (m.w * m.h) as usize) {
+            Some(m) => {
+                extra.extend_from_slice(&20u32.to_be_bytes());
+                for v in [m.y, m.x, m.y + m.h as i32, m.x + m.w as i32] {
+                    extra.extend_from_slice(&v.to_be_bytes());
+                }
+                extra.extend_from_slice(&[m.init, 0, 0, 0]);
+            }
+            None => extra.extend_from_slice(&0u32.to_be_bytes()),
+        }
+        extra.extend_from_slice(&0u32.to_be_bytes());
         let nb: Vec<u8> = r.name.chars().map(|c| if c.is_ascii() { c as u8 } else { b'_' }).take(255).collect();
         let mut pas = vec![nb.len() as u8];
         pas.extend(&nb);

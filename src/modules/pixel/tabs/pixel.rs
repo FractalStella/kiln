@@ -535,6 +535,7 @@ impl Pixel {
                         hidden: !vis,
                         blend: crate::gfx::rig2d::model::Blend::Normal,
                         clipped: false,
+                        mask: None,
                     })
                     .collect();
                 let b = crate::psd::write(w * s, h * s, &items, Some(&upscale(&self.compose(self.frame), w, h, s)));
