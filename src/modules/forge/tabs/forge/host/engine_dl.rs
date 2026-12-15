@@ -286,6 +286,11 @@ impl Engine {
                         if theme::primary_button(ui, "", "Look again", "Look for an engine that matches this Kiln").clicked() {
                             check(ui.ctx());
                         }
+                        ui.add_space(6.0);
+                        if theme::btn(ui, "Use it anyway").on_hover_text("Run the installed engine although it was made for another Kiln version. Some things may not work.").clicked() {
+                            engine::allow_stale();
+                            self.bin = engine::binary();
+                        }
                     } else {
                         f::callout(ui, Tone::Moss, "The engine is installed. Open a project to start it.");
                     }
