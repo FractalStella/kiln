@@ -105,9 +105,9 @@ pub(super) fn presets() -> Vec<Workspace> {
             [
                 (0, true, true, None, false),
                 (2, false, true, None, false),
-                (4, false, true, None, false),
                 (1, false, false, None, false),
                 (3, false, false, None, false),
+                (4, false, true, None, false),
             ],
         ),
         // Focus: no docks at the edges; Colour and Layers float over the canvas, the rest is hidden.
@@ -121,15 +121,15 @@ pub(super) fn presets() -> Vec<Workspace> {
                 (4, false, false, None, false),
             ],
         ),
-        // Inking: brushes and their settings on the left, layers on the right, colour floating small.
+        // Inking: brushes on the left, layers on the right, colour floating over the canvas.
         preset(
             "Inking",
             [
                 (1, true, true, None, false),
-                (4, true, true, None, false),
                 (2, false, true, None, false),
                 (0, false, true, up, false),
                 (3, false, false, None, false),
+                (4, false, true, None, false),
             ],
         ),
         // Review: only Layers and the preview docks (layers left and preview right when there is room); the painting docks are away.
