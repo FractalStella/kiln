@@ -108,7 +108,9 @@ pub fn reference(mode: Blend, b: f64, s: f64) -> f64 {
             }
         }
         Blend::Dissolve => unreachable!("random per pixel"),
-        Blend::Hue | Blend::Saturation | Blend::Color | Blend::Luminosity | Blend::DarkerColor | Blend::LighterColor => unreachable!("not per channel: see blend3"),
+        Blend::Hue | Blend::Saturation | Blend::Color | Blend::Luminosity | Blend::DarkerColor | Blend::LighterColor => {
+            unreachable!("not per channel: see blend3")
+        }
     }
 }
 fn lum(c: [f64; 3]) -> f64 {
@@ -142,8 +144,20 @@ pub fn blend3(mode: Blend, cb: [f64; 3], cs: [f64; 3]) -> [f64; 3] {
         Blend::Saturation => set_lum(set_sat(cb, sat(cs)), lum(cb)),
         Blend::Color => set_lum(cs, lum(cb)),
         Blend::Luminosity => set_lum(cb, lum(cs)),
-        Blend::DarkerColor => if lum(cs) < lum(cb) { cs } else { cb },
-        Blend::LighterColor => if lum(cs) > lum(cb) { cs } else { cb },
+        Blend::DarkerColor => {
+            if lum(cs) < lum(cb) {
+                cs
+            } else {
+                cb
+            }
+        }
+        Blend::LighterColor => {
+            if lum(cs) > lum(cb) {
+                cs
+            } else {
+                cb
+            }
+        }
         Blend::Dissolve => cs,
         _ => [0, 1, 2].map(|k| reference(mode, cb[k], cs[k])),
     }

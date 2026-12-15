@@ -4,7 +4,19 @@ fn round_trips_through_the_importer() {
     let red: Vec<u8> = (0..20 * 10).flat_map(|_| [255, 0, 0, 255]).collect();
     let items = vec![
         Node::group("Mascot", vec![Node::layer("head ✿", 5, 6, 20, 10, red.clone()), Node::empty("arm L")]),
-        Node::Layer { name: "shade".into(), x: 0, y: 0, w: 20, h: 10, rgba: red, opacity: 0.5, hidden: true, blend: Blend::Multiply, clipped: true, mask: None },
+        Node::Layer {
+            name: "shade".into(),
+            x: 0,
+            y: 0,
+            w: 20,
+            h: 10,
+            rgba: red,
+            opacity: 0.5,
+            hidden: true,
+            blend: Blend::Multiply,
+            clipped: true,
+            mask: None,
+        },
     ];
     let b = write(64, 32, &items, None);
     let dir = std::env::temp_dir().join(format!("kiln_psd_{}", std::process::id()));
@@ -37,9 +49,20 @@ fn keeps_clipping_blend_modes_opacity_and_hidden() {
     use crate::gfx::rig2d::model::{Blend, ImpNode, ImportOpts};
     let px: Vec<u8> = (0..4 * 4).flat_map(|_| [10, 20, 30, 255]).collect();
     let layer = |name: &str, blend: Blend, clipped: bool, hidden: bool, opacity: f32| Node::Layer {
-        name: name.into(), x: 0, y: 0, w: 4, h: 4, rgba: px.clone(), opacity, hidden, blend, clipped, mask: None,
+        name: name.into(),
+        x: 0,
+        y: 0,
+        w: 4,
+        h: 4,
+        rgba: px.clone(),
+        opacity,
+        hidden,
+        blend,
+        clipped,
+        mask: None,
     };
-    let mut items = vec![Node::group("top", vec![layer("tint", Blend::Color, true, false, 0.4), layer("under", Blend::Normal, false, false, 1.0)])];
+    let mut items =
+        vec![Node::group("top", vec![layer("tint", Blend::Color, true, false, 0.4), layer("under", Blend::Normal, false, false, 1.0)])];
     for b in Blend::ALL.iter().rev() {
         items.push(layer(b.label(), *b, false, false, 1.0));
     }

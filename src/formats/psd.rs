@@ -25,7 +25,15 @@ pub enum Node {
         clipped: bool,
         mask: Option<MaskPlane>,
     },
-    Group { name: String, children: Vec<Node>, open: bool, hidden: bool, opacity: f32, blend: Option<Blend>, mask: Option<MaskPlane> },
+    Group {
+        name: String,
+        children: Vec<Node>,
+        open: bool,
+        hidden: bool,
+        opacity: f32,
+        blend: Option<Blend>,
+        mask: Option<MaskPlane>,
+    },
 }
 impl Node {
     pub fn layer(name: &str, x: i32, y: i32, w: u32, h: u32, rgba: Vec<u8>) -> Self {
@@ -99,7 +107,16 @@ fn flatten<'a>(items: &'a [Node], out: &mut Vec<Rec<'a>>) {
                 divider: None,
             }),
             Node::Group { name, children, open, hidden, opacity, blend, mask } => {
-                out.push(Rec { clipped: false, mask: None, name: "</Layer group>", px: None, opacity: 255, hidden: false, blend: *b"norm", divider: Some(3) });
+                out.push(Rec {
+                    clipped: false,
+                    mask: None,
+                    name: "</Layer group>",
+                    px: None,
+                    opacity: 255,
+                    hidden: false,
+                    blend: *b"norm",
+                    divider: Some(3),
+                });
                 flatten(children, out);
                 out.push(Rec {
                     clipped: false,

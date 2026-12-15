@@ -292,8 +292,20 @@ fn blend_rgb(mode: u8, under: [f32; 3], top: [f32; 3]) -> [f32; 3] {
         19 => set_lum(set_sat(under, sat(top)), lum(under)),
         20 => set_lum(top, lum(under)),
         21 => set_lum(under, lum(top)),
-        22 => if lum(top) < lum(under) { top } else { under },
-        23 => if lum(top) > lum(under) { top } else { under },
+        22 => {
+            if lum(top) < lum(under) {
+                top
+            } else {
+                under
+            }
+        }
+        23 => {
+            if lum(top) > lum(under) {
+                top
+            } else {
+                under
+            }
+        }
         _ => std::array::from_fn(|k| separable(mode, under[k], top[k])),
     }
 }
