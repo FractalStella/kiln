@@ -57,6 +57,7 @@ mod preview;
 mod quickshape;
 mod references;
 mod sel_bar;
+mod status_bar;
 mod soft;
 mod symmetry;
 mod symmetry_ui;
@@ -658,7 +659,10 @@ const DOCK_W: f32 = 260.0;
 /// colours of the Docks menu's groups.
 const DOCK_TABS: [&[crate::ui::dock::PanelTab<'static>]; 5] = [
     &[crate::ui::dock::PanelTab { glyph: "paint", name: "Colour", colour: crate::theme::GROUP_2 }],
-    &[crate::ui::dock::PanelTab { glyph: "brush", name: "Brushes", colour: crate::theme::GROUP_1 }],
+    &[
+        crate::ui::dock::PanelTab { glyph: "brush", name: "Brushes", colour: crate::theme::GROUP_1 },
+        crate::ui::dock::PanelTab { glyph: "library", name: "Library", colour: crate::theme::GROUP_1 },
+    ],
     &[
         crate::ui::dock::PanelTab { glyph: "layers", name: "Layers", colour: crate::theme::GROUP_6 },
         crate::ui::dock::PanelTab { glyph: "undo", name: "History", colour: crate::theme::GROUP_6 },
@@ -2010,11 +2014,7 @@ impl Tab for Paint {
         if doc.is_some() {
             egui::Panel::top("paint_tool_bar").frame(crate::theme::dock_bar()).show(ui, |ui| self.tool_bar(ui, &mut doc));
         }
-        // One canvas needs no strip: it shows from the second open canvas on, so the work keeps the room.
-        if doc.is_some() && (self.open.len() > 1 || self.board_on) {
-            egui::Panel::top("paint_tabs").frame(crate::theme::dock_bar()).show(ui, |ui| self.tab_strip(ui, cx));
-        }
-        egui::Panel::bottom("paint_status").frame(crate::theme::dock_bar()).show(ui, |ui| self.palette_bar(ui, cx, doc.as_ref()));
+        egui::Panel::bottom("paint_status").frame(crate::theme::dock_bar()).show(ui, |ui| self.status_bar(ui, doc.as_ref()));
         if !hidden {
             egui::Panel::left("paint_tools")
                 .exact_size(TOOL_COLUMN_W)
@@ -2038,11 +2038,15 @@ impl Tab for Paint {
         let mut rects: [Option<ERect>; docks::COLUMN] = [None; docks::COLUMN];
         let mut dropped = None;
         let centre = ctx.content_rect().center().x;
+        let mut props_left = false;
         for left in [false, true] {
             if !docked(if left { plan.left } else { plan.right }) {
                 continue;
             }
             let shown: Vec<usize> = lay.0.iter().copied().filter(|k| open[*k] && lay.1[*k] == left).collect();
+            // Tool properties sits under the left column's docks (mockup Main: Brush settings under Brushes).
+            let props_here = left && self.props_open && !shown.is_empty();
+            props_left |= props_here;
             let Some(d) = doc.as_mut().filter(|_| !shown.is_empty()) else { continue };
             let side = if left { egui::Panel::left("paint_docks_left") } else { egui::Panel::right("paint_layers") };
             side.default_size(DOCK_W).size_range(DOCK_MIN_W..=DOCK_MAX_W).frame(egui::Frame::NONE).show(ui, |ui| {
@@ -2132,7 +2136,7 @@ impl Tab for Paint {
                             dropped = Some((k, to_left, target));
                         }
                     };
-                    if n + 1 == shown.len() {
+                    if n + 1 == shown.len() && !props_here {
                         egui::CentralPanel::default().frame(crate::theme::flush_dock()).show(ui, |ui| body(ui));
                     } else {
                         let panel = egui::Panel::top(id).frame(crate::theme::flush_dock());
@@ -2148,6 +2152,13 @@ impl Tab for Paint {
                         };
                         panel.show(ui, |ui| body(ui));
                     }
+                }
+                if props_here {
+                    egui::CentralPanel::default().frame(crate::theme::flush_dock()).show(ui, |ui| {
+                        if self.props_dock(ui, Some(d)) {
+                            self.props_open = false;
+                        }
+                    });
                 }
             });
         }
@@ -2177,41 +2188,13 @@ impl Tab for Paint {
         }
         // Added after the layers dock so it sits between that dock and the canvas.
         self.adaptive_docks(ui, cx, &plan, &mut doc);
-        if self.props_open && doc.is_some() && docked(plan.right) {
+        if self.props_open && !props_left && doc.is_some() && docked(plan.right) {
             egui::Panel::right("paint_tool_props")
                 .default_size(DOCK_W)
                 .size_range(DOCK_MIN_W..=DOCK_MAX_W)
                 .frame(crate::theme::flush_dock())
                 .show(ui, |ui| {
-                    let mut hide = false;
-                    let props = DOCK_TABS[docks::PROPS];
-                    let active = crate::ui::dock::active(&ctx, "paint_tool_props", props.len());
-                    let mut menu = |ui: &mut egui::Ui| {
-                        let tip = "Show it again from the Docks menu";
-                        if crate::theme::icon_text_button(ui, "eye", "Hide Tool properties", false, tip).clicked() {
-                            hide = true;
-                            ui.close();
-                        }
-                    };
-                    let spec = crate::ui::dock::PanelSpec {
-                        id: "paint_tool_props",
-                        tabs: props,
-                        active,
-                        menu: true,
-                        fold: false,
-                        control_rows: 0,
-                        footer: false,
-                    };
-                    let parts = crate::ui::dock::Parts { menu: Some(&mut menu), ..Default::default() };
-                    let out = crate::ui::dock::show(ui, &spec, parts, |ui| {
-                        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                            if active == docks::PEN_TAB { self.pen_curve_page(ui) } else { self.tool_panel(ui, &mut doc) }
-                        });
-                    });
-                    if let Some(i) = out.picked {
-                        crate::ui::dock::set_active(&ctx, "paint_tool_props", i);
-                    }
-                    if hide {
+                    if self.props_dock(ui, doc.as_mut()) {
                         self.props_open = false;
                     }
                 });
@@ -2242,10 +2225,9 @@ impl Tab for Paint {
             self.xform_paint(d);
         }
         self.sel_bar(&ctx, &mut doc);
+        self.zoom_pill(&ctx, doc.as_ref());
         self.text_ui(&ctx, &mut doc);
-        self.brush_popup(&ctx);
         self.pen_curve_load(&ctx);
-        self.brush_library(&ctx);
         self.dialogs(&ctx, cx, &mut doc);
         if let Some(d) = doc.as_mut() {
             // Layer changes become one undo step each, a slider drag when the pointer is let go.

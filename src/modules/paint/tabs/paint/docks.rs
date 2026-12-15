@@ -20,7 +20,7 @@ pub(super) const FOLD_IDS: [&str; 5] =
 /// The floating card of each tab when the docks close to icon strips: one per dock and tab.
 const CARD_IDS: [[&str; 4]; 5] = [
     ["paint_colour_dock", "", "", ""],
-    ["paint_brushes_dock", "", "", ""],
+    ["paint_brushes_dock", "paint_library_card", "", ""],
     ["paint_layers_dock", "paint_history_card", "paint_fill_card", "paint_effects_card"],
     ["paint_preview_dock", "paint_navigator_card_dock", "paint_timelapse_card", ""],
     ["paint_tool_props", "paint_pen_card", "", ""],
@@ -33,7 +33,8 @@ pub(super) fn lay_id() -> egui::Id {
 pub(super) type DockLay = ([usize; COLUMN], [bool; COLUMN]);
 
 pub(super) fn read_lay(ctx: &egui::Context) -> DockLay {
-    ctx.data_mut(|m| *m.get_persisted_mut_or(lay_id(), ([0, 1, 2, 3], [false; COLUMN])))
+    // The mockup's layout (docs/design/paint-ui/redesign/Main.png): Brushes on the left, the rest on the right.
+    ctx.data_mut(|m| *m.get_persisted_mut_or(lay_id(), ([0, 1, 2, 3], [false, true, false, false])))
 }
 
 fn preset(name: &str, places: [(usize, bool, bool); 5]) -> Workspace {
@@ -166,8 +167,13 @@ impl Paint {
     /// The body of tab `tab` of column dock `k`.
     pub(super) fn dock_page(&mut self, ui: &mut egui::Ui, cx: &TabCtx, k: usize, tab: usize, d: &mut Doc) {
         match (k, tab) {
-            (0, _) => self.colour_panel(ui),
-            (1, _) => self.brush_panel(ui),
+            (0, _) => {
+                self.colour_panel(ui);
+                ui.add_space(crate::theme::size::GAP_M);
+                self.palette_row(ui, Some(d));
+            }
+            (1, 0) => self.brush_panel(ui),
+            (1, _) => self.library_page(ui),
             (2, 0) => self.layer_panel(ui, d),
             (2, 1) => self.history_panel(ui, d),
             (2, 2) => self.fill_page(ui, d),
@@ -178,10 +184,44 @@ impl Paint {
         }
     }
 
+    /// The Tool properties dock (mockup: Brush settings) with its Pen pressure tab. True when it was hidden.
+    pub(super) fn props_dock(&mut self, ui: &mut egui::Ui, doc: Option<&mut Doc>) -> bool {
+        let ctx = ui.ctx().clone();
+        let mut hide = false;
+        let props = DOCK_TABS[PROPS];
+        let active = crate::ui::dock::active(&ctx, FOLD_IDS[PROPS], props.len());
+        let mut menu = |ui: &mut egui::Ui| {
+            let tip = "Show it again from the Docks menu";
+            if crate::theme::icon_text_button(ui, "eye", "Hide Tool properties", false, tip).clicked() {
+                hide = true;
+                ui.close();
+            }
+        };
+        let spec = crate::ui::dock::PanelSpec {
+            id: FOLD_IDS[PROPS],
+            tabs: props,
+            active,
+            menu: true,
+            fold: false,
+            control_rows: 0,
+            footer: false,
+        };
+        let parts = crate::ui::dock::Parts { menu: Some(&mut menu), ..Default::default() };
+        let out = crate::ui::dock::show(ui, &spec, parts, |ui| {
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                if active == PEN_TAB { self.pen_curve_page(ui) } else { self.tool_panel(ui, doc) }
+            });
+        });
+        if let Some(i) = out.picked {
+            crate::ui::dock::set_active(&ctx, FOLD_IDS[PROPS], i);
+        }
+        hide
+    }
+
     fn dock_body(&mut self, ui: &mut egui::Ui, cx: &TabCtx, (k, tab): (usize, usize), doc: &mut Option<Doc>) {
         if k == PROPS {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                if tab == PEN_TAB { self.pen_curve_page(ui) } else { self.tool_panel(ui, doc) }
+                if tab == PEN_TAB { self.pen_curve_page(ui) } else { self.tool_panel(ui, doc.as_mut()) }
             });
         } else if let Some(d) = doc.as_mut() {
             self.dock_page(ui, cx, k, tab, d);

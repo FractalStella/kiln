@@ -176,7 +176,8 @@ impl Paint {
                     if crate::theme::icon_btn_tinted(ui, true, "library", crate::theme::GROUP_1, "Brush library: every brush in big tiles")
                         .clicked()
                     {
-                        self.brush_lib.get_or_insert_with(Default::default);
+                        // The library is the Brushes dock's Library tab (mockup Main), not a window.
+                        self.show_dock_tab(ui.ctx(), 1, 1);
                     }
                 } else {
                     let folder = library::dir();

@@ -94,11 +94,10 @@ impl Paint {
             if tool == Tool::Brush {
                 let font = egui::FontId::proportional(crate::theme::text::PANEL);
                 let name = crate::theme::elide(ui.painter(), &self.opts.brush.name, &font, BRUSH_W - size::ICON - 2.0 * size::INSET, false);
-                let open = self.brush_pop.is_some();
-                if crate::theme::icon_text_button_min(ui, "nib", &name, open, "The current brush: click for all its settings", BRUSH_W)
+                if crate::theme::icon_text_button_min(ui, "nib", &name, false, "The current brush: click for all its settings", BRUSH_W)
                     .clicked()
                 {
-                    self.brush_pop = if open { None } else { Some("Brush") };
+                    self.show_dock_tab(ui.ctx(), super::docks::PROPS, 0);
                 }
             }
             let v = &mut self.tool_brush_mut().vals;

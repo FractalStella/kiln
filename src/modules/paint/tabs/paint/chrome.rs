@@ -94,7 +94,7 @@ impl Paint {
     }
     /// The Docks menu (QA-0125): one row per dock to show or hide it, and one to bring them all back.
     pub(super) fn docks_menu(&mut self, ui: &mut egui::Ui) {
-        crate::theme::icon_menu(ui, "docks", "Docks: show or hide the panels around the canvas", |ui| {
+        crate::theme::sub_menu(ui, "Docks", "docks", |ui| {
             let rows: [(&str, &str, &str, bool); 5] = [
                 ("gear", "Tool properties", "The settings of the tool in use", self.props_open),
                 ("paint", "Colour", "The colour wheel", self.colour_open),
@@ -158,52 +158,11 @@ impl Paint {
         ui.set_max_width(230.0);
         crate::theme::section(ui, "Colour");
         self.colour_panel(ui);
-        ui.label(egui::RichText::new("The palette is in the bar under the canvas").small().color(crate::theme::TEXT_MUTED));
+        ui.label(egui::RichText::new("The palette is in the Colour dock").small().color(crate::theme::TEXT_MUTED));
     }
     pub(super) fn new_dialog(&mut self, cx: &TabCtx) {
         let name = format!("canvas_{}", cx.shared.textures.len() + 1);
         self.dialog = Some(Dialog::New(Box::new(new_texture::Form::new(name, new_texture::load_memory()))));
-    }
-    pub(super) fn doc_picker(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
-        let (name, size) =
-            match doc.as_ref().and_then(|d| cx.shared.texture(d.id).map(|t| (t.name.clone(), format!("{} × {}", d.buf.w, d.buf.h)))) {
-                Some(x) => x,
-                None => ("No canvas".to_string(), String::new()),
-            };
-        let ng = ui.painter().layout_no_wrap(
-            name.clone(),
-            egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()),
-            crate::theme::TEXT,
-        );
-        let sg = ui.painter().layout_no_wrap(size, egui::FontId::proportional(crate::theme::text::BODY), crate::theme::TEXT_MUTED);
-        let w = (ng.size().x.min(180.0) + sg.size().x + 70.0).max(150.0);
-        let (r, resp) = ui.allocate_exact_size(vec2(w, 30.0), Sense::click());
-        let p = ui.painter();
-        p.rect_filled(r, 7.0, if resp.hovered() { crate::theme::CONTROL } else { crate::theme::BACKGROUND });
-        p.rect_stroke(r, 7.0, EStroke::new(1.0, crate::theme::SEPARATOR), egui::StrokeKind::Inside);
-        let tr = ERect::from_min_size(r.min + vec2(5.0, 4.0), vec2(22.0, 22.0));
-        p.rect_filled(tr, 3.0, crate::theme::FIELD);
-        if let Some((_, th)) = doc.as_ref().and_then(|d| self.thumbs.get(&d.id)) {
-            let s = th.size_vec2();
-            let ir = ERect::from_center_size(tr.center(), s * (22.0 / s.x.max(s.y)));
-            p.image(th.id(), ir, ERect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
-        }
-        let tx = tr.right() + 8.0;
-        let nw = ng.size().x.min(180.0);
-        p.with_clip_rect(ERect::from_min_size(pos2(tx, r.min.y), vec2(nw, r.height()))).galley(
-            pos2(tx, r.center().y - ng.size().y / 2.0),
-            ng,
-            crate::theme::TEXT,
-        );
-        p.galley(pos2(tx + nw + 8.0, r.center().y - sg.size().y / 2.0), sg, crate::theme::TEXT_MUTED);
-        let cx0 = r.right() - 14.0;
-        p.add(egui::Shape::convex_polygon(
-            vec![pos2(cx0 - 4.0, r.center().y - 2.0), pos2(cx0 + 4.0, r.center().y - 2.0), pos2(cx0, r.center().y + 3.0)],
-            crate::theme::TEXT_SECONDARY,
-            EStroke::NONE,
-        ));
-        let resp = resp.on_hover_text("Your canvases: switch, make a new one, import a picture");
-        egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| self.gallery(ui, cx, doc));
     }
     pub(super) fn gallery(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         ui.set_width(GALLERY_COLS * (GALLERY_CARD.x + GALLERY_GAP) + GALLERY_SCROLLBAR);
@@ -311,66 +270,31 @@ impl Paint {
             ui.close();
         }
     }
+    /// Paint's menu bar, as the redesign mockup (docs/design/paint-ui/redesign/Main.png) draws it: the open canvases as
+    /// tabs, then File, Edit, Image, Layer, Select, Filter and View; Workspace and Export at the right end. Every action
+    /// that had its own button in the bar is an entry of one of these menus.
     pub(super) fn top_bar(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            let name = doc.as_ref().and_then(|d| cx.shared.texture(d.id)).map_or(String::new(), |t| t.name.clone());
-            self.doc_picker(ui, cx, doc);
-            if crate::theme::quiet_button(ui, "+ New", "A new blank canvas").clicked() {
-                self.new_dialog(cx);
+        if let Some(d) = doc.as_mut()
+            && let Some(redo) = self.wanted_history.take()
+        {
+            if redo {
+                self.redo(d);
+            } else {
+                self.undo(d);
             }
+        }
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            self.tab_strip(ui, cx);
+            ui.add_space(8.0);
+            self.file_menu(ui, cx, doc);
             if let Some(d) = doc.as_mut() {
-                ui.separator();
-                if let Some(redo) = self.wanted_history.take() {
-                    if redo {
-                        self.redo(d);
-                    } else {
-                        self.undo(d);
-                    }
-                }
-                ui.separator();
                 self.edit_menu(ui, d);
                 self.image_menu(ui, d);
+                self.layer_bar_menu(ui, d);
+                self.select_menu(ui, d);
                 self.filter_menu(ui, d);
                 self.view_menu(ui, d);
-                self.import_menu(ui);
-                self.references_menu(ui);
-                self.timelapse_menu(ui, d, cx);
-                self.docks_menu(ui);
-                let now = self.layout_now(ui.ctx());
-                if let Some(l) = crate::ui::dock::workspace::switcher(ui, docks::MODULE, &docks::presets(), &now) {
-                    self.apply_layout(ui.ctx(), &l);
-                }
-                crate::forge_ui::toggle(ui, &mut self.opts.grid, "Grid", &format!("{}, from 2x zoom", actions::tip(&actions::GRID)));
-                if crate::forge_ui::toggle(ui, &mut self.opts.tile, "Tile 3×3", &actions::tip(&actions::TILE)) {
-                    self.fit_pending = true;
-                }
-                if crate::theme::tool_button(ui, "fit", false, "Fit in view", &actions::keys(&actions::FIT), "").clicked() {
-                    self.fit_pending = true;
-                }
-                if crate::theme::tool_button(ui, "mirror", self.flip_view, "Flip view", &actions::keys(&actions::FLIP), FLIP_TIP).clicked()
-                {
-                    self.flip_view = !self.flip_view;
-                }
-                // One turned view for several open canvases is not supported: the button says so instead of doing nothing.
-                let one = self.docs.len() <= 1;
-                let turn = crate::theme::enabled_group(ui, one, "Close the other canvases to rotate the view", |ui| {
-                    crate::theme::tool_button(
-                        ui,
-                        "rotate",
-                        self.rot != 0.0,
-                        "Rotate view",
-                        &format!("{} {}", actions::keys(&actions::ROTATE_LEFT), actions::keys(&actions::ROTATE_RIGHT)),
-                        ROTATE_TIP,
-                    )
-                })
-                .inner;
-                if turn.clicked() {
-                    self.rotate_view(ROTATE_STEP);
-                }
-                if turn.secondary_clicked() {
-                    self.rot = 0.0;
-                }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
@@ -381,95 +305,143 @@ impl Paint {
                 .inner
                 .clicked()
                 {
-                    if doc.is_some() {
-                        let (fmt, quality, colour) = self.export_pick;
-                        self.dialog = Some(Dialog::Export {
-                            name: if name.is_empty() { "texture".into() } else { name.to_string() },
-                            fmt,
-                            quality,
-                            colour,
-                        });
-                    }
+                    self.export_dialog(cx, doc.as_ref());
                 }
-                let id = doc.as_ref().map(|d| d.id);
-                let g = id.and_then(|i| self.anims.get(&i)).and_then(|a| a.graph_json());
-                let mut act: Option<&'static str> = None;
-                if crate::theme::icon_btn_if(ui, true, "key", "Keyboard shortcuts: see and change the keys of every Paint action").clicked()
-                {
-                    self.shortcuts.open = true;
-                }
-                let kiln = actions::key_set_active(false);
-                let photoshop = actions::key_set_active(true);
-                if crate::theme::icon_text_button(
-                    ui,
-                    "key",
-                    "Kiln keys",
-                    kiln,
-                    "Paint's own keys, the default. Replaces the keys you set before",
-                )
-                .clicked()
-                {
-                    actions::apply_key_set(false);
-                }
-                if crate::theme::icon_text_button(
-                    ui,
-                    "key",
-                    "Classic keys",
-                    photoshop,
-                    "Common tools on the keys other painting programs use; replaces your own keys",
-                )
-                .clicked()
-                {
-                    actions::apply_key_set(true);
-                }
-                if crate::theme::icon_btn_if(ui, has, "pen", "Rename canvas").clicked() {
-                    act = Some("rename");
-                }
-                if crate::theme::icon_btn_if(ui, has, "scale", "Resize canvas").clicked() {
-                    act = Some("resize");
-                }
-                if crate::theme::icon_btn_if(ui, has, "duplicate", "Duplicate canvas").clicked() {
-                    act = Some("dup");
-                }
-                if crate::theme::icon_btn_tinted(ui, has, "delete", crate::theme::DANGER, "Delete canvas").clicked() {
-                    act = Some("delete");
-                }
-                if crate::theme::icon_btn_if(ui, has, "generate", "Open this canvas in Generate").clicked() {
-                    act = Some("generate");
-                }
-                if g.is_some() && crate::theme::icon_btn_if(ui, true, "nodes", "Open this canvas's saved animation in Anim nodes").clicked()
-                {
-                    act = Some("nodes");
-                }
-                match (act, id) {
-                    (Some("rename"), Some(id)) => self.dialog = Some(Dialog::Rename { id, name: name.clone() }),
-                    (Some("resize"), Some(_)) => {
-                        if let Some(d) = doc.as_ref() {
-                            self.dialog = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Smooth, anchor: (1, 1) });
-                        }
-                    }
-                    (Some("dup"), Some(_)) => {
-                        if let Some(d) = doc.as_ref() {
-                            self.duplicate_canvas(cx, d, &format!("{name}_copy"));
-                        }
-                    }
-                    (Some("delete"), Some(id)) => self.dialog = Some(Dialog::Delete { id }),
-                    (Some("generate"), Some(id)) => {
-                        mailbox::post("generate", "texture", id.to_string());
-                        request_tab("generate");
-                    }
-                    (Some("nodes"), Some(id)) => {
-                        if let Some(g) = g {
-                            mailbox::post("nodes", "graph", serde_json::json!({"texture": id, "graph": g}).to_string());
-                            request_tab("nodes");
-                        }
-                    }
-                    _ => {}
+                let now = self.layout_now(ui.ctx());
+                if let Some(l) = crate::ui::dock::workspace::switcher(ui, docks::MODULE, &docks::presets(), &now) {
+                    self.apply_layout(ui.ctx(), &l);
                 }
             });
         });
     }
 
+    fn export_dialog(&mut self, cx: &TabCtx, doc: Option<&Doc>) {
+        let Some(d) = doc else { return };
+        let name = cx.shared.texture(d.id).map_or(String::new(), |t| t.name.clone());
+        let (fmt, quality, colour) = self.export_pick;
+        self.dialog =
+            Some(Dialog::Export { name: if name.is_empty() { "texture".into() } else { name }, fmt, quality, colour });
+    }
+
+    /// File: new, open (the canvas list), import, references, timelapse, then this canvas's own actions and Export.
+    fn file_menu(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
+        use crate::theme::{DANGER, GROUP_5, GROUP_8, INFO, SUCCESS, TEXT_SECONDARY, menu_item_icon};
+        crate::theme::menu_text(ui, "File", |ui| {
+            if menu_item_icon(ui, "plus", SUCCESS, "New canvas…").on_hover_text("A new blank canvas").clicked() {
+                self.new_dialog(cx);
+                ui.close();
+            }
+            crate::theme::sub_menu(ui, "Open canvas", "folder", |ui| self.gallery(ui, cx, doc));
+            self.import_menu(ui);
+            let Some(d) = doc.as_mut() else { return };
+            self.references_menu(ui);
+            self.timelapse_menu(ui, d, cx);
+            ui.separator();
+            let id = d.id;
+            let name = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
+            if menu_item_icon(ui, "pen", TEXT_SECONDARY, "Rename canvas…").clicked() {
+                self.dialog = Some(Dialog::Rename { id, name: name.clone() });
+                ui.close();
+            }
+            if menu_item_icon(ui, "scale", GROUP_5, "Resize canvas…").clicked() {
+                self.dialog = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Smooth, anchor: (1, 1) });
+                ui.close();
+            }
+            if menu_item_icon(ui, "duplicate", INFO, "Duplicate canvas").clicked() {
+                self.duplicate_canvas(cx, d, &format!("{name}_copy"));
+                ui.close();
+            }
+            if menu_item_icon(ui, "generate", GROUP_8, "Open in Generate").on_hover_text("Open this canvas in Generate").clicked() {
+                mailbox::post("generate", "texture", id.to_string());
+                request_tab("generate");
+                ui.close();
+            }
+            if let Some(g) = self.anims.get(&id).and_then(|a| a.graph_json())
+                && menu_item_icon(ui, "nodes", GROUP_8, "Open animation in Anim nodes")
+                    .on_hover_text("Open this canvas's saved animation in Anim nodes")
+                    .clicked()
+            {
+                mailbox::post("nodes", "graph", serde_json::json!({"texture": id, "graph": g}).to_string());
+                request_tab("nodes");
+                ui.close();
+            }
+            if menu_item_icon(ui, "key", TEXT_SECONDARY, "Keyboard shortcuts…")
+                .on_hover_text("See and change the keys of every Paint action")
+                .clicked()
+            {
+                self.shortcuts.open = true;
+                ui.close();
+            }
+            let kiln = actions::key_set_active(false);
+            if menu_item_icon(ui, if kiln { "check" } else { "key" }, TEXT_SECONDARY, "Kiln keys")
+                .on_hover_text("Paint's own keys, the default. Replaces the keys you set before")
+                .clicked()
+            {
+                actions::apply_key_set(false);
+            }
+            let classic = actions::key_set_active(true);
+            if menu_item_icon(ui, if classic { "check" } else { "key" }, TEXT_SECONDARY, "Classic keys")
+                .on_hover_text("Common tools on the keys other painting programs use; replaces your own keys")
+                .clicked()
+            {
+                actions::apply_key_set(true);
+            }
+            ui.separator();
+            if menu_item_icon(ui, "export", crate::theme::ACCENT, "Export…").clicked() {
+                self.export_dialog(cx, Some(d));
+                ui.close();
+            }
+            if menu_item_icon(ui, "delete", DANGER, "Delete canvas…").clicked() {
+                self.dialog = Some(Dialog::Delete { id });
+                ui.close();
+            }
+        });
+    }
+
+    /// The View menu's own entries after guides and grids: tiling, fit, flip, rotate, board, docks.
+    pub(super) fn view_more(&mut self, ui: &mut egui::Ui) {
+        use crate::theme::{GROUP_5, GROUP_6, GROUP_7, INFO, menu_item_icon};
+        ui.separator();
+        let check = |on: bool, icon: &'static str| if on { "check" } else { icon };
+        if menu_item_icon(ui, check(self.opts.tile, "grid"), GROUP_7, "Tile 3×3").on_hover_text(actions::tip(&actions::TILE)).clicked() {
+            self.opts.tile = !self.opts.tile;
+            self.fit_pending = true;
+        }
+        let tip = "Lay every open canvas out side by side on one board, and draw in any of them";
+        if menu_item_icon(ui, check(self.board_on, "group"), GROUP_6, "Board").on_hover_text(tip).clicked() {
+            self.board_on = !self.board_on;
+            self.fit_pending = true;
+            self.view_set = false;
+        }
+        ui.separator();
+        if menu_item_icon(ui, "fit", INFO, &format!("Fit in view   {}", actions::keys(&actions::FIT))).clicked() {
+            self.fit_pending = true;
+            ui.close();
+        }
+        if menu_item_icon(ui, check(self.flip_view, "mirror"), INFO, &format!("Flip view   {}", actions::keys(&actions::FLIP)))
+            .on_hover_text(FLIP_TIP)
+            .clicked()
+        {
+            self.flip_view = !self.flip_view;
+        }
+        // One turned view for several open canvases is not supported: the entry says so instead of doing nothing.
+        let one = self.docs.len() <= 1;
+        let keys = format!("{} {}", actions::keys(&actions::ROTATE_LEFT), actions::keys(&actions::ROTATE_RIGHT));
+        if crate::theme::enabled_group(ui, one, "Close the other canvases to rotate the view", |ui| {
+            menu_item_icon(ui, "rotate", INFO, &format!("Rotate view   {keys}")).on_hover_text(ROTATE_TIP)
+        })
+        .inner
+        .clicked()
+        {
+            self.rotate_view(ROTATE_STEP);
+        }
+        if self.rot != 0.0 && menu_item_icon(ui, "rotate", GROUP_5, "Reset rotation").clicked() {
+            self.rot = 0.0;
+            ui.close();
+        }
+        ui.separator();
+        self.docks_menu(ui);
+    }
     pub(super) fn swatches(
         ui: &mut egui::Ui,
         list: &[[u8; 3]],
@@ -510,146 +482,5 @@ impl Paint {
             ui.horizontal(body);
         }
         (pick, rem)
-    }
-
-    pub(super) fn palette_bar(&mut self, ui: &mut egui::Ui, cx: &TabCtx, doc: Option<&Doc>) {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            let pal = self.palette.clone();
-            let room = (ui.available_width() - 520.0).max(80.0);
-            egui::ScrollArea::horizontal().id_salt("paint_pal_scroll").max_width(room).auto_shrink([true, true]).show(ui, |ui| {
-                let (p, rem) = Self::swatches(ui, &pal, true, false, 18.0);
-                if let Some((n, c)) = p {
-                    self.set_color(n, c);
-                }
-                if let Some(i) = rem {
-                    self.palette.remove(i);
-                }
-            });
-            if pal.is_empty() {
-                ui.label(egui::RichText::new("Empty palette").color(crate::theme::TEXT_MUTED));
-            }
-            if crate::theme::enabled_group(ui, !self.clear[0], "A transparent colour cannot go in the palette", |ui| {
-                crate::theme::icon_btn(ui, "plus", "").on_hover_text("Add the primary colour to the palette")
-            })
-            .inner
-            .clicked()
-                && !self.palette.contains(&self.c1)
-            {
-                self.palette.push(self.c1);
-            }
-            egui::ComboBox::from_id_salt("palpreset").selected_text("Presets").width(78.0).show_ui(ui, |ui| {
-                for (name, cols) in ops::palette_presets() {
-                    if ui.selectable_label(false, name).clicked() {
-                        self.palette = cols.iter().filter_map(|h| ops::hex2rgb(h)).collect();
-                    }
-                }
-            });
-            crate::theme::more_menu(ui, "Palette", |ui| {
-                if crate::theme::btn(ui, "Import palette…").clicked() {
-                    crate::ui::files::pick("paint_pal", || {
-                        crate::ui::files::Dialog::new().add_filter("Palette", &["hex", "gpl", "txt", "pal"])
-                    });
-                    ui.close();
-                }
-                if crate::theme::btn(ui, "Export palette…").clicked() {
-                    let t: String = self.palette.iter().map(|c| format!("{}\n", &ops::rgb2hex(*c)[1..])).collect();
-                    crate::ui::files::save_bytes(|| crate::ui::files::Dialog::new().set_file_name("palette.hex"), t.into_bytes());
-                    ui.close();
-                }
-                if crate::theme::btn_any(ui, crate::theme::danger("Clear palette")).clicked() {
-                    self.palette.clear();
-                    ui.close();
-                }
-                ui.separator();
-                ui.horizontal(|ui| {
-                    ui.add(crate::theme::drag_value(&mut self.extract_n).range(2..=64).prefix("Colours "));
-                    if ui
-                        .add_enabled(doc.is_some(), egui::Button::new("Extract from canvas"))
-                        .on_disabled_hover_text("Open a canvas first")
-                        .clicked()
-                    {
-                        if let Some(d) = doc {
-                            let p = ops::extract_palette(&d.buf.crop(d.buf.full()), self.extract_n as usize);
-                            if !p.is_empty() {
-                                self.palette = p;
-                            }
-                        }
-                        ui.close();
-                    }
-                });
-            });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let Some(d) = doc else { return };
-                // The zoom is typed here or picked from the presets (QA-0174); Ctrl+0 fits, Ctrl+1 is 100 %.
-                let mut percent = (self.zoom * 100.0).round();
-                if ui.add(crate::theme::drag_value(&mut percent).range(2.0..=12800.0).suffix("%").speed(1.0).fixed_decimals(0)).changed() {
-                    self.set_zoom_at_centre(percent / 100.0);
-                }
-                crate::theme::more_menu(ui, "Zoom presets", |ui| {
-                    // The same actions the keys run, so the behaviour lives in one place.
-                    if crate::theme::btn(ui, "Fit in view").clicked() {
-                        self.queued.push(actions::FIT.id);
-                        ui.close();
-                    }
-                    if crate::theme::btn(ui, "100%").clicked() {
-                        self.queued.push(actions::ACTUAL_SIZE.id);
-                        ui.close();
-                    }
-                    if crate::theme::btn(ui, "200%").clicked() {
-                        self.set_zoom_at_centre(2.0);
-                        ui.close();
-                    }
-                });
-                // The turned view's angle (QA-0175); a click turns the view upright again.
-                if self.rot != 0.0 {
-                    let degrees = self.rot.to_degrees().round().rem_euclid(360.0);
-                    ui.label(egui::RichText::new(format!("{degrees}°")).color(crate::theme::TEXT_MUTED));
-                    if crate::theme::icon_btn(ui, "rotate", "Turned view: click to turn it upright").clicked() {
-                        self.rot = 0.0;
-                    }
-                }
-                if let Some((x, y)) = self.mouse {
-                    if x >= 0 && y >= 0 && x < d.buf.w && y < d.buf.h {
-                        // The colour you see (every layer and its opacity), not just the current layer's pixel.
-                        let p = d.stack.seen(&d.buf, x, y);
-                        ui.monospace(format!(
-                            "{x},{y}  {}{}",
-                            ops::rgb2hex([p[0], p[1], p[2]]),
-                            if p[3] < 255 { format!(" a{}", p[3]) } else { String::new() }
-                        ));
-                    }
-                }
-                // A message fades after a few seconds, so an old one never sits in the bar.
-                const STATUS_SHOWN_SECS: f64 = 5.0;
-                let now = ui.input(|i| i.time);
-                let seen_id = egui::Id::unique("paint_status_seen");
-                let (seen, since) = ui.data(|d| d.get_temp::<(String, f64)>(seen_id)).unwrap_or_default();
-                let since = if seen == self.status { since } else { now };
-                ui.data_mut(|d| d.insert_temp(seen_id, (self.status.clone(), since)));
-                if !self.status.is_empty() {
-                    if now - since < STATUS_SHOWN_SECS {
-                        ui.colored_label(crate::theme::WARNING, &self.status);
-                        ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(STATUS_SHOWN_SECS - (now - since)));
-                    } else {
-                        self.status.clear();
-                    }
-                }
-                let _ = cx;
-            });
-        });
-        if let Some(p) = crate::ui::files::take("paint_pal") {
-            match std::fs::read_to_string(&p) {
-                Ok(t) => {
-                    let v = parse_palette(&t);
-                    if v.is_empty() {
-                        self.status = "No colors found".into();
-                    } else {
-                        self.palette = v;
-                    }
-                }
-                Err(e) => self.status = format!("Palette: {e}"),
-            }
-        }
     }
 }

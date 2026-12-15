@@ -225,7 +225,7 @@ impl Paint {
     /// The View menu: rulers, guides, the layout grid and snapping, and the pixel grid.
     pub(super) fn view_menu(&mut self, ui: &mut egui::Ui, d: &Doc) {
         use crate::theme::{GROUP_5, GROUP_6, GROUP_7, INFO};
-        crate::theme::icon_menu_text(ui, "eye", "View", |ui| {
+        crate::theme::menu_text(ui, "View", |ui| {
             let check = |ui: &mut egui::Ui, on: &mut bool, icon: &str, tint: Color32, label: &str, tip: &str| {
                 let icon = if *on { "check" } else { icon };
                 if crate::theme::menu_item_icon(ui, icon, tint, label).on_hover_text(tip).clicked() {
@@ -274,6 +274,7 @@ impl Paint {
                 self.guides.remove(&d.id);
                 ui.close();
             }
+            self.view_more(ui);
         });
     }
 }

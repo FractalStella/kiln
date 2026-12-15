@@ -113,13 +113,14 @@ pub(super) fn pin_tile(p: &Painter, r: Rect, m: &suite::Module, k: usize, hot: b
     brick_face(p, r, hot, down, false);
     let g = hearth::glaze(m.id);
     p.rect_filled(Rect::from_min_size(pos2(r.left() + 9.0, r.bottom() - 3.5), vec2(r.width() - 18.0, 3.5)), 2.0, g);
-    mark_well(p, Rect::from_center_size(pos2(r.center().x, r.top() + 36.0), vec2(46.0, 46.0)), m);
+    // The mockup's tile: a small mark over the name, both inside the tile's 66 px (a 46 px well overlapped the name).
+    hearth::mark(p, m.id, pos2(r.center().x, r.top() + 22.0), 0.45, g);
     theme::text_fit(
         p,
-        pos2(r.center().x, r.bottom() - 19.0),
+        pos2(r.center().x, r.top() + 44.0),
         egui::Align2::CENTER_CENTER,
         m.title,
-        egui::FontId::new(crate::theme::text::HEADING, theme::medium()),
+        egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
         if hot { theme::TEXT } else { theme::TEXT_SECONDARY },
         r.width() - 12.0,
         false,

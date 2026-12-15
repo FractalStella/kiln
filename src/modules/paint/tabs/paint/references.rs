@@ -62,7 +62,7 @@ impl Paint {
         } else {
             format!("Reference images ({n})")
         };
-        crate::theme::icon_menu(ui, "assets", &tip, |ui| {
+        crate::theme::sub_menu(ui, "References", "assets", |ui| {
             if crate::theme::menu_item(ui, "Add reference image…")
                 .on_hover_text("A picture to look at while you paint, not part of the canvas")
                 .clicked()
@@ -91,7 +91,8 @@ impl Paint {
                     ui.close();
                 }
             }
-        });
+        })
+        .on_hover_text(tip);
     }
 
     /// Takes a picked file as a reference of the open canvas.
