@@ -97,10 +97,14 @@ impl Paint {
                 .on_hover_text("Move every colour to the nearest palette colour")
                 .clicked()
             {
-                self.filter(d, false, move |mut i| {
-                    ops::quantize_palette(&mut i, &pal);
-                    i
-                });
+                if pal.is_empty() {
+                    self.status = "The palette is empty: add colours or pick a preset first".into();
+                } else {
+                    self.filter(d, false, move |mut i| {
+                        ops::quantize_palette(&mut i, &pal);
+                        i
+                    });
+                }
                 ui.close();
             }
             if crate::theme::menu_item_icon(ui, "move", crate::theme::GROUP_8, "Offset by half")
