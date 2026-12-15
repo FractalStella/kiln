@@ -174,7 +174,7 @@ pub fn fit(ctx: &egui::Context, module: &str, width: f32) -> Fit {
 
 /// The layout `module` had in its last frame, None before the first frame.
 pub fn last(ctx: &egui::Context, module: &str) -> Option<Fit> {
-    ctx.data(|d| d.get_temp(prev_id(module))).flatten()
+    ctx.data(|d| d.get_temp::<Fit>(prev_id(module)))
 }
 
 /// Whether Tab hid every panel.
