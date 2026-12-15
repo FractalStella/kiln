@@ -2,7 +2,6 @@
 //! options row that ran along the top of the canvas. The settings are the same ones the row had, moved here.
 
 use super::{Doc, Dpat, Paint, TOOLS, Tool, actions};
-use crate::theme::BarSlider;
 use eframe::egui;
 
 /// `field` with a small icon before the word (Hard UI rule: icons over plain text).
@@ -150,8 +149,7 @@ impl Paint {
             super::gradient::preset_row(ui, &mut self.opts.gstops);
         }
         if t == Tool::Text {
-            ui.add(egui::TextEdit::singleline(&mut self.words).hint_text("Words").desired_width(f32::INFINITY));
-            ui.add(BarSlider::new(&mut self.word_size, 6.0..=256.0, "Size").suffix(" px").logarithmic());
+            self.text_values(ui);
         }
         if matches!(t, Tool::Select | Tool::Lasso | Tool::Wand) && self.xform.is_none() {
             self.mode_buttons(ui);

@@ -6,10 +6,9 @@ use super::{Doc, Dpat, Paint, TOOLS, Tool, actions};
 use crate::theme::{BarSlider, GROUP_2, GROUP_5, size};
 use eframe::egui;
 
-/// Widths in the bar: a bar slider, a number field, the Text tool's words and the brush name.
+/// Widths in the bar: a bar slider, a number field and the brush name.
 const SLIDER_W: f32 = 150.0;
 const NUMBER_W: f32 = 74.0;
-const WORDS_W: f32 = 160.0;
 const BRUSH_W: f32 = 140.0;
 
 /// A bar slider at a fixed width, so the row never moves under the pointer.
@@ -217,10 +216,7 @@ impl Paint {
                     self.opts.gstops.clear();
                 }
             }
-            Tool::Text => {
-                ui.add_sized([WORDS_W, size::CONTROL], egui::TextEdit::singleline(&mut self.words).hint_text("Words"));
-                slider(ui, BarSlider::new(&mut self.word_size, 6.0..=256.0, "Size").suffix(" px").logarithmic(), "Size of the letters");
-            }
+            Tool::Text => self.text_values(ui),
             Tool::Pick => {
                 crate::theme::segmented(
                     ui,

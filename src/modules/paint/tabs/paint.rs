@@ -62,6 +62,7 @@ mod symmetry_ui;
 mod tip_cursor;
 mod tip_picker;
 mod tool_bar;
+mod text_edit;
 mod tool_panel;
 mod tools;
 mod transform;
@@ -383,8 +384,21 @@ pub struct Paint {
     /// The free transform box that is up, if any (transform.rs).
     xform: Option<transform::Xform>,
     outline: Vec<(f32, f32)>,
-    words: String,
+    /// The Text tool's next layer and the current text layer's look (text_edit.rs): size, font, alignment, line
+    /// spacing. `word_auto` keeps the size at a sixteenth of the canvas until the size is set by hand.
     word_size: f32,
+    word_auto: bool,
+    word_font: u8,
+    word_align: layers::Align,
+    word_gap: u32,
+    /// The uid of the text layer being typed in, the one the tool bar values were last read from, and whether the
+    /// tool bar changed a value, the next edit is an undo step, and the typing box takes focus.
+    text_edit: Option<u32>,
+    text_synced: Option<u32>,
+    text_dirty: bool,
+    text_fresh: bool,
+    text_focus: bool,
+    text_c1: [u8; 4],
     clip: Option<Img>,
     clip_local_only: bool,
     /// The soft brush's tip edge for the cursor, with what it was made from, so it is found again only when the tip changes.
@@ -735,8 +749,17 @@ impl Paint {
             float: None,
             xform: None,
             outline: vec![],
-            words: String::new(),
-            word_size: 24.0,
+            word_size: 64.0,
+            word_auto: true,
+            word_font: 0,
+            word_align: layers::Align::Left,
+            word_gap: 100,
+            text_edit: None,
+            text_synced: None,
+            text_dirty: false,
+            text_fresh: false,
+            text_focus: false,
+            text_c1: [0; 4],
             clip: None,
             clip_local_only: false,
             tip_cursor: None,
@@ -1070,6 +1093,10 @@ impl Paint {
             }
             return;
         }
+        if self.tool == Tool::Text {
+            self.text_press(doc, x, y, button);
+            return;
+        }
         if !doc.stack.list[doc.stack.active].shown && !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
             self.status = "This layer is hidden: show it to draw on it".into();
             return;
@@ -1142,12 +1169,6 @@ impl Paint {
                         self.outline = vec![at];
                     }
                 }
-                // Transparent text cuts the words out of the layer (QA-0045).
-                Tool::Text => match lasso::text(&self.words, self.word_size, if a[3] == 0 { [0, 0, 0, 255] } else { a }, true) {
-                    Some(image) if a[3] == 0 => lasso::cut(&mut doc.buf, &image, x, y),
-                    Some(image) => lasso::stamp(&mut doc.buf, &image, x, y),
-                    None => self.status = "Type some words in the options first".into(),
-                },
                 Tool::Select => {
                     if self.inside_selection(x, y) && self.cur_mode == lasso::SelMode::Replace && !pinned {
                         d.mv = Some(self.carry(doc, ctrl));
@@ -1213,7 +1234,7 @@ impl Paint {
         }
         self.rng = rng;
         self.drag = Some(Drag::Draw(d));
-        if matches!(tool, Tool::Fill | Tool::Text | Tool::Wand) {
+        if matches!(tool, Tool::Fill | Tool::Wand) {
             self.end_draw(doc);
         }
     }
@@ -2107,6 +2128,7 @@ impl Tab for Paint {
             self.xform_paint(d);
         }
         self.sel_bar(&ctx, &mut doc);
+        self.text_ui(&ctx, &mut doc);
         self.brush_popup(&ctx);
         self.pen_curve_window(&ctx);
         self.brush_library(&ctx);

@@ -67,7 +67,7 @@ pub fn hint(t: Tool) -> &'static str {
         Tool::Pick => "Left click picks the brush colour, right click the second colour. Hold Alt or I to pick with any tool",
         Tool::Select => "Drag to select - drag inside to move (Ctrl = copy) - Ctrl+C/X/V - Del clears",
         Tool::Lasso => "Draw around any shape. Painting stays inside it. Drag inside with Select to move it",
-        Tool::Text => "Type the words in the options, then click to place them",
+        Tool::Text => "Click the canvas and type; click a text to edit it",
         Tool::Move => "Drag to move the layer, or the selection if there is one. Ctrl = move a copy",
         Tool::Wand => "Click to select the touching area of similar colour (tolerance in options)",
         Tool::Smudge => "Drags colour along the stroke, like a finger in wet paint",
