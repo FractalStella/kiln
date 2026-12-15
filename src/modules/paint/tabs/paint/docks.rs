@@ -257,9 +257,7 @@ impl Paint {
         };
         let parts = crate::ui::dock::Parts { menu: Some(&mut menu), ..Default::default() };
         let page = |ui: &mut egui::Ui| {
-            egui::ScrollArea::vertical()
-                .auto_shrink([false, false])
-                .show(ui, |ui| self.tool_panel(ui, doc));
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.tool_panel(ui, doc));
         };
         // The column's own centre panel (movable false) cannot float: it is the stack's last dock.
         if movable {
@@ -332,9 +330,7 @@ impl Paint {
 
     fn dock_body(&mut self, ui: &mut egui::Ui, cx: &TabCtx, (k, tab): (usize, usize), doc: &mut Option<Doc>) {
         if k == PROPS {
-            egui::ScrollArea::vertical()
-                .auto_shrink([false, false])
-                .show(ui, |ui| self.tool_panel(ui, doc.as_mut()));
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.tool_panel(ui, doc.as_mut()));
         } else if let Some(d) = doc.as_mut() {
             self.dock_page(ui, cx, k, tab, d);
         }
