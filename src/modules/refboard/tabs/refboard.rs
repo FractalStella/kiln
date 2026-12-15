@@ -235,6 +235,9 @@ impl RefBoard {
                     crate::imgfmt::png(w, h, &px, image::ExtendedColorType::Rgba8).unwrap_or_default()
                 };
                 self.add_picture(w, h, px, png);
+                if let (Some(last), Some(name)) = (self.doc.items.last_mut(), p.file_name().and_then(|n| n.to_str())) {
+                    last.comment = name.to_string();
+                }
                 true
             }
             None => {
@@ -331,48 +334,46 @@ impl RefBoard {
         pic.rgba.get(i..i + 3).map(|c| [c[0], c[1], c[2]])
     }
     fn board_menu(&mut self, ui: &mut egui::Ui, k: Option<usize>) {
-        let go = |ui: &mut egui::Ui, todo: &mut Vec<&'static str>, label: &str, key: &str, id: &'static str| {
-            if ui.add(egui::Button::new(label).shortcut_text(key)).clicked() {
-                todo.push(id);
+        use theme::{DANGER, GROUP_2, GROUP_4, GROUP_5, GROUP_6, GROUP_7, GROUP_8, INFO, SUCCESS, TEXT_SECONDARY, menu_item_icon};
+        let mut go = |ui: &mut egui::Ui, glyph: &str, tint: Color32, label: &str, id: &'static str| {
+            if menu_item_icon(ui, glyph, tint, label).clicked() {
+                self.todo.push(id);
                 ui.close();
             }
         };
         if let Some(k) = k {
-            let note = self.doc.items[k].w == 0;
-            if note && crate::theme::btn(ui, "Edit text").clicked() {
-                self.editing = Some(self.doc.items[k].id);
-                ui.close();
+            let (note, grey, locked) = (self.doc.items[k].w == 0, self.doc.items[k].grey, self.doc.items[k].locked);
+            if note {
+                go(ui, "text", GROUP_2, "Edit note   Enter", "edit");
             }
-            go(ui, &mut self.todo, "Flip", "H", "flip");
-            go(ui, &mut self.todo, "Turn 90\u{b0}", "R", "turn");
+            go(ui, "mirror", INFO, "Flip   H", "flip");
+            go(ui, "rotate", INFO, "Turn 90\u{b0}   R", "turn");
+            go(ui, "blend", GROUP_7, if grey { "Colour   G" } else { "Greyscale   G" }, "grey");
+            go(ui, "lock", TEXT_SECONDARY, if locked { "Unlock" } else { "Lock" }, "lock");
             let it = &mut self.doc.items[k];
-            if ui.add(egui::Checkbox::new(&mut it.grey, "Greyscale")).clicked() {
-                ui.close();
-            }
-            if ui.checkbox(&mut it.locked, "Locked").on_hover_text("Locked pictures cannot be moved").clicked() {
-                ui.close();
-            }
             ui.horizontal(|ui| {
+                let (r, _) = ui.allocate_exact_size(vec2(24.0, 24.0), egui::Sense::hover());
+                theme::glyph(ui.painter(), "blend", r.center(), GROUP_8);
                 ui.label("Opacity");
                 ui.add(theme::slider(&mut it.opacity, 0.1..=1.0).show_value(false));
             });
             ui.separator();
-            go(ui, &mut self.todo, "Bring to front", "Ctrl+]", "front");
-            go(ui, &mut self.todo, "Send to back", "Ctrl+[", "back");
-            go(ui, &mut self.todo, "Remove", "Del", "delete");
+            go(ui, "plus", SUCCESS, "Bring to front   Ctrl+]", "front");
+            go(ui, "minus", TEXT_SECONDARY, "Send to back   Ctrl+[", "back");
+            if !note {
+                go(ui, "grid", GROUP_2, "Copy colours as palette", "palette");
+            }
+            ui.separator();
+            go(ui, "delete", DANGER, "Remove   Del", "delete");
             ui.separator();
         }
-        go(ui, &mut self.todo, "Add pictures…", "", "import");
-        go(ui, &mut self.todo, "Paste a picture", "Ctrl+V", "paste");
-        go(ui, &mut self.todo, "Add a note", "", "note");
+        go(ui, "plus", SUCCESS, "Add pictures\u{2026}", "import");
+        go(ui, "import", GROUP_6, "Paste a picture   Ctrl+V", "paste");
+        go(ui, "text", GROUP_2, "Add a note", "note");
         ui.separator();
-        go(ui, &mut self.todo, "Fit everything in view", "F", "fit");
-        go(ui, &mut self.todo, "Arrange in a grid", "", "arrange");
-        let mut on = self.on_top;
-        if ui.checkbox(&mut on, "Keep Kiln on top").clicked() {
-            self.todo.push("ontop");
-            ui.close();
-        }
+        go(ui, "fit", GROUP_5, "Fit everything in view   F", "fit");
+        go(ui, "grid", GROUP_4, "Arrange in a grid", "arrange");
+        go(ui, "docks", GROUP_8, if self.on_top { "Stop keeping Kiln on top" } else { "Keep Kiln on top" }, "ontop");
     }
     fn run(&mut self, what: &str, ctx: &egui::Context, view: Rect) {
         let sel = self.sel.and_then(|id| self.doc.items.iter().position(|i| i.id == id));
@@ -414,6 +415,18 @@ impl RefBoard {
                     row_h = row_h.max(s.y);
                 }
                 self.todo.push("fit");
+            }
+            "edit" => self.editing = self.sel,
+            "palette" => {
+                if let Some(it) = sel.map(|k| &self.doc.items[k]) {
+                    let found = self.pics.get(&it.id).map(|p| dominant(&p.rgba)).unwrap_or_default();
+                    for c in found {
+                        self.doc.picks.retain(|x| *x != c);
+                        self.doc.picks.push(c);
+                    }
+                    let cap = self.doc.picks.len().saturating_sub(16);
+                    self.doc.picks.drain(..cap);
+                }
             }
             "flip" => {
                 if let Some(k) = sel {
@@ -554,13 +567,21 @@ impl Tab for RefBoard {
                 if theme::primary_button(ui, "plus", "Add pictures", "Pictures from files. Dropping them on the window or pasting (Ctrl+V) works too").clicked() { want = Some("import"); }
             }));
             if let Some(k) = k {
-                egui::Area::new(egui::Id::unique("ref_sel")).order(egui::Order::Middle).fixed_pos(pos2(rect.left() + theme::size::GAP_L, rect.top() + theme::size::GAP_L)).show(&ctx, |ui| pill(ui, &mut |ui| {
+                let sr = { let it = &self.doc.items[k]; Rect::from_min_max(self.to_screen(org, it.rect().min), self.to_screen(org, it.rect().max)) };
+                let bar_at = pos2((sr.center().x - 150.0).clamp(rect.left() + theme::size::GAP_L, (rect.right() - 300.0 - theme::size::GAP_L).max(rect.left())), (sr.top() - 26.0).max(rect.top() + 48.0));
+                { let it = &self.doc.items[k]; let tag = format!("{} \u{b7} {}", docks::item_name(it), docks::item_size(it)); p.text(pos2(sr.left(), (sr.top() - 6.0).max(rect.top() + 56.0)), egui::Align2::LEFT_BOTTOM, tag, egui::FontId::proportional(theme::text::SMALL), theme::TEXT_MUTED); }
+                egui::Area::new(egui::Id::unique("ref_sel")).order(egui::Order::Middle).pivot(egui::Align2::LEFT_BOTTOM).fixed_pos(bar_at).show(&ctx, |ui| pill(ui, &mut |ui| {
                     let it = &self.doc.items[k];
                     for (g, id, tip, on) in [("mirror", "flip", "Mirror left to right (H)", it.flip), ("rotate", "turn", "Quarter turn (R)", it.turn != 0), ("blend", "grey", "Show in greyscale, to judge values (G)", it.grey), ("lock", "lock", "Locked pictures cannot be moved", it.locked)] { if theme::tool_button(ui, g, on, tip, "", "").clicked() { want = Some(id); } }
-                    ui.label(egui::RichText::new("Opacity").color(theme::TEXT_MUTED)); ui.spacing_mut().slider_width = theme::size::CARD_W / 3.0; ui.add(theme::slider(&mut self.doc.items[k].opacity, 0.1..=1.0).show_value(false));
+                    ui.label(egui::RichText::new("Opacity").color(theme::TEXT_MUTED)); ui.add(egui::DragValue::new(&mut self.doc.items[k].opacity).range(0.1..=1.0).speed(0.01).custom_formatter(|v, _| format!("{:.0}", v * 100.0)).custom_parser(|t| t.trim().parse::<f64>().ok().map(|v| v / 100.0)));
                     if theme::tool_button(ui, "delete", false, "Remove from the board", "Del", "").clicked() { want = Some("delete"); }
                 }));
             }
+            egui::Area::new(egui::Id::unique("ref_zoom")).order(egui::Order::Middle).pivot(egui::Align2::RIGHT_BOTTOM).fixed_pos(pos2(rect.right() - theme::size::GAP_L, rect.bottom() - theme::size::GAP_L)).show(&ctx, |ui| pill(ui, &mut |ui| {
+                if theme::tool_button(ui, "search", false, "Zoom to 100 %. Scroll over the board to zoom", "", "").clicked() { self.zoom = 1.0; }
+                ui.label(egui::RichText::new(format!("{:.0} %", self.zoom * 100.0)).color(theme::TEXT));
+                if theme::tool_button(ui, "fit", false, "Fit everything in view", "F", "").clicked() { want = Some("fit"); }
+            }));
             if let Some(w) = want { self.todo.push(w); }
             if !ctx.text_edit_focused() && self.editing.is_none() { let (del, f, h, r, g, fr, bk, v) = ctx.input(|i| (i.key_pressed(egui::Key::Delete), i.key_pressed(egui::Key::F), i.key_pressed(egui::Key::H), i.key_pressed(egui::Key::R), i.key_pressed(egui::Key::G), i.modifiers.command && i.key_pressed(egui::Key::CloseBracket), i.modifiers.command && i.key_pressed(egui::Key::OpenBracket), i.events.iter().any(|e| matches!(e, egui::Event::Paste(_))) || i.modifiers.command && i.key_pressed(egui::Key::V)));
                 if del { self.todo.push("delete"); } if f { self.todo.push("fit"); } if h { self.todo.push("flip"); } if r { self.todo.push("turn"); } if g { self.todo.push("grey"); } if fr { self.todo.push("front"); } if bk { self.todo.push("back"); } if v { self.todo.push("paste"); } }
@@ -654,6 +675,24 @@ impl Tab for RefBoard {
             self.todo.push(t);
         }
     }
+}
+/// The four most common colours of a picture (coarse buckets, then the bucket's mean), for "Copy colours as palette".
+fn dominant(rgba: &[u8]) -> Vec<[u8; 3]> {
+    let mut buckets: HashMap<u16, (u32, [u32; 3])> = HashMap::new();
+    for c in rgba.chunks_exact(4).step_by(7) {
+        if c[3] < 128 {
+            continue;
+        }
+        let key = ((c[0] >> 5) as u16) << 6 | ((c[1] >> 5) as u16) << 3 | (c[2] >> 5) as u16;
+        let e = buckets.entry(key).or_default();
+        e.0 += 1;
+        for k in 0..3 {
+            e.1[k] += c[k] as u32;
+        }
+    }
+    let mut all: Vec<(u32, [u32; 3])> = buckets.into_values().collect();
+    all.sort_by(|a, b| b.0.cmp(&a.0));
+    all.iter().take(4).map(|(n, s)| [0, 1, 2].map(|k| (s[k] / n) as u8)).collect()
 }
 fn hearth_ink() -> Color32 {
     crate::hearth::INK
