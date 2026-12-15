@@ -91,14 +91,12 @@ impl Paint {
         // Wrapped rather than scrolled sideways: a scrolled row cuts a chip's name at the dock's edge.
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = egui::vec2(crate::theme::size::GAP_S, crate::theme::size::GAP_S);
-            {
-                for (name, _) in &groups {
-                    let on = self.brush_chip.as_deref() == Some(name.as_str());
-                    if category_chip(ui, name, on).clicked() {
-                        self.brush_chip = (!on).then(|| name.clone());
-                    }
+            for (name, _) in &groups {
+                let on = self.brush_chip.as_deref() == Some(name.as_str());
+                if category_chip(ui, name, on).clicked() {
+                    self.brush_chip = (!on).then(|| name.clone());
                 }
-            });
+            }
         });
         if self.brush_chip.as_ref().is_some_and(|c| !groups.iter().any(|(n, _)| n == c)) {
             self.brush_chip = None;
