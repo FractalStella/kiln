@@ -2032,6 +2032,11 @@ impl Tab for Paint {
         // Colour, Brushes and Layers are separate docks, each shown or hidden on its own (QA review F4). They share a
         // column and touch from top to bottom; the last one open takes the rest of the height. Their order and side
         // are moved with the buttons on each dock (QA-0044) and kept between runs.
+        // Screenshots of the built-in templates (dev builds only): KILN_PAINT_TEMPLATE names the one to show.
+        #[cfg(feature = "dev")]
+        if let Some(w) = std::env::var("KILN_PAINT_TEMPLATE").ok().and_then(|n| docks::presets().into_iter().find(|w| w.name == n)) {
+            self.apply_layout(&ctx, &w.layout);
+        }
         let lay_id = docks::lay_id();
         self.keep_docks(&ctx);
         let plan = self.dock_plan(ui, width, doc.is_some(), hidden);
@@ -2179,22 +2184,37 @@ impl Tab for Paint {
             });
         }
         if let Some((k, at)) = floated {
-            floats[docks::fkey(k, 0)] = Some(at);
+            for t in 0..DOCK_TABS[k].len() {
+                floats[docks::fkey(k, t)] = Some(at);
+            }
             ctx.data_mut(|m| m.insert_persisted(docks::float_id(), floats));
         }
-        let mut redock = None;
+        let mut redock: Option<(usize, Vec<usize>, bool)> = None;
         let open_all = self.open_flags();
         if doc.is_some() {
             for (k, tabs) in DOCK_TABS.iter().enumerate() {
+                if !open_all[k] {
+                    continue;
+                }
+                // Tabs floating at the same spot are one dock; a tab pulled out on its own is a dock of one.
+                let mut spots: Vec<([f32; 2], Vec<usize>)> = Vec::new();
                 for t in 0..tabs.len() {
-                    let (true, Some(pos)) = (open_all[k], floats[docks::fkey(k, t)]) else { continue };
-                    let out = self.float_dock(&ctx, cx, (k, t), pos, &mut doc);
+                    let Some(pos) = floats[docks::fkey(k, t)] else { continue };
+                    match spots.iter_mut().find(|(p, _)| *p == pos) {
+                        Some((_, ts)) => ts.push(t),
+                        None => spots.push((pos, vec![t])),
+                    }
+                }
+                for (pos, ts) in spots {
+                    let out = self.float_dock(&ctx, cx, (k, &ts), pos, &mut doc);
                     if let Some(at) = out.moved {
-                        floats[docks::fkey(k, t)] = Some(at);
+                        for t in &ts {
+                            floats[docks::fkey(k, *t)] = Some(at);
+                        }
                         ctx.data_mut(|m| m.insert_persisted(docks::float_id(), floats));
                     }
                     if let Some(left) = out.dock_to {
-                        redock = Some((k, t, left));
+                        redock = Some((k, ts.clone(), left));
                     }
                     if out.hide {
                         if k == docks::PROPS {
@@ -2206,8 +2226,10 @@ impl Tab for Paint {
                 }
             }
         }
-        if let Some((k, t, left)) = redock {
-            floats[docks::fkey(k, t)] = None;
+        if let Some((k, ts, left)) = redock {
+            for t in ts {
+                floats[docks::fkey(k, t)] = None;
+            }
             ctx.data_mut(|m| m.insert_persisted(docks::float_id(), floats));
             if k < docks::COLUMN {
                 lay.1[k] = left;

@@ -33,18 +33,21 @@ pub(super) fn float_id() -> egui::Id {
 /// Where each tab floats (top-left) as its own dock, or None while it sits in its dock: one slot per (dock, tab).
 pub(super) type Floats = [Option<[f32; 2]>; FLOAT_SLOTS];
 
-pub(super) const FLOAT_SLOTS: usize = (PROPS + 1) * 2;
+/// The most tabs a dock has (Layers: four).
+const MAX_TABS: usize = 4;
+
+pub(super) const FLOAT_SLOTS: usize = (PROPS + 1) * MAX_TABS;
 
 pub(super) fn fkey(k: usize, t: usize) -> usize {
-    k * 2 + t
+    k * MAX_TABS + t
 }
 
-const FLOAT_IDS: [[&str; 2]; PROPS + 1] = [
-    ["paint_float_0_0", "paint_float_0_1"],
-    ["paint_float_1_0", "paint_float_1_1"],
-    ["paint_float_2_0", "paint_float_2_1"],
-    ["paint_float_3_0", "paint_float_3_1"],
-    ["paint_float_4_0", "paint_float_4_1"],
+const FLOAT_IDS: [[&str; MAX_TABS]; PROPS + 1] = [
+    ["paint_float_0_0", "paint_float_0_1", "paint_float_0_2", "paint_float_0_3"],
+    ["paint_float_1_0", "paint_float_1_1", "paint_float_1_2", "paint_float_1_3"],
+    ["paint_float_2_0", "paint_float_2_1", "paint_float_2_2", "paint_float_2_3"],
+    ["paint_float_3_0", "paint_float_3_1", "paint_float_3_2", "paint_float_3_3"],
+    ["paint_float_4_0", "paint_float_4_1", "paint_float_4_2", "paint_float_4_3"],
 ];
 
 pub(super) fn read_floats(ctx: &egui::Context) -> Floats {
@@ -71,16 +74,86 @@ pub(super) fn read_lay(ctx: &egui::Context) -> DockLay {
     ctx.data_mut(|m| *m.get_persisted_mut_or(lay_id(), ([0, 1, 2, 3], [false, true, false, false])))
 }
 
-fn preset(name: &str, places: [(usize, bool, bool); 5]) -> Workspace {
-    let places = places.iter().map(|&(k, left, open)| Place { panel: PANELS[k].to_string(), left, open, folded: false }).collect();
+/// One panel of a template: (panel, left, open, floating top-left, folded).
+type Spot = (usize, bool, bool, Option<[f32; 2]>, bool);
+
+fn preset(name: &str, places: [Spot; 5]) -> Workspace {
+    let places =
+        places.iter().map(|&(k, left, open, float, folded)| Place { panel: PANELS[k].to_string(), left, open, folded, float }).collect();
     Workspace { name: name.to_string(), layout: Layout { places } }
 }
 
+/// The built-in templates. Each is a different way of working, not a variation: where the docks sit, which are shown,
+/// which float over the canvas and which are folded to their header (0 Colour, 1 Brushes, 2 Layers, 3 Preview, 4 Tool properties).
 pub(super) fn presets() -> Vec<Workspace> {
+    let (up, down) = (Some([80.0, 90.0]), Some([1060.0, 90.0]));
     vec![
-        preset("Painting", [(1, true, true), (0, false, true), (2, false, true), (3, false, true), (4, false, true)]),
-        preset("Pixel art", [(0, true, true), (2, false, true), (3, false, true), (1, false, false), (4, false, true)]),
-        preset("Compact", [(2, false, true), (0, false, true), (1, false, false), (3, false, false), (4, false, false)]),
+        // The mockup: brushes on the left, everything else in one column on the right.
+        preset(
+            "Painting",
+            [
+                (1, true, true, None, false),
+                (0, false, true, None, false),
+                (2, false, true, None, false),
+                (3, false, true, None, false),
+                (4, false, true, None, false),
+            ],
+        ),
+        // Pixel art: colour on the left, layers and settings on the right, no brush or preview docks.
+        preset(
+            "Pixel art",
+            [
+                (0, true, true, None, false),
+                (2, false, true, None, false),
+                (4, false, true, None, false),
+                (1, false, false, None, false),
+                (3, false, false, None, false),
+            ],
+        ),
+        // Focus: no docks at the edges; Colour and Layers float over the canvas, the rest is hidden.
+        preset(
+            "Focus",
+            [
+                (0, false, true, up, false),
+                (2, false, true, down, false),
+                (1, false, false, None, false),
+                (3, false, false, None, false),
+                (4, false, false, None, false),
+            ],
+        ),
+        // Inking: brushes and their settings on the left, layers on the right, colour floating small.
+        preset(
+            "Inking",
+            [
+                (1, true, true, None, false),
+                (4, true, true, None, false),
+                (2, false, true, None, false),
+                (0, false, true, up, false),
+                (3, false, false, None, false),
+            ],
+        ),
+        // Review: only Layers and the preview docks (layers left and preview right when there is room); the painting docks are away.
+        preset(
+            "Review",
+            [
+                (2, true, true, None, false),
+                (3, false, true, None, false),
+                (0, false, false, None, false),
+                (1, false, false, None, false),
+                (4, false, false, None, false),
+            ],
+        ),
+        // Canvas only: every dock hidden; the Docks menu brings one back.
+        preset(
+            "Canvas only",
+            [
+                (0, false, false, None, false),
+                (1, false, false, None, false),
+                (2, false, false, None, false),
+                (3, false, false, None, false),
+                (4, false, false, None, false),
+            ],
+        ),
     ]
 }
 
@@ -148,6 +221,7 @@ impl Paint {
             left: k < COLUMN && lay.1[k],
             open: open[k],
             folded: crate::ui::dock::folded(ctx, FOLD_IDS[k]),
+            float: read_floats(ctx)[fkey(k, 0)],
         };
         Layout { places: lay.0.iter().copied().chain([PROPS]).map(place).collect() }
     }
@@ -155,6 +229,8 @@ impl Paint {
     pub(super) fn apply_layout(&mut self, ctx: &egui::Context, layout: &Layout) {
         let mut lay = read_lay(ctx);
         let mut open = self.open_flags();
+        // A template starts clean: tabs pulled out by hand go back to their docks.
+        let mut floats: Floats = [None; FLOAT_SLOTS];
         let order: Vec<usize> =
             layout.places.iter().filter_map(|p| PANELS.iter().position(|n| *n == p.panel)).filter(|k| *k < COLUMN).collect();
         let mut seen: Vec<usize> = Vec::new();
@@ -167,6 +243,9 @@ impl Paint {
         for (k, name) in PANELS.iter().enumerate() {
             if let Some(p) = layout.place(name) {
                 open[k] = p.open;
+                for t in 0..DOCK_TABS[k].len() {
+                    floats[fkey(k, t)] = p.float;
+                }
                 if k < COLUMN {
                     lay.1[k] = p.left;
                     crate::ui::dock::set_folded(ctx, FOLD_IDS[k], p.folded);
@@ -174,7 +253,10 @@ impl Paint {
             }
         }
         [self.colour_open, self.brushes_open, self.layers_open, self.preview_open, self.props_open] = open;
-        ctx.data_mut(|m| m.insert_persisted(lay_id(), lay));
+        ctx.data_mut(|m| {
+            m.insert_persisted(lay_id(), lay);
+            m.insert_persisted(float_id(), floats);
+        });
     }
 
     /// Where the docks go this frame: the shared plan for the room `width` leaves.
@@ -299,15 +381,16 @@ impl Paint {
         &mut self,
         ctx: &egui::Context,
         cx: &TabCtx,
-        (k, t): (usize, usize),
+        (k, ts): (usize, &[usize]),
         pos: [f32; 2],
         doc: &mut Option<Doc>,
     ) -> FloatOut {
         use crate::ui::dock::{Edge, movable};
-        let (id, tabs) = (FLOAT_IDS[k][t], &DOCK_TABS[k][t..=t]);
-        let name = tabs[0].name;
-        let active = 0;
-        let spec = crate::ui::dock::PanelSpec { id, tabs, active, menu: true, fold: false, control_rows: 0, footer: false };
+        let id = FLOAT_IDS[k][ts[0]];
+        let tab_list: Vec<crate::ui::dock::PanelTab> = ts.iter().map(|t| DOCK_TABS[k][*t]).collect();
+        let name = tab_list[0].name;
+        let active = crate::ui::dock::active(ctx, id, ts.len());
+        let spec = crate::ui::dock::PanelSpec { id, tabs: &tab_list, active, menu: true, fold: false, control_rows: 0, footer: false };
         let (mut dock_to, mut hide) = (None, false);
         let mut menu = |ui: &mut egui::Ui| {
             for (left, icon) in [(true, "left"), (false, "right")] {
@@ -327,8 +410,11 @@ impl Paint {
         let size = movable::float_size(crate::theme::size::DockSize { default: DOCK_W, min: DOCK_MIN_W, max: DOCK_MAX_W }, Edge::Right);
         let out = movable::float_area(ctx, id, egui::pos2(pos[0], pos[1]), size, |ui| {
             let parts = crate::ui::dock::Parts { menu: Some(&mut menu), ..Default::default() };
-            crate::ui::dock::show(ui, &spec, parts, |ui| self.dock_body(ui, cx, (k, t), doc))
+            crate::ui::dock::show(ui, &spec, parts, |ui| self.dock_body(ui, cx, (k, ts[active]), doc))
         });
+        if let Some(i) = out.picked {
+            crate::ui::dock::set_active(ctx, id, i);
+        }
         let mut res = FloatOut { dock_to, hide, ..Default::default() };
         if let Some(tab) = out.drag {
             let area = ctx.content_rect();

@@ -1546,6 +1546,23 @@ fn screenshot_every_module() {
         r.app.show_prefs = false;
     }
     // Paint's New canvas window on its own.
+    // Paint's built-in workspace templates, each on a canvas with the example picture (needs the dev feature).
+    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "paint_templates")) {
+        let paint = suite::module("paint").unwrap();
+        r.app.switch_to(Some(paint));
+        let i = r.idx("paint");
+        {
+            let g = r.app.gpu.clone();
+            let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
+            r.app.tabs[i].test_scenario(&mut cx);
+        }
+        for name in ["Painting", "Pixel art", "Focus", "Inking", "Review", "Canvas only"] {
+            // SAFETY: the test is single threaded while it sets the variable.
+            unsafe { std::env::set_var("KILN_PAINT_TEMPLATE", name) };
+            shoot_png(&mut r, &mut frame, w, h, &dir, &format!("paint_template_{}", name.to_lowercase().replace(' ', "_")));
+        }
+        unsafe { std::env::remove_var("KILN_PAINT_TEMPLATE") };
+    }
     if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "paint_new")) {
         use crate::modules::paint::tabs::paint::new_texture;
         let mut form = new_texture::Form::new("texture_1".into(), Default::default());

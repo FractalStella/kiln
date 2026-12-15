@@ -1,7 +1,7 @@
 use super::*;
 
 fn layout(panel: &str, left: bool) -> Layout {
-    Layout { places: vec![Place { panel: panel.to_string(), left, open: true, folded: false }] }
+    Layout { places: vec![Place { panel: panel.to_string(), left, open: true, folded: false, float: None }] }
 }
 
 fn presets() -> Vec<Workspace> {
