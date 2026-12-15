@@ -98,7 +98,7 @@ impl Paint {
         if self.is_soft(tool) {
             if tool == Tool::Brush {
                 let tip = format!("Brush: {}. Click for all its settings", self.opts.brush.name);
-                if crate::theme::icon_text_button(ui, "brush", "", false, &tip).clicked() {
+                if crate::theme::icon_text_button(ui, "brush", "Settings", false, &tip).clicked() {
                     self.show_dock_tab(ui.ctx(), super::docks::PROPS, 0);
                 }
             }

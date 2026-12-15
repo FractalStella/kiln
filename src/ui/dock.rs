@@ -337,7 +337,8 @@ pub fn tool_bar_drawn(
     switches: impl FnOnce(&mut egui::Ui),
 ) -> Option<Pending> {
     let mut out = None;
-    ui.horizontal(|ui| {
+    let row = vec2(ui.available_width(), size::TOOL_BUTTON);
+    ui.allocate_ui_with_layout(row, egui::Layout::left_to_right(egui::Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = size::GAP_M;
         let (r, _) = ui.allocate_exact_size(vec2(size::ICON, size::CONTROL), Sense::hover());
         icon(ui.painter(), r.center(), colour);
