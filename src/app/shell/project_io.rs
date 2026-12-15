@@ -2,7 +2,7 @@ use super::*;
 
 impl Shell {
     pub(super) fn example_ids(&self) -> Vec<&'static str> {
-        suite::MODULES.iter().filter(|m| !m.ext.is_empty()).map(|m| m.id).collect()
+        suite::MODULES.iter().filter(|m| !m.ext.is_empty() && suite::built(m.id)).map(|m| m.id).collect()
     }
 
     pub(super) fn open_example(&mut self) {

@@ -158,6 +158,7 @@ impl Paint {
         ui.set_max_width(230.0);
         crate::theme::section(ui, "Colour");
         self.colour_panel(ui);
+        self.colour_details(ui);
         ui.label(egui::RichText::new("The palette is in the Colour dock").small().color(crate::theme::TEXT_MUTED));
     }
     pub(super) fn new_dialog(&mut self, cx: &TabCtx) {
@@ -370,20 +371,6 @@ impl Paint {
             {
                 self.shortcuts.open = true;
                 ui.close();
-            }
-            let kiln = actions::key_set_active(false);
-            if menu_item_icon(ui, if kiln { "check" } else { "key" }, TEXT_SECONDARY, "Kiln keys")
-                .on_hover_text("Paint's own keys, the default. Replaces the keys you set before")
-                .clicked()
-            {
-                actions::apply_key_set(false);
-            }
-            let classic = actions::key_set_active(true);
-            if menu_item_icon(ui, if classic { "check" } else { "key" }, TEXT_SECONDARY, "Classic keys")
-                .on_hover_text("Common tools on the keys other painting programs use; replaces your own keys")
-                .clicked()
-            {
-                actions::apply_key_set(true);
             }
             ui.separator();
             if menu_item_icon(ui, "export", crate::theme::ACCENT, "Export…").clicked() {

@@ -99,6 +99,18 @@ pub fn host<R>(
     dock: size::DockSize,
     content: impl FnOnce(&mut egui::Ui) -> R,
 ) -> Option<R> {
+    host_many(ui, id, &[spec_id], home, dock, content)
+}
+
+/// `host` for a column of several `dock::show` panels: a drag on any of their tabs moves the whole column.
+pub fn host_many<R>(
+    ui: &mut egui::Ui,
+    id: &str,
+    spec_ids: &[&str],
+    home: Edge,
+    dock: size::DockSize,
+    content: impl FnOnce(&mut egui::Ui) -> R,
+) -> Option<R> {
     let ctx = ui.ctx().clone();
     let at = place(&ctx, id, home);
     let area = ctx.content_rect();
@@ -122,7 +134,10 @@ pub fn host<R>(
                 .inner
         }
     };
-    let tab = ctx.data(|d| d.get_temp::<Option<TabDrag>>(drag_key(spec_id))).flatten();
+    let tab = spec_ids
+        .iter()
+        .filter_map(|sid| ctx.data(|d| d.get_temp::<Option<TabDrag>>(drag_key(sid))).flatten())
+        .find(|t| t.dragged || t.stopped);
     if let Some(tab) = tab {
         let pointer = ctx.pointer_latest_pos();
         if tab.dragged {

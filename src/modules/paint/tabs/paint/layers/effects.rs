@@ -282,7 +282,7 @@ impl Stack {
     }
     /// The effects picture of every layer that has effects on (None for the rest and for folders), made again only
     /// where the layer or its settings changed since the last call.
-    pub(super) fn fx_images(&self, live: &PixBuf) -> Vec<Option<Arc<Vec<u8>>>> {
+    pub fn fx_images(&self, live: &PixBuf) -> Vec<Option<Arc<Vec<u8>>>> {
         let wanted = |l: &Layer| !l.folder && l.effects.any();
         if !self.list.iter().any(|l| wanted(l)) {
             if let Ok(mut c) = self.fx_cache.lock() {

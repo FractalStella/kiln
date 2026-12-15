@@ -33,6 +33,8 @@ const CH: usize = 250;
 const DRAW_TIME: f32 = 1.6;
 /// The smallest an app's preview gets; four apps share the column, so it is kept low.
 const PREVIEW_MIN_H: f32 = 90.0;
+/// The drawing pad's Undo stroke and Clear pad buttons, guessed until they have been measured once.
+const PAD_TOOLS_GUESS_W: f32 = 240.0;
 
 /// A setting row: its name (theme::LABEL_W), one badge per app that has it, the control, then Back to default.
 const BADGE: f32 = 16.0;
@@ -171,7 +173,10 @@ impl Brushes {
                 }
             }
             let any = !self.pad.strokes.is_empty();
-            if ui.available_size_before_wrap().x < self.pad.tools_w {
+            // Until the buttons have been measured once, guess their width: drawn past the edge on the first frame, they
+            // widened the scroll area for good.
+            let tools_w = if self.pad.tools_w > 0.0 { self.pad.tools_w } else { PAD_TOOLS_GUESS_W };
+            if ui.available_size_before_wrap().x < tools_w {
                 ui.end_row();
             }
             let undo = theme::enabled_group(ui, any, "Draw on the pad first", |ui| theme::btn(ui, "Undo stroke"));
