@@ -1,11 +1,13 @@
 use super::buf::{PixBuf, Rect};
 
+mod effects;
 mod fill_layer;
 mod folders;
 mod mask;
 mod picks;
 mod text_layer;
 mod undo;
+pub use effects::{Effects, MAX_OFFSET as FX_MAX_OFFSET, MAX_SIZE as FX_MAX_SIZE};
 pub use fill_layer::{Fill, Kind as FillKind, KINDS as FILL_KINDS};
 pub use folders::Place;
 pub use text_layer::{covers as text_covers, default_size as text_default_size, image as text_image, measure as text_measure};
@@ -78,6 +80,8 @@ pub struct Layer {
     pub mask: Option<PixBuf>,
     /// A deleted mask, kept so undo can bring it back.
     mask_away: Option<PixBuf>,
+    /// Outline, drop shadow and glow (QA-0204), drawn under the layer from its shape; they stay editable.
+    pub effects: Effects,
 }
 
 /// A new layer's colour: blue, the usual first layer colour of painting apps.
@@ -118,10 +122,11 @@ impl Layer {
             mask_on: true,
             mask: None,
             mask_away: None,
+            effects: Effects::default(),
         }
     }
     fn is_plain(&self) -> bool {
-        self.shown && self.opacity >= 0.999 && self.mode == 0 && !self.clipped && !self.tint_on && !self.folder && !self.masked
+        self.shown && self.opacity >= 0.999 && self.mode == 0 && !self.clipped && !self.tint_on && !self.folder && !self.masked && !self.effects.any()
     }
 }
 
@@ -145,6 +150,8 @@ pub struct Stack {
     mask_edit: bool,
     /// While painting on a mask, the canvas shows the mask in grey instead of the picture (Alt+click on its preview).
     pub mask_view: bool,
+    /// Each layer's effects picture, kept until its pixels or settings change (`effects::Stack::fx_images`).
+    fx_cache: std::sync::Mutex<Vec<effects::Made>>,
 }
 
 /// The layers a merge took out (their pieces wait in `removed`), tied to the undo step it made (`pos` in
@@ -154,6 +161,8 @@ struct Merge {
     uids: Vec<u32>,
     /// The layer whose mask the step baked in (the lowest layer of a merge, or Apply mask).
     low_mask: Option<u32>,
+    /// The layer whose effects the step baked in, with the effects it had.
+    low_fx: Option<(u32, Effects)>,
 }
 impl Default for Stack {
     fn default() -> Self {
@@ -170,6 +179,7 @@ impl Default for Stack {
             merges: vec![],
             mask_edit: false,
             mask_view: false,
+            fx_cache: Default::default(),
         }
     }
 }
@@ -316,23 +326,25 @@ impl Stack {
             }
             return;
         }
+        let fx = self.fx_images(live);
         for y in r.y..r.y + r.h {
             for x in r.x..r.x + r.w {
                 let i = (y as usize * w + x as usize) * 4;
-                out[i..i + 4].copy_from_slice(&self.seen_in(&tree, live, i));
+                out[i..i + 4].copy_from_slice(&self.seen_in(&tree, live, i, &fx));
             }
         }
     }
     /// The pixel at byte offset `i` as the shown layers of `nodes` make it. A folder's contents are mixed on their
     /// own first, then the result is mixed in like one layer, so its opacity and blend mode act on the whole folder.
-    fn seen_in(&self, nodes: &[folders::Node], live: &PixBuf, i: usize) -> [u8; 4] {
+    /// `fx` holds each layer's effects picture (`fx_images`), which goes under the layer.
+    fn seen_in(&self, nodes: &[folders::Node], live: &PixBuf, i: usize, fx: &[Option<std::sync::Arc<Vec<u8>>>]) -> [u8; 4] {
         let mut seen = [0u8; 4];
         let mut base_alpha = 0u8;
         for node in nodes {
             let k = node.index();
             let layer = &self.list[k];
             let mut top = match node {
-                folders::Node::Folder(_, inside) if layer.shown => self.seen_in(inside, live, i),
+                folders::Node::Folder(_, inside) if layer.shown => self.seen_in(inside, live, i, fx),
                 folders::Node::Folder(..) => [0; 4],
                 folders::Node::Layer(_) => {
                     let px = self.pixels(k, live);
@@ -342,6 +354,12 @@ impl Stack {
             if let Some(m) = self.mask_seen(k, live, i) {
                 top[3] = ((top[3] as u32 * m as u32) / 255) as u8;
             }
+            if layer.tint_on {
+                top = tinted(top, layer.tint);
+            }
+            if let Some(Some(f)) = fx.get(k) {
+                top = mix([f[i], f[i + 1], f[i + 2], f[i + 3]], top, 1.0, 0);
+            }
             if !layer.clipped {
                 base_alpha = if layer.shown { top[3] } else { 0 };
             }
@@ -350,9 +368,6 @@ impl Stack {
             }
             if layer.clipped {
                 top[3] = ((top[3] as u32 * base_alpha as u32) / 255) as u8;
-            }
-            if layer.tint_on {
-                top = tinted(top, layer.tint);
             }
             seen = mix(seen, top, layer.opacity, layer.mode);
         }
@@ -364,7 +379,7 @@ impl Stack {
         if x < 0 || y < 0 || x >= live.w || y >= live.h {
             return [0; 4];
         }
-        self.seen_in(&self.tree(), live, (y as usize * live.w as usize + x as usize) * 4)
+        self.seen_in(&self.tree(), live, (y as usize * live.w as usize + x as usize) * 4, &self.fx_images(live))
     }
     /// Feeds everything `save` would write into `h`, without encoding a picture: the layers' settings and each
     /// one's pixel version (QA-0122).
@@ -386,6 +401,7 @@ impl Stack {
                 .hash(h);
             (l.tint_on, l.tint, l.folder, l.parent, l.open, l.fill).hash(h);
             l.text.hash(h);
+            l.effects.hash(h);
             (l.masked, l.mask_on, self.mask_px(k, live).map(|b| b.version)).hash(h);
         }
         (self.mask_edit, self.mask_view).hash(h);
@@ -459,6 +475,7 @@ impl Stack {
             merges: vec![],
             mask_edit: false,
             mask_view: false,
+            fx_cache: Default::default(),
         };
         (stack, PixBuf::new(w, h, vec![0; (w * h * 4) as usize]))
     }
@@ -494,9 +511,11 @@ impl Stack {
         let (tint_on, tint) = (self.list[from].tint_on, self.list[from].tint);
         let fill = self.list[from].fill;
         let text = self.list[from].text.clone();
+        let effects = self.list[from].effects;
         self.add(live, Some(px), Some(name));
         let l = &mut self.list[self.active];
         l.fill = fill;
+        l.effects = effects;
         l.text = text;
         l.opacity = o;
         l.mode = m;
@@ -597,6 +616,10 @@ impl Stack {
             .map(|&k| {
                 let l = &self.list[k];
                 let clip = if l.clipped { self.clip_base(k, live) } else { None };
+                // A layer with effects comes in as it shows, its mask, colour and effects baked in.
+                if let Some(px) = self.with_fx(k, live) {
+                    return (px, (l.opacity, l.mode), l.shown, None, clip);
+                }
                 let mask = mask::times(clip, self.mask_values(k, live));
                 (self.pixels(k, live).px.clone(), (l.opacity, l.mode), l.shown, l.tint_on.then_some(l.tint), mask)
             })
@@ -607,6 +630,7 @@ impl Stack {
         self.list[low].text = None;
         let mut out = live.px.clone();
         let low_mask = self.bake_mask_into(low, &mut out);
+        let low_fx = self.bake_fx_into(low, &mut out, live.w, live.h);
         for (upper, om, shown, tint, mask) in tops {
             if shown {
                 Self::mix_in(&mut out, &upper, om, tint, mask.as_deref());
@@ -621,7 +645,7 @@ impl Stack {
         groups.reverse();
         let uids = groups.iter().map(|(_, l)| l[0].uid).collect();
         self.keep_removed(groups);
-        self.merges.push(Merge { pos: self.history.len() - 1, uids, low_mask });
+        self.merges.push(Merge { pos: self.history.len() - 1, uids, low_mask, low_fx });
         self.resync();
     }
     /// Merge visible (QA-0151): every shown layer, outside hidden folders, into the lowest shown one.
@@ -642,6 +666,11 @@ impl Stack {
         {
             l.masked = true;
             l.mask = l.mask_away.take();
+        }
+        if let Some((uid, fx)) = m.low_fx
+            && let Some(l) = self.list.iter_mut().find(|l| l.uid == uid)
+        {
+            l.effects = fx;
         }
         if m.uids.is_empty() {
             return;
@@ -668,6 +697,11 @@ impl Stack {
         {
             l.masked = false;
             l.mask_away = l.mask.take();
+        }
+        if let Some((uid, _)) = m.low_fx
+            && let Some(l) = self.list.iter_mut().find(|l| l.uid == uid)
+        {
+            (l.effects.outline.on, l.effects.shadow.on, l.effects.glow.on) = (false, false, false);
         }
         let mut groups = vec![];
         for k in (0..self.list.len()).rev() {
@@ -741,7 +775,7 @@ impl Stack {
         if self.simple() {
             return None;
         }
-        let meta = serde_json::json!({ "active": self.active, "layers": self.list.iter().map(|l| serde_json::json!({ "name": l.name, "shown": l.shown, "opacity": l.opacity, "mode": l.mode, "clipped": l.clipped, "keep_alpha": l.keep_alpha, "lock_pixels": l.lock_pixels, "lock_pos": l.lock_pos, "reference": l.reference, "tint_on": l.tint_on, "tint": l.tint, "folder": l.folder, "parent": self.index_of(l.parent), "open": l.open, "fill": l.fill.as_ref().map(Fill::json), "text": l.text.as_ref().map(TextLayer::json), "mask_on": l.mask_on })).collect::<Vec<_>>() });
+        let meta = serde_json::json!({ "active": self.active, "layers": self.list.iter().map(|l| serde_json::json!({ "name": l.name, "shown": l.shown, "opacity": l.opacity, "mode": l.mode, "clipped": l.clipped, "keep_alpha": l.keep_alpha, "lock_pixels": l.lock_pixels, "lock_pos": l.lock_pos, "reference": l.reference, "tint_on": l.tint_on, "tint": l.tint, "folder": l.folder, "parent": self.index_of(l.parent), "open": l.open, "fill": l.fill.as_ref().map(Fill::json), "text": l.text.as_ref().map(TextLayer::json), "fx": l.effects.any().then(|| l.effects.json()), "mask_on": l.mask_on })).collect::<Vec<_>>() });
         let mut meta = meta;
         let mut masks = vec![];
         for k in 0..self.list.len() {
@@ -778,6 +812,7 @@ impl Stack {
             merges: vec![],
             mask_edit: false,
             mask_view: false,
+            fx_cache: Default::default(),
         };
         for (k, (m, bytes)) in list.iter().zip(pictures).enumerate() {
             let (pw, ph, px) = crate::imgfmt::decode_rgba(bytes)?;
@@ -795,6 +830,7 @@ impl Stack {
             l.lock_pos = m["lock_pos"].as_bool().unwrap_or(false);
             l.fill = Fill::from_json(&m["fill"]);
             l.text = TextLayer::from_json(&m["text"]);
+            l.effects = Effects::from_json(&m["fx"]);
             l.reference = m["reference"].as_bool().unwrap_or(false);
             l.tint_on = m["tint_on"].as_bool().unwrap_or(false);
             if let Ok(t) = serde_json::from_value::<[u8; 3]>(m["tint"].clone()) {
