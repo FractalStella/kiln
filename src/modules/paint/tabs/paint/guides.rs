@@ -248,6 +248,7 @@ impl Paint {
             let snap_tip = "Selections, shapes, lines, gradients and text snap to guides, the layout grid and the canvas edges";
             check(ui, &mut self.opts.snap, "anchor", GROUP_5, &menu_label(&SNAP), snap_tip);
             check(ui, &mut self.opts.grid, "box", GROUP_7, &menu_label(&GRID), "A line round every pixel, from 2x zoom");
+            self.assist_menu(ui, d);
             ui.separator();
             ui.horizontal(|ui| {
                 ui.add(crate::theme::drag_value(&mut self.opts.grid_step).range(2..=1024).suffix(" px"))

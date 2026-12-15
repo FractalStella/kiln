@@ -155,7 +155,7 @@ impl Paint {
                 }
                 _ => true,
             };
-            if guide_ok && (self.sym_event(&e, d) || self.guide_event(&e, d)) {
+            if guide_ok && (self.sym_event(&e, d) || self.assist_event(&e, d) || self.guide_event(&e, d)) {
                 continue;
             }
             let inside = |p: Pos2| rect.contains(p) && own(p) && !self.over_header(p);
@@ -221,6 +221,7 @@ impl Paint {
                     self.end_draw(d);
                     self.tile_off = (0, 0);
                     self.fine = None;
+                    self.assist_track = None;
                     self.shift_held = false;
                     self.pressure = None;
                 }
@@ -237,6 +238,7 @@ impl Paint {
                     } else {
                         ((x, y), self.shifted_fine(pos))
                     };
+                    let ((x, y), fine) = if from.is_some() { self.assist_follow((x, y), fine) } else { ((x, y), fine) };
                     self.fine = Some(fine);
                     let shift = ctx.input(|i| i.modifiers.shift);
                     match &self.drag {
@@ -374,6 +376,7 @@ impl Paint {
             o + half + vec2(v.x * c - v.y * s, v.x * s + v.y * c)
         };
         self.sym_draw(&painter, d, &tp);
+        self.assist_draw(&painter, d, &tp);
         if !self.outline.is_empty() {
             let line: Vec<Pos2> = self.outline.iter().map(|p| tp(p.0, p.1)).collect();
             painter.add(egui::Shape::line(line.clone(), EStroke::new(2.0, crate::theme::BACKGROUND)));

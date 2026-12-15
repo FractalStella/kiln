@@ -1,3 +1,4 @@
+pub mod assist;
 mod draw;
 mod tool;
 mod zoom;
