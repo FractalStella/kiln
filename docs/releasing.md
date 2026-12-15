@@ -64,8 +64,8 @@ What it does (.github/workflows/stable.yml, on every push to `main`):
    Engines ship again when `godot/patches` changed since the last stable's tag (always when that tag is missing).
 2. **In parallel**: the same builds as a beta (.github/workflows/kiln_builds.yml, built with the stable version) and
    every test (engine_tests.yml).
-3. **Publish**, only when every test passed (the betas' "ship even when tests fail" is not decided for stable), in
-   environment `stable`, which waits for the owner's approval on the run page. Approve within 7 days: the builds are
+3. **Publish**, when the builds succeeded, even if tests fail (owner, 2026-12-15: like betas; the owner sees them
+   first), in environment `stable`, which waits for the owner's approval on the run page. Approve within 7 days: the builds are
    kept that long. First the tag `vX.Y.Z` here, then a kiln-releases release `vX.Y.Z` with the Linux and Windows
    programs, the Blender scripts, both engines when they changed, and SHA256SUMS.txt; every file's SHA256 is checked
    against GitHub's before it goes live as the latest release, which Kiln's updater reads. Then Ember: a stable post and
