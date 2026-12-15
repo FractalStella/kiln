@@ -1027,7 +1027,7 @@ impl FontTab {
         ui.horizontal(|ui| {
             theme::status_item(ui, "font", theme::TEXT_MUTED, &self.doc.name);
             let n = self.list.len();
-            theme::status_item(ui, "text", theme::TEXT_MUTED, &format!("{n} characters"));
+            theme::status_item(ui, "text", theme::TEXT_MUTED, &format!("{n} characters in the sets"));
             let fallback = match (self.doc.fallback, self.doc.fallback_all) {
                 (false, _) => "Fallback: off",
                 (true, false) => "Fallback: for undrawn only",
