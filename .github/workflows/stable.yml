@@ -7,7 +7,7 @@
 name: stable
 on:
   push:
-    branches: [main]
+    branches: [main, claude/project-thread-o3iz0f] # TEMPORARY: one dry run from the PR branch; removed before merge
   workflow_dispatch:
     inputs:
       dry_run:
@@ -41,14 +41,11 @@ jobs:
       - name: Version, notes and engine
         id: plan
         env:
-          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+          # Anything but a push to main, or a run on main with Dry run unticked, is a dry run.
+          DRY_RUN: ${{ github.ref != 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [ "$DRY_RUN" != true ] && [ "$GITHUB_REF" != refs/heads/main ]; then
-            echo "::error::A real stable release is made only from main (merge release into main), or tick Dry run."
-            exit 1
-          fi
           mkdir -p meta
           version=$(sed -nE 's/^## ([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$/\1/p' CHANGES.md | head -1)
           [ -n "$version" ] || { echo "::error::CHANGES.md has no '## X.Y.Z' section."; exit 1; }
