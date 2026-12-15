@@ -2,10 +2,12 @@ use super::buf::{PixBuf, Rect};
 
 mod fill_layer;
 mod folders;
+mod mask;
 mod picks;
 mod undo;
 pub use fill_layer::{Fill, Kind as FillKind, KINDS as FILL_KINDS};
 pub use folders::Place;
+pub use mask::{mask_value, values_to_mask};
 use undo::Step;
 pub use undo::{KEPT, StepRow};
 
@@ -63,6 +65,14 @@ pub struct Layer {
     /// A fill layer's settings (QA-0201): its pixels are made from them until it is rasterized.
     pub fill: Option<Fill>,
     pub buf: Option<PixBuf>,
+    /// A layer mask (QA-0194, as in Photoshop and Clip Studio): white shows the layer, black hides it, grey in
+    /// between. `masked` is the truth; the mask's pixels are in `mask`, or in the live buffer while it is painted on.
+    pub masked: bool,
+    /// Off: the mask is kept but hides nothing (Shift+click on its preview).
+    pub mask_on: bool,
+    pub mask: Option<PixBuf>,
+    /// A deleted mask, kept so undo can bring it back.
+    mask_away: Option<PixBuf>,
 }
 
 /// A new layer's colour: blue, the usual first layer colour of painting apps.
@@ -98,10 +108,14 @@ impl Layer {
             open: true,
             fill: None,
             buf: None,
+            masked: false,
+            mask_on: true,
+            mask: None,
+            mask_away: None,
         }
     }
     fn is_plain(&self) -> bool {
-        self.shown && self.opacity >= 0.999 && self.mode == 0 && !self.clipped && !self.tint_on && !self.folder
+        self.shown && self.opacity >= 0.999 && self.mode == 0 && !self.clipped && !self.tint_on && !self.folder && !self.masked
     }
 }
 
@@ -121,6 +135,10 @@ pub struct Stack {
     /// lowest one had, for "Bring back".
     pub removed: Vec<Vec<(usize, Vec<Layer>)>>,
     merges: Vec<Merge>,
+    /// The current layer's mask is in the live buffer, so every tool paints on the mask (its pixels wait in `buf`).
+    mask_edit: bool,
+    /// While painting on a mask, the canvas shows the mask in grey instead of the picture (Alt+click on its preview).
+    pub mask_view: bool,
 }
 
 /// The layers a merge took out (their pieces wait in `removed`), tied to the undo step it made (`pos` in
@@ -128,6 +146,8 @@ pub struct Stack {
 struct Merge {
     pos: usize,
     uids: Vec<u32>,
+    /// The layer whose mask the step baked in (the lowest layer of a merge, or Apply mask).
+    low_mask: Option<u32>,
 }
 impl Default for Stack {
     fn default() -> Self {
@@ -142,6 +162,8 @@ impl Default for Stack {
             limbo: vec![],
             removed: vec![],
             merges: vec![],
+            mask_edit: false,
+            mask_view: false,
         }
     }
 }
@@ -272,12 +294,22 @@ impl Stack {
         self.list.len() == 1 && self.list[0].is_plain()
     }
     pub fn pixels<'a>(&'a self, k: usize, live: &'a PixBuf) -> &'a PixBuf {
-        if k == self.active { live } else { self.list[k].buf.as_ref().unwrap_or(live) }
+        if k == self.active && !self.mask_edit { live } else { self.list[k].buf.as_ref().unwrap_or(live) }
     }
     pub fn compose_into(&self, live: &PixBuf, out: &mut [u8], area: Rect) {
         let r = area.clip(live.w, live.h);
         let w = live.w as usize;
         let tree = self.tree();
+        if self.mask_edit && self.mask_view {
+            for y in r.y..r.y + r.h {
+                for x in r.x..r.x + r.w {
+                    let i = (y as usize * w + x as usize) * 4;
+                    let v = mask_value(&live.px[i..i + 4]);
+                    out[i..i + 4].copy_from_slice(&[v, v, v, 255]);
+                }
+            }
+            return;
+        }
         for y in r.y..r.y + r.h {
             for x in r.x..r.x + r.w {
                 let i = (y as usize * w + x as usize) * 4;
@@ -301,6 +333,9 @@ impl Stack {
                     [px.px[i], px.px[i + 1], px.px[i + 2], px.px[i + 3]]
                 }
             };
+            if let Some(m) = self.mask_seen(k, live, i) {
+                top[3] = ((top[3] as u32 * m as u32) / 255) as u8;
+            }
             if !layer.clipped {
                 base_alpha = if layer.shown { top[3] } else { 0 };
             }
@@ -344,7 +379,9 @@ impl Stack {
             )
                 .hash(h);
             (l.tint_on, l.tint, l.folder, l.parent, l.open, l.fill).hash(h);
+            (l.masked, l.mask_on, self.mask_px(k, live).map(|b| b.version)).hash(h);
         }
+        (self.mask_edit, self.mask_view).hash(h);
     }
     pub fn flat(&self, live: &PixBuf) -> Vec<u8> {
         if self.simple() {
@@ -356,10 +393,8 @@ impl Stack {
     }
 
     pub fn same_size(&mut self, w: i32, h: i32) {
-        for l in &mut self.list {
-            if let Some(b) = &mut l.buf
-                && (b.w, b.h) != (w, h)
-            {
+        for b in self.stored_bufs() {
+            if (b.w, b.h) != (w, h) {
                 let mut px = vec![0u8; (w * h * 4) as usize];
                 for y in 0..h {
                     for x in 0..w {
@@ -386,6 +421,7 @@ impl Stack {
         Some((stack, live))
     }
     pub fn switch(&mut self, live: &mut PixBuf, to: usize) {
+        self.edit_mask(live, false);
         if to == self.active || to >= self.list.len() {
             return;
         }
@@ -414,6 +450,8 @@ impl Stack {
             limbo: vec![],
             removed: vec![],
             merges: vec![],
+            mask_edit: false,
+            mask_view: false,
         };
         (stack, PixBuf::new(w, h, vec![0; (w * h * 4) as usize]))
     }
@@ -441,7 +479,10 @@ impl Stack {
             self.duplicate_folder(live);
             return;
         }
+        self.edit_mask(live, false);
         let (px, name, from) = (live.px.clone(), format!("{} copy", self.list[self.active].name), self.active);
+        let mask = self.mask_copy(from, live);
+        let mask_on = self.list[from].mask_on;
         let (o, m, c) = (self.list[from].opacity, self.list[from].mode, self.list[from].clipped);
         let (tint_on, tint) = (self.list[from].tint_on, self.list[from].tint);
         let fill = self.list[from].fill;
@@ -453,6 +494,7 @@ impl Stack {
         l.clipped = c;
         l.tint_on = tint_on;
         l.tint = tint;
+        (l.masked, l.mask_on, l.mask) = (mask.is_some(), mask_on, mask);
     }
     /// Deletes the current layer, or the current folder with everything in it. Something always stays.
     pub fn remove(&mut self, live: &mut PixBuf) {
@@ -504,7 +546,10 @@ impl Stack {
         let base = (0..k).rev().find(|&j| self.list[j].parent == parent && !self.list[j].clipped);
         match base {
             Some(j) if self.list[j].folder => None,
-            Some(j) => Some(self.pixels(j, live).px.chunks_exact(4).map(|p| p[3]).collect()),
+            Some(j) => {
+                let alpha: Vec<u8> = self.pixels(j, live).px.chunks_exact(4).map(|p| p[3]).collect();
+                Some(mask::times(Some(alpha), self.mask_values(j, live)).unwrap_or_default())
+            }
             None => Some(vec![0; live.px.len() / 4]),
         }
     }
@@ -542,7 +587,8 @@ impl Stack {
             .iter()
             .map(|&k| {
                 let l = &self.list[k];
-                let mask = if l.clipped { self.clip_base(k, live) } else { None };
+                let clip = if l.clipped { self.clip_base(k, live) } else { None };
+                let mask = mask::times(clip, self.mask_values(k, live));
                 (self.pixels(k, live).px.clone(), (l.opacity, l.mode), l.shown, l.tint_on.then_some(l.tint), mask)
             })
             .collect();
@@ -550,6 +596,7 @@ impl Stack {
         // The lowest layer takes the picture's pixels, so its settings no longer describe them.
         self.list[low].fill = None;
         let mut out = live.px.clone();
+        let low_mask = self.bake_mask_into(low, &mut out);
         for (upper, om, shown, tint, mask) in tops {
             if shown {
                 Self::mix_in(&mut out, &upper, om, tint, mask.as_deref());
@@ -564,7 +611,7 @@ impl Stack {
         groups.reverse();
         let uids = groups.iter().map(|(_, l)| l[0].uid).collect();
         self.keep_removed(groups);
-        self.merges.push(Merge { pos: self.history.len() - 1, uids });
+        self.merges.push(Merge { pos: self.history.len() - 1, uids, low_mask });
         self.resync();
     }
     /// Merge visible (QA-0151): every shown layer, outside hidden folders, into the lowest shown one.
@@ -574,11 +621,21 @@ impl Stack {
         self.merge_many(live, &shown);
     }
     pub fn wrote(&mut self) {
-        self.push(Step::Paint(self.list[self.active].uid));
+        let uid = self.list[self.active].uid;
+        self.push(if self.mask_edit { Step::Mask(uid) } else { Step::Paint(uid) });
     }
     /// Undo of a merge: its layers come back from "Bring back" (unless that already took them).
     fn unmerge(&mut self, pos: usize) {
         let Some(m) = self.merges.iter().find(|m| m.pos == pos) else { return };
+        if let Some(uid) = m.low_mask
+            && let Some(l) = self.list.iter_mut().find(|l| l.uid == uid)
+        {
+            l.masked = true;
+            l.mask = l.mask_away.take();
+        }
+        if m.uids.is_empty() {
+            return;
+        }
         let Some(e) = self.removed.iter().position(|e| e.iter().all(|(_, g)| g.iter().all(|l| m.uids.contains(&l.uid)))) else { return };
         for (at, layers) in self.removed.remove(e) {
             let at = at.min(self.list.len());
@@ -596,6 +653,12 @@ impl Stack {
     /// Redo of a merge: the layers go out again.
     fn remerge(&mut self, pos: usize) {
         let Some(m) = self.merges.iter().find(|m| m.pos == pos) else { return };
+        if let Some(uid) = m.low_mask
+            && let Some(l) = self.list.iter_mut().find(|l| l.uid == uid)
+        {
+            l.masked = false;
+            l.mask_away = l.mask.take();
+        }
         let mut groups = vec![];
         for k in (0..self.list.len()).rev() {
             if m.uids.contains(&self.list[k].uid) {
@@ -615,7 +678,7 @@ impl Stack {
             let Some((step, at)) = (if back { self.history.pop() } else { self.undone.pop() }) else {
                 return if back { live.undo() } else { live.redo() };
             };
-            let uid = match &step {
+            let (uid, on_mask) = match &step {
                 Step::Layers(c) => {
                     self.step_layers(live, c, back);
                     if back {
@@ -625,18 +688,23 @@ impl Stack {
                     }
                     return true;
                 }
-                Step::Paint(uid) => *uid,
+                Step::Paint(uid) => (*uid, false),
+                Step::Mask(uid) => (*uid, true),
             };
             let Some(here) = self.list.iter().position(|l| l.uid == uid) else { continue };
             self.switch(live, here);
+            if on_mask && !self.edit_mask(live, true) {
+                continue;
+            }
+            let redone = if on_mask { Step::Mask(uid) } else { Step::Paint(uid) };
             let done = if back { live.undo() } else { live.redo() };
             if done {
                 if back {
-                    self.undone.push((Step::Paint(uid), at));
+                    self.undone.push((redone, at));
                     self.unmerge(self.history.len());
                 } else {
                     self.remerge(self.history.len());
-                    self.history.push((Step::Paint(uid), at));
+                    self.history.push((redone, at));
                 }
                 self.resync();
                 live.dirty = Some(live.full());
@@ -663,18 +731,28 @@ impl Stack {
         if self.simple() {
             return None;
         }
-        let meta = serde_json::json!({ "active": self.active, "layers": self.list.iter().map(|l| serde_json::json!({ "name": l.name, "shown": l.shown, "opacity": l.opacity, "mode": l.mode, "clipped": l.clipped, "keep_alpha": l.keep_alpha, "lock_pixels": l.lock_pixels, "lock_pos": l.lock_pos, "reference": l.reference, "tint_on": l.tint_on, "tint": l.tint, "folder": l.folder, "parent": self.index_of(l.parent), "open": l.open, "fill": l.fill.as_ref().map(Fill::json) })).collect::<Vec<_>>() });
+        let meta = serde_json::json!({ "active": self.active, "layers": self.list.iter().map(|l| serde_json::json!({ "name": l.name, "shown": l.shown, "opacity": l.opacity, "mode": l.mode, "clipped": l.clipped, "keep_alpha": l.keep_alpha, "lock_pixels": l.lock_pixels, "lock_pos": l.lock_pos, "reference": l.reference, "tint_on": l.tint_on, "tint": l.tint, "folder": l.folder, "parent": self.index_of(l.parent), "open": l.open, "fill": l.fill.as_ref().map(Fill::json), "mask_on": l.mask_on })).collect::<Vec<_>>() });
+        let mut meta = meta;
+        let mut masks = vec![];
+        for k in 0..self.list.len() {
+            if let Some(b) = self.mask_px(k, live) {
+                meta["layers"][k]["mask"] = serde_json::json!(self.list.len() + masks.len());
+                masks.push(crate::imgfmt::png(b.w as u32, b.h as u32, &b.px, image::ExtendedColorType::Rgba8).unwrap_or_default());
+            }
+        }
         let pictures = (0..self.list.len())
             .map(|k| {
                 let b = self.pixels(k, live);
                 crate::imgfmt::png(b.w as u32, b.h as u32, &b.px, image::ExtendedColorType::Rgba8).unwrap_or_default()
             })
+            .chain(masks)
             .collect();
         Some((meta, pictures))
     }
     pub fn load(meta: &serde_json::Value, pictures: &[Vec<u8>], flat: &[u8], w: i32, h: i32) -> Option<(Stack, PixBuf)> {
         let list = meta["layers"].as_array()?;
-        if list.is_empty() || list.len() != pictures.len() {
+        // Mask pictures follow the layers' own (QA-0194), so there may be more pictures than layers.
+        if list.is_empty() || pictures.len() < list.len() {
             return None;
         }
         let mut stack = Stack {
@@ -688,6 +766,8 @@ impl Stack {
             limbo: vec![],
             removed: vec![],
             merges: vec![],
+            mask_edit: false,
+            mask_view: false,
         };
         for (k, (m, bytes)) in list.iter().zip(pictures).enumerate() {
             let (pw, ph, px) = crate::imgfmt::decode_rgba(bytes)?;
@@ -714,6 +794,15 @@ impl Stack {
             // Saved as the folder's index; uids here are index + 1.
             l.parent = m["parent"].as_u64().map_or(0, |p| p as u32 + 1);
             l.buf = Some(PixBuf::new(w, h, px));
+            l.mask_on = m["mask_on"].as_bool().unwrap_or(true);
+            if let Some(at) = m["mask"].as_u64() {
+                let (mw, mh, mpx) = crate::imgfmt::decode_rgba(pictures.get(at as usize)?)?;
+                if (mw as i32, mh as i32) != (w, h) {
+                    return None;
+                }
+                l.masked = true;
+                l.mask = Some(PixBuf::new(w, h, mpx));
+            }
             stack.list.push(l);
             let _ = k;
         }

@@ -194,6 +194,8 @@ impl Stack {
             (copy.lock_pixels, copy.lock_pos) = (l.lock_pixels, l.lock_pos);
             copy.fill = l.fill;
             (copy.tint_on, copy.tint, copy.folder, copy.open, copy.parent) = (l.tint_on, l.tint, l.folder, l.open, l.parent);
+            copy.mask = self.mask_copy(k, live);
+            (copy.masked, copy.mask_on) = (copy.mask.is_some(), l.mask_on);
             copies.push(copy);
         }
         for c in &mut copies {
@@ -290,6 +292,8 @@ impl Stack {
         (layer.shown, layer.opacity, layer.mode, layer.clipped) = (l.shown, l.opacity, l.mode, l.clipped);
         (layer.tint_on, layer.tint, layer.parent) = (l.tint_on, l.tint, l.parent);
         layer.fill = l.fill;
+        layer.mask = self.mask_copy(f, live);
+        (layer.masked, layer.mask_on) = (layer.mask.is_some(), l.mask_on);
         self.list.insert(f + 1, layer);
         self.switch(live, f + 1);
         let gone: Vec<Layer> = self.list.drain(run.clone()).collect();

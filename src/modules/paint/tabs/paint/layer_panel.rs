@@ -57,7 +57,20 @@ enum Menu {
     MergeVisible,
     Delete,
     Convert,
+    MaskReveal,
+    MaskHide,
+    MaskSelection,
+    MaskEdit,
+    MaskToggle,
+    MaskApply,
+    MaskDelete,
+    MaskSelect,
 }
+
+/// The mask colour: every mask entry and its preview's edit ring share it (QA-0194).
+const MASK_TINT: egui::Color32 = crate::theme::GROUP_7;
+/// Mask previews share the layer preview cache under this bit, beside their layer's uid.
+const MASK_THUMB: u32 = 1 << 31;
 
 /// A menu label for one layer or folder, or for `n` picked layers ("Delete layer", "Delete 3 layers").
 pub(super) fn for_picks(verb: &str, n: usize, what: &str) -> String {
@@ -86,6 +99,9 @@ struct RowFacts {
     removable: bool,
     layers: usize,
     picks: usize,
+    masked: bool,
+    mask_on: bool,
+    on_mask: bool,
 }
 
 /// The right-click menu of a layer row: new layers, group, duplicate, rename, clip, lock, select pixels, merges and
@@ -120,6 +136,20 @@ fn row_menu(resp: &egui::Response, f: &RowFacts, out: &mut Option<Menu>) {
         item(ui, !f.folder, "A folder has no pixels of its own", "select", GROUP_6, "Select pixels", Menu::SelectPixels);
         if f.folder {
             item(ui, true, "", "layers", INFO, "Convert to layer", Menu::Convert);
+        }
+        ui.separator();
+        // Layer mask (QA-0194), the entries Photoshop's Layer > Layer Mask menu has.
+        if f.masked {
+            let (edit, edit_icon) = if f.on_mask { ("Paint on the pixels", "brush") } else { ("Paint on the mask", "mask") };
+            item(ui, true, "", edit_icon, MASK_TINT, edit, Menu::MaskEdit);
+            item(ui, true, "", "eye", MASK_TINT, if f.mask_on { "Turn the mask off" } else { "Turn the mask on" }, Menu::MaskToggle);
+            item(ui, true, "", "select", MASK_TINT, "Select from the mask", Menu::MaskSelect);
+            item(ui, true, "", "check", MASK_TINT, "Apply mask", Menu::MaskApply);
+            item(ui, true, "", "delete", DANGER, "Delete mask", Menu::MaskDelete);
+        } else {
+            item(ui, true, "", "mask", MASK_TINT, "Add mask: show all", Menu::MaskReveal);
+            item(ui, true, "", "mask", MASK_TINT, "Add mask: hide all", Menu::MaskHide);
+            item(ui, true, "", "select", MASK_TINT, "Add mask from the selection", Menu::MaskSelection);
         }
         ui.separator();
         item(ui, f.down, "Nothing below in this folder to merge into", "merge", INFO, "Merge down", Menu::MergeDown);
@@ -178,6 +208,7 @@ impl Paint {
         let mut switch = None;
         let mut menu: Option<(Menu, usize)> = None;
         let mut solo: Option<usize> = None;
+        let mut mask_view: Option<usize> = None;
         let d_len = d.stack.list.len();
         if self.layer_marks_doc != self.cur {
             self.layer_marks.clear();
@@ -232,12 +263,14 @@ impl Paint {
                     continue;
                 }
                 let indent = d.stack.depth(k) as f32 * FOLDER_INDENT;
+                let on_mask = k == active && d.stack.editing_mask();
                 let (uid, version) = {
                     let l = &d.stack.list[k];
-                    let pixels = if k == active { Some(&d.buf) } else { l.buf.as_ref() };
+                    let pixels = if k == active && !on_mask { Some(&d.buf) } else { l.buf.as_ref() };
                     (l.uid, pixels.map_or(0, |b| b.version))
                 };
                 let preview = if d.stack.list[k].folder { None } else { self.layer_preview(&ctx, d, k, uid, version) };
+                let mask_preview = self.mask_preview(&ctx, d, k, uid);
                 let picks = targets(&marks, uid).len();
                 let facts = RowFacts {
                     folder: d.stack.list[k].folder,
@@ -248,9 +281,13 @@ impl Paint {
                     removable: d.stack.block(k).len() < d_len,
                     layers: d_len,
                     picks,
+                    masked: d.stack.list[k].masked,
+                    mask_on: d.stack.list[k].mask_on,
+                    on_mask,
                 };
                 let marked = self.layer_marks.contains(&uid);
                 let mut row_pick = None;
+                let mut mask_click: Option<Menu> = None;
                 let l = &mut d.stack.list[k];
                 ui.push_id(l.uid, |ui| {
                     let slot = crate::theme::selected_row_slot(ui);
@@ -328,6 +365,41 @@ impl Paint {
                             let ring = if k == active { crate::theme::TEXT_SECONDARY } else { crate::theme::SEPARATOR };
                             ui.painter().rect_stroke(rect, 2.0, egui::Stroke::new(1.0, ring), egui::StrokeKind::Inside);
                         }
+                        // The mask's preview (QA-0194): click paints on it, Shift+click turns it off or on, Alt+click
+                        // shows it alone on the canvas, Ctrl+click selects from it (Photoshop's clicks).
+                        if let Some(t) = &mask_preview {
+                            let (mrect, mresp) = ui.allocate_exact_size(egui::vec2(PREVIEW, PREVIEW), egui::Sense::click());
+                            let p = ui.painter();
+                            p.rect_filled(mrect, 2.0, crate::theme::CONTROL);
+                            let fit = t.size_vec2() * (PREVIEW / t.size_vec2().max_elem().max(1.0));
+                            let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+                            p.image(t.id(), egui::Rect::from_center_size(mrect.center(), fit), uv, crate::theme::NO_TINT);
+                            if !l.mask_on {
+                                let cross = egui::Stroke::new(2.0, crate::theme::DANGER);
+                                p.line_segment([mrect.left_top(), mrect.right_bottom()], cross);
+                                p.line_segment([mrect.right_top(), mrect.left_bottom()], cross);
+                            }
+                            let (ring, width) = if on_mask { (MASK_TINT, 2.0) } else { (crate::theme::SEPARATOR, 1.0) };
+                            p.rect_stroke(mrect, 2.0, egui::Stroke::new(width, ring), egui::StrokeKind::Inside);
+                            if on_mask {
+                                let plain = egui::Stroke::new(1.0, crate::theme::SEPARATOR);
+                                ui.painter().rect_stroke(rect, 2.0, plain, egui::StrokeKind::Inside);
+                            }
+                            if mresp.clicked() {
+                                let m = ui.input(|i| i.modifiers);
+                                mask_click = Some(if m.shift {
+                                    Menu::MaskToggle
+                                } else if m.command {
+                                    Menu::MaskSelect
+                                } else if m.alt {
+                                    Menu::MaskHide
+                                } else {
+                                    Menu::MaskEdit
+                                });
+                            }
+                            let tip = if on_mask { "Painting on this mask" } else { "Layer mask: click to paint on it" };
+                            mresp.on_hover_text(tip);
+                        }
                         let renaming = k == active && ui.data(|d| d.get_temp::<bool>(edit_id)).unwrap_or(false);
                         // The marks a layer carries, at the row's right end: clipped, locks, reference.
                         let badges: Vec<(&str, &str)> = [
@@ -390,7 +462,18 @@ impl Paint {
                         self.layer_marks.clear();
                         if k != active {
                             switch = Some(k);
+                        } else if thumb_clicked && on_mask {
+                            // A click on the layer's own preview goes back to painting its pixels.
+                            row_pick = Some(Menu::MaskEdit);
                         }
+                    }
+                }
+                if let Some(m) = mask_click {
+                    // Alt+click comes as MaskHide: show the mask alone. A plain click on the mask painted on stays.
+                    if m == Menu::MaskHide {
+                        mask_view = Some(k);
+                    } else if !(m == Menu::MaskEdit && on_mask) {
+                        row_pick = Some(m);
                     }
                 }
                 if let Some(m) = row_pick {
@@ -453,6 +536,15 @@ impl Paint {
         self.layer_footer(ui, d, &mut act);
         let before = d.stack.list.len();
         self.layer_marks.retain(|uid| d.stack.list.iter().any(|l| l.uid == *uid));
+        if let Some(k) = mask_view.filter(|k| *k < d.stack.list.len()) {
+            // Alt+click on a mask's preview: paint on it with the canvas showing only the mask, or back to the picture.
+            let showing = d.stack.mask_view && k == d.stack.active && d.stack.editing_mask();
+            d.stack.switch(&mut d.buf, k);
+            if !showing && d.stack.edit_mask(&mut d.buf, true) {
+                d.stack.mask_view = true;
+            }
+            changed = true;
+        }
         if let Some((what, k)) = menu
             && k < d.stack.list.len()
         {
@@ -468,6 +560,9 @@ impl Paint {
             self.sel = None;
             d.stack.switch(&mut d.buf, k);
             changed = true;
+        }
+        if act.is_some_and(|a| a < 8) || moved.is_some() {
+            d.stack.edit_mask(&mut d.buf, false);
         }
         if let Some((from, to, place)) = moved {
             d.stack.move_block(&mut d.buf, from, to, place);
@@ -487,6 +582,11 @@ impl Paint {
             Some(5) => d.stack.shift(&mut d.buf, false),
             Some(6) => d.stack.restore(&mut d.buf),
             Some(7) => d.stack.add_folder(&mut d.buf),
+            Some(8) => self.add_mask_from_selection(d),
+            Some(9) => {
+                let n = d.buf.px.len() / 4;
+                d.stack.add_mask(&mut d.buf, Some(vec![0; n]));
+            }
             _ => {}
         }
         if changed || act.is_some() || d.stack.list.len() != before {
@@ -582,6 +682,12 @@ impl Paint {
                         *act = Some(code);
                     }
                 }
+                // Add mask (QA-0194): from the selection when there is one, Alt+click hides all (Photoshop).
+                let masked = d.stack.list[d.stack.active].masked;
+                let mask_tip = if masked { "Add mask: this layer has one" } else { "Add a layer mask (Alt+click: hide all)" };
+                if crate::theme::icon_btn_tinted(ui, !masked, "mask", MASK_TINT, mask_tip).clicked() {
+                    *act = Some(if ui.input(|i| i.modifiers.alt) { 9 } else { 8 });
+                }
                 if !d.stack.removed.is_empty()
                     && crate::theme::icon_btn_tinted(ui, true, "undo", crate::theme::GROUP_6, "Bring back the last removed layers")
                         .clicked()
@@ -644,7 +750,41 @@ impl Paint {
                     }
                 }
             }
-            Menu::Group => d.stack.group(&mut d.buf, &picked),
+            Menu::MaskReveal | Menu::MaskHide | Menu::MaskSelection | Menu::MaskEdit | Menu::MaskApply | Menu::MaskDelete => {
+                if what == Menu::MaskSelection {
+                    d.stack.switch(&mut d.buf, k);
+                    self.add_mask_from_selection(d);
+                } else {
+                    let on_mask = k == d.stack.active && d.stack.editing_mask();
+                    d.stack.switch(&mut d.buf, k);
+                    match what {
+                        Menu::MaskReveal => d.stack.add_mask(&mut d.buf, None),
+                        Menu::MaskHide => {
+                            let n = d.buf.px.len() / 4;
+                            d.stack.add_mask(&mut d.buf, Some(vec![0; n]));
+                        }
+                        Menu::MaskEdit => {
+                            if !on_mask {
+                                d.stack.edit_mask(&mut d.buf, true);
+                            }
+                        }
+                        Menu::MaskApply => d.stack.apply_mask(&mut d.buf),
+                        _ => d.stack.delete_mask(&mut d.buf),
+                    }
+                }
+            }
+            Menu::MaskToggle => d.stack.list[k].mask_on = !d.stack.list[k].mask_on,
+            Menu::MaskSelect => {
+                if let Some(m) = d.stack.mask_px(k, &d.buf) {
+                    let values = m.px.chunks_exact(4).map(layers::mask_value).collect();
+                    self.reshape(lasso::Shape::from_values(values, m.w, m.h));
+                }
+                clear = false;
+            }
+            Menu::Group => {
+                d.stack.edit_mask(&mut d.buf, false);
+                d.stack.group(&mut d.buf, &picked)
+            }
             Menu::Clip => d.stack.list[k].clipped = !d.stack.list[k].clipped,
             Menu::Lock => d.stack.list[k].lock_pixels = !d.stack.list[k].lock_pixels,
             Menu::SelectPixels => {
@@ -658,7 +798,10 @@ impl Paint {
                 d.stack.merge_many(&mut d.buf, &at);
             }
             Menu::MergeVisible => d.stack.merge_visible(&mut d.buf),
-            Menu::Delete => d.stack.remove_many(&mut d.buf, &picked),
+            Menu::Delete => {
+                d.stack.edit_mask(&mut d.buf, false);
+                d.stack.remove_many(&mut d.buf, &picked)
+            }
         }
         if clear {
             self.layer_marks.clear();
@@ -711,6 +854,36 @@ impl Paint {
         }
     }
 
+    /// A mask for the current layer from the selection (Photoshop's Add mask with a selection), which then goes;
+    /// with no selection the mask shows everything.
+    fn add_mask_from_selection(&mut self, d: &mut Doc) {
+        let (w, h) = (d.buf.w, d.buf.h);
+        let shape = self.active_shape().or_else(|| self.sel.and_then(lasso::Shape::from_rect));
+        let values = shape.map(|s| s.values(w, h));
+        if values.is_some() {
+            self.deselect();
+        }
+        d.stack.add_mask(&mut d.buf, values);
+    }
+
+    /// The mask's preview, remade when the mask changes; None for a layer with no mask.
+    fn mask_preview(&mut self, ctx: &egui::Context, d: &Doc, k: usize, uid: u32) -> Option<egui::TextureHandle> {
+        let mask = d.stack.mask_px(k, &d.buf)?;
+        let key = uid | MASK_THUMB;
+        if let Some((v, t)) = self.layer_thumbs.get(&key)
+            && *v == mask.version
+        {
+            return Some(t.clone());
+        }
+        let values: Vec<u8> = mask.px.chunks_exact(4).map(layers::mask_value).collect();
+        let grey = layers::values_to_mask(&values);
+        let (tw, th, px) = ops::thumb(mask.w as usize, mask.h as usize, &grey, PREVIEW as usize * 2);
+        let img = egui::ColorImage::from_rgba_unmultiplied([tw, th], &px);
+        let t = ctx.load_texture(format!("paint_mask_{uid}"), img, egui::TextureOptions::LINEAR);
+        self.layer_thumbs.insert(key, (mask.version, t.clone()));
+        Some(t)
+    }
+
     /// The layer's preview, remade when its pixels change (the version counts every stroke).
     fn layer_preview(&mut self, ctx: &egui::Context, d: &Doc, k: usize, uid: u32, version: u64) -> Option<egui::TextureHandle> {
         if let Some((v, t)) = self.layer_thumbs.get(&uid)
@@ -718,7 +891,7 @@ impl Paint {
         {
             return Some(t.clone());
         }
-        let pixels = if k == d.stack.active { Some(&d.buf) } else { d.stack.list[k].buf.as_ref() }?;
+        let pixels = if k == d.stack.active && !d.stack.editing_mask() { Some(&d.buf) } else { d.stack.list[k].buf.as_ref() }?;
         let (tw, th, px) = ops::thumb(pixels.w as usize, pixels.h as usize, &pixels.px, PREVIEW as usize * 2);
         let img = egui::ColorImage::from_rgba_unmultiplied([tw, th], &px);
         let t = ctx.load_texture(format!("paint_layer_{uid}"), img, egui::TextureOptions::LINEAR);

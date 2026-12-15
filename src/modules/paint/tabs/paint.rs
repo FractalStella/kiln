@@ -1077,7 +1077,7 @@ impl Paint {
             return;
         }
         let locked = &doc.stack.list[doc.stack.active];
-        if locked.refuses_paint() && !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
+        if doc.stack.refuses_paint() && !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
             self.status = "This layer can't take paint: unlock its pixels, or rasterize its fill, in the Layers panel".into();
             return;
         }
@@ -1114,7 +1114,9 @@ impl Paint {
         }
         doc.buf.guard = self.guard_for_tool();
         doc.buf.lock_alpha =
-            doc.stack.list[doc.stack.active].keep_alpha && !matches!(tool, Tool::Select | Tool::Lasso | Tool::Wand | Tool::Move);
+            doc.stack.list[doc.stack.active].keep_alpha
+                && !doc.stack.editing_mask()
+                && !matches!(tool, Tool::Select | Tool::Lasso | Tool::Wand | Tool::Move);
         doc.buf.begin();
         if a[3] != 0 {
             self.push_recent(if button == 2 { self.c2 } else { self.c1 });
@@ -1228,7 +1230,7 @@ impl Paint {
         o: [u8; 4],
     ) -> Vec<(symmetry::Aff, (f32, f32), soft::Stroke)> {
         let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
-        let keep = doc.stack.list[doc.stack.active].keep_alpha;
+        let keep = doc.stack.list[doc.stack.active].keep_alpha && !doc.stack.editing_mask();
         let group = soft::Group::new();
         let lean = self.canvas_lean();
         let sel = self.sel;
@@ -1653,7 +1655,7 @@ impl Paint {
     /// True (and says why in the status bar) when the current layer can't take paint because it is a folder or in a
     /// hidden folder (QA-0149): its pixels would never show.
     fn refuse_locked(&mut self, doc: &Doc) -> bool {
-        if doc.stack.list[doc.stack.active].refuses_paint() {
+        if doc.stack.refuses_paint() {
             self.status = "This layer can't take paint: unlock its pixels, or rasterize its fill, in the Layers panel".into();
             return true;
         }
@@ -1661,7 +1663,8 @@ impl Paint {
     }
     fn refuse_folder(&mut self, doc: &Doc) -> bool {
         let k = doc.stack.active;
-        if doc.stack.list[k].folder {
+        // A folder's mask can be painted on (QA-0194); its own pixels can't.
+        if doc.stack.list[k].folder && !doc.stack.editing_mask() {
             self.status = "This is a folder: pick a layer in it to paint on".into();
             return true;
         }

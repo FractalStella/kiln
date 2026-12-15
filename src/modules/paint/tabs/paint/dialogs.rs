@@ -102,11 +102,9 @@ impl Paint {
                                     ResizeMode::Scale => ops::resize_nearest(src, w, h),
                                     ResizeMode::Crop => ops::crop_pad(src, w, h, anchor.0, anchor.1),
                                 };
-                                for l in &mut d.stack.list {
-                                    if let Some(b) = &mut l.buf {
-                                        let out = resize(&b.crop(b.full()));
-                                        b.replace_all(out.w, out.h, out.d);
-                                    }
+                                for b in d.stack.stored_bufs() {
+                                    let out = resize(&b.crop(b.full()));
+                                    b.replace_all(out.w, out.h, out.d);
                                 }
                                 let out = resize(&d.buf.crop(d.buf.full()));
                                 d.buf.replace_all(out.w, out.h, out.d);

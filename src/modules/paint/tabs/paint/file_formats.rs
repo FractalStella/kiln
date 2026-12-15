@@ -153,10 +153,13 @@ pub fn psd_nodes(stack: &Stack, live: &PixBuf) -> Vec<Node> {
                 continue;
             };
             let mut rgba = Vec::with_capacity((r.w * r.h * 4) as usize);
+            // A layer mask is baked into the layer's alpha (QA-0194; PSD mask records are not written yet).
+            let mask = stack.mask_values(k, live);
             for y in r.y..r.y + r.h {
                 let row = ((y * b.w + r.x) * 4) as usize;
-                for px in b.px[row..row + (r.w * 4) as usize].chunks_exact(4) {
-                    let px = [px[0], px[1], px[2], px[3]];
+                for (n, px) in b.px[row..row + (r.w * 4) as usize].chunks_exact(4).enumerate() {
+                    let keep = mask.as_ref().map_or(255, |m| m[row / 4 + n] as u32);
+                    let px = [px[0], px[1], px[2], (px[3] as u32 * keep / 255) as u8];
                     rgba.extend_from_slice(&if l.tint_on { layers::tinted(px, l.tint) } else { px });
                 }
             }

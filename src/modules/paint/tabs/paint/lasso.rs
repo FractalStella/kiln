@@ -202,6 +202,21 @@ impl Shape {
     pub fn from_alpha(px: &[u8], width: i32, height: i32) -> Option<Shape> {
         Shape::trimmed(Rect::new(0, 0, width, height), px.chunks_exact(4).map(|p| p[3]).collect())
     }
+    /// A selection from one coverage value per canvas pixel (a layer mask, QA-0194).
+    pub fn from_values(values: Vec<u8>, width: i32, height: i32) -> Option<Shape> {
+        Shape::trimmed(Rect::new(0, 0, width, height), values)
+    }
+    /// How much each canvas pixel is selected, one value per pixel.
+    pub fn values(&self, width: i32, height: i32) -> Vec<u8> {
+        let mut out = vec![0u8; (width.max(0) * height.max(0)) as usize];
+        let r = self.area.clip(width, height);
+        for y in r.y..r.y + r.h {
+            for x in r.x..r.x + r.w {
+                out[(y * width + x) as usize] = self.cover(x, y);
+            }
+        }
+        out
+    }
 
     /// The pixels close to `colour` (each channel within `fuzz`) that are not transparent: Colour range.
     pub fn from_colour(px: &[u8], width: i32, height: i32, colour: [u8; 4], fuzz: u8) -> Option<Shape> {

@@ -20,6 +20,8 @@ pub(super) struct Meta {
     folder: bool,
     parent: u32,
     fill: Option<Fill>,
+    masked: bool,
+    mask_on: bool,
 }
 
 impl Meta {
@@ -40,6 +42,8 @@ impl Meta {
             folder: l.folder,
             parent: l.parent,
             fill: l.fill,
+            masked: l.masked,
+            mask_on: l.mask_on,
         }
     }
     fn put(&self, l: &mut Layer) {
@@ -57,6 +61,8 @@ impl Meta {
         l.folder = self.folder;
         l.parent = self.parent;
         l.fill = self.fill;
+        l.masked = self.masked;
+        l.mask_on = self.mask_on;
     }
 }
 
@@ -96,6 +102,10 @@ impl Change {
             ("blend", format!("Blend mode of {}", a.name))
         } else if (a.keep_alpha, a.lock_pixels, a.lock_pos) != (b.keep_alpha, b.lock_pixels, b.lock_pos) {
             ("lock", format!("Lock on {}", a.name))
+        } else if a.masked != b.masked {
+            ("mask", format!("{} mask on {}", if a.masked { "Add" } else { "Delete" }, a.name))
+        } else if a.mask_on != b.mask_on {
+            ("mask", format!("Turn {} mask {}", a.name, if a.mask_on { "on" } else { "off" }))
         } else if a.fill != b.fill {
             ("layers", format!("Fill of {}", a.name))
         } else if a.parent != b.parent {
@@ -117,9 +127,10 @@ pub struct StepRow {
     pub at: i64,
 }
 
-/// One entry of the undo order: a stroke on a layer, or a change of the layer list.
+/// One entry of the undo order: a stroke on a layer or on its mask, or a change of the layer list.
 pub(super) enum Step {
     Paint(u32),
+    Mask(u32),
     Layers(Box<Change>),
 }
 
@@ -131,12 +142,16 @@ impl Step {
                 Some(l) => ("brush", format!("Paint on {}", l.name)),
                 None => ("brush", "Paint".to_string()),
             },
+            Step::Mask(uid) => match list.iter().find(|l| l.uid == *uid) {
+                Some(l) => ("mask", format!("Paint on the mask of {}", l.name)),
+                None => ("mask", "Paint on a mask".to_string()),
+            },
             Step::Layers(c) => c.label(),
         }
     }
     fn uses(&self, uid: u32) -> bool {
         match self {
-            Step::Paint(_) => false,
+            Step::Paint(_) | Step::Mask(_) => false,
             Step::Layers(c) => c.before.iter().chain(&c.after).any(|m| m.uid == uid),
         }
     }
@@ -207,6 +222,7 @@ impl Stack {
     /// Puts the list back as `shot` says: layers that are gone wait in `limbo`, and layers it names come back from
     /// there (or from "Bring back").
     fn apply(&mut self, live: &mut PixBuf, shot: &[Meta], active: u32) {
+        self.edit_mask(live, false);
         let (w, h, version) = (live.w, live.h, live.version);
         let parked = std::mem::replace(live, PixBuf::new(1, 1, vec![0; 4]));
         self.list[self.active].buf = Some(parked);
@@ -226,6 +242,9 @@ impl Stack {
         self.limbo = pool;
         if list.is_empty() {
             list.push(self.limbo.pop().unwrap_or_else(|| Layer::plain(1, "Layer 1")));
+        }
+        for l in &mut list {
+            l.settle_mask(w, h);
         }
         self.list = list;
         let at = self.list.iter().position(|l| l.uid == active).unwrap_or(0);
