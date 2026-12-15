@@ -18,6 +18,7 @@ use std::{
 mod actions;
 mod adjust;
 mod adjust_ui;
+mod assist_ui;
 mod anim;
 mod board;
 mod brush_library;
@@ -124,6 +125,7 @@ impl Paint {
             refs: self.reference_metas(),
             refs_shown: self.refs_shown,
             guides: self.guides.clone(),
+            assist: self.assist.clone(),
         }
     }
 }
@@ -292,6 +294,8 @@ struct Saved {
     refs_shown: bool,
     /// Guides by canvas (QA-0186).
     guides: std::collections::BTreeMap<u32, guides::Guides>,
+    /// Drawing rulers by canvas (QA-0196).
+    assist: std::collections::BTreeMap<u32, Vec<crate::ui::canvas2d::assist::Ruler>>,
 }
 fn default_palette() -> Vec<[u8; 3]> {
     ops::palette_presets()[0].1.iter().filter_map(|h| ops::hex2rgb(h)).collect()
@@ -315,6 +319,7 @@ impl Default for Saved {
             refs: Default::default(),
             refs_shown: true,
             guides: Default::default(),
+            assist: Default::default(),
         }
     }
 }
@@ -412,6 +417,10 @@ pub struct Paint {
     /// Guides by canvas (QA-0186), and the one being dragged.
     guides: std::collections::BTreeMap<u32, guides::Guides>,
     guide_drag: Option<(guides::Axis, usize)>,
+    /// Drawing rulers by canvas (QA-0196), the handle being dragged (ruler, point) and what the stroke follows.
+    assist: std::collections::BTreeMap<u32, Vec<crate::ui::canvas2d::assist::Ruler>>,
+    assist_drag: Option<(usize, usize)>,
+    assist_track: Option<crate::ui::canvas2d::assist::Track>,
     /// The symmetry handle being dragged (QA-0187).
     sym_drag: Option<symmetry_ui::Grab>,
     anims: HashMap<u32, QuickAnim>,
@@ -770,6 +779,9 @@ impl Paint {
             live: None,
             guides: Default::default(),
             guide_drag: None,
+            assist: Default::default(),
+            assist_drag: None,
+            assist_track: None,
             sym_drag: None,
             anims: HashMap::new(),
             dialog: None,
@@ -1097,6 +1109,7 @@ impl Paint {
             self.text_press(doc, x, y, button);
             return;
         }
+        let (x, y) = self.assist_begin(doc, x, y);
         if !doc.stack.list[doc.stack.active].shown && !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
             self.status = "This layer is hidden: show it to draw on it".into();
             return;
@@ -2278,6 +2291,7 @@ impl Tab for Paint {
             self.board_pos = s.board_pos;
             self.refs_shown = s.refs_shown;
             self.guides = s.guides;
+            self.assist = s.assist;
             self.load_references(s.refs, e);
         }
         if let Some(v) = e.get("anims.json").and_then(|b| crate::project::parse::<serde_json::Value>(b)) {

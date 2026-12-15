@@ -57,6 +57,8 @@ pub(super) const SHORTCUTS: Action = Action::new("shortcuts", "Keyboard shortcut
 pub(super) const RULERS: Action = Action::new("rulers", "Rulers").keys(M::COMMAND, Key::R);
 pub(super) const GUIDES: Action = Action::new("guides", "Guides").keys(M::COMMAND, Key::Semicolon);
 pub(super) const SNAP: Action = Action::new("snap", "Snap").keys(M::COMMAND.plus(M::SHIFT), Key::Semicolon);
+/// Ctrl+2 as Clip Studio's snap to special ruler.
+pub(super) const DRAW_RULERS: Action = Action::new("drawing_rulers", "Follow drawing rulers").keys(M::COMMAND, Key::Num2);
 pub(super) const LAYOUT_GRID: Action = Action::new("layout_grid", "Layout grid").keys(M::COMMAND, Key::Quote);
 pub(super) const LEVELS: Action = Action::new("levels", "Levels…").keys(M::COMMAND, Key::L);
 pub(super) const CURVES: Action = Action::new("curves", "Curves…").keys(M::COMMAND, Key::M);
@@ -90,8 +92,8 @@ const MOUSE: [Action; 9] = [
     Action::new("drop", "Import an image").mouse("Drop it on the window").not_in_palette(),
 ];
 
-const fn all() -> [Action; 68] {
-    let mut out = [FIT; 68];
+const fn all() -> [Action; 69] {
+    let mut out = [FIT; 69];
     let mut n = 0;
     while n < 20 {
         out[n] = TOOL_ACTIONS[n];
@@ -123,6 +125,7 @@ const fn all() -> [Action; 68] {
         GUIDES,
         SNAP,
         LAYOUT_GRID,
+        DRAW_RULERS,
         LEVELS,
         CURVES,
         HUE_SAT,
@@ -135,19 +138,19 @@ const fn all() -> [Action; 68] {
     }
     let mut k = 0;
     while k < 10 {
-        out[49 + k] = OPACITY[k];
+        out[50 + k] = OPACITY[k];
         k += 1;
     }
     let mut k = 0;
     while k < 9 {
-        out[59 + k] = MOUSE[k];
+        out[60 + k] = MOUSE[k];
         k += 1;
     }
     out
 }
 
 /// Every action of Paint, as `Tab::actions` gives them.
-pub(super) static ACTIONS: [Action; 68] = all();
+pub(super) static ACTIONS: [Action; 69] = all();
 
 /// The action that picks the tool `t`.
 pub(super) fn tool_action(t: Tool) -> &'static Action {
@@ -230,6 +233,7 @@ impl Paint {
             "guides" => self.opts.show_guides = !self.opts.show_guides,
             "snap" => self.opts.snap = !self.opts.snap,
             "layout_grid" => self.opts.layout_grid = !self.opts.layout_grid,
+            "drawing_rulers" => self.opts.assist = !self.opts.assist,
             _ => {
                 let Some(doc) = doc else { return };
                 match id {

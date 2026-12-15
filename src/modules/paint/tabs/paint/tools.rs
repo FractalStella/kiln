@@ -152,6 +152,8 @@ pub struct Opts {
     pub grid_step: i32,
     pub grid_colour: [u8; 4],
     pub snap: bool,
+    /// Strokes follow the drawing rulers (QA-0196, assist_ui.rs).
+    pub assist: bool,
     pub tile: bool,
     pub gdither: bool,
     /// Gradient: colour to colour, or with one end invisible so the drawing shows through.
@@ -235,6 +237,7 @@ impl Default for Opts {
             grid_step: 32,
             grid_colour: crate::theme::a(crate::theme::TEXT_MUTED, 90).to_srgba_unmultiplied(),
             snap: true,
+            assist: true,
             tile: false,
             gdither: true,
             gmode: super::gradient::Fade::Colours,

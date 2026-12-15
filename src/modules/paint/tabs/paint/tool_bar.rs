@@ -283,6 +283,10 @@ impl Paint {
             self.symmetry_bar(ui);
             switch(ui, &mut self.opts.wrap, "loop", "", "Wrap: strokes that leave one edge come back on the other");
         }
+        if super::assist_ui::follows(t) {
+            let tip = format!("Drawing rulers: strokes follow them ({}, View › Drawing rulers)", actions::keys(&actions::DRAW_RULERS));
+            switch(ui, &mut self.opts.assist, "measure", "", &tip);
+        }
         if pressed {
             switch(ui, &mut self.pen_pressure, "pen", "", "Pen force: use the pen's pressure");
             switch(ui, &mut self.pen_curve_open, "curve", "", "Pen pressure curve: shape and calibrate the pen's pressure for every brush");
