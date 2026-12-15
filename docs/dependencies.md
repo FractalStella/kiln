@@ -118,6 +118,8 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | dtolnay/rust-toolchain | MIT/Apache-2.0 | installs Rust | check.yml, tests.yml, release.yml (beta.yml calls rustup itself) |
 | llvm-mingw 20261117 (from its GitHub release, SHA256 checked) | as below | Windows cross-compiler | beta.yml |
 | rsync, rrsync (on the site's server) | GPL-3.0 (separate programs, not part of Kiln) | file upload, limited to the site folder | tools/preview_deploy.sh |
+| PulseAudio, Mesa EGL (Ubuntu packages) | LGPL-2.1 / MIT (CI machine only) | a silent sound device and OpenGL for the engine tests | beta.yml test job |
+| Godot 4.7-stable export templates (from its GitHub release, SHA512 checked), the .NET SDK and the C# checker (the same files and checksums as Kiln's C# installer) | MIT; MIT | the export and C# engine tests | tools/test_extras.sh |
 
 ### Used only to build a release (tools/release.sh on the maintainer's computer, never shipped with Kiln)
 

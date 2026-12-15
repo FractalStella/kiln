@@ -35,6 +35,8 @@ on:
       - tools/ember_notify.py
       - tools/build_windows.sh
       - tools/build_engine*.sh
+      - tools/test.sh
+      - tools/test_extras.sh
 permissions:
   contents: read
 concurrency:
@@ -295,7 +297,24 @@ jobs:
         with:
           persist-credentials: false
       - name: System libraries
-        run: (sudo apt-get update -qq || echo "::warning::apt update had errors") && sudo apt-get install -y -qq $KILN_LIBS mesa-vulkan-drivers python3-pil
+        # Mesa's EGL for the OpenGL (compatibility) game test; PulseAudio so games find a sound device.
+        run: >-
+          (sudo apt-get update -qq || echo "::warning::apt update had errors")
+          && sudo apt-get install -y -qq $KILN_LIBS mesa-vulkan-drivers python3-pil libegl1 libegl-mesa0 pulseaudio pulseaudio-utils
+      - name: A silent sound device
+        # The runner has no sound card: without one every game the tests start prints an audio error, which the
+        # engine tests count as a failure. tools/test.sh links this server's socket into each test's runtime folder.
+        run: |
+          set -euo pipefail
+          export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+          if [ ! -w "$XDG_RUNTIME_DIR" ]; then
+            XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg"; mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+            echo "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" >> "$GITHUB_ENV"
+          fi
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=ci > /dev/null
+          pactl set-default-sink ci
+          pactl info | grep -E 'Server Name|Default Sink'
       - name: Rust
         run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -337,6 +356,14 @@ jobs:
           bin=$(find "$RUNNER_TEMP/engine" -name kiln-godot -type f | head -1)
           chmod +x "$bin"
           echo "KILN_GODOT=$bin" >> "$GITHUB_ENV"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/kiln-test-templates
+          key: godot-templates-4.7-stable-linux
+      - name: C# setup and export templates for the engine tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/test_extras.sh
       - name: Every test
         run: KILN_TEST_JOBS=2 tools/test.sh all
       - name: Why the tests failed

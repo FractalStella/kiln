@@ -94,7 +94,7 @@ impl Pose {
                 )
                 .wrap(),
             );
-            if ui.small_button("Set up Blender…").clicked() {
+            if crate::theme::btn(ui, "Set up Blender…").clicked() {
                 crate::platform::blender::ui::ask("Opening a .blend figure");
             }
         }

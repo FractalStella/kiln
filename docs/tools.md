@@ -21,6 +21,7 @@ One line per tool in tools/.
 - `fetch_godot_docs.sh`: download Godot 4.7's class reference and editor icons for the build script (build/) (not needed with ../godot-src).
 - `build_icon_font.py`: rebuild Kiln's icon font from pinned Noto fonts.
 - `test.sh [--changed|<module>|engine|shared|window|all|<path>]`: run the tests for one part (docs/testing.md); each window and engine test runs in its own sealed process, four at a time; logs in target/test-logs. `KILN_TEST_PLAN=1` prints what would run.
+- `test_extras.sh [csharp] [templates]`: on a machine that never ran Kiln (CI), puts in place what a few engine tests need: the C# setup in target/csdata (same downloads and checksums as Kiln's installer) and Godot 4.7's stock Linux export templates in every test slot's home.
 - `view_parity.py 2d|3d`: compare Forge's editor view with the running game, no window (needs KILN_GODOT).
 - `engine_lint_conformance.py`: run Godot's own GDScript test suite through Kiln's engine checker and compare lines, codes and messages.
 - `KILN_INPUT=script.json kiln-rs --tab <id> --auto-shot out.png`: play scripted mouse and keyboard input into a module, then screenshot it (script format: top of src/inject.rs). Opens a window: only when the user asks.
