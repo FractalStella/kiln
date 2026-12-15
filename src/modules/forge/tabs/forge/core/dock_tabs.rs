@@ -85,6 +85,18 @@ fn family_tint(family: Family) -> Color32 {
     }
 }
 
+pub(super) fn family_glyph(family: Family) -> (&'static str, Color32) {
+    let glyph = match family {
+        Family::Files => "folder",
+        Family::Animate => "animate",
+        Family::Tiles => "grid",
+        Family::Audio => "music",
+        Family::Output => "rows_compact",
+        Family::Changes => "git",
+    };
+    (glyph, family_tint(family))
+}
+
 fn mark(painter: &egui::Painter, family: Family, c: egui::Pos2, colour: Color32) {
     let stroke = Stroke::new(1.3, colour);
     let at = |x: f32, y: f32| c + Vec2::new(x, y);
@@ -220,6 +232,10 @@ impl Engine {
         if let Some(family) = picked {
             self.bottom = open(family, self.bottom, &self.xf.x.dock_last);
         }
+        self.remember_family();
+    }
+
+    pub(super) fn remember_family(&mut self) {
         match family_of(self.bottom) {
             Family::Animate => self.xf.x.dock_last[0] = self.bottom,
             Family::Output => self.xf.x.dock_last[1] = self.bottom,

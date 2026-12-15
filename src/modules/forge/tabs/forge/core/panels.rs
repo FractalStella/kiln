@@ -1439,7 +1439,7 @@ impl Engine {
         self.dock_panel(ui, super::docking::Dock::Traits, acts);
     }
 
-    pub(super) fn traits_body(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+    pub(super) fn traits_body(&mut self, ui: &mut egui::Ui, inner_tabs: bool, acts: &mut Vec<Act>) {
         let this: &mut Engine = self;
         {
             let current: String = this.sel.clone();
@@ -1461,30 +1461,30 @@ impl Engine {
             let (can_back, can_forward): (bool, bool) = (x.sel_pos > 0, x.sel_pos + 1 < x.sel_hist.len());
             let _ = (can_back, can_forward);
         }
-        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 0)).show(ui, |ui| {
-            this.inspector_bar(ui, acts);
+        this.inspector_bar(ui, acts);
+        if inner_tabs {
             let mut tab = this.insp_tab;
             theme::segmented(
                 ui,
                 &mut tab,
-                &[(InspTab::Props, "Properties", "Properties of the selected node"), (InspTab::Node, "Signals", "Groups and signals")],
+                &[(InspTab::Props, "Traits", "Traits of the selected part"), (InspTab::Node, "Links", "Groups and signals")],
             );
             this.insp_tab = tab;
-        });
+        }
         ui.add_space(4.0);
         if this.sel.is_empty() || this.scene.is_none() {
-            egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 0)).show(ui, |ui| {
-                crate::forge_ui::empty(ui, "select", "Nothing selected", "Click a node in the view or in the Nodes list.");
+            ui.scope(|ui| {
+                crate::forge_ui::empty(ui, "select", "Nothing selected", "Click a part in the view or in the Parts list.");
             });
             return;
         }
         if this.insp_tab == InspTab::Node {
-            egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 0)).show(ui, |ui| {
+            ui.scope(|ui| {
                 this.node_tab(ui, acts);
             });
             return;
         }
-        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 0)).show(ui, |ui| {
+        ui.scope(|ui| {
             if !this.sub.is_empty() {
                 ui.horizontal_wrapped(|ui| {
                     if ui.link("‹ The node").clicked() {
@@ -1746,9 +1746,23 @@ impl Engine {
         self.dock_panel(ui, super::docking::Dock::Shelf, acts);
     }
 
-    pub(super) fn shelf_body(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+    pub(super) fn shelf_body(&mut self, ui: &mut egui::Ui, inner_tabs: bool, acts: &mut Vec<Act>) {
         let this: &mut Engine = self;
-        this.dock_tabs(ui);
+        if inner_tabs {
+            this.dock_tabs(ui);
+        } else {
+            this.remember_family();
+            if super::dock_tabs::family_of(this.bottom) == super::dock_tabs::Family::Animate {
+                ui.horizontal(|ui| {
+                    if ui.available_width() > 372.0 {
+                        this.anim_modes(ui);
+                    } else {
+                        this.anim_modes_short(ui);
+                    }
+                });
+                ui.add_space(crate::theme::size::GAP_S);
+            }
+        }
         match this.bottom {
             Bottom::Debug | Bottom::Profiler => {
                 this.sub_tabs(ui);

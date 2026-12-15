@@ -126,3 +126,9 @@ fn a_strip_click_opens_a_card_and_a_second_click_closes_it() {
     s.toggle(2);
     assert_eq!(s, CardState::default());
 }
+
+#[test]
+fn a_tab_count_adds_its_width_and_gaps_and_no_count_adds_nothing() {
+    assert_eq!(count_width(0.0), 0.0);
+    assert_eq!(count_width(10.0), size::GAP_S + 10.0 + size::GAP_M);
+}

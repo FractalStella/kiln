@@ -144,6 +144,19 @@ pub fn icon_count_button(ui: &mut egui::Ui, label: &str, icon: &str, colour: Col
     resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip)
 }
 
+/// A status-bar item: an icon in its role colour, then small text (counts of errors and warnings, the caret place).
+pub fn status_item(ui: &mut egui::Ui, icon: &str, colour: Color32, text: &str) -> egui::Response {
+    let font = FontId::proportional(crate::theme::text::SMALL);
+    let galley = ui.painter().layout_no_wrap(text.to_string(), font, TEXT_SECONDARY);
+    let w = size::ICON + size::GAP_S + galley.size().x;
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, size::CONTROL), egui::Sense::hover());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
+    let p = ui.painter();
+    glyph(p, icon, pos2(rect.left() + size::ICON / 2.0, rect.center().y), colour);
+    p.galley(pos2(rect.left() + size::ICON + size::GAP_S, rect.center().y - galley.size().y / 2.0), galley, TEXT_SECONDARY);
+    resp
+}
+
 pub fn parse_number(text: &str) -> Option<f64> {
     let t: String = text
         .chars()

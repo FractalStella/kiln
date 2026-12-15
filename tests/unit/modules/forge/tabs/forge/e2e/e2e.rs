@@ -2534,6 +2534,9 @@ fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, body).unwrap();
     }
+    fn tab(name: &str) -> egui_kittest::kittest::By<'_> {
+        egui_kittest::kittest::By::new().role(egui::accesskit::Role::Tab).label(name)
+    }
     struct Docks {
         eng: Engine,
     }
@@ -2561,13 +2564,17 @@ fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
             Docks { eng },
         );
     h.run_steps(4);
-    for l in ["Move the Nodes panel", "Move the Properties panel", "Move the Library and tools panel"] {
-        assert!(h.query_all_by_label(l).next().is_some(), "a dock has no drag handle {l:?}");
+    for l in ["Parts", "Traits", "Files"] {
+        assert!(h.query_all(tab(l)).next().is_some(), "a dock has no tab to drag {l:?}");
     }
     let bad = theme::text_overlaps(h.output());
     assert!(bad.is_empty(), "text overlaps in the default layout: {bad:?}");
-    let grab = |h: &mut Harness<Docks>, label: &str| -> egui::Pos2 {
-        h.query_all_by_label(label).next().unwrap_or_else(|| panic!("no handle {label:?}")).rect().center()
+    let grab = |h: &mut Harness<Docks>, name: &str| -> egui::Pos2 {
+        let grip = format!("Move the {name} panel");
+        match h.query_all_by_label(&grip).next() {
+            Some(node) => node.rect().center(),
+            None => h.query_all(tab(name)).next().unwrap_or_else(|| panic!("no tab or handle {name:?}")).rect().center(),
+        }
     };
     let drag = |h: &mut Harness<Docks>, from: egui::Pos2, to: egui::Pos2, release: bool| {
         h.event(egui::Event::PointerMoved(from));
@@ -2598,7 +2605,7 @@ fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
     let right_edge = egui::pos2(area.right() - 30.0, area.center().y);
     let left_edge = egui::pos2(area.left() + 30.0, area.center().y);
     let middle = area.center();
-    let from = grab(&mut h, "Move the Nodes panel");
+    let from = grab(&mut h, "Parts");
     drag(&mut h, from, right_edge, false);
     assert_eq!(h.state().eng.xf.x.dock_drag, Some(docking::Dock::Parts), "dragging the handle did not start a dock drag");
     h.event(egui::Event::PointerButton {
@@ -2614,23 +2621,23 @@ fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
         "dropping on the right edge did not dock Nodes on the right"
     );
     assert!(h.state().eng.xf.x.dock_drag.is_none());
-    assert!(grab(&mut h, "Move the Nodes panel").x > area.center().x, "the Nodes panel is not on the right side after the drop");
+    assert!(grab(&mut h, "Parts").x > area.center().x, "the Nodes panel is not on the right side after the drop");
     let bad = theme::text_overlaps(h.output());
     assert!(bad.is_empty(), "text overlaps with Nodes on the right: {bad:?}");
-    let from = grab(&mut h, "Move the Library and tools panel");
+    let from = grab(&mut h, "Files");
     drag(&mut h, from, left_edge, true);
     assert_eq!(h.state().eng.xf.x.layout.side(docking::Dock::Shelf), docking::Side::Left, "the Library did not dock on the left");
     let bad = theme::text_overlaps(h.output());
     assert!(bad.is_empty(), "text overlaps with the Library on the left: {bad:?}");
-    let from = grab(&mut h, "Move the Properties panel");
+    let from = grab(&mut h, "Traits");
     drag(&mut h, from, middle, true);
     assert!(
         h.state().eng.xf.x.layout.mode(docking::Dock::Traits) == docking::Mode::Floating,
         "dropping in the middle did not float the panel"
     );
     h.run_steps(3);
-    assert!(h.query_all_by_label("Move the Properties panel").next().is_some(), "a floating dock lost its handle");
-    let from = grab(&mut h, "Move the Properties panel");
+    assert!(h.query_all_by_label("Move the Traits panel").next().is_some(), "a floating dock lost its handle");
+    let from = grab(&mut h, "Traits");
     drag(&mut h, from, egui::pos2(area.center().x, area.bottom() - 20.0), true);
     assert_eq!(
         (h.state().eng.xf.x.layout.mode(docking::Dock::Traits), h.state().eng.xf.x.layout.side(docking::Dock::Traits)),
@@ -2639,7 +2646,7 @@ fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
     );
     let json = h.state().eng.xf.x.layout.to_json();
     assert_eq!(docking::Layout::from_json(&json), h.state().eng.xf.x.layout, "the arranged layout is not saved faithfully");
-    let from = grab(&mut h, "Move the Nodes panel");
+    let from = grab(&mut h, "Parts");
     drag(&mut h, from, right_edge, false);
     h.event(egui::Event::Key {
         key: egui::Key::Escape,
@@ -2674,8 +2681,8 @@ fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
         layout.split[left] = true;
     }
     h.run_steps(4);
-    let upper = grab(&mut h, "Move the Nodes panel");
-    let lower = grab(&mut h, "Move the Properties panel");
+    let upper = grab(&mut h, "Parts");
+    let lower = grab(&mut h, "Traits");
     assert!(lower.y > upper.y + 100.0 && (lower.x - upper.x).abs() < 60.0, "split panels are not stacked: {upper:?} {lower:?}");
     let bad = theme::text_overlaps(h.output());
     assert!(bad.is_empty(), "text overlaps in a split side: {bad:?}");
@@ -2689,7 +2696,7 @@ fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
         })
         .expect("a divider sits above the lower panel");
     drag(&mut h, divider, divider + egui::vec2(0.0, -120.0), true);
-    let moved = grab(&mut h, "Move the Properties panel");
+    let moved = grab(&mut h, "Traits");
     assert!(moved.y < lower.y - 60.0, "dragging the divider did not resize the split: {lower:?} {moved:?}");
     {
         let layout = &mut h.state_mut().eng.xf.x.layout;
@@ -2697,14 +2704,13 @@ fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
         layout.tabbed[left] = true;
     }
     h.run_steps(4);
-    assert!(h.query_all_by_label("Move the Properties panel").next().is_none(), "the back tab still draws its handle");
-    assert_eq!(h.query_all_by_label_contains("Move the ").count(), 2, "only the front tab and the Library show handles");
-    h.get_by_label("Properties").click();
+    assert_eq!(h.query_all(tab("Traits")).count(), 1, "the tabbed side does not show Traits as a header tab");
+    h.query_all(tab("Traits")).next().expect("a Traits tab").click();
     h.run_steps(4);
     assert_eq!(h.state().eng.xf.x.layout.front[left], docking::Dock::Traits.index(), "clicking the tab did not bring Traits forward");
     let bad = theme::text_overlaps(h.output());
     assert!(bad.is_empty(), "text overlaps in a tabbed side: {bad:?}");
-    h.get_by_label("Move the Properties panel").focus();
+    h.query_all(tab("Traits")).next().expect("a Traits tab").focus();
     h.run_steps(2);
     h.key_press(egui::Key::ArrowRight);
     h.run_steps(4);

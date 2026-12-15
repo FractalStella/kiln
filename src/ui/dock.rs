@@ -50,6 +50,11 @@ pub fn tab_width(text_w: f32) -> f32 {
     size::GAP_S + size::ICON + size::GAP_S + text_w + size::GAP_S
 }
 
+/// The width a count badge adds after a tab name whose count measures `count_w` (zero for no count).
+pub fn count_width(count_w: f32) -> f32 {
+    if count_w <= 0.0 { 0.0 } else { size::GAP_S + count_w + size::GAP_M }
+}
+
 /// The height of a folded panel: its header and the dark gap under it.
 pub fn folded_height() -> f32 {
     size::HEADER + size::SPLIT
@@ -135,6 +140,8 @@ pub struct Parts<'b> {
     pub footer: Option<&'b mut dyn FnMut(&mut egui::Ui)>,
     /// A pin in place of the fold (a floating card): pinned, the card stays open.
     pub pin: Option<&'b mut bool>,
+    /// A count shown after each tab's name (problems, changes); zero or missing shows none.
+    pub counts: &'b [usize],
 }
 
 /// What happened in a panel's frame this frame.
@@ -160,8 +167,16 @@ pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl
     let frame = ui.available_rect_before_wrap();
     let ctx = ui.ctx().clone();
     let mut is_folded = spec.fold && parts.pin.is_none() && folded(&ctx, spec.id);
-    let widths: Vec<f32> =
-        spec.tabs.iter().map(|t| ui.painter().layout_no_wrap(t.name.to_string(), tab_font(true), theme::TEXT).size().x).collect();
+    let count_font = FontId::proportional(theme::text::SMALL);
+    let count_text =
+        |i: usize| parts.counts.get(i).copied().filter(|n| *n > 0).map(|n| if n > 99 { "99+".to_string() } else { n.to_string() });
+    let count_w = |i: usize| count_text(i).map_or(0.0, |t| ui.painter().layout_no_wrap(t, count_font.clone(), theme::TEXT).size().x);
+    let widths: Vec<f32> = spec
+        .tabs
+        .iter()
+        .enumerate()
+        .map(|(i, t)| ui.painter().layout_no_wrap(t.name.to_string(), tab_font(true), theme::TEXT).size().x + count_width(count_w(i)))
+        .collect();
     let rects = layout(frame, spec, &widths, is_folded);
     ui.painter().rect_filled(rects.header, 0.0, theme::chrome(theme::PANEL_HEADER));
     let mut picked = None;
@@ -179,7 +194,17 @@ pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl
         }
         theme::glyph(&p, tab.glyph, pos2(r.left() + size::GAP_S + size::ICON / 2.0, r.center().y), tab.colour);
         let text = if on || resp.hovered() { theme::TEXT } else { theme::TEXT_SECONDARY };
-        p.text(pos2(r.left() + size::GAP_S * 2.0 + size::ICON, r.center().y), egui::Align2::LEFT_CENTER, tab.name, tab_font(on), text);
+        let name =
+            p.text(pos2(r.left() + size::GAP_S * 2.0 + size::ICON, r.center().y), egui::Align2::LEFT_CENTER, tab.name, tab_font(on), text);
+        if let Some(n) = count_text(i) {
+            let galley = p.layout_no_wrap(n, count_font.clone(), theme::TEXT_SECONDARY);
+            let pill = Rect::from_min_size(
+                pos2(name.right() + size::GAP_S, r.center().y - size::ICON / 2.0),
+                vec2(galley.size().x + size::GAP_M, size::ICON),
+            );
+            p.rect_filled(pill, size::GAP_S, theme::CONTROL);
+            p.galley(pill.center() - galley.size() / 2.0, galley, theme::TEXT_SECONDARY);
+        }
         if on {
             let line = Rect::from_min_max(
                 pos2(r.left() + size::GAP_S, r.bottom() - size::TAB_UNDERLINE),

@@ -809,19 +809,10 @@ impl Engine {
                 if f.kind == FKind::Gd || f.kind == FKind::Kn {
                     let _ = paused;
                 }
-                ui.label(
-                    egui::RichText::new(format!(
-                        "Ln {}, Col {}   {} error{}  {} warning{}",
-                        cl + 1,
-                        cc + 1,
-                        errs,
-                        if errs == 1 { "" } else { "s" },
-                        warns,
-                        if warns == 1 { "" } else { "s" }
-                    ))
-                    .color(if errs > 0 { crate::theme::DANGER } else { theme::TEXT_MUTED })
-                    .size(crate::theme::text::BODY),
-                );
+                let plural = |n: usize, one: &str| format!("{n} {one}{}", if n == 1 { "" } else { "s" });
+                theme::status_item(ui, "close", if errs > 0 { theme::DANGER } else { theme::TEXT_MUTED }, &plural(errs, "error"));
+                theme::status_item(ui, "warning", if warns > 0 { theme::WARNING } else { theme::TEXT_MUTED }, &plural(warns, "warning"));
+                theme::status_item(ui, "text", theme::TEXT_MUTED, &format!("Ln {}, Col {}", cl + 1, cc + 1));
             });
         });
         if do_save {
