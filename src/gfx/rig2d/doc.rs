@@ -660,7 +660,7 @@ impl Doc {
             }
             if let (Kind::Layer(l), Some(ls)) = (&mut n.kind, ns.layer) {
                 l.pivot = ls.pivot;
-                l.blend = Blend::ALL[(ls.blend as usize).min(19)];
+                l.blend = Blend::ALL[(ls.blend as usize).min(Blend::ALL.len() - 1)];
                 l.tint = ls.tint;
                 l.bind = ls.bind;
                 l.fx = ls.fx;
@@ -771,7 +771,7 @@ impl Doc {
                         h,
                         pivot: ls.pivot,
                         src: lm.src,
-                        blend: Blend::ALL[(ls.blend as usize).min(19)],
+                        blend: Blend::ALL[(ls.blend as usize).min(Blend::ALL.len() - 1)],
                         tint: ls.tint,
                         color: GpuTex::rgba8(g, w, h, &rgba),
                         geo: LayerGeo::new(g, ls.mesh.cols, ls.mesh.rows),

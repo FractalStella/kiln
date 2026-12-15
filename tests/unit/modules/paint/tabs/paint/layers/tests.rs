@@ -409,7 +409,7 @@ fn bring_back_after_merging_many_returns_every_layer() {
 
 #[test]
 fn the_old_blend_mode_numbers_keep_their_names_and_the_new_ones_work() {
-    assert_eq!(MODES.len(), 22);
+    assert_eq!(MODES.len(), 25);
     assert_eq!(MODES[1], "Multiply");
     assert_eq!(MODES[6], "Lighten");
     let grey = [200u8, 200, 200, 255];
