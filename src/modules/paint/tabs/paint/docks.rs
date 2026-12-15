@@ -347,7 +347,7 @@ impl Paint {
         // A dock floating over the wide layout is not also an icon in a strip; the other layouts ignore floats.
         if matches!(plan.left, Side::Dock { tabbed: false, .. }) || matches!(plan.right, Side::Dock { tabbed: false, .. }) {
             let floats = read_floats(&ctx);
-            open = std::array::from_fn(|k| open[k] && floats[k].is_none());
+            open = std::array::from_fn(|k| open[k] && floats.get(k).is_none_or(|f| f.is_none()));
         }
         for left in [false, true] {
             let side = if left { plan.left } else { plan.right };
