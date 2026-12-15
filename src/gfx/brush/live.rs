@@ -6,30 +6,61 @@ use super::model::Brush;
 use super::settings::{KILN, paint_app};
 use super::wet::{Carry, Damp, Flat};
 use crate::gfx::pigment::Mixer;
-use std::collections::HashMap as StdMap;
-use std::hash::{BuildHasherDefault, Hasher};
 
-/// A cheap hasher for the pixel map: a stroke looks up every pixel of every stamp, and the default SipHash made soft,
-/// big brushes lag (QA-0213). Keys are small pixel coordinates, so no attack resistance is needed.
-#[derive(Default, Clone, Copy)]
-pub struct PixHash(u64);
-impl Hasher for PixHash {
-    fn finish(&self) -> u64 {
-        self.0
-    }
-    fn write(&mut self, bytes: &[u8]) {
-        for &b in bytes {
-            self.write_u64(b as u64);
+/// The pixels a stroke touched, kept in 64 x 64 tiles that are made when first painted. A hash map (even with a
+/// cheap hasher, QA-0213) was the biggest cost of a stroke: it is looked up for every pixel of every stamp and
+/// twice more when the stroke is shown.
+#[derive(Default)]
+struct Grid {
+    w: i32,
+    h: i32,
+    across: i32,
+    tiles: Vec<Option<Box<[Option<Cell>]>>>,
+    /// Every touched pixel, as (x0, y0, x1, y1) inclusive.
+    bounds: Option<(i32, i32, i32, i32)>,
+}
+
+const TILE: i32 = 64;
+
+impl Grid {
+    /// Sizes the grid for a `w` × `h` canvas the first time it is used.
+    fn fit(&mut self, w: i32, h: i32) {
+        if self.w == w && self.h == h {
+            return;
         }
+        let across = (w.max(0) + TILE - 1) / TILE;
+        let down = (h.max(0) + TILE - 1) / TILE;
+        *self = Grid { w, h, across, tiles: (0..across * down).map(|_| None).collect(), bounds: None };
     }
-    fn write_i32(&mut self, v: i32) {
-        self.write_u64(v as u32 as u64);
+    #[inline]
+    fn slot(&self, x: i32, y: i32) -> Option<(usize, usize)> {
+        if x < 0 || y < 0 || x >= self.w || y >= self.h {
+            return None;
+        }
+        Some((((y / TILE) * self.across + x / TILE) as usize, ((y % TILE) * TILE + x % TILE) as usize))
     }
-    fn write_u64(&mut self, v: u64) {
-        self.0 = (self.0.rotate_left(5) ^ v).wrapping_mul(0x517c_c1b7_2722_0a95);
+    #[inline]
+    fn get(&self, x: i32, y: i32) -> Option<&Cell> {
+        let (t, i) = self.slot(x, y)?;
+        self.tiles[t].as_ref()?[i].as_ref()
+    }
+    #[inline]
+    fn get_mut(&mut self, x: i32, y: i32) -> Option<&mut Cell> {
+        let (t, i) = self.slot(x, y)?;
+        self.tiles[t].as_mut()?[i].as_mut()
+    }
+    /// The cell at (x, y), made from `base` when the stroke first reaches it. None outside the canvas.
+    #[inline]
+    fn entry(&mut self, x: i32, y: i32, base: impl FnOnce() -> [u8; 4]) -> Option<&mut Cell> {
+        let (t, i) = self.slot(x, y)?;
+        let tile = self.tiles[t].get_or_insert_with(|| vec![None; (TILE * TILE) as usize].into_boxed_slice());
+        if tile[i].is_none() {
+            tile[i] = Some(Cell { base: base(), px: Px::default() });
+            self.bounds = Some(self.bounds.map_or((x, y, x, y), |(a, b, c, d)| (a.min(x), b.min(y), c.max(x), d.max(y))));
+        }
+        tile[i].as_mut()
     }
 }
-pub type HashMap<K, V> = StdMap<K, V, BuildHasherDefault<PixHash>>;
 
 /// The picture a stroke paints on.
 pub trait Canvas {
@@ -57,7 +88,7 @@ pub struct Group(std::sync::Arc<std::sync::Mutex<Shared>>);
 
 struct Shared {
     seed: u32,
-    cells: HashMap<(i32, i32), Cell>,
+    cells: Grid,
     /// Whether the stroke has bled already: the copies share their pixels, so the first to finish bleeds them all.
     bled: bool,
 }
@@ -67,7 +98,7 @@ impl Group {
         use std::sync::atomic::{AtomicU32, Ordering};
         static N: AtomicU32 = AtomicU32::new(0);
         let seed = N.fetch_add(1, Ordering::Relaxed);
-        Group(std::sync::Arc::new(std::sync::Mutex::new(Shared { seed, cells: HashMap::default(), bled: false })))
+        Group(std::sync::Arc::new(std::sync::Mutex::new(Shared { seed, cells: Grid::default(), bled: false })))
     }
     fn with<R>(&self, f: impl FnOnce(&mut Shared) -> R) -> R {
         let mut g = self.0.lock().unwrap_or_else(|e| e.into_inner());
@@ -262,7 +293,7 @@ impl Stroke {
         let (mut a, mut col) = (vec![0.0f32; w * h], vec![[0.0f32; 3]; w * h]);
         self.group.with(|g| {
             for i in 0..w * h {
-                if let Some(cell) = g.cells.get(&at(i)) {
+                if let Some(cell) = { let (x, y) = at(i); g.cells.get(x, y) } {
                     (a[i], col[i]) = (cell.px.a, cell.px.c);
                 }
             }
@@ -324,11 +355,7 @@ impl Stroke {
 
     /// Every pixel the stroke touched, as (x0, y0, x1, y1) inclusive.
     fn bounds(&self) -> Option<(i32, i32, i32, i32)> {
-        self.group.with(|g| {
-            g.cells.keys().fold(None, |r, &(x, y)| {
-                Some(r.map_or((x, y, x, y), |(a, b, c, d): (i32, i32, i32, i32)| (a.min(x), b.min(y), c.max(x), d.max(y))))
-            })
-        })
+        self.group.with(|g| g.cells.bounds)
     }
 
     /// Writes the stroke over what was under it, in the rectangle `r` (inclusive) and as far around it as a wet
@@ -360,7 +387,7 @@ impl Stroke {
             let mut a = vec![0.0f32; w * h];
             for y in 0..h {
                 for x in 0..w {
-                    if let Some(cell) = g.cells.get(&at(x, y)) {
+                    if let Some(cell) = { let (px, py) = at(x, y); g.cells.get(px, py) } {
                         a[y * w + x] = fin.dual(cell.px.a, cell.px.dual);
                     }
                 }
@@ -373,7 +400,7 @@ impl Stroke {
                     if px < wx0 || px > wx1 || py < wy0 || py > wy1 {
                         continue;
                     }
-                    let Some(cell) = g.cells.get(&(px, py)) else { continue };
+                    let Some(cell) = g.cells.get(px, py) else { continue };
                     let i = y * w + x;
                     let mut al = fin.alpha(a[i], px as usize, py as usize);
                     if let Some(t) = &tex {
@@ -428,12 +455,12 @@ pub fn pigment_mixing(app: u8, b: &Brush) -> bool {
 }
 
 /// The colour under a point before the stroke, for brushes that pick paint up.
-fn under_at(cells: &HashMap<(i32, i32), Cell>, c: &dyn Canvas, flat: Option<&Flat>, x: f32, y: f32) -> [f32; 4] {
+fn under_at(cells: &Grid, c: &dyn Canvas, flat: Option<&Flat>, x: f32, y: f32) -> [f32; 4] {
     let (w, h) = c.size();
     let (x, y) = ((x.floor() as i32).clamp(0, (w - 1).max(0)), (y.floor() as i32).clamp(0, (h - 1).max(0)));
     let px = match flat {
         Some(f) => f.at(x, y),
-        None => cells.get(&(x, y)).map_or_else(|| c.get(x, y), |cell| cell.base),
+        None => cells.get(x, y).map_or_else(|| c.get(x, y), |cell| cell.base),
     };
     // A clear pixel counts as white paper, like the Brushes module's previews; the fourth value is how much was there.
     let a = px[3] as f32 / 255.0;
@@ -442,7 +469,7 @@ fn under_at(cells: &HashMap<(i32, i32), Cell>, c: &dyn Canvas, flat: Option<&Fla
 }
 
 struct Cells<'a> {
-    cells: &'a mut HashMap<(i32, i32), Cell>,
+    cells: &'a mut Grid,
     canvas: &'a dyn Canvas,
     clip: Clip,
 }
@@ -457,10 +484,12 @@ impl Store for Cells<'_> {
             return None;
         }
         let canvas = self.canvas;
-        Some(self.cells.entry((x, y)).or_insert_with(|| Cell { base: canvas.get(x, y), px: Px::default() }).px)
+        let (w, h) = canvas.size();
+        self.cells.fit(w, h);
+        self.cells.entry(x, y, || canvas.get(x, y)).map(|c| c.px)
     }
     fn set(&mut self, x: usize, y: usize, px: Px) {
-        if let Some(cell) = self.cells.get_mut(&(x as i32, y as i32)) {
+        if let Some(cell) = self.cells.get_mut(x as i32, y as i32) {
             cell.px = px;
         }
     }

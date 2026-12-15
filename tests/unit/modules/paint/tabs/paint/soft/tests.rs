@@ -169,3 +169,68 @@ fn the_paint_brush_covers_at_full_opacity_and_mixes_at_light_pressure() {
     let light = across(0.05);
     assert!(light[0] > 20 && light[2] > 20, "light pressure mixes: {light:?}");
 }
+
+/// Times what one frame of painting costs in Paint, short of drawing: the stroke on the layer (with its undo
+/// tiles), the selection guard, and composing the changed area over the other layers, on a 2048 x 2048 canvas with
+/// two pen events per frame. `cargo test --profile quick --lib paint_frame_speed -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn paint_frame_speed() {
+    use super::super::layers::Stack;
+    let n = 2048;
+    for (brush, size) in [("Hard round", 12.0), ("Soft round", 120.0), ("Paint brush", 300.0)] {
+        for case in ["one layer", "8 layers", "8 layers, shadow", "lasso"] {
+            let mut b = crate::gfx::brush::kiln::builtins().iter().find(|x| x.name == brush).unwrap().clone();
+            b.vals.set("size", size);
+            let mut buf = PixBuf::new(n, n, vec![255; (n * n * 4) as usize]);
+            let mut stack = Stack::default();
+            if case != "one layer" && case != "lasso" {
+                for _ in 0..7 {
+                    stack.add(&mut buf, Some([30u8, 60, 90, 128].repeat((n * n) as usize)), None);
+                }
+            }
+            if case.ends_with("shadow") {
+                let k = stack.active;
+                stack.list[k].effects.shadow.on = true;
+            }
+            if case == "lasso" {
+                let ring: Vec<(f32, f32)> = (0..64).map(|i| i as f32 / 64.0 * std::f32::consts::TAU).map(|a| (1024.0 + a.cos() * 1000.0, 1024.0 + a.sin() * 1000.0)).collect();
+                buf.guard = super::super::lasso::Shape::from_outline(&ring, n, n);
+            }
+            let mut view = vec![0u8; buf.px.len()];
+            let (mut stroke_ms, mut compose_ms, mut worst) = (0.0, 0.0, 0.0f64);
+            buf.begin();
+            let mut s = Stroke::new(&b, (300.0, 400.0), [200, 40, 20], [20, 40, 200], false, false, &live::Group::new());
+            s.dab(&mut buf, (300.0, 400.0), 0.6, None);
+            let frames = 150;
+            for fr in 0..frames {
+                let t = std::time::Instant::now();
+                for e in 0..2 {
+                    let f = (fr * 2 + e) as f32;
+                    let at = (300.0 + f * 4.0, 400.0 + (f * 0.03).sin() * 300.0 + f * 1.5);
+                    s.move_to(&mut buf, at, 0.7, None, true);
+                    buf.keep_inside_guard();
+                }
+                let a = t.elapsed().as_secs_f64() * 1000.0;
+                if !stack.simple()
+                    && let Some(area) = buf.dirty.take()
+                {
+                    stack.compose_into(&buf, &mut view, stack.fx_area(area));
+                }
+                let all = t.elapsed().as_secs_f64() * 1000.0;
+                stroke_ms += a;
+                compose_ms += all - a;
+                worst = worst.max(all);
+            }
+            let t = std::time::Instant::now();
+            s.finish(&mut buf, None);
+            buf.end();
+            println!(
+                "{brush:>12} {size:>4}px {case:>18}: stroke {:>6.2} ms/frame, compose {:>6.2} ms/frame, worst frame {worst:>6.1} ms, pen-up {:>5.1} ms",
+                stroke_ms / frames as f64,
+                compose_ms / frames as f64,
+                t.elapsed().as_secs_f64() * 1000.0
+            );
+        }
+    }
+}

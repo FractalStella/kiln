@@ -364,13 +364,19 @@ impl Stack {
             }
             return;
         }
-        let fx = self.fx_images(live);
-        for y in r.y..r.y + r.h {
-            for x in r.x..r.x + r.w {
-                let i = (y as usize * w + x as usize) * 4;
-                out[i..i + 4].copy_from_slice(&self.seen_in(&tree, live, i, &fx));
-            }
+        let fx = self.fx_images_in(live, Some(r));
+        if r.is_empty() {
+            return;
         }
+        // Rows on every core: with many layers this is most of a painting frame.
+        use rayon::prelude::*;
+        let rows = &mut out[r.y as usize * w * 4..(r.y + r.h) as usize * w * 4];
+        rows.par_chunks_mut(w * 4).enumerate().for_each(|(j, row)| {
+            let y = r.y as usize + j;
+            for x in r.x as usize..(r.x + r.w) as usize {
+                row[x * 4..x * 4 + 4].copy_from_slice(&self.seen_in(&tree, live, (y * w + x) * 4, &fx));
+            }
+        });
     }
     /// The pixel at byte offset `i` as the shown layers of `nodes` make it. A folder's contents are mixed on their
     /// own first, then the result is mixed in like one layer, so its opacity and blend mode act on the whole folder.

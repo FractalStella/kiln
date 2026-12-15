@@ -1068,6 +1068,9 @@ pub fn edges(app: u8, b: &Brush, a: &mut Vec<f32>, w: usize, h: usize, scale: f3
         if matches!(app, CSP | KILN) { (b.num(app, "wc_range") * scale).max(1.0) } else { (b.num(app, "size") * scale * 0.18).max(1.5) }
             as usize;
     let bl = box_blur(a, w, h, rad);
+    // Read once: a setting lookup goes through two string maps, far too slow for every pixel.
+    let (wc_opacity, wc_dark) = (b.num(app, "wc_opacity") / 100.0, b.num(app, "wc_dark") / 100.0 * 0.6);
+    let (wet, burnt) = (b.num(app, "pc_wet_edges") / 100.0, b.num(app, "pc_burnt") / 100.0 * 0.7);
     for i in 0..a.len() {
         if a[i] <= 0.0 {
             continue;
@@ -1079,13 +1082,12 @@ pub fn edges(app: u8, b: &Brush, a: &mut Vec<f32>, w: usize, h: usize, scale: f3
                 dark[i] = edge * 0.15;
             }
             CSP | KILN => {
-                a[i] *= 1.0 - b.num(app, "wc_opacity") / 100.0 * (1.0 - edge);
-                dark[i] = edge * b.num(app, "wc_dark") / 100.0 * 0.6;
+                a[i] *= 1.0 - wc_opacity * (1.0 - edge);
+                dark[i] = edge * wc_dark;
             }
             _ => {
-                let wet = b.num(app, "pc_wet_edges") / 100.0;
                 a[i] = a[i] * (1.0 - wet * 0.5) + bl[i] * wet * 0.5;
-                dark[i] = edge * b.num(app, "pc_burnt") / 100.0 * 0.7;
+                dark[i] = edge * burnt;
             }
         }
     }

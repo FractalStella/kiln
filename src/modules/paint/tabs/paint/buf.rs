@@ -182,15 +182,30 @@ impl PixBuf {
         d.h = y1.max(y + 1) - d.y;
         self.version += 1;
     }
+    /// Puts back what the stroke changed outside the selection guard (or, with the alpha locked, in the alpha),
+    /// where the picture changed since it was last shown: called after every pen move, so going over every tile of
+    /// a long stroke each time made it slower and slower.
     pub fn keep_inside_guard(&mut self) {
-        let guard = self.guard.clone();
-        if guard.is_none() && !self.lock_alpha {
+        if let Some(d) = self.dirty {
+            self.guard_tiles(Some(d));
+        }
+    }
+    fn guard_tiles(&mut self, near: Option<Rect>) {
+        if self.guard.is_none() && !self.lock_alpha {
             return;
         }
+        // Taken out rather than cloned: a lasso's mask is as big as the canvas.
+        let guard = self.guard.take();
         let lock = self.lock_alpha;
-        let Some(s) = self.stroke.take() else { return };
+        let Some(s) = self.stroke.take() else {
+            self.guard = guard;
+            return;
+        };
         for (tx, ty, old) in &s.tiles {
             let r = self.tile_rect(*tx, *ty);
+            if near.is_some_and(|n| r.x >= n.x + n.w || r.y >= n.y + n.h || r.x + r.w <= n.x || r.y + r.h <= n.y) {
+                continue;
+            }
             let mut changed = false;
             for y in r.y..r.y + r.h {
                 for x in r.x..r.x + r.w {
@@ -224,9 +239,10 @@ impl PixBuf {
             }
         }
         self.stroke = Some(s);
+        self.guard = guard;
     }
     pub fn end(&mut self) -> bool {
-        self.keep_inside_guard();
+        self.guard_tiles(None);
         let Some(s) = self.stroke.take() else { return false };
         if s.tiles.is_empty() {
             return false;
