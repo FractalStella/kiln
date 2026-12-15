@@ -455,6 +455,8 @@ pub struct Paint {
     brush_shelf: crate::gfx::brush::library::Shelf,
     /// The brush library window, while open.
     brush_lib: Option<brush_library::View>,
+    /// The Brushes dock's category chip (mockup Main: Sketch, Ink, Paint...); None shows every group.
+    brush_chip: Option<String>,
     brush_previews: HashMap<String, egui::TextureHandle>,
     brush_name: String,
     brush_error: Option<String>,
@@ -660,6 +662,7 @@ const DOCK_W: f32 = 260.0;
 const DOCK_TABS: [&[crate::ui::dock::PanelTab<'static>]; 5] = [
     &[
         crate::ui::dock::PanelTab { glyph: "paint", name: "Colour", colour: crate::theme::GROUP_2 },
+        crate::ui::dock::PanelTab { glyph: "grid", name: "Swatches", colour: crate::theme::GROUP_2 },
         crate::ui::dock::PanelTab { glyph: "rows", name: "Sliders", colour: crate::theme::GROUP_2 },
     ],
     &[
@@ -824,6 +827,7 @@ impl Paint {
             brushes_mine: brush_panel::load_mine(),
             brush_shelf: crate::gfx::brush::library::Shelf::load(),
             brush_lib: None,
+            brush_chip: None,
             brush_previews: HashMap::new(),
             brush_name: String::new(),
             brush_error: None,

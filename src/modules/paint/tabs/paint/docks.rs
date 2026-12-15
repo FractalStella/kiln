@@ -19,7 +19,7 @@ pub(super) const FOLD_IDS: [&str; 5] =
     ["paint_colour_dock", "paint_brushes_dock", "paint_layers_dock", "paint_preview_dock", "paint_tool_props"];
 /// The floating card of each tab when the docks close to icon strips: one per dock and tab.
 const CARD_IDS: [[&str; 4]; 5] = [
-    ["paint_colour_dock", "paint_sliders_card", "", ""],
+    ["paint_colour_dock", "paint_swatches_card", "paint_sliders_card", ""],
     ["paint_brushes_dock", "paint_library_card", "", ""],
     ["paint_layers_dock", "paint_history_card", "paint_fill_card", "paint_effects_card"],
     ["paint_preview_dock", "paint_navigator_card_dock", "paint_timelapse_card", ""],
@@ -200,11 +200,12 @@ impl Paint {
     /// The body of tab `tab` of column dock `k`.
     pub(super) fn dock_page(&mut self, ui: &mut egui::Ui, cx: &TabCtx, k: usize, tab: usize, d: &mut Doc) {
         match (k, tab) {
-            (0, 1) => self.sliders_page(ui),
+            (0, 1) => self.palette_row(ui, Some(d), true),
+            (0, 2) => self.sliders_page(ui),
             (0, _) => {
                 self.colour_panel(ui);
                 ui.add_space(crate::theme::size::GAP_M);
-                self.palette_row(ui, Some(d));
+                self.palette_row(ui, Some(d), false);
             }
             (1, 0) => self.brush_panel(ui),
             (1, _) => self.library_page(ui),
