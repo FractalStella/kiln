@@ -14,6 +14,15 @@ fn xf(w: i32, h: i32, c: (f32, f32)) -> Xform {
         smooth: true,
         mode: Mode::Free,
         quad: NO_QUAD,
+        mesh_n: 4,
+        mesh: [(0.0, 0.0); MESH_LEN],
+        liq: None,
+        liq_img: None,
+        liq_ver: 0,
+        liq_store: Vec::new(),
+        liq_last: (0.0, 0.0),
+        liq_rev: false,
+        liq_touched: false,
         held: None,
         dirty: false,
         bounds: Rect::new(0, 0, 0, 0),
@@ -22,7 +31,7 @@ fn xf(w: i32, h: i32, c: (f32, f32)) -> Xform {
 }
 
 fn held(x: &Xform, grab: Grab, at: (f32, f32)) -> Held {
-    Held { grab, c: x.c, scale: x.scale, deg: x.deg, quad: x.quad, at }
+    Held { grab, c: x.c, scale: x.scale, deg: x.deg, quad: x.quad, mesh: x.mesh, at }
 }
 
 fn near(a: (f32, f32), b: (f32, f32)) -> bool {
@@ -104,7 +113,7 @@ fn a_press_grabs_a_handle_then_the_inside_then_the_ring_around() {
 }
 
 fn pose(x: f32) -> Pose {
-    Pose { c: (x, 0.0), scale: (1.0, 1.0), deg: 0.0, smooth: true, quad: NO_QUAD }
+    Pose { c: (x, 0.0), scale: (1.0, 1.0), deg: 0.0, smooth: true, quad: NO_QUAD, mesh_n: 4, mesh: [(0.0, 0.0); MESH_LEN], liq: 0 }
 }
 
 #[test]
@@ -213,4 +222,52 @@ fn the_pose_remembers_the_pull_for_undo() {
     assert_ne!(a, b);
     a.quad = b.quad;
     assert_eq!(a, b);
+}
+
+#[test]
+fn warp_grabs_a_grid_point_and_dragging_it_bends_only_the_mesh() {
+    let mut x = xf(300, 300, (500.0, 500.0));
+    x.mode = Mode::Warp;
+    assert!(!x.has_mesh());
+    let (pts, _) = x.mesh_grid(1);
+    assert_eq!(pts.len(), 16);
+    assert!(near(pts[0], (350.0, 350.0)) && near(pts[15], (650.0, 650.0)));
+    let Some(Grab::Mesh(k)) = x.grab_at(pts[5], 1.0) else { panic!("a grid point") };
+    assert_eq!(k, 5);
+    x.drag(&held(&x, Grab::Mesh(5), pts[5]), (pts[5].0 + 6.0, pts[5].1), false, false);
+    assert!(x.has_mesh() && x.is_plain());
+    assert!(near(x.mesh_grid(1).0[5], (pts[5].0 + 6.0, pts[5].1)));
+    assert!(near(x.mesh_grid(1).0[0], pts[0]), "the other points stay");
+}
+
+#[test]
+fn a_point_on_the_piece_maps_back_through_box_quad_and_mesh() {
+    let mut x = xf(20, 10, (50.0, 40.0));
+    let s = x.to_src((50.0, 40.0)).unwrap();
+    assert!(near(s, (10.0, 5.0)), "{s:?}");
+    x.scale = (2.0, 2.0);
+    assert!(near(x.to_src((60.0, 45.0)).unwrap(), (15.0, 7.5)));
+    x.mesh[5] = (0.1, 0.0);
+    let s = x.to_src((50.0, 40.0)).unwrap();
+    assert!((s.0 - 10.0).abs() < 2.0 && (s.1 - 5.0).abs() < 1.0, "{s:?}");
+    assert!(x.to_src((500.0, 400.0)).is_none(), "off a warped piece");
+}
+
+#[test]
+fn a_liquify_stroke_is_one_undo_step_and_undo_brings_the_field_back() {
+    let mut x = xf(40, 40, (20.0, 20.0));
+    x.mode = Mode::Liquify;
+    assert!(matches!(x.grab_at((0.0, 0.0), 1.0), Some(Grab::Liquify)));
+    x.hist.settle(x.pose(), false);
+    x.liq_dab((15.0, 20.0), (20.0, 20.0), Liq::Push, 20.0, 1.0, false);
+    assert!(x.liq.as_ref().is_some_and(|f| !f.is_zero()) && x.dirty);
+    x.liq_end();
+    assert_eq!(x.liq_ver, 1);
+    x.hist.settle(x.pose(), false);
+    let back = x.hist.back(x.pose()).unwrap();
+    x.set_pose(back);
+    assert!(x.liq.is_none() && x.liq_ver == 0);
+    let again = x.hist.forward(x.pose()).unwrap();
+    x.set_pose(again);
+    assert!(x.liq.as_ref().is_some_and(|f| !f.is_zero()));
 }

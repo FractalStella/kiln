@@ -127,6 +127,12 @@ pub struct Opts {
     pub pick_layer: bool,
     /// The picker's sample: 1, 3 or 5 pixels square, averaged.
     pub pick_size: u8,
+    /// Liquify in the transform box (QA-0197): what a dab does, the brush's width in canvas pixels and its strength.
+    pub liq_kind: super::warp::Liq,
+    pub liq_size: f32,
+    pub liq_strength: f32,
+    /// Warp in the transform box: control points along each side of the grid (4 to 6).
+    pub warp_grid: usize,
     /// The widest opening in the lines a fill does not leak through, in pixels.
     pub fill_gap: i32,
     /// How far a fill spreads past its region, under the lines, in pixels.
@@ -215,6 +221,10 @@ impl Default for Opts {
             wand_all: false,
             pick_layer: false,
             pick_size: 1,
+            liq_kind: super::warp::Liq::Push,
+            liq_size: 80.0,
+            liq_strength: 0.5,
+            warp_grid: 4,
             fill_gap: 0,
             fill_grow: 0,
             dpat: Dpat::Checker,

@@ -337,7 +337,7 @@ fn read_px(image: &Img, x: i32, y: i32) -> [f32; 4] {
 }
 
 /// The picture at texel point (`u`, `v`): bilinear when `smooth`, else the texel it falls in. Premultiplied.
-fn sample(image: &Img, u: f32, v: f32, smooth: bool) -> [f32; 4] {
+pub(super) fn sample(image: &Img, u: f32, v: f32, smooth: bool) -> [f32; 4] {
     if !smooth {
         return read_px(image, (u + 1e-4).floor() as i32, (v + 1e-4).floor() as i32);
     }
@@ -356,7 +356,7 @@ fn sample(image: &Img, u: f32, v: f32, smooth: bool) -> [f32; 4] {
 
 /// The matrix taking the unit square to the quad `p` (top left, top right, bottom right, bottom left), row by row;
 /// None when the quad is degenerate (QA-0193).
-fn square_to_quad(p: [(f32, f32); 4]) -> Option<[f64; 9]> {
+pub(super) fn square_to_quad(p: [(f32, f32); 4]) -> Option<[f64; 9]> {
     let q = p.map(|(x, y)| (x as f64, y as f64));
     let (sx, sy) = (q[0].0 - q[1].0 + q[2].0 - q[3].0, q[0].1 - q[1].1 + q[2].1 - q[3].1);
     let (g, h) = if sx.abs() < 1e-9 && sy.abs() < 1e-9 {
