@@ -1415,14 +1415,17 @@ impl Paint {
             return self.adjust_cancel(doc);
         }
         if self.xform.is_some() {
-            return self.xform_cancel(doc);
+            return self.xform_undo(doc);
         }
         if doc.stack.undo(&mut doc.buf) {
             self.after_history(doc);
         }
     }
     fn redo(&mut self, doc: &mut Doc) {
-        if self.xform.is_some() || self.live.is_some() {
+        if self.xform.is_some() {
+            return self.xform_redo();
+        }
+        if self.live.is_some() {
             return;
         }
         if doc.stack.redo(&mut doc.buf) {
@@ -1899,6 +1902,7 @@ impl Tab for Paint {
         self.references_ui(&ctx);
         self.adjust_window(&ctx, &mut doc);
         self.navigator_card(&ctx, cx, &doc);
+        self.xform_settle(ctx.input(|i| i.pointer.any_down()));
         if let Some(d) = doc.as_mut() {
             self.xform_paint(d);
         }

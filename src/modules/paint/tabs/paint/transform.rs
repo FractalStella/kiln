@@ -54,6 +54,54 @@ pub struct Xform {
     held: Option<Held>,
     dirty: bool,
     bounds: Rect,
+    hist: Hist,
+}
+
+/// The box as one undo step sees it.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Pose {
+    pub c: (f32, f32),
+    pub scale: (f32, f32),
+    pub deg: f32,
+    pub smooth: bool,
+}
+
+/// Undo and redo inside the box (QA-0211): each finished change (a drag, a typed value, a flip) is one step; undoing
+/// past the first one is what cancels the transform.
+#[derive(Default)]
+pub struct Hist {
+    last: Option<Pose>,
+    past: Vec<Pose>,
+    future: Vec<Pose>,
+}
+
+impl Hist {
+    /// Notes the pose once the change is finished; `busy` while a drag or a pointer press is still going.
+    pub fn settle(&mut self, now: Pose, busy: bool) {
+        let Some(last) = self.last else {
+            self.last = Some(now);
+            return;
+        };
+        if busy || last == now {
+            return;
+        }
+        self.past.push(last);
+        self.future.clear();
+        self.last = Some(now);
+    }
+    /// The pose one step back, or None when there is none (the next undo cancels).
+    pub fn back(&mut self, now: Pose) -> Option<Pose> {
+        let prev = self.past.pop()?;
+        self.future.push(now);
+        self.last = Some(prev);
+        Some(prev)
+    }
+    pub fn forward(&mut self, now: Pose) -> Option<Pose> {
+        let next = self.future.pop()?;
+        self.past.push(now);
+        self.last = Some(next);
+        Some(next)
+    }
 }
 
 fn turn(v: (f32, f32), deg: f32) -> (f32, f32) {
@@ -62,6 +110,16 @@ fn turn(v: (f32, f32), deg: f32) -> (f32, f32) {
 }
 
 impl Xform {
+    fn pose(&self) -> Pose {
+        Pose { c: self.c, scale: self.scale, deg: self.deg, smooth: self.smooth }
+    }
+    fn set_pose(&mut self, p: Pose) {
+        self.c = p.c;
+        self.scale = p.scale;
+        self.deg = p.deg;
+        self.smooth = p.smooth;
+        self.dirty = true;
+    }
     fn half(&self) -> (f32, f32) {
         (self.src.w as f32 * self.scale.0 / 2.0, self.src.h as f32 * self.scale.1 / 2.0)
     }
@@ -223,6 +281,7 @@ impl Paint {
             held: None,
             dirty: true,
             bounds: Rect::new(0, 0, 0, 0),
+            hist: Hist::default(),
         });
         self.sel = None;
         self.xform_paint(doc);
@@ -254,6 +313,37 @@ impl Paint {
         self.shape = None;
         self.sel = Some(x.bounds.clip(doc.buf.w, doc.buf.h)).filter(|r| !r.is_empty());
         self.status.clear();
+    }
+
+    /// Notes a finished change of the box as an undo step; called every frame.
+    pub(super) fn xform_settle(&mut self, pointer_down: bool) {
+        if let Some(x) = self.xform.as_mut() {
+            let busy = pointer_down || x.held.is_some();
+            let now = x.pose();
+            x.hist.settle(now, busy);
+        }
+    }
+
+    /// Ctrl+Z while the box is up: one change back, or the cancel when nothing is left.
+    pub(super) fn xform_undo(&mut self, doc: &mut Doc) {
+        self.xform_settle(false);
+        let Some(x) = self.xform.as_mut() else { return };
+        x.held = None;
+        let now = x.pose();
+        match x.hist.back(now) {
+            Some(p) => x.set_pose(p),
+            None => self.xform_cancel(doc),
+        }
+    }
+
+    pub(super) fn xform_redo(&mut self) {
+        self.xform_settle(false);
+        let Some(x) = self.xform.as_mut() else { return };
+        x.held = None;
+        let now = x.pose();
+        if let Some(p) = x.hist.forward(now) {
+            x.set_pose(p);
+        }
     }
 
     /// Puts the layer back as it was before Ctrl+T.
