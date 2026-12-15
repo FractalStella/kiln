@@ -314,30 +314,19 @@ impl Paint {
                 ui.add(BarSlider::new(&mut b[2], -100.0..=100.0, "Yellow to blue").icon("blend", crate::theme::GROUP_6));
             }
             Kind::GradientMap => {
-                let strip = ui.allocate_exact_size(vec2(ui.available_width(), crate::theme::size::CONTROL), Sense::hover()).0;
-                crate::wallpaper::solid(ui, strip, crate::wallpaper::Solid::Preview);
-                let n = 32;
-                for i in 0..n {
-                    let (a, b) = (i as f32 / n as f32, (i + 1) as f32 / n as f32);
-                    let c = |k: usize| (p.gmap[0][k] as f32 + (p.gmap[1][k] as f32 - p.gmap[0][k] as f32) * a).round() as u8;
-                    let r = ERect::from_x_y_ranges(strip.left() + strip.width() * a..=strip.left() + strip.width() * b, strip.y_range());
-                    ui.painter().rect_filled(r, 0.0, Color32::from_rgb(c(0), c(1), c(2)));
+                super::gradient::editor(ui, &mut p.gmap, egui::Id::new("paint_gradient_map"));
+                for s in p.gmap.iter_mut() {
+                    s.col[3] = 255;
                 }
                 ui.horizontal(|ui| {
-                    ui.label("Dark");
-                    ui.color_edit_button_srgb(&mut p.gmap[0]);
-                    ui.label("Light");
-                    ui.color_edit_button_srgb(&mut p.gmap[1]);
-                    if crate::theme::icon_btn_tinted(ui, true, "switch", tint, "Swap the two colours").clicked() {
-                        p.gmap.swap(0, 1);
-                    }
                     if crate::theme::btn(ui, "Brush colours")
                         .on_hover_text("Dark from the second colour, light from the brush colour")
                         .clicked()
                     {
-                        p.gmap = brush;
+                        p.gmap = super::gradient::two(brush[0], brush[1]);
                     }
                 });
+                super::gradient::preset_row(ui, &mut p.gmap);
             }
             Kind::Threshold => {
                 histogram_picture(ui, &hist[0], &[p.threshold]);

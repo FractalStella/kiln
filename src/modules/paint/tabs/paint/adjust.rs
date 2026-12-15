@@ -105,7 +105,8 @@ pub struct Params {
     /// Colour balance for shadows, middle tones and highlights: cyan to red, magenta to green, yellow to blue, -100 to 100.
     pub balance: [[f32; 3]; 3],
     pub tone: usize,
-    pub gmap: [[u8; 3]; 2],
+    /// Gradient map: the colours from dark to light, as stops (opaque).
+    pub gmap: Vec<super::gradient::Stop>,
     pub threshold: f32,
     pub blur_px: f32,
     pub sharp_amt: f32,
@@ -128,7 +129,7 @@ impl Default for Params {
             hsbc: [0.0; 4],
             balance: [[0.0; 3]; 3],
             tone: 1,
-            gmap: [[0, 0, 0], [255, 255, 255]],
+            gmap: super::gradient::two([0, 0, 0], [255, 255, 255]),
             threshold: 128.0,
             blur_px: 2.0,
             sharp_amt: 100.0,
@@ -150,7 +151,7 @@ impl Params {
             Kind::Curves => self.curves = d.curves,
             Kind::HueSat => self.hsbc = d.hsbc,
             Kind::Balance => self.balance = d.balance,
-            Kind::GradientMap => self.gmap = d.gmap,
+            Kind::GradientMap => self.gmap = d.gmap.clone(),
             Kind::Threshold => self.threshold = d.threshold,
             Kind::Blur => self.blur_px = d.blur_px,
             Kind::Sharpen => (self.blur_px, self.sharp_amt) = (d.blur_px, d.sharp_amt),
@@ -176,7 +177,7 @@ pub fn run(kind: Kind, p: &Params, mut img: Img, seed: u32) -> Img {
         }
         Kind::HueSat => ops::hsbc(&mut img, p.hsbc[0], p.hsbc[1], p.hsbc[2], p.hsbc[3]),
         Kind::Balance => balance(&mut img, &p.balance),
-        Kind::GradientMap => gradient_map(&mut img, p.gmap),
+        Kind::GradientMap => gradient_map_stops(&mut img, &p.gmap),
         Kind::Threshold => threshold(&mut img, p.threshold),
         Kind::Blur => ops::blur(&mut img, p.blur_px),
         Kind::Sharpen => ops::sharpen(&mut img, p.blur_px, p.sharp_amt / 100.0),
@@ -285,11 +286,16 @@ pub fn balance(img: &mut Img, b: &[[f32; 3]; 3]) {
 }
 
 pub fn gradient_map(img: &mut Img, g: [[u8; 3]; 2]) {
+    gradient_map_stops(img, &super::gradient::two(g[0], g[1]));
+}
+
+/// Colours every pixel by its lightness along the stops (dark at 0, light at 1); alpha stays.
+pub fn gradient_map_stops(img: &mut Img, stops: &[super::gradient::Stop]) {
+    let stops = super::gradient::tidy(stops, ([0, 0, 0, 255], [255, 255, 255, 255]));
+    let lut: Vec<[u8; 4]> = (0..=255).map(|i| super::gradient::sample(&stops, i as f32 / 255.0)).collect();
     img.d.par_chunks_mut(4).for_each(|px| {
-        let l = luma(px);
-        for k in 0..3 {
-            px[k] = (g[0][k] as f32 + (g[1][k] as f32 - g[0][k] as f32) * l).round() as u8;
-        }
+        let c = lut[(luma(px) * 255.0).round().clamp(0.0, 255.0) as usize];
+        px[..3].copy_from_slice(&c[..3]);
     });
 }
 

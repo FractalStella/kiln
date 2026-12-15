@@ -121,7 +121,20 @@ impl Paint {
         }
         if t == Tool::Gradient {
             crate::forge_ui::toggle(ui, &mut self.opts.gdither, "Ordered dither", "");
-            super::gradient::panel(ui, &mut self.opts.gmode, ends.0, ends.1);
+            crate::theme::segmented(ui, &mut self.opts.gshape, &super::gradient::SHAPES);
+            if self.opts.gstops.len() >= 2 {
+                super::gradient::editor(ui, &mut self.opts.gstops, egui::Id::new("paint_gradient_stops"));
+                if crate::theme::icon_text_button(ui, "switch", "Two colours", false, "Back to the brush and second colour").clicked() {
+                    self.opts.gstops.clear();
+                }
+            } else {
+                super::gradient::panel(ui, &mut self.opts.gmode, ends.0, ends.1);
+                if crate::theme::icon_text_button(ui, "plus", "Add stops", false, "Edit the gradient with several colours").clicked() {
+                    let (s, e) = super::gradient::ends(self.opts.gmode, ends.0, ends.1);
+                    self.opts.gstops = vec![super::gradient::Stop { at: 0.0, col: s }, super::gradient::Stop { at: 1.0, col: e }];
+                }
+            }
+            super::gradient::preset_row(ui, &mut self.opts.gstops);
         }
         if t == Tool::Text {
             ui.add(egui::TextEdit::singleline(&mut self.words).hint_text("Words").desired_width(f32::INFINITY));

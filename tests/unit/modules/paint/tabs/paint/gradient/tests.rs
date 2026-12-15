@@ -1,0 +1,67 @@
+use super::*;
+
+fn st(at: f32, c: [u8; 4]) -> Stop {
+    Stop { at, col: c }
+}
+
+#[test]
+fn linear_runs_along_the_drag_and_clamps() {
+    let d = (10.0, 0.0);
+    assert_eq!(param(Shape::Linear, d, (0.0, 5.0)), 0.0);
+    assert!((param(Shape::Linear, d, (5.0, 9.0)) - 0.5).abs() < 1e-5);
+    assert_eq!(param(Shape::Linear, d, (30.0, 0.0)), 1.0);
+    assert_eq!(param(Shape::Linear, d, (-4.0, 0.0)), 0.0);
+}
+
+#[test]
+fn radial_reflected_and_diamond_are_symmetric_round_the_start() {
+    let d = (10.0, 0.0);
+    assert!((param(Shape::Radial, d, (0.0, 5.0)) - 0.5).abs() < 1e-5);
+    assert!((param(Shape::Radial, d, (-5.0, 0.0)) - 0.5).abs() < 1e-5);
+    assert!((param(Shape::Reflected, d, (-5.0, 7.0)) - 0.5).abs() < 1e-5);
+    assert!((param(Shape::Diamond, d, (3.0, 2.0)) - 0.5).abs() < 1e-5);
+    assert!((param(Shape::Diamond, d, (-3.0, -2.0)) - 0.5).abs() < 1e-5);
+}
+
+#[test]
+fn angle_sweeps_from_the_drag_direction() {
+    let d = (10.0, 0.0);
+    assert!(param(Shape::Angle, d, (5.0, 0.0)) < 0.01);
+    assert!((param(Shape::Angle, d, (0.0, 5.0)) - 0.25).abs() < 1e-5);
+    assert!((param(Shape::Angle, d, (-5.0, 0.0)) - 0.5).abs() < 1e-5);
+}
+
+#[test]
+fn stops_are_sorted_and_sampled_between_neighbours() {
+    let s = tidy(&[st(1.0, [0, 0, 255, 255]), st(0.0, [255, 0, 0, 255]), st(0.5, [0, 255, 0, 255])], ([0; 4], [0; 4]));
+    assert_eq!(s[0].at, 0.0);
+    assert_eq!(sample(&s, 0.5), [0, 255, 0, 255]);
+    assert_eq!(sample(&s, 0.0), [255, 0, 0, 255]);
+    assert_eq!(sample(&s, 1.0), [0, 0, 255, 255]);
+    let mid = sample(&s, 0.25);
+    assert!(mid[0] > 100 && mid[1] > 100 && mid[2] == 0);
+}
+
+#[test]
+fn ends_hold_outside_the_first_and_last_stop() {
+    let s = vec![st(0.25, [10, 20, 30, 255]), st(0.75, [200, 100, 50, 255])];
+    assert_eq!(sample(&s, 0.0), [10, 20, 30, 255]);
+    assert_eq!(sample(&s, 1.0), [200, 100, 50, 255]);
+}
+
+#[test]
+fn fewer_than_two_stops_fall_back_to_the_pair() {
+    let s = tidy(&[], ([1, 2, 3, 255], [4, 5, 6, 255]));
+    assert_eq!(s.len(), 2);
+    assert_eq!(s[1].col, [4, 5, 6, 255]);
+}
+
+#[test]
+fn presets_are_sorted_and_span_the_ramp() {
+    for (_, set) in presets() {
+        assert!(set.len() >= 2);
+        assert_eq!(set[0].at, 0.0);
+        assert_eq!(set[set.len() - 1].at, 1.0);
+        assert!(set.windows(2).all(|w| w[0].at <= w[1].at));
+    }
+}
