@@ -311,7 +311,7 @@ impl Tab for Customize {
             ui,
             "customize_layout",
             crate::ui::dock::Edge::Right,
-            crate::theme::size::DOCK_MEDIUM,
+            crate::theme::size::DOCK_WIDE,
             &spec,
             Default::default(),
             |ui| {
