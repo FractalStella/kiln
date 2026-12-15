@@ -57,6 +57,8 @@ mod quickshape;
 mod references;
 mod sel_bar;
 mod soft;
+mod symmetry;
+mod symmetry_ui;
 mod tip_cursor;
 mod tool_bar;
 mod tool_panel;
@@ -160,7 +162,7 @@ impl Doc {
 }
 
 struct Draw {
-    soft: Vec<((f32, f32), (f32, f32), soft::Stroke)>,
+    soft: Vec<(symmetry::Aff, (f32, f32), soft::Stroke)>,
     from: (f32, f32),
     raw: (f32, f32),
     tool: Tool,
@@ -395,6 +397,8 @@ pub struct Paint {
     /// Guides by canvas (QA-0186), and the one being dragged.
     guides: std::collections::BTreeMap<u32, guides::Guides>,
     guide_drag: Option<(guides::Axis, usize)>,
+    /// The symmetry handle being dragged (QA-0187).
+    sym_drag: Option<symmetry_ui::Grab>,
     anims: HashMap<u32, QuickAnim>,
     dialog: Option<Dialog>,
     thumbs: HashMap<u32, (u32, egui::TextureHandle)>,
@@ -643,18 +647,9 @@ use crate::ui::egui_util::rgb as c32;
 fn rgba(c: [u8; 3]) -> [u8; 4] {
     [c[0], c[1], c[2], 255]
 }
-type Copy2 = ((f32, f32), (f32, f32));
+type Copy2 = (symmetry::Aff, (f32, f32));
 fn copies(o: &Opts, w: f32, h: f32) -> Vec<Copy2> {
-    let mut flips = vec![(1.0, 1.0)];
-    if o.sym_x {
-        flips.push((-1.0, 1.0));
-    }
-    if o.sym_y {
-        flips.push((1.0, -1.0));
-    }
-    if o.sym_x && o.sym_y {
-        flips.push((-1.0, -1.0));
-    }
+    let sym = symmetry::Sym::of(o, w, h);
     let mut shifts: Vec<(f32, f32)> = vec![(0.0, 0.0)];
     if o.wrap {
         for x in [-w, 0.0, w] {
@@ -666,9 +661,9 @@ fn copies(o: &Opts, w: f32, h: f32) -> Vec<Copy2> {
         }
     }
     let mut all = vec![];
-    for f in &flips {
+    for f in sym.copies() {
         for s in &shifts {
-            all.push((*f, *s));
+            all.push((f, *s));
         }
     }
     all
@@ -677,12 +672,13 @@ fn copies(o: &Opts, w: f32, h: f32) -> Vec<Copy2> {
 fn pen_lean() -> crate::platform::tablet::Lean {
     crate::platform::tablet::tilt().unwrap_or_default()
 }
-/// The lean for a mirrored copy of the stroke: its direction flips with the copy.
-fn leaned(l: crate::platform::tablet::Lean, flip: (f32, f32)) -> crate::platform::tablet::Lean {
-    crate::platform::tablet::Lean { az: (flip.1 * l.az.sin()).atan2(flip.0 * l.az.cos()), ..l }
+/// The lean for a symmetry copy of the stroke: its direction turns or flips with the copy.
+fn leaned(l: crate::platform::tablet::Lean, copy: symmetry::Aff) -> crate::platform::tablet::Lean {
+    crate::platform::tablet::Lean { az: copy.dir(l.az), ..l }
 }
-fn mirrored(p: (f32, f32), flip: (f32, f32), shift: (f32, f32), w: f32, h: f32) -> (f32, f32) {
-    ((if flip.0 < 0.0 { w - p.0 } else { p.0 }) + shift.0, (if flip.1 < 0.0 { h - p.1 } else { p.1 }) + shift.1)
+fn mirrored(p: (f32, f32), copy: symmetry::Aff, shift: (f32, f32)) -> (f32, f32) {
+    let q = copy.apply(p);
+    (q.0 + shift.0, q.1 + shift.1)
 }
 fn is_img_ext(p: &std::path::Path) -> bool {
     p.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::imgfmt::is_ext(e))
@@ -750,6 +746,7 @@ impl Paint {
             live: None,
             guides: Default::default(),
             guide_drag: None,
+            sym_drag: None,
             anims: HashMap::new(),
             dialog: None,
             thumbs: HashMap::new(),
@@ -1013,7 +1010,7 @@ impl Paint {
     fn canvas_lean(&self) -> crate::platform::tablet::Lean {
         let l = pen_lean();
         let l = crate::platform::tablet::Lean { az: l.az - self.rot, ..l };
-        if self.flip_w.is_some() { leaned(l, (-1.0, 1.0)) } else { l }
+        if self.flip_w.is_some() { leaned(l, symmetry::Aff::FLIP_X) } else { l }
     }
 
     fn set_color(&mut self, n: u8, c: [u8; 3]) {
@@ -1229,7 +1226,7 @@ impl Paint {
         to: (f32, f32),
         a: [u8; 4],
         o: [u8; 4],
-    ) -> Vec<((f32, f32), (f32, f32), soft::Stroke)> {
+    ) -> Vec<(symmetry::Aff, (f32, f32), soft::Stroke)> {
         let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
         let keep = doc.stack.list[doc.stack.active].keep_alpha;
         let group = soft::Group::new();
@@ -1241,7 +1238,7 @@ impl Paint {
         let resume = self.wet_carry.clone().filter(|(uuid, _)| *uuid == eo.brush.uuid && soft::Stroke::keeps_paint(&eo.brush));
         let mut out = vec![];
         for (flip, shift) in copies(eo, w, h) {
-            let from = mirrored(start, flip, shift, w, h);
+            let from = mirrored(start, flip, shift);
             let (main, other) = ([a[0], a[1], a[2]], [o[0], o[1], o[2]]);
             let mut stroke = soft::Stroke::new(&eo.brush, from, main, other, t == Tool::Eraser || a[3] == 0, keep, &group);
             stroke.lean(leaned(lean, flip));
@@ -1253,7 +1250,7 @@ impl Paint {
             }
             stroke.dab(&mut doc.buf, from, self.start_force(), sel);
             if start != to {
-                stroke.move_to(&mut doc.buf, mirrored(to, flip, shift, w, h), self.force(), sel, false);
+                stroke.move_to(&mut doc.buf, mirrored(to, flip, shift), self.force(), sel, false);
             }
             out.push((flip, shift, stroke));
         }
@@ -1281,14 +1278,13 @@ impl Paint {
         doc.buf.revert();
         if soft_tool {
             let line = quickshape::outline(&found);
-            let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
             let strokes = self.soft_strokes(doc, &eo, tool, line[0], line[0], a, o);
             let Some(Drag::Draw(d)) = &mut self.drag else { return };
             d.soft = strokes;
             d.raw = line[line.len() - 1];
             for p in &line[1..] {
                 for (flip, shifted, stroke) in &mut d.soft {
-                    stroke.move_to(&mut doc.buf, mirrored(*p, *flip, *shifted, w, h), force, sel, true);
+                    stroke.move_to(&mut doc.buf, mirrored(*p, *flip, *shifted), force, sel, true);
                 }
             }
         } else {
@@ -1335,11 +1331,10 @@ impl Paint {
             return;
         }
         if !d.soft.is_empty() {
-            let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
             let lean = lean_now;
             for (flip, shifted, stroke) in &mut d.soft {
                 stroke.lean(leaned(lean, *flip));
-                stroke.move_to(&mut doc.buf, mirrored(fine, *flip, *shifted, w, h), force, sel, true);
+                stroke.move_to(&mut doc.buf, mirrored(fine, *flip, *shifted), force, sel, true);
             }
             doc.buf.keep_inside_guard();
             self.rng = rng;
@@ -1362,7 +1357,7 @@ impl Paint {
                     d.lx = x;
                     d.ly = y;
                 }
-                Tool::Line | Tool::Rect | Tool::Ellipse if eo.smooth && !eo.wrap && !eo.sym_x && !eo.sym_y => {
+                Tool::Line | Tool::Rect | Tool::Ellipse if eo.smooth && !eo.wrap && !symmetry::Sym::of(&eo, doc.buf.w as f32, doc.buf.h as f32).active() => {
                     doc.buf.revert();
                     let mut to = fine;
                     if shift {
@@ -1488,10 +1483,9 @@ impl Paint {
                     self.outline.clear();
                 }
                 if !d.soft.is_empty() {
-                    let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
                     let (force, sel) = (self.force(), self.sel);
                     for (flip, shift, stroke) in &mut d.soft {
-                        stroke.move_to(&mut doc.buf, mirrored(d.raw, *flip, *shift, w, h), force, sel, false);
+                        stroke.move_to(&mut doc.buf, mirrored(d.raw, *flip, *shift), force, sel, false);
                     }
                     for (_, _, stroke) in &mut d.soft {
                         stroke.finish(&mut doc.buf, sel);

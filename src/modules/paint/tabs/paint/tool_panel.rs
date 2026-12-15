@@ -163,12 +163,13 @@ impl Paint {
         let pressed =
             matches!(t, Tool::Brush | Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray | Tool::Line | Tool::Rect | Tool::Ellipse | Tool::Clone | Tool::Heal);
         ui.add_space(6.0);
+        if draws {
+            self.symmetry_rows(ui);
+        }
         ui.horizontal_wrapped(|ui| {
             let o = &mut self.opts;
             let mut items: Vec<(&mut bool, &str, &str, &str)> = Vec::new();
             if draws {
-                items.push((&mut o.sym_x, "mirror", "Mirror X", "Draw the same on the other half"));
-                items.push((&mut o.sym_y, "mirror", "Mirror Y", "Draw the same upside down"));
                 items.push((&mut o.wrap, "loop", "Wrap", "Strokes that leave one edge come back on the other, for tiling patterns"));
             }
             if matches!(t, Tool::Brush | Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray) {

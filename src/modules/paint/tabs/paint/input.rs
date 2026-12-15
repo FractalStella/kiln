@@ -155,7 +155,7 @@ impl Paint {
                 }
                 _ => true,
             };
-            if guide_ok && self.guide_event(&e, d) {
+            if guide_ok && (self.sym_event(&e, d) || self.guide_event(&e, d)) {
                 continue;
             }
             let inside = |p: Pos2| rect.contains(p) && own(p) && !self.over_header(p);
@@ -373,25 +373,7 @@ impl Paint {
             let (s, c) = turn.sin_cos();
             o + half + vec2(v.x * c - v.y * s, v.x * s + v.y * c)
         };
-        if self.opts.sym_x || self.opts.sym_y {
-            let st = EStroke::new(1.0, crate::theme::INFO);
-            if self.opts.sym_x {
-                painter.extend(egui::Shape::dashed_line(
-                    &[tp(w / 2.0, 0.0) - vec2(0.0, 6.0), tp(w / 2.0, h) + vec2(0.0, 6.0)],
-                    st,
-                    4.0,
-                    4.0,
-                ));
-            }
-            if self.opts.sym_y {
-                painter.extend(egui::Shape::dashed_line(
-                    &[tp(0.0, h / 2.0) - vec2(6.0, 0.0), tp(w, h / 2.0) + vec2(6.0, 0.0)],
-                    st,
-                    4.0,
-                    4.0,
-                ));
-            }
-        }
+        self.sym_draw(&painter, d, &tp);
         if !self.outline.is_empty() {
             let line: Vec<Pos2> = self.outline.iter().map(|p| tp(p.0, p.1)).collect();
             painter.add(egui::Shape::line(line.clone(), EStroke::new(2.0, crate::theme::BACKGROUND)));

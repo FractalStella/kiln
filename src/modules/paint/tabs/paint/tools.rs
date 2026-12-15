@@ -136,6 +136,11 @@ pub struct Opts {
     pub spray: f32,
     pub sym_x: bool,
     pub sym_y: bool,
+    /// Mirror (X and Y above), radial or kaleidoscope copies (QA-0187), about `sym_at` (parts of the canvas), the axis turned `sym_angle` degrees, `sym_n` turns.
+    pub sym_kind: super::symmetry::Kind,
+    pub sym_n: u32,
+    pub sym_angle: f32,
+    pub sym_at: (f32, f32),
     pub wrap: bool,
     /// Resting the pen at the end of a freehand stroke snaps it to a line, rectangle or ellipse (QA-0203).
     pub hold_snap: bool,
@@ -217,6 +222,10 @@ impl Default for Opts {
             spray: 0.35,
             sym_x: false,
             sym_y: false,
+            sym_kind: super::symmetry::Kind::Mirror,
+            sym_n: 6,
+            sym_angle: 0.0,
+            sym_at: (0.5, 0.5),
             wrap: false,
             hold_snap: true,
             grid: false,
@@ -253,23 +262,10 @@ impl Ctx<'_> {
 
 pub fn put(b: &mut PixBuf, c: &Ctx, x: i32, y: i32, col: [u8; 4], nosym: bool) {
     let (w, h) = (b.w, b.h);
-    let mut pts = [(x, y); 4];
-    let mut n = 1;
-    if !nosym {
-        if c.o.sym_x {
-            pts[n] = (w - 1 - x, y);
-            n += 1;
-        }
-        if c.o.sym_y {
-            pts[n] = (x, h - 1 - y);
-            n += 1;
-        }
-        if c.o.sym_x && c.o.sym_y {
-            pts[n] = (w - 1 - x, h - 1 - y);
-            n += 1;
-        }
-    }
-    for &(mut px, mut py) in &pts[..n] {
+    let sym = super::symmetry::Sym::of(c.o, w as f32, h as f32);
+    let n = if nosym { 1 } else { sym.count() };
+    for i in 0..n {
+        let (mut px, mut py) = if i == 0 { (x, y) } else { sym.nth(i).pixel(x, y) };
         if c.o.wrap {
             px = px.rem_euclid(w);
             py = py.rem_euclid(h);
