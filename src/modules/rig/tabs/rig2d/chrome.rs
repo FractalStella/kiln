@@ -74,33 +74,34 @@ pub fn chan_help(c: Chan) -> &'static str {
     }
 }
 
-fn cluster(ui: &mut egui::Ui, _name: &str, add: impl FnOnce(&mut egui::Ui)) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 2.0;
+fn column(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    ui.vertical_centered(|ui| {
+        ui.spacing_mut().item_spacing.y = 2.0;
         add(ui);
     });
 }
 fn itb(ui: &mut egui::Ui, compact: bool, id: &str, text: &str, selected: bool, tip: &str) -> egui::Response {
     if compact { theme::tool_button(ui, id, selected, text, "", tip) } else { theme::icon_text_button(ui, id, text, selected, tip) }
 }
-fn vsep(ui: &mut egui::Ui) {
-    let (r, _) = ui.allocate_exact_size(vec2(9.0, 28.0), Sense::hover());
-    ui.painter().line_segment([pos2(r.center().x, r.min.y + 3.0), pos2(r.center().x, r.max.y - 1.0)], Stroke::new(1.0, theme::SEPARATOR));
+fn hsep(ui: &mut egui::Ui) {
+    let (r, _) = ui.allocate_exact_size(vec2(26.0, 9.0), Sense::hover());
+    ui.painter().line_segment([pos2(r.min.x, r.center().y), pos2(r.max.x, r.center().y)], Stroke::new(1.0, theme::SEPARATOR));
 }
 
 impl Rig2d {
-    pub(super) fn toolbar(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn tool_rail(&mut self, ui: &mut egui::Ui) {
         let has = self.doc.is_some();
-        let compact = ui.available_width() < 1255.0;
-        ui.horizontal(|ui| { let sw = (ui.available_width() - 112.0).max(120.0);
-        egui::ScrollArea::horizontal().max_width(sw).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 3.0; ui.add_space(2.0);
+        let compact = true;
+        ui.spacing_mut().item_spacing = vec2(0.0, 3.0);
+        egui::ScrollArea::vertical().auto_shrink([false, false]).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
+            ui.vertical_centered(|ui| {
+            ui.spacing_mut().item_spacing = vec2(0.0, 3.0);
             let simple = self.qa.simple;
-            cluster(ui, "Level", |ui| {
+            column(ui, |ui| {
                 if itb(ui, compact, "sparkle", "Simple", simple, "Simple mode: only the basics for emotes and quick animations: bones, mesh bend, swap sets (mouths, eyes), opacity and show / hide keys. Click again for every tool.").clicked() { self.set_simple(!simple); }
             });
-            vsep(ui);
-            cluster(ui, "Tools", |ui| {
+            hsep(ui);
+            column(ui, |ui| {
                 for (t, g, title, key, desc) in [
                     (Tool::Select, "select", "Select", "Q", "Click a layer or bone to select it. Shift / Ctrl+click adds / toggles, drag empty space for a box (Alt = fully inside). Drag to move; handles rotate and scale; Alt+drag the origin cross moves the pivot."),
                     (Tool::Bone, "bone", "Bone", "B", "Drag in the view to draw a bone. While a bone is selected, new bones auto-parent to it (chain-style); Esc ends the chain, Alt+drag draws unparented. Setup mode only."),
@@ -127,8 +128,8 @@ impl Rig2d {
                     if menu_item(ui, "camera", "Camera (1920 x 1080)", "Frames the shot: exports and Camera view render through it").clicked() { self.add_camera(1920, 1080); }
                 });
             });
-            if !simple { vsep(ui);
-            cluster(ui, "Scene", |ui| {
+            if !simple { hsep(ui);
+            column(ui, |ui| {
                 let cur = if has { fx_layers::current_filter(self) } else { None };
                 let r = ui.add_enabled(has, |ui: &mut egui::Ui| itb(ui, compact, "filter", "Look", cur.is_some(), "A look for the whole picture: manga, cel, pixel art, CRT, VHS, film... Exports include it.")).on_disabled_hover_text("Open a file first");
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(300.0); let mut f = cur.clone(); if crate::screenfx::filter::filter_ui(ui, "rig2d", &mut f) { if ui.input(|i| i.pointer.any_down()) { fx_layers::set_filter_live(self, f); } else { fx_layers::set_filter(self, f); } } });
@@ -141,13 +142,8 @@ impl Rig2d {
                 if theme::tool_button(ui, "assets", self.ext_ui.assets_open, "Assets", "", "Open the asset browser: textures from the shared library to add as layers, fills or backgrounds.").clicked() { self.ext_ui.assets_open = !self.ext_ui.assets_open; }
                 if theme::tool_button(ui, "drive", self.dr.open, "Drive controls", "", "Sliders and 2D handles that move many layers, bones and meshes at once (like Live2D parameters).").clicked() { self.dr.open = !self.dr.open; if self.dr.open { self.dr.overlay = true; } }
             }); }
-            vsep(ui);
-            cluster(ui, "Mode", |ui| {
-                if itb(ui, compact, "setup", "Setup", self.mode == Mode::Setup, "Setup (Tab): edit the rest pose: draw bones, bind layers, shape meshes. Moves change the rest values.").clicked() { self.set_mode(Mode::Setup); }
-                if itb(ui, compact, "animate", "Animate", self.mode == Mode::Animate, "Animate (Tab): moving, rotating or scaling records keys at the playhead on the timeline.").clicked() { self.set_mode(Mode::Animate); }
-            });
-            vsep(ui);
-            cluster(ui, "View", |ui| {
+            hsep(ui);
+            column(ui, |ui| {
                 if theme::tool_button(ui, "fit", false, "Fit to window", "F", "Zoom and centre the whole document in the view.").clicked() { self.view.request_fit(); }
                 if theme::tool_button(ui, "eye", !self.clean, "Helpers", "H", "Show or hide everything drawn on top of the picture: bones, meshes, handles, gizmos. Off = clean view; clicking and dragging still work.").clicked() { self.clean = !self.clean; }
                 if simple { if theme::tool_button(ui, "onion", self.onion, "Onion skin", "", "Ghost the previous (red) and next (blue) frames while posing in Animate mode").clicked() { self.onion = !self.onion; self.dirty = true; } }
@@ -170,30 +166,10 @@ impl Rig2d {
                 }); }
                 if theme::tool_button(ui, "play", self.mini.on, "Mini preview", "P", "A small floating window that plays the current animation on its own loop, clean, while you keep editing.").clicked() { self.mini.on = !self.mini.on; }
             });
-            vsep(ui);
-            cluster(ui, "Edit", |ui| {
-                if ui.add_enabled(has, |ui: &mut egui::Ui| theme::tool_button(ui, "duplicate", false, "Duplicate", "Ctrl+D", "Copy the selected layers or groups.")).on_disabled_hover_text("Open a file first").clicked() { self.duplicate_selection(); }
-                if ui.add_enabled(has, |ui: &mut egui::Ui| theme::tool_button(ui, "delete", false, "Delete", "Del", "Delete everything selected (layers, groups, bones). In Animate mode you are asked first.")).on_disabled_hover_text("Open a file first").clicked() { self.request_delete(); }
             });
-            vsep(ui);
-            cluster(ui, "File", |ui| {
-                if itb(ui, compact, "open", "Open", false, "Open a layered file (.psd, .clip) or a PNG / JPG (Ctrl+O). You can also drop a file on the window.").clicked() { self.open_dialog(ui.ctx()); }
-                if ui.add_enabled(has, |ui: &mut egui::Ui| itb(ui, compact, "plus", "New rig", false, "Put the open file away and start an empty rig (Ctrl+N). You are asked to save first if it has changes.")).on_disabled_hover_text("Nothing is open").clicked() { crate::modules::request_new_file(); }
-                if !simple { let r = theme::tool_button(ui, "import", false, "Import options", "", "What to bring in the next time you open a file (masks, clipping groups, hidden layers, the paper layer), and the live source file the rig follows.");
-                egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Applies the next time you open a file");
-                    crate::forge_ui::toggle(ui, &mut self.opts.masks, "Layer masks", "Apply the file's layer masks to the imported layers");
-                    crate::forge_ui::toggle(ui, &mut self.opts.clip, "Clipping groups", "Keep clipping relationships (a layer drawn only where the one below is opaque)");
-                    crate::forge_ui::toggle(ui, &mut self.opts.hidden, "Hidden layers", "Also import layers that are switched off in the file");
-                    crate::forge_ui::toggle(ui, &mut self.opts.paper, "Paper layer", "Include the white paper / background layer of CLIP files");
-                    ui.separator(); self.source_ui(ui);
-                }); }
-            });
-        }));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.add_space(4.0); crate::theme::enabled_group(ui, has, "Open a file first", |ui| {
-                if theme::primary_button(ui, "export", "Export", "Open the Export window: Godot / glTF model, sprite sheet, PNG frames, GIF, APNG or video, with their settings (open a file first)").clicked() { self.open_export(); } }); });
         });
     }
+
 
     pub(super) fn coach(&self) -> String {
         if self.doc.is_none() {
@@ -238,12 +214,17 @@ impl Rig2d {
             ui,
             |ui| {
                 ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = theme::size::GAP_L;
                     if fresh {
-                        ui.label(RichText::new("●").color(theme::ACCENT));
-                        ui.label(RichText::new(&self.status).color(theme::TEXT));
-                    } else {
-                        ui.label(RichText::new(">").strong().color(theme::ACCENT));
-                        ui.label(RichText::new(self.coach()).color(theme::TEXT_SECONDARY)).on_hover_text(&self.status);
+                        theme::status_item(ui, "check", theme::ACCENT, &self.status);
+                    }
+                    if let Some(d) = &self.doc {
+                        let layers = d.nodes.iter().filter(|n| matches!(n.kind, Kind::Layer(_))).count();
+                        theme::status_item(ui, "bone", theme::GROUP_5, &format!("{} bones · {} layers", d.bones.len(), layers));
+                        if let Some(a) = self.cur_anim() {
+                            let (frames, now) = ((a.length * a.fps).round() as i32, (self.t * a.fps).round() as i32);
+                            theme::status_item(ui, "key", theme::GROUP_6, &format!("Frame {now} / {frames} · {} fps", a.fps));
+                        }
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if theme::dev() {
@@ -251,7 +232,7 @@ impl Rig2d {
                         }
                         let n = self.sel_count();
                         if n > 0 {
-                            ui.label(RichText::new(format!("{n} selected")).small().color(theme::ACCENT));
+                            theme::status_item(ui, "select", theme::ACCENT, &format!("{n} selected"));
                         }
                     });
                 });
