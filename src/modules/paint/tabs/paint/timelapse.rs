@@ -1,11 +1,13 @@
 //! Timelapse (QA-0205): while recording is on for a canvas, every change that settles (the same moment the canvas is
-//! published to the other modules) adds one small frame of the whole picture. The frames are replayed in a window
+//! published to the other modules) adds one small frame of the whole picture. The frames are replayed in the Game preview dock
 //! and exported as MP4 (with ffmpeg), GIF or APNG through the shared encoder (`texgen::animenc`). Recording is per
 //! canvas and off until turned on; the frames are saved with the project.
 
 use super::*;
 use crate::texgen::animenc::{self, Format};
 
+/// The replay picture is never drawn wider than this in the dock.
+const REPLAY_SIDE: f32 = 360.0;
 /// A frame's longest side. Small canvases (pixel art) are scaled up by a whole number so their pixels stay sharp.
 pub const MAX_SIDE: u32 = 512;
 /// Past this many frames every other frame is dropped, so a long painting keeps a bounded recording (memory and
@@ -213,8 +215,9 @@ impl Paint {
             ui.separator();
             let has = n > 0;
             crate::theme::enabled_group(ui, has, "Nothing recorded on this canvas yet", |ui| {
-                if crate::theme::menu_item_icon(ui, "play", SUCCESS, "Replay").on_hover_text("Play the recording in a window").clicked() {
+                if crate::theme::menu_item_icon(ui, "play", SUCCESS, "Replay").on_hover_text("Play the recording in the Timelapse tab of the Game preview dock").clicked() {
                     self.replay = Some(Replay { id, at: 0.0, playing: true, tex: None });
+                    self.show_dock_tab(ui.ctx(), super::docks::PREVIEW, super::docks::TIMELAPSE_TAB);
                     ui.close();
                 }
                 ui.horizontal(|ui| {
@@ -289,9 +292,13 @@ impl Paint {
         );
     }
 
-    /// The Replay window: the recording played at `FPS`, with play/pause and a frame slider.
-    pub(super) fn timelapse_window(&mut self, ctx: &egui::Context) {
-        let Some(mut rp) = self.replay.take() else { return };
+    /// The Timelapse tab of the Game preview dock: the recording played at `FPS`, with play/pause and a frame slider.
+    pub(super) fn timelapse_page(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        let Some(mut rp) = self.replay.take() else {
+            super::docks::dock_hint(ui, "Nothing is playing. Pick Replay in the Timelapse menu.");
+            return;
+        };
         let Some(rec) = self.timelapse.get(&rp.id).filter(|r| !r.frames.is_empty()) else { return };
         let n = rec.frames.len();
         if rp.playing {
@@ -310,9 +317,9 @@ impl Paint {
             rp.tex = Some((k, ctx.load_texture("paint_timelapse_replay", img, egui::TextureOptions::NEAREST)));
         }
         let (fw, fh) = (rec.w.max(1) as f32, rec.h.max(1) as f32);
-        let mut open = true;
-        egui::Window::new("Timelapse").open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
-            let side = 360.0;
+        let mut close = false;
+        super::docks::dock_form(ui, |ui| {
+            let side = ui.available_width().min(REPLAY_SIDE);
             let s = (side / fw).min(side / fh);
             let (r, _) = ui.allocate_exact_size(vec2(fw * s, fh * s), Sense::hover());
             crate::ui::canvas2d::checker(ui.painter(), r, 12.0);
@@ -337,8 +344,9 @@ impl Paint {
                     rp.playing = false;
                 }
             });
+            close = crate::theme::quiet_button(ui, "Close", "Stop the replay").clicked();
         });
-        if open {
+        if !close {
             self.replay = Some(rp);
         }
     }

@@ -221,18 +221,7 @@ impl Paint {
                 }
             }
             if pressed {
-                let open = self.pen_curve_open;
-                if crate::theme::icon_text_button(
-                    ui,
-                    "curve",
-                    "Pressure curve",
-                    open,
-                    "Shape and calibrate the pen's pressure for every brush",
-                )
-                .clicked()
-                {
-                    self.pen_curve_open = !open;
-                }
+                self.pen_curve_button(ui, "Pressure curve", "Shape and calibrate the pen's pressure for every brush");
             }
             // The current layer's colour (QA-0081 in the Layers dock); this switches it on or off (QA-0150).
             if let Some(d) = doc.as_mut() {
