@@ -298,6 +298,7 @@ pub fn code_view(
     host: &mut dyn Surround,
 ) -> ViewOut {
     let mut res = ViewOut::default();
+    crate::wallpaper::solid(ui, ui.available_rect_before_wrap(), crate::wallpaper::Solid::Code);
     let ctx = ui.ctx().clone();
     let lang = doc.lang();
     let code = lang.is_code();
@@ -545,10 +546,10 @@ pub fn code_view(
             if let Some(mark) = marks.iter().filter(|m| m.line < top_line).max_by_key(|m| m.line) {
                 let band = Rect::from_min_size(scrolled.inner_rect.min, vec2(scrolled.inner_rect.width(), 22.0));
                 let p = ui.painter_at(band);
-                p.rect_filled(band, 0.0, crate::theme::SURFACE_SUNKEN.gamma_multiply(0.96));
+                p.rect_filled(band, 0.0, crate::theme::FIELD.gamma_multiply(0.96));
                 p.rect_filled(Rect::from_min_size(band.min, vec2(3.0, band.height())), 0.0, mark.color);
                 p.text(band.left_center() + vec2(view::GUTTER_W + 4.0, 0.0), egui::Align2::LEFT_CENTER, &mark.name, FontId::monospace(prefs.font_size), mark.color);
-                p.hline(band.x_range(), band.bottom() - 0.5, egui::Stroke::new(1.0, crate::theme::BORDER));
+                p.hline(band.x_range(), band.bottom() - 0.5, egui::Stroke::new(1.0, crate::theme::SEPARATOR));
             }
         }
         if map {

@@ -66,7 +66,7 @@ impl Shell {
                 let cross = egui::Rect::from_center_size(egui::pos2(head.right() - 16.0, head.center().y), vec2(26.0, 26.0));
                 let hit = ui.interact(cross, egui::Id::unique(("kiln_sheet_close", m.id)), egui::Sense::click());
                 if hit.hovered() {
-                    ui.painter().rect_filled(cross, 6.0, theme::SURFACE_RAISED);
+                    ui.painter().rect_filled(cross, 6.0, theme::CONTROL);
                 }
                 theme::glyph(ui.painter(), "close", cross.center(), if hit.hovered() { theme::TEXT } else { theme::TEXT_SECONDARY });
                 if hit.on_hover_text("Close  Esc").clicked() {
@@ -131,8 +131,9 @@ impl Shell {
             cmds.push((l, "Here", Cmd::Here(n)));
         }
         if self.module.is_some() {
+            let tab_id = self.tabs[self.cur].id();
             for (n, a) in self.tabs[self.cur].actions().iter().enumerate().filter(|(_, a)| a.in_palette) {
-                let keys = a.keys_text(ctx).map_or_else(String::new, |k| format!("  ·  {k}"));
+                let keys = crate::ui::keymap::keys_label(tab_id, a).map_or_else(String::new, |k| format!("  ·  {k}"));
                 cmds.push((format!("{}{keys}", a.label), "Here", Cmd::Action(n)));
             }
         }
@@ -187,7 +188,8 @@ impl Shell {
                     egui::TextEdit::singleline(&mut pal.query).hint_text("Find a workspace, file or command").desired_width(f32::INFINITY),
                 );
                 r.request_focus();
-                if r.changed() {
+                let typed = r.changed();
+                if typed {
                     pal.sel = 0;
                 }
                 ui.separator();
@@ -214,7 +216,7 @@ impl Shell {
                             ui.horizontal(|ui| {
                                 let w = ui.available_width();
                                 let resp = ui.add_sized([w - 80.0, 26.0], egui::Button::selectable(i == pal.sel, c.0.as_str()));
-                                if i == pal.sel {
+                                if i == pal.sel && (down || up || typed) {
                                     resp.scroll_to_me(None);
                                 }
                                 if resp.clicked() {

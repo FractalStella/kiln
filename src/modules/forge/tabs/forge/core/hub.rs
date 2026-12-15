@@ -55,7 +55,7 @@ pub(super) fn with_deps(sel: &HashSet<&'static str>) -> HashSet<&'static str> {
     out
 }
 
-/// Sets the `[autoload]` entries in the text of a project.godot.
+/// Sets the `[autoload]` entries in the text of a game.kgame.
 pub(super) fn set_autoloads(text: &str, entries: &[(String, String)], remove: &[String]) -> String {
     let mut lines: Vec<String> = text.lines().map(String::from).collect();
     let start = lines.iter().position(|l| l.trim() == "[autoload]");
@@ -104,9 +104,9 @@ pub(super) fn set_autoloads(text: &str, entries: &[(String, String)], remove: &[
     s
 }
 
-/// The kits whose autoload the project already lists in project.godot (what a teammate's copy needs on this computer).
+/// The kits whose autoload the project already lists in game.kgame (what a teammate's copy needs on this computer).
 pub(super) fn needed_kits(project: &Path) -> HashSet<&'static str> {
-    let text = std::fs::read_to_string(project.join("project.godot")).unwrap_or_default();
+    let text = std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
     KITS.iter().filter(|k| k.4.is_some_and(|(_, file)| text.contains(&kit_res(k.0, file)))).map(|k| k.0).collect()
 }
 
@@ -140,7 +140,7 @@ pub(super) fn install_kits(project: &Path, sel: &HashSet<&'static str>) -> anyho
             let _ = std::fs::write(kd.join(n), t);
         }
     }
-    let pg = project.join("project.godot");
+    let pg = project.join(crate::project::godot::GAME_FILE);
     let text = std::fs::read_to_string(&pg)?;
     let entries: Vec<(String, String)> =
         KITS.iter().filter(|k| sel.contains(k.0)).filter_map(|k| k.4.map(|(n, f)| (n.to_string(), kit_res(k.0, f)))).collect();
@@ -168,7 +168,7 @@ pub(super) fn remove_kit(project: &Path, kit: &str) -> anyhow::Result<()> {
         let _ = std::fs::remove_dir_all(&dir).or_else(|_| std::fs::remove_dir(&dir));
     }
     if let Some((_, _, _, _, Some((n, _)))) = KITS.iter().find(|k| k.0 == kit) {
-        let pg = project.join("project.godot");
+        let pg = project.join(crate::project::godot::GAME_FILE);
         if let Ok(t) = std::fs::read_to_string(&pg) {
             let _ = crate::util::files::save_file(&pg, set_autoloads(&t, &[], &[n.to_string()]));
         }
@@ -299,8 +299,7 @@ pub(super) fn command_docs() -> Vec<crate::ember::docs::Entry> {
 
 pub(super) fn unused_kits(project: &Path) -> Vec<&'static str> {
     let installed: Vec<String> = installed_kits(project);
-    let mut files: Vec<PathBuf> = vec![];
-    walk_files(project, project, &mut files, &["gd", "kn", "cs", "json", "tscn", "kdlg"]);
+    let files: Vec<PathBuf> = crate::util::files::source_files(project, &["gd", "kn", "cs", "json", "tscn", "kdlg"]);
     let mut texts: Vec<(bool, String)> = vec![];
     for file in files.iter().filter(|f| {
         !f.starts_with(project.join("addons"))
@@ -937,7 +936,7 @@ pub(super) fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String
             "label" | "jump" | "common" | "emit" => show_val(&list[i]["name"]),
             _ => String::new(),
         };
-        egui::Frame::NONE.fill(theme::SURFACE_SUNKEN).corner_radius(4.0).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
+        egui::Frame::NONE.fill(theme::FIELD).corner_radius(4.0).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
             theme::row(ui, |ui| {
                 ui.label(RichText::new(label).color(theme::ACCENT).strong());
                 ui.label(RichText::new(summary).color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
@@ -1168,25 +1167,6 @@ pub(super) fn save_json(p: &Path, v: &Value) -> bool {
         }
     }
 }
-pub(super) fn walk_files_pub(root: &Path, dir: &Path, out: &mut Vec<PathBuf>, exts: &[&str]) {
-    walk_files(root, dir, out, exts)
-}
-fn walk_files(root: &Path, dir: &Path, out: &mut Vec<PathBuf>, exts: &[&str]) {
-    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let p = e.path();
-        if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) {
-            continue;
-        }
-        if p.is_dir() {
-            if p != root.join("builds") {
-                walk_files(root, &p, out, exts);
-            }
-        } else if p.extension().and_then(|x| x.to_str()).is_some_and(|x| exts.contains(&x)) {
-            out.push(p);
-        }
-    }
-}
-
 fn collect_unlocks(v: &Value, out: &mut Vec<String>) {
     match v {
         Value::Object(o) => {
@@ -1210,9 +1190,8 @@ fn collect_unlocks(v: &Value, out: &mut Vec<String>) {
 
 /// Which events unlock which moment, plus problems (unreachable moments, unknown ids).
 pub(super) fn build_ledger(project: &Path, moments: &[Value]) -> (Vec<(String, String, Vec<String>, Vec<String>)>, Vec<String>) {
-    let mut files = vec![];
-    walk_files(project, &project.join("events"), &mut files, &["json"]);
-    walk_files(project, &project.join("kiln"), &mut files, &["json"]);
+    let mut files = crate::util::files::source_files(&project.join("events"), &["json"]);
+    files.extend(crate::util::files::source_files(&project.join("kiln"), &["json"]));
     let mut sources: HashMap<String, Vec<String>> = HashMap::new();
     let mut unknown = vec![];
     let ids: HashSet<String> = moments.iter().filter_map(|m| m["id"].as_str().map(String::from)).collect();
@@ -1266,11 +1245,9 @@ impl Engine {
     pub(super) fn open_hub(&mut self) {
         let Some(p) = self.project() else { return };
         let kd = p.join("kiln");
-        let mut events = vec![];
-        walk_files(&p, &p.join("events"), &mut events, &["json"]);
+        let mut events = crate::util::files::source_files(&p.join("events"), &["json"]);
         events.sort();
-        let mut files = vec![];
-        walk_files(&p, &p, &mut files, &["tscn", "json", "kdlg", "ogg", "wav", "mp3", "png", "webp"]);
+        let files = crate::util::files::source_files(&p, &["tscn", "json", "kdlg", "ogg", "wav", "mp3", "png", "webp"]);
         let mut files: Vec<String> = files
             .iter()
             .filter(|f| !f.starts_with(p.join("addons")) && !f.starts_with(p.join(".godot")))
@@ -2495,13 +2472,10 @@ impl Engine {
             }
         };
         if let Some(u) = embed {
-            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::SURFACE_SUNKEN).inner_margin(egui::Margin::same(16))).show(
-                u,
-                |ui| {
-                    crate::wallpaper::draw_here(ui, ui.max_rect());
-                    egui::ScrollArea::vertical().id_salt("hub_page_scroll").auto_shrink([false, false]).show(ui, |ui| body(ui));
-                },
-            );
+            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::FIELD).inner_margin(egui::Margin::same(16))).show(u, |ui| {
+                crate::wallpaper::draw_here(ui, ui.max_rect());
+                egui::ScrollArea::vertical().id_salt("hub_page_scroll").auto_shrink([false, false]).show(ui, |ui| body(ui));
+            });
         } else {
             egui::Window::new("Kits & Hub").open(&mut open).default_size([860.0, 600.0]).resizable(true).show(ctx, |ui| body(ui));
         }

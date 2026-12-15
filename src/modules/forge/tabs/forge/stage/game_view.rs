@@ -543,8 +543,8 @@ impl Engine {
                 }
             }
         }
-        let pause_key: i64 = super::view::godot_key_pub(self.xf.x.settings.key("pause")).unwrap_or(-1);
-        let step_key: i64 = super::view::godot_key_pub(self.xf.x.settings.key("step")).unwrap_or(-1);
+        let pause_key: i64 = super::view::godot_key(self.xf.x.settings.key("pause")).unwrap_or(-1);
+        let step_key: i64 = super::view::godot_key(self.xf.x.settings.key("step")).unwrap_or(-1);
         let Some(host) = (if self.game_host.is_some() { self.game_host.as_mut() } else { self.host.as_mut() }) else { return };
         let game: &mut Game = &mut self.xf.x.game;
         if game.deferred != 0 {
@@ -759,8 +759,8 @@ pub fn translate_keys(events: &[egui::Event]) -> Vec<KeyOut> {
         match &events[index] {
             egui::Event::Key { key, physical_key, pressed, repeat, modifiers } => {
                 if *key != egui::Key::Escape {
-                    if let Some(typed) = super::view::godot_key_pub(*key) {
-                        let phys: i64 = physical_key.and_then(super::view::godot_key_pub).unwrap_or(typed);
+                    if let Some(typed) = super::view::godot_key(*key) {
+                        let phys: i64 = physical_key.and_then(super::view::godot_key).unwrap_or(typed);
                         let shifted: bool = matches!(
                             *key,
                             egui::Key::Exclamationmark
@@ -811,7 +811,7 @@ pub fn translate_keys(events: &[egui::Event]) -> Vec<KeyOut> {
 mod tests;
 
 pub(super) fn native_game_size(project: &Path) -> (u32, u32) {
-    let text: String = std::fs::read_to_string(project.join("project.godot")).unwrap_or_default();
+    let text: String = std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
     let read = |key: &str| -> Option<u32> {
         text.lines().find_map(|line| {
             line.trim().strip_prefix(key).and_then(|rest| rest.strip_prefix('=')).and_then(|value| value.trim().parse::<u32>().ok())
@@ -855,7 +855,7 @@ pub(super) fn boot_screen(painter: &egui::Painter, rect: Rect, time: f64, projec
         theme::TEXT_SECONDARY,
     );
     let bar = Rect::from_center_size(c + vec2(0.0, 56.0), vec2(260.0, 6.0));
-    painter.rect_filled(bar, 3.0, theme::SURFACE);
+    painter.rect_filled(bar, 3.0, theme::DOCK);
     let t: f32 = ((time * 0.8).fract()) as f32;
     let w: f32 = 90.0;
     let x: f32 = bar.left() - w + t * (bar.width() + w * 2.0);

@@ -8,9 +8,8 @@ fn is_picture(p: &Path) -> bool {
     p.extension().and_then(|e| e.to_str()).map(|e| e.to_lowercase()).is_some_and(|e| ["png", "jpg", "jpeg", "webp"].contains(&e.as_str()))
 }
 
-fn pictures_in(root: &Path, dir: &Path) -> Vec<PathBuf> {
-    let mut out = vec![];
-    super::hub::walk_files_pub(root, dir, &mut out, &["png", "jpg", "jpeg", "webp"]);
+fn pictures_in(dir: &Path) -> Vec<PathBuf> {
+    let mut out = crate::util::files::source_files(dir, &["png", "jpg", "jpeg", "webp"]);
     out.retain(|p| is_picture(p));
     out.sort();
     out
@@ -82,9 +81,9 @@ fn save_jpeg(img: &DynamicImage, path: &Path, quality: u8) -> anyhow::Result<()>
     enc.encode_image(&img.to_rgb8()).map_err(anyhow::Error::from)
 }
 
-pub(super) fn optimise(project: &Path, folder: &Path, out_dir: &Path, opts: Opts) -> Report {
+pub(super) fn optimise(folder: &Path, out_dir: &Path, opts: Opts) -> Report {
     let mut report = Report::default();
-    let all = pictures_in(project, folder);
+    let all = pictures_in(folder);
     let total = all.len();
     let mut for_webp: Vec<PathBuf> = vec![];
     for (index, file) in all.into_iter().enumerate() {
@@ -301,7 +300,7 @@ pub(super) fn pack_atlas_with(
     pad: u32,
     extrude_edges: bool,
 ) -> anyhow::Result<(usize, usize)> {
-    let files = pictures_in(project, folder);
+    let files = pictures_in(folder);
     if files.is_empty() {
         return Err(anyhow::anyhow!("no pictures in that folder"));
     }
@@ -348,10 +347,10 @@ pub(super) fn platform_compression(project: &Path, folder: &Path, target: &str) 
         "small" => ("1", "false"),
         _ => return Err(anyhow::anyhow!("Unknown platform")),
     };
-    let mut n = batch_import_value(project, folder, "compress/mode", mode);
-    n += batch_import_value(project, folder, "compress/high_quality", high);
+    let mut n = batch_import_value(folder, "compress/mode", mode);
+    n += batch_import_value(folder, "compress/high_quality", high);
     if target == "mobile" || target == "web" {
-        let file = project.join("project.godot");
+        let file = project.join(crate::project::godot::GAME_FILE);
         let text = std::fs::read_to_string(&file)?;
         let text = super::pcfg::set(&text, "rendering/textures/vram_compression/import_etc2_astc", "true");
         crate::util::files::save_file(&file, text)?;
@@ -359,9 +358,9 @@ pub(super) fn platform_compression(project: &Path, folder: &Path, target: &str) 
     Ok(n)
 }
 
-pub(super) fn batch_import_value(project: &Path, folder: &Path, key: &str, value: &str) -> usize {
+pub(super) fn batch_import_value(folder: &Path, key: &str, value: &str) -> usize {
     let mut n = 0;
-    for f in pictures_in(project, folder) {
+    for f in pictures_in(folder) {
         let sc = super::assets::sidecar(&f);
         if let Ok(t) = std::fs::read_to_string(&sc) {
             let new = super::assets::write_value(&t, key, value);
@@ -464,10 +463,10 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
                     lossy_webp: st.webp,
                 };
                 let out = proj.join(format!("{}_optimised", st.folder.trim()));
-                let (p, src) = (proj.to_path_buf(), folder.clone());
+                let src = folder.clone();
                 progress(0, 1);
                 std::thread::spawn(move || {
-                    let r = optimise(&p, &src, &out, opts);
+                    let r = optimise(&src, &out, opts);
                     let text = format!(
                         "{} picture(s) went from {:.1} MB to {:.1} MB. The copies are in {}{}",
                         r.files,
@@ -554,7 +553,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
             .wrap(),
         );
         if theme::primary_button(ui, "", "Apply to the folder", "Edits the .import file of each picture in the folder").clicked() {
-            let n = batch_import_value(proj, &folder, st.key.trim(), st.value.trim());
+            let n = batch_import_value(&folder, st.key.trim(), st.value.trim());
             st.msg = format!("Changed {n} import file(s). The engine imports them again.");
         }
     });

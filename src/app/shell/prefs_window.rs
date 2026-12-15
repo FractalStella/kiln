@@ -1,7 +1,7 @@
 use super::*;
 
-const ZOOM_MIN: f32 = 0.7;
-const ZOOM_MAX: f32 = 2.0;
+const ZOOM_MIN: f32 = theme::UI_SCALE_MIN;
+const ZOOM_MAX: f32 = theme::UI_SCALE_MAX;
 const SIZE_PRESETS: [f32; 4] = [0.9, 1.0, 1.25, 1.5];
 const PREVIEW: egui::Vec2 = vec2(300.0, 190.0);
 const PREVIEW_SIDE_W: f32 = 96.0;
@@ -144,12 +144,12 @@ fn preview(ui: &mut egui::Ui, scale: f32) -> egui::Response {
     let pad = sp.button_padding * s;
     p.rect_filled(rect, theme::SPACE_M, theme::BACKGROUND);
     let strip = egui::Rect::from_min_size(rect.min, vec2(rect.width(), row + 2.0 * gap));
-    p.rect_filled(strip, 0.0, theme::SURFACE);
+    p.rect_filled(strip, 0.0, theme::DOCK);
     let mut x = strip.left() + gap;
     for (name, on) in [("Paint", true), ("Code", false)] {
         let g = p.layout_no_wrap(name.to_string(), body.clone(), if on { theme::TEXT } else { theme::TEXT_SECONDARY });
         let r = egui::Rect::from_min_size(egui::pos2(x, strip.top() + gap), vec2(g.size().x + 2.0 * pad.x, row));
-        p.rect_filled(r, theme::SPACE_S * s, if on { theme::SURFACE_SELECTED } else { theme::SURFACE_RAISED });
+        p.rect_filled(r, theme::SPACE_S * s, if on { theme::SELECTED } else { theme::CONTROL });
         if on {
             p.line_segment([r.left_bottom(), r.right_bottom()], egui::Stroke::new(theme::SPACE_XS * s, theme::ACCENT));
         }
@@ -157,7 +157,7 @@ fn preview(ui: &mut egui::Ui, scale: f32) -> egui::Response {
         x = r.right() + gap;
     }
     let side = egui::Rect::from_min_max(strip.left_bottom(), egui::pos2(rect.left() + PREVIEW_SIDE_W * s, rect.bottom()));
-    p.rect_filled(side, 0.0, theme::SURFACE);
+    p.rect_filled(side, 0.0, theme::DOCK);
     let mut y = side.top() + gap;
     for (name, ink) in [("Brush", theme::GROUP_1), ("Layers", theme::GROUP_6), ("Colour", theme::GROUP_2)] {
         let dot = theme::SPACE_S * s;
@@ -170,7 +170,7 @@ fn preview(ui: &mut egui::Ui, scale: f32) -> egui::Response {
         egui::pos2(side.right() + 2.0 * gap, side.top() + 2.0 * gap),
         egui::pos2(rect.right() - 2.0 * gap, rect.bottom() - 2.0 * gap),
     );
-    p.rect_filled(card, theme::SPACE_M * s, theme::SURFACE);
+    p.rect_filled(card, theme::SPACE_M * s, theme::DOCK);
     let mut y = card.top() + 2.0 * gap;
     let g = p.layout_no_wrap("Heading".to_string(), heading, theme::TEXT);
     let h = g.size().y;
@@ -179,14 +179,14 @@ fn preview(ui: &mut egui::Ui, scale: f32) -> egui::Response {
     for w in [0.9, 0.6] {
         let bar =
             egui::Rect::from_min_size(egui::pos2(card.left() + 2.0 * gap, y), vec2((card.width() - 4.0 * gap) * w, theme::SPACE_M * s));
-        p.rect_filled(bar, theme::SPACE_S * s, theme::SURFACE_RAISED);
+        p.rect_filled(bar, theme::SPACE_S * s, theme::CONTROL);
         y += theme::SPACE_M * s + gap;
     }
     let g = p.layout_no_wrap("Add".to_string(), body, theme::TEXT);
     let b = egui::Rect::from_min_size(egui::pos2(card.left() + 2.0 * gap, y + gap), vec2(g.size().x + 2.0 * pad.x, row));
-    p.rect_filled(b, theme::SPACE_S * s, theme::SURFACE_RAISED);
+    p.rect_filled(b, theme::SPACE_S * s, theme::CONTROL);
     p.galley(egui::pos2(b.left() + pad.x, b.center().y - g.size().y / 2.0), g, theme::TEXT);
     // The owner's mockup frames the preview: without it the small Kiln's panels melt into the window.
-    p.rect_stroke(rect, theme::SPACE_M, egui::Stroke::new(theme::BORDER_WIDTH, theme::BORDER), egui::StrokeKind::Inside);
+    p.rect_stroke(rect, theme::SPACE_M, egui::Stroke::new(theme::BORDER_WIDTH, theme::SEPARATOR), egui::StrokeKind::Inside);
     resp
 }

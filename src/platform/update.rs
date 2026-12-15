@@ -159,6 +159,10 @@ pub fn ver(v: &str) -> Ver {
 pub fn newer(remote: &str, local: &str) -> bool {
     ver(remote) > ver(local)
 }
+pub fn same_line(a: &str, b: &str) -> bool {
+    let (a, b) = (ver(a), ver(b));
+    a.major == b.major && (a.major > 0 || a.minor == b.minor)
+}
 pub fn is_preview(version: &str) -> bool {
     Channel::of(version) != Channel::Stable
 }

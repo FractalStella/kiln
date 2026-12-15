@@ -207,7 +207,7 @@ fn ext_id_in(v: &str) -> Option<String> {
     Some(rest[q1 + 1..q1 + 1 + q2].to_string())
 }
 
-fn node_path(parent: Option<&str>, name: &str) -> String {
+pub(super) fn node_path(parent: Option<&str>, name: &str) -> String {
     match parent {
         None => ".".into(),
         Some(".") => name.to_string(),
@@ -989,7 +989,7 @@ pub(super) fn install(project: &Path, store: &Path, id: &str) -> anyhow::Result<
     }
     if !part.requires.is_empty() {
         let set: HashSet<&'static str> = super::hub::KITS.iter().filter(|k| part.requires.iter().any(|r| r == k.0)).map(|k| k.0).collect();
-        if project.join("project.godot").is_file() && !set.is_empty() {
+        if project.join(crate::project::godot::GAME_FILE).is_file() && !set.is_empty() {
             super::hub::install_kits(project, &set)?;
         }
     }
@@ -1205,19 +1205,10 @@ pub(super) struct PushItem {
 
 pub(super) fn local_files(project: &Path, root: &str) -> Vec<String> {
     let base = project.join(root);
-    let mut out = vec![];
-    fn walk(base: &Path, d: &Path, out: &mut Vec<String>) {
-        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
-            let p = e.path();
-            let n = e.file_name().to_string_lossy().into_owned();
-            if p.is_dir() {
-                walk(base, &p, out);
-            } else if !n.ends_with(".import") && !n.ends_with(".uid") && !n.ends_with(".mine") {
-                out.push(p.strip_prefix(base).unwrap_or(&p).to_string_lossy().replace('\\', "/"));
-            }
-        }
-    }
-    walk(&base, &base, &mut out);
+    let mut files = vec![];
+    let keep = |p: &Path| p.file_name().is_some_and(|n| ![".import", ".uid", ".mine"].iter().any(|x| n.to_string_lossy().ends_with(x)));
+    crate::util::files::files_into(&base, &|_| false, &keep, &mut files);
+    let mut out: Vec<String> = files.iter().map(|p| p.strip_prefix(&base).unwrap_or(p).to_string_lossy().replace('\\', "/")).collect();
     out.sort();
     out
 }

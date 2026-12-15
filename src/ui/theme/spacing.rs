@@ -19,6 +19,76 @@ pub const BORDER_WIDTH: f32 = 1.0;
 
 pub const ROW_H: f32 = 28.0;
 
+/// Chrome sizes of the redesign (docs/design.md, Redesign system): every panel, row and control takes its size from
+/// here, never from a written number.
+pub mod size {
+    /// A panel header: tabs, menu and fold.
+    pub const HEADER: f32 = 28.0;
+    /// A body row in a panel list (layers, brushes, files).
+    pub const ROW: f32 = 30.0;
+    /// A tall body row, with a thumbnail.
+    pub const ROW_TALL: f32 = 34.0;
+    /// A control row and the controls on it (dropdown, bar slider, icon toggle).
+    pub const CONTROL: f32 = 22.0;
+    /// An icon.
+    pub const ICON: f32 = 16.0;
+    /// A tool button in a tool column or strip.
+    pub const TOOL_BUTTON: f32 = 32.0;
+    /// A panel footer: create actions left, Delete right.
+    pub const FOOTER: f32 = 30.0;
+    /// Room between a panel's edge and its content.
+    pub const INSET: f32 = 8.0;
+    /// Gaps: inside a group, between items, between groups.
+    pub const GAP_S: f32 = 4.0;
+    pub const GAP_M: f32 = 8.0;
+    pub const GAP_L: f32 = 12.0;
+    /// The dark gap between two docks (half on each side, so a dock alone keeps a thin dark edge).
+    pub const SPLIT: f32 = 2.0;
+    /// The ember underline under the active tab.
+    pub const TAB_UNDERLINE: f32 = 2.0;
+    /// A ruler along a canvas edge.
+    pub const RULER: f32 = 18.0;
+    /// How near, in points, the pointer snaps to a guide or grid line, or grabs a guide.
+    pub const SNAP_REACH: f32 = 6.0;
+    /// The edge on the left of a selected row.
+    pub const SELECTED_EDGE: f32 = 2.0;
+    /// Seconds before a tooltip shows.
+    pub const TOOLTIP_DELAY: f32 = 0.5;
+    /// Window widths where the layout changes (M-Adaptive): two docks from WIDE, one right dock from LAPTOP.
+    pub const WIDE: f32 = 1600.0;
+    pub const LAPTOP: f32 = 1200.0;
+    /// How far past a width the window must go before the layout changes, so a drag near it does not flicker.
+    pub const BREAK_SLACK: f32 = 32.0;
+    /// The smallest share of the width the work area keeps.
+    pub const WORK_SHARE: f32 = 0.6;
+    /// An icon strip: one tool button with a gap each side.
+    pub const STRIP: f32 = TOOL_BUTTON + 2.0 * GAP_S;
+    /// A floating panel card opened from an icon strip.
+    pub const CARD_W: f32 = 280.0;
+    pub const CARD_H: f32 = 420.0;
+    /// How wide (or, for a bottom dock, how tall) a docked panel starts and how far its edge may be dragged.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub struct DockSize {
+        pub default: f32,
+        pub min: f32,
+        pub max: f32,
+    }
+    /// A list or tool column.
+    pub const DOCK_NARROW: DockSize = DockSize { default: 190.0, min: 160.0, max: 280.0 };
+    /// A properties or settings column.
+    pub const DOCK_MEDIUM: DockSize = DockSize { default: 260.0, min: 200.0, max: 380.0 };
+    /// A list with detail lines.
+    pub const DOCK_WIDE: DockSize = DockSize { default: 330.0, min: 260.0, max: 480.0 };
+    /// A card or detail page beside a board.
+    pub const DOCK_CARD: DockSize = DockSize { default: 350.0, min: 290.0, max: 560.0 };
+    /// A log or type-test strip under the work area.
+    pub const DOCK_BOTTOM: DockSize = DockSize { default: 120.0, min: 60.0, max: 300.0 };
+    /// A modal-sized window that shows a picture or a board.
+    pub const WINDOW_PICTURE: (f32, f32) = (720.0, 520.0);
+    /// A generator window.
+    pub const WINDOW_FORM_W: f32 = 560.0;
+}
+
 pub const LABEL_W: f32 = 150.0;
 
 /// Width of a small question window (one sentence and its buttons).

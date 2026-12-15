@@ -234,7 +234,7 @@ impl Prof {
 fn chart(ui: &mut egui::Ui, title: &str, about: &str, unit: &str, values: &[f32], color: Color32, size: egui::Vec2) {
     let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(size, egui::Sense::hover());
     let painter: egui::Painter = ui.painter().clone();
-    painter.rect_filled(rect, 8.0, theme::SURFACE_SUNKEN);
+    painter.rect_filled(rect, 8.0, theme::FIELD);
     painter.rect_stroke(rect, 8.0, Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 16)), egui::StrokeKind::Inside);
     painter.line_segment(
         [rect.left_top() + vec2(8.0, 0.5), rect.right_top() + vec2(-8.0, 0.5)],

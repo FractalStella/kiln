@@ -1,0 +1,238 @@
+//! The board (QA-0121): every open canvas laid out side by side on one surface, like artboards in other paint
+//! programs. One view (zoom and pan) covers them all. A click on a canvas makes it the one you draw on (strokes paint
+//! the canvas they start in and stop at its edge); a canvas moves on the board by dragging its header. Layers, undo and
+//! export stay per canvas. Only the open canvas is ever "current": the pointer maths everywhere else in Paint reads the
+//! board position of the current canvas through `board_offset`.
+use super::canvas::{self, DrawCb, U};
+use super::*;
+
+const GAP: i32 = 48;
+const HEAD: f32 = 22.0;
+const FIRST_SLOT: usize = 2;
+
+impl Paint {
+    /// Where the current canvas's corner lies from the board's origin, on screen. Zero when the board is off.
+    pub(super) fn board_offset(&self) -> egui::Vec2 {
+        if !self.board_on {
+            return vec2(0.0, 0.0);
+        }
+        let p = self.cur.and_then(|c| self.board_pos.get(&c)).copied().unwrap_or([0, 0]);
+        vec2(p[0] as f32, p[1] as f32) * self.zoom
+    }
+
+    /// Gives every open canvas a place (new ones go right of the others) and remembers their sizes for this frame.
+    pub(super) fn place_on_board(&mut self, cx: &TabCtx) {
+        self.board_rects.clear();
+        if !self.board_on {
+            return;
+        }
+        let size = |id: u32| cx.shared.texture(id).map(|t| (t.w as i32, t.h as i32));
+        let mut right: Option<i32> = None;
+        for id in &self.open {
+            if let (Some(p), Some((w, _))) = (self.board_pos.get(id), size(*id)) {
+                right = Some(right.map_or(p[0] + w, |r| r.max(p[0] + w)));
+            }
+        }
+        for id in self.open.clone() {
+            let Some((w, h)) = size(id) else { continue };
+            let p = *self.board_pos.entry(id).or_insert_with(|| {
+                let x = right.map_or(0, |r| r + GAP);
+                right = Some(x + w);
+                [x, 0]
+            });
+            self.board_rects.push((id, ERect::from_min_size(pos2(p[0] as f32, p[1] as f32), vec2(w as f32, h as f32))));
+        }
+    }
+
+    /// Loads the open canvases that are not current, so the board can draw them.
+    pub(super) fn load_open(&mut self, cx: &TabCtx) {
+        if !self.board_on {
+            return;
+        }
+        for id in self.open.clone() {
+            if Some(id) != self.cur && !self.docs.contains_key(&id) {
+                if let Some(d) = self.load_doc(cx, id) {
+                    self.kept.remove(&id);
+                    self.docs.insert(id, d);
+                }
+            }
+        }
+    }
+
+    fn board_screen(&self, r: ERect) -> ERect {
+        let o = self.canvas_rect.min + self.pan;
+        ERect::from_min_max(o + r.min.to_vec2() * self.zoom, o + r.max.to_vec2() * self.zoom)
+    }
+
+    fn header_of(&self, r: ERect) -> ERect {
+        let s = self.board_screen(r);
+        ERect::from_min_size(s.left_top() - vec2(0.0, HEAD), vec2(s.width().max(70.0), HEAD))
+    }
+
+    /// Fits every canvas of the board in the view.
+    pub(super) fn fit_board(&mut self) {
+        let Some(first) = self.board_rects.first().map(|(_, r)| *r) else { return };
+        let all = self.board_rects.iter().fold(first, |a, (_, r)| a.union(*r));
+        let area = self.canvas_rect.size() - vec2(80.0, 80.0 + HEAD);
+        let z = (area.x / all.width()).min(area.y / all.height()).max(0.02);
+        self.zoom = if z >= 1.0 { ((z * 2.0).floor() / 2.0).max(1.0) } else { z };
+        let left = (self.canvas_rect.size() - all.size() * self.zoom) / 2.0;
+        self.pan = vec2(left.x, left.y + HEAD / 2.0) - all.min.to_vec2() * self.zoom;
+    }
+
+    /// A press on another canvas makes it the current one before the frame's input is read, so the stroke starts on it.
+    pub(super) fn board_pick(&mut self, ui: &egui::Ui) {
+        if !self.board_on || self.drag.is_some() || self.dialog.is_some() {
+            return;
+        }
+        let ctx = ui.ctx();
+        let press = ctx.input(|i| {
+            i.events.iter().find_map(|e| match e {
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary | egui::PointerButton::Secondary,
+                    pressed: true,
+                    ..
+                } => Some(*pos),
+                _ => None,
+            })
+        });
+        // Space+drag pans the board; it must not change the canvas you draw on.
+        let space = ctx.input(|i| i.key_down(egui::Key::Space)) && !ctx.text_edit_focused();
+        // The colour picker (or Alt) never changes the canvas you draw on.
+        let picking = self.tool == Tool::Pick || ctx.input(|i| i.modifiers.alt);
+        let Some(p) = press.filter(|_| !space && !picking) else { return };
+        if !self.canvas_rect.contains(p) || ctx.layer_id_at(p).is_some_and(|l| l != ui.layer_id()) || self.over_header(p) {
+            return;
+        }
+        let hit = |s: &Self, id: u32| s.board_rects.iter().find(|(i, _)| *i == id).is_some_and(|(_, r)| s.board_screen(*r).contains(p));
+        if self.cur.is_some_and(|c| hit(self, c)) {
+            return;
+        }
+        if let Some(id) = self.board_rects.iter().rev().map(|(i, _)| *i).find(|i| hit(self, *i)) {
+            self.select_tex(id);
+        }
+    }
+
+    /// Centres the view on a canvas picked from its tab or by Next/Previous canvas when none of it is on screen.
+    pub(super) fn board_reveal(&mut self, id: u32) {
+        let Some(r) = self.board_rects.iter().find(|(i, _)| *i == id).map(|(_, r)| *r) else { return };
+        let s = self.board_screen(r);
+        if !s.intersects(self.canvas_rect) {
+            self.pan += self.canvas_rect.center() - s.center();
+        }
+    }
+
+    pub(super) fn over_header(&self, p: Pos2) -> bool {
+        self.board_on && self.board_rects.iter().any(|(_, r)| self.header_of(*r).contains(p))
+    }
+
+    /// Draws the open canvases other than the current one, under it and its overlays (canvas_ui calls this before it
+    /// draws the current canvas), so a canvas moved over another never hides the brush outline or the selection.
+    pub(super) fn board_draw(&mut self, painter: &egui::Painter, ppp: f32) {
+        if !self.board_on {
+            return;
+        }
+        let rect = self.canvas_rect;
+        let gpu = self.gpu.clone();
+        let flags = if self.srgb_target { canvas::F_SRGB } else { 0 } | if self.opts.grid { canvas::F_GRID } else { 0 };
+        for (n, (id, r)) in self.board_rects.clone().into_iter().enumerate() {
+            let s = self.board_screen(r);
+            if Some(id) == self.cur || !s.intersects(rect) {
+                continue;
+            }
+            let Some(d) = self.docs.get_mut(&id) else { continue };
+            if d.refresh_view() {
+                if let Some(view) = &mut d.view {
+                    d.gpu.sync(&gpu.device, &gpu.queue, view);
+                }
+            } else {
+                d.gpu.sync(&gpu.device, &gpu.queue, &mut d.buf);
+            }
+            let full = d.buf.full();
+            let u = U {
+                canvas_origin: [s.min.x * ppp, s.min.y * ppp],
+                zoom: self.zoom * ppp,
+                ppp,
+                tex_size: [d.buf.w as f32, d.buf.h as f32],
+                flags,
+                mode: 0,
+                adj: [0.0; 4],
+                sel: [full.x as f32, full.y as f32, full.w as f32, full.h as f32],
+                m: [0.0; 4],
+                p0: [0.0; 4],
+                p1: [0.0; 4],
+                glow_col: [0.0; 4],
+                area: [0.0; 4],
+                reps: [0.0; 4],
+                turn: [1.0, 0.0, 0.0, 0.0],
+            };
+            painter.add(egui_wgpu::Callback::new_paint_callback(rect, DrawCb { slot: FIRST_SLOT + n, u, view: d.gpu.view.clone() }));
+            crate::wallpaper::exclude(s.intersect(rect));
+        }
+    }
+
+    /// Draws every canvas's frame and header, and moves canvases dragged by their header.
+    pub(super) fn board_ui(&mut self, ui: &mut egui::Ui, cx: &TabCtx) {
+        if !self.board_on {
+            return;
+        }
+        let rect = self.canvas_rect;
+        let painter = ui.painter_at(rect);
+        let rects = self.board_rects.clone();
+        let mut picked = None;
+        let mut moved: Option<(u32, [i32; 2])> = None;
+        for (id, r) in rects.iter() {
+            let s = self.board_screen(*r);
+            let is_cur = self.cur == Some(*id);
+            painter.rect_stroke(
+                s.expand(1.0),
+                0.0,
+                EStroke::new(1.0, if is_cur { crate::theme::ACCENT } else { crate::theme::SEPARATOR }),
+                egui::StrokeKind::Outside,
+            );
+            let head = self.header_of(*r);
+            if !head.intersects(rect) {
+                continue;
+            }
+            let resp = ui.interact(head, egui::Id::unique(("paint_board_head", *id)), Sense::click_and_drag());
+            let fill = if is_cur {
+                crate::theme::SELECTED
+            } else if resp.hovered() {
+                crate::theme::CONTROL
+            } else {
+                crate::theme::DOCK
+            };
+            painter.rect_filled(head, 4.0, fill);
+            let name = cx.shared.texture(*id).map_or(String::new(), |t| t.name.clone());
+            painter.with_clip_rect(head.shrink2(vec2(6.0, 0.0)).intersect(rect)).text(
+                head.left_center() + vec2(6.0, 0.0),
+                egui::Align2::LEFT_CENTER,
+                name,
+                egui::FontId::proportional(crate::theme::text::BODY),
+                if is_cur { crate::theme::TEXT } else { crate::theme::TEXT_SECONDARY },
+            );
+            let resp = resp.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text("Drag to move this canvas on the board");
+            if resp.clicked() || resp.drag_started() {
+                picked = Some(*id);
+            }
+            if resp.dragged() {
+                self.board_acc += resp.drag_delta() / self.zoom;
+                let (dx, dy) = (self.board_acc.x.trunc(), self.board_acc.y.trunc());
+                self.board_acc -= vec2(dx, dy);
+                if let Some(p) = self.board_pos.get(id) {
+                    moved = Some((*id, [p[0] + dx as i32, p[1] + dy as i32]));
+                }
+            }
+            if resp.drag_stopped() {
+                self.board_acc = vec2(0.0, 0.0);
+            }
+        }
+        if let Some((id, p)) = moved {
+            self.board_pos.insert(id, p);
+        }
+        if let Some(id) = picked {
+            self.select_tex(id);
+        }
+    }
+}

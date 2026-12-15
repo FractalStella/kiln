@@ -546,7 +546,7 @@ impl Engine {
             ui.label(RichText::new("Open a project first.").color(theme::TEXT_MUTED));
             return;
         };
-        let path: PathBuf = project.join("project.godot");
+        let path: PathBuf = project.join(crate::project::godot::GAME_FILE);
         let text: String = std::fs::read_to_string(&path).unwrap_or_default();
         theme::section(ui, "Picture presets");
         let mut updated: Option<String> = None;
@@ -608,7 +608,7 @@ impl Engine {
 
     fn set_project_setting(&mut self, section: &str, key: &str, value: &str) {
         let Some(project) = self.project() else { return };
-        let path: PathBuf = project.join("project.godot");
+        let path: PathBuf = project.join(crate::project::godot::GAME_FILE);
         let text: String = std::fs::read_to_string(&path).unwrap_or_default();
         let updated: String = ini_set(&text, section, key, value);
         if updated != text {
@@ -618,7 +618,7 @@ impl Engine {
 
     fn save_import_default(&mut self, sidecar_text: &str, params: &[Param]) {
         let Some(project) = self.project() else { return };
-        let path: PathBuf = project.join("project.godot");
+        let path: PathBuf = project.join(crate::project::godot::GAME_FILE);
         let text: String = std::fs::read_to_string(&path).unwrap_or_default();
         match set_import_default(&text, sidecar_text, params) {
             Some(updated) => {

@@ -58,7 +58,7 @@ impl Cut {
                 ui.horizontal(|ui| {
                     let has = matches!(self.sel, Sel::Clip(_));
                     if ui
-                        .add_enabled(has, egui::Button::new("✂ Split").min_size(vec2(0.0, 26.0)))
+                        .add_enabled(has, egui::Button::new("✂ Split").min_size(vec2(0.0, crate::theme::size::CONTROL)))
                         .on_disabled_hover_text("Pick a clip on the timeline first")
                         .on_hover_text("S - cut the selected clip at the playhead")
                         .clicked()
@@ -73,7 +73,10 @@ impl Cut {
                         self.todo.push("delete");
                     }
                     if ui
-                        .add_enabled(self.sel_active().is_some(), egui::Button::new("◆ Keyframe").min_size(vec2(0.0, 26.0)))
+                        .add_enabled(
+                            self.sel_active().is_some(),
+                            egui::Button::new("◆ Keyframe").min_size(vec2(0.0, crate::theme::size::CONTROL)),
+                        )
                         .on_disabled_hover_text("Pick a clip or title first")
                         .on_hover_text("K - keep the selected clip's position, size and turn at the playhead (animate between keyframes)")
                         .clicked()
@@ -85,7 +88,7 @@ impl Cut {
                         }
                     }
                     if ui
-                        .add(egui::Button::new("Close gaps").min_size(vec2(0.0, 26.0)))
+                        .add(egui::Button::new("Close gaps").min_size(vec2(0.0, crate::theme::size::CONTROL)))
                         .on_hover_text("Move the V1 clips together so nothing black shows between them")
                         .clicked()
                     {
@@ -124,7 +127,7 @@ impl Cut {
                     let mut t = 0.0;
                     while x0 + t * pps < rect.right() {
                         let x = x0 + t * pps;
-                        p.line_segment([pos2(x, rect.top()), pos2(x, rect.top() + ruler)], Stroke::new(1.0, theme::BORDER));
+                        p.line_segment([pos2(x, rect.top()), pos2(x, rect.top() + ruler)], Stroke::new(1.0, theme::SEPARATOR));
                         p.text(
                             pos2(x + 4.0, rect.top() + 2.0),
                             egui::Align2::LEFT_TOP,
@@ -138,7 +141,7 @@ impl Cut {
                     let row_of = |track: u8, layer: u8| rows.iter().position(|r| r.1 == track && (track != 0 || r.2 == layer)).unwrap_or(1);
                     for (k, (n, _, _)) in rows.iter().enumerate() {
                         let r = Rect::from_min_size(pos2(rect.left(), row_y(k)), vec2(rect.width(), row - 3.0));
-                        p.rect_filled(r, 3.0, theme::SURFACE);
+                        p.rect_filled(r, 3.0, theme::DOCK);
                         p.text(
                             pos2(rect.left() + 6.0, r.center().y),
                             egui::Align2::LEFT_CENTER,
@@ -472,7 +475,7 @@ impl Cut {
                     let hot: bool = ui.data(|d| d.get_temp(hot_id)).unwrap_or(false);
                     let r = ui
                         .dnd_drag_source(egui::Id::unique(("cut_item", id.as_str())), Item(id.clone()), |ui| {
-                            egui::Frame::new().fill(theme::SURFACE).corner_radius(6.0).inner_margin(egui::Margin::symmetric(6, 4)).show(
+                            egui::Frame::new().fill(theme::DOCK).corner_radius(6.0).inner_margin(egui::Margin::symmetric(6, 4)).show(
                                 ui,
                                 |ui| {
                                     ui.set_width(ui.available_width());
@@ -565,7 +568,7 @@ impl Cut {
                         for (i, m) in self.doc.media.iter().enumerate() {
                             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), egui::Sense::click());
                             let p = ui.painter();
-                            p.rect_filled(r, 6.0, if resp.hovered() { theme::SURFACE } else { theme::SURFACE_SUNKEN });
+                            p.rect_filled(r, 6.0, if resp.hovered() { theme::DOCK } else { theme::FIELD });
                             let col = if m.still {
                                 crate::theme::GROUP_2
                             } else if m.video {
@@ -1098,8 +1101,8 @@ impl Cut {
                     self.toggle_play(ui.ctx());
                 }
                 let (lr, _) = ui.allocate_exact_size(vec2(180.0, 30.0), egui::Sense::hover());
-                ui.painter().rect_filled(lr, 6.0, theme::SURFACE_SUNKEN);
-                ui.painter().rect_stroke(lr, 6.0, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Inside);
+                ui.painter().rect_filled(lr, 6.0, theme::FIELD);
+                ui.painter().rect_stroke(lr, 6.0, Stroke::new(1.0, theme::SEPARATOR), egui::StrokeKind::Inside);
                 ui.painter().text(
                     lr.center(),
                     egui::Align2::CENTER_CENTER,

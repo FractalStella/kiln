@@ -166,8 +166,8 @@ pub(super) fn thumb(ctx: &egui::Context, project: &Path, relative: &str, budget:
             if path.metadata().map_or(true, |m| m.len() > 120_000_000) {
                 return None;
             }
-            crate::imgfmt::open(&path).ok().map(|picture| {
-                let small = picture.thumbnail(256, 256).to_rgba8();
+            crate::imgfmt::open_preview(&path, 256).ok().map(|picture| {
+                let small = picture.to_rgba8();
                 egui::ColorImage::from_rgba_unmultiplied([small.width() as usize, small.height() as usize], small.as_raw())
             })
         })
@@ -224,10 +224,20 @@ fn hidden_folder(relative: &str) -> bool {
     matches!(first, "addons" | "builds") || (first == "kiln" && !relative.starts_with("kiln/editors") && !show_internal())
 }
 
-fn internal_file(path: &Path) -> bool {
-    !show_internal()
-        && (path.extension().is_some_and(|e| e.eq_ignore_ascii_case("kdlg"))
-            || path.file_name().is_some_and(|n| n.to_string_lossy().ends_with(".kiln.json")))
+// The kiln folder's own README and project.godot are never worth seeing, even with Kiln's own files shown (QA-0107).
+// `relative` is the path inside the project, so a project that itself sits in a folder named kiln is not caught.
+fn kiln_folder_boilerplate(relative: &str) -> bool {
+    relative.strip_prefix("kiln/").is_some_and(|rest| {
+        let name = rest.rsplit('/').next().unwrap_or(rest).to_ascii_lowercase();
+        name == "project.godot" || name.starts_with("readme")
+    })
+}
+
+fn internal_file(path: &Path, relative: &str) -> bool {
+    kiln_folder_boilerplate(relative)
+        || !show_internal()
+            && (path.extension().is_some_and(|e| e.eq_ignore_ascii_case("kdlg"))
+                || path.file_name().is_some_and(|n| n.to_string_lossy().ends_with(".kiln.json")))
 }
 
 fn paint_folder(ctx: &egui::Context, painter: &egui::Painter, area: Rect, color: Color32, emblem: &str) {
@@ -309,12 +319,16 @@ enum FolderCmd {
 
 fn folder_menu(ui: &mut egui::Ui, path: &Path, has_color: bool, has_icon: bool, current_icon: &str, cmd: &mut Option<FolderCmd>) {
     ui.set_min_width(230.0);
+    if crate::theme::btn(ui, "New folder inside…").clicked() {
+        *cmd = Some(FolderCmd::NewFolder(path.to_path_buf()));
+        ui.close();
+    }
+    ui.separator();
     for (label, make) in [
         ("Open", FolderCmd::Open as fn(PathBuf) -> FolderCmd),
         ("Show in the file explorer", FolderCmd::Reveal),
         ("Copy the res:// path", FolderCmd::CopyRes),
         ("Copy the full path", FolderCmd::CopyFull),
-        ("New folder inside…", FolderCmd::NewFolder),
     ] {
         if crate::theme::btn(ui, label).clicked() {
             *cmd = Some(make(path.to_path_buf()));
@@ -359,7 +373,7 @@ fn folder_menu(ui: &mut egui::Ui, path: &Path, has_color: bool, has_icon: bool, 
             let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(28.0, 28.0), egui::Sense::click());
             let on: bool = *name == current_icon;
             if on || response.hovered() {
-                ui.painter().rect_filled(rect, 6.0, if on { theme::ACCENT_FILL } else { theme::SURFACE_RAISED });
+                ui.painter().rect_filled(rect, 6.0, if on { theme::ACCENT_FILL } else { theme::CONTROL });
             }
             super::icons::paint(ui.ctx(), ui.painter(), Rect::from_center_size(rect.center(), vec2(18.0, 18.0)), name, crate::theme::TEXT);
             response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Folder icon {label}")));
@@ -409,10 +423,10 @@ fn tree_row(ui: &mut egui::Ui, row: &TreeRow, target: &str, acts: &mut Vec<Act>,
     let painter: egui::Painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
     let dragging: bool = response.dnd_hover_payload::<String>().is_some_and(|payload| payload.starts_with("res://"));
     if row.current {
-        painter.rect_filled(rect, 5.0, theme::SURFACE_SELECTED);
+        painter.rect_filled(rect, 5.0, theme::SELECTED);
         painter.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, theme::ACCENT);
     } else if response.hovered() || dragging {
-        painter.rect_filled(rect, 5.0, theme::SURFACE);
+        painter.rect_filled(rect, 5.0, theme::DOCK);
     }
     if dragging {
         painter.rect_stroke(rect, 5.0, Stroke::new(1.4, theme::ACCENT), StrokeKind::Inside);
@@ -743,8 +757,9 @@ impl Engine {
                 }
                 if let Some((first, _)) = inner.split_once('/') {
                     if !*is_dir {
-                        *folders.entry(first.to_string()).or_default() +=
-                            usize::from(!path.extension().is_some_and(|ext| ext == "import" || ext == "uid") && !internal_file(path));
+                        *folders.entry(first.to_string()).or_default() += usize::from(
+                            !path.extension().is_some_and(|ext| ext == "import" || ext == "uid") && !internal_file(path, short),
+                        );
                     }
                     continue;
                 }
@@ -755,7 +770,7 @@ impl Engine {
             } else if *is_dir {
                 continue;
             }
-            if path.extension().is_some_and(|ext| ext == "import" || ext == "uid") || internal_file(path) {
+            if path.extension().is_some_and(|ext| ext == "import" || ext == "uid") || internal_file(path, short) {
                 continue;
             }
             let class: FileClass = file_class(path);
@@ -893,7 +908,7 @@ impl Engine {
             ui.spacing_mut().item_spacing.y = 1.0;
             let (head, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::click());
             if response.hovered() {
-                ui.painter().rect_filled(head, 5.0, theme::SURFACE);
+                ui.painter().rect_filled(head, 5.0, theme::DOCK);
             }
             ui.painter().text(
                 head.left_center() + vec2(12.0, 0.0),
@@ -930,7 +945,7 @@ impl Engine {
                 for resource in &favorites {
                     let (row, hit): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), egui::Sense::click());
                     if hit.hovered() {
-                        ui.painter().rect_filled(row, 4.0, theme::SURFACE);
+                        ui.painter().rect_filled(row, 4.0, theme::DOCK);
                     }
                     let name: &str = resource.trim_start_matches("res://").rsplit('/').next().unwrap_or(resource);
                     theme::text_fit(
@@ -1132,8 +1147,16 @@ impl Engine {
                 "This folder is empty. Drag files here from another folder, or use + New."
             };
             ui.label(RichText::new(text).color(theme::TEXT_MUTED));
+            if self.xf.lib_q.is_empty() {
+                let rest = ui.available_rect_before_wrap();
+                let mut cmd: Option<FolderCmd> = None;
+                let menu = self.lib_here_menu(&here);
+                ui.interact(rest, ui.scope_id().with("lib_empty_space"), egui::Sense::click()).context_menu(|ui| menu(ui, &mut cmd));
+                self.apply_folder_cmd(cmd, acts, ui.ctx());
+            }
             return;
         }
+        let here_menu = self.lib_here_menu(&here);
         let grid: bool = self.xf.lib_view == 0;
         let cell: f32 = self.xf.lib_size;
         if ui.rect_contains_pointer(ui.max_rect()) {
@@ -1159,6 +1182,10 @@ impl Engine {
             row_height,
             total_rows,
             |ui, range| {
+                // Registered before the files, so a file under the pointer wins and only the empty space opens the
+                // folder's own menu (QA-0117).
+                let space = ui.max_rect().intersect(ui.clip_rect());
+                ui.interact(space, ui.scope_id().with("lib_space"), egui::Sense::click()).context_menu(|ui| here_menu(ui, &mut folder_cmd));
                 for row in range {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
@@ -1175,9 +1202,9 @@ impl Engine {
                             let many: bool = self.xf.x.lib.picked.contains(&entry.payload);
                             let is_selected: bool = if self.xf.x.lib.picked.is_empty() { is_selected } else { many };
                             let fill: Color32 = if is_selected || drop_here {
-                                theme::SURFACE_SELECTED
+                                theme::SELECTED
                             } else if response.hovered() {
-                                theme::SURFACE
+                                theme::DOCK
                             } else {
                                 Color32::TRANSPARENT
                             };
@@ -1408,7 +1435,7 @@ impl Engine {
                                         "Show the generated files (.gd made from this script)"
                                     });
                                 if arrow.hovered() {
-                                    painter.rect_filled(ar, 4.0, theme::SURFACE_RAISED);
+                                    painter.rect_filled(ar, 4.0, theme::CONTROL);
                                 }
                                 super::icons::paint(
                                     &ctx,
@@ -1599,10 +1626,6 @@ Double-click to open. Drop files on it to move them in.",
                                                 ui.close();
                                             }
                                             ui.separator();
-                                            if crate::theme::btn(ui, "New folder inside...").clicked() {
-                                                acts.push(Act::Dlg(Dlg::NewFolder { dir: path.clone(), name: "folder".into() }));
-                                                ui.close();
-                                            }
                                             if crate::theme::btn(ui, "New scene inside...").clicked() {
                                                 acts.push(Act::Dlg(Dlg::NewScene { dir: path.clone(), name: "new_scene".into(), root: 0 }));
                                                 ui.close();
@@ -1810,6 +1833,13 @@ Double-click to open. Drop files on it to move them in.",
             self.library_go(&dir);
         }
         self.apply_folder_cmd(folder_cmd, acts, ui.ctx());
+    }
+
+    /// The menu of the folder the files pane shows, for a right-click on its empty space.
+    fn lib_here_menu(&self, dir: &Path) -> impl Fn(&mut egui::Ui, &mut Option<FolderCmd>) + use<> {
+        let dir: PathBuf = dir.to_path_buf();
+        let (color, icon_set, icon) = (self.fcol.has_color_override(&dir), self.fcol.has_icon_override(&dir), self.fcol.icon_of(&dir));
+        move |ui, cmd| folder_menu(ui, &dir, color, icon_set, icon, cmd)
     }
 
     fn apply_folder_cmd(&mut self, cmd: Option<FolderCmd>, acts: &mut Vec<Act>, ctx: &egui::Context) {

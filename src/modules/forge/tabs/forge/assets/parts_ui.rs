@@ -135,8 +135,7 @@ impl Engine {
         match cmd {
             PartCmd::SaveFolder(folder) => {
                 let dir = project.join(folder.trim_start_matches("res://"));
-                let mut found = vec![];
-                super::hub::walk_files_pub(&project, &dir, &mut found, &["gd", "cs", "kn"]);
+                let mut found = crate::util::files::source_files(&dir, &["gd", "cs", "kn"]);
                 found.sort();
                 let scripts: Vec<String> = found
                     .iter()

@@ -3,6 +3,7 @@
 # so exported games run on the same engine as in Forge. tools/release.sh runs it and uploads the result to kiln-releases.
 #   tools/build_templates.sh                     every platform: Linux, Windows, web, Android, plus the slim 2D Linux and Windows players
 #   KILN_TEMPLATES_PLATFORMS="linux web" ...     only those
+#   KILN_TEMPLATES_TARGETS=template_debug        only debug (or release) templates; KILN_TEMPLATES_ARGS: extra scons arguments
 # Needs: scons (KILN_SCONS) and the engine source (KILN_ENGINE_SRC), as tools/build_engine_linux.sh;
 #   Windows: a MinGW compiler on PATH (release.sh puts llvm-mingw there; KILN_WINDOWS_ARGS="use_llvm=yes" for it);
 #   web: Emscripten, Android: the Android SDK. Both are fetched into ../toolchains (KILN_TOOLCHAINS) the first time
@@ -57,13 +58,14 @@ cp -r "$KILN/godot/patches/module" modules/kiln
 VERSION="$(python3 -c "import version as v; print(f'{v.major}.{v.minor}' + (f'.{v.patch}' if v.patch else '') + f'.{v.status}')")"
 OUT="$KILN/dist/templates/$VERSION"
 rm -rf "$KILN/dist/templates"; mkdir -p "$OUT"
-build() { nice -n 19 "$SCONS" "$@" debug_symbols=no module_mono_enabled=no -j"$JOBS"; }
+# shellcheck disable=SC2086
+build() { nice -n 19 "$SCONS" "$@" debug_symbols=no module_mono_enabled=no ${KILN_TEMPLATES_ARGS:-} -j"$JOBS"; }
 newest() { ls -t $1 | grep -v console | head -1; }
-for target in template_release template_debug; do
+for target in ${KILN_TEMPLATES_TARGETS:-template_release template_debug}; do
   kind="${target#template_}"
   if want linux; then
     build platform=linuxbsd target=$target
-    cp "$(newest "bin/godot.linuxbsd.$target.x86_64")" "$OUT/linux_$kind.x86_64"
+    cp "$(newest "bin/godot.linuxbsd.$target.x86_64*")" "$OUT/linux_$kind.x86_64"
     strip "$OUT/linux_$kind.x86_64"
   fi
   if want windows; then

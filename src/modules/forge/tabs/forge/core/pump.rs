@@ -664,7 +664,9 @@ impl Engine {
             Rk::Curve => curve_ed::store(&v),
             Rk::Gradient => gradient_ed::store(&v),
             Rk::Inline(key) => {
-                if v["ok"] != Value::Bool(false) {
+                if v["ok"] == Value::Bool(false) {
+                    self.xf.x.inline.remove(&key);
+                } else {
                     self.xf.x.inline.insert(key, parse_props(&v));
                 }
             }
@@ -803,6 +805,7 @@ impl Engine {
                             self.cam2[i] = x as f32;
                         }
                     }
+                    self.xf.x.cam2_applied = Some(self.cam2);
                 }
             }
             Rk::RTree => self.remote = v["tree"].clone(),
@@ -859,6 +862,7 @@ impl Engine {
             Rk::Complete(target) => self.apply_engine_completion(target, &v),
             Rk::Hint(target) => self.apply_engine_hint(target, &v),
             Rk::Lookup(target) => self.apply_engine_lookup(target, &v),
+            Rk::Cam2(cam) => self.xf.x.cam2_applied = Some(cam),
             Rk::Quiet => {}
         }
     }

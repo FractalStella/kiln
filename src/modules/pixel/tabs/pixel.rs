@@ -763,11 +763,11 @@ impl Pixel {
                                 r,
                                 3.0,
                                 if f == self.frame {
-                                    theme::SURFACE_RAISED
+                                    theme::CONTROL
                                 } else if resp.hovered() {
-                                    theme::SURFACE
+                                    theme::DOCK
                                 } else {
-                                    theme::SURFACE_SUNKEN
+                                    theme::FIELD
                                 },
                             );
                             if cur {
@@ -819,7 +819,7 @@ fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: &str) 
         p.rect_filled(rect, 6.0, crate::theme::a(crate::theme::ACCENT, 30));
         p.rect_stroke(rect, 6.0, egui::Stroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 110)), egui::StrokeKind::Inside);
     } else if hot {
-        p.rect_filled(rect, 6.0, theme::SURFACE_RAISED);
+        p.rect_filled(rect, 6.0, theme::CONTROL);
     }
     tool_icon(
         p,
@@ -1141,7 +1141,7 @@ impl Tab for Pixel {
                     egui::Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 46)),
                 );
             }
-            p.rect_stroke(area, 0.0, egui::Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Outside);
+            p.rect_stroke(area, 0.0, egui::Stroke::new(1.0, theme::SEPARATOR), egui::StrokeKind::Outside);
             if panning {
                 return;
             }

@@ -46,7 +46,6 @@ enum Page {
     History,
     Branches,
     Issues,
-    Tasks,
     Release,
 }
 struct NewForm {
@@ -73,7 +72,7 @@ struct Job {
 enum Act {
     Open,
     Reread,
-    Suggest,
+    Key,
     Pull,
     Fetch,
     Push,
@@ -114,8 +113,6 @@ pub struct Projects {
     branch_in: String,
     issues: Option<anyhow::Result<Vec<net::Issue>>>,
     issues_rx: Option<mpsc::Receiver<anyhow::Result<Vec<net::Issue>>>>,
-    task_in: String,
-    ms_in: String,
     steam_user: String,
     private: bool,
     changelog: (String, Vec<String>),
@@ -128,6 +125,15 @@ pub struct Projects {
     invite: Option<String>,
     signed: u64,
     reading: Option<(Option<(PathBuf, Page)>, mpsc::Receiver<(Vec<Row>, Vec<(String, bool)>)>)>,
+}
+
+const PROJECTS_TAB: &[crate::ui::dock::PanelTab<'static>] =
+    &[crate::ui::dock::PanelTab { glyph: "layers", name: "Projects", colour: theme::GROUP_2 }];
+const OUTPUT_TAB: &[crate::ui::dock::PanelTab<'static>] =
+    &[crate::ui::dock::PanelTab { glyph: "text", name: "Output", colour: theme::GROUP_5 }];
+
+fn spec(id: &'static str, tabs: &'static [crate::ui::dock::PanelTab<'static>]) -> crate::ui::dock::PanelSpec<'static> {
+    crate::ui::dock::PanelSpec { id, tabs, active: 0, menu: false, fold: false, control_rows: 0, footer: false }
 }
 
 fn default_root() -> PathBuf {
@@ -162,8 +168,6 @@ fn with_root(root: PathBuf) -> Projects {
         branch_in: String::new(),
         issues: None,
         issues_rx: None,
-        task_in: String::new(),
-        ms_in: String::new(),
         steam_user: String::new(),
         private: true,
         changelog: (String::new(), vec![]),
@@ -191,13 +195,27 @@ pub fn new() -> Box<dyn Tab> {
     Box::new(projects)
 }
 
-pub fn godot_projects() -> Vec<PathBuf> {
-    let root = net::dir()
+fn projects_root() -> PathBuf {
+    net::dir()
         .and_then(|s| std::fs::read_to_string(s.join("root.txt")).ok())
         .map(|t| PathBuf::from(t.trim()))
         .filter(|p| p.is_dir())
-        .unwrap_or_else(default_root);
-    core::godot_projects(&root)
+        .unwrap_or_else(default_root)
+}
+
+/// Kiln games (game.kgame) in the projects folder.
+pub fn godot_projects() -> Vec<PathBuf> {
+    core::godot_projects(&projects_root())
+}
+
+/// Kiln games and stock Godot games (project.godot, made a Kiln game by Import from Godot) in the projects folder.
+pub fn any_godot_games() -> Vec<PathBuf> {
+    let root = projects_root();
+    let mut games = core::godot_projects(&root);
+    games.extend(core::folders_with(&root, crate::project::godot::GODOT_FILE));
+    games.sort();
+    games.dedup();
+    games
 }
 
 fn open_url(u: &str) {
@@ -223,14 +241,6 @@ impl Projects {
                 c.request_repaint();
             }
         });
-    }
-    fn set_root(&mut self, p: PathBuf) {
-        if let Some(s) = net::dir() {
-            let _ = std::fs::create_dir_all(&s);
-            let _ = std::fs::write(s.join("root.txt"), p.to_string_lossy().as_bytes());
-        }
-        self.root = p;
-        self.refresh();
     }
     fn current(&self) -> Option<&Project> {
         self.sel.as_ref().and_then(|s| self.list.iter().find(|p| &p.path == s))
@@ -285,7 +295,6 @@ impl Projects {
                     });
                 }
             }
-            Page::Tasks => {}
         }
     }
     fn poll_reading(&mut self) {
@@ -305,6 +314,11 @@ impl Projects {
         let editor = self.pcfg(&p.path).editor;
         let r = match p.kind {
             _ if !editor.trim().is_empty() => remote::open_with(&editor, &p.path).map_err(std::io::Error::other),
+            // Stock Godot cannot open a Kiln game: it only reads project.godot.
+            Kind::Godot if crate::project::godot::is_game(&p.path) => {
+                crate::modules::request_open_file(&crate::project::godot::settings_file(&p.path));
+                Ok(())
+            }
             Kind::Godot => crate::quiet_command::quiet_command("godot").args(["--editor", "--path"]).arg(&p.path).spawn().map(|_| ()),
             _ => {
                 open_url(&p.path.to_string_lossy());
@@ -543,8 +557,10 @@ impl Tab for Projects {
             self.sel_cloud = None;
         }
         let mut show_all: Option<bool> = None;
-        let (mut want_new, mut want_refresh, mut want_folder, mut want_clone, mut want_account, mut want_key) =
-            (false, false, false, false, false, false);
+        let (mut want_new, mut want_refresh, mut want_clone, mut want_account) = (false, false, false, false);
+        let mut want_tools: Option<tools::TTab> = None;
+        let mut want_shell = false;
+        let cur_git = self.current().is_some_and(|p| p.is_git);
         let scoped = only.as_ref().and_then(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned());
         let in_project = self.local.is_some();
         theme::top_bar(
@@ -599,17 +615,25 @@ impl Tab for Projects {
                         want_account = true;
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "itch.io API key…").clicked() {
-                        want_key = true;
-                        ui.close();
-                    }
+                    ui.separator();
+                    crate::theme::enabled_group(ui, cur_git, "Pick a git project first", |ui| {
+                        for (tab, name, tip) in tools::PAGES {
+                            if crate::theme::btn(ui, &format!("{name}…")).on_hover_text(tip).clicked() {
+                                want_tools = Some(tab);
+                                ui.close();
+                            }
+                        }
+                        if crate::theme::btn(ui, "Open in terminal")
+                            .on_hover_text("A shell in the project folder, for any other git command")
+                            .clicked()
+                        {
+                            want_shell = true;
+                            ui.close();
+                        }
+                    });
                     ui.separator();
                     if crate::theme::btn(ui, "Refresh").clicked() {
                         want_refresh = true;
-                        ui.close();
-                    }
-                    if crate::theme::btn(ui, "Change projects folder…").on_hover_text(self.root.to_string_lossy()).clicked() {
-                        want_folder = true;
                         ui.close();
                     }
                 });
@@ -629,21 +653,18 @@ impl Tab for Projects {
                 self.account = Some(String::new());
             }
         }
-        if want_key {
-            self.key_edit = Some(self.cfg.itch_key.clone());
+        if let Some(t) = want_tools {
+            self.tools.open_at(t);
+        }
+        if want_shell
+            && let Some(p) = self.current()
+            && let Err(e) = remote::open_shell(&p.path)
+        {
+            notify(Level::Error, format!("Could not open a terminal: {e}"));
         }
         if want_refresh {
             self.refresh();
             self.load_repos();
-        }
-        if want_folder {
-            let s = self.root.clone();
-            crate::ui::files::pick_folder("projects_root", move || crate::ui::files::Dialog::new().outside_projects().set_directory(s));
-        }
-        if let Some(mut v) = crate::ui::files::take_many("projects_root") {
-            if let Some(p) = v.pop() {
-                self.set_root(p);
-            }
         }
         let q = self.search.to_lowercase();
         let f = self.filter;
@@ -662,62 +683,64 @@ impl Tab for Projects {
             self.shown = None;
         }
         if only.is_none() {
-            egui::Panel::left("projects_list").default_size(330.0).size_range(260.0..=480.0).frame(theme::card()).show(ui, |ui| {
-                theme::fixed_panel(ui, |ui| {
-                    theme::section(
-                        ui,
-                        &if f == Filter::Cloud {
-                            format!("{} not cloned", self.cloud_matches().len())
-                        } else {
-                            format!("{} projects", shown.len())
-                        },
-                    );
-                    if self.rx.is_some() {
-                        ui.label(egui::RichText::new("Scanning…").color(theme::TEXT_MUTED));
-                    }
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                        for &i in &shown {
-                            let p = &self.list[i];
-                            let on = self.sel.as_ref() == Some(&p.path);
-                            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), egui::Sense::click());
-                            let pa = ui.painter();
-                            if on || resp.hovered() {
-                                pa.rect_filled(rect, 4.0, if on { theme::SURFACE_RAISED } else { theme::SURFACE });
-                            }
-                            pa.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 6.0), vec2(3.0, 34.0)), 1.5, kind_col(p.kind));
-                            pa.text(
-                                rect.min + vec2(12.0, 14.0),
-                                egui::Align2::LEFT_CENTER,
-                                p.name(),
-                                egui::FontId::proportional(crate::theme::text::BODY),
-                                theme::TEXT,
-                            );
-                            let st = if !p.is_git {
-                                theme::TEXT_MUTED
-                            } else if p.dirty > 0 {
-                                crate::theme::WARNING
-                            } else if p.ahead > 0 {
-                                theme::ACCENT
+            crate::ui::dock::side_panel("projects_list", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_WIDE)
+                .frame(theme::flush_dock())
+                .show(ui, |ui| {
+                    crate::ui::dock::show(ui, &spec("projects_list", PROJECTS_TAB), Default::default(), |ui| {
+                        ui.label(
+                            egui::RichText::new(if f == Filter::Cloud {
+                                format!("{} not cloned", self.cloud_matches().len())
                             } else {
-                                theme::TEXT_SECONDARY
-                            };
-                            pa.text(
-                                rect.min + vec2(12.0, 32.0),
-                                egui::Align2::LEFT_CENTER,
-                                format!("{} · {}", p.label(), p.status()),
-                                egui::FontId::proportional(crate::theme::text::BODY),
-                                st,
-                            );
-                            if resp.clicked() {
-                                pick = Some(p.path.clone());
+                                format!("{} projects", shown.len())
+                            })
+                            .color(theme::TEXT_MUTED),
+                        );
+                        if self.rx.is_some() {
+                            ui.label(egui::RichText::new("Scanning…").color(theme::TEXT_MUTED));
+                        }
+                        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                            for &i in &shown {
+                                let p = &self.list[i];
+                                let on = self.sel.as_ref() == Some(&p.path);
+                                let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), egui::Sense::click());
+                                let pa = ui.painter();
+                                if on || resp.hovered() {
+                                    pa.rect_filled(rect, 4.0, if on { theme::CONTROL } else { theme::DOCK });
+                                }
+                                pa.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 6.0), vec2(3.0, 34.0)), 1.5, kind_col(p.kind));
+                                pa.text(
+                                    rect.min + vec2(12.0, 14.0),
+                                    egui::Align2::LEFT_CENTER,
+                                    p.name(),
+                                    egui::FontId::proportional(crate::theme::text::BODY),
+                                    theme::TEXT,
+                                );
+                                let st = if !p.is_git {
+                                    theme::TEXT_MUTED
+                                } else if p.dirty > 0 {
+                                    crate::theme::WARNING
+                                } else if p.ahead > 0 {
+                                    theme::ACCENT
+                                } else {
+                                    theme::TEXT_SECONDARY
+                                };
+                                pa.text(
+                                    rect.min + vec2(12.0, 32.0),
+                                    egui::Align2::LEFT_CENTER,
+                                    format!("{} · {}", p.label(), p.status()),
+                                    egui::FontId::proportional(crate::theme::text::BODY),
+                                    st,
+                                );
+                                if resp.clicked() {
+                                    pick = Some(p.path.clone());
+                                }
                             }
-                        }
-                        if list_has_cloud {
-                            pick_cloud = self.cloud_section(ui, f == Filter::All);
-                        }
-                    });
-                })
-            });
+                            if list_has_cloud {
+                                pick_cloud = self.cloud_section(ui, f == Filter::All);
+                            }
+                        });
+                    })
+                });
         }
         if let Some(p) = pick {
             self.sel = Some(p);
@@ -729,23 +752,27 @@ impl Tab for Projects {
         }
         if !self.log.is_empty() {
             let mut close = false;
-            egui::Panel::bottom("projects_log").default_size(120.0).size_range(60.0..=300.0).frame(theme::card()).show(ui, |ui| {
-                theme::fixed_panel(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        theme::section(ui, if self.job.is_some() { "Working…" } else { "Output" });
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if self.job.is_none() && theme::quiet_button(ui, "Close", "Hide this panel").clicked() {
-                                close = true;
+            crate::ui::dock::side_panel("projects_log", crate::ui::dock::Edge::Bottom, crate::theme::size::DOCK_BOTTOM)
+                .frame(theme::flush_dock())
+                .show(ui, |ui| {
+                    crate::ui::dock::show(ui, &spec("projects_log", OUTPUT_TAB), Default::default(), |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                egui::RichText::new(if self.job.is_some() { "Working…" } else { "Finished" }).color(theme::TEXT_MUTED),
+                            );
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if self.job.is_none() && theme::quiet_button(ui, "Close", "Hide this panel").clicked() {
+                                    close = true;
+                                }
+                            });
+                        });
+                        egui::ScrollArea::vertical().stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
+                            for l in self.log.iter().rev().take(400).rev() {
+                                ui.label(egui::RichText::new(l).monospace().size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
                             }
                         });
-                    });
-                    egui::ScrollArea::vertical().stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
-                        for l in self.log.iter().rev().take(400).rev() {
-                            ui.label(egui::RichText::new(l).monospace().size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
-                        }
-                    });
-                })
-            });
+                    })
+                });
             if close {
                 self.log.clear();
             }
@@ -767,10 +794,15 @@ impl Tab for Projects {
                 ui.centered_and_justified(|ui| {
                     ui.label(egui::RichText::new("Scanning…").color(theme::TEXT_MUTED));
                 });
-            } else if theme::empty_state(ui, r, "No projects found", "Clone one or change the folder in the menu.", &["New project"])
-                .is_some()
+            } else if let Some(k) =
+                theme::empty_state(ui, r, "No projects found", "Clone one or make a new project.", &["New project", "Clone from GitHub…"])
             {
-                self.new = Some(NewForm { name: String::new(), template: 0 });
+                if k == 0 {
+                    self.new = Some(NewForm { name: String::new(), template: 0 });
+                } else {
+                    self.clone = Some(CloneForm { url: String::new(), name: String::new() });
+                    self.load_repos();
+                }
             }
             self.windows(ui);
             return;
@@ -824,17 +856,20 @@ impl Tab for Projects {
                     {
                         acts.push(Act::Url(url));
                     }
+                    let (open_label, open_tip) = if !self.pcfg(&p.path).editor.trim().is_empty() {
+                        ("Open in editor", "Open the project in the editor chosen in More > Project setup")
+                    } else if p.kind == Kind::Godot {
+                        ("Open in Godot", "Open the project in the Godot editor")
+                    } else {
+                        ("Open folder", "Show the project folder in your file manager")
+                    };
+                    if theme::quiet_button(ui, open_label, open_tip).clicked() {
+                        acts.push(Act::Open);
+                    }
                     if net::github_slug(&p.remote).is_some()
                         && theme::quiet_button(ui, "Add collaborator", "Invite someone on GitHub to this repository").clicked()
                     {
                         self.invite = Some(String::new());
-                    }
-                    if p.is_git && theme::quiet_button(ui, "Git tools", "Branches, stash, tags, merge, conflicts, pull requests").clicked()
-                    {
-                        self.tools.open = true;
-                    }
-                    if theme::quiet_button(ui, "Open", "Open the project in its tool").clicked() {
-                        acts.push(Act::Open);
                     }
                 });
                 ui.add(
@@ -863,7 +898,6 @@ impl Tab for Projects {
                 if net::github_slug(&p.remote).is_some() {
                     tabs.push((Page::Issues, "Issues & PRs", "Open issues and pull requests on GitHub"));
                 }
-                tabs.push((Page::Tasks, "My to-dos", "Private to-dos on this computer only. Team tasks belong on the Board"));
                 if p.kind == Kind::Godot {
                     tabs.push((Page::Release, "Release", "Build, itch.io, stores, changelog"));
                 }
@@ -878,13 +912,9 @@ impl Tab for Projects {
                             }
                             return;
                         }
-                        let mut suggest = false;
                         self.commit.branch = p.branch.clone();
-                        if self.commit.ui(ui, &mut suggest) {
+                        if self.commit.ui(ui) {
                             acts.push(Act::Reread);
-                        }
-                        if suggest {
-                            acts.push(Act::Suggest);
                         }
                     }
                     Page::History => {
@@ -910,7 +940,7 @@ impl Tab for Projects {
                                 continue;
                             }
                             if hit.hovered() {
-                                ui.painter().rect_filled(rect, 4.0, theme::SURFACE);
+                                ui.painter().rect_filled(rect, 4.0, theme::DOCK);
                             }
                             hit.context_menu(|ui| {
                                 if crate::theme::btn(ui, "Revert this commit…")
@@ -1050,47 +1080,6 @@ impl Tab for Projects {
                             }
                         }
                     }
-                    Page::Tasks => {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(
-                                egui::RichText::new("Only you see these, on this computer. For work the team shares, use the Board.")
-                                    .color(theme::TEXT_MUTED),
-                            );
-                            if crate::theme::btn(ui, "Open Board").clicked() {
-                                crate::modules::mailbox::post("workspace", "module", "board".to_string());
-                            }
-                        });
-                        ui.add_space(6.0);
-                        for (title, is_ms) in [("Tasks", false), ("Milestones", true)] {
-                            let list = if is_ms { &mut pc.milestones } else { &mut pc.tasks };
-                            let done = list.iter().filter(|t| t.done).count();
-                            theme::section(ui, &format!("{title} ({done}/{})", list.len()));
-                            let mut del = None;
-                            for (i, t) in list.iter_mut().enumerate() {
-                                ui.horizontal(|ui| {
-                                    crate::forge_ui::toggle(ui, &mut t.done, "", "");
-                                    ui.label(egui::RichText::new(&t.text).color(if t.done { theme::TEXT_MUTED } else { theme::TEXT }));
-                                    if crate::theme::small(ui, "x").clicked() {
-                                        del = Some(i);
-                                    }
-                                });
-                            }
-                            if let Some(i) = del {
-                                list.remove(i);
-                            }
-                            let buf = if is_ms { &mut self.ms_in } else { &mut self.task_in };
-                            let r = ui.add(
-                                egui::TextEdit::singleline(buf)
-                                    .hint_text(if is_ms { "Add a milestone (Enter)" } else { "Add a task (Enter)" })
-                                    .desired_width(280.0),
-                            );
-                            if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !buf.trim().is_empty() {
-                                list.push(net::Task { text: std::mem::take(buf).trim().to_string(), done: false });
-                                r.request_focus();
-                            }
-                            ui.add_space(10.0);
-                        }
-                    }
                     Page::Release => {
                         theme::section(ui, "Build with Godot");
                         if self.presets.is_empty() {
@@ -1132,6 +1121,11 @@ impl Tab for Projects {
                         ui.horizontal(|ui| {
                             ui.label("itch.io target");
                             ui.add(egui::TextEdit::singleline(&mut pc.itch).hint_text("user/game").desired_width(200.0));
+                            if theme::quiet_button(ui, "Set itch.io API key…", "The key butler uploads with, kept on this computer only")
+                                .clicked()
+                            {
+                                acts.push(Act::Key);
+                            }
                             ui.label(
                                 egui::RichText::new("butler downloads itself on first push")
                                     .color(theme::TEXT_MUTED)
@@ -1203,7 +1197,7 @@ impl Tab for Projects {
         for a in acts {
             match a {
                 Act::Open => self.open_in_editor(&p),
-                Act::Suggest => self.commit.summary = core::suggest_message(&path),
+                Act::Key => self.key_edit = Some(self.cfg.itch_key.clone()),
                 Act::Reread => {
                     if let Some(entry) = self.list.iter_mut().find(|x| x.path == path) {
                         core::fill_git(entry);

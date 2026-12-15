@@ -236,17 +236,18 @@ pub fn thumb_row(ui: &mut egui::Ui, tex: Option<egui::TextureId>, label: &str, s
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), egui::Sense::click());
     let vis = ui.style().visuals.clone();
     if selected {
-        ui.painter().rect_filled(rect, 3.0, crate::theme::SURFACE_RAISED);
+        ui.painter().rect_filled(rect, 3.0, crate::theme::CONTROL);
     } else if resp.hovered() {
         ui.painter().rect_filled(rect, 3.0, vis.widgets.hovered.weak_bg_fill);
     }
     let img = egui::Rect::from_min_size(rect.min + vec2(2.0, 2.0), vec2(40.0, 40.0));
+    crate::wallpaper::solid(ui, img, crate::wallpaper::Solid::Thumbnail);
     if let Some(t) = tex {
         ui.painter().image(t, img, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), crate::theme::NO_TINT);
     } else {
-        ui.painter().rect_filled(img, 2.0, crate::theme::SURFACE);
+        ui.painter().rect_filled(img, 2.0, crate::theme::DOCK);
     }
-    ui.painter().rect_stroke(img, 2.0, egui::Stroke::new(1.0, crate::theme::BORDER), egui::StrokeKind::Inside);
+    ui.painter().rect_stroke(img, 2.0, egui::Stroke::new(1.0, crate::theme::SEPARATOR), egui::StrokeKind::Inside);
     ui.painter().text(
         rect.min + vec2(50.0, 22.0),
         egui::Align2::LEFT_CENTER,
@@ -331,7 +332,7 @@ impl Preview {
             let c = o.reps as f32 / 2.0 - 0.5;
             let _ = c;
         }
-        ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.0, crate::theme::BORDER), egui::StrokeKind::Outside);
+        ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.0, crate::theme::SEPARATOR), egui::StrokeKind::Outside);
         resp
     }
     #[cfg(test)]

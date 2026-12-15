@@ -17,6 +17,10 @@ impl Stroke {
     pub fn new(brush: &Brush, at: (f32, f32), colour: [u8; 3], second: [u8; 3], erase: bool, keep_alpha: bool, group: &Group) -> Stroke {
         Stroke(live::Stroke::new(brush, at, colour, second, erase, keep_alpha, group))
     }
+    /// How the pen leans (`platform::tablet::Lean`), for the next stamps.
+    pub fn lean(&mut self, lean: crate::platform::tablet::Lean) {
+        self.0.lean(lean.tilt, lean.az);
+    }
     pub fn dab(&mut self, b: &mut PixBuf, at: (f32, f32), pressure: f32, sel: Option<Rect>) {
         self.0.dab(b, at, pressure, clip(sel));
     }
@@ -24,9 +28,34 @@ impl Stroke {
     pub fn move_to(&mut self, b: &mut PixBuf, to: (f32, f32), pressure: f32, sel: Option<Rect>, steady: bool) {
         self.0.move_to(b, to, pressure, clip(sel), steady);
     }
+    /// Whether the brush wants every layer flattened for it to look at (a wet brush set to sample all layers).
+    pub fn wants_flat(brush: &Brush) -> bool {
+        live::Stroke::wants_flat(brush)
+    }
+    /// Whether the brush's paint goes on to the next stroke (a wet brush that is not cleaned).
+    pub fn keeps_paint(brush: &Brush) -> bool {
+        live::Stroke::keeps_paint(brush)
+    }
+    /// The canvas's paper texture, which the stamps catch on (QA-0206).
+    pub fn on_paper(&mut self, paper: crate::gfx::brush::engine::Paper) {
+        self.0.on_paper(paper);
+    }
+    pub fn sample_from(&mut self, flat: std::sync::Arc<crate::gfx::brush::wet::Flat>) {
+        self.0.sample_from(flat);
+    }
+    pub fn resume(&mut self, c: crate::gfx::brush::wet::Carry) {
+        self.0.resume(c);
+    }
+    pub fn carried(&self) -> Option<crate::gfx::brush::wet::Carry> {
+        self.0.carried()
+    }
     /// The pen lifted (taper end, wet edges).
     pub fn finish(&mut self, b: &mut PixBuf, sel: Option<Rect>) {
         self.0.finish(b, clip(sel));
+    }
+    /// `finish` on paper earlier strokes may have left wet (`now` in seconds), for watercolour bleed (QA-0208).
+    pub fn finish_on(&mut self, b: &mut PixBuf, sel: Option<Rect>, damp: &mut crate::gfx::brush::wet::Damp, now: f64) {
+        self.0.finish_on(b, clip(sel), damp, now);
     }
 }
 

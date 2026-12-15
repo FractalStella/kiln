@@ -128,11 +128,11 @@ fn icon_button(ui: &mut egui::Ui, icon: Icon, lit: bool, name: &str, tip: &str) 
     let fill = if primary {
         theme::ACCENT
     } else if lit {
-        theme::SURFACE_SELECTED
+        theme::SELECTED
     } else if response.hovered() {
-        theme::SURFACE_RAISED
+        theme::CONTROL
     } else {
-        theme::SURFACE
+        theme::DOCK
     };
     painter.rect_filled(rect, 5.0, fill);
     if lit && !primary {
@@ -196,11 +196,11 @@ fn toggle_button(ui: &mut egui::Ui, on: &mut bool, text: &str, dot: Option<Color
         rect,
         5.0,
         if lit {
-            theme::SURFACE_SELECTED
+            theme::SELECTED
         } else if response.hovered() {
-            theme::SURFACE_RAISED
+            theme::CONTROL
         } else {
-            theme::SURFACE
+            theme::DOCK
         },
     );
     if lit {
@@ -434,8 +434,8 @@ impl Engine {
                 painter.rect(
                     rect,
                     8.0,
-                    if response.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE },
-                    Stroke::new(1.0, if response.hovered() { theme::ACCENT_FILL } else { theme::BORDER }),
+                    if response.hovered() { theme::CONTROL } else { theme::DOCK },
+                    Stroke::new(1.0, if response.hovered() { theme::ACCENT_FILL } else { theme::SEPARATOR }),
                     StrokeKind::Inside,
                 );
                 let top = if columns > 1.0 {
@@ -810,10 +810,10 @@ impl Engine {
                 response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, format!("Animation {full}")));
                 let painter = ui.painter();
                 if on {
-                    painter.rect_filled(rect, 0.0, theme::SURFACE_SELECTED);
+                    painter.rect_filled(rect, 0.0, theme::SELECTED);
                     painter.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, theme::ACCENT);
                 } else if response.hovered() {
-                    painter.rect_filled(rect, 0.0, theme::SURFACE);
+                    painter.rect_filled(rect, 0.0, theme::DOCK);
                 }
                 let used = painter.text(
                     pos2(rect.right() - 8.0, rect.center().y),
@@ -946,7 +946,7 @@ impl Engine {
                 clip.vline(
                     x + step * per_second * minor as f32 / 5.0,
                     ruler.bottom() - 4.0..=ruler.bottom(),
-                    Stroke::new(1.0, theme::BORDER),
+                    Stroke::new(1.0, theme::SEPARATOR),
                 );
             }
             index += 1;
@@ -988,7 +988,7 @@ impl Engine {
                 let colour = super::kinds::family_color(super::kinds::family(&class));
                 let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
                 response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Tracks of {shown}")));
-                ui.painter().rect_filled(rect, 0.0, theme::SURFACE);
+                ui.painter().rect_filled(rect, 0.0, theme::DOCK);
                 super::kind_glyphs::paint(ui.painter(), pos2(rect.left() + 13.0, rect.center().y), super::kinds::glyph_of(&class), colour);
                 theme::text_fit(
                     ui.painter(),
@@ -1060,10 +1060,7 @@ impl Engine {
                         ui.selectable_value(&mut self.xf.x.anim.kind, value, label);
                     }
                 });
-                let mut nodes: Vec<String> = vec![];
-                if let Some(scene) = &self.scene {
-                    super::anim_ed::walk_nodes(&scene.tree, &mut nodes);
-                }
+                let nodes: Vec<String> = self.scene.as_ref().map(|scene| tree_paths(&scene.tree).collect()).unwrap_or_default();
                 if self.xf.x.anim.node.is_empty() {
                     self.xf.x.anim.node = if self.sel.is_empty() { ".".into() } else { self.sel.clone() };
                 }
@@ -1142,8 +1139,8 @@ impl Engine {
         let key_spot = Rect::from_center_size(pos2(lane.left() - 38.0, rect.center().y), vec2(20.0, 20.0));
         let eye_spot = Rect::from_center_size(pos2(lane.left() - 15.0, rect.center().y), vec2(20.0, 20.0));
         let painter = ui.painter().clone();
-        painter.rect_filled(rect, 0.0, if picked { theme::a(theme::ACCENT, 24) } else { theme::SURFACE_SUNKEN });
-        painter.hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, theme::a(theme::BORDER, 130)));
+        painter.rect_filled(rect, 0.0, if picked { theme::a(theme::ACCENT, 24) } else { theme::FIELD });
+        painter.hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, theme::a(theme::SEPARATOR, 130)));
         painter.rect_filled(
             Rect::from_center_size(pos2(rect.left() + 28.0, rect.center().y), vec2(8.0, 8.0)),
             2.0,
@@ -1328,7 +1325,7 @@ impl Engine {
         let clip = painter.with_clip_rect(lane.intersect(ui.clip_rect()));
         for line in 0..3 {
             let value = low + (high - low) * (0.15 + 0.35 * line as f32);
-            clip.hline(lane.x_range(), y_of(value), Stroke::new(1.0, theme::a(theme::BORDER, 150)));
+            clip.hline(lane.x_range(), y_of(value), Stroke::new(1.0, theme::a(theme::SEPARATOR, 150)));
             painter.text(
                 pos2(lane.left() - 6.0, y_of(value)),
                 Align2::RIGHT_CENTER,
@@ -1510,7 +1507,7 @@ impl Engine {
                 );
             });
             let (preview, _) = ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::hover());
-            ui.painter().rect_filled(preview, 6.0, theme::SURFACE);
+            ui.painter().rect_filled(preview, 6.0, theme::DOCK);
             let inner = preview.shrink(7.0);
             let points: Vec<Pos2> = (0..=30)
                 .map(|step| {

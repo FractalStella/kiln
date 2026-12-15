@@ -28,7 +28,7 @@ pub fn editor_entry(ui: &mut egui::Ui, glyph_id: &str, label: &str, keys: &str, 
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
     let p = ui.painter();
     if resp.hovered() && enabled {
-        p.rect_filled(rect, 4.0, SURFACE_RAISED);
+        p.rect_filled(rect, 4.0, CONTROL);
     }
     let tint = glyph_tint(glyph_id);
     glyph(p, glyph_id, rect.left_center() + vec2(14.0, 0.0), if enabled { tint } else { a(tint, 60) });
@@ -74,6 +74,11 @@ pub fn btn_icon(ui: &mut egui::Ui, id: &str, tint: Color32, text: &str) -> egui:
     btn_drawn(ui, id, tint, text, keys, 0.0)
 }
 
+/// `btn_icon` at least `min_width` wide, so a row of buttons shares the width evenly.
+pub fn btn_icon_wide(ui: &mut egui::Ui, id: &str, tint: Color32, text: &str, min_width: f32) -> egui::Response {
+    btn_drawn(ui, id, tint, text, "", min_width)
+}
+
 fn btn_drawn(ui: &mut egui::Ui, id: &str, tint: Color32, text: &str, keys: &str, min_width: f32) -> egui::Response {
     let shown: &str = if id == "plus" { text.trim_start_matches('+').trim_start() } else { text };
     let pad = ui.spacing().button_padding;
@@ -86,15 +91,16 @@ fn btn_drawn(ui: &mut egui::Ui, id: &str, tint: Color32, text: &str, keys: &str,
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
     let visuals = ui.style().interact(&resp).clone();
     let p = ui.painter();
+    let slack = ((rect.width() - (gal.size().x + 22.0 + keys_room(p, keys) + pad.x * 2.0)) / 2.0).max(0.0);
     p.rect_filled(rect.expand(visuals.expansion), visuals.corner_radius, visuals.weak_bg_fill);
     p.rect_stroke(rect.expand(visuals.expansion), visuals.corner_radius, visuals.bg_stroke, StrokeKind::Inside);
     let on = ui.is_enabled();
-    glyph(p, id, pos2(rect.min.x + pad.x + 9.0, rect.center().y), if on { tint } else { a(tint, 70) });
-    let text_pos = pos2(rect.min.x + pad.x + 22.0, rect.center().y - gal.size().y / 2.0);
+    glyph(p, id, pos2(rect.min.x + slack + pad.x + 9.0, rect.center().y), if on { tint } else { a(tint, 70) });
+    let text_pos = pos2(rect.min.x + slack + pad.x + 22.0, rect.center().y - gal.size().y / 2.0);
     p.galley(text_pos, gal, visuals.text_color());
     if !keys.is_empty() {
         // TEXT_SECONDARY, not TEXT_MUTED: small muted text on the button fill is under 4.5:1 (design.md, Colours).
-        crate::theme::keycaps(p, pos2(rect.max.x - pad.x, rect.center().y), keys, if on { TEXT_SECONDARY } else { TEXT_MUTED });
+        crate::theme::keycaps(p, pos2(rect.max.x - slack - pad.x, rect.center().y), keys, if on { TEXT_SECONDARY } else { TEXT_MUTED });
     }
     resp
 }
@@ -122,8 +128,15 @@ pub fn btn_any(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> egui::Re
 /// A menu entry with its icon and colour, drawn from the label: Open is blue, Save green, Delete red.
 /// A shortcut at the end of `text` ("Paste   Ctrl+V") is drawn as key caps on the right.
 pub fn menu_item(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    let (label, _) = crate::theme::split_keys(text);
+    let id = if destroys(label) { "delete" } else { infer_glyph(label) };
+    let tint = if id.is_empty() { a(TEXT_MUTED, 90) } else { glyph_tint(id) };
+    menu_item_icon(ui, id, tint, text)
+}
+
+/// `menu_item` with the icon and its colour named, for labels the icon cannot be read from ("Clip to layer below").
+pub fn menu_item_icon(ui: &mut egui::Ui, id: &str, tint: Color32, text: &str) -> egui::Response {
     let (text, keys) = crate::theme::split_keys(text);
-    let id = if destroys(text) { "delete" } else { infer_glyph(text) };
     let body = FontId::proportional(crate::theme::text::BODY);
     let content = ui.painter().layout_no_wrap(text.to_string(), body.clone(), TEXT).size().x + 40.0 + keys_room(ui.painter(), keys);
     // Content width only: a justified menu layout stretches it to the menu, and a popup never grows to the screen.
@@ -132,15 +145,14 @@ pub fn menu_item(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let on = ui.is_enabled();
     let p = ui.painter();
     if resp.hovered() && on {
-        p.rect_filled(rect, 4.0, SURFACE_RAISED);
+        p.rect_filled(rect, 4.0, CONTROL);
     }
-    let tint = if id.is_empty() { a(TEXT_MUTED, 90) } else { glyph_tint(id) };
     if id.is_empty() {
         p.circle_filled(rect.left_center() + vec2(14.0, 0.0), 2.0, tint);
     } else {
         glyph(p, id, rect.left_center() + vec2(14.0, 0.0), if on { tint } else { a(tint, 70) });
     }
-    // Red text on the hover fill is too faint (DANGER on SURFACE_RAISED is 2.8:1): the red icon keeps the warning.
+    // Red text on the hover fill is too faint (DANGER on CONTROL is 2.8:1): the red icon keeps the warning.
     let ink = if destroys(text) && !(resp.hovered() && on) { DANGER } else { TEXT };
     let gal = p.layout_no_wrap(text.to_string(), body, if on { ink } else { a(ink, 110) });
     p.galley(pos2(rect.min.x + 30.0, rect.center().y - gal.size().y / 2.0), gal, ink);

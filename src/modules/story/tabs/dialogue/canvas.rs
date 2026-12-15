@@ -72,7 +72,7 @@ pub fn type_row(ui: &mut egui::Ui, t: Ty) -> bool {
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width().max(300.0), 40.0), Sense::click());
     let p = ui.painter();
     if resp.hovered() {
-        p.rect_filled(r, 6.0, crate::theme::SURFACE_RAISED);
+        p.rect_filled(r, 6.0, crate::theme::CONTROL);
     }
     let tile = Rect::from_min_size(r.min + vec2(5.0, 5.0), vec2(30.0, 30.0));
     p.rect_filled(tile, 6.0, ty_colour(t));
@@ -498,7 +498,7 @@ impl DialogueTab {
     pub(super) fn canvas(&mut self, ui: &mut egui::Ui, images: &mut Images) {
         let (resp, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
         let rect = resp.rect;
-        painter.rect_filled(rect, 0.0, crate::theme::SURFACE_SUNKEN);
+        crate::wallpaper::solid(ui, rect, crate::wallpaper::Solid::Canvas);
         self.cv.size = rect.size();
         #[cfg(test)]
         ui.data_mut(|d| d.insert_temp(egui::Id::unique("story_canvas_for_tests"), rect));
@@ -839,7 +839,7 @@ impl DialogueTab {
                 step *= 2.0;
             }
             let (x0, y0) = (rect.min.x + (origin.x - rect.min.x).rem_euclid(step), rect.min.y + (origin.y - rect.min.y).rem_euclid(step));
-            let dot = crate::theme::SURFACE_SELECTED;
+            let dot = crate::theme::SELECTED;
             let mut y = y0;
             while y < rect.max.y {
                 let mut x = x0;
@@ -891,7 +891,7 @@ impl DialogueTab {
                 for (stretch, pts) in curves.iter().enumerate() {
                     painter.add(egui::epaint::CubicBezierShape::from_points_stroke(*pts, false, Color32::TRANSPARENT, stroke));
                     if stretch < joints {
-                        painter.circle(pts[3], 5.0 * z.max(0.7), crate::theme::SURFACE_SUNKEN, Stroke::new(2.0, stroke.color));
+                        painter.circle(pts[3], 5.0 * z.max(0.7), crate::theme::FIELD, Stroke::new(2.0, stroke.color));
                     }
                 }
                 wires += 1;
@@ -1061,11 +1061,9 @@ impl DialogueTab {
                 if let Some(look) = &self.look {
                     ui.set_style(look.clone());
                 }
-                egui::Frame::new()
-                    .fill(crate::theme::SURFACE_RAISED)
-                    .stroke(Stroke::new(2.0, crate::theme::ACCENT))
-                    .corner_radius(6.0)
-                    .show(ui, |ui| {
+                egui::Frame::new().fill(crate::theme::CONTROL).stroke(Stroke::new(2.0, crate::theme::ACCENT)).corner_radius(6.0).show(
+                    ui,
+                    |ui| {
                         ui.set_width(width);
                         let (bar, grip) = ui.allocate_exact_size(vec2(width, 28.0), Sense::drag());
                         ui.painter().rect_filled(bar, egui::CornerRadius { nw: 5, ne: 5, sw: 0, se: 0 }, colour);
@@ -1152,7 +1150,8 @@ impl DialogueTab {
                                     }
                                 });
                         });
-                    });
+                    },
+                );
             },
         );
         self.cv.card_fresh = false;
@@ -1226,7 +1225,7 @@ impl DialogueTab {
                 .font(FontId::proportional((size * z).max(9.0)))
                 .desired_width(area.width())
                 .desired_rows(1)
-                .background_color(crate::theme::SURFACE_SUNKEN),
+                .background_color(crate::theme::FIELD),
         );
         if fresh {
             out.request_focus();
@@ -1250,16 +1249,16 @@ fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, 
     let col = ty_colour(n.ty);
     let comment = n.ty == Ty::Comment;
     painter.rect_filled(r.translate(vec2(4.0, 4.0) * z), 0.0, crate::theme::BACKGROUND);
-    painter.rect_filled(r, 0.0, if comment { crate::theme::DECORATION } else { crate::theme::SURFACE_RAISED });
+    painter.rect_filled(r, 0.0, if comment { crate::theme::DECORATION } else { crate::theme::CONTROL });
     let hdr = Rect::from_min_size(r.min, vec2(r.width(), HDR * z));
     painter.rect_filled(hdr, 0.0, col);
-    painter.rect_stroke(r, 0.0, Stroke::new(2.0 * z.max(0.5), crate::theme::BORDER), egui::StrokeKind::Inside);
+    painter.rect_stroke(r, 0.0, Stroke::new(2.0 * z.max(0.5), crate::theme::SEPARATOR), egui::StrokeKind::Inside);
     if sel {
         painter.rect_stroke(r.expand(3.0), 0.0, Stroke::new(3.0, crate::theme::ACCENT), egui::StrokeKind::Outside);
     }
     let pr = 6.0 * z.max(0.5);
     if n.ty.has_input() {
-        painter.circle(r.min + vec2(0.0, HDR / 2.0 * z), pr, crate::theme::SURFACE_SUNKEN, Stroke::new(2.0, crate::theme::BORDER));
+        painter.circle(r.min + vec2(0.0, HDR / 2.0 * z), pr, crate::theme::FIELD, Stroke::new(2.0, crate::theme::SEPARATOR));
     }
     for i in 0..n.port_count() {
         let c = r.min + (port_pos(n, i) - pos2(n.x, n.y)) * z;
@@ -1267,7 +1266,7 @@ fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, 
             c,
             pr,
             if n.targets().any(|(k, _)| k == i) { crate::theme::GROUP_4 } else { crate::theme::PLAY },
-            Stroke::new(2.0, crate::theme::BORDER),
+            Stroke::new(2.0, crate::theme::SEPARATOR),
         );
     }
     if z < 0.35 {
@@ -1308,7 +1307,7 @@ fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, 
         Ty::Line => {
             let ch = d.character(&n.speaker);
             let face = Rect::from_min_size(pos2(tx, body_y + 2.0 * z), vec2(40.0, 40.0) * z);
-            txt.rect_filled(face, 0.0, crate::theme::SURFACE_SELECTED);
+            txt.rect_filled(face, 0.0, crate::theme::SELECTED);
             if let Some(id) = ch
                 .and_then(|c| c.portraits.iter().find(|p| p.name == n.expression).or_else(|| c.portraits.iter().find(|p| p.tex.is_some())))
                 .and_then(|p| p.tex)
@@ -1316,7 +1315,7 @@ fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, 
             {
                 txt.image(id, face, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             }
-            txt.rect_stroke(face, 0.0, Stroke::new(2.0, crate::theme::BORDER), egui::StrokeKind::Inside);
+            txt.rect_stroke(face, 0.0, Stroke::new(2.0, crate::theme::SEPARATOR), egui::StrokeKind::Inside);
             txt.text(
                 pos2(tx + 48.0 * z, body_y + 8.0 * z),
                 Align2::LEFT_CENTER,
@@ -1364,7 +1363,7 @@ fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, 
         if i > 0 || text_h(n) > 0.0 {
             txt.line_segment(
                 [pos2(r.min.x + 6.0 * z, y - ROW / 2.0 * z), pos2(r.max.x - 6.0 * z, y - ROW / 2.0 * z)],
-                Stroke::new(1.0, crate::theme::SURFACE_SELECTED),
+                Stroke::new(1.0, crate::theme::SELECTED),
             );
         }
         let label = match n.ty {

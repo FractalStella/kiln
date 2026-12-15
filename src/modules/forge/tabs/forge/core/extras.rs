@@ -8,8 +8,10 @@ pub struct Extras {
     pub inline: std::collections::HashMap<String, Vec<super::PropItem>>,
     pub history: Vec<String>,
     pub history_at: Instant,
-    /// Host edit counts already acted on, per poll: info, bottom panel, history.
-    pub edits_seen: [u64; 3],
+    /// Host edit counts already acted on, per poll: info, bottom panel, history, inspector.
+    pub edits_seen: [u64; 4],
+    /// When the inspector last re-read its properties after a host edit (at most a few times a second while dragging).
+    pub props_read_at: Instant,
     pub info_for: String,
     pub panel_for: Option<(super::Bottom, String)>,
     pub material: Value,
@@ -17,6 +19,10 @@ pub struct Extras {
     pub sm: Value,
     pub cast_bind: Option<(String, String)>,
     pub cam_sent: Option<Instant>,
+    /// The 2D camera the engine has taken (its last camera reply).
+    pub cam2_applied: Option<[f32; 3]>,
+    /// The 2D camera the picture on screen was drawn with; the Stage moves the picture by the rest (QA-0132).
+    pub cam2_frame: Option<[f32; 3]>,
     pub latency_ms: f32,
     pub menu_at: Option<(f32, f32)>,
     pub pseudoloc: bool,
@@ -149,7 +155,8 @@ impl Default for Extras {
             inline: Default::default(),
             history: Vec::new(),
             history_at: Instant::now(),
-            edits_seen: [0; 3],
+            edits_seen: [0; 4],
+            props_read_at: Instant::now(),
             info_for: String::new(),
             panel_for: None,
             material: Value::Null,
@@ -157,6 +164,8 @@ impl Default for Extras {
             sm: Value::Null,
             cast_bind: None,
             cam_sent: None,
+            cam2_applied: None,
+            cam2_frame: None,
             latency_ms: 0.0,
             menu_at: None,
             pseudoloc: false,

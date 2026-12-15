@@ -219,7 +219,6 @@ fn changes_page_screenshots() {
         let mut page = Commit::default();
         page.open(dir);
         page.branch = "main".into();
-        let mut suggest = false;
         let (_gpu, rs) = crate::shell::dogfood::headless_rs();
         let ctx = egui::Context::default();
         theme::apply(&ctx);
@@ -229,8 +228,8 @@ fn changes_page_screenshots() {
             (w as u32, h as u32),
             &Path::new(&out).join(format!("{name}.png")),
             |ui| {
-                egui::Frame::new().fill(theme::SURFACE_SUNKEN).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
-                    page.ui(ui, &mut suggest);
+                egui::Frame::new().fill(theme::FIELD).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+                    page.ui(ui);
                 });
             },
         );

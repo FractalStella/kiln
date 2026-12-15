@@ -64,6 +64,7 @@ fn a_game_brought_in_is_moved_into_the_project() {
     assert_eq!(moved, project.join("Racer 2"), "the name is taken, so it gets a number");
     assert!(moved.join("scenes").join("a.tscn").is_file(), "everything came along");
     assert!(!outside.exists(), "moved, not copied");
+    assert!(moved.join("game.kgame").is_file() && !moved.join("project.godot").exists(), "project.godot became game.kgame");
     assert_eq!(bring_in(&project, &moved).unwrap(), moved, "a game already inside stays where it is");
     assert!(bring_in(&project, &root.join("elsewhere")).is_err(), "a folder with no game is refused");
     let _ = std::fs::remove_dir_all(&root);

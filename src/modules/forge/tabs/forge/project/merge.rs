@@ -1,4 +1,4 @@
-use super::parts::{Doc, Section, parse_tscn, to_text, unquote};
+use super::parts::{Doc, Section, node_path, parse_tscn, to_text, unquote};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub(super) use crate::util::textmerge::merge_text;
@@ -121,14 +121,6 @@ fn canon_value(v: &str, ext_by_id: &HashMap<String, String>, sub_by_id: &HashMap
     }
     out.push_str(rest);
     out
-}
-
-fn node_path(parent: Option<&str>, name: &str) -> String {
-    match parent {
-        None => ".".into(),
-        Some(".") => name.to_string(),
-        Some(p) => format!("{p}/{name}"),
-    }
 }
 
 fn canonical(doc: &Doc) -> CDoc {

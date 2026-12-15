@@ -1028,8 +1028,7 @@ impl Animator {
                 }
                 ui.close();
             }
-            if crate::theme::btn_if(ui, has, crate::theme::danger("Delete")).on_disabled_hover_text("Make a clip first").clicked()
-            {
+            if crate::theme::btn_if(ui, has, crate::theme::danger("Delete")).on_disabled_hover_text("Make a clip first").clicked() {
                 if let Some(c) = self.cur {
                     real.anims.retain(|a| a.id != c);
                     self.cur = real.anims.first().map(|a| a.id);
@@ -1307,7 +1306,7 @@ impl Animator {
         let (rect, resp) = ui.allocate_exact_size(avail, egui::Sense::click_and_drag());
         let painter = ui.painter_at(rect);
         let ctx = ui.ctx().clone();
-        painter.rect_filled(rect, 0.0, crate::theme::SURFACE_SUNKEN);
+        painter.rect_filled(rect, 0.0, crate::theme::FIELD);
         let Some(a) = self.anim(real).cloned() else {
             if crate::theme::empty_state(ui, rect, "No clip yet", "", &["New clip"]) == Some(0) {
                 let n = format!("clip{}", real.anims.len() + 1);
@@ -1347,7 +1346,7 @@ impl Animator {
         let t2x = |t: f32| x0 + (t - sc0) * pps;
         let x2t = |x: f32| (x - x0) / pps + sc0;
         let row_y = |i: usize| rect.top() + TOP + i as f32 * RH;
-        painter.rect_filled(Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + TOP)), 0.0, crate::theme::SURFACE);
+        painter.rect_filled(Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + TOP)), 0.0, crate::theme::DOCK);
         painter.rect_filled(
             Rect::from_min_max(pos2(t2x(a.length).min(rect.right()), rect.top() + TOP), rect.max),
             0.0,
@@ -1358,7 +1357,7 @@ impl Animator {
         while t <= a.length + step {
             let x = t2x(t);
             if x > rect.left() + LW && x < rect.right() {
-                painter.line_segment([pos2(x, rect.top() + TOP - 6.0), pos2(x, rect.bottom())], Stroke::new(1.0, crate::theme::SURFACE));
+                painter.line_segment([pos2(x, rect.top() + TOP - 6.0), pos2(x, rect.bottom())], Stroke::new(1.0, crate::theme::DOCK));
                 if x + 36.0 < rect.right() && (x + 3.0 > t2x(self.time) + 22.0 || x + 36.0 < t2x(self.time) - 22.0) {
                     painter.text(
                         pos2(x + 3.0, rect.top() + 4.0),
@@ -1380,9 +1379,9 @@ impl Animator {
             let Some(o) = real.obj(*id) else { continue };
             let rr = Rect::from_min_size(pos2(rect.left(), y), vec2(rect.width(), RH));
             if ch.is_none() {
-                painter.rect_filled(rr, 0.0, crate::theme::SURFACE);
+                painter.rect_filled(rr, 0.0, crate::theme::DOCK);
             }
-            painter.line_segment([pos2(rect.left(), y + RH), pos2(rect.right(), y + RH)], Stroke::new(1.0, crate::theme::SURFACE));
+            painter.line_segment([pos2(rect.left(), y + RH), pos2(rect.right(), y + RH)], Stroke::new(1.0, crate::theme::DOCK));
             let lab = painter.with_clip_rect(Rect::from_min_size(pos2(rect.left(), y), vec2(LW, RH)));
             match ch {
                 None => {
@@ -1438,7 +1437,7 @@ impl Animator {
                 key_px.push((p, ri, kid));
             }
         }
-        painter.rect_filled(Rect::from_min_size(rect.min, vec2(LW, TOP)), 0.0, crate::theme::SURFACE);
+        painter.rect_filled(Rect::from_min_size(rect.min, vec2(LW, TOP)), 0.0, crate::theme::DOCK);
         painter.text(
             rect.min + vec2(8.0, 6.0),
             egui::Align2::LEFT_TOP,
@@ -1692,9 +1691,9 @@ fn transport_btn(ui: &mut egui::Ui, kind: u8, on: bool, tip: &str) -> egui::Resp
         p.rect_filled(rect, 6.0, crate::theme::a(crate::theme::ACCENT, 30));
         p.rect_stroke(rect, 6.0, Stroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 110)), egui::StrokeKind::Inside);
     } else if resp.is_pointer_button_down_on() && en {
-        p.rect_filled(rect, 6.0, crate::theme::BORDER);
+        p.rect_filled(rect, 6.0, crate::theme::SEPARATOR);
     } else if hot {
-        p.rect_filled(rect, 6.0, crate::theme::SURFACE_RAISED);
+        p.rect_filled(rect, 6.0, crate::theme::CONTROL);
     }
     let col = if !en {
         crate::theme::TEXT_MUTED

@@ -97,22 +97,9 @@ const FLAGS: [(&str, i64, &str); 4] = [
 ];
 
 pub(super) fn project_files(root: &Path, exts: &[&str]) -> Vec<String> {
-    fn walk(d: &Path, root: &Path, exts: &[&str], out: &mut Vec<String>) {
-        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
-            let p = e.path();
-            if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) {
-                continue;
-            }
-            if p.is_dir() {
-                walk(&p, root, exts, out);
-            } else if p.extension().is_some_and(|x| exts.contains(&x.to_string_lossy().to_lowercase().as_str())) && out.len() < 5000 {
-                out.push(res_path(root, &p));
-            }
-        }
-    }
-    let mut v = vec![];
-    walk(root, root, exts, &mut v);
+    let mut v: Vec<String> = crate::util::files::source_files(root, exts).iter().map(|p| res_path(root, p)).collect();
     v.sort();
+    v.truncate(5000);
     v
 }
 

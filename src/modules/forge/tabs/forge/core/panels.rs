@@ -56,7 +56,7 @@ fn turn_line(ui: &egui::Ui, rect: Rect, degrees: f32, color: Color32) {
     let (left, right, y): (f32, f32, f32) = (rect.left() + 2.0, rect.right() - 2.0, rect.bottom() - 1.0);
     let middle: f32 = (left + right) * 0.5;
     let at: f32 = middle + (degrees / 360.0).clamp(-1.0, 1.0) * (right - left) * 0.5;
-    ui.painter().line_segment([pos2(left, y), pos2(right, y)], Stroke::new(1.0, theme::BORDER));
+    ui.painter().line_segment([pos2(left, y), pos2(right, y)], Stroke::new(1.0, theme::SEPARATOR));
     ui.painter().line_segment([pos2(middle, y), pos2(at, y)], Stroke::new(2.0, color));
 }
 
@@ -133,6 +133,11 @@ pub(super) fn spin(
         let mut r = ui.add_sized([width, height], field);
         if ui.data(|d| d.get_temp::<bool>(edit_id.with("fresh"))).unwrap_or(false) {
             r.request_focus();
+            // QA-0111: the whole value is selected, so typing replaces it instead of adding to it.
+            let text_id = id.with("spin_text");
+            let mut state = egui::TextEdit::load_state(ui.ctx(), text_id).unwrap_or_default();
+            state.cursor.set_char_range(Some(egui::text::CCursorRange::select_all_str(&text)));
+            state.store(ui.ctx(), text_id);
             ui.data_mut(|d| d.remove::<bool>(edit_id.with("fresh")));
         }
         let done = r.lost_focus() || ui.input(|i| i.key_pressed(egui::Key::Enter));
@@ -156,9 +161,11 @@ pub(super) fn spin(
         }
         return r;
     }
-    let (rect, mut resp) = ui.allocate_exact_size(vec2(width, height), egui::Sense::click_and_drag());
+    // A fixed id (not the layout's next one) keeps a drag alive when the row around it changes (QA-0110).
+    let (rect, _) = ui.allocate_exact_size(vec2(width, height), egui::Sense::hover());
+    let mut resp = ui.interact(rect, id.with("spin_area"), egui::Sense::click_and_drag());
     let p = ui.painter();
-    p.rect_filled(rect, 2.0, if resp.hovered() || resp.dragged() { theme::SURFACE_RAISED } else { theme::SURFACE_SUNKEN });
+    p.rect_filled(rect, 2.0, if resp.hovered() || resp.dragged() { theme::CONTROL } else { theme::FIELD });
     let mut x = rect.left() + 6.0;
     if let Some((letter, colour)) = axis {
         p.text(pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, letter, egui::FontId::proportional(crate::theme::text::SMALL), colour);
@@ -182,7 +189,7 @@ pub(super) fn spin(
     if let Some((low, high)) = range {
         let t = ((*value - low) / (high - low)).clamp(0.0, 1.0) as f32;
         let y = rect.bottom() - 2.0;
-        p.line_segment([pos2(rect.left() + 3.0, y), pos2(rect.right() - 3.0, y)], egui::Stroke::new(2.0, theme::SURFACE_RAISED));
+        p.line_segment([pos2(rect.left() + 3.0, y), pos2(rect.right() - 3.0, y)], egui::Stroke::new(2.0, theme::CONTROL));
         p.line_segment(
             [pos2(rect.left() + 3.0, y), pos2(rect.left() + 3.0 + (rect.width() - 6.0) * t, y)],
             egui::Stroke::new(2.0, theme::TEXT_MUTED),
@@ -237,9 +244,9 @@ pub(super) fn resource_field(ui: &mut egui::Ui, name: &str, class: &str, open: b
     let w = ui.available_width().max(60.0);
     let (r, resp) = ui.allocate_exact_size(vec2(w, theme::ROW_H - 4.0), egui::Sense::click());
     let p = ui.painter();
-    let fill = if resp.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE_SUNKEN };
+    let fill = if resp.hovered() { theme::CONTROL } else { theme::FIELD };
     p.rect_filled(r, 3.0, fill);
-    p.rect_stroke(r, 3.0, egui::Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Inside);
+    p.rect_stroke(r, 3.0, egui::Stroke::new(1.0, theme::SEPARATOR), egui::StrokeKind::Inside);
     let arrow = if open { "▾" } else { "▸" };
     p.text(
         r.left_center() + vec2(8.0, 0.0),
@@ -270,18 +277,18 @@ fn node_pick(ui: &mut egui::Ui, id: egui::Id, pk: &Pk, cur: &str, label: &str, r
         let mut find: String = ui.data(|d| d.get_temp(find_id)).unwrap_or_default();
         ui.add(egui::TextEdit::singleline(&mut find).hint_text("Filter nodes").desired_width(f32::INFINITY));
         ui.data_mut(|d| d.insert_temp(find_id, find.clone()));
-        let mut all: Vec<(String, String, String)> = vec![];
-        fn walk(n: &Value, out: &mut Vec<(String, String, String)>) {
-            if let Some(p) = n["p"].as_str() {
-                out.push((p.to_string(), n["n"].as_str().unwrap_or(p).to_string(), n["c"].as_str().unwrap_or("").to_string()));
-            }
-            for k in n["k"].as_array().into_iter().flatten() {
-                walk(k, out);
-            }
-        }
-        if let Some(t) = pk.tree {
-            walk(t, &mut all);
-        }
+        let all: Vec<(String, String, String)> = pk
+            .tree
+            .map(|t| {
+                tree_nodes(t)
+                    .into_iter()
+                    .filter_map(|n| {
+                        let p = n["p"].as_str()?;
+                        Some((p.to_string(), n["n"].as_str().unwrap_or(p).to_string(), n["c"].as_str().unwrap_or("").to_string()))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         let find = find.to_lowercase();
         egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
             for (path, name, kind) in
@@ -823,7 +830,7 @@ impl Engine {
                     .on_hover_text("Make a new scene  Ctrl+N");
                     if crate::theme::btn(ui, "Open every branch").clicked() {
                         if let Some(s) = &this.scene {
-                            all_paths(&s.tree, &mut this.expanded);
+                            this.expanded.extend(tree_paths(&s.tree));
                         }
                         ui.close();
                     }
@@ -1129,9 +1136,9 @@ impl Engine {
                 if drop_hover {
                     theme::ACCENT_FILL
                 } else if sel {
-                    theme::SURFACE_SELECTED
+                    theme::SELECTED
                 } else {
-                    theme::SURFACE
+                    theme::DOCK
                 },
             );
         }
@@ -1139,7 +1146,7 @@ impl Engine {
             pa.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, theme::ACCENT);
         }
         for level in 0..depth {
-            pa.vline(rect.left() + 10.0 + level as f32 * 14.0, rect.y_range(), Stroke::new(1.0, theme::BORDER));
+            pa.vline(rect.left() + 10.0 + level as f32 * 14.0, rect.y_range(), Stroke::new(1.0, theme::SEPARATOR));
         }
         let hidden_node: bool = n["v"].as_bool() == Some(false);
         let x = rect.left() + 4.0 + depth as f32 * 14.0;
@@ -1186,6 +1193,8 @@ impl Engine {
             }
             let _ = er_resp;
             right -= 20.0;
+        } else if n["v"].as_bool().is_some() {
+            right -= 20.0;
         }
         let locked: bool = n["l"].as_bool() == Some(true);
         if (locked || resp.hovered()) && path != "." {
@@ -1195,6 +1204,8 @@ impl Engine {
             if lr_resp.on_hover_text(if locked { "Locked: click to unlock" } else { "Lock it so it cannot be picked" }).clicked() {
                 acts.push(Act::Call("lock", json!([path.clone(), !locked]), Rk::Mut));
             }
+            right -= 20.0;
+        } else if path != "." {
             right -= 20.0;
         }
         if let Some(w) = n["w"].as_array().filter(|w| !w.is_empty()) {
@@ -1428,7 +1439,7 @@ impl Engine {
         self.dock_panel(ui, super::docking::Dock::Traits, acts);
     }
 
-    pub(super) fn traits_body(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+    pub(super) fn traits_body(&mut self, ui: &mut egui::Ui, inner_tabs: bool, acts: &mut Vec<Act>) {
         let this: &mut Engine = self;
         {
             let current: String = this.sel.clone();
@@ -1450,30 +1461,30 @@ impl Engine {
             let (can_back, can_forward): (bool, bool) = (x.sel_pos > 0, x.sel_pos + 1 < x.sel_hist.len());
             let _ = (can_back, can_forward);
         }
-        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 0)).show(ui, |ui| {
-            this.inspector_bar(ui, acts);
+        this.inspector_bar(ui, acts);
+        if inner_tabs {
             let mut tab = this.insp_tab;
             theme::segmented(
                 ui,
                 &mut tab,
-                &[(InspTab::Props, "Properties", "Properties of the selected node"), (InspTab::Node, "Signals", "Groups and signals")],
+                &[(InspTab::Props, "Traits", "Traits of the selected part"), (InspTab::Node, "Links", "Groups and signals")],
             );
             this.insp_tab = tab;
-        });
+        }
         ui.add_space(4.0);
         if this.sel.is_empty() || this.scene.is_none() {
-            egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 0)).show(ui, |ui| {
-                crate::forge_ui::empty(ui, "select", "Nothing selected", "Click a node in the view or in the Nodes list.");
+            ui.scope(|ui| {
+                crate::forge_ui::empty(ui, "select", "Nothing selected", "Click a part in the view or in the Parts list.");
             });
             return;
         }
         if this.insp_tab == InspTab::Node {
-            egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 0)).show(ui, |ui| {
+            ui.scope(|ui| {
                 this.node_tab(ui, acts);
             });
             return;
         }
-        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 0)).show(ui, |ui| {
+        ui.scope(|ui| {
             if !this.sub.is_empty() {
                 ui.horizontal_wrapped(|ui| {
                     if ui.link("‹ The node").clicked() {
@@ -1561,18 +1572,7 @@ impl Engine {
         ui.add_space(8.0);
         theme::section(ui, "Signals");
         let sigs: Vec<Value> = self.groups["signals"].as_array().cloned().unwrap_or_default();
-        let mut node_paths: Vec<String> = vec![];
-        fn collect(n: &Value, out: &mut Vec<String>) {
-            if let Some(p) = n["p"].as_str() {
-                out.push(p.to_string());
-            }
-            for c in n["k"].as_array().into_iter().flatten() {
-                collect(c, out);
-            }
-        }
-        if let Some(sc) = &self.scene {
-            collect(&sc.tree, &mut node_paths);
-        }
+        let node_paths: Vec<String> = self.scene.as_ref().map(|sc| tree_paths(&sc.tree).collect()).unwrap_or_default();
         let methods: Vec<String> =
             self.groups["methods"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
         let mut target_changed: bool = false;
@@ -1746,9 +1746,23 @@ impl Engine {
         self.dock_panel(ui, super::docking::Dock::Shelf, acts);
     }
 
-    pub(super) fn shelf_body(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+    pub(super) fn shelf_body(&mut self, ui: &mut egui::Ui, inner_tabs: bool, acts: &mut Vec<Act>) {
         let this: &mut Engine = self;
-        this.dock_tabs(ui);
+        if inner_tabs {
+            this.dock_tabs(ui);
+        } else {
+            this.remember_family();
+            if super::dock_tabs::family_of(this.bottom) == super::dock_tabs::Family::Animate {
+                ui.horizontal(|ui| {
+                    if ui.available_width() > 372.0 {
+                        this.anim_modes(ui);
+                    } else {
+                        this.anim_modes_short(ui);
+                    }
+                });
+                ui.add_space(crate::theme::size::GAP_S);
+            }
+        }
         match this.bottom {
             Bottom::Debug | Bottom::Profiler => {
                 this.sub_tabs(ui);
@@ -2546,22 +2560,9 @@ impl Engine {
     }
     pub(super) fn search_project(&self, q: &str) -> Vec<(PathBuf, u32, String)> {
         let Some(root) = self.project() else { return vec![] };
-        let mut files = vec![];
         let ql = q.to_lowercase();
-        fn walk(d: &Path, out: &mut Vec<PathBuf>) {
-            crate::util::files::files_into(
-                d,
-                &crate::util::files::hidden,
-                &|p| {
-                    matches!(
-                        p.extension().and_then(|e| e.to_str()),
-                        Some("gd" | "kn" | "cs" | "tscn" | "tres" | "gdshader" | "cfg" | "godot" | "json" | "md" | "txt")
-                    )
-                },
-                out,
-            )
-        }
-        walk(&root, &mut files);
+        let files =
+            crate::util::files::source_files(&root, &["gd", "kn", "cs", "tscn", "tres", "gdshader", "cfg", "kgame", "json", "md", "txt"]);
         let mut out = vec![];
         for p in files {
             let Ok(t) = std::fs::read_to_string(&p) else { continue };
@@ -2605,32 +2606,7 @@ pub(super) fn drop_into_node(acts: &mut Vec<Act>, path: &str, p: &str) {
 }
 
 pub(super) fn scenes_in(root: &Path) -> Vec<String> {
-    fn walk(d: &Path, root: &Path, out: &mut Vec<String>) {
-        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
-            let p = e.path();
-            if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) {
-                continue;
-            }
-            if p.is_dir() {
-                walk(&p, root, out);
-            } else if p.extension().is_some_and(|x| x == "tscn") && out.len() < 2000 {
-                out.push(res_path(root, &p));
-            }
-        }
-    }
-    let mut v = vec![];
-    walk(root, root, &mut v);
-    v.sort();
-    v
-}
-
-fn all_paths(node: &Value, into: &mut std::collections::HashSet<String>) {
-    if let Some(path) = node["p"].as_str() {
-        into.insert(path.to_string());
-    }
-    for child in node["k"].as_array().into_iter().flatten() {
-        all_paths(child, into);
-    }
+    super::scene_ops::project_files(root, &["tscn"])
 }
 
 fn effect_button(ui: &mut egui::Ui, acts: &mut Vec<Act>, bus: usize, slot: usize, effect: &Value) {

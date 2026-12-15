@@ -4,9 +4,7 @@ use crate::sfx::{
     Pcm, bank,
     fx::{self, Fx, FxKind},
 };
-use crate::theme::{
-    self as theme, BACKGROUND, DANGER, DECORATION, INFO, SUCCESS, SURFACE, SURFACE_SUNKEN, TEXT, TEXT_MUTED, TEXT_SECONDARY, WARNING,
-};
+use crate::theme::{self as theme, BACKGROUND, DANGER, DECORATION, DOCK, FIELD, INFO, SUCCESS, TEXT, TEXT_MUTED, TEXT_SECONDARY, WARNING};
 use eframe::egui::{Align2, Color32, FontId, Rect, RichText, Sense, Stroke, pos2, vec2};
 #[allow(unused_imports)]
 use eframe::egui_wgpu;
@@ -783,7 +781,7 @@ fn slice(src: &Pcm, a: f32, b: f32) -> Arc<Pcm> {
 fn meter_ui(ui: &mut egui::Ui, m: &Meter, clipped: bool, w: f32) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 30.0), Sense::click());
     let p = ui.painter_at(rect);
-    p.rect_filled(rect, 3.0, SURFACE_SUNKEN);
+    p.rect_filled(rect, 3.0, FIELD);
     let x = |db: f32| rect.left() + ((db + 60.0) / 60.0).clamp(0.0, 1.0) * rect.width();
     let bar = Rect::from_min_max(pos2(rect.left(), rect.top() + 3.0), pos2(rect.right(), rect.top() + 17.0));
     let pk = fx::a2db(m.peak);
@@ -1116,9 +1114,9 @@ impl Studio {
                         r,
                         6.0,
                         if i == cur {
-                            crate::theme::SURFACE_SELECTED
+                            crate::theme::SELECTED
                         } else if resp.hovered() {
-                            crate::theme::SURFACE
+                            crate::theme::DOCK
                         } else {
                             Color32::TRANSPARENT
                         },
@@ -1269,13 +1267,13 @@ impl Studio {
     }
 
     fn input_strip(&mut self, ui: &mut egui::Ui) {
-        egui::Frame::new().fill(crate::theme::SURFACE_SUNKEN).corner_radius(8.0).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| { ui.set_width(ui.available_width());
+        egui::Frame::new().fill(crate::theme::FIELD).corner_radius(8.0).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| { ui.set_width(ui.available_width());
             let clipped = self.rec.as_ref().is_some_and(|r| r.sh.clipped.load(std::sync::atomic::Ordering::Relaxed));
             let pk = fx::a2db(self.meter.hold); let (w, c) = if self.rec.is_none() { ("Mic closed", TEXT_MUTED) } else { level_words(pk, clipped) };
             if meter_ui(ui, &self.meter, clipped, ui.available_width()).clicked() { if let Some(r) = &self.rec { r.sh.clipped.store(false, std::sync::atomic::Ordering::Relaxed); } }
             theme::bar_row(ui, "st_meter", |ui| { ui.label(RichText::new(w).color(c).strong()).on_hover_text(format!("Peak {:.0} dBFS", pk.max(-99.0))); }, |ui| { ui.spacing_mut().slider_width = 100.0;
                     let learned = self.s.noise.len() == fx::BINS;
-                    if ui.add_enabled(!self.recording(), egui::Button::new(RichText::new(if learned { "Room tone ✔" } else { "Learn room tone" }).color(if learned { SUCCESS } else { TEXT })).min_size(vec2(0.0, 26.0))).on_disabled_hover_text("Stop recording first").on_hover_text(if learned { "Room tone learned: noise reduction removes exactly your room's noise. Click to record it again (5 s of silence)." } else { "Stay silent for 5 seconds: Kiln learns your room's noise so noise reduction can remove it" }).clicked() { self.arm(RecFor::RoomTone); }
+                    if ui.add_enabled(!self.recording(), egui::Button::new(RichText::new(if learned { "Room tone ✔" } else { "Learn room tone" }).color(if learned { SUCCESS } else { TEXT })).min_size(vec2(0.0, crate::theme::size::CONTROL))).on_disabled_hover_text("Stop recording first").on_hover_text(if learned { "Room tone learned: noise reduction removes exactly your room's noise. Click to record it again (5 s of silence)." } else { "Stay silent for 5 seconds: Kiln learns your room's noise so noise reduction can remove it" }).clicked() { self.arm(RecFor::RoomTone); }
                     if ui.add(crate::theme::slider(&mut self.prefs.gain_db, -24.0..=24.0).suffix(" dB").step_by(0.5)).on_hover_text("Digital input gain. Prefer setting the gain on your interface; use this to fine-tune.").changed() { if let Some(r) = &self.rec { r.set_gain_db(self.prefs.gain_db); } }
                     ui.label(RichText::new("Gain").color(TEXT_MUTED));
             });
@@ -1307,7 +1305,7 @@ impl Studio {
                             self.take == Some(*t),
                             format!("{}Take {}  {:.1}s", if st { "★ " } else { "" }, k + 1, secs_of(*t)),
                         )
-                        .min_size(vec2(0.0, 26.0)),
+                        .min_size(vec2(0.0, crate::theme::size::CONTROL)),
                     )
                     .on_hover_text(format!("{name}\nclick: open   right-click: star / delete"));
                 if r.clicked() {
@@ -1343,7 +1341,7 @@ impl Studio {
             let tail = r.tail((r.rate as usize) * 8);
             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 170.0), Sense::hover());
             let p = ui.painter_at(rect);
-            p.rect_filled(rect, 6.0, SURFACE_SUNKEN);
+            p.rect_filled(rect, 6.0, FIELD);
             let w = rect.width() as usize;
             let per = (r.rate as usize * 8 / w.max(1)).max(1);
             let off = (r.rate as usize * 8).saturating_sub(tail.len());
@@ -1367,7 +1365,7 @@ impl Studio {
         }
         let Some(take) = self.take else {
             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 170.0), Sense::hover());
-            ui.painter().rect_filled(rect, 6.0, SURFACE_SUNKEN);
+            ui.painter().rect_filled(rect, 6.0, FIELD);
             ui.painter().text(
                 rect.center(),
                 Align2::CENTER_CENTER,
@@ -1518,68 +1516,65 @@ impl Studio {
         let mut learn = None;
         egui::ScrollArea::vertical().id_salt("st_chain").max_height((ui.available_height() - 210.0).max(160.0)).show(ui, |ui| {
             for (i, f) in chain.iter_mut().enumerate() {
-                egui::Frame::new().fill(if f.on { SURFACE_SUNKEN } else { BACKGROUND }).corner_radius(4.0).inner_margin(6.0).show(
-                    ui,
-                    |ui| {
-                        ui.set_width(ui.available_width());
-                        let w = ui.available_width();
-                        ui.horizontal(|ui| {
-                            crate::forge_ui::toggle(ui, &mut f.on, "", "On / off");
-                            kit::label_w(
-                                ui,
-                                (w - 150.0).max(40.0),
-                                RichText::new(f.kind.label()).strong().color(if f.on { TEXT } else { TEXT_MUTED }),
-                            )
-                            .on_hover_text(f.kind.help());
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if crate::theme::icon_btn(ui, "close", "").on_hover_text("Remove").clicked() {
-                                    act = Some((i, 0));
+                egui::Frame::new().fill(if f.on { FIELD } else { BACKGROUND }).corner_radius(4.0).inner_margin(6.0).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    let w = ui.available_width();
+                    ui.horizontal(|ui| {
+                        crate::forge_ui::toggle(ui, &mut f.on, "", "On / off");
+                        kit::label_w(
+                            ui,
+                            (w - 150.0).max(40.0),
+                            RichText::new(f.kind.label()).strong().color(if f.on { TEXT } else { TEXT_MUTED }),
+                        )
+                        .on_hover_text(f.kind.help());
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if crate::theme::icon_btn(ui, "close", "").on_hover_text("Remove").clicked() {
+                                act = Some((i, 0));
+                            }
+                            if crate::theme::icon_btn(ui, "down", "").on_hover_text("Move down").clicked() {
+                                act = Some((i, 1));
+                            }
+                            if crate::theme::icon_btn(ui, "up", "").on_hover_text("Move up").clicked() {
+                                act = Some((i, -1));
+                            }
+                        });
+                    });
+                    if f.on {
+                        f.fix();
+                        for (k, p) in f.kind.params().iter().enumerate() {
+                            ui.horizontal(|ui| {
+                                kit::label_w(ui, 86.0, RichText::new(p.name).small().color(TEXT_SECONDARY));
+                                ui.spacing_mut().slider_width = (ui.available_width() - 104.0).max(40.0);
+                                ui.add(crate::theme::slider(&mut f.p[k], p.min..=p.max).suffix(if p.unit.is_empty() {
+                                    String::new()
+                                } else {
+                                    format!(" {}", p.unit)
+                                }));
+                            });
+                        }
+                        if f.kind == FxKind::Denoise {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(
+                                    RichText::new(if !f.profile.is_empty() {
+                                        "profile: learned"
+                                    } else if has_room {
+                                        "profile: room tone"
+                                    } else {
+                                        "profile: auto-guess"
+                                    })
+                                    .small()
+                                    .color(TEXT_MUTED),
+                                );
+                                if crate::theme::small(ui, "Learn from selection").clicked() {
+                                    learn = Some(i);
                                 }
-                                if crate::theme::icon_btn(ui, "down", "").on_hover_text("Move down").clicked() {
-                                    act = Some((i, 1));
-                                }
-                                if crate::theme::icon_btn(ui, "up", "").on_hover_text("Move up").clicked() {
-                                    act = Some((i, -1));
+                                if !f.profile.is_empty() && crate::theme::small(ui, crate::theme::danger("Forget")).clicked() {
+                                    f.profile.clear();
                                 }
                             });
-                        });
-                        if f.on {
-                            f.fix();
-                            for (k, p) in f.kind.params().iter().enumerate() {
-                                ui.horizontal(|ui| {
-                                    kit::label_w(ui, 86.0, RichText::new(p.name).small().color(TEXT_SECONDARY));
-                                    ui.spacing_mut().slider_width = (ui.available_width() - 104.0).max(40.0);
-                                    ui.add(crate::theme::slider(&mut f.p[k], p.min..=p.max).suffix(if p.unit.is_empty() {
-                                        String::new()
-                                    } else {
-                                        format!(" {}", p.unit)
-                                    }));
-                                });
-                            }
-                            if f.kind == FxKind::Denoise {
-                                ui.horizontal_wrapped(|ui| {
-                                    ui.label(
-                                        RichText::new(if !f.profile.is_empty() {
-                                            "profile: learned"
-                                        } else if has_room {
-                                            "profile: room tone"
-                                        } else {
-                                            "profile: auto-guess"
-                                        })
-                                        .small()
-                                        .color(TEXT_MUTED),
-                                    );
-                                    if crate::theme::small(ui, "Learn from selection").clicked() {
-                                        learn = Some(i);
-                                    }
-                                    if !f.profile.is_empty() && crate::theme::small(ui, crate::theme::danger("Forget")).clicked() {
-                                        f.profile.clear();
-                                    }
-                                });
-                            }
                         }
-                    },
-                );
+                    }
+                });
             }
             if chain.is_empty() {
                 crate::forge_ui::empty(ui, "plus", "No processing - clips stay raw", "");
@@ -1708,7 +1703,7 @@ impl Studio {
         if self.show_fx {
             self.fx_panel(ui, "st_chain");
         }
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(SURFACE).inner_margin(egui::Margin::symmetric(16, 12))).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(DOCK).inner_margin(egui::Margin::symmetric(16, 12))).show(ui, |ui| {
             egui::ScrollArea::vertical().id_salt("st_center").auto_shrink([false, false]).show(ui, |ui| {
                 self.prompter(ui);
                 ui.add_space(14.0);
@@ -1769,14 +1764,14 @@ impl Studio {
         if self.show_fx {
             self.fx_panel(ui, "st_chain2");
         }
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(SURFACE).inner_margin(egui::Margin::symmetric(12, 10))).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(DOCK).inner_margin(egui::Margin::symmetric(12, 10))).show(ui, |ui| {
             let sel: Vec<u32> = self.sel.iter().copied().collect(); let n = sel.len();
             ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Search name, tag or line text").desired_width(240.0));
                 ui.label(RichText::new(format!("{} clips", ids.len())).color(TEXT_MUTED));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if n > 0 && theme::quiet_button(ui, "Select none", "").clicked() { self.sel.clear(); } if theme::quiet_button(ui, "Select all", "").clicked() { self.sel = ids.iter().copied().collect(); } });
             });
             ui.add_space(4.0);
-            egui::Frame::new().fill(crate::theme::SURFACE_SUNKEN).corner_radius(8.0).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| { ui.set_width(ui.available_width());
+            egui::Frame::new().fill(crate::theme::FIELD).corner_radius(8.0).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| { ui.set_width(ui.available_width());
                 ui.horizontal_wrapped(|ui| {
                     if n == 0 { ui.label(RichText::new("Click a clip to pick it; Ctrl or Shift click picks several. Export is at the top right.").color(TEXT_MUTED)); return; }
                     ui.label(RichText::new(format!("{n} selected")).strong().color(TEXT)); ui.add_space(6.0);
@@ -1807,7 +1802,7 @@ impl Studio {
             egui::ScrollArea::vertical().id_salt("st_rows").auto_shrink([false, false]).show_rows(ui, 28.0, rows.len(), |ui, range| {
                 for (id, name, st, folder, tags, origin) in &rows[range] {
                     let on = self.sel.contains(id); let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
-                    ui.painter().rect_filled(r, 5.0, if on { crate::theme::SURFACE_SELECTED } else if resp.hovered() { crate::theme::SURFACE } else { Color32::TRANSPARENT });
+                    ui.painter().rect_filled(r, 5.0, if on { crate::theme::SELECTED } else if resp.hovered() { crate::theme::DOCK } else { Color32::TRANSPARENT });
                     let mut row = ui.new_child(egui::UiBuilder::new().max_rect(r.shrink2(vec2(6.0, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
                     if crate::theme::icon_btn(&mut row, "play", "").on_hover_text("play").clicked() { play = Some(*id); }
                     if row.add(egui::Button::new(RichText::new(if *st { "★" } else { "☆" }).color(if *st { DECORATION } else { TEXT_MUTED })).frame(false)).on_hover_text("star / favourite").clicked() { star = Some(*id); }
@@ -2149,7 +2144,7 @@ impl Tab for Studio {
             View::Record => self.record_view(ui),
             View::Clips => self.clips_view(ui),
             View::Bank => {
-                egui::CentralPanel::default().frame(egui::Frame::NONE.fill(SURFACE).inner_margin(6.0)).show(ui, |ui| self.bank_ed.ui(ui));
+                egui::CentralPanel::default().frame(egui::Frame::NONE.fill(DOCK).inner_margin(6.0)).show(ui, |ui| self.bank_ed.ui(ui));
                 flush_status(&mut self.bank_ed.status);
             }
         }

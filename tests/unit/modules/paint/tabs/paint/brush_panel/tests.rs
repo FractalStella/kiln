@@ -4,14 +4,15 @@ use super::*;
 fn every_built_in_brush_draws_a_preview_and_sits_in_a_group() {
     for b in kiln::builtins() {
         assert!(kiln::GROUPS.contains(&b.group.as_str()), "{} has an unknown group", b.name);
-        let px = preview_pixels(b, [255, 255, 255]);
+        let px = preview_pixels(b, [255, 255, 255], [PREVIEW_W, PREVIEW_H], PREVIEW_SIZE_MAX);
         assert!(px.px.chunks(4).any(|c| c[3] > 0), "{} drew nothing", b.name);
     }
 }
 
 #[test]
 fn an_old_saved_brush_becomes_the_same_library_brush() {
-    let old = kiln::OldSaved { name: "inker".into(), brush: kiln::Soft { size: 7.0, roundness: 0.3, angle: 20.0, ..kiln::Soft::default() } };
+    let old =
+        kiln::OldSaved { name: "inker".into(), brush: kiln::Soft { size: 7.0, roundness: 0.3, angle: 20.0, ..kiln::Soft::default() } };
     let back: Vec<kiln::OldSaved> = serde_json::from_slice(&serde_json::to_vec(&vec![old.clone()]).unwrap()).unwrap();
     assert_eq!(back, vec![old.clone()]);
     let b = old.brush.brush(&old.name);
@@ -55,4 +56,43 @@ fn brush_strokes_png() {
     }
     let png = crate::imgfmt::png(w as u32, h as u32, &b.px, image::ExtendedColorType::Rgba8).unwrap();
     std::fs::write(std::path::Path::new(&dir).join("brush_strokes.png"), png).unwrap();
+}
+
+#[test]
+fn tilt_samples_follow_the_pen() {
+    use crate::gfx::brush::settings::TILT;
+    let samples: Vec<_> = kiln::builtins().iter().filter(|b| b.group == "Tilt").collect();
+    assert_eq!(samples.len(), 3);
+    for b in samples {
+        assert!(["size_dyn", "angle_dyn", "flow_dyn"].iter().any(|id| b.vals.dynm(id).src & TILT != 0), "{} ignores tilt", b.name);
+    }
+}
+
+#[test]
+fn leaning_the_pen_widens_the_tilt_pencil() {
+    let pencil = kiln::builtins().iter().find(|b| b.name == "Tilt pencil").expect("Tilt pencil");
+    let painted = |tilt: f32| {
+        let mut b = PixBuf::new(120, 60, vec![0; 120 * 60 * 4]);
+        b.begin();
+        let mut s = soft::Stroke::new(pencil, (10.0, 30.0), [0, 0, 0], [0, 0, 0], false, false, &soft::Group::new());
+        s.lean(crate::platform::tablet::Lean { tilt, az: 0.0 });
+        s.dab(&mut b, (10.0, 30.0), 1.0, None);
+        s.move_to(&mut b, (110.0, 30.0), 1.0, None, false);
+        s.finish(&mut b, None);
+        b.end();
+        b.px.chunks(4).filter(|p| p[3] > 0).count()
+    };
+    assert!(painted(0.9) > painted(0.0) * 2, "a leaning pen should draw a much wider line");
+}
+
+#[test]
+fn smudge_and_blur_previews_show_the_smear_over_stripes() {
+    for name in ["Smudge", "Blur"] {
+        let b = kiln::builtins().iter().find(|b| b.name == name).unwrap();
+        let px = preview_pixels(b, [255, 255, 255], [PREVIEW_W, PREVIEW_H], PREVIEW_SIZE_MAX);
+        let plain = |x: usize, y: usize| px.get(x as i32, y as i32);
+        let stripes = (0..PREVIEW_H).map(|y| plain(2, y)).collect::<std::collections::HashSet<_>>();
+        assert!(stripes.len() >= 2, "{name}: two stripe colours at the edge");
+        assert!((0..PREVIEW_W).any(|x| (0..PREVIEW_H).any(|y| !stripes.contains(&plain(x, y)))), "{name}: the stroke changed the stripes");
+    }
 }

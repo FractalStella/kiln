@@ -53,14 +53,14 @@ Conditions and Set/Call values use Godot's `Expression` syntax with the variable
 `save_state()` / `load_state(dict)` store variables and the current node (restarts the current line/choice).
 
 ## Format
-`.kdlg` is JSON (`format: "kiln_dialogue"`, `version: 1`). Portraits are PNGs referenced relative to the file (`portraits/<character>_<expression>.png`).
+`.kdlg` is JSON whose first keys are `"kiln": "story/dialogue"` and `"format": 1`. Portraits are PNGs referenced relative to the file (`portraits/<character>_<expression>.png`).
 
 ## Writing a .kdlg without Kiln
 A `.kdlg` file is JSON. Kiln's Story module writes it, but you can write or generate it yourself:
 
 ```json
 {
-  "format": "kiln_dialogue", "version": 1, "name": "gate",
+  "kiln": "story/dialogue", "format": 1, "name": "gate",
   "characters": [{"id": "guard", "name": "Guard", "color": "#e0a040", "portraits": {"neutral": "portraits/guard_neutral.png"}}],
   "variables": [{"name": "gold", "type": "int", "default": 0}],
   "functions": [{"name": "give_item", "args": ["item"], "description": "Adds an item"}],

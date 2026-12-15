@@ -330,6 +330,17 @@ pub fn request_tab(id: &str) {
         *n = Some(id.to_string());
     }
 }
+static BESIDE_REQ: Mutex<Option<String>> = Mutex::new(None);
+/// Opens module `id` in its own window beside the current one (Paint's Ref board button, QA-0136), or brings that
+/// window forward when it is already out.
+pub fn request_beside(id: &str) {
+    if let Ok(mut n) = BESIDE_REQ.lock() {
+        *n = Some(id.to_string());
+    }
+}
+pub fn take_beside_request() -> Option<String> {
+    BESIDE_REQ.lock().ok().and_then(|mut n| n.take())
+}
 static OPEN_FILE: Mutex<Option<std::path::PathBuf>> = Mutex::new(None);
 pub fn request_open_file(path: &Path) {
     if let Ok(mut n) = OPEN_FILE.lock() {
@@ -338,6 +349,17 @@ pub fn request_open_file(path: &Path) {
 }
 pub fn take_open_file() -> Option<std::path::PathBuf> {
     OPEN_FILE.lock().ok().and_then(|mut n| n.take())
+}
+static BACK_IS_UNDO: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// A canvas where a pen's Back button should undo calls this each frame it is true (QA-0070): the Shell then leaves
+/// Alt+Left (what many tablet drivers send for it) alone instead of going back to Home. A frame without the call ends it.
+pub fn set_back_is_undo(ctx: &egui::Context, on: bool) {
+    let at = if on { ctx.cumulative_frame_nr().max(1) } else { 0 };
+    BACK_IS_UNDO.store(at, std::sync::atomic::Ordering::Relaxed);
+}
+pub fn back_is_undo(ctx: &egui::Context) -> bool {
+    let at = BACK_IS_UNDO.load(std::sync::atomic::Ordering::Relaxed);
+    at != 0 && ctx.cumulative_frame_nr().saturating_sub(at) <= 1
 }
 static NEW_FILE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub fn request_new_file() {
@@ -402,9 +424,15 @@ pub fn run_pressed_actions(tab: &mut dyn Tab, ctx: &egui::Context, cx: &mut TabC
     if actions.is_empty() {
         return;
     }
+    // A shortcuts editor is waiting for keys: they are the new keys, not a command.
+    if crate::ui::shortcuts_window::recording(ctx) {
+        return;
+    }
     let typing = ctx.egui_wants_keyboard_input();
+    let tab_id = tab.id();
     for a in actions {
-        if ctx.input_mut(|i| a.pressed(i, typing)) {
+        let keys = crate::ui::keymap::keys(tab_id, a);
+        if ctx.input_mut(|i| a.pressed_with(keys, i, typing)) {
             tab.run(a, cx);
         }
     }

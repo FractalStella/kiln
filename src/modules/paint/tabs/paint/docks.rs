@@ -1,0 +1,256 @@
+//! Paint's docks on the shared adaptive host (crate::ui::dock::adaptive) and its saved workspaces (QA-0202).
+use super::*;
+use crate::ui::dock::adaptive::{self, Need, Plan, Side};
+use crate::ui::dock::workspace::{Layout, Place, Workspace};
+
+pub(super) const MODULE: &str = "paint";
+/// The docks that share the column: Colour, Brushes, Layers and Game preview. Tool properties (`PROPS`) is its own.
+pub(super) const COLUMN: usize = 4;
+pub(super) const PROPS: usize = 4;
+/// Tabs that were floating windows: Fill layer and Layer effects in the Layers dock, Timelapse in the Game preview
+/// dock, Pen pressure in Tool properties.
+pub(super) const PREVIEW: usize = 3;
+pub(super) const FILL_TAB: usize = 2;
+pub(super) const EFFECTS_TAB: usize = 3;
+pub(super) const TIMELAPSE_TAB: usize = 2;
+pub(super) const PEN_TAB: usize = 1;
+const PANELS: [&str; 5] = ["colour", "brushes", "layers", "preview", "props"];
+pub(super) const FOLD_IDS: [&str; 5] =
+    ["paint_colour_dock", "paint_brushes_dock", "paint_layers_dock", "paint_preview_dock", "paint_tool_props"];
+/// The floating card of each tab when the docks close to icon strips: one per dock and tab.
+const CARD_IDS: [[&str; 4]; 5] = [
+    ["paint_colour_dock", "", "", ""],
+    ["paint_brushes_dock", "", "", ""],
+    ["paint_layers_dock", "paint_history_card", "paint_fill_card", "paint_effects_card"],
+    ["paint_preview_dock", "paint_navigator_card_dock", "paint_timelapse_card", ""],
+    ["paint_tool_props", "paint_pen_card", "", ""],
+];
+
+pub(super) fn lay_id() -> egui::Id {
+    egui::Id::unique("paint_dock_layout")
+}
+
+pub(super) type DockLay = ([usize; COLUMN], [bool; COLUMN]);
+
+pub(super) fn read_lay(ctx: &egui::Context) -> DockLay {
+    ctx.data_mut(|m| *m.get_persisted_mut_or(lay_id(), ([0, 1, 2, 3], [false; COLUMN])))
+}
+
+fn preset(name: &str, places: [(usize, bool, bool); 5]) -> Workspace {
+    let places = places.iter().map(|&(k, left, open)| Place { panel: PANELS[k].to_string(), left, open, folded: false }).collect();
+    Workspace { name: name.to_string(), layout: Layout { places } }
+}
+
+pub(super) fn presets() -> Vec<Workspace> {
+    vec![
+        preset("Painting", [(1, true, true), (0, false, true), (2, false, true), (3, false, true), (4, false, true)]),
+        preset("Pixel art", [(0, true, true), (2, false, true), (3, false, true), (1, false, false), (4, false, true)]),
+        preset("Compact", [(2, false, true), (0, false, true), (1, false, false), (3, false, false), (4, false, false)]),
+    ]
+}
+
+/// The panels of one side in the order they show: the column's docks, then Tool properties on the right.
+fn side_panels(lay: &DockLay, open: &[bool; 5], left: bool) -> Vec<usize> {
+    let mut out: Vec<usize> = lay.0.iter().copied().filter(|k| open[*k] && lay.1[*k] == left).collect();
+    if !left && open[PROPS] {
+        out.push(PROPS);
+    }
+    out
+}
+
+/// Every tab of the docks `ks`, as (dock, tab) pairs, for the tabbed dock and the icon strips.
+pub(super) fn pages(ks: &[usize]) -> Vec<(usize, usize)> {
+    ks.iter().flat_map(|&k| (0..DOCK_TABS[k].len()).map(move |t| (k, t))).collect()
+}
+
+/// A tab's form: the controls inset like the other docks' bodies.
+pub(super) fn dock_form(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    egui::Frame::NONE.inner_margin(egui::Margin::same(crate::theme::size::INSET as i8)).show(ui, add);
+}
+
+/// A tab with nothing to show: one muted line saying what to do.
+pub(super) fn dock_hint(ui: &mut egui::Ui, text: &str) {
+    dock_form(ui, |ui| {
+        ui.label(egui::RichText::new(text).size(crate::theme::text::SMALL).color(crate::theme::TEXT_MUTED));
+    });
+}
+
+fn panel_w(ui: &egui::Ui, id: &str) -> f32 {
+    egui::PanelState::load(ui, ui.scope_id().with_salt(egui::IdSalt::new(id))).map_or(DOCK_W, |s| s.size().x)
+}
+
+impl Paint {
+    fn open_flags(&self) -> [bool; 5] {
+        [self.colour_open, self.brushes_open, self.layers_open, self.preview_open, self.props_open]
+    }
+
+    pub(super) fn layout_now(&self, ctx: &egui::Context) -> Layout {
+        let lay = read_lay(ctx);
+        let open = self.open_flags();
+        let place = |k: usize| Place {
+            panel: PANELS[k].to_string(),
+            left: k < COLUMN && lay.1[k],
+            open: open[k],
+            folded: crate::ui::dock::folded(ctx, FOLD_IDS[k]),
+        };
+        Layout { places: lay.0.iter().copied().chain([PROPS]).map(place).collect() }
+    }
+
+    pub(super) fn apply_layout(&mut self, ctx: &egui::Context, layout: &Layout) {
+        let mut lay = read_lay(ctx);
+        let mut open = self.open_flags();
+        let order: Vec<usize> =
+            layout.places.iter().filter_map(|p| PANELS.iter().position(|n| *n == p.panel)).filter(|k| *k < COLUMN).collect();
+        let mut seen: Vec<usize> = Vec::new();
+        for k in order.into_iter().chain(lay.0) {
+            if !seen.contains(&k) {
+                seen.push(k);
+            }
+        }
+        lay.0 = std::array::from_fn(|i| seen[i]);
+        for (k, name) in PANELS.iter().enumerate() {
+            if let Some(p) = layout.place(name) {
+                open[k] = p.open;
+                if k < COLUMN {
+                    lay.1[k] = p.left;
+                    crate::ui::dock::set_folded(ctx, FOLD_IDS[k], p.folded);
+                }
+            }
+        }
+        [self.colour_open, self.brushes_open, self.layers_open, self.preview_open, self.props_open] = open;
+        ctx.data_mut(|m| m.insert_persisted(lay_id(), lay));
+    }
+
+    /// Where the docks go this frame: the shared plan for the room `width` leaves.
+    pub(super) fn dock_plan(&self, ui: &egui::Ui, width: f32, has_doc: bool, hidden: bool) -> Plan {
+        let ctx = ui.ctx();
+        let lay = read_lay(ctx);
+        let open = self.open_flags();
+        let left = side_panels(&lay, &open, true);
+        let right = side_panels(&lay, &open, false);
+        let column = right.iter().any(|k| *k < COLUMN).then(|| panel_w(ui, "paint_layers")).unwrap_or(0.0);
+        let props = if open[PROPS] { panel_w(ui, "paint_tool_props") } else { 0.0 };
+        let need = Need {
+            width,
+            fixed: if hidden { 0.0 } else { TOOL_COLUMN_W },
+            left: (has_doc && !left.is_empty()).then(|| panel_w(ui, "paint_docks_left")),
+            right: (has_doc && !right.is_empty()).then_some(column + props),
+        };
+        adaptive::plan(adaptive::fit(ctx, MODULE, width), need, hidden)
+    }
+
+    /// Shows tab `tab` of dock `k` and brings it to the front: opens and unfolds the dock, makes the tab current and,
+    /// when the docks are closed to icon strips or one tabbed dock, opens that tab there. The menu entries and
+    /// buttons that used to open a floating window call this.
+    pub(super) fn show_dock_tab(&mut self, ctx: &egui::Context, k: usize, tab: usize) {
+        let mut open = self.open_flags();
+        open[k] = true;
+        [self.colour_open, self.brushes_open, self.layers_open, self.preview_open, self.props_open] = open;
+        crate::ui::dock::set_active(ctx, FOLD_IDS[k], tab);
+        crate::ui::dock::set_folded(ctx, FOLD_IDS[k], false);
+        let lay = read_lay(ctx);
+        let left = k < COLUMN && lay.1[k];
+        let Some(i) = pages(&side_panels(&lay, &open, left)).iter().position(|p| *p == (k, tab)) else { return };
+        crate::ui::dock::set_active(ctx, "paint_right_tabs", i);
+        let strip = if left { "paint_strip_left" } else { "paint_strip_right" };
+        let mut state = crate::ui::dock::card_state(ctx, strip);
+        state.open = Some(i);
+        crate::ui::dock::set_card_state(ctx, strip, state);
+    }
+
+    /// True when tab `tab` of dock `k` is the one showing in its open dock.
+    pub(super) fn dock_tab_shown(&self, ctx: &egui::Context, k: usize, tab: usize) -> bool {
+        self.open_flags()[k] && crate::ui::dock::active(ctx, FOLD_IDS[k], DOCK_TABS[k].len()) == tab
+    }
+
+    /// The body of tab `tab` of column dock `k`.
+    pub(super) fn dock_page(&mut self, ui: &mut egui::Ui, cx: &TabCtx, k: usize, tab: usize, d: &mut Doc) {
+        match (k, tab) {
+            (0, _) => self.colour_panel(ui),
+            (1, _) => self.brush_panel(ui),
+            (2, 0) => self.layer_panel(ui, d),
+            (2, 1) => self.history_panel(ui, d),
+            (2, 2) => self.fill_page(ui, d),
+            (2, _) => self.effects_page(ui, d),
+            (3, 0) => self.game_preview(ui, cx, d),
+            (3, 1) => self.navigator_tab(ui, cx, d),
+            _ => self.timelapse_page(ui),
+        }
+    }
+
+    fn dock_body(&mut self, ui: &mut egui::Ui, cx: &TabCtx, (k, tab): (usize, usize), doc: &mut Option<Doc>) {
+        if k == PROPS {
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(ui, |ui| if tab == PEN_TAB { self.pen_curve_page(ui) } else { self.tool_panel(ui, doc) });
+        } else if let Some(d) = doc.as_mut() {
+            self.dock_page(ui, cx, k, tab, d);
+        }
+    }
+
+    /// The sides the plan does not dock as Wide: one tabbed right dock (Laptop) and icon strips with their cards.
+    pub(super) fn adaptive_docks(&mut self, ui: &mut egui::Ui, cx: &TabCtx, plan: &Plan, doc: &mut Option<Doc>) {
+        if doc.is_none() {
+            return;
+        }
+        let ctx = ui.ctx().clone();
+        let lay = read_lay(&ctx);
+        let open = self.open_flags();
+        for left in [false, true] {
+            let side = if left { plan.left } else { plan.right };
+            let ks = pages(&side_panels(&lay, &open, left));
+            let tabs: Vec<crate::ui::dock::PanelTab> = ks.iter().map(|(k, t)| DOCK_TABS[*k][*t]).collect();
+            match side {
+                Side::Dock { tabbed: true, .. } => {
+                    let id = "paint_right_tabs";
+                    let active = crate::ui::dock::active(&ctx, id, tabs.len());
+                    let spec =
+                        crate::ui::dock::PanelSpec { id, tabs: &tabs, active, menu: false, fold: false, control_rows: 0, footer: false };
+                    egui::Panel::right(id).default_size(DOCK_W).size_range(DOCK_MIN_W..=DOCK_MAX_W).frame(crate::theme::flush_dock()).show(
+                        ui,
+                        |ui| {
+                            let out = crate::ui::dock::show(ui, &spec, Default::default(), |ui| self.dock_body(ui, cx, ks[active], doc));
+                            if let Some(i) = out.picked {
+                                crate::ui::dock::set_active(&ctx, id, i);
+                            }
+                        },
+                    );
+                }
+                Side::Strip => {
+                    let id = if left { "paint_strip_left" } else { "paint_strip_right" };
+                    let panel = if left { egui::Panel::left(id) } else { egui::Panel::right(id) };
+                    let mut state = crate::ui::dock::card_state(&ctx, id);
+                    state.open = state.open.filter(|i| *i < ks.len());
+                    let (clicked, slots) = panel
+                        .exact_size(crate::theme::size::STRIP)
+                        .resizable(false)
+                        .frame(crate::theme::flush_dock())
+                        .show(ui, |ui| crate::ui::dock::icon_strip(ui, id, &tabs, state.open))
+                        .inner;
+                    if let Some(i) = clicked {
+                        state.toggle(i);
+                    }
+                    if let Some(i) = state.open {
+                        let strip = slots.iter().fold(slots[i], |a, b| a.union(*b));
+                        let rect = crate::ui::dock::card_rect(slots[i], left, ctx.content_rect());
+                        let card_id = CARD_IDS[ks[i].0][ks[i].1];
+                        let mut pinned = state.pinned;
+                        let k = ks[i];
+                        let keep =
+                            crate::ui::dock::card(&ctx, card_id, rect, strip, tabs[i], &mut pinned, |ui| self.dock_body(ui, cx, k, doc));
+                        state.pinned = pinned;
+                        if !keep {
+                            state = Default::default();
+                        }
+                    }
+                    crate::ui::dock::set_card_state(&ctx, id, state);
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/paint/tabs/paint/docks/tests.rs"]
+mod tests;

@@ -119,11 +119,7 @@ pub(super) fn text_key(text: &str) -> String {
     format!("t_{}", &crate::util::text::sha256_hex(text.as_bytes())[..12])
 }
 
-pub(super) fn collect_texts_pub(v: &Value, out: &mut BTreeMap<String, String>) {
-    collect_texts(v, out)
-}
-
-fn collect_texts(v: &Value, out: &mut BTreeMap<String, String>) {
+pub(super) fn collect_texts(v: &Value, out: &mut BTreeMap<String, String>) {
     match v {
         Value::Object(o) => {
             if o.get("c").and_then(|c| c.as_str()) == Some("text") {
@@ -152,8 +148,7 @@ fn collect_texts(v: &Value, out: &mut BTreeMap<String, String>) {
 }
 
 pub(super) fn extract_texts(project: &Path) -> BTreeMap<String, String> {
-    let mut files = vec![];
-    super::hub::walk_files_pub(project, &project.join("events"), &mut files, &["json"]);
+    let files = crate::util::files::source_files(&project.join("events"), &["json"]);
     let mut out = BTreeMap::new();
     for f in files {
         if let Ok(t) = std::fs::read_to_string(&f) {
@@ -230,7 +225,7 @@ pub(super) fn read_table(project: &Path, lang: &str) -> BTreeMap<String, String>
     table
 }
 /// Writes `kiln/i18n/<lang>.po`, the file the game reads through Godot's own translations,
-/// and lists every language's file in project.godot so Godot loads them.
+/// and lists every language's file in game.kgame so Godot loads them.
 pub(super) fn write_table(
     project: &Path,
     lang: &str,
@@ -250,12 +245,12 @@ pub(super) fn write_table(
     Ok(())
 }
 
-/// Lists `kiln/i18n/*.po` in project.godot (Localization > Translations) and the per-language
+/// Lists `kiln/i18n/*.po` in game.kgame (Localization > Translations) and the per-language
 /// voice files as remaps: `<folder>/<lang>/<file>` or `<name>_<lang>.<ext>` next to the original.
 pub(super) fn register_translations(project: &Path) {
     let langs = languages(project);
     let files: Vec<String> = langs.iter().map(|l| format!("\"res://kiln/i18n/{l}.po\"")).collect();
-    let path = project.join("project.godot");
+    let path = project.join(crate::project::godot::GAME_FILE);
     let text = std::fs::read_to_string(&path).unwrap_or_default();
     let mut out =
         super::refs::ini_set(&text, "internationalization", "locale/translations", &format!("PackedStringArray({})", files.join(", ")));
@@ -289,7 +284,7 @@ pub(super) fn voice_remaps(project: &Path, langs: &[String]) -> BTreeMap<String,
     let mut out: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
     let res = |p: &Path| p.strip_prefix(project).ok().map(|r| format!("res://{}", r.to_string_lossy().replace('\\', "/")));
     let mut files = vec![];
-    crate::util::files::files_into(project, &crate::util::files::hidden, &|_| true, &mut files);
+    crate::util::files::files_into(project, &crate::util::files::not_source, &|_| true, &mut files);
     for p in &files {
         let ext = p.extension().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
         if !["ogg", "wav", "mp3"].contains(&ext.as_str()) {

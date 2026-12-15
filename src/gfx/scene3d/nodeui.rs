@@ -139,15 +139,15 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
         if !area.intersects(frame) {
             continue;
         }
-        painter.rect_filled(frame, 6.0, crate::theme::SURFACE);
+        painter.rect_filled(frame, 6.0, crate::theme::DOCK);
         let head = Rect::from_min_size(at, vec2(WIDTH, HEAD));
-        painter.rect_filled(head, 6.0, crate::theme::BORDER);
+        painter.rect_filled(head, 6.0, crate::theme::SEPARATOR);
         painter.rect_stroke(
             frame,
             6.0,
             Stroke::new(
                 if view.picked == Some(id) || view.picks.set.contains(&id) { 2.0 } else { 1.0 },
-                if view.picked == Some(id) || view.picks.set.contains(&id) { crate::theme::ACCENT } else { crate::theme::BORDER },
+                if view.picked == Some(id) || view.picks.set.contains(&id) { crate::theme::ACCENT } else { crate::theme::SEPARATOR },
             ),
             StrokeKind::Outside,
         );

@@ -53,3 +53,102 @@ fn constrain_square() {
     assert_eq!(constrain(false, 0, 0, 5, 3), (5, 5));
     assert_eq!(constrain(true, 0, 0, 10, 1), (10, 0));
 }
+#[test]
+fn blur_spreads_a_dot_and_sharpen_keeps_alpha() {
+    let mut img = Img::new(9, 9);
+    let c = (4 * 9 + 4) * 4;
+    img.d[c..c + 4].copy_from_slice(&[255, 0, 0, 255]);
+    let mut soft = img.clone();
+    blur(&mut soft, 1.5);
+    assert!(soft.d[c + 3] < 255 && soft.d[c - 4 + 3] > 0, "the dot spreads");
+    assert_eq!(soft.d[c - 4], 255, "colour stays red, not darkened by clear neighbours");
+    let mut sharp = soft.clone();
+    sharpen(&mut sharp, 1.5, 1.0);
+    assert_eq!(sharp.d[c + 3], soft.d[c + 3]);
+}
+
+#[test]
+fn colour_spans_picks_every_pixel_of_the_colour_not_only_the_touching_ones() {
+    let (w, h) = (4, 2);
+    let mut px = vec![0u8; (w * h * 4) as usize];
+    for (x, y) in [(0, 0), (3, 1)] {
+        let k = ((y * w + x) * 4) as usize;
+        px[k..k + 4].copy_from_slice(&[255; 4]);
+    }
+    let spans = colour_spans(&px, w, h, 0, 0, 0.0);
+    assert_eq!(spans, vec![(0, 0, 0), (1, 3, 3)]);
+    assert!(colour_spans(&px, w, h, 9, 9, 0.0).is_empty());
+}
+
+#[test]
+fn halftone_dot_area_matches_the_ink_share() {
+    for dot in [Dot::Round, Dot::Square, Dot::Diamond, Dot::Line] {
+        let n = 200;
+        for ink in [0.1f32, 0.3, 0.5, 0.7, 0.9] {
+            let mut inked = 0;
+            for j in 0..n {
+                for i in 0..n {
+                    let (u, v) = ((i as f32 + 0.5) / n as f32 - 0.5, (j as f32 + 0.5) / n as f32 - 0.5);
+                    if dot_area(dot, u, v) < ink {
+                        inked += 1;
+                    }
+                }
+            }
+            let share = inked as f32 / (n * n) as f32;
+            assert!((share - ink).abs() < 0.02, "{dot:?} ink {ink}: {share}");
+        }
+        assert!(dot_area(dot, 0.0, 0.0) <= 1e-6, "{dot:?} grows from the centre");
+    }
+}
+
+fn tone_img(w: i32, h: i32, px: [u8; 4]) -> Img {
+    Img { w, h, d: (0..w * h).flat_map(|_| px).collect() }
+}
+
+fn mean_alpha(img: &Img) -> f32 {
+    img.d.chunks(4).map(|p| p[3] as f32).sum::<f32>() / (img.w * img.h) as f32 / 255.0
+}
+
+#[test]
+fn flat_screentone_inks_its_density_in_the_tone_colour() {
+    for (dot, density) in [(Dot::Round, 30.0), (Dot::Square, 50.0), (Dot::Line, 20.0)] {
+        let mut img = tone_img(64, 64, [0, 0, 0, 0]);
+        halftone(&mut img, &Halftone { flat: true, density, dot, angle: 0.0, colour: [10, 20, 30], ..Halftone::default() });
+        let a = mean_alpha(&img);
+        assert!((a - density / 100.0).abs() < 0.03, "{dot:?}: {a}");
+        assert!(img.d.chunks(4).all(|p| p[..3] == [10, 20, 30]));
+    }
+}
+
+#[test]
+fn halftone_from_picture_follows_lightness() {
+    let run = |grey: u8, ink| {
+        let mut img = tone_img(48, 48, [grey, grey, grey, 255]);
+        halftone(&mut img, &Halftone { ink, ..Halftone::default() });
+        img
+    };
+    assert_eq!(mean_alpha(&run(255, ToneInk::Tone)), 0.0);
+    assert_eq!(mean_alpha(&run(0, ToneInk::Tone)), 1.0);
+    let dark = mean_alpha(&run(64, ToneInk::Tone));
+    let light = mean_alpha(&run(192, ToneInk::Tone));
+    assert!(dark > light + 0.3, "{dark} {light}");
+    let mono = run(128, ToneInk::Mono);
+    assert!(mono.d.chunks(4).all(|p| p[0] == p[1] && p[1] == p[2] && p[3] == 255));
+    let white = mono.d.chunks(4).map(|p| p[0] as f32 / 255.0).sum::<f32>() / (48 * 48) as f32;
+    assert!((white - 0.5).abs() < 0.1, "{white}");
+}
+
+#[test]
+fn halftone_screens_line_up_across_crops() {
+    let h = Halftone { flat: true, density: 40.0, ..Halftone::default() };
+    let mut whole = tone_img(32, 32, [0, 0, 0, 0]);
+    halftone(&mut whole, &h);
+    let mut part = tone_img(16, 16, [0, 0, 0, 0]);
+    halftone(&mut part, &Halftone { at: [16, 8], ..h });
+    for y in 0..16 {
+        for x in 0..16 {
+            let a = whole.d[(((y + 8) * 32 + x + 16) * 4 + 3) as usize];
+            assert_eq!(part.d[((y * 16 + x) * 4 + 3) as usize], a);
+        }
+    }
+}

@@ -434,9 +434,9 @@ impl Browse {
                 let (_, m, dd) = crate::util::time::civil(day);
                 let weekend = (day + 3).rem_euclid(7) >= 5;
                 if weekend {
-                    p.rect_filled(Rect::from_min_size(pos2(x, r.min.y), vec2(DAY, size.y)), 0.0, theme::SURFACE_SUNKEN);
+                    p.rect_filled(Rect::from_min_size(pos2(x, r.min.y), vec2(DAY, size.y)), 0.0, theme::FIELD);
                 }
-                p.line_segment([pos2(x, r.min.y), pos2(x, r.max.y)], Stroke::new(1.0, theme::BORDER.gamma_multiply(0.5)));
+                p.line_segment([pos2(x, r.min.y), pos2(x, r.max.y)], Stroke::new(1.0, theme::SEPARATOR.gamma_multiply(0.5)));
                 let _ = (m, dd);
             }
             for (k, lane, a, z) in &placed {
@@ -786,11 +786,11 @@ impl Browse {
                             r,
                             8.0,
                             if on {
-                                theme::SURFACE_SELECTED
+                                theme::SELECTED
                             } else if resp.hovered() {
-                                theme::SURFACE
+                                theme::DOCK
                             } else {
-                                theme::SURFACE_SUNKEN
+                                theme::FIELD
                             },
                         );
                         p.rect_filled(

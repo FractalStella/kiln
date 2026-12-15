@@ -19,6 +19,12 @@ if [ "${1:-}" = "--one" ]; then
   for s in pulse pipewire-0; do [ -e "$REAL_RUNTIME/$s" ] && ln -sfn "$REAL_RUNTIME/$s" "$run/$s"; done
   log="$LOGS/${name//:/_}.log"; start=$SECONDS
   [ -d "$ROOT/target/csdata/dotnet" ] && export KILN_CSHARP_DATA="${KILN_CSHARP_DATA:-$ROOT/target/csdata}"
+  # KILN_TEST_TEMPLATES: a folder of export templates named after its engine version (4.7.stable), as CI builds them.
+  if [ -n "${KILN_TEST_TEMPLATES:-}" ]; then
+    mkdir -p "$home/.local/share/godot/export_templates"
+    ln -sfn "$KILN_TEST_TEMPLATES" "$home/.local/share/godot/export_templates/$(basename "$KILN_TEST_TEMPLATES")"
+    export XDG_DATA_HOME="$home/.local/share"
+  fi
   env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u HYPRLAND_INSTANCE_SIGNATURE \
     HOME="$home" TMPDIR="$tmp" XDG_RUNTIME_DIR="$run" KILN_AUDIO=off KILN_GODOT="$ENGINE_BIN" \
     timeout --kill-after=10 "$LIMIT" "$TEST_BIN" "$name" --exact --ignored --nocapture --test-threads=1 > "$log" 2>&1 </dev/null
@@ -168,7 +174,10 @@ window=(
   modules::panel_check::panel_overflow
   modules::brushes::tabs::brushes::tests::every_settings_section_fits_its_panel
   modules::paint::tabs::paint::tests::brush_and_layers_work_through_the_real_tab
+  modules::paint::tabs::paint::tests::hidden_layers_take_no_paint_and_tile_selections_start_in_the_middle_copy
   modules::paint::tabs::paint::tests::selections_move_without_new_holes_and_clear_from_every_tool
+  modules::paint::tabs::paint::tests::lifting_the_pen_on_a_4k_canvas_with_layers_stays_fast
+  modules::paint::tabs::paint::tests::the_transform_box_resizes_cancels_and_places_imports
   app::shell::dogfood::library_offers_the_latest_edit_not_a_stale_copy
 )
 listed="$("$TEST_BIN" --ignored --list 2>/dev/null | sed -n 's/: test$//p')"

@@ -200,11 +200,9 @@ impl PhotoTab {
         }
         let flat = self.doc.flat();
         let (w, h) = (flat.width() as usize, flat.height() as usize);
-        match arboard::Clipboard::new()
-            .and_then(|mut c| c.set_image(arboard::ImageData { width: w, height: h, bytes: flat.into_raw().into() }))
-        {
+        match crate::platform::clipboard::copy_image(w, h, flat.into_raw()) {
             Ok(()) => notify(Level::Success, "Copied the picture"),
-            Err(e) => notify(Level::Warn, format!("Could not copy: {e}")),
+            Err(e) => notify(Level::Warn, format!("Could not copy: {e:#}")),
         }
     }
     fn encoded(&self, ext: &str) -> anyhow::Result<Vec<u8>> {
@@ -375,7 +373,7 @@ impl PhotoTab {
                     p.rect_filled(
                         Rect::from_min_max(pos2(x, y), pos2((x + s).min(seen.right()), (y + s).min(seen.bottom()))),
                         0.0,
-                        crate::theme::SURFACE_SELECTED,
+                        crate::theme::SELECTED,
                     );
                     x += s * 2.0;
                 }
@@ -402,7 +400,7 @@ impl PhotoTab {
                 crate::theme::TEXT.gamma_multiply(*opacity),
             );
         }
-        p.rect_stroke(page, 0.0, Stroke::new(1.0, theme::BORDER), StrokeKind::Outside);
+        p.rect_stroke(page, 0.0, Stroke::new(1.0, theme::SEPARATOR), StrokeKind::Outside);
         let box_of = |k: usize, doc: &Photo| {
             doc.layers.get(k).map(|l| {
                 Rect::from_min_size(to_screen(vec2(l.x as f32, l.y as f32)), vec2(l.image.width() as f32, l.image.height() as f32) * zoom)
@@ -1050,14 +1048,11 @@ impl Tab for PhotoTab {
             cx.shared.add_texture(&name, flat.width(), flat.height(), flat.into_raw());
             notify(Level::Success, "Added to Assets");
         }
-        egui::Panel::right("photo_side").default_size(330.0).size_range(230.0..=400.0).frame(theme::card()).show(
-            ui,
-            |ui| {
-                theme::fixed_panel(ui, |ui| {
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.side(ui));
-                })
-            },
-        );
+        egui::Panel::right("photo_side").default_size(330.0).size_range(230.0..=400.0).frame(theme::card()).show(ui, |ui| {
+            theme::fixed_panel(ui, |ui| {
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.side(ui));
+            })
+        });
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| self.canvas(ui));
         for t in std::mem::take(&mut self.todo) {
             self.run(t);

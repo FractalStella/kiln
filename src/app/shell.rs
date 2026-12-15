@@ -56,12 +56,11 @@ mod undo;
 use undo::*;
 
 const AUTOSAVE_EVERY: Duration = Duration::from_secs(120);
-const TAB_H: f32 = 46.0;
+const TAB_H: f32 = 36.0;
 fn tab_shape(p: &egui::Painter, r: egui::Rect, on: bool, hot: bool, accent: egui::Color32) {
     let r = r.shrink2(vec2(0.0, 1.0));
     if on {
-        p.rect_filled(r, 8.0, theme::SURFACE);
-        p.rect_stroke(r, 8.0, egui::Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)), egui::StrokeKind::Inside);
+        p.rect_filled(r, 8.0, theme::DOCK);
         p.rect_filled(
             egui::Rect::from_center_size(egui::pos2(r.center().x, r.bottom() - 1.5), vec2((r.width() * 0.5).min(56.0), 2.0)),
             1.0,
@@ -71,7 +70,7 @@ fn tab_shape(p: &egui::Painter, r: egui::Rect, on: bool, hot: bool, accent: egui
         p.rect_filled(r, 8.0, crate::theme::a(crate::theme::TEXT, 10));
     }
 }
-const HEADER: egui::Color32 = crate::theme::BACKGROUND;
+const HEADER: egui::Color32 = crate::theme::WINDOW_GAP;
 const RECENT_MAX: usize = 8;
 const AUTOSAVE_PROJECT: &str = "kiln-project.json";
 pub(crate) fn n_tabs() -> usize {
@@ -197,7 +196,7 @@ impl Session {
     }
 }
 fn legacy_owner(p: &Path, wall: &[String]) -> Option<&'static Module> {
-    let keys: Vec<String> = project::read_zip(p).ok()?.into_keys().collect();
+    let keys: Vec<String> = project::load_doc(p).ok()?.into_keys().collect();
     let has = |m: &Module| m.tabs.iter().any(|t| keys.iter().any(|k| k.starts_with(&format!("{t}/"))));
     wall.iter().filter_map(|w| suite::module(w)).chain(suite::MODULES.iter()).find(|m| suite::built(m.id) && has(m))
 }
@@ -346,6 +345,8 @@ pub struct Shell {
     ids_checked: Instant,
     script: Option<Script>,
     pen: Option<crate::platform::tablet::Tablet>,
+    /// Drops winit misses, such as pictures from a web browser (QA-0135).
+    drops: Option<crate::platform::drops::Drops>,
     input_frame: u64,
     shot_frame: u64,
     ready: bool,
@@ -453,7 +454,7 @@ impl Shell {
                 }
                 theme::set_density(&cc.egui_ctx, prefs.density);
                 if prefs.ui_scale > 0.1 {
-                    cc.egui_ctx.set_zoom_factor(prefs.ui_scale);
+                    cc.egui_ctx.set_zoom_factor(theme::clamp_scale(prefs.ui_scale));
                 }
                 prefs.clone()
             },
@@ -497,6 +498,7 @@ impl Shell {
             script,
             input_frame: 0,
             pen: crate::platform::tablet::start(cc),
+            drops: crate::platform::drops::start(cc),
             shot_frame,
             ready: false,
             ws: data_dir.as_deref().map(crate::workspace::Workspace::load).unwrap_or_default(),
@@ -519,13 +521,21 @@ impl Shell {
             sundo: HashMap::new(),
             home_undo: Default::default(),
         };
+        crate::platform::session_end::watch(cc);
+        crate::platform::tablet::watch(cc);
         crate::ui::files::init(&cc.egui_ctx);
         crate::update::cleanup();
         crate::update::set_channel(s.prefs.update_channel);
         if s.data_dir.is_some() && !crate::update::is_dev_build() {
             crate::update::check(&cc.egui_ctx);
         }
-        s.open = s.prefs.open_tabs.iter().filter_map(|t| suite::module(t)).filter(|m| suite::built(m.id)).collect();
+        let updated = s.data_dir.is_some() && !cfg!(test) && s.ws.active().is_some_and(pinned_version::asks_first);
+        if updated {
+            s.ws.current = None;
+            notify(Level::Info, format!("Kiln {} is new here: pick a project to open", crate::update::VERSION));
+        } else {
+            s.open = s.prefs.open_tabs.iter().filter_map(|t| suite::module(t)).filter(|m| suite::built(m.id)).collect();
+        }
         let start = module
             .as_deref()
             .and_then(suite::module)
@@ -540,7 +550,7 @@ impl Shell {
         if let Some(p) = open {
             s.open_file(p, &cc.egui_ctx);
         }
-        for id in s.prefs.popped.clone() {
+        for id in if updated { vec![] } else { s.prefs.popped.clone() } {
             if let Some(m) = s.open.iter().copied().find(|m| m.id == id) {
                 s.pop_out(m, &cc.egui_ctx);
             }
@@ -576,6 +586,9 @@ impl eframe::App for Shell {
         if let Some(pen) = &mut self.pen {
             pen.feed(ctx, raw);
         }
+        if let Some(d) = &mut self.drops {
+            d.feed(raw);
+        }
         if self.ready {
             self.input_frame += 1;
             if let Some(s) = &mut self.script {
@@ -590,6 +603,7 @@ impl eframe::App for Shell {
             self.release_keys = true;
             ctx.request_repaint();
         }
+        crate::platform::tablet::absorb(raw);
     }
     fn on_exit(&mut self) {
         crate::auto_export::wait();
@@ -624,14 +638,18 @@ impl eframe::App for Shell {
             let module = self.module.map_or("home", |m| m.id);
             let holes = crate::wallpaper::take_holes();
             let dims = crate::wallpaper::take_dims();
-            crate::wallpaper::draw_builtin_overlay(ctx, group, module, &key, &holes, &dims);
+            crate::wallpaper::paint_base(ctx);
+            let behind = ctx.layer_painter(egui::LayerId::background());
+            let picture = crate::wallpaper::draw_builtin_behind(&behind, ctx, group, module, &key, &holes, &dims);
             let cfg = crate::wallpaper::config();
             crate::backdrop::choose(&crate::wallpaper::pattern_for(&cfg, module), cfg.pattern_strength);
-            if let Some(area) = self.content_rect {
-                crate::wallpaper::draw_pattern_overlay(ctx, module, area, &holes);
-            }
+            let pattern = self.content_rect.is_some_and(|area| crate::wallpaper::draw_pattern_behind(&behind, ctx, module, area, &holes));
+            theme::set_see_through(ctx, picture || pattern);
         }
         self.manage_focus(ctx);
+        if (ctx.zoom_factor() - theme::clamp_scale(ctx.zoom_factor())).abs() > 0.001 {
+            ctx.set_zoom_factor(theme::clamp_scale(ctx.zoom_factor()));
+        }
         self.prefs.ui_scale = ctx.zoom_factor();
         let now = Instant::now();
         let dt = (now - self.last).as_secs_f32().min(0.1);
@@ -714,7 +732,7 @@ impl eframe::App for Shell {
                     self.save_project(ctx, false);
                 }
             }
-            if self.module.is_some() && take_key(ctx, egui::Modifiers::ALT, egui::Key::ArrowLeft) {
+            if self.module.is_some() && !crate::modules::back_is_undo(ctx) && take_key(ctx, egui::Modifiers::ALT, egui::Key::ArrowLeft) {
                 self.switch_to(None);
             }
             if let Some(m) = self.module {
@@ -799,7 +817,7 @@ impl eframe::App for Shell {
         let mut cx = cx!(self, dt);
         let crashed = self.crashed.as_ref().filter(|c| c.0 == cur).map(|c| c.1.clone());
         let (mut crash_now, mut card) = (false, 0u8);
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::BACKGROUND)).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::back_fill())).show(ui, |ui| {
             self.content_rect = Some(ui.max_rect());
             match &crashed {
                 _ if away => card = popped_card(ui, _module.title),
@@ -894,6 +912,19 @@ impl eframe::App for Shell {
                 if let Some(i) = self.tabs.iter().position(|x| x.id() == t) {
                     self.cur = i;
                 }
+            }
+        }
+        if let Some(id) = crate::modules::take_beside_request() {
+            match suite::module(&id).filter(|m| suite::built(m.id)) {
+                Some(m) => {
+                    if !self.open.iter().any(|o| o.id == m.id) {
+                        let back = self.module;
+                        self.switch_to(Some(m));
+                        self.switch_to(back);
+                    }
+                    self.pop_out(m, ctx);
+                }
+                None => notify(Level::Info, "That module is not part of this edition of Kiln"),
             }
         }
         self.popped_windows(ctx, dt);
@@ -1084,13 +1115,13 @@ fn update_ui(ui: &mut egui::Ui, compact: bool) {
                         });
                         if let Some(why) = update::install_error() {
                             ui.add_space(6.0);
-                            crate::forge_ui::callout(
-                                ui,
-                                crate::forge_ui::Tone::Rust,
-                                &format!(
-                                    "The last try failed: {why}. Press Install update to try again, or download it from the releases page."
-                                ),
-                            );
+                            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Rust, &format!("The last try failed: {why}."));
+                            ui.add_space(theme::SPACE_S);
+                            if crate::theme::btn(ui, "Open releases page").clicked()
+                                && crate::open_target::open_target(&format!("https://github.com/{}/releases", update::REPO)).is_err()
+                            {
+                                crate::modules::notify(crate::modules::Level::Warn, "Couldn't open the releases page");
+                            }
                         }
                         ui.add_space(8.0);
                         ui.horizontal(|ui| {
@@ -1374,3 +1405,75 @@ mod audit;
 #[cfg(test)]
 #[path = "../../tests/unit/app/shell/tutorial.rs"]
 mod tutorial;
+
+static UPDATE_LATER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The toast's height plus gap: other toasts stack above it.
+pub(super) const UPDATE_TOAST_LIFT: f32 = 104.0;
+
+pub(super) fn update_toast_wanted() -> bool {
+    use crate::update::State;
+    !UPDATE_LATER.load(std::sync::atomic::Ordering::Relaxed)
+        && matches!(crate::update::state(), State::Available { .. } | State::Ready { .. })
+}
+
+/// A card at the bottom right, never modal: "Later" hides it until the next launch. No network, no card.
+pub(super) fn update_toast(ctx: &egui::Context) {
+    use crate::update::{self, State};
+    if !update_toast_wanted() {
+        return;
+    }
+    let st = update::state();
+    let (ver, ready) = match &st {
+        State::Available { ver, .. } => (ver.clone(), false),
+        State::Ready { ver } => (ver.clone(), true),
+        _ => return,
+    };
+    let (what, why) = if ready {
+        ("Restart to update", "Installed. Kiln asks you to save first.")
+    } else {
+        ("Install update", "Nothing is downloaded until you press Install update.")
+    };
+    let (mut later, mut go) = (false, false);
+    egui::Area::new(egui::Id::unique("kiln_update_toast"))
+        .anchor(egui::Align2::RIGHT_BOTTOM, vec2(-16.0, -16.0))
+        .order(egui::Order::Foreground)
+        .interactable(true)
+        .show(ctx, |ui| {
+            let width = (ctx.content_rect().width() - 32.0).clamp(220.0, 340.0);
+            egui::Frame::new()
+                .fill(theme::DOCK)
+                .stroke(egui::Stroke::new(1.0, theme::SEPARATOR))
+                .corner_radius(8.0)
+                .inner_margin(egui::Margin::same(12))
+                .show(ui, |ui| {
+                    ui.set_width(width - 24.0);
+                    ui.horizontal(|ui| {
+                        let (r, _) = ui.allocate_exact_size(vec2(20.0, 20.0), egui::Sense::hover());
+                        theme::glyph(ui.painter(), theme::infer_glyph("install"), r.center(), theme::SUCCESS);
+                        ui.label(egui::RichText::new(format!("Kiln {ver} is ready")).strong().color(theme::TEXT));
+                    });
+                    ui.add(egui::Label::new(egui::RichText::new(why).color(theme::TEXT_SECONDARY)).wrap());
+                    ui.add_space(4.0);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.add(theme::main_button(what)).clicked() {
+                            go = true;
+                        }
+                        if theme::btn(ui, "Later").clicked() {
+                            later = true;
+                        }
+                    });
+                });
+        });
+    if later {
+        UPDATE_LATER.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+    if go {
+        if ready {
+            update::request_relaunch();
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        } else {
+            update::install(ctx);
+        }
+    }
+}

@@ -10,27 +10,11 @@ const PICK_LAYER: &str = "paint_layer_img";
 const PICK_RESIZED: &str = "paint_img_into";
 
 fn pick(key: &'static str) {
-    crate::ui::files::pick(key, || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS));
-}
-
-/// The picture centred on a transparent page of the canvas size: not scaled, cropped where it is bigger.
-fn centred(img: &super::Img, w: i32, h: i32) -> Vec<u8> {
-    let mut out = vec![0u8; (w * h * 4) as usize];
-    let (dx, dy) = ((w - img.w) / 2, (h - img.h) / 2);
-    for y in 0..img.h {
-        let ty = y + dy;
-        if !(0..h).contains(&ty) {
-            continue;
-        }
-        for x in 0..img.w {
-            let tx = x + dx;
-            if (0..w).contains(&tx) {
-                let (s, t) = (((y * img.w + x) * 4) as usize, ((ty * w + tx) * 4) as usize);
-                out[t..t + 4].copy_from_slice(&img.d[s..s + 4]);
-            }
-        }
-    }
-    out
+    crate::ui::files::pick(key, || {
+        crate::ui::files::Dialog::new()
+            .add_filter("Images", &crate::imgfmt::EXTS)
+            .add_filter("Layered images", &super::file_formats::LAYERED)
+    });
 }
 
 impl Paint {
@@ -38,7 +22,7 @@ impl Paint {
     pub(super) fn import_menu(&mut self, ui: &mut egui::Ui) {
         crate::theme::icon_menu(ui, "import", "Import: bring a picture into this canvas", |ui| {
             if crate::theme::menu_item(ui, "Image as new layer…")
-                .on_hover_text("A picture on its own layer, centred and not scaled")
+                .on_hover_text("A picture on its own layer, with handles to place and size it before it stays")
                 .clicked()
             {
                 pick(PICK_LAYER);
@@ -65,13 +49,16 @@ impl Paint {
         }
         let Some(p) = crate::ui::files::take(PICK_LAYER) else { return };
         let Some(d) = doc.as_mut() else { return };
-        let Some((w, h, px)) = std::fs::read(&p).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)) else {
+        let Some((w, h, px, from)) = super::file_formats::decode_any(&p) else {
             self.status = format!("Could not read {}", p.display());
             return;
         };
+        if let Some(from) = from {
+            self.status = super::file_formats::converted_note(&from);
+        }
         let name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("image").to_string();
-        let page = centred(&super::Img { w: w as i32, h: h as i32, d: px }, d.buf.w, d.buf.h);
-        d.stack.add(&mut d.buf, Some(page), Some(name));
+        d.stack.add(&mut d.buf, None, Some(name));
+        self.place_import(d, super::Img { w: w as i32, h: h as i32, d: px });
         Self::mark_changed(d);
     }
 }

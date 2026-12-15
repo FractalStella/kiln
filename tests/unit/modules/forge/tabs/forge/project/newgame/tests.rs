@@ -35,8 +35,8 @@ fn every_template_is_blank() {
     let root: PathBuf = temp("all");
     for template in TEMPLATES {
         let dest: PathBuf = create(&root, template.title, template, false).unwrap();
-        assert!(dest.join("project.godot").is_file() && dest.join("scenes/main.tscn").is_file(), "{}", template.id);
-        let text: String = std::fs::read_to_string(dest.join("project.godot")).unwrap();
+        assert!(dest.join("game.kgame").is_file() && dest.join("scenes/main.tscn").is_file(), "{}", template.id);
+        let text: String = std::fs::read_to_string(dest.join("game.kgame")).unwrap();
         assert!(text.contains(&format!("config/name=\"{}\"", template.title)));
         assert!(!text.contains("autoload"), "{} must start without systems", template.id);
         assert!(!dest.join("addons").exists() && !dest.join("kiln").exists() && !dest.join("events").exists(), "{}", template.id);
@@ -67,17 +67,17 @@ fn every_new_project_gets_the_kiln_logo_as_its_icon_and_old_ones_without_an_icon
     let _ = std::fs::remove_dir_all(&dir);
     let made = create(&dir, "IconGame", &TEMPLATES[0], false).expect("create");
     assert_eq!(std::fs::read_to_string(made.join("icon.svg")).unwrap(), KILN_LOGO);
-    assert!(std::fs::read_to_string(made.join("project.godot")).unwrap().contains("config/icon=\"res://icon.svg\""));
+    assert!(std::fs::read_to_string(made.join("game.kgame")).unwrap().contains("config/icon=\"res://icon.svg\""));
     let old = dir.join("OldGame");
     std::fs::create_dir_all(&old).unwrap();
-    std::fs::write(old.join("project.godot"), "config_version=5\n\n[application]\n\nconfig/name=\"Old\"\n").unwrap();
+    std::fs::write(old.join("game.kgame"), "config_version=5\n\n[application]\n\nconfig/name=\"Old\"\n").unwrap();
     ensure_default_icon(&old);
     assert!(
-        std::fs::read_to_string(old.join("project.godot")).unwrap().contains("res://kiln_icon.svg") && old.join("kiln_icon.svg").is_file()
+        std::fs::read_to_string(old.join("game.kgame")).unwrap().contains("res://kiln_icon.svg") && old.join("kiln_icon.svg").is_file()
     );
     let custom = dir.join("Custom");
     std::fs::create_dir_all(&custom).unwrap();
-    std::fs::write(custom.join("project.godot"), "config_version=5\n\n[application]\n\nconfig/icon=\"res://mine.png\"\n").unwrap();
+    std::fs::write(custom.join("game.kgame"), "config_version=5\n\n[application]\n\nconfig/icon=\"res://mine.png\"\n").unwrap();
     ensure_default_icon(&custom);
     assert!(!custom.join("kiln_icon.svg").exists(), "an explicit icon must be left alone");
     let _ = std::fs::remove_dir_all(&dir);
@@ -89,7 +89,7 @@ fn kiln_files_are_kept_out_of_git_once_and_missing_packages_are_named() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join(".git")).unwrap();
     std::fs::write(dir.join(".gitignore"), ".godot/\n").unwrap();
-    std::fs::write(dir.join("project.godot"), "[autoload]\nKilnSave=\"*res://addons/kiln_save/save.gd\"\n").unwrap();
+    std::fs::write(dir.join("game.kgame"), "[autoload]\nKilnSave=\"*res://addons/kiln_save/save.gd\"\n").unwrap();
     assert!(keep_generated_out_of_git(&dir));
     let text = std::fs::read_to_string(dir.join(".gitignore")).unwrap();
     assert!(

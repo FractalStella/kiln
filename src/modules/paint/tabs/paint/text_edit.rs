@@ -1,0 +1,226 @@
+//! The Text tool (QA-0192): a click on the canvas starts a text layer, or reopens the one under the pointer, and the
+//! words are typed right there on the canvas, several lines at a time. Font, size, alignment, line spacing and colour
+//! stay settings of the layer (`layers::TextLayer`) until it is rasterized.
+use super::layers::{self, TextLayer};
+use super::{Doc, Paint, Tool};
+use eframe::egui;
+
+/// The egui family that draws a font of `layers::FONTS` in the picker and under the caret.
+pub fn family(font: u8) -> egui::FontFamily {
+    match font {
+        0 => egui::FontFamily::Name("medium".into()),
+        1 => egui::FontFamily::Proportional,
+        2 => egui::FontFamily::Name("display".into()),
+        3 => egui::FontFamily::Name("logo".into()),
+        _ => egui::FontFamily::Monospace,
+    }
+}
+
+fn halign(a: layers::Align) -> egui::Align {
+    match a {
+        layers::Align::Left => egui::Align::Min,
+        layers::Align::Centre => egui::Align::Center,
+        layers::Align::Right => egui::Align::Max,
+    }
+}
+
+impl Paint {
+    /// A press of the Text tool at (x, y): the text layer under it opens for editing, else a new one starts there.
+    pub(super) fn text_press(&mut self, doc: &mut Doc, x: i32, y: i32, button: u8) {
+        let hit = doc.stack.list.iter().rposition(|l| l.shown && l.text.as_ref().is_some_and(|t| layers::text_covers(t, x, y)));
+        if let Some(k) = hit {
+            doc.stack.switch(&mut doc.buf, k);
+        } else {
+            if self.word_auto {
+                self.word_size = layers::text_default_size(doc.buf.w, doc.buf.h) as f32;
+            }
+            let ink = self.paint_colour(if button == 2 { 2 } else { 1 });
+            let mut t = TextLayer::new(x, y, self.word_size.round().max(1.0) as u32, ink);
+            t.font = self.word_font;
+            t.align = self.word_align;
+            t.gap = self.word_gap;
+            doc.stack.add_text(&mut doc.buf, t);
+        }
+        self.text_edit = Some(doc.stack.list[doc.stack.active].uid);
+        self.text_synced = None;
+        self.text_fresh = true;
+        self.text_focus = true;
+        Self::mark_changed(doc);
+    }
+
+    /// Leaves the layer `uid` that was being typed in: a text layer left with no words goes, and the layer `back` that
+    /// is current stays current.
+    fn text_leave(d: &mut Doc, uid: u32, back: u32) {
+        let blank = d.stack.list.iter().find(|l| l.uid == uid).and_then(|l| l.text.as_ref()).is_some_and(|t| t.blank());
+        if !blank {
+            return;
+        }
+        if let Some(k) = d.stack.list.iter().position(|l| l.uid == uid) {
+            d.stack.switch(&mut d.buf, k);
+            d.stack.remove(&mut d.buf);
+        }
+        if let Some(k) = d.stack.list.iter().position(|l| l.uid == back) {
+            d.stack.switch(&mut d.buf, k);
+        }
+    }
+
+    /// Every frame: keeps the tool bar's font, size, alignment and spacing in step with the current text layer, and
+    /// puts the typing box on the canvas while one is being edited.
+    pub(super) fn text_ui(&mut self, ctx: &egui::Context, doc: &mut Option<Doc>) {
+        let Some(d) = doc.as_mut() else {
+            self.text_edit = None;
+            return;
+        };
+        let now = d.stack.list[d.stack.active].uid;
+        if let Some(u) = self.text_edit
+            && (self.tool != Tool::Text || u != now)
+        {
+            Self::text_leave(d, u, now);
+            self.text_edit = None;
+        }
+        if self.tool != Tool::Text {
+            self.text_synced = None;
+            return;
+        }
+        let Some(mut t) = d.stack.list[d.stack.active].text.clone() else {
+            self.text_synced = None;
+            return;
+        };
+        let before = t.clone();
+        let editing = self.text_edit == Some(now);
+        if self.text_synced != Some(now) {
+            self.word_font = t.font;
+            self.word_size = t.size as f32;
+            self.word_align = t.align;
+            self.word_gap = t.gap;
+            self.word_auto = false;
+            self.text_synced = Some(now);
+            self.text_c1 = self.paint_colour(1);
+        } else if self.text_dirty {
+            t.font = self.word_font;
+            t.size = (self.word_size.round().max(1.0) as u32).min(layers::TEXT_MAX);
+            t.align = self.word_align;
+            t.gap = self.word_gap.clamp(*layers::TEXT_GAP.start(), *layers::TEXT_GAP.end());
+        }
+        self.text_dirty = false;
+        let c1 = self.paint_colour(1);
+        if c1 != self.text_c1 {
+            self.text_c1 = c1;
+            if editing && c1[3] != 0 {
+                t.ink = c1;
+            }
+        }
+        if editing {
+            if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                Self::text_leave(d, now, now);
+                self.text_edit = None;
+            } else {
+                self.text_box(ctx, &mut t);
+            }
+        }
+        if t != before && d.stack.list.get(d.stack.active).is_some_and(|l| l.uid == now) {
+            d.stack.retext(&mut d.buf, t, std::mem::take(&mut self.text_fresh));
+            Self::mark_changed(d);
+        }
+    }
+
+    /// The typing box over the text: transparent letters (the layer's own pixels show through) with the caret and
+    /// selection drawn by the editor, laid out in the layer's font, size and alignment at the canvas zoom.
+    fn text_box(&mut self, ctx: &egui::Context, t: &mut TextLayer) {
+        let z = self.zoom;
+        let at = self.to_screen(t.x as f32, t.y as f32);
+        let (w, _) = layers::text_measure(t);
+        let width = w.max(t.size as i32) as f32 * z + 2.0;
+        let font = egui::FontId::new(t.size as f32 * z, family(t.font));
+        let align = halign(t.align);
+        let mut words = t.words.clone();
+        let focus = std::mem::take(&mut self.text_focus);
+        egui::Area::new(egui::Id::unique("paint_text_edit")).order(egui::Order::Middle).fixed_pos(at).show(ctx, |ui| {
+            let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _wrap: f32| {
+                let mut job =
+                    egui::text::LayoutJob::simple(text.as_str().to_string(), font.clone(), egui::Color32::TRANSPARENT, f32::INFINITY);
+                job.halign = align;
+                ui.fonts_mut(|f| f.layout_job(job))
+            };
+            let out = egui::TextEdit::multiline(&mut words)
+                .id(egui::Id::unique("paint_text_box"))
+                .font(font.clone())
+                .frame(egui::Frame::NONE)
+                .margin(egui::Margin::ZERO)
+                .desired_width(width)
+                .desired_rows(1)
+                .lock_focus(true)
+                .layouter(&mut layouter)
+                .show(ui);
+            if focus {
+                out.response.request_focus();
+            }
+            ui.painter().rect_stroke(
+                out.response.rect.expand(3.0),
+                2.0,
+                egui::Stroke::new(1.0, crate::theme::ACCENT),
+                egui::StrokeKind::Outside,
+            );
+        });
+        if words != t.words {
+            t.words = words.replace('\r', "");
+        }
+    }
+
+    /// The Text tool's values (QA-0192), for the tool bar and the Tool properties dock: font picker, size, alignment
+    /// and line spacing. They change the current text layer, or the next one when none is current.
+    pub(super) fn text_values(&mut self, ui: &mut egui::Ui) {
+        use crate::theme::{BarSlider, GROUP_7, size};
+        let mut changed = false;
+        let (icon, _) = ui.allocate_exact_size(egui::vec2(18.0, size::CONTROL), egui::Sense::hover());
+        crate::theme::glyph(ui.painter(), "font", icon.center(), GROUP_7);
+        let name = layers::FONTS[usize::from(self.word_font).min(layers::FONTS.len() - 1)].0;
+        let shown = egui::RichText::new(name).font(egui::FontId::new(crate::theme::text::BODY, family(self.word_font)));
+        egui::ComboBox::from_id_salt("paint_text_font").width(150.0).selected_text(shown).show_ui(ui, |ui| {
+            for (i, (label, _)) in layers::FONTS.iter().enumerate() {
+                let i = i as u8;
+                let item = egui::RichText::new(*label).font(egui::FontId::new(crate::theme::text::BODY, family(i)));
+                if ui.selectable_label(self.word_font == i, item).clicked() {
+                    self.word_font = i;
+                    changed = true;
+                }
+            }
+        });
+        let size_changed = ui
+            .add_sized(
+                [150.0, size::CONTROL],
+                BarSlider::new(&mut self.word_size, 6.0..=layers::TEXT_MAX as f32, "Size")
+                    .suffix(" px")
+                    .logarithmic()
+                    .icon("text", GROUP_7),
+            )
+            .on_hover_text("Size of the letters")
+            .changed();
+        if size_changed {
+            self.word_auto = false;
+            changed = true;
+        }
+        for (a, icon) in layers::ALIGNS.iter().zip(["left", "fit", "right"]) {
+            let on = self.word_align == *a;
+            if crate::theme::icon_text_button(ui, icon, a.name(), on, "How the lines of the text sit against each other").clicked() && !on {
+                self.word_align = *a;
+                changed = true;
+            }
+        }
+        let mut gap = self.word_gap as f32;
+        let gap_changed = ui
+            .add_sized(
+                [150.0, size::CONTROL],
+                BarSlider::new(&mut gap, *layers::TEXT_GAP.start() as f32..=*layers::TEXT_GAP.end() as f32, "Lines")
+                    .suffix(" %")
+                    .icon("rows", GROUP_7),
+            )
+            .on_hover_text("Space between lines")
+            .changed();
+        if gap_changed {
+            self.word_gap = gap.round() as u32;
+            changed = true;
+        }
+        self.text_dirty |= changed;
+    }
+}

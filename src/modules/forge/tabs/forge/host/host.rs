@@ -197,7 +197,7 @@ pub fn needs_import(project: &Path) -> bool {
             if ext == "uid" {
                 let cache = dir
                     .ancestors()
-                    .find(|a| a.join("project.godot").is_file())
+                    .find(|a| a.join(crate::project::godot::GAME_FILE).is_file())
                     .and_then(|a| std::fs::metadata(a.join(".godot").join("uid_cache.bin")).and_then(|m| m.modified()).ok());
                 if let Ok(a) = std::fs::metadata(&p).and_then(|m| m.modified())
                     && cache.is_none_or(|c| a > c)
@@ -228,7 +228,7 @@ pub fn needs_import(project: &Path) -> bool {
 pub static AUDIO_PEAKS: Mutex<Vec<(String, f32, f32)>> = Mutex::new(Vec::new());
 
 pub(super) fn asked_renderer(project: &Path) -> String {
-    let text: String = std::fs::read_to_string(project.join("project.godot")).unwrap_or_default();
+    let text: String = std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
     super::pcfg::get(&text, "rendering/renderer/rendering_method")
         .map(|v| super::pcfg::unquote(&v))
         .unwrap_or_else(|| "forward_plus".into())
@@ -291,9 +291,6 @@ const STAMPS_PER_LINE: usize = 600;
 
 static STAMPS: std::sync::LazyLock<Mutex<(std::time::Instant, std::collections::HashMap<String, VecDeque<f32>>)>> =
     std::sync::LazyLock::new(|| Mutex::new((std::time::Instant::now(), std::collections::HashMap::new())));
-
-#[allow(dead_code)]
-pub const LOG_KEPT: usize = usize::MAX;
 
 pub fn stamp_restart() {
     if let Ok(mut stamps) = STAMPS.lock() {
@@ -413,6 +410,7 @@ impl Host {
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| anyhow::anyhow!("Could not start the engine: {e}"))?;
+        crate::platform::session_end::track(child.id());
         let stdin = child.stdin.take().context("no stdin")?;
         let out = child.stdout.take().context("no stdout")?;
         let err = child.stderr.take().context("no stderr")?;
@@ -767,6 +765,7 @@ impl Drop for Host {
         }
         let _ = self.child.kill();
         let _ = self.child.wait();
+        crate::platform::session_end::untrack(self.child.id());
         let _ = std::fs::remove_file(&self.shm);
         let _ = std::fs::remove_file(&self.shm2);
     }

@@ -19,8 +19,11 @@ pub fn dir() -> Option<PathBuf> {
     crate::workspace::library_dir(crate::shell::data_dir(cfg!(test)).map(|d| d.join("characters")), "characters")
 }
 
+/// What a .kchar file says it is (docs/file-formats.md 2.12).
+pub const KIND: &str = "pose/character";
+
 pub fn record(p: &Prop) -> serde_json::Value {
-    serde_json::json!({"kiln_character": 1, "figure": p.figure, "height": p.height, "build": p.build,
+    serde_json::json!({"kiln": KIND, "format": 1, "figure": p.figure, "height": p.height, "build": p.build,
         "color": p.color, "body": p.body, "look": p.look, "pose": p.pose, "morphs": p.morphs})
 }
 
@@ -112,8 +115,7 @@ pub fn keep(folder: &Path, name: &str, p: &Prop) -> anyhow::Result<PathBuf> {
     let stem = if clean.is_empty() { "character".to_string() } else { clean };
     std::fs::create_dir_all(folder)?;
     let path = folder.join(format!("{stem}.kchar"));
-    let text = serde_json::to_string_pretty(&record(p))?;
-    std::fs::write(&path, text)?;
+    crate::util::files::save_file(&path, crate::project::canonical::to_vec(&record(p)))?;
     if let Some(picture) = thumbnail(p) {
         picture.save(folder.join(format!("{stem}.png")))?;
     }

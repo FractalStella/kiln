@@ -2,7 +2,7 @@ use super::kind_glyphs;
 use super::kinds::{self, Glyph};
 use super::panels::Pk;
 use super::*;
-use eframe::egui::{Color32, FontId, RichText, Sense, Stroke, pos2, vec2};
+use eframe::egui::{Color32, FontId, RichText, Sense, Stroke, vec2};
 
 const EVERYDAY: [&str; 12] =
     ["position", "rotation", "rotation_degrees", "scale", "size", "visible", "modulate", "z_index", "flip_h", "zoom", "text", "color"];
@@ -52,13 +52,26 @@ pub(super) fn stops(sections: &[Section]) -> Vec<Stop> {
     out
 }
 
-pub(super) fn main_rows<'a>(sections: &[Section<'a>], pins: &[String]) -> (Vec<&'a PropItem>, Vec<&'a PropItem>, Vec<&'a PropItem>) {
+/// `held`: the names listed under You Changed last time, kept while the mouse is down so a row being dragged does not jump (QA-0110).
+pub(super) fn main_rows<'a>(
+    sections: &[Section<'a>],
+    pins: &[String],
+    held: Option<&[String]>,
+) -> (Vec<&'a PropItem>, Vec<&'a PropItem>, Vec<&'a PropItem>) {
     let all: Vec<&'a PropItem> = sections.iter().flat_map(|s| s.2.iter().flat_map(|g| g.1.iter().copied())).collect();
-    let changed: Vec<&PropItem> = all.iter().copied().filter(|p| p.r).collect();
-    let pinned: Vec<&PropItem> = pins.iter().filter_map(|n| all.iter().copied().find(|p| &p.n == n && !p.r)).collect();
+    let changed: Vec<&PropItem> = match held {
+        Some(names) => all.iter().copied().filter(|p| names.contains(&p.n)).collect(),
+        None => all.iter().copied().filter(|p| p.r).collect(),
+    };
+    let listed = |p: &PropItem| changed.iter().any(|c| c.n == p.n);
+    let pinned: Vec<&PropItem> = pins.iter().filter_map(|n| all.iter().copied().find(|p| &p.n == n && !listed(p))).collect();
     let everyday: Vec<&PropItem> =
-        EVERYDAY.iter().filter_map(|n| all.iter().copied().find(|p| p.n == *n && !p.r && !pins.contains(&p.n))).collect();
+        EVERYDAY.iter().filter_map(|n| all.iter().copied().find(|p| p.n == *n && !listed(p) && !pins.contains(&p.n))).collect();
     (changed, pinned, everyday)
+}
+
+pub(super) fn main_salt(salt: &str, group: &str) -> String {
+    format!("{salt} main {group}")
 }
 
 fn pins_file() -> Option<PathBuf> {
@@ -235,7 +248,7 @@ impl Engine {
         let go: Option<String> = None;
         let _ = page;
         let full = ui.available_rect_before_wrap();
-        ui.painter().hline(full.x_range(), full.top() + 0.5, Stroke::new(1.0, theme::BORDER));
+        ui.painter().hline(full.x_range(), full.top() + 0.5, Stroke::new(1.0, theme::SEPARATOR));
         let rest = full;
         ui.allocate_rect(full, Sense::hover());
         ui.scope_builder(egui::UiBuilder::new().max_rect(rest).id_salt("insp_page"), |ui| {
@@ -273,16 +286,22 @@ impl Engine {
                                     continue;
                                 }
                                 self.special_cards(ui, acts);
-                                let (changed, pinned, everyday) = main_rows(sections, pins);
+                                let held_id = egui::Id::unique(("insp_changed_held", &self.sel, &self.sub));
+                                let pressing = ui.input(|i| i.pointer.any_down()) || ui.ctx().dragged_id().is_some();
+                                let held: Option<Vec<String>> = if pressing { ui.data(|d| d.get_temp(held_id)) } else { None };
+                                let (changed, pinned, everyday) = main_rows(sections, pins, held.as_deref());
+                                let names: Vec<String> = changed.iter().map(|p| p.n.clone()).collect();
+                                ui.data_mut(|d| d.insert_temp(held_id, names));
                                 for (title, list, open) in
-                                    [("You Changed", changed, true), ("Pinned", pinned, true), ("Common", everyday, true)]
+                                    [("You changed", changed, true), ("Pinned", pinned, true), ("Common", everyday, true)]
                                 {
                                     if list.is_empty() {
                                         continue;
                                     }
                                     let id = egui::Id::unique(("main_group", title));
                                     if group_head(ui, id, title, open) {
-                                        ui.indent(id, |ui| self.rows(ui, &list, salt, want, pk, acts));
+                                        let salt = main_salt(salt, title);
+                                        ui.indent(id, |ui| self.rows(ui, &list, &salt, want, pk, acts));
                                     }
                                 }
                                 ui.add_space(8.0);
@@ -321,38 +340,14 @@ impl Engine {
 
 /// The bold header of a class: click it to fold everything under it. True while it is open.
 fn class_band(ui: &mut egui::Ui, id: egui::Id, title: &str, glyph: Glyph, colour: Color32) -> bool {
-    let open: bool = ui.data(|d| d.get_temp(id)).unwrap_or(true);
-    ui.add_space(6.0);
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
-    let painter = ui.painter();
-    painter.rect_filled(rect, 3.0, if resp.hovered() { theme::SURFACE } else { theme::SURFACE_RAISED });
-    let font = FontId::new(crate::theme::text::BODY, theme::semibold());
-    let text_w = painter.layout_no_wrap(title.to_string(), font.clone(), theme::TEXT).size().x;
-    let start = rect.center().x - (text_w + 22.0) * 0.5;
-    kind_glyphs::paint(painter, pos2(start + 8.0, rect.center().y), glyph, colour);
-    painter.text(pos2(start + 22.0, rect.center().y), egui::Align2::LEFT_CENTER, title, font, theme::TEXT);
-    let c = pos2(rect.left() + 12.0, rect.center().y);
-    let caret = if open {
-        vec![c + vec2(-4.0, -2.0), c + vec2(4.0, -2.0), c + vec2(0.0, 3.0)]
-    } else {
-        vec![c + vec2(-2.0, -4.0), c + vec2(3.0, 0.0), c + vec2(-2.0, 4.0)]
-    };
-    painter.add(egui::Shape::convex_polygon(caret, colour, Stroke::NONE));
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, title));
-    let now = if resp.clicked() { !open } else { open };
-    if resp.clicked() {
-        ui.data_mut(|d| d.insert_temp(id, now));
-    }
-    resp.on_hover_text(if now { "Click to fold this class" } else { "Click to open this class" });
-    ui.add_space(2.0);
-    now
+    crate::forge_ui::fold_band_with(ui, id, title, colour, "class", |painter, at| kind_glyphs::paint(painter, at, glyph, colour))
 }
 
 pub(super) fn group_head(ui: &mut egui::Ui, id: egui::Id, name: &str, open_by_default: bool) -> bool {
     let open: bool = ui.data(|d| d.get_temp(id)).unwrap_or(open_by_default);
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
     let painter = ui.painter();
-    painter.rect_filled(rect, 2.0, if resp.hovered() { theme::SURFACE } else { theme::SURFACE_SUNKEN });
+    painter.rect_filled(rect, 2.0, if resp.hovered() { theme::DOCK } else { theme::FIELD });
     painter.text(
         rect.left_center() + vec2(8.0, 0.0),
         egui::Align2::LEFT_CENTER,
@@ -363,7 +358,7 @@ pub(super) fn group_head(ui: &mut egui::Ui, id: egui::Id, name: &str, open_by_de
     painter.rect_filled(
         egui::Rect::from_min_size(rect.left_top(), vec2(2.0, rect.height())),
         1.0,
-        if open { theme::ACCENT_FILL } else { theme::SURFACE_RAISED },
+        if open { theme::ACCENT_FILL } else { theme::CONTROL },
     );
     painter.text(
         rect.left_center() + vec2(22.0, 0.0),

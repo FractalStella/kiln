@@ -106,11 +106,11 @@ impl Board {
                     p.rect_filled(
                         Rect::from_min_size(pos2(x, all.min.y + HEAD), vec2(day, all.height() - HEAD)),
                         0.0,
-                        theme::SURFACE_SUNKEN.gamma_multiply(0.7),
+                        theme::FIELD.gamma_multiply(0.7),
                     );
                 }
                 if (d + 3).rem_euclid(7) == 0 {
-                    p.line_segment([pos2(x, all.min.y + HEAD), pos2(x, all.max.y)], Stroke::new(1.0, theme::BORDER.gamma_multiply(0.6)));
+                    p.line_segment([pos2(x, all.min.y + HEAD), pos2(x, all.max.y)], Stroke::new(1.0, theme::SEPARATOR.gamma_multiply(0.6)));
                 }
             }
             let mut bars: HashMap<u32, Rect> = HashMap::new();
@@ -242,7 +242,7 @@ impl Board {
                 resp.on_hover_text(&tip);
                 p.rect_filled(label, 0.0, theme::BACKGROUND);
                 if picked || title.hovered() {
-                    p.rect_filled(label, 4.0, if picked { theme::SURFACE_SELECTED } else { theme::SURFACE });
+                    p.rect_filled(label, 4.0, if picked { theme::SELECTED } else { theme::DOCK });
                 }
                 theme::text_fit(
                     &p,

@@ -423,11 +423,7 @@ impl Engine {
     pub(super) fn scripts_to_check(&self) -> Vec<PathBuf> {
         let Some(root) = self.project() else { return vec![] };
         let since: std::time::SystemTime = self.xf.x.scripts_checked;
-        fn walk(d: &Path, out: &mut Vec<PathBuf>) {
-            crate::util::files::files_into(d, &crate::util::files::hidden, &|p| p.extension().is_some_and(|x| x == "gd"), out)
-        }
-        let mut files = vec![];
-        walk(&root, &mut files);
+        let mut files = crate::util::files::source_files(&root, &["gd"]);
         files.retain(|p| std::fs::metadata(p).and_then(|m| m.modified()).is_ok_and(|t| t > since));
         if self.engine_lint_ready() {
             files.retain(|p| {
@@ -457,11 +453,7 @@ impl Engine {
     pub(super) fn compile_all(&mut self) -> bool {
         let Some(root) = self.project() else { return true };
         let mut ok = true;
-        fn walk(d: &Path, out: &mut Vec<PathBuf>) {
-            crate::util::files::files_into(d, &crate::util::files::hidden, &|p| p.extension().is_some_and(|x| x == "kn"), out)
-        }
-        let mut files = vec![];
-        walk(&root, &mut files);
+        let files = crate::util::files::source_files(&root, &["kn"]);
         for p in files {
             let text = self
                 .open_files
@@ -486,11 +478,7 @@ impl Engine {
         let Some(root) = self.project() else { return };
         let mut classes: Vec<String> = vec![];
         let mut parents = HashMap::new();
-        fn walk(d: &Path, out: &mut Vec<PathBuf>) {
-            crate::util::files::files_into(d, &crate::util::files::hidden, &|p| p.extension().is_some_and(|x| x == "gd"), out)
-        }
-        let mut files = vec![];
-        walk(&root, &mut files);
+        let files = crate::util::files::source_files(&root, &["gd"]);
         let mut pascal: Vec<String> = vec![];
         self.db.tool_classes.clear();
         self.db.script_members.clear();
@@ -525,7 +513,7 @@ impl Engine {
         }
         ember::names::set_pascal_members(pascal);
         let mut autoloads = HashSet::new();
-        if let Ok(t) = std::fs::read_to_string(root.join("project.godot")) {
+        if let Ok(t) = std::fs::read_to_string(root.join(crate::project::godot::GAME_FILE)) {
             let mut inside = false;
             for l in t.lines() {
                 if l.starts_with('[') {
@@ -588,14 +576,7 @@ impl Engine {
             (f.path.clone(), line, f.text.clone())
         } else {
             let root = self.project()?;
-            let mut files = vec![];
-            crate::util::files::files_into(
-                &root,
-                &crate::util::files::hidden,
-                &|p| p.extension().is_some_and(|x| x == "gd" || x == "kn"),
-                &mut files,
-            );
-            files.into_iter().find_map(|p| {
+            crate::util::files::source_files(&root, &["gd", "kn"]).into_iter().find_map(|p| {
                 let text = std::fs::read_to_string(&p).ok()?;
                 first_line(&text).map(|line| (p, line, text))
             })?
@@ -828,19 +809,10 @@ impl Engine {
                 if f.kind == FKind::Gd || f.kind == FKind::Kn {
                     let _ = paused;
                 }
-                ui.label(
-                    egui::RichText::new(format!(
-                        "Ln {}, Col {}   {} error{}  {} warning{}",
-                        cl + 1,
-                        cc + 1,
-                        errs,
-                        if errs == 1 { "" } else { "s" },
-                        warns,
-                        if warns == 1 { "" } else { "s" }
-                    ))
-                    .color(if errs > 0 { crate::theme::DANGER } else { theme::TEXT_MUTED })
-                    .size(crate::theme::text::BODY),
-                );
+                let plural = |n: usize, one: &str| format!("{n} {one}{}", if n == 1 { "" } else { "s" });
+                theme::status_item(ui, "close", if errs > 0 { theme::DANGER } else { theme::TEXT_MUTED }, &plural(errs, "error"));
+                theme::status_item(ui, "warning", if warns > 0 { theme::WARNING } else { theme::TEXT_MUTED }, &plural(warns, "warning"));
+                theme::status_item(ui, "text", theme::TEXT_MUTED, &format!("Ln {}, Col {}", cl + 1, cc + 1));
             });
         });
         if do_save {
@@ -1376,11 +1348,7 @@ impl Engine {
 
     pub(super) fn project_refs(&self, w: &str, skip: &Path, style: Style) -> Vec<(PathBuf, u32, u32, String)> {
         let Some(root) = self.project() else { return vec![] };
-        let mut files = vec![];
-        fn walk(d: &Path, out: &mut Vec<PathBuf>) {
-            crate::util::files::files_into(d, &crate::util::files::hidden, &|p| p.extension().is_some_and(|x| x == "gd" || x == "kn"), out)
-        }
-        walk(&root, &mut files);
+        let files = crate::util::files::source_files(&root, &["gd", "kn"]);
         let mut rows = vec![];
         for p in files {
             if p == skip {
@@ -1619,16 +1587,13 @@ impl Engine {
             self.project_lint_pending = 0;
             return false;
         };
-        fn walk(d: &Path, out: &mut Vec<PathBuf>) {
-            crate::util::files::files_into(
-                d,
-                &|n| n.starts_with('.') || n == "addons",
-                &|p| p.extension().is_some_and(|x| x == "gd" || x == "kn"),
-                out,
-            )
-        }
         let mut files: Vec<PathBuf> = vec![];
-        walk(&root, &mut files);
+        crate::util::files::files_into(
+            &root,
+            &|n| crate::util::files::not_source(n) || n == "addons",
+            &|p| crate::util::files::has_ext(p, &["gd", "kn"]),
+            &mut files,
+        );
         files.retain(|p| {
             !(p.extension().is_some_and(|x| x == "gd")
                 && p.with_extension("kn").is_file()
@@ -1659,7 +1624,7 @@ impl Engine {
         let world: u64 = hash_of(&format!(
             "{:?} {}",
             self.xf.x.lint.settings_stamp,
-            std::fs::read_to_string(root.join("project.godot")).unwrap_or_default()
+            std::fs::read_to_string(root.join(crate::project::godot::GAME_FILE)).unwrap_or_default()
         ));
         let scripts: Vec<super::lint_scope::Script> = files
             .iter()

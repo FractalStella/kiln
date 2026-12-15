@@ -432,7 +432,7 @@ impl Music {
         let b2x = |b: f32, s: &ArrUi| lanes.left() + (b - s.sx) * s.ppb;
         let x2b = |x: f32, s: &ArrUi| s.sx + (x - lanes.left()) / s.ppb;
         let p = ui.painter_at(rect);
-        p.rect_filled(ruler, 0.0, SURFACE_SUNKEN);
+        p.rect_filled(ruler, 0.0, FIELD);
         let bars_vis = ((lanes.width() / self.arr.ppb) / bpb).ceil() as i32 + 1;
         let step = if self.arr.ppb * bpb < 30.0 { 4 } else { 1 };
         if loop_.on {
@@ -491,7 +491,7 @@ impl Music {
             if ti == self.arr.track {
                 p.rect_filled(lane, 0.0, crate::theme::a(crate::theme::TEXT, 6));
             }
-            p.line_segment([lane.left_bottom(), lane.right_bottom()], egui::Stroke::new(1.0, crate::theme::BORDER));
+            p.line_segment([lane.left_bottom(), lane.right_bottom()], egui::Stroke::new(1.0, crate::theme::SEPARATOR));
             if let Some((rt, a, bb)) = self.arr.region {
                 if rt == ti {
                     p.rect_filled(
@@ -601,7 +601,7 @@ impl Music {
             child.spacing_mut().item_spacing = vec2(4.0, 3.0);
             child.spacing_mut().interact_size.y = 24.0;
             child.set_clip_rect(Rect::from_min_max(pos2(rect.left(), lanes.top()), pos2(lanes.left(), lanes.bottom())));
-            child.painter().rect_filled(hr, 3.0, if ti == self.arr.track { crate::theme::SURFACE_SELECTED } else { crate::theme::SURFACE });
+            child.painter().rect_filled(hr, 3.0, if ti == self.arr.track { crate::theme::SELECTED } else { crate::theme::DOCK });
             child.painter().rect_filled(Rect::from_min_size(hr.min, vec2(4.0, hr.height())), 0.0, roll::TRACK_COLORS[ti % 8]);
             child.painter().line_segment(
                 [hr.left_top() + vec2(6.0, 0.5), hr.right_top() + vec2(-3.0, 0.5)],
@@ -640,7 +640,7 @@ impl Music {
                             } else {
                                 DANGER
                             }))
-                            .fill(if rec_on { DANGER } else { SURFACE_SUNKEN })
+                            .fill(if rec_on { DANGER } else { FIELD })
                             .small(),
                         )
                         .on_hover_text(
@@ -1006,7 +1006,7 @@ impl Music {
         };
         let mut commit = false;
         fn strip(ui: &mut egui::Ui, i: usize, name: &str, kind: &str, mix: &mut Mix, commit: &mut bool) {
-            egui::Frame::new().fill(crate::theme::SURFACE).corner_radius(6.0).inner_margin(8.0).show(ui, |ui| {
+            egui::Frame::new().fill(crate::theme::DOCK).corner_radius(6.0).inner_margin(8.0).show(ui, |ui| {
                 ui.set_width(196.0);
                 ui.set_max_width(196.0);
                 ui.vertical(|ui| {
@@ -1040,7 +1040,7 @@ impl Music {
                         strip(ui, i, &t.name.clone(), if t.audio { "audio track" } else { "instrument track" }, &mut t.mix, &mut commit);
                     }
                 }
-                egui::Frame::new().fill(crate::theme::SURFACE_SELECTED).corner_radius(6.0).inner_margin(8.0).show(ui, |ui| {
+                egui::Frame::new().fill(crate::theme::SELECTED).corner_radius(6.0).inner_margin(8.0).show(ui, |ui| {
                     ui.set_width(210.0);
                     ui.set_max_width(210.0);
                     ui.vertical(|ui| {

@@ -66,3 +66,132 @@ fn transparent_text_cuts_its_words_out() {
     assert!(cleared > 20, "the letters are see-through: {cleared}");
     assert_eq!(buf.get(63, 63), [200, 10, 10, 255], "away from the words nothing changes");
 }
+
+fn square(x: i32, y: i32, n: i32) -> Shape {
+    Shape::from_rect(Rect::new(x, y, n, n)).unwrap()
+}
+
+#[test]
+fn selections_add_subtract_and_overlap() {
+    let (a, b) = (square(0, 0, 10), square(5, 5, 10));
+    let added = Shape::combine(&a, &b, SelMode::Add).unwrap();
+    assert!(added.holds(1, 1) && added.holds(12, 12) && !added.holds(12, 1));
+    let cut = Shape::combine(&a, &b, SelMode::Subtract).unwrap();
+    assert!(cut.holds(1, 1) && !cut.holds(6, 6));
+    let both = Shape::combine(&a, &b, SelMode::Intersect).unwrap();
+    assert_eq!((both.area.x, both.area.w), (5, 5));
+    assert!(Shape::combine(&a, &a, SelMode::Subtract).is_none());
+}
+
+#[test]
+fn feathering_softens_the_edge() {
+    let soft = square(10, 10, 20).feathered(6, 64, 64).unwrap();
+    let (inside, edge, outside) = (soft.cover(20, 20), soft.cover(10, 20), soft.cover(8, 20));
+    assert!(inside > 240 && edge > 20 && edge < inside && outside < edge, "{inside} {edge} {outside}");
+}
+
+#[test]
+fn grow_shrink_and_invert() {
+    let s = square(10, 10, 10);
+    assert_eq!(s.resized(2, 64, 64).unwrap().area, Rect::new(8, 8, 14, 14));
+    assert_eq!(s.resized(-2, 64, 64).unwrap().area, Rect::new(12, 12, 6, 6));
+    assert!(s.resized(-6, 64, 64).is_none());
+    let inv = s.inverted(64, 64).unwrap();
+    assert!(inv.holds(0, 0) && !inv.holds(15, 15));
+}
+
+#[test]
+fn select_pixels_takes_a_layers_painted_part_as_soft_as_its_alpha() {
+    let mut px = vec![0u8; 4 * 4 * 4];
+    px[(5 * 4) + 3] = 255;
+    px[(6 * 4) + 3] = 128;
+    let s = Shape::from_alpha(&px, 4, 4).expect("painted pixels");
+    assert_eq!((s.cover(1, 1), s.cover(2, 1), s.cover(0, 0)), (255, 128, 0));
+    assert!(Shape::from_alpha(&[0; 16], 2, 2).is_none());
+}
+
+#[test]
+fn colour_range_takes_the_near_colours_of_the_drawn_pixels() {
+    let px = [255, 0, 0, 255, 250, 5, 5, 255, 0, 0, 255, 255, 255, 0, 0, 0];
+    let shape = Shape::from_colour(&px, 4, 1, [255, 0, 0, 255], 10).unwrap();
+    assert!(shape.holds(0, 0) && shape.holds(1, 0));
+    assert!(!shape.holds(2, 0) && !shape.holds(3, 0));
+}
+
+#[test]
+fn a_border_is_the_grown_selection_without_the_shrunk_one() {
+    let base = Shape::from_rect(Rect::new(2, 2, 6, 6)).unwrap();
+    let outer = base.resized(1, 20, 20).unwrap();
+    let inner = base.resized(-1, 20, 20).unwrap();
+    let band = Shape::combine(&outer, &inner, SelMode::Subtract).unwrap();
+    assert!(band.holds(1, 1) && band.holds(8, 8));
+    assert!(!band.holds(4, 4) && !band.holds(0, 0));
+}
+
+#[test]
+fn an_ellipse_selects_its_inscribed_oval_only() {
+    let shape = Shape::from_ellipse(Rect::new(0, 0, 10, 10)).unwrap();
+    assert!(shape.holds(5, 5) && shape.holds(1, 5));
+    assert!(!shape.holds(0, 0) && !shape.holds(9, 9));
+    assert!(Shape::from_ellipse(Rect::new(0, 0, 0, 4)).is_none());
+}
+
+#[test]
+fn a_lasso_fill_paints_the_loop_and_stays_inside_the_old_selection() {
+    let tri = Shape::from_outline(&[(0.0, 0.0), (8.0, 0.0), (0.0, 8.0)], 8, 8).unwrap();
+    let px = Shape::fill_pixels(Some(&tri), tri.area, [10, 20, 30, 255]);
+    let at = |x: i32, y: i32| ((y * tri.area.w + x) * 4) as usize;
+    assert_eq!(&px[at(1, 1)..at(1, 1) + 4], &[10, 20, 30, 255]);
+    assert_eq!(px[at(6, 6) + 3], 0);
+    assert_eq!(tri.kept_inside(None).unwrap().area, tri.area);
+    let held = Shape::from_rect(Rect::new(0, 0, 3, 3)).unwrap();
+    let kept = tri.kept_inside(Some(&held)).unwrap();
+    assert!(kept.holds(1, 1) && !kept.holds(5, 1));
+    let apart = Shape::from_rect(Rect::new(6, 6, 2, 2)).unwrap();
+    assert!(tri.kept_inside(Some(&apart)).is_none());
+}
+
+#[test]
+fn a_picture_warped_onto_its_own_rectangle_is_unchanged() {
+    let mut image = Img::new(4, 4);
+    for (i, px) in image.d.chunks_mut(4).enumerate() {
+        px.copy_from_slice(&[i as u8 * 10, 5, 6, 255]);
+    }
+    let quad = [(10.0, 10.0), (14.0, 10.0), (14.0, 14.0), (10.0, 14.0)];
+    let (out, x0, y0) = warp(&image, quad, false, (32, 32));
+    assert_eq!((x0, y0, out.w, out.h), (10, 10, 4, 4));
+    assert_eq!(out.d, image.d);
+}
+
+#[test]
+fn a_skewed_quad_keeps_the_corners_where_they_were_put() {
+    let image = Img { w: 2, h: 2, d: vec![255; 16] };
+    let quad = [(6.0, 0.0), (10.0, 0.0), (4.0, 4.0), (0.0, 4.0)];
+    let (out, x0, y0) = warp(&image, quad, false, (32, 32));
+    assert_eq!((x0, y0, out.w, out.h), (0, 0, 10, 4));
+    assert_eq!(out.d[3], 0);
+    assert_eq!(out.d[((0 * 10 + 8) * 4 + 3) as usize], 255);
+    assert_eq!(out.d[((3 * 10 + 1) * 4 + 3) as usize], 255);
+    assert_eq!(out.d[((3 * 10 + 8) * 4 + 3) as usize], 0);
+}
+
+#[test]
+fn a_perspective_quad_maps_its_corners_back_to_the_picture_corners() {
+    let quad = [(2.0, 0.0), (8.0, 0.0), (10.0, 6.0), (0.0, 6.0)];
+    let near = |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).abs() < 0.01 && (a.1 - b.1).abs() < 0.01;
+    assert!(near(quad_source(quad, (4, 2), 2.0, 0.0).unwrap(), (0.0, 0.0)));
+    assert!(near(quad_source(quad, (4, 2), 10.0, 6.0).unwrap(), (4.0, 2.0)));
+    assert!(near(quad_source(quad, (4, 2), 0.0, 6.0).unwrap(), (0.0, 2.0)));
+    let far = quad_source(quad, (4, 2), 5.0, 3.0).unwrap();
+    assert!(far.0 > 0.0 && far.0 < 4.0 && far.1 > 0.0 && far.1 < 2.0);
+}
+
+#[test]
+fn a_flat_quad_or_one_off_the_canvas_makes_nothing() {
+    let image = Img { w: 2, h: 2, d: vec![255; 16] };
+    let flat = [(0.0, 0.0), (4.0, 0.0), (8.0, 0.0), (12.0, 0.0)];
+    assert!(quad_source(flat, (2, 2), 1.0, 1.0).is_none());
+    assert_eq!(warp(&image, flat, true, (32, 32)).0.w, 1);
+    let away = [(40.0, 0.0), (44.0, 0.0), (44.0, 4.0), (40.0, 4.0)];
+    assert_eq!(warp(&image, away, true, (32, 32)).0.w, 1);
+}

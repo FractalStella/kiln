@@ -150,7 +150,7 @@ impl Dialog {
 }
 
 pub fn res_prefix(dir: &Path) -> String {
-    let own = dir.ancestors().find(|a| a.join("project.godot").is_file()).map(Path::to_path_buf);
+    let own = crate::project::godot::game_of(dir);
     let game: Option<PathBuf> = own.or_else(|| GAME.lock().ok().and_then(|g| g.clone()));
     match game.and_then(|g| dir.strip_prefix(&g).ok().map(|r| r.to_string_lossy().replace('\\', "/"))) {
         Some(rel) if rel.is_empty() => "res://".to_string(),

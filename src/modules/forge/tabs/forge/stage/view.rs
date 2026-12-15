@@ -25,10 +25,7 @@ pub(super) enum Drag {
     GmBox,
 }
 
-pub(super) fn godot_key_pub(k: egui::Key) -> Option<i64> {
-    godot_key(k)
-}
-fn godot_key(k: egui::Key) -> Option<i64> {
+pub(super) fn godot_key(k: egui::Key) -> Option<i64> {
     use egui::Key::*;
     let s = |n: i64| 4194304 + n;
     Some(match k {
@@ -424,6 +421,7 @@ impl Engine {
                     (f.w, f.h)
                 };
                 self.fps.1 += 1;
+                self.xf.x.cam2_frame = self.xf.x.cam2_applied;
                 if let Some(sent) = self.xf.x.cam_sent.take() {
                     self.xf.x.latency_ms = sent.elapsed().as_secs_f32() * 1000.0;
                 }
@@ -467,7 +465,7 @@ impl Engine {
         }));
         let (resp, painter) = ui.allocate_painter(avail.size(), egui::Sense::click_and_drag());
         crate::wallpaper::exclude(resp.rect);
-        painter.rect_filled(resp.rect, 8.0, crate::theme::SURFACE_SUNKEN);
+        painter.rect_filled(resp.rect, 8.0, crate::theme::FIELD);
         let Some(texture_id) = self.tex.as_ref().map(|texture| texture.id()) else {
             crate::loader::paint(ui, resp.rect, "Drawing your scene…", "Waiting for the first picture");
             return;
@@ -489,9 +487,19 @@ impl Engine {
         let k = sc / ppp;
         self.xf.x.view_rects = (resp.rect, img);
         let quad: bool = self.xf.nav.quad && scene3;
-        painter.image(
+        // The engine's picture arrives a few frames after the camera moved, so while panning or zooming in 2D it
+        // trailed the mouse like a damped spring (QA-0132). It is moved by the camera change it has not drawn yet.
+        let shown: Rect = match self.xf.x.cam2_frame {
+            Some(drawn) if !scene3 && !split && !resizing && !self.playing && drawn != self.cam2 && drawn[0] > 0.0 => {
+                let s = self.cam2[0] / drawn[0];
+                let shift = vec2(self.cam2[1] - drawn[1] * s, self.cam2[2] - drawn[2] * s) * k;
+                Rect::from_min_size(img.min + shift, img.size() * s)
+            }
+            _ => img,
+        };
+        painter.with_clip_rect(img.intersect(painter.clip_rect())).image(
             texture_id,
-            img,
+            shown,
             Rect::from_min_max(
                 pos2(0.0, 0.0),
                 pos2(
@@ -513,7 +521,7 @@ impl Engine {
                 if self.xf.nav.two_view != self.xf.nav.quad_view { self.xf.nav.two_view.min(3) } else { (self.xf.nav.quad_view + 1) % 4 };
             let pane: Rect = img.translate(vec2(resp.rect.width() * 0.5, 0.0));
             painter.image(texture_id, pane, Rect::from_min_max(pos2(0.5, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
-            painter.line_segment([resp.rect.center_top(), resp.rect.center_bottom()], egui::Stroke::new(2.0, theme::SURFACE_RAISED));
+            painter.line_segment([resp.rect.center_top(), resp.rect.center_bottom()], egui::Stroke::new(2.0, theme::CONTROL));
             let title: Rect = Rect::from_min_size(pane.left_bottom() + vec2(8.0, -30.0), vec2(150.0, 22.0));
             let hit = ui
                 .interact(title, resp.id.with("two_title"), egui::Sense::click())
@@ -557,7 +565,7 @@ impl Engine {
                 painter.rect_stroke(
                     pane,
                     2.0,
-                    egui::Stroke::new(if hit.hovered() { 2.0 } else { 1.0 }, if hit.hovered() { theme::ACCENT } else { theme::BORDER }),
+                    egui::Stroke::new(if hit.hovered() { 2.0 } else { 1.0 }, if hit.hovered() { theme::ACCENT } else { theme::SEPARATOR }),
                     egui::StrokeKind::Inside,
                 );
                 painter.text(
@@ -1483,13 +1491,13 @@ fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, close_hint: &str) -> 
     let close_rect: Rect = Rect::from_center_size(pos2(rect.right() - pad - 4.0, rect.center().y), vec2(20.0, 20.0));
     let close_response = ui.interact(close_rect, response.id.with("close"), egui::Sense::click()).on_hover_text(close_hint);
     if selected {
-        ui.painter().rect_filled(rect, 2.0, theme::SURFACE_RAISED);
+        ui.painter().rect_filled(rect, 2.0, theme::CONTROL);
         ui.painter().line_segment(
             [rect.left_bottom() - vec2(0.0, 1.0), rect.right_bottom() - vec2(0.0, 1.0)],
             egui::Stroke::new(2.0, theme::ACCENT),
         );
     } else if response.hovered() {
-        ui.painter().rect_filled(rect, 2.0, theme::SURFACE);
+        ui.painter().rect_filled(rect, 2.0, theme::DOCK);
     }
     if let Some((glyph_id, tint)) = kind {
         theme::glyph(

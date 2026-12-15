@@ -15,6 +15,7 @@ How Kiln's Rust code is written. Rules about the workflow are in CLAUDE.md; rule
 - No warnings: CI refuses them. Never silence warnings for the whole crate (no crate-wide `allow(dead_code)`); if one item must stay unused, allow it on that item with a comment saying why.
 - File pickers use `ui::files::Dialog`, not `rfd`.
 - Writing over a file the user owns goes through `util::files::save_file` (or `save_with` to write as a stream), never `std::fs::write`: a crash must never leave a half-written file.
+- Scanning a game's files goes through `util::files` (`source_files`, or `files_into` with `not_source`), never a hand-written `read_dir` recursion: `not_source` is the one list of folders a scan skips (hidden, builds, node_modules, target, __pycache__). A scan that skips more adds to it.
 - New art or fonts: their licence text goes in `assets/licenses/` and a line in `assets/licenses/credits.txt`.
 
 ## egui

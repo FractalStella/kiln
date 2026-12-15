@@ -73,7 +73,7 @@ impl Engine {
         let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(width, 88.0), egui::Sense::click());
         response.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, selected, template.title));
         let painter: egui::Painter = ui.painter().clone();
-        painter.rect_filled(rect, 10.0, if response.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE });
+        painter.rect_filled(rect, 10.0, if response.hovered() { theme::CONTROL } else { theme::DOCK });
         painter.rect_stroke(
             rect,
             10.0,
@@ -84,7 +84,7 @@ impl Engine {
                 } else if response.hovered() {
                     theme::ACCENT_FILL
                 } else {
-                    theme::SURFACE_RAISED
+                    theme::CONTROL
                 },
             ),
             StrokeKind::Inside,
@@ -109,7 +109,7 @@ impl Engine {
 }
 
 pub(super) fn project_kind(path: &Path) -> &'static str {
-    let Ok(config) = std::fs::read_to_string(path.join("project.godot")) else { return "" };
+    let Ok(config) = std::fs::read_to_string(path.join(crate::project::godot::GAME_FILE)) else { return "" };
     let Some(main) = config.lines().find_map(|line| line.trim().strip_prefix("run/main_scene=")) else { return "" };
     let relative: String = main.trim().trim_matches('"').trim_start_matches("res://").to_string();
     let Ok(scene) = std::fs::read_to_string(path.join(relative)) else { return "" };

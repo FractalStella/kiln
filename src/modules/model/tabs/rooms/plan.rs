@@ -699,8 +699,7 @@ pub(super) fn proto(texture: u8, a: f32, b: f32) -> f32 {
 
 impl Rooms {
     pub(super) fn plan_mode(&mut self, ui: &mut egui::Ui) {
-        let w = ui.available_width();
-        egui::Panel::left("plan_tools").default_size((w * 0.17).clamp(200.0, 260.0)).size_range(180.0..=340.0).frame(theme::card()).show(
+        crate::ui::dock::side_panel("plan_tools", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_NARROW).frame(theme::card()).show(
             ui,
             |ui| {
                 theme::fixed_panel(ui, |ui| {
@@ -708,7 +707,7 @@ impl Rooms {
                 })
             },
         );
-        egui::Panel::right("plan_props").default_size((w * 0.23).clamp(260.0, 340.0)).size_range(240.0..=440.0).frame(theme::card()).show(
+        crate::ui::dock::side_panel("plan_props", crate::ui::dock::Edge::Right, crate::theme::size::DOCK_MEDIUM).frame(theme::card()).show(
             ui,
             |ui| {
                 theme::fixed_panel(ui, |ui| {
@@ -1141,7 +1140,7 @@ impl Rooms {
         while s(Vec2::new(x, 0.0)).x < rect.right() {
             p.line_segment(
                 [pos2(s(Vec2::new(x, 0.0)).x, rect.top()), pos2(s(Vec2::new(x, 0.0)).x, rect.bottom())],
-                Stroke::new(1.0, theme::BORDER.gamma_multiply(if x.rem_euclid(5.0) < 0.5 { 0.9 } else { 0.4 })),
+                Stroke::new(1.0, theme::SEPARATOR.gamma_multiply(if x.rem_euclid(5.0) < 0.5 { 0.9 } else { 0.4 })),
             );
             x += every;
         }
@@ -1149,7 +1148,7 @@ impl Rooms {
         while s(Vec2::new(0.0, y)).y < rect.bottom() {
             p.line_segment(
                 [pos2(rect.left(), s(Vec2::new(0.0, y)).y), pos2(rect.right(), s(Vec2::new(0.0, y)).y)],
-                Stroke::new(1.0, theme::BORDER.gamma_multiply(if y.rem_euclid(5.0) < 0.5 { 0.9 } else { 0.4 })),
+                Stroke::new(1.0, theme::SEPARATOR.gamma_multiply(if y.rem_euclid(5.0) < 0.5 { 0.9 } else { 0.4 })),
             );
             y += every;
         }

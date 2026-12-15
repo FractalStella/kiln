@@ -192,7 +192,7 @@ impl Engine {
             return;
         }
         self.xf.x.lint.settings_checked = Some(Instant::now());
-        let file: PathBuf = project.join("project.godot");
+        let file: PathBuf = project.join(crate::project::godot::GAME_FILE);
         let modified: Option<SystemTime> = std::fs::metadata(&file).and_then(|metadata| metadata.modified()).ok();
         if self.xf.x.lint.settings_sent && self.xf.x.lint.settings_stamp == modified {
             return;
@@ -227,9 +227,9 @@ impl Engine {
 #[path = "../../../../../../tests/unit/modules/forge/tabs/forge/host/engine_lint/tests.rs"]
 mod tests;
 
-/// Input actions the project defines in project.godot ([input] section).
+/// Input actions the project defines in game.kgame ([input] section).
 pub(super) fn project_actions(project: &Path) -> Option<Vec<String>> {
-    let text = std::fs::read_to_string(project.join("project.godot")).ok()?;
+    let text = std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).ok()?;
     Some(
         super::pcfg::parse(&text)
             .items
@@ -391,8 +391,7 @@ fn group_candidates(text: &str) -> Vec<(u32, u32, String)> {
 }
 
 fn group_used_in_scripts(project: &Path, name: &str) -> bool {
-    let mut files = vec![];
-    super::hub::walk_files_pub(project, project, &mut files, &["gd", "kn", "cs"]);
+    let files = crate::util::files::source_files(project, &["gd", "kn", "cs"]);
     let wanted = format!("\"{name}\"");
     files.iter().any(|f| {
         std::fs::read_to_string(f).is_ok_and(|t| {
@@ -492,8 +491,7 @@ pub(crate) fn unknown_animation_diags(project: &Path, text: &str) -> Vec<Diag> {
             continue;
         }
         let texts = script_cache.get_or_insert_with(|| {
-            let mut files = vec![];
-            super::hub::walk_files_pub(project, project, &mut files, &["gd", "kn", "cs"]);
+            let files = crate::util::files::source_files(project, &["gd", "kn", "cs"]);
             files
                 .iter()
                 .filter_map(|f| std::fs::read_to_string(f).ok())

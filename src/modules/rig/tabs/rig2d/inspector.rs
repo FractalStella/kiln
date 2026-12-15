@@ -2,7 +2,6 @@ use super::*;
 use egui::{RichText, Stroke};
 
 const KEY_CAP_PAD: f32 = crate::theme::SPACE_L;
-const KEY_COLUMN_SHARE: f32 = 0.45;
 const SHORTCUT_GAP: f32 = crate::theme::SPACE_XS;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -52,13 +51,10 @@ impl SelKind {
 }
 
 pub fn card(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
-    egui::Frame::new().fill(theme::SURFACE_SUNKEN).stroke(Stroke::new(1.0, theme::BORDER)).inner_margin(egui::Margin::same(8)).show(
-        ui,
-        |ui| {
-            ui.set_width(ui.available_width());
-            add(ui);
-        },
-    );
+    egui::Frame::new().fill(theme::FIELD).stroke(Stroke::new(1.0, theme::SEPARATOR)).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        add(ui);
+    });
     ui.add_space(4.0);
 }
 pub fn chip(ui: &mut egui::Ui, text: &str) {
@@ -197,10 +193,11 @@ impl Rig2d {
                 .iter()
                 .map(|(k, _)| ui.painter().layout_no_wrap(k.to_string(), font.clone(), theme::TEXT).size().x)
                 .fold(0.0, f32::max);
-            let keys = (widest + KEY_CAP_PAD).min(ui.available_width() * KEY_COLUMN_SHARE);
+            let keys = widest + KEY_CAP_PAD;
             for (k, t) in shortcut_rows {
                 ui.horizontal_top(|ui| {
                     ui.allocate_ui_with_layout(vec2(keys, 0.0), egui::Layout::left_to_right(egui::Align::Min), |ui| {
+                        ui.set_min_width(keys);
                         crate::forge_ui::value(ui, k, true)
                     });
                     ui.add(egui::Label::new(RichText::new(t).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY)).wrap());

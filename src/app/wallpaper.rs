@@ -24,7 +24,7 @@ pub const SLOTS: [(&str, &str); 10] = [
     ("engine_story", "Engine story pages (Content package)"),
     ("loading", "Boot screen while a game loads"),
 ];
-pub const BUILTIN: [(&str, &str, &[u8]); 11] = [
+pub const BUILTIN: [(&str, &str, &[u8]); 12] = [
     ("forge_smith", "Ember by Fractal", include_bytes!("../../assets/backgrounds/forge_smith.jpg")),
     ("ember_pauline", "Ember by MissPauline", include_bytes!("../../assets/backgrounds/ember_pauline.jpg")),
     ("ember_sweaterweather", "Ember by SweaterWeather", include_bytes!("../../assets/backgrounds/ember_sweaterweather.jpg")),
@@ -34,12 +34,13 @@ pub const BUILTIN: [(&str, &str, &[u8]); 11] = [
     ("ember_nehneh_chibi", "Ember by NehNeh", include_bytes!("../../assets/backgrounds/ember_nehneh_chibi.jpg")),
     ("ember_nehneh_goggles", "Ember by NehNeh", include_bytes!("../../assets/backgrounds/ember_nehneh_goggles.jpg")),
     ("ember_nehneh_nsfw", "Ember by NehNeh", include_bytes!("../../assets/backgrounds/ember_nehneh_nsfw.jpg")),
+    ("ember_sweaterweather_nsfw", "Ember by SweaterWeather", include_bytes!("../../assets/backgrounds/ember_sweaterweather_nsfw.jpg")),
     ("ember_glow", "Ember glow", &[]),
     ("deep_slate", "Deep slate", &[]),
 ];
 
 // Backgrounds only shown when "Show adult backgrounds" is on. To add one, put it in BUILTIN and list its id here.
-pub const ADULT: [&str; 1] = ["ember_nehneh_nsfw"];
+pub const ADULT: [&str; 2] = ["ember_nehneh_nsfw", "ember_sweaterweather_nsfw"];
 pub fn is_adult(id: &str) -> bool {
     ADULT.contains(&id)
 }
@@ -277,8 +278,27 @@ pub struct Config {
     pub builtin_by: std::collections::BTreeMap<String, String>,
     #[serde(default)]
     pub show_adult: bool,
+    /// Set once Paint has been taken out of the "art" group's off switch (QA-0079, QA-0127), so a later choice stays.
+    #[serde(default)]
+    pub paint_shown: bool,
 }
 impl Config {
+    // Paint shows the background by default (QA-0127). The other art modules stay off, one by one, as before.
+    pub fn show_paint_once(&mut self) {
+        if self.paint_shown {
+            return;
+        }
+        self.paint_shown = true;
+        if !self.builtin_off.iter().any(|g| g == "art") {
+            return;
+        }
+        self.builtin_off.retain(|g| g != "art" && g != "paint");
+        for m in crate::suite::MODULES.iter().filter(|m| m.group == "art" && m.id != "paint") {
+            if !self.builtin_off.iter().any(|g| g == m.id) {
+                self.builtin_off.push(m.id.to_string());
+            }
+        }
+    }
     // With adult backgrounds off, a pick made earlier falls back to the default background and the pool forgets them.
     pub fn drop_adult(&mut self) {
         if self.show_adult {
@@ -326,6 +346,7 @@ impl Default for Config {
             builtin_views: false,
             builtin_by: Default::default(),
             show_adult: false,
+            paint_shown: false,
             builtin_random: false,
             builtin_pool: vec![],
             pattern: first_pattern(),
@@ -352,6 +373,7 @@ pub fn config() -> Config {
             .unwrap_or_default();
         let mut loaded: Config = loaded;
         loaded.drop_adult();
+        loaded.show_paint_once();
         *guard = Some(loaded);
     }
     guard.clone().unwrap_or_default()
@@ -458,8 +480,8 @@ pub fn draw_on(painter: &egui::Painter, ctx: &egui::Context, rect: Rect, key: &s
 
 pub fn apply_look(ctx: &egui::Context) {
     let c = config();
-    if (ctx.zoom_factor() - c.zoom).abs() > 0.001 {
-        ctx.set_zoom_factor(c.zoom.clamp(0.7, 1.8));
+    if (ctx.zoom_factor() - crate::theme::clamp_scale(c.zoom)).abs() > 0.001 {
+        ctx.set_zoom_factor(crate::theme::clamp_scale(c.zoom));
     }
     crate::theme::set_heat(c.heat);
     crate::theme::set_ligatures(ctx, c.ligatures);
@@ -492,10 +514,62 @@ pub fn take_dims() -> Vec<Rect> {
     DIMS.lock().map(|mut d| std::mem::take(&mut *d)).unwrap_or_default()
 }
 
-// Every drawing canvas must call this or the module pattern is painted over it. At most 16 holes per frame.
+/// The kinds of area where colour or pixels must be exact, so the picture and the pattern never show there
+/// (docs/design.md, Background picture and pattern). Settings lists them as "Where the picture never shows".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Solid {
+    Colour,
+    Swatches,
+    Canvas,
+    Viewport,
+    Preview,
+    Thumbnail,
+    TextField,
+    Code,
+}
+
+pub const SOLIDS: [(Solid, &str); 8] = [
+    (Solid::Colour, "Colour wheel and colour sliders"),
+    (Solid::Swatches, "Swatches and palettes"),
+    (Solid::Canvas, "Canvases"),
+    (Solid::Viewport, "3D views and the running game"),
+    (Solid::Preview, "Previews"),
+    (Solid::Thumbnail, "Thumbnails and layer pictures"),
+    (Solid::TextField, "Text fields"),
+    (Solid::Code, "Code"),
+];
+
+impl Solid {
+    /// The opaque surface laid under the area, so nothing behind the see-through chrome shows through its seams.
+    pub fn backing(self) -> Color32 {
+        match self {
+            Solid::TextField | Solid::Code => crate::theme::FIELD,
+            Solid::Canvas | Solid::Viewport => crate::theme::BACKGROUND,
+            _ => crate::theme::DOCK,
+        }
+    }
+}
+
+/// The most solid areas kept per frame; more are still backed, only not cut out of the picture.
+pub const MAX_SOLIDS: usize = 64;
+
+/// Marks `rect` as a solid area: an opaque backing now, under what the caller draws next, and no picture or
+/// pattern there from the next frame. Call it before drawing the area.
+pub fn solid(ui: &egui::Ui, rect: Rect, kind: Solid) {
+    let shown = rect.intersect(ui.clip_rect());
+    if shown.width() <= 0.0 || shown.height() <= 0.0 {
+        return;
+    }
+    if crate::theme::see_through() {
+        ui.painter().rect_filled(shown, 0.0, kind.backing());
+    }
+    exclude(shown);
+}
+
+/// A solid area whose owner draws it opaque itself (canvases, views); `solid` is the full form.
 pub fn exclude(rect: Rect) {
     if let Ok(mut h) = HOLES.lock() {
-        if h.len() < 16 {
+        if h.len() < MAX_SOLIDS {
             h.push(rect);
         }
     }
@@ -520,6 +594,42 @@ fn subtract(piece: Rect, hole: Rect) -> Vec<Rect> {
         out.push(Rect::from_min_max(pos2(cut.right(), cut.top()), pos2(piece.right(), cut.bottom())));
     }
     out
+}
+
+/// What is left of `area` once every solid area is cut out: the rectangles the picture may cover.
+pub fn open_pieces(area: Rect, solids: &[Rect]) -> Vec<Rect> {
+    solids.iter().fold(vec![area], |pieces, hole| pieces.into_iter().flat_map(|p| subtract(p, *hole)).collect())
+}
+
+/// The pattern without its triangles over a solid area: one mesh, so the pattern costs the same however many
+/// solid areas there are.
+pub fn cut_mesh(mesh: &egui::Mesh, solids: &[Rect]) -> egui::Mesh {
+    let mut out = egui::Mesh { texture_id: mesh.texture_id, ..Default::default() };
+    if solids.is_empty() {
+        return mesh.clone();
+    }
+    let mut kept: HashMap<u32, u32> = HashMap::new();
+    for tri in mesh.indices.chunks_exact(3) {
+        let at = |i: u32| mesh.vertices[i as usize].pos;
+        let (a, b, c) = (at(tri[0]), at(tri[1]), at(tri[2]));
+        let middle = pos2((a.x + b.x + c.x) / 3.0, (a.y + b.y + c.y) / 3.0);
+        if solids.iter().any(|s| s.contains(middle)) {
+            continue;
+        }
+        for &i in tri {
+            let n = *kept.entry(i).or_insert_with(|| {
+                out.vertices.push(mesh.vertices[i as usize]);
+                out.vertices.len() as u32 - 1
+            });
+            out.indices.push(n);
+        }
+    }
+    out
+}
+
+/// The window's back, under the picture: the chrome over it is see-through while the picture shows.
+pub fn paint_base(ctx: &egui::Context) {
+    ctx.layer_painter(egui::LayerId::background()).rect_filled(ctx.content_rect(), 0.0, crate::theme::BACKGROUND);
 }
 
 /// The built-in background over the whole window, faded, except where something that must keep its true colours was drawn last frame (the scene view and the game).
@@ -604,23 +714,45 @@ pub fn pattern_for(cfg: &Config, module: &str) -> String {
     cfg.pattern_by.get(module).cloned().unwrap_or_else(|| cfg.pattern.clone())
 }
 
-pub fn draw_pattern_overlay(ctx: &egui::Context, module: &str, area: Rect, holes: &[Rect]) {
+thread_local! { static CUT: RefCell<Option<(usize, Vec<Rect>, std::sync::Arc<egui::Mesh>)>> = const { RefCell::new(None) }; }
+
+/// The pattern over the work area, behind the chrome; false when it is not drawn.
+pub fn draw_pattern_behind(painter: &egui::Painter, ctx: &egui::Context, module: &str, area: Rect, solids: &[Rect]) -> bool {
     let cfg = config();
     if !cfg.heat || !crate::theme::heat_on() || !cfg.pattern_inside || module == "home" || area.width() < 40.0 || area.height() < 40.0 {
-        return;
+        return false;
     }
     let pattern = pattern_for(&cfg, module);
-    let mut pieces = vec![area];
-    for hole in holes {
-        pieces = pieces.into_iter().flat_map(|p| subtract(p, *hole)).collect();
-    }
-    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Middle, egui::Id::unique("kiln_pattern_overlay")));
-    for piece in pieces {
-        crate::backdrop::paint(&painter.with_clip_rect(piece), ctx, area, &pattern, 0.32 * cfg.pattern_strength.clamp(0.1, 2.5));
-    }
+    let Some(egui::Shape::Mesh(whole)) = crate::backdrop::shape(ctx, area, &pattern, 0.32 * cfg.pattern_strength.clamp(0.1, 2.5)) else {
+        return false;
+    };
+    let key = std::sync::Arc::as_ptr(&whole) as usize;
+    let cut = CUT.with(|c| {
+        let mut c = c.borrow_mut();
+        if let Some((k, s, made)) = c.as_ref()
+            && *k == key
+            && s == solids
+        {
+            return made.clone();
+        }
+        let made = std::sync::Arc::new(cut_mesh(&whole, solids));
+        *c = Some((key, solids.to_vec(), made.clone()));
+        made
+    });
+    painter.with_clip_rect(area).add(egui::Shape::Mesh(cut));
+    true
 }
 
-pub fn draw_builtin_overlay(ctx: &egui::Context, group: &str, module: &str, key: &str, seen_holes: &[Rect], dims: &[Rect]) {
+/// The built-in picture over the whole window, behind the chrome, except on solid areas; false when not drawn.
+pub fn draw_builtin_behind(
+    painter: &egui::Painter,
+    ctx: &egui::Context,
+    group: &str,
+    module: &str,
+    key: &str,
+    seen_holes: &[Rect],
+    dims: &[Rect],
+) -> bool {
     let mut holes: Vec<Rect> = seen_holes.to_vec();
     let cfg = config();
     if cfg.builtin_views {
@@ -634,37 +766,29 @@ pub fn draw_builtin_overlay(ctx: &egui::Context, group: &str, module: &str, key:
         || pick.is_empty()
         || pick == "none"
     {
-        return;
+        return false;
     }
     if alpha_off(cfg.builtin_strength) {
-        return;
+        return false;
     }
-    let Some(tex) = builtin_texture(ctx, &pick) else { return };
+    let Some(tex) = builtin_texture(ctx, &pick) else { return false };
     let full: Rect = ctx.content_rect();
     if full.width() < 40.0 || full.height() < 40.0 {
-        return;
+        return false;
     }
     let size = tex.size_vec2();
     let k: f32 = (full.width() / size.x).max(full.height() / size.y);
     let (uv_w, uv_h) = (full.width() / (size.x * k), full.height() / (size.y * k));
     let (u0, v0) = ((1.0 - uv_w) * 0.5, (1.0 - uv_h) * 0.5);
-    let mut pieces: Vec<Rect> = vec![full];
-    let hole_list: Vec<Rect> = holes.clone();
-    for hole in holes {
-        pieces = pieces.into_iter().flat_map(|p| subtract(p, hole)).collect();
-    }
-    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Middle, egui::Id::unique("kiln_builtin_background")));
+    let mut pieces: Vec<Rect> = open_pieces(full, &holes);
+    let hole_list: Vec<Rect> = holes;
     let alpha: f32 = picture_alpha(cfg.builtin_strength, BUILTIN_MAX_ALPHA);
     let tint: Color32 = crate::theme::NO_TINT.gamma_multiply(alpha);
     let faint: Color32 = crate::theme::TEXT.gamma_multiply(alpha * 0.3);
     let mut faint_pieces: Vec<Rect> = vec![];
     for dim in dims {
         pieces = pieces.into_iter().flat_map(|p| subtract(p, *dim)).collect();
-        let mut part: Vec<Rect> = vec![dim.intersect(full)];
-        for hole in &hole_list {
-            part = part.into_iter().flat_map(|p| subtract(p, *hole)).collect();
-        }
-        faint_pieces.extend(part);
+        faint_pieces.extend(open_pieces(dim.intersect(full), &hole_list));
     }
     for piece in faint_pieces {
         let to_u = |x: f32| u0 + (x - full.left()) / full.width() * uv_w;
@@ -686,6 +810,7 @@ pub fn draw_builtin_overlay(ctx: &egui::Context, group: &str, module: &str, key:
             tint,
         );
     }
+    true
 }
 
 fn fit_to_gpu(ctx: &egui::Context, img: image::DynamicImage) -> image::DynamicImage {
@@ -696,3 +821,7 @@ fn fit_to_gpu(ctx: &egui::Context, img: image::DynamicImage) -> image::DynamicIm
 #[cfg(test)]
 #[path = "../../tests/unit/app/wallpaper/builtin_tests.rs"]
 mod builtin_tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/app/wallpaper/solid_tests.rs"]
+mod solid_tests;

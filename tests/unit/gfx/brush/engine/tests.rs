@@ -53,7 +53,113 @@ fn a_flat_kiln_tip_is_thin_across_its_angle() {
 fn kiln_paint_draws_every_preset_too() {
     let look = Look { main: [0.1, 0.1, 0.3], second: [0.9, 0.3, 0.2], bg: 0 };
     for b in super::super::kiln::builtins() {
+        // Smudge and Blur carry no paint of their own: over a flat preview paper they lay down only the paper.
+        if b.on(KILN, "wet_on") && b.num(KILN, "wet_load") == 0.0 {
+            continue;
+        }
         let px = render(KILN, b, 160, 80, &look);
         assert!(px.chunks_exact(4).any(|c| c[0] < 200), "{} drew nothing in Kiln Paint", b.name);
     }
+}
+
+#[test]
+fn a_direction_turns_the_short_way_round() {
+    use std::f32::consts::PI;
+    assert!((turn(PI * 1.9) + PI * 0.1).abs() < 1e-4);
+    assert!((turn(-PI * 1.5) - PI * 0.5).abs() < 1e-4);
+    assert!((turn(0.3) - 0.3).abs() < 1e-6);
+}
+
+#[test]
+fn a_tip_outline_follows_the_tip_shape() {
+    let mut b = super::super::model::preset("Inking pen");
+    b.vals.set("tip_kind", 0.0);
+    b.pics[0].builtin = "Square".into();
+    let far = |b: &super::super::model::Brush| b.tip_outline().iter().map(|p| (p.0 * p.0 + p.1 * p.1).sqrt()).fold(0.0_f32, f32::max);
+    assert!(far(&b) > 1.2, "a square tip reaches its corners");
+    b.pics[0].builtin = "Round".into();
+    assert!(far(&b) < 1.1, "a round tip stays on the circle");
+}
+#[test]
+fn paper_catch_keeps_peaks_and_drops_valleys() {
+    assert_eq!(paper_catch(1.0, 1.0, 1.0), 1.0);
+    assert_eq!(paper_catch(1.0, 0.0, 1.0), 0.0);
+    assert_eq!(paper_catch(0.7, 0.3, 0.0), 0.7);
+    assert!((paper_catch(1.0, 0.5, 0.6) - 0.7).abs() < 1e-5);
+    assert_eq!(paper_catch(0.2, 0.1, 1.0), 0.0);
+}
+#[test]
+fn paper_is_fixed_to_the_canvas_and_breaks_up_a_stroke() {
+    let look = Look { main: [0.0, 0.0, 0.0], second: [1.0, 0.0, 0.0], bg: 0 };
+    let b = super::super::model::preset("Inking pen");
+    let stroke: Vec<Pt> = (0..40).map(|i| Pt { x: 20.0 + i as f32 * 2.0, y: 40.0, p: 1.0, tilt: 0.0, az: 0.0, speed: 0.4 }).collect();
+    let dabs = plan_strokes(KILN, &b, 160.0, 80.0, 1.0, &look, &[stroke]);
+    let pics = Pics { tip: b.mask(0), grain: b.mask(1), dual: b.mask(2) };
+    let paper = Paper::builtin("Rough", 0.5, 1.0);
+    let (mut plain, mut on) = (Buf::new(160, 80), Buf::new(160, 80));
+    paint(KILN, &b, &pics, &mut plain, &dabs[0]);
+    paint_on(KILN, &b, &pics, Some(&paper), &mut on, &dabs[0]);
+    let sum = |b: &Buf| b.a.iter().sum::<f32>();
+    assert!(sum(&on) < sum(&plain) * 0.95, "paper should take paint out of the valleys");
+    assert!(on.a.iter().zip(&plain.a).all(|(o, p)| *o <= *p + 1e-5));
+    assert_eq!(paper.height(3.5, 7.5), Paper::builtin("Rough", 0.5, 0.2).height(3.5, 7.5));
+}
+
+#[test]
+fn impasto_lights_the_side_facing_the_light() {
+    let mut b = Brush::default();
+    assert!(Relief::new(KILN, &b).is_none(), "no impasto by default");
+    b.vals.set("impasto", 100.0);
+    b.vals.set("impasto_light", 90.0);
+    assert!(Relief::new(CSP, &b).is_none(), "Kiln Paint's own setting");
+    let r = Relief::new(KILN, &b).expect("impasto");
+    // A band of paint across rows 4 to 11 of a 16 × 16 block; the light is at the top.
+    let (w, h) = (16, 16);
+    let a: Vec<f32> = (0..w * h).map(|i| if (4..12).contains(&(i / w)) { 1.0 } else { 0.0 }).collect();
+    let s = r.shade(&a, w, h);
+    assert!(s[4 * w + 8] > 0.1, "top edge is lit: {}", s[4 * w + 8]);
+    assert!(s[11 * w + 8] < -0.1, "bottom edge is in shade: {}", s[11 * w + 8]);
+    assert!(s[8 * w + 8].abs() < 1e-4, "flat middle is unchanged");
+    assert_eq!(s[0], 0.0, "no paint, no light");
+    assert!(lit([0.5; 3], 1.0)[0] > 0.5 && lit([0.5; 3], -1.0)[0] < 0.5);
+    assert_eq!(lit([0.5; 3], 0.0), [0.5; 3]);
+}
+
+#[test]
+fn granulation_settles_in_the_valleys() {
+    assert!(settle(0.5, 1.0, 0.0) > 0.5, "valley gets more pigment");
+    assert!(settle(0.5, 1.0, 1.0) < 0.5, "peak gets less");
+    assert_eq!(settle(0.5, 0.0, 1.0), 0.5, "no granulation, no change");
+    let mut b = Brush::default();
+    b.vals.set("granulate", 50.0);
+    assert_eq!(granulation(KILN, &b), 0.5);
+    assert_eq!(granulation(PS, &b), 0.0);
+}
+
+#[test]
+fn bleed_spreads_paint_with_the_colour_around_it() {
+    let (w, h) = (24, 24);
+    let mut a = vec![0.0f32; w * h];
+    let mut c = vec![[0.0f32; 3]; w * h];
+    for y in 8..16 {
+        for x in 8..16 {
+            a[y * w + x] = 1.0;
+            c[y * w + x] = [1.0, 0.0, 0.0];
+        }
+    }
+    let flat = vec![0.5; w * h];
+    let (dry, wet) = (vec![0.0; w * h], vec![1.0; w * h]);
+    let (mut a1, mut c1) = (a.clone(), c.clone());
+    assert!(bleed(&mut a1, &mut c1, w, h, 3.0, &dry, &flat));
+    let out = 12 * w + 17;
+    assert!(a1[out] > 0.0, "ran past the edge");
+    assert!(c1[out][0] / a1[out] > 0.9 && c1[out][1] / a1[out] < 0.1, "in the stroke's colour");
+    assert_eq!(a1[12 * w + 12], 1.0, "the middle stays");
+    let (mut a2, mut c2) = (a.clone(), c.clone());
+    bleed(&mut a2, &mut c2, w, h, 3.0, &wet, &flat);
+    let far = 12 * w + 21;
+    assert!(a2[far] > a1[far], "wet paper lets it run further");
+    let (mut a3, mut c3) = (a.clone(), c.clone());
+    assert!(!bleed(&mut a3, &mut c3, w, h, 0.0, &dry, &flat), "no reach, no bleed");
+    assert_eq!(a3, a);
 }

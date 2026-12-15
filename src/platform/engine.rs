@@ -44,8 +44,8 @@ pub fn installed() -> Installed {
     }
 }
 
-/// Any installed engine, even one built for another Kiln: enough for jobs that only use stock Godot (export, model
-/// conversion, WebP, mod signing), which an engine update must not break.
+/// Any installed engine, even one built for another Kiln: enough for scripts that open no game (WebP, mod signing),
+/// which an engine update must not break. Anything that opens a game needs `binary()`: older engines cannot read game.kgame.
 pub fn any() -> Option<PathBuf> {
     located()
 }

@@ -19,7 +19,7 @@ fn autoload_path(id: &str, file: &str) -> String {
 }
 
 pub(super) fn scan(project: &Path) -> Vec<Plugin> {
-    let text = std::fs::read_to_string(project.join("project.godot")).unwrap_or_default();
+    let text = std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
     let have = super::projset::read_autoloads(&text);
     let mut out = vec![];
     let mut dirs: Vec<PathBuf> = std::fs::read_dir(project.join("addons"))
@@ -71,7 +71,7 @@ pub(super) fn set_enabled(project: &Path, id: &str, on: bool) -> anyhow::Result<
             super::hub::install_kits(project, &need)?;
         }
     }
-    let pg = project.join("project.godot");
+    let pg = project.join(crate::project::godot::GAME_FILE);
     let text = std::fs::read_to_string(&pg)?;
     let new = if on {
         super::hub::set_autoloads(&text, &p.autoloads, &[])

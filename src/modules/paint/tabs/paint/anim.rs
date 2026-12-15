@@ -1,8 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-const TAU: f64 = std::f64::consts::TAU;
-
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
@@ -16,17 +14,6 @@ pub enum Kind {
     Blink,
     Breathe,
 }
-pub const KINDS: [(Kind, &str, &str); 9] = [
-    (Kind::None, "None", "Static picture."),
-    (Kind::Scroll, "Scroll", "Slides in a direction - conveyor belts, flowing water, clouds."),
-    (Kind::Water, "Ripple", "Gentle wobbling and breathing - water, lava, heat haze."),
-    (Kind::Pulse, "Pulse glow", "Glows brighter and dimmer - crystals, runes, screens."),
-    (Kind::Flicker, "Flicker", "Random brightness jitter - fire, torches, faulty lights."),
-    (Kind::Flipbook, "Flipbook", "Plays a grid of frames like a sprite sheet (set columns x rows)."),
-    (Kind::Spin, "Spin", "Rotates the picture - fans, portals, radar."),
-    (Kind::Blink, "Blink", "Fades in and out - warning lights, ghosts."),
-    (Kind::Breathe, "Breathe", "Zooms in and out slowly - pulsing organic surfaces."),
-];
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 pub struct QuickAnim {
@@ -46,91 +33,7 @@ impl Default for QuickAnim {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-pub struct Vals {
-    pub off_x: f32,
-    pub off_y: f32,
-    pub scale: f32,
-    pub rotate: f32,
-    pub bright: f32,
-    pub glow: f32,
-    pub alpha: f32,
-    pub frame: f32,
-}
-impl Default for Vals {
-    fn default() -> Self {
-        Self { off_x: 0.0, off_y: 0.0, scale: 1.0, rotate: 0.0, bright: 1.0, glow: 0.0, alpha: 1.0, frame: 0.0 }
-    }
-}
-
-fn fract(x: f64) -> f64 {
-    x - x.floor()
-}
-fn hash(v: f64) -> f64 {
-    fract((v * 127.1).sin() * 43758.5453)
-}
-fn vnoise(x: f64) -> f64 {
-    let i = x.floor();
-    let mut f = fract(x);
-    f = f * f * (3.0 - 2.0 * f);
-    hash(i) + (hash(i + 1.0) - hash(i)) * f
-}
-#[derive(Clone, Copy)]
-enum Wave {
-    Sine,
-    Square,
-    Noise,
-}
-fn wave(kind: Wave, x: f64) -> f64 {
-    match kind {
-        Wave::Square => {
-            if fract(x) < 0.5 {
-                1.0
-            } else {
-                -1.0
-            }
-        }
-        Wave::Noise => vnoise(x) * 2.0 - 1.0,
-        Wave::Sine => (TAU * x).sin(),
-    }
-}
-fn w(kind: Wave, t: f64, freq: f64, amp: f64, phase: f64, bias: f64) -> f32 {
-    (wave(kind, t * freq + phase) * amp + bias) as f32
-}
-
 impl QuickAnim {
-    pub fn eval(&self, t: f64) -> Vals {
-        let (sp, st) = (self.speed as f64, self.strength as f64);
-        let mut v = Vals::default();
-        match self.kind {
-            Kind::None => {}
-            Kind::Scroll => {
-                let tn = t * 0.25 * sp;
-                if self.dir_x != 0 {
-                    v.off_x = (tn * -(self.dir_x as f64)) as f32;
-                }
-                if self.dir_y != 0 {
-                    v.off_y = (tn * -(self.dir_y as f64)) as f32;
-                }
-            }
-            Kind::Water => {
-                v.off_x = w(Wave::Sine, t, 0.3 * sp, 0.04 * st, 0.0, 0.0);
-                v.off_y = w(Wave::Sine, t, 0.23 * sp, 0.04 * st, 0.25, 0.0);
-                v.scale = w(Wave::Sine, t, 0.15 * sp, 0.16 * st, 0.0, 1.0);
-            }
-            Kind::Pulse => v.glow = w(Wave::Sine, t, 0.5 * sp, st, 0.0, st),
-            Kind::Flicker => v.bright = w(Wave::Noise, t, 12.0 * sp, 0.3 * st, 0.0, 1.0 - 0.3 * st),
-            Kind::Flipbook => v.frame = (t * self.fps as f64).floor() as f32,
-            Kind::Spin => v.rotate = (t * 0.1 * sp * if self.spin >= 0 { 1.0 } else { -1.0 }) as f32,
-            Kind::Blink => v.alpha = w(Wave::Square, t, sp, 0.5 * st, 0.0, 1.0 - 0.5 * st),
-            Kind::Breathe => v.scale = w(Wave::Sine, t, 0.25 * sp, 0.3 * st, 0.0, 1.0),
-        }
-        v
-    }
-    pub fn grid(&self) -> (u32, u32) {
-        if self.kind == Kind::Flipbook { (self.cols.max(1), self.rows.max(1)) } else { (1, 1) }
-    }
-
     pub fn graph_json(&self) -> Option<Value> {
         let mut nodes: Vec<Value> = vec![];
         let mut out = serde_json::Map::new();

@@ -3,7 +3,7 @@
 //! `paint_brushes.json` hold it, and each one becomes a library brush drawn the Kiln Paint way.
 
 use super::model::{self, Brush};
-use super::settings::{Dyn, PRESS};
+use super::settings::{Dyn, PRESS, TILT};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
@@ -17,6 +17,8 @@ pub struct Soft {
     pub steady: f32,
     pub pressure_size: bool,
     pub pressure_opacity: bool,
+    /// Pressure thins the paint each stamp lays down: light pressure mixes and builds up, firm pressure covers.
+    pub pressure_flow: bool,
     /// The tip's width across its angle as a part of its size: 1 is round, lower is a flat, calligraphy tip.
     pub roundness: f32,
     /// The flat tip's angle in degrees.
@@ -37,6 +39,7 @@ const ROUND: Soft = Soft {
     steady: 0.3,
     pressure_size: true,
     pressure_opacity: false,
+    pressure_flow: false,
     roundness: 1.0,
     angle: 45.0,
 };
@@ -44,6 +47,7 @@ const ROUND: Soft = Soft {
 /// How far pressure shrinks the size and the strength, as Paint always did (0.2 + 0.8 × pressure, and 0.15 + 0.85).
 pub const PRESSURE_SIZE_MIN: f32 = 0.2;
 pub const PRESSURE_OPACITY_MIN: f32 = 0.15;
+pub const PRESSURE_FLOW_MIN: f32 = 0.15;
 
 /// A 0..1 fraction as a percent, rounded to 0.01 so 0.3 reads back as exactly 30, not 30.000002.
 fn pct(f: f32) -> f32 {
@@ -67,12 +71,13 @@ impl Soft {
         let press = |on: bool, min: f32| Dyn { src: if on { PRESS } else { 0 }, min, curve: 1.0, ..Dyn::default() };
         v.d.insert("size_dyn".into(), press(self.pressure_size, PRESSURE_SIZE_MIN));
         v.d.insert("opacity_dyn".into(), press(self.pressure_opacity, PRESSURE_OPACITY_MIN));
+        v.d.insert("flow_dyn".into(), press(self.pressure_flow, PRESSURE_FLOW_MIN));
         b
     }
 }
 
 /// Groups in Paint's Brushes panel, in order; the Brushes module's own starting brushes come last.
-pub const GROUPS: [&str; 6] = ["Ink", "Pencil", "Paint", "Airbrush and markers", "Calligraphy", "Textured"];
+pub const GROUPS: [&str; 8] = ["Ink", "Pencil", "Paint", "Airbrush and markers", "Calligraphy", "Tilt", "Wet", "Textured"];
 
 struct Preset {
     name: &'static str,
@@ -109,7 +114,7 @@ const PRESETS: [Preset; 12] = [
         "Paint brush",
         "Round brush with a gentle edge",
         "Paint",
-        Soft { size: 28.0, hardness: 0.7, flow: 0.6, steady: 0.2, pressure_opacity: true, ..ROUND },
+        Soft { size: 28.0, hardness: 0.7, flow: 0.6, steady: 0.2, pressure_flow: true, ..ROUND },
     ),
     preset(
         "Soft round",
@@ -149,12 +154,137 @@ const PRESETS: [Preset; 12] = [
     ),
 ];
 
+/// Sample brushes for a pen that tilts (QA-0145): each a `Soft` brush with tilt added to some of its dynamics as
+/// (dynamic, sources, lowest). Upright they draw like their plain kin, so a mouse still gets a usable brush.
+type TiltPreset = (&'static str, &'static str, Soft, &'static [(&'static str, u8, f32)]);
+const TILT_PRESETS: [TiltPreset; 3] = [
+    (
+        "Tilt pencil",
+        "Thin lines upright; lean the pen over to shade wide and dark with the side of the lead",
+        Soft { size: 18.0, hardness: 0.55, opacity: 0.9, flow: 0.35, steady: 0.15, ..ROUND },
+        &[("size_dyn", TILT, 0.2), ("opacity_dyn", PRESS, PRESSURE_OPACITY_MIN), ("flow_dyn", TILT, 0.45)],
+    ),
+    (
+        "Tilt nib",
+        "A flat nib that turns to the way the pen leans, like a real calligraphy pen",
+        Soft { size: 18.0, hardness: 1.0, roundness: 0.2, angle: 0.0, spacing: 0.04, steady: 0.35, pressure_size: false, ..ROUND },
+        &[("angle_dyn", TILT, 0.0), ("size_dyn", PRESS, 0.6)],
+    ),
+    (
+        "Tilt shader",
+        "A soft, flattened tip for blending: it grows and stretches the way the pen leans",
+        Soft {
+            size: 60.0,
+            hardness: 0.1,
+            flow: 0.15,
+            roundness: 0.55,
+            angle: 0.0,
+            spacing: 0.06,
+            steady: 0.1,
+            pressure_size: false,
+            ..ROUND
+        },
+        &[("size_dyn", TILT, 0.35), ("angle_dyn", TILT, 0.0), ("flow_dyn", PRESS, PRESSURE_FLOW_MIN)],
+    ),
+];
+
+/// Painting brushes outside the Paint group that mix like paint (card 166); pencils, inks and markers stay Digital.
+const PIGMENT: [&str; 2] = ["Airbrush", "Tilt shader"];
+
+/// Wet brushes (QA-0165) and the realistic paint brushes (QA-0146): name, group, note, settings of the wet model, and
+/// the round brush they start from. Smudge and Blur carry no paint of their own; Wet round carries its colour and
+/// drags what it passes over. Paint-group entries mix like pigment by default (QA-0166).
+struct Wet {
+    name: &'static str,
+    group: &'static str,
+    note: &'static str,
+    soft: Soft,
+    set: &'static [(&'static str, f32)],
+}
+const WET: [Wet; 9] = [
+    Wet {
+        name: "Wet round",
+        group: "Wet",
+        note: "Carries its colour and drags what it passes over; runs out of paint",
+        soft: Soft { size: 24.0, hardness: 0.7, flow: 0.6, spacing: 0.06, steady: 0.2, ..ROUND },
+        set: &[("wet_on", 1.0), ("wet_load", 80.0), ("wet_drag", 60.0), ("mixing", 1.0)],
+    },
+    Wet {
+        name: "Oil brush",
+        group: "Paint",
+        note: "Thick, flat bristles: the paint drags and blends into what is wet under it",
+        soft: Soft { size: 32.0, hardness: 0.75, flow: 0.5, roundness: 0.5, angle: 35.0, steady: 0.25, pressure_flow: true, ..ROUND },
+        set: &[("wet_on", 1.0), ("wet_load", 90.0), ("wet_drag", 50.0), ("wet_dilution", 10.0), ("impasto", 45.0), ("mixing", 1.0)],
+    },
+    Wet {
+        name: "Acrylic brush",
+        group: "Paint",
+        note: "Flat, quick-drying paint: opaque strokes that barely blend",
+        soft: Soft { size: 26.0, hardness: 0.85, flow: 0.8, roundness: 0.6, angle: 40.0, steady: 0.2, ..ROUND },
+        set: &[("wet_on", 1.0), ("wet_load", 100.0), ("wet_drag", 15.0), ("mixing", 1.0)],
+    },
+    Wet {
+        name: "Gouache",
+        group: "Paint",
+        note: "Opaque matte paint: each stroke covers what is under it and does not drag",
+        soft: Soft { size: 22.0, hardness: 0.9, flow: 0.9, steady: 0.25, pressure_flow: true, ..ROUND },
+        set: &[],
+    },
+    Wet {
+        name: "Watercolour",
+        group: "Wet",
+        note: "Thin, see-through wash that spreads and mixes into the paper around it",
+        soft: Soft { size: 40.0, hardness: 0.25, opacity: 0.6, flow: 0.35, spacing: 0.05, steady: 0.15, pressure_flow: true, ..ROUND },
+        set: &[
+            ("wet_on", 1.0),
+            ("wet_load", 70.0),
+            ("wet_drag", 70.0),
+            ("wet_dilution", 60.0),
+            ("bleed", 40.0),
+            ("granulate", 35.0),
+            ("mixing", 1.0),
+        ],
+    },
+    Wet {
+        name: "Blender",
+        group: "Wet",
+        note: "Soft, empty brush that blends the paint on the canvas, like a blending brush in real oils",
+        soft: Soft { size: 30.0, hardness: 0.4, opacity: 0.6, flow: 0.5, steady: 0.1, pressure_size: false, ..ROUND },
+        set: &[("wet_on", 1.0), ("wet_load", 0.0), ("wet_drag", 70.0), ("wet_blur", 30.0), ("mixing", 1.0)],
+    },
+    Wet {
+        name: "Palette knife",
+        group: "Wet",
+        note: "A flat blade that lays a slab of paint and drags it in one wide stroke",
+        soft: Soft { size: 36.0, hardness: 1.0, roundness: 0.12, angle: 0.0, spacing: 0.04, steady: 0.3, pressure_size: false, ..ROUND },
+        set: &[("wet_on", 1.0), ("wet_load", 100.0), ("wet_drag", 80.0), ("impasto", 70.0), ("mixing", 1.0)],
+    },
+    Wet {
+        name: "Smudge",
+        group: "Wet",
+        note: "Drags colour along the stroke, like a finger in wet paint",
+        soft: Soft { size: 24.0, hardness: 0.3, opacity: 0.5, flow: 0.6, spacing: 0.06, steady: 0.1, pressure_size: false, ..ROUND },
+        set: &[("wet_on", 1.0), ("wet_load", 0.0), ("wet_drag", 65.0)],
+    },
+    Wet {
+        name: "Blur",
+        group: "Wet",
+        note: "Softens what the brush passes over",
+        soft: Soft { size: 24.0, hardness: 0.3, opacity: 0.6, flow: 0.6, spacing: 0.06, steady: 0.1, pressure_size: false, ..ROUND },
+        set: &[("wet_on", 1.0), ("wet_load", 0.0), ("wet_drag", 0.0), ("wet_blur", 100.0)],
+    },
+];
+
+/// The ids of the Smudge and Blur brushes, which Paint's tool column picks.
+pub const SMUDGE: &str = "kiln-builtin-smudge";
+pub const BLUR: &str = "kiln-builtin-blur";
+
 /// A built-in brush's id: fixed, so Paint knows it again in a saved canvas and its preview is drawn once.
 fn builtin_uuid(name: &str) -> String {
     format!("kiln-builtin-{}", name.to_lowercase().replace(' ', "-"))
 }
 
-/// Every built-in brush: Paint's, then the Brushes module's starting brushes under "Textured".
+/// Every built-in brush: Paint's, the tilt samples, then the Brushes module's starting brushes under "Textured".
 pub fn builtins() -> &'static [Brush] {
     static ALL: std::sync::OnceLock<Vec<Brush>> = std::sync::OnceLock::new();
     ALL.get_or_init(|| {
@@ -164,15 +294,38 @@ pub fn builtins() -> &'static [Brush] {
             b.note = p.note.into();
             b
         });
+        let tilt = TILT_PRESETS.iter().map(|(name, note, soft, dyns)| {
+            let mut b = soft.brush(name);
+            for &(id, src, min) in dyns.iter() {
+                b.vals.d.insert(id.into(), Dyn { src, min, curve: 1.0, ..Dyn::default() });
+            }
+            b.group = "Tilt".into();
+            b.note = (*note).into();
+            b
+        });
         let more = model::PRESETS.iter().map(|&n| {
             let mut b = model::preset(n);
             b.group = "Textured".into();
             b.note = "A starting brush from the Brushes module".into();
             b
         });
+        let wet = WET.iter().map(|w| {
+            let mut b = w.soft.brush(w.name);
+            for &(id, v) in w.set {
+                b.vals.set(id, v);
+            }
+            b.group = w.group.into();
+            b.note = w.note.into();
+            b
+        });
         paint
+            .chain(tilt)
+            .chain(wet)
             .chain(more)
             .map(|mut b| {
+                if b.group == "Paint" || PIGMENT.contains(&b.name.as_str()) {
+                    b.vals.set("mixing", 1.0);
+                }
                 b.uuid = builtin_uuid(&b.name);
                 b.author = "Kiln".into();
                 b

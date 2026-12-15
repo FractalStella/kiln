@@ -77,7 +77,7 @@ fn has_prefix(p: &Path, pre: &str) -> bool {
 }
 
 pub fn detect(p: &Path) -> (Kind, String) {
-    if p.join("project.godot").exists() {
+    if p.join(crate::project::godot::GAME_FILE).exists() || p.join(crate::project::godot::GODOT_FILE).exists() {
         return (Kind::Godot, String::new());
     }
     if has_ext(p, "blend") {
@@ -169,80 +169,6 @@ pub fn fill_git(p: &mut Project) {
     p.remote = git::remote_url(&p.path, "origin").unwrap_or_default();
     p.dirty = status.changes.len();
     p.conflicts = status.changes.iter().filter(|c| c.conflicted).count();
-}
-
-pub fn changes(path: &Path) -> Vec<(char, String)> {
-    #[cfg(feature = "m-engine")]
-    crate::modules::forge::tabs::forge::newgame::tidy_git_once(path);
-    let Ok(status) = git::status(path) else { return vec![] };
-    status
-        .changes
-        .into_iter()
-        .map(|c| {
-            let either = |x: char| c.staged == Some(x) || c.unstaged == Some(x);
-            let code = if c.conflicted {
-                'U'
-            } else if either('A') || either('?') {
-                'A'
-            } else if either('D') {
-                'D'
-            } else if either('R') {
-                'R'
-            } else {
-                'M'
-            };
-            (code, c.path)
-        })
-        .collect()
-}
-
-fn describe(files: &[String]) -> String {
-    if files.len() <= 2 {
-        return files
-            .iter()
-            .map(|f| Path::new(f).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
-            .collect::<Vec<_>>()
-            .join(", ");
-    }
-    let dirs: Vec<Vec<String>> = files
-        .iter()
-        .map(|f| {
-            Path::new(f)
-                .parent()
-                .map(|p| p.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect())
-                .unwrap_or_default()
-        })
-        .collect();
-    let mut common = dirs[0].clone();
-    for d in &dirs[1..] {
-        let n = common.iter().zip(d).take_while(|(a, b)| a == b).count();
-        common.truncate(n);
-    }
-    if common.is_empty() { format!("{} files", files.len()) } else { format!("{} files in {}", files.len(), common.join("/")) }
-}
-
-pub fn suggest_message(path: &Path) -> String {
-    let ch = changes(path);
-    if ch.is_empty() {
-        return "Update project".into();
-    }
-    let mut groups: Vec<(&str, Vec<String>)> = vec![];
-    for (c, f) in ch {
-        let verb = match c {
-            'A' => "add",
-            'D' => "remove",
-            'R' => "rename",
-            _ => "update",
-        };
-        match groups.iter_mut().find(|g| g.0 == verb) {
-            Some(g) => g.1.push(f),
-            None => groups.push((verb, vec![f])),
-        }
-    }
-    let m = groups.iter().map(|(v, f)| format!("{v} {}", describe(f))).collect::<Vec<_>>().join("; ");
-    let mut c = m.chars();
-    let s: String = c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default();
-    s.chars().take(72).collect()
 }
 
 // Only the tests use this.
@@ -351,18 +277,19 @@ pub struct Preset {
     pub platform: String,
 }
 
-/// The engine program Kiln uses for every command line job (export, version): its own bundled one, never a Godot the user happens to have installed.
-pub fn godot_tool() -> std::path::PathBuf {
-    crate::platform::engine::any().unwrap_or_else(|| std::path::PathBuf::from("godot"))
+/// The engine program Kiln uses for every command line job (export, version): its own bundled one, never a Godot the user
+/// happens to have installed, and only one built for this Kiln (an older engine cannot read game.kgame).
+pub fn godot_tool() -> Option<std::path::PathBuf> {
+    crate::platform::engine::binary()
 }
 
-pub fn godot_tool_for(project: &Path) -> std::path::PathBuf {
+pub fn godot_tool_for(project: &Path) -> anyhow::Result<std::path::PathBuf> {
     if crate::csharp::is_csharp_project(project)
         && let Some(launcher) = crate::csharp::setup().filter(|s| s.ready()).and_then(|s| s.write_launcher().ok())
     {
-        return launcher;
+        return Ok(launcher);
     }
-    godot_tool()
+    godot_tool().ok_or_else(|| anyhow::anyhow!("Kiln's engine is missing or out of date: update it in the Engine tab"))
 }
 
 pub fn godot_presets(path: &Path) -> Vec<Preset> {
@@ -507,9 +434,10 @@ pub fn scaffold(dest: &Path, template: &str) -> anyhow::Result<()> {
     let files: Vec<(String, String)> = match template {
         "godot2d" | "godot3d" => vec![
             (
-                "project.godot".into(),
+                crate::project::godot::GAME_FILE.into(),
                 format!(
-                    "; Engine configuration file.\n\nconfig_version=5\n\n[application]\n\nconfig/name=\"{name}\"\nrun/main_scene=\"res://main.tscn\"\nconfig/features=PackedStringArray(\"4.7\", \"Forward Plus\")\n"
+                    "{}\n\nconfig_version=5\n\n[application]\n\nconfig/name=\"{name}\"\nrun/main_scene=\"res://main.tscn\"\nconfig/features=PackedStringArray(\"4.7\", \"Forward Plus\")\n",
+                    crate::project::kgame::HEADER
                 ),
             ),
             ("main.tscn".into(), if template == "godot2d" { GODOT_2D } else { GODOT_3D }.to_string()),
@@ -532,14 +460,19 @@ pub fn scaffold(dest: &Path, template: &str) -> anyhow::Result<()> {
 }
 
 pub fn godot_projects(root: &Path) -> Vec<PathBuf> {
+    folders_with(root, crate::project::godot::GAME_FILE)
+}
+
+/// Folders one or two levels under `root` that hold `file`.
+pub fn folders_with(root: &Path, file: &str) -> Vec<PathBuf> {
     let mut out = vec![];
     for d in visible_dirs(root) {
-        if d.join("project.godot").exists() {
+        if d.join(file).exists() {
             out.push(d);
             continue;
         }
         for s in visible_dirs(&d) {
-            if s.join("project.godot").exists() {
+            if s.join(file).exists() {
                 out.push(s);
             }
         }

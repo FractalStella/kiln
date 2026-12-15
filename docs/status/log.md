@@ -1,0 +1,9 @@
+2026-12-13 QA-0163/0158/0156 Paint: free transform box with handles (Ctrl+T), imported layers open it; shortcut recorder tested for Ctrl/Alt/Shift, cause of 0156 not found
+- 2026-12-13 Paint gap review fixes 1 to 6 (release, branch claude/project-thread-aqrmwi): compiled, not run.
+- 2026-12-13 Paint gap review fix 7 (duplicate controls removed, as Fractal picked): compiled, not run.
+2026-12-13 Paint gap items 8-13 and 16: percent sliders (opacity, density), Text size bar slider, layer rename by double-click, brush row accent bar, fading status and composite readout, per-tool cursors, Docks glyphs (paint added, layers2 to layers), Resize smooth/nearest/crop with 3x3 anchor [compile only]
+2026-12-13 QA-0146 Paint: realistic presets Oil brush, Acrylic brush, Gouache (Paint group), Watercolour, Blender, Palette knife (Wet group) in gfx/brush/kiln.rs WET table; paint-carrying ones mix as Pigment; compiled, mixing test extended, not on screen
+2026-12-13 Wet brush Carry paint: reservoir keeps the bristles covered, empties slower (factor e per 25 widths), gentler drag when loaded (gfx/brush/wet.rs), two new tests; not seen on screen.
+2026-12-13 QA-0171, QA-0200, QA-0173 Paint Colour dock: HSV and RGB bars (typed values), harmony row (Pair, Near, Triad, Split) and recent colours in a scrolling strip; Navigator card (whole picture, visible part outlined, drag to pan, zoom, Fit, Flip view) from the Docks menu; compiled only
+2026-12-13 QA-0199 marching ants: animated dashes and 2 px base line in Paint selection (input.rs); compiles. QA-0210 not reproduced, see untested.md. Branch claude/project-thread-0osnpj.
+2026-12-13 QA-0210 dock bar pulled inside the dock edge, clear of scrollbars (paint.rs); compiles, not screenshotted.

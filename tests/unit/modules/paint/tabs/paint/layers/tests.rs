@@ -105,3 +105,375 @@ fn the_seen_pixel_comes_from_every_layer() {
     assert_eq!(s.seen(&b, 2, 2), [10, 20, 30, 255]);
     assert_eq!(s.seen(&b, -1, 2), [0; 4]);
 }
+
+#[test]
+fn layer_colour_tints_what_shows_but_not_the_pixels() {
+    assert_eq!(tinted([0, 0, 0, 200], [10, 100, 250]), [10, 100, 250, 200]);
+    assert_eq!(tinted([255, 255, 255, 255], [10, 100, 250]), [255, 255, 255, 255]);
+    let mut b = PixBuf::new(1, 1, vec![0, 0, 0, 255]);
+    let mut s = Stack::default();
+    s.list[0].tint_on = true;
+    s.list[0].tint = [200, 0, 0];
+    assert!(!s.simple());
+    assert_eq!(s.flat(&b), vec![200, 0, 0, 255]);
+    assert_eq!(b.px, vec![0, 0, 0, 255]);
+    s.list[0].tint_on = false;
+    s.add(&mut b, Some(vec![0, 0, 0, 255]), None);
+    s.list[1].tint_on = true;
+    s.list[1].tint = [0, 0, 200];
+    s.merge_down(&mut b);
+    assert_eq!(b.px, vec![0, 0, 200, 255], "merging down bakes the layer colour in, as it was seen");
+}
+
+/// QA-0151: Merge selected joins the chosen layers into the lowest of them, Merge visible every shown layer.
+#[test]
+fn merge_many_and_merge_visible_join_layers() {
+    let (mut s, mut b) = Stack::with_background(1, 1, vec![255, 0, 0, 255]);
+    s.add(&mut b, Some(vec![0, 255, 0, 255]), None);
+    s.add(&mut b, Some(vec![0, 0, 255, 255]), None);
+    assert_eq!(s.list.len(), 4);
+    s.merge_many(&mut b, &[1, 3]);
+    assert_eq!(s.list.len(), 3, "two layers joined into one");
+    assert_eq!(s.flat(&b), vec![0, 255, 0, 255], "the layer left between them still lies above the merged one");
+    s.list[0].shown = false;
+    s.merge_visible(&mut b);
+    assert_eq!(s.list.len(), 2, "the hidden layer stays, the two shown ones join");
+    assert_eq!(s.flat(&b), vec![0, 255, 0, 255]);
+}
+
+#[test]
+fn a_dragged_layer_lands_where_it_was_dropped_and_the_live_layer_stays_active() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.add(&mut b, None, Some("B".into()));
+    s.add(&mut b, None, Some("C".into()));
+    s.switch(&mut b, 1);
+    let names = |s: &Stack| s.list.iter().map(|l| l.name.clone()).collect::<Vec<_>>();
+    s.move_block(&mut b, 2, 0, Place::Below);
+    assert_eq!(names(&s), ["C", "Layer 1", "B"]);
+    assert_eq!(s.list[s.active].name, "B");
+    assert!(s.list[s.active].buf.is_none(), "the active layer's pixels are the live buffer");
+    s.move_block(&mut b, 2, 0, Place::Below);
+    assert_eq!(names(&s), ["B", "C", "Layer 1"]);
+    assert_eq!(s.active, 0);
+    s.move_block(&mut b, 0, 9, Place::Above);
+    assert_eq!(names(&s), ["B", "C", "Layer 1"], "out of range moves nothing");
+}
+fn names(s: &Stack) -> Vec<String> {
+    s.list.iter().map(|l| l.name.clone()).collect()
+}
+/// Background, then a folder holding one red layer, with "Top" over the folder.
+fn with_folder() -> (Stack, PixBuf) {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.add_folder(&mut b);
+    s.add(&mut b, Some([255u8, 0, 0, 255].repeat(16)), Some("Red".into()));
+    s.list[2].open = false;
+    s.switch(&mut b, 2);
+    s.add(&mut b, None, Some("Top".into()));
+    s.list[2].open = true;
+    (s, b)
+}
+#[test]
+fn a_new_layer_on_an_open_folder_goes_inside_it_and_a_folder_shows_as_one_picture() {
+    let (mut s, b) = with_folder();
+    assert_eq!(names(&s), ["Layer 1", "Red", "Folder 1", "Top"]);
+    assert!(s.is_inside(1, s.list[2].uid) && !s.is_inside(3, s.list[2].uid));
+    assert_eq!(s.depth(1), 1);
+    assert_eq!(s.block(2), 1..3);
+    assert_eq!(&s.flat(&b)[0..4], &[255, 0, 0, 255]);
+    s.list[2].opacity = 0.5;
+    assert_eq!(&s.flat(&b)[0..4], &[228, 100, 100, 255], "the folder's opacity acts on its contents");
+    s.list[2].shown = false;
+    assert_eq!(&s.flat(&b)[0..4], &[200, 200, 200, 255], "a hidden folder hides its contents");
+    assert!(s.hidden_by_folder(1));
+    s.list[2].shown = true;
+    s.list[2].open = false;
+    assert!(s.folded_away(1) && !s.folded_away(2));
+}
+#[test]
+fn convert_to_layer_keeps_the_look_and_bring_back_returns_the_folder() {
+    let (mut s, mut b) = with_folder();
+    s.list[2].opacity = 0.5;
+    let before = s.flat(&b);
+    s.switch(&mut b, 2);
+    s.convert_to_layer(&mut b);
+    assert_eq!(names(&s), ["Layer 1", "Folder 1", "Top"]);
+    assert!(!s.list[1].folder && s.active == 1);
+    assert_eq!(s.flat(&b), before, "the new layer looks like the folder did");
+    s.restore(&mut b);
+    assert_eq!(names(&s), ["Layer 1", "Red", "Folder 1", "Folder 1", "Top"]);
+    assert!(s.list[2].folder && s.is_inside(1, s.list[2].uid));
+}
+#[test]
+fn folders_move_delete_and_duplicate_with_their_contents() {
+    let (mut s, mut b) = with_folder();
+    s.move_block(&mut b, 2, 0, Place::Below);
+    assert_eq!(names(&s), ["Red", "Folder 1", "Layer 1", "Top"], "the folder moves with its contents");
+    assert_eq!(s.list[s.active].name, "Top");
+    s.move_block(&mut b, 3, 1, Place::Into);
+    assert_eq!(names(&s), ["Red", "Top", "Folder 1", "Layer 1"]);
+    assert!(s.is_inside(1, s.list[2].uid), "dropped into the folder, at the top of its contents");
+    s.move_block(&mut b, 2, 0, Place::Above);
+    assert_eq!(names(&s), ["Red", "Top", "Folder 1", "Layer 1"], "a folder can't go inside itself");
+    assert_eq!(s.shift_target(true), None, "Top is at the top of its folder");
+    assert_eq!(s.shift_target(false), Some(0));
+    assert!(s.can_merge_down(), "Top merges into Red, both in the folder");
+    s.switch(&mut b, 2);
+    s.duplicate(&mut b);
+    assert_eq!(names(&s), ["Red", "Top", "Folder 1", "Red", "Top", "Folder 1 copy", "Layer 1"]);
+    assert!(s.is_inside(3, s.list[5].uid) && !s.is_inside(3, s.list[2].uid));
+    s.remove(&mut b);
+    assert_eq!(names(&s), ["Red", "Top", "Folder 1", "Layer 1"]);
+    s.restore(&mut b);
+    assert_eq!(s.list.len(), 7);
+}
+#[test]
+fn folders_survive_save_and_load() {
+    let (s, b) = with_folder();
+    let (meta, pictures) = s.save(&b).unwrap();
+    let flat = s.flat(&b);
+    let (t, _) = Stack::load(&meta, &pictures, &flat, 4, 4).unwrap();
+    assert_eq!(names(&t), names(&s));
+    assert!(t.list[2].folder && t.is_inside(1, t.list[2].uid) && t.list[3].parent == 0);
+}
+#[test]
+fn a_folder_holding_everything_stays_and_into_a_plain_layer_just_lands_over_it() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.add_folder(&mut b);
+    s.move_block(&mut b, 0, 1, Place::Into);
+    assert_eq!(s.block(1), 0..2);
+    assert!(!s.can_remove(), "the only folder holds every layer");
+    s.add(&mut b, None, Some("Top".into()));
+    s.move_block(&mut b, 0, 1, Place::Into);
+    assert_eq!(names(&s), ["Top", "Layer 1", "Folder 1"]);
+    assert!(s.is_inside(1, s.list[2].uid));
+}
+#[test]
+fn undo_after_merging_down_brings_the_upper_layer_back() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.add(&mut b, None, None);
+    b.begin();
+    b.put(1, 1, [1, 2, 3, 255]);
+    assert!(b.end());
+    s.wrote();
+    s.merge_down(&mut b);
+    assert_eq!(s.list.len(), 1);
+    assert!(s.undo(&mut b));
+    assert_eq!(s.list.len(), 2, "the merged layer is back");
+    assert_eq!(s.flat(&b)[20..24], [1, 2, 3, 255]);
+    assert!(s.undo(&mut b));
+    assert_eq!(s.flat(&b)[20..24], [200, 200, 200, 255], "the stroke undoes on its own layer");
+    assert!(s.redo(&mut b) && s.redo(&mut b));
+    assert_eq!(s.list.len(), 1);
+    assert_eq!(s.flat(&b)[20..24], [1, 2, 3, 255]);
+}
+#[test]
+fn merging_keeps_clipped_paint_inside_its_base_and_brings_every_layer_back() {
+    let mut base = PixBuf::new(4, 4, vec![0; 64]);
+    base.put(0, 0, [0, 0, 0, 255]);
+    let mut s = Stack::default();
+    s.add(&mut base, Some([255u8, 0, 0, 255].repeat(16)), None);
+    s.list[1].clipped = true;
+    s.add(&mut base, Some([0u8, 255, 0, 255].repeat(16)), None);
+    s.list[2].clipped = true;
+    let seen = s.flat(&base);
+    s.merge_many(&mut base, &[0, 1, 2]);
+    assert_eq!(s.list.len(), 1);
+    assert_eq!(s.flat(&base), seen, "merged looks the same as the clipped stack");
+    assert_eq!(base.get(3, 3)[3], 0);
+    assert_eq!(s.removed.last().map(|r| r.len()), Some(2), "Bring back keeps both layers");
+    s.restore(&mut base);
+    assert_eq!(s.list.len(), 3);
+}
+#[test]
+fn two_merges_undo_one_after_the_other() {
+    let mut b = live();
+    let mut s = Stack::default();
+    for x in [0, 1] {
+        s.add(&mut b, None, None);
+        s.resync();
+        b.begin();
+        b.put(x, 0, [9, 9, 9, 255]);
+        assert!(b.end());
+        s.wrote();
+        s.merge_down(&mut b);
+    }
+    assert_eq!(s.list.len(), 1);
+    assert!(s.undo(&mut b));
+    assert_eq!(s.list.len(), 2);
+    assert!(s.undo(&mut b) && s.undo(&mut b));
+    assert_eq!(s.list.len(), 3, "the first merge's layer comes back too");
+}
+
+fn undoing_layer_changes_in(s: &mut Stack, b: &mut PixBuf) {
+    s.track(true);
+    s.add(b, None, Some("B".into()));
+    s.track(true);
+    s.list[s.active].opacity = 0.5;
+    s.track(true);
+    s.list[s.active].mode = 2;
+    s.track(true);
+    assert_eq!(s.list.len(), 2);
+    assert!(s.undo(b));
+    assert_eq!(s.list[1].mode, 0, "the blend mode change is undone first");
+    assert_eq!(s.list[1].opacity, 0.5);
+    assert!(s.undo(b));
+    assert_eq!(s.list[1].opacity, 1.0);
+    assert!(s.undo(b));
+    assert_eq!(s.list.len(), 1, "then the new layer goes");
+    assert_eq!(s.active, 0);
+    assert!(s.redo(b));
+    assert_eq!(s.list.len(), 2, "redo brings it back");
+    assert_eq!(s.active, 1);
+    assert!(s.redo(b) && s.redo(b));
+    assert_eq!((s.list[1].opacity, s.list[1].mode), (0.5, 2));
+}
+
+/// Gap review 30: add, opacity and blend mode changes are undo steps in the order they were made.
+#[test]
+fn layer_changes_undo_and_redo_in_order() {
+    let mut b = live();
+    let mut s = Stack::default();
+    undoing_layer_changes_in(&mut s, &mut b);
+}
+
+/// Gap review 30: deleting a layer and moving one are undoable, and strokes interleave with them in order.
+#[test]
+fn delete_and_move_undo_with_the_strokes_between() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.track(true);
+    s.add(&mut b, None, Some("B".into()));
+    s.track(true);
+    b.begin();
+    b.put(0, 0, [9, 9, 9, 255]);
+    assert!(b.end());
+    s.wrote();
+    s.remove(&mut b);
+    s.track(true);
+    assert_eq!(s.list.len(), 1);
+    assert!(s.undo(&mut b), "the delete");
+    assert_eq!(s.list.len(), 2);
+    assert_eq!(s.list[1].name, "B");
+    assert_eq!(s.active, 1);
+    assert_eq!(b.get(0, 0), [9, 9, 9, 255], "the deleted layer comes back with its paint");
+    assert!(s.undo(&mut b), "the stroke");
+    assert_eq!(b.get(0, 0), [0; 4]);
+    assert!(s.undo(&mut b), "the new layer");
+    assert_eq!(s.list.len(), 1);
+    assert!(s.redo(&mut b) && s.redo(&mut b) && s.redo(&mut b));
+    assert_eq!(s.list.len(), 1, "redo of the delete");
+    s.add(&mut b, None, Some("B".into()));
+    s.track(true);
+    assert_eq!(s.list.len(), 2);
+    s.shift(&mut b, false);
+    s.track(true);
+    assert_eq!(s.list[0].name, "B");
+    assert!(s.undo(&mut b));
+    assert_eq!(s.list[1].name, "B");
+}
+
+/// A slider drag is one step: nothing is recorded while the pointer is down.
+#[test]
+fn a_drag_is_one_step() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.track(true);
+    for o in [0.9, 0.7, 0.4] {
+        s.list[0].opacity = o;
+        s.track(false);
+    }
+    s.track(true);
+    assert!(s.undo(&mut b));
+    assert_eq!(s.list[0].opacity, 1.0);
+    assert!(!s.undo(&mut b), "nothing else was recorded");
+}
+
+/// Merging three or more layers keeps every merged-away layer for Bring back, in its old place.
+#[test]
+fn bring_back_after_merging_many_returns_every_layer() {
+    let (mut s, mut b) = Stack::with_background(1, 1, vec![255, 0, 0, 255]);
+    for _ in 0..3 {
+        s.add(&mut b, Some(vec![0, 255, 0, 128]), None);
+    }
+    let names: Vec<String> = s.list.iter().map(|l| l.name.clone()).collect();
+    s.merge_many(&mut b, &[1, 2, 3, 4]);
+    assert_eq!(s.list.len(), 2);
+    s.restore(&mut b);
+    assert_eq!(s.list.len(), 5, "all three merged-away layers come back");
+    assert_eq!(s.list.iter().map(|l| l.name.clone()).collect::<Vec<_>>(), names, "in their old order");
+}
+
+#[test]
+fn the_old_blend_mode_numbers_keep_their_names_and_the_new_ones_work() {
+    assert_eq!(MODES.len(), 22);
+    assert_eq!(MODES[1], "Multiply");
+    assert_eq!(MODES[6], "Lighten");
+    let grey = [200u8, 200, 200, 255];
+    // Difference and Subtract of a 50 layer over a 200 backdrop.
+    assert_eq!(mix(grey, [50, 50, 50, 255], 1.0, 14), [150, 150, 150, 255]);
+    assert_eq!(mix(grey, [50, 50, 50, 255], 1.0, 16), [150, 150, 150, 255]);
+    // Divide: 100 over 200 is one half.
+    let half = mix([100, 100, 100, 255], [200, 200, 200, 255], 1.0, 17)[0];
+    assert!(half.abs_diff(128) <= 1, "{half}");
+    // Hue and Saturation over grey: a grey has no saturation, so Hue keeps the backdrop's grey.
+    let hue = mix([128, 128, 128, 255], [255, 0, 0, 255], 1.0, 18);
+    assert!(hue[0].abs_diff(128) <= 1 && hue[1].abs_diff(128) <= 1 && hue[2].abs_diff(128) <= 1, "{hue:?}");
+    // Every mode stays inside 0..255 and keeps an opaque backdrop opaque.
+    for mode in 0..MODES.len() as u8 {
+        let out = mix([30, 90, 200, 255], [250, 10, 120, 255], 0.7, mode);
+        assert_eq!(out[3], 255, "mode {mode}");
+    }
+}
+
+#[test]
+fn a_reference_layer_is_the_picture_fill_and_the_wand_search_when_it_is_not_the_current_layer() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.add(&mut b, None, None);
+    s.list[0].reference = true;
+    s.active = 1;
+    assert!(s.reference_px(&b).is_some());
+    s.active = 0;
+    assert!(s.reference_px(&b).is_none());
+}
+
+#[test]
+fn history_names_each_step_and_lists_undone_ones_apart() {
+    let mut s = Stack::default();
+    let mut b = live();
+    s.track(true);
+    s.add(&mut b, None, Some("Sky".into()));
+    s.track(true);
+    s.list[s.active].opacity = 0.5;
+    s.track(true);
+    let (done, undone) = s.steps();
+    assert_eq!(done.len(), 2);
+    let words = |r: &StepRow| (r.glyph, r.text.clone());
+    assert_eq!(words(&done[0]), ("plus", "New layer: Sky".to_string()));
+    assert_eq!(words(&done[1]), ("layers", "Opacity of Sky".to_string()));
+    assert!(undone.is_empty());
+    assert!(s.undo(&mut b));
+    let (done, undone) = s.steps();
+    assert_eq!(done.len(), 1);
+    assert_eq!(undone.iter().map(words).collect::<Vec<_>>(), vec![("layers", "Opacity of Sky".to_string())]);
+}
+
+#[test]
+fn a_step_keeps_the_time_it_was_done_through_undo_and_redo() {
+    let mut s = Stack::default();
+    let mut b = live();
+    s.track(true);
+    let before = crate::util::time::unix_now();
+    s.add(&mut b, None, Some("Sky".into()));
+    s.track(true);
+    let at = s.steps().0[0].at;
+    assert!(at >= before && at <= crate::util::time::unix_now());
+    assert!(s.undo(&mut b));
+    assert_eq!(s.steps().1[0].at, at);
+    assert!(s.redo(&mut b));
+    assert_eq!(s.steps().0[0].at, at);
+}

@@ -39,10 +39,7 @@ fn key_ui(ui: &mut egui::Ui, anim: &mut dyn ParamAnim, uid: u32, key: &str, v: f
             *rel = true;
             ui.close();
         }
-        if crate::theme::btn_if(ui, on, crate::theme::danger("Remove keys"))
-            .on_disabled_hover_text("This setting has no keys")
-            .clicked()
-        {
+        if crate::theme::btn_if(ui, on, crate::theme::danger("Remove keys")).on_disabled_hover_text("This setting has no keys").clicked() {
             anim.clear(uid, key);
             *rel = true;
             ui.close();
@@ -513,7 +510,7 @@ impl FxLab {
     fn preview(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let rect = ui.available_rect_before_wrap();
         let resp = ui.allocate_rect(rect, egui::Sense::click_and_drag());
-        ui.painter().rect_filled(rect, 0.0, crate::theme::SURFACE_SUNKEN);
+        ui.painter().rect_filled(rect, 0.0, crate::theme::FIELD);
         self.ensure_input(cx);
         if self.play {
             self.time += cx.dt;

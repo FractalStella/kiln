@@ -116,7 +116,7 @@ fn selections_move_without_new_holes_and_clear_from_every_tool() {
     drag_with(&mut paint, &mut doc, Tool::Lasso, (2, 60), (2, 60));
     assert!(paint.sel.is_none(), "a click away clears a lasso selection");
 
-    // Ctrl+D and Esc.
+    // Ctrl+D and Esc (a fixed key, read by handle_keys).
     let ctx = egui::Context::default();
     let press = |paint: &mut Paint, doc: &mut Doc, mods: egui::Modifiers, key: egui::Key| {
         let raw = egui::RawInput {
@@ -129,9 +129,167 @@ fn selections_move_without_new_holes_and_clear_from_every_tool() {
         let _ = ctx.run_ui(raw, |ui| paint.handle_keys(ui, doc));
     };
     paint.sel = Some(Rect::new(1, 1, 5, 5));
-    press(&mut paint, &mut doc, egui::Modifiers::COMMAND, egui::Key::D);
+    // Ctrl+D is a shell action since QA-0119: the shell queues it, Paint runs it.
+    paint.queued.push(actions::DESELECT.id);
+    paint.run_queued(Some(&mut doc));
     assert!(paint.sel.is_none() && paint.shape.is_none(), "Ctrl+D deselects");
     paint.sel = Some(Rect::new(1, 1, 5, 5));
     press(&mut paint, &mut doc, egui::Modifiers::NONE, egui::Key::Escape);
     assert!(paint.sel.is_none(), "Esc deselects");
+}
+#[test]
+fn tool_buttons_show_their_name_and_hint_on_hover() {
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+    let mut h = Harness::builder().with_size(egui::vec2(300.0, 300.0)).with_step_dt(0.05).build_ui(|ui| {
+        crate::theme::apply(ui.ctx());
+        egui::Panel::left("tools_t").exact_size(48.0).show(ui, |ui| {
+            ui.vertical_centered(|ui| {
+                for (n, (t, name, k)) in TOOLS.into_iter().enumerate() {
+                    let items = [crate::ui::dock::flyout::Item { name: name.to_string(), keys: k.to_string(), hint: hint(t).to_string() }];
+                    let mut icon = |p: &egui::Painter, _: usize, c: Pos2, col: Color32| tool_icon(p, t, c, col);
+                    crate::ui::dock::flyout::group(ui, "tools_t", n, crate::theme::GROUP_2, &items, None, &mut icon);
+                }
+            });
+        });
+    });
+    h.run_steps(3);
+    let tip = hint(Tool::Brush);
+    assert!(h.query_by_label_contains(tip).is_none());
+    h.hover_at(egui::pos2(24.0, 20.0));
+    h.run_steps(30);
+    assert!(h.query_by_label_contains(tip).is_some(), "no tooltip for the first tool after hovering it");
+}
+
+/// QA-0122: on a 4K canvas with layers, lifting the pen publishes the picture from the all-layers view the canvas
+/// already keeps (no full composite of every layer), and the unsaved check reads a revision instead of encoding
+/// the layers.
+#[cfg(feature = "m-engine")]
+#[test]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
+fn lifting_the_pen_on_a_4k_canvas_with_layers_stays_fast() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    let (w, h) = (3840, 2160);
+    let id = paint.add_tex(&mut cx, "4k", w, h, vec![255; (w * h * 4) as usize]);
+    let (mut stack, mut live) = layers::Stack::with_background(w, h, vec![255; (w * h * 4) as usize]);
+    stack.add(&mut live, None, None);
+    let mut doc = paint.doc_from(id, 1, stack, live);
+    assert!(doc.refresh_view(), "three layers draw through the view");
+    paint.docs.insert(id, doc);
+    let before = paint.revision();
+    let mut doc = paint.docs.remove(&id).unwrap();
+    paint.tool = Tool::Brush;
+    paint.opts.brush = soft::Soft { size: 40.0, steady: 0.0, ..soft::Soft::default() }.brush("test");
+    paint.set_color(1, [20, 60, 200]);
+    paint.begin_draw(&mut doc, 100, 100, 1, false, false);
+    paint.move_draw(&mut doc, 900, 400, false);
+    doc.refresh_view();
+    paint.move_draw(&mut doc, 1800, 1200, false);
+    paint.end_draw(&mut doc);
+    let t = std::time::Instant::now();
+    Paint::publish(&mut doc, &mut cx);
+    let publish = t.elapsed();
+    let t = std::time::Instant::now();
+    let full = doc.stack.flat(&doc.buf);
+    let compose = t.elapsed();
+    assert!(cx.shared.texture(id).unwrap().rgba.as_slice() == full.as_slice(), "the published picture is every layer");
+    assert!(publish * 3 < compose, "publishing took {publish:?}, a full composite {compose:?}");
+    paint.docs.insert(id, doc);
+    let t = std::time::Instant::now();
+    let after = paint.revision();
+    assert!(t.elapsed() < std::time::Duration::from_millis(20), "the revision took {:?}", t.elapsed());
+    assert_ne!(before, after, "a stroke changes the revision");
+    assert_eq!(after, paint.revision(), "nothing changed, same revision");
+}
+
+#[cfg(feature = "m-engine")]
+#[test]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
+fn hidden_layers_take_no_paint_and_tile_selections_start_in_the_middle_copy() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    let id = paint.add_tex(&mut cx, "t", 32, 16, vec![0; 32 * 16 * 4]);
+    let mut doc = paint.load_doc(&cx, id).unwrap();
+    paint.tool = Tool::Pencil;
+    paint.set_color(1, [200, 20, 20]);
+    doc.stack.list[doc.stack.active].shown = false;
+    paint.begin_draw(&mut doc, 5, 5, 1, false, false);
+    paint.end_draw(&mut doc);
+    assert_eq!(doc.buf.get(5, 5)[3], 0, "QA-0071: a hidden layer takes no paint");
+    doc.stack.list[doc.stack.active].shown = true;
+    paint.begin_draw(&mut doc, 5, 5, 1, false, false);
+    paint.end_draw(&mut doc);
+    assert!(doc.buf.get(5, 5)[3] > 0, "a shown layer does");
+    paint.tool = Tool::Select;
+    assert_eq!(paint.tile_origin(&doc, -3, 20), (0, 0), "without the 3x3 preview nothing moves");
+    paint.opts.tile = true;
+    assert_eq!(paint.tile_origin(&doc, -3, 20), (-32, 16), "QA-0072: a click in a neighbouring copy counts in the middle one");
+    assert_eq!(paint.tile_origin(&doc, 10, 4), (0, 0));
+    paint.tool = Tool::Pencil;
+    assert_eq!(paint.tile_origin(&doc, -3, 20), (0, 0), "only selections are folded");
+}
+
+/// QA-0163, QA-0158: Ctrl+T puts a box on the drawing, dragging a handle resizes it in one undo step, Esc puts it back,
+/// and an imported picture waits in the box centred on the canvas.
+#[cfg(feature = "m-engine")]
+#[test]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
+fn the_transform_box_resizes_cancels_and_places_imports() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    let id = paint.add_tex(&mut cx, "t", 64, 64, vec![0; 64 * 64 * 4]);
+    let mut doc = paint.load_doc(&cx, id).unwrap();
+    let red = [255u8, 0, 0, 255];
+    doc.buf.begin();
+    for y in 10..14 {
+        for x in 10..14 {
+            doc.buf.put(x, y, red);
+        }
+    }
+    doc.buf.end();
+    paint.queued.push(actions::TRANSFORM.id);
+    paint.run_queued(Some(&mut doc));
+    assert!(paint.xform.is_some(), "Ctrl+T opens the box on the drawn part of the layer");
+    let ctx = egui::Context::default();
+    let key = |paint: &mut Paint, doc: &mut Doc, key: egui::Key| {
+        let raw = egui::RawInput {
+            events: vec![egui::Event::Key { key, physical_key: Some(key), pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }],
+            ..Default::default()
+        };
+        let _ = ctx.run_ui(raw, |ui| paint.handle_keys(ui, doc));
+    };
+    // Pull the bottom right handle from (14, 14) to (22, 22): the patch becomes twice as big, same top left.
+    let x = paint.xform.as_mut().unwrap();
+    x.pull_for_test((1, 1), (22.0, 22.0));
+    paint.xform_paint(&mut doc);
+    assert_eq!(doc.buf.get(20, 20), red, "the patch grew");
+    assert_eq!(doc.buf.get(25, 25)[3], 0);
+    key(&mut paint, &mut doc, egui::Key::Escape);
+    assert!(paint.xform.is_none());
+    assert_eq!(doc.buf.get(20, 20)[3], 0, "Esc puts the layer back");
+    assert_eq!(doc.buf.get(11, 11), red);
+    paint.queued.push(actions::TRANSFORM.id);
+    paint.run_queued(Some(&mut doc));
+    let x = paint.xform.as_mut().unwrap();
+    x.pull_for_test((1, 1), (22.0, 22.0));
+    key(&mut paint, &mut doc, egui::Key::Enter);
+    assert!(paint.xform.is_none() && paint.sel.is_some());
+    assert_eq!(doc.buf.get(20, 20), red);
+    paint.undo(&mut doc);
+    assert_eq!(doc.buf.get(20, 20)[3], 0, "one undo step takes the whole transform back");
+    assert_eq!(doc.buf.get(11, 11), red);
+    // An imported picture sits centred, on its own layer, until it is applied.
+    doc.stack.add(&mut doc.buf, None, Some("pic".into()));
+    paint.place_import(&mut doc, Img { w: 8, h: 8, d: [0u8, 255, 0, 255].repeat(64) });
+    assert_eq!(doc.buf.get(32, 32), [0, 255, 0, 255]);
+    assert_eq!(doc.buf.get(2, 2)[3], 0, "not at the top left");
+    paint.xform_commit(&mut doc);
+    assert_eq!(doc.buf.get(32, 32), [0, 255, 0, 255]);
 }

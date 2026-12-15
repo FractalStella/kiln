@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 W="$(mktemp -d)"; mkdir -p "$W/project"; cd "$W/project"
 OUT="${KILN_STAGE_OUT:-$W/out}"; mkdir -p "$OUT"
-printf 'config_version=5\n[application]\nconfig/name="X"\n' > project.godot
+printf 'config_version=5\n[application]\nconfig/name="X"\n' > game.kgame
 cat > s.tscn <<'TSCN'
 [gd_scene load_steps=4 format=3]
 

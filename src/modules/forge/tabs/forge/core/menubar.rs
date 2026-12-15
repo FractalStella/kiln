@@ -138,16 +138,15 @@ impl Engine {
                 let paused = self.xf.paused_game;
                 let (glyph, label, tip) =
                     if paused { ("play", "Resume", "Carry on (F7)") } else { ("pause", "Pause", "Freeze the game (F7)") };
-                if play_chip(ui, glyph, label, tip, theme::SURFACE_RAISED, if paused { theme::SUCCESS } else { theme::WARNING }, compact)
-                    .clicked()
+                if play_chip(ui, glyph, label, tip, theme::CONTROL, if paused { theme::SUCCESS } else { theme::WARNING }, compact).clicked()
                 {
                     cmds.pause = true;
                 }
-                if play_chip(ui, "step_frame", "Step", "Run one frame (F8)", theme::SURFACE_RAISED, theme::TEXT, compact).clicked() {
+                if play_chip(ui, "step_frame", "Step", "Run one frame (F8)", theme::CONTROL, theme::TEXT, compact).clicked() {
                     cmds.step = true;
                 }
                 if self.xf.station != forge::Station::Anvil
-                    && play_chip(ui, "eye", "Game", "Show the running game", theme::SURFACE_RAISED, theme::SUCCESS, compact).clicked()
+                    && play_chip(ui, "eye", "Game", "Show the running game", theme::CONTROL, theme::SUCCESS, compact).clicked()
                 {
                     cmds.show_game = true;
                 }
@@ -200,16 +199,16 @@ pub(super) fn transport_button(ui: &mut egui::Ui, glyph: &str, label: &str, tip:
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
     let on = ui.is_enabled();
     let fill = if !on {
-        theme::SURFACE
+        theme::DOCK
     } else if glyph == "play" || glyph == "stop" {
         let base = if glyph == "play" { theme::PLAY } else { theme::STOP };
         if resp.hovered() { base.gamma_multiply(1.25) } else { base }
     } else if primary {
         if resp.hovered() { theme::ACCENT } else { theme::ACCENT_FILL }
     } else if resp.hovered() {
-        theme::SURFACE_RAISED
+        theme::CONTROL
     } else {
-        theme::SURFACE
+        theme::DOCK
     };
     ui.painter().rect_filled(rect, 6.0, fill);
     theme::glyph(
@@ -242,10 +241,10 @@ pub(super) fn play_chip(
 ) -> egui::Response {
     let on: bool = ui.is_enabled();
     let galley = ui.painter().layout_no_wrap(label.to_string(), egui::FontId::proportional(crate::theme::text::BODY), fg);
-    let (rect, resp) = ui.allocate_exact_size(vec2(if compact { 34.0 } else { galley.size().x + 40.0 }, 26.0), egui::Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(if compact { 34.0 } else { galley.size().x + 40.0 }, 28.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, on, label));
     let shade: Color32 = if !on {
-        theme::SURFACE
+        theme::DOCK
     } else if resp.hovered() {
         fill.gamma_multiply(1.25)
     } else {

@@ -49,7 +49,7 @@ Kiln's Godot is a fork made for Kiln, not stock Godot: staying compatible with s
 - `src/app/shell.rs` owns the window, the open project, the tab strip, undo and saving.
 - Every tab implements `Tab` (`src/modules/mod.rs`): `id` and `ui` are required (its name is in `app/shell/tab_table.rs`); the rest have defaults (save and load, undo, opening files, commands, examples).
 - `src/app/suite.rs` lists the modules on the home wall and which tabs each one opens.
-- Tabs get a `TabCtx` (`cx.shared` is the shared library); how they talk to each other: Rule above. A `.kiln` project: comment on `project::write_zip`.
+- Tabs get a `TabCtx` (`cx.shared` is the shared library); how they talk to each other: Rule above. A document file: `project::pack` (formats in docs/file-formats.md).
 - Some state is global: `start_clean` (`src/app/shell/projects_ui.rs`) clears it for a new project. Anything global must be cleared there, or it leaks into the next project.
 - Undo: a tab records each change as a step (`ui::history::Step`) in its own `Steps` stack, with the ready-made `Snapshot` step for small documents, and answers `undo_step`. Older tabs still use the shell's snapshots (`shell_undo`) or `History`; they move at their rework (docs/refactor.md, "One undo").
 - Game add-ons: a module names the Godot add-ons its exports rely on in the catalogue (`suite::Module::kit`); after an export the shell asks once per game to switch on any that are off (`project::godot::enable_plugin`, shared by both editions).
@@ -63,14 +63,14 @@ Kiln's Godot is a fork made for Kiln, not stock Godot: staying compatible with s
 |---|---|
 | `app/` | the shell, home wall, module list, wallpaper and loading screens |
 | `modules/` | the module screens |
-| `ui/` | theme, the shared widget kit (`forge_ui`), accessible names |
+| `ui/` | theme, the shared widget kit (`forge_ui`), accessible names, user-changeable keys (`keymap`, `shortcuts_window`) |
 | `project/` | the project file, workspace, team, automatic export |
 | `formats/` | export, import, PSD writing, rig assets, Godot property tables (`godot_props`) |
 | `gfx/` | GPU passes, screen effects, generated textures |
 | `audio/` | sound synthesis |
 | `lang/` | the Ember language and script checking |
 | `services/` | optional C# |
-| `platform/` | operating system and network: commands, git, secrets, updates, ffmpeg, tablet pens on Wayland (`tablet`), Kiln's engine (`engine`: where it is, whether it fits, running engine scripts) |
+| `platform/` | operating system and network: commands, git, secrets, updates, ffmpeg, tablet pens on Wayland (`tablet`), drag-and-drop that winit misses on Wayland and Windows (`drops`), the Wayland reader both share (`wayland`), pictures onto the system clipboard (`clipboard`), Kiln's engine (`engine`: where it is, whether it fits, running engine scripts) |
 | `util/` | small helpers with no interface: geometry, image formats, text, files |
 
 ## Target tree

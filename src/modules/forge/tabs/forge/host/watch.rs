@@ -18,8 +18,6 @@ impl Batch {
 
 type Snap = HashMap<PathBuf, (SystemTime, u64, bool)>;
 
-const SKIP: [&str; 4] = ["builds", "node_modules", "target", "__pycache__"];
-
 pub(super) fn snapshot(root: &Path) -> Snap {
     fn walk(d: &Path, out: &mut Snap) {
         for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
@@ -27,7 +25,7 @@ pub(super) fn snapshot(root: &Path) -> Snap {
                 return;
             }
             let name = e.file_name().to_string_lossy().into_owned();
-            if name.starts_with('.') || SKIP.contains(&name.as_str()) {
+            if crate::util::files::not_source(&name) {
                 continue;
             }
             let p = e.path();

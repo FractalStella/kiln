@@ -165,7 +165,7 @@ impl Engine {
         self.xf.x.import_ed.text = text.clone();
         if default_wanted {
             if let Some(project) = self.project() {
-                let path: PathBuf = project.join("project.godot");
+                let path: PathBuf = project.join(crate::project::godot::GAME_FILE);
                 let entries: Vec<(String, String)> = pcfg::section(&text, "params");
                 let result: std::io::Result<()> = std::fs::read_to_string(&path)
                     .and_then(|old| crate::util::files::save_file(&path, assets::write_importer_defaults(&old, &importer, &entries)));

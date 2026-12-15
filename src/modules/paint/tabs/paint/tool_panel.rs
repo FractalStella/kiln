@@ -1,157 +1,104 @@
 //! Paint's Tool properties dock (QA-0027): the active tool's settings in a docked panel on the right, in place of the
 //! options row that ran along the top of the canvas. The settings are the same ones the row had, moved here.
 
-use super::{Doc, Dpat, MAX_BRUSH, Paint, TOOLS, Tool};
+use super::{Doc, Dpat, Paint, TOOLS, Tool, actions};
 use eframe::egui;
 
+/// `field` with a small icon before the word (Hard UI rule: icons over plain text).
+fn field_icon(ui: &mut egui::Ui, icon: &str, label: &str, add: impl FnOnce(&mut egui::Ui)) {
+    ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+        crate::theme::glyph(ui.painter(), icon, rect.center(), crate::theme::TEXT_SECONDARY);
+        ui.label(egui::RichText::new(label).color(crate::theme::TEXT_SECONDARY));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), add);
+    });
+}
 /// A word and then its control, the control at the right edge.
-fn field(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) {
+pub(super) fn field(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) {
     ui.horizontal(|ui| {
         ui.label(egui::RichText::new(label).color(crate::theme::TEXT_SECONDARY));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), add);
     });
 }
 
-/// A percentage field over a 0..1 value.
-fn percent(ui: &mut egui::Ui, label: &str, tip: &str, value: &mut f32, range: std::ops::RangeInclusive<f32>) {
-    field(ui, label, |ui| {
-        let mut p = *value * 100.0;
-        if ui.add(crate::theme::drag_value(&mut p).range(range).speed(0.5).max_decimals(0).suffix(" %")).on_hover_text(tip).changed() {
-            *value = p / 100.0;
-        }
-    });
-}
-
-fn setting(v: &crate::gfx::brush::settings::Vals, id: &str) -> f32 {
-    v.num(id)
-}
-
-/// A brush setting kept in percent (0 to 100), shown as a percentage field.
-fn percent_of(
-    ui: &mut egui::Ui,
-    v: &mut crate::gfx::brush::settings::Vals,
-    id: &str,
-    label: &str,
-    tip: &str,
-    range: std::ops::RangeInclusive<f32>,
-) {
-    let mut p = v.num(id) / 100.0;
-    let before = p;
-    percent(ui, label, tip, &mut p, range);
-    if p != before {
-        v.set(id, p * 100.0);
-    }
-}
-
-/// Switches pen pressure on or off as a source of one of the brush's dynamics; `min` is how low it goes when on.
-fn pressure(ui: &mut egui::Ui, v: &mut crate::gfx::brush::settings::Vals, id: &str, label: &str, min: f32) {
-    use crate::gfx::brush::settings::PRESS;
-    let mut d = v.dynm(id);
-    let mut on = d.src & PRESS != 0;
-    if crate::forge_ui::toggle(ui, &mut on, label, "") {
-        d.src = if on { d.src | PRESS } else { d.src & !PRESS };
-        if on && d.min <= 0.0 {
-            d.min = min;
-        }
-        v.d.insert(id.into(), d);
-    }
-}
-
 impl Paint {
+    /// The smooth eraser's panel edits its own brush: that brush is swapped in for the panel's run, then put back.
+    fn eraser_brush_panel(&mut self, ui: &mut egui::Ui) -> bool {
+        std::mem::swap(&mut self.opts.brush, &mut self.opts.eraser_brush);
+        let reset = self.brush_properties(ui, true);
+        std::mem::swap(&mut self.opts.brush, &mut self.opts.eraser_brush);
+        reset
+    }
+
     pub(super) fn tool_panel(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
         let t = self.tool;
         crate::theme::section(ui, TOOLS.iter().find(|x| x.0 == t).map_or("", |x| x.1));
         let ends = (self.paint_colour(1), self.paint_colour(2));
-        let o = &mut self.opts;
+        let mut reset = false;
         if matches!(t, Tool::Eraser | Tool::Line | Tool::Rect | Tool::Ellipse) {
-            crate::forge_ui::toggle(ui, &mut o.smooth, "Smooth edges", "Anti-aliased edges. Off gives hard pixels");
+            crate::forge_ui::toggle(ui, &mut self.opts.smooth, "Smooth edges", "Anti-aliased edges. Off gives hard pixels");
         }
-        if t == Tool::Brush || (t == Tool::Eraser && o.smooth) {
-            let b = &mut o.brush.vals;
-            // Picking a brush is in the docked Brushes panel (QA-0008); this holds the current brush's main settings.
-            // Its other settings (tip picture, grain, dual tip, spray, colour jitter...) are edited in the Brushes
-            // module, which shares the brush library.
-            let size = setting(b, "size");
-            field(ui, "Size", |ui| {
-                let mut v = size;
-                if ui
-                    .add(crate::theme::drag_value(&mut v).range(1.0..=500.0).speed(0.4).max_decimals(1).suffix(" px"))
-                    .on_hover_text("[ and ] change it")
-                    .changed()
-                {
-                    b.set("size", v);
-                }
-            });
-            if t == Tool::Brush {
-                percent_of(ui, b, "roundness", "Round", "100 % is a round tip; lower is a flat, calligraphy tip", 5.0..=100.0);
-                if setting(b, "roundness") < 99.9 {
-                    let mut angle = setting(b, "angle");
-                    field(ui, "Angle", |ui| {
-                        if ui
-                            .add(crate::theme::drag_value(&mut angle).range(-90.0..=90.0).speed(0.5).max_decimals(0).suffix("°"))
-                            .on_hover_text("The flat tip's angle")
-                            .changed()
-                        {
-                            b.set("angle", angle);
-                        }
-                    });
-                }
-            }
-            percent_of(ui, b, "hardness", "Hard", "How crisp the edge is", 0.0..=100.0);
-            percent_of(ui, b, "opacity", "Opacity", "The darkest one stroke can get (number keys)", 1.0..=100.0);
-            percent_of(ui, b, "flow", "Flow", "How fast colour builds up", 1.0..=100.0);
-            percent_of(ui, b, "stabilize", "Steady", "Smooths out a shaky hand", 0.0..=95.0);
-            pressure(ui, b, "size_dyn", "Pressure changes size", crate::gfx::brush::kiln::PRESSURE_SIZE_MIN);
-            pressure(ui, b, "opacity_dyn", "Pressure changes strength", crate::gfx::brush::kiln::PRESSURE_OPACITY_MIN);
-            if t == Tool::Brush
-                && crate::theme::icon_text_button(
-                    ui,
-                    "gear",
-                    "Brush settings",
-                    self.brush_pop.is_some(),
-                    "Every setting Paint uses, by category, in a small window (Open in Brushes there for the rest)",
-                )
-                .clicked()
-            {
-                self.brush_pop = if self.brush_pop.is_some() { None } else { Some("Brush") };
-            }
-            let b = &mut o.brush.vals;
-            if t == Tool::Brush {
-                // The same choice as the Brushes module's "Paint draws it like", shown with the apps' badges.
-                let app = b.pick("paint_app").min(3);
-                field(ui, "Draws like", |ui| {
-                    use crate::gfx::brush::settings::{APPS, paint_app_index};
-                    // Right to left, so the badges read in the Brushes module's order.
-                    for &(bit, name) in APPS.iter().rev() {
-                        let k = paint_app_index(bit);
-                        let tip = if k == 0 {
-                            "Paint's own rules: flow builds up to the opacity".to_string()
-                        } else {
-                            format!("Paint this brush the way {name} does")
-                        };
-                        if crate::gfx::brush::badge::pick(ui, bit, app == k, 22.0).on_hover_text(format!("{name}: {tip}")).clicked() {
-                            b.set("paint_app", k as f32);
-                        }
-                    }
-                });
-            }
+        if t == Tool::Brush || (t == Tool::Eraser && self.opts.smooth) {
+            reset = if t == Tool::Eraser { self.eraser_brush_panel(ui) } else { self.brush_properties(ui, false) };
         } else if matches!(t, Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray | Tool::Line | Tool::Rect | Tool::Ellipse) {
+            let cap = self.size_cap();
+            *self.tool_size_mut() = (*self.tool_size_mut()).min(cap);
             field(ui, "Size", |ui| {
-                ui.add(crate::theme::drag_value(&mut o.size).range(1..=MAX_BRUSH).suffix(" px")).on_hover_text("[ and ] change it");
+                ui.add(crate::theme::drag_value(self.tool_size_mut()).range(1..=cap).suffix(" px")).on_hover_text(&format!(
+                    "{} and {} change it. Up to 500 px with Smooth edges on, 128 px without",
+                    actions::keys(&actions::SMALLER),
+                    actions::keys(&actions::BIGGER)
+                ));
             });
-            crate::theme::segmented(ui, &mut o.round, &[(false, "Square", "Square tip"), (true, "Round", "Round tip")]);
+            let round = if t == Tool::Eraser { &mut self.opts.eraser_round } else { &mut self.opts.round };
+            crate::theme::segmented(ui, round, &[(false, "Square", "Square tip"), (true, "Round", "Round tip")]);
         }
         if matches!(t, Tool::Rect | Tool::Ellipse) {
-            crate::forge_ui::toggle(ui, &mut o.fill_shape, "Filled", "");
+            crate::forge_ui::toggle(ui, &mut self.opts.fill_shape, "Filled", "");
         }
         if matches!(t, Tool::Fill | Tool::Wand) {
             field(ui, "Tolerance", |ui| {
-                ui.add(crate::theme::drag_value(&mut o.tol).range(0.0..=100.0).speed(0.5).suffix(" %"));
+                ui.add(crate::theme::drag_value(&mut self.opts.tol).range(0.0..=100.0).speed(0.5).suffix(" %"));
+            });
+        }
+        if t == Tool::Pick {
+            let on = self.opts.pick_layer;
+            if crate::theme::icon_text_button(
+                ui,
+                "layers",
+                "Current layer only",
+                on,
+                "Pick from the current layer alone, not every layer as it shows",
+            )
+            .clicked()
+            {
+                self.opts.pick_layer = !on;
+            }
+            field_icon(ui, "pen", "Sample", |ui| {
+                crate::theme::segmented(
+                    ui,
+                    &mut self.opts.pick_size,
+                    &[(1, "1x1", "One pixel"), (3, "3x3", "Average of 3 by 3 pixels"), (5, "5x5", "Average of 5 by 5 pixels")],
+                );
+            });
+        }
+        if t == Tool::Fill {
+            let on = self.opts.fill_all;
+            if crate::theme::icon_text_button(ui, "layers", "Fill across all layers", on, "Lines on other layers stop the fill").clicked() {
+                self.opts.fill_all = !on;
+            }
+            field_icon(ui, "merge", "Close line gaps", |ui| {
+                ui.add(crate::theme::drag_value(&mut self.opts.fill_gap).range(0..=super::fill::MAX_REACH).suffix(" px"))
+                    .on_hover_text("The widest opening in the lines the fill does not leak through");
+            });
+            field_icon(ui, "plus", "Expand fill", |ui| {
+                ui.add(crate::theme::drag_value(&mut self.opts.fill_grow).range(0..=super::fill::MAX_REACH).suffix(" px"))
+                    .on_hover_text("Spreads the fill this far past its area, so it tucks under the lines");
             });
         }
         if t == Tool::Dither {
             egui::ComboBox::from_id_salt("dpat")
-                .selected_text(match o.dpat {
+                .selected_text(match self.opts.dpat {
                     Dpat::Checker => "Checker",
                     Dpat::Bayer => "Bayer 4x4",
                     Dpat::HLines => "Scanlines",
@@ -159,59 +106,167 @@ impl Paint {
                 })
                 .width(ui.available_width())
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut o.dpat, Dpat::Checker, "Checker");
-                    ui.selectable_value(&mut o.dpat, Dpat::Bayer, "Bayer 4x4 (density)");
-                    ui.selectable_value(&mut o.dpat, Dpat::HLines, "Scanlines");
-                    ui.selectable_value(&mut o.dpat, Dpat::VLines, "Columns");
+                    ui.selectable_value(&mut self.opts.dpat, Dpat::Checker, "Checker");
+                    ui.selectable_value(&mut self.opts.dpat, Dpat::Bayer, "Bayer 4x4 (density)");
+                    ui.selectable_value(&mut self.opts.dpat, Dpat::HLines, "Scanlines");
+                    ui.selectable_value(&mut self.opts.dpat, Dpat::VLines, "Columns");
                 });
-            if o.dpat == Dpat::Bayer {
-                ui.add(crate::theme::slider(&mut o.density, 0.0..=1.0).step_by(0.0625).text("Density"));
+            if self.opts.dpat == Dpat::Bayer {
+                crate::theme::percent_slider(ui, "Density", &mut self.opts.density, 0.0..=1.0);
             }
         }
         if t == Tool::Spray {
-            ui.add(crate::theme::slider(&mut o.spray, 0.02..=1.0).text("Density"));
+            crate::theme::percent_slider(ui, "Density", &mut self.opts.spray, 0.02..=1.0);
+        }
+        if matches!(t, Tool::Clone | Tool::Heal) {
+            let cap = self.size_cap();
+            self.opts.clone_size = self.opts.clone_size.clamp(1, cap);
+            field_icon(ui, "brush", "Size", |ui| {
+                ui.add(crate::theme::drag_value(&mut self.opts.clone_size).range(1..=cap).suffix(" px")).on_hover_text(&format!(
+                    "{} and {} change it",
+                    actions::keys(&actions::SMALLER),
+                    actions::keys(&actions::BIGGER)
+                ));
+            });
+            crate::theme::percent_slider(ui, "Hardness", &mut self.opts.clone_hard, 0.0..=1.0);
+            crate::theme::percent_slider(ui, "Opacity", &mut self.opts.clone_alpha, 0.05..=1.0);
         }
         if t == Tool::Gradient {
-            crate::forge_ui::toggle(ui, &mut o.gdither, "Ordered dither", "");
-            super::gradient::panel(ui, &mut o.gmode, ends.0, ends.1);
-        }
-        if matches!(t, Tool::Smudge | Tool::Blur) {
-            field(ui, "Size", |ui| {
-                ui.add(crate::theme::drag_value(&mut o.smear_size).range(2.0..=500.0).speed(0.4).max_decimals(0).suffix(" px"));
-            });
-            percent(ui, "Strength", "How much each stroke drags or softens", &mut o.smear_strength, 1.0..=100.0);
+            crate::forge_ui::toggle(ui, &mut self.opts.gdither, "Ordered dither", "");
+            crate::theme::segmented(ui, &mut self.opts.gshape, &super::gradient::SHAPES);
+            if self.opts.gstops.len() >= 2 {
+                super::gradient::editor(ui, &mut self.opts.gstops, egui::Id::unique("paint_gradient_stops"));
+                if crate::theme::icon_text_button(ui, "switch", "Two colours", false, "Back to the brush and second colour").clicked() {
+                    self.opts.gstops.clear();
+                }
+            } else {
+                super::gradient::panel(ui, &mut self.opts.gmode, ends.0, ends.1);
+                if crate::theme::icon_text_button(ui, "plus", "Add stops", false, "Edit the gradient with several colours").clicked() {
+                    let (s, e) = super::gradient::ends(self.opts.gmode, ends.0, ends.1);
+                    self.opts.gstops = vec![super::gradient::Stop { at: 0.0, col: s }, super::gradient::Stop { at: 1.0, col: e }];
+                }
+            }
+            super::gradient::preset_row(ui, &mut self.opts.gstops);
         }
         if t == Tool::Text {
-            ui.add(egui::TextEdit::singleline(&mut self.words).hint_text("Words").desired_width(f32::INFINITY));
-            ui.add(crate::theme::slider(&mut self.word_size, 6.0..=256.0).logarithmic(true).text("Size"));
+            self.text_values(ui);
         }
-        if matches!(t, Tool::Select | Tool::Lasso | Tool::Wand)
-            && let Some(d) = doc.as_mut()
-        {
-            field(ui, "Turn", |ui| {
-                ui.add(crate::theme::drag_value(&mut self.turn).range(-180.0..=180.0).suffix("°"));
-            });
-            field(ui, "Wide", |ui| {
-                ui.add(crate::theme::drag_value(&mut self.grow[0]).range(-800.0..=800.0).suffix("%"));
-            });
-            field(ui, "Tall", |ui| {
-                ui.add(crate::theme::drag_value(&mut self.grow[1]).range(-800.0..=800.0).suffix("%"));
-            });
-            let changed = self.turn != 0.0 || self.grow != [100.0, 100.0];
-            let apply = ui.add_enabled(changed && self.sel.is_some(), egui::Button::new("Transform"));
-            if apply.on_disabled_hover_text("Select something, then change a number").clicked() {
-                self.transform_selection(d);
-            }
+        if matches!(t, Tool::Select | Tool::Lasso | Tool::Wand) && self.xform.is_none() {
+            self.mode_buttons(ui);
+            self.edge_fields(ui);
         }
+        // Only the tools that paint get the mirror, wrap and pen force rows (fix 6 of the Paint gap review).
+        let picks = matches!(t, Tool::Pick | Tool::Move | Tool::Select | Tool::Lasso | Tool::Wand);
+        let draws = !picks && !matches!(t, Tool::Text | Tool::Fill | Tool::Gradient | Tool::Smudge | Tool::Blur | Tool::Clone | Tool::Heal);
+        let pressed = matches!(
+            t,
+            Tool::Brush
+                | Tool::Pencil
+                | Tool::Eraser
+                | Tool::Dither
+                | Tool::Spray
+                | Tool::Line
+                | Tool::Rect
+                | Tool::Ellipse
+                | Tool::Clone
+                | Tool::Heal
+        );
         ui.add_space(6.0);
-        crate::forge_ui::toggle(ui, &mut self.opts.sym_x, "Mirror X", "Draw the same on the other half");
-        crate::forge_ui::toggle(ui, &mut self.opts.sym_y, "Mirror Y", "Draw the same upside down");
-        crate::forge_ui::toggle(ui, &mut self.opts.wrap, "Wrap", "Strokes that leave one edge come back on the other, for tiling patterns");
-        crate::forge_ui::toggle(
-            ui,
-            &mut self.pen_pressure,
-            "Pen pressure",
-            "Brush size follows touch/pen force when the windowing system reports it",
+        if draws {
+            self.symmetry_rows(ui);
+        }
+        if t == Tool::Brush {
+            self.paper_rows(ui);
+        }
+        ui.horizontal_wrapped(|ui| {
+            let o = &mut self.opts;
+            let mut items: Vec<(&mut bool, &str, &str, &str)> = Vec::new();
+            if draws {
+                items.push((&mut o.wrap, "loop", "Wrap", "Strokes that leave one edge come back on the other, for tiling patterns"));
+            }
+            if matches!(t, Tool::Brush | Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray) {
+                items.push((&mut o.hold_snap, "ellipse", "Hold to snap", "Rest the pen at the end to make a line, rectangle or ellipse"));
+            }
+            if pressed {
+                items.push((
+                    &mut self.pen_pressure,
+                    "pen",
+                    "Pen force",
+                    "Use the pen's pressure. Off, every brush draws as if pressed fully",
+                ));
+            }
+            if t == Tool::Select {
+                items.push((&mut o.sel_ellipse, "ellipse", "Ellipse", "Select an ellipse inside the drag instead of a rectangle"));
+            }
+            if t == Tool::Lasso {
+                items.push((&mut o.lasso_poly, "poly", "Polygon", "Click the corners; Enter or the first corner closes it"));
+                items.push((
+                    &mut o.lasso_fill,
+                    "bucket",
+                    "Lasso fill",
+                    "Paint the closed loop with the main colour instead of selecting it",
+                ));
+            }
+            if matches!(t, Tool::Clone | Tool::Heal) {
+                items.push((&mut o.clone_aligned, "linked", "Aligned", "Each stroke goes on from where the last one stopped"));
+                items.push((&mut o.clone_all, "layers", "All layers", "Copy the picture as it shows, not the current layer alone"));
+            }
+            if t == Tool::Wand {
+                items.push((&mut o.wand_contig, "linked", "Contiguous", "Only the area the click reaches, not every pixel of that colour"));
+                items.push((&mut o.wand_all, "layers", "All layers", "Pick by the picture as it shows, not the current layer alone"));
+            }
+            for (on, icon, label, tip) in items {
+                if crate::theme::icon_text_button(ui, icon, label, *on, tip).clicked() {
+                    *on = !*on;
+                }
+            }
+            if pressed {
+                self.pen_curve_button(ui, "Pressure curve", "Shape and calibrate the pen's pressure for every brush");
+            }
+            // The current layer's colour (QA-0081 in the Layers dock); this switches it on or off (QA-0150).
+            if let Some(d) = doc.as_mut() {
+                let on = d.stack.list[d.stack.active].tint_on;
+                if crate::theme::icon_text_button(
+                    ui,
+                    "layers",
+                    "Layer colour",
+                    on,
+                    "Show the current layer in its colour (set the colour in the Layers dock)",
+                )
+                .clicked()
+                {
+                    d.stack.list[d.stack.active].tint_on = !on;
+                    d.buf.dirty = Some(d.buf.full());
+                    d.buf.version += 1;
+                    Self::mark_changed(d);
+                }
+            }
+        });
+        if reset {
+            self.reset_brush();
+        }
+    }
+    /// The canvas's paper texture (QA-0206): on or off, which grain, its size and depth. Shared by every brush.
+    fn paper_rows(&mut self, ui: &mut egui::Ui) {
+        let o = &mut self.opts;
+        ui.add_space(6.0);
+        if crate::theme::icon_text_button(ui, "patterns", "Paper", o.paper, "Paper texture: every brush stroke catches on it").clicked() {
+            o.paper = !o.paper;
+        }
+        if !o.paper {
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
+            for g in crate::gfx::brush::tips::GRAINS {
+                if crate::theme::icon_text_button(ui, "patterns", g, o.paper_kind == *g, &format!("{g} paper")).clicked() {
+                    o.paper_kind = g.to_string();
+                }
+            }
+        });
+        let (lo, hi) = super::tools::PAPER_SCALE;
+        ui.add(crate::theme::BarSlider::new(&mut o.paper_scale, lo..=hi, "Paper size").icon("scale", crate::theme::GROUP_3).suffix(" %"));
+        ui.add(
+            crate::theme::BarSlider::new(&mut o.paper_depth, 0.0..=100.0, "Paper depth").icon("sculpt", crate::theme::GROUP_3).suffix(" %"),
         );
     }
 }

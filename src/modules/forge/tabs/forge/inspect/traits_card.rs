@@ -53,7 +53,7 @@ pub(super) fn card(ui: &mut egui::Ui, title: &str, glyph: Glyph, add_rows: impl 
     ui.add_space(6.0);
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::hover());
     let painter = ui.painter();
-    painter.rect_filled(rect, 2.0, theme::SURFACE_SUNKEN);
+    painter.rect_filled(rect, 2.0, theme::FIELD);
     kind_glyphs::paint(painter, rect.left_center() + vec2(14.0, 0.0), glyph, theme::TEXT_SECONDARY);
     painter.text(
         rect.left_center() + vec2(28.0, 0.0),
@@ -193,11 +193,7 @@ impl Engine {
                     let spot = egui::Rect::from_center_size(egui::pos2(column.left() + width - 13.0, column.center().y), vec2(22.0, 20.0));
                     let hit = ui.interact(spot, id.with("toggle"), egui::Sense::click());
                     if linked || hit.hovered() {
-                        ui.painter().rect_filled(
-                            spot,
-                            4.0,
-                            if linked { theme::ACCENT.gamma_multiply(0.25) } else { theme::SURFACE_RAISED },
-                        );
+                        ui.painter().rect_filled(spot, 4.0, if linked { theme::ACCENT.gamma_multiply(0.25) } else { theme::CONTROL });
                     }
                     ui.painter().text(
                         spot.center(),
@@ -368,7 +364,7 @@ impl Engine {
             out = Out::None;
         }
         if item.t == 24 && !item.res.is_empty() && ui.data(|d| d.get_temp::<bool>(self.inline_flag(&item.n))).unwrap_or(false) {
-            self.inline_values(ui, item, acts);
+            self.inline_values(ui, item, salt, acts);
         }
         if revert {
             out = if item.d.is_empty() && item.t == 24 { Out::Clear } else { Out::Set(item.d.clone()) };
@@ -435,7 +431,7 @@ impl Engine {
         format!("{}|{}|{}", self.sel, self.sub.join("/"), name)
     }
 
-    fn inline_values(&self, ui: &mut egui::Ui, item: &PropItem, acts: &mut Vec<Act>) {
+    fn inline_values(&self, ui: &mut egui::Ui, item: &PropItem, outer: &str, acts: &mut Vec<Act>) {
         let key = self.inline_key(&item.n);
         let mut deeper = self.sub.clone();
         deeper.push(item.n.clone());
@@ -471,7 +467,7 @@ impl Engine {
         {
             let (band, _) = ui.allocate_exact_size(vec2((edge - left).max(40.0), 22.0), egui::Sense::hover());
             let band = egui::Rect::from_min_max(egui::pos2(left + 12.0, band.top()), egui::pos2(edge, band.bottom()));
-            ui.painter().rect_filled(band, 2.0, theme::SURFACE);
+            ui.painter().rect_filled(band, 2.0, theme::DOCK);
             let class = if item.res.is_empty() { "Resource" } else { item.res.as_str() };
             ui.painter().text(
                 band.center(),
@@ -529,7 +525,7 @@ impl Engine {
                         },
                     );
                     let value_width = (edge - ui.cursor().left()).max(40.0);
-                    let salt = format!("inline {key} {index}");
+                    let salt = format!("{outer} inline {key} {index}");
                     let mut no_classes = None;
                     let project = self.project().unwrap_or_default();
                     let pick = super::panels::Pk { files: &self.files, proj: &project, tree: None, sel: &self.sel };
@@ -556,7 +552,9 @@ impl Engine {
             }
         });
         let bottom = ui.cursor().top();
-        ui.painter()
-            .line_segment([egui::pos2(left + 4.0, top + 2.0), egui::pos2(left + 4.0, bottom - 2.0)], egui::Stroke::new(1.0, theme::BORDER));
+        ui.painter().line_segment(
+            [egui::pos2(left + 4.0, top + 2.0), egui::pos2(left + 4.0, bottom - 2.0)],
+            egui::Stroke::new(1.0, theme::SEPARATOR),
+        );
     }
 }

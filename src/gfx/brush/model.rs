@@ -56,6 +56,16 @@ pub fn new_uuid() -> String {
 }
 
 impl Brush {
+    /// Equal but for float noise: brushes saved before percents were rounded (about 1e-6 off) still count as the
+    /// built-in they came from, so Paint shows no changed dot and Edit in Brushes finds the brush instead of copying it.
+    pub fn same_as(&self, other: &Brush) -> bool {
+        let close = self.vals.n.len() == other.vals.n.len()
+            && self.vals.n.iter().all(|(k, v)| other.vals.n.get(k).is_some_and(|o| (o - v).abs() < 1e-3));
+        close
+            && self.vals.d == other.vals.d
+            && (&self.name, &self.author, &self.uuid, &self.pics, &self.group, &self.note)
+                == (&other.name, &other.author, &other.uuid, &other.pics, &other.group, &other.note)
+    }
     pub fn num(&self, app: u8, id: &str) -> f32 {
         if find(id).is_some_and(|s| s.apps & app != 0) { self.vals.num(id) } else { Vals::default().num(id) }
     }
@@ -76,6 +86,26 @@ impl Brush {
     }
     pub fn mask(&self, slot: u8) -> Mask {
         resolve(&self.pics[slot as usize], slot)
+    }
+    /// The tip's edge as points of the unit square (-1..1 both ways), before the brush's roundness and angle: what a
+    /// cursor draws. Found by walking out from the middle along rays to the farthest painted point.
+    pub fn tip_outline(&self) -> Vec<(f32, f32)> {
+        let tip = self.tip_picture();
+        let rays = 48;
+        (0..rays)
+            .map(|i| {
+                let a = i as f32 / rays as f32 * std::f32::consts::TAU;
+                let (sin, cos) = a.sin_cos();
+                let reach = (0..=96)
+                    .map(|k| k as f32 / 64.0)
+                    .filter(|&t| {
+                        let (x, y) = (cos * t, sin * t);
+                        x.abs() <= 1.0 && y.abs() <= 1.0 && tip.sample(x * 0.5 + 0.5, y * 0.5 + 0.5, false) > 0.5
+                    })
+                    .fold(0.0_f32, f32::max);
+                (cos * reach, sin * reach)
+            })
+            .collect()
     }
     pub fn tip_picture(&self) -> Mask {
         if self.vals.pick("tip_kind") != 1 {

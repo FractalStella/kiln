@@ -45,19 +45,30 @@ pub(super) struct EmbedHost {
 }
 
 /// Which module edits a file: (module title, tab id, writes back).
-pub(crate) fn editor_for(path: &Path) -> Option<(String, &'static str, bool)> {
-    let ext: String = path.extension().and_then(|e| e.to_str())?.to_ascii_lowercase();
+pub(super) fn editor_for(path: &Path) -> Option<(String, &'static str, bool)> {
+    editors_for(path).into_iter().next()
+}
+
+/// Every module that edits a file, the usual one first (QA-0104: pictures open in Pixel or Paint).
+pub(crate) fn editors_for(path: &Path) -> Vec<(String, &'static str, bool)> {
+    let Some(ext) = path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()) else { return vec![] };
+    let one = |title: &str, tab: &'static str, writes: bool| (title.to_string(), tab, writes);
     match ext.as_str() {
-        "png" => return Some(("Pixel".into(), "pixel", true)),
-        "gif" | "webp" => return Some(("Pixel".into(), "pixel", false)),
-        "wav" => return Some(("Audio".into(), "wavedit", true)),
-        "ogg" | "mp3" | "flac" => return Some(("Foley".into(), "foley", false)),
-        "kdlg" => return Some(("Story".into(), "dialogue", true)),
-        "glb" => return Some(("Model".into(), "model", true)),
-        "gltf" | "obj" | "stl" | "ply" => return Some(("Model".into(), "model", false)),
-        _ => {}
+        "png" => vec![one("Pixel", "pixel", true), one("Paint", "paint", true)],
+        "gif" | "webp" => vec![one("Pixel", "pixel", false), one("Paint", "paint", false)],
+        "jpg" | "jpeg" | "bmp" | "tga" => vec![one("Paint", "paint", false)],
+        "wav" => vec![one("Audio", "wavedit", true)],
+        "ogg" | "mp3" | "flac" => vec![one("Foley", "foley", false)],
+        "kdlg" => vec![one("Story", "dialogue", true)],
+        "glb" => vec![one("Model", "model", true)],
+        "gltf" | "obj" | "stl" | "ply" => vec![one("Model", "model", false)],
+        _ => crate::suite::MODULES
+            .iter()
+            .find(|m| m.ext == ext)
+            .and_then(|m| m.tabs.first().map(|t| (m.title.to_string(), *t, true)))
+            .into_iter()
+            .collect(),
     }
-    crate::suite::MODULES.iter().find(|m| m.ext == ext).and_then(|m| m.tabs.first().map(|t| (m.title.to_string(), *t, true)))
 }
 
 impl Engine {
@@ -66,6 +77,11 @@ impl Engine {
     }
 
     pub(super) fn open_asset(&mut self, path: PathBuf) -> bool {
+        self.open_asset_in(path, None)
+    }
+
+    /// Opens a file in its module; `tab` picks one of `editors_for` instead of the usual one.
+    pub(super) fn open_asset_in(&mut self, path: PathBuf, tab: Option<&'static str>) -> bool {
         if crate::suite::MODULES
             .iter()
             .any(|m| !m.ext.is_empty() && path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case(m.ext)))
@@ -77,7 +93,11 @@ impl Engine {
             notify(Level::Info, "Kiln has no editor for this kind of file");
             return false;
         }
-        crate::modules::mailbox::post("workspace", "link", path.display().to_string());
+        let payload = match tab {
+            Some(t) => format!("{t}\t{}", path.display()),
+            None => path.display().to_string(),
+        };
+        crate::modules::mailbox::post("workspace", "link", payload);
         true
     }
 
@@ -102,7 +122,7 @@ impl Engine {
         let ok: bool = {
             let mut cx = TabCtx { gpu: &host.gpu, rs: &host.rs, shared: &mut host.shared, dt: 0.016 };
             if is_doc {
-                match crate::project::read_zip(&path) {
+                match crate::project::load_doc(&path) {
                     Ok(entries) => {
                         tab.load_entries(&entries, &mut cx);
                         true
@@ -283,12 +303,19 @@ impl Engine {
 pub(crate) fn write_back(tab: &mut dyn Tab, cx: &mut TabCtx, path: &Path) -> anyhow::Result<usize> {
     let ext: String = path.extension().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
     if ext == "png" {
-        tab.assets()
-            .iter()
-            .flat_map(|p| (p.files)())
-            .find(|f| f.0.ends_with(".png") && f.0 != "pixel_sheet.png")
-            .map(|f| crate::util::files::save_file(path, &f.1).map(|_| f.1.len()).map_err(anyhow::Error::from))
-            .unwrap_or_else(|| write_blank_like(&path))
+        let provided = tab.assets().iter().flat_map(|p| (p.files)()).find(|f| f.0.ends_with(".png") && f.0 != "pixel_sheet.png");
+        if let Some(f) = provided {
+            return crate::util::files::save_file(path, &f.1).map(|_| f.1.len()).map_err(anyhow::Error::from);
+        }
+        if let Some(made) = tab.asset_bytes("png", cx) {
+            let bytes = made?;
+            anyhow::ensure!(!bytes.is_empty(), "the picture could not be encoded");
+            return crate::util::files::save_file(path, &bytes).map(|_| bytes.len()).map_err(anyhow::Error::from);
+        }
+        if tab.id() != "pixel" {
+            anyhow::bail!("there is no picture to save yet");
+        }
+        write_blank_like(&path)
     } else if ext == "wav" {
         tab.forge_files("sound", cx)
             .into_iter()
@@ -311,9 +338,8 @@ pub(crate) fn write_back(tab: &mut dyn Tab, cx: &mut TabCtx, path: &Path) -> any
             .map(|f| crate::util::files::save_file(path, &f.1).map(|_| f.1.len()).map_err(anyhow::Error::from))
             .unwrap_or(Err(anyhow::anyhow!("no dialogue to save yet")))
     } else {
-        let mut entries = tab.save_entries(cx);
-        entries.insert(0, ("manifest.json".into(), crate::project::manifest()));
-        crate::project::write_zip(&path, &entries).map(|_| entries.len())
+        let entries = tab.save_entries(cx);
+        crate::project::save_doc(&path, &entries).map(|_| entries.len())
     }
 }
 
@@ -345,8 +371,7 @@ pub(super) fn new_editor_file(project: &Path, title: &str, ext: &str) -> anyhow:
         let blank = crate::imgfmt::png(32, 32, &[0u8; 32 * 32 * 4], image::ExtendedColorType::Rgba8)?;
         std::fs::write(&target, blank)?;
     } else {
-        let entries = vec![("manifest.json".to_string(), crate::project::manifest())];
-        crate::project::write_zip(&target, &entries)?;
+        crate::project::save_doc(&target, &[])?;
     }
     Ok(target)
 }

@@ -1,8 +1,10 @@
 # A Kiln beta, built on GitHub's machines and put on kiln.genofrac.com/downloads/preview: what tools/release.sh
 # X.Y.Z-beta.N does on Bliss. Only on request ("Build", "deploy a new beta version"): Actions, beta, Run workflow on
 # release, or from a Claude thread (docs/releasing.md). Never on a merge.
-# Version: Cargo.toml's version + "-beta.N", one more than any beta of it on the site or in the tags.
-# A pull request that changes this pipeline runs it as a dry run: everything but the upload, the tag and Ember.
+# Version (docs/releasing.md, Versions): X.Y.Z-beta.N, where X.Y.Z is the coming stable. Betas keep it and count N up;
+# a `breaking` label or "BREAKING:" line on anything merged since the previous beta moves it only when it is not already
+# a breaking step over the last stable (0.x: the middle number). The `bump` input overrides; Cargo.toml is the floor.
+# Dry run (the dry_run input): everything but the upload, the tag and Ember. Never runs on its own (owner, 2026-12-12).
 # Secrets live only in the `beta` environment (release branch only): SITE_SSH_KEY, SITE_SSH, SITE_KNOWN_HOSTS,
 # EMBER_TOKEN. Nothing a pull request starts can read them.
 name: beta
@@ -14,6 +16,11 @@ on:
         type: choice
         options: [auto, always, never]
         default: auto
+      bump:
+        description: Version bump (auto = breaking when anything merged since the last beta is marked breaking, else patch; betas of an unreleased version only count up)
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
       linux_only:
         description: Linux only (no Windows build)
         type: boolean
@@ -22,19 +29,22 @@ on:
         description: Notes for testers, shown in Kiln and by Ember (required unless dry run; plain words, no card numbers)
         type: string
         required: false
+      skip_tests:
+        description: Build and deploy without running the tests (owner, 2026-12-12)
+        type: boolean
+        default: false
+      deploy_run:
+        description: Deploy only - the id of an earlier beta run whose builds to upload (no build, no tests); needs version
+        type: string
+        required: false
+      version:
+        description: With deploy_run - that run's version (for example 0.32.0-beta.7)
+        type: string
+        required: false
       dry_run:
         description: Dry run (build and test, upload nothing)
         type: boolean
         default: false
-  pull_request:
-    branches: [release]
-    paths:
-      - .github/workflows/beta.yml
-      - tools/preview_manifest.py
-      - tools/preview_deploy.sh
-      - tools/ember_notify.py
-      - tools/build_windows.sh
-      - tools/build_engine*.sh
 permissions:
   contents: read
 concurrency:
@@ -56,8 +66,12 @@ env:
 
 jobs:
   prepare:
+    if: inputs.deploy_run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       version: ${{ steps.plan.outputs.version }}
       engine: ${{ steps.plan.outputs.engine }}
@@ -75,6 +89,8 @@ jobs:
           LINUX_ONLY: ${{ inputs.linux_only == true }}
           DRY_RUN: ${{ github.event_name == 'pull_request' || inputs.dry_run == true }}
           NOTES: ${{ inputs.notes }}
+          BUMP: ${{ inputs.bump || 'auto' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [ "$DRY_RUN" != true ] && [ "$GITHUB_REF" != refs/heads/release ]; then
@@ -86,11 +102,7 @@ jobs:
             echo "::error::Write the notes: 3 to 8 plain lines about what testers will see (no card numbers, no jargon)."
             exit 1
           fi
-          base=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          if git rev-parse -q --verify "refs/tags/v$base" >/dev/null; then
-            echo "::error::v$base is already released. Bump the version in Cargo.toml on release to the next stable version first."
-            exit 1
-          fi
+          floor=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
           mkdir -p meta
           code=$(curl -sS -o meta/old.json -w '%{http_code}' "$SITE/channels.json" || true)
           case "$code" in
@@ -98,11 +110,33 @@ jobs:
             404) echo '{"builds": []}' > meta/old.json ;;
             *) echo "::error::Cannot read $SITE/channels.json (HTTP $code)."; exit 1 ;;
           esac
-          version=$(python3 tools/preview_manifest.py next "$base" meta/old.json $(git tag -l "v$base-beta.*"))
-          python3 tools/preview_manifest.py check meta/old.json "$version"
           # The commit the newest build on the site came from; "guess" when only an older tag is known here.
           read -r previous how < <(python3 tools/preview_manifest.py previous meta/old.json) || { previous=""; how=""; }
           range=${previous:+$previous..HEAD}
+          bump=$BUMP; why="asked"
+          if [ "$bump" = auto ] && [ -z "$range" ]; then bump=patch; why="first beta: Cargo.toml's version"
+          elif [ "$bump" = auto ]; then
+            bump=patch; why="nothing marked breaking"
+            if git log --format=%B $range | grep -q '^BREAKING:'; then bump=breaking; why="a BREAKING: line in a commit"; fi
+            # Pull requests merged in the range: "Merge pull request #N" and squash merges ending in "(#N)".
+            for pr in $(git log --format=%s $range | sed -nE 's/^Merge pull request #([0-9]+).*/\1/p; s/.*\(#([0-9]+)\)$/\1/p' | sort -un); do
+              [ "$bump" = breaking ] && break
+              hit=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" \
+                --jq '(.labels | map(.name) | index("breaking")) != null or ((.body // "") | test("(?m)^BREAKING:"))' 2>/dev/null) \
+                || { echo "::warning::Could not read pull request #$pr: counted as not breaking."; continue; }
+              if [ "$hit" = true ]; then bump=breaking; why="pull request #$pr is marked breaking"; fi
+            done
+          fi
+          # Stable releases are published on kiln-releases; its newest tag says whether this beta line has shipped.
+          stable=$(gh api repos/FractalStella/kiln-releases/releases/latest --jq .tag_name 2>/dev/null) \
+            || { stable=""; echo "::warning::Could not read the newest stable release: only this repository's tags count."; }
+          base=$(python3 tools/preview_manifest.py base "$floor" meta/old.json "$bump" $(git tag -l 'v[0-9]*') $stable)
+          if git rev-parse -q --verify "refs/tags/v$base" >/dev/null; then
+            echo "::error::v$base is already released. Raise the version in Cargo.toml on release above it first."
+            exit 1
+          fi
+          version=$(python3 tools/preview_manifest.py next "$base" meta/old.json $(git tag -l "v$base-beta.*"))
+          python3 tools/preview_manifest.py check meta/old.json "$version"
           case "$ENGINE" in
             always) engine=yes ;;
             never) engine=no ;;
@@ -121,6 +155,7 @@ jobs:
           {
             echo "### Kiln $version"
             echo "From \`${previous:-the start}\` (${how:-none}) to \`$(git rev-parse --short HEAD)\`. Engines: $engine. Linux only: $LINUX_ONLY. Dry run: $DRY_RUN."
+            echo "Bump: $bump ($why)."
             echo; cat meta/notes.txt
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -131,6 +166,7 @@ jobs:
 
   linux:
     needs: prepare
+    if: inputs.deploy_run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
@@ -166,7 +202,7 @@ jobs:
 
   windows:
     needs: prepare
-    if: needs.prepare.outputs.linux_only != 'true'
+    if: inputs.deploy_run == '' && needs.prepare.outputs.linux_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
@@ -203,44 +239,9 @@ jobs:
           path: out/
           retention-days: 7
 
-  engine-linux:
-    needs: prepare
-    if: needs.prepare.outputs.engine == 'yes'
-    runs-on: ubuntu-latest
-    timeout-minutes: 240
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: System libraries
-        run: (sudo apt-get update -qq || echo "::warning::apt update had errors") && sudo apt-get install -y -qq $KILN_LIBS $GODOT_LIBS
-      - name: Rust (the engine build draws Kiln's logo into Godot with Kiln itself)
-        run: rustup toolchain install stable --profile minimal && rustup default stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          key: engine
-          save-if: ${{ github.ref == 'refs/heads/release' }}
-      - name: Godot docs (the build script reads them)
-        run: tools/fetch_godot_docs.sh
-      - name: Every crate (build/credits.rs runs cargo metadata offline)
-        run: cargo fetch --locked
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.scons-cache
-          key: scons-linux-${{ hashFiles('godot/patches/**') }}
-          restore-keys: scons-linux-
-      # Clang, as the Windows engine: with the runner's GCC 13 the editor fails to link (embree, in module_raycast).
-      - name: Build the Linux engine
-        run: SCONS_ARGS="use_llvm=yes cache_path=$HOME/.scons-cache cache_limit=2" GODOT_SRC="$RUNNER_TEMP/godot" tools/build_engine_linux.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: engine-linux
-          path: dist/kiln-engine-linux-x86_64.tar.gz
-          retention-days: 7
-
   engine-windows:
     needs: prepare
-    if: needs.prepare.outputs.engine == 'yes' && needs.prepare.outputs.linux_only != 'true'
+    if: inputs.deploy_run == '' && needs.prepare.outputs.engine == 'yes' && needs.prepare.outputs.linux_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
@@ -280,104 +281,50 @@ jobs:
           path: dist/kiln-engine-windows-x86_64.tar.gz
           retention-days: 7
 
-  # Every test (tools/test.sh all), next to the builds. Engine tests use this beta's engine when it was rebuilt,
-  # else the one a beta's Kiln downloads: the newest test build's, then the newest kiln-releases release's.
+  # The Linux engine, its debug template and the C# engine built on GitHub, and every test against them
+  # (.github/workflows/engine_tests.yml, shared with tests.yml).
   test:
-    needs: [prepare, engine-linux]
-    if: >-
-      !cancelled()
-      && needs.prepare.result == 'success'
-      && (needs.engine-linux.result == 'success' || (needs.engine-linux.result == 'skipped' && needs.prepare.outputs.engine != 'yes'))
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: System libraries
-        run: (sudo apt-get update -qq || echo "::warning::apt update had errors") && sudo apt-get install -y -qq $KILN_LIBS mesa-vulkan-drivers python3-pil
-      - name: Rust
-        run: rustup toolchain install stable --profile minimal && rustup default stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          key: tests
-          save-if: ${{ github.ref == 'refs/heads/release' }}
-      - name: Godot docs (the build script reads them)
-        run: tools/fetch_godot_docs.sh
-      - name: Every crate (build/credits.rs runs cargo metadata offline)
-        run: cargo fetch --locked
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: meta
-          path: meta
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.prepare.outputs.engine == 'yes'
-        with:
-          name: engine-linux
-          path: engine-new
-      - name: Patched engine
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/engine"
-          if [ -f engine-new/kiln-engine-linux-x86_64.tar.gz ]; then
-            tar -xzf engine-new/kiln-engine-linux-x86_64.tar.gz -C "$RUNNER_TEMP/engine"
-          else
-            read -r url sum < <(python3 tools/preview_manifest.py asset meta/old.json kiln-engine-linux-x86_64.tar.gz) || url=""
-            if [ -z "$url" ]; then
-              url=$(gh api 'repos/FractalStella/kiln-releases/releases?per_page=12' --jq '[.[].assets[] | select(.name == "kiln-engine-linux-x86_64.tar.gz")][0].browser_download_url')
-              sum=""
-            fi
-            echo "Engine: $url"
-            curl -fsSL -o engine.tar.gz "$url"
-            [ -z "$sum" ] || echo "$sum  engine.tar.gz" | sha256sum -c -
-            tar -xzf engine.tar.gz -C "$RUNNER_TEMP/engine"
-          fi
-          bin=$(find "$RUNNER_TEMP/engine" -name kiln-godot -type f | head -1)
-          chmod +x "$bin"
-          echo "KILN_GODOT=$bin" >> "$GITHUB_ENV"
-      - name: Every test
-        run: KILN_TEST_JOBS=2 tools/test.sh all
-      - name: Why the tests failed
-        if: failure()
-        run: |
-          for f in target/test-logs/*.log; do echo "== $f"; tail -n 40 "$f"; done
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
-        with:
-          name: test-logs
-          path: target/test-logs/
-          retention-days: 7
+    needs: prepare
+    if: inputs.deploy_run == '' && !inputs.skip_tests
+    uses: ./.github/workflows/engine_tests.yml
+    with:
+      group: all
 
+  # Owner, 2026-12-12: a beta whose builds all succeeded ships even when tests fail; the failure stays red on the run.
   deploy:
-    needs: [prepare, linux, windows, engine-linux, engine-windows, test]
+    needs: [prepare, linux, windows, engine-windows, test]
     if: >-
       !cancelled()
       && github.ref == 'refs/heads/release'
-      && needs.prepare.outputs.dry_run == 'false'
+      && (inputs.deploy_run != '' || (
+      needs.prepare.outputs.dry_run == 'false'
       && needs.linux.result == 'success'
-      && needs.test.result == 'success'
+      && (needs.test.result == 'success' || needs.test.result == 'failure' || (needs.test.result == 'skipped' && inputs.skip_tests))
       && (needs.windows.result == 'success' || needs.prepare.outputs.linux_only == 'true')
-      && (needs.engine-linux.result == 'success' || needs.prepare.outputs.engine != 'yes')
-      && (needs.engine-windows.result == 'success' || needs.prepare.outputs.engine != 'yes' || needs.prepare.outputs.linux_only == 'true')
+      && (needs.engine-windows.result == 'success' || needs.prepare.outputs.engine != 'yes' || needs.prepare.outputs.linux_only == 'true')))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: beta
     permissions:
       contents: write
+      actions: read
     env:
-      VERSION: ${{ needs.prepare.outputs.version }}
+      VERSION: ${{ inputs.deploy_run != '' && inputs.version || needs.prepare.outputs.version }}
+      ENGINE: ${{ inputs.deploy_run != '' && (inputs.engine == 'always' && 'yes' || 'no') || needs.prepare.outputs.engine }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: art
+          run-id: ${{ inputs.deploy_run || github.run_id }}
+          github-token: ${{ github.token }}
+          pattern: "{meta,linux,windows,engine-linux,engine-windows}"
       - name: Files and checksums
         run: |
           set -euo pipefail
           out="out/$VERSION"; mkdir -p "$out"
-          for d in linux windows engine-linux engine-windows; do [ -d "art/$d" ] && cp "art/$d"/* "$out/"; done
+          dirs="linux windows"; [ "$ENGINE" = yes ] && dirs="$dirs engine-linux engine-windows"
+          for d in $dirs; do [ -d "art/$d" ] && cp "art/$d"/* "$out/"; done
           files=$(cd "$out" && ls)
           for f in kiln-linux-x86_64 kiln-blender-scripts.zip; do [ -s "$out/$f" ] || { echo "::error::Missing: $f"; exit 1; }; done
           (cd "$out" && sha256sum $files > SHA256SUMS.txt)
@@ -398,7 +345,7 @@ jobs:
           trap 'rm -f "$RUNNER_TEMP/site_key"' EXIT
           install -m 600 /dev/null "$RUNNER_TEMP/site_key" && printf '%s\n' "$SITE_SSH_KEY" > "$RUNNER_TEMP/site_key"
           printf '%s\n' "$SITE_KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
-          KILN_SITE_KEY="$RUNNER_TEMP/site_key" KILN_SITE_KNOWN_HOSTS="$RUNNER_TEMP/known_hosts" KILN_SITE_DIR=downloads/preview \
+          KILN_SITE_KEY="$RUNNER_TEMP/site_key" KILN_SITE_KNOWN_HOSTS="$RUNNER_TEMP/known_hosts" KILN_SITE_DIR=/data/www/sites/kiln/downloads/preview \
             tools/preview_deploy.sh "$VERSION" "out/$VERSION" channels.json prune.txt
       - name: Tag
         run: |
@@ -411,6 +358,7 @@ jobs:
         env:
           EMBER_TOKEN: ${{ secrets.EMBER_TOKEN }}
         run: |
+          [ -n "$EMBER_TOKEN" ] || { echo "::warning::EMBER_TOKEN is not set in the beta environment: Ember was not told."; exit 0; }
           python3 tools/ember_notify.py announce beta "$VERSION"
           python3 tools/ember_notify.py cards "$VERSION" art/meta/changes.txt
       - name: Summary

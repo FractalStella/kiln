@@ -11,7 +11,7 @@ pub(super) fn template(project: &Path, id: &str, out: &Path) -> anyhow::Result<P
     if id.is_empty() {
         return Err(anyhow::anyhow!("Give the mod an id (letters, digits, _)"));
     }
-    let name = std::fs::read_to_string(project.join("project.godot"))
+    let name = std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE))
         .ok()
         .and_then(|t| t.lines().find_map(|l| l.strip_prefix("config/name=").map(|v| v.trim_matches('"').to_string())))
         .unwrap_or_else(|| "the game".into());

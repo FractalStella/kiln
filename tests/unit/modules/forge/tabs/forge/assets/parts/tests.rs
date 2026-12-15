@@ -11,7 +11,7 @@ fn game(name: &str) -> PathBuf {
     for dir in ["scenes", "player", "models", "art"] {
         std::fs::create_dir_all(d.join(dir)).unwrap();
     }
-    std::fs::write(d.join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Game\"\n").unwrap();
+    std::fs::write(d.join("game.kgame"), "config_version=5\n[application]\nconfig/name=\"Game\"\n").unwrap();
     std::fs::write(d.join("scenes/player.tscn"), PLAYER).unwrap();
     std::fs::write(d.join("player/controller.gd"), "extends CharacterBody3D\nconst Cfg = preload(\"res://player/config.gd\")\n@onready var model = $Model\nfunc _physics_process(_d):\n\tmove_and_slide()\n").unwrap();
     std::fs::write(d.join("player/config.gd"), "extends RefCounted\nconst SPEED = 5.0\n").unwrap();
@@ -123,7 +123,7 @@ fn saving_leaves_game_specific_things_out_and_adding_it_elsewhere_works() {
         "{rels:?}"
     );
     let b = tmp("save-b");
-    std::fs::write(b.join("project.godot"), "config_version=5\n").unwrap();
+    std::fs::write(b.join("game.kgame"), "config_version=5\n").unwrap();
     let inst = install(&b, &store, "character-controller").unwrap();
     assert_eq!(inst.scene, "res://shared/character-controller/scenes/player.tscn");
     let scene = std::fs::read_to_string(b.join("shared/character-controller/scenes/player.tscn")).unwrap();
@@ -185,7 +185,7 @@ fn pulling_updates_untouched_files_and_protects_changed_ones() {
     let store = tmp("store-pull");
     save_part(&a, &store, &spec(&["Model"])).unwrap();
     let b = tmp("pull-b");
-    std::fs::write(b.join("project.godot"), "config_version=5\n").unwrap();
+    std::fs::write(b.join("game.kgame"), "config_version=5\n").unwrap();
     install(&b, &store, "character-controller").unwrap();
     std::fs::write(a.join("player/config.gd"), "extends RefCounted\nconst SPEED = 9.0\n").unwrap();
     std::fs::write(a.join("player/controller.gd"), "extends CharacterBody3D\nconst Cfg = preload(\"res://player/config.gd\")\nfunc _physics_process(_d):\n\tmove_and_slide()\n\tprint(1)\n").unwrap();
@@ -223,7 +223,7 @@ fn improving_the_copy_in_a_game_updates_the_saved_part_and_keeps_placeholders_em
     let store = tmp("store-push");
     save_part(&a, &store, &spec(&["Model"])).unwrap();
     let b = tmp("push-b");
-    std::fs::write(b.join("project.godot"), "config_version=5\n").unwrap();
+    std::fs::write(b.join("game.kgame"), "config_version=5\n").unwrap();
     std::fs::create_dir_all(b.join("models")).unwrap();
     install(&b, &store, "character-controller").unwrap();
     assert!(plan_push(&b, &store, "character-controller").unwrap().is_empty());
@@ -251,7 +251,7 @@ fn improving_the_copy_in_a_game_updates_the_saved_part_and_keeps_placeholders_em
     assert!(plan_push(&b, &store, "character-controller").unwrap().is_empty());
     let (plan_a, _) = {
         let c = tmp("push-c");
-        std::fs::write(c.join("project.godot"), "config_version=5\n").unwrap();
+        std::fs::write(c.join("game.kgame"), "config_version=5\n").unwrap();
         let _ = install(&c, &store, "character-controller").unwrap();
         let r = plan_pull(&c, &store, "character-controller").unwrap();
         let _ = std::fs::remove_dir_all(&c);
@@ -264,7 +264,8 @@ fn improving_the_copy_in_a_game_updates_the_saved_part_and_keeps_placeholders_em
 }
 #[test]
 fn real_scenes_parse_round_trip_and_survive_stripping() {
-    for text in [include_str!("../../../../../../../../tools/parity/3d/main.tscn"), include_str!("../../../../../../../dogfood/keeper_main.tscn")]
+    for text in
+        [include_str!("../../../../../../../../tools/parity/3d/main.tscn"), include_str!("../../../../../../../dogfood/keeper_main.tscn")]
     {
         let doc = parse_tscn(text);
         let n = nodes(&doc);
@@ -284,7 +285,7 @@ fn a_scene_changed_in_both_games_is_combined_when_pulling() {
     let store = tmp("store-merge");
     save_part(&a, &store, &spec(&["Model"])).unwrap();
     let b = tmp("merge-b");
-    std::fs::write(b.join("project.godot"), "config_version=5\n").unwrap();
+    std::fs::write(b.join("game.kgame"), "config_version=5\n").unwrap();
     install(&b, &store, "character-controller").unwrap();
     let bscene = b.join("shared/character-controller/scenes/player.tscn");
     std::fs::write(
@@ -329,7 +330,7 @@ fn a_script_edited_in_both_games_is_combined_line_by_line() {
     std::fs::write(a.join("player/config.gd"), "extends RefCounted\nconst SPEED = 5.0\nconst JUMP = 3.0\nconst GRAVITY = 9.0\n").unwrap();
     save_part(&a, &store, &spec(&[])).unwrap();
     let b = tmp("smerge-b");
-    std::fs::write(b.join("project.godot"), "config_version=5\n").unwrap();
+    std::fs::write(b.join("game.kgame"), "config_version=5\n").unwrap();
     install(&b, &store, "character-controller").unwrap();
     std::fs::write(
         b.join("shared/character-controller/player/config.gd"),
@@ -357,7 +358,7 @@ fn the_base_comes_from_the_history_when_the_library_moved_on_two_versions() {
     let store = tmp("store-hist");
     save_part(&a, &store, &spec(&[])).unwrap();
     let b = tmp("hist-b");
-    std::fs::write(b.join("project.godot"), "config_version=5\n").unwrap();
+    std::fs::write(b.join("game.kgame"), "config_version=5\n").unwrap();
     install(&b, &store, "character-controller").unwrap();
     for v in [6.0, 7.0] {
         std::fs::write(a.join("player/config.gd"), format!("extends RefCounted\nconst SPEED = {v}\n")).unwrap();
@@ -385,7 +386,7 @@ fn sending_improvements_back_is_refused_while_the_library_is_newer() {
     let store = tmp("store-block");
     save_part(&a, &store, &spec(&[])).unwrap();
     let b = tmp("block-b");
-    std::fs::write(b.join("project.godot"), "config_version=5\n").unwrap();
+    std::fs::write(b.join("game.kgame"), "config_version=5\n").unwrap();
     install(&b, &store, "character-controller").unwrap();
     let mut sp = spec(&[]);
     sp.update_of = Some("character-controller".into());

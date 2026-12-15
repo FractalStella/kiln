@@ -129,6 +129,7 @@ impl Shell {
     pub(super) fn popped_ui(&mut self, ui: &mut egui::Ui, m: &'static Module, dt: f32) -> bool {
         let ctx = ui.ctx().clone();
         let Some(k) = self.popped.iter().position(|p| p.m.id == m.id) else { return true };
+        crate::wallpaper::paint_base(&ctx);
         if ctx.input(|i| i.viewport().close_requested()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.request(Act::CloseTab(m.id), &ctx);

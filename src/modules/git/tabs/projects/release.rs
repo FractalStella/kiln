@@ -39,7 +39,7 @@ pub fn ext(platform: &str) -> &'static str {
 }
 
 pub fn project_name(path: &Path) -> String {
-    let t = std::fs::read_to_string(path.join("project.godot")).unwrap_or_default();
+    let t = std::fs::read_to_string(path.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
     let n = t.lines().find_map(|l| l.strip_prefix("config/name=\"").and_then(|v| v.strip_suffix('"'))).unwrap_or("");
     let c: String = n.chars().map(|c| if c.is_alphanumeric() || "._-".contains(c) { c } else { '_' }).collect();
     if c.trim_matches('_').is_empty() { path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() } else { c }
@@ -101,7 +101,7 @@ pub fn godot_build(path: &Path, p: &Preset, log: Log) -> anyhow::Result<PathBuf>
     let target = if p.platform == "Web" { out.join("index.html") } else { out.join(format!("{}{}", project_name(path), ext(&p.platform))) };
     log(format!("Building {} -> {}", p.name, target.display()));
     net::run(
-        crate::quiet_command::quiet_command(super::core::godot_tool_for(path))
+        crate::quiet_command::quiet_command(super::core::godot_tool_for(path)?)
             .args(["--headless", "--path"])
             .arg(path)
             .args(["--export-release", &p.name])
@@ -159,7 +159,7 @@ pub fn itch_push(dir: &Path, target: &str, channel: &str, key: &str, version: &s
         return Err(anyhow::anyhow!("Set the itch target first, like user/game"));
     }
     if key.trim().is_empty() {
-        return Err(anyhow::anyhow!("Add your itch.io API key first (More > itch.io key)"));
+        return Err(anyhow::anyhow!("Add your itch.io API key first (Release tab > Set itch.io API key)"));
     }
     log("Getting butler…".into());
     let b = butler()?;

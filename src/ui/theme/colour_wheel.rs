@@ -122,6 +122,7 @@ enum Part {
 /// Draws the wheel in a square of side `size` and lets the user drag on it. Returns true when `hsv` changed.
 pub fn wheel(ui: &mut egui::Ui, hsv: &mut Hsv, shape: Shape, size: f32) -> bool {
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::click_and_drag());
+    crate::wallpaper::solid(ui, rect, crate::wallpaper::Solid::Colour);
     let lay = Layout::new(rect.center(), size);
     let id = resp.id.with("part");
     let mut changed = false;
@@ -211,6 +212,19 @@ fn draw(p: &egui::Painter, lay: &Layout, shape: Shape, hsv: Hsv) {
         }
     }
     p.add(mesh);
+    // An outline, so the dark corner does not melt into a dark panel and the shape reads as see-through (QA-0128).
+    let edge = Stroke::new(theme::BORDER_WIDTH, theme::SEPARATOR);
+    match shape {
+        Shape::Square => {
+            p.rect_stroke(lay.square(), 0.0, edge, egui::StrokeKind::Outside);
+        }
+        Shape::Triangle => {
+            // Pushed out by half the stroke, like the square's outside stroke, so it never covers the colours.
+            let mid = lay.centre;
+            let out = lay.triangle().map(|c| c + (c - mid).normalized() * edge.width);
+            p.add(egui::Shape::closed_line(out.to_vec(), edge));
+        }
+    }
     // Markers: a ring on the hue, a ring on the shade; dark and light strokes so they show on any colour.
     let marks = [lay.ring_point(hsv[0], (lay.inner + lay.outer) / 2.0), lay.sv_point(shape, hsv[1], hsv[2])];
     let radius = (lay.outer - lay.inner) * 0.4;

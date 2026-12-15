@@ -19,7 +19,7 @@ const KINDS: [(&str, &str, &str); 4] = [
     ("stylebox", "styleboxes", "Boxes (backgrounds and borders)"),
 ];
 
-fn colour(value: &Value) -> [f32; 4] {
+pub(super) fn colour(value: &Value) -> [f32; 4] {
     let get = |index: usize| value[index].as_f64().unwrap_or(1.0) as f32;
     [get(0), get(1), get(2), get(3)]
 }

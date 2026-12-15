@@ -25,8 +25,12 @@ pub enum Tool {
     Wand,
     Smudge,
     Blur,
+    /// Paints with a copy of another part of the picture (QA-0188): Ctrl+click sets where it copies from.
+    Clone,
+    /// Like Clone, but the copy takes on the light and colour of where it lands (QA-0188).
+    Heal,
 }
-pub const TOOLS: [(Tool, &str, char); 18] = [
+pub const TOOLS: [(Tool, &str, char); 20] = [
     (Tool::Brush, "Brush", 'P'),
     (Tool::Pencil, "Pixel pencil", 'B'),
     (Tool::Eraser, "Eraser", 'E'),
@@ -45,6 +49,8 @@ pub const TOOLS: [(Tool, &str, char); 18] = [
     (Tool::Wand, "Magic wand", 'W'),
     (Tool::Smudge, "Smudge", 'K'),
     (Tool::Blur, "Blur", 'N'),
+    (Tool::Clone, "Clone stamp", 'C'),
+    (Tool::Heal, "Healing brush", 'Y'),
 ];
 pub fn hint(t: Tool) -> &'static str {
     match t {
@@ -61,11 +67,13 @@ pub fn hint(t: Tool) -> &'static str {
         Tool::Pick => "Left click picks the brush colour, right click the second colour. Hold Alt or I to pick with any tool",
         Tool::Select => "Drag to select - drag inside to move (Ctrl = copy) - Ctrl+C/X/V - Del clears",
         Tool::Lasso => "Draw around any shape. Painting stays inside it. Drag inside with Select to move it",
-        Tool::Text => "Type the words in the options, then click to place them",
+        Tool::Text => "Click the canvas and type; click a text to edit it",
         Tool::Move => "Drag to move the layer, or the selection if there is one. Ctrl = move a copy",
         Tool::Wand => "Click to select the touching area of similar colour (tolerance in options)",
         Tool::Smudge => "Drags colour along the stroke, like a finger in wet paint",
         Tool::Blur => "Softens what the brush passes over",
+        Tool::Clone => "Ctrl+click sets the source, then paint to copy it over",
+        Tool::Heal => "Ctrl+click sets the source, then paint to copy",
     }
 }
 pub fn is_brush(t: Tool) -> bool {
@@ -89,23 +97,103 @@ pub struct Opts {
     pub smooth: bool,
     pub size: i32,
     pub round: bool,
+    /// The smooth eraser's own brush, and the pixel eraser's own size and tip: the eraser keeps its own settings (card 140).
+    #[serde(serialize_with = "brush_with_pictures", deserialize_with = "brush_or_soft")]
+    pub eraser_brush: crate::gfx::brush::model::Brush,
+    pub eraser_size: i32,
+    pub eraser_round: bool,
+    /// The Clone stamp and Healing brush share their own tip: size, edge hardness and strength, whether the source
+    /// moves with the pen across strokes (aligned), and whether it copies every layer as it shows (QA-0188).
+    pub clone_size: i32,
+    pub clone_hard: f32,
+    pub clone_alpha: f32,
+    pub clone_aligned: bool,
+    pub clone_all: bool,
     pub fill_shape: bool,
     pub tol: f32,
+    /// Fill by every layer as it shows, not the current layer alone.
+    pub fill_all: bool,
+    /// Select draws an ellipse instead of a rectangle.
+    pub sel_ellipse: bool,
+    /// Lasso clicks out a polygon point by point instead of drawing freehand.
+    pub lasso_poly: bool,
+    /// Lasso paints the loop with the main colour when it closes, and makes no selection.
+    pub lasso_fill: bool,
+    /// Magic wand: only the area the click reaches (on) or every pixel of that colour (off).
+    pub wand_contig: bool,
+    /// Magic wand samples every layer as it shows, not the current layer alone.
+    pub wand_all: bool,
+    /// The picker reads the current layer alone, not every layer as it shows.
+    pub pick_layer: bool,
+    /// The picker's sample: 1, 3 or 5 pixels square, averaged.
+    pub pick_size: u8,
+    /// Liquify in the transform box (QA-0197): what a dab does, the brush's width in canvas pixels and its strength.
+    pub liq_kind: super::warp::Liq,
+    pub liq_size: f32,
+    pub liq_strength: f32,
+    /// Warp in the transform box: control points along each side of the grid (4 to 6).
+    pub warp_grid: usize,
+    /// The widest opening in the lines a fill does not leak through, in pixels.
+    pub fill_gap: i32,
+    /// How far a fill spreads past its region, under the lines, in pixels.
+    pub fill_grow: i32,
     pub dpat: Dpat,
     pub density: f32,
     pub spray: f32,
     pub sym_x: bool,
     pub sym_y: bool,
+    /// Mirror (X and Y above), radial or kaleidoscope copies (QA-0187), about `sym_at` (parts of the canvas), the axis turned `sym_angle` degrees, `sym_n` turns.
+    pub sym_kind: super::symmetry::Kind,
+    pub sym_n: u32,
+    pub sym_angle: f32,
+    pub sym_at: (f32, f32),
     pub wrap: bool,
+    /// Resting the pen at the end of a freehand stroke snaps it to a line, rectangle or ellipse (QA-0203).
+    pub hold_snap: bool,
     pub grid: bool,
+    /// Rulers, guides, the layout grid (every `grid_step` pixels, in `grid_colour`) and snapping to them (QA-0186).
+    pub rulers: bool,
+    pub show_guides: bool,
+    pub layout_grid: bool,
+    pub grid_step: i32,
+    pub grid_colour: [u8; 4],
+    pub snap: bool,
+    /// Strokes follow the drawing rulers (QA-0196, assist_ui.rs).
+    pub assist: bool,
     pub tile: bool,
     pub gdither: bool,
     /// Gradient: colour to colour, or with one end invisible so the drawing shows through.
     pub gmode: super::gradient::Fade,
-    /// Smudge and Blur: brush size in pixels, and how strongly each dab acts (0 to 1).
-    pub smear_size: f32,
-    pub smear_strength: f32,
+    /// Gradient shape, and the multi-stop colours (two or more replace the two-colour mode; empty uses it).
+    pub gshape: super::gradient::Shape,
+    pub gstops: Vec<super::gradient::Stop>,
+    /// The canvas's paper texture (QA-0206): every brush stroke catches on it. `paper_kind` names a built-in grain
+    /// (`gfx::brush::tips::GRAINS`), `paper_scale` is its size in percent and `paper_depth` how deep its valleys are,
+    /// in percent.
+    pub paper: bool,
+    pub paper_kind: String,
+    pub paper_scale: f32,
+    pub paper_depth: f32,
 }
+
+impl Opts {
+    /// The paper the brush strokes catch on, if it is on.
+    pub fn paper(&self) -> Option<crate::gfx::brush::engine::Paper> {
+        use crate::gfx::brush::tips::GRAINS;
+        if !self.paper || self.paper_depth <= 0.0 {
+            return None;
+        }
+        let kind = GRAINS.iter().find(|g| **g == self.paper_kind).copied().unwrap_or(GRAINS[0]);
+        Some(crate::gfx::brush::engine::Paper::builtin(
+            kind,
+            (self.paper_scale / 100.0).clamp(PAPER_SCALE.0 / 100.0, PAPER_SCALE.1 / 100.0),
+            (self.paper_depth / 100.0).clamp(0.0, 1.0),
+        ))
+    }
+}
+
+/// The paper's size range, in percent.
+pub const PAPER_SCALE: (f32, f32) = (10.0, 400.0);
 /// The brush with its tip, grain and second-tip pictures, which a brush's own JSON leaves out (a `.kbrush` keeps
 /// them as files beside it).
 fn brush_with_pictures<S: serde::Serializer>(b: &crate::gfx::brush::model::Brush, s: S) -> Result<S::Ok, S::Error> {
@@ -143,20 +231,58 @@ impl Default for Opts {
             smooth: true,
             size: 1,
             round: false,
+            eraser_brush: crate::gfx::brush::kiln::default_brush(),
+            eraser_size: 8,
+            eraser_round: false,
+            clone_size: 24,
+            clone_hard: 0.5,
+            clone_alpha: 1.0,
+            clone_aligned: true,
+            clone_all: false,
             fill_shape: false,
             tol: 0.0,
+            fill_all: false,
+            sel_ellipse: false,
+            lasso_poly: false,
+            lasso_fill: false,
+            wand_contig: true,
+            wand_all: false,
+            pick_layer: false,
+            pick_size: 1,
+            liq_kind: super::warp::Liq::Push,
+            liq_size: 80.0,
+            liq_strength: 0.5,
+            warp_grid: 4,
+            fill_gap: 0,
+            fill_grow: 0,
             dpat: Dpat::Checker,
             density: 0.5,
             spray: 0.35,
             sym_x: false,
             sym_y: false,
+            sym_kind: super::symmetry::Kind::Mirror,
+            sym_n: 6,
+            sym_angle: 0.0,
+            sym_at: (0.5, 0.5),
             wrap: false,
-            grid: true,
+            hold_snap: false,
+            grid: false,
+            rulers: false,
+            show_guides: true,
+            layout_grid: false,
+            grid_step: 32,
+            grid_colour: crate::theme::a(crate::theme::TEXT_MUTED, 90).to_srgba_unmultiplied(),
+            snap: true,
+            assist: true,
             tile: false,
             gdither: true,
             gmode: super::gradient::Fade::Colours,
-            smear_size: 24.0,
-            smear_strength: 0.5,
+            gshape: super::gradient::Shape::Linear,
+            gstops: vec![],
+            paper: false,
+            paper_kind: "Paper".into(),
+            paper_scale: 100.0,
+            paper_depth: 60.0,
         }
     }
 }
@@ -179,23 +305,10 @@ impl Ctx<'_> {
 
 pub fn put(b: &mut PixBuf, c: &Ctx, x: i32, y: i32, col: [u8; 4], nosym: bool) {
     let (w, h) = (b.w, b.h);
-    let mut pts = [(x, y); 4];
-    let mut n = 1;
-    if !nosym {
-        if c.o.sym_x {
-            pts[n] = (w - 1 - x, y);
-            n += 1;
-        }
-        if c.o.sym_y {
-            pts[n] = (x, h - 1 - y);
-            n += 1;
-        }
-        if c.o.sym_x && c.o.sym_y {
-            pts[n] = (w - 1 - x, h - 1 - y);
-            n += 1;
-        }
-    }
-    for &(mut px, mut py) in &pts[..n] {
+    let sym = super::symmetry::Sym::of(c.o, w as f32, h as f32);
+    let n = if nosym { 1 } else { sym.count() };
+    for i in 0..n {
+        let (mut px, mut py) = if i == 0 { (x, y) } else { sym.nth(i).pixel(x, y) };
         if c.o.wrap {
             px = px.rem_euclid(w);
             py = py.rem_euclid(h);
@@ -331,14 +444,20 @@ pub fn gradient(b: &mut PixBuf, c: &Ctx, x0: i32, y0: i32, x1: i32, y1: i32, a: 
     }
     b.touch(r);
     let w = b.w as usize;
-    let (dx, dy) = ((x1 - x0) as f32, (y1 - y0) as f32);
-    let l2 = (dx * dx + dy * dy).max(1.0);
+    let d = ((x1 - x0) as f32, (y1 - y0) as f32);
     let dith = c.o.gdither;
+    let shape = c.o.gshape;
     let (a, to) = super::gradient::ends(c.o.gmode, a, o);
+    let stops = if c.o.gstops.len() >= 2 { super::gradient::tidy(&c.o.gstops, (a, to)) } else { super::gradient::tidy(&[], (a, to)) };
     b.px.par_chunks_mut(w * 4).enumerate().skip(r.y as usize).take(r.h as usize).for_each(|(y, row)| {
         for x in r.x..r.x + r.w {
-            let t = (((x - x0) as f32 * dx + (y as i32 - y0) as f32 * dy) / l2).clamp(0.0, 1.0);
-            let col = if dith { if ops::bayer_t(x, y as i32) < t { to } else { a } } else { super::gradient::mix(a, to, t) };
+            let t = super::gradient::param(shape, d, ((x - x0) as f32, (y as i32 - y0) as f32));
+            let col = if dith {
+                let (s0, s1, k) = super::gradient::segment(&stops, t);
+                if ops::bayer_t(x, y as i32) < k { s1 } else { s0 }
+            } else {
+                super::gradient::sample(&stops, t)
+            };
             // Laid over what is there by its alpha, never replacing it: a gradient with some clear in it keeps the drawing.
             let at = x as usize * 4;
             let under = [row[at], row[at + 1], row[at + 2], row[at + 3]];
@@ -350,14 +469,18 @@ pub fn gradient(b: &mut PixBuf, c: &Ctx, x0: i32, y0: i32, x1: i32, y1: i32, a: 
         }
     });
 }
-pub fn flood(b: &mut PixBuf, c: &Ctx, x: i32, y: i32, col: [u8; 4]) {
+/// A flood fill. `seen` is the picture the region is found in (every layer as it shows, QA gap review 29); None
+/// reads the layer itself. With a picture of its own the soft-edge fringe is skipped: the layer's own pixels say
+/// nothing about where the lines in that picture are, so use Expand to tuck the fill under them.
+pub fn flood_seen(b: &mut PixBuf, seen: Option<&[u8]>, c: &Ctx, x: i32, y: i32, col: [u8; 4]) {
     if x < 0 || y < 0 || x >= b.w || y >= b.h {
         return;
     }
-    if c.o.tol == 0.0 && b.get(x, y) == col {
+    if seen.is_none() && c.o.tol == 0.0 && c.o.fill_gap == 0 && c.o.fill_grow == 0 && b.get(x, y) == col {
         return;
     }
-    let spans = ops::flood_spans(&b.px, b.w, b.h, x, y, c.o.tol, c.sel);
+    let src = seen.filter(|s| s.len() == b.px.len()).unwrap_or(&b.px);
+    let spans = super::fill::region(src, b.w, b.h, x, y, c.o.tol, c.sel, c.o.fill_gap, c.o.fill_grow);
     if spans.is_empty() {
         return;
     }
@@ -380,7 +503,9 @@ pub fn flood(b: &mut PixBuf, c: &Ctx, x: i32, y: i32, col: [u8; 4]) {
             b.px[i..i + 4].copy_from_slice(&col);
         }
     }
-    fill_fringe(b, &filled, area, c.sel, seed, col);
+    if seen.is_none() {
+        fill_fringe(b, &filled, area, c.sel, seed, col);
+    }
 }
 
 /// How far the edge of a flood fill reaches into the soft pixels along a line, so no pale outline is left inside the shape.

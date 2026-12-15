@@ -1,0 +1,318 @@
+//! The picture file types Paint exports (PNG, JPEG, WebP, TIFF, layered PSD) and the layered PSD it opens. The
+//! encoders are `imgfmt` and `formats::psd`; the PSD reader is `formats::import::psd`. Here are only the choices of
+//! type and the change between Paint's layer stack and the files' layer trees.
+use super::buf::PixBuf;
+use super::layers::{self, Layer, Stack};
+use crate::formats::psd::Node;
+use crate::gfx::rig2d::model::{Blend, ImpDoc, ImpNode, Mask};
+use crate::modules::PictureTags;
+use crate::util::colour_space::Space;
+
+/// The colour profile and depth of an exported file (QA-0209). Paint works in sRGB, 8 bits per channel; Display P3,
+/// Adobe RGB and Rec. 2020 are conversions on the way out.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct ExportColour {
+    pub space: Space,
+    pub deep: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ExportFmt {
+    Png,
+    Jpeg,
+    Webp,
+    Tiff,
+    Psd,
+}
+impl ExportFmt {
+    pub const ALL: [ExportFmt; 5] = [ExportFmt::Png, ExportFmt::Jpeg, ExportFmt::Webp, ExportFmt::Tiff, ExportFmt::Psd];
+    pub fn ext(self) -> &'static str {
+        match self {
+            ExportFmt::Png => "png",
+            ExportFmt::Jpeg => "jpg",
+            ExportFmt::Webp => "webp",
+            ExportFmt::Tiff => "tif",
+            ExportFmt::Psd => "psd",
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            ExportFmt::Png => "PNG",
+            ExportFmt::Jpeg => "JPEG",
+            ExportFmt::Webp => "WebP",
+            ExportFmt::Tiff => "TIFF",
+            ExportFmt::Psd => "PSD",
+        }
+    }
+    pub fn glyph(self) -> &'static str {
+        match self {
+            ExportFmt::Png => "paint",
+            ExportFmt::Jpeg => "camera",
+            ExportFmt::Webp => "world",
+            ExportFmt::Tiff => "grid",
+            ExportFmt::Psd => "layers",
+        }
+    }
+    pub fn tip(self) -> &'static str {
+        match self {
+            ExportFmt::Png => "PNG: lossless, keeps transparency, one flat picture",
+            ExportFmt::Jpeg => "JPEG: small photo-like file, no transparency (shown over white), quality set below",
+            ExportFmt::Webp => "WebP: lossless, keeps transparency, small web file",
+            ExportFmt::Tiff => "TIFF: lossless print file, keeps transparency",
+            ExportFmt::Psd => "Layered PSD: every layer and folder with its opacity, visibility and blend mode",
+        }
+    }
+    /// JPEG is the one type with a quality to choose.
+    pub fn has_quality(self) -> bool {
+        self == ExportFmt::Jpeg
+    }
+    /// Every flat type can be converted to another colour profile; PSD keeps Paint's sRGB.
+    pub fn has_profile(self) -> bool {
+        self != ExportFmt::Psd
+    }
+    /// PNG and TIFF can hold 16 bits per channel.
+    pub fn has_deep(self) -> bool {
+        matches!(self, ExportFmt::Png | ExportFmt::Tiff)
+    }
+    /// The picture in this format, with the colours converted to another profile and, for PNG and TIFF, 16 bits per channel (QA-0209).
+    pub fn encode_in(self, stack: &Stack, live: &PixBuf, tags: PictureTags, quality: u8, colour: ExportColour) -> anyhow::Result<Vec<u8>> {
+        let (w, h) = (live.w as u32, live.h as u32);
+        let flat = stack.flat(live);
+        let space = if self.has_profile() { colour.space } else { Space::Srgb };
+        let deep = self.has_deep() && colour.deep;
+        match self {
+            ExportFmt::Png => crate::imgfmt::png_in(w, h, &flat, tags, space, deep),
+            ExportFmt::Jpeg => crate::imgfmt::jpeg(w, h, &flat, quality, tags.dpi, space),
+            ExportFmt::Webp => crate::imgfmt::webp(w, h, &flat, space),
+            ExportFmt::Tiff => crate::imgfmt::tiff(w, h, &flat, space, deep),
+            ExportFmt::Psd => Ok(crate::psd::write(w, h, &psd_nodes(stack, live), Some(&flat))),
+        }
+    }
+}
+
+/// Paint's blend mode number for a file's blend mode. PinLight and HardMix have no Paint mode and show as Normal.
+pub fn mode_of(b: Blend) -> u8 {
+    match b {
+        Blend::Multiply => 1,
+        Blend::Screen => 2,
+        Blend::Overlay => 3,
+        Blend::LinearDodge => 4,
+        Blend::Darken => 5,
+        Blend::Lighten => 6,
+        Blend::ColorDodge => 7,
+        Blend::ColorBurn => 8,
+        Blend::LinearBurn => 9,
+        Blend::SoftLight => 10,
+        Blend::HardLight => 11,
+        Blend::VividLight => 12,
+        Blend::LinearLight => 13,
+        Blend::Difference => 14,
+        Blend::Exclusion => 15,
+        Blend::Subtract => 16,
+        Blend::Divide => 17,
+        _ => 0,
+    }
+}
+/// The file blend mode for a Paint mode number. Hue, Saturation, Colour and Luminosity are not in the PSD writer's
+/// list yet and are written as Normal.
+pub fn blend_of(mode: u8) -> Blend {
+    match mode {
+        1 => Blend::Multiply,
+        2 => Blend::Screen,
+        3 => Blend::Overlay,
+        4 => Blend::LinearDodge,
+        5 => Blend::Darken,
+        6 => Blend::Lighten,
+        7 => Blend::ColorDodge,
+        8 => Blend::ColorBurn,
+        9 => Blend::LinearBurn,
+        10 => Blend::SoftLight,
+        11 => Blend::HardLight,
+        12 => Blend::VividLight,
+        13 => Blend::LinearLight,
+        14 => Blend::Difference,
+        15 => Blend::Exclusion,
+        16 => Blend::Subtract,
+        17 => Blend::Divide,
+        _ => Blend::Normal,
+    }
+}
+
+/// The stack as a PSD tree, top first: every layer cut to the part that has paint, a folder as a group.
+pub fn psd_nodes(stack: &Stack, live: &PixBuf) -> Vec<Node> {
+    fn level(stack: &Stack, live: &PixBuf, parent: u32) -> Vec<Node> {
+        let mut out = vec![];
+        for (k, l) in stack.list.iter().enumerate() {
+            if l.parent != parent {
+                continue;
+            }
+            if l.folder {
+                out.push(Node::Group {
+                    name: l.name.clone(),
+                    children: level(stack, live, l.uid),
+                    open: l.open,
+                    hidden: !l.shown,
+                    opacity: l.opacity,
+                    blend: Some(blend_of(l.mode)),
+                });
+                continue;
+            }
+            let b = stack.pixels(k, live);
+            let Some(r) = b.drawn_area() else {
+                out.push(Node::Layer {
+                    name: l.name.clone(),
+                    x: 0,
+                    y: 0,
+                    w: 0,
+                    h: 0,
+                    rgba: vec![],
+                    opacity: l.opacity,
+                    hidden: !l.shown,
+                    blend: blend_of(l.mode),
+                });
+                continue;
+            };
+            let mut rgba = Vec::with_capacity((r.w * r.h * 4) as usize);
+            // A layer mask is baked into the layer's alpha (QA-0194; PSD mask records are not written yet).
+            let mask = stack.mask_values(k, live);
+            for y in r.y..r.y + r.h {
+                let row = ((y * b.w + r.x) * 4) as usize;
+                for (n, px) in b.px[row..row + (r.w * 4) as usize].chunks_exact(4).enumerate() {
+                    let keep = mask.as_ref().map_or(255, |m| m[row / 4 + n] as u32);
+                    let px = [px[0], px[1], px[2], (px[3] as u32 * keep / 255) as u8];
+                    rgba.extend_from_slice(&if l.tint_on { layers::tinted(px, l.tint) } else { px });
+                }
+            }
+            out.push(Node::Layer {
+                name: l.name.clone(),
+                x: r.x,
+                y: r.y,
+                w: r.w as u32,
+                h: r.h as u32,
+                rgba,
+                opacity: l.opacity,
+                hidden: !l.shown,
+                blend: blend_of(l.mode),
+            });
+        }
+        out.reverse();
+        out
+    }
+    level(stack, live, 0)
+}
+
+/// How much of the layer's alpha its masks keep at layer pixel (x, y), 0 to 255. Outside a mask's box the mask's
+/// own fill value counts.
+fn mask_keep(masks: &[std::sync::Arc<Mask>], lx: i32, ly: i32, x: i32, y: i32) -> u32 {
+    let mut keep = 255u32;
+    for m in masks {
+        let (mx, my) = (x + lx - m.x, y + ly - m.y);
+        let v = if mx >= 0 && my >= 0 && (mx as u32) < m.w && (my as u32) < m.h {
+            m.a.get(my as usize * m.w as usize + mx as usize).copied().unwrap_or(m.init)
+        } else {
+            m.init
+        };
+        keep = keep * v as u32 / 255;
+    }
+    keep
+}
+
+/// A canvas-size buffer with a file layer placed at its (x, y) and its masks baked into the alpha.
+fn placed(w: i32, h: i32, x: i32, y: i32, lw: u32, lh: u32, rgba: &[u8], masks: &[std::sync::Arc<Mask>]) -> Vec<u8> {
+    let mut px = vec![0u8; (w * h * 4) as usize];
+    if rgba.len() < (lw as usize * lh as usize * 4) {
+        return px;
+    }
+    for sy in 0..lh as i32 {
+        let cy = y + sy;
+        if cy < 0 || cy >= h {
+            continue;
+        }
+        for sx in 0..lw as i32 {
+            let cx = x + sx;
+            if cx < 0 || cx >= w {
+                continue;
+            }
+            let s = (sy as usize * lw as usize + sx as usize) * 4;
+            let d = (cy as usize * w as usize + cx as usize) * 4;
+            px[d..d + 4].copy_from_slice(&rgba[s..s + 4]);
+            if !masks.is_empty() {
+                px[d + 3] = (px[d + 3] as u32 * mask_keep(masks, x, y, sx, sy) / 255) as u8;
+            }
+        }
+    }
+    px
+}
+
+/// The layers of an opened layered file as a Paint stack (and its current layer's pixels): groups become folders,
+/// masks are baked into the layers, a layer clipped to the one below keeps its clipping. The top layer is current.
+pub fn stack_from(doc: &ImpDoc) -> Option<(Stack, PixBuf)> {
+    fn walk(nodes: &[ImpNode], parent: u32, uid: &mut u32, w: i32, h: i32, out: &mut Vec<Layer>) {
+        for n in nodes {
+            match n {
+                ImpNode::Group { name, opacity, hidden, blend, children, .. } => {
+                    *uid += 1;
+                    let mut f = Layer::plain(*uid, name.clone());
+                    f.folder = true;
+                    f.parent = parent;
+                    f.shown = !*hidden;
+                    f.opacity = *opacity;
+                    f.mode = mode_of(*blend);
+                    f.buf = Some(PixBuf::new(w, h, vec![0u8; (w * h * 4) as usize]));
+                    let id = f.uid;
+                    let before = out.len();
+                    walk(children, id, uid, w, h, out);
+                    if out.len() > before {
+                        out.push(f);
+                    }
+                }
+                ImpNode::Layer { name, opacity, hidden, blend, x, y, w: lw, h: lh, rgba, masks, clip_base } => {
+                    *uid += 1;
+                    let mut l = Layer::plain(*uid, name.clone());
+                    l.parent = parent;
+                    l.shown = !*hidden;
+                    l.opacity = *opacity;
+                    l.mode = mode_of(*blend);
+                    l.clipped = clip_base.is_some();
+                    l.buf = Some(PixBuf::new(w, h, placed(w, h, *x, *y, *lw, *lh, rgba, masks)));
+                    out.push(l);
+                }
+            }
+        }
+    }
+    let (w, h) = (doc.width as i32, doc.height as i32);
+    if w <= 0 || h <= 0 {
+        return None;
+    }
+    let mut list = vec![];
+    walk(&doc.nodes, 0, &mut 0, w, h, &mut list);
+    let active = list.iter().rposition(|l| !l.folder)?;
+    Stack::assembled(list, active)
+}
+
+/// The file types Paint opens as layers.
+pub const LAYERED: [&str; 2] = ["psd", "psb"];
+pub fn is_layered(p: &std::path::Path) -> bool {
+    p.extension().and_then(|e| e.to_str()).is_some_and(|e| LAYERED.iter().any(|l| l.eq_ignore_ascii_case(e)))
+}
+/// A layered file as a stack, or None when it cannot be read or has no paint.
+pub fn open_layered(p: &std::path::Path) -> Option<(Stack, PixBuf)> {
+    stack_from(&crate::import::open(p, &crate::gfx::rig2d::model::ImportOpts::default()).ok()?)
+}
+/// A picture file as flat RGBA in sRGB: a layered file is its layers composed. The fourth value names the colour
+/// profile the picture was converted from, if it had one other than sRGB (`imgfmt::decode_rgba_managed`).
+pub fn decode_any(p: &std::path::Path) -> Option<(u32, u32, Vec<u8>, Option<String>)> {
+    if is_layered(p) {
+        let (stack, live) = open_layered(p)?;
+        return Some((live.w as u32, live.h as u32, stack.flat(&live), None));
+    }
+    std::fs::read(p).ok().and_then(|b| crate::imgfmt::decode_rgba_managed(&b))
+}
+/// The status line after a picture came in converted from another profile.
+pub fn converted_note(from: &str) -> String {
+    format!("Converted from {from} to sRGB")
+}
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/paint/tabs/paint/file_formats/tests.rs"]
+mod tests;

@@ -79,8 +79,15 @@ keyring-core = "1"
 # Secret Service on Linux (pure Rust over D-Bus, no libdbus or secret-tool needed).
 [target.'cfg(windows)'.dependencies]
 windows-native-keyring-store = "1"
+# Kiln's window hears Windows shutting down (platform/session_end.rs, QA-0134); winit does not pass it on.
+# Win32_UI_Input_Pointer: pen tilt (platform/tablet.rs, QA-0145); winit reads only the pressure.
+# The Com, Ole, Memory, DataExchange and Gdi features: Kiln's own drop target, so pictures dragged from a browser
+# arrive (platform/drops/win.rs, QA-0135).
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_Pointer", "Win32_System_Threading", "Win32_System_Diagnostics_Debug", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Ole", "Win32_System_Memory", "Win32_System_DataExchange", "Win32_Graphics_Gdi"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# Pen tilt on X11 (platform/tablet.rs, QA-0145): XInput 2 valuators, which winit drops. Already in the build through winit.
+x11rb = { version = "0.13", features = ["xinput"] }
 zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-crypto-rust"] }
 # Tablet pens on Wayland (platform/tablet.rs): winit 0.30 has no tablet support. The same versions winit already
 # builds, so nothing new is downloaded; client_system shares winit's libwayland connection.
@@ -120,3 +127,8 @@ roxmltree = "0.20"
 serde_json = "1"
 flate2 = "1"
 resvg = "0.45"
+
+# eframe 0.37.0 with one addition (window_surfaces: which Wayland surface each viewport's window has), so a pen on
+# Wayland reaches popped-out windows. See docs/dependencies.md for what changed and how to re-apply it.
+[patch.crates-io]
+eframe = { path = "vendor/eframe" }

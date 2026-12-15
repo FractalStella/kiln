@@ -585,7 +585,7 @@ fn swatch(ui: &mut egui::Ui, fill: Fill, picked: bool) -> egui::Response {
     let p = ui.painter();
     let inner = rect.shrink(3.0);
     match fill {
-        Fill::Clear => crate::ui::canvas2d::checker_with(p, inner, inner.width() / 4.0, theme::TEXT_MUTED, theme::SURFACE_RAISED),
+        Fill::Clear => crate::ui::canvas2d::checker_with(p, inner, inner.width() / 4.0, theme::TEXT_MUTED, theme::CONTROL),
         Fill::Colour(c) => {
             p.rect_filled(inner, 3.0, Color32::from_rgb(c[0], c[1], c[2]));
         }
@@ -596,7 +596,7 @@ fn swatch(ui: &mut egui::Ui, fill: Fill, picked: bool) -> egui::Response {
     } else if r.hovered() {
         theme::TEXT_MUTED
     } else {
-        theme::BORDER
+        theme::SEPARATOR
     };
     p.rect_stroke(rect.shrink(1.0), 4.0, egui::Stroke::new(if picked { 2.0 } else { 1.0 }, ring), egui::StrokeKind::Inside);
     r

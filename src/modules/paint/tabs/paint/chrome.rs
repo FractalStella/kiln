@@ -1,23 +1,78 @@
 //! Paint's tool column, document picker, gallery, top bar and palettes.
 use super::*;
 
+/// The canvas list: cards per row, card size, the gap between cards, the scrollbar's room and the list's tallest height.
+const GALLERY_COLS: f32 = 5.0;
+const GALLERY_CARD: egui::Vec2 = vec2(86.0, 104.0);
+const GALLERY_GAP: f32 = 6.0;
+const GALLERY_SCROLLBAR: f32 = 12.0;
+const GALLERY_MAX_H: f32 = 560.0;
+
+/// Room the colour squares and the swap button need under the tools.
+const COLOUR_BLOCK_H: f32 = 96.0;
+const TOOL_COLUMN_ID: &str = "paint_tools";
+/// The tool column's groups (QA-0185): move and select, paint, fill, shapes, text, picker; each in its group colour.
+const TOOL_GROUPS: [(&[Tool], egui::Color32); 6] = [
+    (&[Tool::Move, Tool::Select, Tool::Lasso, Tool::Wand], crate::theme::GROUP_6),
+    (
+        &[Tool::Brush, Tool::Pencil, Tool::Eraser, Tool::Spray, Tool::Dither, Tool::Smudge, Tool::Blur, Tool::Clone, Tool::Heal],
+        crate::theme::GROUP_2,
+    ),
+    (&[Tool::Fill, Tool::Gradient], crate::theme::GROUP_4),
+    (&[Tool::Line, Tool::Rect, Tool::Ellipse], crate::theme::GROUP_5),
+    (&[Tool::Text], crate::theme::GROUP_7),
+    (&[Tool::Pick], crate::theme::GROUP_8),
+];
+
+/// The group colour of tool `t` in the tool column.
+pub(super) fn tool_colour(t: Tool) -> egui::Color32 {
+    TOOL_GROUPS.iter().find(|g| g.0.contains(&t)).map_or(crate::theme::TEXT_SECONDARY, |g| g.1)
+}
+
 impl Paint {
     pub(super) fn tool_column(&mut self, ui: &mut egui::Ui) {
         ui.vertical_centered(|ui| {
             ui.spacing_mut().item_spacing.y = 3.0;
-            for (t, name, k) in TOOLS {
-                if tool_btn(ui, t, self.tool == t, name, k).clicked() {
-                    self.tool = t;
-                    self.spring = None;
-                }
-            }
-            ui.add_space(12.0);
-            let (r, resp) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::click());
-            let p = ui.painter();
+            // The colours stay in view: when the window is short the tools scroll above them.
+            egui::ScrollArea::vertical().max_height((ui.available_height() - COLOUR_BLOCK_H).max(60.0)).auto_shrink([false, true]).show(
+                ui,
+                |ui| {
+                    ui.spacing_mut().item_spacing.y = crate::theme::size::GAP_S;
+                    for (n, (group, colour)) in TOOL_GROUPS.iter().enumerate() {
+                        let items: Vec<crate::ui::dock::flyout::Item> = group
+                            .iter()
+                            .map(|&t| crate::ui::dock::flyout::Item {
+                                name: TOOLS.iter().find(|x| x.0 == t).map_or("", |x| x.1).to_string(),
+                                keys: actions::keys(actions::tool_action(t)),
+                                hint: hint(t).to_string(),
+                            })
+                            .collect();
+                        let lit = group.iter().position(|t| self.tool_lit(*t));
+                        let mut icon = |p: &egui::Painter, i: usize, c: Pos2, col: egui::Color32| tool_icon(p, group[i], c, col);
+                        if let Some(i) = crate::ui::dock::flyout::group(ui, TOOL_COLUMN_ID, n, *colour, &items, lit, &mut icon) {
+                            self.select_tool(group[i]);
+                            self.spring = None;
+                        }
+                    }
+                },
+            );
+            ui.add_space(8.0);
+            let (r, _) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::hover());
             let back = ERect::from_min_size(r.min + vec2(13.0, 13.0), vec2(22.0, 22.0));
             let front = ERect::from_min_size(r.min + vec2(1.0, 1.0), vec2(22.0, 22.0));
+            // The second colour swaps in without opening the picker (QA-0089); the front square opens it.
+            let swap_hit = ui.interact(back, ui.scope_id().with("second_colour"), Sense::click());
+            let resp = ui.interact(front, ui.scope_id().with("brush_colour"), Sense::click());
+            if crate::theme::steady_tip(swap_hit, |ui| {
+                ui.label(colour_panel::SECOND_COLOUR_TIP);
+            })
+            .clicked()
+            {
+                self.swap_colors();
+            }
+            let p = ui.painter();
             colour_panel::swatch(p, back, self.c2, self.clear[1]);
-            p.rect_stroke(back, 3.0, EStroke::new(1.0, crate::theme::BORDER), egui::StrokeKind::Outside);
+            p.rect_stroke(back, 3.0, EStroke::new(1.0, crate::theme::SEPARATOR), egui::StrokeKind::Outside);
             colour_panel::swatch(p, front, self.c1, self.clear[0]);
             p.rect_stroke(
                 front,
@@ -25,7 +80,9 @@ impl Paint {
                 EStroke::new(1.5, if resp.hovered() { crate::theme::ACCENT } else { crate::theme::BACKGROUND }),
                 egui::StrokeKind::Outside,
             );
-            let resp = resp.on_hover_text("Colours: primary (left mouse) and secondary (right mouse). Click to pick colours");
+            let resp = crate::theme::steady_tip(resp, |ui| {
+                ui.label("Colours: primary (left mouse) and secondary (right mouse). Click to pick colours");
+            });
             egui::Popup::menu(&resp)
                 .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                 .align(egui::RectAlign::RIGHT_START)
@@ -33,48 +90,74 @@ impl Paint {
             if crate::theme::icon_btn(ui, "switch", "Swap the brush colour and the second colour (X)").clicked() {
                 self.swap_colors();
             }
-            ui.add_space(6.0);
-            panel_toggle(ui, &mut self.props_open, "gear", "Tool properties");
-            panel_toggle(ui, &mut self.colour_open, "paint", "Colour");
-            panel_toggle(ui, &mut self.brushes_open, "brush", "Brushes");
-            panel_toggle(ui, &mut self.layers_open, "layers2", "Layers");
         });
     }
-    pub(super) fn colour_popover(&mut self, ui: &mut egui::Ui) {
-        ui.set_min_width(250.0);
-        ui.horizontal(|ui| {
-            crate::theme::segmented(ui, &mut self.edit2, &[(false, "Brush colour", "Left mouse"), (true, "Second colour", "Right mouse")]);
-            if crate::theme::icon_btn(ui, "switch", "Swap the brush colour and the second colour (X)").clicked() {
-                self.swap_colors();
-            }
-            self.clear_button(ui);
-        });
-        ui.add_space(4.0);
-        let n = if self.edit2 { 2 } else { 1 };
-        let cur = if self.edit2 { self.c2 } else { self.c1 };
-        let mut c = c32(cur);
-        if egui::color_picker::color_picker_color32(ui, &mut c, egui::color_picker::Alpha::Opaque) {
-            self.set_color(n, [c.r(), c.g(), c.b()]);
-        }
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Hex").color(crate::theme::TEXT_SECONDARY));
-            let hex = if self.edit2 { &mut self.hex2 } else { &mut self.hex1 };
-            let r = ui.add(egui::TextEdit::singleline(hex).desired_width(80.0));
-            if r.lost_focus() {
-                let h = hex.clone();
-                match ops::hex2rgb(&h) {
-                    Some(c) => self.set_color(n, c),
-                    None => self.set_color(n, cur),
+    /// The Docks menu (QA-0125): one row per dock to show or hide it, and one to bring them all back.
+    pub(super) fn docks_menu(&mut self, ui: &mut egui::Ui) {
+        crate::theme::icon_menu(ui, "docks", "Docks: show or hide the panels around the canvas", |ui| {
+            let rows: [(&str, &str, &str, bool); 5] = [
+                ("gear", "Tool properties", "The settings of the tool in use", self.props_open),
+                ("paint", "Colour", "The colour wheel", self.colour_open),
+                ("brush", "Brushes", "The brush library", self.brushes_open),
+                ("layers", "Layers", "The layers of this canvas and its History tab", self.layers_open),
+                ("play", "Game preview", "The picture as the game shows it, and the Navigator tab", self.preview_open),
+            ];
+            let mut flip = None;
+            for (n, (icon, name, tip, on)) in rows.iter().enumerate() {
+                if crate::theme::icon_text_button(ui, icon, name, *on, tip).clicked() {
+                    flip = Some(n);
                 }
             }
-        });
-        if !self.recent.is_empty() {
-            crate::theme::section(ui, "Recent");
-            let (p, _) = Self::swatches(ui, &self.recent.clone(), false, true, 16.0);
-            if let Some((m, c)) = p {
-                self.set_color(m, c);
+            if crate::theme::icon_text_button(
+                ui,
+                "patterns",
+                "Navigator",
+                self.navigator,
+                "The whole picture with the visible part outlined: drag to pan, zoom, fit",
+            )
+            .clicked()
+            {
+                self.navigator = !self.navigator;
             }
+            ui.separator();
+            if crate::theme::btn(ui, "Show all docks").clicked() {
+                (self.props_open, self.colour_open, self.brushes_open, self.layers_open, self.preview_open) =
+                    (true, true, true, true, true);
+                ui.close();
+            }
+            match flip {
+                Some(0) => self.props_open = !self.props_open,
+                Some(1) => self.colour_open = !self.colour_open,
+                Some(2) => self.brushes_open = !self.brushes_open,
+                Some(3) => self.layers_open = !self.layers_open,
+                Some(_) => self.preview_open = !self.preview_open,
+                None => {}
+            }
+        });
+    }
+    /// Keeps the shown / hidden docks in the saved settings, shared by every Paint tab: a choice saved by another tab
+    /// (or at start) is taken over, a change made here is saved.
+    pub(super) fn keep_docks(&mut self, ctx: &egui::Context) {
+        let id = egui::Id::unique("paint_docks_open");
+        let stored: Option<[bool; 5]> = ctx.data_mut(|m| m.get_persisted(id));
+        if let Some(s) = stored.filter(|s| Some(*s) != self.docks_seen) {
+            [self.props_open, self.colour_open, self.brushes_open, self.layers_open, self.preview_open] = s;
+            self.docks_seen = Some(s);
+            return;
         }
+        let now = [self.props_open, self.colour_open, self.brushes_open, self.layers_open, self.preview_open];
+        if Some(now) != self.docks_seen {
+            ctx.data_mut(|m| m.insert_persisted(id, now));
+            self.docks_seen = Some(now);
+        }
+    }
+    /// The swatches' popover: the same picker as the Colour dock (wheel, sliders, harmony, recent colours), so one picker
+    /// looks the same everywhere.
+    pub(super) fn colour_popover(&mut self, ui: &mut egui::Ui) {
+        ui.set_min_width(230.0);
+        ui.set_max_width(230.0);
+        crate::theme::section(ui, "Colour");
+        self.colour_panel(ui);
         ui.label(egui::RichText::new("The palette is in the bar under the canvas").small().color(crate::theme::TEXT_MUTED));
     }
     pub(super) fn new_dialog(&mut self, cx: &TabCtx) {
@@ -96,10 +179,10 @@ impl Paint {
         let w = (ng.size().x.min(180.0) + sg.size().x + 70.0).max(150.0);
         let (r, resp) = ui.allocate_exact_size(vec2(w, 30.0), Sense::click());
         let p = ui.painter();
-        p.rect_filled(r, 7.0, if resp.hovered() { crate::theme::SURFACE_RAISED } else { crate::theme::BACKGROUND });
-        p.rect_stroke(r, 7.0, EStroke::new(1.0, crate::theme::BORDER), egui::StrokeKind::Inside);
+        p.rect_filled(r, 7.0, if resp.hovered() { crate::theme::CONTROL } else { crate::theme::BACKGROUND });
+        p.rect_stroke(r, 7.0, EStroke::new(1.0, crate::theme::SEPARATOR), egui::StrokeKind::Inside);
         let tr = ERect::from_min_size(r.min + vec2(5.0, 4.0), vec2(22.0, 22.0));
-        p.rect_filled(tr, 3.0, crate::theme::SURFACE_SUNKEN);
+        p.rect_filled(tr, 3.0, crate::theme::FIELD);
         if let Some((_, th)) = doc.as_ref().and_then(|d| self.thumbs.get(&d.id)) {
             let s = th.size_vec2();
             let ir = ERect::from_center_size(tr.center(), s * (22.0 / s.x.max(s.y)));
@@ -123,7 +206,7 @@ impl Paint {
         egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| self.gallery(ui, cx, doc));
     }
     pub(super) fn gallery(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
-        ui.set_width(372.0);
+        ui.set_width(GALLERY_COLS * (GALLERY_CARD.x + GALLERY_GAP) + GALLERY_SCROLLBAR);
         ui.horizontal(|ui| {
             ui.label(
                 egui::RichText::new("Canvases")
@@ -135,44 +218,13 @@ impl Paint {
         ui.add_space(4.0);
         let list: Vec<(u32, String, u32, u32)> = cx.shared.textures.iter().map(|t| (t.id, t.name.clone(), t.w, t.h)).collect();
         let mut act: Option<(&'static str, u32)> = None;
-        egui::ScrollArea::vertical().max_height(430.0).show(ui, |ui| {
+        // The list opens tall enough for every card up to its cap, instead of one row with a scrollbar (QA-0120).
+        let rows = list.len().max(1).div_ceil(GALLERY_COLS as usize) as f32;
+        let tall = (rows * (GALLERY_CARD.y + GALLERY_GAP)).min(GALLERY_MAX_H);
+        egui::ScrollArea::vertical().max_height(GALLERY_MAX_H).min_scrolled_height(tall).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-                let cs = vec2(86.0, 104.0);
-                for (k, (g, l, tip)) in [
-                    ("plus", "New", "A blank canvas"),
-                    ("import", "Import", "A picture as a new canvas or into this one. Dropping an image on the window works too"),
-                ]
-                .into_iter()
-                .enumerate()
-                {
-                    let (r, resp) = ui.allocate_exact_size(cs, Sense::click());
-                    let p = ui.painter();
-                    let hot = resp.hovered();
-                    p.rect_filled(r, 8.0, if hot { crate::theme::SURFACE_RAISED } else { crate::theme::BACKGROUND });
-                    p.rect_stroke(
-                        r,
-                        8.0,
-                        EStroke::new(1.0, if k == 0 { crate::theme::a(crate::theme::ACCENT, 140) } else { crate::theme::BORDER }),
-                        egui::StrokeKind::Inside,
-                    );
-                    crate::theme::glyph(
-                        p,
-                        g,
-                        r.center() - vec2(0.0, 12.0),
-                        if k == 0 { crate::theme::ACCENT } else { crate::theme::TEXT_SECONDARY },
-                    );
-                    p.text(
-                        r.center() + vec2(0.0, 14.0),
-                        egui::Align2::CENTER_CENTER,
-                        l,
-                        egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()),
-                        crate::theme::TEXT,
-                    );
-                    if resp.on_hover_text(tip).clicked() {
-                        act = Some((if k == 0 { "new" } else { "import" }, 0));
-                    }
-                }
+                ui.spacing_mut().item_spacing = vec2(GALLERY_GAP, GALLERY_GAP);
+                let cs = GALLERY_CARD;
                 for (id, name, w, h) in &list {
                     let (r, resp) = ui.allocate_exact_size(cs, Sense::click());
                     let p = ui.painter();
@@ -181,18 +233,18 @@ impl Paint {
                         r,
                         8.0,
                         if sel {
-                            crate::theme::SURFACE_SELECTED
+                            crate::theme::SELECTED
                         } else if resp.hovered() {
-                            crate::theme::SURFACE_RAISED
+                            crate::theme::CONTROL
                         } else {
-                            crate::theme::SURFACE
+                            crate::theme::DOCK
                         },
                     );
                     if sel {
                         p.rect_stroke(r, 8.0, EStroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 150)), egui::StrokeKind::Inside);
                     }
                     let tr = ERect::from_min_size(r.min + vec2(7.0, 7.0), vec2(72.0, 64.0));
-                    p.rect_filled(tr, 4.0, crate::theme::SURFACE_SUNKEN);
+                    p.rect_filled(tr, 4.0, crate::theme::FIELD);
                     if let Some((_, th)) = self.thumbs.get(id) {
                         let s = th.size_vec2();
                         let k = (72.0 / s.x).min(64.0 / s.y);
@@ -236,21 +288,20 @@ impl Paint {
         });
         let Some((a, id)) = act else { return };
         match a {
-            "new" => self.new_dialog(cx),
-            "import" => crate::ui::files::pick("paint_img", || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS)),
             "open" => self.select_tex(id),
             "rename" => {
                 let name = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
                 self.dialog = Some(Dialog::Rename { id, name });
             }
             "dup" => {
-                let src = match doc.as_ref().filter(|d| d.id == id) {
-                    Some(d) => Some((d.buf.w, d.buf.h, d.buf.px.clone())),
-                    None => cx.shared.texture(id).map(|t| (t.w as i32, t.h as i32, t.rgba.to_vec())),
-                };
                 let name = cx.shared.texture(id).map_or("texture".into(), |t| format!("{}_copy", t.name));
-                if let Some((w, h, px)) = src {
-                    self.add_tex(cx, &name, w, h, px);
+                match doc.as_ref().filter(|d| d.id == id) {
+                    Some(d) => self.duplicate_canvas(cx, d, &name),
+                    None => {
+                        if let Some((w, h, px)) = cx.shared.texture(id).map(|t| (t.w as i32, t.h as i32, t.rgba.to_vec())) {
+                            self.add_tex(cx, &name, w, h, px);
+                        }
+                    }
                 }
             }
             "delete" => self.dialog = Some(Dialog::Delete { id }),
@@ -279,126 +330,127 @@ impl Paint {
                 }
                 ui.separator();
                 self.edit_menu(ui, d);
+                self.image_menu(ui, d);
+                self.filter_menu(ui, d);
+                self.view_menu(ui, d);
                 self.import_menu(ui);
-                crate::forge_ui::toggle(ui, &mut self.opts.grid, "Grid", "Pixel grid (H)");
-                if crate::forge_ui::toggle(ui, &mut self.opts.tile, "Tile 3×3", "See the canvas repeated, to check seams (T)") {
+                self.references_menu(ui);
+                self.timelapse_menu(ui, d, cx);
+                self.docks_menu(ui);
+                let now = self.layout_now(ui.ctx());
+                if let Some(l) = crate::ui::dock::workspace::switcher(ui, docks::MODULE, &docks::presets(), &now) {
+                    self.apply_layout(ui.ctx(), &l);
+                }
+                crate::forge_ui::toggle(ui, &mut self.opts.grid, "Grid", &format!("{}, from 2x zoom", actions::tip(&actions::GRID)));
+                if crate::forge_ui::toggle(ui, &mut self.opts.tile, "Tile 3×3", &actions::tip(&actions::TILE)) {
                     self.fit_pending = true;
                 }
-                if crate::theme::tool_button(ui, "fit", false, "Fit in view", "", "").clicked() {
+                if crate::theme::tool_button(ui, "fit", false, "Fit in view", &actions::keys(&actions::FIT), "").clicked() {
                     self.fit_pending = true;
                 }
-                if crate::theme::tool_button(ui, "mirror", self.flip_view, "Flip view", "F", FLIP_TIP).clicked() {
+                if crate::theme::tool_button(ui, "mirror", self.flip_view, "Flip view", &actions::keys(&actions::FLIP), FLIP_TIP).clicked()
+                {
                     self.flip_view = !self.flip_view;
+                }
+                // One turned view for several open canvases is not supported: the button says so instead of doing nothing.
+                let one = self.docs.len() <= 1;
+                let turn = crate::theme::enabled_group(ui, one, "Close the other canvases to rotate the view", |ui| {
+                    crate::theme::tool_button(
+                        ui,
+                        "rotate",
+                        self.rot != 0.0,
+                        "Rotate view",
+                        &format!("{} {}", actions::keys(&actions::ROTATE_LEFT), actions::keys(&actions::ROTATE_RIGHT)),
+                        ROTATE_TIP,
+                    )
+                })
+                .inner;
+                if turn.clicked() {
+                    self.rotate_view(ROTATE_STEP);
+                }
+                if turn.secondary_clicked() {
+                    self.rot = 0.0;
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 let has = doc.is_some();
                 if crate::theme::enabled_group(ui, has, "There is no canvas to export yet", |ui| {
-                    crate::theme::primary_button(ui, "export", "Export", "Save this canvas as a PNG file")
+                    crate::theme::primary_button(ui, "export", "Export", "Save this canvas as a picture or layered file")
                 })
                 .inner
                 .clicked()
                 {
-                    if let Some(d) = doc.as_ref() {
-                        let tags = cx.shared.texture(d.id).map(|t| t.tags).unwrap_or_default();
-                        self.export_png(d, if name.is_empty() { "texture" } else { &name }, tags);
+                    if doc.is_some() {
+                        let (fmt, quality, colour) = self.export_pick;
+                        self.dialog = Some(Dialog::Export {
+                            name: if name.is_empty() { "texture".into() } else { name.to_string() },
+                            fmt,
+                            quality,
+                            colour,
+                        });
                     }
                 }
                 let id = doc.as_ref().map(|d| d.id);
                 let g = id.and_then(|i| self.anims.get(&i)).and_then(|a| a.graph_json());
                 let mut act: Option<&'static str> = None;
-                crate::theme::more_menu(ui, "More", |ui| {
-                    if crate::theme::btn(ui, "New canvas…").clicked() {
-                        act = Some("new");
-                        ui.close();
-                    }
-                    if ui
-                        .button("Import…")
-                        .on_hover_text("An image as a new canvas or into this one. Dropping an image on the window works too")
-                        .clicked()
-                    {
-                        act = Some("import");
-                        ui.close();
-                    }
-                    ui.separator();
-                    crate::theme::enabled_group(ui, has, "There is no canvas yet", |ui| {
-                        if crate::theme::btn(ui, "Rename…").clicked() {
-                            act = Some("rename");
-                            ui.close();
-                        }
-                        if crate::theme::btn(ui, "Resize…").clicked() {
-                            act = Some("resize");
-                            ui.close();
-                        }
-                        if crate::theme::btn(ui, "Duplicate").clicked() {
-                            act = Some("dup");
-                            ui.close();
-                        }
-                        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete canvas…").color(crate::theme::DANGER)).clicked()
-                        {
-                            act = Some("delete");
-                            ui.close();
-                        }
-                        ui.separator();
-                        if crate::theme::btn(ui, "Open in Generate…")
-                            .on_hover_text("Open Generate with this canvas as the starting point")
-                            .clicked()
-                        {
-                            act = Some("generate");
-                            ui.close();
-                        }
-                    });
-                    if ui
-                        .add_enabled(g.is_some(), egui::Button::new("Animate in Anim nodes"))
-                        .on_hover_text("Open the node graph of this canvas's animation (pick an effect under Animate first)")
-                        .on_disabled_hover_text("Pick an effect under Animate (top bar) first")
-                        .clicked()
-                    {
-                        act = Some("nodes");
-                        ui.close();
-                    }
-                });
-                crate::theme::enabled_group(ui, has, "There is no canvas yet", |ui| {
-                    ui.separator();
-                    if crate::theme::icon_text_button(
-                        ui,
-                        "animate",
-                        "Animate",
-                        self.dock == 2,
-                        "Quick canvas animations: scroll, water, pulse, flipbook…",
-                    )
-                    .clicked()
-                    {
-                        self.dock = if self.dock == 2 { 0 } else { 2 };
-                    }
-                    if crate::theme::icon_text_button(
-                        ui,
-                        "filter",
-                        "Adjust",
-                        self.dock == 1,
-                        "Hue, saturation, brightness, contrast and filters (blur, quantize, dither, make seamless…)",
-                    )
-                    .clicked()
-                    {
-                        self.dock = if self.dock == 1 { 0 } else { 1 };
-                    }
-                });
+                if crate::theme::icon_btn_if(ui, true, "key", "Keyboard shortcuts: see and change the keys of every Paint action").clicked()
+                {
+                    self.shortcuts.open = true;
+                }
+                let kiln = actions::key_set_active(false);
+                let photoshop = actions::key_set_active(true);
+                if crate::theme::icon_text_button(
+                    ui,
+                    "key",
+                    "Kiln keys",
+                    kiln,
+                    "Paint's own keys, the default. Replaces the keys you set before",
+                )
+                .clicked()
+                {
+                    actions::apply_key_set(false);
+                }
+                if crate::theme::icon_text_button(
+                    ui,
+                    "key",
+                    "Classic keys",
+                    photoshop,
+                    "Common tools on the keys other painting programs use; replaces your own keys",
+                )
+                .clicked()
+                {
+                    actions::apply_key_set(true);
+                }
+                if crate::theme::icon_btn_if(ui, has, "pen", "Rename canvas").clicked() {
+                    act = Some("rename");
+                }
+                if crate::theme::icon_btn_if(ui, has, "scale", "Resize canvas").clicked() {
+                    act = Some("resize");
+                }
+                if crate::theme::icon_btn_if(ui, has, "duplicate", "Duplicate canvas").clicked() {
+                    act = Some("dup");
+                }
+                if crate::theme::icon_btn_tinted(ui, has, "delete", crate::theme::DANGER, "Delete canvas").clicked() {
+                    act = Some("delete");
+                }
+                if crate::theme::icon_btn_if(ui, has, "generate", "Open this canvas in Generate").clicked() {
+                    act = Some("generate");
+                }
+                if g.is_some() && crate::theme::icon_btn_if(ui, true, "nodes", "Open this canvas's saved animation in Anim nodes").clicked()
+                {
+                    act = Some("nodes");
+                }
                 match (act, id) {
-                    (Some("new"), _) => self.new_dialog(cx),
-                    (Some("import"), _) => {
-                        crate::ui::files::pick("paint_img", || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS))
-                    }
                     (Some("rename"), Some(id)) => self.dialog = Some(Dialog::Rename { id, name: name.clone() }),
                     (Some("resize"), Some(_)) => {
                         if let Some(d) = doc.as_ref() {
-                            self.dialog = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Scale });
+                            self.dialog = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Smooth, anchor: (1, 1) });
                         }
                     }
                     (Some("dup"), Some(_)) => {
                         if let Some(d) = doc.as_ref() {
-                            let (w, h, px) = (d.buf.w, d.buf.h, d.stack.flat(&d.buf));
-                            self.add_tex(cx, &format!("{name}_copy"), w, h, px);
+                            self.duplicate_canvas(cx, d, &format!("{name}_copy"));
                         }
                     }
                     (Some("delete"), Some(id)) => self.dialog = Some(Dialog::Delete { id }),
@@ -418,7 +470,13 @@ impl Paint {
         });
     }
 
-    pub(super) fn swatches(ui: &mut egui::Ui, list: &[[u8; 3]], removable: bool, wrap: bool, s: f32) -> (Option<(u8, [u8; 3])>, Option<usize>) {
+    pub(super) fn swatches(
+        ui: &mut egui::Ui,
+        list: &[[u8; 3]],
+        removable: bool,
+        wrap: bool,
+        s: f32,
+    ) -> (Option<(u8, [u8; 3])>, Option<usize>) {
         let mut pick = None;
         let mut rem = None;
         ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
@@ -523,10 +581,38 @@ impl Paint {
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let Some(d) = doc else { return };
-                ui.label(egui::RichText::new(format!("{}%", (self.zoom * 100.0).round())).color(crate::theme::TEXT_MUTED));
+                // The zoom is typed here or picked from the presets (QA-0174); Ctrl+0 fits, Ctrl+1 is 100 %.
+                let mut percent = (self.zoom * 100.0).round();
+                if ui.add(crate::theme::drag_value(&mut percent).range(2.0..=12800.0).suffix("%").speed(1.0).fixed_decimals(0)).changed() {
+                    self.set_zoom_at_centre(percent / 100.0);
+                }
+                crate::theme::more_menu(ui, "Zoom presets", |ui| {
+                    // The same actions the keys run, so the behaviour lives in one place.
+                    if crate::theme::btn(ui, "Fit in view").clicked() {
+                        self.queued.push(actions::FIT.id);
+                        ui.close();
+                    }
+                    if crate::theme::btn(ui, "100%").clicked() {
+                        self.queued.push(actions::ACTUAL_SIZE.id);
+                        ui.close();
+                    }
+                    if crate::theme::btn(ui, "200%").clicked() {
+                        self.set_zoom_at_centre(2.0);
+                        ui.close();
+                    }
+                });
+                // The turned view's angle (QA-0175); a click turns the view upright again.
+                if self.rot != 0.0 {
+                    let degrees = self.rot.to_degrees().round().rem_euclid(360.0);
+                    ui.label(egui::RichText::new(format!("{degrees}°")).color(crate::theme::TEXT_MUTED));
+                    if crate::theme::icon_btn(ui, "rotate", "Turned view: click to turn it upright").clicked() {
+                        self.rot = 0.0;
+                    }
+                }
                 if let Some((x, y)) = self.mouse {
                     if x >= 0 && y >= 0 && x < d.buf.w && y < d.buf.h {
-                        let p = d.buf.get(x, y);
+                        // The colour you see (every layer and its opacity), not just the current layer's pixel.
+                        let p = d.stack.seen(&d.buf, x, y);
                         ui.monospace(format!(
                             "{x},{y}  {}{}",
                             ops::rgb2hex([p[0], p[1], p[2]]),
@@ -534,8 +620,20 @@ impl Paint {
                         ));
                     }
                 }
+                // A message fades after a few seconds, so an old one never sits in the bar.
+                const STATUS_SHOWN_SECS: f64 = 5.0;
+                let now = ui.input(|i| i.time);
+                let seen_id = egui::Id::unique("paint_status_seen");
+                let (seen, since) = ui.data(|d| d.get_temp::<(String, f64)>(seen_id)).unwrap_or_default();
+                let since = if seen == self.status { since } else { now };
+                ui.data_mut(|d| d.insert_temp(seen_id, (self.status.clone(), since)));
                 if !self.status.is_empty() {
-                    ui.colored_label(crate::theme::WARNING, &self.status);
+                    if now - since < STATUS_SHOWN_SECS {
+                        ui.colored_label(crate::theme::WARNING, &self.status);
+                        ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(STATUS_SHOWN_SECS - (now - since)));
+                    } else {
+                        self.status.clear();
+                    }
                 }
                 let _ = cx;
             });

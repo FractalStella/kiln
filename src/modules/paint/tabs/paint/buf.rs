@@ -64,6 +64,7 @@ pub struct PixBuf {
     undo_bytes: usize,
     stroke: Option<Stroke>,
     pub guard: Option<super::lasso::Shape>,
+    pub lock_alpha: bool,
 }
 
 impl PixBuf {
@@ -80,10 +81,25 @@ impl PixBuf {
             undo_bytes: 0,
             stroke: None,
             guard: None,
+            lock_alpha: false,
         }
     }
     pub fn full(&self) -> Rect {
         Rect::new(0, 0, self.w, self.h)
+    }
+    /// The smallest area holding every pixel that is not fully transparent, or None on an empty layer.
+    pub fn drawn_area(&self) -> Option<Rect> {
+        let (mut x0, mut y0, mut x1, mut y1) = (self.w, self.h, -1, -1);
+        for (i, px) in self.px.chunks_exact(4).enumerate() {
+            if px[3] != 0 {
+                let (x, y) = (i as i32 % self.w, i as i32 / self.w);
+                x0 = x0.min(x);
+                y0 = y0.min(y);
+                x1 = x1.max(x);
+                y1 = y1.max(y);
+            }
+        }
+        (x1 >= 0).then(|| Rect::new(x0, y0, x1 - x0 + 1, y1 - y0 + 1))
     }
     fn tiles_w(&self) -> i32 {
         (self.w + TILE - 1) / TILE
@@ -167,20 +183,39 @@ impl PixBuf {
         self.version += 1;
     }
     pub fn keep_inside_guard(&mut self) {
-        let Some(guard) = self.guard.clone() else { return };
+        let guard = self.guard.clone();
+        if guard.is_none() && !self.lock_alpha {
+            return;
+        }
+        let lock = self.lock_alpha;
         let Some(s) = self.stroke.take() else { return };
         for (tx, ty, old) in &s.tiles {
             let r = self.tile_rect(*tx, *ty);
             let mut changed = false;
             for y in r.y..r.y + r.h {
                 for x in r.x..r.x + r.w {
-                    if !guard.holds(x, y) {
-                        let from = (((y - r.y) * r.w + (x - r.x)) * 4) as usize;
-                        let to = ((y * self.w + x) * 4) as usize;
-                        if self.px[to..to + 4] != old[from..from + 4] {
+                    let from = (((y - r.y) * r.w + (x - r.x)) * 4) as usize;
+                    let to = ((y * self.w + x) * 4) as usize;
+                    let cover = guard.as_ref().map_or(255, |g| g.cover(x, y));
+                    if cover < 255 {
+                        let before: [u8; 4] = [self.px[to], self.px[to + 1], self.px[to + 2], self.px[to + 3]];
+                        if cover == 0 {
                             self.px[to..to + 4].copy_from_slice(&old[from..from + 4]);
-                            changed = true;
+                        } else {
+                            // A soft edge lets through part of the change.
+                            for k in 0..4 {
+                                let (o, n) = (old[from + k] as i32, self.px[to + k] as i32);
+                                self.px[to + k] = (o + (n - o) * cover as i32 / 255) as u8;
+                            }
                         }
+                        changed |= self.px[to..to + 4] != before;
+                    } else if lock && self.px[to + 3] != old[from + 3] {
+                        if old[from + 3] == 0 {
+                            self.px[to..to + 4].copy_from_slice(&old[from..from + 4]);
+                        } else {
+                            self.px[to + 3] = old[from + 3];
+                        }
+                        changed = true;
                     }
                 }
             }
@@ -217,6 +252,11 @@ impl PixBuf {
             self.mark(r);
         }
         self.stroke = Some(s);
+    }
+    /// Puts back what the open stroke changed and drops it, leaving no undo step.
+    pub fn cancel(&mut self) {
+        self.revert();
+        self.stroke = None;
     }
     fn apply(&mut self, e: Entry) -> Entry {
         match e {
@@ -273,6 +313,13 @@ impl PixBuf {
         self.undo_bytes += old.bytes();
         self.undo.push(old);
         self.trim();
+    }
+    /// Swaps in new pixels of the same size without an undo step: the keystrokes of one text edit after the first.
+    pub fn replace_quiet(&mut self, px: Vec<u8>) {
+        self.end();
+        self.px = px;
+        self.dirty = Some(self.full());
+        self.version += 1;
     }
     pub fn crop(&self, r: Rect) -> super::ops::Img {
         let r = r.clip(self.w, self.h);

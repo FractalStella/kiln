@@ -118,6 +118,38 @@ pub fn ellipse_pixels(x0: i32, y0: i32, x1: i32, y1: i32, filled: bool, t: i32, 
     }
 }
 
+/// Whether the pixel at byte `i` is within `tol` (summed channel difference) of the colour `t`.
+fn within(px: &[u8], i: usize, t: [i32; 4], tol: i32) -> bool {
+    (px[i] as i32 - t[0]).abs() + (px[i + 1] as i32 - t[1]).abs() + (px[i + 2] as i32 - t[2]).abs() + (px[i + 3] as i32 - t[3]).abs() <= tol
+}
+
+/// Every pixel of the picture within `tol_pct` of the colour at (x0, y0), wherever it is: the magic wand with
+/// Contiguous off (spans as `flood_spans`, row by row).
+pub fn colour_spans(px: &[u8], w: i32, h: i32, x0: i32, y0: i32, tol_pct: f32) -> Vec<(i32, i32, i32)> {
+    if x0 < 0 || y0 < 0 || x0 >= w || y0 >= h {
+        return vec![];
+    }
+    let ti = ((y0 * w + x0) * 4) as usize;
+    let t = [px[ti] as i32, px[ti + 1] as i32, px[ti + 2] as i32, px[ti + 3] as i32];
+    let tol = (tol_pct / 100.0 * 255.0 * 4.0) as i32;
+    let mut out = vec![];
+    for y in 0..h {
+        let mut start = None;
+        for x in 0..=w {
+            let hit = x < w && within(px, ((y * w + x) * 4) as usize, t, tol);
+            match (hit, start) {
+                (true, None) => start = Some(x),
+                (false, Some(a)) => {
+                    out.push((y, a, x - 1));
+                    start = None;
+                }
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
 pub fn flood_spans(px: &[u8], w: i32, h: i32, x0: i32, y0: i32, tol_pct: f32, sel: Option<Rect>) -> Vec<(i32, i32, i32)> {
     if x0 < 0 || y0 < 0 || x0 >= w || y0 >= h {
         return vec![];
@@ -125,10 +157,7 @@ pub fn flood_spans(px: &[u8], w: i32, h: i32, x0: i32, y0: i32, tol_pct: f32, se
     let ti = ((y0 * w + x0) * 4) as usize;
     let t = [px[ti] as i32, px[ti + 1] as i32, px[ti + 2] as i32, px[ti + 3] as i32];
     let tol = (tol_pct / 100.0 * 255.0 * 4.0) as i32;
-    let near = |i: usize| {
-        (px[i] as i32 - t[0]).abs() + (px[i + 1] as i32 - t[1]).abs() + (px[i + 2] as i32 - t[2]).abs() + (px[i + 3] as i32 - t[3]).abs()
-            <= tol
-    };
+    let near = |i: usize| within(px, i, t, tol);
     let ok = |x: i32, y: i32| sel.is_none_or(|s| s.contains(x, y));
     let mut seen = vec![false; (w * h) as usize];
     let mut st = vec![(x0, y0)];
@@ -200,6 +229,131 @@ pub fn ordered_dither(img: &mut Img, levels: i32) {
         }
     });
 }
+/// The shape a screentone's dots grow in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dot {
+    Round,
+    Square,
+    Diamond,
+    Line,
+}
+
+/// What a screentone is printed with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ToneInk {
+    /// Dots in one colour on a clear layer (a manga tone layer).
+    Tone,
+    /// Black dots on white.
+    Mono,
+    /// One screen for each of red, green and blue, each at its own angle (a colour halftone print).
+    Rgb,
+}
+
+/// Halftone and screentone settings (QA-0207).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Halftone {
+    /// Distance between dot centres, in pixels.
+    pub cell: f32,
+    /// Screen angle in degrees.
+    pub angle: f32,
+    pub dot: Dot,
+    pub ink: ToneInk,
+    /// One even tone at `density` instead of the picture's lightness (a screentone fill).
+    pub flat: bool,
+    /// Ink share of a flat tone, 0 to 100 %.
+    pub density: f32,
+    /// The colour of Tone dots.
+    pub colour: [u8; 3],
+    /// Canvas position of the image's top-left pixel, so screens line up across separate uses.
+    pub at: [i32; 2],
+}
+
+impl Default for Halftone {
+    fn default() -> Self {
+        Self { cell: 8.0, angle: 45.0, dot: Dot::Round, ink: ToneInk::Tone, flat: false, density: 30.0, colour: [0, 0, 0], at: [0, 0] }
+    }
+}
+
+/// The share of a cell a dot covers when its edge reaches (u, v), the offset from the dot's centre in cells (-0.5 to 0.5).
+/// A point is inked when this is below the ink share, so the inked area matches the tone.
+pub fn dot_area(dot: Dot, u: f32, v: f32) -> f32 {
+    use std::f32::consts::PI;
+    let (u, v) = (u.abs(), v.abs());
+    match dot {
+        Dot::Square => (u.max(v) * 2.0).powi(2),
+        Dot::Line => v * 2.0,
+        Dot::Diamond => {
+            let r = u + v;
+            if r <= 0.5 { 2.0 * r * r } else { 1.0 - 2.0 * (1.0 - r).powi(2) }
+        }
+        Dot::Round => {
+            let r2 = u * u + v * v;
+            let r = r2.sqrt();
+            if r <= 0.5 { PI * r2 } else { (PI * r2 - 4.0 * (r2 * (0.5 / r).acos() - 0.5 * (r2 - 0.25).sqrt())).min(1.0) }
+        }
+    }
+}
+
+/// How much of the pixel at (x, y) the screen inks for an ink share `ink` (0 to 1), from 2x2 samples.
+pub fn tone_cover(dot: Dot, cell: f32, turn: (f32, f32), x: f32, y: f32, ink: f32) -> f32 {
+    if ink <= 0.0 {
+        return 0.0;
+    }
+    if ink >= 1.0 {
+        return 1.0;
+    }
+    let (c, s) = turn;
+    let mut n = 0;
+    for (dx, dy) in [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)] {
+        let (px, py) = (x + dx, y + dy);
+        let (gx, gy) = ((px * c + py * s) / cell, (py * c - px * s) / cell);
+        if dot_area(dot, gx - gx.round(), gy - gy.round()) < ink {
+            n += 1;
+        }
+    }
+    n as f32 / 4.0
+}
+
+/// Turns the picture into a halftone screen: darker parts get bigger dots. With `flat`, fills it with one even screentone.
+pub fn halftone(img: &mut Img, h: &Halftone) {
+    let cell = h.cell.max(2.0);
+    let turn = |deg: f32| {
+        let a = deg.to_radians();
+        (a.cos(), a.sin())
+    };
+    let screens = [turn(h.angle - 30.0), turn(h.angle + 30.0), turn(h.angle - 45.0)];
+    let main = turn(h.angle);
+    let flat = h.flat.then(|| (h.density / 100.0).clamp(0.0, 1.0));
+    let (ox, oy) = (h.at[0] as f32, h.at[1] as f32);
+    rows_mut(img).enumerate().for_each(|(y, row)| {
+        let fy = y as f32 + oy;
+        for (x, p) in row.chunks_mut(4).enumerate() {
+            let fx = x as f32 + ox;
+            match h.ink {
+                ToneInk::Rgb => {
+                    for k in 0..3 {
+                        let ink = flat.unwrap_or(1.0 - p[k] as f32 / 255.0);
+                        p[k] = ((1.0 - tone_cover(h.dot, cell, screens[k], fx, fy, ink)) * 255.0).round() as u8;
+                    }
+                }
+                ToneInk::Mono => {
+                    let ink = flat.unwrap_or_else(|| 1.0 - super::adjust::luma(p));
+                    p[..3].fill(((1.0 - tone_cover(h.dot, cell, main, fx, fy, ink)) * 255.0).round() as u8);
+                }
+                ToneInk::Tone => {
+                    let ink = flat.unwrap_or_else(|| 1.0 - super::adjust::luma(p));
+                    let a = if flat.is_some() { 1.0 } else { p[3] as f32 / 255.0 };
+                    let c = tone_cover(h.dot, cell, main, fx, fy, ink);
+                    p[..3].copy_from_slice(&h.colour);
+                    p[3] = (c * a * 255.0).round() as u8;
+                }
+            }
+            if flat.is_some() && h.ink != ToneInk::Tone {
+                p[3] = 255;
+            }
+        }
+    });
+}
 fn hash32(mut x: u32) -> u32 {
     x ^= x >> 16;
     x = x.wrapping_mul(0x7feb352d);
@@ -215,31 +369,68 @@ pub fn add_noise(img: &mut Img, amt: f32, seed: u32) {
         }
     });
 }
-fn conv(img: &mut Img, k: [f32; 9], div: f32) {
+/// Gaussian blur of `radius` pixels (the standard deviation), edges clamped, colour weighted by alpha so clear
+/// pixels do not darken the edges.
+pub fn blur(img: &mut Img, radius: f32) {
+    let r = radius.clamp(0.1, 100.0);
+    let reach = (r * 3.0).ceil() as i32;
+    let mut k: Vec<f32> = (-reach..=reach).map(|i| (-((i * i) as f32) / (2.0 * r * r)).exp()).collect();
+    let sum: f32 = k.iter().sum();
+    k.iter_mut().for_each(|v| *v /= sum);
     let (w, h) = (img.w, img.h);
-    let src = img.d.clone();
-    rows_mut(img).enumerate().for_each(|(y, row)| {
-        let y = y as i32;
+    let mut a: Vec<f32> = img
+        .d
+        .chunks_exact(4)
+        .flat_map(|p| {
+            let al = p[3] as f32 / 255.0;
+            [p[0] as f32 * al, p[1] as f32 * al, p[2] as f32 * al, p[3] as f32]
+        })
+        .collect();
+    let mut b = vec![0.0f32; a.len()];
+    let row = (w * 4) as usize;
+    b.par_chunks_mut(row.max(4)).enumerate().for_each(|(y, out)| {
         for x in 0..w {
-            for c in 0..4 {
-                let mut a = 0.0;
-                let mut n = 0;
-                for j in -1..=1 {
-                    for i in -1..=1 {
-                        a += src[((((y + j + h) % h) * w + (x + i + w) % w) * 4) as usize + c] as f32 * k[n];
-                        n += 1;
-                    }
+            let mut acc = [0.0f32; 4];
+            for (j, kv) in k.iter().enumerate() {
+                let sx = (x + j as i32 - reach).clamp(0, w - 1);
+                let i = y * row + (sx * 4) as usize;
+                for c in 0..4 {
+                    acc[c] += a[i + c] * kv;
                 }
-                row[(x * 4) as usize + c] = (a / div).round().clamp(0.0, 255.0) as u8;
             }
+            out[(x * 4) as usize..(x * 4) as usize + 4].copy_from_slice(&acc);
         }
     });
+    a.par_chunks_mut(row.max(4)).enumerate().for_each(|(y, out)| {
+        for x in 0..w {
+            let mut acc = [0.0f32; 4];
+            for (j, kv) in k.iter().enumerate() {
+                let sy = (y as i32 + j as i32 - reach).clamp(0, h - 1) as usize;
+                let i = sy * row + (x * 4) as usize;
+                for c in 0..4 {
+                    acc[c] += b[i + c] * kv;
+                }
+            }
+            out[(x * 4) as usize..(x * 4) as usize + 4].copy_from_slice(&acc);
+        }
+    });
+    img.d.par_chunks_mut(4).zip(a.par_chunks(4)).for_each(|(p, v)| {
+        let al = v[3] / 255.0;
+        for c in 0..3 {
+            p[c] = if al > 0.0 { (v[c] / al).round().clamp(0.0, 255.0) as u8 } else { 0 };
+        }
+        p[3] = v[3].round().clamp(0.0, 255.0) as u8;
+    });
 }
-pub fn blur(img: &mut Img) {
-    conv(img, [1., 2., 1., 2., 4., 2., 1., 2., 1.], 16.0);
-}
-pub fn sharpen(img: &mut Img) {
-    conv(img, [0., -1., 0., -1., 5., -1., 0., -1., 0.], 1.0);
+/// Unsharp mask: the picture plus `amount` (1.0 is 100%) times what a blur of `radius` took out. Alpha is kept.
+pub fn sharpen(img: &mut Img, radius: f32, amount: f32) {
+    let mut soft = img.clone();
+    blur(&mut soft, radius);
+    img.d.par_chunks_mut(4).zip(soft.d.par_chunks(4)).for_each(|(p, s)| {
+        for c in 0..3 {
+            p[c] = (p[c] as f32 + (p[c] as f32 - s[c] as f32) * amount).round().clamp(0.0, 255.0) as u8;
+        }
+    });
 }
 pub fn flip_h(img: &mut Img) {
     rows_mut(img).for_each(|row| {
@@ -318,14 +509,74 @@ pub fn resize_nearest(img: &Img, w: i32, h: i32) -> Img {
     });
     o
 }
-pub fn crop_pad(img: &Img, w: i32, h: i32) -> Img {
+/// Crops or pads to `w` x `h`. `ax` and `ay` pick where the picture stays: 0 start, 1 middle, 2 end of each side.
+pub fn crop_pad(img: &Img, w: i32, h: i32, ax: i32, ay: i32) -> Img {
     let mut o = Img::new(w, h);
-    let cw = w.min(img.w) as usize * 4;
-    for y in 0..h.min(img.h) {
-        let s = (y * img.w * 4) as usize;
-        let d = (y * w * 4) as usize;
-        o.d[d..d + cw].copy_from_slice(&img.d[s..s + cw]);
+    let (ox, oy) = ((w - img.w) * ax / 2, (h - img.h) * ay / 2);
+    let (x0, x1) = (ox.max(0), (ox + img.w).min(w));
+    if x0 >= x1 {
+        return o;
     }
+    for y in oy.max(0)..(oy + img.h).min(h) {
+        let s = (((y - oy) * img.w + (x0 - ox)) * 4) as usize;
+        let d = ((y * w + x0) * 4) as usize;
+        let n = ((x1 - x0) * 4) as usize;
+        o.d[d..d + n].copy_from_slice(&img.d[s..s + n]);
+    }
+    o
+}
+/// Catmull-Rom weight (a = -0.5) for a sample `t` pixels from the one being made.
+fn cubic(t: f32) -> f32 {
+    let t = t.abs();
+    if t <= 1.0 {
+        (1.5 * t - 2.5) * t * t + 1.0
+    } else if t < 2.0 {
+        ((-0.5 * t + 2.5) * t - 4.0) * t + 2.0
+    } else {
+        0.0
+    }
+}
+/// Smooth resize by bicubic (Catmull-Rom) filtering over premultiplied colour, so transparent edges do not darken.
+/// Pixel art wants `resize_nearest`, which keeps the pixels hard.
+pub fn resize_bicubic(img: &Img, w: i32, h: i32) -> Img {
+    let mut o = Img::new(w, h);
+    // Shrinking widens the kernel by the scale, so every source pixel counts and the picture does not alias.
+    let (rx, ry) = ((img.w as f32 / w as f32).max(1.0), (img.h as f32 / h as f32).max(1.0));
+    let (ex, ey) = ((2.0 * rx).ceil() as i32, (2.0 * ry).ceil() as i32);
+    o.d.par_chunks_mut((w * 4).max(4) as usize).enumerate().for_each(|(y, row)| {
+        let fy = (y as f32 + 0.5) * img.h as f32 / h as f32 - 0.5;
+        let iy = fy.floor() as i32;
+        for x in 0..w {
+            let fx = (x as f32 + 0.5) * img.w as f32 / w as f32 - 0.5;
+            let ix = fx.floor() as i32;
+            let (tx, ty) = (fx - ix as f32, fy - iy as f32);
+            // [0..3] premultiplied colour sums, [3] alpha sum, weighted by the kernel.
+            let mut acc = [0.0f32; 4];
+            let mut wsum = 0.0f32;
+            for j in (1 - ey)..=ey {
+                let wy = cubic((ty - j as f32) / ry);
+                let sy = (iy + j).clamp(0, img.h - 1);
+                for i in (1 - ex)..=ex {
+                    let wgt = cubic((tx - i as f32) / rx) * wy;
+                    let sx = (ix + i).clamp(0, img.w - 1);
+                    let s = ((sy * img.w + sx) * 4) as usize;
+                    let a = img.d[s + 3] as f32;
+                    for c in 0..3 {
+                        acc[c] += wgt * a * img.d[s + c] as f32;
+                    }
+                    acc[3] += wgt * a;
+                    wsum += wgt;
+                }
+            }
+            let p = (x * 4) as usize;
+            if acc[3] > 0.0 {
+                for c in 0..3 {
+                    row[p + c] = (acc[c] / acc[3]).round().clamp(0.0, 255.0) as u8;
+                }
+            }
+            row[p + 3] = (acc[3] / wsum).round().clamp(0.0, 255.0) as u8;
+        }
+    });
     o
 }
 pub fn hsbc(img: &mut Img, hue: f32, sat: f32, bri: f32, con: f32) {

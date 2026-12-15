@@ -57,11 +57,11 @@ impl Engine {
                 {
                     let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(170.0, 74.0), egui::Sense::click());
                     let painter: egui::Painter = ui.painter().clone();
-                    painter.rect_filled(rect, 10.0, if response.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE });
+                    painter.rect_filled(rect, 10.0, if response.hovered() { theme::CONTROL } else { theme::DOCK });
                     painter.rect_stroke(
                         rect,
                         10.0,
-                        Stroke::new(1.0, if response.hovered() { theme::ACCENT_FILL } else { theme::SURFACE_RAISED }),
+                        Stroke::new(1.0, if response.hovered() { theme::ACCENT_FILL } else { theme::CONTROL }),
                         StrokeKind::Inside,
                     );
                     kind_glyphs::paint(&painter, rect.left_center() + vec2(26.0, 0.0), *glyph, theme::ACCENT);

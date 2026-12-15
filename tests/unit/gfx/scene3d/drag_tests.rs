@@ -1179,14 +1179,12 @@ fn four_views_each_draw_and_the_hovered_one_takes_input() {
     let mut h = H::new();
     h.tab.toggle_quad();
     h.frames(3);
-    assert_eq!(h.tab.pane, 3);
+    assert_eq!(h.tab.pane, 0);
     let r = h.tab.vp_rect;
-    let front = pos2(r.min.x - r.width() / 2.0 - 2.0 + 0.0, r.min.y - 0.0);
-    let _ = front;
-    let area = Rect::from_min_max(pos2(r.min.x - r.width() - 2.0, r.min.y - r.height() - 2.0), r.max);
-    h.mv(pos2(area.max.x - 40.0, area.min.y + 40.0));
-    assert_eq!(h.tab.pane, 1);
-    assert_eq!(h.tab.cam.view, ViewName::Front, "top right is the front view");
+    let area = Rect::from_min_max(r.min, pos2(r.max.x + r.width() + 2.0, r.max.y + r.height() + 2.0));
+    h.mv(pos2(area.min.x + 40.0, area.max.y - 40.0));
+    assert_eq!(h.tab.pane, 2);
+    assert_eq!(h.tab.cam.view, ViewName::Front, "bottom left is the front view");
     h.frames(2);
     let ids: Vec<_> = (0..4)
         .map(|i| {

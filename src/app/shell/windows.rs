@@ -32,7 +32,8 @@ impl Shell {
                         .actions()
                         .iter()
                         .filter_map(|a| {
-                            let how: Vec<String> = a.keys_text(ctx).into_iter().chain(a.mouse.map(str::to_string)).collect();
+                            let how: Vec<String> =
+                                crate::ui::keymap::keys_label(id, a).into_iter().chain(a.mouse.map(str::to_string)).collect();
                             (!how.is_empty()).then(|| (how.join(" or "), a.label))
                         })
                         .collect();
@@ -70,7 +71,7 @@ impl Shell {
                     ui.label(format!("Kiln found work that was not saved when it last closed{age}."));
                     let known = egui::Id::unique(("recover_project", &a));
                     let from: Option<String> = ui.data(|d| d.get_temp::<Option<String>>(known)).unwrap_or_else(|| {
-                        let found = project::read_zip(&a)
+                        let found = project::load_doc(&a)
                             .ok()
                             .and_then(|all| self.autosaved_in(&all))
                             .and_then(|f| self.project_name(f.as_deref()));
@@ -138,7 +139,12 @@ impl Shell {
             let m = egui::Modal::new(egui::Id::unique("kiln_unsaved")).show(ctx, |ui| {
                 theme::window_heat(ui);
                 ui.set_max_width(420.0);
-                ui.heading("Save changes?");
+                ui.horizontal(|ui| {
+                    let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::hover());
+                    theme::glyph(ui.painter(), "save", r.center(), theme::WARNING);
+                    ui.heading("Save changes?");
+                });
+                ui.add_space(4.0);
                 let name = self
                     .project_path
                     .as_ref()
@@ -200,15 +206,15 @@ impl Shell {
                     ui.label(format!("Unsaved files: {}{more}", files[..files.len().min(5)].join(", ")));
                 }
                 ui.add_space(8.0);
-                ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.add(crate::theme::main_button("Save")).clicked() {
                         choice = Some(0);
                     }
-                    if crate::theme::btn_any(ui, egui::RichText::new("Don't save").color(theme::DANGER)).clicked() {
-                        choice = Some(1);
-                    }
                     if crate::theme::btn(ui, "Cancel").clicked() {
                         choice = Some(2);
+                    }
+                    if crate::theme::btn_any(ui, egui::RichText::new("Don't save").color(theme::DANGER)).clicked() {
+                        choice = Some(1);
                     }
                 });
             });
@@ -293,6 +299,7 @@ impl Shell {
     }
 
     pub(super) fn toasts(&mut self, ctx: &egui::Context) {
+        super::update_toast(ctx);
         for note in tabs::take_notes() {
             let (level, msg) = (note.level, note.msg.clone());
             super::messages::record(&mut self.messages, note, crate::util::time::unix_now());
@@ -320,7 +327,10 @@ impl Shell {
         let mut dismiss = None;
         let mut open_messages = false;
         egui::Area::new(egui::Id::unique("kiln_toasts"))
-            .anchor(egui::Align2::RIGHT_BOTTOM, vec2(-16.0, -16.0))
+            .anchor(
+                egui::Align2::RIGHT_BOTTOM,
+                vec2(-16.0, -16.0 - if super::update_toast_wanted() { super::UPDATE_TOAST_LIFT } else { 0.0 }),
+            )
             .order(egui::Order::Foreground)
             .interactable(true)
             .show(ctx, |ui| {
@@ -334,8 +344,8 @@ impl Shell {
                         Level::Info => (theme::TEXT_MUTED, ""),
                     };
                     let r = egui::Frame::new()
-                        .fill(theme::SURFACE)
-                        .stroke(egui::Stroke::new(1.0, if t.level == Level::Error { accent } else { theme::BORDER }))
+                        .fill(theme::DOCK)
+                        .stroke(egui::Stroke::new(1.0, if t.level == Level::Error { accent } else { theme::SEPARATOR }))
                         .corner_radius(8.0)
                         .shadow(egui::epaint::Shadow {
                             offset: [0, 4],

@@ -28,7 +28,7 @@ pub fn ink(o: &Obj) -> Color32 {
     } else if o.fill[3] < 60 {
         c32(BONE)
     } else if luminance(o.fill) > 0.55 {
-        theme::SURFACE
+        theme::DOCK
     } else {
         c32(BONE)
     }
@@ -154,7 +154,7 @@ pub fn obj(out: &mut Vec<Shape>, p: &Painter, o: &Obj, v: &View, tex: Option<egu
                     m.add_triangle(0, 2, 3);
                     out.push(Shape::mesh(m));
                 }
-                None => poly(out, c.to_vec(), theme::SURFACE, Stroke::new(1.0, theme::BORDER), true),
+                None => poly(out, c.to_vec(), theme::DOCK, Stroke::new(1.0, theme::SEPARATOR), true),
             }
             if stroke.width > 0.0 {
                 out.push(Shape::closed_line(c.to_vec(), stroke));
@@ -166,7 +166,7 @@ pub fn obj(out: &mut Vec<Shape>, p: &Painter, o: &Obj, v: &View, tex: Option<egu
             let r = o.w.min(o.h) * 0.5 * z;
             out.push(Shape::circle_filled(c + vec2(0.0, 2.0 * z), r, theme::a(theme::BACKGROUND, 70)));
             out.push(Shape::circle_filled(c, r, fill));
-            let col = if luminance(o.fill) > 0.55 { theme::SURFACE } else { theme::TEXT };
+            let col = if luminance(o.fill) > 0.55 { theme::DOCK } else { theme::TEXT };
             let g = p.layout_no_wrap(o.text.clone(), FontId::proportional(r * 1.05), col);
             out.push(Shape::Text(
                 epaint::TextShape::new(c + egui::emath::Rot2::from_angle(o.rot) * (-g.size() * 0.5), g, col).with_angle(o.rot),
@@ -270,7 +270,7 @@ pub fn conn(out: &mut Vec<Shape>, p: &Painter, c: &Conn, pts: &[Pos2], z: f32, s
         let (m, _) = along(pts, 0.5);
         let g = p.layout(c.label.clone(), FontId::proportional(crate::theme::text::BODY * z), theme::TEXT, 220.0 * z);
         let r = Rect::from_center_size(m, g.size()).expand(4.0 * z);
-        out.push(Shape::rect_filled(r, 4.0 * z, theme::SURFACE_SUNKEN));
+        out.push(Shape::rect_filled(r, 4.0 * z, theme::FIELD));
         out.push(Shape::rect_stroke(r, 4.0 * z, Stroke::new(1.0, col.gamma_multiply(0.6)), egui::StrokeKind::Inside));
         out.push(Shape::galley(r.min + vec2(4.0, 4.0) * z, g, theme::TEXT));
     }

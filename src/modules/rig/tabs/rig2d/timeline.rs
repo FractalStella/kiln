@@ -364,10 +364,7 @@ impl Rig2d {
             self.paste_keys_cmd();
             ui.close();
         }
-        if crate::theme::btn_if(ui, any, crate::theme::danger("Delete  Del"))
-            .on_disabled_hover_text("Select keys first")
-            .clicked()
-        {
+        if crate::theme::btn_if(ui, any, crate::theme::danger("Delete  Del")).on_disabled_hover_text("Select keys first").clicked() {
             self.delete_key();
             ui.close();
         }
@@ -601,7 +598,7 @@ impl Rig2d {
         }));
         let (resp, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
         let rect = resp.rect;
-        painter.rect_filled(rect, 0.0, theme::SURFACE_SUNKEN);
+        painter.rect_filled(rect, 0.0, theme::FIELD);
         resp.context_menu(|ui| self.keys_menu(ui));
         let lw = if has_fx {
             190.0
@@ -697,7 +694,7 @@ impl Rig2d {
             if x > rect.max.x {
                 break;
             }
-            kp.line_segment([pos2(x, rect.min.y + ruler - 5.0), pos2(x, rect.max.y)], Stroke::new(1.0, theme::BORDER));
+            kp.line_segment([pos2(x, rect.min.y + ruler - 5.0), pos2(x, rect.max.y)], Stroke::new(1.0, theme::SEPARATOR));
             kp.text(
                 pos2(x + 3.0, rect.min.y + 9.0),
                 egui::Align2::LEFT_CENTER,
@@ -741,12 +738,8 @@ impl Rig2d {
         };
         {
             let y = rect.min.y + ruler;
-            painter.rect_filled(
-                Rect::from_min_size(pos2(rect.min.x, y), vec2(t2x(a.length) - rect.min.x, row_h)),
-                0.0,
-                theme::SURFACE_RAISED,
-            );
-            painter.line_segment([pos2(rect.min.x, y + row_h), pos2(t2x(a.length), y + row_h)], Stroke::new(1.0, theme::BORDER));
+            painter.rect_filled(Rect::from_min_size(pos2(rect.min.x, y), vec2(t2x(a.length) - rect.min.x, row_h)), 0.0, theme::CONTROL);
+            painter.line_segment([pos2(rect.min.x, y + row_h), pos2(t2x(a.length), y + row_h)], Stroke::new(1.0, theme::SEPARATOR));
             painter.text(
                 pos2(rect.min.x + 6.0, y + row_h / 2.0),
                 egui::Align2::LEFT_CENTER,
@@ -765,11 +758,11 @@ impl Rig2d {
                 Rect::from_min_size(pos2(rect.min.x, y), vec2(t2x(a.length) - rect.min.x, row_h)),
                 0.0,
                 if row.head {
-                    theme::SURFACE_RAISED
+                    theme::CONTROL
                 } else if r % 2 == 1 {
-                    theme::SURFACE_SUNKEN
+                    theme::FIELD
                 } else {
-                    theme::SURFACE
+                    theme::DOCK
                 },
             );
             let fold = row.label.chars().next().filter(|c| *c == '\u{2}' || *c == '\u{3}');
@@ -813,8 +806,10 @@ impl Rig2d {
                     theme::GROUP_8
                 } else if e == Ease::Bezier {
                     theme::SUCCESS
+                } else if matches!(row.target, Target::Bone(_)) {
+                    theme::GROUP_5
                 } else {
-                    theme::ACCENT
+                    theme::GROUP_6
                 };
                 kp.add(egui::Shape::convex_polygon(
                     vec![p + vec2(0.0, -5.0), p + vec2(5.0, 0.0), p + vec2(0.0, 5.0), p + vec2(-5.0, 0.0)],

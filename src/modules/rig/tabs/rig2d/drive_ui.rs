@@ -255,7 +255,7 @@ impl Rig2d {
         let selected = self.dr.sel == Some(id);
         let v = self.drive_value(id);
         crate::theme::group()
-            .stroke(Stroke::new(if selected { 1.5 } else { 1.0 }, if selected { theme::ACCENT } else { theme::BORDER }))
+            .stroke(Stroke::new(if selected { 1.5 } else { 1.0 }, if selected { theme::ACCENT } else { theme::SEPARATOR }))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     theme::drive_icon(ui, if selected { theme::ACCENT } else { theme::TEXT_SECONDARY });
@@ -957,7 +957,7 @@ impl Rig2d {
             } else {
                 theme::TEXT_MUTED
             };
-            painter.rect_filled(chip, 0.0, theme::a(theme::SURFACE_SUNKEN, 225));
+            painter.rect_filled(chip, 0.0, theme::a(theme::FIELD, 225));
             painter.rect_stroke(chip, 0.0, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
             painter.text(
                 chip.left_center() + vec2(5.0, 0.0),
@@ -966,7 +966,7 @@ impl Rig2d {
                 egui::FontId::proportional(crate::theme::text::SMALL),
                 theme::TEXT,
             );
-            painter.rect_filled(body, 0.0, theme::a(theme::SURFACE_SUNKEN, 200));
+            painter.rect_filled(body, 0.0, theme::a(theme::FIELD, 200));
             painter.rect_stroke(body, 0.0, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
             let lc = Stroke::new(1.0, theme::a(theme::TEXT_MUTED, 140));
             if d.two_d {
@@ -979,7 +979,7 @@ impl Rig2d {
                     painter.line_segment([pos2(body.min.x, y), pos2(body.max.x, y)], lc);
                 }
             } else {
-                painter.line_segment([body.left_center(), body.right_center()], Stroke::new(2.0, theme::BORDER));
+                painter.line_segment([body.left_center(), body.right_center()], Stroke::new(2.0, theme::SEPARATOR));
                 for k in &d.kx {
                     let x = body.min.x + d.norm(*k, 0) * body.width();
                     painter.line_segment([pos2(x, body.center().y - 6.0), pos2(x, body.center().y + 6.0)], lc);
@@ -1001,7 +1001,12 @@ fn xy_pad(ui: &mut egui::Ui, d: &Drive, v: [f32; 2], size: f32) -> (Option<[f32;
     let (rect, resp) = ui.allocate_exact_size(vec2(size, size), egui::Sense::click_and_drag());
     let p = ui.painter();
     p.rect_filled(rect, 0.0, theme::BACKGROUND);
-    p.rect_stroke(rect, 0.0, Stroke::new(1.0, if resp.hovered() { theme::ACCENT_FILL } else { theme::BORDER }), egui::StrokeKind::Inside);
+    p.rect_stroke(
+        rect,
+        0.0,
+        Stroke::new(1.0, if resp.hovered() { theme::ACCENT_FILL } else { theme::SEPARATOR }),
+        egui::StrokeKind::Inside,
+    );
     let lc = Stroke::new(1.0, theme::a(theme::TEXT_MUTED, 90));
     for k in &d.kx {
         let x = rect.min.x + d.norm(*k, 0) * size;

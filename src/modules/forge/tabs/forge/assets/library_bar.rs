@@ -15,7 +15,7 @@ pub(super) fn checker(painter: &egui::Painter, area: Rect) {
                 continue;
             }
             let cell = Rect::from_min_size(inner.min + vec2(column as f32 * side, row as f32 * side), vec2(side, side)).intersect(inner);
-            painter.rect_filled(cell, 0.0, theme::SURFACE);
+            painter.rect_filled(cell, 0.0, theme::DOCK);
         }
     }
 }
@@ -47,7 +47,7 @@ pub(super) fn users_of(files: &[(PathBuf, usize, bool)], target: &Path, resource
         if !path
             .extension()
             .and_then(|e| e.to_str())
-            .is_some_and(|e| matches!(e, "tscn" | "tres" | "gd" | "cs" | "kn" | "gdshader" | "godot"))
+            .is_some_and(|e| matches!(e, "tscn" | "tres" | "gd" | "cs" | "kn" | "gdshader" | "kgame"))
         {
             continue;
         }
@@ -56,7 +56,7 @@ pub(super) fn users_of(files: &[(PathBuf, usize, bool)], target: &Path, resource
         }
         let Ok(text) = std::fs::read_to_string(path) else { continue };
         if text.contains(&format!("\"{resource}\"")) || text.contains(&format!("'{resource}'")) {
-            let name = if path.extension().is_some_and(|e| e == "godot") {
+            let name = if path.extension().is_some_and(|e| e == "kgame") {
                 "the game settings".to_string()
             } else {
                 path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
@@ -78,7 +78,7 @@ fn view_toggle(ui: &mut egui::Ui, view: &mut u8) {
     let text = if grid { "Show as a list" } else { "Show as a grid" };
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, if grid { "List" } else { "Grid" }));
     let painter = ui.painter();
-    painter.rect_filled(rect, 5.0, if response.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE });
+    painter.rect_filled(rect, 5.0, if response.hovered() { theme::CONTROL } else { theme::DOCK });
     let colour = theme::TEXT_SECONDARY;
     if grid {
         for x in [-3.5, 3.5] {
@@ -106,7 +106,7 @@ impl Engine {
     fn library_back(&mut self, ui: &mut egui::Ui) {
         let can = !self.xf.x.lib.back.is_empty() || !self.xf.x.lib_dir.is_empty();
         if ui
-            .add_enabled(can, egui::Button::new("‹").min_size(vec2(28.0, 26.0)))
+            .add_enabled(can, egui::Button::new("‹").min_size(vec2(28.0, crate::theme::size::CONTROL)))
             .on_disabled_hover_text("Nothing to go back to")
             .on_hover_text("Back to the folder before")
             .clicked()
@@ -192,8 +192,8 @@ impl Engine {
     fn library_new(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, here: &Path) {
         let button =
             egui::Button::new(RichText::new("+ New").font(FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT))
-                .fill(theme::SURFACE_RAISED)
-                .min_size(vec2(0.0, 26.0));
+                .fill(theme::CONTROL)
+                .min_size(vec2(0.0, crate::theme::size::CONTROL));
         egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
             super::library::new_scene_menu(ui, here, acts);
             ui.separator();
@@ -357,7 +357,7 @@ impl Engine {
                 });
                 ui.add_sized(
                     vec2(ui.available_width(), 27.0),
-                    egui::Button::new(rich).fill(if primary { theme::ACCENT } else { theme::SURFACE }).truncate(),
+                    egui::Button::new(rich).fill(if primary { theme::ACCENT } else { theme::DOCK }).truncate(),
                 )
                 .on_hover_text(tip)
                 .clicked()
@@ -403,9 +403,9 @@ impl Engine {
                 }
                 _ => {}
             }
-            if let Some((title, _, _)) = super::embed::editor_for(path) {
-                if wide(ui, &format!("Edit in {title}"), "Open it in a Kiln editor", false) {
-                    acts.push(Act::EditAsset(path.to_path_buf()));
+            for (title, tab, _) in super::embed::editors_for(path) {
+                if wide(ui, &format!("Edit in {title}"), &format!("Open it in Kiln's {title}"), false) {
+                    acts.push(Act::EditAssetIn(path.to_path_buf(), tab));
                 }
             }
             let used = match uses.len() {

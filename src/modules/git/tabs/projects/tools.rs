@@ -7,6 +7,20 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Each page with its name and what it holds. The Git tracker's More menu lists the same names (QA-0094: the
+/// "Git tools" button went, the pages stayed, owner decision 2026-12-12).
+/// Wide enough for the six page names and the branch in one row.
+const WINDOW_W: f32 = 900.0;
+
+pub const PAGES: [(TTab, &str, &str); 6] = [
+    (TTab::Files, "Files and stash", "Stage, diff, commit, stash"),
+    (TTab::Branches, "Branches and tags", "Branches, tags, rebase, revert"),
+    (TTab::Merge, "Merge and conflicts", "Merge and resolve conflicts"),
+    (TTab::History, "Rewrite history", "Reorder, rename, join or drop recent commits"),
+    (TTab::GitHub, "Issues and pull requests", "Issues, pull requests, reviews, sign in"),
+    (TTab::Setup, "Project setup", "Editor, .gitignore, licence, steamcmd"),
+];
+
 #[derive(Clone, Copy, PartialEq, Default)]
 pub enum TTab {
     #[default]
@@ -71,6 +85,8 @@ pub struct GitTools {
     pr_head: String,
     pr_base: String,
     num: String,
+    /// The commit hash on the Branches page; kept apart from `num` (the GitHub page's issue number).
+    hash: String,
     comment: String,
     verdict: usize,
     net_rx: Option<mpsc::Receiver<anyhow::Result<String>>>,
@@ -327,20 +343,9 @@ impl GitTools {
         if crate::theme::esc(ctx) {
             open = false;
         }
-        egui::Window::new("Git tools").open(&mut open).default_size([640.0, 520.0]).show(ctx, |ui| {
+        egui::Window::new("Git commands").open(&mut open).default_size([WINDOW_W, 520.0]).show(ctx, |ui| {
             ui.horizontal(|ui| {
-                theme::segmented(
-                    ui,
-                    &mut self.tab,
-                    &[
-                        (TTab::Files, "Files", "Stage, diff, commit, stash"),
-                        (TTab::Branches, "Branches & tags", "Branches, tags, rebase, revert"),
-                        (TTab::Merge, "Merge", "Merge and resolve conflicts"),
-                        (TTab::History, "History", "Reorder, rename, join or drop recent commits"),
-                        (TTab::GitHub, "GitHub", "Issues, pull requests, reviews, sign in"),
-                        (TTab::Setup, "Setup", "Editor, .gitignore, licence, steamcmd"),
-                    ],
-                );
+                theme::segmented(ui, &mut self.tab, &PAGES);
                 ui.label(RichText::new(format!("on {branch}")).color(theme::TEXT_MUTED));
             });
             ui.add_space(6.0);
@@ -509,17 +514,16 @@ impl GitTools {
                     });
                     ui.separator();
                     ui.horizontal(|ui| {
-                        ui.add(egui::TextEdit::singleline(&mut self.num).hint_text("commit hash").desired_width(160.0));
+                        ui.add(egui::TextEdit::singleline(&mut self.hash).hint_text("commit hash").desired_width(160.0));
                         if crate::theme::btn(ui, "Revert that commit").clicked() {
-                            let r = vcs::revert_commit(path, self.num.trim()).map(|new| format!("Reverted in {new}"));
+                            let r = vcs::revert_commit(path, self.hash.trim()).map(|new| format!("Reverted in {new}"));
                             self.run(path, r);
                         }
-                        if ui
-                            .button("Copy it here")
+                        if crate::theme::btn_icon(ui, "duplicate", crate::theme::INFO, "Copy it here")
                             .on_hover_text("Cherry-pick: adds that commit from another branch to this one")
                             .clicked()
                         {
-                            let r = vcs::cherry_pick(path, self.num.trim()).map(|new| format!("Copied as {new}"));
+                            let r = vcs::cherry_pick(path, self.hash.trim()).map(|new| format!("Copied as {new}"));
                             self.run(path, r);
                         }
                     });
@@ -631,14 +635,10 @@ impl GitTools {
                                         }
                                     },
                                 );
-                                if ui.add_enabled(i > 0, egui::Button::new("↑")).on_disabled_hover_text("Already the oldest").clicked() {
+                                if crate::theme::icon_btn_if(ui, i > 0, "up", "Move earlier: it is not the oldest yet").clicked() {
                                     moved = Some((i, i - 1));
                                 }
-                                if ui
-                                    .add_enabled(i + 1 < count, egui::Button::new("↓"))
-                                    .on_disabled_hover_text("Already the newest")
-                                    .clicked()
-                                {
+                                if crate::theme::icon_btn_if(ui, i + 1 < count, "down", "Move later: it is not the newest yet").clicked() {
                                     moved = Some((i, i + 1));
                                 }
                                 ui.label(RichText::new(&step.id[..7]).monospace().size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
@@ -718,9 +718,9 @@ impl GitTools {
                         ui.add(egui::TextEdit::singleline(&mut self.num).hint_text("#").desired_width(50.0));
                         ui.add(egui::TextEdit::singleline(&mut self.comment).hint_text("Comment or review text").desired_width(280.0));
                         egui::ComboBox::from_id_salt("gt_verdict")
-                            .selected_text(["comment", "approve", "request changes"][self.verdict])
+                            .selected_text(["Comment", "Approve", "Request changes"][self.verdict])
                             .show_ui(ui, |ui| {
-                                for (i, n) in ["comment", "approve", "request changes"].iter().enumerate() {
+                                for (i, n) in ["Comment", "Approve", "Request changes"].iter().enumerate() {
                                     ui.selectable_value(&mut self.verdict, i, *n);
                                 }
                             });
@@ -736,7 +736,7 @@ impl GitTools {
                                 (slug.clone(), self.comment.clone(), tok.clone(), ["comment", "approve", "changes"][self.verdict]);
                             self.bg(ctx, move || remote::review(&k, &s, n, v, &c).map(|u| format!("Reviewed {u}")));
                         }
-                        if crate::theme::btn(ui, "Close").clicked() {
+                        if crate::theme::btn(ui, "Close issue or pull request").clicked() {
                             let (s, k) = (slug.clone(), tok.clone());
                             self.bg(ctx, move || remote::close_issue(&k, &s, n).map(|_| "Closed".into()));
                         }

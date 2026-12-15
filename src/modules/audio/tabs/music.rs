@@ -237,12 +237,12 @@ fn audio_prefs_path() -> Option<std::path::PathBuf> {
 }
 
 use crate::modules::audio::tabs::studio::kit;
-use crate::theme::{ACCENT, DANGER, DECORATION, INFO, SUCCESS, SURFACE, SURFACE_SUNKEN};
+use crate::theme::{ACCENT, DANGER, DECORATION, DOCK, FIELD, INFO, SUCCESS};
 fn accent() -> Color32 {
     ACCENT
 }
 fn panel_bg() -> Color32 {
-    SURFACE
+    DOCK
 }
 
 impl Music {
@@ -1669,7 +1669,7 @@ impl Music {
                 ui.label(egui::RichText::new(format!("Instrument - {}", ty.label())).strong());
                 ui.horizontal(|ui| { ui.label("name"); let r = ui.text_edit_singleline(&mut inst.name); if r.lost_focus() && r.changed() { f.commit = true; } });
                 slider_row(ui, "volume", &mut inst.p.gain, 0.0..=1.5, &mut f);
-                if ui.horizontal(|ui| ui.add(egui::Button::new("▶  Play C-4").min_size(vec2(0.0, 26.0)))).inner.clicked() { aud = Some(60 + 12 * (oct - 4)); }
+                if ui.horizontal(|ui| ui.add(egui::Button::new("▶  Play C-4").min_size(vec2(0.0, crate::theme::size::CONTROL)))).inner.clicked() { aud = Some(60 + 12 * (oct - 4)); }
                 if ty.is_osc() {
                     ui.separator(); ui.label(egui::RichText::new("Envelope").strong()); let p = &mut inst.p;
                     let (rc, _) = ui.allocate_exact_size(vec2(ui.available_width().min(320.0), 90.0), Sense::hover()); let pa = ui.painter_at(rc); pa.rect_filled(rc, 2.0, panel_bg());
@@ -2108,7 +2108,7 @@ fn piano(ui: &mut egui::Ui, from: i32, to: i32) -> Option<i32> {
         }
     }
     for (m, r, blk) in keys.iter().filter(|k| !k.2).chain(keys.iter().filter(|k| k.2)) {
-        p.rect_filled(*r, 1.0, if *blk { crate::theme::SURFACE } else { crate::theme::TEXT });
+        p.rect_filled(*r, 1.0, if *blk { crate::theme::DOCK } else { crate::theme::TEXT });
         if !blk && m % 12 == 0 {
             p.text(
                 pos2(r.min.x + 3.0, r.max.y - 9.0),

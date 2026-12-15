@@ -1724,7 +1724,7 @@ impl PatternsTab {
         let origin = d.view.origin(rect, vec2(nf, nf));
         let ts = nf * z;
         let cs = 24.0;
-        let (c0, c1) = (crate::theme::SURFACE_RAISED, crate::theme::SURFACE_SELECTED);
+        let (c0, c1) = (crate::theme::CONTROL, crate::theme::SELECTED);
         let (gx0, gy0) = (((rect.min.x - origin.x) / cs).floor() as i32, ((rect.min.y - origin.y) / cs).floor() as i32);
         for j in gy0..=gy0 + (rect.height() / cs) as i32 + 1 {
             for i in gx0..=gx0 + (rect.width() / cs) as i32 + 1 {
