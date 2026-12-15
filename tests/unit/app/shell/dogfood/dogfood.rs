@@ -886,9 +886,15 @@ fn dogfood_planning_modules() {
 #[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_library_send_to_game_button_writes_every_module_asset_into_the_game() {
     use egui_kittest::{Harness, kittest::Queryable};
+    // The Library, Pixel and Audio are hidden for now (suite::HIDDEN): a hidden tab draws nothing to press.
+    if ["assets", "pixel", "audio"].iter().any(|m| suite::hidden(m)) {
+        eprintln!("skipped: the Library, Pixel or Audio is hidden in suite::HIDDEN");
+        return;
+    }
     let game = std::env::temp_dir().join(format!("kiln-send-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&game);
     std::fs::create_dir_all(&game).unwrap();
+    crate::ui::files::set_game_project(Some(game.clone()));
     let mut r = rig();
     r.load("pixel", &pixel_doc(&[keeper(0), keeper(1)], 150));
     r.frames("pixel", 2);
@@ -903,8 +909,6 @@ fn e2e_library_send_to_game_button_writes_every_module_asset_into_the_game() {
     r.app.frame = 60;
     r.app.publish_assets();
     let lib = r.idx("library");
-    // After the rig: starting the engine tab with no game open clears the game project.
-    crate::ui::files::set_game_project(Some(game.clone()));
     let mut h = Harness::builder()
         .with_size(egui::vec2(1600.0, 900.0))
         .with_context_setup(|ctx| theme::apply(ctx))

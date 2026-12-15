@@ -2,6 +2,7 @@
 
 One line per bug: what happens, where, how to see it. Delete the line when fixed; the commit message says how.
 
+- Paint's top bar overlaps itself below about 1300 px wide (Workspace, Grid, Tile 3x3 under Kiln keys / Classic keys), the History dock tab is a 10x28 px target, and the right dock is 59 px too wide at 1600x900 (sample). Seen by top_bar_and_text_size_hold_on_every_screen, e2e_no_text_overlaps_on_home_and_every_module, small_click_targets and panel_overflow; the Paint UI rebuild replaces this bar and these docks.
 - On GitHub (no GPU, 2 engine tests at a time), one engine test failed once and passed on retry in beta dry runs 3 and 4 (2026-12-12): `e2e_running_game_tree_and_properties_can_be_inspected_and_edited`. tools/test.sh counts a pass on retry as a pass. Not looked into yet.
 - Unit tests can hang under load: once the texgen and embed GPU tests hung with 4 threads and passed on re-run. Re-run before assuming a real bug.
 - Drops on popped-out windows (found by code review of QA-0135/0136, 2026-12-12): Kiln's own drop readers (platform/drops) serve only the main window, because egui does not say which Wayland surface or Windows window belongs to a popped-out viewport. On Wayland a popped-out window takes no drops at all (winit 0.30 has none), so the reference board opened beside Paint can't take drops there; on Windows and X11 it takes files only. Drop on the main window instead.
