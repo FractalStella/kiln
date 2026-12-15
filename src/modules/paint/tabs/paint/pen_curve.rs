@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 
 const GRAPH_SIDE: f32 = 180.0;
 const PAD_H: f32 = 70.0;
-const WINDOW_W: f32 = 220.0;
-const WINDOW_OFFSET: [f32; 2] = [-250.0, 120.0];
+/// The key the saved curve is stored under.
+const CURVE_KEY: &str = "paint_pen_curve";
 /// A test stroke needs this many readings to say anything about the pen.
 const MIN_SAMPLES: usize = 8;
 /// The share of the test stroke's readings the hardest press may sit above: a stray spike must not set "full".
@@ -67,50 +67,47 @@ impl Paint {
         self.pressure.map(|p| self.pen_curve.apply(p))
     }
 
-    pub(super) fn pen_curve_window(&mut self, ctx: &egui::Context) {
-        let id = egui::Id::unique("paint_pen_curve");
+    /// The button that shows the Pen pressure tab; lit while it is the tab showing, and a click then goes back to
+    /// Tool properties.
+    pub(super) fn pen_curve_button(&mut self, ui: &mut egui::Ui, label: &str, tip: &str) {
+        let shown = self.dock_tab_shown(ui.ctx(), super::docks::PROPS, super::docks::PEN_TAB);
+        if crate::theme::icon_text_button(ui, "curve", label, shown, tip).clicked() {
+            let tab = if shown { 0 } else { super::docks::PEN_TAB };
+            self.show_dock_tab(ui.ctx(), super::docks::PROPS, tab);
+        }
+    }
+
+    /// Loads the saved curve once, before anything shapes a pressure reading.
+    pub(super) fn pen_curve_load(&mut self, ctx: &egui::Context) {
         if !self.pen_curve_loaded {
             self.pen_curve_loaded = true;
-            if let Some(c) = ctx.data_mut(|m| m.get_persisted::<PenCurve>(id)) {
+            if let Some(c) = ctx.data_mut(|m| m.get_persisted::<PenCurve>(egui::Id::unique(CURVE_KEY))) {
                 self.pen_curve = c;
             }
         }
-        if !self.pen_curve_open {
-            return;
-        }
-        let mut open = true;
+    }
+
+    /// The Pen pressure tab of the Tool properties dock: the curve, its two settings and the calibration pad.
+    pub(super) fn pen_curve_page(&mut self, ui: &mut egui::Ui) {
         let before = self.pen_curve;
-        egui::Window::new("Pen pressure")
-            .id(egui::Id::unique("paint_pen_curve_window"))
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(false)
-            .default_width(WINDOW_W)
-            .anchor(egui::Align2::RIGHT_TOP, WINDOW_OFFSET)
-            .show(ctx, |ui| {
-                self.curve_graph(ui);
-                ui.add_space(crate::theme::SPACE_M);
-                let c = &mut self.pen_curve;
-                ui.add(
-                    crate::theme::BarSlider::new(&mut c.gamma, GAMMA_RANGE.0..=GAMMA_RANGE.1, "Curve").icon("curve", GROUP_2).decimals(2),
-                )
+        super::docks::dock_form(ui, |ui| {
+            self.curve_graph(ui);
+            ui.add_space(crate::theme::SPACE_M);
+            let c = &mut self.pen_curve;
+            ui.add(crate::theme::BarSlider::new(&mut c.gamma, GAMMA_RANGE.0..=GAMMA_RANGE.1, "Curve").icon("curve", GROUP_2).decimals(2))
                 .on_hover_text("Below 1 a light touch draws strongly; above 1 it needs a harder press");
-                let mut full = c.hi * 100.0;
-                let bar = crate::theme::BarSlider::new(&mut full, HI_MIN * 100.0..=100.0, "Full at").icon("pen", GROUP_5).suffix(" %");
-                if ui.add(bar).on_hover_text("The pressure your pen reaches at its hardest counts as full").changed() {
-                    c.hi = (full / 100.0).max(c.lo + 0.05);
-                }
-                self.calibration_pad(ui);
-                if !self.pen_curve.is_default() && crate::theme::btn_icon(ui, "undo", GROUP_5, "Reset").clicked() {
-                    self.pen_curve = PenCurve::default();
-                }
-            });
+            let mut full = c.hi * 100.0;
+            let bar = crate::theme::BarSlider::new(&mut full, HI_MIN * 100.0..=100.0, "Full at").icon("pen", GROUP_5).suffix(" %");
+            if ui.add(bar).on_hover_text("The pressure your pen reaches at its hardest counts as full").changed() {
+                c.hi = (full / 100.0).max(c.lo + 0.05);
+            }
+            self.calibration_pad(ui);
+            if !self.pen_curve.is_default() && crate::theme::btn_icon(ui, "undo", GROUP_5, "Reset").clicked() {
+                self.pen_curve = PenCurve::default();
+            }
+        });
         if self.pen_curve != before {
-            ctx.data_mut(|m| m.insert_persisted(id, self.pen_curve));
-        }
-        self.pen_curve_open = open;
-        if !open {
-            self.pen_cal.clear();
+            ui.ctx().data_mut(|m| m.insert_persisted(egui::Id::unique(CURVE_KEY), self.pen_curve));
         }
     }
 

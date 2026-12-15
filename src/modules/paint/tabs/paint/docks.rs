@@ -7,16 +7,23 @@ pub(super) const MODULE: &str = "paint";
 /// The docks that share the column: Colour, Brushes, Layers and Game preview. Tool properties (`PROPS`) is its own.
 pub(super) const COLUMN: usize = 4;
 pub(super) const PROPS: usize = 4;
+/// Tabs that were floating windows: Fill layer and Layer effects in the Layers dock, Timelapse in the Game preview
+/// dock, Pen pressure in Tool properties.
+pub(super) const PREVIEW: usize = 3;
+pub(super) const FILL_TAB: usize = 2;
+pub(super) const EFFECTS_TAB: usize = 3;
+pub(super) const TIMELAPSE_TAB: usize = 2;
+pub(super) const PEN_TAB: usize = 1;
 const PANELS: [&str; 5] = ["colour", "brushes", "layers", "preview", "props"];
 pub(super) const FOLD_IDS: [&str; 5] =
     ["paint_colour_dock", "paint_brushes_dock", "paint_layers_dock", "paint_preview_dock", "paint_tool_props"];
 /// The floating card of each tab when the docks close to icon strips: one per dock and tab.
-const CARD_IDS: [[&str; 2]; 5] = [
-    ["paint_colour_dock", ""],
-    ["paint_brushes_dock", ""],
-    ["paint_layers_dock", "paint_history_card"],
-    ["paint_preview_dock", "paint_navigator_card_dock"],
-    ["paint_tool_props", ""],
+const CARD_IDS: [[&str; 4]; 5] = [
+    ["paint_colour_dock", "", "", ""],
+    ["paint_brushes_dock", "", "", ""],
+    ["paint_layers_dock", "paint_history_card", "paint_fill_card", "paint_effects_card"],
+    ["paint_preview_dock", "paint_navigator_card_dock", "paint_timelapse_card", ""],
+    ["paint_tool_props", "paint_pen_card", "", ""],
 ];
 
 pub(super) fn lay_id() -> egui::Id {
@@ -54,6 +61,18 @@ fn side_panels(lay: &DockLay, open: &[bool; 5], left: bool) -> Vec<usize> {
 /// Every tab of the docks `ks`, as (dock, tab) pairs, for the tabbed dock and the icon strips.
 pub(super) fn pages(ks: &[usize]) -> Vec<(usize, usize)> {
     ks.iter().flat_map(|&k| (0..DOCK_TABS[k].len()).map(move |t| (k, t))).collect()
+}
+
+/// A tab's form: the controls inset like the other docks' bodies.
+pub(super) fn dock_form(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    egui::Frame::NONE.inner_margin(egui::Margin::same(crate::theme::size::INSET as i8)).show(ui, add);
+}
+
+/// A tab with nothing to show: one muted line saying what to do.
+pub(super) fn dock_hint(ui: &mut egui::Ui, text: &str) {
+    dock_form(ui, |ui| {
+        ui.label(egui::RichText::new(text).size(crate::theme::text::SMALL).color(crate::theme::TEXT_MUTED));
+    });
 }
 
 fn panel_w(ui: &egui::Ui, id: &str) -> f32 {
@@ -120,21 +139,50 @@ impl Paint {
         adaptive::plan(adaptive::fit(ctx, MODULE, width), need, hidden)
     }
 
+    /// Shows tab `tab` of dock `k` and brings it to the front: opens and unfolds the dock, makes the tab current and,
+    /// when the docks are closed to icon strips or one tabbed dock, opens that tab there. The menu entries and
+    /// buttons that used to open a floating window call this.
+    pub(super) fn show_dock_tab(&mut self, ctx: &egui::Context, k: usize, tab: usize) {
+        let mut open = self.open_flags();
+        open[k] = true;
+        [self.colour_open, self.brushes_open, self.layers_open, self.preview_open, self.props_open] = open;
+        crate::ui::dock::set_active(ctx, FOLD_IDS[k], tab);
+        crate::ui::dock::set_folded(ctx, FOLD_IDS[k], false);
+        let lay = read_lay(ctx);
+        let left = k < COLUMN && lay.1[k];
+        let Some(i) = pages(&side_panels(&lay, &open, left)).iter().position(|p| *p == (k, tab)) else { return };
+        crate::ui::dock::set_active(ctx, "paint_right_tabs", i);
+        let strip = if left { "paint_strip_left" } else { "paint_strip_right" };
+        let mut state = crate::ui::dock::card_state(ctx, strip);
+        state.open = Some(i);
+        crate::ui::dock::set_card_state(ctx, strip, state);
+    }
+
+    /// True when tab `tab` of dock `k` is the one showing in its open dock.
+    pub(super) fn dock_tab_shown(&self, ctx: &egui::Context, k: usize, tab: usize) -> bool {
+        self.open_flags()[k] && crate::ui::dock::active(ctx, FOLD_IDS[k], DOCK_TABS[k].len()) == tab
+    }
+
     /// The body of tab `tab` of column dock `k`.
     pub(super) fn dock_page(&mut self, ui: &mut egui::Ui, cx: &TabCtx, k: usize, tab: usize, d: &mut Doc) {
         match (k, tab) {
             (0, _) => self.colour_panel(ui),
             (1, _) => self.brush_panel(ui),
             (2, 0) => self.layer_panel(ui, d),
-            (2, _) => self.history_panel(ui, d),
+            (2, 1) => self.history_panel(ui, d),
+            (2, 2) => self.fill_page(ui, d),
+            (2, _) => self.effects_page(ui, d),
             (3, 0) => self.game_preview(ui, cx, d),
-            _ => self.navigator_tab(ui, cx, d),
+            (3, 1) => self.navigator_tab(ui, cx, d),
+            _ => self.timelapse_page(ui),
         }
     }
 
     fn dock_body(&mut self, ui: &mut egui::Ui, cx: &TabCtx, (k, tab): (usize, usize), doc: &mut Option<Doc>) {
         if k == PROPS {
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.tool_panel(ui, doc));
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                if tab == PEN_TAB { self.pen_curve_page(ui) } else { self.tool_panel(ui, doc) }
+            });
         } else if let Some(d) = doc.as_mut() {
             self.dock_page(ui, cx, k, tab, d);
         }

@@ -477,7 +477,6 @@ pub struct Paint {
     pressure: Option<f32>,
     pen_pressure: bool,
     pen_curve: pen_curve::PenCurve,
-    pen_curve_open: bool,
     pen_curve_loaded: bool,
     pen_cal: Vec<f32>,
     spring: Option<(Tool, Instant, bool)>,
@@ -655,7 +654,7 @@ fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
 /// Dock sizes: narrower than DOCK_MIN_W or shorter than DOCK_MIN_H would cut off buttons and text, so a drag cannot
 /// go below them (QA-0154).
 const DOCK_W: f32 = 260.0;
-/// The tabs of each dock (Colour, Brushes, Layers with History, Game preview with Navigator, Tool properties), in the
+/// The tabs of each dock (Colour, Brushes, Layers with History, Fill layer and Layer effects, Game preview with Navigator and Timelapse, Tool properties with Pen pressure), in the
 /// colours of the Docks menu's groups.
 const DOCK_TABS: [&[crate::ui::dock::PanelTab<'static>]; 5] = [
     &[crate::ui::dock::PanelTab { glyph: "paint", name: "Colour", colour: crate::theme::GROUP_2 }],
@@ -663,12 +662,18 @@ const DOCK_TABS: [&[crate::ui::dock::PanelTab<'static>]; 5] = [
     &[
         crate::ui::dock::PanelTab { glyph: "layers", name: "Layers", colour: crate::theme::GROUP_6 },
         crate::ui::dock::PanelTab { glyph: "undo", name: "History", colour: crate::theme::GROUP_6 },
+        crate::ui::dock::PanelTab { glyph: "grid", name: "Fill layer", colour: crate::theme::GROUP_6 },
+        crate::ui::dock::PanelTab { glyph: "sparkle", name: "Layer effects", colour: crate::theme::GROUP_6 },
     ],
     &[
         crate::ui::dock::PanelTab { glyph: "play", name: "Game preview", colour: crate::theme::GROUP_5 },
         crate::ui::dock::PanelTab { glyph: "patterns", name: "Navigator", colour: crate::theme::GROUP_5 },
+        crate::ui::dock::PanelTab { glyph: "animate", name: "Timelapse", colour: crate::theme::GROUP_5 },
     ],
-    &[crate::ui::dock::PanelTab { glyph: "gear", name: "Tool properties", colour: crate::theme::GROUP_3 }],
+    &[
+        crate::ui::dock::PanelTab { glyph: "gear", name: "Tool properties", colour: crate::theme::GROUP_3 },
+        crate::ui::dock::PanelTab { glyph: "curve", name: "Pen pressure", colour: crate::theme::GROUP_3 },
+    ],
 ];
 const DOCK_MIN_W: f32 = 256.0;
 const DOCK_MAX_W: f32 = 420.0;
@@ -828,7 +833,6 @@ impl Paint {
             pressure: None,
             pen_pressure: true,
             pen_curve: pen_curve::PenCurve::default(),
-            pen_curve_open: false,
             pen_curve_loaded: false,
             pen_cal: Vec::new(),
             spring: None,
@@ -2180,6 +2184,8 @@ impl Tab for Paint {
                 .frame(crate::theme::flush_dock())
                 .show(ui, |ui| {
                     let mut hide = false;
+                    let props = DOCK_TABS[docks::PROPS];
+                    let active = crate::ui::dock::active(&ctx, "paint_tool_props", props.len());
                     let mut menu = |ui: &mut egui::Ui| {
                         let tip = "Show it again from the Docks menu";
                         if crate::theme::icon_text_button(ui, "eye", "Hide Tool properties", false, tip).clicked() {
@@ -2189,17 +2195,22 @@ impl Tab for Paint {
                     };
                     let spec = crate::ui::dock::PanelSpec {
                         id: "paint_tool_props",
-                        tabs: DOCK_TABS[docks::PROPS],
-                        active: 0,
+                        tabs: props,
+                        active,
                         menu: true,
                         fold: false,
                         control_rows: 0,
                         footer: false,
                     };
                     let parts = crate::ui::dock::Parts { menu: Some(&mut menu), ..Default::default() };
-                    crate::ui::dock::show(ui, &spec, parts, |ui| {
-                        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.tool_panel(ui, &mut doc));
+                    let out = crate::ui::dock::show(ui, &spec, parts, |ui| {
+                        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                            if active == docks::PEN_TAB { self.pen_curve_page(ui) } else { self.tool_panel(ui, &mut doc) }
+                        });
                     });
+                    if let Some(i) = out.picked {
+                        crate::ui::dock::set_active(&ctx, "paint_tool_props", i);
+                    }
                     if hide {
                         self.props_open = false;
                     }
@@ -2225,7 +2236,6 @@ impl Tab for Paint {
         self.references_ui(&ctx);
         self.adjust_window(&ctx, &mut doc);
         self.navigator_card(&ctx, cx, &doc);
-        self.timelapse_window(&ctx);
         self.xform_tick(&ctx);
         self.xform_settle(ctx.input(|i| i.pointer.any_down()));
         if let Some(d) = doc.as_mut() {
@@ -2234,7 +2244,7 @@ impl Tab for Paint {
         self.sel_bar(&ctx, &mut doc);
         self.text_ui(&ctx, &mut doc);
         self.brush_popup(&ctx);
-        self.pen_curve_window(&ctx);
+        self.pen_curve_load(&ctx);
         self.brush_library(&ctx);
         self.dialogs(&ctx, cx, &mut doc);
         if let Some(d) = doc.as_mut() {

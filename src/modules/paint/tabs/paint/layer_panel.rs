@@ -1,3 +1,4 @@
+use super::docks::{dock_form, dock_hint};
 use super::{Doc, Paint, lasso, layers, ops};
 use crate::theme::size;
 use eframe::egui;
@@ -69,13 +70,11 @@ enum Menu {
     MaskSelect,
 }
 
-/// The layer effects colour: the menu entries and the Layer effects window's icons share it (QA-0204).
+/// The layer effects colour: the menu entries and the Layer effects tab's icons share it (QA-0204).
 const FX_TINT: egui::Color32 = crate::theme::GROUP_3;
 
 /// The mask colour: every mask entry and its preview's edit ring share it (QA-0194).
 const MASK_TINT: egui::Color32 = crate::theme::GROUP_7;
-/// The temp-data key holding the uid of the layer whose Layer effects window is open.
-const FX_WINDOW: &str = "paint_fx_settings";
 /// Mask previews share the layer preview cache under this bit, beside their layer's uid.
 const MASK_THUMB: u32 = 1 << 31;
 
@@ -571,8 +570,6 @@ impl Paint {
             self.layer_menu(ui.ctx(), d, what, k, &marks);
             changed = true;
         }
-        self.fill_window(ui.ctx(), d);
-        changed |= self.effects_window(ui.ctx(), d);
         if let Some(k) = solo {
             d.stack.solo(k);
             changed = true;
@@ -611,10 +608,15 @@ impl Paint {
             _ => {}
         }
         if changed || act.is_some() || d.stack.list.len() != before {
-            d.buf.dirty = Some(d.buf.full());
-            d.buf.version += 1;
-            Self::mark_changed(d);
+            Self::touch_all(d);
         }
+    }
+
+    /// The whole canvas is redrawn from the stack and the change is counted for the undo step.
+    fn touch_all(d: &mut Doc) {
+        d.buf.dirty = Some(d.buf.full());
+        d.buf.version += 1;
+        Self::mark_changed(d);
     }
 
     /// The current layer's controls over the list: blend mode, opacity, then clip, the locks, reference and colour.
@@ -760,12 +762,12 @@ impl Paint {
                         d.stack.add_fill(&mut d.buf, pattern)
                     }
                     Menu::FillSettings => {
-                        ctx.data_mut(|m| m.insert_temp(egui::Id::unique("paint_fill_settings"), uid));
+                        self.show_dock_tab(ctx, 2, super::docks::FILL_TAB);
                         clear = false;
                     }
                     Menu::Rasterize => d.stack.rasterize(),
                     Menu::Effects => {
-                        ctx.data_mut(|m| m.insert_temp(egui::Id::unique(FX_WINDOW), uid));
+                        self.show_dock_tab(ctx, 2, super::docks::EFFECTS_TAB);
                         clear = false;
                     }
                     Menu::ApplyEffects => d.stack.apply_effects(&mut d.buf),
@@ -836,72 +838,55 @@ impl Paint {
         }
     }
 
-    /// The Fill layer window (QA-0201) for the fill layer the Fill settings entry opened: its kind, colours and cell
-    /// size. Changes make the layer's pixels again; the window closes when another layer becomes current.
-    fn fill_window(&mut self, ctx: &egui::Context, d: &mut Doc) {
-        let id = egui::Id::unique("paint_fill_settings");
-        let Some(uid) = ctx.data(|m| m.get_temp::<u32>(id)) else { return };
+    /// The Fill layer tab (QA-0201) of the Layers dock for the current fill layer: its kind, colours and cell size.
+    /// Changes make the layer's pixels again.
+    pub(super) fn fill_page(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         let active = d.stack.active;
-        let Some(mut fill) = d.stack.list[active].fill.filter(|_| d.stack.list[active].uid == uid) else {
-            ctx.data_mut(|m| m.remove::<u32>(id));
+        let Some(mut fill) = d.stack.list[active].fill else {
+            dock_hint(ui, "Pick a fill layer, then Fill settings in its menu.");
             return;
         };
         let (brush, second) = (self.paint_colour(1), self.paint_colour(2));
-        let (mut open, mut raster) = (true, false);
-        let before = fill;
-        egui::Window::new("Fill layer")
-            .id(egui::Id::unique(("paint_fill_win", uid)))
-            .collapsible(false)
-            .resizable(false)
-            .open(&mut open)
-            .show(ctx, |ui| {
-                egui::ComboBox::from_id_salt("paint_fill_kind").selected_text(fill.kind.name()).show_ui(ui, |ui| {
-                    for kind in layers::FILL_KINDS {
-                        ui.selectable_value(&mut fill.kind, kind, kind.name());
-                    }
-                });
-                let mut cell = fill.cell as f32;
-                ui.add(crate::theme::BarSlider::new(&mut cell, 1.0..=512.0, "Cell").icon("grid", crate::theme::GROUP_5).suffix(" px"));
-                fill.cell = cell.round() as u32;
-                if crate::theme::btn_icon(ui, "brush", crate::theme::GROUP_5, "Use brush colours").clicked() {
-                    fill.ink = brush;
-                    fill.paper = second;
-                }
-                if crate::theme::btn_icon(ui, "pencil", crate::theme::TEXT_SECONDARY, "Rasterize")
-                    .on_hover_text("Keep the pixels, drop the settings: paint tools work on it")
-                    .clicked()
-                {
-                    raster = true;
+        let (mut raster, before) = (false, fill);
+        dock_form(ui, |ui| {
+            egui::ComboBox::from_id_salt("paint_fill_kind").selected_text(fill.kind.name()).show_ui(ui, |ui| {
+                for kind in layers::FILL_KINDS {
+                    ui.selectable_value(&mut fill.kind, kind, kind.name());
                 }
             });
+            let mut cell = fill.cell as f32;
+            ui.add(crate::theme::BarSlider::new(&mut cell, 1.0..=512.0, "Cell").icon("grid", crate::theme::GROUP_5).suffix(" px"));
+            fill.cell = cell.round() as u32;
+            if crate::theme::btn_icon(ui, "brush", crate::theme::GROUP_5, "Use brush colours").clicked() {
+                fill.ink = brush;
+                fill.paper = second;
+            }
+            if crate::theme::btn_icon(ui, "pencil", crate::theme::TEXT_SECONDARY, "Rasterize")
+                .on_hover_text("Keep the pixels, drop the settings: paint tools work on it")
+                .clicked()
+            {
+                raster = true;
+            }
+        });
         if raster {
             d.stack.rasterize();
-            ctx.data_mut(|m| m.remove::<u32>(id));
-        } else {
-            if fill != before {
-                d.stack.refill(&mut d.buf, fill);
-            }
-            if !open {
-                ctx.data_mut(|m| m.remove::<u32>(id));
-            }
+        } else if fill != before {
+            d.stack.refill(&mut d.buf, fill);
         }
     }
 
-    /// The Layer effects window (QA-0204) for the layer the Layer effects entry opened: outline, drop shadow and
-    /// glow, each with its switch, colour and sizes. True when a setting changed;
-    /// the window closes when another layer becomes current.
-    fn effects_window(&mut self, ctx: &egui::Context, d: &mut Doc) -> bool {
+    /// The Layer effects tab (QA-0204) of the Layers dock for the current layer: outline, drop shadow and glow,
+    /// each with its switch, colour and sizes.
+    pub(super) fn effects_page(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         use layers::{FX_MAX_OFFSET, FX_MAX_SIZE};
-        let id = egui::Id::unique(FX_WINDOW);
-        let Some(uid) = ctx.data(|m| m.get_temp::<u32>(id)) else { return false };
         let active = d.stack.active;
         let l = &d.stack.list[active];
-        if l.uid != uid || l.folder {
-            ctx.data_mut(|m| m.remove::<u32>(id));
-            return false;
+        if l.folder {
+            dock_hint(ui, "A group has no effects: pick a layer.");
+            return;
         }
         let (mut fx, before) = (l.effects, l.effects);
-        let (mut open, mut apply) = (true, false);
+        let mut apply = false;
         let colour = |ui: &mut egui::Ui, c: &mut [u8; 4]| {
             let mut col = egui::Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]);
             if egui::color_picker::color_edit_button_srgba(ui, &mut col, egui::color_picker::Alpha::OnlyBlend).changed() {
@@ -915,31 +900,24 @@ impl Paint {
                 colour(ui, c);
             });
         };
-        egui::Window::new("Layer effects")
-            .id(egui::Id::unique(("paint_fx_win", uid)))
-            .collapsible(false)
-            .resizable(false)
-            .open(&mut open)
-            .show(ctx, |ui| {
-                head(ui, &mut fx.outline.on, "edge", "Outline", &mut fx.outline.colour);
-                px_bar(ui, &mut fx.outline.size, 1..=FX_MAX_SIZE, "Size", "scale");
-                head(ui, &mut fx.shadow.on, "light", "Drop shadow", &mut fx.shadow.colour);
-                px_bar(ui, &mut fx.shadow.dx, -FX_MAX_OFFSET..=FX_MAX_OFFSET, "X", "move");
-                px_bar(ui, &mut fx.shadow.dy, -FX_MAX_OFFSET..=FX_MAX_OFFSET, "Y", "move");
-                px_bar(ui, &mut fx.shadow.blur, 0..=FX_MAX_SIZE, "Blur", "liquid");
-                head(ui, &mut fx.glow.on, "sparkle", "Glow", &mut fx.glow.colour);
-                px_bar(ui, &mut fx.glow.size, 1..=FX_MAX_SIZE, "Size", "scale");
-                ui.separator();
-                let can = fx.any();
-                if crate::theme::enabled_group(ui, can, "No effect is on", |ui| {
-                    crate::theme::btn_icon(ui, "check", FX_TINT, "Apply effects")
-                })
+        dock_form(ui, |ui| {
+            head(ui, &mut fx.outline.on, "edge", "Outline", &mut fx.outline.colour);
+            px_bar(ui, &mut fx.outline.size, 1..=FX_MAX_SIZE, "Size", "scale");
+            head(ui, &mut fx.shadow.on, "light", "Drop shadow", &mut fx.shadow.colour);
+            px_bar(ui, &mut fx.shadow.dx, -FX_MAX_OFFSET..=FX_MAX_OFFSET, "X", "move");
+            px_bar(ui, &mut fx.shadow.dy, -FX_MAX_OFFSET..=FX_MAX_OFFSET, "Y", "move");
+            px_bar(ui, &mut fx.shadow.blur, 0..=FX_MAX_SIZE, "Blur", "liquid");
+            head(ui, &mut fx.glow.on, "sparkle", "Glow", &mut fx.glow.colour);
+            px_bar(ui, &mut fx.glow.size, 1..=FX_MAX_SIZE, "Size", "scale");
+            ui.separator();
+            let can = fx.any();
+            if crate::theme::enabled_group(ui, can, "No effect is on", |ui| crate::theme::btn_icon(ui, "check", FX_TINT, "Apply effects"))
                 .inner
                 .clicked()
-                {
-                    apply = true;
-                }
-            });
+            {
+                apply = true;
+            }
+        });
         let changed = fx != before;
         if changed {
             d.stack.list[active].effects = fx;
@@ -947,10 +925,9 @@ impl Paint {
         if apply {
             d.stack.apply_effects(&mut d.buf);
         }
-        if !open || apply {
-            ctx.data_mut(|m| m.remove::<u32>(id));
+        if changed || apply {
+            Self::touch_all(d);
         }
-        changed || apply
     }
 
     /// A mask for the current layer from the selection, which then goes;
