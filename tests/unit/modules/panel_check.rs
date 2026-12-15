@@ -97,8 +97,24 @@ fn paint_layout_rules() {
         }
         let out = last.expect("a frame");
         let mut fail = |what: String| fails.push(format!("{sw}x{sh}: {what}"));
-        for c in crate::theme::text_cropped(&out) {
-            fail(format!("text cut: {c}"));
+        // Text cut at a box's side is always a crop; cut at the top or bottom only counts in a one-line box (a row,
+        // a control), since a scrolled list shows part of a row at its edge by design.
+        for c in &out.shapes {
+            let egui::Shape::Text(t) = &c.shape else { continue };
+            let text = t.galley.text().trim().to_string();
+            if text.is_empty() {
+                continue;
+            }
+            let r = t.visual_bounding_rect();
+            let clip = c.clip_rect;
+            if !r.intersects(clip) {
+                continue;
+            }
+            let side = r.left() < clip.left() - 1.0 || r.right() > clip.right() + 1.0;
+            let row = clip.height() <= size::ROW_TALL && (r.top() < clip.top() - 1.0 || r.bottom() > clip.bottom() + 1.0);
+            if side || row {
+                fail(format!("text cut: {text:?} at {r:?} by its box {clip:?}"));
+            }
         }
         for (x, over) in crate::theme::PANEL_OVERFLOW.lock().unwrap_or_else(|e| e.into_inner()).iter() {
             fail(format!("a panel body at x {x:.0} is {over:.0} px wider than its dock"));
@@ -111,7 +127,9 @@ fn paint_layout_rules() {
                 fail(format!("{} {} runs off the screen: {o:?}", p.kind, p.id));
             }
             for (role, r) in &p.items {
-                let inside = r.left() >= o.left() - 0.5 && r.right() <= o.right() + 0.5 && r.top() >= o.top() - 0.5 && r.bottom() <= o.bottom() + 0.5;
+                // A rail scrolls when it is too short, so only its sides count.
+                let tall = p.kind == "rail" || (r.top() >= o.top() - 0.5 && r.bottom() <= o.bottom() + 0.5);
+                let inside = r.left() >= o.left() - 0.5 && r.right() <= o.right() + 0.5 && tall;
                 if !inside {
                     fail(format!("{} {}: its {role} {r:?} is cut by {o:?}", p.kind, p.id));
                 }

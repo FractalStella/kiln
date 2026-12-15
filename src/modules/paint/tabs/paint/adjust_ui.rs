@@ -75,7 +75,6 @@ impl Paint {
                 }
             }
             ui.separator();
-            let pal = self.palette.clone();
             if crate::theme::menu_item_icon(ui, "invert", GROUP_6, "Invert").on_hover_text("Swap every colour for its opposite").clicked() {
                 self.filter(d, false, |mut i| {
                     ops::invert(&mut i);
@@ -97,10 +96,7 @@ impl Paint {
                 .on_hover_text("Move every colour to the nearest palette colour")
                 .clicked()
             {
-                self.filter(d, false, move |mut i| {
-                    ops::quantize_palette(&mut i, &pal);
-                    i
-                });
+                self.snap_to_palette(d);
                 ui.close();
             }
             if crate::theme::menu_item_icon(ui, "move", crate::theme::GROUP_8, "Offset by half")
@@ -111,6 +107,28 @@ impl Paint {
                 ui.close();
             }
         });
+    }
+
+    /// Filter > Snap to palette: every colour of the current layer (or the selection) moves to the nearest palette
+    /// colour. When nothing would change it says why instead of doing nothing.
+    pub(super) fn snap_to_palette(&mut self, d: &mut Doc) {
+        if self.palette.is_empty() {
+            self.status = "The palette is empty: add colours to it first".into();
+            return;
+        }
+        let r = self.sel.unwrap_or(d.buf.full());
+        let before = d.buf.crop(r);
+        let mut after = before.clone();
+        ops::quantize_palette(&mut after, &self.palette);
+        if after.d == before.d {
+            self.status = if before.d.chunks(4).all(|p| p[3] == 0) {
+                "This layer is empty: pick the layer to snap".into()
+            } else {
+                "Every colour here is already in the palette".into()
+            };
+            return;
+        }
+        self.filter(d, false, move |_| after);
     }
 
     /// Opens one adjustment's window on the current layer (the selection only, for those that allow it).

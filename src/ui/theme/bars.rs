@@ -53,9 +53,12 @@ struct Widths {
 }
 
 /// Where each slot goes in a bar `inner` wide (inside the margins), from the widths they measured: (left start,
-/// centre start, right start), or None when they do not fit on one line. Pure, so it is tested without a window.
+/// centre start, right start), or None when they do not fit on one line. A slot not measured yet is 0 wide; a
+/// missing centre slot is negative. Pure, so it is tested without a window.
 pub fn place(inner: Rect, w: (f32, f32, f32)) -> Option<(f32, Option<f32>, f32)> {
     let (l, c, r) = w;
+    let has_centre = c >= 0.0;
+    let c = c.max(0.0);
     let gap = size::GAP_L;
     let gaps = |n: usize| gap * n.saturating_sub(1) as f32;
     let used = [l, c, r].iter().filter(|x| **x > 0.0).count();
@@ -63,7 +66,7 @@ pub fn place(inner: Rect, w: (f32, f32, f32)) -> Option<(f32, Option<f32>, f32)>
         return None;
     }
     let right = inner.right() - r;
-    let centre = (c > 0.0).then(|| {
+    let centre = has_centre.then(|| {
         let ideal = inner.center().x - c / 2.0;
         let lo = inner.left() + l + if l > 0.0 { gap } else { 0.0 };
         let hi = right - c - if r > 0.0 { gap } else { 0.0 };
@@ -88,7 +91,8 @@ pub fn bar(ui: &mut egui::Ui, id: &str, height: f32, slots: Slots) {
     let full = ui.available_rect_before_wrap();
     let inner = Rect::from_min_max(pos2(full.left() + size::INSET, full.top()), pos2(full.right() - size::INSET, full.top() + height));
     let mut now = Widths::default();
-    let fits = place(inner, (last.left, last.centre, last.right));
+    let centre_w = if slots.centre.is_some() { last.centre } else { -1.0 };
+    let fits = place(inner, (last.left, centre_w, last.right));
     #[cfg_attr(not(test), allow(unused_mut, unused_variables))]
     let mut drawn: Vec<(&'static str, Rect)> = Vec::new();
     let used = match fits {
@@ -160,30 +164,79 @@ pub fn bar_frame() -> egui::Frame {
     super::flush_dock()
 }
 
-/// A rail: square buttons top to bottom, centred with equal margins in a column `size::STRIP` wide. `body` adds
-/// them; anything below them (`foot`) stays pinned to the bottom while the buttons scroll above it.
-pub fn rail(ui: &mut egui::Ui, id: &str, foot_h: f32, body: impl FnOnce(&mut egui::Ui), foot: impl FnOnce(&mut egui::Ui)) {
+fn rail_id(id: &str) -> egui::Id {
+    egui::Id::unique(("kiln_rail_columns", id))
+}
+
+/// How the rail `id` lays out now: its columns and the height its buttons took in one column.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct RailFit {
+    columns: usize,
+    one_column: f32,
+}
+
+/// The width of a rail of `columns` buttons across: equal gaps between and outside them.
+pub fn rail_w(columns: usize) -> f32 {
+    columns as f32 * size::TOOL_BUTTON + (columns + 1) as f32 * size::GAP_S
+}
+
+/// How wide the rail `id` wants its column to be: one button, or two when one column did not fit its height
+/// (the drawing-app habit: a short window shows the tools in two columns instead of hiding some).
+pub fn rail_width(ctx: &egui::Context, id: &str) -> f32 {
+    rail_w(ctx.data(|d| d.get_temp::<RailFit>(rail_id(id))).map_or(1, |f| f.columns.max(1)))
+}
+
+/// A rail: square buttons, centred with equal margins in a column `rail_width` wide. `body` adds them, told how many
+/// columns there are (it ends a row between groups when there are two); anything below them (`foot`) stays pinned to
+/// the bottom. When even two columns do not fit, the buttons scroll with a floating scrollbar.
+pub fn rail(ui: &mut egui::Ui, id: &str, foot_h: f32, body: impl FnOnce(&mut egui::Ui, usize), foot: impl FnOnce(&mut egui::Ui)) {
     let full = ui.available_rect_before_wrap();
     let top = Rect::from_min_max(full.min, pos2(full.right(), (full.bottom() - foot_h).max(full.top())));
+    let key = rail_id(id);
+    let mut fit: RailFit = ui.data(|d| d.get_temp(key)).unwrap_or(RailFit { columns: 1, one_column: 0.0 });
+    let columns = fit.columns.max(1);
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(top).layout(egui::Layout::top_down(egui::Align::Center)));
     child.set_clip_rect(top.intersect(ui.clip_rect()));
     child.spacing_mut().scroll.floating = true;
     child.spacing_mut().scroll.bar_width = size::GAP_S;
     let out = egui::ScrollArea::vertical().id_salt(("kiln_rail", id)).auto_shrink([false, false]).show(&mut child, |ui| {
-        ui.vertical_centered(|ui| {
-            ui.spacing_mut().item_spacing.y = size::GAP_S;
-            ui.add_space(size::GAP_S);
-            let top = ui.cursor().top();
-            body(ui);
-            let r = ui.min_rect();
-            Rect::from_min_max(pos2(r.left(), top), r.max)
-        })
-        .inner
+        ui.add_space(size::GAP_S);
+        let start = ui.cursor().top();
+        if columns == 1 {
+            ui.vertical_centered(|ui| {
+                ui.spacing_mut().item_spacing.y = size::GAP_S;
+                body(ui, 1);
+            });
+        } else {
+            let w = rail_w(columns) - 2.0 * size::GAP_S;
+            let x = ui.max_rect().center().x - w / 2.0;
+            let r = Rect::from_min_size(pos2(x, start), vec2(w, f32::INFINITY));
+            let mut grid = ui.new_child(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true)));
+            grid.spacing_mut().item_spacing = vec2(size::GAP_S, size::GAP_S);
+            body(&mut grid, columns);
+            ui.advance_cursor_after_rect(grid.min_rect());
+        }
+        let r = ui.min_rect();
+        Rect::from_min_max(pos2(r.left(), start), r.max)
     });
+    let buttons = out.inner;
+    // One column that does not fit becomes two; two go back to one once one column fits again, with some slack.
+    let room = top.height();
+    let want = if columns == 1 {
+        fit.one_column = buttons.height() + 2.0 * size::GAP_S;
+        if fit.one_column > room { 2 } else { 1 }
+    } else if fit.one_column > 0.0 && fit.one_column + size::BREAK_SLACK < room {
+        1
+    } else {
+        columns
+    };
+    if want != columns {
+        fit.columns = want;
+        ui.ctx().request_discard("the rail changed its columns");
+    }
+    ui.data_mut(|d| d.insert_temp(key, fit));
     #[cfg(test)]
-    probe("rail", id, top, vec![("buttons", out.inner)]);
-    #[cfg(not(test))]
-    let _ = out;
+    probe("rail", id, top, vec![("buttons", buttons)]);
     let bottom = Rect::from_min_max(pos2(full.left(), top.bottom()), full.max);
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(bottom).layout(egui::Layout::top_down(egui::Align::Center)));
     foot(&mut child);

@@ -37,11 +37,13 @@ impl Paint {
             ui,
             "paint_tools",
             COLOUR_BLOCK_H,
-            |ui| {
+            |ui, columns| {
                 let mut n = 0;
                 for (gi, (group, colour)) in TOOL_GROUPS.iter().enumerate() {
-                    if gi > 0 {
+                    if gi > 0 && columns == 1 {
                         ui.add_space(crate::theme::size::GAP_S);
+                    } else if gi > 0 {
+                        ui.end_row();
                     }
                     for &t in group.iter() {
                         let items = vec![crate::ui::dock::flyout::Item {

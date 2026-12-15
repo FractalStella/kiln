@@ -1985,7 +1985,7 @@ impl Tab for Paint {
         egui::Panel::bottom("paint_status").frame(crate::theme::bar_frame()).show(ui, |ui| self.status_bar(ui, doc.as_ref()));
         if !hidden {
             egui::Panel::left("paint_tools")
-                .exact_size(TOOL_COLUMN_W)
+                .exact_size(crate::theme::rail_width(&ctx, "paint_tools"))
                 .resizable(false)
                 .frame(crate::theme::flush_dock())
                 .show(ui, |ui| self.tool_column(ui));

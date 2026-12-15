@@ -110,11 +110,8 @@ impl Host<'_> {
                 }
                 Fit::Laptop | Fit::Narrow => {
                     let mut view = tree.laptop_view(self.laptop_upper);
+                    // Laptop: every docked panel is in the one right column, so the left edge shows nothing of its own.
                     frame.derived = true;
-                    if matches!(plan.left, adaptive::Side::Strip) && tree.edge(Side::Left).is_some() {
-                        // Laptop keeps an icon strip on the left for what the left edge holds (mockup Laptop.png).
-                        self.strips(ui, &mut tree, &mut frame, true, false);
-                    }
                     self.edges(ui, &mut view, &mut frame);
                     tree.sizes[Side::Right as usize] = view.sizes[Side::Right as usize];
                     frame.derived = false;

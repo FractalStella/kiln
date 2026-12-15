@@ -5,7 +5,8 @@ use super::{Dialog, Paint};
 use crate::modules::*;
 use egui::{Sense, pos2, vec2};
 
-const TAB_H: f32 = 28.0;
+/// A canvas tab: a control with a little room for its underline.
+const TAB_H: f32 = crate::theme::size::CONTROL + 4.0;
 const TAB_MAX_NAME: f32 = 140.0;
 const CLOSE: f32 = 16.0;
 
@@ -59,6 +60,12 @@ impl Paint {
         let single = self.open.len() <= 1;
         // The tabs share the menu bar row (mockup Main): they take what they need, up to half the row, then scroll.
         let most = (ui.available_width() * 0.5).max(160.0);
+        // A scroll area sits at the top of its row: the gap above it puts the tabs on the bar's centre line.
+        let pad = ((ui.available_height() - TAB_H) / 2.0).max(0.0);
+        let row = ui;
+        let mut child = row.new_child(egui::UiBuilder::new().max_rect(row.available_rect_before_wrap()).layout(egui::Layout::top_down(egui::Align::Min)));
+        let ui = &mut child;
+        ui.add_space(pad);
         egui::ScrollArea::horizontal().id_salt("paint_tab_scroll").max_width(most).auto_shrink([true, true]).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
@@ -69,7 +76,7 @@ impl Paint {
                     let ng = ui.painter().layout_no_wrap(
                         name.clone(),
                         egui::FontId::new(
-                            crate::theme::text::BODY,
+                            crate::theme::text::PANEL,
                             if sel { crate::theme::semibold() } else { egui::FontFamily::Proportional },
                         ),
                         if sel { crate::theme::TEXT } else { crate::theme::TEXT_SECONDARY },
@@ -144,6 +151,8 @@ impl Paint {
                 }
             });
         });
+        let tabs = child.min_rect();
+        row.advance_cursor_after_rect(egui::Rect::from_min_max(pos2(tabs.left(), tabs.top() + pad), tabs.max));
         if let Some(id) = pick {
             self.select_tex(id);
         }

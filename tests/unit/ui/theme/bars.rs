@@ -23,11 +23,19 @@ fn a_wide_left_slot_pushes_the_centre_right_but_never_onto_the_right_slot() {
 #[test]
 fn slots_that_do_not_fit_wrap_instead_of_overlapping() {
     assert_eq!(place(inner(600.0), (300.0, 200.0, 150.0)), None);
-    assert!(place(inner(600.0), (300.0, 0.0, 150.0)).is_some());
+    assert!(place(inner(600.0), (300.0, -1.0, 150.0)).is_some());
 }
 
 #[test]
 fn empty_slots_take_no_gap() {
     let (_, c, _) = place(inner(400.0), (0.0, 400.0, 0.0)).unwrap();
     assert_eq!(c, Some(8.0));
+}
+
+#[test]
+fn a_slot_not_measured_yet_still_gets_a_place() {
+    let (_, c, _) = place(inner(1000.0), (200.0, 0.0, 150.0)).unwrap();
+    assert!(c.is_some());
+    let (_, none, _) = place(inner(1000.0), (200.0, -1.0, 150.0)).unwrap();
+    assert_eq!(none, None);
 }
