@@ -2,7 +2,7 @@
 use super::*;
 
 pub const PIN_MAX: usize = 6;
-pub(super) const PIN_START: [&str; PIN_MAX] = ["engine", "pixel", "board", "model", "paint", "audio"];
+pub(super) const PIN_START: [&str; PIN_MAX] = ["engine", "paint", "board", "model", "level", "rig"];
 pub(super) const SHELVES: &[&[&str]] = &[&["art"], &["planning"], &["3d", "levels"], &["game", "sound"], &["writing", "kiln"]];
 pub(super) fn shown_pins(saved: Option<&[String]>, on_wall: &[&str]) -> Vec<String> {
     let ids: Vec<&str> = match saved {

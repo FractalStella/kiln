@@ -1,7 +1,7 @@
 #[test]
 fn pins_default_to_what_is_on_the_wall_and_swap_when_full() {
-    let wall = ["pixel", "engine", "story"];
-    assert_eq!(super::shown_pins(None, &wall), ["engine", "pixel"]);
+    let wall = ["paint", "engine", "story"];
+    assert_eq!(super::shown_pins(None, &wall), ["engine", "paint"]);
     assert!(super::shown_pins(Some(&[]), &wall).is_empty());
     let six: Vec<String> = ["a", "b", "c", "d", "e", "f"].map(String::from).to_vec();
     assert_eq!(super::place_pin(&six, "z", 2), ["a", "b", "z", "d", "e", "f"]);

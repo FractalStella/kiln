@@ -124,7 +124,7 @@ fn a_border_is_the_grown_selection_without_the_shrunk_one() {
     let outer = base.resized(1, 20, 20).unwrap();
     let inner = base.resized(-1, 20, 20).unwrap();
     let band = Shape::combine(&outer, &inner, SelMode::Subtract).unwrap();
-    assert!(band.holds(1, 1) && band.holds(8, 8));
+    assert!(band.holds(1, 4) && band.holds(8, 4) && band.holds(4, 1) && band.holds(4, 8));
     assert!(!band.holds(4, 4) && !band.holds(0, 0));
 }
 

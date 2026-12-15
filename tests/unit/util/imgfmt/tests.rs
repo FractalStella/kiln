@@ -57,7 +57,9 @@ fn an_exported_picture_in_another_profile_comes_back_as_srgb() {
         let (w, h, back, from) = decode_rgba_managed(&png).unwrap();
         assert_eq!((w, h), (4, 4));
         assert_eq!(from.as_deref(), Some("Display P3"));
-        assert!(back.iter().zip(&px).all(|(a, b)| (*a as i32 - *b as i32).abs() <= 1), "deep {deep}");
+        let worst = back.iter().zip(&px).map(|(a, b)| (*a as i32 - *b as i32).abs()).max().unwrap();
+        // 8 bits in a wider space has coarser steps: a saturated green's near-zero red comes back a few levels off.
+        assert!(worst <= if deep { 1 } else { 6 }, "deep {deep}: off by {worst}");
     }
     let tif = tiff(4, 4, &px, Space::AdobeRgb, true).unwrap();
     let (_, _, back, from) = decode_rgba_managed(&tif).unwrap();
