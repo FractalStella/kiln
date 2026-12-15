@@ -428,6 +428,16 @@ impl Paint {
                 ctx.request_repaint_after(std::time::Duration::from_millis(60));
             }
         }
+        // Where the Clone stamp and Healing brush copy from: a ring with a cross, in the group colour (QA-0188).
+        if let (true, Some((sx, sy))) = (resp.hovered() || matches!(self.drag, Some(Drag::Draw(_))), self.clone_marker()) {
+            let (centre, r) = (tp(sx as f32 + 0.5, sy as f32 + 0.5), (self.opts.clone_size as f32 * 0.5 * self.zoom).max(5.0));
+            let col = super::chrome::tool_colour(self.tool);
+            for (w, c) in [(3.0, crate::theme::BACKGROUND), (1.4, col)] {
+                painter.circle_stroke(centre, r, EStroke::new(w, c));
+                painter.line_segment([centre - egui::vec2(r, 0.0) * 0.5, centre + egui::vec2(r, 0.0) * 0.5], EStroke::new(w, c));
+                painter.line_segment([centre - egui::vec2(0.0, r) * 0.5, centre + egui::vec2(0.0, r) * 0.5], EStroke::new(w, c));
+            }
+        }
         // The brush outline stays while drawing, so the eraser is still seen at work (QA-0084); panning and picking hide it.
         let drawing_or_idle = matches!(self.drag, None | Some(Drag::Draw(_)));
         if let (Some((mx, my)), true) = (self.mouse, drawing_or_idle) {
@@ -443,6 +453,8 @@ impl Paint {
                         )
                     });
                     Some(vals.num("size") * factor)
+                } else if matches!(self.tool, Tool::Clone | Tool::Heal) {
+                    Some(self.opts.clone_size as f32)
                 } else {
                     None
                 };

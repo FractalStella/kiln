@@ -38,6 +38,20 @@ impl Paint {
         [Tool::Smudge, Tool::Blur].into_iter().find(|t| self.tool_lit(*t)).unwrap_or(self.tool)
     }
 
+    /// The pixel the Clone stamp or Healing brush copies from now: the set point, or that point carried by the pen's
+    /// offset while an aligned stamp goes on or a stroke is under way.
+    pub(super) fn clone_marker(&self) -> Option<(i32, i32)> {
+        if !matches!(self.tool, Tool::Clone | Tool::Heal) {
+            return None;
+        }
+        let src = self.clone_src?;
+        let live = self.opts.clone_aligned || matches!(self.drag, Some(super::Drag::Draw(_)));
+        match (self.clone_off, self.mouse) {
+            (Some(off), Some((mx, my))) if live => Some((mx + off.0, my + off.1)),
+            _ => Some(src),
+        }
+    }
+
     pub(super) fn tool_bar(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
         let shown = self.shown_tool();
         let boxed = self.xform.is_some();
@@ -183,6 +197,20 @@ impl Paint {
                     self.opts.spray = pct / 100.0;
                 }
             }
+            Tool::Clone | Tool::Heal => {
+                let cap = self.size_cap();
+                self.opts.clone_size = self.opts.clone_size.clamp(1, cap);
+                let tip = format!("{} and {} change it", actions::keys(&actions::SMALLER), actions::keys(&actions::BIGGER));
+                number(ui, &mut self.opts.clone_size, 1..=cap, "Size ", " px", &tip);
+                let mut hard = self.opts.clone_hard * 100.0;
+                if slider(ui, BarSlider::new(&mut hard, 0.0..=100.0, "Hardness").suffix(" %"), "How much of the dab is solid before its edge fades") {
+                    self.opts.clone_hard = hard / 100.0;
+                }
+                let mut alpha = self.opts.clone_alpha * 100.0;
+                if slider(ui, BarSlider::new(&mut alpha, 5.0..=100.0, "Opacity").suffix(" %"), "How much of the copy shows") {
+                    self.opts.clone_alpha = alpha / 100.0;
+                }
+            }
             Tool::Gradient => {
                 crate::theme::segmented(ui, &mut self.opts.gshape, &super::gradient::SHAPES);
                 if crate::theme::segmented(ui, &mut self.opts.gmode, &super::gradient::PRESETS) {
@@ -238,6 +266,10 @@ impl Paint {
         }
         match t {
             Tool::Gradient => switch(ui, &mut self.opts.gdither, "grid", "Dither", "Ordered dither, for pixel art"),
+            Tool::Clone | Tool::Heal => {
+                switch(ui, &mut self.opts.clone_aligned, "linked", "Aligned", "Each stroke goes on copying from where the last one stopped, not from the first spot again");
+                switch(ui, &mut self.opts.clone_all, "layers", "All layers", "Copy the picture as it shows, not the current layer alone");
+            }
             Tool::Pick => switch(
                 ui,
                 &mut self.opts.pick_layer,
@@ -248,9 +280,9 @@ impl Paint {
             _ => {}
         }
         let picks = matches!(t, Tool::Pick | Tool::Move | Tool::Select | Tool::Lasso | Tool::Wand);
-        let draws = !picks && !matches!(t, Tool::Text | Tool::Fill | Tool::Gradient | Tool::Smudge | Tool::Blur);
+        let draws = !picks && !matches!(t, Tool::Text | Tool::Fill | Tool::Gradient | Tool::Smudge | Tool::Blur | Tool::Clone | Tool::Heal);
         let pressed =
-            matches!(t, Tool::Brush | Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray | Tool::Line | Tool::Rect | Tool::Ellipse);
+            matches!(t, Tool::Brush | Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray | Tool::Line | Tool::Rect | Tool::Ellipse | Tool::Clone | Tool::Heal);
         if draws {
             switch(ui, &mut self.opts.sym_x, "mirror", "", "Mirror X: draw the same on the other half");
             switch(ui, &mut self.opts.sym_y, "mirror", "", "Mirror Y: draw the same upside down");

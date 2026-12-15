@@ -14,7 +14,7 @@ const TOOL_COLUMN_ID: &str = "paint_tools";
 /// The tool column's groups (QA-0185): move and select, paint, fill, shapes, text, picker; each in its group colour.
 const TOOL_GROUPS: [(&[Tool], egui::Color32); 6] = [
     (&[Tool::Move, Tool::Select, Tool::Lasso, Tool::Wand], crate::theme::GROUP_6),
-    (&[Tool::Brush, Tool::Pencil, Tool::Eraser, Tool::Spray, Tool::Dither, Tool::Smudge, Tool::Blur], crate::theme::GROUP_2),
+    (&[Tool::Brush, Tool::Pencil, Tool::Eraser, Tool::Spray, Tool::Dither, Tool::Smudge, Tool::Blur, Tool::Clone, Tool::Heal], crate::theme::GROUP_2),
     (&[Tool::Fill, Tool::Gradient], crate::theme::GROUP_4),
     (&[Tool::Line, Tool::Rect, Tool::Ellipse], crate::theme::GROUP_5),
     (&[Tool::Text], crate::theme::GROUP_7),

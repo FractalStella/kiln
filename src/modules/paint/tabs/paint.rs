@@ -25,6 +25,7 @@ mod brush_panel;
 mod brush_popup;
 mod brush_props;
 mod buf;
+mod clone;
 mod canvas;
 mod canvas_tabs;
 mod chrome;
@@ -175,6 +176,7 @@ struct Draw {
     rest_at: (f32, f32),
     rest_since: std::time::Instant,
     snapped: bool,
+    clone: Option<clone::Run>,
 }
 /// Puts a picked-up piece at (nx, ny) over the picture as it was when the drag began, clearing where it came from
 /// unless it is a copy. Returns the piece's lasso shape at its new place, if it has one.
@@ -422,6 +424,10 @@ pub struct Paint {
     wet_carry: Option<(String, crate::gfx::brush::wet::Carry)>,
     /// The brush in use before Smudge or Blur was picked, for the Brush button to go back to.
     before_wet: Option<String>,
+    /// Where the Clone stamp and Healing brush copy from (set with Ctrl+click), and how far that is from the pen once a
+    /// stroke has begun, which an aligned stamp keeps for the next stroke (QA-0188).
+    clone_src: Option<(i32, i32)>,
+    clone_off: Option<(i32, i32)>,
     status: String,
     start: Instant,
     ev_cursor: u64,
@@ -504,6 +510,26 @@ fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
                 pts.push(centre + vec2(a.sin(), -a.cos()) * 4.6);
             }
             p.add(egui::Shape::convex_polygon(pts, col.gamma_multiply(0.45), s));
+        }
+        Tool::Clone => {
+            // A rubber stamp: knob, neck and a broad base over the ink line (QA-0188).
+            p.circle_filled(c + vec2(0.0, -5.0), 2.6, col);
+            p.line_segment([c + vec2(0.0, -3.0), c + vec2(0.0, 0.5)], EStroke::new(2.4, col));
+            p.rect_filled(ERect::from_center_size(c + vec2(0.0, 2.5), vec2(12.0, 4.0)), 1.0, col);
+            p.line_segment([c + vec2(-6.0, 6.5), c + vec2(6.0, 6.5)], EStroke::new(1.4, col.gamma_multiply(0.6)));
+        }
+        Tool::Heal => {
+            // A sticking plaster set at a slant, with two dots in its pad (QA-0188).
+            let (u, v) = (vec2(0.78, -0.62), vec2(0.62, 0.78));
+            let corner = |a: f32, b: f32| c + u * a + v * b;
+            p.add(egui::Shape::convex_polygon(
+                vec![corner(-7.0, -3.0), corner(7.0, -3.0), corner(7.0, 3.0), corner(-7.0, 3.0)],
+                col.gamma_multiply(0.35),
+                s,
+            ));
+            p.rect_filled(ERect::from_center_size(c, vec2(5.0, 5.0)), 0.0, col);
+            p.circle_filled(c + vec2(-1.0, -1.0), 0.7, crate::theme::BACKGROUND);
+            p.circle_filled(c + vec2(1.0, 1.0), 0.7, crate::theme::BACKGROUND);
         }
         Tool::Eraser => crate::theme::glyph(p, "eraser", c, col),
         Tool::Fill => crate::theme::glyph(p, "bucket", c, col),
@@ -741,6 +767,8 @@ impl Paint {
             brush_tweaks: Default::default(),
             wet_carry: None,
             before_wet: None,
+            clone_src: None,
+            clone_off: None,
             status: String::new(),
             start: Instant::now(),
             ev_cursor: 0,
@@ -1025,6 +1053,9 @@ impl Paint {
             o.size = o.eraser_size;
             o.round = o.eraser_round;
         }
+        if matches!(self.tool, Tool::Clone | Tool::Heal) {
+            o.size = o.clone_size;
+        }
         if let (true, Some(p)) = (self.pen_pressure, self.shaped_pressure()) {
             o.size = ((o.size as f32 * (0.25 + 0.75 * p.clamp(0.0, 1.0))).round() as i32).max(1);
         }
@@ -1057,6 +1088,19 @@ impl Paint {
             self.status = "This layer's position is locked: unlock it in the Layers panel to move it".into();
             return;
         }
+        if matches!(self.tool, Tool::Clone | Tool::Heal) {
+            // Ctrl+click picks where to copy from, as in Krita; Alt stays the picker.
+            if ctrl {
+                self.clone_src = Some((x, y));
+                self.clone_off = None;
+                self.status = format!("Copying from {x}, {y}");
+                return;
+            }
+            if self.clone_src.is_none() {
+                self.status = "Ctrl+click on the canvas first, to set where to copy from".into();
+                return;
+            }
+        }
         let (a, o) = if button == 2 { (self.paint_colour(2), self.paint_colour(1)) } else { (self.paint_colour(1), self.paint_colour(2)) };
         let tool = self.tool;
         self.cur_mode = match (selecting, self.shift_held, alt) {
@@ -1079,7 +1123,7 @@ impl Paint {
             self.push_recent(if button == 2 { self.c2 } else { self.c1 });
         }
         let at = self.fine.unwrap_or((x as f32 + 0.5, y as f32 + 0.5));
-        let mut d = Draw { soft: vec![], from: at, raw: at, tool, x0: x, y0: y, lx: x, ly: y, a, o, new_sel: false, mv: None, path: vec![at], rest_at: at, rest_since: std::time::Instant::now(), snapped: false };
+        let mut d = Draw { soft: vec![], from: at, raw: at, tool, x0: x, y0: y, lx: x, ly: y, a, o, new_sel: false, mv: None, path: vec![at], rest_at: at, rest_since: std::time::Instant::now(), snapped: false, clone: None };
         let (sel, mut rng) = (self.sel, self.rng);
         let eo = self.eff_opts();
         // A locked layer's selection does not carry its pixels away: a press inside it starts a new selection.
@@ -1143,6 +1187,29 @@ impl Paint {
                     d.soft = self.soft_strokes(doc, &eo, t, start, at, a, o);
                 }
                 t if is_brush(t) => brush_at(&mut doc.buf, &mut c, t, x, y, a, o),
+                Tool::Clone | Tool::Heal => {
+                    if let Some(src) = self.clone_src {
+                        if !eo.clone_aligned || self.clone_off.is_none() {
+                            self.clone_off = Some((src.0 - x, src.1 - y));
+                        }
+                        let off = self.clone_off.unwrap_or((0, 0));
+                        let base = Arc::new(doc.buf.px.clone());
+                        let from = if eo.clone_all { Arc::new(doc.stack.flat(&doc.buf)) } else { base.clone() };
+                        let run = clone::Run {
+                            src: from,
+                            base,
+                            w: doc.buf.w,
+                            h: doc.buf.h,
+                            off,
+                            heal: tool == Tool::Heal,
+                            hard: eo.clone_hard,
+                            alpha: eo.clone_alpha,
+                        };
+                        clone::dab(&mut doc.buf, &run, x, y, eo.size, sel);
+                        doc.buf.keep_inside_guard();
+                        d.clone = Some(run);
+                    }
+                }
                 _ => {}
             }
         }
@@ -1284,6 +1351,14 @@ impl Paint {
             match d.tool {
                 t if is_brush(t) => {
                     brush_line(&mut doc.buf, &mut c, t, (d.lx, d.ly), (x, y), d.a, d.o);
+                    d.lx = x;
+                    d.ly = y;
+                }
+                Tool::Clone | Tool::Heal => {
+                    if let Some(run) = &d.clone {
+                        clone::line(&mut doc.buf, run, (d.lx, d.ly), (x, y), eo.size, sel);
+                        doc.buf.keep_inside_guard();
+                    }
                     d.lx = x;
                     d.ly = y;
                 }
@@ -1563,7 +1638,11 @@ impl Paint {
     }
     /// The size the current tool draws at: the pixel eraser keeps its own (card 140).
     fn tool_size_mut(&mut self) -> &mut i32 {
-        if self.tool == Tool::Eraser { &mut self.opts.eraser_size } else { &mut self.opts.size }
+        match self.tool {
+            Tool::Eraser => &mut self.opts.eraser_size,
+            Tool::Clone | Tool::Heal => &mut self.opts.clone_size,
+            _ => &mut self.opts.size,
+        }
     }
     fn force(&self) -> f32 {
         if self.pen_pressure { self.shaped_pressure().unwrap_or(1.0) } else { 1.0 }

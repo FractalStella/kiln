@@ -62,7 +62,7 @@ pub fn look(tool: Tool, tip: Option<f32>, shift: bool, alt: bool, mode: SelMode)
     match tool {
         Tool::Text => Look::Text,
         Tool::Move => Look::Move,
-        Tool::Brush | Tool::Smudge | Tool::Blur => Look::Tool { tool, cross: true, icon: small, badge: Badge::None },
+        Tool::Brush | Tool::Smudge | Tool::Blur | Tool::Clone | Tool::Heal => Look::Tool { tool, cross: true, icon: small, badge: Badge::None },
         Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray if tip.is_some() => {
             Look::Tool { tool, cross: tool == Tool::Eraser, icon: small, badge: Badge::None }
         }
@@ -218,7 +218,11 @@ impl Paint {
             let v = &self.tool_brush().vals;
             (v.num("size"), Some(v.num("opacity")))
         } else {
-            (if self.tool == Tool::Eraser { self.opts.eraser_size } else { self.opts.size } as f32, None)
+            (match self.tool {
+                Tool::Eraser => self.opts.eraser_size,
+                Tool::Clone | Tool::Heal => self.opts.clone_size,
+                _ => self.opts.size,
+            } as f32, None)
         }
     }
 
@@ -245,7 +249,7 @@ impl Paint {
         } else if let Some(l) = self.xform_cursor(at) {
             l
         } else {
-            let tip = if self.is_soft(self.tool) || is_brush(self.tool) {
+            let tip = if self.is_soft(self.tool) || is_brush(self.tool) || matches!(self.tool, Tool::Clone | Tool::Heal) {
                 let (size, _) = self.tip_now();
                 let size = if self.tool == Tool::Spray && !self.is_soft(self.tool) { (size * 3.0).max(3.0) } else { size };
                 Some(size * self.zoom)
