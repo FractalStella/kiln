@@ -319,8 +319,7 @@ impl Paint {
         let Some(d) = doc else { return };
         let name = cx.shared.texture(d.id).map_or(String::new(), |t| t.name.clone());
         let (fmt, quality, colour) = self.export_pick;
-        self.dialog =
-            Some(Dialog::Export { name: if name.is_empty() { "texture".into() } else { name }, fmt, quality, colour });
+        self.dialog = Some(Dialog::Export { name: if name.is_empty() { "texture".into() } else { name }, fmt, quality, colour });
     }
 
     /// File: new, open (the canvas list), import, references, timelapse, then this canvas's own actions and Export.

@@ -222,7 +222,10 @@ impl Paint {
             ui.separator();
             let has = n > 0;
             crate::theme::enabled_group(ui, has, "Nothing recorded on this canvas yet", |ui| {
-                if crate::theme::menu_item_icon(ui, "play", SUCCESS, "Replay").on_hover_text("Play the recording in the Timelapse tab of the Game preview dock").clicked() {
+                if crate::theme::menu_item_icon(ui, "play", SUCCESS, "Replay")
+                    .on_hover_text("Play the recording in the Timelapse tab of the Game preview dock")
+                    .clicked()
+                {
                     self.replay = Some(Replay { id, at: 0.0, playing: true, tex: None });
                     self.show_dock_tab(ui.ctx(), super::docks::PREVIEW, super::docks::TIMELAPSE_TAB);
                     ui.close();

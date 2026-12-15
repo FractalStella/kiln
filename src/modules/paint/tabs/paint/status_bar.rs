@@ -75,7 +75,8 @@ impl Paint {
                             }
                             // The zoom is typed here or picked from the presets (QA-0174); Ctrl+0 fits, Ctrl+1 is 100 %.
                             let mut percent = (self.zoom * 100.0).round();
-                            let field = crate::theme::drag_value(&mut percent).range(2.0..=12800.0).suffix(" %").speed(1.0).fixed_decimals(0);
+                            let field =
+                                crate::theme::drag_value(&mut percent).range(2.0..=12800.0).suffix(" %").speed(1.0).fixed_decimals(0);
                             let r = ui.add_sized([56.0, size::CONTROL], field).on_hover_text("Zoom: drag or type; right-click for presets");
                             if r.changed() {
                                 self.set_zoom_at_centre(percent / 100.0);
@@ -108,8 +109,15 @@ impl Paint {
                             }
                             let degrees = self.rot.to_degrees().round().rem_euclid(360.0);
                             ui.label(egui::RichText::new(format!("{degrees}°")).color(crate::theme::TEXT_SECONDARY));
-                            if crate::theme::tool_button(ui, "mirror", self.flip_view, "Flip view", &actions::keys(&actions::FLIP), FLIP_TIP)
-                                .clicked()
+                            if crate::theme::tool_button(
+                                ui,
+                                "mirror",
+                                self.flip_view,
+                                "Flip view",
+                                &actions::keys(&actions::FLIP),
+                                FLIP_TIP,
+                            )
+                            .clicked()
                             {
                                 self.flip_view = !self.flip_view;
                             }
@@ -175,7 +183,9 @@ impl Paint {
     fn palette_more(&mut self, ui: &mut egui::Ui, doc: Option<&Doc>) {
         crate::theme::more_menu(ui, "Palette", |ui| {
             if crate::theme::btn(ui, "Import palette…").clicked() {
-                crate::ui::files::pick("paint_pal", || crate::ui::files::Dialog::new().add_filter("Palette", &["hex", "gpl", "txt", "pal"]));
+                crate::ui::files::pick("paint_pal", || {
+                    crate::ui::files::Dialog::new().add_filter("Palette", &["hex", "gpl", "txt", "pal"])
+                });
                 ui.close();
             }
             if crate::theme::btn(ui, "Export palette…").clicked() {
