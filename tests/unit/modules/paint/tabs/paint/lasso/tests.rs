@@ -127,3 +127,11 @@ fn a_border_is_the_grown_selection_without_the_shrunk_one() {
     assert!(band.holds(1, 1) && band.holds(8, 8));
     assert!(!band.holds(4, 4) && !band.holds(0, 0));
 }
+
+#[test]
+fn an_ellipse_selects_its_inscribed_oval_only() {
+    let shape = Shape::from_ellipse(Rect::new(0, 0, 10, 10)).unwrap();
+    assert!(shape.holds(5, 5) && shape.holds(1, 5));
+    assert!(!shape.holds(0, 0) && !shape.holds(9, 9));
+    assert!(Shape::from_ellipse(Rect::new(0, 0, 0, 4)).is_none());
+}

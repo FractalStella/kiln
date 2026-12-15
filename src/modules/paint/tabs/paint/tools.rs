@@ -98,6 +98,14 @@ pub struct Opts {
     pub tol: f32,
     /// Fill by every layer as it shows, not the current layer alone.
     pub fill_all: bool,
+    /// Select draws an ellipse instead of a rectangle.
+    pub sel_ellipse: bool,
+    /// Lasso clicks out a polygon point by point instead of drawing freehand.
+    pub lasso_poly: bool,
+    /// Magic wand: only the area the click reaches (on) or every pixel of that colour (off).
+    pub wand_contig: bool,
+    /// Magic wand samples every layer as it shows, not the current layer alone.
+    pub wand_all: bool,
     /// The picker reads the current layer alone, not every layer as it shows.
     pub pick_layer: bool,
     /// The picker's sample: 1, 3 or 5 pixels square, averaged.
@@ -168,6 +176,10 @@ impl Default for Opts {
             fill_shape: false,
             tol: 0.0,
             fill_all: false,
+            sel_ellipse: false,
+            lasso_poly: false,
+            wand_contig: true,
+            wand_all: false,
             pick_layer: false,
             pick_size: 1,
             fill_gap: 0,

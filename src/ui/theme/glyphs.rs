@@ -929,6 +929,10 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
                 p.circle_filled(v, 1.7, col);
             }
         }
+        "ellipse" => {
+            p.circle_stroke(pt(0.0, 0.0), 7.0, st);
+            p.circle_filled(pt(0.0, 0.0), 1.2, col);
+        }
         "sculpt" => {
             p.add(Shape::line(
                 (0..=14)

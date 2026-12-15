@@ -73,6 +73,8 @@ const PUBLISH_DELAY: Duration = Duration::from_millis(120);
 const MAX_BRUSH: i32 = 128;
 const MAX_SOFT_BRUSH: f32 = 500.0;
 const SPRING: Duration = Duration::from_millis(250);
+/// How close, in canvas pixels, a Polygon lasso click must be to its first corner to close the shape.
+const POLY_CLOSE_PX: f32 = 8.0;
 /// How fast a Ctrl+Space drag zooms: the zoom doubles about every 100 points dragged to the right.
 const ZOOM_DRAG_RATE: f32 = std::f32::consts::LN_2 / 100.0;
 /// One press of Rotate view turns the canvas this far (QA-0143).
@@ -1057,6 +1059,7 @@ impl Paint {
             let mut c = Ctx { o: &eo, sel, rng: &mut rng };
             match tool {
                 // Inside a selection the lasso carries it like the rectangle does; anywhere else it starts a new one.
+                Tool::Lasso if self.opts.lasso_poly && !self.outline.is_empty() => self.poly_point(doc, at),
                 Tool::Lasso => {
                     if self.inside_selection(x, y) && self.cur_mode == lasso::SelMode::Replace && !pinned {
                         d.mv = Some(self.carry(doc, ctrl));
@@ -1089,8 +1092,13 @@ impl Paint {
                 }
                 Tool::Move => d.mv = Some(self.carry(doc, ctrl)),
                 Tool::Wand => {
-                    let reference = doc.stack.reference_px(&doc.buf);
-                    let spans = ops::flood_spans(reference.as_deref().unwrap_or(&doc.buf.px[..]), doc.buf.w, doc.buf.h, x, y, eo.tol, None);
+                    let reference = doc.stack.reference_px(&doc.buf).or_else(|| eo.wand_all.then(|| doc.stack.flat(&doc.buf)));
+                    let src = reference.as_deref().unwrap_or(&doc.buf.px[..]);
+                    let spans = if eo.wand_contig {
+                        ops::flood_spans(src, doc.buf.w, doc.buf.h, x, y, eo.tol, None)
+                    } else {
+                        ops::colour_spans(src, doc.buf.w, doc.buf.h, x, y, eo.tol)
+                    };
                     let new = lasso::Shape::from_spans(&spans);
                     let base = if self.cur_mode == lasso::SelMode::Replace { None } else { self.base_shape() };
                     self.shape = match (base, new) {
@@ -1151,7 +1159,7 @@ impl Paint {
         };
         d.raw = fine;
         if d.tool == Tool::Lasso && d.mv.is_none() {
-            if self.outline.last().is_none_or(|p| (p.0 - fine.0).hypot(p.1 - fine.1) >= 0.7) {
+            if !self.opts.lasso_poly && self.outline.last().is_none_or(|p| (p.0 - fine.0).hypot(p.1 - fine.1) >= 0.7) {
                 self.outline.push(fine);
             }
             self.rng = rng;
@@ -1242,13 +1250,51 @@ impl Paint {
         doc.buf.keep_inside_guard();
         if new_sel.is_some() {
             self.sel = new_sel;
+            if d.tool == Tool::Select && d.new_sel {
+                self.shape = new_sel.filter(|_| self.opts.sel_ellipse).and_then(lasso::Shape::from_ellipse);
+            }
         }
+    }
+    /// Sets the selection to `new`, joined with the one there was when the press came (`base`: Shift adds, Alt takes away,
+    /// both keep the overlap). A click or a tiny loop leaves the selection as it was.
+    fn join_sel(&mut self, base: Option<(Rect, Option<lasso::Shape>)>, new: Option<lasso::Shape>) {
+        let Some((rect, shape)) = base else {
+            self.shape = new;
+            self.sel = self.shape.as_ref().map(|s| s.area);
+            return;
+        };
+        match (shape.clone().or_else(|| lasso::Shape::from_rect(rect)), new) {
+            (Some(b), Some(n)) => {
+                self.shape = lasso::Shape::combine(&b, &n, self.cur_mode);
+                self.sel = self.shape.as_ref().map(|s| s.area);
+            }
+            _ => {
+                self.shape = shape;
+                self.sel = Some(rect);
+            }
+        }
+    }
+    /// A click in Polygon mode adds a corner; a click on the first corner closes the shape (Enter does too).
+    fn poly_point(&mut self, doc: &Doc, at: (f32, f32)) {
+        let first = self.outline[0];
+        if self.outline.len() >= 3 && (first.0 - at.0).hypot(first.1 - at.1) <= POLY_CLOSE_PX {
+            self.poly_close(doc);
+        } else {
+            self.outline.push(at);
+        }
+    }
+    /// Selects the polygon being clicked out, joined with the selection there was.
+    fn poly_close(&mut self, doc: &Doc) {
+        let new = lasso::Shape::from_outline(&self.outline, doc.buf.w, doc.buf.h).filter(|s| s.area.w * s.area.h > 1);
+        self.outline.clear();
+        let base = self.sel_base.take();
+        self.join_sel(base, new);
     }
     fn end_draw(&mut self, doc: &mut Doc) {
         let Some(d) = self.drag.take() else { return };
         match d {
             Drag::Draw(mut d) => {
-                if d.tool == Tool::Lasso && d.mv.is_none() {
+                if d.tool == Tool::Lasso && d.mv.is_none() && !self.opts.lasso_poly {
                     // A click, or a loop too small to see, is a click away: it clears the selection.
                     self.shape = lasso::Shape::from_outline(&self.outline, doc.buf.w, doc.buf.h).filter(|s| s.area.w * s.area.h > 1);
                     self.sel = self.shape.as_ref().map(|s| s.area);
@@ -1275,22 +1321,10 @@ impl Paint {
                 if d.tool == Tool::Select && d.new_sel && self.sel.is_some_and(|s| s.w * s.h <= 1) {
                     self.sel = None;
                 }
-                if let Some((rect, shape)) = self.sel_base.take()
-                    && matches!(d.tool, Tool::Select | Tool::Lasso)
-                    && d.mv.is_none()
-                {
-                    let new = if d.tool == Tool::Select { self.sel.and_then(lasso::Shape::from_rect) } else { self.shape.clone() };
-                    let base = shape.clone().or_else(|| lasso::Shape::from_rect(rect));
-                    match (base, new) {
-                        (Some(b), Some(n)) => {
-                            self.shape = lasso::Shape::combine(&b, &n, self.cur_mode);
-                            self.sel = self.shape.as_ref().map(|s| s.area);
-                        }
-                        // A click or a tiny loop leaves the selection as it was.
-                        _ => {
-                            self.shape = shape;
-                            self.sel = Some(rect);
-                        }
+                if matches!(d.tool, Tool::Select | Tool::Lasso) && d.mv.is_none() && !(d.tool == Tool::Lasso && self.opts.lasso_poly) {
+                    if let Some(base) = self.sel_base.take() {
+                        let new = if d.tool == Tool::Select { self.shape.clone().or_else(|| self.sel.and_then(lasso::Shape::from_rect)) } else { self.shape.clone() };
+                        self.join_sel(Some(base), new);
                     }
                 }
                 if doc.buf.end() {

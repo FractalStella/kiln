@@ -153,6 +153,16 @@ impl Paint {
                     "Use the pen's pressure. Off, every brush draws as if pressed fully",
                 ));
             }
+            if t == Tool::Select {
+                items.push((&mut o.sel_ellipse, "ellipse", "Ellipse", "Select an ellipse inside the drag instead of a rectangle"));
+            }
+            if t == Tool::Lasso {
+                items.push((&mut o.lasso_poly, "poly", "Polygon", "Click out the corners; click the first corner or press Enter to close"));
+            }
+            if t == Tool::Wand {
+                items.push((&mut o.wand_contig, "linked", "Contiguous", "Only the area the click reaches, not every pixel of that colour"));
+                items.push((&mut o.wand_all, "layers", "All layers", "Pick by the picture as it shows, not the current layer alone"));
+            }
             for (on, icon, label, tip) in items {
                 if crate::theme::icon_text_button(ui, icon, label, *on, tip).clicked() {
                     *on = !*on;

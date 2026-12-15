@@ -66,6 +66,22 @@ impl Shape {
         (!r.is_empty()).then(|| Shape::from_mask(r, vec![255; (r.w * r.h) as usize]))
     }
 
+    /// The ellipse inside `r`, hard-edged (Select with Ellipse on).
+    pub fn from_ellipse(r: Rect) -> Option<Shape> {
+        if r.is_empty() {
+            return None;
+        }
+        let (cx, cy) = (r.w as f32 / 2.0, r.h as f32 / 2.0);
+        let bits = (0..r.h)
+            .flat_map(|y| (0..r.w).map(move |x| (x, y)))
+            .map(|(x, y)| {
+                let (dx, dy) = ((x as f32 + 0.5 - cx) / cx, (y as f32 + 0.5 - cy) / cy);
+                if dx * dx + dy * dy <= 1.0 { 255 } else { 0 }
+            })
+            .collect();
+        Some(Shape::from_mask(r, bits))
+    }
+
     /// A shape from a coverage mask over `area`; the border is drawn from where the mask is at least half.
     fn from_mask(area: Rect, bits: Vec<u8>) -> Shape {
         let edges = border(&bits, area.w, area.h);
