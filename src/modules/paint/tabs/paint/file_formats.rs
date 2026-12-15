@@ -177,7 +177,8 @@ pub fn psd_nodes(stack: &Stack, live: &PixBuf) -> Vec<Node> {
                 continue;
             }
             // Outline, shadow and glow go out as the picture they make, a layer of their own under this one.
-            if let Some(Some(img)) = fx.get(k) {
+            // A clipped layer has none: an extra layer under it would take over its clipping.
+            if let (Some(Some(img)), false) = (fx.get(k), l.clipped) {
                 let pic = PixBuf::new(live.w, live.h, img.to_vec());
                 if let Some(r) = pic.drawn_area() {
                     let mut rgba = Vec::with_capacity((r.w * r.h * 4) as usize);

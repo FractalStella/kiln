@@ -404,7 +404,7 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
             named += 1;
         }
         if named > 0 {
-            notes.push(format!("{named} layer(s) named \"Inherit Alpha\" have no clipping flag in the file: clipped to the layer below, as their name says"));
+            notes.push(format!("{named} {} clipped to the layer below (named \"Inherit Alpha\")", if named == 1 { "layer" } else { "layers" }));
         }
     }
     let mut stack: Vec<Vec<ImpNode>> = vec![vec![]];

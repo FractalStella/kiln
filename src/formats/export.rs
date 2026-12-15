@@ -174,9 +174,15 @@ fn layer_mask(g: &Gpu, doc: &Doc, masks: &[std::sync::Arc<crate::gpu::GpuMask>])
 
 pub fn psd_layers(g: &Gpu, doc: &Doc) -> Result<(Vec<u8>, String)> {
     fn walk(g: &Gpu, doc: &Doc, ids: &[Id], skipped: &mut usize) -> Vec<crate::psd::Node> {
+        // A PSD clipping flag clips to the layer directly below that is not itself clipped, so a Rig clip target
+        // elsewhere is not written as clipping.
+        let clips_to_base_below = |pos: usize, target: Id| {
+            ids[..pos].iter().rev().find(|&&j| !matches!(&doc.nodes[j].kind, Kind::Layer(l) if l.clip.is_some())) == Some(&target)
+        };
         ids.iter()
+            .enumerate()
             .rev()
-            .filter_map(|&id| {
+            .filter_map(|(pos, &id)| {
                 let n = &doc.nodes[id];
                 match &n.kind {
                     Kind::Group { children } => Some(crate::psd::Node::Group {
@@ -204,7 +210,7 @@ pub fn psd_layers(g: &Gpu, doc: &Doc) -> Result<(Vec<u8>, String)> {
                             opacity: n.xf.alpha,
                             hidden: n.hidden,
                             blend: l.blend,
-                            clipped: l.clip.is_some(),
+                            clipped: l.clip.is_some_and(|c| clips_to_base_below(pos, c)),
                             mask: layer_mask(g, doc, &l.masks),
                         })
                     }
