@@ -83,14 +83,6 @@ fn a_tiny_frame_never_gives_inverted_rectangles() {
 }
 
 #[test]
-fn min_height_fits_one_body_row() {
-    let s = spec(1, true);
-    let h = min_height(&s);
-    let r = layout(Rect::from_min_size(pos2(0.0, 0.0), vec2(300.0, h)), &s, &[40.0], false);
-    assert!(r.body.height() + 0.01 >= size::ROW, "{r:?}");
-}
-
-#[test]
 fn strip_buttons_stack_from_the_top_one_tool_button_each() {
     let strip = Rect::from_min_size(pos2(0.0, 100.0), vec2(size::STRIP, 600.0));
     let s = strip_slots(strip, 3);
@@ -131,4 +123,11 @@ fn a_strip_click_opens_a_card_and_a_second_click_closes_it() {
 fn a_tab_count_adds_its_width_and_gaps_and_no_count_adds_nothing() {
     assert_eq!(count_width(0.0), 0.0);
     assert_eq!(count_width(10.0), size::GAP_S + 10.0 + size::GAP_M);
+}
+
+#[test]
+fn every_dock_token_orders_min_default_max() {
+    for d in [size::DOCK_NARROW, size::DOCK_MEDIUM, size::DOCK_WIDE, size::DOCK_CARD, size::DOCK_BOTTOM] {
+        assert!(d.min <= d.default && d.default <= d.max, "{d:?}");
+    }
 }

@@ -232,48 +232,55 @@ impl Tab for TeamTab {
                 add = true;
             }
         };
-        egui::Panel::left("team_list").default_size(260.0).size_range(200.0..=380.0).frame(theme::flush_dock()).show(ui, |ui| {
-            let spec =
-                PanelSpec { id: "team_people", tabs: PEOPLE_TAB, active: 0, menu: false, fold: false, control_rows: 0, footer: true };
-            let parts = dock::Parts { footer: Some(&mut add_footer), ..Default::default() };
-            dock::show(ui, &spec, parts, |ui| {
-                theme::fixed_panel(ui, |ui| {
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                        for (k, m) in self.team.members.iter().enumerate() {
-                            ui.horizontal(|ui| {
-                                let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::hover());
-                                ui.painter().circle_filled(
-                                    r.center(),
-                                    10.0,
-                                    egui::Color32::from_rgb(m.colour[0], m.colour[1], m.colour[2]),
-                                );
-                                ui.painter().text(
-                                    r.center(),
-                                    egui::Align2::CENTER_CENTER,
-                                    m.name.split_whitespace().filter_map(|w| w.chars().next()).take(2).collect::<String>().to_uppercase(),
-                                    egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
-                                    crate::theme::TEXT,
-                                );
-                                let label = if m.name.trim().is_empty() { "New person".to_string() } else { m.name.clone() };
-                                if ui
-                                    .add(
-                                        egui::Button::selectable(
-                                            k == self.sel,
-                                            if m.role.is_empty() { label } else { format!("{label}  ·  {}", m.role) },
+        crate::ui::dock::side_panel("team_list", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_MEDIUM)
+            .frame(theme::flush_dock())
+            .show(ui, |ui| {
+                let spec =
+                    PanelSpec { id: "team_people", tabs: PEOPLE_TAB, active: 0, menu: false, fold: false, control_rows: 0, footer: true };
+                let parts = dock::Parts { footer: Some(&mut add_footer), ..Default::default() };
+                dock::show(ui, &spec, parts, |ui| {
+                    theme::fixed_panel(ui, |ui| {
+                        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                            for (k, m) in self.team.members.iter().enumerate() {
+                                ui.horizontal(|ui| {
+                                    let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::hover());
+                                    ui.painter().circle_filled(
+                                        r.center(),
+                                        10.0,
+                                        egui::Color32::from_rgb(m.colour[0], m.colour[1], m.colour[2]),
+                                    );
+                                    ui.painter().text(
+                                        r.center(),
+                                        egui::Align2::CENTER_CENTER,
+                                        m.name
+                                            .split_whitespace()
+                                            .filter_map(|w| w.chars().next())
+                                            .take(2)
+                                            .collect::<String>()
+                                            .to_uppercase(),
+                                        egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
+                                        crate::theme::TEXT,
+                                    );
+                                    let label = if m.name.trim().is_empty() { "New person".to_string() } else { m.name.clone() };
+                                    if ui
+                                        .add(
+                                            egui::Button::selectable(
+                                                k == self.sel,
+                                                if m.role.is_empty() { label } else { format!("{label}  ·  {}", m.role) },
+                                            )
+                                            .truncate()
+                                            .min_size(vec2(ui.available_width(), theme::size::ROW)),
                                         )
-                                        .truncate()
-                                        .min_size(vec2(ui.available_width(), theme::size::ROW)),
-                                    )
-                                    .clicked()
-                                {
-                                    self.sel = k;
-                                }
-                            });
-                        }
-                    });
-                })
+                                        .clicked()
+                                    {
+                                        self.sel = k;
+                                    }
+                                });
+                            }
+                        });
+                    })
+                });
             });
-        });
         if add {
             self.team.members.push(Member { colour: team::COLOURS[self.team.members.len() % team::COLOURS.len()], ..Default::default() });
             self.sel = self.team.members.len() - 1;
@@ -408,7 +415,7 @@ impl Tab for TeamTab {
                             let person = Team { members: vec![m.clone()], me: m.name.clone() };
                             let cards: Vec<&crate::overview::Task> =
                                 data.tasks.iter().filter(|t| crate::overview::mine(&person, &t.who, "")).collect();
-                            ui.add_space(8.0);
+                            ui.add_space(crate::theme::size::GAP_M);
                             theme::section(ui, &format!("{whose} open cards in this project: {}", cards.len()));
                             if cards.is_empty() {
                                 ui.label(

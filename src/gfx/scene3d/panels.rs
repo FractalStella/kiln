@@ -261,7 +261,7 @@ impl BuildTab {
                     ui.spacing_mut().item_spacing.x = 6.0;
                 }
                 ui.add_space(4.0);
-                ui.menu_button("View", |ui| this.view_menu_bar(ui, scene));
+                crate::theme::icon_menu_text(ui, "eye", "View", |ui| this.view_menu_bar(ui, scene));
                 if this.kind == Kind::Level
                     && ui
                         .selectable_label(this.view.game, "Game look")
@@ -271,7 +271,7 @@ impl BuildTab {
                     this.view.game = !this.view.game;
                 }
                 if this.kind == Kind::Level {
-                    ui.menu_button("World", |ui| {
+                    crate::theme::icon_menu_text(ui, "world", "World", |ui| {
                         for (name, env) in crate::gfx::scene3d::world::presets() {
                             if ui
                                 .button(name)
@@ -285,7 +285,7 @@ impl BuildTab {
                             }
                         }
                     });
-                    ui.menu_button("Camera", |ui| {
+                    crate::theme::icon_menu_text(ui, "camera", "Camera", |ui| {
                         for v in [ViewName::Persp, ViewName::Top, ViewName::Front, ViewName::Right] {
                             if ui.add(egui::Button::selectable(this.cam.view == v, v.label())).clicked() {
                                 this.cam.set_view(v);
@@ -598,7 +598,7 @@ impl BuildTab {
             }
         }
         let bundle = |ui: &mut egui::Ui| {
-            let r = ui.add(egui::Button::new(egui::RichText::new(format!("{engine} bundle…")).strong()).min_size(vec2(ui.available_width(), 26.0))).on_hover_text("Pick a folder inside your Godot project: glb + textures + environment + ready-to-drag scene + post-import script (paths follow the folder you pick)");
+            let r = ui.add(egui::Button::new(egui::RichText::new(format!("{engine} bundle…")).strong()).min_size(vec2(ui.available_width(), crate::theme::size::CONTROL))).on_hover_text("Pick a folder inside your Godot project: glb + textures + environment + ready-to-drag scene + post-import script (paths follow the folder you pick)");
             ui.label(
                 egui::RichText::new(format!("Ready to drag into {engine}: colliders, materials, lights, clips"))
                     .small()
@@ -607,7 +607,7 @@ impl BuildTab {
             r.clicked()
         };
         let gltf = |ui: &mut egui::Ui| {
-            let r = ui.add(egui::Button::new(egui::RichText::new("glTF (.glb)…").strong()).min_size(vec2(ui.available_width(), 26.0))).on_hover_text("A standard .glb for any 3D app (Blender, Unity, Unreal, three.js): meshes, materials, hierarchy, lights, cameras, bones and clips, without Godot naming hints or Kiln extras");
+            let r = ui.add(egui::Button::new(egui::RichText::new("glTF (.glb)…").strong()).min_size(vec2(ui.available_width(), crate::theme::size::CONTROL))).on_hover_text("A standard .glb for any 3D app (Blender, Unity, Unreal, three.js): meshes, materials, hierarchy, lights, cameras, bones and clips, without Godot naming hints or Kiln extras");
             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "For any 3D app: Blender, Unreal, three.js");
             r.clicked()
         };
@@ -1988,7 +1988,7 @@ impl BuildTab {
                 for (poly, l) in shape_thumb(k) {
                     let pts: Vec<egui::Pos2> = poly.iter().map(|q| c + q.to_vec2() * 16.0).collect();
                     let (fill, st) = (
-                        Color32::from_rgb((140.0 + 100.0 * l) as u8, (120.0 + 90.0 * l) as u8, (84.0 + 70.0 * l) as u8),
+                        crate::theme::TEXT_MUTED.lerp_to_gamma(crate::theme::TEXT, l.clamp(0.0, 1.0)),
                         egui::Stroke::new(0.8, crate::theme::DOCK),
                     );
                     if thumb_convex(&pts) {

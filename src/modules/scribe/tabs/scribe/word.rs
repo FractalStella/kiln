@@ -470,7 +470,9 @@ impl Scribe {
                             if ui
                                 .add_sized(
                                     [28.0, 26.0],
-                                    egui::Button::new(s).wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(28.0, 26.0)),
+                                    egui::Button::new(s)
+                                        .wrap_mode(egui::TextWrapMode::Extend)
+                                        .min_size(vec2(28.0, crate::theme::size::CONTROL)),
                                 )
                                 .clicked()
                             {

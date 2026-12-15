@@ -46,7 +46,7 @@ impl Engine {
             let x = &mut self.xf.x;
             let (can_back, can_forward): (bool, bool) = (x.sel_pos > 0, x.sel_pos + 1 < x.sel_hist.len());
             if ui
-                .add_enabled(can_back, egui::Button::new("‹").min_size(egui::vec2(24.0, 26.0)))
+                .add_enabled(can_back, egui::Button::new("‹").min_size(egui::vec2(24.0, crate::theme::size::CONTROL)))
                 .on_disabled_hover_text("Nothing to go back to")
                 .on_hover_text("Back to the node you had selected before")
                 .clicked()
@@ -56,7 +56,7 @@ impl Engine {
                 acts.push(Act::Select(x.sel_hist[x.sel_pos].clone()));
             }
             if ui
-                .add_enabled(can_forward, egui::Button::new("›").min_size(egui::vec2(24.0, 26.0)))
+                .add_enabled(can_forward, egui::Button::new("›").min_size(egui::vec2(24.0, crate::theme::size::CONTROL)))
                 .on_disabled_hover_text("Nothing to go forward to")
                 .on_hover_text("Forward again")
                 .clicked()

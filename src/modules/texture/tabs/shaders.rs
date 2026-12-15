@@ -198,7 +198,7 @@ impl ShadersTab {
                                 self.cur == Some(i),
                                 RichText::new(if s.custom.is_some() { format!("{}   · code", s.name) } else { s.name.clone() }),
                             )
-                            .min_size(vec2(0.0, 26.0)),
+                            .min_size(vec2(0.0, crate::theme::size::CONTROL)),
                         )
                     })
                     .inner

@@ -106,7 +106,7 @@ impl Engine {
     fn library_back(&mut self, ui: &mut egui::Ui) {
         let can = !self.xf.x.lib.back.is_empty() || !self.xf.x.lib_dir.is_empty();
         if ui
-            .add_enabled(can, egui::Button::new("‹").min_size(vec2(28.0, 26.0)))
+            .add_enabled(can, egui::Button::new("‹").min_size(vec2(28.0, crate::theme::size::CONTROL)))
             .on_disabled_hover_text("Nothing to go back to")
             .on_hover_text("Back to the folder before")
             .clicked()
@@ -193,7 +193,7 @@ impl Engine {
         let button =
             egui::Button::new(RichText::new("+ New").font(FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT))
                 .fill(theme::CONTROL)
-                .min_size(vec2(0.0, 26.0));
+                .min_size(vec2(0.0, crate::theme::size::CONTROL));
         egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
             super::library::new_scene_menu(ui, here, acts);
             ui.separator();

@@ -417,10 +417,7 @@ impl Tab for Pose {
             self.sel = None;
             self.joint = None;
         }
-        let w = ui.available_width();
-        egui::Panel::left("pose_lib")
-            .default_size((w * 0.16).clamp(190.0, 240.0))
-            .size_range(160.0..=300.0)
+        crate::ui::dock::side_panel("pose_lib", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_NARROW)
             .frame(theme::flush_dock())
             .show(ui, |ui| {
                 let spec = crate::ui::dock::PanelSpec {
@@ -438,9 +435,7 @@ impl Tab for Pose {
                     });
                 });
             });
-        egui::Panel::right("pose_props")
-            .default_size((w * 0.21).clamp(250.0, 320.0))
-            .size_range(230.0..=380.0)
+        crate::ui::dock::side_panel("pose_props", crate::ui::dock::Edge::Right, crate::theme::size::DOCK_MEDIUM)
             .frame(theme::flush_dock())
             .show(ui, |ui| {
                 let spec = crate::ui::dock::PanelSpec {

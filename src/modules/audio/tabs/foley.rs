@@ -379,7 +379,7 @@ impl Foley {
                     egui::TextEdit::singleline(&mut self.find)
                         .hint_text("Search names, tags and notes")
                         .desired_width((ui.available_width() * 0.32).clamp(200.0, 380.0))
-                        .min_size(vec2(0.0, 26.0)),
+                        .min_size(vec2(0.0, crate::theme::size::CONTROL)),
                 );
                 if !self.find.is_empty() && theme::quiet_button(ui, "Clear", "").clicked() {
                     self.find.clear();

@@ -28,7 +28,7 @@ impl Paint {
     /// The Image menu: the adjustments, then turning and flipping the picture.
     pub(super) fn image_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         use crate::theme::GROUP_5;
-        ui.menu_button("Image", |ui| {
+        crate::theme::icon_menu_text(ui, "paint", "Image", |ui| {
             ui.menu_button("Adjustments", |ui| {
                 for kind in ADJUSTMENTS {
                     let label = match kind {
@@ -64,7 +64,7 @@ impl Paint {
     /// The Filter menu: the filters with settings open a window, the others run at once.
     pub(super) fn filter_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         use crate::theme::{GROUP_6, GROUP_7};
-        ui.menu_button("Filter", |ui| {
+        crate::theme::icon_menu_text(ui, "filter", "Filter", |ui| {
             for kind in FILTERS {
                 if crate::theme::menu_item_icon(ui, kind.icon(), kind_tint(kind), &format!("{}…", kind.name()))
                     .on_hover_text(kind.tip())

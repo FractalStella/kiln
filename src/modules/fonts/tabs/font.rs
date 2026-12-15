@@ -1207,9 +1207,7 @@ impl FontTab {
     }
     fn glyph_column(&mut self, ui: &mut egui::Ui) {
         if self.info_open {
-            egui::Panel::bottom("font_info")
-                .default_size(300.0)
-                .size_range(200.0..=460.0)
+            crate::ui::dock::side_panel("font_info", crate::ui::dock::Edge::Bottom, crate::theme::size::DOCK_MEDIUM)
                 .resizable(true)
                 .frame(theme::flush_dock())
                 .show(ui, |ui| self.info_dock(ui));
@@ -2138,19 +2136,13 @@ impl Tab for FontTab {
         egui::Panel::top("font_top").frame(theme::bar_card()).show(ui, |ui| self.top_bar(ui));
         match self.view {
             View::Glyphs => {
-                egui::Panel::left("font_sets")
-                    .default_size(260.0)
-                    .size_range(220.0..=360.0)
+                crate::ui::dock::side_panel("font_sets", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_MEDIUM)
                     .frame(theme::flush_dock())
                     .show(ui, |ui| self.sets_dock(ui));
-                egui::Panel::right("font_glyph")
-                    .default_size(300.0)
-                    .size_range(220.0..=340.0)
+                crate::ui::dock::side_panel("font_glyph", crate::ui::dock::Edge::Right, crate::theme::size::DOCK_MEDIUM)
                     .frame(theme::flush_dock())
                     .show(ui, |ui| self.glyph_column(ui));
-                egui::Panel::bottom("font_preview")
-                    .default_size(110.0)
-                    .size_range(80.0..=360.0)
+                crate::ui::dock::side_panel("font_preview", crate::ui::dock::Edge::Bottom, crate::theme::size::DOCK_BOTTOM)
                     .resizable(true)
                     .frame(theme::flush_dock())
                     .show(ui, |ui| self.preview_dock(ui));
@@ -2164,14 +2156,10 @@ impl Tab for FontTab {
                     .resizable(false)
                     .frame(theme::card().inner_margin(egui::Margin::symmetric(4, 8)))
                     .show(ui, |ui| self.tool_strip(ui));
-                egui::Panel::right("font_glyph")
-                    .default_size(250.0)
-                    .size_range(220.0..=340.0)
+                crate::ui::dock::side_panel("font_glyph", crate::ui::dock::Edge::Right, crate::theme::size::DOCK_MEDIUM)
                     .frame(theme::flush_dock())
                     .show(ui, |ui| self.glyph_column(ui));
-                egui::Panel::bottom("font_preview")
-                    .default_size(110.0)
-                    .size_range(80.0..=360.0)
+                crate::ui::dock::side_panel("font_preview", crate::ui::dock::Edge::Bottom, crate::theme::size::DOCK_BOTTOM)
                     .resizable(true)
                     .frame(theme::flush_dock())
                     .show(ui, |ui| self.preview_dock(ui));

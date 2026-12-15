@@ -250,3 +250,7 @@ impl Paint {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/paint/tabs/paint/tool_bar/tests.rs"]
+mod tests;

@@ -66,13 +66,13 @@ pub fn state_card(
             let (hole, _) = ui.allocate_exact_size(vec2(BADGE, BADGE), egui::Sense::hover());
             ui.painter().circle_filled(hole.center(), BADGE / 2.0, FIELD);
             glyph(ui.painter(), id, hole.center(), kind.ink());
-            ui.add_space(8.0);
+            ui.add_space(super::size::GAP_M);
             ui.label(egui::RichText::new(title).size(text::HEADING).color(TEXT));
             if !body.is_empty() {
-                ui.add_space(4.0);
+                ui.add_space(super::size::GAP_S);
                 ui.label(egui::RichText::new(body).color(TEXT_SECONDARY));
             }
-            ui.add_space(12.0);
+            ui.add_space(super::size::GAP_L);
             // Centred on the width measured last frame (QA-0004); the title is in the id so two cards in one panel do not share it.
             let row_id = ui.make_persistent_id(("state_card_row", title));
             let known: Option<f32> = ui.data(|d| d.get_temp(row_id));
@@ -99,11 +99,11 @@ pub fn state_card(
                 ui.ctx().request_discard("state card buttons measured: centring them");
             }
             if !note.is_empty() {
-                ui.add_space(8.0);
+                ui.add_space(super::size::GAP_M);
                 ui.label(egui::RichText::new(note).size(text::SMALL).color(TEXT_MUTED));
             }
             if !details.is_empty() {
-                ui.add_space(8.0);
+                ui.add_space(super::size::GAP_M);
                 egui::Frame::new().fill(FIELD).inner_margin(8.0).corner_radius(3.0).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.label(egui::RichText::new(details).monospace().size(text::SMALL).color(TEXT_SECONDARY));
@@ -158,7 +158,7 @@ pub fn loading_state(ui: &mut egui::Ui, title: &str, detail: &str, fraction: Opt
         done.set_width(bar.width() * f.clamp(0.0, 1.0));
         ui.painter().rect_filled(done, 1.5, TEXT_SECONDARY);
     }
-    ui.add_space(8.0);
+    ui.add_space(super::size::GAP_M);
     for i in 0..rows {
         let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), SKELETON_ROW), egui::Sense::hover());
         let long = 0.35 + 0.5 * (((i * 7 + 3) % 10) as f32 / 10.0);

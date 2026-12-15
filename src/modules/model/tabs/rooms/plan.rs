@@ -699,8 +699,7 @@ pub(super) fn proto(texture: u8, a: f32, b: f32) -> f32 {
 
 impl Rooms {
     pub(super) fn plan_mode(&mut self, ui: &mut egui::Ui) {
-        let w = ui.available_width();
-        egui::Panel::left("plan_tools").default_size((w * 0.17).clamp(200.0, 260.0)).size_range(180.0..=340.0).frame(theme::card()).show(
+        crate::ui::dock::side_panel("plan_tools", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_NARROW).frame(theme::card()).show(
             ui,
             |ui| {
                 theme::fixed_panel(ui, |ui| {
@@ -708,7 +707,7 @@ impl Rooms {
                 })
             },
         );
-        egui::Panel::right("plan_props").default_size((w * 0.23).clamp(260.0, 340.0)).size_range(240.0..=440.0).frame(theme::card()).show(
+        crate::ui::dock::side_panel("plan_props", crate::ui::dock::Edge::Right, crate::theme::size::DOCK_MEDIUM).frame(theme::card()).show(
             ui,
             |ui| {
                 theme::fixed_panel(ui, |ui| {

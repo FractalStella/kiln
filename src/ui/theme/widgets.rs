@@ -885,6 +885,16 @@ pub fn icon_menu(ui: &mut egui::Ui, id: &str, tip: &str, add: impl FnOnce(&mut e
     egui::InnerResponse::new((), r)
 }
 
+/// A menu in a menu bar: the name with its icon, opening a menu of entries (Image, Filter, View, World, Camera).
+pub fn icon_menu_text(ui: &mut egui::Ui, id: &str, text: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
+    let r = icon_text_button(ui, id, text, false, &format!("{text} menu"));
+    egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+        ui.set_min_width(160.0);
+        add(ui);
+    });
+    r
+}
+
 pub fn disclosure(ui: &mut egui::Ui, open: bool, text: egui::RichText) -> egui::Response {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;

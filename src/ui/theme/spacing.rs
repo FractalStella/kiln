@@ -66,6 +66,27 @@ pub mod size {
     /// A floating panel card opened from an icon strip.
     pub const CARD_W: f32 = 280.0;
     pub const CARD_H: f32 = 420.0;
+    /// How wide (or, for a bottom dock, how tall) a docked panel starts and how far its edge may be dragged.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub struct DockSize {
+        pub default: f32,
+        pub min: f32,
+        pub max: f32,
+    }
+    /// A list or tool column.
+    pub const DOCK_NARROW: DockSize = DockSize { default: 190.0, min: 160.0, max: 280.0 };
+    /// A properties or settings column.
+    pub const DOCK_MEDIUM: DockSize = DockSize { default: 260.0, min: 200.0, max: 380.0 };
+    /// A list with detail lines.
+    pub const DOCK_WIDE: DockSize = DockSize { default: 330.0, min: 260.0, max: 480.0 };
+    /// A card or detail page beside a board.
+    pub const DOCK_CARD: DockSize = DockSize { default: 350.0, min: 290.0, max: 560.0 };
+    /// A log or type-test strip under the work area.
+    pub const DOCK_BOTTOM: DockSize = DockSize { default: 120.0, min: 60.0, max: 300.0 };
+    /// A modal-sized window that shows a picture or a board.
+    pub const WINDOW_PICTURE: (f32, f32) = (720.0, 520.0);
+    /// A generator window.
+    pub const WINDOW_FORM_W: f32 = 560.0;
 }
 
 pub const LABEL_W: f32 = 150.0;
