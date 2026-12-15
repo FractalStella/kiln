@@ -511,7 +511,7 @@ pub fn glyph_tint(id: &str) -> Color32 {
         "open" | "search" => GROUP_6,
         "folder" => GROUP_2,
         "loop" => WARNING,
-        "delete" | "stop" => DANGER,
+        "delete" | "stop" | "record" => DANGER,
         "play" => SUCCESS,
         "pen" => GROUP_1,
         "sparkle" => DECORATION,

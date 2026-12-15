@@ -665,6 +665,10 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
         "play" => {
             p.add(Shape::convex_polygon(vec![pt(-4.5, -6.5), pt(6.0, 0.0), pt(-4.5, 6.5)], col, Stroke::NONE));
         }
+        "record" => {
+            p.circle_stroke(c, 6.5, thin);
+            p.circle_filled(c, 4.0, col);
+        }
         "stop" => {
             p.rect_filled(Rect::from_center_size(c, vec2(11.0, 11.0)), 0.0, col);
         }

@@ -332,6 +332,7 @@ impl Paint {
                 self.view_menu(ui, d);
                 self.import_menu(ui);
                 self.references_menu(ui);
+                self.timelapse_menu(ui, d, cx);
                 self.docks_menu(ui);
                 let now = self.layout_now(ui.ctx());
                 if let Some(l) = crate::ui::dock::workspace::switcher(ui, docks::MODULE, &docks::presets(), &now) {
