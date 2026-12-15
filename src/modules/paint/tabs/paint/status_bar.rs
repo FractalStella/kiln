@@ -21,6 +21,7 @@ impl Paint {
             };
             if let Some(d) = doc {
                 fact(ui, format!("{} × {} px", d.buf.w, d.buf.h));
+                // Every Paint canvas is 8-bit RGBA in sRGB until Paint gains other formats (docs/modules/Paint.md).
                 fact(ui, "RGBA 8-bit · sRGB".into());
                 match self.mouse.filter(|(x, y)| *x >= 0 && *y >= 0 && *x < d.buf.w && *y < d.buf.h) {
                     Some((x, y)) => {
