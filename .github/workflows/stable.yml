@@ -1,0 +1,207 @@
+# A stable Kiln, built on GitHub's machines and published on FractalStella/kiln-releases, which Kiln's updater reads.
+# Starts when release is merged into main (owner, 2026-12-12), or by hand as a dry run. Replaces release.yml.
+# Version and notes: the first "## X.Y.Z" section of CHANGES.md (docs/releasing.md, A stable release). It must be newer
+# than the newest kiln-releases release and not below Cargo.toml's version.
+# The publish job runs in the `stable` environment: the owner approves it on the run page after seeing the builds and
+# tests (required reviewer), and only main may use it. Secrets there: KILN_RELEASES_TOKEN, EMBER_TOKEN.
+name: stable
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Dry run (build and test, publish nothing). Off only on main.
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency:
+  group: stable
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+env:
+  RELEASES_REPO: FractalStella/kiln-releases
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      engine: ${{ steps.plan.outputs.engine }}
+      dry_run: ${{ steps.plan.outputs.dry_run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Version, notes and engine
+        id: plan
+        env:
+          # Anything but a push to main, or a run on main with Dry run unticked, is a dry run.
+          DRY_RUN: ${{ github.ref != 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p meta
+          version=$(sed -nE '/^## [0-9]+\.[0-9]+\.[0-9]+[[:space:]]*$/{s/^## ([0-9.]+).*/\1/p;q}' CHANGES.md)
+          [ -n "$version" ] || { echo "::error::CHANGES.md has no '## X.Y.Z' section."; exit 1; }
+          # The lines under that heading, up to the next heading of any kind.
+          awk -v h="## $version" '$0 ~ /^#/ {if (n) exit} n {print} $0 == h || $0 ~ "^" h "[[:space:]]+$" {n=1}' CHANGES.md \
+            | sed -e '/./,$!d' > meta/notes.txt
+          [ -n "$(tr -d '[:space:]' < meta/notes.txt)" ] || { echo "::error::CHANGES.md's $version section is empty."; exit 1; }
+          floor=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$1" ]; }
+          if newer "$floor" "$version"; then
+            echo "::error::CHANGES.md says $version but Cargo.toml is already at $floor: add a $floor section."; exit 1
+          fi
+          last=$(gh api "repos/$RELEASES_REPO/releases/latest" --jq .tag_name)
+          last=${last#v}
+          if ! newer "$version" "$last"; then
+            echo "::error::$version is not newer than the newest stable ($last): add a new section at the top of CHANGES.md."; exit 1
+          fi
+          if gh api "repos/$RELEASES_REPO/releases/tags/v$version" --jq .draft 2>/dev/null | grep -qx false; then
+            echo "::error::v$version is already published on kiln-releases."; exit 1
+          fi
+          # The engines ship again when Kiln's Godot patches changed since the last stable (all of them when that
+          # stable has no tag here: older stables were tagged only on Bliss).
+          if git rev-parse -q --verify "refs/tags/v$last" >/dev/null; then
+            git diff --quiet "v$last" HEAD -- godot/patches && engine=no || engine=yes
+            git log --format='%s%n%b' "v$last..HEAD" > meta/changes.txt
+          else
+            engine=yes; : > meta/changes.txt
+            echo "::warning::No v$last tag here: the engines ship again and no QA card is told."
+          fi
+          echo "$version" > meta/version.txt; echo "$engine" > meta/engine.txt
+          { echo "version=$version"; echo "engine=$engine"; echo "dry_run=$DRY_RUN"; } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Kiln $version (stable)"
+            echo "After $last, from \`$(git rev-parse --short HEAD)\`. Engines: $engine. Dry run: $DRY_RUN."
+            echo; cat meta/notes.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: meta
+          path: meta/
+          retention-days: 7
+
+  # Linux, Windows and the Windows engine (.github/workflows/kiln_builds.yml, shared with beta.yml).
+  builds:
+    needs: prepare
+    uses: ./.github/workflows/kiln_builds.yml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+      engine_windows: ${{ needs.prepare.outputs.engine == 'yes' }}
+
+  # The Linux engine built on GitHub, and every test against it (.github/workflows/engine_tests.yml).
+  test:
+    needs: prepare
+    uses: ./.github/workflows/engine_tests.yml
+    with:
+      group: all
+
+  # Waits for the owner's approval (the stable environment), and only after every test passed: the owner's
+  # "ship even when tests fail" (2026-12-12) is for betas only until the owner says otherwise.
+  publish:
+    needs: [prepare, builds, test]
+    if: >-
+      !cancelled()
+      && github.ref == 'refs/heads/main'
+      && needs.prepare.outputs.dry_run == 'false'
+      && needs.builds.result == 'success'
+      && needs.test.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: stable
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      ENGINE: ${{ needs.prepare.outputs.engine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: art
+          pattern: "{meta,linux,windows,engine-linux,engine-windows}"
+      - name: Files and checksums
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          need="kiln-linux-x86_64 kiln-blender-scripts.zip kiln-windows-x86_64.exe kiln-setup-windows-x86_64.exe"
+          [ "$ENGINE" = yes ] && need="$need kiln-engine-linux-x86_64.tar.gz kiln-engine-windows-x86_64.tar.gz"
+          for f in $need; do
+            src=$(find art -name "$f" -type f | head -1)
+            [ -s "$src" ] || { echo "::error::Missing: $f"; exit 1; }
+            cp "$src" out/
+          done
+          (cd out && sha256sum $need > SHA256SUMS.txt && cat SHA256SUMS.txt)
+      # The tag first: a release that is live without its tag could not be finished by a re-run.
+      - name: Tag
+        run: |
+          set -euo pipefail
+          git fetch -q origin "refs/tags/v$VERSION:refs/tags/v$VERSION" 2>/dev/null || true
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            [ "$(git rev-parse "v$VERSION^{commit}")" = "$GITHUB_SHA" ] \
+              || { echo "::error::v$VERSION already tags another commit."; exit 1; }
+            echo "v$VERSION is already here (a re-run)."; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "v$VERSION" -F art/meta/notes.txt "$GITHUB_SHA"
+          git push origin "v$VERSION"
+      - name: Publish on kiln-releases
+        env:
+          GH_TOKEN: ${{ secrets.KILN_RELEASES_TOKEN }}
+        run: |
+          set -euo pipefail
+          [ -n "$GH_TOKEN" ] || { echo "::error::The stable environment needs KILN_RELEASES_TOKEN (docs/releasing.md)."; exit 1; }
+          tag="v$VERSION"
+          # GitHub's own SHA256 of every file on the release, in sha256sum's format.
+          served() {
+            gh api "repos/$RELEASES_REPO/releases?per_page=30" \
+              --jq ".[] | select(.tag_name == \"$tag\") | .assets[] | \"\(.digest // \"none\" | ltrimstr(\"sha256:\"))  \(.name)\"" > served.txt
+          }
+          # Drafts have no tag yet, so they are found in the list, which shows them to this token.
+          state=$(gh api "repos/$RELEASES_REPO/releases?per_page=30" --jq "[.[] | select(.tag_name == \"$tag\") | .draft | tostring][0] // \"none\"")
+          if [ "$state" = false ]; then
+            # Published by an earlier attempt of this run: go on to Ember only when it holds exactly these files.
+            served
+            (cd out && sha256sum -c --quiet ../served.txt) && [ "$(wc -l < served.txt)" -eq "$(ls out | wc -l)" ] \
+              || { echo "::error::$tag is already published with other files."; exit 1; }
+            echo "$tag is already published with these files (a re-run)."; exit 0
+          fi
+          if [ "$state" = none ]; then
+            gh release create "$tag" --repo "$RELEASES_REPO" --draft --title "Kiln $VERSION" --notes-file art/meta/notes.txt
+          else
+            # A draft left by a failed attempt: this run's notes, and none of its files that this run does not ship.
+            gh release edit "$tag" --repo "$RELEASES_REPO" --title "Kiln $VERSION" --notes-file art/meta/notes.txt
+            served
+            while read -r _ name; do
+              [ -e "out/$name" ] || gh release delete-asset "$tag" "$name" --repo "$RELEASES_REPO" --yes
+            done < served.txt
+          fi
+          gh release upload "$tag" --repo "$RELEASES_REPO" --clobber out/*
+          served
+          (cd out && sha256sum -c --quiet ../served.txt) || { echo "::error::A file on the release differs from this run's."; exit 1; }
+          [ "$(wc -l < served.txt)" -eq "$(ls out | wc -l)" ] || { echo "::error::The release does not hold exactly this run's files."; exit 1; }
+          gh release edit "$tag" --repo "$RELEASES_REPO" --draft=false --latest
+      - name: Ember
+        continue-on-error: true
+        env:
+          EMBER_TOKEN: ${{ secrets.EMBER_TOKEN }}
+        run: |
+          [ -n "$EMBER_TOKEN" ] || { echo "::warning::EMBER_TOKEN is not set in the stable environment: Ember was not told."; exit 0; }
+          python3 tools/ember_notify.py announce stable "$VERSION"
+          python3 tools/ember_notify.py cards "$VERSION" art/meta/changes.txt
+      - name: Summary
+        run: |
+          {
+            echo "Published: https://github.com/$RELEASES_REPO/releases/tag/v$VERSION"
+            echo "Not done here yet: the website's stable download page (kiln-site is still on Bliss)."
+            [ "$ENGINE" = yes ] && echo "The engine changed: upload the export templates and C# packs for it from Bliss (tools/release.sh builds them)."
+            true
+          } >> "$GITHUB_STEP_SUMMARY"

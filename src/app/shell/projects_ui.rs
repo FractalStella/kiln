@@ -676,7 +676,11 @@ impl Shell {
             .iter()
             .filter_map(|key| self.prefs.last_by.get(key))
             .map(PathBuf::from)
-            .find(|p| p.is_file() && self.ws.owner(p) == here)
+            .find(|p| p.is_file() && self.ws.owner(p) == here && Self::openable(p))
+    }
+    fn openable(p: &std::path::Path) -> bool {
+        use crate::project::pack::Ident;
+        matches!(crate::project::pack::peek(p), Ok(Ident::Binary { .. } | Ident::Text { .. }))
     }
     pub(super) fn autosave_project(&self) -> Vec<u8> {
         serde_json::to_vec(&serde_json::json!({"folder": self.ws.current})).unwrap_or_default()

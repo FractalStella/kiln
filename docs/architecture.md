@@ -41,7 +41,7 @@ Kiln's Godot is a fork made for Kiln, not stock Godot: staying compatible with s
 - `assets/`: art and data built into Kiln: wallpapers, fonts (KilnIcons holds every icon, rebuilt with tools/build_icon_font.py), help text, Pose's body models, the Kiln logo (the only source of every app icon), licence texts, home card pictures, the GitHub app id.
 - `tests/unit/`: tests, mirroring `src/`.
 - `tools/`: scripts (docs/tools.md).
-- `.github/`: CI; check.yml compiles both editions on every push, tests.yml runs the tests when a PR is marked ready, release.yml is manual-only for now.
+- `.github/`: CI; check.yml compiles both editions on every push, tests.yml runs the tests when a PR is marked ready, beta.yml (on request) and stable.yml (on a merge into main) build releases with kiln_builds.yml and test them with engine_tests.yml (docs/releasing.md).
 - Generated at build time, never in git (the build script in build/, OUT_DIR): Godot's API lists and class reference, the Godot settings table, Forge's node icon atlas, the credits, the app PNG and ICO.
 
 ## Today

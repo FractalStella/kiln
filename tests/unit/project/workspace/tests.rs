@@ -49,19 +49,19 @@ fn files_are_found_by_module_and_sessions_are_per_project() {
     let root = temp("files");
     std::fs::create_dir_all(root.join("art")).unwrap();
     std::fs::create_dir_all(root.join(".git")).unwrap();
-    for f in ["plan.kmind", "art/hero.kpixel", "notes.txt", ".git/x.kmind", MARK] {
+    for f in ["plan.kboard", "art/hero.kpaint", "old.kmind", "notes.txt", ".git/x.kboard", MARK] {
         std::fs::write(root.join(f), "x").unwrap();
     }
     let found: Vec<(&str, String)> =
         files(&root).into_iter().map(|(_, p, m)| (m.id, p.file_name().unwrap().to_string_lossy().to_string())).collect();
     assert_eq!(found.len(), 2, "{found:?}");
-    assert!(found.contains(&("mind", "plan.kmind".into())) && found.contains(&("pixel", "hero.kpixel".into())));
+    assert!(found.contains(&("board", "plan.kboard".into())) && found.contains(&("paint", "hero.kpaint".into())));
     let mut ws = Workspace::default();
-    ws.set_session(Session { open: vec![("mind".into(), None)], active: None });
+    ws.set_session(Session { open: vec![("board".into(), None)], active: None });
     ws.current = Some(root.clone());
-    ws.set_session(Session { open: vec![("pixel".into(), None)], active: None });
-    assert_eq!(ws.session(None).open[0].0, "mind");
-    assert_eq!(ws.session(Some(&root)).open[0].0, "pixel");
+    ws.set_session(Session { open: vec![("paint".into(), None)], active: None });
+    assert_eq!(ws.session(None).open[0].0, "board");
+    assert_eq!(ws.session(Some(&root)).open[0].0, "paint");
     let _ = std::fs::remove_dir_all(root);
 }
 #[test]

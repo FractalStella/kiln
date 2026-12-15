@@ -11,7 +11,7 @@ pub const VERSION: &str = match option_env!("KILN_VERSION") {
     Some(v) => v,
     None => env!("CARGO_PKG_VERSION"),
 };
-// Alpha and beta builds live on the website, not on GitHub: <PREVIEW>/channels.json lists them and
+// Beta builds live on the website, not on GitHub: <PREVIEW>/channels.json lists them and
 // <PREVIEW>/<version>/<file> holds each file. KILN_PREVIEW_URL points a build at a local copy for testing.
 pub const PREVIEW: &str = "https://kiln.genofrac.com/downloads/preview";
 
@@ -23,18 +23,24 @@ pub fn preview_file(version: &str, file: &str) -> String {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "lowercase", from = "String")]
 pub enum Channel {
     Stable,
     Beta,
-    Alpha,
+}
+impl From<String> for Channel {
+    fn from(s: String) -> Channel {
+        match s.as_str() {
+            "alpha" | "beta" => Channel::Beta,
+            _ => Channel::Stable,
+        }
+    }
 }
 impl Channel {
-    pub const ALL: [Channel; 3] = [Channel::Stable, Channel::Beta, Channel::Alpha];
+    pub const ALL: [Channel; 2] = [Channel::Stable, Channel::Beta];
     pub fn of(version: &str) -> Channel {
         match ver(version).pre.0 {
-            0 => Channel::Alpha,
-            1 => Channel::Beta,
+            0 | 1 => Channel::Beta,
             _ => Channel::Stable,
         }
     }
@@ -42,31 +48,27 @@ impl Channel {
         match self {
             Channel::Stable => "Stable",
             Channel::Beta => "Beta",
-            Channel::Alpha => "Alpha",
         }
     }
     pub fn about(self) -> &'static str {
         match self {
             Channel::Stable => "Finished releases only",
             Channel::Beta => "Beta builds and finished releases",
-            Channel::Alpha => "Every test build: newest features, more bugs",
         }
     }
     pub fn glyph(self) -> &'static str {
         match self {
             Channel::Stable => "check",
             Channel::Beta => "star",
-            Channel::Alpha => "sparkle",
         }
     }
     pub fn colour(self) -> eframe::egui::Color32 {
         match self {
             Channel::Stable => crate::theme::SUCCESS,
             Channel::Beta => crate::theme::WARNING,
-            Channel::Alpha => crate::theme::DANGER,
         }
     }
-    // Alpha takes betas and releases too; Beta takes releases; Stable takes releases only.
+    // Beta takes betas and releases; Stable takes releases only.
     pub fn takes(self, build: Channel) -> bool {
         build <= self
     }

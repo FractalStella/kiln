@@ -31,7 +31,9 @@ fn table_is_consistent() {
     assert_eq!(module_for(Path::new("walk.kanim")).map(|m| m.id), Some("model"));
     assert_eq!(module("pose").map(|m| m.id), Some("model"));
     assert_eq!(tab_for(Path::new("a.KROOM")), Some("rooms"));
-    assert_eq!(module_for(Path::new("jump.ksfx")).map(|m| m.id), Some("audio"));
+    assert_eq!(module_for(Path::new("a.kbuild")).map(|m| m.id), Some("level"));
+    assert!(hidden("audio") && !built("audio"));
+    assert_eq!(module_for(Path::new("jump.ksfx")).map(|m| m.id), None, "a hidden module opens no files");
 }
 
 // The shell used two hand-written tables (drop_targets, and ink/csv for files Kiln

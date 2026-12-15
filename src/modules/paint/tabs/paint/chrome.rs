@@ -372,20 +372,6 @@ impl Paint {
                 self.shortcuts.open = true;
                 ui.close();
             }
-            let kiln = actions::key_set_active(false);
-            if menu_item_icon(ui, if kiln { "check" } else { "key" }, TEXT_SECONDARY, "Kiln keys")
-                .on_hover_text("Paint's own keys, the default. Replaces the keys you set before")
-                .clicked()
-            {
-                actions::apply_key_set(false);
-            }
-            let classic = actions::key_set_active(true);
-            if menu_item_icon(ui, if classic { "check" } else { "key" }, TEXT_SECONDARY, "Classic keys")
-                .on_hover_text("Common tools on the keys other painting programs use; replaces your own keys")
-                .clicked()
-            {
-                actions::apply_key_set(true);
-            }
             ui.separator();
             if menu_item_icon(ui, "export", crate::theme::ACCENT, "Export…").clicked() {
                 self.export_dialog(cx, Some(d));
