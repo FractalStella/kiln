@@ -183,3 +183,16 @@ fn a_transparent_colour_erases_with_the_pencil_and_the_fill() {
     assert_eq!(b.get(8, 4), [0, 0, 0, 255], "the line stays");
     assert_eq!(b.get(2, 4), [255, 255, 255, 255], "the other side stays");
 }
+#[test]
+fn paper_is_off_until_switched_on_and_falls_back_to_plain_paper() {
+    let mut o = Opts::default();
+    assert!(o.paper().is_none());
+    o.paper = true;
+    o.paper_kind = "No such grain".into();
+    o.paper_scale = 10_000.0;
+    let p = o.paper().expect("paper on");
+    assert!((p.depth - 0.6).abs() < 1e-5);
+    assert!((p.scale - PAPER_SCALE.1 / 100.0).abs() < 1e-5);
+    o.paper_depth = 0.0;
+    assert!(o.paper().is_none());
+}

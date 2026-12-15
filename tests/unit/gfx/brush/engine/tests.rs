@@ -80,3 +80,27 @@ fn a_tip_outline_follows_the_tip_shape() {
     b.pics[0].builtin = "Round".into();
     assert!(far(&b) < 1.1, "a round tip stays on the circle");
 }
+#[test]
+fn paper_catch_keeps_peaks_and_drops_valleys() {
+    assert_eq!(paper_catch(1.0, 1.0, 1.0), 1.0);
+    assert_eq!(paper_catch(1.0, 0.0, 1.0), 0.0);
+    assert_eq!(paper_catch(0.7, 0.3, 0.0), 0.7);
+    assert!((paper_catch(1.0, 0.5, 0.6) - 0.7).abs() < 1e-5);
+    assert_eq!(paper_catch(0.2, 0.1, 1.0), 0.0);
+}
+#[test]
+fn paper_is_fixed_to_the_canvas_and_breaks_up_a_stroke() {
+    let look = Look { main: [0.0, 0.0, 0.0], second: [1.0, 0.0, 0.0], bg: 0 };
+    let b = super::super::model::preset("Inking pen");
+    let stroke: Vec<Pt> = (0..40).map(|i| Pt { x: 20.0 + i as f32 * 2.0, y: 40.0, p: 1.0, tilt: 0.0, az: 0.0, speed: 0.4 }).collect();
+    let dabs = plan_strokes(KILN, &b, 160.0, 80.0, 1.0, &look, &[stroke]);
+    let pics = Pics { tip: b.mask(0), grain: b.mask(1), dual: b.mask(2) };
+    let paper = Paper::builtin("Rough", 0.5, 1.0);
+    let (mut plain, mut on) = (Buf::new(160, 80), Buf::new(160, 80));
+    paint(KILN, &b, &pics, &mut plain, &dabs[0]);
+    paint_on(KILN, &b, &pics, Some(&paper), &mut on, &dabs[0]);
+    let sum = |b: &Buf| b.a.iter().sum::<f32>();
+    assert!(sum(&on) < sum(&plain) * 0.95, "paper should take paint out of the valleys");
+    assert!(on.a.iter().zip(&plain.a).all(|(o, p)| *o <= *p + 1e-5));
+    assert_eq!(paper.height(3.5, 7.5), Paper::builtin("Rough", 0.5, 0.2).height(3.5, 7.5));
+}

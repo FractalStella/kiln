@@ -167,7 +167,33 @@ pub struct Opts {
     /// Gradient shape, and the multi-stop colours (two or more replace the two-colour mode; empty uses it).
     pub gshape: super::gradient::Shape,
     pub gstops: Vec<super::gradient::Stop>,
+    /// The canvas's paper texture (QA-0206): every brush stroke catches on it. `paper_kind` names a built-in grain
+    /// (`gfx::brush::tips::GRAINS`), `paper_scale` is its size in percent and `paper_depth` how deep its valleys are,
+    /// in percent.
+    pub paper: bool,
+    pub paper_kind: String,
+    pub paper_scale: f32,
+    pub paper_depth: f32,
 }
+
+impl Opts {
+    /// The paper the brush strokes catch on, if it is on.
+    pub fn paper(&self) -> Option<crate::gfx::brush::engine::Paper> {
+        use crate::gfx::brush::tips::GRAINS;
+        if !self.paper || self.paper_depth <= 0.0 {
+            return None;
+        }
+        let kind = GRAINS.iter().find(|g| **g == self.paper_kind).copied().unwrap_or(GRAINS[0]);
+        Some(crate::gfx::brush::engine::Paper::builtin(
+            kind,
+            (self.paper_scale / 100.0).clamp(PAPER_SCALE.0 / 100.0, PAPER_SCALE.1 / 100.0),
+            (self.paper_depth / 100.0).clamp(0.0, 1.0),
+        ))
+    }
+}
+
+/// The paper's size range, in percent.
+pub const PAPER_SCALE: (f32, f32) = (10.0, 400.0);
 /// The brush with its tip, grain and second-tip pictures, which a brush's own JSON leaves out (a `.kbrush` keeps
 /// them as files beside it).
 fn brush_with_pictures<S: serde::Serializer>(b: &crate::gfx::brush::model::Brush, s: S) -> Result<S::Ok, S::Error> {
@@ -253,6 +279,10 @@ impl Default for Opts {
             gmode: super::gradient::Fade::Colours,
             gshape: super::gradient::Shape::Linear,
             gstops: vec![],
+            paper: false,
+            paper_kind: "Paper".into(),
+            paper_scale: 100.0,
+            paper_depth: 60.0,
         }
     }
 }

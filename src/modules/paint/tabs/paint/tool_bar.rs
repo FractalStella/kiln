@@ -283,6 +283,9 @@ impl Paint {
             self.symmetry_bar(ui);
             switch(ui, &mut self.opts.wrap, "loop", "", "Wrap: strokes that leave one edge come back on the other");
         }
+        if t == Tool::Brush {
+            switch(ui, &mut self.opts.paper, "patterns", "", "Paper texture: every brush stroke catches on it (kind, size and depth in Tool properties)");
+        }
         if super::assist_ui::follows(t) {
             let tip = format!("Drawing rulers: strokes follow them ({}, View › Drawing rulers)", actions::keys(&actions::DRAW_RULERS));
             switch(ui, &mut self.opts.assist, "measure", "", &tip);

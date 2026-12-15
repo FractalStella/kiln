@@ -1274,12 +1274,18 @@ impl Paint {
         let flat = soft::Stroke::wants_flat(&eo.brush)
             .then(|| Arc::new(crate::gfx::brush::wet::Flat { w: doc.buf.w, h: doc.buf.h, px: doc.stack.flat(&doc.buf) }));
         let resume = self.wet_carry.clone().filter(|(uuid, _)| *uuid == eo.brush.uuid && soft::Stroke::keeps_paint(&eo.brush));
+        let erase = t == Tool::Eraser || a[3] == 0;
+        // Paper only shapes where paint lands: the eraser lifts it evenly.
+        let paper = if erase { None } else { eo.paper() };
         let mut out = vec![];
         for (flip, shift) in copies(eo, w, h) {
             let from = mirrored(start, flip, shift);
             let (main, other) = ([a[0], a[1], a[2]], [o[0], o[1], o[2]]);
-            let mut stroke = soft::Stroke::new(&eo.brush, from, main, other, t == Tool::Eraser || a[3] == 0, keep, &group);
+            let mut stroke = soft::Stroke::new(&eo.brush, from, main, other, erase, keep, &group);
             stroke.lean(leaned(lean, flip));
+            if let Some(p) = &paper {
+                stroke.on_paper(p.clone());
+            }
             if let Some(f) = &flat {
                 stroke.sample_from(f.clone());
             }
