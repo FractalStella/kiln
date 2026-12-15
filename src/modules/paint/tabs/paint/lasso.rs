@@ -311,6 +311,136 @@ pub fn cut(buf: &mut PixBuf, image: &Img, x0: i32, y0: i32) {
     }
 }
 
+/// A texel as premultiplied colour and alpha, zero outside the picture.
+fn read_px(image: &Img, x: i32, y: i32) -> [f32; 4] {
+    if x < 0 || y < 0 || x >= image.w || y >= image.h {
+        return [0.0; 4];
+    }
+    let i = ((y * image.w + x) * 4) as usize;
+    let a = image.d[i + 3] as f32;
+    [image.d[i] as f32 * a, image.d[i + 1] as f32 * a, image.d[i + 2] as f32 * a, a]
+}
+
+/// The picture at texel point (`u`, `v`): bilinear when `smooth`, else the texel it falls in. Premultiplied.
+fn sample(image: &Img, u: f32, v: f32, smooth: bool) -> [f32; 4] {
+    if !smooth {
+        return read_px(image, (u + 1e-4).floor() as i32, (v + 1e-4).floor() as i32);
+    }
+    let (fx, fy) = (u - 0.5, v - 0.5);
+    let (ix, iy) = (fx.floor(), fy.floor());
+    let (tx, ty) = (fx - ix, fy - iy);
+    let mut sum = [0.0; 4];
+    for (ox, oy, weight) in [(0, 0, (1.0 - tx) * (1.0 - ty)), (1, 0, tx * (1.0 - ty)), (0, 1, (1.0 - tx) * ty), (1, 1, tx * ty)] {
+        let part = read_px(image, ix as i32 + ox, iy as i32 + oy);
+        for k in 0..4 {
+            sum[k] += part[k] * weight;
+        }
+    }
+    sum
+}
+
+/// The matrix taking the unit square to the quad `p` (top left, top right, bottom right, bottom left), row by row;
+/// None when the quad is degenerate (QA-0193).
+fn square_to_quad(p: [(f32, f32); 4]) -> Option<[f64; 9]> {
+    let q = p.map(|(x, y)| (x as f64, y as f64));
+    let (sx, sy) = (q[0].0 - q[1].0 + q[2].0 - q[3].0, q[0].1 - q[1].1 + q[2].1 - q[3].1);
+    let (g, h) = if sx.abs() < 1e-9 && sy.abs() < 1e-9 {
+        (0.0, 0.0)
+    } else {
+        let (dx1, dx2, dy1, dy2) = (q[1].0 - q[2].0, q[3].0 - q[2].0, q[1].1 - q[2].1, q[3].1 - q[2].1);
+        let den = dx1 * dy2 - dx2 * dy1;
+        if den.abs() < 1e-9 {
+            return None;
+        }
+        ((sx * dy2 - dx2 * sy) / den, (dx1 * sy - sx * dy1) / den)
+    };
+    Some([
+        q[1].0 - q[0].0 + g * q[1].0,
+        q[3].0 - q[0].0 + h * q[3].0,
+        q[0].0,
+        q[1].1 - q[0].1 + g * q[1].1,
+        q[3].1 - q[0].1 + h * q[3].1,
+        q[0].1,
+        g,
+        h,
+        1.0,
+    ])
+}
+
+fn invert3(m: [f64; 9]) -> Option<[f64; 9]> {
+    let c = [
+        m[4] * m[8] - m[5] * m[7],
+        m[2] * m[7] - m[1] * m[8],
+        m[1] * m[5] - m[2] * m[4],
+        m[5] * m[6] - m[3] * m[8],
+        m[0] * m[8] - m[2] * m[6],
+        m[2] * m[3] - m[0] * m[5],
+        m[3] * m[7] - m[4] * m[6],
+        m[1] * m[6] - m[0] * m[7],
+        m[0] * m[4] - m[1] * m[3],
+    ];
+    let det = m[0] * c[0] + m[1] * c[3] + m[2] * c[6];
+    if det.abs() < 1e-12 {
+        return None;
+    }
+    Some(c.map(|v| v / det))
+}
+
+/// Where canvas point (`x`, `y`) falls on the picture, in its own texels, when the picture is stretched over the quad
+/// `p`; None outside the quad's plane or for a degenerate quad. Used by `warp` and by the tests.
+pub fn quad_source(p: [(f32, f32); 4], size: (i32, i32), x: f32, y: f32) -> Option<(f32, f32)> {
+    let inv = invert3(square_to_quad(p)?)?;
+    let w = inv[6] * x as f64 + inv[7] * y as f64 + inv[8];
+    if w.abs() < 1e-12 {
+        return None;
+    }
+    let u = (inv[0] * x as f64 + inv[1] * y as f64 + inv[2]) / w;
+    let v = (inv[3] * x as f64 + inv[4] * y as f64 + inv[5]) / w;
+    Some((u as f32 * size.0 as f32, v as f32 * size.1 as f32))
+}
+
+/// The picture stretched over the quad `p` (canvas texels: top left, top right, bottom right, bottom left), as skew,
+/// distort and perspective do (QA-0193). Only the part inside a `canvas`-sized area is made; returns it and its top
+/// left corner. Pixels the quad does not cover stay clear.
+pub fn warp(image: &Img, p: [(f32, f32); 4], smooth: bool, canvas: (i32, i32)) -> (Img, i32, i32) {
+    let none = || (Img::new(1, 1), 0, 0);
+    let (mut lo, mut hi) = ((f32::MAX, f32::MAX), (f32::MIN, f32::MIN));
+    for (x, y) in p {
+        lo = (lo.0.min(x), lo.1.min(y));
+        hi = (hi.0.max(x), hi.1.max(y));
+    }
+    let (x0, y0) = ((lo.0.floor().max(0.0)) as i32, (lo.1.floor().max(0.0)) as i32);
+    let (x1, y1) = ((hi.0.ceil().min(canvas.0 as f32)) as i32, (hi.1.ceil().min(canvas.1 as f32)) as i32);
+    if x1 <= x0 || y1 <= y0 || image.w < 1 || image.h < 1 {
+        return none();
+    }
+    let Some(inv) = square_to_quad(p).and_then(invert3) else { return none() };
+    let (w, h) = (x1 - x0, y1 - y0);
+    let (cx, cy) = (p.iter().map(|q| q.0 as f64).sum::<f64>() / 4.0, p.iter().map(|q| q.1 as f64).sum::<f64>() / 4.0);
+    let side = (inv[6] * cx + inv[7] * cy + inv[8]).signum();
+    let mut d = vec![0u8; (w * h * 4) as usize];
+    for y in 0..h {
+        for x in 0..w {
+            let (fx, fy) = ((x0 + x) as f64 + 0.5, (y0 + y) as f64 + 0.5);
+            let den = inv[6] * fx + inv[7] * fy + inv[8];
+            if den * side <= 1e-12 {
+                continue;
+            }
+            let u = ((inv[0] * fx + inv[1] * fy + inv[2]) / den) as f32 * image.w as f32;
+            let v = ((inv[3] * fx + inv[4] * fy + inv[5]) / den) as f32 * image.h as f32;
+            let s = sample(image, u, v, smooth);
+            if s[3] > 0.0 {
+                let i = ((y * w + x) * 4) as usize;
+                for k in 0..3 {
+                    d[i + k] = (s[k] / s[3]).round().clamp(0.0, 255.0) as u8;
+                }
+                d[i + 3] = s[3].round().clamp(0.0, 255.0) as u8;
+            }
+        }
+    }
+    (Img { w, h, d }, x0, y0)
+}
+
 pub fn transform(image: &Img, degrees: f32, scale_x: f32, scale_y: f32, smooth: bool) -> Img {
     let (sin, cos) = degrees.to_radians().sin_cos();
     let (sx, sy) = (if scale_x.abs() < 0.01 { 0.01 } else { scale_x }, if scale_y.abs() < 0.01 { 0.01 } else { scale_y });
@@ -319,36 +449,13 @@ pub fn transform(image: &Img, degrees: f32, scale_x: f32, scale_y: f32, smooth: 
     let reach_y = (half_w * sx).abs() * sin.abs() + (half_h * sy).abs() * cos.abs();
     let w = ((reach_x * 2.0 - 0.01).ceil() as i32).clamp(1, 8192);
     let h = ((reach_y * 2.0 - 0.01).ceil() as i32).clamp(1, 8192);
-    let read = |x: i32, y: i32| -> [f32; 4] {
-        if x < 0 || y < 0 || x >= image.w || y >= image.h {
-            return [0.0; 4];
-        }
-        let i = ((y * image.w + x) * 4) as usize;
-        let a = image.d[i + 3] as f32;
-        [image.d[i] as f32 * a, image.d[i + 1] as f32 * a, image.d[i + 2] as f32 * a, a]
-    };
     let mut d = vec![0u8; (w * h * 4) as usize];
     for y in 0..h {
         for x in 0..w {
             let (dx, dy) = (x as f32 + 0.5 - w as f32 / 2.0, y as f32 + 0.5 - h as f32 / 2.0);
             let u = (dx * cos + dy * sin) / sx + half_w;
             let v = (-dx * sin + dy * cos) / sy + half_h;
-            let sample = if smooth {
-                let (fx, fy) = (u - 0.5, v - 0.5);
-                let (ix, iy) = (fx.floor(), fy.floor());
-                let (tx, ty) = (fx - ix, fy - iy);
-                let mut sum = [0.0; 4];
-                for (ox, oy, weight) in [(0, 0, (1.0 - tx) * (1.0 - ty)), (1, 0, tx * (1.0 - ty)), (0, 1, (1.0 - tx) * ty), (1, 1, tx * ty)]
-                {
-                    let part = read(ix as i32 + ox, iy as i32 + oy);
-                    for k in 0..4 {
-                        sum[k] += part[k] * weight;
-                    }
-                }
-                sum
-            } else {
-                read((u + 1e-4).floor() as i32, (v + 1e-4).floor() as i32)
-            };
+            let sample = sample(image, u, v, smooth);
             if sample[3] > 0.0 {
                 let i = ((y * w + x) * 4) as usize;
                 for k in 0..3 {
