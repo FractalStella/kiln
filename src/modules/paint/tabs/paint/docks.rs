@@ -13,7 +13,6 @@ pub(super) const PREVIEW: usize = 3;
 pub(super) const FILL_TAB: usize = 2;
 pub(super) const EFFECTS_TAB: usize = 3;
 pub(super) const TIMELAPSE_TAB: usize = 2;
-pub(super) const PEN_TAB: usize = 1;
 const PANELS: [&str; 5] = ["colour", "brushes", "layers", "preview", "props"];
 pub(super) const FOLD_IDS: [&str; 5] =
     ["paint_colour_dock", "paint_brushes_dock", "paint_layers_dock", "paint_preview_dock", "paint_tool_props"];
@@ -314,11 +313,6 @@ impl Paint {
         crate::ui::dock::set_card_state(ctx, strip, state);
     }
 
-    /// True when tab `tab` of dock `k` is the one showing in its open dock.
-    pub(super) fn dock_tab_shown(&self, ctx: &egui::Context, k: usize, tab: usize) -> bool {
-        self.open_flags()[k] && crate::ui::dock::active(ctx, FOLD_IDS[k], DOCK_TABS[k].len()) == tab
-    }
-
     /// The body of tab `tab` of column dock `k`.
     pub(super) fn dock_page(&mut self, ui: &mut egui::Ui, cx: &TabCtx, k: usize, tab: usize, d: &mut Doc) {
         match (k, tab) {
@@ -352,7 +346,6 @@ impl Paint {
         }
         let props: Vec<crate::ui::dock::PanelTab> = kept.iter().map(|t| DOCK_TABS[PROPS][*t]).collect();
         let active = crate::ui::dock::active(&ctx, FOLD_IDS[PROPS], props.len());
-        let which = kept[active];
         let mut menu = |ui: &mut egui::Ui| {
             let tip = "Show it again from the Docks menu";
             if crate::theme::icon_text_button(ui, "eye", "Hide Tool properties", false, tip).clicked() {
@@ -371,9 +364,7 @@ impl Paint {
         };
         let parts = crate::ui::dock::Parts { menu: Some(&mut menu), ..Default::default() };
         let page = |ui: &mut egui::Ui| {
-            egui::ScrollArea::vertical()
-                .auto_shrink([false, false])
-                .show(ui, |ui| if which == PEN_TAB { self.pen_curve_page(ui) } else { self.tool_panel(ui, doc) });
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.tool_panel(ui, doc));
         };
         // The column's own centre panel (movable false) cannot float: it is the stack's last dock.
         if movable {
@@ -454,9 +445,7 @@ impl Paint {
 
     fn dock_body(&mut self, ui: &mut egui::Ui, cx: &TabCtx, (k, tab): (usize, usize), doc: &mut Option<Doc>) {
         if k == PROPS {
-            egui::ScrollArea::vertical()
-                .auto_shrink([false, false])
-                .show(ui, |ui| if tab == PEN_TAB { self.pen_curve_page(ui) } else { self.tool_panel(ui, doc.as_mut()) });
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.tool_panel(ui, doc.as_mut()));
         } else if let Some(d) = doc.as_mut() {
             self.dock_page(ui, cx, k, tab, d);
         }

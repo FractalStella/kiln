@@ -1,4 +1,4 @@
-# Board
+# Artboards (was Board; ids and file extension unchanged)
 
 - Tab ids: `board`
 - Source: src/modules/desk/board.rs

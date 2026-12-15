@@ -418,7 +418,7 @@ impl Tab for TeamTab {
                             theme::section(ui, &format!("{whose} open cards in this project: {}", cards.len()));
                             if cards.is_empty() {
                                 ui.label(
-                                    egui::RichText::new("None. Give them a card on the Board to make the work theirs.")
+                                    egui::RichText::new("None. Give them a card on Artboards to make the work theirs.")
                                         .color(theme::TEXT_MUTED),
                                 );
                             }
@@ -467,7 +467,7 @@ impl Tab for TeamTab {
         }
     }
     fn help(&self) -> &'static str {
-        "The people on this project, saved inside it so teammates get the same list. The Board offers them as card owners in their colour, and the Git Tracker marks who made each commit"
+        "The people on this project, saved inside it so teammates get the same list. Artboards offers them as card owners in their colour, and the Git Tracker marks who made each commit"
     }
     fn revision(&self) -> Option<u64> {
         Some(0)
