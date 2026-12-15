@@ -119,6 +119,19 @@ impl Paint {
         if t == Tool::Spray {
             crate::theme::percent_slider(ui, "Density", &mut self.opts.spray, 0.02..=1.0);
         }
+        if matches!(t, Tool::Clone | Tool::Heal) {
+            let cap = self.size_cap();
+            self.opts.clone_size = self.opts.clone_size.clamp(1, cap);
+            field_icon(ui, "brush", "Size", |ui| {
+                ui.add(crate::theme::drag_value(&mut self.opts.clone_size).range(1..=cap).suffix(" px")).on_hover_text(&format!(
+                    "{} and {} change it",
+                    actions::keys(&actions::SMALLER),
+                    actions::keys(&actions::BIGGER)
+                ));
+            });
+            crate::theme::percent_slider(ui, "Hardness", &mut self.opts.clone_hard, 0.0..=1.0);
+            crate::theme::percent_slider(ui, "Opacity", &mut self.opts.clone_alpha, 0.05..=1.0);
+        }
         if t == Tool::Gradient {
             crate::forge_ui::toggle(ui, &mut self.opts.gdither, "Ordered dither", "");
             crate::theme::segmented(ui, &mut self.opts.gshape, &super::gradient::SHAPES);
@@ -146,9 +159,9 @@ impl Paint {
         }
         // Only the tools that paint get the mirror, wrap and pen force rows (fix 6 of the Paint gap review).
         let picks = matches!(t, Tool::Pick | Tool::Move | Tool::Select | Tool::Lasso | Tool::Wand);
-        let draws = !picks && !matches!(t, Tool::Text | Tool::Fill | Tool::Gradient | Tool::Smudge | Tool::Blur);
+        let draws = !picks && !matches!(t, Tool::Text | Tool::Fill | Tool::Gradient | Tool::Smudge | Tool::Blur | Tool::Clone | Tool::Heal);
         let pressed =
-            matches!(t, Tool::Brush | Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray | Tool::Line | Tool::Rect | Tool::Ellipse);
+            matches!(t, Tool::Brush | Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray | Tool::Line | Tool::Rect | Tool::Ellipse | Tool::Clone | Tool::Heal);
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
             let o = &mut self.opts;
@@ -180,6 +193,10 @@ impl Paint {
             if t == Tool::Lasso {
                 items.push((&mut o.lasso_poly, "poly", "Polygon", "Click out the corners; click the first corner or press Enter to close"));
                 items.push((&mut o.lasso_fill, "bucket", "Lasso fill", "Paint the loop with the main colour when it closes, instead of selecting it. Inside a selection it stays inside"));
+            }
+            if matches!(t, Tool::Clone | Tool::Heal) {
+                items.push((&mut o.clone_aligned, "linked", "Aligned", "Each stroke goes on copying from where the last one stopped, not from the first spot again"));
+                items.push((&mut o.clone_all, "layers", "All layers", "Copy the picture as it shows, not the current layer alone"));
             }
             if t == Tool::Wand {
                 items.push((&mut o.wand_contig, "linked", "Contiguous", "Only the area the click reaches, not every pixel of that colour"));

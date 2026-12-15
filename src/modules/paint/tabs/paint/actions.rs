@@ -10,7 +10,7 @@ use egui::{Key, KeyboardShortcut, Modifiers as M};
 pub(super) const TAB: &str = "paint";
 
 /// One action per tool, in the order of `TOOLS`.
-pub(super) const TOOL_ACTIONS: [Action; 18] = [
+pub(super) const TOOL_ACTIONS: [Action; 20] = [
     Action::new("tool_brush", "Brush").keys(M::NONE, Key::P),
     Action::new("tool_pencil", "Pixel pencil").keys(M::NONE, Key::B),
     Action::new("tool_eraser", "Eraser").keys(M::NONE, Key::E),
@@ -29,6 +29,8 @@ pub(super) const TOOL_ACTIONS: [Action; 18] = [
     Action::new("tool_wand", "Magic wand").keys(M::NONE, Key::W),
     Action::new("tool_smudge", "Smudge").keys(M::NONE, Key::K),
     Action::new("tool_blur", "Blur").keys(M::NONE, Key::N),
+    Action::new("tool_clone", "Clone stamp").keys(M::NONE, Key::C),
+    Action::new("tool_heal", "Healing brush").keys(M::NONE, Key::Y),
 ];
 
 pub(super) const SWAP: Action = Action::new("swap_colours", "Swap the brush colour and the second colour").keys(M::NONE, Key::X);
@@ -76,21 +78,22 @@ const OPACITY: [Action; 10] = [
 ];
 
 /// What the mouse does, for F1 only: the canvas handles these itself.
-const MOUSE: [Action; 8] = [
+const MOUSE: [Action; 9] = [
     Action::new("turn", "Turn the view").mouse("Shift+Space+drag").not_in_palette(),
     Action::new("pan", "Pan").mouse("Space+drag or middle drag").not_in_palette(),
     Action::new("zoom", "Zoom").mouse("Wheel, pinch or Ctrl+Space+drag").not_in_palette(),
     Action::new("pick", "Pick a colour").mouse("Alt+click, or hold the Picker's key").not_in_palette(),
+    Action::new("clone_source", "Set the clone source").mouse("Ctrl+click with Clone stamp or Healing brush").not_in_palette(),
     Action::new("second_colour", "Draw with the second colour").mouse("Right mouse").not_in_palette(),
     Action::new("straight", "Straight line from the last stroke (brush)").mouse("Shift+click").not_in_palette(),
     Action::new("constrain", "Square, circle or 45° line").mouse("Shift while dragging a shape").not_in_palette(),
     Action::new("drop", "Import an image").mouse("Drop it on the window").not_in_palette(),
 ];
 
-const fn all() -> [Action; 65] {
-    let mut out = [FIT; 65];
+const fn all() -> [Action; 68] {
+    let mut out = [FIT; 68];
     let mut n = 0;
-    while n < 18 {
+    while n < 20 {
         out[n] = TOOL_ACTIONS[n];
         n += 1;
     }
@@ -127,24 +130,24 @@ const fn all() -> [Action; 65] {
     ];
     let mut k = 0;
     while k < rest.len() {
-        out[18 + k] = rest[k];
+        out[20 + k] = rest[k];
         k += 1;
     }
     let mut k = 0;
     while k < 10 {
-        out[47 + k] = OPACITY[k];
+        out[49 + k] = OPACITY[k];
         k += 1;
     }
     let mut k = 0;
-    while k < 8 {
-        out[57 + k] = MOUSE[k];
+    while k < 9 {
+        out[59 + k] = MOUSE[k];
         k += 1;
     }
     out
 }
 
 /// Every action of Paint, as `Tab::actions` gives them.
-pub(super) static ACTIONS: [Action; 65] = all();
+pub(super) static ACTIONS: [Action; 68] = all();
 
 /// The action that picks the tool `t`.
 pub(super) fn tool_action(t: Tool) -> &'static Action {

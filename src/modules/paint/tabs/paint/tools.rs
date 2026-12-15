@@ -25,8 +25,12 @@ pub enum Tool {
     Wand,
     Smudge,
     Blur,
+    /// Paints with a copy of another part of the picture (QA-0188): Ctrl+click sets where it copies from.
+    Clone,
+    /// Like Clone, but the copy takes on the light and colour of where it lands (QA-0188).
+    Heal,
 }
-pub const TOOLS: [(Tool, &str, char); 18] = [
+pub const TOOLS: [(Tool, &str, char); 20] = [
     (Tool::Brush, "Brush", 'P'),
     (Tool::Pencil, "Pixel pencil", 'B'),
     (Tool::Eraser, "Eraser", 'E'),
@@ -45,6 +49,8 @@ pub const TOOLS: [(Tool, &str, char); 18] = [
     (Tool::Wand, "Magic wand", 'W'),
     (Tool::Smudge, "Smudge", 'K'),
     (Tool::Blur, "Blur", 'N'),
+    (Tool::Clone, "Clone stamp", 'C'),
+    (Tool::Heal, "Healing brush", 'Y'),
 ];
 pub fn hint(t: Tool) -> &'static str {
     match t {
@@ -66,6 +72,8 @@ pub fn hint(t: Tool) -> &'static str {
         Tool::Wand => "Click to select the touching area of similar colour (tolerance in options)",
         Tool::Smudge => "Drags colour along the stroke, like a finger in wet paint",
         Tool::Blur => "Softens what the brush passes over",
+        Tool::Clone => "Ctrl+click sets the source, then paint to copy it over",
+        Tool::Heal => "Ctrl+click sets the source, then paint: the copy blends with the tone around it",
     }
 }
 pub fn is_brush(t: Tool) -> bool {
@@ -94,6 +102,13 @@ pub struct Opts {
     pub eraser_brush: crate::gfx::brush::model::Brush,
     pub eraser_size: i32,
     pub eraser_round: bool,
+    /// The Clone stamp and Healing brush share their own tip: size, edge hardness and strength, whether the source
+    /// moves with the pen across strokes (aligned), and whether it copies every layer as it shows (QA-0188).
+    pub clone_size: i32,
+    pub clone_hard: f32,
+    pub clone_alpha: f32,
+    pub clone_aligned: bool,
+    pub clone_all: bool,
     pub fill_shape: bool,
     pub tol: f32,
     /// Fill by every layer as it shows, not the current layer alone.
@@ -180,6 +195,11 @@ impl Default for Opts {
             eraser_brush: crate::gfx::brush::kiln::default_brush(),
             eraser_size: 8,
             eraser_round: false,
+            clone_size: 24,
+            clone_hard: 0.5,
+            clone_alpha: 1.0,
+            clone_aligned: true,
+            clone_all: false,
             fill_shape: false,
             tol: 0.0,
             fill_all: false,
