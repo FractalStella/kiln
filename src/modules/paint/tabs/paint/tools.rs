@@ -102,6 +102,8 @@ pub struct Opts {
     pub sel_ellipse: bool,
     /// Lasso clicks out a polygon point by point instead of drawing freehand.
     pub lasso_poly: bool,
+    /// Lasso paints the loop with the main colour when it closes, and makes no selection.
+    pub lasso_fill: bool,
     /// Magic wand: only the area the click reaches (on) or every pixel of that colour (off).
     pub wand_contig: bool,
     /// Magic wand samples every layer as it shows, not the current layer alone.
@@ -181,6 +183,7 @@ impl Default for Opts {
             fill_all: false,
             sel_ellipse: false,
             lasso_poly: false,
+            lasso_fill: false,
             wand_contig: true,
             wand_all: false,
             pick_layer: false,

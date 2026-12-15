@@ -207,6 +207,7 @@ impl Paint {
                     switch(ui, &mut self.opts.sel_ellipse, "ellipse", "Ellipse", "Select an ellipse inside the drag instead of a rectangle");
                 } else {
                     switch(ui, &mut self.opts.lasso_poly, "poly", "Polygon", "Click out the corners; click the first corner or press Enter to close");
+                    switch(ui, &mut self.opts.lasso_fill, "bucket", "Lasso fill", "Paint the loop with the main colour when it closes, instead of selecting it. Inside a selection it stays inside");
                 }
             }
             _ => {}

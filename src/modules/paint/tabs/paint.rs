@@ -1081,10 +1081,11 @@ impl Paint {
                 // Inside a selection the lasso carries it like the rectangle does; anywhere else it starts a new one.
                 Tool::Lasso if self.opts.lasso_poly && !self.outline.is_empty() => self.poly_point(doc, at),
                 Tool::Lasso => {
-                    if self.inside_selection(x, y) && self.cur_mode == lasso::SelMode::Replace && !pinned {
+                    let filling = self.opts.lasso_fill;
+                    if !filling && self.inside_selection(x, y) && self.cur_mode == lasso::SelMode::Replace && !pinned {
                         d.mv = Some(self.carry(doc, ctrl));
                     } else {
-                        if self.cur_mode == lasso::SelMode::Replace {
+                        if self.cur_mode == lasso::SelMode::Replace && !filling {
                             self.deselect();
                         }
                         self.outline = vec![at];
@@ -1295,7 +1296,7 @@ impl Paint {
         }
     }
     /// A click in Polygon mode adds a corner; a click on the first corner closes the shape (Enter does too).
-    fn poly_point(&mut self, doc: &Doc, at: (f32, f32)) {
+    fn poly_point(&mut self, doc: &mut Doc, at: (f32, f32)) {
         let first = self.outline[0];
         if self.outline.len() >= 3 && (first.0 - at.0).hypot(first.1 - at.1) <= POLY_CLOSE_PX {
             self.poly_close(doc);
@@ -1304,17 +1305,27 @@ impl Paint {
         }
     }
     /// Selects the polygon being clicked out, joined with the selection there was.
-    fn poly_close(&mut self, doc: &Doc) {
+    fn poly_close(&mut self, doc: &mut Doc) {
         let new = lasso::Shape::from_outline(&self.outline, doc.buf.w, doc.buf.h).filter(|s| s.area.w * s.area.h > 1);
         self.outline.clear();
+        if self.opts.lasso_fill {
+            self.sel_base = None;
+            self.lasso_fill(doc, new);
+            return;
+        }
         let base = self.sel_base.take();
         self.join_sel(base, new);
     }
     fn end_draw(&mut self, doc: &mut Doc) {
         let Some(d) = self.drag.take() else { return };
+        let mut loop_fill = None;
         match d {
             Drag::Draw(mut d) => {
-                if d.tool == Tool::Lasso && d.mv.is_none() && !self.opts.lasso_poly {
+                if d.tool == Tool::Lasso && d.mv.is_none() && !self.opts.lasso_poly && self.opts.lasso_fill {
+                    loop_fill = Some(lasso::Shape::from_outline(&self.outline, doc.buf.w, doc.buf.h).filter(|s| s.area.w * s.area.h > 1));
+                    self.outline.clear();
+                    self.sel_base = None;
+                } else if d.tool == Tool::Lasso && d.mv.is_none() && !self.opts.lasso_poly {
                     // A click, or a loop too small to see, is a click away: it clears the selection.
                     self.shape = lasso::Shape::from_outline(&self.outline, doc.buf.w, doc.buf.h).filter(|s| s.area.w * s.area.h > 1);
                     self.sel = self.shape.as_ref().map(|s| s.area);
@@ -1341,7 +1352,7 @@ impl Paint {
                 if d.tool == Tool::Select && d.new_sel && self.sel.is_some_and(|s| s.w * s.h <= 1) {
                     self.sel = None;
                 }
-                if matches!(d.tool, Tool::Select | Tool::Lasso) && d.mv.is_none() && !(d.tool == Tool::Lasso && self.opts.lasso_poly) {
+                if matches!(d.tool, Tool::Select | Tool::Lasso) && d.mv.is_none() && !(d.tool == Tool::Lasso && self.opts.lasso_poly) && !(d.tool == Tool::Lasso && self.opts.lasso_fill) {
                     if let Some(base) = self.sel_base.take() {
                         let new = if d.tool == Tool::Select { self.shape.clone().or_else(|| self.sel.and_then(lasso::Shape::from_rect)) } else { self.shape.clone() };
                         self.join_sel(Some(base), new);
@@ -1362,6 +1373,9 @@ impl Paint {
                 };
             }
             _ => {}
+        }
+        if let Some(shape) = loop_fill {
+            self.lasso_fill(doc, shape);
         }
     }
     fn inside_selection(&self, x: i32, y: i32) -> bool {

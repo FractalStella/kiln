@@ -135,3 +135,18 @@ fn an_ellipse_selects_its_inscribed_oval_only() {
     assert!(!shape.holds(0, 0) && !shape.holds(9, 9));
     assert!(Shape::from_ellipse(Rect::new(0, 0, 0, 4)).is_none());
 }
+
+#[test]
+fn a_lasso_fill_paints_the_loop_and_stays_inside_the_old_selection() {
+    let tri = Shape::from_outline(&[(0.0, 0.0), (8.0, 0.0), (0.0, 8.0)], 8, 8).unwrap();
+    let px = Shape::fill_pixels(Some(&tri), tri.area, [10, 20, 30, 255]);
+    let at = |x: i32, y: i32| ((y * tri.area.w + x) * 4) as usize;
+    assert_eq!(&px[at(1, 1)..at(1, 1) + 4], &[10, 20, 30, 255]);
+    assert_eq!(px[at(6, 6) + 3], 0);
+    assert_eq!(tri.kept_inside(None).unwrap().area, tri.area);
+    let held = Shape::from_rect(Rect::new(0, 0, 3, 3)).unwrap();
+    let kept = tri.kept_inside(Some(&held)).unwrap();
+    assert!(kept.holds(1, 1) && !kept.holds(5, 1));
+    let apart = Shape::from_rect(Rect::new(6, 6, 2, 2)).unwrap();
+    assert!(tri.kept_inside(Some(&apart)).is_none());
+}
