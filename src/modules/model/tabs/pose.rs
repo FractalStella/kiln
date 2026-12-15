@@ -417,42 +417,50 @@ impl Tab for Pose {
             self.sel = None;
             self.joint = None;
         }
-        crate::ui::dock::side_panel("pose_lib", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_NARROW)
-            .frame(theme::flush_dock())
-            .show(ui, |ui| {
-                let spec = crate::ui::dock::PanelSpec {
-                    id: "pose_lib_dock",
-                    tabs: LIB_TAB,
-                    active: 0,
-                    menu: false,
-                    fold: false,
-                    control_rows: 0,
-                    footer: false,
-                };
-                crate::ui::dock::show(ui, &spec, Default::default(), |ui| {
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                        egui::Frame::NONE.inner_margin(egui::Margin::same(theme::size::INSET as i8)).show(ui, |ui| self.library(ui, cx))
-                    });
+        let spec = crate::ui::dock::PanelSpec {
+            id: "pose_lib_dock",
+            tabs: LIB_TAB,
+            active: 0,
+            menu: false,
+            fold: false,
+            control_rows: 0,
+            footer: false,
+        };
+        crate::ui::dock::movable::movable(
+            ui,
+            "pose_lib",
+            crate::ui::dock::Edge::Left,
+            crate::theme::size::DOCK_NARROW,
+            &spec,
+            Default::default(),
+            |ui| {
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    egui::Frame::NONE.inner_margin(egui::Margin::same(theme::size::INSET as i8)).show(ui, |ui| self.library(ui, cx))
                 });
-            });
-        crate::ui::dock::side_panel("pose_props", crate::ui::dock::Edge::Right, crate::theme::size::DOCK_MEDIUM)
-            .frame(theme::flush_dock())
-            .show(ui, |ui| {
-                let spec = crate::ui::dock::PanelSpec {
-                    id: "pose_props_dock",
-                    tabs: PROPS_TAB,
-                    active: 0,
-                    menu: false,
-                    fold: false,
-                    control_rows: 0,
-                    footer: false,
-                };
-                crate::ui::dock::show(ui, &spec, Default::default(), |ui| {
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                        egui::Frame::NONE.inner_margin(egui::Margin::same(theme::size::INSET as i8)).show(ui, |ui| self.props_panel(ui))
-                    });
+            },
+        );
+        let spec = crate::ui::dock::PanelSpec {
+            id: "pose_props_dock",
+            tabs: PROPS_TAB,
+            active: 0,
+            menu: false,
+            fold: false,
+            control_rows: 0,
+            footer: false,
+        };
+        crate::ui::dock::movable::movable(
+            ui,
+            "pose_props",
+            crate::ui::dock::Edge::Right,
+            crate::theme::size::DOCK_MEDIUM,
+            &spec,
+            Default::default(),
+            |ui| {
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    egui::Frame::NONE.inner_margin(egui::Margin::same(theme::size::INSET as i8)).show(ui, |ui| self.props_panel(ui))
                 });
-            });
+            },
+        );
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin::same(12))).show(
             ui,
             |ui| {
