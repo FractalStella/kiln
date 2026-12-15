@@ -1,7 +1,7 @@
 //! Paint's gradient colours: the presets (colour to colour, colour to invisible, invisible to colour), how two ends
 //! mix without a grey fringe, and the preview strip in the Tool properties panel (QA-0036).
 
-use eframe::egui::{self, Color32, Mesh, Shape, Stroke, StrokeKind, pos2, vec2};
+use eframe::egui::{self, Color32, Mesh, Stroke, StrokeKind, pos2, vec2};
 use serde::{Deserialize, Serialize};
 
 /// What the two ends of a gradient are. The default lays the two colours over the drawing, opaque.
@@ -182,7 +182,7 @@ pub fn panel(ui: &mut egui::Ui, mode: &mut Fade, a: [u8; 4], o: [u8; 4]) {
         m.vertices.push(egui::epaint::Vertex { pos: pos2(x, y), uv, color: c });
     }
     m.indices.extend([0, 1, 2, 0, 2, 3]);
-    p.add(Shape::mesh(m));
+    p.add(egui::Shape::mesh(m));
     p.rect_stroke(rect, STRIP_ROUND, Stroke::new(1.0, crate::theme::SEPARATOR), StrokeKind::Inside);
 }
 
@@ -224,7 +224,7 @@ pub fn strip(p: &egui::Painter, rect: egui::Rect, stops: &[Stop]) {
             m.indices.extend([k - 2, k - 1, k, k - 1, k, k + 1]);
         }
     }
-    p.add(Shape::mesh(m));
+    p.add(egui::Shape::mesh(m));
 }
 
 /// The multi-stop editor: the strip with a handle under each stop. Click the strip to add a stop, drag a handle

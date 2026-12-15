@@ -101,7 +101,7 @@ fn merging_down_keeps_what_the_mask_hid_hidden() {
 
 #[test]
 fn masks_survive_save_and_load_and_copies() {
-    let (mut s, mut b) = masked();
+    let (mut s, b) = masked();
     s.list[1].mask_on = false;
     let flat = s.flat(&b);
     let (meta, pics) = s.save(&b).unwrap();

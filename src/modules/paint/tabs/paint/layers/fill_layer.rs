@@ -1,5 +1,5 @@
 use super::super::buf::PixBuf;
-use super::{Layer, Stack};
+use super::Stack;
 
 /// What a fill layer is filled with (QA-0201, as Clip Studio and Photoshop fill layers): a solid colour or a pattern
 /// made from two colours and a cell size.
@@ -94,13 +94,6 @@ pub fn paint(fill: &Fill, w: i32, h: i32) -> Vec<u8> {
         }
     }
     px
-}
-
-impl Layer {
-    /// Paint tools leave this layer alone: a fill layer's pixels come from its settings until it is rasterized.
-    pub fn refuses_paint(&self) -> bool {
-        self.lock_pixels || self.fill.is_some() || self.text.is_some()
-    }
 }
 
 impl Stack {

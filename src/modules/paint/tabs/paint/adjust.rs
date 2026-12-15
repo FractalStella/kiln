@@ -302,6 +302,7 @@ pub fn balance(img: &mut Img, b: &[[f32; 3]; 3]) {
     });
 }
 
+#[cfg(test)]
 pub fn gradient_map(img: &mut Img, g: [[u8; 3]; 2]) {
     gradient_map_stops(img, &super::gradient::two(g[0], g[1]));
 }

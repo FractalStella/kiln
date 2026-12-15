@@ -135,14 +135,14 @@ impl Paint {
         let align = halign(t.align);
         let mut words = t.words.clone();
         let focus = std::mem::take(&mut self.text_focus);
-        egui::Area::new(egui::Id::new("paint_text_edit")).order(egui::Order::Middle).fixed_pos(at).show(ctx, |ui| {
+        egui::Area::new(egui::Id::unique("paint_text_edit")).order(egui::Order::Middle).fixed_pos(at).show(ctx, |ui| {
             let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _wrap: f32| {
                 let mut job = egui::text::LayoutJob::simple(text.as_str().to_string(), font.clone(), egui::Color32::TRANSPARENT, f32::INFINITY);
                 job.halign = align;
                 ui.fonts_mut(|f| f.layout_job(job))
             };
             let out = egui::TextEdit::multiline(&mut words)
-                .id(egui::Id::new("paint_text_box"))
+                .id(egui::Id::unique("paint_text_box"))
                 .font(font.clone())
                 .frame(egui::Frame::NONE)
                 .margin(egui::Margin::ZERO)

@@ -74,6 +74,7 @@ impl ExportFmt {
     pub fn has_deep(self) -> bool {
         matches!(self, ExportFmt::Png | ExportFmt::Tiff)
     }
+    #[cfg(test)]
     pub fn encode(self, stack: &Stack, live: &PixBuf, tags: PictureTags, quality: u8) -> anyhow::Result<Vec<u8>> {
         self.encode_in(stack, live, tags, quality, ExportColour::default())
     }

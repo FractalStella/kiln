@@ -128,10 +128,10 @@ fn a_click_inside_the_box_hits() {
 fn a_text_layer_refuses_paint_until_rasterized() {
     let (mut stack, mut live) = Stack::with_background(64, 64, vec![255; 64 * 64 * 4]);
     stack.add_text(&mut live, layer("Hi"));
-    assert!(stack.list[stack.active].refuses_paint());
+    assert!(stack.refuses_paint());
     assert_eq!(stack.list[stack.active].name, "Hi");
     stack.rasterize();
-    assert!(!stack.list[stack.active].refuses_paint());
+    assert!(!stack.refuses_paint());
 }
 
 #[test]

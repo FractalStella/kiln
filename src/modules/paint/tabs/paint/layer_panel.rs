@@ -462,7 +462,6 @@ impl Paint {
                             resp.on_hover_text(tip);
                         }
                     });
-                });
                 // A click on the thumbnail counts as a click on the row. Ctrl+click on a layer's thumbnail selects
                 // its pixels (Photoshop, Clip Studio); Ctrl+click on the row marks it for several-layer actions.
                 if grab.clicked() || thumb_clicked {
@@ -488,6 +487,7 @@ impl Paint {
                         }
                     }
                 }
+                });
                 if let Some(m) = mask_click {
                     // Alt+click comes as MaskHide: show the mask alone. A plain click on the mask painted on stays.
                     if m == Menu::MaskHide {
@@ -760,12 +760,12 @@ impl Paint {
                         d.stack.add_fill(&mut d.buf, pattern)
                     }
                     Menu::FillSettings => {
-                        ctx.data_mut(|m| m.insert_temp(egui::Id::new("paint_fill_settings"), uid));
+                        ctx.data_mut(|m| m.insert_temp(egui::Id::unique("paint_fill_settings"), uid));
                         clear = false;
                     }
                     Menu::Rasterize => d.stack.rasterize(),
                     Menu::Effects => {
-                        ctx.data_mut(|m| m.insert_temp(egui::Id::new(FX_WINDOW), uid));
+                        ctx.data_mut(|m| m.insert_temp(egui::Id::unique(FX_WINDOW), uid));
                         clear = false;
                     }
                     Menu::ApplyEffects => d.stack.apply_effects(&mut d.buf),
@@ -839,7 +839,7 @@ impl Paint {
     /// The Fill layer window (QA-0201) for the fill layer the Fill settings entry opened: its kind, colours and cell
     /// size. Changes make the layer's pixels again; the window closes when another layer becomes current.
     fn fill_window(&mut self, ctx: &egui::Context, d: &mut Doc) {
-        let id = egui::Id::new("paint_fill_settings");
+        let id = egui::Id::unique("paint_fill_settings");
         let Some(uid) = ctx.data(|m| m.get_temp::<u32>(id)) else { return };
         let active = d.stack.active;
         let Some(mut fill) = d.stack.list[active].fill.filter(|_| d.stack.list[active].uid == uid) else {
@@ -850,7 +850,7 @@ impl Paint {
         let (mut open, mut raster) = (true, false);
         let before = fill;
         egui::Window::new("Fill layer")
-            .id(egui::Id::new(("paint_fill_win", uid)))
+            .id(egui::Id::unique(("paint_fill_win", uid)))
             .collapsible(false)
             .resizable(false)
             .open(&mut open)
@@ -887,7 +887,7 @@ impl Paint {
     /// the window closes when another layer becomes current.
     fn effects_window(&mut self, ctx: &egui::Context, d: &mut Doc) -> bool {
         use layers::{FX_MAX_OFFSET, FX_MAX_SIZE};
-        let id = egui::Id::new(FX_WINDOW);
+        let id = egui::Id::unique(FX_WINDOW);
         let Some(uid) = ctx.data(|m| m.get_temp::<u32>(id)) else { return false };
         let active = d.stack.active;
         let l = &d.stack.list[active];
@@ -908,7 +908,7 @@ impl Paint {
             ui.label(egui::RichText::new(name).color(if *on { FX_TINT } else { crate::theme::TEXT_MUTED }));
         };
         egui::Window::new("Layer effects")
-            .id(egui::Id::new(("paint_fx_win", uid)))
+            .id(egui::Id::unique(("paint_fx_win", uid)))
             .collapsible(false)
             .resizable(false)
             .open(&mut open)

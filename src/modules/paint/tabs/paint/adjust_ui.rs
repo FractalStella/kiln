@@ -315,7 +315,7 @@ impl Paint {
                 ui.add(BarSlider::new(&mut b[2], -100.0..=100.0, "Yellow to blue").icon("blend", crate::theme::GROUP_6));
             }
             Kind::GradientMap => {
-                super::gradient::editor(ui, &mut p.gmap, egui::Id::new("paint_gradient_map"));
+                super::gradient::editor(ui, &mut p.gmap, egui::Id::unique("paint_gradient_map"));
                 for s in p.gmap.iter_mut() {
                     s.col[3] = 255;
                 }

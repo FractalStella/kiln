@@ -135,7 +135,7 @@ impl Paint {
             crate::forge_ui::toggle(ui, &mut self.opts.gdither, "Ordered dither", "");
             crate::theme::segmented(ui, &mut self.opts.gshape, &super::gradient::SHAPES);
             if self.opts.gstops.len() >= 2 {
-                super::gradient::editor(ui, &mut self.opts.gstops, egui::Id::new("paint_gradient_stops"));
+                super::gradient::editor(ui, &mut self.opts.gstops, egui::Id::unique("paint_gradient_stops"));
                 if crate::theme::icon_text_button(ui, "switch", "Two colours", false, "Back to the brush and second colour").clicked() {
                     self.opts.gstops.clear();
                 }

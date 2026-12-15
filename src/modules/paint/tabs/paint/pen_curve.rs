@@ -69,7 +69,7 @@ impl Paint {
     }
 
     pub(super) fn pen_curve_window(&mut self, ctx: &egui::Context) {
-        let id = egui::Id::new("paint_pen_curve");
+        let id = egui::Id::unique("paint_pen_curve");
         if !self.pen_curve_loaded {
             self.pen_curve_loaded = true;
             if let Some(c) = ctx.data_mut(|m| m.get_persisted::<PenCurve>(id)) {
@@ -82,7 +82,7 @@ impl Paint {
         let mut open = true;
         let before = self.pen_curve;
         egui::Window::new("Pen pressure")
-            .id(egui::Id::new("paint_pen_curve_window"))
+            .id(egui::Id::unique("paint_pen_curve_window"))
             .open(&mut open)
             .collapsible(false)
             .resizable(false)

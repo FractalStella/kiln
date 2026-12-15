@@ -10,7 +10,7 @@ const COLUMNS: usize = 4;
 const ROUND: &str = "Round (hardness)";
 
 fn thumb(ctx: &egui::Context, key: &str, mask: impl FnOnce() -> Mask) -> egui::TextureId {
-    let id = egui::Id::new(("paint_tip_thumb", key));
+    let id = egui::Id::unique(("paint_tip_thumb", key));
     if let Some(t) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
         return t.id();
     }

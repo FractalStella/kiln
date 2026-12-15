@@ -67,6 +67,7 @@ impl Field {
         }
         out
     }
+    #[cfg(test)]
     pub fn is_zero(&self) -> bool {
         self.d.iter().all(|v| v[0] == 0.0 && v[1] == 0.0)
     }

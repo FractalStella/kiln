@@ -25,6 +25,7 @@ pub struct Aff {
 }
 
 impl Aff {
+    #[cfg(test)]
     pub const ID: Aff = Aff { m: [1.0, 0.0, 0.0, 1.0], c: (0.0, 0.0) };
     /// The canvas seen mirrored left to right (the pen's lean only; the centre does not matter for a direction).
     pub const FLIP_X: Aff = Aff { m: [-1.0, 0.0, 0.0, 1.0], c: (0.0, 0.0) };

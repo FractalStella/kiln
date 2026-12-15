@@ -367,7 +367,7 @@ impl Paint {
         };
         painter.add(egui_wgpu::Callback::new_paint_callback(rect, DrawCb { slot: 0, u, view: d.gpu.view.clone() }));
         let z = self.zoom;
-        let (w, h) = (d.buf.w as f32, d.buf.h as f32);
+        let w = d.buf.w as f32;
         let flip = self.flip_view;
         let (half, turn) = (self.half_page(), self.rot);
         let tp = |x: f32, y: f32| {

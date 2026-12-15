@@ -51,7 +51,7 @@ fn fill_layer_adds_and_rasterizes() {
     assert_eq!(&s.flat(&live)[0..4], &RED[..]);
     s.rasterize();
     assert!(s.list[s.active].fill.is_none());
-    assert!(!s.list[s.active].refuses_paint());
+    assert!(!s.refuses_paint());
 }
 
 #[test]
