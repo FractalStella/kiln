@@ -156,7 +156,7 @@ impl Paint {
             ui.label(egui::RichText::new("Empty palette").color(crate::theme::TEXT_MUTED));
         } else {
             ui.horizontal_wrapped(|ui| {
-                let (p, rem) = Self::swatches(ui, &pal, true, false, 18.0);
+                let (p, rem) = Self::swatches(ui, &pal, true, true, 18.0);
                 if let Some((n, c)) = p {
                     self.set_color(n, c);
                 }

@@ -171,4 +171,6 @@ Paint's chrome now follows docs/design/paint-ui/redesign/Main.png:
 - Status bar (`status_bar.rs`): canvas size, colour format, pixel under the pointer, current layer; messages at the right. The zoom, fit, rotate with its angle and flip are a pill over the bottom of the canvas (`zoom_pill`). The palette moved from the bottom bar into the Colour dock (`palette_row`).
 - Popups became docks: the Brush library window is the Brushes dock's Library tab (`brush_library.rs::library_page`); the brush settings window is inside Tool properties under the brush header (`brush_popup.rs::brush_settings`).
 - Default layout: Brushes on the left with Tool properties under it; Colour, Layers and Game preview on the right (`docks.rs::read_lay`, `props_dock`).
-Not done yet: see docs/status/untested.md (screenshots not taken in this pass).
+- Colour dock: Colour tab (wheel at the left, the two colours, hex, wheel shape, swap and transparent beside it, palette under it) and Sliders tab (`colour_panel.rs::sliders_page`).
+- Shared: a dock header too narrow for every tab name shows the other tabs as icons, and leaves out a tab that does not fit whole (`crate::ui::dock::layout`).
+Checked with headless screenshots at 1920x1080 and 1366x768, and small_click_targets, top_bar_and_text_size_hold_on_every_screen and panel_overflow pass. Open: the Laptop layout (1366) still shows one tabbed right dock and a left icon strip, not the mockup's two stacked right docks; no Swatches tab; brush category chips; see docs/status/tasks.md.

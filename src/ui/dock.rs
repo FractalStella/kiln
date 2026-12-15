@@ -98,7 +98,9 @@ pub fn layout(frame: Rect, spec: &PanelSpec, text_widths: &[f32], folded: bool) 
         .enumerate()
         .map(|(i, _)| {
             let want = if compact && i != spec.active { icon_tab_width() } else { named(i) };
-            let w = want.min((limit - left).max(0.0));
+            let room = (limit - left).max(0.0);
+            // A tab that does not fit whole is left out rather than cut through (the current one always shows).
+            let w = if want <= room || i == spec.active { want.min(room) } else { 0.0 };
             let r = Rect::from_min_size(pos2(left, header.top()), vec2(w, header.height()));
             left = (left + w + size::GAP_M).min(limit);
             r

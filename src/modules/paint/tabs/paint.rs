@@ -658,7 +658,10 @@ const DOCK_W: f32 = 260.0;
 /// The tabs of each dock (Colour, Brushes, Layers with History, Fill layer and Layer effects, Game preview with Navigator and Timelapse, Tool properties with Pen pressure), in the
 /// colours of the Docks menu's groups.
 const DOCK_TABS: [&[crate::ui::dock::PanelTab<'static>]; 5] = [
-    &[crate::ui::dock::PanelTab { glyph: "paint", name: "Colour", colour: crate::theme::GROUP_2 }],
+    &[
+        crate::ui::dock::PanelTab { glyph: "paint", name: "Colour", colour: crate::theme::GROUP_2 },
+        crate::ui::dock::PanelTab { glyph: "rows", name: "Sliders", colour: crate::theme::GROUP_2 },
+    ],
     &[
         crate::ui::dock::PanelTab { glyph: "brush", name: "Brushes", colour: crate::theme::GROUP_1 },
         crate::ui::dock::PanelTab { glyph: "library", name: "Library", colour: crate::theme::GROUP_1 },
@@ -684,8 +687,8 @@ const DOCK_MAX_W: f32 = 420.0;
 const DOCK_MIN_H: f32 = 150.0;
 const DOCK_MIN_H_COLOUR: f32 = 230.0;
 /// Where Colour and Brushes start, so the Layers dock keeps room below them at 1366x768.
-const DOCK_START_H_COLOUR: f32 = 330.0;
-const DOCK_START_H_BRUSHES: f32 = 180.0;
+const DOCK_START_H_COLOUR: f32 = 260.0;
+const DOCK_START_H_BRUSHES: f32 = 420.0;
 
 /// The tool column's width: a 30 px tool button, the dock's 8 px margin on each side and its outline.
 /// What the cursor's tip edge was made from: the tip's name and picture size, its type and hardness.

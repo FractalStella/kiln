@@ -353,4 +353,4 @@ Notes restyle (redesign step 16): the list and details panels are on crate::ui::
 ## Paint cards (2026-12-15): compiled only
 QA-0177 to QA-0219 Paint work below compiles in both editions; no unit test was run (test split pending) and nothing was tried in the real app. Gaps are in docs/modules/Paint.md, "Open gaps". The review-fix commit (text undo, merge undo of fill/text, liquify memory, UI renames) is compiled only too.
 
-- Paint mockup match pass 1 (branch claude/project-thread-7jej21, 2026-12-15): menu bar, status bar, zoom pill, palette in the Colour dock, Library tab, brush settings in Tool properties, left Tool properties. Compiled only (cargo check, Studio edition); no screenshot taken yet, not compared with Main.png, Kiln-only edition not checked.
+- Paint mockup match pass 1 (branch claude/project-thread-7jej21, 2026-12-15): menu bar, status bar, zoom pill, palette in the Colour dock, Library tab, brush settings in Tool properties, left Tool properties. Headless screenshots at 1920 and 1366 and the three Paint UI audits pass; not used in a real window; Kiln-only edition not checked.
