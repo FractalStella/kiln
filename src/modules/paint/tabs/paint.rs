@@ -2044,7 +2044,8 @@ impl Tab for Paint {
         let mut lay = docks::read_lay(&ctx);
         let open = [self.colour_open, self.brushes_open, self.layers_open, self.preview_open];
         let mut floats = docks::read_floats(&ctx);
-        let in_column: [bool; docks::COLUMN] = std::array::from_fn(|k| open[k] && floats[docks::fkey(k, 0)].is_none());
+        let in_column: [bool; docks::COLUMN] =
+            std::array::from_fn(|k| open[k] && (0..DOCK_TABS[k].len()).any(|t| floats[docks::fkey(k, t)].is_none()));
         let mut floated = None;
         let mut moved = None;
         let mut hidden = None;
@@ -2060,16 +2061,20 @@ impl Tab for Paint {
             }
             let shown: Vec<usize> = lay.0.iter().copied().filter(|k| in_column[*k] && lay.1[*k] == left).collect();
             // Tool properties sits under the left column's docks (mockup Main: Brush settings under Brushes).
-            let props_here = left && self.props_open && !shown.is_empty();
+            let props_here = left && self.props_open && !shown.is_empty() && !docks::props_kept(&ctx).is_empty();
             props_left |= props_here;
             let Some(d) = doc.as_mut().filter(|_| !shown.is_empty()) else { continue };
             let side = if left { egui::Panel::left("paint_docks_left") } else { egui::Panel::right("paint_layers") };
             side.default_size(DOCK_W).size_range(DOCK_MIN_W..=DOCK_MAX_W).frame(egui::Frame::NONE).show(ui, |ui| {
                 for (n, &k) in shown.iter().enumerate() {
                     let id = docks::FOLD_IDS[k];
-                    let tabs = DOCK_TABS[k];
+                    // A tab floating as its own dock is not also in this one.
+                    let kept: Vec<usize> = (0..DOCK_TABS[k].len()).filter(|t| floats[docks::fkey(k, *t)].is_none()).collect();
+                    let tab_list: Vec<crate::ui::dock::PanelTab> = kept.iter().map(|t| DOCK_TABS[k][*t]).collect();
+                    let tabs = &tab_list[..];
                     let name = tabs[0].name;
                     let active = crate::ui::dock::active(&ctx, id, tabs.len());
+                    let page = kept[active];
                     // The frame (crate::ui::dock) draws the header: the tab, which moves the dock when dragged, the
                     // dock's menu and its fold (QA-0215: no arrows on the header).
                     let spec = crate::ui::dock::PanelSpec { id, tabs, active, menu: true, fold: true, control_rows: 0, footer: false };
@@ -2111,7 +2116,7 @@ impl Tab for Paint {
                             }
                         };
                         let parts = crate::ui::dock::Parts { menu: Some(&mut menu), ..Default::default() };
-                        let out = crate::ui::dock::show(ui, &spec, parts, |ui| self.dock_page(ui, cx, k, active, d));
+                        let out = crate::ui::dock::show(ui, &spec, parts, |ui| self.dock_page(ui, cx, k, page, d));
                         if let Some(i) = out.picked {
                             crate::ui::dock::set_active(&ctx, id, i);
                         }

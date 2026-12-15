@@ -54,6 +54,12 @@ pub(super) fn read_floats(ctx: &egui::Context) -> Floats {
     ctx.data_mut(|m| *m.get_persisted_mut_or(float_id(), [None; FLOAT_SLOTS]))
 }
 
+/// The Tool properties tabs still in their dock: the ones not floating as docks of their own.
+pub(super) fn props_kept(ctx: &egui::Context) -> Vec<usize> {
+    let floats = read_floats(ctx);
+    (0..DOCK_TABS[PROPS].len()).filter(|t| floats[fkey(PROPS, *t)].is_none()).collect()
+}
+
 /// What a floating dock asks for this frame.
 #[derive(Default)]
 pub(super) struct FloatOut {
@@ -339,8 +345,14 @@ impl Paint {
     pub(super) fn props_dock(&mut self, ui: &mut egui::Ui, doc: Option<&mut Doc>, movable: bool) -> bool {
         let ctx = ui.ctx().clone();
         let mut hide = false;
-        let props = DOCK_TABS[PROPS];
+        // A tab floating as its own dock is not also in this one.
+        let kept = props_kept(&ctx);
+        if kept.is_empty() {
+            return false;
+        }
+        let props: Vec<crate::ui::dock::PanelTab> = kept.iter().map(|t| DOCK_TABS[PROPS][*t]).collect();
         let active = crate::ui::dock::active(&ctx, FOLD_IDS[PROPS], props.len());
+        let which = kept[active];
         let mut menu = |ui: &mut egui::Ui| {
             let tip = "Show it again from the Docks menu";
             if crate::theme::icon_text_button(ui, "eye", "Hide Tool properties", false, tip).clicked() {
@@ -350,7 +362,7 @@ impl Paint {
         };
         let spec = crate::ui::dock::PanelSpec {
             id: FOLD_IDS[PROPS],
-            tabs: props,
+            tabs: &props,
             active,
             menu: true,
             fold: false,
@@ -361,7 +373,7 @@ impl Paint {
         let page = |ui: &mut egui::Ui| {
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
-                .show(ui, |ui| if active == PEN_TAB { self.pen_curve_page(ui) } else { self.tool_panel(ui, doc) });
+                .show(ui, |ui| if which == PEN_TAB { self.pen_curve_page(ui) } else { self.tool_panel(ui, doc) });
         };
         // The column's own centre panel (movable false) cannot float: it is the stack's last dock.
         if movable {
