@@ -16,6 +16,7 @@ pub enum Kind {
     Noise,
     Quantize,
     Dither,
+    Halftone,
     Posterize,
     Offset,
     Seamless,
@@ -24,8 +25,17 @@ pub enum Kind {
 /// The adjustments, in the Image › Adjustments menu.
 pub const ADJUSTMENTS: [Kind; 6] = [Kind::Levels, Kind::Curves, Kind::HueSat, Kind::Balance, Kind::GradientMap, Kind::Threshold];
 /// The filters with settings, in the Filter menu.
-pub const FILTERS: [Kind; 8] =
-    [Kind::Blur, Kind::Sharpen, Kind::Noise, Kind::Quantize, Kind::Dither, Kind::Posterize, Kind::Offset, Kind::Seamless];
+pub const FILTERS: [Kind; 9] = [
+    Kind::Blur,
+    Kind::Sharpen,
+    Kind::Noise,
+    Kind::Quantize,
+    Kind::Dither,
+    Kind::Halftone,
+    Kind::Posterize,
+    Kind::Offset,
+    Kind::Seamless,
+];
 
 impl Kind {
     pub fn name(self) -> &'static str {
@@ -41,6 +51,7 @@ impl Kind {
             Kind::Noise => "Add noise",
             Kind::Quantize => "Quantize",
             Kind::Dither => "Dither",
+            Kind::Halftone => "Halftone and screentone",
             Kind::Posterize => "Posterize",
             Kind::Offset => "Offset",
             Kind::Seamless => "Make seamless",
@@ -59,6 +70,7 @@ impl Kind {
             Kind::Noise => "sparkle",
             Kind::Quantize => "paint",
             Kind::Dither => "grid",
+            Kind::Halftone => "scatter",
             Kind::Posterize => "layers",
             Kind::Offset => "move",
             Kind::Seamless => "patterns",
@@ -77,6 +89,7 @@ impl Kind {
             Kind::Noise => "Sprinkle grain over the picture",
             Kind::Quantize => "Reduce the picture to this many colours",
             Kind::Dither => "Ordered dither with this many levels",
+            Kind::Halftone => "Turn the tones into dots or lines, or fill with an even screentone",
             Kind::Posterize => "Cut each channel to this many levels",
             Kind::Offset => "Slide the picture and wrap it round, to see seams",
             Kind::Seamless => "Blend the edges so the picture tiles",
@@ -84,7 +97,7 @@ impl Kind {
     }
     /// Slow on a big canvas: the preview waits until a slider is let go.
     pub fn heavy(self) -> bool {
-        matches!(self, Kind::Blur | Kind::Sharpen | Kind::Quantize | Kind::Seamless)
+        matches!(self, Kind::Blur | Kind::Sharpen | Kind::Quantize | Kind::Seamless | Kind::Halftone)
     }
     /// Works on the whole layer, never on the selection alone (it moves pixels across the picture).
     pub fn whole(self) -> bool {
@@ -115,6 +128,7 @@ pub struct Params {
     pub steps: i32,
     pub off_xy: [i32; 2],
     pub seam_blend: f32,
+    pub halftone: ops::Halftone,
 }
 
 pub const LEVELS_ID: [f32; 5] = [0.0, 1.0, 255.0, 0.0, 255.0];
@@ -138,6 +152,7 @@ impl Default for Params {
             steps: 4,
             off_xy: [0, 0],
             seam_blend: 0.3,
+            halftone: ops::Halftone::default(),
         }
     }
 }
@@ -160,6 +175,7 @@ impl Params {
             Kind::Dither | Kind::Posterize => self.steps = d.steps,
             Kind::Offset => self.off_xy = d.off_xy,
             Kind::Seamless => self.seam_blend = d.seam_blend,
+            Kind::Halftone => self.halftone = ops::Halftone { colour: self.halftone.colour, at: self.halftone.at, ..d.halftone },
         }
     }
 }
@@ -184,6 +200,7 @@ pub fn run(kind: Kind, p: &Params, mut img: Img, seed: u32) -> Img {
         Kind::Noise => ops::add_noise(&mut img, p.noise_amt, seed),
         Kind::Quantize => ops::quantize_median(&mut img, p.quant_cols.max(2) as usize),
         Kind::Dither => ops::ordered_dither(&mut img, p.steps),
+        Kind::Halftone => ops::halftone(&mut img, &p.halftone),
         Kind::Posterize => ops::posterize(&mut img, p.steps),
         Kind::Offset => img = ops::offset_wrap(&img, p.off_xy[0], p.off_xy[1]),
         Kind::Seamless => img = ops::make_seamless(&img, p.seam_blend),

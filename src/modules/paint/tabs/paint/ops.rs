@@ -230,6 +230,131 @@ pub fn ordered_dither(img: &mut Img, levels: i32) {
         }
     });
 }
+/// The shape a screentone's dots grow in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dot {
+    Round,
+    Square,
+    Diamond,
+    Line,
+}
+
+/// What a screentone is printed with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ToneInk {
+    /// Dots in one colour on a clear layer (a manga tone layer).
+    Tone,
+    /// Black dots on white.
+    Mono,
+    /// One screen for each of red, green and blue, each at its own angle (a colour halftone print).
+    Rgb,
+}
+
+/// Halftone and screentone settings (QA-0207).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Halftone {
+    /// Distance between dot centres, in pixels.
+    pub cell: f32,
+    /// Screen angle in degrees.
+    pub angle: f32,
+    pub dot: Dot,
+    pub ink: ToneInk,
+    /// One even tone at `density` instead of the picture's lightness (a screentone fill).
+    pub flat: bool,
+    /// Ink share of a flat tone, 0 to 100 %.
+    pub density: f32,
+    /// The colour of Tone dots.
+    pub colour: [u8; 3],
+    /// Canvas position of the image's top-left pixel, so screens line up across separate uses.
+    pub at: [i32; 2],
+}
+
+impl Default for Halftone {
+    fn default() -> Self {
+        Self { cell: 8.0, angle: 45.0, dot: Dot::Round, ink: ToneInk::Tone, flat: false, density: 30.0, colour: [0, 0, 0], at: [0, 0] }
+    }
+}
+
+/// The share of a cell a dot covers when its edge reaches (u, v), the offset from the dot's centre in cells (-0.5 to 0.5).
+/// A point is inked when this is below the ink share, so the inked area matches the tone.
+pub fn dot_area(dot: Dot, u: f32, v: f32) -> f32 {
+    use std::f32::consts::PI;
+    let (u, v) = (u.abs(), v.abs());
+    match dot {
+        Dot::Square => (u.max(v) * 2.0).powi(2),
+        Dot::Line => v * 2.0,
+        Dot::Diamond => {
+            let r = u + v;
+            if r <= 0.5 { 2.0 * r * r } else { 1.0 - 2.0 * (1.0 - r).powi(2) }
+        }
+        Dot::Round => {
+            let r2 = u * u + v * v;
+            let r = r2.sqrt();
+            if r <= 0.5 { PI * r2 } else { (PI * r2 - 4.0 * (r2 * (0.5 / r).acos() - 0.5 * (r2 - 0.25).sqrt())).min(1.0) }
+        }
+    }
+}
+
+/// How much of the pixel at (x, y) the screen inks for an ink share `ink` (0 to 1), from 2x2 samples.
+pub fn tone_cover(dot: Dot, cell: f32, turn: (f32, f32), x: f32, y: f32, ink: f32) -> f32 {
+    if ink <= 0.0 {
+        return 0.0;
+    }
+    if ink >= 1.0 {
+        return 1.0;
+    }
+    let (c, s) = turn;
+    let mut n = 0;
+    for (dx, dy) in [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)] {
+        let (px, py) = (x + dx, y + dy);
+        let (gx, gy) = ((px * c + py * s) / cell, (py * c - px * s) / cell);
+        if dot_area(dot, gx - gx.round(), gy - gy.round()) < ink {
+            n += 1;
+        }
+    }
+    n as f32 / 4.0
+}
+
+/// Turns the picture into a halftone screen: darker parts get bigger dots. With `flat`, fills it with one even screentone.
+pub fn halftone(img: &mut Img, h: &Halftone) {
+    let cell = h.cell.max(2.0);
+    let turn = |deg: f32| {
+        let a = deg.to_radians();
+        (a.cos(), a.sin())
+    };
+    let screens = [turn(h.angle - 30.0), turn(h.angle + 30.0), turn(h.angle - 45.0)];
+    let main = turn(h.angle);
+    let flat = h.flat.then(|| (h.density / 100.0).clamp(0.0, 1.0));
+    let (ox, oy) = (h.at[0] as f32, h.at[1] as f32);
+    rows_mut(img).enumerate().for_each(|(y, row)| {
+        let fy = y as f32 + oy;
+        for (x, p) in row.chunks_mut(4).enumerate() {
+            let fx = x as f32 + ox;
+            match h.ink {
+                ToneInk::Rgb => {
+                    for k in 0..3 {
+                        let ink = flat.unwrap_or(1.0 - p[k] as f32 / 255.0);
+                        p[k] = ((1.0 - tone_cover(h.dot, cell, screens[k], fx, fy, ink)) * 255.0).round() as u8;
+                    }
+                }
+                ToneInk::Mono => {
+                    let ink = flat.unwrap_or_else(|| 1.0 - super::adjust::luma(p));
+                    p[..3].fill(((1.0 - tone_cover(h.dot, cell, main, fx, fy, ink)) * 255.0).round() as u8);
+                }
+                ToneInk::Tone => {
+                    let ink = flat.unwrap_or_else(|| 1.0 - super::adjust::luma(p));
+                    let a = if flat.is_some() { 1.0 } else { p[3] as f32 / 255.0 };
+                    let c = tone_cover(h.dot, cell, main, fx, fy, ink);
+                    p[..3].copy_from_slice(&h.colour);
+                    p[3] = (c * a * 255.0).round() as u8;
+                }
+            }
+            if flat.is_some() && h.ink != ToneInk::Tone {
+                p[3] = 255;
+            }
+        }
+    });
+}
 fn hash32(mut x: u32) -> u32 {
     x ^= x >> 16;
     x = x.wrapping_mul(0x7feb352d);
