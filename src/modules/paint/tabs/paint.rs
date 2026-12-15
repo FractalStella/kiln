@@ -2039,7 +2039,7 @@ impl Tab for Paint {
         let mut lay = docks::read_lay(&ctx);
         let open = [self.colour_open, self.brushes_open, self.layers_open, self.preview_open];
         let mut floats = docks::read_floats(&ctx);
-        let in_column: [bool; docks::COLUMN] = std::array::from_fn(|k| open[k] && floats[k].is_none());
+        let in_column: [bool; docks::COLUMN] = std::array::from_fn(|k| open[k] && floats[docks::fkey(k, 0)].is_none());
         let mut floated = None;
         let mut moved = None;
         let mut hidden = None;
@@ -2179,32 +2179,40 @@ impl Tab for Paint {
             });
         }
         if let Some((k, at)) = floated {
-            floats[k] = Some(at);
+            floats[docks::fkey(k, 0)] = Some(at);
             ctx.data_mut(|m| m.insert_persisted(docks::float_id(), floats));
         }
         let mut redock = None;
-        let wide = docked(plan.left) || docked(plan.right);
-        if let Some(d) = doc.as_mut().filter(|_| wide) {
-            for k in 0..docks::COLUMN {
-                let (true, Some(pos)) = (open[k], floats[k]) else { continue };
-                let out = self.float_dock(&ctx, cx, k, pos, d);
-                if let Some(at) = out.moved {
-                    floats[k] = Some(at);
-                    ctx.data_mut(|m| m.insert_persisted(docks::float_id(), floats));
-                }
-                if let Some(left) = out.dock_to {
-                    redock = Some((k, left));
-                }
-                if out.hide && hidden.is_none() {
-                    hidden = Some(k);
+        let open_all = self.open_flags();
+        if doc.is_some() {
+            for (k, tabs) in DOCK_TABS.iter().enumerate() {
+                for t in 0..tabs.len() {
+                    let (true, Some(pos)) = (open_all[k], floats[docks::fkey(k, t)]) else { continue };
+                    let out = self.float_dock(&ctx, cx, (k, t), pos, &mut doc);
+                    if let Some(at) = out.moved {
+                        floats[docks::fkey(k, t)] = Some(at);
+                        ctx.data_mut(|m| m.insert_persisted(docks::float_id(), floats));
+                    }
+                    if let Some(left) = out.dock_to {
+                        redock = Some((k, t, left));
+                    }
+                    if out.hide {
+                        if k == docks::PROPS {
+                            self.props_open = false;
+                        } else if hidden.is_none() {
+                            hidden = Some(k);
+                        }
+                    }
                 }
             }
         }
-        if let Some((k, left)) = redock {
-            floats[k] = None;
+        if let Some((k, t, left)) = redock {
+            floats[docks::fkey(k, t)] = None;
             ctx.data_mut(|m| m.insert_persisted(docks::float_id(), floats));
-            lay.1[k] = left;
-            ctx.data_mut(|m| m.insert_persisted(lay_id, lay));
+            if k < docks::COLUMN {
+                lay.1[k] = left;
+                ctx.data_mut(|m| m.insert_persisted(lay_id, lay));
+            }
         }
         match hidden {
             Some(0) => self.colour_open = false,
