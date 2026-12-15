@@ -15,6 +15,7 @@ fn xf(w: i32, h: i32, c: (f32, f32)) -> Xform {
         held: None,
         dirty: false,
         bounds: Rect::new(0, 0, 0, 0),
+        hist: Hist::default(),
     }
 }
 
@@ -98,4 +99,42 @@ fn a_press_grabs_a_handle_then_the_inside_then_the_ring_around() {
     assert!(matches!(x.grab_at((500.0, 400.0), 1.0), Some(Grab::Move)));
     assert!(matches!(x.grab_at((500.0, 330.0), 1.0), Some(Grab::Turn)));
     assert!(x.grab_at((500.0, 100.0), 1.0).is_none());
+}
+
+fn pose(x: f32) -> Pose {
+    Pose { c: (x, 0.0), scale: (1.0, 1.0), deg: 0.0, smooth: true }
+}
+
+#[test]
+fn undo_steps_back_one_change_at_a_time() {
+    let mut h = Hist::default();
+    h.settle(pose(0.0), false);
+    h.settle(pose(1.0), false);
+    h.settle(pose(2.0), false);
+    assert_eq!(h.back(pose(2.0)), Some(pose(1.0)));
+    assert_eq!(h.back(pose(1.0)), Some(pose(0.0)));
+    assert_eq!(h.back(pose(0.0)), None);
+}
+
+#[test]
+fn redo_returns_and_a_new_change_clears_it() {
+    let mut h = Hist::default();
+    h.settle(pose(0.0), false);
+    h.settle(pose(1.0), false);
+    assert_eq!(h.back(pose(1.0)), Some(pose(0.0)));
+    assert_eq!(h.forward(pose(0.0)), Some(pose(1.0)));
+    h.back(pose(1.0));
+    h.settle(pose(5.0), false);
+    assert_eq!(h.forward(pose(5.0)), None);
+}
+
+#[test]
+fn a_drag_in_progress_is_one_step() {
+    let mut h = Hist::default();
+    h.settle(pose(0.0), false);
+    h.settle(pose(1.0), true);
+    h.settle(pose(2.0), true);
+    h.settle(pose(3.0), false);
+    assert_eq!(h.back(pose(3.0)), Some(pose(0.0)));
+    assert_eq!(h.back(pose(0.0)), None);
 }
