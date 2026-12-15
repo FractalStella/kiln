@@ -1,7 +1,8 @@
 # Releasing
 
-Betas are built by GitHub Actions on request; stable releases still come from `tools/release.sh` on Bliss until the
-stable workflow lands (docs/status/tasks.md).
+Betas are built by GitHub Actions on request; a stable release is built when `release` is merged into `main`
+(.github/workflows/stable.yml). `tools/release.sh` on Bliss stays the fallback, and still builds the export templates
+and C# packs.
 
 ## A beta
 
@@ -48,6 +49,29 @@ add up to about 10 GB, GitHub's limit per repository, so one may push another ou
 
 Fallback on Bliss: `tools/release.sh X.Y.Z-beta.N` (tools/release_preview.sh), same deploy script.
 
+## A stable release
+
+Only when the owner says so: merge `release` into `main` (owner, 2026-12-12). Before that, write the release notes at
+the top of `CHANGES.md` on `release`: a `## X.Y.Z` section, the version the betas were test builds of, with plain lines
+about what people will see.
+
+What it does (.github/workflows/stable.yml, on every push to `main`):
+
+1. **Prepare**: version and notes = the first `## X.Y.Z` section of `CHANGES.md`. It stops when that version is not
+   newer than the newest kiln-releases release, when `Cargo.toml` is already above it, or when it is already published.
+   Engines ship again when `godot/patches` changed since the last stable's tag (always when that tag is missing).
+2. **In parallel**: the same builds as a beta (.github/workflows/kiln_builds.yml, built with the stable version) and
+   every test (engine_tests.yml).
+3. **Publish** (environment `stable`: waits for the owner's approval on the run page; test failures do not stop it, the
+   owner sees them first): a kiln-releases release `vX.Y.Z` with the Linux and Windows programs, the Blender scripts,
+   both engines when they changed, and SHA256SUMS.txt; every file's SHA256 is checked against GitHub's before it goes
+   live as the latest release, which Kiln's updater reads. Then the tag `vX.Y.Z` here, and Ember: a stable post and
+   "Shipped in Kiln X.Y.Z" on every QA card named since the last stable.
+
+A **dry run**: Actions, stable, Run workflow (dry run is ticked), on any branch: steps 1 and 2 only.
+Not done by CI yet: the website's stable download page (kiln-site is still only on Bliss), and the export templates and
+C# packs when the engine changed (upload them from Bliss).
+
 ## Versions
 
 Kiln follows semantic versioning, with the 0.x rule until 1.0 (owner, 2026-12-12):
@@ -67,7 +91,7 @@ Kiln follows semantic versioning, with the 0.x rule until 1.0 (owner, 2026-12-12
   from 1.0), by another beta (betas of one version can break each other), or by a newer patch opens the "comes from an
   older/newer Kiln" dialog. An older patch of the same stable line opens silently and takes the new stamp (`update::same_line`,
   src/app/shell/pinned_version.rs).
-- A stable release (`tools/release.sh`) uses the version the newest beta was a test build of.
+- A stable release uses the version the newest beta was a test build of: the `## X.Y.Z` section of `CHANGES.md`.
 
 ## Secrets and setup (once, by the owner)
 
@@ -88,6 +112,14 @@ branches never see them.
 4. Push the beta tags that exist only on Bliss, so the next notes start at the right place:
    `git push origin v0.32.0-beta.3 v0.32.0-beta.4 v0.32.0-beta.5 v0.32.0-beta.6` in `~/Projects/base/kiln-rs`.
 
-Rules beta.yml keeps: deploy only on Run workflow from `release` (never `pull_request_target`), every job has
-`contents: read` except the deploy job (`contents: write`, for the tag), actions are pinned by commit, inputs reach
+For stable releases, once:
+
+5. GitHub, Settings, Environments, New environment `stable`: Required reviewers, yourself; Deployment branches,
+   Selected branches, `main`. Secrets:
+   - `KILN_RELEASES_TOKEN`: a fine-grained token with Contents read and write on FractalStella/kiln-releases only.
+   - `EMBER_TOKEN`: the same `kiln-ci` Ember token as the beta environment.
+   Until it exists, a push to `main` builds and tests but cannot publish (no token).
+
+Rules beta.yml and stable.yml keep: deploy only from `release` (beta) or `main` (stable) (never `pull_request_target`), every job has
+`contents: read` except the deploy and publish jobs (`contents: write`, for the tag), actions are pinned by commit, inputs reach
 scripts through environment variables only.
