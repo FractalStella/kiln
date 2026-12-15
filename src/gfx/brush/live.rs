@@ -140,6 +140,10 @@ pub struct Stroke {
     granulate: f32,
 }
 
+/// Areas of at least this many pixels are shown on every core, `BAND` rows at a time.
+const PARALLEL_AREA: usize = 128 * 128;
+const BAND: usize = 16;
+
 /// Below this lean (about 4°) the pen's direction is too unsteady to follow.
 const STEADY_TILT: f32 = 0.05;
 
@@ -382,8 +386,9 @@ impl Stroke {
         let gran = self.granulate;
         let tex = (gran > 0.0).then(|| self.texture());
         let mixer = &mut self.mixer;
-        let mut out = vec![];
-        self.group.with(|g| {
+        let erase = self.erase;
+        let keep_alpha = self.keep_alpha;
+        let out: Vec<(i32, i32, [u8; 4])> = self.group.with(|g| {
             let mut a = vec![0.0f32; w * h];
             for y in 0..h {
                 for x in 0..w {
@@ -394,13 +399,14 @@ impl Stroke {
             }
             let dark = if edges { engine::edges(app, b, &mut a, w, h, 1.0) } else { vec![0.0; a.len()] };
             let shade = relief.map(|r| r.shade(&a, w, h));
-            for y in 0..h {
+            let cells = &g.cells;
+            let row = |y: usize, mut mixer: Option<&mut Mixer>, out: &mut Vec<(i32, i32, [u8; 4])>| {
                 for x in 0..w {
                     let (px, py) = at(x, y);
                     if px < wx0 || px > wx1 || py < wy0 || py > wy1 {
                         continue;
                     }
-                    let Some(cell) = g.cells.get(px, py) else { continue };
+                    let Some(cell) = cells.get(px, py) else { continue };
                     let i = y * w + x;
                     let mut al = fin.alpha(a[i], px as usize, py as usize);
                     if let Some(t) = &tex {
@@ -410,8 +416,31 @@ impl Stroke {
                     if let Some(s) = &shade {
                         col = engine::lit(col, s[i]);
                     }
-                    out.push((px, py, onto(cell.base, col, al, fin.blend, self.erase, self.keep_alpha, mixer.as_mut())));
+                    out.push((px, py, onto(cell.base, col, al, fin.blend, erase, keep_alpha, mixer.as_deref_mut())));
                 }
+            };
+            // Big areas on every core, in bands of rows; each band mixes with its own Mixer, which only keeps answers.
+            if w * h >= PARALLEL_AREA {
+                use rayon::prelude::*;
+                let mixing = mixer.is_some();
+                (0..h.div_ceil(BAND))
+                    .into_par_iter()
+                    .map(|band| {
+                        let mut out = vec![];
+                        let mut own = mixing.then(Mixer::default);
+                        for y in band * BAND..((band + 1) * BAND).min(h) {
+                            row(y, own.as_mut(), &mut out);
+                        }
+                        out
+                    })
+                    .collect::<Vec<_>>()
+                    .concat()
+            } else {
+                let mut out = vec![];
+                for y in 0..h {
+                    row(y, mixer.as_mut(), &mut out);
+                }
+                out
             }
         });
         for (x, y, v) in out {

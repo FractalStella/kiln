@@ -477,3 +477,26 @@ fn a_step_keeps_the_time_it_was_done_through_undo_and_redo() {
     assert!(s.redo(&mut b));
     assert_eq!(s.steps().0[0].at, at);
 }
+
+#[test]
+fn effects_made_again_only_where_painted_match_a_full_redraw() {
+    let n = 96;
+    let mut b = PixBuf::new(n, n, vec![0; (n * n * 4) as usize]);
+    let mut s = Stack::default();
+    s.add(&mut b, None, None);
+    let k = s.active;
+    s.list[k].effects.shadow.on = true;
+    s.list[k].effects.outline.on = true;
+    let mut view = s.flat(&b);
+    b.dirty = None;
+    for y in 40..52 {
+        for x in 30..47 {
+            b.put(x, y, [250, 20, 20, 255]);
+        }
+    }
+    let area = s.fx_area(b.dirty.take().unwrap());
+    assert!(area.w < n / 2, "only the painted area is redrawn");
+    s.compose_into(&b, &mut view, area);
+    s.fx_cache.lock().unwrap().clear();
+    assert!(view == s.flat(&b), "patched effects differ from a full redraw");
+}

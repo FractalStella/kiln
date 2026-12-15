@@ -174,3 +174,9 @@ Paint's chrome now follows docs/design/paint-ui/redesign/Main.png:
 - Colour dock: Colour tab (wheel at the left, the two colours, hex, wheel shape, swap and transparent beside it, palette under it) and Sliders tab (`colour_panel.rs::sliders_page`).
 - Shared: a dock header too narrow for every tab name shows the other tabs as icons, and leaves out a tab that does not fit whole (`crate::ui::dock::layout`).
 Checked with headless screenshots at 1920x1080 and 1366x768, and small_click_targets, top_bar_and_text_size_hold_on_every_screen and panel_overflow pass. Also: Colour dock tabs Colour, Swatches (the palette with its controls, bigger swatches), Sliders; Brushes dock category chips over the list (`brush_panel.rs::category_chip`, `brush_chip`); Laptop (1366) two stacked right docks from PR #137.
+
+## Painting speed (2026-12-15)
+- A live stroke (`gfx/brush/live.rs`) keeps its touched pixels in a `Grid` of 64 x 64 tiles; a big area is shown on every core in bands of 16 rows (each band has its own pigment `Mixer`, which only caches answers).
+- Layer effects are made again only around the changed area while the pixels alone change (`effects::Stack::fx_images_in`, `fx_patch`); `compose_into` runs its rows on every core.
+- `PixBuf::keep_inside_guard` after a pen move only looks at tiles in the dirty area; `end` still checks every tile.
+- Benchmarks (ignored tests): `stroke_speed` (every built-in brush, ms per pen event) and `paint_frame_speed` (stroke, guard and composing per frame).
