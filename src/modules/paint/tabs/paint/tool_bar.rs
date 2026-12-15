@@ -252,8 +252,7 @@ impl Paint {
         let pressed =
             matches!(t, Tool::Brush | Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray | Tool::Line | Tool::Rect | Tool::Ellipse);
         if draws {
-            switch(ui, &mut self.opts.sym_x, "mirror", "", "Mirror X: draw the same on the other half");
-            switch(ui, &mut self.opts.sym_y, "mirror", "", "Mirror Y: draw the same upside down");
+            self.symmetry_bar(ui);
             switch(ui, &mut self.opts.wrap, "loop", "", "Wrap: strokes that leave one edge come back on the other");
         }
         if pressed {
