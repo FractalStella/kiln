@@ -374,6 +374,17 @@ impl Stack {
         }
     }
 
+    /// A stack made from finished layers (bottom first, every one with a canvas-size buffer, folders after their
+    /// contents), with `active` as the current layer: a layered file opened as a canvas.
+    pub fn assembled(list: Vec<Layer>, active: usize) -> Option<(Stack, PixBuf)> {
+        let active = active.min(list.len().checked_sub(1)?);
+        let mut stack = Stack { list, ..Stack::default() };
+        stack.next = stack.list.iter().map(|l| l.uid).max().unwrap_or(0);
+        stack.tidy();
+        let live = stack.list[active].buf.take()?;
+        stack.active = active;
+        Some((stack, live))
+    }
     pub fn switch(&mut self, live: &mut PixBuf, to: usize) {
         if to == self.active || to >= self.list.len() {
             return;

@@ -10,7 +10,7 @@ const PICK_LAYER: &str = "paint_layer_img";
 const PICK_RESIZED: &str = "paint_img_into";
 
 fn pick(key: &'static str) {
-    crate::ui::files::pick(key, || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS));
+    crate::ui::files::pick(key, || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS).add_filter("Photoshop", &super::file_formats::LAYERED));
 }
 
 impl Paint {
@@ -45,7 +45,7 @@ impl Paint {
         }
         let Some(p) = crate::ui::files::take(PICK_LAYER) else { return };
         let Some(d) = doc.as_mut() else { return };
-        let Some((w, h, px)) = std::fs::read(&p).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)) else {
+        let Some((w, h, px)) = super::file_formats::decode_any(&p) else {
             self.status = format!("Could not read {}", p.display());
             return;
         };
