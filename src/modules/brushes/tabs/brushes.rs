@@ -33,6 +33,7 @@ const CH: usize = 250;
 const DRAW_TIME: f32 = 1.6;
 /// The smallest an app's preview gets; four apps share the column, so it is kept low.
 const PREVIEW_MIN_H: f32 = 90.0;
+/// The drawing pad's Undo stroke and Clear pad buttons, guessed until they have been measured once.
 const PAD_TOOLS_GUESS_W: f32 = 240.0;
 
 /// A setting row: its name (theme::LABEL_W), one badge per app that has it, the control, then Back to default.

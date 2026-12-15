@@ -3,11 +3,10 @@ use super::*;
 /// Every row of the Settings menu is this wide, so the whole row is the click target.
 const SETTINGS_MENU_WIDTH: f32 = 230.0;
 
-/// Below this width the idle version chip is left out (the version is in Settings); the right side is too wide to share the bar with the tabs.
+/// Below this width the idle version chip is left out (the version is in Settings) and Search keeps only its icon; the right side is too wide to share the bar with the tabs.
 const NARROW_BAR: f32 = 700.0;
 
 const SEARCH_W: f32 = 190.0;
-const SEARCH_COMPACT_BELOW: f32 = 700.0;
 
 impl Shell {
     pub(super) fn tab_strip(&mut self, ui: &mut egui::Ui) {
@@ -771,7 +770,7 @@ impl Shell {
 /// The top bar's Search: looks like a text field, opens the palette (a click or Ctrl K), so it never holds text itself.
 fn search_field(ui: &mut egui::Ui) -> egui::Response {
     // A narrow window keeps only the magnifier, so the field never runs over the title on the left.
-    let compact = ui.ctx().content_rect().width() < SEARCH_COMPACT_BELOW;
+    let compact = ui.ctx().content_rect().width() < NARROW_BAR;
     let (rect, resp) = ui.allocate_exact_size(vec2(if compact { 28.0 } else { SEARCH_W }, 26.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Search Kiln"));
     let p = ui.painter();
