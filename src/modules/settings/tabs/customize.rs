@@ -13,19 +13,13 @@ use std::{
 
 mod storage;
 
-#[derive(Clone, Copy, PartialEq)]
-enum Page {
-    Look,
-    Storage,
-}
 pub struct Customize {
     msg: String,
     target: Option<String>,
-    page: Page,
     storage: storage::Storage,
 }
 pub fn new() -> Box<dyn Tab> {
-    Box::new(Customize { msg: String::new(), target: None, page: Page::Look, storage: Default::default() })
+    Box::new(Customize { msg: String::new(), target: None, storage: Default::default() })
 }
 
 fn shown(off: &[String], group: &str, id: &str) -> bool {
@@ -232,29 +226,7 @@ impl Tab for Customize {
                 self.target = None;
             }
         }
-        let mut page = self.page;
-        theme::top_bar(
-            ui,
-            "settings",
-            |ui| {
-                theme::segmented(
-                    ui,
-                    &mut page,
-                    &[
-                        (Page::Look, "Look", "Effects and backgrounds"),
-                        (Page::Storage, "Storage", "What you imported and the space it takes"),
-                    ],
-                );
-            },
-            |_| {},
-        );
-        self.page = page;
-        if self.page == Page::Storage {
-            egui::CentralPanel::default()
-                .frame(egui::Frame::NONE.fill(theme::FIELD).inner_margin(egui::Margin::same(16)))
-                .show(ui, |ui| self.storage.ui(ui));
-            return;
-        }
+        theme::top_bar(ui, "settings", |ui| { ui.label(RichText::new("Look").color(theme::TEXT)); }, |_| {});
         let mut cfg = wallpaper::config();
         let before = cfg.clone();
         crate::ui::dock::side_panel("customize_look", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_MEDIUM)
@@ -270,7 +242,9 @@ impl Tab for Customize {
                     footer: false,
                 };
                 crate::ui::dock::show(ui, &spec, Default::default(), |ui| {
+                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     theme::fixed_panel(ui, |ui| {
+                        pattern_slab(ui, &mut cfg);
                         f::slab(ui, "Speed", "", "gauge", |ui| {
                             ui.label(
                                 RichText::new("Scene view")
@@ -317,6 +291,7 @@ impl Tab for Customize {
                             f::callout(ui, Tone::Moss, &self.msg.clone());
                         }
                     })
+                    });
                 });
             });
         crate::ui::dock::side_panel("customize_layout", crate::ui::dock::Edge::Right, crate::theme::size::DOCK_MEDIUM)
@@ -331,14 +306,17 @@ impl Tab for Customize {
                     control_rows: 0,
                     footer: false,
                 };
-                crate::ui::dock::show(ui, &spec, Default::default(), layout_slab);
+                crate::ui::dock::show(ui, &spec, Default::default(), |ui| {
+                    layout_slab(ui);
+                    ui.add_space(12.0);
+                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.storage.ui(ui));
+                });
             });
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::FIELD)).show(ui, |ui| {
             let spec = crate::ui::dock::PanelSpec { id: "customize_pictures", tabs: PICTURES_TAB, active: 0, menu: false, fold: false, control_rows: 0, footer: false };
             crate::ui::dock::show(ui, &spec, Default::default(), |ui| {
             egui::Frame::NONE.inner_margin(egui::Margin::same(16)).show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                pattern_slab(ui, &mut cfg);
                 f::slab(ui, "Background", "", "layers", |ui| {
                     f::toggle(ui, &mut cfg.on, "Show backgrounds", "One switch for the built-in background and any pictures you set below.");
                     f::toggle(ui, &mut cfg.show_adult, "Show adult backgrounds", "Shows adult backgrounds in the list. Off resets a picked one to the default.");
