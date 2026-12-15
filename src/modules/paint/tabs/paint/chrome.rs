@@ -385,61 +385,37 @@ impl Paint {
                 let id = doc.as_ref().map(|d| d.id);
                 let g = id.and_then(|i| self.anims.get(&i)).and_then(|a| a.graph_json());
                 let mut act: Option<&'static str> = None;
-                crate::theme::more_menu(ui, "More", |ui| {
-                    ui.separator();
-                    if crate::theme::btn(ui, "Keyboard shortcuts").on_hover_text("See and change the keys of every Paint action").clicked()
-                    {
-                        self.shortcuts.open = true;
-                        ui.close();
-                    }
-                    if crate::theme::btn(ui, "Kiln keys").on_hover_text("Paint's own keys, the default").clicked() {
-                        actions::apply_key_set(false);
-                        ui.close();
-                    }
-                    if crate::theme::btn(ui, "Photoshop keys")
-                        .on_hover_text("The keys Photoshop uses for the common tools. Replaces the keys you set before")
-                        .clicked()
-                    {
-                        actions::apply_key_set(true);
-                        ui.close();
-                    }
-                    ui.separator();
-                    crate::theme::enabled_group(ui, has, "There is no canvas yet", |ui| {
-                        if crate::theme::btn(ui, "Rename…").clicked() {
-                            act = Some("rename");
-                            ui.close();
-                        }
-                        if crate::theme::btn(ui, "Resize…").clicked() {
-                            act = Some("resize");
-                            ui.close();
-                        }
-                        if crate::theme::btn(ui, "Duplicate").clicked() {
-                            act = Some("dup");
-                            ui.close();
-                        }
-                        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete canvas…").color(crate::theme::DANGER)).clicked()
-                        {
-                            act = Some("delete");
-                            ui.close();
-                        }
-                        ui.separator();
-                        if crate::theme::btn(ui, "Open in Generate…")
-                            .on_hover_text("Open Generate with this canvas as the starting point")
-                            .clicked()
-                        {
-                            act = Some("generate");
-                            ui.close();
-                        }
-                    });
-                    if g.is_some()
-                        && crate::theme::btn(ui, "Animate in Anim nodes")
-                            .on_hover_text("Open the node graph of this canvas's saved animation")
-                            .clicked()
-                    {
-                        act = Some("nodes");
-                        ui.close();
-                    }
-                });
+                if crate::theme::icon_btn_if(ui, true, "key", "Keyboard shortcuts: see and change the keys of every Paint action").clicked() {
+                    self.shortcuts.open = true;
+                }
+                let kiln = actions::key_set_active(false);
+                let photoshop = actions::key_set_active(true);
+                if crate::theme::icon_text_button(ui, "key", "Kiln keys", kiln, "Paint's own keys, the default. Replaces the keys you set before").clicked() {
+                    actions::apply_key_set(false);
+                }
+                if crate::theme::icon_text_button(ui, "key", "Photoshop keys", photoshop, "The keys Photoshop uses for the common tools. Replaces the keys you set before")
+                    .clicked()
+                {
+                    actions::apply_key_set(true);
+                }
+                if crate::theme::icon_btn_if(ui, has, "pen", "Rename canvas").clicked() {
+                    act = Some("rename");
+                }
+                if crate::theme::icon_btn_if(ui, has, "scale", "Resize canvas").clicked() {
+                    act = Some("resize");
+                }
+                if crate::theme::icon_btn_if(ui, has, "duplicate", "Duplicate canvas").clicked() {
+                    act = Some("dup");
+                }
+                if crate::theme::icon_btn_tinted(ui, has, "delete", crate::theme::DANGER, "Delete canvas").clicked() {
+                    act = Some("delete");
+                }
+                if crate::theme::icon_btn_if(ui, has, "generate", "Open this canvas in Generate").clicked() {
+                    act = Some("generate");
+                }
+                if g.is_some() && crate::theme::icon_btn_if(ui, true, "nodes", "Open this canvas's saved animation in Anim nodes").clicked() {
+                    act = Some("nodes");
+                }
                 match (act, id) {
                     (Some("rename"), Some(id)) => self.dialog = Some(Dialog::Rename { id, name: name.clone() }),
                     (Some("resize"), Some(_)) => {

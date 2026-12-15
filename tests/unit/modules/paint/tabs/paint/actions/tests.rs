@@ -20,3 +20,16 @@ fn each_tool_has_the_action_with_its_old_key() {
         assert_eq!(a.keys.map(|k| k.logical_key.name()), Some(key.to_string().as_str()), "{}", a.id);
     }
 }
+
+#[test]
+fn key_sets_switch_and_show_which_is_on() {
+    apply_key_set(true);
+    assert!(key_set_active(true));
+    assert!(!key_set_active(false));
+    let brush = ACTIONS.iter().find(|a| a.id == "tool_brush").expect("brush action");
+    assert_eq!(crate::ui::keymap::keys(TAB, brush), Some(KeyboardShortcut::new(M::NONE, Key::B)));
+    apply_key_set(false);
+    assert!(key_set_active(false));
+    assert!(!key_set_active(true));
+    assert_eq!(crate::ui::keymap::keys(TAB, brush), brush.keys);
+}

@@ -280,19 +280,29 @@ const PHOTOSHOP: [(&str, Option<(M, Key)>); 11] = [
 ];
 
 /// Puts Paint's keys back to Kiln's own (`photoshop` false), or switches to the Photoshop key set. Choosing a set
-/// replaces the keys the user gave earlier, so the More menu says so.
+/// replaces the keys the user gave earlier, and says so in a message, so the button always answers.
 pub(super) fn apply_key_set(photoshop: bool) {
     crate::ui::keymap::reset_tab(TAB);
-    if !photoshop {
-        return;
-    }
-    for (id, keys) in PHOTOSHOP {
-        let Some(action) = ACTIONS.iter().find(|a| a.id == id) else { continue };
-        let keys = keys.map(|(m, k)| KeyboardShortcut::new(m, k));
-        if keys != action.keys {
-            crate::ui::keymap::set(TAB, action, keys);
+    if photoshop {
+        for (id, keys) in PHOTOSHOP {
+            let Some(action) = ACTIONS.iter().find(|a| a.id == id) else { continue };
+            let keys = keys.map(|(m, k)| KeyboardShortcut::new(m, k));
+            if keys != action.keys {
+                crate::ui::keymap::set(TAB, action, keys);
+            }
         }
     }
+    let msg = if photoshop { "Photoshop keys are on: B brush, U rect, L lasso, T text" } else { "Kiln keys are back" };
+    crate::modules::notify(crate::modules::Level::Success, msg);
+}
+
+/// True when Paint's keys are the Photoshop set (`photoshop`) or Kiln's own (not `photoshop`), for the top bar's buttons.
+pub(super) fn key_set_active(photoshop: bool) -> bool {
+    PHOTOSHOP.iter().all(|(id, keys)| {
+        let Some(action) = ACTIONS.iter().find(|a| a.id == *id) else { return true };
+        let want = if photoshop { keys.map(|(m, k)| KeyboardShortcut::new(m, k)) } else { action.keys };
+        crate::ui::keymap::keys(TAB, action) == want
+    })
 }
 
 impl Paint {
