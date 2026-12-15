@@ -293,3 +293,25 @@ fn the_transform_box_resizes_cancels_and_places_imports() {
     paint.xform_commit(&mut doc);
     assert_eq!(doc.buf.get(32, 32), [0, 255, 0, 255]);
 }
+
+#[cfg(feature = "m-engine")]
+#[test]
+#[ignore = "screenshots: set KILN_SHOTS and VK_ICD_FILENAMES (lavapipe) to run"]
+fn paint_canvas_screenshots() {
+    let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    {
+        let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+        paint.add_tex(&mut cx, "t", 256, 256, vec![200; 256 * 256 * 4]);
+    }
+    for (name, size) in [("paint-canvas-1600", (1600, 900)), ("paint-canvas-1100", (1100, 760))] {
+        crate::modules::forge::tabs::forge::shots::png(&rs, &ctx, size, &std::path::Path::new(&dir).join(format!("{name}.png")), |ui| {
+            let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+            paint.ui(ui, &mut cx);
+        });
+    }
+}
