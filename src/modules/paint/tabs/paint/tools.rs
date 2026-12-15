@@ -122,6 +122,8 @@ pub struct Opts {
     pub sym_x: bool,
     pub sym_y: bool,
     pub wrap: bool,
+    /// Resting the pen at the end of a freehand stroke snaps it to a line, rectangle or ellipse (QA-0203).
+    pub hold_snap: bool,
     pub grid: bool,
     /// Rulers, guides, the layout grid (every `grid_step` pixels, in `grid_colour`) and snapping to them (QA-0186).
     pub rulers: bool,
@@ -196,6 +198,7 @@ impl Default for Opts {
             sym_x: false,
             sym_y: false,
             wrap: false,
+            hold_snap: true,
             grid: false,
             rulers: false,
             show_guides: true,

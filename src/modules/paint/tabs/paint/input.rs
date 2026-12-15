@@ -285,6 +285,7 @@ impl Paint {
                 _ => {}
             }
         }
+        self.hold_snap(d);
         if !resp.hovered() && self.drag.is_none() {
             self.mouse = None;
         }

@@ -158,6 +158,14 @@ impl Paint {
                 items.push((&mut o.sym_y, "mirror", "Mirror Y", "Draw the same upside down"));
                 items.push((&mut o.wrap, "loop", "Wrap", "Strokes that leave one edge come back on the other, for tiling patterns"));
             }
+            if matches!(t, Tool::Brush | Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray) {
+                items.push((
+                    &mut o.hold_snap,
+                    "ellipse",
+                    "Hold to snap",
+                    "Rest the pen at the end of a stroke to make it a straight line, rectangle or ellipse",
+                ));
+            }
             if pressed {
                 items.push((
                     &mut self.pen_pressure,
