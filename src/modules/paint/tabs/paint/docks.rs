@@ -59,6 +59,16 @@ fn side_panels(lay: &DockLay, open: &[bool; 5], left: bool) -> Vec<usize> {
     out
 }
 
+/// Laptop has no left dock: every open panel is a tab of the right dock, so the left column's panels move there.
+pub(super) fn stacked(lay: DockLay, laptop: bool) -> DockLay {
+    if laptop { (lay.0, [false; COLUMN]) } else { lay }
+}
+
+/// Whether the docks are laid out for Laptop (the last frame's layout).
+pub(super) fn laptop(ctx: &egui::Context) -> bool {
+    adaptive::last(ctx, MODULE) == Some(adaptive::Fit::Laptop)
+}
+
 /// Tool properties joins the left column when that column has a dock (mockup Main: Brush settings under Brushes),
 /// else it goes on the right.
 pub(super) fn props_left(lay: &DockLay, open: &[bool; 5]) -> bool {
@@ -131,7 +141,8 @@ impl Paint {
     /// Where the docks go this frame: the shared plan for the room `width` leaves.
     pub(super) fn dock_plan(&self, ui: &egui::Ui, width: f32, has_doc: bool, hidden: bool) -> Plan {
         let ctx = ui.ctx();
-        let lay = read_lay(ctx);
+        let fit = adaptive::fit(ctx, MODULE, width);
+        let lay = stacked(read_lay(ctx), fit == adaptive::Fit::Laptop);
         let open = self.open_flags();
         let left = side_panels(&lay, &open, true);
         let right = side_panels(&lay, &open, false);
@@ -144,7 +155,7 @@ impl Paint {
             left: (has_doc && !left.is_empty()).then(|| panel_w(ui, "paint_docks_left")),
             right: (has_doc && !right.is_empty()).then_some(column + props),
         };
-        adaptive::plan(adaptive::fit(ctx, MODULE, width), need, hidden)
+        adaptive::plan(fit, need, hidden)
     }
 
     /// Shows tab `tab` of dock `k` and brings it to the front: opens and unfolds the dock, makes the tab current and,
@@ -156,7 +167,7 @@ impl Paint {
         [self.colour_open, self.brushes_open, self.layers_open, self.preview_open, self.props_open] = open;
         crate::ui::dock::set_active(ctx, FOLD_IDS[k], tab);
         crate::ui::dock::set_folded(ctx, FOLD_IDS[k], false);
-        let lay = read_lay(ctx);
+        let lay = stacked(read_lay(ctx), laptop(ctx));
         let left = k < COLUMN && lay.1[k];
         let Some(i) = pages(&side_panels(&lay, &open, left)).iter().position(|p| *p == (k, tab)) else { return };
         crate::ui::dock::set_active(ctx, "paint_right_tabs", i);
@@ -241,7 +252,7 @@ impl Paint {
             return;
         }
         let ctx = ui.ctx().clone();
-        let lay = read_lay(&ctx);
+        let lay = stacked(read_lay(&ctx), laptop(&ctx));
         let open = self.open_flags();
         for left in [false, true] {
             let side = if left { plan.left } else { plan.right };

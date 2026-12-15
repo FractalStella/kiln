@@ -14,8 +14,9 @@ fn every_preset_places_every_panel_once() {
 #[test]
 fn properties_close_the_right_side_after_the_column() {
     let lay: DockLay = ([0, 1, 2, 3], [true, false, false, false]);
-    assert_eq!(side_panels(&lay, &[true; 5], true), vec![0]);
-    assert_eq!(side_panels(&lay, &[true; 5], false), vec![1, 2, 3, PROPS]);
+    // Tool properties sits under the left column's dock when that column has one (PR 136).
+    assert_eq!(side_panels(&lay, &[true; 5], true), vec![0, PROPS]);
+    assert_eq!(side_panels(&lay, &[true; 5], false), vec![1, 2, 3]);
     assert_eq!(side_panels(&lay, &[true, true, false, true, false], false), vec![1, 3]);
 }
 
@@ -49,4 +50,13 @@ fn each_template_applies_its_layout() {
         paint.apply_layout(&ctx, &w.layout);
         assert_eq!(paint.layout_now(&ctx), w.layout, "{}", w.name);
     }
+}
+
+#[test]
+fn laptop_stacks_the_left_column_on_the_right() {
+    let lay: DockLay = ([0, 1, 2, 3], [true, false, true, false]);
+    let s = stacked(lay, true);
+    assert!(side_panels(&s, &[true; 5], true).is_empty());
+    assert_eq!(side_panels(&s, &[true; 5], false), vec![0, 1, 2, 3, PROPS]);
+    assert_eq!(stacked(lay, false), lay);
 }
