@@ -1,5 +1,5 @@
 use super::super::buf::PixBuf;
-use super::{Fill, Layer, Stack};
+use super::{Effects, Fill, Layer, Stack};
 
 /// What undo restores of a layer: everything but its pixels (they have their own history) and its fold state
 /// (a panel setting, not work).
@@ -20,6 +20,7 @@ pub(super) struct Meta {
     folder: bool,
     parent: u32,
     fill: Option<Fill>,
+    effects: Effects,
     masked: bool,
     mask_on: bool,
 }
@@ -42,6 +43,7 @@ impl Meta {
             folder: l.folder,
             parent: l.parent,
             fill: l.fill,
+            effects: l.effects,
             masked: l.masked,
             mask_on: l.mask_on,
         }
@@ -61,6 +63,7 @@ impl Meta {
         l.folder = self.folder;
         l.parent = self.parent;
         l.fill = self.fill;
+        l.effects = self.effects;
         l.masked = self.masked;
         l.mask_on = self.mask_on;
     }
@@ -108,6 +111,8 @@ impl Change {
             ("mask", format!("Turn {} mask {}", a.name, if a.mask_on { "on" } else { "off" }))
         } else if a.fill != b.fill {
             ("layers", format!("Fill of {}", a.name))
+        } else if a.effects != b.effects {
+            ("fxlayer", format!("Effects of {}", a.name))
         } else if a.parent != b.parent {
             ("folder", format!("Move {}", a.name))
         } else {

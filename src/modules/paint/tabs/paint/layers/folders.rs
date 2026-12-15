@@ -193,6 +193,7 @@ impl Stack {
             (copy.shown, copy.opacity, copy.mode, copy.clipped, copy.keep_alpha) = (l.shown, l.opacity, l.mode, l.clipped, l.keep_alpha);
             (copy.lock_pixels, copy.lock_pos) = (l.lock_pixels, l.lock_pos);
             copy.fill = l.fill;
+            copy.effects = l.effects;
             (copy.tint_on, copy.tint, copy.folder, copy.open, copy.parent) = (l.tint_on, l.tint, l.folder, l.open, l.parent);
             copy.mask = self.mask_copy(k, live);
             (copy.masked, copy.mask_on) = (copy.mask.is_some(), l.mask_on);
@@ -283,8 +284,9 @@ impl Stack {
         let uids = self.uid_index();
         let inside = self.level(&uids, run.start..f, self.list[f].uid);
         let mut px = vec![0u8; live.px.len()];
+        let fx = self.fx_images(live);
         for (i, out) in px.chunks_exact_mut(4).enumerate() {
-            out.copy_from_slice(&self.seen_in(&inside, live, i * 4));
+            out.copy_from_slice(&self.seen_in(&inside, live, i * 4, &fx));
         }
         self.next += 1;
         let l = &self.list[f];

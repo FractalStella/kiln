@@ -46,6 +46,8 @@ enum Menu {
     PatternFill,
     FillSettings,
     Rasterize,
+    Effects,
+    ApplyEffects,
     Group,
     Duplicate,
     Rename,
@@ -67,8 +69,13 @@ enum Menu {
     MaskSelect,
 }
 
+/// The layer effects colour: the menu entries and the Layer effects window's icons share it (QA-0204).
+const FX_TINT: egui::Color32 = crate::theme::GROUP_3;
+
 /// The mask colour: every mask entry and its preview's edit ring share it (QA-0194).
 const MASK_TINT: egui::Color32 = crate::theme::GROUP_7;
+/// The temp-data key holding the uid of the layer whose Layer effects window is open.
+const FX_WINDOW: &str = "paint_fx_settings";
 /// Mask previews share the layer preview cache under this bit, beside their layer's uid.
 const MASK_THUMB: u32 = 1 << 31;
 
@@ -94,6 +101,7 @@ struct RowFacts {
     folder: bool,
     fill: bool,
     text: bool,
+    effects: bool,
     clipped: bool,
     locked: bool,
     down: bool,
@@ -138,6 +146,12 @@ fn row_menu(resp: &egui::Response, f: &RowFacts, out: &mut Option<Menu>) {
             item(ui, true, "", "lock", TEXT_SECONDARY, if f.locked { "Unlock pixels" } else { "Lock pixels" }, Menu::Lock);
         }
         item(ui, !f.folder, "A folder has no pixels of its own", "select", GROUP_6, "Select pixels", Menu::SelectPixels);
+        if !f.folder {
+            item(ui, true, "", "fxlayer", FX_TINT, "Layer effects...", Menu::Effects);
+            if f.effects {
+                item(ui, true, "", "check", FX_TINT, "Apply effects", Menu::ApplyEffects);
+            }
+        }
         if f.folder {
             item(ui, true, "", "layers", INFO, "Convert to layer", Menu::Convert);
         }
@@ -280,6 +294,7 @@ impl Paint {
                     folder: d.stack.list[k].folder,
                     fill: d.stack.list[k].fill.is_some(),
                     text: d.stack.list[k].text.is_some(),
+                    effects: d.stack.list[k].effects.any(),
                     clipped: d.stack.list[k].clipped,
                     locked: d.stack.list[k].lock_pixels,
                     down: d.stack.can_merge_down_at(k),
@@ -557,6 +572,7 @@ impl Paint {
             changed = true;
         }
         self.fill_window(ui.ctx(), d);
+        changed |= self.effects_window(ui.ctx(), d);
         if let Some(k) = solo {
             d.stack.solo(k);
             changed = true;
@@ -727,6 +743,8 @@ impl Paint {
             | Menu::PatternFill
             | Menu::FillSettings
             | Menu::Rasterize
+            | Menu::Effects
+            | Menu::ApplyEffects
             | Menu::Duplicate
             | Menu::Rename
             | Menu::MergeDown
@@ -746,6 +764,11 @@ impl Paint {
                         clear = false;
                     }
                     Menu::Rasterize => d.stack.rasterize(),
+                    Menu::Effects => {
+                        ctx.data_mut(|m| m.insert_temp(egui::Id::new(FX_WINDOW), uid));
+                        clear = false;
+                    }
+                    Menu::ApplyEffects => d.stack.apply_effects(&mut d.buf),
                     Menu::Duplicate => d.stack.duplicate(&mut d.buf),
                     Menu::MergeDown => d.stack.merge_down(&mut d.buf),
                     Menu::Convert => d.stack.convert_to_layer(&mut d.buf),
@@ -857,6 +880,73 @@ impl Paint {
                 ctx.data_mut(|m| m.remove::<u32>(id));
             }
         }
+    }
+
+    /// The Layer effects window (QA-0204) for the layer the Layer effects entry opened: outline, drop shadow and
+    /// glow, each with its switch, colour and sizes, as in Photoshop's Layer Style. True when a setting changed;
+    /// the window closes when another layer becomes current.
+    fn effects_window(&mut self, ctx: &egui::Context, d: &mut Doc) -> bool {
+        use layers::{FX_MAX_OFFSET, FX_MAX_SIZE};
+        let id = egui::Id::new(FX_WINDOW);
+        let Some(uid) = ctx.data(|m| m.get_temp::<u32>(id)) else { return false };
+        let active = d.stack.active;
+        let l = &d.stack.list[active];
+        if l.uid != uid || l.folder {
+            ctx.data_mut(|m| m.remove::<u32>(id));
+            return false;
+        }
+        let (mut fx, before) = (l.effects, l.effects);
+        let (mut open, mut apply) = (true, false);
+        let colour = |ui: &mut egui::Ui, c: &mut [u8; 4]| {
+            let mut col = egui::Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]);
+            if egui::color_picker::color_edit_button_srgba(ui, &mut col, egui::color_picker::Alpha::OnlyBlend).changed() {
+                *c = col.to_srgba_unmultiplied();
+            }
+        };
+        let head = |ui: &mut egui::Ui, on: &mut bool, icon: &str, name: &str| {
+            crate::theme::icon_toggle(ui, on, icon, &format!("{name} on or off"));
+            ui.label(egui::RichText::new(name).color(if *on { FX_TINT } else { crate::theme::TEXT_MUTED }));
+        };
+        egui::Window::new("Layer effects")
+            .id(egui::Id::new(("paint_fx_win", uid)))
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut open)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    head(ui, &mut fx.outline.on, "edge", "Outline");
+                    colour(ui, &mut fx.outline.colour);
+                    ui.add(crate::theme::slider(&mut fx.outline.size, 1..=FX_MAX_SIZE).text("Size").suffix(" px"));
+                });
+                ui.horizontal(|ui| {
+                    head(ui, &mut fx.shadow.on, "light", "Drop shadow");
+                    colour(ui, &mut fx.shadow.colour);
+                    ui.add(egui::DragValue::new(&mut fx.shadow.dx).range(-FX_MAX_OFFSET..=FX_MAX_OFFSET).prefix("X ").suffix(" px"));
+                    ui.add(egui::DragValue::new(&mut fx.shadow.dy).range(-FX_MAX_OFFSET..=FX_MAX_OFFSET).prefix("Y ").suffix(" px"));
+                    ui.add(crate::theme::slider(&mut fx.shadow.blur, 0..=FX_MAX_SIZE).text("Blur").suffix(" px"));
+                });
+                ui.horizontal(|ui| {
+                    head(ui, &mut fx.glow.on, "sparkle", "Glow");
+                    colour(ui, &mut fx.glow.colour);
+                    ui.add(crate::theme::slider(&mut fx.glow.size, 1..=FX_MAX_SIZE).text("Size").suffix(" px"));
+                });
+                ui.separator();
+                let can = fx.any();
+                if crate::theme::enabled_group(ui, can, "No effect is on", |ui| crate::theme::btn(ui, "Apply effects")).inner.clicked() {
+                    apply = true;
+                }
+            });
+        let changed = fx != before;
+        if changed {
+            d.stack.list[active].effects = fx;
+        }
+        if apply {
+            d.stack.apply_effects(&mut d.buf);
+        }
+        if !open || apply {
+            ctx.data_mut(|m| m.remove::<u32>(id));
+        }
+        changed || apply
     }
 
     /// A mask for the current layer from the selection (Photoshop's Add mask with a selection), which then goes;

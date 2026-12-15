@@ -150,6 +150,8 @@ impl Doc {
             && let Some(area) = self.buf.dirty.take()
         {
             self.buf.resized = false;
+            // The current layer's outline, shadow and glow change past where it was painted.
+            let area = self.stack.fx_area(area);
             self.stack.compose_into(&self.buf, &mut view.px, area);
             view.mark(area);
         }
