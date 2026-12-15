@@ -52,6 +52,7 @@ mod ops;
 mod pen_curve;
 mod pressure_panel;
 mod preview;
+mod quickshape;
 mod references;
 mod sel_bar;
 mod soft;
@@ -75,6 +76,10 @@ const PUBLISH_DELAY: Duration = Duration::from_millis(120);
 const MAX_BRUSH: i32 = 128;
 const MAX_SOFT_BRUSH: f32 = 500.0;
 const SPRING: Duration = Duration::from_millis(250);
+/// How long a freehand stroke must rest before it snaps to the shape it was meant to be (QA-0203).
+const HOLD_SNAP: Duration = Duration::from_millis(600);
+/// How far, on screen, the pen may drift and still count as resting.
+const HOLD_SLOP: f32 = 4.0;
 /// How close, in canvas pixels, a Polygon lasso click must be to its first corner to close the shape.
 const POLY_CLOSE_PX: f32 = 8.0;
 /// How fast a Ctrl+Space drag zooms: the zoom doubles about every 100 points dragged to the right.
@@ -166,6 +171,10 @@ struct Draw {
     o: [u8; 4],
     new_sel: bool,
     mv: Option<Mv>,
+    path: Vec<(f32, f32)>,
+    rest_at: (f32, f32),
+    rest_since: std::time::Instant,
+    snapped: bool,
 }
 /// Puts a picked-up piece at (nx, ny) over the picture as it was when the drag began, clearing where it came from
 /// unless it is a copy. Returns the piece's lasso shape at its new place, if it has one.
@@ -1070,7 +1079,7 @@ impl Paint {
             self.push_recent(if button == 2 { self.c2 } else { self.c1 });
         }
         let at = self.fine.unwrap_or((x as f32 + 0.5, y as f32 + 0.5));
-        let mut d = Draw { soft: vec![], from: at, raw: at, tool, x0: x, y0: y, lx: x, ly: y, a, o, new_sel: false, mv: None };
+        let mut d = Draw { soft: vec![], from: at, raw: at, tool, x0: x, y0: y, lx: x, ly: y, a, o, new_sel: false, mv: None, path: vec![at], rest_at: at, rest_since: std::time::Instant::now(), snapped: false };
         let (sel, mut rng) = (self.sel, self.rng);
         let eo = self.eff_opts();
         // A locked layer's selection does not carry its pixels away: a press inside it starts a new selection.
@@ -1129,32 +1138,8 @@ impl Paint {
                     self.sel = self.shape.as_ref().map(|s| s.area);
                 }
                 t if self.is_soft(t) => {
-                    let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
-                    let keep = doc.stack.list[doc.stack.active].keep_alpha;
-                    let group = soft::Group::new();
-                    let lean = self.canvas_lean();
-                    // A wet brush can look at every layer; one that is not cleaned starts with the last stroke's paint (QA-0165).
-                    let flat = soft::Stroke::wants_flat(&eo.brush)
-                        .then(|| Arc::new(crate::gfx::brush::wet::Flat { w: doc.buf.w, h: doc.buf.h, px: doc.stack.flat(&doc.buf) }));
-                    let resume = self.wet_carry.clone().filter(|(uuid, _)| *uuid == eo.brush.uuid && soft::Stroke::keeps_paint(&eo.brush));
-                    for (flip, shift) in copies(&eo, w, h) {
-                        let start = if self.shift_held { self.line_from.unwrap_or(at) } else { at };
-                        let from = mirrored(start, flip, shift, w, h);
-                        let (main, other) = ([a[0], a[1], a[2]], [o[0], o[1], o[2]]);
-                        let mut stroke = soft::Stroke::new(&eo.brush, from, main, other, t == Tool::Eraser || a[3] == 0, keep, &group);
-                        stroke.lean(leaned(lean, flip));
-                        if let Some(f) = &flat {
-                            stroke.sample_from(f.clone());
-                        }
-                        if let Some((_, c)) = &resume {
-                            stroke.resume(*c);
-                        }
-                        stroke.dab(&mut doc.buf, from, self.start_force(), sel);
-                        if start != at {
-                            stroke.move_to(&mut doc.buf, mirrored(at, flip, shift, w, h), self.force(), sel, false);
-                        }
-                        d.soft.push((flip, shift, stroke));
-                    }
+                    let start = if self.shift_held { self.line_from.unwrap_or(at) } else { at };
+                    d.soft = self.soft_strokes(doc, &eo, t, start, at, a, o);
                 }
                 t if is_brush(t) => brush_at(&mut doc.buf, &mut c, t, x, y, a, o),
                 _ => {}
@@ -1165,6 +1150,91 @@ impl Paint {
         if matches!(tool, Tool::Fill | Tool::Text | Tool::Wand) {
             self.end_draw(doc);
         }
+    }
+    /// The smooth-brush strokes (one per mirrored or wrapped copy) of a press at `start`, carried on to `to` when that differs.
+    fn soft_strokes(
+        &self,
+        doc: &mut Doc,
+        eo: &Opts,
+        t: Tool,
+        start: (f32, f32),
+        to: (f32, f32),
+        a: [u8; 4],
+        o: [u8; 4],
+    ) -> Vec<((f32, f32), (f32, f32), soft::Stroke)> {
+        let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
+        let keep = doc.stack.list[doc.stack.active].keep_alpha;
+        let group = soft::Group::new();
+        let lean = self.canvas_lean();
+        let sel = self.sel;
+        // A wet brush can look at every layer; one that is not cleaned starts with the last stroke's paint (QA-0165).
+        let flat = soft::Stroke::wants_flat(&eo.brush)
+            .then(|| Arc::new(crate::gfx::brush::wet::Flat { w: doc.buf.w, h: doc.buf.h, px: doc.stack.flat(&doc.buf) }));
+        let resume = self.wet_carry.clone().filter(|(uuid, _)| *uuid == eo.brush.uuid && soft::Stroke::keeps_paint(&eo.brush));
+        let mut out = vec![];
+        for (flip, shift) in copies(eo, w, h) {
+            let from = mirrored(start, flip, shift, w, h);
+            let (main, other) = ([a[0], a[1], a[2]], [o[0], o[1], o[2]]);
+            let mut stroke = soft::Stroke::new(&eo.brush, from, main, other, t == Tool::Eraser || a[3] == 0, keep, &group);
+            stroke.lean(leaned(lean, flip));
+            if let Some(f) = &flat {
+                stroke.sample_from(f.clone());
+            }
+            if let Some((_, c)) = &resume {
+                stroke.resume(*c);
+            }
+            stroke.dab(&mut doc.buf, from, self.start_force(), sel);
+            if start != to {
+                stroke.move_to(&mut doc.buf, mirrored(to, flip, shift, w, h), self.force(), sel, false);
+            }
+            out.push((flip, shift, stroke));
+        }
+        out
+    }
+    /// A freehand stroke that has rested for `HOLD_SNAP` becomes the shape its path was heading for (QA-0203): the
+    /// stroke is drawn again as that line, rectangle or ellipse, and the rest of the drag leaves it alone.
+    fn hold_snap(&mut self, doc: &mut Doc) {
+        let eo = self.eff_opts();
+        let (sel, force) = (self.sel, self.force());
+        let Some(Drag::Draw(d)) = &mut self.drag else { return };
+        if d.snapped || d.mv.is_some() || d.rest_since.elapsed() < HOLD_SNAP || !eo.hold_snap || d.path.len() < 3 {
+            return;
+        }
+        let soft_tool = !d.soft.is_empty();
+        if !soft_tool && !is_brush(d.tool) {
+            return;
+        }
+        let Some(found) = quickshape::recognise(&d.path) else {
+            d.rest_since = std::time::Instant::now();
+            return;
+        };
+        d.snapped = true;
+        let (tool, a, o) = (d.tool, d.a, d.o);
+        doc.buf.revert();
+        if soft_tool {
+            let line = quickshape::outline(&found);
+            let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
+            let strokes = self.soft_strokes(doc, &eo, tool, line[0], line[0], a, o);
+            let Some(Drag::Draw(d)) = &mut self.drag else { return };
+            d.soft = strokes;
+            d.raw = line[line.len() - 1];
+            for p in &line[1..] {
+                for (flip, shifted, stroke) in &mut d.soft {
+                    stroke.move_to(&mut doc.buf, mirrored(*p, *flip, *shifted, w, h), force, sel, true);
+                }
+            }
+        } else {
+            let (kind, p0, p1) = quickshape::corners(&found);
+            let mut shape_opts = eo.clone();
+            shape_opts.fill_shape = false;
+            let col = if tool == Tool::Eraser { [0; 4] } else { a };
+            let mut rng = self.rng;
+            let mut c = Ctx { o: &shape_opts, sel, rng: &mut rng };
+            shape(&mut doc.buf, &mut c, kind, p0.0, p0.1, p1.0, p1.1, col, false);
+            self.rng = rng;
+        }
+        doc.buf.keep_inside_guard();
+        self.status = "Snapped to a shape".into();
     }
     fn move_draw(&mut self, doc: &mut Doc, x: i32, y: i32, shift: bool) {
         let (sel, mut rng) = (self.sel, self.rng);
@@ -1177,7 +1247,18 @@ impl Paint {
             self.rng = rng;
             return;
         };
+        if d.snapped {
+            self.rng = rng;
+            return;
+        }
         d.raw = fine;
+        if d.path.last().is_none_or(|p| (p.0 - fine.0).hypot(p.1 - fine.1) >= 0.5) {
+            d.path.push(fine);
+        }
+        if (d.rest_at.0 - fine.0).hypot(d.rest_at.1 - fine.1) * self.zoom > HOLD_SLOP {
+            d.rest_at = fine;
+            d.rest_since = std::time::Instant::now();
+        }
         if d.tool == Tool::Lasso && d.mv.is_none() {
             if !self.opts.lasso_poly && self.outline.last().is_none_or(|p| (p.0 - fine.0).hypot(p.1 - fine.1) >= 0.7) {
                 self.outline.push(fine);
