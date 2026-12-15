@@ -42,7 +42,7 @@ pub fn zone_at(area: Rect, p: Pos2) -> Option<Edge> {
     zones(area).into_iter().find(|(_, r)| r.contains(p)).map(|(e, _)| e)
 }
 
-/// The size of a floating panel.
+/// The size of a floating panel: by the edge the panel calls home, so it keeps one size wherever it is dragged.
 pub fn float_size(dock: size::DockSize, edge: Edge) -> egui::Vec2 {
     match edge {
         Edge::Bottom => vec2(dock.default.max(480.0), dock.default + 80.0),
@@ -111,6 +111,7 @@ pub fn host<R>(
                 .fixed_pos(clamp_float(pos2(pos[0], pos[1]), area))
                 .show(&ctx, |ui| {
                     theme::flush_dock()
+                        .shadow(egui::Shadow { offset: [0, 4], blur: 16, spread: 0, color: egui::Color32::from_black_alpha(90) })
                         .show(ui, |ui| {
                             ui.set_min_size(boxed);
                             ui.set_max_size(boxed);
@@ -132,11 +133,11 @@ pub fn host<R>(
                 let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique(("dock_drop", id))));
                 match lit {
                     Some(r) => {
-                        painter.rect_filled(r, 6.0, theme::a(theme::ACCENT, 64));
+                        painter.rect_filled(r, 6.0, theme::a(theme::TEXT_SECONDARY, 48));
                     }
                     None => {
-                        let r = Rect::from_min_size(p - vec2(60.0, 14.0), float_size(dock, home));
-                        painter.rect_stroke(r, 6.0, egui::Stroke::new(2.0, theme::ACCENT), egui::StrokeKind::Inside);
+                        let r = Rect::from_min_size(clamp_float(p - vec2(60.0, 14.0), area), float_size(dock, home));
+                        painter.rect_stroke(r, 6.0, egui::Stroke::new(2.0, theme::TEXT_SECONDARY), egui::StrokeKind::Inside);
                     }
                 }
             }

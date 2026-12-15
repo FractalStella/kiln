@@ -219,6 +219,7 @@ impl Paint {
                 .auto_shrink([false, false])
                 .show(ui, |ui| if active == PEN_TAB { self.pen_curve_page(ui) } else { self.tool_panel(ui, doc) });
         };
+        // The column's own centre panel (movable false) cannot float: it is the stack's last dock.
         if movable {
             let dock = crate::theme::size::DockSize { default: DOCK_W, min: DOCK_MIN_W, max: DOCK_MAX_W };
             crate::ui::dock::movable::movable(ui, spec.id, crate::ui::dock::Edge::Right, dock, &spec, parts, page);

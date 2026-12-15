@@ -222,7 +222,7 @@ pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl
                 picked = Some(i);
             }
             let resp = theme::steady_tip(resp.on_hover_cursor(egui::CursorIcon::Grab), |ui| {
-                ui.label(format!("{}: drag the tab to move this panel", tab.name));
+                ui.label(format!("Drag to move {}", tab.name));
             });
             if resp.dragged() || resp.drag_stopped() {
                 drag = Some(resp);
@@ -256,7 +256,7 @@ pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl
         }
         let resp = resp.on_hover_cursor(egui::CursorIcon::Grab);
         let resp = theme::steady_tip(resp, |ui| {
-            ui.label(format!("{}: drag the tab to move this panel", tab.name));
+            ui.label(format!("Drag to move {}", tab.name));
         });
         if resp.dragged() || resp.drag_stopped() || (on && drag.is_none()) {
             drag = Some(resp);

@@ -514,152 +514,160 @@ impl Tab for Notes {
                 );
             },
         );
-                        
-        crate::ui::dock::movable::movable(ui, "notes_left", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_MEDIUM, &spec("notes_left", NOTES_TAB), Default::default(), |ui| {
-                    theme::fixed_panel(ui, |ui| {
-                        ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Search every note").desired_width(f32::INFINITY));
-                        let mut all: BTreeMap<String, usize> = BTreeMap::new();
-                        for n in &self.doc.notes {
-                            for t in tags(&n.text) {
-                                *all.entry(t).or_default() += 1;
-                            }
+
+        crate::ui::dock::movable::movable(
+            ui,
+            "notes_left",
+            crate::ui::dock::Edge::Left,
+            crate::theme::size::DOCK_MEDIUM,
+            &spec("notes_left", NOTES_TAB),
+            Default::default(),
+            |ui| {
+                theme::fixed_panel(ui, |ui| {
+                    ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Search every note").desired_width(f32::INFINITY));
+                    let mut all: BTreeMap<String, usize> = BTreeMap::new();
+                    for n in &self.doc.notes {
+                        for t in tags(&n.text) {
+                            *all.entry(t).or_default() += 1;
                         }
-                        if !all.is_empty() {
-                            ui.horizontal_wrapped(|ui| {
-                                for (t, n) in &all {
-                                    let on = self.tag.as_ref() == Some(t);
-                                    if ui.selectable_label(on, egui::RichText::new(format!("#{t} {n}")).small()).clicked() {
-                                        self.tag = if on { None } else { Some(t.clone()) };
+                    }
+                    if !all.is_empty() {
+                        ui.horizontal_wrapped(|ui| {
+                            for (t, n) in &all {
+                                let on = self.tag.as_ref() == Some(t);
+                                if ui.selectable_label(on, egui::RichText::new(format!("#{t} {n}")).small()).clicked() {
+                                    self.tag = if on { None } else { Some(t.clone()) };
+                                }
+                            }
+                        });
+                    }
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        if crate::theme::btn(ui, "+ Folder").on_hover_text("A folder to group notes. Drag notes onto it").clicked() {
+                            self.new_folder = Some(String::new());
+                        }
+                    });
+                    if let Some(mut name) = self.new_folder.take() {
+                        let e = ui.add(
+                            egui::TextEdit::singleline(&mut name)
+                                .id(egui::Id::unique("notes_new_folder"))
+                                .hint_text("Folder name, then Enter")
+                                .desired_width(f32::INFINITY),
+                        );
+                        let enter = e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                        if enter {
+                            let name = name.trim().to_string();
+                            if !name.is_empty() && !self.all_folders().iter().any(|f| f.eq_ignore_ascii_case(&name)) {
+                                self.doc.folders.push(name);
+                            }
+                        } else if !e.lost_focus() {
+                            if !e.has_focus() {
+                                e.request_focus();
+                            }
+                            self.new_folder = Some(name);
+                        }
+                    }
+                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                        let shown = self.shown();
+                        let f = self.search.trim().to_lowercase();
+                        let filtering = !f.is_empty() || self.tag.is_some();
+                        if self.doc.notes.is_empty() && self.doc.folders.is_empty() {
+                            crate::forge_ui::empty(ui, "plus", "No notes yet", "");
+                        }
+                        let mut moved: Option<(usize, String)> = None;
+                        let mut gone: Option<String> = None;
+                        let pinned: Vec<usize> = shown.iter().copied().filter(|i| self.doc.notes[*i].pinned).collect();
+                        if !pinned.is_empty() {
+                            ui.label(egui::RichText::new("Pinned").small().color(theme::TEXT_MUTED));
+                            for i in &pinned {
+                                self.row(ui, *i, &f);
+                            }
+                            ui.add_space(5.0);
+                        }
+                        for folder in self.all_folders() {
+                            let inside: Vec<usize> = shown
+                                .iter()
+                                .copied()
+                                .filter(|i| !self.doc.notes[*i].pinned && self.doc.notes[*i].folder.trim() == folder)
+                                .collect();
+                            if inside.is_empty() && filtering {
+                                continue;
+                            }
+                            let head = egui::CollapsingHeader::new(
+                                egui::RichText::new(format!("{folder}  {}", inside.len())).color(theme::TEXT_SECONDARY),
+                            )
+                            .id_salt(("notes_folder", &folder))
+                            .default_open(true)
+                            .show(ui, |ui| {
+                                for i in &inside {
+                                    self.row(ui, *i, &f);
+                                }
+                                if inside.is_empty() {
+                                    ui.label(egui::RichText::new("Drag notes here").small().color(theme::TEXT_MUTED));
+                                }
+                            });
+                            let r = head.header_response;
+                            if r.dnd_hover_payload::<NoteDrag>().is_some() {
+                                ui.painter().rect_stroke(r.rect, 4.0, egui::Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Outside);
+                            }
+                            if let Some(d) = r.dnd_release_payload::<NoteDrag>() {
+                                moved = Some((d.0, folder.clone()));
+                            }
+                            r.context_menu(|ui| {
+                                if crate::theme::btn(ui, "New note in this folder").clicked() {
+                                    self.todo.push("new");
+                                    if let Some(i) = inside.first() {
+                                        self.cur = *i;
                                     }
+                                    ui.close();
+                                }
+                                if crate::theme::btn_any(ui, egui::RichText::new("Remove folder (notes are kept)").color(theme::DANGER))
+                                    .clicked()
+                                {
+                                    gone = Some(folder.clone());
+                                    ui.close();
                                 }
                             });
                         }
-                        ui.separator();
-                        ui.horizontal(|ui| {
-                            if crate::theme::btn(ui, "+ Folder").on_hover_text("A folder to group notes. Drag notes onto it").clicked() {
-                                self.new_folder = Some(String::new());
-                            }
-                        });
-                        if let Some(mut name) = self.new_folder.take() {
-                            let e = ui.add(
-                                egui::TextEdit::singleline(&mut name)
-                                    .id(egui::Id::unique("notes_new_folder"))
-                                    .hint_text("Folder name, then Enter")
-                                    .desired_width(f32::INFINITY),
+                        let loose: Vec<usize> = shown
+                            .iter()
+                            .copied()
+                            .filter(|i| !self.doc.notes[*i].pinned && self.doc.notes[*i].folder.trim().is_empty())
+                            .collect();
+                        let r = ui.add(
+                            egui::Label::new(egui::RichText::new("Notes").small().color(theme::TEXT_MUTED)).sense(egui::Sense::hover()),
+                        );
+                        if r.dnd_hover_payload::<NoteDrag>().is_some() {
+                            ui.painter().rect_stroke(
+                                r.rect.expand(3.0),
+                                4.0,
+                                egui::Stroke::new(1.5, theme::ACCENT),
+                                egui::StrokeKind::Outside,
                             );
-                            let enter = e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                            if enter {
-                                let name = name.trim().to_string();
-                                if !name.is_empty() && !self.all_folders().iter().any(|f| f.eq_ignore_ascii_case(&name)) {
-                                    self.doc.folders.push(name);
+                        }
+                        if let Some(d) = r.dnd_release_payload::<NoteDrag>() {
+                            moved = Some((d.0, String::new()));
+                        }
+                        for i in &loose {
+                            self.row(ui, *i, &f);
+                        }
+                        if let Some((i, to)) = moved
+                            && let Some(n) = self.doc.notes.get_mut(i)
+                        {
+                            n.folder = to;
+                        }
+                        if let Some(g) = gone {
+                            self.doc.folders.retain(|x| *x != g);
+                            for n in &mut self.doc.notes {
+                                if n.folder.trim() == g {
+                                    n.folder.clear();
                                 }
-                            } else if !e.lost_focus() {
-                                if !e.has_focus() {
-                                    e.request_focus();
-                                }
-                                self.new_folder = Some(name);
                             }
                         }
-                        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                            let shown = self.shown();
-                            let f = self.search.trim().to_lowercase();
-                            let filtering = !f.is_empty() || self.tag.is_some();
-                            if self.doc.notes.is_empty() && self.doc.folders.is_empty() {
-                                crate::forge_ui::empty(ui, "plus", "No notes yet", "");
-                            }
-                            let mut moved: Option<(usize, String)> = None;
-                            let mut gone: Option<String> = None;
-                            let pinned: Vec<usize> = shown.iter().copied().filter(|i| self.doc.notes[*i].pinned).collect();
-                            if !pinned.is_empty() {
-                                ui.label(egui::RichText::new("Pinned").small().color(theme::TEXT_MUTED));
-                                for i in &pinned {
-                                    self.row(ui, *i, &f);
-                                }
-                                ui.add_space(5.0);
-                            }
-                            for folder in self.all_folders() {
-                                let inside: Vec<usize> = shown
-                                    .iter()
-                                    .copied()
-                                    .filter(|i| !self.doc.notes[*i].pinned && self.doc.notes[*i].folder.trim() == folder)
-                                    .collect();
-                                if inside.is_empty() && filtering {
-                                    continue;
-                                }
-                                let head = egui::CollapsingHeader::new(
-                                    egui::RichText::new(format!("{folder}  {}", inside.len())).color(theme::TEXT_SECONDARY),
-                                )
-                                .id_salt(("notes_folder", &folder))
-                                .default_open(true)
-                                .show(ui, |ui| {
-                                    for i in &inside {
-                                        self.row(ui, *i, &f);
-                                    }
-                                    if inside.is_empty() {
-                                        ui.label(egui::RichText::new("Drag notes here").small().color(theme::TEXT_MUTED));
-                                    }
-                                });
-                                let r = head.header_response;
-                                if r.dnd_hover_payload::<NoteDrag>().is_some() {
-                                    ui.painter().rect_stroke(r.rect, 4.0, egui::Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Outside);
-                                }
-                                if let Some(d) = r.dnd_release_payload::<NoteDrag>() {
-                                    moved = Some((d.0, folder.clone()));
-                                }
-                                r.context_menu(|ui| {
-                                    if crate::theme::btn(ui, "New note in this folder").clicked() {
-                                        self.todo.push("new");
-                                        if let Some(i) = inside.first() {
-                                            self.cur = *i;
-                                        }
-                                        ui.close();
-                                    }
-                                    if crate::theme::btn_any(ui, egui::RichText::new("Remove folder (notes are kept)").color(theme::DANGER))
-                                        .clicked()
-                                    {
-                                        gone = Some(folder.clone());
-                                        ui.close();
-                                    }
-                                });
-                            }
-                            let loose: Vec<usize> = shown
-                                .iter()
-                                .copied()
-                                .filter(|i| !self.doc.notes[*i].pinned && self.doc.notes[*i].folder.trim().is_empty())
-                                .collect();
-                            let r = ui.add(
-                                egui::Label::new(egui::RichText::new("Notes").small().color(theme::TEXT_MUTED)).sense(egui::Sense::hover()),
-                            );
-                            if r.dnd_hover_payload::<NoteDrag>().is_some() {
-                                ui.painter().rect_stroke(
-                                    r.rect.expand(3.0),
-                                    4.0,
-                                    egui::Stroke::new(1.5, theme::ACCENT),
-                                    egui::StrokeKind::Outside,
-                                );
-                            }
-                            if let Some(d) = r.dnd_release_payload::<NoteDrag>() {
-                                moved = Some((d.0, String::new()));
-                            }
-                            for i in &loose {
-                                self.row(ui, *i, &f);
-                            }
-                            if let Some((i, to)) = moved
-                                && let Some(n) = self.doc.notes.get_mut(i)
-                            {
-                                n.folder = to;
-                            }
-                            if let Some(g) = gone {
-                                self.doc.folders.retain(|x| *x != g);
-                                for n in &mut self.doc.notes {
-                                    if n.folder.trim() == g {
-                                        n.folder.clear();
-                                    }
-                                }
-                            }
-                        });
-                    })
-                });
+                    });
+                })
+            },
+        );
         if self.doc.notes.is_empty() {
             egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| {
                 let r = ui.max_rect();
@@ -673,62 +681,67 @@ impl Tab for Notes {
             let my_tags = tags(&self.doc.notes[self.cur].text);
             let widest = (ui.available_width() - 360.0).clamp(170.0, 360.0);
             if details {
-                                        
-        crate::ui::dock::movable::movable(ui, "notes_right", crate::ui::dock::Edge::Right, crate::theme::size::DockSize { max: widest, ..crate::theme::size::DOCK_NARROW }, &spec("notes_right", DETAILS_TAB), Default::default(), |ui| {
-                            theme::fixed_panel(ui, |ui| {
-                                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                                    let head = |ui: &mut egui::Ui, t: &str| {
-                                        ui.add_space(crate::theme::size::GAP_M);
-                                        ui.label(
-                                            egui::RichText::new(t)
-                                                .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
-                                                .color(theme::TEXT),
-                                        );
-                                    };
-                                    let n = &mut self.doc.notes[self.cur];
-                                    theme::section(ui, "Properties");
-                                    ui.label(egui::RichText::new("Folder").color(theme::TEXT_SECONDARY));
-                                    ui.add(egui::TextEdit::singleline(&mut n.folder).hint_text("None").desired_width(f32::INFINITY));
-                                    crate::forge_ui::toggle(ui, &mut n.pinned, "Pinned to the top", "");
-                                    head(ui, "Links from this note");
-                                    if out.is_empty() {
-                                        ui.label(
-                                            egui::RichText::new("Write [[Another note]] to link to it.").small().color(theme::TEXT_MUTED),
-                                        );
+                crate::ui::dock::movable::movable(
+                    ui,
+                    "notes_right",
+                    crate::ui::dock::Edge::Right,
+                    crate::theme::size::DockSize { max: widest, ..crate::theme::size::DOCK_NARROW },
+                    &spec("notes_right", DETAILS_TAB),
+                    Default::default(),
+                    |ui| {
+                        theme::fixed_panel(ui, |ui| {
+                            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                                let head = |ui: &mut egui::Ui, t: &str| {
+                                    ui.add_space(crate::theme::size::GAP_M);
+                                    ui.label(
+                                        egui::RichText::new(t)
+                                            .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
+                                            .color(theme::TEXT),
+                                    );
+                                };
+                                let n = &mut self.doc.notes[self.cur];
+                                theme::section(ui, "Properties");
+                                ui.label(egui::RichText::new("Folder").color(theme::TEXT_SECONDARY));
+                                ui.add(egui::TextEdit::singleline(&mut n.folder).hint_text("None").desired_width(f32::INFINITY));
+                                crate::forge_ui::toggle(ui, &mut n.pinned, "Pinned to the top", "");
+                                head(ui, "Links from this note");
+                                if out.is_empty() {
+                                    ui.label(egui::RichText::new("Write [[Another note]] to link to it.").small().color(theme::TEXT_MUTED));
+                                }
+                                for l in &out {
+                                    let exists = self.find(l).is_some();
+                                    if ui
+                                        .link(egui::RichText::new(l).color(if exists { theme::ACCENT } else { theme::TEXT_SECONDARY }))
+                                        .on_hover_text(if exists { "Open" } else { "Not written yet: click to create it" })
+                                        .clicked()
+                                    {
+                                        go = Some(l.clone());
                                     }
-                                    for l in &out {
-                                        let exists = self.find(l).is_some();
-                                        if ui
-                                            .link(egui::RichText::new(l).color(if exists { theme::ACCENT } else { theme::TEXT_SECONDARY }))
-                                            .on_hover_text(if exists { "Open" } else { "Not written yet: click to create it" })
-                                            .clicked()
-                                        {
-                                            go = Some(l.clone());
-                                        }
+                                }
+                                head(ui, "Mentioned in");
+                                if back.is_empty() {
+                                    ui.label(egui::RichText::new("No other note links here yet.").small().color(theme::TEXT_MUTED));
+                                }
+                                for i in &back {
+                                    let t = self.doc.notes[*i].title.clone();
+                                    if ui.link(&t).clicked() {
+                                        go = Some(t);
                                     }
-                                    head(ui, "Mentioned in");
-                                    if back.is_empty() {
-                                        ui.label(egui::RichText::new("No other note links here yet.").small().color(theme::TEXT_MUTED));
-                                    }
-                                    for i in &back {
-                                        let t = self.doc.notes[*i].title.clone();
-                                        if ui.link(&t).clicked() {
-                                            go = Some(t);
-                                        }
-                                    }
-                                    if !my_tags.is_empty() {
-                                        head(ui, "Tags");
-                                        ui.horizontal_wrapped(|ui| {
-                                            for t in &my_tags {
-                                                if ui.link(format!("#{t}")).clicked() {
-                                                    self.tag = Some(t.clone());
-                                                }
+                                }
+                                if !my_tags.is_empty() {
+                                    head(ui, "Tags");
+                                    ui.horizontal_wrapped(|ui| {
+                                        for t in &my_tags {
+                                            if ui.link(format!("#{t}")).clicked() {
+                                                self.tag = Some(t.clone());
                                             }
-                                        });
-                                    }
-                                });
-                            })
-                        });
+                                        }
+                                    });
+                                }
+                            });
+                        })
+                    },
+                );
             }
             egui::CentralPanel::default()
                 .frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin::symmetric(16, 10)))
