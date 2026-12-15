@@ -144,8 +144,10 @@ impl Shell {
                 self.project_path = None;
                 self.cur = self.tabs_of(m).first().copied().unwrap_or(0);
                 self.mark_clean_soon();
-                if let Some(p) = self.file_to_resume(m).filter(|_| self.data_dir.is_some()) {
-                    self.open_project(&p, false);
+                if let Some(p) = self.file_to_resume(m).filter(|_| self.data_dir.is_some())
+                    && !self.open_project(&p, false)
+                {
+                    self.forget_last_file(m.id);
                 }
             }
         }

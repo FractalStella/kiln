@@ -455,6 +455,8 @@ pub struct Paint {
     brush_shelf: crate::gfx::brush::library::Shelf,
     /// The brush library window, while open.
     brush_lib: Option<brush_library::View>,
+    /// The Brushes dock's category chip (mockup Main: Sketch, Ink, Paint...); None shows every group.
+    brush_chip: Option<String>,
     brush_previews: HashMap<String, egui::TextureHandle>,
     brush_name: String,
     brush_error: Option<String>,
@@ -660,6 +662,7 @@ const DOCK_W: f32 = 260.0;
 const DOCK_TABS: [&[crate::ui::dock::PanelTab<'static>]; 5] = [
     &[
         crate::ui::dock::PanelTab { glyph: "paint", name: "Colour", colour: crate::theme::GROUP_2 },
+        crate::ui::dock::PanelTab { glyph: "grid", name: "Swatches", colour: crate::theme::GROUP_2 },
         crate::ui::dock::PanelTab { glyph: "rows", name: "Sliders", colour: crate::theme::GROUP_2 },
     ],
     &[
@@ -824,6 +827,7 @@ impl Paint {
             brushes_mine: brush_panel::load_mine(),
             brush_shelf: crate::gfx::brush::library::Shelf::load(),
             brush_lib: None,
+            brush_chip: None,
             brush_previews: HashMap::new(),
             brush_name: String::new(),
             brush_error: None,
@@ -2034,6 +2038,9 @@ impl Tab for Paint {
         let docked = |s: crate::ui::dock::adaptive::Side| matches!(s, crate::ui::dock::adaptive::Side::Dock { tabbed: false, .. });
         let mut lay = docks::read_lay(&ctx);
         let open = [self.colour_open, self.brushes_open, self.layers_open, self.preview_open];
+        let mut floats = docks::read_floats(&ctx);
+        let in_column: [bool; docks::COLUMN] = std::array::from_fn(|k| open[k] && floats[k].is_none());
+        let mut floated = None;
         let mut moved = None;
         let mut hidden = None;
         let rects_id = egui::Id::unique("paint_dock_rects");
@@ -2046,7 +2053,7 @@ impl Tab for Paint {
             if !docked(if left { plan.left } else { plan.right }) {
                 continue;
             }
-            let shown: Vec<usize> = lay.0.iter().copied().filter(|k| open[*k] && lay.1[*k] == left).collect();
+            let shown: Vec<usize> = lay.0.iter().copied().filter(|k| in_column[*k] && lay.1[*k] == left).collect();
             // Tool properties sits under the left column's docks (mockup Main: Brush settings under Brushes).
             let props_here = left && self.props_open && !shown.is_empty();
             props_left |= props_here;
@@ -2109,7 +2116,7 @@ impl Tab for Paint {
                         if tab.dragged() {
                             ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
                             if let Some(p) = ctx.pointer_latest_pos() {
-                                let (to_left, target) = dock_drop(p, centre, &prev, &lay, &open, k);
+                                let (to_left, target) = dock_drop(p, centre, &prev, &lay, &in_column, k);
                                 let area = match target {
                                     Some((j, after)) => prev[j].map(|r| {
                                         if after {
@@ -2135,8 +2142,14 @@ impl Tab for Paint {
                         if tab.drag_stopped()
                             && let Some(p) = ctx.pointer_latest_pos()
                         {
-                            let (to_left, target) = dock_drop(p, centre, &prev, &lay, &open, k);
-                            dropped = Some((k, to_left, target));
+                            let (to_left, target) = dock_drop(p, centre, &prev, &lay, &in_column, k);
+                            let zone = crate::ui::dock::movable::zone_at(ctx.content_rect(), p);
+                            if target.is_none() && !matches!(zone, Some(crate::ui::dock::Edge::Left | crate::ui::dock::Edge::Right)) {
+                                let q = crate::ui::dock::movable::clamp_float(p - egui::vec2(60.0, 14.0), ctx.content_rect());
+                                floated = Some((k, [q.x, q.y]));
+                            } else {
+                                dropped = Some((k, to_left, target));
+                            }
                         }
                     };
                     if n + 1 == shown.len() && !props_here {
@@ -2158,12 +2171,40 @@ impl Tab for Paint {
                 }
                 if props_here {
                     egui::CentralPanel::default().frame(crate::theme::flush_dock()).show(ui, |ui| {
-                        if self.props_dock(ui, Some(d)) {
+                        if self.props_dock(ui, Some(d), false) {
                             self.props_open = false;
                         }
                     });
                 }
             });
+        }
+        if let Some((k, at)) = floated {
+            floats[k] = Some(at);
+            ctx.data_mut(|m| m.insert_persisted(docks::float_id(), floats));
+        }
+        let mut redock = None;
+        let wide = docked(plan.left) || docked(plan.right);
+        if let Some(d) = doc.as_mut().filter(|_| wide) {
+            for k in 0..docks::COLUMN {
+                let (true, Some(pos)) = (open[k], floats[k]) else { continue };
+                let out = self.float_dock(&ctx, cx, k, pos, d);
+                if let Some(at) = out.moved {
+                    floats[k] = Some(at);
+                    ctx.data_mut(|m| m.insert_persisted(docks::float_id(), floats));
+                }
+                if let Some(left) = out.dock_to {
+                    redock = Some((k, left));
+                }
+                if out.hide && hidden.is_none() {
+                    hidden = Some(k);
+                }
+            }
+        }
+        if let Some((k, left)) = redock {
+            floats[k] = None;
+            ctx.data_mut(|m| m.insert_persisted(docks::float_id(), floats));
+            lay.1[k] = left;
+            ctx.data_mut(|m| m.insert_persisted(lay_id, lay));
         }
         match hidden {
             Some(0) => self.colour_open = false,
@@ -2192,15 +2233,9 @@ impl Tab for Paint {
         // Added after the layers dock so it sits between that dock and the canvas.
         self.adaptive_docks(ui, cx, &plan, &mut doc);
         if self.props_open && !props_left && doc.is_some() && docked(plan.right) {
-            egui::Panel::right("paint_tool_props")
-                .default_size(DOCK_W)
-                .size_range(DOCK_MIN_W..=DOCK_MAX_W)
-                .frame(crate::theme::flush_dock())
-                .show(ui, |ui| {
-                    if self.props_dock(ui, doc.as_mut()) {
-                        self.props_open = false;
-                    }
-                });
+            if self.props_dock(ui, doc.as_mut(), true) {
+                self.props_open = false;
+            }
         }
         let empty = egui::CentralPanel::default()
             .frame(egui::Frame::NONE)

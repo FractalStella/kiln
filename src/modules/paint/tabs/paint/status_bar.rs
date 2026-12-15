@@ -4,6 +4,9 @@ use super::*;
 
 /// The gap between facts in the status bar.
 const FACT_GAP: f32 = 20.0;
+/// The palette's swatch sizes in the Colour tab and in the Swatches tab.
+const SWATCH_SMALL: f32 = 18.0;
+const SWATCH_BIG: f32 = 26.0;
 /// How long a status message stays before it fades.
 const STATUS_SHOWN_SECS: f64 = 5.0;
 
@@ -18,6 +21,7 @@ impl Paint {
             };
             if let Some(d) = doc {
                 fact(ui, format!("{} × {} px", d.buf.w, d.buf.h));
+                // Every Paint canvas is 8-bit RGBA in sRGB until Paint gains other formats (docs/modules/Paint.md).
                 fact(ui, "RGBA 8-bit · sRGB".into());
                 match self.mouse.filter(|(x, y)| *x >= 0 && *y >= 0 && *x < d.buf.w && *y < d.buf.h) {
                     Some((x, y)) => {
@@ -127,7 +131,17 @@ impl Paint {
     }
 
     /// The palette under the colour picker (mockup: "Recent" and "Project palette"): swatches, add, presets, more.
-    pub(super) fn palette_row(&mut self, ui: &mut egui::Ui, doc: Option<&Doc>) {
+    /// `full` is the Swatches tab: the palette's controls and bigger swatches; the Colour tab shows the swatches only.
+    pub(super) fn palette_row(&mut self, ui: &mut egui::Ui, doc: Option<&Doc>, full: bool) {
+        if !full {
+            ui.label(egui::RichText::new("Palette").size(crate::theme::text::SMALL).color(crate::theme::TEXT_SECONDARY));
+        } else {
+            self.palette_controls(ui, doc);
+        }
+        self.palette_swatches(ui, full);
+    }
+
+    fn palette_controls(&mut self, ui: &mut egui::Ui, doc: Option<&Doc>) {
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("Palette").size(crate::theme::text::SMALL).color(crate::theme::TEXT_SECONDARY));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -151,12 +165,15 @@ impl Paint {
                 }
             });
         });
+    }
+
+    fn palette_swatches(&mut self, ui: &mut egui::Ui, full: bool) {
         let pal = self.palette.clone();
         if pal.is_empty() {
             ui.label(egui::RichText::new("Empty palette").color(crate::theme::TEXT_MUTED));
         } else {
             ui.horizontal_wrapped(|ui| {
-                let (p, rem) = Self::swatches(ui, &pal, true, true, 18.0);
+                let (p, rem) = Self::swatches(ui, &pal, true, true, if full { SWATCH_BIG } else { SWATCH_SMALL });
                 if let Some((n, c)) = p {
                     self.set_color(n, c);
                 }

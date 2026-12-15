@@ -1,0 +1,146 @@
+# Kiln's release builds, shared by beta.yml and stable.yml: Linux, Windows (cross build with llvm-mingw, as on Bliss)
+# and, when asked, the Windows engine. The Linux engine comes from engine_tests.yml. Artifacts: linux, windows,
+# engine-windows (the caller's deploy job downloads them by name).
+name: kiln builds
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The version Kiln is built with (KILN_VERSION)
+        type: string
+        required: true
+      linux_only:
+        description: No Windows build
+        type: boolean
+        default: false
+      engine_windows:
+        description: Also build the Windows engine
+        type: boolean
+        default: false
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env:
+  CARGO_TERM_COLOR: always
+  KILN_AUDIO: "off"
+  # The Windows cross compiler Bliss uses (docs/dependencies.md), checked by SHA256.
+  LLVM_MINGW_URL: https://github.com/mstorsjo/llvm-mingw/releases/download/20261117/llvm-mingw-20261117-ucrt-ubuntu-22.04-x86_64.tar.xz
+  LLVM_MINGW_SHA256: e7a15a49a2ea95e9f3d8a9d0cfabe5052a4b10fb4777cc54de5a8c27b64bb701
+  KILN_LIBS: libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libx11-dev
+  KILN_BUILD_JOBS: "4"
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: System libraries
+        run: (sudo apt-get update -qq || echo "::warning::apt update had errors") && sudo apt-get install -y -qq $KILN_LIBS
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: dist-linux
+          save-if: ${{ github.ref == 'refs/heads/release' || github.ref == 'refs/heads/main' }}
+      - name: Godot docs (the build script reads them)
+        run: tools/fetch_godot_docs.sh
+      - name: Every crate (build/credits.rs runs cargo metadata offline)
+        run: cargo fetch --locked
+      - name: Build
+        env:
+          KILN_VERSION: ${{ inputs.version }}
+        run: cargo build --profile dist -j "$KILN_BUILD_JOBS"
+      - name: Package
+        run: |
+          mkdir -p out
+          cp target/dist/kiln-rs out/kiln-linux-x86_64
+          (cd tools && python3 -m zipfile -c ../out/kiln-blender-scripts.zip blender/)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux
+          path: out/
+          retention-days: 7
+
+  windows:
+    if: ${{ !inputs.linux_only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: System libraries
+        run: (sudo apt-get update -qq || echo "::warning::apt update had errors") && sudo apt-get install -y -qq $KILN_LIBS
+      - name: llvm-mingw
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/llvm-mingw.tar.xz" "$LLVM_MINGW_URL"
+          echo "$LLVM_MINGW_SHA256  $RUNNER_TEMP/llvm-mingw.tar.xz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/llvm-mingw" && tar -xJf "$RUNNER_TEMP/llvm-mingw.tar.xz" -C "$RUNNER_TEMP/llvm-mingw" --strip-components=1
+          echo "LLVM_MINGW=$RUNNER_TEMP/llvm-mingw" >> "$GITHUB_ENV"
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add x86_64-pc-windows-gnullvm
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: dist-windows
+          save-if: ${{ github.ref == 'refs/heads/release' || github.ref == 'refs/heads/main' }}
+      - name: Godot docs (the build script reads them)
+        run: tools/fetch_godot_docs.sh
+      - name: Every crate (build/credits.rs runs cargo metadata offline)
+        run: cargo fetch --locked
+      - name: Build
+        env:
+          KILN_VERSION: ${{ inputs.version }}
+        run: tools/build_windows.sh
+      - name: Package
+        run: mkdir -p out && cp dist/kiln-windows-x86_64.exe dist/kiln-setup-windows-x86_64.exe out/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: out/
+          retention-days: 7
+
+  engine-windows:
+    if: inputs.engine_windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: System libraries
+        run: (sudo apt-get update -qq || echo "::warning::apt update had errors") && sudo apt-get install -y -qq $KILN_LIBS scons
+      - name: llvm-mingw
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/llvm-mingw.tar.xz" "$LLVM_MINGW_URL"
+          echo "$LLVM_MINGW_SHA256  $RUNNER_TEMP/llvm-mingw.tar.xz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/llvm-mingw" && tar -xJf "$RUNNER_TEMP/llvm-mingw.tar.xz" -C "$RUNNER_TEMP/llvm-mingw" --strip-components=1
+      - name: Rust (the engine build draws Kiln's logo into Godot with Kiln itself)
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: engine
+          save-if: false
+      - name: Godot docs (the build script reads them)
+        run: tools/fetch_godot_docs.sh
+      - name: Every crate (build/credits.rs runs cargo metadata offline)
+        run: cargo fetch --locked
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.scons-cache
+          key: scons-windows-${{ hashFiles('godot/patches/**') }}
+          restore-keys: scons-windows-
+      - name: Build the Windows engine (cross build, as on Bliss)
+        run: |
+          PATH="$RUNNER_TEMP/llvm-mingw/bin:$PATH" \
+          SCONS_ARGS="use_mingw=yes use_llvm=yes cache_path=$HOME/.scons-cache cache_limit=2" \
+          GODOT_SRC="$RUNNER_TEMP/godot" tools/build_engine_windows.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: engine-windows
+          path: dist/kiln-engine-windows-x86_64.tar.gz
+          retention-days: 7

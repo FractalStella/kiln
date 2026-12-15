@@ -86,11 +86,29 @@ impl Paint {
         let ctx = ui.ctx().clone();
         let mut pick = None;
         self.refresh_mine();
+        let groups = self.brush_groups();
+        // The mockup's category chips over the list: one picks a group, a second click on it shows them all again.
+        // Wrapped rather than scrolled sideways: a scrolled row cuts a chip's name at the dock's edge.
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(crate::theme::size::GAP_S, crate::theme::size::GAP_S);
+            for (name, _) in &groups {
+                let on = self.brush_chip.as_deref() == Some(name.as_str());
+                if category_chip(ui, name, on).clicked() {
+                    self.brush_chip = (!on).then(|| name.clone());
+                }
+            }
+        });
+        if self.brush_chip.as_ref().is_some_and(|c| !groups.iter().any(|(n, _)| n == c)) {
+            self.brush_chip = None;
+        }
         // The list takes what the dock leaves above the footer, so it grows with the dock (QA-0214).
         let list_h = (ui.available_height() - FOOTER_ROOM).max(LIST_MIN_H);
+        let chip = self.brush_chip.clone();
         egui::ScrollArea::vertical().id_salt("paint_brushes").max_height(list_h).auto_shrink([false, false]).show(ui, |ui| {
-            for (name, list) in self.brush_groups() {
-                group_label(ui, &name);
+            for (name, list) in groups.into_iter().filter(|(n, _)| chip.as_ref().is_none_or(|c| c == n)) {
+                if chip.is_none() {
+                    group_label(ui, &name);
+                }
                 for b in list {
                     let tip = if name == MINE || b.note.is_empty() {
                         "One of your brushes in the brush library".to_string()
@@ -395,6 +413,26 @@ impl Paint {
         self.brush_previews.insert(key, t.clone());
         t
     }
+}
+
+/// A small flat chip with the category's name (mockup Main): filled while it is the one shown.
+fn category_chip(ui: &mut egui::Ui, text: &str, on: bool) -> egui::Response {
+    use crate::theme::size;
+    let font = egui::FontId::proportional(crate::theme::text::BODY);
+    let col = if on { crate::theme::TEXT } else { crate::theme::TEXT_SECONDARY };
+    let gal = ui.painter().layout_no_wrap(text.to_string(), font, col);
+    let (r, resp) = ui.allocate_exact_size(egui::vec2(gal.size().x + 2.0 * size::GAP_M, size::CONTROL), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, text));
+    let fill = if on {
+        crate::theme::SELECTED
+    } else if resp.hovered() {
+        crate::theme::HOVER
+    } else {
+        egui::Color32::TRANSPARENT
+    };
+    ui.painter().rect_filled(r, size::GAP_S, fill);
+    ui.painter().galley(r.center() - gal.size() / 2.0, gal, col);
+    resp.on_hover_text(if on { format!("{text}: click again to show every brush") } else { format!("Show only {text}") })
 }
 
 fn group_label(ui: &mut egui::Ui, text: &str) {

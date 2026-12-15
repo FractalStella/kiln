@@ -110,11 +110,17 @@ pub fn mode_of(b: Blend) -> u8 {
         Blend::Exclusion => 15,
         Blend::Subtract => 16,
         Blend::Divide => 17,
+        Blend::Hue => 18,
+        Blend::Saturation => 19,
+        Blend::Color => 20,
+        Blend::Luminosity => 21,
+        Blend::DarkerColor => 22,
+        Blend::LighterColor => 23,
+        Blend::Dissolve => 24,
         _ => 0,
     }
 }
-/// The file blend mode for a Paint mode number. Hue, Saturation, Colour and Luminosity are not in the PSD writer's
-/// list yet and are written as Normal.
+/// The file blend mode for a Paint mode number.
 pub fn blend_of(mode: u8) -> Blend {
     match mode {
         1 => Blend::Multiply,
@@ -134,13 +140,25 @@ pub fn blend_of(mode: u8) -> Blend {
         15 => Blend::Exclusion,
         16 => Blend::Subtract,
         17 => Blend::Divide,
+        18 => Blend::Hue,
+        19 => Blend::Saturation,
+        20 => Blend::Color,
+        21 => Blend::Luminosity,
+        22 => Blend::DarkerColor,
+        23 => Blend::LighterColor,
+        24 => Blend::Dissolve,
         _ => Blend::Normal,
     }
 }
 
+/// A layer mask as a PSD mask record: the whole canvas.
+fn mask_plane(values: Option<Vec<u8>>, live: &PixBuf) -> Option<crate::psd::MaskPlane> {
+    values.map(|a| crate::psd::MaskPlane { x: 0, y: 0, w: live.w as u32, h: live.h as u32, a, init: 0 })
+}
+
 /// The stack as a PSD tree, top first: every layer cut to the part that has paint, a folder as a group.
 pub fn psd_nodes(stack: &Stack, live: &PixBuf) -> Vec<Node> {
-    fn level(stack: &Stack, live: &PixBuf, parent: u32) -> Vec<Node> {
+    fn level(stack: &Stack, live: &PixBuf, fx: &[Option<std::sync::Arc<Vec<u8>>>], parent: u32) -> Vec<Node> {
         let mut out = vec![];
         for (k, l) in stack.list.iter().enumerate() {
             if l.parent != parent {
@@ -149,13 +167,39 @@ pub fn psd_nodes(stack: &Stack, live: &PixBuf) -> Vec<Node> {
             if l.folder {
                 out.push(Node::Group {
                     name: l.name.clone(),
-                    children: level(stack, live, l.uid),
+                    children: level(stack, live, fx, l.uid),
                     open: l.open,
                     hidden: !l.shown,
                     opacity: l.opacity,
                     blend: Some(blend_of(l.mode)),
+                    mask: mask_plane(stack.mask_values(k, live), live),
                 });
                 continue;
+            }
+            // Outline, shadow and glow go out as the picture they make, a layer of their own under this one.
+            // A clipped layer has none: an extra layer under it would take over its clipping.
+            if let (Some(Some(img)), false) = (fx.get(k), l.clipped) {
+                let pic = PixBuf::new(live.w, live.h, img.to_vec());
+                if let Some(r) = pic.drawn_area() {
+                    let mut rgba = Vec::with_capacity((r.w * r.h * 4) as usize);
+                    for y in r.y..r.y + r.h {
+                        let row = ((y * pic.w + r.x) * 4) as usize;
+                        rgba.extend_from_slice(&pic.px[row..row + (r.w * 4) as usize]);
+                    }
+                    out.push(Node::Layer {
+                        name: format!("{} (effects)", l.name),
+                        x: r.x,
+                        y: r.y,
+                        w: r.w as u32,
+                        h: r.h as u32,
+                        rgba,
+                        opacity: l.opacity,
+                        hidden: !l.shown,
+                        blend: blend_of(l.mode),
+                        clipped: false,
+                        mask: None,
+                    });
+                }
             }
             let b = stack.pixels(k, live);
             let Some(r) = b.drawn_area() else {
@@ -169,17 +213,16 @@ pub fn psd_nodes(stack: &Stack, live: &PixBuf) -> Vec<Node> {
                     opacity: l.opacity,
                     hidden: !l.shown,
                     blend: blend_of(l.mode),
+                    clipped: l.clipped,
+                    mask: None,
                 });
                 continue;
             };
             let mut rgba = Vec::with_capacity((r.w * r.h * 4) as usize);
-            // A layer mask is baked into the layer's alpha (QA-0194; PSD mask records are not written yet).
-            let mask = stack.mask_values(k, live);
             for y in r.y..r.y + r.h {
                 let row = ((y * b.w + r.x) * 4) as usize;
-                for (n, px) in b.px[row..row + (r.w * 4) as usize].chunks_exact(4).enumerate() {
-                    let keep = mask.as_ref().map_or(255, |m| m[row / 4 + n] as u32);
-                    let px = [px[0], px[1], px[2], (px[3] as u32 * keep / 255) as u8];
+                for px in b.px[row..row + (r.w * 4) as usize].chunks_exact(4) {
+                    let px = [px[0], px[1], px[2], px[3]];
                     rgba.extend_from_slice(&if l.tint_on { layers::tinted(px, l.tint) } else { px });
                 }
             }
@@ -193,12 +236,14 @@ pub fn psd_nodes(stack: &Stack, live: &PixBuf) -> Vec<Node> {
                 opacity: l.opacity,
                 hidden: !l.shown,
                 blend: blend_of(l.mode),
+                clipped: l.clipped,
+                mask: mask_plane(stack.mask_values(k, live), live),
             });
         }
         out.reverse();
         out
     }
-    level(stack, live, 0)
+    level(stack, live, &stack.fx_images(live), 0)
 }
 
 /// How much of the layer's alpha its masks keep at layer pixel (x, y), 0 to 255. Outside a mask's box the mask's

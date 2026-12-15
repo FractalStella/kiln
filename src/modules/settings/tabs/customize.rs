@@ -229,89 +229,97 @@ impl Tab for Customize {
         theme::top_bar(ui, "settings", |ui| { ui.label(RichText::new("Look").color(theme::TEXT)); }, |_| {});
         let mut cfg = wallpaper::config();
         let before = cfg.clone();
-        crate::ui::dock::side_panel("customize_look", crate::ui::dock::Edge::Left, crate::theme::size::DOCK_MEDIUM)
-            .frame(theme::flush_dock())
-            .show(ui, |ui| {
-                let spec = crate::ui::dock::PanelSpec {
-                    id: "customize_look",
-                    tabs: LOOK_TAB,
-                    active: 0,
-                    menu: false,
-                    fold: false,
-                    control_rows: 0,
-                    footer: false,
-                };
-                crate::ui::dock::show(ui, &spec, Default::default(), |ui| {
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    theme::fixed_panel(ui, |ui| {
-                        pattern_slab(ui, &mut cfg);
-                        f::slab(ui, "Speed", "", "gauge", |ui| {
-                            ui.label(
-                                RichText::new("Scene view")
-                                    .font(egui::FontId::new(crate::theme::text::BODY, theme::medium()))
-                                    .color(theme::TEXT_SECONDARY),
-                            );
-                            theme::segmented(
-                                ui,
-                                &mut cfg.view_quality,
-                                &[
-                                    (0u8, "Fast", "Fewest pixels and softer while you move: best on slow computers"),
-                                    (1u8, "Balanced", "Full detail, softer only while moving if your computer cannot keep up"),
-                                    (2u8, "Sharp", "Every pixel, always, even while moving"),
-                                ],
-                            );
-                        });
-                        f::slab(ui, "Updates", "", "import", |ui| {
-                            use crate::update::{self, Channel};
-                            let now = update::channel();
-                            ui.horizontal_wrapped(|ui| {
-                                for c in Channel::ALL {
-                                    if theme::icon_text_button(ui, c.glyph(), c.label(), now == c, c.about()).clicked() && now != c {
-                                        update::set_channel(if c == update::build_channel() { None } else { Some(c) });
-                                        update::check(ui.ctx());
-                                    }
-                                }
-                            });
-                            ui.label(RichText::new(now.about()).color(now.colour()));
-                            if update::chosen().is_some() {
-                                ui.label(
-                                    RichText::new(format!("This build is {} ({}).", update::build_channel().label(), update::VERSION))
-                                        .color(theme::TEXT_MUTED),
-                                );
-                            }
-                        });
-                        f::slab(ui, "Kiln look", "", "flame", |ui| {
-                            if theme::quiet_button(ui, "Reset the look", "Back to the default effects and backgrounds").clicked() {
-                                let keep = cfg.hidden.clone();
-                                cfg = wallpaper::Config::default();
-                                cfg.hidden = keep;
-                            }
-                        });
-                        if !self.msg.is_empty() {
-                            f::callout(ui, Tone::Moss, &self.msg.clone());
-                        }
-                    })
+        let spec = crate::ui::dock::PanelSpec {
+            id: "customize_look",
+            tabs: LOOK_TAB,
+            active: 0,
+            menu: false,
+            fold: false,
+            control_rows: 0,
+            footer: false,
+        };
+        crate::ui::dock::movable::movable(
+            ui,
+            "customize_look",
+            crate::ui::dock::Edge::Left,
+            crate::theme::size::DOCK_MEDIUM,
+            &spec,
+            Default::default(),
+            |ui| {
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                theme::fixed_panel(ui, |ui| {
+                    pattern_slab(ui, &mut cfg);
+                    f::slab(ui, "Speed", "", "gauge", |ui| {
+                        ui.label(
+                            RichText::new("Scene view")
+                                .font(egui::FontId::new(crate::theme::text::BODY, theme::medium()))
+                                .color(theme::TEXT_SECONDARY),
+                        );
+                        theme::segmented(
+                            ui,
+                            &mut cfg.view_quality,
+                            &[
+                                (0u8, "Fast", "Fewest pixels and softer while you move: best on slow computers"),
+                                (1u8, "Balanced", "Full detail, softer only while moving if your computer cannot keep up"),
+                                (2u8, "Sharp", "Every pixel, always, even while moving"),
+                            ],
+                        );
                     });
+                    f::slab(ui, "Updates", "", "import", |ui| {
+                        use crate::update::{self, Channel};
+                        let now = update::channel();
+                        ui.horizontal_wrapped(|ui| {
+                            for c in Channel::ALL {
+                                if theme::icon_text_button(ui, c.glyph(), c.label(), now == c, c.about()).clicked() && now != c {
+                                    update::set_channel(if c == update::build_channel() { None } else { Some(c) });
+                                    update::check(ui.ctx());
+                                }
+                            }
+                        });
+                        ui.label(RichText::new(now.about()).color(now.colour()));
+                        if update::chosen().is_some() {
+                            ui.label(
+                                RichText::new(format!("This build is {} ({}).", update::build_channel().label(), update::VERSION))
+                                    .color(theme::TEXT_MUTED),
+                            );
+                        }
+                    });
+                    f::slab(ui, "Kiln look", "", "flame", |ui| {
+                        if theme::quiet_button(ui, "Reset the look", "Back to the default effects and backgrounds").clicked() {
+                            let keep = cfg.hidden.clone();
+                            cfg = wallpaper::Config::default();
+                            cfg.hidden = keep;
+                        }
+                    });
+                    if !self.msg.is_empty() {
+                        f::callout(ui, Tone::Moss, &self.msg.clone());
+                    }
+                })
                 });
-            });
-        crate::ui::dock::side_panel("customize_layout", crate::ui::dock::Edge::Right, crate::theme::size::DOCK_MEDIUM)
-            .frame(theme::flush_dock())
-            .show(ui, |ui| {
-                let spec = crate::ui::dock::PanelSpec {
-                    id: "customize_layout",
-                    tabs: LAYOUT_TAB,
-                    active: 0,
-                    menu: false,
-                    fold: false,
-                    control_rows: 0,
-                    footer: false,
-                };
-                crate::ui::dock::show(ui, &spec, Default::default(), |ui| {
-                    layout_slab(ui);
-                    ui.add_space(12.0);
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.storage.ui(ui));
-                });
-            });
+            },
+        );
+        let spec = crate::ui::dock::PanelSpec {
+            id: "customize_layout",
+            tabs: LAYOUT_TAB,
+            active: 0,
+            menu: false,
+            fold: false,
+            control_rows: 0,
+            footer: false,
+        };
+        crate::ui::dock::movable::movable(
+            ui,
+            "customize_layout",
+            crate::ui::dock::Edge::Right,
+            crate::theme::size::DOCK_MEDIUM,
+            &spec,
+            Default::default(),
+            |ui| {
+                layout_slab(ui);
+                ui.add_space(12.0);
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.storage.ui(ui));
+            },
+        );
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::FIELD)).show(ui, |ui| {
             let spec = crate::ui::dock::PanelSpec { id: "customize_pictures", tabs: PICTURES_TAB, active: 0, menu: false, fold: false, control_rows: 0, footer: false };
             crate::ui::dock::show(ui, &spec, Default::default(), |ui| {

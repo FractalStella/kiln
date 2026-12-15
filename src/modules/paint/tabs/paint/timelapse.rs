@@ -21,6 +21,9 @@ pub const SHORT_FRAMES: usize = 300;
 /// The export formats offered, in menu order.
 pub const FORMATS: [Format; 3] = [Format::Mp4, Format::Gif, Format::Apng];
 
+/// A recording needs at least two frames (the one taken when it starts, then a change) before it can be replayed or exported.
+pub const MIN_FRAMES: usize = 2;
+
 /// One canvas's recording. `frames` are PNG files of `w` x `h`; `seen` is the canvas revision last captured.
 #[derive(Default)]
 pub struct Rec {
@@ -210,6 +213,7 @@ impl Paint {
                 let rec = self.timelapse.entry(id).or_default();
                 rec.on = !rec.on;
                 rec.seen = None;
+                self.timelapse_clear_armed = false;
                 if rec.on
                     && let Some(t) = cx.shared.texture(id)
                 {
@@ -220,8 +224,8 @@ impl Paint {
             let secs = length_secs(n, false);
             ui.label(egui::RichText::new(format!("{n} frames · {secs:.0} s")).color(TEXT_SECONDARY));
             ui.separator();
-            let has = n > 0;
-            crate::theme::enabled_group(ui, has, "Nothing recorded on this canvas yet", |ui| {
+            let has = n >= MIN_FRAMES;
+            crate::theme::enabled_group(ui, has, "Nothing recorded on this canvas yet: paint something while recording", |ui| {
                 if crate::theme::menu_item_icon(ui, "play", SUCCESS, "Replay")
                     .on_hover_text("Play the recording in the Timelapse tab of the Game preview dock")
                     .clicked()
@@ -259,9 +263,12 @@ impl Paint {
                 }
                 ui.separator();
                 let label = if self.timelapse_clear_armed { "Click again to clear" } else { "Clear recording" };
-                if crate::theme::menu_item_icon(ui, "delete", DANGER, label)
-                    .on_hover_text("Delete every frame of this canvas's recording")
-                    .clicked()
+                if crate::theme::enabled_group(ui, n > 0, "Nothing recorded on this canvas yet", |ui| {
+                    crate::theme::menu_item_icon(ui, "delete", DANGER, label)
+                        .on_hover_text("Delete every frame of this canvas's recording")
+                        .clicked()
+                })
+                .inner
                 {
                     if self.timelapse_clear_armed {
                         if let Some(r) = self.timelapse.get_mut(&id) {

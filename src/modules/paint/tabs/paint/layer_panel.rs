@@ -460,13 +460,15 @@ impl Paint {
                             // Leaving the rename (the row stops being active, or undo) must not reopen it later.
                             ui.data_mut(|d| d.remove::<bool>(edit_id));
                             let ink = if l.shown { crate::theme::TEXT } else { crate::theme::TEXT_MUTED };
-                            ui.add_sized(
-                                egui::vec2(name_w, ROW_H),
-                                egui::Label::new(egui::RichText::new(l.name.as_str()).size(crate::theme::text::PANEL).color(ink))
-                                    .truncate()
-                                    .selectable(false)
-                                    .sense(egui::Sense::hover()),
-                            );
+                            // Left-aligned after the thumbnail, as every other list (add_sized would centre it).
+                            let label = egui::Label::new(egui::RichText::new(l.name.as_str()).size(crate::theme::text::PANEL).color(ink))
+                                .truncate()
+                                .selectable(false)
+                                .sense(egui::Sense::hover());
+                            ui.allocate_ui_with_layout(egui::vec2(name_w, ROW_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                                ui.set_min_size(egui::vec2(name_w, ROW_H));
+                                ui.add(label);
+                            });
                         }
                         for (glyph, tip) in badges {
                             let (r, resp) = ui.allocate_exact_size(egui::vec2(size::ICON, size::ICON), egui::Sense::hover());

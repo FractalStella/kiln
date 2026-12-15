@@ -40,26 +40,20 @@ pub enum Zone {
     Float,
 }
 
+fn side_of(edge: crate::ui::dock::Edge) -> Side {
+    match edge {
+        crate::ui::dock::Edge::Left => Side::Left,
+        crate::ui::dock::Edge::Right => Side::Right,
+        crate::ui::dock::Edge::Bottom => Side::Bottom,
+    }
+}
+
 pub fn zone_rects(area: Rect) -> [(Zone, Rect); 3] {
-    let wide: f32 = (area.width() * 0.22).clamp(70.0, 360.0);
-    let tall: f32 = (area.height() * 0.3).clamp(60.0, 300.0);
-    [
-        (Zone::Dock(Side::Left), Rect::from_min_max(area.left_top(), pos2(area.left() + wide, area.bottom()))),
-        (Zone::Dock(Side::Right), Rect::from_min_max(pos2(area.right() - wide, area.top()), area.right_bottom())),
-        (
-            Zone::Dock(Side::Bottom),
-            Rect::from_min_max(pos2(area.left() + wide, area.bottom() - tall), pos2(area.right() - wide, area.bottom())),
-        ),
-    ]
+    crate::ui::dock::movable::zones(area).map(|(edge, rect)| (Zone::Dock(side_of(edge)), rect))
 }
 
 pub fn zone_at(area: Rect, point: egui::Pos2) -> Zone {
-    for (zone, rect) in zone_rects(area) {
-        if rect.contains(point) {
-            return zone;
-        }
-    }
-    Zone::Float
+    crate::ui::dock::movable::zone_at(area, point).map_or(Zone::Float, |edge| Zone::Dock(side_of(edge)))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

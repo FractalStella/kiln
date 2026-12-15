@@ -3,6 +3,7 @@
 //! fills the rest, and an optional footer. No panel builds its own header, sizes or menu.
 pub mod adaptive;
 pub mod flyout;
+pub mod movable;
 pub mod workspace;
 
 use crate::theme::{self, size};
@@ -151,7 +152,7 @@ pub struct Parts<'b> {
 }
 
 /// The edge of the work area a dock sits on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Edge {
     Left,
     Right,
@@ -223,7 +224,7 @@ pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl
                 picked = Some(i);
             }
             let resp = theme::steady_tip(resp.on_hover_cursor(egui::CursorIcon::Grab), |ui| {
-                ui.label(format!("{}: drag the tab to move this panel", tab.name));
+                ui.label(format!("Drag to move {}", tab.name));
             });
             if resp.dragged() || resp.drag_stopped() {
                 drag = Some(resp);
@@ -257,7 +258,7 @@ pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl
         }
         let resp = resp.on_hover_cursor(egui::CursorIcon::Grab);
         let resp = theme::steady_tip(resp, |ui| {
-            ui.label(format!("{}: drag the tab to move this panel", tab.name));
+            ui.label(format!("Drag to move {}", tab.name));
         });
         if resp.dragged() || resp.drag_stopped() || (on && drag.is_none()) {
             drag = Some(resp);
@@ -299,6 +300,8 @@ pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl
     let spacing = std::mem::take(&mut ui.spacing_mut().item_spacing);
     ui.advance_cursor_after_rect(frame);
     ui.spacing_mut().item_spacing = spacing;
+    let tab = drag.as_ref().map(|d| movable::TabDrag { dragged: d.dragged(), stopped: d.drag_stopped(), delta: d.drag_delta() });
+    ctx.data_mut(|d| d.insert_temp(movable::drag_key(spec.id), tab));
     PanelOut { inner, picked, drag, folded: is_folded, frame }
 }
 
@@ -392,6 +395,11 @@ pub fn strip_slots(strip: Rect, n: usize) -> Vec<Rect> {
         .collect()
 }
 
+/// The key under which `movable::tab_drag` finds what strip `id`'s icon `i` did: drag an icon to move its dock.
+pub fn strip_tab_id(id: &str, i: usize) -> String {
+    format!("{id}#{i}")
+}
+
 /// An icon strip (a dock closed to its icons): one button per panel in its group colour. Gives the clicked panel and
 /// every button's rectangle, to anchor the card it opens.
 pub fn icon_strip(ui: &mut egui::Ui, id: &str, tabs: &[PanelTab], open: Option<usize>) -> (Option<usize>, Vec<Rect>) {
@@ -399,7 +407,7 @@ pub fn icon_strip(ui: &mut egui::Ui, id: &str, tabs: &[PanelTab], open: Option<u
     let slots = strip_slots(strip, tabs.len());
     let mut clicked = None;
     for (i, (tab, r)) in tabs.iter().zip(&slots).enumerate() {
-        let resp = ui.interact(*r, ui.scope_id().with((id, "strip", i)), Sense::click());
+        let resp = ui.interact(*r, ui.scope_id().with((id, "strip", i)), Sense::click_and_drag());
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open == Some(i), tab.name));
         let p = ui.painter();
         if open == Some(i) {
@@ -415,11 +423,13 @@ pub fn icon_strip(ui: &mut egui::Ui, id: &str, tabs: &[PanelTab], open: Option<u
             p.rect_stroke(*r, size::GAP_S, Stroke::new(size::SPLIT, theme::TEXT_SECONDARY), StrokeKind::Inside);
         }
         let resp = theme::steady_tip(resp, |ui| {
-            ui.label(format!("{}: open as a card, pin it to keep it open", tab.name));
+            ui.label(format!("{}: open as a card. Drag to the other side to move it", tab.name));
         });
         if resp.clicked() {
             clicked = Some(i);
         }
+        let tab = movable::TabDrag { dragged: resp.dragged(), stopped: resp.drag_stopped(), delta: resp.drag_delta() };
+        ui.ctx().data_mut(|d| d.insert_temp(movable::drag_key(&strip_tab_id(id, i)), Some(tab)));
     }
     let spacing = std::mem::take(&mut ui.spacing_mut().item_spacing);
     ui.advance_cursor_after_rect(strip);

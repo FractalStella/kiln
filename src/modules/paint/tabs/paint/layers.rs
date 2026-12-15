@@ -17,7 +17,7 @@ use undo::Step;
 pub use undo::{KEPT, StepRow};
 
 /// Layer blend modes. The first seven were saved before the rest; new ones go at the end so old saves keep their modes.
-pub const MODES: [&str; 22] = [
+pub const MODES: [&str; 25] = [
     "Normal",
     "Multiply",
     "Screen",
@@ -40,6 +40,9 @@ pub const MODES: [&str; 22] = [
     "Saturation",
     "Colour",
     "Luminosity",
+    "Darker colour",
+    "Lighter colour",
+    "Dissolve",
 ];
 
 pub struct Layer {
@@ -289,8 +292,34 @@ fn blend_rgb(mode: u8, under: [f32; 3], top: [f32; 3]) -> [f32; 3] {
         19 => set_lum(set_sat(under, sat(top)), lum(under)),
         20 => set_lum(top, lum(under)),
         21 => set_lum(under, lum(top)),
+        22 => {
+            if lum(top) < lum(under) {
+                top
+            } else {
+                under
+            }
+        }
+        23 => {
+            if lum(top) > lum(under) {
+                top
+            } else {
+                under
+            }
+        }
         _ => std::array::from_fn(|k| separable(mode, under[k], top[k])),
     }
+}
+/// Dissolve: the layer's colour, each pixel kept or dropped by chance with the alpha as the odds. The chance comes from
+/// the pixel's place, so the same picture always dissolves the same way.
+pub fn mix_at(under: [u8; 4], top: [u8; 4], opacity: f32, mode: u8, pixel: usize) -> [u8; 4] {
+    if mode != 24 {
+        return mix(under, top, opacity, mode);
+    }
+    let chance = top[3] as f32 / 255.0 * opacity.clamp(0.0, 1.0);
+    let h = (pixel as u32).wrapping_mul(0x9E37_79B1) ^ ((pixel as u32) >> 15).wrapping_mul(0x85EB_CA6B);
+    let h = (h ^ (h >> 13)).wrapping_mul(0xC2B2_AE35);
+    let keep = ((h ^ (h >> 16)) & 0xFFFF) as f32 / 65536.0 < chance;
+    mix(under, [top[0], top[1], top[2], if keep { 255 } else { 0 }], 1.0, 0)
 }
 pub fn mix(under: [u8; 4], top: [u8; 4], opacity: f32, mode: u8) -> [u8; 4] {
     let sa = top[3] as f32 / 255.0 * opacity.clamp(0.0, 1.0);
@@ -378,7 +407,7 @@ impl Stack {
             if layer.clipped {
                 top[3] = ((top[3] as u32 * base_alpha as u32) / 255) as u8;
             }
-            seen = mix(seen, top, layer.opacity, layer.mode);
+            seen = mix_at(seen, top, layer.opacity, layer.mode, i / 4);
         }
         seen
     }
@@ -599,7 +628,7 @@ impl Stack {
             if let Some(tint) = tint {
                 t = tinted(t, tint);
             }
-            u.copy_from_slice(&mix([u[0], u[1], u[2], u[3]], t, o, m));
+            u.copy_from_slice(&mix_at([u[0], u[1], u[2], u[3]], t, o, m, i));
         }
     }
     pub fn merge_down(&mut self, live: &mut PixBuf) {
