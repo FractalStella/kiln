@@ -433,7 +433,7 @@ impl Paint {
             if resp.hovered() && !space {
                 let round = if self.is_soft(self.tool) {
                     let vals = &self.tool_brush().vals;
-                    let held = if self.pen_pressure { self.pressure } else { None };
+                    let held = if self.pen_pressure { self.shaped_pressure() } else { None };
                     let factor = held.map_or(1.0, |p| {
                         crate::gfx::brush::engine::pressure_size_factor(
                             crate::gfx::brush::settings::paint_app(vals),
