@@ -437,6 +437,9 @@ pub struct Paint {
     assist_track: Option<crate::ui::canvas2d::assist::Track>,
     /// The symmetry handle being dragged (QA-0187).
     sym_drag: Option<symmetry_ui::Grab>,
+    sym_arm: bool,
+    bar_rulers: bool,
+    bar_add_ruler: bool,
     anims: HashMap<u32, QuickAnim>,
     dialog: Option<Dialog>,
     thumbs: HashMap<u32, (u32, egui::TextureHandle)>,
@@ -680,10 +683,7 @@ const DOCK_TABS: [&[crate::ui::dock::PanelTab<'static>]; 5] = [
         crate::ui::dock::PanelTab { glyph: "patterns", name: "Navigator", colour: crate::theme::GROUP_5 },
         crate::ui::dock::PanelTab { glyph: "animate", name: "Timelapse", colour: crate::theme::GROUP_5 },
     ],
-    &[
-        crate::ui::dock::PanelTab { glyph: "gear", name: "Tool properties", colour: crate::theme::GROUP_3 },
-        crate::ui::dock::PanelTab { glyph: "curve", name: "Pen pressure", colour: crate::theme::GROUP_3 },
-    ],
+    &[crate::ui::dock::PanelTab { glyph: "gear", name: "Tool properties", colour: crate::theme::GROUP_3 }],
 ];
 const DOCK_MIN_W: f32 = 256.0;
 const DOCK_MAX_W: f32 = 420.0;
@@ -817,6 +817,9 @@ impl Paint {
             assist_drag: None,
             assist_track: None,
             sym_drag: None,
+            sym_arm: false,
+            bar_rulers: false,
+            bar_add_ruler: false,
             anims: HashMap::new(),
             dialog: None,
             thumbs: HashMap::new(),
@@ -2032,6 +2035,11 @@ impl Tab for Paint {
         // Colour, Brushes and Layers are separate docks, each shown or hidden on its own (QA review F4). They share a
         // column and touch from top to bottom; the last one open takes the rest of the height. Their order and side
         // are moved with the buttons on each dock (QA-0044) and kept between runs.
+        // Screenshots of the built-in templates (dev builds only): KILN_PAINT_TEMPLATE names the one to show.
+        #[cfg(feature = "dev")]
+        if let Some(w) = std::env::var("KILN_PAINT_TEMPLATE").ok().and_then(|n| docks::presets().into_iter().find(|w| w.name == n)) {
+            self.apply_layout(&ctx, &w.layout);
+        }
         let lay_id = docks::lay_id();
         self.keep_docks(&ctx);
         let plan = self.dock_plan(ui, width, doc.is_some(), hidden);
@@ -2039,7 +2047,8 @@ impl Tab for Paint {
         let mut lay = docks::read_lay(&ctx);
         let open = [self.colour_open, self.brushes_open, self.layers_open, self.preview_open];
         let mut floats = docks::read_floats(&ctx);
-        let in_column: [bool; docks::COLUMN] = std::array::from_fn(|k| open[k] && floats[k].is_none());
+        let in_column: [bool; docks::COLUMN] =
+            std::array::from_fn(|k| open[k] && (0..DOCK_TABS[k].len()).any(|t| floats[docks::fkey(k, t)].is_none()));
         let mut floated = None;
         let mut moved = None;
         let mut hidden = None;
@@ -2055,16 +2064,20 @@ impl Tab for Paint {
             }
             let shown: Vec<usize> = lay.0.iter().copied().filter(|k| in_column[*k] && lay.1[*k] == left).collect();
             // Tool properties sits under the left column's docks (mockup Main: Brush settings under Brushes).
-            let props_here = left && self.props_open && !shown.is_empty();
+            let props_here = left && self.props_open && !shown.is_empty() && !docks::props_kept(&ctx).is_empty();
             props_left |= props_here;
             let Some(d) = doc.as_mut().filter(|_| !shown.is_empty()) else { continue };
             let side = if left { egui::Panel::left("paint_docks_left") } else { egui::Panel::right("paint_layers") };
             side.default_size(DOCK_W).size_range(DOCK_MIN_W..=DOCK_MAX_W).frame(egui::Frame::NONE).show(ui, |ui| {
                 for (n, &k) in shown.iter().enumerate() {
                     let id = docks::FOLD_IDS[k];
-                    let tabs = DOCK_TABS[k];
+                    // A tab floating as its own dock is not also in this one.
+                    let kept: Vec<usize> = (0..DOCK_TABS[k].len()).filter(|t| floats[docks::fkey(k, *t)].is_none()).collect();
+                    let tab_list: Vec<crate::ui::dock::PanelTab> = kept.iter().map(|t| DOCK_TABS[k][*t]).collect();
+                    let tabs = &tab_list[..];
                     let name = tabs[0].name;
                     let active = crate::ui::dock::active(&ctx, id, tabs.len());
+                    let page = kept[active];
                     // The frame (crate::ui::dock) draws the header: the tab, which moves the dock when dragged, the
                     // dock's menu and its fold (QA-0215: no arrows on the header).
                     let spec = crate::ui::dock::PanelSpec { id, tabs, active, menu: true, fold: true, control_rows: 0, footer: false };
@@ -2106,7 +2119,7 @@ impl Tab for Paint {
                             }
                         };
                         let parts = crate::ui::dock::Parts { menu: Some(&mut menu), ..Default::default() };
-                        let out = crate::ui::dock::show(ui, &spec, parts, |ui| self.dock_page(ui, cx, k, active, d));
+                        let out = crate::ui::dock::show(ui, &spec, parts, |ui| self.dock_page(ui, cx, k, page, d));
                         if let Some(i) = out.picked {
                             crate::ui::dock::set_active(&ctx, id, i);
                         }
@@ -2179,32 +2192,57 @@ impl Tab for Paint {
             });
         }
         if let Some((k, at)) = floated {
-            floats[k] = Some(at);
+            for t in 0..DOCK_TABS[k].len() {
+                floats[docks::fkey(k, t)] = Some(at);
+            }
             ctx.data_mut(|m| m.insert_persisted(docks::float_id(), floats));
         }
-        let mut redock = None;
-        let wide = docked(plan.left) || docked(plan.right);
-        if let Some(d) = doc.as_mut().filter(|_| wide) {
-            for k in 0..docks::COLUMN {
-                let (true, Some(pos)) = (open[k], floats[k]) else { continue };
-                let out = self.float_dock(&ctx, cx, k, pos, d);
-                if let Some(at) = out.moved {
-                    floats[k] = Some(at);
-                    ctx.data_mut(|m| m.insert_persisted(docks::float_id(), floats));
+        let mut redock: Option<(usize, Vec<usize>, bool)> = None;
+        let open_all = self.open_flags();
+        if doc.is_some() {
+            for (k, tabs) in DOCK_TABS.iter().enumerate() {
+                if !open_all[k] {
+                    continue;
                 }
-                if let Some(left) = out.dock_to {
-                    redock = Some((k, left));
+                // Tabs floating at the same spot are one dock; a tab pulled out on its own is a dock of one.
+                let mut spots: Vec<([f32; 2], Vec<usize>)> = Vec::new();
+                for t in 0..tabs.len() {
+                    let Some(pos) = floats[docks::fkey(k, t)] else { continue };
+                    match spots.iter_mut().find(|(p, _)| *p == pos) {
+                        Some((_, ts)) => ts.push(t),
+                        None => spots.push((pos, vec![t])),
+                    }
                 }
-                if out.hide && hidden.is_none() {
-                    hidden = Some(k);
+                for (pos, ts) in spots {
+                    let out = self.float_dock(&ctx, cx, (k, &ts), pos, &mut doc);
+                    if let Some(at) = out.moved {
+                        for t in &ts {
+                            floats[docks::fkey(k, *t)] = Some(at);
+                        }
+                        ctx.data_mut(|m| m.insert_persisted(docks::float_id(), floats));
+                    }
+                    if let Some(left) = out.dock_to {
+                        redock = Some((k, ts.clone(), left));
+                    }
+                    if out.hide {
+                        if k == docks::PROPS {
+                            self.props_open = false;
+                        } else if hidden.is_none() {
+                            hidden = Some(k);
+                        }
+                    }
                 }
             }
         }
-        if let Some((k, left)) = redock {
-            floats[k] = None;
+        if let Some((k, ts, left)) = redock {
+            for t in ts {
+                floats[docks::fkey(k, t)] = None;
+            }
             ctx.data_mut(|m| m.insert_persisted(docks::float_id(), floats));
-            lay.1[k] = left;
-            ctx.data_mut(|m| m.insert_persisted(lay_id, lay));
+            if k < docks::COLUMN {
+                lay.1[k] = left;
+                ctx.data_mut(|m| m.insert_persisted(lay_id, lay));
+            }
         }
         match hidden {
             Some(0) => self.colour_open = false,

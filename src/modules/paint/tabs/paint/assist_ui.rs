@@ -132,7 +132,7 @@ impl Paint {
             }
         }
     }
-    fn assist_add(&mut self, doc: &Doc, kind: Kind, vps: usize) {
+    pub(super) fn assist_add(&mut self, doc: &Doc, kind: Kind, vps: usize) {
         let r = Ruler::preset(kind, doc.buf.w as f32, doc.buf.h as f32, vps);
         self.assist.entry(doc.id).or_default().push(r);
         self.opts.assist = true;

@@ -12,6 +12,9 @@ pub struct Place {
     pub left: bool,
     pub open: bool,
     pub folded: bool,
+    /// Floating as its own panel with its top-left here, instead of docked.
+    #[serde(default)]
+    pub float: Option<[f32; 2]>,
 }
 
 /// Every panel of a module, in order from top to bottom within its side.

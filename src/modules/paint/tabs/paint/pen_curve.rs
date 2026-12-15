@@ -67,16 +67,6 @@ impl Paint {
         self.pressure.map(|p| self.pen_curve.apply(p))
     }
 
-    /// The button that shows the Pen pressure tab; lit while it is the tab showing, and a click then goes back to
-    /// Tool properties.
-    pub(super) fn pen_curve_button(&mut self, ui: &mut egui::Ui, label: &str, tip: &str) {
-        let shown = self.dock_tab_shown(ui.ctx(), super::docks::PROPS, super::docks::PEN_TAB);
-        if crate::theme::icon_text_button(ui, "curve", label, shown, tip).clicked() {
-            let tab = if shown { 0 } else { super::docks::PEN_TAB };
-            self.show_dock_tab(ui.ctx(), super::docks::PROPS, tab);
-        }
-    }
-
     /// Loads the saved curve once, before anything shapes a pressure reading.
     pub(super) fn pen_curve_load(&mut self, ctx: &egui::Context) {
         if !self.pen_curve_loaded {

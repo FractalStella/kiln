@@ -568,6 +568,7 @@ impl Paint {
             }
         });
         self.layer_footer(ui, d, &mut act);
+        ui.add_space(size::GAP_S);
         let before = d.stack.list.len();
         self.layer_marks.retain(|uid| d.stack.list.iter().any(|l| l.uid == *uid));
         if let Some(k) = mask_view.filter(|k| *k < d.stack.list.len()) {

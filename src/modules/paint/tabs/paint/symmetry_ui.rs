@@ -1,5 +1,5 @@
 //! The symmetry guide on the canvas and its two handles (QA-0187): drag the centre dot to move the axis, drag the
-//! ring on the first ray to turn it. The maths is in `symmetry.rs`.
+//! ring on the first ray to turn it. The bar's Mirror button arms one drag that draws the axis anywhere. The maths is in `symmetry.rs`.
 
 use super::symmetry::{Kind, Sym};
 use super::*;
@@ -11,6 +11,7 @@ const HANDLE: f32 = 46.0;
 pub enum Grab {
     Centre,
     Turn,
+    Line,
 }
 
 /// The tools that paint, and so copy through the symmetry.
@@ -63,6 +64,17 @@ impl Paint {
             egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, .. }
                 if self.canvas_rect.contains(*pos) && self.drag.is_none() && self.sym_drag.is_none() =>
             {
+                if self.sym_arm && draws(self.tool) {
+                    let p = self.to_texel_f(*pos);
+                    let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
+                    self.sym_arm = false;
+                    self.sym_drag = Some(Grab::Line);
+                    self.opts.sym_kind = Kind::Mirror;
+                    self.opts.sym_x = true;
+                    self.opts.sym_y = false;
+                    self.opts.sym_at = (round_to((p.0 / w).clamp(0.0, 1.0), w), round_to((p.1 / h).clamp(0.0, 1.0), h));
+                    return true;
+                }
                 self.sym_drag = self.sym_grab(doc, *pos);
                 self.sym_drag.is_some()
             }
@@ -73,6 +85,12 @@ impl Paint {
                     Some(Grab::Centre) => {
                         let at = ((p.0 / w).clamp(0.0, 1.0), (p.1 / h).clamp(0.0, 1.0));
                         self.opts.sym_at = (round_to(at.0, w), round_to(at.1, h));
+                    }
+                    Some(Grab::Line) => {
+                        let s = self.sym_now(doc);
+                        if (p.0 - s.c.0).hypot(p.1 - s.c.1) * self.zoom > 4.0 {
+                            self.opts.sym_angle = s.angle_toward(p).round();
+                        }
                     }
                     Some(Grab::Turn) => {
                         let a = self.sym_now(doc).angle_toward(p);
@@ -123,8 +141,8 @@ impl Paint {
     fn sym_kind_buttons(&mut self, ui: &mut egui::Ui, labels: bool) {
         for (kind, icon, name, tip) in [
             (Kind::Mirror, "mirror", "Mirror", "Mirror across the axis: X up and down, Y across"),
-            (Kind::Radial, "world", "Radial", "Copy the stroke around the centre, turn by turn"),
-            (Kind::Kaleido, "sparkle", "Kaleidoscope", "Copy the stroke around the centre and mirror every copy"),
+            (Kind::Radial, "radial", "Radial", "Copy the stroke around the centre, turn by turn"),
+            (Kind::Kaleido, "kaleido", "Kaleidoscope", "Copy the stroke around the centre and mirror every copy"),
         ] {
             let on = self.opts.sym_kind == kind;
             let label = if labels { name } else { "" };
@@ -141,11 +159,11 @@ impl Paint {
         if self.opts.sym_kind != Kind::Mirror {
             return;
         }
-        for (on, name, tip) in [
-            (&mut self.opts.sym_x, "Mirror X", "Draw the same on the other side of the upright axis"),
-            (&mut self.opts.sym_y, "Mirror Y", "Draw the same on the other side of the cross axis"),
+        for (on, icon, name, tip) in [
+            (&mut self.opts.sym_x, "mirror", "Mirror X", "Draw the same on the other side of the upright axis"),
+            (&mut self.opts.sym_y, "mirror_h", "Mirror Y", "Draw the same on the other side of the cross axis"),
         ] {
-            if crate::theme::icon_text_button(ui, "mirror", if labels { name } else { "" }, *on, tip).clicked() {
+            if crate::theme::icon_text_button(ui, icon, if labels { name } else { "" }, *on, tip).clicked() {
                 *on = !*on;
             }
         }
@@ -185,9 +203,30 @@ impl Paint {
             }
         }
     }
-    /// The tool bar's symmetry: kind and X and Y as icons.
+    /// The tool bar's symmetry: one Mirror button. Off to on arms a drag that draws the mirror line anywhere on the
+    /// canvas; on to off clears it.
     pub(super) fn symmetry_bar(&mut self, ui: &mut egui::Ui) {
-        self.sym_kind_buttons(ui, false);
-        self.sym_switches(ui, false);
+        let o = &mut self.opts;
+        let on = o.sym_kind != Kind::Mirror || o.sym_x || o.sym_y;
+        let tip = if self.sym_arm {
+            "Mirror: drag across the canvas to draw the mirror line"
+        } else if on {
+            "Mirror is on: drag its dot or ring to move or turn the line. Click to turn it off"
+        } else {
+            "Mirror: click, then drag across the canvas to draw a line the stroke is mirrored over"
+        };
+        if crate::theme::icon_text_button(ui, "mirror", "", on, tip).clicked() {
+            if on {
+                o.sym_kind = Kind::Mirror;
+                o.sym_x = false;
+                o.sym_y = false;
+                self.sym_arm = false;
+            } else {
+                o.sym_kind = Kind::Mirror;
+                o.sym_x = true;
+                o.sym_y = false;
+                self.sym_arm = true;
+            }
+        }
     }
 }

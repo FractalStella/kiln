@@ -566,7 +566,7 @@ impl Overview {
                 }
                 if data.tasks.is_empty() {
                     quiet(ui, "No open tasks");
-                    if crate::theme::btn(ui, "Open Board").clicked() {
+                    if crate::theme::btn(ui, "Open Artboards").clicked() {
                         open(acts, "board");
                     }
                 } else if data.tasks.len() > 5 {
@@ -736,7 +736,7 @@ impl Overview {
                     {
                         acts.push(Do::Open(m));
                     }
-                    if crate::theme::btn(ui, "Plan the work on a Board").clicked()
+                    if crate::theme::btn(ui, "Plan the work on Artboards").clicked()
                         && let Some(m) = suite::module("board")
                     {
                         acts.push(Do::Open(m));

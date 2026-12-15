@@ -270,11 +270,12 @@ fn header(ui: &mut egui::Ui, view: &mut View, total: usize) {
             if crate::theme::icon_toggle(ui, &mut grid, "grid", "Show brushes as big tiles").clicked() {
                 view.grid = true;
             }
+            let room = (ui.available_width() - size::ICON - ui.spacing().item_spacing.x * 2.0).clamp(60.0, SEARCH_W);
             ui.add(
                 egui::TextEdit::singleline(&mut view.query)
                     .id(egui::Id::unique("paint_library_search"))
                     .hint_text(format!("Search {total} brushes"))
-                    .desired_width(SEARCH_W),
+                    .desired_width(room),
             );
             let (icon, _) = ui.allocate_exact_size(vec2(size::ICON, size::ICON), Sense::hover());
             crate::theme::glyph(ui.painter(), "search", icon.center(), crate::theme::TEXT_MUTED);
