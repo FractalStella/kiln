@@ -128,7 +128,8 @@ impl Host<'_> {
         let before = tree.clone();
         let area = ui.available_rect_before_wrap();
         let plan = self.plan(&ctx, &tree, area.width(), hidden);
-        let mut frame = Frame { groups: Vec::new(), picked_up: None, dropped: false, moves: Vec::new(), hides: Vec::new(), content, derived: false };
+        let mut frame =
+            Frame { groups: Vec::new(), picked_up: None, dropped: false, moves: Vec::new(), hides: Vec::new(), content, derived: false };
         if !hidden {
             match plan.fit {
                 _ if matches!(plan.left, adaptive::Side::Strip) && matches!(plan.right, adaptive::Side::Strip) => {
@@ -203,11 +204,8 @@ impl Host<'_> {
             };
             let (least, max) = (dock.min * across, dock.max * across);
             let want = tree.sizes[i].clamp(least, max);
-            let res = panel
-                .resizable(false)
-                .exact_size(want)
-                .frame(egui::Frame::NONE.fill(theme::chrome(theme::WINDOW_GAP)))
-                .show(ui, |ui| {
+            let res =
+                panel.resizable(false).exact_size(want).frame(egui::Frame::NONE.fill(theme::chrome(theme::WINDOW_GAP))).show(ui, |ui| {
                     let r = ui.available_rect_before_wrap();
                     self.node(ui, r, &mut node, &format!("{i}"), frame);
                     ui.advance_cursor_after_rect(r);
@@ -300,7 +298,9 @@ impl Host<'_> {
         let mut menu = |ui: &mut egui::Ui| {
             content.borrow_mut().menu(ui, &front);
             for (side, icon, label) in [(Side::Left, "left", "left"), (Side::Right, "right", "right"), (Side::Bottom, "down", "bottom")] {
-                if theme::icon_text_button(ui, icon, &format!("Dock {name} at the {label}"), false, "Dragging its tab moves it too").clicked() {
+                if theme::icon_text_button(ui, icon, &format!("Dock {name} at the {label}"), false, "Dragging its tab moves it too")
+                    .clicked()
+                {
                     edge = Some(side);
                     ui.close();
                 }

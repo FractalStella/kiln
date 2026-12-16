@@ -127,7 +127,8 @@ impl Paint {
         // With a lasso, only the pixels inside it count.
         let shape = self.active_shape();
         let inside = |i: usize| shape.as_ref().is_none_or(|s| s.holds(r.x + (i % r.w as usize) as i32, r.y + (i / r.w as usize) as i32));
-        let px = |img: &Img| img.d.chunks(4).enumerate().filter(|(i, _)| inside(*i)).map(|(_, p)| [p[0], p[1], p[2], p[3]]).collect::<Vec<_>>();
+        let px =
+            |img: &Img| img.d.chunks(4).enumerate().filter(|(i, _)| inside(*i)).map(|(_, p)| [p[0], p[1], p[2], p[3]]).collect::<Vec<_>>();
         let (was, now) = (px(&before), px(&after));
         if was == now {
             self.status = if was.iter().all(|p| p[3] == 0) {

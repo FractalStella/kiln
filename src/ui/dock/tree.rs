@@ -380,12 +380,8 @@ pub const SPLIT_SHARE: f32 = 0.25;
 /// Where a drop at `p` would land, given the window `area` and the groups' rectangles from `layout` (and floats).
 /// The edge strips win, then a group: its middle adds a tab, its outer quarters split it. Anywhere else floats.
 pub fn drop_at(area: Rect, groups: &[(String, Rect)], p: Pos2, float_size: [f32; 2]) -> Drop {
-    let edges = [
-        (Side::Left, p.x - area.min.x),
-        (Side::Right, area.max.x - p.x),
-        (Side::Top, p.y - area.min.y),
-        (Side::Bottom, area.max.y - p.y),
-    ];
+    let edges =
+        [(Side::Left, p.x - area.min.x), (Side::Right, area.max.x - p.x), (Side::Top, p.y - area.min.y), (Side::Bottom, area.max.y - p.y)];
     if let Some((side, _)) = edges.iter().filter(|(_, d)| (0.0..EDGE_REACH).contains(d)).min_by(|a, b| a.1.total_cmp(&b.1)) {
         return Drop::Edge(*side);
     }

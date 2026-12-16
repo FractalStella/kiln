@@ -68,7 +68,8 @@ impl Paint {
         // A scroll area sits at the top of its row: the gap above it puts the tabs on the bar's centre line.
         let pad = ((ui.available_height() - TAB_H) / 2.0).max(0.0);
         let row = ui;
-        let mut child = row.new_child(egui::UiBuilder::new().max_rect(row.available_rect_before_wrap()).layout(egui::Layout::top_down(egui::Align::Min)));
+        let mut child = row
+            .new_child(egui::UiBuilder::new().max_rect(row.available_rect_before_wrap()).layout(egui::Layout::top_down(egui::Align::Min)));
         let ui = &mut child;
         ui.add_space(pad);
         egui::ScrollArea::horizontal().id_salt("paint_tab_scroll").max_width(most).auto_shrink([true, true]).show(ui, |ui| {

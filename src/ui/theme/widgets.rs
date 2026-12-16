@@ -550,11 +550,7 @@ pub fn tinted_icon_button(ui: &mut egui::Ui, id: &str, tint: Color32, title: &st
 
 /// An on/off choice drawn as an outlined chip: off is quiet, on is tinted with a tick. Filled orange stays for the one main action of a screen.
 pub fn chip_toggle(ui: &mut egui::Ui, on: &mut bool, text: &str) -> egui::Response {
-    let gal = ui.painter().layout_no_wrap(
-        text.to_string(),
-        FontId::proportional(body(ui)),
-        if *on { TEXT } else { TEXT_SECONDARY },
-    );
+    let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(body(ui)), if *on { TEXT } else { TEXT_SECONDARY });
     let pad = ui.spacing().button_padding;
     let size = vec2(gal.size().x + 30.0 + pad.x, (gal.size().y + pad.y * 2.0).max(ui.spacing().interact_size.y));
     let (rect, mut resp) = ui.allocate_exact_size(size, egui::Sense::click());
@@ -620,13 +616,7 @@ pub fn sub_menu(ui: &mut egui::Ui, text: &str, glyph_id: &str, add: impl FnOnce(
     }
     glyph(p, glyph_id, rect.left_center() + vec2(14.0, 0.0), glyph_tint(glyph_id));
     p.galley(pos2(rect.min.x + 30.0, rect.center().y - gal.size().y / 2.0), gal, TEXT);
-    p.text(
-        rect.right_center() - vec2(10.0, 0.0),
-        egui::Align2::CENTER_CENTER,
-        "›",
-        FontId::proportional(body(ui)),
-        TEXT_MUTED,
-    );
+    p.text(rect.right_center() - vec2(10.0, 0.0), egui::Align2::CENTER_CENTER, "›", FontId::proportional(body(ui)), TEXT_MUTED);
     egui::containers::menu::SubMenu::new().show(ui, &resp, add);
     resp
 }
@@ -973,18 +963,8 @@ pub fn section(ui: &mut egui::Ui, title: &str) {
     p.line_segment([rect.left_bottom() + vec2(7.0, -0.5), rect.right_bottom() + vec2(-7.0, -0.5)], Stroke::new(1.0, a(BACKGROUND, 140)));
     p.rect_filled(Rect::from_min_size(rect.left_top() + vec2(8.0, 6.0), vec2(3.0, 12.0)), 1.5, accent());
     let max_w = (w - 28.0).max(20.0);
-    let shown = if galley.size().x > max_w {
-        elide(p, title, &FontId::new(body(ui), semibold()), max_w, false)
-    } else {
-        title.to_string()
-    };
-    p.text(
-        rect.left_center() + vec2(18.0, 0.0),
-        egui::Align2::LEFT_CENTER,
-        shown,
-        FontId::new(body(ui), semibold()),
-        TEXT_SECONDARY,
-    );
+    let shown = if galley.size().x > max_w { elide(p, title, &FontId::new(body(ui), semibold()), max_w, false) } else { title.to_string() };
+    p.text(rect.left_center() + vec2(18.0, 0.0), egui::Align2::LEFT_CENTER, shown, FontId::new(body(ui), semibold()), TEXT_SECONDARY);
     ui.add_space(4.0);
 }
 
