@@ -268,7 +268,12 @@ pub(super) struct Made {
     /// Changes whenever the picture is made again from scratch (not when it is patched where the pixels changed), so
     /// the GPU stack knows when to copy all of it.
     serial: u64,
+    /// Where the picture was patched since the GPU stack last read it (`fx_pictures` takes it): a CPU frame can patch
+    /// a layer that is no longer current when the GPU next reads, so the GPU cannot work this out itself.
+    unread: Option<Rect>,
 }
+/// An effects picture for the GPU stack: the pixels, `Made::serial`, and where they were patched since the last read.
+pub type FxPicture = (Arc<Vec<u8>>, u64, Option<Rect>);
 /// The next `Made::serial`.
 static NEXT_SERIAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
@@ -335,11 +340,14 @@ impl Stack {
     /// changed rectangle grown by `fx_reach`), its picture is made again there instead of over the whole canvas,
     /// which made painting on a layer with effects lag (hundreds of milliseconds a frame on a big canvas).
     pub fn fx_images_in(&self, live: &PixBuf, area: Option<Rect>) -> Vec<Option<Arc<Vec<u8>>>> {
-        self.fx_pictures(live, area).into_iter().map(|p| p.map(|(px, _)| px)).collect()
+        self.fx_made(live, area, false).into_iter().map(|p| p.map(|(px, _, _)| px)).collect()
     }
-    /// `fx_images_in`, each picture with its serial: the serial changes when the picture is made again from scratch,
-    /// and stays when only `area` was patched.
-    pub fn fx_pictures(&self, live: &PixBuf, area: Option<Rect>) -> Vec<Option<(Arc<Vec<u8>>, u64)>> {
+    /// `fx_images_in` for the GPU stack, each picture with its serial (changes when the picture is made again from
+    /// scratch, stays while it is only patched) and the area patched since the last call, which this call forgets.
+    pub fn fx_pictures(&self, live: &PixBuf, area: Option<Rect>) -> Vec<Option<FxPicture>> {
+        self.fx_made(live, area, true)
+    }
+    fn fx_made(&self, live: &PixBuf, area: Option<Rect>, gpu_reads: bool) -> Vec<Option<FxPicture>> {
         let wanted = |l: &Layer| !l.folder && l.effects.any();
         if !self.list.iter().any(|l| wanted(l)) {
             if let Ok(mut c) = self.fx_cache.lock() {
@@ -357,8 +365,12 @@ impl Stack {
                     return None;
                 }
                 let key = self.fx_key(k, live);
-                if let Some(m) = cache.iter().find(|m| m.uid == l.uid && m.key == key) {
-                    return Some((m.px.clone(), m.serial));
+                let read = |m: &mut Made| {
+                    let unread = if gpu_reads { m.unread.take() } else { m.unread };
+                    Some((m.px.clone(), m.serial, unread))
+                };
+                if let Some(m) = cache.iter_mut().find(|m| m.uid == l.uid && m.key == key) {
+                    return read(m);
                 }
                 let look = self.fx_look(k, live);
                 if let Some(area) = area
@@ -369,13 +381,14 @@ impl Stack {
                     // Unshared again once the last frame's composing let go of it, so this copies nothing.
                     self.fx_patch(k, live, &mut Arc::make_mut(&mut m.px)[..], area);
                     m.key = key;
-                    return Some((m.px.clone(), m.serial));
+                    m.unread = Some(m.unread.map_or(area, |u| u.union(&area)));
+                    return read(m);
                 }
                 let px = Arc::new(render(&l.effects, &self.fx_alpha(k, live), w, h));
                 cache.retain(|m| m.uid != l.uid);
                 let serial = NEXT_SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                cache.push(Made { uid: l.uid, key, look, px: px.clone(), serial });
-                Some((px, serial))
+                cache.push(Made { uid: l.uid, key, look, px: px.clone(), serial, unread: None });
+                Some((px, serial, None))
             })
             .collect()
     }

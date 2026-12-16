@@ -88,7 +88,7 @@ src/
   gfx/
     brush/     the one brush: .kbrush model, settings, tips, stroke engine (previews and Paint's live strokes), built-in brushes, the shared brush library
     gfx3d/     the 3D engine: camera, gizmo, target + renderer, shaders, picking, BVH, grid, view cube, mesh upload
-    gpu/       2D GPU compositing (layer.wgsl, Paint GpuDoc)
+    gpu/       2D GPU layer compositor (layer.wgsl), shared by Rig 2D and Paint's canvas (Paint's layer colour as `tint_as_colour`, Paint's Dissolve hash)
   audio/  formats/  platform/  project/  services/
   modules/
     mod.rs       the module interface (Tab, TabCtx, notify...): shared folders may use it

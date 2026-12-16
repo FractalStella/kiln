@@ -130,6 +130,13 @@ impl Paint {
     /// Draws the open canvases other than the current one, under it and its overlays (canvas_ui calls this before it
     /// draws the current canvas), so a canvas moved over another never hides the brush outline or the selection.
     pub(super) fn board_draw(&mut self, painter: &egui::Painter, ppp: f32) {
+        let now = std::time::Instant::now();
+        // Not the current canvas: it is drawn right after this, and coming back to Paint should not copy it all again.
+        for (id, d) in self.docs.iter_mut() {
+            if Some(*id) != self.cur {
+                d.drop_idle_gpu(now);
+            }
+        }
         if !self.board_on {
             return;
         }

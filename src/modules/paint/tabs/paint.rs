@@ -85,6 +85,8 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
 const PUBLISH_DELAY: Duration = Duration::from_millis(120);
 const MAX_BRUSH: i32 = 128;
 const MAX_SOFT_BRUSH: f32 = 500.0;
+/// A canvas not drawn for this long lets go of its GPU layer stack (Board keeps one per canvas otherwise).
+const GPU_STACK_IDLE: Duration = Duration::from_secs(10);
 const SPRING: Duration = Duration::from_millis(250);
 /// How long a freehand stroke must rest before it snaps to the shape it was meant to be (QA-0203).
 const HOLD_SNAP: Duration = Duration::from_millis(600);
@@ -115,6 +117,8 @@ struct Doc {
     layers_gpu: Option<gpu_stack::GpuStack>,
     /// The last frame drew the GPU stack's picture, so `gpu`'s texture missed the changes since.
     shown_on_gpu: bool,
+    /// When `show` last drew this canvas (`drop_idle_gpu`).
+    shown_at: Option<Instant>,
 }
 
 impl Paint {
@@ -180,9 +184,10 @@ impl Doc {
     /// the GPU stack cannot draw this stack, the CPU composes the changed area and `gpu` uploads it.
     fn show(&mut self, gpu: &Gpu, on_gpu: bool) -> (eframe::wgpu::TextureView, bool) {
         self.stack.same_size(self.buf.w, self.buf.h);
-        if !on_gpu {
+        self.shown_at = Some(Instant::now());
+        if !on_gpu || self.stack.simple() {
             self.layers_gpu = None;
-        } else if !self.stack.simple() {
+        } else {
             let layers = self.layers_gpu.get_or_insert_with(|| gpu_stack::GpuStack::new(gpu));
             if layers.sync(&mut self.stack, &mut self.buf)
                 && let Some(view) = layers.view().cloned()
@@ -206,6 +211,12 @@ impl Doc {
             self.gpu.sync(&gpu.device, &gpu.queue, &mut self.buf);
         }
         (self.gpu.view.clone(), false)
+    }
+    /// Lets go of the GPU layer stack when the canvas has not been drawn for `GPU_STACK_IDLE`.
+    fn drop_idle_gpu(&mut self, now: Instant) {
+        if self.shown_at.is_none_or(|t| now.duration_since(t) > GPU_STACK_IDLE) {
+            self.layers_gpu = None;
+        }
     }
     /// The picture as every shown layer makes it.
     fn flat(&mut self) -> Vec<u8> {
@@ -946,6 +957,7 @@ impl Paint {
             stale: None,
             layers_gpu: None,
             shown_on_gpu: false,
+            shown_at: None,
         }
     }
     /// Puts the open canvas back with the others when another one opens in the same frame, so its layers and

@@ -1,3 +1,8 @@
+//! Kiln's 2D layer compositor on the GPU (`Compositor`, layer.wgsl), shared by Rig 2D and Paint's canvas: layers
+//! with blend modes, masks, clipping and groups mixed in half-float targets.
+//! Paint's rules it follows so Paint's GPU and CPU pictures agree: `DrawLayer::tint_as_colour` is Paint's layer
+//! colour (layers::tinted), and Dissolve's `dissolve_roll` must stay identical to Paint's `layers::dissolve_roll`
+//! (Rig 2D's Dissolve uses the same pattern).
 use crate::gfx::rig2d::model::Blend;
 use eframe::wgpu;
 use std::sync::Arc;
@@ -40,6 +45,11 @@ impl GpuTex {
             wgpu::Extent3d { width: self.w, height: self.h, depth_or_array_layers: 1 },
         );
     }
+    /// Copies rectangle `rect` (x, y, width, height) of RGBA8 pixels `px`, rows `row_w` pixels wide, into the same
+    /// place of this texture.
+    pub fn write_rgba8_rect(&self, g: &Gpu, px: &[u8], row_w: u32, rect: [u32; 4]) {
+        write_rgba8_rect(&g.queue, &self.tex, px, row_w, rect);
+    }
     pub fn r8(g: &Gpu, w: u32, h: u32, data: &[u8]) -> Self {
         Self::make(g, w, h, wgpu::TextureFormat::R8Unorm, 1, data)
     }
@@ -63,6 +73,28 @@ impl GpuTex {
         let view = tex.create_view(&Default::default());
         Self { tex, view, w, h }
     }
+}
+
+/// Copies rectangle `rect` (x, y, width, height) of RGBA8 pixels `px`, rows `row_w` pixels wide, into the same place
+/// of `tex` (for textures held outside a `GpuTex`, like Paint's canvas).
+pub fn write_rgba8_rect(queue: &wgpu::Queue, tex: &wgpu::Texture, px: &[u8], row_w: u32, rect: [u32; 4]) {
+    let [x, y, w, h] = rect;
+    if w == 0 || h == 0 {
+        return;
+    }
+    let start = ((y * row_w + x) * 4) as usize;
+    let end = (((y + h - 1) * row_w + x + w) * 4) as usize;
+    write_rect(queue, tex, &px[start..end], row_w * 4, rect);
+}
+/// Copies `data`, which starts at the rectangle's first pixel and has `bytes_per_row` bytes per row, into rectangle
+/// `rect` (x, y, width, height) of `tex`.
+pub fn write_rect(queue: &wgpu::Queue, tex: &wgpu::Texture, data: &[u8], bytes_per_row: u32, [x, y, w, h]: [u32; 4]) {
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo { texture: tex, mip_level: 0, origin: wgpu::Origin3d { x, y, z: 0 }, aspect: wgpu::TextureAspect::All },
+        data,
+        wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(bytes_per_row), rows_per_image: Some(h) },
+        wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+    );
 }
 
 pub struct GpuMask {
@@ -369,6 +401,13 @@ impl Compositor {
                 | extra,
             view_formats: &[],
         })
+    }
+    /// Lets go of the stage, group and display targets (the next `resize` makes them again), for a user that stops
+    /// drawing for a while.
+    pub fn free_targets(&mut self) {
+        self.pool.clear();
+        self.display = None;
+        self.display_view = None;
     }
     pub fn resize(&mut self, w: u32, h: u32) -> bool {
         if self.size == (w, h) && !self.pool.is_empty() {

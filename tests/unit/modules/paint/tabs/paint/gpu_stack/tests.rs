@@ -220,3 +220,29 @@ fn every_mode_matches_over_one_layer() {
         assert!(alpha <= 2 && premul <= 2 && straight <= 2, "{name}: alpha {alpha}, premultiplied {premul}, straight {straight}");
     }
 }
+
+/// A CPU frame (a fallback) patches the current layer's effects picture without changing its serial; when the GPU
+/// next draws, another layer is current, and it must still copy the patched part.
+#[test]
+fn effects_patched_on_a_cpu_frame_reach_the_gpu() {
+    let Some(g) = gpu() else { return };
+    let (mut s, mut live) = mixed_stack();
+    let shadowed = s.list.iter().position(|l| l.effects.any()).unwrap();
+    s.switch(&mut live, shadowed);
+    let mut gs = GpuStack::new(&g);
+    assert!(gs.sync(&mut s, &mut live));
+    for y in 20..23 {
+        for x in 30..34 {
+            live.put(x, y, [0, 200, 255, 255]);
+        }
+    }
+    // What `Doc::refresh_view` does on a CPU frame.
+    let area = s.fx_area(Rect::new(30, 20, 4, 3));
+    let mut view = vec![0; live.px.len()];
+    s.compose_into(&live, &mut view, area);
+    let other = s.list.iter().position(|l| !l.folder && !l.effects.any()).unwrap();
+    s.switch(&mut live, other);
+    assert!(gs.sync(&mut s, &mut live));
+    let (alpha, premul, straight) = worst_difference(&gs.read(), &s.flat(&live));
+    assert!(alpha <= 2 && premul <= 2 && straight <= 2, "alpha {alpha}, premultiplied {premul}, straight {straight}");
+}

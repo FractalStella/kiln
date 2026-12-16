@@ -94,13 +94,14 @@ fn ch(b: f32, s: f32, mode: u32) -> f32 {
     default: { return s; }
   }
 }
-// Dissolve's chance for the texel at `p`: the integer hash of Paint's layers::mix_at on the texel's index in the
-// layer's texture, so Paint's GPU and CPU pictures dissolve the same pixels.
+// Dissolve's chance for the pixel at document point `p`: must stay identical to Paint's layers::dissolve_roll, so
+// Paint's GPU and CPU pictures dissolve the same pixels. x and y are hashed apart, so any picture width or a point
+// left of or above the canvas (a Rig 2D part) gets no repeats or streaks.
 fn dissolve_roll(p: vec2<f32>) -> f32 {
-  let q = vec2<u32>(max(floor(p), vec2<f32>(0.0)));
-  let i = q.y * textureDimensions(color_tex).x + q.x;
-  var h = (i * 0x9E3779B1u) ^ ((i >> 15u) * 0x85EBCA6Bu);
-  h = (h ^ (h >> 13u)) * 0xC2B2AE35u;
+  let q = bitcast<vec2<u32>>(vec2<i32>(floor(p)));
+  var h = (q.x * 0x9E3779B1u) ^ (q.y * 0x85EBCA6Bu);
+  h = (h ^ (h >> 16u)) * 0x7FEB352Du;
+  h = (h ^ (h >> 15u)) * 0x846CA68Bu;
   return f32((h ^ (h >> 16u)) & 0xFFFFu) / 65536.0;
 }
 @fragment fn fs(in: VOut) -> @location(0) vec4<f32> {

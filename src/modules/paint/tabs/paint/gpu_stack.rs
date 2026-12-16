@@ -5,7 +5,7 @@
 //! The CPU picture (`Doc::view`) stays the reference for picking, merging, publishing and saving.
 use super::buf::{PixBuf, Rect};
 use super::layers::{Picture, PlanDraw, PlanStep, Stack, mask_value};
-use crate::gfx::gpu::{Compositor, DrawLayer, GRP_BEGIN, GRP_END, Gpu, GpuMask, GpuTex, LayerGeo};
+use crate::gfx::gpu::{Compositor, DrawLayer, GRP_BEGIN, GRP_END, Gpu, GpuMask, GpuTex, LayerGeo, write_rect};
 use crate::gfx::rig2d::model::Blend;
 use eframe::wgpu;
 use std::collections::HashMap;
@@ -90,9 +90,16 @@ impl GpuStack {
     pub fn sync(&mut self, stack: &mut Stack, live: &mut PixBuf) -> bool {
         let max = self.g.device.limits().max_texture_dimension_2d as i32;
         if live.w <= 0 || live.h <= 0 || live.w > max || live.h > max {
+            self.held.clear();
+            self.fall_back();
             return false;
         }
-        let Some(plan) = stack.draw_plan(live) else { return false };
+        let Some(plan) = stack.draw_plan(live) else {
+            // Kept for the layers still there, so coming back copies only what changed meanwhile.
+            self.held.retain(|(uid, _), _| stack.list.iter().any(|l| l.uid == *uid));
+            self.fall_back();
+            return false;
+        };
         let before = self.uploaded_bytes;
         // Read before the pixel copies clear it: the effects picture of the current layer changed this far out.
         let live_changed = live.px_dirty.map(|d| stack.fx_area(d));
@@ -100,11 +107,9 @@ impl GpuStack {
         for h in self.held.values_mut() {
             h.seen = false;
         }
-        let active = stack.active;
-        for (k, pictures) in fx.iter().enumerate() {
-            if let Some((px, serial)) = pictures {
-                let patch = if k == active { live_changed } else { None };
-                self.copy_effects(stack.list[k].uid, px, *serial, (live.w, live.h), patch);
+        for (k, picture) in fx.iter().enumerate() {
+            if let Some((px, serial, patched)) = picture {
+                self.copy_effects(stack.list[k].uid, px, *serial, (live.w, live.h), *patched);
             }
         }
         for (uid, picture, buf) in stack.picture_bufs(live) {
@@ -119,6 +124,11 @@ impl GpuStack {
         }
         self.drawn = Some(plan);
         true
+    }
+    /// Lets go of the compositor's targets while the CPU draws the canvas (they are made again on the next draw).
+    fn fall_back(&mut self) {
+        self.comp.free_targets();
+        self.drawn = None;
     }
     /// Makes the texture for `key` hold `buf`, copying only `px_dirty` when the same buffer was copied before.
     fn copy_buf(&mut self, uid: u32, picture: Picture, buf: &mut PixBuf) {
@@ -177,32 +187,18 @@ impl GpuStack {
     }
     /// Copies rectangle `r` of RGBA pixels `px` (rows `w` wide) into `kept`.
     fn write(&self, kept: &Kept, px: &[u8], w: i32, r: Rect) {
-        let (tex, data, row) = match kept {
-            Kept::Colour(t) => {
-                let start = ((r.y * w + r.x) * 4) as usize;
-                let end = (((r.y + r.h - 1) * w + r.x + r.w) * 4) as usize;
-                (&t.tex, std::borrow::Cow::Borrowed(&px[start..end]), w * 4)
-            }
+        let rect = [r.x as u32, r.y as u32, r.w as u32, r.h as u32];
+        match kept {
+            Kept::Colour(t) => t.write_rgba8_rect(&self.g, px, w as u32, rect),
             Kept::Mask(m) => {
                 let mut values = Vec::with_capacity((r.w * r.h) as usize);
                 for y in r.y..r.y + r.h {
                     let i = ((y * w + r.x) * 4) as usize;
                     values.extend(px[i..i + (r.w * 4) as usize].chunks_exact(4).map(mask_value));
                 }
-                (&m.tex.tex, std::borrow::Cow::Owned(values), r.w)
+                write_rect(&self.g.queue, &m.tex.tex, &values, r.w as u32, rect);
             }
-        };
-        self.g.queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: tex,
-                mip_level: 0,
-                origin: wgpu::Origin3d { x: r.x as u32, y: r.y as u32, z: 0 },
-                aspect: wgpu::TextureAspect::All,
-            },
-            &data,
-            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row as u32), rows_per_image: Some(r.h as u32) },
-            wgpu::Extent3d { width: r.w as u32, height: r.h as u32, depth_or_array_layers: 1 },
-        );
+        }
     }
     /// Draws `plan` into the display texture. False when a picture it names is missing.
     fn draw(&mut self, plan: &[PlanStep], w: u32, h: u32) -> bool {
