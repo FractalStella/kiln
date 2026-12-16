@@ -294,6 +294,29 @@ fn the_transform_box_resizes_cancels_and_places_imports() {
     assert_eq!(doc.buf.get(32, 32), [0, 255, 0, 255]);
 }
 
+/// Ctrl+T then Enter with no change leaves a soft-edged selection's pixels as they were, and a moved selection keeps
+/// its shape rather than becoming its bounding rectangle.
+#[cfg(feature = "m-engine")]
+#[test]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
+fn the_transform_box_keeps_soft_pixels_and_the_selection_shape() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    let red = [255u8, 0, 0, 255];
+    let id = paint.add_tex(&mut cx, "t", 64, 64, red.repeat(64 * 64));
+    let mut doc = paint.load_doc(&cx, id).unwrap();
+    let soft = lasso::Shape::from_ellipse(Rect::new(10, 10, 20, 20)).and_then(|s| s.feathered(4, 64, 64)).unwrap();
+    paint.sel = Some(soft.area);
+    paint.shape = Some(soft);
+    paint.start_transform(&mut doc);
+    paint.xform_commit(&mut doc);
+    assert!((0..64).all(|y| (0..64).all(|x| doc.buf.get(x, y) == red)), "nothing changed");
+    let shape = paint.shape.clone().expect("the selection keeps its shape");
+    assert!(shape.cover(20, 20) > 200 && shape.cover(10, 10) < 64, "still round");
+}
+
 #[cfg(feature = "m-engine")]
 #[test]
 #[ignore = "screenshots: set KILN_SHOTS and VK_ICD_FILENAMES (lavapipe) to run"]

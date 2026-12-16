@@ -131,12 +131,7 @@ impl Paint {
     /// The band `width` pixels wide inside the selection's edge: what Border selects and Stroke paints. None with
     /// no selection.
     pub(super) fn sel_band(&self, doc: &Doc, width: i32) -> Option<lasso::Shape> {
-        let base = self.base_shape()?;
-        let outer = base.resized(width, doc.buf.w, doc.buf.h)?;
-        match base.resized(-width, doc.buf.w, doc.buf.h) {
-            Some(inner) => lasso::Shape::combine(&outer, &inner, lasso::SelMode::Subtract),
-            None => Some(outer),
-        }
+        self.base_shape()?.band(width, doc.buf.w, doc.buf.h)
     }
 
     /// Makes `shape` the selection; nothing left means nothing selected.

@@ -1419,13 +1419,14 @@ impl Paint {
                 }
             }
         } else {
-            let (kind, p0, p1) = quickshape::corners(&found);
             let mut shape_opts = eo.clone();
             shape_opts.fill_shape = false;
             let col = if tool == Tool::Eraser { [0; 4] } else { a };
             let mut rng = self.rng;
             let mut c = Ctx { o: &shape_opts, sel, rng: &mut rng };
-            shape(&mut doc.buf, &mut c, kind, p0.0, p0.1, p1.0, p1.1, col, false);
+            for (kind, p0, p1) in quickshape::pixel_pieces(&found) {
+                shape(&mut doc.buf, &mut c, kind, p0.0, p0.1, p1.0, p1.1, col, false);
+            }
             self.rng = rng;
         }
         doc.buf.keep_inside_guard();
