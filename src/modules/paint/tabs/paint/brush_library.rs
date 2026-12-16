@@ -232,7 +232,11 @@ fn header(ui: &mut egui::Ui, view: &mut View, all: &[Brush], shelf: &library::Sh
                     .hint_text("Search brushes")
                     .desired_width(ui.available_width()),
             )
-            .on_hover_text(format!("Search the {} brushes by name, group and note. {LIBRARY_HINT}", all.len()));
+            .on_hover_text(format!(
+                "Search the {} brushes by name, group and note. {}",
+                all.len(),
+                super::brush_panel::LIBRARY_HINT
+            ));
         });
     });
 }

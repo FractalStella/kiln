@@ -39,3 +39,13 @@ fn a_slot_not_measured_yet_still_gets_a_place() {
     let (_, none, _) = place(inner(1000.0), (200.0, -1.0, 150.0)).unwrap();
     assert_eq!(none, None);
 }
+
+#[test]
+fn a_dragged_rail_holds_whole_columns_from_one_to_three() {
+    // `super::*` is theme::bars.
+    for c in 1..=RAIL_MAX_COLUMNS {
+        assert_eq!(rail_columns_for(rail_w(c)), c, "a rail {c} columns wide stays {c}");
+    }
+    assert_eq!(rail_columns_for(4.0), 1, "the narrowest rail is one vertical line of buttons");
+    assert_eq!(rail_columns_for(2000.0), RAIL_MAX_COLUMNS);
+}

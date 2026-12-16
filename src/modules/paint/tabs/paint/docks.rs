@@ -30,7 +30,8 @@ pub(super) const PANELS: [(&str, PanelTab<'static>); 9] = [
 ];
 
 /// The Docks menu's rows: each shows or hides a family of panels, its main panel first.
-pub(super) const FAMILIES: [&[&str]; 4] = [&["colour"], &["brushes"], &["layers", "history", "fill", "effects"], &["preview", "navigator", "timelapse"]];
+pub(super) const FAMILIES: [&[&str]; 4] =
+    [&["colour"], &["brushes"], &["layers", "history", "fill", "effects"], &["preview", "navigator", "timelapse"]];
 
 /// Laptop's right column: Colour and Brushes above, Layers and the Game preview below (mockup Laptop.png).
 const LAPTOP_UPPER: [&str; 2] = ["colour", "brushes"];

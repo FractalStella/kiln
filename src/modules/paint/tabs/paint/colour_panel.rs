@@ -80,7 +80,7 @@ impl Paint {
             ui.spacing_mut().item_spacing.y = 0.0;
             inset(ui, |ui| self.colour_panel(ui, room - size::INSET * 2.0));
             self.palette_section(ui, Some(doc));
-            let open_id = egui::Id::new("paint_colour_sliders_open");
+            let open_id = egui::Id::unique("paint_colour_sliders_open");
             let open = ui.data_mut(|d| *d.get_persisted_mut_or(open_id, false));
             let head = band(ui, egui::Sense::click(), |ui| {
                 crate::theme::glyph(
@@ -130,7 +130,8 @@ impl Paint {
         ui.add_space(size::GAP_M);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = size::GAP_S;
-            for (second, c, name) in [(false, self.c1, "Brush colour (left mouse): the wheel edits it"), (true, self.c2, SECOND_COLOUR_TIP)] {
+            for (second, c, name) in [(false, self.c1, "Brush colour (left mouse): the wheel edits it"), (true, self.c2, SECOND_COLOUR_TIP)]
+            {
                 let (rect, r) = ui.allocate_exact_size(egui::vec2(SWATCH, SWATCH), egui::Sense::click());
                 // The wheel always edits the brush colour, the one the left mouse paints with; the second colour is swapped in.
                 let on = !second;
@@ -154,7 +155,7 @@ impl Paint {
                     egui::vec2(hex_w, SWATCH),
                     egui::TextEdit::singleline(hex)
                         .font(egui::FontId::monospace(crate::theme::text::PANEL))
-                        .vertical_align(egui::Align::Center)
+                        .align(egui::Align2::LEFT_CENTER)
                         .hint_text("#ff7a2e"),
                 )
                 .on_hover_text("The colour as hex");

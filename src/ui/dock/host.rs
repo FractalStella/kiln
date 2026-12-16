@@ -142,8 +142,16 @@ impl Host<'_> {
         let before = tree.clone();
         let area = ui.available_rect_before_wrap();
         let plan = self.plan(&ctx, &tree, area.width(), hidden);
-        let mut frame =
-            Frame { groups: Vec::new(), picked_up: None, whole: Vec::new(), dropped: false, moves: Vec::new(), hides: Vec::new(), content, derived: false };
+        let mut frame = Frame {
+            groups: Vec::new(),
+            picked_up: None,
+            whole: Vec::new(),
+            dropped: false,
+            moves: Vec::new(),
+            hides: Vec::new(),
+            content,
+            derived: false,
+        };
         if !hidden {
             match plan.fit {
                 _ if matches!(plan.left, adaptive::Side::Strip) && matches!(plan.right, adaptive::Side::Strip) => {
@@ -220,12 +228,11 @@ impl Host<'_> {
             let want = tree.sizes[i].clamp(least, max);
             // No fill under the whole edge: each dock fills itself and only the gaps between docks get the gap colour,
             // so a see-through dock is no darker than the rest of the chrome (two see-through layers hid the picture).
-            let res =
-                panel.resizable(false).exact_size(want).frame(egui::Frame::NONE).show(ui, |ui| {
-                    let r = ui.available_rect_before_wrap();
-                    self.node(ui, r, &mut node, &format!("{i}"), frame);
-                    ui.advance_cursor_after_rect(r);
-                });
+            let res = panel.resizable(false).exact_size(want).frame(egui::Frame::NONE).show(ui, |ui| {
+                let r = ui.available_rect_before_wrap();
+                self.node(ui, r, &mut node, &format!("{i}"), frame);
+                ui.advance_cursor_after_rect(r);
+            });
             // The seam on the work-area side resizes the edge.
             let r = res.response.rect;
             let seam = match side {
