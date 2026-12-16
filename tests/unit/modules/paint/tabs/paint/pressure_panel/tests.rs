@@ -41,3 +41,14 @@ fn kiln_paint_brushes_can_follow_tilt() {
     }
     assert!(crate::gfx::brush::settings::SOURCES.iter().any(|s| s.0 == TILT && s.3 & kiln != 0));
 }
+
+#[test]
+fn wetness_on_a_kiln_brush_follows_carry_paint() {
+    let mut v = Vals::default();
+    assert!(wet_ready(&v, "size_dyn", KILN).0);
+    let (ready, switch) = wet_ready(&v, "wet_dyn", KILN);
+    assert!(!ready && switch.contains("Carry paint"));
+    v.set("wet_on", 1.0);
+    assert!(wet_ready(&v, "wet_dyn", KILN).0);
+    assert!(!wet_ready(&v, "wet_dyn", crate::gfx::brush::settings::CSP).0, "Clip Studio brushes mix with Color mixing");
+}

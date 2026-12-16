@@ -157,7 +157,7 @@ impl Paint {
                     && i < list.len()
                 {
                     list.remove(i);
-                    self.status = "Guide taken away".into();
+                    self.note("Guide taken away");
                 }
                 true
             }

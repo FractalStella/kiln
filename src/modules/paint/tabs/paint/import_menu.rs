@@ -54,7 +54,7 @@ impl Paint {
             return;
         };
         if let Some(from) = from {
-            self.status = super::file_formats::converted_note(&from);
+            self.note(super::file_formats::converted_note(&from));
         }
         let name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("image").to_string();
         d.stack.add(&mut d.buf, None, Some(name));

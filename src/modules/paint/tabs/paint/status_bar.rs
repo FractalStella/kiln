@@ -8,6 +8,8 @@ const FACT_GAP: f32 = 20.0;
 const PRESETS_W: f32 = 78.0;
 /// How long a status message stays before it fades.
 const STATUS_SHOWN_SECS: f64 = 5.0;
+/// Why the view does not turn: the board draws the other canvases upright.
+pub(super) const ROTATE_BOARD_TIP: &str = "Rotate view works with one canvas open: the board draws the others upright";
 
 impl Paint {
     /// The bottom bar: size, colour format, the pixel under the pointer and the current layer; messages at the right.
@@ -48,8 +50,9 @@ impl Paint {
             ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(STATUS_SHOWN_SECS - (now - since)));
         }
         let status = self.status.clone();
+        let colour = if self.status == self.status_note { crate::theme::TEXT_SECONDARY } else { crate::theme::WARNING };
         let right = move |ui: &mut egui::Ui| {
-            ui.label(egui::RichText::new(status).size(crate::theme::text::SMALL).color(crate::theme::WARNING));
+            ui.label(egui::RichText::new(status).size(crate::theme::text::SMALL).color(colour));
         };
         let right = (!self.status.is_empty()).then(|| Box::new(right) as crate::theme::bars::Slot);
         let slots = crate::theme::Slots { left: Some(Box::new(left)), centre: None, right };
@@ -75,8 +78,9 @@ impl Paint {
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = size::GAP_S;
-                            if crate::theme::icon_btn(ui, "search", "Zoom out").clicked() {
-                                self.set_zoom_at_centre(self.zoom / 2.0);
+                            // The same actions the keys run, so the pill zooms by the same steps.
+                            if crate::theme::icon_btn(ui, "minus", &actions::tip(&actions::ZOOM_OUT)).clicked() {
+                                self.queued.push(actions::ZOOM_OUT.id);
                             }
                             // The zoom is typed here or picked from the presets (QA-0174); Ctrl+0 fits, Ctrl+1 is 100 %.
                             let mut percent = (self.zoom * 100.0).round();
@@ -85,6 +89,9 @@ impl Paint {
                             let r = ui.add_sized([56.0, size::CONTROL], field).on_hover_text("Zoom: drag or type; right-click for presets");
                             if r.changed() {
                                 self.set_zoom_at_centre(percent / 100.0);
+                            }
+                            if crate::theme::icon_btn(ui, "plus", &actions::tip(&actions::ZOOM_IN)).clicked() {
+                                self.queued.push(actions::ZOOM_IN.id);
                             }
                             r.context_menu(|ui| {
                                 // The same actions the keys run, so the behaviour lives in one place.
@@ -105,8 +112,13 @@ impl Paint {
                                 self.fit_pending = true;
                             }
                             // The turned view's angle (QA-0175); a click turns the view on, a right-click upright again.
-                            let turn = crate::theme::icon_btn(ui, "rotate", "Rotate view; right-click to turn it upright");
-                            if turn.clicked() && self.docs.len() <= 1 {
+                            let single = self.docs.len() <= 1;
+                            let tip = if single { "Rotate view; right-click to turn it upright" } else { ROTATE_BOARD_TIP };
+                            let turn = ui
+                                .add_enabled_ui(single, |ui| crate::theme::icon_btn(ui, "rotate", tip))
+                                .inner
+                                .on_disabled_hover_text(ROTATE_BOARD_TIP);
+                            if turn.clicked() {
                                 self.rotate_view(ROTATE_STEP);
                             }
                             if turn.secondary_clicked() {

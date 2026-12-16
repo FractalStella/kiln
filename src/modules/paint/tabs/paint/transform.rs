@@ -523,7 +523,7 @@ impl Paint {
         self.drag = None;
         doc.buf.guard = None;
         doc.buf.lock_alpha = false;
-        self.status = "Transform: drag a handle to resize, the inside to move, just outside to turn. Enter applies, Esc cancels".into();
+        self.note("Transform: drag a handle to resize, the inside to move, just outside to turn. Enter applies, Esc cancels");
         self.xform = Some(Xform {
             doc: doc.id,
             layer: doc.stack.active,

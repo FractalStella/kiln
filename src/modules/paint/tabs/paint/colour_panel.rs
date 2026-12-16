@@ -59,12 +59,12 @@ impl Paint {
     /// The Colour dock: the wheel across the whole width, the colour row under it, then the Palette section (two rows
     /// of swatches by default) and the folded Sliders section (the dock cleanup's colour_dock.png mockup). Nothing sits
     /// beside the wheel; a dock too short for all of it scrolls, whole sections at a time never cut by a shrunk wheel.
-    pub(super) fn colour_dock(&mut self, ui: &mut egui::Ui, doc: &Doc) {
+    pub(super) fn colour_dock(&mut self, ui: &mut egui::Ui, doc: Option<&Doc>) {
         egui::ScrollArea::vertical().id_salt("paint_colour_dock").auto_shrink([false, false]).show(ui, |ui| {
             egui::Frame::NONE.inner_margin(egui::Margin::same(size::INSET as i8)).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 self.colour_panel(ui);
-                self.palette_section(ui, Some(doc));
+                self.palette_section(ui, doc);
                 self.sliders_section(ui);
             });
         });
@@ -145,8 +145,11 @@ impl Paint {
                 )
                 .on_hover_text("The colour as hex");
             if r.lost_focus() {
-                let h = hex.clone();
-                self.set_color(n, ops::hex2rgb(&h).unwrap_or(cur));
+                let (enter, escape) = ui.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
+                match hex_commit(hex, cur, enter, escape) {
+                    Some(c) => self.set_color(n, c),
+                    None => self.hex1 = ops::rgb2hex(cur),
+                }
             }
             self.wheel_shape(ui);
             self.clear_button(ui);
@@ -244,11 +247,30 @@ impl Paint {
         swatch(ui.painter(), rect.shrink(RING_INSET), [0; 3], true);
         let ring = if on { crate::theme::ACCENT } else { crate::theme::SEPARATOR };
         ui.painter().rect_stroke(rect.shrink(BORDER_WIDTH), SWATCH_ROUND, egui::Stroke::new(BORDER_WIDTH, ring), egui::StrokeKind::Inside);
-        let tip = "Make the brush colour transparent: every brush and tool erases with it";
+        let tip = if on {
+            "The brush colour is transparent: every brush and tool erases with it. Click to paint with the colour again"
+        } else {
+            "Make the brush colour transparent: every brush and tool erases with it"
+        };
         if r.on_hover_text(tip).clicked() {
-            self.set_clear(n);
+            if on {
+                self.clear[0] = false;
+            } else {
+                self.set_clear(n);
+            }
         }
     }
+}
+
+/// The colour a hex field sets when it loses focus with `text` in it, the colour being `cur`: Enter sets what it
+/// reads, Esc nothing, and a click away only a colour that was typed, so leaving the field untouched keeps a
+/// transparent brush colour transparent. None also when the text is not a colour.
+pub(super) fn hex_commit(text: &str, cur: [u8; 3], enter: bool, escape: bool) -> Option<[u8; 3]> {
+    if escape {
+        return None;
+    }
+    let c = ops::hex2rgb(text)?;
+    (enter || c != cur).then_some(c)
 }
 
 #[cfg(test)]

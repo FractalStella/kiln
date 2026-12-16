@@ -241,3 +241,22 @@ fn a_bleeding_stroke_wets_the_paper_for_its_time() {
     assert!(damp.wet(32, 16, 100.0) > 0.9);
     assert_eq!(damp.wet(32, 16, 104.0), 0.0);
 }
+
+#[test]
+fn a_light_touch_picks_up_less_of_the_picture() {
+    let mut b = Brush::default();
+    b.vals.set("wet_on", 1.0);
+    b.vals.set("wet_load", 0.0);
+    b.vals.set("wet_drag", 50.0);
+    let red = |_: f32, _: f32| [1.0, 0.0, 0.0, 1.0];
+    let blue = |_: f32, _: f32| [0.0, 0.0, 1.0, 1.0];
+    let run = |pickup: f32| {
+        let mut w = Wet::of(KILN, &b).unwrap();
+        w.set_pickup(pickup);
+        w.step([0.0; 3], &red, (0.0, 0.0), 5.0, 0.0);
+        w.step([0.0; 3], &blue, (10.0, 0.0), 5.0, 10.0).colour
+    };
+    let (full, none) = (run(1.0), run(0.0));
+    assert!(full[2] > 0.3, "a full touch takes up the blue it passes: {full:?}");
+    assert!(none[0] > 0.99 && none[2] < 0.01, "no pickup keeps the red it started with: {none:?}");
+}

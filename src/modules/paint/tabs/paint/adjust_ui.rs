@@ -215,7 +215,7 @@ impl Paint {
             doc.stack.wrote();
             Self::mark_changed(doc);
         }
-        self.status = format!("{} applied", kind.name());
+        self.note(format!("{} applied", kind.name()));
     }
 
     /// The open adjustment's window beside the canvas, and its preview.

@@ -28,12 +28,23 @@ fn dragged_brushes_come_first_in_their_order_and_the_rest_keep_theirs() {
 fn moving_a_tile_keeps_the_new_order_and_other_lists_untouched() {
     let mut s = Shelf { order: vec!["x".into(), "a".into(), "y".into()], ..Shelf::default() };
     let shown: Vec<String> = ["a", "b", "c"].map(String::from).to_vec();
-    s.move_to(&shown, 2, 0);
-    assert_eq!(s.order, ["x", "c", "a", "b", "y"]);
+    let all: Vec<String> = ["x", "a", "y", "b", "c"].map(String::from).to_vec();
+    s.move_to(&all, &shown, 2, 0);
+    assert_eq!(s.order, ["x", "c", "y", "a", "b"]);
     let (a, b, c) = (brush("a", "A"), brush("b", "B"), brush("c", "C"));
     assert_eq!(ids(&s.arrange(vec![&a, &b, &c])), ["c", "a", "b"]);
-    s.move_to(&shown, 9, 0);
+    s.move_to(&all, &shown, 9, 0);
     assert_eq!(s.order.len(), 5);
+}
+
+#[test]
+fn reordering_one_category_leaves_the_others_where_they_were() {
+    let mut s = Shelf::default();
+    let all: Vec<String> = ["a", "p", "b", "q", "c"].map(String::from).to_vec();
+    let favourites: Vec<String> = ["a", "b", "c"].map(String::from).to_vec();
+    // a to the end of Favourites: p and q, which are not favourites, keep their places.
+    s.move_to(&all, &favourites, 0, 2);
+    assert_eq!(s.order, ["b", "p", "c", "q", "a"]);
 }
 
 #[test]

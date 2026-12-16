@@ -142,7 +142,10 @@ impl Paint {
         }
         let rect = self.canvas_rect;
         let gpu = self.gpu.clone();
-        let flags = if self.srgb_target { canvas::F_SRGB } else { 0 } | if self.opts.grid { canvas::F_GRID } else { 0 };
+        // Flip view mirrors every canvas in its place, as the current one is.
+        let flags = if self.srgb_target { canvas::F_SRGB } else { 0 }
+            | if self.opts.grid { canvas::F_GRID } else { 0 }
+            | if self.flip_view { canvas::F_FLIP_X } else { 0 };
         for (n, (id, r)) in self.board_rects.clone().into_iter().enumerate() {
             let s = self.board_screen(r);
             if Some(id) == self.cur || !s.intersects(rect) {

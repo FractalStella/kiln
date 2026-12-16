@@ -156,6 +156,11 @@ pub fn reserved_for(keys: &KeyboardShortcut) -> Option<&'static str> {
     RESERVED.iter().find(|(m, k, _)| to_text(&KeyboardShortcut::new(*m, *k)) == text).map(|(.., what)| *what)
 }
 
+/// The first keys Kiln gives `what` ("undo") in every module, as shown ("Ctrl+Z"), so a tip never spells them by hand.
+pub fn reserved_label(what: &str) -> Option<String> {
+    RESERVED.iter().find(|r| r.2 == what).map(|(m, k, _)| label(&KeyboardShortcut::new(*m, *k)))
+}
+
 /// The other actions of the same list that `keys` also runs.
 pub fn clashes<'a>(tab: &str, actions: &'a [Action], action: &Action, keys: &KeyboardShortcut) -> Vec<&'a Action> {
     let text = to_text(keys);

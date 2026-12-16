@@ -65,7 +65,7 @@ impl Paint {
                         if let Some(rs) = self.assist.get_mut(&doc.id) {
                             rs.remove(r);
                         }
-                        self.status = "Drawing ruler taken away".into();
+                        self.note("Drawing ruler taken away");
                     }
                     _ => return false,
                 }
