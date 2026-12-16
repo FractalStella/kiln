@@ -72,7 +72,7 @@ impl Paint {
         crate::theme::menu_text(ui, "Select", |ui| {
             let none = "Select an area first";
             if crate::theme::menu_item(ui, "Select all").on_hover_text(&actions::tip(&actions::SELECT_ALL)).clicked() {
-                self.sel = Some(d.buf.full());
+                self.select_all(d);
                 ui.close();
             }
             if crate::theme::enabled_group(ui, selected, "Nothing is selected", |ui| {

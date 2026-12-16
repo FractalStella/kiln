@@ -6,7 +6,7 @@ fn buf(w: i32, h: i32, fill: [u8; 4]) -> PixBuf {
 
 fn run(b: &PixBuf, off: (i32, i32), heal: bool) -> Run {
     let px = Arc::new(b.px.clone());
-    Run { src: px.clone(), base: px, w: b.w, h: b.h, off, heal, hard: 1.0, alpha: 1.0 }
+    Run { src: px.clone(), base: px, w: b.w, h: b.h, off, heal, hard: 1.0, alpha: 1.0, reached: Vec::new() }
 }
 
 fn paint_square(b: &mut PixBuf, x0: i32, y0: i32, n: i32, c: [u8; 4]) {
@@ -42,9 +42,9 @@ fn over_scales_the_copy_by_weight() {
 fn clone_copies_from_the_offset_place() {
     let mut b = buf(40, 20, [0; 4]);
     paint_square(&mut b, 4, 4, 6, [255, 0, 0, 255]);
-    let r = run(&b, (-20, 0), false);
+    let mut r = run(&b, (-20, 0), false);
     // Pixels 20 to the right take what is 20 to their left.
-    dab(&mut b, &r, 27, 7, 8, None);
+    dab(&mut b, &mut r, 27, 7, 8, None);
     assert_eq!(b.get(27, 7), [255, 0, 0, 255]);
     assert_eq!(b.get(24, 5), [255, 0, 0, 255]);
     assert_eq!(b.get(35, 7), [0; 4]);
@@ -54,8 +54,8 @@ fn clone_copies_from_the_offset_place() {
 fn clone_stays_inside_the_selection() {
     let mut b = buf(40, 20, [0; 4]);
     paint_square(&mut b, 4, 4, 6, [255, 0, 0, 255]);
-    let r = run(&b, (-20, 0), false);
-    dab(&mut b, &r, 27, 7, 8, Some(Rect::new(0, 0, 27, 20)));
+    let mut r = run(&b, (-20, 0), false);
+    dab(&mut b, &mut r, 27, 7, 8, Some(Rect::new(0, 0, 27, 20)));
     assert_eq!(b.get(26, 7)[3], 255);
     assert_eq!(b.get(27, 7), [0; 4]);
 }
@@ -64,8 +64,8 @@ fn clone_stays_inside_the_selection() {
 fn clone_reads_the_snapshot_not_its_own_paint() {
     let mut b = buf(40, 10, [0; 4]);
     paint_square(&mut b, 2, 2, 4, [0, 255, 0, 255]);
-    let r = run(&b, (-10, 0), false);
-    line(&mut b, &r, (12, 4), (30, 4), 4, None);
+    let mut r = run(&b, (-10, 0), false);
+    line(&mut b, &mut r, (12, 4), (30, 4), 4, None);
     // The copy is 10 to the left of the stroke, so nothing reaches past the first green square's twin.
     assert_eq!(b.get(30, 4), [0; 4]);
     assert_eq!(b.get(13, 3)[3], 255);
@@ -76,9 +76,10 @@ fn line_leaves_no_gap() {
     let b = buf(60, 20, [9, 9, 9, 255]);
     let mut dst = buf(60, 20, [0; 4]);
     let r =
-        Run { src: Arc::new(b.px.clone()), base: Arc::new(dst.px.clone()), w: 60, h: 20, off: (0, 0), heal: false, hard: 1.0, alpha: 1.0 };
-    dab(&mut dst, &r, 5, 10, 6, None);
-    line(&mut dst, &r, (5, 10), (50, 10), 6, None);
+        Run { src: Arc::new(b.px.clone()), base: Arc::new(dst.px.clone()), w: 60, h: 20, off: (0, 0), heal: false, hard: 1.0, alpha: 1.0, reached: Vec::new() };
+    let mut r = r;
+    dab(&mut dst, &mut r, 5, 10, 6, None);
+    line(&mut dst, &mut r, (5, 10), (50, 10), 6, None);
     for x in 5..=50 {
         assert_eq!(dst.get(x, 10)[3], 255, "gap at {x}");
     }
@@ -95,8 +96,8 @@ fn heal_keeps_the_texture_but_takes_the_surrounding_tone() {
             b.put(x, y, [100, 100, 100, 255]);
         }
     }
-    let r = run(&b, (-20, 0), true);
-    dab(&mut b, &r, 30, 10, 12, None);
+    let mut r = run(&b, (-20, 0), true);
+    dab(&mut b, &mut r, 30, 10, 12, None);
     let speck = b.get(30, 10)[0];
     let around = b.get(34, 10)[0];
     // Where the speck was copied it stays darker than the wall next to it, and the wall comes out as the dark tone.
@@ -113,8 +114,8 @@ fn plain_clone_does_not_match_tone() {
             b.put(x, y, [100, 100, 100, 255]);
         }
     }
-    let r = run(&b, (-20, 0), false);
-    dab(&mut b, &r, 30, 10, 12, None);
+    let mut r = run(&b, (-20, 0), false);
+    dab(&mut b, &mut r, 30, 10, 12, None);
     assert_eq!(b.get(30, 10)[0], 200);
 }
 
@@ -131,7 +132,20 @@ fn opacity_lets_the_old_picture_show() {
     paint_square(&mut b, 4, 4, 6, [255, 255, 255, 255]);
     let mut r = run(&b, (-20, 0), false);
     r.alpha = 0.5;
-    dab(&mut b, &r, 27, 7, 4, None);
+    dab(&mut b, &mut r, 27, 7, 4, None);
+    let v = b.get(27, 7)[0];
+    assert!(v > 100 && v < 160, "{v}");
+}
+
+#[test]
+fn crossing_dabs_in_one_stroke_do_not_build_up_past_the_opacity() {
+    let mut b = buf(40, 20, [0, 0, 0, 255]);
+    paint_square(&mut b, 4, 4, 6, [255, 255, 255, 255]);
+    let mut r = run(&b, (-20, 0), false);
+    r.alpha = 0.5;
+    for _ in 0..4 {
+        dab(&mut b, &mut r, 27, 7, 4, None);
+    }
     let v = b.get(27, 7)[0];
     assert!(v > 100 && v < 160, "{v}");
 }

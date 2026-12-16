@@ -28,6 +28,8 @@ pub fn draws(t: Tool) -> bool {
             | Tool::Gradient
             | Tool::Smudge
             | Tool::Blur
+            | Tool::Clone
+            | Tool::Heal
     )
 }
 

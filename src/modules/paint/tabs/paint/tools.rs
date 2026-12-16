@@ -544,47 +544,78 @@ impl FillMask {
     }
 }
 
+/// How far (largest channel, of 255) a fringe pixel may sit off the blend between the filled colour and the colour
+/// beyond it and still count as a soft edge between the two.
+const FRINGE_OFF_BLEND: f32 = 48.0;
+
 /// Colours the soft (anti-aliased) pixels that touch a filled area. A see-through one gets the fill laid behind it;
-/// a solid one is pulled toward the fill the closer it is to the colour that was filled, so a dark line stays dark.
+/// a solid one is pulled toward the fill by how much of the filled colour it holds. Only real soft edges change: a
+/// pixel must be a blend of the filled colour and a colour just beyond it (or, see-through, lead to something more
+/// solid), so the edge of a neighbouring flat shape keeps its colour.
 fn fill_fringe(b: &mut PixBuf, filled: &FillMask, area: Rect, sel: Option<Rect>, seed: [u8; 4], col: [u8; 4]) {
     let (w, h) = (b.w, b.h);
-    let mut ring: Vec<usize> = vec![];
+    let px_at = |b: &PixBuf, x: i32, y: i32| b.get(x, y).map(|v| v as f32);
+    let mut out: Vec<(usize, [u8; 4])> = vec![];
     for y in (area.y - FRINGE_REACH).max(0)..(area.y + area.h + FRINGE_REACH).min(h) {
         for x in (area.x - FRINGE_REACH).max(0)..(area.x + area.w + FRINGE_REACH).min(w) {
-            if filled.get(x, y) {
+            if filled.get(x, y) || sel.is_some_and(|s| !s.contains(x, y)) {
                 continue;
             }
-            let near = (-FRINGE_REACH..=FRINGE_REACH).any(|dy| {
-                (-FRINGE_REACH..=FRINGE_REACH).any(|dx| {
-                    let (nx, ny) = (x + dx, y + dy);
-                    (dx != 0 || dy != 0) && nx >= 0 && ny >= 0 && nx < w && ny < h && filled.get(nx, ny)
-                })
-            });
-            if near && sel.is_none_or(|s| s.contains(x, y)) {
-                ring.push((y * w + x) as usize);
+            let around = || {
+                (-FRINGE_REACH..=FRINGE_REACH)
+                    .flat_map(|dy| (-FRINGE_REACH..=FRINGE_REACH).map(move |dx| (x + dx, y + dy)))
+                    .filter(|&(nx, ny)| (nx, ny) != (x, y) && nx >= 0 && ny >= 0 && nx < w && ny < h)
+            };
+            if !around().any(|(nx, ny)| filled.get(nx, ny)) {
+                continue;
             }
+            let under = b.get(x, y);
+            let apart = (0..4).map(|k| (under[k] as i32 - seed[k] as i32).abs()).max().unwrap_or(0) as f32 / 255.0;
+            if apart >= 1.0 {
+                continue;
+            }
+            // The colour just beyond: the unfilled neighbour least like the filled colour.
+            let s = seed.map(|v| v as f32);
+            let far = around()
+                .filter(|&(nx, ny)| !filled.get(nx, ny))
+                .map(|(nx, ny)| px_at(b, nx, ny))
+                .max_by(|a, c| {
+                    let gap = |p: &[f32; 4]| (0..4).map(|k| (p[k] - s[k]).abs()).fold(0.0, f32::max);
+                    gap(a).total_cmp(&gap(c))
+                });
+            let Some(far) = far else { continue };
+            let u = under.map(|v| v as f32);
+            let d: [f32; 4] = std::array::from_fn(|k| far[k] - s[k]);
+            let v: [f32; 4] = std::array::from_fn(|k| u[k] - s[k]);
+            let len2: f32 = d.iter().map(|c| c * c).sum();
+            let t = if len2 > 0.0 { ((0..4).map(|k| v[k] * d[k]).sum::<f32>() / len2).clamp(0.0, 1.0) } else { 0.0 };
+            let off = (0..4).map(|k| (v[k] - d[k] * t).abs()).fold(0.0, f32::max);
+            if off > FRINGE_OFF_BLEND {
+                continue;
+            }
+            let pull = 1.0 - t;
+            if pull <= 0.0 {
+                continue;
+            }
+            let px = if col[3] == 0 {
+                // A transparent fill (QA-0045) clears the fringe as far as it is like the colour that was filled.
+                super::soft::erased(under, pull)
+            } else if under[3] < 255 {
+                if far[3] <= under[3] as f32 {
+                    continue;
+                }
+                // The line over the fill, as if the fill had been there first.
+                let top = under[3] as f32 / 255.0;
+                let mix = |k: usize| (under[k] as f32 * top + col[k] as f32 * (1.0 - top)).round() as u8;
+                [mix(0), mix(1), mix(2), under[3].max(col[3])]
+            } else {
+                std::array::from_fn(|k| (under[k] as f32 + (col[k] as f32 - under[k] as f32) * pull).round() as u8)
+            };
+            out.push((((y * w + x) * 4) as usize, px));
         }
     }
-    for at in ring {
-        let i = at * 4;
-        let under = [b.px[i], b.px[i + 1], b.px[i + 2], b.px[i + 3]];
-        let apart = (0..4).map(|k| (under[k] as i32 - seed[k] as i32).abs()).max().unwrap_or(0) as f32 / 255.0;
-        if apart >= 1.0 {
-            continue;
-        }
-        let out = if col[3] == 0 {
-            // A transparent fill (QA-0045) clears the fringe as far as it is like the colour that was filled.
-            super::soft::erased(under, 1.0 - apart)
-        } else if under[3] < 255 {
-            // The line over the fill, as if the fill had been there first.
-            let top = under[3] as f32 / 255.0;
-            let mix = |k: usize| (under[k] as f32 * top + col[k] as f32 * (1.0 - top)).round() as u8;
-            [mix(0), mix(1), mix(2), under[3].max(col[3])]
-        } else {
-            let pull = 1.0 - apart;
-            std::array::from_fn(|k| (under[k] as f32 + (col[k] as f32 - under[k] as f32) * pull).round() as u8)
-        };
-        b.px[i..i + 4].copy_from_slice(&out);
+    for (i, px) in out {
+        b.px[i..i + 4].copy_from_slice(&px);
     }
 }
 pub fn blit(b: &mut PixBuf, img: &Img, x0: i32, y0: i32, blend: bool, wrap: bool) {

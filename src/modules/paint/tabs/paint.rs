@@ -1317,7 +1317,7 @@ impl Paint {
                         let off = self.clone_off.unwrap_or((0, 0));
                         let base = Arc::new(doc.buf.px.clone());
                         let from = if eo.clone_all { Arc::new(doc.stack.flat(&doc.buf)) } else { base.clone() };
-                        let run = clone::Run {
+                        let mut run = clone::Run {
                             src: from,
                             base,
                             w: doc.buf.w,
@@ -1326,8 +1326,9 @@ impl Paint {
                             heal: tool == Tool::Heal,
                             hard: eo.clone_hard,
                             alpha: eo.clone_alpha,
+                            reached: Vec::new(),
                         };
-                        clone::dab(&mut doc.buf, &run, x, y, eo.size, sel);
+                        clone::dab(&mut doc.buf, &mut run, x, y, eo.size, sel);
                         doc.buf.keep_inside_guard();
                         d.clone = Some(run);
                     }
@@ -1482,7 +1483,7 @@ impl Paint {
                     d.ly = y;
                 }
                 Tool::Clone | Tool::Heal => {
-                    if let Some(run) = &d.clone {
+                    if let Some(run) = &mut d.clone {
                         clone::line(&mut doc.buf, run, (d.lx, d.ly), (x, y), eo.size, sel);
                         doc.buf.keep_inside_guard();
                     }
@@ -1695,6 +1696,11 @@ impl Paint {
         self.sel = None;
         self.shape = None;
         self.float = None;
+    }
+    /// Select all: the whole canvas, dropping any shape the old selection had.
+    fn select_all(&mut self, doc: &Doc) {
+        self.deselect();
+        self.sel = Some(doc.buf.full());
     }
     fn sample_xy(&self, doc: &Doc, x: i32, y: i32) -> Option<(i32, i32)> {
         if self.opts.tile {

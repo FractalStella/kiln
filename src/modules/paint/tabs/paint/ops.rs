@@ -118,9 +118,12 @@ pub fn ellipse_pixels(x0: i32, y0: i32, x1: i32, y1: i32, filled: bool, t: i32, 
     }
 }
 
-/// Whether the pixel at byte `i` is within `tol` (summed channel difference) of the colour `t`.
+/// Whether the pixel at byte `i` is within `tol` (summed channel difference) of the colour `t`. Colours are weighed
+/// by their alpha, so clear pixels match each other whatever colour they still hold.
 fn within(px: &[u8], i: usize, t: [i32; 4], tol: i32) -> bool {
-    (px[i] as i32 - t[0]).abs() + (px[i + 1] as i32 - t[1]).abs() + (px[i + 2] as i32 - t[2]).abs() + (px[i + 3] as i32 - t[3]).abs() <= tol
+    let pre = |c: i32, a: i32| (c * a + 127) / 255;
+    let a = px[i + 3] as i32;
+    (0..3).map(|k| (pre(px[i + k] as i32, a) - pre(t[k], t[3])).abs()).sum::<i32>() + (a - t[3]).abs() <= tol
 }
 
 /// Every pixel of the picture within `tol_pct` of the colour at (x0, y0), wherever it is: the magic wand with

@@ -196,3 +196,22 @@ fn paper_is_off_until_switched_on_and_falls_back_to_plain_paper() {
     o.paper_depth = 0.0;
     assert!(o.paper().is_none());
 }
+
+/// A fill at tolerance 0 leaves the edge of a neighbouring flat shape alone, however close its colour.
+#[test]
+fn a_fill_leaves_the_edge_of_a_neighbouring_flat_shape_alone() {
+    let o = Opts::default();
+    let mut rng = 1;
+    let grey = [240, 240, 240, 255];
+    let mut b = PixBuf::new(16, 8, [255, 255, 255, 255].repeat(16 * 8));
+    b.begin();
+    for y in 0..8 {
+        for x in 8..16 {
+            b.put(x, y, grey);
+        }
+    }
+    let c = Ctx { o: &o, sel: None, rng: &mut rng };
+    flood_seen(&mut b, None, &c, 2, 4, [255, 0, 0, 255]);
+    assert_eq!(b.get(7, 4), [255, 0, 0, 255]);
+    assert_eq!(b.get(8, 4), grey, "the neighbouring shape's edge keeps its colour");
+}

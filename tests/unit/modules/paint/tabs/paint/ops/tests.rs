@@ -152,3 +152,10 @@ fn halftone_screens_line_up_across_crops() {
         }
     }
 }
+
+#[test]
+fn clear_pixels_match_each_other_whatever_colour_they_hold() {
+    // Two clear pixels, one still holding red, then an opaque one.
+    let px = [0, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 255];
+    assert_eq!(colour_spans(&px, 3, 1, 0, 0, 0.0), vec![(0, 0, 1)]);
+}
