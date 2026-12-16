@@ -31,36 +31,45 @@ pub(super) fn tool_colour(t: Tool) -> egui::Color32 {
 
 impl Paint {
     pub(super) fn tool_column(&mut self, ui: &mut egui::Ui) {
-        ui.vertical_centered(|ui| {
-            ui.spacing_mut().item_spacing.y = 3.0;
-            // The colours stay in view: when the window is short the tools scroll above them.
-            egui::ScrollArea::vertical().max_height((ui.available_height() - COLOUR_BLOCK_H).max(60.0)).auto_shrink([false, true]).show(
-                ui,
-                |ui| {
-                    ui.spacing_mut().item_spacing.y = crate::theme::size::GAP_S;
-                    let mut n = 0;
-                    for (gi, (group, colour)) in TOOL_GROUPS.iter().enumerate() {
-                        if gi > 0 {
-                            ui.add_space(crate::theme::size::GAP_S);
-                        }
-                        for &t in group.iter() {
-                            let items = vec![crate::ui::dock::flyout::Item {
-                                name: TOOLS.iter().find(|x| x.0 == t).map_or("", |x| x.1).to_string(),
-                                keys: actions::keys(actions::tool_action(t)),
-                                hint: hint(t).to_string(),
-                            }];
-                            let lit = self.tool_lit(t).then_some(0);
-                            let mut icon = |p: &egui::Painter, _: usize, c: Pos2, col: egui::Color32| tool_icon(p, t, c, col);
-                            if crate::ui::dock::flyout::group(ui, TOOL_COLUMN_ID, n, *colour, &items, lit, &mut icon).is_some() {
-                                self.select_tool(t);
-                                self.spring = None;
-                            }
-                            n += 1;
-                        }
+        // The colours stay in view: when the window is short the tools scroll above them (the shared rail).
+        let me = std::cell::RefCell::new(&mut *self);
+        crate::theme::rail(
+            ui,
+            "paint_tools",
+            COLOUR_BLOCK_H,
+            |ui, columns| {
+                let mut n = 0;
+                for (gi, (group, colour)) in TOOL_GROUPS.iter().enumerate() {
+                    if gi > 0 && columns == 1 {
+                        ui.add_space(crate::theme::size::GAP_S);
+                    } else if gi > 0 {
+                        ui.end_row();
                     }
-                },
-            );
-            ui.add_space(8.0);
+                    for &t in group.iter() {
+                        let items = vec![crate::ui::dock::flyout::Item {
+                            name: TOOLS.iter().find(|x| x.0 == t).map_or("", |x| x.1).to_string(),
+                            keys: actions::keys(actions::tool_action(t)),
+                            hint: hint(t).to_string(),
+                        }];
+                        let lit = me.borrow().tool_lit(t).then_some(0);
+                        let mut icon = |p: &egui::Painter, _: usize, c: Pos2, col: egui::Color32| tool_icon(p, t, c, col);
+                        if crate::ui::dock::flyout::group(ui, TOOL_COLUMN_ID, n, *colour, &items, lit, &mut icon).is_some() {
+                            let mut p = me.borrow_mut();
+                            p.select_tool(t);
+                            p.spring = None;
+                        }
+                        n += 1;
+                    }
+                }
+            },
+            |ui| me.borrow_mut().colour_block(ui),
+        );
+    }
+
+    /// The two colour squares under the tools: primary in front, secondary behind.
+    fn colour_block(&mut self, ui: &mut egui::Ui) {
+        ui.vertical_centered(|ui| {
+            ui.add_space(crate::theme::size::GAP_M);
             let (r, _) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::hover());
             let back = ERect::from_min_size(r.min + vec2(13.0, 13.0), vec2(22.0, 22.0));
             let front = ERect::from_min_size(r.min + vec2(1.0, 1.0), vec2(22.0, 22.0));
@@ -96,20 +105,21 @@ impl Paint {
             }
         });
     }
-    /// The Docks menu (QA-0125): one row per dock to show or hide it, and one to bring them all back.
+    /// The Docks menu (QA-0125): one row per family of panels to show or hide it, and one to bring them all back.
     pub(super) fn docks_menu(&mut self, ui: &mut egui::Ui) {
         crate::theme::sub_menu(ui, "Docks", "docks", |ui| {
-            let rows: [(&str, &str, &str, bool); 5] = [
-                ("gear", "Tool properties", "The settings of the tool in use", self.props_open),
-                ("paint", "Colour", "The colour wheel", self.colour_open),
-                ("brush", "Brushes", "The brush library", self.brushes_open),
-                ("layers", "Layers", "The layers of this canvas and its History tab", self.layers_open),
-                ("play", "Game preview", "The picture as the game shows it, and the Navigator tab", self.preview_open),
+            let ctx = ui.ctx().clone();
+            let rows: [(&str, &str, &str); 5] = [
+                ("gear", "Tool properties", "The settings of the tool in use"),
+                ("paint", "Colour", "The colour wheel, swatches and sliders"),
+                ("brush", "Brushes", "The brushes and the brush library"),
+                ("layers", "Layers", "The layers of this canvas, History, Fill layer and Layer effects"),
+                ("play", "Game preview", "The picture as the game shows it, the Navigator and the Timelapse"),
             ];
-            let mut flip = None;
-            for (n, (icon, name, tip, on)) in rows.iter().enumerate() {
-                if crate::theme::icon_text_button(ui, icon, name, *on, tip).clicked() {
-                    flip = Some(n);
+            for (k, (icon, name, tip)) in rows.iter().enumerate() {
+                let on = docks::family_open(&ctx, k);
+                if crate::theme::icon_text_button(ui, icon, name, on, tip).clicked() {
+                    docks::set_family(&ctx, k, !on);
                 }
             }
             if crate::theme::icon_text_button(
@@ -125,35 +135,12 @@ impl Paint {
             }
             ui.separator();
             if crate::theme::btn(ui, "Show all docks").clicked() {
-                (self.props_open, self.colour_open, self.brushes_open, self.layers_open, self.preview_open) =
-                    (true, true, true, true, true);
+                for k in 0..docks::FAMILIES.len() {
+                    docks::set_family(&ctx, k, true);
+                }
                 ui.close();
             }
-            match flip {
-                Some(0) => self.props_open = !self.props_open,
-                Some(1) => self.colour_open = !self.colour_open,
-                Some(2) => self.brushes_open = !self.brushes_open,
-                Some(3) => self.layers_open = !self.layers_open,
-                Some(_) => self.preview_open = !self.preview_open,
-                None => {}
-            }
         });
-    }
-    /// Keeps the shown / hidden docks in the saved settings, shared by every Paint tab: a choice saved by another tab
-    /// (or at start) is taken over, a change made here is saved.
-    pub(super) fn keep_docks(&mut self, ctx: &egui::Context) {
-        let id = egui::Id::unique("paint_docks_open");
-        let stored: Option<[bool; 5]> = ctx.data_mut(|m| m.get_persisted(id));
-        if let Some(s) = stored.filter(|s| Some(*s) != self.docks_seen) {
-            [self.props_open, self.colour_open, self.brushes_open, self.layers_open, self.preview_open] = s;
-            self.docks_seen = Some(s);
-            return;
-        }
-        let now = [self.props_open, self.colour_open, self.brushes_open, self.layers_open, self.preview_open];
-        if Some(now) != self.docks_seen {
-            ctx.data_mut(|m| m.insert_persisted(id, now));
-            self.docks_seen = Some(now);
-        }
     }
     /// The swatches' popover: the same picker as the Colour dock (wheel, sliders, harmony, recent colours), so one picker
     /// looks the same everywhere.
@@ -288,36 +275,44 @@ impl Paint {
                 self.undo(d);
             }
         }
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            self.tab_strip(ui, cx);
-            ui.add_space(8.0);
-            self.file_menu(ui, cx, doc);
+        // The module bar: canvases on the left, the menus centred, workspaces and Export on the right.
+        let me = std::cell::RefCell::new((&mut *self, &mut *cx, &mut *doc));
+        let left = |ui: &mut egui::Ui| {
+            let (p, cx, _) = &mut *me.borrow_mut();
+            p.tab_strip(ui, cx);
+        };
+        let centre = |ui: &mut egui::Ui| {
+            let (p, cx, doc) = &mut *me.borrow_mut();
+            p.file_menu(ui, cx, doc);
             if let Some(d) = doc.as_mut() {
-                self.edit_menu(ui, d);
-                self.image_menu(ui, d);
-                self.layer_bar_menu(ui, d);
-                self.select_menu(ui, d);
-                self.filter_menu(ui, d);
-                self.view_menu(ui, d);
+                p.edit_menu(ui, d);
+                p.image_menu(ui, d);
+                p.layer_bar_menu(ui, d);
+                p.select_menu(ui, d);
+                p.filter_menu(ui, d);
+                p.view_menu(ui, d);
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                let has = doc.is_some();
-                if crate::theme::enabled_group(ui, has, "There is no canvas to export yet", |ui| {
-                    crate::theme::primary_button(ui, "export", "Export", "Save this canvas as a picture or layered file")
-                })
-                .inner
-                .clicked()
-                {
-                    self.export_dialog(cx, doc.as_ref());
-                }
-                let now = self.layout_now(ui.ctx());
-                if let Some(l) = crate::ui::dock::workspace::switcher(ui, docks::MODULE, &docks::presets(), &now) {
-                    self.apply_layout(ui.ctx(), &l);
-                }
-            });
-        });
+        };
+        let right = |ui: &mut egui::Ui| {
+            // Laid out from the end: Export right-most, then the workspace switcher, then the gear.
+            let (p, cx, doc) = &mut *me.borrow_mut();
+            let has = doc.is_some();
+            if crate::theme::enabled_group(ui, has, "There is no canvas to export yet", |ui| {
+                crate::theme::primary_button(ui, "export", "Export", "Save this canvas as a picture or layered file")
+            })
+            .inner
+            .clicked()
+            {
+                p.export_dialog(cx, doc.as_ref());
+            }
+            let now = p.layout_now(ui.ctx());
+            if let Some(l) = crate::ui::dock::workspace::switcher(ui, docks::MODULE, &docks::presets(), &now) {
+                p.apply_layout(ui.ctx(), &l);
+            }
+            p.settings_menu(ui);
+        };
+        let slots = crate::theme::Slots { left: Some(Box::new(left)), centre: Some(Box::new(centre)), right: Some(Box::new(right)) };
+        crate::theme::bar(ui, "paint_module_bar", crate::theme::size::BAR, slots);
     }
 
     fn export_dialog(&mut self, cx: &TabCtx, doc: Option<&Doc>) {
@@ -431,9 +426,14 @@ impl Paint {
         }
         ui.separator();
         self.docks_menu(ui);
-        crate::theme::sub_menu(ui, "Pen pressure", "curve", |ui| {
-            ui.set_min_width(260.0);
-            self.pen_curve_page(ui);
+    }
+    /// Paint's settings (gear, module bar): settings of Paint itself rather than of a canvas, Pen pressure first.
+    pub(super) fn settings_menu(&mut self, ui: &mut egui::Ui) {
+        crate::theme::icon_menu(ui, "gear", "Paint settings: pen pressure", |ui| {
+            crate::theme::sub_menu(ui, "Pen pressure", "curve", |ui| {
+                ui.set_min_width(crate::theme::size::CARD_W);
+                self.pen_curve_page(ui);
+            });
         });
     }
     pub(super) fn swatches(

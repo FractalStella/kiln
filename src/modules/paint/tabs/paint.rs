@@ -500,16 +500,9 @@ pub struct Paint {
     kept: HashMap<u32, (serde_json::Value, Vec<Vec<u8>>)>,
     /// The file type and JPEG quality the Export window opens with: the ones used last.
     export_pick: (file_formats::ExportFmt, u8, file_formats::ExportColour),
-    colour_open: bool,
-    brushes_open: bool,
-    layers_open: bool,
-    /// The Game preview dock, with the Navigator as its second tab.
-    preview_open: bool,
     game: preview::GamePreview,
-    /// The Tool properties dock (QA-0027).
-    props_open: bool,
-    /// The docks' shown / hidden choice this tab last read or saved, to tell its own changes from another tab's (QA-0125).
-    docks_seen: Option<[bool; 5]>,
+    /// A panel to show and bring to the front at the next frame (docks::show_panel).
+    want_panel: Option<&'static str>,
     /// The canvas shown mirrored left to right, to check a drawing; the picture itself is not changed (QA-0055).
     flip_view: bool,
     /// The view turned by this angle in radians about the canvas centre (QA-0143); only the drawing on screen.
@@ -657,46 +650,13 @@ fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
         }
     }
 }
-/// Dock sizes: narrower than DOCK_MIN_W or shorter than DOCK_MIN_H would cut off buttons and text, so a drag cannot
-/// go below them (QA-0154).
+/// Dock sizes: narrower than DOCK_MIN_W would cut off buttons and text, so a drag cannot go below it (QA-0154).
 const DOCK_W: f32 = 260.0;
-/// The tabs of each dock (Colour, Brushes, Layers with History, Fill layer and Layer effects, Game preview with Navigator and Timelapse, Tool properties with Pen pressure), in the
-/// colours of the Docks menu's groups.
-const DOCK_TABS: [&[crate::ui::dock::PanelTab<'static>]; 5] = [
-    &[
-        crate::ui::dock::PanelTab { glyph: "paint", name: "Colour", colour: crate::theme::GROUP_2 },
-        crate::ui::dock::PanelTab { glyph: "grid", name: "Swatches", colour: crate::theme::GROUP_2 },
-        crate::ui::dock::PanelTab { glyph: "rows", name: "Sliders", colour: crate::theme::GROUP_2 },
-    ],
-    &[
-        crate::ui::dock::PanelTab { glyph: "brush", name: "Brushes", colour: crate::theme::GROUP_1 },
-        crate::ui::dock::PanelTab { glyph: "library", name: "Library", colour: crate::theme::GROUP_1 },
-    ],
-    &[
-        crate::ui::dock::PanelTab { glyph: "layers", name: "Layers", colour: crate::theme::GROUP_6 },
-        crate::ui::dock::PanelTab { glyph: "undo", name: "History", colour: crate::theme::GROUP_6 },
-        crate::ui::dock::PanelTab { glyph: "grid", name: "Fill layer", colour: crate::theme::GROUP_6 },
-        crate::ui::dock::PanelTab { glyph: "sparkle", name: "Layer effects", colour: crate::theme::GROUP_6 },
-    ],
-    &[
-        crate::ui::dock::PanelTab { glyph: "play", name: "Game preview", colour: crate::theme::GROUP_5 },
-        crate::ui::dock::PanelTab { glyph: "patterns", name: "Navigator", colour: crate::theme::GROUP_5 },
-        crate::ui::dock::PanelTab { glyph: "animate", name: "Timelapse", colour: crate::theme::GROUP_5 },
-    ],
-    &[crate::ui::dock::PanelTab { glyph: "gear", name: "Tool properties", colour: crate::theme::GROUP_3 }],
-];
 const DOCK_MIN_W: f32 = 256.0;
 const DOCK_MAX_W: f32 = 420.0;
-const DOCK_MIN_H: f32 = 150.0;
-const DOCK_MIN_H_COLOUR: f32 = 230.0;
-/// Where Colour and Brushes start, so the Layers dock keeps room below them at 1366x768.
-const DOCK_START_H_COLOUR: f32 = 260.0;
-const DOCK_START_H_BRUSHES: f32 = 420.0;
 
-/// The tool column's width: a 30 px tool button, the dock's 8 px margin on each side and its outline.
 /// What the cursor's tip edge was made from: the tip's name and picture size, its type and hardness.
 type TipKey = (String, u64, usize, u32);
-const TOOL_COLUMN_W: f32 = 48.0;
 use crate::ui::egui_util::rgb as c32;
 fn rgba(c: [u8; 3]) -> [u8; 4] {
     [c[0], c[1], c[2], 255]
@@ -861,13 +821,8 @@ impl Paint {
             line_from: None,
             kept: HashMap::new(),
             export_pick: (file_formats::ExportFmt::Png, 90, file_formats::ExportColour::default()),
-            colour_open: true,
-            brushes_open: true,
-            layers_open: true,
-            preview_open: true,
             game: Default::default(),
-            props_open: true,
-            docks_seen: None,
+            want_panel: None,
             flip_view: false,
             rot: 0.0,
             flip_w: None,
@@ -1996,6 +1951,8 @@ impl Tab for Paint {
             crate::theme::focus_field(ui.ctx(), "paint_layer_name");
         }
         let ctx = ui.ctx().clone();
+        // One type scale and control size for all of Paint's chrome (docs/design.md, Redesign system).
+        crate::theme::chrome_scale(ui.style_mut());
         self.shortcuts.show(&ctx, "Paint shortcuts", actions::TAB, &actions::ACTIONS);
         self.consume_shared_events(cx);
         self.board_pick(ui);
@@ -2017,263 +1974,27 @@ impl Tab for Paint {
         if let Some(p) = crate::ui::files::take(references::PICK_KEY) {
             self.add_reference(&p);
         }
-        let width = ui.available_rect_before_wrap().width();
         let hidden = crate::ui::dock::adaptive::tab_hides(&ctx);
         // Docked panels touch each other and the window edges, each outlined (docs/design.md, QA-0007).
-        egui::Panel::top("paint_top").frame(crate::theme::dock_bar()).show(ui, |ui| self.top_bar(ui, cx, &mut doc));
+        egui::Panel::top("paint_top").frame(crate::theme::bar_frame()).show(ui, |ui| self.top_bar(ui, cx, &mut doc));
         if doc.is_some() {
-            egui::Panel::top("paint_tool_bar").frame(crate::theme::dock_bar()).show(ui, |ui| self.tool_bar(ui, &mut doc));
+            egui::Panel::top("paint_tool_bar").frame(crate::theme::bar_frame()).show(ui, |ui| self.tool_bar(ui, &mut doc));
         }
-        egui::Panel::bottom("paint_status").frame(crate::theme::dock_bar()).show(ui, |ui| self.status_bar(ui, doc.as_ref()));
+        egui::Panel::bottom("paint_status").frame(crate::theme::bar_frame()).show(ui, |ui| self.status_bar(ui, doc.as_ref()));
         if !hidden {
             egui::Panel::left("paint_tools")
-                .exact_size(TOOL_COLUMN_W)
+                .exact_size(crate::theme::rail_width(&ctx, "paint_tools"))
                 .resizable(false)
-                .frame(crate::theme::dock())
+                .frame(crate::theme::flush_dock())
                 .show(ui, |ui| self.tool_column(ui));
         }
-        // Colour, Brushes and Layers are separate docks, each shown or hidden on its own (QA review F4). They share a
-        // column and touch from top to bottom; the last one open takes the rest of the height. Their order and side
-        // are moved with the buttons on each dock (QA-0044) and kept between runs.
         // Screenshots of the built-in templates (dev builds only): KILN_PAINT_TEMPLATE names the one to show.
         #[cfg(feature = "dev")]
         if let Some(w) = std::env::var("KILN_PAINT_TEMPLATE").ok().and_then(|n| docks::presets().into_iter().find(|w| w.name == n)) {
             self.apply_layout(&ctx, &w.layout);
         }
-        let lay_id = docks::lay_id();
-        self.keep_docks(&ctx);
-        let plan = self.dock_plan(ui, width, doc.is_some(), hidden);
-        let docked = |s: crate::ui::dock::adaptive::Side| matches!(s, crate::ui::dock::adaptive::Side::Dock { tabbed: false, .. });
-        let mut lay = docks::read_lay(&ctx);
-        let open = [self.colour_open, self.brushes_open, self.layers_open, self.preview_open];
-        let mut floats = docks::read_floats(&ctx);
-        let in_column: [bool; docks::COLUMN] =
-            std::array::from_fn(|k| open[k] && (0..DOCK_TABS[k].len()).any(|t| floats[docks::fkey(k, t)].is_none()));
-        let mut floated = None;
-        let mut moved = None;
-        let mut hidden = None;
-        let rects_id = egui::Id::unique("paint_dock_rects");
-        let prev: [Option<ERect>; docks::COLUMN] = ctx.data(|m| m.get_temp(rects_id)).unwrap_or_default();
-        let mut rects: [Option<ERect>; docks::COLUMN] = [None; docks::COLUMN];
-        let mut dropped = None;
-        let centre = ctx.content_rect().center().x;
-        let mut props_left = false;
-        for left in [false, true] {
-            if !docked(if left { plan.left } else { plan.right }) {
-                continue;
-            }
-            let shown: Vec<usize> = lay.0.iter().copied().filter(|k| in_column[*k] && lay.1[*k] == left).collect();
-            // Tool properties sits under the left column's docks (mockup Main: Brush settings under Brushes).
-            let props_here = left && self.props_open && !shown.is_empty() && !docks::props_kept(&ctx).is_empty();
-            props_left |= props_here;
-            let Some(d) = doc.as_mut().filter(|_| !shown.is_empty()) else { continue };
-            let side = if left { egui::Panel::left("paint_docks_left") } else { egui::Panel::right("paint_layers") };
-            side.default_size(DOCK_W).size_range(DOCK_MIN_W..=DOCK_MAX_W).frame(egui::Frame::NONE).show(ui, |ui| {
-                for (n, &k) in shown.iter().enumerate() {
-                    let id = docks::FOLD_IDS[k];
-                    // A tab floating as its own dock is not also in this one.
-                    let kept: Vec<usize> = (0..DOCK_TABS[k].len()).filter(|t| floats[docks::fkey(k, *t)].is_none()).collect();
-                    let tab_list: Vec<crate::ui::dock::PanelTab> = kept.iter().map(|t| DOCK_TABS[k][*t]).collect();
-                    let tabs = &tab_list[..];
-                    let name = tabs[0].name;
-                    let active = crate::ui::dock::active(&ctx, id, tabs.len());
-                    let page = kept[active];
-                    // The frame (crate::ui::dock) draws the header: the tab, which moves the dock when dragged, the
-                    // dock's menu and its fold (QA-0215: no arrows on the header).
-                    let spec = crate::ui::dock::PanelSpec { id, tabs, active, menu: true, fold: true, control_rows: 0, footer: false };
-                    let folded = crate::ui::dock::folded(&ctx, id);
-                    let mut body = |ui: &mut egui::Ui| {
-                        let mut menu = |ui: &mut egui::Ui| {
-                            if n > 0
-                                && crate::theme::icon_text_button(ui, "up", &format!("Move {name} up"), false, "Above the dock over it")
-                                    .clicked()
-                            {
-                                moved = Some((k, shown[n - 1]));
-                                ui.close();
-                            }
-                            if n + 1 < shown.len()
-                                && crate::theme::icon_text_button(
-                                    ui,
-                                    "down",
-                                    &format!("Move {name} down"),
-                                    false,
-                                    "Below the dock under it",
-                                )
-                                .clicked()
-                            {
-                                moved = Some((k, shown[n + 1]));
-                                ui.close();
-                            }
-                            let (icon, to) = if left { ("right", "right") } else { ("left", "left") };
-                            let tip = "Dragging the tab moves it too";
-                            if crate::theme::icon_text_button(ui, icon, &format!("Move {name} to the {to} of the canvas"), false, tip)
-                                .clicked()
-                            {
-                                moved = Some((k, k));
-                                ui.close();
-                            }
-                            let tip = "Show it again from the Docks menu";
-                            if crate::theme::icon_text_button(ui, "eye", &format!("Hide {name}"), false, tip).clicked() {
-                                hidden = Some(k);
-                                ui.close();
-                            }
-                        };
-                        let parts = crate::ui::dock::Parts { menu: Some(&mut menu), ..Default::default() };
-                        let out = crate::ui::dock::show(ui, &spec, parts, |ui| self.dock_page(ui, cx, k, page, d));
-                        if let Some(i) = out.picked {
-                            crate::ui::dock::set_active(&ctx, id, i);
-                        }
-                        rects[k] = Some(out.frame);
-                        // Dragging the tab moves the dock: drop it on another dock (above or below it) or on the other half of the window.
-                        let Some(tab) = out.drag else { return };
-                        if tab.dragged() {
-                            ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
-                            if let Some(p) = ctx.pointer_latest_pos() {
-                                let (to_left, target) = dock_drop(p, centre, &prev, &lay, &in_column, k);
-                                let area = match target {
-                                    Some((j, after)) => prev[j].map(|r| {
-                                        if after {
-                                            ERect::from_min_max(pos2(r.min.x, r.center().y), r.max)
-                                        } else {
-                                            ERect::from_min_max(r.min, pos2(r.max.x, r.center().y))
-                                        }
-                                    }),
-                                    None => None,
-                                }
-                                .unwrap_or_else(|| {
-                                    let c = ctx.content_rect();
-                                    if to_left {
-                                        ERect::from_min_max(c.min, pos2(centre, c.max.y))
-                                    } else {
-                                        ERect::from_min_max(pos2(centre, c.min.y), c.max)
-                                    }
-                                });
-                                ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("paint_dock_drop")))
-                                    .rect_filled(area, 6.0, crate::theme::a(crate::theme::ACCENT, 64));
-                            }
-                        }
-                        if tab.drag_stopped()
-                            && let Some(p) = ctx.pointer_latest_pos()
-                        {
-                            let (to_left, target) = dock_drop(p, centre, &prev, &lay, &in_column, k);
-                            let zone = crate::ui::dock::movable::zone_at(ctx.content_rect(), p);
-                            if target.is_none() && !matches!(zone, Some(crate::ui::dock::Edge::Left | crate::ui::dock::Edge::Right)) {
-                                let q = crate::ui::dock::movable::clamp_float(p - egui::vec2(60.0, 14.0), ctx.content_rect());
-                                floated = Some((k, [q.x, q.y]));
-                            } else {
-                                dropped = Some((k, to_left, target));
-                            }
-                        }
-                    };
-                    if n + 1 == shown.len() && !props_here {
-                        egui::CentralPanel::default().frame(crate::theme::flush_dock()).show(ui, |ui| body(ui));
-                    } else {
-                        let panel = egui::Panel::top(id).frame(crate::theme::flush_dock());
-                        let panel = if folded {
-                            panel.resizable(false).exact_size(crate::ui::dock::folded_height())
-                        } else {
-                            // fixed_panel does not report its height, so the dock gets a starting height to drag from.
-                            let start = if k == 0 { DOCK_START_H_COLOUR } else { DOCK_START_H_BRUSHES };
-                            panel
-                                .resizable(true)
-                                .default_size(start)
-                                .size_range(if k == 0 { DOCK_MIN_H_COLOUR } else { DOCK_MIN_H }..=640.0)
-                        };
-                        panel.show(ui, |ui| body(ui));
-                    }
-                }
-                if props_here {
-                    egui::CentralPanel::default().frame(crate::theme::flush_dock()).show(ui, |ui| {
-                        if self.props_dock(ui, Some(d), false) {
-                            self.props_open = false;
-                        }
-                    });
-                }
-            });
-        }
-        if let Some((k, at)) = floated {
-            for t in 0..DOCK_TABS[k].len() {
-                floats[docks::fkey(k, t)] = Some(at);
-            }
-            ctx.data_mut(|m| m.insert_persisted(docks::float_id(), floats));
-        }
-        let mut redock: Option<(usize, Vec<usize>, bool)> = None;
-        let open_all = self.open_flags();
         if doc.is_some() {
-            for (k, tabs) in DOCK_TABS.iter().enumerate() {
-                if !open_all[k] {
-                    continue;
-                }
-                // Tabs floating at the same spot are one dock; a tab pulled out on its own is a dock of one.
-                let mut spots: Vec<([f32; 2], Vec<usize>)> = Vec::new();
-                for t in 0..tabs.len() {
-                    let Some(pos) = floats[docks::fkey(k, t)] else { continue };
-                    match spots.iter_mut().find(|(p, _)| *p == pos) {
-                        Some((_, ts)) => ts.push(t),
-                        None => spots.push((pos, vec![t])),
-                    }
-                }
-                for (pos, ts) in spots {
-                    let out = self.float_dock(&ctx, cx, (k, &ts), pos, &mut doc);
-                    if let Some(at) = out.moved {
-                        for t in &ts {
-                            floats[docks::fkey(k, *t)] = Some(at);
-                        }
-                        ctx.data_mut(|m| m.insert_persisted(docks::float_id(), floats));
-                    }
-                    if let Some(left) = out.dock_to {
-                        redock = Some((k, ts.clone(), left));
-                    }
-                    if out.hide {
-                        if k == docks::PROPS {
-                            self.props_open = false;
-                        } else if hidden.is_none() {
-                            hidden = Some(k);
-                        }
-                    }
-                }
-            }
-        }
-        if let Some((k, ts, left)) = redock {
-            for t in ts {
-                floats[docks::fkey(k, t)] = None;
-            }
-            ctx.data_mut(|m| m.insert_persisted(docks::float_id(), floats));
-            if k < docks::COLUMN {
-                lay.1[k] = left;
-                ctx.data_mut(|m| m.insert_persisted(lay_id, lay));
-            }
-        }
-        match hidden {
-            Some(0) => self.colour_open = false,
-            Some(1) => self.brushes_open = false,
-            Some(2) => self.layers_open = false,
-            Some(_) => self.preview_open = false,
-            None => {}
-        }
-        ctx.data_mut(|m| m.insert_temp(rects_id, rects));
-        if let Some((k, to_left, target)) = dropped {
-            lay.1[k] = to_left;
-            let mut order: Vec<usize> = lay.0.iter().copied().filter(|x| *x != k).collect();
-            let at = target.and_then(|(j, after)| order.iter().position(|x| *x == j).map(|i| i + usize::from(after)));
-            order.insert(at.unwrap_or(order.len()), k);
-            lay.0 = std::array::from_fn(|i| order[i]);
-            ctx.data_mut(|m| m.insert_persisted(lay_id, lay));
-        }
-        if let Some((a, b)) = moved {
-            if a == b {
-                lay.1[a] = !lay.1[a];
-            } else if let (Some(i), Some(j)) = (lay.0.iter().position(|x| *x == a), lay.0.iter().position(|x| *x == b)) {
-                lay.0.swap(i, j);
-            }
-            ctx.data_mut(|m| m.insert_persisted(lay_id, lay));
-        }
-        // Added after the layers dock so it sits between that dock and the canvas.
-        self.adaptive_docks(ui, cx, &plan, &mut doc);
-        if self.props_open && !props_left && doc.is_some() && docked(plan.right) {
-            if self.props_dock(ui, doc.as_mut(), true) {
-                self.props_open = false;
-            }
+            self.docks_ui(ui, cx, &mut doc, hidden);
         }
         let empty = egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
@@ -2464,23 +2185,4 @@ impl Tab for Paint {
     fn test_scenario(&mut self, cx: &mut TabCtx) {
         self.scenario(cx);
     }
-}
-
-/// Where a dragged dock lands: the side under the pointer, and the dock it is over with whether it goes after it.
-fn dock_drop(
-    p: Pos2,
-    centre: f32,
-    rects: &[Option<ERect>; docks::COLUMN],
-    lay: &docks::DockLay,
-    open: &[bool; docks::COLUMN],
-    k: usize,
-) -> (bool, Option<(usize, bool)>) {
-    let left = p.x < centre;
-    let target = lay
-        .0
-        .iter()
-        .copied()
-        .filter(|j| *j != k && open[*j] && lay.1[*j] == left)
-        .find_map(|j| rects[j].filter(|r| r.contains(p)).map(|r| (j, p.y > r.center().y)));
-    (left, target)
 }

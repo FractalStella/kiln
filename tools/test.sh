@@ -172,8 +172,10 @@ window=(
   app::shell::audit::command_search_opens_in_any_window_size
   app::shell::audit::monkey
   modules::panel_check::panel_overflow
+  modules::panel_check::paint_layout_rules
   modules::brushes::tabs::brushes::tests::every_settings_section_fits_its_panel
   modules::paint::tabs::paint::tests::brush_and_layers_work_through_the_real_tab
+  modules::paint::tabs::paint::tests::snap_to_palette_moves_colours_or_says_why_not
   modules::paint::tabs::paint::tests::hidden_layers_take_no_paint_and_tile_selections_start_in_the_middle_copy
   modules::paint::tabs::paint::tests::selections_move_without_new_holes_and_clear_from_every_tool
   modules::paint::tabs::paint::tests::lifting_the_pen_on_a_4k_canvas_with_layers_stays_fast

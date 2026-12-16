@@ -13,46 +13,48 @@ const STATUS_SHOWN_SECS: f64 = 5.0;
 impl Paint {
     /// The bottom bar: size, colour format, the pixel under the pointer and the current layer; messages at the right.
     pub(super) fn status_bar(&mut self, ui: &mut egui::Ui, doc: Option<&Doc>) {
-        ui.horizontal(|ui| {
-            ui.set_height(crate::theme::size::CONTROL);
+        let fact = |ui: &mut egui::Ui, text: String| {
+            ui.label(egui::RichText::new(text).size(crate::theme::text::SMALL).color(crate::theme::TEXT_SECONDARY));
+        };
+        let mouse = self.mouse;
+        let left = move |ui: &mut egui::Ui| {
             ui.spacing_mut().item_spacing.x = FACT_GAP;
-            let fact = |ui: &mut egui::Ui, text: String| {
-                ui.label(egui::RichText::new(text).size(crate::theme::text::SMALL).color(crate::theme::TEXT_SECONDARY));
-            };
-            if let Some(d) = doc {
-                fact(ui, format!("{} × {} px", d.buf.w, d.buf.h));
-                // Every Paint canvas is 8-bit RGBA in sRGB until Paint gains other formats (docs/modules/Paint.md).
-                fact(ui, "RGBA 8-bit · sRGB".into());
-                match self.mouse.filter(|(x, y)| *x >= 0 && *y >= 0 && *x < d.buf.w && *y < d.buf.h) {
-                    Some((x, y)) => {
-                        // The colour you see (every layer and its opacity), not just the current layer's pixel.
-                        let p = d.stack.seen(&d.buf, x, y);
-                        let alpha = if p[3] < 255 { format!(" a{}", p[3]) } else { String::new() };
-                        fact(ui, format!("x {x} y {y}  {}{alpha}", ops::rgb2hex([p[0], p[1], p[2]])));
-                    }
-                    None => fact(ui, "x – y –".into()),
+            let Some(d) = doc else { return };
+            fact(ui, format!("{} × {} px", d.buf.w, d.buf.h));
+            // Every Paint canvas is 8-bit RGBA in sRGB until Paint gains other formats (docs/modules/Paint.md).
+            fact(ui, "RGBA 8-bit · sRGB".into());
+            match mouse.filter(|(x, y)| *x >= 0 && *y >= 0 && *x < d.buf.w && *y < d.buf.h) {
+                Some((x, y)) => {
+                    // The colour you see (every layer and its opacity), not just the current layer's pixel.
+                    let p = d.stack.seen(&d.buf, x, y);
+                    let alpha = if p[3] < 255 { format!(" a{}", p[3]) } else { String::new() };
+                    fact(ui, format!("x {x} y {y}  {}{alpha}", ops::rgb2hex([p[0], p[1], p[2]])));
                 }
-                if let Some(l) = d.stack.list.get(d.stack.active) {
-                    fact(ui, format!("Layer: {}", l.name));
-                }
+                None => fact(ui, "x – y –".into()),
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                // A message fades after a few seconds, so an old one never sits in the bar.
-                let now = ui.input(|i| i.time);
-                let seen_id = egui::Id::unique("paint_status_seen");
-                let (seen, since) = ui.data(|d| d.get_temp::<(String, f64)>(seen_id)).unwrap_or_default();
-                let since = if seen == self.status { since } else { now };
-                ui.data_mut(|d| d.insert_temp(seen_id, (self.status.clone(), since)));
-                if !self.status.is_empty() {
-                    if now - since < STATUS_SHOWN_SECS {
-                        ui.label(egui::RichText::new(&self.status).size(crate::theme::text::SMALL).color(crate::theme::WARNING));
-                        ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(STATUS_SHOWN_SECS - (now - since)));
-                    } else {
-                        self.status.clear();
-                    }
-                }
-            });
-        });
+            if let Some(l) = d.stack.list.get(d.stack.active) {
+                fact(ui, format!("Layer: {}", l.name));
+            }
+        };
+        // A message fades after a few seconds, so an old one never sits in the bar.
+        let now = ui.input(|i| i.time);
+        let seen_id = egui::Id::unique("paint_status_seen");
+        let (seen, since) = ui.data(|d| d.get_temp::<(String, f64)>(seen_id)).unwrap_or_default();
+        let since = if seen == self.status { since } else { now };
+        ui.data_mut(|d| d.insert_temp(seen_id, (self.status.clone(), since)));
+        if !self.status.is_empty() && now - since >= STATUS_SHOWN_SECS {
+            self.status.clear();
+        }
+        if !self.status.is_empty() {
+            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(STATUS_SHOWN_SECS - (now - since)));
+        }
+        let status = self.status.clone();
+        let right = move |ui: &mut egui::Ui| {
+            ui.label(egui::RichText::new(status).size(crate::theme::text::SMALL).color(crate::theme::WARNING));
+        };
+        let right = (!self.status.is_empty()).then(|| Box::new(right) as crate::theme::bars::Slot);
+        let slots = crate::theme::Slots { left: Some(Box::new(left)), centre: None, right };
+        crate::theme::bar(ui, "paint_status_bar", crate::theme::size::STATUS, slots);
     }
 
     /// The pill under the canvas: zoom out, the zoom typed or picked, fit, turn the view and its angle, flip.

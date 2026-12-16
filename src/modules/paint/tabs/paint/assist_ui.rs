@@ -140,7 +140,8 @@ impl Paint {
     /// The View menu's Drawing rulers: follow them on or off, add each kind, take them all away.
     pub(super) fn assist_menu(&mut self, ui: &mut egui::Ui, d: &Doc) {
         ui.menu_button("Drawing rulers", |ui| {
-            let icon = if self.opts.assist { "check" } else { "measure" };
+            // On only while a ruler is there to follow: switched on over a canvas with none, nothing shows.
+            let icon = if self.assist_on(d) { "check" } else { "measure" };
             let tip = "Freehand strokes started near a line, curve or ellipse ruler run along it; with a perspective ruler \
                        they run toward a vanishing point. Drag a handle to move it, right-click it to take the ruler away";
             if crate::theme::menu_item_icon(ui, icon, TINT, &super::actions::menu_label(&super::actions::DRAW_RULERS))
