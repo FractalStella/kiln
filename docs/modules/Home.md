@@ -8,6 +8,7 @@ Modelled on: a launcher wall (one tile per tool) plus a project dashboard.
 - Every wall change (add, take off, reorder, pins, group order) is one Ctrl+Z step on Home.
 - The guide and "Add a module" are full pages in place of the wall, not windows over it; Esc returns. On "Add a module" a click adds the module and goes back to Home; Ctrl+Click adds it and stays to add more (QA-0030, QA-0031).
 - Inside a project the overview is a fixed right column (under the wall on narrow windows), most urgent first (jam deadline, then your own work).
+- With No project the same right column stays (owner, 2026-12-16): it says what No project means, lists the projects to switch into (colour bar, pinned first, up to 8) and offers New project and Open folder (`Overview::no_project`). A search hides it, as it hides the overview.
 - Search: Enter opens the best module, else the first matching file; with no match the text stays and the page says so.
 - Decoration (heat lines, sparks) is drawn after the page and never slows it (docs/design.md).
 - Home has no sparks switch of its own: it reads `wallpaper::Config::sparks` (set in Settings > Look).
