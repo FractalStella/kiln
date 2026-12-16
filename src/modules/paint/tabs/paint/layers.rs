@@ -1,5 +1,6 @@
 use super::buf::{PixBuf, Rect};
 
+mod draw_plan;
 mod effects;
 mod fill_layer;
 mod folders;
@@ -7,6 +8,7 @@ mod mask;
 mod picks;
 mod text_layer;
 mod undo;
+pub use draw_plan::{Draw as PlanDraw, Picture, Step as PlanStep};
 pub use effects::{Effects, MAX_OFFSET as FX_MAX_OFFSET, MAX_SIZE as FX_MAX_SIZE};
 pub use fill_layer::{Fill, KINDS as FILL_KINDS, Kind as FillKind};
 pub use folders::Place;

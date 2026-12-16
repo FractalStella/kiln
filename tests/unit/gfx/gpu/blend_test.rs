@@ -214,6 +214,7 @@ fn run(g: &Gpu, comp: &mut Compositor, mode: Blend, ab: f64, a: f64) -> Vec<u8> 
         opacity: 1.0,
         blend: m,
         tint: [1.0; 3],
+        tint_as_colour: false,
         masks: vec![],
         clip: None,
         rt_masks: vec![],

@@ -236,4 +236,56 @@ fn paint_frame_speed() {
             );
         }
     }
+    whole_canvas_change_speed();
+}
+
+/// The frame after a whole-canvas change (a layer's opacity, an undone filter on the current layer) with 8 layers
+/// at 2048 x 2048: GPU drawing off (compose every pixel on the CPU, upload the picture) against on (copy what changed
+/// to the GPU stack and compose there, waiting for the GPU to finish). Part of `paint_frame_speed`.
+fn whole_canvas_change_speed() {
+    use super::super::gpu_stack::GpuStack;
+    use super::super::layers::Stack;
+    let n = 2048;
+    let mut buf = PixBuf::new(n, n, vec![255; (n * n * 4) as usize]);
+    let mut stack = Stack::default();
+    for _ in 0..7 {
+        stack.add(&mut buf, Some([30u8, 60, 90, 128].repeat((n * n) as usize)), None);
+    }
+    let g = crate::gfx::gpu::blend_test::test_gpu();
+    let mut view = vec![0u8; buf.px.len()];
+    let tex = g.as_ref().map(|g| crate::gfx::gpu::GpuTex::rgba8(g, n as u32, n as u32, &view));
+    let mut gs = g.as_ref().map(GpuStack::new);
+    if let Some(gs) = gs.as_mut() {
+        gs.sync(&mut stack, &mut buf);
+    }
+    let changes: [(&str, fn(&mut Stack, &mut PixBuf)); 2] = [
+        ("opacity change", |s, b| {
+            s.list[2].opacity = if s.list[2].opacity > 0.5 { 0.4 } else { 0.9 };
+            b.dirty = Some(b.full());
+        }),
+        ("undo of a filter", |_, b| b.mark(b.full())),
+    ];
+    for (name, change) in changes {
+        let rounds = 5;
+        let (mut cpu_ms, mut gpu_ms) = (0.0, 0.0);
+        for _ in 0..rounds {
+            change(&mut stack, &mut buf);
+            let t = std::time::Instant::now();
+            stack.compose_into(&buf, &mut view, buf.full());
+            if let (Some(g), Some(tex)) = (&g, &tex) {
+                tex.write_rgba8(g, &view);
+                let _ = g.device.poll(eframe::wgpu::PollType::wait_indefinitely());
+            }
+            cpu_ms += t.elapsed().as_secs_f64() * 1000.0;
+            change(&mut stack, &mut buf);
+            if let (Some(g), Some(gs)) = (&g, gs.as_mut()) {
+                let t = std::time::Instant::now();
+                assert!(gs.sync(&mut stack, &mut buf));
+                let _ = g.device.poll(eframe::wgpu::PollType::wait_indefinitely());
+                gpu_ms += t.elapsed().as_secs_f64() * 1000.0;
+            }
+        }
+        let gpu = if g.is_some() { format!("{:>7.1} ms", gpu_ms / rounds as f64) } else { "no GPU".into() };
+        println!("whole-canvas {name:>16}, 8 layers 2048px: GPU drawing off {:>7.1} ms, on {gpu}", cpu_ms / rounds as f64);
+    }
 }

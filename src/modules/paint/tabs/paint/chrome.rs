@@ -403,6 +403,12 @@ impl Paint {
             self.fit_pending = true;
             self.view_set = false;
         }
+        // TODO: move to Paint's settings gear menu once that menu (chrome.rs settings_menu, another branch) is merged.
+        let tip = "Mix the layers on the graphics card, so showing, hiding or changing a layer is instant on a big canvas. \
+                   Paint uses the processor by itself when the graphics card cannot";
+        if menu_item_icon(ui, check(self.opts.gpu_drawing, ""), INFO, "GPU drawing").on_hover_text(tip).clicked() {
+            self.opts.gpu_drawing = !self.opts.gpu_drawing;
+        }
         ui.separator();
         if menu_item_icon(ui, "fit", INFO, &format!("Fit in view   {}", actions::keys(&actions::FIT))).clicked() {
             self.fit_pending = true;

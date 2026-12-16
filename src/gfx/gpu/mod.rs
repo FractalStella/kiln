@@ -153,6 +153,8 @@ pub struct DrawLayer<'a> {
     pub opacity: f32,
     pub blend: Blend,
     pub tint: [f32; 3],
+    /// Tint as Paint's layer colour (dark parts take `tint`, light parts fade to white) instead of multiplying by it.
+    pub tint_as_colour: bool,
     pub masks: Vec<&'a GpuMask>,
     pub clip: Option<(&'a GpuTex, [f32; 4])>,
     pub rt_masks: Vec<Arc<GpuMask>>,
@@ -429,7 +431,7 @@ impl Compositor {
             flags: [
                 flags,
                 stage_space(0) | stage_space(1) << 1 | stage_space(2) << 2,
-                refr.is_some() as u32 | (refr.as_ref().is_some_and(|r| r.screen) as u32) << 1,
+                refr.is_some() as u32 | (refr.as_ref().is_some_and(|r| r.screen) as u32) << 1 | (l.tint_as_colour as u32) << 2,
                 premul as u32,
             ],
             shade: l.shade,
@@ -615,6 +617,7 @@ impl Compositor {
                         opacity: begin.opacity,
                         blend: begin.blend,
                         tint: [1.0; 3],
+                        tint_as_colour: false,
                         masks: vec![],
                         clip: None,
                         rt_masks: vec![],

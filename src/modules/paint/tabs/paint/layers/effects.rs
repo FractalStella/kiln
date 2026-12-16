@@ -265,7 +265,12 @@ pub(super) struct Made {
     /// The key without the pixels' version: while only the pixels change, the picture is made again where they did.
     look: u64,
     px: Arc<Vec<u8>>,
+    /// Changes whenever the picture is made again from scratch (not when it is patched where the pixels changed), so
+    /// the GPU stack knows when to copy all of it.
+    serial: u64,
 }
+/// The next `Made::serial`.
+static NEXT_SERIAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 impl Stack {
     /// What layer `k`'s effects are made from: its pixels' and mask's versions, the size and the settings.
@@ -330,6 +335,11 @@ impl Stack {
     /// changed rectangle grown by `fx_reach`), its picture is made again there instead of over the whole canvas,
     /// which made painting on a layer with effects lag (hundreds of milliseconds a frame on a big canvas).
     pub fn fx_images_in(&self, live: &PixBuf, area: Option<Rect>) -> Vec<Option<Arc<Vec<u8>>>> {
+        self.fx_pictures(live, area).into_iter().map(|p| p.map(|(px, _)| px)).collect()
+    }
+    /// `fx_images_in`, each picture with its serial: the serial changes when the picture is made again from scratch,
+    /// and stays when only `area` was patched.
+    pub fn fx_pictures(&self, live: &PixBuf, area: Option<Rect>) -> Vec<Option<(Arc<Vec<u8>>, u64)>> {
         let wanted = |l: &Layer| !l.folder && l.effects.any();
         if !self.list.iter().any(|l| wanted(l)) {
             if let Ok(mut c) = self.fx_cache.lock() {
@@ -348,7 +358,7 @@ impl Stack {
                 }
                 let key = self.fx_key(k, live);
                 if let Some(m) = cache.iter().find(|m| m.uid == l.uid && m.key == key) {
-                    return Some(m.px.clone());
+                    return Some((m.px.clone(), m.serial));
                 }
                 let look = self.fx_look(k, live);
                 if let Some(area) = area
@@ -359,12 +369,13 @@ impl Stack {
                     // Unshared again once the last frame's composing let go of it, so this copies nothing.
                     self.fx_patch(k, live, &mut Arc::make_mut(&mut m.px)[..], area);
                     m.key = key;
-                    return Some(m.px.clone());
+                    return Some((m.px.clone(), m.serial));
                 }
                 let px = Arc::new(render(&l.effects, &self.fx_alpha(k, live), w, h));
                 cache.retain(|m| m.uid != l.uid);
-                cache.push(Made { uid: l.uid, key, look, px: px.clone() });
-                Some(px)
+                let serial = NEXT_SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                cache.push(Made { uid: l.uid, key, look, px: px.clone(), serial });
+                Some((px, serial))
             })
             .collect()
     }

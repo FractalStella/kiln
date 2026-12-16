@@ -319,13 +319,7 @@ impl Paint {
         }
         self.xform_paint(d);
         self.board_draw(&painter, ctx.pixels_per_point());
-        if d.refresh_view() {
-            if let Some(view) = &mut d.view {
-                d.gpu.sync(&self.gpu.device, &self.gpu.queue, view);
-            }
-        } else {
-            d.gpu.sync(&self.gpu.device, &self.gpu.queue, &mut d.buf);
-        }
+        let (view, premul) = d.show(&self.gpu, self.opts.gpu_drawing);
         let ppp = ctx.pixels_per_point();
         let o = rect.min + self.pan + self.board_offset();
         // Only the canvas itself keeps its true colours; Kiln's background shows faintly around it (QA-0127).
@@ -348,6 +342,9 @@ impl Paint {
         if self.flip_view {
             flags |= canvas::F_FLIP_X;
         }
+        if premul {
+            flags |= canvas::F_PREMUL;
+        }
         let u = U {
             canvas_origin: [o.x * ppp, o.y * ppp],
             zoom: self.zoom * ppp,
@@ -365,7 +362,7 @@ impl Paint {
             reps: [0.0; 4],
             turn: [self.rot.cos(), self.rot.sin(), 0.0, 0.0],
         };
-        painter.add(egui_wgpu::Callback::new_paint_callback(rect, DrawCb { slot: 0, u, view: d.gpu.view.clone() }));
+        painter.add(egui_wgpu::Callback::new_paint_callback(rect, DrawCb { slot: 0, u, view }));
         let z = self.zoom;
         let w = d.buf.w as f32;
         let flip = self.flip_view;
