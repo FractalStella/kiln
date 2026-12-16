@@ -26,6 +26,8 @@ mod keys;
 pub use keys::{is_shortcut, key_names, keycaps, keycaps_width, split_keys};
 mod bar_slider;
 pub use bar_slider::BarSlider;
+pub mod bars;
+pub use bars::{Slots, bar, bar_frame, chrome_scale, rail, rail_width};
 mod widgets;
 #[allow(unused_imports)]
 use widgets::*;
@@ -117,7 +119,11 @@ pub fn card() -> egui::Frame {
         .outer_margin(egui::Margin::same(4))
         .corner_radius(CornerRadius::same(4))
         .stroke(Stroke::new(1.0, a(TEXT, 34)))
-        .shadow(Shadow { offset: [0, 4], blur: 16, spread: 0, color: a(BACKGROUND, 100) })
+        .shadow(card_shadow())
+}
+/// The shadow under a card or a floating dock.
+pub fn card_shadow() -> Shadow {
+    Shadow { offset: [0, 4], blur: 16, spread: 0, color: a(BACKGROUND, 100) }
 }
 pub fn bar_card() -> egui::Frame {
     card().inner_margin(egui::Margin::symmetric(10, 6))

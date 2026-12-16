@@ -11,6 +11,9 @@ const SLIDER_W: f32 = 150.0;
 const NUMBER_W: f32 = 74.0;
 
 /// A bar slider at a fixed width, so the row never moves under the pointer.
+/// The widest the brush name shows in the tool bar; a longer one ends in an ellipsis and the tip has it whole.
+const BRUSH_NAME_W: f32 = 110.0;
+
 fn slider(ui: &mut egui::Ui, s: BarSlider, tip: &str) -> bool {
     ui.add_sized([SLIDER_W, size::CONTROL], s).on_hover_text(tip).changed()
 }
@@ -50,6 +53,8 @@ impl Paint {
         }
     }
 
+    // Module exception to "one entry point per feature" (owner, 2026-12-16): like Krita, the tool bar keeps the
+    // quick options and the Tool properties dock keeps the full set, so some options are in both.
     pub(super) fn tool_bar(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
         let shown = self.shown_tool();
         let boxed = self.xform.is_some();
@@ -97,9 +102,12 @@ impl Paint {
         let tool = self.tool;
         if self.is_soft(tool) {
             if tool == Tool::Brush {
-                let tip = format!("Brush: {}. Click for all its settings", self.opts.brush.name);
-                if crate::theme::icon_text_button(ui, "brush", "Settings", false, &tip).clicked() {
-                    self.show_dock_tab(ui.ctx(), super::docks::PROPS, 0);
+                // The brush's own name, short, beside its icon (mockup Main.png); the tip says what a click does.
+                let tip = format!("Brush settings: {}. Click for all of them", self.opts.brush.name);
+                let font = egui::FontId::proportional(crate::theme::text::PANEL);
+                let name = crate::theme::elide(ui.painter(), &self.opts.brush.name, &font, BRUSH_NAME_W, false);
+                if crate::theme::icon_text_button(ui, "brush", &name, false, &tip).clicked() {
+                    self.show_panel("props");
                 }
             }
             let v = &mut self.tool_brush_mut().vals;
@@ -321,7 +329,7 @@ impl Paint {
             switch(ui, &mut self.opts.paper, "paper", "", "Paper texture: every stroke catches on it");
         }
         if super::assist_ui::follows(t) {
-            let lit = self.opts.assist && self.bar_rulers;
+            let lit = self.opts.assist && self.bar_rulers && self.xform.is_none();
             let tip = if !self.bar_rulers {
                 "Drawing rulers: none on this canvas yet. Click to put a line ruler on it (more in View > Drawing rulers)"
             } else if lit {

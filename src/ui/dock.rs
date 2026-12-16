@@ -3,7 +3,9 @@
 //! fills the rest, and an optional footer. No panel builds its own header, sizes or menu.
 pub mod adaptive;
 pub mod flyout;
+pub mod host;
 pub mod movable;
+pub mod tree;
 pub mod workspace;
 
 use crate::theme::{self, size};
@@ -203,6 +205,13 @@ pub fn show<R>(ui: &mut egui::Ui, spec: &PanelSpec, parts: Parts<'_>, body: impl
         .map(|(i, t)| ui.painter().layout_no_wrap(t.name.to_string(), tab_font(true), theme::TEXT).size().x + count_width(count_w(i)))
         .collect();
     let rects = layout(frame, spec, &widths, is_folded);
+    #[cfg(test)]
+    {
+        let mut items: Vec<(&'static str, Rect)> = rects.tabs.iter().filter(|r| r.width() > 0.0).map(|r| ("tab", *r)).collect();
+        items.extend(rects.menu.map(|r| ("menu", r)));
+        items.extend(rects.fold.map(|r| ("fold", r)));
+        theme::bars::probe("header", spec.id, rects.header, items);
+    }
     ui.painter().rect_filled(rects.header, 0.0, theme::chrome(theme::PANEL_HEADER));
     let mut picked = None;
     let mut drag = None;
@@ -344,28 +353,28 @@ pub fn tool_bar_drawn(
     values: impl FnOnce(&mut egui::Ui),
     switches: impl FnOnce(&mut egui::Ui),
 ) -> Option<Pending> {
-    let mut out = None;
-    let row = vec2(ui.available_width(), size::TOOL_BUTTON);
-    ui.allocate_ui_with_layout(row, egui::Layout::left_to_right(egui::Align::Center), |ui| {
-        ui.spacing_mut().item_spacing.x = size::GAP_M;
+    let out = std::cell::Cell::new(None);
+    let left = |ui: &mut egui::Ui| {
         let (r, _) = ui.allocate_exact_size(vec2(size::ICON, size::CONTROL), Sense::hover());
         icon(ui.painter(), r.center(), colour);
         ui.label(egui::RichText::new(name).font(tab_font(true)).color(theme::TEXT));
-        ui.add_space(size::GAP_L - size::GAP_M);
+        ui.add_space(size::GAP_L - size::GAP_S);
         values(ui);
-        ui.add_space(size::GAP_L - size::GAP_M);
+        ui.add_space(size::GAP_L - size::GAP_S);
         switches(ui);
-        if pending {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if theme::btn_icon(ui, "check", theme::ACCENT, "Apply  Enter").clicked() {
-                    out = Some(Pending::Apply);
-                }
-                if theme::btn_icon(ui, "close", theme::TEXT_SECONDARY, "Cancel  Esc").clicked() {
-                    out = Some(Pending::Cancel);
-                }
-            });
+    };
+    let right = |ui: &mut egui::Ui| {
+        // From the end: Apply right-most, Cancel before it.
+        if theme::btn_icon(ui, "check", theme::ACCENT, "Apply  Enter").clicked() {
+            out.set(Some(Pending::Apply));
         }
-    });
+        if theme::btn_icon(ui, "close", theme::TEXT_SECONDARY, "Cancel  Esc").clicked() {
+            out.set(Some(Pending::Cancel));
+        }
+    };
+    let slots = theme::Slots { left: Some(Box::new(left)), centre: None, right: pending.then(|| Box::new(right) as theme::bars::Slot) };
+    theme::bar(ui, &format!("tool_bar_{name}"), size::BAR, slots);
+    let mut out = out.get();
     if pending && out.is_none() && !ui.ctx().egui_wants_keyboard_input() {
         out = ui.input_mut(|i| {
             if i.consume_key(egui::Modifiers::NONE, egui::Key::Escape) {

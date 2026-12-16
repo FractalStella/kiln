@@ -24,6 +24,10 @@ pub const ROW_H: f32 = 28.0;
 pub mod size {
     /// A panel header: tabs, menu and fold.
     pub const HEADER: f32 = 28.0;
+    /// A bar docked at a window edge (module bar, tool bar, status bar): one line of `CONTROL` items, centred.
+    pub const BAR: f32 = 34.0;
+    /// A status bar: one line of small print.
+    pub const STATUS: f32 = 24.0;
     /// A body row in a panel list (layers, brushes, files).
     pub const ROW: f32 = 30.0;
     /// A tall body row, with a thumbnail.

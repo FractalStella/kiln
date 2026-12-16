@@ -315,3 +315,26 @@ fn paint_canvas_screenshots() {
         });
     }
 }
+#[cfg(feature = "m-engine")]
+#[test]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
+fn snap_to_palette_moves_colours_or_says_why_not() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    let mut px = vec![0u8; 8 * 8 * 4];
+    for p in px.chunks_mut(4) {
+        p.copy_from_slice(&[200, 30, 40, 255]);
+    }
+    let id = paint.add_tex(&mut cx, "t", 8, 8, px);
+    let mut doc = paint.load_doc(&cx, id).unwrap();
+    paint.palette = vec![[255, 0, 0], [0, 0, 255]];
+    paint.snap_to_palette(&mut doc);
+    assert_eq!(&doc.buf.get(3, 3)[..3], &[255, 0, 0]);
+    paint.snap_to_palette(&mut doc);
+    assert!(paint.status.contains("already"), "{}", paint.status);
+    paint.palette.clear();
+    paint.snap_to_palette(&mut doc);
+    assert!(paint.status.contains("empty"), "{}", paint.status);
+}
