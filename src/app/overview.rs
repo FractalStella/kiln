@@ -116,6 +116,7 @@ pub enum Do {
     CloseWelcome,
     FromGit,
     OpenCode(PathBuf, u32),
+    Project(workspace::Ask),
 }
 
 #[derive(Default)]
@@ -707,6 +708,40 @@ impl Overview {
             });
             ui.add_space(10.0);
         }
+    }
+
+    /// The side column with no project open: what "No project" means, and the ways into a project.
+    pub fn no_project(ui: &mut egui::Ui, width: f32, ws: &workspace::Workspace, acts: &mut Vec<Do>) {
+        ui.label(RichText::new("No project").size(crate::theme::text::HEADING).strong().color(theme::TEXT));
+        quiet(ui, "For quick one-off work. New files go into the general Kiln folder.");
+        ui.add_space(8.0);
+        theme::card().show(ui, |ui| {
+            ui.set_width(width - 24.0);
+            ui.label(RichText::new("Projects").font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT));
+            ui.add_space(2.0);
+            // No cap: the column scrolls, and a "more in the menu" line would only point elsewhere.
+            let list = ws.listed();
+            for p in &list {
+                if row(ui, workspace::rgb(p.colour), &p.about.name, if p.pinned { "📌" } else { "" })
+                    .on_hover_text(format!("Open {}", p.folder.display()))
+                    .clicked()
+                {
+                    acts.push(Do::Project(workspace::Ask::Switch(Some(p.folder.clone()))));
+                }
+            }
+            if list.is_empty() {
+                quiet(ui, "No projects yet");
+            }
+            ui.add_space(6.0);
+            ui.horizontal_wrapped(|ui| {
+                if crate::theme::btn(ui, "New project").on_hover_text("Starts an empty project in the default folder").clicked() {
+                    acts.push(Do::Project(workspace::Ask::New));
+                }
+                if crate::theme::btn(ui, "Open folder").on_hover_text("Makes a folder of work you already have a project").clicked() {
+                    acts.push(Do::Project(workspace::Ask::AddFolder));
+                }
+            });
+        });
     }
 
     fn welcome_card(&self, ui: &mut egui::Ui, width: f32, name: &str, acts: &mut Vec<Do>) {
