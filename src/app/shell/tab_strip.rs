@@ -3,10 +3,17 @@ use super::*;
 /// Every row of the Settings menu is this wide, so the whole row is the click target.
 const SETTINGS_MENU_WIDTH: f32 = 230.0;
 
-/// Below this width the idle version chip is left out (the version is in Settings) and Search keeps only its icon; the right side is too wide to share the bar with the tabs.
+/// Below this width the idle version chip is left out (the version is in Settings); the right side is too wide to share the bar with the tabs.
 const NARROW_BAR: f32 = 700.0;
 
 const SEARCH_W: f32 = 190.0;
+
+/// Below this window width Search keeps only its icon, so a 1366 laptop keeps room for the module tabs.
+const SEARCH_ICON_BELOW: f32 = 1440.0;
+
+/// The menu button (File and the module's menus) after the Kiln tab: its width, and the room it takes with its gap.
+const MENU_BTN_W: f32 = 34.0;
+const MENU_ROOM: f32 = MENU_BTN_W + 4.0;
 
 impl Shell {
     pub(super) fn tab_strip(&mut self, ui: &mut egui::Ui) {
@@ -29,14 +36,20 @@ impl Shell {
                         .max_rect(egui::Rect::from_min_max(egui::pos2(full.left() + 200.0, top), egui::pos2(full.right() - 10.0, bot)))
                         .layout(egui::Layout::right_to_left(egui::Align::Center)),
                     |ui| {
+                        // One right-aligned group, laid out from the end (topbar mockup B, owner 2026-12-16): the
+                        // module's main action right-most, then help, settings, you, redo and undo, Search, the file.
                         ui.spacing_mut().item_spacing.x = 4.0;
-                        update_ui(ui, full.width() < NARROW_BAR);
-                        ui.add_space(8.0);
-                        if theme::icon_text_button(ui, "help", "Help", self.help, "Shortcuts and tips (F1)").clicked() {
+                        let cur = self.cur;
+                        if module.is_some() && self.tabs[cur].loaded() {
+                            let mut cx = TabCtx { gpu: &self.gpu, rs: &self.rs, shared: &mut self.shared, dt: 0.0 };
+                            self.tabs[cur].bar_end(ui, &mut cx);
+                            ui.add_space(6.0);
+                        }
+                        if theme::icon_btn(ui, "help", "Shortcuts and tips (F1)").clicked() {
                             self.help = !self.help;
                         }
                         let mut panel: Option<&'static str> = None;
-                        let settings = theme::icon_text_button(ui, "gear", "Settings", false, "Preferences, looks, team and Git");
+                        let settings = theme::icon_btn(ui, "gear", "Settings: preferences, looks, team and Git");
                         egui::Popup::menu(&settings).show(|ui| {
                             ui.set_min_width(SETTINGS_MENU_WIDTH);
                             for (glyph, label, tip, target) in [
@@ -58,33 +71,27 @@ impl Shell {
                             self.switch_to(Some(m));
                         }
                         {
+                            // Only the badge: the name is in its tooltip; no name yet shows it in the warning colour.
                             let team = crate::team::load();
-                            let (text, tip, ink) = match team.mine() {
+                            let (tip, ink) = match team.mine() {
                                 Some(me) => (
-                                    me.name.split_whitespace().next().unwrap_or(&me.name).to_string(),
                                     format!("You are {}. Your commits, cards and work carry this name. Click to see the team", me.name),
                                     egui::Color32::from_rgb(me.colour[0], me.colour[1], me.colour[2]),
                                 ),
                                 None => (
-                                    "Who are you?".to_string(),
-                                    "Pick who you are so your commits, cards and work show your name".to_string(),
+                                    "Who are you? Pick who you are so your commits, cards and work show your name".to_string(),
                                     theme::WARNING,
                                 ),
                             };
-                            let gal = ui.painter().layout_no_wrap(
-                                text.clone(),
-                                egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
-                                ink,
-                            );
-                            let (rect, chip) = ui.allocate_exact_size(vec2(36.0 + gal.size().x, 28.0), egui::Sense::click());
+                            let (rect, chip) = ui.allocate_exact_size(vec2(28.0, 28.0), egui::Sense::click());
                             if chip.hovered() {
                                 ui.painter().rect_filled(rect, 6.0, theme::CONTROL);
                             }
-                            let badge = rect.left_center() + vec2(14.0, 0.0);
+                            let badge = rect.center();
                             ui.painter().circle_filled(badge, 10.0, ink.gamma_multiply(0.28));
                             ui.painter().circle_stroke(badge, 10.0, egui::Stroke::new(1.2, ink));
                             theme::glyph(ui.painter(), "user", badge, ink);
-                            ui.painter().galley(egui::pos2(rect.left() + 30.0, rect.center().y - gal.size().y / 2.0), gal, ink);
+                            chip.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Team and you"));
                             let chip = chip.on_hover_text(tip);
                             if chip.clicked()
                                 && let Some(m) = suite::module("team")
@@ -92,49 +99,22 @@ impl Shell {
                                 self.switch_to(Some(m));
                             }
                         }
-                        if search_field(ui).clicked() {
+                        if module.is_some_and(|m| has_undo_buttons(m.id)) {
+                            for (redo, glyph, tip) in [(true, "redo", "Redo (Ctrl+Shift+Z)"), (false, "undo", "Undo (Ctrl+Z)")] {
+                                let r = theme::icon_btn(ui, glyph, "").on_hover_text(tip);
+                                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !busy, if redo { "Redo" } else { "Undo" }));
+                                if r.clicked() && !busy {
+                                    self.undo_redo(&ctx, redo);
+                                }
+                            }
+                        }
+                        ui.add_space(4.0);
+                        // A laptop-wide window keeps only the magnifier, so the module tabs keep their room.
+                        if search_field(ui, full.width() < SEARCH_ICON_BELOW).clicked() {
                             self.palette = Some(Palette::default());
                         }
-                        if self.ws.current.is_some()
-                            && let Some(g) = self.home.overview.data.git.as_ref()
-                        {
-                            let chip = crate::overview::git_chip(g);
-                            if theme::icon_count_button(ui, "Git", chip.icon, chip.colour, chip.count, &chip.tip).clicked()
-                                && let Some(m) = suite::module("projects")
-                            {
-                                self.switch_to(Some(m));
-                            }
-                        }
                         if module.is_some() {
-                            let mut acts = vec![];
-                            if self.home.overview.data.git.as_ref().is_some_and(|g| g.behind > 0) || self.home.overview.busy().1 {
-                                self.home.overview.update_button(ui, &mut acts);
-                            }
-                            for a in acts {
-                                match a {
-                                    crate::overview::Do::Pull => self.home.overview.pull(&ctx),
-                                    crate::overview::Do::SignIn => {
-                                        crate::github_login::ask(self.home.overview.needs_sign_in.as_deref().unwrap_or(""))
-                                    }
-                                    _ => {}
-                                }
-                            }
-                            if let Some(p) = self.ws.active().cloned() {
-                                let mut ask = None;
-                                ui.menu_button(
-                                    egui::RichText::new(format!("● {}", p.about.name.chars().take(16).collect::<String>()))
-                                        .color(crate::workspace::rgb(p.colour)),
-                                    |ui| {
-                                        ask = crate::workspace::menu(ui, &self.ws);
-                                    },
-                                )
-                                .response
-                                .on_hover_text("The project you are working in");
-                                if let Some(a) = ask {
-                                    self.project_ask(a, &ctx);
-                                }
-                            }
-                            ui.add_space(8.0);
+                            ui.add_space(4.0);
                             if !has_file {
                                 ui.label(egui::RichText::new("Saved automatically").small().color(theme::TEXT_MUTED))
                                     .on_hover_text("This module keeps its data in Kiln's data folder; there is no file to save");
@@ -178,31 +158,47 @@ impl Shell {
                                 if r.clicked() && !busy {
                                     self.save_project(&ctx, false);
                                 }
-                                crate::theme::enabled_group(ui, !busy, "Kiln is busy. Wait a moment", |ui| {
-                                    let b = egui::containers::menu::MenuButton::from_button(
-                                        egui::Button::new(egui::RichText::new("File").strong())
-                                            .corner_radius(8.0)
-                                            .min_size(vec2(0.0, 28.0)),
-                                    );
-                                    b.ui(ui, |ui| {
-                                        self.file_menu(ui, &ctx, busy);
-                                    });
-                                })
-                                .response
-                                .on_hover_text("File: new, open and save");
                             }
-                            if module.is_some_and(|m| has_undo_buttons(m.id)) {
-                                for (redo, glyph, tip) in [(true, "redo", "Redo (Ctrl+Shift+Z)"), (false, "undo", "Undo (Ctrl+Z)")] {
-                                    let r = theme::icon_btn(ui, glyph, "").on_hover_text(tip);
-                                    r.widget_info(|| {
-                                        egui::WidgetInfo::labeled(egui::Role::Button, !busy, if redo { "Redo" } else { "Undo" })
-                                    });
-                                    if r.clicked() && !busy {
-                                        self.undo_redo(&ctx, redo);
+                            if let Some(p) = self.ws.active().cloned() {
+                                let mut ask = None;
+                                ui.menu_button(
+                                    egui::RichText::new(format!("● {}", p.about.name.chars().take(16).collect::<String>()))
+                                        .color(crate::workspace::rgb(p.colour)),
+                                    |ui| {
+                                        ask = crate::workspace::menu(ui, &self.ws);
+                                    },
+                                )
+                                .response
+                                .on_hover_text("The project you are working in");
+                                if let Some(a) = ask {
+                                    self.project_ask(a, &ctx);
+                                }
+                            }
+                            let mut acts = vec![];
+                            if self.home.overview.data.git.as_ref().is_some_and(|g| g.behind > 0) || self.home.overview.busy().1 {
+                                self.home.overview.update_button(ui, &mut acts);
+                            }
+                            for a in acts {
+                                match a {
+                                    crate::overview::Do::Pull => self.home.overview.pull(&ctx),
+                                    crate::overview::Do::SignIn => {
+                                        crate::github_login::ask(self.home.overview.needs_sign_in.as_deref().unwrap_or(""))
                                     }
+                                    _ => {}
                                 }
                             }
                         }
+                        if self.ws.current.is_some()
+                            && let Some(g) = self.home.overview.data.git.as_ref()
+                        {
+                            let chip = crate::overview::git_chip(g);
+                            if theme::icon_count_button(ui, "Git", chip.icon, chip.colour, chip.count, &chip.tip).clicked()
+                                && let Some(m) = suite::module("projects")
+                            {
+                                self.switch_to(Some(m));
+                            }
+                        }
+                        update_ui(ui, full.width() < NARROW_BAR);
                     },
                 );
                 // The right side is laid out first and measured: its width changes with icons, language and text size, so never guess it.
@@ -215,8 +211,8 @@ impl Shell {
                 };
                 let own_tab =
                     module.map_or(0.0, |m| p.layout_no_wrap(m.title.to_string(), font.clone(), theme::TEXT).size().x + TAB_ACTIVE_EXTRA);
-                let least = 100.0 + own_tab + if self.open.len() > 1 { 62.0 } else { 0.0 };
-                let wanted: f32 = 100.0 + 78.0 * self.open.len().clamp(1, 3) as f32;
+                let least = 100.0 + MENU_ROOM + own_tab + if self.open.len() > 1 { 62.0 } else { 0.0 };
+                let wanted: f32 = 100.0 + MENU_ROOM + 78.0 * self.open.len().clamp(1, 3) as f32;
                 let reserve: f32 =
                     if (full.right() - right_w - 12.0) - (full.left() + wanted) >= width_of(&titles) { wanted } else { wanted.min(least) };
                 let room: f32 = ((full.right() - right_w - 12.0) - (full.left() + reserve)).max(60.0);
@@ -231,7 +227,7 @@ impl Shell {
                 let seg_w = seg_w.min(((full.right() - right_w - 12.0) - (full.left() + reserve)).max(24.0));
                 let seg = (idx.len() > 1).then(|| {
                     let lo = full.left() + reserve + seg_w * 0.5;
-                    // The right side wins when there is too little room: the picker may crowd the tabs but never runs under the File button.
+                    // The right side wins when there is too little room: the picker may crowd the tabs but never runs under the right group.
                     let hi = full.right() - right_w - 12.0 - seg_w * 0.5;
                     let cx = full.center().x.clamp(lo, hi.max(lo)).min(hi);
                     egui::Rect::from_center_size(egui::pos2(cx, full.center().y), vec2(seg_w, 28.0))
@@ -254,6 +250,9 @@ impl Shell {
                 if r.on_hover_text("Home: your modules and recent files (Alt+Left)").clicked() && !busy {
                     go = Some(None);
                 }
+                let menu_r = egui::Rect::from_center_size(egui::pos2(x + MENU_BTN_W * 0.5, full.center().y), vec2(MENU_BTN_W, 28.0));
+                x = menu_r.right() + 4.0;
+                self.main_menu(ui, menu_r, &ctx, busy);
                 let mut ops: Vec<tab_groups::TabOp> = vec![];
                 let mut spots: Vec<(String, egui::Rect)> = vec![];
                 let mut chips: Vec<(usize, egui::Rect)> = vec![];
@@ -751,7 +750,58 @@ impl Shell {
             self.begin_rename();
             ui.close();
         }
-        ui.separator();
+    }
+
+    /// The menu button after the Kiln tab and its menu: File (Kiln's file entries, then the module's own under its
+    /// name, then Kiln's), then the module's menus (`Tab::menus`) as submenus. One top bar for every module replaces
+    /// the shell's File button and each module's own menu bar (owner 2026-12-16: two top bars were confusing). Filled
+    /// in the module's colour so it is easy to find.
+    fn main_menu(&mut self, ui: &mut egui::Ui, rect: egui::Rect, ctx: &egui::Context, busy: bool) {
+        let module = self.module;
+        let resp = ui.interact(rect, ui.scope_id().with("main_menu"), egui::Sense::click());
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Menu"));
+        let open = egui::Popup::is_id_open(ctx, egui::Popup::default_response_id(&resp));
+        let tint = module.map_or(theme::ACCENT, |m| hearth::glaze(m.id));
+        let p = ui.painter();
+        p.rect_filled(rect, 7.0, tint.gamma_multiply(if open || resp.hovered() { 0.55 } else { 0.32 }));
+        p.rect_stroke(rect, 7.0, egui::Stroke::new(1.0, tint), egui::StrokeKind::Inside);
+        theme::glyph(p, "menu", rect.center(), theme::TEXT);
+        let tip = match module {
+            Some(m) => format!("File and {}'s menus", m.title),
+            None => "File".to_string(),
+        };
+        let resp = resp.on_hover_text(tip);
+        let has_file = module.is_some_and(|m| !m.ext.is_empty());
+        let cur = self.cur;
+        let tab_ready = module.is_some() && self.tabs[cur].loaded();
+        egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+            ui.set_min_width(170.0);
+            theme::sub_menu(ui, "File", "folder", |ui| {
+                ui.set_min_width(230.0);
+                if has_file {
+                    crate::theme::enabled_group(ui, !busy, "Kiln is busy. Wait a moment", |ui| self.file_menu(ui, ctx, busy));
+                    ui.separator();
+                }
+                if let Some(m) = module
+                    && tab_ready
+                    && self.tabs[cur].has_file_items()
+                {
+                    theme::section(ui, m.title);
+                    let mut cx = TabCtx { gpu: &self.gpu, rs: &self.rs, shared: &mut self.shared, dt: 0.0 };
+                    self.tabs[cur].file_items(ui, &mut cx);
+                    ui.separator();
+                }
+                self.app_items(ui);
+            });
+            if tab_ready {
+                let mut cx = TabCtx { gpu: &self.gpu, rs: &self.rs, shared: &mut self.shared, dt: 0.0 };
+                self.tabs[cur].menus(ui, &mut cx);
+            }
+        });
+    }
+
+    /// The File entries about Kiln itself, at the end of File in every module.
+    fn app_items(&mut self, ui: &mut egui::Ui) {
         if theme::menu_item(ui, "Preferences").clicked() {
             self.show_prefs = true;
             ui.close();
@@ -768,9 +818,7 @@ impl Shell {
 }
 
 /// The top bar's Search: looks like a text field, opens the palette (a click or Ctrl K), so it never holds text itself.
-fn search_field(ui: &mut egui::Ui) -> egui::Response {
-    // A narrow window keeps only the magnifier, so the field never runs over the title on the left.
-    let compact = ui.ctx().content_rect().width() < NARROW_BAR;
+fn search_field(ui: &mut egui::Ui, compact: bool) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(if compact { 28.0 } else { SEARCH_W }, 26.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Search Kiln"));
     let p = ui.painter();

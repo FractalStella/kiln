@@ -2017,6 +2017,18 @@ impl Tab for Paint {
     fn run(&mut self, action: &crate::ui::actions::Action, _cx: &mut TabCtx) {
         self.queued.push(action.id);
     }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.shell_menus(ui);
+    }
+    fn has_file_items(&self) -> bool {
+        true
+    }
+    fn file_items(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        self.shell_file_items(ui, cx);
+    }
+    fn bar_end(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        self.shell_bar_end(ui, cx);
+    }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if crate::theme::rename_key(ui.ctx()) {
             crate::theme::focus_field(ui.ctx(), "paint_layer_name");
@@ -2047,7 +2059,8 @@ impl Tab for Paint {
         }
         let hidden = crate::ui::dock::adaptive::tab_hides(&ctx);
         // Docked panels touch each other and the window edges, each outlined (docs/design.md, QA-0007).
-        egui::Panel::top("paint_top").frame(crate::theme::bar_frame()).show(ui, |ui| self.top_bar(ui, cx, &mut doc));
+        // Paint's menus and Export are in the shell's top bar (Tab::menus, Tab::bar_end); no menu bar row of its own.
+        self.take_wanted_history(&mut doc);
         if doc.is_some() {
             egui::Panel::top("paint_tool_bar").frame(crate::theme::bar_frame()).show(ui, |ui| self.tool_bar(ui, &mut doc));
         }
@@ -2070,6 +2083,7 @@ impl Tab for Paint {
         let empty = egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| {
+                self.canvas_tabs_row(ui, cx);
                 let empty = self.canvas_ui(ui, &mut doc);
                 self.board_ui(ui, cx);
                 empty
