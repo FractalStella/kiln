@@ -60,6 +60,9 @@ pub struct PixBuf {
     /// Where the pixels themselves changed since the GPU layer stack last copied them (`gpu_stack`, which clears
     /// it). `dirty` also grows for changes that only need the picture shown again (opacity, a layer switch).
     pub px_dirty: Option<Rect>,
+    /// Where pixels changed since the selection guard last looked (`keep_inside_guard`, which clears it). Not
+    /// `dirty`: a frame takes that between pen events, so paint laid on pen press would escape the guard.
+    pub unguarded: Option<Rect>,
     pub resized: bool,
     pub version: u64,
     undo: Vec<Entry>,
@@ -78,6 +81,7 @@ impl PixBuf {
             px,
             dirty: Some(Rect::new(0, 0, w, h)),
             px_dirty: Some(Rect::new(0, 0, w, h)),
+            unguarded: None,
             resized: true,
             version: 0,
             undo: vec![],
@@ -121,6 +125,7 @@ impl PixBuf {
         }
         self.dirty = Some(self.dirty.map_or(r, |d| d.union(&r)));
         self.px_dirty = Some(self.px_dirty.map_or(r, |d| d.union(&r)));
+        self.unguarded = Some(self.unguarded.map_or(r, |d| d.union(&r)));
         self.version += 1;
     }
     #[inline]
@@ -187,13 +192,14 @@ impl PixBuf {
         d.h = y1.max(y + 1) - d.y;
         let one = Rect::new(x, y, 1, 1);
         self.px_dirty = Some(self.px_dirty.map_or(one, |d| d.union(&one)));
+        self.unguarded = Some(self.unguarded.map_or(one, |d| d.union(&one)));
         self.version += 1;
     }
     /// Puts back what the stroke changed outside the selection guard (or, with the alpha locked, in the alpha),
     /// where the picture changed since it was last shown: called after every pen move, so going over every tile of
     /// a long stroke each time made it slower and slower.
     pub fn keep_inside_guard(&mut self) {
-        if let Some(d) = self.dirty {
+        if let Some(d) = self.unguarded.take() {
             self.guard_tiles(Some(d));
         }
     }

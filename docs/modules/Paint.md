@@ -156,7 +156,7 @@ Edit menu: Invert selection, Select layer pixels, Colour range (fuzz 40, joins b
 
 ## Brush engine additions (QA-0206, 0208, 0213, 0217, 0183)
 - Paper texture (`Opts.paper*`, grains Paper, Canvas, Noise, Sponge, Linen, Rough): one paper per canvas that Brush strokes catch on (`gfx::brush::engine::Paper`, `live::Stroke::on_paper`); the eraser ignores it.
-- Impasto + Light (`engine::Relief`, per-stroke height), Bleed on pen lift (`engine::bleed`), Stays wet (`wet::Damp` per canvas), Granulation (`engine::settle`). Soft brush speed: the live stroke map uses the cheap `PixHash` (`gfx/brush/live.rs`).
+- Impasto + Light (`engine::Relief`, per-stroke height), Bleed on pen lift (`engine::bleed`), Stays wet (`wet::Damp` per canvas), Granulation (`engine::settle`). Soft brush speed: the live stroke keeps touched pixels in 64 px tiles (`Grid` in `gfx/brush/live.rs`).
 - Tip picture (`tip_picker.rs`): the Tip tab thumbnail opens a grid of round and built-in tips plus Import picture (`tips::import_tip`, shrunk to 256 px).
 - Pen pressure curve (`pen_curve.rs`): one global curve (floor, full point, gamma) applied in `Paint::shaped_pressure`; the test-stroke pad calibrates it; saved in egui persisted data. It is in Paint's settings: the gear menu at the right of the module bar (`chrome.rs::settings_menu` runs `pen_curve_page`).
 
@@ -191,7 +191,7 @@ Checked with headless screenshots at 1920x1080 and 1366x768, and small_click_tar
 - Benchmarks (ignored tests): `stroke_speed` (every built-in brush, ms per pen event) and `paint_frame_speed` (stroke, guard and composing per frame).
 
 ## GPU drawing
-With GPU drawing on (View menu) and more than one plain layer, the canvas shows the picture `gpu_stack.rs` composes on the GPU from `Stack::draw_plan`, so a whole-canvas change (opacity, a layer shown, undo) costs a draw instead of composing every pixel on the CPU. The CPU picture (`Doc::view`) stays the reference for picking, merging, publishing and saving, and is composed lazily (`Doc::stale`) when something reads it.
+With GPU drawing on (Paint settings gear; on by default, owner 2026-12-16) and more than one plain layer, the canvas shows the picture `gpu_stack.rs` composes on the GPU from `Stack::draw_plan`, so a whole-canvas change (opacity, a layer shown, undo) costs a draw instead of composing every pixel on the CPU. The CPU picture (`Doc::view`) stays the reference for picking, merging, publishing and saving, and is composed lazily (`Doc::stale`) when something reads it.
 - `PixBuf::px_dirty` must grow on every pixel write (`mark`, `put`, undo, `replace_*`, anything new): the GPU copies only that area, so a write that skips it leaves the canvas showing old pixels. Only the GPU stack clears it.
 - An effects picture patched where the pixels changed keeps its serial and records the area in `Made::unread` until the GPU reads it: a CPU frame can patch a layer that is no longer current when the GPU next draws.
 - Dissolve: `layers::dissolve_roll` and `dissolve_roll` in gfx/gpu/layer.wgsl must stay identical, or the two pictures drop different pixels.

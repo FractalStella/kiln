@@ -67,7 +67,8 @@ impl Effects {
             r = r.max(self.glow.size as i32 + 1);
         }
         if self.shadow.on {
-            r = r.max(self.shadow.dx.abs().max(self.shadow.dy.abs()) + self.shadow.blur as i32 + 1);
+            // `blur` runs three box passes of radius ceil(blur / 3), so it spreads 3 * ceil(blur / 3), up to blur + 2.
+            r = r.max(self.shadow.dx.abs().max(self.shadow.dy.abs()) + 3 * self.shadow.blur.div_ceil(3) as i32 + 1);
         }
         r
     }
