@@ -719,9 +719,10 @@ impl Overview {
             ui.set_width(width - 24.0);
             ui.label(RichText::new("Projects").font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT));
             ui.add_space(2.0);
+            // No cap: the column scrolls, and a "more in the menu" line would only point elsewhere.
             let list = ws.listed();
-            for p in list.iter().take(8) {
-                if row(ui, workspace::rgb(p.colour), &p.about.name, if p.pinned { "Pinned" } else { "" })
+            for p in &list {
+                if row(ui, workspace::rgb(p.colour), &p.about.name, if p.pinned { "📌" } else { "" })
                     .on_hover_text(format!("Open {}", p.folder.display()))
                     .clicked()
                 {
@@ -729,9 +730,7 @@ impl Overview {
                 }
             }
             if list.is_empty() {
-                quiet(ui, "No projects yet. A project keeps a game's files, tasks and history together.");
-            } else if list.len() > 8 {
-                quiet(ui, &format!("and {} more in the project menu", list.len() - 8));
+                quiet(ui, "No projects yet");
             }
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
