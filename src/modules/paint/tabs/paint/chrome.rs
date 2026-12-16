@@ -262,10 +262,8 @@ impl Paint {
             ui.close();
         }
     }
-    /// Paint's menu bar, as the redesign mockup (docs/design/paint-ui/redesign/Main.png) draws it: the open canvases as
-    /// tabs, then File, Edit, Image, Layer, Select, Filter and View; Workspace and Export at the right end. Every action
-    /// that had its own button in the bar is an entry of one of these menus.
-    pub(super) fn top_bar(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
+    /// Undo or redo asked by the shell (Ctrl+Z, its undo buttons) since the last frame, on the canvas being drawn.
+    pub(super) fn take_wanted_history(&mut self, doc: &mut Option<Doc>) {
         if let Some(d) = doc.as_mut()
             && let Some(redo) = self.wanted_history.take()
         {
@@ -275,15 +273,35 @@ impl Paint {
                 self.undo(d);
             }
         }
-        // The module bar: canvases on the left, the menus centred, workspaces and Export on the right.
-        let me = std::cell::RefCell::new((&mut *self, &mut *cx, &mut *doc));
-        let left = |ui: &mut egui::Ui| {
-            let (p, cx, _) = &mut *me.borrow_mut();
-            p.tab_strip(ui, cx);
-        };
-        let centre = |ui: &mut egui::Ui| {
-            let (p, cx, doc) = &mut *me.borrow_mut();
-            p.file_menu(ui, cx, doc);
+    }
+
+    /// The open canvases as tabs, in a row on top of the canvas area (topbar mockup, rec 1366): Paint has no menu
+    /// bar of its own any more, its menus are in the shell's one top bar (`Tab::menus`).
+    pub(super) fn canvas_tabs_row(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        egui::Panel::top("paint_canvas_tabs").frame(crate::theme::bar_frame()).show(ui, |ui| {
+            ui.horizontal(|ui| self.tab_strip(ui, cx));
+        });
+    }
+
+    /// Runs `f` with the canvas being shown taken out of `docs`, as `ui` does, for the shell's top bar (drawn before
+    /// the tab): its menus need the canvas.
+    fn with_doc(&mut self, f: impl FnOnce(&mut Self, &mut Option<Doc>)) {
+        let mut doc = self.cur.and_then(|id| self.docs.remove(&id));
+        f(self, &mut doc);
+        if let Some(d) = doc {
+            self.docs.insert(d.id, d);
+        }
+    }
+
+    /// Paint's entries in the shell's File menu (`Tab::file_items`).
+    pub(super) fn shell_file_items(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        self.with_doc(|p, doc| p.file_entries(ui, cx, doc));
+    }
+
+    /// Paint's menus in the shell's top-bar menu (`Tab::menus`): Edit, Image, Layer, Select, Filter and View, each a
+    /// submenu there. Every action that had its own button in the old bar is an entry of one of these menus.
+    pub(super) fn shell_menus(&mut self, ui: &mut egui::Ui) {
+        self.with_doc(|p, doc| {
             if let Some(d) = doc.as_mut() {
                 p.edit_menu(ui, d);
                 p.image_menu(ui, d);
@@ -292,12 +310,13 @@ impl Paint {
                 p.filter_menu(ui, d);
                 p.view_menu(ui, d);
             }
-        };
-        let right = |ui: &mut egui::Ui| {
-            // Laid out from the end: Export right-most, then the workspace switcher, then the gear.
-            let (p, cx, doc) = &mut *me.borrow_mut();
-            let has = doc.is_some();
-            if crate::theme::enabled_group(ui, has, "There is no canvas to export yet", |ui| {
+        });
+    }
+
+    /// Paint's main action at the right end of the shell's top bar (`Tab::bar_end`): Export.
+    pub(super) fn shell_bar_end(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        self.with_doc(|p, doc| {
+            if crate::theme::enabled_group(ui, doc.is_some(), "There is no canvas to export yet", |ui| {
                 crate::theme::primary_button(ui, "export", "Export", "Save this canvas as a picture or layered file")
             })
             .inner
@@ -305,14 +324,7 @@ impl Paint {
             {
                 p.export_dialog(cx, doc.as_ref());
             }
-            let now = p.layout_now(ui.ctx());
-            if let Some(l) = crate::ui::dock::workspace::switcher(ui, docks::MODULE, &docks::presets(), &now) {
-                p.apply_layout(ui.ctx(), &l);
-            }
-            p.settings_menu(ui);
-        };
-        let slots = crate::theme::Slots { left: Some(Box::new(left)), centre: Some(Box::new(centre)), right: Some(Box::new(right)) };
-        crate::theme::bar(ui, "paint_module_bar", crate::theme::size::BAR, slots);
+        });
     }
 
     fn export_dialog(&mut self, cx: &TabCtx, doc: Option<&Doc>) {
@@ -322,10 +334,11 @@ impl Paint {
         self.dialog = Some(Dialog::Export { name: if name.is_empty() { "texture".into() } else { name }, fmt, quality, colour });
     }
 
-    /// File: new, open (the canvas list), import, references, timelapse, then this canvas's own actions and Export.
-    fn file_menu(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
+    /// Paint's File entries: new, open (the canvas list), import, references, timelapse, then this canvas's own
+    /// actions and Export.
+    fn file_entries(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         use crate::theme::{DANGER, GROUP_5, GROUP_8, INFO, SUCCESS, TEXT_SECONDARY, menu_item_icon};
-        crate::theme::menu_text(ui, "File", |ui| {
+        {
             if menu_item_icon(ui, "plus", SUCCESS, "New canvas…").on_hover_text("A new blank canvas").clicked() {
                 self.new_dialog(cx);
                 ui.close();
@@ -380,7 +393,7 @@ impl Paint {
                 self.dialog = Some(Dialog::Delete { id });
                 ui.close();
             }
-        });
+        }
     }
 
     /// The View menu's own entries after guides and grids: tiling, fit, flip, rotate, board, docks.
@@ -426,10 +439,25 @@ impl Paint {
         }
         ui.separator();
         self.docks_menu(ui);
+        // Workspace and Paint settings had buttons in Paint's own menu bar; that bar is gone (one top bar, owner
+        // 2026-12-16), so they live here.
+        let now = self.layout_now(ui.ctx());
+        let label = match crate::ui::dock::workspace::store(ui.ctx(), docks::MODULE).current {
+            Some(name) => format!("Workspace: {name}"),
+            None => "Workspace".to_string(),
+        };
+        let mut picked = None;
+        crate::theme::sub_menu(ui, &label, "docks", |ui| {
+            picked = crate::ui::dock::workspace::menu(ui, docks::MODULE, &docks::presets(), &now);
+        });
+        if let Some(l) = picked {
+            self.apply_layout(ui.ctx(), &l);
+        }
+        self.settings_menu(ui);
     }
-    /// Paint's settings (gear, module bar): settings of Paint itself rather than of a canvas, Pen pressure first.
+    /// Paint's settings (View menu): settings of Paint itself rather than of a canvas, Pen pressure first.
     pub(super) fn settings_menu(&mut self, ui: &mut egui::Ui) {
-        crate::theme::icon_menu(ui, "gear", "Paint settings", |ui| {
+        crate::theme::sub_menu(ui, "Paint settings", "gear", |ui| {
             crate::theme::sub_menu(ui, "Pen pressure", "curve", |ui| {
                 ui.set_min_width(crate::theme::size::CARD_W);
                 self.pen_curve_page(ui);

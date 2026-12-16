@@ -116,64 +116,71 @@ fn fit_glyph(fit: Option<Fit>) -> &'static str {
 /// The workspace switcher for a module bar: the workspaces, Save as, Reset, Delete and the layout choice. `now` is
 /// the module's layout this frame; the answer is a layout to apply.
 pub fn switcher(ui: &mut egui::Ui, module: &str, presets: &[Workspace], now: &Layout) -> Option<Layout> {
+    let shown = store(ui.ctx(), module).current.unwrap_or_else(|| "Workspace".to_string());
+    let r = theme::icon_text_button(ui, "docks", &shown, false, "Workspaces: switch, save or reset the layout of the panels");
+    let mut out = None;
+    egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+        out = menu(ui, module, presets, now);
+    });
+    out
+}
+
+/// The workspace menu's entries without its button, for a module that puts them in one of its menus (Paint's
+/// View › Workspace). Returns the layout to apply when one was picked.
+pub fn menu(ui: &mut egui::Ui, module: &str, presets: &[Workspace], now: &Layout) -> Option<Layout> {
     let ctx = ui.ctx().clone();
     let mut st = store(&ctx, module);
-    let shown = st.current.clone().unwrap_or_else(|| "Workspace".to_string());
-    let r = theme::icon_text_button(ui, "docks", &shown, false, "Workspaces: switch, save or reset the layout of the panels");
     let draft_id = egui::Id::unique(("dock_workspace_draft", module));
     let mut out = None;
     let mut changed = false;
-    egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-        ui.set_min_width(theme::size::CARD_W);
-        theme::section(ui, "Workspaces");
-        for name in st.names(presets) {
-            let on = st.current.as_deref() == Some(name.as_str());
-            let icon = if Store::is_preset(presets, &name) { "docks" } else { "star" };
-            if theme::icon_text_button(ui, icon, &name, on, "Switch to this layout of the panels").clicked() {
-                out = st.pick(presets, &name);
-                changed = true;
-                ui.close();
-            }
-        }
-        ui.separator();
-        let mut draft: String = ctx.data(|d| d.get_temp(draft_id)).unwrap_or_default();
-        let mut save = false;
-        ui.horizontal(|ui| {
-            let field =
-                ui.add(egui::TextEdit::singleline(&mut draft).hint_text("New workspace name").desired_width(theme::size::CARD_W / 2.0));
-            save = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            let ok = clean_name(&draft).is_some();
-            save |= theme::btn_if(ui, ok, "Save as").on_disabled_hover_text("Type a name first").clicked();
-        });
-        if save && st.save_as(&draft, now).is_some() {
-            draft.clear();
+    ui.set_min_width(theme::size::CARD_W);
+    theme::section(ui, "Workspaces");
+    for name in st.names(presets) {
+        let on = st.current.as_deref() == Some(name.as_str());
+        let icon = if Store::is_preset(presets, &name) { "docks" } else { "star" };
+        if theme::icon_text_button(ui, icon, &name, on, "Switch to this layout of the panels").clicked() {
+            out = st.pick(presets, &name);
             changed = true;
+            ui.close();
         }
-        ctx.data_mut(|d| d.insert_temp(draft_id, draft));
-        if let Some(name) = st.current.clone() {
-            if theme::icon_text_button(ui, "undo", &format!("Reset {name}"), false, "Put this workspace back as it was saved").clicked() {
-                out = st.reset(presets);
-                changed = true;
-                ui.close();
-            }
-            if !Store::is_preset(presets, &name)
-                && theme::icon_text_button(ui, "delete", &format!("Delete {name}"), false, "Your own workspaces only").clicked()
-            {
-                changed |= st.delete(presets, &name);
-                ui.close();
-            }
-        }
-        ui.separator();
-        theme::section(ui, "Layout");
-        let forced = adaptive::forced(&ctx);
-        let picks = std::iter::once((None, "Follow the window", "Change the layout when the window crosses a size"))
-            .chain(Fit::ALL.iter().map(|f| (Some(*f), f.name(), f.hint())));
-        for (fit, name, tip) in picks {
-            if theme::icon_text_button(ui, fit_glyph(fit), name, forced == fit, tip).clicked() {
-                adaptive::set_forced(&ctx, fit);
-            }
-        }
+    }
+    ui.separator();
+    let mut draft: String = ctx.data(|d| d.get_temp(draft_id)).unwrap_or_default();
+    let mut save = false;
+    ui.horizontal(|ui| {
+        let field = ui.add(egui::TextEdit::singleline(&mut draft).hint_text("New workspace name").desired_width(theme::size::CARD_W / 2.0));
+        save = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        let ok = clean_name(&draft).is_some();
+        save |= theme::btn_if(ui, ok, "Save as").on_disabled_hover_text("Type a name first").clicked();
     });
+    if save && st.save_as(&draft, now).is_some() {
+        draft.clear();
+        changed = true;
+    }
+    ctx.data_mut(|d| d.insert_temp(draft_id, draft));
+    if let Some(name) = st.current.clone() {
+        if theme::icon_text_button(ui, "undo", &format!("Reset {name}"), false, "Put this workspace back as it was saved").clicked() {
+            out = st.reset(presets);
+            changed = true;
+            ui.close();
+        }
+        if !Store::is_preset(presets, &name)
+            && theme::icon_text_button(ui, "delete", &format!("Delete {name}"), false, "Your own workspaces only").clicked()
+        {
+            changed |= st.delete(presets, &name);
+            ui.close();
+        }
+    }
+    ui.separator();
+    theme::section(ui, "Layout");
+    let forced = adaptive::forced(&ctx);
+    let picks = std::iter::once((None, "Follow the window", "Change the layout when the window crosses a size"))
+        .chain(Fit::ALL.iter().map(|f| (Some(*f), f.name(), f.hint())));
+    for (fit, name, tip) in picks {
+        if theme::icon_text_button(ui, fit_glyph(fit), name, forced == fit, tip).clicked() {
+            adaptive::set_forced(&ctx, fit);
+        }
+    }
     if changed {
         keep(&ctx, module, &st);
     }

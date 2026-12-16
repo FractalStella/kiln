@@ -883,8 +883,25 @@ pub fn icon_menu(ui: &mut egui::Ui, id: &str, tip: &str, add: impl FnOnce(&mut e
 }
 
 /// A menu in a module's menu bar, as the redesign mockups draw it: the name and a small down chevron, quiet until
-/// hovered or open (File, Edit, Image, Layer, Select, Filter, View).
+/// hovered or open (File, Edit, Image, Layer, Select, Filter, View). Inside a menu (the shell's top-bar menu, where
+/// `Tab::menus` draws) it is a submenu row instead: the name and ›, opening to the side.
 pub fn menu_text(ui: &mut egui::Ui, text: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
+    if egui::containers::menu::is_in_menu(ui) {
+        let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(body(ui)), TEXT);
+        let (rect, resp) = ui.allocate_exact_size(vec2(gal.size().x + 48.0, 28.0), egui::Sense::click());
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
+        let p = ui.painter();
+        if resp.hovered() {
+            p.rect_filled(rect, 4.0, CONTROL);
+        }
+        p.galley(pos2(rect.min.x + 10.0, rect.center().y - gal.size().y / 2.0), gal, TEXT);
+        p.text(rect.right_center() - vec2(10.0, 0.0), egui::Align2::CENTER_CENTER, "›", FontId::proportional(body(ui)), TEXT_MUTED);
+        egui::containers::menu::SubMenu::new().show(ui, &resp, |ui| {
+            ui.set_min_width(180.0);
+            add(ui);
+        });
+        return resp;
+    }
     let font = FontId::proportional(body(ui));
     let gal = ui.painter().layout_no_wrap(text.to_string(), font, TEXT_SECONDARY);
     let (rect, resp) = ui.allocate_exact_size(vec2(gal.size().x + 30.0, 28.0), egui::Sense::click());
