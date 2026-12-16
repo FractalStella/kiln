@@ -454,7 +454,9 @@ impl Host<'_> {
                 continue;
             }
             let names = strip_names(tree, on_left);
-            ctx.data_mut(|d| d.insert_temp(strip_shown_id(self.module, on_left), ctx.cumulative_pass_nr()));
+            // Read before data_mut: the context is locked inside it.
+            let pass = ctx.cumulative_pass_nr();
+            ctx.data_mut(|d| d.insert_temp(strip_shown_id(self.module, on_left), pass));
             if names.is_empty() {
                 continue;
             }
