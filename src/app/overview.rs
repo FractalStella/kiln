@@ -730,7 +730,7 @@ impl Overview {
                 }
             }
             if list.is_empty() {
-                quiet(ui, "No projects yet");
+                quiet(ui, "No projects yet. A project keeps a game's files, tasks and history together.");
             }
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
