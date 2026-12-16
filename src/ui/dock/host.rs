@@ -51,6 +51,8 @@ struct Dragging {
     /// The group was a float of this one panel: it moves with the pointer instead of showing a preview frame.
     /// An index into `Tree::floats`, safe across frames because floats are only added or removed on release.
     live: Option<usize>,
+    /// Every panel of the float when its header (not one tab) was dragged: they dock together on release.
+    whole: Vec<String>,
 }
 
 fn drag_id(module: &str) -> egui::Id {
@@ -65,6 +67,8 @@ fn seam_id(module: &str, key: &str) -> egui::Id {
 struct Frame<'c> {
     groups: Vec<(String, Rect)>,
     picked_up: Option<(String, Option<usize>)>,
+    /// The panels of a float whose header is being dragged (empty for a tab drag).
+    whole: Vec<String>,
     dropped: bool,
     moves: Vec<(String, Drop)>,
     hides: Vec<String>,
@@ -129,7 +133,7 @@ impl Host<'_> {
         let area = ui.available_rect_before_wrap();
         let plan = self.plan(&ctx, &tree, area.width(), hidden);
         let mut frame =
-            Frame { groups: Vec::new(), picked_up: None, dropped: false, moves: Vec::new(), hides: Vec::new(), content, derived: false };
+            Frame { groups: Vec::new(), picked_up: None, whole: Vec::new(), dropped: false, moves: Vec::new(), hides: Vec::new(), content, derived: false };
         if !hidden {
             match plan.fit {
                 _ if matches!(plan.left, adaptive::Side::Strip) && matches!(plan.right, adaptive::Side::Strip) => {
@@ -174,7 +178,7 @@ impl Host<'_> {
             self.drag(&ctx, area, &mut tree, &mut frame);
         } else {
             // Hiding the docks mid-drag ends the drag.
-            ctx.data_mut(|d| d.remove::<Option<Dragging>>(drag_id(self.module)));
+            ctx.data_mut(|d| d.remove::<Dragging>(drag_id(self.module)));
         }
         for (p, to) in std::mem::take(&mut frame.moves) {
             let size = if matches!(to, Drop::Edge(Side::Top | Side::Bottom)) { self.row.default } else { self.column.default };
@@ -366,6 +370,20 @@ impl Host<'_> {
                     let (r, _) = ui.allocate_exact_size(want, Sense::hover());
                     ui.painter().rect_filled(r.expand(1.0), size::GAP_S, theme::chrome(theme::WINDOW_GAP));
                     ui.painter().add(theme::card_shadow().as_shape(r, size::GAP_S));
+                    // The header's empty part moves the whole float, as in drawing apps. Sensed before the node is
+                    // drawn, so the tabs, menu and fold buttons drawn over it still take their own clicks and drags.
+                    let head = Rect::from_min_size(r.min, vec2(r.width(), size::HEADER));
+                    let head = ui.interact(head, egui::Id::unique(("dock_float_head", self.module, first.as_str())), Sense::drag());
+                    if head.hovered() || head.dragged() {
+                        ctx.set_cursor_icon(if head.dragged() { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab });
+                    }
+                    if head.dragged() {
+                        frame.picked_up = Some((first.clone(), Some(n)));
+                        frame.whole = f.node.names();
+                    }
+                    if head.drag_stopped() {
+                        frame.dropped = true;
+                    }
                     self.node(ui, r, &mut f.node, &format!("float{n}"), frame);
                     // The corner grip resizes the float.
                     let grip = Rect::from_min_max(r.max - vec2(size::GAP_L, size::GAP_L), r.max);
@@ -399,14 +417,15 @@ impl Host<'_> {
 
     /// Follows a tab drag: moves a lone float with the pointer, lights the landing spot, and moves the panel on release.
     fn drag(&self, ctx: &egui::Context, area: Rect, tree: &mut Tree, frame: &mut Frame) {
-        let mut state: Option<Dragging> = ctx.data(|d| d.get_temp(drag_id(self.module)));
+        // Stored as a plain `Dragging`: egui keys temp data by type too, so the read and the write must name the same one.
+        let mut state = ctx.data(|d| d.get_temp::<Dragging>(drag_id(self.module)));
         if let Some((panel, live)) = frame.picked_up.take() {
-            state = Some(Dragging { panel, live });
+            state = Some(Dragging { panel, live, whole: std::mem::take(&mut frame.whole) });
         }
         let Some(st) = state.clone() else { return };
         // A release no group saw (its group was not drawn that frame) still ends the drag.
         if !frame.dropped && !ctx.input(|i| i.pointer.any_down()) {
-            ctx.data_mut(|d| d.remove::<Option<Dragging>>(drag_id(self.module)));
+            ctx.data_mut(|d| d.remove::<Dragging>(drag_id(self.module)));
             return;
         }
         let Some(p) = ctx.pointer_latest_pos() else { return };
@@ -422,7 +441,8 @@ impl Host<'_> {
             Node::Tabs { tabs, .. } => tabs.first().cloned(),
             Node::Split { .. } => None,
         });
-        let targets: Vec<(String, Rect)> = frame.groups.iter().filter(|g| Some(&g.0) != own.as_ref()).cloned().collect();
+        let targets: Vec<(String, Rect)> =
+            frame.groups.iter().filter(|g| Some(&g.0) != own.as_ref() && !st.whole.contains(&g.0)).cloned().collect();
         let to = tree::drop_at(area, &targets, p, [self.column.default, size::CARD_H]);
         let edge_size = if matches!(to, Drop::Edge(Side::Top | Side::Bottom)) { self.row.default } else { self.column.default };
         let lit = !(st.live.is_some() && matches!(to, Drop::Float(_)));
@@ -436,12 +456,24 @@ impl Host<'_> {
             }
             // The tab itself follows the pointer, half see-through (docs/design/paint-ui/redesign/Behaviour.png).
             ghost(&painter, p, self.tab(&st.panel));
-            ctx.data_mut(|d| d.insert_temp(drag_id(self.module), Some(st)));
+            ctx.data_mut(|d| d.insert_temp(drag_id(self.module), st));
             return;
         }
-        ctx.data_mut(|d| d.remove::<Option<Dragging>>(drag_id(self.module)));
+        ctx.data_mut(|d| d.remove::<Dragging>(drag_id(self.module)));
+        // egui ends a drag on Esc as if the button were let go: Esc cancels, the panel stays where it was.
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            return;
+        }
         match to {
             Drop::Float(_) if st.live.is_some() => {}
+            to if st.whole.len() > 1 => {
+                // The first panel lands where the preview showed; the rest join it as tabs.
+                let first = st.whole[0].clone();
+                frame.moves.push((first.clone(), to));
+                for p in &st.whole[1..] {
+                    frame.moves.push((p.clone(), Drop::Into(first.clone())));
+                }
+            }
             to => frame.moves.push((st.panel, to)),
         }
     }
