@@ -174,6 +174,8 @@ pub struct Opts {
     pub paper_kind: String,
     pub paper_scale: f32,
     pub paper_depth: f32,
+    /// Compose the layers on the GPU for the canvas (falls back to the CPU when the GPU cannot draw them).
+    pub gpu_drawing: bool,
 }
 
 impl Opts {
@@ -227,6 +229,7 @@ fn brush_or_soft<'de, D: serde::Deserializer<'de>>(d: D) -> Result<crate::gfx::b
 impl Default for Opts {
     fn default() -> Self {
         Self {
+            gpu_drawing: true,
             brush: crate::gfx::brush::kiln::default_brush(),
             smooth: true,
             size: 1,

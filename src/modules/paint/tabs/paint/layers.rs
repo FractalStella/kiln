@@ -1,5 +1,6 @@
 use super::buf::{PixBuf, Rect};
 
+mod draw_plan;
 mod effects;
 mod fill_layer;
 mod folders;
@@ -7,6 +8,7 @@ mod mask;
 mod picks;
 mod text_layer;
 mod undo;
+pub use draw_plan::{Draw as PlanDraw, Picture, Step as PlanStep};
 pub use effects::{Effects, MAX_OFFSET as FX_MAX_OFFSET, MAX_SIZE as FX_MAX_SIZE};
 pub use fill_layer::{Fill, KINDS as FILL_KINDS, Kind as FillKind};
 pub use folders::Place;
@@ -310,16 +312,24 @@ fn blend_rgb(mode: u8, under: [f32; 3], top: [f32; 3]) -> [f32; 3] {
     }
 }
 /// Dissolve: the layer's colour, each pixel kept or dropped by chance with the alpha as the odds. The chance comes from
-/// the pixel's place, so the same picture always dissolves the same way.
-pub fn mix_at(under: [u8; 4], top: [u8; 4], opacity: f32, mode: u8, pixel: usize) -> [u8; 4] {
+/// the pixel's place, so the same picture always dissolves the same way. `pixel` counts pixels in rows `width` wide.
+pub fn mix_at(under: [u8; 4], top: [u8; 4], opacity: f32, mode: u8, pixel: usize, width: usize) -> [u8; 4] {
     if mode != 24 {
         return mix(under, top, opacity, mode);
     }
     let chance = top[3] as f32 / 255.0 * opacity.clamp(0.0, 1.0);
-    let h = (pixel as u32).wrapping_mul(0x9E37_79B1) ^ ((pixel as u32) >> 15).wrapping_mul(0x85EB_CA6B);
-    let h = (h ^ (h >> 13)).wrapping_mul(0xC2B2_AE35);
-    let keep = ((h ^ (h >> 16)) & 0xFFFF) as f32 / 65536.0 < chance;
+    let (x, y) = (pixel % width.max(1), pixel / width.max(1));
+    let keep = dissolve_roll(x as i32, y as i32) < chance;
     mix(under, [top[0], top[1], top[2], if keep { 255 } else { 0 }], 1.0, 0)
+}
+/// Dissolve's chance for the pixel at (`x`, `y`), in 0..1. Must stay identical to `dissolve_roll` in
+/// gfx/gpu/layer.wgsl, so the GPU picture drops the same pixels. x and y are hashed apart (not as one index) so a
+/// picture of any width, or a Rig 2D part past the canvas edge, gets no repeats or streaks.
+pub fn dissolve_roll(x: i32, y: i32) -> f32 {
+    let h = (x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA6B);
+    let h = (h ^ (h >> 16)).wrapping_mul(0x7FEB_352D);
+    let h = (h ^ (h >> 15)).wrapping_mul(0x846C_A68B);
+    ((h ^ (h >> 16)) & 0xFFFF) as f32 / 65536.0
 }
 pub fn mix(under: [u8; 4], top: [u8; 4], opacity: f32, mode: u8) -> [u8; 4] {
     let sa = top[3] as f32 / 255.0 * opacity.clamp(0.0, 1.0);
@@ -364,13 +374,19 @@ impl Stack {
             }
             return;
         }
-        let fx = self.fx_images(live);
-        for y in r.y..r.y + r.h {
-            for x in r.x..r.x + r.w {
-                let i = (y as usize * w + x as usize) * 4;
-                out[i..i + 4].copy_from_slice(&self.seen_in(&tree, live, i, &fx));
-            }
+        let fx = self.fx_images_in(live, Some(r));
+        if r.is_empty() {
+            return;
         }
+        // Rows on every core: with many layers this is most of a painting frame.
+        use rayon::prelude::*;
+        let rows = &mut out[r.y as usize * w * 4..(r.y + r.h) as usize * w * 4];
+        rows.par_chunks_mut(w * 4).enumerate().for_each(|(j, row)| {
+            let y = r.y as usize + j;
+            for x in r.x as usize..(r.x + r.w) as usize {
+                row[x * 4..x * 4 + 4].copy_from_slice(&self.seen_in(&tree, live, (y * w + x) * 4, &fx));
+            }
+        });
     }
     /// The pixel at byte offset `i` as the shown layers of `nodes` make it. A folder's contents are mixed on their
     /// own first, then the result is mixed in like one layer, so its opacity and blend mode act on the whole folder.
@@ -407,7 +423,7 @@ impl Stack {
             if layer.clipped {
                 top[3] = ((top[3] as u32 * base_alpha as u32) / 255) as u8;
             }
-            seen = mix_at(seen, top, layer.opacity, layer.mode, i / 4);
+            seen = mix_at(seen, top, layer.opacity, layer.mode, i / 4, live.w.max(0) as usize);
         }
         seen
     }
@@ -619,7 +635,7 @@ impl Stack {
             None => Some(vec![0; live.px.len() / 4]),
         }
     }
-    fn mix_in(out: &mut [u8], upper: &[u8], (o, m): (f32, u8), tint: Option<[u8; 3]>, mask: Option<&[u8]>) {
+    fn mix_in(out: &mut [u8], width: usize, upper: &[u8], (o, m): (f32, u8), tint: Option<[u8; 3]>, mask: Option<&[u8]>) {
         for (i, (u, t)) in out.chunks_exact_mut(4).zip(upper.chunks_exact(4)).enumerate() {
             let mut t = [t[0], t[1], t[2], t[3]];
             if let Some(mask) = mask {
@@ -628,7 +644,7 @@ impl Stack {
             if let Some(tint) = tint {
                 t = tinted(t, tint);
             }
-            u.copy_from_slice(&mix_at([u[0], u[1], u[2], u[3]], t, o, m, i));
+            u.copy_from_slice(&mix_at([u[0], u[1], u[2], u[3]], t, o, m, i, width));
         }
     }
     pub fn merge_down(&mut self, live: &mut PixBuf) {
@@ -670,7 +686,7 @@ impl Stack {
         let low_fx = self.bake_fx_into(low, &mut out, live.w, live.h);
         for (upper, om, shown, tint, mask) in tops {
             if shown {
-                Self::mix_in(&mut out, &upper, om, tint, mask.as_deref());
+                Self::mix_in(&mut out, live.w.max(0) as usize, &upper, om, tint, mask.as_deref());
             }
         }
         live.replace_all(live.w, live.h, out);

@@ -94,6 +94,16 @@ fn ch(b: f32, s: f32, mode: u32) -> f32 {
     default: { return s; }
   }
 }
+// Dissolve's chance for the pixel at document point `p`: must stay identical to Paint's layers::dissolve_roll, so
+// Paint's GPU and CPU pictures dissolve the same pixels. x and y are hashed apart, so any picture width or a point
+// left of or above the canvas (a Rig 2D part) gets no repeats or streaks.
+fn dissolve_roll(p: vec2<f32>) -> f32 {
+  let q = bitcast<vec2<u32>>(vec2<i32>(floor(p)));
+  var h = (q.x * 0x9E3779B1u) ^ (q.y * 0x85EBCA6Bu);
+  h = (h ^ (h >> 16u)) * 0x7FEB352Du;
+  h = (h ^ (h >> 15u)) * 0x846CA68Bu;
+  return f32((h ^ (h >> 16u)) & 0xFFFFu) / 65536.0;
+}
 @fragment fn fs(in: VOut) -> @location(0) vec4<f32> {
   var c = textureSample(color_tex, samp, in.uv);
   if (u.flags.w != 0u && c.a > 0.0) { c = vec4<f32>(min(c.rgb / c.a, vec3<f32>(1.0)), c.a); }
@@ -120,7 +130,7 @@ fn ch(b: f32, s: f32, mode: u32) -> f32 {
     if (q.x < 0.0 || q.y < 0.0 || q.x >= u.clip.z || q.y >= u.clip.w) { am = 0.0; } else { am = am * textureLoad(clip_tex, vec2<i32>(q), 0).a; }
   }
   var a = c.a * am;
-  if (u.mode == 26u) { a = select(0.0, 1.0, fract(sin(dot(floor(in.doc), vec2<f32>(12.9898, 78.233))) * 43758.5453) < a); }
+  if (u.mode == 26u) { a = select(0.0, 1.0, dissolve_roll(in.doc) < a); }
   var bd = textureLoad(backdrop, vec2<i32>(in.pos.xy), 0);
   if ((u.flags.z & 1u) != 0u) {
     let rf = textureSample(refr_tex, samp, in.uv);
@@ -133,7 +143,9 @@ fn ch(b: f32, s: f32, mode: u32) -> f32 {
   }
   let ab = bd.a;
   var cb = vec3<f32>(0.0); if (ab > 0.0) { cb = bd.rgb / ab; }
-  let cs = c.rgb * u.tint.rgb;
+  var cs = c.rgb * u.tint.rgb;
+  // Paint's layer colour (layers::tinted): dark parts take the tint, light parts fade to white.
+  if ((u.flags.z & 4u) != 0u) { cs = u.tint.rgb + (vec3<f32>(1.0) - u.tint.rgb) * dot(c.rgb, vec3<f32>(0.299, 0.587, 0.114)); }
   var bl = vec3<f32>(ch(cb.r, cs.r, u.mode), ch(cb.g, cs.g, u.mode), ch(cb.b, cs.b, u.mode));
   if (u.mode >= 20u && u.mode <= 25u) { bl = nonsep(cb, cs, u.mode); }
   let cs2 = (1.0 - ab) * cs + ab * bl;

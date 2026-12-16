@@ -44,19 +44,7 @@ impl GpuDoc {
         if r.is_empty() {
             return;
         }
-        let start = ((r.y * b.w + r.x) * 4) as usize;
-        let end = (((r.y + r.h - 1) * b.w + r.x + r.w) * 4) as usize;
-        q.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &self.tex,
-                mip_level: 0,
-                origin: wgpu::Origin3d { x: r.x as u32, y: r.y as u32, z: 0 },
-                aspect: wgpu::TextureAspect::All,
-            },
-            &b.px[start..end],
-            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some((b.w * 4) as u32), rows_per_image: Some(r.h as u32) },
-            wgpu::Extent3d { width: r.w as u32, height: r.h as u32, depth_or_array_layers: 1 },
-        );
+        crate::gfx::gpu::write_rgba8_rect(q, &self.tex, &b.px, b.w as u32, [r.x as u32, r.y as u32, r.w as u32, r.h as u32]);
         self.uploaded_bytes += (r.w * r.h * 4) as u64;
     }
 }
@@ -86,6 +74,8 @@ pub const F_GRID: u32 = 2;
 pub const F_SRGB: u32 = 4;
 /// The view mirrored left to right (QA-0055): only the drawing on screen, not the pixels.
 pub const F_FLIP_X: u32 = 16;
+/// The texture is premultiplied by alpha (the GPU layer stack's picture).
+pub const F_PREMUL: u32 = 32;
 
 pub struct Pipes {
     pipe: wgpu::RenderPipeline,

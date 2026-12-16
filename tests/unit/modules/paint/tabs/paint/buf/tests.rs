@@ -67,3 +67,17 @@ fn alpha_lock_keeps_alpha_and_clear_pixels() {
     b.end();
     assert_eq!(b.get(0, 0)[3], 128);
 }
+#[test]
+fn paint_on_pen_press_is_guarded_after_a_frame_took_the_dirty_area() {
+    let mut b = PixBuf::new(8, 8, vec![0; 8 * 8 * 4]);
+    b.lock_alpha = true;
+    b.begin();
+    // Pen press paints (a shift-line), then a frame shows it and takes `dirty` before the next pen move.
+    b.put(2, 2, [200, 100, 50, 255]);
+    b.dirty = None;
+    b.put(6, 6, [200, 100, 50, 255]);
+    b.keep_inside_guard();
+    assert_eq!(b.get(2, 2), [0; 4], "paint laid on pen press escaped the guard");
+    assert_eq!(b.get(6, 6), [0; 4]);
+    b.end();
+}

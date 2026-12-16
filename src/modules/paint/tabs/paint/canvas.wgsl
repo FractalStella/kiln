@@ -19,7 +19,13 @@ struct U {
     return vec4<f32>(p[i], 0.0, 1.0);
 }
 fn s2l(c: vec3<f32>) -> vec3<f32> { return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045)); }
-fn load_wrapped(p: vec2<i32>) -> vec4<f32> { let sz = vec2<i32>(u.tex_size); let q = ((p % sz) + sz) % sz; return textureLoad(tex, q, 0); }
+fn load_wrapped(p: vec2<i32>) -> vec4<f32> {
+    let sz = vec2<i32>(u.tex_size); let q = ((p % sz) + sz) % sz;
+    let c = textureLoad(tex, q, 0);
+    // The GPU layer stack's picture is premultiplied (flag 32); the rest of the shader mixes straight colour.
+    if ((u.flags & 32u) != 0u && c.a > 0.0) { return vec4<f32>(c.rgb / c.a, c.a); }
+    return c;
+}
 fn checker(fp: vec2<f32>, a: vec3<f32>, b: vec3<f32>, origin: vec2<f32>) -> vec3<f32> {
     let cs = floor((fp - origin) / (8.0 * u.ppp)); let k = (i32(cs.x) + i32(cs.y)) & 1;
     return select(b, a, k == 0);

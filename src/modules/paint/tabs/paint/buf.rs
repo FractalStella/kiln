@@ -57,6 +57,12 @@ pub struct PixBuf {
     pub h: i32,
     pub px: Vec<u8>,
     pub dirty: Option<Rect>,
+    /// Where the pixels themselves changed since the GPU layer stack last copied them (`gpu_stack`, which clears
+    /// it). `dirty` also grows for changes that only need the picture shown again (opacity, a layer switch).
+    pub px_dirty: Option<Rect>,
+    /// Where pixels changed since the selection guard last looked (`keep_inside_guard`, which clears it). Not
+    /// `dirty`: a frame takes that between pen events, so paint laid on pen press would escape the guard.
+    pub unguarded: Option<Rect>,
     pub resized: bool,
     pub version: u64,
     undo: Vec<Entry>,
@@ -74,6 +80,8 @@ impl PixBuf {
             h,
             px,
             dirty: Some(Rect::new(0, 0, w, h)),
+            px_dirty: Some(Rect::new(0, 0, w, h)),
+            unguarded: None,
             resized: true,
             version: 0,
             undo: vec![],
@@ -116,6 +124,8 @@ impl PixBuf {
             return;
         }
         self.dirty = Some(self.dirty.map_or(r, |d| d.union(&r)));
+        self.px_dirty = Some(self.px_dirty.map_or(r, |d| d.union(&r)));
+        self.unguarded = Some(self.unguarded.map_or(r, |d| d.union(&r)));
         self.version += 1;
     }
     #[inline]
@@ -180,17 +190,35 @@ impl PixBuf {
         d.y = d.y.min(y);
         d.w = x1.max(x + 1) - d.x;
         d.h = y1.max(y + 1) - d.y;
+        let one = Rect::new(x, y, 1, 1);
+        self.px_dirty = Some(self.px_dirty.map_or(one, |d| d.union(&one)));
+        self.unguarded = Some(self.unguarded.map_or(one, |d| d.union(&one)));
         self.version += 1;
     }
+    /// Puts back what the stroke changed outside the selection guard (or, with the alpha locked, in the alpha),
+    /// where the picture changed since it was last shown: called after every pen move, so going over every tile of
+    /// a long stroke each time made it slower and slower.
     pub fn keep_inside_guard(&mut self) {
-        let guard = self.guard.clone();
-        if guard.is_none() && !self.lock_alpha {
+        if let Some(d) = self.unguarded.take() {
+            self.guard_tiles(Some(d));
+        }
+    }
+    fn guard_tiles(&mut self, near: Option<Rect>) {
+        if self.guard.is_none() && !self.lock_alpha {
             return;
         }
+        // Taken out rather than cloned: a lasso's mask is as big as the canvas.
+        let guard = self.guard.take();
         let lock = self.lock_alpha;
-        let Some(s) = self.stroke.take() else { return };
+        let Some(s) = self.stroke.take() else {
+            self.guard = guard;
+            return;
+        };
         for (tx, ty, old) in &s.tiles {
             let r = self.tile_rect(*tx, *ty);
+            if near.is_some_and(|n| r.x >= n.x + n.w || r.y >= n.y + n.h || r.x + r.w <= n.x || r.y + r.h <= n.y) {
+                continue;
+            }
             let mut changed = false;
             for y in r.y..r.y + r.h {
                 for x in r.x..r.x + r.w {
@@ -224,9 +252,10 @@ impl PixBuf {
             }
         }
         self.stroke = Some(s);
+        self.guard = guard;
     }
     pub fn end(&mut self) -> bool {
-        self.keep_inside_guard();
+        self.guard_tiles(None);
         let Some(s) = self.stroke.take() else { return false };
         if s.tiles.is_empty() {
             return false;
@@ -277,6 +306,7 @@ impl PixBuf {
                 self.h = h;
                 self.resized = true;
                 self.dirty = Some(self.full());
+                self.px_dirty = Some(self.full());
                 self.version += 1;
                 old
             }
@@ -308,6 +338,7 @@ impl PixBuf {
         self.h = h;
         self.resized = true;
         self.dirty = Some(self.full());
+        self.px_dirty = Some(self.full());
         self.version += 1;
         self.redo.clear();
         self.undo_bytes += old.bytes();
@@ -319,6 +350,7 @@ impl PixBuf {
         self.end();
         self.px = px;
         self.dirty = Some(self.full());
+        self.px_dirty = Some(self.full());
         self.version += 1;
     }
     pub fn crop(&self, r: Rect) -> super::ops::Img {

@@ -67,7 +67,8 @@ impl Effects {
             r = r.max(self.glow.size as i32 + 1);
         }
         if self.shadow.on {
-            r = r.max(self.shadow.dx.abs().max(self.shadow.dy.abs()) + self.shadow.blur as i32 + 1);
+            // `blur` runs three box passes of radius ceil(blur / 3), so it spreads 3 * ceil(blur / 3), up to blur + 2.
+            r = r.max(self.shadow.dx.abs().max(self.shadow.dy.abs()) + 3 * self.shadow.blur.div_ceil(3) as i32 + 1);
         }
         r
     }
@@ -262,18 +263,69 @@ pub fn render(fx: &Effects, alpha: &[u8], w: usize, h: usize) -> Vec<u8> {
 pub(super) struct Made {
     uid: u32,
     key: u64,
+    /// The key without the pixels' version: while only the pixels change, the picture is made again where they did.
+    look: u64,
     px: Arc<Vec<u8>>,
+    /// Changes whenever the picture is made again from scratch (not when it is patched where the pixels changed), so
+    /// the GPU stack knows when to copy all of it.
+    serial: u64,
+    /// Where the picture was patched since the GPU stack last read it (`fx_pictures` takes it): a CPU frame can patch
+    /// a layer that is no longer current when the GPU next reads, so the GPU cannot work this out itself.
+    unread: Option<Rect>,
 }
+/// An effects picture for the GPU stack: the pixels, `Made::serial`, and where they were patched since the last read.
+pub type FxPicture = (Arc<Vec<u8>>, u64, Option<Rect>);
+/// The next `Made::serial`.
+static NEXT_SERIAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 impl Stack {
     /// What layer `k`'s effects are made from: its pixels' and mask's versions, the size and the settings.
     fn fx_key(&self, k: usize, live: &PixBuf) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
+        (self.pixels(k, live).version, self.fx_look(k, live)).hash(&mut h);
+        h.finish()
+    }
+    /// `fx_key` short of the pixels' version: the settings, the size and the mask.
+    fn fx_look(&self, k: usize, live: &PixBuf) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
         let l = &self.list[k];
         let px = self.pixels(k, live);
-        (px.version, px.w, px.h, l.effects, l.masked, l.mask_on, self.mask_px(k, live).map(|b| b.version)).hash(&mut h);
+        (px.w, px.h, l.effects, l.masked, l.mask_on, self.mask_px(k, live).map(|b| b.version)).hash(&mut h);
         h.finish()
+    }
+    /// Makes layer `k`'s effects picture `px` again inside `area` only, from a window wide enough for every effect
+    /// to see all the paint that reaches into `area`.
+    fn fx_patch(&self, k: usize, live: &PixBuf, px: &mut [u8], area: Rect) {
+        let l = &self.list[k];
+        let src = self.pixels(k, live);
+        let (w, h) = (src.w, src.h);
+        let area = area.clip(w, h);
+        let margin = l.effects.reach() * 2 + 4;
+        let win = Rect::new(area.x - margin, area.y - margin, area.w + 2 * margin, area.h + 2 * margin).clip(w, h);
+        if area.is_empty() || win.is_empty() {
+            return;
+        }
+        let mask = if l.mask_on { self.mask_px(k, live) } else { None };
+        let mut alpha = Vec::with_capacity((win.w * win.h) as usize);
+        for y in win.y..win.y + win.h {
+            for x in win.x..win.x + win.w {
+                let i = ((y * w + x) * 4) as usize;
+                let a = src.px[i + 3];
+                alpha.push(match mask {
+                    Some(m) => ((a as u32 * mask::mask_value(&m.px[i..i + 4]) as u32) / 255) as u8,
+                    None => a,
+                });
+            }
+        }
+        let made = render(&l.effects, &alpha, win.w as usize, win.h as usize);
+        for y in area.y..area.y + area.h {
+            let from = (((y - win.y) * win.w + (area.x - win.x)) * 4) as usize;
+            let to = ((y * w + area.x) * 4) as usize;
+            let n = (area.w * 4) as usize;
+            px[to..to + n].copy_from_slice(&made[from..from + n]);
+        }
     }
     /// Layer `k`'s alpha with its mask applied: the shape its effects follow.
     fn fx_alpha(&self, k: usize, live: &PixBuf) -> Vec<u8> {
@@ -283,6 +335,20 @@ impl Stack {
     /// The effects picture of every layer that has effects on (None for the rest and for folders), made again only
     /// where the layer or its settings changed since the last call.
     pub fn fx_images(&self, live: &PixBuf) -> Vec<Option<Arc<Vec<u8>>>> {
+        self.fx_images_in(live, None)
+    }
+    /// `fx_images`, for showing `area`: when only the current layer's pixels changed, and only inside `area` (its
+    /// changed rectangle grown by `fx_reach`), its picture is made again there instead of over the whole canvas,
+    /// which made painting on a layer with effects lag (hundreds of milliseconds a frame on a big canvas).
+    pub fn fx_images_in(&self, live: &PixBuf, area: Option<Rect>) -> Vec<Option<Arc<Vec<u8>>>> {
+        self.fx_made(live, area, false).into_iter().map(|p| p.map(|(px, _, _)| px)).collect()
+    }
+    /// `fx_images_in` for the GPU stack, each picture with its serial (changes when the picture is made again from
+    /// scratch, stays while it is only patched) and the area patched since the last call, which this call forgets.
+    pub fn fx_pictures(&self, live: &PixBuf, area: Option<Rect>) -> Vec<Option<FxPicture>> {
+        self.fx_made(live, area, true)
+    }
+    fn fx_made(&self, live: &PixBuf, area: Option<Rect>, gpu_reads: bool) -> Vec<Option<FxPicture>> {
         let wanted = |l: &Layer| !l.folder && l.effects.any();
         if !self.list.iter().any(|l| wanted(l)) {
             if let Ok(mut c) = self.fx_cache.lock() {
@@ -300,13 +366,30 @@ impl Stack {
                     return None;
                 }
                 let key = self.fx_key(k, live);
-                if let Some(m) = cache.iter().find(|m| m.uid == l.uid && m.key == key) {
-                    return Some(m.px.clone());
+                let read = |m: &mut Made| {
+                    let unread = if gpu_reads { m.unread.take() } else { m.unread };
+                    Some((m.px.clone(), m.serial, unread))
+                };
+                if let Some(m) = cache.iter_mut().find(|m| m.uid == l.uid && m.key == key) {
+                    return read(m);
+                }
+                let look = self.fx_look(k, live);
+                if let Some(area) = area
+                    && k == self.active
+                    && !self.mask_edit
+                    && let Some(m) = cache.iter_mut().find(|m| m.uid == l.uid && m.look == look)
+                {
+                    // Unshared again once the last frame's composing let go of it, so this copies nothing.
+                    self.fx_patch(k, live, &mut Arc::make_mut(&mut m.px)[..], area);
+                    m.key = key;
+                    m.unread = Some(m.unread.map_or(area, |u| u.union(&area)));
+                    return read(m);
                 }
                 let px = Arc::new(render(&l.effects, &self.fx_alpha(k, live), w, h));
                 cache.retain(|m| m.uid != l.uid);
-                cache.push(Made { uid: l.uid, key, px: px.clone() });
-                Some(px)
+                let serial = NEXT_SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                cache.push(Made { uid: l.uid, key, look, px: px.clone(), serial, unread: None });
+                Some((px, serial, None))
             })
             .collect()
     }

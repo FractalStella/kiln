@@ -39,6 +39,7 @@ mod edit_menu;
 mod file_formats;
 mod fill;
 mod float;
+mod gpu_stack;
 pub mod gradient;
 mod guides;
 mod harness;
@@ -84,6 +85,8 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
 const PUBLISH_DELAY: Duration = Duration::from_millis(120);
 const MAX_BRUSH: i32 = 128;
 const MAX_SOFT_BRUSH: f32 = 500.0;
+/// A canvas not drawn for this long lets go of its GPU layer stack (Board keeps one per canvas otherwise).
+const GPU_STACK_IDLE: Duration = Duration::from_secs(10);
 const SPRING: Duration = Duration::from_millis(250);
 /// How long a freehand stroke must rest before it snaps to the shape it was meant to be (QA-0203).
 const HOLD_SNAP: Duration = Duration::from_millis(600);
@@ -106,7 +109,16 @@ struct Doc {
     rev: u32,
     push_at: Cell<Option<Instant>>,
     stack: layers::Stack,
+    /// The all-layers picture on the CPU, composed only when something reads it while the GPU draws the canvas.
     view: Option<PixBuf>,
+    /// The part of `view` not composed yet (GPU drawing leaves it for whoever reads `view` next).
+    stale: Option<Rect>,
+    /// The layers on the GPU (GPU drawing), made on the first frame that uses it.
+    layers_gpu: Option<gpu_stack::GpuStack>,
+    /// The last frame drew the GPU stack's picture, so `gpu`'s texture missed the changes since.
+    shown_on_gpu: bool,
+    /// When `show` last drew this canvas (`drop_idle_gpu`).
+    shown_at: Option<Instant>,
 }
 
 impl Paint {
@@ -139,6 +151,7 @@ impl Doc {
     fn refresh_view(&mut self) -> bool {
         self.stack.same_size(self.buf.w, self.buf.h);
         if self.stack.simple() {
+            self.stale = None;
             if self.view.take().is_some() {
                 self.buf.dirty = Some(self.buf.full());
             }
@@ -146,18 +159,64 @@ impl Doc {
         }
         if self.view.as_ref().is_none_or(|v| (v.w, v.h) != (self.buf.w, self.buf.h)) {
             self.view = Some(PixBuf::new(self.buf.w, self.buf.h, vec![0; self.buf.px.len()]));
-            self.buf.dirty = Some(self.buf.full());
+            self.stale = Some(self.buf.full());
         }
+        self.take_dirty();
         if let Some(view) = &mut self.view
-            && let Some(area) = self.buf.dirty.take()
+            && let Some(area) = self.stale.take()
         {
-            self.buf.resized = false;
-            // The current layer's outline, shadow and glow change past where it was painted.
-            let area = self.stack.fx_area(area);
             self.stack.compose_into(&self.buf, &mut view.px, area);
             view.mark(area);
         }
         true
+    }
+    /// Moves the live layer's changed area into `stale`.
+    fn take_dirty(&mut self) {
+        if let Some(area) = self.buf.dirty.take() {
+            self.buf.resized = false;
+            // The current layer's outline, shadow and glow change past where it was painted.
+            let area = self.stack.fx_area(area);
+            self.stale = Some(self.stale.map_or(area, |s| s.union(&area)));
+        }
+    }
+    /// Brings the canvas picture up to date and gives the texture to draw, and whether it is premultiplied by alpha.
+    /// With `on_gpu` (GPU drawing) and several layers the GPU stack composes it and `view` waits; otherwise, or when
+    /// the GPU stack cannot draw this stack, the CPU composes the changed area and `gpu` uploads it.
+    fn show(&mut self, gpu: &Gpu, on_gpu: bool) -> (eframe::wgpu::TextureView, bool) {
+        self.stack.same_size(self.buf.w, self.buf.h);
+        self.shown_at = Some(Instant::now());
+        if !on_gpu || self.stack.simple() {
+            self.layers_gpu = None;
+        } else {
+            let layers = self.layers_gpu.get_or_insert_with(|| gpu_stack::GpuStack::new(gpu));
+            if layers.sync(&mut self.stack, &mut self.buf)
+                && let Some(view) = layers.view().cloned()
+            {
+                self.take_dirty();
+                self.shown_on_gpu = true;
+                return (view, true);
+            }
+        }
+        if std::mem::take(&mut self.shown_on_gpu) {
+            self.buf.dirty = Some(self.buf.full());
+            if let Some(view) = &mut self.view {
+                view.dirty = Some(view.full());
+            }
+        }
+        if self.refresh_view() {
+            if let Some(view) = &mut self.view {
+                self.gpu.sync(&gpu.device, &gpu.queue, view);
+            }
+        } else {
+            self.gpu.sync(&gpu.device, &gpu.queue, &mut self.buf);
+        }
+        (self.gpu.view.clone(), false)
+    }
+    /// Lets go of the GPU layer stack when the canvas has not been drawn for `GPU_STACK_IDLE`.
+    fn drop_idle_gpu(&mut self, now: Instant) {
+        if self.shown_at.is_none_or(|t| now.duration_since(t) > GPU_STACK_IDLE) {
+            self.layers_gpu = None;
+        }
     }
     /// The picture as every shown layer makes it.
     fn flat(&mut self) -> Vec<u8> {
@@ -842,7 +901,19 @@ impl Paint {
     }
     fn doc_from(&self, id: u32, rev: u32, stack: layers::Stack, buf: PixBuf) -> Doc {
         let (w, h) = (buf.w, buf.h);
-        Doc { id, buf, gpu: GpuDoc::new(&self.gpu.device, w, h), rev, push_at: Cell::new(None), stack, view: None }
+        Doc {
+            id,
+            buf,
+            gpu: GpuDoc::new(&self.gpu.device, w, h),
+            rev,
+            push_at: Cell::new(None),
+            stack,
+            view: None,
+            stale: None,
+            layers_gpu: None,
+            shown_on_gpu: false,
+            shown_at: None,
+        }
     }
     /// Puts the open canvas back with the others when another one opens in the same frame, so its layers and
     /// unpublished strokes are kept (dropping it lost them).
@@ -2094,7 +2165,7 @@ impl Tab for Paint {
         for d in self.docs.values() {
             if d.push_at.get().is_some() {
                 let flat = match &d.view {
-                    Some(view) if d.buf.dirty.is_none() && !d.stack.simple() => view.px.clone(),
+                    Some(view) if d.buf.dirty.is_none() && d.stale.is_none() && !d.stack.simple() => view.px.clone(),
                     _ => d.stack.flat(&d.buf),
                 };
                 cx.shared.update_texture(d.id, d.buf.w as u32, d.buf.h as u32, flat);

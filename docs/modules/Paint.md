@@ -156,7 +156,7 @@ Edit menu: Invert selection, Select layer pixels, Colour range (fuzz 40, joins b
 
 ## Brush engine additions (QA-0206, 0208, 0213, 0217, 0183)
 - Paper texture (`Opts.paper*`, grains Paper, Canvas, Noise, Sponge, Linen, Rough): one paper per canvas that Brush strokes catch on (`gfx::brush::engine::Paper`, `live::Stroke::on_paper`); the eraser ignores it.
-- Impasto + Light (`engine::Relief`, per-stroke height), Bleed on pen lift (`engine::bleed`), Stays wet (`wet::Damp` per canvas), Granulation (`engine::settle`). Soft brush speed: the live stroke map uses the cheap `PixHash` (`gfx/brush/live.rs`).
+- Impasto + Light (`engine::Relief`, per-stroke height), Bleed on pen lift (`engine::bleed`), Stays wet (`wet::Damp` per canvas), Granulation (`engine::settle`). Soft brush speed: the live stroke keeps touched pixels in 64 px tiles (`Grid` in `gfx/brush/live.rs`).
 - Tip picture (`tip_picker.rs`): the Tip tab thumbnail opens a grid of round and built-in tips plus Import picture (`tips::import_tip`, shrunk to 256 px).
 - Pen pressure curve (`pen_curve.rs`): one global curve (floor, full point, gamma) applied in `Paint::shaped_pressure`; the test-stroke pad calibrates it; saved in egui persisted data. It is in Paint's settings: the gear menu at the right of the module bar (`chrome.rs::settings_menu` runs `pen_curve_page`).
 
@@ -183,3 +183,18 @@ Paint's chrome now follows docs/design/paint-ui/redesign/Main.png:
 - Colour dock: Colour tab (wheel at the left, the two colours, hex, wheel shape, swap and transparent beside it, palette under it) and Sliders tab (`colour_panel.rs::sliders_page`).
 - Shared: a dock header too narrow for every tab name shows the other tabs as icons, and leaves out a tab that does not fit whole (`crate::ui::dock::layout`).
 Checked with headless screenshots at 1920x1080 and 1366x768, and small_click_targets, top_bar_and_text_size_hold_on_every_screen and panel_overflow pass. Also: Colour dock tabs Colour, Swatches (the palette with its controls, bigger swatches), Sliders; Brushes dock category chips over the list (`brush_panel.rs::category_chip`, `brush_chip`); Laptop (1366) two stacked right docks from PR #137.
+
+## Painting speed (2026-12-15)
+- A live stroke (`gfx/brush/live.rs`) keeps its touched pixels in a `Grid` of 64 x 64 tiles; a big area is shown on every core in bands of 16 rows (each band has its own pigment `Mixer`, which only caches answers).
+- Layer effects are made again only around the changed area while the pixels alone change (`effects::Stack::fx_images_in`, `fx_patch`); `compose_into` runs its rows on every core.
+- `PixBuf::keep_inside_guard` after a pen move only looks at tiles in `PixBuf::unguarded` (grown by every pixel write, cleared by the guard; not `dirty`, which a frame takes between pen events, so paint laid on pen press would escape); `end` still checks every tile.
+- Benchmarks (ignored tests): `stroke_speed` (every built-in brush, ms per pen event) and `paint_frame_speed` (stroke, guard and composing per frame).
+
+## GPU drawing
+With GPU drawing on (Paint settings gear; on by default, owner 2026-12-16) and more than one plain layer, the canvas shows the picture `gpu_stack.rs` composes on the GPU from `Stack::draw_plan`, so a whole-canvas change (opacity, a layer shown, undo) costs a draw instead of composing every pixel on the CPU. The CPU picture (`Doc::view`) stays the reference for picking, merging, publishing and saving, and is composed lazily (`Doc::stale`) when something reads it.
+- `PixBuf::px_dirty` (and `unguarded`, for the selection guard) must grow on every pixel write (`mark`, `put`, undo, `replace_*`, anything new): the GPU copies only that area, so a write that skips it leaves the canvas showing old pixels. Only the GPU stack clears it.
+- An effects picture patched where the pixels changed keeps its serial and records the area in `Made::unread` until the GPU reads it: a CPU frame can patch a layer that is no longer current when the GPU next draws.
+- Dissolve: `layers::dissolve_roll` and `dissolve_roll` in gfx/gpu/layer.wgsl must stay identical, or the two pictures drop different pixels.
+- The GPU picture is premultiplied by alpha: the canvas shader takes `F_PREMUL` for it and not for the CPU picture.
+- The CPU draws the frame when `draw_plan` returns None (the mask shown in grey; a folder with a mask, a colour or a clip; a clipped layer with effects; a clip base that is a folder or has a mask or effects), when the canvas is bigger than the device's largest texture, or with GPU drawing off. A new layer feature the GPU cannot draw must make `draw_plan` return None.
+- The CPU rounds every layer to 8 bits, the GPU keeps half floats: modes that jump (Colour burn and dodge, Divide, Vivid light, Darker and Lighter colour, Hue/Saturation/Colour on nearly grey colours) can turn a one-step difference underneath into a bigger one on some pixels. Tests compare within ±2 for that reason.

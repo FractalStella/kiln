@@ -130,6 +130,13 @@ impl Paint {
     /// Draws the open canvases other than the current one, under it and its overlays (canvas_ui calls this before it
     /// draws the current canvas), so a canvas moved over another never hides the brush outline or the selection.
     pub(super) fn board_draw(&mut self, painter: &egui::Painter, ppp: f32) {
+        let now = std::time::Instant::now();
+        // Not the current canvas: it is drawn right after this, and coming back to Paint should not copy it all again.
+        for (id, d) in self.docs.iter_mut() {
+            if Some(*id) != self.cur {
+                d.drop_idle_gpu(now);
+            }
+        }
         if !self.board_on {
             return;
         }
@@ -142,20 +149,14 @@ impl Paint {
                 continue;
             }
             let Some(d) = self.docs.get_mut(&id) else { continue };
-            if d.refresh_view() {
-                if let Some(view) = &mut d.view {
-                    d.gpu.sync(&gpu.device, &gpu.queue, view);
-                }
-            } else {
-                d.gpu.sync(&gpu.device, &gpu.queue, &mut d.buf);
-            }
+            let (view, premul) = d.show(&gpu, self.opts.gpu_drawing);
             let full = d.buf.full();
             let u = U {
                 canvas_origin: [s.min.x * ppp, s.min.y * ppp],
                 zoom: self.zoom * ppp,
                 ppp,
                 tex_size: [d.buf.w as f32, d.buf.h as f32],
-                flags,
+                flags: flags | if premul { canvas::F_PREMUL } else { 0 },
                 mode: 0,
                 adj: [0.0; 4],
                 sel: [full.x as f32, full.y as f32, full.w as f32, full.h as f32],
@@ -167,7 +168,7 @@ impl Paint {
                 reps: [0.0; 4],
                 turn: [1.0, 0.0, 0.0, 0.0],
             };
-            painter.add(egui_wgpu::Callback::new_paint_callback(rect, DrawCb { slot: FIRST_SLOT + n, u, view: d.gpu.view.clone() }));
+            painter.add(egui_wgpu::Callback::new_paint_callback(rect, DrawCb { slot: FIRST_SLOT + n, u, view }));
             crate::wallpaper::exclude(s.intersect(rect));
         }
     }
