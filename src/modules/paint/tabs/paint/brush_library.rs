@@ -5,13 +5,11 @@ use super::brush_panel::{FAVOURITES, MINE};
 use super::tools::Tool;
 use crate::gfx::brush::{kiln, library, model::Brush};
 use crate::theme::size;
-use eframe::egui::{self, Color32, Rect, Sense, pos2, vec2};
+use eframe::egui::{self, Rect, Sense, pos2, vec2};
 use std::collections::HashSet;
 
-/// The most height the category list takes over the brushes in a narrow dock.
-const CATEGORIES_MAX_H: f32 = 160.0;
-const CATEGORY_W: f32 = 180.0;
-const SEARCH_W: f32 = 220.0;
+/// The category drop-down in the header; the search field takes the rest of the row.
+const CATEGORY_W: f32 = 112.0;
 /// A tile's sample stroke, in pixels: tall enough for a 32 px brush at its own size.
 const TILE_PREVIEW: [usize; 2] = [224, 44];
 const TILE_SIZE_MAX: f32 = 32.0;
@@ -25,6 +23,8 @@ const ROUND: f32 = 4.0;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Category {
+    /// Every brush, in the dragged order.
+    All,
     Favourites,
     Mine,
     Group(&'static str),
@@ -33,39 +33,11 @@ pub(super) enum Category {
 impl Category {
     fn name(self) -> &'static str {
         match self {
+            Category::All => "All brushes",
             Category::Favourites => FAVOURITES,
             Category::Mine => MINE,
             Category::Group(g) => g,
         }
-    }
-
-    fn icon(self) -> &'static str {
-        match self {
-            Category::Favourites => "star",
-            Category::Mine => "folder",
-            Category::Group(g) => group_icon(g),
-        }
-    }
-
-    fn tint(self) -> Color32 {
-        match self {
-            Category::Favourites => crate::theme::GROUP_3,
-            Category::Mine => crate::theme::GROUP_2,
-            Category::Group(_) => crate::theme::GROUP_1,
-        }
-    }
-}
-
-fn group_icon(group: &str) -> &'static str {
-    match group {
-        "Ink" => "pen",
-        "Pencil" => "pencil",
-        "Airbrush and markers" => "scatter",
-        "Calligraphy" => "nib",
-        "Tilt" => "tilt",
-        "Wet" => "liquid",
-        "Textured" => "patterns",
-        _ => "brush",
     }
 }
 
@@ -76,13 +48,14 @@ fn categories() -> Vec<Category> {
 /// Whether `b` belongs in `cat`; `mine` are the uuids of the painter's own brushes.
 fn in_category(b: &Brush, cat: Category, shelf: &library::Shelf, mine: &HashSet<String>) -> bool {
     match cat {
+        Category::All => true,
         Category::Favourites => shelf.is_favourite(&b.uuid),
         Category::Mine => mine.contains(&b.uuid),
         Category::Group(g) => !mine.contains(&b.uuid) && b.group == g,
     }
 }
 
-/// The window's state while it is open.
+/// The dock's search, category and view.
 pub(super) struct View {
     category: Category,
     query: String,
@@ -91,7 +64,7 @@ pub(super) struct View {
 
 impl Default for View {
     fn default() -> Self {
-        View { category: Category::Group(kiln::GROUPS[0]), query: String::new(), grid: true }
+        View { category: Category::All, query: String::new(), grid: false }
     }
 }
 
@@ -106,9 +79,8 @@ enum Act {
 struct TileDrag(usize);
 
 impl Paint {
-    /// The Brushes dock's Library tab (QA-0191, mockup Main: a tab beside Brushes, not a window): search, list or
-    /// tiles, the categories over the brushes, favourites and drag to reorder.
-    pub(super) fn library_page(&mut self, ui: &mut egui::Ui) {
+    /// The Brushes dock: search and the category drop-down, then the brushes as tiles or a list, then the footer.
+    pub(super) fn brush_panel(&mut self, ui: &mut egui::Ui) {
         let mut view = self.brush_lib.take().unwrap_or_default();
         self.refresh_mine();
         let all = self.all_brushes();
@@ -124,33 +96,15 @@ impl Paint {
             .into_iter()
             .cloned()
             .collect();
+        header(ui, &mut view, &all, &shelf, &mine);
+        let error_room = if self.brush_error.is_some() { size::ROW } else { 0.0 };
+        let body_h = (ui.available_height() - size::FOOTER - size::GAP_S - error_room).max(size::ROW);
         let mut act = None;
-        header(ui, &mut view, all.len());
-        let body_h = (ui.available_height() - size::FOOTER - size::GAP_S).max(size::ROW);
-        if ui.available_width() >= CATEGORY_W * 2.5 {
-            ui.horizontal_top(|ui| {
-                ui.allocate_ui(vec2(CATEGORY_W, body_h), |ui| {
-                    ui.set_min_size(vec2(CATEGORY_W, body_h));
-                    category_list(ui, &mut view, &all, &shelf, &mine, searching);
-                });
-                ui.separator();
-                ui.allocate_ui(vec2(ui.available_width(), body_h), |ui| {
-                    ui.set_min_height(body_h);
-                    act = self.tiles(ui, &view, &shown, searching);
-                });
-            });
-        } else {
-            // A narrow dock: the categories above the brushes.
-            let cats_h = (body_h * 0.35).clamp(size::ROW * 2.0, CATEGORIES_MAX_H);
-            egui::ScrollArea::vertical().id_salt("paint_library_cats").max_height(cats_h).show(ui, |ui| {
-                category_list(ui, &mut view, &all, &shelf, &mine, searching);
-            });
-            ui.separator();
-            ui.allocate_ui(vec2(ui.available_width(), (body_h - cats_h).max(size::ROW)), |ui| {
-                act = self.tiles(ui, &view, &shown, searching);
-            });
-        }
-        self.brush_footer(ui, false);
+        ui.allocate_ui(vec2(ui.available_width(), body_h), |ui| {
+            ui.set_min_height(body_h);
+            act = self.tiles(ui, &view, &shown, searching);
+        });
+        self.brush_footer(ui);
         if let Some(e) = &self.brush_error {
             ui.label(egui::RichText::new(e).color(crate::theme::DANGER));
         }
@@ -251,70 +205,36 @@ impl Paint {
     }
 }
 
-/// The header: title, search, grid or list, close. False when closed.
-fn header(ui: &mut egui::Ui, view: &mut View, total: usize) {
-    ui.allocate_ui_with_layout(vec2(ui.available_width(), size::HEADER), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-        let (icon, _) = ui.allocate_exact_size(vec2(size::ICON, size::ICON), Sense::hover());
-        crate::theme::glyph(ui.painter(), "brush", icon.center(), crate::theme::GROUP_1);
-        ui.label(
-            egui::RichText::new("Brush library")
-                .font(egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()))
-                .color(crate::theme::TEXT),
-        );
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let mut list = !view.grid;
-            if crate::theme::icon_toggle(ui, &mut list, "rows", "Show brushes as a list").clicked() {
-                view.grid = false;
+/// The header row: the search field, the category drop-down with each category's count, and tiles or list.
+fn header(ui: &mut egui::Ui, view: &mut View, all: &[Brush], shelf: &library::Shelf, mine: &HashSet<String>) {
+    ui.allocate_ui_with_layout(vec2(ui.available_width(), size::HEADER), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.spacing_mut().item_spacing.x = size::GAP_S;
+        crate::theme::icon_toggle(ui, &mut view.grid, "grid", "Big tiles; off lists the brushes in rows");
+        let count = |cat: Category| all.iter().filter(|b| in_category(b, cat, shelf, mine)).count();
+        let mut cat = view.category;
+        egui::ComboBox::from_id_salt("paint_brush_category").width(CATEGORY_W).selected_text(cat.name()).show_ui(ui, |ui| {
+            for c in std::iter::once(Category::All).chain(categories()) {
+                let n = count(c);
+                ui.selectable_value(&mut cat, c, format!("{}  {n}", c.name()))
+                    .on_hover_text(format!("Show the {n} brushes in {}", c.name()));
             }
-            let mut grid = view.grid;
-            if crate::theme::icon_toggle(ui, &mut grid, "grid", "Show brushes as big tiles").clicked() {
-                view.grid = true;
-            }
-            let room = (ui.available_width() - size::ICON - ui.spacing().item_spacing.x * 2.0).clamp(60.0, SEARCH_W);
-            ui.add(
-                egui::TextEdit::singleline(&mut view.query)
-                    .id(egui::Id::unique("paint_library_search"))
-                    .hint_text(format!("Search {total} brushes"))
-                    .desired_width(room),
-            );
-            let (icon, _) = ui.allocate_exact_size(vec2(size::ICON, size::ICON), Sense::hover());
-            crate::theme::glyph(ui.painter(), "search", icon.center(), crate::theme::TEXT_MUTED);
         });
-    });
-}
-
-/// The categories with their counts; a click shows one and clears the search.
-fn category_list(ui: &mut egui::Ui, view: &mut View, all: &[Brush], shelf: &library::Shelf, mine: &HashSet<String>, searching: bool) {
-    ui.spacing_mut().item_spacing.y = 0.0;
-    for cat in categories() {
-        let n = all.iter().filter(|b| in_category(b, cat, shelf, mine)).count();
-        let slot = crate::theme::selected_row_slot(ui);
-        let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), size::ROW), Sense::click());
-        let current = !searching && view.category == cat;
-        if current {
-            crate::theme::selected_row_paint(ui, slot, rect);
-        } else if r.hovered() {
-            ui.painter().rect_filled(rect, ROUND, crate::theme::HOVER);
-        }
-        let p = ui.painter();
-        let icon_at = pos2(rect.left() + size::INSET + size::ICON / 2.0, rect.center().y);
-        crate::theme::glyph(p, cat.icon(), icon_at, cat.tint());
-        let font = egui::FontId::proportional(crate::theme::text::BODY);
-        let text_x = rect.left() + size::INSET + size::ICON + size::GAP_M;
-        p.text(pos2(text_x, rect.center().y), egui::Align2::LEFT_CENTER, cat.name(), font, crate::theme::TEXT);
-        let small = egui::FontId::proportional(crate::theme::text::SMALL);
-        p.text(
-            pos2(rect.right() - size::INSET, rect.center().y),
-            egui::Align2::RIGHT_CENTER,
-            n.to_string(),
-            small,
-            crate::theme::TEXT_MUTED,
-        );
-        if r.on_hover_text(format!("Show the {n} brushes in {}", cat.name())).clicked() {
+        if cat != view.category {
             view.category = cat;
             view.query.clear();
         }
-    }
+        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            let (icon, _) = ui.allocate_exact_size(vec2(size::ICON, size::ICON), Sense::hover());
+            crate::theme::glyph(ui.painter(), "search", icon.center(), crate::theme::TEXT_MUTED);
+            ui.add(
+                egui::TextEdit::singleline(&mut view.query)
+                    .id(egui::Id::unique("paint_library_search"))
+                    .hint_text("Search brushes")
+                    .desired_width(ui.available_width()),
+            )
+            .on_hover_text(format!("Search the {} brushes by name, group and note. {LIBRARY_HINT}", all.len()));
+        });
+    });
 }
 
 /// One tile (or list row): sample stroke on a dark well, name, and the favourite star.

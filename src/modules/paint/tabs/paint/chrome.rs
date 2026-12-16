@@ -109,10 +109,10 @@ impl Paint {
     pub(super) fn docks_menu(&mut self, ui: &mut egui::Ui) {
         crate::theme::sub_menu(ui, "Docks", "docks", |ui| {
             let ctx = ui.ctx().clone();
-            let rows: [(&str, &str, &str); 5] = [
-                ("gear", "Tool properties", "The settings of the tool in use"),
+            // One row per docks::FAMILIES entry, in its order.
+            let rows: [(&str, &str, &str); 4] = [
                 ("paint", "Colour", "The colour wheel, the palette and the sliders"),
-                ("brush", "Brushes", "The brushes and the brush library"),
+                ("brush", "Brushes", "Every brush: search, categories, favourites"),
                 ("layers", "Layers", "The layers of this canvas, History, Fill layer and Layer effects"),
                 ("play", "Game preview", "The picture as the game shows it, the Navigator and the Timelapse"),
             ];
