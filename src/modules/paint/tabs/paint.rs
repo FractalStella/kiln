@@ -2137,6 +2137,12 @@ impl Tab for Paint {
         }
     }
     fn started_new(&mut self, cx: &mut TabCtx) {
+        if !cx.shared.textures.is_empty() {
+            crate::modules::notify(
+                crate::modules::Level::Info,
+                "The canvases stay open: another open module uses them. Close it first for an empty file",
+            );
+        }
         self.new_dialog(cx);
     }
     /// Counts every change `save_entries` would write, so the unsaved and autosave checks never encode a big
