@@ -1,9 +1,17 @@
-use super::lasso::{self, SelMode};
+use super::lasso;
 use super::ops::Img;
 use super::*;
 
 /// Half the selection bar's width, to keep it inside the canvas area.
 const SEL_BAR_HALF_W: f32 = 260.0;
+
+/// A word and then its control, the control at the right edge.
+fn field(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) {
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new(label).color(crate::theme::TEXT_SECONDARY));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), add);
+    });
+}
 
 /// What a button of the bar under the selection asks for.
 enum Act {
@@ -17,30 +25,12 @@ enum Act {
 }
 
 impl Paint {
-    /// The buttons of the selection tools that say how a new selection joins the old one (QA-0152). Shift and Alt
-    /// do the same for one drag.
-    pub(super) fn mode_buttons(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_wrapped(|ui| {
-            let modes = [
-                (SelMode::Replace, "select", "Replace", "A new selection replaces the old one"),
-                (SelMode::Add, "plus", "Add", "A new selection joins the old one (hold Shift)"),
-                (SelMode::Subtract, "minus", "Take away", "A new selection is cut out of the old one (hold Alt)"),
-                (SelMode::Intersect, "mask", "Intersect", "Keep only where the old and the new selection meet (hold Shift and Alt)"),
-            ];
-            for (mode, icon, label, tip) in modes {
-                if crate::theme::icon_text_button(ui, icon, label, self.sel_mode == mode, tip).clicked() {
-                    self.sel_mode = mode;
-                }
-            }
-        });
-    }
-
     /// The pixel counts that Feather, Grow and Shrink use.
     pub(super) fn edge_fields(&mut self, ui: &mut egui::Ui) {
-        super::tool_panel::field(ui, "Feather", |ui| {
+        field(ui, "Feather", |ui| {
             ui.add(crate::theme::drag_value(&mut self.feather).range(1..=200).suffix(" px"));
         });
-        super::tool_panel::field(ui, "Grow / shrink", |ui| {
+        field(ui, "Grow / shrink", |ui| {
             ui.add(crate::theme::drag_value(&mut self.resize_by).range(1..=200).suffix(" px"));
         });
     }

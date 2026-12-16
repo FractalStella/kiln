@@ -519,11 +519,40 @@ pub fn card(
     if *pinned {
         return true;
     }
+    !dismissed(ctx, area.response.rect, keep)
+}
+
+/// Whether Esc, or a press outside `inside` and `keep`, closes a card this frame. A press while one of egui's own
+/// popups is open (the list of a drop-down inside the card) only closes that popup: egui keeps one popup open at a
+/// time, so the card cannot be one of them and has to tell those presses apart itself.
+fn dismissed(ctx: &egui::Context, inside: Rect, keep: Rect) -> bool {
     let esc = ctx.input(|i| i.key_pressed(egui::Key::Escape));
-    let away = ctx.input(|i| {
-        i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !area.response.rect.contains(p) && !keep.contains(p))
-    });
-    !(esc || away)
+    let away = !egui::Popup::is_any_open(ctx)
+        && ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !inside.contains(p) && !keep.contains(p)));
+    esc || away
+}
+
+/// A drop-down panel under `anchor` (a tool bar button), like Procreate's brush settings: framed like a floating
+/// dock, see-through like the rest of the chrome, above the work area. Esc or a press outside it and the button
+/// closes it; the answer says whether it is still open. `width` is the body's width.
+pub fn drop_panel(ctx: &egui::Context, id: &str, anchor: Rect, width: f32, body: impl FnOnce(&mut egui::Ui)) -> bool {
+    let frame = egui::Frame::new()
+        .fill(theme::chrome(theme::DOCK))
+        .stroke(Stroke::new(theme::BORDER_WIDTH, theme::SEPARATOR))
+        .shadow(theme::card_shadow())
+        .corner_radius(size::GAP_S);
+    let area = egui::Area::new(card_id(id).with("drop"))
+        .order(egui::Order::Foreground)
+        .fixed_pos(anchor.left_bottom() + vec2(0.0, size::GAP_S))
+        .constrain(true)
+        .show(ctx, |ui| {
+            theme::chrome_scale(ui.style_mut());
+            frame.show(ui, |ui| {
+                ui.set_width(width);
+                body(ui);
+            });
+        });
+    !dismissed(ctx, area.response.rect, anchor)
 }
 
 #[cfg(test)]

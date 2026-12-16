@@ -1,6 +1,8 @@
 //! Paint's tool bar (docs/design/paint-ui/redesign/README.md, Tools): one row under the top bar on the shared
 //! crate::ui::dock::tool_bar, always in the same order: the tool, its main values, its switches, then Cancel and
-//! Apply while the transform box is up. The full settings stay in the Tool properties dock.
+//! Apply while the transform box is up. The brush's full settings, the gradient's stops and the symmetry's settings
+//! drop down under their buttons (`drops.rs`).
+use super::drops::Drop;
 use super::lasso::SelMode;
 use super::{Doc, Dpat, Paint, TOOLS, Tool, actions};
 use crate::theme::{BarSlider, GROUP_2, GROUP_5, size};
@@ -53,8 +55,8 @@ impl Paint {
         }
     }
 
-    // Module exception to "one entry point per feature" (owner, 2026-12-16): like Krita, the tool bar keeps the
-    // quick options and the Tool properties dock keeps the full set, so some options are in both.
+    // Module exception to "one entry point per feature" (owner, 2026-12-16): the brush's Size, Opacity, Flow and
+    // Steady are in the bar and again in the brush drop-down's sections, like Procreate.
     pub(super) fn tool_bar(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
         let shown = self.shown_tool();
         let boxed = self.xform.is_some();
@@ -85,6 +87,8 @@ impl Paint {
             },
         );
         drop(me);
+        let ctx = ui.ctx().clone();
+        self.drops_ui(&ctx);
         if std::mem::take(&mut self.bar_add_ruler)
             && let Some(d) = doc.as_ref()
         {
@@ -101,15 +105,17 @@ impl Paint {
     fn tool_values(&mut self, ui: &mut egui::Ui) {
         let tool = self.tool;
         if self.is_soft(tool) {
-            if tool == Tool::Brush {
-                // The brush's own name, short, beside its icon (mockup Main.png); the tip says what a click does.
-                let tip = format!("Brush settings: {}. Click for all of them", self.opts.brush.name);
+            // The brush's own name, short, beside its icon (mockup brush_dropdown.png); a click drops its settings
+            // down under it. The smooth eraser's button opens its own brush's settings.
+            let (icon, name, tip) = if tool == Tool::Eraser {
+                ("eraser", "Eraser".to_string(), "Eraser settings: tip, stroke, pressure and tilt".to_string())
+            } else {
                 let font = egui::FontId::proportional(crate::theme::text::PANEL);
                 let name = crate::theme::elide(ui.painter(), &self.opts.brush.name, &font, BRUSH_NAME_W, false);
-                if crate::theme::icon_text_button(ui, "brush", &name, false, &tip).clicked() {
-                    self.show_panel("props");
-                }
-            }
+                ("brush", name, format!("Brush settings: {}. Click for all of them", self.opts.brush.name))
+            };
+            let r = crate::theme::icon_text_button(ui, icon, &name, self.drop_open(Drop::Brush), &tip);
+            self.drop_button(&r, Drop::Brush);
             let v = &mut self.tool_brush_mut().vals;
             for (id, label, icon, colour, range, tip) in [
                 ("size", "Size", "scale", GROUP_2, 1.0..=500.0, "How wide the brush is (Alt + right drag sideways on the canvas)"),
@@ -234,6 +240,10 @@ impl Paint {
                 if crate::theme::segmented(ui, &mut self.opts.gmode, &super::gradient::PRESETS) {
                     self.opts.gstops.clear();
                 }
+                let tip = "Colour stops: several colours, and preset gradients";
+                let stops = !self.opts.gstops.is_empty();
+                let r = crate::theme::icon_text_button(ui, "plus", "Stops", stops || self.drop_open(Drop::Gradient), tip);
+                self.drop_button(&r, Drop::Gradient);
             }
             Tool::Text => self.text_values(ui),
             Tool::Pick => {
@@ -272,7 +282,7 @@ impl Paint {
         }
     }
 
-    /// The selection modes as icon buttons (Hard UI rule), the same four as the Tool properties dock.
+    /// The selection modes as icon buttons (Hard UI rule).
     fn mode_icons(&mut self, ui: &mut egui::Ui) {
         for (mode, icon, tip) in [
             (SelMode::Replace, "select", "Replace: a new selection replaces the old one"),
@@ -323,10 +333,21 @@ impl Paint {
         );
         if draws {
             self.symmetry_bar(ui);
+            let r = crate::theme::icon_btn(ui, "down", "Symmetry settings: kind, turns, axis angle and centre");
+            self.drop_button(&r, Drop::Symmetry);
             switch(ui, &mut self.opts.wrap, "wrap", "", "Wrap: strokes that leave one edge come back on the other");
         }
         if t == Tool::Brush {
             switch(ui, &mut self.opts.paper, "paper", "", "Paper texture: every stroke catches on it");
+        }
+        if matches!(t, Tool::Brush | Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray) {
+            switch(
+                ui,
+                &mut self.opts.hold_snap,
+                "ellipse",
+                "",
+                "Hold to snap: rest the pen at the end to make a line, rectangle or ellipse",
+            );
         }
         if super::assist_ui::follows(t) {
             let lit = self.opts.assist && self.bar_rulers && self.xform.is_none();
