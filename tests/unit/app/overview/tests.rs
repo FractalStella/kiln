@@ -64,8 +64,12 @@ fn no_project_lists_pinned_projects_first_and_a_click_switches() {
         acts
     };
     assert!(frame(vec![]).is_empty());
-    let press =
-        |at, pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+    let press = |at, pressed| egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
     // Click down the column until a row answers: the first one must be the pinned project.
     let hit = (0..60).map(|k| egui::pos2(60.0, 5.0 + k as f32 * 5.0)).find_map(|at| {
         frame(vec![egui::Event::PointerMoved(at)]);
