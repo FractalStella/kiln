@@ -187,12 +187,12 @@ Checked with headless screenshots at 1920x1080 and 1366x768, and small_click_tar
 ## Painting speed (2026-12-15)
 - A live stroke (`gfx/brush/live.rs`) keeps its touched pixels in a `Grid` of 64 x 64 tiles; a big area is shown on every core in bands of 16 rows (each band has its own pigment `Mixer`, which only caches answers).
 - Layer effects are made again only around the changed area while the pixels alone change (`effects::Stack::fx_images_in`, `fx_patch`); `compose_into` runs its rows on every core.
-- `PixBuf::keep_inside_guard` after a pen move only looks at tiles in the dirty area; `end` still checks every tile.
+- `PixBuf::keep_inside_guard` after a pen move only looks at tiles in `PixBuf::unguarded` (grown by every pixel write, cleared by the guard; not `dirty`, which a frame takes between pen events, so paint laid on pen press would escape); `end` still checks every tile.
 - Benchmarks (ignored tests): `stroke_speed` (every built-in brush, ms per pen event) and `paint_frame_speed` (stroke, guard and composing per frame).
 
 ## GPU drawing
 With GPU drawing on (Paint settings gear; on by default, owner 2026-12-16) and more than one plain layer, the canvas shows the picture `gpu_stack.rs` composes on the GPU from `Stack::draw_plan`, so a whole-canvas change (opacity, a layer shown, undo) costs a draw instead of composing every pixel on the CPU. The CPU picture (`Doc::view`) stays the reference for picking, merging, publishing and saving, and is composed lazily (`Doc::stale`) when something reads it.
-- `PixBuf::px_dirty` must grow on every pixel write (`mark`, `put`, undo, `replace_*`, anything new): the GPU copies only that area, so a write that skips it leaves the canvas showing old pixels. Only the GPU stack clears it.
+- `PixBuf::px_dirty` (and `unguarded`, for the selection guard) must grow on every pixel write (`mark`, `put`, undo, `replace_*`, anything new): the GPU copies only that area, so a write that skips it leaves the canvas showing old pixels. Only the GPU stack clears it.
 - An effects picture patched where the pixels changed keeps its serial and records the area in `Made::unread` until the GPU reads it: a CPU frame can patch a layer that is no longer current when the GPU next draws.
 - Dissolve: `layers::dissolve_roll` and `dissolve_roll` in gfx/gpu/layer.wgsl must stay identical, or the two pictures drop different pixels.
 - The GPU picture is premultiplied by alpha: the canvas shader takes `F_PREMUL` for it and not for the CPU picture.
