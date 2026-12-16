@@ -179,10 +179,11 @@ impl Home {
             self.examples = examples;
             return acts;
         }
-        // Inside a project on a wide window, the overview is a fixed column on the right with its own scroll;
-        // otherwise it goes under the wall.
+        // On a wide window the side column (the project's overview, or the way into a project with No project) is a fixed
+        // column on the right with its own scroll; otherwise it goes under the wall. A search hides it.
         let project_name = if f.is_empty() { self.workspace.active().map(|p| p.about.name.clone()) } else { None };
-        let side = (project_name.is_some() && area.width() >= SIDE_MIN_AREA)
+        let no_project = f.is_empty() && self.workspace.current.is_none();
+        let side = ((project_name.is_some() || no_project) && area.width() >= SIDE_MIN_AREA)
             .then(|| Rect::from_min_max(pos2(area.right() - SIDE_W, area.top()), area.max));
         let area = side.map_or(area, |s| Rect::from_min_max(area.min, pos2(s.left() - SIDE_GAP, area.bottom())));
         // The wall's content always stops short of its scrollbar (QA-0003 beside the side column, QA-0048 without it).
@@ -647,16 +648,25 @@ impl Home {
                     let mut dos = vec![];
                     self.overview.ui(ui, aw, &self.hidden_widgets, name, &mut dos);
                     acts.extend(dos.into_iter().map(from_overview));
+                } else if side.is_none() && no_project {
+                    ui.add_space(20.0);
+                    let mut dos = vec![];
+                    crate::overview::Overview::no_project(ui, aw.min(SIDE_W * 1.6), &self.workspace, &mut dos);
+                    acts.extend(dos.into_iter().map(from_overview));
                 }
                 ui.add_space(40.0);
             });
         });
-        if let (Some(s), Some(name)) = (side, &project_name) {
+        if let Some(s) = side {
             ui.scope_builder(egui::UiBuilder::new().max_rect(s), |ui| {
                 egui::ScrollArea::vertical().id_salt("home_side").auto_shrink([false, false]).show(ui, |ui| {
                     ui.add_space(10.0);
                     let mut dos = vec![];
-                    self.overview.ui(ui, theme::beside_scrollbar(ui, s.width(), SIDE_INSET), &self.hidden_widgets, name, &mut dos);
+                    let w = theme::beside_scrollbar(ui, s.width(), SIDE_INSET);
+                    match &project_name {
+                        Some(name) => self.overview.ui(ui, w, &self.hidden_widgets, name, &mut dos),
+                        None => crate::overview::Overview::no_project(ui, w, &self.workspace, &mut dos),
+                    }
                     acts.extend(dos.into_iter().map(from_overview));
                 });
             });
@@ -765,5 +775,6 @@ fn from_overview(d: crate::overview::Do) -> Act {
         Do::Hidden(h) => Act::Widgets(h),
         Do::CloseWelcome => Act::WelcomeSeen,
         Do::FromGit => Act::Project(crate::workspace::Ask::FromGit),
+        Do::Project(a) => Act::Project(a),
     }
 }
