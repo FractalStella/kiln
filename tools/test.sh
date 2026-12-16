@@ -180,6 +180,7 @@ window=(
   modules::paint::tabs::paint::tests::selections_move_without_new_holes_and_clear_from_every_tool
   modules::paint::tabs::paint::tests::lifting_the_pen_on_a_4k_canvas_with_layers_stays_fast
   modules::paint::tabs::paint::tests::the_transform_box_resizes_cancels_and_places_imports
+  modules::paint::tabs::paint::tests::new_file_opens_the_new_canvas_window
   app::shell::dogfood::library_offers_the_latest_edit_not_a_stale_copy
 )
 listed="$("$TEST_BIN" --ignored --list 2>/dev/null | sed -n 's/: test$//p')"
