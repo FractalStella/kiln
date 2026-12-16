@@ -2136,11 +2136,11 @@ impl Tab for Paint {
             false
         }
     }
-    /// Counts every change `save_entries` would write, so the unsaved and autosave checks never encode a big
-    /// canvas's layers to find out (QA-0122).
     fn started_new(&mut self, cx: &mut TabCtx) {
         self.new_dialog(cx);
     }
+    /// Counts every change `save_entries` would write, so the unsaved and autosave checks never encode a big
+    /// canvas's layers to find out (QA-0122).
     fn revision(&self) -> Option<u64> {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();

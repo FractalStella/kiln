@@ -273,8 +273,8 @@ impl Shell {
                 self.reset_scope();
                 // Open replaces the shared textures in the same case; without this a new Paint file showed the canvases
                 // it was meant to put away.
-                if self.popped.is_empty() && self.open.iter().all(|o| self.module.is_some_and(|m| m.id == o.id)) {
-                    self.shared.reset();
+                if self.alone() {
+                    self.shared.reset_textures();
                 }
                 for i in self.scope() {
                     let mut cx = cx!(self, 0.0);

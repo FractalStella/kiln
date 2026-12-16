@@ -250,10 +250,14 @@ impl Shared {
         self.next_file = self.next_file.max(v["next"].as_u64().unwrap_or(1) as u32).max(top);
     }
     pub fn reset(&mut self) {
-        self.textures.clear();
-        self.next_id = 0;
         self.files.clear();
         self.next_file = 0;
+        self.reset_textures();
+    }
+    /// Only the textures: shared files are saved with the Library, so a new Paint file must not drop them.
+    pub fn reset_textures(&mut self) {
+        self.textures.clear();
+        self.next_id = 0;
         let mut l = evlog();
         l.shadow.clear();
         l.push(SharedEvent::Reset);
