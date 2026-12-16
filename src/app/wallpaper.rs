@@ -566,6 +566,14 @@ pub fn solid(ui: &egui::Ui, rect: Rect, kind: Solid) {
     exclude(shown);
 }
 
+/// The backing colour for a solid shape that is not a plain rectangle or comes in large numbers (the colour wheel's
+/// ring and square, palette swatches): None when no picture or pattern shows, so nothing needs backing. The caller
+/// fills only the shape with it, so the panel around stays see-through; it is not cut out of the picture (many small
+/// holes would split the picture into hundreds of pieces), which the opaque backing makes unnecessary.
+pub fn solid_fill(kind: Solid) -> Option<Color32> {
+    crate::theme::see_through().then(|| kind.backing())
+}
+
 /// A solid area whose owner draws it opaque itself (canvases, views); `solid` is the full form.
 pub fn exclude(rect: Rect) {
     if let Ok(mut h) = HOLES.lock() {

@@ -4,9 +4,8 @@ use super::*;
 
 /// The gap between facts in the status bar.
 const FACT_GAP: f32 = 20.0;
-/// The palette's swatch sizes in the Colour tab and in the Swatches tab.
-const SWATCH_SMALL: f32 = 18.0;
-const SWATCH_BIG: f32 = 26.0;
+/// The palette's Presets list button.
+const PRESETS_W: f32 = 78.0;
 /// How long a status message stays before it fades.
 const STATUS_SHOWN_SECS: f64 = 5.0;
 
@@ -132,24 +131,16 @@ impl Paint {
             });
     }
 
-    /// The palette under the colour picker (mockup: "Recent" and "Project palette"): swatches, add, presets, more.
-    /// `full` is the Swatches tab: the palette's controls and bigger swatches; the Colour tab shows the swatches only.
-    pub(super) fn palette_row(&mut self, ui: &mut egui::Ui, doc: Option<&Doc>, full: bool) {
-        if !full {
-            ui.label(egui::RichText::new("Palette").size(crate::theme::text::SMALL).color(crate::theme::TEXT_SECONDARY));
-        } else {
-            self.palette_controls(ui, doc);
-        }
-        self.palette_swatches(ui, full);
-    }
-
-    fn palette_controls(&mut self, ui: &mut egui::Ui, doc: Option<&Doc>) {
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Palette").size(crate::theme::text::SMALL).color(crate::theme::TEXT_SECONDARY));
+    /// The Colour dock's Palette section: a header across the dock with Add, Presets and More at its right, then the
+    /// swatches sized so whole swatches fill each row (it was the Swatches tab).
+    pub(super) fn palette_section(&mut self, ui: &mut egui::Ui, doc: Option<&Doc>) {
+        colour_panel::band(ui, egui::Sense::hover(), |ui| {
+            let title = egui::RichText::new("Palette").size(crate::theme::text::PANEL).color(crate::theme::TEXT_SECONDARY);
+            ui.add(egui::Label::new(title).selectable(false));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 2.0;
+                ui.spacing_mut().item_spacing.x = crate::theme::size::GAP_S;
                 self.palette_more(ui, doc);
-                egui::ComboBox::from_id_salt("palpreset").selected_text("Presets").width(78.0).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("palpreset").selected_text("Presets").width(PRESETS_W).show_ui(ui, |ui| {
                     for (name, cols) in ops::palette_presets() {
                         if ui.selectable_label(false, name).clicked() {
                             self.palette = cols.iter().filter_map(|h| ops::hex2rgb(h)).collect();
@@ -157,7 +148,7 @@ impl Paint {
                     }
                 });
                 if crate::theme::enabled_group(ui, !self.clear[0], "A transparent colour cannot go in the palette", |ui| {
-                    crate::theme::icon_btn(ui, "plus", "Add the primary colour to the palette")
+                    crate::theme::icon_btn(ui, "plus", "Add the brush colour to the palette")
                 })
                 .inner
                 .clicked()
@@ -167,15 +158,19 @@ impl Paint {
                 }
             });
         });
+        egui::Frame::NONE.inner_margin(egui::Margin::same(crate::theme::size::INSET as i8)).show(ui, |ui| {
+            let s = colour_panel::palette_swatch_size(ui.available_width());
+            self.palette_swatches(ui, s);
+        });
     }
 
-    fn palette_swatches(&mut self, ui: &mut egui::Ui, full: bool) {
+    fn palette_swatches(&mut self, ui: &mut egui::Ui, size: f32) {
         let pal = self.palette.clone();
         if pal.is_empty() {
             ui.label(egui::RichText::new("Empty palette").color(crate::theme::TEXT_MUTED));
         } else {
             ui.horizontal_wrapped(|ui| {
-                let (p, rem) = Self::swatches(ui, &pal, true, true, if full { SWATCH_BIG } else { SWATCH_SMALL });
+                let (p, rem) = Self::swatches(ui, &pal, true, true, size);
                 if let Some((n, c)) = p {
                     self.set_color(n, c);
                 }

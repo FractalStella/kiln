@@ -150,3 +150,17 @@ fn a_drop_beside_a_float_splits_the_float_and_keeps_both() {
     assert_eq!(t.floats[0].node.names(), ["preview", "colour"]);
     assert!(t.shown("colour") && t.shown("preview"));
 }
+
+#[test]
+fn panels_a_module_no_longer_has_are_dropped_from_a_saved_tree() {
+    // An older layout with Swatches and Sliders tabs beside Colour, and a hidden Swatches copy.
+    let mut t = mockup();
+    t.move_panel("swatches", Drop::Into("colour".into()), 300.0);
+    t.floats.push(Float { node: Node::tabs(&["sliders"]), rect: [0.0, 0.0, 300.0, 200.0] });
+    t.hidden.push("old".into());
+    let known = ["brushes", "library", "props", "colour", "layers", "history", "preview"];
+    assert!(t.forget_unknown(&known));
+    assert_eq!(t.panels(), ["brushes", "library", "props", "colour", "layers", "history", "preview"]);
+    assert!(t.floats.is_empty() && t.hidden.is_empty());
+    assert!(!t.forget_unknown(&known));
+}

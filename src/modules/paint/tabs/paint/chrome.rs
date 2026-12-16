@@ -111,7 +111,7 @@ impl Paint {
             let ctx = ui.ctx().clone();
             let rows: [(&str, &str, &str); 5] = [
                 ("gear", "Tool properties", "The settings of the tool in use"),
-                ("paint", "Colour", "The colour wheel, swatches and sliders"),
+                ("paint", "Colour", "The colour wheel, the palette and the sliders"),
                 ("brush", "Brushes", "The brushes and the brush library"),
                 ("layers", "Layers", "The layers of this canvas, History, Fill layer and Layer effects"),
                 ("play", "Game preview", "The picture as the game shows it, the Navigator and the Timelapse"),
@@ -148,7 +148,7 @@ impl Paint {
         ui.set_min_width(230.0);
         ui.set_max_width(230.0);
         crate::theme::section(ui, "Colour");
-        self.colour_panel(ui);
+        self.colour_panel(ui, f32::INFINITY);
         self.colour_details(ui);
         ui.label(egui::RichText::new("The palette is in the Colour dock").small().color(crate::theme::TEXT_MUTED));
     }
@@ -458,6 +458,10 @@ impl Paint {
         let body = |ui: &mut egui::Ui| {
             for (i, c) in list.iter().enumerate() {
                 let (r, resp) = ui.allocate_exact_size(vec2(s, s), Sense::click());
+                // Swatches never show the background picture (docs/design.md); only the swatch is backed.
+                if let Some(fill) = crate::wallpaper::solid_fill(crate::wallpaper::Solid::Swatches) {
+                    ui.painter().rect_filled(r, 2.0, fill);
+                }
                 ui.painter().rect_filled(r, 2.0, c32(*c));
                 if resp.hovered() {
                     ui.painter().rect_stroke(r, 2.0, EStroke::new(1.0, crate::theme::TEXT), egui::StrokeKind::Inside);

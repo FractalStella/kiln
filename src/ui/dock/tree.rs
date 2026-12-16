@@ -195,6 +195,18 @@ impl Tree {
         if self.edge(side).is_some() { self.sizes[side.index()] } else { 0.0 }
     }
 
+    /// Drops every panel `known` does not name, wherever it is (docked, floating or hidden): a saved layout or
+    /// workspace may still name a panel a later version merged away. True when any was dropped.
+    pub fn forget_unknown(&mut self, known: &[&str]) -> bool {
+        let mut names = self.panels();
+        names.extend(self.hidden.iter().cloned());
+        let mut hit = false;
+        for n in names.iter().filter(|n| !known.contains(&n.as_str())) {
+            hit |= self.take(n);
+        }
+        hit
+    }
+
     /// Every panel that is docked or floating, edges first (left, right, top, bottom), then floats.
     pub fn panels(&self) -> Vec<String> {
         let mut out = Vec::new();

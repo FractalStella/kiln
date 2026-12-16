@@ -78,6 +78,16 @@ struct Frame<'c> {
 }
 
 impl Host<'_> {
+    /// The module's tree, without panels this module no longer has (a saved layout may still name them).
+    pub fn load(&self, ctx: &egui::Context, default: impl FnOnce() -> Tree) -> Tree {
+        let mut tree = read(ctx, self.module, default);
+        let known: Vec<&str> = self.panels.iter().map(|p| p.0).collect();
+        if tree.forget_unknown(&known) {
+            write(ctx, self.module, &tree);
+        }
+        tree
+    }
+
     fn tab(&self, panel: &str) -> PanelTab<'_> {
         self.panels.iter().find(|(id, _)| *id == panel).map_or(PanelTab { glyph: "docks", name: "Panel", colour: theme::TEXT }, |p| p.1)
     }
@@ -102,7 +112,7 @@ impl Host<'_> {
     /// Brings a shown `panel` to the front wherever it is: its tab becomes active and unfolds (also in Laptop's
     /// derived column), and when its edge is an icon strip, its card opens.
     pub fn front(&self, ctx: &egui::Context, default: impl FnOnce() -> Tree, panel: &str) {
-        let mut tree = read(ctx, self.module, default);
+        let mut tree = self.load(ctx, default);
         if let Some(Node::Tabs { tabs, active, folded }) = tree.group_mut(panel) {
             *active = tabs.iter().position(|p| p == panel).unwrap_or(0);
             *folded = false;
@@ -128,7 +138,7 @@ impl Host<'_> {
     /// (Tab). Changes to the tree are kept.
     pub fn show(&self, ui: &mut egui::Ui, default: impl FnOnce() -> Tree, hidden: bool, content: &mut dyn Content) -> Plan {
         let ctx = ui.ctx().clone();
-        let mut tree = read(&ctx, self.module, default);
+        let mut tree = self.load(&ctx, default);
         let before = tree.clone();
         let area = ui.available_rect_before_wrap();
         let plan = self.plan(&ctx, &tree, area.width(), hidden);
@@ -208,8 +218,10 @@ impl Host<'_> {
             };
             let (least, max) = (dock.min * across, dock.max * across);
             let want = tree.sizes[i].clamp(least, max);
+            // No fill under the whole edge: each dock fills itself and only the gaps between docks get the gap colour,
+            // so a see-through dock is no darker than the rest of the chrome (two see-through layers hid the picture).
             let res =
-                panel.resizable(false).exact_size(want).frame(egui::Frame::NONE.fill(theme::chrome(theme::WINDOW_GAP))).show(ui, |ui| {
+                panel.resizable(false).exact_size(want).frame(egui::Frame::NONE).show(ui, |ui| {
                     let r = ui.available_rect_before_wrap();
                     self.node(ui, r, &mut node, &format!("{i}"), frame);
                     ui.advance_cursor_after_rect(r);
@@ -245,7 +257,11 @@ impl Host<'_> {
             Node::Split { axis, kids } => {
                 let rects = split_rects(r, *axis, kids);
                 for (n, ((_, kid), kr)) in kids.iter_mut().zip(&rects).enumerate() {
-                    self.node(ui, kr.shrink2(gap(*axis)), kid, &format!("{key}.{n}"), frame);
+                    let inner = kr.shrink2(gap(*axis));
+                    for strip in gap_strips(*kr, inner) {
+                        ui.painter().rect_filled(strip, 0.0, theme::chrome(theme::WINDOW_GAP));
+                    }
+                    self.node(ui, inner, kid, &format!("{key}.{n}"), frame);
                 }
                 // Seams: drag one to move room between the children either side of it.
                 for n in 1..rects.len() {
@@ -577,6 +593,17 @@ fn collect(n: &Node, out: &mut Vec<String>) {
         Node::Tabs { tabs, .. } => out.extend(tabs.iter().cloned()),
         Node::Split { kids, .. } => kids.iter().for_each(|(_, k)| collect(k, out)),
     }
+}
+
+/// The strips of `outer` left around `inner` (a split child shrunk by its gap): where the dark gap shows.
+fn gap_strips(outer: Rect, inner: Rect) -> Vec<Rect> {
+    let strips = [
+        Rect::from_min_max(outer.min, pos2(outer.max.x, inner.min.y)),
+        Rect::from_min_max(pos2(outer.min.x, inner.max.y), outer.max),
+        Rect::from_min_max(pos2(outer.min.x, inner.min.y), pos2(inner.min.x, inner.max.y)),
+        Rect::from_min_max(pos2(inner.max.x, inner.min.y), pos2(outer.max.x, inner.max.y)),
+    ];
+    strips.into_iter().filter(|s| s.width() > 0.0 && s.height() > 0.0).collect()
 }
 
 /// The dark gap between two docks: half on each side of every child.

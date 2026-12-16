@@ -14,11 +14,10 @@ const fn tab(glyph: &'static str, name: &'static str, colour: egui::Color32) -> 
 }
 
 /// Every panel, in the colours of the Docks menu's groups. Fill layer, Layer effects, Timelapse and Pen pressure were
-/// floating windows; they are panels like the rest.
-pub(super) const PANELS: [(&str, PanelTab<'static>); 13] = [
+/// floating windows; they are panels like the rest. Swatches and Sliders were tabs of their own; they are sections of
+/// Colour now (a saved layout that still names them drops them: `Host::load`).
+pub(super) const PANELS: [(&str, PanelTab<'static>); 11] = [
     ("colour", tab("paint", "Colour", GROUP_2)),
-    ("swatches", tab("grid", "Swatches", GROUP_2)),
-    ("sliders", tab("rows", "Sliders", GROUP_2)),
     ("brushes", tab("brush", "Brushes", GROUP_1)),
     ("library", tab("library", "Library", GROUP_1)),
     ("layers", tab("layers", "Layers", GROUP_6)),
@@ -34,14 +33,14 @@ pub(super) const PANELS: [(&str, PanelTab<'static>); 13] = [
 /// The Docks menu's rows: each shows or hides a family of panels, its main panel first.
 pub(super) const FAMILIES: [&[&str]; 5] = [
     &["props"],
-    &["colour", "swatches", "sliders"],
+    &["colour"],
     &["brushes", "library"],
     &["layers", "history", "fill", "effects"],
     &["preview", "navigator", "timelapse"],
 ];
 
 /// Laptop's right column: Colour, Brushes and Tool properties above, Layers and the Game preview below (mockup Laptop.png).
-const LAPTOP_UPPER: [&str; 6] = ["colour", "swatches", "sliders", "brushes", "library", "props"];
+const LAPTOP_UPPER: [&str; 4] = ["colour", "brushes", "library", "props"];
 
 const COLUMN_W: crate::theme::size::DockSize = crate::theme::size::DockSize { default: DOCK_W, min: DOCK_MIN_W, max: DOCK_MAX_W };
 
@@ -121,7 +120,7 @@ fn host(ctx: &egui::Context) -> Host<'static> {
 }
 
 pub(super) fn tree(ctx: &egui::Context) -> Tree {
-    host::read(ctx, MODULE, default_tree)
+    host(ctx).load(ctx, default_tree)
 }
 
 fn edit(ctx: &egui::Context, f: impl FnOnce(&mut Tree)) {
@@ -197,13 +196,7 @@ impl Content for Bodies<'_, '_, '_> {
         }
         let Some(d) = self.doc.as_mut() else { return };
         match panel {
-            "colour" => {
-                paint.colour_panel(ui);
-                ui.add_space(crate::theme::size::GAP_M);
-                paint.palette_row(ui, Some(d), false);
-            }
-            "swatches" => paint.palette_row(ui, Some(d), true),
-            "sliders" => paint.sliders_page(ui),
+            "colour" => paint.colour_dock(ui, d),
             "brushes" => paint.brush_panel(ui),
             "library" => paint.library_page(ui),
             "layers" => paint.layer_panel(ui, d),

@@ -109,7 +109,9 @@ impl Paint {
         let before = std::mem::replace(&mut self.canvas_rect, rect);
         let resp = ui.allocate_rect(rect, Sense::click_and_drag());
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 0.0, crate::theme::BACKGROUND);
+        // The work area around the canvas shows Kiln's background like the rest of the window (QA-0127); the canvas
+        // itself is cut out of it below.
+        painter.rect_filled(rect, 0.0, crate::theme::back_fill());
         let Some(d) = doc.as_mut() else {
             return crate::theme::empty_state(ui, rect, "Start a canvas", "", &["New canvas…", "Import"]);
         };
