@@ -167,7 +167,7 @@ impl Paint {
         }
     }
 
-    /// The Text tool's values (QA-0192), for the tool bar and the Tool properties dock: font picker, size, alignment
+    /// The Text tool's values (QA-0192), for the tool bar: font picker, size, alignment
     /// and line spacing. They change the current text layer, or the next one when none is current.
     pub(super) fn text_values(&mut self, ui: &mut egui::Ui) {
         use crate::theme::{BarSlider, GROUP_7, size};

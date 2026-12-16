@@ -1,5 +1,5 @@
 //! Paint's gradient colours: the presets (colour to colour, colour to invisible, invisible to colour), how two ends
-//! mix without a grey fringe, and the preview strip in the Tool properties panel (QA-0036).
+//! mix without a grey fringe, and the preview strip in the gradient drop-down (QA-0036).
 
 use eframe::egui::{self, Color32, Mesh, Stroke, StrokeKind, pos2, vec2};
 use serde::{Deserialize, Serialize};

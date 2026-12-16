@@ -168,7 +168,7 @@ impl Paint {
             }
         }
     }
-    /// The Tool properties dock's symmetry: kind, X and Y, turns, angle and centre, with reset.
+    /// The symmetry drop-down (tool bar chevron beside Mirror): kind, X and Y, turns, angle and centre, with reset.
     pub(super) fn symmetry_rows(&mut self, ui: &mut egui::Ui) {
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {

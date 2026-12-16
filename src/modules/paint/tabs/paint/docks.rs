@@ -1,7 +1,7 @@
 //! Paint's docks on the shared dock host (crate::ui::dock::host) and its saved workspaces (QA-0202). Every tab is
 //! its own panel in the dock tree, so any of them can be dragged out, floated, split off or tabbed into another dock.
 use super::*;
-use crate::theme::{GROUP_1, GROUP_2, GROUP_3, GROUP_5, GROUP_6};
+use crate::theme::{GROUP_1, GROUP_2, GROUP_5, GROUP_6};
 use crate::ui::dock::PanelTab;
 use crate::ui::dock::host::{self, Content, Host};
 use crate::ui::dock::tree::{Axis, Drop, Float, Node, Side, Tree};
@@ -13,14 +13,14 @@ const fn tab(glyph: &'static str, name: &'static str, colour: egui::Color32) -> 
     PanelTab { glyph, name, colour }
 }
 
-/// Every panel, in the colours of the Docks menu's groups. Fill layer, Layer effects, Timelapse and Pen pressure were
-/// floating windows; they are panels like the rest.
-pub(super) const PANELS: [(&str, PanelTab<'static>); 13] = [
+/// Every panel, in the colours of the Docks menu's groups. Fill layer, Layer effects and Timelapse were floating
+/// windows; they are panels like the rest. Swatches and Sliders are sections of Colour now, Tool properties
+/// and the Library tab are gone (owner 2026-12-16): the brush settings drop down from the tool bar's brush button and
+/// the library is the Brushes dock. A saved layout or workspace that still names them loses them when it is read
+/// (`Host::load`, through `Tree::forget_unknown`).
+pub(super) const PANELS: [(&str, PanelTab<'static>); 9] = [
     ("colour", tab("paint", "Colour", GROUP_2)),
-    ("swatches", tab("grid", "Swatches", GROUP_2)),
-    ("sliders", tab("rows", "Sliders", GROUP_2)),
     ("brushes", tab("brush", "Brushes", GROUP_1)),
-    ("library", tab("library", "Library", GROUP_1)),
     ("layers", tab("layers", "Layers", GROUP_6)),
     ("history", tab("undo", "History", GROUP_6)),
     ("fill", tab("grid", "Fill layer", GROUP_6)),
@@ -28,20 +28,24 @@ pub(super) const PANELS: [(&str, PanelTab<'static>); 13] = [
     ("preview", tab("play", "Game preview", GROUP_5)),
     ("navigator", tab("patterns", "Navigator", GROUP_5)),
     ("timelapse", tab("animate", "Timelapse", GROUP_5)),
-    ("props", tab("gear", "Tool properties", GROUP_3)),
 ];
 
 /// The Docks menu's rows: each shows or hides a family of panels, its main panel first.
-pub(super) const FAMILIES: [&[&str]; 5] = [
-    &["props"],
-    &["colour", "swatches", "sliders"],
-    &["brushes", "library"],
-    &["layers", "history", "fill", "effects"],
-    &["preview", "navigator", "timelapse"],
-];
+pub(super) const FAMILIES: [&[&str]; 4] =
+    [&["colour"], &["brushes"], &["layers", "history", "fill", "effects"], &["preview", "navigator", "timelapse"]];
 
-/// Laptop's right column: Colour, Brushes and Tool properties above, Layers and the Game preview below (mockup Laptop.png).
-const LAPTOP_UPPER: [&str; 6] = ["colour", "swatches", "sliders", "brushes", "library", "props"];
+/// Laptop's right column: Colour and Brushes above, Layers and the Game preview below (mockup Laptop.png).
+const LAPTOP_UPPER: [&str; 2] = ["colour", "brushes"];
+
+/// Families by their index in FAMILIES, for the height shares.
+const COLOUR: usize = 0;
+const LAYERS: usize = 2;
+/// A column's height shares (the rest get 1): Colour gets the most so the wheel across the dock width, the colour row
+/// and the two palette rows show without scrolling from 1600 x 900 up; Layers next.
+const COLOUR_SHARE: f32 = 2.2;
+const LAYERS_SHARE: f32 = 1.4;
+/// Laptop's upper group (Colour and Brushes as tabs) takes this much of the column, for the same reason.
+const LAPTOP_UPPER_SHARE: f32 = 0.6;
 
 const COLUMN_W: crate::theme::size::DockSize = crate::theme::size::DockSize { default: DOCK_W, min: DOCK_MIN_W, max: DOCK_MAX_W };
 
@@ -65,7 +69,12 @@ fn column(nodes: Vec<Node>, shares: &[f32]) -> Node {
 /// A tree from left and right columns of families (indices into FAMILIES), floats and the families hidden.
 fn layout(left: &[usize], right: &[usize], floats: &[(usize, [f32; 2])], hidden: &[usize]) -> Tree {
     let mut t = Tree::default();
-    let shares = |ks: &[usize]| -> Vec<f32> { ks.iter().map(|k| if *k == 3 { 1.6 } else { 1.0 }).collect() };
+    let share = |k: usize| match k {
+        COLOUR => COLOUR_SHARE,
+        LAYERS => LAYERS_SHARE,
+        _ => 1.0,
+    };
+    let shares = |ks: &[usize]| -> Vec<f32> { ks.iter().map(|k| share(*k)).collect() };
     if !left.is_empty() {
         t.set_edge(Side::Left, column(left.iter().map(|k| family(*k)).collect(), &shares(left)), DOCK_W);
     }
@@ -79,10 +88,10 @@ fn layout(left: &[usize], right: &[usize], floats: &[(usize, [f32; 2])], hidden:
     t
 }
 
-/// The mockup's layout (docs/design/paint-ui/redesign/Main.png): Brushes over Tool properties on the left, Colour,
-/// Layers and the Game preview on the right.
+/// The mockup's layout (paint-redesign/docks/docks_after_1600.png): one right column of Colour, Brushes and Layers;
+/// the Game preview family starts hidden and comes back from the Docks menu.
 pub(super) fn default_tree() -> Tree {
-    layout(&[2, 0], &[1, 3, 4], &[], &[])
+    layout(&[], &[0, 1, 2], &[], &[3])
 }
 
 fn preset(name: &str, layout: Layout) -> Workspace {
@@ -95,16 +104,16 @@ pub(super) fn presets() -> Vec<Workspace> {
     let (up, down) = ([80.0, 90.0], [1060.0, 90.0]);
     vec![
         preset("Painting", default_tree()),
-        // Pixel art: colour on the left, layers and settings on the right, no brush or preview docks.
-        preset("Pixel art", layout(&[1], &[3, 0], &[], &[2, 4])),
+        // Pixel art: colour on the left, layers on the right, no brush or preview docks.
+        preset("Pixel art", layout(&[0], &[2], &[], &[1, 3])),
         // Focus: no docks at the edges; Colour and Layers float over the canvas, the rest is hidden.
-        preset("Focus", layout(&[], &[], &[(1, up), (3, down)], &[0, 2, 4])),
-        // Inking: brushes on the left, layers and settings on the right, colour floating over the canvas.
-        preset("Inking", layout(&[2], &[3, 0], &[(1, up)], &[4])),
+        preset("Focus", layout(&[], &[], &[(0, up), (2, down)], &[1, 3])),
+        // Inking: brushes on the left, layers on the right, colour floating over the canvas.
+        preset("Inking", layout(&[1], &[2], &[(0, up)], &[3])),
         // Review: only Layers and the preview, layers left and preview right.
-        preset("Review", layout(&[3], &[4], &[], &[0, 1, 2])),
+        preset("Review", layout(&[2], &[3], &[], &[0, 1])),
         // Canvas only: every dock hidden; the Docks menu brings them back.
-        preset("Canvas only", layout(&[], &[], &[], &[0, 1, 2, 3, 4])),
+        preset("Canvas only", layout(&[], &[], &[], &[0, 1, 2, 3])),
     ]
 }
 
@@ -115,13 +124,14 @@ fn host(ctx: &egui::Context) -> Host<'static> {
         column: COLUMN_W,
         row: crate::theme::size::DOCK_BOTTOM,
         laptop_upper: &LAPTOP_UPPER,
+        laptop_upper_share: LAPTOP_UPPER_SHARE,
         // The tool rail at the window edge, one or two columns wide.
         fixed: crate::theme::rail_width(ctx, "paint_tools"),
     }
 }
 
 pub(super) fn tree(ctx: &egui::Context) -> Tree {
-    host::read(ctx, MODULE, default_tree)
+    host(ctx).load(ctx, default_tree)
 }
 
 fn edit(ctx: &egui::Context, f: impl FnOnce(&mut Tree)) {
@@ -191,21 +201,10 @@ struct Bodies<'p, 'c, 'g> {
 impl Content for Bodies<'_, '_, '_> {
     fn body(&mut self, ui: &mut egui::Ui, panel: &str) {
         let paint = &mut *self.paint;
-        if panel == "props" {
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| paint.tool_panel(ui, self.doc.as_mut()));
-            return;
-        }
         let Some(d) = self.doc.as_mut() else { return };
         match panel {
-            "colour" => {
-                paint.colour_panel(ui);
-                ui.add_space(crate::theme::size::GAP_M);
-                paint.palette_row(ui, Some(d), false);
-            }
-            "swatches" => paint.palette_row(ui, Some(d), true),
-            "sliders" => paint.sliders_page(ui),
+            "colour" => paint.colour_dock(ui, d),
             "brushes" => paint.brush_panel(ui),
-            "library" => paint.library_page(ui),
             "layers" => paint.layer_panel(ui, d),
             "history" => paint.history_panel(ui, d),
             "fill" => paint.fill_page(ui, d),
@@ -224,6 +223,7 @@ impl Paint {
     }
 
     pub(super) fn apply_layout(&mut self, ctx: &egui::Context, layout: &Layout) {
+        // A workspace saved before a panel went still names it: the next `Host::load` forgets it.
         host::write(ctx, MODULE, layout);
     }
 

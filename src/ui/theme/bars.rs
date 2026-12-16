@@ -204,7 +204,25 @@ pub fn rail_w(columns: usize) -> f32 {
 /// How wide the rail `id` wants its column to be: one button, or two when one column did not fit its height
 /// (the drawing-app habit: a short window shows the tools in two columns instead of hiding some).
 pub fn rail_width(ctx: &egui::Context, id: &str) -> f32 {
-    rail_w(ctx.data(|d| d.get_temp::<RailFit>(rail_id(id))).map_or(1, |f| f.columns.max(1)))
+    let auto = ctx.data(|d| d.get_temp::<RailFit>(rail_id(id))).map_or(1, |f| f.columns.max(1));
+    rail_w(rail_chosen(ctx, id).unwrap_or(auto))
+}
+
+/// The most columns a rail can be dragged out to.
+pub const RAIL_MAX_COLUMNS: usize = 3;
+
+fn rail_chosen_id(id: &str) -> egui::Id {
+    egui::Id::unique(("kiln_rail_chosen", id))
+}
+
+/// The columns the user dragged the rail `id` to (kept between runs), or None to follow the window's height.
+pub fn rail_chosen(ctx: &egui::Context, id: &str) -> Option<usize> {
+    ctx.data_mut(|d| d.get_persisted::<usize>(rail_chosen_id(id))).map(|c| c.clamp(1, RAIL_MAX_COLUMNS))
+}
+
+/// The columns a rail dragged to `width` holds: the nearest whole number of buttons, 1 to `RAIL_MAX_COLUMNS`.
+pub fn rail_columns_for(width: f32) -> usize {
+    ((width - size::GAP_S) / (size::TOOL_BUTTON + size::GAP_S)).round().clamp(1.0, RAIL_MAX_COLUMNS as f32) as usize
 }
 
 /// A rail: square buttons, centred with equal margins in a column `rail_width` wide. `body` adds them, told how many
@@ -215,7 +233,9 @@ pub fn rail(ui: &mut egui::Ui, id: &str, foot_h: f32, body: impl FnOnce(&mut egu
     let top = Rect::from_min_max(full.min, pos2(full.right(), (full.bottom() - foot_h).max(full.top())));
     let key = rail_id(id);
     let mut fit: RailFit = ui.data(|d| d.get_temp(key)).unwrap_or(RailFit { columns: 1, one_column: 0.0 });
-    let columns = fit.columns.max(1);
+    let chosen = rail_chosen(ui.ctx(), id);
+    // Columns the user dragged the rail to win over the automatic ones; one column then scrolls when it is too tall.
+    let columns = chosen.unwrap_or(fit.columns.max(1));
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(top).layout(egui::Layout::top_down(egui::Align::Center)));
     child.set_clip_rect(top.intersect(ui.clip_rect()));
     child.spacing_mut().scroll.floating = true;
@@ -257,6 +277,25 @@ pub fn rail(ui: &mut egui::Ui, id: &str, foot_h: f32, body: impl FnOnce(&mut egu
         ui.ctx().request_discard("the rail changed its columns");
     }
     ui.data_mut(|d| d.insert_temp(key, fit));
+    // The right edge resizes the rail in whole columns of buttons (one is a single vertical line); a double-click
+    // gives the choice back to the window's height.
+    let grip = Rect::from_min_max(pos2(full.right() - size::GAP_S, full.top()), full.max);
+    let resp = ui.interact(grip, egui::Id::unique(("kiln_rail_grip", id)), egui::Sense::click_and_drag());
+    if resp.hovered() || resp.dragged() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+    }
+    if resp.double_clicked() {
+        ui.ctx().data_mut(|d| d.remove::<usize>(rail_chosen_id(id)));
+        ui.ctx().request_discard("the rail follows the window again");
+    } else if resp.dragged()
+        && let Some(p) = ui.ctx().pointer_latest_pos()
+    {
+        let want = rail_columns_for(p.x - full.left());
+        if Some(want) != chosen && !(chosen.is_none() && want == columns) {
+            ui.ctx().data_mut(|d| d.insert_persisted(rail_chosen_id(id), want));
+            ui.ctx().request_discard("the rail was resized");
+        }
+    }
     #[cfg(test)]
     probe("rail", id, top, vec![("buttons", buttons)]);
     let bottom = Rect::from_min_max(pos2(full.left(), top.bottom()), full.max);

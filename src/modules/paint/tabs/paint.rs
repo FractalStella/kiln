@@ -23,8 +23,6 @@ mod assist_ui;
 mod board;
 mod brush_library;
 mod brush_panel;
-mod brush_popup;
-mod brush_props;
 mod buf;
 mod canvas;
 mod canvas_tabs;
@@ -35,6 +33,7 @@ mod copy_out;
 mod cursor;
 mod dialogs;
 mod docks;
+mod drops;
 mod edit_menu;
 mod file_formats;
 mod fill;
@@ -67,7 +66,6 @@ mod timelapse;
 mod tip_cursor;
 mod tip_picker;
 mod tool_bar;
-mod tool_panel;
 mod tools;
 mod transform;
 mod warp;
@@ -515,15 +513,17 @@ pub struct Paint {
     brushes_mine: brush_panel::Mine,
     /// Favourites and the dragged order of the brushes, Kiln-wide (QA-0191).
     brush_shelf: crate::gfx::brush::library::Shelf,
-    /// The brush library window, while open.
+    /// The Brushes dock's search, category and tiles-or-list view.
     brush_lib: Option<brush_library::View>,
-    /// The Brushes dock's category chip (mockup Main: Sketch, Ink, Paint...); None shows every group.
-    brush_chip: Option<String>,
     brush_previews: HashMap<String, egui::TextureHandle>,
     brush_name: String,
     brush_error: Option<String>,
-    /// The compact brush settings window (QA-0058): open on this category, or closed.
+    /// The section the brush settings drop-down shows (`drops.rs`); None is the first.
     brush_pop: Option<&'static str>,
+    /// The tool bar drop-down that is open and the button it hangs under, and whether that button was drawn this
+    /// frame (the drop-down closes once it is not).
+    drop: Option<(drops::Drop, egui::Rect)>,
+    drop_seen: bool,
     /// Each brush's own changed settings (QA-0088), see `Saved::brush_tweaks`.
     brush_tweaks: std::collections::BTreeMap<String, crate::gfx::brush::model::Brush>,
     /// The paint a wet brush that is not cleaned still holds from its last stroke, with its brush's id (QA-0165).
@@ -849,11 +849,12 @@ impl Paint {
             brushes_mine: brush_panel::load_mine(),
             brush_shelf: crate::gfx::brush::library::Shelf::load(),
             brush_lib: None,
-            brush_chip: None,
             brush_previews: HashMap::new(),
             brush_name: String::new(),
             brush_error: None,
             brush_pop: None,
+            drop: None,
+            drop_seen: false,
             brush_tweaks: Default::default(),
             wet_carry: None,
             damp: Default::default(),
@@ -2017,6 +2018,18 @@ impl Tab for Paint {
     fn run(&mut self, action: &crate::ui::actions::Action, _cx: &mut TabCtx) {
         self.queued.push(action.id);
     }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.shell_menus(ui);
+    }
+    fn has_file_items(&self) -> bool {
+        true
+    }
+    fn file_items(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        self.shell_file_items(ui, cx);
+    }
+    fn bar_end(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        self.shell_bar_end(ui, cx);
+    }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if crate::theme::rename_key(ui.ctx()) {
             crate::theme::focus_field(ui.ctx(), "paint_layer_name");
@@ -2047,7 +2060,8 @@ impl Tab for Paint {
         }
         let hidden = crate::ui::dock::adaptive::tab_hides(&ctx);
         // Docked panels touch each other and the window edges, each outlined (docs/design.md, QA-0007).
-        egui::Panel::top("paint_top").frame(crate::theme::bar_frame()).show(ui, |ui| self.top_bar(ui, cx, &mut doc));
+        // Paint's menus and Export are in the shell's top bar (Tab::menus, Tab::bar_end); no menu bar row of its own.
+        self.take_wanted_history(&mut doc);
         if doc.is_some() {
             egui::Panel::top("paint_tool_bar").frame(crate::theme::bar_frame()).show(ui, |ui| self.tool_bar(ui, &mut doc));
         }
@@ -2070,6 +2084,7 @@ impl Tab for Paint {
         let empty = egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| {
+                self.canvas_tabs_row(ui, cx);
                 let empty = self.canvas_ui(ui, &mut doc);
                 self.board_ui(ui, cx);
                 empty

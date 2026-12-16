@@ -195,6 +195,18 @@ impl Tree {
         if self.edge(side).is_some() { self.sizes[side.index()] } else { 0.0 }
     }
 
+    /// Drops every panel `known` does not name, wherever it is (docked, floating or hidden): a saved layout or
+    /// workspace may still name a panel a later version merged away. True when any was dropped.
+    pub fn forget_unknown(&mut self, known: &[&str]) -> bool {
+        let mut names = self.panels();
+        names.extend(self.hidden.iter().cloned());
+        let mut hit = false;
+        for n in names.iter().filter(|n| !known.contains(&n.as_str())) {
+            hit |= self.take(n);
+        }
+        hit
+    }
+
     /// Every panel that is docked or floating, edges first (left, right, top, bottom), then floats.
     pub fn panels(&self) -> Vec<String> {
         let mut out = Vec::new();
@@ -308,8 +320,9 @@ impl Tree {
     }
 
     /// The tree as one right column of two tab groups (the Laptop layout): every docked panel named in `upper` in the
-    /// upper group, the rest in the lower. Floats stay. Moves made in this view still go to the real tree by name.
-    pub fn laptop_view(&self, upper: &[&str]) -> Tree {
+    /// upper group, the rest in the lower; the upper takes `upper_share` of the height. Floats stay. Moves made in this
+    /// view still go to the real tree by name.
+    pub fn laptop_view(&self, upper: &[&str], upper_share: f32) -> Tree {
         let mut docked = Vec::new();
         self.edges.iter().flatten().for_each(|n| n.panels(&mut docked));
         let (up, down): (Vec<String>, Vec<String>) = docked.into_iter().partition(|p| upper.contains(&p.as_str()));
@@ -320,7 +333,11 @@ impl Tree {
         match kids.len() {
             0 => {}
             1 => out.set_edge(Side::Right, kids.into_iter().next().unwrap_or(Node::tabs(&[])), width),
-            _ => out.set_edge(Side::Right, Node::split(Axis::Column, kids), width),
+            _ => {
+                let share = upper_share.min(1.0).max(0.0);
+                let kids = kids.into_iter().zip([share, 1.0 - share]).map(|(k, s)| (s, k)).collect();
+                out.set_edge(Side::Right, Node::Split { axis: Axis::Column, kids }, width);
+            }
         }
         out
     }
@@ -370,6 +387,13 @@ fn place(n: &Node, r: Rect, out: &mut Vec<(String, Rect)>) {
             }
         }
     }
+}
+
+/// The moves that dock a whole float's `panels` together at `to`: the first lands there, the rest join it as tabs of
+/// the same group (a float dragged by its header).
+pub fn together(panels: &[String], to: Drop) -> Vec<(String, Drop)> {
+    let Some(first) = panels.first() else { return Vec::new() };
+    std::iter::once((first.clone(), to)).chain(panels[1..].iter().map(|p| (p.clone(), Drop::Into(first.clone())))).collect()
 }
 
 /// How far in from a window edge a drop makes a new edge dock.
