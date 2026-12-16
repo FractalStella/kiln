@@ -53,6 +53,8 @@ impl Paint {
         }
     }
 
+    // Module exception to "one entry point per feature" (owner, 2026-12-16): like Krita, the tool bar keeps the
+    // quick options and the Tool properties dock keeps the full set, so some options are in both.
     pub(super) fn tool_bar(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
         let shown = self.shown_tool();
         let boxed = self.xform.is_some();
