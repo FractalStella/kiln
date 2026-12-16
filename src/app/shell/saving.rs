@@ -271,6 +271,15 @@ impl Shell {
             Act::New => {
                 self.poll_autosave(true);
                 self.reset_scope();
+                // Open replaces the shared textures in the same case; without this a new Paint file showed the canvases
+                // it was meant to put away.
+                if self.alone() {
+                    self.shared.reset_textures();
+                }
+                for i in self.scope() {
+                    let mut cx = cx!(self, 0.0);
+                    self.tabs[i].started_new(&mut cx);
+                }
                 self.project_path = None;
                 if let Some(m) = self.module {
                     self.forget_last_file(m.id);

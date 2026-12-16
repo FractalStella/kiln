@@ -1812,7 +1812,9 @@ fn reopening_and_recovering_stay_inside_the_project() {
     r.app.perform(Act::CloseTab("paint"), &ctx);
     r.app.request(Act::Project(Some(two.clone())), &ctx);
     r.app.switch_to(Some(paint));
+    assert_eq!(names(&r), vec!["from_two".to_string()]);
     r.app.perform(Act::New, &ctx);
+    assert!(names(&r).is_empty(), "New (or Don't save on its ask) puts the old file's canvases away");
     r.app.perform(Act::CloseTab("paint"), &ctx);
     r.app.switch_to(Some(paint));
     assert_eq!(r.app.project_path, None, "New is not undone by closing the module");

@@ -586,7 +586,7 @@ impl Shell {
         if crate::sfx::bank().rev == 0 && all.contains_key("sounds.json") {
             crate::sfx::bank().load_entries(&all);
         }
-        let alone = self.popped.is_empty() && self.open.iter().all(|o| self.module.is_some_and(|m| m.id == o.id));
+        let alone = self.alone();
         let replace = reset && alone && renumber::textures_clash(&self.shared, &all);
         if !replace {
             renumber::renumber(&self.shared, &mut all);

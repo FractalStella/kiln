@@ -165,6 +165,9 @@ Edit menu: Invert selection, Select layer pixels, Colour range (fuzz 40, joins b
 - Colour management (`util/colour_space.rs`: sRGB, Display P3, Adobe RGB, Rec. 2020 as matrix ICC profiles; the sRGB curve is `util::color::srgb_to_linear`, shared with `gfx::pigment`): imports convert to sRGB, exports convert out.
 - Timelapse (`timelapse.rs`): per-canvas record from the top bar, Replay in the Timelapse tab of the Game preview dock (`timelapse_page`), Full/Short export to MP4/GIF/APNG through `texgen::animenc`; frames up to 512 px, thinned past 600; saved as `timelapse/<canvas>.json` + PNGs.
 
+## New file (Ctrl+N), 2026-12-16
+- File > New and Ctrl+N (also Don't save on their ask) put the open canvases away and open the New canvas window (`Tab::started_new`). The shell drops the shared textures only when Paint is the only open module, the same rule Open uses (`Shell::alone`); with other modules open, or Paint popped out into its own window, the canvases stay, since they share them. Shared files (sounds, meshes) are kept: they belong to the Library. When the canvases stay, a notice says why.
+
 ## Open gaps (compiled only, nothing run in the real app; see docs/status/untested.md)
 - Brushes: brush sets per tool, tile right-click menu and an open-library key not built. Adjustment layers not built. Brushes module previews draw no bleed; Pencil, Dither, Spray and the brush preview ignore paper; Fonts, Brushes and sculpt use raw pressure.
 - Layers: masks not linked to Move/transform; PSD export writes masks as mask records but opening a PSD still bakes them into the alpha; PSD export writes effects as an "(effects)" picture layer, ORA export drops them; folders have no effects; text layers cannot be moved or transformed and the caret ignores view rotation; older Kiln drops the layers of files with masks.
