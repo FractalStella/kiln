@@ -338,3 +338,14 @@ fn snap_to_palette_moves_colours_or_says_why_not() {
     paint.snap_to_palette(&mut doc);
     assert!(paint.status.contains("empty"), "{}", paint.status);
 }
+#[test]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
+fn new_file_opens_the_new_canvas_window() {
+    let (gpu, rs) = crate::test_support::gpu::headless();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    assert!(paint.dialog.is_none());
+    paint.started_new(&mut cx);
+    assert!(matches!(paint.dialog, Some(Dialog::New(_))), "Ctrl+N in Paint ends in the New canvas window");
+}

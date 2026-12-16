@@ -676,6 +676,9 @@ pub trait Tab {
     fn reset(&mut self, _cx: &mut TabCtx) -> bool {
         false
     }
+    /// Runs after New (Ctrl+N, File > New) emptied the tab, not after the resets before an Open: a tab whose empty
+    /// state has nothing to work on starts the new document here (Paint opens its New canvas window).
+    fn started_new(&mut self, _cx: &mut TabCtx) {}
     /// A number that changes on every change to the document, used to tell unsaved
     /// work, to skip unchanged undo snapshots and asset lists. It must change on
     /// every change, or unsaved work can be lost when closing: with recorded undo
