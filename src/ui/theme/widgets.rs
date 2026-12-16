@@ -974,57 +974,33 @@ pub fn bar_row(
     left: impl FnOnce(&mut egui::Ui),
     right: impl FnOnce(&mut egui::Ui),
 ) {
-    let key = ui.scope_id().with(("kiln_bar_row_widths", id));
-    let avail: f32 = ui.available_width();
-    let (nat_l, nat_r): (f32, f32) = ui.data(|d| d.get_temp(key)).unwrap_or((0.0, 0.0));
-    if nat_l + nat_r + 14.0 > avail && nat_l > 0.0 {
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
-            left(ui);
-        });
-        ui.add_space(2.0);
-        ui.horizontal(|ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                right(ui);
-            });
-        });
-        if avail > nat_l + nat_r + 14.0 {
-            ui.data_mut(|d| d.remove_temp::<(f32, f32)>(key));
-            ui.ctx().request_repaint();
-        }
-    } else {
-        let mut widths: (f32, f32) = (0.0, 0.0);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            let x0 = ui.cursor().left();
-            left(ui);
-            widths.0 = ui.cursor().left() - x0;
-            let r = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                right(ui);
-            });
-            widths.1 = r.response.rect.width().min(avail);
-        });
-        if widths.0 + widths.1 + 14.0 > avail && widths.0 > 0.0 {
-            ui.data_mut(|d| d.insert_temp(key, widths));
-            ui.ctx().request_discard("a bar did not fit: wrapping it");
-        }
-    }
+    // The two-slot form of the shared bar (`theme::bar`): one placing and wrapping rule for every bar.
+    let height = ui.spacing().interact_size.y;
+    crate::theme::bar(
+        ui,
+        // Scoped to where it is drawn, so two bars with the same id on screen keep their own widths.
+        &format!("bar_row_{:?}", ui.scope_id().with(&id)),
+        height,
+        crate::theme::Slots { left: Some(Box::new(left)), centre: None, right: Some(Box::new(right)) },
+    );
 }
 
 // `right` is laid out right to left: add the main action first so it ends up right-most.
 pub fn top_bar(ui: &mut egui::Ui, id: &str, left: impl FnOnce(&mut egui::Ui), right: impl FnOnce(&mut egui::Ui)) {
-    egui::Panel::top(egui::Id::unique(id).with("kiln_top_bar")).frame(bar_card()).show(ui, |ui| {
-        heat_lines(ui, ui.max_rect().expand2(vec2(10.0, 6.0)), 0.4);
-        bar_row(ui, id, left, right);
-        let under = ui.min_rect().expand2(vec2(10.0, 5.0));
-        ui.painter().with_clip_rect(under.expand(2.0)).rect_filled(
-            Rect::from_min_max(pos2(under.left(), under.bottom() - 2.0), under.max),
-            0.0,
-            accent().gamma_multiply(0.75),
-        );
-    });
+    // No side margin of its own: the bar keeps size::INSET at each end.
+    egui::Panel::top(egui::Id::unique(id).with("kiln_top_bar")).frame(bar_card().inner_margin(egui::Margin::symmetric(0, 6))).show(
+        ui,
+        |ui| {
+            heat_lines(ui, ui.max_rect().expand2(vec2(0.0, 6.0)), 0.4);
+            bar_row(ui, id, left, right);
+            let under = ui.min_rect().expand2(vec2(0.0, 5.0));
+            ui.painter().with_clip_rect(under.expand(2.0)).rect_filled(
+                Rect::from_min_max(pos2(under.left(), under.bottom() - 2.0), under.max),
+                0.0,
+                accent().gamma_multiply(0.75),
+            );
+        },
+    );
 }
 
 /// The red corner of a module or game package that is not reworked yet (`Module::reworked`, a package's

@@ -1291,7 +1291,8 @@ impl Tab for Particles {
                 })
             },
         );
-        egui::Panel::bottom("fx_transport").frame(theme::bar_card()).show(ui, |ui| {
+        // No side margin of its own: the bar keeps size::INSET at each end.
+        egui::Panel::bottom("fx_transport").frame(theme::bar_card().inner_margin(egui::Margin::symmetric(0, 6))).show(ui, |ui| {
             theme::bar_row(
                 ui,
                 "fx_transport",

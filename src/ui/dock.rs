@@ -364,11 +364,12 @@ pub fn tool_bar_drawn(
         switches(ui);
     };
     let right = |ui: &mut egui::Ui| {
-        if theme::btn_icon(ui, "close", theme::TEXT_SECONDARY, "Cancel  Esc").clicked() {
-            out.set(Some(Pending::Cancel));
-        }
+        // From the end: Apply right-most, Cancel before it.
         if theme::btn_icon(ui, "check", theme::ACCENT, "Apply  Enter").clicked() {
             out.set(Some(Pending::Apply));
+        }
+        if theme::btn_icon(ui, "close", theme::TEXT_SECONDARY, "Cancel  Esc").clicked() {
+            out.set(Some(Pending::Cancel));
         }
     };
     let slots = theme::Slots { left: Some(Box::new(left)), centre: None, right: pending.then(|| Box::new(right) as theme::bars::Slot) };

@@ -174,7 +174,7 @@ pub fn float_area<R>(ctx: &egui::Context, id: &str, pos: Pos2, size: egui::Vec2,
         .fixed_pos(clamp_float(pos, ctx.content_rect()))
         .show(ctx, |ui| {
             theme::flush_dock()
-                .shadow(egui::Shadow { offset: [0, 4], blur: 16, spread: 0, color: egui::Color32::from_black_alpha(90) })
+                .shadow(theme::card_shadow())
                 .show(ui, |ui| {
                     ui.set_min_size(size);
                     ui.set_max_size(size);

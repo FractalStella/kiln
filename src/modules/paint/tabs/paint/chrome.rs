@@ -294,12 +294,8 @@ impl Paint {
             }
         };
         let right = |ui: &mut egui::Ui| {
+            // Laid out from the end: Export right-most, then the workspace switcher, then the gear.
             let (p, cx, doc) = &mut *me.borrow_mut();
-            p.settings_menu(ui);
-            let now = p.layout_now(ui.ctx());
-            if let Some(l) = crate::ui::dock::workspace::switcher(ui, docks::MODULE, &docks::presets(), &now) {
-                p.apply_layout(ui.ctx(), &l);
-            }
             let has = doc.is_some();
             if crate::theme::enabled_group(ui, has, "There is no canvas to export yet", |ui| {
                 crate::theme::primary_button(ui, "export", "Export", "Save this canvas as a picture or layered file")
@@ -309,6 +305,11 @@ impl Paint {
             {
                 p.export_dialog(cx, doc.as_ref());
             }
+            let now = p.layout_now(ui.ctx());
+            if let Some(l) = crate::ui::dock::workspace::switcher(ui, docks::MODULE, &docks::presets(), &now) {
+                p.apply_layout(ui.ctx(), &l);
+            }
+            p.settings_menu(ui);
         };
         let slots = crate::theme::Slots { left: Some(Box::new(left)), centre: Some(Box::new(centre)), right: Some(Box::new(right)) };
         crate::theme::bar(ui, "paint_module_bar", crate::theme::size::BAR, slots);

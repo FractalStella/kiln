@@ -77,6 +77,16 @@ pub fn place(inner: Rect, w: (f32, f32, f32)) -> Option<(f32, Option<f32>, f32)>
     Some((inner.left(), centre, right))
 }
 
+/// The right slot, laid out from the bar's end leftwards: add its main action first so it ends up right-most (the
+/// order every Kiln bar used before this widget).
+fn line_from_end(ui: &mut egui::Ui, rect: Rect, slot: Slot) -> (f32, Rect) {
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::right_to_left(egui::Align::Center)));
+    child.spacing_mut().item_spacing.x = size::GAP_S;
+    slot(&mut child);
+    let r = child.min_rect();
+    ((rect.right() - r.left()).max(0.0), r)
+}
+
 fn line(ui: &mut egui::Ui, rect: Rect, slot: Slot) -> (f32, Rect) {
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::left_to_right(egui::Align::Center)));
     child.spacing_mut().item_spacing.x = size::GAP_S;
@@ -95,8 +105,7 @@ pub fn bar(ui: &mut egui::Ui, id: &str, height: f32, slots: Slots) {
     let mut now = Widths::default();
     let centre_w = if slots.centre.is_some() { last.centre } else { -1.0 };
     let fits = place(inner, (last.left, centre_w, last.right));
-    // Only the test probe reads what was drawn, so outside tests it is written and never read.
-    #[cfg_attr(not(test), allow(unused_mut, unused_variables))]
+    // What each slot drew: the right slot starts after it, and the test probe checks it.
     let mut drawn: Vec<(&'static str, Rect)> = Vec::new();
     let used = match fits {
         Some((lx, cx, rx)) => {
@@ -111,22 +120,24 @@ pub fn bar(ui: &mut egui::Ui, id: &str, height: f32, slots: Slots) {
                 drawn.push(("centre", r));
             }
             if let Some(s) = slots.right {
-                let (w, r) = line(ui, Rect::from_min_max(pos2(rx.max(inner.left()), inner.top()), pos2(inner.right(), inner.bottom())), s);
+                // The right slot gets all the room after what is drawn before it, so a field that fills the room it is
+                // given (Jams' link field) is not squeezed to last frame's width.
+                let before = drawn.iter().map(|(_, r)| r.right()).fold(inner.left(), f32::max);
+                let from = if drawn.is_empty() { inner.left() } else { (before + size::GAP_L).min(rx) };
+                let (w, r) = line_from_end(ui, Rect::from_min_max(pos2(from.max(inner.left()), inner.top()), inner.max), s);
                 now.right = w;
                 drawn.push(("right", r));
             }
-            height
+            // A slot taller than the bar (a fixed-height button) makes the bar taller instead of spilling out.
+            drawn.iter().map(|(_, r)| r.height()).fold(height, f32::max)
         }
         None => {
             // Wrapped: each slot on its own line (left and centre share one when they fit), right aligned last.
             let mut y = inner.top();
-            let mut row = |ui: &mut egui::Ui, s: Slot, at_right: f32| -> f32 {
+            let mut row = |ui: &mut egui::Ui, s: Slot| -> f32 {
                 let r = Rect::from_min_max(pos2(inner.left(), y), pos2(inner.right(), y + height));
                 let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::left_to_right(egui::Align::Center)));
                 child.spacing_mut().item_spacing = vec2(size::GAP_S, size::GAP_S);
-                if at_right > 0.0 {
-                    child.add_space((inner.width() - at_right).max(0.0));
-                }
                 let x0 = child.cursor().left();
                 let inner_ui = child.horizontal_wrapped(|ui| {
                     ui.set_min_height(height);
@@ -137,13 +148,20 @@ pub fn bar(ui: &mut egui::Ui, id: &str, height: f32, slots: Slots) {
                 w.max(0.0)
             };
             if let Some(s) = slots.left {
-                now.left = row(ui, s, 0.0);
+                now.left = row(ui, s);
             }
             if let Some(s) = slots.centre {
-                now.centre = row(ui, s, 0.0);
+                now.centre = row(ui, s);
             }
             if let Some(s) = slots.right {
-                now.right = row(ui, s, last.right.min(inner.width()));
+                let r = Rect::from_min_max(pos2(inner.left(), y), pos2(inner.right(), y + height));
+                let layout = egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true);
+                let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r).layout(layout));
+                child.spacing_mut().item_spacing = vec2(size::GAP_S, size::GAP_S);
+                s(&mut child);
+                let got = child.min_rect();
+                now.right = (inner.right() - got.left()).max(0.0);
+                y += got.height().max(height);
             }
             y - inner.top()
         }
