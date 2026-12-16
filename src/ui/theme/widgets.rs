@@ -976,11 +976,38 @@ pub fn section(ui: &mut egui::Ui, title: &str) {
     let p = ui.painter();
     let shown = elide(p, title, &font, w, false);
     p.text(rect.left_center(), egui::Align2::LEFT_CENTER, shown, font, TEXT_SECONDARY);
-    // The clip rect is the panel (or scroll area) the body sits in, so the line reaches past the body's inset.
+    section_line(ui, rect);
+    ui.add_space(SECTION_BELOW);
+}
+
+/// A section header that also holds controls (a fold arrow, buttons at its right): the same row, room and line as
+/// `section`. `add` lays the row out from the left; `section_title` writes the title in the header's font. Returns
+/// the row's response, which `sense` decides (a click folds a section).
+pub fn section_row(ui: &mut egui::Ui, sense: egui::Sense, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
+    ui.add_space(SECTION_ABOVE);
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), SECTION_H), sense);
+    if resp.hovered() && sense.senses_click() {
+        ui.painter().rect_filled(rect, size::GAP_S, HOVER);
+    }
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::left_to_right(egui::Align::Center)));
+    add(&mut child);
+    section_line(ui, rect);
+    ui.add_space(SECTION_BELOW);
+    resp
+}
+
+/// A section header's title inside `section_row`. Not selectable, so a click on the words reaches the row.
+pub fn section_title(ui: &mut egui::Ui, title: &str) {
+    let font = FontId::new(body(ui), semibold());
+    ui.add(egui::Label::new(egui::RichText::new(title).font(font).color(TEXT_SECONDARY)).selectable(false).truncate());
+}
+
+/// The line under a section header. The clip rect is the panel (or scroll area) the body sits in, so the line
+/// reaches past the body's inset to the panel's edges.
+fn section_line(ui: &egui::Ui, rect: egui::Rect) {
     let clip = ui.clip_rect();
     let y = rect.bottom() - 0.5;
-    p.line_segment([pos2(clip.left(), y), pos2(clip.right(), y)], Stroke::new(BORDER_WIDTH, SEPARATOR));
-    ui.add_space(SECTION_BELOW);
+    ui.painter().line_segment([pos2(clip.left(), y), pos2(clip.right(), y)], Stroke::new(BORDER_WIDTH, SEPARATOR));
 }
 
 /// The section header's row height and the room around it.

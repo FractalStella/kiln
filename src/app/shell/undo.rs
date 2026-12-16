@@ -235,7 +235,7 @@ impl Shell {
                         // keeps them on this menu button.
                         let cur = s.cur;
                         if s.tabs[cur].loaded() {
-                            ui.add_space(8.0);
+                            ui.add_space(theme::size::GAP_M);
                             theme::icon_menu(ui, "menu", "This module's menus", |ui| {
                                 let mut cx = cx!(s, 0.0);
                                 if s.tabs[cur].has_file_items() {

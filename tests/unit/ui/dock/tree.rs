@@ -164,3 +164,17 @@ fn panels_a_module_no_longer_has_are_dropped_from_a_saved_tree() {
     assert!(t.floats.is_empty() && t.hidden.is_empty());
     assert!(!t.forget_unknown(&known));
 }
+
+#[test]
+fn a_whole_float_docks_as_tabs_of_one_group() {
+    let mut t = mockup();
+    t.floats.push(Float { node: Node::split(Axis::Column, vec![Node::tabs(&["navigator"]), Node::tabs(&["timelapse"])]), rect: [0.0; 4] });
+    let whole = t.floats[0].node.names();
+    for (p, to) in together(&whole, Drop::Beside("colour".into(), Side::Top)) {
+        t.move_panel(&p, to, 300.0);
+    }
+    assert!(t.floats.is_empty());
+    let Some(Node::Tabs { tabs, .. }) = t.group_mut("navigator") else { panic!() };
+    assert_eq!(tabs, &["navigator", "timelapse"]);
+    assert!(together(&[], Drop::Edge(Side::Left)).is_empty());
+}

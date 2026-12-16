@@ -533,11 +533,11 @@ fn dismissed(ctx: &egui::Context, inside: Rect, keep: Rect) -> bool {
 }
 
 /// A drop-down panel under `anchor` (a tool bar button), like Procreate's brush settings: framed like a floating
-/// dock, see-through like the rest of the chrome, above the work area. Esc or a press outside it and the button
-/// closes it; the answer says whether it is still open. `width` is the body's width.
+/// dock, opaque like every floating window (docs/design.md), above the work area. Esc or a press outside it and the
+/// button closes it; the answer says whether it is still open. `width` is the body's width.
 pub fn drop_panel(ctx: &egui::Context, id: &str, anchor: Rect, width: f32, body: impl FnOnce(&mut egui::Ui)) -> bool {
     let frame = egui::Frame::new()
-        .fill(theme::chrome(theme::DOCK))
+        .fill(theme::DOCK)
         .stroke(Stroke::new(theme::BORDER_WIDTH, theme::SEPARATOR))
         .shadow(theme::card_shadow())
         .corner_radius(size::GAP_S);

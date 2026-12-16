@@ -148,7 +148,7 @@ impl Paint {
         ui.set_min_width(230.0);
         ui.set_max_width(230.0);
         crate::theme::section(ui, "Colour");
-        self.colour_panel(ui, f32::INFINITY);
+        self.colour_panel(ui);
         self.colour_details(ui);
         ui.label(egui::RichText::new("The palette is in the Colour dock").small().color(crate::theme::TEXT_MUTED));
     }

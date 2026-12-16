@@ -13,10 +13,11 @@ const fn tab(glyph: &'static str, name: &'static str, colour: egui::Color32) -> 
     PanelTab { glyph, name, colour }
 }
 
-/// Every panel, in the colours of the Docks menu's groups. Fill layer, Layer effects, Timelapse and Pen pressure were
-/// floating windows; they are panels like the rest. Swatches and Sliders are sections of Colour now, Tool properties
+/// Every panel, in the colours of the Docks menu's groups. Fill layer, Layer effects and Timelapse were floating
+/// windows; they are panels like the rest. Swatches and Sliders are sections of Colour now, Tool properties
 /// and the Library tab are gone (owner 2026-12-16): the brush settings drop down from the tool bar's brush button and
-/// the library is the Brushes dock. A saved layout that still names them drops them (`Host::load`, `GONE`).
+/// the library is the Brushes dock. A saved layout or workspace that still names them loses them when it is read
+/// (`Host::load`, through `Tree::forget_unknown`).
 pub(super) const PANELS: [(&str, PanelTab<'static>); 9] = [
     ("colour", tab("paint", "Colour", GROUP_2)),
     ("brushes", tab("brush", "Brushes", GROUP_1)),
@@ -36,11 +37,15 @@ pub(super) const FAMILIES: [&[&str]; 4] =
 /// Laptop's right column: Colour and Brushes above, Layers and the Game preview below (mockup Laptop.png).
 const LAPTOP_UPPER: [&str; 2] = ["colour", "brushes"];
 
-/// Panels Paint no longer has. A saved layout or workspace that names them loses them when it is read.
-const GONE: [&str; 4] = ["props", "library", "swatches", "sliders"];
-
-/// The family that gets the most height in a column: Layers.
+/// Families by their index in FAMILIES, for the height shares.
+const COLOUR: usize = 0;
 const LAYERS: usize = 2;
+/// A column's height shares (the rest get 1): Colour gets the most so the wheel across the dock width, the colour row
+/// and the two palette rows show without scrolling from 1600 x 900 up; Layers next.
+const COLOUR_SHARE: f32 = 2.2;
+const LAYERS_SHARE: f32 = 1.4;
+/// Laptop's upper group (Colour and Brushes as tabs) takes this much of the column, for the same reason.
+const LAPTOP_UPPER_SHARE: f32 = 0.6;
 
 const COLUMN_W: crate::theme::size::DockSize = crate::theme::size::DockSize { default: DOCK_W, min: DOCK_MIN_W, max: DOCK_MAX_W };
 
@@ -64,7 +69,12 @@ fn column(nodes: Vec<Node>, shares: &[f32]) -> Node {
 /// A tree from left and right columns of families (indices into FAMILIES), floats and the families hidden.
 fn layout(left: &[usize], right: &[usize], floats: &[(usize, [f32; 2])], hidden: &[usize]) -> Tree {
     let mut t = Tree::default();
-    let shares = |ks: &[usize]| -> Vec<f32> { ks.iter().map(|k| if *k == LAYERS { 1.6 } else { 1.0 }).collect() };
+    let share = |k: usize| match k {
+        COLOUR => COLOUR_SHARE,
+        LAYERS => LAYERS_SHARE,
+        _ => 1.0,
+    };
+    let shares = |ks: &[usize]| -> Vec<f32> { ks.iter().map(|k| share(*k)).collect() };
     if !left.is_empty() {
         t.set_edge(Side::Left, column(left.iter().map(|k| family(*k)).collect(), &shares(left)), DOCK_W);
     }
@@ -114,6 +124,7 @@ fn host(ctx: &egui::Context) -> Host<'static> {
         column: COLUMN_W,
         row: crate::theme::size::DOCK_BOTTOM,
         laptop_upper: &LAPTOP_UPPER,
+        laptop_upper_share: LAPTOP_UPPER_SHARE,
         // The tool rail at the window edge, one or two columns wide.
         fixed: crate::theme::rail_width(ctx, "paint_tools"),
     }
@@ -121,11 +132,6 @@ fn host(ctx: &egui::Context) -> Host<'static> {
 
 pub(super) fn tree(ctx: &egui::Context) -> Tree {
     host(ctx).load(ctx, default_tree)
-}
-
-/// Takes the panels Paint no longer has out of `t`. True when there were any.
-pub(super) fn drop_gone(t: &mut Tree) -> bool {
-    GONE.iter().fold(false, |hit, p| t.take(p) | hit)
 }
 
 fn edit(ctx: &egui::Context, f: impl FnOnce(&mut Tree)) {
@@ -217,9 +223,8 @@ impl Paint {
     }
 
     pub(super) fn apply_layout(&mut self, ctx: &egui::Context, layout: &Layout) {
-        let mut t = layout.clone();
-        drop_gone(&mut t);
-        host::write(ctx, MODULE, &t);
+        // A workspace saved before a panel went still names it: the next `Host::load` forgets it.
+        host::write(ctx, MODULE, layout);
     }
 
     /// Shows `panel` and brings it to the front at the next frame: back in its dock if hidden, its tab in front and
@@ -236,11 +241,6 @@ impl Paint {
     /// Paint's docks around the canvas; the canvas goes in what is left.
     pub(super) fn docks_ui(&mut self, ui: &mut egui::Ui, cx: &TabCtx, doc: &mut Option<Doc>, hidden: bool) {
         let ctx = ui.ctx().clone();
-        // A layout saved before Tool properties and the Library tab went still names them.
-        let mut t = tree(&ctx);
-        if drop_gone(&mut t) {
-            host::write(&ctx, MODULE, &t);
-        }
         if let Some(p) = self.want_panel.take() {
             Self::front(&ctx, p);
         }

@@ -1,7 +1,24 @@
 use super::*;
 
-/// Every row of the Settings menu is this wide, so the whole row is the click target.
+/// Menus from the top bar: the main menu, and the wider File submenu and Settings menu (every row is this wide, so
+/// the whole row is the click target).
+const MENU_W: f32 = 170.0;
 const SETTINGS_MENU_WIDTH: f32 = 230.0;
+
+/// From this window width up Help, Settings and your name show their words; under it only their icons
+/// (docs/design.md, Top bar).
+const LABELS_FROM: f32 = theme::size::LAPTOP;
+
+/// The room the module tabs keep on the left: the Kiln tab with its margins, then each open module tab when there
+/// is room (`TAB_WANTED`), or at least the other modules' folded tab (`OTHER_TABS_LEAST`).
+const KILN_TAB_ROOM: f32 = 100.0;
+const TAB_WANTED: f32 = 78.0;
+const OTHER_TABS_LEAST: f32 = 62.0;
+
+/// The menu button's corner and its module-colour fill: stronger while open or hovered.
+const MENU_BTN_ROUND: f32 = 7.0;
+const MENU_FILL: f32 = 0.32;
+const MENU_FILL_HOT: f32 = 0.55;
 
 /// Below this width the idle version chip is left out (the version is in Settings); the right side is too wide to share the bar with the tabs.
 const NARROW_BAR: f32 = 700.0;
@@ -45,11 +62,23 @@ impl Shell {
                             self.tabs[cur].bar_end(ui, &mut cx);
                             ui.add_space(6.0);
                         }
-                        if theme::icon_btn(ui, "help", "Shortcuts and tips (F1)").clicked() {
+                        let wide = full.width() >= LABELS_FROM;
+                        let help_tip = "Shortcuts and tips (F1)";
+                        let help = if wide {
+                            theme::icon_text_button(ui, "help", "Help", false, help_tip)
+                        } else {
+                            theme::icon_btn(ui, "help", help_tip)
+                        };
+                        if help.clicked() {
                             self.help = !self.help;
                         }
                         let mut panel: Option<&'static str> = None;
-                        let settings = theme::icon_btn(ui, "gear", "Settings: preferences, looks, team and Git");
+                        let settings_tip = "Settings: preferences, looks, team and Git";
+                        let settings = if wide {
+                            theme::icon_text_button(ui, "gear", "Settings", false, settings_tip)
+                        } else {
+                            theme::icon_btn(ui, "gear", settings_tip)
+                        };
                         egui::Popup::menu(&settings).show(|ui| {
                             ui.set_min_width(SETTINGS_MENU_WIDTH);
                             for (glyph, label, tip, target) in [
@@ -71,23 +100,33 @@ impl Shell {
                             self.switch_to(Some(m));
                         }
                         {
-                            // Only the badge: the name is in its tooltip; no name yet shows it in the warning colour.
+                            // The badge, with your name beside it on a wide window (only in its tooltip under that);
+                            // no name yet shows it in the warning colour.
                             let team = crate::team::load();
-                            let (tip, ink) = match team.mine() {
+                            let (tip, ink, name) = match team.mine() {
                                 Some(me) => (
                                     format!("You are {}. Your commits, cards and work carry this name. Click to see the team", me.name),
                                     egui::Color32::from_rgb(me.colour[0], me.colour[1], me.colour[2]),
+                                    wide.then(|| me.name.clone()),
                                 ),
                                 None => (
                                     "Who are you? Pick who you are so your commits, cards and work show your name".to_string(),
                                     theme::WARNING,
+                                    None,
                                 ),
                             };
-                            let (rect, chip) = ui.allocate_exact_size(vec2(28.0, 28.0), egui::Sense::click());
+                            let words = name.map(|n| ui.painter().layout_no_wrap(n, font.clone(), theme::TEXT_SECONDARY));
+                            let words_w = words.as_ref().map_or(0.0, |g| g.size().x + theme::size::GAP_M);
+                            let (rect, chip) =
+                                ui.allocate_exact_size(vec2(theme::size::HEADER + words_w, theme::size::HEADER), egui::Sense::click());
                             if chip.hovered() {
                                 ui.painter().rect_filled(rect, 6.0, theme::CONTROL);
                             }
-                            let badge = rect.center();
+                            let badge = egui::pos2(rect.left() + theme::size::HEADER / 2.0, rect.center().y);
+                            if let Some(g) = words {
+                                let at = egui::pos2(rect.left() + theme::size::HEADER, rect.center().y - g.size().y / 2.0);
+                                ui.painter().galley(at, g, theme::TEXT_SECONDARY);
+                            }
                             ui.painter().circle_filled(badge, 10.0, ink.gamma_multiply(0.28));
                             ui.painter().circle_stroke(badge, 10.0, egui::Stroke::new(1.2, ink));
                             theme::glyph(ui.painter(), "user", badge, ink);
@@ -152,7 +191,7 @@ impl Shell {
                                             theme::TEXT_SECONDARY
                                         }))
                                         .frame(false)
-                                        .min_size(vec2(0.0, 28.0)),
+                                        .min_size(vec2(0.0, theme::size::HEADER)),
                                     )
                                     .on_hover_text(tip);
                                 if r.clicked() && !busy {
@@ -211,8 +250,8 @@ impl Shell {
                 };
                 let own_tab =
                     module.map_or(0.0, |m| p.layout_no_wrap(m.title.to_string(), font.clone(), theme::TEXT).size().x + TAB_ACTIVE_EXTRA);
-                let least = 100.0 + MENU_ROOM + own_tab + if self.open.len() > 1 { 62.0 } else { 0.0 };
-                let wanted: f32 = 100.0 + MENU_ROOM + 78.0 * self.open.len().clamp(1, 3) as f32;
+                let least = KILN_TAB_ROOM + MENU_ROOM + own_tab + if self.open.len() > 1 { OTHER_TABS_LEAST } else { 0.0 };
+                let wanted: f32 = KILN_TAB_ROOM + MENU_ROOM + TAB_WANTED * self.open.len().clamp(1, 3) as f32;
                 let reserve: f32 =
                     if (full.right() - right_w - 12.0) - (full.left() + wanted) >= width_of(&titles) { wanted } else { wanted.min(least) };
                 let room: f32 = ((full.right() - right_w - 12.0) - (full.left() + reserve)).max(60.0);
@@ -230,7 +269,7 @@ impl Shell {
                     // The right side wins when there is too little room: the picker may crowd the tabs but never runs under the right group.
                     let hi = full.right() - right_w - 12.0 - seg_w * 0.5;
                     let cx = full.center().x.clamp(lo, hi.max(lo)).min(hi);
-                    egui::Rect::from_center_size(egui::pos2(cx, full.center().y), vec2(seg_w, 28.0))
+                    egui::Rect::from_center_size(egui::pos2(cx, full.center().y), vec2(seg_w, theme::size::HEADER))
                 });
                 let tabs_end = seg.map_or(full.right() - right_w, |r| r.left() - 14.0);
                 let mut x = full.left() + 8.0;
@@ -250,7 +289,8 @@ impl Shell {
                 if r.on_hover_text("Home: your modules and recent files (Alt+Left)").clicked() && !busy {
                     go = Some(None);
                 }
-                let menu_r = egui::Rect::from_center_size(egui::pos2(x + MENU_BTN_W * 0.5, full.center().y), vec2(MENU_BTN_W, 28.0));
+                let menu_r =
+                    egui::Rect::from_center_size(egui::pos2(x + MENU_BTN_W * 0.5, full.center().y), vec2(MENU_BTN_W, theme::size::HEADER));
                 x = menu_r.right() + 4.0;
                 self.main_menu(ui, menu_r, &ctx, busy);
                 let mut ops: Vec<tab_groups::TabOp> = vec![];
@@ -622,7 +662,7 @@ impl Shell {
                     ui.scope_builder(egui::UiBuilder::new().max_rect(sr), |ui| {
                         if folded {
                             ui.menu_button(egui::RichText::new(format!("{} ▾", titles[picked])).font(seg_font.clone()), |ui| {
-                                ui.set_min_width(170.0);
+                                ui.set_min_width(MENU_W);
                                 for (i, title, tip) in &items {
                                     if ui.selectable_label(*i == cur, *title).on_hover_text(*tip).clicked() {
                                         cur = *i;
@@ -763,8 +803,8 @@ impl Shell {
         let open = egui::Popup::is_id_open(ctx, egui::Popup::default_response_id(&resp));
         let tint = module.map_or(theme::ACCENT, |m| hearth::glaze(m.id));
         let p = ui.painter();
-        p.rect_filled(rect, 7.0, tint.gamma_multiply(if open || resp.hovered() { 0.55 } else { 0.32 }));
-        p.rect_stroke(rect, 7.0, egui::Stroke::new(1.0, tint), egui::StrokeKind::Inside);
+        p.rect_filled(rect, MENU_BTN_ROUND, tint.gamma_multiply(if open || resp.hovered() { MENU_FILL_HOT } else { MENU_FILL }));
+        p.rect_stroke(rect, MENU_BTN_ROUND, egui::Stroke::new(theme::BORDER_WIDTH, tint), egui::StrokeKind::Inside);
         theme::glyph(p, "menu", rect.center(), theme::TEXT);
         let tip = match module {
             Some(m) => format!("File and {}'s menus", m.title),
@@ -775,9 +815,9 @@ impl Shell {
         let cur = self.cur;
         let tab_ready = module.is_some() && self.tabs[cur].loaded();
         egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-            ui.set_min_width(170.0);
+            ui.set_min_width(MENU_W);
             theme::sub_menu(ui, "File", "folder", |ui| {
-                ui.set_min_width(230.0);
+                ui.set_min_width(SETTINGS_MENU_WIDTH);
                 if has_file {
                     crate::theme::enabled_group(ui, !busy, "Kiln is busy. Wait a moment", |ui| self.file_menu(ui, ctx, busy));
                     ui.separator();
@@ -819,7 +859,7 @@ impl Shell {
 
 /// The top bar's Search: looks like a text field, opens the palette (a click or Ctrl K), so it never holds text itself.
 fn search_field(ui: &mut egui::Ui, compact: bool) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(if compact { 28.0 } else { SEARCH_W }, 26.0), egui::Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(if compact { theme::size::HEADER } else { SEARCH_W }, 26.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Search Kiln"));
     let p = ui.painter();
     p.rect_filled(rect, 6.0, if resp.hovered() { theme::HOVER } else { theme::FIELD });

@@ -83,10 +83,8 @@ impl Paint {
         let open = crate::ui::dock::drop_panel(ctx, id, at, width, |ui| match kind {
             Drop::Brush => self.brush_drop(ui),
             Drop::Gradient => inset(ui, |ui| self.gradient_drop(ui)),
-            Drop::Symmetry => inset(ui, |ui| {
-                theme::section(ui, "Symmetry");
-                self.symmetry_rows(ui);
-            }),
+            // No heading: the drop-down hangs under the Symmetry button, which already names it.
+            Drop::Symmetry => inset(ui, |ui| self.symmetry_rows(ui)),
         });
         if !open {
             self.drop = None;
@@ -134,10 +132,10 @@ impl Paint {
             line(ui, vec2(theme::BORDER_WIDTH, BODY_H));
             ui.allocate_ui_with_layout(vec2(ui.available_width(), BODY_H), egui::Layout::top_down(egui::Align::Min), |ui| {
                 ui.set_min_height(BODY_H);
-                // The section header's line runs to the clip rect's edges: keep it to this column, off the list.
+                // A section header inside the rows (Paper) runs its line to the clip rect's edges: keep it to this
+                // column, off the list. The picked section has no header of its own: its list row names it.
                 ui.set_clip_rect(ui.max_rect().intersect(ui.clip_rect()));
                 egui::Frame::NONE.inner_margin(egui::Margin::symmetric(size::INSET as i8, 0)).show(ui, |ui| {
-                    theme::section(ui, sec);
                     egui::ScrollArea::vertical().id_salt("paint_brush_drop_rows").auto_shrink([false, false]).show(ui, |ui| {
                         ui.spacing_mut().item_spacing.y = size::GAP_S;
                         self.brush_section(ui, sec, eraser);
@@ -167,7 +165,7 @@ impl Paint {
         let mut reset = false;
         ui.horizontal(|ui| {
             let name = if eraser { "Eraser" } else { brush.name.as_str() };
-            ui.add(egui::Label::new(egui::RichText::new(name).size(theme::text::HEADING).color(theme::TEXT)).truncate());
+            ui.add(egui::Label::new(egui::RichText::new(name).size(theme::text::PANEL).strong().color(theme::TEXT)).truncate());
             if changed {
                 ui.label(egui::RichText::new("edited").color(theme::TEXT_MUTED));
             }

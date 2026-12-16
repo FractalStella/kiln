@@ -27,6 +27,8 @@ pub struct Host<'a> {
     pub row: size::DockSize,
     /// Panels in Laptop's upper group; the rest go in the lower.
     pub laptop_upper: &'a [&'a str],
+    /// The upper group's share of Laptop's column height (0 to 1).
+    pub laptop_upper_share: f32,
     /// Width of columns the module keeps at the edge (a tool column), for the adaptive plan.
     pub fixed: f32,
 }
@@ -53,6 +55,8 @@ struct Dragging {
     live: Option<usize>,
     /// Every panel of the float when its header (not one tab) was dragged: they dock together on release.
     whole: Vec<String>,
+    /// Where the `live` float was when the drag began, so Esc puts it back.
+    start: Option<[f32; 4]>,
 }
 
 fn drag_id(module: &str) -> egui::Id {
@@ -118,7 +122,7 @@ impl Host<'_> {
             *folded = false;
         }
         write(ctx, self.module, &tree);
-        let view = tree.laptop_view(self.laptop_upper);
+        let view = tree.laptop_view(self.laptop_upper, self.laptop_upper_share);
         for side in Side::ALL {
             if let Some(n) = view.edge(side) {
                 set_front(ctx, self, n, panel);
@@ -158,7 +162,7 @@ impl Host<'_> {
                     self.strips(ui, &mut tree, &mut frame, true, true);
                 }
                 Fit::Laptop | Fit::Narrow => {
-                    let mut view = tree.laptop_view(self.laptop_upper);
+                    let mut view = tree.laptop_view(self.laptop_upper, self.laptop_upper_share);
                     // Laptop: every docked panel is in the one right column, so the left edge shows nothing of its own.
                     // The view is rebuilt each frame, so the shares of its seams are kept on their own.
                     let shares_id = egui::Id::unique(("dock_laptop_shares", self.module));
@@ -443,7 +447,12 @@ impl Host<'_> {
         // Stored as a plain `Dragging`: egui keys temp data by type too, so the read and the write must name the same one.
         let mut state = ctx.data(|d| d.get_temp::<Dragging>(drag_id(self.module)));
         if let Some((panel, live)) = frame.picked_up.take() {
-            state = Some(Dragging { panel, live, whole: std::mem::take(&mut frame.whole) });
+            // The pick-up is reported every frame of the drag: keep the rectangle from its first frame.
+            let start = match &state {
+                Some(s) if s.panel == panel && s.live == live => s.start,
+                _ => live.and_then(|n| tree.floats.get(n)).map(|f| f.rect),
+            };
+            state = Some(Dragging { panel, live, whole: std::mem::take(&mut frame.whole), start });
         }
         let Some(st) = state.clone() else { return };
         // A release no group saw (its group was not drawn that frame) still ends the drag.
@@ -483,20 +492,20 @@ impl Host<'_> {
             return;
         }
         ctx.data_mut(|d| d.remove::<Dragging>(drag_id(self.module)));
-        // egui ends a drag on Esc as if the button were let go: Esc cancels, the panel stays where it was.
+        // egui ends a drag on Esc as if the button were let go: Esc cancels, the panel stays where it was and a float
+        // that moved with the pointer goes back.
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            if let (Some(n), Some(r)) = (st.live, st.start)
+                && let Some(f) = tree.floats.get_mut(n)
+            {
+                f.rect = r;
+            }
             return;
         }
         match to {
             Drop::Float(_) if st.live.is_some() => {}
-            to if st.whole.len() > 1 => {
-                // The first panel lands where the preview showed; the rest join it as tabs.
-                let first = st.whole[0].clone();
-                frame.moves.push((first.clone(), to));
-                for p in &st.whole[1..] {
-                    frame.moves.push((p.clone(), Drop::Into(first.clone())));
-                }
-            }
+            // The first panel lands where the preview showed; the rest join it as tabs.
+            to if st.whole.len() > 1 => frame.moves.extend(tree::together(&st.whole, to)),
             to => frame.moves.push((st.panel, to)),
         }
     }

@@ -17,6 +17,8 @@ const TILE_MIN_W: f32 = 200.0;
 const TILE_NAME_H: f32 = 24.0;
 const LIST_PREVIEW: [usize; 2] = [120, 24];
 const LIST_SIZE_MAX: f32 = 16.0;
+/// A list row's sample takes at most this share of the row, so the name keeps room before the star.
+const LIST_PREVIEW_SHARE: f32 = 0.45;
 /// Previews made per frame, so opening the library never stalls a frame on 60 strokes.
 const PREVIEWS_PER_FRAME: usize = 4;
 const ROUND: f32 = 4.0;
@@ -229,7 +231,8 @@ fn header(ui: &mut egui::Ui, view: &mut View, all: &[Brush], shelf: &library::Sh
             ui.add(
                 egui::TextEdit::singleline(&mut view.query)
                     .id(egui::Id::unique("paint_library_search"))
-                    .hint_text("Search brushes")
+                    // Short so it fits beside the category drop-down in a narrow dock; the tip says the rest.
+                    .hint_text("Search")
                     .desired_width(ui.available_width()),
             )
             .on_hover_text(format!(
@@ -269,8 +272,8 @@ fn tile(
     let well = if grid {
         Rect::from_min_size(rect.min + vec2(inset, inset), vec2(rect.width() - 2.0 * inset, TILE_PREVIEW[1] as f32))
     } else {
-        let h = LIST_PREVIEW[1] as f32;
-        Rect::from_min_size(pos2(rect.left() + inset, rect.center().y - h / 2.0), vec2(LIST_PREVIEW[0] as f32, h))
+        let (w, h) = ((LIST_PREVIEW[0] as f32).min(rect.width() * LIST_PREVIEW_SHARE), LIST_PREVIEW[1] as f32);
+        Rect::from_min_size(pos2(rect.left() + inset, rect.center().y - h / 2.0), vec2(w, h))
     };
     p.rect_filled(well, ROUND, crate::theme::FIELD);
     if let Some(t) = tex {
@@ -285,8 +288,10 @@ fn tile(
     } else {
         (pos2(well.right() + size::GAP_L, rect.center().y), pos2(rect.right() - size::INSET - size::ICON / 2.0, rect.center().y))
     };
-    p.text(name_at, egui::Align2::LEFT_CENTER, &b.name, font, crate::theme::TEXT);
     let star_rect = Rect::from_center_size(star_c, vec2(size::CONTROL, size::CONTROL));
+    // The name stops a gap before the star instead of running under it.
+    let name = crate::theme::elide(p, &b.name, &font, star_rect.left() - size::GAP_M - name_at.x, false);
+    p.text(name_at, egui::Align2::LEFT_CENTER, name, font, crate::theme::TEXT);
     let s = ui.interact(star_rect, r.id.with("star"), Sense::click());
     let tint = if star {
         crate::theme::GROUP_3

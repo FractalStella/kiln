@@ -27,7 +27,7 @@ fn families_cover_every_panel_once() {
 fn the_default_is_the_mockup() {
     let t = default_tree();
     assert!(t.edge(Side::Left).is_none());
-    assert_eq!(t.edge(Side::Right).unwrap().names(), ["colour", "swatches", "sliders", "brushes", "layers", "history", "fill", "effects"]);
+    assert_eq!(t.edge(Side::Right).unwrap().names(), ["colour", "brushes", "layers", "history", "fill", "effects"]);
     assert!(t.floats.is_empty());
     assert_eq!(t.hidden, ["preview", "navigator", "timelapse"]);
 }
@@ -37,10 +37,12 @@ fn a_saved_layout_loses_the_panels_paint_no_longer_has() {
     let mut t = default_tree();
     t.put("props", Drop::Into("brushes".into()), DOCK_W);
     t.hidden.push("library".into());
-    assert!(drop_gone(&mut t));
-    assert!(!t.panels().iter().chain(t.hidden.iter()).any(|p| GONE.contains(&p.as_str())));
+    // What Host::load does with a saved tree.
+    let known = PANELS.map(|p| p.0);
+    assert!(t.forget_unknown(&known));
+    assert!(!t.panels().iter().chain(t.hidden.iter()).any(|p| p == "props" || p == "library"));
     assert_eq!(t.panels(), default_tree().panels());
-    assert!(!drop_gone(&mut t));
+    assert!(!t.forget_unknown(&known));
 }
 
 #[test]
@@ -61,7 +63,7 @@ fn a_hidden_family_comes_back_on_the_right() {
 
 #[test]
 fn laptop_upper_dock_holds_colour_and_brushes() {
-    let view = default_tree().laptop_view(&LAPTOP_UPPER);
+    let view = default_tree().laptop_view(&LAPTOP_UPPER, LAPTOP_UPPER_SHARE);
     let Some(Node::Split { kids, .. }) = view.edge(Side::Right) else { panic!() };
     assert_eq!(kids.len(), 2);
     assert!(kids[0].1.names().iter().all(|p| LAPTOP_UPPER.contains(&p.as_str())));

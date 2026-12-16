@@ -131,12 +131,11 @@ impl Paint {
             });
     }
 
-    /// The Colour dock's Palette section: a header across the dock with Add, Presets and More at its right, then the
-    /// swatches sized so whole swatches fill each row (it was the Swatches tab).
+    /// The Colour dock's Palette section: a section header with Add, Presets and More at its right, then the swatches
+    /// sized so whole swatches fill each row (it was the Swatches tab). Drawn inside the dock's inset.
     pub(super) fn palette_section(&mut self, ui: &mut egui::Ui, doc: Option<&Doc>) {
-        colour_panel::band(ui, egui::Sense::hover(), |ui| {
-            let title = egui::RichText::new("Palette").size(crate::theme::text::PANEL).color(crate::theme::TEXT_SECONDARY);
-            ui.add(egui::Label::new(title).selectable(false));
+        crate::theme::section_row(ui, egui::Sense::hover(), |ui| {
+            crate::theme::section_title(ui, "Palette");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = crate::theme::size::GAP_S;
                 self.palette_more(ui, doc);
@@ -158,10 +157,8 @@ impl Paint {
                 }
             });
         });
-        egui::Frame::NONE.inner_margin(egui::Margin::same(crate::theme::size::INSET as i8)).show(ui, |ui| {
-            let s = colour_panel::palette_swatch_size(ui.available_width());
-            self.palette_swatches(ui, s);
-        });
+        let s = colour_panel::palette_swatch_size(ui.available_width());
+        self.palette_swatches(ui, s);
     }
 
     fn palette_swatches(&mut self, ui: &mut egui::Ui, size: f32) {
