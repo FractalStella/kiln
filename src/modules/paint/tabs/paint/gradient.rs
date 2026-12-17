@@ -184,7 +184,11 @@ impl Ramp {
             return [0; 4];
         }
         let q = |v: f32| if v.fract() == 0.0 { v } else { (v + noise).round() };
-        [q(v[0]).clamp(0.0, 255.0) as u8, q(v[1]).clamp(0.0, 255.0) as u8, q(v[2]).clamp(0.0, 255.0) as u8, q(v[3]).clamp(0.0, 255.0) as u8]
+        let alpha = q(v[3]).clamp(0.0, 255.0) as u8;
+        if alpha == 0 {
+            return [0; 4];
+        }
+        [q(v[0]).clamp(0.0, 255.0) as u8, q(v[1]).clamp(0.0, 255.0) as u8, q(v[2]).clamp(0.0, 255.0) as u8, alpha]
     }
 }
 

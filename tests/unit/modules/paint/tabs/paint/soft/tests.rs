@@ -154,6 +154,9 @@ fn a_transparent_shape_erases_what_is_under_it() {
 fn the_paint_brush_covers_at_full_opacity_and_mixes_at_light_pressure() {
     let mut brush = crate::gfx::brush::kiln::builtins().iter().find(|b| b.name == "Paint brush").cloned().expect("Paint brush");
     brush.vals.set("stabilize", 0.0);
+    // This is about opacity and pressure, not tooth: the brush's texture would leave gaps in a single pixel.
+    brush.vals.set("tip_kind", 1.0);
+    brush.vals.set("grain_on", 0.0);
     let across = |pressure: f32| {
         let mut b = PixBuf::new(96, 64, [255u8, 0, 0, 255].repeat(96 * 64));
         let mut s = stroke(&brush, (10.0, 32.0), [0, 0, 255], false, false);
