@@ -735,7 +735,7 @@ impl Shell {
         }
         let recent = m.map(|m| self.recent_here(m.id)).unwrap_or_default();
         crate::theme::enabled_group(ui, !recent.is_empty(), "Nothing opened here yet", |ui| {
-            theme::sub_menu(ui, "Open recent", "git", |ui| {
+            theme::sub_menu(ui, "Open recent", "folder", |ui| {
                 ui.set_min_width(180.0);
                 let mut pick = None;
                 for p in &recent {
