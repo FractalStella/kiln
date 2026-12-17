@@ -92,7 +92,7 @@ fn psd_nodes_run_top_first_and_cut_layers_to_their_paint() {
 #[test]
 fn a_psd_written_from_a_stack_reads_back_with_the_same_layers() {
     let (s, live) = stack_from(&doc(vec![layer("a", 1, 1, 2, 2, [40, 50, 60, 255])])).unwrap();
-    let bytes = ExportFmt::Psd.encode_in(&s, &live, Default::default(), 90, ExportColour::default()).unwrap();
+    let bytes = ExportFmt::Psd.prepare(&s, &live, s.flat(&live), Default::default(), 90, ExportColour::default()).encode().unwrap();
     assert_eq!(&bytes[..4], b"8BPS");
     let dir = std::env::temp_dir().join(format!("kiln_psd_{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -108,7 +108,7 @@ fn a_psd_written_from_a_stack_reads_back_with_the_same_layers() {
 #[test]
 fn every_export_type_writes_its_own_signature() {
     let (s, live) = stack_from(&doc(vec![layer("a", 0, 0, 4, 4, [200, 100, 50, 128])])).unwrap();
-    let sig = |f: ExportFmt| f.encode_in(&s, &live, Default::default(), 80, ExportColour::default()).unwrap();
+    let sig = |f: ExportFmt| f.prepare(&s, &live, s.flat(&live), Default::default(), 80, ExportColour::default()).encode().unwrap();
     assert_eq!(&sig(ExportFmt::Png)[1..4], b"PNG");
     assert_eq!(&sig(ExportFmt::Jpeg)[..2], &[0xFF, 0xD8]);
     assert_eq!(&sig(ExportFmt::Webp)[..4], b"RIFF");

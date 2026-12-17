@@ -1958,7 +1958,7 @@ impl Paint {
     }
     fn export_as(
         &mut self,
-        doc: &Doc,
+        doc: &mut Doc,
         name: &str,
         fmt: file_formats::ExportFmt,
         quality: u8,
@@ -1968,7 +1968,8 @@ impl Paint {
         let n = format!("{name}.{}", fmt.ext());
         let (label, ext) = (fmt.label(), fmt.ext());
         // Encoded on the dialog's worker thread once a place is picked: a big canvas took seconds on the UI (B8).
-        let job = fmt.prepare(&doc.stack, &doc.buf, tags, quality, colour);
+        // The picture comes from the kept all-layers picture, which composes only what changed since it was read.
+        let job = fmt.prepare(&doc.stack, &doc.buf, doc.flat(), tags, quality, colour);
         crate::ui::files::save(
             move || crate::ui::files::Dialog::new().add_filter(label, &[ext]).set_file_name(&n),
             move |p| {

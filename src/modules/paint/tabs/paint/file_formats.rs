@@ -74,14 +74,11 @@ impl ExportFmt {
     pub fn has_deep(self) -> bool {
         matches!(self, ExportFmt::Png | ExportFmt::Tiff)
     }
-    /// The picture in this format, with the colours converted to another profile and, for PNG and TIFF, 16 bits per channel (QA-0209).
-    pub fn encode_in(self, stack: &Stack, live: &PixBuf, tags: PictureTags, quality: u8, colour: ExportColour) -> anyhow::Result<Vec<u8>> {
-        self.prepare(stack, live, tags, quality, colour).encode()
-    }
     /// What an export takes from the canvas, on the UI thread: `ExportJob::encode` can then run on a worker (B8).
-    pub fn prepare(self, stack: &Stack, live: &PixBuf, tags: PictureTags, quality: u8, colour: ExportColour) -> ExportJob {
+    /// `flat` is the picture as every shown layer makes it (`Stack::flat`).
+    pub fn prepare(self, stack: &Stack, live: &PixBuf, flat: Vec<u8>, tags: PictureTags, quality: u8, colour: ExportColour) -> ExportJob {
         let nodes = (self == ExportFmt::Psd).then(|| psd_nodes(stack, live));
-        ExportJob { fmt: self, w: live.w as u32, h: live.h as u32, flat: stack.flat(live), nodes, tags, quality, colour }
+        ExportJob { fmt: self, w: live.w as u32, h: live.h as u32, flat, nodes, tags, quality, colour }
     }
 }
 
@@ -98,6 +95,8 @@ pub struct ExportJob {
 }
 
 impl ExportJob {
+    /// The picture in this format, with the colours converted to another profile and, for PNG and TIFF, 16 bits per
+    /// channel (QA-0209).
     pub fn encode(self) -> anyhow::Result<Vec<u8>> {
         let ExportJob { fmt, w, h, flat, nodes, tags, quality, colour } = self;
         let space = if fmt.has_profile() { colour.space } else { Space::Srgb };
