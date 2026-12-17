@@ -77,7 +77,7 @@ impl Soft {
 }
 
 /// Groups in Paint's Brushes panel, in order; the Brushes module's own starting brushes come last.
-pub const GROUPS: [&str; 8] = ["Ink", "Pencil", "Paint", "Airbrush and markers", "Calligraphy", "Tilt", "Wet", "Textured"];
+pub const GROUPS: [&str; 9] = ["Ink", "Pencil", "Paint", "Airbrush and markers", "Calligraphy", "Tilt", "Wet", "Textured", "Pattern and copy"];
 
 struct Preset {
     name: &'static str,
@@ -279,6 +279,18 @@ const WET: [Wet; 9] = [
 pub const SMUDGE: &str = "kiln-builtin-smudge";
 pub const BLUR: &str = "kiln-builtin-blur";
 pub const SPRAY: &str = "kiln-builtin-spray";
+/// The brushes that run Paint's pixel pipelines (Dither, Clone stamp, Healing brush): picking one switches Paint to
+/// that engine, with its own size, pattern and source options.
+pub const DITHER: &str = "kiln-builtin-dither";
+pub const CLONE: &str = "kiln-builtin-clone-stamp";
+pub const HEAL: &str = "kiln-builtin-healing-brush";
+
+/// The pixel-pipeline brushes: name and note. Their preview is a plain stroke; the pipeline draws the real thing.
+const PIPELINES: [(&str, &str); 3] = [
+    ("Dither", "Mixes the brush and second colour in a pattern"),
+    ("Clone stamp", "Paints a copy of another part: Ctrl+click sets the source"),
+    ("Healing brush", "Copies texture and matches the colour around it: Ctrl+click sets the source"),
+];
 
 /// Paint's old Spray tool as a brush: each stamp scatters small dabs around the tip (the engine's spray setting).
 fn spray_brush() -> Brush {
@@ -335,6 +347,12 @@ pub fn builtins() -> &'static [Brush] {
             .chain(tilt)
             .chain(wet)
             .chain(std::iter::once(spray_brush()))
+            .chain(PIPELINES.iter().map(|&(name, note)| {
+                let mut b = Soft { size: 12.0, hardness: 1.0, spacing: 0.1, pressure_size: false, ..ROUND }.brush(name);
+                b.group = "Pattern and copy".into();
+                b.note = note.into();
+                b
+            }))
             .chain(more)
             .map(|mut b| {
                 if b.group == "Paint" || PIGMENT.contains(&b.name.as_str()) {

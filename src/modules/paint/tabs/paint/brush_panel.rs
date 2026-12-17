@@ -244,11 +244,25 @@ impl Paint {
             Tool::Smudge => Some(kiln::SMUDGE),
             Tool::Blur => Some(kiln::BLUR),
             Tool::Spray => Some(kiln::SPRAY),
+            Tool::Dither => Some(kiln::DITHER),
+            Tool::Clone => Some(kiln::CLONE),
+            Tool::Heal => Some(kiln::HEAL),
             _ => None,
         }
     }
 
-    /// Picks a tool. Smudge, Blur and Spray are brushes of the shared engine: their buttons and keys pick that brush.
+    /// The tool a brush draws with: Dither, Clone stamp and Healing brush run their own pipelines, every other brush
+    /// the Brush tool.
+    pub(super) fn tool_for(uuid: &str) -> Tool {
+        match uuid {
+            kiln::DITHER => Tool::Dither,
+            kiln::CLONE => Tool::Clone,
+            kiln::HEAL => Tool::Heal,
+            _ => Tool::Brush,
+        }
+    }
+
+    /// Picks a tool. Smudge, Blur, Spray, Dither, Clone and Heal are brushes of the shared engine: their buttons and keys pick that brush.
     pub(super) fn select_tool(&mut self, t: Tool) {
         let Some(id) = Self::tool_brush_id(t) else {
             // The Brush button from one of those goes back to the brush that was in use before.
@@ -264,12 +278,12 @@ impl Paint {
         if let Some(b) = self.brush_original(id) {
             self.pick_brush(b);
         }
-        self.tool = Tool::Brush;
+        self.tool = Self::tool_for(id);
     }
 
-    /// Whether the current brush is the one of Smudge, Blur or Spray.
+    /// Whether the current brush is the one of a tool button (Smudge, Blur, Spray, Dither, Clone, Heal).
     pub(super) fn on_tool_brush(&self) -> bool {
-        [kiln::SMUDGE, kiln::BLUR, kiln::SPRAY].contains(&self.opts.brush.uuid.as_str())
+        [kiln::SMUDGE, kiln::BLUR, kiln::SPRAY, kiln::DITHER, kiln::CLONE, kiln::HEAL].contains(&self.opts.brush.uuid.as_str())
     }
 
     /// Whether the tool column lights the tool `t`: Smudge, Blur and Spray are lit while their brush is the current
@@ -277,6 +291,8 @@ impl Paint {
     pub(super) fn tool_lit(&self, t: Tool) -> bool {
         match (t, Self::tool_brush_id(t)) {
             (Tool::Brush, _) => self.tool == Tool::Brush && !self.on_tool_brush() && !self.brush_shelf.is_pinned(&self.opts.brush.uuid),
+            // A canvas saved on Dither, Clone or Heal keeps the tool lit whichever brush it holds.
+            (_, Some(id)) if Self::tool_for(id) != Tool::Brush => self.tool == t,
             (_, Some(id)) => self.tool == Tool::Brush && self.opts.brush.uuid == id,
             _ => self.tool == t,
         }

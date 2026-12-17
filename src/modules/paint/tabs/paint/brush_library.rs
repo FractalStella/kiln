@@ -119,7 +119,7 @@ impl Paint {
             Some(Act::Pick(b)) => {
                 self.brushes_mine.armed = None;
                 self.pick_brush(b);
-                self.tool = Tool::Brush;
+                self.tool = Self::tool_for(&self.opts.brush.uuid);
             }
             Some(Act::Star(uuid)) => {
                 self.brush_shelf.toggle_favourite(&uuid);
@@ -160,7 +160,7 @@ impl Paint {
             let tile_h = if view.grid { TILE_PREVIEW[1] as f32 + TILE_NAME_H + size::GAP_M } else { size::ROW_TALL };
             ui.spacing_mut().item_spacing = vec2(size::GAP_M, size::GAP_M);
             let dragging = !searching && egui::DragAndDrop::has_payload_of_type::<TileDrag>(&ctx);
-            if dragging && let Some(p) = ctx.pointer_hover_pos() {
+            if dragging && let Some(p) = ctx.pointer_interact_pos() {
                 // Held near the top or bottom of the list, a dragged tile scrolls it to reach the tiles out of view.
                 let seen = ui.clip_rect();
                 let speed = AUTOSCROLL * ctx.input(|i| i.stable_dt);
@@ -199,7 +199,7 @@ impl Paint {
                                 None
                             }
                         };
-                        let on = self.tool == Tool::Brush && self.opts.brush.uuid == b.uuid;
+                        let on = self.tool == Self::tool_for(&b.uuid) && self.opts.brush.uuid == b.uuid;
                         let star = self.brush_shelf.is_favourite(&b.uuid);
                         if let Some(a) = tile(ui, rect, &r, b, tex, on, star, view.grid) {
                             act = Some(a);

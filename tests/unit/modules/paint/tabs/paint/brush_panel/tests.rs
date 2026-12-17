@@ -111,3 +111,12 @@ fn brush_samples_are_capped_keeping_the_recently_shown() {
     assert!(p.len() <= PREVIEWS_KEPT);
     assert!(p.get("k1").is_none(), "an old sample not shown since is let go");
 }
+
+#[test]
+fn the_pixel_pipeline_brushes_exist_and_pick_their_tool() {
+    for (id, tool) in [(kiln::DITHER, Tool::Dither), (kiln::CLONE, Tool::Clone), (kiln::HEAL, Tool::Heal), (kiln::SPRAY, Tool::Brush)] {
+        assert!(kiln::builtins().iter().any(|b| b.uuid == id), "{id} is not a built-in brush");
+        assert_eq!(Paint::tool_for(id), tool);
+    }
+    assert_eq!(Paint::tool_for(&kiln::default_brush().uuid), Tool::Brush);
+}

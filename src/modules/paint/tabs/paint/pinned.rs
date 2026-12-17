@@ -164,7 +164,7 @@ impl Paint {
         if let Some(b) = self.brush_original(uuid) {
             self.brushes_mine.armed = None;
             self.pick_brush(b);
-            self.tool = Tool::Brush;
+            self.tool = Self::tool_for(uuid);
             self.spring = None;
         }
     }
@@ -241,7 +241,7 @@ fn take_key(ctx: &egui::Context) -> Option<(Key, egui::Modifiers)> {
     })
 }
 
-/// Whether `uuid` is a brush the tool column already has a button for (Spray, Smudge, Blur).
+/// Whether `uuid` is a brush the tool column already has a button for (Spray, Smudge, Blur, Dither, Clone, Heal).
 fn brush_panel_tool_brush(uuid: &str) -> bool {
-    [kiln::SMUDGE, kiln::BLUR, kiln::SPRAY].contains(&uuid)
+    [kiln::SMUDGE, kiln::BLUR, kiln::SPRAY, kiln::DITHER, kiln::CLONE, kiln::HEAL].contains(&uuid)
 }
