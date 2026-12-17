@@ -44,3 +44,28 @@ fn a_large_import_is_stored_small() {
     let tip = Mask::from_png(&import_tip(&file).unwrap()).unwrap();
     assert_eq!((tip.w, tip.h), (256, 128));
 }
+
+#[test]
+fn every_built_in_tip_and_grain_makes_a_mask_with_some_paint_and_some_gap() {
+    for t in TIPS {
+        let m = builtin_tip(t);
+        assert!(m.a.iter().any(|&v| v > 200), "{t} has no paint");
+        assert!(m.a.iter().any(|&v| v < 128), "{t} has no gap");
+    }
+    for g in GRAINS {
+        let m = builtin_grain(g);
+        assert!(m.a.iter().any(|&v| v > 150) && m.a.iter().any(|&v| v < 100), "{g} is flat");
+    }
+}
+
+#[test]
+fn the_textured_presets_use_tips_and_grains_that_exist() {
+    for b in super::super::kiln::builtins() {
+        if b.vals.on("grain_on") {
+            assert!(GRAINS.contains(&b.pics[1].builtin.as_str()), "{}: {}", b.name, b.pics[1].builtin);
+        }
+        if b.vals.num("tip_kind") < 0.5 {
+            assert!(TIPS.contains(&b.pics[0].builtin.as_str()), "{}: {}", b.name, b.pics[0].builtin);
+        }
+    }
+}

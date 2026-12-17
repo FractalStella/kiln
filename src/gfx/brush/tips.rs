@@ -115,9 +115,24 @@ pub struct Pic {
     pub png: Vec<u8>,
 }
 
-pub const TIPS: &[&str] =
-    &["Round", "Soft round", "Pencil", "Chalk", "Ink blob", "Splatter", "Square", "Flat bristle", "Charcoal", "Leaf", "Star"];
-pub const GRAINS: &[&str] = &["Paper", "Canvas", "Noise", "Sponge", "Linen", "Rough"];
+pub const TIPS: &[&str] = &[
+    "Round",
+    "Soft round",
+    "Pencil",
+    "Chalk",
+    "Ink blob",
+    "Splatter",
+    "Square",
+    "Flat bristle",
+    "Charcoal",
+    "Leaf",
+    "Star",
+    "Dry bristle",
+    "Sponge",
+    "Stipple",
+    "Pastel",
+];
+pub const GRAINS: &[&str] = &["Paper", "Canvas", "Noise", "Sponge", "Linen", "Rough", "Watercolour paper", "Charcoal paper", "Stipple"];
 
 fn hash(x: i32, y: i32, s: u32) -> f32 {
     let mut v = (x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA77) ^ s.wrapping_mul(0xC2B2_AE35);
@@ -199,6 +214,27 @@ pub fn builtin_tip(name: &str) -> Mask {
                     let e = 0.4 + 0.6 * ((ang * 2.5).cos().abs()).powf(6.0);
                     edge(r / e, 0.06)
                 }
+                "Dry bristle" => {
+                    let lines = (hash(((u + 1.0) * 40.0) as i32, 0, 17) * 1.4 - 0.25).clamp(0.0, 1.0);
+                    let streak = 0.55 + 0.45 * hash(((u + 1.0) * 40.0) as i32, yi / 6, 18);
+                    edge(u.abs().max(v.abs() * 1.15), 0.12) * lines * streak
+                }
+                "Sponge" => {
+                    let rr = r + (fbm(u * 3.0, v * 3.0 + 2.0, 64, 14, 3) - 0.5) * 0.4;
+                    edge(rr, 0.2) * ((fbm(u * 9.0, v * 9.0, 128, 15, 4) - 0.38) * 4.0).clamp(0.0, 1.0)
+                }
+                "Stipple" => {
+                    let cell = 9.0;
+                    let (gx, gy) = ((u + 1.0) * cell, (v + 1.0) * cell);
+                    let (ci, cj) = (gx.floor() as i32, gy.floor() as i32);
+                    let (px, py) = (ci as f32 + 0.2 + 0.6 * hash(ci, cj, 19), cj as f32 + 0.2 + 0.6 * hash(ci, cj, 20));
+                    let d = ((gx - px).powi(2) + (gy - py).powi(2)).sqrt();
+                    edge(r, 0.1) * (1.0 - d / (0.2 + 0.25 * hash(ci, cj, 21))).clamp(0.0, 1.0).powf(0.6)
+                }
+                "Pastel" => {
+                    let rr = r + (fbm(u * 2.5, v * 2.5 + 7.0, 64, 22, 3) - 0.5) * 0.35;
+                    edge(rr, 0.18) * ((fbm(u * 40.0, v * 40.0, 512, 23, 2) - 0.2) * 1.9).clamp(0.0, 1.0)
+                }
                 _ => edge(r, 0.03),
             };
             a[y * n + x] = (c.clamp(0.0, 1.0) * 255.0) as u8;
@@ -232,6 +268,21 @@ pub fn builtin_grain(name: &str) -> Mask {
                 "Rough" => {
                     let f = fbm(u * 8.0, v * 8.0, 8, 51, 5);
                     ((f - 0.35) * 2.2).clamp(0.0, 1.0) * (0.75 + 0.25 * hash(xi, yi, 52))
+                }
+                "Watercolour paper" => {
+                    let f = fbm(u * 24.0, v * 24.0, 24, 71, 4) * 0.7 + hash(xi, yi, 72) * 0.3;
+                    ((f - 0.25) * 1.6).clamp(0.0, 1.0)
+                }
+                "Charcoal paper" => {
+                    let f = fbm(u * 48.0, v * 48.0, 48, 81, 2) * 0.6 + hash(xi, yi, 82) * 0.4;
+                    ((f - 0.4) * 3.0).clamp(0.0, 1.0)
+                }
+                "Stipple" => {
+                    let (gx, gy) = (u * 64.0, v * 64.0);
+                    let (ci, cj) = (gx.floor() as i32, gy.floor() as i32);
+                    let (px, py) = (ci as f32 + 0.5 + (hash(ci, cj, 91) - 0.5) * 0.5, cj as f32 + 0.5 + (hash(ci, cj, 92) - 0.5) * 0.5);
+                    let d = ((gx - px).powi(2) + (gy - py).powi(2)).sqrt();
+                    (1.0 - d / 0.55).clamp(0.0, 1.0)
                 }
                 _ => {
                     let f = fbm(u * 32.0, v * 32.0, 32, 61, 3);
