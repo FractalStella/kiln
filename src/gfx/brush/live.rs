@@ -376,6 +376,8 @@ impl Stroke {
             if edges { (b.num(app, "wc_range").max(b.num(app, "size") * 0.18) + b.num(app, "wc_blur")).ceil() as i32 * 2 + 2 } else { 0 };
         // Impasto lights a pixel from its neighbours two pixels away (a one-pixel blur, then the slope).
         let pad = if self.relief.is_some() { pad.max(2) } else { pad };
+        let blur = engine::blur_radius(app, b);
+        let pad = blur.map_or(pad, |r| pad.max(r as i32));
         let window = |p: i32| ((r.0 - p).max(0), (r.1 - p).max(0), (r.2 + p).min(cw - 1), (r.3 + p).min(ch - 1));
         let (x0, y0, x1, y1) = window(pad * 2);
         let (wx0, wy0, wx1, wy1) = window(pad);
@@ -403,6 +405,16 @@ impl Stroke {
                     }
                 }
             }
+            // The Blur brush softens the picture itself: each pixel moves towards the average of its neighbours.
+            let soft = blur.map(|r| {
+                let src: Vec<[u8; 4]> = (0..w * h)
+                    .map(|i| {
+                        let (px, py) = at(i % w, i / w);
+                        g.cells.get(px, py).map_or_else(|| c.get(px, py), |cell| cell.base)
+                    })
+                    .collect();
+                engine::blur_pixels(&src, w, h, r)
+            });
             let dark = if edges { engine::edges(app, b, &mut a, w, h, 1.0) } else { vec![0.0; a.len()] };
             let shade = relief.map(|r| r.shade(&a, w, h));
             let cells = &g.cells;
@@ -417,6 +429,10 @@ impl Stroke {
                     let mut al = fin.alpha(a[i], px as usize, py as usize);
                     if let Some(t) = &tex {
                         al = engine::settle(al, gran, t.height(px as f32 + 0.5, py as f32 + 0.5));
+                    }
+                    if let Some(soft) = &soft {
+                        out.push((px, py, softened(cell.base, soft[i], al)));
+                        continue;
                     }
                     let mut col = engine::colour(&cell.px, dark[i]);
                     if let Some(s) = &shade {
@@ -528,6 +544,21 @@ impl Store for Cells<'_> {
             cell.px = px;
         }
     }
+}
+
+/// `under` moved towards `blurred` (premultiplied, 0 to 1) by `amount`.
+fn softened(under: [u8; 4], blurred: [f32; 4], amount: f32) -> [u8; 4] {
+    let t = amount.clamp(0.0, 1.0);
+    let ua = under[3] as f32 / 255.0;
+    let a = ua + (blurred[3] - ua) * t;
+    if a <= 0.0 {
+        return [0; 4];
+    }
+    let c: [u8; 3] = std::array::from_fn(|k| {
+        let pre = under[k] as f32 / 255.0 * ua;
+        ((pre + (blurred[k] - pre) * t) / a * 255.0).round().clamp(0.0, 255.0) as u8
+    });
+    [c[0], c[1], c[2], (a * 255.0).round() as u8]
 }
 
 /// One stroke pixel over what was under it: colour `col` at opacity `al`, in the brush's blend mode.

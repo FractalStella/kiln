@@ -1,7 +1,7 @@
 //! Pigment mixing: colours mix the way paint does (blue and yellow make green), not the way light does. A port of
 //! spectral.js (MIT, Ronald van Wijnen, https://github.com/rvanwijnen/spectral.js; see assets/licenses/credits.txt),
 //! which builds a reflectance spectrum for an sRGB colour and mixes the spectra with Kubelka-Munk theory.
-//! Gamut mapping is left out: a mix that leaves sRGB is clamped.
+//! A mix that leaves sRGB is gamut mapped as spectral.js does (chroma lost at constant lightness, `gamut`).
 //!
 //! `Pigment` is one colour as a spectrum; `mix` blends several by amount; `Mixer` is the fast path for painting a
 //! stroke colour over many different pixels. Digital (plain RGB) mixing stays in `gfx::brush::live::onto`.
@@ -10,6 +10,7 @@ use std::collections::HashMap;
 
 pub const BANDS: usize = 38;
 
+mod gamut;
 mod tables;
 use tables::{BASE, CMF};
 
@@ -44,12 +45,12 @@ impl Pigment {
     pub fn from_u8(rgb: [u8; 3]) -> Pigment {
         Pigment::from_srgb(rgb.map(|v| v as f32 / 255.0))
     }
-    /// The colour as sRGB, each channel 0 to 1 (clamped to the screen's range).
+    /// The colour as sRGB, each channel 0 to 1 (gamut mapped to the screen's range).
     pub fn to_srgb(&self) -> [f32; 3] {
         let r = self.ks.map(km);
         let xyz: [f32; 3] = std::array::from_fn(|k| (0..BANDS).map(|i| CMF[k][i] * r[i]).sum());
         let lin: [f32; 3] = std::array::from_fn(|k| (0..3).map(|j| XYZ_RGB[k][j] * xyz[j]).sum());
-        lin.map(|v| to_srgb(v.clamp(0.0, 1.0)).clamp(0.0, 1.0))
+        gamut::map(lin).map(|v| to_srgb(v.clamp(0.0, 1.0)))
     }
 }
 
