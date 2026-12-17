@@ -72,3 +72,14 @@ fn alt_click_shows_one_layer_alone_and_again_shows_all() {
     s.solo(1);
     assert_eq!(s.list.iter().map(|l| l.shown).collect::<Vec<_>>(), [false, true, true, false], "the folder it is in shows too");
 }
+
+#[test]
+fn alt_click_again_puts_back_the_visibility_from_before() {
+    let (mut s, _) = three();
+    s.list[0].shown = false;
+    s.solo(1);
+    assert_eq!(s.list.iter().map(|l| l.shown).collect::<Vec<_>>(), [false, true, false]);
+    s.solo(2);
+    s.solo(2);
+    assert_eq!(s.list.iter().map(|l| l.shown).collect::<Vec<_>>(), [false, true, true], "the hidden layer stays hidden");
+}

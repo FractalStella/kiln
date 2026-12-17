@@ -447,6 +447,8 @@ pub struct Paint {
     drag: Option<Drag>,
     sel: Option<Rect>,
     shape: Option<lasso::Shape>,
+    /// Each other canvas's selection, kept while another canvas is current so switching back finds it again.
+    sels: std::collections::HashMap<u32, (Rect, Option<lasso::Shape>)>,
     /// How a new selection joins the one there is (the buttons of the selection tools; Shift and Alt override it).
     sel_mode: lasso::SelMode,
     /// The mode of the selection being drawn, and the selection it joins when the pen lifts.
@@ -803,6 +805,7 @@ impl Paint {
             drag: None,
             sel: None,
             shape: None,
+            sels: Default::default(),
             sel_mode: lasso::SelMode::Replace,
             cur_mode: lasso::SelMode::Replace,
             sel_base: None,
@@ -1001,6 +1004,7 @@ impl Paint {
                     self.board_pos.clear();
                     self.view_set = false;
                     self.cur = None;
+                    self.sels.clear();
                     self.reset_view_state();
                 }
                 SharedEvent::Renamed(_) | SharedEvent::Added(_) | SharedEvent::Updated(_) => {}
@@ -1014,14 +1018,21 @@ impl Paint {
     }
     fn reset_view_state(&mut self) {
         self.sel = None;
+        self.shape = None;
         self.drag = None;
         self.fit_pending = true;
     }
     fn select_tex(&mut self, id: u32) {
         if self.cur != Some(id) {
             self.line_from = None;
+            if let (Some(was), Some(sel)) = (self.cur, self.sel) {
+                self.sels.insert(was, (sel, self.shape.clone()));
+            }
             self.cur = Some(id);
             self.reset_view_state();
+            if let Some((sel, shape)) = self.sels.remove(&id) {
+                (self.sel, self.shape) = (Some(sel), shape);
+            }
             if self.board_on && self.view_set {
                 self.fit_pending = false;
                 self.board_reveal(id);

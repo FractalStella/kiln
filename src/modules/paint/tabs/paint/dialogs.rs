@@ -106,8 +106,13 @@ impl Paint {
                                     let out = resize(&b.crop(b.full()));
                                     b.replace_all(out.w, out.h, out.d);
                                 }
+                                let (ow, oh) = (d.buf.w.max(1), d.buf.h.max(1));
                                 let out = resize(&d.buf.crop(d.buf.full()));
                                 d.buf.replace_all(out.w, out.h, out.d);
+                                match mode {
+                                    ResizeMode::Crop => d.stack.reframe((1.0, 1.0), ((w - ow) * anchor.0 / 2, (h - oh) * anchor.1 / 2)),
+                                    _ => d.stack.reframe((w as f32 / ow as f32, h as f32 / oh as f32), (0, 0)),
+                                }
                                 d.stack.wrote();
                                 self.sel = None;
                                 self.fit_pending = true;
@@ -264,9 +269,11 @@ impl Paint {
                                         d.stack.add(&mut d.buf, None, Some(name.trim().to_string()));
                                         self.place_import(d, out);
                                     } else {
+                                        let (ow, oh) = (d.buf.w.max(1), d.buf.h.max(1));
                                         d.buf.replace_all(w, h, out.d);
                                         d.stack.wrote();
                                         d.stack.same_size(w, h);
+                                        d.stack.reframe((w as f32 / ow as f32, h as f32 / oh as f32), (0, 0));
                                         self.sel = None;
                                         self.fit_pending = true;
                                     }

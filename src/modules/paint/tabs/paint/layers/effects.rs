@@ -1,5 +1,5 @@
 use super::super::buf::{PixBuf, Rect};
-use super::{Layer, Merge, Stack, mask, mix, tinted};
+use super::{Layer, Merge, Stack, mask, mix};
 use std::sync::Arc;
 
 /// The largest outline and glow, and the largest shadow blur, in pixels.
@@ -106,8 +106,9 @@ impl Effects {
 const FAR: f64 = 1e12;
 
 /// One pass of the exact squared distance transform (Felzenszwalb and Huttenlocher, "Distance Transforms of Sampled
-/// Functions"): `f` in, the lower envelope of the parabolas it starts in `out`.
-fn envelope(f: &[f64], out: &mut [f64], v: &mut [usize], z: &mut [f64]) {
+/// Functions"): `f` in, the lower envelope of the parabolas it starts in `out`, and in `near` the index whose
+/// parabola that is.
+fn envelope(f: &[f64], out: &mut [f64], near: &mut [usize], v: &mut [usize], z: &mut [f64]) {
     let n = f.len();
     if n == 0 {
         return;
@@ -134,36 +135,57 @@ fn envelope(f: &[f64], out: &mut [f64], v: &mut [usize], z: &mut [f64]) {
         z[k + 1] = f64::INFINITY;
     }
     k = 0;
-    for (q, o) in out.iter_mut().enumerate() {
+    for (q, (o, at)) in out.iter_mut().zip(near.iter_mut()).enumerate() {
         while z[k + 1] < q as f64 {
             k += 1;
         }
         let d = q as f64 - v[k] as f64;
         *o = d * d + f[v[k]];
+        *at = v[k];
     }
 }
 
 /// How far each pixel is from the nearest pixel at least half covered by `alpha`, in pixels (0 inside).
 pub fn distance(alpha: &[u8], w: usize, h: usize) -> Vec<f32> {
+    field(alpha, w, h, false).0
+}
+
+/// How far each pixel is from the nearest pixel at least half covered by `alpha` or, when `soft`, with any paint
+/// at all; with `soft` also how strong that nearest paint is (its alpha against half cover, at most 1).
+fn field(alpha: &[u8], w: usize, h: usize, soft: bool) -> (Vec<f32>, Vec<f32>) {
     let n = w.max(h);
     let (mut v, mut z) = (vec![0usize; n], vec![0f64; n + 1]);
-    let (mut f, mut out) = (vec![0f64; n], vec![0f64; n]);
-    let mut grid: Vec<f64> = alpha.iter().map(|a| if *a >= 128 { 0.0 } else { FAR }).collect();
+    let (mut f, mut out, mut near) = (vec![0f64; n], vec![0f64; n], vec![0usize; n]);
+    let seed = |a: u8| if soft { a > 0 } else { a >= 128 };
+    let mut grid: Vec<f64> = alpha.iter().map(|a| if seed(*a) { 0.0 } else { FAR }).collect();
+    // The row of the nearest paint in each pixel's column, to find which pixel the nearest paint is.
+    let mut row_of = if soft { vec![0u32; w * h] } else { vec![] };
     for x in 0..w {
         for y in 0..h {
             f[y] = grid[y * w + x];
         }
-        envelope(&f[..h], &mut out[..h], &mut v, &mut z);
+        envelope(&f[..h], &mut out[..h], &mut near[..h], &mut v, &mut z);
         for y in 0..h {
             grid[y * w + x] = out[y];
+            if soft {
+                row_of[y * w + x] = near[y] as u32;
+            }
         }
     }
+    let mut strength = if soft { vec![0f32; w * h] } else { vec![] };
     for y in 0..h {
         f[..w].copy_from_slice(&grid[y * w..(y + 1) * w]);
-        envelope(&f[..w], &mut out[..w], &mut v, &mut z);
+        envelope(&f[..w], &mut out[..w], &mut near[..w], &mut v, &mut z);
         grid[y * w..(y + 1) * w].copy_from_slice(&out[..w]);
+        if soft {
+            for x in 0..w {
+                let sx = near[x];
+                let a = alpha[row_of[y * w + sx] as usize * w + sx];
+                strength[y * w + x] = (a as f32 / 128.0).min(1.0);
+            }
+        }
     }
-    grid.into_iter().map(|d| (d.min(FAR) as f32).sqrt()).collect()
+    (grid.into_iter().map(|d| (d.min(FAR) as f32).sqrt()).collect(), strength)
 }
 
 /// One box blur pass of radius `r` along rows (`step` 1) or columns (`step` w), by running sums.
@@ -239,19 +261,26 @@ pub fn render(fx: &Effects, alpha: &[u8], w: usize, h: usize) -> Vec<u8> {
         return out;
     }
     let dist = distance(alpha, w, h);
+    // Paint under half cover (a soft brush's edge, a faint stroke) gets the effects too, as strongly as it is covered.
+    let soft = alpha.iter().any(|a| (1..128).contains(a)).then(|| field(alpha, w, h, true));
     for (i, o) in out.chunks_exact_mut(4).enumerate() {
         let (d, own) = (dist[i], alpha[i] as f32 / 255.0);
+        let soft_here = soft.as_ref().map(|(sd, st)| (sd[i], st[i]));
+        let cover = |by: &dyn Fn(f32) -> f32| soft_here.map_or(by(d), |(sd, st)| by(d).max(by(sd) * st)).max(own);
         let mut p = [o[0], o[1], o[2], o[3]];
         if fx.glow.on {
             let size = fx.glow.size.max(1) as f32;
-            let fade = (1.0 - d / size).clamp(0.0, 1.0);
-            p = lay(p, fx.glow.colour, (fade * fade).max(own));
+            let glow = cover(&|d| {
+                let fade = (1.0 - d / size).clamp(0.0, 1.0);
+                fade * fade
+            });
+            p = lay(p, fx.glow.colour, glow);
         }
         if fx.outline.on {
             // Full out to `size` pixels, then a one pixel soft rim so diagonal edges are smooth.
-            let cover = (fx.outline.size as f32 + 1.0 - d).clamp(0.0, 1.0).max(own);
+            let outline = cover(&|d| (fx.outline.size as f32 + 1.0 - d).clamp(0.0, 1.0));
             if fx.outline.size > 0 {
-                p = lay(p, fx.outline.colour, cover);
+                p = lay(p, fx.outline.colour, outline);
             }
         }
         o.copy_from_slice(&p);
@@ -403,28 +432,6 @@ impl Stack {
         let r = self.fx_reach();
         if r == 0 { area } else { Rect::new(area.x - r, area.y - r, area.w + 2 * r, area.h + 2 * r) }
     }
-    /// Layer `k` as it shows, mask and colour applied, over its effects: what a merge mixes in. None without effects.
-    pub(super) fn with_fx(&self, k: usize, live: &PixBuf) -> Option<Vec<u8>> {
-        let l = &self.list[k];
-        if l.folder || !l.effects.any() {
-            return None;
-        }
-        let (w, h) = (live.w.max(0) as usize, live.h.max(0) as usize);
-        let fx = render(&l.effects, &self.fx_alpha(k, live), w, h);
-        let mask = self.mask_values(k, live);
-        let mut out = self.pixels(k, live).px.clone();
-        for (i, (p, f)) in out.chunks_exact_mut(4).zip(fx.chunks_exact(4)).enumerate() {
-            let mut t = [p[0], p[1], p[2], p[3]];
-            if let Some(m) = &mask {
-                t[3] = ((t[3] as u32 * m[i] as u32) / 255) as u8;
-            }
-            if l.tint_on {
-                t = tinted(t, l.tint);
-            }
-            p.copy_from_slice(&mix([f[0], f[1], f[2], f[3]], t, 1.0, 0));
-        }
-        Some(out)
-    }
     /// Bakes layer `low`'s effects into `out` (its pixels, mask already baked) and turns them off; the uid and the
     /// effects it had, for undo. `low` must be the current layer.
     pub(super) fn bake_fx_into(&mut self, low: usize, out: &mut [u8], w: i32, h: i32) -> Option<(u32, Effects)> {
@@ -437,11 +444,16 @@ impl Stack {
         for (p, f) in out.chunks_exact_mut(4).zip(fx.chunks_exact(4)) {
             p.copy_from_slice(&mix([f[0], f[1], f[2], f[3]], [p[0], p[1], p[2], p[3]], 1.0, 0));
         }
+        self.fx_off(low)
+    }
+    /// Turns layer `k`'s effects off, its settings kept; the uid and the effects it had, for undo. None without any.
+    pub(super) fn fx_off(&mut self, k: usize) -> Option<(u32, Effects)> {
+        let l = &mut self.list[k];
+        if l.folder || !l.effects.any() {
+            return None;
+        }
         let had = l.effects;
-        let l = &mut self.list[low];
-        l.effects.outline.on = false;
-        l.effects.shadow.on = false;
-        l.effects.glow.on = false;
+        (l.effects.outline.on, l.effects.shadow.on, l.effects.glow.on) = (false, false, false);
         Some((l.uid, had))
     }
     /// Apply effects: the current layer's pixels take its effects as they show,
@@ -460,7 +472,7 @@ impl Stack {
         let low_fx = self.bake_fx_into(a, &mut out, live.w, live.h);
         live.replace_all(live.w, live.h, out);
         self.wrote();
-        self.merges.push(Merge { pos: self.history.len() - 1, uids: vec![], low_mask, low_fx, low_set });
+        self.merges.push(Merge { pos: self.history.len() - 1, uids: vec![], low_mask, low_fx, low_set, look: None });
         self.resync();
     }
 }

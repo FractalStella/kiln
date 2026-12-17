@@ -18,6 +18,7 @@ pub(super) struct Meta {
     tint_on: bool,
     tint: [u8; 3],
     folder: bool,
+    isolated: bool,
     parent: u32,
     fill: Option<Fill>,
     text: Option<TextLayer>,
@@ -42,6 +43,7 @@ impl Meta {
             tint_on: l.tint_on,
             tint: l.tint,
             folder: l.folder,
+            isolated: l.isolated,
             parent: l.parent,
             fill: l.fill,
             text: l.text.clone(),
@@ -63,6 +65,7 @@ impl Meta {
         l.tint_on = self.tint_on;
         l.tint = self.tint;
         l.folder = self.folder;
+        l.isolated = self.isolated;
         l.parent = self.parent;
         l.fill = self.fill;
         l.text = self.text.clone();
@@ -106,6 +109,8 @@ impl Change {
             ("layers", format!("Opacity of {}", a.name))
         } else if a.mode != b.mode {
             ("blend", format!("Blend mode of {}", a.name))
+        } else if a.isolated != b.isolated {
+            ("group", format!("{} {}", if a.isolated { "Isolate" } else { "Pass through" }, a.name))
         } else if (a.keep_alpha, a.lock_pixels, a.lock_pos) != (b.keep_alpha, b.lock_pixels, b.lock_pos) {
             ("lock", format!("Lock on {}", a.name))
         } else if a.masked != b.masked {

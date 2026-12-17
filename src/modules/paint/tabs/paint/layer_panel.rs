@@ -54,6 +54,7 @@ enum Menu {
     Rename,
     Clip,
     Lock,
+    Isolate,
     SelectPixels,
     MergeDown,
     MergePicked,
@@ -98,12 +99,14 @@ pub(super) fn pick_range(rows: &[u32], from: u32, to: u32) -> Vec<u32> {
 /// What a row's menu needs to know about its layer.
 struct RowFacts {
     folder: bool,
+    isolated: bool,
     fill: bool,
     text: bool,
     effects: bool,
     clipped: bool,
     locked: bool,
     down: bool,
+    below_locked: bool,
     removable: bool,
     layers: usize,
     picks: usize,
@@ -118,12 +121,14 @@ impl RowFacts {
         let n = d.stack.list.len();
         RowFacts {
             folder: l.folder,
+            isolated: l.isolated,
             fill: l.fill.is_some(),
             text: l.text.is_some(),
             effects: l.effects.any(),
             clipped: l.clipped,
             locked: l.lock_pixels,
             down: d.stack.can_merge_down_at(k),
+            below_locked: k > 0 && d.stack.list[k - 1].lock_pixels,
             removable: d.stack.block(k).len() < n,
             layers: n,
             picks,
@@ -170,6 +175,9 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         item(ui, true, "", "clip", INFO, clip, Menu::Clip);
         if !f.folder {
             item(ui, true, "", "lock", TEXT_SECONDARY, if f.locked { "Unlock pixels" } else { "Lock pixels" }, Menu::Lock);
+        } else {
+            let text = if f.isolated { "Pass through: mix the contents onto what is below" } else { "Isolate: mix the contents on their own first" };
+            item(ui, true, "", "group", GROUP_2, text, Menu::Isolate);
         }
         item(ui, !f.folder, "A folder has no pixels of its own", "select", GROUP_6, "Select pixels", Menu::SelectPixels);
         if !f.folder {
@@ -196,7 +204,8 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
             item(ui, true, "", "select", MASK_TINT, "Add mask from the selection", Menu::MaskSelection);
         }
         ui.separator();
-        item(ui, f.down, "Nothing below in this folder to merge into", "merge", INFO, "Merge down", Menu::MergeDown);
+        let why = if f.below_locked { "The layer below has its pixels locked" } else { "Nothing below in this folder to merge into" };
+        item(ui, f.down, why, "merge", INFO, "Merge down", Menu::MergeDown);
         item(
             ui,
             f.picks > 1,
@@ -368,6 +377,16 @@ impl Paint {
                             let (glyph, tip) = if l.open { ("down", "Collapse this folder") } else { ("right", "Expand this folder") };
                             if crate::theme::icon_btn(ui, glyph, tip).clicked() {
                                 l.open = !l.open;
+                                changed = true;
+                            }
+                            let tip = if l.isolated {
+                                "Isolated: the contents mix on their own first. Click to let them pass through onto what is below"
+                            } else if l.passes_through() {
+                                "Pass through: the contents mix onto what is below. Click to isolate them"
+                            } else {
+                                "Pass through is on, but a blend mode, colour or clipping isolates this folder. Click to isolate it"
+                            };
+                            if crate::theme::icon_toggle(ui, &mut l.isolated, "group", tip).changed() {
                                 changed = true;
                             }
                         }
@@ -591,7 +610,6 @@ impl Paint {
             changed = true;
         }
         if let Some(k) = switch {
-            self.sel = None;
             d.stack.switch(&mut d.buf, k);
             changed = true;
         }
@@ -790,7 +808,6 @@ impl Paint {
             | Menu::Rename
             | Menu::MergeDown
             | Menu::Convert => {
-                self.sel = None;
                 d.stack.switch(&mut d.buf, k);
                 match what {
                     Menu::Above => d.stack.add(&mut d.buf, None, None),
@@ -856,6 +873,7 @@ impl Paint {
             }
             Menu::Clip => d.stack.list[k].clipped = !d.stack.list[k].clipped,
             Menu::Lock => d.stack.list[k].lock_pixels = !d.stack.list[k].lock_pixels,
+            Menu::Isolate => d.stack.list[k].isolated = !d.stack.list[k].isolated,
             Menu::SelectPixels => {
                 let px = d.stack.pixels(k, &d.buf);
                 let shape = lasso::Shape::from_alpha(&px.px, px.w, px.h);

@@ -193,8 +193,10 @@ impl Stack {
             (copy.shown, copy.opacity, copy.mode, copy.clipped, copy.keep_alpha) = (l.shown, l.opacity, l.mode, l.clipped, l.keep_alpha);
             (copy.lock_pixels, copy.lock_pos) = (l.lock_pixels, l.lock_pos);
             copy.fill = l.fill;
+            copy.text = l.text.clone();
             copy.effects = l.effects;
             (copy.tint_on, copy.tint, copy.folder, copy.open, copy.parent) = (l.tint_on, l.tint, l.folder, l.open, l.parent);
+            copy.isolated = l.isolated;
             copy.mask = self.mask_copy(k, live);
             (copy.masked, copy.mask_on) = (copy.mask.is_some(), l.mask_on);
             copies.push(copy);
@@ -261,17 +263,61 @@ impl Stack {
     pub fn can_remove(&self) -> bool {
         self.block(self.active).len() < self.list.len()
     }
-    /// The folder a block put back at index `at` belongs to: the one the layer right under it is in, so it lands
-    /// beside that layer without splitting another folder's run.
-    pub(super) fn slot_parent(&self, at: usize) -> u32 {
-        if at == 0 { 0 } else { self.list[at - 1].parent }
+    /// Where a block taken out of folder `parent` (a uid, 0 for the top level) at index `at` goes back, and the
+    /// folder it lands in: back in that folder, at `at` when that is still a place between the folder's entries,
+    /// else just over the entry `at` falls inside, or at the top of the folder's contents when `at` is outside it
+    /// now. A folder that is gone gives the top level.
+    pub(super) fn slot_for(&self, at: usize, parent: u32) -> (usize, u32) {
+        let (parent, start, end) = match self.index_of(parent).filter(|&f| self.list[f].folder) {
+            Some(f) => (parent, self.block(f).start, f),
+            None => (0, 0, self.list.len()),
+        };
+        let mut at = if (start..=end).contains(&at) { at } else { end };
+        if at > start {
+            let mut j = at - 1;
+            for _ in 0..self.list.len() {
+                if self.list[j].parent == parent {
+                    break;
+                }
+                match self.index_of(self.list[j].parent) {
+                    Some(up) => j = up,
+                    None => break,
+                }
+            }
+            at = j + 1;
+        }
+        (at, parent)
     }
-    /// Merge down needs a plain layer right under a plain layer, in the same folder.
+    /// The entries of folder `folder` (a uid, 0 for the top level) as a tree, for compositing.
+    pub(super) fn level_nodes(&self, folder: u32) -> Vec<Node> {
+        match self.index_of(folder) {
+            Some(f) => self.level(&self.uid_index(), self.block(f).start..f, folder),
+            None => self.tree(),
+        }
+    }
+    /// The deepest folder (a uid, 0 for the top level) that holds every layer of `at`.
+    pub(super) fn common_folder(&self, at: &[usize]) -> u32 {
+        let Some(&first) = at.first() else { return 0 };
+        let mut p = self.list[first].parent;
+        for _ in 0..self.list.len() {
+            if p == 0 || at.iter().all(|&k| self.is_inside(k, p)) {
+                return p;
+            }
+            p = self.index_of(p).map_or(0, |f| self.list[f].parent);
+        }
+        0
+    }
+    /// Merge down needs a plain layer right under a plain layer, in the same folder, whose pixels are not locked.
     pub fn can_merge_down(&self) -> bool {
         self.can_merge_down_at(self.active)
     }
     pub fn can_merge_down_at(&self, k: usize) -> bool {
-        k > 0 && k < self.list.len() && !self.list[k].folder && !self.list[k - 1].folder && self.list[k - 1].parent == self.list[k].parent
+        k > 0
+            && k < self.list.len()
+            && !self.list[k].folder
+            && !self.list[k - 1].folder
+            && !self.list[k - 1].lock_pixels
+            && self.list[k - 1].parent == self.list[k].parent
     }
     /// Turns the current folder into one layer that looks the same (its contents mixed together, with the folder's
     /// own opacity, blend mode, colour and visibility). The folder and its contents go to "Bring back".
@@ -281,13 +327,7 @@ impl Stack {
             return;
         }
         let run = self.block(f);
-        let uids = self.uid_index();
-        let inside = self.level(&uids, run.start..f, self.list[f].uid);
-        let mut px = vec![0u8; live.px.len()];
-        let fx = self.fx_images(live);
-        for (i, out) in px.chunks_exact_mut(4).enumerate() {
-            out.copy_from_slice(&self.seen_in(&inside, live, i * 4, &fx));
-        }
+        let px = self.composed(live, &self.level_nodes(self.list[f].uid), None);
         self.next += 1;
         let l = &self.list[f];
         let mut layer = Layer { buf: Some(PixBuf::new(live.w, live.h, px)), ..Layer::plain(self.next, l.name.clone()) };

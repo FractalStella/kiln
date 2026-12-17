@@ -203,6 +203,7 @@ impl Paint {
         }
         let out = d.buf.crop(sel);
         d.buf.replace_all(out.w, out.h, out.d);
+        d.stack.reframe((1.0, 1.0), (-sel.x, -sel.y));
         d.stack.wrote();
         self.deselect();
         self.fit_pending = true;
