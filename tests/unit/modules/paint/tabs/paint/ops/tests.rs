@@ -113,7 +113,7 @@ fn mean_alpha(img: &Img) -> f32 {
 fn flat_screentone_inks_its_density_in_the_tone_colour() {
     for (dot, density) in [(Dot::Round, 30.0), (Dot::Square, 50.0), (Dot::Line, 20.0)] {
         let mut img = tone_img(64, 64, [0, 0, 0, 0]);
-        halftone(&mut img, &Halftone { flat: true, density, dot, colour: [10, 20, 30], ..Halftone::default() });
+        halftone(&mut img, &Halftone { flat: true, density, dot, ink: ToneInk::Tone, colour: [10, 20, 30], ..Halftone::default() });
         let a = mean_alpha(&img);
         assert!((a - density / 100.0).abs() < 0.03, "{dot:?}: {a}");
         assert!(img.d.chunks(4).all(|p| p[..3] == [10, 20, 30]));

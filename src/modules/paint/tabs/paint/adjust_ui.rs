@@ -344,20 +344,24 @@ impl Paint {
     fn adjust_card(&mut self, ui: &mut egui::Ui, w: f32, kind: Kind, target: &str, act: &mut Option<bool>) {
         ui.set_width(w - 2.0 * crate::theme::size::INSET);
         ui.spacing_mut().item_spacing = vec2(crate::theme::size::GAP_S, crate::theme::size::GAP_M);
-        ui.horizontal(|ui| {
-            crate::theme::glyph(ui.painter(), kind.icon(), ui.cursor().min + vec2(8.0, 10.0), kind_tint(kind));
-            ui.add_space(crate::theme::size::ICON + crate::theme::size::GAP_S);
-            ui.label(
-                egui::RichText::new(kind.name())
-                    .font(egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()))
-                    .color(crate::theme::TEXT),
-            );
-            ui.label(egui::RichText::new(format!("on {target}")).color(crate::theme::TEXT_MUTED));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if let Some(l) = self.live.as_mut() {
-                    crate::theme::chip_toggle(ui, &mut l.preview, "Preview")
-                        .on_hover_text("Show the change on the canvas while the window is open");
-                }
+        // The Preview chip is laid out first, from the right, so the title takes what is left and the layer name shortens to fit.
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if let Some(l) = self.live.as_mut() {
+                crate::theme::chip_toggle(ui, &mut l.preview, "Preview")
+                    .on_hover_text("Show the change on the canvas while the window is open");
+            }
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                crate::theme::glyph(ui.painter(), kind.icon(), ui.cursor().min + vec2(8.0, 10.0), kind_tint(kind));
+                ui.add_space(crate::theme::size::ICON + crate::theme::size::GAP_S);
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(kind.name())
+                            .font(egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()))
+                            .color(crate::theme::TEXT),
+                    )
+                    .truncate(),
+                );
+                ui.add(egui::Label::new(egui::RichText::new(format!("on {target}")).color(crate::theme::TEXT_MUTED)).truncate());
             });
         });
         self.adjust_body(ui, kind);
