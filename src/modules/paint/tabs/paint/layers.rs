@@ -192,6 +192,10 @@ pub struct Stack {
     /// The layer shown alone by Alt+click on its eye, and every layer's visibility before, which the next Alt+click
     /// on it puts back.
     solo_was: Option<(u32, Vec<(u32, bool)>)>,
+    /// How many steps were ever pushed, so the selection's tracker can tell that another step came with its change.
+    pub pushes: u64,
+    /// The selection an undo or redo of a selection step asks Paint to put back (the selection lives in Paint).
+    pub sel_apply: Option<super::selection::SelState>,
 }
 
 /// The layers a merge took out (their pieces wait in `removed`), tied to the undo step it made (`pos` in
@@ -262,6 +266,8 @@ impl Default for Stack {
             mask_view: false,
             fx_cache: Default::default(),
             solo_was: None,
+            pushes: 0,
+            sel_apply: None,
         }
     }
 }
@@ -664,6 +670,8 @@ impl Stack {
             mask_view: false,
             fx_cache: Default::default(),
             solo_was: None,
+            pushes: 0,
+            sel_apply: None,
         };
         (stack, PixBuf::new(w, h, vec![0; (w * h * 4) as usize]))
     }
@@ -996,6 +1004,11 @@ impl Stack {
                     self.resync();
                     return true;
                 }
+                Step::Select(c) => {
+                    self.sel_apply = Some(if back { c.0.clone() } else { c.1.clone() });
+                    self.done(Step::Select(c), at, back);
+                    return true;
+                }
                 Step::Text(uid, _) | Step::Fill(uid, _) | Step::Paint(uid) => (uid, false),
                 Step::Mask(uid) => (uid, true),
             };
@@ -1116,6 +1129,8 @@ impl Stack {
             mask_view: false,
             fx_cache: Default::default(),
             solo_was: None,
+            pushes: 0,
+            sel_apply: None,
         };
         for (k, (m, bytes)) in list.iter().zip(pictures).enumerate() {
             let (pw, ph, px) = crate::imgfmt::decode_rgba(bytes)?;

@@ -1,7 +1,50 @@
 //! Selections and history: carrying and clearing pieces, picking colours, undo and redo, and tool-state helpers.
 use super::*;
 
+/// A selection as undo keeps it: its box and its shape.
+pub type SelState = (Option<Rect>, Option<lasso::Shape>);
+
+fn same_shape(a: &Option<lasso::Shape>, b: &Option<lasso::Shape>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => a.area == b.area && std::sync::Arc::ptr_eq(&a.bits, &b.bits),
+        _ => false,
+    }
+}
+
 impl Paint {
+    /// Each change of the selection is one undo step, in order with the paint steps, so Ctrl+Z takes back a lasso or
+    /// marquee. Seen once a frame. While a tool, transform or adjustment is open the "before" is kept; a change that
+    /// arrives with another step (a move of the pixels, a transform) rides on that step and makes none of its own.
+    pub(super) fn track_selection(&mut self, d: &mut Doc) {
+        if self.sel_of != Some(d.id) {
+            self.sel_seen = None;
+            return;
+        }
+        if self.drag.is_some() || self.xform.is_some() || self.live.is_some() || self.fx_drag.is_some() {
+            return;
+        }
+        let now: SelState = (self.sel, self.shape.clone());
+        if let Some((id, was_sel, was_shape, pushes)) = self.sel_seen.take()
+            && id == d.id
+            && pushes == d.stack.pushes
+            && (was_sel != now.0 || !same_shape(&was_shape, &now.1))
+        {
+            d.stack.push_select((was_sel, was_shape), now.clone());
+        }
+        self.sel_seen = Some((d.id, now.0, now.1, d.stack.pushes));
+    }
+    /// After an undo or redo: a selection step puts its selection back, and the tracker takes the result as seen.
+    fn apply_selection_step(&mut self, d: &mut Doc) {
+        if let Some((sel, shape)) = d.stack.sel_apply.take() {
+            self.sel = sel;
+            self.shape = shape;
+            self.float = None;
+            self.outline.clear();
+        }
+        self.sel_seen = Some((d.id, self.sel, self.shape.clone(), d.stack.pushes));
+    }
+
     pub(super) fn inside_selection(&self, x: i32, y: i32) -> bool {
         self.sel.is_some_and(|s| s.contains(x, y)) && self.active_shape().is_none_or(|shape| shape.holds(x, y))
     }
@@ -97,6 +140,7 @@ impl Paint {
         let size = (doc.buf.w, doc.buf.h);
         if doc.stack.undo(&mut doc.buf) {
             self.after_history(doc, size);
+            self.apply_selection_step(doc);
         }
     }
     pub(super) fn redo(&mut self, doc: &mut Doc) {
@@ -112,6 +156,7 @@ impl Paint {
         let size = (doc.buf.w, doc.buf.h);
         if doc.stack.redo(&mut doc.buf) {
             self.after_history(doc, size);
+            self.apply_selection_step(doc);
         }
     }
     /// Before a jump through the History panel: the open adjustment and transform go, so each step taken is one
