@@ -322,3 +322,24 @@ fn lines_and_hollow_boxes_cover_their_outline_wherever_they_point() {
     assert_eq!(r.get(30, 8)[3], 255);
     assert_eq!(r.get(30, 30)[3], 0);
 }
+
+/// The row spans give exactly what scanning the whole bounding box gives, for wide flat and round lines and boxes.
+#[test]
+fn row_spans_match_a_full_scan() {
+    let cases = [
+        (Outline::Line, (6.0, 9.0), (57.0, 30.0), 16.0, false, false),
+        (Outline::Line, (6.0, 9.0), (57.0, 30.0), 16.0, false, true),
+        (Outline::Line, (20.0, 5.0), (20.0, 58.0), 14.0, false, false),
+        (Outline::Line, (58.0, 50.0), (9.0, 12.0), 9.0, false, false),
+        (Outline::Rect, (8.0, 6.0), (56.0, 58.0), 4.0, false, false),
+        (Outline::Rect, (8.0, 6.0), (56.0, 58.0), 6.0, false, true),
+        (Outline::Rect, (30.0, 6.0), (38.0, 58.0), 4.0, false, true),
+    ];
+    for (what, from, to, width, filled, round) in cases {
+        let mut fast = buf();
+        smooth_shape(&mut fast, what, from, to, width, filled, round, Some([9, 9, 9]), None);
+        let mut slow = buf();
+        smooth_shape_with(&mut slow, what, from, to, width, filled, round, Some([9, 9, 9]), None, false);
+        assert_eq!(fast.px, slow.px, "{what:?} {from:?} {to:?} {width} round {round}");
+    }
+}

@@ -90,6 +90,22 @@ pub fn smooth_shape(
     colour: Option<[u8; 3]>,
     clip: Option<Rect>,
 ) {
+    smooth_shape_with(b, what, from, to, width, filled, round, colour, clip, true);
+}
+
+/// `cull` off scans the whole bounding box: the reference the tests compare the culled spans with.
+pub(crate) fn smooth_shape_with(
+    b: &mut PixBuf,
+    what: Outline,
+    from: (f32, f32),
+    to: (f32, f32),
+    width: f32,
+    filled: bool,
+    round: bool,
+    colour: Option<[u8; 3]>,
+    clip: Option<Rect>,
+    cull: bool,
+) {
     let half = (width * 0.5).max(0.5);
     let (lo, hi) = ((from.0.min(to.0), from.1.min(to.1)), (from.0.max(to.0), from.1.max(to.1)));
     let (cx, cy, rx, ry) = ((lo.0 + hi.0) * 0.5, (lo.1 + hi.1) * 0.5, ((hi.0 - lo.0) * 0.5).max(0.01), ((hi.1 - lo.1) * 0.5).max(0.01));
@@ -100,12 +116,14 @@ pub fn smooth_shape(
         (hi.1 - lo.1 + width + 5.0).ceil() as i32,
     )
     .clip(b.w, b.h);
-    let reach = half + 2.0;
+    // Flat line ends stick out at the corners of the stroke's rectangle, up to half a width times root two.
+    let reach = half * if round { 1.0 } else { std::f32::consts::SQRT_2 } + 2.0;
     for y in area.y..area.y + area.h {
         // Only the pixels near the outline are worked out: a long diagonal line or a big hollow box would otherwise
         // test every pixel of its bounding box on each pointer move.
         let py = y as f32 + 0.5;
         let spans: [(i32, i32); 2] = match what {
+            _ if !cull => [(area.x, area.x + area.w), (0, 0)],
             Outline::Line => {
                 let dy = to.1 - from.1;
                 let (t0, t1) = if dy.abs() < 1e-4 {
