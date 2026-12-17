@@ -363,15 +363,6 @@ impl Paint {
         if t == Tool::Brush {
             switch(ui, &mut self.opts.paper, "paper", "", "Paper texture: every stroke catches on it");
         }
-        if matches!(t, Tool::Brush | Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray) {
-            switch(
-                ui,
-                &mut self.opts.hold_snap,
-                "ellipse",
-                "",
-                "Hold to snap: rest the pen at the end to make a line, rectangle or ellipse",
-            );
-        }
         if super::assist_ui::follows(t) {
             let lit = self.opts.assist && self.bar_rulers && self.xform.is_none();
             let tip = if !self.bar_rulers {

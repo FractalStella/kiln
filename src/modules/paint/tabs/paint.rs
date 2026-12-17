@@ -98,6 +98,8 @@ const GPU_STACK_IDLE: Duration = Duration::from_secs(10);
 const SPRING: Duration = Duration::from_millis(250);
 /// How long a freehand stroke must rest before it snaps to the shape it was meant to be (QA-0203).
 const HOLD_SNAP: Duration = Duration::from_millis(600);
+/// Hold to snap is hidden and off until it is reworked (snap all shapes, keep resizing while the pen is held).
+const HOLD_SNAP_ON: bool = false;
 /// How far, on screen, the pen may drift and still count as resting.
 const HOLD_SLOP: f32 = 4.0;
 /// How close, in canvas pixels, a Polygon lasso click must be to its first corner to close the shape.

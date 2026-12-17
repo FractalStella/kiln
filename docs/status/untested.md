@@ -134,6 +134,8 @@ Every package below is only written or reviewed, never played in a running game 
 - docs/ember-cards.md (2026-12-11): the `ember()` helper (token over stdin) and the curl examples were never run.
 - `.claude/agents/` (2026-12-06): code-reviewer, design-reviewer, explorer and architect are written, never run. qa-card-worker (2026-12-11) is written, never run on a real batch.
 
+- 2026-12-17 (Hold to snap hidden: toolbar switch removed, `HOLD_SNAP_ON` false in paint.rs): compiled on GitHub only if CI runs, nothing run by hand; no unit test covers the hidden switch.
+
 ## Compiled, tests not run (written before the test split; the unit tests among them passed in the full run of 2026-12-11, the screens were still not looked at)
 - Paint New texture window (QA-0005, 2026-12-10): seen only in windowless screenshots (paint_new, paint_new_a4); never clicked through in a real window. Not checked: Save size and Forget, the remembered last size between runs, creating an 8192 px texture (memory, GPU), the graphics-card limit greying, the colour picker. The new unit tests in tests/unit/modules/paint/tabs/paint/new_texture.rs were not run.
 - Picture tags in exported PNGs (QA-0005): pHYs and sRGB / gamma 1.0 chunks written by imgfmt::png_tagged (Paint Export, Paint's Forge sprite, Forge picture files, Godot material textures); not opened in another program to check the print size or colour handling. Godot ignores both chunks: a Linear texture is not imported as data in Godot by itself (no .import setting is written for it).
