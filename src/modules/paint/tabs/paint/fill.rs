@@ -106,6 +106,24 @@ fn connected(m: &[bool], w: i32, h: i32, x0: i32, y0: i32) -> Vec<bool> {
     seen
 }
 
+/// The pixel of `core` nearest (x, y), within `reach` each way: a click close to a line still finds the part of the
+/// region on its side of the line.
+fn nearest_core(core: &[bool], w: i32, h: i32, x: i32, y: i32, reach: i32) -> Option<(i32, i32)> {
+    if core[(y * w + x) as usize] {
+        return Some((x, y));
+    }
+    let mut best: Option<(i32, (i32, i32))> = None;
+    for ny in (y - reach).max(0)..=(y + reach).min(h - 1) {
+        for nx in (x - reach).max(0)..=(x + reach).min(w - 1) {
+            let d = (nx - x).pow(2) + (ny - y).pow(2);
+            if core[(ny * w + nx) as usize] && best.is_none_or(|b| d < b.0) {
+                best = Some((d, (nx, ny)));
+            }
+        }
+    }
+    best.map(|b| b.1)
+}
+
 /// The runs a flood fill from (x, y) covers in `px` (RGBA, w by h). `gap` closes openings in the lines up to that
 /// many pixels wide on each side (the region is eroded, the part the click reaches kept, and grown back inside the
 /// original region); `grow` then spreads the fill that many pixels further, under the lines.
@@ -134,8 +152,8 @@ pub fn region(px: &[u8], w: i32, h: i32, x: i32, y: i32, tol: f32, sel: Option<R
         let unset: Vec<bool> = m.iter().map(|v| !v).collect();
         let near_wall = spread(&unset, cw, ch, gap);
         let core: Vec<bool> = m.iter().zip(&near_wall).map(|(a, wall)| *a && !*wall).collect();
-        if core[(y * cw + x) as usize] {
-            let reached = connected(&core, cw, ch, x, y);
+        if let Some((sx, sy)) = nearest_core(&core, cw, ch, x, y, 2 * gap + 1) {
+            let reached = connected(&core, cw, ch, sx, sy);
             let back = spread(&reached, cw, ch, gap);
             m = m.iter().zip(&back).map(|(a, b)| *a && *b).collect();
         }

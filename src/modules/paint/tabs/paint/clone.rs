@@ -22,6 +22,9 @@ pub struct Run {
     pub hard: f32,
     /// 0 to 1: how much of the copy shows.
     pub alpha: f32,
+    /// How strongly each pixel has been stamped so far this stroke (0 to 255; empty until the first dab), so
+    /// crossing dabs below full opacity do not build up past it.
+    pub reached: Vec<u8>,
 }
 
 /// How much of the copy shows at distance `d` from the dab's centre, for a dab of radius `r`: 1 inside the hard
@@ -109,10 +112,13 @@ pub fn tone_shift(run: &Run, b: &PixBuf, cx: i32, cy: i32, r: f32) -> [f32; 3] {
 }
 
 /// One dab of `size` pixels across at (cx, cy), kept inside `sel`.
-pub fn dab(b: &mut PixBuf, run: &Run, cx: i32, cy: i32, size: i32, sel: Option<Rect>) {
+pub fn dab(b: &mut PixBuf, run: &mut Run, cx: i32, cy: i32, size: i32, sel: Option<Rect>) {
     let r = size.max(1) as f32 / 2.0;
     let ri = r.ceil() as i32;
     let shift = if run.heal { tone_shift(run, b, cx, cy, r) } else { [0.0; 3] };
+    if run.reached.len() != (run.w.max(0) * run.h.max(0)) as usize {
+        run.reached = vec![0; (run.w.max(0) * run.h.max(0)) as usize];
+    }
     for y in (cy - ri).max(0)..=(cy + ri).min(b.h - 1) {
         for x in (cx - ri).max(0)..=(cx + ri).min(b.w - 1) {
             if sel.is_some_and(|s| !s.contains(x, y)) {
@@ -131,14 +137,19 @@ pub fn dab(b: &mut PixBuf, run: &Run, cx: i32, cy: i32, size: i32, sel: Option<R
                     s[k] = (s[k] as f32 + shift[k]).round().clamp(0.0, 255.0) as u8;
                 }
             }
-            let dst = b.get(x, y);
-            b.put(x, y, over(dst, s, weight));
+            // Each pixel is the stroke's start laid over once, at the strongest dab it got.
+            let (i, strength) = ((y * run.w + x) as usize, (weight * 255.0).round() as u8);
+            if x >= run.w || y >= run.h || strength <= run.reached[i] {
+                continue;
+            }
+            run.reached[i] = strength;
+            b.put(x, y, over(b.before(x, y), s, strength as f32 / 255.0));
         }
     }
 }
 
 /// Dabs along the line from `from` to `to`, close enough to leave no gaps; `from` itself was dabbed already.
-pub fn line(b: &mut PixBuf, run: &Run, from: (i32, i32), to: (i32, i32), size: i32, sel: Option<Rect>) {
+pub fn line(b: &mut PixBuf, run: &mut Run, from: (i32, i32), to: (i32, i32), size: i32, sel: Option<Rect>) {
     let mut pts = vec![];
     ops::bresenham(from.0, from.1, to.0, to.1, |x, y| pts.push((x, y)));
     let step = (size / 5).max(1) as usize;

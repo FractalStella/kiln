@@ -10,26 +10,39 @@ const HAD_AREA: f32 = 1.0;
 const AREA_CHANGED: f32 = 0.5;
 
 impl Paint {
+    /// The end of a press on the canvas: the drag is done.
+    fn pointer_up(&mut self, d: &mut Doc) {
+        self.end_draw(d);
+        self.drag_button = None;
+        self.tile_off = (0, 0);
+        self.fine = None;
+        self.assist_track = None;
+        self.shift_held = false;
+        self.pressure = None;
+    }
     pub(super) fn handle_keys(&mut self, ui: &egui::Ui, doc: &mut Doc) {
         let ctx = ui.ctx();
+        let (events, mods) = ctx.input(|i| (i.events.clone(), i.modifiers));
+        let picker_key = crate::ui::keymap::keys(super::actions::TAB, super::actions::tool_action(Tool::Pick)).map(|k| k.logical_key);
+        // The hold-to-pick key is let go of even while a text field has the keys, so the picker does not stick.
+        if events.iter().any(|e| matches!(e, egui::Event::Key { key, pressed: false, .. } if Some(*key) == picker_key)) {
+            if let Some((t, at, used)) = self.spring.take() {
+                if used || at.elapsed() > SPRING {
+                    self.tool = t;
+                }
+            }
+        }
         if ctx.text_edit_focused() {
             return;
         }
-        let (events, mods) = ctx.input(|i| (i.events.clone(), i.modifiers));
         let mut copied = false;
         let mut pasted = false;
-        let picker_key = crate::ui::keymap::keys(super::actions::TAB, super::actions::tool_action(Tool::Pick)).map(|k| k.logical_key);
         for e in &events {
             match e {
-                egui::Event::Key { key, pressed: false, .. } if Some(*key) == picker_key => {
-                    if let Some((t, at, used)) = self.spring.take() {
-                        if used || at.elapsed() > SPRING {
-                            self.tool = t;
-                        }
-                    }
-                }
-                // A pen's Back button arrives as Alt+Left, Browser Back or the mouse's Back button: it undoes (QA-0070).
-                egui::Event::Key { key: egui::Key::BrowserBack, pressed: true, .. } => self.undo(doc),
+                // A pen's Back button arrives as Alt+Left, Browser Back or the mouse's Back button: it undoes (QA-0070);
+                // Forward redoes. Only over the canvas, as elsewhere they belong to what is under the pointer.
+                egui::Event::Key { key: egui::Key::BrowserBack, pressed: true, .. } if self.back_undoes => self.undo(doc),
+                egui::Event::Key { key: egui::Key::BrowserForward, pressed: true, .. } if self.back_undoes => self.redo(doc),
                 egui::Event::Key { key: egui::Key::ArrowLeft, pressed: true, modifiers, repeat: false, .. }
                     if modifiers.alt && !modifiers.command && !modifiers.shift && self.back_undoes =>
                 {
@@ -77,7 +90,11 @@ impl Paint {
                         K::Enter if !self.outline.is_empty() => self.poly_close(doc),
                         K::Escape if !self.outline.is_empty() => self.outline.clear(),
                         K::Backspace if self.xform.is_some() => {}
-                        K::Backspace => self.clear_sel(doc),
+                        K::Backspace => {
+                            if !self.assist_remove_picked(doc) {
+                                self.clear_sel(doc);
+                            }
+                        }
                         K::Escape => self.deselect(),
                         _ => {}
                     }
@@ -127,7 +144,7 @@ impl Paint {
             }
         }
         self.flip_w = self.flip_view.then_some(d.buf.w as f32);
-        if self.docs.len() > 1 {
+        if self.board_shows_others() {
             // The other canvases of the board are drawn upright, so a turned view needs a single canvas.
             self.rot = 0.0;
         }
@@ -175,7 +192,7 @@ impl Paint {
                         && !self.over_header(pos)
                         && !self.over_ruler(pos)
                         && self.drag.is_none()
-                        && button != egui::PointerButton::Extra1
+                        && !matches!(button, egui::PointerButton::Extra1 | egui::PointerButton::Extra2)
                         && !self.stray(pos) =>
                 {
                     let (x, y) = self.to_texel(pos);
@@ -186,7 +203,7 @@ impl Paint {
                     self.shift_held = modifiers.shift;
                     if space && modifiers.command && button == egui::PointerButton::Primary {
                         self.drag = Some(Drag::Zoom { anchor: pos, zoom0: self.zoom });
-                    } else if space && modifiers.shift && button == egui::PointerButton::Primary && self.docs.len() <= 1 {
+                    } else if space && modifiers.shift && button == egui::PointerButton::Primary && !self.board_shows_others() {
                         let centre = self.to_screen(self.page_px.x * 0.5, self.page_px.y * 0.5);
                         let angle0 = (pos - centre).angle();
                         self.drag = Some(Drag::Turn { centre, angle0, rot0: self.rot });
@@ -213,19 +230,19 @@ impl Paint {
                             modifiers.command,
                         );
                     }
+                    self.drag_button = self.drag.is_some().then_some(button);
                 }
                 egui::Event::PointerButton { button: egui::PointerButton::Extra1, pressed: true, .. } if self.back_undoes => self.undo(d),
-                egui::Event::PointerButton { pos, pressed: false, .. } if !self.stray(pos) => {
+                egui::Event::PointerButton { button: egui::PointerButton::Extra2, pressed: true, .. } if self.back_undoes => self.redo(d),
+                // Only the button that started the drag ends it.
+                egui::Event::PointerButton { pos, button, pressed: false, .. }
+                    if !self.stray(pos) && (self.drag.is_none() || self.drag_button.is_none_or(|b| b == button)) =>
+                {
                     if let Some(Drag::Size { at, moved: false, .. }) = self.drag {
                         self.drag = None;
                         self.begin_draw(d, at.0, at.1, 2, true, false);
                     }
-                    self.end_draw(d);
-                    self.tile_off = (0, 0);
-                    self.fine = None;
-                    self.assist_track = None;
-                    self.shift_held = false;
-                    self.pressure = None;
+                    self.pointer_up(d);
                 }
                 egui::Event::PointerMoved(pos) if !self.stray(pos) => {
                     let (x, y) = self.to_texel(pos);
@@ -288,6 +305,12 @@ impl Paint {
                 }
                 _ => {}
             }
+        }
+        // A release that never came (let go outside the window, or the window lost the focus) still ends the drag.
+        // While the pen is down its system mouse copy can report stray button changes, so then only focus counts.
+        let pen_down = self.pen_at.is_some();
+        if self.drag.is_some() && ctx.input(|i| !i.focused || (!pen_down && !i.pointer.any_down())) {
+            self.pointer_up(d);
         }
         self.hold_snap(d);
         if !resp.hovered() && self.drag.is_none() {

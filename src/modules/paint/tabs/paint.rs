@@ -258,6 +258,26 @@ struct Draw {
     rest_since: std::time::Instant,
     snapped: bool,
     clone: Option<clone::Run>,
+    /// The options the stroke started with (pressure aside), so switching tools or settings mid-stroke changes nothing.
+    eo: Opts,
+    /// The stroke's size before pen pressure.
+    size: i32,
+    /// A Select or Lasso drag inside the selection moves its outline, not the pixels: where it was.
+    sel_from: Option<(Rect, Option<lasso::Shape>)>,
+}
+/// A fingerprint of a clipboard picture, to tell whether the clipboard still holds the one it held before.
+fn clip_print(w: usize, h: usize, d: &[u8]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut s = std::collections::hash_map::DefaultHasher::new();
+    (w, h, d).hash(&mut s);
+    s.finish()
+}
+/// A brush `size` as pen `pressure` (when it sets the size) makes it: a quarter of it at the lightest touch.
+fn pressed(size: i32, pressure: Option<f32>) -> i32 {
+    match pressure {
+        Some(p) => ((size as f32 * (0.25 + 0.75 * p.clamp(0.0, 1.0))).round() as i32).max(1),
+        None => size,
+    }
 }
 /// Puts a picked-up piece at (nx, ny) over the picture as it was when the drag began, clearing where it came from
 /// unless it is a copy. Returns the piece's lasso shape at its new place, if it has one.
@@ -433,6 +453,8 @@ pub struct Paint {
     pen_at: Option<(Pos2, std::time::Instant)>,
     /// The pointer is over the canvas, so the Back button (pen, mouse, Alt+Left) undoes instead of leaving Paint.
     back_undoes: bool,
+    /// The pointer button that started the drag in progress.
+    drag_button: Option<egui::PointerButton>,
     /// The Navigator card (QA-0173) is shown over the canvas.
     navigator: bool,
     /// The Navigator's picture, kept while the canvas does not change: (doc id, revision, texture).
@@ -491,7 +513,9 @@ pub struct Paint {
     text_focus: bool,
     text_c1: [u8; 4],
     clip: Option<Img>,
-    clip_local_only: bool,
+    /// What the system clipboard held just after Paint's last copy (its fingerprint; None when it held no picture):
+    /// while it still holds that, Paint's own copy is the newest and is pasted as it is.
+    clip_mark: Option<u64>,
     /// The soft brush's tip edge for the cursor, with what it was made from, so it is found again only when the tip changes.
     tip_cursor: Option<(TipKey, Vec<(f32, f32)>)>,
     mouse: Option<(i32, i32)>,
@@ -508,6 +532,8 @@ pub struct Paint {
     /// Drawing rulers by canvas (QA-0196), the handle being dragged (ruler, point) and what the stroke follows.
     assist: std::collections::BTreeMap<u32, Vec<crate::ui::canvas2d::assist::Ruler>>,
     assist_drag: Option<(usize, usize)>,
+    /// The drawing ruler last pressed on (its canvas and its place in that canvas's list), which Delete takes away.
+    assist_picked: Option<(u32, usize)>,
     assist_track: Option<crate::ui::canvas2d::assist::Track>,
     /// The symmetry handle being dragged (QA-0187).
     sym_drag: Option<symmetry_ui::Grab>,
@@ -808,6 +834,7 @@ impl Paint {
             pen_seen: false,
             pen_at: None,
             back_undoes: false,
+            drag_button: None,
             navigator: false,
             nav_tex: None,
             timelapse: HashMap::new(),
@@ -847,7 +874,7 @@ impl Paint {
             text_focus: false,
             text_c1: [0; 4],
             clip: None,
-            clip_local_only: false,
+            clip_mark: None,
             tip_cursor: None,
             mouse: None,
             rng: 0x9e3779b9,
@@ -859,6 +886,7 @@ impl Paint {
             guide_drag: None,
             assist: Default::default(),
             assist_drag: None,
+            assist_picked: None,
             assist_track: None,
             sym_drag: None,
             sym_arm: false,
@@ -1208,7 +1236,7 @@ impl Paint {
         vec2(v.x * c - v.y * s, v.x * s + v.y * c)
     }
     fn rotate_view(&mut self, by: f32) {
-        if self.docs.len() > 1 {
+        if self.board_shows_others() {
             return;
         }
         self.rot = (self.rot + by).rem_euclid(std::f32::consts::TAU);
@@ -1262,19 +1290,26 @@ impl Paint {
     }
 
     fn eff_opts(&self) -> Opts {
+        let mut o = self.tool_opts(self.tool);
+        o.size = pressed(o.size, self.size_pressure());
+        o
+    }
+    /// The options `tool` paints with, before pen pressure.
+    fn tool_opts(&self, tool: Tool) -> Opts {
         let mut o = self.opts.clone();
-        if self.tool == Tool::Eraser {
+        if tool == Tool::Eraser {
             o.brush = o.eraser_brush.clone();
             o.size = o.eraser_size;
             o.round = o.eraser_round;
         }
-        if matches!(self.tool, Tool::Clone | Tool::Heal) {
+        if matches!(tool, Tool::Clone | Tool::Heal) {
             o.size = o.clone_size;
         }
-        if let (true, Some(p)) = (self.pen_pressure, self.shaped_pressure()) {
-            o.size = ((o.size as f32 * (0.25 + 0.75 * p.clamp(0.0, 1.0))).round() as i32).max(1);
-        }
         o
+    }
+    /// The pen's pressure (shaped by the pen curve) when pressure sets the size.
+    fn size_pressure(&self) -> Option<f32> {
+        self.shaped_pressure().filter(|_| self.pen_pressure)
     }
     fn begin_draw(&mut self, doc: &mut Doc, x: i32, y: i32, button: u8, alt: bool, ctrl: bool) {
         let selecting = matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand);
@@ -1292,11 +1327,18 @@ impl Paint {
             return;
         }
         let (x, y) = self.assist_begin(doc, x, y);
+        // Ctrl+click picks where to copy from (Alt stays the picker); it changes no pixels, so any layer will do.
+        if matches!(self.tool, Tool::Clone | Tool::Heal) && ctrl {
+            self.clone_src = Some((x, y));
+            self.clone_off = None;
+            self.status = format!("Copying from {x}, {y}");
+            return;
+        }
         if !doc.stack.list[doc.stack.active].shown && !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
             self.status = "This layer is hidden: show it to draw on it".into();
             return;
         }
-        if !matches!(self.tool, Tool::Select | Tool::Lasso) && self.refuse_folder(doc) {
+        if !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) && self.refuse_folder(doc) {
             return;
         }
         let locked = &doc.stack.list[doc.stack.active];
@@ -1309,13 +1351,6 @@ impl Paint {
             return;
         }
         if matches!(self.tool, Tool::Clone | Tool::Heal) {
-            // Ctrl+click picks where to copy from; Alt stays the picker.
-            if ctrl {
-                self.clone_src = Some((x, y));
-                self.clone_off = None;
-                self.status = format!("Copying from {x}, {y}");
-                return;
-            }
             if self.clone_src.is_none() {
                 self.status = "Ctrl+click on the canvas first, to set where to copy from".into();
                 return;
@@ -1323,15 +1358,20 @@ impl Paint {
         }
         let (a, o) = if button == 2 { (self.paint_colour(2), self.paint_colour(1)) } else { (self.paint_colour(1), self.paint_colour(2)) };
         let tool = self.tool;
-        self.cur_mode = match (selecting, self.shift_held, alt) {
-            (false, ..) => lasso::SelMode::Replace,
-            (_, true, true) => lasso::SelMode::Intersect,
-            (_, true, false) => lasso::SelMode::Add,
-            (_, false, true) => lasso::SelMode::Subtract,
-            _ => self.sel_mode,
-        };
-        self.sel_base =
-            (self.cur_mode != lasso::SelMode::Replace && tool != Tool::Wand).then(|| self.sel.map(|r| (r, self.active_shape()))).flatten();
+        // A polygon being clicked out keeps the mode and the selection its first corner started with.
+        let next_corner = tool == Tool::Lasso && self.opts.lasso_poly && !self.outline.is_empty();
+        if !next_corner {
+            self.cur_mode = match (selecting, self.shift_held, alt) {
+                (false, ..) => lasso::SelMode::Replace,
+                (_, true, true) => lasso::SelMode::Intersect,
+                (_, true, false) => lasso::SelMode::Add,
+                (_, false, true) => lasso::SelMode::Subtract,
+                _ => self.sel_mode,
+            };
+            self.sel_base = (self.cur_mode != lasso::SelMode::Replace && tool != Tool::Wand)
+                .then(|| self.sel.map(|r| (r, self.active_shape())))
+                .flatten();
+        }
         if !matches!(tool, Tool::Select | Tool::Lasso | Tool::Move) {
             self.float = None;
         }
@@ -1340,10 +1380,18 @@ impl Paint {
             && !doc.stack.editing_mask()
             && !matches!(tool, Tool::Select | Tool::Lasso | Tool::Wand | Tool::Move);
         doc.buf.begin();
-        if a[3] != 0 {
+        let lays_colour = match tool {
+            Tool::Brush | Tool::Pencil | Tool::Dither | Tool::Spray | Tool::Fill | Tool::Line | Tool::Rect | Tool::Ellipse | Tool::Gradient => true,
+            Tool::Lasso => self.opts.lasso_fill,
+            _ => false,
+        };
+        if a[3] != 0 && lays_colour {
             self.push_recent(if button == 2 { self.c2 } else { self.c1 });
         }
         let at = self.fine.unwrap_or((x as f32 + 0.5, y as f32 + 0.5));
+        let mut eo = self.tool_opts(tool);
+        let size = eo.size;
+        eo.size = pressed(size, self.size_pressure());
         let mut d = Draw {
             soft: vec![],
             from: at,
@@ -1362,10 +1410,12 @@ impl Paint {
             rest_since: std::time::Instant::now(),
             snapped: false,
             clone: None,
+            eo: eo.clone(),
+            size,
+            sel_from: None,
         };
         let (sel, mut rng) = (self.sel, self.rng);
-        let eo = self.eff_opts();
-        // A locked layer's selection does not carry its pixels away: a press inside it starts a new selection.
+        // A locked layer's pixels can't be carried away: a Ctrl+drag inside its selection moves only the outline.
         let pinned = doc.stack.list[doc.stack.active].lock_pixels || doc.stack.list[doc.stack.active].lock_pos;
         {
             let mut c = Ctx { o: &eo, sel, rng: &mut rng };
@@ -1374,8 +1424,8 @@ impl Paint {
                 Tool::Lasso if self.opts.lasso_poly && !self.outline.is_empty() => self.poly_point(doc, at),
                 Tool::Lasso => {
                     let filling = self.opts.lasso_fill;
-                    if !filling && self.inside_selection(x, y) && self.cur_mode == lasso::SelMode::Replace && !pinned {
-                        d.mv = Some(self.carry(doc, ctrl));
+                    if !filling && self.inside_selection(x, y) && self.cur_mode == lasso::SelMode::Replace {
+                        d.sel_from = self.carry_outline(doc, ctrl, pinned, &mut d.mv);
                     } else {
                         if self.cur_mode == lasso::SelMode::Replace && !filling {
                             self.deselect();
@@ -1384,8 +1434,8 @@ impl Paint {
                     }
                 }
                 Tool::Select => {
-                    if self.inside_selection(x, y) && self.cur_mode == lasso::SelMode::Replace && !pinned {
-                        d.mv = Some(self.carry(doc, ctrl));
+                    if self.inside_selection(x, y) && self.cur_mode == lasso::SelMode::Replace {
+                        d.sel_from = self.carry_outline(doc, ctrl, pinned, &mut d.mv);
                     } else {
                         self.sel = None;
                         self.shape = None;
@@ -1406,8 +1456,10 @@ impl Paint {
                 }
                 Tool::Move => d.mv = Some(self.carry(doc, ctrl)),
                 Tool::Wand => {
+                    // A folder has no pixels of its own: the wand reads the picture.
+                    let folder = doc.stack.list[doc.stack.active].folder && !doc.stack.editing_mask();
                     let reference = doc.stack.reference_at();
-                    let all = reference.is_none() && eo.wand_all && doc.refresh_view();
+                    let all = reference.is_none() && (eo.wand_all || folder) && doc.refresh_view();
                     let src = match (reference.and_then(|k| doc.stack.list[k].buf.as_ref()), &doc.view) {
                         (Some(r), _) => &r.px[..],
                         (None, Some(v)) if all => &v.px[..],
@@ -1440,7 +1492,7 @@ impl Paint {
                         let off = self.clone_off.unwrap_or((0, 0));
                         // The layer itself is read back from the stroke's saved tiles (`PixBuf::before`); only every
                         // layer needs a copy, taken from the kept all-layers picture.
-                        let run = clone::Run {
+                        let mut run = clone::Run {
                             src: eo.clone_all.then(|| doc.flat()),
                             w: doc.buf.w,
                             h: doc.buf.h,
@@ -1448,8 +1500,9 @@ impl Paint {
                             heal: tool == Tool::Heal,
                             hard: eo.clone_hard,
                             alpha: eo.clone_alpha,
+                            reached: Vec::new(),
                         };
-                        clone::dab(&mut doc.buf, &run, x, y, eo.size, sel);
+                        clone::dab(&mut doc.buf, &mut run, x, y, eo.size, sel);
                         doc.buf.keep_inside_guard();
                         d.clone = Some(run);
                     }
@@ -1512,10 +1565,9 @@ impl Paint {
     /// A freehand stroke that has rested for `HOLD_SNAP` becomes the shape its path was heading for (QA-0203): the
     /// stroke is drawn again as that line, rectangle or ellipse, and the rest of the drag leaves it alone.
     fn hold_snap(&mut self, doc: &mut Doc) {
-        let eo = self.eff_opts();
         let (sel, force) = (self.sel, self.force());
         let Some(Drag::Draw(d)) = &mut self.drag else { return };
-        if d.snapped || d.mv.is_some() || d.rest_since.elapsed() < HOLD_SNAP || !eo.hold_snap || d.path.len() < 3 {
+        if d.snapped || d.mv.is_some() || d.rest_since.elapsed() < HOLD_SNAP || !d.eo.hold_snap || d.path.len() < 3 {
             return;
         }
         let soft_tool = !d.soft.is_empty();
@@ -1527,7 +1579,7 @@ impl Paint {
             return;
         };
         d.snapped = true;
-        let (tool, a, o) = (d.tool, d.a, d.o);
+        let (tool, a, o, eo) = (d.tool, d.a, d.o, d.eo.clone());
         doc.buf.revert();
         if soft_tool {
             let line = quickshape::outline(&found);
@@ -1541,13 +1593,14 @@ impl Paint {
                 }
             }
         } else {
-            let (kind, p0, p1) = quickshape::corners(&found);
             let mut shape_opts = eo.clone();
             shape_opts.fill_shape = false;
             let col = if tool == Tool::Eraser { [0; 4] } else { a };
             let mut rng = self.rng;
             let mut c = Ctx { o: &shape_opts, sel, rng: &mut rng };
-            shape(&mut doc.buf, &mut c, kind, p0.0, p0.1, p1.0, p1.1, col, false);
+            for (kind, p0, p1) in quickshape::pixel_pieces(&found) {
+                shape(&mut doc.buf, &mut c, kind, p0.0, p0.1, p1.0, p1.1, col, false);
+            }
             self.rng = rng;
         }
         doc.buf.keep_inside_guard();
@@ -1555,15 +1608,20 @@ impl Paint {
     }
     fn move_draw(&mut self, doc: &mut Doc, x: i32, y: i32, shift: bool) {
         let (sel, mut rng) = (self.sel, self.rng);
-        let wrap = self.opts.wrap;
-        let eo = self.eff_opts();
         let lean_now = self.canvas_lean();
         let force = self.force();
+        let pressure = self.size_pressure();
         let fine = self.fine.unwrap_or((x as f32 + 0.5, y as f32 + 0.5));
         let Some(Drag::Draw(d)) = &mut self.drag else {
             self.rng = rng;
             return;
         };
+        let now = pressed(d.size, pressure);
+        // A shape is drawn again on every move: the firmest press it had sets its size, so lifting the pen does not
+        // thin it.
+        d.eo.size = if matches!(d.tool, Tool::Line | Tool::Rect | Tool::Ellipse) { d.eo.size.max(now) } else { now };
+        let wrap = d.eo.wrap;
+        let eo = &d.eo;
         if d.snapped {
             self.rng = rng;
             return;
@@ -1576,7 +1634,7 @@ impl Paint {
             d.rest_at = fine;
             d.rest_since = std::time::Instant::now();
         }
-        if d.tool == Tool::Lasso && d.mv.is_none() {
+        if d.tool == Tool::Lasso && d.mv.is_none() && d.sel_from.is_none() {
             if !self.opts.lasso_poly && self.outline.last().is_none_or(|p| (p.0 - fine.0).hypot(p.1 - fine.1) >= 0.7) {
                 self.outline.push(fine);
             }
@@ -1595,7 +1653,7 @@ impl Paint {
         }
         let mut new_sel = None;
         {
-            let mut c = Ctx { o: &eo, sel, rng: &mut rng };
+            let mut c = Ctx { o: eo, sel, rng: &mut rng };
             match d.tool {
                 t if is_brush(t) => {
                     brush_line(&mut doc.buf, &mut c, t, (d.lx, d.ly), (x, y), d.a, d.o);
@@ -1603,7 +1661,7 @@ impl Paint {
                     d.ly = y;
                 }
                 Tool::Clone | Tool::Heal => {
-                    if let Some(run) = &d.clone {
+                    if let Some(run) = &mut d.clone {
                         clone::line(&mut doc.buf, run, (d.lx, d.ly), (x, y), eo.size, sel);
                         doc.buf.keep_inside_guard();
                     }
@@ -1611,7 +1669,7 @@ impl Paint {
                     d.ly = y;
                 }
                 Tool::Line | Tool::Rect | Tool::Ellipse
-                    if eo.smooth && !eo.wrap && !symmetry::Sym::of(&eo, doc.buf.w as f32, doc.buf.h as f32).active() =>
+                    if eo.smooth && !eo.wrap && !symmetry::Sym::of(eo, doc.buf.w as f32, doc.buf.h as f32).active() =>
                 {
                     doc.buf.revert();
                     let mut to = fine;
@@ -1645,7 +1703,11 @@ impl Paint {
                     gradient(&mut doc.buf, &c, d.x0, d.y0, x, y, d.a, d.o);
                 }
                 Tool::Select | Tool::Lasso => {
-                    if d.new_sel {
+                    if let Some((r, shape)) = &d.sel_from {
+                        let (dx, dy) = (x - d.x0, y - d.y0);
+                        self.shape = shape.as_ref().map(|s| s.moved_to(s.area.x + dx, s.area.y + dy));
+                        new_sel = Some(Rect::new(r.x + dx, r.y + dy, r.w, r.h));
+                    } else if d.new_sel {
                         // Corners in either order, cut to the canvas: a drag wholly off it selects nothing.
                         let (ax, ay) = (d.x0.min(x), d.y0.min(y));
                         let r = Rect::new(ax, ay, d.x0.max(x) - ax + 1, d.y0.max(y) - ay + 1).clip(doc.buf.w, doc.buf.h);
@@ -1727,11 +1789,12 @@ impl Paint {
         let mut loop_fill = None;
         match d {
             Drag::Draw(mut d) => {
-                if d.tool == Tool::Lasso && d.mv.is_none() && !self.opts.lasso_poly && self.opts.lasso_fill {
+                let carried = d.mv.is_some() || d.sel_from.is_some();
+                if d.tool == Tool::Lasso && !carried && !d.eo.lasso_poly && d.eo.lasso_fill {
                     loop_fill = Some(lasso::Shape::from_outline(&self.outline, doc.buf.w, doc.buf.h).filter(|s| s.area.w * s.area.h > 1));
                     self.outline.clear();
                     self.sel_base = None;
-                } else if d.tool == Tool::Lasso && d.mv.is_none() && !self.opts.lasso_poly {
+                } else if d.tool == Tool::Lasso && !carried && !d.eo.lasso_poly {
                     // A click, or a loop too small to see, is a click away: it clears the selection.
                     self.shape = lasso::Shape::from_outline(&self.outline, doc.buf.w, doc.buf.h).filter(|s| s.area.w * s.area.h > 1);
                     self.sel = self.shape.as_ref().map(|s| s.area);
@@ -1750,12 +1813,12 @@ impl Paint {
                     for (_, _, stroke) in &mut d.soft {
                         stroke.finish_on(&mut doc.buf, sel, &mut self.damp.1, now);
                     }
-                    let uuid = self.opts.brush.uuid.clone();
+                    let uuid = d.eo.brush.uuid.clone();
                     self.wet_carry = d
                         .soft
                         .first()
                         .and_then(|(_, _, s)| s.carried())
-                        .filter(|_| soft::Stroke::keeps_paint(&self.opts.brush))
+                        .filter(|_| soft::Stroke::keeps_paint(&d.eo.brush))
                         .map(|c| (uuid, c));
                     self.line_from = Some(d.raw);
                 }
@@ -1763,9 +1826,9 @@ impl Paint {
                     self.sel = None;
                 }
                 if matches!(d.tool, Tool::Select | Tool::Lasso)
-                    && d.mv.is_none()
-                    && !(d.tool == Tool::Lasso && self.opts.lasso_poly)
-                    && !(d.tool == Tool::Lasso && self.opts.lasso_fill)
+                    && !carried
+                    && !(d.tool == Tool::Lasso && d.eo.lasso_poly)
+                    && !(d.tool == Tool::Lasso && d.eo.lasso_fill)
                 {
                     if let Some(base) = self.sel_base.take() {
                         let new = if d.tool == Tool::Select {
@@ -1784,7 +1847,7 @@ impl Paint {
                 doc.buf.lock_alpha = false;
                 // A carried selection stays floating: the next drag moves the same piece.
                 self.float = match (d.mv, self.sel) {
-                    (Some(mv), Some(at)) if !self.opts.wrap => {
+                    (Some(mv), Some(at)) if !d.eo.wrap => {
                         Some(Float { doc: doc.id, layer: doc.stack.active, version: doc.buf.version, at, mv })
                     }
                     _ => None,
@@ -1798,6 +1861,15 @@ impl Paint {
     }
     fn inside_selection(&self, x: i32, y: i32) -> bool {
         self.sel.is_some_and(|s| s.contains(x, y)) && self.active_shape().is_none_or(|shape| shape.holds(x, y))
+    }
+    /// A Select or Lasso press inside the selection: it moves the outline (what it returns: where the outline was),
+    /// or with Ctrl a copy of the pixels (put in `mv`), which a locked layer does not allow.
+    fn carry_outline(&self, doc: &Doc, ctrl: bool, pinned: bool, mv: &mut Option<Mv>) -> Option<(Rect, Option<lasso::Shape>)> {
+        if ctrl && !pinned {
+            *mv = Some(self.carry(doc, true));
+            return None;
+        }
+        self.sel.map(|r| (r, self.active_shape()))
     }
     /// The piece a Select, Lasso or Move drag carries: the one still floating from the last drag, or the selection
     /// (the whole layer when nothing is selected) lifted now.
@@ -1816,6 +1888,11 @@ impl Paint {
         self.sel = None;
         self.shape = None;
         self.float = None;
+    }
+    /// Select all: the whole canvas, dropping any shape the old selection had.
+    fn select_all(&mut self, doc: &Doc) {
+        self.deselect();
+        self.sel = Some(doc.buf.full());
     }
     fn sample_xy(&self, doc: &Doc, x: i32, y: i32) -> Option<(i32, i32)> {
         if self.opts.tile {
@@ -2034,7 +2111,9 @@ impl Paint {
             Some(s) => {
                 let piece = lasso::crop(&doc.buf, s, self.active_shape().as_ref());
                 // Also on the system clipboard, so Paste takes the newest copy from here or from another program.
-                self.clip_local_only = crate::platform::clipboard::copy_image(piece.w as usize, piece.h as usize, piece.d.clone()).is_err();
+                let _ = crate::platform::clipboard::copy_image(piece.w as usize, piece.h as usize, piece.d.clone());
+                // Read back: the clipboard may change the picture's format, so this is what to recognise later.
+                self.clip_mark = crate::platform::clipboard::paste_image().map(|(w, h, d)| clip_print(w, h, &d));
                 self.clip = Some(piece);
                 self.status = "Copied".into();
             }
@@ -2046,6 +2125,10 @@ impl Paint {
             return;
         }
         if self.refuse_locked(doc) {
+            return;
+        }
+        if doc.stack.list[doc.stack.active].keep_alpha && !doc.stack.editing_mask() {
+            self.status = "Keep alpha is on: turn it off in the Layers panel to erase".into();
             return;
         }
         if let Some(s) = self.sel {
@@ -2061,24 +2144,19 @@ impl Paint {
             }
         }
     }
-    /// Paste: a picture from the system clipboard (a screenshot, a copy from another program), else Paint's
-    /// own copy, as a new layer in the transform box, centred, ready to move and size.
+    /// Paste: the newest copy, Paint's own or a picture on the system clipboard (a screenshot, a copy from another
+    /// program), as a new layer in the transform box, centred, ready to move and size. It makes a layer of its own, so
+    /// a locked or folder layer being picked does not stop it.
     fn paste(&mut self, doc: &mut Doc) {
-        if self.refuse_folder(doc) {
-            return;
-        }
-        if self.refuse_locked(doc) {
-            return;
-        }
-        let outside = crate::platform::clipboard::paste_image().filter(|(w, h, d)| d.len() == w * h * 4).map(|(w, h, d)| Img {
-            w: w as i32,
-            h: h as i32,
-            d,
-        });
+        let outside = crate::platform::clipboard::paste_image().filter(|(w, h, d)| d.len() == w * h * 4);
+        let ours_newest = self.clip.is_some() && outside.as_ref().map(|(w, h, d)| clip_print(*w, *h, d)) == self.clip_mark;
+        let outside = outside.filter(|_| !ours_newest).map(|(w, h, d)| Img { w: w as i32, h: h as i32, d });
         let Some(img) = outside.or_else(|| self.clip.clone()) else {
             self.status = "Clipboard empty".into();
             return;
         };
+        // A box still open belongs to the layer under it, so it is applied before the new layer comes.
+        self.xform_commit(doc);
         doc.stack.add(&mut doc.buf, None, Some("Pasted".into()));
         self.place_import(doc, img);
     }

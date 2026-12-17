@@ -25,7 +25,7 @@ fn xf(w: i32, h: i32, c: (f32, f32)) -> Xform {
         liq_touched: false,
         held: None,
         dirty: false,
-        bounds: Rect::new(0, 0, 0, 0),
+        mask: Img::new(w, h),
         hist: Hist::default(),
     }
 }
@@ -270,4 +270,22 @@ fn a_liquify_stroke_is_one_undo_step_and_undo_brings_the_field_back() {
     let again = x.hist.forward(x.pose()).unwrap();
     x.set_pose(again);
     assert!(x.liq.as_ref().is_some_and(|f| (0..(f.w * f.h) as usize).any(|i| f.get(i) != [0.0; 2])));
+}
+
+#[test]
+fn pulling_a_handle_past_the_opposite_side_mirrors_the_piece() {
+    // Box 20 wide from x 40 to 60; the right handle pulled to x 30 makes it 10 wide, mirrored, right of it at 40.
+    let mut x = xf(20, 10, (50.0, 40.0));
+    x.drag(&held(&x, Grab::Scale(1, 0), (60.0, 40.0)), (30.0, 40.0), false, false);
+    assert!(near(x.scale, (-0.5, 1.0)), "{:?}", x.scale);
+    assert!(near(x.c, (35.0, 40.0)), "{:?}", x.c);
+}
+
+#[test]
+fn resizing_a_pulled_box_scales_its_corner_pulls_too() {
+    let mut x = xf(20, 10, (50.0, 40.0));
+    x.quad[1] = (4.0, 2.0);
+    x.drag(&held(&x, Grab::Scale(1, 1), (60.0, 45.0)), (80.0, 55.0), false, false);
+    assert!(near(x.scale, (2.0, 2.0)), "{:?}", x.scale);
+    assert!(near(x.quad[1], (8.0, 4.0)), "{:?}", x.quad[1]);
 }

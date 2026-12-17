@@ -307,6 +307,12 @@ pub fn mesh_render(image: &Img, pts: &[(f32, f32)], side: usize, smooth: bool, c
     if x1 <= x0 || y1 <= y0 {
         return none();
     }
+    let dist = |a: (f32, f32), b: (f32, f32)| ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
+    let path = |at: &dyn Fn(usize) -> usize| (1..side).map(|i| dist(pts[at(i - 1)], pts[at(i)])).sum::<f32>();
+    let across = (path(&|i| i) + path(&|i| (side - 1) * side + i)) / 2.0;
+    let down = (path(&|j| j * side) + path(&|j| j * side + side - 1)) / 2.0;
+    let reduced = if smooth { lasso::prefiltered(image, across / image.w as f32, down / image.h as f32) } else { None };
+    let image = reduced.as_ref().map_or(image, |r| &r.0);
     let (w, h) = (x1 - x0, y1 - y0);
     let mut d = vec![0u8; (w * h * 4) as usize];
     for t in triangles(side) {

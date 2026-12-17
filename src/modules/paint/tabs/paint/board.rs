@@ -20,6 +20,12 @@ impl Paint {
         vec2(p[0] as f32, p[1] as f32) * self.zoom
     }
 
+    /// Whether the board shows other canvases beside the current one: then the view cannot turn, as they are drawn
+    /// upright.
+    pub(super) fn board_shows_others(&self) -> bool {
+        self.board_on && self.open.len() > 1
+    }
+
     /// Gives every open canvas a place (new ones go right of the others) and remembers their sizes for this frame.
     pub(super) fn place_on_board(&mut self, cx: &TabCtx) {
         self.board_rects.clear();

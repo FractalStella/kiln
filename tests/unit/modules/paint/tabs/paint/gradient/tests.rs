@@ -65,3 +65,15 @@ fn presets_are_sorted_and_span_the_ramp() {
         assert!(set.windows(2).all(|w| w[0].at <= w[1].at));
     }
 }
+
+/// The fine dither keeps the ends exact and only moves a value between two steps to one of them.
+#[test]
+fn noise_keeps_the_ends_and_stays_between_steps() {
+    let (a, b) = ([0, 0, 0, 255], [10, 10, 10, 255]);
+    assert_eq!(mix_noisy(a, b, 0.0, 0.49), a);
+    assert_eq!(mix_noisy(a, b, 1.0, -0.49), b);
+    // 10 * 0.25 = 2.5: noise picks 2 or 3, never further.
+    assert_eq!(mix_noisy(a, b, 0.25, -0.4)[0], 2);
+    assert_eq!(mix_noisy(a, b, 0.25, 0.4)[0], 3);
+    assert_eq!(mix(a, b, 0.5), [5, 5, 5, 255]);
+}

@@ -68,7 +68,7 @@ fn drag_with(paint: &mut Paint, doc: &mut Doc, tool: Tool, from: (i32, i32), to:
 }
 
 /// QA-0032: a moved selection lifts once; moving it again does not cut a new hole where it was.
-/// QA-0034: the lasso carries its selection the way the rectangle does.
+/// A Select or Lasso drag inside the selection moves its outline and leaves the pixels where they are.
 /// QA-0033, QA-0035: Ctrl+D, Esc and a click away clear a selection made by any selection tool.
 #[cfg(feature = "m-engine")]
 #[test]
@@ -90,10 +90,15 @@ fn selections_move_without_new_holes_and_clear_from_every_tool() {
     }
     doc.buf.end();
     paint.sel = Some(Rect::new(10, 10, 4, 4));
-    drag_with(&mut paint, &mut doc, Tool::Select, (11, 11), (31, 11));
+    drag_with(&mut paint, &mut doc, Tool::Select, (11, 11), (13, 11));
+    assert_eq!(paint.sel, Some(Rect::new(12, 10, 4, 4)), "the outline moved");
+    assert_eq!(doc.buf.get(10, 11), [255, 0, 0, 255], "the pixels did not");
+    drag_with(&mut paint, &mut doc, Tool::Select, (13, 11), (11, 11));
+    assert_eq!(paint.sel, Some(Rect::new(10, 10, 4, 4)));
+    drag_with(&mut paint, &mut doc, Tool::Move, (11, 11), (31, 11));
     assert_eq!(doc.buf.get(31, 11), [255, 0, 0, 255], "the patch moved");
     assert_eq!(doc.buf.get(11, 11)[3], 0, "the first move cuts the source");
-    drag_with(&mut paint, &mut doc, Tool::Select, (31, 11), (51, 11));
+    drag_with(&mut paint, &mut doc, Tool::Move, (31, 11), (51, 11));
     assert_eq!(doc.buf.get(51, 11), [255, 0, 0, 255]);
     assert_eq!(doc.buf.get(31, 11), blue, "the second move puts back what was under it");
     assert_eq!(doc.buf.get(11, 11)[3], 0, "and does not cut again");
@@ -101,7 +106,7 @@ fn selections_move_without_new_holes_and_clear_from_every_tool() {
     paint.undo(&mut doc);
     assert_eq!(doc.buf.get(31, 11), [255, 0, 0, 255]);
 
-    // Lasso: a loop selects, a drag inside carries it, a click away clears it.
+    // Lasso: a loop selects, a drag inside moves the outline, a click away clears it.
     paint.deselect();
     paint.tool = Tool::Lasso;
     paint.begin_draw(&mut doc, 28, 8, 1, false, false);
@@ -110,9 +115,11 @@ fn selections_move_without_new_holes_and_clear_from_every_tool() {
     }
     paint.end_draw(&mut doc);
     assert!(paint.sel.is_some(), "the lasso made a selection");
+    let before = paint.sel.expect("a lasso selection");
     drag_with(&mut paint, &mut doc, Tool::Lasso, (31, 11), (31, 31));
-    assert_eq!(doc.buf.get(31, 31), [255, 0, 0, 255], "the lasso moved its selection");
-    assert!(paint.sel.is_some());
+    assert_eq!(paint.sel, Some(Rect::new(before.x, before.y + 20, before.w, before.h)), "the lasso moved its outline");
+    assert!(paint.shape.as_ref().is_some_and(|s| s.holds(31, 31)), "with its shape");
+    assert_ne!(doc.buf.get(31, 31), [255, 0, 0, 255], "and left the pixels");
     drag_with(&mut paint, &mut doc, Tool::Lasso, (2, 60), (2, 60));
     assert!(paint.sel.is_none(), "a click away clears a lasso selection");
 
@@ -294,6 +301,29 @@ fn the_transform_box_resizes_cancels_and_places_imports() {
     assert_eq!(doc.buf.get(32, 32), [0, 255, 0, 255]);
 }
 
+/// Ctrl+T then Enter with no change leaves a soft-edged selection's pixels as they were, and a moved selection keeps
+/// its shape rather than becoming its bounding rectangle.
+#[cfg(feature = "m-engine")]
+#[test]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
+fn the_transform_box_keeps_soft_pixels_and_the_selection_shape() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    let red = [255u8, 0, 0, 255];
+    let id = paint.add_tex(&mut cx, "t", 64, 64, red.repeat(64 * 64));
+    let mut doc = paint.load_doc(&cx, id).unwrap();
+    let soft = lasso::Shape::from_ellipse(Rect::new(10, 10, 20, 20)).and_then(|s| s.feathered(4, 64, 64)).unwrap();
+    paint.sel = Some(soft.area);
+    paint.shape = Some(soft);
+    paint.start_transform(&mut doc);
+    paint.xform_commit(&mut doc);
+    assert!((0..64).all(|y| (0..64).all(|x| doc.buf.get(x, y) == red)), "nothing changed");
+    let shape = paint.shape.clone().expect("the selection keeps its shape");
+    assert!(shape.cover(20, 20) > 200 && shape.cover(10, 10) < 64, "still round");
+}
+
 #[cfg(feature = "m-engine")]
 #[test]
 #[ignore = "screenshots: set KILN_SHOTS and VK_ICD_FILENAMES (lavapipe) to run"]
@@ -414,4 +444,69 @@ fn new_file_opens_the_new_canvas_window() {
     assert!(paint.dialog.is_none());
     paint.started_new(&mut cx);
     assert!(matches!(paint.dialog, Some(Dialog::New(_))), "Ctrl+N in Paint ends in the New canvas window");
+}
+
+/// A pen pressure makes the brush smaller, never below one pixel; no pressure leaves it as set.
+#[test]
+fn pen_pressure_scales_the_size() {
+    assert_eq!(pressed(12, None), 12);
+    assert_eq!(pressed(12, Some(1.0)), 12);
+    assert_eq!(pressed(12, Some(0.0)), 3);
+    assert_eq!(pressed(1, Some(0.0)), 1);
+}
+
+/// A stroke keeps the tool and size it started with; a polygon's corners keep the mode of its first click; Delete
+/// leaves a Keep alpha layer alone; only tools that lay colour add it to the recent colours.
+#[cfg(feature = "m-engine")]
+#[test]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
+fn strokes_keep_their_start_and_erasing_respects_keep_alpha() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    let id = paint.add_tex(&mut cx, "t", 32, 32, vec![0; 32 * 32 * 4]);
+    let mut doc = paint.load_doc(&cx, id).unwrap();
+    paint.set_color(1, [255, 0, 0]);
+    paint.opts.size = 1;
+    paint.tool = Tool::Pencil;
+    paint.begin_draw(&mut doc, 2, 2, 1, false, false);
+    paint.tool = Tool::Eraser;
+    paint.opts.size = 9;
+    paint.opts.eraser_size = 9;
+    paint.move_draw(&mut doc, 10, 2, false);
+    paint.end_draw(&mut doc);
+    assert!(doc.buf.get(10, 2)[3] > 0, "still the pencil");
+    assert_eq!(doc.buf.get(10, 6)[3], 0, "at the size it started with");
+    assert_eq!(paint.recent.first(), Some(&[255, 0, 0]));
+
+    paint.set_color(1, [0, 255, 0]);
+    paint.tool = Tool::Select;
+    paint.begin_draw(&mut doc, 20, 20, 1, false, false);
+    paint.end_draw(&mut doc);
+    assert_eq!(paint.recent.first(), Some(&[255, 0, 0]), "a selection lays no colour");
+
+    paint.deselect();
+    paint.sel = Some(Rect::new(25, 25, 4, 4));
+    paint.tool = Tool::Lasso;
+    paint.opts.lasso_poly = true;
+    paint.opts.lasso_fill = false;
+    for (k, p) in [(2, 4), (20, 4), (20, 20), (2, 20)].into_iter().enumerate() {
+        paint.shift_held = k == 0;
+        paint.begin_draw(&mut doc, p.0, p.1, 1, false, false);
+        paint.end_draw(&mut doc);
+    }
+    paint.poly_close(&mut doc);
+    let sel = paint.sel.expect("a selection");
+    assert!(sel.contains(26, 26) && sel.contains(10, 10), "Shift on the first corner adds the whole polygon");
+    paint.opts.lasso_poly = false;
+
+    doc.stack.list[doc.stack.active].keep_alpha = true;
+    paint.deselect();
+    paint.sel = Some(Rect::new(0, 0, 4, 4));
+    paint.clear_sel(&mut doc);
+    assert!(doc.buf.get(2, 2)[3] > 0, "Keep alpha keeps the pixels");
+    doc.stack.list[doc.stack.active].keep_alpha = false;
+    paint.clear_sel(&mut doc);
+    assert_eq!(doc.buf.get(2, 2)[3], 0, "without it they are erased");
 }

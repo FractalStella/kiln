@@ -150,52 +150,106 @@ impl Shape {
         Shape::trimmed(area, bits)
     }
 
-    /// The edge made soft over `radius` pixels, which reach out as far on each side.
+    /// The edge made soft over `radius` pixels, which reach out as far on each side. Beyond the canvas repeats its
+    /// edge, so a selection that runs to the canvas edge stays fully selected there.
     pub fn feathered(&self, radius: i32, width: i32, height: i32) -> Option<Shape> {
-        let r = radius.max(0);
-        let x0 = (self.area.x - r).max(0);
-        let y0 = (self.area.y - r).max(0);
-        let area = Rect::new(x0, y0, (self.area.x + self.area.w + r).min(width) - x0, (self.area.y + self.area.h + r).min(height) - y0);
+        let on = self.area.clip(width, height);
+        if on.is_empty() {
+            return None;
+        }
+        // Three box blurs of about a third of the radius each look like a Gaussian; the margin is their reach.
+        let k = ((radius.max(0) as f32 / 3.0).ceil() as usize).max(1);
+        let m = 3 * k as i32;
+        let area = Rect::new(on.x - m, on.y - m, on.w + 2 * m, on.h + 2 * m);
         let (w, h) = (area.w as usize, area.h as usize);
-        let mut a: Vec<f32> = (0..w * h).map(|i| self.cover(area.x + (i % w) as i32, area.y + (i / w) as i32) as f32).collect();
-        // Three box blurs of about a third of the radius each look like a Gaussian.
-        let k = ((r as f32 / 3.0).ceil() as usize).max(1);
+        let mut a: Vec<f32> = (0..w * h)
+            .map(|i| self.cover((area.x + (i % w) as i32).clamp(0, width - 1), (area.y + (i / w) as i32).clamp(0, height - 1)) as f32)
+            .collect();
         for _ in 0..3 {
             a = blur_line(&a, w, h, k, true);
             a = blur_line(&a, w, h, k, false);
         }
-        Shape::trimmed(area, a.iter().map(|v| v.round().clamp(0.0, 255.0) as u8).collect())
+        Shape::trimmed_on_canvas(area, a.iter().map(|v| v.round().clamp(0.0, 255.0) as u8).collect(), width, height)
     }
 
-    /// The selection grown (`by` > 0) or shrunk (`by` < 0) by that many pixels.
+    /// The selection grown (`by` > 0) or shrunk (`by` < 0) by that many pixels, with round corners. Shrinking keeps
+    /// the canvas edge selected: only the selection's own border moves in.
     pub fn resized(&self, by: i32, width: i32, height: i32) -> Option<Shape> {
-        let n = by.abs();
-        let grow = by > 0;
-        let x0 = if grow { (self.area.x - n).max(0) } else { self.area.x };
-        let y0 = if grow { (self.area.y - n).max(0) } else { self.area.y };
-        let x1 = if grow { (self.area.x + self.area.w + n).min(width) } else { self.area.x + self.area.w };
-        let y1 = if grow { (self.area.y + self.area.h + n).min(height) } else { self.area.y + self.area.h };
-        let area = Rect::new(x0, y0, x1 - x0, y1 - y0);
-        let pick = |a: u8, b: u8| if grow { a.max(b) } else { a.min(b) };
-        // Beyond the shape counts as empty, so shrinking also eats the edge of the picture.
-        let mut cur: Vec<u8> =
-            (0..area.h).flat_map(|y| (0..area.w).map(move |x| (x, y))).map(|(x, y)| self.cover(area.x + x, area.y + y)).collect();
-        for _ in 0..n {
-            let mut next = cur.clone();
-            for y in 0..area.h {
-                for x in 0..area.w {
-                    let mut v = cur[(y * area.w + x) as usize];
-                    for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
-                        let (nx, ny) = (x + dx, y + dy);
-                        let o = if nx < 0 || ny < 0 || nx >= area.w || ny >= area.h { 0 } else { cur[(ny * area.w + nx) as usize] };
-                        v = pick(v, o);
-                    }
-                    next[(y * area.w + x) as usize] = v;
-                }
-            }
-            cur = next;
+        self.resize(by, width, height, true)
+    }
+
+    /// The band `width` pixels wide just inside the selection's edge, the canvas edge included (Border, Stroke
+    /// selection).
+    pub fn band(&self, width: i32, canvas_w: i32, canvas_h: i32) -> Option<Shape> {
+        match self.resize(-width.max(1), canvas_w, canvas_h, false) {
+            Some(inner) => Shape::combine(self, &inner, SelMode::Subtract),
+            None => Shape::trimmed_on_canvas(self.area, self.bits.to_vec(), canvas_w, canvas_h),
         }
-        Shape::trimmed(area, cur)
+    }
+
+    /// Grow or shrink by the exact (Euclidean) distance to the border. `canvas_selected`: whether beyond the canvas
+    /// counts as selected when shrinking.
+    fn resize(&self, by: i32, width: i32, height: i32, canvas_selected: bool) -> Option<Shape> {
+        let grow = by > 0;
+        let reach = by.unsigned_abs() as f64;
+        let pad = if grow { by } else { 1 };
+        let dom = Rect::new(self.area.x - pad, self.area.y - pad, self.area.w + 2 * pad, self.area.h + 2 * pad);
+        // Selected pixels off the canvas only matter within `by` of it, where they still grow onto it.
+        let dom = if grow {
+            let near = Rect::new(dom.x + by, dom.y + by, dom.w, dom.h).clip(width + 2 * by, height + 2 * by);
+            Rect::new(near.x - by, near.y - by, near.w, near.h)
+        } else {
+            dom
+        };
+        if dom.is_empty() {
+            return None;
+        }
+        let (w, h) = (dom.w as usize, dom.h as usize);
+        let at = |x: usize, y: usize| (dom.x + x as i32, dom.y + y as i32);
+        let seed = |x: usize, y: usize| {
+            let (x, y) = at(x, y);
+            let held = self.cover(x, y) >= 128;
+            let inside = x >= 0 && y >= 0 && x < width && y < height;
+            match (grow, canvas_selected) {
+                (true, _) => held,
+                (false, true) => !held && inside,
+                (false, false) => !held || !inside,
+            }
+        };
+        let bits = distance_rows(w, h, seed, |y, dist, out| {
+            for (x, o) in out.iter_mut().enumerate() {
+                let (cx, cy) = at(x, y);
+                let (d, c) = (dist[x].sqrt(), self.cover(cx, cy));
+                *o = if grow {
+                    c.max(((reach + 1.0 - d).clamp(0.0, 1.0) * 255.0).round() as u8)
+                } else {
+                    c.min(((d - reach).clamp(0.0, 1.0) * 255.0).round() as u8)
+                };
+            }
+        });
+        Shape::trimmed_on_canvas(dom, bits, width, height)
+    }
+
+    /// Like `trimmed`, after cutting the mask over `area` down to the canvas.
+    fn trimmed_on_canvas(area: Rect, bits: Vec<u8>, width: i32, height: i32) -> Option<Shape> {
+        let on = area.clip(width, height);
+        if on.is_empty() {
+            return None;
+        }
+        if on == area {
+            return Shape::trimmed(area, bits);
+        }
+        let mut out = Vec::with_capacity((on.w * on.h) as usize);
+        for y in on.y..on.y + on.h {
+            let row = ((y - area.y) * area.w + (on.x - area.x)) as usize;
+            out.extend_from_slice(&bits[row..row + on.w as usize]);
+        }
+        Shape::trimmed(on, out)
+    }
+
+    /// A selection from a coverage mask over `area` (which may reach off the canvas), as a transformed piece covers it.
+    pub fn from_coverage(area: Rect, bits: Vec<u8>, width: i32, height: i32) -> Option<Shape> {
+        Shape::trimmed_on_canvas(area, bits, width, height)
     }
 
     /// The painted part of a layer, as much selected as it is opaque (Select pixels in the layer menu).
@@ -427,6 +481,9 @@ pub fn warp(image: &Img, p: [(f32, f32); 4], smooth: bool, canvas: (i32, i32)) -
         return none();
     }
     let Some(inv) = square_to_quad(p).and_then(invert3) else { return none() };
+    let (kx, ky) = quad_scale(p, (image.w, image.h));
+    let reduced = if smooth { prefiltered(image, kx, ky) } else { None };
+    let image = reduced.as_ref().map_or(image, |r| &r.0);
     let (w, h) = (x1 - x0, y1 - y0);
     let (cx, cy) = (p.iter().map(|q| q.0 as f64).sum::<f64>() / 4.0, p.iter().map(|q| q.1 as f64).sum::<f64>() / 4.0);
     let side = (inv[6] * cx + inv[7] * cy + inv[8]).signum();
@@ -453,21 +510,37 @@ pub fn warp(image: &Img, p: [(f32, f32); 4], smooth: bool, canvas: (i32, i32)) -
     (Img { w, h, d }, x0, y0)
 }
 
-pub fn transform(image: &Img, degrees: f32, scale_x: f32, scale_y: f32, smooth: bool) -> Img {
+/// The picture turned by `degrees` and scaled, centred on canvas point `centre`. Only the part inside a
+/// `canvas`-sized area is made; returns it and its top left corner (a 1 by 1 clear picture when none of it shows).
+pub fn transform(image: &Img, degrees: f32, scale_x: f32, scale_y: f32, smooth: bool, centre: (f32, f32), canvas: (i32, i32)) -> (Img, i32, i32) {
     let (sin, cos) = degrees.to_radians().sin_cos();
     let (sx, sy) = (if scale_x.abs() < 0.01 { 0.01 } else { scale_x }, if scale_y.abs() < 0.01 { 0.01 } else { scale_y });
     let (half_w, half_h) = (image.w as f32 / 2.0, image.h as f32 / 2.0);
     let reach_x = (half_w * sx).abs() * cos.abs() + (half_h * sy).abs() * sin.abs();
     let reach_y = (half_w * sx).abs() * sin.abs() + (half_h * sy).abs() * cos.abs();
-    let w = ((reach_x * 2.0 - 0.01).ceil() as i32).clamp(1, 8192);
-    let h = ((reach_y * 2.0 - 0.01).ceil() as i32).clamp(1, 8192);
+    let full_w = ((reach_x * 2.0 - 0.01).ceil() as i64).max(1);
+    let full_h = ((reach_y * 2.0 - 0.01).ceil() as i64).max(1);
+    let px = (centre.0 - full_w as f32 / 2.0).round() as i64;
+    let py = (centre.1 - full_h as f32 / 2.0).round() as i64;
+    let (x0, y0) = (px.max(0), py.max(0));
+    let (x1, y1) = ((px + full_w).min(canvas.0 as i64), (py + full_h).min(canvas.1 as i64));
+    if x1 <= x0 || y1 <= y0 || image.w < 1 || image.h < 1 {
+        return (Img::new(1, 1), 0, 0);
+    }
+    let reduced = if smooth { prefiltered(image, sx.abs(), sy.abs()) } else { None };
+    let (src, fx, fy) = match &reduced {
+        Some((r, fx, fy)) => (r, *fx as f32, *fy as f32),
+        None => (image, 1.0, 1.0),
+    };
+    let (w, h) = ((x1 - x0) as i32, (y1 - y0) as i32);
     let mut d = vec![0u8; (w * h * 4) as usize];
     for y in 0..h {
         for x in 0..w {
-            let (dx, dy) = (x as f32 + 0.5 - w as f32 / 2.0, y as f32 + 0.5 - h as f32 / 2.0);
-            let u = (dx * cos + dy * sin) / sx + half_w;
-            let v = (-dx * sin + dy * cos) / sy + half_h;
-            let sample = sample(image, u, v, smooth);
+            let dx = (x0 - px + x as i64) as f32 + 0.5 - full_w as f32 / 2.0;
+            let dy = (y0 - py + y as i64) as f32 + 0.5 - full_h as f32 / 2.0;
+            let u = ((dx * cos + dy * sin) / sx + half_w) / fx;
+            let v = ((-dx * sin + dy * cos) / sy + half_h) / fy;
+            let sample = sample(src, u, v, smooth);
             if sample[3] > 0.0 {
                 let i = ((y * w + x) * 4) as usize;
                 for k in 0..3 {
@@ -477,7 +550,51 @@ pub fn transform(image: &Img, degrees: f32, scale_x: f32, scale_y: f32, smooth: 
             }
         }
     }
-    Img { w, h, d }
+    (Img { w, h, d }, x0 as i32, y0 as i32)
+}
+
+/// The picture averaged down by whole steps when it is drawn at half size or less (`kx`, `ky` its scale each way),
+/// so shrinking blends the pixels it drops instead of skipping them; returns it and the steps, None when no step
+/// is needed.
+pub(super) fn prefiltered(image: &Img, kx: f32, ky: f32) -> Option<(Img, i32, i32)> {
+    let step = |k: f32, n: i32| ((1.0 / k.max(1e-3)).floor() as i32).clamp(1, n.max(1));
+    let (fx, fy) = (step(kx, image.w), step(ky, image.h));
+    if fx == 1 && fy == 1 {
+        return None;
+    }
+    let (w, h) = ((image.w + fx - 1) / fx, (image.h + fy - 1) / fy);
+    let mut d = vec![0u8; (w * h * 4) as usize];
+    for y in 0..h {
+        for x in 0..w {
+            let (mut sum, mut n) = ([0.0f32; 4], 0.0f32);
+            for sy in y * fy..((y + 1) * fy).min(image.h) {
+                for sx in x * fx..((x + 1) * fx).min(image.w) {
+                    let p = read_px(image, sx, sy);
+                    for k in 0..4 {
+                        sum[k] += p[k];
+                    }
+                    n += 1.0;
+                }
+            }
+            if sum[3] > 0.0 {
+                let i = ((y * w + x) * 4) as usize;
+                for k in 0..3 {
+                    d[i + k] = (sum[k] / sum[3]).round().clamp(0.0, 255.0) as u8;
+                }
+                d[i + 3] = (sum[3] / n).round().clamp(0.0, 255.0) as u8;
+            }
+        }
+    }
+    Some((Img { w, h, d }, fx, fy))
+}
+
+/// How much a picture `size` texels big is scaled each way when stretched over the quad `p` (the mean of its
+/// opposite sides).
+fn quad_scale(p: [(f32, f32); 4], size: (i32, i32)) -> (f32, f32) {
+    let len = |a: (f32, f32), b: (f32, f32)| ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
+    let across = (len(p[0], p[1]) + len(p[3], p[2])) / 2.0;
+    let down = (len(p[0], p[3]) + len(p[1], p[2])) / 2.0;
+    (across / size.0.max(1) as f32, down / size.1.max(1) as f32)
 }
 
 pub fn text(words: &str, size: f32, colour: [u8; 4], smooth: bool) -> Option<Img> {
@@ -534,6 +651,93 @@ pub enum SelMode {
     Add,
     Subtract,
     Intersect,
+}
+
+/// A squared distance standing for "no seed anywhere": finite, so sums with it stay numbers.
+const FAR: f64 = 1e20;
+
+/// The scratch space of one line of the distance transform.
+struct DistLine {
+    f: Vec<f64>,
+    d: Vec<f64>,
+    v: Vec<usize>,
+    z: Vec<f64>,
+}
+
+impl DistLine {
+    fn new(n: usize) -> Self {
+        DistLine { f: vec![0.0; n], d: vec![0.0; n], v: vec![0; n], z: vec![0.0; n + 1] }
+    }
+    /// `d` = for each of the first `n` cells, the least (q - p)² + f(p): the lower envelope of parabolas.
+    fn run(&mut self, n: usize) {
+        let (f, d, v, z) = (&self.f, &mut self.d, &mut self.v, &mut self.z);
+        let mut k = 0;
+        v[0] = 0;
+        z[0] = f64::NEG_INFINITY;
+        z[1] = f64::INFINITY;
+        for q in 1..n {
+            let qf = q as f64;
+            let mut s;
+            loop {
+                let p = v[k] as f64;
+                s = ((f[q] + qf * qf) - (f[v[k]] + p * p)) / (2.0 * (qf - p));
+                if s > z[k] || k == 0 {
+                    break;
+                }
+                k -= 1;
+            }
+            k += 1;
+            v[k] = q;
+            z[k] = s;
+            z[k + 1] = f64::INFINITY;
+        }
+        k = 0;
+        for q in 0..n {
+            let qf = q as f64;
+            while z[k + 1] < qf {
+                k += 1;
+            }
+            let p = v[k] as f64;
+            d[q] = (qf - p) * (qf - p) + f[v[k]];
+        }
+    }
+}
+
+/// The exact squared distance from every cell of a `w` by `h` grid to the nearest cell where `seed(x, y)` holds
+/// (Felzenszwalb and Huttenlocher's two-pass transform, linear in the cells, run in parallel). Each row of distances
+/// goes to `row(y, distances, out)`, which fills that row of the returned one-byte-per-cell grid.
+fn distance_rows(
+    w: usize,
+    h: usize,
+    seed: impl Fn(usize, usize) -> bool + Sync,
+    row: impl Fn(usize, &[f64], &mut [u8]) + Sync,
+) -> Vec<u8> {
+    use rayon::prelude::*;
+    let cols: Vec<Vec<f32>> = (0..w)
+        .into_par_iter()
+        .map_init(
+            || DistLine::new(h),
+            |l, x| {
+                for y in 0..h {
+                    l.f[y] = if seed(x, y) { 0.0 } else { FAR };
+                }
+                l.run(h);
+                l.d[..h].iter().map(|v| *v as f32).collect()
+            },
+        )
+        .collect();
+    let mut out = vec![0u8; w * h];
+    out.par_chunks_mut(w).enumerate().for_each_init(
+        || DistLine::new(w),
+        |l, (y, o)| {
+            for x in 0..w {
+                l.f[x] = cols[x][y] as f64;
+            }
+            l.run(w);
+            row(y, &l.d[..w], o);
+        },
+    );
+    out
 }
 
 /// A box blur of half-width `k` along rows (`rows`) or columns, edges counting as empty.

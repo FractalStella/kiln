@@ -193,3 +193,10 @@ fn a_wide_blur_is_close_to_a_gaussian() {
     assert!((alpha(42) - alpha(58)).abs() <= 1.0, "the same both sides");
     assert_eq!(img.d[((50 * n + 50) * 4) as usize], 255, "colour stays white");
 }
+
+#[test]
+fn clear_pixels_match_each_other_whatever_colour_they_hold() {
+    // Two clear pixels, one still holding red, then an opaque one.
+    let px = [0, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 255];
+    assert_eq!(colour_spans(&px, 3, 1, 0, 0, 0.0), vec![(0, 0, 1)]);
+}

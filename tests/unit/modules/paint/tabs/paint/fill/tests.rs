@@ -52,3 +52,10 @@ fn a_click_in_a_narrow_spot_still_fills_when_gaps_are_closed() {
     let spans = region(&px, 20, 20, 5, 5, 0.0, None, 3, 0);
     assert_eq!(area(&spans), 100, "next to a line the click is inside the eroded area's reach, so the plain region is used");
 }
+
+#[test]
+fn a_click_next_to_a_line_still_closes_the_gap() {
+    let px = room(true);
+    let closed = region(&px, 20, 20, 5, 9, 0.0, None, 2, 0);
+    assert_eq!(area(&closed), 10 * 10, "the click finds the room's middle beside it");
+}
