@@ -16,7 +16,7 @@ impl Paint {
             board_on: false,
             board_pos: Default::default(),
             board_rects: vec![],
-            board_acc: vec2(0.0, 0.0),
+            board_acc: egui::Vec2::ZERO,
             view_set: false,
             refs: HashMap::new(),
             refs_shown: s.refs_shown,
@@ -40,7 +40,7 @@ impl Paint {
             palette: s.palette,
             hex1: ops::rgb2hex(s.c1),
             zoom: 8.0,
-            pan: vec2(0.0, 0.0),
+            pan: egui::Vec2::ZERO,
             fit_pending: true,
             fit_state: None,
             canvas_rect: ERect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0)),
@@ -143,7 +143,7 @@ impl Paint {
             flip_view: false,
             rot: 0.0,
             flip_w: None,
-            page_px: vec2(0.0, 0.0),
+            page_px: egui::Vec2::ZERO,
         }
     }
 
