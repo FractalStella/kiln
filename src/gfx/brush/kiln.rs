@@ -287,9 +287,9 @@ pub const HEAL: &str = "kiln-builtin-healing-brush";
 
 /// The pixel-pipeline brushes: name and note. Their preview is a plain stroke; the pipeline draws the real thing.
 const PIPELINES: [(&str, &str); 3] = [
-    ("Dither", "Mixes the brush colour and the second colour in a pixel pattern (the Dither engine)"),
-    ("Clone stamp", "Paints with a copy of another part of the picture: Ctrl+click sets the source (the Clone engine)"),
-    ("Healing brush", "Copies texture from another part and matches the colour around it: Ctrl+click sets the source"),
+    ("Dither", "Mixes the brush and second colour in a pattern"),
+    ("Clone stamp", "Paints a copy of another part: Ctrl+click sets the source"),
+    ("Healing brush", "Copies texture and matches the colour around it: Ctrl+click sets the source"),
 ];
 
 /// Paint's old Spray tool as a brush: each stamp scatters small dabs around the tip (the engine's spray setting).

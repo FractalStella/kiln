@@ -199,7 +199,7 @@ impl Paint {
                                 None
                             }
                         };
-                        let on = self.tool == Tool::Brush && self.opts.brush.uuid == b.uuid;
+                        let on = self.tool == Self::tool_for(&b.uuid) && self.opts.brush.uuid == b.uuid;
                         let star = self.brush_shelf.is_favourite(&b.uuid);
                         if let Some(a) = tile(ui, rect, &r, b, tex, on, star, view.grid) {
                             act = Some(a);
