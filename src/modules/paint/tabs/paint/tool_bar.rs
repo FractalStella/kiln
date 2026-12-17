@@ -348,18 +348,6 @@ impl Paint {
         }
         let picks = matches!(t, Tool::Pick | Tool::Move | Tool::Select | Tool::Lasso | Tool::Wand);
         let draws = !picks && !matches!(t, Tool::Text | Tool::Fill | Tool::Gradient | Tool::Smudge | Tool::Blur | Tool::Clone | Tool::Heal);
-        let pressed = matches!(
-            t,
-            Tool::Brush
-                | Tool::Pencil
-                | Tool::Eraser
-                | Tool::Dither
-                | Tool::Line
-                | Tool::Rect
-                | Tool::Ellipse
-                | Tool::Clone
-                | Tool::Heal
-        );
         if draws {
             self.symmetry_bar(ui);
             let r = crate::theme::icon_btn(ui, "down", "Symmetry settings: kind, turns, axis angle and centre");
@@ -394,15 +382,6 @@ impl Paint {
                     self.opts.assist = !self.opts.assist;
                 }
             }
-        }
-        if pressed {
-            switch(
-                ui,
-                &mut self.pen_pressure,
-                "pressure",
-                "Pressure",
-                "Pen pressure: pressing harder paints bigger or stronger. Off, every stroke is even",
-            );
         }
     }
 }
