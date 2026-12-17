@@ -367,6 +367,7 @@ impl Engine {
         let (frame_w, frame_h): (f32, f32) = (self.xf.x.game.frame.0 as f32 / ppp, self.xf.x.game.frame.1 as f32 / ppp);
         let scale: f32 = (response.rect.width() / frame_w.max(1.0)).min(response.rect.height() / frame_h.max(1.0)).max(0.01);
         let image: Rect = Rect::from_center_size(response.rect.center(), vec2(frame_w * scale, frame_h * scale));
+        self.xf.x.view_rects = (response.rect, image);
         let k: f32 = scale / ppp;
         crate::wallpaper::exclude(response.rect);
         painter.image(texture_id, image, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
