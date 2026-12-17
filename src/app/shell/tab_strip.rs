@@ -735,7 +735,8 @@ impl Shell {
         }
         let recent = m.map(|m| self.recent_here(m.id)).unwrap_or_default();
         crate::theme::enabled_group(ui, !recent.is_empty(), "Nothing opened here yet", |ui| {
-            ui.menu_button("Open recent", |ui| {
+            theme::sub_menu(ui, "Open recent", "git", |ui| {
+                ui.set_min_width(180.0);
                 let mut pick = None;
                 for p in &recent {
                     let n = p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().to_string());
@@ -817,14 +818,16 @@ impl Shell {
         egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
             ui.set_min_width(MENU_W);
             theme::sub_menu(ui, "File", "folder", |ui| {
-                ui.set_min_width(SETTINGS_MENU_WIDTH);
+                ui.set_width(theme::MENU_SECTION_MAX_W);
                 if has_file {
                     crate::theme::enabled_group(ui, !busy, "Kiln is busy. Wait a moment", |ui| self.file_menu(ui, ctx, busy));
+                }
+                let own = module.is_some() && tab_ready && self.tabs[cur].has_file_items();
+                if has_file && !own {
                     ui.separator();
                 }
                 if let Some(m) = module
-                    && tab_ready
-                    && self.tabs[cur].has_file_items()
+                    && own
                 {
                     theme::section(ui, m.title);
                     let mut cx = TabCtx { gpu: &self.gpu, rs: &self.rs, shared: &mut self.shared, dt: 0.0 };

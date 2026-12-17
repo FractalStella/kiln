@@ -718,7 +718,7 @@ impl Engine {
         run(ui, acts, "Reload saved scene", has_scene, Cmd::Reload);
         run(ui, acts, "Close scene", has_scene, Cmd::Close);
         run(ui, acts, "Reopen closed scene", can_reopen, Cmd::Reopen);
-        ui.menu_button("Open recent", |ui| {
+        crate::theme::sub_menu(ui, "Open recent", "git", |ui| {
             if recent.is_empty() {
                 ui.label("Nothing opened yet");
             }
