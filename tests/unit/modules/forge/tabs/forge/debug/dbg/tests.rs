@@ -25,3 +25,18 @@ fn roundtrip_and_decode() {
     o.extend_from_slice(&99u64.to_le_bytes());
     assert_eq!(decode(&o), Some(Var::Obj(99)));
 }
+
+#[test]
+fn a_message_is_one_packet_with_its_length_first() {
+    let p = frame("breakpoint", 1, vec![Var::Str("res://main.gd".into()), Var::Int(5), Var::Bool(true)]);
+    let len = u32::from_le_bytes(p[..4].try_into().unwrap()) as usize;
+    assert_eq!(len, p.len() - 4);
+    assert_eq!(
+        decode(&p[4..]),
+        Some(Var::Arr(vec![
+            Var::Str("breakpoint".into()),
+            Var::Int(1),
+            Var::Arr(vec![Var::Str("res://main.gd".into()), Var::Int(5), Var::Bool(true)])
+        ]))
+    );
+}
