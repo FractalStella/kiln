@@ -436,9 +436,9 @@ fn a_reference_layer_is_the_picture_fill_and_the_wand_search_when_it_is_not_the_
     s.add(&mut b, None, None);
     s.list[0].reference = true;
     s.active = 1;
-    assert!(s.reference_px(&b).is_some());
+    assert_eq!(s.reference_at(), Some(0));
     s.active = 0;
-    assert!(s.reference_px(&b).is_none());
+    assert_eq!(s.reference_at(), None);
 }
 
 #[test]

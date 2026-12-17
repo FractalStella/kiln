@@ -349,10 +349,10 @@ pub fn mix(under: [u8; 4], top: [u8; 4], opacity: f32, mode: u8) -> [u8; 4] {
 }
 
 impl Stack {
-    /// The picture of the reference layer (Fill and the wand search it), when one is set and is not the current layer.
-    pub fn reference_px(&self, live: &PixBuf) -> Option<Vec<u8>> {
-        let k = self.list.iter().position(|l| l.reference && !l.folder)?;
-        (k != self.active).then(|| self.pixels(k, live).px.clone())
+    /// The reference layer (Fill and the wand search its picture), when one is set and is not the current layer: its
+    /// pixels are then in `list[k].buf`.
+    pub fn reference_at(&self) -> Option<usize> {
+        self.list.iter().position(|l| l.reference && !l.folder).filter(|k| *k != self.active)
     }
     pub fn simple(&self) -> bool {
         self.list.len() == 1 && self.list[0].is_plain()

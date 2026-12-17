@@ -1321,18 +1321,22 @@ impl Paint {
                 }
                 Tool::Fill => {
                     // A reference layer (not the current one) is the picture the fill finds its region in.
-                    let reference = doc.stack.reference_px(&doc.buf);
-                    // Every layer: the kept all-layers picture, read in place (`flat` would compose or copy it).
+                    // Both read in place, not copied (B4): every layer from the kept all-layers picture.
+                    let reference = doc.stack.reference_at();
                     let all = reference.is_none() && eo.fill_all && doc.refresh_view();
-                    let seen = reference.as_deref().or(if all { doc.view.as_ref().map(|v| &v.px[..]) } else { None });
+                    let seen = match reference {
+                        Some(k) => doc.stack.list[k].buf.as_ref().map(|b| &b.px[..]),
+                        None if all => doc.view.as_ref().map(|v| &v.px[..]),
+                        None => None,
+                    };
                     flood_seen(&mut doc.buf, seen, &c, x, y, a);
                 }
                 Tool::Move => d.mv = Some(self.carry(doc, ctrl)),
                 Tool::Wand => {
-                    let reference = doc.stack.reference_px(&doc.buf);
+                    let reference = doc.stack.reference_at();
                     let all = reference.is_none() && eo.wand_all && doc.refresh_view();
-                    let src = match (&reference, &doc.view) {
-                        (Some(r), _) => &r[..],
+                    let src = match (reference.and_then(|k| doc.stack.list[k].buf.as_ref()), &doc.view) {
+                        (Some(r), _) => &r.px[..],
                         (None, Some(v)) if all => &v.px[..],
                         _ => &doc.buf.px[..],
                     };
