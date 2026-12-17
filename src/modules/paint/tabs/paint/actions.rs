@@ -239,7 +239,11 @@ impl Paint {
                 match id {
                     "select_all" => self.select_all(doc),
                     "deselect" => self.deselect(),
-                    "erase_selection" => self.clear_sel(doc),
+                    "erase_selection" => {
+                        if !self.assist_remove_picked(doc) {
+                            self.clear_sel(doc);
+                        }
+                    }
                     "transform" => self.start_transform(doc),
                     "copy_canvas" => self.copy_canvas(doc),
                     "levels" => self.adjust_open(doc, super::adjust::Kind::Levels),

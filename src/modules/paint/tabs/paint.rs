@@ -513,6 +513,8 @@ pub struct Paint {
     /// Drawing rulers by canvas (QA-0196), the handle being dragged (ruler, point) and what the stroke follows.
     assist: std::collections::BTreeMap<u32, Vec<crate::ui::canvas2d::assist::Ruler>>,
     assist_drag: Option<(usize, usize)>,
+    /// The drawing ruler last pressed on (its canvas and its place in that canvas's list), which Delete takes away.
+    assist_picked: Option<(u32, usize)>,
     assist_track: Option<crate::ui::canvas2d::assist::Track>,
     /// The symmetry handle being dragged (QA-0187).
     sym_drag: Option<symmetry_ui::Grab>,
@@ -857,6 +859,7 @@ impl Paint {
             guide_drag: None,
             assist: Default::default(),
             assist_drag: None,
+            assist_picked: None,
             assist_track: None,
             sym_drag: None,
             sym_arm: false,

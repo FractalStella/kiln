@@ -90,7 +90,11 @@ impl Paint {
                         K::Enter if !self.outline.is_empty() => self.poly_close(doc),
                         K::Escape if !self.outline.is_empty() => self.outline.clear(),
                         K::Backspace if self.xform.is_some() => {}
-                        K::Backspace => self.clear_sel(doc),
+                        K::Backspace => {
+                            if !self.assist_remove_picked(doc) {
+                                self.clear_sel(doc);
+                            }
+                        }
                         K::Escape => self.deselect(),
                         _ => {}
                     }
