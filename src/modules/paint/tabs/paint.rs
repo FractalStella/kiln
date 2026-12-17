@@ -250,6 +250,13 @@ struct Draw {
     /// The stroke's size before pen pressure.
     size: i32,
 }
+/// A fingerprint of a clipboard picture, to tell whether the clipboard still holds the one it held before.
+fn clip_print(w: usize, h: usize, d: &[u8]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut s = std::collections::hash_map::DefaultHasher::new();
+    (w, h, d).hash(&mut s);
+    s.finish()
+}
 /// A brush `size` as pen `pressure` (when it sets the size) makes it: a quarter of it at the lightest touch.
 fn pressed(size: i32, pressure: Option<f32>) -> i32 {
     match pressure {
@@ -487,7 +494,9 @@ pub struct Paint {
     text_focus: bool,
     text_c1: [u8; 4],
     clip: Option<Img>,
-    clip_local_only: bool,
+    /// What the system clipboard held just after Paint's last copy (its fingerprint; None when it held no picture):
+    /// while it still holds that, Paint's own copy is the newest and is pasted as it is.
+    clip_mark: Option<u64>,
     /// The soft brush's tip edge for the cursor, with what it was made from, so it is found again only when the tip changes.
     tip_cursor: Option<(TipKey, Vec<(f32, f32)>)>,
     mouse: Option<(i32, i32)>,
@@ -834,7 +843,7 @@ impl Paint {
             text_focus: false,
             text_c1: [0; 4],
             clip: None,
-            clip_local_only: false,
+            clip_mark: None,
             tip_cursor: None,
             mouse: None,
             rng: 0x9e3779b9,
@@ -1903,7 +1912,9 @@ impl Paint {
             Some(s) => {
                 let piece = lasso::crop(&doc.buf, s, self.active_shape().as_ref());
                 // Also on the system clipboard, so Paste takes the newest copy from here or from another program.
-                self.clip_local_only = crate::platform::clipboard::copy_image(piece.w as usize, piece.h as usize, piece.d.clone()).is_err();
+                let _ = crate::platform::clipboard::copy_image(piece.w as usize, piece.h as usize, piece.d.clone());
+                // Read back: the clipboard may change the picture's format, so this is what to recognise later.
+                self.clip_mark = crate::platform::clipboard::paste_image().map(|(w, h, d)| clip_print(w, h, &d));
                 self.clip = Some(piece);
                 self.status = "Copied".into();
             }
@@ -1915,6 +1926,10 @@ impl Paint {
             return;
         }
         if self.refuse_locked(doc) {
+            return;
+        }
+        if doc.stack.list[doc.stack.active].keep_alpha && !doc.stack.editing_mask() {
+            self.status = "Keep alpha is on: turn it off in the Layers panel to erase".into();
             return;
         }
         if let Some(s) = self.sel {
@@ -1930,24 +1945,19 @@ impl Paint {
             }
         }
     }
-    /// Paste: a picture from the system clipboard (a screenshot, a copy from another program), else Paint's
-    /// own copy, as a new layer in the transform box, centred, ready to move and size.
+    /// Paste: the newest copy, Paint's own or a picture on the system clipboard (a screenshot, a copy from another
+    /// program), as a new layer in the transform box, centred, ready to move and size. It makes a layer of its own, so
+    /// a locked or folder layer being picked does not stop it.
     fn paste(&mut self, doc: &mut Doc) {
-        if self.refuse_folder(doc) {
-            return;
-        }
-        if self.refuse_locked(doc) {
-            return;
-        }
-        let outside = crate::platform::clipboard::paste_image().filter(|(w, h, d)| d.len() == w * h * 4).map(|(w, h, d)| Img {
-            w: w as i32,
-            h: h as i32,
-            d,
-        });
+        let outside = crate::platform::clipboard::paste_image().filter(|(w, h, d)| d.len() == w * h * 4);
+        let ours_newest = self.clip.is_some() && outside.as_ref().map(|(w, h, d)| clip_print(*w, *h, d)) == self.clip_mark;
+        let outside = outside.filter(|_| !ours_newest).map(|(w, h, d)| Img { w: w as i32, h: h as i32, d });
         let Some(img) = outside.or_else(|| self.clip.clone()) else {
             self.status = "Clipboard empty".into();
             return;
         };
+        // A box still open belongs to the layer under it, so it is applied before the new layer comes.
+        self.xform_commit(doc);
         doc.stack.add(&mut doc.buf, None, Some("Pasted".into()));
         self.place_import(doc, img);
     }
