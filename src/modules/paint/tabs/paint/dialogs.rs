@@ -36,8 +36,7 @@ impl Paint {
         }
         let mut keep = true;
         let mut next: Option<Dialog> = None;
-        let win =
-            |t: &str| egui::Window::new(t.to_string()).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]);
+        let win = |t: &str| crate::theme::dialog_window(t.to_string(), crate::theme::MODAL_W);
         let size_ui = |ui: &mut egui::Ui, w: &mut i32, h: &mut i32| {
             ui.horizontal(|ui| {
                 ui.label("Width");

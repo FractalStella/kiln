@@ -125,6 +125,15 @@ impl egui::Widget for BarSlider<'_> {
             };
             *self.value = self.from_t(t);
         }
+        // The stepper: Left and Right nudge the value by one step (Shift: ten) while the pointer is on the bar.
+        if resp.hovered() && !resp.dragged() {
+            let (left, right, shift) =
+                ui.input(|i| (i.key_pressed(egui::Key::ArrowLeft), i.key_pressed(egui::Key::ArrowRight), i.modifiers.shift));
+            let step = 10f32.powi(-(self.decimals as i32)) * if shift { 10.0 } else { 1.0 };
+            if left != right {
+                *self.value = (*self.value + if right { step } else { -step }).max(*self.range.start()).min(*self.range.end());
+            }
+        }
         if *self.value != before {
             resp.mark_changed();
         }
