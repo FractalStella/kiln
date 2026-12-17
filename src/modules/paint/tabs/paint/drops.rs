@@ -18,10 +18,9 @@ pub(super) enum Drop {
     Symmetry,
 }
 
-/// The brush panel's width, its section list's width and the height of the list and the rows beside it.
+/// The brush panel's width and its section list's width.
 const BRUSH_W: f32 = 500.0;
 const LIST_W: f32 = 170.0;
-const BODY_H: f32 = 360.0;
 /// The gradient and symmetry panels' width.
 const SMALL_W: f32 = 300.0;
 /// The header's stroke sample, drawn this tall.
@@ -118,10 +117,15 @@ impl Paint {
         line(ui, vec2(w, theme::BORDER_WIDTH));
         let shows = |s: &(&str, &str, &str, bool)| s.3 || !eraser;
         let mut sec = self.brush_pop.filter(|p| SECTIONS.iter().any(|s| s.0 == *p && shows(s))).unwrap_or(SECTIONS[0].0);
+        // As tall as the section list, no taller (a fixed height left half the panel empty), and within the window:
+        // a longer section scrolls beside the list.
+        let rows = SECTIONS.iter().filter(|s| shows(*s)).count() as f32 * size::ROW + size::GAP_S;
+        let room = ui.ctx().content_rect().bottom() - ui.cursor().top() - size::GAP_L;
+        let body_h = rows.min(room.max(4.0 * size::ROW));
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
-            ui.allocate_ui_with_layout(vec2(LIST_W, BODY_H), egui::Layout::top_down(egui::Align::Min), |ui| {
-                ui.set_min_size(vec2(LIST_W, BODY_H));
+            ui.allocate_ui_with_layout(vec2(LIST_W, body_h), egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.set_min_size(vec2(LIST_W, body_h));
                 ui.spacing_mut().item_spacing.y = 0.0;
                 for s in SECTIONS.iter().filter(|s| shows(*s)) {
                     if section_row(ui, s.0, s.1, s.2, sec == s.0).clicked() {
@@ -129,9 +133,9 @@ impl Paint {
                     }
                 }
             });
-            line(ui, vec2(theme::BORDER_WIDTH, BODY_H));
-            ui.allocate_ui_with_layout(vec2(ui.available_width(), BODY_H), egui::Layout::top_down(egui::Align::Min), |ui| {
-                ui.set_min_height(BODY_H);
+            line(ui, vec2(theme::BORDER_WIDTH, body_h));
+            ui.allocate_ui_with_layout(vec2(ui.available_width(), body_h), egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.set_min_height(body_h);
                 // A section header inside the rows (Paper) runs its line to the clip rect's edges: keep it to this
                 // column, off the list. The picked section has no header of its own: its list row names it.
                 ui.set_clip_rect(ui.max_rect().intersect(ui.clip_rect()));

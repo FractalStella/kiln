@@ -218,7 +218,7 @@ impl Content for Bodies<'_, '_, '_> {
     /// The Fill layer tab only for a fill layer, Effects only for a layer with an effect on or whose Layer effects
     /// the user opened (owner 2026-12-16): the Layers group keeps room for its tabs' names.
     fn shows(&self, panel: &str) -> bool {
-        let Some(d) = self.doc.as_ref() else { return true };
+        let Some(d) = &*self.doc else { return true };
         let Some(l) = d.stack.list.get(d.stack.active) else { return true };
         match panel {
             "fill" => l.fill.is_some(),

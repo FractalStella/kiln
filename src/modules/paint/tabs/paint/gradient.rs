@@ -16,8 +16,7 @@ pub enum Fade {
     FromClear,
 }
 
-/// The presets with their button label and the one-line tip.
-/// Icon, label and tip for the tool bar's segmented choice (`theme::segmented_icons`).
+/// The presets with their icon, button label and one-line tip (`theme::segmented_icons`).
 pub const PRESETS: [(Fade, &str, &str, &str); 3] = [
     (Fade::Colours, "blend", "Colours", "Brush colour to second colour"),
     (Fade::ToClear, "right", "To clear", "Brush colour fading to clear"),

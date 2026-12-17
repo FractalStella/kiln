@@ -101,3 +101,19 @@ fn size_rows_keep_their_size_text_short_so_names_read_across() {
     assert!(tip.ends_with("2550 × 3300 px"), "{tip}");
     assert_eq!(row_detail("64 × 64 px", GAME[0].size(72)), (String::new(), String::new()));
 }
+
+/// Esc on the New canvas window (opened with Ctrl+N inside Paint) cancels it: back to the canvas that was open.
+#[test]
+fn esc_closes_the_new_canvas_window_like_cancel() {
+    let ctx = egui::Context::default();
+    let mut form = Form::new("canvas_2".into(), Memory::default());
+    let mut open = None;
+    let _ = ctx.run_ui(Default::default(), |ui| open = Some(form.window(ui.ctx(), [0; 3], [255; 3], 4096)));
+    assert!(matches!(open, Some(Outcome::Open)));
+    let esc =
+        egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE };
+    let input = egui::RawInput { events: vec![esc], ..Default::default() };
+    let mut out = None;
+    let _ = ctx.run_ui(input, |ui| out = Some(form.window(ui.ctx(), [0; 3], [255; 3], 4096)));
+    assert!(matches!(out, Some(Outcome::Cancel)));
+}

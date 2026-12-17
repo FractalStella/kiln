@@ -216,8 +216,14 @@ impl Paint {
                         act = Some(("open", *id));
                     }
                     resp.context_menu(|ui| {
-                        for (l, a) in [("Open", "open"), ("Rename…", "rename"), ("Duplicate", "dup"), ("Delete…", "delete")] {
-                            if crate::theme::menu_item(ui, l).clicked() {
+                        use crate::theme::{DANGER, GROUP_6};
+                        for (icon, tint, l, a) in [
+                            ("open", GROUP_6, "Open", "open"),
+                            ("text", GROUP_6, "Rename…", "rename"),
+                            ("duplicate", GROUP_6, "Duplicate", "dup"),
+                            ("delete", DANGER, "Delete…", "delete"),
+                        ] {
+                            if crate::theme::menu_item_icon(ui, icon, tint, l).clicked() {
                                 act = Some((a, *id));
                                 ui.close();
                             }

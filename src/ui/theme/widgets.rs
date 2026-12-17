@@ -733,19 +733,22 @@ pub fn segmented_icons<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, it
         (false, true) => 6.0 + ICON_W,
         (false, false) => 22.0 + ICON_W,
     };
-    let natural: Vec<f32> = items
-        .iter()
-        .map(|(_, g, t, _)| ui.painter().layout_no_wrap(t.to_string(), font.clone(), TEXT).size().x + extra(*g, *t))
-        .collect();
+    let natural: Vec<f32> =
+        items.iter().map(|(_, g, t, _)| ui.painter().layout_no_wrap(t.to_string(), font.clone(), TEXT).size().x + extra(*g, *t)).collect();
     let avail: f32 = ui.available_width();
     let room: f32 = (avail - 4.0).max(40.0);
-    let shown: Vec<String> = items
-        .iter()
-        .zip(&natural)
-        .map(|((_, g, t, _), w)| {
-            if *w > room && avail > 60.0 { elide(ui.painter(), t, &font, (room - extra(*g, *t)).max(14.0), false) } else { t.to_string() }
-        })
-        .collect();
+    let shown: Vec<String> =
+        items
+            .iter()
+            .zip(&natural)
+            .map(|((_, g, t, _), w)| {
+                if *w > room && avail > 60.0 {
+                    elide(ui.painter(), t, &font, (room - extra(*g, *t)).max(14.0), false)
+                } else {
+                    t.to_string()
+                }
+            })
+            .collect();
     let mut ws: Vec<f32> = shown
         .iter()
         .zip(items)

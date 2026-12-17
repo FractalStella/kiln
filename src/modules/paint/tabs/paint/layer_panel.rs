@@ -274,27 +274,27 @@ impl Paint {
         // The picked-layers strip: there from two layers on, so the list never jumps when a pick starts; a lone layer
         // has nothing to pick.
         if d_len > 1 || !self.layer_marks.is_empty() {
-        ui.allocate_ui_with_layout(
-            egui::vec2(ui.available_width(), size::CONTROL),
-            egui::Layout::left_to_right(egui::Align::Center),
-            |ui| {
-                let small = |t: &str| egui::RichText::new(t).size(crate::theme::text::SMALL);
-                let n = self.layer_marks.len();
-                if n > 1 {
-                    ui.label(small(&format!("{n} layers picked")).color(crate::theme::TEXT_SECONDARY));
-                } else {
-                    ui.label(small("Ctrl or Shift click to pick layers").color(crate::theme::TEXT_MUTED));
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if n > 0 && crate::theme::icon_btn(ui, "close", "Clear the picks").clicked() {
-                        self.layer_marks.clear();
-                    }
+            ui.allocate_ui_with_layout(
+                egui::vec2(ui.available_width(), size::CONTROL),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    let small = |t: &str| egui::RichText::new(t).size(crate::theme::text::SMALL);
+                    let n = self.layer_marks.len();
                     if n > 1 {
-                        ui.label(small("Ctrl or Shift click").color(crate::theme::TEXT_MUTED));
+                        ui.label(small(&format!("{n} layers picked")).color(crate::theme::TEXT_SECONDARY));
+                    } else {
+                        ui.label(small("Ctrl or Shift click to pick layers").color(crate::theme::TEXT_MUTED));
                     }
-                });
-            },
-        );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if n > 0 && crate::theme::icon_btn(ui, "close", "Clear the picks").clicked() {
+                            self.layer_marks.clear();
+                        }
+                        if n > 1 {
+                            ui.label(small("Ctrl or Shift click").color(crate::theme::TEXT_MUTED));
+                        }
+                    });
+                },
+            );
         }
         let marks: Vec<u32> = d.stack.list.iter().rev().map(|l| l.uid).filter(|u| self.layer_marks.contains(u)).collect();
         let listed: Vec<u32> = (0..d_len).rev().filter(|k| !d.stack.folded_away(*k)).map(|k| d.stack.list[k].uid).collect();
@@ -667,9 +667,14 @@ impl Paint {
         ui.horizontal_wrapped(|ui| {
             use crate::theme::{GROUP_2, GROUP_6, icon_toggle_tinted};
             ui.spacing_mut().item_spacing.x = size::GAP_S;
-            *changed |=
-                icon_toggle_tinted(ui, &mut l.clipped, "clip", GROUP_6, "Clip to the layer below: only shows where the one below has paint")
-                    .changed();
+            *changed |= icon_toggle_tinted(
+                ui,
+                &mut l.clipped,
+                "clip",
+                GROUP_6,
+                "Clip to the layer below: only shows where the one below has paint",
+            )
+            .changed();
             if !l.folder {
                 let was = l.reference;
                 if icon_toggle_tinted(

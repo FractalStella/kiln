@@ -1187,13 +1187,6 @@ impl Paint {
             return;
         }
         let (x, y) = self.assist_begin(doc, x, y);
-        if !doc.stack.list[doc.stack.active].shown && !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
-            self.status = "This layer is hidden: show it to draw on it".into();
-            return;
-        }
-        if !matches!(self.tool, Tool::Select | Tool::Lasso) && self.refuse_folder(doc) {
-            return;
-        }
         // Auto-select: Move takes the layer under the pointer first, as painting apps do. A selection keeps the
         // current layer, since the move carries what is selected on it.
         if self.tool == Tool::Move
@@ -1203,6 +1196,13 @@ impl Paint {
             && k != doc.stack.active
         {
             doc.stack.switch(&mut doc.buf, k);
+        }
+        if !doc.stack.list[doc.stack.active].shown && !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
+            self.status = "This layer is hidden: show it to draw on it".into();
+            return;
+        }
+        if !matches!(self.tool, Tool::Select | Tool::Lasso) && self.refuse_folder(doc) {
+            return;
         }
         let locked = &doc.stack.list[doc.stack.active];
         if doc.stack.refuses_paint() && !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {

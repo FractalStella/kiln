@@ -23,13 +23,16 @@ const WIN_W: f32 = 340.0;
 /// The Levels, Threshold and Curves pictures.
 const GRAPH_H: f32 = 96.0;
 const CURVE_SIDE: f32 = 220.0;
+/// Levels' Auto leaves out this share of the darkest and of the lightest pixels, so a few stray ones do not hold the
+/// stretch back.
+const AUTO_CLIP: f32 = 0.001;
 
 impl Paint {
     /// The Image menu: the adjustments, then turning and flipping the picture.
     pub(super) fn image_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         use crate::theme::GROUP_5;
         crate::theme::menu_text(ui, "portrait", "Image", |ui| {
-            ui.menu_button("Adjustments", |ui| {
+            crate::theme::sub_menu(ui, "Adjustments", "curve", |ui| {
                 for kind in ADJUSTMENTS {
                     let label = match kind {
                         Kind::Levels => actions::menu_label(&actions::LEVELS),
@@ -44,7 +47,7 @@ impl Paint {
                     }
                 }
             });
-            ui.menu_button("Turn and flip", |ui| {
+            crate::theme::sub_menu(ui, "Turn and flip", "rotate", |ui| {
                 let mut quick = |ui: &mut egui::Ui, icon: &str, label: &str, tip: &str, whole: bool, f: fn(Img) -> Img| {
                     if crate::theme::menu_item_icon(ui, icon, GROUP_5, label).on_hover_text(tip).clicked() {
                         self.filter(d, whole, f);
@@ -75,7 +78,10 @@ impl Paint {
                 }
             }
             ui.separator();
-            if crate::theme::menu_item_icon(ui, "invert", GROUP_6, "Invert colours").on_hover_text("Swap every colour for its opposite").clicked() {
+            if crate::theme::menu_item_icon(ui, "invert", GROUP_6, "Invert colours")
+                .on_hover_text("Swap every colour for its opposite")
+                .clicked()
+            {
                 self.filter(d, false, |mut i| {
                     ops::invert(&mut i);
                     i
@@ -259,7 +265,10 @@ impl Paint {
                 self.adjust_body(ui, kind);
                 // One row left to right, Apply last: a right-to-left group drew Cancel over Reset in a narrow window.
                 ui.horizontal(|ui| {
-                    if crate::theme::btn(ui, "Reset").on_hover_text("Put this window's settings back to doing nothing").clicked() {
+                    if crate::theme::btn_icon(ui, "undo", crate::theme::TEXT_SECONDARY, "Reset")
+                        .on_hover_text("Put this window's settings back to doing nothing")
+                        .clicked()
+                    {
                         self.adjust.reset(kind);
                     }
                     ui.add_space(crate::theme::size::GAP_L);
@@ -270,7 +279,10 @@ impl Paint {
                         act = Some(false);
                     }
                     let apply = format!("Apply to {}  Enter", if target.is_empty() { "layer" } else { &target });
-                    if crate::theme::btn(ui, &apply).on_hover_text("Bake the change into the layer, as one undo step").clicked() {
+                    if crate::theme::btn_icon(ui, "check", crate::theme::SUCCESS, &apply)
+                        .on_hover_text("Bake the change into the layer, as one undo step")
+                        .clicked()
+                    {
                         act = Some(true);
                     }
                 });
@@ -304,7 +316,17 @@ impl Paint {
         let channels = [(0usize, "RGB", "All channels"), (1, "R", "Red"), (2, "G", "Green"), (3, "B", "Blue")];
         match kind {
             Kind::Levels => {
-                crate::theme::segmented(ui, &mut p.channel, &channels);
+                ui.horizontal(|ui| {
+                    crate::theme::segmented(ui, &mut p.channel, &channels);
+                    if crate::theme::btn_icon(ui, "sparkle", tint, "Auto")
+                        .on_hover_text("Set the black and white points from the picture, so its tones fill the whole range")
+                        .clicked()
+                        && let Some((lo, hi)) = adjust::auto_levels(&hist[p.channel], AUTO_CLIP)
+                    {
+                        let l = &mut p.levels[p.channel];
+                        (l[0], l[1], l[2]) = (lo, 1.0, hi);
+                    }
+                });
                 let l = &mut p.levels[p.channel];
                 histogram_picture(ui, &hist[p.channel], &[l[0], gamma_point(l), l[2]]);
                 let [lo, g, hi, olo, ohi] = l;
@@ -319,11 +341,24 @@ impl Paint {
             }
             Kind::Curves => {
                 crate::theme::segmented(ui, &mut p.channel, &channels);
+                ui.horizontal_wrapped(|ui| {
+                    for (name, icon, tip, points) in adjust::CURVE_PRESETS {
+                        if crate::theme::icon_text_button(ui, icon, "", p.curves[p.channel] == points, &format!("{name}: {tip}")).clicked()
+                        {
+                            p.curves[p.channel] = points.to_vec();
+                        }
+                    }
+                });
                 curve_editor(ui, &mut p.curves[p.channel], &hist[p.channel], channel_colour(p.channel));
             }
             Kind::HueSat => {
+                let tip = "Colorize: every pixel takes the one hue and saturation, keeping how light it is (a tinted picture)";
+                if crate::theme::icon_text_button(ui, "paint", "Colorize", p.colorize, tip).clicked() {
+                    p.colorize = !p.colorize;
+                }
+                let hue_tip = if p.colorize { "The one hue every colour takes" } else { "Turn every colour round the wheel" };
                 for (i, (l, icon, tip, lo, hi, suffix)) in [
-                    ("Hue", "sparkle", "Turn every colour round the wheel", -180.0, 180.0, "°"),
+                    ("Hue", "sparkle", hue_tip, -180.0, 180.0, "°"),
                     ("Saturation", "fog", "How vivid the colours are", -100.0, 100.0, ""),
                     ("Brightness", "light", "Lighter or darker", -100.0, 100.0, ""),
                     ("Contrast", "mask", "Pull light and dark apart", -100.0, 100.0, ""),

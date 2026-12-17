@@ -106,6 +106,8 @@ pub struct Params {
     /// Curves per channel: points from dark to light, both axes 0 to 255.
     pub curves: [Vec<[f32; 2]>; 4],
     pub hsbc: [f32; 4],
+    /// Hue/Saturation's Colorize: every pixel takes the one hue (`hsbc[0]`) and saturation, keeping its lightness.
+    pub colorize: bool,
     /// Colour balance for shadows, middle tones and highlights: cyan to red, magenta to green, yellow to blue, -100 to 100.
     pub balance: [[f32; 3]; 3],
     pub tone: usize,
@@ -132,6 +134,7 @@ impl Default for Params {
             levels: [LEVELS_ID; 4],
             curves: [line(), line(), line(), line()],
             hsbc: [0.0; 4],
+            colorize: false,
             balance: [[0.0; 3]; 3],
             tone: 1,
             gmap: super::gradient::two([0, 0, 0], [255, 255, 255]),
@@ -155,7 +158,7 @@ impl Params {
         match kind {
             Kind::Levels => self.levels = d.levels,
             Kind::Curves => self.curves = d.curves,
-            Kind::HueSat => self.hsbc = d.hsbc,
+            Kind::HueSat => (self.hsbc, self.colorize) = (d.hsbc, d.colorize),
             Kind::Balance => self.balance = d.balance,
             Kind::GradientMap => self.gmap = d.gmap.clone(),
             Kind::Threshold => self.threshold = d.threshold,
@@ -181,6 +184,10 @@ pub fn run(kind: Kind, p: &Params, mut img: Img, seed: u32) -> Img {
         Kind::Curves => {
             let luts = [0, 1, 2, 3].map(|c| curve_lut(&p.curves[c]));
             map_rgb(&mut img, |k, v| luts[k + 1][luts[0][v as usize] as usize]);
+        }
+        Kind::HueSat if p.colorize => {
+            colorize(&mut img, p.hsbc[0], p.hsbc[1]);
+            ops::hsbc(&mut img, 0.0, 0.0, p.hsbc[2], p.hsbc[3]);
         }
         Kind::HueSat => ops::hsbc(&mut img, p.hsbc[0], p.hsbc[1], p.hsbc[2], p.hsbc[3]),
         Kind::Balance => balance(&mut img, &p.balance),
@@ -210,6 +217,67 @@ fn map_rgb(img: &mut Img, f: impl Fn(usize, u8) -> u8 + Sync) {
 pub fn luma(px: &[u8]) -> f32 {
     (0.299 * px[0] as f32 + 0.587 * px[1] as f32 + 0.114 * px[2] as f32) / 255.0
 }
+
+/// Colorize: every pixel in hue `hue` (degrees) at saturation `sat` (-100 to 100, 0 is half), keeping its lightness.
+pub fn colorize(img: &mut Img, hue: f32, sat: f32) {
+    let h = hue.rem_euclid(360.0);
+    let s = ((sat + 100.0) / 200.0).clamp(0.0, 1.0);
+    img.d.par_chunks_mut(4).for_each(|px| {
+        let (mx, mn) = (px[0].max(px[1]).max(px[2]), px[0].min(px[1]).min(px[2]));
+        let l = (f32::from(mx) + f32::from(mn)) / 510.0;
+        let q = if l < 0.5 { l * (1.0 + s) } else { l + s - l * s };
+        let p = 2.0 * l - q;
+        let part = |t: f32| {
+            let t = t.rem_euclid(360.0);
+            if t < 60.0 {
+                p + (q - p) * t / 60.0
+            } else if t < 180.0 {
+                q
+            } else if t < 240.0 {
+                p + (q - p) * (240.0 - t) / 60.0
+            } else {
+                p
+            }
+        };
+        for (k, v) in [part(h + 120.0), part(h), part(h - 120.0)].into_iter().enumerate() {
+            px[k] = (v * 255.0).round().clamp(0.0, 255.0) as u8;
+        }
+    });
+}
+
+/// Levels' Auto: the black and white points where the darkest and the lightest `clip` share of the pixels start, so
+/// the tones spread over the whole range. None for an empty histogram.
+pub fn auto_levels(hist: &[u32; 256], clip: f32) -> Option<(f32, f32)> {
+    let total: u64 = hist.iter().map(|n| u64::from(*n)).sum();
+    if total == 0 {
+        return None;
+    }
+    let cut = (total as f64 * f64::from(clip)) as u64;
+    let edge = |order: &mut dyn Iterator<Item = usize>| {
+        let mut seen = 0u64;
+        order.find(|v| {
+            seen += u64::from(hist[*v]);
+            seen > cut
+        })
+    };
+    let lo = edge(&mut (0..256))? as f32;
+    let hi = edge(&mut (0..256).rev())? as f32;
+    Some(if hi > lo { (lo, hi) } else { (lo.min(254.0), (lo + 1.0).min(255.0)) })
+}
+
+/// Curves' presets: name, icon, tip and the points for the edited channel.
+pub const CURVE_PRESETS: [(&str, &str, &str, &[[f32; 2]]); 5] = [
+    ("Straight", "measure", "Back to the straight line: no change", &[[0.0, 0.0], [255.0, 255.0]]),
+    (
+        "More contrast",
+        "mask",
+        "An S curve: darker shadows, lighter highlights",
+        &[[0.0, 0.0], [64.0, 48.0], [192.0, 208.0], [255.0, 255.0]],
+    ),
+    ("Less contrast", "fog", "Flatter: shadows and highlights move toward the middle", &[[0.0, 24.0], [128.0, 128.0], [255.0, 232.0]]),
+    ("Lighter", "up", "Lift the middle tones", &[[0.0, 0.0], [128.0, 168.0], [255.0, 255.0]]),
+    ("Darker", "down", "Lower the middle tones", &[[0.0, 0.0], [128.0, 88.0], [255.0, 255.0]]),
+];
 
 /// Levels as a table: [in black, gamma, in white, out black, out white].
 pub fn levels_lut(l: [f32; 5]) -> [u8; 256] {

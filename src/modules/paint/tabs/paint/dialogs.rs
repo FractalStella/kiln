@@ -246,7 +246,13 @@ impl Paint {
                             into = false;
                         }
                         if crate::theme::enabled_group(ui, doc.is_some(), "No canvas is open", |ui| {
-                            crate::theme::icon_text_button(ui, "layers", "Into current canvas", into, "Add the picture as a layer of this canvas")
+                            crate::theme::icon_text_button(
+                                ui,
+                                "layers",
+                                "Into current canvas",
+                                into,
+                                "Add the picture as a layer of this canvas",
+                            )
                         })
                         .inner
                         .clicked()

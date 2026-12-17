@@ -847,7 +847,10 @@ impl Paint {
         if crate::theme::segmented_icons(
             ui,
             &mut x.smooth,
-            &[(true, "blend", "Smooth", "Smooth resampling, for painted pictures"), (false, "paint", "Pixel", "Hard pixels, for pixel art")],
+            &[
+                (true, "blend", "Smooth", "Smooth resampling, for painted pictures"),
+                (false, "paint", "Pixel", "Hard pixels, for pixel art"),
+            ],
         ) {
             x.liq_img = None;
             x.dirty = true;
