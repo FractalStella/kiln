@@ -532,7 +532,9 @@ pub struct Paint {
     brush_shelf: crate::gfx::brush::library::Shelf,
     /// The Brushes dock's search, category and tiles-or-list view.
     brush_lib: Option<brush_library::View>,
-    brush_previews: HashMap<String, egui::TextureHandle>,
+    brush_previews: brush_panel::Previews,
+    /// The sample last shown in the brush drop-down: kept while a slider is dragged (B17).
+    brush_sample: Option<egui::TextureHandle>,
     brush_name: String,
     brush_error: Option<String>,
     /// The section the brush settings drop-down shows (`drops.rs`); None is the first.
@@ -868,7 +870,8 @@ impl Paint {
             brushes_mine: brush_panel::load_mine(),
             brush_shelf: crate::gfx::brush::library::Shelf::load(),
             brush_lib: None,
-            brush_previews: HashMap::new(),
+            brush_previews: brush_panel::Previews::default(),
+            brush_sample: None,
             brush_name: String::new(),
             brush_error: None,
             brush_pop: None,

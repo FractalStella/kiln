@@ -278,7 +278,11 @@ impl Paint {
     }
 
     pub(super) fn brush_preview_cached(&self, brush: &Brush, size: [usize; 2]) -> Option<egui::TextureHandle> {
-        self.brush_previews.get(&format!("{size:?}|{}", preview_key(brush))).cloned()
+        self.brush_previews.get(&format!("{size:?}|{}", preview_key(brush)))
+    }
+    /// The drop-down's sample of `brush` when it was made already.
+    pub(super) fn brush_preview_ready(&self, brush: &Brush) -> Option<egui::TextureHandle> {
+        self.brush_preview_cached(brush, [PREVIEW_W, PREVIEW_H])
     }
 
     pub(super) fn brush_preview_sized(
@@ -290,14 +294,51 @@ impl Paint {
     ) -> egui::TextureHandle {
         let key = format!("{size:?}|{}", preview_key(brush));
         if let Some(t) = self.brush_previews.get(&key) {
-            return t.clone();
+            return t;
         }
         let ink = crate::theme::TEXT;
         let b = preview_pixels(brush, [ink.r(), ink.g(), ink.b()], size, size_max);
         let img = egui::ColorImage::from_rgba_unmultiplied(size, &b.px);
-        let t = ctx.load_texture(format!("paint_brush_{}", self.brush_previews.len()), img, egui::TextureOptions::LINEAR);
-        self.brush_previews.insert(key, t.clone());
+        let t = ctx.load_texture(format!("paint_brush_{}", self.brush_previews.made), img, egui::TextureOptions::LINEAR);
+        self.brush_previews.put(key, t.clone());
         t
+    }
+}
+
+/// The most brush samples kept: every setting a slider passes through made one, and none was let go (B17).
+pub(super) const PREVIEWS_KEPT: usize = 400;
+
+/// Brush samples by brush setting and size, the least recently shown let go past `PREVIEWS_KEPT`.
+#[derive(Default)]
+pub(super) struct Previews {
+    map: std::collections::HashMap<String, (egui::TextureHandle, std::cell::Cell<u64>)>,
+    /// Counts lookups: each entry keeps the count of its last one.
+    clock: std::cell::Cell<u64>,
+    /// Samples made so far (names their textures).
+    pub made: u64,
+}
+
+impl Previews {
+    pub fn get(&self, key: &str) -> Option<egui::TextureHandle> {
+        let (t, used) = self.map.get(key)?;
+        self.clock.set(self.clock.get() + 1);
+        used.set(self.clock.get());
+        Some(t.clone())
+    }
+    pub fn put(&mut self, key: String, t: egui::TextureHandle) {
+        if self.map.len() >= PREVIEWS_KEPT {
+            // A quarter at once, so a full cache is not sorted on every new sample.
+            let mut ages: Vec<u64> = self.map.values().map(|(_, u)| u.get()).collect();
+            ages.sort_unstable();
+            let cut = ages[PREVIEWS_KEPT / 4];
+            self.map.retain(|_, (_, u)| u.get() > cut);
+        }
+        self.clock.set(self.clock.get() + 1);
+        self.map.insert(key, (t, std::cell::Cell::new(self.clock.get())));
+        self.made += 1;
+    }
+    pub fn len(&self) -> usize {
+        self.map.len()
     }
 }
 
