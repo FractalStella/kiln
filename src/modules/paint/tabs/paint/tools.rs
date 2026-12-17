@@ -348,6 +348,12 @@ fn straight(m: &super::symmetry::Aff) -> bool {
     m.m.iter().all(|v| (v.abs() < 1e-4) || ((v.abs() - 1.0).abs() < 1e-4))
 }
 
+fn shape_clip(b: &PixBuf, c: &Ctx) -> Rect {
+    if c.o.wrap || super::symmetry::Sym::of(c.o, b.w as f32, b.h as f32).count() > 1 {
+        return Rect::new(i32::MIN / 2, i32::MIN / 2, i32::MAX, i32::MAX);
+    }
+    c.sel.unwrap_or(b.full()).clip(b.w, b.h)
+}
 /// Puts `pixels` (each in the colour `f` gives it, or not at all) and their symmetry copies. A copy at an angle is
 /// filled from where each of its own pixels comes from, so it has no pinholes; every copy gets the same colours.
 fn put_all(b: &mut PixBuf, c: &mut Ctx, pixels: &[(i32, i32)], mut f: impl FnMut(&mut Ctx, i32, i32) -> Option<[u8; 4]>) {
@@ -476,7 +482,10 @@ pub fn shape(b: &mut PixBuf, c: &mut Ctx, tool: Tool, x0: i32, y0: i32, mut x1: 
         Tool::Rect => {
             let (ax, bx, ay, by) = (x0.min(x1), x0.max(x1), y0.min(y1), y0.max(y1));
             if c.o.fill_shape {
-                let pixels: Vec<(i32, i32)> = (ay..=by).flat_map(|y| (ax..=bx).map(move |x| (x, y))).collect();
+                let r = shape_clip(b, c);
+                let pixels: Vec<(i32, i32)> = (ay.max(r.y)..=by.min(r.y + r.h - 1))
+                    .flat_map(|y| (ax.max(r.x)..=bx.min(r.x + r.w - 1)).map(move |x| (x, y)))
+                    .collect();
                 put_all(b, c, &pixels, |_, _, _| Some(col));
             } else {
                 for (p, q) in [((ax, ay), (bx, ay)), ((ax, by), (bx, by)), ((ax, ay), (ax, by)), ((bx, ay), (bx, by))] {
@@ -488,7 +497,8 @@ pub fn shape(b: &mut PixBuf, c: &mut Ctx, tool: Tool, x0: i32, y0: i32, mut x1: 
             }
         }
         Tool::Ellipse => {
-            ops::ellipse_pixels(x0, y0, x1, y1, c.o.fill_shape, size, |x, y| pts.push((x, y)));
+            let r = shape_clip(b, c);
+            ops::ellipse_pixels(x0, y0, x1, y1, c.o.fill_shape, size, (r.x, r.y, r.w, r.h), |x, y| pts.push((x, y)));
             put_all(b, c, &pts, |_, _, _| Some(col));
         }
         _ => {}

@@ -321,7 +321,9 @@ impl Paint {
         let marks: Vec<u32> = d.stack.list.iter().rev().map(|l| l.uid).filter(|u| self.layer_marks.contains(u)).collect();
         let listed: Vec<u32> = (0..d_len).rev().filter(|k| !d.stack.folded_away(*k)).map(|k| d.stack.list[k].uid).collect();
         let list_h = (ui.available_height() - size::FOOTER).max(ROW_H);
-        egui::ScrollArea::vertical().id_salt("paint_layer_list").max_height(list_h).auto_shrink([false, false]).show(ui, |ui| {
+        let min_h = (ROW_H * 3.0).min(list_h);
+        let scroll = egui::ScrollArea::vertical().id_salt("paint_layer_list").max_height(list_h).min_scrolled_height(min_h);
+        scroll.auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             let active = d.stack.active;
             let active_uid = d.stack.list[active].uid;

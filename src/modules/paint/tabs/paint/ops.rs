@@ -99,21 +99,42 @@ pub fn constrain(tool_line: bool, x0: i32, y0: i32, x1: i32, y1: i32) -> (i32, i
         (x0 + if dx < 0.0 { -m } else { m }, y0 + if dy < 0.0 { -m } else { m })
     }
 }
-pub fn ellipse_pixels(x0: i32, y0: i32, x1: i32, y1: i32, filled: bool, t: i32, mut cb: impl FnMut(i32, i32)) {
+/// Pixels of an ellipse in the box, row by row as spans, limited to `clip` (x, y, w, h) so a huge box off the
+/// canvas or outside the selection costs nothing.
+pub fn ellipse_pixels(x0: i32, y0: i32, x1: i32, y1: i32, filled: bool, t: i32, clip: (i32, i32, i32, i32), mut cb: impl FnMut(i32, i32)) {
     let (ax, bx, ay, by) = (x0.min(x1), x0.max(x1), y0.min(y1), y0.max(y1));
     let cx = (ax + bx + 1) as f32 / 2.0;
     let cy = (ay + by + 1) as f32 / 2.0;
     let rx = (bx - ax + 1) as f32 / 2.0;
     let ry = (by - ay + 1) as f32 / 2.0;
     let t = t as f32;
-    let inside = |x: i32, y: i32, a: f32, b: f32| {
-        a > 0.0 && b > 0.0 && ((x as f32 + 0.5 - cx) / a).powi(2) + ((y as f32 + 0.5 - cy) / b).powi(2) <= 1.0
+    let span = |y: i32, a: f32, b: f32| -> Option<(i32, i32)> {
+        if a <= 0.0 || b <= 0.0 {
+            return None;
+        }
+        let dy = (y as f32 + 0.5 - cy) / b;
+        let k = 1.0 - dy * dy;
+        if k < 0.0 {
+            return None;
+        }
+        let half = a * k.sqrt();
+        let (l, r) = ((cx - half - 0.5).ceil() as i32, (cx + half - 0.5).floor() as i32);
+        (l <= r).then_some((l, r))
     };
-    for y in ay..=by {
-        for x in ax..=bx {
-            if inside(x, y, rx, ry) && (filled || !inside(x, y, rx - t, ry - t)) {
+    let (cl, ct, cr, cb_) = (clip.0.max(ax), clip.1.max(ay), (clip.0 + clip.2 - 1).min(bx), (clip.1 + clip.3 - 1).min(by));
+    for y in ct..=cb_ {
+        let Some((l, r)) = span(y, rx, ry) else { continue };
+        let mut emit = |from: i32, to: i32| {
+            for x in from.max(cl)..=to.min(cr) {
                 cb(x, y);
             }
+        };
+        match if filled { None } else { span(y, rx - t, ry - t) } {
+            Some((il, ir)) => {
+                emit(l, il - 1);
+                emit(ir + 1, r);
+            }
+            None => emit(l, r),
         }
     }
 }
