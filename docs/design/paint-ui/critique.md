@@ -231,7 +231,7 @@ Windows, Adjust, New canvas, Resize, Delete, Brush settings and Shortcuts follow
 ## Test it before trusting it
 Build in the order of part 5 and check each step on these flows with the real engine and a pen: draw and change brush size, pick a colour, add and reorder layers, open and close each popover, apply and undo an adjustment, resize a window, hide and restore the UI. Any flow that needs more than two clicks more than today is a regression.
 
-# Part 7: why Clip Studio Paint looks professional with so many buttons (Fractal's CSP screenshot, 2026-12-14)
+# Part 8: why Clip Studio Paint looks professional with so many buttons (Fractal's CSP screenshot, 2026-12-14)
 Read from the screenshot (Illustration24, CSP Pro, dark theme).
 
 ## What makes it work (and what Paint should copy)
