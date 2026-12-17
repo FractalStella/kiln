@@ -457,9 +457,10 @@ impl Paint {
                 painter.line_segment([centre - egui::vec2(0.0, r) * 0.5, centre + egui::vec2(0.0, r) * 0.5], EStroke::new(w, c));
             }
         }
-        // The brush outline stays while drawing, so the eraser is still seen at work (QA-0084); panning and picking hide it.
-        let drawing_or_idle = matches!(self.drag, None | Some(Drag::Draw(_)));
-        if let (Some((mx, my)), true) = (self.mouse, drawing_or_idle) {
+        // The brush outline stays while drawing (QA-0084) and while Alt + right drag resizes the tip, so the size is seen
+        // changing; panning, zooming, turning and picking hide it.
+        let shows_outline = matches!(self.drag, None | Some(Drag::Draw(_)) | Some(Drag::Size { .. }));
+        if let (Some((mx, my)), true) = (self.mouse, shows_outline) {
             if resp.hovered() && !space {
                 let round = if self.is_soft(self.tool) {
                     let vals = &self.tool_brush().vals;
