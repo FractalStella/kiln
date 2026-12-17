@@ -40,7 +40,10 @@ impl Engine {
         if !playing {
             self.xf.paused_game = false;
             self.xf.x.step_until = None;
-            self.paused = None;
+            // A built game debugged without Play is paused while Kiln is not playing: keep its stop while it is connected.
+            if !self.dbg_connected {
+                self.paused = None;
+            }
         }
         self.watch_sync();
         let profiling: bool = self.profiler_active() && self.game_host.is_none();
