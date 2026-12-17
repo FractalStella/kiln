@@ -53,9 +53,14 @@ impl Shape {
                 })
                 .collect();
             crossings.sort_by(f32::total_cmp);
-            for x in x0..x1 {
-                let middle = x as f32 + 0.5;
-                bits.push(if crossings.iter().take_while(|c| **c <= middle).count() % 2 == 1 { 255 } else { 0 });
+            let row = bits.len();
+            bits.resize(row + area.w as usize, 0);
+            for pair in crossings.chunks_exact(2) {
+                let from = ((pair[0] - 0.5).ceil() as i32).clamp(x0, x1);
+                let to = ((pair[1] - 0.5).floor() as i32 + 1).clamp(x0, x1);
+                if to > from {
+                    bits[row + (from - x0) as usize..row + (to - x0) as usize].fill(255);
+                }
             }
         }
         let outline = points.iter().map(|p| (p.0 - x0 as f32, p.1 - y0 as f32)).collect();

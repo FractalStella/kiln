@@ -476,7 +476,8 @@ pub fn shape(b: &mut PixBuf, c: &mut Ctx, tool: Tool, x0: i32, y0: i32, mut x1: 
         Tool::Rect => {
             let (ax, bx, ay, by) = (x0.min(x1), x0.max(x1), y0.min(y1), y0.max(y1));
             if c.o.fill_shape {
-                let pixels: Vec<(i32, i32)> = (ay..=by).flat_map(|y| (ax..=bx).map(move |x| (x, y))).collect();
+                let r = c.sel.unwrap_or(b.full()).clip(b.w, b.h);
+                let pixels: Vec<(i32, i32)> = (ay.max(r.y)..=by.min(r.y + r.h - 1)).flat_map(|y| (ax.max(r.x)..=bx.min(r.x + r.w - 1)).map(move |x| (x, y))).collect();
                 put_all(b, c, &pixels, |_, _, _| Some(col));
             } else {
                 for (p, q) in [((ax, ay), (bx, ay)), ((ax, by), (bx, by)), ((ax, ay), (ax, by)), ((bx, ay), (bx, by))] {
@@ -488,7 +489,8 @@ pub fn shape(b: &mut PixBuf, c: &mut Ctx, tool: Tool, x0: i32, y0: i32, mut x1: 
             }
         }
         Tool::Ellipse => {
-            ops::ellipse_pixels(x0, y0, x1, y1, c.o.fill_shape, size, |x, y| pts.push((x, y)));
+            let r = c.sel.unwrap_or(b.full()).clip(b.w, b.h);
+            ops::ellipse_pixels(x0, y0, x1, y1, c.o.fill_shape, size, (r.x, r.y, r.w, r.h), |x, y| pts.push((x, y)));
             put_all(b, c, &pts, |_, _, _| Some(col));
         }
         _ => {}
