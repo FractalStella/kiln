@@ -31,9 +31,10 @@ fn hit_finds_the_nearest_guide_on_either_axis() {
 
 #[test]
 fn only_tools_that_place_an_edge_snap() {
-    assert!(snaps(Tool::Rect));
-    assert!(snaps(Tool::Select));
-    assert!(!snaps(Tool::Pencil));
+    assert!(Tool::Rect.snaps());
+    assert!(Tool::Select.snaps());
+    assert!(!Tool::Pencil.snaps());
+    assert!(!Tool::Wand.snaps());
 }
 
 #[test]

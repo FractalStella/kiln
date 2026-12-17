@@ -32,58 +32,313 @@ pub enum Tool {
     /// Turns the view, not the picture: drag round the canvas centre, Shift snaps, double-click turns it upright (QA-0244).
     Rotate,
 }
-pub const TOOLS: [(Tool, &str, char); 21] = [
-    (Tool::Brush, "Brush", 'P'),
-    (Tool::Pencil, "Pixel pencil", 'B'),
-    (Tool::Eraser, "Eraser", 'E'),
-    (Tool::Fill, "Fill", 'G'),
-    (Tool::Dither, "Dither", 'D'),
-    (Tool::Spray, "Spray", 'S'),
-    (Tool::Line, "Line", 'L'),
-    (Tool::Rect, "Rect", 'R'),
-    (Tool::Ellipse, "Ellipse", 'O'),
-    (Tool::Gradient, "Gradient", 'J'),
-    (Tool::Pick, "Picker", 'I'),
-    (Tool::Select, "Select", 'M'),
-    (Tool::Lasso, "Lasso", 'Q'),
-    (Tool::Text, "Text", 'U'),
-    (Tool::Move, "Move layer", 'V'),
-    (Tool::Wand, "Magic wand", 'W'),
-    (Tool::Smudge, "Smudge", 'K'),
-    (Tool::Blur, "Blur", 'N'),
-    (Tool::Clone, "Clone stamp", 'C'),
-    (Tool::Heal, "Healing brush", 'Y'),
-    (Tool::Rotate, "Rotate view", 'H'),
-];
-pub fn hint(t: Tool) -> &'static str {
-    match t {
-        Tool::Brush => "Smooth brush: pressure, steadying, Shift+click for a straight line",
-        Tool::Pencil => "Left mouse paints the brush colour, right mouse the second colour. Hold Alt or I to pick",
-        Tool::Eraser => "Paints transparent",
-        Tool::Fill => "Flood fill, tolerance in options",
-        Tool::Dither => "Mixes the brush colour and the second colour in a pattern",
-        Tool::Spray => "Picks the Spray brush: small dabs sprayed around the tip",
-        Tool::Line => "Shift = 45 degree snap",
-        Tool::Rect => "Shift = square",
-        Tool::Ellipse => "Shift = circle",
-        Tool::Gradient => "Drag from the brush colour to the second colour (dither optional)",
-        Tool::Pick => "Left click picks the brush colour, right click the second colour. Hold Alt or I to pick with any tool",
-        Tool::Select => "Drag to select - drag inside to move the outline (Ctrl = move a copy of the pixels) - Ctrl+C/X/V - Del clears",
-        Tool::Lasso => "Draw around any shape. Painting stays inside it. Drag inside to move the outline",
-        Tool::Text => "Click the canvas and type; click a text to edit it",
-        Tool::Move => "Drag to move the layer, or the selection if there is one. Ctrl = move a copy",
-        Tool::Wand => "Click to select the touching area of similar colour (tolerance in options)",
-        Tool::Smudge => "Drags colour along the stroke, like a finger in wet paint",
-        Tool::Blur => "Softens what the brush passes over",
-        Tool::Clone => "Ctrl+click sets the source, then paint to copy it over",
-        Tool::Heal => "Ctrl+click sets the source, then paint to copy",
-        Tool::Rotate => {
-            "Drag round the canvas to turn the view, Shift snaps to 15 degrees, double-click turns it upright. Only the view turns, not the picture"
+/// What kind of work a tool does. Every question about a tool (does it paint, select, take the symmetry...) is
+/// answered from its `ToolSpec`, never from a written list of tools.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ToolKind {
+    /// Freehand with a library brush, drawn by the shared brush engine.
+    Brush,
+    /// Freehand stamping hard pixels with a round or square tip (the smooth eraser draws with its own brush).
+    Pixel,
+    Shape,
+    Fill,
+    Gradient,
+    Select,
+    Move,
+    Pick,
+    Text,
+    /// Changes only the view, never the picture.
+    View,
+}
+
+/// The tool column's groups (QA-0185), in column order; each has its colour.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ToolGroup {
+    Select,
+    Paint,
+    Fill,
+    Shapes,
+    Text,
+    Picker,
+}
+
+impl ToolGroup {
+    pub fn colour(self) -> egui::Color32 {
+        use crate::theme::*;
+        match self {
+            ToolGroup::Select => GROUP_6,
+            ToolGroup::Paint => GROUP_2,
+            ToolGroup::Fill => GROUP_4,
+            ToolGroup::Shapes => GROUP_5,
+            ToolGroup::Text => GROUP_7,
+            ToolGroup::Picker => GROUP_8,
         }
     }
 }
-pub fn is_brush(t: Tool) -> bool {
-    matches!(t, Tool::Pencil | Tool::Eraser)
+
+/// Parts of Paint that are built but kept out of sight until they are reworked (docs/status/tasks.md, "Later").
+/// The one switch for them: a hidden part has no button, key, palette entry or effect.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Hidden {
+    TextTool,
+    HoldSnap,
+}
+
+pub const HIDDEN: &[Hidden] = &[Hidden::TextTool, Hidden::HoldSnap];
+
+pub const fn hidden(h: Hidden) -> bool {
+    let mut n = 0;
+    while n < HIDDEN.len() {
+        if HIDDEN[n] as u8 == h as u8 {
+            return true;
+        }
+        n += 1;
+    }
+    false
+}
+
+/// Everything Paint knows about one tool.
+pub struct ToolSpec {
+    pub tool: Tool,
+    /// Its action: id, name and default keys (the user can change the keys).
+    pub action: Action,
+    pub hint: &'static str,
+    pub kind: ToolKind,
+    pub group: ToolGroup,
+    /// Acts on the press alone: no drag follows.
+    pub click: bool,
+    /// Lays the brush colour where it works (not the eraser, smears or copies).
+    pub lays_colour: bool,
+    /// Its strokes repeat in the symmetry's copies.
+    pub symmetry: bool,
+    /// Has the Smooth switch (anti-aliased edges or hard pixels).
+    pub smooth: bool,
+    /// Kept out of sight by this switch.
+    pub hidden_by: Option<Hidden>,
+}
+
+const fn spec(tool: Tool, action: Action, kind: ToolKind, group: ToolGroup, hint: &'static str) -> ToolSpec {
+    let paints = matches!(kind, ToolKind::Brush | ToolKind::Pixel | ToolKind::Shape);
+    ToolSpec {
+        tool,
+        action,
+        hint,
+        kind,
+        group,
+        click: matches!(kind, ToolKind::Fill),
+        lays_colour: matches!(kind, ToolKind::Brush | ToolKind::Pixel | ToolKind::Shape | ToolKind::Fill | ToolKind::Gradient),
+        symmetry: paints,
+        smooth: matches!(kind, ToolKind::Shape),
+        hidden_by: None,
+    }
+}
+
+impl ToolSpec {
+    const fn click(mut self) -> ToolSpec {
+        self.click = true;
+        self
+    }
+    /// Smears, blurs, copies or erases what is there instead of laying the brush colour.
+    const fn no_colour(mut self) -> ToolSpec {
+        self.lays_colour = false;
+        self
+    }
+    const fn no_symmetry(mut self) -> ToolSpec {
+        self.symmetry = false;
+        self
+    }
+    const fn smooth(mut self) -> ToolSpec {
+        self.smooth = true;
+        self
+    }
+    const fn hidden(mut self, h: Hidden) -> ToolSpec {
+        self.hidden_by = Some(h);
+        self
+    }
+}
+
+use crate::ui::actions::Action;
+use egui::{Key, Modifiers as M};
+
+/// Every tool, in the tool column's order.
+pub const SPECS: [ToolSpec; 21] = [
+    spec(
+        Tool::Move,
+        Action::new("tool_move", "Move layer").keys(M::NONE, Key::V),
+        ToolKind::Move,
+        ToolGroup::Select,
+        "Drag to move the layer, or the selection if there is one. Ctrl = move a copy",
+    ),
+    spec(
+        Tool::Select,
+        Action::new("tool_select", "Select").keys(M::NONE, Key::M),
+        ToolKind::Select,
+        ToolGroup::Select,
+        "Drag to select - drag inside to move the outline (Ctrl = move a copy of the pixels) - Ctrl+C/X/V - Del clears",
+    ),
+    spec(
+        Tool::Lasso,
+        Action::new("tool_lasso", "Lasso").keys(M::NONE, Key::L),
+        ToolKind::Select,
+        ToolGroup::Select,
+        "Draw around any shape. Painting stays inside it. Drag inside to move the outline",
+    ),
+    spec(
+        Tool::Wand,
+        Action::new("tool_wand", "Magic wand").keys(M::NONE, Key::W),
+        ToolKind::Select,
+        ToolGroup::Select,
+        "Click to select the touching area of similar colour (tolerance in options)",
+    )
+    .click(),
+    spec(
+        Tool::Brush,
+        Action::new("tool_brush", "Brush").keys(M::NONE, Key::B),
+        ToolKind::Brush,
+        ToolGroup::Paint,
+        "Smooth brush: pressure, steadying, Shift+click for a straight line",
+    ),
+    spec(
+        Tool::Pencil,
+        Action::new("tool_pencil", "Pixel pencil").keys(M::SHIFT, Key::B),
+        ToolKind::Pixel,
+        ToolGroup::Paint,
+        "Left mouse paints the brush colour, right mouse the second colour. Hold Alt or I to pick",
+    ),
+    spec(Tool::Eraser, Action::new("tool_eraser", "Eraser").keys(M::NONE, Key::E), ToolKind::Pixel, ToolGroup::Paint, "Paints transparent")
+        .no_colour()
+        .smooth(),
+    spec(
+        Tool::Spray,
+        Action::new("tool_spray", "Spray").keys(M::NONE, Key::S),
+        ToolKind::Brush,
+        ToolGroup::Paint,
+        "Picks the Spray brush: small dabs sprayed around the tip",
+    ),
+    spec(
+        Tool::Dither,
+        Action::new("tool_dither", "Dither"),
+        ToolKind::Brush,
+        ToolGroup::Paint,
+        "Mixes the brush colour and the second colour in a pattern",
+    ),
+    spec(
+        Tool::Smudge,
+        Action::new("tool_smudge", "Smudge").keys(M::NONE, Key::K),
+        ToolKind::Brush,
+        ToolGroup::Paint,
+        "Drags colour along the stroke, like a finger in wet paint",
+    )
+    .no_colour()
+    .no_symmetry(),
+    spec(
+        Tool::Blur,
+        Action::new("tool_blur", "Blur").keys(M::NONE, Key::N),
+        ToolKind::Brush,
+        ToolGroup::Paint,
+        "Softens what the brush passes over",
+    )
+    .no_colour()
+    .no_symmetry(),
+    spec(
+        Tool::Clone,
+        Action::new("tool_clone", "Clone stamp").keys(M::NONE, Key::C),
+        ToolKind::Brush,
+        ToolGroup::Paint,
+        "Ctrl+click sets the source, then paint to copy it over",
+    )
+    .no_colour()
+    .no_symmetry(),
+    spec(
+        Tool::Heal,
+        Action::new("tool_heal", "Healing brush").keys(M::NONE, Key::Y),
+        ToolKind::Brush,
+        ToolGroup::Paint,
+        "Ctrl+click sets the source, then paint to copy",
+    )
+    .no_colour()
+    .no_symmetry(),
+    spec(
+        Tool::Fill,
+        Action::new("tool_fill", "Fill").keys(M::NONE, Key::G),
+        ToolKind::Fill,
+        ToolGroup::Fill,
+        "Flood fill, tolerance in options",
+    ),
+    spec(
+        Tool::Gradient,
+        Action::new("tool_gradient", "Gradient").keys(M::SHIFT, Key::G),
+        ToolKind::Gradient,
+        ToolGroup::Fill,
+        "Drag from the brush colour to the second colour (dither optional)",
+    ),
+    spec(Tool::Line, Action::new("tool_line", "Line"), ToolKind::Shape, ToolGroup::Shapes, "Shift = 45 degree snap"),
+    spec(Tool::Rect, Action::new("tool_rect", "Rect").keys(M::NONE, Key::U), ToolKind::Shape, ToolGroup::Shapes, "Shift = square"),
+    spec(
+        Tool::Ellipse,
+        Action::new("tool_ellipse", "Ellipse").keys(M::SHIFT, Key::U),
+        ToolKind::Shape,
+        ToolGroup::Shapes,
+        "Shift = circle",
+    ),
+    spec(
+        Tool::Text,
+        Action::new("tool_text", "Text").keys(M::NONE, Key::T),
+        ToolKind::Text,
+        ToolGroup::Text,
+        "Click the canvas and type; click a text to edit it",
+    )
+    .hidden(Hidden::TextTool),
+    spec(
+        Tool::Pick,
+        Action::new("tool_picker", "Picker").keys(M::NONE, Key::I),
+        ToolKind::Pick,
+        ToolGroup::Picker,
+        "Left click picks the brush colour, right click the second colour. Hold Alt or I to pick with any tool",
+    ),
+    spec(
+        Tool::Rotate,
+        Action::new("tool_rotate", "Rotate view").keys(M::NONE, Key::H),
+        ToolKind::View,
+        ToolGroup::Picker,
+        "Drag round the canvas to turn the view, Shift snaps to 15 degrees, double-click turns it upright. Only the view turns, not the picture",
+    ),
+];
+
+impl Tool {
+    pub fn spec(self) -> &'static ToolSpec {
+        SPECS.iter().find(|s| s.tool == self).unwrap_or(&SPECS[0])
+    }
+    pub fn kind(self) -> ToolKind {
+        self.spec().kind
+    }
+    pub fn name(self) -> &'static str {
+        self.spec().action.label
+    }
+    /// Makes or changes the selection (Select, Lasso, Magic wand).
+    pub fn selects(self) -> bool {
+        self.kind() == ToolKind::Select
+    }
+    /// Draws freehand where the pointer goes.
+    pub fn freehand(self) -> bool {
+        matches!(self.kind(), ToolKind::Brush | ToolKind::Pixel)
+    }
+    /// Has a tip whose size the user sets: freehand tools and shapes.
+    pub fn sized(self) -> bool {
+        self.freehand() || self.kind() == ToolKind::Shape
+    }
+    /// Places an edge or an end, so its points snap to guides.
+    pub fn snaps(self) -> bool {
+        matches!(self.kind(), ToolKind::Shape | ToolKind::Gradient | ToolKind::Text) || (self.selects() && !self.spec().click)
+    }
+    /// Shown in the column, the palette and the keys (not kept out of sight by `HIDDEN`).
+    pub fn shown(self) -> bool {
+        self.spec().hidden_by.is_none_or(|h| !hidden(h))
+    }
+}
+
+pub fn hint(t: Tool) -> &'static str {
+    t.spec().hint
 }
 
 #[derive(Clone, Serialize, Deserialize)]

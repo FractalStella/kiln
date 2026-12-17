@@ -235,3 +235,56 @@ fn a_radial_copy_at_an_angle_is_solid() {
         }
     }
 }
+
+#[test]
+fn every_tool_has_one_spec_with_a_unique_action() {
+    let all = [
+        Tool::Brush,
+        Tool::Pencil,
+        Tool::Eraser,
+        Tool::Fill,
+        Tool::Dither,
+        Tool::Spray,
+        Tool::Line,
+        Tool::Rect,
+        Tool::Ellipse,
+        Tool::Gradient,
+        Tool::Pick,
+        Tool::Select,
+        Tool::Lasso,
+        Tool::Text,
+        Tool::Move,
+        Tool::Wand,
+        Tool::Smudge,
+        Tool::Blur,
+        Tool::Clone,
+        Tool::Heal,
+        Tool::Rotate,
+    ];
+    assert_eq!(all.len(), SPECS.len());
+    for t in all {
+        assert_eq!(SPECS.iter().filter(|s| s.tool == t).count(), 1, "{t:?}");
+    }
+    for (n, a) in SPECS.iter().enumerate() {
+        assert!(SPECS[n + 1..].iter().all(|b| b.action.id != a.action.id), "{} twice", a.action.id);
+    }
+}
+
+#[test]
+fn capabilities_come_from_the_kind() {
+    assert!(Tool::Wand.selects() && Tool::Wand.spec().click && !Tool::Wand.snaps());
+    assert!(Tool::Lasso.snaps() && Tool::Rect.snaps() && !Tool::Brush.snaps());
+    assert!(Tool::Brush.freehand() && Tool::Eraser.freehand() && !Tool::Line.freehand());
+    assert!(Tool::Line.sized() && !Tool::Fill.sized());
+    assert!(Tool::Pencil.spec().symmetry && !Tool::Smudge.spec().symmetry && !Tool::Fill.spec().symmetry);
+    assert!(!Tool::Eraser.spec().lays_colour && Tool::Gradient.spec().lays_colour);
+    assert!(Tool::Eraser.spec().smooth && Tool::Ellipse.spec().smooth && !Tool::Pencil.spec().smooth);
+}
+
+#[test]
+fn hidden_parts_stay_out_of_sight() {
+    assert!(hidden(Hidden::TextTool) && !Tool::Text.shown());
+    assert!(hidden(Hidden::HoldSnap));
+    assert!(Tool::Brush.shown());
+    assert!(!Tool::Rotate.spec().symmetry && !Tool::Rotate.spec().lays_colour);
+}

@@ -3,7 +3,7 @@
 //! tool's icon off the hotspot below right, white with a dark halo; badges for adding to or taking from a selection;
 //! resize and turn arrows over the transform box. Also the ring and readout of Alt + right drag (QA-0177).
 use super::lasso::SelMode;
-use super::{Drag, Paint, Tool, is_brush, tool_icon};
+use super::{Drag, Paint, Tool, ToolKind, tool_icon};
 use eframe::egui::{self, Color32, Pos2, Stroke, Vec2, pos2, vec2};
 
 /// A brush tip smaller than this on screen (points) gets the tool icon beside its outline, so it is still seen.
@@ -54,18 +54,18 @@ pub enum Look {
 /// The pointer for `tool`. `tip` is the brush outline's width on screen when one is drawn, `shift` and `alt` the
 /// held keys, `mode` the selection tools' chosen mode.
 pub fn look(tool: Tool, tip: Option<f32>, shift: bool, alt: bool, mode: SelMode) -> Look {
-    let selecting = matches!(tool, Tool::Select | Tool::Lasso | Tool::Wand);
-    if alt && !selecting && tool != Tool::Move && tool != Tool::Text && tool != Tool::Rotate {
+    let selecting = tool.selects();
+    if alt && !selecting && !matches!(tool.kind(), ToolKind::Move | ToolKind::Text | ToolKind::View) {
         return Look::Tool { tool: Tool::Pick, cross: true, icon: true, badge: Badge::None };
     }
     let small = tip.is_none_or(|t| t < SMALL_TIP);
     match tool {
-        Tool::Text => Look::Text,
-        Tool::Move => Look::Move,
-        Tool::Brush | Tool::Smudge | Tool::Blur | Tool::Dither | Tool::Clone | Tool::Heal => {
-            Look::Tool { tool, cross: true, icon: small, badge: Badge::None }
+        _ if tool.kind() == ToolKind::Text => Look::Text,
+        _ if tool.kind() == ToolKind::Move => Look::Move,
+        _ if tool.kind() == ToolKind::Brush => Look::Tool { tool, cross: true, icon: small, badge: Badge::None },
+        _ if tool.kind() == ToolKind::Pixel && tip.is_some() => {
+            Look::Tool { tool, cross: tool == Tool::Eraser, icon: small, badge: Badge::None }
         }
-        Tool::Pencil | Tool::Eraser if tip.is_some() => Look::Tool { tool, cross: tool == Tool::Eraser, icon: small, badge: Badge::None },
         _ if selecting => {
             let badge = match (shift, alt, mode) {
                 (true, true, _) | (false, false, SelMode::Intersect) => Badge::Meet,
@@ -208,7 +208,7 @@ pub fn size_ring(p: &egui::Painter, centre: Pos2, r: f32, size: f32, opacity: Op
 impl Paint {
     /// Whether Alt + right drag sizes the current tool's tip.
     pub(super) fn sizes_tip(&self) -> bool {
-        self.is_soft(self.tool) || matches!(self.tool, Tool::Pencil | Tool::Eraser | Tool::Line | Tool::Rect | Tool::Ellipse)
+        self.tool.sized()
     }
 
     /// The current tip's size in canvas pixels, and the smooth brush's opacity in percent.
@@ -250,7 +250,7 @@ impl Paint {
         } else if let Some(l) = self.xform_cursor(at) {
             l
         } else {
-            let tip = if self.is_soft(self.tool) || is_brush(self.tool) {
+            let tip = if self.is_soft(self.tool) || self.tool.kind() == ToolKind::Pixel {
                 let (size, _) = self.tip_now();
                 Some(size * self.zoom)
             } else {

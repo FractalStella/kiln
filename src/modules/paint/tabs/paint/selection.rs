@@ -169,7 +169,7 @@ impl Paint {
         self.xform_cancel(doc);
     }
     pub(super) fn is_soft(&self, t: Tool) -> bool {
-        matches!(t, Tool::Brush | Tool::Dither | Tool::Clone | Tool::Heal) || (t == Tool::Eraser && self.opts.smooth)
+        t.kind() == ToolKind::Brush || (t == Tool::Eraser && self.opts.smooth)
     }
     /// The brush the current tool draws with: the smooth eraser has its own (card 140).
     pub(super) fn tool_brush(&self) -> &crate::gfx::brush::model::Brush {
@@ -180,7 +180,7 @@ impl Paint {
     }
     /// Smooth shapes are drawn analytically (soft::smooth_shape), so they take the soft brush's size; hard-pixel tools stamp every pixel and stay at MAX_BRUSH.
     pub(super) fn size_cap(&self) -> i32 {
-        if matches!(self.tool, Tool::Line | Tool::Rect | Tool::Ellipse) && self.opts.smooth { MAX_SOFT_BRUSH as i32 } else { MAX_BRUSH }
+        if self.tool.kind() == ToolKind::Shape && self.opts.smooth { MAX_SOFT_BRUSH as i32 } else { MAX_BRUSH }
     }
     /// The size the current tool draws at: the pixel eraser keeps its own (card 140).
     pub(super) fn tool_size_mut(&mut self) -> &mut i32 {
@@ -267,7 +267,7 @@ impl Paint {
     }
     pub(super) fn guard_for_tool(&self) -> Option<lasso::Shape> {
         // Tools that move or pick the selection itself are not held inside it.
-        if matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Text | Tool::Move | Tool::Wand) { None } else { self.active_shape() }
+        if matches!(self.tool.kind(), ToolKind::Select | ToolKind::Move | ToolKind::Text) { None } else { self.active_shape() }
     }
     pub(super) fn copy_sel(&mut self, doc: &Doc) {
         match self.sel {

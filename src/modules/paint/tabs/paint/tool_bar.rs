@@ -4,7 +4,7 @@
 //! drop down under their buttons (`drops.rs`).
 use super::drops::Drop;
 use super::lasso::SelMode;
-use super::{Doc, Paint, TOOLS, Tool, actions};
+use super::{Doc, Paint, Tool, ToolKind, actions};
 use crate::theme::{BarSlider, GROUP_2, GROUP_5, size};
 use eframe::egui;
 
@@ -41,7 +41,7 @@ fn switch(ui: &mut egui::Ui, on: &mut bool, icon: &str, label: &str, tip: &str) 
 
 /// The tool's name as the tool column lists it.
 pub fn tool_name(t: Tool) -> &'static str {
-    TOOLS.iter().find(|x| x.0 == t).map_or("", |x| x.1)
+    t.name()
 }
 
 impl Paint {
@@ -197,7 +197,7 @@ impl Paint {
             self.paints_values(ui, tool);
             return;
         }
-        if matches!(tool, Tool::Pencil | Tool::Eraser | Tool::Line | Tool::Rect | Tool::Ellipse) {
+        if matches!(tool.kind(), ToolKind::Pixel | ToolKind::Shape) {
             let cap = self.size_cap();
             let tip = format!(
                 "{} and {} change it; Alt + right drag sideways on the canvas",
@@ -323,7 +323,7 @@ impl Paint {
 
     fn tool_switches(&mut self, ui: &mut egui::Ui) {
         let t = self.tool;
-        if matches!(t, Tool::Eraser | Tool::Line | Tool::Rect | Tool::Ellipse) {
+        if t.spec().smooth {
             switch(ui, &mut self.opts.smooth, "blend", "Smooth", "Anti-aliased edges. Off gives hard pixels");
         }
         match t {
@@ -354,9 +354,7 @@ impl Paint {
             ),
             _ => {}
         }
-        let picks = matches!(t, Tool::Pick | Tool::Rotate | Tool::Move | Tool::Select | Tool::Lasso | Tool::Wand);
-        let draws = !picks && !matches!(t, Tool::Text | Tool::Fill | Tool::Gradient | Tool::Smudge | Tool::Blur | Tool::Clone | Tool::Heal);
-        if draws {
+        if t.spec().symmetry {
             self.symmetry_bar(ui);
             let r = crate::theme::icon_btn(ui, "down", "Symmetry settings: kind, turns, axis angle and centre");
             self.drop_button(&r, Drop::Symmetry);
@@ -365,7 +363,7 @@ impl Paint {
         if t == Tool::Brush {
             switch(ui, &mut self.opts.paper, "paper", "", "Paper texture: every stroke catches on it");
         }
-        if super::assist_ui::follows(t) {
+        if t.freehand() {
             let lit = self.opts.assist && self.bar_rulers && self.xform.is_none();
             let tip = if !self.bar_rulers {
                 "Drawing rulers: none on this canvas yet. Click to put a line ruler on it (more in View > Drawing rulers)"

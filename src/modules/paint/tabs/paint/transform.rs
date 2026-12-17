@@ -606,7 +606,7 @@ impl Paint {
     }
 
     fn open_xform(&mut self, doc: &mut Doc, src: Img, area: Option<Rect>, shape: Option<lasso::Shape>, c: (f32, f32), scale: (f32, f32)) {
-        if !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
+        if !self.tool.selects() {
             self.tool = Tool::Select;
             self.spring = None;
         }
