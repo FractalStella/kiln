@@ -268,7 +268,7 @@ impl Paint {
     }
 
     /// Whether the current brush is the one of Smudge, Blur or Spray.
-    fn on_tool_brush(&self) -> bool {
+    pub(super) fn on_tool_brush(&self) -> bool {
         [kiln::SMUDGE, kiln::BLUR, kiln::SPRAY].contains(&self.opts.brush.uuid.as_str())
     }
 

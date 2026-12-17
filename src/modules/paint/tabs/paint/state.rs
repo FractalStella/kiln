@@ -20,7 +20,7 @@ impl Paint {
             view_set: false,
             refs: HashMap::new(),
             refs_shown: s.refs_shown,
-            tool: s.tool,
+            tool: if s.tool == Tool::Spray { Tool::Brush } else { s.tool },
             opts: s.opts,
             c1: s.c1,
             c2: s.c2,
