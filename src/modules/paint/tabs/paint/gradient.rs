@@ -149,17 +149,25 @@ pub fn ends(mode: Fade, a: [u8; 4], o: [u8; 4]) -> ([u8; 4], [u8; 4]) {
 
 /// A point `t` of the way from `a` to `b`, mixed in premultiplied alpha so a clear end adds no grey.
 pub fn mix(a: [u8; 4], b: [u8; 4], t: f32) -> [u8; 4] {
+    mix_noisy(a, b, t, 0.0)
+}
+
+/// `mix` with `noise` (from -0.5 to 0.5) added to each channel before it is rounded: a fine dither that hides the
+/// bands of a long, gentle ramp.
+pub fn mix_noisy(a: [u8; 4], b: [u8; 4], t: f32, noise: f32) -> [u8; 4] {
     let pre = |c: [u8; 4]| [c[0] as f32 * c[3] as f32, c[1] as f32 * c[3] as f32, c[2] as f32 * c[3] as f32, c[3] as f32];
     let (pa, pb) = (pre(a), pre(b));
     let m: [f32; 4] = std::array::from_fn(|k| pa[k] + (pb[k] - pa[k]) * t);
     if m[3] <= 0.0 {
         return [0; 4];
     }
+    // The ends stay exact: noise only goes where the ramp has values between two steps.
+    let q = |v: f32| if v.fract() == 0.0 { v } else { (v + noise).round() };
     [
-        (m[0] / m[3]).round().clamp(0.0, 255.0) as u8,
-        (m[1] / m[3]).round().clamp(0.0, 255.0) as u8,
-        (m[2] / m[3]).round().clamp(0.0, 255.0) as u8,
-        m[3].round().clamp(0.0, 255.0) as u8,
+        q(m[0] / m[3]).clamp(0.0, 255.0) as u8,
+        q(m[1] / m[3]).clamp(0.0, 255.0) as u8,
+        q(m[2] / m[3]).clamp(0.0, 255.0) as u8,
+        q(m[3]).clamp(0.0, 255.0) as u8,
     ]
 }
 
@@ -241,9 +249,16 @@ pub fn editor(ui: &mut egui::Ui, stops: &mut Vec<Stop>, id: egui::Id) {
     p.rect_stroke(bar, STRIP_ROUND, Stroke::new(1.0, crate::theme::SEPARATOR), StrokeKind::Inside);
     let to_x = |at: f32| bar.left() + bar.width() * at;
     let to_at = |x: f32| ((x - bar.left()) / bar.width().max(1.0)).clamp(0.0, 1.0);
+    // Only a drag that starts on a handle moves a stop.
+    let grab_id = id.with("grab");
+    let mut grabbed: bool = ui.data(|d| d.get_temp(grab_id)).unwrap_or(false);
     if let Some(pos) = resp.interact_pointer_pos() {
         if resp.drag_started() || resp.clicked() {
             let near = stops.iter().position(|s| (to_x(s.at) - pos.x).abs() <= HANDLE_W && pos.y > bar.bottom() - 4.0);
+            if resp.drag_started() {
+                grabbed = near.is_some();
+                ui.data_mut(|d| d.insert_temp(grab_id, grabbed));
+            }
             match near {
                 Some(i) => sel = i,
                 None if resp.clicked() && bar.expand(2.0).contains(pos) => {
@@ -255,7 +270,7 @@ pub fn editor(ui: &mut egui::Ui, stops: &mut Vec<Stop>, id: egui::Id) {
                 None => {}
             }
         }
-        if resp.dragged() && sel < stops.len() {
+        if resp.dragged() && grabbed && sel < stops.len() {
             stops[sel].at = to_at(pos.x);
         }
     }

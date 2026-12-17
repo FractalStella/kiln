@@ -357,7 +357,7 @@ pub fn halftone(img: &mut Img, h: &Halftone) {
         }
     });
 }
-fn hash32(mut x: u32) -> u32 {
+pub fn hash32(mut x: u32) -> u32 {
     x ^= x >> 16;
     x = x.wrapping_mul(0x7feb352d);
     x ^= x >> 15;

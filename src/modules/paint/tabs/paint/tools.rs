@@ -278,7 +278,7 @@ impl Default for Opts {
             snap: true,
             assist: true,
             tile: false,
-            gdither: true,
+            gdither: false,
             gmode: super::gradient::Fade::Colours,
             gshape: super::gradient::Shape::Linear,
             gstops: vec![],
@@ -513,7 +513,9 @@ pub fn gradient(b: &mut PixBuf, c: &Ctx, x0: i32, y0: i32, x1: i32, y1: i32, a: 
                 let (s0, s1, k) = super::gradient::segment(&stops, t);
                 if ops::bayer_t(x, y as i32) < k { s1 } else { s0 }
             } else {
-                super::gradient::sample(&stops, t)
+                let (s0, s1, k) = super::gradient::segment(&stops, t);
+                let noise = ops::hash32(x as u32 ^ (y as u32).wrapping_mul(0x9e37_79b9)) as f32 / u32::MAX as f32 - 0.5;
+                super::gradient::mix_noisy(s0, s1, k, noise)
             };
             // Laid over what is there by its alpha, never replacing it: a gradient with some clear in it keeps the drawing.
             let at = x as usize * 4;
