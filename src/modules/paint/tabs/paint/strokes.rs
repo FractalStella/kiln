@@ -121,7 +121,7 @@ impl Paint {
             tool,
             x0: x,
             y0: y,
-            lx: x,
+            lx: if tool == Tool::Gradient { i32::MIN } else { x },
             ly: y,
             a,
             o,
@@ -426,8 +426,12 @@ impl Paint {
                     shape(&mut doc.buf, &mut c, d.tool, d.x0, d.y0, x, y, d.a, shift);
                 }
                 Tool::Gradient => {
-                    doc.buf.revert();
-                    gradient(&mut doc.buf, &c, d.x0, d.y0, x, y, d.a, d.o);
+                    if (d.lx, d.ly) != (x, y) {
+                        d.lx = x;
+                        d.ly = y;
+                        doc.buf.revert();
+                        gradient(&mut doc.buf, &c, d.x0, d.y0, x, y, d.a, d.o);
+                    }
                 }
                 Tool::Select | Tool::Lasso => {
                     if let Some((r, shape)) = &d.sel_from {

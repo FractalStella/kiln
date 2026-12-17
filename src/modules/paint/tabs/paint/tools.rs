@@ -503,24 +503,39 @@ pub fn gradient(b: &mut PixBuf, c: &Ctx, x0: i32, y0: i32, x1: i32, y1: i32, a: 
     let shape = c.o.gshape;
     let (a, to) = super::gradient::ends(c.o.gmode, a, o);
     let stops = if c.o.gstops.len() >= 2 { super::gradient::tidy(&c.o.gstops, (a, to)) } else { super::gradient::tidy(&[], (a, to)) };
+    let ramp = (!dith).then(|| super::gradient::Ramp::new(&stops));
+    // Linear and Reflected grow by a fixed step along a row, so they skip the per-pixel `param` call.
+    let l2 = (d.0 * d.0 + d.1 * d.1).max(1.0);
+    let (sx, sy) = (d.0 / l2, d.1 / l2);
+    let straight = matches!(shape, super::gradient::Shape::Linear | super::gradient::Shape::Reflected);
+    let mirrored = shape == super::gradient::Shape::Reflected;
     b.px.par_chunks_mut(w * 4).enumerate().skip(r.y as usize).take(r.h as usize).for_each(|(y, row)| {
+        let row_t = (y as i32 - y0) as f32 * sy + (r.x - x0) as f32 * sx;
         for x in r.x..r.x + r.w {
-            let t = super::gradient::param(shape, d, ((x - x0) as f32, (y as i32 - y0) as f32));
-            let col = if dith {
-                let (s0, s1, k) = super::gradient::segment(&stops, t);
-                if ops::bayer_t(x, y as i32) < k { s1 } else { s0 }
+            let t = if straight {
+                let along = row_t + (x - r.x) as f32 * sx;
+                (if mirrored { along.abs() } else { along }).clamp(0.0, 1.0)
+            } else {
+                super::gradient::param(shape, d, ((x - x0) as f32, (y as i32 - y0) as f32))
+            };
+            let col = if let Some(ramp) = &ramp {
+                let noise = ops::hash32(x as u32 ^ (y as u32).wrapping_mul(0x9e37_79b9)) as f32 / u32::MAX as f32 - 0.5;
+                ramp.at(t, noise)
             } else {
                 let (s0, s1, k) = super::gradient::segment(&stops, t);
-                let noise = ops::hash32(x as u32 ^ (y as u32).wrapping_mul(0x9e37_79b9)) as f32 / u32::MAX as f32 - 0.5;
-                super::gradient::mix_noisy(s0, s1, k, noise)
+                if ops::bayer_t(x, y as i32) < k { s1 } else { s0 }
             };
             // Laid over what is there by its alpha, never replacing it: a gradient with some clear in it keeps the drawing.
-            let at = x as usize * 4;
-            let under = [row[at], row[at + 1], row[at + 2], row[at + 3]];
             if col[3] == 0 {
                 continue;
             }
-            let out = if col[3] == 255 { col } else { super::soft::over(under, [col[0], col[1], col[2]], col[3] as f32 / 255.0, false) };
+            let at = x as usize * 4;
+            let out = if col[3] == 255 {
+                col
+            } else {
+                let under = [row[at], row[at + 1], row[at + 2], row[at + 3]];
+                super::soft::over(under, [col[0], col[1], col[2]], col[3] as f32 / 255.0, false)
+            };
             row[at..at + 4].copy_from_slice(&out);
         }
     });
