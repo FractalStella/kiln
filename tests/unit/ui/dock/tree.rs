@@ -115,7 +115,10 @@ fn emptied_edges_and_floats_disappear() {
 fn drop_zones_edge_then_split_then_tab_then_float() {
     let t = mockup();
     let (groups, _) = t.layout(area());
-    assert_eq!(drop_at(area(), &groups, pos2(5.0, 450.0), [260.0, 380.0]), Drop::Edge(Side::Left));
+    // Over a group only a GAP_M strip at the window edge makes a new edge dock (y 600 is inside "props", below its
+    // header); a little further in, and on a group's header, the drop lands in that group.
+    assert_eq!(drop_at(area(), &groups, pos2(5.0, 600.0), [260.0, 380.0]), Drop::Edge(Side::Left));
+    assert_eq!(drop_at(area(), &groups, pos2(5.0, 455.0), [260.0, 380.0]), Drop::Into("props".into()));
     let layers = groups.iter().find(|g| g.0 == "layers").unwrap().1;
     assert_eq!(drop_at(area(), &groups, layers.center(), [260.0, 380.0]), Drop::Into("layers".into()));
     let near_top = pos2(layers.center().x, layers.min.y + crate::theme::size::HEADER + 4.0);
