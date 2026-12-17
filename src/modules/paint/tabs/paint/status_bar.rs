@@ -72,6 +72,7 @@ impl Paint {
             .order(egui::Order::Middle)
             .pivot(egui::Align2::CENTER_BOTTOM)
             .fixed_pos(at)
+            .constrain_to(self.canvas_rect)
             .show(ctx, |ui| {
                 crate::theme::bar_card()
                     .outer_margin(egui::Margin::ZERO)

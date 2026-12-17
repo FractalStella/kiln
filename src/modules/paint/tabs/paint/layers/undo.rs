@@ -159,6 +159,8 @@ pub(super) enum Step {
     Canvas(Box<Canvas>),
     /// A change of the selection (lasso, marquee, wand, select all, deselect): the selection before and after.
     Select(Box<(super::super::selection::SelState, super::super::selection::SelState)>),
+    /// Pixels and selection changed together (a transform kept): one undo puts both back.
+    Moved(u32, Box<(super::super::selection::SelState, super::super::selection::SelState)>),
 }
 
 /// Which picture of a layer a `Pic` is.
@@ -210,6 +212,10 @@ impl Step {
     /// The History panel's icon and words for this step; `list` names the layer a stroke was on.
     pub(super) fn label(&self, list: &[Layer]) -> (&'static str, String) {
         match self {
+            Step::Moved(uid, _) => match list.iter().find(|l| l.uid == *uid) {
+                Some(l) => ("scale", format!("Transform on {}", l.name)),
+                None => ("scale", "Transform".to_string()),
+            },
             Step::Paint(uid) => match list.iter().find(|l| l.uid == *uid) {
                 Some(l) => ("brush", format!("Paint on {}", l.name)),
                 None => ("brush", "Paint".to_string()),
@@ -233,7 +239,7 @@ impl Step {
     }
     fn uses(&self, uid: u32) -> bool {
         match self {
-            Step::Paint(_) | Step::Mask(_) | Step::Text(..) | Step::Fill(..) | Step::Select(_) => false,
+            Step::Paint(_) | Step::Mask(_) | Step::Text(..) | Step::Fill(..) | Step::Select(_) | Step::Moved(..) => false,
             Step::Layers(c) => c.before.iter().chain(&c.after).any(|m| m.uid == uid),
             Step::Canvas(c) => c.pics.iter().any(|p| p.uid == uid),
         }
@@ -274,6 +280,11 @@ impl Stack {
     /// A change of the selection as one step; `before` and `after` are what undo and redo put back.
     pub fn push_select(&mut self, before: super::super::selection::SelState, after: super::super::selection::SelState) {
         self.push(Step::Select(Box::new((before, after))));
+    }
+    /// Pixels written with a change of the selection, as one step (a transform kept).
+    pub fn wrote_moving(&mut self, before: super::super::selection::SelState, after: super::super::selection::SelState) {
+        let uid = self.list[self.active].uid;
+        self.push(if self.mask_edit { Step::Mask(uid) } else { Step::Moved(uid, Box::new((before, after))) });
     }
     pub(super) fn push(&mut self, step: Step) {
         let len = self.history.len();
@@ -341,7 +352,7 @@ impl Stack {
         let mut rows: std::collections::HashMap<(u32, bool), Vec<usize>> = Default::default();
         for (i, (s, _)) in self.history.iter().enumerate() {
             let key = match s {
-                Step::Paint(u) | Step::Text(u, _) | Step::Fill(u, _) => (*u, false),
+                Step::Paint(u) | Step::Moved(u, _) | Step::Text(u, _) | Step::Fill(u, _) => (*u, false),
                 Step::Mask(u) => (*u, true),
                 Step::Layers(_) | Step::Canvas(_) | Step::Select(_) => continue,
             };

@@ -724,11 +724,19 @@ impl Paint {
     pub(super) fn xform_commit(&mut self, doc: &mut Doc) {
         self.xform_paint(doc);
         let Some(x) = self.xform.take() else { return };
-        if doc.buf.end() {
-            doc.stack.wrote();
+        // The selection as it was before the box opened (the tracker holds it while the box is open).
+        let before: super::selection::SelState = match &self.sel_seen {
+            Some((id, sel, shape, _)) if *id == doc.id => (*sel, shape.clone()),
+            _ => (x.area, x.shape.clone()),
+        };
+        let wrote = doc.buf.end();
+        let shape = x.moved_shape((doc.buf.w, doc.buf.h));
+        let after: super::selection::SelState = (shape.as_ref().map(|s| s.area), shape.clone());
+        if wrote {
+            doc.stack.wrote_moving(before, after);
             Self::mark_changed(doc);
         }
-        self.shape = x.moved_shape((doc.buf.w, doc.buf.h));
+        self.shape = shape;
         self.sel = self.shape.as_ref().map(|s| s.area);
         self.status.clear();
     }
