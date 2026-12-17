@@ -688,8 +688,8 @@ impl Paint {
                 .on_hover_text("Blend mode: how this layer mixes with the ones below");
             // The mockup's bar field ("Opacity 100"), filling the rest of the row so it never runs past the dock.
             let mut pct = l.opacity * 100.0;
-            let bar = crate::theme::BarSlider::new(&mut pct, 0.0..=100.0, "Opacity").suffix(" %");
-            if ui.add_sized([ui.available_width(), size::CONTROL], bar).on_hover_text("How see-through this layer is").changed() {
+            let bar = crate::theme::BarSlider::new(&mut pct, 0.0..=100.0, "Opacity").thin().suffix(" %");
+            if ui.add_sized([ui.available_width(), size::ROW], bar).on_hover_text("How see-through this layer is").changed() {
                 l.opacity = pct / 100.0;
                 *changed = true;
             }
