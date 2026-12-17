@@ -39,3 +39,10 @@ fn shift_click_picks_every_listed_row_between() {
     assert_eq!(pick_range(&rows, 1, 9), vec![9, 5, 3, 1]);
     assert_eq!(pick_range(&rows, 2, 3), vec![3], "a current layer folded away picks the clicked row alone");
 }
+#[test]
+fn a_changing_preview_is_remade_at_most_every_quarter_second() {
+    use std::time::Duration;
+    assert_eq!(thumb_wait(3, Duration::from_millis(10), 3), ThumbWait::Ready);
+    assert_eq!(thumb_wait(3, Duration::from_millis(100), 4), ThumbWait::Later(THUMB_EVERY - Duration::from_millis(100)));
+    assert_eq!(thumb_wait(3, THUMB_EVERY, 4), ThumbWait::Remake);
+}

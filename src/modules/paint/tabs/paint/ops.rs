@@ -157,34 +157,47 @@ pub fn flood_spans(px: &[u8], w: i32, h: i32, x0: i32, y0: i32, tol_pct: f32, se
     let ti = ((y0 * w + x0) * 4) as usize;
     let t = [px[ti] as i32, px[ti + 1] as i32, px[ti + 2] as i32, px[ti + 3] as i32];
     let tol = (tol_pct / 100.0 * 255.0 * 4.0) as i32;
-    let near = |i: usize| within(px, i, t, tol);
     let ok = |x: i32, y: i32| sel.is_none_or(|s| s.contains(x, y));
-    let mut seen = vec![false; (w * h) as usize];
-    let mut st = vec![(x0, y0)];
+    // One bit per pixel: a bool per pixel was 64 MB on an 8192 px canvas.
+    let mut seen = vec![0u64; ((w as usize) * (h as usize)).div_ceil(64)];
+    let inside = |seen: &[u64], x: i32, y: i32| {
+        let i = (y * w + x) as usize;
+        seen[i / 64] & (1 << (i % 64)) == 0 && within(px, i * 4, t, tol) && ok(x, y)
+    };
+    // Scanline fill: the stack holds row ranges still to scan, not pixels (one entry per pixel grew to the canvas's
+    // size on big fills, B5).
+    let mut st = vec![(x0, x0, y0)];
     let mut out = vec![];
-    let idx = |x: i32, y: i32| (y * w + x) as usize;
-    while let Some((x, y)) = st.pop() {
-        if seen[idx(x, y)] || !near(idx(x, y) * 4) || !ok(x, y) {
-            continue;
-        }
-        let mut xl = x;
-        while xl > 0 && !seen[idx(xl - 1, y)] && near(idx(xl - 1, y) * 4) && ok(xl - 1, y) {
-            xl -= 1;
-        }
-        let mut xr = x;
-        while xr < w - 1 && !seen[idx(xr + 1, y)] && near(idx(xr + 1, y) * 4) && ok(xr + 1, y) {
-            xr += 1;
-        }
-        for i in xl..=xr {
-            seen[idx(i, y)] = true;
-            if y > 0 && !seen[idx(i, y - 1)] {
-                st.push((i, y - 1));
+    while let Some((a, b, y)) = st.pop() {
+        let mut x = a;
+        while x <= b {
+            if !inside(&seen, x, y) {
+                x += 1;
+                continue;
             }
-            if y < h - 1 && !seen[idx(i, y + 1)] {
-                st.push((i, y + 1));
+            let mut xl = x;
+            // Inside the range the pixel left of `x` was looked at already.
+            if x == a {
+                while xl > 0 && inside(&seen, xl - 1, y) {
+                    xl -= 1;
+                }
             }
+            let mut xr = x;
+            while xr < w - 1 && inside(&seen, xr + 1, y) {
+                xr += 1;
+            }
+            for i in (y * w + xl) as usize..=(y * w + xr) as usize {
+                seen[i / 64] |= 1 << (i % 64);
+            }
+            out.push((y, xl, xr));
+            if y > 0 {
+                st.push((xl, xr, y - 1));
+            }
+            if y < h - 1 {
+                st.push((xl, xr, y + 1));
+            }
+            x = xr + 2;
         }
-        out.push((y, xl, xr));
     }
     out
 }
@@ -373,10 +386,6 @@ pub fn add_noise(img: &mut Img, amt: f32, seed: u32) {
 /// pixels do not darken the edges.
 pub fn blur(img: &mut Img, radius: f32) {
     let r = radius.clamp(0.1, 100.0);
-    let reach = (r * 3.0).ceil() as i32;
-    let mut k: Vec<f32> = (-reach..=reach).map(|i| (-((i * i) as f32) / (2.0 * r * r)).exp()).collect();
-    let sum: f32 = k.iter().sum();
-    k.iter_mut().for_each(|v| *v /= sum);
     let (w, h) = (img.w, img.h);
     let mut a: Vec<f32> = img
         .d
@@ -387,6 +396,93 @@ pub fn blur(img: &mut Img, radius: f32) {
         })
         .collect();
     let mut b = vec![0.0f32; a.len()];
+    if r > EXACT_BLUR {
+        // Three box blurs by running sums cost the same at any radius; the exact kernel reached 601 taps (B7).
+        let (wu, hu) = (w as usize, h as usize);
+        let radii = gauss_boxes(r);
+        for k in radii {
+            box_rows(&a, &mut b, wu, k);
+            std::mem::swap(&mut a, &mut b);
+        }
+        transpose(&a, &mut b, wu, hu);
+        std::mem::swap(&mut a, &mut b);
+        for k in radii {
+            box_rows(&a, &mut b, hu, k);
+            std::mem::swap(&mut a, &mut b);
+        }
+        transpose(&a, &mut b, hu, wu);
+        std::mem::swap(&mut a, &mut b);
+    } else {
+        let reach = (r * 3.0).ceil() as i32;
+        let mut k: Vec<f32> = (-reach..=reach).map(|i| (-((i * i) as f32) / (2.0 * r * r)).exp()).collect();
+        let sum: f32 = k.iter().sum();
+        k.iter_mut().for_each(|v| *v /= sum);
+        gauss_pass(&mut a, &mut b, w, h, &k, reach);
+    }
+    img.d.par_chunks_mut(4).zip(a.par_chunks(4)).for_each(|(p, v)| {
+        let al = v[3] / 255.0;
+        for c in 0..3 {
+            p[c] = if al > 0.0 { (v[c] / al).round().clamp(0.0, 255.0) as u8 } else { 0 };
+        }
+        p[3] = v[3].round().clamp(0.0, 255.0) as u8;
+    });
+}
+
+/// Up to this radius `blur` uses the exact Gaussian kernel (at most 19 taps): box blurs are coarse when small.
+const EXACT_BLUR: f32 = 3.0;
+
+/// The radii of three box blurs that together come close to a Gaussian of standard deviation `sigma`.
+fn gauss_boxes(sigma: f32) -> [usize; 3] {
+    let ideal = (12.0 * sigma * sigma / 3.0 + 1.0).sqrt();
+    let mut lo = ideal.floor() as i32;
+    if lo % 2 == 0 {
+        lo -= 1;
+    }
+    let m = ((12.0 * sigma * sigma - (3 * lo * lo + 12 * lo + 9) as f32) / (-4 * lo - 4) as f32).round() as i32;
+    std::array::from_fn(|i| ((if (i as i32) < m { lo } else { lo + 2 }) as usize - 1) / 2)
+}
+
+/// One box blur of radius `r` along every row of `src` (RGBA, rows `w` pixels), edges clamped, by running sums.
+fn box_rows(src: &[f32], dst: &mut [f32], w: usize, r: usize) {
+    let row = (w * 4).max(4);
+    let span = (2 * r + 1) as f32;
+    dst.par_chunks_mut(row).zip(src.par_chunks(row)).for_each(|(out, inp)| {
+        let px = |i: isize| {
+            let i = i.clamp(0, w as isize - 1) as usize * 4;
+            [inp[i], inp[i + 1], inp[i + 2], inp[i + 3]]
+        };
+        let r = r as isize;
+        let mut sum = [0.0f32; 4];
+        for j in -r..=r {
+            let p = px(j);
+            for c in 0..4 {
+                sum[c] += p[c];
+            }
+        }
+        for x in 0..w {
+            for c in 0..4 {
+                out[x * 4 + c] = sum[c] / span;
+            }
+            let (add, sub) = (px(x as isize + r + 1), px(x as isize - r));
+            for c in 0..4 {
+                sum[c] += add[c] - sub[c];
+            }
+        }
+    });
+}
+
+/// `src` (RGBA, `w` by `h`) turned on its side into `dst` (`h` by `w`), so columns can be blurred as rows.
+fn transpose(src: &[f32], dst: &mut [f32], w: usize, h: usize) {
+    dst.par_chunks_mut((h * 4).max(4)).enumerate().for_each(|(x, out)| {
+        for y in 0..h {
+            let i = (y * w + x) * 4;
+            out[y * 4..y * 4 + 4].copy_from_slice(&src[i..i + 4]);
+        }
+    });
+}
+
+/// The exact Gaussian `k` (half-width `reach`) along rows into `b`, then along columns back into `a`.
+fn gauss_pass(a: &mut [f32], b: &mut [f32], w: i32, h: i32, k: &[f32], reach: i32) {
     let row = (w * 4) as usize;
     b.par_chunks_mut(row.max(4)).enumerate().for_each(|(y, out)| {
         for x in 0..w {
@@ -413,13 +509,6 @@ pub fn blur(img: &mut Img, radius: f32) {
             }
             out[(x * 4) as usize..(x * 4) as usize + 4].copy_from_slice(&acc);
         }
-    });
-    img.d.par_chunks_mut(4).zip(a.par_chunks(4)).for_each(|(p, v)| {
-        let al = v[3] / 255.0;
-        for c in 0..3 {
-            p[c] = if al > 0.0 { (v[c] / al).round().clamp(0.0, 255.0) as u8 } else { 0 };
-        }
-        p[3] = v[3].round().clamp(0.0, 255.0) as u8;
     });
 }
 /// Unsharp mask: the picture plus `amount` (1.0 is 100%) times what a blur of `radius` took out. Alpha is kept.

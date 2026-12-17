@@ -4,9 +4,10 @@ fn buf(w: i32, h: i32, fill: [u8; 4]) -> PixBuf {
     PixBuf::new(w, h, fill.repeat((w * h) as usize))
 }
 
-fn run(b: &PixBuf, off: (i32, i32), heal: bool) -> Run {
-    let px = Arc::new(b.px.clone());
-    Run { src: px.clone(), base: px, w: b.w, h: b.h, off, heal, hard: 1.0, alpha: 1.0 }
+/// A stroke copying from the layer as it is now: what was painted so far ends, as before a real stroke.
+fn run(b: &mut PixBuf, off: (i32, i32), heal: bool) -> Run {
+    b.end();
+    Run { src: None, w: b.w, h: b.h, off, heal, hard: 1.0, alpha: 1.0 }
 }
 
 fn paint_square(b: &mut PixBuf, x0: i32, y0: i32, n: i32, c: [u8; 4]) {
@@ -42,7 +43,7 @@ fn over_scales_the_copy_by_weight() {
 fn clone_copies_from_the_offset_place() {
     let mut b = buf(40, 20, [0; 4]);
     paint_square(&mut b, 4, 4, 6, [255, 0, 0, 255]);
-    let r = run(&b, (-20, 0), false);
+    let r = run(&mut b, (-20, 0), false);
     // Pixels 20 to the right take what is 20 to their left.
     dab(&mut b, &r, 27, 7, 8, None);
     assert_eq!(b.get(27, 7), [255, 0, 0, 255]);
@@ -54,7 +55,7 @@ fn clone_copies_from_the_offset_place() {
 fn clone_stays_inside_the_selection() {
     let mut b = buf(40, 20, [0; 4]);
     paint_square(&mut b, 4, 4, 6, [255, 0, 0, 255]);
-    let r = run(&b, (-20, 0), false);
+    let r = run(&mut b, (-20, 0), false);
     dab(&mut b, &r, 27, 7, 8, Some(Rect::new(0, 0, 27, 20)));
     assert_eq!(b.get(26, 7)[3], 255);
     assert_eq!(b.get(27, 7), [0; 4]);
@@ -64,7 +65,7 @@ fn clone_stays_inside_the_selection() {
 fn clone_reads_the_snapshot_not_its_own_paint() {
     let mut b = buf(40, 10, [0; 4]);
     paint_square(&mut b, 2, 2, 4, [0, 255, 0, 255]);
-    let r = run(&b, (-10, 0), false);
+    let r = run(&mut b, (-10, 0), false);
     line(&mut b, &r, (12, 4), (30, 4), 4, None);
     // The copy is 10 to the left of the stroke, so nothing reaches past the first green square's twin.
     assert_eq!(b.get(30, 4), [0; 4]);
@@ -75,8 +76,7 @@ fn clone_reads_the_snapshot_not_its_own_paint() {
 fn line_leaves_no_gap() {
     let b = buf(60, 20, [9, 9, 9, 255]);
     let mut dst = buf(60, 20, [0; 4]);
-    let r =
-        Run { src: Arc::new(b.px.clone()), base: Arc::new(dst.px.clone()), w: 60, h: 20, off: (0, 0), heal: false, hard: 1.0, alpha: 1.0 };
+    let r = Run { src: Some(b.px.clone()), w: 60, h: 20, off: (0, 0), heal: false, hard: 1.0, alpha: 1.0 };
     dab(&mut dst, &r, 5, 10, 6, None);
     line(&mut dst, &r, (5, 10), (50, 10), 6, None);
     for x in 5..=50 {
@@ -95,7 +95,7 @@ fn heal_keeps_the_texture_but_takes_the_surrounding_tone() {
             b.put(x, y, [100, 100, 100, 255]);
         }
     }
-    let r = run(&b, (-20, 0), true);
+    let r = run(&mut b, (-20, 0), true);
     dab(&mut b, &r, 30, 10, 12, None);
     let speck = b.get(30, 10)[0];
     let around = b.get(34, 10)[0];
@@ -113,25 +113,37 @@ fn plain_clone_does_not_match_tone() {
             b.put(x, y, [100, 100, 100, 255]);
         }
     }
-    let r = run(&b, (-20, 0), false);
+    let r = run(&mut b, (-20, 0), false);
     dab(&mut b, &r, 30, 10, 12, None);
     assert_eq!(b.get(30, 10)[0], 200);
 }
 
 #[test]
 fn tone_shift_is_zero_without_colour_to_compare() {
-    let b = buf(20, 20, [0; 4]);
-    let r = run(&b, (3, 0), true);
-    assert_eq!(tone_shift(&r, 10, 10, 6.0), [0.0; 3]);
+    let mut b = buf(20, 20, [0; 4]);
+    let r = run(&mut b, (3, 0), true);
+    assert_eq!(tone_shift(&r, &b, 10, 10, 6.0), [0.0; 3]);
 }
 
 #[test]
 fn opacity_lets_the_old_picture_show() {
     let mut b = buf(40, 20, [0, 0, 0, 255]);
     paint_square(&mut b, 4, 4, 6, [255, 255, 255, 255]);
-    let mut r = run(&b, (-20, 0), false);
+    let mut r = run(&mut b, (-20, 0), false);
     r.alpha = 0.5;
     dab(&mut b, &r, 27, 7, 4, None);
     let v = b.get(27, 7)[0];
     assert!(v > 100 && v < 160, "{v}");
+}
+
+#[test]
+fn clone_reads_the_layer_as_the_stroke_began_without_a_copy() {
+    let mut b = buf(200, 10, [0; 4]);
+    paint_square(&mut b, 2, 2, 4, [0, 0, 255, 255]);
+    let r = run(&mut b, (-70, 0), false);
+    b.begin();
+    // Paint over the source first: the stamp still copies what was there when the stroke began.
+    paint_square(&mut b, 2, 2, 4, [255, 255, 0, 255]);
+    dab(&mut b, &r, 74, 4, 3, None);
+    assert_eq!(b.get(74, 4), [0, 0, 255, 255]);
 }

@@ -54,7 +54,7 @@ fn pinch_and_bloat_pull_opposite_ways_and_alt_swaps_them() {
     dab(&mut b, Liq::Bloat, (10.0, 10.0), 8.0, 1.0, (0.0, 0.0), false);
     dab(&mut c, Liq::Bloat, (10.0, 10.0), 8.0, 1.0, (0.0, 0.0), true);
     let k = (10 * 20 + 13) as usize;
-    assert!(a.d[k][0] > 0.0 && b.d[k][0] < 0.0, "pinch reads from further out, bloat from nearer");
+    assert!(a.get(k)[0] > 0.0 && b.get(k)[0] < 0.0, "pinch reads from further out, bloat from nearer");
     assert_eq!(a.d, c.d);
 }
 
@@ -65,7 +65,7 @@ fn twirl_turns_and_alt_turns_the_other_way() {
     dab(&mut a, Liq::Twirl, (10.0, 10.0), 8.0, 1.0, (0.0, 0.0), false);
     dab(&mut b, Liq::Twirl, (10.0, 10.0), 8.0, 1.0, (0.0, 0.0), true);
     let k = (10 * 20 + 13) as usize;
-    assert!(a.d[k][1] * b.d[k][1] < 0.0);
+    assert!(a.get(k)[1] * b.get(k)[1] < 0.0);
 }
 
 #[test]
@@ -73,21 +73,21 @@ fn restore_brings_the_field_back_towards_nothing() {
     let mut f = Field::new(20, 20);
     dab(&mut f, Liq::Push, (10.0, 10.0), 6.0, 1.0, (3.0, 0.0), false);
     let k = (10 * 20 + 10) as usize;
-    let before = f.d[k][0].abs();
+    let before = f.get(k)[0].abs();
     for _ in 0..30 {
         dab(&mut f, Liq::Restore, (10.0, 10.0), 6.0, 1.0, (0.0, 0.0), false);
     }
-    assert!(f.d[k][0].abs() < before * 0.01);
+    assert!(f.get(k)[0].abs() < before * 0.01);
 }
 
 #[test]
 fn a_flipped_field_mirrors_its_offsets() {
     let mut f = Field::new(4, 2);
-    f.d[0] = [1.0, 2.0];
+    f.set(0, [1.0, 2.0]);
     let h = f.flipped(true);
-    assert_eq!(h.d[3], [-1.0, 2.0]);
+    assert_eq!(h.get(3), [-1.0, 2.0]);
     let v = f.flipped(false);
-    assert_eq!(v.d[4], [1.0, -2.0]);
+    assert_eq!(v.get(4), [1.0, -2.0]);
 }
 
 #[test]
@@ -138,4 +138,15 @@ fn quad_at_follows_the_corners() {
 /// True when no point of the field moves.
 fn is_zero(f: &Field) -> bool {
     f.d.iter().all(|v| v[0] == 0.0 && v[1] == 0.0)
+}
+
+#[test]
+fn a_copy_shares_the_rows_it_did_not_change() {
+    let mut f = Field::new(10, 200);
+    let kept = f.clone();
+    f.set(5, [1.0, 1.0]);
+    assert_eq!(kept.get(5), [0.0; 2], "the copy keeps its own values");
+    assert!(Rc::ptr_eq(&f.bands[2], &kept.bands[2]), "rows far from the change stay shared");
+    assert!(!Rc::ptr_eq(&f.bands[0], &kept.bands[0]));
+    assert_eq!(f.get(10 * 199 + 9), [0.0; 2], "the last, shorter band is there");
 }

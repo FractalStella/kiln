@@ -101,10 +101,21 @@ pub struct Xform {
     liq_last: (f32, f32),
     liq_rev: bool,
     liq_touched: bool,
+    /// The part of the piece (x0, y0, x1, y1) Liquify dabs changed since the layer was last drawn, and the pose it
+    /// was drawn in: with the box not moved, turned or bent only that part is drawn again (B6).
+    liq_patch: Option<(i32, i32, i32, i32)>,
+    drawn: Option<Pose>,
     held: Option<Held>,
     dirty: bool,
     bounds: Rect,
     hist: Hist,
+}
+
+/// The part of `a` inside `b` (empty when they do not meet).
+fn meet(a: Rect, b: Rect) -> Rect {
+    let (x0, y0) = (a.x.max(b.x), a.y.max(b.y));
+    let (x1, y1) = ((a.x + a.w).min(b.x + b.w), (a.y + a.h).min(b.y + b.h));
+    Rect::new(x0, y0, (x1 - x0).max(0), (y1 - y0).max(0))
 }
 
 /// The box as one undo step sees it.
@@ -259,7 +270,13 @@ impl Xform {
         let field = self.liq.get_or_insert_with(|| Field::new(w, h));
         let Some(b) = warp::dab(field, kind, s1, r, strength, (s1.0 - s0.0, s1.1 - s0.1), reverse) else { return };
         match self.liq_img.as_mut() {
-            Some(img) => warp::liquify_region(&self.src, field, self.smooth, img, b),
+            Some(img) => {
+                warp::liquify_region(&self.src, field, self.smooth, img, b);
+                self.liq_patch = Some(match self.liq_patch {
+                    Some(p) => (p.0.min(b.0), p.1.min(b.1), p.2.max(b.2), p.3.max(b.3)),
+                    None => b,
+                });
+            }
             None => self.liq_img = Some(warp::liquify(&self.src, field, self.smooth)),
         }
         self.dirty = true;
@@ -310,6 +327,10 @@ impl Xform {
     }
     pub fn is_plain(&self) -> bool {
         self.quad == NO_QUAD
+    }
+    /// The piece lands as it is, pixel for pixel: not turned, scaled, pulled or bent.
+    fn untransformed(&self) -> bool {
+        self.deg == 0.0 && self.scale == (1.0, 1.0) && self.is_plain() && !self.has_mesh()
     }
     /// The place of handle `k` (-1, 0 or 1 each way): a corner, the middle of a side, or the middle of the box, found
     /// between the four corners so a pulled box keeps its handles on it.
@@ -546,6 +567,8 @@ impl Paint {
             liq_last: (0.0, 0.0),
             liq_rev: false,
             liq_touched: false,
+            liq_patch: None,
+            drawn: None,
             held: None,
             dirty: true,
             bounds: Rect::new(0, 0, 0, 0),
@@ -559,6 +582,36 @@ impl Paint {
     pub(super) fn xform_paint(&mut self, doc: &mut Doc) {
         let Some(x) = self.xform.as_mut().filter(|x| x.dirty) else { return };
         x.dirty = false;
+        // Liquify moves the pen, not the stroke's tick (the pose's `liq` counts finished strokes).
+        let pose = Pose { liq: 0, ..x.pose() };
+        let patch = x.liq_patch.take();
+        if let Some(b) = patch
+            && x.drawn == Some(pose)
+            && x.untransformed()
+            && let Some(img) = &x.liq_img
+        {
+            // Put back the layer under the dab's part, clear it as the lift did, and lay that part of the piece.
+            let (bx, by) = (x.bounds.x, x.bounds.y);
+            let r = meet(Rect::new(bx + b.0, by + b.1, b.2 - b.0, b.3 - b.1), doc.buf.full());
+            for y in r.y..r.y + r.h {
+                for xx in r.x..r.x + r.w {
+                    let p = doc.buf.before(xx, y);
+                    doc.buf.put(xx, y, p);
+                }
+            }
+            if let Some(area) = x.area {
+                lasso::clear(&mut doc.buf, meet(area, r), x.shape.as_ref());
+            }
+            let mut part = Img::new(r.w.max(0), r.h.max(0));
+            for y in 0..part.h {
+                let from = (((r.y - by + y) * img.w + r.x - bx) * 4) as usize;
+                let to = (y * part.w * 4) as usize;
+                part.d[to..to + (part.w * 4) as usize].copy_from_slice(&img.d[from..from + (part.w * 4) as usize]);
+            }
+            lasso::stamp(&mut doc.buf, &part, r.x, r.y);
+            return;
+        }
+        x.drawn = Some(pose);
         doc.buf.revert();
         doc.buf.begin();
         if let Some(area) = x.area {
@@ -568,6 +621,14 @@ impl Paint {
             x.liq_img = x.liq.as_ref().map(|f| warp::liquify(&x.src, f, x.smooth));
         }
         let img = if x.liq.is_some() { x.liq_img.as_ref().unwrap_or(&x.src) } else { &x.src };
+        if x.untransformed() {
+            // Laid as it is (what `lasso::transform` would make of it, without the copy), so a part drawn again
+            // after a Liquify dab matches.
+            let (px, py) = ((x.c.0 - img.w as f32 / 2.0).round() as i32, (x.c.1 - img.h as f32 / 2.0).round() as i32);
+            lasso::stamp(&mut doc.buf, img, px, py);
+            x.bounds = Rect::new(px, py, img.w, img.h);
+            return;
+        }
         let (made, px, py) = if x.has_mesh() {
             let (pts, side) = x.mesh_grid(warp::FINE);
             warp::mesh_render(img, &pts, side, x.smooth, (doc.buf.w, doc.buf.h))

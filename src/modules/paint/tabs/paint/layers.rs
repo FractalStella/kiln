@@ -707,6 +707,18 @@ impl Stack {
             (0..self.list.len()).filter(|k| self.list[*k].shown && !self.list[*k].folder && !self.hidden_by_folder(*k)).collect();
         self.merge_many(live, &shown);
     }
+    /// Keeps the undo memory of the whole canvas (`live`, every layer and mask, layers kept for bringing back) within
+    /// `CANVAS_UNDO_BUDGET`.
+    pub fn fit_undo(&mut self, live: &mut PixBuf) {
+        let mut bufs: Vec<&mut PixBuf> = vec![live];
+        let kept = self.removed.iter_mut().flatten().flat_map(|(_, ls)| ls.iter_mut());
+        for l in self.list.iter_mut().chain(self.limbo.iter_mut()).chain(kept) {
+            bufs.extend(l.buf.as_mut());
+            bufs.extend(l.mask.as_mut());
+            bufs.extend(l.mask_away.as_mut());
+        }
+        super::buf::fit_undo(&mut bufs, super::buf::CANVAS_UNDO_BUDGET);
+    }
     pub fn wrote(&mut self) {
         let uid = self.list[self.active].uid;
         self.push(if self.mask_edit { Step::Mask(uid) } else { Step::Paint(uid) });
@@ -856,6 +868,10 @@ impl Stack {
     }
 
     pub fn save(&self, live: &PixBuf) -> Option<(serde_json::Value, Vec<Vec<u8>>)> {
+        self.save_with(live, &mut png_of)
+    }
+    /// `save`, with `png` making each layer's and mask's picture (Paint keeps them by version, B9).
+    pub fn save_with(&self, live: &PixBuf, png: &mut dyn FnMut(&PixBuf) -> Vec<u8>) -> Option<(serde_json::Value, Vec<Vec<u8>>)> {
         if self.simple() {
             return None;
         }
@@ -864,16 +880,10 @@ impl Stack {
         for k in 0..self.list.len() {
             if let Some(b) = self.mask_px(k, live) {
                 meta["layers"][k]["mask"] = serde_json::json!(self.list.len() + masks.len());
-                masks.push(crate::imgfmt::png(b.w as u32, b.h as u32, &b.px, image::ExtendedColorType::Rgba8).unwrap_or_default());
+                masks.push(png(b));
             }
         }
-        let pictures = (0..self.list.len())
-            .map(|k| {
-                let b = self.pixels(k, live);
-                crate::imgfmt::png(b.w as u32, b.h as u32, &b.px, image::ExtendedColorType::Rgba8).unwrap_or_default()
-            })
-            .chain(masks)
-            .collect();
+        let pictures = (0..self.list.len()).map(|k| png(self.pixels(k, live))).chain(masks).collect();
         Some((meta, pictures))
     }
     pub fn load(meta: &serde_json::Value, pictures: &[Vec<u8>], flat: &[u8], w: i32, h: i32) -> Option<(Stack, PixBuf)> {
@@ -959,3 +969,8 @@ impl Stack {
 #[cfg(test)]
 #[path = "../../../../../tests/unit/modules/paint/tabs/paint/layers/tests.rs"]
 mod tests;
+
+/// A layer's or mask's pixels as a PNG file.
+pub fn png_of(b: &PixBuf) -> Vec<u8> {
+    crate::imgfmt::png(b.w as u32, b.h as u32, &b.px, image::ExtendedColorType::Rgba8).unwrap_or_default()
+}
