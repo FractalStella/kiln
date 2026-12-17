@@ -151,7 +151,7 @@ impl Paint {
         let mut words = t.words.clone();
         let focus = std::mem::take(&mut self.text_focus);
         let mut moved = egui::Vec2::ZERO;
-        egui::Area::new(egui::Id::new("paint_text_edit")).order(egui::Order::Middle).fixed_pos(at).show(ctx, |ui| {
+        egui::Area::new(egui::Id::unique("paint_text_edit")).order(egui::Order::Middle).fixed_pos(at).show(ctx, |ui| {
             let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _wrap: f32| {
                 let mut job = egui::text::LayoutJob::simple(text.as_str().to_string(), font.clone(), ink, f32::INFINITY);
                 job.halign = align;
@@ -161,7 +161,7 @@ impl Paint {
                 ui.fonts_mut(|f| f.layout_job(job))
             };
             let out = egui::TextEdit::multiline(&mut words)
-                .id(egui::Id::new("paint_text_box"))
+                .id(egui::Id::unique("paint_text_box"))
                 .font(font.clone())
                 .frame(if turned { crate::theme::card() } else { egui::Frame::NONE })
                 .margin(egui::Margin::ZERO)
@@ -182,7 +182,7 @@ impl Paint {
             if !turned {
                 // The grip at the box's corner: drag it to move the text.
                 let grip = egui::Rect::from_center_size(out.response.rect.left_top() - egui::vec2(11.0, 11.0), egui::vec2(16.0, 16.0));
-                let r = ui.interact(grip, egui::Id::new("paint_text_grip"), egui::Sense::drag()).on_hover_text("Drag to move the text");
+                let r = ui.interact(grip, egui::Id::unique("paint_text_grip"), egui::Sense::drag()).on_hover_text("Drag to move the text");
                 ui.painter().rect_filled(grip, 3.0, crate::theme::DOCK);
                 crate::theme::glyph(ui.painter(), "move", grip.center(), crate::theme::GROUP_7);
                 if r.dragged() {
@@ -191,7 +191,7 @@ impl Paint {
             }
         });
         if moved != egui::Vec2::ZERO {
-            let id = egui::Id::new("paint_text_move");
+            let id = egui::Id::unique("paint_text_move");
             let rest: egui::Vec2 = ctx.data(|d| d.get_temp::<egui::Vec2>(id)).unwrap_or_default() + moved / z;
             let whole = egui::vec2(rest.x.round(), rest.y.round());
             ctx.data_mut(|d| d.insert_temp(id, rest - whole));

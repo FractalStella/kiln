@@ -438,7 +438,7 @@ impl Paint {
                             // A backing keeps the small icon readable over any thumbnail picture.
                             ui.painter().rect_filled(chip, 3.0, crate::theme::DOCK.gamma_multiply(0.85));
                             crate::theme::glyph(ui.painter(), kind, chip.center(), tint);
-                            ui.interact(chip, ui.id().with(("kind", k)), egui::Sense::hover()).on_hover_text(tip);
+                            ui.interact(chip, egui::Id::unique("layer_kind").with(k), egui::Sense::hover()).on_hover_text(tip);
                         }
                         if l.tint_on {
                             let strip = egui::Rect::from_min_size(rect.left_top(), egui::vec2(TINT_STRIP, rect.height()));
