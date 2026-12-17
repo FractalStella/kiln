@@ -491,8 +491,7 @@ impl Paint {
                     }
                 } else {
                     let sz = if is_brush(self.tool) {
-                        let size = if self.tool == Tool::Eraser { self.opts.eraser_size } else { self.opts.size };
-                        if self.tool == Tool::Spray { (size * 3).max(3) } else { size }
+                        if self.tool == Tool::Eraser { self.opts.eraser_size } else { self.opts.size }
                     } else {
                         1
                     };

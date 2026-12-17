@@ -32,6 +32,7 @@ pub(super) fn tool_colour(t: Tool) -> egui::Color32 {
 impl Paint {
     pub(super) fn tool_column(&mut self, ui: &mut egui::Ui) {
         // The colours stay in view: when the window is short the tools scroll above them (the shared rail).
+        let zone = ui.available_rect_before_wrap();
         let me = std::cell::RefCell::new(&mut *self);
         crate::theme::rail(
             ui,
@@ -61,9 +62,11 @@ impl Paint {
                         n += 1;
                     }
                 }
+                me.borrow_mut().pinned_buttons(ui, columns);
             },
             |ui| me.borrow_mut().colour_block(ui),
         );
+        self.pin_drop(ui, zone);
     }
 
     /// The two colour squares under the tools: primary in front, secondary behind.
@@ -469,6 +472,13 @@ impl Paint {
         crate::theme::sub_menu(ui, "Paint settings", "gear", |ui| {
             crate::theme::sub_menu(ui, "Pen pressure", "curve", |ui| {
                 ui.set_min_width(crate::theme::size::CARD_W);
+                let on = self.pen_pressure;
+                let tip = "Pressing harder paints bigger or stronger. Off, every stroke is even (on by default)";
+                let icon = if on { "check" } else { "pressure" };
+                if crate::theme::menu_item_icon(ui, icon, crate::theme::GROUP_5, "Pressure").on_hover_text(tip).clicked() {
+                    self.pen_pressure = !on;
+                }
+                ui.separator();
                 self.pen_curve_page(ui);
             });
             let tip = "Mix layers on the graphics card, so showing or changing a layer is instant on big canvases. \

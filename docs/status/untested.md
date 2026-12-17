@@ -2,6 +2,7 @@
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
 
+- 2026-12-17 (Pressure toggle moved into Paint settings > Pen pressure): compiled only on GitHub runners, not tried by hand in the app; no unit test covers the menu switch.
 - 2026-12-17 (Paint audit answers B13, D19, D28, E17): unit tests run (folder move and undo, Keep alpha Delete fills with the second colour, the Paint window tests); never tried by hand: effects sliders applying on release, the folder move frame while dragging, Docks > Navigator showing the tab.
 - 2026-12-17 (Paint audit C: layers C1-C14): compiled with the rest (no warnings), nothing run. Pass-through folders on the GPU (drawn in place at 100%, CPU otherwise), the folder row's isolate toggle and menu item, merges through folders and clips, fill and text settings following Resize/Crop (undone with the canvas step), per-canvas selections and soft-paint outlines are only checked by reading; their headless tests were not run.
 - 2026-12-17 (Paint audit D: tools, selection, transform and input, D1-D33 and B18): compiled with the rest (no warnings), nothing run; new tests in paint/tests.rs (pen pressure, the slow window test for stroke options, polygon mode, recent colours and Keep alpha), gradient/tests.rs and the lasso, transform, quickshape, clone, fill, ops and tools tests not run. No test at all for mouse and pen input (lost releases, Back and Forward buttons, the hold-to-pick key in a text field) or for picking and deleting a drawing ruler: they need a live window.
@@ -132,6 +133,8 @@ Every package below is only written or reviewed, never played in a running game 
 ## Agents
 - docs/ember-cards.md (2026-12-11): the `ember()` helper (token over stdin) and the curl examples were never run.
 - `.claude/agents/` (2026-12-06): code-reviewer, design-reviewer, explorer and architect are written, never run. qa-card-worker (2026-12-11) is written, never run on a real batch.
+
+- 2026-12-17 (Hold to snap hidden: toolbar switch removed, `HOLD_SNAP_ON` false in paint.rs): compiled on GitHub only if CI runs, nothing run by hand; no unit test covers the hidden switch.
 
 ## Compiled, tests not run (written before the test split; the unit tests among them passed in the full run of 2026-12-11, the screens were still not looked at)
 - Paint New texture window (QA-0005, 2026-12-10): seen only in windowless screenshots (paint_new, paint_new_a4); never clicked through in a real window. Not checked: Save size and Forget, the remembered last size between runs, creating an 8192 px texture (memory, GPU), the graphics-card limit greying, the colour picker. The new unit tests in tests/unit/modules/paint/tabs/paint/new_texture.rs were not run.
@@ -398,3 +401,13 @@ M-Notes.png is matched in the Notes module only. Screenshot checked (quick profi
 - Paint dialogs on `theme::dialog_window` (QA-0220): compiled only; New canvas width now comes from the frame's default width, check it still fits. Hairlines in the Colour dock and the Adjust windows' thin sliders: not seen in the app.
 - Paint Layer effects form: hairlines between Outline, Drop shadow, Glow and the Apply row (compiled only, not seen in the app).
 - Paint selection undo (Step::Select) and selection bar placement above the zoom pill: compiled by CI only, not run in the app.
+
+## Spray brush and pinned brushes (2026-12-17)
+- Compiled and tested only by CI, never run in the real app: the Spray brush look and density, drag a tile to the tool column, pinned button drawing at 1 to 3 rail columns, reordering, the Set keys flow (including Esc and Backspace) and key matching.
+- Dither, Clone stamp and Healing brush are brushes by name and picking only: they still run the pixel pipelines (their tile preview is a plain stroke; engine settings do nothing for them). Truly running them in the brush engine (a pattern setting, a source offset and heal step) is not done. Not run in the real app: switching tools through the brush tiles and the old canvases saved on these tools.
+- Pinned keys are not listed in the Paint shortcuts window (its actions are static).
+- Design review leftovers (pinned buttons): every pin wears the brush or spray icon (no per-brush picture); pin changes are not in Undo; the buttons have no focus ring or keyboard way to reorder or open the menu; the reorder line sits above the hovered pin.
+- 2026-12-17: New canvas size list showed ~2 rows: dialog_window pinned height 0, so the list got no height. It now pins only the width; list has min_scrolled_height. Compiled only on runner, not seen on screen.
+- Menu layout fix (File menu width, section line inside menus, Open recent as sub-menu row): compiled on a runner only, never seen in a window. Other plain `ui.menu_button` uses (board.rs, rig2d/lists.rs) were not converted to `theme::sub_menu`.
+- Pigment gamut mapping (`gfx::pigment::gamut`) and the real Blur brush (`live::softened`, `engine::blur_pixels`), 2026-12-17: not built or run locally; the brush editor preview still shows the old Blur look. Check strongly saturated mixes keep their lightness and Blur softens instead of smearing.
+- Design review leftovers (Dither, Clone, Heal brushes): the three tiles show the same plain stroke and have no icon; check that the new group "Pattern and copy" gets a colour in the Brushes dock (nine groups, eight group colours).

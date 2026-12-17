@@ -153,7 +153,7 @@ impl Paint {
             }
             return;
         }
-        if matches!(tool, Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray | Tool::Line | Tool::Rect | Tool::Ellipse) {
+        if matches!(tool, Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Line | Tool::Rect | Tool::Ellipse) {
             let cap = self.size_cap();
             let tip = format!(
                 "{} and {} change it; Alt + right drag sideways on the canvas",
@@ -228,12 +228,6 @@ impl Paint {
                     if slider(ui, BarSlider::new(&mut pct, 0.0..=100.0, "Density").suffix(" %"), "How much of the second colour shows") {
                         self.opts.density = pct / 100.0;
                     }
-                }
-            }
-            Tool::Spray => {
-                let mut pct = self.opts.spray * 100.0;
-                if slider(ui, BarSlider::new(&mut pct, 2.0..=100.0, "Density").suffix(" %"), "How thick the spray falls") {
-                    self.opts.spray = pct / 100.0;
                 }
             }
             Tool::Clone | Tool::Heal => {
@@ -354,19 +348,6 @@ impl Paint {
         }
         let picks = matches!(t, Tool::Pick | Tool::Move | Tool::Select | Tool::Lasso | Tool::Wand);
         let draws = !picks && !matches!(t, Tool::Text | Tool::Fill | Tool::Gradient | Tool::Smudge | Tool::Blur | Tool::Clone | Tool::Heal);
-        let pressed = matches!(
-            t,
-            Tool::Brush
-                | Tool::Pencil
-                | Tool::Eraser
-                | Tool::Dither
-                | Tool::Spray
-                | Tool::Line
-                | Tool::Rect
-                | Tool::Ellipse
-                | Tool::Clone
-                | Tool::Heal
-        );
         if draws {
             self.symmetry_bar(ui);
             let r = crate::theme::icon_btn(ui, "down", "Symmetry settings: kind, turns, axis angle and centre");
@@ -375,15 +356,6 @@ impl Paint {
         }
         if t == Tool::Brush {
             switch(ui, &mut self.opts.paper, "paper", "", "Paper texture: every stroke catches on it");
-        }
-        if matches!(t, Tool::Brush | Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray) {
-            switch(
-                ui,
-                &mut self.opts.hold_snap,
-                "ellipse",
-                "",
-                "Hold to snap: rest the pen at the end to make a line, rectangle or ellipse",
-            );
         }
         if super::assist_ui::follows(t) {
             let lit = self.opts.assist && self.bar_rulers && self.xform.is_none();
@@ -401,15 +373,6 @@ impl Paint {
                     self.opts.assist = !self.opts.assist;
                 }
             }
-        }
-        if pressed {
-            switch(
-                ui,
-                &mut self.pen_pressure,
-                "pressure",
-                "Pressure",
-                "Pen pressure: pressing harder paints bigger or stronger. Off, every stroke is even",
-            );
         }
     }
 }
