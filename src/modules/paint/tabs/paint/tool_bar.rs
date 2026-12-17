@@ -131,7 +131,11 @@ impl Paint {
                 }
                 if pat == 1 {
                     let mut pct = v.num("dither_density");
-                    if slider(ui, BarSlider::new(&mut pct, 0.0..=100.0, "Density").suffix(" %"), "How much of the brush colour shows") {
+                    if slider(
+                        ui,
+                        BarSlider::new(&mut pct, 0.0..=100.0, "Density").icon("scatter", GROUP_5).suffix(" %"),
+                        "How much of the brush colour shows",
+                    ) {
                         v.set("dither_density", pct);
                     }
                 }
@@ -140,7 +144,7 @@ impl Paint {
                 let mut hard = v.num("hardness");
                 if slider(
                     ui,
-                    BarSlider::new(&mut hard, 0.0..=100.0, "Hardness").suffix(" %"),
+                    BarSlider::new(&mut hard, 0.0..=100.0, "Hardness").icon("brush", GROUP_2).suffix(" %"),
                     "How much of the dab is solid before its edge fades",
                 ) {
                     v.set("hardness", hard);

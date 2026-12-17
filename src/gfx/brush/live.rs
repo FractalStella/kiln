@@ -536,7 +536,7 @@ impl Stroke {
                 let here: Vec<[u8; 4]> = (0..w * h)
                     .map(|i| {
                         let (px, py) = at(i % w, i / w);
-                        before(px, py)
+                        s.all.as_ref().map_or_else(|| before(px, py), |f| f.at(px, py))
                     })
                     .collect();
                 let (here, there) = (engine::blur_pixels(&here, w, h, r), engine::blur_pixels(&src, w, h, r));
