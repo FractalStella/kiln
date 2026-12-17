@@ -119,7 +119,7 @@ impl Paint {
             Some(Act::Pick(b)) => {
                 self.brushes_mine.armed = None;
                 self.pick_brush(b);
-                self.tool = Tool::Brush;
+                self.tool = Self::tool_for(&self.opts.brush.uuid);
             }
             Some(Act::Star(uuid)) => {
                 self.brush_shelf.toggle_favourite(&uuid);

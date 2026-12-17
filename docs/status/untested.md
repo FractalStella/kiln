@@ -401,7 +401,7 @@ M-Notes.png is matched in the Notes module only. Screenshot checked (quick profi
 
 ## Spray brush and pinned brushes (2026-12-17)
 - Compiled and tested only by CI, never run in the real app: the Spray brush look and density, drag a tile to the tool column, pinned button drawing at 1 to 3 rail columns, reordering, the Set keys flow (including Esc and Backspace) and key matching.
-- Skipped on purpose: Dither, Clone stamp and Healing brush as brushes. They do not run through the brush engine (pixel patterns with the second colour, a copy source with Ctrl+click), so each needs engine work: a pattern setting for Dither, a source offset and heal step for Clone and Heal. Owner chose them on 2026-12-17; to do next.
+- Dither, Clone stamp and Healing brush are brushes by name and picking only: they still run the pixel pipelines (their tile preview is a plain stroke; engine settings do nothing for them). Truly running them in the brush engine (a pattern setting, a source offset and heal step) is not done. Not run in the real app: switching tools through the brush tiles and the old canvases saved on these tools.
 - Pinned keys are not listed in the Paint shortcuts window (its actions are static).
 - Design review leftovers (pinned buttons): every pin wears the brush or spray icon (no per-brush picture); pin changes are not in Undo; the buttons have no focus ring or keyboard way to reorder or open the menu; the reorder line sits above the hovered pin.
 - 2026-12-17: New canvas size list showed ~2 rows: dialog_window pinned height 0, so the list got no height. It now pins only the width; list has min_scrolled_height. Compiled only on runner, not seen on screen.
