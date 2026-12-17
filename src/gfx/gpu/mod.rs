@@ -693,6 +693,7 @@ impl Compositor {
         self.clear_area(&mut enc, &pool[0], area);
         let info = self.group_info(layers);
         let mut open: Vec<usize> = vec![];
+        let mut deepest = 0;
         let mut i = 0;
         while i < layers.len() {
             let l = &layers[i];
@@ -705,6 +706,7 @@ impl Compositor {
                         continue;
                     };
                     open.push(i - 1);
+                    deepest = deepest.max(open.len());
                     while pool.len() <= open.len() {
                         pool.push(self.new_tgt());
                     }
@@ -788,6 +790,11 @@ impl Compositor {
         }
         self.g.queue.submit([enc.finish()]);
         self.fxr = Some(fxr);
+        // Targets for deeper groups than this picture has are let go: each is two full-size 16-bit textures (B15).
+        // A partial redraw only met some groups, so it keeps the rest for the next one.
+        if area == full {
+            pool.truncate(deepest + 1);
+        }
         self.pool = pool;
     }
 

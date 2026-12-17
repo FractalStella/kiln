@@ -246,3 +246,14 @@ fn effects_patched_on_a_cpu_frame_reach_the_gpu() {
     let (alpha, premul, straight) = worst_difference(&gs.read(), &s.flat(&live));
     assert!(alpha <= 2 && premul <= 2 && straight <= 2, "alpha {alpha}, premultiplied {premul}, straight {straight}");
 }
+
+#[test]
+fn deep_folders_on_a_big_canvas_go_over_the_target_budget() {
+    let begin = || PlanStep::Begin { opacity: 1.0, mode: 0 };
+    let plan = vec![begin(), begin(), PlanStep::End, PlanStep::End, begin(), PlanStep::End];
+    assert_eq!(plan_depth(&plan), 2);
+    assert_eq!(plan_depth(&[]), 0);
+    assert!(targets_bytes(8192, 8192, 1) <= TARGET_BUDGET, "a folder level fits on an 8192 px canvas");
+    assert!(targets_bytes(8192, 8192, 2) > TARGET_BUDGET, "a second goes to the CPU");
+    assert!(targets_bytes(4096, 4096, 4) <= TARGET_BUDGET);
+}

@@ -70,6 +70,32 @@ pub struct GpuStack {
     changed: Option<Option<Rect>>,
 }
 
+/// The most GPU memory the compositor's targets may take before the CPU draws the canvas instead: one folder level
+/// on an 8192 px canvas (2.25 GB), eight on a 4096 px one.
+const TARGET_BUDGET: u64 = 5 << 29;
+
+/// How deep the plan's folders nest (0 for none).
+pub fn plan_depth(plan: &[PlanStep]) -> usize {
+    let (mut open, mut deepest) = (0usize, 0usize);
+    for step in plan {
+        match step {
+            PlanStep::Begin { .. } => {
+                open += 1;
+                deepest = deepest.max(open);
+            }
+            PlanStep::End => open = open.saturating_sub(1),
+            PlanStep::Draw(_) => {}
+        }
+    }
+    deepest
+}
+
+/// The bytes of the compositor's targets for a `w` by `h` canvas with folders `depth` deep: per level a stage and a
+/// scratch texture of 8 bytes a pixel, plus the 4-byte display.
+pub fn targets_bytes(w: u64, h: u64, depth: usize) -> u64 {
+    w * h * (16 * (depth as u64 + 1) + 4)
+}
+
 impl GpuStack {
     pub fn new(g: &Gpu) -> Self {
         GpuStack {
@@ -103,6 +129,11 @@ impl GpuStack {
             self.fall_back();
             return false;
         };
+        if targets_bytes(live.w as u64, live.h as u64, plan_depth(&plan)) > TARGET_BUDGET {
+            // Too much GPU memory for the folder levels on this canvas: the CPU draws it (B15).
+            self.fall_back();
+            return false;
+        }
         let before = self.uploaded_bytes;
         self.changed = None;
         // Read before the pixel copies clear it: the effects picture of the current layer changed this far out.

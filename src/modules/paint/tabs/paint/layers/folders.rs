@@ -285,9 +285,9 @@ impl Stack {
         let inside = self.level(&uids, run.start..f, self.list[f].uid);
         let mut px = vec![0u8; live.px.len()];
         let fx = self.fx_images(live);
-        for (i, out) in px.chunks_exact_mut(4).enumerate() {
-            out.copy_from_slice(&self.seen_in(&inside, live, i * 4, &fx));
-        }
+        // Every core: one pixel at a time on one thread took seconds on a big canvas (B14).
+        use rayon::prelude::*;
+        px.par_chunks_exact_mut(4).enumerate().for_each(|(i, out)| out.copy_from_slice(&self.seen_in(&inside, live, i * 4, &fx)));
         self.next += 1;
         let l = &self.list[f];
         let mut layer = Layer { buf: Some(PixBuf::new(live.w, live.h, px)), ..Layer::plain(self.next, l.name.clone()) };
