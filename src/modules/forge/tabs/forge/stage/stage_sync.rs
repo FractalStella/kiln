@@ -40,8 +40,9 @@ impl Engine {
         if !playing {
             self.xf.paused_game = false;
             self.xf.x.step_until = None;
-            // A built game debugged without Play is paused while Kiln is not playing: keep its stop while it is connected.
-            if !self.dbg_connected {
+            // A built game debugged without Play stops while Kiln is not playing: keep its stop while it is connected.
+            // With the game in Kiln's own engine (KILN_GAME_INPROC) the engine stays connected, so a stop never outlives Play.
+            if !self.dbg_connected || inproc() {
                 self.paused = None;
             }
         }
