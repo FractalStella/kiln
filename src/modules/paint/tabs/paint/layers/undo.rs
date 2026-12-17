@@ -157,6 +157,8 @@ pub(super) enum Step {
     Layers(Box<Change>),
     /// A change of the whole canvas (Resize, Crop, Rotate, Flip): every layer's pictures at once.
     Canvas(Box<Canvas>),
+    /// A change of the selection (lasso, marquee, wand, select all, deselect): the selection before and after.
+    Select(Box<(super::super::selection::SelState, super::super::selection::SelState)>),
 }
 
 /// Which picture of a layer a `Pic` is.
@@ -226,11 +228,12 @@ impl Step {
             },
             Step::Layers(c) => c.label(),
             Step::Canvas(c) => (c.glyph, c.text.to_string()),
+            Step::Select(c) => ("hole", if c.1.0.is_none() { "Deselect" } else { "Selection" }.to_string()),
         }
     }
     fn uses(&self, uid: u32) -> bool {
         match self {
-            Step::Paint(_) | Step::Mask(_) | Step::Text(..) | Step::Fill(..) => false,
+            Step::Paint(_) | Step::Mask(_) | Step::Text(..) | Step::Fill(..) | Step::Select(_) => false,
             Step::Layers(c) => c.before.iter().chain(&c.after).any(|m| m.uid == uid),
             Step::Canvas(c) => c.pics.iter().any(|p| p.uid == uid),
         }
@@ -268,9 +271,14 @@ impl Stack {
         self.resync();
         self.push(Step::Layers(Box::new(change)));
     }
+    /// A change of the selection as one step; `before` and `after` are what undo and redo put back.
+    pub fn push_select(&mut self, before: super::super::selection::SelState, after: super::super::selection::SelState) {
+        self.push(Step::Select(Box::new((before, after))));
+    }
     pub(super) fn push(&mut self, step: Step) {
         let len = self.history.len();
         self.merges.retain(|m| m.pos < len);
+        self.pushes += 1;
         self.history.push((step, crate::util::time::unix_now()));
         if self.history.len() > KEPT {
             self.drop_oldest(1);
@@ -335,7 +343,7 @@ impl Stack {
             let key = match s {
                 Step::Paint(u) | Step::Text(u, _) | Step::Fill(u, _) => (*u, false),
                 Step::Mask(u) => (*u, true),
-                Step::Layers(_) | Step::Canvas(_) => continue,
+                Step::Layers(_) | Step::Canvas(_) | Step::Select(_) => continue,
             };
             rows.entry(key).or_default().push(i);
         }

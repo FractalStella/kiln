@@ -169,15 +169,13 @@ fn layout_slab(ui: &mut egui::Ui) {
     use crate::forge_ui as f;
     use crate::ui::dock::adaptive::{self, Fit};
     let ctx = ui.ctx().clone();
-    let mut forced: Option<Fit> = adaptive::forced(&ctx);
-    f::slab(ui, "Window layout", "Kiln-wide. Auto follows the window width", "fit", |ui| {
-        let mut items: Vec<(Option<Fit>, &str, &str)> = vec![(None, "Auto", "Kiln picks the layout from the window width")];
-        items.extend(Fit::ALL.map(|fit| (Some(fit), fit.name(), fit.hint())));
-        if theme::segmented(ui, &mut forced, &items) {
-            adaptive::set_forced(&ctx, forced);
+    let mut fit: Fit = adaptive::fit(&ctx);
+    f::slab(ui, "Window layout", "Kiln-wide", "fit", |ui| {
+        let items: Vec<(Fit, &str, &str, &str)> = Fit::ALL.iter().map(|f| (*f, f.glyph(), f.name(), f.hint())).collect();
+        if theme::segmented_icons(ui, &mut fit, &items) {
+            adaptive::set_fit(&ctx, fit);
         }
-        let now = forced.map_or("Kiln picks the layout from the window width", Fit::hint);
-        ui.label(RichText::new(now).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
+        ui.label(RichText::new(fit.hint()).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
     });
 }
 

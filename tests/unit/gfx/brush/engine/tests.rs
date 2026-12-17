@@ -163,3 +163,14 @@ fn bleed_spreads_paint_with_the_colour_around_it() {
     assert!(!bleed(&mut a3, &mut c3, w, h, 0.0, &dry, &flat), "no reach, no bleed");
     assert_eq!(a3, a);
 }
+
+#[test]
+fn blurring_spreads_a_bright_pixel_into_its_neighbours() {
+    let mut px = vec![[0u8, 0, 0, 255]; 9 * 9];
+    px[4 * 9 + 4] = [255, 255, 255, 255];
+    let b = blur_pixels(&px, 9, 9, 1);
+    assert!(b[4 * 9 + 4][0] < 1.0 && b[4 * 9 + 4][0] > 0.0);
+    assert!(b[4 * 9 + 3][0] > 0.0, "the neighbour gets some of it");
+    let total: f32 = b.iter().map(|p| p[0]).sum();
+    assert!((total - 1.0).abs() < 0.01, "blurring keeps the light: {total}");
+}

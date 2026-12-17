@@ -231,6 +231,10 @@ impl Paint {
     fn run_action(&mut self, id: &str, doc: Option<&mut Doc>) {
         if let Some(n) = TOOL_ACTIONS.iter().position(|a| a.id == id) {
             let t = TOOLS[n].0;
+            if t == Tool::Text {
+                // Hidden for now (docs/status/tasks.md, "Later: Paint text tool"): no key opens it.
+                return;
+            }
             if t == Tool::Pick {
                 // Held, the Picker's key picks for a moment and gives the tool back on release (input.rs).
                 if self.tool != Tool::Pick && self.spring.is_none() {

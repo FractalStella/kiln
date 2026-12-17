@@ -96,15 +96,7 @@ impl Paint {
             && !matches!(tool, Tool::Select | Tool::Lasso | Tool::Wand | Tool::Move);
         doc.buf.begin();
         let lays_colour = match tool {
-            Tool::Brush
-            | Tool::Pencil
-            | Tool::Dither
-            | Tool::Spray
-            | Tool::Fill
-            | Tool::Line
-            | Tool::Rect
-            | Tool::Ellipse
-            | Tool::Gradient => true,
+            Tool::Brush | Tool::Pencil | Tool::Dither | Tool::Fill | Tool::Line | Tool::Rect | Tool::Ellipse | Tool::Gradient => true,
             Tool::Lasso => self.opts.lasso_fill,
             _ => false,
         };
@@ -122,7 +114,7 @@ impl Paint {
             tool,
             x0: x,
             y0: y,
-            lx: x,
+            lx: if tool == Tool::Gradient { i32::MIN } else { x },
             ly: y,
             a,
             o,
@@ -290,6 +282,9 @@ impl Paint {
     /// A freehand stroke that has rested for `HOLD_SNAP` becomes the shape its path was heading for (QA-0203): the
     /// stroke is drawn again as that line, rectangle or ellipse, and the rest of the drag leaves it alone.
     pub(super) fn hold_snap(&mut self, doc: &mut Doc) {
+        if !HOLD_SNAP_ON {
+            return;
+        }
         let (sel, force) = (self.sel, self.force());
         let Some(Drag::Draw(d)) = &mut self.drag else { return };
         if d.snapped || d.mv.is_some() || d.rest_since.elapsed() < HOLD_SNAP || !d.eo.hold_snap || d.path.len() < 3 {
@@ -424,8 +419,12 @@ impl Paint {
                     shape(&mut doc.buf, &mut c, d.tool, d.x0, d.y0, x, y, d.a, shift);
                 }
                 Tool::Gradient => {
-                    doc.buf.revert();
-                    gradient(&mut doc.buf, &c, d.x0, d.y0, x, y, d.a, d.o);
+                    if (d.lx, d.ly) != (x, y) {
+                        d.lx = x;
+                        d.ly = y;
+                        doc.buf.revert();
+                        gradient(&mut doc.buf, &c, d.x0, d.y0, x, y, d.a, d.o);
+                    }
                 }
                 Tool::Select | Tool::Lasso => {
                     if let Some((r, shape)) = &d.sel_from {
