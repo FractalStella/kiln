@@ -190,9 +190,6 @@ impl Paint {
             o.size = o.eraser_size;
             o.round = o.eraser_round;
         }
-        if matches!(tool, Tool::Clone | Tool::Heal) {
-            o.size = o.clone_size;
-        }
         o
     }
     /// The pen's pressure (shaped by the pen curve) when pressure sets the size.

@@ -4,7 +4,7 @@
 //! drop down under their buttons (`drops.rs`).
 use super::drops::Drop;
 use super::lasso::SelMode;
-use super::{Doc, Dpat, Paint, TOOLS, Tool, actions};
+use super::{Doc, Paint, TOOLS, Tool, actions};
 use crate::theme::{BarSlider, GROUP_2, GROUP_5, size};
 use eframe::egui;
 
@@ -111,6 +111,49 @@ impl Paint {
         }
     }
 
+    /// The Dither pattern, and the copy brushes' edge: settings of the tool's own engine brush.
+    fn paints_values(&mut self, ui: &mut egui::Ui, tool: Tool) {
+        let v = &mut self.tool_brush_mut().vals;
+        match tool {
+            Tool::Dither => {
+                let mut pat = v.pick("dither_pat");
+                if crate::theme::segmented_icons(
+                    ui,
+                    &mut pat,
+                    &[
+                        (0, "patterns", "", "Checker: every other pixel"),
+                        (1, "scatter", "", "Bayer 4x4, by density"),
+                        (2, "rows", "", "Rows: scanlines"),
+                        (3, "library", "", "Columns"),
+                    ],
+                ) {
+                    v.set("dither_pat", pat as f32);
+                }
+                if pat == 1 {
+                    let mut pct = v.num("dither_density");
+                    if slider(
+                        ui,
+                        BarSlider::new(&mut pct, 0.0..=100.0, "Density").icon("scatter", GROUP_5).suffix(" %"),
+                        "How much of the brush colour shows",
+                    ) {
+                        v.set("dither_density", pct);
+                    }
+                }
+            }
+            Tool::Clone | Tool::Heal => {
+                let mut hard = v.num("hardness");
+                if slider(
+                    ui,
+                    BarSlider::new(&mut hard, 0.0..=100.0, "Hardness").icon("brush", GROUP_2).suffix(" %"),
+                    "How much of the dab is solid before its edge fades",
+                ) {
+                    v.set("hardness", hard);
+                }
+            }
+            _ => {}
+        }
+    }
+
     fn tool_values(&mut self, ui: &mut egui::Ui) {
         let tool = self.tool;
         if self.is_soft(tool) {
@@ -151,9 +194,10 @@ impl Paint {
                     v.set(id, x);
                 }
             }
+            self.paints_values(ui, tool);
             return;
         }
-        if matches!(tool, Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Line | Tool::Rect | Tool::Ellipse) {
+        if matches!(tool, Tool::Pencil | Tool::Eraser | Tool::Line | Tool::Rect | Tool::Ellipse) {
             let cap = self.size_cap();
             let tip = format!(
                 "{} and {} change it; Alt + right drag sideways on the canvas",
@@ -211,42 +255,6 @@ impl Paint {
                     "Only the area the click reaches, not every pixel of that colour",
                 );
                 switch(ui, &mut self.opts.wand_all, "layers", "All layers", "Pick by the picture as it shows, not the current layer alone");
-            }
-            Tool::Dither => {
-                crate::theme::segmented_icons(
-                    ui,
-                    &mut self.opts.dpat,
-                    &[
-                        (Dpat::Checker, "patterns", "", "Checker: every other pixel"),
-                        (Dpat::Bayer, "scatter", "", "Bayer 4x4, by density"),
-                        (Dpat::HLines, "rows", "", "Rows: scanlines"),
-                        (Dpat::VLines, "library", "", "Columns"),
-                    ],
-                );
-                if self.opts.dpat == Dpat::Bayer {
-                    let mut pct = self.opts.density * 100.0;
-                    if slider(ui, BarSlider::new(&mut pct, 0.0..=100.0, "Density").suffix(" %"), "How much of the second colour shows") {
-                        self.opts.density = pct / 100.0;
-                    }
-                }
-            }
-            Tool::Clone | Tool::Heal => {
-                let cap = self.size_cap();
-                self.opts.clone_size = self.opts.clone_size.clamp(1, cap);
-                let tip = format!("{} and {} change it", actions::keys(&actions::SMALLER), actions::keys(&actions::BIGGER));
-                size_slider(ui, &mut self.opts.clone_size, cap, &tip);
-                let mut hard = self.opts.clone_hard * 100.0;
-                if slider(
-                    ui,
-                    BarSlider::new(&mut hard, 0.0..=100.0, "Hardness").suffix(" %"),
-                    "How much of the dab is solid before its edge fades",
-                ) {
-                    self.opts.clone_hard = hard / 100.0;
-                }
-                let mut alpha = self.opts.clone_alpha * 100.0;
-                if slider(ui, BarSlider::new(&mut alpha, 5.0..=100.0, "Opacity").suffix(" %"), "How much of the copy shows") {
-                    self.opts.clone_alpha = alpha / 100.0;
-                }
             }
             Tool::Gradient => {
                 crate::theme::segmented_icons(ui, &mut self.opts.gshape, &super::gradient::SHAPES);

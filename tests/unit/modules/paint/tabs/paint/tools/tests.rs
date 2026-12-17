@@ -8,8 +8,8 @@ fn fast_stroke_has_no_gaps() {
     let mut rng = 1;
     let mut b = buf();
     let mut c = Ctx { o: &o, sel: None, rng: &mut rng };
-    brush_at(&mut b, &mut c, Tool::Pencil, 0, 0, [255; 4], [0; 4]);
-    brush_line(&mut b, &mut c, Tool::Pencil, (0, 0), (31, 20), [255; 4], [0; 4]);
+    brush_at(&mut b, &mut c, Tool::Pencil, 0, 0, [255; 4]);
+    brush_line(&mut b, &mut c, Tool::Pencil, (0, 0), (31, 20), [255; 4]);
     let n = (0..32 * 32).filter(|i| b.px[i * 4 + 3] == 255).count();
     assert_eq!(n, 32);
 }
@@ -171,7 +171,7 @@ fn a_transparent_colour_erases_with_the_pencil_and_the_fill() {
     let mut b = PixBuf::new(16, 8, [255, 255, 255, 255].repeat(16 * 8));
     b.begin();
     let mut c = Ctx { o: &o, sel: None, rng: &mut rng };
-    brush_at(&mut b, &mut c, Tool::Pencil, 3, 3, [0; 4], [0; 4]);
+    brush_at(&mut b, &mut c, Tool::Pencil, 3, 3, [0; 4]);
     assert_eq!(b.get(3, 3), [0; 4]);
     for y in 0..8 {
         b.put(8, y, [0, 0, 0, 255]);

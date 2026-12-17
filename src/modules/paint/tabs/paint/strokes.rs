@@ -124,7 +124,6 @@ impl Paint {
             rest_at: at,
             rest_since: std::time::Instant::now(),
             snapped: false,
-            clone: None,
             eo: eo.clone(),
             size,
             sel_from: None,
@@ -195,35 +194,17 @@ impl Paint {
                     self.sel = self.shape.as_ref().map(|s| s.area);
                 }
                 t if self.is_soft(t) => {
+                    // Clone and Heal copy from the source the last Ctrl+click set; an aligned source keeps the
+                    // distance the first stroke found.
+                    if let (true, Some(src)) = (matches!(t, Tool::Clone | Tool::Heal), self.clone_src)
+                        && (!eo.clone_aligned || self.clone_off.is_none())
+                    {
+                        self.clone_off = Some((src.0 - x, src.1 - y));
+                    }
                     let start = if self.shift_held { self.line_from.unwrap_or(at) } else { at };
                     d.soft = self.soft_strokes(doc, &eo, t, start, at, a, o);
                 }
-                t if is_brush(t) => brush_at(&mut doc.buf, &mut c, t, x, y, a, o),
-                Tool::Clone | Tool::Heal => {
-                    if let Some(src) = self.clone_src {
-                        if !eo.clone_aligned || self.clone_off.is_none() {
-                            self.clone_off = Some((src.0 - x, src.1 - y));
-                        }
-                        let off = self.clone_off.unwrap_or((0, 0));
-                        // The layer itself is read back from the stroke's saved tiles (`PixBuf::before`); only every
-                        // layer needs a copy, taken from the kept all-layers picture.
-                        // The copy reads the layer as the stroke began (`PixBuf::before`): nothing may `end` the
-                        // buffer's stroke while this one is open.
-                        let mut run = clone::Run {
-                            src: eo.clone_all.then(|| doc.flat()),
-                            w: doc.buf.w,
-                            h: doc.buf.h,
-                            off,
-                            heal: tool == Tool::Heal,
-                            hard: eo.clone_hard,
-                            alpha: eo.clone_alpha,
-                            reached: Vec::new(),
-                        };
-                        clone::dab(&mut doc.buf, &mut run, x, y, eo.size, sel);
-                        doc.buf.keep_inside_guard();
-                        d.clone = Some(run);
-                    }
-                }
+                t if is_brush(t) => brush_at(&mut doc.buf, &mut c, t, x, y, a),
                 _ => {}
             }
         }
@@ -253,7 +234,15 @@ impl Paint {
         let flat = soft::Stroke::wants_flat(&eo.brush)
             .then(|| Arc::new(crate::gfx::brush::wet::Flat { w: doc.buf.w, h: doc.buf.h, px: doc.flat() }));
         let resume = self.wet_carry.clone().filter(|(uuid, _)| *uuid == eo.brush.uuid && soft::Stroke::keeps_paint(&eo.brush));
-        let erase = t == Tool::Eraser || a[3] == 0;
+        // Clone and Heal copy the picture: the layer as the stroke began, or every layer as it showed (QA-0188).
+        // The layer itself is read from the stroke's own saved pixels, so nothing is copied for it.
+        let paints = soft::Paints::of(&eo.brush);
+        let source = (paints.copies() && matches!(t, Tool::Clone | Tool::Heal) && self.clone_src.is_some()).then(|| soft::Source {
+            off: self.clone_off.unwrap_or((0, 0)),
+            all: eo.clone_all.then(|| Arc::new(crate::gfx::brush::wet::Flat { w: doc.buf.w, h: doc.buf.h, px: doc.flat() })),
+        });
+        // Dither and the copies lay no single colour: a transparent colour erases only where Dither puts it.
+        let erase = t == Tool::Eraser || (a[3] == 0 && paints == soft::Paints::Colour);
         // Paper only shapes where paint lands: the eraser lifts it evenly.
         let paper = if erase { None } else { eo.paper() };
         let mut out = vec![];
@@ -271,6 +260,10 @@ impl Paint {
             if let Some((_, c)) = &resume {
                 stroke.resume(*c);
             }
+            if let Some(s) = &source {
+                stroke.copy_from(s.clone());
+            }
+            stroke.clear_colours(a[3] == 0, o[3] == 0);
             stroke.dab(&mut doc.buf, from, self.start_force(), sel);
             if start != to {
                 stroke.move_to(&mut doc.buf, mirrored(to, flip, shift), self.force(), sel, false);
@@ -376,15 +369,7 @@ impl Paint {
             let mut c = Ctx { o: eo, sel, rng: &mut rng };
             match d.tool {
                 t if is_brush(t) => {
-                    brush_line(&mut doc.buf, &mut c, t, (d.lx, d.ly), (x, y), d.a, d.o);
-                    d.lx = x;
-                    d.ly = y;
-                }
-                Tool::Clone | Tool::Heal => {
-                    if let Some(run) = &mut d.clone {
-                        clone::line(&mut doc.buf, run, (d.lx, d.ly), (x, y), eo.size, sel);
-                        doc.buf.keep_inside_guard();
-                    }
+                    brush_line(&mut doc.buf, &mut c, t, (d.lx, d.ly), (x, y), d.a);
                     d.lx = x;
                     d.ly = y;
                 }

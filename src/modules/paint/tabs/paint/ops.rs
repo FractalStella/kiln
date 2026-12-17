@@ -14,11 +14,7 @@ impl Img {
     }
 }
 
-pub const BAYER: [u8; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-#[inline]
-pub fn bayer_t(x: i32, y: i32) -> f32 {
-    (BAYER[((y & 3) * 4 + (x & 3)) as usize] as f32 + 0.5) / 16.0
-}
+pub use crate::gfx::brush::live::bayer_t;
 
 pub fn hex2rgb(h: &str) -> Option<[u8; 3]> {
     let h = h.trim().trim_start_matches('#');

@@ -341,17 +341,33 @@ const WET: [Wet; 9] = [
 pub const SMUDGE: &str = "kiln-builtin-smudge";
 pub const BLUR: &str = "kiln-builtin-blur";
 pub const SPRAY: &str = "kiln-builtin-spray";
-/// The brushes that run Paint's pixel pipelines (Dither, Clone stamp, Healing brush): picking one switches Paint to
-/// that engine, with its own size, pattern and source options.
+/// The Dither, Clone stamp and Healing brush: engine brushes whose "Paints with" setting lays a pattern or a copy of
+/// the picture instead of the brush colour. Picking one switches Paint to its tool, which sets the copy's source.
 pub const DITHER: &str = "kiln-builtin-dither";
 pub const CLONE: &str = "kiln-builtin-clone-stamp";
 pub const HEAL: &str = "kiln-builtin-healing-brush";
 
-/// The pixel-pipeline brushes: name and note. Their preview is a plain stroke; the pipeline draws the real thing.
-const PIPELINES: [(&str, &str); 3] = [
-    ("Dither", "Mixes the brush and second colour in a pattern"),
-    ("Clone stamp", "Paints a copy of another part: Ctrl+click sets the source"),
-    ("Healing brush", "Copies texture and matches the colour around it: Ctrl+click sets the source"),
+/// The pattern and copy brushes: name, note, "Paints with" value and tip. A copy brush's preview is a plain
+/// stroke, since it has no picture to copy there.
+const PIPELINES: [(&str, &str, f32, Soft); 3] = [
+    (
+        "Dither",
+        "Mixes the brush and second colour in a pattern",
+        1.0,
+        Soft { size: 12.0, hardness: 1.0, flow: 1.0, spacing: 0.1, pressure_size: false, ..ROUND },
+    ),
+    (
+        "Clone stamp",
+        "Paints a copy of another part: Ctrl+click sets the source",
+        2.0,
+        Soft { size: 24.0, hardness: 0.5, flow: 1.0, spacing: 0.08, ..ROUND },
+    ),
+    (
+        "Healing brush",
+        "Copies texture and matches the colour around it: Ctrl+click sets the source",
+        3.0,
+        Soft { size: 24.0, hardness: 0.5, flow: 1.0, spacing: 0.08, ..ROUND },
+    ),
 ];
 
 /// Paint's old Spray tool as a brush: each stamp scatters small dabs around the tip (the engine's spray setting).
@@ -420,8 +436,9 @@ pub fn builtins() -> &'static [Brush] {
             .chain(tilt)
             .chain(wet)
             .chain(std::iter::once(spray_brush()))
-            .chain(PIPELINES.iter().map(|&(name, note)| {
-                let mut b = Soft { size: 12.0, hardness: 1.0, spacing: 0.1, pressure_size: false, ..ROUND }.brush(name);
+            .chain(PIPELINES.iter().map(|&(name, note, paints, soft)| {
+                let mut b = soft.brush(name);
+                b.vals.set("paints", paints);
                 b.group = "Pattern and copy".into();
                 b.note = note.into();
                 b
