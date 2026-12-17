@@ -344,6 +344,25 @@ pub fn clear(buf: &mut PixBuf, area: Rect, shape: Option<&Shape>) {
     }
 }
 
+/// Paints `colour` over what `area` (and `shape`, when given) covers, every pixel keeping its alpha: Delete on a
+/// layer with Keep alpha on, which fills with the second colour as Photoshop does (audit D28).
+pub fn recolour(buf: &mut PixBuf, area: Rect, shape: Option<&Shape>, colour: [u8; 3]) {
+    let area = area.clip(buf.w, buf.h);
+    for y in area.y..area.y + area.h {
+        for x in area.x..area.x + area.w {
+            let cover = shape.map_or(255, |s| s.cover(x, y)) as u32;
+            let mut px = buf.get(x, y);
+            if cover == 0 || px[3] == 0 {
+                continue;
+            }
+            for k in 0..3 {
+                px[k] = ((px[k] as u32 * (255 - cover) + colour[k] as u32 * cover + 127) / 255) as u8;
+            }
+            buf.put(x, y, px);
+        }
+    }
+}
+
 pub fn stamp(buf: &mut PixBuf, image: &Img, x0: i32, y0: i32) {
     for y in 0..image.h {
         for x in 0..image.w {

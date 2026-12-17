@@ -85,7 +85,7 @@ impl Paint {
 
     pub(super) fn undo(&mut self, doc: &mut Doc) {
         // Mid-stroke the stroke is not a step yet: undoing under it would tear the history.
-        if self.drag.is_some() {
+        if self.drag.is_some() || self.fx_drag.is_some() {
             return;
         }
         if self.live.is_some() {
@@ -246,14 +246,13 @@ impl Paint {
         if self.refuse_locked(doc) {
             return;
         }
-        if doc.stack.list[doc.stack.active].keep_alpha && !doc.stack.editing_mask() {
-            self.status = "Keep alpha is on: turn it off in the Layers panel to erase".into();
-            return;
-        }
+        let keep_alpha = doc.stack.list[doc.stack.active].keep_alpha && !doc.stack.editing_mask();
         if let Some(s) = self.sel {
             doc.buf.guard = None;
             doc.buf.begin();
             match self.active_shape() {
+                // Keep alpha: the paint stays and takes the second colour, as in Photoshop (audit D28).
+                shape if keep_alpha => lasso::recolour(&mut doc.buf, s, shape.as_ref(), self.c2),
                 Some(shape) => lasso::clear(&mut doc.buf, s, Some(&shape)),
                 None => clear_rect(&mut doc.buf, s),
             }

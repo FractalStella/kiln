@@ -973,6 +973,20 @@ impl Paint {
 
     /// The Layer effects tab (QA-0204) of the Layers dock for the current layer: outline, drop shadow and glow,
     /// each with its switch, colour and sizes.
+    /// Layer effects held in `fx_drag` reach their layer once nothing is held, also when the Layer effects tab is
+    /// no longer drawn (B13).
+    pub(super) fn fx_drag_settle(&mut self, ctx: &egui::Context, doc: &mut Option<Doc>) {
+        if self.fx_drag.is_none() || ctx.input(|i| i.pointer.any_down()) {
+            return;
+        }
+        let Some((id, uid, fx)) = self.fx_drag.take() else { return };
+        if let Some(d) = doc.as_mut().filter(|d| d.id == id)
+            && let Some(l) = d.stack.list.iter_mut().find(|l| l.uid == uid)
+        {
+            l.effects = fx;
+            Self::touch_all(d);
+        }
+    }
     pub(super) fn effects_page(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         use layers::{FX_MAX_OFFSET, FX_MAX_SIZE};
         let active = d.stack.active;
@@ -981,7 +995,8 @@ impl Paint {
             dock_hint(ui, "A group has no effects: pick a layer.");
             return;
         }
-        let (mut fx, before) = (l.effects, l.effects);
+        let before = l.effects;
+        let mut fx = self.fx_drag.filter(|(id, uid, _)| *id == d.id && *uid == l.uid).map_or(before, |(_, _, fx)| fx);
         let mut apply = false;
         let colour = |ui: &mut egui::Ui, c: &mut [u8; 4]| {
             let mut f = c.map(|v| v as f32 / 255.0);
@@ -1023,7 +1038,10 @@ impl Paint {
                 apply = true;
             }
         });
-        let changed = fx != before;
+        // While a slider or colour is held the settings wait in `fx_drag`; they reach the layer on release (B13).
+        let held = ui.ctx().input(|i| i.pointer.any_down());
+        let changed = fx != before && !held;
+        self.fx_drag = (fx != before && held).then_some((d.id, d.stack.list[active].uid, fx));
         if changed {
             d.stack.list[active].effects = fx;
         }

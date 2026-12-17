@@ -843,3 +843,16 @@ fn auto_select_takes_the_topmost_painted_layer() {
     assert_eq!(s.painted_at(&b, 1, 1), Some(0), "a hidden layer is passed over");
     assert_eq!(s.painted_at(&b, -1, 1), None);
 }
+#[test]
+fn moving_a_folder_moves_its_layers_in_one_undo_step() {
+    let (mut s, mut b) = with_folder();
+    s.switch(&mut b, 2);
+    s.shift_folder(&mut b, 2, 1, 0);
+    let flat = s.flat(&b);
+    assert_eq!(&flat[0..4], &[200, 200, 200, 255], "the red moved off the first column");
+    assert_eq!(&flat[4..8], &[255, 0, 0, 255]);
+    assert!(s.undo(&mut b));
+    assert_eq!(&s.flat(&b)[0..4], &[255, 0, 0, 255], "one undo puts it back");
+    assert!(s.redo(&mut b));
+    assert_eq!(&s.flat(&b)[0..4], &[200, 200, 200, 255], "and redo moves it again");
+}

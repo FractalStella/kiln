@@ -39,6 +39,20 @@ impl Paint {
             self.status = "This layer is hidden: show it to draw on it".into();
             return;
         }
+        if self.tool == Tool::Move
+            && self.sel.is_none()
+            && doc.stack.list[doc.stack.active].folder
+            && !doc.stack.editing_mask()
+            && !doc.stack.hidden_by_folder(doc.stack.active)
+        {
+            let block = doc.stack.block(doc.stack.active);
+            if block.clone().any(|j| doc.stack.list[j].lock_pos || doc.stack.list[j].lock_pixels) {
+                self.status = "A layer in this folder is locked: unlock it in the Layers panel to move the folder".into();
+            } else {
+                self.drag = Some(Drag::Folder { from: (x, y), to: (x, y) });
+            }
+            return;
+        }
         if !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) && self.refuse_folder(doc) {
             return;
         }
@@ -499,6 +513,13 @@ impl Paint {
         let Some(d) = self.drag.take() else { return };
         let mut loop_fill = None;
         match d {
+            Drag::Folder { from, to } => {
+                let k = doc.stack.active;
+                doc.stack.shift_folder(&mut doc.buf, k, to.0 - from.0, to.1 - from.1);
+                if to != from {
+                    Self::mark_changed(doc);
+                }
+            }
             Drag::Draw(mut d) => {
                 let carried = d.mv.is_some() || d.sel_from.is_some();
                 if d.tool == Tool::Lasso && !carried && !d.eo.lasso_poly && d.eo.lasso_fill {

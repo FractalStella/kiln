@@ -1,5 +1,5 @@
 //! Paint's Navigator (QA-0173): a small view of the whole picture with the part on screen outlined. Drag inside it to
-//! pan; the zoom slider, Fit and Flip view sit under it. A floating card, shown from the Docks menu.
+//! pan; the zoom slider, Fit and Flip view sit under it. A tab of the Game preview dock, which floats like any tab.
 
 use super::*;
 
@@ -7,42 +7,9 @@ use super::*;
 const NAV_MAX: f32 = 220.0;
 /// The picture's size in pixels, the most it is shrunk to for the Navigator.
 const NAV_PIXELS: usize = 440;
-const CARD_W: f32 = 272.0;
 
 impl Paint {
-    pub(super) fn navigator_card(&mut self, ctx: &egui::Context, cx: &TabCtx, doc: &Option<Doc>) {
-        let (Some(d), true) = (doc.as_ref(), self.navigator) else { return };
-        let r = self.canvas_rect;
-        let w = CARD_W.min(r.width() - 16.0);
-        if w < 120.0 {
-            return;
-        }
-        let Some(tex) = self.nav_texture(ctx, cx, d) else { return };
-        let avail = w - 20.0;
-        egui::Area::new(egui::Id::unique("paint_navigator_card"))
-            .order(egui::Order::Middle)
-            .fixed_pos(pos2(r.left() + 8.0, r.top() + 8.0))
-            .show(ctx, |ui| {
-                crate::theme::card().outer_margin(egui::Margin::ZERO).show(ui, |ui| {
-                    ui.set_width(avail);
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            egui::RichText::new("Navigator")
-                                .font(egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()))
-                                .color(crate::theme::TEXT),
-                        );
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if crate::theme::icon_btn(ui, "close", "Hide the Navigator card").clicked() {
-                                self.navigator = false;
-                            }
-                        });
-                    });
-                    self.navigator_view(ui, d, &tex, avail);
-                });
-            });
-    }
-
-    /// The Navigator's picture, zoom and buttons, `avail` wide: in its floating card and in the Navigator tab.
+    /// The Navigator's picture, zoom and buttons, `avail` wide, in the Navigator tab.
     pub(super) fn navigator_view(&mut self, ui: &mut egui::Ui, d: &Doc, tex: &egui::TextureHandle, avail: f32) {
         let r = self.canvas_rect;
         let (dw, dh) = (d.buf.w as f32, d.buf.h as f32);
