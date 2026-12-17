@@ -197,8 +197,6 @@ fn a_drop_by_the_work_area_adds_a_column_to_that_edge() {
     assert_eq!(kids[0].1.names(), ["props"]);
     // The edge grows by a column instead of squeezing the old one.
     assert_eq!(t.size(Side::Right), 600.0);
-    t.move_panel("props", Drop::Edge(Side::Left), 260.0);
-    assert_eq!(t.size(Side::Right), 300.0);
 }
 
 #[test]
@@ -301,4 +299,17 @@ fn a_float_is_kept_inside_the_screen_with_its_grip_reachable() {
     let mut tiny = Float { node: Node::tabs(&["navigator"]), rect: [-50.0, 10.0, 20.0, 20.0] };
     tiny.fit(screen, vec2(200.0, 112.0));
     assert_eq!(tiny.rect, [0.0, 10.0, 200.0, 112.0]);
+}
+
+#[test]
+fn a_split_left_with_one_child_joins_a_parent_going_the_same_way() {
+    // Row[Column[B, Row[C, D]], A] minus B is one row of three columns, not a row inside a row.
+    let mut t = Tree::default();
+    let inner = Node::split(Axis::Column, vec![Node::tabs(&["b"]), Node::split(Axis::Row, vec![Node::tabs(&["c"]), Node::tabs(&["d"])])]);
+    t.set_edge(Side::Right, Node::split(Axis::Row, vec![inner, Node::tabs(&["a"])]), 600.0);
+    t.hide("b");
+    let Some(Node::Split { axis: Axis::Row, kids }) = t.edge(Side::Right) else { panic!() };
+    assert_eq!(kids.len(), 3);
+    assert_eq!(t.edge(Side::Right).unwrap().across(Side::Right), 3.0);
+    assert!((kids.iter().map(|k| k.0).sum::<f32>() - 1.0).abs() < 1e-4);
 }

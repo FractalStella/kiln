@@ -104,14 +104,6 @@ pub fn keep(ctx: &egui::Context, module: &str, store: &Store) {
     ctx.data_mut(|d| d.insert_persisted(store_id(module), store.clone()));
 }
 
-fn fit_glyph(fit: Option<Fit>) -> &'static str {
-    match fit {
-        None => "fit",
-        Some(Fit::Docks) => "docks",
-        Some(Fit::Strips) => "menu",
-    }
-}
-
 /// The workspace switcher for a module bar: the workspaces, Save as, Reset, Delete and the layout choice. `now` is
 /// the module's layout this frame; the answer is a layout to apply.
 pub fn switcher(ui: &mut egui::Ui, module: &str, presets: &[Workspace], now: &Layout) -> Option<Layout> {
@@ -172,12 +164,10 @@ pub fn menu(ui: &mut egui::Ui, module: &str, presets: &[Workspace], now: &Layout
     }
     ui.separator();
     theme::section(ui, "Layout");
-    let forced = adaptive::forced(&ctx);
-    let picks = std::iter::once((None, "Follow the window", "Docks narrow, then fold to icon strips, as the window gets smaller"))
-        .chain(Fit::ALL.iter().map(|f| (Some(*f), f.name(), f.hint())));
-    for (fit, name, tip) in picks {
-        if theme::icon_text_button(ui, fit_glyph(fit), name, forced == fit, tip).clicked() {
-            adaptive::set_forced(&ctx, fit);
+    let now_fit = adaptive::fit(&ctx);
+    for fit in Fit::ALL {
+        if theme::icon_text_button(ui, fit.glyph(), fit.name(), now_fit == fit, fit.hint()).clicked() {
+            adaptive::set_fit(&ctx, fit);
         }
     }
     if changed {

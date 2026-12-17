@@ -231,7 +231,8 @@ impl Host<'_> {
             });
             // The seam on the work-area side resizes the edge; a panel dropped on it adds a column (row) there.
             let r = res.response.rect;
-            let size = if side.upright() { self.column.default } else { self.row.default };
+            // A new column there is as wide as each column the edge has now (`Tree::move_panel` widens it by that).
+            let size = if side.upright() { r.width() } else { r.height() } / across;
             frame.targets.push(tree::inner_side(r, side, node.names(), size));
             let seam = match side {
                 Side::Left => Rect::from_center_size(pos2(r.right(), r.center().y), vec2(size::SNAP_REACH, r.height())),
@@ -251,7 +252,13 @@ impl Host<'_> {
                 Side::Top => d.y,
                 Side::Bottom => -d.y,
             };
-            tree.sizes[i] = resized(tree.sizes[i], want, grow, least, max);
+            // While the room narrows the edge (`room`), a seam drag changes the saved width, not the narrowed one, which the
+            // plan would narrow again next frame.
+            tree.sizes[i] = if room.is_some() && grow != 0.0 {
+                (tree.sizes[i] + grow).clamp(least, max)
+            } else {
+                resized(tree.sizes[i], want, grow, least, max)
+            };
             tree.edges[i] = Some(node);
         }
     }

@@ -105,10 +105,22 @@ impl Node {
                 }
                 None => false,
             },
-            Node::Split { kids, .. } => {
+            Node::Split { axis, kids } => {
                 let hit = kids.iter_mut().any(|(_, k)| k.take(panel));
                 if hit {
                     kids.retain(|(_, k)| !k.is_empty());
+                    // A child left as a split going this way (its other children folded away) joins this one, so a
+                    // row of columns stays one row and `across` counts every column.
+                    let mut flat = Vec::new();
+                    for (share, k) in kids.drain(..) {
+                        match k {
+                            Node::Split { axis: a, kids: inner } if a == *axis => {
+                                flat.extend(inner.into_iter().map(|(s, n)| (s * share, n)));
+                            }
+                            k => flat.push((share, k)),
+                        }
+                    }
+                    *kids = flat;
                     normalise(kids);
                 }
                 hit
@@ -390,7 +402,7 @@ impl Tree {
         out
     }
 
-    /// Keeps each column (row) of an edge as wide as it was when the edge gains or loses one beside it.
+    /// Keeps each column (row) of an edge as wide as it was when the edge gains one beside it.
     fn rescale(&mut self, before: [f32; 4]) {
         let now = self.across();
         for i in 0..4 {
@@ -422,22 +434,22 @@ impl Tree {
             }
             to => to,
         };
-        let edge = matches!(to, Drop::Edge(_));
-        let before = self.across();
         self.take(panel);
-        self.rescale(before);
+        // Only a drop beside a whole edge (its side by the work area) widens the edge, by one column as wide as its
+        // others, as its preview shows; every other drop splits room the edge already has.
+        let whole = match &to {
+            Drop::Beside(set, _) => self.edges.iter().flatten().any(|n| n.names() == *set),
+            _ => false,
+        };
         let before = self.across();
         self.put(panel, to, edge_size);
-        // A new edge column sets its own width (`put`); a split beside a whole edge widens it by one column.
-        if !edge {
+        if whole {
             self.rescale(before);
         }
     }
 
     pub fn hide(&mut self, panel: &str) {
-        let before = self.across();
         self.take(panel);
-        self.rescale(before);
         self.hidden.push(panel.to_string());
     }
 
@@ -547,7 +559,8 @@ pub fn seam(a: Rect, b: Rect, axis: Axis, a_panels: Vec<String>, b_panels: Vec<S
             Rect::from_min_max(pos2(a.left() + a.width() * 2.0 / 3.0, b.top()), pos2(b.left() + b.width() / 3.0, b.bottom())),
         ),
         Axis::Column => (
-            Rect::from_min_max(pos2(a.left().min(b.left()), b.top() - SEAM_REACH), pos2(a.right().max(b.right()), b.top() + SEAM_REACH)),
+            // Only a little into the lower dock: its tab bar starts there and a drop on it adds a tab.
+            Rect::from_min_max(pos2(a.left().min(b.left()), b.top() - SEAM_REACH), pos2(a.right().max(b.right()), b.top() + size::GAP_S)),
             Rect::from_min_max(pos2(b.left(), a.top() + a.height() * 2.0 / 3.0), pos2(b.right(), b.top() + b.height() / 3.0)),
         ),
     };

@@ -4,20 +4,24 @@ use crate::theme::size;
 use eframe::egui;
 use serde::{Deserialize, Serialize};
 
-/// How docks show: at the edges (shrinking, then folding to icon strips, as the window narrows), or icon strips
-/// only. There are no fixed window-width breakpoints: the room decides (owner, 2026-12-17).
+/// How docks show. There are no fixed window-width breakpoints: the room decides (owner, 2026-12-17).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Fit {
+    /// Follow the window: docks narrow, then fold to icon strips, when the work area runs out of room.
     #[default]
+    Auto,
+    /// Docks always: they narrow to their least width but never fold.
     Docks,
+    /// Icon strips only; panels open as cards.
     Strips,
 }
 
 impl Fit {
-    pub const ALL: [Fit; 2] = [Fit::Docks, Fit::Strips];
+    pub const ALL: [Fit; 3] = [Fit::Auto, Fit::Docks, Fit::Strips];
 
     pub fn name(self) -> &'static str {
         match self {
+            Fit::Auto => "Follow the window",
             Fit::Docks => "Docks",
             Fit::Strips => "Icon strips",
         }
@@ -25,8 +29,17 @@ impl Fit {
 
     pub fn hint(self) -> &'static str {
         match self {
-            Fit::Docks => "Docks at the edges; they narrow, then fold to icon strips, when the work area runs out of room",
-            Fit::Strips => "Icon strips; panels open as cards",
+            Fit::Auto => "Docks narrow, then fold to icon strips",
+            Fit::Docks => "Docks narrow but never fold",
+            Fit::Strips => "Panels open as cards from icon strips",
+        }
+    }
+
+    pub fn glyph(self) -> &'static str {
+        match self {
+            Fit::Auto => "fit",
+            Fit::Docks => "docks",
+            Fit::Strips => "rows_compact",
         }
     }
 }
@@ -82,12 +95,12 @@ impl Plan {
 
 /// The layout of both sides, from the room alone: docks at their widths; while the work area is under WORK_SHARE of
 /// the width, both docks narrow together towards their least width, then the left dock and then the right one fold
-/// to icon strips. `Fit::Strips` shows icon strips only.
+/// to icon strips (not with `Fit::Docks`). `Fit::Strips` shows icon strips only.
 pub fn plan(fit: Fit, need: Need, hidden: bool) -> Plan {
     let side = |w: Option<f32>| match w {
         None => Side::Off,
         Some(_) if hidden => Side::Off,
-        Some(width) if fit == Fit::Docks => Side::Dock { width },
+        Some(width) if fit != Fit::Strips => Side::Dock { width },
         Some(_) => Side::Strip,
     };
     let mut p = Plan { fit, left: side(need.left), right: side(need.right), hidden };
@@ -107,6 +120,9 @@ pub fn plan(fit: Fit, need: Need, hidden: bool) -> Plan {
             }
         }
     }
+    if fit == Fit::Docks {
+        return p;
+    }
     if p.work(&need) < floor - 0.5 && matches!(p.left, Side::Dock { .. }) {
         p.left = Side::Strip;
         // The right dock gets back what the left gave up, up to the width it wanted.
@@ -122,25 +138,20 @@ pub fn plan(fit: Fit, need: Need, hidden: bool) -> Plan {
 }
 
 fn forced_id() -> egui::Id {
-    egui::Id::unique("dock_fit_forced")
+    egui::Id::unique("dock_fit_pick")
 }
 
 fn hidden_id() -> egui::Id {
     egui::Id::unique("dock_panels_hidden")
 }
 
-/// The layout the user forced (Docks or Icon strips), None to follow the room; Kiln-wide, kept between runs.
-pub fn forced(ctx: &egui::Context) -> Option<Fit> {
-    ctx.data_mut(|d| d.get_persisted(forced_id())).unwrap_or(None)
-}
-
-pub fn set_forced(ctx: &egui::Context, fit: Option<Fit>) {
-    ctx.data_mut(|d| d.insert_persisted(forced_id(), fit));
-}
-
-/// The layout this frame: the one the user forced, else docks (the plan folds them to strips when room runs out).
+/// The layout the user picked; Kiln-wide, kept between runs.
 pub fn fit(ctx: &egui::Context) -> Fit {
-    forced(ctx).unwrap_or(Fit::Docks)
+    ctx.data_mut(|d| d.get_persisted(forced_id())).unwrap_or_default()
+}
+
+pub fn set_fit(ctx: &egui::Context, fit: Fit) {
+    ctx.data_mut(|d| d.insert_persisted(forced_id(), fit));
 }
 
 /// Whether Tab hid every panel.
