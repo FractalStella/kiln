@@ -55,7 +55,7 @@ fn pinch_and_bloat_pull_opposite_ways_and_alt_swaps_them() {
     dab(&mut c, Liq::Bloat, (10.0, 10.0), 8.0, 1.0, (0.0, 0.0), true);
     let k = (10 * 20 + 13) as usize;
     assert!(a.get(k)[0] > 0.0 && b.get(k)[0] < 0.0, "pinch reads from further out, bloat from nearer");
-    assert_eq!(a.d, c.d);
+    assert_eq!(a, c);
 }
 
 #[test]
@@ -137,7 +137,7 @@ fn quad_at_follows_the_corners() {
 
 /// True when no point of the field moves.
 fn is_zero(f: &Field) -> bool {
-    f.d.iter().all(|v| v[0] == 0.0 && v[1] == 0.0)
+    (0..(f.w * f.h) as usize).all(|i| f.get(i) == [0.0; 2])
 }
 
 #[test]

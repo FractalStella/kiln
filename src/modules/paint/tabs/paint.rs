@@ -1175,12 +1175,6 @@ impl Paint {
     }
 
     fn eff_opts(&self) -> Opts {
-        let mut o = self.eff_base();
-        o.size = self.pressed(o.size);
-        o
-    }
-    /// The tool's options (`eff_opts`) before pen pressure changes the size.
-    fn eff_base(&self) -> Opts {
         let mut o = self.opts.clone();
         if self.tool == Tool::Eraser {
             o.brush = o.eraser_brush.clone();
@@ -1190,29 +1184,10 @@ impl Paint {
         if matches!(self.tool, Tool::Clone | Tool::Heal) {
             o.size = o.clone_size;
         }
-        o
-    }
-    /// `size` as the pen's pressure makes it.
-    fn pressed(&self, size: i32) -> i32 {
-        match (self.pen_pressure, self.shaped_pressure()) {
-            (true, Some(p)) => ((size as f32 * (0.25 + 0.75 * p.clamp(0.0, 1.0))).round() as i32).max(1),
-            _ => size,
+        if let (true, Some(p)) = (self.pen_pressure, self.shaped_pressure()) {
+            o.size = ((o.size as f32 * (0.25 + 0.75 * p.clamp(0.0, 1.0))).round() as i32).max(1);
         }
-    }
-    /// The stroke's options with the pen's pressure now, and their size before it: made once a stroke and kept
-    /// between pointer events (`keep_stroke_opts`), as cloning the options (two brushes with their tip pictures) on
-    /// every event slowed painting (B11).
-    fn stroke_opts(&mut self) -> (Opts, i32) {
-        let (mut o, size) = self.stroke_eo.take().unwrap_or_else(|| {
-            let o = self.eff_base();
-            let size = o.size;
-            (o, size)
-        });
-        o.size = self.pressed(size);
-        (o, size)
-    }
-    fn keep_stroke_opts(&mut self, kept: (Opts, i32)) {
-        self.stroke_eo = Some(kept);
+        o
     }
     fn begin_draw(&mut self, doc: &mut Doc, x: i32, y: i32, button: u8, alt: bool, ctrl: bool) {
         let selecting = matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand);
@@ -1446,12 +1421,6 @@ impl Paint {
     /// A freehand stroke that has rested for `HOLD_SNAP` becomes the shape its path was heading for (QA-0203): the
     /// stroke is drawn again as that line, rectangle or ellipse, and the rest of the drag leaves it alone.
     fn hold_snap(&mut self, doc: &mut Doc) {
-        // Called every frame: the options are cloned only once a stroke is ready to snap (B11).
-        let ready = self.opts.hold_snap
-            && matches!(&self.drag, Some(Drag::Draw(d)) if !d.snapped && d.mv.is_none() && d.path.len() >= 3 && d.rest_since.elapsed() >= HOLD_SNAP);
-        if !ready {
-            return;
-        }
         let eo = self.eff_opts();
         let (sel, force) = (self.sel, self.force());
         let Some(Drag::Draw(d)) = &mut self.drag else { return };
@@ -1496,9 +1465,7 @@ impl Paint {
     fn move_draw(&mut self, doc: &mut Doc, x: i32, y: i32, shift: bool) {
         let (sel, mut rng) = (self.sel, self.rng);
         let wrap = self.opts.wrap;
-        // Only the shape and pixel tools read the options here; smooth strokes, the lasso and a snapped stroke do not.
-        let needs = matches!(&self.drag, Some(Drag::Draw(d)) if !d.snapped && d.soft.is_empty() && !(d.tool == Tool::Lasso && d.mv.is_none()));
-        let held = needs.then(|| self.stroke_opts());
+        let eo = self.eff_opts();
         let lean_now = self.canvas_lean();
         let force = self.force();
         let fine = self.fine.unwrap_or((x as f32 + 0.5, y as f32 + 0.5));
@@ -1535,13 +1502,9 @@ impl Paint {
             self.rng = rng;
             return;
         }
-        let Some((eo, _)) = &held else {
-            self.rng = rng;
-            return;
-        };
         let mut new_sel = None;
         {
-            let mut c = Ctx { o: eo, sel, rng: &mut rng };
+            let mut c = Ctx { o: &eo, sel, rng: &mut rng };
             match d.tool {
                 t if is_brush(t) => {
                     brush_line(&mut doc.buf, &mut c, t, (d.lx, d.ly), (x, y), d.a, d.o);
