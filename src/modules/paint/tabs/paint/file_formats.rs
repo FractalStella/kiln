@@ -192,7 +192,7 @@ pub fn psd_nodes(stack: &Stack, live: &PixBuf) -> Vec<Node> {
                     open: l.open,
                     hidden: !l.shown,
                     opacity: l.opacity,
-                    blend: Some(blend_of(l.mode)),
+                    blend: (!l.passes_through()).then(|| blend_of(l.mode)),
                     mask: mask_plane(stack.mask_values(k, live), live),
                 });
                 continue;
@@ -316,7 +316,7 @@ pub fn stack_from(doc: &ImpDoc) -> Option<(Stack, PixBuf)> {
     fn walk(nodes: &[ImpNode], parent: u32, uid: &mut u32, w: i32, h: i32, out: &mut Vec<Layer>) {
         for n in nodes {
             match n {
-                ImpNode::Group { name, opacity, hidden, blend, children, .. } => {
+                ImpNode::Group { name, opacity, hidden, blend, children, isolated } => {
                     *uid += 1;
                     let mut f = Layer::plain(*uid, name.clone());
                     f.folder = true;
@@ -324,6 +324,7 @@ pub fn stack_from(doc: &ImpDoc) -> Option<(Stack, PixBuf)> {
                     f.shown = !*hidden;
                     f.opacity = *opacity;
                     f.mode = mode_of(*blend);
+                    f.isolated = *isolated;
                     f.buf = Some(PixBuf::new(w, h, vec![0u8; (w * h * 4) as usize]));
                     let id = f.uid;
                     let before = out.len();

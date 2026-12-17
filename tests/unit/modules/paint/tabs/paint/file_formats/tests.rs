@@ -127,3 +127,29 @@ fn layered_files_are_told_by_extension() {
     assert!(is_layered(std::path::Path::new("a.PSD")) && is_layered(std::path::Path::new("a.psb")));
     assert!(!is_layered(std::path::Path::new("a.png")));
 }
+
+#[test]
+fn pass_through_and_isolated_groups_survive_a_psd() {
+    let group = |isolated: bool| ImpNode::Group {
+        name: "g".into(),
+        opacity: 1.0,
+        hidden: false,
+        blend: Blend::Normal,
+        isolated,
+        children: vec![layer("in", 0, 0, 2, 2, [2, 2, 2, 255])],
+    };
+    for isolated in [false, true] {
+        let (s, live) = stack_from(&doc(vec![layer("bottom", 0, 0, 4, 4, [1, 1, 1, 255]), group(isolated)])).unwrap();
+        let f = s.list.iter().position(|l| l.folder).unwrap();
+        assert_eq!(s.list[f].isolated, isolated);
+        let bytes = ExportFmt::Psd.encode_in(&s, &live, Default::default(), 90, ExportColour::default()).unwrap();
+        let dir = std::env::temp_dir().join(format!("kiln_psd_group_{}_{isolated}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("t.psd");
+        std::fs::write(&p, &bytes).unwrap();
+        let (back, _) = open_layered(&p).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+        let f = back.list.iter().position(|l| l.folder).unwrap();
+        assert_eq!(back.list[f].isolated, isolated, "a pass-through group is written as \"pass\" and read back");
+    }
+}

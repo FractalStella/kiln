@@ -17,7 +17,7 @@ fn solid_fill_is_one_colour() {
 
 #[test]
 fn checker_alternates_cells() {
-    let f = Fill { kind: Kind::Checker, ink: RED, paper: BLUE, cell: 2 };
+    let f = Fill { kind: Kind::Checker, ink: RED, paper: BLUE, cell: 2, at: [0, 0] };
     let px = paint(&f, 4, 4);
     assert_eq!(at(&px, 4, 0, 0), RED);
     assert_eq!(at(&px, 4, 2, 0), BLUE);
@@ -27,17 +27,17 @@ fn checker_alternates_cells() {
 
 #[test]
 fn stripes_and_grid_use_the_cell_size() {
-    let s = paint(&Fill { kind: Kind::Stripes, ink: RED, paper: BLUE, cell: 2 }, 2, 4);
+    let s = paint(&Fill { kind: Kind::Stripes, ink: RED, paper: BLUE, cell: 2, at: [0, 0] }, 2, 4);
     assert_eq!(at(&s, 2, 0, 1), RED);
     assert_eq!(at(&s, 2, 0, 2), BLUE);
-    let g = paint(&Fill { kind: Kind::Grid, ink: RED, paper: BLUE, cell: 10 }, 10, 10);
+    let g = paint(&Fill { kind: Kind::Grid, ink: RED, paper: BLUE, cell: 10, at: [0, 0] }, 10, 10);
     assert_eq!(at(&g, 10, 0, 5), RED);
     assert_eq!(at(&g, 10, 5, 5), BLUE);
 }
 
 #[test]
 fn settings_survive_json() {
-    let f = Fill { kind: Kind::Dots, ink: RED, paper: BLUE, cell: 7 };
+    let f = Fill { kind: Kind::Dots, ink: RED, paper: BLUE, cell: 7, at: [0, 0] };
     assert_eq!(Fill::from_json(&f.json()), Some(f));
     assert_eq!(Fill::from_json(&serde_json::Value::Null), None);
 }
@@ -63,4 +63,23 @@ fn refill_changes_pixels_and_ignores_plain_layers() {
     s.add_fill(&mut live, Fill::solid(RED));
     s.refill(&mut live, Fill::solid(BLUE), true);
     assert_eq!(&live.px[0..4], &BLUE[..]);
+}
+
+#[test]
+fn a_resize_or_crop_moves_and_scales_fill_and_text_settings() {
+    let mut s = Stack::default();
+    s.list[0].fill = Some(Fill::pattern(Kind::Checker, RED, BLUE));
+    s.list[0].text = Some(super::super::TextLayer::new(10, 20, 30, RED));
+    s.reframe((2.0, 2.0), (-5, 0));
+    let (f, t) = (s.list[0].fill.unwrap(), s.list[0].text.clone().unwrap());
+    assert_eq!((f.at, f.cell), ([-5, 0], CELL * 2));
+    assert_eq!((t.x, t.y, t.size), (15, 40, 60));
+}
+
+#[test]
+fn a_moved_pattern_starts_where_its_first_cell_went() {
+    let f = Fill { kind: Kind::Checker, ink: RED, paper: BLUE, cell: 2, at: [-1, 0] };
+    let px = paint(&f, 4, 1);
+    assert_eq!(at(&px, 4, 0, 0), RED, "the cell that started at -1 still covers x 0");
+    assert_eq!(at(&px, 4, 1, 0), BLUE);
 }

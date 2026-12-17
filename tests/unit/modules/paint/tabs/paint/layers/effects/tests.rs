@@ -153,3 +153,13 @@ fn effects_survive_save_load_and_duplicate() {
     back.duplicate(&mut live);
     assert_eq!(back.list[1].effects, outline(1));
 }
+
+#[test]
+fn faint_paint_gets_an_outline_as_strong_as_it_is_covered() {
+    let mut a = vec![0u8; 81];
+    a[4 * 9 + 4] = 60;
+    let px = render(&outline(2), &a, 9, 9);
+    let near = at(&px, 9, 6, 4)[3];
+    assert!(near > 0 && near < 255, "a soft stroke gets a fainter outline, not none");
+    assert_eq!(at(&px, 9, 7, 4)[3], 0);
+}

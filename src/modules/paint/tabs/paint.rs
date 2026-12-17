@@ -460,6 +460,8 @@ pub struct Paint {
     drag: Option<Drag>,
     sel: Option<Rect>,
     shape: Option<lasso::Shape>,
+    /// Each other canvas's selection, kept while another canvas is current so switching back finds it again.
+    sels: std::collections::HashMap<u32, (Rect, Option<lasso::Shape>)>,
     /// How a new selection joins the one there is (the buttons of the selection tools; Shift and Alt override it).
     sel_mode: lasso::SelMode,
     /// The mode of the selection being drawn, and the selection it joins when the pen lifts.
@@ -824,6 +826,7 @@ impl Paint {
             drag: None,
             sel: None,
             shape: None,
+            sels: Default::default(),
             sel_mode: lasso::SelMode::Replace,
             cur_mode: lasso::SelMode::Replace,
             sel_base: None,
@@ -1067,6 +1070,7 @@ impl Paint {
                     self.clone_src = None;
                     self.layer_thumbs.clear();
                     self.cur = None;
+                    self.sels.clear();
                     self.reset_view_state();
                 }
                 SharedEvent::Renamed(_) | SharedEvent::Added(_) | SharedEvent::Updated(_) => {}
@@ -1093,21 +1097,36 @@ impl Paint {
         self.outline.clear();
         self.sel_base = None;
         self.float = None;
-        self.sel = None;
-        self.shape = None;
+        self.restore_sel();
+    }
+    /// The selection the canvas now shown had when it was left, or none (C12).
+    fn restore_sel(&mut self) {
+        (self.sel, self.shape) = match self.cur.and_then(|c| self.sels.remove(&c)) {
+            Some((sel, shape)) => (Some(sel), shape),
+            None => (None, None),
+        };
     }
     fn reset_view_state(&mut self) {
         self.sel = None;
+        self.shape = None;
         self.drag = None;
         self.fit_pending = true;
     }
     fn select_tex(&mut self, id: u32) {
         if self.cur != Some(id) {
             self.line_from = None;
+            let was = self.cur;
+            if let (Some(was), Some(sel)) = (was, self.sel) {
+                self.sels.insert(was, (sel, self.shape.clone()));
+            }
             self.cur = Some(id);
             // A drag, transform or selection under way finishes on the canvas it began on, at the end of the frame
-            // (`leave_doc`).
+            // (`leave_doc`), which then puts back this canvas's own selection (C12). With no canvas open before,
+            // there is nothing to finish.
             self.fit_pending = true;
+            if was.is_none() {
+                self.restore_sel();
+            }
             if self.board_on && self.view_set {
                 self.fit_pending = false;
                 self.board_reveal(id);
@@ -1977,7 +1996,13 @@ impl Paint {
     }
     /// Changes the whole canvas, every layer and mask (Resize, Crop, Rotate, Flip), as one undo step named `label`
     /// (icon, words). An open adjustment is cancelled and a transform kept first, so no stroke is open.
-    fn reshape_canvas(&mut self, doc: &mut Doc, label: (&'static str, &'static str), f: impl Fn(&Img) -> Img) {
+    fn reshape_canvas(
+        &mut self,
+        doc: &mut Doc,
+        label: (&'static str, &'static str),
+        frame: Option<((f32, f32), (i32, i32))>,
+        f: impl Fn(&Img) -> Img,
+    ) {
         self.adjust_cancel(doc);
         if self.xform.as_ref().is_some_and(|x| x.doc == doc.id) {
             self.xform_commit(doc);
@@ -1987,7 +2012,7 @@ impl Paint {
         }
         doc.buf.guard = None;
         doc.buf.lock_alpha = false;
-        doc.stack.reshape(&mut doc.buf, label, f);
+        doc.stack.reshape(&mut doc.buf, label, frame, f);
         self.deselect();
         self.outline.clear();
         self.fit_pending = true;

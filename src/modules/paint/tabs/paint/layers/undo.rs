@@ -19,6 +19,7 @@ pub(super) struct Meta {
     tint_on: bool,
     tint: [u8; 3],
     folder: bool,
+    isolated: bool,
     parent: u32,
     fill: Option<Fill>,
     text: Option<TextLayer>,
@@ -43,6 +44,7 @@ impl Meta {
             tint_on: l.tint_on,
             tint: l.tint,
             folder: l.folder,
+            isolated: l.isolated,
             parent: l.parent,
             fill: l.fill,
             text: l.text.clone(),
@@ -64,6 +66,7 @@ impl Meta {
         l.tint_on = self.tint_on;
         l.tint = self.tint;
         l.folder = self.folder;
+        l.isolated = self.isolated;
         l.parent = self.parent;
         l.fill = self.fill;
         l.text = self.text.clone();
@@ -107,6 +110,8 @@ impl Change {
             ("layers", format!("Opacity of {}", a.name))
         } else if a.mode != b.mode {
             ("blend", format!("Blend mode of {}", a.name))
+        } else if a.isolated != b.isolated {
+            ("group", format!("{} {}", if a.isolated { "Isolate" } else { "Pass through" }, a.name))
         } else if (a.keep_alpha, a.lock_pixels, a.lock_pos) != (b.keep_alpha, b.lock_pixels, b.lock_pos) {
             ("lock", format!("Lock on {}", a.name))
         } else if a.masked != b.masked {
@@ -181,6 +186,8 @@ pub(super) struct Canvas {
     /// The canvas size on the other side.
     size: (i32, i32),
     pics: Vec<Pic>,
+    /// Fill and text layer settings on the other side, which Resize and Crop move and scale with the canvas (C6).
+    looks: Vec<(u32, Option<Fill>, Option<TextLayer>)>,
 }
 
 impl Canvas {
@@ -379,9 +386,20 @@ impl Stack {
     /// Changes every picture of every layer with `f` (Resize, Crop, Rotate, Flip): pixels and masks, the layers
     /// waiting for a redo and those in "Bring back" too, as one undo step named `label` (icon, words). `f` gives
     /// pictures of one size for pictures of one size. No stroke may be open.
-    pub fn reshape(&mut self, live: &mut PixBuf, label: (&'static str, &'static str), f: impl Fn(&Img) -> Img) {
+    /// `frame` (scale, shift) moves and scales fill and text settings with the pixels, in the same step.
+    pub fn reshape(
+        &mut self,
+        live: &mut PixBuf,
+        label: (&'static str, &'static str),
+        frame: Option<((f32, f32), (i32, i32))>,
+        f: impl Fn(&Img) -> Img,
+    ) {
         self.track(true);
         let size = (live.w, live.h);
+        let looks = match frame {
+            Some(_) => self.every_layer().filter(|l| l.fill.is_some() || l.text.is_some()).map(|l| (l.uid, l.fill, l.text.clone())).collect(),
+            None => vec![],
+        };
         let parked = self.park(live);
         let mut pics = vec![];
         for l in self.every_layer() {
@@ -394,7 +412,10 @@ impl Stack {
             }
         }
         self.unpark(live, parked);
-        self.push(Step::Canvas(Box::new(Canvas { glyph: label.0, text: label.1, size, pics })));
+        if let Some((scale, shift)) = frame {
+            self.reframe(scale, shift);
+        }
+        self.push(Step::Canvas(Box::new(Canvas { glyph: label.0, text: label.1, size, pics, looks })));
         self.resync();
     }
     /// Undo or redo of a canvas-wide step: swaps its pictures with the layers' own, so the same step does the other
@@ -408,6 +429,10 @@ impl Stack {
         let mut back = Vec::with_capacity(held.len());
         for l in self.every_layer() {
             let uid = l.uid;
+            if let Some(look) = c.looks.iter_mut().find(|k| k.0 == uid) {
+                std::mem::swap(&mut l.fill, &mut look.1);
+                std::mem::swap(&mut l.text, &mut look.2);
+            }
             for (part, b) in parts(l) {
                 let Some(b) = b else { continue };
                 let (w, h, px) = match held.iter().position(|p| p.uid == uid && p.part == part) {

@@ -55,7 +55,7 @@ impl Paint {
                             i
                         });
                     } else {
-                        self.reshape_canvas(d, ("mirror", "Flip horizontal"), |i| {
+                        self.reshape_canvas(d, ("mirror", "Flip horizontal"), None, |i| {
                             let mut o = i.clone();
                             ops::flip_h(&mut o);
                             o
@@ -67,7 +67,7 @@ impl Paint {
                     if part {
                         self.filter(d, false, |i| ops::flip_v(&i));
                     } else {
-                        self.reshape_canvas(d, ("mirror", "Flip vertical"), ops::flip_v);
+                        self.reshape_canvas(d, ("mirror", "Flip vertical"), None, ops::flip_v);
                     }
                     ui.close();
                 }
@@ -75,7 +75,7 @@ impl Paint {
                     .on_hover_text("Turn the whole canvas, every layer, a quarter")
                     .clicked()
                 {
-                    self.reshape_canvas(d, ("rotate", "Rotate 90°"), ops::rot90);
+                    self.reshape_canvas(d, ("rotate", "Rotate 90°"), None, ops::rot90);
                     ui.close();
                 }
             });
