@@ -354,7 +354,8 @@ impl Paint {
             ui.label(egui::RichText::new(format!("on {target}")).color(crate::theme::TEXT_MUTED));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if let Some(l) = self.live.as_mut() {
-                    ui.checkbox(&mut l.preview, "Preview").on_hover_text("Show the change on the canvas while the window is open");
+                    crate::theme::chip_toggle(ui, &mut l.preview, "Preview")
+                        .on_hover_text("Show the change on the canvas while the window is open");
                 }
             });
         });
@@ -375,10 +376,7 @@ impl Paint {
                 *act = Some(false);
             }
             let apply = format!("Apply to {}  Enter", if target.is_empty() { "layer" } else { target });
-            if crate::theme::btn_icon(ui, "check", crate::theme::SUCCESS, &apply)
-                .on_hover_text("Bake the change into the layer, as one undo step")
-                .clicked()
-            {
+            if crate::theme::primary_button(ui, "check", &apply, "Bake the change into the layer, as one undo step").clicked() {
                 *act = Some(true);
             }
         });

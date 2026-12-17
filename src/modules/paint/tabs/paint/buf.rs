@@ -102,8 +102,9 @@ impl PixBuf {
             unguarded: None,
             resized: true,
             // Each buffer counts from its own range, so a version (with the pixel storage) names one picture of one
-            // buffer: Paint keeps saved PNGs by it (B9).
-            version: FIRST_VERSION.fetch_add(1, std::sync::atomic::Ordering::Relaxed) << 40,
+            // buffer: Paint keeps saved PNGs by it (B9). 2^32 buffers of 2^32 versions each: a 40-bit shift wrapped
+            // after 16 million buffers, which a long session with many undo steps can make.
+            version: FIRST_VERSION.fetch_add(1, std::sync::atomic::Ordering::Relaxed) << 32,
             undo: vec![],
             redo: vec![],
             undo_bytes: 0,

@@ -49,6 +49,8 @@ impl Paint {
             sel: None,
             shape: None,
             sels: Default::default(),
+            sel_of: None,
+            doc_open: None,
             sel_mode: lasso::SelMode::Replace,
             cur_mode: lasso::SelMode::Replace,
             sel_base: None,

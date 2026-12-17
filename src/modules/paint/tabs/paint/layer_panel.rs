@@ -150,6 +150,8 @@ fn row_menu(resp: &egui::Response, f: &RowFacts, out: &mut Option<Menu>) {
 fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
     use crate::theme::{DANGER, GROUP_2, GROUP_5, GROUP_6, INFO, SUCCESS, TEXT_SECONDARY, enabled_group, menu_item_icon};
     let what = if f.folder { "folder" } else { "layer" };
+    // Set outside `item`, which holds `out` for the whole menu (this entry carries a tooltip, `item` has none).
+    let mut iso = false;
     {
         let mut item = |ui: &mut egui::Ui, on: bool, why: &str, icon: &str, tint: egui::Color32, text: &str, m: Menu| {
             if enabled_group(ui, on, why, |ui| menu_item_icon(ui, icon, tint, text)).inner.clicked() {
@@ -177,12 +179,15 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         if !f.folder {
             item(ui, true, "", "lock", TEXT_SECONDARY, if f.locked { "Unlock pixels" } else { "Lock pixels" }, Menu::Lock);
         } else {
-            let text = if f.isolated {
-                "Pass through: mix the contents onto what is below"
+            let (text, tip) = if f.isolated {
+                ("Pass through", "Mix the contents onto what is below")
             } else {
-                "Isolate: mix the contents on their own first"
+                ("Isolate folder", "Mix the contents on their own first")
             };
-            item(ui, true, "", "group", GROUP_2, text, Menu::Isolate);
+            if menu_item_icon(ui, "group", GROUP_2, text).on_hover_text(tip).clicked() {
+                iso = true;
+                ui.close();
+            }
         }
         item(ui, !f.folder, "A folder has no pixels of its own", "select", GROUP_6, "Select pixels", Menu::SelectPixels);
         if !f.folder {
@@ -231,6 +236,9 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
             &format!("{}   Del", for_picks("Delete", f.picks, what)),
             Menu::Delete,
         );
+    }
+    if iso {
+        *out = Some(Menu::Isolate);
     }
 }
 

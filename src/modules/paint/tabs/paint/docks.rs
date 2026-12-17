@@ -213,6 +213,11 @@ impl Content for Bodies<'_, '_, '_> {
         }
         let Some(d) = self.doc.as_mut() else {
             dock_hint(ui, NO_CANVAS_HINT);
+            dock_form(ui, |ui| {
+                if crate::theme::primary_button(ui, "plus", "New canvas", "A new blank canvas").clicked() {
+                    paint.new_dialog(self.cx);
+                }
+            });
             return;
         };
         // An open adjustment holds the current layer: switching, adding or undoing under it would lose its preview.

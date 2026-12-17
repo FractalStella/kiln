@@ -907,10 +907,10 @@ pub fn icon_toggle(ui: &mut egui::Ui, on: &mut bool, id: &str, tip: &str) -> egu
     icon_toggle_drawn(ui, on, id, ACCENT, TEXT_MUTED, tip)
 }
 
-/// `icon_toggle` in its group's colour, dimmed while off, so a row of switches reads as groups (Paint's layer locks
+/// `icon_toggle` in its group's colour while on (muted like `icon_toggle` while off), so a row of switches reads as groups (Paint's layer locks
 /// apart from clip and reference).
 pub fn icon_toggle_tinted(ui: &mut egui::Ui, on: &mut bool, id: &str, tint: Color32, tip: &str) -> egui::Response {
-    icon_toggle_drawn(ui, on, id, tint, a(tint, 130), tip)
+    icon_toggle_drawn(ui, on, id, tint, TEXT_MUTED, tip)
 }
 
 fn icon_toggle_drawn(ui: &mut egui::Ui, on: &mut bool, id: &str, lit: Color32, off: Color32, tip: &str) -> egui::Response {

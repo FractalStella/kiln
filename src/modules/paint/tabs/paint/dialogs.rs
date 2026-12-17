@@ -138,7 +138,7 @@ impl Paint {
                         if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel").clicked() {
                             keep = false;
                         }
-                        if crate::theme::btn(ui, "Resize").clicked() {
+                        if crate::theme::primary_button(ui, "fit", "Resize", "Resize every layer to this size").clicked() {
                             keep = false;
                             let (w, h) = (w.clamp(new_texture::MIN_SIDE, max), h.clamp(new_texture::MIN_SIDE, max));
                             if let Some(d) = doc.as_mut() {
@@ -281,27 +281,24 @@ impl Paint {
                 win("Import").show(ctx, |ui| {
                     ui.horizontal(|ui| {
                         row_icon(ui, "pen");
-                        ui.add(egui::TextEdit::singleline(&mut name).hint_text("image").desired_width(f32::INFINITY));
+                        ui.add(egui::TextEdit::singleline(&mut name).hint_text("Imported").desired_width(f32::INFINITY));
                     });
-                    ui.horizontal(|ui| {
-                        if crate::theme::icon_text_button(ui, "plus", "As new canvas", !into, "Open the picture as a canvas of its own")
-                            .clicked()
-                        {
-                            into = false;
-                        }
-                        let here = crate::theme::enabled_group(ui, canvas.is_some(), "No canvas is open", |ui| {
-                            crate::theme::icon_text_button(
-                                ui,
-                                "layers",
-                                "Layer in this canvas",
-                                into,
-                                "A new layer the size of this canvas, the picture scaled to fit it; the canvas keeps its size",
-                            )
-                        });
-                        if here.inner.clicked() {
-                            into = true;
-                        }
-                    });
+                    // With no canvas open there is only one choice, so no control is shown.
+                    if canvas.is_some() {
+                        crate::theme::segmented_icons(
+                            ui,
+                            &mut into,
+                            &[
+                                (false, "plus", "As new canvas", "Open the picture as a canvas of its own"),
+                                (
+                                    true,
+                                    "layers",
+                                    "Layer in this canvas",
+                                    "A new layer the size of this canvas, the picture scaled to fit it; the canvas keeps its size",
+                                ),
+                            ],
+                        );
+                    }
                     let (tw, th) = match canvas.filter(|_| into) {
                         Some((cw, ch)) => fit_size(img.w, img.h, cw, ch, true),
                         None => {
@@ -319,24 +316,14 @@ impl Paint {
                         egui::RichText::new(format!("{} x {} px, placed at {tw} x {th} px", img.w, img.h)).color(crate::theme::TEXT_MUTED),
                     );
                     if (tw, th) != (img.w, img.h) {
-                        ui.horizontal(|ui| {
-                            if crate::theme::icon_text_button(
-                                ui,
-                                "sparkle",
-                                "Smooth",
-                                smooth,
-                                "Bicubic: soft edges, for photos and paintings",
-                            )
-                            .clicked()
-                            {
-                                smooth = true;
-                            }
-                            if crate::theme::icon_text_button(ui, "grid", "Nearest", !smooth, "Keeps hard pixel edges, for pixel art")
-                                .clicked()
-                            {
-                                smooth = false;
-                            }
-                        });
+                        crate::theme::segmented_icons(
+                            ui,
+                            &mut smooth,
+                            &[
+                                (true, "blend", "Scale smooth", "Bicubic: soft edges, for photos and paintings"),
+                                (false, "paint", "Scale pixels", "Keeps hard pixel edges, for pixel art"),
+                            ],
+                        );
                     }
                     ui.horizontal(|ui| {
                         if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel").clicked() {

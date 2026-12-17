@@ -401,6 +401,10 @@ pub struct Paint {
     shape: Option<lasso::Shape>,
     /// Each other canvas's selection, kept while another canvas is current so switching back finds it again.
     sels: std::collections::HashMap<u32, (Rect, Option<lasso::Shape>)>,
+    /// The canvas `sel` and `shape` belong to, and the canvas taken out to draw this frame (between `sync` and the
+    /// end of `ui`): a switch while its owner is out waits for `leave_doc` to finish the stroke first (C12).
+    sel_of: Option<u32>,
+    doc_open: Option<u32>,
     /// How a new selection joins the one there is (the buttons of the selection tools; Shift and Alt override it).
     sel_mode: lasso::SelMode,
     /// The mode of the selection being drawn, and the selection it joins when the pen lifts.
@@ -677,6 +681,7 @@ impl Tab for Paint {
         self.consume_shared_events(cx);
         self.board_pick(ui);
         let mut doc = self.sync(cx);
+        self.doc_open = doc.as_ref().map(|d| d.id);
         self.timelapse_capture(cx);
         self.place_on_board(cx);
         self.xform_check(doc.as_mut());
@@ -765,12 +770,15 @@ impl Tab for Paint {
             }
             self.docs.insert(d.id, d);
         }
+        self.doc_open = None;
     }
     fn open_asset_file(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         // Read on a worker (B8); `take_loads` makes the canvas, or says why it could not.
         if !is_img_ext(p) || !p.is_file() {
             return false;
         }
+        // Until it is read, writing back must not take the canvas opened from the game before.
+        self.linked = None;
         self.start_load(p, loading::Want::Asset);
         true
     }

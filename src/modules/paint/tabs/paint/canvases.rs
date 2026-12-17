@@ -124,6 +124,10 @@ impl Paint {
             match ev {
                 SharedEvent::Removed(id) => {
                     self.docs.remove(&id);
+                    self.sels.remove(&id);
+                    if self.sel_of == Some(id) {
+                        self.sel_of = None;
+                    }
                     self.kept.remove(&id);
                     self.anims.remove(&id);
                     self.thumbs.remove(&id);
@@ -184,7 +188,13 @@ impl Paint {
         self.outline.clear();
         self.sel_base = None;
         self.float = None;
-        self.restore_sel();
+        // The switch waited for this canvas's stroke or transform: its selection, as they left it, is kept for it.
+        if self.sel_of == Some(d.id) {
+            if let Some(sel) = self.sel {
+                self.sels.insert(d.id, (sel, self.shape.clone()));
+            }
+            self.restore_sel();
+        }
     }
     /// The selection the canvas now shown had when it was left, or none (C12).
     pub(super) fn restore_sel(&mut self) {
@@ -192,6 +202,7 @@ impl Paint {
             Some((sel, shape)) => (Some(sel), shape),
             None => (None, None),
         };
+        self.sel_of = self.cur;
     }
     pub(super) fn reset_view_state(&mut self) {
         self.sel = None;
@@ -202,16 +213,15 @@ impl Paint {
     pub(super) fn select_tex(&mut self, id: u32) {
         if self.cur != Some(id) {
             self.line_from = None;
-            let was = self.cur;
-            if let (Some(was), Some(sel)) = (was, self.sel) {
-                self.sels.insert(was, (sel, self.shape.clone()));
-            }
             self.cur = Some(id);
-            // A drag, transform or selection under way finishes on the canvas it began on, at the end of the frame
-            // (`leave_doc`), which then puts back this canvas's own selection (C12). With no canvas open before,
-            // there is nothing to finish.
+            // While the selection's canvas is out drawing this frame, a drag, transform or selection under way
+            // finishes on it at the end of the frame (`leave_doc`), which then files its selection and puts back
+            // this canvas's own (C12). Otherwise the swap happens now.
             self.fit_pending = true;
-            if was.is_none() {
+            if self.sel_of.is_none() || self.sel_of != self.doc_open {
+                if let (Some(of), Some(sel)) = (self.sel_of, self.sel) {
+                    self.sels.insert(of, (sel, self.shape.clone()));
+                }
                 self.restore_sel();
             }
             if self.board_on && self.view_set {

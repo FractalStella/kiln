@@ -48,8 +48,8 @@ impl Paint {
             self.start_import_as(&p, true);
         }
         let Some(p) = crate::ui::files::take(PICK_LAYER) else { return };
-        if doc.is_some() {
-            self.start_load(&p, super::loading::Want::Layer);
+        if let Some(d) = doc.as_ref() {
+            self.start_load(&p, super::loading::Want::Layer { into: d.id });
         }
     }
 }

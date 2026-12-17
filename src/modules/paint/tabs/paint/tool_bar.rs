@@ -118,9 +118,13 @@ impl Paint {
             // down under it. The smooth eraser's button opens its own brush's settings.
             // A brush named as the tool (Eraser, Smudge, Blur) would print the name twice: the button says Settings.
             let (icon, name, tip) = if tool == Tool::Eraser {
-                ("eraser", "Settings".to_string(), "Eraser settings: tip, stroke, pressure and tilt".to_string())
+                ("eraser", format!("{} settings", tool_name(tool)), "Eraser settings: tip, stroke, pressure and tilt".to_string())
             } else if self.opts.brush.name == tool_name(self.shown_tool()) {
-                ("brush", "Settings".to_string(), format!("Brush settings: {}. Click for all of them", self.opts.brush.name))
+                (
+                    "brush",
+                    format!("{} settings", tool_name(tool)),
+                    format!("Brush settings: {}. Click for all of them", self.opts.brush.name),
+                )
             } else {
                 let font = egui::FontId::proportional(crate::theme::text::PANEL);
                 let name = crate::theme::elide(ui.painter(), &self.opts.brush.name, &font, BRUSH_NAME_W, false);
@@ -267,7 +271,7 @@ impl Paint {
                     &mut self.opts.pick_size,
                     &[
                         (1, "vertex", "1x1", "One pixel"),
-                        (3, "paint", "3x3", "Average of 3 by 3 pixels"),
+                        (3, "grid", "3x3", "Average of 3 by 3 pixels"),
                         (5, "grid", "5x5", "Average of 5 by 5 pixels"),
                     ],
                 );

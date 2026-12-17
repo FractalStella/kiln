@@ -79,8 +79,11 @@ impl Paint {
                         tags,
                     });
                 }
-                loading::Want::Layer => {
-                    let Some(dc) = doc.as_mut() else { continue };
+                loading::Want::Layer { into } => {
+                    let Some(dc) = doc.as_mut().filter(|d| d.id == into) else {
+                        self.status = "The canvas the picture was for is no longer the open one: add it again".into();
+                        continue;
+                    };
                     dc.stack.add(&mut dc.buf, None, Some(name));
                     self.place_import(dc, Img { w: w as i32, h: h as i32, d });
                     Self::mark_changed(dc);

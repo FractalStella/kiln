@@ -12,8 +12,8 @@ use std::thread::JoinHandle;
 pub enum Want {
     /// The Import window; `into` places it on the current canvas.
     Import { into: bool },
-    /// A new layer on the current canvas.
-    Layer,
+    /// A new layer on canvas `into`, the one open when it was asked for.
+    Layer { into: u32 },
     /// A canvas for a game file opened in place.
     Asset,
 }
@@ -81,7 +81,7 @@ pub fn read(path: &Path, want: Want) -> Result<Picture, String> {
             let (w, h, d, from) = crate::imgfmt::decode_rgba_managed(&b).ok_or("Could not decode image")?;
             Ok(Picture::Flat { w, h, d, note: from.map(|f| file_formats::converted_note(&f)), tags: crate::imgfmt::picture_tags(&b) })
         }
-        Want::Layer => {
+        Want::Layer { .. } => {
             let (w, h, d, from) = file_formats::decode_any(path).ok_or_else(unread)?;
             Ok(Picture::Flat { w, h, d, note: from.map(|f| file_formats::converted_note(&f)), tags: None })
         }
