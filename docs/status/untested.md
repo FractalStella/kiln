@@ -2,6 +2,7 @@
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
 
+- 2026-12-17 (Pressure toggle moved into Paint settings > Pen pressure): compiled only on GitHub runners, not tried by hand in the app; no unit test covers the menu switch.
 - 2026-12-17 (Paint audit answers B13, D19, D28, E17): unit tests run (folder move and undo, Keep alpha Delete fills with the second colour, the Paint window tests); never tried by hand: effects sliders applying on release, the folder move frame while dragging, Docks > Navigator showing the tab.
 - 2026-12-17 (Paint audit C: layers C1-C14): compiled with the rest (no warnings), nothing run. Pass-through folders on the GPU (drawn in place at 100%, CPU otherwise), the folder row's isolate toggle and menu item, merges through folders and clips, fill and text settings following Resize/Crop (undone with the canvas step), per-canvas selections and soft-paint outlines are only checked by reading; their headless tests were not run.
 - 2026-12-17 (Paint audit D: tools, selection, transform and input, D1-D33 and B18): compiled with the rest (no warnings), nothing run; new tests in paint/tests.rs (pen pressure, the slow window test for stroke options, polygon mode, recent colours and Keep alpha), gradient/tests.rs and the lasso, transform, quickshape, clone, fill, ops and tools tests not run. No test at all for mouse and pen input (lost releases, Back and Forward buttons, the hold-to-pick key in a text field) or for picking and deleting a drawing ruler: they need a live window.
@@ -398,3 +399,4 @@ M-Notes.png is matched in the Notes module only. Screenshot checked (quick profi
 - Paint dialogs on `theme::dialog_window` (QA-0220): compiled only; New canvas width now comes from the frame's default width, check it still fits. Hairlines in the Colour dock and the Adjust windows' thin sliders: not seen in the app.
 - Paint Layer effects form: hairlines between Outline, Drop shadow, Glow and the Apply row (compiled only, not seen in the app).
 - 2026-12-17: New canvas size list showed ~2 rows: dialog_window pinned height 0, so the list got no height. It now pins only the width; list has min_scrolled_height. Compiled only on runner, not seen on screen.
+- Menu layout fix (File menu width, section line inside menus, Open recent as sub-menu row): compiled on a runner only, never seen in a window. Other plain `ui.menu_button` uses (board.rs, rig2d/lists.rs) were not converted to `theme::sub_menu`.

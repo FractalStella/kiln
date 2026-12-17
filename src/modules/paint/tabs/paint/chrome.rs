@@ -469,6 +469,13 @@ impl Paint {
         crate::theme::sub_menu(ui, "Paint settings", "gear", |ui| {
             crate::theme::sub_menu(ui, "Pen pressure", "curve", |ui| {
                 ui.set_min_width(crate::theme::size::CARD_W);
+                let on = self.pen_pressure;
+                let tip = "Pressing harder paints bigger or stronger. Off, every stroke is even (on by default)";
+                let icon = if on { "check" } else { "pressure" };
+                if crate::theme::menu_item_icon(ui, icon, crate::theme::GROUP_5, "Pressure").on_hover_text(tip).clicked() {
+                    self.pen_pressure = !on;
+                }
+                ui.separator();
                 self.pen_curve_page(ui);
             });
             let tip = "Mix layers on the graphics card, so showing or changing a layer is instant on big canvases. \
