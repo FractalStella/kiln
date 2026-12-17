@@ -22,6 +22,8 @@ const LIST_PREVIEW_SHARE: f32 = 0.45;
 /// Previews made per frame, so opening the library never stalls a frame on 60 strokes.
 const PREVIEWS_PER_FRAME: usize = 4;
 const ROUND: f32 = 4.0;
+/// How fast a dragged tile held at the list's top or bottom scrolls it, in points per second.
+const AUTOSCROLL: f32 = 600.0;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Category {
@@ -111,6 +113,7 @@ impl Paint {
             ui.label(egui::RichText::new(e).color(crate::theme::DANGER));
         }
         let ids: Vec<String> = shown.iter().map(|b| b.uuid.clone()).collect();
+        let every: Vec<String> = shelf.arrange(all.iter().collect()).into_iter().map(|b| b.uuid.clone()).collect();
         match act {
             Some(Act::Pick(b)) => {
                 self.brushes_mine.armed = None;
@@ -122,7 +125,7 @@ impl Paint {
                 self.keep_shelf();
             }
             Some(Act::Move(from, to)) => {
-                self.brush_shelf.move_to(&ids, from, to);
+                self.brush_shelf.move_to(&every, &ids, from, to);
                 self.keep_shelf();
             }
             None => {}
@@ -155,11 +158,30 @@ impl Paint {
             let tile_w = (room - size::GAP_M * (cols - 1) as f32) / cols as f32;
             let tile_h = if view.grid { TILE_PREVIEW[1] as f32 + TILE_NAME_H + size::GAP_M } else { size::ROW_TALL };
             ui.spacing_mut().item_spacing = vec2(size::GAP_M, size::GAP_M);
+            let dragging = !searching && egui::DragAndDrop::has_payload_of_type::<TileDrag>(&ctx);
+            if dragging && let Some(p) = ctx.pointer_hover_pos() {
+                // Held near the top or bottom of the list, a dragged tile scrolls it to reach the tiles out of view.
+                let seen = ui.clip_rect();
+                let speed = AUTOSCROLL * ctx.input(|i| i.stable_dt);
+                let dy = if p.y < seen.top() + size::ROW {
+                    speed
+                } else if p.y > seen.bottom() - size::ROW {
+                    -speed
+                } else {
+                    0.0
+                };
+                if dy != 0.0 && seen.x_range().contains(p.x) {
+                    ui.scroll_with_delta_animation(vec2(0.0, dy), egui::style::ScrollAnimation::none());
+                    ctx.request_repaint();
+                }
+            }
+            let mut last = Rect::NOTHING;
             for (row, chunk) in shown.chunks(cols).enumerate() {
                 ui.horizontal(|ui| {
                     for (col, b) in chunk.iter().enumerate() {
                         let k = row * cols + col;
                         let (rect, r) = ui.allocate_exact_size(vec2(tile_w, tile_h), Sense::click_and_drag());
+                        last = rect;
                         if !ui.is_rect_visible(rect) {
                             continue;
                         }
@@ -201,6 +223,23 @@ impl Paint {
                         }
                     }
                 });
+            }
+            // Past the last tile: a drop there puts the brush at the end.
+            if !searching {
+                let (end, r) = ui.allocate_exact_size(vec2(room, size::ROW_TALL), Sense::hover());
+                if r.dnd_hover_payload::<TileDrag>().is_some() {
+                    let line = if view.grid && last.right() + tile_w <= end.right() {
+                        let x = last.right() + size::GAP_M / 2.0;
+                        [pos2(x, last.top()), pos2(x, last.bottom())]
+                    } else {
+                        let y = last.bottom() + size::GAP_M / 2.0;
+                        [pos2(end.left(), y), pos2(end.right(), y)]
+                    };
+                    ui.painter().line_segment(line, egui::Stroke::new(size::SELECTED_EDGE, crate::theme::TEXT));
+                }
+                if let Some(d) = r.dnd_release_payload::<TileDrag>() {
+                    act = Some(Act::Move(d.0, shown.len() - 1));
+                }
             }
         });
         act

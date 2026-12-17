@@ -9,6 +9,7 @@
 use super::lasso;
 use super::ops::Img;
 use serde::{Deserialize, Serialize};
+use std::rc::Rc;
 
 /// The most control points along one side of the warp grid (5 by 5 cells).
 pub const MESH_MAX: usize = 6;
@@ -29,21 +30,37 @@ pub enum Liq {
     Restore,
 }
 
-/// Where each pixel of the piece reads its colour from, as an offset in the piece's pixels.
+/// Rows of a field in one shared band (`Field`).
+const BAND: i32 = 64;
+
+/// Where each pixel of the piece reads its colour from, as an offset in the piece's pixels. A copy shares the
+/// bands of rows neither changed: undo keeps a copy per stroke, and a whole copy of a big piece's field was 8 bytes
+/// a pixel each time (B6).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Field {
     pub w: i32,
     pub h: i32,
-    pub d: Vec<[f32; 2]>,
+    bands: Vec<Rc<Vec<[f32; 2]>>>,
 }
 
 impl Field {
     pub fn new(w: i32, h: i32) -> Self {
-        Self { w: w.max(1), h: h.max(1), d: vec![[0.0; 2]; (w.max(1) * h.max(1)) as usize] }
+        let (w, h) = (w.max(1), h.max(1));
+        let bands = (0..(h + BAND - 1) / BAND).map(|b| Rc::new(vec![[0.0; 2]; (w * BAND.min(h - b * BAND)) as usize])).collect();
+        Self { w, h, bands }
+    }
+    /// The offset of pixel `i` (row by row).
+    pub fn get(&self, i: usize) -> [f32; 2] {
+        let band = (self.w * BAND) as usize;
+        self.bands[i / band][i % band]
+    }
+    pub fn set(&mut self, i: usize, v: [f32; 2]) {
+        let band = (self.w * BAND) as usize;
+        Rc::make_mut(&mut self.bands[i / band])[i % band] = v;
     }
     fn at(&self, x: i32, y: i32) -> [f32; 2] {
         let (x, y) = (x.clamp(0, self.w - 1), y.clamp(0, self.h - 1));
-        self.d[(y * self.w + x) as usize]
+        self.get((y * self.w + x) as usize)
     }
     /// The offset at piece point `p` (pixel centres at +0.5), bilinear, held at the edge outside.
     pub fn sample(&self, p: (f32, f32)) -> [f32; 2] {
@@ -59,7 +76,8 @@ impl Field {
         let mut out = Self::new(x1 - x0, y1 - y0);
         for y in y0..y1 {
             for x in x0..x1 {
-                out.d[((y - y0) * out.w + x - x0) as usize] = self.at(x, y);
+                let i = ((y - y0) * out.w + x - x0) as usize;
+                out.set(i, self.at(x, y));
             }
         }
         out
@@ -69,9 +87,9 @@ impl Field {
         let mut out = Self::new(self.w, self.h);
         for y in 0..self.h {
             for x in 0..self.w {
-                let v = self.d[(y * self.w + x) as usize];
+                let v = self.at(x, y);
                 let (tx, ty, v) = if horizontal { (self.w - 1 - x, y, [-v[0], v[1]]) } else { (x, self.h - 1 - y, [v[0], -v[1]]) };
-                out.d[(ty * self.w + tx) as usize] = v;
+                out.set((ty * self.w + tx) as usize, v);
             }
         }
         out
@@ -138,7 +156,7 @@ pub fn dab(
                 Liq::Restore => {
                     let keep = 1.0 - (strength * w * 0.5).min(1.0);
                     let o = was(x, y);
-                    f.d[i] = [o[0] * keep, o[1] * keep];
+                    f.set(i, [o[0] * keep, o[1] * keep]);
                     touched = true;
                     continue;
                 }
@@ -157,7 +175,7 @@ pub fn dab(
                 }
             };
             let s = read(v);
-            f.d[i] = [s[0] + v.0 - q.0, s[1] + v.1 - q.1];
+            f.set(i, [s[0] + v.0 - q.0, s[1] + v.1 - q.1]);
             touched = true;
         }
     }
@@ -289,6 +307,12 @@ pub fn mesh_render(image: &Img, pts: &[(f32, f32)], side: usize, smooth: bool, c
     if x1 <= x0 || y1 <= y0 {
         return none();
     }
+    let dist = |a: (f32, f32), b: (f32, f32)| ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt();
+    let path = |at: &dyn Fn(usize) -> usize| (1..side).map(|i| dist(pts[at(i - 1)], pts[at(i)])).sum::<f32>();
+    let across = (path(&|i| i) + path(&|i| (side - 1) * side + i)) / 2.0;
+    let down = (path(&|j| j * side) + path(&|j| j * side + side - 1)) / 2.0;
+    let reduced = if smooth { lasso::prefiltered(image, across / image.w as f32, down / image.h as f32) } else { None };
+    let image = reduced.as_ref().map_or(image, |r| &r.0);
     let (w, h) = (x1 - x0, y1 - y0);
     let mut d = vec![0u8; (w * h * 4) as usize];
     for t in triangles(side) {

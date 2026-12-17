@@ -2,6 +2,7 @@ use super::docks::{dock_form, dock_hint};
 use super::{Doc, Paint, lasso, layers, ops};
 use crate::theme::size;
 use eframe::egui;
+use std::time::{Duration, Instant};
 
 /// A layer row: the tall panel row, with its preview inside the row's gaps (QA-0006).
 const ROW_H: f32 = size::ROW_TALL;
@@ -54,6 +55,7 @@ enum Menu {
     Rename,
     Clip,
     Lock,
+    Isolate,
     SelectPixels,
     MergeDown,
     MergePicked,
@@ -98,12 +100,14 @@ pub(super) fn pick_range(rows: &[u32], from: u32, to: u32) -> Vec<u32> {
 /// What a row's menu needs to know about its layer.
 struct RowFacts {
     folder: bool,
+    isolated: bool,
     fill: bool,
     text: bool,
     effects: bool,
     clipped: bool,
     locked: bool,
     down: bool,
+    below_locked: bool,
     removable: bool,
     layers: usize,
     picks: usize,
@@ -118,12 +122,14 @@ impl RowFacts {
         let n = d.stack.list.len();
         RowFacts {
             folder: l.folder,
+            isolated: l.isolated,
             fill: l.fill.is_some(),
             text: l.text.is_some(),
             effects: l.effects.any(),
             clipped: l.clipped,
             locked: l.lock_pixels,
             down: d.stack.can_merge_down_at(k),
+            below_locked: k > 0 && d.stack.list[k - 1].lock_pixels,
             removable: d.stack.block(k).len() < n,
             layers: n,
             picks,
@@ -137,13 +143,15 @@ impl RowFacts {
 /// The right-click menu of a layer row: new layers, group, duplicate, rename, clip, lock, select pixels, merges and
 /// delete; folders add "Convert to layer". Entries name how many picked layers they act on.
 fn row_menu(resp: &egui::Response, f: &RowFacts, out: &mut Option<Menu>) {
-    resp.context_menu(|ui| row_items(ui, f, out));
+    resp.context_menu(|ui| crate::theme::fit_menu(ui, |ui| row_items(ui, f, out)));
 }
 
 /// The entries of a layer's menu, shared by the row's right-click menu and the Layer menu of the menu bar.
 fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
     use crate::theme::{DANGER, GROUP_2, GROUP_5, GROUP_6, INFO, SUCCESS, TEXT_SECONDARY, enabled_group, menu_item_icon};
     let what = if f.folder { "folder" } else { "layer" };
+    // Set outside `item`, which holds `out` for the whole menu (this entry carries a tooltip, `item` has none).
+    let mut iso = false;
     {
         let mut item = |ui: &mut egui::Ui, on: bool, why: &str, icon: &str, tint: egui::Color32, text: &str, m: Menu| {
             if enabled_group(ui, on, why, |ui| menu_item_icon(ui, icon, tint, text)).inner.clicked() {
@@ -170,6 +178,16 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         item(ui, true, "", "clip", INFO, clip, Menu::Clip);
         if !f.folder {
             item(ui, true, "", "lock", TEXT_SECONDARY, if f.locked { "Unlock pixels" } else { "Lock pixels" }, Menu::Lock);
+        } else {
+            let (text, tip) = if f.isolated {
+                ("Pass through", "Mix the contents onto what is below")
+            } else {
+                ("Isolate folder", "Mix the contents on their own first")
+            };
+            if menu_item_icon(ui, "group", GROUP_2, text).on_hover_text(tip).clicked() {
+                iso = true;
+                ui.close();
+            }
         }
         item(ui, !f.folder, "A folder has no pixels of its own", "select", GROUP_6, "Select pixels", Menu::SelectPixels);
         if !f.folder {
@@ -196,7 +214,8 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
             item(ui, true, "", "select", MASK_TINT, "Add mask from the selection", Menu::MaskSelection);
         }
         ui.separator();
-        item(ui, f.down, "Nothing below in this folder to merge into", "merge", INFO, "Merge down", Menu::MergeDown);
+        let why = if f.below_locked { "The layer below has its pixels locked" } else { "Nothing below in this folder to merge into" };
+        item(ui, f.down, why, "merge", INFO, "Merge down", Menu::MergeDown);
         item(
             ui,
             f.picks > 1,
@@ -217,6 +236,9 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
             &format!("{}   Del", for_picks("Delete", f.picks, what)),
             Menu::Delete,
         );
+    }
+    if iso {
+        *out = Some(Menu::Isolate);
     }
 }
 
@@ -271,28 +293,31 @@ impl Paint {
                 }
             }
         }
-        // The picked-layers strip: always there, so the list never jumps when a pick starts.
-        ui.allocate_ui_with_layout(
-            egui::vec2(ui.available_width(), size::CONTROL),
-            egui::Layout::left_to_right(egui::Align::Center),
-            |ui| {
-                let small = |t: &str| egui::RichText::new(t).size(crate::theme::text::SMALL);
-                let n = self.layer_marks.len();
-                if n > 1 {
-                    ui.label(small(&format!("{n} layers picked")).color(crate::theme::TEXT_SECONDARY));
-                } else {
-                    ui.label(small("Ctrl or Shift click to pick layers").color(crate::theme::TEXT_MUTED));
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if n > 0 && crate::theme::icon_btn(ui, "close", "Clear the picks").clicked() {
-                        self.layer_marks.clear();
-                    }
+        // The picked-layers strip: there from two layers on, so the list never jumps when a pick starts; a lone layer
+        // has nothing to pick.
+        if d_len > 1 || !self.layer_marks.is_empty() {
+            ui.allocate_ui_with_layout(
+                egui::vec2(ui.available_width(), size::CONTROL),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    let small = |t: &str| egui::RichText::new(t).size(crate::theme::text::SMALL);
+                    let n = self.layer_marks.len();
                     if n > 1 {
-                        ui.label(small("Ctrl or Shift click").color(crate::theme::TEXT_MUTED));
+                        ui.label(small(&format!("{n} layers picked")).color(crate::theme::TEXT_SECONDARY));
+                    } else {
+                        ui.label(small("Ctrl or Shift click to pick layers").color(crate::theme::TEXT_MUTED));
                     }
-                });
-            },
-        );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if n > 0 && crate::theme::icon_btn(ui, "close", "Clear the picks").clicked() {
+                            self.layer_marks.clear();
+                        }
+                        if n > 1 {
+                            ui.label(small("Ctrl or Shift click").color(crate::theme::TEXT_MUTED));
+                        }
+                    });
+                },
+            );
+        }
         let marks: Vec<u32> = d.stack.list.iter().rev().map(|l| l.uid).filter(|u| self.layer_marks.contains(u)).collect();
         let listed: Vec<u32> = (0..d_len).rev().filter(|k| !d.stack.folded_away(*k)).map(|k| d.stack.list[k].uid).collect();
         let list_h = (ui.available_height() - size::FOOTER).max(ROW_H);
@@ -301,6 +326,7 @@ impl Paint {
             let active = d.stack.active;
             let active_uid = d.stack.list[active].uid;
             let ctx = ui.ctx().clone();
+            self.prune_thumbs(d);
             let mut rows: Vec<(usize, egui::Rect)> = vec![];
             for k in (0..d.stack.list.len()).rev() {
                 if d.stack.folded_away(k) {
@@ -368,6 +394,16 @@ impl Paint {
                             let (glyph, tip) = if l.open { ("down", "Collapse this folder") } else { ("right", "Expand this folder") };
                             if crate::theme::icon_btn(ui, glyph, tip).clicked() {
                                 l.open = !l.open;
+                                changed = true;
+                            }
+                            let tip = if l.isolated {
+                                "Isolated: the contents mix on their own first. Click to let them pass through onto what is below"
+                            } else if l.passes_through() {
+                                "Pass through: the contents mix onto what is below. Click to isolate them"
+                            } else {
+                                "Pass through is on, but a blend mode, colour or clipping isolates this folder. Click to isolate it"
+                            };
+                            if crate::theme::icon_toggle(ui, &mut l.isolated, "group", tip).changed() {
                                 changed = true;
                             }
                         }
@@ -591,7 +627,6 @@ impl Paint {
             changed = true;
         }
         if let Some(k) = switch {
-            self.sel = None;
             d.stack.switch(&mut d.buf, k);
             changed = true;
         }
@@ -630,8 +665,8 @@ impl Paint {
 
     /// The whole canvas is redrawn from the stack and the change is counted for the undo step.
     fn touch_all(d: &mut Doc) {
+        // No version bump: the pixels did not change, and a new version made the layer's effects again (B13).
         d.buf.dirty = Some(d.buf.full());
-        d.buf.version += 1;
         Self::mark_changed(d);
     }
 
@@ -653,37 +688,32 @@ impl Paint {
                 .on_hover_text("Blend mode: how this layer mixes with the ones below");
             // The mockup's bar field ("Opacity 100"), filling the rest of the row so it never runs past the dock.
             let mut pct = l.opacity * 100.0;
-            let bar = crate::theme::BarSlider::new(&mut pct, 0.0..=100.0, "Opacity").thin();
+            let bar = crate::theme::BarSlider::new(&mut pct, 0.0..=100.0, "Opacity").thin().suffix(" %");
             if ui.add_sized([ui.available_width(), size::ROW], bar).on_hover_text("How see-through this layer is").changed() {
                 l.opacity = pct / 100.0;
                 *changed = true;
             }
         });
-        // Wraps: with the alpha lock and the layer colour the row is wider than a narrow dock.
+        // Wraps: with the alpha lock and the layer colour the row is wider than a narrow dock. Three groups, each in
+        // its colour with a gap between: how the layer shows (clip, reference), its locks, its colour.
         ui.horizontal_wrapped(|ui| {
+            use crate::theme::{GROUP_2, GROUP_6, icon_toggle_tinted};
             ui.spacing_mut().item_spacing.x = size::GAP_S;
-            *changed |=
-                crate::theme::icon_toggle(ui, &mut l.clipped, "clip", "Clip to the layer below: only shows where the one below has paint")
-                    .changed();
+            *changed |= icon_toggle_tinted(
+                ui,
+                &mut l.clipped,
+                "clip",
+                GROUP_6,
+                "Clip to the layer below: only shows where the one below has paint",
+            )
+            .changed();
             if !l.folder {
-                *changed |=
-                    crate::theme::icon_toggle(ui, &mut l.keep_alpha, "lock", "Alpha lock: paint only where this layer already has paint")
-                        .changed();
-                *changed |=
-                    crate::theme::icon_toggle(ui, &mut l.lock_pixels, "pencil", "Lock pixels: no paint tool or fill changes this layer")
-                        .changed();
-                *changed |= crate::theme::icon_toggle(
-                    ui,
-                    &mut l.lock_pos,
-                    "anchor",
-                    "Lock position: Move and the transform leave this layer where it is",
-                )
-                .changed();
                 let was = l.reference;
-                if crate::theme::icon_toggle(
+                if icon_toggle_tinted(
                     ui,
                     &mut l.reference,
                     "onion",
+                    GROUP_6,
                     "Reference layer: Fill and the magic wand look at this layer's colours, not the current layer's. One at a time",
                 )
                 .changed()
@@ -691,10 +721,30 @@ impl Paint {
                     *changed = true;
                     *new_reference = (!was).then_some(active);
                 }
+                ui.add_space(size::GAP_M);
+                *changed |=
+                    icon_toggle_tinted(ui, &mut l.keep_alpha, "lock", GROUP_2, "Alpha lock: paint only where this layer already has paint")
+                        .changed();
+                *changed |=
+                    icon_toggle_tinted(ui, &mut l.lock_pixels, "pencil", GROUP_2, "Lock pixels: no paint tool or fill changes this layer")
+                        .changed();
+                *changed |= icon_toggle_tinted(
+                    ui,
+                    &mut l.lock_pos,
+                    "anchor",
+                    GROUP_2,
+                    "Lock position: Move and the transform leave this layer where it is",
+                )
+                .changed();
             }
+            ui.add_space(size::GAP_M);
             *changed |= tint_toggle(ui, &mut l.tint_on, l.tint).changed();
             if l.tint_on {
-                *changed |= ui.color_edit_button_srgb(&mut l.tint).on_hover_text("This layer's colour").changed();
+                let mut c = l.tint.map(|v| v as f32 / 255.0);
+                if crate::theme::color_rgb(ui, &mut c).on_hover_text("This layer's colour").changed() {
+                    l.tint = c.map(|v| (v * 255.0).round() as u8);
+                    *changed = true;
+                }
             }
         });
     }
@@ -766,7 +816,7 @@ impl Paint {
         let picks = targets(&marks, d.stack.list[k].uid).len();
         let facts = RowFacts::of(d, k, picks, d.stack.editing_mask());
         let mut pick = None;
-        crate::theme::menu_text(ui, "Layer", |ui| row_items(ui, &facts, &mut pick));
+        crate::theme::menu_text(ui, "layers", "Layer", |ui| crate::theme::fit_menu(ui, |ui| row_items(ui, &facts, &mut pick)));
         if let Some(what) = pick {
             self.layer_menu(ui.ctx(), d, what, k, &marks);
             Self::touch_all(d);
@@ -790,7 +840,6 @@ impl Paint {
             | Menu::Rename
             | Menu::MergeDown
             | Menu::Convert => {
-                self.sel = None;
                 d.stack.switch(&mut d.buf, k);
                 match what {
                     Menu::Above => d.stack.add(&mut d.buf, None, None),
@@ -806,6 +855,7 @@ impl Paint {
                     }
                     Menu::Rasterize => d.stack.rasterize(),
                     Menu::Effects => {
+                        self.effects_for = Some(uid);
                         self.show_panel("effects");
                         clear = false;
                     }
@@ -856,6 +906,7 @@ impl Paint {
             }
             Menu::Clip => d.stack.list[k].clipped = !d.stack.list[k].clipped,
             Menu::Lock => d.stack.list[k].lock_pixels = !d.stack.list[k].lock_pixels,
+            Menu::Isolate => d.stack.list[k].isolated = !d.stack.list[k].isolated,
             Menu::SelectPixels => {
                 let px = d.stack.pixels(k, &d.buf);
                 let shape = lasso::Shape::from_alpha(&px.px, px.w, px.h);
@@ -907,11 +958,17 @@ impl Paint {
                 raster = true;
             }
         });
+        // One undo step per press: a slider drag changes the fill every frame.
+        let held_id = egui::Id::unique("paint_fill_held");
+        let held = ui.input(|i| i.pointer.any_down());
+        let was_held = ui.data(|m| m.get_temp::<bool>(held_id).unwrap_or(false));
         if raster {
             d.stack.rasterize();
         } else if fill != before {
-            d.stack.refill(&mut d.buf, fill);
+            d.stack.refill(&mut d.buf, fill, !was_held);
+            Self::mark_changed(d);
         }
+        ui.data_mut(|m| m.insert_temp(held_id, held && (was_held || fill != before)));
     }
 
     /// The Layer effects tab (QA-0204) of the Layers dock for the current layer: outline, drop shadow and glow,
@@ -927,9 +984,9 @@ impl Paint {
         let (mut fx, before) = (l.effects, l.effects);
         let mut apply = false;
         let colour = |ui: &mut egui::Ui, c: &mut [u8; 4]| {
-            let mut col = egui::Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]);
-            if egui::color_picker::color_edit_button_srgba(ui, &mut col, egui::color_picker::Alpha::OnlyBlend).changed() {
-                *c = col.to_srgba_unmultiplied();
+            let mut f = c.map(|v| v as f32 / 255.0);
+            if crate::theme::color_rgba(ui, &mut f).changed() {
+                *c = f.map(|v| (v * 255.0).round() as u8);
             }
         };
         let head = |ui: &mut egui::Ui, on: &mut bool, icon: &str, name: &str, c: &mut [u8; 4]| {
@@ -940,16 +997,23 @@ impl Paint {
             });
         };
         dock_form(ui, |ui| {
+            // An effect that is off shows only its switch: its settings fold away until it is on.
             head(ui, &mut fx.outline.on, "edge", "Outline", &mut fx.outline.colour);
-            px_bar(ui, &mut fx.outline.size, 1..=FX_MAX_SIZE, "Size", "scale");
+            if fx.outline.on {
+                px_bar(ui, &mut fx.outline.size, 1..=FX_MAX_SIZE, "Size", "scale");
+            }
             crate::theme::hairline(ui);
             head(ui, &mut fx.shadow.on, "light", "Drop shadow", &mut fx.shadow.colour);
-            px_bar(ui, &mut fx.shadow.dx, -FX_MAX_OFFSET..=FX_MAX_OFFSET, "X", "move");
-            px_bar(ui, &mut fx.shadow.dy, -FX_MAX_OFFSET..=FX_MAX_OFFSET, "Y", "move");
-            px_bar(ui, &mut fx.shadow.blur, 0..=FX_MAX_SIZE, "Blur", "liquid");
+            if fx.shadow.on {
+                px_bar(ui, &mut fx.shadow.dx, -FX_MAX_OFFSET..=FX_MAX_OFFSET, "X", "move");
+                px_bar(ui, &mut fx.shadow.dy, -FX_MAX_OFFSET..=FX_MAX_OFFSET, "Y", "move");
+                px_bar(ui, &mut fx.shadow.blur, 0..=FX_MAX_SIZE, "Blur", "liquid");
+            }
             crate::theme::hairline(ui);
             head(ui, &mut fx.glow.on, "sparkle", "Glow", &mut fx.glow.colour);
-            px_bar(ui, &mut fx.glow.size, 1..=FX_MAX_SIZE, "Size", "scale");
+            if fx.glow.on {
+                px_bar(ui, &mut fx.glow.size, 1..=FX_MAX_SIZE, "Size", "scale");
+            }
             crate::theme::hairline(ui);
             let can = fx.any();
             if crate::theme::enabled_group(ui, can, "No effect is on", |ui| crate::theme::btn_icon(ui, "check", FX_TINT, "Apply effects"))
@@ -986,34 +1050,84 @@ impl Paint {
     /// The mask's preview, remade when the mask changes; None for a layer with no mask.
     fn mask_preview(&mut self, ctx: &egui::Context, d: &Doc, k: usize, uid: u32) -> Option<egui::TextureHandle> {
         let mask = d.stack.mask_px(k, &d.buf)?;
-        let key = uid | MASK_THUMB;
-        if let Some((v, t)) = self.layer_thumbs.get(&key)
-            && *v == mask.version
-        {
-            return Some(t.clone());
+        let key = (d.id, uid | MASK_THUMB);
+        if let Some(t) = self.fresh_thumb(ctx, key, mask.version) {
+            return Some(t);
         }
-        let values: Vec<u8> = mask.px.chunks_exact(4).map(layers::mask_value).collect();
-        let grey = layers::values_to_mask(&values);
-        let (tw, th, px) = ops::thumb(mask.w as usize, mask.h as usize, &grey, PREVIEW as usize * 2);
+        // Sample first, then turn into grey: the whole mask is never walked.
+        let (tw, th, small) = ops::thumb(mask.w as usize, mask.h as usize, &mask.px, PREVIEW as usize * 2);
+        let values: Vec<u8> = small.chunks_exact(4).map(layers::mask_value).collect();
+        let px = layers::values_to_mask(&values);
         let img = egui::ColorImage::from_rgba_unmultiplied([tw, th], &px);
-        let t = ctx.load_texture(format!("paint_mask_{uid}"), img, egui::TextureOptions::LINEAR);
-        self.layer_thumbs.insert(key, (mask.version, t.clone()));
+        let t = ctx.load_texture(format!("paint_mask_{}_{uid}", d.id), img, egui::TextureOptions::LINEAR);
+        self.layer_thumbs.insert(key, Thumb { version: mask.version, made: Instant::now(), tex: t.clone() });
         Some(t)
     }
 
     /// The layer's preview, remade when its pixels change (the version counts every stroke).
     fn layer_preview(&mut self, ctx: &egui::Context, d: &Doc, k: usize, uid: u32, version: u64) -> Option<egui::TextureHandle> {
-        if let Some((v, t)) = self.layer_thumbs.get(&uid)
-            && *v == version
-        {
-            return Some(t.clone());
+        let key = (d.id, uid);
+        if let Some(t) = self.fresh_thumb(ctx, key, version) {
+            return Some(t);
         }
         let pixels = if k == d.stack.active && !d.stack.editing_mask() { Some(&d.buf) } else { d.stack.list[k].buf.as_ref() }?;
         let (tw, th, px) = ops::thumb(pixels.w as usize, pixels.h as usize, &pixels.px, PREVIEW as usize * 2);
         let img = egui::ColorImage::from_rgba_unmultiplied([tw, th], &px);
-        let t = ctx.load_texture(format!("paint_layer_{uid}"), img, egui::TextureOptions::LINEAR);
-        self.layer_thumbs.insert(uid, (version, t.clone()));
+        let t = ctx.load_texture(format!("paint_layer_{}_{uid}", d.id), img, egui::TextureOptions::LINEAR);
+        self.layer_thumbs.insert(key, Thumb { version, made: Instant::now(), tex: t.clone() });
         Some(t)
+    }
+
+    /// The cached preview when it shows `version`, or when it was made under `THUMB_EVERY` ago: a stroke bumps the
+    /// version every dab, and remaking the preview (plus its texture upload) per frame slowed painting (B1). A
+    /// repaint is asked for so the last change still shows once the stroke stops.
+    fn fresh_thumb(&self, ctx: &egui::Context, key: (u32, u32), version: u64) -> Option<egui::TextureHandle> {
+        let t = self.layer_thumbs.get(&key)?;
+        match thumb_wait(t.version, t.made.elapsed(), version) {
+            ThumbWait::Ready => Some(t.tex.clone()),
+            ThumbWait::Later(left) => {
+                ctx.request_repaint_after(left);
+                Some(t.tex.clone())
+            }
+            ThumbWait::Remake => None,
+        }
+    }
+
+    /// Drops previews of other canvases and of layers that are gone (uids repeat across canvases, B19).
+    fn prune_thumbs(&mut self, d: &Doc) {
+        let uids: std::collections::HashSet<u32> = d.stack.list.iter().map(|l| l.uid).collect();
+        self.layer_thumbs.retain(|(doc, uid), _| *doc == d.id && uids.contains(&(uid & !MASK_THUMB)));
+    }
+}
+
+/// One cached layer or mask preview.
+pub(super) struct Thumb {
+    version: u64,
+    made: Instant,
+    tex: egui::TextureHandle,
+}
+
+/// The shortest time between two remakes of a changing preview.
+const THUMB_EVERY: Duration = Duration::from_millis(250);
+
+#[derive(Debug, PartialEq)]
+enum ThumbWait {
+    /// The cached preview shows the current pixels.
+    Ready,
+    /// It is out of date but was made too recently: keep it, look again after this long.
+    Later(Duration),
+    /// Remake it now.
+    Remake,
+}
+
+/// Whether a preview made `age` ago for `cached` pixels can stand for `version`.
+fn thumb_wait(cached: u64, age: Duration, version: u64) -> ThumbWait {
+    if cached == version {
+        ThumbWait::Ready
+    } else if age < THUMB_EVERY {
+        ThumbWait::Later(THUMB_EVERY - age)
+    } else {
+        ThumbWait::Remake
     }
 }
 

@@ -12,7 +12,7 @@ impl Paint {
     /// The Edit menu; `d` is the canvas that is open.
     pub(super) fn edit_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         let selected = self.sel.is_some();
-        crate::theme::menu_text(ui, "Edit", |ui| {
+        crate::theme::menu_text(ui, "pen", "Edit", |ui| {
             let none = "Select an area first";
             if crate::theme::enabled_group(ui, selected, none, |ui| {
                 crate::theme::menu_item(ui, "Copy selection").on_hover_text("Copy the selected area (Ctrl+C)")
@@ -69,10 +69,10 @@ impl Paint {
     /// The menu bar's Select menu: select all, deselect, invert, pick by pixels or colour, grow, shrink, fill, crop.
     pub(super) fn select_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         let selected = self.sel.is_some();
-        crate::theme::menu_text(ui, "Select", |ui| {
+        crate::theme::menu_text(ui, "select", "Select", |ui| {
             let none = "Select an area first";
             if crate::theme::menu_item(ui, "Select all").on_hover_text(&actions::tip(&actions::SELECT_ALL)).clicked() {
-                self.sel = Some(d.buf.full());
+                self.select_all(d);
                 ui.close();
             }
             if crate::theme::enabled_group(ui, selected, "Nothing is selected", |ui| {
@@ -194,18 +194,9 @@ impl Paint {
         });
     }
 
-    /// Crops every layer and the picture to the selection's bounds, as Resize's crop does (not one undo step).
+    /// Crops every layer, mask and the picture to the selection's bounds, as one undo step.
     fn crop_to_selection(&mut self, d: &mut Doc) {
         let Some(sel) = self.sel.map(|s| s.clip(d.buf.w, d.buf.h)).filter(|s| !s.is_empty()) else { return };
-        for b in d.stack.stored_bufs() {
-            let out = b.crop(sel);
-            b.replace_all(out.w, out.h, out.d);
-        }
-        let out = d.buf.crop(sel);
-        d.buf.replace_all(out.w, out.h, out.d);
-        d.stack.wrote();
-        self.deselect();
-        self.fit_pending = true;
-        Self::mark_changed(d);
+        self.reshape_canvas(d, ("fit", "Crop to selection"), Some(((1.0, 1.0), (-sel.x, -sel.y))), move |i| super::ops::crop_rect(i, sel));
     }
 }

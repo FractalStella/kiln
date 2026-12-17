@@ -24,7 +24,7 @@ pub(super) const PANELS: [(&str, PanelTab<'static>); 9] = [
     ("layers", tab("layers", "Layers", GROUP_6)),
     ("history", tab("undo", "History", GROUP_6)),
     ("fill", tab("grid", "Fill layer", GROUP_6)),
-    ("effects", tab("sparkle", "Layer effects", GROUP_6)),
+    ("effects", tab("sparkle", "Effects", GROUP_6)),
     ("preview", tab("play", "Game preview", GROUP_5)),
     ("navigator", tab("patterns", "Navigator", GROUP_5)),
     ("timelapse", tab("animate", "Timelapse", GROUP_5)),
@@ -191,6 +191,9 @@ pub(super) fn dock_hint(ui: &mut egui::Ui, text: &str) {
     });
 }
 
+/// What a dock that shows a canvas's parts says when no canvas is open.
+const NO_CANVAS_HINT: &str = "No canvas open. Make one with New canvas in the File menu, or open one.";
+
 /// What Paint's docks draw: each panel's body.
 struct Bodies<'p, 'c, 'g> {
     paint: &'p mut Paint,
@@ -201,18 +204,51 @@ struct Bodies<'p, 'c, 'g> {
 impl Content for Bodies<'_, '_, '_> {
     fn body(&mut self, ui: &mut egui::Ui, panel: &str) {
         let paint = &mut *self.paint;
-        let Some(d) = self.doc.as_mut() else { return };
+        // The colour, the brushes and the timelapse need no canvas; the rest say how to get one.
         match panel {
-            "colour" => paint.colour_dock(ui, d),
-            "brushes" => paint.brush_panel(ui),
+            "colour" => return paint.colour_dock(ui, self.doc.as_ref()),
+            "brushes" => return paint.brush_panel(ui),
+            "timelapse" => return paint.timelapse_page(ui),
+            _ => {}
+        }
+        let Some(d) = self.doc.as_mut() else {
+            dock_hint(ui, NO_CANVAS_HINT);
+            dock_form(ui, |ui| {
+                if crate::theme::primary_button(ui, "plus", "New canvas", "A new blank canvas").clicked() {
+                    paint.new_dialog(self.cx);
+                }
+            });
+            return;
+        };
+        // An open adjustment holds the current layer: switching, adding or undoing under it would lose its preview.
+        if paint.live.is_some() && matches!(panel, "layers" | "history" | "fill" | "effects") {
+            crate::theme::enabled_group(ui, false, "Apply or cancel the open adjustment first", |ui| match panel {
+                "layers" => paint.layer_panel(ui, d),
+                "history" => paint.history_panel(ui, d),
+                "fill" => paint.fill_page(ui, d),
+                _ => paint.effects_page(ui, d),
+            });
+            return;
+        }
+        match panel {
             "layers" => paint.layer_panel(ui, d),
             "history" => paint.history_panel(ui, d),
             "fill" => paint.fill_page(ui, d),
             "effects" => paint.effects_page(ui, d),
             "preview" => paint.game_preview(ui, self.cx, d),
             "navigator" => paint.navigator_tab(ui, self.cx, d),
-            "timelapse" => paint.timelapse_page(ui),
             _ => {}
+        }
+    }
+    /// The Fill layer tab only for a fill layer, Effects only for a layer with an effect on or whose Layer effects
+    /// the user opened (owner 2026-12-16): the Layers group keeps room for its tabs' names.
+    fn shows(&self, panel: &str) -> bool {
+        let Some(d) = &*self.doc else { return true };
+        let Some(l) = d.stack.list.get(d.stack.active) else { return true };
+        match panel {
+            "fill" => l.fill.is_some(),
+            "effects" => !l.folder && (l.effects.any() || self.paint.effects_for == Some(l.uid)),
+            _ => true,
         }
     }
 }

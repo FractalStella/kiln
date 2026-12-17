@@ -696,8 +696,11 @@ impl eframe::App for Shell {
             let m = egui::Modifiers::COMMAND;
             ko = take_key(ctx, m, egui::Key::O);
             kf1 = take_key(ctx, egui::Modifiers::NONE, egui::Key::F1);
-            if has_files {
+            let claims_new = self.module.is_some() && self.tabs.get(self.cur).is_some_and(|t| t.claims_new_key());
+            if shell_takes_new_key(has_files, claims_new) {
                 kn = take_key(ctx, m, egui::Key::N);
+            }
+            if has_files {
                 kss = take_key(ctx, m | egui::Modifiers::SHIFT, egui::Key::S);
                 ks = take_key(ctx, m, egui::Key::S);
             }
@@ -989,6 +992,12 @@ impl eframe::App for Shell {
             ctx.request_repaint();
         }
     }
+}
+
+/// Whether the shell takes Ctrl+N as New project: only in a module with files whose shown tab does not make its own
+/// new document (`Tab::claims_new_key`).
+pub(crate) fn shell_takes_new_key(has_files: bool, tab_claims: bool) -> bool {
+    has_files && !tab_claims
 }
 
 // Exact match: egui's consume_key ignores an extra Shift or Alt, so Ctrl+S would also take Ctrl+Shift+S.
@@ -1405,6 +1414,10 @@ mod audit;
 #[cfg(test)]
 #[path = "../../tests/unit/app/shell/tutorial.rs"]
 mod tutorial;
+
+#[cfg(test)]
+#[path = "../../tests/unit/app/shell/new_key.rs"]
+mod new_key;
 
 static UPDATE_LATER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 

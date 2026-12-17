@@ -28,7 +28,45 @@ fn anchor_grid(ui: &mut egui::Ui, anchor: &mut (i32, i32)) {
     });
 }
 
+/// A `w` x `h` picture scaled to fit inside `box_w` x `box_h` with its shape kept, at least one pixel a side. Without
+/// `grow` it only ever shrinks.
+pub(super) fn fit_size(w: i32, h: i32, box_w: i32, box_h: i32, grow: bool) -> (i32, i32) {
+    let (w, h) = (w.max(1), h.max(1));
+    let k = (box_w as f64 / w as f64).min(box_h as f64 / h as f64);
+    let k = if grow { k } else { k.min(1.0) };
+    (((w as f64 * k).round() as i32).clamp(1, box_w.max(1)), ((h as f64 * k).round() as i32).clamp(1, box_h.max(1)))
+}
+
+/// The picture at `w` x `h`: bicubic when `smooth`, else nearest-neighbour for hard pixel edges.
+pub(super) fn scaled(img: &Img, w: i32, h: i32, smooth: bool) -> Img {
+    if (w, h) == (img.w, img.h) {
+        img.clone()
+    } else if smooth {
+        ops::resize_bicubic(img, w, h)
+    } else {
+        ops::resize_nearest(img, w, h)
+    }
+}
+
+/// The picture scaled to fit a `w` x `h` canvas with its shape kept, centred on a clear layer of that size.
+pub(super) fn fit_into(img: &Img, w: i32, h: i32, smooth: bool) -> Img {
+    let (fw, fh) = fit_size(img.w, img.h, w, h, true);
+    let pic = scaled(img, fw, fh, smooth);
+    let mut out = Img::new(w, h);
+    let (ox, oy, row) = ((w - fw) / 2, (h - fh) / 2, fw as usize * 4);
+    for y in 0..fh {
+        let at = ((y + oy) * w + ox) as usize * 4;
+        out.d[at..at + row].copy_from_slice(&pic.d[y as usize * row..(y as usize + 1) * row]);
+    }
+    out
+}
+
 impl Paint {
+    /// The largest canvas side: MAX_SIDE, or less when the graphics card cannot hold that.
+    pub(super) fn max_side(&self) -> i32 {
+        new_texture::MAX_SIDE.min(self.gpu.device.limits().max_texture_dimension_2d.min(i32::MAX as u32) as i32)
+    }
+
     pub(super) fn dialogs(&mut self, ctx: &egui::Context, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         let Some(dlg) = self.dialog.take() else { return };
         if crate::theme::esc(ctx) {
@@ -36,16 +74,18 @@ impl Paint {
         }
         let mut keep = true;
         let mut next: Option<Dialog> = None;
+        let max = self.max_side();
         let win = |t: &str| crate::theme::dialog_window(t.to_string(), crate::theme::MODAL_W);
+        // The graphics card's limit caps the sizes here, as in the New canvas window (QA F13).
         let size_ui = |ui: &mut egui::Ui, w: &mut i32, h: &mut i32| {
             ui.horizontal(|ui| {
                 ui.label("Width");
-                ui.add(crate::theme::drag_value(w).range(new_texture::MIN_SIDE..=new_texture::MAX_SIDE));
+                ui.add(crate::theme::drag_value(w).range(new_texture::MIN_SIDE..=max));
                 ui.label("Height");
-                ui.add(crate::theme::drag_value(h).range(new_texture::MIN_SIDE..=new_texture::MAX_SIDE));
+                ui.add(crate::theme::drag_value(h).range(new_texture::MIN_SIDE..=max));
             });
             ui.horizontal(|ui| {
-                for n in [16, 32, 64, 128, 256, 512, 1024, 2048, 4096, new_texture::MAX_SIDE] {
+                for n in [16, 32, 64, 128, 256, 512, 1024, 2048, 4096, new_texture::MAX_SIDE].into_iter().filter(|n| *n <= max) {
                     if crate::theme::small(ui, format!("{n}")).clicked() {
                         *w = n;
                         *h = n;
@@ -81,11 +121,15 @@ impl Paint {
             Dialog::Resize { mut w, mut h, mut mode, mut anchor } => {
                 win("Resize canvas").show(ctx, |ui| {
                     size_ui(ui, &mut w, &mut h);
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut mode, ResizeMode::Smooth, "Scale (smooth)");
-                        ui.selectable_value(&mut mode, ResizeMode::Scale, "Scale (nearest)");
-                        ui.selectable_value(&mut mode, ResizeMode::Crop, "Crop / pad");
-                    });
+                    crate::theme::segmented_icons(
+                        ui,
+                        &mut mode,
+                        &[
+                            (ResizeMode::Smooth, "blend", "Scale smooth", "Scale the picture with smooth resampling"),
+                            (ResizeMode::Scale, "paint", "Scale pixels", "Scale the picture keeping hard pixels (nearest)"),
+                            (ResizeMode::Crop, "fit", "Crop or pad", "Keep the pixels as they are: cut the edges or add room"),
+                        ],
+                    );
                     if mode == ResizeMode::Crop {
                         anchor_grid(ui, &mut anchor);
                     }
@@ -93,24 +137,21 @@ impl Paint {
                         if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel").clicked() {
                             keep = false;
                         }
-                        if crate::theme::btn(ui, "Resize").clicked() {
+                        if crate::theme::primary_button(ui, "fit", "Resize", "Resize every layer to this size").clicked() {
                             keep = false;
+                            let (w, h) = (w.clamp(new_texture::MIN_SIDE, max), h.clamp(new_texture::MIN_SIDE, max));
                             if let Some(d) = doc.as_mut() {
-                                let resize = |src: &Img| match mode {
+                                let resize = move |src: &Img| match mode {
                                     ResizeMode::Smooth => ops::resize_bicubic(src, w, h),
                                     ResizeMode::Scale => ops::resize_nearest(src, w, h),
                                     ResizeMode::Crop => ops::crop_pad(src, w, h, anchor.0, anchor.1),
                                 };
-                                for b in d.stack.stored_bufs() {
-                                    let out = resize(&b.crop(b.full()));
-                                    b.replace_all(out.w, out.h, out.d);
-                                }
-                                let out = resize(&d.buf.crop(d.buf.full()));
-                                d.buf.replace_all(out.w, out.h, out.d);
-                                d.stack.wrote();
-                                self.sel = None;
-                                self.fit_pending = true;
-                                Self::mark_changed(d);
+                                let (ow, oh) = (d.buf.w.max(1), d.buf.h.max(1));
+                                let frame = match mode {
+                                    ResizeMode::Crop => ((1.0, 1.0), ((w - ow) * anchor.0 / 2, (h - oh) * anchor.1 / 2)),
+                                    _ => ((w as f32 / ow as f32, h as f32 / oh as f32), (0, 0)),
+                                };
+                                self.reshape_canvas(d, ("fit", "Resize canvas"), Some(frame), resize);
                             }
                         }
                     });
@@ -173,6 +214,8 @@ impl Paint {
                 }
             }
             Dialog::Export { mut name, mut fmt, mut quality, mut colour } => {
+                // Linear data (normal maps, masks) is never converted, so it has no profile to pick (QA F5).
+                let linear = doc.as_ref().and_then(|d| cx.shared.texture(d.id)).is_some_and(|t| t.tags.linear);
                 win("Export").show(ctx, |ui| {
                     ui.horizontal(|ui| {
                         row_icon(ui, "pen");
@@ -195,14 +238,16 @@ impl Paint {
                         quality = q.round() as u8;
                     }
                     // Colour profile and depth (QA-0209).
-                    if fmt.has_profile() {
+                    if fmt.has_profile() && (!linear || fmt.has_deep()) {
                         ui.horizontal(|ui| {
-                            row_icon(ui, "filter");
-                            egui::ComboBox::from_id_salt("paint_export_space").selected_text(colour.space.label()).show_ui(ui, |ui| {
-                                for s in crate::util::colour_space::Space::ALL {
-                                    ui.selectable_value(&mut colour.space, s, s.label());
-                                }
-                            });
+                            if !linear {
+                                row_icon(ui, "filter");
+                                egui::ComboBox::from_id_salt("paint_export_space").selected_text(colour.space.label()).show_ui(ui, |ui| {
+                                    for s in crate::util::colour_space::Space::ALL {
+                                        ui.selectable_value(&mut colour.space, s, s.label());
+                                    }
+                                });
+                            }
                             if fmt.has_deep() {
                                 crate::theme::chip_toggle(ui, &mut colour.deep, "16-bit");
                             }
@@ -215,7 +260,7 @@ impl Paint {
                         if crate::theme::primary_button(ui, "export", "Export", "Choose where to save the file").clicked() {
                             keep = false;
                             self.export_pick = (fmt, quality, colour);
-                            if let Some(d) = doc.as_ref() {
+                            if let Some(d) = doc.as_mut() {
                                 let tags = cx.shared.texture(d.id).map(|t| t.tags).unwrap_or_default();
                                 let n = name.trim();
                                 self.export_as(d, if n.is_empty() { "texture" } else { n }, fmt, quality, tags, colour);
@@ -227,54 +272,84 @@ impl Paint {
                     next = Some(Dialog::Export { name, fmt, quality, colour });
                 }
             }
-            Dialog::Import { mut name, img, mut into, mut w, mut h, layered } => {
+            Dialog::Import { mut name, img, mut into, mut w, mut h, layered, mut smooth, tags } => {
+                // Into a canvas the picture always becomes a new layer at the canvas's size, scaled to fit with its
+                // shape kept; the canvas is never resized (QA F1, F2).
+                let canvas = doc.as_ref().map(|d| (d.buf.w, d.buf.h));
+                into &= canvas.is_some();
                 win("Import").show(ctx, |ui| {
-                    ui.label(format!("Source {}x{} - scaled with nearest-neighbour.", img.w, img.h));
                     ui.horizontal(|ui| {
-                        ui.label("Name");
-                        ui.text_edit_singleline(&mut name);
+                        row_icon(ui, "pen");
+                        ui.add(egui::TextEdit::singleline(&mut name).hint_text("Imported").desired_width(f32::INFINITY));
                     });
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut into, false, "As new canvas");
-                        crate::theme::enabled_group(ui, doc.is_some(), "No canvas is open", |ui| {
-                            ui.selectable_value(&mut into, true, "Into current canvas")
-                        });
-                    });
-                    size_ui(ui, &mut w, &mut h);
-                    if crate::theme::btn(ui, "Source size").clicked() {
-                        w = img.w.clamp(new_texture::MIN_SIDE, new_texture::MAX_SIDE);
-                        h = img.h.clamp(new_texture::MIN_SIDE, new_texture::MAX_SIDE);
+                    // With no canvas open there is only one choice, so no control is shown.
+                    if canvas.is_some() {
+                        crate::theme::segmented_icons(
+                            ui,
+                            &mut into,
+                            &[
+                                (false, "plus", "As new canvas", "Open the picture as a canvas of its own"),
+                                (
+                                    true,
+                                    "layers",
+                                    "Layer in this canvas",
+                                    "A new layer the size of this canvas, the picture scaled to fit it; the canvas keeps its size",
+                                ),
+                            ],
+                        );
+                    }
+                    let (tw, th) = match canvas.filter(|_| into) {
+                        Some((cw, ch)) => fit_size(img.w, img.h, cw, ch, true),
+                        None => {
+                            size_ui(ui, &mut w, &mut h);
+                            if crate::theme::btn_icon(ui, "fit", crate::theme::GROUP_6, "Source size")
+                                .on_hover_text("The picture's own size, shrunk to fit if it is too big")
+                                .clicked()
+                            {
+                                (w, h) = fit_size(img.w, img.h, max, max, false);
+                            }
+                            (w, h)
+                        }
+                    };
+                    ui.label(
+                        egui::RichText::new(format!("{} x {} px, placed at {tw} x {th} px", img.w, img.h)).color(crate::theme::TEXT_MUTED),
+                    );
+                    if (tw, th) != (img.w, img.h) {
+                        crate::theme::segmented_icons(
+                            ui,
+                            &mut smooth,
+                            &[
+                                (true, "blend", "Scale smooth", "Bicubic: soft edges, for photos and paintings"),
+                                (false, "paint", "Scale pixels", "Keeps hard pixel edges, for pixel art"),
+                            ],
+                        );
                     }
                     ui.horizontal(|ui| {
                         if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel").clicked() {
                             keep = false;
                         }
-                        if crate::theme::btn(ui, "Import").clicked() {
+                        if crate::theme::primary_button(ui, "import", "Import", "Bring the picture in").clicked() {
                             keep = false;
-                            let (w, h) = (
-                                w.clamp(new_texture::MIN_SIDE, new_texture::MAX_SIDE),
-                                h.clamp(new_texture::MIN_SIDE, new_texture::MAX_SIDE),
-                            );
-                            let out = if (w, h) == (img.w, img.h) { img.clone() } else { ops::resize_nearest(&img, w, h) };
                             match (into, doc.as_mut()) {
                                 (true, Some(d)) => {
-                                    if (w, h) == (d.buf.w, d.buf.h) {
-                                        // A new layer with the picture in the transform box, to place and size (QA-0158).
-                                        d.stack.add(&mut d.buf, None, Some(name.trim().to_string()));
-                                        self.place_import(d, out);
-                                    } else {
-                                        d.buf.replace_all(w, h, out.d);
-                                        d.stack.wrote();
-                                        d.stack.same_size(w, h);
-                                        self.sel = None;
-                                        self.fit_pending = true;
-                                    }
+                                    // An open adjustment or transform would take the new layer's pixels into its step.
+                                    self.adjust_cancel(d);
+                                    self.xform_commit(d);
+                                    let out = fit_into(&img, d.buf.w, d.buf.h, smooth);
+                                    let n = name.trim();
+                                    d.stack.add(&mut d.buf, Some(out.d), Some(if n.is_empty() { "Imported" } else { n }.to_string()));
                                     Self::mark_changed(d);
                                 }
                                 _ => {
+                                    let (w, h) = (w.clamp(new_texture::MIN_SIDE, max), h.clamp(new_texture::MIN_SIDE, max));
+                                    let out = scaled(&img, w, h, smooth);
                                     let id = self.add_tex(cx, name.trim(), w, h, out.d);
+                                    // The picture's print size and linear-data mark come with it (QA F6).
+                                    if let Some(t) = tags {
+                                        cx.shared.set_texture_tags(id, t);
+                                    }
                                     if let Some(l) = layered.as_ref().filter(|_| (w, h) == (img.w, img.h))
-                                        && let Some(made) = l.0.save(&l.1)
+                                        && let Ok(Some(made)) = l.0.save(&l.1)
                                     {
                                         self.kept.insert(id, made);
                                     }
@@ -285,7 +360,7 @@ impl Paint {
                     });
                 });
                 if keep {
-                    next = Some(Dialog::Import { name, img, into, w, h, layered });
+                    next = Some(Dialog::Import { name, img, into, w, h, layered, smooth, tags });
                 }
             }
         }
@@ -302,3 +377,7 @@ fn row_icon(ui: &mut egui::Ui, id: &str) {
         _ => "Colour profile",
     });
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/paint/tabs/paint/dialogs/tests.rs"]
+mod tests;

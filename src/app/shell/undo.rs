@@ -193,7 +193,8 @@ impl Shell {
             if !game_keys && take_key(&ctx, egui::Modifiers::COMMAND, egui::Key::W) {
                 close = true;
             }
-            if !game_keys && has_file && take_key(&ctx, egui::Modifiers::COMMAND, egui::Key::N) {
+            let claims_new = s.tabs_of(m).iter().any(|i| s.tabs[*i].claims_new_key());
+            if !game_keys && shell_takes_new_key(has_file, claims_new) && take_key(&ctx, egui::Modifiers::COMMAND, egui::Key::N) {
                 new_file = true;
             }
             if kf1 {

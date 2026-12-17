@@ -37,6 +37,13 @@ impl Paint {
         }
     }
 
+    /// Closes every tab but `keep`'s; like `close_tab`, the closed canvases are placed afresh when reopened.
+    pub(super) fn close_other_tabs(&mut self, keep: u32) {
+        self.open.retain(|t| *t == keep);
+        self.board_pos.retain(|t, _| *t == keep);
+        self.select_tex(keep);
+    }
+
     /// The tab `by` places after (or before) the open one, wrapping round.
     pub(super) fn step_canvas(&mut self, by: i32) {
         let n = self.open.len() as i32;
@@ -137,16 +144,16 @@ impl Paint {
                         pick = Some(id);
                     }
                     resp.context_menu(|ui| {
-                        if crate::theme::btn(ui, "Rename…").clicked() {
+                        if crate::theme::menu_item_icon(ui, "text", crate::theme::GROUP_6, "Rename…").clicked() {
                             rename = Some(id);
                             ui.close();
                         }
                         crate::theme::enabled_group(ui, !single, "This is the only open canvas", |ui| {
-                            if crate::theme::btn(ui, "Close tab").clicked() {
+                            if crate::theme::menu_item_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Close tab").clicked() {
                                 close = Some(id);
                                 ui.close();
                             }
-                            if crate::theme::btn(ui, "Close other tabs").clicked() {
+                            if crate::theme::menu_item_icon(ui, "duplicate", crate::theme::TEXT_SECONDARY, "Close other tabs").clicked() {
                                 others = Some(id);
                                 ui.close();
                             }
@@ -167,8 +174,7 @@ impl Paint {
             self.close_tab(id);
         }
         if let Some(keep) = others {
-            self.open.retain(|t| *t == keep);
-            self.select_tex(keep);
+            self.close_other_tabs(keep);
         }
         if let Some(id) = rename {
             let name = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());

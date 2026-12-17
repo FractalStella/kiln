@@ -86,6 +86,12 @@ pub fn write_rgba8_rect(queue: &wgpu::Queue, tex: &wgpu::Texture, px: &[u8], row
     let end = (((y + h - 1) * row_w + x + w) * 4) as usize;
     write_rect(queue, tex, &px[start..end], row_w * 4, rect);
 }
+/// The part of box `a` inside box `b` (both [x0, y0, x1, y1]), None when they do not meet.
+pub fn cut(a: [u32; 4], b: [u32; 4]) -> Option<[u32; 4]> {
+    let c = [a[0].max(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].min(b[3])];
+    (c[0] < c[2] && c[1] < c[3]).then_some(c)
+}
+
 /// Copies `data`, which starts at the rectangle's first pixel and has `bytes_per_row` bytes per row, into rectangle
 /// `rect` (x, y, width, height) of `tex`.
 pub fn write_rect(queue: &wgpu::Queue, tex: &wgpu::Texture, data: &[u8], bytes_per_row: u32, [x, y, w, h]: [u32; 4]) {
@@ -241,7 +247,11 @@ pub struct Compositor {
     full_geo: LayerGeo,
     pub display: Option<wgpu::Texture>,
     pub display_view: Option<wgpu::TextureView>,
+    /// A transparent tile copied over targets to clear part of them (`compose_in`); never written.
+    zero: Option<wgpu::Texture>,
 }
+/// The side of `Compositor::zero`: clearing a part of a target copies it in tiles of this size.
+const ZERO_TILE: u32 = 256;
 const STAGE_FMT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 pub const DISPLAY_FMT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
@@ -383,6 +393,7 @@ impl Compositor {
             full_geo: LayerGeo::from_mesh(g, &[0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0], &[0, 2, 1, 1, 2, 3], 1, 1),
             display: None,
             display_view: None,
+            zero: None,
         }
     }
 
@@ -408,6 +419,7 @@ impl Compositor {
         self.pool.clear();
         self.display = None;
         self.display_view = None;
+        self.zero = None;
     }
     pub fn resize(&mut self, w: u32, h: u32) -> bool {
         if self.size == (w, h) && !self.pool.is_empty() {
@@ -596,6 +608,48 @@ impl Compositor {
         }
         info
     }
+    /// Clears `area` of `t`'s stage: a clear pass for the whole target, otherwise copies of the zero tile (a
+    /// render pass clear always clears the whole texture, and queue writes would land before earlier passes).
+    fn clear_area(&mut self, enc: &mut wgpu::CommandEncoder, t: &Tgt, area: [u32; 4]) {
+        if area == [0, 0, self.size.0, self.size.1] {
+            Self::clear_pass(enc, &t.stage.view);
+            return;
+        }
+        if self.zero.is_none() {
+            self.zero = Some(self.g.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("zero tile"),
+                size: wgpu::Extent3d { width: ZERO_TILE, height: ZERO_TILE, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: STAGE_FMT,
+                usage: wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            }));
+        }
+        let Some(zero) = &self.zero else { return };
+        let [x0, y0, x1, y1] = area;
+        for y in (y0..y1).step_by(ZERO_TILE as usize) {
+            for x in (x0..x1).step_by(ZERO_TILE as usize) {
+                let ext = wgpu::Extent3d { width: (x1 - x).min(ZERO_TILE), height: (y1 - y).min(ZERO_TILE), depth_or_array_layers: 1 };
+                enc.copy_texture_to_texture(
+                    wgpu::TexelCopyTextureInfo {
+                        texture: zero,
+                        mip_level: 0,
+                        origin: wgpu::Origin3d::ZERO,
+                        aspect: wgpu::TextureAspect::All,
+                    },
+                    wgpu::TexelCopyTextureInfo {
+                        texture: &t.stage.tex,
+                        mip_level: 0,
+                        origin: wgpu::Origin3d { x, y, z: 0 },
+                        aspect: wgpu::TextureAspect::All,
+                    },
+                    ext,
+                );
+            }
+        }
+    }
     fn clear_pass(enc: &mut wgpu::CommandEncoder, view: &wgpu::TextureView) {
         let _p = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("clear"),
@@ -613,17 +667,34 @@ impl Compositor {
     }
 
     pub fn compose<'a>(&mut self, layers: &[DrawLayer<'a>], bg: [f32; 3], transparent: bool) {
+        self.compose_in(layers, bg, transparent, None);
+    }
+    /// `compose`, drawing again only inside `area` ([x0, y0, x1, y1]; None = everything): the rest of the display
+    /// keeps the last picture, so a brush dab on a big canvas costs its own size (B2). The whole picture is drawn
+    /// when the targets are new or a layer runs a screen effect (those read the whole texture).
+    pub fn compose_in<'a>(&mut self, layers: &[DrawLayer<'a>], bg: [f32; 3], transparent: bool, area: Option<[u32; 4]>) {
         let (w, h) = self.size;
+        let full = [0, 0, w, h];
         let mut pool = std::mem::take(&mut self.pool);
+        let area = match area {
+            Some(a) if !pool.is_empty() && self.display.is_some() && !layers.iter().any(|l| l.fx.is_some()) => match cut(a, full) {
+                Some(a) => a,
+                None => {
+                    self.pool = pool;
+                    return;
+                }
+            },
+            _ => full,
+        };
         if pool.is_empty() {
             pool.push(self.new_tgt());
         }
-        let d = &self.g.device;
-        let mut enc = d.create_command_encoder(&Default::default());
+        let mut enc = self.g.device.create_command_encoder(&Default::default());
         let mut fxr = self.fxr.take().unwrap_or_else(|| crate::screenfx::render::FxRenderer::new(&self.g));
-        Self::clear_pass(&mut enc, &pool[0].stage.view);
+        self.clear_area(&mut enc, &pool[0], area);
         let info = self.group_info(layers);
         let mut open: Vec<usize> = vec![];
+        let mut deepest = 0;
         let mut i = 0;
         while i < layers.len() {
             let l = &layers[i];
@@ -631,20 +702,21 @@ impl Compositor {
             let depth = open.len();
             match l.grp {
                 GRP_BEGIN => {
-                    let Some(_) = info[i - 1].1 else {
+                    let Some(_) = info[i - 1].1.and_then(|bb| cut(bb, area)) else {
                         i = info[i - 1].0 + 1;
                         continue;
                     };
                     open.push(i - 1);
+                    deepest = deepest.max(open.len());
                     while pool.len() <= open.len() {
                         pool.push(self.new_tgt());
                     }
-                    Self::clear_pass(&mut enc, &pool[open.len()].stage.view);
+                    self.clear_area(&mut enc, &pool[open.len()], area);
                     continue;
                 }
                 GRP_END => {
                     let Some(b) = open.pop() else { continue };
-                    let Some(bb) = info[b].1 else { continue };
+                    let Some(bb) = info[b].1.and_then(|bb| cut(bb, area)) else { continue };
                     let begin = &layers[b];
                     let (wf, hf) = (w as f32, h as f32);
                     let gl = DrawLayer {
@@ -677,9 +749,10 @@ impl Compositor {
                 }
                 continue;
             }
-            let Some(bb) = self.layer_bbox(l) else { continue };
+            let Some(bb) = self.layer_bbox(l).and_then(|bb| cut(bb, area)) else { continue };
             self.draw_layer(&mut enc, &mut fxr, t, l, bb, false);
         }
+        let d = &self.g.device;
         let sv = &pool[0].stage.view;
         let disp = self.display.as_ref().unwrap().create_view(&Default::default());
         let bgu = BgU { color: [bg[0], bg[1], bg[2], 1.0], transparent: transparent as u32, _p: [0; 3] };
@@ -703,19 +776,26 @@ impl Compositor {
                     view: &disp,
                     depth_slice: None,
                     resolve_target: None,
-                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                    // Outside `area` the display keeps the last picture.
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
                 })],
                 depth_stencil_attachment: None,
                 timestamp_writes: None,
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
+            p.set_scissor_rect(area[0], area[1], area[2] - area[0], area[3] - area[1]);
             p.set_pipeline(&self.display_pipe);
             p.set_bind_group(0, &bgd, &[]);
             p.draw(0..3, 0..1);
         }
         self.g.queue.submit([enc.finish()]);
         self.fxr = Some(fxr);
+        // Targets for deeper groups than this picture has are let go: each is two full-size 16-bit textures (B15).
+        // A partial redraw only met some groups, so it keeps the rest for the next one.
+        if area == full {
+            pool.truncate(deepest + 1);
+        }
         self.pool = pool;
     }
 

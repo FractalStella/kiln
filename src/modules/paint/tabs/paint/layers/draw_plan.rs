@@ -1,6 +1,8 @@
-//! The layer stack as drawing steps for the GPU compositor (`gpu_stack.rs`), following `Stack::seen_in` exactly: a
-//! folder is a group, a layer with effects is a group of its effects picture under it, a clipped layer is cut to its
-//! base layer's alpha. What the steps cannot say makes `draw_plan` return None, and the CPU composes that frame.
+//! The layer stack as drawing steps for the GPU compositor (`gpu_stack.rs`), following `Stack::seen_in` exactly: an
+//! isolated folder is a group, a pass-through folder at full opacity without a mask is its contents drawn in place,
+//! a layer with effects is a group of its effects picture under it, a clipped layer is cut to its base layer's alpha
+//! and takes on the base's opacity. What the steps cannot say makes `draw_plan` return None, and the CPU composes
+//! that frame.
 use super::super::buf::PixBuf;
 use super::folders::Node;
 use super::{Layer, Stack};
@@ -45,16 +47,16 @@ pub struct Draw {
 enum Base {
     /// None yet, or a hidden one: clipped layers over it show nothing.
     Nothing,
-    /// A shown plain layer: its pixels' alpha.
-    Layer(u32),
+    /// A shown plain layer: its pixels' alpha, and its opacity.
+    Layer(u32, f32),
     /// A shown folder, or a layer whose alpha also has its mask or effects in it: no texture holds that alpha.
     Unsupported,
 }
 
 impl Stack {
     /// The steps that draw the picture, bottom first, or None when it needs the CPU (the mask shown in grey, a
-    /// folder with a mask, colour or clip, a layer with effects that is clipped, a clip base that is a folder or
-    /// has a mask or effects).
+    /// folder with a mask, colour or clip, a pass-through folder that fades its contents in, a layer with effects
+    /// that is clipped, a clip base that is a folder or has a mask or effects).
     pub fn draw_plan(&self, live: &PixBuf) -> Option<Vec<Step>> {
         if self.mask_edit && self.mask_view {
             return None;
@@ -78,20 +80,27 @@ impl Stack {
                 base = match () {
                     _ if !l.shown => Base::Nothing,
                     _ if folder || masked || effects => Base::Unsupported,
-                    _ => Base::Layer(l.uid),
+                    _ => Base::Layer(l.uid, l.opacity),
                 };
             }
             if !l.shown {
                 continue;
             }
-            let clip = match (l.clipped, base) {
-                (false, _) => None,
+            let (clip, base_opacity) = match (l.clipped, base) {
+                (false, _) => (None, 1.0),
                 (true, Base::Nothing) => continue,
                 (true, Base::Unsupported) => return None,
-                (true, Base::Layer(uid)) => Some(uid),
+                (true, Base::Layer(uid, opacity)) => (Some(uid), opacity.clamp(0.0, 1.0)),
             };
             let tint = l.tint_on.then_some(l.tint);
             match node {
+                // Its contents mix straight onto what is below; a fade by opacity or mask has no compositor step.
+                Node::Folder(_, inside) if l.passes_through() => {
+                    if masked || l.opacity < 1.0 {
+                        return None;
+                    }
+                    self.plan_level(inside, live, out)?;
+                }
                 Node::Folder(_, inside) => {
                     if masked || tint.is_some() || clip.is_some() {
                         return None;
@@ -111,7 +120,8 @@ impl Stack {
                     out.push(Step::End);
                 }
                 Node::Layer(_) => {
-                    let d = Draw { k, uid: l.uid, picture: Picture::Pixels, opacity: l.opacity, mode: l.mode, tint, masked, clip };
+                    let opacity = l.opacity * base_opacity;
+                    let d = Draw { k, uid: l.uid, picture: Picture::Pixels, opacity, mode: l.mode, tint, masked, clip };
                     out.push(Step::Draw(d));
                 }
             }

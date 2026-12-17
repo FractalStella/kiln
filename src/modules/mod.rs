@@ -257,7 +257,7 @@ impl Shared {
     /// Only the textures: shared files are saved with the Library, so a new Paint file must not drop them.
     pub fn reset_textures(&mut self) {
         self.textures.clear();
-        self.next_id = 0;
+        // next_id keeps counting: a new canvas with an old id picked up what modules still kept for the old one.
         let mut l = evlog();
         l.shadow.clear();
         l.push(SharedEvent::Reset);
@@ -603,6 +603,12 @@ pub trait Tab {
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx);
     /// Called once when the tab becomes shown (opened, or switched back to).
     fn on_show(&mut self, _ctx: &egui::Context) {}
+    /// True when Ctrl+N (New file, docs/design.md Shortcuts) makes a new document inside this tab, as in its field's
+    /// apps (Paint: the New canvas window, adding a canvas to the project). The shell then leaves the key to the tab,
+    /// which handles it in `ui`, and starts no new project. Default false: the shell's New project.
+    fn claims_new_key(&self) -> bool {
+        false
+    }
     /// Called once when the tab stops being shown (switched away, or popped out).
     /// Stop what should not carry on unseen: playback, recording, game input.
     fn on_hide(&mut self, _ctx: &egui::Context) {}

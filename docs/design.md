@@ -69,6 +69,7 @@ Defaults for a module whose field has no stronger habit (a module follows its fi
 
 | Keys | Usual meaning | Example of a module that differs |
 |---|---|---|
+| Ctrl+N | New file | Paint: a new canvas in the open project, as painting apps do (`Tab::claims_new_key`) |
 | Ctrl+D | Duplicate | Paint: deselect, as in painting apps |
 | Ctrl+A | Select all | A 3D module may add things, as modelling apps do |
 | Ctrl+F | Find | |

@@ -76,10 +76,10 @@ fn push_skips_repeats_and_stays_bounded() {
 #[test]
 fn capture_sets_size_and_clip_holds_the_end() {
     let mut r = Rec::default();
-    assert!(r.capture(8, 8, &vec![255u8; 8 * 8 * 4]));
+    assert!(capture(&mut r, 8, 8, &vec![255u8; 8 * 8 * 4]));
     assert_eq!((r.w, r.h), (512, 512));
-    assert!(r.capture(8, 8, &vec![0u8; 8 * 8 * 4]));
-    assert!(!r.capture(8, 8, &vec![0u8; 8 * 8 * 4]));
+    assert!(capture(&mut r, 8, 8, &vec![0u8; 8 * 8 * 4]));
+    assert!(!capture(&mut r, 8, 8, &vec![0u8; 8 * 8 * 4]));
     let c = clip(&r.frames, r.w, r.h, false).unwrap();
     assert_eq!(c.frames.len(), 2 + (HOLD_SECS * FPS) as usize);
     assert_eq!(c.frames[0].len(), 512 * 512 * 4);
@@ -91,4 +91,35 @@ fn length_counts_the_hold() {
     assert_eq!(length_secs(0, false), 0.0);
     assert_eq!(length_secs(30, false), 1.0 + HOLD_SECS);
     assert_eq!(length_secs(900, true), SHORT_FRAMES as f32 / FPS + HOLD_SECS);
+}
+
+#[test]
+fn after_thinning_fewer_changes_make_frames_so_the_speed_stays_even() {
+    let mut r = Rec::default();
+    assert!((0..3).all(|_| r.due()), "every change at first");
+    for k in 0..=MAX_FRAMES as u32 {
+        r.push(k.to_le_bytes().to_vec());
+    }
+    assert_eq!(r.every, 2, "the frames were thinned to every other change");
+    assert_eq!((0..4).filter(|_| r.due()).count(), 2, "so from now on every other change makes one");
+}
+
+#[test]
+fn a_frame_made_on_a_worker_is_added_once_done() {
+    let mut r = Rec::default();
+    r.capture_later(8, 8, std::sync::Arc::new(vec![255u8; 8 * 8 * 4]));
+    for _ in 0..500 {
+        if r.take_made() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(r.frames.len(), 1);
+    assert_eq!((r.w, r.h), (512, 512));
+}
+
+/// Adds the picture as a frame at once (`capture_later` without the worker); the first frame sets the size.
+fn capture(r: &mut Rec, cw: u32, ch: u32, rgba: &[u8]) -> bool {
+    r.size_for(cw, ch);
+    frame_png(cw, ch, rgba, r.w, r.h).is_some_and(|png| r.push(png))
 }

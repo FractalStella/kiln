@@ -4,10 +4,10 @@ use eframe::egui::{Pos2, pos2};
 
 impl Paint {
     /// The edge of the soft brush's tip around `at`, `r` screen pixels from the middle to the wide side, squashed by the
-    /// brush's roundness and turned by its angle, as the stamp is.
+    /// brush's roundness and turned by its angle, as the stamp is. The tool's own brush: the smooth eraser has its own.
     pub(super) fn tip_edge(&mut self, at: Pos2, r: f32) -> Vec<Pos2> {
-        let vals = &self.opts.brush.vals;
-        let pic = &self.opts.brush.pics[0];
+        let brush = self.tool_brush();
+        let (vals, pic) = (&brush.vals, &brush.pics[0]);
         let key = (
             pic.builtin.clone(),
             {
@@ -19,16 +19,15 @@ impl Paint {
             usize::from(vals.pick("tip_kind") == 1),
             vals.num("hardness").to_bits(),
         );
-        if self.tip_cursor.as_ref().is_none_or(|(k, _)| *k != key) {
-            let mut edge = self.opts.brush.tip_outline();
+        let (sin, cos) = vals.num("angle").to_radians().sin_cos();
+        let round = (vals.num("roundness") / 100.0).clamp(0.01, 1.0);
+        let fresh = self.tip_cursor.as_ref().is_none_or(|(k, _)| *k != key).then(|| brush.tip_outline());
+        if let Some(mut edge) = fresh {
             if edge.iter().all(|p| p.0 == 0.0 && p.1 == 0.0) {
                 edge = (0..48).map(|i| (i as f32 / 48.0 * std::f32::consts::TAU).sin_cos()).map(|(s, c)| (c, s)).collect();
             }
             self.tip_cursor = Some((key, edge));
         }
-        let vals = &self.opts.brush.vals;
-        let (sin, cos) = vals.num("angle").to_radians().sin_cos();
-        let round = (vals.num("roundness") / 100.0).clamp(0.01, 1.0);
         let Some((_, edge)) = self.tip_cursor.as_ref() else { return Vec::new() };
         edge.iter()
             .map(|&(x, y)| {

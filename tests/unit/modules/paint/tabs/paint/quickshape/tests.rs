@@ -43,6 +43,21 @@ fn a_scribble_and_a_dot_are_nothing() {
 fn outlines_close_and_corners_are_whole_texels() {
     let o = outline(&Snap::Ellipse(0.0, 0.0, 20.0, 10.0));
     assert!((o[0].0 - o[o.len() - 1].0).abs() < 0.01 && (o[0].1 - o[o.len() - 1].1).abs() < 0.01);
-    let (tool, a, b) = corners(&Snap::Rect(2.5, 3.5, 9.5, 8.5));
-    assert_eq!((tool, a, b), (super::super::Tool::Rect, (2, 3), (9, 8)));
+    let pieces = pixel_pieces(&Snap::Rect(2.5, 3.5, 9.5, 8.5));
+    assert_eq!(pieces, vec![(super::super::Tool::Rect, (2, 3), (9, 8))]);
+}
+
+#[test]
+fn a_turned_rectangle_and_ellipse_are_recognised() {
+    let q = [(50.0, 10.0), (90.0, 40.0), (72.0, 64.0), (32.0, 34.0)];
+    let path = outline(&Snap::Quad(q));
+    let Some(Snap::Quad(found)) = recognise(&path) else { panic!("{:?}", recognise(&path)) };
+    for b in q {
+        assert!(found.iter().any(|a| (a.0 - b.0).hypot(a.1 - b.1) < 3.0), "{found:?}");
+    }
+    let oval = outline(&Snap::TurnedEllipse { c: (60.0, 60.0), r: (40.0, 15.0), deg: 30.0 });
+    let Some(Snap::TurnedEllipse { c, r, deg }) = recognise(&oval) else { panic!("{:?}", recognise(&oval)) };
+    assert!((c.0 - 60.0).abs() < 2.0 && (c.1 - 60.0).abs() < 2.0 && (r.0 - 40.0).abs() < 3.0 && (deg - 30.0).abs() < 3.0);
+    let pieces = pixel_pieces(&Snap::Quad(q));
+    assert!(pieces.len() == 4 && pieces.iter().all(|p| p.0 == super::super::Tool::Line));
 }

@@ -178,9 +178,12 @@ window=(
   modules::paint::tabs::paint::tests::snap_to_palette_moves_colours_or_says_why_not
   modules::paint::tabs::paint::tests::hidden_layers_take_no_paint_and_tile_selections_start_in_the_middle_copy
   modules::paint::tabs::paint::tests::selections_move_without_new_holes_and_clear_from_every_tool
+  modules::paint::tabs::paint::tests::strokes_keep_their_start_and_erasing_respects_keep_alpha
   modules::paint::tabs::paint::tests::lifting_the_pen_on_a_4k_canvas_with_layers_stays_fast
   modules::paint::tabs::paint::tests::the_transform_box_resizes_cancels_and_places_imports
   modules::paint::tabs::paint::tests::new_file_opens_the_new_canvas_window
+  modules::paint::tabs::paint::tests::canvas_changes_keep_every_layer_and_one_undo_step
+  modules::paint::tabs::paint::tests::the_transform_box_keeps_soft_pixels_and_the_selection_shape
   app::shell::dogfood::library_offers_the_latest_edit_not_a_stale_copy
 )
 listed="$("$TEST_BIN" --ignored --list 2>/dev/null | sed -n 's/: test$//p')"

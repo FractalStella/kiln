@@ -178,7 +178,7 @@ fn inherit_alpha_layers_without_the_flag_are_clipped() {
 fn layer_and_group_masks_round_trip() {
     use crate::gfx::rig2d::model::{ImpNode, ImportOpts};
     let px: Vec<u8> = (0..4 * 4).flat_map(|_| [10, 20, 30, 255]).collect();
-    let mask = |v: u8| MaskPlane { x: 0, y: 0, w: 4, h: 4, a: vec![v; 16], init: 0 };
+    let mask = |v: u8| MaskPlane { x: 0, y: 0, w: 4, h: 4, a: vec![v; 16], init: 0, disabled: false };
     let items = vec![
         Node::Group {
             name: "g".into(),
@@ -225,4 +225,23 @@ fn layer_and_group_masks_round_trip() {
     walk(&doc.nodes, &mut found);
     assert!(found.contains(&("masked".to_string(), vec![200])), "{found:?}");
     assert!(found.contains(&("inside".to_string(), vec![90])), "{found:?}");
+}
+
+#[test]
+fn image_resources_are_written_and_the_file_still_reads() {
+    let red: Vec<u8> = (0..4 * 4).flat_map(|_| [255, 0, 0, 255]).collect();
+    let items = vec![Node::layer("a", 0, 0, 4, 4, red)];
+    let b = write_with(8, 8, &items, None, &[resolution_resource(300), icc_resource(vec![1, 2, 3])]);
+    let res_len = u32::from_be_bytes(b[30..34].try_into().unwrap()) as usize;
+    let res = &b[34..34 + res_len];
+    assert_eq!(&res[..6], b"8BIM\x03\xED");
+    assert_eq!(u32::from_be_bytes(res[12..16].try_into().unwrap()), 300 << 16, "300 pixels per inch, fixed point");
+    assert_eq!(res_len % 2, 0);
+    let dir = std::env::temp_dir().join(format!("kiln_psd_res_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = dir.join("r.psd");
+    std::fs::write(&p, &b).unwrap();
+    let doc = crate::import::psd::read(&p, &crate::gfx::rig2d::model::ImportOpts { hidden: true, paper: false, masks: true, clip: true });
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(doc.expect("still reads").width, 8);
 }

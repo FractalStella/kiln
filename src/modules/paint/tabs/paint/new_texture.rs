@@ -303,6 +303,8 @@ impl Form {
     /// largest texture side the graphics card takes.
     pub fn window(&mut self, ctx: &egui::Context, brush: [u8; 3], second: [u8; 3], gpu_max: u32) -> Outcome {
         self.max_side = MAX_SIDE.min(gpu_max.min(i32::MAX as u32) as i32);
+        // Esc closes the window like Cancel, back to the canvas that was open.
+        let esc = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         let mut out = Outcome::Open;
         crate::theme::dialog_window("New canvas", LEFT_W + RIGHT_W).show(ctx, |ui| {
             ui.horizontal_top(|ui| {
@@ -317,7 +319,7 @@ impl Form {
                 });
             });
         });
-        out
+        if esc { Outcome::Cancel } else { out }
     }
 
     fn presets(&mut self, ui: &mut egui::Ui) {
@@ -470,7 +472,7 @@ impl Form {
 
         ui.add_space(12.0);
         ui.horizontal(|ui| {
-            if theme::btn(ui, "Cancel").clicked() {
+            if theme::btn_icon(ui, "close", theme::TEXT_SECONDARY, "Cancel  Esc").clicked() {
                 out = Outcome::Cancel;
             }
             let ok = self.size.fits_within(max);

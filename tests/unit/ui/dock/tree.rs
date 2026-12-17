@@ -115,10 +115,13 @@ fn emptied_edges_and_floats_disappear() {
 fn drop_zones_edge_then_split_then_tab_then_float() {
     let t = mockup();
     let (groups, _) = t.layout(area());
-    assert_eq!(drop_at(area(), &groups, pos2(5.0, 450.0), [260.0, 380.0]), Drop::Edge(Side::Left));
+    // Over a group only a GAP_M strip at the window edge makes a new edge dock (y 600 is inside "props", below its
+    // header); a little further in, and on a group's header, the drop lands in that group.
+    assert_eq!(drop_at(area(), &groups, pos2(5.0, 600.0), [260.0, 380.0]), Drop::Edge(Side::Left));
+    assert_eq!(drop_at(area(), &groups, pos2(5.0, 455.0), [260.0, 380.0]), Drop::Into("props".into()));
     let layers = groups.iter().find(|g| g.0 == "layers").unwrap().1;
     assert_eq!(drop_at(area(), &groups, layers.center(), [260.0, 380.0]), Drop::Into("layers".into()));
-    let near_top = pos2(layers.center().x, layers.min.y + 4.0);
+    let near_top = pos2(layers.center().x, layers.min.y + crate::theme::size::HEADER + 4.0);
     assert_eq!(drop_at(area(), &groups, near_top, [260.0, 380.0]), Drop::Beside("layers".into(), Side::Top));
     assert!(matches!(drop_at(area(), &groups, pos2(800.0, 450.0), [260.0, 380.0]), Drop::Float(_)));
 }
@@ -177,4 +180,66 @@ fn a_whole_float_docks_as_tabs_of_one_group() {
     let Some(Node::Tabs { tabs, .. }) = t.group_mut("navigator") else { panic!() };
     assert_eq!(tabs, &["navigator", "timelapse"]);
     assert!(together(&[], Drop::Edge(Side::Left)).is_empty());
+}
+
+#[test]
+fn a_drop_on_a_tab_bar_at_the_window_edge_adds_a_tab() {
+    let t = mockup();
+    let (groups, _) = t.layout(area());
+    let colour = groups.iter().find(|g| g.0 == "colour").unwrap().1;
+    // The top group's tab bar touches the window's top edge, and its right side the right edge.
+    assert_eq!(drop_at(area(), &groups, pos2(colour.center().x, colour.min.y + 6.0), [260.0, 380.0]), Drop::Into("colour".into()));
+    let inside_right = pos2(colour.max.x - 20.0, colour.center().y);
+    assert!(!matches!(drop_at(area(), &groups, inside_right, [260.0, 380.0]), Drop::Edge(_)));
+    assert_eq!(drop_at(area(), &groups, pos2(colour.max.x - 2.0, colour.center().y), [260.0, 380.0]), Drop::Edge(Side::Right));
+}
+
+#[test]
+fn a_float_over_a_dock_takes_the_drop() {
+    let t = mockup();
+    let (mut groups, _) = t.layout(area());
+    let layers = groups.iter().find(|g| g.0 == "layers").unwrap().1;
+    // Floats are listed after the docks, as the host draws them.
+    groups.push(("navigator".into(), layers));
+    assert_eq!(drop_at(area(), &groups, layers.center(), [260.0, 380.0]), Drop::Into("navigator".into()));
+}
+
+#[test]
+fn a_float_is_kept_inside_the_screen_with_its_grip_reachable() {
+    let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(1200.0, 700.0));
+    let mut f = Float { node: Node::tabs(&["navigator"]), rect: [1500.0, 600.0, 300.0, 900.0] };
+    f.fit(screen, vec2(200.0, 112.0));
+    assert_eq!(f.rect, [900.0, 0.0, 300.0, 700.0]);
+    let mut tiny = Float { node: Node::tabs(&["navigator"]), rect: [-50.0, 10.0, 20.0, 20.0] };
+    tiny.fit(screen, vec2(200.0, 112.0));
+    assert_eq!(tiny.rect, [0.0, 10.0, 200.0, 112.0]);
+}
+
+#[test]
+fn a_panel_moved_between_laptop_groups_stays_there() {
+    let mut t = mockup();
+    let upper = ["colour", "brushes"];
+    let names = |v: &Tree, i: usize| match v.edge(Side::Right) {
+        Some(Node::Split { kids, .. }) => kids[i].1.names(),
+        _ => Vec::new(),
+    };
+    assert!(names(&t.laptop_view(&upper, 0.4), 1).contains(&"layers".to_string()));
+    let to = Drop::Into("colour".into());
+    t.laptop_move("layers", &to, &upper);
+    t.move_panel("layers", to, 300.0);
+    assert!(names(&t.laptop_view(&upper, 0.4), 0).contains(&"layers".to_string()));
+    let to = Drop::Beside("layers".into(), Side::Bottom);
+    t.laptop_move("brushes", &to, &upper);
+    t.move_panel("brushes", to, 300.0);
+    assert!(names(&t.laptop_view(&upper, 0.4), 1).contains(&"brushes".to_string()));
+}
+
+#[test]
+fn laptop_keeps_the_users_share_of_its_column() {
+    let mut t = mockup();
+    t.laptop_share = Some(0.7);
+    match t.laptop_view(&["colour"], 0.4).edge(Side::Right) {
+        Some(Node::Split { kids, .. }) => assert_eq!(kids[0].0, 0.7),
+        _ => panic!("two groups"),
+    }
 }

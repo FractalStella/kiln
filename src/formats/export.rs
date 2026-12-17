@@ -169,7 +169,7 @@ fn layer_mask(g: &Gpu, doc: &Doc, masks: &[std::sync::Arc<crate::gpu::GpuMask>])
             }
         }
     }
-    Some(crate::psd::MaskPlane { x: 0, y: 0, w: w as u32, h: h as u32, a, init: init as u8 })
+    Some(crate::psd::MaskPlane { x: 0, y: 0, w: w as u32, h: h as u32, a, init: init as u8, disabled: false })
 }
 
 pub fn psd_layers(g: &Gpu, doc: &Doc) -> Result<(Vec<u8>, String)> {

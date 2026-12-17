@@ -71,7 +71,7 @@ struct Held {
 /// A piece being transformed. `area` and `shape` are where it came from, cleared from the layer under it; an
 /// imported picture has no source.
 pub struct Xform {
-    doc: u32,
+    pub(super) doc: u32,
     layer: usize,
     tool: Tool,
     area: Option<Rect>,
@@ -101,10 +101,27 @@ pub struct Xform {
     liq_last: (f32, f32),
     liq_rev: bool,
     liq_touched: bool,
+    /// The part of the piece (x0, y0, x1, y1) Liquify dabs changed since the layer was last drawn, and the pose it
+    /// was drawn in: with the box not moved, turned or bent only that part is drawn again (B6).
+    liq_patch: Option<(i32, i32, i32, i32)>,
+    drawn: Option<Pose>,
     held: Option<Held>,
     dirty: bool,
+    /// Where the piece was last laid on the canvas: a Liquify dab redraws only its part of it (B6).
     bounds: Rect,
+    /// The lifted selection's coverage as alpha (all of the piece for a rectangle or an import), flipped with it:
+    /// the selection the transform leaves.
+    mask: Img,
     hist: Hist,
+    /// How the piece is flipped now (left to right, top to bottom), so undo can flip it back.
+    flipped: (bool, bool),
+}
+
+/// The part of `a` inside `b` (empty when they do not meet).
+fn meet(a: Rect, b: Rect) -> Rect {
+    let (x0, y0) = (a.x.max(b.x), a.y.max(b.y));
+    let (x1, y1) = ((a.x + a.w).min(b.x + b.w), (a.y + a.h).min(b.y + b.h));
+    Rect::new(x0, y0, (x1 - x0).max(0), (y1 - y0).max(0))
 }
 
 /// The box as one undo step sees it.
@@ -118,6 +135,8 @@ pub struct Pose {
     pub mesh_n: usize,
     pub mesh: [(f32, f32); MESH_LEN],
     pub liq: u32,
+    /// Flipped left to right, top to bottom.
+    pub flip: (bool, bool),
 }
 
 /// Undo and redo inside the box (QA-0211): each finished change (a drag, a typed value, a flip) is one step; undoing
@@ -180,6 +199,11 @@ fn seg_dist(p: (f32, f32), a: (f32, f32), b: (f32, f32)) -> f32 {
     ((p.0 - a.0 - dx * t).powi(2) + (p.1 - a.1 - dy * t).powi(2)).sqrt()
 }
 
+/// A scale kept at least `MIN_SCALE` across, keeping its sign (negative mirrors the piece).
+fn least_scale(s: f32) -> f32 {
+    if s.abs() < MIN_SCALE { MIN_SCALE.copysign(s) } else { s }
+}
+
 fn turn(v: (f32, f32), deg: f32) -> (f32, f32) {
     let (s, c) = deg.to_radians().sin_cos();
     (v.0 * c - v.1 * s, v.0 * s + v.1 * c)
@@ -196,6 +220,7 @@ impl Xform {
             mesh_n: self.mesh_n,
             mesh: self.mesh,
             liq: self.liq_ver,
+            flip: self.flipped,
         }
     }
     fn set_pose(&mut self, p: Pose) {
@@ -206,6 +231,12 @@ impl Xform {
         self.quad = p.quad;
         self.mesh_n = p.mesh_n;
         self.mesh = p.mesh;
+        if p.flip.0 != self.flipped.0 {
+            self.flip(true);
+        }
+        if p.flip.1 != self.flipped.1 {
+            self.flip(false);
+        }
         if p.liq != self.liq_ver {
             self.liq_ver = p.liq;
             self.liq = p.liq.checked_sub(1).and_then(|i| self.liq_store.get(i as usize)).and_then(|f| f.as_deref().cloned());
@@ -254,12 +285,18 @@ impl Xform {
     fn liq_dab(&mut self, from: (f32, f32), to: (f32, f32), kind: Liq, size: f32, strength: f32, reverse: bool) {
         let Some(s1) = self.to_src(to) else { return };
         let s0 = if kind == Liq::Push { self.to_src(from).unwrap_or(s1) } else { s1 };
-        let r = size / 2.0 / ((self.scale.0 + self.scale.1) / 2.0).max(MIN_SCALE);
+        let r = size / 2.0 / ((self.scale.0.abs() + self.scale.1.abs()) / 2.0).max(MIN_SCALE);
         let (w, h) = (self.src.w, self.src.h);
         let field = self.liq.get_or_insert_with(|| Field::new(w, h));
         let Some(b) = warp::dab(field, kind, s1, r, strength, (s1.0 - s0.0, s1.1 - s0.1), reverse) else { return };
         match self.liq_img.as_mut() {
-            Some(img) => warp::liquify_region(&self.src, field, self.smooth, img, b),
+            Some(img) => {
+                warp::liquify_region(&self.src, field, self.smooth, img, b);
+                self.liq_patch = Some(match self.liq_patch {
+                    Some(p) => (p.0.min(b.0), p.1.min(b.1), p.2.max(b.2), p.3.max(b.3)),
+                    None => b,
+                });
+            }
             None => self.liq_img = Some(warp::liquify(&self.src, field, self.smooth)),
         }
         self.dirty = true;
@@ -310,6 +347,10 @@ impl Xform {
     }
     pub fn is_plain(&self) -> bool {
         self.quad == NO_QUAD
+    }
+    /// The piece lands as it is, pixel for pixel: not turned, scaled, pulled or bent.
+    fn untransformed(&self) -> bool {
+        self.deg == 0.0 && self.scale == (1.0, 1.0) && self.is_plain() && !self.has_mesh()
     }
     /// The place of handle `k` (-1, 0 or 1 each way): a corner, the middle of a side, or the middle of the box, found
     /// between the four corners so a pulled box keeps its handles on it.
@@ -387,11 +428,50 @@ impl Xform {
             None
         }
     }
+    /// Whether the box still shows the lifted piece exactly where and as it was.
+    fn left_alone(&self, buf: &super::buf::PixBuf) -> bool {
+        let Some(area) = self.area else { return false };
+        let middle = (area.x as f32 + area.w as f32 / 2.0, area.y as f32 + area.h as f32 / 2.0);
+        let still =
+            self.c == middle && self.scale == (1.0, 1.0) && self.deg == 0.0 && self.is_plain() && !self.has_mesh() && self.liq.is_none();
+        // A flip changes the piece itself, so compare it with what it was lifted from.
+        still && {
+            let now = lasso::crop(buf, area, self.shape.as_ref());
+            (now.w, now.h) == (self.src.w, self.src.h) && now.d == self.src.d
+        }
+    }
+    /// `img` (the piece or something the same size, such as its mask) drawn through the box onto a `canvas`-sized
+    /// area: the part that shows and its top left corner.
+    fn render(&self, img: &Img, canvas: (i32, i32)) -> (Img, i32, i32) {
+        if self.has_mesh() {
+            let (pts, side) = self.mesh_grid(warp::FINE);
+            warp::mesh_render(img, &pts, side, self.smooth, canvas)
+        } else if self.is_plain() {
+            lasso::transform(img, self.deg, self.scale.0, self.scale.1, self.smooth, self.c, canvas)
+        } else {
+            lasso::warp(img, self.corners(), self.smooth, canvas)
+        }
+    }
+    /// The selection after the transform: the lifted shape (the whole piece for a rectangle or an import) taken
+    /// through the box like the pixels. None when none of it is on the canvas.
+    fn moved_shape(&self, canvas: (i32, i32)) -> Option<lasso::Shape> {
+        let liquified = self.liq.as_ref().map(|f| warp::liquify(&self.mask, f, self.smooth));
+        let (made, px, py) = self.render(liquified.as_ref().unwrap_or(&self.mask), canvas);
+        let bits = made.d.chunks_exact(4).map(|p| p[3]).collect();
+        lasso::Shape::from_coverage(Rect::new(px, py, made.w, made.h), bits, canvas.0, canvas.1)
+    }
     fn flip(&mut self, horizontal: bool) {
         if horizontal {
+            self.flipped.0 = !self.flipped.0;
+        } else {
+            self.flipped.1 = !self.flipped.1;
+        }
+        if horizontal {
             super::ops::flip_h(&mut self.src);
+            super::ops::flip_h(&mut self.mask);
         } else {
             self.src = super::ops::flip_v(&self.src);
+            self.mask = super::ops::flip_v(&self.mask);
         }
         if let Some(f) = self.liq.as_mut() {
             *f = f.flipped(horizontal);
@@ -444,31 +524,38 @@ impl Xform {
                 let (hw, hh) = self.half();
                 self.mesh = h.mesh;
                 if k < MESH_LEN {
-                    self.mesh[k] = (h.mesh[k].0 + d.0 / hw.max(f32::EPSILON), h.mesh[k].1 + d.1 / hh.max(f32::EPSILON));
+                    // The halves carry the scale's sign (a mirrored box), so only their size is kept off zero.
+                    let (hw, hh) = (hw.abs().max(f32::EPSILON).copysign(hw), hh.abs().max(f32::EPSILON).copysign(hh));
+                    self.mesh[k] = (h.mesh[k].0 + d.0 / hw, h.mesh[k].1 + d.1 / hh);
                 }
             }
             Grab::Liquify => return,
             Grab::Scale(kx, ky) => {
                 let (w0, h0) = (self.src.w as f32 * h.scale.0, self.src.h as f32 * h.scale.1);
                 let q = turn((p.0 - h.c.0, p.1 - h.c.1), -h.deg);
+                // Signed: pulling a handle past the opposite side mirrors the piece instead of stopping.
                 let size = |k: i32, q: f32, full: f32| -> f32 {
                     if k == 0 {
                         full
                     } else if alt {
-                        (q * k as f32 * 2.0).max(1.0)
+                        q * k as f32 * 2.0
                     } else {
-                        ((q + k as f32 * full / 2.0) * k as f32).max(1.0)
+                        (q + k as f32 * full / 2.0) * k as f32
                     }
                 };
                 let (mut w, mut hh) = (size(kx, q.0, w0), size(ky, q.1, h0));
                 if shift && kx != 0 && ky != 0 {
-                    let r = (w / w0).max(hh / h0);
-                    (w, hh) = (w0 * r, h0 * r);
+                    let r = (w / w0).abs().max((hh / h0).abs());
+                    (w, hh) = (w0 * r * (w / w0).signum(), h0 * r * (hh / h0).signum());
                 }
+                self.scale = (least_scale(w / self.src.w as f32), least_scale(hh / self.src.h as f32));
+                let (w, hh) = (self.scale.0 * self.src.w as f32, self.scale.1 * self.src.h as f32);
                 let off = |k: i32, new: f32, old: f32| if k == 0 || alt { 0.0 } else { k as f32 * (new - old) / 2.0 };
                 let c = turn((off(kx, w, w0), off(ky, hh, h0)), h.deg);
                 self.c = (h.c.0 + c.0, h.c.1 + c.1);
-                self.scale = ((w / self.src.w as f32).max(MIN_SCALE), (hh / self.src.h as f32).max(MIN_SCALE));
+                // Corner pulls (Skew, Distort, Perspective) are in canvas pixels: they scale with the box.
+                let (rx, ry) = (w / w0, hh / h0);
+                self.quad = h.quad.map(|(x, y)| (x * rx, y * ry));
             }
         }
         self.dirty = true;
@@ -497,7 +584,11 @@ impl Paint {
             self.shape = None;
             self.sel = Some(drawn);
         }
-        let Some(area) = self.sel else { return };
+        // Only the part on the canvas is lifted, so the box is centred on that part.
+        let Some(area) = self.sel.map(|r| r.clip(doc.buf.w, doc.buf.h)).filter(|r| !r.is_empty()) else {
+            crate::modules::notify(crate::modules::Level::Info, "Nothing to transform: the selection is off the canvas");
+            return;
+        };
         let shape = self.active_shape();
         let src = lasso::crop(&doc.buf, area, shape.as_ref());
         let c = (area.x as f32 + area.w as f32 / 2.0, area.y as f32 + area.h as f32 / 2.0);
@@ -523,7 +614,16 @@ impl Paint {
         self.drag = None;
         doc.buf.guard = None;
         doc.buf.lock_alpha = false;
-        self.status = "Transform: drag a handle to resize, the inside to move, just outside to turn. Enter applies, Esc cancels".into();
+        self.note("Transform: drag a handle to resize, the inside to move, just outside to turn. Enter applies, Esc cancels");
+        let mut mask = Img::new(src.w, src.h);
+        for (i, px) in mask.d.chunks_exact_mut(4).enumerate() {
+            let (x, y) = ((i as i32) % src.w.max(1), (i as i32) / src.w.max(1));
+            let cover = match (&shape, area) {
+                (Some(s), Some(a)) => s.cover(a.x + x, a.y + y),
+                _ => 255,
+            };
+            px.copy_from_slice(&[255, 255, 255, cover]);
+        }
         self.xform = Some(Xform {
             doc: doc.id,
             layer: doc.stack.active,
@@ -546,10 +646,14 @@ impl Paint {
             liq_last: (0.0, 0.0),
             liq_rev: false,
             liq_touched: false,
+            liq_patch: None,
+            drawn: None,
             held: None,
             dirty: true,
             bounds: Rect::new(0, 0, 0, 0),
+            mask,
             hist: Hist::default(),
+            flipped: (false, false),
         });
         self.sel = None;
         self.xform_paint(doc);
@@ -559,8 +663,42 @@ impl Paint {
     pub(super) fn xform_paint(&mut self, doc: &mut Doc) {
         let Some(x) = self.xform.as_mut().filter(|x| x.dirty) else { return };
         x.dirty = false;
+        // Liquify moves the pen, not the stroke's tick (the pose's `liq` counts finished strokes).
+        let pose = Pose { liq: 0, ..x.pose() };
+        let patch = x.liq_patch.take();
+        if let Some(b) = patch
+            && x.drawn == Some(pose)
+            && x.untransformed()
+            && let Some(img) = &x.liq_img
+        {
+            // Put back the layer under the dab's part, clear it as the lift did, and lay that part of the piece.
+            let (bx, by) = (x.bounds.x, x.bounds.y);
+            let r = meet(Rect::new(bx + b.0, by + b.1, b.2 - b.0, b.3 - b.1), doc.buf.full());
+            for y in r.y..r.y + r.h {
+                for xx in r.x..r.x + r.w {
+                    let p = doc.buf.before(xx, y);
+                    doc.buf.put(xx, y, p);
+                }
+            }
+            if let Some(area) = x.area {
+                lasso::clear(&mut doc.buf, meet(area, r), x.shape.as_ref());
+            }
+            let mut part = Img::new(r.w.max(0), r.h.max(0));
+            for y in 0..part.h {
+                let from = (((r.y - by + y) * img.w + r.x - bx) * 4) as usize;
+                let to = (y * part.w * 4) as usize;
+                part.d[to..to + (part.w * 4) as usize].copy_from_slice(&img.d[from..from + (part.w * 4) as usize]);
+            }
+            lasso::stamp(&mut doc.buf, &part, r.x, r.y);
+            return;
+        }
+        x.drawn = Some(pose);
         doc.buf.revert();
         doc.buf.begin();
+        if x.left_alone(&doc.buf) {
+            // Clearing a soft-edged piece and stamping it back would not give the pixels back (1 - c + c²).
+            return;
+        }
         if let Some(area) = x.area {
             lasso::clear(&mut doc.buf, area, x.shape.as_ref());
         }
@@ -568,21 +706,21 @@ impl Paint {
             x.liq_img = x.liq.as_ref().map(|f| warp::liquify(&x.src, f, x.smooth));
         }
         let img = if x.liq.is_some() { x.liq_img.as_ref().unwrap_or(&x.src) } else { &x.src };
-        let (made, px, py) = if x.has_mesh() {
-            let (pts, side) = x.mesh_grid(warp::FINE);
-            warp::mesh_render(img, &pts, side, x.smooth, (doc.buf.w, doc.buf.h))
-        } else if x.is_plain() {
-            let made = lasso::transform(img, x.deg, x.scale.0, x.scale.1, x.smooth);
-            let (px, py) = ((x.c.0 - made.w as f32 / 2.0).round() as i32, (x.c.1 - made.h as f32 / 2.0).round() as i32);
-            (made, px, py)
-        } else {
-            lasso::warp(img, x.corners(), x.smooth, (doc.buf.w, doc.buf.h))
-        };
+        if x.untransformed() {
+            // Laid as it is (what `lasso::transform` would make of it, without the copy), so a part drawn again
+            // after a Liquify dab matches.
+            let (px, py) = ((x.c.0 - img.w as f32 / 2.0).round() as i32, (x.c.1 - img.h as f32 / 2.0).round() as i32);
+            lasso::stamp(&mut doc.buf, img, px, py);
+            x.bounds = Rect::new(px, py, img.w, img.h);
+            return;
+        }
+        let (made, px, py) = x.render(img, (doc.buf.w, doc.buf.h));
         lasso::stamp(&mut doc.buf, &made, px, py);
         x.bounds = Rect::new(px, py, made.w, made.h);
     }
 
-    /// Keeps what was drawn, as one undo step, and selects the result.
+    /// Keeps what was drawn, as one undo step, and selects the result: the selection's own shape, moved and
+    /// reshaped with the piece.
     pub(super) fn xform_commit(&mut self, doc: &mut Doc) {
         self.xform_paint(doc);
         let Some(x) = self.xform.take() else { return };
@@ -590,8 +728,8 @@ impl Paint {
             doc.stack.wrote();
             Self::mark_changed(doc);
         }
-        self.shape = None;
-        self.sel = Some(x.bounds.clip(doc.buf.w, doc.buf.h)).filter(|r| !r.is_empty());
+        self.shape = x.moved_shape((doc.buf.w, doc.buf.h));
+        self.sel = self.shape.as_ref().map(|s| s.area);
         self.status.clear();
     }
 
@@ -643,7 +781,8 @@ impl Paint {
     /// Puts the layer back as it was before Ctrl+T.
     pub(super) fn xform_cancel(&mut self, doc: &mut Doc) {
         let Some(x) = self.xform.take() else { return };
-        doc.buf.revert();
+        // Cancel, not revert: the open stroke must go, or the next undo is a step that changes nothing.
+        doc.buf.cancel();
         self.sel = x.area;
         self.shape = x.shape;
         self.status.clear();
@@ -655,7 +794,21 @@ impl Paint {
         match doc {
             Some(d) if d.id == x.doc && d.stack.active == x.layer && (self.tool == x.tool || x.held.is_some()) => {}
             Some(d) if d.id == x.doc && d.stack.active == x.layer => self.xform_commit(d),
-            _ => self.xform = None,
+            Some(d) if d.id == x.doc => self.xform = None,
+            // Its canvas is no longer the one shown: the piece is kept there, as its own undo step.
+            _ => {
+                let id = x.doc;
+                match self.docs.remove(&id) {
+                    Some(mut other) => {
+                        self.xform_commit(&mut other);
+                        self.docs.insert(id, other);
+                        // Its selection belongs to that canvas, not to the one shown.
+                        self.sel = None;
+                        self.shape = None;
+                    }
+                    None => self.xform = None,
+                }
+            }
         }
     }
 
@@ -810,7 +963,7 @@ impl Paint {
     /// The tool bar's values while the box is up: where it is, its size in percent and its turn.
     pub(super) fn xform_values(&mut self, ui: &mut egui::Ui) {
         let Some(x) = self.xform.as_mut() else { return };
-        let (w, h) = (x.src.w as f32 * x.scale.0, x.src.h as f32 * x.scale.1);
+        let (w, h) = (x.src.w as f32 * x.scale.0.abs(), x.src.h as f32 * x.scale.1.abs());
         let (mut left, mut top) = (x.c.0 - w / 2.0, x.c.1 - h / 2.0);
         let (mut sw, mut sh) = (x.scale.0 * 100.0, x.scale.1 * 100.0);
         let mut deg = x.deg;
@@ -832,8 +985,8 @@ impl Paint {
         crate::theme::glyph(ui.painter(), "rotate", r.center(), crate::theme::TEXT_SECONDARY);
         num(ui, &mut deg, "", "°", "Turn, in degrees (drag a round handle outside a corner)");
         if changed {
-            x.scale = ((sw / 100.0).max(MIN_SCALE), (sh / 100.0).max(MIN_SCALE));
-            let (w, h) = (x.src.w as f32 * x.scale.0, x.src.h as f32 * x.scale.1);
+            x.scale = (least_scale(sw / 100.0), least_scale(sh / 100.0));
+            let (w, h) = (x.src.w as f32 * x.scale.0.abs(), x.src.h as f32 * x.scale.1.abs());
             x.c = (left + w / 2.0, top + h / 2.0);
             x.deg = (deg + 180.0).rem_euclid(360.0) - 180.0;
             x.dirty = true;
@@ -844,25 +997,28 @@ impl Paint {
     pub(super) fn xform_switches(&mut self, ui: &mut egui::Ui) {
         use crate::theme::GROUP_5;
         let Some(x) = self.xform.as_mut() else { return };
-        if crate::theme::segmented(
+        if crate::theme::segmented_icons(
             ui,
             &mut x.smooth,
-            &[(true, "Smooth", "Smooth resampling, for painted pictures"), (false, "Pixel", "Hard pixels, for pixel art")],
+            &[
+                (true, "blend", "Smooth", "Smooth resampling, for painted pictures"),
+                (false, "paint", "Pixel", "Hard pixels, for pixel art"),
+            ],
         ) {
             x.liq_img = None;
             x.dirty = true;
         }
         let mut mode = x.mode;
-        if crate::theme::segmented(
+        if crate::theme::segmented_icons(
             ui,
             &mut mode,
             &[
-                (Mode::Free, "Free", "Resize, move and turn the box"),
-                (Mode::Skew, "Skew", "Slide a side along itself to slant the piece"),
-                (Mode::Distort, "Distort", "Drag a corner or a side anywhere"),
-                (Mode::Perspective, "Perspective", "Drag a corner and its neighbours move the other way"),
-                (Mode::Warp, "Warp", "Bend the piece by dragging the points of a grid"),
-                (Mode::Liquify, "Liquify", "Push, twirl, pinch or bloat the pixels with a brush"),
+                (Mode::Free, "scale", "", "Free: resize, move and turn the box"),
+                (Mode::Skew, "edge", "", "Skew: slide a side along itself to slant the piece"),
+                (Mode::Distort, "vertex", "", "Distort: drag a corner or a side anywhere"),
+                (Mode::Perspective, "camview", "", "Perspective: drag a corner and its neighbours move the other way"),
+                (Mode::Warp, "grid", "", "Warp: bend the piece by dragging the points of a grid"),
+                (Mode::Liquify, "liquid", "", "Liquify: push, twirl, pinch or bloat the pixels with a brush"),
             ],
         ) {
             x.mode = mode;
@@ -879,7 +1035,7 @@ impl Paint {
                     x.dirty = true;
                 }
             }
-            if x.has_mesh() && crate::theme::btn_icon(ui, "undo", GROUP_5, "Reset warp").on_hover_text("Flatten the grid again").clicked() {
+            if x.has_mesh() && crate::theme::btn_icon(ui, "grid", GROUP_5, "Reset warp").on_hover_text("Flatten the grid again").clicked() {
                 x.mesh = [(0.0, 0.0); MESH_LEN];
                 x.dirty = true;
             }
@@ -913,7 +1069,7 @@ impl Paint {
                 self.opts.liq_strength = pct / 100.0;
             }
             if x.liq.is_some()
-                && crate::theme::btn_icon(ui, "undo", GROUP_5, "Reset liquify")
+                && crate::theme::btn_icon(ui, "liquid", GROUP_5, "Reset liquify")
                     .on_hover_text("Bring back the piece as it was before Liquify")
                     .clicked()
             {
@@ -923,14 +1079,14 @@ impl Paint {
                 x.dirty = true;
             }
         }
-        if !x.is_plain() && crate::theme::btn_icon(ui, "undo", GROUP_5, "Reset shape").on_hover_text("Straighten the box again").clicked() {
+        if !x.is_plain() && crate::theme::btn_icon(ui, "box", GROUP_5, "Reset shape").on_hover_text("Straighten the box again").clicked() {
             x.quad = NO_QUAD;
             x.dirty = true;
         }
         if crate::theme::btn_icon(ui, "mirror", GROUP_5, "Flip horizontally").on_hover_text("Mirror the piece left to right").clicked() {
             x.flip(true);
         }
-        if crate::theme::btn_icon(ui, "rotate", GROUP_5, "Flip vertically").on_hover_text("Mirror the piece top to bottom").clicked() {
+        if crate::theme::btn_icon(ui, "mirror_h", GROUP_5, "Flip vertically").on_hover_text("Mirror the piece top to bottom").clicked() {
             x.flip(false);
         }
     }

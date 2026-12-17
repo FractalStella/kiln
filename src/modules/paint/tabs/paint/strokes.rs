@@ -1,0 +1,573 @@
+//! Pointer drawing: press, drag and release of the paint tools, soft strokes, hold-to-snap and lasso points.
+use super::*;
+
+impl Paint {
+    pub(super) fn begin_draw(&mut self, doc: &mut Doc, x: i32, y: i32, button: u8, alt: bool, ctrl: bool) {
+        let selecting = matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand);
+        // On the selection tools Alt takes away from the selection, as in other painting apps; elsewhere it picks a colour.
+        if (alt && !selecting) || self.tool == Tool::Pick {
+            self.pick_at(doc, x, y, button);
+            self.drag = Some(Drag::Pick(button));
+            if let Some(s) = &mut self.spring {
+                s.2 = true;
+            }
+            return;
+        }
+        if self.tool == Tool::Text {
+            self.text_press(doc, x, y, button);
+            return;
+        }
+        let (x, y) = self.assist_begin(doc, x, y);
+        // Ctrl+click picks where to copy from (Alt stays the picker); it changes no pixels, so any layer will do.
+        if matches!(self.tool, Tool::Clone | Tool::Heal) && ctrl {
+            self.clone_src = Some((x, y));
+            self.clone_off = None;
+            self.note(format!("Copying from {x}, {y}"));
+            return;
+        }
+        // Auto-select: Move takes the layer under the pointer first, as painting apps do. A selection keeps the
+        // current layer, since the move carries what is selected on it.
+        if self.tool == Tool::Move
+            && self.opts.move_auto
+            && self.sel.is_none()
+            && let Some(k) = doc.stack.painted_at(&doc.buf, x, y)
+            && k != doc.stack.active
+        {
+            doc.stack.switch(&mut doc.buf, k);
+        }
+        if !doc.stack.list[doc.stack.active].shown && !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
+            self.status = "This layer is hidden: show it to draw on it".into();
+            return;
+        }
+        if !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) && self.refuse_folder(doc) {
+            return;
+        }
+        let locked = &doc.stack.list[doc.stack.active];
+        if doc.stack.refuses_paint() && !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
+            self.status = "This layer can't take paint: unlock or rasterize it".into();
+            return;
+        }
+        if locked.lock_pos && self.tool == Tool::Move {
+            self.status = "This layer's position is locked: unlock it in the Layers panel to move it".into();
+            return;
+        }
+        if matches!(self.tool, Tool::Clone | Tool::Heal) {
+            if self.clone_src.is_none() {
+                self.status = "Ctrl+click on the canvas first, to set where to copy from".into();
+                return;
+            }
+        }
+        let (a, o) = if button == 2 { (self.paint_colour(2), self.paint_colour(1)) } else { (self.paint_colour(1), self.paint_colour(2)) };
+        let tool = self.tool;
+        // A polygon being clicked out keeps the mode and the selection its first corner started with.
+        let next_corner = tool == Tool::Lasso && self.opts.lasso_poly && !self.outline.is_empty();
+        if !next_corner {
+            self.cur_mode = match (selecting, self.shift_held, alt) {
+                (false, ..) => lasso::SelMode::Replace,
+                (_, true, true) => lasso::SelMode::Intersect,
+                (_, true, false) => lasso::SelMode::Add,
+                (_, false, true) => lasso::SelMode::Subtract,
+                _ => self.sel_mode,
+            };
+            self.sel_base = (self.cur_mode != lasso::SelMode::Replace && tool != Tool::Wand)
+                .then(|| self.sel.map(|r| (r, self.active_shape())))
+                .flatten();
+        }
+        if !matches!(tool, Tool::Select | Tool::Lasso | Tool::Move) {
+            self.float = None;
+        }
+        doc.buf.guard = self.guard_for_tool();
+        doc.buf.lock_alpha = doc.stack.list[doc.stack.active].keep_alpha
+            && !doc.stack.editing_mask()
+            && !matches!(tool, Tool::Select | Tool::Lasso | Tool::Wand | Tool::Move);
+        doc.buf.begin();
+        let lays_colour = match tool {
+            Tool::Brush
+            | Tool::Pencil
+            | Tool::Dither
+            | Tool::Spray
+            | Tool::Fill
+            | Tool::Line
+            | Tool::Rect
+            | Tool::Ellipse
+            | Tool::Gradient => true,
+            Tool::Lasso => self.opts.lasso_fill,
+            _ => false,
+        };
+        if a[3] != 0 && lays_colour {
+            self.push_recent(if button == 2 { self.c2 } else { self.c1 });
+        }
+        let at = self.fine.unwrap_or((x as f32 + 0.5, y as f32 + 0.5));
+        let mut eo = self.tool_opts(tool);
+        let size = eo.size;
+        eo.size = pressed(size, self.size_pressure());
+        let mut d = Draw {
+            soft: vec![],
+            from: at,
+            raw: at,
+            tool,
+            x0: x,
+            y0: y,
+            lx: x,
+            ly: y,
+            a,
+            o,
+            new_sel: false,
+            mv: None,
+            path: vec![at],
+            rest_at: at,
+            rest_since: std::time::Instant::now(),
+            snapped: false,
+            clone: None,
+            eo: eo.clone(),
+            size,
+            sel_from: None,
+        };
+        let (sel, mut rng) = (self.sel, self.rng);
+        // A locked layer's pixels can't be carried away: a Ctrl+drag inside its selection moves only the outline.
+        let pinned = doc.stack.list[doc.stack.active].lock_pixels || doc.stack.list[doc.stack.active].lock_pos;
+        {
+            let mut c = Ctx { o: &eo, sel, rng: &mut rng };
+            match tool {
+                // Inside a selection the lasso carries it like the rectangle does; anywhere else it starts a new one.
+                Tool::Lasso if self.opts.lasso_poly && !self.outline.is_empty() => self.poly_point(doc, at),
+                Tool::Lasso => {
+                    let filling = self.opts.lasso_fill;
+                    if !filling && self.inside_selection(x, y) && self.cur_mode == lasso::SelMode::Replace {
+                        d.sel_from = self.carry_outline(doc, ctrl, pinned, &mut d.mv);
+                    } else {
+                        if self.cur_mode == lasso::SelMode::Replace && !filling {
+                            self.deselect();
+                        }
+                        self.outline = vec![at];
+                    }
+                }
+                Tool::Select => {
+                    if self.inside_selection(x, y) && self.cur_mode == lasso::SelMode::Replace {
+                        d.sel_from = self.carry_outline(doc, ctrl, pinned, &mut d.mv);
+                    } else {
+                        self.sel = None;
+                        self.shape = None;
+                        d.new_sel = true;
+                    }
+                }
+                Tool::Fill => {
+                    // A reference layer (not the current one) is the picture the fill finds its region in.
+                    // Both read in place, not copied (B4): every layer from the kept all-layers picture.
+                    let reference = doc.stack.reference_at();
+                    let all = reference.is_none() && eo.fill_all && doc.refresh_view();
+                    let seen = match reference {
+                        Some(k) => doc.stack.list[k].buf.as_ref().map(|b| &b.px[..]),
+                        None if all => doc.view.as_ref().map(|v| &v.px[..]),
+                        None => None,
+                    };
+                    flood_seen(&mut doc.buf, seen, &c, x, y, a);
+                }
+                Tool::Move => d.mv = Some(self.carry(doc, ctrl)),
+                Tool::Wand => {
+                    // A folder has no pixels of its own: the wand reads the picture.
+                    let folder = doc.stack.list[doc.stack.active].folder && !doc.stack.editing_mask();
+                    let reference = doc.stack.reference_at();
+                    let all = reference.is_none() && (eo.wand_all || folder) && doc.refresh_view();
+                    let src = match (reference.and_then(|k| doc.stack.list[k].buf.as_ref()), &doc.view) {
+                        (Some(r), _) => &r.px[..],
+                        (None, Some(v)) if all => &v.px[..],
+                        _ => &doc.buf.px[..],
+                    };
+                    let spans = if eo.wand_contig {
+                        ops::flood_spans(src, doc.buf.w, doc.buf.h, x, y, eo.tol, None)
+                    } else {
+                        ops::colour_spans(src, doc.buf.w, doc.buf.h, x, y, eo.tol)
+                    };
+                    let new = lasso::Shape::from_spans(&spans);
+                    let base = if self.cur_mode == lasso::SelMode::Replace { None } else { self.base_shape() };
+                    self.shape = match (base, new) {
+                        (Some(b), Some(n)) => lasso::Shape::combine(&b, &n, self.cur_mode),
+                        (Some(b), None) => Some(b),
+                        (None, n) => n,
+                    };
+                    self.sel = self.shape.as_ref().map(|s| s.area);
+                }
+                t if self.is_soft(t) => {
+                    let start = if self.shift_held { self.line_from.unwrap_or(at) } else { at };
+                    d.soft = self.soft_strokes(doc, &eo, t, start, at, a, o);
+                }
+                t if is_brush(t) => brush_at(&mut doc.buf, &mut c, t, x, y, a, o),
+                Tool::Clone | Tool::Heal => {
+                    if let Some(src) = self.clone_src {
+                        if !eo.clone_aligned || self.clone_off.is_none() {
+                            self.clone_off = Some((src.0 - x, src.1 - y));
+                        }
+                        let off = self.clone_off.unwrap_or((0, 0));
+                        // The layer itself is read back from the stroke's saved tiles (`PixBuf::before`); only every
+                        // layer needs a copy, taken from the kept all-layers picture.
+                        // The copy reads the layer as the stroke began (`PixBuf::before`): nothing may `end` the
+                        // buffer's stroke while this one is open.
+                        let mut run = clone::Run {
+                            src: eo.clone_all.then(|| doc.flat()),
+                            w: doc.buf.w,
+                            h: doc.buf.h,
+                            off,
+                            heal: tool == Tool::Heal,
+                            hard: eo.clone_hard,
+                            alpha: eo.clone_alpha,
+                            reached: Vec::new(),
+                        };
+                        clone::dab(&mut doc.buf, &mut run, x, y, eo.size, sel);
+                        doc.buf.keep_inside_guard();
+                        d.clone = Some(run);
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.rng = rng;
+        self.drag = Some(Drag::Draw(d));
+        if matches!(tool, Tool::Fill | Tool::Wand) {
+            self.end_draw(doc);
+        }
+    }
+    /// The smooth-brush strokes (one per mirrored or wrapped copy) of a press at `start`, carried on to `to` when that differs.
+    pub(super) fn soft_strokes(
+        &self,
+        doc: &mut Doc,
+        eo: &Opts,
+        t: Tool,
+        start: (f32, f32),
+        to: (f32, f32),
+        a: [u8; 4],
+        o: [u8; 4],
+    ) -> Vec<(symmetry::Aff, (f32, f32), soft::Stroke)> {
+        let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
+        let keep = doc.stack.list[doc.stack.active].keep_alpha && !doc.stack.editing_mask();
+        let group = soft::Group::new();
+        let lean = self.canvas_lean();
+        let sel = self.sel;
+        // A wet brush can look at every layer; one that is not cleaned starts with the last stroke's paint (QA-0165).
+        let flat = soft::Stroke::wants_flat(&eo.brush)
+            .then(|| Arc::new(crate::gfx::brush::wet::Flat { w: doc.buf.w, h: doc.buf.h, px: doc.flat() }));
+        let resume = self.wet_carry.clone().filter(|(uuid, _)| *uuid == eo.brush.uuid && soft::Stroke::keeps_paint(&eo.brush));
+        let erase = t == Tool::Eraser || a[3] == 0;
+        // Paper only shapes where paint lands: the eraser lifts it evenly.
+        let paper = if erase { None } else { eo.paper() };
+        let mut out = vec![];
+        for (flip, shift) in copies(eo, w, h) {
+            let from = mirrored(start, flip, shift);
+            let (main, other) = ([a[0], a[1], a[2]], [o[0], o[1], o[2]]);
+            let mut stroke = soft::Stroke::new(&eo.brush, from, main, other, erase, keep, &group);
+            stroke.lean(leaned(lean, flip));
+            if let Some(p) = &paper {
+                stroke.on_paper(p.clone());
+            }
+            if let Some(f) = &flat {
+                stroke.sample_from(f.clone());
+            }
+            if let Some((_, c)) = &resume {
+                stroke.resume(*c);
+            }
+            stroke.dab(&mut doc.buf, from, self.start_force(), sel);
+            if start != to {
+                stroke.move_to(&mut doc.buf, mirrored(to, flip, shift), self.force(), sel, false);
+            }
+            out.push((flip, shift, stroke));
+        }
+        out
+    }
+    /// A freehand stroke that has rested for `HOLD_SNAP` becomes the shape its path was heading for (QA-0203): the
+    /// stroke is drawn again as that line, rectangle or ellipse, and the rest of the drag leaves it alone.
+    pub(super) fn hold_snap(&mut self, doc: &mut Doc) {
+        let (sel, force) = (self.sel, self.force());
+        let Some(Drag::Draw(d)) = &mut self.drag else { return };
+        if d.snapped || d.mv.is_some() || d.rest_since.elapsed() < HOLD_SNAP || !d.eo.hold_snap || d.path.len() < 3 {
+            return;
+        }
+        let soft_tool = !d.soft.is_empty();
+        if !soft_tool && !is_brush(d.tool) {
+            return;
+        }
+        let Some(found) = quickshape::recognise(&d.path) else {
+            d.rest_since = std::time::Instant::now();
+            return;
+        };
+        d.snapped = true;
+        let (tool, a, o, eo) = (d.tool, d.a, d.o, d.eo.clone());
+        doc.buf.revert();
+        if soft_tool {
+            let line = quickshape::outline(&found);
+            let strokes = self.soft_strokes(doc, &eo, tool, line[0], line[0], a, o);
+            let Some(Drag::Draw(d)) = &mut self.drag else { return };
+            d.soft = strokes;
+            d.raw = line[line.len() - 1];
+            for p in &line[1..] {
+                for (flip, shifted, stroke) in &mut d.soft {
+                    stroke.move_to(&mut doc.buf, mirrored(*p, *flip, *shifted), force, sel, true);
+                }
+            }
+        } else {
+            let mut shape_opts = eo.clone();
+            shape_opts.fill_shape = false;
+            let col = if tool == Tool::Eraser { [0; 4] } else { a };
+            let mut rng = self.rng;
+            let mut c = Ctx { o: &shape_opts, sel, rng: &mut rng };
+            for (kind, p0, p1) in quickshape::pixel_pieces(&found) {
+                shape(&mut doc.buf, &mut c, kind, p0.0, p0.1, p1.0, p1.1, col, false);
+            }
+            self.rng = rng;
+        }
+        doc.buf.keep_inside_guard();
+        self.note("Snapped to a shape");
+    }
+    pub(super) fn move_draw(&mut self, doc: &mut Doc, x: i32, y: i32, shift: bool) {
+        let (sel, mut rng) = (self.sel, self.rng);
+        let lean_now = self.canvas_lean();
+        let force = self.force();
+        let pressure = self.size_pressure();
+        let fine = self.fine.unwrap_or((x as f32 + 0.5, y as f32 + 0.5));
+        let Some(Drag::Draw(d)) = &mut self.drag else {
+            self.rng = rng;
+            return;
+        };
+        let now = pressed(d.size, pressure);
+        // A shape is drawn again on every move: the firmest press it had sets its size, so lifting the pen does not
+        // thin it.
+        d.eo.size = if matches!(d.tool, Tool::Line | Tool::Rect | Tool::Ellipse) { d.eo.size.max(now) } else { now };
+        let wrap = d.eo.wrap;
+        let eo = &d.eo;
+        if d.snapped {
+            self.rng = rng;
+            return;
+        }
+        d.raw = fine;
+        if d.path.last().is_none_or(|p| (p.0 - fine.0).hypot(p.1 - fine.1) >= 0.5) {
+            d.path.push(fine);
+        }
+        if (d.rest_at.0 - fine.0).hypot(d.rest_at.1 - fine.1) * self.zoom > HOLD_SLOP {
+            d.rest_at = fine;
+            d.rest_since = std::time::Instant::now();
+        }
+        if d.tool == Tool::Lasso && d.mv.is_none() && d.sel_from.is_none() {
+            if !self.opts.lasso_poly && self.outline.last().is_none_or(|p| (p.0 - fine.0).hypot(p.1 - fine.1) >= 0.7) {
+                self.outline.push(fine);
+            }
+            self.rng = rng;
+            return;
+        }
+        if !d.soft.is_empty() {
+            let lean = lean_now;
+            for (flip, shifted, stroke) in &mut d.soft {
+                stroke.lean(leaned(lean, *flip));
+                stroke.move_to(&mut doc.buf, mirrored(fine, *flip, *shifted), force, sel, true);
+            }
+            doc.buf.keep_inside_guard();
+            self.rng = rng;
+            return;
+        }
+        let mut new_sel = None;
+        {
+            let mut c = Ctx { o: eo, sel, rng: &mut rng };
+            match d.tool {
+                t if is_brush(t) => {
+                    brush_line(&mut doc.buf, &mut c, t, (d.lx, d.ly), (x, y), d.a, d.o);
+                    d.lx = x;
+                    d.ly = y;
+                }
+                Tool::Clone | Tool::Heal => {
+                    if let Some(run) = &mut d.clone {
+                        clone::line(&mut doc.buf, run, (d.lx, d.ly), (x, y), eo.size, sel);
+                        doc.buf.keep_inside_guard();
+                    }
+                    d.lx = x;
+                    d.ly = y;
+                }
+                Tool::Line | Tool::Rect | Tool::Ellipse
+                    if eo.smooth && !eo.wrap && !symmetry::Sym::of(eo, doc.buf.w as f32, doc.buf.h as f32).active() =>
+                {
+                    doc.buf.revert();
+                    let mut to = fine;
+                    if shift {
+                        let (ex, ey) = ops::constrain(d.tool == Tool::Line, d.x0, d.y0, x, y);
+                        to = (ex as f32 + 0.5, ey as f32 + 0.5);
+                    }
+                    let what = match d.tool {
+                        Tool::Line => soft::Outline::Line,
+                        Tool::Rect => soft::Outline::Rect,
+                        _ => soft::Outline::Ellipse,
+                    };
+                    soft::smooth_shape(
+                        &mut doc.buf,
+                        what,
+                        d.from,
+                        to,
+                        eo.size as f32,
+                        eo.fill_shape && d.tool != Tool::Line,
+                        eo.round,
+                        (d.a[3] != 0).then_some([d.a[0], d.a[1], d.a[2]]),
+                        sel,
+                    );
+                }
+                Tool::Line | Tool::Rect | Tool::Ellipse => {
+                    doc.buf.revert();
+                    shape(&mut doc.buf, &mut c, d.tool, d.x0, d.y0, x, y, d.a, shift);
+                }
+                Tool::Gradient => {
+                    doc.buf.revert();
+                    gradient(&mut doc.buf, &c, d.x0, d.y0, x, y, d.a, d.o);
+                }
+                Tool::Select | Tool::Lasso => {
+                    if let Some((r, shape)) = &d.sel_from {
+                        let (dx, dy) = (x - d.x0, y - d.y0);
+                        self.shape = shape.as_ref().map(|s| s.moved_to(s.area.x + dx, s.area.y + dy));
+                        new_sel = Some(Rect::new(r.x + dx, r.y + dy, r.w, r.h));
+                    } else if d.new_sel {
+                        // Corners in either order, cut to the canvas: a drag wholly off it selects nothing.
+                        let (ax, ay) = (d.x0.min(x), d.y0.min(y));
+                        let r = Rect::new(ax, ay, d.x0.max(x) - ax + 1, d.y0.max(y) - ay + 1).clip(doc.buf.w, doc.buf.h);
+                        new_sel = Some(r);
+                    } else if let (Some(m), Some(_)) = (&d.mv, sel) {
+                        let (nx, ny) = (m.sx + x - d.x0, m.sy + y - d.y0);
+                        if let Some(shape) = place_moved(&mut doc.buf, m, nx, ny, wrap) {
+                            self.shape = Some(shape);
+                        }
+                        new_sel = Some(Rect::new(nx, ny, m.fl.w, m.fl.h));
+                    }
+                }
+                // The layer, or the selection when there is one; the selection follows it.
+                Tool::Move => {
+                    if let Some(m) = &d.mv {
+                        let (nx, ny) = (m.sx + x - d.x0, m.sy + y - d.y0);
+                        if let Some(shape) = place_moved(&mut doc.buf, m, nx, ny, wrap) {
+                            self.shape = Some(shape);
+                        }
+                        if sel.is_some() {
+                            new_sel = Some(Rect::new(nx, ny, m.fl.w, m.fl.h));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.rng = rng;
+        doc.buf.keep_inside_guard();
+        if new_sel.is_some() {
+            self.sel = new_sel.filter(|r| !r.is_empty());
+            if d.tool == Tool::Select && d.new_sel {
+                self.shape = new_sel.filter(|_| self.opts.sel_ellipse).and_then(lasso::Shape::from_ellipse);
+            }
+        }
+    }
+    /// Sets the selection to `new`, joined with the one there was when the press came (`base`: Shift adds, Alt takes away,
+    /// both keep the overlap). A click or a tiny loop leaves the selection as it was.
+    pub(super) fn join_sel(&mut self, base: Option<(Rect, Option<lasso::Shape>)>, new: Option<lasso::Shape>) {
+        let Some((rect, shape)) = base else {
+            self.shape = new;
+            self.sel = self.shape.as_ref().map(|s| s.area);
+            return;
+        };
+        match (shape.clone().or_else(|| lasso::Shape::from_rect(rect)), new) {
+            (Some(b), Some(n)) => {
+                self.shape = lasso::Shape::combine(&b, &n, self.cur_mode);
+                self.sel = self.shape.as_ref().map(|s| s.area);
+            }
+            _ => {
+                self.shape = shape;
+                self.sel = Some(rect);
+            }
+        }
+    }
+    /// A click in Polygon mode adds a corner; a click on the first corner closes the shape (Enter does too).
+    pub(super) fn poly_point(&mut self, doc: &mut Doc, at: (f32, f32)) {
+        let first = self.outline[0];
+        if self.outline.len() >= 3 && (first.0 - at.0).hypot(first.1 - at.1) <= POLY_CLOSE_PX {
+            self.poly_close(doc);
+        } else {
+            self.outline.push(at);
+        }
+    }
+    /// Selects the polygon being clicked out, joined with the selection there was.
+    pub(super) fn poly_close(&mut self, doc: &mut Doc) {
+        let new = lasso::Shape::from_outline(&self.outline, doc.buf.w, doc.buf.h).filter(|s| s.area.w * s.area.h > 1);
+        self.outline.clear();
+        if self.opts.lasso_fill {
+            self.sel_base = None;
+            self.lasso_fill(doc, new);
+            return;
+        }
+        let base = self.sel_base.take();
+        self.join_sel(base, new);
+    }
+    pub(super) fn end_draw(&mut self, doc: &mut Doc) {
+        let Some(d) = self.drag.take() else { return };
+        let mut loop_fill = None;
+        match d {
+            Drag::Draw(mut d) => {
+                let carried = d.mv.is_some() || d.sel_from.is_some();
+                if d.tool == Tool::Lasso && !carried && !d.eo.lasso_poly && d.eo.lasso_fill {
+                    loop_fill = Some(lasso::Shape::from_outline(&self.outline, doc.buf.w, doc.buf.h).filter(|s| s.area.w * s.area.h > 1));
+                    self.outline.clear();
+                    self.sel_base = None;
+                } else if d.tool == Tool::Lasso && !carried && !d.eo.lasso_poly {
+                    // A click, or a loop too small to see, is a click away: it clears the selection.
+                    self.shape = lasso::Shape::from_outline(&self.outline, doc.buf.w, doc.buf.h).filter(|s| s.area.w * s.area.h > 1);
+                    self.sel = self.shape.as_ref().map(|s| s.area);
+                    self.outline.clear();
+                }
+                if !d.soft.is_empty() {
+                    let (force, sel) = (self.force(), self.sel);
+                    for (flip, shift, stroke) in &mut d.soft {
+                        stroke.move_to(&mut doc.buf, mirrored(d.raw, *flip, *shift), force, sel, false);
+                    }
+                    // Wet paper belongs to one canvas: another canvas starts dry.
+                    if self.damp.0 != self.cur {
+                        self.damp = (self.cur, Default::default());
+                    }
+                    let now = self.start.elapsed().as_secs_f64();
+                    for (_, _, stroke) in &mut d.soft {
+                        stroke.finish_on(&mut doc.buf, sel, &mut self.damp.1, now);
+                    }
+                    let uuid = d.eo.brush.uuid.clone();
+                    self.wet_carry = d
+                        .soft
+                        .first()
+                        .and_then(|(_, _, s)| s.carried())
+                        .filter(|_| soft::Stroke::keeps_paint(&d.eo.brush))
+                        .map(|c| (uuid, c));
+                    self.line_from = Some(d.raw);
+                }
+                if d.tool == Tool::Select && d.new_sel && self.sel.is_some_and(|s| s.w * s.h <= 1) {
+                    self.sel = None;
+                }
+                if matches!(d.tool, Tool::Select | Tool::Lasso)
+                    && !carried
+                    && !(d.tool == Tool::Lasso && d.eo.lasso_poly)
+                    && !(d.tool == Tool::Lasso && d.eo.lasso_fill)
+                {
+                    if let Some(base) = self.sel_base.take() {
+                        let new = if d.tool == Tool::Select {
+                            self.shape.clone().or_else(|| self.sel.and_then(lasso::Shape::from_rect))
+                        } else {
+                            self.shape.clone()
+                        };
+                        self.join_sel(Some(base), new);
+                    }
+                }
+                if doc.buf.end() {
+                    doc.stack.wrote();
+                    Self::mark_changed(doc);
+                }
+                doc.buf.guard = None;
+                doc.buf.lock_alpha = false;
+                // A carried selection stays floating: the next drag moves the same piece.
+                self.float = match (d.mv, self.sel) {
+                    (Some(mv), Some(at)) if !d.eo.wrap => {
+                        Some(Float { doc: doc.id, layer: doc.stack.active, version: doc.buf.version, at, mv })
+                    }
+                    _ => None,
+                };
+            }
+            _ => {}
+        }
+        if let Some(shape) = loop_fill {
+            self.lasso_fill(doc, shape);
+        }
+    }
+}

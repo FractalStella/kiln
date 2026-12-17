@@ -104,7 +104,7 @@ fn masks_survive_save_and_load_and_copies() {
     let (mut s, b) = masked();
     s.list[1].mask_on = false;
     let flat = s.flat(&b);
-    let (meta, pics) = s.save(&b).unwrap();
+    let (meta, pics) = s.save(&b).unwrap().unwrap();
     assert_eq!(pics.len(), 3, "two layers and one mask");
     let (mut back, mut live) = Stack::load(&meta, &pics, &flat, 4, 4).unwrap();
     assert!(back.list[1].masked && !back.list[1].mask_on && !back.editing_mask());

@@ -185,6 +185,13 @@ pub fn bar_frame() -> egui::Frame {
     super::flush_dock()
 }
 
+/// A flush bar along the top or bottom of a module's work area (Paint's tool bar, canvas tabs and status bar):
+/// `bar_frame` in an edge panel, so every module's strips look the same.
+pub fn edge_bar<R>(ui: &mut egui::Ui, id: &str, top: bool, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let panel = if top { egui::Panel::top(id) } else { egui::Panel::bottom(id) };
+    panel.frame(bar_frame()).show(ui, add).inner
+}
+
 fn rail_id(id: &str) -> egui::Id {
     egui::Id::unique(("kiln_rail_columns", id))
 }

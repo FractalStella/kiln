@@ -66,6 +66,34 @@ pub struct GpuStack {
     drawn: Option<Vec<PlanStep>>,
     /// Bytes copied to the GPU so far (tests and the benchmark read it).
     pub uploaded_bytes: u64,
+    /// What this `sync` copied: None = nothing, Some(None) = a whole picture, Some(Some(r)) = only inside `r`.
+    changed: Option<Option<Rect>>,
+}
+
+/// The most GPU memory the compositor's targets may take before the CPU draws the canvas instead: one folder level
+/// on an 8192 px canvas (2.25 GB), eight on a 4096 px one.
+const TARGET_BUDGET: u64 = 5 << 29;
+
+/// How deep the plan's folders nest (0 for none).
+pub fn plan_depth(plan: &[PlanStep]) -> usize {
+    let (mut open, mut deepest) = (0usize, 0usize);
+    for step in plan {
+        match step {
+            PlanStep::Begin { .. } => {
+                open += 1;
+                deepest = deepest.max(open);
+            }
+            PlanStep::End => open = open.saturating_sub(1),
+            PlanStep::Draw(_) => {}
+        }
+    }
+    deepest
+}
+
+/// The bytes of the compositor's targets for a `w` by `h` canvas with folders `depth` deep: per level a stage and a
+/// scratch texture of 8 bytes a pixel, plus the 4-byte display.
+pub fn targets_bytes(w: u64, h: u64, depth: usize) -> u64 {
+    w * h * (16 * (depth as u64 + 1) + 4)
 }
 
 impl GpuStack {
@@ -77,6 +105,7 @@ impl GpuStack {
             held: HashMap::new(),
             drawn: None,
             uploaded_bytes: 0,
+            changed: None,
         }
     }
     /// The composed picture, premultiplied by alpha (the compositor's transparent output). Valid after `sync`
@@ -100,7 +129,13 @@ impl GpuStack {
             self.fall_back();
             return false;
         };
+        if targets_bytes(live.w as u64, live.h as u64, plan_depth(&plan)) > TARGET_BUDGET {
+            // Too much GPU memory for the folder levels on this canvas: the CPU draws it (B15).
+            self.fall_back();
+            return false;
+        }
         let before = self.uploaded_bytes;
+        self.changed = None;
         // Read before the pixel copies clear it: the effects picture of the current layer changed this far out.
         let live_changed = live.px_dirty.map(|d| stack.fx_area(d));
         let fx = stack.fx_pictures(live, live_changed);
@@ -119,11 +154,22 @@ impl GpuStack {
         if self.uploaded_bytes == before && self.drawn.as_ref() == Some(&plan) && self.comp.size == (live.w as u32, live.h as u32) {
             return true;
         }
-        if !self.draw(&plan, live.w as u32, live.h as u32) {
+        let same = self.drawn.as_ref() == Some(&plan) && self.comp.size == (live.w as u32, live.h as u32);
+        // Only the copied area is drawn again when the layers are the same: a dab on a big canvas costs its size (B2).
+        let area = if same { self.changed.flatten() } else { None };
+        if !self.draw(&plan, live.w as u32, live.h as u32, area) {
             return false;
         }
         self.drawn = Some(plan);
         true
+    }
+    /// Notes that rectangle `r` of a picture was copied (None = all of it).
+    fn note(&mut self, r: Option<Rect>) {
+        self.changed = Some(match (self.changed, r) {
+            (None, r) => r,
+            (Some(Some(a)), Some(b)) => Some(a.union(&b)),
+            _ => None,
+        });
     }
     /// Lets go of the compositor's targets while the CPU draws the canvas (they are made again on the next draw).
     fn fall_back(&mut self) {
@@ -151,6 +197,7 @@ impl GpuStack {
                     self.held.insert(key, Held { kept, from, size, serial: 0, seen: true });
                 }
             }
+            self.note(Some(r));
             self.uploaded_bytes += (r.w * r.h) as u64 * if picture == Picture::Mask { 1 } else { 4 };
         }
         if let Some(h) = self.held.get_mut(&key) {
@@ -170,6 +217,7 @@ impl GpuStack {
             self.write(&h.kept, px, size.0, r);
         }
         if let Some(r) = area.filter(|r| !r.is_empty()) {
+            self.note(Some(r));
             self.uploaded_bytes += (r.w * r.h * 4) as u64;
         }
         if let Some(h) = self.held.get_mut(&key) {
@@ -200,9 +248,11 @@ impl GpuStack {
             }
         }
     }
-    /// Draws `plan` into the display texture. False when a picture it names is missing.
-    fn draw(&mut self, plan: &[PlanStep], w: u32, h: u32) -> bool {
-        self.comp.resize(w, h);
+    /// Draws `plan` into the display texture, only inside `area` when given. False when a picture it names is
+    /// missing.
+    fn draw(&mut self, plan: &[PlanStep], w: u32, h: u32, area: Option<Rect>) -> bool {
+        // New targets hold nothing yet: the whole picture is drawn.
+        let area = if self.comp.resize(w, h) { None } else { area };
         let (wf, hf) = (w as f32, h as f32);
         let whole = [0.0, 0.0, wf, hf];
         let colour = |uid: u32, picture: Picture| match self.held.get(&(uid, picture)).map(|h| &h.kept) {
@@ -247,7 +297,8 @@ impl GpuStack {
                 }
             }
         }
-        self.comp.compose(&layers, [0.0; 3], true);
+        let area = area.map(|r| [r.x.max(0) as u32, r.y.max(0) as u32, (r.x + r.w).max(0) as u32, (r.y + r.h).max(0) as u32]);
+        self.comp.compose_in(&layers, [0.0; 3], true, area);
         true
     }
     /// The display texture read back (tests).

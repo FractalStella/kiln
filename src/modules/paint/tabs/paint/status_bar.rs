@@ -8,24 +8,28 @@ const FACT_GAP: f32 = 20.0;
 const PRESETS_W: f32 = 78.0;
 /// How long a status message stays before it fades.
 const STATUS_SHOWN_SECS: f64 = 5.0;
+/// Why the view does not turn: the board draws the other canvases upright.
+pub(super) const ROTATE_BOARD_TIP: &str = "Rotate view is off while the board shows other canvases: it draws them upright";
+
+/// The height the zoom pill takes at the canvas's bottom edge (its buttons, padding and gap), which Fit leaves free.
+pub(super) const PILL_ROOM: f32 = crate::theme::size::TOOL_BUTTON + 2.0 * crate::theme::size::GAP_S + crate::theme::size::GAP_M;
 
 impl Paint {
     /// The bottom bar: size, colour format, the pixel under the pointer and the current layer; messages at the right.
-    pub(super) fn status_bar(&mut self, ui: &mut egui::Ui, doc: Option<&Doc>) {
+    /// `here` is the colour seen under the pointer (`Doc::seen`), with its place.
+    pub(super) fn status_bar(&mut self, ui: &mut egui::Ui, doc: Option<&Doc>, here: Option<((i32, i32), [u8; 4])>) {
         let fact = |ui: &mut egui::Ui, text: String| {
             ui.label(egui::RichText::new(text).size(crate::theme::text::SMALL).color(crate::theme::TEXT_SECONDARY));
         };
-        let mouse = self.mouse;
         let left = move |ui: &mut egui::Ui| {
             ui.spacing_mut().item_spacing.x = FACT_GAP;
             let Some(d) = doc else { return };
             fact(ui, format!("{} × {} px", d.buf.w, d.buf.h));
             // Every Paint canvas is 8-bit RGBA in sRGB until Paint gains other formats (docs/modules/Paint.md).
             fact(ui, "RGBA 8-bit · sRGB".into());
-            match mouse.filter(|(x, y)| *x >= 0 && *y >= 0 && *x < d.buf.w && *y < d.buf.h) {
-                Some((x, y)) => {
-                    // The colour you see (every layer and its opacity), not just the current layer's pixel.
-                    let p = d.stack.seen(&d.buf, x, y);
+            match here {
+                // The colour you see (every layer and its opacity), not just the current layer's pixel.
+                Some(((x, y), p)) => {
                     let alpha = if p[3] < 255 { format!(" a{}", p[3]) } else { String::new() };
                     fact(ui, format!("x {x} y {y}  {}{alpha}", ops::rgb2hex([p[0], p[1], p[2]])));
                 }
@@ -48,8 +52,9 @@ impl Paint {
             ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(STATUS_SHOWN_SECS - (now - since)));
         }
         let status = self.status.clone();
+        let colour = if self.status == self.status_note { crate::theme::TEXT_SECONDARY } else { crate::theme::WARNING };
         let right = move |ui: &mut egui::Ui| {
-            ui.label(egui::RichText::new(status).size(crate::theme::text::SMALL).color(crate::theme::WARNING));
+            ui.label(egui::RichText::new(status).size(crate::theme::text::SMALL).color(colour));
         };
         let right = (!self.status.is_empty()).then(|| Box::new(right) as crate::theme::bars::Slot);
         let slots = crate::theme::Slots { left: Some(Box::new(left)), centre: None, right };
@@ -75,8 +80,9 @@ impl Paint {
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = size::GAP_S;
-                            if crate::theme::icon_btn(ui, "search", "Zoom out").clicked() {
-                                self.set_zoom_at_centre(self.zoom / 2.0);
+                            // The same actions the keys run, so the pill zooms by the same steps.
+                            if crate::theme::icon_btn(ui, "minus", &actions::tip(&actions::ZOOM_OUT)).clicked() {
+                                self.queued.push(actions::ZOOM_OUT.id);
                             }
                             // The zoom is typed here or picked from the presets (QA-0174); Ctrl+0 fits, Ctrl+1 is 100 %.
                             let mut percent = (self.zoom * 100.0).round();
@@ -85,6 +91,9 @@ impl Paint {
                             let r = ui.add_sized([56.0, size::CONTROL], field).on_hover_text("Zoom: drag or type; right-click for presets");
                             if r.changed() {
                                 self.set_zoom_at_centre(percent / 100.0);
+                            }
+                            if crate::theme::icon_btn(ui, "plus", &actions::tip(&actions::ZOOM_IN)).clicked() {
+                                self.queued.push(actions::ZOOM_IN.id);
                             }
                             r.context_menu(|ui| {
                                 // The same actions the keys run, so the behaviour lives in one place.
@@ -105,8 +114,12 @@ impl Paint {
                                 self.fit_pending = true;
                             }
                             // The turned view's angle (QA-0175); a click turns the view on, a right-click upright again.
-                            let turn = crate::theme::icon_btn(ui, "rotate", "Rotate view; right-click to turn it upright");
-                            if turn.clicked() && self.docs.len() <= 1 {
+                            let single = !self.board_shows_others();
+                            let tip = if single { "Rotate view; right-click to turn it upright" } else { ROTATE_BOARD_TIP };
+                            let turn =
+                                crate::theme::enabled_group(ui, single, ROTATE_BOARD_TIP, |ui| crate::theme::icon_btn(ui, "rotate", tip))
+                                    .inner;
+                            if turn.clicked() {
                                 self.rotate_view(ROTATE_STEP);
                             }
                             if turn.secondary_clicked() {
@@ -142,10 +155,18 @@ impl Paint {
                 egui::ComboBox::from_id_salt("palpreset").selected_text("Presets").width(PRESETS_W).show_ui(ui, |ui| {
                     for (name, cols) in ops::palette_presets() {
                         if ui.selectable_label(false, name).clicked() {
-                            self.palette = cols.iter().filter_map(|h| ops::hex2rgb(h)).collect();
+                            self.replace_palette(cols.iter().filter_map(|h| ops::hex2rgb(h)).collect());
                         }
                     }
                 });
+                if let Some(n) = self.palette_before.as_ref().map(Vec::len) {
+                    let tip = format!("Undo the last palette change: back to {n} colours (press again to redo)");
+                    if crate::theme::icon_btn(ui, "undo", &tip).clicked()
+                        && let Some(before) = self.palette_before.take()
+                    {
+                        self.palette_before = Some(std::mem::replace(&mut self.palette, before));
+                    }
+                }
                 if crate::theme::enabled_group(ui, !self.clear[0], "A transparent colour cannot go in the palette", |ui| {
                     crate::theme::icon_btn(ui, "plus", "Add the brush colour to the palette")
                 })
@@ -183,11 +204,18 @@ impl Paint {
                     if v.is_empty() {
                         self.status = "No colors found".into();
                     } else {
-                        self.palette = v;
+                        self.replace_palette(v);
                     }
                 }
                 Err(e) => self.status = format!("Palette: {e}"),
             }
+        }
+    }
+
+    /// Replaces the whole palette, keeping the old one for the palette's Undo button.
+    fn replace_palette(&mut self, new: Vec<[u8; 3]>) {
+        if new != self.palette {
+            self.palette_before = Some(std::mem::replace(&mut self.palette, new));
         }
     }
 
@@ -205,7 +233,7 @@ impl Paint {
                 ui.close();
             }
             if crate::theme::btn_any(ui, crate::theme::danger("Clear palette")).clicked() {
-                self.palette.clear();
+                self.replace_palette(vec![]);
                 ui.close();
             }
             ui.separator();
@@ -216,9 +244,11 @@ impl Paint {
                     .clicked()
                 {
                     if let Some(d) = doc {
-                        let p = ops::extract_palette(&d.buf.crop(d.buf.full()), self.extract_n as usize);
+                        // The picture as it shows, every layer, not only the current one.
+                        let seen = Img { w: d.buf.w, h: d.buf.h, d: d.stack.flat(&d.buf) };
+                        let p = ops::extract_palette(&seen, self.extract_n as usize);
                         if !p.is_empty() {
-                            self.palette = p;
+                            self.replace_palette(p);
                         }
                     }
                     ui.close();

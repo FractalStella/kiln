@@ -73,7 +73,7 @@ impl Paint {
             let (r, _) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::hover());
             let back = ERect::from_min_size(r.min + vec2(13.0, 13.0), vec2(22.0, 22.0));
             let front = ERect::from_min_size(r.min + vec2(1.0, 1.0), vec2(22.0, 22.0));
-            // The second colour swaps in without opening the picker (QA-0089); the front square opens it.
+            // The second colour swaps in without opening the picker (QA-0089); the front square shows the Colour dock.
             let swap_hit = ui.interact(back, ui.scope_id().with("second_colour"), Sense::click());
             let resp = ui.interact(front, ui.scope_id().with("brush_colour"), Sense::click());
             if crate::theme::steady_tip(swap_hit, |ui| {
@@ -94,12 +94,11 @@ impl Paint {
                 egui::StrokeKind::Outside,
             );
             let resp = crate::theme::steady_tip(resp, |ui| {
-                ui.label("Colours: primary (left mouse) and secondary (right mouse). Click to pick colours");
+                ui.label("Colours: primary (left mouse) and secondary (right mouse). Click to pick colours in the Colour dock");
             });
-            egui::Popup::menu(&resp)
-                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                .align(egui::RectAlign::RIGHT_START)
-                .show(|ui| self.colour_popover(ui));
+            if resp.clicked() {
+                self.show_panel("colour");
+            }
             if crate::theme::icon_btn(ui, "switch", "Swap the brush colour and the second colour (X)").clicked() {
                 self.swap_colors();
             }
@@ -125,9 +124,10 @@ impl Paint {
             if crate::theme::icon_text_button(
                 ui,
                 "patterns",
-                "Navigator",
+                "Navigator card",
                 self.navigator,
-                "The whole picture with the visible part outlined: drag to pan, zoom, fit",
+                "A small Navigator floating at the canvas's corner: the whole picture with the visible part outlined. \
+                 The Navigator tab is in the Game preview dock",
             )
             .clicked()
             {
@@ -141,16 +141,6 @@ impl Paint {
                 ui.close();
             }
         });
-    }
-    /// The swatches' popover: the same picker as the Colour dock (wheel, sliders, harmony, recent colours), so one picker
-    /// looks the same everywhere.
-    pub(super) fn colour_popover(&mut self, ui: &mut egui::Ui) {
-        ui.set_min_width(230.0);
-        ui.set_max_width(230.0);
-        crate::theme::section(ui, "Colour");
-        self.colour_panel(ui);
-        self.colour_details(ui);
-        ui.label(egui::RichText::new("The palette is in the Colour dock").small().color(crate::theme::TEXT_MUTED));
     }
     pub(super) fn new_dialog(&mut self, cx: &TabCtx) {
         let name = format!("canvas_{}", cx.shared.textures.len() + 1);
@@ -203,7 +193,7 @@ impl Paint {
                             th.id(),
                             ERect::from_center_size(tr.center(), s * k),
                             ERect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                            crate::theme::TEXT,
+                            crate::theme::NO_TINT,
                         );
                     }
                     p.with_clip_rect(r.shrink(4.0)).text(
@@ -224,11 +214,17 @@ impl Paint {
                     if resp.double_clicked() {
                         act = Some(("rename", *id));
                     } else if resp.clicked() {
-                        act = Some(("open", *id));
+                        act = Some(("pick", *id));
                     }
                     resp.context_menu(|ui| {
-                        for (l, a) in [("Open", "open"), ("Rename…", "rename"), ("Duplicate", "dup"), ("Delete…", "delete")] {
-                            if crate::theme::btn_any(ui, l).clicked() {
+                        use crate::theme::{DANGER, GROUP_6};
+                        for (icon, tint, l, a) in [
+                            ("open", GROUP_6, "Open", "open"),
+                            ("text", GROUP_6, "Rename…", "rename"),
+                            ("duplicate", GROUP_6, "Duplicate", "dup"),
+                            ("delete", DANGER, "Delete…", "delete"),
+                        ] {
+                            if crate::theme::menu_item_icon(ui, icon, tint, l).clicked() {
                                 act = Some((a, *id));
                                 ui.close();
                             }
@@ -239,7 +235,7 @@ impl Paint {
         });
         let Some((a, id)) = act else { return };
         match a {
-            "open" => self.select_tex(id),
+            "open" | "pick" => self.select_tex(id),
             "rename" => {
                 let name = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
                 self.dialog = Some(Dialog::Rename { id, name });
@@ -248,17 +244,32 @@ impl Paint {
                 let name = cx.shared.texture(id).map_or("texture".into(), |t| format!("{}_copy", t.name));
                 match doc.as_ref().filter(|d| d.id == id) {
                     Some(d) => self.duplicate_canvas(cx, d, &name),
-                    None => {
-                        if let Some((w, h, px)) = cx.shared.texture(id).map(|t| (t.w as i32, t.h as i32, t.rgba.to_vec())) {
-                            self.add_tex(cx, &name, w, h, px);
+                    // Another canvas keeps its layers too: from its open document, or from the layers kept for it.
+                    None => match self.docs.remove(&id) {
+                        Some(other) => {
+                            self.duplicate_canvas(cx, &other, &name);
+                            self.docs.insert(id, other);
                         }
-                    }
+                        None => {
+                            let kept = self.kept.get(&id).cloned();
+                            if let Some((w, h, px, tags)) = cx.shared.texture(id).map(|t| (t.w as i32, t.h as i32, t.rgba.to_vec(), t.tags))
+                            {
+                                let copy = self.add_tex(cx, &name, w, h, px);
+                                cx.shared.set_texture_tags(copy, tags);
+                                if let Some(kept) = kept {
+                                    self.kept.insert(copy, kept);
+                                }
+                            }
+                        }
+                    },
                 }
             }
             "delete" => self.dialog = Some(Dialog::Delete { id }),
             _ => {}
         }
-        if a != "dup" {
+        // A click on a card switches canvas and keeps the list open, so a second click can still make it a
+        // double-click (rename); the list closes on a click outside it.
+        if !matches!(a, "dup" | "pick") {
             ui.close();
         }
     }
@@ -278,7 +289,7 @@ impl Paint {
     /// The open canvases as tabs, in a row on top of the canvas area (topbar mockup, rec 1366): Paint has no menu
     /// bar of its own any more, its menus are in the shell's one top bar (`Tab::menus`).
     pub(super) fn canvas_tabs_row(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
-        egui::Panel::top("paint_canvas_tabs").frame(crate::theme::bar_frame()).show(ui, |ui| {
+        crate::theme::edge_bar(ui, "paint_canvas_tabs", true, |ui| {
             ui.horizontal(|ui| self.tab_strip(ui, cx));
         });
     }
@@ -303,11 +314,15 @@ impl Paint {
     pub(super) fn shell_menus(&mut self, ui: &mut egui::Ui) {
         self.with_doc(|p, doc| {
             if let Some(d) = doc.as_mut() {
-                p.edit_menu(ui, d);
-                p.image_menu(ui, d);
-                p.layer_bar_menu(ui, d);
-                p.select_menu(ui, d);
-                p.filter_menu(ui, d);
+                // An open adjustment holds the layer: the menus that change pixels, layers or the selection wait.
+                let free = p.live.is_none();
+                crate::theme::enabled_group(ui, free, "Apply or cancel the open adjustment first", |ui| {
+                    p.edit_menu(ui, d);
+                    p.image_menu(ui, d);
+                    p.layer_bar_menu(ui, d);
+                    p.select_menu(ui, d);
+                    p.filter_menu(ui, d);
+                });
                 p.view_menu(ui, d);
             }
         });
@@ -343,7 +358,7 @@ impl Paint {
                 self.new_dialog(cx);
                 ui.close();
             }
-            crate::theme::sub_menu(ui, "Open canvas", "folder", |ui| self.gallery(ui, cx, doc));
+            crate::theme::sub_menu_open(ui, "Open canvas", "folder", |ui| self.gallery(ui, cx, doc));
             self.import_menu(ui);
             let Some(d) = doc.as_mut() else { return };
             self.references_menu(ui);
@@ -423,7 +438,7 @@ impl Paint {
             self.flip_view = !self.flip_view;
         }
         // One turned view for several open canvases is not supported: the entry says so instead of doing nothing.
-        let one = self.docs.len() <= 1;
+        let one = !self.board_shows_others();
         let keys = format!("{} {}", actions::keys(&actions::ROTATE_LEFT), actions::keys(&actions::ROTATE_RIGHT));
         if crate::theme::enabled_group(ui, one, "Close the other canvases to rotate the view", |ui| {
             menu_item_icon(ui, "rotate", INFO, &format!("Rotate view   {keys}")).on_hover_text(ROTATE_TIP)

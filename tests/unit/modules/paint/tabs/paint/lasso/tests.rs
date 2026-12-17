@@ -23,15 +23,34 @@ fn turning_and_scaling_a_cut_out_moves_the_right_pixels() {
     let mut d = vec![0u8; 4 * 2 * 4];
     d[..4].copy_from_slice(&[9, 8, 7, 255]);
     let image = Img { w: 4, h: 2, d };
-    let turned = transform(&image, 90.0, 1.0, 1.0, false);
+    let (turned, ..) = transform(&image, 90.0, 1.0, 1.0, false, (2.0, 2.0), (64, 64));
     assert_eq!((turned.w, turned.h), (2, 4));
     assert_eq!(&turned.d[4..8], &[9, 8, 7, 255]);
-    let doubled = transform(&image, 0.0, 2.0, 2.0, false);
+    let (doubled, ..) = transform(&image, 0.0, 2.0, 2.0, false, (4.0, 2.0), (64, 64));
     assert_eq!((doubled.w, doubled.h), (8, 4));
     assert_eq!(&doubled.d[..4], &[9, 8, 7, 255]);
     assert_eq!(&doubled.d[(8 + 1) * 4..(8 + 1) * 4 + 4], &[9, 8, 7, 255]);
-    let same = transform(&image, 0.0, 1.0, 1.0, true);
-    assert_eq!(same.d, image.d);
+    let (same, x, y) = transform(&image, 0.0, 1.0, 1.0, true, (2.0, 1.0), (64, 64));
+    assert_eq!((same.d, x, y), (image.d, 0, 0));
+}
+
+#[test]
+fn a_transformed_piece_is_cut_to_the_canvas_not_to_a_fixed_size() {
+    let image = Img { w: 100, h: 10, d: vec![255; 100 * 10 * 4] };
+    let (made, x, y) = transform(&image, 0.0, 100.0, 1.0, false, (-10.0, 5.0), (64, 64));
+    assert_eq!((x, y, made.w, made.h), (0, 0, 64, 10));
+    assert!(made.d.chunks_exact(4).all(|p| p[3] == 255));
+    let (_, x, y) = transform(&image, 0.0, 1.0, 1.0, false, (500.0, 500.0), (64, 64));
+    assert_eq!((x, y), (0, 0));
+}
+
+#[test]
+fn shrinking_a_piece_blends_the_pixels_it_drops() {
+    // Thin black and white stripes shrunk to a quarter average to grey rather than picking one of them.
+    let d = (0..16 * 16).flat_map(|i| if i % 2 == 0 { [0, 0, 0, 255] } else { [255, 255, 255, 255] }).collect();
+    let image = Img { w: 16, h: 16, d };
+    let (small, ..) = transform(&image, 0.0, 0.25, 0.25, true, (2.0, 2.0), (64, 64));
+    assert!(small.d.chunks_exact(4).all(|p| p[3] == 0 || (100..156).contains(&p[0])), "{:?}", &small.d[..16]);
 }
 
 #[test]
@@ -119,13 +138,52 @@ fn colour_range_takes_the_near_colours_of_the_drawn_pixels() {
 }
 
 #[test]
-fn a_border_is_the_grown_selection_without_the_shrunk_one() {
+fn a_border_is_the_band_inside_the_edge_as_wide_as_set() {
     let base = Shape::from_rect(Rect::new(2, 2, 6, 6)).unwrap();
-    let outer = base.resized(1, 20, 20).unwrap();
-    let inner = base.resized(-1, 20, 20).unwrap();
-    let band = Shape::combine(&outer, &inner, SelMode::Subtract).unwrap();
-    assert!(band.holds(1, 4) && band.holds(8, 4) && band.holds(4, 1) && band.holds(4, 8));
-    assert!(!band.holds(4, 4) && !band.holds(0, 0));
+    let band = base.band(1, 20, 20).unwrap();
+    assert!(band.holds(2, 4) && band.holds(7, 4) && band.holds(4, 2) && band.holds(4, 7));
+    assert!(!band.holds(1, 4) && !band.holds(3, 4) && !band.holds(4, 4));
+}
+
+#[test]
+fn a_border_of_the_whole_canvas_runs_along_its_edge() {
+    let band = Shape::from_rect(Rect::new(0, 0, 10, 10)).unwrap().band(2, 10, 10).unwrap();
+    assert!(band.holds(0, 5) && band.holds(1, 5) && band.holds(9, 5) && !band.holds(2, 5) && !band.holds(5, 5));
+}
+
+#[test]
+fn growing_rounds_the_corners() {
+    let grown = square(20, 20, 4).resized(5, 64, 64).unwrap();
+    assert!(grown.holds(15, 22) && grown.holds(22, 15));
+    // A diamond would reach (17, 17) at distance 3 + 3 = 6 > 5; a disc reaches it at 4.2.
+    assert!(grown.holds(17, 17));
+    assert_eq!(grown.cover(15, 15), 0, "the corner is round, not square");
+}
+
+#[test]
+fn shrinking_and_feathering_keep_the_canvas_edge_selected() {
+    let all = Shape::from_rect(Rect::new(0, 0, 32, 32)).unwrap();
+    let shrunk = all.resized(-3, 32, 32).unwrap();
+    assert_eq!(shrunk.area, Rect::new(0, 0, 32, 32));
+    let soft = all.feathered(6, 32, 32).unwrap();
+    assert_eq!((soft.cover(0, 0), soft.cover(31, 16)), (255, 255));
+    let half = Shape::from_rect(Rect::new(0, 0, 16, 32)).unwrap().resized(-3, 32, 32).unwrap();
+    assert_eq!(half.area, Rect::new(0, 0, 13, 32));
+}
+
+#[test]
+fn feathering_a_selection_off_the_canvas_makes_nothing() {
+    assert!(square(100, 100, 10).feathered(4, 32, 32).is_none());
+    assert!(square(100, 100, 10).resized(3, 32, 32).is_none());
+}
+
+#[test]
+fn growing_a_large_selection_by_a_lot_is_quick() {
+    let s = Shape::from_rect(Rect::new(500, 500, 1000, 1000)).unwrap();
+    let t = std::time::Instant::now();
+    let grown = s.resized(200, 2000, 2000).unwrap();
+    assert_eq!(grown.area, Rect::new(300, 300, 1400, 1400));
+    assert!(t.elapsed().as_secs_f32() < 10.0, "{:?}", t.elapsed());
 }
 
 #[test]

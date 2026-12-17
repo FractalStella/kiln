@@ -57,15 +57,15 @@ impl Paint {
         let mut picked = None;
         let mut step: Option<bool> = None;
         ui.spacing_mut().item_spacing.y = 0.0;
-        ui.add_sized(
-            vec2(ui.available_width(), size::CONTROL),
+        ui.add(
             egui::Label::new(
                 egui::RichText::new("Click a step to go back to it. Greyed steps are redo.")
                     .size(crate::theme::text::SMALL)
                     .color(crate::theme::TEXT_MUTED),
             )
-            .truncate(),
+            .wrap(),
         );
+        ui.add_space(size::GAP_S);
         let list_h = (ui.available_height() - size::FOOTER).max(size::ROW);
         egui::ScrollArea::vertical().max_height(list_h).auto_shrink([false, false]).stick_to_bottom(true).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -90,11 +90,11 @@ impl Paint {
             ui.spacing_mut().item_spacing.x = size::GAP_S;
             let undo_tip =
                 if done.is_empty() { "Undo: nothing to undo".to_string() } else { format!("Undo {}", done[done.len() - 1].text) };
-            if crate::theme::icon_btn_if(ui, !done.is_empty(), "undo", &format!("{undo_tip}  (Ctrl+Z)")).clicked() {
+            if crate::theme::icon_btn_if(ui, !done.is_empty(), "undo", &with_keys(&undo_tip, "undo")).clicked() {
                 step = Some(true);
             }
             let redo_tip = undone.first().map_or("Redo: nothing to redo".to_string(), |s| format!("Redo {}", s.text));
-            if crate::theme::icon_btn_if(ui, !undone.is_empty(), "redo", &format!("{redo_tip}  (Ctrl+Y)")).clicked() {
+            if crate::theme::icon_btn_if(ui, !undone.is_empty(), "redo", &with_keys(&redo_tip, "redo")).clicked() {
                 step = Some(false);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -112,6 +112,7 @@ impl Paint {
             _ => None,
         };
         let Some((back, n)) = jumps else { return };
+        self.settle_for_history(d);
         for _ in 0..n {
             if back {
                 self.undo(d);
@@ -119,6 +120,14 @@ impl Paint {
                 self.redo(d);
             }
         }
+    }
+}
+
+/// `tip` and the keys Kiln gives `what` ("undo") in every module, in brackets after it.
+fn with_keys(tip: &str, what: &str) -> String {
+    match crate::ui::keymap::reserved_label(what) {
+        Some(k) => format!("{tip}  ({k})"),
+        None => tip.to_string(),
     }
 }
 

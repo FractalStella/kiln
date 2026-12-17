@@ -58,7 +58,7 @@ fn merge_delete_restore_resize_and_saving() {
     s.add(&mut b, None, None);
     b.put(1, 1, [10, 20, 30, 255]);
     let before = s.flat(&b);
-    let (meta, pics) = s.save(&b).unwrap();
+    let (meta, pics) = s.save(&b).unwrap().unwrap();
     let (back, buf) = Stack::load(&meta, &pics, &before, 4, 4).unwrap();
     assert_eq!(back.list.len(), 2);
     assert_eq!(back.flat(&buf), before);
@@ -88,7 +88,7 @@ fn a_new_canvas_draws_on_an_empty_layer_over_its_background() {
     b.begin();
     b.put(1, 1, [255, 0, 0, 255]);
     b.end();
-    let (meta, pictures) = s.save(&b).expect("two layers are saved");
+    let (meta, pictures) = s.save(&b).unwrap().expect("two layers are saved");
     let flat = s.flat(&b);
     let (loaded, live) = Stack::load(&meta, &pictures, &flat, 4, 4).expect("loads back");
     assert_eq!(loaded.list.len(), 2);
@@ -231,7 +231,7 @@ fn folders_move_delete_and_duplicate_with_their_contents() {
 #[test]
 fn folders_survive_save_and_load() {
     let (s, b) = with_folder();
-    let (meta, pictures) = s.save(&b).unwrap();
+    let (meta, pictures) = s.save(&b).unwrap().unwrap();
     let flat = s.flat(&b);
     let (t, _) = Stack::load(&meta, &pictures, &flat, 4, 4).unwrap();
     assert_eq!(names(&t), names(&s));
@@ -436,9 +436,9 @@ fn a_reference_layer_is_the_picture_fill_and_the_wand_search_when_it_is_not_the_
     s.add(&mut b, None, None);
     s.list[0].reference = true;
     s.active = 1;
-    assert!(s.reference_px(&b).is_some());
+    assert_eq!(s.reference_at(), Some(0));
     s.active = 0;
-    assert!(s.reference_px(&b).is_none());
+    assert_eq!(s.reference_at(), None);
 }
 
 #[test]
@@ -507,4 +507,339 @@ fn patched_effects_match(blur: u32) {
     s.compose_into(&b, &mut view, area);
     s.fx_cache.lock().unwrap().clear();
     assert!(view == s.flat(&b), "patched effects differ from a full redraw (shadow blur {blur})");
+}
+
+/// Audit A1: Resize is one undo step over every layer, mask and deleted layer; undo and redo bring back each
+/// one's own pixels, not a rescaled copy.
+#[test]
+fn a_canvas_change_is_one_step_over_every_layer() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.track(true);
+    s.add(&mut b, None, Some("B".into()));
+    s.track(true);
+    s.add_mask(&mut b, None);
+    s.edit_mask(&mut b, false);
+    s.add(&mut b, None, Some("C".into()));
+    s.track(true);
+    s.remove(&mut b);
+    s.track(true);
+    s.switch(&mut b, 0);
+    b.begin();
+    b.put(3, 3, [1, 2, 3, 255]);
+    assert!(b.end());
+    s.wrote();
+    let rows = s.steps().0.len();
+    s.reshape(&mut b, ("fit", "Resize canvas"), None, |i| super::super::ops::crop_pad(i, 2, 2, 0, 0));
+    assert_eq!(s.steps().0.len(), rows + 1, "one step");
+    assert_eq!((b.w, b.h), (2, 2));
+    for buf in s.stored_bufs() {
+        assert_eq!((buf.w, buf.h), (2, 2));
+    }
+    assert!(s.removed.iter().flatten().flat_map(|(_, g)| g).all(|l| l.buf.as_ref().is_some_and(|x| (x.w, x.h) == (2, 2))));
+    assert!(s.undo(&mut b));
+    assert_eq!((b.w, b.h), (4, 4));
+    assert_eq!(b.get(3, 3), [1, 2, 3, 255], "the corner cut away comes back");
+    for buf in s.stored_bufs() {
+        assert_eq!((buf.w, buf.h), (4, 4));
+    }
+    assert!(s.undo(&mut b), "the stroke before it still undoes");
+    assert_eq!(b.get(3, 3), [200, 200, 200, 255]);
+    assert!(s.redo(&mut b) && s.redo(&mut b));
+    assert_eq!((b.w, b.h), (2, 2));
+    // "Bring back" after the resize gives a layer of the new size.
+    s.restore(&mut b);
+    assert_eq!((b.w, b.h), (2, 2));
+}
+
+/// Audit A8: undo and redo follow only the recorded steps; a stroke a new step dropped never comes back.
+#[test]
+fn redo_never_brings_back_a_dropped_stroke() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.track(true);
+    b.begin();
+    b.put(0, 0, [9, 9, 9, 255]);
+    assert!(b.end());
+    s.wrote();
+    assert!(s.undo(&mut b));
+    s.list[0].opacity = 0.5;
+    s.track(true);
+    assert!(!s.redo(&mut b), "the opacity change dropped the redo");
+    assert_eq!(b.get(0, 0), [200, 200, 200, 255]);
+}
+
+/// Audit A9: a layer deleted long ago still comes back with its undo, past "Bring back"'s 32.
+#[test]
+fn undo_of_an_old_delete_finds_its_layer() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.track(true);
+    s.add(&mut b, None, Some("Old".into()));
+    s.track(true);
+    s.remove(&mut b);
+    s.track(true);
+    for _ in 0..40 {
+        s.add(&mut b, None, None);
+        s.track(true);
+        s.remove(&mut b);
+        s.track(true);
+    }
+    for _ in 0..80 {
+        assert!(s.undo(&mut b));
+    }
+    assert!(s.undo(&mut b));
+    assert!(s.list.iter().any(|l| l.name == "Old"));
+}
+
+/// Audit A10: History lists only the strokes their layer still keeps.
+#[test]
+fn history_drops_strokes_whose_pixels_are_gone() {
+    let mut b = live();
+    let mut s = Stack::default();
+    for k in 0..130 {
+        b.begin();
+        b.put(k % 4, 0, [k as u8, 0, 0, 255]);
+        assert!(b.end());
+        s.wrote();
+        s.forget_lost(&b);
+    }
+    assert_eq!(s.steps().0.len(), b.undo_len());
+    let n = s.steps().0.len();
+    for _ in 0..n {
+        assert!(s.undo(&mut b));
+    }
+    assert!(!s.undo(&mut b));
+}
+
+/// Audit A14: a single layer with a name or a lock is saved with its layer, not only as a flat picture.
+#[test]
+fn a_single_named_layer_keeps_its_settings() {
+    let b = live();
+    let mut s = Stack::default();
+    assert!(s.save(&b).unwrap().is_none());
+    s.list[0].name = "Sky".into();
+    let flat = s.flat(&b);
+    let (meta, pics) = s.save(&b).unwrap().expect("the name is kept");
+    let (back, _) = Stack::load(&meta, &pics, &flat, 4, 4).unwrap();
+    assert_eq!(back.list[0].name, "Sky");
+}
+
+#[test]
+fn switching_layers_keeps_their_effects_pictures() {
+    // A switch used to renumber the incoming layer's version, which made its effects again over the whole canvas (B13).
+    let mut b = PixBuf::new(16, 16, vec![0; 16 * 16 * 4]);
+    let mut s = Stack::default();
+    s.add(&mut b, None, None);
+    let k = s.active;
+    s.list[k].effects.outline.on = true;
+    let serial = |s: &Stack, b: &PixBuf| s.fx_pictures(b, None)[k].as_ref().map(|p| p.1);
+    let first = serial(&s, &b);
+    assert!(first.is_some());
+    s.switch(&mut b, 0);
+    s.switch(&mut b, k);
+    assert_eq!(serial(&s, &b), first, "the effects picture is kept across a layer switch");
+}
+
+/// A grey background, a new folder over it holding a red layer in Multiply.
+fn multiply_in_folder() -> (Stack, PixBuf) {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.add_folder(&mut b);
+    s.add(&mut b, Some([255u8, 0, 0, 255].repeat(16)), Some("Red".into()));
+    s.switch(&mut b, 0);
+    s.list[1].mode = 1;
+    (s, b)
+}
+#[test]
+fn a_new_folder_passes_its_contents_through_and_isolated_mixes_them_alone() {
+    let (mut s, b) = multiply_in_folder();
+    assert_eq!(names(&s), ["Layer 1", "Red", "Folder 1"]);
+    assert!(s.list[2].passes_through(), "new folders pass through");
+    let through = s.flat(&b)[0..4].to_vec();
+    assert_eq!(through, [200, 0, 0, 255], "Multiply reaches the grey under the folder");
+    assert!(s.draw_plan(&b).is_some(), "the GPU draws a full pass-through folder in place");
+    s.list[2].isolated = true;
+    assert_eq!(&s.flat(&b)[0..4], &[255, 0, 0, 255], "isolated, Multiply only has the folder's own empty picture");
+    s.list[2].isolated = false;
+    s.list[2].opacity = 0.5;
+    assert_eq!(&s.flat(&b)[0..4], &[200, 100, 100, 255], "a pass-through folder's opacity fades its contents in");
+    assert!(s.draw_plan(&b).is_none(), "a faded pass-through folder is left to the CPU");
+}
+#[test]
+fn isolated_saves_and_old_folders_load_isolated() {
+    let (mut s, b) = multiply_in_folder();
+    let (mut meta, pics) = s.save(&b).unwrap().unwrap();
+    let (t, _) = Stack::load(&meta, &pics, &s.flat(&b), 4, 4).unwrap();
+    assert!(!t.list[2].isolated);
+    s.list[2].isolated = true;
+    let isolated_look = s.flat(&b);
+    for l in meta["layers"].as_array_mut().unwrap() {
+        l.as_object_mut().unwrap().remove("isolated");
+    }
+    let (old, _) = Stack::load(&meta, &pics, &isolated_look, 4, 4).unwrap();
+    assert!(old.list[2].isolated, "folders saved before pass through keep their isolated look");
+    let (meta, pics) = s.save(&b).unwrap().unwrap();
+    let (t, _) = Stack::load(&meta, &pics, &isolated_look, 4, 4).unwrap();
+    assert!(t.list[2].isolated);
+}
+#[test]
+fn a_clipped_layer_follows_its_base_opacity_on_the_cpu_and_the_gpu() {
+    let mut base = PixBuf::new(1, 1, vec![0, 0, 0, 255]);
+    let mut s = Stack::default();
+    s.list[0].opacity = 0.5;
+    s.add(&mut base, Some(vec![255, 0, 0, 255]), None);
+    s.list[1].clipped = true;
+    let clipped = s.flat(&base);
+    assert!(clipped[3] < 200, "the clipped red is as faint as its half-opaque base");
+    let plan = s.draw_plan(&base).unwrap();
+    let clipped = plan.iter().find_map(|p| match p {
+        PlanStep::Draw(d) if d.clip.is_some() => Some(d.opacity),
+        _ => None,
+    });
+    assert_eq!(clipped, Some(0.5));
+    let clipped_seen = s.flat(&base);
+    s.list[1].clipped = false;
+    s.list[1].opacity = 0.5;
+    assert!(near(&clipped_seen, &s.flat(&base)), "like the red at half opacity over the fully covering base");
+}
+#[test]
+fn merge_down_bakes_the_lower_layer_settings_to_normal_full_opacity() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.list[0].opacity = 0.5;
+    s.list[0].tint_on = true;
+    s.list[0].tint = [0, 0, 250];
+    s.add(&mut b, None, None);
+    b.put(1, 1, [10, 20, 30, 255]);
+    let seen = s.flat(&b);
+    s.merge_down(&mut b);
+    let l = &s.list[0];
+    assert!(l.opacity == 1.0 && l.mode == 0 && !l.tint_on, "the merged layer is Normal at full opacity");
+    assert_eq!(s.flat(&b), seen, "it shows what the two layers showed");
+    assert!(s.undo(&mut b));
+    assert!(s.list[0].opacity == 0.5 && s.list[0].tint_on, "undo gives the lower layer its settings back");
+}
+#[test]
+fn merging_layers_in_folders_bakes_the_folders_and_drops_the_emptied_ones() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.add_folder(&mut b);
+    s.add(&mut b, Some([255u8, 0, 0, 255].repeat(16)), Some("Red".into()));
+    let f = 2;
+    (s.list[f].opacity, s.list[f].isolated, s.list[f].open) = (0.5, true, false);
+    s.switch(&mut b, f);
+    s.add(&mut b, Some([0u8, 0, 255, 255].repeat(16)), Some("Blue".into()));
+    s.list.last_mut().unwrap().opacity = 0.5;
+    assert_eq!(names(&s), ["Layer 1", "Red", "Folder 1", "Blue"]);
+    let seen = s.flat(&b);
+    s.merge_many(&mut b, &[1, 3]);
+    assert_eq!(names(&s), ["Layer 1", "Red"], "the emptied folder goes with the merged layers");
+    assert_eq!(s.list[1].parent, 0);
+    assert!(near(&s.flat(&b), &seen), "the merged layer shows what the folder and the layer over it showed");
+    assert!(s.list[1].opacity == 1.0 && s.list[1].mode == 0);
+    assert!(s.undo(&mut b));
+    assert_eq!(names(&s), ["Layer 1", "Red", "Folder 1", "Blue"]);
+    assert!(s.is_inside(1, s.list[2].uid));
+    assert_eq!(s.flat(&b), seen);
+    assert!(s.redo(&mut b));
+    assert_eq!(names(&s), ["Layer 1", "Red"]);
+    assert!(near(&s.flat(&b), &seen));
+}
+#[test]
+fn merge_visible_leaves_hidden_folders_and_merge_onto_a_hidden_layer_shows() {
+    let (mut s, mut b) = with_folder();
+    s.list[2].shown = false;
+    s.switch(&mut b, 3);
+    b.put(0, 0, [0, 0, 255, 255]);
+    let seen = s.flat(&b);
+    s.merge_visible(&mut b);
+    assert_eq!(names(&s), ["Layer 1", "Red", "Folder 1"]);
+    assert_eq!(s.flat(&b), seen);
+    let mut s = Stack::default();
+    let mut b = live();
+    s.list[0].shown = false;
+    s.add(&mut b, Some([255u8, 0, 0, 255].repeat(16)), None);
+    s.merge_many(&mut b, &[0, 1]);
+    assert!(s.list[0].shown, "merged onto a hidden layer, the result still shows");
+    assert_eq!(&s.flat(&b)[0..4], &[255, 0, 0, 255]);
+}
+#[test]
+fn nothing_merges_into_a_layer_with_locked_pixels() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.list[0].lock_pixels = true;
+    s.add(&mut b, Some([255u8, 0, 0, 255].repeat(16)), None);
+    assert!(!s.can_merge_down());
+    s.merge_many(&mut b, &[0, 1]);
+    assert_eq!(s.list.len(), 2);
+}
+#[test]
+fn merging_a_clipped_layer_clips_it_like_the_canvas_does() {
+    let mut b = PixBuf::new(2, 1, vec![0; 8]);
+    let mut s = Stack::default();
+    b.put(0, 0, [0, 0, 0, 255]);
+    s.add(&mut b, Some([0u8, 255, 0, 255].repeat(2)), None);
+    s.list[1].clipped = true;
+    s.add(&mut b, Some([255u8, 0, 0, 255].repeat(2)), None);
+    s.list[2].clipped = true;
+    let seen = s.flat(&b);
+    s.merge_many(&mut b, &[1, 2]);
+    assert_eq!(s.list.len(), 2);
+    assert!(s.list[1].clipped, "two layers clipped to one base stay clipped once merged");
+    assert_eq!(s.flat(&b), seen);
+}
+#[test]
+fn duplicate_keeps_visibility_and_locks() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.add(&mut b, None, None);
+    let l = &mut s.list[1];
+    (l.shown, l.keep_alpha, l.lock_pixels, l.lock_pos) = (false, true, true, true);
+    s.duplicate(&mut b);
+    let c = &s.list[2];
+    assert!(!c.shown && c.keep_alpha && c.lock_pixels && c.lock_pos);
+}
+#[test]
+fn bring_back_returns_a_layer_to_its_folder() {
+    let (mut s, mut b) = with_folder();
+    s.switch(&mut b, 1);
+    s.remove(&mut b);
+    assert_eq!(names(&s), ["Layer 1", "Folder 1", "Top"]);
+    s.switch(&mut b, 2);
+    s.move_block(&mut b, 2, 1, Place::Into);
+    assert_eq!(names(&s), ["Layer 1", "Top", "Folder 1"]);
+    s.restore(&mut b);
+    let red = s.list.iter().position(|l| l.name == "Red").unwrap();
+    let folder = s.list.iter().position(|l| l.folder).unwrap();
+    assert!(s.is_inside(red, s.list[folder].uid), "Red goes back into its folder");
+    assert_eq!(s.list[folder].parent, 0);
+}
+#[test]
+fn effect_settings_are_saved_while_the_effects_are_off() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.add(&mut b, None, None);
+    s.list[1].effects.outline.size = 7;
+    let (meta, pics) = s.save(&b).unwrap().unwrap();
+    let (t, _) = Stack::load(&meta, &pics, &s.flat(&b), 4, 4).unwrap();
+    assert_eq!(t.list[1].effects.outline.size, 7);
+}
+/// Equal but for rounding: a merge mixes the same layers in another order of steps.
+fn near(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.abs_diff(*y) <= 2)
+}
+
+/// Move's Auto-select takes the topmost shown layer with paint under the pointer.
+#[test]
+fn auto_select_takes_the_topmost_painted_layer() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.add(&mut b, None, None);
+    assert_eq!(s.painted_at(&b, 1, 1), Some(0), "the new layer is empty there");
+    b.put(1, 1, [100, 0, 0, 255]);
+    assert_eq!(s.painted_at(&b, 1, 1), Some(1));
+    s.list[1].shown = false;
+    assert_eq!(s.painted_at(&b, 1, 1), Some(0), "a hidden layer is passed over");
+    assert_eq!(s.painted_at(&b, -1, 1), None);
 }

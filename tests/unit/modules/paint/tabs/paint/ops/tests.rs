@@ -152,3 +152,51 @@ fn halftone_screens_line_up_across_crops() {
         }
     }
 }
+#[test]
+fn flood_follows_a_winding_path_and_each_pixel_once() {
+    // Walls on every other row, each with one opening at alternating ends: one corridor snaking down the canvas.
+    let (w, h) = (16, 15);
+    let mut px = vec![0u8; (w * h * 4) as usize];
+    for y in (1..h).step_by(2) {
+        let open = if y % 4 == 1 { w - 1 } else { 0 };
+        for x in (0..w).filter(|x| *x != open) {
+            let k = ((y * w + x) * 4) as usize;
+            px[k..k + 4].copy_from_slice(&[255; 4]);
+        }
+    }
+    let s = flood_spans(&px, w, h, 0, 0, 0.0, None);
+    let mut cover = vec![0; (w * h) as usize];
+    for &(y, a, b) in &s {
+        for x in a..=b {
+            cover[(y * w + x) as usize] += 1;
+        }
+    }
+    let empty = px.chunks_exact(4).filter(|p| p[3] == 0).count();
+    assert_eq!(cover.iter().filter(|c| **c == 1).count(), empty, "every open pixel, through every turn");
+    assert!(cover.iter().all(|c| *c <= 1), "no pixel twice");
+}
+#[test]
+fn a_wide_blur_is_close_to_a_gaussian() {
+    let n = 101;
+    let mut img = Img::new(n, n);
+    for y in 0..n {
+        let c = ((y * n + 50) * 4) as usize;
+        img.d[c..c + 4].copy_from_slice(&[255; 4]);
+    }
+    blur(&mut img, 8.0);
+    let alpha = |x: i32| img.d[((50 * n + x) * 4 + 3) as usize] as f32;
+    // Across a line, a Gaussian of 8 px holds 1/(8 sqrt(2 pi)) of it at the middle and e^-0.5 of that 8 px out.
+    let peak = alpha(50);
+    assert!((peak - 255.0 / (8.0 * (2.0 * std::f32::consts::PI).sqrt())).abs() < 1.5, "{peak}");
+    let ring = alpha(58) / peak;
+    assert!((ring - (-0.5f32).exp()).abs() < 0.15, "{ring}");
+    assert!((alpha(42) - alpha(58)).abs() <= 1.0, "the same both sides");
+    assert_eq!(img.d[((50 * n + 50) * 4) as usize], 255, "colour stays white");
+}
+
+#[test]
+fn clear_pixels_match_each_other_whatever_colour_they_hold() {
+    // Two clear pixels, one still holding red, then an opaque one.
+    let px = [0, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 255];
+    assert_eq!(colour_spans(&px, 3, 1, 0, 0, 0.0), vec![(0, 0, 1)]);
+}

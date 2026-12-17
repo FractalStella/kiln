@@ -2,7 +2,8 @@
 //! Each window edge holds a node; a node is either a group of tabs or a split of nodes side by side or stacked.
 //! Panels float as tab groups of their own. Moving a panel is `take` then `put`, aimed by panel name, so a drop
 //! lands exactly where the preview showed, wherever the panel came from.
-use eframe::egui::{Pos2, Rect, pos2, vec2};
+use crate::theme::size;
+use eframe::egui::{Pos2, Rect, Vec2, pos2, vec2};
 use serde::{Deserialize, Serialize};
 
 /// A window edge a column or row of docks hangs from.
@@ -158,6 +159,18 @@ pub struct Float {
     pub rect: [f32; 4],
 }
 
+impl Float {
+    /// Keeps the float inside `screen`, at least `least` big (unless the screen is smaller), so its header and its
+    /// corner grip can always be reached. The stored rectangle changes too, not only the drawn one.
+    pub fn fit(&mut self, screen: Rect, least: Vec2) {
+        let w = self.rect[2].max(least.x).min(screen.width());
+        let h = self.rect[3].max(least.y).min(screen.height());
+        let x = self.rect[0].min(screen.right() - w).max(screen.left());
+        let y = self.rect[1].min(screen.bottom() - h).max(screen.top());
+        self.rect = [x, y, w, h];
+    }
+}
+
 /// Where a dragged panel goes when it is let go.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Drop {
@@ -179,6 +192,12 @@ pub struct Tree {
     pub sizes: [f32; 4],
     pub floats: Vec<Float>,
     pub hidden: Vec<String>,
+    /// The panels in Laptop's upper group, once the user moved one between its groups (None: the module's default).
+    #[serde(default)]
+    pub laptop_upper: Option<Vec<String>>,
+    /// The upper group's share of Laptop's column, once the user dragged its seam (None: the module's default).
+    #[serde(default)]
+    pub laptop_share: Option<f32>,
 }
 
 impl Tree {
@@ -319,13 +338,14 @@ impl Tree {
         self.floats.iter_mut().find_map(|f| f.node.group_of(panel))
     }
 
-    /// The tree as one right column of two tab groups (the Laptop layout): every docked panel named in `upper` in the
-    /// upper group, the rest in the lower; the upper takes `upper_share` of the height. Floats stay. Moves made in this
-    /// view still go to the real tree by name.
+    /// The tree as one right column of two tab groups (the Laptop layout): every docked panel in the upper list (the
+    /// user's, else `upper`) in the upper group, the rest in the lower; the upper takes its share (the user's, else
+    /// `upper_share`) of the height. Floats stay. Moves made in this view still go to the real tree by name.
     pub fn laptop_view(&self, upper: &[&str], upper_share: f32) -> Tree {
+        let list = self.laptop_list(upper);
         let mut docked = Vec::new();
         self.edges.iter().flatten().for_each(|n| n.panels(&mut docked));
-        let (up, down): (Vec<String>, Vec<String>) = docked.into_iter().partition(|p| upper.contains(&p.as_str()));
+        let (up, down): (Vec<String>, Vec<String>) = docked.into_iter().partition(|p| list.contains(p));
         let group = |tabs: Vec<String>| (!tabs.is_empty()).then_some(Node::Tabs { tabs, active: 0, folded: false });
         let kids: Vec<Node> = [group(up), group(down)].into_iter().flatten().collect();
         let mut out = Tree { floats: self.floats.clone(), hidden: self.hidden.clone(), ..Default::default() };
@@ -334,12 +354,42 @@ impl Tree {
             0 => {}
             1 => out.set_edge(Side::Right, kids.into_iter().next().unwrap_or(Node::tabs(&[])), width),
             _ => {
-                let share = upper_share.min(1.0).max(0.0);
+                let share = self.laptop_share.unwrap_or(upper_share).min(1.0).max(0.0);
                 let kids = kids.into_iter().zip([share, 1.0 - share]).map(|(k, s)| (s, k)).collect();
                 out.set_edge(Side::Right, Node::Split { axis: Axis::Column, kids }, width);
             }
         }
         out
+    }
+
+    fn laptop_list(&self, upper: &[&str]) -> Vec<String> {
+        self.laptop_upper.clone().unwrap_or_else(|| upper.iter().map(|p| p.to_string()).collect())
+    }
+
+    /// Keeps a move made in the Laptop view: a panel dropped on (or above) the upper group stays in it, one dropped on
+    /// (or below) the lower group stays there, instead of snapping back to the module's default grouping.
+    pub fn laptop_move(&mut self, panel: &str, to: &Drop, upper: &[&str]) {
+        let (target, side) = match to {
+            Drop::Into(t) => (t, None),
+            Drop::Beside(t, s) => (t, Some(*s)),
+            _ => return,
+        };
+        let mut docked = Vec::new();
+        self.edges.iter().flatten().for_each(|n| n.panels(&mut docked));
+        if !docked.contains(target) {
+            return;
+        }
+        let mut list = self.laptop_list(upper);
+        let to_upper = match side {
+            Some(Side::Top) => true,
+            Some(Side::Bottom) => false,
+            _ => list.contains(target),
+        };
+        list.retain(|p| p != panel);
+        if to_upper {
+            list.push(panel.to_string());
+        }
+        self.laptop_upper = Some(list);
     }
 
     /// The rectangle of every docked tab group (named by its first tab) inside `area`, and the work area left over.
@@ -396,24 +446,35 @@ pub fn together(panels: &[String], to: Drop) -> Vec<(String, Drop)> {
     std::iter::once((first.clone(), to)).chain(panels[1..].iter().map(|p| (p.clone(), Drop::Into(first.clone())))).collect()
 }
 
-/// How far in from a window edge a drop makes a new edge dock.
+/// How far in from a window edge a drop makes a new edge dock, where no group is.
 pub const EDGE_REACH: f32 = 28.0;
+/// Over a group the edge strip is this thin, so a drop near a dock's outer side still lands in that dock.
+pub const EDGE_REACH_OVER_GROUP: f32 = size::GAP_M;
 /// The share of a group's width or height, from each side, where a drop splits it instead of adding a tab.
 pub const SPLIT_SHARE: f32 = 0.25;
 
-/// Where a drop at `p` would land, given the window `area` and the groups' rectangles from `layout` (and floats).
-/// The edge strips win, then a group: its middle adds a tab, its outer quarters split it. Anywhere else floats.
+/// Where a drop at `p` would land, given the window `area` and the groups' rectangles from `layout` (and floats, which
+/// come later and are drawn over the docks, so the last group under the pointer wins). Over a group: its header (tab
+/// bar) adds a tab, a thin strip at the window edge makes a new edge dock, its outer quarters split it, its middle adds
+/// a tab. Elsewhere: the edge strips, else a float.
 pub fn drop_at(area: Rect, groups: &[(String, Rect)], p: Pos2, float_size: [f32; 2]) -> Drop {
     let edges =
         [(Side::Left, p.x - area.min.x), (Side::Right, area.max.x - p.x), (Side::Top, p.y - area.min.y), (Side::Bottom, area.max.y - p.y)];
-    if let Some((side, _)) = edges.iter().filter(|(_, d)| (0.0..EDGE_REACH).contains(d)).min_by(|a, b| a.1.total_cmp(&b.1)) {
-        return Drop::Edge(*side);
-    }
-    if let Some((name, r)) = groups.iter().find(|(_, r)| r.contains(p)) {
+    let edge = |reach: f32| edges.iter().filter(|(_, d)| (0.0..reach).contains(d)).min_by(|a, b| a.1.total_cmp(&b.1)).map(|e| e.0);
+    if let Some((name, r)) = groups.iter().rev().find(|(_, r)| r.contains(p)) {
+        if p.y < r.min.y + size::HEADER {
+            return Drop::Into(name.clone());
+        }
+        if let Some(side) = edge(EDGE_REACH_OVER_GROUP) {
+            return Drop::Edge(side);
+        }
         let (fx, fy) = ((p.x - r.min.x) / r.width().max(1.0), (p.y - r.min.y) / r.height().max(1.0));
         let near = [(Side::Left, fx), (Side::Right, 1.0 - fx), (Side::Top, fy), (Side::Bottom, 1.0 - fy)];
         let (side, d) = near.into_iter().min_by(|a, b| a.1.total_cmp(&b.1)).unwrap_or((Side::Top, 1.0));
         return if d < SPLIT_SHARE { Drop::Beside(name.clone(), side) } else { Drop::Into(name.clone()) };
+    }
+    if let Some(side) = edge(EDGE_REACH) {
+        return Drop::Edge(side);
     }
     Drop::Float([p.x - 60.0, p.y - 14.0, float_size[0], float_size[1]])
 }

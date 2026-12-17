@@ -80,7 +80,7 @@ impl Paint {
             self.opts.gpu_drawing = false;
         }
         let (undos, _) = (d.buf.can_undo(), 0);
-        self.status = format!("scenario ok (undo available: {undos})");
+        self.note(format!("scenario ok (undo available: {undos})"));
         Self::mark_changed(d);
         Self::publish(d, cx);
         self.docs.insert(id, doc);

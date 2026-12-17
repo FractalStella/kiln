@@ -50,7 +50,8 @@ impl Paint {
             None => (at, fine),
         }
     }
-    /// The handle drag: a press on a handle grabs it, a right press on one takes its ruler away. True when used.
+    /// The handle drag: a press on a handle grabs it and picks its ruler (Delete then takes the ruler away; a right
+    /// press only picks it). True when used.
     pub(super) fn assist_event(&mut self, e: &egui::Event, doc: &Doc) -> bool {
         match e {
             egui::Event::PointerButton { pos, button, pressed: true, .. }
@@ -58,17 +59,17 @@ impl Paint {
             {
                 let reach = GRAB / self.zoom.max(0.01);
                 let p = self.to_texel_f(*pos);
-                let Some((r, i)) = self.assist.get(&doc.id).and_then(|rs| assist::handle_at(rs, p, reach)) else { return false };
+                let Some((r, i)) = self.assist.get(&doc.id).and_then(|rs| assist::handle_at(rs, p, reach)) else {
+                    self.assist_picked = None;
+                    return false;
+                };
                 match button {
                     egui::PointerButton::Primary => self.assist_drag = Some((r, i)),
-                    egui::PointerButton::Secondary => {
-                        if let Some(rs) = self.assist.get_mut(&doc.id) {
-                            rs.remove(r);
-                        }
-                        self.status = "Drawing ruler taken away".into();
-                    }
+                    egui::PointerButton::Secondary => {}
                     _ => return false,
                 }
+                self.assist_picked = Some((doc.id, r));
+                self.status = "Drawing ruler picked: Delete takes it away".into();
                 true
             }
             egui::Event::PointerMoved(pos) if self.assist_drag.is_some() => {
@@ -124,13 +125,26 @@ impl Paint {
                 }
             }
         }
-        for r in rulers {
+        for (k, r) in rulers.iter().enumerate() {
+            let picked = self.assist_picked == Some((doc.id, k));
             for q in &r.pts {
                 let c = tp(q.0, q.1);
+                if picked {
+                    painter.circle_stroke(c, 7.5, EStroke::new(2.0, TINT));
+                }
                 painter.circle_filled(c, 4.5, TINT);
                 painter.circle_stroke(c, 4.5, EStroke::new(1.5, crate::theme::BACKGROUND));
             }
         }
+    }
+    /// Takes away the drawing ruler picked on this canvas (Delete). False when none is picked.
+    pub(super) fn assist_remove_picked(&mut self, doc: &Doc) -> bool {
+        // Hidden rulers can't be seen to be picked.
+        let Some((id, r)) = self.assist_picked.take().filter(|_| self.assist_on(doc)) else { return false };
+        let Some(rs) = self.assist.get_mut(&doc.id).filter(|rs| id == doc.id && r < rs.len()) else { return false };
+        rs.remove(r);
+        self.status = "Drawing ruler taken away".into();
+        true
     }
     pub(super) fn assist_add(&mut self, doc: &Doc, kind: Kind, vps: usize) {
         let r = Ruler::preset(kind, doc.buf.w as f32, doc.buf.h as f32, vps);
@@ -139,11 +153,11 @@ impl Paint {
     }
     /// The View menu's Drawing rulers: follow them on or off, add each kind, take them all away.
     pub(super) fn assist_menu(&mut self, ui: &mut egui::Ui, d: &Doc) {
-        ui.menu_button("Drawing rulers", |ui| {
+        crate::theme::sub_menu(ui, "Drawing rulers", "measure", |ui| {
             // On only while a ruler is there to follow: switched on over a canvas with none, nothing shows.
             let icon = if self.assist_on(d) { "check" } else { "measure" };
             let tip = "Freehand strokes started near a line, curve or ellipse ruler run along it; with a perspective ruler \
-                       they run toward a vanishing point. Drag a handle to move it, right-click it to take the ruler away";
+                       they run toward a vanishing point. Drag a handle to move it; click one and press Delete to take its ruler away";
             if crate::theme::menu_item_icon(ui, icon, TINT, &super::actions::menu_label(&super::actions::DRAW_RULERS))
                 .on_hover_text(tip)
                 .clicked()
@@ -174,6 +188,7 @@ impl Paint {
             .clicked()
             {
                 self.assist.remove(&d.id);
+                self.assist_picked = None;
                 ui.close();
             }
         });

@@ -28,8 +28,8 @@ impl Paint {
                 pick(PICK_LAYER);
                 ui.close();
             }
-            if crate::theme::menu_item(ui, "Image, resized to this canvas…")
-                .on_hover_text("Open the Import window with this canvas as the target")
+            if crate::theme::menu_item(ui, "Image, fitted to this canvas…")
+                .on_hover_text("A new layer the size of this canvas, the picture scaled to fit it; the canvas keeps its size")
                 .clicked()
             {
                 pick(PICK_RESIZED);
@@ -48,17 +48,8 @@ impl Paint {
             self.start_import_as(&p, true);
         }
         let Some(p) = crate::ui::files::take(PICK_LAYER) else { return };
-        let Some(d) = doc.as_mut() else { return };
-        let Some((w, h, px, from)) = super::file_formats::decode_any(&p) else {
-            self.status = format!("Could not read {}", p.display());
-            return;
-        };
-        if let Some(from) = from {
-            self.status = super::file_formats::converted_note(&from);
+        if let Some(d) = doc.as_ref() {
+            self.start_load(&p, super::loading::Want::Layer { into: d.id });
         }
-        let name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("image").to_string();
-        d.stack.add(&mut d.buf, None, Some(name));
-        self.place_import(d, super::Img { w: w as i32, h: h as i32, d: px });
-        Self::mark_changed(d);
     }
 }

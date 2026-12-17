@@ -15,6 +15,12 @@ pub trait Content {
     fn body(&mut self, ui: &mut egui::Ui, panel: &str);
     /// Extra entries for the menu of the group whose front tab is `panel`.
     fn menu(&mut self, _ui: &mut egui::Ui, _panel: &str) {}
+    /// Whether `panel`'s tab shows now: a panel only useful for some documents (Paint's Fill layer tab, for a fill
+    /// layer) is left out of its group the rest of the time. The other tabs keep their order and the group keeps
+    /// the hidden tab's place in the layout.
+    fn shows(&self, _panel: &str) -> bool {
+        true
+    }
 }
 
 /// A module's docks: its panels by id with their tabs, how wide an edge starts and may go, and the Laptop grouping.
@@ -156,30 +162,28 @@ impl Host<'_> {
             content,
             derived: false,
         };
+        let mut laptop = false;
         if !hidden {
             match plan.fit {
-                _ if matches!(plan.left, adaptive::Side::Strip) && matches!(plan.right, adaptive::Side::Strip) => {
-                    self.strips(ui, &mut tree, &mut frame, true, true);
-                }
+                _ if strips_only(&plan) => self.strips(ui, &mut tree, &mut frame, true, true),
                 Fit::Laptop | Fit::Narrow => {
-                    let mut view = tree.laptop_view(self.laptop_upper, self.laptop_upper_share);
+                    laptop = true;
                     // Laptop: every docked panel is in the one right column, so the left edge shows nothing of its own.
-                    // The view is rebuilt each frame, so the shares of its seams are kept on their own.
-                    let shares_id = egui::Id::unique(("dock_laptop_shares", self.module));
-                    if let Some(Node::Split { kids, .. }) = view.edges[Side::Right as usize].as_mut()
-                        && let Some(kept) = ctx.data(|d| d.get_temp::<Vec<f32>>(shares_id))
-                        && kept.len() == kids.len()
-                    {
-                        kids.iter_mut().zip(kept).for_each(|(k, s)| k.0 = s);
-                    }
+                    // The view is rebuilt each frame from the tree, so only what the user changed in it is written back.
+                    let mut view = tree.laptop_view(self.laptop_upper, self.laptop_upper_share);
+                    let (width, share) = (view.sizes[Side::Right as usize], upper_share(&view));
                     frame.derived = true;
                     self.edges(ui, &mut view, &mut frame);
-                    if let Some(Node::Split { kids, .. }) = view.edges[Side::Right as usize].as_ref() {
-                        let shares: Vec<f32> = kids.iter().map(|k| k.0).collect();
-                        ctx.data_mut(|d| d.insert_temp(shares_id, shares));
-                    }
-                    tree.sizes[Side::Right as usize] = view.sizes[Side::Right as usize];
                     frame.derived = false;
+                    // The column is drawn at most one column wide: keep the saved width unless its seam was dragged.
+                    if view.sizes[Side::Right as usize] != width {
+                        tree.sizes[Side::Right as usize] = view.sizes[Side::Right as usize];
+                    }
+                    if let Some(s) = upper_share(&view)
+                        && Some(s) != share
+                    {
+                        tree.laptop_share = Some(s);
+                    }
                 }
                 Fit::Wide => {
                     if matches!(plan.left, adaptive::Side::Strip) {
@@ -203,6 +207,9 @@ impl Host<'_> {
             ctx.data_mut(|d| d.remove::<Dragging>(drag_id(self.module)));
         }
         for (p, to) in std::mem::take(&mut frame.moves) {
+            if laptop {
+                tree.laptop_move(&p, &to, self.laptop_upper);
+            }
             let size = if matches!(to, Drop::Edge(Side::Top | Side::Bottom)) { self.row.default } else { self.column.default };
             tree.move_panel(&p, to, size);
         }
@@ -257,7 +264,7 @@ impl Host<'_> {
                 Side::Top => d.y,
                 Side::Bottom => -d.y,
             };
-            tree.sizes[i] = (want + grow).clamp(least, max);
+            tree.sizes[i] = resized(tree.sizes[i], want, grow, least, max);
             tree.edges[i] = Some(node);
         }
     }
@@ -314,15 +321,22 @@ impl Host<'_> {
         let Some(first) = tabs.first().cloned() else { return };
         let ctx = ui.ctx().clone();
         let id = self.group_id(&first);
-        let list: Vec<PanelTab> = tabs.iter().map(|t| self.tab(t)).collect();
         if frame.derived {
             *active = super::active(&ctx, &id, tabs.len());
         }
         *active = (*active).min(tabs.len() - 1);
+        // `shown` maps the drawn tabs to `tabs`; `active` stays an index into `tabs`, so a tab that comes back is
+        // front again if it was.
+        let mut shown: Vec<usize> = (0..tabs.len()).filter(|i| frame.content.shows(&tabs[*i])).collect();
+        if shown.is_empty() {
+            shown = (0..tabs.len()).collect();
+        }
+        let at = shown.iter().position(|i| *i == *active).unwrap_or(0);
+        let list: Vec<PanelTab> = shown.iter().map(|i| self.tab(&tabs[*i])).collect();
         super::set_folded(&ctx, &id, *folded);
-        let spec = PanelSpec { id: &id, tabs: &list, active: *active, menu: true, fold: !frame.derived, control_rows: 0, footer: false };
-        let front = tabs[*active].clone();
-        let name = list[*active].name;
+        let spec = PanelSpec { id: &id, tabs: &list, active: at, menu: true, fold: !frame.derived, control_rows: 0, footer: false };
+        let front = tabs[shown[at]].clone();
+        let name = list[at].name;
         let (mut float, mut hide, mut edge) = (false, false, None);
         // The menu and the body both draw into the module's content, one after the other.
         let content = std::cell::RefCell::new(&mut *frame.content);
@@ -350,7 +364,7 @@ impl Host<'_> {
         child.painter().rect_filled(r, 0.0, theme::chrome(theme::DOCK));
         let parts = Parts { menu: Some(&mut menu), ..Default::default() };
         let out = super::show(&mut child, &spec, parts, |ui| content.borrow_mut().body(ui, &front));
-        if let Some(i) = out.picked {
+        if let Some(i) = out.picked.and_then(|i| shown.get(i).copied()) {
             *active = i;
             super::set_active(&ctx, &id, i);
         }
@@ -358,7 +372,7 @@ impl Host<'_> {
         frame.groups.push((first.clone(), r));
         if let Some(t) = super::movable::tab_drag(&ctx, &id)
             && t.dragged
-            && let Some(p) = tabs.get(t.index)
+            && let Some(p) = shown.get(t.index).and_then(|i| tabs.get(*i))
         {
             frame.picked_up = Some((p.clone(), None));
         }
@@ -368,16 +382,16 @@ impl Host<'_> {
             frame.dropped = true;
         }
         if hide {
-            frame.hides.push(tabs[*active].clone());
+            frame.hides.push(front.clone());
         }
         if float {
             let at = r.min + vec2(-self.column.default - size::GAP_L, size::GAP_L);
             let c = ctx.content_rect();
             let q = super::movable::clamp_float(at, c);
-            frame.moves.push((tabs[*active].clone(), Drop::Float([q.x, q.y, self.column.default, size::CARD_H])));
+            frame.moves.push((front.clone(), Drop::Float([q.x, q.y, self.column.default, size::CARD_H])));
         }
         if let Some(side) = edge {
-            frame.moves.push((tabs[*active].clone(), Drop::Edge(side)));
+            frame.moves.push((front, Drop::Edge(side)));
         }
     }
 
@@ -387,8 +401,10 @@ impl Host<'_> {
             // A float can hold a split too (a drop on a float's outer quarter): it is drawn like a docked one.
             let first = f.node.names().first().cloned().unwrap_or_default();
             let groups_before = frame.groups.len();
-            let pos = super::movable::clamp_float(pos2(f.rect[0], f.rect[1]), screen);
-            let want = vec2(f.rect[2].max(self.column.min), f.rect[3].max(size::HEADER * 4.0));
+            // Stored clamped too: a float saved on a bigger screen keeps its header and grip reachable.
+            f.fit(screen, vec2(self.column.min, size::HEADER * 4.0));
+            let pos = pos2(f.rect[0], f.rect[1]);
+            let want = vec2(f.rect[2], f.rect[3]);
             let area = egui::Area::new(egui::Id::unique(("dock_float", self.module, first.as_str())))
                 .order(egui::Order::Foreground)
                 .fixed_pos(pos)
@@ -566,6 +582,31 @@ impl Host<'_> {
     }
 }
 
+/// An edge's saved size after a frame: unchanged unless its seam moved (`grow`), so a narrower layout that draws the
+/// edge clamped (`shown`) never overwrites the size the user chose for a wider one.
+pub(super) fn resized(saved: f32, shown: f32, grow: f32, least: f32, most: f32) -> f32 {
+    if grow == 0.0 { saved } else { (shown + grow).clamp(least, most) }
+}
+
+/// Whether the docks show as icon strips only, never full columns: always in Narrow, in Laptop once its column was
+/// squeezed to a strip, in Wide once both sides were.
+pub(super) fn strips_only(plan: &Plan) -> bool {
+    let strip = |s: adaptive::Side| matches!(s, adaptive::Side::Strip);
+    match plan.fit {
+        Fit::Narrow => true,
+        Fit::Laptop => strip(plan.right),
+        Fit::Wide => strip(plan.left) && strip(plan.right),
+    }
+}
+
+/// The upper group's share of a Laptop view's column, when it has two groups.
+fn upper_share(view: &Tree) -> Option<f32> {
+    match view.edge(Side::Right) {
+        Some(Node::Split { kids, .. }) if kids.len() == 2 => Some(kids[0].0),
+        _ => None,
+    }
+}
+
 /// How many columns (for a left or right edge) or rows across an edge holds: a Row split at a side edge is columns.
 fn columns(node: &Node, side: Side) -> f32 {
     match node {
@@ -665,3 +706,7 @@ fn ghost(p: &egui::Painter, at: Pos2, tab: PanelTab) {
     theme::glyph(p, tab.glyph, pos2(r.left() + size::GAP_S * 2.0 + size::ICON / 2.0, r.center().y), tab.colour);
     p.galley(pos2(r.left() + size::GAP_S * 3.0 + size::ICON, r.center().y - galley.size().y / 2.0), galley, theme::TEXT);
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/ui/dock/host.rs"]
+mod tests;

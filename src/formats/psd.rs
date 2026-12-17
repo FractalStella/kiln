@@ -9,6 +9,8 @@ pub struct MaskPlane {
     pub h: u32,
     pub a: Vec<u8>,
     pub init: u8,
+    /// Kept but switched off: other programs show it greyed out and do not apply it.
+    pub disabled: bool,
 }
 
 pub enum Node {
@@ -146,6 +148,40 @@ fn block(out: &mut Vec<u8>, key: &[u8; 4], mut data: Vec<u8>) {
 }
 
 pub fn write(w: u32, h: u32, items: &[Node], composite: Option<&[u8]>) -> Vec<u8> {
+    write_with(w, h, items, composite, &[])
+}
+
+/// The image resource that gives the print resolution, `dpi` pixels per inch both ways (ResolutionInfo, 0x03ED).
+pub fn resolution_resource(dpi: u32) -> (u16, Vec<u8>) {
+    let mut d = vec![];
+    for _ in 0..2 {
+        // 16.16 fixed point, then the unit (1, pixels per inch) and the unit the size is shown in (1, inches).
+        d.extend_from_slice(&(dpi.min(u16::MAX as u32) << 16).to_be_bytes());
+        d.extend_from_slice(&1u16.to_be_bytes());
+        d.extend_from_slice(&1u16.to_be_bytes());
+    }
+    (0x03ED, d)
+}
+
+/// The image resource that carries the colour profile (ICC Profile, 0x040F).
+pub fn icc_resource(icc: Vec<u8>) -> (u16, Vec<u8>) {
+    (0x040F, icc)
+}
+
+/// `write` with image resources (resolution, colour profile), each an id and its data.
+pub fn write_with(w: u32, h: u32, items: &[Node], composite: Option<&[u8]>, resources: &[(u16, Vec<u8>)]) -> Vec<u8> {
+    let mut res = vec![];
+    for (id, data) in resources {
+        res.extend_from_slice(b"8BIM");
+        res.extend_from_slice(&id.to_be_bytes());
+        // An empty name, as a Pascal string padded to an even length.
+        res.extend_from_slice(&[0, 0]);
+        res.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        res.extend_from_slice(data);
+        if data.len() % 2 == 1 {
+            res.push(0);
+        }
+    }
     let mut recs = vec![];
     flatten(items, &mut recs);
     let (mut rb, mut cb): (Vec<u8>, Vec<u8>) = (vec![], vec![]);
@@ -186,7 +222,8 @@ pub fn write(w: u32, h: u32, items: &[Node], composite: Option<&[u8]>) -> Vec<u8
                 for v in [m.y, m.x, m.y + m.h as i32, m.x + m.w as i32] {
                     extra.extend_from_slice(&v.to_be_bytes());
                 }
-                extra.extend_from_slice(&[m.init, 0, 0, 0]);
+                // Flags bit 1: the mask is disabled.
+                extra.extend_from_slice(&[m.init, if m.disabled { 2 } else { 0 }, 0, 0]);
             }
             None => extra.extend_from_slice(&0u32.to_be_bytes()),
         }
@@ -233,7 +270,8 @@ pub fn write(w: u32, h: u32, items: &[Node], composite: Option<&[u8]>) -> Vec<u8
     out.extend_from_slice(&8u16.to_be_bytes());
     out.extend_from_slice(&3u16.to_be_bytes());
     out.extend_from_slice(&0u32.to_be_bytes());
-    out.extend_from_slice(&0u32.to_be_bytes());
+    out.extend_from_slice(&(res.len() as u32).to_be_bytes());
+    out.extend(res);
     out.extend_from_slice(&(lm.len() as u32).to_be_bytes());
     out.extend(lm);
     out.extend_from_slice(&0u16.to_be_bytes());

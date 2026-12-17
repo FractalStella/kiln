@@ -193,9 +193,58 @@ pub fn webp(w: u32, h: u32, rgba: &[u8], space: Space) -> anyhow::Result<Vec<u8>
     enc.write_image(&colours_in(rgba, space, false), w, h, image::ExtendedColorType::Rgba8).context("encoding the WebP")?;
     Ok(out)
 }
+/// The resolution entries of a TIFF's first directory: (where the entry starts, its tag), for XResolution (282),
+/// YResolution (283) and ResolutionUnit (296), and whether the file is little-endian.
+fn tiff_res_entries(b: &[u8]) -> Option<(bool, Vec<(usize, u16)>)> {
+    let le = b.get(..2)? == b"II";
+    let ifd = tiff_u32(b, 4, le)? as usize;
+    let n = tiff_u16(b, ifd, le)? as usize;
+    let found =
+        (0..n).map(|e| ifd + 2 + e * 12).filter_map(|at| Some((at, tiff_u16(b, at, le)?))).filter(|(_, t)| matches!(t, 282 | 283 | 296));
+    Some((le, found.collect()))
+}
+fn tiff_u16(b: &[u8], i: usize, le: bool) -> Option<u16> {
+    let s: [u8; 2] = b.get(i..i + 2)?.try_into().ok()?;
+    Some(if le { u16::from_le_bytes(s) } else { u16::from_be_bytes(s) })
+}
+fn tiff_u32(b: &[u8], i: usize, le: bool) -> Option<u32> {
+    let s: [u8; 4] = b.get(i..i + 4)?.try_into().ok()?;
+    Some(if le { u32::from_le_bytes(s) } else { u32::from_be_bytes(s) })
+}
+/// Writes `dpi` into the resolution entries the encoder left at 1/1 with no unit.
+fn tiff_set_dpi(b: &mut [u8], dpi: u32) -> Option<()> {
+    let (le, entries) = tiff_res_entries(b)?;
+    let put32 = |v: u32| if le { v.to_le_bytes() } else { v.to_be_bytes() };
+    for (at, tag) in entries {
+        if tag == 296 {
+            // A SHORT sits in the entry itself; 2 is inches.
+            let unit = if le { 2u16.to_le_bytes() } else { 2u16.to_be_bytes() };
+            b.get_mut(at + 8..at + 10)?.copy_from_slice(&unit);
+        } else {
+            let off = tiff_u32(b, at + 8, le)? as usize;
+            b.get_mut(off..off + 4)?.copy_from_slice(&put32(dpi.max(1)));
+            b.get_mut(off + 4..off + 8)?.copy_from_slice(&put32(1));
+        }
+    }
+    Some(())
+}
+/// A TIFF's print resolution in pixels per inch, when it gives one in inches or centimetres.
+fn tiff_dpi(b: &[u8]) -> Option<u32> {
+    let (le, entries) = tiff_res_entries(b)?;
+    let unit = entries.iter().find(|e| e.1 == 296).and_then(|e| tiff_u16(b, e.0 + 8, le)).unwrap_or(2);
+    let at = entries.iter().find(|e| e.1 == 282)?.0;
+    let off = tiff_u32(b, at + 8, le)? as usize;
+    let (n, d) = (tiff_u32(b, off, le)? as f64, tiff_u32(b, off + 4, le)?.max(1) as f64);
+    let per_inch = match unit {
+        2 => n / d,
+        3 => n / d * 2.54,
+        _ => return None,
+    };
+    (per_inch.round() >= 1.0).then(|| per_inch.round() as u32)
+}
 /// An RGBA picture as TIFF, transparency kept, colours converted to `space` (profile embedded), 16 bits per channel
-/// with `deep`.
-pub fn tiff(w: u32, h: u32, rgba: &[u8], space: Space, deep: bool) -> anyhow::Result<Vec<u8>> {
+/// with `deep`, `dpi` pixels per inch.
+pub fn tiff(w: u32, h: u32, rgba: &[u8], space: Space, deep: bool, dpi: u32) -> anyhow::Result<Vec<u8>> {
     use anyhow::Context;
     use image::ImageEncoder;
     let mut out = std::io::Cursor::new(Vec::new());
@@ -208,7 +257,10 @@ pub fn tiff(w: u32, h: u32, rgba: &[u8], space: Space, deep: bool) -> anyhow::Re
     } else {
         enc.write_image(&colours_in(rgba, space, false), w, h, image::ExtendedColorType::Rgba8).context("encoding the TIFF")?;
     }
-    Ok(out.into_inner())
+    let mut out = out.into_inner();
+    // The image crate's TIFF encoder has no resolution setting: its placeholder 1/1 entries are filled in after.
+    tiff_set_dpi(&mut out, dpi);
+    Ok(out)
 }
 pub fn decode_rgba(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
     let rgba = load(bytes).ok()?.to_rgba8();
@@ -241,6 +293,37 @@ pub fn decode_rgba_managed(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>, Option<St
             Some((w, h, px, Some(p.name)))
         }
     }
+}
+
+/// The print resolution and linear-data mark a picture carries: PNG's pHYs and a gamma of 1.0 with no colour profile
+/// (what `png_tagged` writes for data), JPEG's JFIF density, TIFF's resolution. None when it carries neither, so the caller keeps its own.
+pub fn picture_tags(bytes: &[u8]) -> Option<crate::modules::PictureTags> {
+    use crate::modules::PictureTags;
+    // An inch is 0.0254 m and 2.54 cm.
+    let dpi = |per_inch: f64| (per_inch.round() as u32 > 0).then(|| per_inch.round() as u32);
+    if bytes.starts_with(b"\x89PNG") {
+        let reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().ok()?;
+        let info = reader.info();
+        let res = info.pixel_dims.filter(|d| d.unit == png::Unit::Meter).and_then(|d| dpi(d.xppu as f64 * 0.0254));
+        // The decoder fills `gama_chunk`, not `source_gamma` (png 0.18).
+        let linear = info.gama_chunk.or(info.source_gamma).is_some_and(|g| g.into_scaled() == 100_000)
+            && info.srgb.is_none()
+            && info.icc_profile.is_none();
+        return (res.is_some() || linear).then(|| PictureTags { dpi: res.unwrap_or(PictureTags::SCREEN_DPI), linear });
+    }
+    if bytes.starts_with(b"II*\0") || bytes.starts_with(b"MM\0*") {
+        return tiff_dpi(bytes).map(|dpi| PictureTags { dpi, linear: false });
+    }
+    if bytes.starts_with(&[0xFF, 0xD8, 0xFF, 0xE0]) && bytes.get(6..11) == Some(b"JFIF\0".as_slice()) && bytes.len() >= 16 {
+        let x = u16::from_be_bytes([bytes[14], bytes[15]]) as f64;
+        let res = match bytes[13] {
+            1 => dpi(x),
+            2 => dpi(x * 2.54),
+            _ => None,
+        };
+        return res.map(|dpi| PictureTags { dpi, linear: false });
+    }
+    None
 }
 
 #[cfg(test)]

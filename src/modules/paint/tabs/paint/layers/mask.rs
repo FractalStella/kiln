@@ -101,7 +101,6 @@ impl Stack {
         live.end();
         incoming.resized = true;
         incoming.dirty = Some(incoming.full());
-        incoming.version = live.version + 1;
         let outgoing = std::mem::replace(live, incoming);
         if on {
             self.list[a].buf = Some(outgoing);
@@ -170,7 +169,7 @@ impl Stack {
         let low_mask = self.bake_mask_into(a, &mut out);
         live.replace_all(live.w, live.h, out);
         self.wrote();
-        self.merges.push(Merge { pos: self.history.len() - 1, uids: vec![], low_mask, low_fx: None, low_set: None });
+        self.merges.push(Merge { pos: self.history.len() - 1, uids: vec![], low_mask, low_fx: None, low_set: None, look: None });
         self.resync();
     }
 }

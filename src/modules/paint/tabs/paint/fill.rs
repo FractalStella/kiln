@@ -106,6 +106,24 @@ fn connected(m: &[bool], w: i32, h: i32, x0: i32, y0: i32) -> Vec<bool> {
     seen
 }
 
+/// The pixel of `core` nearest (x, y), within `reach` each way: a click close to a line still finds the part of the
+/// region on its side of the line.
+fn nearest_core(core: &[bool], w: i32, h: i32, x: i32, y: i32, reach: i32) -> Option<(i32, i32)> {
+    if core[(y * w + x) as usize] {
+        return Some((x, y));
+    }
+    let mut best: Option<(i32, (i32, i32))> = None;
+    for ny in (y - reach).max(0)..=(y + reach).min(h - 1) {
+        for nx in (x - reach).max(0)..=(x + reach).min(w - 1) {
+            let d = (nx - x).pow(2) + (ny - y).pow(2);
+            if core[(ny * w + nx) as usize] && best.is_none_or(|b| d < b.0) {
+                best = Some((d, (nx, ny)));
+            }
+        }
+    }
+    best.map(|b| b.1)
+}
+
 /// The runs a flood fill from (x, y) covers in `px` (RGBA, w by h). `gap` closes openings in the lines up to that
 /// many pixels wide on each side (the region is eroded, the part the click reaches kept, and grown back inside the
 /// original region); `grow` then spreads the fill that many pixels further, under the lines.
@@ -117,26 +135,37 @@ pub fn region(px: &[u8], w: i32, h: i32, x: i32, y: i32, tol: f32, sel: Option<R
     }
     let gap = gap.clamp(0, MAX_REACH);
     let grow = grow.clamp(0, MAX_REACH);
-    let mut m = mask_of(&spans, w, h);
+    // The work stays inside the region's box widened by the reach (B5): nothing farther can change.
+    let reach = gap.max(grow);
+    let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
+    for &(sy, a, z) in &spans {
+        (x0, y0, x1, y1) = (x0.min(a), y0.min(sy), x1.max(z), y1.max(sy));
+    }
+    let (x0, y0) = ((x0 - reach).max(0), (y0 - reach).max(0));
+    let (cw, ch) = ((x1 + reach).min(w - 1) - x0 + 1, (y1 + reach).min(h - 1) - y0 + 1);
+    let local: Vec<(i32, i32, i32)> = spans.iter().map(|&(sy, a, z)| (sy - y0, a - x0, z - x0)).collect();
+    let (x, y) = (x - x0, y - y0);
+    let mut m = mask_of(&local, cw, ch);
     if gap > 0 {
-        // Eroding: a pixel stays only if nothing unset is within reach (outside the canvas is not unset).
+        // Eroding: a pixel stays only if nothing unset is within reach (outside the canvas is not unset; past the
+        // box's other edges nothing is within reach of the region).
         let unset: Vec<bool> = m.iter().map(|v| !v).collect();
-        let near_wall = spread(&unset, w, h, gap);
+        let near_wall = spread(&unset, cw, ch, gap);
         let core: Vec<bool> = m.iter().zip(&near_wall).map(|(a, wall)| *a && !*wall).collect();
-        if core[(y * w + x) as usize] {
-            let reached = connected(&core, w, h, x, y);
-            let back = spread(&reached, w, h, gap);
+        if let Some((sx, sy)) = nearest_core(&core, cw, ch, x, y, 2 * gap + 1) {
+            let reached = connected(&core, cw, ch, sx, sy);
+            let back = spread(&reached, cw, ch, gap);
             m = m.iter().zip(&back).map(|(a, b)| *a && *b).collect();
         }
     }
     if grow > 0 {
-        let wide = spread(&m, w, h, grow);
+        let wide = spread(&m, cw, ch, grow);
         m = match sel {
-            Some(s) => (0..m.len()).map(|i| wide[i] && s.contains(i as i32 % w, i as i32 / w)).collect(),
+            Some(s) => (0..m.len()).map(|i| wide[i] && s.contains(i as i32 % cw + x0, i as i32 / cw + y0)).collect(),
             None => wide,
         };
     }
-    spans_of(&m, w, h)
+    spans_of(&m, cw, ch).into_iter().map(|(sy, a, z)| (sy + y0, a + x0, z + x0)).collect()
 }
 
 #[cfg(test)]

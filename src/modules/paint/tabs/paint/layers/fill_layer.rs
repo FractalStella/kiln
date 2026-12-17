@@ -1,5 +1,6 @@
 use super::super::buf::PixBuf;
 use super::Stack;
+use super::undo::Step;
 
 /// What a fill layer is filled with (QA-0201): a solid colour or a pattern
 /// made from two colours and a cell size.
@@ -43,18 +44,20 @@ pub struct Fill {
     pub paper: [u8; 4],
     /// One pattern cell in pixels.
     pub cell: u32,
+    /// Where the pattern's first cell starts on the picture, so a crop or resize keeps it where it was.
+    pub at: [i32; 2],
 }
 
 impl Fill {
     pub fn solid(ink: [u8; 4]) -> Fill {
-        Fill { kind: Kind::Solid, ink, paper: ink, cell: CELL }
+        Fill { kind: Kind::Solid, ink, paper: ink, cell: CELL, at: [0, 0] }
     }
     pub fn pattern(kind: Kind, ink: [u8; 4], paper: [u8; 4]) -> Fill {
-        Fill { kind, ink, paper, cell: CELL }
+        Fill { kind, ink, paper, cell: CELL, at: [0, 0] }
     }
     pub fn json(&self) -> serde_json::Value {
         let kind = KINDS.iter().position(|k| *k == self.kind).unwrap_or(0);
-        serde_json::json!({ "kind": kind, "ink": self.ink, "paper": self.paper, "cell": self.cell })
+        serde_json::json!({ "kind": kind, "ink": self.ink, "paper": self.paper, "cell": self.cell, "at": self.at })
     }
     pub fn from_json(v: &serde_json::Value) -> Option<Fill> {
         let kind = *KINDS.get(usize::try_from(v["kind"].as_u64()?).ok()?)?;
@@ -67,7 +70,8 @@ impl Fill {
             Some(c)
         };
         let cell = u32::try_from(v["cell"].as_u64()?).ok()?.max(1);
-        Some(Fill { kind, ink: rgba("ink")?, paper: rgba("paper")?, cell })
+        let at = serde_json::from_value::<[i32; 2]>(v["at"].clone()).unwrap_or([0, 0]);
+        Some(Fill { kind, ink: rgba("ink")?, paper: rgba("paper")?, cell, at })
     }
 }
 
@@ -76,18 +80,19 @@ pub fn paint(fill: &Fill, w: i32, h: i32) -> Vec<u8> {
     let c = fill.cell.max(1) as i32;
     let (half, radius, line) = (c / 2, (c / 3).max(0), (c / 5).max(1));
     let mut px = Vec::with_capacity((w.max(0) * h.max(0) * 4) as usize);
-    for y in 0..h.max(0) {
-        for x in 0..w.max(0) {
-            let (lx, ly) = (x % c, y % c);
+    for row in 0..h.max(0) {
+        for col in 0..w.max(0) {
+            let (x, y) = (col - fill.at[0], row - fill.at[1]);
+            let (lx, ly) = (x.rem_euclid(c), y.rem_euclid(c));
             let ink = match fill.kind {
                 Kind::Solid => true,
-                Kind::Checker => (x / c + y / c) % 2 == 0,
+                Kind::Checker => (x.div_euclid(c) + y.div_euclid(c)).rem_euclid(2) == 0,
                 Kind::Dots => {
                     let (dx, dy) = (lx - half, ly - half);
                     dx * dx + dy * dy <= radius * radius
                 }
-                Kind::Stripes => (y / c) % 2 == 0,
-                Kind::Diagonal => ((x + y) / c) % 2 == 0,
+                Kind::Stripes => y.div_euclid(c).rem_euclid(2) == 0,
+                Kind::Diagonal => (x + y).div_euclid(c).rem_euclid(2) == 0,
                 Kind::Grid => lx < line || ly < line,
             };
             px.extend_from_slice(&if ink { fill.ink } else { fill.paper });
@@ -103,14 +108,52 @@ impl Stack {
         self.add(live, Some(paint(&fill, live.w, live.h)), Some(name));
         self.list[self.active].fill = Some(fill);
     }
-    /// Gives the current fill layer new settings and makes its pixels again, as one undo step. Does nothing on a
-    /// layer that is not a fill layer.
-    pub fn refill(&mut self, live: &mut PixBuf, fill: Fill) {
+    /// Gives the current fill layer new settings and makes its pixels again. `fresh` starts a new undo step; the
+    /// changes of one slider drag pass false after the first, so the drag is one step and adds no copy per frame.
+    /// Does nothing on a layer that is not a fill layer.
+    pub fn refill(&mut self, live: &mut PixBuf, fill: Fill, fresh: bool) {
         if self.list[self.active].fill.is_none() {
             return;
         }
-        self.list[self.active].fill = Some(fill);
-        live.replace_all(live.w, live.h, paint(&fill, live.w, live.h));
+        // The fill is the layer's pixels, never its mask.
+        self.edit_mask(live, false);
+        let px = paint(&fill, live.w, live.h);
+        let uid = self.list[self.active].uid;
+        let joined = !fresh && matches!(self.history.last(), Some((Step::Fill(u, _), _)) if *u == uid);
+        if joined {
+            if let Some((Step::Fill(_, pair), _)) = self.history.last_mut() {
+                pair.1 = fill;
+            }
+            self.list[self.active].fill = Some(fill);
+            live.replace_quiet(px);
+        } else {
+            // Settle what came before, so Undo puts these settings back with these pixels.
+            self.track(true);
+            let before = self.list[self.active].fill.replace(fill);
+            live.replace_all(live.w, live.h, px);
+            if let Some(before) = before {
+                self.push(Step::Fill(uid, Box::new((before, fill))));
+            }
+        }
+        self.resync();
+    }
+    /// Keeps every fill and text layer's settings on its pixels after the picture was scaled by `scale` and then
+    /// moved by `shift` (a resize, crop or pad), so the next edit makes them where they now are, at their new size.
+    pub fn reframe(&mut self, scale: (f32, f32), shift: (i32, i32)) {
+        let at = |v: i32, s: f32, d: i32| (v as f32 * s).round() as i32 + d;
+        // Letters and cells stay square: they take the mean of the two scales.
+        let size = |v: u32, max: u32| ((v as f32 * (scale.0 * scale.1).sqrt()).round() as u32).clamp(1, max);
+        let kept = self.removed.iter_mut().flat_map(|e| e.iter_mut().flat_map(|(_, g)| g.iter_mut()));
+        for l in self.list.iter_mut().chain(self.limbo.iter_mut()).chain(kept) {
+            if let Some(f) = l.fill.as_mut() {
+                f.at = [at(f.at[0], scale.0, shift.0), at(f.at[1], scale.1, shift.1)];
+                f.cell = size(f.cell, u32::MAX);
+            }
+            if let Some(t) = l.text.as_mut() {
+                (t.x, t.y) = (at(t.x, scale.0, shift.0), at(t.y, scale.1, shift.1));
+                t.size = size(t.size, super::text_layer::MAX_SIZE);
+            }
+        }
     }
     /// Turns the current fill layer into an ordinary layer: its pixels stay, its settings go, paint tools work on it.
     pub fn rasterize(&mut self) {

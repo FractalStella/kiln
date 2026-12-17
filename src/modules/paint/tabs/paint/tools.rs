@@ -65,8 +65,8 @@ pub fn hint(t: Tool) -> &'static str {
         Tool::Ellipse => "Shift = circle",
         Tool::Gradient => "Drag from the brush colour to the second colour (dither optional)",
         Tool::Pick => "Left click picks the brush colour, right click the second colour. Hold Alt or I to pick with any tool",
-        Tool::Select => "Drag to select - drag inside to move (Ctrl = copy) - Ctrl+C/X/V - Del clears",
-        Tool::Lasso => "Draw around any shape. Painting stays inside it. Drag inside with Select to move it",
+        Tool::Select => "Drag to select - drag inside to move the outline (Ctrl = move a copy of the pixels) - Ctrl+C/X/V - Del clears",
+        Tool::Lasso => "Draw around any shape. Painting stays inside it. Drag inside to move the outline",
         Tool::Text => "Click the canvas and type; click a text to edit it",
         Tool::Move => "Drag to move the layer, or the selection if there is one. Ctrl = move a copy",
         Tool::Wand => "Click to select the touching area of similar colour (tolerance in options)",
@@ -125,6 +125,8 @@ pub struct Opts {
     pub wand_all: bool,
     /// The picker reads the current layer alone, not every layer as it shows.
     pub pick_layer: bool,
+    /// Move layer: a press first makes the topmost layer with paint under the pointer the current one.
+    pub move_auto: bool,
     /// The picker's sample: 1, 3 or 5 pixels square, averaged.
     pub pick_size: u8,
     /// Liquify in the transform box (QA-0197): what a dab does, the brush's width in canvas pixels and its strength.
@@ -251,6 +253,7 @@ impl Default for Opts {
             wand_contig: true,
             wand_all: false,
             pick_layer: false,
+            move_auto: false,
             pick_size: 1,
             liq_kind: super::warp::Liq::Push,
             liq_size: 80.0,
@@ -278,7 +281,7 @@ impl Default for Opts {
             snap: true,
             assist: true,
             tile: false,
-            gdither: true,
+            gdither: false,
             gmode: super::gradient::Fade::Colours,
             gshape: super::gradient::Shape::Linear,
             gstops: vec![],
@@ -324,17 +327,76 @@ pub fn put(b: &mut PixBuf, c: &Ctx, x: i32, y: i32, col: [u8; 4], nosym: bool) {
         b.put(px, py, col);
     }
 }
-fn stamp(b: &mut PixBuf, c: &mut Ctx, x: i32, y: i32, size: i32, round: bool, mut f: impl FnMut(&mut Ctx, i32, i32) -> Option<[u8; 4]>) {
+fn stamp(b: &mut PixBuf, c: &mut Ctx, x: i32, y: i32, size: i32, round: bool, f: impl FnMut(&mut Ctx, i32, i32) -> Option<[u8; 4]>) {
     let off = -((size - 1) / 2);
     let cr = (size - 1) as f32 / 2.0;
+    let mut pixels = Vec::with_capacity((size.max(0) * size.max(0)) as usize);
     for j in 0..size {
         for i in 0..size {
             if round && size > 2 && (i as f32 - cr).powi(2) + (j as f32 - cr).powi(2) > (size as f32 / 2.0).powi(2) - 0.2 {
                 continue;
             }
-            let (px, py) = (x + off + i, y + off + j);
-            if let Some(col) = f(c, px, py) {
-                put(b, c, px, py, col, false);
+            pixels.push((x + off + i, y + off + j));
+        }
+    }
+    put_all(b, c, &pixels, f);
+}
+
+/// Whether a symmetry copy only flips or turns by right angles, so each pixel lands on exactly one pixel.
+fn straight(m: &super::symmetry::Aff) -> bool {
+    m.m.iter().all(|v| (v.abs() < 1e-4) || ((v.abs() - 1.0).abs() < 1e-4))
+}
+
+/// Puts `pixels` (each in the colour `f` gives it, or not at all) and their symmetry copies. A copy at an angle is
+/// filled from where each of its own pixels comes from, so it has no pinholes; every copy gets the same colours.
+fn put_all(b: &mut PixBuf, c: &mut Ctx, pixels: &[(i32, i32)], mut f: impl FnMut(&mut Ctx, i32, i32) -> Option<[u8; 4]>) {
+    let Some(&first) = pixels.first() else { return };
+    let (mut x0, mut y0, mut x1, mut y1) = (first.0, first.1, first.0, first.1);
+    for &(x, y) in pixels {
+        (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+    }
+    let (mw, mh) = (x1 - x0 + 1, y1 - y0 + 1);
+    let mut cols: Vec<Option<[u8; 4]>> = vec![None; (mw * mh) as usize];
+    for &(x, y) in pixels {
+        let col = f(c, x, y);
+        cols[((y - y0) * mw + (x - x0)) as usize] = col;
+        if let Some(col) = col {
+            put(b, c, x, y, col, true);
+        }
+    }
+    let sym = super::symmetry::Sym::of(c.o, b.w as f32, b.h as f32);
+    for i in 1..sym.count() {
+        let m = sym.nth(i);
+        // Every pixel lands somewhere (a one-pixel line keeps all of its copy); at an angle the gaps between the
+        // landing places are then filled from the way back.
+        for y in y0..=y1 {
+            for x in x0..=x1 {
+                if let Some(col) = cols[((y - y0) * mw + (x - x0)) as usize] {
+                    let (px, py) = m.pixel(x, y);
+                    put(b, c, px, py, col, true);
+                }
+            }
+        }
+        if straight(&m) {
+            continue;
+        }
+        // The maps are turns and mirrors, so the way back is the transpose.
+        let back = super::symmetry::Aff { m: [m.m[0], m.m[2], m.m[1], m.m[3]], c: m.c };
+        let (mut lo, mut hi) = ((f32::MAX, f32::MAX), (f32::MIN, f32::MIN));
+        for corner in [(x0, y0), (x1 + 1, y0), (x0, y1 + 1), (x1 + 1, y1 + 1)] {
+            let p = m.apply((corner.0 as f32, corner.1 as f32));
+            lo = (lo.0.min(p.0), lo.1.min(p.1));
+            hi = (hi.0.max(p.0), hi.1.max(p.1));
+        }
+        for py in lo.1.floor() as i32..hi.1.ceil() as i32 {
+            for px in lo.0.floor() as i32..hi.0.ceil() as i32 {
+                let (sx, sy) = back.pixel(px, py);
+                if sx < x0 || sy < y0 || sx > x1 || sy > y1 {
+                    continue;
+                }
+                if let Some(col) = cols[((sy - y0) * mw + (sx - x0)) as usize] {
+                    put(b, c, px, py, col, true);
+                }
             }
         }
     }
@@ -417,11 +479,8 @@ pub fn shape(b: &mut PixBuf, c: &mut Ctx, tool: Tool, x0: i32, y0: i32, mut x1: 
         Tool::Rect => {
             let (ax, bx, ay, by) = (x0.min(x1), x0.max(x1), y0.min(y1), y0.max(y1));
             if c.o.fill_shape {
-                for y in ay..=by {
-                    for x in ax..=bx {
-                        put(b, c, x, y, col, false);
-                    }
-                }
+                let pixels: Vec<(i32, i32)> = (ay..=by).flat_map(|y| (ax..=bx).map(move |x| (x, y))).collect();
+                put_all(b, c, &pixels, |_, _, _| Some(col));
             } else {
                 for (p, q) in [((ax, ay), (bx, ay)), ((ax, by), (bx, by)), ((ax, ay), (ax, by)), ((bx, ay), (bx, by))] {
                     ops::bresenham(p.0, p.1, q.0, q.1, |x, y| pts.push((x, y)));
@@ -433,9 +492,7 @@ pub fn shape(b: &mut PixBuf, c: &mut Ctx, tool: Tool, x0: i32, y0: i32, mut x1: 
         }
         Tool::Ellipse => {
             ops::ellipse_pixels(x0, y0, x1, y1, c.o.fill_shape, size, |x, y| pts.push((x, y)));
-            for (x, y) in pts {
-                put(b, c, x, y, col, false);
-            }
+            put_all(b, c, &pts, |_, _, _| Some(col));
         }
         _ => {}
     }
@@ -459,7 +516,9 @@ pub fn gradient(b: &mut PixBuf, c: &Ctx, x0: i32, y0: i32, x1: i32, y1: i32, a: 
                 let (s0, s1, k) = super::gradient::segment(&stops, t);
                 if ops::bayer_t(x, y as i32) < k { s1 } else { s0 }
             } else {
-                super::gradient::sample(&stops, t)
+                let (s0, s1, k) = super::gradient::segment(&stops, t);
+                let noise = ops::hash32(x as u32 ^ (y as u32).wrapping_mul(0x9e37_79b9)) as f32 / u32::MAX as f32 - 0.5;
+                super::gradient::mix_noisy(s0, s1, k, noise)
             };
             // Laid over what is there by its alpha, never replacing it: a gradient with some clear in it keeps the drawing.
             let at = x as usize * 4;
@@ -544,47 +603,75 @@ impl FillMask {
     }
 }
 
+/// How far (largest channel, of 255) a fringe pixel may sit off the blend between the filled colour and the colour
+/// beyond it and still count as a soft edge between the two.
+const FRINGE_OFF_BLEND: f32 = 48.0;
+
 /// Colours the soft (anti-aliased) pixels that touch a filled area. A see-through one gets the fill laid behind it;
-/// a solid one is pulled toward the fill the closer it is to the colour that was filled, so a dark line stays dark.
+/// a solid one is pulled toward the fill by how much of the filled colour it holds. Only real soft edges change: a
+/// pixel must be a blend of the filled colour and a colour just beyond it (or, see-through, lead to something more
+/// solid), so the edge of a neighbouring flat shape keeps its colour.
 fn fill_fringe(b: &mut PixBuf, filled: &FillMask, area: Rect, sel: Option<Rect>, seed: [u8; 4], col: [u8; 4]) {
     let (w, h) = (b.w, b.h);
-    let mut ring: Vec<usize> = vec![];
+    let px_at = |b: &PixBuf, x: i32, y: i32| b.get(x, y).map(|v| v as f32);
+    let mut out: Vec<(usize, [u8; 4])> = vec![];
     for y in (area.y - FRINGE_REACH).max(0)..(area.y + area.h + FRINGE_REACH).min(h) {
         for x in (area.x - FRINGE_REACH).max(0)..(area.x + area.w + FRINGE_REACH).min(w) {
-            if filled.get(x, y) {
+            if filled.get(x, y) || sel.is_some_and(|s| !s.contains(x, y)) {
                 continue;
             }
-            let near = (-FRINGE_REACH..=FRINGE_REACH).any(|dy| {
-                (-FRINGE_REACH..=FRINGE_REACH).any(|dx| {
-                    let (nx, ny) = (x + dx, y + dy);
-                    (dx != 0 || dy != 0) && nx >= 0 && ny >= 0 && nx < w && ny < h && filled.get(nx, ny)
-                })
-            });
-            if near && sel.is_none_or(|s| s.contains(x, y)) {
-                ring.push((y * w + x) as usize);
+            let around = || {
+                (-FRINGE_REACH..=FRINGE_REACH)
+                    .flat_map(|dy| (-FRINGE_REACH..=FRINGE_REACH).map(move |dx| (x + dx, y + dy)))
+                    .filter(|&(nx, ny)| (nx, ny) != (x, y) && nx >= 0 && ny >= 0 && nx < w && ny < h)
+            };
+            if !around().any(|(nx, ny)| filled.get(nx, ny)) {
+                continue;
             }
+            let under = b.get(x, y);
+            let apart = (0..4).map(|k| (under[k] as i32 - seed[k] as i32).abs()).max().unwrap_or(0) as f32 / 255.0;
+            if apart >= 1.0 {
+                continue;
+            }
+            // The colour just beyond: the unfilled neighbour least like the filled colour.
+            let s = seed.map(|v| v as f32);
+            let far = around().filter(|&(nx, ny)| !filled.get(nx, ny)).map(|(nx, ny)| px_at(b, nx, ny)).max_by(|a, c| {
+                let gap = |p: &[f32; 4]| (0..4).map(|k| (p[k] - s[k]).abs()).fold(0.0, f32::max);
+                gap(a).total_cmp(&gap(c))
+            });
+            let Some(far) = far else { continue };
+            let u = under.map(|v| v as f32);
+            let d: [f32; 4] = std::array::from_fn(|k| far[k] - s[k]);
+            let v: [f32; 4] = std::array::from_fn(|k| u[k] - s[k]);
+            let len2: f32 = d.iter().map(|c| c * c).sum();
+            let t = if len2 > 0.0 { ((0..4).map(|k| v[k] * d[k]).sum::<f32>() / len2).clamp(0.0, 1.0) } else { 0.0 };
+            let off = (0..4).map(|k| (v[k] - d[k] * t).abs()).fold(0.0, f32::max);
+            if off > FRINGE_OFF_BLEND {
+                continue;
+            }
+            let pull = 1.0 - t;
+            if pull <= 0.0 {
+                continue;
+            }
+            let px = if col[3] == 0 {
+                // A transparent fill (QA-0045) clears the fringe as far as it is like the colour that was filled.
+                super::soft::erased(under, pull)
+            } else if under[3] < 255 {
+                if far[3] <= under[3] as f32 {
+                    continue;
+                }
+                // The line over the fill, as if the fill had been there first.
+                let top = under[3] as f32 / 255.0;
+                let mix = |k: usize| (under[k] as f32 * top + col[k] as f32 * (1.0 - top)).round() as u8;
+                [mix(0), mix(1), mix(2), under[3].max(col[3])]
+            } else {
+                std::array::from_fn(|k| (under[k] as f32 + (col[k] as f32 - under[k] as f32) * pull).round() as u8)
+            };
+            out.push((((y * w + x) * 4) as usize, px));
         }
     }
-    for at in ring {
-        let i = at * 4;
-        let under = [b.px[i], b.px[i + 1], b.px[i + 2], b.px[i + 3]];
-        let apart = (0..4).map(|k| (under[k] as i32 - seed[k] as i32).abs()).max().unwrap_or(0) as f32 / 255.0;
-        if apart >= 1.0 {
-            continue;
-        }
-        let out = if col[3] == 0 {
-            // A transparent fill (QA-0045) clears the fringe as far as it is like the colour that was filled.
-            super::soft::erased(under, 1.0 - apart)
-        } else if under[3] < 255 {
-            // The line over the fill, as if the fill had been there first.
-            let top = under[3] as f32 / 255.0;
-            let mix = |k: usize| (under[k] as f32 * top + col[k] as f32 * (1.0 - top)).round() as u8;
-            [mix(0), mix(1), mix(2), under[3].max(col[3])]
-        } else {
-            let pull = 1.0 - apart;
-            std::array::from_fn(|k| (under[k] as f32 + (col[k] as f32 - under[k] as f32) * pull).round() as u8)
-        };
-        b.px[i..i + 4].copy_from_slice(&out);
+    for (i, px) in out {
+        b.px[i..i + 4].copy_from_slice(&px);
     }
 }
 pub fn blit(b: &mut PixBuf, img: &Img, x0: i32, y0: i32, blend: bool, wrap: bool) {

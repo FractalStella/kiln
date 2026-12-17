@@ -1,0 +1,114 @@
+//! Moving pictures in and out: import and load starts, finished loads, export and the noise canvas.
+use super::*;
+
+impl Paint {
+    pub(super) fn export_as(
+        &mut self,
+        doc: &mut Doc,
+        name: &str,
+        fmt: file_formats::ExportFmt,
+        quality: u8,
+        tags: crate::modules::PictureTags,
+        colour: file_formats::ExportColour,
+    ) {
+        let n = format!("{name}.{}", fmt.ext());
+        let (label, ext) = (fmt.label(), fmt.ext());
+        // Encoded on the dialog's worker thread once a place is picked: a big canvas took seconds on the UI (B8).
+        // The picture comes from the kept all-layers picture, which composes only what changed since it was read.
+        let flat = doc.flat();
+        let job = fmt.prepare(&doc.stack, &doc.buf, flat, tags, quality, colour);
+        crate::ui::files::save(
+            move || crate::ui::files::Dialog::new().add_filter(label, &[ext]).set_file_name(&n),
+            move |p| {
+                let b = job.encode().map_err(|e| anyhow::anyhow!("Export failed: {e}"))?;
+                std::fs::write(p, &b).map_err(|e| anyhow::anyhow!("Could not write {}: {e}", p.display()))?;
+                Ok(format!("Saved {}", p.display()))
+            },
+        );
+    }
+    pub(super) fn start_import(&mut self, p: &std::path::Path) {
+        self.start_import_as(p, false);
+    }
+    pub(super) fn start_import_as(&mut self, p: &std::path::Path, into: bool) {
+        self.start_load(p, loading::Want::Import { into });
+    }
+    pub(super) fn start_load(&mut self, p: &std::path::Path, want: loading::Want) {
+        self.status = format!("Opening {}", p.file_name().map(|n| n.to_string_lossy()).unwrap_or_default());
+        self.loads.start(p, want);
+    }
+    /// Opens the pictures the worker threads finished reading, as each was asked for.
+    pub(super) fn take_loads(&mut self, doc: &mut Option<Doc>, cx: &mut TabCtx, ctx: &egui::Context) {
+        if self.loads.busy() {
+            // The worker cannot wake the UI: look again shortly.
+            ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        }
+        for l in self.loads.poll() {
+            let got = match l.got {
+                Ok(got) => got,
+                Err(e) => {
+                    self.status = e;
+                    continue;
+                }
+            };
+            self.status.clear();
+            let name = l.path.file_stem().and_then(|s| s.to_str()).unwrap_or("image").to_string();
+            let (w, h, d, layered, tags) = match got {
+                loading::Picture::Flat { w, h, d, note, tags } => {
+                    if let Some(note) = note {
+                        self.note(note);
+                    }
+                    (w, h, d, None, tags)
+                }
+                loading::Picture::Layered { stack, live, flat } => {
+                    (live.w as u32, live.h as u32, flat, Some(Box::new((*stack, *live))), None)
+                }
+            };
+            match l.want {
+                loading::Want::Import { into } => {
+                    let max = self.max_side();
+                    // Too big for a canvas, it starts shrunk with its shape kept, not cut to the limit on each side.
+                    let (iw, ih) = dialogs::fit_size(w as i32, h as i32, max, max, false);
+                    self.dialog = Some(Dialog::Import {
+                        name,
+                        img: Img { w: w as i32, h: h as i32, d },
+                        into: into && self.cur.is_some(),
+                        w: iw.max(new_texture::MIN_SIDE),
+                        h: ih.max(new_texture::MIN_SIDE),
+                        layered,
+                        smooth: true,
+                        tags,
+                    });
+                }
+                loading::Want::Layer { into } => {
+                    let Some(dc) = doc.as_mut().filter(|d| d.id == into) else {
+                        self.status = "The canvas the picture was for is no longer the open one: add it again".into();
+                        continue;
+                    };
+                    dc.stack.add(&mut dc.buf, None, Some(name));
+                    self.place_import(dc, Img { w: w as i32, h: h as i32, d });
+                    Self::mark_changed(dc);
+                }
+                loading::Want::Asset => {
+                    let side = new_texture::MIN_SIDE as u32..=self.max_side() as u32;
+                    if !side.contains(&w) || !side.contains(&h) {
+                        self.status = format!("Paint edits pictures from {} to {} pixels a side", side.start(), side.end());
+                        continue;
+                    }
+                    let id = self.add_tex(cx, &name, w as i32, h as i32, d);
+                    if let Some(tags) = tags {
+                        cx.shared.set_texture_tags(id, tags);
+                    }
+                    self.linked = Some(id);
+                }
+            }
+        }
+    }
+
+    pub(super) fn draw_noise(w: i32, h: i32) -> Vec<u8> {
+        let mut i = Img::new(w, h);
+        i.d.chunks_mut(4).for_each(|p| p[3] = 255);
+        i.d.chunks_mut(4).for_each(|p| p[..3].fill(128));
+        ops::add_noise(&mut i, 15.0, 7, [0, 0]);
+        i.d
+    }
+}

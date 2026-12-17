@@ -32,6 +32,13 @@ pub struct Rec {
     pub h: u32,
     pub frames: Vec<Vec<u8>>,
     pub seen: Option<u32>,
+    /// Changes per frame (0 counts as 1): doubled each time the frames are thinned, so the old and the new part of
+    /// a long recording stay evenly spaced and play at one speed (B10).
+    pub every: u32,
+    /// Changes since the last frame taken.
+    pub skipped: u32,
+    /// A frame being shrunk and encoded on a worker thread (B10).
+    making: Option<std::thread::JoinHandle<Option<Vec<u8>>>>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -39,6 +46,8 @@ struct Meta {
     on: bool,
     w: u32,
     h: u32,
+    #[serde(default)]
+    every: u32,
 }
 
 /// What the Replay window shows.
@@ -142,24 +151,51 @@ impl Rec {
         self.frames.push(png);
         if self.frames.len() > MAX_FRAMES {
             thin(&mut self.frames);
+            self.every = self.every.max(1) * 2;
         }
         true
     }
-    /// Adds the picture as a frame; the first frame sets the recording's size.
-    pub fn capture(&mut self, cw: u32, ch: u32, rgba: &[u8]) -> bool {
+    /// Counts a settled change; true when it is one to take a frame of (every `every`-th).
+    pub fn due(&mut self) -> bool {
+        self.skipped += 1;
+        if self.skipped < self.every.max(1) {
+            return false;
+        }
+        self.skipped = 0;
+        true
+    }
+    /// Sets the recording's size from the first frame's canvas.
+    fn size_for(&mut self, cw: u32, ch: u32) {
         if self.frames.is_empty() || self.w == 0 || self.h == 0 {
             (self.w, self.h) = frame_size(cw, ch);
         }
-        let px = fit(cw, ch, rgba, self.w, self.h);
-        match crate::imgfmt::png(self.w, self.h, &px, image::ExtendedColorType::Rgba8) {
-            Ok(png) => self.push(png),
-            Err(_) => false,
+    }
+    /// Takes the picture as a frame on a worker thread; `take_made` adds it once done.
+    pub fn capture_later(&mut self, cw: u32, ch: u32, rgba: std::sync::Arc<Vec<u8>>) {
+        self.size_for(cw, ch);
+        let (w, h) = (self.w, self.h);
+        self.making = Some(std::thread::spawn(move || frame_png(cw, ch, &rgba, w, h)));
+    }
+    /// Adds the frame the worker finished, if it did; false while one is still being made.
+    pub fn take_made(&mut self) -> bool {
+        if let Some(job) = self.making.take_if(|j| j.is_finished())
+            && let Ok(Some(png)) = job.join()
+        {
+            self.push(png);
         }
+        self.making.is_none()
     }
     pub fn clear(&mut self) {
         self.frames.clear();
         (self.w, self.h) = (0, 0);
+        (self.every, self.skipped) = (1, 0);
+        self.making = None;
     }
+}
+
+/// A frame of the `cw` x `ch` picture `rgba`: fitted into `w` x `h` and encoded as PNG.
+pub fn frame_png(cw: u32, ch: u32, rgba: &[u8], w: u32, h: u32) -> Option<Vec<u8>> {
+    crate::imgfmt::png(w, h, &fit(cw, ch, rgba, w, h), image::ExtendedColorType::Rgba8).ok()
 }
 
 /// The recording as a clip at `FPS`: all frames or `SHORT_FRAMES` of them, then the last held for `HOLD_SECS`.
@@ -179,12 +215,18 @@ impl Paint {
     /// Adds a frame to each recording canvas whose picture changed since its last frame.
     pub(super) fn timelapse_capture(&mut self, cx: &TabCtx) {
         for (id, rec) in self.timelapse.iter_mut().filter(|(_, r)| r.on) {
+            // Shrinking and encoding a big canvas is a worker's job; a change made meanwhile is taken once it is done.
+            if !rec.take_made() {
+                continue;
+            }
             let Some(t) = cx.shared.texture(*id) else { continue };
             if rec.seen == Some(t.rev) {
                 continue;
             }
             rec.seen = Some(t.rev);
-            rec.capture(t.w, t.h, &t.rgba);
+            if rec.due() {
+                rec.capture_later(t.w, t.h, t.rgba.clone());
+            }
         }
     }
 
@@ -212,14 +254,10 @@ impl Paint {
             {
                 let rec = self.timelapse.entry(id).or_default();
                 rec.on = !rec.on;
+                // `seen` unset: the next frame's `timelapse_capture` takes the picture as recording starts.
                 rec.seen = None;
+                rec.skipped = rec.every;
                 self.timelapse_clear_armed = false;
-                if rec.on
-                    && let Some(t) = cx.shared.texture(id)
-                {
-                    rec.seen = Some(t.rev);
-                    rec.capture(t.w, t.h, &t.rgba);
-                }
             }
             let secs = length_secs(n, false);
             ui.label(egui::RichText::new(format!("{n} frames · {secs:.0} s")).color(TEXT_SECONDARY));
@@ -359,7 +397,7 @@ impl Paint {
                     rp.playing = false;
                 }
             });
-            close = crate::theme::quiet_button(ui, "Close", "Stop the replay").clicked();
+            close = crate::theme::icon_btn(ui, "close", "Close: stop the replay").clicked();
         });
         if !close {
             self.replay = Some(rp);
@@ -373,7 +411,7 @@ impl Paint {
             if !r.on && r.frames.is_empty() {
                 continue;
             }
-            let meta = Meta { on: r.on, w: r.w, h: r.h };
+            let meta = Meta { on: r.on, w: r.w, h: r.h, every: r.every };
             out.push((format!("timelapse/{id}.json"), serde_json::to_vec(&meta).unwrap_or_default()));
             for (k, f) in r.frames.iter().enumerate() {
                 out.push((format!("timelapse/{id}_{k}.png"), f.clone()));
@@ -391,7 +429,7 @@ impl Paint {
             };
             let Some(m) = crate::project::parse::<Meta>(bytes) else { continue };
             let frames: Vec<Vec<u8>> = (0..).map_while(|k| e.get(&format!("timelapse/{id}_{k}.png")).cloned()).collect();
-            self.timelapse.insert(id, Rec { on: m.on, w: m.w, h: m.h, frames, seen: None });
+            self.timelapse.insert(id, Rec { on: m.on, w: m.w, h: m.h, frames, every: m.every, ..Default::default() });
         }
     }
 

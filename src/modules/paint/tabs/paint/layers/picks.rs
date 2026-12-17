@@ -65,13 +65,30 @@ impl Stack {
         }
     }
 
+    /// True for the layers that show while layer `k` shows alone: itself, the folders it is in and what it holds.
+    fn solo_keeps(&self, k: usize, i: usize) -> bool {
+        i == k || self.is_inside(k, self.list[i].uid) || self.is_inside(i, self.list[k].uid)
+    }
+    fn shown_alone(&self, k: usize) -> bool {
+        (0..self.list.len()).all(|i| self.list[i].shown == self.solo_keeps(k, i))
+    }
     /// Alt+click on an eye: shows only layer `k`, the folders it is in and, for a folder, what is in it. When it is
-    /// already shown alone, every layer shows again.
+    /// already shown alone, the layers show as they did before (every layer, when that is not known).
     pub fn solo(&mut self, k: usize) {
         let uid = self.list[k].uid;
-        let keep = |s: &Stack, i: usize| i == k || s.is_inside(k, s.list[i].uid) || s.is_inside(i, uid);
-        let alone = (0..self.list.len()).all(|i| self.list[i].shown == keep(self, i));
-        let shown: Vec<bool> = (0..self.list.len()).map(|i| alone || keep(self, i)).collect();
+        let was = self.solo_was.take();
+        if self.shown_alone(k) {
+            let was = was.filter(|(solo, _)| *solo == uid).map(|(_, was)| was);
+            for l in self.list.iter_mut() {
+                // A layer made while one showed alone has no earlier visibility: it shows.
+                l.shown = was.as_ref().is_none_or(|was| was.iter().find(|(u, _)| *u == l.uid).is_none_or(|(_, on)| *on));
+            }
+            return;
+        }
+        // From one layer shown alone straight to another, the visibility to go back to stays the one from before.
+        let earlier = was.filter(|(solo, _)| self.index_of(*solo).is_some_and(|j| self.shown_alone(j))).map(|(_, was)| was);
+        self.solo_was = Some((uid, earlier.unwrap_or_else(|| self.list.iter().map(|l| (l.uid, l.shown)).collect())));
+        let shown: Vec<bool> = (0..self.list.len()).map(|i| self.solo_keeps(k, i)).collect();
         for (l, on) in self.list.iter_mut().zip(shown) {
             l.shown = on;
         }

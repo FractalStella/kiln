@@ -23,10 +23,14 @@ fn xf(w: i32, h: i32, c: (f32, f32)) -> Xform {
         liq_last: (0.0, 0.0),
         liq_rev: false,
         liq_touched: false,
+        liq_patch: None,
+        drawn: None,
         held: None,
         dirty: false,
         bounds: Rect::new(0, 0, 0, 0),
+        mask: Img::new(w, h),
         hist: Hist::default(),
+        flipped: (false, false),
     }
 }
 
@@ -113,7 +117,17 @@ fn a_press_grabs_a_handle_then_the_inside_then_the_ring_around() {
 }
 
 fn pose(x: f32) -> Pose {
-    Pose { c: (x, 0.0), scale: (1.0, 1.0), deg: 0.0, smooth: true, quad: NO_QUAD, mesh_n: 4, mesh: [(0.0, 0.0); MESH_LEN], liq: 0 }
+    Pose {
+        c: (x, 0.0),
+        scale: (1.0, 1.0),
+        deg: 0.0,
+        smooth: true,
+        quad: NO_QUAD,
+        mesh_n: 4,
+        mesh: [(0.0, 0.0); MESH_LEN],
+        liq: 0,
+        flip: (false, false),
+    }
 }
 
 #[test]
@@ -260,7 +274,7 @@ fn a_liquify_stroke_is_one_undo_step_and_undo_brings_the_field_back() {
     assert!(matches!(x.grab_at((0.0, 0.0), 1.0), Some(Grab::Liquify)));
     x.hist.settle(x.pose(), false);
     x.liq_dab((15.0, 20.0), (20.0, 20.0), Liq::Push, 20.0, 1.0, false);
-    assert!(x.liq.as_ref().is_some_and(|f| f.d.iter().any(|v| v[0] != 0.0 || v[1] != 0.0)) && x.dirty);
+    assert!(x.liq.as_ref().is_some_and(|f| (0..(f.w * f.h) as usize).any(|i| f.get(i) != [0.0; 2])) && x.dirty);
     x.liq_end();
     assert_eq!(x.liq_ver, 1);
     x.hist.settle(x.pose(), false);
@@ -269,5 +283,23 @@ fn a_liquify_stroke_is_one_undo_step_and_undo_brings_the_field_back() {
     assert!(x.liq.is_none() && x.liq_ver == 0);
     let again = x.hist.forward(x.pose()).unwrap();
     x.set_pose(again);
-    assert!(x.liq.as_ref().is_some_and(|f| f.d.iter().any(|v| v[0] != 0.0 || v[1] != 0.0)));
+    assert!(x.liq.as_ref().is_some_and(|f| (0..(f.w * f.h) as usize).any(|i| f.get(i) != [0.0; 2])));
+}
+
+#[test]
+fn pulling_a_handle_past_the_opposite_side_mirrors_the_piece() {
+    // Box 20 wide from x 40 to 60; the right handle pulled to x 30 makes it 10 wide, mirrored, right of it at 40.
+    let mut x = xf(20, 10, (50.0, 40.0));
+    x.drag(&held(&x, Grab::Scale(1, 0), (60.0, 40.0)), (30.0, 40.0), false, false);
+    assert!(near(x.scale, (-0.5, 1.0)), "{:?}", x.scale);
+    assert!(near(x.c, (35.0, 40.0)), "{:?}", x.c);
+}
+
+#[test]
+fn resizing_a_pulled_box_scales_its_corner_pulls_too() {
+    let mut x = xf(20, 10, (50.0, 40.0));
+    x.quad[1] = (4.0, 2.0);
+    x.drag(&held(&x, Grab::Scale(1, 1), (60.0, 45.0)), (80.0, 55.0), false, false);
+    assert!(near(x.scale, (2.0, 2.0)), "{:?}", x.scale);
+    assert!(near(x.quad[1], (8.0, 4.0)), "{:?}", x.quad[1]);
 }

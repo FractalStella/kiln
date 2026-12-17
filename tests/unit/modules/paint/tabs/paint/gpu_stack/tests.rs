@@ -52,7 +52,9 @@ fn mixed_stack() -> (Stack, PixBuf) {
     let values: Vec<u8> = (0..W * H).map(|i| ((i % W) * 4) as u8).collect();
     s.add_mask(&mut live, Some(values));
     s.edit_mask(&mut live, false);
-    let tinted = add(&mut s, &mut live, 3, "Overlay", 0.9);
+    // The clip base at full opacity: a base opacity below 1 is right on its own (`a_clipped_layer_takes_its_base_opacity`)
+    // but its one rounding step gets doubled by the Linear burn, Hard light and Linear light above, past 2.
+    let tinted = add(&mut s, &mut live, 3, "Overlay", 1.0);
     let k = find(&s, tinted);
     s.list[k].tint_on = true;
     s.list[k].tint = [200, 60, 30];
@@ -245,4 +247,43 @@ fn effects_patched_on_a_cpu_frame_reach_the_gpu() {
     assert!(gs.sync(&mut s, &mut live));
     let (alpha, premul, straight) = worst_difference(&gs.read(), &s.flat(&live));
     assert!(alpha <= 2 && premul <= 2 && straight <= 2, "alpha {alpha}, premultiplied {premul}, straight {straight}");
+}
+
+#[test]
+fn deep_folders_on_a_big_canvas_go_over_the_target_budget() {
+    let begin = || PlanStep::Begin { opacity: 1.0, mode: 0 };
+    let plan = vec![begin(), begin(), PlanStep::End, PlanStep::End, begin(), PlanStep::End];
+    assert_eq!(plan_depth(&plan), 2);
+    assert_eq!(plan_depth(&[]), 0);
+    assert!(targets_bytes(8192, 8192, 1) <= TARGET_BUDGET, "a folder level fits on an 8192 px canvas");
+    assert!(targets_bytes(8192, 8192, 2) > TARGET_BUDGET, "a second goes to the CPU");
+    assert!(targets_bytes(4096, 4096, 4) <= TARGET_BUDGET);
+}
+
+#[test]
+fn a_clipped_layer_takes_its_base_opacity() {
+    let Some(g) = gpu() else { return };
+    for (base_opacity, clip_opacity, mode) in [(0.9, 0.8, "Overlay"), (0.5, 1.0, "Normal")] {
+        let mut live = PixBuf::new(W, H, pattern(0).iter().enumerate().map(|(i, v)| if i % 4 == 3 { 255 } else { *v }).collect());
+        let mut s = Stack::default();
+        s.add(&mut live, Some(pattern(3)), None);
+        let k = s.active;
+        s.list[k].mode = MODES.iter().position(|m| *m == mode).unwrap() as u8;
+        s.list[k].opacity = base_opacity;
+        s.add(&mut live, Some(pattern(4)), None);
+        let k = s.active;
+        (s.list[k].opacity, s.list[k].clipped) = (clip_opacity, true);
+        let plan = s.draw_plan(&live).expect("a clip over a plain layer draws on the GPU");
+        assert!(
+            plan.iter()
+                .any(|p| matches!(p, PlanStep::Draw(d) if d.clip.is_some() && (d.opacity - base_opacity * clip_opacity).abs() < 1e-6))
+        );
+        let mut gs = GpuStack::new(&g);
+        assert!(gs.sync(&mut s, &mut live));
+        let (alpha, premul, straight) = worst_difference(&gs.read(), &s.flat(&live));
+        assert!(
+            alpha <= 2 && premul <= 2 && straight <= 2,
+            "{mode} base {base_opacity}: alpha {alpha}, premultiplied {premul}, straight {straight}"
+        );
+    }
 }

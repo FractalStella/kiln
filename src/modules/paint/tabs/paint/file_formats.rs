@@ -74,18 +74,46 @@ impl ExportFmt {
     pub fn has_deep(self) -> bool {
         matches!(self, ExportFmt::Png | ExportFmt::Tiff)
     }
-    /// The picture in this format, with the colours converted to another profile and, for PNG and TIFF, 16 bits per channel (QA-0209).
-    pub fn encode_in(self, stack: &Stack, live: &PixBuf, tags: PictureTags, quality: u8, colour: ExportColour) -> anyhow::Result<Vec<u8>> {
-        let (w, h) = (live.w as u32, live.h as u32);
-        let flat = stack.flat(live);
-        let space = if self.has_profile() { colour.space } else { Space::Srgb };
-        let deep = self.has_deep() && colour.deep;
-        match self {
+    /// What an export takes from the canvas, on the UI thread: `ExportJob::encode` can then run on a worker (B8).
+    /// `flat` is the picture as every shown layer makes it (`Stack::flat`).
+    pub fn prepare(self, stack: &Stack, live: &PixBuf, flat: Vec<u8>, tags: PictureTags, quality: u8, colour: ExportColour) -> ExportJob {
+        let nodes = (self == ExportFmt::Psd).then(|| psd_nodes(stack, live));
+        ExportJob { fmt: self, w: live.w as u32, h: live.h as u32, flat, nodes, tags, quality, colour }
+    }
+}
+
+/// A picture ready to encode, with nothing borrowed from the canvas.
+pub struct ExportJob {
+    fmt: ExportFmt,
+    w: u32,
+    h: u32,
+    flat: Vec<u8>,
+    nodes: Option<Vec<Node>>,
+    tags: PictureTags,
+    quality: u8,
+    colour: ExportColour,
+}
+
+impl ExportJob {
+    /// The picture in this format, with the colours converted to another profile and, for PNG and TIFF, 16 bits per
+    /// channel (QA-0209). Linear data is never converted. The print resolution goes in wherever the format holds one.
+    pub fn encode(self) -> anyhow::Result<Vec<u8>> {
+        let ExportJob { fmt, w, h, flat, nodes, tags, quality, colour } = self;
+        let space = if fmt.has_profile() && !tags.linear { colour.space } else { Space::Srgb };
+        let deep = fmt.has_deep() && colour.deep;
+        match fmt {
             ExportFmt::Png => crate::imgfmt::png_in(w, h, &flat, tags, space, deep),
             ExportFmt::Jpeg => crate::imgfmt::jpeg(w, h, &flat, quality, tags.dpi, space),
             ExportFmt::Webp => crate::imgfmt::webp(w, h, &flat, space),
-            ExportFmt::Tiff => crate::imgfmt::tiff(w, h, &flat, space, deep),
-            ExportFmt::Psd => Ok(crate::psd::write(w, h, &psd_nodes(stack, live), Some(&flat))),
+            ExportFmt::Tiff => crate::imgfmt::tiff(w, h, &flat, space, deep, tags.dpi),
+            ExportFmt::Psd => {
+                // Colours carry Paint's sRGB profile; linear data carries none, so no program colour-manages it.
+                let mut res = vec![crate::psd::resolution_resource(tags.dpi)];
+                if !tags.linear {
+                    res.push(crate::psd::icc_resource(Space::Srgb.profile().to_icc()));
+                }
+                Ok(crate::psd::write_with(w, h, &nodes.unwrap_or_default(), Some(&flat), &res))
+            }
         }
     }
 }
@@ -151,9 +179,10 @@ pub fn blend_of(mode: u8) -> Blend {
     }
 }
 
-/// A layer mask as a PSD mask record: the whole canvas.
-fn mask_plane(values: Option<Vec<u8>>, live: &PixBuf) -> Option<crate::psd::MaskPlane> {
-    values.map(|a| crate::psd::MaskPlane { x: 0, y: 0, w: live.w as u32, h: live.h as u32, a, init: 0 })
+/// Layer `k`'s mask as a PSD mask record over the whole canvas; a mask that is switched off goes out disabled.
+fn mask_plane(stack: &Stack, k: usize, live: &PixBuf) -> Option<crate::psd::MaskPlane> {
+    let a = stack.mask_px(k, live)?.px.chunks_exact(4).map(layers::mask_value).collect();
+    Some(crate::psd::MaskPlane { x: 0, y: 0, w: live.w as u32, h: live.h as u32, a, init: 0, disabled: !stack.list[k].mask_on })
 }
 
 /// The stack as a PSD tree, top first: every layer cut to the part that has paint, a folder as a group.
@@ -171,50 +200,50 @@ pub fn psd_nodes(stack: &Stack, live: &PixBuf) -> Vec<Node> {
                     open: l.open,
                     hidden: !l.shown,
                     opacity: l.opacity,
-                    blend: Some(blend_of(l.mode)),
-                    mask: mask_plane(stack.mask_values(k, live), live),
+                    blend: (!l.passes_through()).then(|| blend_of(l.mode)),
+                    mask: mask_plane(stack, k, live),
                 });
                 continue;
             }
-            // Outline, shadow and glow go out as the picture they make, a layer of their own under this one.
-            // A clipped layer has none: an extra layer under it would take over its clipping.
-            if let (Some(Some(img)), false) = (fx.get(k), l.clipped) {
-                let pic = PixBuf::new(live.w, live.h, img.to_vec());
-                if let Some(r) = pic.drawn_area() {
-                    let mut rgba = Vec::with_capacity((r.w * r.h * 4) as usize);
-                    for y in r.y..r.y + r.h {
-                        let row = ((y * pic.w + r.x) * 4) as usize;
-                        rgba.extend_from_slice(&pic.px[row..row + (r.w * 4) as usize]);
-                    }
-                    out.push(Node::Layer {
-                        name: format!("{} (effects)", l.name),
-                        x: r.x,
-                        y: r.y,
-                        w: r.w as u32,
-                        h: r.h as u32,
-                        rgba,
-                        opacity: l.opacity,
-                        hidden: !l.shown,
-                        blend: blend_of(l.mode),
-                        clipped: false,
-                        mask: None,
-                    });
-                }
-            }
-            let b = stack.pixels(k, live);
+            // With effects (outline, shadow, glow) the layer goes out as Paint draws it before its opacity and mode:
+            // masked and tinted, the effects under it, one layer. A layer of its own under it would take the opacity
+            // and mode a second time and, under a clipped layer, break the clipping. The mask is in the pixels then,
+            // since in Paint it does not cut the effects.
+            let pixels = stack.pixels(k, live);
+            let baked = fx.get(k).and_then(|f| f.as_ref()).map(|f| {
+                let mask = stack.mask_values(k, live);
+                let px = (0..(live.w * live.h) as usize)
+                    .flat_map(|i| {
+                        let j = i * 4;
+                        let mut top = [pixels.px[j], pixels.px[j + 1], pixels.px[j + 2], pixels.px[j + 3]];
+                        if let Some(m) = &mask {
+                            top[3] = (top[3] as u32 * m[i] as u32 / 255) as u8;
+                        }
+                        if l.tint_on {
+                            top = layers::tinted(top, l.tint);
+                        }
+                        layers::mix([f[j], f[j + 1], f[j + 2], f[j + 3]], top, 1.0, 0)
+                    })
+                    .collect();
+                PixBuf::new(live.w, live.h, px)
+            });
+            let b = baked.as_ref().unwrap_or(pixels);
+            let tint = l.tint_on && baked.is_none();
+            let mask = if baked.is_some() { None } else { mask_plane(stack, k, live) };
             let Some(r) = b.drawn_area() else {
+                // One clear pixel, not 0 x 0: readers (Kiln's own included) drop a layer with no pixel data.
                 out.push(Node::Layer {
                     name: l.name.clone(),
                     x: 0,
                     y: 0,
-                    w: 0,
-                    h: 0,
-                    rgba: vec![],
+                    w: 1,
+                    h: 1,
+                    rgba: vec![0; 4],
                     opacity: l.opacity,
                     hidden: !l.shown,
                     blend: blend_of(l.mode),
                     clipped: l.clipped,
-                    mask: None,
+                    mask,
                 });
                 continue;
             };
@@ -223,7 +252,7 @@ pub fn psd_nodes(stack: &Stack, live: &PixBuf) -> Vec<Node> {
                 let row = ((y * b.w + r.x) * 4) as usize;
                 for px in b.px[row..row + (r.w * 4) as usize].chunks_exact(4) {
                     let px = [px[0], px[1], px[2], px[3]];
-                    rgba.extend_from_slice(&if l.tint_on { layers::tinted(px, l.tint) } else { px });
+                    rgba.extend_from_slice(&if tint { layers::tinted(px, l.tint) } else { px });
                 }
             }
             out.push(Node::Layer {
@@ -237,7 +266,7 @@ pub fn psd_nodes(stack: &Stack, live: &PixBuf) -> Vec<Node> {
                 hidden: !l.shown,
                 blend: blend_of(l.mode),
                 clipped: l.clipped,
-                mask: mask_plane(stack.mask_values(k, live), live),
+                mask,
             });
         }
         out.reverse();
@@ -295,7 +324,7 @@ pub fn stack_from(doc: &ImpDoc) -> Option<(Stack, PixBuf)> {
     fn walk(nodes: &[ImpNode], parent: u32, uid: &mut u32, w: i32, h: i32, out: &mut Vec<Layer>) {
         for n in nodes {
             match n {
-                ImpNode::Group { name, opacity, hidden, blend, children, .. } => {
+                ImpNode::Group { name, opacity, hidden, blend, children, isolated } => {
                     *uid += 1;
                     let mut f = Layer::plain(*uid, name.clone());
                     f.folder = true;
@@ -303,6 +332,7 @@ pub fn stack_from(doc: &ImpDoc) -> Option<(Stack, PixBuf)> {
                     f.shown = !*hidden;
                     f.opacity = *opacity;
                     f.mode = mode_of(*blend);
+                    f.isolated = *isolated;
                     f.buf = Some(PixBuf::new(w, h, vec![0u8; (w * h * 4) as usize]));
                     let id = f.uid;
                     let before = out.len();
@@ -325,10 +355,12 @@ pub fn stack_from(doc: &ImpDoc) -> Option<(Stack, PixBuf)> {
             }
         }
     }
-    let (w, h) = (doc.width as i32, doc.height as i32);
-    if w <= 0 || h <= 0 {
+    // Each layer is a full canvas: a side past MAX_SIDE would not fit a texture, and w * h * 4 would overflow i32.
+    let max = super::new_texture::MAX_SIDE as u32;
+    if doc.width == 0 || doc.height == 0 || doc.width > max || doc.height > max {
         return None;
     }
+    let (w, h) = (doc.width as i32, doc.height as i32);
     let mut list = vec![];
     walk(&doc.nodes, 0, &mut 0, w, h, &mut list);
     let active = list.iter().rposition(|l| !l.folder)?;
@@ -340,15 +372,22 @@ pub const LAYERED: [&str; 2] = ["psd", "psb"];
 pub fn is_layered(p: &std::path::Path) -> bool {
     p.extension().and_then(|e| e.to_str()).is_some_and(|e| LAYERED.iter().any(|l| l.eq_ignore_ascii_case(e)))
 }
-/// A layered file as a stack, or None when it cannot be read or has no paint.
-pub fn open_layered(p: &std::path::Path) -> Option<(Stack, PixBuf)> {
-    stack_from(&crate::import::open(p, &crate::gfx::rig2d::model::ImportOpts::default()).ok()?)
+/// A layered file as a stack, or the reason it cannot open: unreadable, too big, or no paint. The size is checked
+/// before any layer is laid out at canvas size.
+pub fn open_layered(p: &std::path::Path) -> Result<(Stack, PixBuf), String> {
+    let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("The file");
+    let doc = crate::import::open(p, &crate::gfx::rig2d::model::ImportOpts::default()).map_err(|_| format!("Could not read {name}"))?;
+    let max = super::new_texture::MAX_SIDE;
+    if doc.width > max as u32 || doc.height > max as u32 {
+        return Err(format!("{name} is {} x {} px: Paint opens layered files up to {max} px a side", doc.width, doc.height));
+    }
+    stack_from(&doc).ok_or_else(|| format!("{name} has no paint layers to open"))
 }
 /// A picture file as flat RGBA in sRGB: a layered file is its layers composed. The fourth value names the colour
 /// profile the picture was converted from, if it had one other than sRGB (`imgfmt::decode_rgba_managed`).
 pub fn decode_any(p: &std::path::Path) -> Option<(u32, u32, Vec<u8>, Option<String>)> {
     if is_layered(p) {
-        let (stack, live) = open_layered(p)?;
+        let (stack, live) = open_layered(p).ok()?;
         return Some((live.w as u32, live.h as u32, stack.flat(&live), None));
     }
     std::fs::read(p).ok().and_then(|b| crate::imgfmt::decode_rgba_managed(&b))

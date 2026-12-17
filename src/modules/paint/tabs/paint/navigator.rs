@@ -32,7 +32,7 @@ impl Paint {
                                 .color(crate::theme::TEXT),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if crate::theme::quiet_button(ui, "Close", "Hide this card").clicked() {
+                            if crate::theme::icon_btn(ui, "close", "Hide the Navigator card").clicked() {
                                 self.navigator = false;
                             }
                         });

@@ -40,7 +40,12 @@ impl Paint {
     pub(super) fn sel_bar(&mut self, ctx: &egui::Context, doc: &mut Option<Doc>) {
         use crate::theme::size;
         let (Some(d), Some(s)) = (doc.as_mut(), self.sel) else { return };
-        if self.xform.is_some() || self.drag.is_some() || !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
+        // The adjustment card sits over the same corner and holds the canvas, so the bar waits for it (QA F19).
+        if self.xform.is_some()
+            || self.live.is_some()
+            || self.drag.is_some()
+            || !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand)
+        {
             return;
         }
         let (a, b) = (self.to_screen(s.x as f32, s.y as f32), self.to_screen((s.x + s.w) as f32, (s.y + s.h) as f32));
@@ -75,7 +80,7 @@ impl Paint {
                                 (Act::Fill, "bucket", GROUP_4, "Fill", "Paint the selection with the main colour"),
                                 (Act::Transform, "scale", GROUP_5, "Transform", &tip_transform),
                                 (Act::Deselect, "close", GROUP_2, "Deselect", &tip_deselect),
-                                (Act::Invert, "hole", GROUP_6, "Invert", "Select everything that is not selected now"),
+                                (Act::Invert, "hole", GROUP_6, "Invert selection", "Select everything that is not selected now"),
                                 (Act::Grow, "grow", GROUP_6, "Grow", "Make the selection bigger by the Grow / shrink amount"),
                                 (Act::Shrink, "fit", GROUP_6, "Shrink", "Make the selection smaller by the Grow / shrink amount"),
                             ];
@@ -131,12 +136,7 @@ impl Paint {
     /// The band `width` pixels wide inside the selection's edge: what Border selects and Stroke paints. None with
     /// no selection.
     pub(super) fn sel_band(&self, doc: &Doc, width: i32) -> Option<lasso::Shape> {
-        let base = self.base_shape()?;
-        let outer = base.resized(width, doc.buf.w, doc.buf.h)?;
-        match base.resized(-width, doc.buf.w, doc.buf.h) {
-            Some(inner) => lasso::Shape::combine(&outer, &inner, lasso::SelMode::Subtract),
-            None => Some(outer),
-        }
+        self.base_shape()?.band(width, doc.buf.w, doc.buf.h)
     }
 
     /// Makes `shape` the selection; nothing left means nothing selected.
