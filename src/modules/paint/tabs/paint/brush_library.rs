@@ -119,7 +119,7 @@ impl Paint {
             Some(Act::Pick(b)) => {
                 self.brushes_mine.armed = None;
                 self.pick_brush(b);
-                self.tool = Tool::Brush;
+                self.tool = Self::tool_for(&self.opts.brush.uuid);
             }
             Some(Act::Star(uuid)) => {
                 self.brush_shelf.toggle_favourite(&uuid);
@@ -199,7 +199,7 @@ impl Paint {
                                 None
                             }
                         };
-                        let on = self.tool == Tool::Brush && self.opts.brush.uuid == b.uuid;
+                        let on = self.tool == Self::tool_for(&b.uuid) && self.opts.brush.uuid == b.uuid;
                         let star = self.brush_shelf.is_favourite(&b.uuid);
                         if let Some(a) = tile(ui, rect, &r, b, tex, on, star, view.grid) {
                             act = Some(a);
