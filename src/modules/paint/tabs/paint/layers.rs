@@ -1009,7 +1009,7 @@ impl Stack {
                     self.done(Step::Select(c), at, back);
                     return true;
                 }
-                Step::Text(uid, _) | Step::Fill(uid, _) | Step::Paint(uid) => (uid, false),
+                Step::Text(uid, _) | Step::Fill(uid, _) | Step::Paint(uid) | Step::Moved(uid, _) => (uid, false),
                 Step::Mask(uid) => (uid, true),
             };
             // A step dropped here leaves the order: `forget_step` keeps the merges after it tied to their steps.
@@ -1043,6 +1043,7 @@ impl Stack {
                     self.list[here].text = Some(now);
                 }
                 Step::Fill(_, f) => self.list[here].fill = Some(if back { f.0 } else { f.1 }),
+                Step::Moved(_, c) => self.sel_apply = Some(if back { c.0.clone() } else { c.1.clone() }),
                 _ => {}
             }
             if back {

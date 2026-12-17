@@ -1784,7 +1784,8 @@ fn e2e_a_captured_mouse_gives_the_game_relative_motion_for_mouse_look() {
         h.run_steps(2);
         h.state().eng.game_host.as_ref().or(h.state().eng.host.as_ref()).is_some_and(|x| x.mouse_mode() == 2)
     });
-    let pos = egui::pos2(900.0, 500.0);
+    // The game view's place depends on the layout when Play opens; a fixed point sometimes missed it and every motion was dropped.
+    let pos = h.state().eng.xf.x.view_rects.0.center();
     h.hover_at(pos);
     h.run_steps(3);
     for _ in 0..20 {

@@ -316,6 +316,7 @@ impl Paint {
         egui::Area::new(egui::Id::unique("paint_adjust_area"))
             .order(egui::Order::Foreground)
             .fixed_pos(at)
+            .constrain_to(r)
             .pivot(egui::Align2::LEFT_TOP)
             .show(ctx, |ui| {
                 crate::theme::card().show(ui, |ui| self.adjust_card(ui, w, kind, &target, &mut act));
