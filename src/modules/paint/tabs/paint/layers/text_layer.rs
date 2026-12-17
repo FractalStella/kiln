@@ -108,8 +108,7 @@ impl TextLayer {
 
 /// The parsed font `n` of `FONTS`, parsed once: parsing on every frame and keystroke made typing lag.
 fn font_of(n: u8) -> Option<FontRef<'static>> {
-    static PARSED: [std::sync::OnceLock<Option<FontRef<'static>>>; FONTS.len()] =
-        [const { std::sync::OnceLock::new() }; FONTS.len()];
+    static PARSED: [std::sync::OnceLock<Option<FontRef<'static>>>; FONTS.len()] = [const { std::sync::OnceLock::new() }; FONTS.len()];
     let n = usize::from(n).min(FONTS.len() - 1);
     PARSED[n].get_or_init(|| FontRef::try_from_slice(FONTS[n].1).ok()).clone()
 }
