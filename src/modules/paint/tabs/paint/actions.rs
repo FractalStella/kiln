@@ -176,15 +176,54 @@ pub(super) fn keys(action: &Action) -> String {
     crate::ui::keymap::keys_label(TAB, action).unwrap_or_default()
 }
 
+/// Actions that change only the view or a tool setting, never the picture or the selection: they leave an open
+/// transform or adjustment as it is.
+pub(super) fn view_only(id: &str) -> bool {
+    OPACITY.iter().any(|a| a.id == id)
+        || matches!(
+            id,
+            "swap_colours"
+                | "grid"
+                | "tile"
+                | "flip_view"
+                | "rotate_left"
+                | "rotate_right"
+                | "rotate_reset"
+                | "fit"
+                | "actual_size"
+                | "zoom_in"
+                | "zoom_out"
+                | "brush_smaller"
+                | "brush_bigger"
+                | "shortcuts"
+                | "rulers"
+                | "guides"
+                | "snap"
+                | "layout_grid"
+                | "drawing_rulers"
+        )
+}
+
 impl Paint {
     /// Runs the actions the shell or the palette handed over since the last frame. `doc` is the open canvas; actions
     /// on a canvas wait for one. A window over the canvas (New canvas, Import...) has the keys, so they are dropped then.
+    /// While an adjustment is open only view actions run: the others would land in, or throw away, its preview.
+    /// Any other action first commits an open transform; view actions leave it open.
     pub(super) fn run_queued(&mut self, mut doc: Option<&mut Doc>) {
         let queued = std::mem::take(&mut self.queued);
         if self.dialog.is_some() {
             return;
         }
         for id in queued {
+            if !view_only(id) {
+                if let Some(kind) = self.live.as_ref().map(|l| l.kind) {
+                    self.status = format!("Apply or cancel {} first", kind.name());
+                    continue;
+                }
+                if let Some(d) = doc.as_deref_mut() {
+                    self.xform_commit(d);
+                }
+            }
             self.run_action(id, doc.as_deref_mut());
         }
     }

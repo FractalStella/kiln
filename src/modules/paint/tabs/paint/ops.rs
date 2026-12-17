@@ -232,16 +232,15 @@ pub fn posterize(img: &mut Img, levels: i32) {
         }
     });
 }
-pub fn ordered_dither(img: &mut Img, levels: i32) {
-    let w = img.w;
+/// `at` is where `img` starts on the canvas, so the pattern lines up with the canvas whatever part is dithered.
+pub fn ordered_dither(img: &mut Img, levels: i32, at: [i32; 2]) {
     let s = 255.0 / (levels.max(2) - 1) as f32;
     rows_mut(img).enumerate().for_each(|(y, row)| {
         for (x, p) in row.chunks_mut(4).enumerate() {
-            let t = bayer_t(x as i32, y as i32) - 0.5;
+            let t = bayer_t(x as i32 + at[0], y as i32 + at[1]) - 0.5;
             for k in 0..3 {
                 p[k] = (((p[k] as f32 + t * s) / s).round() * s).clamp(0.0, 255.0) as u8;
             }
-            let _ = w;
         }
     });
 }
@@ -377,11 +376,17 @@ pub fn hash32(mut x: u32) -> u32 {
     x = x.wrapping_mul(0x846ca68b);
     x ^ (x >> 16)
 }
-pub fn add_noise(img: &mut Img, amt: f32, seed: u32) {
-    img.d.par_chunks_mut(4).enumerate().for_each(|(i, p)| {
-        let n = (hash32(i as u32 ^ seed.wrapping_mul(0x9e3779b9)) as f32 / u32::MAX as f32 - 0.5) * amt * 2.55;
-        for k in 0..3 {
-            p[k] = (p[k] as f32 + n).round().clamp(0.0, 255.0) as u8;
+/// `at` is where `img` starts on the canvas: each canvas pixel gets the same grain whatever part is filtered.
+pub fn add_noise(img: &mut Img, amt: f32, seed: u32, at: [i32; 2]) {
+    rows_mut(img).enumerate().for_each(|(y, row)| {
+        let cy = (y as i32 + at[1]) as u32;
+        for (x, p) in row.chunks_mut(4).enumerate() {
+            let cx = (x as i32 + at[0]) as u32;
+            let key = hash32(cx ^ hash32(cy ^ seed.wrapping_mul(0x9e3779b9)));
+            let n = (key as f32 / u32::MAX as f32 - 0.5) * amt * 2.55;
+            for k in 0..3 {
+                p[k] = (p[k] as f32 + n).round().clamp(0.0, 255.0) as u8;
+            }
         }
     });
 }

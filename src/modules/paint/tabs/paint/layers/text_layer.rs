@@ -110,7 +110,7 @@ impl TextLayer {
 fn lay_out(t: &TextLayer) -> Option<(FontRef<'static>, Vec<ab_glyph::Glyph>, i32, i32)> {
     let font = FontRef::try_from_slice(FONTS.get(usize::from(t.font)).unwrap_or(&FONTS[0]).1).ok()?;
     let scaled = font.as_scaled(PxScale::from(t.size.clamp(4, MAX_SIZE) as f32));
-    let step = (scaled.height() + scaled.line_gap()) * t.gap as f32 / 100.0;
+    let step = line_step(t);
     let lines: Vec<&str> = t.words.split('\n').map(|l| l.trim_end_matches('\r')).collect();
     let mut rows: Vec<(Vec<(ab_glyph::GlyphId, f32)>, f32)> = vec![];
     for line in &lines {
@@ -137,6 +137,13 @@ fn lay_out(t: &TextLayer) -> Option<(FontRef<'static>, Vec<ab_glyph::Glyph>, i32
     let w = (widest.ceil() as i32 + 2).min(8192);
     let h = ((scaled.height() + (lines.len().max(1) - 1) as f32 * step).ceil() as i32 + 2).min(8192);
     Some((font, glyphs, w, h))
+}
+
+/// How far apart `t`'s lines are, in pixels: the font's line height times the layer's line spacing.
+pub fn line_step(t: &TextLayer) -> f32 {
+    let Ok(font) = FontRef::try_from_slice(FONTS.get(usize::from(t.font)).unwrap_or(&FONTS[0]).1) else { return t.size as f32 };
+    let scaled = font.as_scaled(PxScale::from(t.size.clamp(4, MAX_SIZE) as f32));
+    (scaled.height() + scaled.line_gap()) * t.gap as f32 / 100.0
 }
 
 /// The size of the box around `t`'s words, in pixels.
@@ -211,9 +218,9 @@ impl Stack {
     }
     /// Gives the current text layer new settings and makes its pixels again. `undo` makes it one undo step; the
     /// keystrokes of one edit pass false after the first so the history keeps one step for the whole edit. Does
-    /// nothing on a layer that is not a text layer.
+    /// nothing on a layer that is not a text layer, or whose pixels are locked.
     pub fn retext(&mut self, live: &mut PixBuf, t: TextLayer, undo: bool) {
-        if self.list[self.active].text.is_none() {
+        if self.list[self.active].text.is_none() || self.list[self.active].lock_pixels {
             return;
         }
         // The words are the layer's pixels, never its mask.

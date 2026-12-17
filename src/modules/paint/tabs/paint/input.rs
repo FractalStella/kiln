@@ -170,7 +170,7 @@ impl Paint {
             let mods = ctx.input(|i| i.modifiers);
             let guide_ok = match &e {
                 egui::Event::PointerButton { pos, pressed: true, .. } => {
-                    rect.contains(*pos) && own(*pos) && !self.over_header(*pos) && !space && self.xform.is_none()
+                    rect.contains(*pos) && own(*pos) && !self.over_header(*pos) && !space && self.xform.is_none() && self.live.is_none()
                 }
                 _ => true,
             };

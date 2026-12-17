@@ -355,6 +355,10 @@ enum Dialog {
         h: i32,
         /// The layers of an opened layered file, kept when it opens as a canvas at its own size.
         layered: Option<Box<(layers::Stack, PixBuf)>>,
+        /// Bicubic scaling; off is nearest-neighbour.
+        smooth: bool,
+        /// The print size and linear-data mark the file carries, for a new canvas made from it.
+        tags: Option<crate::modules::PictureTags>,
     },
     Export {
         name: String,
@@ -986,11 +990,12 @@ impl Paint {
     /// gathers the kept PNGs this save named.
     fn save_stack(
         pngs: &Mutex<HashMap<(usize, usize, u64), Vec<u8>>>,
-        d: &Doc,
+        stack: &layers::Stack,
+        live: &PixBuf,
         mut used: Option<&mut std::collections::HashSet<(usize, usize, u64)>>,
     ) -> Result<Option<layers::Kept>, String> {
         let mut pngs = pngs.lock().unwrap_or_else(|e| e.into_inner());
-        d.stack.save_with(&d.buf, &mut |b| {
+        stack.save_with(live, &mut |b| {
             let key = (b.px.as_ptr() as usize, b.px.len(), b.version);
             if let Some(u) = used.as_deref_mut() {
                 u.insert(key);
@@ -1014,7 +1019,7 @@ impl Paint {
         let mut lost = vec![];
         for (id, d) in &self.docs {
             if cx.shared.texture(*id).is_some_and(|t| t.rev != d.rev) && d.push_at.get().is_none() {
-                match Self::save_stack(&self.pngs, d, None) {
+                match Self::save_stack(&self.pngs, &d.stack, &d.buf, None) {
                     Ok(Some(made)) => {
                         self.kept.insert(*id, made);
                     }
@@ -1054,9 +1059,11 @@ impl Paint {
         }
         self.load_open(cx);
         let dragging = self.drag.is_some();
+        // An open adjustment's preview is not the picture yet: its canvas waits for Apply or Cancel (QA F15).
+        let previewing = self.live.as_ref().map(|l| l.doc);
         for d in self.docs.values_mut() {
             if let Some(t) = d.push_at.get() {
-                if !dragging && t.elapsed() >= PUBLISH_DELAY {
+                if !dragging && previewing != Some(d.id) && t.elapsed() >= PUBLISH_DELAY {
                     Self::publish(d, cx);
                 }
             }
@@ -1180,7 +1187,12 @@ impl Paint {
                 return;
             }
         };
+        let tags = cx.shared.texture(d.id).map(|t| t.tags);
         let id = self.add_tex(cx, name, d.buf.w, d.buf.h, d.stack.flat(&d.buf));
+        // The copy keeps the print size and linear-data mark (QA F6).
+        if let Some(tags) = tags {
+            cx.shared.set_texture_tags(id, tags);
+        }
         if let Some(made) = made {
             self.kept.insert(id, made);
         }
@@ -2218,25 +2230,31 @@ impl Paint {
             };
             self.status.clear();
             let name = l.path.file_stem().and_then(|s| s.to_str()).unwrap_or("image").to_string();
-            let (w, h, d, layered) = match got {
-                loading::Picture::Flat { w, h, d, note } => {
+            let (w, h, d, layered, tags) = match got {
+                loading::Picture::Flat { w, h, d, note, tags } => {
                     if let Some(note) = note {
                         self.note(note);
                     }
-                    (w, h, d, None)
+                    (w, h, d, None, tags)
                 }
-                loading::Picture::Layered { stack, live, flat } => (live.w as u32, live.h as u32, flat, Some(Box::new((*stack, *live)))),
+                loading::Picture::Layered { stack, live, flat } => {
+                    (live.w as u32, live.h as u32, flat, Some(Box::new((*stack, *live))), None)
+                }
             };
             match l.want {
                 loading::Want::Import { into } => {
-                    let (iw, ih) = (w.min(new_texture::MAX_SIDE as u32) as i32, h.min(new_texture::MAX_SIDE as u32) as i32);
+                    let max = self.max_side();
+                    // Too big for a canvas, it starts shrunk with its shape kept, not cut to the limit on each side.
+                    let (iw, ih) = dialogs::fit_size(w as i32, h as i32, max, max, false);
                     self.dialog = Some(Dialog::Import {
                         name,
                         img: Img { w: w as i32, h: h as i32, d },
                         into: into && self.cur.is_some(),
-                        w: iw,
-                        h: ih,
+                        w: iw.max(new_texture::MIN_SIDE),
+                        h: ih.max(new_texture::MIN_SIDE),
                         layered,
+                        smooth: true,
+                        tags,
                     });
                 }
                 loading::Want::Layer => {
@@ -2246,12 +2264,16 @@ impl Paint {
                     Self::mark_changed(dc);
                 }
                 loading::Want::Asset => {
-                    let side = new_texture::MIN_SIDE as u32..=new_texture::MAX_SIDE as u32;
+                    let side = new_texture::MIN_SIDE as u32..=self.max_side() as u32;
                     if !side.contains(&w) || !side.contains(&h) {
                         self.status = format!("Paint edits pictures from {} to {} pixels a side", side.start(), side.end());
                         continue;
                     }
-                    self.linked = Some(self.add_tex(cx, &name, w as i32, h as i32, d));
+                    let id = self.add_tex(cx, &name, w as i32, h as i32, d);
+                    if let Some(tags) = tags {
+                        cx.shared.set_texture_tags(id, tags);
+                    }
+                    self.linked = Some(id);
                 }
             }
         }
@@ -2261,7 +2283,7 @@ impl Paint {
         let mut i = Img::new(w, h);
         i.d.chunks_mut(4).for_each(|p| p[3] = 255);
         i.d.chunks_mut(4).for_each(|p| p[..3].fill(128));
-        ops::add_noise(&mut i, 15.0, 7);
+        ops::add_noise(&mut i, 15.0, 7, [0, 0]);
         i.d
     }
 }
@@ -2352,11 +2374,6 @@ impl Tab for Paint {
         self.timelapse_capture(cx);
         self.place_on_board(cx);
         self.xform_check(doc.as_mut());
-        if !self.queued.is_empty()
-            && let Some(d) = doc.as_mut()
-        {
-            self.xform_commit(d);
-        }
         self.run_queued(doc.as_mut());
         self.thumbs(&ctx, cx);
         if let Some(p) = crate::ui::files::take("paint_img") {
@@ -2499,10 +2516,13 @@ impl Tab for Paint {
         Some(h.finish().max(1))
     }
     fn save_entries(&self, cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
+        // An open adjustment's preview is not saved: its canvas is saved as it was before the window opened.
+        let held: HashMap<u32, PixBuf> = self.docs.values().filter_map(|d| Some((d.id, self.unpreviewed(d)?))).collect();
         for d in self.docs.values() {
             if d.push_at.get().is_some() {
-                let flat = match &d.view {
-                    Some(view) if d.buf.dirty.is_none() && d.stale.is_none() && !d.stack.simple() => view.px.clone(),
+                let flat = match (&d.view, held.get(&d.id)) {
+                    (_, Some(b)) => d.stack.flat(b),
+                    (Some(view), None) if d.buf.dirty.is_none() && d.stale.is_none() && !d.stack.simple() => view.px.clone(),
                     _ => d.stack.flat(&d.buf),
                 };
                 cx.shared.update_texture(d.id, d.buf.w as u32, d.buf.h as u32, flat);
@@ -2529,7 +2549,7 @@ impl Tab for Paint {
             self.kept.iter().map(|(id, v)| (*id, v.clone())).collect();
         let mut used = std::collections::HashSet::new();
         for (id, d) in &self.docs {
-            match Self::save_stack(&self.pngs, d, Some(&mut used)) {
+            match Self::save_stack(&self.pngs, &d.stack, held.get(id).unwrap_or(&d.buf), Some(&mut used)) {
                 Ok(Some(made)) => {
                     all.insert(*id, made);
                 }

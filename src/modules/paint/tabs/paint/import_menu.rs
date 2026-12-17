@@ -28,8 +28,8 @@ impl Paint {
                 pick(PICK_LAYER);
                 ui.close();
             }
-            if crate::theme::menu_item(ui, "Image, resized to this canvas…")
-                .on_hover_text("Open the Import window with this canvas as the target")
+            if crate::theme::menu_item(ui, "Image, fitted to this canvas…")
+                .on_hover_text("A new layer the size of this canvas, the picture scaled to fit it; the canvas keeps its size")
                 .clicked()
             {
                 pick(PICK_RESIZED);

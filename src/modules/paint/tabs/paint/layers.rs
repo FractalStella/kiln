@@ -14,7 +14,7 @@ pub use fill_layer::{Fill, KINDS as FILL_KINDS, Kind as FillKind};
 pub use folders::Place;
 pub use mask::{mask_value, values_to_mask};
 pub use text_layer::{ALIGNS, Align, FONTS, GAP as TEXT_GAP, MAX_SIZE as TEXT_MAX, TextLayer};
-pub use text_layer::{covers as text_covers, default_size as text_default_size, image as text_image, measure as text_measure};
+pub use text_layer::{covers as text_covers, default_size as text_default_size, image as text_image, line_step as text_line_step, measure as text_measure};
 use undo::Step;
 pub use undo::{KEPT, StepRow};
 

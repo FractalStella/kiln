@@ -3,6 +3,7 @@
 use super::buf::PixBuf;
 use super::file_formats;
 use super::layers::Stack;
+use crate::modules::PictureTags;
 use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
 
@@ -17,9 +18,10 @@ pub enum Want {
     Asset,
 }
 
-/// A read picture: one flat image, with a note when its colours were converted, or a layered file with its picture.
+/// A read picture: one flat image, with a note when its colours were converted and the print size and linear mark
+/// it carries (F6), or a layered file with its picture.
 pub enum Picture {
-    Flat { w: u32, h: u32, d: Vec<u8>, note: Option<String> },
+    Flat { w: u32, h: u32, d: Vec<u8>, note: Option<String>, tags: Option<PictureTags> },
     Layered { stack: Box<Stack>, live: Box<PixBuf>, flat: Vec<u8> },
 }
 
@@ -70,22 +72,23 @@ pub fn read(path: &Path, want: Want) -> Result<Picture, String> {
     let unread = || format!("Could not read {}", path.display());
     match want {
         Want::Import { .. } if file_formats::is_layered(path) => {
-            let (stack, live) = file_formats::open_layered(path).ok_or_else(unread)?;
+            let (stack, live) = file_formats::open_layered(path)?;
             let flat = stack.flat(&live);
             Ok(Picture::Layered { stack: Box::new(stack), live: Box::new(live), flat })
         }
         Want::Import { .. } => {
             let b = std::fs::read(path).map_err(|_| unread())?;
             let (w, h, d, from) = crate::imgfmt::decode_rgba_managed(&b).ok_or("Could not decode image")?;
-            Ok(Picture::Flat { w, h, d, note: from.map(|f| file_formats::converted_note(&f)) })
+            Ok(Picture::Flat { w, h, d, note: from.map(|f| file_formats::converted_note(&f)), tags: crate::imgfmt::picture_tags(&b) })
         }
         Want::Layer => {
             let (w, h, d, from) = file_formats::decode_any(path).ok_or_else(unread)?;
-            Ok(Picture::Flat { w, h, d, note: from.map(|f| file_formats::converted_note(&f)) })
+            Ok(Picture::Flat { w, h, d, note: from.map(|f| file_formats::converted_note(&f)), tags: None })
         }
         Want::Asset => {
-            let (w, h, d) = std::fs::read(path).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)).ok_or_else(unread)?;
-            Ok(Picture::Flat { w, h, d, note: None })
+            let b = std::fs::read(path).map_err(|_| unread())?;
+            let (w, h, d, _) = crate::imgfmt::decode_rgba_managed(&b).ok_or_else(unread)?;
+            Ok(Picture::Flat { w, h, d, note: None, tags: crate::imgfmt::picture_tags(&b) })
         }
     }
 }

@@ -29,7 +29,8 @@ pub(super) struct Reference {
 
 impl Reference {
     pub(super) fn new(bytes: Vec<u8>, meta: RefMeta) -> Option<Self> {
-        let (w, h, px) = crate::imgfmt::decode_rgba(&bytes)?;
+        // Converted to sRGB like an imported picture, so colours picked from it match (QA F7).
+        let (w, h, px, _) = crate::imgfmt::decode_rgba_managed(&bytes)?;
         // Kept small: a large photo would pass the GPU's texture limit, and a reference is only looked at.
         let (w, h, px) = if w.max(h) > MAX_SIDE {
             let (w2, h2, p2) = super::ops::thumb(w as usize, h as usize, &px, MAX_SIDE as usize);

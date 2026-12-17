@@ -215,6 +215,16 @@ impl Content for Bodies<'_, '_, '_> {
             dock_hint(ui, NO_CANVAS_HINT);
             return;
         };
+        // An open adjustment holds the current layer: switching, adding or undoing under it would lose its preview.
+        if paint.live.is_some() && matches!(panel, "layers" | "history" | "fill" | "effects") {
+            crate::theme::enabled_group(ui, false, "Apply or cancel the open adjustment first", |ui| match panel {
+                "layers" => paint.layer_panel(ui, d),
+                "history" => paint.history_panel(ui, d),
+                "fill" => paint.fill_page(ui, d),
+                _ => paint.effects_page(ui, d),
+            });
+            return;
+        }
         match panel {
             "layers" => paint.layer_panel(ui, d),
             "history" => paint.history_panel(ui, d),

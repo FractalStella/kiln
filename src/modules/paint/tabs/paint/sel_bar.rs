@@ -40,7 +40,8 @@ impl Paint {
     pub(super) fn sel_bar(&mut self, ctx: &egui::Context, doc: &mut Option<Doc>) {
         use crate::theme::size;
         let (Some(d), Some(s)) = (doc.as_mut(), self.sel) else { return };
-        if self.xform.is_some() || self.drag.is_some() || !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
+        // The adjustment card sits over the same corner and holds the canvas, so the bar waits for it (QA F19).
+        if self.xform.is_some() || self.live.is_some() || self.drag.is_some() || !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
             return;
         }
         let (a, b) = (self.to_screen(s.x as f32, s.y as f32), self.to_screen((s.x + s.w) as f32, (s.y + s.h) as f32));
