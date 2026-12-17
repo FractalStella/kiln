@@ -251,7 +251,8 @@ impl GpuStack {
     /// Draws `plan` into the display texture, only inside `area` when given. False when a picture it names is
     /// missing.
     fn draw(&mut self, plan: &[PlanStep], w: u32, h: u32, area: Option<Rect>) -> bool {
-        self.comp.resize(w, h);
+        // New targets hold nothing yet: the whole picture is drawn.
+        let area = if self.comp.resize(w, h) { None } else { area };
         let (wf, hf) = (w as f32, h as f32);
         let whole = [0.0, 0.0, wf, hf];
         let colour = |uid: u32, picture: Picture| match self.held.get(&(uid, picture)).map(|h| &h.kept) {

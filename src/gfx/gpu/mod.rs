@@ -615,21 +615,19 @@ impl Compositor {
             Self::clear_pass(enc, &t.stage.view);
             return;
         }
-        let zero = self.zero.get_or_insert_with(|| {
-            let make = |g: &Gpu| {
-                g.device.create_texture(&wgpu::TextureDescriptor {
-                    label: Some("zero tile"),
-                    size: wgpu::Extent3d { width: ZERO_TILE, height: ZERO_TILE, depth_or_array_layers: 1 },
-                    mip_level_count: 1,
-                    sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
-                    format: STAGE_FMT,
-                    usage: wgpu::TextureUsages::COPY_SRC,
-                    view_formats: &[],
-                })
-            };
-            make(&self.g)
-        });
+        if self.zero.is_none() {
+            self.zero = Some(self.g.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("zero tile"),
+                size: wgpu::Extent3d { width: ZERO_TILE, height: ZERO_TILE, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: STAGE_FMT,
+                usage: wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            }));
+        }
+        let Some(zero) = &self.zero else { return };
         let [x0, y0, x1, y1] = area;
         for y in (y0..y1).step_by(ZERO_TILE as usize) {
             for x in (x0..x1).step_by(ZERO_TILE as usize) {
