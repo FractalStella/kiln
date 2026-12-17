@@ -7,6 +7,10 @@ use eframe::egui::{self, Color32, Rect, pos2, vec2};
 use glam::{Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, sync::Arc};
+const LIB_TAB: &[crate::ui::dock::PanelTab<'static>] =
+    &[crate::ui::dock::PanelTab { glyph: "library", name: "Rooms", colour: theme::GROUP_2 }];
+const PROPS_TAB: &[crate::ui::dock::PanelTab<'static>] =
+    &[crate::ui::dock::PanelTab { glyph: "obj", name: "Properties", colour: theme::GROUP_6 }];
 mod plan;
 fn shot_mode() -> u8 {
     1
@@ -1224,7 +1228,7 @@ impl Rooms {
                     let (r, resp) = ui.allocate_exact_size(vec2(tw, th + 20.0), egui::Sense::click_and_drag());
                     let hot = resp.hovered() || self.carry == Some(k as u8);
                     let p = ui.painter();
-                    p.rect_filled(r, 6.0, if hot { theme::SURFACE_RAISED } else { theme::SURFACE_SUNKEN });
+                    p.rect_filled(r, 6.0, if hot { theme::CONTROL } else { theme::FIELD });
                     let pic = Rect::from_min_size(r.min + vec2(3.0, 3.0), vec2(tw - 6.0, th - 6.0));
                     if let Some(t) = self.thumbs.get(k) {
                         p.image(t.id(), pic, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
@@ -1307,7 +1311,7 @@ impl Rooms {
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::click_and_drag());
             let hot = resp.hovered() || self.carry_mesh == Some(i);
             if hot {
-                ui.painter().rect_filled(r, 5.0, theme::SURFACE);
+                ui.painter().rect_filled(r, 5.0, theme::DOCK);
             }
             let c = self.meshes[i].cols.first().copied().unwrap_or([200, 200, 200]);
             ui.painter().rect_filled(
@@ -1459,7 +1463,7 @@ impl Rooms {
     fn plan(&mut self, ui: &mut egui::Ui, rect: Rect) {
         crate::wallpaper::exclude(rect);
         let p = ui.painter_at(rect);
-        p.rect_filled(rect, 6.0, theme::SURFACE_SUNKEN);
+        p.rect_filled(rect, 6.0, theme::FIELD);
         let (w, d) = (self.doc.w, self.doc.d);
         let k = ((rect.width() - 40.0) / w).min((rect.height() - 40.0) / d);
         let org = pos2(rect.center().x - w * k * 0.5, rect.center().y - d * k * 0.5);
@@ -1816,21 +1820,48 @@ impl Tab for Rooms {
         (self.view, self.doc.cam, self.doc.fov, self.doc.light, self.doc.style, self.doc.guides, self.doc.size, self.doc.guides_file) =
             (view, cam, fov, light, style, guides, size, guides_file);
         self.todo.extend(todo);
-        let w = ui.available_width();
-        egui::Panel::left("rooms_lib").default_size((w * 0.17).clamp(200.0, 260.0)).size_range(180.0..=320.0).frame(theme::card()).show(
+        let spec = crate::ui::dock::PanelSpec {
+            id: "rooms_lib_dock",
+            tabs: LIB_TAB,
+            active: 0,
+            menu: false,
+            fold: false,
+            control_rows: 0,
+            footer: false,
+        };
+        crate::ui::dock::movable::movable(
             ui,
+            "rooms_lib",
+            crate::ui::dock::Edge::Left,
+            crate::theme::size::DOCK_NARROW,
+            &spec,
+            Default::default(),
             |ui| {
-                theme::fixed_panel(ui, |ui| {
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.catalogue(ui, cx));
-                })
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    egui::Frame::NONE.inner_margin(egui::Margin::same(theme::size::INSET as i8)).show(ui, |ui| self.catalogue(ui, cx))
+                });
             },
         );
-        egui::Panel::right("rooms_props").default_size((w * 0.2).clamp(240.0, 300.0)).size_range(220.0..=360.0).frame(theme::card()).show(
+        let spec = crate::ui::dock::PanelSpec {
+            id: "rooms_props_dock",
+            tabs: PROPS_TAB,
+            active: 0,
+            menu: false,
+            fold: false,
+            control_rows: 0,
+            footer: false,
+        };
+        crate::ui::dock::movable::movable(
             ui,
+            "rooms_props",
+            crate::ui::dock::Edge::Right,
+            crate::theme::size::DOCK_MEDIUM,
+            &spec,
+            Default::default(),
             |ui| {
-                theme::fixed_panel(ui, |ui| {
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.inspector(ui));
-                })
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    egui::Frame::NONE.inner_margin(egui::Margin::same(theme::size::INSET as i8)).show(ui, |ui| self.inspector(ui))
+                });
             },
         );
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin::same(12))).show(
@@ -1865,7 +1896,7 @@ impl Tab for Rooms {
                         ui.painter().rect_filled(
                             bar.shrink(3.5),
                             2.0,
-                            if r.hovered() || r.dragged() { theme::ACCENT } else { theme::BORDER },
+                            if r.hovered() || r.dragged() { theme::ACCENT } else { theme::SEPARATOR },
                         );
                         if tall {
                             (

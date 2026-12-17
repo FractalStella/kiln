@@ -10,13 +10,17 @@ const PICK_LAYER: &str = "paint_layer_img";
 const PICK_RESIZED: &str = "paint_img_into";
 
 fn pick(key: &'static str) {
-    crate::ui::files::pick(key, || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS));
+    crate::ui::files::pick(key, || {
+        crate::ui::files::Dialog::new()
+            .add_filter("Images", &crate::imgfmt::EXTS)
+            .add_filter("Layered images", &super::file_formats::LAYERED)
+    });
 }
 
 impl Paint {
     /// The icon menu of the top bar, shown while a canvas is open.
     pub(super) fn import_menu(&mut self, ui: &mut egui::Ui) {
-        crate::theme::icon_menu(ui, "import", "Import: bring a picture into this canvas, or keep one beside it as a reference", |ui| {
+        crate::theme::sub_menu(ui, "Import", "import", |ui| {
             if crate::theme::menu_item(ui, "Image as new layer…")
                 .on_hover_text("A picture on its own layer, with handles to place and size it before it stays")
                 .clicked()
@@ -35,8 +39,6 @@ impl Paint {
                 pick(PICK_CANVAS);
                 ui.close();
             }
-            ui.separator();
-            self.references_items(ui);
         });
     }
 
@@ -47,10 +49,13 @@ impl Paint {
         }
         let Some(p) = crate::ui::files::take(PICK_LAYER) else { return };
         let Some(d) = doc.as_mut() else { return };
-        let Some((w, h, px)) = std::fs::read(&p).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)) else {
+        let Some((w, h, px, from)) = super::file_formats::decode_any(&p) else {
             self.status = format!("Could not read {}", p.display());
             return;
         };
+        if let Some(from) = from {
+            self.status = super::file_formats::converted_note(&from);
+        }
         let name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("image").to_string();
         d.stack.add(&mut d.buf, None, Some(name));
         self.place_import(d, super::Img { w: w as i32, h: h as i32, d: px });

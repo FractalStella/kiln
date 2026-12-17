@@ -228,21 +228,78 @@ pub fn completion_window(sel: usize, len: usize) -> std::ops::Range<usize> {
     from..(from + 10).min(len)
 }
 
+/// The icon and the short kind word shown on a completion row.
+pub fn kind_mark(kind: char) -> (&'static str, &'static str) {
+    match kind {
+        'f' => ("effect", "func"),
+        'm' => ("effect", "method"),
+        'p' => ("box", "property"),
+        'v' => ("box", "var"),
+        's' => ("trigger", "signal"),
+        't' => ("obj", "type"),
+        'k' => ("key", "keyword"),
+        _ => ("text", ""),
+    }
+}
+
+/// The completion list under the caret: a kind icon in its colour, the name, the kind at the right and the picked
+/// row's detail under a line. Returns the clicked row.
 pub fn completion_popup(ctx: &egui::Context, id: egui::Id, at: egui::Pos2, rows: &[(char, &str, &str)], sel: usize) -> Option<usize> {
+    use theme::size;
     let mut chosen = None;
     egui::Area::new(id).order(egui::Order::Foreground).fixed_pos(at).show(ctx, |ui| {
-        egui::Frame::popup(ui.style()).show(ui, |ui| {
-            ui.set_min_width(280.0);
-            for k in completion_window(sel, rows.len()) {
+        theme::card().inner_margin(egui::Margin::same(size::GAP_S as i8)).show(ui, |ui| {
+            let mono = egui::FontId::monospace(theme::text::PANEL);
+            let small = egui::FontId::proportional(theme::text::SMALL);
+            let shown = completion_window(sel, rows.len());
+            let measure = |t: &str, f: &egui::FontId| ui.painter().layout_no_wrap(t.to_string(), f.clone(), theme::TEXT).size().x;
+            let name_w = shown.clone().map(|k| measure(rows[k].1, &mono)).fold(0.0, f32::max);
+            let kind_w = shown.clone().map(|k| measure(kind_mark(rows[k].0).1, &small)).fold(0.0, f32::max);
+            let width = size::GAP_M + size::ICON + size::GAP_M + name_w + size::GAP_L + kind_w + size::GAP_M;
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for k in shown {
                 let (kind, label, _) = rows[k];
-                let text = RichText::new(format!("{kind}  {label}")).monospace().color(kind_colour(kind));
-                if ui.selectable_label(k == sel, text).clicked() {
+                let (glyph, word) = kind_mark(kind);
+                let (row, resp) = ui.allocate_exact_size(vec2(width, size::CONTROL), egui::Sense::click());
+                resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListBoxOption, true, k == sel, label));
+                let p = ui.painter();
+                if k == sel {
+                    let (fill, bar) = theme::selected_row_rects(row, row.left(), row.right());
+                    p.rect_filled(fill, size::SPLIT, theme::SELECTED);
+                    p.rect_filled(bar, size::SPLIT, theme::TEXT_SECONDARY);
+                } else if resp.hovered() {
+                    p.rect_filled(row, size::SPLIT, theme::HOVER);
+                }
+                let mut x = row.left() + size::GAP_M;
+                theme::glyph(p, glyph, egui::pos2(x + size::ICON / 2.0, row.center().y), kind_colour(kind));
+                x += size::ICON + size::GAP_M;
+                let text = if k == sel { theme::TEXT } else { theme::TEXT_SECONDARY };
+                p.text(egui::pos2(x, row.center().y), egui::Align2::LEFT_CENTER, label, mono.clone(), text);
+                p.text(
+                    egui::pos2(row.right() - size::GAP_M, row.center().y),
+                    egui::Align2::RIGHT_CENTER,
+                    word,
+                    small.clone(),
+                    theme::TEXT_MUTED,
+                );
+                if resp.clicked() {
                     chosen = Some(k);
                 }
             }
-            if let Some((_, _, detail)) = rows.get(sel) {
-                ui.separator();
-                ui.label(RichText::new(*detail).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
+            if let Some((_, _, detail)) = rows.get(sel).filter(|r| !r.2.is_empty()) {
+                ui.add_space(size::GAP_S);
+                let (line, _) = ui.allocate_exact_size(vec2(width, size::SPLIT / 2.0), egui::Sense::hover());
+                ui.painter().rect_filled(line, 0.0, theme::SEPARATOR);
+                ui.add_space(size::GAP_S);
+                ui.horizontal(|ui| {
+                    ui.add_space(size::GAP_M);
+                    ui.set_max_width(width - size::GAP_M * 2.0);
+                    ui.add(
+                        egui::Label::new(RichText::new(*detail).font(egui::FontId::monospace(theme::text::SMALL)).color(theme::TEXT_MUTED))
+                            .wrap(),
+                    );
+                });
+                ui.add_space(size::GAP_S);
             }
         });
     });
@@ -251,9 +308,9 @@ pub fn completion_popup(ctx: &egui::Context, id: egui::Id, at: egui::Pos2, rows:
 
 pub fn signature_card(ctx: &egui::Context, id: egui::Id, at: egui::Pos2, text: &str) {
     egui::Area::new(id).order(egui::Order::Foreground).fixed_pos(at).interactable(false).show(ctx, |ui| {
-        theme::card().show(ui, |ui| {
-            ui.set_max_width(520.0);
-            ui.label(RichText::new(text).monospace().size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
+        theme::card().inner_margin(egui::Margin::symmetric(theme::size::GAP_M as i8, theme::size::GAP_S as i8)).show(ui, |ui| {
+            ui.set_max_width(ui.ctx().content_rect().width() / 2.0);
+            ui.label(RichText::new(text).font(egui::FontId::monospace(theme::text::PANEL)).color(theme::TEXT_SECONDARY));
         });
     });
 }

@@ -75,7 +75,7 @@ fn switcher_row(ui: &mut egui::Ui, game: &Path, picture: Option<&egui::TextureHa
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width().max(300.0), PIC + 12.0), egui::Sense::click());
     let p = ui.painter();
     if here || resp.hovered() {
-        p.rect_filled(rect, 6.0, theme::SURFACE_RAISED);
+        p.rect_filled(rect, 6.0, theme::CONTROL);
     }
     let pic = egui::Rect::from_min_size(rect.min + egui::vec2(6.0, 6.0), egui::vec2(PIC, PIC));
     match picture {
@@ -83,7 +83,7 @@ fn switcher_row(ui: &mut egui::Ui, game: &Path, picture: Option<&egui::TextureHa
             egui::Image::new(t).corner_radius(5.0).paint_at(ui, pic);
         }
         None => {
-            p.rect_filled(pic, 5.0, theme::SURFACE_SUNKEN);
+            p.rect_filled(pic, 5.0, theme::FIELD);
         }
     }
     let x = pic.right() + 10.0;
@@ -278,75 +278,70 @@ impl Engine {
         let project = workspace::current_folder();
         let games = project.as_deref().map(|f| self.gate_games(f)).unwrap_or_default();
         let mut open: Option<PathBuf> = None;
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::SURFACE_SUNKEN).inner_margin(egui::Margin::same(16))).show(
-            ui,
-            |ui| {
-                let page = ui.max_rect();
-                let lines = theme::heat_lines_later(ui);
-                crate::wallpaper::draw(ui, page, "engine_start");
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    ui.vertical_centered(|ui| {
-                        ui.add_space((ui.available_height() * 0.14).clamp(20.0, 120.0));
-                        ui.set_max_width(720.0);
-                        let title = |ui: &mut egui::Ui, head: &str, about: &str| {
-                            ui.label(RichText::new(head).size(crate::theme::text::TITLE).strong().color(theme::TEXT));
-                            ui.add_space(6.0);
-                            ui.add(
-                                egui::Label::new(RichText::new(about).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY)).wrap(),
-                            );
-                            ui.add_space(18.0);
-                        };
-                        if project.is_none() {
-                            title(
-                                ui,
-                                "Open a project first",
-                                "Pick a project on the Kiln home, make a new one, or bring in a Godot game you have.",
-                            );
-                            if theme::primary_button(ui, "", "Go to the Kiln home", "Choose a project there").clicked() {
-                                crate::modules::mailbox::post("workspace", "home", String::new());
-                            }
-                            ui.add_space(8.0);
-                            if crate::theme::btn_wide(ui, "New project…", 230.0).clicked() {
-                                crate::modules::mailbox::post("workspace", "new", String::new());
-                            }
-                            if crate::theme::btn_wide(ui, "Open Godot game", 230.0)
-                                .on_hover_text("Open a Godot game folder as a Kiln project")
-                                .clicked()
-                            {
-                                crate::modules::mailbox::post("workspace", "import", String::new());
-                            }
-                            if let Some(open_now) = self.proj.clone() {
-                                ui.add_space(8.0);
-                                if crate::theme::btn_wide(ui, "Back to the open game", 230.0).clicked() {
-                                    open = Some(open_now);
-                                }
-                            }
-                        } else if let Some(folder) = project.as_deref() {
-                            if let Some(game) = games.first() {
-                                // A project with games never stops here: it opens the one used last (the switcher on
-                                // the game's page changes game).
-                                open = Some(game.clone());
-                            } else {
-                                // Old games (and stock Godot ones) still have project.godot: point at the import.
-                                let hint = if workspace::stock_games_in(folder).is_empty() {
-                                    "Pick a starting point. The game is made inside the project's folder."
-                                } else {
-                                    "A Godot game is in this folder: import it below."
-                                };
-                                title(ui, "This project has no game yet", hint);
-                                self.xf.x.wizard.open = true;
-                                if let Some(made) = self.new_game_form(ui, folder) {
-                                    open = Some(made);
-                                }
-                                ui.add_space(16.0);
-                                self.bring_in_button(ui, folder);
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::FIELD).inner_margin(egui::Margin::same(16))).show(ui, |ui| {
+            let page = ui.max_rect();
+            let lines = theme::heat_lines_later(ui);
+            crate::wallpaper::draw(ui, page, "engine_start");
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                ui.vertical_centered(|ui| {
+                    ui.add_space((ui.available_height() * 0.14).clamp(20.0, 120.0));
+                    ui.set_max_width(720.0);
+                    let title = |ui: &mut egui::Ui, head: &str, about: &str| {
+                        ui.label(RichText::new(head).size(crate::theme::text::TITLE).strong().color(theme::TEXT));
+                        ui.add_space(6.0);
+                        ui.add(egui::Label::new(RichText::new(about).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY)).wrap());
+                        ui.add_space(18.0);
+                    };
+                    if project.is_none() {
+                        title(
+                            ui,
+                            "Open a project first",
+                            "Pick a project on the Kiln home, make a new one, or bring in a Godot game you have.",
+                        );
+                        if theme::primary_button(ui, "", "Go to the Kiln home", "Choose a project there").clicked() {
+                            crate::modules::mailbox::post("workspace", "home", String::new());
+                        }
+                        ui.add_space(crate::theme::size::GAP_M);
+                        if crate::theme::btn_wide(ui, "New project…", 230.0).clicked() {
+                            crate::modules::mailbox::post("workspace", "new", String::new());
+                        }
+                        if crate::theme::btn_wide(ui, "Open Godot game", 230.0)
+                            .on_hover_text("Open a Godot game folder as a Kiln project")
+                            .clicked()
+                        {
+                            crate::modules::mailbox::post("workspace", "import", String::new());
+                        }
+                        if let Some(open_now) = self.proj.clone() {
+                            ui.add_space(crate::theme::size::GAP_M);
+                            if crate::theme::btn_wide(ui, "Back to the open game", 230.0).clicked() {
+                                open = Some(open_now);
                             }
                         }
-                    });
+                    } else if let Some(folder) = project.as_deref() {
+                        if let Some(game) = games.first() {
+                            // A project with games never stops here: it opens the one used last (the switcher on
+                            // the game's page changes game).
+                            open = Some(game.clone());
+                        } else {
+                            // Old games (and stock Godot ones) still have project.godot: point at the import.
+                            let hint = if workspace::stock_games_in(folder).is_empty() {
+                                "Pick a starting point. The game is made inside the project's folder."
+                            } else {
+                                "A Godot game is in this folder: import it below."
+                            };
+                            title(ui, "This project has no game yet", hint);
+                            self.xf.x.wizard.open = true;
+                            if let Some(made) = self.new_game_form(ui, folder) {
+                                open = Some(made);
+                            }
+                            ui.add_space(16.0);
+                            self.bring_in_button(ui, folder);
+                        }
+                    }
                 });
-                lines.fill(page, 0.5);
-            },
-        );
+            });
+            lines.fill(page, 0.5);
+        });
         if let Some(folder) = project.as_deref()
             && let Some(game) = self.take_brought_in(folder)
         {
@@ -389,7 +384,7 @@ impl Engine {
         }
         let mut made = None;
         ui.add_space(10.0);
-        egui::Frame::new().fill(theme::SURFACE).corner_radius(8.0).inner_margin(egui::Margin::same(14)).show(ui, |ui| {
+        egui::Frame::new().fill(theme::DOCK).corner_radius(8.0).inner_margin(egui::Margin::same(14)).show(ui, |ui| {
             ui.set_width(width * 3.0 + 20.0 - 28.0);
             ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
                 ui.label(RichText::new("Name").size(theme::text::SMALL).color(theme::TEXT_SECONDARY));
@@ -458,8 +453,8 @@ impl Engine {
     /// The game's name as a button: a list of the project's games to switch to, and the ways to add one.
     pub(super) fn game_switcher(&mut self, ui: &mut egui::Ui, name: &str) -> Option<Pick> {
         let button = egui::Button::new(RichText::new(format!("{name}  ▾")).size(theme::text::DISPLAY).strong().color(theme::TEXT))
-            .fill(theme::SURFACE)
-            .stroke(egui::Stroke::new(1.0, theme::BORDER))
+            .fill(theme::DOCK)
+            .stroke(egui::Stroke::new(1.0, theme::SEPARATOR))
             .corner_radius(8.0);
         let r = ui.add(button).on_hover_text("Switch game, or add one to this project");
         let folder = workspace::current_folder()?;

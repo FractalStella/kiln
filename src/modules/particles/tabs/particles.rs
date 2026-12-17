@@ -970,7 +970,7 @@ impl Tab for Particles {
                                     }))
                                     .wrap_mode(egui::TextWrapMode::Extend)
                                     .frame(false)
-                                    .min_size(egui::vec2(22.0, 26.0)),
+                                    .min_size(egui::vec2(22.0, crate::theme::size::CONTROL)),
                                 )
                                 .on_hover_text(if on { "Shown: click to hide" } else { "Hidden: click to show" })
                                 .clicked()
@@ -995,7 +995,10 @@ impl Tab for Particles {
                             );
                             let r = ui
                                 .with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
-                                    ui.add(egui::Button::selectable(i == self.cur, label).min_size(egui::vec2(0.0, 26.0)))
+                                    ui.add(
+                                        egui::Button::selectable(i == self.cur, label)
+                                            .min_size(egui::vec2(0.0, crate::theme::size::CONTROL)),
+                                    )
                                 })
                                 .inner;
                             if r.clicked() {
@@ -1096,7 +1099,7 @@ impl Tab for Particles {
                                 p.rect_stroke(
                                     img,
                                     4.0,
-                                    egui::Stroke::new(1.0, if r.hovered() { theme::ACCENT } else { theme::BORDER }),
+                                    egui::Stroke::new(1.0, if r.hovered() { theme::ACCENT } else { theme::SEPARATOR }),
                                     egui::StrokeKind::Inside,
                                 );
                                 p.text(
@@ -1288,7 +1291,8 @@ impl Tab for Particles {
                 })
             },
         );
-        egui::Panel::bottom("fx_transport").frame(theme::bar_card()).show(ui, |ui| {
+        // No side margin of its own: the bar keeps size::INSET at each end.
+        egui::Panel::bottom("fx_transport").frame(theme::bar_card().inner_margin(egui::Margin::symmetric(0, 6))).show(ui, |ui| {
             theme::bar_row(
                 ui,
                 "fx_transport",
@@ -1298,7 +1302,7 @@ impl Tab for Particles {
                             [64.0, 26.0],
                             egui::Button::new(if self.playing { "Pause" } else { "Play" })
                                 .wrap_mode(egui::TextWrapMode::Extend)
-                                .min_size(egui::vec2(64.0, 26.0)),
+                                .min_size(egui::vec2(64.0, crate::theme::size::CONTROL)),
                         )
                         .on_hover_text("Space")
                         .clicked()
@@ -1306,7 +1310,7 @@ impl Tab for Particles {
                         self.playing = !self.playing;
                     }
                     if ui
-                        .add(egui::Button::new("Restart").min_size(egui::vec2(0.0, 26.0)))
+                        .add(egui::Button::new("Restart").min_size(egui::vec2(0.0, crate::theme::size::CONTROL)))
                         .on_hover_text("Start the loop again (bursts fire)")
                         .clicked()
                     {
@@ -1351,7 +1355,7 @@ impl Tab for Particles {
                 crate::wallpaper::exclude(rect);
                 let p = ui.painter_at(rect);
                 if self.fx.bg == 2 {
-                    crate::ui::canvas2d::checker_with(&p, rect, 16.0, crate::theme::SURFACE_SELECTED, crate::theme::BACKGROUND);
+                    crate::ui::canvas2d::checker_with(&p, rect, 16.0, crate::theme::SELECTED, crate::theme::BACKGROUND);
                 }
                 let base = pos2(rect.center().x, rect.top() + rect.height() * 0.62);
                 self.view.input(ui, &resp, Rect::from_center_size(base, rect.size()));
@@ -1362,8 +1366,8 @@ impl Tab for Particles {
                 }
                 let org = base + self.view.pan;
                 let z = self.view.zoom;
-                p.line_segment([org - vec2(8.0, 0.0), org + vec2(8.0, 0.0)], egui::Stroke::new(1.0, theme::BORDER));
-                p.line_segment([org - vec2(0.0, 8.0), org + vec2(0.0, 8.0)], egui::Stroke::new(1.0, theme::BORDER));
+                p.line_segment([org - vec2(8.0, 0.0), org + vec2(8.0, 0.0)], egui::Stroke::new(1.0, theme::SEPARATOR));
+                p.line_segment([org - vec2(0.0, 8.0), org + vec2(0.0, 8.0)], egui::Stroke::new(1.0, theme::SEPARATOR));
                 let mut meshes: HashMap<u8, egui::Mesh> = HashMap::new();
                 let tids: Vec<egui::TextureId> =
                     (0..6u8).map(|l| self.tex(&ctx, if l == 5 && self.custom.is_none() { 1 } else { l })).collect();

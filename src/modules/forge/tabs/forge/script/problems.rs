@@ -32,7 +32,7 @@ pub(super) fn explain(said: &str) -> Option<(String, String)> {
         let name = names.first()?;
         return Some((
             format!("There is no node called {name}"),
-            format!("Nothing is at {name}. Check the name and its place in the Nodes list."),
+            format!("Nothing is at {name}. Check the name and its place in the Parts list."),
         ));
     }
     if empty_base {
@@ -155,12 +155,12 @@ impl Engine {
                 response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &problem.title));
                 let painter = ui.painter();
                 if on {
-                    painter.rect_filled(rect, 0.0, theme::SURFACE_SELECTED);
+                    painter.rect_filled(rect, 0.0, theme::SELECTED);
                     painter.rect_filled(Rect::from_min_size(rect.min, egui::vec2(3.0, rect.height())), 0.0, theme::ACCENT);
                 } else if response.hovered() {
-                    painter.rect_filled(rect, 0.0, theme::SURFACE);
+                    painter.rect_filled(rect, 0.0, theme::DOCK);
                 }
-                painter.hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, theme::a(theme::BORDER, 140)));
+                painter.hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, theme::a(theme::SEPARATOR, 140)));
                 let c = egui::pos2(rect.left() + 17.0, rect.top() + 14.0);
                 if problem.warn {
                     painter.add(egui::Shape::closed_line(
@@ -210,7 +210,7 @@ impl Engine {
             }
             if !lines.is_empty() {
                 ui.add_space(4.0);
-                egui::Frame::NONE.fill(theme::SURFACE).corner_radius(6).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
+                egui::Frame::NONE.fill(theme::DOCK).corner_radius(6).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.spacing_mut().item_spacing.y = 1.0;
                     for (number, code) in &lines {

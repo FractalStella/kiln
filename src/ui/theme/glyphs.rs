@@ -186,7 +186,7 @@ pub(super) fn icon_button(ui: &mut egui::Ui, tip: &str, draw: impl FnOnce(&Paint
     let (rect, resp) = ui.allocate_exact_size(vec2(20.0, 18.0), egui::Sense::click());
     let hot = resp.hovered();
     if hot {
-        ui.painter().rect_filled(rect, 4.0, SURFACE_RAISED);
+        ui.painter().rect_filled(rect, 4.0, CONTROL);
     }
     draw(ui.painter(), rect.center(), hot);
     resp.on_hover_text(tip)
@@ -224,7 +224,7 @@ pub fn collider_toggle(ui: &mut egui::Ui, role: u8, tip: &str) -> egui::Response
                 if hot {
                     TEXT_SECONDARY
                 } else {
-                    BORDER
+                    SEPARATOR
                 }
             }
             _ => green,
@@ -274,7 +274,7 @@ pub fn tab_bar(ui: &mut egui::Ui, items: &[&str], cur: usize) -> Option<usize> {
     let mut out = None;
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), egui::Sense::hover());
     let line = ui.painter();
-    line.line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, BORDER));
+    line.line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, SEPARATOR));
     let mut size = 13.0f32;
     let measure = |size: f32| -> Vec<f32> {
         items.iter().map(|l| line.layout_no_wrap(l.to_string(), FontId::new(size, semibold()), TEXT).size().x).collect()
@@ -327,7 +327,7 @@ pub fn lock_toggle(ui: &mut egui::Ui, on: bool) -> egui::Response {
         } else if hot {
             TEXT_SECONDARY
         } else {
-            BORDER
+            SEPARATOR
         };
         let st = Stroke::new(1.3, col);
         p.rect_stroke(Rect::from_min_size(pos2(c.x - 4.5, c.y - 1.0), vec2(9.0, 6.5)), 1.0, st, StrokeKind::Inside);
@@ -512,6 +512,60 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
             l((2.5, 5.0), (7.0, 5.0), thin);
             l((7.0, 5.0), (2.5, -5.0), thin);
         }
+        "mirror_h" => {
+            l((-8.0, 0.0), (8.0, 0.0), thin);
+            l((-5.0, -2.5), (5.0, -2.5), st);
+            l((5.0, -2.5), (5.0, -7.0), st);
+            l((5.0, -7.0), (-5.0, -2.5), st);
+            l((-5.0, 2.5), (5.0, 2.5), thin);
+            l((5.0, 2.5), (5.0, 7.0), thin);
+            l((5.0, 7.0), (-5.0, 2.5), thin);
+        }
+        "radial" => {
+            p.circle_filled(pt(0.0, 0.0), 1.6, col);
+            for k in 0..6 {
+                let t = k as f32 * TAU / 6.0 - FRAC_PI_2;
+                l((3.0 * t.cos(), 3.0 * t.sin()), (7.5 * t.cos(), 7.5 * t.sin()), st);
+            }
+        }
+        "kaleido" => {
+            p.add(Shape::closed_line(
+                vec![pt(0.0, -7.5), pt(6.5, -3.75), pt(6.5, 3.75), pt(0.0, 7.5), pt(-6.5, 3.75), pt(-6.5, -3.75)],
+                thin,
+            ));
+            for k in 0..3 {
+                let t = k as f32 * PI / 3.0 - FRAC_PI_2;
+                l((-7.0 * t.cos(), -7.0 * t.sin()), (7.0 * t.cos(), 7.0 * t.sin()), thin);
+            }
+            p.circle_filled(pt(0.0, 0.0), 1.5, col);
+        }
+        "wrap" => {
+            p.rect_stroke(Rect::from_min_size(pt(-4.0, -4.0), vec2(8.0, 8.0)), 0.0, thin, StrokeKind::Inside);
+            for (dx, dy) in [(-8.0f32, 0.0f32), (8.0, 0.0), (0.0, -8.0), (0.0, 8.0)] {
+                p.rect_stroke(
+                    Rect::from_min_size(pt(-4.0 + dx, -4.0 + dy), vec2(8.0, 8.0)),
+                    0.0,
+                    Stroke::new(1.0, soft),
+                    StrokeKind::Inside,
+                );
+            }
+            l((-2.0, 0.0), (2.0, 0.0), st);
+        }
+        "paper" => {
+            p.add(Shape::closed_line(vec![pt(-6.0, -7.0), pt(3.0, -7.0), pt(6.0, -4.0), pt(6.0, 7.0), pt(-6.0, 7.0)], thin));
+            l((3.0, -7.0), (3.0, -4.0), thin);
+            l((3.0, -4.0), (6.0, -4.0), thin);
+            for (x, y) in [(-3.0f32, -1.0f32), (1.0, 1.5), (-2.0, 4.0), (2.5, 4.8)] {
+                p.circle_filled(pt(x, y), 0.9, col);
+            }
+        }
+        "pressure" => {
+            p.add(Shape::closed_line(vec![pt(-2.0, -1.0), pt(-4.5, -7.0), pt(4.5, -7.0), pt(2.0, -1.0)], thin));
+            l((0.0, -1.0), (0.0, 3.0), thin);
+            l((0.0, 7.5), (0.0, 3.5), st);
+            p.add(Shape::line(vec![pt(-3.0, 5.0), pt(0.0, 7.8), pt(3.0, 5.0)], st));
+            l((-6.0, 3.0), (6.0, 3.0), thin);
+        }
         "linked" => {
             p.circle_stroke(pt(-3.5, 0.0), 3.5, st);
             p.circle_stroke(pt(3.5, 0.0), 3.5, st);
@@ -664,6 +718,10 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
         }
         "play" => {
             p.add(Shape::convex_polygon(vec![pt(-4.5, -6.5), pt(6.0, 0.0), pt(-4.5, 6.5)], col, Stroke::NONE));
+        }
+        "record" => {
+            p.circle_stroke(c, 6.5, thin);
+            p.circle_filled(c, 4.0, col);
         }
         "stop" => {
             p.rect_filled(Rect::from_center_size(c, vec2(11.0, 11.0)), 0.0, col);
@@ -928,6 +986,10 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
             for v in q {
                 p.circle_filled(v, 1.7, col);
             }
+        }
+        "ellipse" => {
+            p.circle_stroke(pt(0.0, 0.0), 7.0, st);
+            p.circle_filled(pt(0.0, 0.0), 1.2, col);
         }
         "sculpt" => {
             p.add(Shape::line(

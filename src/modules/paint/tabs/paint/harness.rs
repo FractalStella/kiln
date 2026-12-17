@@ -66,7 +66,18 @@ impl Paint {
             self.anims.insert(id, QuickAnim { kind: Kind::Flipbook, cols: 8, rows: 8, fps: 2.0, ..Default::default() });
         }
         if crate::dev_env("KILN_PAINT_ADJ").is_ok() {
-            self.adj = [30.0, 20.0, 0.0, 10.0];
+            self.adjust.hsbc = [30.0, 20.0, 0.0, 10.0];
+            self.adjust_open(d, super::adjust::Kind::HueSat);
+        }
+        if crate::dev_env("KILN_PAINT_LAYERS").is_ok() {
+            // A see-through Multiply layer of squares over the drawing, so the shot shows the GPU layer stack.
+            let px = (0..64 * 64).flat_map(|i| [40, 120, 220, if (i % 64 / 8 + i / 64 / 8) % 2 == 0 { 160 } else { 0 }]).collect();
+            d.stack.add(&mut d.buf, Some(px), None);
+            let k = d.stack.active;
+            d.stack.list[k].mode = 1;
+        }
+        if crate::dev_env("KILN_PAINT_CPU").is_ok() {
+            self.opts.gpu_drawing = false;
         }
         let (undos, _) = (d.buf.can_undo(), 0);
         self.status = format!("scenario ok (undo available: {undos})");

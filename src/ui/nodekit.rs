@@ -120,7 +120,7 @@ pub fn draw_wires(ui: &Ui, layout: &Layout, wires: &[Wire], to_screen: &dyn Fn(P
         let pts: Vec<Pos2> = path(w.a, bends, w.b).into_iter().map(to_screen).collect();
         painter.add(Shape::line(pts, w.stroke));
         for p in bends {
-            painter.circle(to_screen(pos2(p[0], p[1])), 4.5, crate::theme::SURFACE_SUNKEN, Stroke::new(2.0, w.stroke.color));
+            painter.circle(to_screen(pos2(p[0], p[1])), 4.5, crate::theme::FIELD, Stroke::new(2.0, w.stroke.color));
         }
     }
 }
@@ -359,7 +359,7 @@ pub fn add_item(ui: &mut Ui, title: &str, tip: &str, colour: Color32) -> egui::R
     let resp = resp.on_hover_text(tip);
     let p = ui.painter();
     if resp.hovered() {
-        p.rect_filled(r, 6.0, crate::theme::SURFACE);
+        p.rect_filled(r, 6.0, crate::theme::DOCK);
     }
     p.rect_filled(Rect::from_min_size(r.min + vec2(6.0, 7.0), vec2(4.0, r.height() - 14.0)), 2.0, colour);
     p.text(r.min + vec2(18.0, 6.0), Align2::LEFT_TOP, title, FontId::proportional(crate::theme::text::BODY), crate::theme::TEXT);

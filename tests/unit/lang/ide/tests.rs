@@ -211,6 +211,16 @@ fn the_completion_list_shows_ten_rows_around_the_selection() {
     assert_eq!(popups::completion_window(0, 3), 0..3);
 }
 
+#[test]
+fn every_completion_kind_has_an_icon_and_a_word() {
+    for kind in ['f', 'm', 'p', 'v', 's', 't', 'k'] {
+        let (glyph, word) = popups::kind_mark(kind);
+        assert!(!glyph.is_empty() && !word.is_empty(), "kind {kind} has no mark");
+    }
+    assert_eq!(popups::kind_mark('f').1, "func");
+    assert_eq!(popups::kind_mark('?').1, "");
+}
+
 struct Fixed(usize);
 impl Checker for Fixed {
     fn check(&mut self, _: &Path, _: &str) -> Vec<Diag> {

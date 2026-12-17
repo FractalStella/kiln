@@ -1,4 +1,4 @@
-use crate::theme::{self, BACKGROUND, BORDER, DANGER, DECORATION, SUCCESS, SURFACE, SURFACE_RAISED, SURFACE_SUNKEN, TEXT, TEXT_MUTED};
+use crate::theme::{self, BACKGROUND, CONTROL, DANGER, DECORATION, DOCK, FIELD, SEPARATOR, SUCCESS, TEXT, TEXT_MUTED};
 use eframe::egui::{self, Align, Align2, FontId, Layout, Rect, Sense, Stroke, StrokeKind, UiBuilder, pos2, vec2};
 
 pub fn bar3(
@@ -50,8 +50,8 @@ pub fn record_button(ui: &mut egui::Ui, recording: bool, d: f32, tip: &str) -> e
         p.circle_filled(c, d / 2.0, if hot { DANGER.gamma_multiply(0.85) } else { DANGER });
         p.rect_filled(Rect::from_center_size(c, vec2(d * 0.3, d * 0.3)), d * 0.05, TEXT);
     } else {
-        p.circle_filled(c, d / 2.0, if hot { SURFACE_RAISED } else { SURFACE });
-        p.circle_stroke(c, d / 2.0 - 0.5, Stroke::new(1.0, BORDER));
+        p.circle_filled(c, d / 2.0, if hot { CONTROL } else { DOCK });
+        p.circle_stroke(c, d / 2.0 - 0.5, Stroke::new(1.0, SEPARATOR));
         p.circle_filled(c, d * 0.29, if on { DANGER } else { TEXT_MUTED });
     }
     if resp.has_focus() {
@@ -66,8 +66,8 @@ pub fn play_button(ui: &mut egui::Ui, playing: bool, d: f32, tip: &str) -> egui:
     let c = rect.center();
     let on = ui.is_enabled();
     let hot = resp.hovered() && on;
-    p.circle_filled(c, d / 2.0, if hot { SURFACE_RAISED } else { SURFACE });
-    p.circle_stroke(c, d / 2.0 - 0.5, Stroke::new(1.0, if playing { SUCCESS.gamma_multiply(0.7) } else { BORDER }));
+    p.circle_filled(c, d / 2.0, if hot { CONTROL } else { DOCK });
+    p.circle_stroke(c, d / 2.0 - 0.5, Stroke::new(1.0, if playing { SUCCESS.gamma_multiply(0.7) } else { SEPARATOR }));
     let col = if !on {
         TEXT_MUTED
     } else if playing {
@@ -96,7 +96,7 @@ pub fn icon_button(ui: &mut egui::Ui, tip: &str, draw: impl FnOnce(&egui::Painte
     let on = ui.is_enabled();
     let hot = resp.hovered() && on;
     if hot {
-        ui.painter().rect_filled(rect, 6.0, SURFACE_RAISED);
+        ui.painter().rect_filled(rect, 6.0, CONTROL);
     }
     draw(
         ui.painter(),
@@ -118,7 +118,7 @@ pub fn icon_toggle(ui: &mut egui::Ui, on: bool, tip: &str, draw: impl FnOnce(&eg
         ui.painter().rect_filled(rect, 6.0, theme::ACCENT.gamma_multiply(0.12));
         ui.painter().rect_stroke(rect, 6.0, Stroke::new(1.0, theme::ACCENT.gamma_multiply(0.45)), StrokeKind::Inside);
     } else if hot {
-        ui.painter().rect_filled(rect, 6.0, SURFACE_RAISED);
+        ui.painter().rect_filled(rect, 6.0, CONTROL);
     }
     draw(
         ui.painter(),
@@ -160,7 +160,7 @@ pub fn lcd(ui: &mut egui::Ui, main: &str, sub: &str, w: f32) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 30.0), Sense::hover());
     let p = ui.painter();
     p.rect_filled(rect, 6.0, BACKGROUND);
-    p.rect_stroke(rect, 6.0, Stroke::new(1.0, BORDER), StrokeKind::Inside);
+    p.rect_stroke(rect, 6.0, Stroke::new(1.0, SEPARATOR), StrokeKind::Inside);
     if sub.is_empty() {
         // A pad readout, like a small display: heading size so the value reads at a glance.
         p.text(rect.center(), Align2::CENTER_CENTER, main, FontId::monospace(crate::theme::text::HEADING), DECORATION);
@@ -185,7 +185,7 @@ pub fn lcd(ui: &mut egui::Ui, main: &str, sub: &str, w: f32) -> egui::Response {
 
 pub fn mini_meter(ui: &mut egui::Ui, peak: f32, w: f32) {
     let (rc, _) = ui.allocate_exact_size(vec2(w, 5.0), Sense::hover());
-    ui.painter().rect_filled(rc, 1.0, SURFACE_SUNKEN);
+    ui.painter().rect_filled(rc, 1.0, FIELD);
     let fw = peak.clamp(0.0, 1.0).sqrt() * rc.width();
     ui.painter().rect_filled(Rect::from_min_size(rc.min, vec2(fw, rc.height())), 1.0, if peak > 0.98 { DANGER } else { SUCCESS });
 }

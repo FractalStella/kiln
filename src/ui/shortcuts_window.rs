@@ -109,9 +109,9 @@ impl ShortcutsWindow {
         let fill = if listening {
             theme::a(theme::ACCENT, 40)
         } else if resp.hovered() {
-            theme::SURFACE_RAISED
+            theme::CONTROL
         } else {
-            theme::SURFACE
+            theme::DOCK
         };
         p.rect_filled(rect, theme::SPACE_XS, fill);
         let right = rect.right_center() - egui::vec2(theme::SPACE_S, 0.0);

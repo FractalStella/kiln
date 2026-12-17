@@ -250,10 +250,14 @@ impl Shared {
         self.next_file = self.next_file.max(v["next"].as_u64().unwrap_or(1) as u32).max(top);
     }
     pub fn reset(&mut self) {
-        self.textures.clear();
-        self.next_id = 0;
         self.files.clear();
         self.next_file = 0;
+        self.reset_textures();
+    }
+    /// Only the textures: shared files are saved with the Library, so a new Paint file must not drop them.
+    pub fn reset_textures(&mut self) {
+        self.textures.clear();
+        self.next_id = 0;
         let mut l = evlog();
         l.shadow.clear();
         l.push(SharedEvent::Reset);
@@ -627,6 +631,19 @@ pub trait Tab {
     }
     /// Runs one of `actions` (picked in the palette or by its keys).
     fn run(&mut self, _action: &crate::ui::actions::Action, _cx: &mut TabCtx) {}
+    /// The tab's menus in the shell's one menu (the menu button at the left of the top bar), after File: Edit, View
+    /// and so on. Draw each with `theme::menu_text`; inside the shell's menu it opens as a submenu. A tab without
+    /// menus leaves this empty and the shell's menu shows just File.
+    fn menus(&mut self, _ui: &mut egui::Ui, _cx: &mut TabCtx) {}
+    /// True when `file_items` draws something: the shell then puts them in File under the module's name.
+    fn has_file_items(&self) -> bool {
+        false
+    }
+    /// The tab's own entries of the shell's File menu (New canvas…, Delete canvas…), under the shell's own.
+    fn file_items(&mut self, _ui: &mut egui::Ui, _cx: &mut TabCtx) {}
+    /// The tab's controls at the right end of the shell's top bar, laid out right to left: add the main action
+    /// (Export) first so it is right-most. Keep it to the main action; the rest belongs in `menus`.
+    fn bar_end(&mut self, _ui: &mut egui::Ui, _cx: &mut TabCtx) {}
     /// OLD, replaced by `actions`: free text for the F1 window, shown while a tab
     /// has no actions.
     fn help(&self) -> &'static str {
@@ -676,6 +693,9 @@ pub trait Tab {
     fn reset(&mut self, _cx: &mut TabCtx) -> bool {
         false
     }
+    /// Runs after New (Ctrl+N, File > New) emptied the tab, not after the resets before an Open: a tab whose empty
+    /// state has nothing to work on starts the new document here (Paint opens its New canvas window).
+    fn started_new(&mut self, _cx: &mut TabCtx) {}
     /// A number that changes on every change to the document, used to tell unsaved
     /// work, to skip unchanged undo snapshots and asset lists. It must change on
     /// every change, or unsaved work can be lost when closing: with recorded undo
@@ -816,7 +836,7 @@ pub fn origin_label(id: &str) -> String {
         "pixel_art" => "Pixel",
         "import" => "Imported",
         "scenes" => "Scenes",
-        "board" => "Board",
+        "board" => "Artboards",
         "notes" => "Notes",
         "mind" => "Mind",
         "pixel" => "Pixel",

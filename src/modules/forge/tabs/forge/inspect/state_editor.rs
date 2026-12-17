@@ -98,7 +98,7 @@ impl Engine {
         while dot_y < response.rect.bottom() {
             let mut dot_x: f32 = response.rect.left() + 12.0;
             while dot_x < response.rect.right() {
-                painter.circle_filled(pos2(dot_x, dot_y), 0.9, theme::BORDER);
+                painter.circle_filled(pos2(dot_x, dot_y), 0.9, theme::SEPARATOR);
                 dot_x += 24.0;
             }
             dot_y += 24.0;
@@ -159,11 +159,11 @@ impl Engine {
             let rect: Rect = Rect::from_min_size(*at, BOX);
             let picked: bool = self.xf.x.states.sel == *name;
             let running: bool = data["now"].as_str() == Some(name.as_str());
-            painter.rect_filled(rect, 9.0, if picked { theme::SURFACE_SELECTED } else { theme::SURFACE });
+            painter.rect_filled(rect, 9.0, if picked { theme::SELECTED } else { theme::DOCK });
             painter.rect_stroke(
                 rect,
                 9.0,
-                Stroke::new(if picked { 2.0 } else { 1.0 }, if picked { theme::ACCENT } else { theme::BORDER }),
+                Stroke::new(if picked { 2.0 } else { 1.0 }, if picked { theme::ACCENT } else { theme::SEPARATOR }),
                 StrokeKind::Inside,
             );
             if running {

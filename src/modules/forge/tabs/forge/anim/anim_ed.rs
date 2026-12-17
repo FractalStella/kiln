@@ -44,15 +44,6 @@ pub(super) fn snapped(time: f32, step: f32, on: bool) -> f32 {
     if on && step > 0.0001 { (time / step).round() * step } else { time }
 }
 
-pub(super) fn walk_nodes(node: &Value, out: &mut Vec<String>) {
-    if let Some(path) = node["p"].as_str() {
-        out.push(path.to_string());
-    }
-    for child in node["k"].as_array().into_iter().flatten() {
-        walk_nodes(child, out);
-    }
-}
-
 impl Engine {
     pub(super) fn anim_reload(&self, acts: &mut Vec<Act>) {
         acts.push(Act::Call("anims", json!([self.anim_for.clone()]), Rk::Anims));
@@ -349,7 +340,7 @@ impl Engine {
                 if flat { low.1 + ((inner.bottom() - p.y) / inner.height()).clamp(0.0, 1.0) * span.1 } else { 0.0 },
             )
         };
-        ui.painter().rect_stroke(inner, 2.0, Stroke::new(1.0, theme::BORDER), StrokeKind::Inside);
+        ui.painter().rect_stroke(inner, 2.0, Stroke::new(1.0, theme::SEPARATOR), StrokeKind::Inside);
         let mut near: Option<usize> = None;
         for (index, point) in tree["points"].as_array().into_iter().flatten().enumerate() {
             let at: Pos2 = place((point["x"].as_f64().unwrap_or(0.0) as f32, point["y"].as_f64().unwrap_or(0.0) as f32));
@@ -457,8 +448,8 @@ impl Engine {
             let name: String = node["name"].as_str().unwrap_or("").to_string();
             let at: Pos2 = origin(node);
             let rect: Rect = Rect::from_min_size(at, vec2(WIDE, height_of(node)));
-            painter.rect_filled(rect, 5.0, theme::SURFACE);
-            painter.rect_stroke(rect, 5.0, Stroke::new(1.0, theme::BORDER), StrokeKind::Inside);
+            painter.rect_filled(rect, 5.0, theme::DOCK);
+            painter.rect_stroke(rect, 5.0, Stroke::new(1.0, theme::SEPARATOR), StrokeKind::Inside);
             let head: Rect = Rect::from_min_size(at, vec2(WIDE - 14.0, 22.0));
             let title = ui.interact(head.intersect(board), egui::Id::unique(("tree_node", &name)), Sense::click_and_drag());
             theme::text_fit(

@@ -77,6 +77,11 @@ impl Shell {
         self.module.map(|m| self.tabs_of(m)).unwrap_or_default()
     }
 
+    /// No other module is open or popped out, so nothing else uses the shared textures.
+    pub(super) fn alone(&self) -> bool {
+        self.popped.is_empty() && self.open.iter().all(|o| self.module.is_some_and(|m| m.id == o.id))
+    }
+
     pub(super) fn fresh_tab(&self, i: usize) -> Box<dyn Tab> {
         make_tab_id(self.tabs[i].id(), &self.gpu, &self.rs)
     }
@@ -144,8 +149,10 @@ impl Shell {
                 self.project_path = None;
                 self.cur = self.tabs_of(m).first().copied().unwrap_or(0);
                 self.mark_clean_soon();
-                if let Some(p) = self.file_to_resume(m).filter(|_| self.data_dir.is_some()) {
-                    self.open_project(&p, false);
+                if let Some(p) = self.file_to_resume(m).filter(|_| self.data_dir.is_some())
+                    && !self.open_project(&p, false)
+                {
+                    self.forget_last_file(m.id);
                 }
             }
         }

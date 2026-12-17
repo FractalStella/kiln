@@ -14,9 +14,23 @@ fn ids_are_unique_and_keys_do_not_clash() {
 }
 
 #[test]
-fn each_tool_has_the_action_with_its_old_key() {
-    for (tool, _, key) in TOOLS {
-        let a = tool_action(tool);
-        assert_eq!(a.keys.map(|k| k.logical_key.name()), Some(key.to_string().as_str()), "{}", a.id);
+fn the_one_key_set_is_the_classic_one() {
+    use egui::KeyboardShortcut;
+    let want = [
+        ("tool_brush", Some(KeyboardShortcut::new(M::NONE, Key::B))),
+        ("tool_pencil", Some(KeyboardShortcut::new(M::SHIFT, Key::B))),
+        ("tool_dither", None),
+        ("tool_line", None),
+        ("tool_rect", Some(KeyboardShortcut::new(M::NONE, Key::U))),
+        ("tool_ellipse", Some(KeyboardShortcut::new(M::SHIFT, Key::U))),
+        ("tool_gradient", Some(KeyboardShortcut::new(M::SHIFT, Key::G))),
+        ("tool_lasso", Some(KeyboardShortcut::new(M::NONE, Key::L))),
+        ("tool_text", Some(KeyboardShortcut::new(M::NONE, Key::T))),
+        ("grid", None),
+        ("tile", None),
+    ];
+    for (id, keys) in want {
+        let a = ACTIONS.iter().find(|a| a.id == id).expect("action");
+        assert_eq!(a.keys, keys, "{id}");
     }
 }

@@ -137,7 +137,7 @@ const KINDS: [(&str, Color32); 6] = [
     ("Chore", crate::theme::TEXT_MUTED),
 ];
 const PRIORITY: [&str; 5] = ["None", "Low", "Medium", "High", "Urgent"];
-const STATES: [&str; 5] = ["Backlog", "To do", "In progress", "Done", "Cancelled"];
+pub const STATES: [&str; 5] = ["Backlog", "To do", "In progress", "Done", "Cancelled"];
 const GROUPS: [&str; 6] = ["No swimlanes", "Owner", "Priority", "Type", "Epic", "Label"];
 const PALETTE: [[u8; 3]; 12] = [
     [214, 96, 150],
@@ -286,6 +286,15 @@ pub fn new() -> Box<dyn Tab> {
 }
 
 use crate::ui::egui_util::rgb;
+const CARD_TAB: &[crate::ui::dock::PanelTab<'static>] =
+    &[crate::ui::dock::PanelTab { glyph: "layers", name: "Card", colour: theme::GROUP_6 }];
+const BULK_TAB: &[crate::ui::dock::PanelTab<'static>] =
+    &[crate::ui::dock::PanelTab { glyph: "layers", name: "Picked cards", colour: theme::GROUP_2 }];
+
+fn dock_spec(id: &'static str, tabs: &'static [crate::ui::dock::PanelTab<'static>]) -> crate::ui::dock::PanelSpec<'static> {
+    crate::ui::dock::PanelSpec { id, tabs, active: 0, menu: false, fold: false, control_rows: 0, footer: false }
+}
+
 fn key(bd: &Bd, id: u32) -> String {
     format!("{}-{id}", bd.key)
 }
@@ -535,7 +544,7 @@ fn paint_prio(p: &egui::Painter, r: Rect, prio: u8) {
                 p.rect_filled(
                     Rect::from_min_max(pos2(x, c.y + 5.0 - h), pos2(x + 2.6, c.y + 5.0)),
                     1.0,
-                    if k < n { on } else { theme::SURFACE_RAISED },
+                    if k < n { on } else { theme::CONTROL },
                 );
             }
         }
@@ -592,7 +601,7 @@ fn icon_grid(ui: &mut egui::Ui, cur: &mut String, allow_none: bool) -> bool {
                     egui::Button::new(egui::RichText::new(*i).size(crate::theme::text::ICON))
                         .wrap_mode(egui::TextWrapMode::Extend)
                         .selected(cur == i)
-                        .min_size(vec2(26.0, 26.0)),
+                        .min_size(vec2(26.0, crate::theme::size::CONTROL)),
                 )
                 .clicked()
             {
@@ -644,9 +653,9 @@ fn card_ui(
     id: egui::Id,
 ) -> egui::Response {
     let out = egui::Frame::new()
-        .fill(if picked { theme::SURFACE_SELECTED } else { theme::SURFACE })
+        .fill(if picked { theme::SELECTED } else { theme::DOCK })
         .corner_radius(6.0)
-        .stroke(if picked { Stroke::new(1.0, theme::ACCENT_FILL) } else { Stroke::new(1.0, theme::SURFACE_RAISED) })
+        .stroke(if picked { Stroke::new(1.0, theme::ACCENT_FILL) } else { Stroke::new(1.0, theme::CONTROL) })
         .inner_margin(egui::Margin { left: 9, right: 9, top: if c.cover.is_some() { 10 } else { 7 }, bottom: 7 })
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -1715,7 +1724,7 @@ impl Board {
                     let (count, pts) = col.cards.iter().filter(|c| !c.archived).fold((0u32, 0u32), |a, c| (a.0 + 1, a.1 + c.points));
                     let over = col.wip > 0 && count > col.wip;
                     let r = egui::Frame::new()
-                        .fill(theme::SURFACE_SUNKEN)
+                        .fill(theme::FIELD)
                         .corner_radius(8.0)
                         .inner_margin(egui::Margin { left: 8, right: 6, top: 9, bottom: 6 })
                         .show(ui, |ui| {
@@ -1874,7 +1883,7 @@ impl Board {
                     for (ci, col) in bd.columns.iter().enumerate() {
                         let mut ys = vec![];
                         let out = egui::Frame::new()
-                            .fill(if col.state >= 3 { theme::SURFACE_SUNKEN.gamma_multiply(0.9) } else { theme::SURFACE_SUNKEN })
+                            .fill(if col.state >= 3 { theme::FIELD.gamma_multiply(0.9) } else { theme::FIELD })
                             .corner_radius(8.0)
                             .inner_margin(egui::Margin::same(7))
                             .show(ui, |ui| {
@@ -2209,7 +2218,7 @@ impl Board {
                         let inside = date[5..7].parse::<u32>().ok() == Some(m);
                         let (r, _) = ui.allocate_exact_size(vec2(cw, ch), egui::Sense::hover());
                         let p = ui.painter();
-                        p.rect_filled(r, 6.0, if inside { theme::SURFACE_SUNKEN } else { theme::BACKGROUND });
+                        p.rect_filled(r, 6.0, if inside { theme::FIELD } else { theme::BACKGROUND });
                         if date == f.today {
                             p.rect_stroke(r, 6.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Inside);
                         }
@@ -2242,11 +2251,11 @@ impl Board {
                                 rr,
                                 4.0,
                                 if picked {
-                                    theme::SURFACE_SELECTED
+                                    theme::SELECTED
                                 } else if resp.hovered() {
-                                    theme::SURFACE_RAISED
+                                    theme::CONTROL
                                 } else {
-                                    theme::SURFACE
+                                    theme::DOCK
                                 },
                             );
                             p.rect_filled(Rect::from_min_size(rr.min, vec2(3.0, rr.height())), 1.5, rgb(col.color));
@@ -2362,8 +2371,15 @@ impl Board {
         owners.sort();
         let name_of = |x: u32| others.iter().find(|o| o.0 == x).map_or_else(|| format!("#{x}"), |o| o.1.clone());
         let mut add_label = false;
-        egui::Panel::right("board_card").default_size(350.0).size_range(290.0..=560.0).frame(theme::card()).show(ui, |ui| {
-            theme::fixed_panel(ui, |ui| {
+
+        crate::ui::dock::movable::movable(
+            ui,
+            "board_card",
+            crate::ui::dock::Edge::Right,
+            crate::theme::size::DOCK_CARD,
+            &dock_spec("board_card", CARD_TAB),
+            Default::default(),
+            |ui| {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     let c = &mut self.doc.boards[b].columns[ci].cards[i];
                     let soft = |t: &str| egui::RichText::new(t).color(theme::TEXT_SECONDARY);
@@ -2503,7 +2519,7 @@ impl Board {
                             if ui
                                 .add(
                                     egui::Button::new(egui::RichText::new(name).color(if on { crate::theme::TEXT } else { rgb(*col) }))
-                                        .fill(if on { rgb(*col).gamma_multiply(0.6) } else { theme::SURFACE })
+                                        .fill(if on { rgb(*col).gamma_multiply(0.6) } else { theme::DOCK })
                                         .corner_radius(10.0),
                                 )
                                 .clicked()
@@ -2552,9 +2568,9 @@ impl Board {
                                 &crate::ui::markdown::Look {
                                     size: 13.0,
                                     ink: theme::TEXT,
-                                    soft: theme::BORDER,
+                                    soft: theme::SEPARATOR,
                                     accent: theme::ACCENT,
-                                    panel: theme::SURFACE_RAISED,
+                                    panel: theme::CONTROL,
                                 },
                             );
                         });
@@ -2820,7 +2836,7 @@ impl Board {
                     ui.label(head(&format!("COMMENTS  {}", c.comments.len())));
                     let mut del = None;
                     for (n, cm) in c.comments.iter().enumerate() {
-                        egui::Frame::new().fill(theme::SURFACE).corner_radius(6.0).inner_margin(egui::Margin::symmetric(8, 5)).show(
+                        egui::Frame::new().fill(theme::DOCK).corner_radius(6.0).inner_margin(egui::Margin::symmetric(8, 5)).show(
                             ui,
                             |ui| {
                                 ui.set_width(ui.available_width());
@@ -2879,8 +2895,8 @@ impl Board {
                         }
                     });
                 });
-            })
-        });
+            },
+        );
         if add_label {
             let n = std::mem::take(&mut self.new_label);
             let bd = &mut self.doc.boards[b];
@@ -2896,8 +2912,15 @@ impl Board {
         let b = self.pb;
         let all = self.picked_ids();
         let n = all.len();
-        egui::Panel::right("board_bulk").default_size(310.0).size_range(250.0..=460.0).frame(theme::card()).show(ui, |ui| {
-            theme::fixed_panel(ui, |ui| {
+
+        crate::ui::dock::movable::movable(
+            ui,
+            "board_bulk",
+            crate::ui::dock::Edge::Right,
+            crate::theme::size::DOCK_WIDE,
+            &dock_spec("board_bulk", BULK_TAB),
+            Default::default(),
+            |ui| {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     let soft = |t: &str| egui::RichText::new(t).color(theme::TEXT_SECONDARY);
                     let bd = &self.doc.boards[b];
@@ -3038,8 +3061,8 @@ impl Board {
                         }
                     });
                 });
-            })
-        });
+            },
+        );
     }
     fn settings_window(&mut self, ctx: &egui::Context) {
         let Some(k) = self.settings.filter(|k| *k < self.doc.boards.len()) else {
@@ -3190,7 +3213,7 @@ impl Board {
                     let r = ui
                         .scope_builder(egui::UiBuilder::new().sense(egui::Sense::click()), |ui| {
                             egui::Frame::new()
-                                .fill(if on || side { theme::SURFACE_RAISED } else { theme::SURFACE })
+                                .fill(if on || side { theme::CONTROL } else { theme::DOCK })
                                 .corner_radius(egui::CornerRadius { nw: 7, ne: 7, sw: 0, se: 0 })
                                 .inner_margin(egui::Margin { left: 10, right: 6, top: 5, bottom: 5 })
                                 .show(ui, |ui| {
@@ -3592,12 +3615,14 @@ impl Tab for Board {
         if let Some(id) = self.pic {
             let mut open = true;
             if let Some(t) = self.imgs.get(&id).and_then(|m| m.tex.clone()) {
-                egui::Window::new("Picture").open(&mut open).collapsible(false).resizable(true).default_size(vec2(720.0, 520.0)).show(
-                    &ctx,
-                    |ui| {
+                egui::Window::new("Picture")
+                    .open(&mut open)
+                    .collapsible(false)
+                    .resizable(true)
+                    .default_size(vec2(crate::theme::size::WINDOW_PICTURE.0, crate::theme::size::WINDOW_PICTURE.1))
+                    .show(&ctx, |ui| {
                         ui.add(egui::Image::new(&t).shrink_to_fit());
-                    },
-                );
+                    });
             } else {
                 open = false;
             }
@@ -3829,7 +3854,7 @@ impl Tab for Board {
                     if k == 0 && panes.len() > 1 {
                         ui.painter().line_segment(
                             [pos2(r.max.x + gap / 2.0, r.min.y), pos2(r.max.x + gap / 2.0, r.max.y)],
-                            Stroke::new(1.0, theme::SURFACE_RAISED),
+                            Stroke::new(1.0, theme::CONTROL),
                         );
                     }
                 }
@@ -3843,7 +3868,7 @@ impl Tab for Board {
                 let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("board_drag")));
                 let g = p.layout_no_wrap(t, egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT);
                 let r = Rect::from_min_size(pos + vec2(12.0, 8.0), g.size() + vec2(18.0, 12.0));
-                p.rect_filled(r, 6.0, theme::SURFACE_SELECTED);
+                p.rect_filled(r, 6.0, theme::SELECTED);
                 p.rect_stroke(r, 6.0, Stroke::new(1.0, theme::ACCENT_FILL), egui::StrokeKind::Inside);
                 p.galley(r.min + vec2(9.0, 6.0), g, theme::TEXT);
             }

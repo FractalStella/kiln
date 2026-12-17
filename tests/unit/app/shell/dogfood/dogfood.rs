@@ -886,6 +886,11 @@ fn dogfood_planning_modules() {
 #[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_library_send_to_game_button_writes_every_module_asset_into_the_game() {
     use egui_kittest::{Harness, kittest::Queryable};
+    // The Library, Pixel and Audio are hidden for now (suite::HIDDEN): a hidden tab draws nothing to press.
+    if ["assets", "pixel", "audio"].iter().any(|m| suite::hidden(m)) {
+        eprintln!("skipped: the Library, Pixel or Audio is hidden in suite::HIDDEN");
+        return;
+    }
     let game = std::env::temp_dir().join(format!("kiln-send-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&game);
     std::fs::create_dir_all(&game).unwrap();
@@ -1166,8 +1171,9 @@ fn e2e_quick_open_finds_a_recent_document_of_any_module() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let mut r = rig();
-    let path = doc(&dir, "pixel", "keeper_sprite", pixel_doc(&[keeper(0), keeper(1)], 150));
-    r.app.prefs.add_recent("pixel", &path);
+    let board = r.save("board");
+    let path = doc(&dir, "board", "keeper_plan", board);
+    r.app.prefs.add_recent("board", &path);
     let mut h = Harness::builder()
         .with_size(egui::vec2(1600.0, 900.0))
         .with_context_setup(|ctx| theme::apply(ctx))
@@ -1189,7 +1195,7 @@ fn e2e_quick_open_finds_a_recent_document_of_any_module() {
     h.run_steps(3);
     h.key_press(egui::Key::Enter);
     h.run_steps(6);
-    assert_eq!(h.state().app.module.map(|m| m.id), Some("pixel"), "choosing the recent file did not open its module");
+    assert_eq!(h.state().app.module.map(|m| m.id), Some("board"), "choosing the recent file did not open its module");
 }
 
 #[test]
@@ -1216,23 +1222,20 @@ fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
     let all: Vec<String> = suite::MODULES.iter().filter(|m| suite::built(m.id)).map(|m| m.id.to_string()).collect();
     let mut h = build(all.clone(), 1440.0, 820.0);
     h.run_steps(4);
-    assert!(h.query_all_by_label("Pinned Pixel").next().is_some(), "full wall: no pinned row");
+    assert!(h.query_all_by_label("Pinned Paint").next().is_some(), "full wall: no pinned row");
     assert!(
         h.query_all_by_label_contains("Rig ").next().is_some() && h.query_all_by_label_contains("Model ").next().is_some(),
         "full wall: the drawer is missing modules"
     );
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Num2);
     h.run_steps(4);
-    assert_eq!(h.state().app.module.map(|m| m.id), Some("pixel"), "Ctrl+2 did not open the second pin");
+    assert_eq!(h.state().app.module.map(|m| m.id), Some("paint"), "Ctrl+2 did not open the second pin");
     h.state_mut().app.switch_to(None);
     h.run_steps(4);
-    h.state_mut().app.home.find = "sound".into();
+    h.state_mut().app.home.find = "dialogue".into();
     h.run_steps(4);
-    assert!(
-        h.query_all_by_label_contains("Audio").next().is_some() || h.query_all_by_label_contains("Foley").next().is_some(),
-        "search 'sound' found no sound module"
-    );
-    assert!(h.query_all_by_label_contains("Rig ").next().is_none(), "search 'sound' did not dim/hide unrelated modules");
+    assert!(h.query_all_by_label_contains("Story").next().is_some(), "search 'dialogue' found no dialogue module");
+    assert!(h.query_all_by_label_contains("Rig ").next().is_none(), "search 'dialogue' did not dim/hide unrelated modules");
     h.state_mut().app.home.find = "zzzznothing".into();
     h.run_steps(4);
     assert!(h.query_all_by_label_contains("No module or recent file matches").next().is_some(), "no empty-search message");
@@ -1303,11 +1306,11 @@ fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
     let mut h = build(all.clone(), 480.0, 600.0);
     h.run_steps(4);
     assert!(h.query_all_by_label_contains("What are you making").next().is_some(), "narrow window broke the Home");
-    let mut h = build(vec!["pixel".into()], 1440.0, 820.0);
+    let mut h = build(vec!["paint".into()], 1440.0, 820.0);
     h.run_steps(4);
-    assert!(h.query_all_by_label_contains("Pixel ").next().is_some(), "one-brick wall: the brick is missing");
-    assert!(h.query_all_by_label("Pinned Pixel").next().is_none(), "one-brick wall should not show a pinned row");
-    let brick = h.query_all_by_label_contains("Pixel ").next().unwrap().rect();
+    assert!(h.query_all_by_label_contains("Paint ").next().is_some(), "one-brick wall: the brick is missing");
+    assert!(h.query_all_by_label("Pinned Paint").next().is_none(), "one-brick wall should not show a pinned row");
+    let brick = h.query_all_by_label_contains("Paint ").next().unwrap().rect();
     let hole = h.query_all_by_label("Add module").next().expect("one-brick wall: no Add module brick").rect();
     assert!((hole.width() - brick.width()).abs() < 1.0, "Add module should be one wall column wide: {hole:?} vs {brick:?}");
     assert!((hole.left() - brick.left()).abs() < 1.0, "Add module should line up with the wall's first column: {hole:?} vs {brick:?}");
@@ -1349,8 +1352,7 @@ fn e2e_no_text_overlaps_on_home_and_every_module() {
     };
     let only = std::env::var("KILN_OVERLAP_TABS").ok();
     let all: Vec<String> = suite::MODULES.iter().filter(|m| suite::built(m.id)).map(|m| m.id.to_string()).collect();
-    for (name, wall) in [("home-full", all.clone()), ("home-few", vec!["pixel".to_string(), "texture".to_string()]), ("home-empty", vec![])]
-    {
+    for (name, wall) in [("home-full", all.clone()), ("home-few", vec!["paint".to_string(), "board".to_string()]), ("home-empty", vec![])] {
         r.app.prefs.wall = wall;
         r.app.switch_to(None);
         for (w, h) in [(1600.0, 900.0), (1280.0, 720.0), (900.0, 600.0), (520.0, 600.0)] {
@@ -1366,6 +1368,9 @@ fn e2e_no_text_overlaps_on_home_and_every_module() {
     for i in 0..r.app.tabs.len() {
         let id = r.app.tabs[i].id();
         if only.as_ref().is_some_and(|o| !o.split(',').any(|x| x == id)) {
+            continue;
+        }
+        if suite::MODULES.iter().find(|m| m.tabs.contains(&id)).is_some_and(|m| suite::hidden(m.id)) {
             continue;
         }
         if r.app.tabs[i].placeholder() {
@@ -1541,6 +1546,23 @@ fn screenshot_every_module() {
         r.app.show_prefs = false;
     }
     // Paint's New canvas window on its own.
+    // Paint's built-in workspace templates, each on a canvas with the example picture (needs the dev feature).
+    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "paint_templates")) {
+        let paint = suite::module("paint").unwrap();
+        r.app.switch_to(Some(paint));
+        let i = r.idx("paint");
+        {
+            let g = r.app.gpu.clone();
+            let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
+            r.app.tabs[i].test_scenario(&mut cx);
+        }
+        for name in ["Painting", "Pixel art", "Focus", "Inking", "Review", "Canvas only"] {
+            // SAFETY: the test is single threaded while it sets the variable.
+            unsafe { std::env::set_var("KILN_PAINT_TEMPLATE", name) };
+            shoot_png(&mut r, &mut frame, w, h, &dir, &format!("paint_template_{}", name.to_lowercase().replace(' ', "_")));
+        }
+        unsafe { std::env::remove_var("KILN_PAINT_TEMPLATE") };
+    }
     if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "paint_new")) {
         use crate::modules::paint::tabs::paint::new_texture;
         let mut form = new_texture::Form::new("texture_1".into(), Default::default());
@@ -1563,7 +1585,7 @@ fn screenshot_every_module() {
         use crate::theme::colour_wheel::{self, Shape};
         for (name, shape) in [("colour_wheel_square", Shape::Square), ("colour_wheel_triangle", Shape::Triangle)] {
             shoot_png_of(&mut r, w, h, &dir, name, |_, ui| {
-                ui.painter().rect_filled(ui.max_rect(), 0.0, theme::SURFACE);
+                ui.painter().rect_filled(ui.max_rect(), 0.0, theme::DOCK);
                 let mut hsv = [0.6, 0.7, 0.8];
                 let _ = colour_wheel::wheel(ui, &mut hsv, shape, 220.0);
             });
@@ -1576,7 +1598,7 @@ fn screenshot_every_module() {
             [("paint_gradient", Fade::Colours), ("paint_gradient_to_clear", Fade::ToClear), ("paint_gradient_from_clear", Fade::FromClear)]
         {
             shoot_png_of(&mut r, w, h, &dir, name, |_, ui| {
-                ui.painter().rect_filled(ui.max_rect(), 0.0, theme::SURFACE);
+                ui.painter().rect_filled(ui.max_rect(), 0.0, theme::DOCK);
                 ui.allocate_ui(egui::vec2(224.0, 90.0), |ui| gradient::panel(ui, &mut mode, [255, 122, 46, 255], [40, 90, 200, 255]));
             });
         }
@@ -1586,7 +1608,7 @@ fn screenshot_every_module() {
         use crate::theme::colour_wheel::{self, Shape};
         let mut hsv = colour_wheel::hsv_from_rgb([255, 122, 46]);
         shoot_png_of(&mut r, w, h, &dir, "colour_wheel", |_, ui| {
-            ui.painter().rect_filled(ui.max_rect(), 0.0, theme::SURFACE);
+            ui.painter().rect_filled(ui.max_rect(), 0.0, theme::DOCK);
             ui.horizontal(|ui| {
                 for shape in [Shape::Square, Shape::Triangle] {
                     colour_wheel::wheel(ui, &mut hsv, shape, 240.0);
@@ -1628,16 +1650,16 @@ fn projects_keep_their_own_files_and_tabs() {
     r.app.ws = Default::default();
     r.app.ws.save_root = Some(root.join("files"));
     let ctx = r.ctx.clone();
-    let mind = suite::module("mind").unwrap();
-    let pixel = suite::module("pixel").unwrap();
+    let notes = suite::module("notes").unwrap();
+    let paint = suite::module("paint").unwrap();
     let one = r.app.ws.create("One", &root.join("files"), true).unwrap();
     let two = r.app.ws.create("Two", &root.join("files"), false).unwrap();
     r.app.request(Act::Project(Some(one.clone())), &ctx);
     assert_eq!(r.app.ws.current.as_ref(), Some(&one));
-    r.app.switch_to(Some(mind));
+    r.app.switch_to(Some(notes));
     assert_eq!(r.app.dialog_dir(), Some(one.clone()), "new files are offered the project folder");
     let design = r.app.tabs[r.app.cur].id();
-    assert_eq!(design, "mind");
+    assert_eq!(design, "notes");
     let i = r.app.cur;
     let md = root.join("plan.md");
     std::fs::write(&md, "# Plan\n- ferry\n- storm\n").unwrap();
@@ -1646,30 +1668,30 @@ fn projects_keep_their_own_files_and_tabs() {
         let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
         assert!(r.app.tabs[i].open(&md, crate::modules::OpenAs::Other, &mut cx));
     }
-    assert!(r.app.save_to(one.join("plan.kmind")));
-    let saved = r.save("mind");
+    assert!(r.app.save_to(one.join("plan.knotes")));
+    let saved = r.save("notes");
     assert!(!saved.is_empty());
     assert!(
-        !String::from_utf8_lossy(&saved.iter().find(|e| e.0 == "mind.json").unwrap().1).contains("null"),
+        !String::from_utf8_lossy(&saved.iter().find(|e| e.0 == "notes.json").unwrap().1).contains("null"),
         "importing before the first draw must not place things nowhere"
     );
     r.app.request(Act::Project(Some(two.clone())), &ctx);
     assert_eq!(r.app.ws.current.as_ref(), Some(&two));
     assert!(r.app.open.is_empty(), "the other project starts with nothing open");
-    r.app.switch_to(Some(mind));
-    assert!(r.app.project_path.is_none() && r.save("mind").is_empty(), "project two must not see project one's mind map");
-    r.app.switch_to(Some(pixel));
+    r.app.switch_to(Some(notes));
+    assert!(r.app.project_path.is_none() && r.save("notes").is_empty(), "project two must not see project one's notes");
+    r.app.switch_to(Some(paint));
     assert_eq!(r.app.dialog_dir(), Some(two.clone()));
     r.app.request(Act::Project(Some(one.clone())), &ctx);
 
-    assert_eq!(r.app.open.iter().map(|m| m.id).collect::<Vec<_>>(), vec!["mind"], "project one comes back as it was left");
-    r.app.switch_to(Some(mind));
-    assert_eq!(r.app.project_path.as_deref(), Some(one.join("plan.kmind").as_path()));
-    assert_eq!(r.save("mind"), saved);
+    assert_eq!(r.app.open.iter().map(|m| m.id).collect::<Vec<_>>(), vec!["notes"], "project one comes back as it was left");
+    r.app.switch_to(Some(notes));
+    assert_eq!(r.app.project_path.as_deref(), Some(one.join("plan.knotes").as_path()));
+    assert_eq!(r.save("notes"), saved);
     r.app.request(Act::Project(None), &ctx);
-    r.app.switch_to(Some(mind));
+    r.app.switch_to(Some(notes));
     assert!(r.app.project_path.is_none(), "outside a project the project's file is not reopened");
-    assert_eq!(r.app.dialog_dir(), Some(root.join("files").join("Mind")));
+    assert_eq!(r.app.dialog_dir(), Some(root.join("files").join("Notes")));
     let _ = std::fs::remove_dir_all(root);
 }
 
@@ -1790,7 +1812,9 @@ fn reopening_and_recovering_stay_inside_the_project() {
     r.app.perform(Act::CloseTab("paint"), &ctx);
     r.app.request(Act::Project(Some(two.clone())), &ctx);
     r.app.switch_to(Some(paint));
+    assert_eq!(names(&r), vec!["from_two".to_string()]);
     r.app.perform(Act::New, &ctx);
+    assert!(names(&r).is_empty(), "New (or Don't save on its ask) puts the old file's canvases away");
     r.app.perform(Act::CloseTab("paint"), &ctx);
     r.app.switch_to(Some(paint));
     assert_eq!(r.app.project_path, None, "New is not undone by closing the module");

@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 pub const PT: f32 = 96.0 / 72.0;
-const SEL: Color32 = crate::theme::a(crate::theme::SURFACE_RAISED, 70);
-const FIND: Color32 = crate::theme::a(crate::theme::BORDER, 90);
+const SEL: Color32 = crate::theme::a(crate::theme::CONTROL, 70);
+const FIND: Color32 = crate::theme::a(crate::theme::SEPARATOR, 90);
 
 #[derive(Default)]
 pub struct Find {

@@ -608,6 +608,52 @@ impl Pics {
     }
 }
 
+/// A paper texture fixed to the canvas that every stroke catches on (QA-0206): the paint settles on the paper's peaks and skips its valleys, the same place for
+/// every brush and stroke. `depth` 0 is smooth paper, 1 lets nothing into the deepest valleys.
+#[derive(Clone)]
+pub struct Paper {
+    pub mask: std::sync::Arc<Mask>,
+    /// Texture size, 1 = one texture pixel per canvas pixel.
+    pub scale: f32,
+    pub depth: f32,
+}
+impl Paper {
+    /// A built-in grain (`tips::GRAINS`) as paper. The grains are generated, so each is made once and kept.
+    pub fn builtin(name: &str, scale: f32, depth: f32) -> Paper {
+        use std::sync::{Arc, Mutex};
+        static MADE: Mutex<Vec<(String, Arc<Mask>)>> = Mutex::new(vec![]);
+        let make = || Arc::new(super::tips::builtin_grain(name));
+        let mask = match MADE.lock() {
+            Ok(mut made) => match made.iter().find(|(n, _)| n == name) {
+                Some((_, m)) => m.clone(),
+                None => {
+                    let m = make();
+                    made.push((name.to_string(), m.clone()));
+                    m
+                }
+            },
+            Err(_) => make(),
+        };
+        Paper { mask, scale, depth }
+    }
+    /// The paper's height at canvas point (x, y), 0 (valley) to 1 (peak).
+    pub fn height(&self, x: f32, y: f32) -> f32 {
+        let s = self.scale.max(0.01);
+        self.mask.sample(x / (self.mask.w as f32 * s), y / (self.mask.h as f32 * s), true)
+    }
+    /// How much of coverage `m` stays at (x, y) on this paper.
+    pub fn catch(&self, m: f32, x: f32, y: f32) -> f32 {
+        paper_catch(m, self.height(x, y), self.depth)
+    }
+}
+
+/// Coverage `m` on paper of height `h` (0 valley to 1 peak) and `depth`: the valleys take away up to `depth` of the
+/// coverage, so a light stroke only touches the peaks and a full one fills in all but the deepest valleys.
+pub fn paper_catch(m: f32, h: f32, depth: f32) -> f32 {
+    let depth = depth.clamp(0.0, 1.0);
+    (m - (1.0 - h.clamp(0.0, 1.0)) * depth).max(0.0)
+}
+
 /// The grain settings, read once per batch of stamps rather than for every pixel.
 struct Grain {
     scale: f32,
@@ -709,6 +755,18 @@ fn softness(depth: f32, minor: f32, hardness: f32) -> f32 {
 const NEARLY_COVERED: f32 = 0.02;
 
 pub fn paint<S: Store>(app: u8, b: &Brush, pics: &Pics, buf: &mut S, dabs: &[Dab]) -> Option<(usize, usize, usize, usize)> {
+    paint_on(app, b, pics, None, buf, dabs)
+}
+
+/// `paint`, with the stamps catching on `paper` (canvas pixels in `buf`).
+pub fn paint_on<S: Store>(
+    app: u8,
+    b: &Brush,
+    pics: &Pics,
+    paper: Option<&Paper>,
+    buf: &mut S,
+    dabs: &[Dab],
+) -> Option<(usize, usize, usize, usize)> {
     let kiln = app == KILN;
     let round_tip = app != PC && b.pick(app, "tip_kind") == 1;
     let hard = b.num(app, "hardness") / 100.0;
@@ -721,7 +779,9 @@ pub fn paint<S: Store>(app: u8, b: &Brush, pics: &Pics, buf: &mut S, dabs: &[Dab
     let (w, h) = buf.size();
     let mut touched: Option<(usize, usize, usize, usize)> = None;
     for d in dabs {
-        let ext = d.r * 1.42 + 1.0;
+        let smooth_round = kiln && round_tip && !d.dual;
+        let ext = if smooth_round { d.r.max(0.4) + 1.0 } else { d.r * 1.42 + 1.0 };
+        let reach2 = ext * ext;
         let (x0, x1) = (((d.x - ext).floor() as i32).max(0), ((d.x + ext).ceil() as i32).min(w as i32 - 1));
         let (y0, y1) = (((d.y - ext).floor() as i32).max(0), ((d.y + ext).ceil() as i32).min(h as i32 - 1));
         if x0 > x1 || y0 > y1 {
@@ -732,10 +792,12 @@ pub fn paint<S: Store>(app: u8, b: &Brush, pics: &Pics, buf: &mut S, dabs: &[Dab
         let (s, c) = d.angle.sin_cos();
         let ry = (d.r * d.round).max(0.3);
         let tip = if d.dual { &pics.dual } else { &pics.tip };
-        let smooth_round = kiln && round_tip && !d.dual;
         for y in y0..=y1 {
             for x in x0..=x1 {
                 let (dx, dy) = (x as f32 + 0.5 - d.x, y as f32 + 0.5 - d.y);
+                if smooth_round && dx * dx + dy * dy > reach2 {
+                    continue;
+                }
                 let mut lx = (dx * c + dy * s) / d.r;
                 let mut ly = (-dx * s + dy * c) / ry;
                 if d.fx {
@@ -799,6 +861,12 @@ pub fn paint<S: Store>(app: u8, b: &Brush, pics: &Pics, buf: &mut S, dabs: &[Dab
                         }
                         _ => m * (1.0 - dep + g * dep),
                     };
+                }
+                if let Some(p) = paper {
+                    m = p.catch(m, x as f32 + 0.5, y as f32 + 0.5);
+                    if m <= 0.0 {
+                        continue;
+                    }
                 }
                 let a = px.a;
                 if kiln {
@@ -1000,6 +1068,9 @@ pub fn edges(app: u8, b: &Brush, a: &mut Vec<f32>, w: usize, h: usize, scale: f3
         if matches!(app, CSP | KILN) { (b.num(app, "wc_range") * scale).max(1.0) } else { (b.num(app, "size") * scale * 0.18).max(1.5) }
             as usize;
     let bl = box_blur(a, w, h, rad);
+    // Read once: a setting lookup goes through two string maps, far too slow for every pixel.
+    let (wc_opacity, wc_dark) = (b.num(app, "wc_opacity") / 100.0, b.num(app, "wc_dark") / 100.0 * 0.6);
+    let (wet, burnt) = (b.num(app, "pc_wet_edges") / 100.0, b.num(app, "pc_burnt") / 100.0 * 0.7);
     for i in 0..a.len() {
         if a[i] <= 0.0 {
             continue;
@@ -1011,13 +1082,12 @@ pub fn edges(app: u8, b: &Brush, a: &mut Vec<f32>, w: usize, h: usize, scale: f3
                 dark[i] = edge * 0.15;
             }
             CSP | KILN => {
-                a[i] *= 1.0 - b.num(app, "wc_opacity") / 100.0 * (1.0 - edge);
-                dark[i] = edge * b.num(app, "wc_dark") / 100.0 * 0.6;
+                a[i] *= 1.0 - wc_opacity * (1.0 - edge);
+                dark[i] = edge * wc_dark;
             }
             _ => {
-                let wet = b.num(app, "pc_wet_edges") / 100.0;
                 a[i] = a[i] * (1.0 - wet * 0.5) + bl[i] * wet * 0.5;
-                dark[i] = edge * b.num(app, "pc_burnt") / 100.0 * 0.7;
+                dark[i] = edge * burnt;
             }
         }
     }
@@ -1027,25 +1097,132 @@ pub fn edges(app: u8, b: &Brush, a: &mut Vec<f32>, w: usize, h: usize, scale: f3
     dark
 }
 
+/// Thick paint (impasto, QA-0208): the stroke's coverage is its height, and light from one side brightens the
+/// slopes that face it and shades the others, so ridges, edges and bristle marks stand out. Each stroke is lit by its own thickness (Paint keeps no height layer).
+pub struct Relief {
+    strength: f32,
+    light: (f32, f32),
+}
+impl Relief {
+    /// None when the brush has no impasto (Kiln Paint brushes only).
+    pub fn new(app: u8, b: &Brush) -> Option<Relief> {
+        let strength = if app == KILN { b.num(app, "impasto") / 100.0 } else { 0.0 };
+        if strength <= 0.0 {
+            return None;
+        }
+        let (s, c) = b.num(app, "impasto_light").to_radians().sin_cos();
+        // Screen y grows downwards, so a light from the top (90°) is towards -y.
+        Some(Relief { strength, light: (c, -s) })
+    }
+    /// How much lighter (above 0) or darker (below 0) each pixel of a `w` × `h` block of coverage looks, -1 to 1.
+    pub fn shade(&self, a: &[f32], w: usize, h: usize) -> Vec<f32> {
+        // A one-pixel blur first: the anti-aliased edge alone would light as a hard one-pixel line.
+        let hb = box_blur(a, w, h, 1);
+        let at = |x: usize, y: usize| hb[y * w + x];
+        let mut out = vec![0.0f32; w * h];
+        for y in 0..h {
+            for x in 0..w {
+                if a[y * w + x] <= 0.0 {
+                    continue;
+                }
+                let gx = (at((x + 1).min(w - 1), y) - at(x.saturating_sub(1), y)) * 0.5;
+                let gy = (at(x, (y + 1).min(h - 1)) - at(x, y.saturating_sub(1))) * 0.5;
+                // A slope that falls towards the light (rises away from it) faces it.
+                let facing = -(gx * self.light.0 + gy * self.light.1);
+                out[y * w + x] = (facing * RELIEF_GAIN * self.strength).clamp(-1.0, 1.0);
+            }
+        }
+        out
+    }
+}
+/// How strongly a slope of the stroke's coverage catches light at full impasto.
+const RELIEF_GAIN: f32 = 6.0;
+
+/// `col` lit by `shade` (from `Relief::shade`): towards white on the lit side, towards black in the shade.
+pub fn lit(col: [f32; 3], shade: f32) -> [f32; 3] {
+    if shade >= 0.0 { col.map(|v| v + (1.0 - v) * shade * 0.7) } else { col.map(|v| v * (1.0 + shade * 0.6)) }
+}
+
+/// Watercolour granulation, 0 to 1 (Kiln Paint brushes only).
+pub fn granulation(app: u8, b: &Brush) -> f32 {
+    if app == KILN { (b.num(app, "granulate") / 100.0).clamp(0.0, 1.0) } else { 0.0 }
+}
+
+/// Opacity `al` where the paper is `height` high (0 valley to 1 peak), with granulation `g`: the pigment settles into
+/// the valleys and thins on the peaks (QA-0208).
+pub fn settle(al: f32, g: f32, height: f32) -> f32 {
+    (al * (1.0 + g * (0.5 - height.clamp(0.0, 1.0)) * 1.2)).clamp(0.0, 1.0)
+}
+
+/// How far (pixels) a watercolour stroke runs out into dry paper when the pen lifts; 0 when it does not bleed.
+pub fn bleed_reach(app: u8, b: &Brush) -> f32 {
+    if app == KILN { b.num(app, "bleed") / 100.0 * b.num(app, "size") * 0.5 } else { 0.0 }
+}
+/// Paper that is fully wet lets a bleed run this many times further.
+pub const WET_REACH: f32 = 2.5;
+
+/// Watercolour bleed (QA-0208) over a `w` × `h` block: the stroke's coverage `a` and premultiplied colour `c` run out
+/// by about `reach` pixels, further where the paper is `wet` (0 to 1 per pixel), with an uneven edge that follows the
+/// paper's `rough` height (0 to 1 per pixel). The stroke's own pixels keep their colour; the paint that runs out has
+/// the colour around it. Returns whether anything changed.
+pub fn bleed(a: &mut [f32], c: &mut [[f32; 3]], w: usize, h: usize, reach: f32, wet: &[f32], rough: &[f32]) -> bool {
+    if reach < 0.5 || w == 0 || h == 0 {
+        return false;
+    }
+    let top = a.iter().cloned().fold(0.0f32, f32::max);
+    if top <= 0.0 {
+        return false;
+    }
+    let near = box_blur(&box_blur(a, w, h, (reach * 0.5).ceil() as usize), w, h, (reach * 0.5).ceil() as usize);
+    let far_r = (reach * WET_REACH).ceil() as usize;
+    let far = box_blur(a, w, h, far_r);
+    let tint: Vec<[f32; 3]> = {
+        let ch: [Vec<f32>; 3] = [0, 1, 2].map(|k| box_blur(&c.iter().map(|v| v[k]).collect::<Vec<_>>(), w, h, far_r));
+        (0..w * h).map(|i| if far[i] > 0.0 { [0, 1, 2].map(|k| (ch[k][i] / far[i]).clamp(0.0, 1.0)) } else { [0.0; 3] }).collect()
+    };
+    let mut any = false;
+    for i in 0..w * h {
+        let wet = wet[i].clamp(0.0, 1.0);
+        let spread = near[i] + (far[i] - near[i]).max(0.0) * wet;
+        // The paper's grain makes the edge creep further in some places than others.
+        let na = (spread * (0.6 + 0.8 * rough[i].clamp(0.0, 1.0)) * 1.6).min(top);
+        if na <= a[i] + 0.004 {
+            continue;
+        }
+        let col = if a[i] > 0.0 { c[i].map(|v| v / a[i]) } else { tint[i] };
+        c[i] = col.map(|v| v * na);
+        a[i] = na;
+        any = true;
+    }
+    any
+}
+
 pub fn compose(app: u8, b: &Brush, bufs: &[Buf], look: &Look, done: &[bool], scale: f32) -> Vec<u8> {
     let (w, h) = (bufs[0].w, bufs[0].h);
     let mut out = vec![0u8; w * h * 4];
     let fin = Finish::new(app, b);
-    let mut done_a: Vec<(Vec<f32>, Vec<f32>)> = vec![];
+    let relief = Relief::new(app, b);
+    let gran = granulation(app, b);
+    let paper = (gran > 0.0).then(|| Paper::builtin(super::tips::GRAINS[0], 1.0, 0.0));
+    let mut done_a: Vec<(Vec<f32>, Vec<f32>, Vec<f32>)> = vec![];
     for (si, buf) in bufs.iter().enumerate() {
         let mut a: Vec<f32> = buf.a.iter().zip(&buf.dual).map(|(&a, &d)| fin.dual(a, d)).collect();
         let dark = if has_edges(app, b, done[si]) { edges(app, b, &mut a, w, h, scale) } else { vec![0.0; a.len()] };
-        done_a.push((a, dark));
+        let shade = relief.as_ref().map_or_else(|| vec![0.0; a.len()], |r| r.shade(&a, w, h));
+        done_a.push((a, dark, shade));
     }
     for y in 0..h {
         let si = (y * bufs.len() / h).min(bufs.len() - 1);
         let buf = &bufs[si];
-        let (a, dark) = &done_a[si];
+        let (a, dark, shade) = &done_a[si];
         for x in 0..w {
             let i = y * w + x;
             let o = i * 4;
-            let al = fin.alpha(a[i], x, y);
-            let col = colour(&Px { a: buf.a[i], c: buf.c[i], dual: 0.0 }, dark[i]);
+            let mut al = fin.alpha(a[i], x, y);
+            if let Some(p) = &paper {
+                al = settle(al, gran, p.height(x as f32 + 0.5, y as f32 + 0.5));
+            }
+            let col = lit(colour(&Px { a: buf.a[i], c: buf.c[i], dual: 0.0 }, dark[i]), shade[i]);
             if look.bg == 3 {
                 out[o..o + 4].copy_from_slice(&[
                     (col[0] * 255.0) as u8,

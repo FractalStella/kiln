@@ -214,7 +214,7 @@ const WET: [Wet; 9] = [
         group: "Paint",
         note: "Thick, flat bristles: the paint drags and blends into what is wet under it",
         soft: Soft { size: 32.0, hardness: 0.75, flow: 0.5, roundness: 0.5, angle: 35.0, steady: 0.25, pressure_flow: true, ..ROUND },
-        set: &[("wet_on", 1.0), ("wet_load", 90.0), ("wet_drag", 50.0), ("wet_dilution", 10.0), ("mixing", 1.0)],
+        set: &[("wet_on", 1.0), ("wet_load", 90.0), ("wet_drag", 50.0), ("wet_dilution", 10.0), ("impasto", 45.0), ("mixing", 1.0)],
     },
     Wet {
         name: "Acrylic brush",
@@ -235,7 +235,15 @@ const WET: [Wet; 9] = [
         group: "Wet",
         note: "Thin, see-through wash that spreads and mixes into the paper around it",
         soft: Soft { size: 40.0, hardness: 0.25, opacity: 0.6, flow: 0.35, spacing: 0.05, steady: 0.15, pressure_flow: true, ..ROUND },
-        set: &[("wet_on", 1.0), ("wet_load", 70.0), ("wet_drag", 70.0), ("wet_dilution", 60.0), ("mixing", 1.0)],
+        set: &[
+            ("wet_on", 1.0),
+            ("wet_load", 70.0),
+            ("wet_drag", 70.0),
+            ("wet_dilution", 60.0),
+            ("bleed", 40.0),
+            ("granulate", 35.0),
+            ("mixing", 1.0),
+        ],
     },
     Wet {
         name: "Blender",
@@ -249,7 +257,7 @@ const WET: [Wet; 9] = [
         group: "Wet",
         note: "A flat blade that lays a slab of paint and drags it in one wide stroke",
         soft: Soft { size: 36.0, hardness: 1.0, roundness: 0.12, angle: 0.0, spacing: 0.04, steady: 0.3, pressure_size: false, ..ROUND },
-        set: &[("wet_on", 1.0), ("wet_load", 100.0), ("wet_drag", 80.0), ("mixing", 1.0)],
+        set: &[("wet_on", 1.0), ("wet_load", 100.0), ("wet_drag", 80.0), ("impasto", 70.0), ("mixing", 1.0)],
     },
     Wet {
         name: "Smudge",

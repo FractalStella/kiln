@@ -15,7 +15,7 @@ fn anchor_grid(ui: &mut egui::Ui, anchor: &mut (i32, i32)) {
                 } else if resp.hovered() {
                     crate::theme::a(crate::theme::ACCENT, 80)
                 } else {
-                    crate::theme::SURFACE_RAISED
+                    crate::theme::CONTROL
                 };
                 ui.painter().rect_filled(rect, CORNER, fill);
                 if resp.clicked() {
@@ -91,7 +91,7 @@ impl Paint {
                         anchor_grid(ui, &mut anchor);
                     }
                     ui.horizontal(|ui| {
-                        if crate::theme::btn(ui, "Cancel").clicked() {
+                        if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel").clicked() {
                             keep = false;
                         }
                         if crate::theme::btn(ui, "Resize").clicked() {
@@ -102,11 +102,9 @@ impl Paint {
                                     ResizeMode::Scale => ops::resize_nearest(src, w, h),
                                     ResizeMode::Crop => ops::crop_pad(src, w, h, anchor.0, anchor.1),
                                 };
-                                for l in &mut d.stack.list {
-                                    if let Some(b) = &mut l.buf {
-                                        let out = resize(&b.crop(b.full()));
-                                        b.replace_all(out.w, out.h, out.d);
-                                    }
+                                for b in d.stack.stored_bufs() {
+                                    let out = resize(&b.crop(b.full()));
+                                    b.replace_all(out.w, out.h, out.d);
                                 }
                                 let out = resize(&d.buf.crop(d.buf.full()));
                                 d.buf.replace_all(out.w, out.h, out.d);
@@ -131,7 +129,7 @@ impl Paint {
                     }
                     let mut ok = enter;
                     ui.horizontal(|ui| {
-                        if crate::theme::btn(ui, "Cancel").clicked() {
+                        if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel").clicked() {
                             keep = false;
                         }
                         if crate::theme::btn(ui, "Rename").clicked() {
@@ -156,7 +154,7 @@ impl Paint {
                 win("Delete canvas").show(ctx, |ui| {
                     ui.label(format!("Delete \"{nm}\"? Materials using it lose their texture."));
                     ui.horizontal(|ui| {
-                        if crate::theme::btn(ui, "Cancel").clicked() {
+                        if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel").clicked() {
                             keep = false;
                         }
                         if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
@@ -175,7 +173,62 @@ impl Paint {
                     next = Some(Dialog::Delete { id });
                 }
             }
-            Dialog::Import { mut name, img, mut into, mut w, mut h } => {
+            Dialog::Export { mut name, mut fmt, mut quality, mut colour } => {
+                win("Export").show(ctx, |ui| {
+                    ui.horizontal(|ui| {
+                        row_icon(ui, "pen");
+                        ui.add(egui::TextEdit::singleline(&mut name).hint_text("my_picture").desired_width(f32::INFINITY));
+                    });
+                    ui.horizontal(|ui| {
+                        for f in file_formats::ExportFmt::ALL {
+                            if crate::theme::icon_text_button(ui, f.glyph(), f.label(), fmt == f, f.tip()).clicked() {
+                                fmt = f;
+                            }
+                        }
+                    });
+                    if fmt.has_quality() {
+                        let mut q = f32::from(quality);
+                        ui.add(
+                            crate::theme::BarSlider::new(&mut q, 1.0..=100.0, "Quality")
+                                .icon("sparkle", crate::theme::GROUP_5)
+                                .suffix(" %"),
+                        );
+                        quality = q.round() as u8;
+                    }
+                    // Colour profile and depth (QA-0209).
+                    if fmt.has_profile() {
+                        ui.horizontal(|ui| {
+                            row_icon(ui, "filter");
+                            egui::ComboBox::from_id_salt("paint_export_space").selected_text(colour.space.label()).show_ui(ui, |ui| {
+                                for s in crate::util::colour_space::Space::ALL {
+                                    ui.selectable_value(&mut colour.space, s, s.label());
+                                }
+                            });
+                            if fmt.has_deep() {
+                                crate::theme::chip_toggle(ui, &mut colour.deep, "16-bit");
+                            }
+                        });
+                    }
+                    ui.horizontal(|ui| {
+                        if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel").clicked() {
+                            keep = false;
+                        }
+                        if crate::theme::primary_button(ui, "export", "Export", "Choose where to save the file").clicked() {
+                            keep = false;
+                            self.export_pick = (fmt, quality, colour);
+                            if let Some(d) = doc.as_ref() {
+                                let tags = cx.shared.texture(d.id).map(|t| t.tags).unwrap_or_default();
+                                let n = name.trim();
+                                self.export_as(d, if n.is_empty() { "texture" } else { n }, fmt, quality, tags, colour);
+                            }
+                        }
+                    });
+                });
+                if keep {
+                    next = Some(Dialog::Export { name, fmt, quality, colour });
+                }
+            }
+            Dialog::Import { mut name, img, mut into, mut w, mut h, layered } => {
                 win("Import").show(ctx, |ui| {
                     ui.label(format!("Source {}x{} - scaled with nearest-neighbour.", img.w, img.h));
                     ui.horizontal(|ui| {
@@ -194,7 +247,7 @@ impl Paint {
                         h = img.h.clamp(new_texture::MIN_SIDE, new_texture::MAX_SIDE);
                     }
                     ui.horizontal(|ui| {
-                        if crate::theme::btn(ui, "Cancel").clicked() {
+                        if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel").clicked() {
                             keep = false;
                         }
                         if crate::theme::btn(ui, "Import").clicked() {
@@ -220,7 +273,12 @@ impl Paint {
                                     Self::mark_changed(d);
                                 }
                                 _ => {
-                                    self.add_tex(cx, name.trim(), w, h, out.d);
+                                    let id = self.add_tex(cx, name.trim(), w, h, out.d);
+                                    if let Some(l) = layered.as_ref().filter(|_| (w, h) == (img.w, img.h))
+                                        && let Some(made) = l.0.save(&l.1)
+                                    {
+                                        self.kept.insert(id, made);
+                                    }
                                     self.park(doc);
                                 }
                             }
@@ -228,10 +286,20 @@ impl Paint {
                     });
                 });
                 if keep {
-                    next = Some(Dialog::Import { name, img, into, w, h });
+                    next = Some(Dialog::Import { name, img, into, w, h, layered });
                 }
             }
         }
         self.dialog = next;
     }
+}
+
+/// A small icon in front of a dialog row, in place of its word.
+fn row_icon(ui: &mut egui::Ui, id: &str) {
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::hover());
+    crate::theme::glyph(ui.painter(), id, rect.center(), crate::theme::GROUP_5);
+    resp.on_hover_text(match id {
+        "pen" => "Name",
+        _ => "Colour profile",
+    });
 }

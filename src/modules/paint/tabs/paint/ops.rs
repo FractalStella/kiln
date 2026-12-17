@@ -118,6 +118,38 @@ pub fn ellipse_pixels(x0: i32, y0: i32, x1: i32, y1: i32, filled: bool, t: i32, 
     }
 }
 
+/// Whether the pixel at byte `i` is within `tol` (summed channel difference) of the colour `t`.
+fn within(px: &[u8], i: usize, t: [i32; 4], tol: i32) -> bool {
+    (px[i] as i32 - t[0]).abs() + (px[i + 1] as i32 - t[1]).abs() + (px[i + 2] as i32 - t[2]).abs() + (px[i + 3] as i32 - t[3]).abs() <= tol
+}
+
+/// Every pixel of the picture within `tol_pct` of the colour at (x0, y0), wherever it is: the magic wand with
+/// Contiguous off (spans as `flood_spans`, row by row).
+pub fn colour_spans(px: &[u8], w: i32, h: i32, x0: i32, y0: i32, tol_pct: f32) -> Vec<(i32, i32, i32)> {
+    if x0 < 0 || y0 < 0 || x0 >= w || y0 >= h {
+        return vec![];
+    }
+    let ti = ((y0 * w + x0) * 4) as usize;
+    let t = [px[ti] as i32, px[ti + 1] as i32, px[ti + 2] as i32, px[ti + 3] as i32];
+    let tol = (tol_pct / 100.0 * 255.0 * 4.0) as i32;
+    let mut out = vec![];
+    for y in 0..h {
+        let mut start = None;
+        for x in 0..=w {
+            let hit = x < w && within(px, ((y * w + x) * 4) as usize, t, tol);
+            match (hit, start) {
+                (true, None) => start = Some(x),
+                (false, Some(a)) => {
+                    out.push((y, a, x - 1));
+                    start = None;
+                }
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
 pub fn flood_spans(px: &[u8], w: i32, h: i32, x0: i32, y0: i32, tol_pct: f32, sel: Option<Rect>) -> Vec<(i32, i32, i32)> {
     if x0 < 0 || y0 < 0 || x0 >= w || y0 >= h {
         return vec![];
@@ -125,10 +157,7 @@ pub fn flood_spans(px: &[u8], w: i32, h: i32, x0: i32, y0: i32, tol_pct: f32, se
     let ti = ((y0 * w + x0) * 4) as usize;
     let t = [px[ti] as i32, px[ti + 1] as i32, px[ti + 2] as i32, px[ti + 3] as i32];
     let tol = (tol_pct / 100.0 * 255.0 * 4.0) as i32;
-    let near = |i: usize| {
-        (px[i] as i32 - t[0]).abs() + (px[i + 1] as i32 - t[1]).abs() + (px[i + 2] as i32 - t[2]).abs() + (px[i + 3] as i32 - t[3]).abs()
-            <= tol
-    };
+    let near = |i: usize| within(px, i, t, tol);
     let ok = |x: i32, y: i32| sel.is_none_or(|s| s.contains(x, y));
     let mut seen = vec![false; (w * h) as usize];
     let mut st = vec![(x0, y0)];
@@ -197,6 +226,131 @@ pub fn ordered_dither(img: &mut Img, levels: i32) {
                 p[k] = (((p[k] as f32 + t * s) / s).round() * s).clamp(0.0, 255.0) as u8;
             }
             let _ = w;
+        }
+    });
+}
+/// The shape a screentone's dots grow in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dot {
+    Round,
+    Square,
+    Diamond,
+    Line,
+}
+
+/// What a screentone is printed with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ToneInk {
+    /// Dots in one colour on a clear layer (a manga tone layer).
+    Tone,
+    /// Black dots on white.
+    Mono,
+    /// One screen for each of red, green and blue, each at its own angle (a colour halftone print).
+    Rgb,
+}
+
+/// Halftone and screentone settings (QA-0207).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Halftone {
+    /// Distance between dot centres, in pixels.
+    pub cell: f32,
+    /// Screen angle in degrees.
+    pub angle: f32,
+    pub dot: Dot,
+    pub ink: ToneInk,
+    /// One even tone at `density` instead of the picture's lightness (a screentone fill).
+    pub flat: bool,
+    /// Ink share of a flat tone, 0 to 100 %.
+    pub density: f32,
+    /// The colour of Tone dots.
+    pub colour: [u8; 3],
+    /// Canvas position of the image's top-left pixel, so screens line up across separate uses.
+    pub at: [i32; 2],
+}
+
+impl Default for Halftone {
+    fn default() -> Self {
+        Self { cell: 8.0, angle: 45.0, dot: Dot::Round, ink: ToneInk::Tone, flat: false, density: 30.0, colour: [0, 0, 0], at: [0, 0] }
+    }
+}
+
+/// The share of a cell a dot covers when its edge reaches (u, v), the offset from the dot's centre in cells (-0.5 to 0.5).
+/// A point is inked when this is below the ink share, so the inked area matches the tone.
+pub fn dot_area(dot: Dot, u: f32, v: f32) -> f32 {
+    use std::f32::consts::PI;
+    let (u, v) = (u.abs(), v.abs());
+    match dot {
+        Dot::Square => (u.max(v) * 2.0).powi(2),
+        Dot::Line => v * 2.0,
+        Dot::Diamond => {
+            let r = u + v;
+            if r <= 0.5 { 2.0 * r * r } else { 1.0 - 2.0 * (1.0 - r).powi(2) }
+        }
+        Dot::Round => {
+            let r2 = u * u + v * v;
+            let r = r2.sqrt();
+            if r <= 0.5 { PI * r2 } else { (PI * r2 - 4.0 * (r2 * (0.5 / r).acos() - 0.5 * (r2 - 0.25).sqrt())).min(1.0) }
+        }
+    }
+}
+
+/// How much of the pixel at (x, y) the screen inks for an ink share `ink` (0 to 1), from 2x2 samples.
+pub fn tone_cover(dot: Dot, cell: f32, turn: (f32, f32), x: f32, y: f32, ink: f32) -> f32 {
+    if ink <= 0.0 {
+        return 0.0;
+    }
+    if ink >= 1.0 {
+        return 1.0;
+    }
+    let (c, s) = turn;
+    let mut n = 0;
+    for (dx, dy) in [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)] {
+        let (px, py) = (x + dx, y + dy);
+        let (gx, gy) = ((px * c + py * s) / cell, (py * c - px * s) / cell);
+        if dot_area(dot, gx - gx.round(), gy - gy.round()) < ink {
+            n += 1;
+        }
+    }
+    n as f32 / 4.0
+}
+
+/// Turns the picture into a halftone screen: darker parts get bigger dots. With `flat`, fills it with one even screentone.
+pub fn halftone(img: &mut Img, h: &Halftone) {
+    let cell = h.cell.max(2.0);
+    let turn = |deg: f32| {
+        let a = deg.to_radians();
+        (a.cos(), a.sin())
+    };
+    let screens = [turn(h.angle - 30.0), turn(h.angle + 30.0), turn(h.angle - 45.0)];
+    let main = turn(h.angle);
+    let flat = h.flat.then(|| (h.density / 100.0).clamp(0.0, 1.0));
+    let (ox, oy) = (h.at[0] as f32, h.at[1] as f32);
+    rows_mut(img).enumerate().for_each(|(y, row)| {
+        let fy = y as f32 + oy;
+        for (x, p) in row.chunks_mut(4).enumerate() {
+            let fx = x as f32 + ox;
+            match h.ink {
+                ToneInk::Rgb => {
+                    for k in 0..3 {
+                        let ink = flat.unwrap_or(1.0 - p[k] as f32 / 255.0);
+                        p[k] = ((1.0 - tone_cover(h.dot, cell, screens[k], fx, fy, ink)) * 255.0).round() as u8;
+                    }
+                }
+                ToneInk::Mono => {
+                    let ink = flat.unwrap_or_else(|| 1.0 - super::adjust::luma(p));
+                    p[..3].fill(((1.0 - tone_cover(h.dot, cell, main, fx, fy, ink)) * 255.0).round() as u8);
+                }
+                ToneInk::Tone => {
+                    let ink = flat.unwrap_or_else(|| 1.0 - super::adjust::luma(p));
+                    let a = if flat.is_some() { 1.0 } else { p[3] as f32 / 255.0 };
+                    let c = tone_cover(h.dot, cell, main, fx, fy, ink);
+                    p[..3].copy_from_slice(&h.colour);
+                    p[3] = (c * a * 255.0).round() as u8;
+                }
+            }
+            if flat.is_some() && h.ink != ToneInk::Tone {
+                p[3] = 255;
+            }
         }
     });
 }

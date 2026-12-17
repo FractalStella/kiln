@@ -152,17 +152,40 @@ pub fn wheel(ui: &mut egui::Ui, hsv: &mut Hsv, shape: Shape, size: f32) -> bool 
 const RING_STEPS: usize = 72;
 const SHAPE_STEPS: usize = 24;
 
-fn draw(p: &egui::Painter, lay: &Layout, shape: Shape, hsv: Hsv) {
+/// The hue ring as one mesh, each corner coloured by `fill` from its hue.
+fn ring_mesh(lay: &Layout, fill: impl Fn(f32) -> Color32) -> Mesh {
     let mut mesh = Mesh::default();
     for k in 0..RING_STEPS {
         let (h0, h1) = (k as f32 / RING_STEPS as f32, (k + 1) as f32 / RING_STEPS as f32);
         let base = mesh.vertices.len() as u32;
         for (h, r) in [(h0, lay.inner), (h0, lay.outer), (h1, lay.inner), (h1, lay.outer)] {
-            mesh.colored_vertex(lay.ring_point(h, r), colour([h, 1.0, 1.0]));
+            mesh.colored_vertex(lay.ring_point(h, r), fill(h));
         }
         mesh.add_triangle(base, base + 1, base + 2);
         mesh.add_triangle(base + 1, base + 3, base + 2);
     }
+    mesh
+}
+
+/// While the background picture shows, an opaque backing under the ring and the inner shape only (not the square
+/// around the wheel), so the picture never shows through the seams between their pieces (docs/design.md, Background
+/// picture and pattern) and the dock around them stays as see-through as the rest of the chrome.
+fn backing(p: &egui::Painter, lay: &Layout, shape: Shape) {
+    let Some(fill) = crate::wallpaper::solid_fill(crate::wallpaper::Solid::Colour) else { return };
+    p.add(ring_mesh(lay, |_| fill));
+    match shape {
+        Shape::Square => {
+            p.rect_filled(lay.square(), 0.0, fill);
+        }
+        Shape::Triangle => {
+            p.add(egui::Shape::convex_polygon(lay.triangle().to_vec(), fill, Stroke::NONE));
+        }
+    }
+}
+
+fn draw(p: &egui::Painter, lay: &Layout, shape: Shape, hsv: Hsv) {
+    backing(p, lay, shape);
+    let mut mesh = ring_mesh(lay, |h| colour([h, 1.0, 1.0]));
     // A grid of small pieces, each corner coloured from its own saturation and value, so the shading is HSV.
     let n = SHAPE_STEPS;
     let at = |i: usize, j: usize| -> (f32, f32) {
@@ -212,7 +235,7 @@ fn draw(p: &egui::Painter, lay: &Layout, shape: Shape, hsv: Hsv) {
     }
     p.add(mesh);
     // An outline, so the dark corner does not melt into a dark panel and the shape reads as see-through (QA-0128).
-    let edge = Stroke::new(theme::BORDER_WIDTH, theme::BORDER);
+    let edge = Stroke::new(theme::BORDER_WIDTH, theme::SEPARATOR);
     match shape {
         Shape::Square => {
             p.rect_stroke(lay.square(), 0.0, edge, egui::StrokeKind::Outside);

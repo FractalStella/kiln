@@ -19,7 +19,7 @@ pub fn new(_gpu: &Gpu, _rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
     Box::new(DialogueTab::new())
 }
 
-use crate::theme::{ACCENT_FILL, BORDER, DANGER as RED, SURFACE_SUNKEN, TEXT, TEXT_SECONDARY as DIM};
+use crate::theme::{ACCENT_FILL, DANGER as RED, FIELD, SEPARATOR, TEXT, TEXT_SECONDARY as DIM};
 const CHAR_COLORS: [&str; 5] = ["#e8400c", "#1f5fd6", "#2f7d32", "#8a5cd6", "#b57a00"];
 
 pub struct Img {
@@ -70,6 +70,22 @@ impl Images {
 use crate::util::color::rgb_hex as color_hex;
 use crate::util::text::b64;
 pub(crate) use crate::util::text::unb64_lossy as unb64;
+const LEFT_TABS: &[crate::ui::dock::PanelTab<'static>] = &[
+    crate::ui::dock::PanelTab { glyph: "text", name: "Story", colour: crate::theme::GROUP_2 },
+    crate::ui::dock::PanelTab { glyph: "key", name: "Variables", colour: crate::theme::GROUP_3 },
+    crate::ui::dock::PanelTab { glyph: "gear", name: "Functions", colour: crate::theme::GROUP_5 },
+];
+const RIGHT_TABS: &[crate::ui::dock::PanelTab<'static>] = &[
+    crate::ui::dock::PanelTab { glyph: "play", name: "Play test", colour: crate::theme::GROUP_1 },
+    crate::ui::dock::PanelTab { glyph: "user", name: "Character", colour: crate::theme::GROUP_4 },
+];
+const INK_TAB: &[crate::ui::dock::PanelTab<'static>] =
+    &[crate::ui::dock::PanelTab { glyph: "text", name: "Ink text", colour: crate::theme::GROUP_2 }];
+
+fn spec(id: &'static str, tabs: &'static [crate::ui::dock::PanelTab<'static>], active: usize) -> crate::ui::dock::PanelSpec<'static> {
+    crate::ui::dock::PanelSpec { id, tabs, active, menu: false, fold: false, control_rows: 0, footer: false }
+}
+
 fn parse_hex(s: &str) -> [u8; 3] {
     canvas::hex_color(s).map(|c| [c.r(), c.g(), c.b()]).unwrap_or([232, 64, 12])
 }
@@ -131,6 +147,7 @@ pub struct DialogueTab {
     test_result: String,
     want_size: Option<egui::Vec2>,
     hide_left: bool,
+    left_tab: usize,
     hide_right: bool,
     ev_cursor: u64,
     side: u8,
@@ -173,6 +190,7 @@ impl DialogueTab {
             test_result: String::new(),
             want_size: None,
             hide_left: false,
+            left_tab: 0,
             hide_right: false,
             ev_cursor: 0,
             side: 0,
@@ -939,26 +957,26 @@ impl DialogueTab {
 
     fn left_ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         egui::ScrollArea::vertical().id_salt("dlg_left_scroll").show(ui, |ui| {
+            let tab = self.left_tab;
             let head = |ui: &mut egui::Ui, t: &str, tip: &str| -> bool { let mut add = false; ui.horizontal(|ui| { crate::theme::section(ui, t); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { add = ui.add(egui::Button::new(RichText::new("+").size(crate::theme::text::ICON)).frame_when_inactive(false)).on_hover_text(tip).clicked(); }); }); add };
-            if head(ui, "Conversations", "New conversation") { self.prompt = Some(Prompt { kind: PromptKind::NewGraph, title: "New conversation", text: format!("Conversation {}", self.d.graphs.len() + 1) }); }
+            if tab == 0 && head(ui, "Conversations", "New conversation") { self.prompt = Some(Prompt { kind: PromptKind::NewGraph, title: "New conversation", text: format!("Conversation {}", self.d.graphs.len() + 1) }); }
             let (mut pick, mut rename, mut delete) = (None, None, None);
-            for g in &self.d.graphs { let r = ui.add(egui::Button::selectable(g.id == self.gid, &g.name).right_text("").min_size(vec2(ui.available_width(), 24.0))).on_hover_text("Right-click to rename or delete");
+            for g in self.d.graphs.iter().filter(|_| tab == 0) { let r = ui.add(egui::Button::selectable(g.id == self.gid, &g.name).right_text("").min_size(vec2(ui.available_width(), 24.0))).on_hover_text("Right-click to rename or delete");
                 if r.clicked() { pick = Some(g.id.clone()); } if r.double_clicked() { rename = Some(g.id.clone()); }
                 r.context_menu(|ui| { if crate::theme::btn(ui, "Rename…").clicked() { rename = Some(g.id.clone()); ui.close(); } if crate::theme::btn_any(ui, RichText::new("Delete conversation").color(RED)).clicked() { delete = Some(g.id.clone()); ui.close(); } }); }
-            if self.d.graphs.is_empty() { crate::forge_ui::empty(ui, "dialogue", "No conversations yet", ""); if crate::theme::primary_button(ui, "", "Add the sample story", "A small finished story to look at").clicked() { self.load_sample(cx); } }
+            if tab == 0 && self.d.graphs.is_empty() { crate::forge_ui::empty(ui, "dialogue", "No conversations yet", ""); if crate::theme::primary_button(ui, "", "Add the sample story", "A small finished story to look at").clicked() { self.load_sample(cx); } }
             if let Some(id) = pick.or(rename.clone()).or(delete.clone()) { if id != self.gid { self.gid = id; self.sel.clear(); self.cv.fit_next = true; self.runner = None; self.stage = Stage::default(); } }
             if rename.is_some() { if let Some(gi) = self.gi() { self.prompt = Some(Prompt { kind: PromptKind::RenameGraph, title: "Rename conversation", text: self.d.graphs[gi].name.clone() }); } }
             if delete.is_some() { if let Some(gi) = self.gi() { self.d.graphs.remove(gi); self.fix_refs(); self.mark_struct(); self.commit_now(); } }
             ui.add_space(6.0);
-            if head(ui, "Characters", "New character") { self.prompt = Some(Prompt { kind: PromptKind::NewChar, title: "New character", text: format!("Character {}", self.d.characters.len() + 1) }); }
+            if tab == 0 && head(ui, "Characters", "New character") { self.prompt = Some(Prompt { kind: PromptKind::NewChar, title: "New character", text: format!("Character {}", self.d.characters.len() + 1) }); }
             let mut pick = None;
-            for c in &self.d.characters { let on = c.id == self.charid && self.side == 1; let n = c.portraits.iter().filter(|p| p.tex.is_some()).count(); let r = ui.add(egui::Button::selectable(on, RichText::new(format!("    {}", c.name))).shortcut_text(if n > 0 { n.to_string() } else { String::new() }).min_size(vec2(ui.available_width(), 24.0))).on_hover_text("Name, colour, expressions and portraits (in the inspector)");
+            for c in self.d.characters.iter().filter(|_| tab == 0) { let on = c.id == self.charid && self.side == 1; let n = c.portraits.iter().filter(|p| p.tex.is_some()).count(); let r = ui.add(egui::Button::selectable(on, RichText::new(format!("    {}", c.name))).shortcut_text(if n > 0 { n.to_string() } else { String::new() }).min_size(vec2(ui.available_width(), 24.0))).on_hover_text("Name, colour, expressions and portraits (in the inspector)");
                 ui.painter().circle_filled(pos2(r.rect.min.x + 12.0, r.rect.center().y), 5.0, canvas::hex_color(&c.color).unwrap_or(TEXT));
                 if r.clicked() { pick = Some(c.id.clone()); } }
-            if self.d.characters.is_empty() { crate::forge_ui::empty(ui, "select", "No characters yet", ""); }
+            if tab == 0 && self.d.characters.is_empty() { crate::forge_ui::empty(ui, "select", "No characters yet", ""); }
             if let Some(p) = pick { self.charid = p; self.side = 1; self.hide_right = false; }
-            ui.add_space(6.0); ui.separator();
-            egui::CollapsingHeader::new("Variables").default_open(true).show(ui, |ui| {
+            if tab == 1 { egui::Frame::NONE.show(ui, |ui| {
                 let mut del = None; let mut ch = false;
                 for (i, v) in self.d.variables.iter_mut().enumerate() { crate::forge_ui::group(ui, |ui| {
                     ui.horizontal(|ui| {
@@ -975,8 +993,8 @@ impl DialogueTab {
                 if crate::theme::quiet_button(ui, "+ Variable", "Add a variable").clicked() { let n = self.d.variables.len() + 1; self.d.variables.push(Var { name: format!("var{n}"), ..Default::default() }); ch = true; }
                 if !self.d.variables.is_empty() { ui.add(egui::Label::new(RichText::new("In text: {name}. In conditions: gold >= 5").size(crate::theme::text::SMALL).color(DIM)).wrap()); }
                 if ch { self.dirty = true; }
-            });
-            egui::CollapsingHeader::new("Custom functions").default_open(false).show(ui, |ui| {
+            }); }
+            if tab == 2 { egui::Frame::NONE.show(ui, |ui| {
                 let mut del = None; let mut ch = false;
                 for (i, f) in self.d.functions.iter_mut().enumerate() { crate::forge_ui::group(ui, |ui| {
                     ui.horizontal(|ui| {
@@ -989,7 +1007,7 @@ impl DialogueTab {
                 if crate::theme::quiet_button(ui, "+ Function", "Add a custom function").clicked() { self.d.functions.push(Func { name: "my_function".into(), args: vec!["arg".into()], description: String::new() }); ch = true; }
                 crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Call nodes run these in your game: dlg.register_function(\"name\", callable) in Godot. The signal function_called fires too.");
                 if ch { self.dirty = true; }
-            });
+            }); }
         });
     }
 
@@ -1021,7 +1039,7 @@ impl DialogueTab {
                 for (i, p) in c.portraits.iter_mut().enumerate() {
                     ui.vertical(|ui| {
                         let (r, _) = ui.allocate_exact_size(vec2(72.0, 72.0), egui::Sense::hover());
-                        ui.painter().rect_filled(r, 0.0, SURFACE_SUNKEN);
+                        ui.painter().rect_filled(r, 0.0, FIELD);
                         if let Some(t) = p.tex.and_then(|t| self.images.tex(ctx, t)) {
                             ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                         }
@@ -1258,7 +1276,7 @@ impl DialogueTab {
             Ty::Line => {
                 ui.horizontal_wrapped(|ui| {
                     let (r, _) = ui.allocate_exact_size(vec2(84.0, 84.0), egui::Sense::hover());
-                    ui.painter().rect_filled(r, 0.0, SURFACE_SUNKEN);
+                    ui.painter().rect_filled(r, 0.0, FIELD);
                     if let Some(t) = face {
                         ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                     }
@@ -1504,8 +1522,8 @@ impl DialogueTab {
         let wide = ui.available_width();
         let box_h = if self.stage.active { (wide * 0.3).clamp(120.0, 190.0) } else { 52.0 };
         egui::Frame::new()
-            .fill(crate::theme::SURFACE_SUNKEN)
-            .stroke(egui::Stroke::new(1.0, BORDER))
+            .fill(crate::theme::FIELD)
+            .stroke(egui::Stroke::new(1.0, SEPARATOR))
             .corner_radius(10.0)
             .inner_margin(egui::Margin::symmetric(16, 12))
             .show(ui, |ui| {
@@ -1518,7 +1536,7 @@ impl DialogueTab {
                     }
                     if let Some(t) = self.stage.face.and_then(|t| self.images.tex(ctx, t)) {
                         let (r, _) = ui.allocate_exact_size(vec2(88.0, 88.0), egui::Sense::hover());
-                        ui.painter().rect_filled(r.expand(2.0), 8.0, crate::theme::SURFACE);
+                        ui.painter().rect_filled(r.expand(2.0), 8.0, crate::theme::DOCK);
                         ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                     }
                     ui.vertical(|ui| {
@@ -2053,55 +2071,67 @@ impl Tab for DialogueTab {
             egui::Panel::left("dlg_left")
                 .default_size((aw * 0.2).clamp(230.0, 290.0))
                 .size_range(170.0..=420.0)
-                .frame(crate::theme::card())
-                .show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.left_ui(ui, cx)));
+                .frame(crate::theme::flush_dock())
+                .show(ui, |ui| {
+                    let out = crate::ui::dock::show(ui, &spec("dlg_left", LEFT_TABS, self.left_tab), Default::default(), |ui| {
+                        crate::theme::fixed_panel(ui, |ui| self.left_ui(ui, cx))
+                    });
+                    if let Some(t) = out.picked {
+                        self.left_tab = t;
+                    }
+                });
         }
         self.look = Some(ui.style().clone());
         if !self.hide_right && self.side != 0 {
             egui::Panel::right("dlg_right")
                 .default_size((aw * 0.25).clamp(260.0, 340.0))
                 .size_range(220.0..=480.0)
-                .frame(crate::theme::card())
+                .frame(crate::theme::flush_dock())
                 .show(ui, |ui| {
-                    crate::theme::fixed_panel(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            crate::theme::segmented(
-                                ui,
-                                &mut self.side,
-                                &[
-                                    (1, "Character", "The selected character: name, colour, portraits"),
-                                    (2, "Play test", "Play the conversation as the player sees it"),
-                                ],
-                            );
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if crate::theme::icon_btn(ui, "close", "").on_hover_text("Close this panel").clicked() {
-                                    self.side = 0;
-                                }
+                    let active = if self.side == 2 { 0 } else { 1 };
+                    let out = crate::ui::dock::show(ui, &spec("dlg_right", RIGHT_TABS, active), Default::default(), |ui| {
+                        crate::theme::fixed_panel(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if crate::theme::icon_btn(ui, "close", "").on_hover_text("Close this panel").clicked() {
+                                        self.side = 0;
+                                    }
+                                });
                             });
-                        });
-                        ui.add_space(6.0);
-                        egui::ScrollArea::vertical().id_salt("dlg_right_scroll").show(ui, |ui| match self.side {
-                            1 => match self.d.characters.iter().position(|c| c.id == self.charid) {
-                                Some(ci) => self.character_ui(ui, &ctx, ci, cx),
-                                None => {
-                                    ui.label(
-                                        RichText::new("Pick a character in the list on the left, or make one with + next to Characters.")
+                            egui::ScrollArea::vertical().id_salt("dlg_right_scroll").show(ui, |ui| match self.side {
+                                1 => match self.d.characters.iter().position(|c| c.id == self.charid) {
+                                    Some(ci) => self.character_ui(ui, &ctx, ci, cx),
+                                    None => {
+                                        ui.label(
+                                            RichText::new(
+                                                "Pick a character in the list on the left, or make one with + next to Characters.",
+                                            )
                                             .color(DIM),
-                                    );
-                                }
-                            },
-                            2 => self.playtest(ui, &ctx),
-                            _ => {}
-                        });
-                    })
+                                        );
+                                    }
+                                },
+                                2 => self.playtest(ui, &ctx),
+                                _ => {}
+                            });
+                        })
+                    });
+                    match out.picked {
+                        Some(0) => self.side = 2,
+                        Some(_) => self.side = 1,
+                        None => {}
+                    }
                 });
         }
         if self.ink_text.is_some() {
             egui::Panel::left("dlg_ink")
                 .default_size((aw * 0.34).clamp(300.0, 520.0))
                 .size_range(260.0..=760.0)
-                .frame(crate::theme::card())
-                .show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.ink_editor(ui)));
+                .frame(crate::theme::flush_dock())
+                .show(ui, |ui| {
+                    crate::ui::dock::show(ui, &spec("dlg_ink", INK_TAB, 0), Default::default(), |ui| {
+                        crate::theme::fixed_panel(ui, |ui| self.ink_editor(ui))
+                    });
+                });
         }
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
             egui::Panel::bottom("dlg_status").show(ui, |ui| {

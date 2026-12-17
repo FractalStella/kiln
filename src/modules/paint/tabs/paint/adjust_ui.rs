@@ -1,0 +1,556 @@
+//! The Image and Filter menus and the adjustment window (QA-0195, QA-0218): one window per adjustment or filter, with a
+//! live preview on the canvas. The preview is written into the layer as an open stroke, so Apply makes it one undo
+//! step and Cancel puts every pixel back. The window holds the keys and the pointer while it is open.
+use super::adjust::{self, ADJUSTMENTS, FILTERS, Kind};
+use super::*;
+
+pub(super) struct Live {
+    pub kind: Kind,
+    doc: u32,
+    area: Rect,
+    before: Img,
+    guard: Option<lasso::Shape>,
+    seed: u32,
+    /// The settings the canvas shows now, None while it shows the picture as it was.
+    shown: Option<adjust::Params>,
+    preview: bool,
+    target: String,
+    hist: [[u32; 256]; 4],
+}
+
+/// The window's width.
+const WIN_W: f32 = 340.0;
+/// The Levels, Threshold and Curves pictures.
+const GRAPH_H: f32 = 96.0;
+const CURVE_SIDE: f32 = 220.0;
+
+impl Paint {
+    /// The Image menu: the adjustments, then turning and flipping the picture.
+    pub(super) fn image_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
+        use crate::theme::GROUP_5;
+        crate::theme::menu_text(ui, "Image", |ui| {
+            ui.menu_button("Adjustments", |ui| {
+                for kind in ADJUSTMENTS {
+                    let label = match kind {
+                        Kind::Levels => actions::menu_label(&actions::LEVELS),
+                        Kind::Curves => actions::menu_label(&actions::CURVES),
+                        Kind::HueSat => actions::menu_label(&actions::HUE_SAT),
+                        Kind::Balance => actions::menu_label(&actions::BALANCE),
+                        k => format!("{}…", k.name()),
+                    };
+                    if crate::theme::menu_item_icon(ui, kind.icon(), kind_tint(kind), &label).on_hover_text(kind.tip()).clicked() {
+                        self.adjust_open(d, kind);
+                        ui.close();
+                    }
+                }
+            });
+            ui.menu_button("Turn and flip", |ui| {
+                let mut quick = |ui: &mut egui::Ui, icon: &str, label: &str, tip: &str, whole: bool, f: fn(Img) -> Img| {
+                    if crate::theme::menu_item_icon(ui, icon, GROUP_5, label).on_hover_text(tip).clicked() {
+                        self.filter(d, whole, f);
+                        ui.close();
+                    }
+                };
+                quick(ui, "mirror", "Flip horizontal", "Mirror left to right", false, |mut i| {
+                    ops::flip_h(&mut i);
+                    i
+                });
+                quick(ui, "mirror", "Flip vertical", "Mirror top to bottom", false, |i| ops::flip_v(&i));
+                quick(ui, "rotate", "Rotate 90°", "Turn the whole picture a quarter", true, |i| ops::rot90(&i));
+            });
+        });
+    }
+
+    /// The Filter menu: the filters with settings open a window, the others run at once.
+    pub(super) fn filter_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
+        use crate::theme::{GROUP_6, GROUP_7};
+        crate::theme::menu_text(ui, "Filter", |ui| {
+            for kind in FILTERS {
+                if crate::theme::menu_item_icon(ui, kind.icon(), kind_tint(kind), &format!("{}…", kind.name()))
+                    .on_hover_text(kind.tip())
+                    .clicked()
+                {
+                    self.adjust_open(d, kind);
+                    ui.close();
+                }
+            }
+            ui.separator();
+            if crate::theme::menu_item_icon(ui, "invert", GROUP_6, "Invert").on_hover_text("Swap every colour for its opposite").clicked() {
+                self.filter(d, false, |mut i| {
+                    ops::invert(&mut i);
+                    i
+                });
+                ui.close();
+            }
+            if crate::theme::menu_item_icon(ui, "grid", GROUP_6, "PSX 15-bit")
+                .on_hover_text("Cut colours to 5 bits per channel, like a PlayStation")
+                .clicked()
+            {
+                self.filter(d, false, |mut i| {
+                    ops::psx15(&mut i);
+                    i
+                });
+                ui.close();
+            }
+            if crate::theme::menu_item_icon(ui, "assets", GROUP_7, "Snap to palette")
+                .on_hover_text("Move every colour to the nearest palette colour")
+                .clicked()
+            {
+                self.snap_to_palette(d);
+                ui.close();
+            }
+            if crate::theme::menu_item_icon(ui, "move", crate::theme::GROUP_8, "Offset by half")
+                .on_hover_text("Slide by half and wrap round, to see seams")
+                .clicked()
+            {
+                self.filter(d, true, |i| ops::offset_wrap(&i, i.w >> 1, i.h >> 1));
+                ui.close();
+            }
+        });
+    }
+
+    /// Filter > Snap to palette: every colour of the current layer (or the selection) moves to the nearest palette
+    /// colour. When nothing would change it says why instead of doing nothing.
+    pub(super) fn snap_to_palette(&mut self, d: &mut Doc) {
+        // The layer checks come first, so a locked layer or a folder says so rather than "nothing to change".
+        if self.refuse_folder(d) || self.refuse_locked(d) {
+            return;
+        }
+        if self.palette.is_empty() {
+            self.status = "The palette is empty: add colours to it first".into();
+            return;
+        }
+        let r = self.sel.unwrap_or(d.buf.full());
+        let before = d.buf.crop(r);
+        let mut after = before.clone();
+        ops::quantize_palette(&mut after, &self.palette);
+        // With a lasso, only the pixels inside it count.
+        let shape = self.active_shape();
+        let inside = |i: usize| shape.as_ref().is_none_or(|s| s.holds(r.x + (i % r.w as usize) as i32, r.y + (i / r.w as usize) as i32));
+        let px =
+            |img: &Img| img.d.chunks(4).enumerate().filter(|(i, _)| inside(*i)).map(|(_, p)| [p[0], p[1], p[2], p[3]]).collect::<Vec<_>>();
+        let (was, now) = (px(&before), px(&after));
+        if was == now {
+            self.status = if was.iter().all(|p| p[3] == 0) {
+                "This layer is empty: pick the layer to snap".into()
+            } else {
+                "Every colour here is already in the palette".into()
+            };
+            return;
+        }
+        self.filter(d, false, move |_| after);
+    }
+
+    /// Opens one adjustment's window on the current layer (the selection only, for those that allow it).
+    pub(super) fn adjust_open(&mut self, doc: &mut Doc, kind: Kind) {
+        self.adjust_cancel(doc);
+        if self.refuse_folder(doc) || self.refuse_locked(doc) {
+            return;
+        }
+        doc.buf.end();
+        let area = if kind.whole() { doc.buf.full() } else { self.sel.unwrap_or(doc.buf.full()) }.clip(doc.buf.w, doc.buf.h);
+        if area.is_empty() {
+            return;
+        }
+        let before = doc.buf.crop(area);
+        self.adjust.halftone.at = [area.x, area.y];
+        let hist = [0, 1, 2, 3].map(|c| adjust::histogram(&before, c));
+        let target = doc.stack.list.get(doc.stack.active).map_or(String::new(), |l| l.name.clone());
+        self.live = Some(Live {
+            kind,
+            doc: doc.id,
+            area,
+            before,
+            guard: if kind.whole() { None } else { self.active_shape() },
+            seed: (self.start.elapsed().as_micros() & 0xffff_ffff) as u32,
+            shown: None,
+            preview: true,
+            target,
+            hist,
+        });
+    }
+
+    /// Puts the layer back as it was and closes the window.
+    pub(super) fn adjust_cancel(&mut self, doc: &mut Doc) {
+        let Some(live) = self.live.take() else { return };
+        if live.doc == doc.id {
+            doc.buf.cancel();
+            Self::mark_changed(doc);
+        } else if let Some(other) = self.docs.get_mut(&live.doc) {
+            other.buf.cancel();
+        }
+    }
+
+    fn adjust_show(&mut self, doc: &mut Doc, params: Option<adjust::Params>) {
+        let Some(live) = self.live.as_mut() else { return };
+        let out = match &params {
+            Some(p) => {
+                let out = adjust::run(live.kind, p, live.before.clone(), live.seed);
+                let (a, w) = (live.area, live.area.w as usize);
+                match &live.guard {
+                    Some(g) => adjust::masked(&live.before, out, |i| g.cover(a.x + (i % w) as i32, a.y + (i / w) as i32)),
+                    None => out,
+                }
+            }
+            None => live.before.clone(),
+        };
+        if out.w != live.area.w || out.h != live.area.h {
+            return;
+        }
+        doc.buf.begin();
+        doc.buf.write_img(live.area.x, live.area.y, &out);
+        live.shown = params;
+        Self::mark_changed(doc);
+    }
+
+    fn adjust_apply(&mut self, doc: &mut Doc) {
+        let Some(kind) = self.live.as_ref().map(|l| l.kind) else { return };
+        let want = Some(self.adjust.clone());
+        if self.live.as_ref().is_some_and(|l| l.shown != want) {
+            self.adjust_show(doc, want);
+        }
+        self.live = None;
+        doc.buf.guard = None;
+        if doc.buf.end() {
+            doc.stack.wrote();
+            Self::mark_changed(doc);
+        }
+        self.status = format!("{} applied", kind.name());
+    }
+
+    /// The open adjustment's window beside the canvas, and its preview.
+    pub(super) fn adjust_window(&mut self, ctx: &egui::Context, doc: &mut Option<Doc>) {
+        let Some(live) = self.live.as_ref() else { return };
+        let Some(d) = doc.as_mut().filter(|d| d.id == live.doc) else {
+            if let Some(d) = doc.as_mut() {
+                self.adjust_cancel(d);
+            } else {
+                self.live = None;
+            }
+            return;
+        };
+        let (kind, target) = (live.kind, live.target.clone());
+        let r = self.canvas_rect;
+        let w = WIN_W.min(r.width() - 2.0 * crate::theme::size::INSET).max(200.0);
+        let at = pos2(r.right() - w - crate::theme::size::INSET, r.top() + crate::theme::size::INSET + crate::theme::size::RULER);
+        let mut act = None;
+        let modal = egui::Modal::new(egui::Id::unique("paint_adjust"))
+            .backdrop_color(Color32::TRANSPARENT)
+            .area(egui::Modal::default_area(egui::Id::unique("paint_adjust_area")).fixed_pos(at).pivot(egui::Align2::LEFT_TOP))
+            .frame(crate::theme::card())
+            .show(ctx, |ui| {
+                ui.set_width(w - 2.0 * crate::theme::size::INSET);
+                ui.spacing_mut().item_spacing = vec2(crate::theme::size::GAP_S, crate::theme::size::GAP_M);
+                ui.horizontal(|ui| {
+                    crate::theme::glyph(ui.painter(), kind.icon(), ui.cursor().min + vec2(8.0, 10.0), kind_tint(kind));
+                    ui.add_space(crate::theme::size::ICON + crate::theme::size::GAP_S);
+                    ui.label(
+                        egui::RichText::new(kind.name())
+                            .font(egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()))
+                            .color(crate::theme::TEXT),
+                    );
+                    ui.label(egui::RichText::new(format!("on {target}")).color(crate::theme::TEXT_MUTED));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if let Some(l) = self.live.as_mut() {
+                            ui.checkbox(&mut l.preview, "Preview").on_hover_text("Show the change on the canvas while the window is open");
+                        }
+                    });
+                });
+                self.adjust_body(ui, kind);
+                ui.horizontal(|ui| {
+                    if crate::theme::btn(ui, "Reset").on_hover_text("Put this window's settings back to doing nothing").clicked() {
+                        self.adjust.reset(kind);
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let apply = format!("Apply to {}  Enter", if target.is_empty() { "layer" } else { &target });
+                        if crate::theme::btn(ui, &apply).on_hover_text("Bake the change into the layer, as one undo step").clicked() {
+                            act = Some(true);
+                        }
+                        if crate::theme::btn(ui, "Cancel  Esc").on_hover_text("Close and put every pixel back").clicked() {
+                            act = Some(false);
+                        }
+                    });
+                });
+            });
+        if modal.should_close() {
+            act = act.or(Some(false));
+        }
+        if !ctx.egui_wants_keyboard_input() && ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
+            act = Some(true);
+        }
+        match act {
+            Some(true) => return self.adjust_apply(d),
+            Some(false) => return self.adjust_cancel(d),
+            None => {}
+        }
+        let Some(live) = self.live.as_ref() else { return };
+        let settled = !(live.kind.heavy() && ctx.input(|i| i.pointer.any_down()));
+        let want = live.preview.then(|| self.adjust.clone());
+        if want != live.shown && settled {
+            self.adjust_show(d, want);
+        }
+    }
+
+    fn adjust_body(&mut self, ui: &mut egui::Ui, kind: Kind) {
+        use crate::theme::BarSlider;
+        let tint = kind_tint(kind);
+        let hist = self.live.as_ref().map(|l| l.hist).unwrap_or([[0; 256]; 4]);
+        let (w, h) = self.live.as_ref().map_or((1.0, 1.0), |l| (l.area.w as f32, l.area.h as f32));
+        let brush = [self.c2, self.c1];
+        let p = &mut self.adjust;
+        let channels = [(0usize, "RGB", "All channels"), (1, "R", "Red"), (2, "G", "Green"), (3, "B", "Blue")];
+        match kind {
+            Kind::Levels => {
+                crate::theme::segmented(ui, &mut p.channel, &channels);
+                let l = &mut p.levels[p.channel];
+                histogram_picture(ui, &hist[p.channel], &[l[0], gamma_point(l), l[2]]);
+                let [lo, g, hi, olo, ohi] = l;
+                ui.add(BarSlider::new(lo, 0.0..=254.0, "In black").icon("filter", tint));
+                ui.add(BarSlider::new(g, 0.1..=9.99, "Middle").icon("filter", tint).decimals(2).logarithmic());
+                ui.add(BarSlider::new(hi, 1.0..=255.0, "In white").icon("filter", tint));
+                ui.add(BarSlider::new(olo, 0.0..=255.0, "Out black").icon("light", tint));
+                ui.add(BarSlider::new(ohi, 0.0..=255.0, "Out white").icon("light", tint));
+                if *hi <= *lo {
+                    *hi = *lo + 1.0;
+                }
+            }
+            Kind::Curves => {
+                crate::theme::segmented(ui, &mut p.channel, &channels);
+                curve_editor(ui, &mut p.curves[p.channel], &hist[p.channel], channel_colour(p.channel));
+            }
+            Kind::HueSat => {
+                for (i, (l, icon, tip, lo, hi, suffix)) in [
+                    ("Hue", "sparkle", "Turn every colour round the wheel", -180.0, 180.0, "°"),
+                    ("Saturation", "fog", "How vivid the colours are", -100.0, 100.0, ""),
+                    ("Brightness", "light", "Lighter or darker", -100.0, 100.0, ""),
+                    ("Contrast", "mask", "Pull light and dark apart", -100.0, 100.0, ""),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    ui.add(BarSlider::new(&mut p.hsbc[i], lo..=hi, l).icon(icon, tint).suffix(suffix)).on_hover_text(tip);
+                }
+            }
+            Kind::Balance => {
+                crate::theme::segmented(
+                    ui,
+                    &mut p.tone,
+                    &[(0usize, "Shadows", "The dark tones"), (1, "Middle", "The middle tones"), (2, "Highlights", "The light tones")],
+                );
+                let b = &mut p.balance[p.tone];
+                ui.add(BarSlider::new(&mut b[0], -100.0..=100.0, "Cyan to red").icon("blend", crate::theme::GROUP_1));
+                ui.add(BarSlider::new(&mut b[1], -100.0..=100.0, "Magenta to green").icon("blend", crate::theme::GROUP_4));
+                ui.add(BarSlider::new(&mut b[2], -100.0..=100.0, "Yellow to blue").icon("blend", crate::theme::GROUP_6));
+            }
+            Kind::GradientMap => {
+                super::gradient::editor(ui, &mut p.gmap, egui::Id::unique("paint_gradient_map"));
+                for s in p.gmap.iter_mut() {
+                    s.col[3] = 255;
+                }
+                ui.horizontal(|ui| {
+                    if crate::theme::btn(ui, "Brush colours")
+                        .on_hover_text("Dark from the second colour, light from the brush colour")
+                        .clicked()
+                    {
+                        p.gmap = super::gradient::two(brush[0], brush[1]);
+                    }
+                });
+                super::gradient::preset_row(ui, &mut p.gmap);
+            }
+            Kind::Threshold => {
+                histogram_picture(ui, &hist[0], &[p.threshold]);
+                ui.add(BarSlider::new(&mut p.threshold, 1.0..=255.0, "Level").icon("mask", tint));
+            }
+            Kind::Blur => {
+                ui.add(BarSlider::new(&mut p.blur_px, 0.5..=50.0, "Radius").icon("fog", tint).suffix(" px").decimals(1));
+            }
+            Kind::Sharpen => {
+                ui.add(BarSlider::new(&mut p.blur_px, 0.5..=50.0, "Radius").icon("fog", tint).suffix(" px").decimals(1));
+                ui.add(BarSlider::new(&mut p.sharp_amt, 0.0..=500.0, "Amount").icon("nib", tint).suffix(" %"));
+            }
+            Kind::Noise => {
+                ui.add(BarSlider::new(&mut p.noise_amt, 0.0..=100.0, "Amount").icon("sparkle", tint).suffix(" %"));
+            }
+            Kind::Quantize => {
+                let mut n = p.quant_cols as f32;
+                ui.add(BarSlider::new(&mut n, 2.0..=256.0, "Colours").icon("paint", tint).logarithmic());
+                p.quant_cols = n.round() as i32;
+            }
+            Kind::Dither | Kind::Posterize => {
+                let mut n = p.steps as f32;
+                ui.add(BarSlider::new(&mut n, 2.0..=16.0, "Levels").icon(kind.icon(), tint));
+                p.steps = n.round() as i32;
+            }
+            Kind::Halftone => {
+                use super::ops::{Dot, ToneInk};
+                let h = &mut p.halftone;
+                h.colour = brush[1];
+                crate::theme::segmented(
+                    ui,
+                    &mut h.ink,
+                    &[
+                        (ToneInk::Tone, "Tone", "Dots in the brush colour on a clear layer"),
+                        (ToneInk::Mono, "Black and white", "Black dots on white"),
+                        (ToneInk::Rgb, "Colour", "One screen each for red, green and blue"),
+                    ],
+                );
+                crate::theme::segmented(
+                    ui,
+                    &mut h.dot,
+                    &[
+                        (Dot::Round, "Round", "Round dots"),
+                        (Dot::Square, "Square", "Square dots"),
+                        (Dot::Diamond, "Diamond", "Diamond dots"),
+                        (Dot::Line, "Lines", "Parallel lines that thicken with the tone"),
+                    ],
+                );
+                ui.add(BarSlider::new(&mut h.cell, 3.0..=64.0, "Cell size").icon("grid", tint).suffix(" px").decimals(1))
+                    .on_hover_text("Distance between dots: smaller makes a finer screen");
+                ui.add(BarSlider::new(&mut h.angle, 0.0..=180.0, "Angle").icon("rotate", tint).suffix("°"));
+                crate::theme::segmented(
+                    ui,
+                    &mut h.flat,
+                    &[
+                        (false, "From picture", "Darker parts get bigger dots"),
+                        (true, "Even tone", "Fill with one screentone at this density"),
+                    ],
+                );
+                if h.flat {
+                    ui.add(BarSlider::new(&mut h.density, 0.0..=100.0, "Density").icon("scatter", tint).suffix(" %"));
+                }
+            }
+            Kind::Offset => {
+                let mut xy = p.off_xy.map(|v| v as f32);
+                ui.add(BarSlider::new(&mut xy[0], -w..=w, "X").icon("move", tint).suffix(" px"));
+                ui.add(BarSlider::new(&mut xy[1], -h..=h, "Y").icon("move", tint).suffix(" px"));
+                p.off_xy = xy.map(|v| v.round() as i32);
+            }
+            Kind::Seamless => {
+                ui.add(BarSlider::new(&mut p.seam_blend, 0.02..=0.5, "Blend").icon("patterns", tint).decimals(2));
+            }
+        }
+        if !kind.whole() && self.sel.is_some() {
+            ui.label(egui::RichText::new("Only the selection changes").color(crate::theme::TEXT_MUTED).size(crate::theme::text::SMALL));
+        }
+    }
+}
+
+/// Adjustments share one colour, filters another, the way the menus group them.
+fn kind_tint(kind: Kind) -> Color32 {
+    match kind {
+        Kind::Offset | Kind::Seamless => crate::theme::GROUP_8,
+        Kind::Quantize | Kind::Dither | Kind::Halftone | Kind::Posterize => crate::theme::GROUP_7,
+        k if ADJUSTMENTS.contains(&k) => crate::theme::GROUP_2,
+        _ => crate::theme::GROUP_6,
+    }
+}
+
+fn channel_colour(c: usize) -> Color32 {
+    [crate::theme::TEXT, crate::theme::GROUP_1, crate::theme::GROUP_4, crate::theme::GROUP_6][c.min(3)]
+}
+
+/// Where Levels' middle grey sits between black and white, on the 0 to 255 scale.
+fn gamma_point(l: &[f32; 5]) -> f32 {
+    l[0] + (l[2] - l[0]) * 0.5f32.powf(l[1].clamp(0.1, 9.99))
+}
+
+fn histogram_picture(ui: &mut egui::Ui, hist: &[u32; 256], marks: &[f32]) {
+    let rect = ui.allocate_exact_size(vec2(ui.available_width(), GRAPH_H), Sense::hover()).0;
+    crate::wallpaper::solid(ui, rect, crate::wallpaper::Solid::Preview);
+    let p = ui.painter();
+    p.rect_filled(rect, 0.0, crate::theme::BACKGROUND);
+    let top = hist.iter().copied().max().unwrap_or(0).max(1) as f32;
+    let bar = rect.width() / 256.0;
+    for (i, &n) in hist.iter().enumerate() {
+        if n == 0 {
+            continue;
+        }
+        let h = (n as f32 / top).sqrt() * (rect.height() - 2.0);
+        let x = rect.left() + i as f32 * bar;
+        p.rect_filled(
+            ERect::from_min_max(pos2(x, rect.bottom() - h), pos2(x + bar.max(1.0), rect.bottom())),
+            0.0,
+            crate::theme::TEXT_MUTED,
+        );
+    }
+    for &m in marks {
+        let x = rect.left() + m / 255.0 * rect.width();
+        p.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], EStroke::new(1.0, crate::theme::TEXT));
+    }
+}
+
+/// The Curves picture: drag a point, click to add one, right-click a point to take it away (the two ends stay).
+fn curve_editor(ui: &mut egui::Ui, pts: &mut Vec<[f32; 2]>, hist: &[u32; 256], ink: Color32) {
+    let side = CURVE_SIDE.min(ui.available_width());
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), side), Sense::click_and_drag());
+    let rect = ERect::from_center_size(rect.center(), vec2(side, side));
+    crate::wallpaper::solid(ui, rect, crate::wallpaper::Solid::Preview);
+    let to_screen = |q: [f32; 2]| pos2(rect.left() + q[0] / 255.0 * side, rect.bottom() - q[1] / 255.0 * side);
+    let to_value =
+        |s: Pos2| [((s.x - rect.left()) / side * 255.0).clamp(0.0, 255.0), ((rect.bottom() - s.y) / side * 255.0).clamp(0.0, 255.0)];
+    let grab_id = resp.id.with("grab");
+    let reach = crate::theme::size::SNAP_REACH;
+    let near = |s: Pos2, pts: &[[f32; 2]]| pts.iter().position(|q| to_screen(*q).distance(s) <= reach);
+    if resp.drag_started()
+        && let Some(s) = resp.interact_pointer_pos()
+    {
+        let i = near(s, pts).unwrap_or_else(|| {
+            pts.push(to_value(s));
+            pts.sort_by(|a, b| a[0].total_cmp(&b[0]));
+            near(s, pts).unwrap_or(0)
+        });
+        ui.data_mut(|m| m.insert_temp(grab_id, i));
+    }
+    if resp.dragged()
+        && let (Some(i), Some(s)) = (ui.data(|m| m.get_temp::<usize>(grab_id)), resp.interact_pointer_pos())
+        && i < pts.len()
+    {
+        let mut v = to_value(s);
+        let lo = if i == 0 { 0.0 } else { pts[i - 1][0] + 1.0 };
+        let hi = if i + 1 == pts.len() { 255.0 } else { pts[i + 1][0] - 1.0 };
+        v[0] = v[0].clamp(lo, hi.max(lo));
+        pts[i] = v;
+    }
+    if resp.clicked()
+        && let Some(s) = resp.interact_pointer_pos()
+        && near(s, pts).is_none()
+    {
+        pts.push(to_value(s));
+        pts.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    }
+    if resp.secondary_clicked()
+        && let Some(s) = resp.interact_pointer_pos()
+        && let Some(i) = near(s, pts)
+        && i > 0
+        && i + 1 < pts.len()
+    {
+        pts.remove(i);
+    }
+    let p = ui.painter();
+    p.rect_filled(rect, 0.0, crate::theme::BACKGROUND);
+    let top = hist.iter().copied().max().unwrap_or(0).max(1) as f32;
+    for (i, &n) in hist.iter().enumerate() {
+        if n > 0 {
+            let x = rect.left() + i as f32 / 255.0 * side;
+            let h = (n as f32 / top).sqrt() * side * 0.5;
+            p.line_segment(
+                [pos2(x, rect.bottom()), pos2(x, rect.bottom() - h)],
+                EStroke::new(1.0, crate::theme::a(crate::theme::TEXT_MUTED, 60)),
+            );
+        }
+    }
+    let faint = EStroke::new(1.0, crate::theme::a(crate::theme::TEXT_MUTED, 50));
+    for k in 1..4 {
+        let t = k as f32 / 4.0 * side;
+        p.line_segment([pos2(rect.left() + t, rect.top()), pos2(rect.left() + t, rect.bottom())], faint);
+        p.line_segment([pos2(rect.left(), rect.top() + t), pos2(rect.right(), rect.top() + t)], faint);
+    }
+    p.line_segment([rect.left_bottom(), rect.right_top()], faint);
+    let lut = adjust::curve_lut(pts);
+    let line: Vec<Pos2> = lut.iter().enumerate().map(|(x, y)| to_screen([x as f32, *y as f32])).collect();
+    p.add(egui::Shape::line(line, EStroke::new(1.5, ink)));
+    for q in pts.iter() {
+        p.circle_filled(to_screen(*q), 3.5, ink);
+        p.circle_stroke(to_screen(*q), 3.5, EStroke::new(1.0, crate::theme::BACKGROUND));
+    }
+}

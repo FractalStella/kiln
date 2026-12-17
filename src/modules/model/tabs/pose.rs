@@ -35,6 +35,10 @@ use actions::*;
 mod panels;
 #[allow(unused_imports)]
 use panels::*;
+const LIB_TAB: &[crate::ui::dock::PanelTab<'static>] =
+    &[crate::ui::dock::PanelTab { glyph: "pose", name: "Poses", colour: theme::GROUP_7 }];
+const PROPS_TAB: &[crate::ui::dock::PanelTab<'static>] =
+    &[crate::ui::dock::PanelTab { glyph: "obj", name: "Properties", colour: theme::GROUP_6 }];
 
 #[derive(Clone, Copy, PartialEq)]
 enum Pad {
@@ -413,21 +417,48 @@ impl Tab for Pose {
             self.sel = None;
             self.joint = None;
         }
-        let w = ui.available_width();
-        egui::Panel::left("pose_lib").default_size((w * 0.16).clamp(190.0, 240.0)).size_range(160.0..=300.0).frame(theme::card()).show(
+        let spec = crate::ui::dock::PanelSpec {
+            id: "pose_lib_dock",
+            tabs: LIB_TAB,
+            active: 0,
+            menu: false,
+            fold: false,
+            control_rows: 0,
+            footer: false,
+        };
+        crate::ui::dock::movable::movable(
             ui,
+            "pose_lib",
+            crate::ui::dock::Edge::Left,
+            crate::theme::size::DOCK_NARROW,
+            &spec,
+            Default::default(),
             |ui| {
-                theme::fixed_panel(ui, |ui| {
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.library(ui, cx));
-                })
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    egui::Frame::NONE.inner_margin(egui::Margin::same(theme::size::INSET as i8)).show(ui, |ui| self.library(ui, cx))
+                });
             },
         );
-        egui::Panel::right("pose_props").default_size((w * 0.21).clamp(250.0, 320.0)).size_range(230.0..=380.0).frame(theme::card()).show(
+        let spec = crate::ui::dock::PanelSpec {
+            id: "pose_props_dock",
+            tabs: PROPS_TAB,
+            active: 0,
+            menu: false,
+            fold: false,
+            control_rows: 0,
+            footer: false,
+        };
+        crate::ui::dock::movable::movable(
             ui,
+            "pose_props",
+            crate::ui::dock::Edge::Right,
+            crate::theme::size::DOCK_MEDIUM,
+            &spec,
+            Default::default(),
             |ui| {
-                theme::fixed_panel(ui, |ui| {
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.props_panel(ui));
-                })
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    egui::Frame::NONE.inner_margin(egui::Margin::same(theme::size::INSET as i8)).show(ui, |ui| self.props_panel(ui))
+                });
             },
         );
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin::same(12))).show(

@@ -89,7 +89,7 @@ const STATUS_COL: [Color32; 7] = [
     crate::theme::GROUP_4,
     crate::theme::GROUP_7,
     crate::theme::GROUP_5,
-    crate::theme::BORDER,
+    crate::theme::SEPARATOR,
 ];
 const PRIORITY: [&str; 5] = ["None", "Low", "Medium", "High", "Top"];
 const NSFW: [&str; 4] = ["Unknown", "Allowed", "Allowed if tagged", "Not allowed"];
@@ -929,7 +929,7 @@ impl Jams {
         let name_w = 170.0f32.min(w * 0.3);
         let (r, _) = ui.allocate_exact_size(vec2(w, 36.0 + rh * list.len() as f32), egui::Sense::hover());
         let p = ui.painter_at(r);
-        p.rect_filled(r, 8.0, theme::SURFACE_SUNKEN);
+        p.rect_filled(r, 8.0, theme::FIELD);
         let x = |s: i64| r.min.x + name_w + (s - lo) as f32 / (hi - lo).max(1) as f32 * (r.width() - name_w - 10.0);
         let first = (lo + offset()).div_euclid(86400) + 1;
         for d in first..=(hi + offset()).div_euclid(86400) {
@@ -938,7 +938,7 @@ impl Jams {
             let monday = (d + 3).rem_euclid(7) == 0;
             p.line_segment(
                 [pos2(xx, r.min.y + (if monday { 16.0 } else { 19.0 })), pos2(xx, r.max.y - 4.0)],
-                Stroke::new(1.0, if monday { theme::SURFACE_RAISED } else { theme::SURFACE }),
+                Stroke::new(1.0, if monday { theme::CONTROL } else { theme::DOCK }),
             );
             if monday {
                 let (_, m, dd) = civil(d);
@@ -957,7 +957,7 @@ impl Jams {
             let row = Rect::from_min_size(pos2(r.min.x, y), vec2(r.width(), rh));
             let on = self.sel == Some(j.id);
             if on {
-                p.rect_filled(row, 0.0, theme::SURFACE);
+                p.rect_filled(row, 0.0, theme::DOCK);
             }
             p.circle_filled(pos2(r.min.x + 12.0, y + rh / 2.0), 3.5, hue(j.id));
             let name = elide(ui, &j.title, &egui::FontId::proportional(crate::theme::text::BODY), name_w - 30.0);
@@ -1026,7 +1026,7 @@ impl Jams {
         let r = ui
             .scope_builder(egui::UiBuilder::new().sense(egui::Sense::click()).layout(egui::Layout::top_down(egui::Align::Min)), |ui| {
                 egui::Frame::new()
-                    .fill(if on { theme::SURFACE_SELECTED } else { theme::SURFACE_SUNKEN })
+                    .fill(if on { theme::SELECTED } else { theme::FIELD })
                     .corner_radius(8.0)
                     .stroke(Stroke::new(
                         1.0,
@@ -1035,7 +1035,7 @@ impl Jams {
                         } else if on {
                             theme::ACCENT_FILL
                         } else {
-                            theme::SURFACE_RAISED
+                            theme::CONTROL
                         },
                     ))
                     .inner_margin(egui::Margin::same(0))
@@ -1056,7 +1056,7 @@ impl Jams {
                             };
                             p.image(tex.id(), br, uv, crate::theme::NO_TINT);
                         } else {
-                            p.rect_filled(br, egui::CornerRadius { nw: 8, ne: 8, sw: 0, se: 0 }, theme::SURFACE);
+                            p.rect_filled(br, egui::CornerRadius { nw: 8, ne: 8, sw: 0, se: 0 }, theme::DOCK);
                             p.text(
                                 br.center(),
                                 egui::Align2::CENTER_CENTER,
@@ -1173,7 +1173,7 @@ impl Jams {
             ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut j.title).id(egui::Id::unique("jams_name")).desired_width(ui.available_width() - 34.0).font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold()))); if crate::theme::icon_btn(ui, "close", "").on_hover_text("Close (Esc)").clicked() { act = Some("close"); } });
             ui.horizontal_wrapped(|ui| { if !j.url.is_empty() { if crate::theme::btn(ui, "Open on itch.io").clicked() { open_url(&j.url); } if ui.add_enabled(!loading, egui::Button::new(if loading { "Reading…" } else { "Refresh" })).on_disabled_hover_text("Already reading it").on_hover_text("Read the jam page again (dates and rules change)").clicked() { act = Some("refresh"); } }
                 if crate::theme::btn(ui, "Make it a project").on_hover_text("A project folder for this jam's game, with its boards, art, sound and story together. If it already has one, this opens it").clicked() { mailbox::post("workspace", "jam", serde_json::json!({ "name": j.title, "url": j.url }).to_string()); }
-                if j.end > 0 && crate::theme::btn(ui, "Deadline to Board").on_hover_text("Send a \"Submit\" card with this deadline to the Board").clicked() { act = Some("board"); } });
+                if j.end > 0 && crate::theme::btn(ui, "Deadline to Artboards").on_hover_text("Send a \"Submit\" card with this deadline to Artboards").clicked() { act = Some("board"); } });
             if !j.host.is_empty() || j.fetched > 0 { ui.label(egui::RichText::new(format!("{}{}", if j.host.is_empty() { String::new() } else { format!("Hosted by {}  ·  ", j.host) }, if j.fetched > 0 { format!("read {}", nice(j.fetched)) } else { String::new() })).small().color(theme::TEXT_MUTED)); }
             let (ph, pc, _) = phase(j, t); ui.label(egui::RichText::new(ph).font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())).color(pc));
             ui.add_space(4.0);
@@ -1221,7 +1221,7 @@ impl Jams {
                 let j = &self.doc.jams[k];
                 let (y, m, d) = civil((j.end + offset()).div_euclid(86400));
                 mailbox::post("board", "card", serde_json::json!({ "title": format!("Submit to {}", j.title), "text": format!("{}\n\nSubmissions close {}{}", j.url, nice(j.end), if j.theme.is_empty() { String::new() } else { format!("\n\nTheme: {}", j.theme) }), "priority": if j.priority >= 3 { 2 } else { 1 }, "due": format!("{y:04}-{m:02}-{d:02}"), "from": "Jams" }).to_string());
-                notify(Level::Success, "Sent to the Board: it shows up when you next open Board");
+                notify(Level::Success, "Sent to Artboards: it shows up when you next open Artboards");
             }
             _ => {}
         }
@@ -1444,7 +1444,7 @@ impl Tab for Jams {
                         let (fid, title, left, pr) = (f.id, f.title.clone(), f.end - t, f.priority);
                         let others = live.len() - 1;
                         let r = egui::Frame::new()
-                            .fill(theme::SURFACE_SUNKEN)
+                            .fill(theme::FIELD)
                             .corner_radius(8.0)
                             .stroke(Stroke::new(1.0, theme::ACCENT_FILL))
                             .inner_margin(egui::Margin::symmetric(12, 8))
@@ -1524,7 +1524,7 @@ impl Tab for Jams {
         self.autosave(&ctx);
     }
     fn help(&self) -> &'static str {
-        "Browse jams lists every jam on itch.io's calendar: filter by when, length, NSFW, ranked and no-AI; click one to read its rules (NSFW, theme, host), Check shown reads the pages of the jams showing; double-click or Add to put it in My jams\nPaste an itch.io jam link and press Add jam: the title, host, banner, dates, people joined and rules are read from the page\nTheme and NSFW are guessed from the rules (marked \"guess\"); set them yourself to confirm\nFOCUS names the running, unsubmitted jam with the highest priority and the nearest deadline\nThe timeline shows every jam: bar = jam running, diamond = submission deadline (green once submitted), purple = voting, orange line = now\nTimes are shown in your computer's time zone\nMark submitted now records when you submitted; the checklist tracks the steps\nCalendar (.ics) exports every deadline with a 24-hour reminder; Deadline to Board sends a card to the Board\nRefresh reads the jam page again (hosts often extend deadlines)"
+        "Browse jams lists every jam on itch.io's calendar: filter by when, length, NSFW, ranked and no-AI; click one to read its rules (NSFW, theme, host), Check shown reads the pages of the jams showing; double-click or Add to put it in My jams\nPaste an itch.io jam link and press Add jam: the title, host, banner, dates, people joined and rules are read from the page\nTheme and NSFW are guessed from the rules (marked \"guess\"); set them yourself to confirm\nFOCUS names the running, unsubmitted jam with the highest priority and the nearest deadline\nThe timeline shows every jam: bar = jam running, diamond = submission deadline (green once submitted), purple = voting, orange line = now\nTimes are shown in your computer's time zone\nMark submitted now records when you submitted; the checklist tracks the steps\nCalendar (.ics) exports every deadline with a 24-hour reminder; Deadline to Artboards sends a card to Artboards\nRefresh reads the jam page again (hosts often extend deadlines)"
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         vec![]

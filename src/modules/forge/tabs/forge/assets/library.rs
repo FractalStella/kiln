@@ -373,7 +373,7 @@ fn folder_menu(ui: &mut egui::Ui, path: &Path, has_color: bool, has_icon: bool, 
             let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(28.0, 28.0), egui::Sense::click());
             let on: bool = *name == current_icon;
             if on || response.hovered() {
-                ui.painter().rect_filled(rect, 6.0, if on { theme::ACCENT_FILL } else { theme::SURFACE_RAISED });
+                ui.painter().rect_filled(rect, 6.0, if on { theme::ACCENT_FILL } else { theme::CONTROL });
             }
             super::icons::paint(ui.ctx(), ui.painter(), Rect::from_center_size(rect.center(), vec2(18.0, 18.0)), name, crate::theme::TEXT);
             response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Folder icon {label}")));
@@ -423,10 +423,10 @@ fn tree_row(ui: &mut egui::Ui, row: &TreeRow, target: &str, acts: &mut Vec<Act>,
     let painter: egui::Painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
     let dragging: bool = response.dnd_hover_payload::<String>().is_some_and(|payload| payload.starts_with("res://"));
     if row.current {
-        painter.rect_filled(rect, 5.0, theme::SURFACE_SELECTED);
+        painter.rect_filled(rect, 5.0, theme::SELECTED);
         painter.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, theme::ACCENT);
     } else if response.hovered() || dragging {
-        painter.rect_filled(rect, 5.0, theme::SURFACE);
+        painter.rect_filled(rect, 5.0, theme::DOCK);
     }
     if dragging {
         painter.rect_stroke(rect, 5.0, Stroke::new(1.4, theme::ACCENT), StrokeKind::Inside);
@@ -908,7 +908,7 @@ impl Engine {
             ui.spacing_mut().item_spacing.y = 1.0;
             let (head, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::click());
             if response.hovered() {
-                ui.painter().rect_filled(head, 5.0, theme::SURFACE);
+                ui.painter().rect_filled(head, 5.0, theme::DOCK);
             }
             ui.painter().text(
                 head.left_center() + vec2(12.0, 0.0),
@@ -945,7 +945,7 @@ impl Engine {
                 for resource in &favorites {
                     let (row, hit): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), egui::Sense::click());
                     if hit.hovered() {
-                        ui.painter().rect_filled(row, 4.0, theme::SURFACE);
+                        ui.painter().rect_filled(row, 4.0, theme::DOCK);
                     }
                     let name: &str = resource.trim_start_matches("res://").rsplit('/').next().unwrap_or(resource);
                     theme::text_fit(
@@ -1202,9 +1202,9 @@ impl Engine {
                             let many: bool = self.xf.x.lib.picked.contains(&entry.payload);
                             let is_selected: bool = if self.xf.x.lib.picked.is_empty() { is_selected } else { many };
                             let fill: Color32 = if is_selected || drop_here {
-                                theme::SURFACE_SELECTED
+                                theme::SELECTED
                             } else if response.hovered() {
-                                theme::SURFACE
+                                theme::DOCK
                             } else {
                                 Color32::TRANSPARENT
                             };
@@ -1435,7 +1435,7 @@ impl Engine {
                                         "Show the generated files (.gd made from this script)"
                                     });
                                 if arrow.hovered() {
-                                    painter.rect_filled(ar, 4.0, theme::SURFACE_RAISED);
+                                    painter.rect_filled(ar, 4.0, theme::CONTROL);
                                 }
                                 super::icons::paint(
                                     &ctx,

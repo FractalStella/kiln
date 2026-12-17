@@ -5,10 +5,8 @@ use eframe::egui_wgpu;
 use egui::{Color32, Pos2, Rect as ERect, Sense, Stroke as EStroke, pos2, vec2};
 use serde::{Deserialize, Serialize};
 
-// The handle and menu share the title row of each dock (QA-0220): one header per dock, the moves live in its menu.
+// The dock frame's margin (theme::dock) is SPACE_M, so the bar starts SPACE_M above and right of the content's top-right corner: flush with the dock's top edge (QA-0160).
 // The bar stays clear of the dock's right edge, where the scrollbars sit (QA-0210: its menu button overlapped them).
-const DOCK_MOVER_OFFSET: egui::Vec2 = egui::vec2(-(DOCK_MOVER_SIZE.x + crate::theme::SPACE_M), 10.0);
-const DOCK_MOVER_SIZE: egui::Vec2 = egui::vec2(54.0, 24.0);
 #[allow(unused_imports)]
 use std::{any::Any, path::Path, sync::Arc, sync::Mutex};
 use std::{
@@ -18,23 +16,33 @@ use std::{
 };
 
 mod actions;
+mod adjust;
+mod adjust_ui;
 mod anim;
+mod assist_ui;
 mod board;
+mod brush_library;
 mod brush_panel;
-mod brush_popup;
-mod brush_props;
 mod buf;
 mod canvas;
 mod canvas_tabs;
 mod chrome;
+mod clone;
 mod colour_panel;
 mod copy_out;
+mod cursor;
 mod dialogs;
+mod docks;
+mod drops;
 mod edit_menu;
+mod file_formats;
 mod fill;
 mod float;
+mod gpu_stack;
 pub mod gradient;
+mod guides;
 mod harness;
+mod history_panel;
 mod import_menu;
 mod input;
 pub mod lasso;
@@ -43,15 +51,24 @@ mod layers;
 mod navigator;
 pub(crate) mod new_texture;
 mod ops;
+mod pen_curve;
 mod pressure_panel;
+mod preview;
+mod quickshape;
 mod references;
 mod sel_bar;
-mod side_panels;
 mod soft;
+mod status_bar;
+mod symmetry;
+mod symmetry_ui;
+mod text_edit;
+mod timelapse;
 mod tip_cursor;
-mod tool_panel;
+mod tip_picker;
+mod tool_bar;
 mod tools;
 mod transform;
+mod warp;
 use anim::{Kind, QuickAnim};
 use buf::{PixBuf, Rect};
 use canvas::{DrawCb, GpuDoc, Pipes, U};
@@ -66,7 +83,15 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
 const PUBLISH_DELAY: Duration = Duration::from_millis(120);
 const MAX_BRUSH: i32 = 128;
 const MAX_SOFT_BRUSH: f32 = 500.0;
+/// A canvas not drawn for this long lets go of its GPU layer stack (Board keeps one per canvas otherwise).
+const GPU_STACK_IDLE: Duration = Duration::from_secs(10);
 const SPRING: Duration = Duration::from_millis(250);
+/// How long a freehand stroke must rest before it snaps to the shape it was meant to be (QA-0203).
+const HOLD_SNAP: Duration = Duration::from_millis(600);
+/// How far, on screen, the pen may drift and still count as resting.
+const HOLD_SLOP: f32 = 4.0;
+/// How close, in canvas pixels, a Polygon lasso click must be to its first corner to close the shape.
+const POLY_CLOSE_PX: f32 = 8.0;
 /// How fast a Ctrl+Space drag zooms: the zoom doubles about every 100 points dragged to the right.
 const ZOOM_DRAG_RATE: f32 = std::f32::consts::LN_2 / 100.0;
 /// One press of Rotate view turns the canvas this far (QA-0143).
@@ -82,7 +107,16 @@ struct Doc {
     rev: u32,
     push_at: Cell<Option<Instant>>,
     stack: layers::Stack,
+    /// The all-layers picture on the CPU, composed only when something reads it while the GPU draws the canvas.
     view: Option<PixBuf>,
+    /// The part of `view` not composed yet (GPU drawing leaves it for whoever reads `view` next).
+    stale: Option<Rect>,
+    /// The layers on the GPU (GPU drawing), made on the first frame that uses it.
+    layers_gpu: Option<gpu_stack::GpuStack>,
+    /// The last frame drew the GPU stack's picture, so `gpu`'s texture missed the changes since.
+    shown_on_gpu: bool,
+    /// When `show` last drew this canvas (`drop_idle_gpu`).
+    shown_at: Option<Instant>,
 }
 
 impl Paint {
@@ -103,6 +137,8 @@ impl Paint {
             board_pos: self.board_pos.clone(),
             refs: self.reference_metas(),
             refs_shown: self.refs_shown,
+            guides: self.guides.clone(),
+            assist: self.assist.clone(),
         }
     }
 }
@@ -113,6 +149,7 @@ impl Doc {
     fn refresh_view(&mut self) -> bool {
         self.stack.same_size(self.buf.w, self.buf.h);
         if self.stack.simple() {
+            self.stale = None;
             if self.view.take().is_some() {
                 self.buf.dirty = Some(self.buf.full());
             }
@@ -120,16 +157,64 @@ impl Doc {
         }
         if self.view.as_ref().is_none_or(|v| (v.w, v.h) != (self.buf.w, self.buf.h)) {
             self.view = Some(PixBuf::new(self.buf.w, self.buf.h, vec![0; self.buf.px.len()]));
-            self.buf.dirty = Some(self.buf.full());
+            self.stale = Some(self.buf.full());
         }
+        self.take_dirty();
         if let Some(view) = &mut self.view
-            && let Some(area) = self.buf.dirty.take()
+            && let Some(area) = self.stale.take()
         {
-            self.buf.resized = false;
             self.stack.compose_into(&self.buf, &mut view.px, area);
             view.mark(area);
         }
         true
+    }
+    /// Moves the live layer's changed area into `stale`.
+    fn take_dirty(&mut self) {
+        if let Some(area) = self.buf.dirty.take() {
+            self.buf.resized = false;
+            // The current layer's outline, shadow and glow change past where it was painted.
+            let area = self.stack.fx_area(area);
+            self.stale = Some(self.stale.map_or(area, |s| s.union(&area)));
+        }
+    }
+    /// Brings the canvas picture up to date and gives the texture to draw, and whether it is premultiplied by alpha.
+    /// With `on_gpu` (GPU drawing) and several layers the GPU stack composes it and `view` waits; otherwise, or when
+    /// the GPU stack cannot draw this stack, the CPU composes the changed area and `gpu` uploads it.
+    fn show(&mut self, gpu: &Gpu, on_gpu: bool) -> (eframe::wgpu::TextureView, bool) {
+        self.stack.same_size(self.buf.w, self.buf.h);
+        self.shown_at = Some(Instant::now());
+        if !on_gpu || self.stack.simple() {
+            self.layers_gpu = None;
+        } else {
+            let layers = self.layers_gpu.get_or_insert_with(|| gpu_stack::GpuStack::new(gpu));
+            if layers.sync(&mut self.stack, &mut self.buf)
+                && let Some(view) = layers.view().cloned()
+            {
+                self.take_dirty();
+                self.shown_on_gpu = true;
+                return (view, true);
+            }
+        }
+        if std::mem::take(&mut self.shown_on_gpu) {
+            self.buf.dirty = Some(self.buf.full());
+            if let Some(view) = &mut self.view {
+                view.dirty = Some(view.full());
+            }
+        }
+        if self.refresh_view() {
+            if let Some(view) = &mut self.view {
+                self.gpu.sync(&gpu.device, &gpu.queue, view);
+            }
+        } else {
+            self.gpu.sync(&gpu.device, &gpu.queue, &mut self.buf);
+        }
+        (self.gpu.view.clone(), false)
+    }
+    /// Lets go of the GPU layer stack when the canvas has not been drawn for `GPU_STACK_IDLE`.
+    fn drop_idle_gpu(&mut self, now: Instant) {
+        if self.shown_at.is_none_or(|t| now.duration_since(t) > GPU_STACK_IDLE) {
+            self.layers_gpu = None;
+        }
     }
     /// The picture as every shown layer makes it.
     fn flat(&mut self) -> Vec<u8> {
@@ -143,7 +228,7 @@ impl Doc {
 }
 
 struct Draw {
-    soft: Vec<((f32, f32), (f32, f32), soft::Stroke)>,
+    soft: Vec<(symmetry::Aff, (f32, f32), soft::Stroke)>,
     from: (f32, f32),
     raw: (f32, f32),
     tool: Tool,
@@ -155,6 +240,11 @@ struct Draw {
     o: [u8; 4],
     new_sel: bool,
     mv: Option<Mv>,
+    path: Vec<(f32, f32)>,
+    rest_at: (f32, f32),
+    rest_since: std::time::Instant,
+    snapped: bool,
+    clone: Option<clone::Run>,
 }
 /// Puts a picked-up piece at (nx, ny) over the picture as it was when the drag began, clearing where it came from
 /// unless it is a copy. Returns the piece's lasso shape at its new place, if it has one.
@@ -191,6 +281,15 @@ enum Drag {
     },
     Pick(u8),
     Draw(Draw),
+    /// Alt + right drag (QA-0177): sideways sizes the tip, up and down sets the brush's opacity. A press let go
+    /// without moving still picks the second colour, as Alt + right click did before.
+    Size {
+        start: Pos2,
+        at: (i32, i32),
+        size0: f32,
+        opacity0: Option<f32>,
+        moved: bool,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -221,6 +320,14 @@ enum Dialog {
         into: bool,
         w: i32,
         h: i32,
+        /// The layers of an opened layered file, kept when it opens as a canvas at its own size.
+        layered: Option<Box<(layers::Stack, PixBuf)>>,
+    },
+    Export {
+        name: String,
+        fmt: file_formats::ExportFmt,
+        quality: u8,
+        colour: file_formats::ExportColour,
     },
 }
 
@@ -248,6 +355,10 @@ struct Saved {
     /// Reference images by canvas (QA-0121); the pictures are the `refs/` files.
     refs: std::collections::BTreeMap<u32, Vec<references::RefMeta>>,
     refs_shown: bool,
+    /// Guides by canvas (QA-0186).
+    guides: std::collections::BTreeMap<u32, guides::Guides>,
+    /// Drawing rulers by canvas (QA-0196).
+    assist: std::collections::BTreeMap<u32, Vec<crate::ui::canvas2d::assist::Ruler>>,
 }
 fn default_palette() -> Vec<[u8; 3]> {
     ops::palette_presets()[0].1.iter().filter_map(|h| ops::hex2rgb(h)).collect()
@@ -270,6 +381,8 @@ impl Default for Saved {
             board_pos: Default::default(),
             refs: Default::default(),
             refs_shown: true,
+            guides: Default::default(),
+            assist: Default::default(),
         }
     }
 }
@@ -311,6 +424,14 @@ pub struct Paint {
     navigator: bool,
     /// The Navigator's picture, kept while the canvas does not change: (doc id, revision, texture).
     nav_tex: Option<(u32, u32, egui::TextureHandle)>,
+    /// Timelapse recordings by canvas (QA-0205).
+    timelapse: HashMap<u32, timelapse::Rec>,
+    /// The timelapse Replay window, when open.
+    replay: Option<timelapse::Replay>,
+    /// Timelapse export length: Short (spread frames) or Full.
+    timelapse_short: bool,
+    /// Clear recording was pressed once; the second press clears.
+    timelapse_clear_armed: bool,
     /// Which colours go with the brush hue in the Colour dock: 0 pair, 1 near, 2 triad, 3 split.
     harmony: usize,
     recent: Vec<[u8; 3]>,
@@ -339,23 +460,43 @@ pub struct Paint {
     /// The free transform box that is up, if any (transform.rs).
     xform: Option<transform::Xform>,
     outline: Vec<(f32, f32)>,
-    words: String,
+    /// The Text tool's next layer and the current text layer's look (text_edit.rs): size, font, alignment, line
+    /// spacing. `word_auto` keeps the size at a sixteenth of the canvas until the size is set by hand.
     word_size: f32,
+    word_auto: bool,
+    word_font: u8,
+    word_align: layers::Align,
+    word_gap: u32,
+    /// The uid of the text layer being typed in, the one the tool bar values were last read from, and whether the
+    /// tool bar changed a value, the next edit is an undo step, and the typing box takes focus.
+    text_edit: Option<u32>,
+    text_synced: Option<u32>,
+    text_dirty: bool,
+    text_fresh: bool,
+    text_focus: bool,
+    text_c1: [u8; 4],
     clip: Option<Img>,
     clip_local_only: bool,
     /// The soft brush's tip edge for the cursor, with what it was made from, so it is found again only when the tip changes.
     tip_cursor: Option<(TipKey, Vec<(f32, f32)>)>,
     mouse: Option<(i32, i32)>,
     rng: u32,
-    adj: [f32; 4],
     extract_n: i32,
-    quant_cols: i32,
-    levels: i32,
-    noise_amt: f32,
-    blur_px: f32,
-    sharp_amt: f32,
-    off_xy: [i32; 2],
-    seam_blend: f32,
+    /// The adjustments' and filters' settings, and the one whose window is open with its live preview (adjust_ui.rs).
+    adjust: adjust::Params,
+    live: Option<adjust_ui::Live>,
+    /// Guides by canvas (QA-0186), and the one being dragged.
+    guides: std::collections::BTreeMap<u32, guides::Guides>,
+    guide_drag: Option<(guides::Axis, usize)>,
+    /// Drawing rulers by canvas (QA-0196), the handle being dragged (ruler, point) and what the stroke follows.
+    assist: std::collections::BTreeMap<u32, Vec<crate::ui::canvas2d::assist::Ruler>>,
+    assist_drag: Option<(usize, usize)>,
+    assist_track: Option<crate::ui::canvas2d::assist::Track>,
+    /// The symmetry handle being dragged (QA-0187).
+    sym_drag: Option<symmetry_ui::Grab>,
+    sym_arm: bool,
+    bar_rulers: bool,
+    bar_add_ruler: bool,
     anims: HashMap<u32, QuickAnim>,
     dialog: Option<Dialog>,
     thumbs: HashMap<u32, (u32, egui::TextureHandle)>,
@@ -370,26 +511,45 @@ pub struct Paint {
     /// The Brushes panel: the user's saved brushes, sample strokes by brush setting, the name being typed, and the
     /// last save error.
     brushes_mine: brush_panel::Mine,
+    /// Favourites and the dragged order of the brushes, Kiln-wide (QA-0191).
+    brush_shelf: crate::gfx::brush::library::Shelf,
+    /// The Brushes dock's search, category and tiles-or-list view.
+    brush_lib: Option<brush_library::View>,
     brush_previews: HashMap<String, egui::TextureHandle>,
     brush_name: String,
     brush_error: Option<String>,
-    /// The compact brush settings window (QA-0058): open on this category, or closed.
+    /// The section the brush settings drop-down shows (`drops.rs`); None is the first.
     brush_pop: Option<&'static str>,
+    /// The tool bar drop-down that is open and the button it hangs under, and whether that button was drawn this
+    /// frame (the drop-down closes once it is not).
+    drop: Option<(drops::Drop, egui::Rect)>,
+    drop_seen: bool,
     /// Each brush's own changed settings (QA-0088), see `Saved::brush_tweaks`.
     brush_tweaks: std::collections::BTreeMap<String, crate::gfx::brush::model::Brush>,
     /// The paint a wet brush that is not cleaned still holds from its last stroke, with its brush's id (QA-0165).
     wet_carry: Option<(String, crate::gfx::brush::wet::Carry)>,
+    /// Paper left wet by watercolour strokes that bled, with the canvas it is on (QA-0208, wet on wet).
+    damp: (Option<u32>, crate::gfx::brush::wet::Damp),
     /// The brush in use before Smudge or Blur was picked, for the Brush button to go back to.
     before_wet: Option<String>,
+    /// Where the Clone stamp and Healing brush copy from (set with Ctrl+click), and how far that is from the pen once a
+    /// stroke has begun, which an aligned stamp keeps for the next stroke (QA-0188).
+    clone_src: Option<(i32, i32)>,
+    clone_off: Option<(i32, i32)>,
     status: String,
     start: Instant,
     ev_cursor: u64,
     pressure: Option<f32>,
     pen_pressure: bool,
+    pen_curve: pen_curve::PenCurve,
+    pen_curve_loaded: bool,
+    pen_cal: Vec<f32>,
     spring: Option<(Tool, Instant, bool)>,
+    /// The tool the canvas pointer last showed, and when it changed while over the canvas (its name shows a moment).
+    cursor_tool: Tool,
+    tool_flash: Option<Instant>,
     queued: Vec<&'static str>,
     shortcuts: crate::ui::shortcuts_window::ShortcutsWindow,
-    dock: u8,
     /// The colour wheel's shape, and the HSV it shows (kept so the hue holds while a grey is picked).
     wheel: crate::theme::colour_wheel::Shape,
     wheel_hsv: crate::theme::colour_wheel::Hsv,
@@ -397,13 +557,11 @@ pub struct Paint {
     fine: Option<(f32, f32)>,
     line_from: Option<(f32, f32)>,
     kept: HashMap<u32, (serde_json::Value, Vec<Vec<u8>>)>,
-    colour_open: bool,
-    brushes_open: bool,
-    layers_open: bool,
-    /// The Tool properties dock (QA-0027).
-    props_open: bool,
-    /// The docks' shown / hidden choice this tab last read or saved, to tell its own changes from another tab's (QA-0125).
-    docks_seen: Option<[bool; 4]>,
+    /// The file type and JPEG quality the Export window opens with: the ones used last.
+    export_pick: (file_formats::ExportFmt, u8, file_formats::ExportColour),
+    game: preview::GamePreview,
+    /// A panel to show and bring to the front at the next frame (docks::show_panel).
+    want_panel: Option<&'static str>,
     /// The canvas shown mirrored left to right, to check a drawing; the picture itself is not changed (QA-0055).
     flip_view: bool,
     /// The view turned by this angle in radians about the canvas centre (QA-0143); only the drawing on screen.
@@ -452,6 +610,26 @@ fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
                 pts.push(centre + vec2(a.sin(), -a.cos()) * 4.6);
             }
             p.add(egui::Shape::convex_polygon(pts, col.gamma_multiply(0.45), s));
+        }
+        Tool::Clone => {
+            // A rubber stamp: knob, neck and a broad base over the ink line (QA-0188).
+            p.circle_filled(c + vec2(0.0, -5.0), 2.6, col);
+            p.line_segment([c + vec2(0.0, -3.0), c + vec2(0.0, 0.5)], EStroke::new(2.4, col));
+            p.rect_filled(ERect::from_center_size(c + vec2(0.0, 2.5), vec2(12.0, 4.0)), 1.0, col);
+            p.line_segment([c + vec2(-6.0, 6.5), c + vec2(6.0, 6.5)], EStroke::new(1.4, col.gamma_multiply(0.6)));
+        }
+        Tool::Heal => {
+            // A sticking plaster set at a slant, with two dots in its pad (QA-0188).
+            let (u, v) = (vec2(0.78, -0.62), vec2(0.62, 0.78));
+            let corner = |a: f32, b: f32| c + u * a + v * b;
+            p.add(egui::Shape::convex_polygon(
+                vec![corner(-7.0, -3.0), corner(7.0, -3.0), corner(7.0, 3.0), corner(-7.0, 3.0)],
+                col.gamma_multiply(0.35),
+                s,
+            ));
+            p.rect_filled(ERect::from_center_size(c, vec2(5.0, 5.0)), 0.0, col);
+            p.circle_filled(c + vec2(-1.0, -1.0), 0.7, crate::theme::BACKGROUND);
+            p.circle_filled(c + vec2(1.0, 1.0), 0.7, crate::theme::BACKGROUND);
         }
         Tool::Eraser => crate::theme::glyph(p, "eraser", c, col),
         Tool::Fill => crate::theme::glyph(p, "bucket", c, col),
@@ -531,72 +709,20 @@ fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
         }
     }
 }
-/// Dock sizes: narrower than DOCK_MIN_W or shorter than DOCK_MIN_H would cut off buttons and text, so a drag cannot
-/// go below them (QA-0154).
-const DOCK_W: f32 = 240.0;
-const DOCK_MIN_W: f32 = 228.0;
+/// Dock sizes: narrower than DOCK_MIN_W would cut off buttons and text, so a drag cannot go below it (QA-0154).
+const DOCK_W: f32 = 260.0;
+const DOCK_MIN_W: f32 = 256.0;
 const DOCK_MAX_W: f32 = 420.0;
-const DOCK_MIN_H: f32 = 150.0;
-const DOCK_MIN_H_COLOUR: f32 = 230.0;
-/// Where Colour and Brushes start, so the Layers dock keeps room below them at 1366x768.
-const DOCK_START_H_COLOUR: f32 = 260.0;
-const DOCK_START_H_BRUSHES: f32 = 180.0;
 
-/// The tool column's width: a 30 px tool button, the dock's 8 px margin on each side and its outline.
 /// What the cursor's tip edge was made from: the tip's name and picture size, its type and hardness.
 type TipKey = (String, u64, usize, u32);
-const TOOL_COLUMN_W: f32 = 48.0;
-fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: &str) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 28.0), Sense::click());
-    let p = ui.painter();
-    let hot = resp.hovered();
-    if selected {
-        p.rect_filled(rect, 6.0, crate::theme::a(crate::theme::ACCENT, 30));
-        p.rect_stroke(rect, 6.0, EStroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 110)), egui::StrokeKind::Inside);
-    } else if hot {
-        p.rect_filled(rect, 6.0, crate::theme::SURFACE_RAISED);
-    }
-    tool_icon(
-        p,
-        t,
-        rect.center() - vec2(0.0, 0.5),
-        if selected {
-            crate::theme::ACCENT
-        } else if hot {
-            crate::theme::TEXT
-        } else {
-            crate::theme::TEXT_SECONDARY
-        },
-    );
-    crate::theme::steady_tip(resp, |ui| {
-        ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new(title)
-                    .font(egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()))
-                    .color(crate::theme::TEXT),
-            );
-            ui.label(egui::RichText::new(key).monospace().color(crate::theme::TEXT_MUTED));
-        });
-        ui.label(egui::RichText::new(hint(t)).small().color(crate::theme::TEXT_SECONDARY));
-    })
-}
-
 use crate::ui::egui_util::rgb as c32;
 fn rgba(c: [u8; 3]) -> [u8; 4] {
     [c[0], c[1], c[2], 255]
 }
-type Copy2 = ((f32, f32), (f32, f32));
+type Copy2 = (symmetry::Aff, (f32, f32));
 fn copies(o: &Opts, w: f32, h: f32) -> Vec<Copy2> {
-    let mut flips = vec![(1.0, 1.0)];
-    if o.sym_x {
-        flips.push((-1.0, 1.0));
-    }
-    if o.sym_y {
-        flips.push((1.0, -1.0));
-    }
-    if o.sym_x && o.sym_y {
-        flips.push((-1.0, -1.0));
-    }
+    let sym = symmetry::Sym::of(o, w, h);
     let mut shifts: Vec<(f32, f32)> = vec![(0.0, 0.0)];
     if o.wrap {
         for x in [-w, 0.0, w] {
@@ -608,9 +734,9 @@ fn copies(o: &Opts, w: f32, h: f32) -> Vec<Copy2> {
         }
     }
     let mut all = vec![];
-    for f in &flips {
+    for f in sym.copies() {
         for s in &shifts {
-            all.push((*f, *s));
+            all.push((f, *s));
         }
     }
     all
@@ -619,12 +745,13 @@ fn copies(o: &Opts, w: f32, h: f32) -> Vec<Copy2> {
 fn pen_lean() -> crate::platform::tablet::Lean {
     crate::platform::tablet::tilt().unwrap_or_default()
 }
-/// The lean for a mirrored copy of the stroke: its direction flips with the copy.
-fn leaned(l: crate::platform::tablet::Lean, flip: (f32, f32)) -> crate::platform::tablet::Lean {
-    crate::platform::tablet::Lean { az: (flip.1 * l.az.sin()).atan2(flip.0 * l.az.cos()), ..l }
+/// The lean for a symmetry copy of the stroke: its direction turns or flips with the copy.
+fn leaned(l: crate::platform::tablet::Lean, copy: symmetry::Aff) -> crate::platform::tablet::Lean {
+    crate::platform::tablet::Lean { az: copy.dir(l.az), ..l }
 }
-fn mirrored(p: (f32, f32), flip: (f32, f32), shift: (f32, f32), w: f32, h: f32) -> (f32, f32) {
-    ((if flip.0 < 0.0 { w - p.0 } else { p.0 }) + shift.0, (if flip.1 < 0.0 { h - p.1 } else { p.1 }) + shift.1)
+fn mirrored(p: (f32, f32), copy: symmetry::Aff, shift: (f32, f32)) -> (f32, f32) {
+    let q = copy.apply(p);
+    (q.0 + shift.0, q.1 + shift.1)
 }
 fn is_img_ext(p: &std::path::Path) -> bool {
     p.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::imgfmt::is_ext(e))
@@ -660,6 +787,10 @@ impl Paint {
             back_undoes: false,
             navigator: false,
             nav_tex: None,
+            timelapse: HashMap::new(),
+            replay: None,
+            timelapse_short: false,
+            timelapse_clear_armed: false,
             harmony: 0,
             recent: vec![],
             palette: s.palette,
@@ -680,22 +811,34 @@ impl Paint {
             float: None,
             xform: None,
             outline: vec![],
-            words: String::new(),
-            word_size: 24.0,
+            word_size: 64.0,
+            word_auto: true,
+            word_font: 0,
+            word_align: layers::Align::Left,
+            word_gap: 100,
+            text_edit: None,
+            text_synced: None,
+            text_dirty: false,
+            text_fresh: false,
+            text_focus: false,
+            text_c1: [0; 4],
             clip: None,
             clip_local_only: false,
             tip_cursor: None,
             mouse: None,
             rng: 0x9e3779b9,
-            adj: [0.0; 4],
             extract_n: 16,
-            quant_cols: 16,
-            levels: 4,
-            noise_amt: 8.0,
-            blur_px: 2.0,
-            sharp_amt: 100.0,
-            off_xy: [0, 0],
-            seam_blend: 0.3,
+            adjust: adjust::Params::default(),
+            live: None,
+            guides: Default::default(),
+            guide_drag: None,
+            assist: Default::default(),
+            assist_drag: None,
+            assist_track: None,
+            sym_drag: None,
+            sym_arm: false,
+            bar_rulers: false,
+            bar_add_ruler: false,
             anims: HashMap::new(),
             dialog: None,
             thumbs: HashMap::new(),
@@ -704,33 +847,42 @@ impl Paint {
             layer_marks_doc: None,
             layer_drag: None,
             brushes_mine: brush_panel::load_mine(),
+            brush_shelf: crate::gfx::brush::library::Shelf::load(),
+            brush_lib: None,
             brush_previews: HashMap::new(),
             brush_name: String::new(),
             brush_error: None,
             brush_pop: None,
+            drop: None,
+            drop_seen: false,
             brush_tweaks: Default::default(),
             wet_carry: None,
+            damp: Default::default(),
             before_wet: None,
+            clone_src: None,
+            clone_off: None,
             status: String::new(),
             start: Instant::now(),
             ev_cursor: 0,
             pressure: None,
             pen_pressure: true,
+            pen_curve: pen_curve::PenCurve::default(),
+            pen_curve_loaded: false,
+            pen_cal: Vec::new(),
             spring: None,
+            cursor_tool: Tool::Brush,
+            tool_flash: None,
             queued: Vec::new(),
             shortcuts: Default::default(),
-            dock: 0,
             wheel: s.wheel,
             wheel_hsv: crate::theme::colour_wheel::hsv_from_rgb(s.c1),
             shift_held: false,
             fine: None,
             line_from: None,
             kept: HashMap::new(),
-            colour_open: true,
-            brushes_open: true,
-            layers_open: true,
-            props_open: true,
-            docks_seen: None,
+            export_pick: (file_formats::ExportFmt::Png, 90, file_formats::ExportColour::default()),
+            game: Default::default(),
+            want_panel: None,
             flip_view: false,
             rot: 0.0,
             flip_w: None,
@@ -750,7 +902,19 @@ impl Paint {
     }
     fn doc_from(&self, id: u32, rev: u32, stack: layers::Stack, buf: PixBuf) -> Doc {
         let (w, h) = (buf.w, buf.h);
-        Doc { id, buf, gpu: GpuDoc::new(&self.gpu.device, w, h), rev, push_at: Cell::new(None), stack, view: None }
+        Doc {
+            id,
+            buf,
+            gpu: GpuDoc::new(&self.gpu.device, w, h),
+            rev,
+            push_at: Cell::new(None),
+            stack,
+            view: None,
+            stale: None,
+            layers_gpu: None,
+            shown_on_gpu: false,
+            shown_at: None,
+        }
     }
     /// Puts the open canvas back with the others when another one opens in the same frame, so its layers and
     /// unpublished strokes are kept (dropping it lost them).
@@ -813,6 +977,10 @@ impl Paint {
                     self.anims.remove(&id);
                     self.thumbs.remove(&id);
                     self.refs.remove(&id);
+                    self.timelapse.remove(&id);
+                    if self.replay.as_ref().is_some_and(|r| r.id == id) {
+                        self.replay = None;
+                    }
                     if self.cur == Some(id) {
                         self.cur = None;
                         self.reset_view_state();
@@ -827,6 +995,8 @@ impl Paint {
                     self.anims.clear();
                     self.thumbs.clear();
                     self.refs.clear();
+                    self.timelapse.clear();
+                    self.replay = None;
                     self.open.clear();
                     self.board_pos.clear();
                     self.view_set = false;
@@ -844,7 +1014,6 @@ impl Paint {
     }
     fn reset_view_state(&mut self) {
         self.sel = None;
-        self.adj = [0.0; 4];
         self.drag = None;
         self.fit_pending = true;
     }
@@ -948,7 +1117,7 @@ impl Paint {
     fn canvas_lean(&self) -> crate::platform::tablet::Lean {
         let l = pen_lean();
         let l = crate::platform::tablet::Lean { az: l.az - self.rot, ..l };
-        if self.flip_w.is_some() { leaned(l, (-1.0, 1.0)) } else { l }
+        if self.flip_w.is_some() { leaned(l, symmetry::Aff::FLIP_X) } else { l }
     }
 
     fn set_color(&mut self, n: u8, c: [u8; 3]) {
@@ -988,7 +1157,10 @@ impl Paint {
             o.size = o.eraser_size;
             o.round = o.eraser_round;
         }
-        if let (true, Some(p)) = (self.pen_pressure, self.pressure) {
+        if matches!(self.tool, Tool::Clone | Tool::Heal) {
+            o.size = o.clone_size;
+        }
+        if let (true, Some(p)) = (self.pen_pressure, self.shaped_pressure()) {
             o.size = ((o.size as f32 * (0.25 + 0.75 * p.clamp(0.0, 1.0))).round() as i32).max(1);
         }
         o
@@ -1004,6 +1176,11 @@ impl Paint {
             }
             return;
         }
+        if self.tool == Tool::Text {
+            self.text_press(doc, x, y, button);
+            return;
+        }
+        let (x, y) = self.assist_begin(doc, x, y);
         if !doc.stack.list[doc.stack.active].shown && !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
             self.status = "This layer is hidden: show it to draw on it".into();
             return;
@@ -1012,13 +1189,26 @@ impl Paint {
             return;
         }
         let locked = &doc.stack.list[doc.stack.active];
-        if locked.lock_pixels && !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
-            self.status = "This layer's pixels are locked: unlock it in the Layers panel to paint".into();
+        if doc.stack.refuses_paint() && !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
+            self.status = "This layer can't take paint: unlock or rasterize it".into();
             return;
         }
         if locked.lock_pos && self.tool == Tool::Move {
             self.status = "This layer's position is locked: unlock it in the Layers panel to move it".into();
             return;
+        }
+        if matches!(self.tool, Tool::Clone | Tool::Heal) {
+            // Ctrl+click picks where to copy from; Alt stays the picker.
+            if ctrl {
+                self.clone_src = Some((x, y));
+                self.clone_off = None;
+                self.status = format!("Copying from {x}, {y}");
+                return;
+            }
+            if self.clone_src.is_none() {
+                self.status = "Ctrl+click on the canvas first, to set where to copy from".into();
+                return;
+            }
         }
         let (a, o) = if button == 2 { (self.paint_colour(2), self.paint_colour(1)) } else { (self.paint_colour(1), self.paint_colour(2)) };
         let tool = self.tool;
@@ -1035,14 +1225,33 @@ impl Paint {
             self.float = None;
         }
         doc.buf.guard = self.guard_for_tool();
-        doc.buf.lock_alpha =
-            doc.stack.list[doc.stack.active].keep_alpha && !matches!(tool, Tool::Select | Tool::Lasso | Tool::Wand | Tool::Move);
+        doc.buf.lock_alpha = doc.stack.list[doc.stack.active].keep_alpha
+            && !doc.stack.editing_mask()
+            && !matches!(tool, Tool::Select | Tool::Lasso | Tool::Wand | Tool::Move);
         doc.buf.begin();
         if a[3] != 0 {
             self.push_recent(if button == 2 { self.c2 } else { self.c1 });
         }
         let at = self.fine.unwrap_or((x as f32 + 0.5, y as f32 + 0.5));
-        let mut d = Draw { soft: vec![], from: at, raw: at, tool, x0: x, y0: y, lx: x, ly: y, a, o, new_sel: false, mv: None };
+        let mut d = Draw {
+            soft: vec![],
+            from: at,
+            raw: at,
+            tool,
+            x0: x,
+            y0: y,
+            lx: x,
+            ly: y,
+            a,
+            o,
+            new_sel: false,
+            mv: None,
+            path: vec![at],
+            rest_at: at,
+            rest_since: std::time::Instant::now(),
+            snapped: false,
+            clone: None,
+        };
         let (sel, mut rng) = (self.sel, self.rng);
         let eo = self.eff_opts();
         // A locked layer's selection does not carry its pixels away: a press inside it starts a new selection.
@@ -1051,22 +1260,18 @@ impl Paint {
             let mut c = Ctx { o: &eo, sel, rng: &mut rng };
             match tool {
                 // Inside a selection the lasso carries it like the rectangle does; anywhere else it starts a new one.
+                Tool::Lasso if self.opts.lasso_poly && !self.outline.is_empty() => self.poly_point(doc, at),
                 Tool::Lasso => {
-                    if self.inside_selection(x, y) && self.cur_mode == lasso::SelMode::Replace && !pinned {
+                    let filling = self.opts.lasso_fill;
+                    if !filling && self.inside_selection(x, y) && self.cur_mode == lasso::SelMode::Replace && !pinned {
                         d.mv = Some(self.carry(doc, ctrl));
                     } else {
-                        if self.cur_mode == lasso::SelMode::Replace {
+                        if self.cur_mode == lasso::SelMode::Replace && !filling {
                             self.deselect();
                         }
                         self.outline = vec![at];
                     }
                 }
-                // Transparent text cuts the words out of the layer (QA-0045).
-                Tool::Text => match lasso::text(&self.words, self.word_size, if a[3] == 0 { [0, 0, 0, 255] } else { a }, true) {
-                    Some(image) if a[3] == 0 => lasso::cut(&mut doc.buf, &image, x, y),
-                    Some(image) => lasso::stamp(&mut doc.buf, &image, x, y),
-                    None => self.status = "Type some words in the options first".into(),
-                },
                 Tool::Select => {
                     if self.inside_selection(x, y) && self.cur_mode == lasso::SelMode::Replace && !pinned {
                         d.mv = Some(self.carry(doc, ctrl));
@@ -1083,8 +1288,13 @@ impl Paint {
                 }
                 Tool::Move => d.mv = Some(self.carry(doc, ctrl)),
                 Tool::Wand => {
-                    let reference = doc.stack.reference_px(&doc.buf);
-                    let spans = ops::flood_spans(reference.as_deref().unwrap_or(&doc.buf.px[..]), doc.buf.w, doc.buf.h, x, y, eo.tol, None);
+                    let reference = doc.stack.reference_px(&doc.buf).or_else(|| eo.wand_all.then(|| doc.stack.flat(&doc.buf)));
+                    let src = reference.as_deref().unwrap_or(&doc.buf.px[..]);
+                    let spans = if eo.wand_contig {
+                        ops::flood_spans(src, doc.buf.w, doc.buf.h, x, y, eo.tol, None)
+                    } else {
+                        ops::colour_spans(src, doc.buf.w, doc.buf.h, x, y, eo.tol)
+                    };
                     let new = lasso::Shape::from_spans(&spans);
                     let base = if self.cur_mode == lasso::SelMode::Replace { None } else { self.base_shape() };
                     self.shape = match (base, new) {
@@ -1095,42 +1305,131 @@ impl Paint {
                     self.sel = self.shape.as_ref().map(|s| s.area);
                 }
                 t if self.is_soft(t) => {
-                    let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
-                    let keep = doc.stack.list[doc.stack.active].keep_alpha;
-                    let group = soft::Group::new();
-                    let lean = self.canvas_lean();
-                    // A wet brush can look at every layer; one that is not cleaned starts with the last stroke's paint (QA-0165).
-                    let flat = soft::Stroke::wants_flat(&eo.brush)
-                        .then(|| Arc::new(crate::gfx::brush::wet::Flat { w: doc.buf.w, h: doc.buf.h, px: doc.stack.flat(&doc.buf) }));
-                    let resume = self.wet_carry.clone().filter(|(uuid, _)| *uuid == eo.brush.uuid && soft::Stroke::keeps_paint(&eo.brush));
-                    for (flip, shift) in copies(&eo, w, h) {
-                        let start = if self.shift_held { self.line_from.unwrap_or(at) } else { at };
-                        let from = mirrored(start, flip, shift, w, h);
-                        let (main, other) = ([a[0], a[1], a[2]], [o[0], o[1], o[2]]);
-                        let mut stroke = soft::Stroke::new(&eo.brush, from, main, other, t == Tool::Eraser || a[3] == 0, keep, &group);
-                        stroke.lean(leaned(lean, flip));
-                        if let Some(f) = &flat {
-                            stroke.sample_from(f.clone());
-                        }
-                        if let Some((_, c)) = &resume {
-                            stroke.resume(*c);
-                        }
-                        stroke.dab(&mut doc.buf, from, self.start_force(), sel);
-                        if start != at {
-                            stroke.move_to(&mut doc.buf, mirrored(at, flip, shift, w, h), self.force(), sel, false);
-                        }
-                        d.soft.push((flip, shift, stroke));
-                    }
+                    let start = if self.shift_held { self.line_from.unwrap_or(at) } else { at };
+                    d.soft = self.soft_strokes(doc, &eo, t, start, at, a, o);
                 }
                 t if is_brush(t) => brush_at(&mut doc.buf, &mut c, t, x, y, a, o),
+                Tool::Clone | Tool::Heal => {
+                    if let Some(src) = self.clone_src {
+                        if !eo.clone_aligned || self.clone_off.is_none() {
+                            self.clone_off = Some((src.0 - x, src.1 - y));
+                        }
+                        let off = self.clone_off.unwrap_or((0, 0));
+                        let base = Arc::new(doc.buf.px.clone());
+                        let from = if eo.clone_all { Arc::new(doc.stack.flat(&doc.buf)) } else { base.clone() };
+                        let run = clone::Run {
+                            src: from,
+                            base,
+                            w: doc.buf.w,
+                            h: doc.buf.h,
+                            off,
+                            heal: tool == Tool::Heal,
+                            hard: eo.clone_hard,
+                            alpha: eo.clone_alpha,
+                        };
+                        clone::dab(&mut doc.buf, &run, x, y, eo.size, sel);
+                        doc.buf.keep_inside_guard();
+                        d.clone = Some(run);
+                    }
+                }
                 _ => {}
             }
         }
         self.rng = rng;
         self.drag = Some(Drag::Draw(d));
-        if matches!(tool, Tool::Fill | Tool::Text | Tool::Wand) {
+        if matches!(tool, Tool::Fill | Tool::Wand) {
             self.end_draw(doc);
         }
+    }
+    /// The smooth-brush strokes (one per mirrored or wrapped copy) of a press at `start`, carried on to `to` when that differs.
+    fn soft_strokes(
+        &self,
+        doc: &mut Doc,
+        eo: &Opts,
+        t: Tool,
+        start: (f32, f32),
+        to: (f32, f32),
+        a: [u8; 4],
+        o: [u8; 4],
+    ) -> Vec<(symmetry::Aff, (f32, f32), soft::Stroke)> {
+        let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
+        let keep = doc.stack.list[doc.stack.active].keep_alpha && !doc.stack.editing_mask();
+        let group = soft::Group::new();
+        let lean = self.canvas_lean();
+        let sel = self.sel;
+        // A wet brush can look at every layer; one that is not cleaned starts with the last stroke's paint (QA-0165).
+        let flat = soft::Stroke::wants_flat(&eo.brush)
+            .then(|| Arc::new(crate::gfx::brush::wet::Flat { w: doc.buf.w, h: doc.buf.h, px: doc.stack.flat(&doc.buf) }));
+        let resume = self.wet_carry.clone().filter(|(uuid, _)| *uuid == eo.brush.uuid && soft::Stroke::keeps_paint(&eo.brush));
+        let erase = t == Tool::Eraser || a[3] == 0;
+        // Paper only shapes where paint lands: the eraser lifts it evenly.
+        let paper = if erase { None } else { eo.paper() };
+        let mut out = vec![];
+        for (flip, shift) in copies(eo, w, h) {
+            let from = mirrored(start, flip, shift);
+            let (main, other) = ([a[0], a[1], a[2]], [o[0], o[1], o[2]]);
+            let mut stroke = soft::Stroke::new(&eo.brush, from, main, other, erase, keep, &group);
+            stroke.lean(leaned(lean, flip));
+            if let Some(p) = &paper {
+                stroke.on_paper(p.clone());
+            }
+            if let Some(f) = &flat {
+                stroke.sample_from(f.clone());
+            }
+            if let Some((_, c)) = &resume {
+                stroke.resume(*c);
+            }
+            stroke.dab(&mut doc.buf, from, self.start_force(), sel);
+            if start != to {
+                stroke.move_to(&mut doc.buf, mirrored(to, flip, shift), self.force(), sel, false);
+            }
+            out.push((flip, shift, stroke));
+        }
+        out
+    }
+    /// A freehand stroke that has rested for `HOLD_SNAP` becomes the shape its path was heading for (QA-0203): the
+    /// stroke is drawn again as that line, rectangle or ellipse, and the rest of the drag leaves it alone.
+    fn hold_snap(&mut self, doc: &mut Doc) {
+        let eo = self.eff_opts();
+        let (sel, force) = (self.sel, self.force());
+        let Some(Drag::Draw(d)) = &mut self.drag else { return };
+        if d.snapped || d.mv.is_some() || d.rest_since.elapsed() < HOLD_SNAP || !eo.hold_snap || d.path.len() < 3 {
+            return;
+        }
+        let soft_tool = !d.soft.is_empty();
+        if !soft_tool && !is_brush(d.tool) {
+            return;
+        }
+        let Some(found) = quickshape::recognise(&d.path) else {
+            d.rest_since = std::time::Instant::now();
+            return;
+        };
+        d.snapped = true;
+        let (tool, a, o) = (d.tool, d.a, d.o);
+        doc.buf.revert();
+        if soft_tool {
+            let line = quickshape::outline(&found);
+            let strokes = self.soft_strokes(doc, &eo, tool, line[0], line[0], a, o);
+            let Some(Drag::Draw(d)) = &mut self.drag else { return };
+            d.soft = strokes;
+            d.raw = line[line.len() - 1];
+            for p in &line[1..] {
+                for (flip, shifted, stroke) in &mut d.soft {
+                    stroke.move_to(&mut doc.buf, mirrored(*p, *flip, *shifted), force, sel, true);
+                }
+            }
+        } else {
+            let (kind, p0, p1) = quickshape::corners(&found);
+            let mut shape_opts = eo.clone();
+            shape_opts.fill_shape = false;
+            let col = if tool == Tool::Eraser { [0; 4] } else { a };
+            let mut rng = self.rng;
+            let mut c = Ctx { o: &shape_opts, sel, rng: &mut rng };
+            shape(&mut doc.buf, &mut c, kind, p0.0, p0.1, p1.0, p1.1, col, false);
+            self.rng = rng;
+        }
+        doc.buf.keep_inside_guard();
+        self.status = "Snapped to a shape".into();
     }
     fn move_draw(&mut self, doc: &mut Doc, x: i32, y: i32, shift: bool) {
         let (sel, mut rng) = (self.sel, self.rng);
@@ -1143,20 +1442,30 @@ impl Paint {
             self.rng = rng;
             return;
         };
+        if d.snapped {
+            self.rng = rng;
+            return;
+        }
         d.raw = fine;
+        if d.path.last().is_none_or(|p| (p.0 - fine.0).hypot(p.1 - fine.1) >= 0.5) {
+            d.path.push(fine);
+        }
+        if (d.rest_at.0 - fine.0).hypot(d.rest_at.1 - fine.1) * self.zoom > HOLD_SLOP {
+            d.rest_at = fine;
+            d.rest_since = std::time::Instant::now();
+        }
         if d.tool == Tool::Lasso && d.mv.is_none() {
-            if self.outline.last().is_none_or(|p| (p.0 - fine.0).hypot(p.1 - fine.1) >= 0.7) {
+            if !self.opts.lasso_poly && self.outline.last().is_none_or(|p| (p.0 - fine.0).hypot(p.1 - fine.1) >= 0.7) {
                 self.outline.push(fine);
             }
             self.rng = rng;
             return;
         }
         if !d.soft.is_empty() {
-            let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
             let lean = lean_now;
             for (flip, shifted, stroke) in &mut d.soft {
                 stroke.lean(leaned(lean, *flip));
-                stroke.move_to(&mut doc.buf, mirrored(fine, *flip, *shifted, w, h), force, sel, true);
+                stroke.move_to(&mut doc.buf, mirrored(fine, *flip, *shifted), force, sel, true);
             }
             doc.buf.keep_inside_guard();
             self.rng = rng;
@@ -1171,7 +1480,17 @@ impl Paint {
                     d.lx = x;
                     d.ly = y;
                 }
-                Tool::Line | Tool::Rect | Tool::Ellipse if eo.smooth && !eo.wrap && !eo.sym_x && !eo.sym_y => {
+                Tool::Clone | Tool::Heal => {
+                    if let Some(run) = &d.clone {
+                        clone::line(&mut doc.buf, run, (d.lx, d.ly), (x, y), eo.size, sel);
+                        doc.buf.keep_inside_guard();
+                    }
+                    d.lx = x;
+                    d.ly = y;
+                }
+                Tool::Line | Tool::Rect | Tool::Ellipse
+                    if eo.smooth && !eo.wrap && !symmetry::Sym::of(&eo, doc.buf.w as f32, doc.buf.h as f32).active() =>
+                {
                     doc.buf.revert();
                     let mut to = fine;
                     if shift {
@@ -1236,26 +1555,78 @@ impl Paint {
         doc.buf.keep_inside_guard();
         if new_sel.is_some() {
             self.sel = new_sel;
+            if d.tool == Tool::Select && d.new_sel {
+                self.shape = new_sel.filter(|_| self.opts.sel_ellipse).and_then(lasso::Shape::from_ellipse);
+            }
         }
+    }
+    /// Sets the selection to `new`, joined with the one there was when the press came (`base`: Shift adds, Alt takes away,
+    /// both keep the overlap). A click or a tiny loop leaves the selection as it was.
+    fn join_sel(&mut self, base: Option<(Rect, Option<lasso::Shape>)>, new: Option<lasso::Shape>) {
+        let Some((rect, shape)) = base else {
+            self.shape = new;
+            self.sel = self.shape.as_ref().map(|s| s.area);
+            return;
+        };
+        match (shape.clone().or_else(|| lasso::Shape::from_rect(rect)), new) {
+            (Some(b), Some(n)) => {
+                self.shape = lasso::Shape::combine(&b, &n, self.cur_mode);
+                self.sel = self.shape.as_ref().map(|s| s.area);
+            }
+            _ => {
+                self.shape = shape;
+                self.sel = Some(rect);
+            }
+        }
+    }
+    /// A click in Polygon mode adds a corner; a click on the first corner closes the shape (Enter does too).
+    fn poly_point(&mut self, doc: &mut Doc, at: (f32, f32)) {
+        let first = self.outline[0];
+        if self.outline.len() >= 3 && (first.0 - at.0).hypot(first.1 - at.1) <= POLY_CLOSE_PX {
+            self.poly_close(doc);
+        } else {
+            self.outline.push(at);
+        }
+    }
+    /// Selects the polygon being clicked out, joined with the selection there was.
+    fn poly_close(&mut self, doc: &mut Doc) {
+        let new = lasso::Shape::from_outline(&self.outline, doc.buf.w, doc.buf.h).filter(|s| s.area.w * s.area.h > 1);
+        self.outline.clear();
+        if self.opts.lasso_fill {
+            self.sel_base = None;
+            self.lasso_fill(doc, new);
+            return;
+        }
+        let base = self.sel_base.take();
+        self.join_sel(base, new);
     }
     fn end_draw(&mut self, doc: &mut Doc) {
         let Some(d) = self.drag.take() else { return };
+        let mut loop_fill = None;
         match d {
             Drag::Draw(mut d) => {
-                if d.tool == Tool::Lasso && d.mv.is_none() {
+                if d.tool == Tool::Lasso && d.mv.is_none() && !self.opts.lasso_poly && self.opts.lasso_fill {
+                    loop_fill = Some(lasso::Shape::from_outline(&self.outline, doc.buf.w, doc.buf.h).filter(|s| s.area.w * s.area.h > 1));
+                    self.outline.clear();
+                    self.sel_base = None;
+                } else if d.tool == Tool::Lasso && d.mv.is_none() && !self.opts.lasso_poly {
                     // A click, or a loop too small to see, is a click away: it clears the selection.
                     self.shape = lasso::Shape::from_outline(&self.outline, doc.buf.w, doc.buf.h).filter(|s| s.area.w * s.area.h > 1);
                     self.sel = self.shape.as_ref().map(|s| s.area);
                     self.outline.clear();
                 }
                 if !d.soft.is_empty() {
-                    let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
                     let (force, sel) = (self.force(), self.sel);
                     for (flip, shift, stroke) in &mut d.soft {
-                        stroke.move_to(&mut doc.buf, mirrored(d.raw, *flip, *shift, w, h), force, sel, false);
+                        stroke.move_to(&mut doc.buf, mirrored(d.raw, *flip, *shift), force, sel, false);
                     }
+                    // Wet paper belongs to one canvas: another canvas starts dry.
+                    if self.damp.0 != self.cur {
+                        self.damp = (self.cur, Default::default());
+                    }
+                    let now = self.start.elapsed().as_secs_f64();
                     for (_, _, stroke) in &mut d.soft {
-                        stroke.finish(&mut doc.buf, sel);
+                        stroke.finish_on(&mut doc.buf, sel, &mut self.damp.1, now);
                     }
                     let uuid = self.opts.brush.uuid.clone();
                     self.wet_carry = d
@@ -1269,22 +1640,18 @@ impl Paint {
                 if d.tool == Tool::Select && d.new_sel && self.sel.is_some_and(|s| s.w * s.h <= 1) {
                     self.sel = None;
                 }
-                if let Some((rect, shape)) = self.sel_base.take()
-                    && matches!(d.tool, Tool::Select | Tool::Lasso)
+                if matches!(d.tool, Tool::Select | Tool::Lasso)
                     && d.mv.is_none()
+                    && !(d.tool == Tool::Lasso && self.opts.lasso_poly)
+                    && !(d.tool == Tool::Lasso && self.opts.lasso_fill)
                 {
-                    let new = if d.tool == Tool::Select { self.sel.and_then(lasso::Shape::from_rect) } else { self.shape.clone() };
-                    let base = shape.clone().or_else(|| lasso::Shape::from_rect(rect));
-                    match (base, new) {
-                        (Some(b), Some(n)) => {
-                            self.shape = lasso::Shape::combine(&b, &n, self.cur_mode);
-                            self.sel = self.shape.as_ref().map(|s| s.area);
-                        }
-                        // A click or a tiny loop leaves the selection as it was.
-                        _ => {
-                            self.shape = shape;
-                            self.sel = Some(rect);
-                        }
+                    if let Some(base) = self.sel_base.take() {
+                        let new = if d.tool == Tool::Select {
+                            self.shape.clone().or_else(|| self.sel.and_then(lasso::Shape::from_rect))
+                        } else {
+                            self.shape.clone()
+                        };
+                        self.join_sel(Some(base), new);
                     }
                 }
                 if doc.buf.end() {
@@ -1302,6 +1669,9 @@ impl Paint {
                 };
             }
             _ => {}
+        }
+        if let Some(shape) = loop_fill {
+            self.lasso_fill(doc, shape);
         }
     }
     fn inside_selection(&self, x: i32, y: i32) -> bool {
@@ -1371,8 +1741,11 @@ impl Paint {
     }
 
     fn undo(&mut self, doc: &mut Doc) {
+        if self.live.is_some() {
+            return self.adjust_cancel(doc);
+        }
         if self.xform.is_some() {
-            return self.xform_cancel(doc);
+            return self.xform_undo(doc);
         }
         if doc.stack.undo(&mut doc.buf) {
             self.after_history(doc);
@@ -1380,6 +1753,9 @@ impl Paint {
     }
     fn redo(&mut self, doc: &mut Doc) {
         if self.xform.is_some() {
+            return self.xform_redo();
+        }
+        if self.live.is_some() {
             return;
         }
         if doc.stack.redo(&mut doc.buf) {
@@ -1402,10 +1778,14 @@ impl Paint {
     }
     /// The size the current tool draws at: the pixel eraser keeps its own (card 140).
     fn tool_size_mut(&mut self) -> &mut i32 {
-        if self.tool == Tool::Eraser { &mut self.opts.eraser_size } else { &mut self.opts.size }
+        match self.tool {
+            Tool::Eraser => &mut self.opts.eraser_size,
+            Tool::Clone | Tool::Heal => &mut self.opts.clone_size,
+            _ => &mut self.opts.size,
+        }
     }
     fn force(&self) -> f32 {
-        if self.pen_pressure { self.pressure.unwrap_or(1.0) } else { 1.0 }
+        if self.pen_pressure { self.shaped_pressure().unwrap_or(1.0) } else { 1.0 }
     }
     /// The pressure for the first dab of a stroke. A pen's press arrives before its first reading: drawing that dab at
     /// full size left a stray dot at the start of the line (QA-0077), so it starts light instead.
@@ -1419,15 +1799,16 @@ impl Paint {
     /// True (and says why in the status bar) when the current layer can't take paint because it is a folder or in a
     /// hidden folder (QA-0149): its pixels would never show.
     fn refuse_locked(&mut self, doc: &Doc) -> bool {
-        if doc.stack.list[doc.stack.active].lock_pixels {
-            self.status = "This layer's pixels are locked: unlock it in the Layers panel to change them".into();
+        if doc.stack.refuses_paint() {
+            self.status = "This layer can't take paint: unlock or rasterize it".into();
             return true;
         }
         false
     }
     fn refuse_folder(&mut self, doc: &Doc) -> bool {
         let k = doc.stack.active;
-        if doc.stack.list[k].folder {
+        // A folder's mask can be painted on (QA-0194); its own pixels can't.
+        if doc.stack.list[k].folder && !doc.stack.editing_mask() {
             self.status = "This is a folder: pick a layer in it to paint on".into();
             return true;
         }
@@ -1525,22 +1906,20 @@ impl Paint {
         doc.stack.add(&mut doc.buf, None, Some("Pasted".into()));
         self.place_import(doc, img);
     }
-    fn apply_adj(&mut self, doc: &mut Doc) {
-        doc.buf.guard = self.active_shape();
-        let a = self.adj;
-        if a == [0.0; 4] {
-            return;
-        }
-        self.filter(doc, false, |mut i| {
-            ops::hsbc(&mut i, a[0], a[1], a[2], a[3]);
-            i
-        });
-        self.adj = [0.0; 4];
-    }
-    fn export_png(&mut self, doc: &Doc, name: &str, tags: crate::modules::PictureTags) {
-        let n = format!("{name}.png");
-        match crate::imgfmt::png_tagged(doc.buf.w as u32, doc.buf.h as u32, &doc.stack.flat(&doc.buf), tags)
-            .map(|b| crate::ui::files::save_bytes(move || crate::ui::files::Dialog::new().add_filter("PNG", &["png"]).set_file_name(&n), b))
+    fn export_as(
+        &mut self,
+        doc: &Doc,
+        name: &str,
+        fmt: file_formats::ExportFmt,
+        quality: u8,
+        tags: crate::modules::PictureTags,
+        colour: file_formats::ExportColour,
+    ) {
+        let n = format!("{name}.{}", fmt.ext());
+        let (label, ext) = (fmt.label(), fmt.ext());
+        match fmt
+            .encode_in(&doc.stack, &doc.buf, tags, quality, colour)
+            .map(|b| crate::ui::files::save_bytes(move || crate::ui::files::Dialog::new().add_filter(label, &[ext]).set_file_name(&n), b))
         {
             Ok(_) => {}
             Err(e) => self.status = format!("Export failed: {e}"),
@@ -1550,18 +1929,36 @@ impl Paint {
         self.start_import_as(p, false);
     }
     fn start_import_as(&mut self, p: &std::path::Path, into: bool) {
-        let Ok(b) = std::fs::read(p) else {
-            self.status = format!("Could not read {}", p.display());
-            return;
-        };
-        let Some((w, h, d)) = crate::imgfmt::decode_rgba(&b) else {
-            self.status = "Could not decode image".into();
-            return;
+        let (w, h, d, layered) = if file_formats::is_layered(p) {
+            let Some((stack, live)) = file_formats::open_layered(p) else {
+                self.status = format!("Could not read {}", p.display());
+                return;
+            };
+            (live.w as u32, live.h as u32, stack.flat(&live), Some(Box::new((stack, live))))
+        } else {
+            let Ok(b) = std::fs::read(p) else {
+                self.status = format!("Could not read {}", p.display());
+                return;
+            };
+            let Some((w, h, d, from)) = crate::imgfmt::decode_rgba_managed(&b) else {
+                self.status = "Could not decode image".into();
+                return;
+            };
+            if let Some(from) = from {
+                self.status = file_formats::converted_note(&from);
+            }
+            (w, h, d, None)
         };
         let name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("image").to_string();
         let (iw, ih) = (w.min(new_texture::MAX_SIDE as u32) as i32, h.min(new_texture::MAX_SIDE as u32) as i32);
-        self.dialog =
-            Some(Dialog::Import { name, img: Img { w: w as i32, h: h as i32, d }, into: into && self.cur.is_some(), w: iw, h: ih });
+        self.dialog = Some(Dialog::Import {
+            name,
+            img: Img { w: w as i32, h: h as i32, d },
+            into: into && self.cur.is_some(),
+            w: iw,
+            h: ih,
+            layered,
+        });
     }
 
     fn draw_noise(w: i32, h: i32) -> Vec<u8> {
@@ -1621,15 +2018,30 @@ impl Tab for Paint {
     fn run(&mut self, action: &crate::ui::actions::Action, _cx: &mut TabCtx) {
         self.queued.push(action.id);
     }
+    fn menus(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        self.shell_menus(ui);
+    }
+    fn has_file_items(&self) -> bool {
+        true
+    }
+    fn file_items(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        self.shell_file_items(ui, cx);
+    }
+    fn bar_end(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        self.shell_bar_end(ui, cx);
+    }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if crate::theme::rename_key(ui.ctx()) {
             crate::theme::focus_field(ui.ctx(), "paint_layer_name");
         }
         let ctx = ui.ctx().clone();
+        // One type scale and control size for all of Paint's chrome (docs/design.md, Redesign system).
+        crate::theme::chrome_scale(ui.style_mut());
         self.shortcuts.show(&ctx, "Paint shortcuts", actions::TAB, &actions::ACTIONS);
         self.consume_shared_events(cx);
         self.board_pick(ui);
         let mut doc = self.sync(cx);
+        self.timelapse_capture(cx);
         self.place_on_board(cx);
         self.xform_check(doc.as_mut());
         if !self.queued.is_empty()
@@ -1646,203 +2058,33 @@ impl Tab for Paint {
         if let Some(p) = crate::ui::files::take(references::PICK_KEY) {
             self.add_reference(&p);
         }
+        let hidden = crate::ui::dock::adaptive::tab_hides(&ctx);
         // Docked panels touch each other and the window edges, each outlined (docs/design.md, QA-0007).
-        egui::Panel::top("paint_top").frame(crate::theme::dock_bar()).show(ui, |ui| self.top_bar(ui, cx, &mut doc));
-        // One canvas needs no strip: it shows from the second open canvas on, so the work keeps the room.
-        if doc.is_some() && (self.open.len() > 1 || self.board_on) {
-            egui::Panel::top("paint_tabs").frame(crate::theme::dock_bar()).show(ui, |ui| self.tab_strip(ui, cx));
+        // Paint's menus and Export are in the shell's top bar (Tab::menus, Tab::bar_end); no menu bar row of its own.
+        self.take_wanted_history(&mut doc);
+        if doc.is_some() {
+            egui::Panel::top("paint_tool_bar").frame(crate::theme::bar_frame()).show(ui, |ui| self.tool_bar(ui, &mut doc));
         }
-        egui::Panel::bottom("paint_status").frame(crate::theme::dock_bar()).show(ui, |ui| self.palette_bar(ui, cx, doc.as_ref()));
-        egui::Panel::left("paint_tools")
-            .exact_size(TOOL_COLUMN_W)
-            .resizable(false)
-            .frame(crate::theme::dock())
-            .show(ui, |ui| self.tool_column(ui));
-        // Colour, Brushes and Layers are separate docks, each shown or hidden on its own (QA review F4). They share a
-        // column and touch from top to bottom; the last one open takes the rest of the height. Their order and side
-        // are moved with the buttons on each dock (QA-0044) and kept between runs.
-        let lay_id = egui::Id::unique("paint_dock_layout");
-        self.keep_docks(&ctx);
-        let mut lay: ([usize; 3], [bool; 3]) = ctx.data_mut(|m| *m.get_persisted_mut_or(lay_id, ([0, 1, 2], [false; 3])));
-        let open = [self.colour_open, self.brushes_open, self.layers_open];
-        let mut moved = None;
-        let mut hidden = None;
-        let rects_id = egui::Id::unique("paint_dock_rects");
-        let prev: [Option<ERect>; 3] = ctx.data(|m| m.get_temp(rects_id)).unwrap_or_default();
-        let mut rects: [Option<ERect>; 3] = [None; 3];
-        let mut dropped = None;
-        let centre = ctx.content_rect().center().x;
-        for left in [false, true] {
-            let shown: Vec<usize> = lay.0.iter().copied().filter(|k| open[*k] && lay.1[*k] == left).collect();
-            let Some(d) = doc.as_mut().filter(|_| !shown.is_empty()) else { continue };
-            let side = if left { egui::Panel::left("paint_docks_left") } else { egui::Panel::right("paint_layers") };
-            side.default_size(DOCK_W).size_range(DOCK_MIN_W..=DOCK_MAX_W).frame(egui::Frame::NONE).show(ui, |ui| {
-                for (n, &k) in shown.iter().enumerate() {
-                    let id = ["paint_colour_dock", "paint_brushes_dock", "paint_layers_dock"][k];
-                    let mut body = |ui: &mut egui::Ui| {
-                        let top = ui.max_rect().right_top();
-                        rects[k] = Some(ui.max_rect());
-                        // The handle and menu sit on the dock's title row (offset 10 = the title's top margin), not on a row of their own.
-                        crate::theme::fixed_panel(ui, |ui| match k {
-                            0 => self.colour_panel(ui),
-                            1 => self.brush_panel(ui),
-                            _ => self.layer_panel(ui, d),
-                        });
-                        let r = egui::Rect::from_min_size(top + DOCK_MOVER_OFFSET, DOCK_MOVER_SIZE);
-                        // A child ui, not ui.put: the bar overhangs the dock's top edge, and put would count that overhang in the panel's
-                        // content height, so the resizable dock grew a little every frame.
-                        let mut bar = ui.new_child(egui::UiBuilder::new().max_rect(r));
-                        (|ui: &mut egui::Ui| {
-                            ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = crate::theme::SPACE_XS;
-                                let name = ["Colour", "Brushes", "Layers"][k];
-                                // Dragging the handle moves the dock: drop it on another dock (above or below it) or on the other half of the window.
-                                let (hr, hresp) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::drag());
-                                let tint =
-                                    if hresp.hovered() || hresp.dragged() { crate::theme::TEXT } else { crate::theme::TEXT_SECONDARY };
-                                crate::theme::glyph(ui.painter(), "move", hr.center(), tint);
-                                let hresp = hresp.on_hover_text(format!("Drag to move {name}")).on_hover_cursor(egui::CursorIcon::Grab);
-                                if hresp.dragged() {
-                                    ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
-                                    if let Some(p) = ctx.pointer_latest_pos() {
-                                        let (to_left, target) = dock_drop(p, centre, &prev, &lay, &open, k);
-                                        let area = match target {
-                                            Some((j, after)) => prev[j].map(|r| {
-                                                if after {
-                                                    ERect::from_min_max(pos2(r.min.x, r.center().y), r.max)
-                                                } else {
-                                                    ERect::from_min_max(r.min, pos2(r.max.x, r.center().y))
-                                                }
-                                            }),
-                                            None => None,
-                                        }
-                                        .unwrap_or_else(|| {
-                                            let c = ctx.content_rect();
-                                            if to_left {
-                                                ERect::from_min_max(c.min, pos2(centre, c.max.y))
-                                            } else {
-                                                ERect::from_min_max(pos2(centre, c.min.y), c.max)
-                                            }
-                                        });
-                                        ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("paint_dock_drop")))
-                                            .rect_filled(area, 6.0, crate::theme::a(crate::theme::ACCENT, 64));
-                                    }
-                                }
-                                if hresp.drag_stopped()
-                                    && let Some(p) = ctx.pointer_latest_pos()
-                                {
-                                    let (to_left, target) = dock_drop(p, centre, &prev, &lay, &open, k);
-                                    dropped = Some((k, to_left, target));
-                                }
-                                // The dock's own menu, as painting apps give each palette: its settings and Hide. Moving also works by dragging the handle.
-                                crate::theme::icon_menu(ui, "menu", &format!("{name} dock: settings and hide"), |ui| {
-                                    if n > 0
-                                        && crate::theme::icon_text_button(ui, "up", "Move up", false, "Swap places with the dock above")
-                                            .clicked()
-                                    {
-                                        moved = Some((k, shown[n - 1]));
-                                        ui.close();
-                                    }
-                                    if n + 1 < shown.len()
-                                        && crate::theme::icon_text_button(ui, "down", "Move down", false, "Swap places with the dock below")
-                                            .clicked()
-                                    {
-                                        moved = Some((k, shown[n + 1]));
-                                        ui.close();
-                                    }
-                                    let (icon, to) = if left { ("right", "right") } else { ("left", "left") };
-                                    if crate::theme::icon_text_button(
-                                        ui,
-                                        icon,
-                                        &format!("Move to the {to}"),
-                                        false,
-                                        "Put this dock on the other side of the canvas",
-                                    )
-                                    .clicked()
-                                    {
-                                        moved = Some((k, k));
-                                        ui.close();
-                                    }
-                                    ui.separator();
-                                    let tip = "Show it again from the Docks menu";
-                                    if crate::theme::icon_text_button(ui, "eye", &format!("Hide {name}"), false, tip).clicked() {
-                                        hidden = Some(k);
-                                        ui.close();
-                                    }
-                                });
-                            })
-                            .response
-                        })(&mut bar);
-                    };
-                    if n + 1 == shown.len() {
-                        egui::CentralPanel::default().frame(crate::theme::dock()).show(ui, |ui| body(ui));
-                    } else {
-                        // fixed_panel does not report its height, so the dock gets a starting height to drag from.
-                        let start = if k == 0 { DOCK_START_H_COLOUR } else { DOCK_START_H_BRUSHES };
-                        egui::Panel::top(id)
-                            .resizable(true)
-                            .default_size(start)
-                            .size_range(if k == 0 { DOCK_MIN_H_COLOUR } else { DOCK_MIN_H }..=640.0)
-                            .frame(crate::theme::dock())
-                            .show(ui, |ui| body(ui));
-                    }
-                }
-            });
+        egui::Panel::bottom("paint_status").frame(crate::theme::bar_frame()).show(ui, |ui| self.status_bar(ui, doc.as_ref()));
+        if !hidden {
+            egui::Panel::left("paint_tools")
+                .exact_size(crate::theme::rail_width(&ctx, "paint_tools"))
+                .resizable(false)
+                .frame(crate::theme::flush_dock())
+                .show(ui, |ui| self.tool_column(ui));
         }
-        match hidden {
-            Some(0) => self.colour_open = false,
-            Some(1) => self.brushes_open = false,
-            Some(_) => self.layers_open = false,
-            None => {}
+        // Screenshots of the built-in templates (dev builds only): KILN_PAINT_TEMPLATE names the one to show.
+        #[cfg(feature = "dev")]
+        if let Some(w) = std::env::var("KILN_PAINT_TEMPLATE").ok().and_then(|n| docks::presets().into_iter().find(|w| w.name == n)) {
+            self.apply_layout(&ctx, &w.layout);
         }
-        ctx.data_mut(|m| m.insert_temp(rects_id, rects));
-        if let Some((k, to_left, target)) = dropped {
-            lay.1[k] = to_left;
-            let mut order: Vec<usize> = lay.0.iter().copied().filter(|x| *x != k).collect();
-            let at = target.and_then(|(j, after)| order.iter().position(|x| *x == j).map(|i| i + usize::from(after)));
-            order.insert(at.unwrap_or(order.len()), k);
-            lay.0 = [order[0], order[1], order[2]];
-            ctx.data_mut(|m| m.insert_persisted(lay_id, lay));
-        }
-        if let Some((a, b)) = moved {
-            if a == b {
-                lay.1[a] = !lay.1[a];
-            } else if let (Some(i), Some(j)) = (lay.0.iter().position(|x| *x == a), lay.0.iter().position(|x| *x == b)) {
-                lay.0.swap(i, j);
-            }
-            ctx.data_mut(|m| m.insert_persisted(lay_id, lay));
-        }
-        // Added after the layers dock so it sits between that dock and the canvas.
-        if self.props_open && doc.is_some() {
-            egui::Panel::right("paint_tool_props")
-                .default_size(DOCK_W)
-                .size_range(DOCK_MIN_W..=DOCK_MAX_W)
-                .frame(crate::theme::dock())
-                .show(ui, |ui| {
-                    let top = ui.max_rect().right_top();
-                    crate::theme::fixed_panel(ui, |ui| {
-                        egui::ScrollArea::vertical().auto_shrink([false, true]).show(ui, |ui| self.tool_panel(ui, &mut doc));
-                    });
-                    let r = egui::Rect::from_min_size(top + egui::vec2(-30.0, 10.0), egui::vec2(28.0, 24.0));
-                    let mut hide = false;
-                    ui.put(r, |ui: &mut egui::Ui| {
-                        crate::theme::icon_menu(ui, "menu", "Tool properties dock: hide", |ui| {
-                            let tip = "Show it again from the Docks menu";
-                            if crate::theme::icon_text_button(ui, "eye", "Hide Tool properties", false, tip).clicked() {
-                                hide = true;
-                                ui.close();
-                            }
-                        })
-                        .response
-                    });
-                    if hide {
-                        self.props_open = false;
-                    }
-                });
+        if doc.is_some() {
+            self.docks_ui(ui, cx, &mut doc, hidden);
         }
         let empty = egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| {
+                self.canvas_tabs_row(ui, cx);
                 let empty = self.canvas_ui(ui, &mut doc);
                 self.board_ui(ui, cx);
                 empty
@@ -1850,15 +2092,25 @@ impl Tab for Paint {
             .inner;
         match empty {
             Some(0) => self.new_dialog(cx),
-            Some(_) => crate::ui::files::pick("paint_img", || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS)),
+            Some(_) => crate::ui::files::pick("paint_img", || {
+                crate::ui::files::Dialog::new()
+                    .add_filter("Images", &crate::imgfmt::EXTS)
+                    .add_filter("Layered images", &file_formats::LAYERED)
+            }),
             None => {}
         }
         self.references_ui(&ctx);
-        self.float_card(&ctx, cx, &mut doc);
+        self.adjust_window(&ctx, &mut doc);
         self.navigator_card(&ctx, cx, &doc);
-        self.xform_bar(&ctx, &mut doc);
+        self.xform_tick(&ctx);
+        self.xform_settle(ctx.input(|i| i.pointer.any_down()));
+        if let Some(d) = doc.as_mut() {
+            self.xform_paint(d);
+        }
         self.sel_bar(&ctx, &mut doc);
-        self.brush_popup(&ctx);
+        self.zoom_pill(&ctx, doc.as_ref());
+        self.text_ui(&ctx, &mut doc);
+        self.pen_curve_load(&ctx);
         self.dialogs(&ctx, cx, &mut doc);
         if let Some(d) = doc.as_mut() {
             // Layer changes become one undo step each, a slider drag when the pointer is let go.
@@ -1892,12 +2144,21 @@ impl Tab for Paint {
         Some(made)
     }
     fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
-        if is_img_ext(p) {
+        if is_img_ext(p) || file_formats::is_layered(p) {
             self.start_import(p);
             true
         } else {
             false
         }
+    }
+    fn started_new(&mut self, cx: &mut TabCtx) {
+        if !cx.shared.textures.is_empty() {
+            crate::modules::notify(
+                crate::modules::Level::Info,
+                "The canvases stay open: another open module uses them. Close it first for an empty file",
+            );
+        }
+        self.new_dialog(cx);
     }
     /// Counts every change `save_entries` would write, so the unsaved and autosave checks never encode a big
     /// canvas's layers to find out (QA-0122).
@@ -1916,6 +2177,7 @@ impl Tab for Paint {
             d.id.hash(&mut h);
             d.stack.revision(&d.buf, &mut h);
         }
+        self.timelapse_revision(&mut h);
         let mut kept: Vec<_> = self.kept.iter().collect();
         kept.sort_by_key(|(id, _)| **id);
         for (id, (meta, pictures)) in kept {
@@ -1927,7 +2189,7 @@ impl Tab for Paint {
         for d in self.docs.values() {
             if d.push_at.get().is_some() {
                 let flat = match &d.view {
-                    Some(view) if d.buf.dirty.is_none() && !d.stack.simple() => view.px.clone(),
+                    Some(view) if d.buf.dirty.is_none() && d.stale.is_none() && !d.stack.simple() => view.px.clone(),
                     _ => d.stack.flat(&d.buf),
                 };
                 cx.shared.update_texture(d.id, d.buf.w as u32, d.buf.h as u32, flat);
@@ -1949,6 +2211,7 @@ impl Tab for Paint {
             ("anims.json".into(), serde_json::to_vec_pretty(&serde_json::json!({"version": 1, "animations": anims})).unwrap_or_default()),
         ];
         out.extend(ref_files);
+        out.extend(self.timelapse_files());
         let mut all: std::collections::BTreeMap<u32, (serde_json::Value, Vec<Vec<u8>>)> =
             self.kept.iter().map(|(id, v)| (*id, v.clone())).collect();
         for (id, d) in &self.docs {
@@ -1975,6 +2238,7 @@ impl Tab for Paint {
         self.anims.clear();
         self.kept.clear();
         self.reset_view_state();
+        self.load_timelapse(e);
         for (name, bytes) in e {
             let Some(id) = name.strip_prefix("layers/").and_then(|n| n.strip_suffix(".json")).and_then(|n| n.parse::<u32>().ok()) else {
                 continue;
@@ -2001,6 +2265,8 @@ impl Tab for Paint {
             self.board_on = s.board_on;
             self.board_pos = s.board_pos;
             self.refs_shown = s.refs_shown;
+            self.guides = s.guides;
+            self.assist = s.assist;
             self.load_references(s.refs, e);
         }
         if let Some(v) = e.get("anims.json").and_then(|b| crate::project::parse::<serde_json::Value>(b)) {
@@ -2014,23 +2280,4 @@ impl Tab for Paint {
     fn test_scenario(&mut self, cx: &mut TabCtx) {
         self.scenario(cx);
     }
-}
-
-/// Where a dragged dock lands: the side under the pointer, and the dock it is over with whether it goes after it.
-fn dock_drop(
-    p: Pos2,
-    centre: f32,
-    rects: &[Option<ERect>; 3],
-    lay: &([usize; 3], [bool; 3]),
-    open: &[bool; 3],
-    k: usize,
-) -> (bool, Option<(usize, bool)>) {
-    let left = p.x < centre;
-    let target = lay
-        .0
-        .iter()
-        .copied()
-        .filter(|j| *j != k && open[*j] && lay.1[*j] == left)
-        .find_map(|j| rects[j].filter(|r| r.contains(p)).map(|r| (j, p.y > r.center().y)));
-    (left, target)
 }

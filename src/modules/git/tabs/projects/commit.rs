@@ -105,7 +105,7 @@ fn draw_row(ui: &mut egui::Ui, row: &DiffRow) {
     let (fill, ink) = match row.kind {
         '+' => (theme::a(theme::SUCCESS, 30), theme::TEXT),
         '-' => (theme::a(theme::DANGER, 30), theme::TEXT),
-        '@' => (theme::SURFACE, theme::TEXT_MUTED),
+        '@' => (theme::DOCK, theme::TEXT_MUTED),
         _ => (Color32::TRANSPARENT, theme::TEXT_SECONDARY),
     };
     let text = ui.painter().layout_no_wrap(row.text.clone(), font.clone(), ink);
@@ -465,7 +465,7 @@ impl Commit {
             .show_rows(ui, 24.0, self.files.len(), |ui, range| {
                 for f in &self.files[range] {
                     ui.horizontal(|ui| {
-                        ui.visuals_mut().selection.bg_fill = theme::SURFACE_RAISED;
+                        ui.visuals_mut().selection.bg_fill = theme::CONTROL;
                         ui.visuals_mut().selection.stroke = egui::Stroke::new(1.0, theme::TEXT);
                         let mut on = !self.skip.contains(&f.path);
                         if ui

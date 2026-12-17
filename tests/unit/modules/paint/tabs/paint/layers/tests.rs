@@ -409,7 +409,7 @@ fn bring_back_after_merging_many_returns_every_layer() {
 
 #[test]
 fn the_old_blend_mode_numbers_keep_their_names_and_the_new_ones_work() {
-    assert_eq!(MODES.len(), 22);
+    assert_eq!(MODES.len(), 25);
     assert_eq!(MODES[1], "Multiply");
     assert_eq!(MODES[6], "Lighten");
     let grey = [200u8, 200, 200, 255];
@@ -439,4 +439,72 @@ fn a_reference_layer_is_the_picture_fill_and_the_wand_search_when_it_is_not_the_
     assert!(s.reference_px(&b).is_some());
     s.active = 0;
     assert!(s.reference_px(&b).is_none());
+}
+
+#[test]
+fn history_names_each_step_and_lists_undone_ones_apart() {
+    let mut s = Stack::default();
+    let mut b = live();
+    s.track(true);
+    s.add(&mut b, None, Some("Sky".into()));
+    s.track(true);
+    s.list[s.active].opacity = 0.5;
+    s.track(true);
+    let (done, undone) = s.steps();
+    assert_eq!(done.len(), 2);
+    let words = |r: &StepRow| (r.glyph, r.text.clone());
+    assert_eq!(words(&done[0]), ("plus", "New layer: Sky".to_string()));
+    assert_eq!(words(&done[1]), ("layers", "Opacity of Sky".to_string()));
+    assert!(undone.is_empty());
+    assert!(s.undo(&mut b));
+    let (done, undone) = s.steps();
+    assert_eq!(done.len(), 1);
+    assert_eq!(undone.iter().map(words).collect::<Vec<_>>(), vec![("layers", "Opacity of Sky".to_string())]);
+}
+
+#[test]
+fn a_step_keeps_the_time_it_was_done_through_undo_and_redo() {
+    let mut s = Stack::default();
+    let mut b = live();
+    s.track(true);
+    let before = crate::util::time::unix_now();
+    s.add(&mut b, None, Some("Sky".into()));
+    s.track(true);
+    let at = s.steps().0[0].at;
+    assert!(at >= before && at <= crate::util::time::unix_now());
+    assert!(s.undo(&mut b));
+    assert_eq!(s.steps().1[0].at, at);
+    assert!(s.redo(&mut b));
+    assert_eq!(s.steps().0[0].at, at);
+}
+
+#[test]
+fn effects_made_again_only_where_painted_match_a_full_redraw() {
+    // Blur 4 spreads 6 px (three box passes of radius 2), past the blur + 1 a reach once counted.
+    for blur in [5, 4, 1] {
+        patched_effects_match(blur);
+    }
+}
+
+fn patched_effects_match(blur: u32) {
+    let n = 96;
+    let mut b = PixBuf::new(n, n, vec![0; (n * n * 4) as usize]);
+    let mut s = Stack::default();
+    s.add(&mut b, None, None);
+    let k = s.active;
+    s.list[k].effects.shadow.on = true;
+    s.list[k].effects.shadow.blur = blur;
+    s.list[k].effects.outline.on = true;
+    let mut view = s.flat(&b);
+    b.dirty = None;
+    for y in 40..52 {
+        for x in 30..47 {
+            b.put(x, y, [250, 20, 20, 255]);
+        }
+    }
+    let area = s.fx_area(b.dirty.take().unwrap());
+    assert!(area.w < n / 2, "only the painted area is redrawn");
+    s.compose_into(&b, &mut view, area);
+    s.fx_cache.lock().unwrap().clear();
+    assert!(view == s.flat(&b), "patched effects differ from a full redraw (shadow blur {blur})");
 }

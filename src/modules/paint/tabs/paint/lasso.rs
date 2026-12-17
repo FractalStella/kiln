@@ -62,8 +62,44 @@ impl Shape {
         bits.iter().any(|b| *b > 0).then(|| Shape { area, bits: Arc::new(bits), outline: Arc::new(outline), edges: Arc::default() })
     }
 
+    /// Straight RGBA pixels for `area`, `colour` times how much of each pixel `shape` covers (all of it with no shape).
+    pub fn fill_pixels(shape: Option<&Shape>, area: Rect, colour: [u8; 4]) -> Vec<u8> {
+        let mut d = Vec::with_capacity((area.w.max(0) * area.h.max(0) * 4) as usize);
+        for y in 0..area.h {
+            for x in 0..area.w {
+                let cover = shape.map_or(255, |s| s.cover(area.x + x, area.y + y)) as u32;
+                d.extend_from_slice(&[colour[0], colour[1], colour[2], (colour[3] as u32 * cover / 255) as u8]);
+            }
+        }
+        d
+    }
+
+    /// What a Lasso fill paints: the loop, kept inside `held` (the selection that was there) when there is one.
+    pub fn kept_inside(&self, held: Option<&Shape>) -> Option<Shape> {
+        match held {
+            Some(h) => Shape::combine(h, self, SelMode::Intersect),
+            None => Some(self.clone()),
+        }
+    }
+
     pub fn from_rect(r: Rect) -> Option<Shape> {
         (!r.is_empty()).then(|| Shape::from_mask(r, vec![255; (r.w * r.h) as usize]))
+    }
+
+    /// The ellipse inside `r`, hard-edged (Select with Ellipse on).
+    pub fn from_ellipse(r: Rect) -> Option<Shape> {
+        if r.is_empty() {
+            return None;
+        }
+        let (cx, cy) = (r.w as f32 / 2.0, r.h as f32 / 2.0);
+        let bits = (0..r.h)
+            .flat_map(|y| (0..r.w).map(move |x| (x, y)))
+            .map(|(x, y)| {
+                let (dx, dy) = ((x as f32 + 0.5 - cx) / cx, (y as f32 + 0.5 - cy) / cy);
+                if dx * dx + dy * dy <= 1.0 { 255 } else { 0 }
+            })
+            .collect();
+        Some(Shape::from_mask(r, bits))
     }
 
     /// A shape from a coverage mask over `area`; the border is drawn from where the mask is at least half.
@@ -160,6 +196,32 @@ impl Shape {
             cur = next;
         }
         Shape::trimmed(area, cur)
+    }
+
+    /// The painted part of a layer, as much selected as it is opaque (Select pixels in the layer menu).
+    pub fn from_alpha(px: &[u8], width: i32, height: i32) -> Option<Shape> {
+        Shape::trimmed(Rect::new(0, 0, width, height), px.chunks_exact(4).map(|p| p[3]).collect())
+    }
+    /// A selection from one coverage value per canvas pixel (a layer mask, QA-0194).
+    pub fn from_values(values: Vec<u8>, width: i32, height: i32) -> Option<Shape> {
+        Shape::trimmed(Rect::new(0, 0, width, height), values)
+    }
+    /// How much each canvas pixel is selected, one value per pixel.
+    pub fn values(&self, width: i32, height: i32) -> Vec<u8> {
+        let mut out = vec![0u8; (width.max(0) * height.max(0)) as usize];
+        let r = self.area.clip(width, height);
+        for y in r.y..r.y + r.h {
+            for x in r.x..r.x + r.w {
+                out[(y * width + x) as usize] = self.cover(x, y);
+            }
+        }
+        out
+    }
+
+    /// The pixels close to `colour` (each channel within `fuzz`) that are not transparent: Colour range.
+    pub fn from_colour(px: &[u8], width: i32, height: i32, colour: [u8; 4], fuzz: u8) -> Option<Shape> {
+        let bits = px.chunks_exact(4).map(|p| if p[3] > 0 && (0..3).all(|c| p[c].abs_diff(colour[c]) <= fuzz) { 255 } else { 0 }).collect();
+        Shape::trimmed(Rect::new(0, 0, width, height), bits)
     }
 
     /// What this selection leaves out, over the whole picture.
@@ -261,6 +323,136 @@ pub fn cut(buf: &mut PixBuf, image: &Img, x0: i32, y0: i32) {
     }
 }
 
+/// A texel as premultiplied colour and alpha, zero outside the picture.
+fn read_px(image: &Img, x: i32, y: i32) -> [f32; 4] {
+    if x < 0 || y < 0 || x >= image.w || y >= image.h {
+        return [0.0; 4];
+    }
+    let i = ((y * image.w + x) * 4) as usize;
+    let a = image.d[i + 3] as f32;
+    [image.d[i] as f32 * a, image.d[i + 1] as f32 * a, image.d[i + 2] as f32 * a, a]
+}
+
+/// The picture at texel point (`u`, `v`): bilinear when `smooth`, else the texel it falls in. Premultiplied.
+pub(super) fn sample(image: &Img, u: f32, v: f32, smooth: bool) -> [f32; 4] {
+    if !smooth {
+        return read_px(image, (u + 1e-4).floor() as i32, (v + 1e-4).floor() as i32);
+    }
+    let (fx, fy) = (u - 0.5, v - 0.5);
+    let (ix, iy) = (fx.floor(), fy.floor());
+    let (tx, ty) = (fx - ix, fy - iy);
+    let mut sum = [0.0; 4];
+    for (ox, oy, weight) in [(0, 0, (1.0 - tx) * (1.0 - ty)), (1, 0, tx * (1.0 - ty)), (0, 1, (1.0 - tx) * ty), (1, 1, tx * ty)] {
+        let part = read_px(image, ix as i32 + ox, iy as i32 + oy);
+        for k in 0..4 {
+            sum[k] += part[k] * weight;
+        }
+    }
+    sum
+}
+
+/// The matrix taking the unit square to the quad `p` (top left, top right, bottom right, bottom left), row by row;
+/// None when the quad is degenerate (QA-0193).
+pub(super) fn square_to_quad(p: [(f32, f32); 4]) -> Option<[f64; 9]> {
+    let q = p.map(|(x, y)| (x as f64, y as f64));
+    let (sx, sy) = (q[0].0 - q[1].0 + q[2].0 - q[3].0, q[0].1 - q[1].1 + q[2].1 - q[3].1);
+    let (g, h) = if sx.abs() < 1e-9 && sy.abs() < 1e-9 {
+        (0.0, 0.0)
+    } else {
+        let (dx1, dx2, dy1, dy2) = (q[1].0 - q[2].0, q[3].0 - q[2].0, q[1].1 - q[2].1, q[3].1 - q[2].1);
+        let den = dx1 * dy2 - dx2 * dy1;
+        if den.abs() < 1e-9 {
+            return None;
+        }
+        ((sx * dy2 - dx2 * sy) / den, (dx1 * sy - sx * dy1) / den)
+    };
+    Some([
+        q[1].0 - q[0].0 + g * q[1].0,
+        q[3].0 - q[0].0 + h * q[3].0,
+        q[0].0,
+        q[1].1 - q[0].1 + g * q[1].1,
+        q[3].1 - q[0].1 + h * q[3].1,
+        q[0].1,
+        g,
+        h,
+        1.0,
+    ])
+}
+
+fn invert3(m: [f64; 9]) -> Option<[f64; 9]> {
+    let c = [
+        m[4] * m[8] - m[5] * m[7],
+        m[2] * m[7] - m[1] * m[8],
+        m[1] * m[5] - m[2] * m[4],
+        m[5] * m[6] - m[3] * m[8],
+        m[0] * m[8] - m[2] * m[6],
+        m[2] * m[3] - m[0] * m[5],
+        m[3] * m[7] - m[4] * m[6],
+        m[1] * m[6] - m[0] * m[7],
+        m[0] * m[4] - m[1] * m[3],
+    ];
+    let det = m[0] * c[0] + m[1] * c[3] + m[2] * c[6];
+    if det.abs() < 1e-12 {
+        return None;
+    }
+    Some(c.map(|v| v / det))
+}
+
+/// Where canvas point (`x`, `y`) falls on the picture, in its own texels, when the picture is stretched over the quad
+/// `p`; None outside the quad's plane or for a degenerate quad. Used by `warp` and by the tests.
+pub fn quad_source(p: [(f32, f32); 4], size: (i32, i32), x: f32, y: f32) -> Option<(f32, f32)> {
+    let inv = invert3(square_to_quad(p)?)?;
+    let w = inv[6] * x as f64 + inv[7] * y as f64 + inv[8];
+    if w.abs() < 1e-12 {
+        return None;
+    }
+    let u = (inv[0] * x as f64 + inv[1] * y as f64 + inv[2]) / w;
+    let v = (inv[3] * x as f64 + inv[4] * y as f64 + inv[5]) / w;
+    Some((u as f32 * size.0 as f32, v as f32 * size.1 as f32))
+}
+
+/// The picture stretched over the quad `p` (canvas texels: top left, top right, bottom right, bottom left), as skew,
+/// distort and perspective do (QA-0193). Only the part inside a `canvas`-sized area is made; returns it and its top
+/// left corner. Pixels the quad does not cover stay clear.
+pub fn warp(image: &Img, p: [(f32, f32); 4], smooth: bool, canvas: (i32, i32)) -> (Img, i32, i32) {
+    let none = || (Img::new(1, 1), 0, 0);
+    let (mut lo, mut hi) = ((f32::MAX, f32::MAX), (f32::MIN, f32::MIN));
+    for (x, y) in p {
+        lo = (lo.0.min(x), lo.1.min(y));
+        hi = (hi.0.max(x), hi.1.max(y));
+    }
+    let (x0, y0) = ((lo.0.floor().max(0.0)) as i32, (lo.1.floor().max(0.0)) as i32);
+    let (x1, y1) = ((hi.0.ceil().min(canvas.0 as f32)) as i32, (hi.1.ceil().min(canvas.1 as f32)) as i32);
+    if x1 <= x0 || y1 <= y0 || image.w < 1 || image.h < 1 {
+        return none();
+    }
+    let Some(inv) = square_to_quad(p).and_then(invert3) else { return none() };
+    let (w, h) = (x1 - x0, y1 - y0);
+    let (cx, cy) = (p.iter().map(|q| q.0 as f64).sum::<f64>() / 4.0, p.iter().map(|q| q.1 as f64).sum::<f64>() / 4.0);
+    let side = (inv[6] * cx + inv[7] * cy + inv[8]).signum();
+    let mut d = vec![0u8; (w * h * 4) as usize];
+    for y in 0..h {
+        for x in 0..w {
+            let (fx, fy) = ((x0 + x) as f64 + 0.5, (y0 + y) as f64 + 0.5);
+            let den = inv[6] * fx + inv[7] * fy + inv[8];
+            if den * side <= 1e-12 {
+                continue;
+            }
+            let u = ((inv[0] * fx + inv[1] * fy + inv[2]) / den) as f32 * image.w as f32;
+            let v = ((inv[3] * fx + inv[4] * fy + inv[5]) / den) as f32 * image.h as f32;
+            let s = sample(image, u, v, smooth);
+            if s[3] > 0.0 {
+                let i = ((y * w + x) * 4) as usize;
+                for k in 0..3 {
+                    d[i + k] = (s[k] / s[3]).round().clamp(0.0, 255.0) as u8;
+                }
+                d[i + 3] = s[3].round().clamp(0.0, 255.0) as u8;
+            }
+        }
+    }
+    (Img { w, h, d }, x0, y0)
+}
+
 pub fn transform(image: &Img, degrees: f32, scale_x: f32, scale_y: f32, smooth: bool) -> Img {
     let (sin, cos) = degrees.to_radians().sin_cos();
     let (sx, sy) = (if scale_x.abs() < 0.01 { 0.01 } else { scale_x }, if scale_y.abs() < 0.01 { 0.01 } else { scale_y });
@@ -269,36 +461,13 @@ pub fn transform(image: &Img, degrees: f32, scale_x: f32, scale_y: f32, smooth: 
     let reach_y = (half_w * sx).abs() * sin.abs() + (half_h * sy).abs() * cos.abs();
     let w = ((reach_x * 2.0 - 0.01).ceil() as i32).clamp(1, 8192);
     let h = ((reach_y * 2.0 - 0.01).ceil() as i32).clamp(1, 8192);
-    let read = |x: i32, y: i32| -> [f32; 4] {
-        if x < 0 || y < 0 || x >= image.w || y >= image.h {
-            return [0.0; 4];
-        }
-        let i = ((y * image.w + x) * 4) as usize;
-        let a = image.d[i + 3] as f32;
-        [image.d[i] as f32 * a, image.d[i + 1] as f32 * a, image.d[i + 2] as f32 * a, a]
-    };
     let mut d = vec![0u8; (w * h * 4) as usize];
     for y in 0..h {
         for x in 0..w {
             let (dx, dy) = (x as f32 + 0.5 - w as f32 / 2.0, y as f32 + 0.5 - h as f32 / 2.0);
             let u = (dx * cos + dy * sin) / sx + half_w;
             let v = (-dx * sin + dy * cos) / sy + half_h;
-            let sample = if smooth {
-                let (fx, fy) = (u - 0.5, v - 0.5);
-                let (ix, iy) = (fx.floor(), fy.floor());
-                let (tx, ty) = (fx - ix, fy - iy);
-                let mut sum = [0.0; 4];
-                for (ox, oy, weight) in [(0, 0, (1.0 - tx) * (1.0 - ty)), (1, 0, tx * (1.0 - ty)), (0, 1, (1.0 - tx) * ty), (1, 1, tx * ty)]
-                {
-                    let part = read(ix as i32 + ox, iy as i32 + oy);
-                    for k in 0..4 {
-                        sum[k] += part[k] * weight;
-                    }
-                }
-                sum
-            } else {
-                read((u + 1e-4).floor() as i32, (v + 1e-4).floor() as i32)
-            };
+            let sample = sample(image, u, v, smooth);
             if sample[3] > 0.0 {
                 let i = ((y * w + x) * 4) as usize;
                 for k in 0..3 {
@@ -312,49 +481,9 @@ pub fn transform(image: &Img, degrees: f32, scale_x: f32, scale_y: f32, smooth: 
 }
 
 pub fn text(words: &str, size: f32, colour: [u8; 4], smooth: bool) -> Option<Img> {
-    use ab_glyph::{Font, FontRef, PxScale, ScaleFont, point};
-    let font = FontRef::try_from_slice(include_bytes!("../../../../../assets/fonts/Inter-Medium.ttf")).ok()?;
-    let scaled = font.as_scaled(PxScale::from(size.clamp(4.0, 1024.0)));
-    let mut glyphs = vec![];
-    let mut widest = 0.0f32;
-    let line_height = scaled.height() + scaled.line_gap();
-    for (row, line) in words.lines().enumerate() {
-        let mut x = 0.0;
-        for letter in line.chars() {
-            let id = font.glyph_id(letter);
-            glyphs.push(id.with_scale_and_position(scaled.scale(), point(x, scaled.ascent() + row as f32 * line_height)));
-            x += scaled.h_advance(id);
-        }
-        widest = widest.max(x);
-    }
-    let w = (widest.ceil() as i32 + 2).min(8192);
-    let h = ((words.lines().count().max(1) as f32 * line_height).ceil() as i32 + 2).min(8192);
-    let mut d = vec![0u8; (w * h * 4) as usize];
-    let mut inked = false;
-    for glyph in glyphs {
-        let Some(outline) = font.outline_glyph(glyph) else { continue };
-        let at = outline.px_bounds();
-        outline.draw(|gx, gy, cover| {
-            let (x, y) = (at.min.x as i32 + gx as i32, at.min.y as i32 + gy as i32);
-            let cover = if smooth {
-                cover
-            } else if cover >= 0.5 {
-                1.0
-            } else {
-                0.0
-            };
-            if x >= 0 && y >= 0 && x < w && y < h && cover > 0.0 {
-                let i = ((y * w + x) * 4) as usize;
-                let alpha = (cover.min(1.0) * colour[3] as f32).round() as u8;
-                if alpha > d[i + 3] {
-                    d[i..i + 3].copy_from_slice(&colour[..3]);
-                    d[i + 3] = alpha;
-                    inked = true;
-                }
-            }
-        });
-    }
-    inked.then_some(Img { w, h, d })
+    let mut t = super::layers::TextLayer::new(0, 0, size.round().max(1.0) as u32, colour);
+    t.words = words.to_string();
+    super::layers::text_image(&t, smooth)
 }
 
 #[cfg(test)]

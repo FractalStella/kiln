@@ -334,7 +334,7 @@ pub fn curves(app: &mut Rig2d, ui: &mut egui::Ui) {
     let names = keyed(app, id);
     let (resp, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
     let rect = resp.rect;
-    painter.rect_filled(rect, 0.0, theme::SURFACE_SUNKEN);
+    painter.rect_filled(rect, 0.0, theme::FIELD);
     if names.is_empty() {
         painter.text(
             rect.center(),
@@ -353,13 +353,13 @@ pub fn curves(app: &mut Rig2d, ui: &mut egui::Ui) {
     let v2y = |n: f32| plot.max.y - n * plot.height();
     let y2n = |y: f32| ((plot.max.y - y) / plot.height()).clamp(0.0, 1.0);
     for g in [0.0, 0.25, 0.5, 0.75, 1.0] {
-        painter.line_segment([pos2(plot.min.x, v2y(g)), pos2(plot.max.x, v2y(g))], Stroke::new(1.0, theme::SURFACE_RAISED));
+        painter.line_segment([pos2(plot.min.x, v2y(g)), pos2(plot.max.x, v2y(g))], Stroke::new(1.0, theme::CONTROL));
     }
     let mut t = 0.0;
     let st = if len > 8.0 { 1.0 } else { 0.5 };
     while t <= len + 1e-3 {
         let x = t2x(t);
-        painter.line_segment([pos2(x, plot.min.y), pos2(x, plot.max.y)], Stroke::new(1.0, theme::SURFACE_RAISED));
+        painter.line_segment([pos2(x, plot.min.y), pos2(x, plot.max.y)], Stroke::new(1.0, theme::CONTROL));
         painter.text(
             pos2(x + 2.0, plot.max.y + 7.0),
             egui::Align2::LEFT_CENTER,

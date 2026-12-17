@@ -1003,9 +1003,9 @@ impl BuildTab {
                 painter.image(t.2.id(), area, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             }
         } else {
-            painter.rect_filled(area, 0.0, crate::theme::SURFACE);
+            painter.rect_filled(area, 0.0, crate::theme::DOCK);
         }
-        painter.rect_stroke(area, 0.0, Stroke::new(1.0, crate::theme::BORDER), egui::StrokeKind::Outside);
+        painter.rect_stroke(area, 0.0, Stroke::new(1.0, crate::theme::SEPARATOR), egui::StrokeKind::Outside);
         let m: emesh::EMesh = {
             let o = scene.obj(id).unwrap();
             let mut c = (*o.mesh).clone();

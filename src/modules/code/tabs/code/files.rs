@@ -224,9 +224,9 @@ impl Code {
                     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::click());
                     let p = ui.painter();
                     if here {
-                        p.rect_filled(rect, 3.0, theme::SURFACE_SELECTED);
+                        p.rect_filled(rect, 3.0, theme::SELECTED);
                     } else if resp.hovered() {
-                        p.rect_filled(rect, 3.0, theme::SURFACE_RAISED);
+                        p.rect_filled(rect, 3.0, theme::CONTROL);
                     }
                     let x = rect.left() + 4.0 + depth as f32 * 14.0;
                     let mid = rect.center().y;

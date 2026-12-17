@@ -21,7 +21,7 @@
 - The current project is the world: recent files, git, search and lists show this project only, unless the user asks for more (the shared library is the exception).
 - Kiln only replaces files it made itself; it never overwrites a file the user made or changed without asking.
 - Fewer boxes: inside a panel, separate areas with a margin and a slightly different shade, not outlines. At most one border style; never a box inside a box. Margins are inside panels; between docks there is no gap (next rule).
-- Docked panels (tool column, bars, side panels) touch the window edges and each other with no gap: vertical panels run from top to bottom, horizontal ones from left to right, and they resize together when one changes. Each is outlined with the one border (BORDER), with an inner margin so nothing sits on the edge (`theme::dock`, `theme::dock_bar`). Floating cards keep their space and shadow. (Fractal, 2026-12-10, QA-0007; 2026-12-11.)
+- Docked panels (tool column, bars, side panels) touch the window edges and each other with no gap: vertical panels run from top to bottom, horizontal ones from left to right, and they resize together when one changes. Each is split from its neighbours by a dark WINDOW_GAP gap, never an outline, with an inner margin so nothing sits on the edge (`theme::dock`, `theme::dock_bar`, `theme::flush_dock` under a panel frame; Redesign system 2026-12-14). Floating cards keep their space and shadow. (Fractal, 2026-12-10, QA-0007; 2026-12-11.)
 - Text sizes, one per role:
   - Small, 11: secondary details (shortcut keys, hints, metadata).
   - Body, 13: most text (buttons, labels, lists).
@@ -78,26 +78,30 @@ Defaults for a module whose field has no stronger habit (a module follows its fi
 | Shift while dragging | Constrain (straight lines, keep proportions) | |
 
 ## Colours
-Every colour in Kiln is one of these roles; code uses the role's name, never a raw colour (docs/coding.md). Approved 2026-12-09.
+Chrome roles follow 'Redesign system' at the end of this file (step 1 of docs/design/redesign-modules/PLAN.md, landed 2026-12-14); the group, state and axis colours below are unchanged.
+Every colour in Kiln is one of these roles; code uses the role's name, never a raw colour (docs/coding.md).
 
-Contrast: every group colour is at least 7:1 on SURFACE. Three pairs are under 4.5:1 on purpose (the owner's raised-contrast decision, QA-0018): light text on ACCENT_FILL (4.1:1), TEXT_MUTED on SURFACE_RAISED (4.1:1) and TEXT_MUTED on SURFACE_SELECTED (3.5:1). Keep text on them short and not small.
+Contrast: every text role passes AA (4.5:1) on every chrome surface, the selected row included, and the ember is over 4.5:1 on all of them (tests/unit/ui/theme/contrast_tests.rs). The label on ACCENT_FILL (#b84000) passes too (4.7:1).
 
-Surfaces, darkest to lightest (warm, like coal and copper):
-- BACKGROUND #0c0605: the window's back
-- SURFACE_SUNKEN #110b09: inputs, meters
-- SURFACE #160f0d: panels, cards
-- SURFACE_RAISED #6a3425: buttons and anything on top, at rest
-- SURFACE_SELECTED #7a3c2a: a hovered or pressed button, and the background of a selected card. It is only a slight lift over SURFACE_RAISED, so a selection is marked by the ACCENT edge or bar, not by this shade (Fractal, 2026-12-11).
-- BORDER #a8714f: the one border style (3:1 or more on SURFACE: QA-0018)
+Chrome surfaces, darkest to lightest (quiet warm charcoal; replaced the old SURFACE_SUNKEN, SURFACE, SURFACE_RAISED, SURFACE_SELECTED and BORDER on 2026-12-14):
+- WINDOW_GAP #080606: the dark 1 to 3 px gap that splits docks; never an outline
+- FIELD #0f0c0b: text fields, meters, inputs
+- BACKGROUND #120f0e: the window's back, the work area around a canvas
+- PANEL_HEADER #151110: a panel header (tabs, menu, fold)
+- DOCK #1a1614: docks, panels, cards, floating windows
+- CONTROL #241e1b: a control at rest (no outline: a control is found by its fill)
+- SEPARATOR #2a221e: thin lines inside a panel; never around a control
+- HOVER #2e2622: a hovered control or row
+- SELECTED #2f2723: a pressed control, and a selected row with a 2 px TEXT_SECONDARY edge on its left
 
 Text:
-- TEXT #fff4e8: main text
-- TEXT_SECONDARY #e0d0c2: secondary text
-- TEXT_MUTED #b8a396: hints, dim labels
+- TEXT #f3ebe4: main text
+- TEXT_SECONDARY #c9bbb0: secondary text, the selected-row edge
+- TEXT_MUTED #a39385: hints, dim labels, units and keys
 
 Accents:
-- ACCENT #ff7a2e: the main accent: selection, focus (the ember orange)
-- ACCENT_FILL #d44a00: the one filled main-action button per screen
+- ACCENT #ff7a2e: the ember orange, only for what is current (active tab underline, active tool, playhead, selected key)
+- ACCENT_FILL #b84000: the one filled main action per screen, at the right of the module bar
 - DECORATION #e8b65e: small details only: outlines, ornaments (the old gold)
 
 States:
@@ -129,6 +133,12 @@ Every gap comes from this scale, by name; nothing in between.
 - SPACE_XL 24: between sections of a screen
 - BORDER_WIDTH 1: the one border width
 
+## Sizes (theme::size, Redesign system)
+- HEADER 28 (panel header), ROW 30 (body row; ROW_TALL 34 with a thumbnail), CONTROL 22 (control rows and their controls), ICON 16, TOOL_BUTTON 32, FOOTER 30.
+- INSET 8 from every panel edge; gaps GAP_S 4, GAP_M 8, GAP_L 12; SPLIT 2 (the dark gap between docks); TAB_UNDERLINE 2; SELECTED_EDGE 2; tooltips after TOOLTIP_DELAY 0.5 s.
+- Text: text::PANEL 12 for panel tabs, body rows and values; SMALL 11 for units and keys.
+- One panel frame for every panel: crate::ui::dock (PanelSpec: tabs, menu, fold, control rows, body, footer). The dock host draws it; the body fills its frame; the dock moves by dragging its tab.
+
 ## Key caps
 - A shortcut shown on a button or menu entry goes at the end of its label after two spaces ("Duplicate  Ctrl+D", "Search  Ctrl+K"); the kit (`theme::btn`, `menu_item`, `icon_text_button`, through `theme::split_keys`) draws it as small key caps, apart from the label (QA-0057). Shortcuts are a modifier, a function key or one letter, digit or punctuation key.
 - A key cap is 16 high with a 3 corner and SPACE_S inside, caps SPACE_XS apart, SPACE_L after the label; outlined in its own text colour at alpha 140 (the one exception to one border style: a key looks like a key). Keys that are not all keys ("F12  or  Ctrl+click") stay plain small text. On a button the caps are TEXT_SECONDARY (TEXT_MUTED small text is under 4.5:1 on the fill); in a menu TEXT_MUTED, TEXT_SECONDARY on hover.
@@ -138,3 +148,37 @@ Every gap comes from this scale, by name; nothing in between.
 - Play and Stop are always visible.
 - Habit test: do the muscle memories from Unity and Godot work (keys, mouse, menus, drag and drop)? A missing habit is a bug. Tools on Q W E R T; WASD flies only while the right mouse button is held.
 - Identity test: Godot-friendly (Godot's class names, layout logic and habits are welcome) but with Kiln's own look: Kiln's colour roles (primary, secondary, ...) used where Godot uses its colours (for example one colour per node family), no Godot icons, no Godot panel re-skinned in a new colour, Godot never named in the UI.
+
+## Redesign system (Fractal, 2026-12-14; all kept modules)
+Mockups: docs/design/redesign-modules/*.png (13 modules, Home, Shell, Adaptive, States, Access) and docs/design/paint-ui/redesign/*.png (Paint). Plan: docs/design/redesign-modules/PLAN.md. Kept modules: Forge; Paint, Fonts, Brushes, Rig, Ref; Model; Level; Story; Board, Notes, Team, Git Tracker; Settings. The others are hidden from users for now.
+
+### Look
+- Quiet warm charcoal chrome. Surfaces: window gap #080606, back #120f0e, dock #1a1614, header #151110, field #0f0c0b, control #241e1b, hover #2e2622, line #2a221e, selected #2f2723. Text: #f3ebe4, #c9bbb0, #a39385. Dark 1 to 3 px gaps split docks, never outlines.
+- Ember orange #ff7a2e only marks what is current (active tab underline, active tool, playhead, selected key). One filled main action per screen in #b84000 at the right of the module bar. Selected rows: selected fill plus a 2 px edge in the secondary text colour.
+- Icons over text, each in its group colour; related things share a colour. Every icon-only button has a tooltip label. Sentence case, units beside numbers, 11 px for units and keys.
+- One panel frame for every panel (data, drawn by the dock host): 28 px header with tabs, menu and fold; optional 22 px control rows; 30 to 34 px body rows; 30 px footer. 12 px body text. 8 px inset from every panel edge; gaps 4, 8, 12.
+- Behaviour rules for every module are in docs/design/paint-ui/redesign/README.md (five control states, tooltips after 500 ms, nothing moves under the pointer, popovers anchored, one toast with Undo, confirm only the irreversible, empty and error states with a fixing button, motion 80 and 120 ms).
+
+### Layout
+- The work gets the room; tools take little. Module bar: document or project name left, a few actions, the main action right, rare actions in a menu. Status bar shows only real facts.
+- Adaptive: 1600 px and up two docks; 1200 to 1600 one right dock with tabs and an icon strip; under 1200 an icon strip only, panels open as floating cards that can be pinned; Tab hides all panels. The work area never drops under 60% of the width (M-Adaptive). Built once in crate::ui::dock::adaptive (breakpoints in theme::size, BREAK_SLACK hysteresis so a resize near a breakpoint never flickers); saved workspaces in crate::ui::dock::workspace with a switcher in the module bar.
+- Layout rules (Fractal, 2026-12-15), checked by `panel_check::paint_layout_rules` at 1366, 1600, 1920 and 2560 px: nothing is ever cut or pushed off screen; left and right margins are equal (`size::INSET`) with no stray gaps; items sit on one centred line; a bar's centre slot is centred in the window when it fits; one type scale for docked chrome (`theme::chrome_scale`: `text::PANEL`, `text::SMALL`, `size::CONTROL`); one entry point per feature. Bars and tool columns are built only from `theme::bar` (left, centre, right slots; wraps instead of cutting) and `theme::rail` (equal margins, floating scrollbar), never from bare rows with written margins.
+- Docks (Fractal, 2026-12-15, drawing-app habit): every panel is a tab in one dock tree per module (`crate::ui::dock::tree`, drawn by `crate::ui::dock::host`). Drag any tab: a window edge makes a new column or row, a dock's middle adds it as a tab, its outer quarters split it above, below, left or right, anywhere else floats it; the landing spot is outlined while dragging and the panel lands exactly there. Seams resize. Templates and saved workspaces store the same tree.
+- Inside a module follow the habits of the apps its users know, with Kiln's identity (links to where things are used in the project, the project palette, Forest-jam style sample content). Never name a real product in the UI, except tools Kiln really integrates (Blender, Ink, GDScript, Godot).
+
+### Shell and Home (M-Home, M-Shell)
+- Home keeps today's structure: header "What are you making?" with a find field; Project dropdown, "New to making games?", Clone from GitHub (optional, needs a network), Git Tracker shortcut; Pinned row (6 slots, numbers 1 to 6, "drag a module here"); Recent files with thumbnails; Arrange modules; compact grouped module columns (Art, Planning, 3D with Levels, Writing with Forge, Kiln) with only the kept modules.
+- Everything fits at normal window sizes without scrolling and without a visible scrollbar.
+- No module switcher dropdown, no project templates, no big module tiles. Modules open from Home, the pinned row, Search (Ctrl K) or the open-module tabs in the top bar (Home first, then one tab per open module with its group dot, close on hover).
+- Top bar: Kiln and tabs left; Search Ctrl K, username, Settings, Help and version / update status right (icons only under 1200 px).
+- Dialogs name the thing and put the safe choice first. The update toast never blocks (Later, Restart to update).
+
+### Background picture and pattern
+- The picture and the heat-line pattern with sparks sit behind see-through chrome (panel backgrounds and the gaps between panels), under a warm tint set by Strength.
+- Never draw them where colour or pixels must be exact: colour wheel and sliders, swatches and palettes, canvases, viewports and previews, thumbnails and layer images, text fields and code. Define these areas once in the shared panel system (extend wallpaper::exclude), never per module. A picture behind the colour wheel caused visible lines.
+- How it is built (step 2): the shell paints the window's back, the picture (alpha set by Strength: the tint) and the pattern on the background layer before any panel; while either shows, chrome surfaces (`theme::chrome`: docks, panel headers, gaps; `theme::back_fill` for the back) are see-through at CHROME_ALPHA, otherwise exact. Floating windows, menus, controls and fields stay opaque. Solid areas: `wallpaper::solid(ui, rect, Solid::..)` before drawing (an opaque backing now, cut out of the picture and pattern from the next frame); `wallpaper::exclude(rect)` for canvases and views that paint themselves opaque.
+- Keep every Look control (strength, per-module pick, random pool, adult toggle, heat lines, pattern strength, motion, sparks, reset). Settings shows the list as "Where the picture never shows".
+
+### States and accessibility (M-States, M-Access)
+- Every list and canvas has an empty state with one clear action; loading shows skeleton rows or a progress bar; errors say what happened with Try again and details; offline says online extras are off and everything else works; a missing file offers Relink.
+- Text roles pass AA (4.5:1) on every panel colour, selected row included. UI scale 90 to 150%. Keyboard focus is a 2 px ring on every control, row, field and tab; Tab order follows reading order.

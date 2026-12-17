@@ -129,6 +129,7 @@ impl Shell {
     pub(super) fn popped_ui(&mut self, ui: &mut egui::Ui, m: &'static Module, dt: f32) -> bool {
         let ctx = ui.ctx().clone();
         let Some(k) = self.popped.iter().position(|p| p.m.id == m.id) else { return true };
+        crate::wallpaper::paint_base(&ctx);
         if ctx.input(|i| i.viewport().close_requested()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.request(Act::CloseTab(m.id), &ctx);
@@ -229,6 +230,19 @@ impl Shell {
                             if theme::segmented(ui, &mut cur, &items) {
                                 s.cur = cur;
                             }
+                        }
+                        // The module's menus live in the main window's top bar (Tab::menus); a popped-out module
+                        // keeps them on this menu button.
+                        let cur = s.cur;
+                        if s.tabs[cur].loaded() {
+                            ui.add_space(theme::size::GAP_M);
+                            theme::icon_menu(ui, "menu", "This module's menus", |ui| {
+                                let mut cx = cx!(s, 0.0);
+                                if s.tabs[cur].has_file_items() {
+                                    theme::sub_menu(ui, "File", "folder", |ui| s.tabs[cur].file_items(ui, &mut cx));
+                                }
+                                s.tabs[cur].menus(ui, &mut cx);
+                            });
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             ui.spacing_mut().item_spacing.x = 4.0;

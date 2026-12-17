@@ -10,6 +10,32 @@ pub fn heat_on() -> bool {
     HEAT_ON.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+static SEE_THROUGH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the background picture is drawn behind the chrome this frame (docs/design.md, Background picture and pattern).
+pub fn see_through() -> bool {
+    SEE_THROUGH.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// A chrome surface (dock, header, gap): see-through by CHROME_ALPHA while the picture is behind it, exact otherwise.
+pub fn chrome(c: Color32) -> Color32 {
+    if see_through() { a(c, CHROME_ALPHA) } else { c }
+}
+
+/// The window's back: the backdrop already paints it, so it is clear while the picture shows.
+pub fn back_fill() -> Color32 {
+    if see_through() { Color32::TRANSPARENT } else { BACKGROUND }
+}
+
+/// Set once a frame by the shell, before any panel; keeps the panel fill in step.
+pub fn set_see_through(ctx: &egui::Context, on: bool) {
+    SEE_THROUGH.store(on, std::sync::atomic::Ordering::Relaxed);
+    let fill = chrome(DOCK);
+    if ctx.global_style().visuals.panel_fill != fill {
+        ctx.all_styles_mut(|s| s.visuals.panel_fill = fill);
+    }
+}
+
 // Draws the user's chosen backdrop pattern (app/backdrop.rs) behind `rect`; caching and repaint live there.
 /// Heat lines drawn after the page (docs/design.md: decoration never slows the work): keep their place behind the
 /// page with `heat_lines_later(ui)`, draw the page, then `fill`. Skipped on a late frame like `heat_lines`.
@@ -140,7 +166,7 @@ pub fn scrollbar(ui: &mut egui::Ui, id: &str, rect: Rect, vertical: bool, pos: &
         )
     };
     p.rect_filled(track, 4.0, BACKGROUND);
-    p.rect_stroke(track, 4.0, Stroke::new(1.0, BORDER), egui::StrokeKind::Inside);
+    p.rect_stroke(track, 4.0, Stroke::new(1.0, SEPARATOR), egui::StrokeKind::Inside);
     let step = (view * 0.15).max(max / 200.0).max(1e-4);
     for (k, b) in [b0, b1].into_iter().enumerate() {
         let r = ui.interact(b, egui::Id::unique((id, "arrow", k)), egui::Sense::click_and_drag());
@@ -203,9 +229,9 @@ pub fn scrollbar(ui: &mut egui::Ui, id: &str, rect: Rect, vertical: bool, pos: &
             if tr.dragged() {
                 ACCENT
             } else if hot {
-                BORDER
+                TEXT_MUTED
             } else {
-                SURFACE_RAISED.gamma_multiply(1.6)
+                crate::theme::a(TEXT_MUTED, 110)
             },
         );
         p.rect_stroke(handle, 3.0, Stroke::new(1.0, crate::theme::a(TEXT, if hot { 50 } else { 22 })), egui::StrokeKind::Inside);

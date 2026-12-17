@@ -8,6 +8,7 @@ Modelled on: a launcher wall (one tile per tool) plus a project dashboard.
 - Every wall change (add, take off, reorder, pins, group order) is one Ctrl+Z step on Home.
 - The guide and "Add a module" are full pages in place of the wall, not windows over it; Esc returns. On "Add a module" a click adds the module and goes back to Home; Ctrl+Click adds it and stays to add more (QA-0030, QA-0031).
 - Inside a project the overview is a fixed right column (under the wall on narrow windows), most urgent first (jam deadline, then your own work).
+- With No project the same right column stays (owner, 2026-12-16): it says what No project means, lists the projects to switch into (colour bar, pinned first with a pin, all of them: the column scrolls) and offers New project and Open folder (`Overview::no_project`). A search hides it, as it hides the overview.
 - Search: Enter opens the best module, else the first matching file; with no match the text stays and the page says so.
 - Decoration (heat lines, sparks) is drawn after the page and never slows it (docs/design.md).
 - Home has no sparks switch of its own: it reads `wallpaper::Config::sparks` (set in Settings > Look).
@@ -16,6 +17,8 @@ Modelled on: a launcher wall (one tile per tool) plus a project dashboard.
 ## Architecture
 - Home only returns actions (`Act`: open, add, pin, move...); the shell (src/app/shell/home_screen.rs) carries them out and keeps the wall's undo history, so Home never opens anything or writes settings itself.
 - Pure wall logic (pins, group columns, search, the undo history) is in home/wall.rs, tested without a window.
+- Default pins (PIN_START) are visible modules only: Engine, Paint, Board, Model, Level, Rig. A hidden module (suite::HIDDEN) is never pinned.
+- Below 700 px wide the top bar's Search keeps only its icon (NARROW_BAR), so it does not cover the title.
 - Project files are listed and thumbnails decoded on worker threads; Home shows the last result until the new one arrives. Still on the UI thread: finding the project's games (`games_here`, every 5 s) and one file-time check per thumbnail card each frame.
 - Recent-file previews are screenshots of the module, taken by the shell after a save or an open, kept in the data folder's thumbs/ (`thumb_path`).
 

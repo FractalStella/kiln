@@ -4,18 +4,7 @@ const TEXT_EXTENSIONS: [&str; 15] =
     ["tscn", "tres", "gd", "kn", "cs", "cfg", "kgame", "json", "kdlg", "import", "gdshader", "gdshaderinc", "md", "txt", "csv"];
 
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let path: PathBuf = entry.path();
-        let name: String = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') || matches!(name.as_str(), "builds" | "node_modules" | "target") {
-            continue;
-        }
-        if path.is_dir() {
-            walk(&path, out);
-        } else if path.extension().and_then(|extension| extension.to_str()).is_some_and(|extension| TEXT_EXTENSIONS.contains(&extension)) {
-            out.push(path);
-        }
-    }
+    crate::util::files::files_into(dir, &crate::util::files::not_source, &|p| crate::util::files::has_ext(p, &TEXT_EXTENSIONS), out)
 }
 
 pub fn replace_path_in_text(text: &str, old: &str, new: &str) -> String {

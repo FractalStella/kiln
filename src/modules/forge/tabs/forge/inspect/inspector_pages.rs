@@ -248,7 +248,7 @@ impl Engine {
         let go: Option<String> = None;
         let _ = page;
         let full = ui.available_rect_before_wrap();
-        ui.painter().hline(full.x_range(), full.top() + 0.5, Stroke::new(1.0, theme::BORDER));
+        ui.painter().hline(full.x_range(), full.top() + 0.5, Stroke::new(1.0, theme::SEPARATOR));
         let rest = full;
         ui.allocate_rect(full, Sense::hover());
         ui.scope_builder(egui::UiBuilder::new().max_rect(rest).id_salt("insp_page"), |ui| {
@@ -347,7 +347,7 @@ pub(super) fn group_head(ui: &mut egui::Ui, id: egui::Id, name: &str, open_by_de
     let open: bool = ui.data(|d| d.get_temp(id)).unwrap_or(open_by_default);
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
     let painter = ui.painter();
-    painter.rect_filled(rect, 2.0, if resp.hovered() { theme::SURFACE } else { theme::SURFACE_SUNKEN });
+    painter.rect_filled(rect, 2.0, if resp.hovered() { theme::DOCK } else { theme::FIELD });
     painter.text(
         rect.left_center() + vec2(8.0, 0.0),
         egui::Align2::LEFT_CENTER,
@@ -358,7 +358,7 @@ pub(super) fn group_head(ui: &mut egui::Ui, id: egui::Id, name: &str, open_by_de
     painter.rect_filled(
         egui::Rect::from_min_size(rect.left_top(), vec2(2.0, rect.height())),
         1.0,
-        if open { theme::ACCENT_FILL } else { theme::SURFACE_RAISED },
+        if open { theme::ACCENT_FILL } else { theme::CONTROL },
     );
     painter.text(
         rect.left_center() + vec2(22.0, 0.0),

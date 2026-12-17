@@ -2,7 +2,7 @@ use super::*;
 
 impl Shell {
     pub(super) fn example_ids(&self) -> Vec<&'static str> {
-        suite::MODULES.iter().filter(|m| !m.ext.is_empty()).map(|m| m.id).collect()
+        suite::MODULES.iter().filter(|m| !m.ext.is_empty() && suite::built(m.id)).map(|m| m.id).collect()
     }
 
     pub(super) fn open_example(&mut self) {
@@ -392,7 +392,13 @@ impl Shell {
             Err(_) => None,
         };
         let Some((kind, _)) = self.dlg.take() else { return };
-        let Some(p) = res else { return };
+        let Some(p) = res else {
+            // Save As was cancelled while closing for an update: a later ordinary quit must not restart Kiln.
+            if matches!(kind, Dlg::SaveAs(Some(Act::Close), _)) {
+                crate::update::cancel_relaunch();
+            }
+            return;
+        };
         match kind {
             Dlg::Open => self.open_file(p, ctx),
             Dlg::SaveAs(after, target) => {
@@ -580,7 +586,7 @@ impl Shell {
         if crate::sfx::bank().rev == 0 && all.contains_key("sounds.json") {
             crate::sfx::bank().load_entries(&all);
         }
-        let alone = self.popped.is_empty() && self.open.iter().all(|o| self.module.is_some_and(|m| m.id == o.id));
+        let alone = self.alone();
         let replace = reset && alone && renumber::textures_clash(&self.shared, &all);
         if !replace {
             renumber::renumber(&self.shared, &mut all);

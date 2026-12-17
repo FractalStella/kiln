@@ -12,6 +12,9 @@
   preview_manifest.py previous OLD
       prints "REF exact" for the commit the newest build in OLD came from (its "commit", else its tag), or "TAG guess"
       for the newest alpha or beta tag when that build is not known here, or nothing when there is no test build at all.
+  preview_manifest.py engine_base OLD
+      prints the commit of the newest build in OLD that shipped the Linux engine (nothing when none did or its commit is
+      unknown here): the point godot/patches must be compared with, because a build without an engine says nothing about them.
   preview_manifest.py asset OLD NAME
       prints "URL SHA256" of NAME in the newest build of OLD that has it, or nothing.
   preview_manifest.py add OLD NEW VERSION CHANNEL NOTES SITE FOLDER KEEP FILE...
@@ -107,6 +110,16 @@ def previous(old):
         print(tag, "guess")
 
 
+def engine_base(old):
+    builds = sorted(load(old)["builds"], key=lambda b: key(b["version"]), reverse=True)
+    for b in builds:
+        if "kiln-engine-linux-x86_64.tar.gz" in b.get("files", {}):
+            ref = b.get("commit", "")
+            if ref and git("rev-parse", "-q", "--verify", f"{ref}^{{commit}}"):
+                print(ref)
+            return
+
+
 def asset(old, name):
     builds = sorted(load(old)["builds"], key=lambda b: key(b["version"]), reverse=True)
     found = next((b["files"][name] for b in builds if name in b.get("files", {})), None)
@@ -149,6 +162,8 @@ if __name__ == "__main__":
         base(a[1], a[2], a[3], a[4:])
     elif a[:1] == ["previous"] and len(a) == 2:
         previous(a[1])
+    elif a[:1] == ["engine_base"] and len(a) == 2:
+        engine_base(a[1])
     elif a[:1] == ["asset"] and len(a) == 3:
         asset(a[1], a[2])
     elif a[:1] == ["add"] and len(a) >= 10:

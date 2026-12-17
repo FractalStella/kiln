@@ -858,9 +858,9 @@ impl Scenes {
                         if on {
                             theme::ACCENT_FILL
                         } else if resp.hovered() {
-                            theme::SURFACE_RAISED
+                            theme::CONTROL
                         } else {
-                            theme::SURFACE
+                            theme::DOCK
                         },
                     );
                     if on {

@@ -17,7 +17,7 @@ pub enum ViewName {
 impl ViewName {
     pub fn label(self) -> &'static str {
         match self {
-            ViewName::Persp => "3D",
+            ViewName::Persp => "Perspective",
             ViewName::Top => "Top",
             ViewName::Bottom => "Bottom",
             ViewName::Front => "Front",

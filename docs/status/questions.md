@@ -2,6 +2,7 @@
 
 Ask, do not guess. When answered, delete the line, write the answer where it belongs (CLAUDE.md, docs/design.md, docs/architecture.md, docs/coding.md or the module note) and act on it.
 
+- Top bar rules in docs/design.md (one top bar, 2026-12-16): line 37 ("Module top bar: mode and document name on the left...") and line 173 ("Top bar: Kiln and tabs left; Search Ctrl K, username, Settings, Help and version right, icons only under 1200 px") no longer match. Proposed: "One top bar for every module: Kiln, the menu button (File, then the module's menus, filled in the module's colour) and the module tabs on the left; one right-aligned group: file name, Search Ctrl K (icon only under 1440 px), undo and redo, you, Settings, Help (icons), then the module's main action right-most. Modules have no menu bar of their own (`Tab::menus`)." Update the guide?
 - Q35: exported games use the Kiln icon by default. Project icon instead, or no Kiln icon?
 - Forge: gesture to drag a node out of the scene view onto an `@export` field (dragging in the view moves objects, clicking selects).
 - Web export pages: are the names (fullscreen, framed, embed, landing, `kiln-loader.js`) OK? Include send/on messaging in v1?
@@ -38,3 +39,9 @@ Any of them is an external dependency (approval, docs/dependencies.md). Meanwhil
 - KilnLint and the host display server editor-only (2026-12-11, approved by the user once Fractal confirms): wrap kiln_lint.h and display_server_kiln in `#ifdef TOOLS_ENABLED` like kiln_tools.h? Waiting for Fractal to confirm nothing in exported games uses them.
 - File formats (2026-12-12, task 11, docs/file-formats.md section 6): tile size 256; kind names; folder name kiln-store/.
 - QA-0132 follow-up (2026-12-12): a Stage frame is not tied to the camera it was drawn with (shared memory vs pipe replies). If panning shows a one-frame jump back, the host should write the camera it rendered with into the frame header (engine change).
+- Paint Game preview (redesign 6a): the mockup shows "Used in forest_level.tscn" under the picture. That is a cross-module link (Paint reading Forge scenes) of the kind the owner was wary of; build it (scan the open game's scenes for the exported picture, in the background) or leave it out?
+- Team (step 17): the mockup M-Team.png adds a right column (GitHub people with Add, Your contacts), a Roles tab, a Workload block, "Usually free" days and a "Linked to GitHub" box. Kiln has no data for free days or roles, and the right column would move "Bring my earlier list" and the GitHub connect buttons out of the top bar. Build them, or keep the top bar as it is?
+- Home restyle (redesign): the Home templates and the module switcher were removed by the restyle. Confirm they should stay gone, or say where they come back.
+- Home "Continue": I found no button named Continue in src/app/home; ACCENT is used for the recent card's hover outline (mod.rs:377), the arrange marks (556, 577) and the guide button (735). Is the hover outline right, since the card is not a current item? Tell me which one you meant and I will fix it.
+- Git "Send invitation" (Add a collaborator window, projects.rs) is a filled main button next to other filled buttons on its screen: should it be a normal button, since the screen already has its main action?
+- Stable releases (stable.yml): should a stable ship when some tests fail, like betas do (owner, 2026-12-12), or only when every test passes? It waits for green for now.

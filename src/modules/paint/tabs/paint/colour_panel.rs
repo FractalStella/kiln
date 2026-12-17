@@ -1,21 +1,26 @@
-//! Paint's Colour panel (QA-0006): a colour wheel docked above the layers, as in the usual paint programs. The
-//! popover on the tool column's swatches stays; both edit the same two colours.
+//! Paint's Colour dock (QA-0006): a big colour wheel, the two colours and the hex under it, then the palette and the
+//! folded sliders, as in the usual paint programs. Swatches and Sliders were tabs of their own; they are sections here.
+//! The popover on the tool column's swatches stays; both edit the same two colours.
 
-use super::{Paint, ops};
+use super::{Doc, Paint, ops};
 use crate::theme::colour_wheel::{self, Shape};
+use crate::theme::{BORDER_WIDTH, SPACE_XS, size};
 use crate::theme::{GROUP_2, GROUP_4};
 use crate::ui::egui_util::rgb as c32;
 use eframe::egui;
 
-/// The wheel's largest size; it shrinks with a narrow or short dock.
-const WHEEL_MAX: f32 = 190.0;
-const SWATCH: f32 = 24.0;
-/// The least the wheel shrinks to, and the height kept under it for the swatches, hex field and shape toggle.
-const WHEEL_MIN: f32 = 80.0;
-const BELOW_WHEEL: f32 = 80.0;
-/// The strip under the hex field that scrolls: sliders, harmony and recent colours (QA-0171, QA-0200).
-const DETAILS_ROOM: f32 = 100.0;
-/// The second swatch swaps it with the brush colour, as the swap button and X do.
+/// The colour row's swatches and buttons; the hex field takes the rest of the row.
+const SWATCH: f32 = 28.0;
+/// The wheel is never smaller than this; a short dock scrolls instead of shrinking it (owner: a bigger wheel).
+const WHEEL_MIN: f32 = 160.0;
+/// The palette's swatches are about this size; their size is worked out so a row fills the dock width.
+const PALETTE_SWATCH: f32 = 24.0;
+const PALETTE_GAP: f32 = SPACE_XS;
+/// The colour row's swatches sit inside their ring: the selected edge and a border of room.
+const RING_INSET: f32 = size::SELECTED_EDGE + BORDER_WIDTH;
+/// The wheel-shape button's mark: a little heavier than a border so the small shape reads.
+const SHAPE_MARK: f32 = 1.5;
+/// The second swatch swaps it with the brush colour, as X does.
 pub(super) const SECOND_COLOUR_TIP: &str = "Second colour (right mouse). Click to swap it with the brush colour (X)";
 /// One square of the checkerboard that shows the transparent colour.
 const CHECK: f32 = 5.0;
@@ -23,20 +28,77 @@ const SWATCH_ROUND: f32 = 3.0;
 
 /// A colour swatch, or a checkerboard when the colour is set to transparent (QA-0045).
 pub(super) fn swatch(p: &egui::Painter, rect: egui::Rect, colour: [u8; 3], clear: bool) {
+    // Swatches never show the background picture (docs/design.md); only the swatch is backed, not the panel.
+    if let Some(fill) = crate::wallpaper::solid_fill(crate::wallpaper::Solid::Swatches) {
+        p.rect_filled(rect, SWATCH_ROUND, fill);
+    }
     if clear {
-        crate::ui::canvas2d::checker_with(p, rect, CHECK, crate::theme::TEXT_MUTED, crate::theme::SURFACE_RAISED);
+        crate::ui::canvas2d::checker_with(p, rect, CHECK, crate::theme::TEXT_MUTED, crate::theme::CONTROL);
     } else {
         p.rect_filled(rect, SWATCH_ROUND, c32(colour));
         // A thin light edge on dark colours and a dark one on light colours, so the swatch shows on the dark dock (QA-0159).
         let lum = (0.299 * f32::from(colour[0]) + 0.587 * f32::from(colour[1]) + 0.114 * f32::from(colour[2])) / 255.0;
         let edge = if lum < 0.5 { crate::theme::a(crate::theme::TEXT, 140) } else { crate::theme::a(crate::theme::BACKGROUND, 110) };
-        p.rect_stroke(rect, SWATCH_ROUND, egui::Stroke::new(1.0, edge), egui::StrokeKind::Inside);
+        p.rect_stroke(rect, SWATCH_ROUND, egui::Stroke::new(BORDER_WIDTH, edge), egui::StrokeKind::Inside);
     }
 }
 
+/// The wheel's side: the whole dock width, never under WHEEL_MIN (Paint's docks are wider than that).
+pub(super) fn wheel_size(width: f32) -> f32 {
+    width.max(WHEEL_MIN)
+}
+
+/// The palette swatches' size so whole swatches fill `width` in each row, near PALETTE_SWATCH.
+pub(super) fn palette_swatch_size(width: f32) -> f32 {
+    let cols = ((width + PALETTE_GAP) / (PALETTE_SWATCH + PALETTE_GAP)).floor().max(1.0);
+    // Floored, so rounding never pushes the last swatch of a row onto the next.
+    ((width - PALETTE_GAP * (cols - 1.0)) / cols).floor().max(1.0)
+}
+
 impl Paint {
+    /// The Colour dock: the wheel across the whole width, the colour row under it, then the Palette section (two rows
+    /// of swatches by default) and the folded Sliders section (the dock cleanup's colour_dock.png mockup). Nothing sits
+    /// beside the wheel; a dock too short for all of it scrolls, whole sections at a time never cut by a shrunk wheel.
+    pub(super) fn colour_dock(&mut self, ui: &mut egui::Ui, doc: &Doc) {
+        egui::ScrollArea::vertical().id_salt("paint_colour_dock").auto_shrink([false, false]).show(ui, |ui| {
+            egui::Frame::NONE.inner_margin(egui::Margin::same(size::INSET as i8)).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                self.colour_panel(ui);
+                self.palette_section(ui, Some(doc));
+                self.sliders_section(ui);
+            });
+        });
+    }
+
+    /// The Sliders section: a header that folds it, then the HSV and RGB sliders and the harmony colours.
+    fn sliders_section(&mut self, ui: &mut egui::Ui) {
+        let open_id = egui::Id::unique("paint_colour_sliders_open");
+        let open = ui.data_mut(|d| *d.get_persisted_mut_or(open_id, false));
+        let head = crate::theme::section_row(ui, egui::Sense::click(), |ui| {
+            let (arrow, _) = ui.allocate_exact_size(egui::Vec2::splat(size::ICON), egui::Sense::hover());
+            crate::theme::glyph(ui.painter(), if open { "down" } else { "right" }, arrow.center(), crate::theme::TEXT_SECONDARY);
+            ui.add_space(size::GAP_S);
+            crate::theme::section_title(ui, "Sliders");
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let what = egui::RichText::new("HSV · RGB · Harmony").size(crate::theme::text::SMALL).color(crate::theme::TEXT_MUTED);
+                ui.add(egui::Label::new(what).selectable(false).truncate());
+            });
+        });
+        let tip = if open { "Fold the sliders" } else { "Show the HSV and RGB sliders and the harmony colours" };
+        if head.on_hover_text(tip).clicked() {
+            ui.data_mut(|d| d.insert_persisted(open_id, !open));
+        }
+        if open {
+            ui.scope(|ui| {
+                ui.spacing_mut().item_spacing.y = size::GAP_S;
+                self.colour_details(ui);
+            });
+        }
+    }
+
+    /// The wheel across the width and, under it, the brush and second colours, the hex, the wheel shape and
+    /// transparent. Also the tool column's colour popover.
     pub(super) fn colour_panel(&mut self, ui: &mut egui::Ui) {
-        crate::theme::section(ui, "Colour");
         let n = 1;
         let cur = self.c1;
         // The colour changed elsewhere (picker, palette, popover): follow it, keeping the hue when it is a grey.
@@ -44,53 +106,56 @@ impl Paint {
             let hsv = colour_wheel::hsv_from_rgb(cur);
             self.wheel_hsv = if hsv[1] == 0.0 || hsv[2] == 0.0 { [self.wheel_hsv[0], hsv[1], hsv[2]] } else { hsv };
         }
-        let size = ui.available_width().min(WHEEL_MAX).min((ui.available_height() - BELOW_WHEEL - DETAILS_ROOM).max(WHEEL_MIN));
+        let side = wheel_size(ui.available_width());
         ui.vertical_centered(|ui| {
-            if colour_wheel::wheel(ui, &mut self.wheel_hsv, self.wheel, size) {
+            if colour_wheel::wheel(ui, &mut self.wheel_hsv, self.wheel, side) {
                 self.set_color(n, colour_wheel::rgb_from_hsv(self.wheel_hsv));
             }
         });
-        ui.horizontal_wrapped(|ui| {
+        ui.add_space(size::GAP_M);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = size::GAP_S;
             for (second, c, name) in [(false, self.c1, "Brush colour (left mouse): the wheel edits it"), (true, self.c2, SECOND_COLOUR_TIP)]
             {
                 let (rect, r) = ui.allocate_exact_size(egui::vec2(SWATCH, SWATCH), egui::Sense::click());
                 // The wheel always edits the brush colour, the one the left mouse paints with; the second colour is swapped in.
                 let on = !second;
-                swatch(ui.painter(), rect.shrink(3.0), c, self.clear[usize::from(second)]);
-                let ring = if on { crate::theme::ACCENT } else { crate::theme::BORDER };
+                swatch(ui.painter(), rect.shrink(RING_INSET), c, self.clear[usize::from(second)]);
+                let ring = if on { crate::theme::ACCENT } else { crate::theme::SEPARATOR };
                 ui.painter().rect_stroke(
-                    rect.shrink(1.0),
-                    4.0,
-                    egui::Stroke::new(if on { 2.0 } else { 1.0 }, ring),
+                    rect.shrink(BORDER_WIDTH),
+                    size::GAP_S,
+                    egui::Stroke::new(if on { size::SELECTED_EDGE } else { BORDER_WIDTH }, ring),
                     egui::StrokeKind::Inside,
                 );
                 if r.on_hover_text(name).clicked() && second {
                     self.swap_colors();
                 }
             }
-            if crate::theme::icon_btn(ui, "switch", "Swap the brush colour and the second colour (X)").clicked() {
-                self.swap_colors();
-            }
-            self.clear_button(ui);
+            // The hex takes what the two buttons at the right leave.
+            let hex_w = (ui.available_width() - (SWATCH + size::GAP_S) * 2.0).max(SWATCH);
             let hex = &mut self.hex1;
-            let r = ui.add(egui::TextEdit::singleline(hex).desired_width(70.0).hint_text("#ff7a2e")).on_hover_text("The colour as hex");
+            let r = ui
+                .add_sized(
+                    egui::vec2(hex_w, SWATCH),
+                    egui::TextEdit::singleline(hex)
+                        .font(egui::FontId::monospace(crate::theme::text::PANEL))
+                        .align(egui::Align2::LEFT_CENTER)
+                        .hint_text("#ff7a2e"),
+                )
+                .on_hover_text("The colour as hex");
             if r.lost_focus() {
                 let h = hex.clone();
                 self.set_color(n, ops::hex2rgb(&h).unwrap_or(cur));
             }
+            self.wheel_shape(ui);
+            self.clear_button(ui);
         });
-        ui.horizontal(|ui| self.wheel_shape(ui));
-        egui::ScrollArea::vertical()
-            .id_salt("paint_colour_details")
-            .max_height(DETAILS_ROOM)
-            .auto_shrink([false, true])
-            .show(ui, |ui| self.colour_details(ui));
-        ui.add_space(4.0);
     }
 
     /// Typed sliders for the brush colour in HSV and RGB (double-click a bar to type a value), the colours that go with
     /// its hue, and the recent colours (QA-0171, QA-0200).
-    fn colour_details(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn colour_details(&mut self, ui: &mut egui::Ui) {
         let (h0, s0, v0) = (self.wheel_hsv[0] * 360.0, self.wheel_hsv[1] * 100.0, self.wheel_hsv[2] * 100.0);
         let (mut h, mut s, mut v) = (h0, s0, v0);
         ui.add(crate::theme::BarSlider::new(&mut h, 0.0..=360.0, "Hue").icon("sparkle", GROUP_2).suffix("°"));
@@ -110,7 +175,7 @@ impl Paint {
             let to_byte = |x: f32| x.round().clamp(0.0, 255.0) as u8;
             self.set_color(1, [to_byte(r), to_byte(g), to_byte(b)]);
         }
-        ui.label(egui::RichText::new("Harmony").color(crate::theme::TEXT_MUTED));
+        ui.label(egui::RichText::new("Harmony").small().color(crate::theme::TEXT_MUTED));
         let mut scheme = self.harmony;
         crate::theme::segmented(
             ui,
@@ -131,28 +196,44 @@ impl Paint {
         };
         let [hue, sat, val] = self.wheel_hsv;
         let harmony: Vec<[u8; 3]> = offsets.iter().map(|o| colour_wheel::rgb_from_hsv([(hue + o).rem_euclid(1.0), sat, val])).collect();
-        let (pick, _) = Self::swatches(ui, &harmony, false, true, 22.0);
+        let (pick, _) = Self::swatches(ui, &harmony, false, true, size::CONTROL);
         if let Some((n, c)) = pick {
             self.set_color(n, c);
         }
         if !self.recent.is_empty() {
-            ui.label(egui::RichText::new("Recent").color(crate::theme::TEXT_MUTED));
-            let (pick, _) = Self::swatches(ui, &self.recent.clone(), false, true, 16.0);
+            ui.label(egui::RichText::new("Recent").small().color(crate::theme::TEXT_MUTED));
+            let (pick, _) = Self::swatches(ui, &self.recent.clone(), false, true, size::ICON);
             if let Some((n, c)) = pick {
                 self.set_color(n, c);
             }
         }
     }
 
-    /// The colour wheel's inner shape, in the Colour dock (QA-0125).
+    /// The colour wheel's inner shape (QA-0125): one button showing the shape in use; a click switches to the other.
     pub(super) fn wheel_shape(&mut self, ui: &mut egui::Ui) {
-        let mut shape = self.wheel;
-        crate::theme::segmented(
-            ui,
-            &mut shape,
-            &[(Shape::Square, "▢", "Square inside the hue ring"), (Shape::Triangle, "△", "Triangle inside the hue ring")],
-        );
-        self.wheel = shape;
+        let (rect, r) = ui.allocate_exact_size(egui::vec2(SWATCH, SWATCH), egui::Sense::click());
+        let p = ui.painter();
+        p.rect_filled(rect, size::GAP_S, if r.hovered() { crate::theme::HOVER } else { crate::theme::CONTROL });
+        let mark = egui::Stroke::new(SHAPE_MARK, crate::theme::TEXT_SECONDARY);
+        let c = rect.center();
+        let half = size::ICON / 2.0 - SPACE_XS;
+        match self.wheel {
+            Shape::Square => {
+                p.rect_stroke(egui::Rect::from_center_size(c, egui::Vec2::splat(half * 2.0)), 0.0, mark, egui::StrokeKind::Inside);
+            }
+            Shape::Triangle => {
+                // Pointing right, as the wheel's triangle does (pure hue to the right).
+                let pts = vec![c + egui::vec2(half, 0.0), c + egui::vec2(-half, -half), c + egui::vec2(-half, half)];
+                p.add(egui::Shape::closed_line(pts, mark));
+            }
+        }
+        let tip = match self.wheel {
+            Shape::Square => "Wheel shape: square inside the hue ring. Click for a triangle",
+            Shape::Triangle => "Wheel shape: triangle inside the hue ring. Click for a square",
+        };
+        if r.on_hover_text(tip).clicked() {
+            self.wheel = if self.wheel == Shape::Square { Shape::Triangle } else { Shape::Square };
+        }
     }
 
     /// A checkerboard swatch beside the two colours: it sets the brush colour to transparent, so every brush
@@ -160,12 +241,16 @@ impl Paint {
     pub(super) fn clear_button(&mut self, ui: &mut egui::Ui) {
         let (n, on) = (1, self.clear[0]);
         let (rect, r) = ui.allocate_exact_size(egui::vec2(SWATCH, SWATCH), egui::Sense::click());
-        swatch(ui.painter(), rect.shrink(3.0), [0; 3], true);
-        let ring = if on { crate::theme::ACCENT } else { crate::theme::BORDER };
-        ui.painter().rect_stroke(rect.shrink(1.0), SWATCH_ROUND, egui::Stroke::new(1.0, ring), egui::StrokeKind::Inside);
+        swatch(ui.painter(), rect.shrink(RING_INSET), [0; 3], true);
+        let ring = if on { crate::theme::ACCENT } else { crate::theme::SEPARATOR };
+        ui.painter().rect_stroke(rect.shrink(BORDER_WIDTH), SWATCH_ROUND, egui::Stroke::new(BORDER_WIDTH, ring), egui::StrokeKind::Inside);
         let tip = "Make the brush colour transparent: every brush and tool erases with it";
         if r.on_hover_text(tip).clicked() {
             self.set_clear(n);
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/paint/tabs/paint/colour_panel/tests.rs"]
+mod tests;

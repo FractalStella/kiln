@@ -99,7 +99,7 @@ impl BuildTab {
         let n = mods.len();
         for (i, m) in mods.iter_mut().enumerate() {
             ui.add_space(4.0);
-            egui::Frame::new().fill(crate::theme::SURFACE).corner_radius(6).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
+            egui::Frame::new().fill(crate::theme::DOCK).corner_radius(6).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 let st = egui::collapsing_header::CollapsingState::load_with_default_open(
                     ui.ctx(),

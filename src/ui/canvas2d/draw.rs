@@ -2,7 +2,7 @@ use super::View2D;
 use eframe::egui::{Color32, Painter, Pos2, Rect, Stroke, StrokeKind, Vec2, pos2, vec2};
 
 pub fn checker(p: &Painter, area: Rect, cell: f32) {
-    checker_with(p, area, cell, crate::theme::SURFACE_SELECTED, crate::theme::SURFACE_SELECTED);
+    checker_with(p, area, cell, crate::theme::SELECTED, crate::theme::SELECTED);
 }
 
 pub fn checker_with(p: &Painter, area: Rect, cell: f32, a: Color32, b: Color32) {
@@ -55,41 +55,53 @@ pub fn marquee(p: &Painter, a: Pos2, b: Pos2, color: Color32) {
 }
 
 pub fn ruler_h(p: &Painter, strip: Rect, view: &View2D, content: Rect, color: Color32) {
+    ruler_h_at(p, strip, content.left(), view.zoom, color);
+}
+
+pub fn ruler_v(p: &Painter, strip: Rect, view: &View2D, content: Rect, color: Color32) {
+    ruler_v_at(p, strip, content.top(), view.zoom, color);
+}
+
+/// The ticks a ruler from screen `lo` to `hi` shows: (screen position, image value). Image 0 is at screen `origin` and one
+/// image unit spans `scale` points; a negative scale is a mirrored view, whose numbers grow leftwards.
+pub fn ruler_ticks(lo: f32, hi: f32, origin: f32, scale: f32) -> Vec<(f32, i32)> {
+    if scale == 0.0 || !scale.is_finite() || hi <= lo {
+        return vec![];
+    }
+    let step = nice_step(scale.abs());
+    let (a, b) = ((lo - origin) / scale / step, (hi - origin) / scale / step);
+    let (first, last) = (a.min(b).floor() as i64, a.max(b).ceil() as i64);
+    (first..=last)
+        .filter_map(|i| {
+            let v = i as f32 * step;
+            let at = origin + v * scale;
+            (at >= lo && at <= hi).then_some((at, v as i32))
+        })
+        .collect()
+}
+
+pub fn ruler_h_at(p: &Painter, strip: Rect, origin: f32, scale: f32, color: Color32) {
     p.rect_filled(strip, 0.0, crate::theme::a(crate::theme::BACKGROUND, 120));
-    let step = nice_step(view.zoom);
-    let first = ((strip.left() - content.left()) / view.zoom / step).floor() as i32;
-    let last = ((strip.right() - content.left()) / view.zoom / step).ceil() as i32;
-    for i in first..=last {
-        let x = content.left() + i as f32 * step * view.zoom;
-        if x < strip.left() || x > strip.right() {
-            continue;
-        }
+    for (x, v) in ruler_ticks(strip.left(), strip.right(), origin, scale) {
         p.line_segment([pos2(x, strip.bottom() - 6.0), pos2(x, strip.bottom())], Stroke::new(1.0, color));
         p.text(
             pos2(x + 2.0, strip.top() + 1.0),
             eframe::egui::Align2::LEFT_TOP,
-            format!("{}", (i as f32 * step) as i32),
+            format!("{v}"),
             eframe::egui::FontId::monospace(crate::theme::text::SMALL),
             color,
         );
     }
 }
 
-pub fn ruler_v(p: &Painter, strip: Rect, view: &View2D, content: Rect, color: Color32) {
+pub fn ruler_v_at(p: &Painter, strip: Rect, origin: f32, scale: f32, color: Color32) {
     p.rect_filled(strip, 0.0, crate::theme::a(crate::theme::BACKGROUND, 120));
-    let step = nice_step(view.zoom);
-    let first = ((strip.top() - content.top()) / view.zoom / step).floor() as i32;
-    let last = ((strip.bottom() - content.top()) / view.zoom / step).ceil() as i32;
-    for i in first..=last {
-        let y = content.top() + i as f32 * step * view.zoom;
-        if y < strip.top() || y > strip.bottom() {
-            continue;
-        }
+    for (y, v) in ruler_ticks(strip.top(), strip.bottom(), origin, scale) {
         p.line_segment([pos2(strip.right() - 6.0, y), pos2(strip.right(), y)], Stroke::new(1.0, color));
         p.text(
             pos2(strip.left() + 1.0, y + 1.0),
             eframe::egui::Align2::LEFT_TOP,
-            format!("{}", (i as f32 * step) as i32),
+            format!("{v}"),
             eframe::egui::FontId::monospace(crate::theme::text::SMALL),
             color,
         );

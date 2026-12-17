@@ -36,6 +36,10 @@ impl Stroke {
     pub fn keeps_paint(brush: &Brush) -> bool {
         live::Stroke::keeps_paint(brush)
     }
+    /// The canvas's paper texture, which the stamps catch on (QA-0206).
+    pub fn on_paper(&mut self, paper: crate::gfx::brush::engine::Paper) {
+        self.0.on_paper(paper);
+    }
     pub fn sample_from(&mut self, flat: std::sync::Arc<crate::gfx::brush::wet::Flat>) {
         self.0.sample_from(flat);
     }
@@ -48,6 +52,10 @@ impl Stroke {
     /// The pen lifted (taper end, wet edges).
     pub fn finish(&mut self, b: &mut PixBuf, sel: Option<Rect>) {
         self.0.finish(b, clip(sel));
+    }
+    /// `finish` on paper earlier strokes may have left wet (`now` in seconds), for watercolour bleed (QA-0208).
+    pub fn finish_on(&mut self, b: &mut PixBuf, sel: Option<Rect>, damp: &mut crate::gfx::brush::wet::Damp, now: f64) {
+        self.0.finish_on(b, clip(sel), damp, now);
     }
 }
 

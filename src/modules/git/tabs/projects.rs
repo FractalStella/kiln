@@ -127,6 +127,15 @@ pub struct Projects {
     reading: Option<(Option<(PathBuf, Page)>, mpsc::Receiver<(Vec<Row>, Vec<(String, bool)>)>)>,
 }
 
+const PROJECTS_TAB: &[crate::ui::dock::PanelTab<'static>] =
+    &[crate::ui::dock::PanelTab { glyph: "layers", name: "Projects", colour: theme::GROUP_2 }];
+const OUTPUT_TAB: &[crate::ui::dock::PanelTab<'static>] =
+    &[crate::ui::dock::PanelTab { glyph: "text", name: "Output", colour: theme::GROUP_5 }];
+
+fn spec(id: &'static str, tabs: &'static [crate::ui::dock::PanelTab<'static>]) -> crate::ui::dock::PanelSpec<'static> {
+    crate::ui::dock::PanelSpec { id, tabs, active: 0, menu: false, fold: false, control_rows: 0, footer: false }
+}
+
 fn default_root() -> PathBuf {
     std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
@@ -674,15 +683,21 @@ impl Tab for Projects {
             self.shown = None;
         }
         if only.is_none() {
-            egui::Panel::left("projects_list").default_size(330.0).size_range(260.0..=480.0).frame(theme::card()).show(ui, |ui| {
-                theme::fixed_panel(ui, |ui| {
-                    theme::section(
-                        ui,
-                        &if f == Filter::Cloud {
+            crate::ui::dock::movable::movable(
+                ui,
+                "projects_list",
+                crate::ui::dock::Edge::Left,
+                crate::theme::size::DOCK_WIDE,
+                &spec("projects_list", PROJECTS_TAB),
+                Default::default(),
+                |ui| {
+                    ui.label(
+                        egui::RichText::new(if f == Filter::Cloud {
                             format!("{} not cloned", self.cloud_matches().len())
                         } else {
                             format!("{} projects", shown.len())
-                        },
+                        })
+                        .color(theme::TEXT_MUTED),
                     );
                     if self.rx.is_some() {
                         ui.label(egui::RichText::new("Scanning…").color(theme::TEXT_MUTED));
@@ -694,7 +709,7 @@ impl Tab for Projects {
                             let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), egui::Sense::click());
                             let pa = ui.painter();
                             if on || resp.hovered() {
-                                pa.rect_filled(rect, 4.0, if on { theme::SURFACE_RAISED } else { theme::SURFACE });
+                                pa.rect_filled(rect, 4.0, if on { theme::CONTROL } else { theme::DOCK });
                             }
                             pa.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 6.0), vec2(3.0, 34.0)), 1.5, kind_col(p.kind));
                             pa.text(
@@ -728,8 +743,8 @@ impl Tab for Projects {
                             pick_cloud = self.cloud_section(ui, f == Filter::All);
                         }
                     });
-                })
-            });
+                },
+            );
         }
         if let Some(p) = pick {
             self.sel = Some(p);
@@ -741,10 +756,17 @@ impl Tab for Projects {
         }
         if !self.log.is_empty() {
             let mut close = false;
-            egui::Panel::bottom("projects_log").default_size(120.0).size_range(60.0..=300.0).frame(theme::card()).show(ui, |ui| {
-                theme::fixed_panel(ui, |ui| {
+
+            crate::ui::dock::movable::movable(
+                ui,
+                "projects_log",
+                crate::ui::dock::Edge::Bottom,
+                crate::theme::size::DOCK_BOTTOM,
+                &spec("projects_log", OUTPUT_TAB),
+                Default::default(),
+                |ui| {
                     ui.horizontal(|ui| {
-                        theme::section(ui, if self.job.is_some() { "Working…" } else { "Output" });
+                        ui.label(egui::RichText::new(if self.job.is_some() { "Working…" } else { "Finished" }).color(theme::TEXT_MUTED));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if self.job.is_none() && theme::quiet_button(ui, "Close", "Hide this panel").clicked() {
                                 close = true;
@@ -756,8 +778,8 @@ impl Tab for Projects {
                             ui.label(egui::RichText::new(l).monospace().size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
                         }
                     });
-                })
-            });
+                },
+            );
             if close {
                 self.log.clear();
             }
@@ -925,7 +947,7 @@ impl Tab for Projects {
                                 continue;
                             }
                             if hit.hovered() {
-                                ui.painter().rect_filled(rect, 4.0, theme::SURFACE);
+                                ui.painter().rect_filled(rect, 4.0, theme::DOCK);
                             }
                             hit.context_menu(|ui| {
                                 if crate::theme::btn(ui, "Revert this commit…")

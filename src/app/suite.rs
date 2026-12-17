@@ -207,7 +207,7 @@ pub const MODULES: &[Module] = &[
     Module {
         id: "board",
         group: "planning",
-        title: "Board",
+        title: "Artboards",
         tagline: "Plan tasks",
         blurb: "Plan the work on several boards: task cards with types, priorities, sub-tasks and due dates, in columns, swimlanes, a list or a calendar",
         tabs: &["board"],
@@ -329,7 +329,7 @@ pub const MODULES: &[Module] = &[
         group: "planning",
         title: "Team",
         tagline: "Who does what",
-        blurb: "Keep your teammates in one list: the Board offers them as card owners, and commit history shows them by name",
+        blurb: "Keep your teammates in one list: Artboards offers them as card owners, and commit history shows them by name",
         tabs: &["team"],
         ext: "",
         opens: &[],
@@ -341,7 +341,7 @@ pub const MODULES: &[Module] = &[
         group: "planning",
         title: "Playtest",
         tagline: "Bugs and feedback",
-        blurb: "Log tester feedback and bugs with screenshots, and send them to the Board as cards",
+        blurb: "Log tester feedback and bugs with screenshots, and send them to Artboards as cards",
         tabs: &["playtest"],
         ext: "kplay",
         opens: &[],
@@ -496,7 +496,37 @@ pub const ALL_TABS: &[&str] = &[
 pub fn is_panel(id: &str) -> bool {
     matches!(base_id(id), "customize" | "projects" | "team")
 }
+// Modules kept in the code but hidden from users until they are reworked or merged into a visible one.
+// The one list: take an id out of it to show the module again.
+pub const HIDDEN: &[&str] = &[
+    "texture",
+    "audio",
+    "assets",
+    "scribe",
+    "present",
+    "cut",
+    "pixel",
+    "mind",
+    "particles",
+    "tiles",
+    "photo",
+    "vector",
+    "playtest",
+    "jams",
+    "code",
+    "ui",
+    "translate",
+    "scenes",
+    "database",
+    "foley",
+];
+pub fn hidden(id: &str) -> bool {
+    HIDDEN.contains(&base_id(id))
+}
 pub fn built(id: &str) -> bool {
+    if hidden(id) {
+        return false;
+    }
     match base_id(id) {
         "engine" => cfg!(feature = "m-engine"),
         "foley" | "pose" | "rooms" => true,

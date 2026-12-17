@@ -241,14 +241,14 @@ impl NodesTab {
                 let d = anim::ndef(ty);
                 let r = Rect::from_min_size(pos2(x, y), vec2(NODE_W, h));
                 ui.painter().rect_filled(r.translate(vec2(3.0, 3.0)), 3.0, crate::theme::a(crate::theme::BACKGROUND, 90));
-                ui.painter().rect_filled(r, 3.0, crate::theme::SURFACE);
+                ui.painter().rect_filled(r, 3.0, crate::theme::DOCK);
                 let head = Rect::from_min_size(r.min, vec2(NODE_W, HEAD));
                 ui.painter().rect_filled(head, 3.0, Color32::from_rgb(d.color[0], d.color[1], d.color[2]));
                 let lit = sel == Some(id) || self.picks.set.contains(&id);
                 ui.painter().rect_stroke(
                     r,
                     3.0,
-                    Stroke::new(if lit { 3.0 } else { 1.5 }, if lit { crate::theme::SUCCESS } else { crate::theme::SURFACE_SUNKEN }),
+                    Stroke::new(if lit { 3.0 } else { 1.5 }, if lit { crate::theme::SUCCESS } else { crate::theme::FIELD }),
                     egui::StrokeKind::Outside,
                 );
                 ui.painter().text(
@@ -395,7 +395,7 @@ impl NodesTab {
                 }
                 if plot {
                     let pr = Rect::from_min_size(pos2(x + 8.0, row_y + 2.0), vec2(NODE_W - 16.0, 42.0));
-                    ui.painter().rect_filled(pr, 2.0, crate::theme::SURFACE_SUNKEN);
+                    ui.painter().rect_filled(pr, 2.0, crate::theme::FIELD);
                     let pts: Vec<f32> = (0..=80).map(|i| g.eval_node(id, i as f32 / 80.0 * 4.0)).collect();
                     let (mut mn, mut mx) =
                         pts.iter().filter(|v| v.is_finite()).fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(*v), b.max(*v)));
@@ -731,7 +731,7 @@ impl Tab for NodesTab {
                 })
             },
         );
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::SURFACE)).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::DOCK)).show(ui, |ui| {
             if let Some(g) = &mut graph {
                 if !ui.ctx().egui_wants_keyboard_input()
                     && ui.input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace))

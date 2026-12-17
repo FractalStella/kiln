@@ -267,7 +267,7 @@ pub fn show(
         let ui_id = ui.scope_id();
         let _ = ui_id;
         let painter = ui.painter_at(rect.intersect(ui.clip_rect()));
-        painter.rect_filled(rect, 0.0, crate::theme::SURFACE);
+        painter.rect_filled(rect, 0.0, crate::theme::DOCK);
         let pat = t.patterns.get(*t.order.get(st.ord).unwrap_or(&0));
         let r0 = (((vp.min.y - HEAD) / RH).floor().max(0.0)) as usize;
         let r1 = (((vp.max.y - HEAD) / RH).ceil().max(0.0) as usize + 1).min(rows);
@@ -279,13 +279,13 @@ pub fn show(
                     band,
                     0.0,
                     if r % 16 == 0 {
-                        crate::theme::SURFACE_RAISED
+                        crate::theme::CONTROL
                     } else if r % 4 == 0 {
-                        crate::theme::SURFACE
+                        crate::theme::DOCK
                     } else if r % 2 == 1 {
-                        crate::theme::SURFACE
+                        crate::theme::DOCK
                     } else {
-                        crate::theme::SURFACE
+                        crate::theme::DOCK
                     },
                 );
                 if play.is_some_and(|(_, pr)| pr == r) {
@@ -297,7 +297,7 @@ pub fn show(
                     Align2::LEFT_CENTER,
                     hex2(r),
                     font.clone(),
-                    if r % 4 == 0 { crate::theme::TEXT } else { crate::theme::BORDER },
+                    if r % 4 == 0 { crate::theme::TEXT } else { crate::theme::SEPARATOR },
                 );
                 for c in 0..n {
                     let Some(&ce) = p.ch.get(c).and_then(|ch| ch.get(r)) else { continue };
@@ -308,22 +308,22 @@ pub fn show(
                     put(
                         ce.n.map_or("···".into(), note_name),
                         0.0,
-                        if ce.n.is_some() { crate::theme::DECORATION } else { crate::theme::BORDER },
+                        if ce.n.is_some() { crate::theme::DECORATION } else { crate::theme::SEPARATOR },
                     );
                     put(
                         ce.i.map_or("··".into(), |i| hex2(i + 1)),
                         4.0,
-                        if ce.i.is_some() { crate::theme::GROUP_6 } else { crate::theme::BORDER },
+                        if ce.i.is_some() { crate::theme::GROUP_6 } else { crate::theme::SEPARATOR },
                     );
                     put(
                         ce.v.map_or("··".into(), |v| hex2(v as usize)),
                         7.0,
-                        if ce.v.is_some() { crate::theme::TEXT_SECONDARY } else { crate::theme::BORDER },
+                        if ce.v.is_some() { crate::theme::TEXT_SECONDARY } else { crate::theme::SEPARATOR },
                     );
                     put(
                         ce.fx.map_or("···".into(), |f| format!("{f}{}", hex2(ce.fp as usize))),
                         10.0,
-                        if ce.fx.is_some() { crate::theme::GROUP_2 } else { crate::theme::BORDER },
+                        if ce.fx.is_some() { crate::theme::GROUP_2 } else { crate::theme::SEPARATOR },
                     );
                 }
             }
@@ -331,13 +331,13 @@ pub fn show(
                 let x = rect.min.x + ROWW + c as f32 * chw - 4.5;
                 painter.line_segment(
                     [pos2(x, rect.min.y + HEAD), pos2(x, rect.min.y + HEAD + rows as f32 * RH)],
-                    Stroke::new(1.0, crate::theme::BORDER),
+                    Stroke::new(1.0, crate::theme::SEPARATOR),
                 );
             }
             let cx = rect.min.x + sub_x(cur_ch, cur_sub) - 1.0;
             let cy = rect.min.y + HEAD + cur_row as f32 * RH;
             let cr = Rect::from_min_size(pos2(cx, cy + 1.0), vec2(SUB_W[cur_sub] * cw + 2.0, RH - 2.0));
-            painter.rect_filled(cr, 0.0, if focused { crate::theme::ACCENT } else { crate::theme::BORDER });
+            painter.rect_filled(cr, 0.0, if focused { crate::theme::ACCENT } else { crate::theme::SEPARATOR });
             if let Some(ce) = p.ch.get(cur_ch).and_then(|c| c.get(cur_row)) {
                 painter.text(
                     pos2(cx + 1.0, cy + RH / 2.0),
@@ -356,7 +356,7 @@ pub fn show(
         }
         let hy = rect.min.y + vp.min.y;
         let hp = ui.painter_at(Rect::from_min_size(pos2(rect.min.x + vp.min.x, hy), vec2(vp.width(), HEAD)));
-        hp.rect_filled(Rect::from_min_size(pos2(rect.min.x, hy), vec2(rect.width(), HEAD)), 0.0, crate::theme::SURFACE);
+        hp.rect_filled(Rect::from_min_size(pos2(rect.min.x, hy), vec2(rect.width(), HEAD)), 0.0, crate::theme::DOCK);
         for c in 0..n {
             let x = rect.min.x + ROWW + c as f32 * chw;
             let hr = Rect::from_min_size(pos2(x - 4.0, hy), vec2(chw, HEAD));
@@ -381,9 +381,9 @@ pub fn show(
                     if on {
                         if is_m { crate::theme::STOP } else { crate::theme::GROUP_3 }
                     } else if rs.hovered() {
-                        crate::theme::SURFACE_SELECTED
+                        crate::theme::SELECTED
                     } else {
-                        crate::theme::SURFACE_SELECTED
+                        crate::theme::SELECTED
                     },
                 );
                 hp.text(r.center(), Align2::CENTER_CENTER, label, FontId::proportional(crate::theme::text::SMALL), crate::theme::TEXT);

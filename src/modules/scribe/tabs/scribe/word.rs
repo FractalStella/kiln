@@ -309,7 +309,7 @@ pub(super) fn font_menu(ui: &mut egui::Ui, ed: &mut Editor, st: &Style, filter: 
 pub(super) fn ruler(ui: &mut egui::Ui, ed: &mut Editor) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), egui::Sense::hover());
     let p = ui.painter_at(rect);
-    p.rect_filled(rect, 0.0, theme::SURFACE_SUNKEN);
+    p.rect_filled(rect, 0.0, theme::FIELD);
     let Some(page) = ed.flow.as_ref().and_then(|f| f.pages.first().copied()) else { return };
     let (width_pt, _) = ed.doc.page.size();
     if width_pt <= 0.0 {
@@ -320,7 +320,7 @@ pub(super) fn ruler(ui: &mut egui::Ui, ed: &mut Editor) {
     let margins = ed.doc.page.margins;
     let (left, right) = (page.left() + margins[3] * k, page.right() - margins[1] * k);
     p.rect_filled(Rect::from_min_max(pos2(page.left(), rect.top() + 3.0), pos2(page.right(), rect.bottom() - 3.0)), 2.0, theme::BACKGROUND);
-    p.rect_filled(Rect::from_min_max(pos2(left, rect.top() + 3.0), pos2(right, rect.bottom() - 3.0)), 0.0, theme::SURFACE);
+    p.rect_filled(Rect::from_min_max(pos2(left, rect.top() + 3.0), pos2(right, rect.bottom() - 3.0)), 0.0, theme::DOCK);
     let halves = (page.width() / cm * 2.0) as i32;
     for h in 0..=halves {
         let x = left + (h as f32 - ((left - page.left()) / cm * 2.0).floor()) * cm * 0.5;
@@ -470,7 +470,9 @@ impl Scribe {
                             if ui
                                 .add_sized(
                                     [28.0, 26.0],
-                                    egui::Button::new(s).wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(28.0, 26.0)),
+                                    egui::Button::new(s)
+                                        .wrap_mode(egui::TextWrapMode::Extend)
+                                        .min_size(vec2(28.0, crate::theme::size::CONTROL)),
                                 )
                                 .clicked()
                             {

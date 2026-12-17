@@ -85,6 +85,18 @@ fn family_tint(family: Family) -> Color32 {
     }
 }
 
+pub(super) fn family_glyph(family: Family) -> (&'static str, Color32) {
+    let glyph = match family {
+        Family::Files => "folder",
+        Family::Animate => "animate",
+        Family::Tiles => "grid",
+        Family::Audio => "music",
+        Family::Output => "rows_compact",
+        Family::Changes => "git",
+    };
+    (glyph, family_tint(family))
+}
+
 fn mark(painter: &egui::Painter, family: Family, c: egui::Pos2, colour: Color32) {
     let stroke = Stroke::new(1.3, colour);
     let at = |x: f32, y: f32| c + Vec2::new(x, y);
@@ -166,10 +178,10 @@ impl Engine {
                 response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, *text));
                 let painter = ui.painter();
                 if on {
-                    painter.rect_filled(rect, egui::CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, theme::SURFACE);
+                    painter.rect_filled(rect, egui::CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, theme::DOCK);
                     painter.hline(rect.left() + 4.0..=rect.right() - 4.0, rect.top() + 1.0, Stroke::new(2.0, family_tint(*family)));
                 } else if response.hovered() {
-                    painter.rect_filled(rect, 6.0, theme::SURFACE_SUNKEN);
+                    painter.rect_filled(rect, 6.0, theme::FIELD);
                 }
                 let colour = if on {
                     theme::TEXT
@@ -215,11 +227,15 @@ impl Engine {
             }
         });
         let line = ui.cursor().top() - 1.0;
-        ui.painter().hline(ui.max_rect().x_range(), line, Stroke::new(1.0, theme::BORDER));
+        ui.painter().hline(ui.max_rect().x_range(), line, Stroke::new(1.0, theme::SEPARATOR));
         ui.add_space(4.0);
         if let Some(family) = picked {
             self.bottom = open(family, self.bottom, &self.xf.x.dock_last);
         }
+        self.remember_family();
+    }
+
+    pub(super) fn remember_family(&mut self) {
         match family_of(self.bottom) {
             Family::Animate => self.xf.x.dock_last[0] = self.bottom,
             Family::Output => self.xf.x.dock_last[1] = self.bottom,

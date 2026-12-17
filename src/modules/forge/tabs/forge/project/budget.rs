@@ -28,7 +28,7 @@ pub(super) fn measure(project: &Path) -> Budget {
         for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
             let p = e.path();
             let n = e.file_name().to_string_lossy().to_string();
-            if n.starts_with('.') || n == "builds" {
+            if crate::util::files::not_source(&n) {
                 continue;
             }
             if p.is_dir() {

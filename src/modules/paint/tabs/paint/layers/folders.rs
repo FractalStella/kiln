@@ -192,7 +192,11 @@ impl Stack {
                 Layer { buf: Some(PixBuf::new(live.w, live.h, self.pixels(k, live).px.clone())), ..Layer::plain(self.next, name) };
             (copy.shown, copy.opacity, copy.mode, copy.clipped, copy.keep_alpha) = (l.shown, l.opacity, l.mode, l.clipped, l.keep_alpha);
             (copy.lock_pixels, copy.lock_pos) = (l.lock_pixels, l.lock_pos);
+            copy.fill = l.fill;
+            copy.effects = l.effects;
             (copy.tint_on, copy.tint, copy.folder, copy.open, copy.parent) = (l.tint_on, l.tint, l.folder, l.open, l.parent);
+            copy.mask = self.mask_copy(k, live);
+            (copy.masked, copy.mask_on) = (copy.mask.is_some(), l.mask_on);
             copies.push(copy);
         }
         for c in &mut copies {
@@ -280,14 +284,18 @@ impl Stack {
         let uids = self.uid_index();
         let inside = self.level(&uids, run.start..f, self.list[f].uid);
         let mut px = vec![0u8; live.px.len()];
+        let fx = self.fx_images(live);
         for (i, out) in px.chunks_exact_mut(4).enumerate() {
-            out.copy_from_slice(&self.seen_in(&inside, live, i * 4));
+            out.copy_from_slice(&self.seen_in(&inside, live, i * 4, &fx));
         }
         self.next += 1;
         let l = &self.list[f];
         let mut layer = Layer { buf: Some(PixBuf::new(live.w, live.h, px)), ..Layer::plain(self.next, l.name.clone()) };
         (layer.shown, layer.opacity, layer.mode, layer.clipped) = (l.shown, l.opacity, l.mode, l.clipped);
         (layer.tint_on, layer.tint, layer.parent) = (l.tint_on, l.tint, l.parent);
+        layer.fill = l.fill;
+        layer.mask = self.mask_copy(f, live);
+        (layer.masked, layer.mask_on) = (layer.mask.is_some(), l.mask_on);
         self.list.insert(f + 1, layer);
         self.switch(live, f + 1);
         let gone: Vec<Layer> = self.list.drain(run.clone()).collect();

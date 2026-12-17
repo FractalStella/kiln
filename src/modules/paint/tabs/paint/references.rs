@@ -55,9 +55,14 @@ const MAX_SIDE: u32 = 4096;
 
 impl Paint {
     /// The References icon menu of the top bar: add one, show or hide them, take them all off this canvas.
-    pub(super) fn references_items(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn references_menu(&mut self, ui: &mut egui::Ui) {
         let n = self.cur.and_then(|c| self.refs.get(&c)).map_or(0, Vec::len);
-        {
+        let tip = if n == 0 {
+            "Reference images: pictures kept beside this canvas to look at".to_string()
+        } else {
+            format!("Reference images ({n})")
+        };
+        crate::theme::sub_menu(ui, "References", "assets", |ui| {
             if crate::theme::menu_item(ui, "Add reference image…")
                 .on_hover_text("A picture to look at while you paint, not part of the canvas")
                 .clicked()
@@ -86,7 +91,8 @@ impl Paint {
                     ui.close();
                 }
             }
-        }
+        })
+        .on_hover_text(tip);
     }
 
     /// Takes a picked file as a reference of the open canvas.
@@ -149,7 +155,7 @@ impl Paint {
                         egui::Rect::from_center_size(head.right_center() - vec2(HEAD_H / 2.0, 0.0), vec2(HEAD_H - 4.0, HEAD_H - 4.0));
                     let c = ui.interact(close_r, id.with("close"), Sense::click());
                     if c.hovered() {
-                        ui.painter().rect_filled(close_r, 4.0, crate::theme::SURFACE_RAISED);
+                        ui.painter().rect_filled(close_r, 4.0, crate::theme::CONTROL);
                     }
                     crate::theme::glyph(
                         ui.painter(),
@@ -161,7 +167,7 @@ impl Paint {
                         gone = Some(k);
                     }
                     let (img, iresp) = ui.allocate_exact_size(vec2(w, ih), Sense::click());
-                    ui.painter().rect_filled(img, 3.0, crate::theme::SURFACE_SUNKEN);
+                    ui.painter().rect_filled(img, 3.0, crate::theme::FIELD);
                     ui.painter().image(tex, img, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                     let iresp =
                         iresp.on_hover_cursor(egui::CursorIcon::Crosshair).on_hover_text("Click to pick a colour from this reference");

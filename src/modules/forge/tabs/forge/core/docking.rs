@@ -40,26 +40,20 @@ pub enum Zone {
     Float,
 }
 
+fn side_of(edge: crate::ui::dock::Edge) -> Side {
+    match edge {
+        crate::ui::dock::Edge::Left => Side::Left,
+        crate::ui::dock::Edge::Right => Side::Right,
+        crate::ui::dock::Edge::Bottom => Side::Bottom,
+    }
+}
+
 pub fn zone_rects(area: Rect) -> [(Zone, Rect); 3] {
-    let wide: f32 = (area.width() * 0.22).clamp(70.0, 360.0);
-    let tall: f32 = (area.height() * 0.3).clamp(60.0, 300.0);
-    [
-        (Zone::Dock(Side::Left), Rect::from_min_max(area.left_top(), pos2(area.left() + wide, area.bottom()))),
-        (Zone::Dock(Side::Right), Rect::from_min_max(pos2(area.right() - wide, area.top()), area.right_bottom())),
-        (
-            Zone::Dock(Side::Bottom),
-            Rect::from_min_max(pos2(area.left() + wide, area.bottom() - tall), pos2(area.right() - wide, area.bottom())),
-        ),
-    ]
+    crate::ui::dock::movable::zones(area).map(|(edge, rect)| (Zone::Dock(side_of(edge)), rect))
 }
 
 pub fn zone_at(area: Rect, point: egui::Pos2) -> Zone {
-    for (zone, rect) in zone_rects(area) {
-        if rect.contains(point) {
-            return zone;
-        }
-    }
-    Zone::Float
+    crate::ui::dock::movable::zone_at(area, point).map_or(Zone::Float, |edge| Zone::Dock(side_of(edge)))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -99,8 +93,8 @@ impl Dock {
 
     pub fn title(self) -> &'static str {
         match self {
-            Dock::Parts => "Nodes",
-            Dock::Traits => "Properties",
+            Dock::Parts => "Parts",
+            Dock::Traits => "Traits",
             Dock::Shelf => "Library and tools",
         }
     }
@@ -358,12 +352,100 @@ impl Engine {
         }
     }
 
-    fn dock_body(&mut self, ui: &mut egui::Ui, dock: Dock, acts: &mut Vec<Act>) {
+    fn dock_body(&mut self, ui: &mut egui::Ui, dock: Dock, inner_tabs: bool, acts: &mut Vec<Act>) {
         match dock {
             Dock::Parts if self.xf.station == forge::Station::Code => self.script_list_body(ui, acts),
             Dock::Parts => self.parts_body(ui, acts),
-            Dock::Traits => self.traits_body(ui, acts),
-            Dock::Shelf => self.shelf_body(ui, acts),
+            Dock::Traits => self.traits_body(ui, inner_tabs, acts),
+            Dock::Shelf => self.shelf_body(ui, inner_tabs, acts),
+        }
+    }
+
+    fn dock_glyph(&self, dock: Dock) -> (&'static str, egui::Color32) {
+        match dock {
+            Dock::Parts if self.xf.station == forge::Station::Code => ("text", theme::GROUP_1),
+            Dock::Parts => ("nodes", theme::GROUP_6),
+            Dock::Traits => ("setup", theme::GROUP_3),
+            Dock::Shelf => super::dock_tabs::family_glyph(super::dock_tabs::family_of(self.bottom)),
+        }
+    }
+
+    fn dock_frame(&mut self, ui: &mut egui::Ui, dock: Dock, group: Option<&(Vec<Dock>, Dock)>, acts: &mut Vec<Act>) {
+        use crate::ui::dock::{PanelSpec, PanelTab, Parts};
+        let errors = self.error_count();
+        let family = super::dock_tabs::family_of(self.bottom);
+        let (tabs, active, counts): (Vec<(Dock, PanelTab)>, usize, Vec<usize>) = match group {
+            Some((docks, front)) => {
+                let tabs = docks
+                    .iter()
+                    .map(|d| {
+                        let (glyph, colour) = self.dock_glyph(*d);
+                        (*d, PanelTab { glyph, name: self.dock_title(*d), colour })
+                    })
+                    .collect();
+                (tabs, docks.iter().position(|d| d == front).unwrap_or(0), vec![])
+            }
+            None => match dock {
+                Dock::Traits => (
+                    [("setup", "Traits", theme::GROUP_3), ("linked", "Links", theme::GROUP_4)]
+                        .into_iter()
+                        .map(|(glyph, name, colour)| (dock, PanelTab { glyph, name, colour }))
+                        .collect(),
+                    usize::from(self.insp_tab == InspTab::Node),
+                    vec![],
+                ),
+                Dock::Shelf => (
+                    super::dock_tabs::FAMILIES
+                        .iter()
+                        .map(|(f, name, _)| {
+                            let (glyph, colour) = super::dock_tabs::family_glyph(*f);
+                            (dock, PanelTab { glyph, name, colour })
+                        })
+                        .collect(),
+                    super::dock_tabs::FAMILIES.iter().position(|(f, _, _)| *f == family).unwrap_or(0),
+                    super::dock_tabs::FAMILIES
+                        .iter()
+                        .map(|(f, _, _)| if *f == super::dock_tabs::Family::Output { errors } else { 0 })
+                        .collect(),
+                ),
+                _ => {
+                    let (glyph, colour) = self.dock_glyph(dock);
+                    (vec![(dock, PanelTab { glyph, name: self.dock_title(dock), colour })], 0, vec![])
+                }
+            },
+        };
+        let panel_tabs: Vec<PanelTab> = tabs.iter().map(|t| t.1).collect();
+        let shown_dock = group.map_or(dock, |g| g.1);
+        let id = format!("forge_dock_{}", shown_dock.key());
+        let spec = PanelSpec { id: &id, tabs: &panel_tabs, active, menu: true, fold: true, control_rows: 0, footer: false };
+        let layout = self.xf.x.layout.clone();
+        let mut cmd: Option<DockCmd> = None;
+        let mut menu = |ui: &mut egui::Ui| {
+            if let Some(c) = dock_menu(ui, &layout, shown_dock) {
+                cmd = Some(c);
+            }
+        };
+        let parts = Parts { menu: Some(&mut menu), counts: &counts, ..Parts::default() };
+        let out = crate::ui::dock::show(ui, &spec, parts, |ui| self.dock_body(ui, shown_dock, group.is_some(), acts));
+        if let Some(i) = out.picked {
+            match group {
+                Some(_) => {
+                    let side = self.xf.x.layout.side(shown_dock) as usize;
+                    self.xf.x.layout.front[side] = tabs[i].0.index();
+                }
+                None if dock == Dock::Traits => self.insp_tab = if i == 1 { InspTab::Node } else { InspTab::Props },
+                None if dock == Dock::Shelf => {
+                    let picked = super::dock_tabs::FAMILIES[i].0;
+                    self.bottom = super::dock_tabs::open(picked, self.bottom, &self.xf.x.dock_last);
+                }
+                None => {}
+            }
+        }
+        if let Some(c) = cmd {
+            self.apply_dock_cmd(shown_dock, c);
+        }
+        if let Some(handle) = out.drag {
+            self.dock_handle(ui, shown_dock, &handle);
         }
     }
 
@@ -399,6 +481,10 @@ impl Engine {
                 };
                 let stored: f32 = self.xf.x.layout.sizes[dock.index()];
                 let size: f32 = if stored > 0.0 { stored.clamp(low, high) } else { default };
+                let front = tabs.as_ref().map_or(dock, |t| t.1);
+                let folded =
+                    side == Side::Bottom && split.is_none() && crate::ui::dock::folded(ui.ctx(), &format!("forge_dock_{}", front.key()));
+                let size = if folded { crate::ui::dock::folded_height() } else { size };
                 let panel = match side {
                     Side::Left => egui::Panel::left(id),
                     Side::Right => egui::Panel::right(id),
@@ -406,47 +492,26 @@ impl Engine {
                 }
                 .resizable(false)
                 .exact_size(size);
-                let frame = if dock == Dock::Traits {
-                    theme::card().fill(theme::BACKGROUND).inner_margin(egui::Margin { left: 0, right: 0, top: 6, bottom: 0 })
-                } else {
-                    theme::card()
-                };
-                let shown = panel.frame(frame).show(ui, |ui| {
-                    theme::fixed_panel(ui, |ui| {
-                        self.dock_grip(ui, dock);
-                        if let Some((group, front)) = &tabs {
-                            ui.horizontal_wrapped(|ui| {
-                                for other in group {
-                                    if ui.selectable_label(other == front, self.dock_title(*other)).clicked() {
-                                        self.xf.x.layout.front[side as usize] = other.index();
-                                    }
-                                }
-                            });
+                let shown = panel.frame(theme::flush_dock()).show(ui, |ui| match &split {
+                    Some(group) => {
+                        let stacked = side != Side::Bottom;
+                        let room = if stacked { ui.available_height() } else { ui.available_width() };
+                        let least = crate::ui::dock::folded_height();
+                        for (place, other) in group.iter().enumerate().skip(1).rev() {
+                            let id = egui::Id::unique(("dock_split", other.id(), salt, side.name()));
+                            let inner = if stacked { egui::Panel::bottom(id) } else { egui::Panel::right(id) };
+                            inner
+                                .frame(egui::Frame::NONE)
+                                .resizable(true)
+                                .default_size(room / group.len() as f32)
+                                .size_range(least..=(room - least * place as f32).max(least + 1.0))
+                                .show(ui, |ui| self.dock_frame(ui, *other, None, acts));
                         }
-                        match &split {
-                            Some(group) => {
-                                let stacked = side != Side::Bottom;
-                                let room = if stacked { ui.available_height() } else { ui.available_width() };
-                                for (place, other) in group.iter().enumerate().skip(1).rev() {
-                                    let id = egui::Id::unique(("dock_split", other.id(), salt, side.name()));
-                                    let inner = if stacked { egui::Panel::bottom(id) } else { egui::Panel::right(id) };
-                                    inner
-                                        .resizable(true)
-                                        .default_size(room / group.len() as f32)
-                                        .size_range(60.0..=(room - 60.0 * place as f32).max(61.0))
-                                        .show(ui, |ui| {
-                                            self.dock_grip(ui, *other);
-                                            self.dock_body(ui, *other, acts);
-                                            ui.take_available_space();
-                                        });
-                                }
-                                egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.dock_body(ui, dock, acts));
-                            }
-                            None => self.dock_body(ui, dock, acts),
-                        }
-                    })
+                        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.dock_frame(ui, dock, None, acts));
+                    }
+                    None => self.dock_frame(ui, dock, tabs.as_ref(), acts),
                 });
-                let card: Rect = shown.response.rect.shrink(4.0);
+                let card: Rect = shown.response.rect;
                 crate::wallpaper::dim(card);
                 let strip: Rect = match side {
                     Side::Left => Rect::from_min_max(pos2(card.right() - 3.0, card.top()), pos2(card.right() + 5.0, card.bottom())),
@@ -494,7 +559,7 @@ impl Engine {
                 }
                 window.show(ui.ctx(), |ui| {
                     self.dock_grip(ui, dock);
-                    self.dock_body(ui, dock, acts)
+                    self.dock_body(ui, dock, true, acts)
                 });
                 if !open {
                     self.xf.x.layout.set(dock, Mode::Hidden);
@@ -512,7 +577,7 @@ impl Engine {
                         if ui.small_button("Back into Kiln").clicked() {
                             back = true;
                         }
-                        self.dock_body(ui, dock, acts);
+                        self.dock_body(ui, dock, true, acts);
                     });
                     if ctx.input(|i| i.viewport().close_requested()) {
                         back = true;
@@ -561,7 +626,7 @@ impl Engine {
         let dragging: bool = self.xf.x.dock_drag == Some(dock);
         let painter: egui::Painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
         if response.hovered() || dragging {
-            painter.rect_filled(rect, 4.0, if dragging { theme::ACCENT_FILL } else { theme::SURFACE });
+            painter.rect_filled(rect, 4.0, if dragging { theme::ACCENT_FILL } else { theme::DOCK });
         }
         let color: egui::Color32 = if dragging {
             theme::ACCENT
@@ -576,10 +641,18 @@ impl Engine {
             }
         }
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Move the {} panel", dock.title())));
-        self.dock_keys(ui, dock, &response);
-        let response: egui::Response = response
-            .on_hover_text("Drag to move this panel to the left, right or bottom, or out into its own window. Right-click for a menu. With the keyboard: arrows move it, up floats it, T shares the side as tabs.")
-            .on_hover_cursor(if dragging { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab });
+        let response: egui::Response = response.on_hover_text(
+            "Drag to move this panel to the left, right or bottom, or out into its own window. Right-click for a menu. With the keyboard: arrows move it, up floats it, T shares the side as tabs.",
+        ).on_hover_cursor(egui::CursorIcon::Grab);
+        self.dock_handle(ui, dock, &response);
+    }
+
+    fn dock_handle(&mut self, ui: &egui::Ui, dock: Dock, response: &egui::Response) {
+        let dragging: bool = self.xf.x.dock_drag == Some(dock);
+        self.dock_keys(ui, dock, response);
+        if dragging {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        }
         if response.drag_started() {
             self.xf.x.dock_drag = Some(dock);
         }
@@ -594,56 +667,32 @@ impl Engine {
         if dragging && ui.input(|input| input.key_pressed(egui::Key::Escape)) {
             self.xf.x.dock_drag = None;
         }
-        response.context_menu(|ui| {
-            let side: Side = self.xf.x.layout.side(dock);
-            let mode: Mode = self.xf.x.layout.mode(dock);
-            for (target, label) in
-                [(Side::Left, "Dock on the left"), (Side::Right, "Dock on the right"), (Side::Bottom, "Dock at the bottom")]
-            {
-                if ui.selectable_label(mode == Mode::Docked && side == target, label).clicked() {
-                    self.drop_dock(dock, Zone::Dock(target), egui::Pos2::ZERO);
-                    ui.close();
-                }
+        let layout = self.xf.x.layout.clone();
+        let mut cmd: Option<DockCmd> = None;
+        response.context_menu(|ui| cmd = dock_menu(ui, &layout, dock));
+        if let Some(c) = cmd {
+            self.apply_dock_cmd(dock, c);
+        }
+    }
+
+    fn apply_dock_cmd(&mut self, dock: Dock, cmd: DockCmd) {
+        let slot = self.xf.x.layout.side(dock) as usize;
+        let layout = &mut self.xf.x.layout;
+        match cmd {
+            DockCmd::Side(side) => self.drop_dock(dock, Zone::Dock(side), egui::Pos2::ZERO),
+            DockCmd::Tabs => {
+                layout.tabbed[slot] ^= true;
+                layout.split[slot] = false;
+                layout.front[slot] = dock.index();
             }
-            let slot = side as usize;
-            if mode == Mode::Docked
-                && ui
-                    .selectable_label(self.xf.x.layout.tabbed[slot], "Share this side as tabs")
-                    .on_hover_text("Panels docked on the same side show one at a time, with tabs to switch")
-                    .clicked()
-            {
-                self.xf.x.layout.tabbed[slot] ^= true;
-                self.xf.x.layout.split[slot] = false;
-                self.xf.x.layout.front[slot] = dock.index();
-                ui.close();
+            DockCmd::Split => {
+                layout.split[slot] ^= true;
+                layout.tabbed[slot] = false;
             }
-            if mode == Mode::Docked
-                && ui
-                    .selectable_label(self.xf.x.layout.split[slot], "Split this side with a divider")
-                    .on_hover_text("Panels on the same side share one column or strip, and you drag the line between them")
-                    .clicked()
-            {
-                self.xf.x.layout.split[slot] ^= true;
-                self.xf.x.layout.tabbed[slot] = false;
-                ui.close();
-            }
-            if ui.selectable_label(mode == Mode::Floating, "Float in a window").clicked() {
-                self.xf.x.layout.set(dock, Mode::Floating);
-                ui.close();
-            }
-            if ui
-                .selectable_label(mode == Mode::Window, "Tear off into its own window")
-                .on_hover_text("A separate window you can move to another screen")
-                .clicked()
-            {
-                self.xf.x.layout.set(dock, Mode::Window);
-                ui.close();
-            }
-            if theme::menu_item(ui, "Hide (Layout menu brings it back)").clicked() {
-                self.xf.x.layout.set(dock, Mode::Hidden);
-                ui.close();
-            }
-        });
+            DockCmd::Float => layout.set(dock, Mode::Floating),
+            DockCmd::Window => layout.set(dock, Mode::Window),
+            DockCmd::Hide => layout.set(dock, Mode::Hidden),
+        }
     }
 
     fn drop_dock(&mut self, dock: Dock, zone: Zone, point: egui::Pos2) {
@@ -695,7 +744,7 @@ impl Engine {
                 format!("{}  {}", dock.title(), if hot == Zone::Float { "(release to float)" } else { "(release to dock here)" });
             let galley = painter.layout_no_wrap(text, egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT);
             let at: Rect = Rect::from_min_size(point + vec2(14.0, 14.0), galley.size() + vec2(16.0, 10.0));
-            painter.rect_filled(at, 8.0, theme::SURFACE_SUNKEN);
+            painter.rect_filled(at, 8.0, theme::FIELD);
             painter.rect_stroke(at, 8.0, egui::Stroke::new(1.0, theme::ACCENT), egui::StrokeKind::Inside);
             painter.galley(at.min + vec2(8.0, 5.0), galley, theme::TEXT);
         }
@@ -765,6 +814,61 @@ impl Engine {
         self.xf.x.layout = layout;
         self.show_bottom = true;
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum DockCmd {
+    Side(Side),
+    Tabs,
+    Split,
+    Float,
+    Window,
+    Hide,
+}
+
+pub(super) fn dock_menu(ui: &mut egui::Ui, layout: &Layout, dock: Dock) -> Option<DockCmd> {
+    let side: Side = layout.side(dock);
+    let mode: Mode = layout.mode(dock);
+    let mut cmd = None;
+    for (target, label) in [(Side::Left, "Dock on the left"), (Side::Right, "Dock on the right"), (Side::Bottom, "Dock at the bottom")] {
+        if ui.selectable_label(mode == Mode::Docked && side == target, label).clicked() {
+            cmd = Some(DockCmd::Side(target));
+        }
+    }
+    let slot = side as usize;
+    if mode == Mode::Docked
+        && ui
+            .selectable_label(layout.tabbed[slot], "Share this side as tabs")
+            .on_hover_text("Panels docked on the same side show one at a time, with tabs to switch")
+            .clicked()
+    {
+        cmd = Some(DockCmd::Tabs);
+    }
+    if mode == Mode::Docked
+        && ui
+            .selectable_label(layout.split[slot], "Split this side with a divider")
+            .on_hover_text("Panels on the same side share one column or strip, and you drag the line between them")
+            .clicked()
+    {
+        cmd = Some(DockCmd::Split);
+    }
+    if ui.selectable_label(mode == Mode::Floating, "Float in a window").clicked() {
+        cmd = Some(DockCmd::Float);
+    }
+    if ui
+        .selectable_label(mode == Mode::Window, "Tear off into its own window")
+        .on_hover_text("A separate window you can move to another screen")
+        .clicked()
+    {
+        cmd = Some(DockCmd::Window);
+    }
+    if theme::menu_item(ui, "Hide (Layout menu brings it back)").clicked() {
+        cmd = Some(DockCmd::Hide);
+    }
+    if cmd.is_some() {
+        ui.close();
+    }
+    cmd
 }
 
 pub(super) fn layout_menu(ui: &mut egui::Ui, layout: &Layout, layouts: &std::collections::BTreeMap<String, Layout>) -> Option<String> {

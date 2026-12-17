@@ -13,23 +13,30 @@ mod colours;
 pub use colours::*;
 mod plate;
 pub use plate::note_plate;
+mod states;
+pub use states::{
+    FOCUS_RING_WIDTH, StateKind, UI_SCALE_MAX, UI_SCALE_MIN, clamp_scale, error_state, focus_ring, loading_state, missing_file_state,
+    offline_state, state_card,
+};
 mod rows;
 pub use rows::{selected_row_paint, selected_row_rects, selected_row_slot};
 mod buttons;
-pub use buttons::{btn, btn_any, btn_icon, btn_icon_wide, btn_if, btn_wide, editor_entry, menu_item};
+pub use buttons::{btn, btn_any, btn_icon, btn_icon_wide, btn_if, btn_wide, editor_entry, menu_item, menu_item_icon};
 mod keys;
 pub use keys::{is_shortcut, key_names, keycaps, keycaps_width, split_keys};
 mod bar_slider;
 pub use bar_slider::BarSlider;
+pub mod bars;
+pub use bars::{Slots, bar, bar_frame, chrome_scale, rail, rail_width};
 mod widgets;
 #[allow(unused_imports)]
 use widgets::*;
 pub use widgets::{
     EXPORT_WIDTH, accent, bar_row, chip_toggle, color_rgb, color_rgba, danger, destroys, disclosure, drag_value, export_window, glyph_tint,
-    group, icon_btn, icon_btn_if, icon_count_button, icon_menu, icon_text_button, icon_text_button_min, icon_toggle, infer_glyph,
-    main_button, more_menu, named, not_reworked_corner, parse_number, percent_slider, primary_button, quiet_button, section, segmented,
-    segmented_rows, segmented_str, set_accent, slider, small, steady_tip, stretch_button, stretch_symbol, sub_menu, tinted_icon_button,
-    tool_button, top_bar,
+    group, icon_btn, icon_btn_if, icon_btn_tinted, icon_count_button, icon_menu, icon_menu_text, icon_text_button, icon_text_button_min,
+    icon_tip, icon_toggle, infer_glyph, main_button, menu_text, more_menu, named, not_reworked_corner, parse_number, percent_slider,
+    primary_button, quiet_button, section, section_row, section_title, segmented, segmented_rows, segmented_str, set_accent, slider,
+    slider_row, small, status_item, steady_tip, stretch_button, stretch_symbol, sub_menu, tinted_icon_button, tool_button, top_bar,
 };
 /// The gap on full pages (Add a module, Forge station pages): between Back and the title, and under the header.
 pub const PAGE_GAP: f32 = 16.0;
@@ -43,8 +50,8 @@ mod chrome;
 #[allow(unused_imports)]
 use chrome::*;
 pub use chrome::{
-    brick_motif, delete_here, delete_twice, dialog_look, esc, focus_field, heat_lines, heat_lines_later, heat_on, list_keys, rename_key,
-    scroll_list, scrollbar, set_heat, window_heat,
+    back_fill, brick_motif, chrome, delete_here, delete_twice, dialog_look, esc, focus_field, heat_lines, heat_lines_later, heat_on,
+    list_keys, rename_key, scroll_list, scrollbar, see_through, set_heat, set_see_through, window_heat,
 };
 mod textcheck;
 #[cfg(test)]
@@ -60,6 +67,8 @@ pub mod text {
     pub const SMALL: f32 = 11.0;
     /// Most text: buttons, labels, lists.
     pub const BODY: f32 = 13.0;
+    /// Panel tabs, panel body rows and values (docs/design.md, Redesign system).
+    pub const PANEL: f32 = 12.0;
     /// Headings inside panels and cards, and the question on a start screen.
     pub const HEADING: f32 = 16.0;
     /// Screen and section titles.
@@ -72,7 +81,7 @@ pub mod text {
 mod spacing;
 #[allow(unused_imports)]
 use spacing::*;
-pub use spacing::{BORDER_WIDTH, DENSITIES, SPACE_L, SPACE_M, SPACE_S, SPACE_XL, SPACE_XS, density, set_density};
+pub use spacing::{BORDER_WIDTH, DENSITIES, SPACE_L, SPACE_M, SPACE_S, SPACE_XL, SPACE_XS, density, set_density, size};
 pub use spacing::{
     GAP, LABEL_W, MODAL_W, ROW_H, autofocus, cell_label, enter_ctx, enter_pressed, esc_pressed, focus, grid, hit_rules,
     pressed_outside_windows, row, sbtn, sbtn_on, spacing_rules, submitted,
@@ -91,57 +100,8 @@ pub fn toggle_dev() -> bool {
 }
 pub fn empty_state(ui: &mut egui::Ui, rect: Rect, title: &str, body: &str, buttons: &[&str]) -> Option<usize> {
     heat_lines(ui, rect, 1.0);
-    let mut out = None;
-    let w = 460.0f32.min(rect.width() - 24.0);
-    let r = Rect::from_center_size(rect.center(), vec2(w, 210.0));
-    ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
-        ui.vertical_centered(|ui| {
-            let badge = buttons.first().map(|b| infer_glyph(b)).filter(|g| !g.is_empty()).unwrap_or("star");
-            let (hole, _) = ui.allocate_exact_size(vec2(52.0, 52.0), egui::Sense::hover());
-            ui.painter().circle_filled(hole.center(), 26.0, a(ACCENT, 28));
-            ui.painter().circle_stroke(hole.center(), 26.0, Stroke::new(1.2, a(ACCENT, 120)));
-            glyph(ui.painter(), badge, hole.center(), ACCENT);
-            ui.add_space(8.0);
-            ui.label(egui::RichText::new(title).size(text::TITLE).color(TEXT));
-            if !body.is_empty() {
-                ui.add_space(4.0);
-                ui.label(egui::RichText::new(body).color(TEXT_SECONDARY));
-            }
-            ui.add_space(12.0);
-            // The row is centred on its width as measured last frame (QA-0004: a guess from the label lengths left it
-            // off-centre); the first frame, or a width change, measures and redraws before anything is shown.
-            // The title is in the id so two empty states in one panel do not share a measured width.
-            let row_id = ui.make_persistent_id(("empty_state_row", title));
-            let known: Option<f32> = ui.data(|d| d.get_temp(row_id));
-            let row = ui.horizontal(|ui| {
-                let left = ui.min_rect().left();
-                ui.add_space(((ui.available_width() - known.unwrap_or(0.0)) / 2.0).max(0.0));
-                let start = ui.cursor().left() - left;
-                for (i, b) in buttons.iter().enumerate() {
-                    let clicked = if i == 0 {
-                        primary_button(ui, "", b, "").clicked()
-                    } else {
-                        let g = infer_glyph(b);
-                        if g.is_empty() {
-                            ui.add(egui::Button::new(egui::RichText::new(*b).strong()).min_size(vec2(0.0, 30.0))).clicked()
-                        } else {
-                            quiet_button(ui, b, "").clicked()
-                        }
-                    };
-                    if clicked {
-                        out = Some(i);
-                    }
-                }
-                ui.min_rect().width() - start
-            });
-            let width = row.inner;
-            if known.is_none_or(|k| (k - width).abs() > 0.5) {
-                ui.data_mut(|d| d.insert_temp(row_id, width));
-                ui.ctx().request_discard("empty state buttons measured: centring them");
-            }
-        });
-    });
-    out
+    let badge = buttons.first().map(|b| infer_glyph(b)).filter(|g| !g.is_empty()).unwrap_or("");
+    state_card(ui, rect, StateKind::Empty, badge, title, body, buttons, "", "")
 }
 pub fn semibold() -> FontFamily {
     FontFamily::Name("semibold".into())
@@ -154,24 +114,34 @@ pub fn display() -> FontFamily {
 }
 pub fn card() -> egui::Frame {
     egui::Frame::new()
-        .fill(SURFACE_SUNKEN)
+        .fill(FIELD)
         .inner_margin(egui::Margin::same(10))
         .outer_margin(egui::Margin::same(4))
         .corner_radius(CornerRadius::same(4))
         .stroke(Stroke::new(1.0, a(TEXT, 34)))
-        .shadow(Shadow { offset: [0, 4], blur: 16, spread: 0, color: a(BACKGROUND, 100) })
+        .shadow(card_shadow())
+}
+/// The shadow under a card or a floating dock.
+pub fn card_shadow() -> Shadow {
+    Shadow { offset: [0, 4], blur: 16, spread: 0, color: a(BACKGROUND, 100) }
 }
 pub fn bar_card() -> egui::Frame {
     card().inner_margin(egui::Margin::symmetric(10, 6))
 }
-/// A docked panel (docs/design.md, QA-0007): touches the window edges and the panels next to it, with no gap or
-/// shadow, one BORDER outline, and an inner margin so its content never sits on the edge.
+/// A docked panel (docs/design.md, Redesign system): the dock fill, split from its neighbours and the window edges by
+/// a dark gap (half of size::SPLIT on each side), never an outline; an inset so its content never sits on the edge.
 pub fn dock() -> egui::Frame {
-    egui::Frame::new().fill(SURFACE_SUNKEN).inner_margin(egui::Margin::same(8)).stroke(Stroke::new(1.0, BORDER))
+    let inset = size::INSET as i8;
+    flush_dock().inner_margin(egui::Margin::same(inset))
+}
+/// A dock with no inset, for a panel frame (crate::ui::dock) that places its header, rows and footer itself.
+pub fn flush_dock() -> egui::Frame {
+    egui::Frame::new().fill(chrome(DOCK)).stroke(Stroke::new(size::SPLIT / 2.0, chrome(WINDOW_GAP)))
 }
 /// A docked bar (top bar, options, status): `dock` with less height.
 pub fn dock_bar() -> egui::Frame {
-    dock().inner_margin(egui::Margin::symmetric(8, 6))
+    let (x, y) = (size::INSET as i8, (size::GAP_S + size::SPLIT) as i8);
+    dock().inner_margin(egui::Margin::symmetric(x, y))
 }
 
 pub fn no_substitutions(font: &[u8]) -> Vec<u8> {
@@ -258,7 +228,7 @@ pub fn apply(ctx: &egui::Context) {
     hit_rules(&mut style);
     style.spacing.slider_width = 120.0;
     style.spacing.slider_rail_height = 4.0;
-    style.interaction.tooltip_delay = 0.35;
+    style.interaction.tooltip_delay = size::TOOLTIP_DELAY;
     style.spacing.indent = 16.0;
     style.spacing.scroll.bar_width = 10.0;
     style.spacing.scroll.floating = false;
@@ -279,12 +249,12 @@ pub fn apply(ctx: &egui::Context) {
     let v = &mut style.visuals;
     *v = egui::Visuals::dark();
     v.override_text_color = None;
-    v.panel_fill = SURFACE_SUNKEN;
-    v.window_fill = SURFACE;
-    v.extreme_bg_color = BACKGROUND;
-    v.faint_bg_color = SURFACE;
-    v.code_bg_color = BACKGROUND;
-    v.window_stroke = Stroke::new(1.0, BORDER);
+    v.panel_fill = DOCK;
+    v.window_fill = DOCK;
+    v.extreme_bg_color = FIELD;
+    v.faint_bg_color = PANEL_HEADER;
+    v.code_bg_color = FIELD;
+    v.window_stroke = Stroke::new(1.0, SEPARATOR);
     v.hyperlink_color = INFO;
     v.warn_fg_color = WARNING;
     v.error_fg_color = DANGER;
@@ -293,7 +263,7 @@ pub fn apply(ctx: &egui::Context) {
     v.window_shadow = Shadow { offset: [0, 12], blur: 32, spread: 0, color: a(BACKGROUND, 120) };
     v.popup_shadow = Shadow { offset: [0, 6], blur: 18, spread: 0, color: a(BACKGROUND, 110) };
     v.selection.bg_fill = ACCENT_FILL;
-    v.selection.stroke = Stroke::new(1.0, TEXT);
+    v.selection.stroke = Stroke::new(FOCUS_RING_WIDTH, TEXT);
     v.slider_trailing_fill = true;
     v.handle_shape = egui::style::HandleShape::Circle;
     v.weak_text_color = Some(TEXT_MUTED);
@@ -301,33 +271,36 @@ pub fn apply(ctx: &egui::Context) {
     v.text_cursor.stroke = Stroke::new(2.0, ACCENT);
     let r = CornerRadius::same(3);
     let w = &mut v.widgets;
-    w.noninteractive.bg_fill = SURFACE_SUNKEN;
-    w.noninteractive.weak_bg_fill = SURFACE_SUNKEN;
-    w.noninteractive.bg_stroke = Stroke::new(1.0, BORDER);
+    w.noninteractive.bg_fill = DOCK;
+    w.noninteractive.weak_bg_fill = DOCK;
+    w.noninteractive.bg_stroke = Stroke::new(1.0, SEPARATOR);
     w.noninteractive.fg_stroke = Stroke::new(1.0, TEXT_SECONDARY);
     w.noninteractive.corner_radius = r;
-    w.inactive.bg_fill = SURFACE_RAISED;
-    w.inactive.weak_bg_fill = SURFACE_RAISED;
-    w.inactive.bg_stroke = Stroke::new(1.0, BORDER); // QA-0018: buttons and boxes must be easy to find
+    w.inactive.bg_fill = CONTROL;
+    w.inactive.weak_bg_fill = CONTROL;
+    // Quiet chrome: a control is found by its fill, not an outline (Redesign system; replaces QA-0018's outlines).
+    w.inactive.bg_stroke = Stroke::NONE;
     w.inactive.fg_stroke = Stroke::new(1.0, TEXT);
     w.inactive.corner_radius = r;
-    w.hovered.bg_fill = SURFACE_SELECTED;
-    w.hovered.weak_bg_fill = SURFACE_SELECTED;
-    w.hovered.bg_stroke = Stroke::new(1.0, a(ACCENT, 200));
+    w.hovered.bg_fill = HOVER;
+    w.hovered.weak_bg_fill = HOVER;
+    w.hovered.bg_stroke = Stroke::NONE;
     w.hovered.fg_stroke = Stroke::new(1.5, TEXT);
     w.hovered.corner_radius = r;
     w.hovered.expansion = 0.0;
-    w.active.bg_fill = SURFACE_SELECTED;
-    w.active.weak_bg_fill = SURFACE_SELECTED;
-    w.active.bg_stroke = Stroke::new(1.0, ACCENT);
+    w.active.bg_fill = SELECTED;
+    w.active.weak_bg_fill = SELECTED;
+    // Pressed and key focus share egui's active look; the edge keeps focus visible without the ember.
+    w.active.bg_stroke = Stroke::new(1.0, TEXT_SECONDARY);
     w.active.fg_stroke = Stroke::new(1.5, TEXT);
     w.active.corner_radius = r;
     w.active.expansion = 0.0;
-    w.open.bg_fill = SURFACE;
-    w.open.weak_bg_fill = SURFACE;
-    w.open.bg_stroke = Stroke::new(1.0, BORDER);
+    w.open.bg_fill = SELECTED;
+    w.open.weak_bg_fill = SELECTED;
+    w.open.bg_stroke = Stroke::NONE;
     w.open.fg_stroke = Stroke::new(1.0, TEXT);
     w.open.corner_radius = r;
+    style.interaction.selectable_labels = false;
     let style: std::sync::Arc<egui::Style> = style.into();
     ctx.set_style_of(egui::Theme::Dark, style.clone());
     ctx.set_style_of(egui::Theme::Light, style);
@@ -439,6 +412,9 @@ mod keys_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/spacing_tests.rs"]
 mod spacing_tests;
+#[cfg(test)]
+#[path = "../../tests/unit/ui/theme/states_tests.rs"]
+mod states_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/type_scale.rs"]
 mod type_scale_tests;

@@ -16,12 +16,7 @@ use tables::{BASE, CMF};
 const XYZ_RGB: [[f32; 3]; 3] =
     [[3.240_97, -1.537_383_2, -0.498_610_76], [-0.969_243_65, 1.875_967_5, 0.041_555_06], [0.055_630_08, -0.203_976_96, 1.056_971_5]];
 
-fn to_linear(v: f32) -> f32 {
-    if v > 0.04045 { ((v + 0.055) / 1.055).powf(2.4) } else { v / 12.92 }
-}
-fn to_srgb(v: f32) -> f32 {
-    if v > 0.003_130_8 { 1.055 * v.powf(1.0 / 2.4) - 0.055 } else { v * 12.92 }
-}
+use crate::util::color::{linear_to_srgb as to_srgb, srgb_to_linear as to_linear};
 
 /// Kubelka-Munk: the reflectance of paint with this absorption to scattering ratio.
 fn km(ks: f32) -> f32 {

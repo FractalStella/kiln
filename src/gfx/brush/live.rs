@@ -4,9 +4,63 @@
 use super::engine::{self, BEHIND, CLEAR, Finish, Look, Pics, Planner, Pt, Px, Store};
 use super::model::Brush;
 use super::settings::{KILN, paint_app};
-use super::wet::{Carry, Flat};
+use super::wet::{Carry, Damp, Flat};
 use crate::gfx::pigment::Mixer;
-use std::collections::HashMap;
+
+/// The pixels a stroke touched, kept in 64 x 64 tiles that are made when first painted. A hash map (even with a
+/// cheap hasher, QA-0213) was the biggest cost of a stroke: it is looked up for every pixel of every stamp and
+/// twice more when the stroke is shown.
+#[derive(Default)]
+struct Grid {
+    w: i32,
+    h: i32,
+    across: i32,
+    tiles: Vec<Option<Box<[Option<Cell>]>>>,
+    /// Every touched pixel, as (x0, y0, x1, y1) inclusive.
+    bounds: Option<(i32, i32, i32, i32)>,
+}
+
+const TILE: i32 = 64;
+
+impl Grid {
+    /// Sizes the grid for a `w` × `h` canvas the first time it is used.
+    fn fit(&mut self, w: i32, h: i32) {
+        if self.w == w && self.h == h {
+            return;
+        }
+        let across = (w.max(0) + TILE - 1) / TILE;
+        let down = (h.max(0) + TILE - 1) / TILE;
+        *self = Grid { w, h, across, tiles: (0..across * down).map(|_| None).collect(), bounds: None };
+    }
+    #[inline]
+    fn slot(&self, x: i32, y: i32) -> Option<(usize, usize)> {
+        if x < 0 || y < 0 || x >= self.w || y >= self.h {
+            return None;
+        }
+        Some((((y / TILE) * self.across + x / TILE) as usize, ((y % TILE) * TILE + x % TILE) as usize))
+    }
+    #[inline]
+    fn get(&self, x: i32, y: i32) -> Option<&Cell> {
+        let (t, i) = self.slot(x, y)?;
+        self.tiles[t].as_ref()?[i].as_ref()
+    }
+    #[inline]
+    fn get_mut(&mut self, x: i32, y: i32) -> Option<&mut Cell> {
+        let (t, i) = self.slot(x, y)?;
+        self.tiles[t].as_mut()?[i].as_mut()
+    }
+    /// The cell at (x, y), made from `base` when the stroke first reaches it. None outside the canvas.
+    #[inline]
+    fn entry(&mut self, x: i32, y: i32, base: impl FnOnce() -> [u8; 4]) -> Option<&mut Cell> {
+        let (t, i) = self.slot(x, y)?;
+        let tile = self.tiles[t].get_or_insert_with(|| vec![None; (TILE * TILE) as usize].into_boxed_slice());
+        if tile[i].is_none() {
+            tile[i] = Some(Cell { base: base(), px: Px::default() });
+            self.bounds = Some(self.bounds.map_or((x, y, x, y), |(a, b, c, d)| (a.min(x), b.min(y), c.max(x), d.max(y))));
+        }
+        tile[i].as_mut()
+    }
+}
 
 /// The picture a stroke paints on.
 pub trait Canvas {
@@ -34,7 +88,9 @@ pub struct Group(std::sync::Arc<std::sync::Mutex<Shared>>);
 
 struct Shared {
     seed: u32,
-    cells: HashMap<(i32, i32), Cell>,
+    cells: Grid,
+    /// Whether the stroke has bled already: the copies share their pixels, so the first to finish bleeds them all.
+    bled: bool,
 }
 
 impl Group {
@@ -42,7 +98,7 @@ impl Group {
         use std::sync::atomic::{AtomicU32, Ordering};
         static N: AtomicU32 = AtomicU32::new(0);
         let seed = N.fetch_add(1, Ordering::Relaxed);
-        Group(std::sync::Arc::new(std::sync::Mutex::new(Shared { seed, cells: HashMap::new() })))
+        Group(std::sync::Arc::new(std::sync::Mutex::new(Shared { seed, cells: Grid::default(), bled: false })))
     }
     fn with<R>(&self, f: impl FnOnce(&mut Shared) -> R) -> R {
         let mut g = self.0.lock().unwrap_or_else(|e| e.into_inner());
@@ -76,7 +132,17 @@ pub struct Stroke {
     started: bool,
     /// What a wet brush that samples all layers looks at, flattened when the stroke began.
     sample: Option<std::sync::Arc<Flat>>,
+    /// The canvas's paper texture, which the stamps catch on (QA-0206).
+    paper: Option<engine::Paper>,
+    /// Impasto lighting, when the brush has thick paint (QA-0208).
+    relief: Option<engine::Relief>,
+    /// Watercolour granulation, 0 to 1.
+    granulate: f32,
 }
+
+/// Areas of at least this many pixels are shown on every core, `BAND` rows at a time.
+const PARALLEL_AREA: usize = 128 * 128;
+const BAND: usize = 16;
 
 /// Below this lean (about 4°) the pen's direction is too unsteady to follow.
 const STEADY_TILT: f32 = 0.05;
@@ -103,12 +169,20 @@ impl Stroke {
             lean: (0.0, 0.0),
             started: false,
             sample: None,
+            paper: None,
+            relief: engine::Relief::new(app, brush),
+            granulate: engine::granulation(app, brush),
         }
     }
 
     /// Makes a wet brush look at `flat` (every visible layer) instead of the layer it paints on.
     pub fn sample_from(&mut self, flat: std::sync::Arc<Flat>) {
         self.sample = Some(flat);
+    }
+
+    /// Makes the stamps catch on a paper texture fixed to the canvas.
+    pub fn on_paper(&mut self, paper: engine::Paper) {
+        self.paper = Some(paper);
     }
 
     /// Whether the brush wants the picture flattened (a wet brush set to sample all layers).
@@ -186,14 +260,78 @@ impl Stroke {
         self.walk(c, last, p, clip);
     }
 
-    /// The pen lifted: adds wet edges. The stroke is never drawn again here (QA-0167): what the pen drew stays as it
-    /// was, so taper end and running out of paint use the length the stroke has so far.
-    pub fn finish(&mut self, c: &mut dyn Canvas, _clip: Clip) {
-        if engine::has_edges(self.app, &self.brush, true)
+    /// The pen lifted: adds wet edges and lets a watercolour bleed into dry paper. The stroke is never drawn again
+    /// here (QA-0167): what the pen drew stays as it was, so taper end and running out of paint use the length the
+    /// stroke has so far.
+    pub fn finish(&mut self, c: &mut dyn Canvas, clip: Clip) {
+        self.finish_on(c, clip, &mut Damp::default(), 0.0);
+    }
+
+    /// `finish`, on paper that earlier strokes may have left wet: a bleeding stroke runs further into it, and wets
+    /// it in turn until its "Stays wet" time is up. `now` is in seconds, on the same clock as earlier strokes.
+    pub fn finish_on(&mut self, c: &mut dyn Canvas, clip: Clip, damp: &mut Damp, now: f64) {
+        let bled = self.bleed(c, clip, damp, now);
+        if (bled || engine::has_edges(self.app, &self.brush, true))
             && let Some(r) = self.bounds()
         {
             self.show(c, r, true);
         }
+    }
+
+    /// Watercolour bleed (QA-0208): the stroke's paint runs out past its edge, further into wet paper. Once per
+    /// group of copies. True when it changed the stroke.
+    fn bleed(&mut self, c: &dyn Canvas, clip: Clip, damp: &mut Damp, now: f64) -> bool {
+        let reach = engine::bleed_reach(self.app, &self.brush);
+        if self.erase || reach < 0.5 || self.group.with(|g| std::mem::replace(&mut g.bled, true)) {
+            return false;
+        }
+        let Some(r) = self.bounds() else { return false };
+        let (cw, ch) = c.size();
+        let pad = (reach * engine::WET_REACH).ceil() as i32 * 2 + 2;
+        let (x0, y0, x1, y1) = ((r.0 - pad).max(0), (r.1 - pad).max(0), (r.2 + pad).min(cw - 1), (r.3 + pad).min(ch - 1));
+        if x0 > x1 || y0 > y1 {
+            return false;
+        }
+        let (w, h) = ((x1 - x0 + 1) as usize, (y1 - y0 + 1) as usize);
+        let at = |i: usize| (x0 + (i % w) as i32, y0 + (i / w) as i32);
+        let (mut a, mut col) = (vec![0.0f32; w * h], vec![[0.0f32; 3]; w * h]);
+        self.group.with(|g| {
+            for i in 0..w * h {
+                if let Some(cell) = {
+                    let (x, y) = at(i);
+                    g.cells.get(x, y)
+                } {
+                    (a[i], col[i]) = (cell.px.a, cell.px.c);
+                }
+            }
+        });
+        let wet: Vec<f32> = (0..w * h).map(at).map(|(x, y)| damp.wet(x, y, now)).collect();
+        let tex = self.texture();
+        let rough: Vec<f32> = (0..w * h).map(at).map(|(x, y)| tex.height(x as f32 + 0.5, y as f32 + 0.5)).collect();
+        let was = a.clone();
+        let changed = engine::bleed(&mut a, &mut col, w, h, reach, &wet, &rough);
+        if changed {
+            self.group.with(|g| {
+                let mut store = Cells { cells: &mut g.cells, canvas: c, clip };
+                for i in 0..w * h {
+                    if a[i] <= was[i] {
+                        continue;
+                    }
+                    let (x, y) = at(i);
+                    // `get` makes the cell (outside a selection it refuses).
+                    if let Some(px) = store.get(x as usize, y as usize) {
+                        store.set(x as usize, y as usize, Px { a: a[i], c: col[i], ..px });
+                    }
+                }
+            });
+        }
+        damp.add(x0, y0, w, h, &a, now, self.brush.num(self.app, "wet_time"));
+        changed
+    }
+
+    /// The paper the paint settles into: the canvas's, or the built-in paper grain when the canvas has none.
+    fn texture(&self) -> engine::Paper {
+        self.paper.clone().unwrap_or_else(|| engine::Paper::builtin(super::tips::GRAINS[0], 1.0, 0.0))
     }
 
     fn walk(&mut self, c: &mut dyn Canvas, a: Pt, z: Pt, clip: Clip) {
@@ -215,7 +353,7 @@ impl Stroke {
         }
         let touched = self.group.with(|g| {
             let mut store = Cells { cells: &mut g.cells, canvas: &*c, clip };
-            engine::paint(self.app, &self.brush, &self.pics, &mut store, dabs)
+            engine::paint_on(self.app, &self.brush, &self.pics, self.paper.as_ref(), &mut store, dabs)
         });
         if let Some((x0, y0, x1, y1)) = touched {
             self.show(c, (x0 as i32, y0 as i32, x1 as i32, y1 as i32), false);
@@ -224,11 +362,7 @@ impl Stroke {
 
     /// Every pixel the stroke touched, as (x0, y0, x1, y1) inclusive.
     fn bounds(&self) -> Option<(i32, i32, i32, i32)> {
-        self.group.with(|g| {
-            g.cells.keys().fold(None, |r, &(x, y)| {
-                Some(r.map_or((x, y, x, y), |(a, b, c, d): (i32, i32, i32, i32)| (a.min(x), b.min(y), c.max(x), d.max(y))))
-            })
-        })
+        self.group.with(|g| g.cells.bounds)
     }
 
     /// Writes the stroke over what was under it, in the rectangle `r` (inclusive) and as far around it as a wet
@@ -240,6 +374,8 @@ impl Stroke {
         let (cw, ch) = c.size();
         let pad =
             if edges { (b.num(app, "wc_range").max(b.num(app, "size") * 0.18) + b.num(app, "wc_blur")).ceil() as i32 * 2 + 2 } else { 0 };
+        // Impasto lights a pixel from its neighbours two pixels away (a one-pixel blur, then the slope).
+        let pad = if self.relief.is_some() { pad.max(2) } else { pad };
         let window = |p: i32| ((r.0 - p).max(0), (r.1 - p).max(0), (r.2 + p).min(cw - 1), (r.3 + p).min(ch - 1));
         let (x0, y0, x1, y1) = window(pad * 2);
         let (wx0, wy0, wx1, wy1) = window(pad);
@@ -249,30 +385,68 @@ impl Stroke {
         let (w, h) = ((x1 - x0 + 1) as usize, (y1 - y0 + 1) as usize);
         let at = |x: usize, y: usize| (x0 + x as i32, y0 + y as i32);
         let fin = &self.fin;
+        let relief = self.relief.as_ref();
+        let gran = self.granulate;
+        let tex = (gran > 0.0).then(|| self.texture());
         let mixer = &mut self.mixer;
-        let mut out = vec![];
-        self.group.with(|g| {
+        let erase = self.erase;
+        let keep_alpha = self.keep_alpha;
+        let out: Vec<(i32, i32, [u8; 4])> = self.group.with(|g| {
             let mut a = vec![0.0f32; w * h];
             for y in 0..h {
                 for x in 0..w {
-                    if let Some(cell) = g.cells.get(&at(x, y)) {
+                    if let Some(cell) = {
+                        let (px, py) = at(x, y);
+                        g.cells.get(px, py)
+                    } {
                         a[y * w + x] = fin.dual(cell.px.a, cell.px.dual);
                     }
                 }
             }
             let dark = if edges { engine::edges(app, b, &mut a, w, h, 1.0) } else { vec![0.0; a.len()] };
-            for y in 0..h {
+            let shade = relief.map(|r| r.shade(&a, w, h));
+            let cells = &g.cells;
+            let row = |y: usize, mut mixer: Option<&mut Mixer>, out: &mut Vec<(i32, i32, [u8; 4])>| {
                 for x in 0..w {
                     let (px, py) = at(x, y);
                     if px < wx0 || px > wx1 || py < wy0 || py > wy1 {
                         continue;
                     }
-                    let Some(cell) = g.cells.get(&(px, py)) else { continue };
+                    let Some(cell) = cells.get(px, py) else { continue };
                     let i = y * w + x;
-                    let al = fin.alpha(a[i], px as usize, py as usize);
-                    let col = engine::colour(&cell.px, dark[i]);
-                    out.push((px, py, onto(cell.base, col, al, fin.blend, self.erase, self.keep_alpha, mixer.as_mut())));
+                    let mut al = fin.alpha(a[i], px as usize, py as usize);
+                    if let Some(t) = &tex {
+                        al = engine::settle(al, gran, t.height(px as f32 + 0.5, py as f32 + 0.5));
+                    }
+                    let mut col = engine::colour(&cell.px, dark[i]);
+                    if let Some(s) = &shade {
+                        col = engine::lit(col, s[i]);
+                    }
+                    out.push((px, py, onto(cell.base, col, al, fin.blend, erase, keep_alpha, mixer.as_deref_mut())));
                 }
+            };
+            // Big areas on every core, in bands of rows; each band mixes with its own Mixer, which only keeps answers.
+            if w * h >= PARALLEL_AREA {
+                use rayon::prelude::*;
+                let mixing = mixer.is_some();
+                (0..h.div_ceil(BAND))
+                    .into_par_iter()
+                    .map(|band| {
+                        let mut out = vec![];
+                        let mut own = mixing.then(Mixer::default);
+                        for y in band * BAND..((band + 1) * BAND).min(h) {
+                            row(y, own.as_mut(), &mut out);
+                        }
+                        out
+                    })
+                    .collect::<Vec<_>>()
+                    .concat()
+            } else {
+                let mut out = vec![];
+                for y in 0..h {
+                    row(y, mixer.as_mut(), &mut out);
+                }
+                out
             }
         });
         for (x, y, v) in out {
@@ -316,12 +490,12 @@ pub fn pigment_mixing(app: u8, b: &Brush) -> bool {
 }
 
 /// The colour under a point before the stroke, for brushes that pick paint up.
-fn under_at(cells: &HashMap<(i32, i32), Cell>, c: &dyn Canvas, flat: Option<&Flat>, x: f32, y: f32) -> [f32; 4] {
+fn under_at(cells: &Grid, c: &dyn Canvas, flat: Option<&Flat>, x: f32, y: f32) -> [f32; 4] {
     let (w, h) = c.size();
     let (x, y) = ((x.floor() as i32).clamp(0, (w - 1).max(0)), (y.floor() as i32).clamp(0, (h - 1).max(0)));
     let px = match flat {
         Some(f) => f.at(x, y),
-        None => cells.get(&(x, y)).map_or_else(|| c.get(x, y), |cell| cell.base),
+        None => cells.get(x, y).map_or_else(|| c.get(x, y), |cell| cell.base),
     };
     // A clear pixel counts as white paper, like the Brushes module's previews; the fourth value is how much was there.
     let a = px[3] as f32 / 255.0;
@@ -330,7 +504,7 @@ fn under_at(cells: &HashMap<(i32, i32), Cell>, c: &dyn Canvas, flat: Option<&Fla
 }
 
 struct Cells<'a> {
-    cells: &'a mut HashMap<(i32, i32), Cell>,
+    cells: &'a mut Grid,
     canvas: &'a dyn Canvas,
     clip: Clip,
 }
@@ -345,10 +519,12 @@ impl Store for Cells<'_> {
             return None;
         }
         let canvas = self.canvas;
-        Some(self.cells.entry((x, y)).or_insert_with(|| Cell { base: canvas.get(x, y), px: Px::default() }).px)
+        let (w, h) = canvas.size();
+        self.cells.fit(w, h);
+        self.cells.entry(x, y, || canvas.get(x, y)).map(|c| c.px)
     }
     fn set(&mut self, x: usize, y: usize, px: Px) {
-        if let Some(cell) = self.cells.get_mut(&(x as i32, y as i32)) {
+        if let Some(cell) = self.cells.get_mut(x as i32, y as i32) {
             cell.px = px;
         }
     }

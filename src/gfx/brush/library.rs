@@ -91,3 +91,70 @@ pub fn send_to_editor(b: &Brush) {
 pub fn take_for_editor() -> Option<Brush> {
     TO_EDIT.lock().ok().and_then(|mut t| t.take())
 }
+
+/// The painter's favourites and the order they dragged brushes into, by uuid. Kiln-wide like the brushes, in
+/// `shelf.json` next to them, so every module that lists brushes shows the same favourites in the same order.
+#[derive(Clone, Default, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Shelf {
+    pub favourites: Vec<String>,
+    pub order: Vec<String>,
+}
+
+const SHELF_FILE: &str = "shelf.json";
+
+impl Shelf {
+    pub fn load() -> Shelf {
+        dir().and_then(|d| std::fs::read(d.join(SHELF_FILE)).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    }
+
+    pub fn save(&self) -> anyhow::Result<()> {
+        let d = dir().context("no folder for the brush library")?;
+        std::fs::create_dir_all(&d).with_context(|| format!("making {}", d.display()))?;
+        let p = d.join(SHELF_FILE);
+        crate::util::files::save_file(&p, serde_json::to_vec_pretty(self)?).with_context(|| format!("saving {}", p.display()))
+    }
+
+    pub fn is_favourite(&self, uuid: &str) -> bool {
+        self.favourites.iter().any(|f| f == uuid)
+    }
+
+    pub fn toggle_favourite(&mut self, uuid: &str) {
+        if self.is_favourite(uuid) {
+            self.favourites.retain(|f| f != uuid);
+        } else {
+            self.favourites.push(uuid.to_string());
+        }
+    }
+
+    /// `brushes` in the dragged order; brushes never dragged keep their place after the dragged ones.
+    pub fn arrange<'a>(&self, mut brushes: Vec<&'a Brush>) -> Vec<&'a Brush> {
+        let at = |b: &Brush| self.order.iter().position(|u| *u == b.uuid).unwrap_or(usize::MAX);
+        brushes.sort_by_key(|b| at(b));
+        brushes
+    }
+
+    /// Moves the brush at `from` in the list `shown` (uuids, as on screen) to `to`, and keeps that list's order.
+    pub fn move_to(&mut self, shown: &[String], from: usize, to: usize) {
+        if from >= shown.len() {
+            return;
+        }
+        let mut list = shown.to_vec();
+        let moved = list.remove(from);
+        list.insert(to.min(list.len()), moved);
+        let first = self.order.iter().position(|u| list.contains(u)).unwrap_or(self.order.len());
+        self.order.retain(|u| !list.contains(u));
+        let first = first.min(self.order.len());
+        self.order.splice(first..first, list);
+    }
+}
+
+/// Whether every word of `query` is in the brush's name, group or note, any case.
+pub fn matches(b: &Brush, query: &str) -> bool {
+    let hay = format!("{} {} {}", b.name, b.group, b.note).to_lowercase();
+    query.to_lowercase().split_whitespace().all(|w| hay.contains(w))
+}
+
+#[cfg(test)]
+#[path = "../../../tests/unit/gfx/brush/library/tests.rs"]
+mod tests;

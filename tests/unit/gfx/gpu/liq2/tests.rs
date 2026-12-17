@@ -67,6 +67,7 @@ fn contact_sheet() {
                 opacity: 1.0,
                 blend: crate::gfx::rig2d::model::Blend::Normal,
                 tint: [1.0; 3],
+                tint_as_colour: false,
                 masks: vec![],
                 clip: None,
                 rt_masks: vec![],

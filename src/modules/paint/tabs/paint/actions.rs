@@ -4,36 +4,38 @@
 //! Shortcuts) and are handled in input.rs, like holding the Picker's key to pick for a moment.
 use super::{Doc, Paint, TOOLS, Tool};
 use crate::ui::actions::Action;
-use egui::{Key, KeyboardShortcut, Modifiers as M};
+use egui::{Key, Modifiers as M};
 
 /// Paint's tab id, which keeps the user's keys apart from other tabs'.
 pub(super) const TAB: &str = "paint";
 
 /// One action per tool, in the order of `TOOLS`.
-pub(super) const TOOL_ACTIONS: [Action; 18] = [
-    Action::new("tool_brush", "Brush").keys(M::NONE, Key::P),
-    Action::new("tool_pencil", "Pixel pencil").keys(M::NONE, Key::B),
+pub(super) const TOOL_ACTIONS: [Action; 20] = [
+    Action::new("tool_brush", "Brush").keys(M::NONE, Key::B),
+    Action::new("tool_pencil", "Pixel pencil").keys(M::SHIFT, Key::B),
     Action::new("tool_eraser", "Eraser").keys(M::NONE, Key::E),
     Action::new("tool_fill", "Fill").keys(M::NONE, Key::G),
-    Action::new("tool_dither", "Dither").keys(M::NONE, Key::D),
+    Action::new("tool_dither", "Dither"),
     Action::new("tool_spray", "Spray").keys(M::NONE, Key::S),
-    Action::new("tool_line", "Line").keys(M::NONE, Key::L),
-    Action::new("tool_rect", "Rect").keys(M::NONE, Key::R),
-    Action::new("tool_ellipse", "Ellipse").keys(M::NONE, Key::O),
-    Action::new("tool_gradient", "Gradient").keys(M::NONE, Key::J),
+    Action::new("tool_line", "Line"),
+    Action::new("tool_rect", "Rect").keys(M::NONE, Key::U),
+    Action::new("tool_ellipse", "Ellipse").keys(M::SHIFT, Key::U),
+    Action::new("tool_gradient", "Gradient").keys(M::SHIFT, Key::G),
     Action::new("tool_picker", "Picker").keys(M::NONE, Key::I),
     Action::new("tool_select", "Select").keys(M::NONE, Key::M),
-    Action::new("tool_lasso", "Lasso").keys(M::NONE, Key::Q),
-    Action::new("tool_text", "Text").keys(M::NONE, Key::U),
+    Action::new("tool_lasso", "Lasso").keys(M::NONE, Key::L),
+    Action::new("tool_text", "Text").keys(M::NONE, Key::T),
     Action::new("tool_move", "Move layer").keys(M::NONE, Key::V),
     Action::new("tool_wand", "Magic wand").keys(M::NONE, Key::W),
     Action::new("tool_smudge", "Smudge").keys(M::NONE, Key::K),
     Action::new("tool_blur", "Blur").keys(M::NONE, Key::N),
+    Action::new("tool_clone", "Clone stamp").keys(M::NONE, Key::C),
+    Action::new("tool_heal", "Healing brush").keys(M::NONE, Key::Y),
 ];
 
 pub(super) const SWAP: Action = Action::new("swap_colours", "Swap the brush colour and the second colour").keys(M::NONE, Key::X);
-pub(super) const GRID: Action = Action::new("grid", "Pixel grid").keys(M::NONE, Key::H);
-pub(super) const TILE: Action = Action::new("tile", "See the canvas repeated, to check seams").keys(M::NONE, Key::T);
+pub(super) const GRID: Action = Action::new("grid", "Pixel grid");
+pub(super) const TILE: Action = Action::new("tile", "See the canvas repeated, to check seams");
 pub(super) const FLIP: Action = Action::new("flip_view", "Flip view").keys(M::NONE, Key::F);
 pub(super) const ROTATE_LEFT: Action = Action::new("rotate_left", "Rotate view left").keys(M::NONE, Key::Comma).repeats();
 pub(super) const ROTATE_RIGHT: Action = Action::new("rotate_right", "Rotate view right").keys(M::NONE, Key::Period).repeats();
@@ -52,6 +54,16 @@ pub(super) const COPY_CANVAS: Action = Action::new("copy_canvas", "Copy canvas t
 pub(super) const NEXT_CANVAS: Action = Action::new("next_canvas", "Next canvas").keys(M::COMMAND, Key::PageDown);
 pub(super) const PREV_CANVAS: Action = Action::new("prev_canvas", "Previous canvas").keys(M::COMMAND, Key::PageUp);
 pub(super) const SHORTCUTS: Action = Action::new("shortcuts", "Keyboard shortcuts");
+pub(super) const RULERS: Action = Action::new("rulers", "Rulers").keys(M::COMMAND, Key::R);
+pub(super) const GUIDES: Action = Action::new("guides", "Guides").keys(M::COMMAND, Key::Semicolon);
+pub(super) const SNAP: Action = Action::new("snap", "Snap").keys(M::COMMAND.plus(M::SHIFT), Key::Semicolon);
+/// Ctrl+2 snap to special ruler.
+pub(super) const DRAW_RULERS: Action = Action::new("drawing_rulers", "Follow drawing rulers").keys(M::COMMAND, Key::Num2);
+pub(super) const LAYOUT_GRID: Action = Action::new("layout_grid", "Layout grid").keys(M::COMMAND, Key::Quote);
+pub(super) const LEVELS: Action = Action::new("levels", "Levels…").keys(M::COMMAND, Key::L);
+pub(super) const CURVES: Action = Action::new("curves", "Curves…").keys(M::COMMAND, Key::M);
+pub(super) const HUE_SAT: Action = Action::new("hue_saturation", "Hue and saturation…").keys(M::COMMAND, Key::U);
+pub(super) const BALANCE: Action = Action::new("colour_balance", "Colour balance…").keys(M::COMMAND, Key::B);
 
 /// Brush opacity 10 % to 100 % on the number keys, smooth brush only.
 const OPACITY: [Action; 10] = [
@@ -68,21 +80,22 @@ const OPACITY: [Action; 10] = [
 ];
 
 /// What the mouse does, for F1 only: the canvas handles these itself.
-const MOUSE: [Action; 8] = [
+const MOUSE: [Action; 9] = [
     Action::new("turn", "Turn the view").mouse("Shift+Space+drag").not_in_palette(),
     Action::new("pan", "Pan").mouse("Space+drag or middle drag").not_in_palette(),
     Action::new("zoom", "Zoom").mouse("Wheel, pinch or Ctrl+Space+drag").not_in_palette(),
     Action::new("pick", "Pick a colour").mouse("Alt+click, or hold the Picker's key").not_in_palette(),
+    Action::new("clone_source", "Set the clone source").mouse("Ctrl+click with Clone stamp or Healing brush").not_in_palette(),
     Action::new("second_colour", "Draw with the second colour").mouse("Right mouse").not_in_palette(),
     Action::new("straight", "Straight line from the last stroke (brush)").mouse("Shift+click").not_in_palette(),
     Action::new("constrain", "Square, circle or 45° line").mouse("Shift while dragging a shape").not_in_palette(),
     Action::new("drop", "Import an image").mouse("Drop it on the window").not_in_palette(),
 ];
 
-const fn all() -> [Action; 57] {
-    let mut out = [FIT; 57];
+const fn all() -> [Action; 69] {
+    let mut out = [FIT; 69];
     let mut n = 0;
-    while n < 18 {
+    while n < 20 {
         out[n] = TOOL_ACTIONS[n];
         n += 1;
     }
@@ -108,27 +121,36 @@ const fn all() -> [Action; 57] {
         NEXT_CANVAS,
         PREV_CANVAS,
         SHORTCUTS,
+        RULERS,
+        GUIDES,
+        SNAP,
+        LAYOUT_GRID,
+        DRAW_RULERS,
+        LEVELS,
+        CURVES,
+        HUE_SAT,
+        BALANCE,
     ];
     let mut k = 0;
     while k < rest.len() {
-        out[18 + k] = rest[k];
+        out[20 + k] = rest[k];
         k += 1;
     }
     let mut k = 0;
     while k < 10 {
-        out[39 + k] = OPACITY[k];
+        out[50 + k] = OPACITY[k];
         k += 1;
     }
     let mut k = 0;
-    while k < 8 {
-        out[49 + k] = MOUSE[k];
+    while k < 9 {
+        out[60 + k] = MOUSE[k];
         k += 1;
     }
     out
 }
 
 /// Every action of Paint, as `Tab::actions` gives them.
-pub(super) static ACTIONS: [Action; 57] = all();
+pub(super) static ACTIONS: [Action; 69] = all();
 
 /// The action that picks the tool `t`.
 pub(super) fn tool_action(t: Tool) -> &'static Action {
@@ -207,6 +229,11 @@ impl Paint {
             "next_canvas" => self.step_canvas(1),
             "prev_canvas" => self.step_canvas(-1),
             "shortcuts" => self.shortcuts.open = true,
+            "rulers" => self.opts.rulers = !self.opts.rulers,
+            "guides" => self.opts.show_guides = !self.opts.show_guides,
+            "snap" => self.opts.snap = !self.opts.snap,
+            "layout_grid" => self.opts.layout_grid = !self.opts.layout_grid,
+            "drawing_rulers" => self.opts.assist = !self.opts.assist,
             _ => {
                 let Some(doc) = doc else { return };
                 match id {
@@ -215,6 +242,10 @@ impl Paint {
                     "erase_selection" => self.clear_sel(doc),
                     "transform" => self.start_transform(doc),
                     "copy_canvas" => self.copy_canvas(doc),
+                    "levels" => self.adjust_open(doc, super::adjust::Kind::Levels),
+                    "curves" => self.adjust_open(doc, super::adjust::Kind::Curves),
+                    "hue_saturation" => self.adjust_open(doc, super::adjust::Kind::HueSat),
+                    "colour_balance" => self.adjust_open(doc, super::adjust::Kind::Balance),
                     _ => {}
                 }
             }
@@ -235,38 +266,6 @@ impl Paint {
             let s = *size;
             let step = (s / 8).max(1);
             *size = if bigger { (s + step).min(cap) } else { (s - step).max(1) };
-        }
-    }
-}
-
-/// The keys Paint's letters change to in the Photoshop key set (QA-0176): each action listed here gets these keys,
-/// the others keep theirs, and the letters the set gives away (P, J, Q, O, R, D, H) are free.
-const PHOTOSHOP: [(&str, Option<(M, Key)>); 11] = [
-    ("tool_brush", Some((M::NONE, Key::B))),
-    ("tool_pencil", Some((M::SHIFT, Key::B))),
-    ("tool_dither", None),
-    ("tool_line", None),
-    ("tool_rect", Some((M::NONE, Key::U))),
-    ("tool_ellipse", Some((M::SHIFT, Key::U))),
-    ("tool_gradient", Some((M::SHIFT, Key::G))),
-    ("tool_lasso", Some((M::NONE, Key::L))),
-    ("tool_text", Some((M::NONE, Key::T))),
-    ("grid", None),
-    ("tile", None),
-];
-
-/// Puts Paint's keys back to Kiln's own (`photoshop` false), or switches to the Photoshop key set. Choosing a set
-/// replaces the keys the user gave earlier, so the More menu says so.
-pub(super) fn apply_key_set(photoshop: bool) {
-    crate::ui::keymap::reset_tab(TAB);
-    if !photoshop {
-        return;
-    }
-    for (id, keys) in PHOTOSHOP {
-        let Some(action) = ACTIONS.iter().find(|a| a.id == id) else { continue };
-        let keys = keys.map(|(m, k)| KeyboardShortcut::new(m, k));
-        if keys != action.keys {
-            crate::ui::keymap::set(TAB, action, keys);
         }
     }
 }

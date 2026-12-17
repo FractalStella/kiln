@@ -54,8 +54,16 @@ pub fn any() -> Option<PathBuf> {
 pub fn binary() -> Option<PathBuf> {
     match installed() {
         Installed::Ready(path) => Some(path),
+        Installed::Stale(path) if ALLOW_STALE.load(std::sync::atomic::Ordering::Relaxed) => Some(path),
         _ => None,
     }
+}
+
+static ALLOW_STALE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The way out when no released engine matches this Kiln: run the installed one anyway, until Kiln is closed.
+pub fn allow_stale() {
+    ALLOW_STALE.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// Compares the patches id written next to the engine by tools/build_engine.sh with this Kiln's. An engine with no id

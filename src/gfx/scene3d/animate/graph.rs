@@ -181,7 +181,7 @@ pub fn show(
     let (rect, resp) = ui.allocate_exact_size(avail, egui::Sense::click_and_drag());
     let ctx = ui.ctx().clone();
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 0.0, crate::theme::SURFACE_SUNKEN);
+    painter.rect_filled(rect, 0.0, crate::theme::FIELD);
     let curves = curves_of(anim, objs);
     let visible: Vec<Curve> =
         curves.iter().filter(|c| !g.muted.contains(*c) && g.only_selected_axis.map_or(true, |a| a == c.part)).cloned().collect();
@@ -228,7 +228,7 @@ pub fn show(
     let mut t = (g.from / tstep).floor() * tstep;
     while t <= g.to {
         let x = tx(t, g);
-        clip.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], Stroke::new(1.0, crate::theme::SURFACE));
+        clip.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], Stroke::new(1.0, crate::theme::DOCK));
         if x > plot.left() + 4.0 && (x - tx(*time, g)).abs() > 34.0 {
             painter.text(
                 pos2(x + 3.0, rect.top() + 5.0),
@@ -246,7 +246,7 @@ pub fn show(
         let y = vy(v, g);
         clip.line_segment(
             [pos2(plot.left(), y), pos2(plot.right(), y)],
-            Stroke::new(1.0, if v.abs() < vstep * 0.01 { crate::theme::SURFACE_SELECTED } else { crate::theme::SURFACE }),
+            Stroke::new(1.0, if v.abs() < vstep * 0.01 { crate::theme::SELECTED } else { crate::theme::DOCK }),
         );
         clip.text(
             pos2(plot.left() + 4.0, y - 2.0),
@@ -300,7 +300,7 @@ pub fn show(
     if px >= plot.left() && px <= plot.right() {
         painter.line_segment([pos2(px, rect.top()), pos2(px, rect.bottom())], Stroke::new(1.5, crate::theme::GROUP_3));
     }
-    painter.rect_filled(Rect::from_min_max(rect.min, pos2(rect.left() + LEFT, rect.bottom())), 0.0, crate::theme::SURFACE);
+    painter.rect_filled(Rect::from_min_max(rect.min, pos2(rect.left() + LEFT, rect.bottom())), 0.0, crate::theme::DOCK);
     painter.text(
         rect.min + vec2(8.0, 6.0),
         egui::Align2::LEFT_TOP,
@@ -315,13 +315,13 @@ pub fn show(
         let on = !g.muted.contains(c);
         let name = scene.obj(c.obj).map_or("?", |o| o.name.as_str());
         let part = if parts(&c.chan) == 1 { String::new() } else { format!(" {}", ["X", "Y", "Z"][c.part]) };
-        painter.circle_filled(pos2(r.left() + 10.0, r.center().y), 4.0, if on { colour(&c.chan, c.part) } else { crate::theme::BORDER });
+        painter.circle_filled(pos2(r.left() + 10.0, r.center().y), 4.0, if on { colour(&c.chan, c.part) } else { crate::theme::SEPARATOR });
         painter.with_clip_rect(r.shrink2(vec2(2.0, 0.0))).text(
             pos2(r.left() + 20.0, r.center().y),
             egui::Align2::LEFT_CENTER,
             format!("{name}  {}{part}", c.chan.label()),
             egui::FontId::monospace(crate::theme::text::SMALL),
-            if on { crate::theme::TEXT } else { crate::theme::BORDER },
+            if on { crate::theme::TEXT } else { crate::theme::SEPARATOR },
         );
         if resp.clicked() && ptr.is_some_and(|p| r.contains(p)) {
             toggle = Some(c.clone());

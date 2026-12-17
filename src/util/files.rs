@@ -19,6 +19,23 @@ pub fn hidden(name: &str) -> bool {
     name.starts_with('.')
 }
 
+/// Folders a scan of a game's files never enters: hidden ones (.godot, .git), exported builds (builds/) and other
+/// tools' output. The one skip list for every project scan.
+pub fn not_source(name: &str) -> bool {
+    hidden(name) || matches!(name, "builds" | "node_modules" | "target" | "__pycache__")
+}
+
+pub fn has_ext(path: &Path, exts: &[&str]) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| exts.iter().any(|x| x.eq_ignore_ascii_case(e)))
+}
+
+/// The game's files under `dir` with one of these extensions (any case), outside `not_source` folders.
+pub fn source_files(dir: &Path, exts: &[&str]) -> Vec<PathBuf> {
+    let mut out = vec![];
+    files_into(dir, &not_source, &|p| has_ext(p, exts), &mut out);
+    out
+}
+
 pub fn save_file(path: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> std::io::Result<()> {
     save_with(path, |file| std::io::Write::write_all(file, bytes.as_ref()))
 }

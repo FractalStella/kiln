@@ -107,7 +107,7 @@ fn class_row(
     if selected {
         painter.rect_filled(rect, 4.0, theme::ACCENT_FILL);
     } else if response.hovered() {
-        painter.rect_filled(rect, 4.0, theme::SURFACE);
+        painter.rect_filled(rect, 4.0, theme::DOCK);
     }
     let x: f32 = rect.left() + 6.0 + depth as f32 * 16.0;
     let mut arrow_hit: bool = false;
@@ -310,8 +310,8 @@ pub(super) fn window(
         });
         ui.add_space(6.0);
         egui::Frame::NONE
-            .fill(theme::SURFACE_SUNKEN)
-            .stroke(Stroke::new(1.0, theme::SURFACE_RAISED))
+            .fill(theme::FIELD)
+            .stroke(Stroke::new(1.0, theme::CONTROL))
             .corner_radius(8.0)
             .inner_margin(egui::Margin::same(10))
             .show(ui, |ui| {

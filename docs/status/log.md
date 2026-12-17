@@ -7,3 +7,4 @@
 2026-12-13 QA-0171, QA-0200, QA-0173 Paint Colour dock: HSV and RGB bars (typed values), harmony row (Pair, Near, Triad, Split) and recent colours in a scrolling strip; Navigator card (whole picture, visible part outlined, drag to pan, zoom, Fit, Flip view) from the Docks menu; compiled only
 2026-12-13 QA-0199 marching ants: animated dashes and 2 px base line in Paint selection (input.rs); compiles. QA-0210 not reproduced, see untested.md. Branch claude/project-thread-0osnpj.
 2026-12-13 QA-0210 dock bar pulled inside the dock edge, clear of scrollbars (paint.rs); compiles, not screenshotted.
+2026-12-15 Home No project icon: folder icon in the project menu (src/project/workspace.rs), rustfmt fix d2730bc3. Compile not run per owner. Branch claude/home-no-project-icon, draft PR #134.

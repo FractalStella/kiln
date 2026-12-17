@@ -145,8 +145,10 @@ fn tool_buttons_show_their_name_and_hint_on_hover() {
         crate::theme::apply(ui.ctx());
         egui::Panel::left("tools_t").exact_size(48.0).show(ui, |ui| {
             ui.vertical_centered(|ui| {
-                for (t, name, k) in TOOLS {
-                    tool_btn(ui, t, false, name, &k.to_string());
+                for (n, (t, name, k)) in TOOLS.into_iter().enumerate() {
+                    let items = [crate::ui::dock::flyout::Item { name: name.to_string(), keys: k.to_string(), hint: hint(t).to_string() }];
+                    let mut icon = |p: &egui::Painter, _: usize, c: Pos2, col: Color32| tool_icon(p, t, c, col);
+                    crate::ui::dock::flyout::group(ui, "tools_t", n, crate::theme::GROUP_2, &items, None, &mut icon);
                 }
             });
         });
@@ -290,4 +292,60 @@ fn the_transform_box_resizes_cancels_and_places_imports() {
     assert_eq!(doc.buf.get(2, 2)[3], 0, "not at the top left");
     paint.xform_commit(&mut doc);
     assert_eq!(doc.buf.get(32, 32), [0, 255, 0, 255]);
+}
+
+#[cfg(feature = "m-engine")]
+#[test]
+#[ignore = "screenshots: set KILN_SHOTS and VK_ICD_FILENAMES (lavapipe) to run"]
+fn paint_canvas_screenshots() {
+    let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    {
+        let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+        paint.add_tex(&mut cx, "t", 256, 256, vec![200; 256 * 256 * 4]);
+    }
+    for (name, size) in [("paint-canvas-1600", (1600, 900)), ("paint-canvas-1920", (1920, 1080)), ("paint-canvas-1100", (1100, 760))] {
+        crate::modules::forge::tabs::forge::shots::png(&rs, &ctx, size, &std::path::Path::new(&dir).join(format!("{name}.png")), |ui| {
+            let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+            paint.ui(ui, &mut cx);
+        });
+    }
+}
+#[cfg(feature = "m-engine")]
+#[test]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
+fn snap_to_palette_moves_colours_or_says_why_not() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    let mut px = vec![0u8; 8 * 8 * 4];
+    for p in px.chunks_mut(4) {
+        p.copy_from_slice(&[200, 30, 40, 255]);
+    }
+    let id = paint.add_tex(&mut cx, "t", 8, 8, px);
+    let mut doc = paint.load_doc(&cx, id).unwrap();
+    paint.palette = vec![[255, 0, 0], [0, 0, 255]];
+    paint.snap_to_palette(&mut doc);
+    assert_eq!(&doc.buf.get(3, 3)[..3], &[255, 0, 0]);
+    paint.snap_to_palette(&mut doc);
+    assert!(paint.status.contains("already"), "{}", paint.status);
+    paint.palette.clear();
+    paint.snap_to_palette(&mut doc);
+    assert!(paint.status.contains("empty"), "{}", paint.status);
+}
+#[test]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
+fn new_file_opens_the_new_canvas_window() {
+    let (gpu, rs) = crate::test_support::gpu::headless();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    assert!(paint.dialog.is_none());
+    paint.started_new(&mut cx);
+    assert!(matches!(paint.dialog, Some(Dialog::New(_))), "Ctrl+N in Paint ends in the New canvas window");
 }
