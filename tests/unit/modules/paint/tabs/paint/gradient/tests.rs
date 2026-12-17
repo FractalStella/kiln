@@ -94,3 +94,11 @@ fn the_ramp_table_matches_mixing_per_pixel() {
     assert_eq!(ramp.at(0.0, 0.3), [200, 40, 10, 255]);
     assert_eq!(ramp.at(1.0, 0.3), [10, 10, 10, 255]);
 }
+
+/// A hard stop (two stops at one place) turns within one table step, and the ends stay exact.
+#[test]
+fn the_ramp_keeps_a_hard_stop_hard_to_one_step() {
+    let ramp = Ramp::new(&tidy(&[st(0.0, [255, 0, 0, 255]), st(0.5, [255, 0, 0, 255]), st(0.5, [0, 0, 255, 255]), st(1.0, [0, 0, 255, 255])], ([0; 4], [0; 4])));
+    assert_eq!(ramp.at(0.49, 0.0), [255, 0, 0, 255]);
+    assert_eq!(ramp.at(0.51, 0.0), [0, 0, 255, 255]);
+}

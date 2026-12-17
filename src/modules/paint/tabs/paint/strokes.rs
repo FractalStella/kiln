@@ -122,7 +122,7 @@ impl Paint {
             tool,
             x0: x,
             y0: y,
-            lx: x,
+            lx: if tool == Tool::Gradient { i32::MIN } else { x },
             ly: y,
             a,
             o,
