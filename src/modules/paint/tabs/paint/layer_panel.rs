@@ -435,6 +435,7 @@ impl Paint {
                                 ("brush", "Picture layer", crate::theme::GROUP_2)
                             };
                             let chip = egui::Rect::from_min_size(rect.right_bottom() - egui::vec2(11.0, 11.0), egui::vec2(11.0, 11.0));
+                            // A backing keeps the small icon readable over any thumbnail picture.
                             ui.painter().rect_filled(chip, 3.0, crate::theme::DOCK.gamma_multiply(0.85));
                             crate::theme::glyph(ui.painter(), kind, chip.center(), tint);
                             ui.interact(chip, ui.id().with(("kind", k)), egui::Sense::hover()).on_hover_text(tip);

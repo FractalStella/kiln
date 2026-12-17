@@ -11,7 +11,7 @@ const GALLERY_MAX_H: f32 = 560.0;
 /// Room the colour squares and the swap button need under the tools.
 const COLOUR_BLOCK_H: f32 = 96.0;
 const TOOL_COLUMN_ID: &str = "paint_tools";
-/// The tool column's groups (QA-0185): move and select, paint, fill, shapes, text, picker; each in its group colour.
+/// The tool column's groups (QA-0185): move and select, paint, fill, shapes, picker; each in its group colour.
 const TOOL_GROUPS: [(&[Tool], egui::Color32); 5] = [
     (&[Tool::Move, Tool::Select, Tool::Lasso, Tool::Wand], crate::theme::GROUP_6),
     (

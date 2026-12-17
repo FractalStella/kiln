@@ -118,7 +118,7 @@ type MeasureKey = (String, u8, u32, u32);
 
 thread_local! {
     /// The boxes measured last, so the per-frame hit test, typing box and line step do not lay the words out again.
-    static MEASURED: std::cell::RefCell<std::collections::HashMap<MeasureKey, ((i32, i32), f32)>> = Default::default();
+    static MEASURED: std::cell::RefCell<std::collections::HashMap<MeasureKey, (i32, i32)>> = Default::default();
 }
 
 /// The glyphs of `t` placed from (0, 0), with the size of the box that holds them.
@@ -164,7 +164,7 @@ pub fn line_step(t: &TextLayer) -> f32 {
 /// The size of the box around `t`'s words, in pixels.
 pub fn measure(t: &TextLayer) -> (i32, i32) {
     let key = (t.words.clone(), t.font, t.size, t.gap);
-    if let Some(hit) = MEASURED.with(|m| m.borrow().get(&key).map(|v| v.0)) {
+    if let Some(hit) = MEASURED.with(|m| m.borrow().get(&key).copied()) {
         return hit;
     }
     let size = lay_out(t).map_or((0, 0), |(_, _, w, h)| (w, h));
@@ -173,7 +173,7 @@ pub fn measure(t: &TextLayer) -> (i32, i32) {
         if m.len() > 64 {
             m.clear();
         }
-        m.insert(key, (size, 0.0));
+        m.insert(key, size);
     });
     size
 }

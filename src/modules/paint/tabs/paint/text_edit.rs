@@ -184,7 +184,7 @@ impl Paint {
                 let grip = egui::Rect::from_center_size(out.response.rect.left_top() - egui::vec2(11.0, 11.0), egui::vec2(16.0, 16.0));
                 let r = ui.interact(grip, egui::Id::new("paint_text_grip"), egui::Sense::drag()).on_hover_text("Drag to move the text");
                 ui.painter().rect_filled(grip, 3.0, crate::theme::DOCK);
-                crate::theme::glyph(ui.painter(), "move", grip.center(), crate::theme::ACCENT);
+                crate::theme::glyph(ui.painter(), "move", grip.center(), crate::theme::GROUP_7);
                 if r.dragged() {
                     moved += r.drag_delta();
                 }
