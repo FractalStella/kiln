@@ -11,6 +11,9 @@ const STATUS_SHOWN_SECS: f64 = 5.0;
 /// Why the view does not turn: the board draws the other canvases upright.
 pub(super) const ROTATE_BOARD_TIP: &str = "Rotate view is off while the board shows other canvases: it draws them upright";
 
+/// The height the zoom pill takes at the canvas's bottom edge (its buttons, padding and gap), which Fit leaves free.
+pub(super) const PILL_ROOM: f32 = crate::theme::size::TOOL_BUTTON + 2.0 * crate::theme::size::GAP_S + crate::theme::size::GAP_M;
+
 impl Paint {
     /// The bottom bar: size, colour format, the pixel under the pointer and the current layer; messages at the right.
     /// `here` is the colour seen under the pointer (`Doc::seen`), with its place.

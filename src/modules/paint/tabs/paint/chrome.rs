@@ -73,7 +73,7 @@ impl Paint {
             let (r, _) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::hover());
             let back = ERect::from_min_size(r.min + vec2(13.0, 13.0), vec2(22.0, 22.0));
             let front = ERect::from_min_size(r.min + vec2(1.0, 1.0), vec2(22.0, 22.0));
-            // The second colour swaps in without opening the picker (QA-0089); the front square opens it.
+            // The second colour swaps in without opening the picker (QA-0089); the front square shows the Colour dock.
             let swap_hit = ui.interact(back, ui.scope_id().with("second_colour"), Sense::click());
             let resp = ui.interact(front, ui.scope_id().with("brush_colour"), Sense::click());
             if crate::theme::steady_tip(swap_hit, |ui| {
@@ -94,12 +94,11 @@ impl Paint {
                 egui::StrokeKind::Outside,
             );
             let resp = crate::theme::steady_tip(resp, |ui| {
-                ui.label("Colours: primary (left mouse) and secondary (right mouse). Click to pick colours");
+                ui.label("Colours: primary (left mouse) and secondary (right mouse). Click to pick colours in the Colour dock");
             });
-            egui::Popup::menu(&resp)
-                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                .align(egui::RectAlign::RIGHT_START)
-                .show(|ui| self.colour_popover(ui));
+            if resp.clicked() {
+                self.show_panel("colour");
+            }
             if crate::theme::icon_btn(ui, "switch", "Swap the brush colour and the second colour (X)").clicked() {
                 self.swap_colors();
             }
@@ -142,16 +141,6 @@ impl Paint {
                 ui.close();
             }
         });
-    }
-    /// The swatches' popover: the same picker as the Colour dock (wheel, sliders, harmony, recent colours), so one picker
-    /// looks the same everywhere.
-    pub(super) fn colour_popover(&mut self, ui: &mut egui::Ui) {
-        ui.set_min_width(230.0);
-        ui.set_max_width(230.0);
-        crate::theme::section(ui, "Colour");
-        self.colour_panel(ui);
-        self.colour_details(ui);
-        ui.label(egui::RichText::new("The palette is in the Colour dock").small().color(crate::theme::TEXT_MUTED));
     }
     pub(super) fn new_dialog(&mut self, cx: &TabCtx) {
         let name = format!("canvas_{}", cx.shared.textures.len() + 1);
@@ -228,8 +217,14 @@ impl Paint {
                         act = Some(("pick", *id));
                     }
                     resp.context_menu(|ui| {
-                        for (l, a) in [("Open", "open"), ("Rename…", "rename"), ("Duplicate", "dup"), ("Delete…", "delete")] {
-                            if crate::theme::btn_any(ui, l).clicked() {
+                        use crate::theme::{DANGER, GROUP_6};
+                        for (icon, tint, l, a) in [
+                            ("open", GROUP_6, "Open", "open"),
+                            ("text", GROUP_6, "Rename…", "rename"),
+                            ("duplicate", GROUP_6, "Duplicate", "dup"),
+                            ("delete", DANGER, "Delete…", "delete"),
+                        ] {
+                            if crate::theme::menu_item_icon(ui, icon, tint, l).clicked() {
                                 act = Some((a, *id));
                                 ui.close();
                             }
@@ -293,7 +288,7 @@ impl Paint {
     /// The open canvases as tabs, in a row on top of the canvas area (topbar mockup, rec 1366): Paint has no menu
     /// bar of its own any more, its menus are in the shell's one top bar (`Tab::menus`).
     pub(super) fn canvas_tabs_row(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
-        egui::Panel::top("paint_canvas_tabs").frame(crate::theme::bar_frame()).show(ui, |ui| {
+        crate::theme::edge_bar(ui, "paint_canvas_tabs", true, |ui| {
             ui.horizontal(|ui| self.tab_strip(ui, cx));
         });
     }

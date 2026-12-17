@@ -125,6 +125,8 @@ pub struct Opts {
     pub wand_all: bool,
     /// The picker reads the current layer alone, not every layer as it shows.
     pub pick_layer: bool,
+    /// Move layer: a press first makes the topmost layer with paint under the pointer the current one.
+    pub move_auto: bool,
     /// The picker's sample: 1, 3 or 5 pixels square, averaged.
     pub pick_size: u8,
     /// Liquify in the transform box (QA-0197): what a dab does, the brush's width in canvas pixels and its strength.
@@ -251,6 +253,7 @@ impl Default for Opts {
             wand_contig: true,
             wand_all: false,
             pick_layer: false,
+            move_auto: false,
             pick_size: 1,
             liq_kind: super::warp::Liq::Push,
             liq_size: 80.0,

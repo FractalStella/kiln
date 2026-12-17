@@ -173,8 +173,9 @@ Edit menu: Invert selection, Select layer pixels, Colour range (fuzz 40, joins b
 - Blur and Sharpen in a selection read a padded piece (`adjust::reach`) so the edge has no seam; Dither, Noise and Halftone patterns are in canvas coordinates. Colour balance has Preserve luminosity (on by default).
 - Text: a text layer with locked pixels keeps its words (`retext` refuses, the Text tool says why). The typing box uses the layer's line spacing; with a turned or flipped view it shows its letters upright on a card at the text's corner.
 
-## New file (Ctrl+N), 2026-12-16
-- File > New and Ctrl+N (also Don't save on their ask) put the open canvases away and open the New canvas window (`Tab::started_new`). The shell drops the shared textures only when Paint is the only open module, the same rule Open uses (`Shell::alone`); with other modules open, or Paint popped out into its own window, the canvases stay, since they share them. Shared files (sounds, meshes) are kept: they belong to the Library. When the canvases stay, a notice says why.
+## New file and Ctrl+N, 2026-12-16
+- Ctrl+N inside Paint (owner 2026-12-17) opens the New canvas window and keeps the project: the canvas is added to it, and Esc or Cancel goes back to the canvas that was open. Paint claims the key with `Tab::claims_new_key`, so the shell starts no new project.
+- File > New (also Don't save on its ask) puts the open canvases away and opens the New canvas window (`Tab::started_new`). The shell drops the shared textures only when Paint is the only open module, the same rule Open uses (`Shell::alone`); with other modules open, or Paint popped out into its own window, the canvases stay, since they share them. Shared files (sounds, meshes) are kept: they belong to the Library. When the canvases stay, a notice says why.
 
 ## Open gaps (compiled only, nothing run in the real app; see docs/status/untested.md)
 - Brushes: brush sets per tool, tile right-click menu and an open-library key not built. Adjustment layers not built. Brushes module previews draw no bleed; Pencil, Dither, Spray and the brush preview ignore paper; Fonts, Brushes and sculpt use raw pressure.

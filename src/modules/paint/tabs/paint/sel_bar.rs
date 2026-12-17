@@ -76,7 +76,7 @@ impl Paint {
                                 (Act::Fill, "bucket", GROUP_4, "Fill", "Paint the selection with the main colour"),
                                 (Act::Transform, "scale", GROUP_5, "Transform", &tip_transform),
                                 (Act::Deselect, "close", GROUP_2, "Deselect", &tip_deselect),
-                                (Act::Invert, "hole", GROUP_6, "Invert", "Select everything that is not selected now"),
+                                (Act::Invert, "hole", GROUP_6, "Invert selection", "Select everything that is not selected now"),
                                 (Act::Grow, "grow", GROUP_6, "Grow", "Make the selection bigger by the Grow / shrink amount"),
                                 (Act::Shrink, "fit", GROUP_6, "Shrink", "Make the selection smaller by the Grow / shrink amount"),
                             ];

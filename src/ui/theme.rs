@@ -27,7 +27,7 @@ pub use keys::{is_shortcut, key_names, keycaps, keycaps_width, split_keys};
 mod bar_slider;
 pub use bar_slider::BarSlider;
 pub mod bars;
-pub use bars::{Slots, bar, bar_frame, chrome_scale, rail, rail_width};
+pub use bars::{Slots, bar, bar_frame, chrome_scale, edge_bar, rail, rail_width};
 mod widgets;
 #[allow(unused_imports)]
 use widgets::*;
@@ -39,6 +39,7 @@ pub use widgets::{
     slider_row, small, status_item, steady_tip, stretch_button, stretch_symbol, sub_menu, sub_menu_open, tinted_icon_button, tool_button,
     top_bar,
 };
+pub use widgets::{fit_menu, icon_toggle_tinted, segmented_icons};
 /// The gap on full pages (Add a module, Forge station pages): between Back and the title, and under the header.
 pub const PAGE_GAP: f32 = 16.0;
 /// The width a vertical scroll area's content may use so it stops `gap` short of the scrollbar instead of

@@ -1,6 +1,6 @@
 //! Paint's Colour dock (QA-0006): a big colour wheel, the two colours and the hex under it, then the palette and the
 //! folded sliders, as in the usual paint programs. Swatches and Sliders were tabs of their own; they are sections here.
-//! The popover on the tool column's swatches stays; both edit the same two colours.
+//! The tool column's swatches show this dock (owner 2026-12-16: no second picker in a popover).
 
 use super::{Doc, Paint, ops};
 use crate::theme::colour_wheel::{self, Shape};
@@ -63,6 +63,8 @@ impl Paint {
         egui::ScrollArea::vertical().id_salt("paint_colour_dock").auto_shrink([false, false]).show(ui, |ui| {
             egui::Frame::NONE.inner_margin(egui::Margin::same(size::INSET as i8)).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
+                // Clear of the scroll bar, which floats over the content: it covered the Sliders header's end.
+                ui.set_max_width(crate::theme::beside_scrollbar(ui, ui.available_width(), 0.0));
                 self.colour_panel(ui);
                 self.palette_section(ui, doc);
                 self.sliders_section(ui);
@@ -97,7 +99,7 @@ impl Paint {
     }
 
     /// The wheel across the width and, under it, the brush and second colours, the hex, the wheel shape and
-    /// transparent. Also the tool column's colour popover.
+    /// transparent.
     pub(super) fn colour_panel(&mut self, ui: &mut egui::Ui) {
         let n = 1;
         let cur = self.c1;
@@ -180,14 +182,14 @@ impl Paint {
         }
         ui.label(egui::RichText::new("Harmony").small().color(crate::theme::TEXT_MUTED));
         let mut scheme = self.harmony;
-        crate::theme::segmented(
+        crate::theme::segmented_icons(
             ui,
             &mut scheme,
             &[
-                (0, "Pair", "Complement: the hue across the wheel"),
-                (1, "Near", "Analogous: the hues either side"),
-                (2, "Triad", "Triad: three hues evenly spaced"),
-                (3, "Split", "Split complement: the two hues beside the opposite"),
+                (0, "blend", "Pair", "Complement: the hue across the wheel"),
+                (1, "scatter", "Near", "Analogous: the hues either side"),
+                (2, "poly", "Triad", "Triad: three hues evenly spaced"),
+                (3, "kaleido", "Split", "Split complement: the two hues beside the opposite"),
             ],
         );
         self.harmony = scheme;

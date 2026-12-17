@@ -33,6 +33,19 @@ fn tile(ui: &mut egui::Ui, tex: egui::TextureId, selected: bool, tip: &str) -> e
     resp.on_hover_text(tip)
 }
 
+/// The paper grains as thumbnails of the grain itself, so each choice shows what it looks like.
+pub fn grain_picker(ui: &mut egui::Ui, kind: &mut String) {
+    let ctx = ui.ctx().clone();
+    ui.horizontal_wrapped(|ui| {
+        for g in tips::GRAINS {
+            let tex = thumb(&ctx, &format!("grain_{g}"), || tips::builtin_grain(g));
+            if tile(ui, tex, kind.as_str() == *g, &format!("{g} paper")).clicked() {
+                *kind = g.to_string();
+            }
+        }
+    });
+}
+
 fn round_mask(hard: f32) -> Mask {
     let mut b = Brush::default();
     b.vals.set("tip_kind", 1.0);

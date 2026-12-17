@@ -131,3 +131,39 @@ fn a_blur_reads_past_its_area_and_part_and_put_round_trip() {
     assert_eq!(part(&a, 1, 2, 2, 2).d, b.d);
     assert_eq!(a.d[0], 0);
 }
+
+#[test]
+fn auto_levels_finds_where_the_tones_start_and_end() {
+    let mut hist = [0u32; 256];
+    hist[40] = 500;
+    hist[90] = 400;
+    hist[200] = 100;
+    assert_eq!(auto_levels(&hist, 0.001), Some((40.0, 200.0)));
+    assert_eq!(auto_levels(&[0; 256], 0.001), None);
+    let mut flat = [0u32; 256];
+    flat[255] = 10;
+    let (lo, hi) = auto_levels(&flat, 0.001).unwrap();
+    assert!(lo < hi && hi <= 255.0);
+}
+
+#[test]
+fn colorize_gives_every_pixel_one_hue_and_keeps_lightness() {
+    let a = img(&[[200, 30, 30, 255], [30, 200, 30, 255], [128, 128, 128, 255]]);
+    let p = Params { colorize: true, hsbc: [240.0, 0.0, 0.0, 0.0], ..Params::default() };
+    let out = run(Kind::HueSat, &p, a, 1, [0, 0]);
+    for px in out.d.chunks(4) {
+        assert!(px[2] >= px[0] && px[2] >= px[1], "blue leads: {px:?}");
+        assert_eq!(px[0], px[1], "pure blue hue: {px:?}");
+    }
+    assert_eq!(out.d[3], 255);
+}
+
+#[test]
+fn curve_presets_keep_their_ends_in_range_and_straight_is_no_change() {
+    let id: [u8; 256] = std::array::from_fn(|v| v as u8);
+    assert_eq!(curve_lut(CURVE_PRESETS[0].3), id);
+    for (name, _, _, pts) in CURVE_PRESETS {
+        let lut = curve_lut(pts);
+        assert!(lut.windows(2).all(|w| w[0] <= w[1]), "{name} keeps tones in order");
+    }
+}

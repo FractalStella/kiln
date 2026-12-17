@@ -57,15 +57,15 @@ impl Paint {
         let mut picked = None;
         let mut step: Option<bool> = None;
         ui.spacing_mut().item_spacing.y = 0.0;
-        ui.add_sized(
-            vec2(ui.available_width(), size::CONTROL),
+        ui.add(
             egui::Label::new(
                 egui::RichText::new("Click a step to go back to it. Greyed steps are redo.")
                     .size(crate::theme::text::SMALL)
                     .color(crate::theme::TEXT_MUTED),
             )
-            .truncate(),
+            .wrap(),
         );
+        ui.add_space(size::GAP_S);
         let list_h = (ui.available_height() - size::FOOTER).max(size::ROW);
         egui::ScrollArea::vertical().max_height(list_h).auto_shrink([false, false]).stick_to_bottom(true).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;

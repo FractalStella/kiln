@@ -829,3 +829,17 @@ fn effect_settings_are_saved_while_the_effects_are_off() {
 fn near(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.abs_diff(*y) <= 2)
 }
+
+/// Move's Auto-select takes the topmost shown layer with paint under the pointer.
+#[test]
+fn auto_select_takes_the_topmost_painted_layer() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.add(&mut b, None, None);
+    assert_eq!(s.painted_at(&b, 1, 1), Some(0), "the new layer is empty there");
+    b.put(1, 1, [100, 0, 0, 255]);
+    assert_eq!(s.painted_at(&b, 1, 1), Some(1));
+    s.list[1].shown = false;
+    assert_eq!(s.painted_at(&b, 1, 1), Some(0), "a hidden layer is passed over");
+    assert_eq!(s.painted_at(&b, -1, 1), None);
+}

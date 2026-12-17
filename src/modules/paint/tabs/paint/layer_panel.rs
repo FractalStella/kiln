@@ -143,7 +143,7 @@ impl RowFacts {
 /// The right-click menu of a layer row: new layers, group, duplicate, rename, clip, lock, select pixels, merges and
 /// delete; folders add "Convert to layer". Entries name how many picked layers they act on.
 fn row_menu(resp: &egui::Response, f: &RowFacts, out: &mut Option<Menu>) {
-    resp.context_menu(|ui| row_items(ui, f, out));
+    resp.context_menu(|ui| crate::theme::fit_menu(ui, |ui| row_items(ui, f, out)));
 }
 
 /// The entries of a layer's menu, shared by the row's right-click menu and the Layer menu of the menu bar.
@@ -281,28 +281,31 @@ impl Paint {
                 }
             }
         }
-        // The picked-layers strip: always there, so the list never jumps when a pick starts.
-        ui.allocate_ui_with_layout(
-            egui::vec2(ui.available_width(), size::CONTROL),
-            egui::Layout::left_to_right(egui::Align::Center),
-            |ui| {
-                let small = |t: &str| egui::RichText::new(t).size(crate::theme::text::SMALL);
-                let n = self.layer_marks.len();
-                if n > 1 {
-                    ui.label(small(&format!("{n} layers picked")).color(crate::theme::TEXT_SECONDARY));
-                } else {
-                    ui.label(small("Ctrl or Shift click to pick layers").color(crate::theme::TEXT_MUTED));
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if n > 0 && crate::theme::icon_btn(ui, "close", "Clear the picks").clicked() {
-                        self.layer_marks.clear();
-                    }
+        // The picked-layers strip: there from two layers on, so the list never jumps when a pick starts; a lone layer
+        // has nothing to pick.
+        if d_len > 1 || !self.layer_marks.is_empty() {
+            ui.allocate_ui_with_layout(
+                egui::vec2(ui.available_width(), size::CONTROL),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    let small = |t: &str| egui::RichText::new(t).size(crate::theme::text::SMALL);
+                    let n = self.layer_marks.len();
                     if n > 1 {
-                        ui.label(small("Ctrl or Shift click").color(crate::theme::TEXT_MUTED));
+                        ui.label(small(&format!("{n} layers picked")).color(crate::theme::TEXT_SECONDARY));
+                    } else {
+                        ui.label(small("Ctrl or Shift click to pick layers").color(crate::theme::TEXT_MUTED));
                     }
-                });
-            },
-        );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if n > 0 && crate::theme::icon_btn(ui, "close", "Clear the picks").clicked() {
+                            self.layer_marks.clear();
+                        }
+                        if n > 1 {
+                            ui.label(small("Ctrl or Shift click").color(crate::theme::TEXT_MUTED));
+                        }
+                    });
+                },
+            );
+        }
         let marks: Vec<u32> = d.stack.list.iter().rev().map(|l| l.uid).filter(|u| self.layer_marks.contains(u)).collect();
         let listed: Vec<u32> = (0..d_len).rev().filter(|k| !d.stack.folded_away(*k)).map(|k| d.stack.list[k].uid).collect();
         let list_h = (ui.available_height() - size::FOOTER).max(ROW_H);
@@ -673,37 +676,32 @@ impl Paint {
                 .on_hover_text("Blend mode: how this layer mixes with the ones below");
             // The mockup's bar field ("Opacity 100"), filling the rest of the row so it never runs past the dock.
             let mut pct = l.opacity * 100.0;
-            let bar = crate::theme::BarSlider::new(&mut pct, 0.0..=100.0, "Opacity");
+            let bar = crate::theme::BarSlider::new(&mut pct, 0.0..=100.0, "Opacity").suffix(" %");
             if ui.add_sized([ui.available_width(), size::CONTROL], bar).on_hover_text("How see-through this layer is").changed() {
                 l.opacity = pct / 100.0;
                 *changed = true;
             }
         });
-        // Wraps: with the alpha lock and the layer colour the row is wider than a narrow dock.
+        // Wraps: with the alpha lock and the layer colour the row is wider than a narrow dock. Three groups, each in
+        // its colour with a gap between: how the layer shows (clip, reference), its locks, its colour.
         ui.horizontal_wrapped(|ui| {
+            use crate::theme::{GROUP_2, GROUP_6, icon_toggle_tinted};
             ui.spacing_mut().item_spacing.x = size::GAP_S;
-            *changed |=
-                crate::theme::icon_toggle(ui, &mut l.clipped, "clip", "Clip to the layer below: only shows where the one below has paint")
-                    .changed();
+            *changed |= icon_toggle_tinted(
+                ui,
+                &mut l.clipped,
+                "clip",
+                GROUP_6,
+                "Clip to the layer below: only shows where the one below has paint",
+            )
+            .changed();
             if !l.folder {
-                *changed |=
-                    crate::theme::icon_toggle(ui, &mut l.keep_alpha, "lock", "Alpha lock: paint only where this layer already has paint")
-                        .changed();
-                *changed |=
-                    crate::theme::icon_toggle(ui, &mut l.lock_pixels, "pencil", "Lock pixels: no paint tool or fill changes this layer")
-                        .changed();
-                *changed |= crate::theme::icon_toggle(
-                    ui,
-                    &mut l.lock_pos,
-                    "anchor",
-                    "Lock position: Move and the transform leave this layer where it is",
-                )
-                .changed();
                 let was = l.reference;
-                if crate::theme::icon_toggle(
+                if icon_toggle_tinted(
                     ui,
                     &mut l.reference,
                     "onion",
+                    GROUP_6,
                     "Reference layer: Fill and the magic wand look at this layer's colours, not the current layer's. One at a time",
                 )
                 .changed()
@@ -711,10 +709,30 @@ impl Paint {
                     *changed = true;
                     *new_reference = (!was).then_some(active);
                 }
+                ui.add_space(size::GAP_M);
+                *changed |=
+                    icon_toggle_tinted(ui, &mut l.keep_alpha, "lock", GROUP_2, "Alpha lock: paint only where this layer already has paint")
+                        .changed();
+                *changed |=
+                    icon_toggle_tinted(ui, &mut l.lock_pixels, "pencil", GROUP_2, "Lock pixels: no paint tool or fill changes this layer")
+                        .changed();
+                *changed |= icon_toggle_tinted(
+                    ui,
+                    &mut l.lock_pos,
+                    "anchor",
+                    GROUP_2,
+                    "Lock position: Move and the transform leave this layer where it is",
+                )
+                .changed();
             }
+            ui.add_space(size::GAP_M);
             *changed |= tint_toggle(ui, &mut l.tint_on, l.tint).changed();
             if l.tint_on {
-                *changed |= ui.color_edit_button_srgb(&mut l.tint).on_hover_text("This layer's colour").changed();
+                let mut c = l.tint.map(|v| v as f32 / 255.0);
+                if crate::theme::color_rgb(ui, &mut c).on_hover_text("This layer's colour").changed() {
+                    l.tint = c.map(|v| (v * 255.0).round() as u8);
+                    *changed = true;
+                }
             }
         });
     }
@@ -786,7 +804,7 @@ impl Paint {
         let picks = targets(&marks, d.stack.list[k].uid).len();
         let facts = RowFacts::of(d, k, picks, d.stack.editing_mask());
         let mut pick = None;
-        crate::theme::menu_text(ui, "Layer", |ui| row_items(ui, &facts, &mut pick));
+        crate::theme::menu_text(ui, "layers", "Layer", |ui| crate::theme::fit_menu(ui, |ui| row_items(ui, &facts, &mut pick)));
         if let Some(what) = pick {
             self.layer_menu(ui.ctx(), d, what, k, &marks);
             Self::touch_all(d);
@@ -825,6 +843,7 @@ impl Paint {
                     }
                     Menu::Rasterize => d.stack.rasterize(),
                     Menu::Effects => {
+                        self.effects_for = Some(uid);
                         self.show_panel("effects");
                         clear = false;
                     }
@@ -953,9 +972,9 @@ impl Paint {
         let (mut fx, before) = (l.effects, l.effects);
         let mut apply = false;
         let colour = |ui: &mut egui::Ui, c: &mut [u8; 4]| {
-            let mut col = egui::Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]);
-            if egui::color_picker::color_edit_button_srgba(ui, &mut col, egui::color_picker::Alpha::OnlyBlend).changed() {
-                *c = col.to_srgba_unmultiplied();
+            let mut f = c.map(|v| v as f32 / 255.0);
+            if crate::theme::color_rgba(ui, &mut f).changed() {
+                *c = f.map(|v| (v * 255.0).round() as u8);
             }
         };
         let head = |ui: &mut egui::Ui, on: &mut bool, icon: &str, name: &str, c: &mut [u8; 4]| {
@@ -966,14 +985,21 @@ impl Paint {
             });
         };
         dock_form(ui, |ui| {
+            // An effect that is off shows only its switch: its settings fold away until it is on.
             head(ui, &mut fx.outline.on, "edge", "Outline", &mut fx.outline.colour);
-            px_bar(ui, &mut fx.outline.size, 1..=FX_MAX_SIZE, "Size", "scale");
+            if fx.outline.on {
+                px_bar(ui, &mut fx.outline.size, 1..=FX_MAX_SIZE, "Size", "scale");
+            }
             head(ui, &mut fx.shadow.on, "light", "Drop shadow", &mut fx.shadow.colour);
-            px_bar(ui, &mut fx.shadow.dx, -FX_MAX_OFFSET..=FX_MAX_OFFSET, "X", "move");
-            px_bar(ui, &mut fx.shadow.dy, -FX_MAX_OFFSET..=FX_MAX_OFFSET, "Y", "move");
-            px_bar(ui, &mut fx.shadow.blur, 0..=FX_MAX_SIZE, "Blur", "liquid");
+            if fx.shadow.on {
+                px_bar(ui, &mut fx.shadow.dx, -FX_MAX_OFFSET..=FX_MAX_OFFSET, "X", "move");
+                px_bar(ui, &mut fx.shadow.dy, -FX_MAX_OFFSET..=FX_MAX_OFFSET, "Y", "move");
+                px_bar(ui, &mut fx.shadow.blur, 0..=FX_MAX_SIZE, "Blur", "liquid");
+            }
             head(ui, &mut fx.glow.on, "sparkle", "Glow", &mut fx.glow.colour);
-            px_bar(ui, &mut fx.glow.size, 1..=FX_MAX_SIZE, "Size", "scale");
+            if fx.glow.on {
+                px_bar(ui, &mut fx.glow.size, 1..=FX_MAX_SIZE, "Size", "scale");
+            }
             ui.separator();
             let can = fx.any();
             if crate::theme::enabled_group(ui, can, "No effect is on", |ui| crate::theme::btn_icon(ui, "check", FX_TINT, "Apply effects"))

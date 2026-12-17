@@ -122,11 +122,15 @@ impl Paint {
             Dialog::Resize { mut w, mut h, mut mode, mut anchor } => {
                 win("Resize canvas").show(ctx, |ui| {
                     size_ui(ui, &mut w, &mut h);
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut mode, ResizeMode::Smooth, "Scale (smooth)");
-                        ui.selectable_value(&mut mode, ResizeMode::Scale, "Scale (nearest)");
-                        ui.selectable_value(&mut mode, ResizeMode::Crop, "Crop / pad");
-                    });
+                    crate::theme::segmented_icons(
+                        ui,
+                        &mut mode,
+                        &[
+                            (ResizeMode::Smooth, "blend", "Scale smooth", "Scale the picture with smooth resampling"),
+                            (ResizeMode::Scale, "paint", "Scale pixels", "Scale the picture keeping hard pixels (nearest)"),
+                            (ResizeMode::Crop, "fit", "Crop or pad", "Keep the pixels as they are: cut the edges or add room"),
+                        ],
+                    );
                     if mode == ResizeMode::Crop {
                         anchor_grid(ui, &mut anchor);
                     }
@@ -280,7 +284,7 @@ impl Paint {
                         ui.add(egui::TextEdit::singleline(&mut name).hint_text("image").desired_width(f32::INFINITY));
                     });
                     ui.horizontal(|ui| {
-                        if crate::theme::icon_text_button(ui, "plus", "New canvas", !into, "Open the picture as a canvas of its own").clicked() {
+                        if crate::theme::icon_text_button(ui, "plus", "As new canvas", !into, "Open the picture as a canvas of its own").clicked() {
                             into = false;
                         }
                         let here = crate::theme::enabled_group(ui, canvas.is_some(), "No canvas is open", |ui| {
@@ -300,7 +304,7 @@ impl Paint {
                         Some((cw, ch)) => fit_size(img.w, img.h, cw, ch, true),
                         None => {
                             size_ui(ui, &mut w, &mut h);
-                            if crate::theme::btn(ui, "Source size").on_hover_text("The picture's own size, shrunk to fit if it is too big").clicked() {
+                            if crate::theme::btn_icon(ui, "fit", crate::theme::GROUP_6, "Source size").on_hover_text("The picture's own size, shrunk to fit if it is too big").clicked() {
                                 (w, h) = fit_size(img.w, img.h, max, max, false);
                             }
                             (w, h)

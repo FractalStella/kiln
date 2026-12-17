@@ -16,11 +16,11 @@ pub enum Fade {
     FromClear,
 }
 
-/// The presets with their button label and the one-line tip.
-pub const PRESETS: [(Fade, &str, &str); 3] = [
-    (Fade::Colours, "Colours", "Brush colour to second colour"),
-    (Fade::ToClear, "To clear", "Brush colour fading to clear"),
-    (Fade::FromClear, "From clear", "Clear fading to brush colour"),
+/// The presets with their icon, button label and one-line tip (`theme::segmented_icons`).
+pub const PRESETS: [(Fade, &str, &str, &str); 3] = [
+    (Fade::Colours, "blend", "Colours", "Brush colour to second colour"),
+    (Fade::ToClear, "right", "To clear", "Brush colour fading to clear"),
+    (Fade::FromClear, "left", "From clear", "Clear fading to brush colour"),
 ];
 
 /// How a gradient spreads from where the drag starts.
@@ -38,12 +38,13 @@ pub enum Shape {
     Angle,
 }
 
-pub const SHAPES: [(Shape, &str, &str); 5] = [
-    (Shape::Linear, "Linear", "Straight from the start to the end of the drag"),
-    (Shape::Radial, "Radial", "Rings round the start"),
-    (Shape::Reflected, "Reflected", "Mirrored on both sides of the start"),
-    (Shape::Diamond, "Diamond", "Square rings round the start"),
-    (Shape::Angle, "Angle", "A sweep round the start"),
+/// Icon-only choices in the tool bar, named by their tips (`theme::segmented_icons`).
+pub const SHAPES: [(Shape, &str, &str, &str); 5] = [
+    (Shape::Linear, "measure", "", "Linear: straight from the start to the end of the drag"),
+    (Shape::Radial, "radial", "", "Radial: rings round the start"),
+    (Shape::Reflected, "mirror", "", "Reflected: mirrored on both sides of the start"),
+    (Shape::Diamond, "poly", "", "Diamond: square rings round the start"),
+    (Shape::Angle, "rotate", "", "Angle: a sweep round the start"),
 ];
 
 /// One colour of a multi-stop gradient: where it sits (0 to 1) and its straight RGBA colour.
@@ -174,7 +175,7 @@ pub fn mix_noisy(a: [u8; 4], b: [u8; 4], t: f32, noise: f32) -> [u8; 4] {
 /// The preset buttons and, under them, the strip showing the gradient over a checkerboard.
 /// `a` and `o` are the two colours as the tools paint them (a transparent one has alpha 0).
 pub fn panel(ui: &mut egui::Ui, mode: &mut Fade, a: [u8; 4], o: [u8; 4]) {
-    crate::theme::segmented(ui, mode, &PRESETS);
+    crate::theme::segmented_icons(ui, mode, &PRESETS);
     let (start, end) = ends(*mode, a, o);
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), STRIP_H), egui::Sense::hover());
     let p = ui.painter_at(rect);

@@ -24,13 +24,16 @@ const WIN_W: f32 = 340.0;
 /// The Levels, Threshold and Curves pictures.
 const GRAPH_H: f32 = 96.0;
 const CURVE_SIDE: f32 = 220.0;
+/// Levels' Auto leaves out this share of the darkest and of the lightest pixels, so a few stray ones do not hold the
+/// stretch back.
+const AUTO_CLIP: f32 = 0.001;
 
 impl Paint {
     /// The Image menu: the adjustments, then turning and flipping the picture.
     pub(super) fn image_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         use crate::theme::GROUP_5;
-        crate::theme::menu_text(ui, "Image", |ui| {
-            ui.menu_button("Adjustments", |ui| {
+        crate::theme::menu_text(ui, "portrait", "Image", |ui| {
+            crate::theme::sub_menu(ui, "Adjustments", "curve", |ui| {
                 for kind in ADJUSTMENTS {
                     let label = match kind {
                         Kind::Levels => actions::menu_label(&actions::LEVELS),
@@ -45,7 +48,7 @@ impl Paint {
                     }
                 }
             });
-            ui.menu_button("Turn and flip", |ui| {
+            crate::theme::sub_menu(ui, "Turn and flip", "rotate", |ui| {
                 // With a selection a flip mirrors that part of the current layer; without one, the whole canvas.
                 let part = self.sel.is_some();
                 let flip_tip = |what: &str| if part { format!("Mirror the selection {what}") } else { format!("Mirror every layer {what}") };
@@ -69,7 +72,7 @@ impl Paint {
                     }
                     ui.close();
                 }
-                if crate::theme::menu_item_icon(ui, "mirror", GROUP_5, "Flip vertical").on_hover_text(flip_tip("top to bottom")).clicked() {
+                if crate::theme::menu_item_icon(ui, "mirror_h", GROUP_5, "Flip vertical").on_hover_text(flip_tip("top to bottom")).clicked() {
                     if part {
                         if !self.refuse_hidden(d) {
                             self.filter(d, false, |i| ops::flip_v(&i));
@@ -93,7 +96,7 @@ impl Paint {
     /// The Filter menu: the filters with settings open a window, the others run at once.
     pub(super) fn filter_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         use crate::theme::{GROUP_6, GROUP_7};
-        crate::theme::menu_text(ui, "Filter", |ui| {
+        crate::theme::menu_text(ui, "filter", "Filter", |ui| {
             for kind in FILTERS {
                 if crate::theme::menu_item_icon(ui, kind.icon(), kind_tint(kind), &format!("{}…", kind.name()))
                     .on_hover_text(kind.tip())
@@ -104,7 +107,9 @@ impl Paint {
                 }
             }
             ui.separator();
-            if crate::theme::menu_item_icon(ui, "invert", GROUP_6, "Invert").on_hover_text("Swap every colour for its opposite").clicked()
+            if crate::theme::menu_item_icon(ui, "invert", GROUP_6, "Invert colours")
+                .on_hover_text("Swap every colour for its opposite")
+                .clicked()
                 && !self.refuse_hidden(d)
             {
                 self.filter(d, false, |mut i| {
@@ -113,7 +118,7 @@ impl Paint {
                 });
                 ui.close();
             }
-            if crate::theme::menu_item_icon(ui, "grid", GROUP_6, "PSX 15-bit")
+            if crate::theme::menu_item_icon(ui, "rows", GROUP_6, "PSX 15-bit")
                 .on_hover_text("Cut colours to 5 bits per channel, like a PlayStation")
                 .clicked()
                 && !self.refuse_hidden(d)
@@ -131,7 +136,7 @@ impl Paint {
                 self.snap_to_palette(d);
                 ui.close();
             }
-            if crate::theme::menu_item_icon(ui, "move", crate::theme::GROUP_8, "Offset by half")
+            if crate::theme::menu_item_icon(ui, "wrap", crate::theme::GROUP_8, "Offset by half")
                 .on_hover_text("Slide by half and wrap round, to see seams")
                 .clicked()
                 && !self.refuse_hidden(d)
@@ -351,19 +356,22 @@ impl Paint {
             });
         });
         self.adjust_body(ui, kind);
+        // One row left to right, Apply last: a right-to-left group drew Cancel over Reset in a narrow window.
         ui.horizontal(|ui| {
-            if crate::theme::btn(ui, "Reset").on_hover_text("Put this window's settings back to doing nothing").clicked() {
+            if crate::theme::btn_icon(ui, "undo", crate::theme::TEXT_SECONDARY, "Reset")
+                .on_hover_text("Put this window's settings back to doing nothing")
+                .clicked()
+            {
                 self.adjust.reset(kind);
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let apply = format!("Apply to {}  Enter", if target.is_empty() { "layer" } else { target });
-                if crate::theme::btn(ui, &apply).on_hover_text("Bake the change into the layer, as one undo step").clicked() {
-                    *act = Some(true);
-                }
-                if crate::theme::btn(ui, "Cancel  Esc").on_hover_text("Close and put every pixel back").clicked() {
-                    *act = Some(false);
-                }
-            });
+            ui.add_space(crate::theme::size::GAP_L);
+            if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel  Esc").on_hover_text("Close and put every pixel back").clicked() {
+                *act = Some(false);
+            }
+            let apply = format!("Apply to {}  Enter", if target.is_empty() { "layer" } else { target });
+            if crate::theme::btn_icon(ui, "check", crate::theme::SUCCESS, &apply).on_hover_text("Bake the change into the layer, as one undo step").clicked() {
+                *act = Some(true);
+            }
         });
     }
 
@@ -377,7 +385,17 @@ impl Paint {
         let channels = [(0usize, "RGB", "All channels"), (1, "R", "Red"), (2, "G", "Green"), (3, "B", "Blue")];
         match kind {
             Kind::Levels => {
-                crate::theme::segmented(ui, &mut p.channel, &channels);
+                ui.horizontal(|ui| {
+                    crate::theme::segmented(ui, &mut p.channel, &channels);
+                    if crate::theme::btn_icon(ui, "sparkle", tint, "Auto")
+                        .on_hover_text("Set the black and white points from the picture, so its tones fill the whole range")
+                        .clicked()
+                        && let Some((lo, hi)) = adjust::auto_levels(&hist[p.channel], AUTO_CLIP)
+                    {
+                        let l = &mut p.levels[p.channel];
+                        (l[0], l[1], l[2]) = (lo, 1.0, hi);
+                    }
+                });
                 let l = &mut p.levels[p.channel];
                 histogram_picture(ui, &hist[p.channel], &[l[0], gamma_point(l), l[2]]);
                 let [lo, g, hi, olo, ohi] = l;
@@ -392,11 +410,24 @@ impl Paint {
             }
             Kind::Curves => {
                 crate::theme::segmented(ui, &mut p.channel, &channels);
+                ui.horizontal_wrapped(|ui| {
+                    for (name, icon, tip, points) in adjust::CURVE_PRESETS {
+                        if crate::theme::icon_text_button(ui, icon, "", p.curves[p.channel] == points, &format!("{name}: {tip}")).clicked()
+                        {
+                            p.curves[p.channel] = points.to_vec();
+                        }
+                    }
+                });
                 curve_editor(ui, &mut p.curves[p.channel], &hist[p.channel], channel_colour(p.channel));
             }
             Kind::HueSat => {
+                let tip = "Colorize: every pixel takes the one hue and saturation, keeping how light it is (a tinted picture)";
+                if crate::theme::icon_text_button(ui, "paint", "Colorize", p.colorize, tip).clicked() {
+                    p.colorize = !p.colorize;
+                }
+                let hue_tip = if p.colorize { "The one hue every colour takes" } else { "Turn every colour round the wheel" };
                 for (i, (l, icon, tip, lo, hi, suffix)) in [
-                    ("Hue", "sparkle", "Turn every colour round the wheel", -180.0, 180.0, "°"),
+                    ("Hue", "sparkle", hue_tip, -180.0, 180.0, "°"),
                     ("Saturation", "fog", "How vivid the colours are", -100.0, 100.0, ""),
                     ("Brightness", "light", "Lighter or darker", -100.0, 100.0, ""),
                     ("Contrast", "mask", "Pull light and dark apart", -100.0, 100.0, ""),

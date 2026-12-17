@@ -603,6 +603,12 @@ pub trait Tab {
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx);
     /// Called once when the tab becomes shown (opened, or switched back to).
     fn on_show(&mut self, _ctx: &egui::Context) {}
+    /// True when Ctrl+N (New file, docs/design.md Shortcuts) makes a new document inside this tab, as in its field's
+    /// apps (Paint: the New canvas window, adding a canvas to the project). The shell then leaves the key to the tab,
+    /// which handles it in `ui`, and starts no new project. Default false: the shell's New project.
+    fn claims_new_key(&self) -> bool {
+        false
+    }
     /// Called once when the tab stops being shown (switched away, or popped out).
     /// Stop what should not carry on unseen: playback, recording, game input.
     fn on_hide(&mut self, _ctx: &egui::Context) {}

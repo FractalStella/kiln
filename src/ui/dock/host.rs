@@ -15,6 +15,12 @@ pub trait Content {
     fn body(&mut self, ui: &mut egui::Ui, panel: &str);
     /// Extra entries for the menu of the group whose front tab is `panel`.
     fn menu(&mut self, _ui: &mut egui::Ui, _panel: &str) {}
+    /// Whether `panel`'s tab shows now: a panel only useful for some documents (Paint's Fill layer tab, for a fill
+    /// layer) is left out of its group the rest of the time. The other tabs keep their order and the group keeps
+    /// the hidden tab's place in the layout.
+    fn shows(&self, _panel: &str) -> bool {
+        true
+    }
 }
 
 /// A module's docks: its panels by id with their tabs, how wide an edge starts and may go, and the Laptop grouping.
@@ -315,15 +321,22 @@ impl Host<'_> {
         let Some(first) = tabs.first().cloned() else { return };
         let ctx = ui.ctx().clone();
         let id = self.group_id(&first);
-        let list: Vec<PanelTab> = tabs.iter().map(|t| self.tab(t)).collect();
         if frame.derived {
             *active = super::active(&ctx, &id, tabs.len());
         }
         *active = (*active).min(tabs.len() - 1);
+        // `shown` maps the drawn tabs to `tabs`; `active` stays an index into `tabs`, so a tab that comes back is
+        // front again if it was.
+        let mut shown: Vec<usize> = (0..tabs.len()).filter(|i| frame.content.shows(&tabs[*i])).collect();
+        if shown.is_empty() {
+            shown = (0..tabs.len()).collect();
+        }
+        let at = shown.iter().position(|i| *i == *active).unwrap_or(0);
+        let list: Vec<PanelTab> = shown.iter().map(|i| self.tab(&tabs[*i])).collect();
         super::set_folded(&ctx, &id, *folded);
-        let spec = PanelSpec { id: &id, tabs: &list, active: *active, menu: true, fold: !frame.derived, control_rows: 0, footer: false };
-        let front = tabs[*active].clone();
-        let name = list[*active].name;
+        let spec = PanelSpec { id: &id, tabs: &list, active: at, menu: true, fold: !frame.derived, control_rows: 0, footer: false };
+        let front = tabs[shown[at]].clone();
+        let name = list[at].name;
         let (mut float, mut hide, mut edge) = (false, false, None);
         // The menu and the body both draw into the module's content, one after the other.
         let content = std::cell::RefCell::new(&mut *frame.content);
@@ -351,7 +364,7 @@ impl Host<'_> {
         child.painter().rect_filled(r, 0.0, theme::chrome(theme::DOCK));
         let parts = Parts { menu: Some(&mut menu), ..Default::default() };
         let out = super::show(&mut child, &spec, parts, |ui| content.borrow_mut().body(ui, &front));
-        if let Some(i) = out.picked {
+        if let Some(i) = out.picked.and_then(|i| shown.get(i).copied()) {
             *active = i;
             super::set_active(&ctx, &id, i);
         }
@@ -359,7 +372,7 @@ impl Host<'_> {
         frame.groups.push((first.clone(), r));
         if let Some(t) = super::movable::tab_drag(&ctx, &id)
             && t.dragged
-            && let Some(p) = tabs.get(t.index)
+            && let Some(p) = shown.get(t.index).and_then(|i| tabs.get(*i))
         {
             frame.picked_up = Some((p.clone(), None));
         }
@@ -369,16 +382,16 @@ impl Host<'_> {
             frame.dropped = true;
         }
         if hide {
-            frame.hides.push(tabs[*active].clone());
+            frame.hides.push(front.clone());
         }
         if float {
             let at = r.min + vec2(-self.column.default - size::GAP_L, size::GAP_L);
             let c = ctx.content_rect();
             let q = super::movable::clamp_float(at, c);
-            frame.moves.push((tabs[*active].clone(), Drop::Float([q.x, q.y, self.column.default, size::CARD_H])));
+            frame.moves.push((front.clone(), Drop::Float([q.x, q.y, self.column.default, size::CARD_H])));
         }
         if let Some(side) = edge {
-            frame.moves.push((tabs[*active].clone(), Drop::Edge(side)));
+            frame.moves.push((front, Drop::Edge(side)));
         }
     }
 
