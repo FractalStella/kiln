@@ -115,8 +115,23 @@ pub struct Pic {
     pub png: Vec<u8>,
 }
 
-pub const TIPS: &[&str] =
-    &["Round", "Soft round", "Pencil", "Chalk", "Ink blob", "Splatter", "Square", "Flat bristle", "Charcoal", "Leaf", "Star", "Dry bristle", "Sponge", "Stipple", "Pastel"];
+pub const TIPS: &[&str] = &[
+    "Round",
+    "Soft round",
+    "Pencil",
+    "Chalk",
+    "Ink blob",
+    "Splatter",
+    "Square",
+    "Flat bristle",
+    "Charcoal",
+    "Leaf",
+    "Star",
+    "Dry bristle",
+    "Sponge",
+    "Stipple",
+    "Pastel",
+];
 pub const GRAINS: &[&str] = &["Paper", "Canvas", "Noise", "Sponge", "Linen", "Rough", "Watercolour paper", "Charcoal paper", "Stipple"];
 
 fn hash(x: i32, y: i32, s: u32) -> f32 {
