@@ -379,3 +379,68 @@ fn new_file_opens_the_new_canvas_window() {
     paint.started_new(&mut cx);
     assert!(matches!(paint.dialog, Some(Dialog::New(_))), "Ctrl+N in Paint ends in the New canvas window");
 }
+
+/// A pen pressure makes the brush smaller, never below one pixel; no pressure leaves it as set.
+#[test]
+fn pen_pressure_scales_the_size() {
+    assert_eq!(pressed(12, None), 12);
+    assert_eq!(pressed(12, Some(1.0)), 12);
+    assert_eq!(pressed(12, Some(0.0)), 3);
+    assert_eq!(pressed(1, Some(0.0)), 1);
+}
+
+/// A stroke keeps the tool and size it started with; a polygon's corners keep the mode of its first click; Delete
+/// leaves a Keep alpha layer alone; only tools that lay colour add it to the recent colours.
+#[cfg(feature = "m-engine")]
+#[test]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
+fn strokes_keep_their_start_and_erasing_respects_keep_alpha() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    let id = paint.add_tex(&mut cx, "t", 32, 32, vec![0; 32 * 32 * 4]);
+    let mut doc = paint.load_doc(&cx, id).unwrap();
+    paint.set_color(1, [255, 0, 0]);
+    paint.opts.size = 1;
+    paint.tool = Tool::Pencil;
+    paint.begin_draw(&mut doc, 2, 2, 1, false, false);
+    paint.tool = Tool::Eraser;
+    paint.opts.size = 9;
+    paint.opts.eraser_size = 9;
+    paint.move_draw(&mut doc, 10, 2, false);
+    paint.end_draw(&mut doc);
+    assert!(doc.buf.get(10, 2)[3] > 0, "still the pencil");
+    assert_eq!(doc.buf.get(10, 6)[3], 0, "at the size it started with");
+    assert_eq!(paint.recent.first(), Some(&[255, 0, 0]));
+
+    paint.set_color(1, [0, 255, 0]);
+    paint.tool = Tool::Select;
+    paint.begin_draw(&mut doc, 20, 20, 1, false, false);
+    paint.end_draw(&mut doc);
+    assert_eq!(paint.recent.first(), Some(&[255, 0, 0]), "a selection lays no colour");
+
+    paint.deselect();
+    paint.sel = Some(Rect::new(25, 25, 4, 4));
+    paint.tool = Tool::Lasso;
+    paint.opts.lasso_poly = true;
+    paint.opts.lasso_fill = false;
+    for (k, p) in [(2, 4), (20, 4), (20, 20), (2, 20)].into_iter().enumerate() {
+        paint.shift_held = k == 0;
+        paint.begin_draw(&mut doc, p.0, p.1, 1, false, false);
+        paint.end_draw(&mut doc);
+    }
+    paint.poly_close(&mut doc);
+    let sel = paint.sel.expect("a selection");
+    assert!(sel.contains(26, 26) && sel.contains(10, 10), "Shift on the first corner adds the whole polygon");
+    paint.opts.lasso_poly = false;
+
+    doc.stack.list[doc.stack.active].keep_alpha = true;
+    paint.deselect();
+    paint.sel = Some(Rect::new(0, 0, 4, 4));
+    paint.clear_sel(&mut doc);
+    assert!(doc.buf.get(2, 2)[3] > 0, "Keep alpha keeps the pixels");
+    doc.stack.list[doc.stack.active].keep_alpha = false;
+    paint.clear_sel(&mut doc);
+    assert_eq!(doc.buf.get(2, 2)[3], 0, "without it they are erased");
+}

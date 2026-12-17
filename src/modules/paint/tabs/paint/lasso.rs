@@ -194,8 +194,13 @@ impl Shape {
         let reach = by.unsigned_abs() as f64;
         let pad = if grow { by } else { 1 };
         let dom = Rect::new(self.area.x - pad, self.area.y - pad, self.area.w + 2 * pad, self.area.h + 2 * pad);
-        // Selected pixels off the canvas only matter within `by` of it.
-        let dom = if grow { dom.clip(width, height) } else { dom };
+        // Selected pixels off the canvas only matter within `by` of it, where they still grow onto it.
+        let dom = if grow {
+            let near = Rect::new(dom.x + by, dom.y + by, dom.w, dom.h).clip(width + 2 * by, height + 2 * by);
+            Rect::new(near.x - by, near.y - by, near.w, near.h)
+        } else {
+            dom
+        };
         if dom.is_empty() {
             return None;
         }
