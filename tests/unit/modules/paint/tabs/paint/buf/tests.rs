@@ -81,3 +81,31 @@ fn paint_on_pen_press_is_guarded_after_a_frame_took_the_dirty_area() {
     assert_eq!(b.get(6, 6), [0; 4]);
     b.end();
 }
+#[test]
+fn undo_budget_is_shared_by_the_canvas_buffers() {
+    let stroke = |b: &mut PixBuf| {
+        b.begin();
+        b.put(0, 0, [1; 4]);
+        b.end();
+    };
+    let tile = (TILE * TILE * 4) as usize;
+    let mut a = PixBuf::new(64, 64, vec![0; 64 * 64 * 4]);
+    let mut b = PixBuf::new(64, 64, vec![0; 64 * 64 * 4]);
+    for _ in 0..3 {
+        stroke(&mut a);
+    }
+    stroke(&mut b);
+    fit_undo(&mut [&mut a, &mut b], 2 * tile);
+    assert_eq!((a.undo_bytes, b.undo_bytes), (tile, tile), "the buffer holding the most gives up its oldest steps");
+    fit_undo(&mut [&mut a, &mut b], 0);
+    assert!(a.can_undo() && b.can_undo(), "each keeps its newest step");
+}
+#[test]
+fn every_buffer_counts_versions_from_its_own_range() {
+    let mut a = PixBuf::new(4, 4, vec![0; 64]);
+    let b = PixBuf::new(4, 4, vec![0; 64]);
+    assert_ne!(a.version, b.version, "a saved PNG is kept by version: two buffers never name the same one");
+    let before = a.version;
+    a.put(1, 1, [1; 4]);
+    assert!(a.version > before && a.version < before + (1 << 40));
+}

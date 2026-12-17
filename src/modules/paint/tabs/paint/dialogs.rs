@@ -207,7 +207,7 @@ impl Paint {
                         if crate::theme::primary_button(ui, "export", "Export", "Choose where to save the file").clicked() {
                             keep = false;
                             self.export_pick = (fmt, quality, colour);
-                            if let Some(d) = doc.as_ref() {
+                            if let Some(d) = doc.as_mut() {
                                 let tags = cx.shared.texture(d.id).map(|t| t.tags).unwrap_or_default();
                                 let n = name.trim();
                                 self.export_as(d, if n.is_empty() { "texture" } else { n }, fmt, quality, tags, colour);

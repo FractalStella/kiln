@@ -363,10 +363,10 @@ pub fn mix(under: [u8; 4], top: [u8; 4], opacity: f32, mode: u8) -> [u8; 4] {
 }
 
 impl Stack {
-    /// The picture of the reference layer (Fill and the wand search it), when one is set and is not the current layer.
-    pub fn reference_px(&self, live: &PixBuf) -> Option<Vec<u8>> {
-        let k = self.list.iter().position(|l| l.reference && !l.folder)?;
-        (k != self.active).then(|| self.pixels(k, live).px.clone())
+    /// The reference layer (Fill and the wand search its picture), when one is set and is not the current layer: its
+    /// pixels are then in `list[k].buf`.
+    pub fn reference_at(&self) -> Option<usize> {
+        self.list.iter().position(|l| l.reference && !l.folder).filter(|k| *k != self.active)
     }
     pub fn simple(&self) -> bool {
         self.list.len() == 1 && self.list[0].is_plain()
@@ -449,10 +449,17 @@ impl Stack {
     /// The pixel at (x, y) as it shows on the canvas, all layers together: what the colour picker takes, so an empty
     /// layer over the Background (QA-0053) still picks the colour seen.
     pub fn seen(&self, live: &PixBuf, x: i32, y: i32) -> [u8; 4] {
-        if x < 0 || y < 0 || x >= live.w || y >= live.h {
-            return [0; 4];
+        self.seer(live)(x, y)
+    }
+    /// `seen` for many pixels: the folder tree and effects pictures are gathered once.
+    pub fn seer<'a>(&'a self, live: &'a PixBuf) -> impl Fn(i32, i32) -> [u8; 4] + 'a {
+        let (nodes, fx) = (self.tree(), self.fx_images(live));
+        move |x, y| {
+            if x < 0 || y < 0 || x >= live.w || y >= live.h {
+                return [0; 4];
+            }
+            self.seen_in(&nodes, live, (y as usize * live.w as usize + x as usize) * 4, &fx)
         }
-        self.seen_in(&self.tree(), live, (y as usize * live.w as usize + x as usize) * 4, &self.fx_images(live))
     }
     /// Feeds everything `save` would write into `h`, without encoding a picture: the layers' settings and each
     /// one's pixel version (QA-0122).
@@ -521,7 +528,6 @@ impl Stack {
         let Some(mut incoming) = self.list[to].buf.take() else { return };
         incoming.resized = true;
         incoming.dirty = Some(incoming.full());
-        incoming.version = live.version + 1;
         let outgoing = std::mem::replace(live, incoming);
         self.list[self.active].buf = Some(outgoing);
         self.active = to;
@@ -721,6 +727,18 @@ impl Stack {
             (0..self.list.len()).filter(|k| self.list[*k].shown && !self.list[*k].folder && !self.hidden_by_folder(*k)).collect();
         self.merge_many(live, &shown);
     }
+    /// Keeps the undo memory of the whole canvas (`live`, every layer and mask, layers kept for bringing back) within
+    /// `CANVAS_UNDO_BUDGET`.
+    pub fn fit_undo(&mut self, live: &mut PixBuf) {
+        let mut bufs: Vec<&mut PixBuf> = vec![live];
+        let kept = self.removed.iter_mut().flatten().flat_map(|(_, ls)| ls.iter_mut());
+        for l in self.list.iter_mut().chain(self.limbo.iter_mut()).chain(kept) {
+            bufs.extend(l.buf.as_mut());
+            bufs.extend(l.mask.as_mut());
+            bufs.extend(l.mask_away.as_mut());
+        }
+        super::buf::fit_undo(&mut bufs, super::buf::CANVAS_UNDO_BUDGET);
+    }
     pub fn wrote(&mut self) {
         let uid = self.list[self.active].uid;
         self.push(if self.mask_edit { Step::Mask(uid) } else { Step::Paint(uid) });
@@ -887,24 +905,25 @@ impl Stack {
         self.step(live, false)
     }
 
-    /// The layers to keep beside the flat picture; None when the flat picture loses nothing. An error when a picture
-    /// could not be encoded: an empty one in its place would lose that layer.
     pub fn save(&self, live: &PixBuf) -> Result<Option<Kept>, String> {
+        self.save_with(live, &mut png_of)
+    }
+    /// The layers to keep beside the flat picture; None when the flat picture loses nothing. An error when a picture
+    /// could not be encoded: an empty one in its place would lose that layer. `png` makes each layer's and mask's
+    /// picture (Paint keeps them by version, B9).
+    pub fn save_with(&self, live: &PixBuf, png: &mut dyn FnMut(&PixBuf) -> Result<Vec<u8>, String>) -> Result<Option<Kept>, String> {
         if self.flat_keeps_all() {
             return Ok(None);
         }
-        let png = |b: &PixBuf, name: &str| {
-            crate::imgfmt::png(b.w as u32, b.h as u32, &b.px, image::ExtendedColorType::Rgba8).map_err(|e| format!("{name}: {e}"))
-        };
         let mut meta = serde_json::json!({ "active": self.active, "layers": self.list.iter().map(|l| serde_json::json!({ "name": l.name, "shown": l.shown, "opacity": l.opacity, "mode": l.mode, "clipped": l.clipped, "keep_alpha": l.keep_alpha, "lock_pixels": l.lock_pixels, "lock_pos": l.lock_pos, "reference": l.reference, "tint_on": l.tint_on, "tint": l.tint, "folder": l.folder, "parent": self.index_of(l.parent), "open": l.open, "fill": l.fill.as_ref().map(Fill::json), "text": l.text.as_ref().map(TextLayer::json), "fx": l.effects.any().then(|| l.effects.json()), "mask_on": l.mask_on })).collect::<Vec<_>>() });
         let mut masks = vec![];
         for k in 0..self.list.len() {
             if let Some(b) = self.mask_px(k, live) {
                 meta["layers"][k]["mask"] = serde_json::json!(self.list.len() + masks.len());
-                masks.push(png(b, &format!("the mask of {}", self.list[k].name))?);
+                masks.push(png(b).map_err(|e| format!("the mask of {}: {e}", self.list[k].name))?);
             }
         }
-        let mut pictures = (0..self.list.len()).map(|k| png(self.pixels(k, live), &self.list[k].name)).collect::<Result<Vec<_>, _>>()?;
+        let mut pictures = (0..self.list.len()).map(|k| png(self.pixels(k, live)).map_err(|e| format!("{}: {e}", self.list[k].name))).collect::<Result<Vec<_>, _>>()?;
         pictures.extend(masks);
         Ok(Some((meta, pictures)))
     }
@@ -991,3 +1010,8 @@ impl Stack {
 #[cfg(test)]
 #[path = "../../../../../tests/unit/modules/paint/tabs/paint/layers/tests.rs"]
 mod tests;
+
+/// A layer's or mask's pixels as a PNG file.
+pub fn png_of(b: &PixBuf) -> Result<Vec<u8>, String> {
+    crate::imgfmt::png(b.w as u32, b.h as u32, &b.px, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())
+}

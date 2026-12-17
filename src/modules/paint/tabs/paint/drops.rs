@@ -152,7 +152,13 @@ impl Paint {
     fn brush_drop_header(&mut self, ui: &mut egui::Ui, eraser: bool) -> bool {
         let ctx = ui.ctx().clone();
         let brush = self.opts.brush.clone();
-        let texture = self.brush_preview(&ctx, &brush);
+        // While a slider is held the last sample stays: one is made on release, not one per value passed (B17).
+        let texture = match (self.brush_preview_ready(&brush), &self.brush_sample) {
+            (Some(t), _) => t,
+            (None, Some(last)) if ctx.input(|i| i.pointer.any_down()) => last.clone(),
+            _ => self.brush_preview(&ctx, &brush),
+        };
+        self.brush_sample = Some(texture.clone());
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), SAMPLE_H), Sense::hover());
         // The sample is an exact picture of the brush: drawn on the field colour, never over the wallpaper.
         ui.painter().rect_filled(rect, size::GAP_S, theme::FIELD);

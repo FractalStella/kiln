@@ -96,3 +96,18 @@ fn smudge_and_blur_previews_show_the_smear_over_stripes() {
         assert!((0..PREVIEW_W).any(|x| (0..PREVIEW_H).any(|y| !stripes.contains(&plain(x, y)))), "{name}: the stroke changed the stripes");
     }
 }
+
+#[test]
+fn brush_samples_are_capped_keeping_the_recently_shown() {
+    let ctx = egui::Context::default();
+    let tex = |n: usize| ctx.load_texture(format!("t{n}"), egui::ColorImage::filled([1, 1], egui::Color32::WHITE), Default::default());
+    let mut p = Previews::default();
+    p.put("first".into(), tex(0));
+    for n in 1..PREVIEWS_KEPT * 2 {
+        p.put(format!("k{n}"), tex(n));
+        // Shown every frame: it stays.
+        assert!(p.get("first").is_some());
+    }
+    assert!(p.len() <= PREVIEWS_KEPT);
+    assert!(p.get("k1").is_none(), "an old sample not shown since is let go");
+}

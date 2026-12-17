@@ -436,9 +436,9 @@ fn a_reference_layer_is_the_picture_fill_and_the_wand_search_when_it_is_not_the_
     s.add(&mut b, None, None);
     s.list[0].reference = true;
     s.active = 1;
-    assert!(s.reference_px(&b).is_some());
+    assert_eq!(s.reference_at(), Some(0));
     s.active = 0;
-    assert!(s.reference_px(&b).is_none());
+    assert_eq!(s.reference_at(), None);
 }
 
 #[test]
@@ -623,4 +623,20 @@ fn a_single_named_layer_keeps_its_settings() {
     let (meta, pics) = s.save(&b).unwrap().expect("the name is kept");
     let (back, _) = Stack::load(&meta, &pics, &flat, 4, 4).unwrap();
     assert_eq!(back.list[0].name, "Sky");
+}
+
+#[test]
+fn switching_layers_keeps_their_effects_pictures() {
+    // A switch used to renumber the incoming layer's version, which made its effects again over the whole canvas (B13).
+    let mut b = PixBuf::new(16, 16, vec![0; 16 * 16 * 4]);
+    let mut s = Stack::default();
+    s.add(&mut b, None, None);
+    let k = s.active;
+    s.list[k].effects.outline.on = true;
+    let serial = |s: &Stack, b: &PixBuf| s.fx_pictures(b, None)[k].as_ref().map(|p| p.1);
+    let first = serial(&s, &b);
+    assert!(first.is_some());
+    s.switch(&mut b, 0);
+    s.switch(&mut b, k);
+    assert_eq!(serial(&s, &b), first, "the effects picture is kept across a layer switch");
 }

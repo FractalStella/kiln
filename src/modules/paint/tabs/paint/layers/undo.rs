@@ -445,7 +445,7 @@ impl Stack {
     /// there (or from "Bring back").
     fn apply(&mut self, live: &mut PixBuf, shot: &[Meta], active: u32) {
         self.edit_mask(live, false);
-        let (w, h, version) = (live.w, live.h, live.version);
+        let (w, h) = (live.w, live.h);
         let parked = std::mem::replace(live, PixBuf::new(1, 1, vec![0; 4]));
         self.list[self.active].buf = Some(parked);
         let mut pool = std::mem::take(&mut self.list);
@@ -473,7 +473,6 @@ impl Stack {
         let mut incoming = self.list[at].buf.take().unwrap_or_else(|| PixBuf::new(w, h, vec![0; (w * h * 4) as usize]));
         incoming.resized = true;
         incoming.dirty = Some(incoming.full());
-        incoming.version = version + 1;
         *live = incoming;
         self.active = at;
         self.resync();

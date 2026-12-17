@@ -48,6 +48,7 @@ mod input;
 pub mod lasso;
 mod layer_panel;
 mod layers;
+mod loading;
 mod navigator;
 pub(crate) mod new_texture;
 mod ops;
@@ -182,6 +183,7 @@ impl Doc {
     /// the GPU stack cannot draw this stack, the CPU composes the changed area and `gpu` uploads it.
     fn show(&mut self, gpu: &Gpu, on_gpu: bool) -> (eframe::wgpu::TextureView, bool) {
         self.stack.same_size(self.buf.w, self.buf.h);
+        self.stack.fit_undo(&mut self.buf);
         self.shown_at = Some(Instant::now());
         if !on_gpu || self.stack.simple() {
             self.layers_gpu = None;
@@ -215,6 +217,17 @@ impl Doc {
         if self.shown_at.is_none_or(|t| now.duration_since(t) > GPU_STACK_IDLE) {
             self.layers_gpu = None;
         }
+    }
+    /// The pixel at (x, y), inside the canvas, as every shown layer makes it: read from the kept all-layers picture,
+    /// which only composes what changed. Asking the layers (`Stack::seen`) every frame for the status bar and loupe
+    /// made the current layer's effects again over the whole canvas while painting (B12).
+    fn seen(&mut self, x: i32, y: i32) -> [u8; 4] {
+        if self.refresh_view()
+            && let Some(view) = &self.view
+        {
+            return view.get(x, y);
+        }
+        self.buf.get(x, y)
     }
     /// The picture as every shown layer makes it.
     fn flat(&mut self) -> Vec<u8> {
@@ -502,8 +515,12 @@ pub struct Paint {
     anims: HashMap<u32, QuickAnim>,
     dialog: Option<Dialog>,
     thumbs: HashMap<u32, (u32, egui::TextureHandle)>,
-    /// Layer previews by layer uid, with the pixel version they show.
-    layer_thumbs: HashMap<u32, (u64, egui::TextureHandle)>,
+    /// Layer previews by (canvas id, layer uid), with the pixel version they show and when they were made.
+    layer_thumbs: HashMap<(u32, u32), layer_panel::Thumb>,
+    /// Pictures being read on worker threads (B8).
+    loads: loading::Loads,
+    /// Saved layer and mask PNGs by (pixel storage, length, version): a save encodes only what changed (B9).
+    pngs: Mutex<HashMap<(usize, usize, u64), Vec<u8>>>,
     /// Layers marked with Ctrl+click for Merge selected (QA-0151), by uid.
     layer_marks: std::collections::HashSet<u32>,
     /// The canvas the marks belong to: uids repeat across canvases, so the marks are dropped on a switch.
@@ -517,7 +534,9 @@ pub struct Paint {
     brush_shelf: crate::gfx::brush::library::Shelf,
     /// The Brushes dock's search, category and tiles-or-list view.
     brush_lib: Option<brush_library::View>,
-    brush_previews: HashMap<String, egui::TextureHandle>,
+    brush_previews: brush_panel::Previews,
+    /// The sample last shown in the brush drop-down: kept while a slider is dragged (B17).
+    brush_sample: Option<egui::TextureHandle>,
     brush_name: String,
     brush_error: Option<String>,
     /// The section the brush settings drop-down shows (`drops.rs`); None is the first.
@@ -846,13 +865,16 @@ impl Paint {
             dialog: None,
             thumbs: HashMap::new(),
             layer_thumbs: HashMap::new(),
+            loads: loading::Loads::default(),
+            pngs: Mutex::new(HashMap::new()),
             layer_marks: std::collections::HashSet::new(),
             layer_marks_doc: None,
             layer_drag: None,
             brushes_mine: brush_panel::load_mine(),
             brush_shelf: crate::gfx::brush::library::Shelf::load(),
             brush_lib: None,
-            brush_previews: HashMap::new(),
+            brush_previews: brush_panel::Previews::default(),
+            brush_sample: None,
             brush_name: String::new(),
             brush_error: None,
             brush_pop: None,
@@ -926,6 +948,27 @@ impl Paint {
             self.docs.insert(d.id, d);
         }
     }
+    /// `Stack::save` with each picture's PNG kept from the last save while its pixels have not changed (B9); `used`
+    /// gathers the kept PNGs this save named.
+    fn save_stack(
+        pngs: &Mutex<HashMap<(usize, usize, u64), Vec<u8>>>,
+        d: &Doc,
+        mut used: Option<&mut std::collections::HashSet<(usize, usize, u64)>>,
+    ) -> Result<Option<layers::Kept>, String> {
+        let mut pngs = pngs.lock().unwrap_or_else(|e| e.into_inner());
+        d.stack.save_with(&d.buf, &mut |b| {
+            let key = (b.px.as_ptr() as usize, b.px.len(), b.version);
+            if let Some(u) = used.as_deref_mut() {
+                u.insert(key);
+            }
+            if let Some(p) = pngs.get(&key) {
+                return Ok(p.clone());
+            }
+            let p = layers::png_of(b)?;
+            pngs.insert(key, p.clone());
+            Ok(p)
+        })
+    }
     fn publish(doc: &mut Doc, cx: &mut TabCtx) {
         let flat = doc.flat();
         cx.shared.update_texture(doc.id, doc.buf.w as u32, doc.buf.h as u32, flat);
@@ -937,7 +980,7 @@ impl Paint {
         let mut lost = vec![];
         for (id, d) in &self.docs {
             if cx.shared.texture(*id).is_some_and(|t| t.rev != d.rev) && d.push_at.get().is_none() {
-                match d.stack.save(&d.buf) {
+                match Self::save_stack(&self.pngs, d, None) {
                     Ok(Some(made)) => {
                         self.kept.insert(*id, made);
                     }
@@ -1332,13 +1375,25 @@ impl Paint {
                 }
                 Tool::Fill => {
                     // A reference layer (not the current one) is the picture the fill finds its region in.
-                    let seen = doc.stack.reference_px(&doc.buf).or_else(|| eo.fill_all.then(|| doc.stack.flat(&doc.buf)));
-                    flood_seen(&mut doc.buf, seen.as_deref(), &c, x, y, a);
+                    // Both read in place, not copied (B4): every layer from the kept all-layers picture.
+                    let reference = doc.stack.reference_at();
+                    let all = reference.is_none() && eo.fill_all && doc.refresh_view();
+                    let seen = match reference {
+                        Some(k) => doc.stack.list[k].buf.as_ref().map(|b| &b.px[..]),
+                        None if all => doc.view.as_ref().map(|v| &v.px[..]),
+                        None => None,
+                    };
+                    flood_seen(&mut doc.buf, seen, &c, x, y, a);
                 }
                 Tool::Move => d.mv = Some(self.carry(doc, ctrl)),
                 Tool::Wand => {
-                    let reference = doc.stack.reference_px(&doc.buf).or_else(|| eo.wand_all.then(|| doc.stack.flat(&doc.buf)));
-                    let src = reference.as_deref().unwrap_or(&doc.buf.px[..]);
+                    let reference = doc.stack.reference_at();
+                    let all = reference.is_none() && eo.wand_all && doc.refresh_view();
+                    let src = match (reference.and_then(|k| doc.stack.list[k].buf.as_ref()), &doc.view) {
+                        (Some(r), _) => &r.px[..],
+                        (None, Some(v)) if all => &v.px[..],
+                        _ => &doc.buf.px[..],
+                    };
                     let spans = if eo.wand_contig {
                         ops::flood_spans(src, doc.buf.w, doc.buf.h, x, y, eo.tol, None)
                     } else {
@@ -1364,11 +1419,10 @@ impl Paint {
                             self.clone_off = Some((src.0 - x, src.1 - y));
                         }
                         let off = self.clone_off.unwrap_or((0, 0));
-                        let base = Arc::new(doc.buf.px.clone());
-                        let from = if eo.clone_all { Arc::new(doc.stack.flat(&doc.buf)) } else { base.clone() };
+                        // The layer itself is read back from the stroke's saved tiles (`PixBuf::before`); only every
+                        // layer needs a copy, taken from the kept all-layers picture.
                         let run = clone::Run {
-                            src: from,
-                            base,
+                            src: eo.clone_all.then(|| doc.flat()),
                             w: doc.buf.w,
                             h: doc.buf.h,
                             off,
@@ -1408,7 +1462,7 @@ impl Paint {
         let sel = self.sel;
         // A wet brush can look at every layer; one that is not cleaned starts with the last stroke's paint (QA-0165).
         let flat = soft::Stroke::wants_flat(&eo.brush)
-            .then(|| Arc::new(crate::gfx::brush::wet::Flat { w: doc.buf.w, h: doc.buf.h, px: doc.stack.flat(&doc.buf) }));
+            .then(|| Arc::new(crate::gfx::brush::wet::Flat { w: doc.buf.w, h: doc.buf.h, px: doc.flat() }));
         let resume = self.wet_carry.clone().filter(|(uuid, _)| *uuid == eo.brush.uuid && soft::Stroke::keeps_paint(&eo.brush));
         let erase = t == Tool::Eraser || a[3] == 0;
         // Paper only shapes where paint lands: the eraser lifts it evenly.
@@ -1761,6 +1815,7 @@ impl Paint {
             5 => 2,
             _ => 0,
         };
+        let seen = doc.stack.seer(&doc.buf);
         let (mut sum, mut alpha) = ([0f32; 3], 0f32);
         for py in y - r..=y + r {
             for px in x - r..=x + r {
@@ -1771,7 +1826,7 @@ impl Paint {
                 } else {
                     (px, py)
                 };
-                let p = if self.opts.pick_layer { doc.buf.get(px, py) } else { doc.stack.seen(&doc.buf, px, py) };
+                let p = if self.opts.pick_layer { doc.buf.get(px, py) } else { seen(px, py) };
                 let a = p[3] as f32 / 255.0;
                 alpha += a;
                 for k in 0..3 {
@@ -2004,7 +2059,7 @@ impl Paint {
     }
     fn export_as(
         &mut self,
-        doc: &Doc,
+        doc: &mut Doc,
         name: &str,
         fmt: file_formats::ExportFmt,
         quality: u8,
@@ -2013,48 +2068,81 @@ impl Paint {
     ) {
         let n = format!("{name}.{}", fmt.ext());
         let (label, ext) = (fmt.label(), fmt.ext());
-        match fmt
-            .encode_in(&doc.stack, &doc.buf, tags, quality, colour)
-            .map(|b| crate::ui::files::save_bytes(move || crate::ui::files::Dialog::new().add_filter(label, &[ext]).set_file_name(&n), b))
-        {
-            Ok(_) => {}
-            Err(e) => self.status = format!("Export failed: {e}"),
-        }
+        // Encoded on the dialog's worker thread once a place is picked: a big canvas took seconds on the UI (B8).
+        // The picture comes from the kept all-layers picture, which composes only what changed since it was read.
+        let job = fmt.prepare(&doc.stack, &doc.buf, doc.flat(), tags, quality, colour);
+        crate::ui::files::save(
+            move || crate::ui::files::Dialog::new().add_filter(label, &[ext]).set_file_name(&n),
+            move |p| {
+                let b = job.encode().map_err(|e| anyhow::anyhow!("Export failed: {e}"))?;
+                std::fs::write(p, &b).map_err(|e| anyhow::anyhow!("Could not write {}: {e}", p.display()))?;
+                Ok(format!("Saved {}", p.display()))
+            },
+        );
     }
     fn start_import(&mut self, p: &std::path::Path) {
         self.start_import_as(p, false);
     }
     fn start_import_as(&mut self, p: &std::path::Path, into: bool) {
-        let (w, h, d, layered) = if file_formats::is_layered(p) {
-            let Some((stack, live)) = file_formats::open_layered(p) else {
-                self.status = format!("Could not read {}", p.display());
-                return;
+        self.start_load(p, loading::Want::Import { into });
+    }
+    fn start_load(&mut self, p: &std::path::Path, want: loading::Want) {
+        self.status = format!("Opening {}", p.file_name().map(|n| n.to_string_lossy()).unwrap_or_default());
+        self.loads.start(p, want);
+    }
+    /// Opens the pictures the worker threads finished reading, as each was asked for.
+    fn take_loads(&mut self, doc: &mut Option<Doc>, cx: &mut TabCtx, ctx: &egui::Context) {
+        if self.loads.busy() {
+            // The worker cannot wake the UI: look again shortly.
+            ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        }
+        for l in self.loads.poll() {
+            let got = match l.got {
+                Ok(got) => got,
+                Err(e) => {
+                    self.status = e;
+                    continue;
+                }
             };
-            (live.w as u32, live.h as u32, stack.flat(&live), Some(Box::new((stack, live))))
-        } else {
-            let Ok(b) = std::fs::read(p) else {
-                self.status = format!("Could not read {}", p.display());
-                return;
+            self.status.clear();
+            let name = l.path.file_stem().and_then(|s| s.to_str()).unwrap_or("image").to_string();
+            let (w, h, d, layered) = match got {
+                loading::Picture::Flat { w, h, d, note } => {
+                    if let Some(note) = note {
+                        self.status = note;
+                    }
+                    (w, h, d, None)
+                }
+                loading::Picture::Layered { stack, live, flat } => (live.w as u32, live.h as u32, flat, Some(Box::new((*stack, *live)))),
             };
-            let Some((w, h, d, from)) = crate::imgfmt::decode_rgba_managed(&b) else {
-                self.status = "Could not decode image".into();
-                return;
-            };
-            if let Some(from) = from {
-                self.status = file_formats::converted_note(&from);
+            match l.want {
+                loading::Want::Import { into } => {
+                    let (iw, ih) = (w.min(new_texture::MAX_SIDE as u32) as i32, h.min(new_texture::MAX_SIDE as u32) as i32);
+                    self.dialog = Some(Dialog::Import {
+                        name,
+                        img: Img { w: w as i32, h: h as i32, d },
+                        into: into && self.cur.is_some(),
+                        w: iw,
+                        h: ih,
+                        layered,
+                    });
+                }
+                loading::Want::Layer => {
+                    let Some(dc) = doc.as_mut() else { continue };
+                    dc.stack.add(&mut dc.buf, None, Some(name));
+                    self.place_import(dc, Img { w: w as i32, h: h as i32, d });
+                    Self::mark_changed(dc);
+                }
+                loading::Want::Asset => {
+                    let side = new_texture::MIN_SIDE as u32..=new_texture::MAX_SIDE as u32;
+                    if !side.contains(&w) || !side.contains(&h) {
+                        self.status = format!("Paint edits pictures from {} to {} pixels a side", side.start(), side.end());
+                        continue;
+                    }
+                    self.linked = Some(self.add_tex(cx, &name, w as i32, h as i32, d));
+                }
             }
-            (w, h, d, None)
-        };
-        let name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("image").to_string();
-        let (iw, ih) = (w.min(new_texture::MAX_SIDE as u32) as i32, h.min(new_texture::MAX_SIDE as u32) as i32);
-        self.dialog = Some(Dialog::Import {
-            name,
-            img: Img { w: w as i32, h: h as i32, d },
-            into: into && self.cur.is_some(),
-            w: iw,
-            h: ih,
-            layered,
-        });
+        }
     }
 
     fn draw_noise(w: i32, h: i32) -> Vec<u8> {
@@ -2163,6 +2251,7 @@ impl Tab for Paint {
             self.start_import(&p);
         }
         self.take_imports(&mut doc);
+        self.take_loads(&mut doc, cx, &ctx);
         if let Some(p) = crate::ui::files::take(references::PICK_KEY) {
             self.add_reference(&p);
         }
@@ -2173,7 +2262,11 @@ impl Tab for Paint {
         if doc.is_some() {
             egui::Panel::top("paint_tool_bar").frame(crate::theme::bar_frame()).show(ui, |ui| self.tool_bar(ui, &mut doc));
         }
-        egui::Panel::bottom("paint_status").frame(crate::theme::bar_frame()).show(ui, |ui| self.status_bar(ui, doc.as_ref()));
+        let here = match (doc.as_mut(), self.mouse) {
+            (Some(d), Some((x, y))) if x >= 0 && y >= 0 && x < d.buf.w && y < d.buf.h => Some(((x, y), d.seen(x, y))),
+            _ => None,
+        };
+        egui::Panel::bottom("paint_status").frame(crate::theme::bar_frame()).show(ui, |ui| self.status_bar(ui, doc.as_ref(), here));
         if !hidden {
             egui::Panel::left("paint_tools")
                 .exact_size(crate::theme::rail_width(&ctx, "paint_tools"))
@@ -2232,15 +2325,12 @@ impl Tab for Paint {
             self.docs.insert(d.id, d);
         }
     }
-    fn open_asset_file(&mut self, p: &std::path::Path, cx: &mut TabCtx) -> bool {
-        let Some((w, h, px)) = std::fs::read(p).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)) else { return false };
-        let side = new_texture::MIN_SIDE as u32..=new_texture::MAX_SIDE as u32;
-        if !side.contains(&w) || !side.contains(&h) {
-            self.status = format!("Paint edits pictures from {} to {} pixels a side", side.start(), side.end());
+    fn open_asset_file(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
+        // Read on a worker (B8); `take_loads` makes the canvas, or says why it could not.
+        if !is_img_ext(p) || !p.is_file() {
             return false;
         }
-        let name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("image").to_string();
-        self.linked = Some(self.add_tex(cx, &name, w as i32, h as i32, px));
+        self.start_load(p, loading::Want::Asset);
         true
     }
     fn asset_bytes(&mut self, ext: &str, cx: &mut TabCtx) -> Option<anyhow::Result<Vec<u8>>> {
@@ -2326,8 +2416,9 @@ impl Tab for Paint {
         out.extend(self.timelapse_files());
         let mut all: std::collections::BTreeMap<u32, (serde_json::Value, Vec<Vec<u8>>)> =
             self.kept.iter().map(|(id, v)| (*id, v.clone())).collect();
+        let mut used = std::collections::HashSet::new();
         for (id, d) in &self.docs {
-            match d.stack.save(&d.buf) {
+            match Self::save_stack(&self.pngs, d, Some(&mut used)) {
                 Ok(Some(made)) => {
                     all.insert(*id, made);
                 }
@@ -2341,6 +2432,7 @@ impl Tab for Paint {
                 ),
             }
         }
+        self.pngs.lock().unwrap_or_else(|e| e.into_inner()).retain(|k, _| used.contains(k));
         for (id, (meta, pictures)) in all {
             out.push((format!("layers/{id}.json"), serde_json::to_vec(&meta).unwrap_or_default()));
             for (k, png) in pictures.into_iter().enumerate() {

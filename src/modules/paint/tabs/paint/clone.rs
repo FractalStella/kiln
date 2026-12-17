@@ -1,19 +1,18 @@
 //! The Clone stamp and Healing brush (QA-0188): paint with a copy of another part of the picture. The copy is read
-//! from a snapshot taken when the stroke began, so a stroke never copies its own paint. The Healing brush keeps the
+//! from the picture as it was when the stroke began (`PixBuf::before`, or a snapshot of every layer), so a stroke
+//! never copies its own paint. The Healing brush keeps the
 //! copy's texture but shifts its colour so the edge of the dab matches the colour around where it lands.
 use super::buf::{PixBuf, Rect};
 use super::ops;
-use std::sync::Arc;
 
 /// Where an annulus for matching tone starts, as a fraction of the dab's radius.
 const RING_FROM: f32 = 0.6;
 
 /// One stroke of the Clone stamp or Healing brush.
 pub struct Run {
-    /// What is copied from: the layer, or every layer as it shows, as it was when the stroke began.
-    pub src: Arc<Vec<u8>>,
-    /// The layer as it was when the stroke began: the Healing brush matches the colour of this.
-    pub base: Arc<Vec<u8>>,
+    /// What is copied from when it is every layer as it showed when the stroke began (`w` by `h` RGBA); None copies
+    /// from the layer as it was then. The Healing brush matches the colour of that layer either way.
+    pub src: Option<Vec<u8>>,
     pub w: i32,
     pub h: i32,
     /// Added to a pixel's place to find the place it is copied from.
@@ -64,9 +63,17 @@ fn at(px: &[u8], w: i32, h: i32, x: i32, y: i32) -> [u8; 4] {
     [px[i], px[i + 1], px[i + 2], px[i + 3]]
 }
 
-/// The mean colour (weighted by alpha) of the pixels of `px` whose distance from (cx, cy) is within `from..=to`,
+/// The pixel (x, y) is copied from, as the stroke began.
+fn source(run: &Run, b: &PixBuf, x: i32, y: i32) -> [u8; 4] {
+    match &run.src {
+        Some(px) => at(px, run.w, run.h, x, y),
+        None => b.before(x, y),
+    }
+}
+
+/// The mean colour (weighted by alpha) of the pixels `px` gives whose distance from (cx, cy) is within `from..=to`,
 /// or None when none of them has any colour.
-fn ring_mean(px: &[u8], w: i32, h: i32, (cx, cy): (i32, i32), from: f32, to: f32) -> Option<[f32; 3]> {
+fn ring_mean(px: impl Fn(i32, i32) -> [u8; 4], (cx, cy): (i32, i32), from: f32, to: f32) -> Option<[f32; 3]> {
     let ri = to.ceil() as i32;
     let (mut sum, mut weight) = ([0.0f32; 3], 0.0f32);
     for y in cy - ri..=cy + ri {
@@ -75,7 +82,7 @@ fn ring_mean(px: &[u8], w: i32, h: i32, (cx, cy): (i32, i32), from: f32, to: f32
             if d < from || d > to {
                 continue;
             }
-            let p = at(px, w, h, x, y);
+            let p = px(x, y);
             let a = p[3] as f32 / 255.0;
             if a <= 0.0 {
                 continue;
@@ -91,10 +98,10 @@ fn ring_mean(px: &[u8], w: i32, h: i32, (cx, cy): (i32, i32), from: f32, to: f32
 
 /// How much to add to each colour of the copy for a dab at (cx, cy) of radius `r`, so the copy's edge matches the
 /// colour around the place it lands. Nothing when either side has no colour to compare.
-pub fn tone_shift(run: &Run, cx: i32, cy: i32, r: f32) -> [f32; 3] {
+pub fn tone_shift(run: &Run, b: &PixBuf, cx: i32, cy: i32, r: f32) -> [f32; 3] {
     let from = if r < 3.0 { 0.0 } else { r * RING_FROM };
-    let here = ring_mean(&run.base, run.w, run.h, (cx, cy), from, r);
-    let there = ring_mean(&run.src, run.w, run.h, (cx + run.off.0, cy + run.off.1), from, r);
+    let here = ring_mean(|x, y| b.before(x, y), (cx, cy), from, r);
+    let there = ring_mean(|x, y| source(run, b, x, y), (cx + run.off.0, cy + run.off.1), from, r);
     match (here, there) {
         (Some(a), Some(b)) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
         _ => [0.0; 3],
@@ -105,7 +112,7 @@ pub fn tone_shift(run: &Run, cx: i32, cy: i32, r: f32) -> [f32; 3] {
 pub fn dab(b: &mut PixBuf, run: &Run, cx: i32, cy: i32, size: i32, sel: Option<Rect>) {
     let r = size.max(1) as f32 / 2.0;
     let ri = r.ceil() as i32;
-    let shift = if run.heal { tone_shift(run, cx, cy, r) } else { [0.0; 3] };
+    let shift = if run.heal { tone_shift(run, b, cx, cy, r) } else { [0.0; 3] };
     for y in (cy - ri).max(0)..=(cy + ri).min(b.h - 1) {
         for x in (cx - ri).max(0)..=(cx + ri).min(b.w - 1) {
             if sel.is_some_and(|s| !s.contains(x, y)) {
@@ -115,7 +122,7 @@ pub fn dab(b: &mut PixBuf, run: &Run, cx: i32, cy: i32, size: i32, sel: Option<R
             if weight <= 0.0 {
                 continue;
             }
-            let mut s = at(&run.src, run.w, run.h, x + run.off.0, y + run.off.1);
+            let mut s = source(run, b, x + run.off.0, y + run.off.1);
             if s[3] == 0 {
                 continue;
             }

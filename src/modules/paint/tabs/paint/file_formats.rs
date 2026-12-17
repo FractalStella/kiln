@@ -74,18 +74,39 @@ impl ExportFmt {
     pub fn has_deep(self) -> bool {
         matches!(self, ExportFmt::Png | ExportFmt::Tiff)
     }
-    /// The picture in this format, with the colours converted to another profile and, for PNG and TIFF, 16 bits per channel (QA-0209).
-    pub fn encode_in(self, stack: &Stack, live: &PixBuf, tags: PictureTags, quality: u8, colour: ExportColour) -> anyhow::Result<Vec<u8>> {
-        let (w, h) = (live.w as u32, live.h as u32);
-        let flat = stack.flat(live);
-        let space = if self.has_profile() { colour.space } else { Space::Srgb };
-        let deep = self.has_deep() && colour.deep;
-        match self {
+    /// What an export takes from the canvas, on the UI thread: `ExportJob::encode` can then run on a worker (B8).
+    /// `flat` is the picture as every shown layer makes it (`Stack::flat`).
+    pub fn prepare(self, stack: &Stack, live: &PixBuf, flat: Vec<u8>, tags: PictureTags, quality: u8, colour: ExportColour) -> ExportJob {
+        let nodes = (self == ExportFmt::Psd).then(|| psd_nodes(stack, live));
+        ExportJob { fmt: self, w: live.w as u32, h: live.h as u32, flat, nodes, tags, quality, colour }
+    }
+}
+
+/// A picture ready to encode, with nothing borrowed from the canvas.
+pub struct ExportJob {
+    fmt: ExportFmt,
+    w: u32,
+    h: u32,
+    flat: Vec<u8>,
+    nodes: Option<Vec<Node>>,
+    tags: PictureTags,
+    quality: u8,
+    colour: ExportColour,
+}
+
+impl ExportJob {
+    /// The picture in this format, with the colours converted to another profile and, for PNG and TIFF, 16 bits per
+    /// channel (QA-0209).
+    pub fn encode(self) -> anyhow::Result<Vec<u8>> {
+        let ExportJob { fmt, w, h, flat, nodes, tags, quality, colour } = self;
+        let space = if fmt.has_profile() { colour.space } else { Space::Srgb };
+        let deep = fmt.has_deep() && colour.deep;
+        match fmt {
             ExportFmt::Png => crate::imgfmt::png_in(w, h, &flat, tags, space, deep),
             ExportFmt::Jpeg => crate::imgfmt::jpeg(w, h, &flat, quality, tags.dpi, space),
             ExportFmt::Webp => crate::imgfmt::webp(w, h, &flat, space),
             ExportFmt::Tiff => crate::imgfmt::tiff(w, h, &flat, space, deep),
-            ExportFmt::Psd => Ok(crate::psd::write(w, h, &psd_nodes(stack, live), Some(&flat))),
+            ExportFmt::Psd => Ok(crate::formats::psd::write(w, h, &nodes.unwrap_or_default(), Some(&flat))),
         }
     }
 }

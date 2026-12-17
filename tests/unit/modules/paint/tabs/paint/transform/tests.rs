@@ -260,7 +260,7 @@ fn a_liquify_stroke_is_one_undo_step_and_undo_brings_the_field_back() {
     assert!(matches!(x.grab_at((0.0, 0.0), 1.0), Some(Grab::Liquify)));
     x.hist.settle(x.pose(), false);
     x.liq_dab((15.0, 20.0), (20.0, 20.0), Liq::Push, 20.0, 1.0, false);
-    assert!(x.liq.as_ref().is_some_and(|f| f.d.iter().any(|v| v[0] != 0.0 || v[1] != 0.0)) && x.dirty);
+    assert!(x.liq.as_ref().is_some_and(|f| (0..(f.w * f.h) as usize).any(|i| f.get(i) != [0.0; 2])) && x.dirty);
     x.liq_end();
     assert_eq!(x.liq_ver, 1);
     x.hist.settle(x.pose(), false);
@@ -269,5 +269,5 @@ fn a_liquify_stroke_is_one_undo_step_and_undo_brings_the_field_back() {
     assert!(x.liq.is_none() && x.liq_ver == 0);
     let again = x.hist.forward(x.pose()).unwrap();
     x.set_pose(again);
-    assert!(x.liq.as_ref().is_some_and(|f| f.d.iter().any(|v| v[0] != 0.0 || v[1] != 0.0)));
+    assert!(x.liq.as_ref().is_some_and(|f| (0..(f.w * f.h) as usize).any(|i| f.get(i) != [0.0; 2])));
 }

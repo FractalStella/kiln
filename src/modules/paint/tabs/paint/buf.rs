@@ -32,7 +32,24 @@ impl Rect {
 }
 
 pub const TILE: i32 = 64;
+/// Where the next new buffer's `version` range starts (`PixBuf::new`).
+static FIRST_VERSION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 const UNDO_BUDGET: usize = 768 << 20;
+/// The undo memory of one canvas, every layer and mask together (`Stack::fit_undo`): a per-buffer budget alone let
+/// each of many layers on a big canvas keep `UNDO_BUDGET` (B3).
+pub const CANVAS_UNDO_BUDGET: usize = UNDO_BUDGET;
+
+/// Drops the oldest undo steps of the buffers holding the most undo memory until together they fit `budget`. Each
+/// buffer keeps its newest step.
+pub fn fit_undo(bufs: &mut [&mut PixBuf], budget: usize) {
+    let mut total: usize = bufs.iter().map(|b| b.undo_bytes).sum();
+    while total > budget {
+        let Some(b) = bufs.iter_mut().filter(|b| b.undo.len() > 1).max_by_key(|b| b.undo_bytes) else { return };
+        let e = b.undo.remove(0);
+        b.undo_bytes -= e.bytes();
+        total -= e.bytes();
+    }
+}
 
 pub enum Entry {
     Tiles(Vec<(i32, i32, Vec<u8>)>),
@@ -49,7 +66,8 @@ impl Entry {
 
 struct Stroke {
     tiles: Vec<(i32, i32, Vec<u8>)>,
-    seen: Vec<bool>,
+    /// Per tile: 0 when not saved yet, otherwise its place in `tiles` plus one (`before` looks tiles up).
+    seen: Vec<u32>,
 }
 
 pub struct PixBuf {
@@ -83,7 +101,9 @@ impl PixBuf {
             px_dirty: Some(Rect::new(0, 0, w, h)),
             unguarded: None,
             resized: true,
-            version: 0,
+            // Each buffer counts from its own range, so a version (with the pixel storage) names one picture of one
+            // buffer: Paint keeps saved PNGs by it (B9).
+            version: FIRST_VERSION.fetch_add(1, std::sync::atomic::Ordering::Relaxed) << 40,
             undo: vec![],
             redo: vec![],
             undo_bytes: 0,
@@ -133,10 +153,27 @@ impl PixBuf {
         let i = ((y * self.w + x) * 4) as usize;
         [self.px[i], self.px[i + 1], self.px[i + 2], self.px[i + 3]]
     }
+    /// The pixel at (x, y) as it was when the open stroke began, read back from the stroke's saved tiles: the Clone
+    /// stamp copies from it without a snapshot of the whole canvas (B4). Transparent outside the canvas.
+    pub fn before(&self, x: i32, y: i32) -> [u8; 4] {
+        if x < 0 || y < 0 || x >= self.w || y >= self.h {
+            return [0; 4];
+        }
+        if let Some(s) = &self.stroke {
+            let at = s.seen[((y / TILE) * self.tiles_w() + x / TILE) as usize];
+            if at > 0 {
+                let (tx, ty, d) = &s.tiles[at as usize - 1];
+                let r = self.tile_rect(*tx, *ty);
+                let i = (((y - r.y) * r.w + x - r.x) * 4) as usize;
+                return [d[i], d[i + 1], d[i + 2], d[i + 3]];
+            }
+        }
+        self.get(x, y)
+    }
 
     pub fn begin(&mut self) {
         if self.stroke.is_none() {
-            self.stroke = Some(Stroke { tiles: vec![], seen: vec![false; (self.tiles_w() * self.tiles_h()) as usize] });
+            self.stroke = Some(Stroke { tiles: vec![], seen: vec![0; (self.tiles_w() * self.tiles_h()) as usize] });
         }
     }
     fn read_region(&self, r: Rect) -> Vec<u8> {
@@ -159,12 +196,12 @@ impl PixBuf {
         if self.stroke.is_none() {
             self.begin();
         }
-        if self.stroke.as_ref().unwrap().seen[idx] {
+        if self.stroke.as_ref().unwrap().seen[idx] > 0 {
             return;
         }
         let data = self.read_region(self.tile_rect(tx, ty));
         let s = self.stroke.as_mut().unwrap();
-        s.seen[idx] = true;
+        s.seen[idx] = s.tiles.len() as u32 + 1;
         s.tiles.push((tx, ty, data));
     }
     pub fn touch(&mut self, r: Rect) {
