@@ -201,6 +201,8 @@ impl Paint {
                         let off = self.clone_off.unwrap_or((0, 0));
                         // The layer itself is read back from the stroke's saved tiles (`PixBuf::before`); only every
                         // layer needs a copy, taken from the kept all-layers picture.
+                        // The copy reads the layer as the stroke began (`PixBuf::before`): nothing may `end` the
+                        // buffer's stroke while this one is open.
                         let mut run = clone::Run {
                             src: eo.clone_all.then(|| doc.flat()),
                             w: doc.buf.w,
