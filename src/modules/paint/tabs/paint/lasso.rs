@@ -19,7 +19,11 @@ impl Shape {
     }
 
     pub fn cover(&self, x: i32, y: i32) -> u8 {
-        if self.area.contains(x, y) { self.bits[((y - self.area.y) * self.area.w + (x - self.area.x)) as usize] } else { 0 }
+        if self.area.contains(x, y) {
+            self.bits[((y - self.area.y) * self.area.w + (x - self.area.x)) as usize]
+        } else {
+            0
+        }
     }
 
     pub fn moved_to(&self, x: i32, y: i32) -> Shape {
@@ -57,7 +61,7 @@ impl Shape {
             bits.resize(row + area.w as usize, 0);
             for pair in crossings.chunks_exact(2) {
                 let from = ((pair[0] - 0.5).ceil() as i32).clamp(x0, x1);
-                let to = ((pair[1] - 0.5).floor() as i32 + 1).clamp(x0, x1);
+                let to = ((pair[1] - 0.5).ceil() as i32).clamp(x0, x1);
                 if to > from {
                     bits[row + (from - x0) as usize..row + (to - x0) as usize].fill(255);
                 }
@@ -101,7 +105,11 @@ impl Shape {
             .flat_map(|y| (0..r.w).map(move |x| (x, y)))
             .map(|(x, y)| {
                 let (dx, dy) = ((x as f32 + 0.5 - cx) / cx, (y as f32 + 0.5 - cy) / cy);
-                if dx * dx + dy * dy <= 1.0 { 255 } else { 0 }
+                if dx * dx + dy * dy <= 1.0 {
+                    255
+                } else {
+                    0
+                }
             })
             .collect();
         Some(Shape::from_mask(r, bits))

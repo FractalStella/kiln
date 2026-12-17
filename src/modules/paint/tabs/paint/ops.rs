@@ -320,12 +320,20 @@ pub fn dot_area(dot: Dot, u: f32, v: f32) -> f32 {
         Dot::Line => v * 2.0,
         Dot::Diamond => {
             let r = u + v;
-            if r <= 0.5 { 2.0 * r * r } else { 1.0 - 2.0 * (1.0 - r).powi(2) }
+            if r <= 0.5 {
+                2.0 * r * r
+            } else {
+                1.0 - 2.0 * (1.0 - r).powi(2)
+            }
         }
         Dot::Round => {
             let r2 = u * u + v * v;
             let r = r2.sqrt();
-            if r <= 0.5 { PI * r2 } else { (PI * r2 - 4.0 * (r2 * (0.5 / r).acos() - 0.5 * (r2 - 0.25).sqrt())).min(1.0) }
+            if r <= 0.5 {
+                PI * r2
+            } else {
+                (PI * r2 - 4.0 * (r2 * (0.5 / r).acos() - 0.5 * (r2 - 0.25).sqrt())).min(1.0)
+            }
         }
     }
 }
