@@ -58,7 +58,7 @@ fn merge_delete_restore_resize_and_saving() {
     s.add(&mut b, None, None);
     b.put(1, 1, [10, 20, 30, 255]);
     let before = s.flat(&b);
-    let (meta, pics) = s.save(&b).unwrap();
+    let (meta, pics) = s.save(&b).unwrap().unwrap();
     let (back, buf) = Stack::load(&meta, &pics, &before, 4, 4).unwrap();
     assert_eq!(back.list.len(), 2);
     assert_eq!(back.flat(&buf), before);
@@ -88,7 +88,7 @@ fn a_new_canvas_draws_on_an_empty_layer_over_its_background() {
     b.begin();
     b.put(1, 1, [255, 0, 0, 255]);
     b.end();
-    let (meta, pictures) = s.save(&b).expect("two layers are saved");
+    let (meta, pictures) = s.save(&b).unwrap().expect("two layers are saved");
     let flat = s.flat(&b);
     let (loaded, live) = Stack::load(&meta, &pictures, &flat, 4, 4).expect("loads back");
     assert_eq!(loaded.list.len(), 2);
@@ -231,7 +231,7 @@ fn folders_move_delete_and_duplicate_with_their_contents() {
 #[test]
 fn folders_survive_save_and_load() {
     let (s, b) = with_folder();
-    let (meta, pictures) = s.save(&b).unwrap();
+    let (meta, pictures) = s.save(&b).unwrap().unwrap();
     let flat = s.flat(&b);
     let (t, _) = Stack::load(&meta, &pictures, &flat, 4, 4).unwrap();
     assert_eq!(names(&t), names(&s));
@@ -507,4 +507,120 @@ fn patched_effects_match(blur: u32) {
     s.compose_into(&b, &mut view, area);
     s.fx_cache.lock().unwrap().clear();
     assert!(view == s.flat(&b), "patched effects differ from a full redraw (shadow blur {blur})");
+}
+
+/// Audit A1: Resize is one undo step over every layer, mask and deleted layer; undo and redo bring back each
+/// one's own pixels, not a rescaled copy.
+#[test]
+fn a_canvas_change_is_one_step_over_every_layer() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.track(true);
+    s.add(&mut b, None, Some("B".into()));
+    s.track(true);
+    s.add_mask(&mut b, None);
+    s.edit_mask(&mut b, false);
+    s.add(&mut b, None, Some("C".into()));
+    s.track(true);
+    s.remove(&mut b);
+    s.track(true);
+    s.switch(&mut b, 0);
+    b.begin();
+    b.put(3, 3, [1, 2, 3, 255]);
+    assert!(b.end());
+    s.wrote();
+    let rows = s.steps().0.len();
+    s.reshape(&mut b, ("fit", "Resize canvas"), |i| super::super::ops::crop_pad(i, 2, 2, 0, 0));
+    assert_eq!(s.steps().0.len(), rows + 1, "one step");
+    assert_eq!((b.w, b.h), (2, 2));
+    for buf in s.stored_bufs() {
+        assert_eq!((buf.w, buf.h), (2, 2));
+    }
+    assert!(s.removed.iter().flatten().flat_map(|(_, g)| g).all(|l| l.buf.as_ref().is_some_and(|x| (x.w, x.h) == (2, 2))));
+    assert!(s.undo(&mut b));
+    assert_eq!((b.w, b.h), (4, 4));
+    assert_eq!(b.get(3, 3), [1, 2, 3, 255], "the corner cut away comes back");
+    for buf in s.stored_bufs() {
+        assert_eq!((buf.w, buf.h), (4, 4));
+    }
+    assert!(s.undo(&mut b), "the stroke before it still undoes");
+    assert_eq!(b.get(3, 3), [200, 200, 200, 255]);
+    assert!(s.redo(&mut b) && s.redo(&mut b));
+    assert_eq!((b.w, b.h), (2, 2));
+    // "Bring back" after the resize gives a layer of the new size.
+    s.restore(&mut b);
+    assert_eq!((b.w, b.h), (2, 2));
+}
+
+/// Audit A8: undo and redo follow only the recorded steps; a stroke a new step dropped never comes back.
+#[test]
+fn redo_never_brings_back_a_dropped_stroke() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.track(true);
+    b.begin();
+    b.put(0, 0, [9, 9, 9, 255]);
+    assert!(b.end());
+    s.wrote();
+    assert!(s.undo(&mut b));
+    s.list[0].opacity = 0.5;
+    s.track(true);
+    assert!(!s.redo(&mut b), "the opacity change dropped the redo");
+    assert_eq!(b.get(0, 0), [200, 200, 200, 255]);
+}
+
+/// Audit A9: a layer deleted long ago still comes back with its undo, past "Bring back"'s 32.
+#[test]
+fn undo_of_an_old_delete_finds_its_layer() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.track(true);
+    s.add(&mut b, None, Some("Old".into()));
+    s.track(true);
+    s.remove(&mut b);
+    s.track(true);
+    for _ in 0..40 {
+        s.add(&mut b, None, None);
+        s.track(true);
+        s.remove(&mut b);
+        s.track(true);
+    }
+    for _ in 0..80 {
+        assert!(s.undo(&mut b));
+    }
+    assert!(s.undo(&mut b));
+    assert!(s.list.iter().any(|l| l.name == "Old"));
+}
+
+/// Audit A10: History lists only the strokes their layer still keeps.
+#[test]
+fn history_drops_strokes_whose_pixels_are_gone() {
+    let mut b = live();
+    let mut s = Stack::default();
+    for k in 0..130 {
+        b.begin();
+        b.put(k % 4, 0, [k as u8, 0, 0, 255]);
+        assert!(b.end());
+        s.wrote();
+        s.forget_lost(&b);
+    }
+    assert_eq!(s.steps().0.len(), b.undo_len());
+    let n = s.steps().0.len();
+    for _ in 0..n {
+        assert!(s.undo(&mut b));
+    }
+    assert!(!s.undo(&mut b));
+}
+
+/// Audit A14: a single layer with a name or a lock is saved with its layer, not only as a flat picture.
+#[test]
+fn a_single_named_layer_keeps_its_settings() {
+    let b = live();
+    let mut s = Stack::default();
+    assert!(s.save(&b).unwrap().is_none());
+    s.list[0].name = "Sky".into();
+    let flat = s.flat(&b);
+    let (meta, pics) = s.save(&b).unwrap().expect("the name is kept");
+    let (back, _) = Stack::load(&meta, &pics, &flat, 4, 4).unwrap();
+    assert_eq!(back.list[0].name, "Sky");
 }

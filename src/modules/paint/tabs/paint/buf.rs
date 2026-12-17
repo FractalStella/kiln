@@ -331,6 +331,37 @@ impl PixBuf {
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
+    /// How many undo entries this buffer still holds (`trim` drops the oldest).
+    pub fn undo_len(&self) -> usize {
+        self.undo.len()
+    }
+    /// Drops the redo entries: a new step elsewhere made them unreachable.
+    pub fn drop_redo(&mut self) {
+        self.redo.clear();
+    }
+    /// Drops the whole history: it no longer fits the pixels (`Stack::same_size`).
+    pub fn forget(&mut self) {
+        self.stroke = None;
+        self.undo.clear();
+        self.redo.clear();
+        self.undo_bytes = 0;
+    }
+    /// Puts in a whole new picture, of any size, with no undo entry of its own, and gives back the old one: a
+    /// canvas-wide change keeps the old pictures of every layer in its own step (`Stack::reshape`).
+    pub fn swap_picture(&mut self, w: i32, h: i32, px: Vec<u8>) -> (i32, i32, Vec<u8>) {
+        self.end();
+        let old = (self.w, self.h, std::mem::replace(&mut self.px, px));
+        self.w = w;
+        self.h = h;
+        self.resized = true;
+        self.dirty = Some(self.full());
+        self.px_dirty = Some(self.full());
+        self.unguarded = None;
+        self.version += 1;
+        // Redo entries were made at the old size.
+        self.redo.clear();
+        old
+    }
     pub fn replace_all(&mut self, w: i32, h: i32, px: Vec<u8>) {
         self.end();
         let old = Entry::Full { w: self.w, h: self.h, px: std::mem::replace(&mut self.px, px) };
@@ -345,7 +376,8 @@ impl PixBuf {
         self.undo.push(old);
         self.trim();
     }
-    /// Swaps in new pixels of the same size without an undo step: the keystrokes of one text edit after the first.
+    /// Swaps in new pixels of the same size without an undo step: the keystrokes of one text edit after the first,
+    /// and a fill layer's settings while a slider is dragged.
     pub fn replace_quiet(&mut self, px: Vec<u8>) {
         self.end();
         self.px = px;

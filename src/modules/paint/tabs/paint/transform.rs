@@ -71,7 +71,7 @@ struct Held {
 /// A piece being transformed. `area` and `shape` are where it came from, cleared from the layer under it; an
 /// imported picture has no source.
 pub struct Xform {
-    doc: u32,
+    pub(super) doc: u32,
     layer: usize,
     tool: Tool,
     area: Option<Rect>,
@@ -105,6 +105,8 @@ pub struct Xform {
     dirty: bool,
     bounds: Rect,
     hist: Hist,
+    /// How the piece is flipped now (left to right, top to bottom), so undo can flip it back.
+    flipped: (bool, bool),
 }
 
 /// The box as one undo step sees it.
@@ -118,6 +120,8 @@ pub struct Pose {
     pub mesh_n: usize,
     pub mesh: [(f32, f32); MESH_LEN],
     pub liq: u32,
+    /// Flipped left to right, top to bottom.
+    pub flip: (bool, bool),
 }
 
 /// Undo and redo inside the box (QA-0211): each finished change (a drag, a typed value, a flip) is one step; undoing
@@ -196,6 +200,7 @@ impl Xform {
             mesh_n: self.mesh_n,
             mesh: self.mesh,
             liq: self.liq_ver,
+            flip: self.flipped,
         }
     }
     fn set_pose(&mut self, p: Pose) {
@@ -206,6 +211,12 @@ impl Xform {
         self.quad = p.quad;
         self.mesh_n = p.mesh_n;
         self.mesh = p.mesh;
+        if p.flip.0 != self.flipped.0 {
+            self.flip(true);
+        }
+        if p.flip.1 != self.flipped.1 {
+            self.flip(false);
+        }
         if p.liq != self.liq_ver {
             self.liq_ver = p.liq;
             self.liq = p.liq.checked_sub(1).and_then(|i| self.liq_store.get(i as usize)).and_then(|f| f.as_deref().cloned());
@@ -389,6 +400,11 @@ impl Xform {
     }
     fn flip(&mut self, horizontal: bool) {
         if horizontal {
+            self.flipped.0 = !self.flipped.0;
+        } else {
+            self.flipped.1 = !self.flipped.1;
+        }
+        if horizontal {
             super::ops::flip_h(&mut self.src);
         } else {
             self.src = super::ops::flip_v(&self.src);
@@ -550,6 +566,7 @@ impl Paint {
             dirty: true,
             bounds: Rect::new(0, 0, 0, 0),
             hist: Hist::default(),
+            flipped: (false, false),
         });
         self.sel = None;
         self.xform_paint(doc);
@@ -643,7 +660,8 @@ impl Paint {
     /// Puts the layer back as it was before Ctrl+T.
     pub(super) fn xform_cancel(&mut self, doc: &mut Doc) {
         let Some(x) = self.xform.take() else { return };
-        doc.buf.revert();
+        // Cancel, not revert: the open stroke must go, or the next undo is a step that changes nothing.
+        doc.buf.cancel();
         self.sel = x.area;
         self.shape = x.shape;
         self.status.clear();

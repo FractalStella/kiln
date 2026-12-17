@@ -140,7 +140,21 @@ impl Layer {
             && !self.masked
             && !self.effects.any()
     }
+    /// Nothing a flat picture loses: the default name, no settings, no locks.
+    fn keeps_nothing(&self) -> bool {
+        self.is_plain()
+            && self.name == "Layer 1"
+            && self.fill.is_none()
+            && self.text.is_none()
+            && !self.keep_alpha
+            && !self.lock_pixels
+            && !self.lock_pos
+            && !self.reference
+    }
 }
+
+/// A canvas's layers as saved: their settings and their pictures (PNG), masks after the layers' own.
+pub type Kept = (serde_json::Value, Vec<Vec<u8>>);
 
 pub struct Stack {
     pub list: Vec<Layer>,
@@ -357,6 +371,11 @@ impl Stack {
     pub fn simple(&self) -> bool {
         self.list.len() == 1 && self.list[0].is_plain()
     }
+    /// One plain layer with nothing a flat picture would lose (a name, locks, fill or text settings): nothing to save
+    /// beside the picture.
+    pub fn flat_keeps_all(&self) -> bool {
+        self.simple() && self.list[0].keeps_nothing()
+    }
     pub fn pixels<'a>(&'a self, k: usize, live: &'a PixBuf) -> &'a PixBuf {
         if k == self.active && !self.mask_edit { live } else { self.list[k].buf.as_ref().unwrap_or(live) }
     }
@@ -469,19 +488,15 @@ impl Stack {
         out
     }
 
+    /// A last guard, called every frame: a stored picture of another size than the canvas is cropped or padded to
+    /// it (never stretched) and its own history dropped, as that history no longer fits. Every canvas-wide change
+    /// goes through `reshape`, so this should find nothing.
     pub fn same_size(&mut self, w: i32, h: i32) {
         for b in self.stored_bufs() {
             if (b.w, b.h) != (w, h) {
-                let mut px = vec![0u8; (w * h * 4) as usize];
-                for y in 0..h {
-                    for x in 0..w {
-                        let (sx, sy) = ((x as i64 * b.w as i64 / w.max(1) as i64) as i32, (y as i64 * b.h as i64 / h.max(1) as i64) as i32);
-                        let c = b.get(sx.min(b.w - 1), sy.min(b.h - 1));
-                        let i = ((y * w + x) * 4) as usize;
-                        px[i..i + 4].copy_from_slice(&c);
-                    }
-                }
-                b.replace_all(w, h, px);
+                let out = super::ops::crop_pad(&b.crop(b.full()), w, h, 0, 0);
+                b.forget();
+                b.swap_picture(w, h, out.d);
             }
         }
     }
@@ -611,7 +626,6 @@ impl Stack {
                 self.active += n;
             }
             self.switch(live, at + n - 1);
-            self.same_size(live.w, live.h);
             self.tidy();
         }
     }
@@ -748,12 +762,9 @@ impl Stack {
         }
         self.tidy();
     }
-    /// Puts layers taken out on the "Bring back" stack (the last 32 kept).
+    /// Puts layers taken out on the "Bring back" stack (`push` trims it, keeping what undo still needs).
     pub(super) fn keep_removed(&mut self, groups: Vec<(usize, Vec<Layer>)>) {
         self.removed.push(groups);
-        if self.removed.len() > 32 {
-            self.removed.remove(0);
-        }
     }
     /// Redo of a merge: the layers go out again.
     fn remerge(&mut self, pos: usize) {
@@ -787,58 +798,79 @@ impl Stack {
         self.keep_removed(groups);
         self.active = self.active.min(self.list.len() - 1);
     }
+    /// Undo (`back`) or redo of the newest step. Only the steps decide what is undone: a buffer's own entries
+    /// without a step are never reached (a redo of them brought back strokes that a new step had dropped).
     fn step(&mut self, live: &mut PixBuf, back: bool) -> bool {
         self.track(true);
         loop {
-            let Some((step, at)) = (if back { self.history.pop() } else { self.undone.pop() }) else {
-                return if back { live.undo() } else { live.redo() };
-            };
-            let (uid, on_mask) = match &step {
-                Step::Text(uid, _) => (*uid, false),
+            let Some((step, at)) = (if back { self.history.pop() } else { self.undone.pop() }) else { return false };
+            let (uid, on_mask) = match step {
                 Step::Layers(c) => {
-                    self.step_layers(live, c, back);
-                    if back {
-                        self.undone.push((step, at));
-                    } else {
-                        self.history.push((step, at));
-                    }
+                    self.step_layers(live, &c, back);
+                    self.done(Step::Layers(c), at, back);
                     return true;
                 }
-                Step::Paint(uid) => (*uid, false),
-                Step::Mask(uid) => (*uid, true),
+                Step::Canvas(mut c) => {
+                    self.swap_canvas(live, &mut c);
+                    self.done(Step::Canvas(c), at, back);
+                    self.resync();
+                    return true;
+                }
+                Step::Text(uid, _) | Step::Fill(uid, _) | Step::Paint(uid) => (uid, false),
+                Step::Mask(uid) => (uid, true),
             };
+            // A stroke on a layer that is gone for good has nothing to undo: the next step is tried.
             let Some(here) = self.list.iter().position(|l| l.uid == uid) else { continue };
             self.switch(live, here);
             if on_mask && !self.edit_mask(live, true) {
                 continue;
             }
-            // A text edit keeps its step and puts the settings that go with the pixels it just restored.
-            let redone = match step {
-                Step::Text(uid, t) => {
+            if !(if back { live.undo() } else { live.redo() }) {
+                // Its pixels are gone (`forget_lost` missed them): it and every step before it can no longer be done.
+                if back {
+                    self.history.clear();
+                    self.merges.clear();
+                } else {
+                    self.undone.clear();
+                }
+                self.resync();
+                return false;
+            }
+            // A text or fill edit puts the settings that go with the pixels it just restored.
+            match &step {
+                Step::Text(_, t) => {
                     let now = if back { t.0.clone() } else { t.1.clone() };
                     if !now.blank() {
                         self.list[here].name = now.title();
                     }
                     self.list[here].text = Some(now);
-                    Step::Text(uid, t)
                 }
-                _ if on_mask => Step::Mask(uid),
-                _ => Step::Paint(uid),
-            };
-            let done = if back { live.undo() } else { live.redo() };
-            if done {
-                if back {
-                    self.undone.push((redone, at));
-                    self.unmerge(self.history.len());
-                } else {
-                    self.remerge(self.history.len());
-                    self.history.push((redone, at));
-                }
-                self.resync();
-                live.dirty = Some(live.full());
-                return true;
+                Step::Fill(_, f) => self.list[here].fill = Some(if back { f.0 } else { f.1 }),
+                _ => {}
             }
+            if back {
+                self.done(step, at, true);
+                self.unmerge(self.history.len());
+            } else {
+                self.remerge(self.history.len());
+                self.done(step, at, false);
+            }
+            self.resync();
+            live.dirty = Some(live.full());
+            return true;
         }
+    }
+    /// Files a step that was just undone (`back`) or redone on the other side.
+    fn done(&mut self, step: Step, at: i64, back: bool) {
+        if back {
+            self.undone.push((step, at));
+        } else {
+            self.history.push((step, at));
+        }
+    }
+    /// Whether there is anything to undo.
+    pub fn has_history(&self) -> bool {
+        !self.history.is_empty()
     }
     /// The History panel's rows: the steps done, oldest first, and the steps undone, next redo first.
     pub fn steps(&self) -> (Vec<StepRow>, Vec<StepRow>) {
@@ -855,26 +887,26 @@ impl Stack {
         self.step(live, false)
     }
 
-    pub fn save(&self, live: &PixBuf) -> Option<(serde_json::Value, Vec<Vec<u8>>)> {
-        if self.simple() {
-            return None;
+    /// The layers to keep beside the flat picture; None when the flat picture loses nothing. An error when a picture
+    /// could not be encoded: an empty one in its place would lose that layer.
+    pub fn save(&self, live: &PixBuf) -> Result<Option<Kept>, String> {
+        if self.flat_keeps_all() {
+            return Ok(None);
         }
+        let png = |b: &PixBuf, name: &str| {
+            crate::imgfmt::png(b.w as u32, b.h as u32, &b.px, image::ExtendedColorType::Rgba8).map_err(|e| format!("{name}: {e}"))
+        };
         let mut meta = serde_json::json!({ "active": self.active, "layers": self.list.iter().map(|l| serde_json::json!({ "name": l.name, "shown": l.shown, "opacity": l.opacity, "mode": l.mode, "clipped": l.clipped, "keep_alpha": l.keep_alpha, "lock_pixels": l.lock_pixels, "lock_pos": l.lock_pos, "reference": l.reference, "tint_on": l.tint_on, "tint": l.tint, "folder": l.folder, "parent": self.index_of(l.parent), "open": l.open, "fill": l.fill.as_ref().map(Fill::json), "text": l.text.as_ref().map(TextLayer::json), "fx": l.effects.any().then(|| l.effects.json()), "mask_on": l.mask_on })).collect::<Vec<_>>() });
         let mut masks = vec![];
         for k in 0..self.list.len() {
             if let Some(b) = self.mask_px(k, live) {
                 meta["layers"][k]["mask"] = serde_json::json!(self.list.len() + masks.len());
-                masks.push(crate::imgfmt::png(b.w as u32, b.h as u32, &b.px, image::ExtendedColorType::Rgba8).unwrap_or_default());
+                masks.push(png(b, &format!("the mask of {}", self.list[k].name))?);
             }
         }
-        let pictures = (0..self.list.len())
-            .map(|k| {
-                let b = self.pixels(k, live);
-                crate::imgfmt::png(b.w as u32, b.h as u32, &b.px, image::ExtendedColorType::Rgba8).unwrap_or_default()
-            })
-            .chain(masks)
-            .collect();
-        Some((meta, pictures))
+        let mut pictures = (0..self.list.len()).map(|k| png(self.pixels(k, live), &self.list[k].name)).collect::<Result<Vec<_>, _>>()?;
+        pictures.extend(masks);
+        Ok(Some((meta, pictures)))
     }
     pub fn load(meta: &serde_json::Value, pictures: &[Vec<u8>], flat: &[u8], w: i32, h: i32) -> Option<(Stack, PixBuf)> {
         let list = meta["layers"].as_array()?;

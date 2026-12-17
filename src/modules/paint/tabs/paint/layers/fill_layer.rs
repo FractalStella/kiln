@@ -1,5 +1,6 @@
 use super::super::buf::PixBuf;
 use super::Stack;
+use super::undo::Step;
 
 /// What a fill layer is filled with (QA-0201): a solid colour or a pattern
 /// made from two colours and a cell size.
@@ -103,14 +104,34 @@ impl Stack {
         self.add(live, Some(paint(&fill, live.w, live.h)), Some(name));
         self.list[self.active].fill = Some(fill);
     }
-    /// Gives the current fill layer new settings and makes its pixels again, as one undo step. Does nothing on a
-    /// layer that is not a fill layer.
-    pub fn refill(&mut self, live: &mut PixBuf, fill: Fill) {
+    /// Gives the current fill layer new settings and makes its pixels again. `fresh` starts a new undo step; the
+    /// changes of one slider drag pass false after the first, so the drag is one step and adds no copy per frame.
+    /// Does nothing on a layer that is not a fill layer.
+    pub fn refill(&mut self, live: &mut PixBuf, fill: Fill, fresh: bool) {
         if self.list[self.active].fill.is_none() {
             return;
         }
-        self.list[self.active].fill = Some(fill);
-        live.replace_all(live.w, live.h, paint(&fill, live.w, live.h));
+        // The fill is the layer's pixels, never its mask.
+        self.edit_mask(live, false);
+        let px = paint(&fill, live.w, live.h);
+        let uid = self.list[self.active].uid;
+        let joined = !fresh && matches!(self.history.last(), Some((Step::Fill(u, _), _)) if *u == uid);
+        if joined {
+            if let Some((Step::Fill(_, pair), _)) = self.history.last_mut() {
+                pair.1 = fill;
+            }
+            self.list[self.active].fill = Some(fill);
+            live.replace_quiet(px);
+        } else {
+            // Settle what came before, so Undo puts these settings back with these pixels.
+            self.track(true);
+            let before = self.list[self.active].fill.replace(fill);
+            live.replace_all(live.w, live.h, px);
+            if let Some(before) = before {
+                self.push(Step::Fill(uid, Box::new((before, fill))));
+            }
+        }
+        self.resync();
     }
     /// Turns the current fill layer into an ordinary layer: its pixels stay, its settings go, paint tools work on it.
     pub fn rasterize(&mut self) {

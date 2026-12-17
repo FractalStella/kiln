@@ -147,7 +147,7 @@ fn merge_down_bakes_the_upper_layers_effects() {
 fn effects_survive_save_load_and_duplicate() {
     let (s, b) = outlined();
     let flat = s.flat(&b);
-    let (meta, pics) = s.save(&b).unwrap();
+    let (meta, pics) = s.save(&b).unwrap().unwrap();
     let (mut back, mut live) = Stack::load(&meta, &pics, &flat, 5, 5).unwrap();
     assert_eq!(back.list[0].effects, outline(1));
     back.duplicate(&mut live);

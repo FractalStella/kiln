@@ -907,11 +907,17 @@ impl Paint {
                 raster = true;
             }
         });
+        // One undo step per press: a slider drag changes the fill every frame.
+        let held_id = egui::Id::new("paint_fill_held");
+        let held = ui.input(|i| i.pointer.any_down());
+        let was_held = ui.data(|m| m.get_temp::<bool>(held_id).unwrap_or(false));
         if raster {
             d.stack.rasterize();
         } else if fill != before {
-            d.stack.refill(&mut d.buf, fill);
+            d.stack.refill(&mut d.buf, fill, !was_held);
+            Self::mark_changed(d);
         }
+        ui.data_mut(|m| m.insert_temp(held_id, held && (was_held || fill != before)));
     }
 
     /// The Layer effects tab (QA-0204) of the Layers dock for the current layer: outline, drop shadow and glow,

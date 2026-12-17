@@ -257,7 +257,7 @@ impl Shared {
     /// Only the textures: shared files are saved with the Library, so a new Paint file must not drop them.
     pub fn reset_textures(&mut self) {
         self.textures.clear();
-        self.next_id = 0;
+        // next_id keeps counting: a new canvas with an old id picked up what modules still kept for the old one.
         let mut l = evlog();
         l.shadow.clear();
         l.push(SharedEvent::Reset);

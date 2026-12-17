@@ -97,21 +97,12 @@ impl Paint {
                         if crate::theme::btn(ui, "Resize").clicked() {
                             keep = false;
                             if let Some(d) = doc.as_mut() {
-                                let resize = |src: &Img| match mode {
+                                let resize = move |src: &Img| match mode {
                                     ResizeMode::Smooth => ops::resize_bicubic(src, w, h),
                                     ResizeMode::Scale => ops::resize_nearest(src, w, h),
                                     ResizeMode::Crop => ops::crop_pad(src, w, h, anchor.0, anchor.1),
                                 };
-                                for b in d.stack.stored_bufs() {
-                                    let out = resize(&b.crop(b.full()));
-                                    b.replace_all(out.w, out.h, out.d);
-                                }
-                                let out = resize(&d.buf.crop(d.buf.full()));
-                                d.buf.replace_all(out.w, out.h, out.d);
-                                d.stack.wrote();
-                                self.sel = None;
-                                self.fit_pending = true;
-                                Self::mark_changed(d);
+                                self.reshape(d, ("fit", "Resize canvas"), resize);
                             }
                         }
                     });
@@ -264,18 +255,21 @@ impl Paint {
                                         d.stack.add(&mut d.buf, None, Some(name.trim().to_string()));
                                         self.place_import(d, out);
                                     } else {
-                                        d.buf.replace_all(w, h, out.d);
-                                        d.stack.wrote();
-                                        d.stack.same_size(w, h);
-                                        self.sel = None;
-                                        self.fit_pending = true;
+                                        // The canvas takes the picture's size on every layer (one step), then the
+                                        // picture goes on the current layer (a second step).
+                                        self.reshape(d, ("import", "Import size"), |i| ops::crop_pad(i, w, h, 0, 0));
+                                        d.buf.begin();
+                                        d.buf.write_img(0, 0, &out);
+                                        if d.buf.end() {
+                                            d.stack.wrote();
+                                        }
                                     }
                                     Self::mark_changed(d);
                                 }
                                 _ => {
                                     let id = self.add_tex(cx, name.trim(), w, h, out.d);
                                     if let Some(l) = layered.as_ref().filter(|_| (w, h) == (img.w, img.h))
-                                        && let Some(made) = l.0.save(&l.1)
+                                        && let Ok(Some(made)) = l.0.save(&l.1)
                                     {
                                         self.kept.insert(id, made);
                                     }

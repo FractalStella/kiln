@@ -338,6 +338,72 @@ fn snap_to_palette_moves_colours_or_says_why_not() {
     paint.snap_to_palette(&mut doc);
     assert!(paint.status.contains("empty"), "{}", paint.status);
 }
+/// Audit A2-A6: filters keep the canvas size, a marquee off the canvas is cut to it, Rotate turns every layer as
+/// one undo step, undo mid-stroke does nothing, and cancelling a transform leaves no empty undo step.
+#[cfg(feature = "m-engine")]
+#[test]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
+fn canvas_changes_keep_every_layer_and_one_undo_step() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    let red = [255u8, 0, 0, 255];
+    let id = paint.add_tex(&mut cx, "t", 64, 32, red.repeat(64 * 32));
+    let mut doc = paint.load_doc(&cx, id).unwrap();
+    // A selection hanging off the canvas: Invert works on the part inside and the canvas keeps its size.
+    paint.sel = Some(Rect::new(55, -10, 20, 30));
+    paint.filter(&mut doc, false, |mut i| {
+        ops::invert(&mut i);
+        i
+    });
+    assert_eq!((doc.buf.w, doc.buf.h), (64, 32));
+    assert_eq!(doc.buf.get(60, 5), [0, 255, 255, 255]);
+    assert_eq!(doc.buf.get(10, 5), red);
+    // A marquee dragged from off one corner to off the same corner selects nothing.
+    drag_with(&mut paint, &mut doc, Tool::Select, (-5, -5), (-2, -9));
+    assert!(paint.sel.is_none_or(|s| s.w > 0 && s.h > 0 && s.x >= 0 && s.y >= 0), "{:?}", paint.sel);
+    drag_with(&mut paint, &mut doc, Tool::Select, (70, 40), (60, 28));
+    assert_eq!(paint.sel, Some(Rect::new(60, 28, 4, 4)), "corners in either order, cut to the canvas");
+    paint.deselect();
+    // Rotate turns both layers and the canvas; one undo puts all of it back.
+    doc.stack.add(&mut doc.buf, None, None);
+    doc.buf.begin();
+    doc.buf.put(1, 0, [0, 0, 255, 255]);
+    doc.buf.end();
+    doc.stack.wrote();
+    paint.reshape(&mut doc, ("rotate", "Rotate 90°"), ops::rot90);
+    assert_eq!((doc.buf.w, doc.buf.h), (32, 64));
+    assert!(doc.stack.list.iter().all(|l| l.buf.as_ref().is_none_or(|b| (b.w, b.h) == (32, 64))));
+    assert_eq!(doc.buf.get(31, 1), [0, 0, 255, 255], "the current layer turned");
+    paint.undo(&mut doc);
+    assert_eq!((doc.buf.w, doc.buf.h), (64, 32));
+    assert_eq!(doc.buf.get(1, 0), [0, 0, 255, 255]);
+    assert!(doc.stack.list.iter().all(|l| l.buf.as_ref().is_none_or(|b| (b.w, b.h) == (64, 32))));
+    paint.redo(&mut doc);
+    assert_eq!((doc.buf.w, doc.buf.h), (32, 64));
+    paint.undo(&mut doc);
+    // Undo while a stroke is under way waits for it.
+    paint.tool = Tool::Pencil;
+    paint.begin_draw(&mut doc, 5, 5, 1, false, false);
+    let rows = doc.stack.steps().0.len();
+    paint.undo(&mut doc);
+    assert_eq!(doc.stack.steps().0.len(), rows);
+    paint.end_draw(&mut doc);
+    assert_eq!(doc.stack.steps().0.len(), rows + 1);
+    // Esc on a transform leaves the history as it was.
+    paint.queued.push(actions::TRANSFORM.id);
+    paint.run_queued(Some(&mut doc));
+    assert!(paint.xform.is_some());
+    paint.xform_cancel(&mut doc);
+    paint.undo(&mut doc);
+    assert_eq!(doc.stack.steps().0.len(), rows, "the undo took the stroke, not an empty transform step");
+}
+#[test]
+fn palette_files_skip_comments_and_odd_text() {
+    assert_eq!(parse_palette("; paint.net palette\nFF102030\n"), vec![[0x10, 0x20, 0x30]]);
+    assert!(parse_palette("ééééééé\n# Faded colours\nabcdef12345\n").is_empty(), "no panic and no colours from words");
+}
 #[test]
 #[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn new_file_opens_the_new_canvas_window() {

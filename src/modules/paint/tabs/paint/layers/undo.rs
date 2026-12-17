@@ -1,4 +1,5 @@
 use super::super::buf::PixBuf;
+use super::super::ops::{self, Img};
 use super::{Effects, Fill, Layer, Stack, TextLayer};
 
 /// What undo restores of a layer: everything but its pixels (they have their own history) and its fold state
@@ -126,6 +127,9 @@ impl Change {
     }
 }
 
+/// How many removals "Bring back" keeps when no undo step needs them.
+const REMOVED_KEPT: usize = 32;
+
 /// How many steps the layer list remembers (each layer's pixels keep their own, shorter history: `buf.rs`).
 pub const KEPT: usize = 400;
 
@@ -143,7 +147,54 @@ pub(super) enum Step {
     Mask(u32),
     /// A text layer's words or settings changed with its pixels: the settings before and after.
     Text(u32, Box<(TextLayer, TextLayer)>),
+    /// A fill layer's settings changed with its pixels: the settings before and after.
+    Fill(u32, Box<(Fill, Fill)>),
     Layers(Box<Change>),
+    /// A change of the whole canvas (Resize, Crop, Rotate, Flip): every layer's pictures at once.
+    Canvas(Box<Canvas>),
+}
+
+/// Which picture of a layer a `Pic` is.
+#[derive(Clone, Copy, PartialEq)]
+enum Part {
+    Pixels,
+    Mask,
+    /// A deleted mask, kept for undo.
+    Away,
+}
+
+/// One picture of one layer, as it is on the other side of a `Canvas` step.
+struct Pic {
+    uid: u32,
+    part: Part,
+    w: i32,
+    h: i32,
+    px: Vec<u8>,
+}
+
+/// A canvas-wide step: every picture of every layer (those in the list, waiting for redo and in "Bring back") as
+/// it is on the other side of the step, swapped in by undo and swapped back by redo. The pixels' own histories
+/// keep no entry for it, so their older entries stay at the size they were made at.
+pub(super) struct Canvas {
+    glyph: &'static str,
+    text: &'static str,
+    /// The canvas size on the other side.
+    size: (i32, i32),
+    pics: Vec<Pic>,
+}
+
+impl Canvas {
+    fn bytes(&self) -> usize {
+        self.pics.iter().map(|p| p.px.len()).sum()
+    }
+}
+
+/// How many bytes the canvas-wide steps may keep together; past it the oldest go, with every step before them.
+const CANVAS_BUDGET: usize = 768 << 20;
+
+/// The pictures of `l`, each with its part.
+fn parts(l: &mut Layer) -> [(Part, Option<&mut PixBuf>); 3] {
+    [(Part::Pixels, l.buf.as_mut()), (Part::Mask, l.mask.as_mut()), (Part::Away, l.mask_away.as_mut())]
 }
 
 impl Step {
@@ -162,13 +213,19 @@ impl Step {
                 Some(l) => ("text", format!("Edit {}", l.name)),
                 None => ("text", "Edit text".to_string()),
             },
+            Step::Fill(uid, _) => match list.iter().find(|l| l.uid == *uid) {
+                Some(l) => ("layers", format!("Fill of {}", l.name)),
+                None => ("layers", "Fill".to_string()),
+            },
             Step::Layers(c) => c.label(),
+            Step::Canvas(c) => (c.glyph, c.text.to_string()),
         }
     }
     fn uses(&self, uid: u32) -> bool {
         match self {
-            Step::Paint(_) | Step::Mask(_) | Step::Text(..) => false,
+            Step::Paint(_) | Step::Mask(_) | Step::Text(..) | Step::Fill(..) => false,
             Step::Layers(c) => c.before.iter().chain(&c.after).any(|m| m.uid == uid),
+            Step::Canvas(c) => c.pics.iter().any(|p| p.uid == uid),
         }
     }
 }
@@ -209,18 +266,167 @@ impl Stack {
         self.merges.retain(|m| m.pos < len);
         self.history.push((step, crate::util::time::unix_now()));
         if self.history.len() > KEPT {
-            self.history.remove(0);
-            self.merges.retain_mut(|m| match m.pos.checked_sub(1) {
-                Some(p) => {
-                    m.pos = p;
-                    true
-                }
-                None => false,
-            });
+            self.drop_oldest(1);
         }
         self.undone.clear();
+        // What the cleared redo steps would have put back can never come back now.
+        for l in self.list.iter_mut() {
+            for (_, b) in parts(l) {
+                if let Some(b) = b {
+                    b.drop_redo();
+                }
+            }
+        }
+        self.keep_canvas_budget();
         let (history, undone) = (&self.history, &self.undone);
         self.limbo.retain(|l| history.iter().chain(undone).any(|(s, _)| s.uses(l.uid)));
+        self.prune_removed();
+    }
+    /// Forgets the oldest `n` steps.
+    pub(super) fn drop_oldest(&mut self, n: usize) {
+        let n = n.min(self.history.len());
+        if n == 0 {
+            return;
+        }
+        self.history.drain(..n);
+        self.merges.retain_mut(|m| match m.pos.checked_sub(n) {
+            Some(p) => {
+                m.pos = p;
+                true
+            }
+            None => false,
+        });
+    }
+    /// Past `CANVAS_BUDGET`, the oldest canvas-wide steps go with every step before them (those were made at the
+    /// old size and cannot be undone without it). The newest step always stays.
+    fn keep_canvas_budget(&mut self) {
+        loop {
+            let total: usize = self.history.iter().map(|(s, _)| if let Step::Canvas(c) = s { c.bytes() } else { 0 }).sum();
+            if total <= CANVAS_BUDGET {
+                return;
+            }
+            let last = self.history.len().saturating_sub(1);
+            let Some(i) = self.history[..last].iter().position(|(s, _)| matches!(s, Step::Canvas(_))) else { return };
+            self.drop_oldest(i + 1);
+        }
+    }
+    /// "Bring back" keeps the last `REMOVED_KEPT` removals, and longer those an undo or redo step still needs.
+    fn prune_removed(&mut self) {
+        while self.removed.len() > REMOVED_KEPT {
+            let used = |uid: u32| {
+                self.history.iter().chain(&self.undone).any(|(s, _)| s.uses(uid)) || self.merges.iter().any(|m| m.uids.contains(&uid))
+            };
+            let Some(e) = self.removed.iter().position(|e| !e.iter().any(|(_, g)| g.iter().any(|l| used(l.uid)))) else { return };
+            self.removed.remove(e);
+        }
+    }
+    /// Drops the history rows whose pixels their layer no longer keeps (each buffer keeps its own, shorter history:
+    /// `PixBuf::trim`), with every row before them, so History lists only steps undo can still do. Called every frame.
+    pub fn forget_lost(&mut self, live: &PixBuf) {
+        let mut rows: std::collections::HashMap<(u32, bool), Vec<usize>> = Default::default();
+        for (i, (s, _)) in self.history.iter().enumerate() {
+            let key = match s {
+                Step::Paint(u) | Step::Text(u, _) | Step::Fill(u, _) => (*u, false),
+                Step::Mask(u) => (*u, true),
+                Step::Layers(_) | Step::Canvas(_) => continue,
+            };
+            rows.entry(key).or_default().push(i);
+        }
+        if rows.is_empty() {
+            return;
+        }
+        let mut cut = 0;
+        for k in 0..self.list.len() {
+            let l = &self.list[k];
+            let mask = if k == self.active && self.mask_edit { Some(live) } else { l.mask.as_ref().or(l.mask_away.as_ref()) };
+            for (on_mask, kept) in [(false, self.pixels(k, live).undo_len()), (true, mask.map_or(0, |m| m.undo_len()))] {
+                if let Some(r) = rows.get(&(l.uid, on_mask))
+                    && r.len() > kept
+                {
+                    cut = cut.max(r[r.len() - kept - 1] + 1);
+                }
+            }
+        }
+        self.drop_oldest(cut);
+    }
+    /// Every layer, wherever it is: in the list, waiting for a redo (`limbo`) or in "Bring back".
+    fn every_layer(&mut self) -> impl Iterator<Item = &mut Layer> + '_ {
+        self.list.iter_mut().chain(self.limbo.iter_mut()).chain(self.removed.iter_mut().flatten().flat_map(|(_, g)| g.iter_mut()))
+    }
+    /// Puts the live buffer back in its layer, off the mask, so every picture is in a layer; `unpark` undoes it.
+    fn park(&mut self, live: &mut PixBuf) -> (bool, bool, u64) {
+        let (edit, view) = (self.mask_edit, self.mask_view);
+        self.edit_mask(live, false);
+        live.end();
+        let version = live.version;
+        self.list[self.active].buf = Some(std::mem::replace(live, PixBuf::new(1, 1, vec![0; 4])));
+        (edit, view, version)
+    }
+    fn unpark(&mut self, live: &mut PixBuf, (edit, view, version): (bool, bool, u64)) {
+        if let Some(mut b) = self.list[self.active].buf.take() {
+            b.resized = true;
+            b.dirty = Some(b.full());
+            b.version = b.version.max(version) + 1;
+            *live = b;
+        }
+        if edit && self.edit_mask(live, true) {
+            self.mask_view = view;
+        }
+        if let Ok(mut cache) = self.fx_cache.lock() {
+            cache.clear();
+        }
+    }
+    /// Changes every picture of every layer with `f` (Resize, Crop, Rotate, Flip): pixels and masks, the layers
+    /// waiting for a redo and those in "Bring back" too, as one undo step named `label` (icon, words). `f` gives
+    /// pictures of one size for pictures of one size. No stroke may be open.
+    pub fn reshape(&mut self, live: &mut PixBuf, label: (&'static str, &'static str), f: impl Fn(&Img) -> Img) {
+        self.track(true);
+        let size = (live.w, live.h);
+        let parked = self.park(live);
+        let mut pics = vec![];
+        for l in self.every_layer() {
+            let uid = l.uid;
+            for (part, b) in parts(l) {
+                let Some(b) = b else { continue };
+                let out = f(&b.crop(b.full()));
+                let (w, h, px) = b.swap_picture(out.w, out.h, out.d);
+                pics.push(Pic { uid, part, w, h, px });
+            }
+        }
+        self.unpark(live, parked);
+        self.push(Step::Canvas(Box::new(Canvas { glyph: label.0, text: label.1, size, pics })));
+        self.resync();
+    }
+    /// Undo or redo of a canvas-wide step: swaps its pictures with the layers' own, so the same step does the other
+    /// one next. A picture it does not hold (a layer made since, now waiting for its redo) is cropped or padded to
+    /// fit and kept in the step as it was.
+    pub(super) fn swap_canvas(&mut self, live: &mut PixBuf, c: &mut Canvas) {
+        let size = (live.w, live.h);
+        let parked = self.park(live);
+        let (tw, th) = c.size;
+        let mut held = std::mem::take(&mut c.pics);
+        let mut back = Vec::with_capacity(held.len());
+        for l in self.every_layer() {
+            let uid = l.uid;
+            for (part, b) in parts(l) {
+                let Some(b) = b else { continue };
+                let (w, h, px) = match held.iter().position(|p| p.uid == uid && p.part == part) {
+                    Some(i) => {
+                        let p = held.swap_remove(i);
+                        b.swap_picture(p.w, p.h, p.px)
+                    }
+                    None if (b.w, b.h) != (tw, th) => {
+                        let out = ops::crop_pad(&b.crop(b.full()), tw, th, 0, 0);
+                        b.swap_picture(out.w, out.h, out.d)
+                    }
+                    None => continue,
+                };
+                back.push(Pic { uid, part, w, h, px });
+            }
+        }
+        c.pics = back;
+        c.size = size;
+        self.unpark(live, parked);
     }
     fn take_removed(&mut self, uid: u32) -> Option<Layer> {
         for e in 0..self.removed.len() {
@@ -270,7 +476,6 @@ impl Stack {
         incoming.version = version + 1;
         *live = incoming;
         self.active = at;
-        self.same_size(w, h);
         self.resync();
     }
     /// Undo (`back`) or redo of a layer list change.

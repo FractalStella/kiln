@@ -248,11 +248,22 @@ impl Paint {
                 let name = cx.shared.texture(id).map_or("texture".into(), |t| format!("{}_copy", t.name));
                 match doc.as_ref().filter(|d| d.id == id) {
                     Some(d) => self.duplicate_canvas(cx, d, &name),
-                    None => {
-                        if let Some((w, h, px)) = cx.shared.texture(id).map(|t| (t.w as i32, t.h as i32, t.rgba.to_vec())) {
-                            self.add_tex(cx, &name, w, h, px);
+                    // Another canvas keeps its layers too: from its open document, or from the layers kept for it.
+                    None => match self.docs.remove(&id) {
+                        Some(other) => {
+                            self.duplicate_canvas(cx, &other, &name);
+                            self.docs.insert(id, other);
                         }
-                    }
+                        None => {
+                            let kept = self.kept.get(&id).cloned();
+                            if let Some((w, h, px)) = cx.shared.texture(id).map(|t| (t.w as i32, t.h as i32, t.rgba.to_vec())) {
+                                let copy = self.add_tex(cx, &name, w, h, px);
+                                if let Some(kept) = kept {
+                                    self.kept.insert(copy, kept);
+                                }
+                            }
+                        }
+                    },
                 }
             }
             "delete" => self.dialog = Some(Dialog::Delete { id }),

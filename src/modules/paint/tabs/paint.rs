@@ -482,6 +482,8 @@ pub struct Paint {
     mouse: Option<(i32, i32)>,
     rng: u32,
     extract_n: i32,
+    /// The palette before the last Presets, Clear, Import or Extract replaced it, for the palette's Undo button.
+    palette_before: Option<Vec<[u8; 3]>>,
     /// The adjustments' and filters' settings, and the one whose window is open with its live preview (adjust_ui.rs).
     adjust: adjust::Params,
     live: Option<adjust_ui::Live>,
@@ -828,6 +830,7 @@ impl Paint {
             mouse: None,
             rng: 0x9e3779b9,
             extract_n: 16,
+            palette_before: None,
             adjust: adjust::Params::default(),
             live: None,
             guides: Default::default(),
@@ -931,17 +934,26 @@ impl Paint {
     }
     fn sync(&mut self, cx: &mut TabCtx) -> Option<Doc> {
         let ids: Vec<u32> = cx.shared.textures.iter().map(|t| t.id).collect();
+        let mut lost = vec![];
         for (id, d) in &self.docs {
             if cx.shared.texture(*id).is_some_and(|t| t.rev != d.rev) && d.push_at.get().is_none() {
                 match d.stack.save(&d.buf) {
-                    Some(made) => {
+                    Ok(Some(made)) => {
                         self.kept.insert(*id, made);
                     }
-                    None => {
+                    Ok(None) => {
                         self.kept.remove(id);
                     }
+                    Err(e) => crate::modules::notify(crate::modules::Level::Error, format!("Paint could not keep the layers: {e}")),
+                }
+                if d.stack.has_history() {
+                    lost.push(*id);
                 }
             }
+        }
+        // Another module changed the picture: Paint shows the new one and says what went with the old one.
+        if let Some(name) = lost.first().and_then(|id| cx.shared.texture(*id)).map(|t| t.name.clone()) {
+            self.status = format!("{name} was changed outside Paint: its undo history is gone");
         }
         self.docs.retain(|id, d| ids.contains(id) && (d.push_at.get().is_some() || cx.shared.texture(*id).is_some_and(|t| t.rev == d.rev)));
         self.anims.retain(|id, _| ids.contains(id));
@@ -952,7 +964,13 @@ impl Paint {
         self.tidy_tabs(&ids);
         let id = self.cur?;
         if !self.docs.contains_key(&id) {
+            let had_layers = self.kept.contains_key(&id);
             let d = self.load_doc(cx, id)?;
+            // Kept layers that no longer make the picture (it was changed elsewhere) are dropped: say so.
+            if had_layers && d.stack.flat_keeps_all() {
+                let name = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
+                self.status = format!("{name} was changed outside Paint: its layers were replaced by the new picture");
+            }
             self.kept.remove(&id);
             self.docs.insert(id, d);
             self.fit_pending = !(self.board_on && self.view_set);
@@ -1000,6 +1018,11 @@ impl Paint {
                     self.open.clear();
                     self.board_pos.clear();
                     self.view_set = false;
+                    self.guides.clear();
+                    self.assist.clear();
+                    self.linked = None;
+                    self.clone_src = None;
+                    self.layer_thumbs.clear();
                     self.cur = None;
                     self.reset_view_state();
                 }
@@ -1012,6 +1035,24 @@ impl Paint {
             }
         }
     }
+    /// Another canvas was picked while `d` was open: the stroke, shape or transform under way on it finishes there
+    /// as its own undo step, and nothing of it carries over to the next canvas.
+    fn leave_doc(&mut self, d: &mut Doc) {
+        if self.drag.is_some() {
+            self.end_draw(d);
+        }
+        if self.xform.as_ref().is_some_and(|x| x.doc == d.id) {
+            self.xform_commit(d);
+        }
+        self.adjust_cancel(d);
+        d.buf.guard = None;
+        d.buf.lock_alpha = false;
+        self.outline.clear();
+        self.sel_base = None;
+        self.float = None;
+        self.sel = None;
+        self.shape = None;
+    }
     fn reset_view_state(&mut self) {
         self.sel = None;
         self.drag = None;
@@ -1021,7 +1062,9 @@ impl Paint {
         if self.cur != Some(id) {
             self.line_from = None;
             self.cur = Some(id);
-            self.reset_view_state();
+            // A drag or transform under way finishes on the canvas it began on, at the end of the frame (`leave_doc`).
+            self.sel = None;
+            self.fit_pending = true;
             if self.board_on && self.view_set {
                 self.fit_pending = false;
                 self.board_reveal(id);
@@ -1037,7 +1080,13 @@ impl Paint {
     /// A new canvas with the layers of `d`: its flat picture is the texture and the layers are kept beside it. Duplicate
     /// used to flatten them into one layer.
     fn duplicate_canvas(&mut self, cx: &mut TabCtx, d: &Doc, name: &str) {
-        let made = d.stack.save(&d.buf);
+        let made = match d.stack.save(&d.buf) {
+            Ok(made) => made,
+            Err(e) => {
+                self.status = format!("Could not copy the layers: {e}");
+                return;
+            }
+        };
         let id = self.add_tex(cx, name, d.buf.w, d.buf.h, d.stack.flat(&d.buf));
         if let Some(made) = made {
             self.kept.insert(id, made);
@@ -1524,10 +1573,10 @@ impl Paint {
                 }
                 Tool::Select | Tool::Lasso => {
                     if d.new_sel {
-                        let (w, h) = (doc.buf.w, doc.buf.h);
-                        let (ax, bx) = (d.x0.min(x).max(0), d.x0.max(x).min(w - 1));
-                        let (ay, by) = (d.y0.min(y).max(0), d.y0.max(y).min(h - 1));
-                        new_sel = Some(Rect::new(ax, ay, bx - ax + 1, by - ay + 1));
+                        // Corners in either order, cut to the canvas: a drag wholly off it selects nothing.
+                        let (ax, ay) = (d.x0.min(x), d.y0.min(y));
+                        let r = Rect::new(ax, ay, d.x0.max(x) - ax + 1, d.y0.max(y) - ay + 1).clip(doc.buf.w, doc.buf.h);
+                        new_sel = Some(r);
                     } else if let (Some(m), Some(_)) = (&d.mv, sel) {
                         let (nx, ny) = (m.sx + x - d.x0, m.sy + y - d.y0);
                         if let Some(shape) = place_moved(&mut doc.buf, m, nx, ny, wrap) {
@@ -1554,7 +1603,7 @@ impl Paint {
         self.rng = rng;
         doc.buf.keep_inside_guard();
         if new_sel.is_some() {
-            self.sel = new_sel;
+            self.sel = new_sel.filter(|r| !r.is_empty());
             if d.tool == Tool::Select && d.new_sel {
                 self.shape = new_sel.filter(|_| self.opts.sel_ellipse).and_then(lasso::Shape::from_ellipse);
             }
@@ -1741,6 +1790,10 @@ impl Paint {
     }
 
     fn undo(&mut self, doc: &mut Doc) {
+        // Mid-stroke the stroke is not a step yet: undoing under it would tear the history.
+        if self.drag.is_some() {
+            return;
+        }
         if self.live.is_some() {
             return self.adjust_cancel(doc);
         }
@@ -1752,6 +1805,9 @@ impl Paint {
         }
     }
     fn redo(&mut self, doc: &mut Doc) {
+        if self.drag.is_some() {
+            return;
+        }
         if self.xform.is_some() {
             return self.xform_redo();
         }
@@ -1761,6 +1817,15 @@ impl Paint {
         if doc.stack.redo(&mut doc.buf) {
             self.after_history(doc);
         }
+    }
+    /// Before a jump through the History panel: the open adjustment and transform go, so each step taken is one
+    /// row of the list.
+    fn settle_for_history(&mut self, doc: &mut Doc) {
+        if self.drag.is_some() {
+            self.end_draw(doc);
+        }
+        self.adjust_cancel(doc);
+        self.xform_cancel(doc);
     }
     fn is_soft(&self, t: Tool) -> bool {
         t == Tool::Brush || (t == Tool::Eraser && self.opts.smooth)
@@ -1818,6 +1883,8 @@ impl Paint {
         }
         false
     }
+    /// Runs `f` on the current layer, or on the part of it under the selection. A filter never changes the canvas
+    /// size: a picture of another size than it was given is not used (Rotate goes through `reshape`).
     fn filter(&mut self, doc: &mut Doc, whole: bool, f: impl FnOnce(Img) -> Img) {
         if self.refuse_folder(doc) {
             return;
@@ -1825,8 +1892,14 @@ impl Paint {
         if self.refuse_locked(doc) {
             return;
         }
+        let full = doc.buf.full();
+        // A selection that hangs off the canvas is cut to it, so the piece read is the size written back.
+        let r = if whole { full } else { self.sel.map_or(full, |s| s.clip(doc.buf.w, doc.buf.h)) };
+        if r.is_empty() {
+            self.status = "The selection is outside the canvas".into();
+            return;
+        }
         doc.buf.guard = if whole { None } else { self.active_shape() };
-        let r = if whole { doc.buf.full() } else { self.sel.unwrap_or(doc.buf.full()) };
         let out = f(doc.buf.crop(r));
         if out.w == r.w && out.h == r.h {
             doc.buf.begin();
@@ -1834,12 +1907,26 @@ impl Paint {
             if doc.buf.end() {
                 doc.stack.wrote();
             }
-        } else {
-            doc.buf.replace_all(out.w, out.h, out.d);
-            doc.stack.wrote();
-            self.sel = None;
-            self.fit_pending = true;
+            Self::mark_changed(doc);
         }
+        doc.buf.guard = None;
+    }
+    /// Changes the whole canvas, every layer and mask (Resize, Crop, Rotate, Flip), as one undo step named `label`
+    /// (icon, words). An open adjustment is cancelled and a transform kept first, so no stroke is open.
+    fn reshape(&mut self, doc: &mut Doc, label: (&'static str, &'static str), f: impl Fn(&Img) -> Img) {
+        self.adjust_cancel(doc);
+        if self.xform.as_ref().is_some_and(|x| x.doc == doc.id) {
+            self.xform_commit(doc);
+        }
+        if self.drag.is_some() {
+            self.end_draw(doc);
+        }
+        doc.buf.guard = None;
+        doc.buf.lock_alpha = false;
+        doc.stack.reshape(&mut doc.buf, label, f);
+        self.deselect();
+        self.outline.clear();
+        self.fit_pending = true;
         Self::mark_changed(doc);
     }
     /// The selection as a shape, a plain rectangle included.
@@ -1986,11 +2073,23 @@ fn parse_palette(t: &str) -> Vec<[u8; 3]> {
             out.push([nums[0].parse().unwrap(), nums[1].parse().unwrap(), nums[2].parse().unwrap()]);
             continue;
         }
-        let h = l.trim_start_matches('#');
-        if h.len() >= 6 {
-            if let Some(c) = ops::hex2rgb(&h[..6]) {
-                out.push(c);
-            }
+        // A hex colour is the line's first word, whole: RRGGBB, or AARRGGBB as some palette files write it. Comment
+        // lines are skipped, so words in them that look like hex do not become colours.
+        if l.starts_with(';') || l.starts_with("//") || l.starts_with("# ") || l == "#" {
+            continue;
+        }
+        let word = l.split_whitespace().next().unwrap_or("").trim_start_matches('#');
+        if !word.chars().all(|c| c.is_ascii_hexdigit()) {
+            continue;
+        }
+        // All ASCII now, so slicing by bytes is safe.
+        let hex = match word.len() {
+            6 => word,
+            8 => &word[2..],
+            _ => continue,
+        };
+        if let Some(c) = ops::hex2rgb(hex) {
+            out.push(c);
         }
     }
     out
@@ -2115,8 +2214,12 @@ impl Tab for Paint {
         if let Some(d) = doc.as_mut() {
             // Layer changes become one undo step each, a slider drag when the pointer is let go.
             d.stack.track(!ctx.input(|i| i.pointer.any_down()));
+            d.stack.forget_lost(&d.buf);
         }
-        if let Some(d) = doc {
+        if let Some(mut d) = doc {
+            if self.cur != Some(d.id) {
+                self.leave_doc(&mut d);
+            }
             self.docs.insert(d.id, d);
         }
     }
@@ -2216,12 +2319,17 @@ impl Tab for Paint {
             self.kept.iter().map(|(id, v)| (*id, v.clone())).collect();
         for (id, d) in &self.docs {
             match d.stack.save(&d.buf) {
-                Some(made) => {
+                Ok(Some(made)) => {
                     all.insert(*id, made);
                 }
-                None => {
+                Ok(None) => {
                     all.remove(id);
                 }
+                // The layers saved last time stay: an empty picture in place of one would lose that layer.
+                Err(e) => crate::modules::notify(
+                    crate::modules::Level::Error,
+                    format!("Paint could not save the layers of a canvas, so their last saved state is kept: {e}"),
+                ),
             }
         }
         for (id, (meta, pictures)) in all {
@@ -2254,6 +2362,7 @@ impl Tab for Paint {
             self.clear = s.clear;
             self.recent = s.recent;
             self.palette = s.palette;
+            self.palette_before = None;
             self.cur = s.cur;
             self.tool = match s.tool {
                 Tool::Smudge | Tool::Blur => Tool::Brush,

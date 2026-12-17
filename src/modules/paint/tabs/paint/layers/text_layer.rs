@@ -216,6 +216,8 @@ impl Stack {
         if self.list[self.active].text.is_none() {
             return;
         }
+        // The words are the layer's pixels, never its mask.
+        self.edit_mask(live, false);
         let px = paint(&t, live.w, live.h);
         if undo {
             // Settle what came before, so this edit is its own step and Undo puts the old settings back with the

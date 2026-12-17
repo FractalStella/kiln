@@ -112,6 +112,7 @@ impl Paint {
             _ => None,
         };
         let Some((back, n)) = jumps else { return };
+        self.settle_for_history(d);
         for _ in 0..n {
             if back {
                 self.undo(d);

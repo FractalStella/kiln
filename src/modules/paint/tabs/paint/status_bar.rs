@@ -142,10 +142,18 @@ impl Paint {
                 egui::ComboBox::from_id_salt("palpreset").selected_text("Presets").width(PRESETS_W).show_ui(ui, |ui| {
                     for (name, cols) in ops::palette_presets() {
                         if ui.selectable_label(false, name).clicked() {
-                            self.palette = cols.iter().filter_map(|h| ops::hex2rgb(h)).collect();
+                            self.replace_palette(cols.iter().filter_map(|h| ops::hex2rgb(h)).collect());
                         }
                     }
                 });
+                if let Some(n) = self.palette_before.as_ref().map(Vec::len) {
+                    let tip = format!("Undo the last palette change: back to {n} colours (press again to redo)");
+                    if crate::theme::icon_btn(ui, "undo", &tip).clicked()
+                        && let Some(before) = self.palette_before.take()
+                    {
+                        self.palette_before = Some(std::mem::replace(&mut self.palette, before));
+                    }
+                }
                 if crate::theme::enabled_group(ui, !self.clear[0], "A transparent colour cannot go in the palette", |ui| {
                     crate::theme::icon_btn(ui, "plus", "Add the brush colour to the palette")
                 })
@@ -183,11 +191,18 @@ impl Paint {
                     if v.is_empty() {
                         self.status = "No colors found".into();
                     } else {
-                        self.palette = v;
+                        self.replace_palette(v);
                     }
                 }
                 Err(e) => self.status = format!("Palette: {e}"),
             }
+        }
+    }
+
+    /// Replaces the whole palette, keeping the old one for the palette's Undo button.
+    fn replace_palette(&mut self, new: Vec<[u8; 3]>) {
+        if new != self.palette {
+            self.palette_before = Some(std::mem::replace(&mut self.palette, new));
         }
     }
 
@@ -205,7 +220,7 @@ impl Paint {
                 ui.close();
             }
             if crate::theme::btn_any(ui, crate::theme::danger("Clear palette")).clicked() {
-                self.palette.clear();
+                self.replace_palette(vec![]);
                 ui.close();
             }
             ui.separator();
@@ -216,9 +231,11 @@ impl Paint {
                     .clicked()
                 {
                     if let Some(d) = doc {
-                        let p = ops::extract_palette(&d.buf.crop(d.buf.full()), self.extract_n as usize);
+                        // The picture as it shows, every layer, not only the current one.
+                        let seen = Img { w: d.buf.w, h: d.buf.h, d: d.stack.flat(&d.buf) };
+                        let p = ops::extract_palette(&seen, self.extract_n as usize);
                         if !p.is_empty() {
-                            self.palette = p;
+                            self.replace_palette(p);
                         }
                     }
                     ui.close();

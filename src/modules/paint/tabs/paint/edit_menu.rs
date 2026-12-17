@@ -194,18 +194,9 @@ impl Paint {
         });
     }
 
-    /// Crops every layer and the picture to the selection's bounds, as Resize's crop does (not one undo step).
+    /// Crops every layer, mask and the picture to the selection's bounds, as one undo step.
     fn crop_to_selection(&mut self, d: &mut Doc) {
         let Some(sel) = self.sel.map(|s| s.clip(d.buf.w, d.buf.h)).filter(|s| !s.is_empty()) else { return };
-        for b in d.stack.stored_bufs() {
-            let out = b.crop(sel);
-            b.replace_all(out.w, out.h, out.d);
-        }
-        let out = d.buf.crop(sel);
-        d.buf.replace_all(out.w, out.h, out.d);
-        d.stack.wrote();
-        self.deselect();
-        self.fit_pending = true;
-        Self::mark_changed(d);
+        self.reshape(d, ("fit", "Crop to selection"), move |i| super::ops::crop_rect(i, sel));
     }
 }

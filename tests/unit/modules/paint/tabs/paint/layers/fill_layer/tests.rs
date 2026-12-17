@@ -58,9 +58,9 @@ fn fill_layer_adds_and_rasterizes() {
 fn refill_changes_pixels_and_ignores_plain_layers() {
     let mut live = PixBuf::new(4, 4, [0u8; 64].to_vec());
     let mut s = Stack::default();
-    s.refill(&mut live, Fill::solid(BLUE));
+    s.refill(&mut live, Fill::solid(BLUE), true);
     assert!(live.px.iter().all(|b| *b == 0));
     s.add_fill(&mut live, Fill::solid(RED));
-    s.refill(&mut live, Fill::solid(BLUE));
+    s.refill(&mut live, Fill::solid(BLUE), true);
     assert_eq!(&live.px[0..4], &BLUE[..]);
 }

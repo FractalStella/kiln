@@ -136,9 +136,18 @@ impl Paint {
                                 .clicked()
                                 && now - since > CONFIRM_DELAY
                             {
-                                self.brush_error = library::remove(path).err().map(|e| format!("Could not delete the brush: {e:#}"));
-                                self.brushes_mine = load_mine();
-                                self.reset_after_delete();
+                                match library::remove(path) {
+                                    Ok(_) => {
+                                        self.brush_error = None;
+                                        self.brushes_mine = load_mine();
+                                        self.reset_after_delete();
+                                    }
+                                    // The brush is still there: Paint keeps drawing with it.
+                                    Err(e) => {
+                                        self.brush_error = Some(format!("Could not delete the brush: {e:#}"));
+                                        self.brushes_mine.armed = None;
+                                    }
+                                }
                             }
                         }
                         (Some((path, name)), None) => {

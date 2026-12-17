@@ -509,6 +509,17 @@ pub fn resize_nearest(img: &Img, w: i32, h: i32) -> Img {
     });
     o
 }
+/// The part of `img` under `r` (cut to the picture).
+pub fn crop_rect(img: &Img, r: Rect) -> Img {
+    let r = r.clip(img.w, img.h);
+    let mut o = Img::new(r.w, r.h);
+    let n = (r.w * 4) as usize;
+    for y in 0..r.h {
+        let s = (((r.y + y) * img.w + r.x) * 4) as usize;
+        o.d[y as usize * n..(y as usize + 1) * n].copy_from_slice(&img.d[s..s + n]);
+    }
+    o
+}
 /// Crops or pads to `w` x `h`. `ax` and `ay` pick where the picture stays: 0 start, 1 middle, 2 end of each side.
 pub fn crop_pad(img: &Img, w: i32, h: i32, ax: i32, ay: i32) -> Img {
     let mut o = Img::new(w, h);

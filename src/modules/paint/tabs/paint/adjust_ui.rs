@@ -45,18 +45,39 @@ impl Paint {
                 }
             });
             ui.menu_button("Turn and flip", |ui| {
-                let mut quick = |ui: &mut egui::Ui, icon: &str, label: &str, tip: &str, whole: bool, f: fn(Img) -> Img| {
-                    if crate::theme::menu_item_icon(ui, icon, GROUP_5, label).on_hover_text(tip).clicked() {
-                        self.filter(d, whole, f);
-                        ui.close();
+                // With a selection a flip mirrors that part of the current layer; without one, the whole canvas.
+                let part = self.sel.is_some();
+                let flip_tip = |what: &str| if part { format!("Mirror the selection {what}") } else { format!("Mirror every layer {what}") };
+                if crate::theme::menu_item_icon(ui, "mirror", GROUP_5, "Flip horizontal").on_hover_text(flip_tip("left to right")).clicked() {
+                    if part {
+                        self.filter(d, false, |mut i| {
+                            ops::flip_h(&mut i);
+                            i
+                        });
+                    } else {
+                        self.reshape(d, ("mirror", "Flip horizontal"), |i| {
+                            let mut o = i.clone();
+                            ops::flip_h(&mut o);
+                            o
+                        });
                     }
-                };
-                quick(ui, "mirror", "Flip horizontal", "Mirror left to right", false, |mut i| {
-                    ops::flip_h(&mut i);
-                    i
-                });
-                quick(ui, "mirror", "Flip vertical", "Mirror top to bottom", false, |i| ops::flip_v(&i));
-                quick(ui, "rotate", "Rotate 90°", "Turn the whole picture a quarter", true, |i| ops::rot90(&i));
+                    ui.close();
+                }
+                if crate::theme::menu_item_icon(ui, "mirror", GROUP_5, "Flip vertical").on_hover_text(flip_tip("top to bottom")).clicked() {
+                    if part {
+                        self.filter(d, false, |i| ops::flip_v(&i));
+                    } else {
+                        self.reshape(d, ("mirror", "Flip vertical"), ops::flip_v);
+                    }
+                    ui.close();
+                }
+                if crate::theme::menu_item_icon(ui, "rotate", GROUP_5, "Rotate 90°")
+                    .on_hover_text("Turn the whole canvas, every layer, a quarter")
+                    .clicked()
+                {
+                    self.reshape(d, ("rotate", "Rotate 90°"), ops::rot90);
+                    ui.close();
+                }
             });
         });
     }
@@ -120,7 +141,7 @@ impl Paint {
             self.status = "The palette is empty: add colours to it first".into();
             return;
         }
-        let r = self.sel.unwrap_or(d.buf.full());
+        let r = self.sel.map_or(d.buf.full(), |s| s.clip(d.buf.w, d.buf.h));
         let before = d.buf.crop(r);
         let mut after = before.clone();
         ops::quantize_palette(&mut after, &self.palette);
