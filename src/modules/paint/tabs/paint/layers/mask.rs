@@ -101,7 +101,6 @@ impl Stack {
         live.end();
         incoming.resized = true;
         incoming.dirty = Some(incoming.full());
-        incoming.version = live.version + 1;
         let outgoing = std::mem::replace(live, incoming);
         if on {
             self.list[a].buf = Some(outgoing);

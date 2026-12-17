@@ -632,8 +632,8 @@ impl Paint {
 
     /// The whole canvas is redrawn from the stack and the change is counted for the undo step.
     fn touch_all(d: &mut Doc) {
+        // No version bump: the pixels did not change, and a new version made the layer's effects again (B13).
         d.buf.dirty = Some(d.buf.full());
-        d.buf.version += 1;
         Self::mark_changed(d);
     }
 

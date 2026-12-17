@@ -508,3 +508,19 @@ fn patched_effects_match(blur: u32) {
     s.fx_cache.lock().unwrap().clear();
     assert!(view == s.flat(&b), "patched effects differ from a full redraw (shadow blur {blur})");
 }
+
+#[test]
+fn switching_layers_keeps_their_effects_pictures() {
+    // A switch used to renumber the incoming layer's version, which made its effects again over the whole canvas (B13).
+    let mut b = PixBuf::new(16, 16, vec![0; 16 * 16 * 4]);
+    let mut s = Stack::default();
+    s.add(&mut b, None, None);
+    let k = s.active;
+    s.list[k].effects.outline.on = true;
+    let serial = |s: &Stack, b: &PixBuf| s.fx_pictures(b, None)[k].as_ref().map(|p| p.1);
+    let first = serial(&s, &b);
+    assert!(first.is_some());
+    s.switch(&mut b, 0);
+    s.switch(&mut b, k);
+    assert_eq!(serial(&s, &b), first, "the effects picture is kept across a layer switch");
+}

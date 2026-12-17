@@ -513,7 +513,6 @@ impl Stack {
         let Some(mut incoming) = self.list[to].buf.take() else { return };
         incoming.resized = true;
         incoming.dirty = Some(incoming.full());
-        incoming.version = live.version + 1;
         let outgoing = std::mem::replace(live, incoming);
         self.list[self.active].buf = Some(outgoing);
         self.active = to;
