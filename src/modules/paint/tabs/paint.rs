@@ -770,8 +770,8 @@ impl Tab for Paint {
         self.dialogs(&ctx, cx, &mut doc);
         if let Some(d) = doc.as_mut() {
             // Layer changes become one undo step each, a slider drag when the pointer is let go.
-            self.track_selection(d);
             d.stack.track(!ctx.input(|i| i.pointer.any_down()));
+            self.track_selection(d);
             d.stack.forget_lost(&d.buf);
         }
         if let Some(mut d) = doc {
