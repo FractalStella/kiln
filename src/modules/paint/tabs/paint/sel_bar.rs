@@ -51,9 +51,19 @@ impl Paint {
         let (a, b) = (self.to_screen(s.x as f32, s.y as f32), self.to_screen((s.x + s.w) as f32, (s.y + s.h) as f32));
         let view = self.canvas_rect;
         let tall = size::TOOL_BUTTON + size::GAP_M;
-        let below = b.y + size::GAP_M;
-        // Under the selection, or above it when the picture's edge is in the way; always inside the canvas.
-        let y = if below + tall < view.bottom() { below } else { (a.y - tall - size::GAP_M).max(view.top() + size::GAP_M) };
+        // The zoom pill owns the strip along the canvas's bottom edge, so the bar never goes down into it.
+        let floor = view.bottom() - (size::TOOL_BUTTON + size::GAP_S * 2.0 + size::GAP_M * 2.0);
+        let (top, bottom) = (a.y.max(view.top()), b.y.min(floor));
+        let below = bottom + size::GAP_M;
+        let above = top - tall - size::GAP_M;
+        // Just under the selection; above it when the floor is in the way; inside its lower edge when it fills the view.
+        let y = if below + tall <= floor {
+            below
+        } else if above >= view.top() + size::GAP_M {
+            above
+        } else {
+            (bottom - tall - size::GAP_M).max(view.top() + size::GAP_M)
+        };
         let half = SEL_BAR_HALF_W;
         let x = ((a.x + b.x) / 2.0).clamp(view.left() + half, (view.right() - half).max(view.left() + half));
         let mut act = None;
