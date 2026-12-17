@@ -30,9 +30,9 @@ on:
         type: string
         required: false
       skip_tests:
-        description: Build and deploy without running the tests (owner, 2026-12-12)
+        description: Build and deploy without running the tests here. Default yes (owner, 2026-12-17) - the tests run beside the beta in their own tests.yml run, started by the start_tests job. Set no to make this run wait for its own tests
         type: boolean
-        default: false
+        default: true
       deploy_run:
         description: Deploy only - the id of an earlier beta run whose builds to upload (no build, no tests); needs version
         type: string
@@ -168,6 +168,19 @@ jobs:
       version: ${{ needs.prepare.outputs.version }}
       linux_only: ${{ needs.prepare.outputs.linux_only == 'true' }}
       engine_windows: ${{ needs.prepare.outputs.engine == 'yes' && needs.prepare.outputs.linux_only != 'true' }}
+
+  # Owner, 2026-12-17: the beta and the tests are two runs in parallel, so testers get the beta while the tests run.
+  start_tests:
+    needs: prepare
+    if: inputs.deploy_run == '' && inputs.skip_tests && needs.prepare.outputs.dry_run == 'false' && github.ref == 'refs/heads/release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/tests.yml/dispatches" -f ref=release
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   # The Linux engine, its debug template and the C# engine built on GitHub, and every test against them
   # (.github/workflows/engine_tests.yml, shared with tests.yml).
