@@ -160,7 +160,7 @@ impl Paint {
             let tile_h = if view.grid { TILE_PREVIEW[1] as f32 + TILE_NAME_H + size::GAP_M } else { size::ROW_TALL };
             ui.spacing_mut().item_spacing = vec2(size::GAP_M, size::GAP_M);
             let dragging = !searching && egui::DragAndDrop::has_payload_of_type::<TileDrag>(&ctx);
-            if dragging && let Some(p) = ctx.pointer_hover_pos() {
+            if dragging && let Some(p) = ctx.pointer_interact_pos() {
                 // Held near the top or bottom of the list, a dragged tile scrolls it to reach the tiles out of view.
                 let seen = ui.clip_rect();
                 let speed = AUTOSCROLL * ctx.input(|i| i.stable_dt);
