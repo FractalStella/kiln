@@ -397,3 +397,8 @@ M-Notes.png is matched in the Notes module only. Screenshot checked (quick profi
 - Thin dock slider (BarSlider::thin, QA-0220): compiled and unit-tested for its value mapping only. Not seen in the app: the vertical offset of text over the track, the hover rectangle, and the Layers opacity row (height 22 to 30) beside the blend drop-down.
 - Paint dialogs on `theme::dialog_window` (QA-0220): compiled only; New canvas width now comes from the frame's default width, check it still fits. Hairlines in the Colour dock and the Adjust windows' thin sliders: not seen in the app.
 - Paint Layer effects form: hairlines between Outline, Drop shadow, Glow and the Apply row (compiled only, not seen in the app).
+
+## Spray brush and pinned brushes (2026-12-17)
+- Compiled and tested only by CI, never run in the real app: the Spray brush look and density, drag a tile to the tool column, pinned button drawing at 1 to 3 rail columns, reordering, the Set keys flow (including Esc and Backspace) and key matching.
+- Skipped on purpose: Dither, Clone stamp and Healing brush as brushes. They do not run through the brush engine (pixel patterns with the second colour, a copy source with Ctrl+click), so each needs engine work: a pattern setting for Dither, a source offset and heal step for Clone and Heal. Owner chose them on 2026-12-17; to do next.
+- Pinned keys are not listed in the Paint shortcuts window (its actions are static).

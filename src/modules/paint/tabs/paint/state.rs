@@ -111,6 +111,7 @@ impl Paint {
             wet_carry: None,
             damp: Default::default(),
             before_wet: None,
+            pin_recording: None,
             clone_src: None,
             clone_off: None,
             status: String::new(),

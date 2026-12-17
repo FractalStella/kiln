@@ -238,22 +238,27 @@ impl Paint {
         self.opts.brush = self.brush_tweaks.get(&b.uuid).cloned().unwrap_or(b);
     }
 
-    /// Picks a tool. Smudge and Blur are brushes of the shared engine (QA-0165): their buttons and keys pick that brush.
+    /// The brush a tool button stands for: Smudge, Blur and Spray are brushes of the shared engine (QA-0165).
+    pub(super) fn tool_brush_id(t: Tool) -> Option<&'static str> {
+        match t {
+            Tool::Smudge => Some(kiln::SMUDGE),
+            Tool::Blur => Some(kiln::BLUR),
+            Tool::Spray => Some(kiln::SPRAY),
+            _ => None,
+        }
+    }
+
+    /// Picks a tool. Smudge, Blur and Spray are brushes of the shared engine: their buttons and keys pick that brush.
     pub(super) fn select_tool(&mut self, t: Tool) {
-        let wet = [kiln::SMUDGE, kiln::BLUR];
-        let id = match t {
-            Tool::Smudge => kiln::SMUDGE,
-            Tool::Blur => kiln::BLUR,
-            _ => {
-                // The Brush button from Smudge or Blur goes back to the brush that was in use before.
-                if t == Tool::Brush && wet.contains(&self.opts.brush.uuid.as_str()) {
-                    let back = self.before_wet.take().and_then(|id| self.brush_original(&id)).unwrap_or_else(kiln::default_brush);
-                    self.pick_brush(back);
-                }
-                return self.tool = t;
+        let Some(id) = Self::tool_brush_id(t) else {
+            // The Brush button from one of those goes back to the brush that was in use before.
+            if t == Tool::Brush && self.on_tool_brush() {
+                let back = self.before_wet.take().and_then(|id| self.brush_original(&id)).unwrap_or_else(kiln::default_brush);
+                self.pick_brush(back);
             }
+            return self.tool = t;
         };
-        if !wet.contains(&self.opts.brush.uuid.as_str()) {
+        if !self.on_tool_brush() {
             self.before_wet = Some(self.opts.brush.uuid.clone());
         }
         if let Some(b) = self.brush_original(id) {
@@ -262,12 +267,19 @@ impl Paint {
         self.tool = Tool::Brush;
     }
 
-    /// Whether the tool column lights the tool `t`: Smudge and Blur are lit while their brush is the current one.
+    /// Whether the current brush is the one of Smudge, Blur or Spray.
+    fn on_tool_brush(&self) -> bool {
+        [kiln::SMUDGE, kiln::BLUR, kiln::SPRAY].contains(&self.opts.brush.uuid.as_str())
+    }
+
+    /// Whether the tool column lights the tool `t`: Smudge, Blur and Spray are lit while their brush is the current
+    /// one, and the Brush button while it is any other brush that is not pinned to the column.
     pub(super) fn tool_lit(&self, t: Tool) -> bool {
-        match t {
-            Tool::Smudge => self.tool == Tool::Brush && self.opts.brush.uuid == kiln::SMUDGE,
-            Tool::Blur => self.tool == Tool::Brush && self.opts.brush.uuid == kiln::BLUR,
-            Tool::Brush => self.tool == Tool::Brush && ![kiln::SMUDGE, kiln::BLUR].contains(&self.opts.brush.uuid.as_str()),
+        match (t, Self::tool_brush_id(t)) {
+            (Tool::Brush, _) => {
+                self.tool == Tool::Brush && !self.on_tool_brush() && !self.brush_shelf.is_pinned(&self.opts.brush.uuid)
+            }
+            (_, Some(id)) => self.tool == Tool::Brush && self.opts.brush.uuid == id,
             _ => self.tool == t,
         }
     }
