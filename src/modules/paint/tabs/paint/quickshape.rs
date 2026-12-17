@@ -11,7 +11,11 @@ pub enum Snap {
     /// A turned rectangle: its four corners in order.
     Quad([(f32, f32); 4]),
     /// A turned ellipse: its middle, its two radii and how far it is turned, in degrees.
-    TurnedEllipse { c: (f32, f32), r: (f32, f32), deg: f32 },
+    TurnedEllipse {
+        c: (f32, f32),
+        r: (f32, f32),
+        deg: f32,
+    },
 }
 
 /// A path shorter than this (in texels) is a dot, not a shape.

@@ -635,13 +635,10 @@ fn fill_fringe(b: &mut PixBuf, filled: &FillMask, area: Rect, sel: Option<Rect>,
             }
             // The colour just beyond: the unfilled neighbour least like the filled colour.
             let s = seed.map(|v| v as f32);
-            let far = around()
-                .filter(|&(nx, ny)| !filled.get(nx, ny))
-                .map(|(nx, ny)| px_at(b, nx, ny))
-                .max_by(|a, c| {
-                    let gap = |p: &[f32; 4]| (0..4).map(|k| (p[k] - s[k]).abs()).fold(0.0, f32::max);
-                    gap(a).total_cmp(&gap(c))
-                });
+            let far = around().filter(|&(nx, ny)| !filled.get(nx, ny)).map(|(nx, ny)| px_at(b, nx, ny)).max_by(|a, c| {
+                let gap = |p: &[f32; 4]| (0..4).map(|k| (p[k] - s[k]).abs()).fold(0.0, f32::max);
+                gap(a).total_cmp(&gap(c))
+            });
             let Some(far) = far else { continue };
             let u = under.map(|v| v as f32);
             let d: [f32; 4] = std::array::from_fn(|k| far[k] - s[k]);

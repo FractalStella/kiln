@@ -51,8 +51,10 @@ impl Paint {
             crate::theme::sub_menu(ui, "Turn and flip", "rotate", |ui| {
                 // With a selection a flip mirrors that part of the current layer; without one, the whole canvas.
                 let part = self.sel.is_some();
-                let flip_tip = |what: &str| if part { format!("Mirror the selection {what}") } else { format!("Mirror every layer {what}") };
-                if crate::theme::menu_item_icon(ui, "mirror", GROUP_5, "Flip horizontal").on_hover_text(flip_tip("left to right")).clicked() {
+                let flip_tip =
+                    |what: &str| if part { format!("Mirror the selection {what}") } else { format!("Mirror every layer {what}") };
+                if crate::theme::menu_item_icon(ui, "mirror", GROUP_5, "Flip horizontal").on_hover_text(flip_tip("left to right")).clicked()
+                {
                     if part {
                         // A filter on a hidden layer would change what can't be seen (F18).
                         if self.refuse_hidden(d) {
@@ -72,7 +74,8 @@ impl Paint {
                     }
                     ui.close();
                 }
-                if crate::theme::menu_item_icon(ui, "mirror_h", GROUP_5, "Flip vertical").on_hover_text(flip_tip("top to bottom")).clicked() {
+                if crate::theme::menu_item_icon(ui, "mirror_h", GROUP_5, "Flip vertical").on_hover_text(flip_tip("top to bottom")).clicked()
+                {
                     if part {
                         if !self.refuse_hidden(d) {
                             self.filter(d, false, |i| ops::flip_v(&i));
@@ -365,11 +368,17 @@ impl Paint {
                 self.adjust.reset(kind);
             }
             ui.add_space(crate::theme::size::GAP_L);
-            if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel  Esc").on_hover_text("Close and put every pixel back").clicked() {
+            if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel  Esc")
+                .on_hover_text("Close and put every pixel back")
+                .clicked()
+            {
                 *act = Some(false);
             }
             let apply = format!("Apply to {}  Enter", if target.is_empty() { "layer" } else { target });
-            if crate::theme::btn_icon(ui, "check", crate::theme::SUCCESS, &apply).on_hover_text("Bake the change into the layer, as one undo step").clicked() {
+            if crate::theme::btn_icon(ui, "check", crate::theme::SUCCESS, &apply)
+                .on_hover_text("Bake the change into the layer, as one undo step")
+                .clicked()
+            {
                 *act = Some(true);
             }
         });

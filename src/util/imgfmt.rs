@@ -199,7 +199,8 @@ fn tiff_res_entries(b: &[u8]) -> Option<(bool, Vec<(usize, u16)>)> {
     let le = b.get(..2)? == b"II";
     let ifd = tiff_u32(b, 4, le)? as usize;
     let n = tiff_u16(b, ifd, le)? as usize;
-    let found = (0..n).map(|e| ifd + 2 + e * 12).filter_map(|at| Some((at, tiff_u16(b, at, le)?))).filter(|(_, t)| matches!(t, 282 | 283 | 296));
+    let found =
+        (0..n).map(|e| ifd + 2 + e * 12).filter_map(|at| Some((at, tiff_u16(b, at, le)?))).filter(|(_, t)| matches!(t, 282 | 283 | 296));
     Some((le, found.collect()))
 }
 fn tiff_u16(b: &[u8], i: usize, le: bool) -> Option<u16> {

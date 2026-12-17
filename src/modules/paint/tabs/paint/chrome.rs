@@ -252,7 +252,8 @@ impl Paint {
                         }
                         None => {
                             let kept = self.kept.get(&id).cloned();
-                            if let Some((w, h, px, tags)) = cx.shared.texture(id).map(|t| (t.w as i32, t.h as i32, t.rgba.to_vec(), t.tags)) {
+                            if let Some((w, h, px, tags)) = cx.shared.texture(id).map(|t| (t.w as i32, t.h as i32, t.rgba.to_vec(), t.tags))
+                            {
                                 let copy = self.add_tex(cx, &name, w, h, px);
                                 cx.shared.set_texture_tags(copy, tags);
                                 if let Some(kept) = kept {

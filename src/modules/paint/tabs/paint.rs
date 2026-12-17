@@ -1316,11 +1316,6 @@ impl Paint {
         if self.clear[usize::from(second)] { [0; 4] } else { rgba(if second { self.c2 } else { self.c1 }) }
     }
 
-    fn eff_opts(&self) -> Opts {
-        let mut o = self.tool_opts(self.tool);
-        o.size = pressed(o.size, self.size_pressure());
-        o
-    }
     /// The options `tool` paints with, before pen pressure.
     fn tool_opts(&self, tool: Tool) -> Opts {
         let mut o = self.opts.clone();
@@ -1418,7 +1413,15 @@ impl Paint {
             && !matches!(tool, Tool::Select | Tool::Lasso | Tool::Wand | Tool::Move);
         doc.buf.begin();
         let lays_colour = match tool {
-            Tool::Brush | Tool::Pencil | Tool::Dither | Tool::Spray | Tool::Fill | Tool::Line | Tool::Rect | Tool::Ellipse | Tool::Gradient => true,
+            Tool::Brush
+            | Tool::Pencil
+            | Tool::Dither
+            | Tool::Spray
+            | Tool::Fill
+            | Tool::Line
+            | Tool::Rect
+            | Tool::Ellipse
+            | Tool::Gradient => true,
             Tool::Lasso => self.opts.lasso_fill,
             _ => false,
         };
@@ -2210,7 +2213,8 @@ impl Paint {
         let (label, ext) = (fmt.label(), fmt.ext());
         // Encoded on the dialog's worker thread once a place is picked: a big canvas took seconds on the UI (B8).
         // The picture comes from the kept all-layers picture, which composes only what changed since it was read.
-        let job = fmt.prepare(&doc.stack, &doc.buf, doc.flat(), tags, quality, colour);
+        let flat = doc.flat();
+        let job = fmt.prepare(&doc.stack, &doc.buf, flat, tags, quality, colour);
         crate::ui::files::save(
             move || crate::ui::files::Dialog::new().add_filter(label, &[ext]).set_file_name(&n),
             move |p| {

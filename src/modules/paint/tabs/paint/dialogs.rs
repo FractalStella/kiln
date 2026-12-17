@@ -284,7 +284,9 @@ impl Paint {
                         ui.add(egui::TextEdit::singleline(&mut name).hint_text("image").desired_width(f32::INFINITY));
                     });
                     ui.horizontal(|ui| {
-                        if crate::theme::icon_text_button(ui, "plus", "As new canvas", !into, "Open the picture as a canvas of its own").clicked() {
+                        if crate::theme::icon_text_button(ui, "plus", "As new canvas", !into, "Open the picture as a canvas of its own")
+                            .clicked()
+                        {
                             into = false;
                         }
                         let here = crate::theme::enabled_group(ui, canvas.is_some(), "No canvas is open", |ui| {
@@ -304,19 +306,34 @@ impl Paint {
                         Some((cw, ch)) => fit_size(img.w, img.h, cw, ch, true),
                         None => {
                             size_ui(ui, &mut w, &mut h);
-                            if crate::theme::btn_icon(ui, "fit", crate::theme::GROUP_6, "Source size").on_hover_text("The picture's own size, shrunk to fit if it is too big").clicked() {
+                            if crate::theme::btn_icon(ui, "fit", crate::theme::GROUP_6, "Source size")
+                                .on_hover_text("The picture's own size, shrunk to fit if it is too big")
+                                .clicked()
+                            {
                                 (w, h) = fit_size(img.w, img.h, max, max, false);
                             }
                             (w, h)
                         }
                     };
-                    ui.label(egui::RichText::new(format!("{} x {} px, placed at {tw} x {th} px", img.w, img.h)).color(crate::theme::TEXT_MUTED));
+                    ui.label(
+                        egui::RichText::new(format!("{} x {} px, placed at {tw} x {th} px", img.w, img.h)).color(crate::theme::TEXT_MUTED),
+                    );
                     if (tw, th) != (img.w, img.h) {
                         ui.horizontal(|ui| {
-                            if crate::theme::icon_text_button(ui, "sparkle", "Smooth", smooth, "Bicubic: soft edges, for photos and paintings").clicked() {
+                            if crate::theme::icon_text_button(
+                                ui,
+                                "sparkle",
+                                "Smooth",
+                                smooth,
+                                "Bicubic: soft edges, for photos and paintings",
+                            )
+                            .clicked()
+                            {
                                 smooth = true;
                             }
-                            if crate::theme::icon_text_button(ui, "grid", "Nearest", !smooth, "Keeps hard pixel edges, for pixel art").clicked() {
+                            if crate::theme::icon_text_button(ui, "grid", "Nearest", !smooth, "Keeps hard pixel edges, for pixel art")
+                                .clicked()
+                            {
                                 smooth = false;
                             }
                         });

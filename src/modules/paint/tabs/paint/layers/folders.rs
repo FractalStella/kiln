@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 /// One entry of a level of the tree, bottom first: a layer, or a folder with the entries inside it.
-pub(super) enum Node {
+pub(in super::super) enum Node {
     Layer(usize),
     Folder(usize, Vec<Node>),
 }

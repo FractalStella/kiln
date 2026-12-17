@@ -346,6 +346,7 @@ impl Previews {
         self.map.insert(key, (t, std::cell::Cell::new(self.clock.get())));
         self.made += 1;
     }
+    #[cfg(test)]
     pub fn len(&self) -> usize {
         self.map.len()
     }

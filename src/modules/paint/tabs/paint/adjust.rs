@@ -285,9 +285,10 @@ pub fn auto_levels(hist: &[u32; 256], clip: f32) -> Option<(f32, f32)> {
         return None;
     }
     let cut = (total as f64 * f64::from(clip)) as u64;
-    let edge = |order: &mut dyn Iterator<Item = usize>| {
+    let edge = |mut order: &mut dyn Iterator<Item = usize>| {
         let mut seen = 0u64;
-        order.find(|v| {
+        // `find` needs a sized iterator: the `&mut dyn` itself is one.
+        Iterator::find(&mut order, |v| {
             seen += u64::from(hist[*v]);
             seen > cut
         })

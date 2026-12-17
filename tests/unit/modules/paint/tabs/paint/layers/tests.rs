@@ -669,7 +669,7 @@ fn a_new_folder_passes_its_contents_through_and_isolated_mixes_them_alone() {
 #[test]
 fn isolated_saves_and_old_folders_load_isolated() {
     let (mut s, b) = multiply_in_folder();
-    let (mut meta, pics) = s.save(&b).unwrap();
+    let (mut meta, pics) = s.save(&b).unwrap().unwrap();
     let (t, _) = Stack::load(&meta, &pics, &s.flat(&b), 4, 4).unwrap();
     assert!(!t.list[2].isolated);
     s.list[2].isolated = true;
@@ -679,7 +679,7 @@ fn isolated_saves_and_old_folders_load_isolated() {
     }
     let (old, _) = Stack::load(&meta, &pics, &isolated_look, 4, 4).unwrap();
     assert!(old.list[2].isolated, "folders saved before pass through keep their isolated look");
-    let (meta, pics) = s.save(&b).unwrap();
+    let (meta, pics) = s.save(&b).unwrap().unwrap();
     let (t, _) = Stack::load(&meta, &pics, &isolated_look, 4, 4).unwrap();
     assert!(t.list[2].isolated);
 }
@@ -821,7 +821,7 @@ fn effect_settings_are_saved_while_the_effects_are_off() {
     let mut s = Stack::default();
     s.add(&mut b, None, None);
     s.list[1].effects.outline.size = 7;
-    let (meta, pics) = s.save(&b).unwrap();
+    let (meta, pics) = s.save(&b).unwrap().unwrap();
     let (t, _) = Stack::load(&meta, &pics, &s.flat(&b), 4, 4).unwrap();
     assert_eq!(t.list[1].effects.outline.size, 7);
 }

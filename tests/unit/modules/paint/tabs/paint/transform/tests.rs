@@ -23,10 +23,14 @@ fn xf(w: i32, h: i32, c: (f32, f32)) -> Xform {
         liq_last: (0.0, 0.0),
         liq_rev: false,
         liq_touched: false,
+        liq_patch: None,
+        drawn: None,
         held: None,
         dirty: false,
+        bounds: Rect::new(0, 0, 0, 0),
         mask: Img::new(w, h),
         hist: Hist::default(),
+        flipped: (false, false),
     }
 }
 
@@ -113,7 +117,17 @@ fn a_press_grabs_a_handle_then_the_inside_then_the_ring_around() {
 }
 
 fn pose(x: f32) -> Pose {
-    Pose { c: (x, 0.0), scale: (1.0, 1.0), deg: 0.0, smooth: true, quad: NO_QUAD, mesh_n: 4, mesh: [(0.0, 0.0); MESH_LEN], liq: 0 }
+    Pose {
+        c: (x, 0.0),
+        scale: (1.0, 1.0),
+        deg: 0.0,
+        smooth: true,
+        quad: NO_QUAD,
+        mesh_n: 4,
+        mesh: [(0.0, 0.0); MESH_LEN],
+        liq: 0,
+        flip: (false, false),
+    }
 }
 
 #[test]

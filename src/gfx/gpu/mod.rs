@@ -633,7 +633,12 @@ impl Compositor {
             for x in (x0..x1).step_by(ZERO_TILE as usize) {
                 let ext = wgpu::Extent3d { width: (x1 - x).min(ZERO_TILE), height: (y1 - y).min(ZERO_TILE), depth_or_array_layers: 1 };
                 enc.copy_texture_to_texture(
-                    wgpu::TexelCopyTextureInfo { texture: zero, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+                    wgpu::TexelCopyTextureInfo {
+                        texture: zero,
+                        mip_level: 0,
+                        origin: wgpu::Origin3d::ZERO,
+                        aspect: wgpu::TextureAspect::All,
+                    },
                     wgpu::TexelCopyTextureInfo {
                         texture: &t.stage.tex,
                         mip_level: 0,
@@ -672,15 +677,13 @@ impl Compositor {
         let full = [0, 0, w, h];
         let mut pool = std::mem::take(&mut self.pool);
         let area = match area {
-            Some(a) if !pool.is_empty() && self.display.is_some() && !layers.iter().any(|l| l.fx.is_some()) => {
-                match cut(a, full) {
-                    Some(a) => a,
-                    None => {
-                        self.pool = pool;
-                        return;
-                    }
+            Some(a) if !pool.is_empty() && self.display.is_some() && !layers.iter().any(|l| l.fx.is_some()) => match cut(a, full) {
+                Some(a) => a,
+                None => {
+                    self.pool = pool;
+                    return;
                 }
-            }
+            },
             _ => full,
         };
         if pool.is_empty() {

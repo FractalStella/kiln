@@ -397,7 +397,9 @@ impl Stack {
         self.track(true);
         let size = (live.w, live.h);
         let looks = match frame {
-            Some(_) => self.every_layer().filter(|l| l.fill.is_some() || l.text.is_some()).map(|l| (l.uid, l.fill, l.text.clone())).collect(),
+            Some(_) => {
+                self.every_layer().filter(|l| l.fill.is_some() || l.text.is_some()).map(|l| (l.uid, l.fill, l.text.clone())).collect()
+            }
             None => vec![],
         };
         let parked = self.park(live);

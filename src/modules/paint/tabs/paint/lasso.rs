@@ -512,7 +512,15 @@ pub fn warp(image: &Img, p: [(f32, f32); 4], smooth: bool, canvas: (i32, i32)) -
 
 /// The picture turned by `degrees` and scaled, centred on canvas point `centre`. Only the part inside a
 /// `canvas`-sized area is made; returns it and its top left corner (a 1 by 1 clear picture when none of it shows).
-pub fn transform(image: &Img, degrees: f32, scale_x: f32, scale_y: f32, smooth: bool, centre: (f32, f32), canvas: (i32, i32)) -> (Img, i32, i32) {
+pub fn transform(
+    image: &Img,
+    degrees: f32,
+    scale_x: f32,
+    scale_y: f32,
+    smooth: bool,
+    centre: (f32, f32),
+    canvas: (i32, i32),
+) -> (Img, i32, i32) {
     let (sin, cos) = degrees.to_radians().sin_cos();
     let (sx, sy) = (if scale_x.abs() < 0.01 { 0.01 } else { scale_x }, if scale_y.abs() < 0.01 { 0.01 } else { scale_y });
     let (half_w, half_h) = (image.w as f32 / 2.0, image.h as f32 / 2.0);
@@ -706,12 +714,7 @@ impl DistLine {
 /// The exact squared distance from every cell of a `w` by `h` grid to the nearest cell where `seed(x, y)` holds
 /// (Felzenszwalb and Huttenlocher's two-pass transform, linear in the cells, run in parallel). Each row of distances
 /// goes to `row(y, distances, out)`, which fills that row of the returned one-byte-per-cell grid.
-fn distance_rows(
-    w: usize,
-    h: usize,
-    seed: impl Fn(usize, usize) -> bool + Sync,
-    row: impl Fn(usize, &[f64], &mut [u8]) + Sync,
-) -> Vec<u8> {
+fn distance_rows(w: usize, h: usize, seed: impl Fn(usize, usize) -> bool + Sync, row: impl Fn(usize, &[f64], &mut [u8]) + Sync) -> Vec<u8> {
     use rayon::prelude::*;
     let cols: Vec<Vec<f32>> = (0..w)
         .into_par_iter()

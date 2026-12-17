@@ -1,8 +1,8 @@
 use super::docks::{dock_form, dock_hint};
 use super::{Doc, Paint, lasso, layers, ops};
 use crate::theme::size;
-use std::time::{Duration, Instant};
 use eframe::egui;
+use std::time::{Duration, Instant};
 
 /// A layer row: the tall panel row, with its preview inside the row's gaps (QA-0006).
 const ROW_H: f32 = size::ROW_TALL;
@@ -177,7 +177,11 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         if !f.folder {
             item(ui, true, "", "lock", TEXT_SECONDARY, if f.locked { "Unlock pixels" } else { "Lock pixels" }, Menu::Lock);
         } else {
-            let text = if f.isolated { "Pass through: mix the contents onto what is below" } else { "Isolate: mix the contents on their own first" };
+            let text = if f.isolated {
+                "Pass through: mix the contents onto what is below"
+            } else {
+                "Isolate: mix the contents on their own first"
+            };
             item(ui, true, "", "group", GROUP_2, text, Menu::Isolate);
         }
         item(ui, !f.folder, "A folder has no pixels of its own", "select", GROUP_6, "Select pixels", Menu::SelectPixels);
@@ -947,7 +951,7 @@ impl Paint {
             }
         });
         // One undo step per press: a slider drag changes the fill every frame.
-        let held_id = egui::Id::new("paint_fill_held");
+        let held_id = egui::Id::unique("paint_fill_held");
         let held = ui.input(|i| i.pointer.any_down());
         let was_held = ui.data(|m| m.get_temp::<bool>(held_id).unwrap_or(false));
         if raster {

@@ -432,7 +432,8 @@ impl Xform {
     fn left_alone(&self, buf: &super::buf::PixBuf) -> bool {
         let Some(area) = self.area else { return false };
         let middle = (area.x as f32 + area.w as f32 / 2.0, area.y as f32 + area.h as f32 / 2.0);
-        let still = self.c == middle && self.scale == (1.0, 1.0) && self.deg == 0.0 && self.is_plain() && !self.has_mesh() && self.liq.is_none();
+        let still =
+            self.c == middle && self.scale == (1.0, 1.0) && self.deg == 0.0 && self.is_plain() && !self.has_mesh() && self.liq.is_none();
         // A flip changes the piece itself, so compare it with what it was lifted from.
         still && {
             let now = lasso::crop(buf, area, self.shape.as_ref());

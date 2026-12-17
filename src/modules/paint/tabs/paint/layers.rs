@@ -14,7 +14,9 @@ pub use fill_layer::{Fill, KINDS as FILL_KINDS, Kind as FillKind};
 pub use folders::Place;
 pub use mask::{mask_value, values_to_mask};
 pub use text_layer::{ALIGNS, Align, FONTS, GAP as TEXT_GAP, MAX_SIZE as TEXT_MAX, TextLayer};
-pub use text_layer::{covers as text_covers, default_size as text_default_size, image as text_image, line_step as text_line_step, measure as text_measure};
+pub use text_layer::{
+    covers as text_covers, default_size as text_default_size, image as text_image, line_step as text_line_step, measure as text_measure,
+};
 use undo::Step;
 pub use undo::{KEPT, StepRow};
 
@@ -545,6 +547,7 @@ impl Stack {
     }
     /// The pixel at (x, y) as it shows on the canvas, all layers together: what the colour picker takes, so an empty
     /// layer over the Background (QA-0053) still picks the colour seen.
+    #[cfg(test)]
     pub fn seen(&self, live: &PixBuf, x: i32, y: i32) -> [u8; 4] {
         self.seer(live)(x, y)
     }
@@ -1086,7 +1089,9 @@ impl Stack {
                 masks.push(png(b).map_err(|e| format!("the mask of {}: {e}", self.list[k].name))?);
             }
         }
-        let mut pictures = (0..self.list.len()).map(|k| png(self.pixels(k, live)).map_err(|e| format!("{}: {e}", self.list[k].name))).collect::<Result<Vec<_>, _>>()?;
+        let mut pictures = (0..self.list.len())
+            .map(|k| png(self.pixels(k, live)).map_err(|e| format!("{}: {e}", self.list[k].name)))
+            .collect::<Result<Vec<_>, _>>()?;
         pictures.extend(masks);
         Ok(Some((meta, pictures)))
     }
