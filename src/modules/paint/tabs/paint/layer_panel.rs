@@ -942,13 +942,15 @@ impl Paint {
         dock_form(ui, |ui| {
             head(ui, &mut fx.outline.on, "edge", "Outline", &mut fx.outline.colour);
             px_bar(ui, &mut fx.outline.size, 1..=FX_MAX_SIZE, "Size", "scale");
+            crate::theme::hairline(ui);
             head(ui, &mut fx.shadow.on, "light", "Drop shadow", &mut fx.shadow.colour);
             px_bar(ui, &mut fx.shadow.dx, -FX_MAX_OFFSET..=FX_MAX_OFFSET, "X", "move");
             px_bar(ui, &mut fx.shadow.dy, -FX_MAX_OFFSET..=FX_MAX_OFFSET, "Y", "move");
             px_bar(ui, &mut fx.shadow.blur, 0..=FX_MAX_SIZE, "Blur", "liquid");
+            crate::theme::hairline(ui);
             head(ui, &mut fx.glow.on, "sparkle", "Glow", &mut fx.glow.colour);
             px_bar(ui, &mut fx.glow.size, 1..=FX_MAX_SIZE, "Size", "scale");
-            ui.separator();
+            crate::theme::hairline(ui);
             let can = fx.any();
             if crate::theme::enabled_group(ui, can, "No effect is on", |ui| crate::theme::btn_icon(ui, "check", FX_TINT, "Apply effects"))
                 .inner

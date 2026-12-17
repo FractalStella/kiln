@@ -45,3 +45,4 @@ Any of them is an external dependency (approval, docs/dependencies.md). Meanwhil
 - Home "Continue": I found no button named Continue in src/app/home; ACCENT is used for the recent card's hover outline (mod.rs:377), the arrange marks (556, 577) and the guide button (735). Is the hover outline right, since the card is not a current item? Tell me which one you meant and I will fix it.
 - Git "Send invitation" (Add a collaborator window, projects.rs) is a filled main button next to other filled buttons on its screen: should it be a normal button, since the screen already has its main action?
 - Stable releases (stable.yml): should a stable ship when some tests fail, like betas do (owner, 2026-12-12), or only when every test passes? It waits for green for now.
+- Paint Navigator: there is a dock tab and a floating card (View menu). Keep both, or drop the card (one way to do each action)? Asked 2026-12-17 (QA-0220).
