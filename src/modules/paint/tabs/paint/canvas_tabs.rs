@@ -137,16 +137,16 @@ impl Paint {
                         pick = Some(id);
                     }
                     resp.context_menu(|ui| {
-                        if crate::theme::btn(ui, "Rename…").clicked() {
+                        if crate::theme::menu_item(ui, "Rename…").clicked() {
                             rename = Some(id);
                             ui.close();
                         }
                         crate::theme::enabled_group(ui, !single, "This is the only open canvas", |ui| {
-                            if crate::theme::btn(ui, "Close tab").clicked() {
+                            if crate::theme::menu_item(ui, "Close tab").clicked() {
                                 close = Some(id);
                                 ui.close();
                             }
-                            if crate::theme::btn(ui, "Close other tabs").clicked() {
+                            if crate::theme::menu_item(ui, "Close other tabs").clicked() {
                                 others = Some(id);
                                 ui.close();
                             }

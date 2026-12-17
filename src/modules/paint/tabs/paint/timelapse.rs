@@ -359,7 +359,7 @@ impl Paint {
                     rp.playing = false;
                 }
             });
-            close = crate::theme::quiet_button(ui, "Close", "Stop the replay").clicked();
+            close = crate::theme::icon_btn(ui, "close", "Close: stop the replay").clicked();
         });
         if !close {
             self.replay = Some(rp);

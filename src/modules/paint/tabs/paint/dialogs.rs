@@ -82,11 +82,15 @@ impl Paint {
             Dialog::Resize { mut w, mut h, mut mode, mut anchor } => {
                 win("Resize canvas").show(ctx, |ui| {
                     size_ui(ui, &mut w, &mut h);
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut mode, ResizeMode::Smooth, "Scale (smooth)");
-                        ui.selectable_value(&mut mode, ResizeMode::Scale, "Scale (nearest)");
-                        ui.selectable_value(&mut mode, ResizeMode::Crop, "Crop / pad");
-                    });
+                    crate::theme::segmented_icons(
+                        ui,
+                        &mut mode,
+                        &[
+                            (ResizeMode::Smooth, "blend", "Scale smooth", "Scale the picture with smooth resampling"),
+                            (ResizeMode::Scale, "paint", "Scale pixels", "Scale the picture keeping hard pixels (nearest)"),
+                            (ResizeMode::Crop, "fit", "Crop or pad", "Keep the pixels as they are: cut the edges or add room"),
+                        ],
+                    );
                     if mode == ResizeMode::Crop {
                         anchor_grid(ui, &mut anchor);
                     }
@@ -236,13 +240,22 @@ impl Paint {
                         ui.text_edit_singleline(&mut name);
                     });
                     ui.horizontal(|ui| {
-                        ui.selectable_value(&mut into, false, "As new canvas");
-                        crate::theme::enabled_group(ui, doc.is_some(), "No canvas is open", |ui| {
-                            ui.selectable_value(&mut into, true, "Into current canvas")
-                        });
+                        if crate::theme::icon_text_button(ui, "plus", "As new canvas", !into, "Open the picture as a canvas of its own")
+                            .clicked()
+                        {
+                            into = false;
+                        }
+                        if crate::theme::enabled_group(ui, doc.is_some(), "No canvas is open", |ui| {
+                            crate::theme::icon_text_button(ui, "layers", "Into current canvas", into, "Add the picture as a layer of this canvas")
+                        })
+                        .inner
+                        .clicked()
+                        {
+                            into = true;
+                        }
                     });
                     size_ui(ui, &mut w, &mut h);
-                    if crate::theme::btn(ui, "Source size").clicked() {
+                    if crate::theme::btn_icon(ui, "fit", crate::theme::GROUP_6, "Source size").clicked() {
                         w = img.w.clamp(new_texture::MIN_SIDE, new_texture::MAX_SIDE);
                         h = img.h.clamp(new_texture::MIN_SIDE, new_texture::MAX_SIDE);
                     }

@@ -12,7 +12,7 @@ impl Paint {
     /// The Edit menu; `d` is the canvas that is open.
     pub(super) fn edit_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         let selected = self.sel.is_some();
-        crate::theme::menu_text(ui, "Edit", |ui| {
+        crate::theme::menu_text(ui, "pen", "Edit", |ui| {
             let none = "Select an area first";
             if crate::theme::enabled_group(ui, selected, none, |ui| {
                 crate::theme::menu_item(ui, "Copy selection").on_hover_text("Copy the selected area (Ctrl+C)")
@@ -69,7 +69,7 @@ impl Paint {
     /// The menu bar's Select menu: select all, deselect, invert, pick by pixels or colour, grow, shrink, fill, crop.
     pub(super) fn select_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         let selected = self.sel.is_some();
-        crate::theme::menu_text(ui, "Select", |ui| {
+        crate::theme::menu_text(ui, "select", "Select", |ui| {
             let none = "Select an area first";
             if crate::theme::menu_item(ui, "Select all").on_hover_text(&actions::tip(&actions::SELECT_ALL)).clicked() {
                 self.sel = Some(d.buf.full());

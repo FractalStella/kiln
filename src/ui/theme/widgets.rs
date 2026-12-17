@@ -605,10 +605,12 @@ pub fn stretch_button(ui: &mut egui::Ui, preset: i64, colour: Color32, tip: &str
     resp.on_hover_text(tip)
 }
 
-/// A sub-menu entry with its own icon and colour: "Add scene" opens the kinds of scene.
+/// A sub-menu entry with its own icon and colour: "Add scene" opens the kinds of scene. The › sits at the menu's right
+/// edge (the justified row, not the text's width), so every row's arrow lines up.
 pub fn sub_menu(ui: &mut egui::Ui, text: &str, glyph_id: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
     let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(body(ui)), TEXT);
-    let (rect, resp) = ui.allocate_exact_size(vec2(gal.size().x + 62.0, 24.0), egui::Sense::click());
+    let (_, resp) = ui.allocate_exact_size(vec2(gal.size().x + 62.0, 24.0), egui::Sense::click());
+    let rect = resp.rect;
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
     let p = ui.painter();
     if resp.hovered() {
@@ -619,6 +621,13 @@ pub fn sub_menu(ui: &mut egui::Ui, text: &str, glyph_id: &str, add: impl FnOnce(
     p.text(rect.right_center() - vec2(10.0, 0.0), egui::Align2::CENTER_CENTER, "›", FontId::proportional(body(ui)), TEXT_MUTED);
     egui::containers::menu::SubMenu::new().show(ui, &resp, add);
     resp
+}
+
+/// A menu's entries, scrolling when they would run past the bottom of the window, so a long right-click menu opened
+/// low on a small screen keeps its last entries reachable above the status bar.
+pub fn fit_menu<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let room = (ui.ctx().content_rect().bottom() - ui.next_widget_position().y - 36.0).max(120.0);
+    egui::ScrollArea::vertical().id_salt("fit_menu").max_height(room).show(ui, add).inner
 }
 
 /// The colour of well-known kinds of things, so a tab named "Sounds" is green wherever it appears.
@@ -709,21 +718,39 @@ fn even_rows(widths: &mut [f32], wrapped: &[(usize, f32, usize)], room: f32) -> 
     out
 }
 pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &[(T, &str, &str)]) -> bool {
+    let items: Vec<(T, &str, &str, &str)> = items.iter().map(|(v, t, tip)| (*v, "", *t, *tip)).collect();
+    segmented_icons(ui, value, &items)
+}
+
+/// `segmented` with an icon on each choice, `(value, glyph, label, tip)`: the icon in its colour sits before the
+/// label, and a choice with an empty label is the icon alone (the tip names it). The chosen one is lit in its icon's
+/// colour (docs/design.md: icons and colour over plain text).
+pub fn segmented_icons<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &[(T, &str, &str, &str)]) -> bool {
+    const ICON_W: f32 = 18.0;
     let font = FontId::new(body(ui), semibold());
-    let natural: Vec<f32> =
-        items.iter().map(|(_, t, _)| ui.painter().layout_no_wrap(t.to_string(), font.clone(), TEXT).size().x + 22.0).collect();
+    let extra = |g: &str, t: &str| match (g.is_empty(), t.is_empty()) {
+        (true, _) => 22.0,
+        (false, true) => 6.0 + ICON_W,
+        (false, false) => 22.0 + ICON_W,
+    };
+    let natural: Vec<f32> = items
+        .iter()
+        .map(|(_, g, t, _)| ui.painter().layout_no_wrap(t.to_string(), font.clone(), TEXT).size().x + extra(*g, *t))
+        .collect();
     let avail: f32 = ui.available_width();
     let room: f32 = (avail - 4.0).max(40.0);
     let shown: Vec<String> = items
         .iter()
         .zip(&natural)
-        .map(
-            |((_, t, _), w)| {
-                if *w > room && avail > 60.0 { elide(ui.painter(), t, &font, (room - 22.0).max(14.0), false) } else { t.to_string() }
-            },
-        )
+        .map(|((_, g, t, _), w)| {
+            if *w > room && avail > 60.0 { elide(ui.painter(), t, &font, (room - extra(*g, *t)).max(14.0), false) } else { t.to_string() }
+        })
         .collect();
-    let mut ws: Vec<f32> = shown.iter().map(|t| ui.painter().layout_no_wrap(t.clone(), font.clone(), TEXT).size().x + 22.0).collect();
+    let mut ws: Vec<f32> = shown
+        .iter()
+        .zip(items)
+        .map(|(t, (_, g, label, _))| ui.painter().layout_no_wrap(t.clone(), font.clone(), TEXT).size().x + extra(*g, *label))
+        .collect();
     let mut places = segmented_rows(&ws, if avail > 60.0 { room } else { f32::INFINITY });
     if places.last().is_some_and(|p| p.2 > 0) {
         places = even_rows(&mut ws, &places, room);
@@ -735,14 +762,20 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &
     p.rect_filled(rect, 7.0, BACKGROUND);
     p.rect_stroke(rect, 7.0, Stroke::new(1.0, SEPARATOR), StrokeKind::Inside);
     let mut changed = false;
-    for (i, (v, t, tip)) in items.iter().enumerate() {
+    for (i, (v, g, t, tip)) in items.iter().enumerate() {
         let (_, x, row) = places[i];
         let r = Rect::from_min_size(pos2(rect.min.x + 2.0 + x, rect.min.y + 2.0 + row as f32 * 24.0), vec2(ws[i], 24.0));
-        let resp = ui.interact(r, ui.scope_id().with(("seg", i, *t)), egui::Sense::click());
+        let resp = ui.interact(r, ui.scope_id().with(("seg", i, *t, *g)), egui::Sense::click());
         let on = *value == *v;
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, *t));
-        let named = infer_glyph(t);
-        let accent_col = label_tint(t).unwrap_or(if named.is_empty() { ACCENT } else { glyph_tint(named) });
+        let name = if t.is_empty() { *tip } else { *t };
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
+        let accent_col = if g.is_empty() {
+            let named = infer_glyph(t);
+            label_tint(t).unwrap_or(if named.is_empty() { ACCENT } else { glyph_tint(named) })
+        } else {
+            // An icon without a colour of its own lights in the accent, as a plain choice does.
+            Some(glyph_tint(g)).filter(|c| *c != TEXT_SECONDARY).unwrap_or(ACCENT)
+        };
         if on {
             p.rect_filled(r, 5.0, CONTROL);
             p.rect_stroke(r, 5.0, Stroke::new(1.0, a(accent_col, 150)), StrokeKind::Inside);
@@ -750,19 +783,17 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &
         } else if resp.hovered() {
             p.rect_filled(r, 5.0, DOCK);
         }
-        p.text(
-            r.center(),
-            egui::Align2::CENTER_CENTER,
-            &shown[i],
-            font.clone(),
-            if on {
-                TEXT
-            } else if resp.hovered() {
-                TEXT
-            } else {
-                TEXT_SECONDARY
-            },
-        );
+        let ink = if on || resp.hovered() { TEXT } else { TEXT_SECONDARY };
+        if g.is_empty() {
+            p.text(r.center(), egui::Align2::CENTER_CENTER, &shown[i], font.clone(), ink);
+        } else if t.is_empty() {
+            glyph(&p, g, r.center(), if on { accent_col } else { ink });
+        } else {
+            let gal = p.layout_no_wrap(shown[i].clone(), font.clone(), ink);
+            let left = r.center().x - (ICON_W + gal.size().x) / 2.0;
+            glyph(&p, g, pos2(left + ICON_W / 2.0 - 1.0, r.center().y), if on { accent_col } else { ink });
+            p.galley(pos2(left + ICON_W, r.center().y - gal.size().y / 2.0), gal, ink);
+        }
         let resp = if tip.is_empty() { resp } else { resp.on_hover_text(*tip) };
         if resp.clicked() && !on {
             *value = *v;
@@ -822,8 +853,10 @@ fn icon_btn_drawn(ui: &mut egui::Ui, id: &str, tint: Option<Color32>, tip: &str)
             p,
             id,
             rect.center(),
+            // A disabled ui already halves its painter's opacity (egui's disabled_alpha): a plain muted icon stays
+            // readable there, where a faded one vanished (Paint's layer footer).
             match tint {
-                _ if !on => a(TEXT_MUTED, 90),
+                _ if !on => TEXT_MUTED,
                 Some(c) => c,
                 None if hot => TEXT,
                 None => TEXT_SECONDARY,
@@ -851,6 +884,16 @@ pub fn icon_tip(id: &str, tip: &str) -> String {
 
 /// An icon that switches a setting on or off: lit in the accent colour while on. Flips `on` when clicked.
 pub fn icon_toggle(ui: &mut egui::Ui, on: &mut bool, id: &str, tip: &str) -> egui::Response {
+    icon_toggle_drawn(ui, on, id, ACCENT, TEXT_MUTED, tip)
+}
+
+/// `icon_toggle` in its group's colour, dimmed while off, so a row of switches reads as groups (Paint's layer locks
+/// apart from clip and reference).
+pub fn icon_toggle_tinted(ui: &mut egui::Ui, on: &mut bool, id: &str, tint: Color32, tip: &str) -> egui::Response {
+    icon_toggle_drawn(ui, on, id, tint, a(tint, 130), tip)
+}
+
+fn icon_toggle_drawn(ui: &mut egui::Ui, on: &mut bool, id: &str, lit: Color32, off: Color32, tip: &str) -> egui::Response {
     let (rect, mut resp) = ui.allocate_exact_size(vec2(24.0, 24.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), *on, tip));
     if resp.clicked() {
@@ -860,11 +903,11 @@ pub fn icon_toggle(ui: &mut egui::Ui, on: &mut bool, id: &str, tip: &str) -> egu
     if ui.is_rect_visible(rect) {
         let p = ui.painter();
         if *on {
-            p.rect_filled(rect, 5.0, a(ACCENT, 40));
+            p.rect_filled(rect, 5.0, a(lit, 40));
         } else if resp.hovered() {
             p.rect_filled(rect, 5.0, CONTROL);
         }
-        glyph(p, id, rect.center(), if *on { ACCENT } else { TEXT_MUTED });
+        glyph(p, id, rect.center(), if *on { lit } else { off });
     }
     resp.on_hover_text(tip)
 }
@@ -882,29 +925,19 @@ pub fn icon_menu(ui: &mut egui::Ui, id: &str, tip: &str, add: impl FnOnce(&mut e
     egui::InnerResponse::new((), r)
 }
 
-/// A menu in a module's menu bar, as the redesign mockups draw it: the name and a small down chevron, quiet until
-/// hovered or open (File, Edit, Image, Layer, Select, Filter, View). Inside a menu (the shell's top-bar menu, where
-/// `Tab::menus` draws) it is a submenu row instead: the name and ›, opening to the side.
-pub fn menu_text(ui: &mut egui::Ui, text: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
+/// A menu in a module's menu bar, as the redesign mockups draw it: its icon, the name and a small down chevron, quiet
+/// until hovered or open (File, Edit, Image, Layer, Select, Filter, View). Inside a menu (the shell's top-bar menu,
+/// where `Tab::menus` draws) it is a `sub_menu` row instead: icon, name and ›, opening to the side.
+pub fn menu_text(ui: &mut egui::Ui, glyph_id: &str, text: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
     if egui::containers::menu::is_in_menu(ui) {
-        let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(body(ui)), TEXT);
-        let (rect, resp) = ui.allocate_exact_size(vec2(gal.size().x + 48.0, 28.0), egui::Sense::click());
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
-        let p = ui.painter();
-        if resp.hovered() {
-            p.rect_filled(rect, 4.0, CONTROL);
-        }
-        p.galley(pos2(rect.min.x + 10.0, rect.center().y - gal.size().y / 2.0), gal, TEXT);
-        p.text(rect.right_center() - vec2(10.0, 0.0), egui::Align2::CENTER_CENTER, "›", FontId::proportional(body(ui)), TEXT_MUTED);
-        egui::containers::menu::SubMenu::new().show(ui, &resp, |ui| {
+        return sub_menu(ui, text, glyph_id, |ui| {
             ui.set_min_width(180.0);
             add(ui);
         });
-        return resp;
     }
     let font = FontId::proportional(body(ui));
     let gal = ui.painter().layout_no_wrap(text.to_string(), font, TEXT_SECONDARY);
-    let (rect, resp) = ui.allocate_exact_size(vec2(gal.size().x + 30.0, 28.0), egui::Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(gal.size().x + 52.0, 28.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
     let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&resp));
     let p = ui.painter();
@@ -914,7 +947,8 @@ pub fn menu_text(ui: &mut egui::Ui, text: &str, add: impl FnOnce(&mut egui::Ui))
         p.rect_filled(rect, 5.0, CONTROL);
     }
     let col = if open || resp.hovered() { TEXT } else { TEXT_SECONDARY };
-    p.galley(pos2(rect.min.x + 10.0, rect.center().y - gal.size().y / 2.0), gal, col);
+    glyph(p, glyph_id, rect.left_center() + vec2(14.0, 0.0), glyph_tint(glyph_id));
+    p.galley(pos2(rect.min.x + 30.0, rect.center().y - gal.size().y / 2.0), gal, col);
     let c = pos2(rect.max.x - 11.0, rect.center().y + 0.5);
     p.line_segment([c + vec2(-3.0, -1.5), c + vec2(0.0, 1.5)], Stroke::new(1.0, TEXT_MUTED));
     p.line_segment([c + vec2(0.0, 1.5), c + vec2(3.0, -1.5)], Stroke::new(1.0, TEXT_MUTED));

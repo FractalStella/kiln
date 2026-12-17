@@ -24,6 +24,15 @@ fn number<N: egui::emath::Numeric>(ui: &mut egui::Ui, v: &mut N, range: std::ops
     ui.add_sized([NUMBER_W, size::CONTROL], crate::theme::drag_value(v).range(range).prefix(pre).suffix(suf)).on_hover_text(tip);
 }
 
+/// A whole-pixel size as the brush's Size bar, so every tool's size is the same control.
+fn size_slider(ui: &mut egui::Ui, v: &mut i32, cap: i32, tip: &str) {
+    let mut x = *v as f32;
+    let s = BarSlider::new(&mut x, 1.0..=cap as f32, "Size").icon("scale", GROUP_2).suffix(" px").logarithmic().decimals(0);
+    if slider(ui, s, tip) {
+        *v = (x.round() as i32).clamp(1, cap);
+    }
+}
+
 fn switch(ui: &mut egui::Ui, on: &mut bool, icon: &str, label: &str, tip: &str) {
     if crate::theme::icon_text_button(ui, icon, label, *on, tip).clicked() {
         *on = !*on;
@@ -107,8 +116,11 @@ impl Paint {
         if self.is_soft(tool) {
             // The brush's own name, short, beside its icon (mockup brush_dropdown.png); a click drops its settings
             // down under it. The smooth eraser's button opens its own brush's settings.
+            // A brush named as the tool (Eraser, Smudge, Blur) would print the name twice: the button says Settings.
             let (icon, name, tip) = if tool == Tool::Eraser {
-                ("eraser", "Eraser".to_string(), "Eraser settings: tip, stroke, pressure and tilt".to_string())
+                ("eraser", "Settings".to_string(), "Eraser settings: tip, stroke, pressure and tilt".to_string())
+            } else if self.opts.brush.name == tool_name(self.shown_tool()) {
+                ("brush", "Settings".to_string(), format!("Brush settings: {}. Click for all of them", self.opts.brush.name))
             } else {
                 let font = egui::FontId::proportional(crate::theme::text::PANEL);
                 let name = crate::theme::elide(ui.painter(), &self.opts.brush.name, &font, BRUSH_NAME_W, false);
@@ -146,24 +158,27 @@ impl Paint {
             );
             let s = self.tool_size_mut();
             *s = (*s).min(cap);
-            number(ui, s, 1..=cap, "Size ", " px", &tip);
+            size_slider(ui, s, cap, &tip);
             let round = if tool == Tool::Eraser { &mut self.opts.eraser_round } else { &mut self.opts.round };
-            crate::theme::segmented(ui, round, &[(false, "Square", "Square tip"), (true, "Round", "Round tip")]);
+            crate::theme::segmented_icons(ui, round, &[(false, "box", "", "Square tip"), (true, "ellipse", "", "Round tip")]);
         }
         match tool {
             Tool::Rect | Tool::Ellipse => {
-                crate::theme::segmented(
+                crate::theme::segmented_icons(
                     ui,
                     &mut self.opts.fill_shape,
-                    &[(false, "Outline", "Draw the outline"), (true, "Filled", "Fill the shape")],
+                    &[(false, "edge", "Outline", "Draw the outline"), (true, "face", "Filled", "Fill the shape")],
                 );
             }
             Tool::Fill => {
                 number(ui, &mut self.opts.tol, 0.0..=100.0, "Tolerance ", " %", "How different a colour may be and still fill");
-                crate::theme::segmented(
+                crate::theme::segmented_icons(
                     ui,
                     &mut self.opts.fill_all,
-                    &[(false, "This layer", "Fill what this layer shows"), (true, "All layers", "Lines on other layers stop the fill")],
+                    &[
+                        (false, "face", "This layer", "Fill what this layer shows"),
+                        (true, "layers", "All layers", "Lines on other layers stop the fill"),
+                    ],
                 );
                 number(
                     ui,
@@ -194,14 +209,14 @@ impl Paint {
                 switch(ui, &mut self.opts.wand_all, "layers", "All layers", "Pick by the picture as it shows, not the current layer alone");
             }
             Tool::Dither => {
-                crate::theme::segmented(
+                crate::theme::segmented_icons(
                     ui,
                     &mut self.opts.dpat,
                     &[
-                        (Dpat::Checker, "Checker", "Every other pixel"),
-                        (Dpat::Bayer, "Bayer", "Bayer 4x4, by density"),
-                        (Dpat::HLines, "Rows", "Scanlines"),
-                        (Dpat::VLines, "Columns", "Columns"),
+                        (Dpat::Checker, "patterns", "", "Checker: every other pixel"),
+                        (Dpat::Bayer, "scatter", "", "Bayer 4x4, by density"),
+                        (Dpat::HLines, "rows", "", "Rows: scanlines"),
+                        (Dpat::VLines, "library", "", "Columns"),
                     ],
                 );
                 if self.opts.dpat == Dpat::Bayer {
@@ -221,7 +236,7 @@ impl Paint {
                 let cap = self.size_cap();
                 self.opts.clone_size = self.opts.clone_size.clamp(1, cap);
                 let tip = format!("{} and {} change it", actions::keys(&actions::SMALLER), actions::keys(&actions::BIGGER));
-                number(ui, &mut self.opts.clone_size, 1..=cap, "Size ", " px", &tip);
+                size_slider(ui, &mut self.opts.clone_size, cap, &tip);
                 let mut hard = self.opts.clone_hard * 100.0;
                 if slider(
                     ui,
@@ -236,8 +251,8 @@ impl Paint {
                 }
             }
             Tool::Gradient => {
-                crate::theme::segmented(ui, &mut self.opts.gshape, &super::gradient::SHAPES);
-                if crate::theme::segmented(ui, &mut self.opts.gmode, &super::gradient::PRESETS) {
+                crate::theme::segmented_icons(ui, &mut self.opts.gshape, &super::gradient::SHAPES);
+                if crate::theme::segmented_icons(ui, &mut self.opts.gmode, &super::gradient::PRESETS) {
                     self.opts.gstops.clear();
                 }
                 let tip = "Colour stops: several colours, and preset gradients";
@@ -247,10 +262,14 @@ impl Paint {
             }
             Tool::Text => self.text_values(ui),
             Tool::Pick => {
-                crate::theme::segmented(
+                crate::theme::segmented_icons(
                     ui,
                     &mut self.opts.pick_size,
-                    &[(1, "1x1", "One pixel"), (3, "3x3", "Average of 3 by 3 pixels"), (5, "5x5", "Average of 5 by 5 pixels")],
+                    &[
+                        (1, "vertex", "1x1", "One pixel"),
+                        (3, "paint", "3x3", "Average of 3 by 3 pixels"),
+                        (5, "grid", "5x5", "Average of 5 by 5 pixels"),
+                    ],
                 );
             }
             Tool::Select | Tool::Lasso => {
@@ -307,10 +326,23 @@ impl Paint {
                 switch(ui, &mut self.opts.clone_aligned, "linked", "Aligned", "Each stroke goes on from where the last one stopped");
                 switch(ui, &mut self.opts.clone_all, "layers", "All layers", "Copy the picture as it shows, not the current layer alone");
             }
+            Tool::Move => {
+                switch(
+                    ui,
+                    &mut self.opts.move_auto,
+                    "select",
+                    "Auto-select",
+                    "Auto-select layer: a press takes the topmost layer with paint under the pointer",
+                );
+                let tip = format!("Move, resize and turn this layer ({})", actions::tip(&actions::TRANSFORM));
+                if crate::theme::icon_text_button(ui, "scale", "Transform", false, &tip).clicked() {
+                    self.queued.push(actions::TRANSFORM.id);
+                }
+            }
             Tool::Pick => switch(
                 ui,
                 &mut self.opts.pick_layer,
-                "layers",
+                "face",
                 "This layer",
                 "Pick from the current layer alone, not every layer as it shows",
             ),
@@ -367,7 +399,13 @@ impl Paint {
             }
         }
         if pressed {
-            switch(ui, &mut self.pen_pressure, "pressure", "", "Pen force: use the pen's pressure");
+            switch(
+                ui,
+                &mut self.pen_pressure,
+                "pressure",
+                "Pressure",
+                "Pen pressure: pressing harder paints bigger or stronger. Off, every stroke is even",
+            );
         }
     }
 }

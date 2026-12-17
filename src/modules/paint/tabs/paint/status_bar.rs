@@ -9,6 +9,9 @@ const PRESETS_W: f32 = 78.0;
 /// How long a status message stays before it fades.
 const STATUS_SHOWN_SECS: f64 = 5.0;
 
+/// The height the zoom pill takes at the canvas's bottom edge (its buttons, padding and gap), which Fit leaves free.
+pub(super) const PILL_ROOM: f32 = crate::theme::size::TOOL_BUTTON + 2.0 * crate::theme::size::GAP_S + crate::theme::size::GAP_M;
+
 impl Paint {
     /// The bottom bar: size, colour format, the pixel under the pointer and the current layer; messages at the right.
     pub(super) fn status_bar(&mut self, ui: &mut egui::Ui, doc: Option<&Doc>) {

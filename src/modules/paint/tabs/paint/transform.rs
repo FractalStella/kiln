@@ -844,25 +844,25 @@ impl Paint {
     pub(super) fn xform_switches(&mut self, ui: &mut egui::Ui) {
         use crate::theme::GROUP_5;
         let Some(x) = self.xform.as_mut() else { return };
-        if crate::theme::segmented(
+        if crate::theme::segmented_icons(
             ui,
             &mut x.smooth,
-            &[(true, "Smooth", "Smooth resampling, for painted pictures"), (false, "Pixel", "Hard pixels, for pixel art")],
+            &[(true, "blend", "Smooth", "Smooth resampling, for painted pictures"), (false, "paint", "Pixel", "Hard pixels, for pixel art")],
         ) {
             x.liq_img = None;
             x.dirty = true;
         }
         let mut mode = x.mode;
-        if crate::theme::segmented(
+        if crate::theme::segmented_icons(
             ui,
             &mut mode,
             &[
-                (Mode::Free, "Free", "Resize, move and turn the box"),
-                (Mode::Skew, "Skew", "Slide a side along itself to slant the piece"),
-                (Mode::Distort, "Distort", "Drag a corner or a side anywhere"),
-                (Mode::Perspective, "Perspective", "Drag a corner and its neighbours move the other way"),
-                (Mode::Warp, "Warp", "Bend the piece by dragging the points of a grid"),
-                (Mode::Liquify, "Liquify", "Push, twirl, pinch or bloat the pixels with a brush"),
+                (Mode::Free, "scale", "", "Free: resize, move and turn the box"),
+                (Mode::Skew, "edge", "", "Skew: slide a side along itself to slant the piece"),
+                (Mode::Distort, "vertex", "", "Distort: drag a corner or a side anywhere"),
+                (Mode::Perspective, "camview", "", "Perspective: drag a corner and its neighbours move the other way"),
+                (Mode::Warp, "grid", "", "Warp: bend the piece by dragging the points of a grid"),
+                (Mode::Liquify, "liquid", "", "Liquify: push, twirl, pinch or bloat the pixels with a brush"),
             ],
         ) {
             x.mode = mode;
@@ -879,7 +879,7 @@ impl Paint {
                     x.dirty = true;
                 }
             }
-            if x.has_mesh() && crate::theme::btn_icon(ui, "undo", GROUP_5, "Reset warp").on_hover_text("Flatten the grid again").clicked() {
+            if x.has_mesh() && crate::theme::btn_icon(ui, "grid", GROUP_5, "Reset warp").on_hover_text("Flatten the grid again").clicked() {
                 x.mesh = [(0.0, 0.0); MESH_LEN];
                 x.dirty = true;
             }
@@ -913,7 +913,7 @@ impl Paint {
                 self.opts.liq_strength = pct / 100.0;
             }
             if x.liq.is_some()
-                && crate::theme::btn_icon(ui, "undo", GROUP_5, "Reset liquify")
+                && crate::theme::btn_icon(ui, "liquid", GROUP_5, "Reset liquify")
                     .on_hover_text("Bring back the piece as it was before Liquify")
                     .clicked()
             {
@@ -923,14 +923,14 @@ impl Paint {
                 x.dirty = true;
             }
         }
-        if !x.is_plain() && crate::theme::btn_icon(ui, "undo", GROUP_5, "Reset shape").on_hover_text("Straighten the box again").clicked() {
+        if !x.is_plain() && crate::theme::btn_icon(ui, "box", GROUP_5, "Reset shape").on_hover_text("Straighten the box again").clicked() {
             x.quad = NO_QUAD;
             x.dirty = true;
         }
         if crate::theme::btn_icon(ui, "mirror", GROUP_5, "Flip horizontally").on_hover_text("Mirror the piece left to right").clicked() {
             x.flip(true);
         }
-        if crate::theme::btn_icon(ui, "rotate", GROUP_5, "Flip vertically").on_hover_text("Mirror the piece top to bottom").clicked() {
+        if crate::theme::btn_icon(ui, "mirror_h", GROUP_5, "Flip vertically").on_hover_text("Mirror the piece top to bottom").clicked() {
             x.flip(false);
         }
     }

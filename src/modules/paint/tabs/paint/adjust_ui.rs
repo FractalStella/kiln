@@ -28,7 +28,7 @@ impl Paint {
     /// The Image menu: the adjustments, then turning and flipping the picture.
     pub(super) fn image_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         use crate::theme::GROUP_5;
-        crate::theme::menu_text(ui, "Image", |ui| {
+        crate::theme::menu_text(ui, "portrait", "Image", |ui| {
             ui.menu_button("Adjustments", |ui| {
                 for kind in ADJUSTMENTS {
                     let label = match kind {
@@ -55,7 +55,7 @@ impl Paint {
                     ops::flip_h(&mut i);
                     i
                 });
-                quick(ui, "mirror", "Flip vertical", "Mirror top to bottom", false, |i| ops::flip_v(&i));
+                quick(ui, "mirror_h", "Flip vertical", "Mirror top to bottom", false, |i| ops::flip_v(&i));
                 quick(ui, "rotate", "Rotate 90°", "Turn the whole picture a quarter", true, |i| ops::rot90(&i));
             });
         });
@@ -64,7 +64,7 @@ impl Paint {
     /// The Filter menu: the filters with settings open a window, the others run at once.
     pub(super) fn filter_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         use crate::theme::{GROUP_6, GROUP_7};
-        crate::theme::menu_text(ui, "Filter", |ui| {
+        crate::theme::menu_text(ui, "filter", "Filter", |ui| {
             for kind in FILTERS {
                 if crate::theme::menu_item_icon(ui, kind.icon(), kind_tint(kind), &format!("{}…", kind.name()))
                     .on_hover_text(kind.tip())
@@ -75,14 +75,14 @@ impl Paint {
                 }
             }
             ui.separator();
-            if crate::theme::menu_item_icon(ui, "invert", GROUP_6, "Invert").on_hover_text("Swap every colour for its opposite").clicked() {
+            if crate::theme::menu_item_icon(ui, "invert", GROUP_6, "Invert colours").on_hover_text("Swap every colour for its opposite").clicked() {
                 self.filter(d, false, |mut i| {
                     ops::invert(&mut i);
                     i
                 });
                 ui.close();
             }
-            if crate::theme::menu_item_icon(ui, "grid", GROUP_6, "PSX 15-bit")
+            if crate::theme::menu_item_icon(ui, "rows", GROUP_6, "PSX 15-bit")
                 .on_hover_text("Cut colours to 5 bits per channel, like a PlayStation")
                 .clicked()
             {
@@ -99,7 +99,7 @@ impl Paint {
                 self.snap_to_palette(d);
                 ui.close();
             }
-            if crate::theme::menu_item_icon(ui, "move", crate::theme::GROUP_8, "Offset by half")
+            if crate::theme::menu_item_icon(ui, "wrap", crate::theme::GROUP_8, "Offset by half")
                 .on_hover_text("Slide by half and wrap round, to see seams")
                 .clicked()
             {
@@ -257,19 +257,22 @@ impl Paint {
                     });
                 });
                 self.adjust_body(ui, kind);
+                // One row left to right, Apply last: a right-to-left group drew Cancel over Reset in a narrow window.
                 ui.horizontal(|ui| {
                     if crate::theme::btn(ui, "Reset").on_hover_text("Put this window's settings back to doing nothing").clicked() {
                         self.adjust.reset(kind);
                     }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let apply = format!("Apply to {}  Enter", if target.is_empty() { "layer" } else { &target });
-                        if crate::theme::btn(ui, &apply).on_hover_text("Bake the change into the layer, as one undo step").clicked() {
-                            act = Some(true);
-                        }
-                        if crate::theme::btn(ui, "Cancel  Esc").on_hover_text("Close and put every pixel back").clicked() {
-                            act = Some(false);
-                        }
-                    });
+                    ui.add_space(crate::theme::size::GAP_L);
+                    if crate::theme::btn_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Cancel  Esc")
+                        .on_hover_text("Close and put every pixel back")
+                        .clicked()
+                    {
+                        act = Some(false);
+                    }
+                    let apply = format!("Apply to {}  Enter", if target.is_empty() { "layer" } else { &target });
+                    if crate::theme::btn(ui, &apply).on_hover_text("Bake the change into the layer, as one undo step").clicked() {
+                        act = Some(true);
+                    }
                 });
             });
         if modal.should_close() {

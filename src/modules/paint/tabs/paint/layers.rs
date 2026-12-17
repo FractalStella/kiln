@@ -435,6 +435,18 @@ impl Stack {
         }
         self.seen_in(&self.tree(), live, (y as usize * live.w as usize + x as usize) * 4, &self.fx_images(live))
     }
+    /// The topmost shown layer with paint at (x, y), folders and layers in hidden folders skipped: the layer the Move
+    /// tool's Auto-select takes. `live` holds the current layer's pixels.
+    pub fn painted_at(&self, live: &PixBuf, x: i32, y: i32) -> Option<usize> {
+        (0..self.list.len()).rev().find(|k| {
+            let l = &self.list[*k];
+            if l.folder || !l.shown || self.hidden_by_folder(*k) {
+                return false;
+            }
+            let px = if *k == self.active { (!self.editing_mask()).then_some(live) } else { l.buf.as_ref() };
+            px.is_some_and(|b| x >= 0 && y >= 0 && x < b.w && y < b.h && b.get(x, y)[3] > 0)
+        })
+    }
     /// Feeds everything `save` would write into `h`, without encoding a picture: the layers' settings and each
     /// one's pixel version (QA-0122).
     pub fn revision(&self, live: &PixBuf, h: &mut impl std::hash::Hasher) {

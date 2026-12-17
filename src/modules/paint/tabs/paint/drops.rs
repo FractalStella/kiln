@@ -335,7 +335,7 @@ fn num(ui: &mut egui::Ui, v: &mut Vals, id: &str, label: &str, help: &str, range
 /// Right-click on a row: back to the setting's default.
 fn reset_menu(r: &egui::Response, v: &mut Vals, id: &str) {
     r.context_menu(|ui| {
-        if ui.button("Back to default").clicked() {
+        if theme::menu_item_icon(ui, "undo", theme::TEXT_SECONDARY, "Back to default").clicked() {
             v.reset(id);
             ui.close();
         }
@@ -484,13 +484,7 @@ fn paper_rows(ui: &mut egui::Ui, o: &mut Opts) {
     if !o.paper {
         return;
     }
-    ui.horizontal_wrapped(|ui| {
-        for g in crate::gfx::brush::tips::GRAINS {
-            if theme::icon_text_button(ui, "patterns", g, o.paper_kind == *g, &format!("{g} paper")).clicked() {
-                o.paper_kind = g.to_string();
-            }
-        }
-    });
+    super::tip_picker::grain_picker(ui, &mut o.paper_kind);
     let (lo, hi) = super::tools::PAPER_SCALE;
     theme::slider_row(ui, "Paper size", "How big the paper's grain is", false, theme::slider(&mut o.paper_scale, lo..=hi).suffix(" %"));
     theme::slider_row(

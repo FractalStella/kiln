@@ -24,7 +24,7 @@ pub(super) const PANELS: [(&str, PanelTab<'static>); 9] = [
     ("layers", tab("layers", "Layers", GROUP_6)),
     ("history", tab("undo", "History", GROUP_6)),
     ("fill", tab("grid", "Fill layer", GROUP_6)),
-    ("effects", tab("sparkle", "Layer effects", GROUP_6)),
+    ("effects", tab("sparkle", "Effects", GROUP_6)),
     ("preview", tab("play", "Game preview", GROUP_5)),
     ("navigator", tab("patterns", "Navigator", GROUP_5)),
     ("timelapse", tab("animate", "Timelapse", GROUP_5)),
@@ -213,6 +213,17 @@ impl Content for Bodies<'_, '_, '_> {
             "navigator" => paint.navigator_tab(ui, self.cx, d),
             "timelapse" => paint.timelapse_page(ui),
             _ => {}
+        }
+    }
+    /// The Fill layer tab only for a fill layer, Effects only for a layer with an effect on or whose Layer effects
+    /// the user opened (owner 2026-12-16): the Layers group keeps room for its tabs' names.
+    fn shows(&self, panel: &str) -> bool {
+        let Some(d) = self.doc.as_ref() else { return true };
+        let Some(l) = d.stack.list.get(d.stack.active) else { return true };
+        match panel {
+            "fill" => l.fill.is_some(),
+            "effects" => !l.folder && (l.effects.any() || self.paint.effects_for == Some(l.uid)),
+            _ => true,
         }
     }
 }

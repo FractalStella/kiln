@@ -177,14 +177,14 @@ impl Paint {
         }
         ui.label(egui::RichText::new("Harmony").small().color(crate::theme::TEXT_MUTED));
         let mut scheme = self.harmony;
-        crate::theme::segmented(
+        crate::theme::segmented_icons(
             ui,
             &mut scheme,
             &[
-                (0, "Pair", "Complement: the hue across the wheel"),
-                (1, "Near", "Analogous: the hues either side"),
-                (2, "Triad", "Triad: three hues evenly spaced"),
-                (3, "Split", "Split complement: the two hues beside the opposite"),
+                (0, "blend", "Pair", "Complement: the hue across the wheel"),
+                (1, "scatter", "Near", "Analogous: the hues either side"),
+                (2, "poly", "Triad", "Triad: three hues evenly spaced"),
+                (3, "kaleido", "Split", "Split complement: the two hues beside the opposite"),
             ],
         );
         self.harmony = scheme;

@@ -562,6 +562,9 @@ pub struct Paint {
     game: preview::GamePreview,
     /// A panel to show and bring to the front at the next frame (docks::show_panel).
     want_panel: Option<&'static str>,
+    /// The layer (uid) whose Layer effects the user opened from its menu: its Effects tab shows before any effect is
+    /// on (`Bodies::shows`).
+    effects_for: Option<u32>,
     /// The canvas shown mirrored left to right, to check a drawing; the picture itself is not changed (QA-0055).
     flip_view: bool,
     /// The view turned by this angle in radians about the canvas centre (QA-0143); only the drawing on screen.
@@ -883,6 +886,7 @@ impl Paint {
             export_pick: (file_formats::ExportFmt::Png, 90, file_formats::ExportColour::default()),
             game: Default::default(),
             want_panel: None,
+            effects_for: None,
             flip_view: false,
             rot: 0.0,
             flip_w: None,
@@ -1066,10 +1070,12 @@ impl Paint {
         }
         let k = if self.opts.tile { 3.0 } else { 1.0 };
         let r = self.canvas_rect;
+        // The picture fits above the zoom pill, which floats over the canvas's bottom edge.
+        let tall = r.height() - status_bar::PILL_ROOM;
         let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
-        let z = ((r.width() - 40.0) / (w * k)).min((r.height() - 40.0) / (h * k)).max(0.02);
+        let z = ((r.width() - 40.0) / (w * k)).min((tall - 40.0) / (h * k)).max(0.02);
         self.zoom = if z >= 1.0 { ((z * 2.0).floor() / 2.0).max(1.0) } else { z };
-        self.pan = vec2((r.width() - w * self.zoom) / 2.0, (r.height() - h * self.zoom) / 2.0);
+        self.pan = vec2((r.width() - w * self.zoom) / 2.0, (tall - h * self.zoom) / 2.0);
         self.fit_state = Some((self.pan, self.zoom));
     }
     fn to_texel(&self, p: Pos2) -> (i32, i32) {
@@ -1187,6 +1193,16 @@ impl Paint {
         }
         if !matches!(self.tool, Tool::Select | Tool::Lasso) && self.refuse_folder(doc) {
             return;
+        }
+        // Auto-select: Move takes the layer under the pointer first, as painting apps do. A selection keeps the
+        // current layer, since the move carries what is selected on it.
+        if self.tool == Tool::Move
+            && self.opts.move_auto
+            && self.sel.is_none()
+            && let Some(k) = doc.stack.painted_at(&doc.buf, x, y)
+            && k != doc.stack.active
+        {
+            doc.stack.switch(&mut doc.buf, k);
         }
         let locked = &doc.stack.list[doc.stack.active];
         if doc.stack.refuses_paint() && !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
@@ -1997,6 +2013,9 @@ fn parse_palette(t: &str) -> Vec<[u8; 3]> {
 }
 
 impl Tab for Paint {
+    fn claims_new_key(&self) -> bool {
+        true
+    }
     fn undo_step(&mut self, redo: bool) -> bool {
         self.wanted_history = Some(redo);
         true
@@ -2050,6 +2069,13 @@ impl Tab for Paint {
             self.xform_commit(d);
         }
         self.run_queued(doc.as_mut());
+        // Ctrl+N adds a canvas to the project, as painting apps do (Tab::claims_new_key); Esc on the window keeps the
+        // canvas that was open.
+        // Exact match, as the shell's take_key: Ctrl+Shift+N stays free.
+        let cmd = egui::Modifiers::COMMAND;
+        if self.dialog.is_none() && ctx.input_mut(|i| i.modifiers.matches_exact(cmd) && i.consume_key(cmd, egui::Key::N)) {
+            self.new_dialog(cx);
+        }
         self.thumbs(&ctx, cx);
         if let Some(p) = crate::ui::files::take("paint_img") {
             self.start_import(&p);
@@ -2063,9 +2089,9 @@ impl Tab for Paint {
         // Paint's menus and Export are in the shell's top bar (Tab::menus, Tab::bar_end); no menu bar row of its own.
         self.take_wanted_history(&mut doc);
         if doc.is_some() {
-            egui::Panel::top("paint_tool_bar").frame(crate::theme::bar_frame()).show(ui, |ui| self.tool_bar(ui, &mut doc));
+            crate::theme::edge_bar(ui, "paint_tool_bar", true, |ui| self.tool_bar(ui, &mut doc));
         }
-        egui::Panel::bottom("paint_status").frame(crate::theme::bar_frame()).show(ui, |ui| self.status_bar(ui, doc.as_ref()));
+        crate::theme::edge_bar(ui, "paint_status", false, |ui| self.status_bar(ui, doc.as_ref()));
         if !hidden {
             egui::Panel::left("paint_tools")
                 .exact_size(crate::theme::rail_width(&ctx, "paint_tools"))
