@@ -76,10 +76,10 @@ fn push_skips_repeats_and_stays_bounded() {
 #[test]
 fn capture_sets_size_and_clip_holds_the_end() {
     let mut r = Rec::default();
-    assert!(r.capture(8, 8, &vec![255u8; 8 * 8 * 4]));
+    assert!(capture(&mut r, 8, 8, &vec![255u8; 8 * 8 * 4]));
     assert_eq!((r.w, r.h), (512, 512));
-    assert!(r.capture(8, 8, &vec![0u8; 8 * 8 * 4]));
-    assert!(!r.capture(8, 8, &vec![0u8; 8 * 8 * 4]));
+    assert!(capture(&mut r, 8, 8, &vec![0u8; 8 * 8 * 4]));
+    assert!(!capture(&mut r, 8, 8, &vec![0u8; 8 * 8 * 4]));
     let c = clip(&r.frames, r.w, r.h, false).unwrap();
     assert_eq!(c.frames.len(), 2 + (HOLD_SECS * FPS) as usize);
     assert_eq!(c.frames[0].len(), 512 * 512 * 4);
@@ -116,4 +116,10 @@ fn a_frame_made_on_a_worker_is_added_once_done() {
     }
     assert_eq!(r.frames.len(), 1);
     assert_eq!((r.w, r.h), (512, 512));
+}
+
+/// Adds the picture as a frame at once (`capture_later` without the worker); the first frame sets the size.
+fn capture(r: &mut Rec, cw: u32, ch: u32, rgba: &[u8]) -> bool {
+    r.size_for(cw, ch);
+    frame_png(cw, ch, rgba, r.w, r.h).is_some_and(|png| r.push(png))
 }

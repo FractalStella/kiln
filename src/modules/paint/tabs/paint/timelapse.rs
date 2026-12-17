@@ -170,11 +170,6 @@ impl Rec {
             (self.w, self.h) = frame_size(cw, ch);
         }
     }
-    /// Adds the picture as a frame; the first frame sets the recording's size.
-    pub fn capture(&mut self, cw: u32, ch: u32, rgba: &[u8]) -> bool {
-        self.size_for(cw, ch);
-        frame_png(cw, ch, rgba, self.w, self.h).is_some_and(|png| self.push(png))
-    }
     /// Takes the picture as a frame on a worker thread; `take_made` adds it once done.
     pub fn capture_later(&mut self, cw: u32, ch: u32, rgba: std::sync::Arc<Vec<u8>>) {
         self.size_for(cw, ch);
