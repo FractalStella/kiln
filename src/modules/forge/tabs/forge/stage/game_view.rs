@@ -567,7 +567,8 @@ impl Engine {
                 let (vx, vy): (f32, f32) = to_view(point);
                 (vx + margin.0, vy + margin.1)
             })
-            .or(if captured { game.last_pos } else { None });
+            // egui has no hover position on some frames; a captured mouse must still deliver its relative motion.
+            .or(game.last_pos.filter(|_| captured));
         if let Some((x, y)) = located {
             let (rx, ry): (f32, f32) = if captured {
                 let origin: (f32, f32) = to_view(Pos2::ZERO);
