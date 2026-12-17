@@ -105,3 +105,10 @@ fn the_ramp_keeps_a_hard_stop_hard_to_one_step() {
     assert_eq!(ramp.at(0.49, 0.0), [255, 0, 0, 255]);
     assert_eq!(ramp.at(0.51, 0.0), [0, 0, 255, 255]);
 }
+
+/// A pixel whose alpha rounds to nothing is fully clear, as the per-pixel mix gives it (not a faint colour).
+#[test]
+fn the_ramp_gives_clear_pixels_no_colour() {
+    let stops = tidy(&[st(0.0, [200, 40, 10, 255]), st(0.4, [0, 90, 255, 0]), st(1.0, [10, 10, 10, 255])], ([0; 4], [0; 4]));
+    assert_eq!(Ramp::new(&stops).at(0.4, 0.2), [0; 4]);
+}
