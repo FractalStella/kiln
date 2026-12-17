@@ -981,7 +981,8 @@ impl Paint {
             dock_hint(ui, "A group has no effects: pick a layer.");
             return;
         }
-        let (mut fx, before) = (l.effects, l.effects);
+        let before = l.effects;
+        let mut fx = self.fx_drag.filter(|(uid, _)| *uid == l.uid).map_or(before, |(_, fx)| fx);
         let mut apply = false;
         let colour = |ui: &mut egui::Ui, c: &mut [u8; 4]| {
             let mut f = c.map(|v| v as f32 / 255.0);
@@ -1023,7 +1024,10 @@ impl Paint {
                 apply = true;
             }
         });
-        let changed = fx != before;
+        // While a slider or colour is held the settings wait in `fx_drag`; they reach the layer on release (B13).
+        let held = ui.ctx().input(|i| i.pointer.any_down());
+        let changed = fx != before && !held;
+        self.fx_drag = (fx != before && held).then_some((d.stack.list[active].uid, fx));
         if changed {
             d.stack.list[active].effects = fx;
         }

@@ -420,6 +420,44 @@ impl Stack {
         self.push(Step::Canvas(Box::new(Canvas { glyph: label.0, text: label.1, size, pics, looks })));
         self.resync();
     }
+    /// Moves every layer of folder `k`, the folder included (pixels and masks), by `dx`, `dy` as one undo step: Move
+    /// on a folder (audit D19). Paint pushed off the canvas is cut, as Move does on one layer; fill and text settings
+    /// move with their pixels.
+    pub fn shift_folder(&mut self, live: &mut PixBuf, k: usize, dx: i32, dy: i32) {
+        if (dx, dy) == (0, 0) || !self.list.get(k).is_some_and(|l| l.folder) {
+            return;
+        }
+        self.track(true);
+        let size = (live.w, live.h);
+        let uids: Vec<u32> = self.block(k).map(|j| self.list[j].uid).collect();
+        let inside = |l: &Layer| uids.contains(&l.uid);
+        let looks = self
+            .list
+            .iter()
+            .filter(|l| inside(l) && (l.fill.is_some() || l.text.is_some()))
+            .map(|l| (l.uid, l.fill, l.text.clone()))
+            .collect();
+        let parked = self.park(live);
+        let mut pics = vec![];
+        for l in self.list.iter_mut().filter(|l| inside(l)) {
+            let uid = l.uid;
+            for (part, b) in parts(l) {
+                let Some(b) = b else { continue };
+                let out = shifted(&b.crop(b.full()), dx, dy);
+                let (w, h, px) = b.swap_picture(out.w, out.h, out.d);
+                pics.push(Pic { uid, part, w, h, px });
+            }
+            if let Some(f) = l.fill.as_mut() {
+                f.at = [f.at[0] + dx, f.at[1] + dy];
+            }
+            if let Some(t) = l.text.as_mut() {
+                (t.x, t.y) = (t.x + dx, t.y + dy);
+            }
+        }
+        self.unpark(live, parked);
+        self.push(Step::Canvas(Box::new(Canvas { glyph: "move", text: "Move folder", size, pics, looks })));
+        self.resync();
+    }
     /// Undo or redo of a canvas-wide step: swaps its pictures with the layers' own, so the same step does the other
     /// one next. A picture it does not hold (a layer made since, now waiting for its redo) is cropped or padded to
     /// fit and kept in the step as it was.
@@ -509,4 +547,23 @@ impl Stack {
         let (shot, active) = if back { (&change.before, change.from) } else { (&change.after, change.to) };
         self.apply(live, shot, active);
     }
+}
+
+/// `img` moved by `dx`, `dy` on a picture of the same size; what moves off it is cut, what comes in is clear.
+fn shifted(img: &Img, dx: i32, dy: i32) -> Img {
+    let mut out = Img::new(img.w, img.h);
+    let (x0, x1) = (dx.max(0), (img.w + dx).min(img.w));
+    if x0 >= x1 {
+        return out;
+    }
+    for y in 0..img.h {
+        let from = y - dy;
+        if from < 0 || from >= img.h {
+            continue;
+        }
+        let (src, dst) = (((from * img.w + x0 - dx) * 4) as usize, ((y * img.w + x0) * 4) as usize);
+        let n = ((x1 - x0) * 4) as usize;
+        out.d[dst..dst + n].copy_from_slice(&img.d[src..src + n]);
+    }
+    out
 }

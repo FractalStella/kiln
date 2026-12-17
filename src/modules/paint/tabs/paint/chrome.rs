@@ -124,14 +124,14 @@ impl Paint {
             if crate::theme::icon_text_button(
                 ui,
                 "patterns",
-                "Navigator card",
-                self.navigator,
-                "A small Navigator floating at the canvas's corner: the whole picture with the visible part outlined. \
-                 The Navigator tab is in the Game preview dock",
+                "Navigator",
+                false,
+                "The whole picture with the visible part outlined, a tab of the Game preview dock: drag its tab out to \
+                 float it",
             )
             .clicked()
             {
-                self.navigator = !self.navigator;
+                self.show_panel("navigator");
             }
             ui.separator();
             if crate::theme::btn(ui, "Show all docks").clicked() {

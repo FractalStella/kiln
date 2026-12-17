@@ -275,6 +275,10 @@ impl Paint {
                             self.pick_at(d, x, y, b);
                         }
                         Some(Drag::Draw(_)) => self.move_draw(d, x, y, shift),
+                        Some(Drag::Folder { from, .. }) => {
+                            let from = *from;
+                            self.drag = Some(Drag::Folder { from, to: (x, y) });
+                        }
                         Some(Drag::Size { start, size0, opacity0, moved, .. }) => {
                             let (start, size0, opacity0, moved) = (*start, *size0, *opacity0, *moved);
                             if moved || pos.distance(start) > SIZE_DRAG_SLOP {
@@ -405,6 +409,14 @@ impl Paint {
             painter.add(egui::Shape::line(line, EStroke::new(1.0, crate::theme::TEXT)));
         }
         self.guides_draw(&painter, d, &tp);
+        // Move on a folder: the canvas frame where its layers will land, shown until the release moves them (D19).
+        if let Some(Drag::Folder { from, to }) = self.drag {
+            let (dx, dy) = ((to.0 - from.0) as f32, (to.1 - from.1) as f32);
+            let (w, h) = (d.buf.w as f32, d.buf.h as f32);
+            let frame: Vec<Pos2> = [(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)].iter().map(|(x, y)| tp(x + dx, y + dy)).collect();
+            painter.add(egui::Shape::closed_line(frame.clone(), EStroke::new(2.0, crate::theme::BACKGROUND)));
+            painter.add(egui::Shape::closed_line(frame, EStroke::new(1.0, crate::theme::ACCENT)));
+        }
         self.xform_draw(&painter);
         if let Some(s) = self.sel {
             let (a, b) = (tp(s.x as f32, s.y as f32), tp((s.x + s.w) as f32, (s.y + s.h) as f32));

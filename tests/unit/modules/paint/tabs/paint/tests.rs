@@ -504,8 +504,12 @@ fn strokes_keep_their_start_and_erasing_respects_keep_alpha() {
     doc.stack.list[doc.stack.active].keep_alpha = true;
     paint.deselect();
     paint.sel = Some(Rect::new(0, 0, 4, 4));
+    paint.c2 = [10, 200, 30];
+    let alpha = doc.buf.get(2, 2)[3];
     paint.clear_sel(&mut doc);
-    assert!(doc.buf.get(2, 2)[3] > 0, "Keep alpha keeps the pixels");
+    let px = doc.buf.get(2, 2);
+    assert_eq!(px[3], alpha, "Keep alpha keeps the pixels");
+    assert_eq!(&px[..3], &[10, 200, 30], "and fills them with the second colour, as in Photoshop");
     doc.stack.list[doc.stack.active].keep_alpha = false;
     paint.clear_sel(&mut doc);
     assert_eq!(doc.buf.get(2, 2)[3], 0, "without it they are erased");

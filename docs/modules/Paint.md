@@ -91,7 +91,7 @@ Dock drag (gap item 34): each dock's tabs drag through the shared dock host (`cr
 - Picker: `opts.pick_layer` (current layer only) and `opts.pick_size` (1, 3 or 5 square, averaged by alpha; tile mode wraps the square).
 ## Colour dock sliders, harmony and Navigator (QA-0171, QA-0200, QA-0173)
 - Colour dock (`colour_panel.rs`, `colour_details`): HSV and RGB bars edit the brush colour (double-click a bar to type), in the dock's folded Sliders section, which also holds the harmony row (`Paint::harmony`: Pair, Near, Triad, Split, picked from the wheel's hue; a click sets the brush colour) and the recent colours. The swatch popover shows the same picker.
-- Navigator (`navigator.rs`): a floating card at the canvas's top left, shown from Docks > Navigator card (`Paint::navigator`, not saved); its close is an icon. Its picture is `nav_tex`, rebuilt when the canvas revision changes. The outline is the canvas area mapped back through `to_texel_f`, so it follows the flip and the turn.
+- Navigator (`navigator.rs`): one Navigator, the tab in the Game preview dock (owner 2026-12-17, audit E17: the floating card is gone; the tab floats like any tab). Docks > Navigator shows the tab. Its picture is `nav_tex`, rebuilt when the canvas revision changes. The outline is the canvas area mapped back through `to_texel_f`, so it follows the flip and the turn.
 ## Selection outline (QA-0199)
 - The selection border is marching ants: the dashes slide about 8 px a second (`paint/tabs/paint/input.rs`, phase from `ctx.input(time)`), and the canvas asks for a repaint every 60 ms while a selection exists. The black base line is 2 px, the white dashes 1 px.
 - The moving dashes are a deliberate exception to the quiet-animation rule: they animate only while the window has focus, and they are the one way a selection stays visible at a glance.
@@ -223,3 +223,9 @@ With GPU drawing on (View › Paint settings; on by default, owner 2026-12-16) a
 
 ## Sliders
 Docks use the quiet slider `BarSlider::thin()` (Colour sliders, Layers opacity, Navigator zoom): name and value on the row, a 3 px track under them, icons in their group colour. The tool bar keeps the filled bar. Both forms: drag, Shift for fine, double-click to type, and Left/Right (Shift: ten) steps the bar under the pointer. The Colour dock separates its groups with `theme::hairline`. Dialogs (Rename, Resize, Delete, New canvas) open from `theme::dialog_window`. `theme::literal_tests` keeps Paint's count of written layout sizes (vec2, add_space, set_width... with a number) at or under `literal_baseline.txt`: lower it when you remove some.
+
+## Audit follow-ups (owner answers, 2026-12-17)
+- B13: Layer effects settings wait in `Paint::fx_drag` while a slider or colour is held and reach the layer on release, since each change makes the effects again over the whole canvas.
+- B16: folders keep their full-canvas buffer for now (owner: leave it for the future).
+- D19: Move on a folder (`Drag::Folder`) shows the canvas frame at the new place while dragging and moves every layer of the folder, the folder's own mask included, on release with `Stack::shift_folder`: one canvas-wide undo step ("Move folder"). Refused when a layer in it is locked.
+- D28: Delete, Backspace and Cut on a Keep alpha layer fill the selection with the second colour, alpha kept (`lasso::recolour`), as Photoshop does.

@@ -210,6 +210,11 @@ fn place_moved(buf: &mut PixBuf, m: &Mv, nx: i32, ny: i32, wrap: bool) -> Option
     }
 }
 enum Drag {
+    /// Move on a folder (audit D19): its layers move together on release, as one undo step.
+    Folder {
+        from: (i32, i32),
+        to: (i32, i32),
+    },
     Pan {
         start: Pos2,
         pan0: egui::Vec2,
@@ -372,8 +377,6 @@ pub struct Paint {
     back_undoes: bool,
     /// The pointer button that started the drag in progress.
     drag_button: Option<egui::PointerButton>,
-    /// The Navigator card (QA-0173) is shown over the canvas.
-    navigator: bool,
     /// The Navigator's picture, kept while the canvas does not change: (doc id, revision, texture).
     nav_tex: Option<(u32, u32, egui::TextureHandle)>,
     /// Timelapse recordings by canvas (QA-0205).
@@ -537,6 +540,9 @@ pub struct Paint {
     /// The layer (uid) whose Layer effects the user opened from its menu: its Effects tab shows before any effect is
     /// on (`Bodies::shows`).
     effects_for: Option<u32>,
+    /// Layer effects being dragged in the Layer effects tab (layer uid, settings): shown on the canvas when the slider
+    /// or colour is let go, because each change makes the layer's effects again over the whole canvas (audit B13).
+    fx_drag: Option<(u32, layers::Effects)>,
     /// The canvas shown mirrored left to right, to check a drawing; the picture itself is not changed (QA-0055).
     flip_view: bool,
     /// The view turned by this angle in radians about the canvas centre (QA-0143); only the drawing on screen.
@@ -748,7 +754,6 @@ impl Tab for Paint {
         }
         self.references_ui(&ctx);
         self.adjust_window(&ctx, &mut doc);
-        self.navigator_card(&ctx, cx, &doc);
         self.xform_tick(&ctx);
         self.xform_settle(ctx.input(|i| i.pointer.any_down()));
         if let Some(d) = doc.as_mut() {
