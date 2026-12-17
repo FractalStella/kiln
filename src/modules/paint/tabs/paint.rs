@@ -1304,7 +1304,7 @@ impl Paint {
             sel_from: None,
         };
         let (sel, mut rng) = (self.sel, self.rng);
-        // A locked layer's selection does not carry its pixels away: a press inside it starts a new selection.
+        // A locked layer's pixels can't be carried away: a Ctrl+drag inside its selection moves only the outline.
         let pinned = doc.stack.list[doc.stack.active].lock_pixels || doc.stack.list[doc.stack.active].lock_pos;
         {
             let mut c = Ctx { o: &eo, sel, rng: &mut rng };
