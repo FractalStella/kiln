@@ -3,7 +3,7 @@
 //! library and the Brushes module, where the curve and the other sources are edited.
 //! Pen tilt (QA-0145) gets the same rows (`tilt_rows`): the same dynamics, with the tilt source instead.
 
-use crate::gfx::brush::settings::{Dyn, PRESS, TILT, Vals, find, paint_app};
+use crate::gfx::brush::settings::{Dyn, KILN, PRESS, TILT, Vals, find, paint_app};
 use eframe::egui;
 
 /// What pressure can change: the dynamic's id, its name, its icon, what it does, and the lowest it goes when first
@@ -12,7 +12,7 @@ pub const TARGETS: [(&str, &str, &str, &str, f32); 6] = [
     ("size_dyn", "Size", "scale", "A light touch draws thinner", crate::gfx::brush::kiln::PRESSURE_SIZE_MIN),
     ("opacity_dyn", "Opacity", "mask", "A light touch draws fainter", crate::gfx::brush::kiln::PRESSURE_OPACITY_MIN),
     ("flow_dyn", "Flow", "fog", "A light touch builds colour up more slowly", FLOW_MIN),
-    ("wet_dyn", "Wetness", "liquid", "A light touch picks up less colour from the canvas (needs Color mixing)", WET_MIN),
+    ("wet_dyn", "Wetness", "liquid", "A light touch picks up less colour from the canvas", WET_MIN),
     ("roundness_dyn", "Roundness", "nib", "A light touch flattens the tip", ROUND_MIN),
     ("grain_depth_dyn", "Grain", "patterns", "A light touch shows less of the texture", GRAIN_MIN),
 ];
@@ -58,16 +58,30 @@ pub fn tilt_rows(ui: &mut egui::Ui, v: &mut Vals, ids: &[&str]) {
     source_rows(ui, v, &TILT_TARGETS, TILT, ids);
 }
 
+/// Whether the dynamic `id` has anything to change for a brush drawing like `app`, and the switch that makes it so:
+/// Wetness needs paint picked up from the canvas, which Kiln Paint's own brushes do with Carry paint and the
+/// others with Color mixing.
+pub fn wet_ready(v: &Vals, id: &str, app: u8) -> (bool, &'static str) {
+    if id != "wet_dyn" {
+        return (true, "");
+    }
+    if app == KILN {
+        (v.on("wet_on") || v.on("mix_on"), "Carry paint in Paint mixing")
+    } else {
+        (v.on("mix_on"), "Color mixing in Brush settings")
+    }
+}
+
 fn source_rows(ui: &mut egui::Ui, v: &mut Vals, table: &[(&str, &str, &str, &str, f32)], src: u8, ids: &[&str]) {
     let app = paint_app(v);
     let (what, lowest_tip) = if src == TILT { ("tilt", "An upright pen gives") } else { ("pressure", "The lightest touch gives") };
     for &(id, label, glyph, tip, first_min) in table.iter().filter(|t| ids.contains(&t.0)) {
         let has = find(id).is_some_and(|s| s.apps & app != 0);
-        let mixing = id != "wet_dyn" || v.on("mix_on");
+        let (mixing, mix_switch) = wet_ready(v, id, app);
         let off = if !has {
             format!("The app this brush draws like has no {what} for {}", label.to_lowercase())
         } else {
-            "Turn on Color mixing in Brush settings first".to_string()
+            format!("Turn on {mix_switch} first")
         };
         crate::theme::enabled_group(ui, has && mixing, &off, |ui| {
             ui.horizontal(|ui| {
@@ -76,7 +90,7 @@ fn source_rows(ui: &mut egui::Ui, v: &mut Vals, table: &[(&str, &str, &str, &str
                 let why = if !has {
                     format!("{label}: the app this brush draws like has no {what} for it")
                 } else if !mixing {
-                    format!("{label}: turn on Color mixing in Brush settings first")
+                    format!("{label}: turn on {mix_switch} first")
                 } else {
                     let what = if src == TILT { "Tilt" } else { "Pressure" };
                     format!("{what} changes {}: {tip}", label.to_lowercase())

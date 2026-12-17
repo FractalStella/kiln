@@ -125,9 +125,10 @@ impl Paint {
             if crate::theme::icon_text_button(
                 ui,
                 "patterns",
-                "Navigator",
+                "Navigator card",
                 self.navigator,
-                "The whole picture with the visible part outlined: drag to pan, zoom, fit",
+                "A small Navigator floating at the canvas's corner: the whole picture with the visible part outlined. \
+                 The Navigator tab is in the Game preview dock",
             )
             .clicked()
             {
@@ -203,7 +204,7 @@ impl Paint {
                             th.id(),
                             ERect::from_center_size(tr.center(), s * k),
                             ERect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                            crate::theme::TEXT,
+                            crate::theme::NO_TINT,
                         );
                     }
                     p.with_clip_rect(r.shrink(4.0)).text(
@@ -224,7 +225,7 @@ impl Paint {
                     if resp.double_clicked() {
                         act = Some(("rename", *id));
                     } else if resp.clicked() {
-                        act = Some(("open", *id));
+                        act = Some(("pick", *id));
                     }
                     resp.context_menu(|ui| {
                         for (l, a) in [("Open", "open"), ("Rename…", "rename"), ("Duplicate", "dup"), ("Delete…", "delete")] {
@@ -239,7 +240,7 @@ impl Paint {
         });
         let Some((a, id)) = act else { return };
         match a {
-            "open" => self.select_tex(id),
+            "open" | "pick" => self.select_tex(id),
             "rename" => {
                 let name = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
                 self.dialog = Some(Dialog::Rename { id, name });
@@ -269,7 +270,9 @@ impl Paint {
             "delete" => self.dialog = Some(Dialog::Delete { id }),
             _ => {}
         }
-        if a != "dup" {
+        // A click on a card switches canvas and keeps the list open, so a second click can still make it a
+        // double-click (rename); the list closes on a click outside it.
+        if !matches!(a, "dup" | "pick") {
             ui.close();
         }
     }
@@ -354,7 +357,7 @@ impl Paint {
                 self.new_dialog(cx);
                 ui.close();
             }
-            crate::theme::sub_menu(ui, "Open canvas", "folder", |ui| self.gallery(ui, cx, doc));
+            crate::theme::sub_menu_open(ui, "Open canvas", "folder", |ui| self.gallery(ui, cx, doc));
             self.import_menu(ui);
             let Some(d) = doc.as_mut() else { return };
             self.references_menu(ui);

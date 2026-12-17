@@ -134,18 +134,29 @@ impl Shelf {
         brushes
     }
 
-    /// Moves the brush at `from` in the list `shown` (uuids, as on screen) to `to`, and keeps that list's order.
-    pub fn move_to(&mut self, shown: &[String], from: usize, to: usize) {
+    /// Moves the brush at `from` in the list `shown` (uuids, as on screen) to `to`. `all` is every brush as the full
+    /// list shows it: the brushes of `shown` only trade places among themselves, so every other list (All, the other
+    /// categories) keeps its order.
+    pub fn move_to(&mut self, all: &[String], shown: &[String], from: usize, to: usize) {
         if from >= shown.len() {
             return;
         }
         let mut list = shown.to_vec();
         let moved = list.remove(from);
         list.insert(to.min(list.len()), moved);
-        let first = self.order.iter().position(|u| list.contains(u)).unwrap_or(self.order.len());
-        self.order.retain(|u| !list.contains(u));
-        let first = first.min(self.order.len());
-        self.order.splice(first..first, list);
+        for u in all.iter().chain(shown) {
+            if !self.order.contains(u) {
+                self.order.push(u.clone());
+            }
+        }
+        let mut next = list.into_iter();
+        for u in self.order.iter_mut() {
+            if shown.contains(u)
+                && let Some(n) = next.next()
+            {
+                *u = n;
+            }
+        }
     }
 }
 

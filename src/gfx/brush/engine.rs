@@ -479,6 +479,11 @@ impl Planner {
         }
         let mut dry = 0.0;
         if let Some(w) = &mut self.wet {
+            let wd = b.dynm(app, "wet_dyn");
+            // Only a Wetness with a source draws a random number, so other wet brushes keep their stamps.
+            if wd.src != 0 {
+                w.set_pickup(dynf(app, wd, &pt, rng.f(), idx, fade));
+            }
             let out = w.step(col, under, (pt.x, pt.y), s * 0.5, at);
             col = out.colour;
             cap *= out.cover;

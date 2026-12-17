@@ -46,3 +46,9 @@ fn reserved_keys_and_clashes() {
     assert_eq!(clashes("keymap_clash_tab", &list, &FIT, &h).len(), 1);
     assert!(clashes("keymap_clash_tab", &list, &GRID, &h).is_empty());
 }
+
+#[test]
+fn reserved_keys_are_shown_from_their_one_list() {
+    assert_eq!(reserved_label("undo").as_deref(), Some("Ctrl+Z"));
+    assert_eq!(reserved_label("nothing"), None);
+}

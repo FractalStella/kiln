@@ -21,3 +21,13 @@ fn palette_swatches_fill_each_row_with_whole_swatches() {
         assert!((s - PALETTE_SWATCH).abs() < PALETTE_SWATCH * 0.5, "{width}: {s}");
     }
 }
+
+#[test]
+fn the_hex_field_sets_a_colour_only_when_one_was_typed_or_entered() {
+    let cur = [255, 122, 46];
+    assert_eq!(hex_commit("#ff7a2e", cur, false, false), None, "a click away from an untouched field keeps transparent");
+    assert_eq!(hex_commit("#ff7a2e", cur, true, false), Some(cur), "Enter sets it");
+    assert_eq!(hex_commit("#000000", cur, false, false), Some([0, 0, 0]));
+    assert_eq!(hex_commit("#000000", cur, true, true), None, "Esc cancels");
+    assert_eq!(hex_commit("nope", cur, true, false), None);
+}

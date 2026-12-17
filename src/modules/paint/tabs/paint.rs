@@ -585,7 +585,9 @@ pub struct Paint {
     /// stroke has begun, which an aligned stamp keeps for the next stroke (QA-0188).
     clone_src: Option<(i32, i32)>,
     clone_off: Option<(i32, i32)>,
+    /// The status bar's message: a warning unless it is `status_note`, set by `note` for news of a thing done.
     status: String,
+    status_note: String,
     start: Instant,
     ev_cursor: u64,
     pressure: Option<f32>,
@@ -918,6 +920,7 @@ impl Paint {
             clone_src: None,
             clone_off: None,
             status: String::new(),
+            status_note: String::new(),
             start: Instant::now(),
             ev_cursor: 0,
             pressure: None,
@@ -1237,6 +1240,7 @@ impl Paint {
     }
     fn rotate_view(&mut self, by: f32) {
         if self.board_shows_others() {
+            self.status = status_bar::ROTATE_BOARD_TIP.into();
             return;
         }
         self.rot = (self.rot + by).rem_euclid(std::f32::consts::TAU);
@@ -1278,6 +1282,11 @@ impl Paint {
         self.set_color(1, b);
         self.set_color(2, a);
         self.clear = [clear[1], clear[0]];
+    }
+    /// Shows `text` in the status bar as news of a thing done, in the normal colour; `status` set directly warns.
+    fn note(&mut self, text: impl Into<String>) {
+        self.status = text.into();
+        self.status_note = self.status.clone();
     }
     /// Makes colour `n` (1 brush, 2 second) transparent (QA-0045).
     fn set_clear(&mut self, n: u8) {
@@ -1331,7 +1340,7 @@ impl Paint {
         if matches!(self.tool, Tool::Clone | Tool::Heal) && ctrl {
             self.clone_src = Some((x, y));
             self.clone_off = None;
-            self.status = format!("Copying from {x}, {y}");
+            self.note(format!("Copying from {x}, {y}"));
             return;
         }
         if !doc.stack.list[doc.stack.active].shown && !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
@@ -1604,7 +1613,7 @@ impl Paint {
             self.rng = rng;
         }
         doc.buf.keep_inside_guard();
-        self.status = "Snapped to a shape".into();
+        self.note("Snapped to a shape");
     }
     fn move_draw(&mut self, doc: &mut Doc, x: i32, y: i32, shift: bool) {
         let (sel, mut rng) = (self.sel, self.rng);
@@ -2115,7 +2124,7 @@ impl Paint {
                 // Read back: the clipboard may change the picture's format, so this is what to recognise later.
                 self.clip_mark = crate::platform::clipboard::paste_image().map(|(w, h, d)| clip_print(w, h, &d));
                 self.clip = Some(piece);
-                self.status = "Copied".into();
+                self.note("Copied");
             }
             None => self.status = "Nothing selected".into(),
         }
@@ -2212,7 +2221,7 @@ impl Paint {
             let (w, h, d, layered) = match got {
                 loading::Picture::Flat { w, h, d, note } => {
                     if let Some(note) = note {
-                        self.status = note;
+                        self.note(note);
                     }
                     (w, h, d, None)
                 }
@@ -2382,9 +2391,8 @@ impl Tab for Paint {
         if let Some(w) = std::env::var("KILN_PAINT_TEMPLATE").ok().and_then(|n| docks::presets().into_iter().find(|w| w.name == n)) {
             self.apply_layout(&ctx, &w.layout);
         }
-        if doc.is_some() {
-            self.docks_ui(ui, cx, &mut doc, hidden);
-        }
+        // The docks stay with no canvas open: Colour and Brushes still work, the others say how to get a canvas.
+        self.docks_ui(ui, cx, &mut doc, hidden);
         let empty = egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| {

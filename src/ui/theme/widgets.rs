@@ -607,6 +607,23 @@ pub fn stretch_button(ui: &mut egui::Ui, preset: i64, colour: Color32, tip: &str
 
 /// A sub-menu entry with its own icon and colour: "Add scene" opens the kinds of scene.
 pub fn sub_menu(ui: &mut egui::Ui, text: &str, glyph_id: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
+    sub_menu_with(ui, text, glyph_id, egui::containers::menu::SubMenu::new(), add)
+}
+
+/// A `sub_menu` that a click inside does not close (a list to pick from, where a click may become a double-click);
+/// a click outside, Esc or `ui.close()` still close it.
+pub fn sub_menu_open(ui: &mut egui::Ui, text: &str, glyph_id: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
+    let config = egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+    sub_menu_with(ui, text, glyph_id, egui::containers::menu::SubMenu::new().config(config), add)
+}
+
+fn sub_menu_with(
+    ui: &mut egui::Ui,
+    text: &str,
+    glyph_id: &str,
+    menu: egui::containers::menu::SubMenu,
+    add: impl FnOnce(&mut egui::Ui),
+) -> egui::Response {
     let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(body(ui)), TEXT);
     let (rect, resp) = ui.allocate_exact_size(vec2(gal.size().x + 62.0, 24.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
@@ -617,7 +634,7 @@ pub fn sub_menu(ui: &mut egui::Ui, text: &str, glyph_id: &str, add: impl FnOnce(
     glyph(p, glyph_id, rect.left_center() + vec2(14.0, 0.0), glyph_tint(glyph_id));
     p.galley(pos2(rect.min.x + 30.0, rect.center().y - gal.size().y / 2.0), gal, TEXT);
     p.text(rect.right_center() - vec2(10.0, 0.0), egui::Align2::CENTER_CENTER, "›", FontId::proportional(body(ui)), TEXT_MUTED);
-    egui::containers::menu::SubMenu::new().show(ui, &resp, add);
+    menu.show(ui, &resp, add);
     resp
 }
 

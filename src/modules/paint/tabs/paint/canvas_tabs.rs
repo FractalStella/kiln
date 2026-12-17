@@ -37,6 +37,13 @@ impl Paint {
         }
     }
 
+    /// Closes every tab but `keep`'s; like `close_tab`, the closed canvases are placed afresh when reopened.
+    pub(super) fn close_other_tabs(&mut self, keep: u32) {
+        self.open.retain(|t| *t == keep);
+        self.board_pos.retain(|t, _| *t == keep);
+        self.select_tex(keep);
+    }
+
     /// The tab `by` places after (or before) the open one, wrapping round.
     pub(super) fn step_canvas(&mut self, by: i32) {
         let n = self.open.len() as i32;
@@ -167,8 +174,7 @@ impl Paint {
             self.close_tab(id);
         }
         if let Some(keep) = others {
-            self.open.retain(|t| *t == keep);
-            self.select_tex(keep);
+            self.close_other_tabs(keep);
         }
         if let Some(id) = rename {
             let name = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());

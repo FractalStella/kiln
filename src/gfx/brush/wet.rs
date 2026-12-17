@@ -55,6 +55,8 @@ pub struct Wet {
     carry: Option<Carry>,
     resume: Option<Carry>,
     last: f32,
+    /// How much of the picture's colour this stamp may take up, 0 to 1: the brush's Wetness dynamics (pressure...).
+    pickup: f32,
 }
 
 /// The most drag a brush can have: at 1 the colour would never change, however far the stroke goes.
@@ -79,12 +81,19 @@ impl Wet {
             carry: None,
             resume: None,
             last: 0.0,
+            pickup: 1.0,
         })
     }
 
     /// Starts from the paint a last stroke left on the brush, instead of a clean one.
     pub fn resume(&mut self, c: Carry) {
         self.resume = Some(c);
+    }
+
+    /// Sets how much of the picture's colour the next stamps take up (1 all the drag allows, 0 none): a light touch
+    /// with Wetness on pressure picks up less.
+    pub fn set_pickup(&mut self, k: f32) {
+        self.pickup = k.clamp(0.0, 1.0);
     }
 
     /// The paint on the bristles now.
@@ -148,7 +157,7 @@ impl Wet {
                 let c_loaded = self.carry.map_or(false, |c| c.load > 0.0);
                 // The more the stroke moves, the more of the picture's colour the bristles take on; water helps it.
                 let keep = self.drag.powf((k * if c_loaded { 2.0 } else { 4.0 }).max(0.0));
-                let mut refresh = 1.0 - keep;
+                let mut refresh = (1.0 - keep) * self.pickup;
                 refresh += (1.0 - refresh) * self.dilution * 0.5;
                 let mut c = self.carry.unwrap_or(Carry { colour: paint, cover: 0.0, load: 0.0 });
                 // Bare canvas has no colour to give: only covered canvas mixes in.

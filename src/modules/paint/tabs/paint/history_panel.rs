@@ -90,11 +90,11 @@ impl Paint {
             ui.spacing_mut().item_spacing.x = size::GAP_S;
             let undo_tip =
                 if done.is_empty() { "Undo: nothing to undo".to_string() } else { format!("Undo {}", done[done.len() - 1].text) };
-            if crate::theme::icon_btn_if(ui, !done.is_empty(), "undo", &format!("{undo_tip}  (Ctrl+Z)")).clicked() {
+            if crate::theme::icon_btn_if(ui, !done.is_empty(), "undo", &with_keys(&undo_tip, "undo")).clicked() {
                 step = Some(true);
             }
             let redo_tip = undone.first().map_or("Redo: nothing to redo".to_string(), |s| format!("Redo {}", s.text));
-            if crate::theme::icon_btn_if(ui, !undone.is_empty(), "redo", &format!("{redo_tip}  (Ctrl+Y)")).clicked() {
+            if crate::theme::icon_btn_if(ui, !undone.is_empty(), "redo", &with_keys(&redo_tip, "redo")).clicked() {
                 step = Some(false);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -120,6 +120,14 @@ impl Paint {
                 self.redo(d);
             }
         }
+    }
+}
+
+/// `tip` and the keys Kiln gives `what` ("undo") in every module, in brackets after it.
+fn with_keys(tip: &str, what: &str) -> String {
+    match crate::ui::keymap::reserved_label(what) {
+        Some(k) => format!("{tip}  ({k})"),
+        None => tip.to_string(),
     }
 }
 

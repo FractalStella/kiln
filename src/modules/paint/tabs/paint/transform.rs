@@ -613,7 +613,7 @@ impl Paint {
         self.drag = None;
         doc.buf.guard = None;
         doc.buf.lock_alpha = false;
-        self.status = "Transform: drag a handle to resize, the inside to move, just outside to turn. Enter applies, Esc cancels".into();
+        self.note("Transform: drag a handle to resize, the inside to move, just outside to turn. Enter applies, Esc cancels");
         let mut mask = Img::new(src.w, src.h);
         for (i, px) in mask.d.chunks_exact_mut(4).enumerate() {
             let (x, y) = ((i as i32) % src.w.max(1), (i as i32) / src.w.max(1));

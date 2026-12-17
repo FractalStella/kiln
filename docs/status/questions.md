@@ -3,6 +3,7 @@
 Ask, do not guess. When answered, delete the line, write the answer where it belongs (CLAUDE.md, docs/design.md, docs/architecture.md, docs/coding.md or the module note) and act on it.
 
 - Top bar rules in docs/design.md (one top bar, 2026-12-16): line 37 ("Module top bar: mode and document name on the left...") and line 173 ("Top bar: Kiln and tabs left; Search Ctrl K, username, Settings, Help and version right, icons only under 1200 px") no longer match. Proposed: "One top bar for every module: Kiln, the menu button (File, then the module's menus, filled in the module's colour) and the module tabs on the left; one right-aligned group: file name, Search Ctrl K (icon only under 1440 px), undo and redo, you, Settings, Help (icons), then the module's main action right-most. Modules have no menu bar of their own (`Tab::menus`)." Update the guide?
+- Paint Navigator: there is a floating Navigator card (Docks > Navigator card) and a Navigator tab in the Game preview dock. Drop the card and let the tab float instead (one Navigator), or keep both?
 - Q35: exported games use the Kiln icon by default. Project icon instead, or no Kiln icon?
 - Forge: gesture to drag a node out of the scene view onto an `@export` field (dragging in the view moves objects, clicking selects).
 - Web export pages: are the names (fullscreen, framed, embed, landing, `kiln-loader.js`) OK? Include send/on messaging in v1?

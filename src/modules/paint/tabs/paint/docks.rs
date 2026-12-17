@@ -191,6 +191,9 @@ pub(super) fn dock_hint(ui: &mut egui::Ui, text: &str) {
     });
 }
 
+/// What a dock that shows a canvas's parts says when no canvas is open.
+const NO_CANVAS_HINT: &str = "No canvas open. Make one with New canvas in the File menu, or open one.";
+
 /// What Paint's docks draw: each panel's body.
 struct Bodies<'p, 'c, 'g> {
     paint: &'p mut Paint,
@@ -201,17 +204,24 @@ struct Bodies<'p, 'c, 'g> {
 impl Content for Bodies<'_, '_, '_> {
     fn body(&mut self, ui: &mut egui::Ui, panel: &str) {
         let paint = &mut *self.paint;
-        let Some(d) = self.doc.as_mut() else { return };
+        // The colour, the brushes and the timelapse need no canvas; the rest say how to get one.
         match panel {
-            "colour" => paint.colour_dock(ui, d),
-            "brushes" => paint.brush_panel(ui),
+            "colour" => return paint.colour_dock(ui, self.doc.as_ref()),
+            "brushes" => return paint.brush_panel(ui),
+            "timelapse" => return paint.timelapse_page(ui),
+            _ => {}
+        }
+        let Some(d) = self.doc.as_mut() else {
+            dock_hint(ui, NO_CANVAS_HINT);
+            return;
+        };
+        match panel {
             "layers" => paint.layer_panel(ui, d),
             "history" => paint.history_panel(ui, d),
             "fill" => paint.fill_page(ui, d),
             "effects" => paint.effects_page(ui, d),
             "preview" => paint.game_preview(ui, self.cx, d),
             "navigator" => paint.navigator_tab(ui, self.cx, d),
-            "timelapse" => paint.timelapse_page(ui),
             _ => {}
         }
     }
