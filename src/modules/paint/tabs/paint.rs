@@ -249,6 +249,8 @@ struct Draw {
     eo: Opts,
     /// The stroke's size before pen pressure.
     size: i32,
+    /// A Select or Lasso drag inside the selection moves its outline, not the pixels: where it was.
+    sel_from: Option<(Rect, Option<lasso::Shape>)>,
 }
 /// A fingerprint of a clipboard picture, to tell whether the clipboard still holds the one it held before.
 fn clip_print(w: usize, h: usize, d: &[u8]) -> u64 {
@@ -1299,6 +1301,7 @@ impl Paint {
             clone: None,
             eo: eo.clone(),
             size,
+            sel_from: None,
         };
         let (sel, mut rng) = (self.sel, self.rng);
         // A locked layer's selection does not carry its pixels away: a press inside it starts a new selection.
@@ -1310,8 +1313,8 @@ impl Paint {
                 Tool::Lasso if self.opts.lasso_poly && !self.outline.is_empty() => self.poly_point(doc, at),
                 Tool::Lasso => {
                     let filling = self.opts.lasso_fill;
-                    if !filling && self.inside_selection(x, y) && self.cur_mode == lasso::SelMode::Replace && !pinned {
-                        d.mv = Some(self.carry(doc, ctrl));
+                    if !filling && self.inside_selection(x, y) && self.cur_mode == lasso::SelMode::Replace {
+                        d.sel_from = self.carry_outline(doc, ctrl, pinned, &mut d.mv);
                     } else {
                         if self.cur_mode == lasso::SelMode::Replace && !filling {
                             self.deselect();
@@ -1320,8 +1323,8 @@ impl Paint {
                     }
                 }
                 Tool::Select => {
-                    if self.inside_selection(x, y) && self.cur_mode == lasso::SelMode::Replace && !pinned {
-                        d.mv = Some(self.carry(doc, ctrl));
+                    if self.inside_selection(x, y) && self.cur_mode == lasso::SelMode::Replace {
+                        d.sel_from = self.carry_outline(doc, ctrl, pinned, &mut d.mv);
                     } else {
                         self.sel = None;
                         self.shape = None;
@@ -1509,7 +1512,7 @@ impl Paint {
             d.rest_at = fine;
             d.rest_since = std::time::Instant::now();
         }
-        if d.tool == Tool::Lasso && d.mv.is_none() {
+        if d.tool == Tool::Lasso && d.mv.is_none() && d.sel_from.is_none() {
             if !self.opts.lasso_poly && self.outline.last().is_none_or(|p| (p.0 - fine.0).hypot(p.1 - fine.1) >= 0.7) {
                 self.outline.push(fine);
             }
@@ -1578,7 +1581,11 @@ impl Paint {
                     gradient(&mut doc.buf, &c, d.x0, d.y0, x, y, d.a, d.o);
                 }
                 Tool::Select | Tool::Lasso => {
-                    if d.new_sel {
+                    if let Some((r, shape)) = &d.sel_from {
+                        let (dx, dy) = (x - d.x0, y - d.y0);
+                        self.shape = shape.as_ref().map(|s| s.moved_to(s.area.x + dx, s.area.y + dy));
+                        new_sel = Some(Rect::new(r.x + dx, r.y + dy, r.w, r.h));
+                    } else if d.new_sel {
                         let (w, h) = (doc.buf.w, doc.buf.h);
                         let (ax, bx) = (d.x0.min(x).max(0), d.x0.max(x).min(w - 1));
                         let (ay, by) = (d.y0.min(y).max(0), d.y0.max(y).min(h - 1));
@@ -1660,11 +1667,12 @@ impl Paint {
         let mut loop_fill = None;
         match d {
             Drag::Draw(mut d) => {
-                if d.tool == Tool::Lasso && d.mv.is_none() && !d.eo.lasso_poly && d.eo.lasso_fill {
+                let carried = d.mv.is_some() || d.sel_from.is_some();
+                if d.tool == Tool::Lasso && !carried && !d.eo.lasso_poly && d.eo.lasso_fill {
                     loop_fill = Some(lasso::Shape::from_outline(&self.outline, doc.buf.w, doc.buf.h).filter(|s| s.area.w * s.area.h > 1));
                     self.outline.clear();
                     self.sel_base = None;
-                } else if d.tool == Tool::Lasso && d.mv.is_none() && !d.eo.lasso_poly {
+                } else if d.tool == Tool::Lasso && !carried && !d.eo.lasso_poly {
                     // A click, or a loop too small to see, is a click away: it clears the selection.
                     self.shape = lasso::Shape::from_outline(&self.outline, doc.buf.w, doc.buf.h).filter(|s| s.area.w * s.area.h > 1);
                     self.sel = self.shape.as_ref().map(|s| s.area);
@@ -1696,7 +1704,7 @@ impl Paint {
                     self.sel = None;
                 }
                 if matches!(d.tool, Tool::Select | Tool::Lasso)
-                    && d.mv.is_none()
+                    && !carried
                     && !(d.tool == Tool::Lasso && d.eo.lasso_poly)
                     && !(d.tool == Tool::Lasso && d.eo.lasso_fill)
                 {
@@ -1731,6 +1739,15 @@ impl Paint {
     }
     fn inside_selection(&self, x: i32, y: i32) -> bool {
         self.sel.is_some_and(|s| s.contains(x, y)) && self.active_shape().is_none_or(|shape| shape.holds(x, y))
+    }
+    /// A Select or Lasso press inside the selection: it moves the outline (what it returns: where the outline was),
+    /// or with Ctrl a copy of the pixels (put in `mv`), which a locked layer does not allow.
+    fn carry_outline(&self, doc: &Doc, ctrl: bool, pinned: bool, mv: &mut Option<Mv>) -> Option<(Rect, Option<lasso::Shape>)> {
+        if ctrl && !pinned {
+            *mv = Some(self.carry(doc, true));
+            return None;
+        }
+        self.sel.map(|r| (r, self.active_shape()))
     }
     /// The piece a Select, Lasso or Move drag carries: the one still floating from the last drag, or the selection
     /// (the whole layer when nothing is selected) lifted now.
