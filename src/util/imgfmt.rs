@@ -305,7 +305,8 @@ pub fn picture_tags(bytes: &[u8]) -> Option<crate::modules::PictureTags> {
         let reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().ok()?;
         let info = reader.info();
         let res = info.pixel_dims.filter(|d| d.unit == png::Unit::Meter).and_then(|d| dpi(d.xppu as f64 * 0.0254));
-        let linear = info.source_gamma.is_some_and(|g| g.into_scaled() == 100_000) && info.srgb.is_none() && info.icc_profile.is_none();
+        // The decoder fills `gama_chunk`, not `source_gamma` (png 0.18).
+        let linear = info.gama_chunk.or(info.source_gamma).is_some_and(|g| g.into_scaled() == 100_000) && info.srgb.is_none() && info.icc_profile.is_none();
         return (res.is_some() || linear).then(|| PictureTags { dpi: res.unwrap_or(PictureTags::SCREEN_DPI), linear });
     }
     if bytes.starts_with(b"II*\0") || bytes.starts_with(b"MM\0*") {

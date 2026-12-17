@@ -116,10 +116,7 @@ impl Paint {
                             // The turned view's angle (QA-0175); a click turns the view on, a right-click upright again.
                             let single = !self.board_shows_others();
                             let tip = if single { "Rotate view; right-click to turn it upright" } else { ROTATE_BOARD_TIP };
-                            let turn = ui
-                                .add_enabled_ui(single, |ui| crate::theme::icon_btn(ui, "rotate", tip))
-                                .inner
-                                .on_disabled_hover_text(ROTATE_BOARD_TIP);
+                            let turn = crate::theme::enabled_group(ui, single, ROTATE_BOARD_TIP, |ui| crate::theme::icon_btn(ui, "rotate", tip)).inner;
                             if turn.clicked() {
                                 self.rotate_view(ROTATE_STEP);
                             }
