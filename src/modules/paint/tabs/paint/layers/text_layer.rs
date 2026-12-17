@@ -106,9 +106,24 @@ impl TextLayer {
     }
 }
 
+/// The parsed font `n` of `FONTS`, parsed once: parsing on every frame and keystroke made typing lag.
+fn font_of(n: u8) -> Option<FontRef<'static>> {
+    static PARSED: [std::sync::OnceLock<Option<FontRef<'static>>>; FONTS.len()] = [const { std::sync::OnceLock::new() }; FONTS.len()];
+    let n = usize::from(n).min(FONTS.len() - 1);
+    PARSED[n].get_or_init(|| FontRef::try_from_slice(FONTS[n].1).ok()).clone()
+}
+
+/// What the size of a text box depends on: its words, font, size and line spacing (not its place, colour or alignment).
+type MeasureKey = (String, u8, u32, u32);
+
+thread_local! {
+    /// The boxes measured last, so the per-frame hit test, typing box and line step do not lay the words out again.
+    static MEASURED: std::cell::RefCell<std::collections::HashMap<MeasureKey, (i32, i32)>> = Default::default();
+}
+
 /// The glyphs of `t` placed from (0, 0), with the size of the box that holds them.
 fn lay_out(t: &TextLayer) -> Option<(FontRef<'static>, Vec<ab_glyph::Glyph>, i32, i32)> {
-    let font = FontRef::try_from_slice(FONTS.get(usize::from(t.font)).unwrap_or(&FONTS[0]).1).ok()?;
+    let font = font_of(t.font)?;
     let scaled = font.as_scaled(PxScale::from(t.size.clamp(4, MAX_SIZE) as f32));
     let step = line_step(t);
     let lines: Vec<&str> = t.words.split('\n').map(|l| l.trim_end_matches('\r')).collect();
@@ -141,14 +156,26 @@ fn lay_out(t: &TextLayer) -> Option<(FontRef<'static>, Vec<ab_glyph::Glyph>, i32
 
 /// How far apart `t`'s lines are, in pixels: the font's line height times the layer's line spacing.
 pub fn line_step(t: &TextLayer) -> f32 {
-    let Ok(font) = FontRef::try_from_slice(FONTS.get(usize::from(t.font)).unwrap_or(&FONTS[0]).1) else { return t.size as f32 };
+    let Some(font) = font_of(t.font) else { return t.size as f32 };
     let scaled = font.as_scaled(PxScale::from(t.size.clamp(4, MAX_SIZE) as f32));
     (scaled.height() + scaled.line_gap()) * t.gap as f32 / 100.0
 }
 
 /// The size of the box around `t`'s words, in pixels.
 pub fn measure(t: &TextLayer) -> (i32, i32) {
-    lay_out(t).map_or((0, 0), |(_, _, w, h)| (w, h))
+    let key = (t.words.clone(), t.font, t.size, t.gap);
+    if let Some(hit) = MEASURED.with(|m| m.borrow().get(&key).copied()) {
+        return hit;
+    }
+    let size = lay_out(t).map_or((0, 0), |(_, _, w, h)| (w, h));
+    MEASURED.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.len() > 64 {
+            m.clear();
+        }
+        m.insert(key, size);
+    });
+    size
 }
 
 /// True when the picture point (x, y) is inside the box of `t`.
@@ -209,6 +236,36 @@ pub fn paint(t: &TextLayer, w: i32, h: i32) -> Vec<u8> {
     out
 }
 
+/// The part of a `w` by `h` layer that changes when the text goes from `old` to `new`: its area, and its pixels with
+/// `new` drawn (everything else in it clear).
+fn paint_rect(old: &TextLayer, new: &TextLayer, w: i32, h: i32) -> (super::super::buf::Rect, Vec<u8>) {
+    use super::super::buf::Rect;
+    let area = |t: &TextLayer| {
+        let (bw, bh) = measure(t);
+        let m = (t.size as i32) / 2 + 4;
+        Rect::new(t.x - m, t.y - m, bw.max(t.size as i32) + 2 * m, bh + 2 * m)
+    };
+    let r = area(old).union(&area(new)).clip(w, h);
+    let mut out = vec![0u8; (r.w.max(0) * r.h.max(0) * 4) as usize];
+    if let Some(img) = image(new, true) {
+        for row in 0..img.h {
+            let y = new.y + row - r.y;
+            if y < 0 || y >= r.h {
+                continue;
+            }
+            for col in 0..img.w {
+                let x = new.x + col - r.x;
+                if x < 0 || x >= r.w {
+                    continue;
+                }
+                let (s, o) = (((row * img.w + col) * 4) as usize, ((y * r.w + x) * 4) as usize);
+                out[o..o + 4].copy_from_slice(&img.d[s..s + 4]);
+            }
+        }
+    }
+    (r, out)
+}
+
 impl Stack {
     /// A new text layer above the current one (QA-0192), made from `t`; undo removes it.
     pub fn add_text(&mut self, live: &mut PixBuf, t: TextLayer) {
@@ -225,6 +282,23 @@ impl Stack {
         }
         // The words are the layer's pixels, never its mask.
         self.edit_mask(live, false);
+        if !undo && let Some(old) = self.list[self.active].text.clone() {
+            // A keystroke only touches the old and new boxes, so only that part of the layer is made again.
+            let (r, px) = paint_rect(&old, &t, live.w, live.h);
+            let uid = self.list[self.active].uid;
+            if let Some((Step::Text(u, pair), _)) = self.history.last_mut()
+                && *u == uid
+            {
+                pair.1 = t.clone();
+            }
+            if !t.blank() {
+                self.list[self.active].name = t.title();
+            }
+            self.list[self.active].text = Some(t);
+            live.replace_rect_quiet(r, &px);
+            self.resync();
+            return;
+        }
         let px = paint(&t, live.w, live.h);
         if undo {
             // Settle what came before, so this edit is its own step and Undo puts the old settings back with the

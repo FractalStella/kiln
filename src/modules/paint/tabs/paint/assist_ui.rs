@@ -13,10 +13,7 @@ const FAN: usize = 24;
 
 /// The freehand tools, which follow the rulers. Lines and shapes are straight already; selections stay free.
 pub fn follows(t: Tool) -> bool {
-    matches!(
-        t,
-        Tool::Brush | Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray | Tool::Smudge | Tool::Blur | Tool::Clone | Tool::Heal
-    )
+    matches!(t, Tool::Brush | Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Smudge | Tool::Blur | Tool::Clone | Tool::Heal)
 }
 
 /// The rulers' colour on the canvas and in the menus, one for all of them.

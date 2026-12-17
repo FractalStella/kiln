@@ -16,6 +16,23 @@ fn area() -> Rect {
     Rect::from_min_size(pos2(0.0, 0.0), vec2(1600.0, 900.0))
 }
 
+fn targets(t: &Tree) -> Vec<Target> {
+    t.layout(area(), 260.0).0
+}
+
+/// The rectangle of the group whose first tab is `first`.
+fn group(targets: &[Target], first: &str) -> Rect {
+    targets.iter().find(|t| matches!(&t.aim, Aim::Group(tabs) if tabs[0] == first)).unwrap().rect
+}
+
+fn drop_at(targets: &[Target], p: Pos2) -> Drop {
+    aim(area(), targets, p, [260.0, 380.0], [260.0, 120.0]).0
+}
+
+fn strings(names: &[&str]) -> Vec<String> {
+    names.iter().map(|n| n.to_string()).collect()
+}
+
 #[test]
 fn every_panel_once() {
     let t = mockup();
@@ -40,7 +57,7 @@ fn a_dock_returns_where_it_is_dropped_not_to_its_old_slot() {
     let mut t = mockup();
     t.move_panel("colour", Drop::Float([400.0, 200.0, 260.0, 380.0]), 260.0);
     assert_eq!(t.floats.len(), 1);
-    t.move_panel("colour", Drop::Beside("preview".into(), Side::Bottom), 260.0);
+    t.move_panel("colour", Drop::beside("preview", Side::Bottom), 260.0);
     assert!(t.floats.is_empty());
     let mut out = Vec::new();
     t.edge(Side::Right).unwrap().panels(&mut out);
@@ -50,10 +67,10 @@ fn a_dock_returns_where_it_is_dropped_not_to_its_old_slot() {
 #[test]
 fn split_across_the_column_nests_a_row() {
     let mut t = mockup();
-    t.move_panel("history", Drop::Beside("layers".into(), Side::Right), 260.0);
-    let (groups, _) = t.layout(area());
-    let layers = groups.iter().find(|g| g.0 == "layers").unwrap().1;
-    let history = groups.iter().find(|g| g.0 == "history").unwrap().1;
+    t.move_panel("history", Drop::beside("layers", Side::Right), 260.0);
+    let groups = targets(&t);
+    let layers = group(&groups, "layers");
+    let history = group(&groups, "history");
     assert_eq!(layers.min.y, history.min.y);
     assert!(history.min.x >= layers.max.x - 0.01);
 }
@@ -61,7 +78,7 @@ fn split_across_the_column_nests_a_row() {
 #[test]
 fn pulling_the_first_tab_beside_its_own_group_splits_it() {
     let mut t = mockup();
-    t.move_panel("layers", Drop::Beside("layers".into(), Side::Top), 260.0);
+    t.move_panel("layers", Drop::Beside(strings(&["layers", "history"]), Side::Top), 260.0);
     let mut out = Vec::new();
     t.edge(Side::Right).unwrap().panels(&mut out);
     assert_eq!(out, ["colour", "layers", "history", "preview"]);
@@ -72,8 +89,9 @@ fn pulling_the_first_tab_beside_its_own_group_splits_it() {
 fn a_lone_panel_dropped_on_itself_stays() {
     let mut t = mockup();
     let before = t.clone();
-    t.move_panel("props", Drop::Beside("props".into(), Side::Bottom), 260.0);
+    t.move_panel("props", Drop::beside("props", Side::Bottom), 260.0);
     t.move_panel("props", Drop::Into("props".into()), 260.0);
+    t.move_panel("props", Drop::Between(strings(&["brushes", "library"]), strings(&["props"])), 260.0);
     assert_eq!(t, before);
 }
 
@@ -82,8 +100,8 @@ fn new_edge_column_goes_outside_and_widens_the_edge() {
     let mut t = mockup();
     t.move_panel("preview", Drop::Edge(Side::Right), 200.0);
     assert_eq!(t.size(Side::Right), 500.0);
-    let (groups, work) = t.layout(area());
-    let preview = groups.iter().find(|g| g.0 == "preview").unwrap().1;
+    let (groups, work) = t.layout(area(), 260.0);
+    let preview = group(&groups, "preview");
     assert_eq!(preview.max.x, 1600.0);
     assert_eq!(work.max.x, 1100.0);
 }
@@ -92,8 +110,8 @@ fn new_edge_column_goes_outside_and_widens_the_edge() {
 fn bottom_edge_fits_between_the_columns() {
     let mut t = mockup();
     t.move_panel("history", Drop::Edge(Side::Bottom), 120.0);
-    let (groups, work) = t.layout(area());
-    let history = groups.iter().find(|g| g.0 == "history").unwrap().1;
+    let (groups, work) = t.layout(area(), 260.0);
+    let history = group(&groups, "history");
     assert_eq!((history.min.x, history.max.x), (260.0, 1300.0));
     assert_eq!(work.max.y, 780.0);
 }
@@ -114,26 +132,94 @@ fn emptied_edges_and_floats_disappear() {
 #[test]
 fn drop_zones_edge_then_split_then_tab_then_float() {
     let t = mockup();
-    let (groups, _) = t.layout(area());
+    let groups = targets(&t);
     // Over a group only a GAP_M strip at the window edge makes a new edge dock (y 600 is inside "props", below its
-    // header); a little further in, and on a group's header, the drop lands in that group.
-    assert_eq!(drop_at(area(), &groups, pos2(5.0, 600.0), [260.0, 380.0]), Drop::Edge(Side::Left));
-    assert_eq!(drop_at(area(), &groups, pos2(5.0, 455.0), [260.0, 380.0]), Drop::Into("props".into()));
-    let layers = groups.iter().find(|g| g.0 == "layers").unwrap().1;
-    assert_eq!(drop_at(area(), &groups, layers.center(), [260.0, 380.0]), Drop::Into("layers".into()));
+    // header); a little further in, and on a group's header (below the seam above it), the drop lands in that group.
+    assert_eq!(drop_at(&groups, pos2(5.0, 600.0)), Drop::Edge(Side::Left));
+    let props = group(&groups, "props");
+    assert_eq!(drop_at(&groups, pos2(20.0, props.min.y + SEAM_REACH + 4.0)), Drop::Into("props".into()));
+    let layers = group(&groups, "layers");
+    assert_eq!(drop_at(&groups, layers.center()), Drop::Into("layers".into()));
     let near_top = pos2(layers.center().x, layers.min.y + crate::theme::size::HEADER + 4.0);
-    assert_eq!(drop_at(area(), &groups, near_top, [260.0, 380.0]), Drop::Beside("layers".into(), Side::Top));
-    assert!(matches!(drop_at(area(), &groups, pos2(800.0, 450.0), [260.0, 380.0]), Drop::Float(_)));
+    assert_eq!(drop_at(&groups, near_top), Drop::Beside(strings(&["layers", "history"]), Side::Top));
+    assert!(matches!(drop_at(&groups, pos2(800.0, 450.0)), Drop::Float(_)));
+}
+
+#[test]
+fn a_drop_on_the_seam_between_two_stacked_docks_goes_between_them() {
+    let t = mockup();
+    let groups = targets(&t);
+    let layers = group(&groups, "layers");
+    let seam = pos2(layers.center().x, layers.min.y);
+    let (to, preview) = aim(area(), &groups, seam, [260.0, 380.0], [260.0, 120.0]);
+    assert_eq!(to, Drop::Between(strings(&["colour"]), strings(&["layers", "history"])));
+    // The preview straddles the seam: neither dock is covered whole.
+    let colour = group(&groups, "colour");
+    assert!(preview.min.y > colour.min.y && preview.max.y < layers.max.y && preview.contains(seam));
+    let mut t = t;
+    t.move_panel("brushes", to, 260.0);
+    let mut out = Vec::new();
+    t.edge(Side::Right).unwrap().panels(&mut out);
+    assert_eq!(out, ["colour", "brushes", "layers", "history", "preview"]);
+    // Colour and Layers both keep their docks, each a little smaller.
+    let Some(Node::Split { kids, .. }) = t.edge(Side::Right) else { panic!() };
+    assert_eq!(kids.len(), 4);
+    assert!((kids.iter().map(|k| k.0).sum::<f32>() - 1.0).abs() < 1e-4);
+    assert!(kids.iter().all(|k| k.0 > 0.1));
+}
+
+#[test]
+fn seams_work_at_any_depth() {
+    let mut t = mockup();
+    // Layers and History side by side inside the right column, then a panel dropped in the seam between them.
+    t.move_panel("history", Drop::beside("layers", Side::Right), 260.0);
+    let groups = targets(&t);
+    let (layers, history) = (group(&groups, "layers"), group(&groups, "history"));
+    let seam = pos2(history.min.x, layers.center().y);
+    let to = drop_at(&groups, seam);
+    assert_eq!(to, Drop::Between(strings(&["layers"]), strings(&["history"])));
+    t.move_panel("preview", to, 260.0);
+    let groups = targets(&t);
+    let (l, p, h) = (group(&groups, "layers"), group(&groups, "preview"), group(&groups, "history"));
+    assert_eq!((l.min.y, p.min.y), (h.min.y, h.min.y));
+    assert!(l.max.x <= p.min.x + 0.01 && p.max.x <= h.min.x + 0.01);
+}
+
+#[test]
+fn a_drop_by_the_work_area_adds_a_column_to_that_edge() {
+    let mut t = mockup();
+    let groups = targets(&t);
+    let colour = group(&groups, "colour");
+    let to = drop_at(&groups, pos2(colour.min.x + 2.0, 450.0));
+    assert_eq!(to, Drop::Beside(strings(&["colour", "layers", "history", "preview"]), Side::Left));
+    t.move_panel("props", to, 260.0);
+    let Some(Node::Split { axis: Axis::Row, kids }) = t.edge(Side::Right) else { panic!() };
+    assert_eq!(kids[0].1.names(), ["props"]);
+    // The edge grows by a column instead of squeezing the old one.
+    assert_eq!(t.size(Side::Right), 600.0);
+}
+
+#[test]
+fn beside_a_whole_column_goes_at_its_end() {
+    let mut t = mockup();
+    t.move_panel("props", Drop::Beside(strings(&["colour", "layers", "history", "preview"]), Side::Top), 260.0);
+    let Some(Node::Split { axis: Axis::Column, kids }) = t.edge(Side::Right) else { panic!() };
+    assert_eq!(kids.len(), 4);
+    assert_eq!(kids[0].1.names(), ["props"]);
 }
 
 #[test]
 fn preview_matches_the_landing_spot() {
     let t = mockup();
-    let (groups, _) = t.layout(area());
-    let layers = groups.iter().find(|g| g.0 == "layers").unwrap().1;
-    let half = preview(area(), &groups, &Drop::Beside("layers".into(), Side::Bottom), 260.0).unwrap();
+    let groups = targets(&t);
+    let layers = group(&groups, "layers");
+    let below = pos2(layers.center().x, layers.max.y - SEAM_REACH - 10.0);
+    let (to, half) = aim(area(), &groups, below, [260.0, 380.0], [260.0, 120.0]);
+    assert_eq!(to, Drop::Beside(strings(&["layers", "history"]), Side::Bottom));
     assert_eq!(half.min.y, layers.center().y);
-    assert_eq!(preview(area(), &groups, &Drop::Edge(Side::Left), 240.0).unwrap().width(), 240.0);
+    let (to, strip) = aim(area(), &groups, pos2(5.0, 700.0), [240.0, 380.0], [240.0, 120.0]);
+    assert_eq!(to, Drop::Edge(Side::Left));
+    assert_eq!(strip.width(), 240.0);
 }
 
 #[test]
@@ -147,7 +233,7 @@ fn round_trips_through_serde() {
 fn a_drop_beside_a_float_splits_the_float_and_keeps_both() {
     let mut t = mockup();
     t.move_panel("preview", Drop::Float([100.0, 100.0, 260.0, 380.0]), 260.0);
-    t.move_panel("colour", Drop::Beside("preview".into(), Side::Bottom), 260.0);
+    t.move_panel("colour", Drop::beside("preview", Side::Bottom), 260.0);
     assert_eq!(t.floats.len(), 1);
     assert!(matches!(t.floats[0].node, Node::Split { axis: Axis::Column, .. }));
     assert_eq!(t.floats[0].node.names(), ["preview", "colour"]);
@@ -173,7 +259,7 @@ fn a_whole_float_docks_as_tabs_of_one_group() {
     let mut t = mockup();
     t.floats.push(Float { node: Node::split(Axis::Column, vec![Node::tabs(&["navigator"]), Node::tabs(&["timelapse"])]), rect: [0.0; 4] });
     let whole = t.floats[0].node.names();
-    for (p, to) in together(&whole, Drop::Beside("colour".into(), Side::Top)) {
+    for (p, to) in together(&whole, Drop::beside("colour", Side::Top)) {
         t.move_panel(&p, to, 300.0);
     }
     assert!(t.floats.is_empty());
@@ -185,23 +271,23 @@ fn a_whole_float_docks_as_tabs_of_one_group() {
 #[test]
 fn a_drop_on_a_tab_bar_at_the_window_edge_adds_a_tab() {
     let t = mockup();
-    let (groups, _) = t.layout(area());
-    let colour = groups.iter().find(|g| g.0 == "colour").unwrap().1;
+    let groups = targets(&t);
+    let colour = group(&groups, "colour");
     // The top group's tab bar touches the window's top edge, and its right side the right edge.
-    assert_eq!(drop_at(area(), &groups, pos2(colour.center().x, colour.min.y + 6.0), [260.0, 380.0]), Drop::Into("colour".into()));
+    assert_eq!(drop_at(&groups, pos2(colour.center().x, colour.min.y + 6.0)), Drop::Into("colour".into()));
     let inside_right = pos2(colour.max.x - 20.0, colour.center().y);
-    assert!(!matches!(drop_at(area(), &groups, inside_right, [260.0, 380.0]), Drop::Edge(_)));
-    assert_eq!(drop_at(area(), &groups, pos2(colour.max.x - 2.0, colour.center().y), [260.0, 380.0]), Drop::Edge(Side::Right));
+    assert!(!matches!(drop_at(&groups, inside_right), Drop::Edge(_)));
+    assert_eq!(drop_at(&groups, pos2(colour.max.x - 2.0, colour.center().y)), Drop::Edge(Side::Right));
 }
 
 #[test]
 fn a_float_over_a_dock_takes_the_drop() {
     let t = mockup();
-    let (mut groups, _) = t.layout(area());
-    let layers = groups.iter().find(|g| g.0 == "layers").unwrap().1;
+    let mut groups = targets(&t);
+    let layers = group(&groups, "layers");
     // Floats are listed after the docks, as the host draws them.
-    groups.push(("navigator".into(), layers));
-    assert_eq!(drop_at(area(), &groups, layers.center(), [260.0, 380.0]), Drop::Into("navigator".into()));
+    groups.push(Target { rect: layers, aim: Aim::Group(strings(&["navigator"])) });
+    assert_eq!(drop_at(&groups, layers.center()), Drop::Into("navigator".into()));
 }
 
 #[test]
@@ -216,30 +302,14 @@ fn a_float_is_kept_inside_the_screen_with_its_grip_reachable() {
 }
 
 #[test]
-fn a_panel_moved_between_laptop_groups_stays_there() {
-    let mut t = mockup();
-    let upper = ["colour", "brushes"];
-    let names = |v: &Tree, i: usize| match v.edge(Side::Right) {
-        Some(Node::Split { kids, .. }) => kids[i].1.names(),
-        _ => Vec::new(),
-    };
-    assert!(names(&t.laptop_view(&upper, 0.4), 1).contains(&"layers".to_string()));
-    let to = Drop::Into("colour".into());
-    t.laptop_move("layers", &to, &upper);
-    t.move_panel("layers", to, 300.0);
-    assert!(names(&t.laptop_view(&upper, 0.4), 0).contains(&"layers".to_string()));
-    let to = Drop::Beside("layers".into(), Side::Bottom);
-    t.laptop_move("brushes", &to, &upper);
-    t.move_panel("brushes", to, 300.0);
-    assert!(names(&t.laptop_view(&upper, 0.4), 1).contains(&"brushes".to_string()));
-}
-
-#[test]
-fn laptop_keeps_the_users_share_of_its_column() {
-    let mut t = mockup();
-    t.laptop_share = Some(0.7);
-    match t.laptop_view(&["colour"], 0.4).edge(Side::Right) {
-        Some(Node::Split { kids, .. }) => assert_eq!(kids[0].0, 0.7),
-        _ => panic!("two groups"),
-    }
+fn a_split_left_with_one_child_joins_a_parent_going_the_same_way() {
+    // Row[Column[B, Row[C, D]], A] minus B is one row of three columns, not a row inside a row.
+    let mut t = Tree::default();
+    let inner = Node::split(Axis::Column, vec![Node::tabs(&["b"]), Node::split(Axis::Row, vec![Node::tabs(&["c"]), Node::tabs(&["d"])])]);
+    t.set_edge(Side::Right, Node::split(Axis::Row, vec![inner, Node::tabs(&["a"])]), 600.0);
+    t.hide("b");
+    let Some(Node::Split { axis: Axis::Row, kids }) = t.edge(Side::Right) else { panic!() };
+    assert_eq!(kids.len(), 3);
+    assert_eq!(t.edge(Side::Right).unwrap().across(Side::Right), 3.0);
+    assert!((kids.iter().map(|k| k.0).sum::<f32>() - 1.0).abs() < 1e-4);
 }

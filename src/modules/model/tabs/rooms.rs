@@ -2054,7 +2054,7 @@ impl Tab for Rooms {
                         "Click a piece to pick it, drag it to move it; drag empty space to turn round the room, scroll to zoom",
                     );
                 }
-                if let (Some(kind), Some(q)) = (self.carry, ctx.input(|i| i.pointer.hover_pos())) {
+                if let (Some(kind), Some(q)) = (self.carry, ctx.input(|i| i.pointer.interact_pos())) {
                     ui.painter().text(
                         q + vec2(14.0, 4.0),
                         egui::Align2::LEFT_CENTER,
@@ -2064,7 +2064,7 @@ impl Tab for Rooms {
                     );
                     ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
                 }
-                if let (Some(m), Some(q)) = (self.carry_mesh, ctx.input(|i| i.pointer.hover_pos())) {
+                if let (Some(m), Some(q)) = (self.carry_mesh, ctx.input(|i| i.pointer.interact_pos())) {
                     if let Some(mm) = self.meshes.get(m) {
                         ui.painter().text(
                             q + vec2(14.0, 4.0),

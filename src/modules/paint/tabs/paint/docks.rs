@@ -34,9 +34,6 @@ pub(super) const PANELS: [(&str, PanelTab<'static>); 9] = [
 pub(super) const FAMILIES: [&[&str]; 4] =
     [&["colour"], &["brushes"], &["layers", "history", "fill", "effects"], &["preview", "navigator", "timelapse"]];
 
-/// Laptop's right column: Colour and Brushes above, Layers and the Game preview below (mockup Laptop.png).
-const LAPTOP_UPPER: [&str; 2] = ["colour", "brushes"];
-
 /// Families by their index in FAMILIES, for the height shares.
 const COLOUR: usize = 0;
 const LAYERS: usize = 2;
@@ -44,8 +41,6 @@ const LAYERS: usize = 2;
 /// and the two palette rows show without scrolling from 1600 x 900 up; Layers next.
 const COLOUR_SHARE: f32 = 2.2;
 const LAYERS_SHARE: f32 = 1.4;
-/// Laptop's upper group (Colour and Brushes as tabs) takes this much of the column, for the same reason.
-const LAPTOP_UPPER_SHARE: f32 = 0.6;
 
 const COLUMN_W: crate::theme::size::DockSize = crate::theme::size::DockSize { default: DOCK_W, min: DOCK_MIN_W, max: DOCK_MAX_W };
 
@@ -123,8 +118,6 @@ fn host(ctx: &egui::Context) -> Host<'static> {
         panels: &PANELS,
         column: COLUMN_W,
         row: crate::theme::size::DOCK_BOTTOM,
-        laptop_upper: &LAPTOP_UPPER,
-        laptop_upper_share: LAPTOP_UPPER_SHARE,
         // The tool rail at the window edge, one or two columns wide.
         fixed: crate::theme::rail_width(ctx, "paint_tools"),
     }
@@ -148,13 +141,12 @@ fn bring_back(t: &mut Tree, panel: &str) {
     let fam = FAMILIES.iter().find(|f| f.contains(&panel)).copied().unwrap_or(&[]);
     let to = match fam.iter().find(|p| **p != panel && t.shown(p)) {
         Some(p) => Drop::Into(p.to_string()),
-        None => match t.edge(Side::Right).and_then(|n| n.names().last().cloned()) {
-            Some(last) => Drop::Beside(last, Side::Bottom),
+        None => match t.edge(Side::Right).map(|n| n.names()) {
+            Some(right) => Drop::Beside(right, Side::Bottom),
             None => Drop::Edge(Side::Right),
         },
     };
-    t.take(panel);
-    t.put(panel, to, DOCK_W);
+    t.move_panel(panel, to, DOCK_W);
 }
 
 /// Whether any panel of family `k` shows.

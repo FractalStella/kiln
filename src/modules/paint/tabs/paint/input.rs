@@ -457,10 +457,12 @@ impl Paint {
                 painter.line_segment([centre - egui::vec2(0.0, r) * 0.5, centre + egui::vec2(0.0, r) * 0.5], EStroke::new(w, c));
             }
         }
-        // The brush outline stays while drawing, so the eraser is still seen at work (QA-0084); panning and picking hide it.
-        let drawing_or_idle = matches!(self.drag, None | Some(Drag::Draw(_)));
-        if let (Some((mx, my)), true) = (self.mouse, drawing_or_idle) {
-            if resp.hovered() && !space {
+        // The brush outline stays while drawing (QA-0084) and while Alt + right drag resizes the tip, so the size is seen
+        // changing; panning, zooming, turning and picking hide it. It follows interact_pos: hover_pos is empty while a pen
+        // or touch is down, which hid the outline mid-stroke.
+        let shows_outline = matches!(self.drag, None | Some(Drag::Draw(_)) | Some(Drag::Size { .. }));
+        if let (Some((mx, my)), true) = (self.mouse, shows_outline) {
+            if (resp.hovered() || self.drag.is_some()) && !space {
                 let round = if self.is_soft(self.tool) {
                     let vals = &self.tool_brush().vals;
                     let held = if self.pen_pressure { self.shaped_pressure() } else { None };
@@ -478,7 +480,7 @@ impl Paint {
                     None
                 };
                 if let Some(size) = round {
-                    if let Some(at) = ctx.input(|i| i.pointer.hover_pos()) {
+                    if let Some(at) = ctx.input(|i| i.pointer.interact_pos()) {
                         let r = size * 0.5 * self.zoom;
                         if self.is_soft(self.tool) {
                             let edge = self.tip_edge(at, r);
@@ -491,8 +493,7 @@ impl Paint {
                     }
                 } else {
                     let sz = if is_brush(self.tool) {
-                        let size = if self.tool == Tool::Eraser { self.opts.eraser_size } else { self.opts.size };
-                        if self.tool == Tool::Spray { (size * 3).max(3) } else { size }
+                        if self.tool == Tool::Eraser { self.opts.eraser_size } else { self.opts.size }
                     } else {
                         1
                     };
@@ -525,7 +526,7 @@ impl Paint {
             let (size, opacity) = self.tip_now();
             cursor::size_ring(&painter, start, size * self.zoom * 0.5, size, opacity);
         }
-        if let (true, Some(at)) = (own_cursor, ctx.input(|i| i.pointer.hover_pos())) {
+        if let (true, Some(at)) = (own_cursor, ctx.input(|i| i.pointer.interact_pos())) {
             self.draw_cursor(&painter, &ctx, at);
         }
         if self.drag.is_some() || d.push_at.get().is_some() {

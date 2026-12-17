@@ -183,3 +183,25 @@ fn undo_of_rasterize_brings_the_text_back() {
     assert!(stack.undo(&mut live));
     assert!(stack.list[stack.active].text.is_some());
 }
+
+#[test]
+fn typing_after_the_first_key_matches_a_full_redraw() {
+    let (mut stack, mut live) = Stack::with_background(200, 120, vec![255; 200 * 120 * 4]);
+    stack.add_text(&mut live, layer(""));
+    stack.retext(&mut live, layer("H"), true);
+    stack.retext(&mut live, layer("Hello\nthere"), false);
+    let want = paint(&layer("Hello\nthere"), 200, 120);
+    assert_eq!(stack.list[stack.active].text.as_ref().map(|t| t.words.as_str()), Some("Hello\nthere"));
+    assert_eq!(live.px, want);
+    stack.retext(&mut live, layer("Hi"), false);
+    assert_eq!(live.px, paint(&layer("Hi"), 200, 120));
+}
+
+#[test]
+fn measuring_again_gives_the_same_box() {
+    let t = layer("Same words");
+    assert_eq!(measure(&t), measure(&t));
+    let mut bigger = t.clone();
+    bigger.size = 64;
+    assert!(measure(&bigger).0 > measure(&t).0);
+}

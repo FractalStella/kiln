@@ -77,7 +77,8 @@ impl Soft {
 }
 
 /// Groups in Paint's Brushes panel, in order; the Brushes module's own starting brushes come last.
-pub const GROUPS: [&str; 8] = ["Ink", "Pencil", "Paint", "Airbrush and markers", "Calligraphy", "Tilt", "Wet", "Textured"];
+pub const GROUPS: [&str; 9] =
+    ["Ink", "Pencil", "Paint", "Airbrush and markers", "Calligraphy", "Tilt", "Wet", "Textured", "Pattern and copy"];
 
 struct Preset {
     name: &'static str,
@@ -100,7 +101,7 @@ const PRESETS: [Preset; 12] = [
     ),
     preset(
         "Soft pencil",
-        "Grainless sketching that darkens as you go over it",
+        "Sketching with the tooth of the paper; darkens as you go over it",
         "Pencil",
         Soft { size: 4.0, hardness: 0.6, opacity: 0.85, flow: 0.35, steady: 0.15, pressure_opacity: true, ..ROUND },
     ),
@@ -185,6 +186,67 @@ const TILT_PRESETS: [TiltPreset; 3] = [
             ..ROUND
         },
         &[("size_dyn", TILT, 0.35), ("angle_dyn", TILT, 0.0), ("flow_dyn", PRESS, PRESSURE_FLOW_MIN)],
+    ),
+];
+
+/// Textures for the Soft presets, so none of them is a plain round stamp where a real tool has tooth: name, tip (or
+/// "" for the round tip), grain (or ""), grain depth in percent, and grain scale in percent.
+const TEXTURES: &[(&str, &str, &str, f32, f32)] = &[
+    ("Soft pencil", "Pencil", "Paper", 55.0, 100.0),
+    ("Hard pencil", "Pencil", "Paper", 70.0, 80.0),
+    ("Paint brush", "Dry bristle", "Canvas", 25.0, 120.0),
+    ("Flat brush", "Dry bristle", "Canvas", 35.0, 120.0),
+    ("Marker", "", "Noise", 12.0, 60.0),
+    ("Chisel marker", "", "Noise", 12.0, 60.0),
+    ("Tilt pencil", "Pencil", "Paper", 60.0, 100.0),
+    ("Oil brush", "Dry bristle", "Canvas", 30.0, 140.0),
+    ("Acrylic brush", "Dry bristle", "Linen", 25.0, 120.0),
+    ("Gouache", "", "Paper", 20.0, 100.0),
+    ("Watercolour", "", "Watercolour paper", 60.0, 100.0),
+    ("Palette knife", "", "Rough", 30.0, 100.0),
+];
+
+/// Extra textured brushes (group Textured): name, note, tip, grain, grain depth in percent, and the Soft settings.
+const TEXTURED: [(&str, &str, &str, &str, f32, Soft); 5] = [
+    (
+        "Charcoal",
+        "Smudgy, grainy black that catches the tooth of the paper",
+        "Charcoal",
+        "Charcoal paper",
+        85.0,
+        Soft { size: 34.0, hardness: 0.8, opacity: 0.9, flow: 0.55, spacing: 0.12, steady: 0.1, pressure_opacity: true, ..ROUND },
+    ),
+    (
+        "Pastel",
+        "Soft, broken colour that sits on the grain of the paper",
+        "Pastel",
+        "Rough",
+        75.0,
+        Soft { size: 30.0, hardness: 0.7, opacity: 0.9, flow: 0.6, spacing: 0.12, steady: 0.1, pressure_opacity: true, ..ROUND },
+    ),
+    (
+        "Dry brush",
+        "Streaky bristles that skip over the canvas",
+        "Dry bristle",
+        "Canvas",
+        70.0,
+        Soft { size: 36.0, hardness: 0.9, flow: 0.8, spacing: 0.06, steady: 0.2, ..ROUND },
+    ),
+    (
+        "Sponge",
+        "Dabs a porous, mottled texture",
+        "Sponge",
+        "Noise",
+        40.0,
+        Soft { size: 40.0, hardness: 0.9, flow: 0.9, spacing: 0.35, steady: 0.0, pressure_size: false, ..ROUND },
+    ),
+    (
+        "Stipple",
+        "Many small dots for shading by texture",
+        "Stipple",
+        "Stipple",
+        60.0,
+        Soft { size: 30.0, hardness: 1.0, flow: 1.0, spacing: 0.3, steady: 0.0, pressure_size: false, ..ROUND },
     ),
 ];
 
@@ -275,9 +337,34 @@ const WET: [Wet; 9] = [
     },
 ];
 
-/// The ids of the Smudge and Blur brushes, which Paint's tool column picks.
+/// The ids of the Smudge, Blur and Spray brushes, which Paint's tool column picks.
 pub const SMUDGE: &str = "kiln-builtin-smudge";
 pub const BLUR: &str = "kiln-builtin-blur";
+pub const SPRAY: &str = "kiln-builtin-spray";
+/// The brushes that run Paint's pixel pipelines (Dither, Clone stamp, Healing brush): picking one switches Paint to
+/// that engine, with its own size, pattern and source options.
+pub const DITHER: &str = "kiln-builtin-dither";
+pub const CLONE: &str = "kiln-builtin-clone-stamp";
+pub const HEAL: &str = "kiln-builtin-healing-brush";
+
+/// The pixel-pipeline brushes: name and note. Their preview is a plain stroke; the pipeline draws the real thing.
+const PIPELINES: [(&str, &str); 3] = [
+    ("Dither", "Mixes the brush and second colour in a pattern"),
+    ("Clone stamp", "Paints a copy of another part: Ctrl+click sets the source"),
+    ("Healing brush", "Copies texture and matches the colour around it: Ctrl+click sets the source"),
+];
+
+/// Paint's old Spray tool as a brush: each stamp scatters small dabs around the tip (the engine's spray setting).
+fn spray_brush() -> Brush {
+    let soft = Soft { size: 40.0, hardness: 1.0, flow: 1.0, spacing: 0.25, steady: 0.1, pressure_size: false, ..ROUND };
+    let mut b = soft.brush("Spray");
+    for (id, v) in [("spray_on", 1.0), ("spray_size", 8.0), ("spray_density", 12.0), ("spray_dev", 50.0)] {
+        b.vals.set(id, v);
+    }
+    b.group = "Airbrush and markers".into();
+    b.note = "Small dabs sprayed around the tip: the old Spray tool".into();
+    b
+}
 
 /// A built-in brush's id: fixed, so Paint knows it again in a saved canvas and its preview is drawn once.
 fn builtin_uuid(name: &str) -> String {
@@ -318,11 +405,42 @@ pub fn builtins() -> &'static [Brush] {
             b.note = w.note.into();
             b
         });
+        let grainy = TEXTURED.iter().map(|&(name, note, tip, grain, depth, soft)| {
+            let mut b = soft.brush(name);
+            b.group = "Textured".into();
+            b.note = note.into();
+            b.pics[0].builtin = tip.into();
+            b.pics[1].builtin = grain.into();
+            b.vals.set("tip_kind", 0.0);
+            b.vals.set("grain_on", 1.0);
+            b.vals.set("grain_depth", depth);
+            b
+        });
         paint
             .chain(tilt)
             .chain(wet)
+            .chain(std::iter::once(spray_brush()))
+            .chain(PIPELINES.iter().map(|&(name, note)| {
+                let mut b = Soft { size: 12.0, hardness: 1.0, spacing: 0.1, pressure_size: false, ..ROUND }.brush(name);
+                b.group = "Pattern and copy".into();
+                b.note = note.into();
+                b
+            }))
+            .chain(grainy)
             .chain(more)
             .map(|mut b| {
+                if let Some(&(_, tip, grain, depth, scale)) = TEXTURES.iter().find(|t| t.0 == b.name) {
+                    if !tip.is_empty() {
+                        b.pics[0].builtin = tip.into();
+                        b.vals.set("tip_kind", 0.0);
+                    }
+                    if !grain.is_empty() {
+                        b.pics[1].builtin = grain.into();
+                        b.vals.set("grain_on", 1.0);
+                        b.vals.set("grain_depth", depth);
+                        b.vals.set("grain_scale", scale);
+                    }
+                }
                 if b.group == "Paint" || PIGMENT.contains(&b.name.as_str()) {
                     b.vals.set("mixing", 1.0);
                 }

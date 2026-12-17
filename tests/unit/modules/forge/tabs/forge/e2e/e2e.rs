@@ -6438,6 +6438,14 @@ fn e2e_a_built_debug_game_stops_at_kilns_breakpoints() {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
+    // Ends the built game even when a wait below fails, so it does not outlive the test.
+    struct EndGame(String);
+    impl Drop for EndGame {
+        fn drop(&mut self) {
+            let _ = std::process::Command::new("pkill").arg("-f").arg(&self.0).status();
+        }
+    }
+    let _end = EndGame(real.to_string_lossy().to_string());
     h.state_mut().eng.breakpoints.entry(proj.join("main.gd")).or_default().insert(4);
     station(&mut h, STAGE);
     wait_frames(&mut h, 4);
@@ -6449,7 +6457,6 @@ fn e2e_a_built_debug_game_stops_at_kilns_breakpoints() {
         h.state().eng.paused.as_ref().is_some_and(|p| p.frames.first().is_some_and(|f| f.0 == "res://main.gd" && f.1 == 5))
     });
     h.state().eng.dbg.as_ref().unwrap().send("continue", vec![]);
-    let _ = std::process::Command::new("pkill").arg("-f").arg(real.to_string_lossy().to_string()).status();
 }
 
 #[test]

@@ -1067,7 +1067,7 @@ impl Tab for Pose {
                     }
                 }
                 self.ids = ids;
-                if let (Some(c), Some(q)) = (self.carry, ctx.input(|i| i.pointer.hover_pos())) {
+                if let (Some(c), Some(q)) = (self.carry, ctx.input(|i| i.pointer.interact_pos())) {
                     let n = match c {
                         Carry::Prop(k) => PROPS[k as usize].to_string(),
                         Carry::Figure(f) => FIGS[f as usize].to_string(),

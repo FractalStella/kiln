@@ -442,17 +442,27 @@ impl Dbg {
         self.thread.store(id, std::sync::atomic::Ordering::Release);
     }
     pub fn send(&self, cmd: &str, data: Vec<Var>) {
-        let mut body = vec![];
         let thread = self.thread.load(std::sync::atomic::Ordering::Acquire);
-        encode(&Var::Arr(vec![Var::Str(cmd.into()), Var::Int(thread), Var::Arr(data)]), &mut body);
+        let packet = frame(cmd, thread, data);
         if let Ok(mut g) = self.stream.lock() {
             if let Some(s) = g.as_mut() {
-                let _ = s.write_all(&(body.len() as u32).to_le_bytes());
-                let _ = s.write_all(&body);
+                let _ = s.write_all(&packet);
                 let _ = s.flush();
             }
         }
     }
+}
+
+/// One debugger message: its length, then the encoded [command, thread, data].
+// Sent in one write: with no-delay on, a separate length write can reach the game before the body, and Godot 4.7's
+// RemoteDebuggerPeerTCP::_read_in drops the connection when the body is not there yet ("Connection lost while reading
+// packet payload"), so the game then stops at a breakpoint with no debugger.
+pub fn frame(cmd: &str, thread: i64, data: Vec<Var>) -> Vec<u8> {
+    let mut packet = vec![0u8; 4];
+    encode(&Var::Arr(vec![Var::Str(cmd.into()), Var::Int(thread), Var::Arr(data)]), &mut packet);
+    let len = (packet.len() - 4) as u32;
+    packet[..4].copy_from_slice(&len.to_le_bytes());
+    packet
 }
 
 #[cfg(test)]

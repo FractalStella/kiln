@@ -148,3 +148,10 @@ fn stroke_speed() {
     }
     println!("total {total:.0} ms");
 }
+
+#[test]
+fn softened_moves_a_pixel_towards_its_blur_by_the_amount() {
+    let out = softened([0, 0, 0, 255], [1.0, 1.0, 1.0, 1.0], 0.5);
+    assert_eq!(out, [128, 128, 128, 255]);
+    assert_eq!(softened([10, 20, 30, 255], [0.0, 0.0, 0.0, 1.0], 0.0), [10, 20, 30, 255]);
+}

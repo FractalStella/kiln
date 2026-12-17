@@ -65,7 +65,7 @@ pub fn look(tool: Tool, tip: Option<f32>, shift: bool, alt: bool, mode: SelMode)
         Tool::Brush | Tool::Smudge | Tool::Blur | Tool::Clone | Tool::Heal => {
             Look::Tool { tool, cross: true, icon: small, badge: Badge::None }
         }
-        Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray if tip.is_some() => {
+        Tool::Pencil | Tool::Eraser | Tool::Dither if tip.is_some() => {
             Look::Tool { tool, cross: tool == Tool::Eraser, icon: small, badge: Badge::None }
         }
         _ if selecting => {
@@ -210,8 +210,7 @@ pub fn size_ring(p: &egui::Painter, centre: Pos2, r: f32, size: f32, opacity: Op
 impl Paint {
     /// Whether Alt + right drag sizes the current tool's tip.
     pub(super) fn sizes_tip(&self) -> bool {
-        self.is_soft(self.tool)
-            || matches!(self.tool, Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray | Tool::Line | Tool::Rect | Tool::Ellipse)
+        self.is_soft(self.tool) || matches!(self.tool, Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Line | Tool::Rect | Tool::Ellipse)
     }
 
     /// The current tip's size in canvas pixels, and the smooth brush's opacity in percent.
@@ -256,7 +255,6 @@ impl Paint {
         } else {
             let tip = if self.is_soft(self.tool) || is_brush(self.tool) || matches!(self.tool, Tool::Clone | Tool::Heal) {
                 let (size, _) = self.tip_now();
-                let size = if self.tool == Tool::Spray && !self.is_soft(self.tool) { (size * 3.0).max(3.0) } else { size };
                 Some(size * self.zoom)
             } else {
                 None
