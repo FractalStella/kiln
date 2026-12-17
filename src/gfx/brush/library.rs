@@ -99,6 +99,17 @@ pub fn take_for_editor() -> Option<Brush> {
 pub struct Shelf {
     pub favourites: Vec<String>,
     pub order: Vec<String>,
+    /// Brushes pinned to Paint's tool column, in column order, each with the keys that pick it.
+    pub pins: Vec<Pin>,
+}
+
+/// A brush pinned to the tool column: its uuid, and the keys that pick it as `ui::keymap::to_text` writes them
+/// ("Shift+B"), empty for none.
+#[derive(Clone, Default, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Pin {
+    pub uuid: String,
+    pub keys: String,
 }
 
 const SHELF_FILE: &str = "shelf.json";
@@ -113,6 +124,36 @@ impl Shelf {
         std::fs::create_dir_all(&d).with_context(|| format!("making {}", d.display()))?;
         let p = d.join(SHELF_FILE);
         crate::util::files::save_file(&p, serde_json::to_vec_pretty(self)?).with_context(|| format!("saving {}", p.display()))
+    }
+
+    pub fn is_pinned(&self, uuid: &str) -> bool {
+        self.pins.iter().any(|p| p.uuid == uuid)
+    }
+
+    /// Pins the brush at the end of the column; one already pinned stays where it is.
+    pub fn pin(&mut self, uuid: &str) {
+        if !self.is_pinned(uuid) {
+            self.pins.push(Pin { uuid: uuid.to_string(), keys: String::new() });
+        }
+    }
+
+    pub fn unpin(&mut self, uuid: &str) {
+        self.pins.retain(|p| p.uuid != uuid);
+    }
+
+    /// Gives the pinned brush these keys (empty for none). Nothing happens for a brush that is not pinned.
+    pub fn set_pin_keys(&mut self, uuid: &str, keys: &str) {
+        if let Some(p) = self.pins.iter_mut().find(|p| p.uuid == uuid) {
+            p.keys = keys.to_string();
+        }
+    }
+
+    /// Moves the pin at `from` to place `to`.
+    pub fn move_pin(&mut self, from: usize, to: usize) {
+        if from < self.pins.len() && to < self.pins.len() {
+            let p = self.pins.remove(from);
+            self.pins.insert(to, p);
+        }
     }
 
     pub fn is_favourite(&self, uuid: &str) -> bool {

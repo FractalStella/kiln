@@ -56,6 +56,7 @@ mod navigator;
 pub(crate) mod new_texture;
 mod ops;
 mod pen_curve;
+mod pinned;
 mod pressure_panel;
 mod preview;
 mod quickshape;
@@ -505,6 +506,8 @@ pub struct Paint {
     damp: (Option<u32>, crate::gfx::brush::wet::Damp),
     /// The brush in use before Smudge or Blur was picked, for the Brush button to go back to.
     before_wet: Option<String>,
+    /// The pinned brush whose keys are being recorded (pinned.rs).
+    pin_recording: Option<String>,
     /// Where the Clone stamp and Healing brush copy from (set with Ctrl+click), and how far that is from the pen once a
     /// stroke has begun, which an aligned stamp keeps for the next stroke (QA-0188).
     clone_src: Option<(i32, i32)>,
@@ -693,6 +696,7 @@ impl Tab for Paint {
         self.place_on_board(cx);
         self.xform_check(doc.as_mut());
         self.run_queued(doc.as_mut());
+        self.run_pinned(&ctx, doc.as_mut());
         // Ctrl+N adds a canvas to the project, as painting apps do (Tab::claims_new_key); Esc on the window keeps the
         // canvas that was open.
         // Exact match, as the shell's take_key: Ctrl+Shift+N stays free.

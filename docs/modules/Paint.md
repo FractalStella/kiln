@@ -229,3 +229,8 @@ Docks use the quiet slider `BarSlider::thin()` (Colour sliders, Layers opacity, 
 - B16: folders keep their full-canvas buffer for now (owner: leave it for the future).
 - D19: Move on a folder (`Drag::Folder`) shows the canvas frame at the new place while dragging and moves every layer of the folder and their masks (unlike Move on one layer; a mask's new strip shows), the folder's own mask included, on release with `Stack::shift_folder`: one canvas-wide undo step ("Move folder"). Fill layers stay, since they cover the canvas. Refused when a layer in it is locked.
 - D28: Delete, Backspace and Cut on a Keep alpha layer fill the selection with the second colour, alpha kept (`lasso::recolour`), as Photoshop does.
+
+## Spray brush and pinned brushes (2026-12-17)
+- Spray is a built-in brush ("Spray", group Airbrush and markers, `kiln::SPRAY`, the engine's spray setting), no longer a pixel tool: the Spray button and key S pick that brush like Smudge and Blur (`Paint::tool_brush_id`, `select_tool`, `tool_lit`). The old pixel scatter and `Opts::spray` are gone; canvases saved with them still load.
+- Pinned brushes (`pinned.rs`, `library::Shelf::pins`, shared by every canvas and saved in shelf.json): drag a tile from the Brushes dock onto the tool column to pin it; the pinned buttons sit under the tool groups. Click picks, drag reorders, right-click gives keys, removes keys or removes the pin. Keys are matched by `Paint::run_pinned` (not the shortcuts window, whose actions are static); a key that Kiln, another Paint action or another pin already uses is refused. Dragging works in search results too.
+- Not done: Dither, Clone stamp and Healing brush are still pixel tools with their own options (see untested.md).

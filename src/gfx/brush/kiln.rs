@@ -275,9 +275,22 @@ const WET: [Wet; 9] = [
     },
 ];
 
-/// The ids of the Smudge and Blur brushes, which Paint's tool column picks.
+/// The ids of the Smudge, Blur and Spray brushes, which Paint's tool column picks.
 pub const SMUDGE: &str = "kiln-builtin-smudge";
 pub const BLUR: &str = "kiln-builtin-blur";
+pub const SPRAY: &str = "kiln-builtin-spray";
+
+/// Paint's old Spray tool as a brush: each stamp scatters small dabs around the tip (the engine's spray setting).
+fn spray_brush() -> Brush {
+    let soft = Soft { size: 40.0, hardness: 1.0, flow: 1.0, spacing: 0.25, steady: 0.1, pressure_size: false, ..ROUND };
+    let mut b = soft.brush("Spray");
+    for (id, v) in [("spray_on", 1.0), ("spray_size", 8.0), ("spray_density", 12.0), ("spray_dev", 50.0)] {
+        b.vals.set(id, v);
+    }
+    b.group = "Airbrush and markers".into();
+    b.note = "Small dabs sprayed around the tip: the old Spray tool".into();
+    b
+}
 
 /// A built-in brush's id: fixed, so Paint knows it again in a saved canvas and its preview is drawn once.
 fn builtin_uuid(name: &str) -> String {
@@ -321,6 +334,7 @@ pub fn builtins() -> &'static [Brush] {
         paint
             .chain(tilt)
             .chain(wet)
+            .chain(std::iter::once(spray_brush()))
             .chain(more)
             .map(|mut b| {
                 if b.group == "Paint" || PIGMENT.contains(&b.name.as_str()) {

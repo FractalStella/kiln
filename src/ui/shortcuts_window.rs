@@ -25,6 +25,11 @@ pub fn recording(ctx: &egui::Context) -> bool {
     marked != 0 && marked + 1 >= ctx.cumulative_pass_nr()
 }
 
+/// A tab that records keys itself (Paint's pinned brushes) says so each frame, so the shell runs no action on them.
+pub fn hold_recording(ctx: &egui::Context) {
+    RECORDING_PASS.store(ctx.cumulative_pass_nr() + 1, Ordering::Relaxed);
+}
+
 /// The window's own state: kept by the tab between frames.
 #[derive(Default)]
 pub struct ShortcutsWindow {
