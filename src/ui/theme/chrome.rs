@@ -125,6 +125,22 @@ pub fn dialog_look(ui: &mut egui::Ui) {
     ui.add_space(2.0);
 }
 
+/// A small question or settings window: centred, not collapsible, `width` wide. Every Paint dialog starts from this
+/// frame, so they match (critique part 3); the body adds its fields and the footer buttons.
+pub fn dialog_window(title: impl Into<egui::WidgetText>, width: f32) -> egui::Window<'static> {
+    egui::Window::new(title)
+        .collapsible(false)
+        .resizable(false)
+        .fixed_size(egui::vec2(width, 0.0))
+        .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+}
+
+/// A one pixel line across a panel body between two groups of rows (Clip Studio style rows).
+pub fn hairline(ui: &mut egui::Ui) {
+    let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), BORDER_WIDTH), egui::Sense::hover());
+    ui.painter().rect_filled(r, 0.0, SEPARATOR);
+}
+
 pub fn window_heat(ui: &egui::Ui) {
     let r = ui.max_rect().expand(ui.spacing().window_margin.leftf());
     heat_lines(ui, r, 0.35);

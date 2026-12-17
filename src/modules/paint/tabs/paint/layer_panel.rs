@@ -894,7 +894,7 @@ impl Paint {
                 }
             });
             let mut cell = fill.cell as f32;
-            ui.add(crate::theme::BarSlider::new(&mut cell, 1.0..=512.0, "Cell").icon("grid", crate::theme::GROUP_5).suffix(" px"));
+            ui.add(crate::theme::BarSlider::new(&mut cell, 1.0..=512.0, "Cell").icon("grid", crate::theme::GROUP_5).suffix(" px").thin());
             fill.cell = cell.round() as u32;
             if crate::theme::btn_icon(ui, "brush", crate::theme::GROUP_5, "Use brush colours").clicked() {
                 fill.ink = brush;
@@ -1023,7 +1023,7 @@ mod tests;
 fn px_bar<N: Copy + TryFrom<i64> + Into<i64>>(ui: &mut egui::Ui, v: &mut N, range: std::ops::RangeInclusive<N>, label: &str, icon: &str) {
     let mut f = Into::<i64>::into(*v) as f32;
     let (lo, hi) = (Into::<i64>::into(*range.start()) as f32, Into::<i64>::into(*range.end()) as f32);
-    ui.add(crate::theme::BarSlider::new(&mut f, lo..=hi, label).icon(icon, crate::theme::GROUP_3).suffix(" px"));
+    ui.add(crate::theme::BarSlider::new(&mut f, lo..=hi, label).icon(icon, crate::theme::GROUP_3).suffix(" px").thin());
     if let Ok(n) = N::try_from(f.round() as i64) {
         *v = n;
     }

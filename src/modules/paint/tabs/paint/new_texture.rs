@@ -304,22 +304,19 @@ impl Form {
     pub fn window(&mut self, ctx: &egui::Context, brush: [u8; 3], second: [u8; 3], gpu_max: u32) -> Outcome {
         self.max_side = MAX_SIDE.min(gpu_max.min(i32::MAX as u32) as i32);
         let mut out = Outcome::Open;
-        egui::Window::new("New canvas").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
-            ctx,
-            |ui| {
-                ui.horizontal_top(|ui| {
-                    ui.vertical(|ui| {
-                        ui.set_width(LEFT_W);
-                        self.presets(ui);
-                    });
-                    ui.add_space(theme::SPACE_L);
-                    ui.vertical(|ui| {
-                        ui.set_width(RIGHT_W);
-                        out = self.details(ui, brush, second);
-                    });
+        crate::theme::dialog_window("New canvas", LEFT_W + RIGHT_W).show(ctx, |ui| {
+            ui.horizontal_top(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(LEFT_W);
+                    self.presets(ui);
                 });
-            },
-        );
+                ui.add_space(theme::SPACE_L);
+                ui.vertical(|ui| {
+                    ui.set_width(RIGHT_W);
+                    out = self.details(ui, brush, second);
+                });
+            });
+        });
         out
     }
 

@@ -125,6 +125,19 @@ impl egui::Widget for BarSlider<'_> {
             };
             *self.value = self.from_t(t);
         }
+        // The stepper: Left and Right nudge the value by one step (Shift: ten) while the pointer is on the bar and no
+        // number is being typed. The keys are taken, so a tool or canvas shortcut does not also act.
+        let typing = ui.data(|d| d.get_temp::<String>(edit_id)).is_some();
+        if resp.hovered() && !resp.dragged() && !typing {
+            let shift = ui.input(|i| i.modifiers.shift);
+            let step = 10f32.powi(-(self.decimals as i32)) * if shift { 10.0 } else { 1.0 };
+            let mods = if shift { egui::Modifiers::SHIFT } else { egui::Modifiers::NONE };
+            for (key, sign) in [(egui::Key::ArrowLeft, -1.0), (egui::Key::ArrowRight, 1.0)] {
+                if ui.input_mut(|i| i.consume_key(mods, key)) {
+                    *self.value = (*self.value + sign * step).max(*self.range.start()).min(*self.range.end());
+                }
+            }
+        }
         if *self.value != before {
             resp.mark_changed();
         }

@@ -50,8 +50,8 @@ mod chrome;
 #[allow(unused_imports)]
 use chrome::*;
 pub use chrome::{
-    back_fill, brick_motif, chrome, delete_here, delete_twice, dialog_look, esc, focus_field, heat_lines, heat_lines_later, heat_on,
-    list_keys, rename_key, scroll_list, scrollbar, see_through, set_heat, set_see_through, window_heat,
+    back_fill, brick_motif, chrome, delete_here, delete_twice, dialog_look, dialog_window, esc, focus_field, hairline, heat_lines,
+    heat_lines_later, heat_on, list_keys, rename_key, scroll_list, scrollbar, see_through, set_heat, set_see_through, window_heat,
 };
 mod textcheck;
 #[cfg(test)]
@@ -409,6 +409,9 @@ mod contrast_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/keys_tests.rs"]
 mod keys_tests;
+#[cfg(test)]
+#[path = "../../tests/unit/ui/theme/literal_tests.rs"]
+mod literal_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/spacing_tests.rs"]
 mod spacing_tests;
