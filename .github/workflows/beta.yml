@@ -172,7 +172,7 @@ jobs:
   # Owner, 2026-12-17: the beta and the tests are two runs in parallel, so testers get the beta while the tests run.
   start_tests:
     needs: prepare
-    if: inputs.deploy_run == '' && inputs.skip_tests && github.ref == 'refs/heads/release'
+    if: inputs.deploy_run == '' && inputs.skip_tests && needs.prepare.outputs.dry_run == 'false' && github.ref == 'refs/heads/release'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
