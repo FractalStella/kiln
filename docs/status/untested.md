@@ -387,3 +387,4 @@ M-Notes.png is matched in the Notes module only. Screenshot checked (quick profi
 - 2026-12-17 (PR 161): the export-on-save engine test (e2e_what_modules_export_on_save_loads_in_a_real_game) skips Shaders while Texture is in suite::HIDDEN, so Shaders' Godot export is not checked until Texture is shown again.
 - Thin dock slider (BarSlider::thin, QA-0220): compiled and unit-tested for its value mapping only. Not seen in the app: the vertical offset of text over the track, the hover rectangle, and the Layers opacity row (height 22 to 30) beside the blend drop-down.
 - Paint dialogs on `theme::dialog_window` (QA-0220): compiled only; New canvas width now comes from the frame's default width, check it still fits. Hairlines in the Colour dock and the Adjust windows' thin sliders: not seen in the app.
+- Paint Layer effects form: hairlines between Outline, Drop shadow, Glow and the Apply row (compiled only, not seen in the app).
