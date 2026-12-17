@@ -1,10 +1,12 @@
 //! The one dock host: draws a module's dock tree (`tree::Tree`) at the window edges and floating over the work area,
 //! and moves panels the way drawing apps do. Drag any tab: the landing spot lights up (a window edge makes a new
-//! column or row, a group's middle adds a tab, its outer quarters split it, anywhere else floats it), and letting go
-//! puts it exactly there. Splits and edges resize by their seams. Narrow windows close the edges to icon strips whose
-//! icons open cards; Laptop shows one right column. Modules give their panels and bodies, never their own docking.
+//! column or row, a group's middle adds a tab, its outer quarters split it, the seam between two docks puts it
+//! between them, an edge's side by the work area adds a column there, anywhere else floats it), and letting go puts
+//! it exactly there, at any depth of the tree. Splits and edges resize by their seams. Narrow windows close the edges
+//! to icon strips whose icons open cards; Laptop shows the same tree in one right column. Modules give their panels
+//! and bodies, never their own docking.
 use super::adaptive::{self, Fit, Need, Plan};
-use super::tree::{self, Axis, Drop, Node, Side, Tree};
+use super::tree::{self, Aim, Axis, Drop, Node, Side, Target, Tree};
 use super::{PanelSpec, PanelTab, Parts};
 use crate::theme::{self, size};
 use eframe::egui::{self, Pos2, Rect, Sense, pos2, vec2};
@@ -23,7 +25,7 @@ pub trait Content {
     }
 }
 
-/// A module's docks: its panels by id with their tabs, how wide an edge starts and may go, and the Laptop grouping.
+/// A module's docks: its panels by id with their tabs, and how wide an edge starts and may go.
 pub struct Host<'a> {
     pub module: &'a str,
     pub panels: &'a [(&'a str, PanelTab<'a>)],
@@ -31,10 +33,6 @@ pub struct Host<'a> {
     pub column: size::DockSize,
     /// A top or bottom edge row.
     pub row: size::DockSize,
-    /// Panels in Laptop's upper group; the rest go in the lower.
-    pub laptop_upper: &'a [&'a str],
-    /// The upper group's share of Laptop's column height (0 to 1).
-    pub laptop_upper_share: f32,
     /// Width of columns the module keeps at the edge (a tool column), for the adaptive plan.
     pub fixed: f32,
 }
@@ -75,7 +73,8 @@ fn seam_id(module: &str, key: &str) -> egui::Id {
 }
 
 struct Frame<'c> {
-    groups: Vec<(String, Rect)>,
+    /// Every drop target in drawing order: groups, the seams between docks, the edges' sides by the work area.
+    targets: Vec<Target>,
     picked_up: Option<(String, Option<usize>)>,
     /// The panels of a float whose header is being dragged (empty for a tab drag).
     whole: Vec<String>,
@@ -83,8 +82,8 @@ struct Frame<'c> {
     moves: Vec<(String, Drop)>,
     hides: Vec<String>,
     content: &'c mut dyn Content,
-    /// Use the persisted active tab of each group (a derived view) instead of the tree's own.
-    derived: bool,
+    /// Laptop's one column: the edges' sides by the work area are no targets (they would add a column).
+    one_column: bool,
 }
 
 impl Host<'_> {
@@ -119,8 +118,8 @@ impl Host<'_> {
         adaptive::plan(fit, need, hidden)
     }
 
-    /// Brings a shown `panel` to the front wherever it is: its tab becomes active and unfolds (also in Laptop's
-    /// derived column), and when its edge is an icon strip, its card opens.
+    /// Brings a shown `panel` to the front wherever it is: its tab becomes active and unfolds, and when its edge is
+    /// an icon strip, its card opens.
     pub fn front(&self, ctx: &egui::Context, default: impl FnOnce() -> Tree, panel: &str) {
         let mut tree = self.load(ctx, default);
         if let Some(Node::Tabs { tabs, active, folded }) = tree.group_mut(panel) {
@@ -128,12 +127,6 @@ impl Host<'_> {
             *folded = false;
         }
         write(ctx, self.module, &tree);
-        let view = tree.laptop_view(self.laptop_upper, self.laptop_upper_share);
-        for side in Side::ALL {
-            if let Some(n) = view.edge(side) {
-                set_front(ctx, self, n, panel);
-            }
-        }
         let now = ctx.cumulative_pass_nr();
         for on_left in [true, false] {
             let id = format!("{}_strip_{}", self.module, if on_left { "left" } else { "right" });
@@ -153,14 +146,14 @@ impl Host<'_> {
         let area = ui.available_rect_before_wrap();
         let plan = self.plan(&ctx, &tree, area.width(), hidden);
         let mut frame = Frame {
-            groups: Vec::new(),
+            targets: Vec::new(),
             picked_up: None,
             whole: Vec::new(),
             dropped: false,
             moves: Vec::new(),
             hides: Vec::new(),
             content,
-            derived: false,
+            one_column: false,
         };
         let mut laptop = false;
         if !hidden {
@@ -168,22 +161,18 @@ impl Host<'_> {
                 _ if strips_only(&plan) => self.strips(ui, &mut tree, &mut frame, true, true),
                 Fit::Laptop | Fit::Narrow => {
                     laptop = true;
-                    // Laptop: every docked panel is in the one right column, so the left edge shows nothing of its own.
-                    // The view is rebuilt each frame from the tree, so only what the user changed in it is written back.
-                    let mut view = tree.laptop_view(self.laptop_upper, self.laptop_upper_share);
-                    let (width, share) = (view.sizes[Side::Right as usize], upper_share(&view));
-                    frame.derived = true;
+                    // Laptop: the same tree in one right column (the other edges' docks stacked under the right
+                    // edge's). The view is rebuilt each frame; what drawing it changed goes back to the tree.
+                    let mut view = tree.one_column();
+                    let width = view.sizes[Side::Right as usize];
+                    frame.one_column = true;
                     self.edges(ui, &mut view, &mut frame);
-                    frame.derived = false;
+                    frame.one_column = false;
                     // The column is drawn at most one column wide: keep the saved width unless its seam was dragged.
                     if view.sizes[Side::Right as usize] != width {
                         tree.sizes[Side::Right as usize] = view.sizes[Side::Right as usize];
                     }
-                    if let Some(s) = upper_share(&view)
-                        && Some(s) != share
-                    {
-                        tree.laptop_share = Some(s);
-                    }
+                    tree.fold_back(&view);
                 }
                 Fit::Wide => {
                     if matches!(plan.left, adaptive::Side::Strip) {
@@ -207,9 +196,7 @@ impl Host<'_> {
             ctx.data_mut(|d| d.remove::<Dragging>(drag_id(self.module)));
         }
         for (p, to) in std::mem::take(&mut frame.moves) {
-            if laptop {
-                tree.laptop_move(&p, &to, self.laptop_upper);
-            }
+            let to = if laptop { one_column_drop(&tree, to) } else { to };
             let size = if matches!(to, Drop::Edge(Side::Top | Side::Bottom)) { self.row.default } else { self.column.default };
             tree.move_panel(&p, to, size);
         }
@@ -227,7 +214,7 @@ impl Host<'_> {
             let i = side as usize;
             let Some(mut node) = tree.edges[i].take() else { continue };
             let dock = if side.upright() { self.column } else { self.row };
-            let across = columns(&node, side);
+            let across = node.across(side);
             let id = format!("{}_edge_{i}", self.module);
             let panel = match side {
                 Side::Left => egui::Panel::left(id),
@@ -244,8 +231,12 @@ impl Host<'_> {
                 self.node(ui, r, &mut node, &format!("{i}"), frame);
                 ui.advance_cursor_after_rect(r);
             });
-            // The seam on the work-area side resizes the edge.
+            // The seam on the work-area side resizes the edge; a panel dropped on it adds a column (row) there.
             let r = res.response.rect;
+            if !frame.one_column {
+                let size = if side.upright() { self.column.default } else { self.row.default };
+                frame.targets.push(tree::inner_side(r, side, node.names(), size));
+            }
             let seam = match side {
                 Side::Left => Rect::from_center_size(pos2(r.right(), r.center().y), vec2(size::SNAP_REACH, r.height())),
                 Side::Right => Rect::from_center_size(pos2(r.left(), r.center().y), vec2(size::SNAP_REACH, r.height())),
@@ -280,6 +271,10 @@ impl Host<'_> {
                         ui.painter().rect_filled(strip, 0.0, theme::chrome(theme::WINDOW_GAP));
                     }
                     self.node(ui, inner, kid, &format!("{key}.{n}"), frame);
+                }
+                // A panel dropped on a seam goes between the docks either side of it, at this depth of the tree.
+                for n in 1..rects.len() {
+                    frame.targets.push(tree::seam(rects[n - 1], rects[n], *axis, kids[n - 1].1.names(), kids[n].1.names()));
                 }
                 // Seams: drag one to move room between the children either side of it.
                 for n in 1..rects.len() {
@@ -321,9 +316,6 @@ impl Host<'_> {
         let Some(first) = tabs.first().cloned() else { return };
         let ctx = ui.ctx().clone();
         let id = self.group_id(&first);
-        if frame.derived {
-            *active = super::active(&ctx, &id, tabs.len());
-        }
         *active = (*active).min(tabs.len() - 1);
         // `shown` maps the drawn tabs to `tabs`; `active` stays an index into `tabs`, so a tab that comes back is
         // front again if it was.
@@ -334,7 +326,7 @@ impl Host<'_> {
         let at = shown.iter().position(|i| *i == *active).unwrap_or(0);
         let list: Vec<PanelTab> = shown.iter().map(|i| self.tab(&tabs[*i])).collect();
         super::set_folded(&ctx, &id, *folded);
-        let spec = PanelSpec { id: &id, tabs: &list, active: at, menu: true, fold: !frame.derived, control_rows: 0, footer: false };
+        let spec = PanelSpec { id: &id, tabs: &list, active: at, menu: true, fold: true, control_rows: 0, footer: false };
         let front = tabs[shown[at]].clone();
         let name = list[at].name;
         let (mut float, mut hide, mut edge) = (false, false, None);
@@ -369,7 +361,7 @@ impl Host<'_> {
             super::set_active(&ctx, &id, i);
         }
         *folded = out.folded;
-        frame.groups.push((first.clone(), r));
+        frame.targets.push(Target { rect: r, aim: Aim::Group(tabs.to_vec()) });
         if let Some(t) = super::movable::tab_drag(&ctx, &id)
             && t.dragged
             && let Some(p) = shown.get(t.index).and_then(|i| tabs.get(*i))
@@ -400,7 +392,7 @@ impl Host<'_> {
         for (n, f) in tree.floats.iter_mut().enumerate() {
             // A float can hold a split too (a drop on a float's outer quarter): it is drawn like a docked one.
             let first = f.node.names().first().cloned().unwrap_or_default();
-            let groups_before = frame.groups.len();
+            let targets_before = frame.targets.len();
             // Stored clamped too: a float saved on a bigger screen keeps its header and grip reachable.
             f.fit(screen, vec2(self.column.min, size::HEADER * 4.0));
             let pos = pos2(f.rect[0], f.rect[1]);
@@ -450,10 +442,10 @@ impl Host<'_> {
             }
             // A lone group's drop target is the whole float window.
             if lone
-                && frame.groups.len() == groups_before + 1
-                && let Some(last) = frame.groups.last_mut()
+                && frame.targets.len() == targets_before + 1
+                && let Some(last) = frame.targets.last_mut()
             {
-                last.1 = area.response.rect;
+                last.rect = area.response.rect;
             }
         }
     }
@@ -484,21 +476,25 @@ impl Host<'_> {
             f.rect[0] += delta.x;
             f.rect[1] += delta.y;
         }
-        // A float moving with the pointer is not a target for itself.
-        let own = st.live.and_then(|n| tree.floats.get(n)).and_then(|f| match &f.node {
-            Node::Tabs { tabs, .. } => tabs.first().cloned(),
-            Node::Split { .. } => None,
-        });
-        let targets: Vec<(String, Rect)> =
-            frame.groups.iter().filter(|g| Some(&g.0) != own.as_ref() && !st.whole.contains(&g.0)).cloned().collect();
-        let to = tree::drop_at(area, &targets, p, [self.column.default, size::CARD_H]);
-        let edge_size = if matches!(to, Drop::Edge(Side::Top | Side::Bottom)) { self.row.default } else { self.column.default };
-        let lit = !(st.live.is_some() && matches!(to, Drop::Float(_)));
+        // A float moving with the pointer, or dragged whole, is not a target for itself.
+        let mut moving = st.whole.clone();
+        if let Some(f) = st.live.and_then(|n| tree.floats.get(n)) {
+            moving.extend(f.node.names());
+        }
+        let targets: Vec<Target> = frame.targets.iter().filter(|t| !t.names_any(&moving)).cloned().collect();
+        let (to, preview) = tree::aim(area, &targets, p, [self.column.default, size::CARD_H], [self.column.default, self.row.default]);
+        // A drop that leaves the panel where it is (next to a dock that is only itself) lights nothing.
+        let stays = match &to {
+            Drop::Beside(set, _) => set.iter().all(|x| *x == st.panel),
+            Drop::Between(a, b) => [a, b].iter().any(|s| s.iter().all(|x| *x == st.panel)),
+            _ => false,
+        };
+        let lit = !stays && !(st.live.is_some() && matches!(to, Drop::Float(_)));
         if !frame.dropped {
             ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
             let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique(("dock_drop", self.module))));
-            if lit && let Some(r) = tree::preview(area, &targets, &to, edge_size) {
-                let r = r.intersect(area);
+            if lit {
+                let r = preview.intersect(area);
                 painter.rect_filled(r, size::GAP_S, theme::a(theme::ACCENT, 40));
                 painter.rect_stroke(r, size::GAP_S, egui::Stroke::new(size::TAB_UNDERLINE, theme::ACCENT), egui::StrokeKind::Inside);
             }
@@ -599,19 +595,18 @@ pub(super) fn strips_only(plan: &Plan) -> bool {
     }
 }
 
-/// The upper group's share of a Laptop view's column, when it has two groups.
-fn upper_share(view: &Tree) -> Option<f32> {
-    match view.edge(Side::Right) {
-        Some(Node::Split { kids, .. }) if kids.len() == 2 => Some(kids[0].0),
-        _ => None,
-    }
-}
-
-/// How many columns (for a left or right edge) or rows across an edge holds: a Row split at a side edge is columns.
-fn columns(node: &Node, side: Side) -> f32 {
-    match node {
-        Node::Split { axis, kids } if (*axis == Axis::Row) == side.upright() => kids.len().max(1) as f32,
-        _ => 1.0,
+/// A drop made in Laptop's one column, for the real tree: a window edge stacks the panel at the top or bottom of
+/// the right edge's docks (there is only one column), and a seam between two edges' docks (the column stacks them)
+/// puts it under the upper one.
+pub(super) fn one_column_drop(tree: &Tree, to: Drop) -> Drop {
+    let right = tree.edge(Side::Right).map(|n| n.names()).filter(|n| !n.is_empty());
+    match to {
+        Drop::Edge(side) => match right {
+            Some(names) => Drop::Beside(names, if side == Side::Top { Side::Top } else { Side::Bottom }),
+            None => Drop::Edge(Side::Right),
+        },
+        Drop::Between(a, b) if !tree.edges.iter().flatten().any(|n| n.has_all(&a) && n.has_all(&b)) => Drop::Beside(a, Side::Bottom),
+        to => to,
     }
 }
 
@@ -631,18 +626,6 @@ fn strip_names(tree: &Tree, on_left: bool) -> Vec<String> {
 /// The pass in which an icon strip was last drawn, so `front` opens a card only where strips are showing.
 fn strip_shown_id(module: &str, on_left: bool) -> egui::Id {
     egui::Id::unique(("dock_strip_shown", module, on_left))
-}
-
-/// Makes `panel` the active tab of every group under `node` that holds it, in the per-group state a derived view uses.
-fn set_front(ctx: &egui::Context, host: &Host, node: &Node, panel: &str) {
-    match node {
-        Node::Tabs { tabs, .. } => {
-            if let Some(i) = tabs.iter().position(|p| p == panel) {
-                super::set_active(ctx, &host.group_id(&tabs[0]), i);
-            }
-        }
-        Node::Split { kids, .. } => kids.iter().for_each(|(_, k)| set_front(ctx, host, k, panel)),
-    }
 }
 
 fn collect(n: &Node, out: &mut Vec<String>) {

@@ -1,7 +1,8 @@
 //! The dock tree: where every panel of a module sits, in one value that templates and saved workspaces store too.
 //! Each window edge holds a node; a node is either a group of tabs or a split of nodes side by side or stacked.
-//! Panels float as tab groups of their own. Moving a panel is `take` then `put`, aimed by panel name, so a drop
-//! lands exactly where the preview showed, wherever the panel came from.
+//! Panels float as tab groups of their own. Moving a panel is `take` then `put`, aimed by panel names (a node is the
+//! smallest one holding a set of panels), so a drop lands exactly where the preview showed, wherever the panel came
+//! from, at any depth: a tab of a group, beside a group, a column or a whole edge, or in the seam between two docks.
 use crate::theme::size;
 use eframe::egui::{Pos2, Rect, Vec2, pos2, vec2};
 use serde::{Deserialize, Serialize};
@@ -25,6 +26,16 @@ impl Side {
     /// Whether docks at this edge sit in a column (left and right) rather than a row.
     pub fn upright(self) -> bool {
         matches!(self, Side::Left | Side::Right)
+    }
+
+    /// The split a new dock on this side of another makes: side by side for left and right, stacked for top and bottom.
+    fn axis(self) -> Axis {
+        if self.upright() { Axis::Row } else { Axis::Column }
+    }
+
+    /// Whether a new dock on this side comes after the other one (right of it or below it).
+    fn after(self) -> bool {
+        matches!(self, Side::Right | Side::Bottom)
     }
 }
 
@@ -119,28 +130,83 @@ impl Node {
         }
     }
 
-    /// Puts `new` beside the group holding `panel`, on `side` of it. False when `panel` is not here.
-    fn beside(&mut self, panel: &str, side: Side, new: Node) -> bool {
-        let axis = if side.upright() { Axis::Row } else { Axis::Column };
-        let after = matches!(side, Side::Right | Side::Bottom);
+    /// Puts `new` on `side` of the smallest node holding every panel of `set` (a group, a column of groups, a whole
+    /// edge). Beside a child of a split going the same way, it becomes a sibling taking half that child's room; at the
+    /// end of a split going the same way, a new last or first child; otherwise the node splits. False when `set` is
+    /// not all here.
+    fn beside(&mut self, set: &[String], side: Side, new: Node) -> bool {
+        if !self.has_all(set) {
+            return false;
+        }
+        let axis = side.axis();
+        if let Node::Split { axis: a, kids } = self
+            && let Some(i) = kids.iter().position(|(_, k)| k.has_all(set))
+        {
+            if *a == axis && kids[i].1.is_smallest(set) {
+                let share = kids[i].0 / 2.0;
+                kids[i].0 = share;
+                kids.insert(if side.after() { i + 1 } else { i }, (share, new));
+                return true;
+            }
+            return kids[i].1.beside(set, side, new);
+        }
         match self {
-            Node::Tabs { tabs, .. } if tabs.iter().any(|t| t == panel) => {
+            Node::Split { axis: a, kids } if *a == axis => {
+                let share = 1.0 / kids.len().max(1) as f32;
+                if side.after() {
+                    kids.push((share, new));
+                } else {
+                    kids.insert(0, (share, new));
+                }
+                normalise(kids);
+            }
+            _ => {
                 let old = std::mem::replace(self, Node::tabs(&[]));
-                *self = Node::split(axis, if after { vec![old, new] } else { vec![new, old] });
+                *self = Node::split(axis, if side.after() { vec![old, new] } else { vec![new, old] });
+            }
+        }
+        true
+    }
+
+    /// Puts `new` in the seam between the neighbours holding `a` and `b` in the split that parts them; each gives up a
+    /// third of its room, so the new dock sits between them and neither is replaced. False when no split parts them.
+    fn between(&mut self, a: &[String], b: &[String], new: Node) -> bool {
+        let Node::Split { kids, .. } = self else { return false };
+        let ia = kids.iter().position(|(_, k)| k.has_all(a));
+        let ib = kids.iter().position(|(_, k)| k.has_all(b));
+        match (ia, ib) {
+            (Some(i), Some(j)) if i == j => kids[i].1.between(a, b, new),
+            (Some(i), Some(j)) => {
+                let (lo, hi) = (i.min(j), i.max(j));
+                let give = (kids[lo].0 + kids[hi].0) / 3.0;
+                kids[lo].0 *= 2.0 / 3.0;
+                kids[hi].0 *= 2.0 / 3.0;
+                kids.insert(lo + 1, (give, new));
                 true
             }
-            Node::Tabs { .. } => false,
-            Node::Split { axis: a, kids } => {
-                let Some(i) = kids.iter().position(|(_, k)| k.has(panel)) else { return false };
-                // Same direction as this split: a sibling in it, not a split inside the child.
-                if *a == axis && matches!(kids[i].1, Node::Tabs { .. }) {
-                    let share = kids[i].0 / 2.0;
-                    kids[i].0 = share;
-                    kids.insert(if after { i + 1 } else { i }, (share, new));
-                    return true;
-                }
-                kids[i].1.beside(panel, side, new)
+            _ => false,
+        }
+    }
+
+    /// Whether this node holds every panel of `set` (and `set` names one).
+    pub fn has_all(&self, set: &[String]) -> bool {
+        !set.is_empty() && set.iter().all(|p| self.has(p))
+    }
+
+    /// Whether this is the smallest node holding all of `set`: no child holds them all.
+    fn is_smallest(&self, set: &[String]) -> bool {
+        self.has_all(set)
+            && match self {
+                Node::Tabs { .. } => true,
+                Node::Split { kids, .. } => !kids.iter().any(|(_, k)| k.has_all(set)),
             }
+    }
+
+    /// How many columns (at a left or right edge) or rows (at the top or bottom) side by side this node is.
+    pub fn across(&self, side: Side) -> f32 {
+        match self {
+            Node::Split { axis, kids } if (*axis == Axis::Row) == side.upright() => kids.len().max(1) as f32,
+            _ => 1.0,
         }
     }
 }
@@ -178,10 +244,21 @@ pub enum Drop {
     Edge(Side),
     /// A tab of the group that holds this panel.
     Into(String),
-    /// A new dock on one side of the group that holds this panel: a split above, below, left or right of it.
-    Beside(String, Side),
+    /// A new dock on one side of the smallest node holding all these panels: one group (its tabs), a column of
+    /// groups or a whole edge.
+    Beside(Vec<String>, Side),
+    /// A new dock in the seam between two neighbouring docks: the one holding all of the first panels and the one
+    /// holding all of the second. Both stay and give it room.
+    Between(Vec<String>, Vec<String>),
     /// A floating dock at this rectangle.
     Float([f32; 4]),
+}
+
+impl Drop {
+    /// A new dock on `side` of the group holding `panel`.
+    pub fn beside(panel: &str, side: Side) -> Drop {
+        Drop::Beside(vec![panel.to_string()], side)
+    }
 }
 
 /// Every panel's place in a module: the four edges, their sizes, the floating docks and the panels hidden.
@@ -192,12 +269,6 @@ pub struct Tree {
     pub sizes: [f32; 4],
     pub floats: Vec<Float>,
     pub hidden: Vec<String>,
-    /// The panels in Laptop's upper group, once the user moved one between its groups (None: the module's default).
-    #[serde(default)]
-    pub laptop_upper: Option<Vec<String>>,
-    /// The upper group's share of Laptop's column, once the user dragged its seam (None: the module's default).
-    #[serde(default)]
-    pub laptop_share: Option<f32>,
 }
 
 impl Tree {
@@ -263,10 +334,10 @@ impl Tree {
     /// Puts `panel` (already taken out) at `to`; a drop aimed at a panel that is gone floats it instead.
     pub fn put(&mut self, panel: &str, to: Drop, edge_size: f32) {
         let new = Node::tabs(&[panel]);
+        let lost = Float { node: new.clone(), rect: [80.0, 80.0, 260.0, 380.0] };
         match to {
             Drop::Edge(side) => {
                 let i = side.index();
-                let axis = if side.upright() { Axis::Row } else { Axis::Column };
                 let outer = matches!(side, Side::Left | Side::Top);
                 match self.edges[i].take() {
                     None => {
@@ -278,7 +349,7 @@ impl Tree {
                         let mut kids =
                             if outer { vec![(edge_size, new), (self.sizes[i], old)] } else { vec![(self.sizes[i], old), (edge_size, new)] };
                         normalise(&mut kids);
-                        self.edges[i] = Some(Node::Split { axis, kids });
+                        self.edges[i] = Some(Node::Split { axis: side.axis(), kids });
                         self.sizes[i] = grow;
                     }
                 }
@@ -289,42 +360,84 @@ impl Tree {
                     *active = tabs.len() - 1;
                     *folded = false;
                 }
-                _ => self.floats.push(Float { node: new, rect: [80.0, 80.0, 260.0, 380.0] }),
+                _ => self.floats.push(lost),
             },
-            Drop::Beside(target, side) => {
-                let placed = self.edges.iter_mut().flatten().any(|n| n.has(&target) && n.beside(&target, side, new.clone()))
-                    || self.floats.iter_mut().any(|f| f.node.has(&target) && f.node.beside(&target, side, new.clone()));
-                if !placed {
-                    self.floats.push(Float { node: new, rect: [80.0, 80.0, 260.0, 380.0] });
+            Drop::Beside(set, side) => {
+                if !self.nodes_mut().any(|n| n.has_all(&set) && n.beside(&set, side, new.clone())) {
+                    self.floats.push(lost);
+                }
+            }
+            Drop::Between(a, b) => {
+                if !self.nodes_mut().any(|n| n.has_all(&a) && n.has_all(&b) && n.between(&a, &b, new.clone())) {
+                    self.floats.push(lost);
                 }
             }
             Drop::Float(rect) => self.floats.push(Float { node: new, rect }),
         }
     }
 
-    /// Moves `panel` to `to`. Dropping a panel on its own group, or beside a group where it is the only tab, does nothing.
+    /// Every edge's and float's root node.
+    fn nodes_mut(&mut self) -> impl Iterator<Item = &mut Node> {
+        self.edges.iter_mut().flatten().chain(self.floats.iter_mut().map(|f| &mut f.node))
+    }
+
+    /// How many columns or rows side by side each edge holds now.
+    fn across(&self) -> [f32; 4] {
+        let mut out = [0.0; 4];
+        for side in Side::ALL {
+            out[side.index()] = self.edge(side).map_or(0.0, |n| n.across(side));
+        }
+        out
+    }
+
+    /// Keeps each column (row) of an edge as wide as it was when the edge gains or loses one beside it.
+    fn rescale(&mut self, before: [f32; 4]) {
+        let now = self.across();
+        for i in 0..4 {
+            if before[i] > 0.0 && now[i] > 0.0 && now[i] != before[i] {
+                self.sizes[i] *= now[i] / before[i];
+            }
+        }
+    }
+
+    /// Moves `panel` to `to`. A drop that would put it back where it is (on its own group, beside or next to a dock
+    /// that is only itself) does nothing; the panel itself is left out of the names a drop aims at.
     pub fn move_panel(&mut self, panel: &str, to: Drop, edge_size: f32) {
+        let keep = |set: Vec<String>| -> Vec<String> { set.into_iter().filter(|p| p != panel).collect() };
         let to = match to {
             Drop::Into(t) if self.group_mut(&t).is_some_and(|g| g.has(panel)) => return,
-            // Groups are named by their first tab: pulling that tab out beside its own group aims at a tab that stays.
-            Drop::Beside(t, side) if t == panel => {
-                let other = match self.group_mut(panel) {
-                    Some(Node::Tabs { tabs, .. }) => tabs.iter().find(|x| *x != panel).cloned(),
-                    _ => None,
-                };
-                match other {
-                    Some(o) => Drop::Beside(o, side),
-                    None => return,
+            Drop::Beside(set, side) => {
+                let set = keep(set);
+                if set.is_empty() {
+                    return;
                 }
+                Drop::Beside(set, side)
+            }
+            Drop::Between(a, b) => {
+                let (a, b) = (keep(a), keep(b));
+                if a.is_empty() || b.is_empty() {
+                    return;
+                }
+                Drop::Between(a, b)
             }
             to => to,
         };
+        let edge = matches!(to, Drop::Edge(_));
+        let before = self.across();
         self.take(panel);
+        self.rescale(before);
+        let before = self.across();
         self.put(panel, to, edge_size);
+        // A new edge column sets its own width (`put`); a split beside a whole edge widens it by one column.
+        if !edge {
+            self.rescale(before);
+        }
     }
 
     pub fn hide(&mut self, panel: &str) {
+        let before = self.across();
         self.take(panel);
+        self.rescale(before);
         self.hidden.push(panel.to_string());
     }
 
@@ -338,63 +451,45 @@ impl Tree {
         self.floats.iter_mut().find_map(|f| f.node.group_of(panel))
     }
 
-    /// The tree as one right column of two tab groups (the Laptop layout): every docked panel in the upper list (the
-    /// user's, else `upper`) in the upper group, the rest in the lower; the upper takes its share (the user's, else
-    /// `upper_share`) of the height. Floats stay. Moves made in this view still go to the real tree by name.
-    pub fn laptop_view(&self, upper: &[&str], upper_share: f32) -> Tree {
-        let list = self.laptop_list(upper);
-        let mut docked = Vec::new();
-        self.edges.iter().flatten().for_each(|n| n.panels(&mut docked));
-        let (up, down): (Vec<String>, Vec<String>) = docked.into_iter().partition(|p| list.contains(p));
-        let group = |tabs: Vec<String>| (!tabs.is_empty()).then_some(Node::Tabs { tabs, active: 0, folded: false });
-        let kids: Vec<Node> = [group(up), group(down)].into_iter().flatten().collect();
+    /// The edges in the order `one_column` stacks them.
+    const STACK: [Side; 4] = [Side::Right, Side::Left, Side::Top, Side::Bottom];
+
+    /// The tree as one right column (Laptop): the right edge's docks as the user arranged them, with each other
+    /// edge's docks stacked under them. Floats and hidden panels stay. The view only changes how the tree is drawn:
+    /// moves made in it go to the real tree by panel name, and `fold_back` keeps what the drawing changed.
+    pub fn one_column(&self) -> Tree {
+        let roots: Vec<Node> = Self::STACK.iter().filter_map(|s| self.edge(*s).cloned()).collect();
         let mut out = Tree { floats: self.floats.clone(), hidden: self.hidden.clone(), ..Default::default() };
         let width = self.sizes[Side::Right.index()].max(self.sizes[Side::Left.index()]);
-        match kids.len() {
+        match roots.len() {
             0 => {}
-            1 => out.set_edge(Side::Right, kids.into_iter().next().unwrap_or(Node::tabs(&[])), width),
-            _ => {
-                let share = self.laptop_share.unwrap_or(upper_share).min(1.0).max(0.0);
-                let kids = kids.into_iter().zip([share, 1.0 - share]).map(|(k, s)| (s, k)).collect();
-                out.set_edge(Side::Right, Node::Split { axis: Axis::Column, kids }, width);
-            }
+            1 => out.set_edge(Side::Right, roots.into_iter().next().unwrap_or(Node::tabs(&[])), width),
+            _ => out.set_edge(Side::Right, Node::split(Axis::Column, roots), width),
         }
         out
     }
 
-    fn laptop_list(&self, upper: &[&str]) -> Vec<String> {
-        self.laptop_upper.clone().unwrap_or_else(|| upper.iter().map(|p| p.to_string()).collect())
+    /// Keeps what drawing the `one_column` view changed (tabs brought to the front, folds, seams dragged inside an
+    /// edge's docks, floats) in this tree.
+    pub fn fold_back(&mut self, view: &Tree) {
+        let sides: Vec<Side> = Self::STACK.iter().copied().filter(|s| self.edge(*s).is_some()).collect();
+        match (view.edge(Side::Right), sides.len()) {
+            (Some(n), 1) => self.edges[sides[0].index()] = Some(n.clone()),
+            (Some(Node::Split { kids, .. }), k) if kids.len() == k => {
+                for (s, (_, n)) in sides.iter().zip(kids) {
+                    self.edges[s.index()] = Some(n.clone());
+                }
+            }
+            _ => {}
+        }
+        self.floats = view.floats.clone();
     }
 
-    /// Keeps a move made in the Laptop view: a panel dropped on (or above) the upper group stays in it, one dropped on
-    /// (or below) the lower group stays there, instead of snapping back to the module's default grouping.
-    pub fn laptop_move(&mut self, panel: &str, to: &Drop, upper: &[&str]) {
-        let (target, side) = match to {
-            Drop::Into(t) => (t, None),
-            Drop::Beside(t, s) => (t, Some(*s)),
-            _ => return,
-        };
-        let mut docked = Vec::new();
-        self.edges.iter().flatten().for_each(|n| n.panels(&mut docked));
-        if !docked.contains(target) {
-            return;
-        }
-        let mut list = self.laptop_list(upper);
-        let to_upper = match side {
-            Some(Side::Top) => true,
-            Some(Side::Bottom) => false,
-            _ => list.contains(target),
-        };
-        list.retain(|p| p != panel);
-        if to_upper {
-            list.push(panel.to_string());
-        }
-        self.laptop_upper = Some(list);
-    }
-
-    /// The rectangle of every docked tab group (named by its first tab) inside `area`, and the work area left over.
-    /// Left and right columns run the full height; top and bottom rows fit between them.
-    pub fn layout(&self, area: Rect) -> (Vec<(String, Rect)>, Rect) {
+    /// Where every drop target sits inside `area` (each tab group, the seams between docks and each edge's side by
+    /// the work area), and the work area left over. Left and right columns run the full height; top and bottom rows
+    /// fit between them. The dock host draws with gaps and folded groups, so its rectangles differ a little; it builds
+    /// its targets with the same `seam` and `inner_side`.
+    pub fn layout(&self, area: Rect, edge_size: f32) -> (Vec<Target>, Rect) {
         let mut out = Vec::new();
         let mut work = area;
         for side in [Side::Left, Side::Right, Side::Top, Side::Bottom] {
@@ -413,20 +508,22 @@ impl Tree {
                 Side::Bottom => work.max.y = r.min.y,
             }
             place(n, r, &mut out);
+            out.push(inner_side(r, side, n.names(), edge_size));
         }
         (out, work)
     }
 }
 
-fn place(n: &Node, r: Rect, out: &mut Vec<(String, Rect)>) {
+fn place(n: &Node, r: Rect, out: &mut Vec<Target>) {
     match n {
         Node::Tabs { tabs, .. } => {
-            if let Some(first) = tabs.first() {
-                out.push((first.clone(), r));
+            if !tabs.is_empty() {
+                out.push(Target { rect: r, aim: Aim::Group(tabs.clone()) });
             }
         }
         Node::Split { axis, kids } => {
             let mut at = 0.0;
+            let mut rects = Vec::new();
             for (share, k) in kids {
                 let kr = match axis {
                     Axis::Row => Rect::from_min_size(pos2(r.min.x + at * r.width(), r.min.y), vec2(share * r.width(), r.height())),
@@ -434,9 +531,78 @@ fn place(n: &Node, r: Rect, out: &mut Vec<(String, Rect)>) {
                 };
                 at += share;
                 place(k, kr, out);
+                rects.push(kr);
+            }
+            for n in 1..rects.len() {
+                out.push(seam(rects[n - 1], rects[n], *axis, kids[n - 1].1.names(), kids[n].1.names()));
             }
         }
     }
+}
+
+/// What a spot of the window does with a dropped panel.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Aim {
+    /// A tab group, by its panels: its tab bar and middle add a tab, its outer quarters split it.
+    Group(Vec<String>),
+    /// One drop, with the rectangle its preview fills: the seam between two docks, or an edge's side by the work area.
+    Zone(Drop, Rect),
+}
+
+/// A drop target: where it is and what it does.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Target {
+    pub rect: Rect,
+    pub aim: Aim,
+}
+
+impl Target {
+    /// Whether this target names any of `panels` (a group of them, or a seam or side beside them).
+    pub fn names_any(&self, panels: &[String]) -> bool {
+        let any = |set: &[String]| set.iter().any(|p| panels.contains(p));
+        match &self.aim {
+            Aim::Group(tabs) => any(tabs),
+            // A seam beside docks that are only these panels.
+            Aim::Zone(Drop::Between(a, b), _) => [a, b].iter().any(|s| s.iter().all(|p| panels.contains(p))),
+            Aim::Zone(_, _) => false,
+        }
+    }
+}
+
+/// How far either side of the line between two docks a drop lands in the seam between them.
+pub const SEAM_REACH: f32 = size::GAP_L;
+
+/// The target in the seam between two neighbouring children of a split (`a` before `b`, their full rectangles): a drop
+/// there puts the panel between them, shown as the band it will fill (a third of each).
+pub fn seam(a: Rect, b: Rect, axis: Axis, a_panels: Vec<String>, b_panels: Vec<String>) -> Target {
+    let (rect, preview) = match axis {
+        Axis::Row => (
+            Rect::from_min_max(pos2(b.left() - SEAM_REACH, a.top().min(b.top())), pos2(b.left() + SEAM_REACH, a.bottom().max(b.bottom()))),
+            Rect::from_min_max(pos2(a.left() + a.width() * 2.0 / 3.0, b.top()), pos2(b.left() + b.width() / 3.0, b.bottom())),
+        ),
+        Axis::Column => (
+            Rect::from_min_max(pos2(a.left().min(b.left()), b.top() - SEAM_REACH), pos2(a.right().max(b.right()), b.top() + SEAM_REACH)),
+            Rect::from_min_max(pos2(b.left(), a.top() + a.height() * 2.0 / 3.0), pos2(b.right(), b.top() + b.height() / 3.0)),
+        ),
+    };
+    Target { rect, aim: Aim::Zone(Drop::Between(a_panels, b_panels), preview) }
+}
+
+/// The target along an edge's side by the work area (`r` is the edge's rectangle): a drop there adds a column (row)
+/// to that edge next to the work area, `edge_size` wide.
+pub fn inner_side(r: Rect, side: Side, panels: Vec<String>, edge_size: f32) -> Target {
+    let (line, toward, preview) = match side {
+        Side::Left => (r.right(), Side::Right, Rect::from_min_size(pos2(r.right(), r.top()), vec2(edge_size, r.height()))),
+        Side::Right => (r.left(), Side::Left, Rect::from_min_max(pos2(r.left() - edge_size, r.top()), pos2(r.left(), r.bottom()))),
+        Side::Top => (r.bottom(), Side::Bottom, Rect::from_min_size(pos2(r.left(), r.bottom()), vec2(r.width(), edge_size))),
+        Side::Bottom => (r.top(), Side::Top, Rect::from_min_max(pos2(r.left(), r.top() - edge_size), pos2(r.right(), r.top()))),
+    };
+    let rect = if side.upright() {
+        Rect::from_min_max(pos2(line - SEAM_REACH, r.top()), pos2(line + SEAM_REACH, r.bottom()))
+    } else {
+        Rect::from_min_max(pos2(r.left(), line - SEAM_REACH), pos2(r.right(), line + SEAM_REACH))
+    };
+    Target { rect, aim: Aim::Zone(Drop::Beside(panels, toward), preview) }
 }
 
 /// The moves that dock a whole float's `panels` together at `to`: the first lands there, the rest join it as tabs of
@@ -446,56 +612,67 @@ pub fn together(panels: &[String], to: Drop) -> Vec<(String, Drop)> {
     std::iter::once((first.clone(), to)).chain(panels[1..].iter().map(|p| (p.clone(), Drop::Into(first.clone())))).collect()
 }
 
-/// How far in from a window edge a drop makes a new edge dock, where no group is.
+/// How far in from a window edge a drop makes a new edge dock, where no dock is.
 pub const EDGE_REACH: f32 = 28.0;
-/// Over a group the edge strip is this thin, so a drop near a dock's outer side still lands in that dock.
+/// Over a dock the edge strip is this thin, so a drop near a dock's outer side still lands in that dock.
 pub const EDGE_REACH_OVER_GROUP: f32 = size::GAP_M;
 /// The share of a group's width or height, from each side, where a drop splits it instead of adding a tab.
 pub const SPLIT_SHARE: f32 = 0.25;
 
-/// Where a drop at `p` would land, given the window `area` and the groups' rectangles from `layout` (and floats, which
-/// come later and are drawn over the docks, so the last group under the pointer wins). Over a group: its header (tab
-/// bar) adds a tab, a thin strip at the window edge makes a new edge dock, its outer quarters split it, its middle adds
-/// a tab. Elsewhere: the edge strips, else a float.
-pub fn drop_at(area: Rect, groups: &[(String, Rect)], p: Pos2, float_size: [f32; 2]) -> Drop {
+/// Where a drop at `p` would land and the rectangle its preview fills, given the window `area` and the targets in the
+/// order they are drawn (floats last, over the docks, so the last target under the pointer wins). Over a group: its
+/// tab bar adds a tab, a thin strip at the window edge makes a new edge dock, its outer quarters split it, its middle
+/// adds a tab. Over a seam or an edge's inner side: that drop. Elsewhere: the edge strips, else a float. A new edge
+/// column is `edge[0]` wide, a new edge row `edge[1]` high.
+pub fn aim(area: Rect, targets: &[Target], p: Pos2, float_size: [f32; 2], edge: [f32; 2]) -> (Drop, Rect) {
+    let edge_size = |side: Side| if side.upright() { edge[0] } else { edge[1] };
     let edges =
         [(Side::Left, p.x - area.min.x), (Side::Right, area.max.x - p.x), (Side::Top, p.y - area.min.y), (Side::Bottom, area.max.y - p.y)];
-    let edge = |reach: f32| edges.iter().filter(|(_, d)| (0.0..reach).contains(d)).min_by(|a, b| a.1.total_cmp(&b.1)).map(|e| e.0);
-    if let Some((name, r)) = groups.iter().rev().find(|(_, r)| r.contains(p)) {
-        if p.y < r.min.y + size::HEADER {
-            return Drop::Into(name.clone());
+    let near = |reach: f32| edges.iter().filter(|(_, d)| (0.0..reach).contains(d)).min_by(|a, b| a.1.total_cmp(&b.1)).map(|e| e.0);
+    let strip = |side: Side| match side {
+        Side::Left => Rect::from_min_size(area.min, vec2(edge_size(side), area.height())),
+        Side::Right => Rect::from_min_max(pos2(area.max.x - edge_size(side), area.min.y), area.max),
+        Side::Top => Rect::from_min_size(area.min, vec2(area.width(), edge_size(side))),
+        Side::Bottom => Rect::from_min_max(pos2(area.min.x, area.max.y - edge_size(side)), area.max),
+    };
+    if let Some(t) = targets.iter().rev().find(|t| t.rect.contains(p)) {
+        let r = t.rect;
+        match &t.aim {
+            Aim::Group(tabs) => {
+                let into = Drop::Into(tabs[0].clone());
+                if p.y < r.min.y + size::HEADER {
+                    return (into, r);
+                }
+                if let Some(side) = near(EDGE_REACH_OVER_GROUP) {
+                    return (Drop::Edge(side), strip(side));
+                }
+                let (fx, fy) = ((p.x - r.min.x) / r.width().max(1.0), (p.y - r.min.y) / r.height().max(1.0));
+                let sides = [(Side::Left, fx), (Side::Right, 1.0 - fx), (Side::Top, fy), (Side::Bottom, 1.0 - fy)];
+                let (side, d) = sides.into_iter().min_by(|a, b| a.1.total_cmp(&b.1)).unwrap_or((Side::Top, 1.0));
+                if d >= SPLIT_SHARE {
+                    return (into, r);
+                }
+                let half = match side {
+                    Side::Left => Rect::from_min_max(r.min, pos2(r.center().x, r.max.y)),
+                    Side::Right => Rect::from_min_max(pos2(r.center().x, r.min.y), r.max),
+                    Side::Top => Rect::from_min_max(r.min, pos2(r.max.x, r.center().y)),
+                    Side::Bottom => Rect::from_min_max(pos2(r.min.x, r.center().y), r.max),
+                };
+                return (Drop::Beside(tabs.clone(), side), half);
+            }
+            Aim::Zone(to, preview) => {
+                if let Some(side) = near(EDGE_REACH_OVER_GROUP) {
+                    return (Drop::Edge(side), strip(side));
+                }
+                return (to.clone(), *preview);
+            }
         }
-        if let Some(side) = edge(EDGE_REACH_OVER_GROUP) {
-            return Drop::Edge(side);
-        }
-        let (fx, fy) = ((p.x - r.min.x) / r.width().max(1.0), (p.y - r.min.y) / r.height().max(1.0));
-        let near = [(Side::Left, fx), (Side::Right, 1.0 - fx), (Side::Top, fy), (Side::Bottom, 1.0 - fy)];
-        let (side, d) = near.into_iter().min_by(|a, b| a.1.total_cmp(&b.1)).unwrap_or((Side::Top, 1.0));
-        return if d < SPLIT_SHARE { Drop::Beside(name.clone(), side) } else { Drop::Into(name.clone()) };
     }
-    if let Some(side) = edge(EDGE_REACH) {
-        return Drop::Edge(side);
+    if let Some(side) = near(EDGE_REACH) {
+        return (Drop::Edge(side), strip(side));
     }
-    Drop::Float([p.x - 60.0, p.y - 14.0, float_size[0], float_size[1]])
-}
-
-/// The rectangle a drop preview fills: the strip, the half or the whole group the panel would land in.
-pub fn preview(area: Rect, groups: &[(String, Rect)], to: &Drop, edge_size: f32) -> Option<Rect> {
-    let group = |name: &str| groups.iter().find(|(n, _)| n == name).map(|(_, r)| *r);
-    match to {
-        Drop::Edge(Side::Left) => Some(Rect::from_min_size(area.min, vec2(edge_size, area.height()))),
-        Drop::Edge(Side::Right) => Some(Rect::from_min_max(pos2(area.max.x - edge_size, area.min.y), area.max)),
-        Drop::Edge(Side::Top) => Some(Rect::from_min_size(area.min, vec2(area.width(), edge_size))),
-        Drop::Edge(Side::Bottom) => Some(Rect::from_min_max(pos2(area.min.x, area.max.y - edge_size), area.max)),
-        Drop::Into(name) => group(name),
-        Drop::Beside(name, side) => group(name).map(|r| match side {
-            Side::Left => Rect::from_min_max(r.min, pos2(r.center().x, r.max.y)),
-            Side::Right => Rect::from_min_max(pos2(r.center().x, r.min.y), r.max),
-            Side::Top => Rect::from_min_max(r.min, pos2(r.max.x, r.center().y)),
-            Side::Bottom => Rect::from_min_max(pos2(r.min.x, r.center().y), r.max),
-        }),
-        Drop::Float(r) => Some(Rect::from_min_size(pos2(r[0], r[1]), vec2(r[2], r[3]))),
-    }
+    let r = [p.x - 60.0, p.y - 14.0, float_size[0], float_size[1]];
+    (Drop::Float(r), Rect::from_min_size(pos2(r[0], r[1]), vec2(r[2], r[3])))
 }
 
 #[cfg(test)]

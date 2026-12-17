@@ -62,11 +62,17 @@ fn a_hidden_family_comes_back_on_the_right() {
 }
 
 #[test]
-fn laptop_upper_dock_holds_colour_and_brushes() {
-    let view = default_tree().laptop_view(&LAPTOP_UPPER, LAPTOP_UPPER_SHARE);
-    let Some(Node::Split { kids, .. }) = view.edge(Side::Right) else { panic!() };
-    assert_eq!(kids.len(), 2);
-    assert!(kids[0].1.names().iter().all(|p| LAPTOP_UPPER.contains(&p.as_str())));
-    assert!(kids[1].1.names().iter().all(|p| !LAPTOP_UPPER.contains(&p.as_str())));
-    assert!(view.edge(Side::Left).is_none());
+fn laptop_shows_the_same_docks_as_a_wide_window() {
+    // Every template's docks show in Laptop's one right column, in the user's own arrangement.
+    for w in presets() {
+        let view = w.layout.one_column();
+        assert!(view.edge(Side::Left).is_none());
+        let mut docked = Vec::new();
+        for side in [Side::Right, Side::Left, Side::Top, Side::Bottom] {
+            if let Some(n) = w.layout.edge(side) {
+                docked.extend(n.names());
+            }
+        }
+        assert_eq!(view.edge(Side::Right).map(|n| n.names()).unwrap_or_default(), docked, "{}", w.name);
+    }
 }
