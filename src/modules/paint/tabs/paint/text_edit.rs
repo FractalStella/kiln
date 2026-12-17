@@ -192,7 +192,7 @@ impl Paint {
         });
         if moved != egui::Vec2::ZERO {
             let id = egui::Id::new("paint_text_move");
-            let rest: egui::Vec2 = ctx.data(|d| d.get_temp(id)).unwrap_or_default() + moved / z;
+            let rest: egui::Vec2 = ctx.data(|d| d.get_temp::<egui::Vec2>(id)).unwrap_or_default() + moved / z;
             let whole = egui::vec2(rest.x.round(), rest.y.round());
             ctx.data_mut(|d| d.insert_temp(id, rest - whole));
             t.x += whole.x as i32;
