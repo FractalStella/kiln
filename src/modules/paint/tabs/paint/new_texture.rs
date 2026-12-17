@@ -323,59 +323,64 @@ impl Form {
     }
 
     fn presets(&mut self, ui: &mut egui::Ui) {
-        egui::ScrollArea::vertical().id_salt("paint_new_presets").max_height(LIST_H).auto_shrink([false, false]).show(ui, |ui| {
-            if !self.memory.saved.is_empty() {
-                theme::section(ui, "Saved");
-                let mut forget = None;
-                for (i, s) in self.memory.saved.iter().enumerate() {
+        egui::ScrollArea::vertical()
+            .id_salt("paint_new_presets")
+            .min_scrolled_height(LIST_H)
+            .max_height(LIST_H)
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                if !self.memory.saved.is_empty() {
+                    theme::section(ui, "Saved");
+                    let mut forget = None;
+                    for (i, s) in self.memory.saved.iter().enumerate() {
+                        ui.horizontal(|ui| {
+                            if preset_row(ui, &s.name, s.size, self.size == s.size, LEFT_W - SWATCH - 8.0, self.max_side) {
+                                self.size = s.size;
+                                self.forgotten = None;
+                            }
+                            if theme::icon_btn(ui, "close", &format!("Forget the saved size {}", s.name)).clicked() {
+                                forget = Some(i);
+                            }
+                        });
+                    }
+                    if let Some(i) = forget {
+                        self.forgotten = Some((i, self.memory.saved.remove(i)));
+                        self.remember();
+                    }
+                }
+                if let Some((at, size)) = self.forgotten.clone() {
                     ui.horizontal(|ui| {
-                        if preset_row(ui, &s.name, s.size, self.size == s.size, LEFT_W - SWATCH - 8.0, self.max_side) {
-                            self.size = s.size;
+                        ui.label(egui::RichText::new(format!("Forgot {}", size.name)).color(theme::TEXT_MUTED).size(theme::text::SMALL));
+                        if theme::quiet_button(ui, "Undo", "Bring the forgotten size back").clicked() {
+                            self.memory.saved.insert(at.min(self.memory.saved.len()), size);
                             self.forgotten = None;
-                        }
-                        if theme::icon_btn(ui, "close", &format!("Forget the saved size {}", s.name)).clicked() {
-                            forget = Some(i);
+                            self.remember();
                         }
                     });
                 }
-                if let Some(i) = forget {
-                    self.forgotten = Some((i, self.memory.saved.remove(i)));
-                    self.remember();
-                }
-            }
-            if let Some((at, size)) = self.forgotten.clone() {
-                ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(format!("Forgot {}", size.name)).color(theme::TEXT_MUTED).size(theme::text::SMALL));
-                    if theme::quiet_button(ui, "Undo", "Bring the forgotten size back").clicked() {
-                        self.memory.saved.insert(at.min(self.memory.saved.len()), size);
-                        self.forgotten = None;
-                        self.remember();
-                    }
-                });
-            }
-            // The row clicked last wins only while it still is the form's size; typed or saved sizes light every match.
-            let all = GAME.iter().chain(&PRINT).chain(&SCREEN);
-            let clicked = all
-                .filter(|p| self.preset == Some(p.name))
-                .any(|p| p.picked(self.size.dpi, self.size.orientation()) == self.size)
-                .then_some(self.preset)
-                .flatten();
-            for (title, list) in [("Game", &GAME[..]), ("Print", &PRINT[..]), ("Screen", &SCREEN[..])] {
-                theme::section(ui, title);
-                for p in list {
-                    let size = p.picked(self.size.dpi, self.size.orientation());
-                    let picked = self.size.unit == size.unit
-                        && self.size.w == size.w
-                        && self.size.h == size.h
-                        && clicked.is_none_or(|n| n == p.name);
-                    if preset_row(ui, p.name, size, picked, LEFT_W, self.max_side) {
-                        self.size = size;
-                        self.preset = Some(p.name);
-                        self.forgotten = None;
+                // The row clicked last wins only while it still is the form's size; typed or saved sizes light every match.
+                let all = GAME.iter().chain(&PRINT).chain(&SCREEN);
+                let clicked = all
+                    .filter(|p| self.preset == Some(p.name))
+                    .any(|p| p.picked(self.size.dpi, self.size.orientation()) == self.size)
+                    .then_some(self.preset)
+                    .flatten();
+                for (title, list) in [("Game", &GAME[..]), ("Print", &PRINT[..]), ("Screen", &SCREEN[..])] {
+                    theme::section(ui, title);
+                    for p in list {
+                        let size = p.picked(self.size.dpi, self.size.orientation());
+                        let picked = self.size.unit == size.unit
+                            && self.size.w == size.w
+                            && self.size.h == size.h
+                            && clicked.is_none_or(|n| n == p.name);
+                        if preset_row(ui, p.name, size, picked, LEFT_W, self.max_side) {
+                            self.size = size;
+                            self.preset = Some(p.name);
+                            self.forgotten = None;
+                        }
                     }
                 }
-            }
-        });
+            });
     }
 
     fn details(&mut self, ui: &mut egui::Ui, brush: [u8; 3], second: [u8; 3]) -> Outcome {

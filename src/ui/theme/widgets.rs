@@ -1025,7 +1025,8 @@ pub fn section(ui: &mut egui::Ui, title: &str) {
         return;
     }
     ui.add_space(SECTION_ABOVE);
-    let w = ui.available_width();
+    // A popup's available width is the whole screen: a full-width header would stretch the menu to it.
+    let w = if egui::containers::menu::is_in_menu(ui) { ui.available_width().min(MENU_SECTION_MAX_W) } else { ui.available_width() };
     let (rect, _) = ui.allocate_exact_size(vec2(w, SECTION_H), egui::Sense::hover());
     let p = ui.painter();
     let shown = elide(p, title, &font, w, false);
@@ -1061,13 +1062,17 @@ pub fn section_title(ui: &mut egui::Ui, title: &str) {
 fn section_line(ui: &egui::Ui, rect: egui::Rect) {
     let clip = ui.clip_rect();
     let y = rect.bottom() - 0.5;
-    ui.painter().line_segment([pos2(clip.left(), y), pos2(clip.right(), y)], Stroke::new(BORDER_WIDTH, SEPARATOR));
+    // A menu has no panel edges to run to: the line spans its own row, or it would cross the canvas beside the popup.
+    let (x0, x1) = if egui::containers::menu::is_in_menu(ui) { (rect.left(), rect.right()) } else { (clip.left(), clip.right()) };
+    ui.painter().line_segment([pos2(x0, y), pos2(x1, y)], Stroke::new(BORDER_WIDTH, SEPARATOR));
 }
 
 /// The section header's row height and the room around it.
 const SECTION_H: f32 = 26.0;
 const SECTION_ABOVE: f32 = 6.0;
 const SECTION_BELOW: f32 = 4.0;
+/// The widest a section header grows inside a menu (the File menu's width, so the header fills it, never more).
+pub const MENU_SECTION_MAX_W: f32 = 320.0;
 /// The value box at the end of a slider row, wide enough for "2000 px".
 const ROW_VALUE_W: f32 = 58.0;
 /// The rail never gets narrower than this; the name column gives way first.

@@ -79,8 +79,9 @@ enum Act {
     Move(usize, usize),
 }
 
-#[derive(Clone, Copy)]
-struct TileDrag(usize);
+/// A tile being dragged: its place in the list and its brush's uuid, which the tool column takes to pin it.
+#[derive(Clone)]
+pub(super) struct TileDrag(pub usize, pub String);
 
 impl Paint {
     /// The Brushes dock: search and the category drop-down, then the brushes as tiles or a list, then the footer.
@@ -118,7 +119,7 @@ impl Paint {
             Some(Act::Pick(b)) => {
                 self.brushes_mine.armed = None;
                 self.pick_brush(b);
-                self.tool = Tool::Brush;
+                self.tool = Self::tool_for(&self.opts.brush.uuid);
             }
             Some(Act::Star(uuid)) => {
                 self.brush_shelf.toggle_favourite(&uuid);
@@ -133,7 +134,7 @@ impl Paint {
         self.brush_lib = Some(view);
     }
 
-    fn keep_shelf(&mut self) {
+    pub(super) fn keep_shelf(&mut self) {
         self.brush_error = self.brush_shelf.save().err().map(|e| format!("Could not save the brush order: {e:#}"));
     }
 
@@ -198,15 +199,15 @@ impl Paint {
                                 None
                             }
                         };
-                        let on = self.tool == Tool::Brush && self.opts.brush.uuid == b.uuid;
+                        let on = self.tool == Self::tool_for(&b.uuid) && self.opts.brush.uuid == b.uuid;
                         let star = self.brush_shelf.is_favourite(&b.uuid);
                         if let Some(a) = tile(ui, rect, &r, b, tex, on, star, view.grid) {
                             act = Some(a);
                         }
+                        if r.drag_started() {
+                            r.dnd_set_drag_payload(TileDrag(k, b.uuid.clone()));
+                        }
                         if !searching {
-                            if r.drag_started() {
-                                r.dnd_set_drag_payload(TileDrag(k));
-                            }
                             if r.dnd_hover_payload::<TileDrag>().is_some_and(|d| d.0 != k) {
                                 let x = if view.grid { rect.left() - size::GAP_M / 2.0 } else { rect.left() };
                                 let line = if view.grid {

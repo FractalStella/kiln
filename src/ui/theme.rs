@@ -39,7 +39,7 @@ pub use widgets::{
     slider_row, small, status_item, steady_tip, stretch_button, stretch_symbol, sub_menu, sub_menu_open, tinted_icon_button, tool_button,
     top_bar,
 };
-pub use widgets::{fit_menu, icon_toggle_tinted, segmented_icons};
+pub use widgets::{MENU_SECTION_MAX_W, fit_menu, icon_toggle_tinted, segmented_icons};
 /// The gap on full pages (Add a module, Forge station pages): between Back and the title, and under the header.
 pub const PAGE_GAP: f32 = 16.0;
 /// The width a vertical scroll area's content may use so it stops `gap` short of the scrollbar instead of

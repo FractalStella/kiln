@@ -99,7 +99,6 @@ impl Paint {
             Tool::Brush
             | Tool::Pencil
             | Tool::Dither
-            | Tool::Spray
             | Tool::Fill
             | Tool::Line
             | Tool::Rect
@@ -290,6 +289,9 @@ impl Paint {
     /// A freehand stroke that has rested for `HOLD_SNAP` becomes the shape its path was heading for (QA-0203): the
     /// stroke is drawn again as that line, rectangle or ellipse, and the rest of the drag leaves it alone.
     pub(super) fn hold_snap(&mut self, doc: &mut Doc) {
+        if !HOLD_SNAP_ON {
+            return;
+        }
         let (sel, force) = (self.sel, self.force());
         let Some(Drag::Draw(d)) = &mut self.drag else { return };
         if d.snapped || d.mv.is_some() || d.rest_since.elapsed() < HOLD_SNAP || !d.eo.hold_snap || d.path.len() < 3 {

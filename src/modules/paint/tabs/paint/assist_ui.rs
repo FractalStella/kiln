@@ -15,7 +15,7 @@ const FAN: usize = 24;
 pub fn follows(t: Tool) -> bool {
     matches!(
         t,
-        Tool::Brush | Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray | Tool::Smudge | Tool::Blur | Tool::Clone | Tool::Heal
+        Tool::Brush | Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Smudge | Tool::Blur | Tool::Clone | Tool::Heal
     )
 }
 

@@ -56,6 +56,7 @@ mod navigator;
 pub(crate) mod new_texture;
 mod ops;
 mod pen_curve;
+mod pinned;
 mod pressure_panel;
 mod preview;
 mod quickshape;
@@ -98,6 +99,8 @@ const GPU_STACK_IDLE: Duration = Duration::from_secs(10);
 const SPRING: Duration = Duration::from_millis(250);
 /// How long a freehand stroke must rest before it snaps to the shape it was meant to be (QA-0203).
 const HOLD_SNAP: Duration = Duration::from_millis(600);
+/// Hold to snap is hidden and off until it is reworked (snap all shapes, keep resizing while the pen is held).
+const HOLD_SNAP_ON: bool = false;
 /// How far, on screen, the pen may drift and still count as resting.
 const HOLD_SLOP: f32 = 4.0;
 /// How close, in canvas pixels, a Polygon lasso click must be to its first corner to close the shape.
@@ -402,6 +405,8 @@ pub struct Paint {
     drag: Option<Drag>,
     sel: Option<Rect>,
     shape: Option<lasso::Shape>,
+    /// The selection the undo tracker last saw: the canvas, its box and shape, and the stack's push count then.
+    sel_seen: Option<(u32, Option<Rect>, Option<lasso::Shape>, u64)>,
     /// Each other canvas's selection, kept while another canvas is current so switching back finds it again.
     sels: std::collections::HashMap<u32, (Rect, Option<lasso::Shape>)>,
     /// The canvas `sel` and `shape` belong to, and the canvas taken out to draw this frame (between `sync` and the
@@ -505,6 +510,8 @@ pub struct Paint {
     damp: (Option<u32>, crate::gfx::brush::wet::Damp),
     /// The brush in use before Smudge or Blur was picked, for the Brush button to go back to.
     before_wet: Option<String>,
+    /// The pinned brush whose keys are being recorded (pinned.rs).
+    pin_recording: Option<String>,
     /// Where the Clone stamp and Healing brush copy from (set with Ctrl+click), and how far that is from the pen once a
     /// stroke has begun, which an aligned stamp keeps for the next stroke (QA-0188).
     clone_src: Option<(i32, i32)>,
@@ -693,6 +700,7 @@ impl Tab for Paint {
         self.place_on_board(cx);
         self.xform_check(doc.as_mut());
         self.run_queued(doc.as_mut());
+        self.run_pinned(&ctx, doc.as_mut());
         // Ctrl+N adds a canvas to the project, as painting apps do (Tab::claims_new_key); Esc on the window keeps the
         // canvas that was open.
         // Exact match, as the shell's take_key: Ctrl+Shift+N stays free.
@@ -769,6 +777,7 @@ impl Tab for Paint {
         if let Some(d) = doc.as_mut() {
             // Layer changes become one undo step each, a slider drag when the pointer is let go.
             d.stack.track(!ctx.input(|i| i.pointer.any_down()));
+            self.track_selection(d);
             d.stack.forget_lost(&d.buf);
         }
         if let Some(mut d) = doc {

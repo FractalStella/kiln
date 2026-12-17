@@ -64,3 +64,14 @@ fn the_mixer_answers_like_a_direct_mix_and_remembers() {
     assert_eq!(m.over(under, YELLOW, 1.0), YELLOW);
     assert!(a[1] > a[0] && a[1] > a[2], "green: {a:?}");
 }
+
+#[test]
+fn a_mix_outside_the_screen_loses_chroma_not_lightness() {
+    use super::gamut;
+    let lin = [-0.2, 0.9, 0.1];
+    let mapped = gamut::map(lin);
+    assert!(mapped.iter().all(|v| (0.0..=1.0).contains(v)), "{mapped:?}");
+    let clamped = lin.map(|v: f32| v.clamp(0.0, 1.0));
+    assert_ne!(mapped, clamped);
+    assert_eq!(gamut::map([0.2, 0.3, 0.4]), [0.2, 0.3, 0.4]);
+}
