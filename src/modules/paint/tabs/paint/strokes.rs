@@ -99,7 +99,6 @@ impl Paint {
             Tool::Brush
             | Tool::Pencil
             | Tool::Dither
-            | Tool::Spray
             | Tool::Fill
             | Tool::Line
             | Tool::Rect

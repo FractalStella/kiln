@@ -32,6 +32,7 @@ pub(super) fn tool_colour(t: Tool) -> egui::Color32 {
 impl Paint {
     pub(super) fn tool_column(&mut self, ui: &mut egui::Ui) {
         // The colours stay in view: when the window is short the tools scroll above them (the shared rail).
+        let zone = ui.available_rect_before_wrap();
         let me = std::cell::RefCell::new(&mut *self);
         crate::theme::rail(
             ui,
@@ -61,9 +62,11 @@ impl Paint {
                         n += 1;
                     }
                 }
+                me.borrow_mut().pinned_buttons(ui, columns);
             },
             |ui| me.borrow_mut().colour_block(ui),
         );
+        self.pin_drop(ui, zone);
     }
 
     /// The two colour squares under the tools: primary in front, secondary behind.

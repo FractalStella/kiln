@@ -58,7 +58,22 @@ fn search_matches_every_word_in_name_group_or_note() {
 
 #[test]
 fn a_shelf_reads_back_what_it_wrote() {
-    let s = Shelf { favourites: vec!["a".into()], order: vec!["b".into(), "a".into()] };
+    let s = Shelf { favourites: vec!["a".into()], order: vec!["b".into(), "a".into()], pins: vec![Pin { uuid: "a".into(), keys: "Shift+B".into() }] };
     let back: Shelf = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
     assert_eq!(back, s);
+}
+
+#[test]
+fn pins_keep_their_order_and_keys() {
+    let mut s = Shelf::default();
+    s.pin("a");
+    s.pin("b");
+    s.pin("a");
+    assert_eq!(s.pins.len(), 2);
+    s.set_pin_keys("b", "Shift+B");
+    s.set_pin_keys("nope", "X");
+    s.move_pin(1, 0);
+    assert_eq!(s.pins.iter().map(|p| (p.uuid.as_str(), p.keys.as_str())).collect::<Vec<_>>(), [("b", "Shift+B"), ("a", "")]);
+    s.unpin("b");
+    assert!(!s.is_pinned("b") && s.is_pinned("a"));
 }
