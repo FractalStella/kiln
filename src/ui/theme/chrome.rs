@@ -132,7 +132,7 @@ pub fn dialog_window(title: impl Into<egui::WidgetText>, width: f32) -> egui::Wi
     egui::Window::new(title)
         .collapsible(false)
         .resizable(false)
-        .default_width(width)
+        .min_width(width)
         .max_width(width)
         .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
 }
