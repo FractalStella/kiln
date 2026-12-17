@@ -477,9 +477,7 @@ impl Stack {
         only: Option<&Only>,
     ) -> [u8; 4] {
         let mut seen = under;
-        // How much of a clipped layer shows (0..1): its base's alpha times the base's opacity, kept unrounded so a
-        // clipped layer rounds once, as the GPU's clip does (gpu_stack tests compare the two).
-        let mut base_alpha = 0f32;
+        let mut base_alpha = 0u8;
         for (n, node) in nodes.iter().enumerate() {
             let k = node.index();
             let layer = &self.list[k];
@@ -491,7 +489,7 @@ impl Stack {
                     continue;
                 }
             } else if !layer.shown {
-                base_alpha = if open { 1.0 } else { 0.0 };
+                base_alpha = if open { 255 } else { 0 };
                 continue;
             } else if !kept && !base_needed {
                 continue;
@@ -507,7 +505,7 @@ impl Stack {
                 }
                 if base_needed {
                     let alone = self.seen_in(inside, live, i, fx, [0; 4], sub)[3];
-                    base_alpha = if open { 1.0 } else { alone as f32 / 255.0 * a };
+                    base_alpha = if open { 255 } else { (alone as f32 * a).round() as u8 };
                 }
                 continue;
             }
@@ -528,12 +526,12 @@ impl Stack {
                 top = mix([f[i], f[i + 1], f[i + 2], f[i + 3]], top, 1.0, 0);
             }
             if !layer.clipped {
-                base_alpha = if open { 1.0 } else { top[3] as f32 / 255.0 * layer.opacity.clamp(0.0, 1.0) };
+                base_alpha = if open { 255 } else { (top[3] as f32 * layer.opacity.clamp(0.0, 1.0)).round() as u8 };
                 if !kept {
                     continue;
                 }
             } else {
-                top[3] = (top[3] as f32 * base_alpha).round() as u8;
+                top[3] = ((top[3] as u32 * base_alpha as u32) / 255) as u8;
             }
             seen = mix_at(seen, top, layer.opacity, layer.mode, i / 4, live.w.max(0) as usize);
         }
