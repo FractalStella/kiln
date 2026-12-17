@@ -449,7 +449,7 @@ impl Paint {
         }
         // Where the Clone stamp and Healing brush copy from: a ring with a cross, in the group colour (QA-0188).
         if let (true, Some((sx, sy))) = (resp.hovered() || matches!(self.drag, Some(Drag::Draw(_))), self.clone_marker()) {
-            let (centre, r) = (tp(sx as f32 + 0.5, sy as f32 + 0.5), (self.opts.clone_size as f32 * 0.5 * self.zoom).max(5.0));
+            let (centre, r) = (tp(sx as f32 + 0.5, sy as f32 + 0.5), (self.tool_brush().vals.num("size") * 0.5 * self.zoom).max(5.0));
             let col = super::chrome::tool_colour(self.tool);
             for (w, c) in [(3.0, crate::theme::BACKGROUND), (1.4, col)] {
                 painter.circle_stroke(centre, r, EStroke::new(w, c));
@@ -474,8 +474,6 @@ impl Paint {
                         )
                     });
                     Some(vals.num("size") * factor)
-                } else if matches!(self.tool, Tool::Clone | Tool::Heal) {
-                    Some(self.opts.clone_size as f32)
                 } else {
                     None
                 };

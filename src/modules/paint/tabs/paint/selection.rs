@@ -169,7 +169,7 @@ impl Paint {
         self.xform_cancel(doc);
     }
     pub(super) fn is_soft(&self, t: Tool) -> bool {
-        t == Tool::Brush || (t == Tool::Eraser && self.opts.smooth)
+        matches!(t, Tool::Brush | Tool::Dither | Tool::Clone | Tool::Heal) || (t == Tool::Eraser && self.opts.smooth)
     }
     /// The brush the current tool draws with: the smooth eraser has its own (card 140).
     pub(super) fn tool_brush(&self) -> &crate::gfx::brush::model::Brush {
@@ -186,7 +186,6 @@ impl Paint {
     pub(super) fn tool_size_mut(&mut self) -> &mut i32 {
         match self.tool {
             Tool::Eraser => &mut self.opts.eraser_size,
-            Tool::Clone | Tool::Heal => &mut self.opts.clone_size,
             _ => &mut self.opts.size,
         }
     }

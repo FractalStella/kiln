@@ -69,6 +69,84 @@ pub trait Canvas {
     fn put(&mut self, x: i32, y: i32, px: [u8; 4]);
 }
 
+/// What a stroke lays down (the "Paints with" setting): the brush colour, the brush and second colours in a dither
+/// pattern, or a copy of another part of the picture (Clone, and Heal, which shifts the copy's colour to match the
+/// colour around where it lands). Every kind keeps the engine's tip, grain, pressure and tilt: they shape how much of
+/// it goes down at each pixel.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Paints {
+    Colour,
+    Dither,
+    Clone,
+    Heal,
+}
+
+impl Paints {
+    pub fn of(b: &Brush) -> Paints {
+        let app = paint_app(&b.vals);
+        if app != KILN {
+            return Paints::Colour;
+        }
+        match b.pick(app, "paints") {
+            1 => Paints::Dither,
+            2 => Paints::Clone,
+            3 => Paints::Heal,
+            _ => Paints::Colour,
+        }
+    }
+    /// Whether the stroke copies the picture, and so needs a `Source`.
+    pub fn copies(self) -> bool {
+        matches!(self, Paints::Clone | Paints::Heal)
+    }
+}
+
+/// Where a Clone or Heal stroke copies from: `off` is added to a pixel's place to find the one copied, and `all` is
+/// every layer as it showed when the stroke began (None copies the layer itself as it was then, so a stroke never
+/// copies its own paint).
+#[derive(Clone)]
+pub struct Source {
+    pub off: (i32, i32),
+    pub all: Option<std::sync::Arc<Flat>>,
+}
+
+/// The 4 x 4 ordered-dither matrix, and its threshold (0 to 1) at a pixel.
+pub const BAYER: [u8; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+#[inline]
+pub fn bayer_t(x: i32, y: i32) -> f32 {
+    (BAYER[((y & 3) * 4 + (x & 3)) as usize] as f32 + 0.5) / 16.0
+}
+
+/// Whether the dither pattern `pat` (the "dither_pat" setting) puts the brush colour at (x, y); the second colour
+/// goes everywhere else. `density` (0 to 1) is the Bayer pattern's share of brush colour.
+pub fn dither_main(pat: usize, density: f32, x: i32, y: i32) -> bool {
+    match pat {
+        1 => bayer_t(x, y) < density,
+        2 => y & 1 == 0,
+        3 => x & 1 == 0,
+        _ => (x + y) & 1 == 0,
+    }
+}
+
+/// How far around a pixel the Healing brush looks for the colour to match: a quarter of the tip, so the copy keeps
+/// its fine texture while its overall colour follows the place it lands.
+fn heal_reach(app: u8, b: &Brush) -> usize {
+    ((b.num(app, "size") * 0.25).round() as usize).clamp(2, HEAL_MOST)
+}
+const HEAL_MOST: usize = 32;
+
+/// The copied pixel `p` with its colour moved by the difference between the colour around where it lands (`here`)
+/// and around where it came from (`there`), both blurred and premultiplied (0 to 1).
+pub fn healed(p: [u8; 4], here: [f32; 4], there: [f32; 4]) -> [u8; 4] {
+    if p[3] == 0 || here[3] < 0.01 || there[3] < 0.01 {
+        return p;
+    }
+    let c: [u8; 3] = std::array::from_fn(|k| {
+        let shift = (here[k] / here[3] - there[k] / there[3]) * 255.0;
+        (p[k] as f32 + shift).round().clamp(0.0, 255.0) as u8
+    });
+    [c[0], c[1], c[2], p[3]]
+}
+
 /// A rectangle (x, y, w, h) the stroke stays inside, such as a selection.
 pub type Clip = Option<[i32; 4]>;
 
@@ -138,6 +216,11 @@ pub struct Stroke {
     relief: Option<engine::Relief>,
     /// Watercolour granulation, 0 to 1.
     granulate: f32,
+    paints: Paints,
+    /// Where a Clone or Heal stroke copies from; without one it lays the brush colour.
+    source: Option<Source>,
+    /// Whether the brush colour and the second colour are transparent, for Dither, which erases where they are.
+    clear: [bool; 2],
 }
 
 /// Areas of at least this many pixels are shown on every core, `BAND` rows at a time.
@@ -172,7 +255,20 @@ impl Stroke {
             paper: None,
             relief: engine::Relief::new(app, brush),
             granulate: engine::granulation(app, brush),
+            paints: Paints::of(brush),
+            source: None,
+            clear: [false; 2],
         }
+    }
+
+    /// Makes a Clone or Heal brush copy from `source`.
+    pub fn copy_from(&mut self, source: Source) {
+        self.source = Some(source);
+    }
+
+    /// Marks the brush colour and the second colour as transparent: a Dither stroke erases where the pattern puts one.
+    pub fn clear_colours(&mut self, main: bool, second: bool) {
+        self.clear = [main, second];
     }
 
     /// Makes a wet brush look at `flat` (every visible layer) instead of the layer it paints on.
@@ -378,6 +474,12 @@ impl Stroke {
         let pad = if self.relief.is_some() { pad.max(2) } else { pad };
         let blur = engine::blur_radius(app, b);
         let pad = blur.map_or(pad, |r| pad.max(r as i32));
+        let source = self.source.as_ref().filter(|_| self.paints.copies());
+        let heal = (source.is_some() && self.paints == Paints::Heal).then(|| heal_reach(app, b));
+        // Two box passes reach twice the radius.
+        let pad = heal.map_or(pad, |r| pad.max(r as i32 * 2));
+        let dither = (self.paints == Paints::Dither).then(|| (b.pick(app, "dither_pat"), b.num(app, "dither_density") / 100.0));
+        let (second, clear) = (self.look.second, self.clear);
         let window = |p: i32| ((r.0 - p).max(0), (r.1 - p).max(0), (r.2 + p).min(cw - 1), (r.3 + p).min(ch - 1));
         let (x0, y0, x1, y1) = window(pad * 2);
         let (wx0, wy0, wx1, wy1) = window(pad);
@@ -415,6 +517,31 @@ impl Stroke {
                     .collect();
                 engine::blur_pixels(&src, w, h, r)
             });
+            // Clone and Heal: the copy for every pixel of the window, read as the picture was when the stroke began.
+            let copied: Option<Vec<[u8; 4]>> = source.map(|s| {
+                let before = |x: i32, y: i32| g.cells.get(x, y).map_or_else(|| c.get(x, y), |cell| cell.base);
+                let from = |x: i32, y: i32| {
+                    if x < 0 || y < 0 || x >= cw || y >= ch {
+                        return [0; 4];
+                    }
+                    s.all.as_ref().map_or_else(|| before(x, y), |f| f.at(x, y))
+                };
+                let src: Vec<[u8; 4]> = (0..w * h)
+                    .map(|i| {
+                        let (px, py) = at(i % w, i / w);
+                        from(px + s.off.0, py + s.off.1)
+                    })
+                    .collect();
+                let Some(r) = heal else { return src };
+                let here: Vec<[u8; 4]> = (0..w * h)
+                    .map(|i| {
+                        let (px, py) = at(i % w, i / w);
+                        before(px, py)
+                    })
+                    .collect();
+                let (here, there) = (engine::blur_pixels(&here, w, h, r), engine::blur_pixels(&src, w, h, r));
+                src.iter().enumerate().map(|(i, &p)| healed(p, here[i], there[i])).collect()
+            });
             let dark = if edges { engine::edges(app, b, &mut a, w, h, 1.0) } else { vec![0.0; a.len()] };
             let shade = relief.map(|r| r.shade(&a, w, h));
             let cells = &g.cells;
@@ -434,7 +561,22 @@ impl Stroke {
                         out.push((px, py, softened(cell.base, soft[i], al)));
                         continue;
                     }
+                    if let Some(copied) = &copied {
+                        let s = copied[i];
+                        out.push((px, py, over(cell.base, [s[0], s[1], s[2]], al * s[3] as f32 / 255.0, keep_alpha)));
+                        continue;
+                    }
                     let mut col = engine::colour(&cell.px, dark[i]);
+                    if let Some((pat, density)) = dither {
+                        let main = dither_main(pat, density, px, py);
+                        if clear[usize::from(!main)] {
+                            out.push((px, py, erased(cell.base, al)));
+                            continue;
+                        }
+                        if !main {
+                            col = second;
+                        }
+                    }
                     if let Some(s) = &shade {
                         col = engine::lit(col, s[i]);
                     }

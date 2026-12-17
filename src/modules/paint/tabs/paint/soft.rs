@@ -3,7 +3,7 @@ use crate::gfx::brush::live;
 use crate::gfx::brush::model::Brush;
 
 pub use crate::gfx::brush::kiln::Soft;
-pub use crate::gfx::brush::live::{Group, erased, over};
+pub use crate::gfx::brush::live::{Group, Paints, Source, erased, over};
 
 /// A smooth-brush stroke on Paint's picture, drawn by the shared brush engine (`gfx::brush::live`).
 pub struct Stroke(live::Stroke);
@@ -42,6 +42,14 @@ impl Stroke {
     }
     pub fn sample_from(&mut self, flat: std::sync::Arc<crate::gfx::brush::wet::Flat>) {
         self.0.sample_from(flat);
+    }
+    /// Where a Clone or Heal brush copies from.
+    pub fn copy_from(&mut self, source: Source) {
+        self.0.copy_from(source);
+    }
+    /// Which of the brush and second colours are transparent (Dither erases where the pattern puts one).
+    pub fn clear_colours(&mut self, main: bool, second: bool) {
+        self.0.clear_colours(main, second);
     }
     pub fn resume(&mut self, c: crate::gfx::brush::wet::Carry) {
         self.0.resume(c);

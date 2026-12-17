@@ -77,15 +77,7 @@ pub fn hint(t: Tool) -> &'static str {
     }
 }
 pub fn is_brush(t: Tool) -> bool {
-    matches!(t, Tool::Pencil | Tool::Eraser | Tool::Dither)
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug)]
-pub enum Dpat {
-    Checker,
-    Bayer,
-    HLines,
-    VLines,
+    matches!(t, Tool::Pencil | Tool::Eraser)
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -102,11 +94,8 @@ pub struct Opts {
     pub eraser_brush: crate::gfx::brush::model::Brush,
     pub eraser_size: i32,
     pub eraser_round: bool,
-    /// The Clone stamp and Healing brush share their own tip: size, edge hardness and strength, whether the source
-    /// moves with the pen across strokes (aligned), and whether it copies every layer as it shows (QA-0188).
-    pub clone_size: i32,
-    pub clone_hard: f32,
-    pub clone_alpha: f32,
+    /// The Clone stamp and Healing brush: whether the source moves with the pen across strokes (aligned), and whether
+    /// it copies every layer as it shows (QA-0188). Their tip is their brush's, in the shared engine.
     pub clone_aligned: bool,
     pub clone_all: bool,
     pub fill_shape: bool,
@@ -139,8 +128,6 @@ pub struct Opts {
     pub fill_gap: i32,
     /// How far a fill spreads past its region, under the lines, in pixels.
     pub fill_grow: i32,
-    pub dpat: Dpat,
-    pub density: f32,
     pub sym_x: bool,
     pub sym_y: bool,
     /// Mirror (X and Y above), radial or kaleidoscope copies (QA-0187), about `sym_at` (parts of the canvas), the axis turned `sym_angle` degrees, `sym_n` turns.
@@ -238,9 +225,6 @@ impl Default for Opts {
             eraser_brush: crate::gfx::brush::kiln::default_brush(),
             eraser_size: 8,
             eraser_round: false,
-            clone_size: 24,
-            clone_hard: 0.5,
-            clone_alpha: 1.0,
             clone_aligned: true,
             clone_all: false,
             fill_shape: false,
@@ -260,8 +244,6 @@ impl Default for Opts {
             warp_grid: 4,
             fill_gap: 0,
             fill_grow: 0,
-            dpat: Dpat::Checker,
-            density: 0.5,
             sym_x: false,
             sym_y: false,
             sym_kind: super::symmetry::Kind::Mirror,
@@ -402,48 +384,15 @@ fn put_all(b: &mut PixBuf, c: &mut Ctx, pixels: &[(i32, i32)], mut f: impl FnMut
         }
     }
 }
-fn pat_color(o: &Opts, px: i32, py: i32, a: [u8; 4], bb: [u8; 4]) -> [u8; 4] {
-    match o.dpat {
-        Dpat::Checker => {
-            if (px + py) & 1 != 0 {
-                bb
-            } else {
-                a
-            }
-        }
-        Dpat::HLines => {
-            if py & 1 != 0 {
-                bb
-            } else {
-                a
-            }
-        }
-        Dpat::VLines => {
-            if px & 1 != 0 {
-                bb
-            } else {
-                a
-            }
-        }
-        Dpat::Bayer => {
-            if ops::bayer_t(px, py) < o.density {
-                a
-            } else {
-                bb
-            }
-        }
-    }
-}
-pub fn brush_at(b: &mut PixBuf, c: &mut Ctx, tool: Tool, x: i32, y: i32, a: [u8; 4], o: [u8; 4]) {
+pub fn brush_at(b: &mut PixBuf, c: &mut Ctx, tool: Tool, x: i32, y: i32, a: [u8; 4]) {
     let (size, round) = (c.o.size, c.o.round);
     match tool {
         Tool::Pencil => stamp(b, c, x, y, size, round, |_, _, _| Some(a)),
         Tool::Eraser => stamp(b, c, x, y, size, round, |_, _, _| Some([0; 4])),
-        Tool::Dither => stamp(b, c, x, y, size, round, |c, px, py| Some(pat_color(c.o, px, py, a, o))),
         _ => {}
     }
 }
-pub fn brush_line(b: &mut PixBuf, c: &mut Ctx, tool: Tool, from: (i32, i32), to: (i32, i32), a: [u8; 4], o: [u8; 4]) {
+pub fn brush_line(b: &mut PixBuf, c: &mut Ctx, tool: Tool, from: (i32, i32), to: (i32, i32), a: [u8; 4]) {
     let mut pts = vec![];
     ops::bresenham(from.0, from.1, to.0, to.1, |x, y| pts.push((x, y)));
     let sp = (c.o.size / 4).max(1) as usize;
@@ -455,7 +404,7 @@ pub fn brush_line(b: &mut PixBuf, c: &mut Ctx, tool: Tool, from: (i32, i32), to:
         if i % sp != 0 && i != last {
             continue;
         }
-        brush_at(b, c, tool, x, y, a, o);
+        brush_at(b, c, tool, x, y, a);
     }
 }
 pub fn shape(b: &mut PixBuf, c: &mut Ctx, tool: Tool, x0: i32, y0: i32, mut x1: i32, mut y1: i32, col: [u8; 4], shift: bool) {

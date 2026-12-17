@@ -28,7 +28,6 @@ mod canvas;
 mod canvas_tabs;
 mod canvases;
 mod chrome;
-mod clone;
 mod colour_panel;
 mod copy_out;
 mod cursor;
@@ -173,7 +172,6 @@ struct Draw {
     rest_at: (f32, f32),
     rest_since: std::time::Instant,
     snapped: bool,
-    clone: Option<clone::Run>,
     /// The options the stroke started with (pressure aside), so switching tools or settings mid-stroke changes nothing.
     eo: Opts,
     /// The stroke's size before pen pressure.

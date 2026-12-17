@@ -155,3 +155,54 @@ fn softened_moves_a_pixel_towards_its_blur_by_the_amount() {
     assert_eq!(out, [128, 128, 128, 255]);
     assert_eq!(softened([10, 20, 30, 255], [0.0, 0.0, 0.0, 1.0], 0.0), [10, 20, 30, 255]);
 }
+
+fn builtin(id: &str) -> Brush {
+    crate::gfx::brush::kiln::builtins().iter().find(|b| b.uuid == id).cloned().unwrap()
+}
+
+#[test]
+fn dither_clone_and_heal_are_engine_brushes() {
+    use crate::gfx::brush::kiln::{CLONE, DITHER, HEAL};
+    assert_eq!(Paints::of(&builtin(DITHER)), Paints::Dither);
+    assert_eq!(Paints::of(&builtin(CLONE)), Paints::Clone);
+    assert_eq!(Paints::of(&builtin(HEAL)), Paints::Heal);
+    assert_eq!(Paints::of(&crate::gfx::brush::kiln::default_brush()), Paints::Colour);
+}
+
+#[test]
+fn dither_patterns_split_the_two_colours() {
+    assert!(dither_main(0, 0.5, 0, 0) && !dither_main(0, 0.5, 1, 0));
+    assert!(dither_main(2, 0.5, 5, 0) && !dither_main(2, 0.5, 5, 1));
+    assert!(dither_main(3, 0.5, 0, 7) && !dither_main(3, 0.5, 1, 7));
+    let share = (0..16).filter(|&i| dither_main(1, 0.25, i % 4, i / 4)).count();
+    assert_eq!(share, 4);
+}
+
+#[test]
+fn healing_moves_the_copy_to_the_colour_around_it() {
+    let px = healed([100, 100, 100, 255], [0.6, 0.6, 0.6, 1.0], [0.4, 0.4, 0.4, 1.0]);
+    assert_eq!(px, [151, 151, 151, 255]);
+    assert_eq!(healed([100, 100, 100, 255], [0.6; 4], [0.0; 4]), [100, 100, 100, 255], "nothing to compare keeps the copy");
+}
+
+#[test]
+fn a_clone_stroke_copies_the_picture_from_its_source() {
+    let (w, h) = (64, 32);
+    let mut px = vec![255u8; (w * h * 4) as usize];
+    for y in 0..h {
+        for x in 0..w / 2 {
+            let i = ((y * w + x) * 4) as usize;
+            px[i..i + 4].copy_from_slice(&[200, 20, 20, 255]);
+        }
+    }
+    let mut c = BenchCanvas { w, h, px };
+    let mut b = builtin(crate::gfx::brush::kiln::CLONE);
+    b.vals.set("hardness", 100.0);
+    let mut s = Stroke::new(&b, (48.0, 16.0), [0, 0, 255], [0, 0, 0], false, false, &Group::new());
+    s.copy_from(Source { off: (-32, 0), all: None });
+    s.dab(&mut c, (48.0, 16.0), 1.0, None);
+    s.finish(&mut c, None);
+    let got = c.get(48, 16);
+    assert!(got[0] > 150 && got[1] < 120 && got[2] < 120, "the red half is copied, not the brush colour: {got:?}");
+    assert_eq!(c.get(63, 0), [255; 4], "outside the tip nothing changes");
+}

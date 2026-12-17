@@ -44,9 +44,11 @@ impl Paint {
         self.opts.round = true;
         self.set_color(1, [0xff, 0xff, 0xff]);
         stroke(self, d, Tool::Line, &[(2, 60), (60, 56)], 1);
-        self.opts.dpat = Dpat::Bayer;
-        self.opts.size = 3;
+        self.select_tool(Tool::Dither);
+        self.opts.brush.vals.set("dither_pat", 1.0);
+        self.opts.brush.vals.set("size", 3.0);
         stroke(self, d, Tool::Dither, &[(26, 6), (50, 16)], 1);
+        self.select_tool(Tool::Brush);
         self.set_color(1, [0x5a, 0x8a, 0x2e]);
         stroke(self, d, Tool::Fill, &[(60, 2)], 1);
         stroke(self, d, Tool::Select, &[(26, 36), (52, 58)], 1);
