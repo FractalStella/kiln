@@ -202,3 +202,6 @@ With GPU drawing on (View › Paint settings; on by default, owner 2026-12-16) a
 - The GPU picture is premultiplied by alpha: the canvas shader takes `F_PREMUL` for it and not for the CPU picture.
 - The CPU draws the frame when `draw_plan` returns None (the mask shown in grey; a folder with a mask, a colour or a clip; a clipped layer with effects; a clip base that is a folder or has a mask or effects), when the canvas is bigger than the device's largest texture, or with GPU drawing off. A new layer feature the GPU cannot draw must make `draw_plan` return None.
 - The CPU rounds every layer to 8 bits, the GPU keeps half floats: modes that jump (Colour burn and dodge, Divide, Vivid light, Darker and Lighter colour, Hue/Saturation/Colour on nearly grey colours) can turn a one-step difference underneath into a bigger one on some pixels. Tests compare within ±2 for that reason.
+
+## Sliders
+Docks use the quiet slider `BarSlider::thin()` (Colour sliders, Layers opacity, Navigator zoom): name and value on the row, a 3 px track under them, icons in their group colour. The tool bar and the Adjust windows keep the filled bar; typing a value works on both, there is no stepper yet.
