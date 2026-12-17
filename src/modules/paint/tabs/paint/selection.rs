@@ -85,7 +85,7 @@ impl Paint {
 
     pub(super) fn undo(&mut self, doc: &mut Doc) {
         // Mid-stroke the stroke is not a step yet: undoing under it would tear the history.
-        if self.drag.is_some() {
+        if self.drag.is_some() || self.fx_drag.is_some() {
             return;
         }
         if self.live.is_some() {

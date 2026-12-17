@@ -121,19 +121,13 @@ impl Paint {
                     docks::set_family(&ctx, k, !on);
                 }
             }
-            if crate::theme::icon_text_button(
-                ui,
-                "patterns",
-                "Navigator",
-                false,
-                "The whole picture with the visible part outlined, a tab of the Game preview dock: drag its tab out to \
-                 float it",
-            )
-            .clicked()
+            ui.separator();
+            if crate::theme::icon_text_button(ui, "patterns", "Navigator", false, "The whole picture with the visible part outlined")
+                .clicked()
             {
                 self.show_panel("navigator");
+                ui.close();
             }
-            ui.separator();
             if crate::theme::btn(ui, "Show all docks").clicked() {
                 for k in 0..docks::FAMILIES.len() {
                     docks::set_family(&ctx, k, true);

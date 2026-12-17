@@ -421,8 +421,9 @@ impl Stack {
         self.resync();
     }
     /// Moves every layer of folder `k`, the folder included (pixels and masks), by `dx`, `dy` as one undo step: Move
-    /// on a folder (audit D19). Paint pushed off the canvas is cut, as Move does on one layer; fill and text settings
-    /// move with their pixels.
+    /// on a folder (audit D19). Paint pushed off the canvas is cut, as Move does on one layer; text settings move with
+    /// their pixels. Fill layers stay: they cover the whole canvas, so a moved one would leave an empty strip. Masks
+    /// move too, showing what comes in.
     pub fn shift_folder(&mut self, live: &mut PixBuf, k: usize, dx: i32, dy: i32) {
         if (dx, dy) == (0, 0) || !self.list.get(k).is_some_and(|l| l.folder) {
             return;
@@ -430,25 +431,19 @@ impl Stack {
         self.track(true);
         let size = (live.w, live.h);
         let uids: Vec<u32> = self.block(k).map(|j| self.list[j].uid).collect();
-        let inside = |l: &Layer| uids.contains(&l.uid);
-        let looks = self
-            .list
-            .iter()
-            .filter(|l| inside(l) && (l.fill.is_some() || l.text.is_some()))
-            .map(|l| (l.uid, l.fill, l.text.clone()))
-            .collect();
+        let inside = |l: &Layer| uids.contains(&l.uid) && l.fill.is_none();
+        let looks = self.list.iter().filter(|l| inside(l) && l.text.is_some()).map(|l| (l.uid, l.fill, l.text.clone())).collect();
         let parked = self.park(live);
         let mut pics = vec![];
         for l in self.list.iter_mut().filter(|l| inside(l)) {
             let uid = l.uid;
             for (part, b) in parts(l) {
                 let Some(b) = b else { continue };
-                let out = shifted(&b.crop(b.full()), dx, dy);
+                // A mask's new strip shows (white), like a new mask; pixels come in clear.
+                let fill = if part == Part::Pixels { [0; 4] } else { [255; 4] };
+                let out = shifted(&b.crop(b.full()), dx, dy, fill);
                 let (w, h, px) = b.swap_picture(out.w, out.h, out.d);
                 pics.push(Pic { uid, part, w, h, px });
-            }
-            if let Some(f) = l.fill.as_mut() {
-                f.at = [f.at[0] + dx, f.at[1] + dy];
             }
             if let Some(t) = l.text.as_mut() {
                 (t.x, t.y) = (t.x + dx, t.y + dy);
@@ -549,9 +544,9 @@ impl Stack {
     }
 }
 
-/// `img` moved by `dx`, `dy` on a picture of the same size; what moves off it is cut, what comes in is clear.
-fn shifted(img: &Img, dx: i32, dy: i32) -> Img {
-    let mut out = Img::new(img.w, img.h);
+/// `img` moved by `dx`, `dy` on a picture of the same size; what moves off it is cut, what comes in is `fill`.
+fn shifted(img: &Img, dx: i32, dy: i32, fill: [u8; 4]) -> Img {
+    let mut out = Img { w: img.w, h: img.h, d: fill.repeat((img.w * img.h) as usize) };
     let (x0, x1) = (dx.max(0), (img.w + dx).min(img.w));
     if x0 >= x1 {
         return out;

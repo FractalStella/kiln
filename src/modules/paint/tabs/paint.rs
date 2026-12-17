@@ -542,7 +542,8 @@ pub struct Paint {
     effects_for: Option<u32>,
     /// Layer effects being dragged in the Layer effects tab (layer uid, settings): shown on the canvas when the slider
     /// or colour is let go, because each change makes the layer's effects again over the whole canvas (audit B13).
-    fx_drag: Option<(u32, layers::Effects)>,
+    /// (canvas id, layer uid, settings): uids repeat across canvases.
+    fx_drag: Option<(u32, u32, layers::Effects)>,
     /// The canvas shown mirrored left to right, to check a drawing; the picture itself is not changed (QA-0055).
     flip_view: bool,
     /// The view turned by this angle in radians about the canvas centre (QA-0143); only the drawing on screen.
@@ -754,6 +755,7 @@ impl Tab for Paint {
         }
         self.references_ui(&ctx);
         self.adjust_window(&ctx, &mut doc);
+        self.fx_drag_settle(&ctx, &mut doc);
         self.xform_tick(&ctx);
         self.xform_settle(ctx.input(|i| i.pointer.any_down()));
         if let Some(d) = doc.as_mut() {
