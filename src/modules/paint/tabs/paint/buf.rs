@@ -358,8 +358,7 @@ impl PixBuf {
         self.px_dirty = Some(self.full());
         self.unguarded = None;
         self.version += 1;
-        // Redo entries were made at the old size.
-        self.redo.clear();
+        // The undo and redo entries stay: the canvas step that swaps the picture back comes before or after them.
         old
     }
     pub fn replace_all(&mut self, w: i32, h: i32, px: Vec<u8>) {

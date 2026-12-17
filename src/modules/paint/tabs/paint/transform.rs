@@ -673,7 +673,21 @@ impl Paint {
         match doc {
             Some(d) if d.id == x.doc && d.stack.active == x.layer && (self.tool == x.tool || x.held.is_some()) => {}
             Some(d) if d.id == x.doc && d.stack.active == x.layer => self.xform_commit(d),
-            _ => self.xform = None,
+            Some(d) if d.id == x.doc => self.xform = None,
+            // Its canvas is no longer the one shown: the piece is kept there, as its own undo step.
+            _ => {
+                let id = x.doc;
+                match self.docs.remove(&id) {
+                    Some(mut other) => {
+                        self.xform_commit(&mut other);
+                        self.docs.insert(id, other);
+                        // Its selection belongs to that canvas, not to the one shown.
+                        self.sel = None;
+                        self.shape = None;
+                    }
+                    None => self.xform = None,
+                }
+            }
         }
     }
 

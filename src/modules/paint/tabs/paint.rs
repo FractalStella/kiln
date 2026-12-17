@@ -1062,8 +1062,8 @@ impl Paint {
         if self.cur != Some(id) {
             self.line_from = None;
             self.cur = Some(id);
-            // A drag or transform under way finishes on the canvas it began on, at the end of the frame (`leave_doc`).
-            self.sel = None;
+            // A drag, transform or selection under way finishes on the canvas it began on, at the end of the frame
+            // (`leave_doc`).
             self.fit_pending = true;
             if self.board_on && self.view_set {
                 self.fit_pending = false;
