@@ -4,6 +4,7 @@
 
 use super::{Doc, Paint, ops};
 use crate::theme::colour_wheel::{self, Shape};
+use crate::theme::{GROUP_2, GROUP_4};
 use crate::theme::{BORDER_WIDTH, SPACE_XS, size};
 use crate::ui::egui_util::rgb as c32;
 use eframe::egui;
@@ -157,9 +158,9 @@ impl Paint {
     pub(super) fn colour_details(&mut self, ui: &mut egui::Ui) {
         let (h0, s0, v0) = (self.wheel_hsv[0] * 360.0, self.wheel_hsv[1] * 100.0, self.wheel_hsv[2] * 100.0);
         let (mut h, mut s, mut v) = (h0, s0, v0);
-        ui.add(crate::theme::BarSlider::new(&mut h, 0.0..=360.0, "Hue").icon("sparkle", crate::theme::TEXT_MUTED).thin().suffix("°"));
-        ui.add(crate::theme::BarSlider::new(&mut s, 0.0..=100.0, "Saturation").icon("fog", crate::theme::TEXT_MUTED).thin().suffix(" %"));
-        ui.add(crate::theme::BarSlider::new(&mut v, 0.0..=100.0, "Value").icon("light", crate::theme::TEXT_MUTED).thin().suffix(" %"));
+        ui.add(crate::theme::BarSlider::new(&mut h, 0.0..=360.0, "Hue").icon("sparkle", GROUP_2).thin().suffix("°"));
+        ui.add(crate::theme::BarSlider::new(&mut s, 0.0..=100.0, "Saturation").icon("fog", GROUP_2).thin().suffix(" %"));
+        ui.add(crate::theme::BarSlider::new(&mut v, 0.0..=100.0, "Value").icon("light", GROUP_2).thin().suffix(" %"));
         if (h, s, v) != (h0, s0, v0) {
             self.wheel_hsv = [h / 360.0, s / 100.0, v / 100.0];
             let c = colour_wheel::rgb_from_hsv(self.wheel_hsv);
@@ -167,9 +168,9 @@ impl Paint {
         }
         let cur = self.c1.map(f32::from);
         let [mut r, mut g, mut b] = cur;
-        ui.add(crate::theme::BarSlider::new(&mut r, 0.0..=255.0, "Red").icon("paint", crate::theme::TEXT_MUTED).thin());
-        ui.add(crate::theme::BarSlider::new(&mut g, 0.0..=255.0, "Green").icon("paint", crate::theme::TEXT_MUTED).thin());
-        ui.add(crate::theme::BarSlider::new(&mut b, 0.0..=255.0, "Blue").icon("paint", crate::theme::TEXT_MUTED).thin());
+        ui.add(crate::theme::BarSlider::new(&mut r, 0.0..=255.0, "Red").icon("paint", GROUP_4).thin());
+        ui.add(crate::theme::BarSlider::new(&mut g, 0.0..=255.0, "Green").icon("paint", GROUP_4).thin());
+        ui.add(crate::theme::BarSlider::new(&mut b, 0.0..=255.0, "Blue").icon("paint", GROUP_4).thin());
         if [r, g, b] != cur {
             let to_byte = |x: f32| x.round().clamp(0.0, 255.0) as u8;
             self.set_color(1, [to_byte(r), to_byte(g), to_byte(b)]);

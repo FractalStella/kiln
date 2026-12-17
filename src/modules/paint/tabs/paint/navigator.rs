@@ -90,7 +90,7 @@ impl Paint {
         let before = pct;
         ui.add(
             crate::theme::BarSlider::new(&mut pct, 2.0..=1200.0, "Zoom")
-                .icon("fit", crate::theme::TEXT_MUTED)
+                .icon("fit", crate::theme::GROUP_4)
                 .suffix(" %")
                 .logarithmic()
                 .thin(),

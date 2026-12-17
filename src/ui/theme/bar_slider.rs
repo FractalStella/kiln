@@ -18,7 +18,7 @@ const FILL_ALPHA_HOT: u8 = 110;
 const FINE: f32 = 0.1;
 /// The thin form: the track's height, its gap above the row's bottom edge and how strong its fill is at rest.
 const TRACK_H: f32 = 3.0;
-const TRACK_GAP: f32 = 2.0;
+const TRACK_GAP: f32 = super::SPACE_XS;
 const THIN_FILL_ALPHA: u8 = 200;
 
 pub struct BarSlider<'a> {

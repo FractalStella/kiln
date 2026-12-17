@@ -132,6 +132,7 @@ Every gap comes from this scale, by name; nothing in between.
 - SPACE_L 16: between groups, inside panels and cards
 - SPACE_XL 24: between sections of a screen
 - BORDER_WIDTH 1: the one border width
+- Thin slider (docks): a 3 px track, SPACE_XS under the row, filled TEXT_SECONDARY (the filled bar stays in tool bars and windows).
 
 ## Sizes (theme::size, Redesign system)
 - HEADER 28 (panel header), ROW 30 (body row; ROW_TALL 34 with a thumbnail), CONTROL 22 (control rows and their controls), ICON 16, TOOL_BUTTON 32, FOOTER 30.
