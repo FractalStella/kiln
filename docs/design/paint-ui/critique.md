@@ -230,3 +230,29 @@ Windows, Adjust, New canvas, Resize, Delete, Brush settings and Shortcuts follow
 
 ## Test it before trusting it
 Build in the order of part 5 and check each step on these flows with the real engine and a pen: draw and change brush size, pick a colour, add and reorder layers, open and close each popover, apply and undo an adjustment, resize a window, hide and restore the UI. Any flow that needs more than two clicks more than today is a regression.
+
+# Part 7: why Clip Studio Paint looks professional with so many buttons (Fractal's CSP screenshot, 2026-12-14)
+Read from the screenshot (Illustration24, CSP Pro, dark theme).
+
+## What makes it work (and what Paint should copy)
+1. **A strict grid of panels, each with the same tiny header.** Every palette starts with a 26 px strip: grip, icon, title in small muted text, collapse. Titles are quiet; content is the focus. Paint's docks have two header rows of loud controls.
+2. **Density is rhythmic, not random.** Every row is the same height (about 34 px), separated by a 1 px hairline, labels left, values right, the same inset on every row. 40 controls read as a table, not a pile. Spacing is small and uniform, so nothing "floats".
+3. **Almost no colour.** The whole chrome is 3 greys (canvas, panel, header). Colour appears only where it is the content: the swatches, wheel, thumbnails and the one selected row (a muted blue-grey fill). Saturated colour never decorates controls. Kiln's rule of coloured groups would fight this: keep colour on icons only when selected.
+4. **One selected state, used everywhere.** Selected tool, brush, layer, sub tool: all the same flat tint plus a lighter text. No outlines, no glows.
+5. **Icons are small (16 to 20 px), monochrome, one stroke weight, tightly grouped with 1 px separators** (command bar groups: file, undo, tools, view). Groups are separated by a line, not by gaps or boxes.
+6. **Content areas look like content.** Brush list rows show a real stroke preview, thumbnails are actual images, the colour set is a dense swatch grid, brush sizes are a grid of real dots with the number under. Visual things are shown, not described.
+7. **Sliders are thin and quiet**: a 3 px track under the label and value (a number with a stepper), not a filled bar. The value is the star; the track is a hint. Typing and nudging are both available.
+8. **Hierarchy by position, not by size**: left = colour set, properties, sub tools; right = tools, colour, layers; top = command bar. Always the same place, so muscle memory works. Panels can be swapped and hidden from Window.
+9. **Real-estate is balanced**: the canvas is the largest flat area; panels are narrow (about 160 to 330 px) and stack to the full height with no gaps. There is no floating chrome at all.
+10. **Text is one size** (about 12 to 13), a single typeface, two greys (primary, muted). No headings inside panels.
+
+## Why Paint feels worse with fewer controls
+Paint mixes loud colours (amber slider fills, teal, purple, pink groups), 3 slider designs, several heights and floating things, so each element draws attention. CSP is dense but silent: everything has the same weight, so the eye goes to the canvas and to the selected item.
+
+## Change to the plan
+- Keep Modern's contextual bar and popovers for "quick" controls, but the right column becomes the CSP-style stack of tightly ruled panels (Colour, Tool property, Brushes, Layers) with the quiet 26 px header, 34 px hairline rows and thin sliders. Floating cards are only for the Navigator and Adjust previews.
+- Grey chrome: surfaces use 3 steps (canvas, panel, header); accent only for the selected item and the primary button; group colours stay on tool-column icons when selected.
+- Thin slider (3 px track, number with stepper) replaces BarSlider in docks; the fat bar stays only inside the contextual bar pills.
+- Command bar (icons grouped by 1 px separators): New, Open, Save, Undo, Redo, then tool-view buttons, then menus.
+- Brush sizes as a dot grid (as CSP's Brush Size palette) for the size popover.
+Board "Pro" in the mockup shows this: same Kiln palette, CSP discipline.
