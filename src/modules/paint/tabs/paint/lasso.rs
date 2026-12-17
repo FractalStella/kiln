@@ -19,11 +19,7 @@ impl Shape {
     }
 
     pub fn cover(&self, x: i32, y: i32) -> u8 {
-        if self.area.contains(x, y) {
-            self.bits[((y - self.area.y) * self.area.w + (x - self.area.x)) as usize]
-        } else {
-            0
-        }
+        if self.area.contains(x, y) { self.bits[((y - self.area.y) * self.area.w + (x - self.area.x)) as usize] } else { 0 }
     }
 
     pub fn moved_to(&self, x: i32, y: i32) -> Shape {
@@ -105,11 +101,7 @@ impl Shape {
             .flat_map(|y| (0..r.w).map(move |x| (x, y)))
             .map(|(x, y)| {
                 let (dx, dy) = ((x as f32 + 0.5 - cx) / cx, (y as f32 + 0.5 - cy) / cy);
-                if dx * dx + dy * dy <= 1.0 {
-                    255
-                } else {
-                    0
-                }
+                if dx * dx + dy * dy <= 1.0 { 255 } else { 0 }
             })
             .collect();
         Some(Shape::from_mask(r, bits))

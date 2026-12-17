@@ -67,30 +67,27 @@ impl Paint {
         );
         ui.add_space(size::GAP_S);
         let list_h = (ui.available_height() - size::FOOTER).max(size::ROW);
-        egui::ScrollArea::vertical()
-            .max_height(list_h)
-            .min_scrolled_height((size::ROW * 3.0).min(list_h))
-            .auto_shrink([false, false])
-            .stick_to_bottom(true)
-            .show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                if row(ui, "open", "Opened", None, done.is_empty(), false).on_hover_text("Undo every step").clicked() {
-                    picked = Some(0);
+        let min_h = (size::ROW * 3.0).min(list_h);
+        let scroll = egui::ScrollArea::vertical().max_height(list_h).min_scrolled_height(min_h);
+        scroll.auto_shrink([false, false]).stick_to_bottom(true).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            if row(ui, "open", "Opened", None, done.is_empty(), false).on_hover_text("Undo every step").clicked() {
+                picked = Some(0);
+            }
+            for (i, s) in done.iter().enumerate() {
+                let when = crate::util::time::ago(s.at, now);
+                if row(ui, s.glyph, &s.text, Some(&when), i + 1 == done.len(), false).clicked() {
+                    picked = Some(i + 1);
                 }
-                for (i, s) in done.iter().enumerate() {
-                    let when = crate::util::time::ago(s.at, now);
-                    if row(ui, s.glyph, &s.text, Some(&when), i + 1 == done.len(), false).clicked() {
-                        picked = Some(i + 1);
-                    }
+            }
+            for (i, s) in undone.iter().enumerate() {
+                let when = crate::util::time::ago(s.at, now);
+                let tip = "Undone: click to redo up to here";
+                if row(ui, s.glyph, &s.text, Some(&when), false, true).on_hover_text(tip).clicked() {
+                    picked = Some(done.len() + 1 + i);
                 }
-                for (i, s) in undone.iter().enumerate() {
-                    let when = crate::util::time::ago(s.at, now);
-                    let tip = "Undone: click to redo up to here";
-                    if row(ui, s.glyph, &s.text, Some(&when), false, true).on_hover_text(tip).clicked() {
-                        picked = Some(done.len() + 1 + i);
-                    }
-                }
-            });
+            }
+        });
         ui.allocate_ui_with_layout(vec2(ui.available_width(), size::FOOTER), egui::Layout::left_to_right(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = size::GAP_S;
             let undo_tip =

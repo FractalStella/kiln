@@ -536,11 +536,7 @@ pub fn gradient(b: &mut PixBuf, c: &Ctx, x0: i32, y0: i32, x1: i32, y1: i32, a: 
                 ramp.at(t, noise)
             } else {
                 let (s0, s1, k) = super::gradient::segment(&stops, t);
-                if ops::bayer_t(x, y as i32) < k {
-                    s1
-                } else {
-                    s0
-                }
+                if ops::bayer_t(x, y as i32) < k { s1 } else { s0 }
             };
             // Laid over what is there by its alpha, never replacing it: a gradient with some clear in it keeps the drawing.
             if col[3] == 0 {
