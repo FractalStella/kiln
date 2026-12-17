@@ -930,7 +930,7 @@ impl Paint {
             }
         }
         if x.mode == Mode::Liquify {
-            if let Some(at) = painter.ctx().pointer_hover_pos() {
+            if let Some(at) = painter.ctx().pointer_interact_pos() {
                 let r = self.opts.liq_size / 2.0 * self.zoom;
                 painter.circle_stroke(at, r, egui::Stroke::new(3.0, crate::theme::BACKGROUND));
                 painter.circle_stroke(at, r, egui::Stroke::new(1.5, crate::theme::TEXT));
