@@ -215,3 +215,23 @@ fn a_fill_leaves_the_edge_of_a_neighbouring_flat_shape_alone() {
     assert_eq!(b.get(7, 4), [255, 0, 0, 255]);
     assert_eq!(b.get(8, 4), grey, "the neighbouring shape's edge keeps its colour");
 }
+
+/// A copy turned by an angle that is not a right angle has no pinholes.
+#[test]
+fn a_radial_copy_at_an_angle_is_solid() {
+    let mut o = Opts::default();
+    o.sym_kind = super::super::symmetry::Kind::Radial;
+    o.sym_n = 8;
+    o.sym_at = (0.5, 0.5);
+    o.fill_shape = true;
+    let mut rng = 1;
+    let mut b = PixBuf::new(64, 64, vec![0; 64 * 64 * 4]);
+    let mut c = Ctx { o: &o, sel: None, rng: &mut rng };
+    shape(&mut b, &mut c, Tool::Rect, 44, 28, 52, 36, [255; 4], false);
+    // The middle of the square (48.5, 32.5) turned 45° about (32, 32) lands near (43.3, 44.0).
+    for y in 42..=46 {
+        for x in 41..=45 {
+            assert_eq!(b.get(x, y)[3], 255, "hole at {x}, {y}");
+        }
+    }
+}

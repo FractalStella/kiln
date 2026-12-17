@@ -324,17 +324,76 @@ pub fn put(b: &mut PixBuf, c: &Ctx, x: i32, y: i32, col: [u8; 4], nosym: bool) {
         b.put(px, py, col);
     }
 }
-fn stamp(b: &mut PixBuf, c: &mut Ctx, x: i32, y: i32, size: i32, round: bool, mut f: impl FnMut(&mut Ctx, i32, i32) -> Option<[u8; 4]>) {
+fn stamp(b: &mut PixBuf, c: &mut Ctx, x: i32, y: i32, size: i32, round: bool, f: impl FnMut(&mut Ctx, i32, i32) -> Option<[u8; 4]>) {
     let off = -((size - 1) / 2);
     let cr = (size - 1) as f32 / 2.0;
+    let mut pixels = Vec::with_capacity((size.max(0) * size.max(0)) as usize);
     for j in 0..size {
         for i in 0..size {
             if round && size > 2 && (i as f32 - cr).powi(2) + (j as f32 - cr).powi(2) > (size as f32 / 2.0).powi(2) - 0.2 {
                 continue;
             }
-            let (px, py) = (x + off + i, y + off + j);
-            if let Some(col) = f(c, px, py) {
-                put(b, c, px, py, col, false);
+            pixels.push((x + off + i, y + off + j));
+        }
+    }
+    put_all(b, c, &pixels, f);
+}
+
+/// Whether a symmetry copy only flips or turns by right angles, so each pixel lands on exactly one pixel.
+fn straight(m: &super::symmetry::Aff) -> bool {
+    m.m.iter().all(|v| (v.abs() < 1e-4) || ((v.abs() - 1.0).abs() < 1e-4))
+}
+
+/// Puts `pixels` (each in the colour `f` gives it, or not at all) and their symmetry copies. A copy at an angle is
+/// filled from where each of its own pixels comes from, so it has no pinholes; every copy gets the same colours.
+fn put_all(b: &mut PixBuf, c: &mut Ctx, pixels: &[(i32, i32)], mut f: impl FnMut(&mut Ctx, i32, i32) -> Option<[u8; 4]>) {
+    let Some(&first) = pixels.first() else { return };
+    let (mut x0, mut y0, mut x1, mut y1) = (first.0, first.1, first.0, first.1);
+    for &(x, y) in pixels {
+        (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+    }
+    let (mw, mh) = (x1 - x0 + 1, y1 - y0 + 1);
+    let mut cols: Vec<Option<[u8; 4]>> = vec![None; (mw * mh) as usize];
+    for &(x, y) in pixels {
+        let col = f(c, x, y);
+        cols[((y - y0) * mw + (x - x0)) as usize] = col;
+        if let Some(col) = col {
+            put(b, c, x, y, col, true);
+        }
+    }
+    let sym = super::symmetry::Sym::of(c.o, b.w as f32, b.h as f32);
+    for i in 1..sym.count() {
+        let m = sym.nth(i);
+        // Every pixel lands somewhere (a one-pixel line keeps all of its copy); at an angle the gaps between the
+        // landing places are then filled from the way back.
+        for y in y0..=y1 {
+            for x in x0..=x1 {
+                if let Some(col) = cols[((y - y0) * mw + (x - x0)) as usize] {
+                    let (px, py) = m.pixel(x, y);
+                    put(b, c, px, py, col, true);
+                }
+            }
+        }
+        if straight(&m) {
+            continue;
+        }
+        // The maps are turns and mirrors, so the way back is the transpose.
+        let back = super::symmetry::Aff { m: [m.m[0], m.m[2], m.m[1], m.m[3]], c: m.c };
+        let (mut lo, mut hi) = ((f32::MAX, f32::MAX), (f32::MIN, f32::MIN));
+        for corner in [(x0, y0), (x1 + 1, y0), (x0, y1 + 1), (x1 + 1, y1 + 1)] {
+            let p = m.apply((corner.0 as f32, corner.1 as f32));
+            lo = (lo.0.min(p.0), lo.1.min(p.1));
+            hi = (hi.0.max(p.0), hi.1.max(p.1));
+        }
+        for py in lo.1.floor() as i32..hi.1.ceil() as i32 {
+            for px in lo.0.floor() as i32..hi.0.ceil() as i32 {
+                let (sx, sy) = back.pixel(px, py);
+                if sx < x0 || sy < y0 || sx > x1 || sy > y1 {
+                    continue;
+                }
+                if let Some(col) = cols[((sy - y0) * mw + (sx - x0)) as usize] {
+                    put(b, c, px, py, col, true);
+                }
             }
         }
     }
@@ -417,11 +476,8 @@ pub fn shape(b: &mut PixBuf, c: &mut Ctx, tool: Tool, x0: i32, y0: i32, mut x1: 
         Tool::Rect => {
             let (ax, bx, ay, by) = (x0.min(x1), x0.max(x1), y0.min(y1), y0.max(y1));
             if c.o.fill_shape {
-                for y in ay..=by {
-                    for x in ax..=bx {
-                        put(b, c, x, y, col, false);
-                    }
-                }
+                let pixels: Vec<(i32, i32)> = (ay..=by).flat_map(|y| (ax..=bx).map(move |x| (x, y))).collect();
+                put_all(b, c, &pixels, |_, _, _| Some(col));
             } else {
                 for (p, q) in [((ax, ay), (bx, ay)), ((ax, by), (bx, by)), ((ax, ay), (ax, by)), ((bx, ay), (bx, by))] {
                     ops::bresenham(p.0, p.1, q.0, q.1, |x, y| pts.push((x, y)));
@@ -433,9 +489,7 @@ pub fn shape(b: &mut PixBuf, c: &mut Ctx, tool: Tool, x0: i32, y0: i32, mut x1: 
         }
         Tool::Ellipse => {
             ops::ellipse_pixels(x0, y0, x1, y1, c.o.fill_shape, size, |x, y| pts.push((x, y)));
-            for (x, y) in pts {
-                put(b, c, x, y, col, false);
-            }
+            put_all(b, c, &pts, |_, _, _| Some(col));
         }
         _ => {}
     }
