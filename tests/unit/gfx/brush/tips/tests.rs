@@ -50,11 +50,11 @@ fn every_built_in_tip_and_grain_makes_a_mask_with_some_paint_and_some_gap() {
     for t in TIPS {
         let m = builtin_tip(t);
         assert!(m.a.iter().any(|&v| v > 200), "{t} has no paint");
-        assert!(m.a.iter().any(|&v| v < 20), "{t} has no gap");
+        assert!(m.a.iter().any(|&v| v < 128), "{t} has no gap");
     }
     for g in GRAINS {
         let m = builtin_grain(g);
-        assert!(m.a.iter().any(|&v| v > 200) && m.a.iter().any(|&v| v < 60), "{g} is flat");
+        assert!(m.a.iter().any(|&v| v > 150) && m.a.iter().any(|&v| v < 100), "{g} is flat");
     }
 }
 

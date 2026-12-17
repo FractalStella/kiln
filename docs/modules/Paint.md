@@ -162,7 +162,7 @@ Edit menu: Invert selection, Select layer pixels, Colour range (fuzz 40, joins b
 - Halftone and screentone filter (`ops::halftone`, Filter menu): Tone / Black and white / Colour inks; Round, Square, Diamond, Lines; selection-aware.
 
 ## Brush engine additions (QA-0206, 0208, 0213, 0217, 0183)
-- Paper texture (`Opts.paper*`, grains Paper, Canvas, Noise, Sponge, Linen, Rough): one paper per canvas that Brush strokes catch on (`gfx::brush::engine::Paper`, `live::Stroke::on_paper`); the eraser ignores it.
+- Paper texture (`Opts.paper*`, grains Paper, Canvas, Noise, Sponge, Linen, Rough, Watercolour paper, Charcoal paper, Stipple (the presets in gfx/brush/kiln.rs TEXTURES and TEXTURED use them: Charcoal, Pastel, Dry brush, Sponge, Stipple are in Textured)): one paper per canvas that Brush strokes catch on (`gfx::brush::engine::Paper`, `live::Stroke::on_paper`); the eraser ignores it.
 - Impasto + Light (`engine::Relief`, per-stroke height), Bleed on pen lift (`engine::bleed`), Stays wet (`wet::Damp` per canvas), Granulation (`engine::settle`). Soft brush speed: the live stroke keeps touched pixels in 64 px tiles (`Grid` in `gfx/brush/live.rs`).
 - Tip picture (`tip_picker.rs`): the Tip tab thumbnail opens a grid of round and built-in tips plus Import picture (`tips::import_tip`, shrunk to 256 px).
 - Pen pressure curve (`pen_curve.rs`): one global curve (floor, full point, gamma) applied in `Paint::shaped_pressure`; the test-stroke pad calibrates it; saved in egui persisted data. It is in View › Paint settings (`chrome.rs::settings_menu` runs `pen_curve_page`).
