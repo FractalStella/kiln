@@ -103,8 +103,8 @@ jobs:
     with:
       group: all
 
-  # Waits for the owner's approval (the stable environment), and only after every test passed: the owner's
-  # "ship even when tests fail" (2026-12-12) is for betas only until the owner says otherwise.
+  # Waits for the owner's approval (the stable environment). Owner, 2026-12-15: like a beta, a stable ships when
+  # its builds succeeded even if tests fail; the owner sees the failures before approving.
   publish:
     needs: [prepare, builds, test]
     if: >-
@@ -112,7 +112,7 @@ jobs:
       && github.ref == 'refs/heads/main'
       && needs.prepare.outputs.dry_run == 'false'
       && needs.builds.result == 'success'
-      && needs.test.result == 'success'
+      && (needs.test.result == 'success' || needs.test.result == 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: stable
