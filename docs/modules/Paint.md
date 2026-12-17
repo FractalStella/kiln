@@ -229,3 +229,4 @@ Docks use the quiet slider `BarSlider::thin()` (Colour sliders, Layers opacity, 
 - B16: folders keep their full-canvas buffer for now (owner: leave it for the future).
 - D19: Move on a folder (`Drag::Folder`) shows the canvas frame at the new place while dragging and moves every layer of the folder and their masks (unlike Move on one layer; a mask's new strip shows), the folder's own mask included, on release with `Stack::shift_folder`: one canvas-wide undo step ("Move folder"). Fill layers stay, since they cover the canvas. Refused when a layer in it is locked.
 - D28: Delete, Backspace and Cut on a Keep alpha layer fill the selection with the second colour, alpha kept (`lasso::recolour`), as Photoshop does.
+Smooth shapes (soft.rs smooth_shape): Line and hollow Rect work out only the pixels near the outline each row; Ellipse and filled shapes still scan the whole bounding box.

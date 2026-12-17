@@ -398,3 +398,4 @@ M-Notes.png is matched in the Notes module only. Screenshot checked (quick profi
 - Paint dialogs on `theme::dialog_window` (QA-0220): compiled only; New canvas width now comes from the frame's default width, check it still fits. Hairlines in the Colour dock and the Adjust windows' thin sliders: not seen in the app.
 - Paint Layer effects form: hairlines between Outline, Drop shadow, Glow and the Apply row (compiled only, not seen in the app).
 - 2026-12-17 Paint gradient drag speed: Ramp lookup table, row-linear t, skip unchanged pointer position. Compiled only, nothing run yet (CI pending); not timed on a real 2048x2048 drag.
+- 2026-12-17 Paint smooth Line/hollow Rect preview: only pixels near the outline are worked out (soft.rs). Ellipse outline and filled shapes still test the whole bounding box. Compiled and tested in CI only, not timed.

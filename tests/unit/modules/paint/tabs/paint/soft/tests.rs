@@ -289,3 +289,36 @@ fn whole_canvas_change_speed() {
         println!("whole-canvas {name:>16}, 8 layers 2048px: GPU drawing off {:>7.1} ms, on {gpu}", cpu_ms / rounds as f64);
     }
 }
+
+/// Lines and hollow boxes only work out the pixels near their outline: every point on the line is still covered,
+/// nothing far from it is, and a box drawn either way round (or a narrow one) comes out whole.
+#[test]
+fn lines_and_hollow_boxes_cover_their_outline_wherever_they_point() {
+    for (from, to) in [
+        ((5.0, 5.0), (58.0, 40.0)),
+        ((58.0, 40.0), (5.0, 5.0)),
+        ((5.0, 50.0), (60.0, 8.0)),
+        ((10.5, 30.0), (10.5, 60.0)),
+        ((4.0, 20.0), (60.0, 20.0)),
+    ] {
+        for round in [true, false] {
+            let mut b = buf();
+            smooth_shape(&mut b, Outline::Line, from, to, 4.0, false, round, Some([9, 9, 9]), None);
+            for i in 1..20 {
+                let t = i as f32 / 20.0;
+                let (x, y) = ((from.0 + (to.0 - from.0) * t) as i32, (from.1 + (to.1 - from.1) * t) as i32);
+                assert_eq!(b.get(x, y)[3], 255, "{from:?} to {to:?} round {round} at {x},{y}");
+            }
+        }
+    }
+    let mut b = buf();
+    smooth_shape(&mut b, Outline::Line, (5.0, 5.0), (58.0, 40.0), 4.0, false, true, Some([9, 9, 9]), None);
+    assert_eq!(b.get(55, 8)[3], 0);
+    assert_eq!(b.get(8, 50)[3], 0);
+    let mut r = buf();
+    smooth_shape(&mut r, Outline::Rect, (50.0, 52.0), (10.0, 8.0), 4.0, false, false, Some([9, 9, 9]), None);
+    assert_eq!(r.get(10, 30)[3], 255);
+    assert_eq!(r.get(50, 30)[3], 255);
+    assert_eq!(r.get(30, 8)[3], 255);
+    assert_eq!(r.get(30, 30)[3], 0);
+}

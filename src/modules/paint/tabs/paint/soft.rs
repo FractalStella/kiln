@@ -100,47 +100,75 @@ pub fn smooth_shape(
         (hi.1 - lo.1 + width + 5.0).ceil() as i32,
     )
     .clip(b.w, b.h);
+    let reach = half + 2.0;
     for y in area.y..area.y + area.h {
-        for x in area.x..area.x + area.w {
-            if clip.is_some_and(|c| !c.contains(x, y)) {
+        // Only the pixels near the outline are worked out: a long diagonal line or a big hollow box would otherwise
+        // test every pixel of its bounding box on each pointer move.
+        let py = y as f32 + 0.5;
+        let spans: [(i32, i32); 2] = match what {
+            Outline::Line => {
+                let dy = to.1 - from.1;
+                let (t0, t1) = if dy.abs() < 1e-4 {
+                    (0.0, 1.0)
+                } else {
+                    let (u, v) = ((py - reach - from.1) / dy, (py + reach - from.1) / dy);
+                    (u.min(v).clamp(0.0, 1.0), u.max(v).clamp(0.0, 1.0))
+                };
+                let (xa, xb) = (from.0 + (to.0 - from.0) * t0, from.0 + (to.0 - from.0) * t1);
+                [((xa.min(xb) - reach).floor() as i32, (xa.max(xb) + reach).ceil() as i32), (0, 0)]
+            }
+            Outline::Rect if !filled && (py - cy).abs() < ry - reach && rx > reach * 1.5 => [
+                ((lo.0 - reach).floor() as i32, (lo.0 + reach).ceil() as i32),
+                ((hi.0 - reach).floor() as i32, (hi.0 + reach).ceil() as i32),
+            ],
+            _ => [(area.x, area.x + area.w), (0, 0)],
+        };
+        for (x0, x1) in spans {
+            let (x0, x1) = (x0.max(area.x), x1.min(area.x + area.w));
+            if x0 >= x1 {
                 continue;
             }
-            let p = (x as f32 + 0.5, y as f32 + 0.5);
-            let signed = match what {
-                Outline::Line if round => segment(p, from, to) - half,
-                Outline::Line => {
-                    // Flat ends that stop half a width past each end point.
-                    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
-                    let length = dx.hypot(dy).max(0.01);
-                    let (ux, uy) = (dx / length, dy / length);
-                    let (qx, qy) = (p.0 - (from.0 + to.0) * 0.5, p.1 - (from.1 + to.1) * 0.5);
-                    let (along, across) = ((qx * ux + qy * uy).abs() - (length * 0.5 + half), (qx * uy - qy * ux).abs() - half);
-                    along.max(across)
+            for x in x0..x1 {
+                if clip.is_some_and(|c| !c.contains(x, y)) {
+                    continue;
                 }
-                Outline::Rect if filled => rect_distance(p, (cx, cy), rx, ry, if round { half } else { 0.0 }),
-                // The stroke sits on the rectangle's edge: its outer and inner borders, with square or rounded corners.
-                Outline::Rect => {
-                    let outer = rect_distance(p, (cx, cy), rx + half, ry + half, if round { half } else { 0.0 });
-                    let inner = rect_distance(p, (cx, cy), rx - half, ry - half, 0.0);
-                    if rx <= half || ry <= half { outer } else { outer.max(-inner) }
+                let p = (x as f32 + 0.5, y as f32 + 0.5);
+                let signed = match what {
+                    Outline::Line if round => segment(p, from, to) - half,
+                    Outline::Line => {
+                        // Flat ends that stop half a width past each end point.
+                        let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+                        let length = dx.hypot(dy).max(0.01);
+                        let (ux, uy) = (dx / length, dy / length);
+                        let (qx, qy) = (p.0 - (from.0 + to.0) * 0.5, p.1 - (from.1 + to.1) * 0.5);
+                        let (along, across) = ((qx * ux + qy * uy).abs() - (length * 0.5 + half), (qx * uy - qy * ux).abs() - half);
+                        along.max(across)
+                    }
+                    Outline::Rect if filled => rect_distance(p, (cx, cy), rx, ry, if round { half } else { 0.0 }),
+                    // The stroke sits on the rectangle's edge: its outer and inner borders, with square or rounded corners.
+                    Outline::Rect => {
+                        let outer = rect_distance(p, (cx, cy), rx + half, ry + half, if round { half } else { 0.0 });
+                        let inner = rect_distance(p, (cx, cy), rx - half, ry - half, 0.0);
+                        if rx <= half || ry <= half { outer } else { outer.max(-inner) }
+                    }
+                    Outline::Ellipse => {
+                        let (ux, uy) = ((p.0 - cx) / rx, (p.1 - cy) / ry);
+                        let k0 = (ux * ux + uy * uy).sqrt();
+                        let k1 = (ux * ux / (rx * rx) + uy * uy / (ry * ry)).sqrt();
+                        let d = if k1 < 1e-6 { -rx.min(ry) } else { k0 * (k0 - 1.0) / k1 };
+                        if filled { d } else { d.abs() - half }
+                    }
+                };
+                let cover = (0.5 - signed).clamp(0.0, 1.0);
+                if cover <= 0.003 {
+                    continue;
                 }
-                Outline::Ellipse => {
-                    let (ux, uy) = ((p.0 - cx) / rx, (p.1 - cy) / ry);
-                    let k0 = (ux * ux + uy * uy).sqrt();
-                    let k1 = (ux * ux / (rx * rx) + uy * uy / (ry * ry)).sqrt();
-                    let d = if k1 < 1e-6 { -rx.min(ry) } else { k0 * (k0 - 1.0) / k1 };
-                    if filled { d } else { d.abs() - half }
-                }
-            };
-            let cover = (0.5 - signed).clamp(0.0, 1.0);
-            if cover <= 0.003 {
-                continue;
+                let px = match colour {
+                    Some(c) => over(b.get(x, y), c, cover, false),
+                    None => erased(b.get(x, y), cover),
+                };
+                b.put(x, y, px);
             }
-            let px = match colour {
-                Some(c) => over(b.get(x, y), c, cover, false),
-                None => erased(b.get(x, y), cover),
-            };
-            b.put(x, y, px);
         }
     }
 }
