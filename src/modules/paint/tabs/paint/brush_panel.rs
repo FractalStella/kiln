@@ -290,9 +290,7 @@ impl Paint {
     /// one, and the Brush button while it is any other brush that is not pinned to the column.
     pub(super) fn tool_lit(&self, t: Tool) -> bool {
         match (t, Self::tool_brush_id(t)) {
-            (Tool::Brush, _) => {
-                self.tool == Tool::Brush && !self.on_tool_brush() && !self.brush_shelf.is_pinned(&self.opts.brush.uuid)
-            }
+            (Tool::Brush, _) => self.tool == Tool::Brush && !self.on_tool_brush() && !self.brush_shelf.is_pinned(&self.opts.brush.uuid),
             // A canvas saved on Dither, Clone or Heal keeps the tool lit whichever brush it holds.
             (_, Some(id)) if Self::tool_for(id) != Tool::Brush => self.tool == t,
             (_, Some(id)) => self.tool == Tool::Brush && self.opts.brush.uuid == id,

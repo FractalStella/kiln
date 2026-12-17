@@ -1,8 +1,8 @@
 //! Brushes pinned to the tool column (owner request, 2026-12-17): drag a brush tile from the Brushes dock onto the
 //! column and it gets a button under the tools; the button picks the brush, drags to reorder, and its menu gives it
 //! keys of its own or takes it off. The list is `library::Shelf::pins`, shared by every Paint canvas.
-use super::*;
 use super::brush_library::TileDrag;
+use super::*;
 use crate::gfx::brush::{kiln, model::Brush};
 use crate::theme::size;
 use crate::ui::{actions::Action, keymap};
@@ -70,14 +70,20 @@ impl Paint {
                 p.rect_stroke(rect, size::GAP_S, EStroke::new(size::SELECTED_EDGE, crate::theme::ACCENT), StrokeKind::Inside);
             }
             if let Some(k) = keymap::from_text(keys) {
-                crate::theme::keycaps(p, rect.right_bottom() - vec2(size::GAP_S, size::GAP_S + KEY_LIFT), &keymap::label(&k), crate::theme::TEXT_MUTED);
+                crate::theme::keycaps(
+                    p,
+                    rect.right_bottom() - vec2(size::GAP_S, size::GAP_S + KEY_LIFT),
+                    &keymap::label(&k),
+                    crate::theme::TEXT_MUTED,
+                );
             }
             if resp.drag_started() {
                 resp.dnd_set_drag_payload(PinDrag(*n));
             }
             if resp.dnd_hover_payload::<PinDrag>().is_some_and(|d| d.0 != *n) {
                 let y = rect.top() - size::GAP_S / 2.0;
-                ui.painter().line_segment([pos2(rect.left(), y), pos2(rect.right(), y)], EStroke::new(size::SELECTED_EDGE, crate::theme::TEXT));
+                ui.painter()
+                    .line_segment([pos2(rect.left(), y), pos2(rect.right(), y)], EStroke::new(size::SELECTED_EDGE, crate::theme::TEXT));
             }
             if let Some(d) = resp.dnd_release_payload::<PinDrag>() {
                 act = Some(PinAct::Move(d.0, *n));
@@ -210,7 +216,9 @@ impl Paint {
         let shown = keymap::label(&keys);
         if let Some(what) = keymap::reserved_for(&keys) {
             self.status = format!("Kiln uses {shown} for {what} in every module");
-        } else if let Some(other) = actions::ACTIONS.iter().find(|a| keymap::keys(actions::TAB, a).is_some_and(|k| keymap::to_text(&k) == text)) {
+        } else if let Some(other) =
+            actions::ACTIONS.iter().find(|a| keymap::keys(actions::TAB, a).is_some_and(|k| keymap::to_text(&k) == text))
+        {
             self.status = format!("{shown} already runs {}: change that key first", other.label);
         } else if self.brush_shelf.pins.iter().any(|p| p.uuid != uuid && p.keys == text) {
             self.status = format!("{shown} already picks another pinned brush");

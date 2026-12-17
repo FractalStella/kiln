@@ -96,14 +96,7 @@ impl Paint {
             && !matches!(tool, Tool::Select | Tool::Lasso | Tool::Wand | Tool::Move);
         doc.buf.begin();
         let lays_colour = match tool {
-            Tool::Brush
-            | Tool::Pencil
-            | Tool::Dither
-            | Tool::Fill
-            | Tool::Line
-            | Tool::Rect
-            | Tool::Ellipse
-            | Tool::Gradient => true,
+            Tool::Brush | Tool::Pencil | Tool::Dither | Tool::Fill | Tool::Line | Tool::Rect | Tool::Ellipse | Tool::Gradient => true,
             Tool::Lasso => self.opts.lasso_fill,
             _ => false,
         };
