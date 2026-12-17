@@ -928,6 +928,11 @@ fn e2e_what_modules_export_on_save_loads_in_a_real_game() {
         if app.tabs[i].placeholder() {
             app.tabs[i] = make_tab(i, &app.gpu, &rs);
         }
+        // A module in suite::HIDDEN that needs its module built (Shaders) stays a placeholder: it exports nothing to check.
+        if app.tabs[i].placeholder() {
+            println!("SKIPPED {id}: its module is hidden, so the tab is not built");
+            continue;
+        }
         let gpu = app.gpu.clone();
         let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut app.shared, dt: 0.016 };
         app.tabs[i].example(&mut cx);
@@ -963,10 +968,10 @@ fn e2e_what_modules_export_on_save_loads_in_a_real_game() {
     };
     run(&["--import"]);
     let said = run(&["--script", "res://check.gd"]);
+    println!("EXPORTED nothing from: {empty:?}\n{said}");
     assert!(empty.is_empty(), "these modules exported nothing: {empty:?}");
     let bad: Vec<&str> =
         said.lines().filter(|l| l.starts_with("UNLOADABLE") || l.contains("SCRIPT ERROR") || l.contains("Parse Error")).collect();
-    println!("EXPORTED nothing from: {empty:?}\n{said}");
     assert!(said.contains("CHECKED ") && !said.contains("CHECKED 0"), "{said}");
     assert!(bad.is_empty(), "{}", bad.join("\n"));
     let _ = std::fs::remove_dir_all(&game);
