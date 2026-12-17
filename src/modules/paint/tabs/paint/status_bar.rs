@@ -106,7 +106,7 @@ impl Paint {
                             }
                             // The turned view's angle (QA-0175); a click turns the view on, a right-click upright again.
                             let turn = crate::theme::icon_btn(ui, "rotate", "Rotate view; right-click to turn it upright");
-                            if turn.clicked() && self.docs.len() <= 1 {
+                            if turn.clicked() && !self.board_shows_others() {
                                 self.rotate_view(ROTATE_STEP);
                             }
                             if turn.secondary_clicked() {

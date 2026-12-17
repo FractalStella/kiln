@@ -438,6 +438,8 @@ pub struct Paint {
     pen_at: Option<(Pos2, std::time::Instant)>,
     /// The pointer is over the canvas, so the Back button (pen, mouse, Alt+Left) undoes instead of leaving Paint.
     back_undoes: bool,
+    /// The pointer button that started the drag in progress.
+    drag_button: Option<egui::PointerButton>,
     /// The Navigator card (QA-0173) is shown over the canvas.
     navigator: bool,
     /// The Navigator's picture, kept while the canvas does not change: (doc id, revision, texture).
@@ -805,6 +807,7 @@ impl Paint {
             pen_seen: false,
             pen_at: None,
             back_undoes: false,
+            drag_button: None,
             navigator: false,
             nav_tex: None,
             timelapse: HashMap::new(),
@@ -1117,7 +1120,7 @@ impl Paint {
         vec2(v.x * c - v.y * s, v.x * s + v.y * c)
     }
     fn rotate_view(&mut self, by: f32) {
-        if self.docs.len() > 1 {
+        if self.board_shows_others() {
             return;
         }
         self.rot = (self.rot + by).rem_euclid(std::f32::consts::TAU);

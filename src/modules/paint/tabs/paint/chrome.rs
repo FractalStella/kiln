@@ -423,7 +423,7 @@ impl Paint {
             self.flip_view = !self.flip_view;
         }
         // One turned view for several open canvases is not supported: the entry says so instead of doing nothing.
-        let one = self.docs.len() <= 1;
+        let one = !self.board_shows_others();
         let keys = format!("{} {}", actions::keys(&actions::ROTATE_LEFT), actions::keys(&actions::ROTATE_RIGHT));
         if crate::theme::enabled_group(ui, one, "Close the other canvases to rotate the view", |ui| {
             menu_item_icon(ui, "rotate", INFO, &format!("Rotate view   {keys}")).on_hover_text(ROTATE_TIP)
