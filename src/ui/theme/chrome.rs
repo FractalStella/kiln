@@ -126,12 +126,14 @@ pub fn dialog_look(ui: &mut egui::Ui) {
 }
 
 /// A small question or settings window: centred, not collapsible, `width` wide. Every Paint dialog starts from this
-/// frame, so they match (critique part 3); the body adds its fields and the footer buttons.
+/// frame, so they match (critique part 3); the body adds its fields and the footer buttons. Only the width is set: a
+/// fixed height of 0 left scroll areas inside (New canvas size list) only the first rows tall.
 pub fn dialog_window(title: impl Into<egui::WidgetText>, width: f32) -> egui::Window<'static> {
     egui::Window::new(title)
         .collapsible(false)
         .resizable(false)
-        .fixed_size(egui::vec2(width, 0.0))
+        .default_width(width)
+        .max_width(width)
         .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
 }
 

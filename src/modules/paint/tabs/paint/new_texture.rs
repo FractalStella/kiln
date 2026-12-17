@@ -323,7 +323,7 @@ impl Form {
     }
 
     fn presets(&mut self, ui: &mut egui::Ui) {
-        egui::ScrollArea::vertical().id_salt("paint_new_presets").max_height(LIST_H).auto_shrink([false, false]).show(ui, |ui| {
+        egui::ScrollArea::vertical().id_salt("paint_new_presets").min_scrolled_height(LIST_H).max_height(LIST_H).auto_shrink([false, false]).show(ui, |ui| {
             if !self.memory.saved.is_empty() {
                 theme::section(ui, "Saved");
                 let mut forget = None;
