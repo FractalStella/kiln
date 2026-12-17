@@ -367,6 +367,7 @@ impl Engine {
         let (frame_w, frame_h): (f32, f32) = (self.xf.x.game.frame.0 as f32 / ppp, self.xf.x.game.frame.1 as f32 / ppp);
         let scale: f32 = (response.rect.width() / frame_w.max(1.0)).min(response.rect.height() / frame_h.max(1.0)).max(0.01);
         let image: Rect = Rect::from_center_size(response.rect.center(), vec2(frame_w * scale, frame_h * scale));
+        self.xf.x.view_rects = (response.rect, image);
         let k: f32 = scale / ppp;
         crate::wallpaper::exclude(response.rect);
         painter.image(texture_id, image, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
@@ -560,9 +561,16 @@ impl Engine {
         }
         let events: Vec<egui::Event> = ctx.input(|input| input.events.clone());
         let mut pressed_now: i32 = 0;
-        if let Some(point) = response.hover_pos().or(response.interact_pointer_pos()) {
-            let (vx, vy): (f32, f32) = to_view(point);
-            let (x, y): (f32, f32) = (vx + margin.0, vy + margin.1);
+        let located: Option<(f32, f32)> = response
+            .hover_pos()
+            .or(response.interact_pointer_pos())
+            .map(|point| {
+                let (vx, vy): (f32, f32) = to_view(point);
+                (vx + margin.0, vy + margin.1)
+            })
+            // egui has no hover position on some frames; a captured mouse must still deliver its relative motion.
+            .or(game.last_pos.filter(|_| captured));
+        if let Some((x, y)) = located {
             let (rx, ry): (f32, f32) = if captured {
                 let origin: (f32, f32) = to_view(Pos2::ZERO);
                 events.iter().fold((0.0, 0.0), |acc, event| {
