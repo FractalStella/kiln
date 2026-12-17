@@ -400,3 +400,4 @@ M-Notes.png is matched in the Notes module only. Screenshot checked (quick profi
 - Paint Layer effects form: hairlines between Outline, Drop shadow, Glow and the Apply row (compiled only, not seen in the app).
 - 2026-12-17: New canvas size list showed ~2 rows: dialog_window pinned height 0, so the list got no height. It now pins only the width; list has min_scrolled_height. Compiled only on runner, not seen on screen.
 - Menu layout fix (File menu width, section line inside menus, Open recent as sub-menu row): compiled on a runner only, never seen in a window. Other plain `ui.menu_button` uses (board.rs, rig2d/lists.rs) were not converted to `theme::sub_menu`.
+- 2026-12-17 (Paint text tool lag fix, layer kind chip, move grip): compiled and unit-tested on GitHub only; typing speed on a 4K canvas, the grip drag and the chips in the Layers dock not tried by hand in the app.
