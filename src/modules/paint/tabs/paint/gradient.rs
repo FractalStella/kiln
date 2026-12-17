@@ -153,6 +153,41 @@ pub fn mix(a: [u8; 4], b: [u8; 4], t: f32) -> [u8; 4] {
     mix_noisy(a, b, t, 0.0)
 }
 
+/// Sorted stops sampled once into a table, so a drag over a big canvas looks a colour up instead of mixing
+/// per pixel (the mix was most of the cost of a gradient drag). The values stay unrounded so the dither noise of
+/// `mix_noisy` still applies per pixel.
+pub struct Ramp {
+    lut: Vec<[f32; 4]>,
+}
+
+const RAMP_STEPS: usize = 4096;
+
+impl Ramp {
+    pub fn new(stops: &[Stop]) -> Self {
+        let pre = |c: [u8; 4]| [c[0] as f32 * c[3] as f32, c[1] as f32 * c[3] as f32, c[2] as f32 * c[3] as f32, c[3] as f32];
+        let lut = (0..=RAMP_STEPS)
+            .map(|i| {
+                let (a, b, k) = segment(stops, i as f32 / RAMP_STEPS as f32);
+                let (pa, pb) = (pre(a), pre(b));
+                let m: [f32; 4] = std::array::from_fn(|j| pa[j] + (pb[j] - pa[j]) * k);
+                if m[3] <= 0.0 { [0.0; 4] } else { [m[0] / m[3], m[1] / m[3], m[2] / m[3], m[3]] }
+            })
+            .collect();
+        Self { lut }
+    }
+
+    /// The colour at `t` (0 to 1) with `noise` (-0.5 to 0.5), as `mix_noisy` gives it.
+    #[inline]
+    pub fn at(&self, t: f32, noise: f32) -> [u8; 4] {
+        let v = self.lut[(t * RAMP_STEPS as f32 + 0.5) as usize];
+        if v[3] <= 0.0 {
+            return [0; 4];
+        }
+        let q = |v: f32| if v.fract() == 0.0 { v } else { (v + noise).round() };
+        [q(v[0]).clamp(0.0, 255.0) as u8, q(v[1]).clamp(0.0, 255.0) as u8, q(v[2]).clamp(0.0, 255.0) as u8, q(v[3]).clamp(0.0, 255.0) as u8]
+    }
+}
+
 /// `mix` with `noise` (from -0.5 to 0.5) added to each channel before it is rounded: a fine dither that hides the
 /// bands of a long, gentle ramp.
 pub fn mix_noisy(a: [u8; 4], b: [u8; 4], t: f32, noise: f32) -> [u8; 4] {
