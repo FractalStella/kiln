@@ -245,6 +245,17 @@ struct Draw {
     rest_since: std::time::Instant,
     snapped: bool,
     clone: Option<clone::Run>,
+    /// The options the stroke started with (pressure aside), so switching tools or settings mid-stroke changes nothing.
+    eo: Opts,
+    /// The stroke's size before pen pressure.
+    size: i32,
+}
+/// A brush `size` as pen `pressure` (when it sets the size) makes it: a quarter of it at the lightest touch.
+fn pressed(size: i32, pressure: Option<f32>) -> i32 {
+    match pressure {
+        Some(p) => ((size as f32 * (0.25 + 0.75 * p.clamp(0.0, 1.0))).round() as i32).max(1),
+        None => size,
+    }
 }
 /// Puts a picked-up piece at (nx, ny) over the picture as it was when the drag began, clearing where it came from
 /// unless it is a copy. Returns the piece's lasso shape at its new place, if it has one.
@@ -1151,19 +1162,26 @@ impl Paint {
     }
 
     fn eff_opts(&self) -> Opts {
+        let mut o = self.tool_opts(self.tool);
+        o.size = pressed(o.size, self.size_pressure());
+        o
+    }
+    /// The options `tool` paints with, before pen pressure.
+    fn tool_opts(&self, tool: Tool) -> Opts {
         let mut o = self.opts.clone();
-        if self.tool == Tool::Eraser {
+        if tool == Tool::Eraser {
             o.brush = o.eraser_brush.clone();
             o.size = o.eraser_size;
             o.round = o.eraser_round;
         }
-        if matches!(self.tool, Tool::Clone | Tool::Heal) {
+        if matches!(tool, Tool::Clone | Tool::Heal) {
             o.size = o.clone_size;
         }
-        if let (true, Some(p)) = (self.pen_pressure, self.shaped_pressure()) {
-            o.size = ((o.size as f32 * (0.25 + 0.75 * p.clamp(0.0, 1.0))).round() as i32).max(1);
-        }
         o
+    }
+    /// The pen's pressure (shaped by the pen curve) when pressure sets the size.
+    fn size_pressure(&self) -> Option<f32> {
+        self.shaped_pressure().filter(|_| self.pen_pressure)
     }
     fn begin_draw(&mut self, doc: &mut Doc, x: i32, y: i32, button: u8, alt: bool, ctrl: bool) {
         let selecting = matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand);
@@ -1181,11 +1199,18 @@ impl Paint {
             return;
         }
         let (x, y) = self.assist_begin(doc, x, y);
+        // Ctrl+click picks where to copy from (Alt stays the picker); it changes no pixels, so any layer will do.
+        if matches!(self.tool, Tool::Clone | Tool::Heal) && ctrl {
+            self.clone_src = Some((x, y));
+            self.clone_off = None;
+            self.status = format!("Copying from {x}, {y}");
+            return;
+        }
         if !doc.stack.list[doc.stack.active].shown && !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
             self.status = "This layer is hidden: show it to draw on it".into();
             return;
         }
-        if !matches!(self.tool, Tool::Select | Tool::Lasso) && self.refuse_folder(doc) {
+        if !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) && self.refuse_folder(doc) {
             return;
         }
         let locked = &doc.stack.list[doc.stack.active];
@@ -1198,13 +1223,6 @@ impl Paint {
             return;
         }
         if matches!(self.tool, Tool::Clone | Tool::Heal) {
-            // Ctrl+click picks where to copy from; Alt stays the picker.
-            if ctrl {
-                self.clone_src = Some((x, y));
-                self.clone_off = None;
-                self.status = format!("Copying from {x}, {y}");
-                return;
-            }
             if self.clone_src.is_none() {
                 self.status = "Ctrl+click on the canvas first, to set where to copy from".into();
                 return;
@@ -1212,15 +1230,20 @@ impl Paint {
         }
         let (a, o) = if button == 2 { (self.paint_colour(2), self.paint_colour(1)) } else { (self.paint_colour(1), self.paint_colour(2)) };
         let tool = self.tool;
-        self.cur_mode = match (selecting, self.shift_held, alt) {
-            (false, ..) => lasso::SelMode::Replace,
-            (_, true, true) => lasso::SelMode::Intersect,
-            (_, true, false) => lasso::SelMode::Add,
-            (_, false, true) => lasso::SelMode::Subtract,
-            _ => self.sel_mode,
-        };
-        self.sel_base =
-            (self.cur_mode != lasso::SelMode::Replace && tool != Tool::Wand).then(|| self.sel.map(|r| (r, self.active_shape()))).flatten();
+        // A polygon being clicked out keeps the mode and the selection its first corner started with.
+        let next_corner = tool == Tool::Lasso && self.opts.lasso_poly && !self.outline.is_empty();
+        if !next_corner {
+            self.cur_mode = match (selecting, self.shift_held, alt) {
+                (false, ..) => lasso::SelMode::Replace,
+                (_, true, true) => lasso::SelMode::Intersect,
+                (_, true, false) => lasso::SelMode::Add,
+                (_, false, true) => lasso::SelMode::Subtract,
+                _ => self.sel_mode,
+            };
+            self.sel_base = (self.cur_mode != lasso::SelMode::Replace && tool != Tool::Wand)
+                .then(|| self.sel.map(|r| (r, self.active_shape())))
+                .flatten();
+        }
         if !matches!(tool, Tool::Select | Tool::Lasso | Tool::Move) {
             self.float = None;
         }
@@ -1229,10 +1252,18 @@ impl Paint {
             && !doc.stack.editing_mask()
             && !matches!(tool, Tool::Select | Tool::Lasso | Tool::Wand | Tool::Move);
         doc.buf.begin();
-        if a[3] != 0 {
+        let lays_colour = match tool {
+            Tool::Brush | Tool::Pencil | Tool::Dither | Tool::Spray | Tool::Fill | Tool::Line | Tool::Rect | Tool::Ellipse | Tool::Gradient => true,
+            Tool::Lasso => self.opts.lasso_fill,
+            _ => false,
+        };
+        if a[3] != 0 && lays_colour {
             self.push_recent(if button == 2 { self.c2 } else { self.c1 });
         }
         let at = self.fine.unwrap_or((x as f32 + 0.5, y as f32 + 0.5));
+        let mut eo = self.tool_opts(tool);
+        let size = eo.size;
+        eo.size = pressed(size, self.size_pressure());
         let mut d = Draw {
             soft: vec![],
             from: at,
@@ -1251,9 +1282,10 @@ impl Paint {
             rest_since: std::time::Instant::now(),
             snapped: false,
             clone: None,
+            eo: eo.clone(),
+            size,
         };
         let (sel, mut rng) = (self.sel, self.rng);
-        let eo = self.eff_opts();
         // A locked layer's selection does not carry its pixels away: a press inside it starts a new selection.
         let pinned = doc.stack.list[doc.stack.active].lock_pixels || doc.stack.list[doc.stack.active].lock_pos;
         {
@@ -1288,7 +1320,9 @@ impl Paint {
                 }
                 Tool::Move => d.mv = Some(self.carry(doc, ctrl)),
                 Tool::Wand => {
-                    let reference = doc.stack.reference_px(&doc.buf).or_else(|| eo.wand_all.then(|| doc.stack.flat(&doc.buf)));
+                    // A folder has no pixels of its own: the wand reads the picture.
+                    let folder = doc.stack.list[doc.stack.active].folder && !doc.stack.editing_mask();
+                    let reference = doc.stack.reference_px(&doc.buf).or_else(|| (eo.wand_all || folder).then(|| doc.stack.flat(&doc.buf)));
                     let src = reference.as_deref().unwrap_or(&doc.buf.px[..]);
                     let spans = if eo.wand_contig {
                         ops::flood_spans(src, doc.buf.w, doc.buf.h, x, y, eo.tol, None)
@@ -1391,10 +1425,9 @@ impl Paint {
     /// A freehand stroke that has rested for `HOLD_SNAP` becomes the shape its path was heading for (QA-0203): the
     /// stroke is drawn again as that line, rectangle or ellipse, and the rest of the drag leaves it alone.
     fn hold_snap(&mut self, doc: &mut Doc) {
-        let eo = self.eff_opts();
         let (sel, force) = (self.sel, self.force());
         let Some(Drag::Draw(d)) = &mut self.drag else { return };
-        if d.snapped || d.mv.is_some() || d.rest_since.elapsed() < HOLD_SNAP || !eo.hold_snap || d.path.len() < 3 {
+        if d.snapped || d.mv.is_some() || d.rest_since.elapsed() < HOLD_SNAP || !d.eo.hold_snap || d.path.len() < 3 {
             return;
         }
         let soft_tool = !d.soft.is_empty();
@@ -1406,7 +1439,7 @@ impl Paint {
             return;
         };
         d.snapped = true;
-        let (tool, a, o) = (d.tool, d.a, d.o);
+        let (tool, a, o, eo) = (d.tool, d.a, d.o, d.eo.clone());
         doc.buf.revert();
         if soft_tool {
             let line = quickshape::outline(&found);
@@ -1435,15 +1468,20 @@ impl Paint {
     }
     fn move_draw(&mut self, doc: &mut Doc, x: i32, y: i32, shift: bool) {
         let (sel, mut rng) = (self.sel, self.rng);
-        let wrap = self.opts.wrap;
-        let eo = self.eff_opts();
         let lean_now = self.canvas_lean();
         let force = self.force();
+        let pressure = self.size_pressure();
         let fine = self.fine.unwrap_or((x as f32 + 0.5, y as f32 + 0.5));
         let Some(Drag::Draw(d)) = &mut self.drag else {
             self.rng = rng;
             return;
         };
+        let now = pressed(d.size, pressure);
+        // A shape is drawn again on every move: the firmest press it had sets its size, so lifting the pen does not
+        // thin it.
+        d.eo.size = if matches!(d.tool, Tool::Line | Tool::Rect | Tool::Ellipse) { d.eo.size.max(now) } else { now };
+        let wrap = d.eo.wrap;
+        let eo = &d.eo;
         if d.snapped {
             self.rng = rng;
             return;
@@ -1475,7 +1513,7 @@ impl Paint {
         }
         let mut new_sel = None;
         {
-            let mut c = Ctx { o: &eo, sel, rng: &mut rng };
+            let mut c = Ctx { o: eo, sel, rng: &mut rng };
             match d.tool {
                 t if is_brush(t) => {
                     brush_line(&mut doc.buf, &mut c, t, (d.lx, d.ly), (x, y), d.a, d.o);
@@ -1491,7 +1529,7 @@ impl Paint {
                     d.ly = y;
                 }
                 Tool::Line | Tool::Rect | Tool::Ellipse
-                    if eo.smooth && !eo.wrap && !symmetry::Sym::of(&eo, doc.buf.w as f32, doc.buf.h as f32).active() =>
+                    if eo.smooth && !eo.wrap && !symmetry::Sym::of(eo, doc.buf.w as f32, doc.buf.h as f32).active() =>
                 {
                     doc.buf.revert();
                     let mut to = fine;
@@ -1607,11 +1645,11 @@ impl Paint {
         let mut loop_fill = None;
         match d {
             Drag::Draw(mut d) => {
-                if d.tool == Tool::Lasso && d.mv.is_none() && !self.opts.lasso_poly && self.opts.lasso_fill {
+                if d.tool == Tool::Lasso && d.mv.is_none() && !d.eo.lasso_poly && d.eo.lasso_fill {
                     loop_fill = Some(lasso::Shape::from_outline(&self.outline, doc.buf.w, doc.buf.h).filter(|s| s.area.w * s.area.h > 1));
                     self.outline.clear();
                     self.sel_base = None;
-                } else if d.tool == Tool::Lasso && d.mv.is_none() && !self.opts.lasso_poly {
+                } else if d.tool == Tool::Lasso && d.mv.is_none() && !d.eo.lasso_poly {
                     // A click, or a loop too small to see, is a click away: it clears the selection.
                     self.shape = lasso::Shape::from_outline(&self.outline, doc.buf.w, doc.buf.h).filter(|s| s.area.w * s.area.h > 1);
                     self.sel = self.shape.as_ref().map(|s| s.area);
@@ -1630,12 +1668,12 @@ impl Paint {
                     for (_, _, stroke) in &mut d.soft {
                         stroke.finish_on(&mut doc.buf, sel, &mut self.damp.1, now);
                     }
-                    let uuid = self.opts.brush.uuid.clone();
+                    let uuid = d.eo.brush.uuid.clone();
                     self.wet_carry = d
                         .soft
                         .first()
                         .and_then(|(_, _, s)| s.carried())
-                        .filter(|_| soft::Stroke::keeps_paint(&self.opts.brush))
+                        .filter(|_| soft::Stroke::keeps_paint(&d.eo.brush))
                         .map(|c| (uuid, c));
                     self.line_from = Some(d.raw);
                 }
@@ -1644,8 +1682,8 @@ impl Paint {
                 }
                 if matches!(d.tool, Tool::Select | Tool::Lasso)
                     && d.mv.is_none()
-                    && !(d.tool == Tool::Lasso && self.opts.lasso_poly)
-                    && !(d.tool == Tool::Lasso && self.opts.lasso_fill)
+                    && !(d.tool == Tool::Lasso && d.eo.lasso_poly)
+                    && !(d.tool == Tool::Lasso && d.eo.lasso_fill)
                 {
                     if let Some(base) = self.sel_base.take() {
                         let new = if d.tool == Tool::Select {
@@ -1664,7 +1702,7 @@ impl Paint {
                 doc.buf.lock_alpha = false;
                 // A carried selection stays floating: the next drag moves the same piece.
                 self.float = match (d.mv, self.sel) {
-                    (Some(mv), Some(at)) if !self.opts.wrap => {
+                    (Some(mv), Some(at)) if !d.eo.wrap => {
                         Some(Float { doc: doc.id, layer: doc.stack.active, version: doc.buf.version, at, mv })
                     }
                     _ => None,
