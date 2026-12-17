@@ -1665,7 +1665,7 @@ impl Rig2d {
         self.drive_canvas_overlay(&painter, origin);
         self.selection_overlay(&painter, origin);
         let _ = pose;
-        self.ext_overlay(&painter, origin, resp.hover_pos());
+        self.ext_overlay(&painter, origin, resp.hover_pos().or(ptr));
         self.x2_overlay(&painter, origin);
         self.camera_overlay(&painter, origin);
         self.text_overlay(ui, &painter, origin);
