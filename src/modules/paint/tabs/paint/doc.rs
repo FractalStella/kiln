@@ -1,0 +1,98 @@
+//! What one open canvas does for itself: refresh, dirty marks, GPU stack and pixel reads.
+use super::*;
+
+impl Doc {
+    /// Brings the all-layers picture up to date where the live layer changed, so the canvas and publishing read it
+    /// instead of composing every layer of a big canvas again (QA-0122). False when one plain layer is the picture.
+    pub(super) fn refresh_view(&mut self) -> bool {
+        self.stack.same_size(self.buf.w, self.buf.h);
+        if self.stack.simple() {
+            self.stale = None;
+            if self.view.take().is_some() {
+                self.buf.dirty = Some(self.buf.full());
+            }
+            return false;
+        }
+        if self.view.as_ref().is_none_or(|v| (v.w, v.h) != (self.buf.w, self.buf.h)) {
+            self.view = Some(PixBuf::new(self.buf.w, self.buf.h, vec![0; self.buf.px.len()]));
+            self.stale = Some(self.buf.full());
+        }
+        self.take_dirty();
+        if let Some(view) = &mut self.view
+            && let Some(area) = self.stale.take()
+        {
+            self.stack.compose_into(&self.buf, &mut view.px, area);
+            view.mark(area);
+        }
+        true
+    }
+    /// Moves the live layer's changed area into `stale`.
+    pub(super) fn take_dirty(&mut self) {
+        if let Some(area) = self.buf.dirty.take() {
+            self.buf.resized = false;
+            // The current layer's outline, shadow and glow change past where it was painted.
+            let area = self.stack.fx_area(area);
+            self.stale = Some(self.stale.map_or(area, |s| s.union(&area)));
+        }
+    }
+    /// Brings the canvas picture up to date and gives the texture to draw, and whether it is premultiplied by alpha.
+    /// With `on_gpu` (GPU drawing) and several layers the GPU stack composes it and `view` waits; otherwise, or when
+    /// the GPU stack cannot draw this stack, the CPU composes the changed area and `gpu` uploads it.
+    pub(super) fn show(&mut self, gpu: &Gpu, on_gpu: bool) -> (eframe::wgpu::TextureView, bool) {
+        self.stack.same_size(self.buf.w, self.buf.h);
+        self.stack.fit_undo(&mut self.buf);
+        self.shown_at = Some(Instant::now());
+        if !on_gpu || self.stack.simple() {
+            self.layers_gpu = None;
+        } else {
+            let layers = self.layers_gpu.get_or_insert_with(|| gpu_stack::GpuStack::new(gpu));
+            if layers.sync(&mut self.stack, &mut self.buf)
+                && let Some(view) = layers.view().cloned()
+            {
+                self.take_dirty();
+                self.shown_on_gpu = true;
+                return (view, true);
+            }
+        }
+        if std::mem::take(&mut self.shown_on_gpu) {
+            self.buf.dirty = Some(self.buf.full());
+            if let Some(view) = &mut self.view {
+                view.dirty = Some(view.full());
+            }
+        }
+        if self.refresh_view() {
+            if let Some(view) = &mut self.view {
+                self.gpu.sync(&gpu.device, &gpu.queue, view);
+            }
+        } else {
+            self.gpu.sync(&gpu.device, &gpu.queue, &mut self.buf);
+        }
+        (self.gpu.view.clone(), false)
+    }
+    /// Lets go of the GPU layer stack when the canvas has not been drawn for `GPU_STACK_IDLE`.
+    pub(super) fn drop_idle_gpu(&mut self, now: Instant) {
+        if self.shown_at.is_none_or(|t| now.duration_since(t) > GPU_STACK_IDLE) {
+            self.layers_gpu = None;
+        }
+    }
+    /// The pixel at (x, y), inside the canvas, as every shown layer makes it: read from the kept all-layers picture,
+    /// which only composes what changed. Asking the layers (`Stack::seen`) every frame for the status bar and loupe
+    /// made the current layer's effects again over the whole canvas while painting (B12).
+    pub(super) fn seen(&mut self, x: i32, y: i32) -> [u8; 4] {
+        if self.refresh_view()
+            && let Some(view) = &self.view
+        {
+            return view.get(x, y);
+        }
+        self.buf.get(x, y)
+    }
+    /// The picture as every shown layer makes it.
+    pub(super) fn flat(&mut self) -> Vec<u8> {
+        if self.refresh_view()
+            && let Some(view) = &self.view
+        {
+            return view.px.clone();
+        }
+        self.buf.px.clone()
+    }
+}
