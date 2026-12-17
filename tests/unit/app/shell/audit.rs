@@ -930,6 +930,7 @@ fn e2e_what_modules_export_on_save_loads_in_a_real_game() {
         }
         // A module in suite::HIDDEN that needs its module built (Shaders) stays a placeholder: it exports nothing to check.
         if app.tabs[i].placeholder() {
+            println!("SKIPPED {id}: its module is hidden, so the tab is not built");
             continue;
         }
         let gpu = app.gpu.clone();
