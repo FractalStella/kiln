@@ -88,8 +88,14 @@ impl Paint {
         resp.on_hover_text("Drag to move the view over the picture").on_hover_cursor(egui::CursorIcon::Grab);
         let mut pct = self.zoom * 100.0;
         let before = pct;
-        ui.add(crate::theme::BarSlider::new(&mut pct, 2.0..=1200.0, "Zoom").icon("fit", crate::theme::GROUP_4).suffix(" %").logarithmic())
-            .on_hover_text("Zoom the picture about the middle of the canvas");
+        ui.add(
+            crate::theme::BarSlider::new(&mut pct, 2.0..=1200.0, "Zoom")
+                .icon("fit", crate::theme::TEXT_MUTED)
+                .suffix(" %")
+                .logarithmic()
+                .thin(),
+        )
+        .on_hover_text("Zoom the picture about the middle of the canvas");
         if pct != before {
             let factor = (pct / 100.0) / self.zoom;
             self.zoom_at(r.center(), factor);

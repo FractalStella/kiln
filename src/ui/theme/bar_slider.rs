@@ -16,6 +16,10 @@ const FILL_ALPHA: u8 = 70;
 const FILL_ALPHA_HOT: u8 = 110;
 /// With Shift held, dragging the whole bar moves the value by this part of its range.
 const FINE: f32 = 0.1;
+/// The thin form: the track's height, its gap above the row's bottom edge and how strong its fill is at rest.
+const TRACK_H: f32 = 3.0;
+const TRACK_GAP: f32 = 2.0;
+const THIN_FILL_ALPHA: u8 = 200;
 
 pub struct BarSlider<'a> {
     value: &'a mut f32,
@@ -25,11 +29,12 @@ pub struct BarSlider<'a> {
     suffix: &'a str,
     decimals: usize,
     log: bool,
+    thin: bool,
 }
 
 impl<'a> BarSlider<'a> {
     pub fn new(value: &'a mut f32, range: RangeInclusive<f32>, label: &'a str) -> Self {
-        BarSlider { value, range, label, icon: None, suffix: "", decimals: 0, log: false }
+        BarSlider { value, range, label, icon: None, suffix: "", decimals: 0, log: false, thin: false }
     }
     /// An icon in front of the bar, in its group's colour.
     pub fn icon(mut self, id: &'a str, tint: Color32) -> Self {
@@ -48,6 +53,12 @@ impl<'a> BarSlider<'a> {
     /// Spreads small values over more of the bar (sizes from 1 to 500 px). Needs a range above zero.
     pub fn logarithmic(mut self) -> Self {
         self.log = *self.range.start() > 0.0;
+        self
+    }
+
+    /// The quiet form for docks (Clip Studio style): the name and value on the row, a thin track under them, no filled bar.
+    pub fn thin(mut self) -> Self {
+        self.thin = true;
         self
     }
 
@@ -126,15 +137,29 @@ impl egui::Widget for BarSlider<'_> {
                 glyph(p, id, egui::pos2(outer.left() + ICON_W / 2.0 - 1.0, outer.center().y), if enabled { tint } else { a(tint, 90) });
             }
             let over_bar = resp.hovered() && ui.input(|i| i.pointer.hover_pos()).is_some_and(|at| bar.contains(at));
-            p.rect_filled(bar, CORNER, if over_bar { CONTROL } else { FIELD });
             let hot = resp.dragged() || resp.is_pointer_button_down_on();
-            let fill = Rect::from_min_max(bar.min, egui::pos2(bar.left() + bar.width() * self.to_t(*self.value), bar.bottom()));
-            p.rect_filled(fill, CORNER, a(accent(), if hot { FILL_ALPHA_HOT } else { FILL_ALPHA }));
+            if self.thin {
+                if over_bar {
+                    p.rect_filled(bar, CORNER, CONTROL);
+                }
+                let track = Rect::from_min_max(
+                    egui::pos2(bar.left() + TEXT_PAD, bar.bottom() - TRACK_H - TRACK_GAP),
+                    egui::pos2(bar.right() - TEXT_PAD, bar.bottom() - TRACK_GAP),
+                );
+                p.rect_filled(track, TRACK_H / 2.0, FIELD);
+                let fill = Rect::from_min_max(track.min, egui::pos2(track.left() + track.width() * self.to_t(*self.value), track.bottom()));
+                p.rect_filled(fill, TRACK_H / 2.0, if hot { TEXT_SECONDARY } else { a(TEXT_SECONDARY, THIN_FILL_ALPHA) });
+            } else {
+                p.rect_filled(bar, CORNER, if over_bar { CONTROL } else { FIELD });
+                let fill = Rect::from_min_max(bar.min, egui::pos2(bar.left() + bar.width() * self.to_t(*self.value), bar.bottom()));
+                p.rect_filled(fill, CORNER, a(accent(), if hot { FILL_ALPHA_HOT } else { FILL_ALPHA }));
+            }
             if ui.data(|d| d.get_temp::<String>(edit_id)).is_none() {
                 let font = FontId::proportional(super::text::BODY);
                 let words = if enabled { TEXT_SECONDARY } else { a(TEXT_SECONDARY, 110) };
-                let left = egui::pos2(bar.left() + TEXT_PAD, bar.center().y);
-                let right = egui::pos2(bar.right() - TEXT_PAD, bar.center().y);
+                let text_y = if self.thin { bar.center().y - (TRACK_H + TRACK_GAP) / 2.0 } else { bar.center().y };
+                let left = egui::pos2(bar.left() + TEXT_PAD, text_y);
+                let right = egui::pos2(bar.right() - TEXT_PAD, text_y);
                 let value_w = p.layout_no_wrap(shown.clone(), font.clone(), TEXT).size().x;
                 // The name gives way to the value in a narrow dock.
                 let room = Rect::from_min_max(bar.min, egui::pos2(right.x - value_w - TEXT_PAD, bar.bottom()));
