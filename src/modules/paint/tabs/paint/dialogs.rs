@@ -102,7 +102,7 @@ impl Paint {
                                     ResizeMode::Scale => ops::resize_nearest(src, w, h),
                                     ResizeMode::Crop => ops::crop_pad(src, w, h, anchor.0, anchor.1),
                                 };
-                                self.reshape(d, ("fit", "Resize canvas"), resize);
+                                self.reshape_canvas(d, ("fit", "Resize canvas"), resize);
                             }
                         }
                     });
@@ -257,7 +257,7 @@ impl Paint {
                                     } else {
                                         // The canvas takes the picture's size on every layer (one step), then the
                                         // picture goes on the current layer (a second step).
-                                        self.reshape(d, ("import", "Import size"), |i| ops::crop_pad(i, w, h, 0, 0));
+                                        self.reshape_canvas(d, ("import", "Import size"), |i| ops::crop_pad(i, w, h, 0, 0));
                                         d.buf.begin();
                                         d.buf.write_img(0, 0, &out);
                                         if d.buf.end() {

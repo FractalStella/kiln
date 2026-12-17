@@ -372,7 +372,7 @@ fn canvas_changes_keep_every_layer_and_one_undo_step() {
     doc.buf.put(1, 0, [0, 0, 255, 255]);
     doc.buf.end();
     doc.stack.wrote();
-    paint.reshape(&mut doc, ("rotate", "Rotate 90°"), ops::rot90);
+    paint.reshape_canvas(&mut doc, ("rotate", "Rotate 90°"), ops::rot90);
     assert_eq!((doc.buf.w, doc.buf.h), (32, 64));
     assert!(doc.stack.list.iter().all(|l| l.buf.as_ref().is_none_or(|b| (b.w, b.h) == (32, 64))));
     assert_eq!(doc.buf.get(31, 1), [0, 0, 255, 255], "the current layer turned");

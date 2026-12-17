@@ -1800,8 +1800,9 @@ impl Paint {
         if self.xform.is_some() {
             return self.xform_undo(doc);
         }
+        let size = (doc.buf.w, doc.buf.h);
         if doc.stack.undo(&mut doc.buf) {
-            self.after_history(doc);
+            self.after_history(doc, size);
         }
     }
     fn redo(&mut self, doc: &mut Doc) {
@@ -1814,8 +1815,9 @@ impl Paint {
         if self.live.is_some() {
             return;
         }
+        let size = (doc.buf.w, doc.buf.h);
         if doc.stack.redo(&mut doc.buf) {
-            self.after_history(doc);
+            self.after_history(doc, size);
         }
     }
     /// Before a jump through the History panel: the open adjustment and transform go, so each step taken is one
@@ -1857,7 +1859,14 @@ impl Paint {
     fn start_force(&self) -> f32 {
         if self.pen_pressure && self.pen_seen && self.pressure.is_none() { 0.0 } else { self.force() }
     }
-    fn after_history(&mut self, doc: &Doc) {
+    /// After an undo or redo that changed the canvas from `size`: a canvas-wide step changes its size, so the
+    /// selection goes and the view fits again.
+    fn after_history(&mut self, doc: &Doc, size: (i32, i32)) {
+        if (doc.buf.w, doc.buf.h) != size {
+            self.deselect();
+            self.outline.clear();
+            self.fit_pending = true;
+        }
         self.sel = self.sel.map(|s| s.clip(doc.buf.w, doc.buf.h)).filter(|s| !s.is_empty());
         Self::mark_changed(doc);
     }
@@ -1913,7 +1922,7 @@ impl Paint {
     }
     /// Changes the whole canvas, every layer and mask (Resize, Crop, Rotate, Flip), as one undo step named `label`
     /// (icon, words). An open adjustment is cancelled and a transform kept first, so no stroke is open.
-    fn reshape(&mut self, doc: &mut Doc, label: (&'static str, &'static str), f: impl Fn(&Img) -> Img) {
+    fn reshape_canvas(&mut self, doc: &mut Doc, label: (&'static str, &'static str), f: impl Fn(&Img) -> Img) {
         self.adjust_cancel(doc);
         if self.xform.as_ref().is_some_and(|x| x.doc == doc.id) {
             self.xform_commit(doc);

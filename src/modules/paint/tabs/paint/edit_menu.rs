@@ -197,6 +197,6 @@ impl Paint {
     /// Crops every layer, mask and the picture to the selection's bounds, as one undo step.
     fn crop_to_selection(&mut self, d: &mut Doc) {
         let Some(sel) = self.sel.map(|s| s.clip(d.buf.w, d.buf.h)).filter(|s| !s.is_empty()) else { return };
-        self.reshape(d, ("fit", "Crop to selection"), move |i| super::ops::crop_rect(i, sel));
+        self.reshape_canvas(d, ("fit", "Crop to selection"), move |i| super::ops::crop_rect(i, sel));
     }
 }
