@@ -302,34 +302,3 @@ fn a_float_is_kept_inside_the_screen_with_its_grip_reachable() {
     tiny.fit(screen, vec2(200.0, 112.0));
     assert_eq!(tiny.rect, [0.0, 10.0, 200.0, 112.0]);
 }
-
-#[test]
-fn one_column_stacks_every_edge_and_writes_back() {
-    let mut t = mockup();
-    let mut view = t.one_column();
-    assert!(view.edge(Side::Left).is_none());
-    let Some(Node::Split { axis: Axis::Column, kids }) = view.edge(Side::Right) else { panic!() };
-    assert_eq!(kids.len(), 2);
-    assert_eq!(kids[0].1.names(), ["colour", "layers", "history", "preview"]);
-    assert_eq!(kids[1].1.names(), ["brushes", "library", "props"]);
-    // A tab brought to the front in the view is kept in the real tree.
-    if let Some(Node::Tabs { active, .. }) = view.group_mut("library") {
-        *active = 1;
-    }
-    t.fold_back(&view);
-    assert!(matches!(t.group_mut("brushes"), Some(Node::Tabs { active: 1, .. })));
-    assert_eq!(t.edge(Side::Right).unwrap().names(), ["colour", "layers", "history", "preview"]);
-}
-
-#[test]
-fn a_drop_between_stacked_docks_in_one_column_is_kept() {
-    // Only a right edge: the one column is the real tree, so a seam drop lands between, as on a wide window.
-    let mut t = mockup();
-    for p in ["brushes", "library", "props"] {
-        t.hide(p);
-    }
-    let view = t.one_column();
-    assert_eq!(view.edge(Side::Right), t.edge(Side::Right));
-    t.move_panel("brushes", Drop::Between(strings(&["colour"]), strings(&["layers", "history"])), 260.0);
-    assert_eq!(t.edge(Side::Right).unwrap().names(), ["colour", "brushes", "layers", "history", "preview"]);
-}

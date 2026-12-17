@@ -451,40 +451,6 @@ impl Tree {
         self.floats.iter_mut().find_map(|f| f.node.group_of(panel))
     }
 
-    /// The edges in the order `one_column` stacks them.
-    const STACK: [Side; 4] = [Side::Right, Side::Left, Side::Top, Side::Bottom];
-
-    /// The tree as one right column (Laptop): the right edge's docks as the user arranged them, with each other
-    /// edge's docks stacked under them. Floats and hidden panels stay. The view only changes how the tree is drawn:
-    /// moves made in it go to the real tree by panel name, and `fold_back` keeps what the drawing changed.
-    pub fn one_column(&self) -> Tree {
-        let roots: Vec<Node> = Self::STACK.iter().filter_map(|s| self.edge(*s).cloned()).collect();
-        let mut out = Tree { floats: self.floats.clone(), hidden: self.hidden.clone(), ..Default::default() };
-        let width = self.sizes[Side::Right.index()].max(self.sizes[Side::Left.index()]);
-        match roots.len() {
-            0 => {}
-            1 => out.set_edge(Side::Right, roots.into_iter().next().unwrap_or(Node::tabs(&[])), width),
-            _ => out.set_edge(Side::Right, Node::split(Axis::Column, roots), width),
-        }
-        out
-    }
-
-    /// Keeps what drawing the `one_column` view changed (tabs brought to the front, folds, seams dragged inside an
-    /// edge's docks, floats) in this tree.
-    pub fn fold_back(&mut self, view: &Tree) {
-        let sides: Vec<Side> = Self::STACK.iter().copied().filter(|s| self.edge(*s).is_some()).collect();
-        match (view.edge(Side::Right), sides.len()) {
-            (Some(n), 1) => self.edges[sides[0].index()] = Some(n.clone()),
-            (Some(Node::Split { kids, .. }), k) if kids.len() == k => {
-                for (s, (_, n)) in sides.iter().zip(kids) {
-                    self.edges[s.index()] = Some(n.clone());
-                }
-            }
-            _ => {}
-        }
-        self.floats = view.floats.clone();
-    }
-
     /// Where every drop target sits inside `area` (each tab group, the seams between docks and each edge's side by
     /// the work area), and the work area left over. Left and right columns run the full height; top and bottom rows
     /// fit between them. The dock host draws with gaps and folded groups, so its rectangles differ a little; it builds

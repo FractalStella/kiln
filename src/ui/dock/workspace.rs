@@ -107,9 +107,8 @@ pub fn keep(ctx: &egui::Context, module: &str, store: &Store) {
 fn fit_glyph(fit: Option<Fit>) -> &'static str {
     match fit {
         None => "fit",
-        Some(Fit::Wide) => "grid",
-        Some(Fit::Laptop) => "docks",
-        Some(Fit::Narrow) => "menu",
+        Some(Fit::Docks) => "docks",
+        Some(Fit::Strips) => "menu",
     }
 }
 
@@ -174,7 +173,7 @@ pub fn menu(ui: &mut egui::Ui, module: &str, presets: &[Workspace], now: &Layout
     ui.separator();
     theme::section(ui, "Layout");
     let forced = adaptive::forced(&ctx);
-    let picks = std::iter::once((None, "Follow the window", "Change the layout when the window crosses a size"))
+    let picks = std::iter::once((None, "Follow the window", "Docks narrow, then fold to icon strips, as the window gets smaller"))
         .chain(Fit::ALL.iter().map(|f| (Some(*f), f.name(), f.hint())));
     for (fit, name, tip) in picks {
         if theme::icon_text_button(ui, fit_glyph(fit), name, forced == fit, tip).clicked() {

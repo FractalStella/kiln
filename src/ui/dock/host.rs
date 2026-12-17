@@ -2,9 +2,9 @@
 //! and moves panels the way drawing apps do. Drag any tab: the landing spot lights up (a window edge makes a new
 //! column or row, a group's middle adds a tab, its outer quarters split it, the seam between two docks puts it
 //! between them, an edge's side by the work area adds a column there, anywhere else floats it), and letting go puts
-//! it exactly there, at any depth of the tree. Splits and edges resize by their seams. Narrow windows close the edges
-//! to icon strips whose icons open cards; Laptop shows the same tree in one right column. Modules give their panels
-//! and bodies, never their own docking.
+//! it exactly there, at any depth of the tree. Splits and edges resize by their seams. When room runs out the edges
+//! narrow, then close to icon strips whose icons open cards, from the room alone (no window-width breakpoints). Modules give their
+//! panels and bodies, never their own docking.
 use super::adaptive::{self, Fit, Need, Plan};
 use super::tree::{self, Aim, Axis, Drop, Node, Side, Target, Tree};
 use super::{PanelSpec, PanelTab, Parts};
@@ -82,8 +82,8 @@ struct Frame<'c> {
     moves: Vec<(String, Drop)>,
     hides: Vec<String>,
     content: &'c mut dyn Content,
-    /// Laptop's one column: the edges' sides by the work area are no targets (they would add a column).
-    one_column: bool,
+    /// The width the adaptive plan gives the left and right edges this frame (they narrow before they fold).
+    room: [Option<f32>; 2],
 }
 
 impl Host<'_> {
@@ -107,15 +107,26 @@ impl Host<'_> {
 
     /// The adaptive plan for the room `width` leaves, from the tree's edges.
     pub fn plan(&self, ctx: &egui::Context, tree: &Tree, width: f32, hidden: bool) -> Plan {
-        let fit = adaptive::fit(ctx, self.module, width);
+        // Each side as wide as it is drawn, and the least it may narrow to: its columns at their least width.
+        let span = |side: Side| match tree.edge(side) {
+            Some(n) => {
+                let across = n.across(side);
+                (tree.size(side).clamp(self.column.min * across, self.column.max * across), self.column.min * across)
+            }
+            None => (self.column.default, self.column.min),
+        };
+        let (left, left_min) = span(Side::Left);
+        let (right, right_min) = span(Side::Right);
         let need = Need {
             width,
             fixed: if hidden { 0.0 } else { self.fixed },
-            left: tree.edge(Side::Left).map(|_| tree.size(Side::Left)),
+            left: tree.edge(Side::Left).map(|_| left),
             right: (tree.edge(Side::Right).is_some() || tree.edge(Side::Top).is_some() || tree.edge(Side::Bottom).is_some())
-                .then(|| tree.size(Side::Right)),
+                .then_some(right),
+            left_min,
+            right_min,
         };
-        adaptive::plan(fit, need, hidden)
+        adaptive::plan(adaptive::fit(ctx), need, hidden)
     }
 
     /// Brings a shown `panel` to the front wherever it is: its tab becomes active and unfolds, and when its edge is
@@ -153,41 +164,24 @@ impl Host<'_> {
             moves: Vec::new(),
             hides: Vec::new(),
             content,
-            one_column: false,
+            room: [plan.left, plan.right].map(|s| match s {
+                adaptive::Side::Dock { width } => Some(width),
+                _ => None,
+            }),
         };
-        let mut laptop = false;
         if !hidden {
-            match plan.fit {
-                _ if strips_only(&plan) => self.strips(ui, &mut tree, &mut frame, true, true),
-                Fit::Laptop | Fit::Narrow => {
-                    laptop = true;
-                    // Laptop: the same tree in one right column (the other edges' docks stacked under the right
-                    // edge's). The view is rebuilt each frame; what drawing it changed goes back to the tree.
-                    let mut view = tree.one_column();
-                    let width = view.sizes[Side::Right as usize];
-                    frame.one_column = true;
-                    self.edges(ui, &mut view, &mut frame);
-                    frame.one_column = false;
-                    // The column is drawn at most one column wide: keep the saved width unless its seam was dragged.
-                    if view.sizes[Side::Right as usize] != width {
-                        tree.sizes[Side::Right as usize] = view.sizes[Side::Right as usize];
-                    }
-                    tree.fold_back(&view);
-                }
-                Fit::Wide => {
-                    if matches!(plan.left, adaptive::Side::Strip) {
-                        self.strips(ui, &mut tree, &mut frame, true, false);
-                        let mut rest = tree.clone();
-                        rest.edges[Side::Left as usize] = None;
-                        self.edges(ui, &mut rest, &mut frame);
-                        tree.edges[1..].clone_from_slice(&rest.edges[1..]);
-                        tree.sizes[1..].clone_from_slice(&rest.sizes[1..]);
-                    } else if matches!(plan.right, adaptive::Side::Strip) {
-                        self.strips(ui, &mut tree, &mut frame, true, true);
-                    } else {
-                        self.edges(ui, &mut tree, &mut frame);
-                    }
-                }
+            if strips_only(&plan) {
+                self.strips(ui, &mut tree, &mut frame, true, true);
+            } else if matches!(plan.left, adaptive::Side::Strip) {
+                // The left folded first: its panels open from an icon strip, the other edges stay docks.
+                self.strips(ui, &mut tree, &mut frame, true, false);
+                let mut rest = tree.clone();
+                rest.edges[Side::Left as usize] = None;
+                self.edges(ui, &mut rest, &mut frame);
+                tree.edges[1..].clone_from_slice(&rest.edges[1..]);
+                tree.sizes[1..].clone_from_slice(&rest.sizes[1..]);
+            } else {
+                self.edges(ui, &mut tree, &mut frame);
             }
             self.floats(&ctx, &mut tree, &mut frame);
             self.drag(&ctx, area, &mut tree, &mut frame);
@@ -196,7 +190,6 @@ impl Host<'_> {
             ctx.data_mut(|d| d.remove::<Dragging>(drag_id(self.module)));
         }
         for (p, to) in std::mem::take(&mut frame.moves) {
-            let to = if laptop { one_column_drop(&tree, to) } else { to };
             let size = if matches!(to, Drop::Edge(Side::Top | Side::Bottom)) { self.row.default } else { self.column.default };
             tree.move_panel(&p, to, size);
         }
@@ -223,7 +216,12 @@ impl Host<'_> {
                 Side::Bottom => egui::Panel::bottom(id),
             };
             let (least, max) = (dock.min * across, dock.max * across);
-            let want = tree.sizes[i].clamp(least, max);
+            let room = match side {
+                Side::Left => frame.room[0],
+                Side::Right => frame.room[1],
+                _ => None,
+            };
+            let want = room.unwrap_or(tree.sizes[i]).clamp(least, max);
             // No fill under the whole edge: each dock fills itself and only the gaps between docks get the gap colour,
             // so a see-through dock is no darker than the rest of the chrome (two see-through layers hid the picture).
             let res = panel.resizable(false).exact_size(want).frame(egui::Frame::NONE).show(ui, |ui| {
@@ -233,10 +231,8 @@ impl Host<'_> {
             });
             // The seam on the work-area side resizes the edge; a panel dropped on it adds a column (row) there.
             let r = res.response.rect;
-            if !frame.one_column {
-                let size = if side.upright() { self.column.default } else { self.row.default };
-                frame.targets.push(tree::inner_side(r, side, node.names(), size));
-            }
+            let size = if side.upright() { self.column.default } else { self.row.default };
+            frame.targets.push(tree::inner_side(r, side, node.names(), size));
             let seam = match side {
                 Side::Left => Rect::from_center_size(pos2(r.right(), r.center().y), vec2(size::SNAP_REACH, r.height())),
                 Side::Right => Rect::from_center_size(pos2(r.left(), r.center().y), vec2(size::SNAP_REACH, r.height())),
@@ -584,30 +580,10 @@ pub(super) fn resized(saved: f32, shown: f32, grow: f32, least: f32, most: f32) 
     if grow == 0.0 { saved } else { (shown + grow).clamp(least, most) }
 }
 
-/// Whether the docks show as icon strips only, never full columns: always in Narrow, in Laptop once its column was
-/// squeezed to a strip, in Wide once both sides were.
+/// Whether the docks show as icon strips only, never full columns: when the user picked Icon strips, or once the
+/// room squeezed both sides (or the right side, which the left folds before) to strips.
 pub(super) fn strips_only(plan: &Plan) -> bool {
-    let strip = |s: adaptive::Side| matches!(s, adaptive::Side::Strip);
-    match plan.fit {
-        Fit::Narrow => true,
-        Fit::Laptop => strip(plan.right),
-        Fit::Wide => strip(plan.left) && strip(plan.right),
-    }
-}
-
-/// A drop made in Laptop's one column, for the real tree: a window edge stacks the panel at the top or bottom of
-/// the right edge's docks (there is only one column), and a seam between two edges' docks (the column stacks them)
-/// puts it under the upper one.
-pub(super) fn one_column_drop(tree: &Tree, to: Drop) -> Drop {
-    let right = tree.edge(Side::Right).map(|n| n.names()).filter(|n| !n.is_empty());
-    match to {
-        Drop::Edge(side) => match right {
-            Some(names) => Drop::Beside(names, if side == Side::Top { Side::Top } else { Side::Bottom }),
-            None => Drop::Edge(Side::Right),
-        },
-        Drop::Between(a, b) if !tree.edges.iter().flatten().any(|n| n.has_all(&a) && n.has_all(&b)) => Drop::Beside(a, Side::Bottom),
-        to => to,
-    }
+    plan.fit == Fit::Strips || matches!(plan.right, adaptive::Side::Strip)
 }
 
 /// The panels an icon strip shows: the left edge's, or every other edge's.

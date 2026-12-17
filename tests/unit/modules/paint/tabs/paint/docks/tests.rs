@@ -60,19 +60,3 @@ fn a_hidden_family_comes_back_on_the_right() {
     bring_back(&mut t, "colour");
     assert!(t.edge(Side::Right).unwrap().names().contains(&"colour".to_string()));
 }
-
-#[test]
-fn laptop_shows_the_same_docks_as_a_wide_window() {
-    // Every template's docks show in Laptop's one right column, in the user's own arrangement.
-    for w in presets() {
-        let view = w.layout.one_column();
-        assert!(view.edge(Side::Left).is_none());
-        let mut docked = Vec::new();
-        for side in [Side::Right, Side::Left, Side::Top, Side::Bottom] {
-            if let Some(n) = w.layout.edge(side) {
-                docked.extend(n.names());
-            }
-        }
-        assert_eq!(view.edge(Side::Right).map(|n| n.names()).unwrap_or_default(), docked, "{}", w.name);
-    }
-}

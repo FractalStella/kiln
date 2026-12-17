@@ -1,69 +1,33 @@
 //! The adaptive layout of every module's docks (docs/design.md, Redesign system, Layout; M-Adaptive.png): which docks
-//! show at a window width, and what folds first when room runs out. Pure functions here, the dock host applies them.
+//! show in the room a module has, and what narrows and folds first when room runs out. Pure functions here, the dock host applies them.
 use crate::theme::size;
 use eframe::egui;
 use serde::{Deserialize, Serialize};
 
-/// The three layouts: two docks, one right dock with tabs and an icon strip, icon strips only.
+/// How docks show: at the edges (shrinking, then folding to icon strips, as the window narrows), or icon strips
+/// only. There are no fixed window-width breakpoints: the room decides (owner, 2026-12-17).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Fit {
     #[default]
-    Wide,
-    Laptop,
-    Narrow,
+    Docks,
+    Strips,
 }
 
 impl Fit {
-    pub const ALL: [Fit; 3] = [Fit::Wide, Fit::Laptop, Fit::Narrow];
+    pub const ALL: [Fit; 2] = [Fit::Docks, Fit::Strips];
 
     pub fn name(self) -> &'static str {
         match self {
-            Fit::Wide => "Wide",
-            Fit::Laptop => "Laptop",
-            Fit::Narrow => "Narrow",
+            Fit::Docks => "Docks",
+            Fit::Strips => "Icon strips",
         }
     }
 
     pub fn hint(self) -> &'static str {
         match self {
-            Fit::Wide => "Two docks, 1600 px and up",
-            Fit::Laptop => "One right dock with tabs and an icon strip, 1200 to 1600 px",
-            Fit::Narrow => "Icon strips; panels open as cards, under 1200 px",
+            Fit::Docks => "Docks at the edges; they narrow, then fold to icon strips, when the work area runs out of room",
+            Fit::Strips => "Icon strips; panels open as cards",
         }
-    }
-
-    fn rank(self) -> u8 {
-        match self {
-            Fit::Narrow => 0,
-            Fit::Laptop => 1,
-            Fit::Wide => 2,
-        }
-    }
-}
-
-/// The layout for `width` with no history.
-pub fn fit_at(width: f32) -> Fit {
-    if width >= size::WIDE {
-        Fit::Wide
-    } else if width >= size::LAPTOP {
-        Fit::Laptop
-    } else {
-        Fit::Narrow
-    }
-}
-
-/// The layout for `width` when the window had `prev`: it changes only once the width is BREAK_SLACK past a
-/// breakpoint, so resizing near one never makes the docks jump back and forth.
-pub fn fit_for(width: f32, prev: Option<Fit>) -> Fit {
-    let Some(prev) = prev else { return fit_at(width) };
-    let up = fit_at(width - size::BREAK_SLACK);
-    let down = fit_at(width + size::BREAK_SLACK);
-    if up.rank() > prev.rank() {
-        up
-    } else if down.rank() < prev.rank() {
-        down
-    } else {
-        prev
     }
 }
 
@@ -72,8 +36,8 @@ pub fn fit_for(width: f32, prev: Option<Fit>) -> Fit {
 pub enum Side {
     /// No panels there, or every panel hidden (Tab).
     Off,
-    /// A dock this wide; `tabbed` stacks every panel of the side as tabs of one panel.
-    Dock { width: f32, tabbed: bool },
+    /// A dock this wide.
+    Dock { width: f32 },
     /// An icon strip: a click opens a panel as a floating card.
     Strip,
 }
@@ -88,14 +52,16 @@ impl Side {
     }
 }
 
-/// What the host knows before it lays out: the room, the fixed columns (a tool column) and each side's dock width,
-/// None when the side has no open panel.
+/// What the host knows before it lays out: the room, the fixed columns (a tool column) and each side's dock width
+/// and the narrowest it may go, None when the side has no open panel.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Need {
     pub width: f32,
     pub fixed: f32,
     pub left: Option<f32>,
     pub right: Option<f32>,
+    pub left_min: f32,
+    pub right_min: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -114,34 +80,45 @@ impl Plan {
     }
 }
 
-/// The layout of both sides: Wide docks both, Laptop docks the right with tabs and turns the left into an icon strip,
-/// Narrow shows icon strips. Then, while the work area is under WORK_SHARE of the width, the left dock and then the
-/// right one close to icon strips.
+/// The layout of both sides, from the room alone: docks at their widths; while the work area is under WORK_SHARE of
+/// the width, both docks narrow together towards their least width, then the left dock and then the right one fold
+/// to icon strips. `Fit::Strips` shows icon strips only.
 pub fn plan(fit: Fit, need: Need, hidden: bool) -> Plan {
-    let side = |w: Option<f32>, dock: bool, tabbed: bool| match w {
+    let side = |w: Option<f32>| match w {
         None => Side::Off,
         Some(_) if hidden => Side::Off,
-        Some(width) if dock => Side::Dock { width, tabbed },
+        Some(width) if fit == Fit::Docks => Side::Dock { width },
         Some(_) => Side::Strip,
     };
-    let (left, right) = match fit {
-        Fit::Wide => (side(need.left, true, false), side(need.right, true, false)),
-        Fit::Laptop => (side(need.left, false, false), side(need.right, true, true)),
-        Fit::Narrow => (side(need.left, false, false), side(need.right, false, false)),
-    };
-    let mut p = Plan { fit, left, right, hidden };
+    let mut p = Plan { fit, left: side(need.left), right: side(need.right), hidden };
     let floor = need.width * size::WORK_SHARE;
-    if p.work(&need) < floor && matches!(p.left, Side::Dock { .. }) {
-        p.left = Side::Strip;
+    let short = floor - p.work(&need);
+    if short > 0.0 {
+        // Each dock gives up room in proportion to what it can spare.
+        let spare = |s: Side, least: f32| if let Side::Dock { width } = s { (width - least).max(0.0) } else { 0.0 };
+        let (l, r) = (spare(p.left, need.left_min), spare(p.right, need.right_min));
+        let take = short.min(l + r);
+        if l + r > 0.0 {
+            if let Side::Dock { width } = &mut p.left {
+                *width -= take * l / (l + r);
+            }
+            if let Side::Dock { width } = &mut p.right {
+                *width -= take * r / (l + r);
+            }
+        }
     }
-    if p.work(&need) < floor && matches!(p.right, Side::Dock { .. }) {
+    if p.work(&need) < floor - 0.5 && matches!(p.left, Side::Dock { .. }) {
+        p.left = Side::Strip;
+        // The right dock gets back what the left gave up, up to the width it wanted.
+        if let (Side::Dock { width }, Some(want)) = (&mut p.right, need.right) {
+            let room = need.width - need.fixed - size::STRIP - floor;
+            *width = room.min(want).max(need.right_min);
+        }
+    }
+    if p.work(&need) < floor - 0.5 && matches!(p.right, Side::Dock { .. }) {
         p.right = Side::Strip;
     }
     p
-}
-
-fn prev_id(module: &str) -> egui::Id {
-    egui::Id::unique(("dock_fit", module))
 }
 
 fn forced_id() -> egui::Id {
@@ -152,7 +129,7 @@ fn hidden_id() -> egui::Id {
     egui::Id::unique("dock_panels_hidden")
 }
 
-/// The layout the user forced (Wide, Laptop or Narrow), None to follow the window; Kiln-wide, kept between runs.
+/// The layout the user forced (Docks or Icon strips), None to follow the room; Kiln-wide, kept between runs.
 pub fn forced(ctx: &egui::Context) -> Option<Fit> {
     ctx.data_mut(|d| d.get_persisted(forced_id())).unwrap_or(None)
 }
@@ -161,20 +138,9 @@ pub fn set_forced(ctx: &egui::Context, fit: Option<Fit>) {
     ctx.data_mut(|d| d.insert_persisted(forced_id(), fit));
 }
 
-/// The layout of `module` at `width` this frame, with hysteresis against its last frame.
-pub fn fit(ctx: &egui::Context, module: &str, width: f32) -> Fit {
-    if let Some(f) = forced(ctx) {
-        return f;
-    }
-    let prev = ctx.data(|d| d.get_temp(prev_id(module)));
-    let now = fit_for(width, prev);
-    ctx.data_mut(|d| d.insert_temp(prev_id(module), now));
-    now
-}
-
-/// The layout `module` had in its last frame, None before the first frame.
-pub fn last(ctx: &egui::Context, module: &str) -> Option<Fit> {
-    ctx.data(|d| d.get_temp::<Fit>(prev_id(module)))
+/// The layout this frame: the one the user forced, else docks (the plan folds them to strips when room runs out).
+pub fn fit(ctx: &egui::Context) -> Fit {
+    forced(ctx).unwrap_or(Fit::Docks)
 }
 
 /// Whether Tab hid every panel.

@@ -170,13 +170,13 @@ fn layout_slab(ui: &mut egui::Ui) {
     use crate::ui::dock::adaptive::{self, Fit};
     let ctx = ui.ctx().clone();
     let mut forced: Option<Fit> = adaptive::forced(&ctx);
-    f::slab(ui, "Window layout", "Kiln-wide. Auto follows the window width", "fit", |ui| {
-        let mut items: Vec<(Option<Fit>, &str, &str)> = vec![(None, "Auto", "Kiln picks the layout from the window width")];
+    f::slab(ui, "Window layout", "Kiln-wide. Auto fits the docks to the room", "fit", |ui| {
+        let mut items: Vec<(Option<Fit>, &str, &str)> = vec![(None, "Auto", "Docks narrow, then fold to icon strips, as the window gets smaller")];
         items.extend(Fit::ALL.map(|fit| (Some(fit), fit.name(), fit.hint())));
         if theme::segmented(ui, &mut forced, &items) {
             adaptive::set_forced(&ctx, forced);
         }
-        let now = forced.map_or("Kiln picks the layout from the window width", Fit::hint);
+        let now = forced.map_or("Docks narrow, then fold to icon strips, as the window gets smaller", Fit::hint);
         ui.label(RichText::new(now).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
     });
 }
