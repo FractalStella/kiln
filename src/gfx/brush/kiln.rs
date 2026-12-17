@@ -77,7 +77,8 @@ impl Soft {
 }
 
 /// Groups in Paint's Brushes panel, in order; the Brushes module's own starting brushes come last.
-pub const GROUPS: [&str; 9] = ["Ink", "Pencil", "Paint", "Airbrush and markers", "Calligraphy", "Tilt", "Wet", "Textured", "Pattern and copy"];
+pub const GROUPS: [&str; 9] =
+    ["Ink", "Pencil", "Paint", "Airbrush and markers", "Calligraphy", "Tilt", "Wet", "Textured", "Pattern and copy"];
 
 struct Preset {
     name: &'static str,
