@@ -12,7 +12,7 @@ fn default_levels_and_curves_change_nothing() {
     let a = img(&[[10, 120, 240, 255], [0, 0, 0, 0]]);
     let p = Params::default();
     for kind in [Kind::Levels, Kind::Curves, Kind::HueSat, Kind::Balance] {
-        assert_eq!(run(kind, &p, a.clone(), 1).d, a.d, "{kind:?}");
+        assert_eq!(run(kind, &p, a.clone(), 1, [0, 0]).d, a.d, "{kind:?}");
     }
 }
 
@@ -57,9 +57,23 @@ fn balance_pushes_shadows_only_in_the_dark() {
     let mut a = img(&[[0, 0, 0, 255], [255, 255, 255, 255]]);
     let mut b = [[0.0; 3]; 3];
     b[0][0] = 100.0;
-    balance(&mut a, &b);
+    balance(&mut a, &b, false);
     assert!(a.d[0] > 0);
     assert_eq!(&a.d[4..7], &[255, 255, 255]);
+}
+
+#[test]
+fn balance_can_keep_each_pixels_lightness() {
+    let grey = [100u8, 100, 100, 255];
+    let mut b = [[0.0; 3]; 3];
+    b[1][0] = 100.0;
+    let mut kept = img(&[grey]);
+    balance(&mut kept, &b, true);
+    let mut free = img(&[grey]);
+    balance(&mut free, &b, false);
+    assert!(kept.d[0] > kept.d[1], "still pushed towards red");
+    assert!((luma(&kept.d) * 255.0 - 100.0).abs() < 1.0, "lightness kept");
+    assert!(luma(&free.d) * 255.0 > 101.0, "without it red also lightens");
 }
 
 #[test]
@@ -92,4 +106,28 @@ fn reset_puts_one_adjustment_back() {
 fn only_offset_and_seamless_work_on_the_whole_layer() {
     let whole: Vec<Kind> = ADJUSTMENTS.iter().chain(FILTERS.iter()).copied().filter(|k| k.whole()).collect();
     assert_eq!(whole, vec![Kind::Offset, Kind::Seamless]);
+}
+
+#[test]
+fn patterns_line_up_with_the_canvas_whatever_part_is_filtered() {
+    let px: Vec<[u8; 4]> = (0..64).map(|i| [(i * 4) as u8, 100, (255 - i * 3) as u8, 255]).collect();
+    let whole = Img { w: 8, h: 8, d: px.iter().flatten().copied().collect() };
+    let p = Params { steps: 3, noise_amt: 40.0, ..Params::default() };
+    for kind in [Kind::Dither, Kind::Noise, Kind::Halftone] {
+        let all = run(kind, &p, whole.clone(), 5, [0, 0]);
+        let piece = run(kind, &p, part(&whole, 3, 2, 4, 5), 5, [3, 2]);
+        assert_eq!(piece.d, part(&all, 3, 2, 4, 5).d, "{kind:?}");
+    }
+}
+
+#[test]
+fn a_blur_reads_past_its_area_and_part_and_put_round_trip() {
+    let p = Params::default();
+    assert!(reach(Kind::Blur, &p) >= (p.blur_px * 3.0) as i32);
+    assert_eq!(reach(Kind::Levels, &p), 0);
+    let mut a = Img::new(4, 4);
+    let b = Img { w: 2, h: 2, d: vec![9; 16] };
+    put(&mut a, 1, 2, &b);
+    assert_eq!(part(&a, 1, 2, 2, 2).d, b.d);
+    assert_eq!(a.d[0], 0);
 }

@@ -146,6 +146,18 @@ fn retext_makes_the_pixels_again() {
 }
 
 #[test]
+fn locked_pixels_keep_the_words() {
+    let (mut stack, mut live) = Stack::with_background(64, 64, vec![255; 64 * 64 * 4]);
+    stack.add_text(&mut live, layer("Hi"));
+    let k = stack.active;
+    stack.list[k].lock_pixels = true;
+    let before = live.px.clone();
+    stack.retext(&mut live, layer("Changed"), true);
+    assert_eq!(stack.list[k].text.as_ref().map(|t| t.words.as_str()), Some("Hi"));
+    assert_eq!(live.px, before);
+}
+
+#[test]
 fn undo_brings_back_the_text_with_its_pixels() {
     let (mut stack, mut live) = Stack::with_background(64, 64, vec![255; 64 * 64 * 4]);
     stack.add_text(&mut live, layer("Hi"));

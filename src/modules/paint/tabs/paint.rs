@@ -322,6 +322,10 @@ enum Dialog {
         h: i32,
         /// The layers of an opened layered file, kept when it opens as a canvas at its own size.
         layered: Option<Box<(layers::Stack, PixBuf)>>,
+        /// Bicubic scaling; off is nearest-neighbour.
+        smooth: bool,
+        /// The print size and linear-data mark the file carries, for a new canvas made from it.
+        tags: Option<crate::modules::PictureTags>,
     },
     Export {
         name: String,
@@ -959,9 +963,11 @@ impl Paint {
         }
         self.load_open(cx);
         let dragging = self.drag.is_some();
+        // An open adjustment's preview is not the picture yet: its canvas waits for Apply or Cancel (QA F15).
+        let previewing = self.live.as_ref().map(|l| l.doc);
         for d in self.docs.values_mut() {
             if let Some(t) = d.push_at.get() {
-                if !dragging && t.elapsed() >= PUBLISH_DELAY {
+                if !dragging && previewing != Some(d.id) && t.elapsed() >= PUBLISH_DELAY {
                     Self::publish(d, cx);
                 }
             }
@@ -1038,7 +1044,12 @@ impl Paint {
     /// used to flatten them into one layer.
     fn duplicate_canvas(&mut self, cx: &mut TabCtx, d: &Doc, name: &str) {
         let made = d.stack.save(&d.buf);
+        let tags = cx.shared.texture(d.id).map(|t| t.tags);
         let id = self.add_tex(cx, name, d.buf.w, d.buf.h, d.stack.flat(&d.buf));
+        // The copy keeps the print size and linear-data mark (QA F6).
+        if let Some(tags) = tags {
+            cx.shared.set_texture_tags(id, tags);
+        }
         if let Some(made) = made {
             self.kept.insert(id, made);
         }
@@ -1929,12 +1940,15 @@ impl Paint {
         self.start_import_as(p, false);
     }
     fn start_import_as(&mut self, p: &std::path::Path, into: bool) {
-        let (w, h, d, layered) = if file_formats::is_layered(p) {
-            let Some((stack, live)) = file_formats::open_layered(p) else {
-                self.status = format!("Could not read {}", p.display());
-                return;
+        let (w, h, d, layered, tags) = if file_formats::is_layered(p) {
+            let (stack, live) = match file_formats::open_layered(p) {
+                Ok(made) => made,
+                Err(why) => {
+                    self.status = why;
+                    return;
+                }
             };
-            (live.w as u32, live.h as u32, stack.flat(&live), Some(Box::new((stack, live))))
+            (live.w as u32, live.h as u32, stack.flat(&live), Some(Box::new((stack, live))), None)
         } else {
             let Ok(b) = std::fs::read(p) else {
                 self.status = format!("Could not read {}", p.display());
@@ -1947,17 +1961,21 @@ impl Paint {
             if let Some(from) = from {
                 self.status = file_formats::converted_note(&from);
             }
-            (w, h, d, None)
+            (w, h, d, None, crate::imgfmt::picture_tags(&b))
         };
         let name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("image").to_string();
-        let (iw, ih) = (w.min(new_texture::MAX_SIDE as u32) as i32, h.min(new_texture::MAX_SIDE as u32) as i32);
+        let max = self.max_side();
+        // Too big for a canvas, it starts shrunk with its shape kept, not cut to the limit on each side.
+        let (iw, ih) = dialogs::fit_size(w as i32, h as i32, max, max, false);
         self.dialog = Some(Dialog::Import {
             name,
             img: Img { w: w as i32, h: h as i32, d },
             into: into && self.cur.is_some(),
-            w: iw,
-            h: ih,
+            w: iw.max(new_texture::MIN_SIDE),
+            h: ih.max(new_texture::MIN_SIDE),
             layered,
+            smooth: true,
+            tags,
         });
     }
 
@@ -1965,7 +1983,7 @@ impl Paint {
         let mut i = Img::new(w, h);
         i.d.chunks_mut(4).for_each(|p| p[3] = 255);
         i.d.chunks_mut(4).for_each(|p| p[..3].fill(128));
-        ops::add_noise(&mut i, 15.0, 7);
+        ops::add_noise(&mut i, 15.0, 7, [0, 0]);
         i.d
     }
 }
@@ -2044,11 +2062,6 @@ impl Tab for Paint {
         self.timelapse_capture(cx);
         self.place_on_board(cx);
         self.xform_check(doc.as_mut());
-        if !self.queued.is_empty()
-            && let Some(d) = doc.as_mut()
-        {
-            self.xform_commit(d);
-        }
         self.run_queued(doc.as_mut());
         self.thumbs(&ctx, cx);
         if let Some(p) = crate::ui::files::take("paint_img") {
@@ -2121,14 +2134,19 @@ impl Tab for Paint {
         }
     }
     fn open_asset_file(&mut self, p: &std::path::Path, cx: &mut TabCtx) -> bool {
-        let Some((w, h, px)) = std::fs::read(p).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)) else { return false };
-        let side = new_texture::MIN_SIDE as u32..=new_texture::MAX_SIDE as u32;
+        let Some(bytes) = std::fs::read(p).ok() else { return false };
+        let Some((w, h, px, _)) = crate::imgfmt::decode_rgba_managed(&bytes) else { return false };
+        let side = new_texture::MIN_SIDE as u32..=self.max_side() as u32;
         if !side.contains(&w) || !side.contains(&h) {
             self.status = format!("Paint edits pictures from {} to {} pixels a side", side.start(), side.end());
             return false;
         }
         let name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("image").to_string();
-        self.linked = Some(self.add_tex(cx, &name, w as i32, h as i32, px));
+        let id = self.add_tex(cx, &name, w as i32, h as i32, px);
+        if let Some(tags) = crate::imgfmt::picture_tags(&bytes) {
+            cx.shared.set_texture_tags(id, tags);
+        }
+        self.linked = Some(id);
         true
     }
     fn asset_bytes(&mut self, ext: &str, cx: &mut TabCtx) -> Option<anyhow::Result<Vec<u8>>> {
@@ -2186,10 +2204,13 @@ impl Tab for Paint {
         Some(h.finish().max(1))
     }
     fn save_entries(&self, cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
+        // An open adjustment's preview is not saved: its canvas is saved as it was before the window opened.
+        let held: HashMap<u32, PixBuf> = self.docs.values().filter_map(|d| Some((d.id, self.unpreviewed(d)?))).collect();
         for d in self.docs.values() {
             if d.push_at.get().is_some() {
-                let flat = match &d.view {
-                    Some(view) if d.buf.dirty.is_none() && d.stale.is_none() && !d.stack.simple() => view.px.clone(),
+                let flat = match (&d.view, held.get(&d.id)) {
+                    (_, Some(b)) => d.stack.flat(b),
+                    (Some(view), None) if d.buf.dirty.is_none() && d.stale.is_none() && !d.stack.simple() => view.px.clone(),
                     _ => d.stack.flat(&d.buf),
                 };
                 cx.shared.update_texture(d.id, d.buf.w as u32, d.buf.h as u32, flat);
@@ -2215,7 +2236,7 @@ impl Tab for Paint {
         let mut all: std::collections::BTreeMap<u32, (serde_json::Value, Vec<Vec<u8>>)> =
             self.kept.iter().map(|(id, v)| (*id, v.clone())).collect();
         for (id, d) in &self.docs {
-            match d.stack.save(&d.buf) {
+            match d.stack.save(held.get(id).unwrap_or(&d.buf)) {
                 Some(made) => {
                     all.insert(*id, made);
                 }

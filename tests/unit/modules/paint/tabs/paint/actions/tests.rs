@@ -34,3 +34,17 @@ fn the_one_key_set_is_the_classic_one() {
         assert_eq!(a.keys, keys, "{id}");
     }
 }
+
+#[test]
+fn view_actions_are_real_actions_and_picture_actions_are_not_view_actions() {
+    for a in ACTIONS.iter().filter(|a| view_only(a.id)) {
+        assert!(!a.id.starts_with("tool_"), "{}: picking a tool still ends a transform", a.id);
+    }
+    for id in ["zoom_in", "zoom_out", "fit", "actual_size", "rotate_left", "rotate_right", "rotate_reset", "brush_bigger", "brush_smaller"] {
+        assert!(ACTIONS.iter().any(|a| a.id == id), "{id} is an action");
+        assert!(view_only(id), "{id} leaves a transform or adjustment open");
+    }
+    for id in ["select_all", "deselect", "erase_selection", "transform", "copy_canvas", "levels", "next_canvas", "tool_brush"] {
+        assert!(!view_only(id), "{id} changes the picture, the selection or the canvas");
+    }
+}

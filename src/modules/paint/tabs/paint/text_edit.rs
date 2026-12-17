@@ -30,6 +30,10 @@ impl Paint {
         let hit = doc.stack.list.iter().rposition(|l| l.shown && l.text.as_ref().is_some_and(|t| layers::text_covers(t, x, y)));
         if let Some(k) = hit {
             doc.stack.switch(&mut doc.buf, k);
+            if doc.stack.list[k].lock_pixels {
+                self.status = "This text layer's pixels are locked: unlock it in the Layers panel to change its words".into();
+                return;
+            }
         } else {
             if self.word_auto {
                 self.word_size = layers::text_default_size(doc.buf.w, doc.buf.h) as f32;
@@ -125,27 +129,40 @@ impl Paint {
     }
 
     /// The typing box over the text: transparent letters (the layer's own pixels show through) with the caret and
-    /// selection drawn by the editor, laid out in the layer's font, size and alignment at the canvas zoom.
+    /// selection drawn by the editor, laid out in the layer's font, size, alignment and line spacing at the canvas zoom.
+    /// A turned or flipped view cannot lay letters over the layer's own, so the box then shows its letters upright on
+    /// a card at the text's top-left corner on screen.
     fn text_box(&mut self, ctx: &egui::Context, t: &mut TextLayer) {
         let z = self.zoom;
-        let at = self.to_screen(t.x as f32, t.y as f32);
-        let (w, _) = layers::text_measure(t);
-        let width = w.max(t.size as i32) as f32 * z + 2.0;
+        let (w, h) = layers::text_measure(t);
+        let w = w.max(t.size as i32);
+        let turned = self.rot != 0.0 || self.flip_w.is_some();
+        let at = if turned {
+            let corners = [(0, 0), (w, 0), (0, h), (w, h)].map(|(dx, dy)| self.to_screen((t.x + dx) as f32, (t.y + dy) as f32));
+            corners.iter().fold(corners[0], |m, p| m.min(*p))
+        } else {
+            self.to_screen(t.x as f32, t.y as f32)
+        };
+        let width = w as f32 * z + 2.0;
         let font = egui::FontId::new(t.size as f32 * z, family(t.font));
+        let line_height = Some(layers::text_line_step(t) * z);
+        let ink = if turned { egui::Color32::from_rgb(t.ink[0], t.ink[1], t.ink[2]) } else { egui::Color32::TRANSPARENT };
         let align = halign(t.align);
         let mut words = t.words.clone();
         let focus = std::mem::take(&mut self.text_focus);
         egui::Area::new(egui::Id::unique("paint_text_edit")).order(egui::Order::Middle).fixed_pos(at).show(ctx, |ui| {
             let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _wrap: f32| {
-                let mut job =
-                    egui::text::LayoutJob::simple(text.as_str().to_string(), font.clone(), egui::Color32::TRANSPARENT, f32::INFINITY);
+                let mut job = egui::text::LayoutJob::simple(text.as_str().to_string(), font.clone(), ink, f32::INFINITY);
                 job.halign = align;
+                for s in &mut job.sections {
+                    s.format.line_height = line_height;
+                }
                 ui.fonts_mut(|f| f.layout_job(job))
             };
             let out = egui::TextEdit::multiline(&mut words)
                 .id(egui::Id::unique("paint_text_box"))
                 .font(font.clone())
-                .frame(egui::Frame::NONE)
+                .frame(if turned { crate::theme::card() } else { egui::Frame::NONE })
                 .margin(egui::Margin::ZERO)
                 .desired_width(width)
                 .desired_rows(1)

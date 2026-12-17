@@ -249,8 +249,9 @@ impl Paint {
                 match doc.as_ref().filter(|d| d.id == id) {
                     Some(d) => self.duplicate_canvas(cx, d, &name),
                     None => {
-                        if let Some((w, h, px)) = cx.shared.texture(id).map(|t| (t.w as i32, t.h as i32, t.rgba.to_vec())) {
-                            self.add_tex(cx, &name, w, h, px);
+                        if let Some((w, h, px, tags)) = cx.shared.texture(id).map(|t| (t.w as i32, t.h as i32, t.rgba.to_vec(), t.tags)) {
+                            let copy = self.add_tex(cx, &name, w, h, px);
+                            cx.shared.set_texture_tags(copy, tags);
                         }
                     }
                 }
@@ -303,11 +304,15 @@ impl Paint {
     pub(super) fn shell_menus(&mut self, ui: &mut egui::Ui) {
         self.with_doc(|p, doc| {
             if let Some(d) = doc.as_mut() {
-                p.edit_menu(ui, d);
-                p.image_menu(ui, d);
-                p.layer_bar_menu(ui, d);
-                p.select_menu(ui, d);
-                p.filter_menu(ui, d);
+                // An open adjustment holds the layer: the menus that change pixels, layers or the selection wait.
+                let free = p.live.is_none();
+                crate::theme::enabled_group(ui, free, "Apply or cancel the open adjustment first", |ui| {
+                    p.edit_menu(ui, d);
+                    p.image_menu(ui, d);
+                    p.layer_bar_menu(ui, d);
+                    p.select_menu(ui, d);
+                    p.filter_menu(ui, d);
+                });
                 p.view_menu(ui, d);
             }
         });

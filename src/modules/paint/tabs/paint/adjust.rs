@@ -108,6 +108,8 @@ pub struct Params {
     pub hsbc: [f32; 4],
     /// Colour balance for shadows, middle tones and highlights: cyan to red, magenta to green, yellow to blue, -100 to 100.
     pub balance: [[f32; 3]; 3],
+    /// Colour balance keeps each pixel's lightness, so only its colour moves.
+    pub balance_luma: bool,
     pub tone: usize,
     /// Gradient map: the colours from dark to light, as stops (opaque).
     pub gmap: Vec<super::gradient::Stop>,
@@ -133,6 +135,7 @@ impl Default for Params {
             curves: [line(), line(), line(), line()],
             hsbc: [0.0; 4],
             balance: [[0.0; 3]; 3],
+            balance_luma: true,
             tone: 1,
             gmap: super::gradient::two([0, 0, 0], [255, 255, 255]),
             threshold: 128.0,
@@ -156,7 +159,7 @@ impl Params {
             Kind::Levels => self.levels = d.levels,
             Kind::Curves => self.curves = d.curves,
             Kind::HueSat => self.hsbc = d.hsbc,
-            Kind::Balance => self.balance = d.balance,
+            Kind::Balance => (self.balance, self.balance_luma) = (d.balance, d.balance_luma),
             Kind::GradientMap => self.gmap = d.gmap.clone(),
             Kind::Threshold => self.threshold = d.threshold,
             Kind::Blur => self.blur_px = d.blur_px,
@@ -171,8 +174,37 @@ impl Params {
     }
 }
 
-/// What one adjustment or filter makes of `img`. `seed` keeps Add noise the same while its window is open.
-pub fn run(kind: Kind, p: &Params, mut img: Img, seed: u32) -> Img {
+/// How far past its area a filter reads: a blur needs the pixels round the edge, or the area's edge shows a seam.
+pub fn reach(kind: Kind, p: &Params) -> i32 {
+    match kind {
+        Kind::Blur | Kind::Sharpen => (p.blur_px.clamp(0.1, 100.0) * 3.0).ceil() as i32 + 1,
+        _ => 0,
+    }
+}
+
+/// The `w` x `h` part of `img` from (x, y); the caller keeps it inside.
+pub fn part(img: &Img, x: i32, y: i32, w: i32, h: i32) -> Img {
+    let mut out = Img::new(w, h);
+    let row = w as usize * 4;
+    for r in 0..h {
+        let from = ((y + r) * img.w + x) as usize * 4;
+        out.d[r as usize * row..(r as usize + 1) * row].copy_from_slice(&img.d[from..from + row]);
+    }
+    out
+}
+
+/// `src` laid over `img` at (x, y); the caller keeps it inside.
+pub fn put(img: &mut Img, x: i32, y: i32, src: &Img) {
+    let row = src.w as usize * 4;
+    for r in 0..src.h {
+        let to = ((y + r) * img.w + x) as usize * 4;
+        img.d[to..to + row].copy_from_slice(&src.d[r as usize * row..(r as usize + 1) * row]);
+    }
+}
+
+/// What one adjustment or filter makes of `img`, which starts at `at` on the canvas so dither, noise and halftone
+/// patterns line up with the canvas. `seed` keeps Add noise the same while its window is open.
+pub fn run(kind: Kind, p: &Params, mut img: Img, seed: u32, at: [i32; 2]) -> Img {
     match kind {
         Kind::Levels => {
             let luts = [0, 1, 2, 3].map(|c| levels_lut(p.levels[c]));
@@ -183,15 +215,15 @@ pub fn run(kind: Kind, p: &Params, mut img: Img, seed: u32) -> Img {
             map_rgb(&mut img, |k, v| luts[k + 1][luts[0][v as usize] as usize]);
         }
         Kind::HueSat => ops::hsbc(&mut img, p.hsbc[0], p.hsbc[1], p.hsbc[2], p.hsbc[3]),
-        Kind::Balance => balance(&mut img, &p.balance),
+        Kind::Balance => balance(&mut img, &p.balance, p.balance_luma),
         Kind::GradientMap => gradient_map_stops(&mut img, &p.gmap),
         Kind::Threshold => threshold(&mut img, p.threshold),
         Kind::Blur => ops::blur(&mut img, p.blur_px),
         Kind::Sharpen => ops::sharpen(&mut img, p.blur_px, p.sharp_amt / 100.0),
-        Kind::Noise => ops::add_noise(&mut img, p.noise_amt, seed),
+        Kind::Noise => ops::add_noise(&mut img, p.noise_amt, seed, at),
         Kind::Quantize => ops::quantize_median(&mut img, p.quant_cols.max(2) as usize),
-        Kind::Dither => ops::ordered_dither(&mut img, p.steps),
-        Kind::Halftone => ops::halftone(&mut img, &p.halftone),
+        Kind::Dither => ops::ordered_dither(&mut img, p.steps, at),
+        Kind::Halftone => ops::halftone(&mut img, &ops::Halftone { at, ..p.halftone }),
         Kind::Posterize => ops::posterize(&mut img, p.steps),
         Kind::Offset => img = ops::offset_wrap(&img, p.off_xy[0], p.off_xy[1]),
         Kind::Seamless => img = ops::make_seamless(&img, p.seam_blend),
@@ -283,12 +315,22 @@ pub fn tone_weights(l: f32) -> [f32; 3] {
 /// At 100 a tone moves a channel by a quarter of its range.
 const BALANCE_REACH: f32 = 64.0;
 
-pub fn balance(img: &mut Img, b: &[[f32; 3]; 3]) {
+/// With `keep_luma` the pixel's lightness is put back after the colour moved (Preserve luminosity).
+pub fn balance(img: &mut Img, b: &[[f32; 3]; 3], keep_luma: bool) {
     img.d.par_chunks_mut(4).for_each(|px| {
-        let w = tone_weights(luma(px));
-        for k in 0..3 {
+        let was = luma(px);
+        let w = tone_weights(was);
+        let mut c = [0.0f32; 3];
+        for (k, v) in c.iter_mut().enumerate() {
             let shift: f32 = (0..3).map(|t| w[t] * b[t][k] / 100.0 * BALANCE_REACH).sum();
-            px[k] = (px[k] as f32 + shift).round().clamp(0.0, 255.0) as u8;
+            *v = (px[k] as f32 + shift).clamp(0.0, 255.0);
+        }
+        if keep_luma {
+            let lift = (was * 255.0) - (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]);
+            c.iter_mut().for_each(|v| *v = (*v + lift).clamp(0.0, 255.0));
+        }
+        for k in 0..3 {
+            px[k] = c[k].round() as u8;
         }
     });
 }
