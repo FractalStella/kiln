@@ -153,7 +153,7 @@ Edit menu: Invert selection, Select layer pixels, Colour range (fuzz 40, joins b
 - Clone stamp (C) and Healing brush (Y) in `clone.rs`: Ctrl+click sets the source; the snapshot is taken at stroke start (layer or All layers); Heal matches the ring colour.
 - Symmetry (`symmetry.rs`, `symmetry_ui.rs`): Mirror, Radial or Kaleidoscope, 2 to 32 turns, axis angle, movable centre; every copy is an `Aff` map used by `tools::put`.
 - Drawing rulers (`assist_ui.rs` on the shared `canvas2d::assist`): View > Drawing rulers adds Line, Curve (3 handles), Ellipse or 1/2/3-point perspective, per canvas (`Saved::assist`); Ctrl+2 follows; a press (or right press) on a handle picks its ruler, ringed, and Delete or Backspace takes it away (`assist_picked`).
-- Hold to snap (`quickshape.rs`): resting 600 ms at the end of a Brush/Pencil/Eraser/Dither/Spray stroke redraws it as a line, rectangle, ellipse or circle. `Opts.hold_snap` is off by default.
+- Hold to snap (`quickshape.rs`): hidden and off (`HOLD_SNAP_ON` in `paint.rs` is false; no toolbar switch). Code kept: resting 600 ms at the end of a Brush/Pencil/Eraser/Dither/Spray stroke redraws it as a line, rectangle, ellipse or circle. Plan for later: docs/status/tasks.md.
 - Gradient (`gradient.rs`): Linear, Radial, Reflected, Diamond, Angle; multi-stop ramps with a stop editor and 7 presets (`Opts.gshape`, `Opts.gstops`); Gradient map uses the same editor through `adjust::gradient_map_stops`.
 - Halftone and screentone filter (`ops::halftone`, Filter menu): Tone / Black and white / Colour inks; Round, Square, Diamond, Lines; selection-aware.
 
