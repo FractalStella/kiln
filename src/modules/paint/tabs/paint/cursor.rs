@@ -210,8 +210,7 @@ pub fn size_ring(p: &egui::Painter, centre: Pos2, r: f32, size: f32, opacity: Op
 impl Paint {
     /// Whether Alt + right drag sizes the current tool's tip.
     pub(super) fn sizes_tip(&self) -> bool {
-        self.is_soft(self.tool)
-            || matches!(self.tool, Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Line | Tool::Rect | Tool::Ellipse)
+        self.is_soft(self.tool) || matches!(self.tool, Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Line | Tool::Rect | Tool::Ellipse)
     }
 
     /// The current tip's size in canvas pixels, and the smooth brush's opacity in percent.
