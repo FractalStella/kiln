@@ -430,10 +430,17 @@ impl Stack {
     /// The pixel at (x, y) as it shows on the canvas, all layers together: what the colour picker takes, so an empty
     /// layer over the Background (QA-0053) still picks the colour seen.
     pub fn seen(&self, live: &PixBuf, x: i32, y: i32) -> [u8; 4] {
-        if x < 0 || y < 0 || x >= live.w || y >= live.h {
-            return [0; 4];
+        self.seer(live)(x, y)
+    }
+    /// `seen` for many pixels: the folder tree and effects pictures are gathered once.
+    pub fn seer<'a>(&'a self, live: &'a PixBuf) -> impl Fn(i32, i32) -> [u8; 4] + 'a {
+        let (nodes, fx) = (self.tree(), self.fx_images(live));
+        move |x, y| {
+            if x < 0 || y < 0 || x >= live.w || y >= live.h {
+                return [0; 4];
+            }
+            self.seen_in(&nodes, live, (y as usize * live.w as usize + x as usize) * 4, &fx)
         }
-        self.seen_in(&self.tree(), live, (y as usize * live.w as usize + x as usize) * 4, &self.fx_images(live))
     }
     /// Feeds everything `save` would write into `h`, without encoding a picture: the layers' settings and each
     /// one's pixel version (QA-0122).

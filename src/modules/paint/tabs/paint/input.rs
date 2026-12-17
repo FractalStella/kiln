@@ -482,7 +482,7 @@ impl Paint {
                     ERect::from_center_size(tp(mx as f32 + 0.5, my as f32 + 0.5), egui::vec2(self.zoom, self.zoom)),
                     rect,
                     self.c1,
-                    d.stack.seen(&d.buf, sx, sy),
+                    d.seen(sx, sy),
                 );
             }
         }

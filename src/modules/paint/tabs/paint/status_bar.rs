@@ -11,21 +11,20 @@ const STATUS_SHOWN_SECS: f64 = 5.0;
 
 impl Paint {
     /// The bottom bar: size, colour format, the pixel under the pointer and the current layer; messages at the right.
-    pub(super) fn status_bar(&mut self, ui: &mut egui::Ui, doc: Option<&Doc>) {
+    /// `here` is the colour seen under the pointer (`Doc::seen`), with its place.
+    pub(super) fn status_bar(&mut self, ui: &mut egui::Ui, doc: Option<&Doc>, here: Option<((i32, i32), [u8; 4])>) {
         let fact = |ui: &mut egui::Ui, text: String| {
             ui.label(egui::RichText::new(text).size(crate::theme::text::SMALL).color(crate::theme::TEXT_SECONDARY));
         };
-        let mouse = self.mouse;
         let left = move |ui: &mut egui::Ui| {
             ui.spacing_mut().item_spacing.x = FACT_GAP;
             let Some(d) = doc else { return };
             fact(ui, format!("{} × {} px", d.buf.w, d.buf.h));
             // Every Paint canvas is 8-bit RGBA in sRGB until Paint gains other formats (docs/modules/Paint.md).
             fact(ui, "RGBA 8-bit · sRGB".into());
-            match mouse.filter(|(x, y)| *x >= 0 && *y >= 0 && *x < d.buf.w && *y < d.buf.h) {
-                Some((x, y)) => {
-                    // The colour you see (every layer and its opacity), not just the current layer's pixel.
-                    let p = d.stack.seen(&d.buf, x, y);
+            match here {
+                // The colour you see (every layer and its opacity), not just the current layer's pixel.
+                Some(((x, y), p)) => {
                     let alpha = if p[3] < 255 { format!(" a{}", p[3]) } else { String::new() };
                     fact(ui, format!("x {x} y {y}  {}{alpha}", ops::rgb2hex([p[0], p[1], p[2]])));
                 }

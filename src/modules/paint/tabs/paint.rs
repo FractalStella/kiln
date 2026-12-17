@@ -218,6 +218,17 @@ impl Doc {
             self.layers_gpu = None;
         }
     }
+    /// The pixel at (x, y), inside the canvas, as every shown layer makes it: read from the kept all-layers picture,
+    /// which only composes what changed. Asking the layers (`Stack::seen`) every frame for the status bar and loupe
+    /// made the current layer's effects again over the whole canvas while painting (B12).
+    fn seen(&mut self, x: i32, y: i32) -> [u8; 4] {
+        if self.refresh_view()
+            && let Some(view) = &self.view
+        {
+            return view.get(x, y);
+        }
+        self.buf.get(x, y)
+    }
     /// The picture as every shown layer makes it.
     fn flat(&mut self) -> Vec<u8> {
         if self.refresh_view()
@@ -1743,6 +1754,7 @@ impl Paint {
             5 => 2,
             _ => 0,
         };
+        let seen = doc.stack.seer(&doc.buf);
         let (mut sum, mut alpha) = ([0f32; 3], 0f32);
         for py in y - r..=y + r {
             for px in x - r..=x + r {
@@ -1753,7 +1765,7 @@ impl Paint {
                 } else {
                     (px, py)
                 };
-                let p = if self.opts.pick_layer { doc.buf.get(px, py) } else { doc.stack.seen(&doc.buf, px, py) };
+                let p = if self.opts.pick_layer { doc.buf.get(px, py) } else { seen(px, py) };
                 let a = p[3] as f32 / 255.0;
                 alpha += a;
                 for k in 0..3 {
@@ -2129,7 +2141,11 @@ impl Tab for Paint {
         if doc.is_some() {
             egui::Panel::top("paint_tool_bar").frame(crate::theme::bar_frame()).show(ui, |ui| self.tool_bar(ui, &mut doc));
         }
-        egui::Panel::bottom("paint_status").frame(crate::theme::bar_frame()).show(ui, |ui| self.status_bar(ui, doc.as_ref()));
+        let here = match (doc.as_mut(), self.mouse) {
+            (Some(d), Some((x, y))) if x >= 0 && y >= 0 && x < d.buf.w && y < d.buf.h => Some(((x, y), d.seen(x, y))),
+            _ => None,
+        };
+        egui::Panel::bottom("paint_status").frame(crate::theme::bar_frame()).show(ui, |ui| self.status_bar(ui, doc.as_ref(), here));
         if !hidden {
             egui::Panel::left("paint_tools")
                 .exact_size(crate::theme::rail_width(&ctx, "paint_tools"))
