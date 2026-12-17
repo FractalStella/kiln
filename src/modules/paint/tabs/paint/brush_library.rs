@@ -2,7 +2,6 @@
 //! favourites and drag to reorder. The order and favourites are the shared `library::Shelf`.
 use super::Paint;
 use super::brush_panel::{FAVOURITES, MINE};
-use super::tools::Tool;
 use crate::gfx::brush::{kiln, library, model::Brush};
 use crate::theme::size;
 use eframe::egui::{self, Rect, Sense, pos2, vec2};

@@ -294,9 +294,12 @@ impl Default for Opts {
 pub struct Ctx<'a> {
     pub o: &'a Opts,
     pub sel: Option<Rect>,
+    // Spray became a brush, so nothing draws from this any more; kept for the next tool that needs noise.
+    #[allow(dead_code)]
     pub rng: &'a mut u32,
 }
 impl Ctx<'_> {
+    #[allow(dead_code)]
     fn rand(&mut self) -> f32 {
         let mut x = *self.rng;
         x ^= x << 13;

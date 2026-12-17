@@ -425,6 +425,21 @@ impl Paint {
                                 crate::theme::NO_TINT,
                             );
                         }
+                        if !l.folder {
+                            // The kind of layer, in a chip at the thumbnail's corner: text, fill or picture (paint).
+                            let (kind, tip, tint) = if l.text.is_some() {
+                                ("text", "Text layer", crate::theme::GROUP_7)
+                            } else if l.fill.is_some() {
+                                ("bucket", "Fill layer", crate::theme::GROUP_4)
+                            } else {
+                                ("brush", "Picture layer", crate::theme::GROUP_2)
+                            };
+                            let chip = egui::Rect::from_min_size(rect.right_bottom() - egui::vec2(11.0, 11.0), egui::vec2(11.0, 11.0));
+                            // A backing keeps the small icon readable over any thumbnail picture.
+                            ui.painter().rect_filled(chip, 3.0, crate::theme::DOCK.gamma_multiply(0.85));
+                            crate::theme::glyph(ui.painter(), kind, chip.center(), tint);
+                            ui.interact(chip, egui::Id::unique("layer_kind").with(k), egui::Sense::hover()).on_hover_text(tip);
+                        }
                         if l.tint_on {
                             let strip = egui::Rect::from_min_size(rect.left_top(), egui::vec2(TINT_STRIP, rect.height()));
                             ui.painter().rect_filled(strip, 0.0, egui::Color32::from_rgb(l.tint[0], l.tint[1], l.tint[2]));

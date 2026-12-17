@@ -422,6 +422,16 @@ impl PixBuf {
         self.px_dirty = Some(self.full());
         self.version += 1;
     }
+    /// Swaps the pixels of the area `r` for `d` without an undo step (a text edit's keystrokes): only that area is
+    /// marked changed, so the canvas is not made again whole.
+    pub fn replace_rect_quiet(&mut self, r: Rect, d: &[u8]) {
+        self.end();
+        if r.is_empty() || d.len() != (r.w * r.h * 4) as usize {
+            return;
+        }
+        self.write_region(r, d);
+        self.mark(r);
+    }
     pub fn crop(&self, r: Rect) -> super::ops::Img {
         let r = r.clip(self.w, self.h);
         super::ops::Img { w: r.w, h: r.h, d: self.read_region(r) }
