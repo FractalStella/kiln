@@ -4,8 +4,8 @@
 
 use super::{Doc, Paint, ops};
 use crate::theme::colour_wheel::{self, Shape};
-use crate::theme::{GROUP_2, GROUP_4};
 use crate::theme::{BORDER_WIDTH, SPACE_XS, size};
+use crate::theme::{GROUP_2, GROUP_4};
 use crate::ui::egui_util::rgb as c32;
 use eframe::egui;
 
@@ -171,6 +171,7 @@ impl Paint {
             let c = colour_wheel::rgb_from_hsv(self.wheel_hsv);
             self.set_color(1, c);
         }
+        crate::theme::hairline(ui);
         let cur = self.c1.map(f32::from);
         let [mut r, mut g, mut b] = cur;
         ui.add(crate::theme::BarSlider::new(&mut r, 0.0..=255.0, "Red").icon("paint", GROUP_4).thin());
@@ -180,6 +181,7 @@ impl Paint {
             let to_byte = |x: f32| x.round().clamp(0.0, 255.0) as u8;
             self.set_color(1, [to_byte(r), to_byte(g), to_byte(b)]);
         }
+        crate::theme::hairline(ui);
         ui.label(egui::RichText::new("Harmony").small().color(crate::theme::TEXT_MUTED));
         let mut scheme = self.harmony;
         crate::theme::segmented_icons(

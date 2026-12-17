@@ -945,7 +945,7 @@ impl Paint {
                 }
             });
             let mut cell = fill.cell as f32;
-            ui.add(crate::theme::BarSlider::new(&mut cell, 1.0..=512.0, "Cell").icon("grid", crate::theme::GROUP_5).suffix(" px"));
+            ui.add(crate::theme::BarSlider::new(&mut cell, 1.0..=512.0, "Cell").icon("grid", crate::theme::GROUP_5).suffix(" px").thin());
             fill.cell = cell.round() as u32;
             if crate::theme::btn_icon(ui, "brush", crate::theme::GROUP_5, "Use brush colours").clicked() {
                 fill.ink = brush;
@@ -1002,17 +1002,19 @@ impl Paint {
             if fx.outline.on {
                 px_bar(ui, &mut fx.outline.size, 1..=FX_MAX_SIZE, "Size", "scale");
             }
+            crate::theme::hairline(ui);
             head(ui, &mut fx.shadow.on, "light", "Drop shadow", &mut fx.shadow.colour);
             if fx.shadow.on {
                 px_bar(ui, &mut fx.shadow.dx, -FX_MAX_OFFSET..=FX_MAX_OFFSET, "X", "move");
                 px_bar(ui, &mut fx.shadow.dy, -FX_MAX_OFFSET..=FX_MAX_OFFSET, "Y", "move");
                 px_bar(ui, &mut fx.shadow.blur, 0..=FX_MAX_SIZE, "Blur", "liquid");
             }
+            crate::theme::hairline(ui);
             head(ui, &mut fx.glow.on, "sparkle", "Glow", &mut fx.glow.colour);
             if fx.glow.on {
                 px_bar(ui, &mut fx.glow.size, 1..=FX_MAX_SIZE, "Size", "scale");
             }
-            ui.separator();
+            crate::theme::hairline(ui);
             let can = fx.any();
             if crate::theme::enabled_group(ui, can, "No effect is on", |ui| crate::theme::btn_icon(ui, "check", FX_TINT, "Apply effects"))
                 .inner
@@ -1137,7 +1139,7 @@ mod tests;
 fn px_bar<N: Copy + TryFrom<i64> + Into<i64>>(ui: &mut egui::Ui, v: &mut N, range: std::ops::RangeInclusive<N>, label: &str, icon: &str) {
     let mut f = Into::<i64>::into(*v) as f32;
     let (lo, hi) = (Into::<i64>::into(*range.start()) as f32, Into::<i64>::into(*range.end()) as f32);
-    ui.add(crate::theme::BarSlider::new(&mut f, lo..=hi, label).icon(icon, crate::theme::GROUP_3).suffix(" px"));
+    ui.add(crate::theme::BarSlider::new(&mut f, lo..=hi, label).icon(icon, crate::theme::GROUP_3).suffix(" px").thin());
     if let Ok(n) = N::try_from(f.round() as i64) {
         *v = n;
     }

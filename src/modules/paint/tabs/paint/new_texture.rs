@@ -306,22 +306,19 @@ impl Form {
         // Esc closes the window like Cancel, back to the canvas that was open.
         let esc = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         let mut out = Outcome::Open;
-        egui::Window::new("New canvas").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
-            ctx,
-            |ui| {
-                ui.horizontal_top(|ui| {
-                    ui.vertical(|ui| {
-                        ui.set_width(LEFT_W);
-                        self.presets(ui);
-                    });
-                    ui.add_space(theme::SPACE_L);
-                    ui.vertical(|ui| {
-                        ui.set_width(RIGHT_W);
-                        out = self.details(ui, brush, second);
-                    });
+        crate::theme::dialog_window("New canvas", LEFT_W + RIGHT_W).show(ctx, |ui| {
+            ui.horizontal_top(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(LEFT_W);
+                    self.presets(ui);
                 });
-            },
-        );
+                ui.add_space(theme::SPACE_L);
+                ui.vertical(|ui| {
+                    ui.set_width(RIGHT_W);
+                    out = self.details(ui, brush, second);
+                });
+            });
+        });
         if esc { Outcome::Cancel } else { out }
     }
 
