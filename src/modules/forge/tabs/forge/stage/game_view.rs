@@ -560,9 +560,15 @@ impl Engine {
         }
         let events: Vec<egui::Event> = ctx.input(|input| input.events.clone());
         let mut pressed_now: i32 = 0;
-        if let Some(point) = response.hover_pos().or(response.interact_pointer_pos()) {
-            let (vx, vy): (f32, f32) = to_view(point);
-            let (x, y): (f32, f32) = (vx + margin.0, vy + margin.1);
+        let located: Option<(f32, f32)> = response
+            .hover_pos()
+            .or(response.interact_pointer_pos())
+            .map(|point| {
+                let (vx, vy): (f32, f32) = to_view(point);
+                (vx + margin.0, vy + margin.1)
+            })
+            .or(if captured { game.last_pos } else { None });
+        if let Some((x, y)) = located {
             let (rx, ry): (f32, f32) = if captured {
                 let origin: (f32, f32) = to_view(Pos2::ZERO);
                 events.iter().fold((0.0, 0.0), |acc, event| {
