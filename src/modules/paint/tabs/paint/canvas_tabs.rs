@@ -95,7 +95,7 @@ impl Paint {
                         if sel { crate::theme::TEXT } else { crate::theme::TEXT_SECONDARY },
                     );
                     let nw = ng.size().x.min(TAB_MAX_NAME);
-                    let tab_w = PAD + THUMB + PAD + nw + if single { PAD } else { PAD + CLOSE + PAD };
+                    let tab_w = PAD + THUMB + PAD + nw + if single { 2.0 * PAD } else { PAD + CLOSE + PAD };
                     let (r, resp) = ui.allocate_exact_size(vec2(tab_w, TAB_H), Sense::click());
                     let close_r = egui::Rect::from_center_size(pos2(r.right() - CLOSE / 2.0 - PAD, r.center().y), vec2(CLOSE, CLOSE));
                     let close_resp = (!single).then(|| ui.interact(close_r, egui::Id::unique(("paint_tab_close", id)), Sense::click()));
@@ -121,7 +121,7 @@ impl Paint {
                         p.image(th.id(), ir, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                     }
                     let tx = tr.right() + PAD;
-                    p.with_clip_rect(egui::Rect::from_min_size(pos2(tx, r.min.y), vec2(nw, r.height()))).galley(
+                    p.with_clip_rect(egui::Rect::from_min_size(pos2(tx, r.min.y), vec2(nw + PAD, r.height()))).galley(
                         pos2(tx, r.center().y - ng.size().y / 2.0),
                         ng,
                         crate::theme::TEXT,

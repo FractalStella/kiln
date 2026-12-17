@@ -398,4 +398,5 @@ M-Notes.png is matched in the Notes module only. Screenshot checked (quick profi
 - Thin dock slider (BarSlider::thin, QA-0220): compiled and unit-tested for its value mapping only. Not seen in the app: the vertical offset of text over the track, the hover rectangle, and the Layers opacity row (height 22 to 30) beside the blend drop-down.
 - Paint dialogs on `theme::dialog_window` (QA-0220): compiled only; New canvas width now comes from the frame's default width, check it still fits. Hairlines in the Colour dock and the Adjust windows' thin sliders: not seen in the app.
 - Paint Layer effects form: hairlines between Outline, Drop shadow, Glow and the Apply row (compiled only, not seen in the app).
+- 2026-12-17: New canvas size list showed ~2 rows: dialog_window pinned height 0, so the list got no height. It now pins only the width; list has min_scrolled_height. Compiled only on runner, not seen on screen.
 - Menu layout fix (File menu width, section line inside menus, Open recent as sub-menu row): compiled on a runner only, never seen in a window. Other plain `ui.menu_button` uses (board.rs, rig2d/lists.rs) were not converted to `theme::sub_menu`.
