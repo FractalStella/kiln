@@ -361,7 +361,8 @@ impl Paint {
                     )
                     .truncate(),
                 );
-                ui.add(egui::Label::new(egui::RichText::new(format!("on {target}")).color(crate::theme::TEXT_MUTED)).truncate());
+                ui.add(egui::Label::new(egui::RichText::new(format!("on {target}")).color(crate::theme::TEXT_MUTED)).truncate())
+                    .on_hover_text(target);
             });
         });
         self.adjust_body(ui, kind);
@@ -509,7 +510,7 @@ impl Paint {
                 );
                 let (max, suffix) = if p.radial == Radial::Spin { (90.0, "°") } else { (50.0, " %") };
                 p.radial_amt = p.radial_amt.min(max);
-                ui.add(BarSlider::new(&mut p.radial_amt, 0.0..=max, "Amount").icon("rotate", tint).suffix(suffix).thin());
+                ui.add(BarSlider::new(&mut p.radial_amt, 0.0..=max, "Amount").icon("move", tint).suffix(suffix).thin());
             }
             Kind::Sharpen => {
                 ui.add(BarSlider::new(&mut p.blur_px, 0.5..=50.0, "Radius").icon("fog", tint).suffix(" px").decimals(1).thin());

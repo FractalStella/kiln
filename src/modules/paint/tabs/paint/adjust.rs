@@ -75,7 +75,7 @@ impl Kind {
             Kind::GradientMap => "fxlayer",
             Kind::Threshold => "mask",
             Kind::Blur => "fog",
-            Kind::Lens => "fog",
+            Kind::Lens => "scatter",
             Kind::Motion => "move",
             Kind::Radial => "rotate",
             Kind::Sharpen => "nib",
