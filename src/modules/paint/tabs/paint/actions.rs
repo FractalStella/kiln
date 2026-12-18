@@ -226,9 +226,10 @@ impl Paint {
             if !t.shown() {
                 return;
             }
-            if t == Tool::Pick {
-                // Held, the Picker's key picks for a moment and gives the tool back on release (input.rs).
-                if self.tool != Tool::Pick && self.spring.is_none() {
+            if t.springs() {
+                // Held, the key of a momentary tool (Picker, Rotate view) works for a moment and gives the tool back
+                // on release (input.rs).
+                if self.tool != t && self.spring.is_none() {
                     self.spring = Some((self.tool, std::time::Instant::now(), false));
                 }
             } else {

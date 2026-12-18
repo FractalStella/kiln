@@ -225,7 +225,12 @@ impl Paint {
     pub(super) fn select_tex(&mut self, id: u32) {
         if self.cur != Some(id) {
             self.line_from = None;
+            // The turned board pivots about the current canvas, so keep the new one where the turn has it.
+            let turned_at = self.board_turned_centre(id);
             self.cur = Some(id);
+            if let Some(at) = turned_at {
+                self.board_keep_centre(id, at);
+            }
             // While the selection's canvas is out drawing this frame, a drag, transform or selection under way
             // finishes on it at the end of the frame (`leave_doc`), which then files its selection and puts back
             // this canvas's own (C12). Otherwise the swap happens now.

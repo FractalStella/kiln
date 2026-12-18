@@ -256,6 +256,10 @@ impl Tool {
     pub fn name(self) -> &'static str {
         self.spec().action.label
     }
+    /// Works for a moment while its key is held, then gives the previous tool back (Picker, Rotate view).
+    pub fn springs(self) -> bool {
+        matches!(self, Tool::Pick | Tool::Rotate)
+    }
     /// Makes or changes the selection (Select, Lasso, Magic wand).
     pub fn selects(self) -> bool {
         self.kind() == ToolKind::Select
