@@ -1,5 +1,6 @@
 //! The brush cursor's shape: the soft brush's tip edge, flat, angled or from a picture, instead of always a circle.
 use super::Paint;
+use crate::gfx::brush::settings::key;
 use eframe::egui::{Pos2, pos2};
 
 impl Paint {
@@ -16,11 +17,11 @@ impl Paint {
                 pic.png.hash(&mut h);
                 h.finish()
             },
-            usize::from(vals.pick("tip_kind") == 1),
-            vals.num("hardness").to_bits(),
+            usize::from(vals.pick(key::TIP_KIND) == 1),
+            vals.num(key::HARDNESS).to_bits(),
         );
-        let (sin, cos) = vals.num("angle").to_radians().sin_cos();
-        let round = (vals.num("roundness") / 100.0).clamp(0.01, 1.0);
+        let (sin, cos) = vals.num(key::ANGLE).to_radians().sin_cos();
+        let round = (vals.num(key::ROUNDNESS) / 100.0).clamp(0.01, 1.0);
         let fresh = self.tip_cursor.as_ref().is_none_or(|(k, _)| *k != key).then(|| brush.tip_outline());
         if let Some(mut edge) = fresh {
             if edge.iter().all(|p| p.0 == 0.0 && p.1 == 0.0) {

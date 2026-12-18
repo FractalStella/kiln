@@ -1,4 +1,5 @@
 use super::*;
+use crate::gfx::brush::settings::key;
 
 fn rgba_png(w: u32, h: u32, f: impl Fn(u32, u32) -> [u8; 4]) -> Vec<u8> {
     let px: Vec<u8> = (0..w * h).flat_map(|i| f(i % w, i / w)).collect();
@@ -61,10 +62,10 @@ fn every_built_in_tip_and_grain_makes_a_mask_with_some_paint_and_some_gap() {
 #[test]
 fn the_textured_presets_use_tips_and_grains_that_exist() {
     for b in super::super::kiln::builtins() {
-        if b.vals.on("grain_on") {
+        if b.vals.on(key::GRAIN_ON) {
             assert!(GRAINS.contains(&b.pics[1].builtin.as_str()), "{}: {}", b.name, b.pics[1].builtin);
         }
-        if b.vals.num("tip_kind") < 0.5 {
+        if b.vals.num(key::TIP_KIND) < 0.5 {
             assert!(TIPS.contains(&b.pics[0].builtin.as_str()), "{}: {}", b.name, b.pics[0].builtin);
         }
     }

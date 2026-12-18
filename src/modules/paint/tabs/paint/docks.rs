@@ -48,7 +48,7 @@ const LAYERS: usize = 2;
 const COLOUR_SHARE: f32 = 2.2;
 const LAYERS_SHARE: f32 = 1.4;
 
-const COLUMN_W: crate::theme::size::DockSize = crate::theme::size::DockSize { default: DOCK_W, min: DOCK_MIN_W, max: DOCK_MAX_W };
+const COLUMN_W: crate::theme::size::DockSize = crate::theme::size::DOCK_TOOLS;
 
 fn family(k: usize) -> Node {
     Node::tabs(FAMILIES[k])
@@ -77,13 +77,13 @@ fn layout(left: &[usize], right: &[usize], floats: &[(usize, [f32; 2])], hidden:
     };
     let shares = |ks: &[usize]| -> Vec<f32> { ks.iter().map(|k| share(*k)).collect() };
     if !left.is_empty() {
-        t.set_edge(Side::Left, column(left.iter().map(|k| family(*k)).collect(), &shares(left)), DOCK_W);
+        t.set_edge(Side::Left, column(left.iter().map(|k| family(*k)).collect(), &shares(left)), crate::theme::size::DOCK_TOOLS.default);
     }
     if !right.is_empty() {
-        t.set_edge(Side::Right, column(right.iter().map(|k| family(*k)).collect(), &shares(right)), DOCK_W);
+        t.set_edge(Side::Right, column(right.iter().map(|k| family(*k)).collect(), &shares(right)), crate::theme::size::DOCK_TOOLS.default);
     }
     for (k, at) in floats {
-        t.floats.push(Float { node: family(*k), rect: [at[0], at[1], DOCK_W, crate::theme::size::CARD_H] });
+        t.floats.push(Float { node: family(*k), rect: [at[0], at[1], crate::theme::size::DOCK_TOOLS.default, crate::theme::size::CARD_H] });
     }
     t.hidden = hidden.iter().flat_map(|k| FAMILIES[*k].iter().map(|p| p.to_string())).collect();
     t
@@ -152,7 +152,7 @@ fn bring_back(t: &mut Tree, panel: &str) {
             None => Drop::Edge(Side::Right),
         },
     };
-    t.move_panel(panel, to, DOCK_W);
+    t.move_panel(panel, to, crate::theme::size::DOCK_TOOLS.default);
 }
 
 /// Whether any panel of family `k` shows.

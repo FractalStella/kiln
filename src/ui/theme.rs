@@ -42,7 +42,7 @@ pub use widgets::{
     slider_row, small, status_item, steady_tip, stretch_button, stretch_symbol, sub_menu, sub_menu_open, tinted_icon_button, tool_button,
     top_bar,
 };
-pub use widgets::{MENU_SECTION_MAX_W, fit_menu, icon_toggle_tinted, segmented_icons};
+pub use widgets::{MENU_SECTION_MAX_W, ROW_RAIL_MIN, ROW_VALUE_W, fit_menu, icon_toggle_tinted, segmented_icons};
 /// The gap on full pages (Add a module, Forge station pages): between Back and the title, and under the header.
 pub const PAGE_GAP: f32 = 16.0;
 /// The width a vertical scroll area's content may use so it stops `gap` short of the scrollbar instead of
@@ -86,7 +86,7 @@ pub mod text {
 mod spacing;
 #[allow(unused_imports)]
 use spacing::*;
-pub use spacing::{BORDER_WIDTH, DENSITIES, SPACE_L, SPACE_M, SPACE_S, SPACE_XL, SPACE_XS, density, set_density, size};
+pub use spacing::{BORDER_WIDTH, DENSITIES, SPACE_L, SPACE_M, SPACE_S, SPACE_XL, SPACE_XS, density, fit_width, set_density, size};
 pub use spacing::{
     GAP, LABEL_W, MODAL_W, ROW_H, autofocus, cell_label, enter_ctx, enter_pressed, esc_pressed, focus, grid, hit_rules,
     pressed_outside_windows, row, sbtn, sbtn_on, spacing_rules, submitted,

@@ -1,4 +1,5 @@
 use super::*;
+use crate::gfx::brush::settings::key;
 
 #[test]
 fn every_built_in_brush_draws_a_preview_and_sits_in_a_group() {
@@ -18,7 +19,7 @@ fn an_old_saved_brush_becomes_the_same_library_brush() {
     let b = old.brush.brush(&old.name);
     let read = Brush::from_zip(&b.to_zip()).unwrap();
     assert_eq!(read, b);
-    assert_eq!((read.vals.num("size"), read.vals.num("roundness"), read.vals.num("angle")), (7.0, 30.0, 20.0));
+    assert_eq!((read.vals.num(key::SIZE), read.vals.num(key::ROUNDNESS), read.vals.num(key::ANGLE)), (7.0, 30.0, 20.0));
 }
 
 /// Writes brush_strokes.png into KILN_SHOTS: hard round strokes at 2, 4, 8, 32 and 130 px, then every built-in
@@ -32,7 +33,7 @@ fn brush_strokes_png() {
     b.begin();
     let line = |b: &mut PixBuf, brush: &Brush, y: f32| {
         let mut brush = brush.clone();
-        brush.vals.set("stabilize", 0.0);
+        brush.vals.set(key::STABILIZE, 0.0);
         let mut s = soft::Stroke::new(&brush, (40.0, y), [255, 255, 255], [255, 255, 255], false, false, &soft::Group::new());
         s.dab(b, (40.0, y), 1.0, None);
         for k in 1..=80 {
@@ -50,7 +51,7 @@ fn brush_strokes_png() {
     }
     for p in kiln::builtins() {
         let mut p = p.clone();
-        p.vals.set("size", p.vals.num("size").min(30.0));
+        p.vals.set(key::SIZE, p.vals.num(key::SIZE).min(30.0));
         line(&mut b, &p, y);
         y += 32.0;
     }
@@ -64,7 +65,11 @@ fn tilt_samples_follow_the_pen() {
     let samples: Vec<_> = kiln::builtins().iter().filter(|b| b.group == "Tilt").collect();
     assert_eq!(samples.len(), 3);
     for b in samples {
-        assert!(["size_dyn", "angle_dyn", "flow_dyn"].iter().any(|id| b.vals.dynm(id).src & TILT != 0), "{} ignores tilt", b.name);
+        assert!(
+            [key::SIZE_DYN, key::ANGLE_DYN, key::FLOW_DYN].iter().any(|&id| b.vals.dynm(id).src & TILT != 0),
+            "{} ignores tilt",
+            b.name
+        );
     }
 }
 

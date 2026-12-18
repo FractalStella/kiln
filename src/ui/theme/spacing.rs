@@ -87,12 +87,31 @@ pub mod size {
     pub const DOCK_WIDE: DockSize = DockSize { default: 330.0, min: 260.0, max: 480.0 };
     /// A card or detail page beside a board.
     pub const DOCK_CARD: DockSize = DockSize { default: 350.0, min: 290.0, max: 560.0 };
+    /// Paint's tool docks (colour, brushes, layers...): the narrowest that does not cut off their buttons and text
+    /// (QA-0154), and a wide drag limit for the colour wheel.
+    pub const DOCK_TOOLS: DockSize = DockSize { default: 260.0, min: 256.0, max: 420.0 };
+    /// A number field in a tool bar or a transform box.
+    pub const NUMBER_W: f32 = 74.0;
+    /// A drop-down panel with a section list beside its rows (the brush settings).
+    pub const DROP_WIDE: f32 = 500.0;
+    /// A drop-down panel of one column of rows (gradient, symmetry).
+    pub const DROP_NARROW: f32 = 300.0;
+    /// A gallery popover (Paint's canvases).
+    pub const GALLERY_W: f32 = 472.0;
+    /// A small tool window (an adjustment).
+    pub const WINDOW_NARROW_W: f32 = 340.0;
     /// A log or type-test strip under the work area.
     pub const DOCK_BOTTOM: DockSize = DockSize { default: 120.0, min: 60.0, max: 300.0 };
     /// A modal-sized window that shows a picture or a board.
     pub const WINDOW_PICTURE: (f32, f32) = (720.0, 520.0);
     /// A generator window.
     pub const WINDOW_FORM_W: f32 = 560.0;
+}
+
+/// A design width for a popover or window, never wider than the window less a gap each side: a small window shows
+/// it narrower, not cut off.
+pub fn fit_width(ctx: &egui::Context, design: f32) -> f32 {
+    design.min(ctx.content_rect().width() - 2.0 * size::GAP_L)
 }
 
 pub const LABEL_W: f32 = 150.0;

@@ -77,7 +77,6 @@ mod symmetry_ui;
 mod text_edit;
 mod timelapse;
 mod tip_cursor;
-mod tip_picker;
 mod tool_bar;
 mod tool_column;
 mod tool_icons;
@@ -583,11 +582,6 @@ pub struct Paint {
     /// The canvas size in pixels, kept for the view's turning point.
     page_px: egui::Vec2,
 }
-
-/// Dock sizes: narrower than DOCK_MIN_W would cut off buttons and text, so a drag cannot go below it (QA-0154).
-const DOCK_W: f32 = 260.0;
-const DOCK_MIN_W: f32 = 256.0;
-const DOCK_MAX_W: f32 = 420.0;
 
 /// What the cursor's tip edge was made from: the tip's name and picture size, its type and hardness.
 type TipKey = (String, u64, usize, u32);

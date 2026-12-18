@@ -1,5 +1,6 @@
 //! Paint's scripted scenario and benchmark used by the test harness.
 use super::*;
+use crate::gfx::brush::settings::key;
 
 impl Paint {
     pub(super) fn scenario(&mut self, cx: &mut TabCtx) {
@@ -44,8 +45,8 @@ impl Paint {
         self.set_color(1, [0xff, 0xff, 0xff]);
         stroke(self, d, Tool::Line, &[(2, 60), (60, 56)], 1);
         self.pick_pinned(crate::gfx::brush::kiln::DITHER);
-        self.tool_brush_mut().vals.set("dither_pat", 1.0);
-        self.tool_brush_mut().vals.set("size", 3.0);
+        self.tool_brush_mut().vals.set(key::DITHER_PAT, 1.0);
+        self.tool_brush_mut().vals.set(key::SIZE, 3.0);
         stroke(self, d, Tool::Brush, &[(26, 6), (50, 16)], 1);
         self.select_tool(Tool::Brush);
         self.set_color(1, [0x5a, 0x8a, 0x2e]);

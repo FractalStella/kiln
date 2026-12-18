@@ -5,12 +5,12 @@
 use super::drops::Drop;
 use super::lasso::SelMode;
 use super::{Doc, Paint, Tool, ToolKind, actions, soft};
+use crate::gfx::brush::settings::{Key, key};
 use crate::theme::{BarSlider, GROUP_2, GROUP_5, size};
 use eframe::egui;
 
 /// Widths in the bar: a bar slider and a number field.
 const SLIDER_W: f32 = 150.0;
-const NUMBER_W: f32 = 74.0;
 
 /// A bar slider at a fixed width, so the row never moves under the pointer.
 /// The widest the brush name shows in the tool bar; a longer one ends in an ellipsis and the tip has it whole.
@@ -21,7 +21,7 @@ fn slider(ui: &mut egui::Ui, s: BarSlider, tip: &str) -> bool {
 }
 
 fn number<N: egui::emath::Numeric>(ui: &mut egui::Ui, v: &mut N, range: std::ops::RangeInclusive<N>, pre: &str, suf: &str, tip: &str) {
-    ui.add_sized([NUMBER_W, size::CONTROL], crate::theme::drag_value(v).range(range).prefix(pre).suffix(suf)).on_hover_text(tip);
+    ui.add_sized([size::NUMBER_W, size::CONTROL], crate::theme::drag_value(v).range(range).prefix(pre).suffix(suf)).on_hover_text(tip);
 }
 
 /// A whole-pixel size as the brush's Size bar, so every tool's size is the same control.
@@ -46,12 +46,12 @@ pub fn tool_name(t: Tool) -> &'static str {
 
 /// The brush values the tool bar shows as sliders: id in the brush, label, icon, colour, range and tip. Lasso fill shows
 /// Opacity and Steady from the same rows, so the fill is set like a brush stroke.
-fn brush_values() -> [(&'static str, &'static str, &'static str, egui::Color32, std::ops::RangeInclusive<f32>, &'static str); 4] {
+fn brush_values() -> [(Key, &'static str, &'static str, egui::Color32, std::ops::RangeInclusive<f32>, &'static str); 4] {
     [
-        ("size", "Size", "scale", GROUP_2, 1.0..=500.0, "How wide the brush is (Alt + right drag sideways on the canvas)"),
-        ("opacity", "Opacity", "mask", GROUP_5, 1.0..=100.0, "The darkest one stroke can get (Alt + right drag up and down)"),
-        ("flow", "Flow", "fog", GROUP_5, 1.0..=100.0, "How fast colour builds up"),
-        ("stabilize", "Steady", "curve", GROUP_5, 0.0..=95.0, "Smooths out a shaky hand"),
+        (key::SIZE, "Size", "scale", GROUP_2, 1.0..=500.0, "How wide the brush is (Alt + right drag sideways on the canvas)"),
+        (key::OPACITY, "Opacity", "mask", GROUP_5, 1.0..=100.0, "The darkest one stroke can get (Alt + right drag up and down)"),
+        (key::FLOW, "Flow", "fog", GROUP_5, 1.0..=100.0, "How fast colour builds up"),
+        (key::STABILIZE, "Steady", "curve", GROUP_5, 0.0..=95.0, "Smooths out a shaky hand"),
     ]
 }
 
@@ -140,7 +140,7 @@ impl Paint {
         let v = &mut self.tool_brush_mut().vals;
         match paints {
             soft::Paints::Dither => {
-                let mut pat = v.pick("dither_pat");
+                let mut pat = v.pick(key::DITHER_PAT);
                 if crate::theme::segmented_icons(
                     ui,
                     &mut pat,
@@ -151,27 +151,27 @@ impl Paint {
                         (3, "library", "", "Columns"),
                     ],
                 ) {
-                    v.set("dither_pat", pat as f32);
+                    v.set(key::DITHER_PAT, pat as f32);
                 }
                 if pat == 1 {
-                    let mut pct = v.num("dither_density");
+                    let mut pct = v.num(key::DITHER_DENSITY);
                     if slider(
                         ui,
                         BarSlider::new(&mut pct, 0.0..=100.0, "Density").icon("scatter", GROUP_5).suffix(" %"),
                         "How much of the brush colour shows",
                     ) {
-                        v.set("dither_density", pct);
+                        v.set(key::DITHER_DENSITY, pct);
                     }
                 }
             }
             soft::Paints::Clone | soft::Paints::Heal => {
-                let mut hard = v.num("hardness");
+                let mut hard = v.num(key::HARDNESS);
                 if slider(
                     ui,
                     BarSlider::new(&mut hard, 0.0..=100.0, "Hardness").icon("brush", GROUP_2).suffix(" %"),
                     "How much of the dab is solid before its edge fades",
                 ) {
-                    v.set("hardness", hard);
+                    v.set(key::HARDNESS, hard);
                 }
             }
             _ => {}
@@ -202,7 +202,7 @@ impl Paint {
             self.drop_button(&r, Drop::Brush);
             let v = &mut self.tool_brush_mut().vals;
             for (id, label, icon, colour, range, tip) in brush_values() {
-                if tool == Tool::Eraser && matches!(id, "flow" | "stabilize") {
+                if tool == Tool::Eraser && matches!(id, key::FLOW | key::STABILIZE) {
                     continue;
                 }
                 let mut x = v.num(id);
@@ -316,7 +316,7 @@ impl Paint {
                     if self.opts.lasso_fill {
                         let v = &mut self.kit.brush_for_mut(Tool::Brush).vals;
                         for (id, label, icon, colour, range, tip) in
-                            brush_values().into_iter().filter(|r| matches!(r.0, "opacity" | "stabilize"))
+                            brush_values().into_iter().filter(|r| matches!(r.0, key::OPACITY | key::STABILIZE))
                         {
                             let mut x = v.num(id);
                             if slider(

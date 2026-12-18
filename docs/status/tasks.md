@@ -69,10 +69,10 @@ Hidden and off for now (`Hidden::HoldSnap` in `tools::HIDDEN`). When it comes ba
 
 ## Small
 - Paint cleanup from the 2026-12-18 audit (owner: "clean all that"; paused for tokens, start again only when the owner says). Done in PR 215: ToolKit (one owner of brushes and tips), Dither/Clone/Heal only brushes, the eraser a plain tool, picking tests, whole-Shell dock tap test; card 254 (pen tap on a Brushes dock tile) cause unconfirmed, see untested.md. Next, one PR each, in this order:
-  2. Typed keys: brush setting ids as constants or an enum from `settings::TABLE` instead of strings (`vals.num("size")`, 136 uses), the `needs()` dependency in drops.rs as a column of the table, dock ids and `least_body` sizes (docks.rs) as one dock trait or table.
-  3. One brush settings editor: the Brushes module's setting rows become Paint's drop-down rows (owner approved); drops.rs and pressure_panel.rs keep only what is Paint's.
-  4. AidCheck (aids.rs `check_aids`) fails tests instead of printing; undo tests for guides and every selection change (select all, invert, wand, deselect, transform).
-  5. Size tokens: the ~117 local size consts and raw vec2 literals in paint/ become docs/design.md tokens or window-fraction limits (owner approved).
+  2. Typed keys: brush setting ids are `settings::Key` constants (`settings::key::SIZE`, generated list in settings/keys.rs, a test checks them against `TABLE`); done in the Paint, Brushes and brush engine code. Left: dock ids and `least_body` sizes (docks.rs) as one dock trait or table; the `needs()` dependency as a column of `TABLE`; other literal ids in importer/texture code that still call `find("id")`.
+  3b. Brush settings editor follow-ups (design review of stage 3): Paint's Pressure/Tilt/Speed shortcut rows (`pressure_panel`) and the editor's dynamic rows are two looks for the same thing, pick one; drop-down and picture rows do not put their control in the slider rail's column; Paint's Grain section stacks the brush grain picker over the paper grain grid; picture rows have no Back to default.
+  4. Left of AidCheck tests: invert, wand and transform commit (guides and select all/deselect are done).
+  5. Size tokens, first pass done (docs/design.md lists the tokens: dock, number field, drop-down, gallery, narrow window widths, `fit_width`). Left: the other ~100 local size consts in paint/ (new_texture LEFT_W/RIGHT_W, status_bar, tool_bar SLIDER_W, layer_panel, colour_panel...) and `fit_width`/fractions for them, `references.rs` MAX_W, SEL_BAR_HALF_W.
   6. Split the `Paint` struct (~145 fields) into parts, last, in small PRs (owner approved the order).
   Also: move the Paint-only `tool_pins` flag out of the shared `library::Shelf`.
 - Paint Quick access (card 227): taking out or moving an entry has no undo, and brush tiles in the Brushes dock have no right-click "Add to Quick access" (they reach it by dragging onto the dock).

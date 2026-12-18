@@ -23,8 +23,6 @@ const TURN_REACH: f32 = 48.0;
 const TURN_OUT: f32 = 20.0;
 const TURN_HANDLE_R: f32 = 6.0;
 const MIN_SCALE: f32 = 0.02;
-/// Width of a number in the tool bar while the box is up.
-const VALUE_W: f32 = 74.0;
 /// A Twirl, Pinch, Bloat or Restore dab's share of the strength (a stroke lays many), and how many dabs' worth a
 /// second of holding the brush still adds (Liquify keeps working while held).
 const LIQ_DAB: f32 = 0.3;
@@ -979,7 +977,7 @@ impl Paint {
         let mut num = |ui: &mut egui::Ui, v: &mut f32, pre: &str, suf: &str, tip: &str| {
             changed |= ui
                 .add_sized(
-                    [VALUE_W, crate::theme::size::CONTROL],
+                    [crate::theme::size::NUMBER_W, crate::theme::size::CONTROL],
                     crate::theme::drag_value(v).prefix(pre).suffix(suf).max_decimals(0).speed(1.0),
                 )
                 .on_hover_text(tip)
@@ -1061,14 +1059,14 @@ impl Paint {
                 }
             }
             ui.add_sized(
-                [VALUE_W, crate::theme::size::CONTROL],
+                [crate::theme::size::NUMBER_W, crate::theme::size::CONTROL],
                 crate::theme::drag_value(&mut self.opts.liq_size).range(2.0..=1000.0).prefix("⌀ ").suffix(" px").max_decimals(0),
             )
             .on_hover_text("Brush width, in canvas pixels");
             let mut pct = self.opts.liq_strength * 100.0;
             if ui
                 .add_sized(
-                    [VALUE_W, crate::theme::size::CONTROL],
+                    [crate::theme::size::NUMBER_W, crate::theme::size::CONTROL],
                     crate::theme::drag_value(&mut pct).range(1.0..=100.0).suffix(" %").max_decimals(0),
                 )
                 .on_hover_text("Strength of the brush")

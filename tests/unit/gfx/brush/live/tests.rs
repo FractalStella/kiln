@@ -1,5 +1,6 @@
 use super::*;
 use crate::gfx::brush::settings::CSP;
+use crate::gfx::brush::settings::key;
 
 const BLUE: [u8; 4] = [0, 25, 204, 255];
 const YELLOW: [f32; 3] = [1.0, 0.9, 0.0];
@@ -38,7 +39,7 @@ fn pigment_mixing_keeps_a_locked_alpha_and_other_blend_modes() {
 fn only_paints_in_kiln_paint_mix_like_pigment() {
     let mut b = Brush::default();
     assert!(!pigment_mixing(KILN, &b));
-    b.vals.set("mixing", 1.0);
+    b.vals.set(key::MIXING, 1.0);
     assert!(pigment_mixing(KILN, &b));
     assert!(!pigment_mixing(CSP, &b));
 }
@@ -121,7 +122,7 @@ fn stroke_speed() {
         for size in [None, Some(120.0)] {
             let mut b = b.clone();
             if let Some(s) = size {
-                b.vals.set("size", s);
+                b.vals.set(key::SIZE, s);
             }
             let mut c = BenchCanvas { w: 2048, h: 2048, px: vec![255; 2048 * 2048 * 4] };
             let t = std::time::Instant::now();
@@ -140,7 +141,7 @@ fn stroke_speed() {
             println!(
                 "{:>24} {:>5}px  {:>7.2} ms/event  finish {:>7.1} ms",
                 b.name,
-                b.vals.num("size"),
+                b.vals.num(key::SIZE),
                 moving / events as f64,
                 all - moving
             );
@@ -197,7 +198,7 @@ fn a_clone_stroke_copies_the_picture_from_its_source() {
     }
     let mut c = BenchCanvas { w, h, px };
     let mut b = builtin(crate::gfx::brush::kiln::CLONE);
-    b.vals.set("hardness", 100.0);
+    b.vals.set(key::HARDNESS, 100.0);
     let mut s = Stroke::new(&b, (48.0, 16.0), [0, 0, 255], [0, 0, 0], false, false, &Group::new());
     s.copy_from(Source { off: (-32, 0), all: None });
     s.dab(&mut c, (48.0, 16.0), 1.0, None);
