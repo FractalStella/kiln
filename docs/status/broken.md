@@ -2,6 +2,7 @@
 
 One line per bug: what happens, where, how to see it. Delete the line when fixed; the commit message says how.
 
+- Paint with a canvas open: some theme bar or rail re-measures on every frame, so every frame runs two passes (found with a debug beta for card 254; harmless for input since PR 224, but it doubles idle CPU). Which `discard_pass` caller fires is not known yet.
 - Rig 2D at 1280x720: the Timeline toolbar wraps to a second row (All targets, Keys) so it no longer runs off the window, but the dock does not grow, so the ruler, the All keys row and SOUNDS are squeezed. Wants those controls in a menu at narrow widths, or a taller dock after wrapping.
 - Paint's top bar overlaps itself below about 1300 px wide (Workspace, Grid, Tile 3x3 under Kiln keys / Classic keys), the History dock tab is a 10x28 px target, and the right dock is 59 px too wide at 1600x900 (sample). Seen by top_bar_and_text_size_hold_on_every_screen, e2e_no_text_overlaps_on_home_and_every_module, small_click_targets and panel_overflow; the Paint UI rebuild replaces this bar and these docks.
 - On GitHub (no GPU, 2 engine tests at a time), one engine test failed once and passed on retry in beta dry runs 3 and 4 (2026-12-12): `e2e_running_game_tree_and_properties_can_be_inspected_and_edited`. tools/test.sh counts a pass on retry as a pass. Not looked into yet.
