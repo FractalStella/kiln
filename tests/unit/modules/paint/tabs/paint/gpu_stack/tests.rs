@@ -43,7 +43,8 @@ fn mixed_stack() -> (Stack, PixBuf) {
 
 fn mixed_stack_in(space: BlendSpace) -> (Stack, PixBuf) {
     let mut live = PixBuf::new(W, H, pattern(0).iter().enumerate().map(|(i, v)| if i % 4 == 3 { 255 } else { *v }).collect());
-    let mut s = Stack { blend: space, ..Stack::default() };
+    let mut s = Stack::default();
+    s.blend = space;
     let add = |s: &mut Stack, live: &mut PixBuf, seed: u32, mode: &str, opacity: f32| {
         s.add(live, Some(pattern(seed)), None);
         let k = s.active;
@@ -281,7 +282,8 @@ fn a_clipped_layer_takes_its_base_opacity() {
     let Some(g) = gpu() else { return };
     for (base_opacity, clip_opacity, mode) in [(0.9, 0.8, "Overlay"), (0.5, 1.0, "Normal")] {
         let mut live = PixBuf::new(W, H, pattern(0).iter().enumerate().map(|(i, v)| if i % 4 == 3 { 255 } else { *v }).collect());
-        let mut s = Stack { blend: BlendSpace::Gamma, ..Stack::default() };
+        let mut s = Stack::default();
+        s.blend = BlendSpace::Gamma;
         s.add(&mut live, Some(pattern(3)), None);
         let k = s.active;
         s.list[k].mode = MODES.iter().position(|m| *m == mode).unwrap() as u8;
