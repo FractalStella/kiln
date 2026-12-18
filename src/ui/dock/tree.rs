@@ -267,8 +267,7 @@ pub fn share_out(room: f32, slots: &[Slot]) -> Vec<f32> {
     loop {
         let left = (room - (0..slots.len()).filter(|i| pinned[*i]).map(|i| len[i]).sum::<f32>()).max(0.0);
         let shares: f32 = (0..slots.len()).filter(|i| !pinned[*i]).map(|i| slots[i].share).sum::<f32>().max(1e-3);
-        let short: Vec<usize> =
-            (0..slots.len()).filter(|i| !pinned[*i] && left * slots[*i].share / shares < slots[*i].least).collect();
+        let short: Vec<usize> = (0..slots.len()).filter(|i| !pinned[*i] && left * slots[*i].share / shares < slots[*i].least).collect();
         if short.is_empty() {
             for i in (0..slots.len()).filter(|i| !pinned[*i]) {
                 len[i] = left * slots[i].share / shares;
