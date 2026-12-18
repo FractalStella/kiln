@@ -383,6 +383,33 @@ pub fn drive_icon(ui: &mut egui::Ui, col: Color32) {
     p.rect_filled(Rect::from_center_size(pos2(c.x + 2.0, c.y), vec2(4.0, 9.0)), 0.0, col);
 }
 
+/// `glyph` drawn `width` wide instead of `size::ICON`. The glyphs are drawn for the icon size, so the shapes it
+/// adds are scaled about `c` afterwards (line widths too) rather than every glyph taking a size.
+pub fn glyph_sized(p: &Painter, id: &str, c: Pos2, col: Color32, width: f32) {
+    let first = p.add(Shape::Noop);
+    glyph(p, id, c, col);
+    let end = p.add(Shape::Noop);
+    let s = width / size::ICON;
+    let t = egui::emath::TSTransform::new(c.to_vec2() * (1.0 - s), s);
+    p.ctx().graphics_mut(|g| {
+        let list = g.entry(p.layer_id());
+        for i in first.0 + 1..end.0 {
+            list.mutate_shape(egui::layers::ShapeIdx(i), |cs| cs.shape.transform(t));
+        }
+    });
+}
+
+/// A `size::BADGE` icon at the bottom right corner inside `rect` (a thumbnail), on a backing that keeps it readable
+/// over any picture. Returns the badge's rect, for its tooltip.
+pub fn corner_badge(p: &Painter, rect: Rect, id: &str, col: Color32) -> Rect {
+    let badge = Rect::from_min_size(rect.right_bottom() - vec2(size::BADGE, size::BADGE), vec2(size::BADGE, size::BADGE));
+    // The key-cap corner (3 px); the backing is mostly opaque so the picture under it can't hide the icon.
+    p.rect_filled(badge, 3.0, a(DOCK, 217));
+    // Glyphs keep about 1 px clear inside their box, so a full-size one stays off the backing's edge.
+    glyph_sized(p, id, badge.center(), col, size::BADGE);
+    badge
+}
+
 pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
     use std::f32::consts::{FRAC_PI_2, PI, TAU};
     let st = Stroke::new(1.5, col);

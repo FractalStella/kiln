@@ -1,3 +1,4 @@
+use super::super::{Edit, LayerKind};
 use super::*;
 
 const RED: [u8; 4] = [255, 0, 0, 255];
@@ -51,7 +52,8 @@ fn fill_layer_adds_and_rasterizes() {
     assert_eq!(&s.flat(&live)[0..4], &RED[..]);
     s.rasterize();
     assert!(s.list[s.active].fill.is_none());
-    assert!(!s.refuses_paint());
+    assert_eq!(s.list[s.active].kind(), LayerKind::Pixels);
+    assert_eq!(s.why_not(Edit::Paint), None);
 }
 
 #[test]

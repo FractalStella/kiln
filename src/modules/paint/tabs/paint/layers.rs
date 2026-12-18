@@ -5,6 +5,7 @@ mod draw_plan;
 mod effects;
 mod fill_layer;
 mod folders;
+mod kind;
 mod mask;
 mod picks;
 mod text_layer;
@@ -13,6 +14,7 @@ pub use draw_plan::{Draw as PlanDraw, Picture, Step as PlanStep};
 pub use effects::{Effects, MAX_OFFSET as FX_MAX_OFFSET, MAX_SIZE as FX_MAX_SIZE};
 pub use fill_layer::{Fill, KINDS as FILL_KINDS, Kind as FillKind};
 pub use folders::Place;
+pub use kind::{Edit, LayerKind};
 pub use mask::{mask_value, values_to_mask};
 pub use text_layer::{ALIGNS, Align, FONTS, GAP as TEXT_GAP, MAX_SIZE as TEXT_MAX, TextLayer};
 pub use text_layer::{

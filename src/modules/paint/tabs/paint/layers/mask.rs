@@ -48,11 +48,6 @@ impl Stack {
     pub fn editing_mask(&self) -> bool {
         self.mask_edit
     }
-    /// Paint tools leave the current target alone: locked pixels, or a fill or text layer's pixels (its mask takes paint).
-    pub fn refuses_paint(&self) -> bool {
-        let l = &self.list[self.active];
-        l.lock_pixels || ((l.fill.is_some() || l.text.is_some()) && !self.mask_edit)
-    }
     /// The mask of layer `k`, wherever it is now.
     pub fn mask_px<'a>(&'a self, k: usize, live: &'a PixBuf) -> Option<&'a PixBuf> {
         if !self.list[k].masked {

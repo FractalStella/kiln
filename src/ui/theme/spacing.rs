@@ -36,6 +36,8 @@ pub mod size {
     pub const CONTROL: f32 = 22.0;
     /// An icon.
     pub const ICON: f32 = 16.0;
+    /// A small icon in a corner of a thumbnail (a layer's kind): `theme::corner_badge`.
+    pub const BADGE: f32 = 12.0;
     /// A tool button in a tool column or strip.
     pub const TOOL_BUTTON: f32 = 32.0;
     /// A panel footer: create actions left, Delete right.

@@ -99,10 +99,8 @@ pub(super) fn pick_range(rows: &[u32], from: u32, to: u32) -> Vec<u32> {
 
 /// What a row's menu needs to know about its layer.
 struct RowFacts {
-    folder: bool,
+    kind: layers::LayerKind,
     isolated: bool,
-    fill: bool,
-    text: bool,
     effects: bool,
     clipped: bool,
     locked: bool,
@@ -121,10 +119,8 @@ impl RowFacts {
         let l = &d.stack.list[k];
         let n = d.stack.list.len();
         RowFacts {
-            folder: l.folder,
+            kind: l.kind(),
             isolated: l.isolated,
-            fill: l.fill.is_some(),
-            text: l.text.is_some(),
             effects: l.effects.any(),
             clipped: l.clipped,
             locked: l.lock_pixels,
@@ -149,7 +145,9 @@ fn row_menu(resp: &egui::Response, f: &RowFacts, out: &mut Option<Menu>) {
 /// The entries of a layer's menu, shared by the row's right-click menu and the Layer menu of the menu bar.
 fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
     use crate::theme::{DANGER, GROUP_2, GROUP_5, GROUP_6, INFO, SUCCESS, TEXT_SECONDARY, enabled_group, menu_item_icon};
-    let what = if f.folder { "folder" } else { "layer" };
+    use layers::LayerKind;
+    let folder = f.kind == LayerKind::Folder;
+    let what = if folder { "folder" } else { "layer" };
     // Set outside `item`, which holds `out` for the whole menu (this entry carries a tooltip, `item` has none).
     let mut iso = false;
     {
@@ -163,11 +161,11 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         item(ui, true, "", "plus", SUCCESS, "New layer below", Menu::Below);
         item(ui, true, "", "bucket", GROUP_5, "New solid fill layer", Menu::SolidFill);
         item(ui, true, "", "grid", GROUP_5, "New pattern layer", Menu::PatternFill);
-        if f.fill {
+        if f.kind == LayerKind::Fill {
             item(ui, true, "", "gear", GROUP_5, "Fill settings...", Menu::FillSettings);
             item(ui, true, "", "pencil", TEXT_SECONDARY, "Rasterize fill", Menu::Rasterize);
         }
-        if f.text {
+        if f.kind == LayerKind::Text {
             item(ui, true, "", "pencil", TEXT_SECONDARY, "Rasterize text", Menu::Rasterize);
         }
         item(ui, true, "", "folder", GROUP_2, &for_picks("Group", f.picks, what), Menu::Group);
@@ -176,7 +174,7 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         ui.separator();
         let clip = if f.clipped { "Unclip from the layer below" } else { "Clip to layer below" };
         item(ui, true, "", "clip", INFO, clip, Menu::Clip);
-        if !f.folder {
+        if !folder {
             item(ui, true, "", "lock", TEXT_SECONDARY, if f.locked { "Unlock pixels" } else { "Lock pixels" }, Menu::Lock);
         } else {
             let (text, tip) = if f.isolated {
@@ -189,14 +187,14 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
                 ui.close();
             }
         }
-        item(ui, !f.folder, "A folder has no pixels of its own", "select", GROUP_6, "Select pixels", Menu::SelectPixels);
-        if !f.folder {
+        item(ui, !folder, "A folder has no pixels of its own", "select", GROUP_6, "Select pixels", Menu::SelectPixels);
+        if !folder {
             item(ui, true, "", "fxlayer", FX_TINT, "Layer effects...", Menu::Effects);
             if f.effects {
                 item(ui, true, "", "check", FX_TINT, "Apply effects", Menu::ApplyEffects);
             }
         }
-        if f.folder {
+        if folder {
             item(ui, true, "", "layers", INFO, "Convert to layer", Menu::Convert);
         }
         ui.separator();
@@ -411,7 +409,8 @@ impl Paint {
                         let (rect, thumb) = ui.allocate_exact_size(egui::vec2(PREVIEW, PREVIEW), egui::Sense::click());
                         thumb_clicked = thumb.clicked();
                         if l.folder {
-                            crate::theme::glyph(ui.painter(), "folder", rect.center(), crate::theme::glyph_tint("folder"));
+                            let kind = layers::LayerKind::Folder;
+                            crate::theme::glyph(ui.painter(), kind.icon(), rect.center(), kind.colour());
                         } else {
                             crate::app::wallpaper::solid(ui, rect, crate::app::wallpaper::Solid::Thumbnail);
                             crate::ui::canvas2d::checker_with(ui.painter(), rect, PREVIEW / 6.0, crate::theme::CONTROL, crate::theme::DOCK);
@@ -427,19 +426,10 @@ impl Paint {
                             );
                         }
                         if !l.folder {
-                            // The kind of layer, in a chip at the thumbnail's corner: text, fill or picture (paint).
-                            let (kind, tip, tint) = if l.text.is_some() {
-                                ("text", "Text layer", crate::theme::GROUP_7)
-                            } else if l.fill.is_some() {
-                                ("bucket", "Fill layer", crate::theme::GROUP_4)
-                            } else {
-                                ("brush", "Picture layer", crate::theme::GROUP_2)
-                            };
-                            let chip = egui::Rect::from_min_size(rect.right_bottom() - egui::vec2(11.0, 11.0), egui::vec2(11.0, 11.0));
-                            // A backing keeps the small icon readable over any thumbnail picture.
-                            ui.painter().rect_filled(chip, 3.0, crate::theme::DOCK.gamma_multiply(0.85));
-                            crate::theme::glyph(ui.painter(), kind, chip.center(), tint);
-                            ui.interact(chip, egui::Id::unique("layer_kind").with(k), egui::Sense::hover()).on_hover_text(tip);
+                            // The kind of layer, in a badge at the thumbnail's corner: text, fill or picture (paint).
+                            let kind = l.kind();
+                            let badge = crate::theme::corner_badge(ui.painter(), rect, kind.icon(), kind.colour());
+                            ui.interact(badge, egui::Id::unique("layer_kind").with(k), egui::Sense::hover()).on_hover_text(kind.label());
                         }
                         if l.tint_on {
                             let strip = egui::Rect::from_min_size(rect.left_top(), egui::vec2(TINT_STRIP, rect.height()));

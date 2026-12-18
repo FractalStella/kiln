@@ -186,7 +186,7 @@ impl Paint {
 
     /// `fill_shape` with the paint laid at `opacity` (0 to 1) of the colour's own: Lasso fill uses the brush's Opacity.
     fn fill_shape_at(&mut self, doc: &mut Doc, area: super::buf::Rect, shape: Option<lasso::Shape>, opacity: f32) {
-        if self.refuse_folder(doc) || self.refuse_locked(doc) {
+        if self.refuse(doc, layers::Edit::Paint) {
             return;
         }
         let area = area.clip(doc.buf.w, doc.buf.h);

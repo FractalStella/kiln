@@ -136,7 +136,7 @@ Every gap comes from this scale, by name; nothing in between.
 - Thin slider (docks): a 3 px track, SPACE_XS under the row, filled TEXT_SECONDARY (docks and the Adjust windows; the filled bar stays in tool bars; Left and Right step the bar under the pointer).
 
 ## Sizes (theme::size, Redesign system)
-- HEADER 28 (panel header), ROW 30 (body row; ROW_TALL 34 with a thumbnail), CONTROL 22 (control rows and their controls), ICON 16, TOOL_BUTTON 32, FOOTER 30.
+- HEADER 28 (panel header), ROW 30 (body row; ROW_TALL 34 with a thumbnail), CONTROL 22 (control rows and their controls), ICON 16, BADGE 12 (an icon on a thumbnail corner, `theme::corner_badge`), TOOL_BUTTON 32, FOOTER 30.
 - INSET 8 from every panel edge; gaps GAP_S 4, GAP_M 8, GAP_L 12; SPLIT 2 (the dark gap between docks); TAB_UNDERLINE 2; SELECTED_EDGE 2; tooltips after TOOLTIP_DELAY 0.5 s.
 - Text: text::PANEL 12 for panel tabs, body rows and values; SMALL 11 for units and keys.
 - One panel frame for every panel: crate::ui::dock (PanelSpec: tabs, menu, fold, control rows, body, footer). The dock host draws it; the body fills its frame; the dock moves by dragging its tab.
@@ -158,7 +158,7 @@ Mockups: docs/design/redesign-modules/*.png (13 modules, Home, Shell, Adaptive, 
 - Quiet warm charcoal chrome. Surfaces: window gap #080606, back #120f0e, dock #1a1614, header #151110, field #0f0c0b, control #241e1b, hover #2e2622, line #2a221e, selected #2f2723. Text: #f3ebe4, #c9bbb0, #a39385. Dark 1 to 3 px gaps split docks, never outlines.
 - Ember orange #ff7a2e only marks what is current (active tab underline, active tool, playhead, selected key). One filled main action per screen in #b84000 at the right of the module bar. Selected rows: selected fill plus a 2 px edge in the secondary text colour.
 - Icons over text, each in its group colour; related things share a colour. Every icon-only button has a tooltip label. Sentence case, units beside numbers, 11 px for units and keys.
-- One panel frame for every panel (data, drawn by the dock host): 28 px header with tabs, menu and fold; optional 22 px control rows; 30 to 34 px body rows; 30 px footer. 12 px body text. 8 px inset from every panel edge; gaps 4, 8, 12.
+- One panel frame for every panel (data, drawn by the dock host): 28 px header with tabs, menu and fold; optional 22 px control rows; 30 to 34 px body rows; 30 px footer. 12 px body text. 8 px inset from every panel edge; gaps 4, 8, 12. Icons 16 px, corner badges 12 px (Fractal, 2026-12-17).
 - Behaviour rules for every module are in docs/design/paint-ui/redesign/README.md (five control states, tooltips after 500 ms, nothing moves under the pointer, popovers anchored, one toast with Undo, confirm only the irreversible, empty and error states with a fixing button, motion 80 and 120 ms).
 
 ### Layout
