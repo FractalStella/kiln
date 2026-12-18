@@ -20,7 +20,6 @@ pub(super) struct Live {
 }
 
 /// The window's width.
-const WIN_W: f32 = 340.0;
 /// The Levels, Threshold and Curves pictures.
 const GRAPH_H: f32 = 96.0;
 const CURVE_SIDE: f32 = 220.0;
@@ -303,7 +302,7 @@ impl Paint {
         };
         let (kind, target) = (live.kind, live.target.clone());
         let r = self.canvas_rect;
-        let w = WIN_W.min(r.width() - 2.0 * crate::theme::size::INSET).max(200.0);
+        let w = crate::theme::size::WINDOW_NARROW_W.min(r.width() - 2.0 * crate::theme::size::INSET).max(200.0);
         let at = pos2(r.right() - w - crate::theme::size::INSET, r.top() + crate::theme::size::INSET + crate::theme::size::RULER);
         let mut act = None;
         // A floating card, not a modal: the canvas behind it still pans and zooms (QA F14); only Esc or Cancel cancels.

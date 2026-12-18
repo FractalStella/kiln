@@ -10,7 +10,6 @@ use eframe::egui;
 
 /// Widths in the bar: a bar slider and a number field.
 const SLIDER_W: f32 = 150.0;
-const NUMBER_W: f32 = 74.0;
 
 /// A bar slider at a fixed width, so the row never moves under the pointer.
 /// The widest the brush name shows in the tool bar; a longer one ends in an ellipsis and the tip has it whole.
@@ -21,7 +20,7 @@ fn slider(ui: &mut egui::Ui, s: BarSlider, tip: &str) -> bool {
 }
 
 fn number<N: egui::emath::Numeric>(ui: &mut egui::Ui, v: &mut N, range: std::ops::RangeInclusive<N>, pre: &str, suf: &str, tip: &str) {
-    ui.add_sized([NUMBER_W, size::CONTROL], crate::theme::drag_value(v).range(range).prefix(pre).suffix(suf)).on_hover_text(tip);
+    ui.add_sized([size::NUMBER_W, size::CONTROL], crate::theme::drag_value(v).range(range).prefix(pre).suffix(suf)).on_hover_text(tip);
 }
 
 /// A whole-pixel size as the brush's Size bar, so every tool's size is the same control.

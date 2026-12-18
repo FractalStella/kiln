@@ -1,8 +1,6 @@
 //! Paint's tool column, document picker, gallery, top bar and palettes.
 use super::*;
-
 /// The Canvases list's width, a design size (never wider than the window, `gallery`). Its cells follow the list view (`ui::list_view`).
-const GALLERY_W: f32 = 472.0;
 /// The Canvases list's name for its saved list view.
 const GALLERY_DOCK: &str = "paint.canvases";
 /// The gap between cells, the scrollbar's room and the list's tallest height.
@@ -268,7 +266,7 @@ impl Paint {
         self.dialog = Some(Dialog::New(Box::new(new_texture::Form::new(name, new_texture::load_memory()))));
     }
     pub(super) fn gallery(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
-        let width = GALLERY_W.min(ui.ctx().content_rect().width() - 2.0 * crate::theme::size::GAP_L);
+        let width = crate::theme::fit_width(ui.ctx(), crate::theme::size::GALLERY_W);
         ui.set_width(width);
         let mut mode = crate::ui::list_view::ListMode::default();
         ui.horizontal(|ui| {
