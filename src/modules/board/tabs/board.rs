@@ -1783,7 +1783,7 @@ impl Board {
                                             swatches(ui, &mut col.color);
                                         });
                                         ui.horizontal(|ui| {
-                                            ui.label("WIP limit (max cards)");
+                                            ui.label("WIP limit");
                                             ui.add(egui::DragValue::new(&mut col.wip).range(0..=99))
                                                 .on_hover_text("Most cards this column should hold; 0 = no limit");
                                         });
@@ -3181,10 +3181,8 @@ impl Board {
                                 ui.selectable_value(&mut col.state, s as u8, *t);
                             }
                         });
-                    ui.add(egui::DragValue::new(&mut col.wip).range(0..=99).prefix("Max ").custom_formatter(|v, _| {
-                        if v == 0.0 { "no limit".to_string() } else { format!("{v}") }
-                    }))
-                    .on_hover_text("Work-in-progress limit: the most cards this column should hold at once (0 = no limit). The column header turns red when it is over.");
+                    ui.add(egui::DragValue::new(&mut col.wip).range(0..=99).suffix(" cards").special_value_text("no limit"))
+                        .on_hover_text("WIP limit: the most cards this column should hold (0 = no limit)");
                     let r = ui.allocate_exact_size(vec2(14.0, 14.0), egui::Sense::click());
                     ui.painter().rect_filled(r.0, 4.0, rgb(col.color));
                     if r.1.on_hover_text("Click for the next colour").clicked() {
@@ -3199,7 +3197,9 @@ impl Board {
                             col_op = Some((ci, 1));
                         }
                     });
-                    if n_cols > 1 && crate::theme::icon_btn(ui, "close", "").on_hover_text("Delete this column (its cards move to the neighbour)").clicked() {
+                    if n_cols > 1
+                        && crate::theme::icon_btn(ui, "close", "").on_hover_text("Delete column (cards move to its neighbour)").clicked()
+                    {
                         col_op = Some((ci, 0));
                     }
                     ui.end_row();
@@ -3221,7 +3221,9 @@ impl Board {
                 None => {}
             }
             ui.separator();
-            ui.label(egui::RichText::new("Types").font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold())).color(theme::TEXT_MUTED));
+            ui.label(
+                egui::RichText::new("Types").font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold())).color(theme::TEXT_MUTED),
+            );
             if bd.kinds.len() < KINDS.len() {
                 bd.kinds.resize(KINDS.len(), String::new());
             }
@@ -3233,7 +3235,11 @@ impl Board {
                 });
             }
             ui.separator();
-            ui.label(egui::RichText::new("Priorities").font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold())).color(theme::TEXT_MUTED));
+            ui.label(
+                egui::RichText::new("Priorities")
+                    .font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold()))
+                    .color(theme::TEXT_MUTED),
+            );
             if bd.prios.len() < PRIORITY.len() {
                 bd.prios.resize(PRIORITY.len(), String::new());
             }

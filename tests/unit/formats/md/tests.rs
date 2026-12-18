@@ -46,3 +46,11 @@ fn reads_the_usual_markdown() {
     );
     assert_eq!(esc("<a&b>"), "&lt;a&amp;b&gt;");
 }
+
+#[test]
+fn html_img_line_is_a_picture() {
+    for t in ["<img src=\"a.png\" alt=\"x\">", "<img alt='x' src='a.png' />"] {
+        assert_eq!(parse(t), vec![Block::Image("x".into(), "a.png".into())], "{t}");
+    }
+    assert!(!matches!(parse("<img src=\"a.png\"> text")[0], Block::Image(..)));
+}

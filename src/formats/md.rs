@@ -260,6 +260,22 @@ pub fn to_html(blocks: &[Block]) -> String {
     o
 }
 
+/// A line that is one HTML `<img src=".." alt="..">` tag (what GitHub and chat apps paste for a picture).
+fn html_img(t: &str) -> Option<(String, String)> {
+    let inner = t.strip_prefix("<img")?.strip_suffix('>')?.trim_end_matches('/');
+    if !inner.starts_with(char::is_whitespace) || inner.contains('<') {
+        return None;
+    }
+    // First match wins; a src URL that itself contains " alt=" is not supported.
+    let attr = |name: &str| {
+        let at = inner.find(&format!(" {name}="))? + name.len() + 2;
+        let rest = &inner[at..];
+        let q = rest.chars().next().filter(|c| *c == '"' || *c == '\'')?;
+        rest[1..].split(q).next().map(str::to_string)
+    };
+    Some((attr("alt").unwrap_or_default(), attr("src")?))
+}
+
 #[cfg(test)]
 #[path = "../../tests/unit/formats/md/tests.rs"]
 mod tests;
@@ -294,18 +310,3 @@ pub fn md_to_outline(text: &str) -> String {
 #[cfg(test)]
 #[path = "../../tests/unit/formats/md/outline_tests.rs"]
 mod outline_tests;
-
-/// A line that is one HTML `<img src=".." alt="..">` tag (what GitHub and chat apps paste for a picture).
-fn html_img(t: &str) -> Option<(String, String)> {
-    let inner = t.strip_prefix("<img")?.strip_suffix('>')?.trim_end_matches('/');
-    if !inner.starts_with(char::is_whitespace) || inner.contains('<') {
-        return None;
-    }
-    let attr = |name: &str| {
-        let at = inner.find(&format!(" {name}="))? + name.len() + 2;
-        let rest = &inner[at..];
-        let q = rest.chars().next().filter(|c| *c == '"' || *c == '\'')?;
-        rest[1..].split(q).next().map(str::to_string)
-    };
-    Some((attr("alt").unwrap_or_default(), attr("src")?))
-}
