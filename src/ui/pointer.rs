@@ -1,15 +1,8 @@
 //! The pointer as the whole app sees it: one sample per window, and a hover filter for pens.
 //!
-//! `Pointer::of` is where code asks "where is the pointer, and is a button or the pen down". Hover position
-//! (`hover_pos`) is empty while a pen or finger is down, and `interact_pos` lags or lingers by device, so overlays
-//! that each picked one of them vanished with a pen (QA-0178, 0179, 0180). One sample, built once per pass from the
-//! events, is the same answer for every overlay, tool and panel.
-//!
-//! `steady_hover` runs on every window's raw input before egui reads it. A pen held over a tablet never rests: its
-//! position shivers by a pixel or two, and egui restarts every tooltip's wait on each move, so tips never opened with
-//! a pen (QA-0118, 0123, 0230). A pen that hovers within `PEN_DWELL` of where it last settled sends egui no move, so
-//! egui sees a pen at rest and its own tooltips (all of them, whoever wrote them) open after the usual delay. The
-//! sample keeps the true position, so what Paint draws under the pen never lags.
+//! Paint overlays that each read hover_pos or interact_pos vanished with a pen (QA-0178..0180): `Pointer::of` is the
+//! one answer. egui restarts every tooltip's wait on each pointer move, and a pen never rests (QA-0118, 0230), so
+//! `steady_hover` hides a hovering pen's shiver from egui while the sample keeps the true position.
 
 use egui::{Context, Event, Id, Pos2, RawInput};
 
@@ -22,18 +15,15 @@ const PEN_RECENT: f64 = 2.0;
 /// Where the pointer is now.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Pointer {
-    /// The true position, unfiltered: kept while a button or the pen is down, `None` when it left the window.
+    /// The true position, unfiltered, kept while a button or the pen is down; `None` once it left the window.
     pub pos: Option<Pos2>,
-    /// A mouse button, a finger or the pen is down.
-    pub held: bool,
 }
 
 impl Pointer {
     /// The sample for the window being drawn.
     pub fn of(ctx: &Context) -> Pointer {
-        let held = ctx.input(|i| i.pointer.any_down());
         let pos = ctx.data(|d| d.get_temp::<Sample>(sample_id(ctx.viewport_id()))).and_then(|s| s.exact);
-        Pointer { pos, held }
+        Pointer { pos }
     }
 }
 
@@ -50,7 +40,7 @@ pub(crate) struct Sample {
     anchor: Option<Pos2>,
     /// A button is down (pressed events minus released ones).
     down: u8,
-    /// When the pen last gave pressure.
+    /// When the pen last sent a frame or pressure.
     pen_at: Option<f64>,
 }
 
@@ -91,10 +81,14 @@ impl Sample {
 
 /// Runs on each window's raw input (`App::raw_input_hook`), after pen and test events were added and before the pen's
 /// touches are taken out for `tablet::merged`.
-pub fn steady_hover(ctx: &Context, raw: &mut RawInput) {
+pub fn steady_hover(ctx: &Context, raw: &mut RawInput, pen_fed: bool) {
     let id = sample_id(raw.viewport_id);
     let mut sample = ctx.data(|d| d.get_temp::<Sample>(id)).unwrap_or_default();
-    sample.absorb(&mut raw.events, raw.time.unwrap_or(0.0), crate::platform::tablet::tilt().is_some());
+    let now = raw.time.unwrap_or(0.0);
+    if pen_fed {
+        sample.pen_at = Some(now);
+    }
+    sample.absorb(&mut raw.events, now, crate::platform::tablet::tilt().is_some());
     ctx.data_mut(|d| d.insert_temp(id, sample));
 }
 
