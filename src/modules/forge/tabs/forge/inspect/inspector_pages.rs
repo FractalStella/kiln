@@ -72,7 +72,8 @@ pub(super) fn main_salt(salt: &str) -> String {
 /// or an open dropdown or colour picker. The edit ends on release, focus lost (Enter, Tab out, Esc, a click elsewhere).
 pub(super) fn editing(ctx: &egui::Context, area: egui::Rect) -> bool {
     let typing = ctx.memory(|m| m.focused()).and_then(|id| ctx.read_response(id)).is_some_and(|r| area.intersects(r.rect));
-    typing || ctx.input(|i| i.pointer.any_down()) || ctx.dragged_id().is_some() || ctx.any_popup_open()
+    let pressed_here = ctx.input(|i| i.pointer.press_origin().is_some_and(|p| area.contains(p)));
+    typing || pressed_here || ctx.dragged_id().is_some() || ctx.any_popup_open()
 }
 
 /// The inspector's layout rule: while an edit runs (`held` is the rows shown when it began) no row appears, leaves,
