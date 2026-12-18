@@ -72,7 +72,7 @@ Hidden and off for now (`Hidden::HoldSnap` in `tools::HIDDEN`). When it comes ba
   2. Typed keys: brush setting ids as constants or an enum from `settings::TABLE` instead of strings (`vals.num("size")`, 136 uses), the `needs()` dependency in drops.rs as a column of the table, dock ids and `least_body` sizes (docks.rs) as one dock trait or table.
   3. One brush settings editor: the Brushes module's setting rows become Paint's drop-down rows (owner approved); drops.rs and pressure_panel.rs keep only what is Paint's.
   4. Left of AidCheck tests: invert, wand and transform commit (guides and select all/deselect are done).
-  5. Size tokens: the ~117 local size consts and raw vec2 literals in paint/ become docs/design.md tokens or window-fraction limits (owner approved).
+  5. Size tokens, first pass done (docs/design.md lists the tokens: dock, number field, drop-down, gallery, narrow window widths, `fit_width`). Left: the other ~100 local size consts in paint/ (new_texture LEFT_W/RIGHT_W, status_bar, tool_bar SLIDER_W, layer_panel, colour_panel...) and `fit_width`/fractions for them, `references.rs` MAX_W, SEL_BAR_HALF_W.
   6. Split the `Paint` struct (~145 fields) into parts, last, in small PRs (owner approved the order).
   Also: move the Paint-only `tool_pins` flag out of the shared `library::Shelf`.
 - Paint Quick access (card 227): taking out or moving an entry has no undo, and brush tiles in the Brushes dock have no right-click "Add to Quick access" (they reach it by dragging onto the dock).

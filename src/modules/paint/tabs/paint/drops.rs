@@ -18,11 +18,8 @@ pub(super) enum Drop {
     Symmetry,
 }
 
-/// The brush panel's width and its section list's width.
-const BRUSH_W: f32 = 500.0;
+/// The brush panel's section list's width.
 const LIST_W: f32 = 170.0;
-/// The gradient and symmetry panels' width.
-const SMALL_W: f32 = 300.0;
 /// The header's stroke sample, drawn this tall.
 const SAMPLE_H: f32 = 44.0;
 /// A brush's size range in pixels.
@@ -76,12 +73,11 @@ impl Paint {
             return;
         }
         let (id, width) = match kind {
-            Drop::Brush => ("paint_brush_drop", BRUSH_W),
-            Drop::Gradient => ("paint_gradient_drop", SMALL_W),
-            Drop::Symmetry => ("paint_symmetry_drop", SMALL_W),
+            Drop::Brush => ("paint_brush_drop", size::DROP_WIDE),
+            Drop::Gradient => ("paint_gradient_drop", size::DROP_NARROW),
+            Drop::Symmetry => ("paint_symmetry_drop", size::DROP_NARROW),
         };
-        // A design width, never wider than the window: a small window shows the panel narrower, not cut off.
-        let width = width.min(ctx.content_rect().width() - 2.0 * size::GAP_L);
+        let width = crate::theme::fit_width(ctx, width);
         let open = crate::ui::dock::drop_panel(ctx, id, at, width, |ui| match kind {
             Drop::Brush => self.brush_drop(ui),
             Drop::Gradient => inset(ui, |ui| self.gradient_drop(ui)),
