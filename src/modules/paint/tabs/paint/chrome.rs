@@ -1,9 +1,11 @@
 //! Paint's tool column, document picker, gallery, top bar and palettes.
 use super::*;
 
-/// The canvas list: cards per row, card size, the gap between cards, the scrollbar's room and the list's tallest height.
-const GALLERY_COLS: f32 = 5.0;
-const GALLERY_CARD: egui::Vec2 = vec2(86.0, 104.0);
+/// The Canvases list's width, a design size (never wider than the window, `gallery`). Its cells follow the list view (`ui::list_view`).
+const GALLERY_W: f32 = 472.0;
+/// The Canvases list's name for its saved list view.
+const GALLERY_DOCK: &str = "paint.canvases";
+/// The gap between cells, the scrollbar's room and the list's tallest height.
 const GALLERY_GAP: f32 = 6.0;
 const GALLERY_SCROLLBAR: f32 = 12.0;
 const GALLERY_MAX_H: f32 = 560.0;
@@ -132,7 +134,9 @@ impl Paint {
         self.dialog = Some(Dialog::New(Box::new(new_texture::Form::new(name, new_texture::load_memory()))));
     }
     pub(super) fn gallery(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
-        ui.set_width(GALLERY_COLS * (GALLERY_CARD.x + GALLERY_GAP) + GALLERY_SCROLLBAR);
+        let width = GALLERY_W.min(ui.ctx().content_rect().width() - 2.0 * crate::theme::size::GAP_L);
+        ui.set_width(width);
+        let mut mode = crate::ui::list_view::ListMode::default();
         ui.horizontal(|ui| {
             ui.label(
                 egui::RichText::new("Canvases")
@@ -140,83 +144,62 @@ impl Paint {
                     .color(crate::theme::TEXT),
             );
             ui.label(egui::RichText::new(format!("{}", cx.shared.textures.len())).color(crate::theme::TEXT_MUTED));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                mode = crate::ui::list_view::mode_button(ui, GALLERY_DOCK);
+            });
         });
         ui.add_space(4.0);
         let list: Vec<(u32, String, u32, u32)> = cx.shared.textures.iter().map(|t| (t.id, t.name.clone(), t.w, t.h)).collect();
         let mut act: Option<(&'static str, u32)> = None;
         // The list opens tall enough for every card up to its cap, instead of one row with a scrollbar (QA-0120).
-        let rows = list.len().max(1).div_ceil(GALLERY_COLS as usize) as f32;
-        let tall = (rows * (GALLERY_CARD.y + GALLERY_GAP)).min(GALLERY_MAX_H);
+        let crate::ui::list_view::Cells { cols, cell } = crate::ui::list_view::cells(mode, width - GALLERY_SCROLLBAR, GALLERY_GAP);
+        let rows = list.len().max(1).div_ceil(cols) as f32;
+        let tall = (rows * (cell.y + GALLERY_GAP)).min(GALLERY_MAX_H);
         egui::ScrollArea::vertical().max_height(GALLERY_MAX_H).min_scrolled_height(tall).show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(GALLERY_GAP, GALLERY_GAP);
-                let cs = GALLERY_CARD;
-                for (id, name, w, h) in &list {
-                    let (r, resp) = ui.allocate_exact_size(cs, Sense::click());
-                    let p = ui.painter();
-                    let sel = self.cur == Some(*id);
-                    p.rect_filled(
-                        r,
-                        8.0,
-                        if sel {
-                            crate::theme::SELECTED
-                        } else if resp.hovered() {
-                            crate::theme::CONTROL
-                        } else {
-                            crate::theme::DOCK
-                        },
-                    );
-                    if sel {
-                        p.rect_stroke(r, 8.0, EStroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 150)), egui::StrokeKind::Inside);
-                    }
-                    let tr = ERect::from_min_size(r.min + vec2(7.0, 7.0), vec2(72.0, 64.0));
-                    p.rect_filled(tr, 4.0, crate::theme::FIELD);
-                    if let Some((_, th)) = self.thumbs.get(id) {
-                        let s = th.size_vec2();
-                        let k = (72.0 / s.x).min(64.0 / s.y);
-                        p.image(
-                            th.id(),
-                            ERect::from_center_size(tr.center(), s * k),
-                            ERect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                            crate::theme::NO_TINT,
-                        );
-                    }
-                    p.with_clip_rect(r.shrink(4.0)).text(
-                        pos2(r.min.x + 7.0, tr.bottom() + 5.0),
-                        egui::Align2::LEFT_TOP,
-                        name,
-                        egui::FontId::proportional(crate::theme::text::BODY),
-                        crate::theme::TEXT,
-                    );
-                    p.text(
-                        pos2(r.min.x + 7.0, tr.bottom() + 20.0),
-                        egui::Align2::LEFT_TOP,
-                        format!("{w} × {h}"),
-                        egui::FontId::proportional(crate::theme::text::SMALL),
-                        crate::theme::TEXT_MUTED,
-                    );
-                    let resp = resp.on_hover_text(format!("{name}: click to open, double-click to rename, right-click for more"));
-                    if resp.double_clicked() {
-                        act = Some(("rename", *id));
-                    } else if resp.clicked() {
-                        act = Some(("pick", *id));
-                    }
-                    resp.context_menu(|ui| {
-                        use crate::theme::{DANGER, GROUP_6};
-                        for (icon, tint, l, a) in [
-                            ("open", GROUP_6, "Open", "open"),
-                            ("text", GROUP_6, "Rename…", "rename"),
-                            ("duplicate", GROUP_6, "Duplicate", "dup"),
-                            ("delete", DANGER, "Delete…", "delete"),
-                        ] {
-                            if crate::theme::menu_item_icon(ui, icon, tint, l).clicked() {
-                                act = Some((a, *id));
-                                ui.close();
-                            }
+            ui.spacing_mut().item_spacing = vec2(GALLERY_GAP, GALLERY_GAP);
+            for chunk in list.chunks(cols) {
+                ui.horizontal(|ui| {
+                    for (id, name, w, h) in chunk {
+                        let (r, resp) = ui.allocate_exact_size(cell, Sense::click());
+                        crate::ui::list_view::backdrop(ui.painter(), r, self.cur == Some(*id), resp.hovered());
+                        let at = crate::ui::list_view::parts(mode, r);
+                        let p = ui.painter();
+                        if let (Some(well), Some((_, th))) = (at.preview, self.thumbs.get(id)) {
+                            crate::ui::list_view::show_preview(p, well, th);
                         }
-                    });
-                }
-            });
+                        let size_text = format!("{w} × {h}");
+                        let small = egui::FontId::proportional(crate::theme::text::SMALL);
+                        let g = p.layout_no_wrap(size_text, small, crate::theme::TEXT_SECONDARY);
+                        let right = at.trailing.x + crate::theme::size::ICON / 2.0;
+                        p.galley(pos2(right - g.size().x, at.name_at.y - g.size().y / 2.0), g.clone(), crate::theme::TEXT_SECONDARY);
+                        // The name stops a gap before the size.
+                        let font = egui::FontId::proportional(crate::theme::text::PANEL);
+                        let label =
+                            crate::theme::elide(p, name, &font, right - g.size().x - crate::theme::size::GAP_M - at.name_at.x, false);
+                        p.text(at.name_at, egui::Align2::LEFT_CENTER, label, font, crate::theme::TEXT);
+                        let resp = resp.on_hover_text(format!("{name}: click to open, double-click to rename, right-click for more"));
+                        if resp.double_clicked() {
+                            act = Some(("rename", *id));
+                        } else if resp.clicked() {
+                            act = Some(("pick", *id));
+                        }
+                        resp.context_menu(|ui| {
+                            use crate::theme::{DANGER, GROUP_6};
+                            for (icon, tint, l, a) in [
+                                ("open", GROUP_6, "Open", "open"),
+                                ("text", GROUP_6, "Rename…", "rename"),
+                                ("duplicate", GROUP_6, "Duplicate", "dup"),
+                                ("delete", DANGER, "Delete…", "delete"),
+                            ] {
+                                if crate::theme::menu_item_icon(ui, icon, tint, l).clicked() {
+                                    act = Some((a, *id));
+                                    ui.close();
+                                }
+                            }
+                        });
+                    }
+                });
+            }
         });
         let Some((a, id)) = act else { return };
         match a {
