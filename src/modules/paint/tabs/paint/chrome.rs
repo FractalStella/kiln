@@ -1,11 +1,11 @@
 //! Paint's tool column, document picker, gallery, top bar and palettes.
 use super::*;
 
-/// The canvas list: cards per row, card size, the gap between cards, the scrollbar's room and the list's tallest height.
-/// The Canvases list's width, a design size: five of the old cards across. Its cells follow the list view (`ui::list_view`).
+/// The Canvases list's width, a design size (never wider than the window, `gallery`). Its cells follow the list view (`ui::list_view`).
 const GALLERY_W: f32 = 472.0;
 /// The Canvases list's name for its saved list view.
 const GALLERY_DOCK: &str = "paint.canvases";
+/// The gap between cells, the scrollbar's room and the list's tallest height.
 const GALLERY_GAP: f32 = 6.0;
 const GALLERY_SCROLLBAR: f32 = 12.0;
 const GALLERY_MAX_H: f32 = 560.0;
@@ -134,7 +134,8 @@ impl Paint {
         self.dialog = Some(Dialog::New(Box::new(new_texture::Form::new(name, new_texture::load_memory()))));
     }
     pub(super) fn gallery(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
-        ui.set_width(GALLERY_W);
+        let width = GALLERY_W.min(ui.ctx().content_rect().width() - 2.0 * crate::theme::size::GAP_L);
+        ui.set_width(width);
         let mut mode = crate::ui::list_view::ListMode::default();
         ui.horizontal(|ui| {
             ui.label(
@@ -151,7 +152,7 @@ impl Paint {
         let list: Vec<(u32, String, u32, u32)> = cx.shared.textures.iter().map(|t| (t.id, t.name.clone(), t.w, t.h)).collect();
         let mut act: Option<(&'static str, u32)> = None;
         // The list opens tall enough for every card up to its cap, instead of one row with a scrollbar (QA-0120).
-        let crate::ui::list_view::Cells { cols, cell } = crate::ui::list_view::cells(mode, GALLERY_W - GALLERY_SCROLLBAR, GALLERY_GAP);
+        let crate::ui::list_view::Cells { cols, cell } = crate::ui::list_view::cells(mode, width - GALLERY_SCROLLBAR, GALLERY_GAP);
         let rows = list.len().max(1).div_ceil(cols) as f32;
         let tall = (rows * (cell.y + GALLERY_GAP)).min(GALLERY_MAX_H);
         egui::ScrollArea::vertical().max_height(GALLERY_MAX_H).min_scrolled_height(tall).show(ui, |ui| {
@@ -168,9 +169,9 @@ impl Paint {
                         }
                         let size_text = format!("{w} × {h}");
                         let small = egui::FontId::proportional(crate::theme::text::SMALL);
-                        let g = p.layout_no_wrap(size_text, small, crate::theme::TEXT_MUTED);
+                        let g = p.layout_no_wrap(size_text, small, crate::theme::TEXT_SECONDARY);
                         let right = at.trailing.x + crate::theme::size::ICON / 2.0;
-                        p.galley(pos2(right - g.size().x, at.name_at.y - g.size().y / 2.0), g.clone(), crate::theme::TEXT_MUTED);
+                        p.galley(pos2(right - g.size().x, at.name_at.y - g.size().y / 2.0), g.clone(), crate::theme::TEXT_SECONDARY);
                         // The name stops a gap before the size.
                         let font = egui::FontId::proportional(crate::theme::text::PANEL);
                         let label =

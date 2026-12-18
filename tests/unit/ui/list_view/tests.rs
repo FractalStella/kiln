@@ -35,3 +35,10 @@ fn only_names_draws_no_preview_and_the_name_stops_before_the_trailing_icon() {
         }
     }
 }
+
+#[test]
+fn a_preview_shrinks_to_fit_its_well_keeping_its_shape_and_never_grows() {
+    assert_eq!(fitted(vec2(200.0, 100.0), vec2(100.0, 100.0)), vec2(100.0, 50.0));
+    assert_eq!(fitted(vec2(100.0, 200.0), vec2(100.0, 100.0)), vec2(50.0, 100.0));
+    assert_eq!(fitted(vec2(40.0, 20.0), vec2(100.0, 100.0)), vec2(40.0, 20.0));
+}

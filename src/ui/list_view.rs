@@ -169,11 +169,15 @@ pub fn backdrop(p: &egui::Painter, rect: Rect, selected: bool, hovered: bool) {
     }
 }
 
+/// `picture` shrunk to fit `well`, its shape kept; a picture smaller than the well keeps its size. Pure.
+pub fn fitted(picture: egui::Vec2, well: egui::Vec2) -> egui::Vec2 {
+    picture * (well.x / picture.x.max(1.0)).min(well.y / picture.y.max(1.0)).min(1.0)
+}
+
 /// Draws a preview texture centred in `well`, at its own size, shrunk to fit the well when it is bigger.
 pub fn show_preview(p: &egui::Painter, well: Rect, tex: &egui::TextureHandle) {
     let s = tex.size_vec2();
-    let k = (well.width() / s.x.max(1.0)).min(well.height() / s.y.max(1.0)).min(1.0);
-    let img = Rect::from_center_size(well.center(), s * k);
+    let img = Rect::from_center_size(well.center(), fitted(s, well.size()));
     p.image(tex.id(), img, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
 }
 
