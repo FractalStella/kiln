@@ -1,8 +1,28 @@
 //! The small picture of each app a brush setting belongs to (Clip Studio Paint, Photoshop, Procreate, Kiln Paint).
 
-use super::settings::{CSP, KILN, PS};
+use super::settings::{APPS, CSP, KILN, PS};
 use crate::theme;
-use eframe::egui::{self, Color32, Rect, Stroke, pos2};
+use eframe::egui::{self, Color32, Rect, Stroke, pos2, vec2};
+
+/// One app badge's side.
+pub const BADGE: f32 = 16.0;
+/// The gap between two badges.
+pub const BADGE_GAP: f32 = theme::SPACE_XS;
+/// Every app's badge side by side: the column a settings row keeps for them.
+pub const BADGES_W: f32 = APPS.len() as f32 * (BADGE + BADGE_GAP) - BADGE_GAP;
+
+/// The badges of the apps in `apps`, each naming its app on hover.
+pub fn badges(ui: &mut egui::Ui, apps: u8) {
+    ui.spacing_mut().item_spacing.x = BADGE_GAP;
+    for (app, name) in APPS {
+        if apps & app == 0 {
+            continue;
+        }
+        let (r, resp) = ui.allocate_exact_size(vec2(BADGE, BADGE), egui::Sense::hover());
+        badge(ui.painter(), app, r, true);
+        resp.on_hover_text(name);
+    }
+}
 
 pub fn badge(p: &egui::Painter, app: u8, r: Rect, on: bool) {
     let a = if on { 255 } else { 70 };

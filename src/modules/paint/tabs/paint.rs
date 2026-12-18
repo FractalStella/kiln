@@ -77,7 +77,6 @@ mod symmetry_ui;
 mod text_edit;
 mod timelapse;
 mod tip_cursor;
-mod tip_picker;
 mod tool_bar;
 mod tool_column;
 mod tool_icons;

@@ -13,7 +13,7 @@ use crate::ui::files;
 use eframe::egui::{self, Rect, Stroke, pos2, vec2};
 use engine::{Buf, Dab, Look, Pics};
 use model::{Brush, PRESETS};
-use settings::{ALL, APPS, Dyn, K, PS, SECTIONS, SOURCES, TABLE};
+use settings::{ALL, APPS, PS, SECTIONS, TABLE};
 use std::collections::HashMap;
 use std::io::Write;
 
@@ -27,8 +27,6 @@ fn spec(id: &'static str, tabs: &'static [PanelTab<'static>]) -> PanelSpec<'stat
     PanelSpec { id, tabs, active: 0, menu: false, fold: false, control_rows: 0, footer: false }
 }
 
-const CURVE_W: f32 = 240.0;
-const CURVE_H: f32 = 90.0;
 const CW: usize = 720;
 const CH: usize = 250;
 const DRAW_TIME: f32 = 1.6;
@@ -37,35 +35,17 @@ const PREVIEW_MIN_H: f32 = 90.0;
 /// The drawing pad's Undo stroke and Clear pad buttons, guessed until they have been measured once.
 const PAD_TOOLS_GUESS_W: f32 = 240.0;
 
-/// A setting row: its name (theme::LABEL_W), one badge per app that has it, the control, then Back to default.
-const BADGE: f32 = 16.0;
-const BADGE_GAP: f32 = theme::SPACE_XS;
-/// The name and badge cells have fixed widths, so every row's control starts at the same x.
-const BADGES_W: f32 = APPS.len() as f32 * (BADGE + BADGE_GAP) - BADGE_GAP;
-const CELL_H: f32 = 18.0;
-/// The row besides its name, badges and slider: the widest value box with Kiln's theme (a changed Angle, Spacing
-/// or Size at the end of its range), Back to default and the gaps; every_settings_section_fits_its_panel checks it.
-const ROW_REST: f32 = 140.0;
-const SLIDER_MIN: f32 = 60.0;
-const SLIDER_MAX: f32 = 220.0;
 /// The settings panel's card margins (31 px) and solid scroll bar (14 px).
 const PANEL_CHROME: f32 = 45.0;
-/// The narrowest settings panel where a changed row still fits whole.
-const PROPS_MIN_W: f32 = theme::LABEL_W + BADGES_W + ROW_REST + SLIDER_MIN + PANEL_CHROME;
+/// The gaps of a setting row: after the app badges, the name and the rail.
+const ROW_GAPS: f32 = 3.0 * theme::SPACE_S;
+/// The narrowest settings panel where a row still fits whole: the app badges, the name, the narrowest rail and the
+/// value (the shared brush settings rows, `gfx::brush::editor`).
+const PROPS_MIN_W: f32 =
+    crate::gfx::brush::badge::BADGES_W + theme::LABEL_W + theme::ROW_RAIL_MIN + theme::ROW_VALUE_W + ROW_GAPS + PANEL_CHROME;
 /// Opens a little wider than the narrowest, so the sliders keep some travel.
 const PROPS_W: f32 = 480.0;
 const PROPS_MAX_W: f32 = 640.0;
-
-fn badges(ui: &mut egui::Ui, apps: u8) {
-    for (app, name) in APPS {
-        if apps & app == 0 {
-            continue;
-        }
-        let (r, resp) = ui.allocate_exact_size(vec2(BADGE, BADGE), egui::Sense::hover());
-        badge(ui.painter(), app, r, true);
-        resp.on_hover_text(name);
-    }
-}
 
 struct Preview {
     plan: [Vec<Dab>; 2],
@@ -117,11 +97,9 @@ pub struct Brushes {
     only_changed: bool,
     search: String,
     playing: bool,
-    pic_tex: HashMap<(u8, String, usize), egui::TextureHandle>,
     saved: Option<Vec<(std::path::PathBuf, Brush)>>,
     saved_rev: u64,
     todo: Vec<String>,
-    pending_pic: u8,
     show_apps: [bool; APPS.len()],
     pics: Option<Pics>,
     section: usize,
@@ -145,11 +123,9 @@ impl Brushes {
             only_changed: false,
             search: String::new(),
             playing: true,
-            pic_tex: HashMap::new(),
             saved: None,
             saved_rev: 0,
             todo: vec![],
-            pending_pic: 0,
             show_apps: [true; APPS.len()],
             pics: None,
             section: 0,
@@ -463,14 +439,6 @@ impl Brushes {
                 self.set.push(p);
                 self.info.cur = self.set.len() - 1;
             }
-            s if s.starts_with("pic:") => {
-                self.pending_pic = s[4..].parse().unwrap_or(0);
-                files::pick("brush_pic", || {
-                    crate::ui::files::Dialog::new()
-                        .set_title("A picture for the brush (white or transparent = empty)")
-                        .add_filter("Pictures", &crate::imgfmt::EXTS)
-                });
-            }
             _ => {}
         }
     }
@@ -553,181 +521,6 @@ impl Brushes {
         self.pics = Some(pics);
     }
 
-    fn pic_texture(&mut self, ctx: &egui::Context, slot: u8) -> egui::TextureId {
-        let b = &self.set[self.info.cur.min(self.set.len() - 1)];
-        let p = &b.pics[slot as usize];
-        let key = (slot, p.builtin.clone(), p.png.len());
-        if let Some(t) = self.pic_tex.get(&key) {
-            return t.id();
-        }
-        let m = if slot == 0 { b.tip_picture() } else { b.mask(slot) };
-        let px: Vec<u8> = m.a.iter().flat_map(|v| [235, 228, 218, *v]).collect();
-        let t = crate::ui::texture::upload(
-            ctx,
-            format!("brush_pic_{slot}_{}", self.pic_tex.len()),
-            [m.w, m.h],
-            &px,
-            egui::TextureOptions::LINEAR,
-        );
-        let id = t.id();
-        self.pic_tex.insert(key, t);
-        id
-    }
-
-    fn setting_row(&mut self, ui: &mut egui::Ui, s: &'static settings::S) {
-        let ctx = ui.ctx().clone();
-        ui.spacing_mut().slider_width = (ui.available_width() - theme::LABEL_W - BADGES_W - ROW_REST).min(SLIDER_MAX).max(SLIDER_MIN);
-        ui.horizontal(|ui| {
-            let changed = self.set[self.info.cur].vals.changed(s);
-            let cell = egui::Layout::left_to_right(egui::Align::Center);
-            ui.allocate_ui_with_layout(vec2(theme::LABEL_W, CELL_H), cell, |ui| {
-                // A cell keeps only the width its content uses unless told otherwise.
-                ui.set_min_width(theme::LABEL_W);
-                ui.add(
-                    egui::Label::new(egui::RichText::new(s.label).color(if changed { theme::TEXT } else { theme::TEXT_SECONDARY }))
-                        .truncate(),
-                )
-                .on_hover_text(s.help);
-            });
-            ui.allocate_ui_with_layout(vec2(BADGES_W, CELL_H), cell, |ui| {
-                ui.set_min_width(BADGES_W);
-                ui.spacing_mut().item_spacing.x = BADGE_GAP;
-                badges(ui, s.apps);
-            });
-            let img_id = if let K::Img(slot) = s.k { Some(self.pic_texture(&ctx, slot)) } else { None };
-            let mut import = false;
-            let b = &mut self.set[self.info.cur];
-            let v = &mut b.vals;
-            match s.k {
-                K::N(lo, hi, _, unit) => {
-                    let mut x = v.num(s.id);
-                    let mut sl = theme::slider(&mut x, lo..=hi).suffix(if unit.is_empty() { String::new() } else { format!(" {unit}") });
-                    if hi - lo > 300.0 {
-                        sl = sl.logarithmic(lo >= 0.0);
-                    }
-                    if ui.add(sl).changed() {
-                        v.set(s.id, x);
-                    }
-                }
-                K::B(_) => {
-                    let mut x = v.on(s.id);
-                    if crate::forge_ui::toggle(ui, &mut x, "", s.label) {
-                        v.set(s.id, x as u8 as f32);
-                    }
-                }
-                K::C(opts, _) => {
-                    let mut x = v.pick(s.id).min(opts.len() - 1);
-                    egui::ComboBox::from_id_salt(s.id).width(150.0).selected_text(opts[x]).show_ui(ui, |ui| {
-                        for (i, o) in opts.iter().enumerate() {
-                            ui.selectable_value(&mut x, i, *o);
-                        }
-                    });
-                    if x != v.pick(s.id) {
-                        v.set(s.id, x as f32);
-                    }
-                }
-                K::D(..) => {}
-                K::Img(slot) => {
-                    let names: &[&str] = if slot == 1 { tips::GRAINS } else { tips::TIPS };
-                    let pic = &mut b.pics[slot as usize];
-                    let label = if !pic.png.is_empty() { "Your picture".to_string() } else { pic.builtin.clone() };
-                    egui::ComboBox::from_id_salt(s.id).width(120.0).selected_text(label).show_ui(ui, |ui| {
-                        for n in names {
-                            if ui.selectable_label(pic.png.is_empty() && pic.builtin == *n, *n).clicked() {
-                                pic.builtin = n.to_string();
-                                pic.png.clear();
-                            }
-                        }
-                        ui.separator();
-                        if crate::theme::btn(ui, "Import picture…").clicked() {
-                            import = true;
-                        }
-                    });
-                    let id = img_id.unwrap_or_default();
-                    let (r, _) = ui.allocate_exact_size(vec2(34.0, 34.0), egui::Sense::hover());
-                    ui.painter().rect_filled(r, 3.0, theme::BACKGROUND);
-                    ui.painter().image(id, r.shrink(2.0), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
-                }
-            }
-            if let (true, K::Img(slot)) = (import, s.k) {
-                self.todo.push(format!("pic:{slot}"));
-            }
-            if changed && !matches!(s.k, K::Img(_)) && crate::theme::small(ui, "↺").on_hover_text("Back to default").clicked() {
-                self.set[self.info.cur].vals.reset(s.id);
-            }
-        });
-        if let K::D(..) = s.k {
-            self.dyn_row(ui, s);
-        }
-    }
-
-    fn dyn_row(&mut self, ui: &mut egui::Ui, s: &'static settings::S) {
-        let v = &mut self.set[self.info.cur].vals;
-        let mut d: Dyn = v.dynm(s.id);
-        let before = d;
-        ui.horizontal_wrapped(|ui| {
-            ui.add_space(16.0);
-            ui.spacing_mut().item_spacing.x = 3.0;
-            for (bit, label, tip, apps) in SOURCES {
-                if apps & s.apps == 0 {
-                    continue;
-                }
-                let on = d.src & bit != 0;
-                let names: Vec<&str> = APPS.iter().filter(|(a, _)| apps & s.apps & a != 0).map(|(_, n)| *n).collect();
-                if ui.selectable_label(on, label).on_hover_text(format!("{tip}. In: {}", names.join(", "))).clicked() {
-                    d.src ^= bit;
-                }
-            }
-        });
-        if d.src != 0 {
-            ui.horizontal(|ui| {
-                ui.add_space(16.0);
-                ui.label(egui::RichText::new("Min").color(theme::TEXT_MUTED));
-                let mut m = d.min * 100.0;
-                if ui.add(theme::slider(&mut m, 0.0..=100.0).suffix("%")).changed() {
-                    d.min = m / 100.0;
-                }
-                if d.src & settings::RAND != 0 {
-                    ui.label(egui::RichText::new("Jitter").color(theme::TEXT_MUTED));
-                    let mut j = d.jitter * 100.0;
-                    if ui.add(theme::drag_value(&mut j).range(0.0..=100.0).suffix("%")).changed() {
-                        d.jitter = j / 100.0;
-                    }
-                }
-                ui.label(egui::RichText::new("Curve").color(theme::TEXT_MUTED))
-                    .on_hover_text("1 is even. Below 1 reacts to light pressure, above 1 only to strong pressure");
-                ui.add(theme::drag_value(&mut d.curve).range(0.2..=5.0).speed(0.02));
-            });
-            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width().min(CURVE_W), CURVE_H), egui::Sense::hover());
-            let p = ui.painter();
-            p.rect_filled(r, 4.0, theme::BACKGROUND);
-            let pts: Vec<egui::Pos2> = (0..=32)
-                .map(|i| {
-                    let x = i as f32 / 32.0;
-                    let y = d.min + (1.0 - d.min) * x.powf(d.curve);
-                    pos2(r.left() + x * r.width(), r.bottom() - y * r.height())
-                })
-                .collect();
-            p.add(egui::Shape::line(pts, Stroke::new(1.5, theme::ACCENT)));
-            p.text(
-                r.left_bottom() + vec2(4.0, -2.0),
-                egui::Align2::LEFT_BOTTOM,
-                "light",
-                egui::FontId::new(theme::text::SMALL, theme::medium()),
-                theme::TEXT_MUTED,
-            );
-            p.text(
-                r.right_bottom() + vec2(-4.0, -2.0),
-                egui::Align2::RIGHT_BOTTOM,
-                "hard press",
-                egui::FontId::new(theme::text::SMALL, theme::medium()),
-                theme::TEXT_MUTED,
-            );
-        }
-        if d != before {
-            v.d.insert(s.id.to_string(), d);
-        }
-    }
 }
 
 impl Tab for Brushes {
@@ -769,15 +562,6 @@ impl Tab for Brushes {
             self.set.push(Brush::default());
         }
         self.info.cur = self.info.cur.min(self.set.len() - 1);
-        if let Some(p) = files::take("brush_pic") {
-            match std::fs::read(&p) {
-                Ok(bytes) if tips::Mask::from_png(&bytes).is_some() => {
-                    let slot = self.pending_pic as usize;
-                    self.cur().pics[slot].png = bytes;
-                }
-                _ => notify(Level::Warn, "That picture could not be read. Use a PNG, JPG, WebP, GIF or BMP file"),
-            }
-        }
         if let Some(ps) = files::take_many("brush_kb") {
             for p in ps {
                 match std::fs::read(&p).ok().and_then(|b| Brush::from_zip(&b)) {
@@ -994,6 +778,7 @@ impl Tab for Brushes {
 
         let q = self.search.to_lowercase();
         let cur = self.info.cur;
+        let view = crate::gfx::brush::editor::View { apps: self.filter, badges: true, owner: "brushes" };
         let rows_of = |this: &Self, sec: &str, search: bool| -> Vec<&'static settings::S> {
             TABLE
                 .iter()
@@ -1103,7 +888,7 @@ impl Tab for Brushes {
                                 any = true;
                                 theme::section(ui, sec);
                                 for s in rows {
-                                    self.setting_row(ui, s);
+                                    crate::gfx::brush::editor::row(ui, &mut self.set[cur], s, view);
                                 }
                             }
                             if !any {
@@ -1116,7 +901,7 @@ impl Tab for Brushes {
                             if apps != ALL && apps != 0 {
                                 ui.horizontal(|ui| {
                                     ui.label(egui::RichText::new("Only in").small().color(theme::TEXT_MUTED));
-                                    badges(ui, apps);
+                                    crate::gfx::brush::badge::badges(ui, apps);
                                 });
                             }
                             if rows.is_empty() {
@@ -1131,7 +916,7 @@ impl Tab for Brushes {
                                 );
                             }
                             for s in rows {
-                                self.setting_row(ui, s);
+                                crate::gfx::brush::editor::row(ui, &mut self.set[cur], s, view);
                             }
                         }
                     });

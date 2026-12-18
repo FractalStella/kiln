@@ -6,7 +6,9 @@
 
 use super::tools::Opts;
 use super::{Paint, Tool};
-use crate::gfx::brush::settings::{APPS, Dyn, K, KILN, PRESS, RAND, ROUND_TIP, S, TABLE, Vals, find, paint_app_index};
+use crate::gfx::brush::editor::{self, View, flag, num};
+use crate::gfx::brush::model::Brush;
+use crate::gfx::brush::settings::{APPS, Dyn, RAND, ROUND_TIP, Vals, find, paint_app_index};
 use crate::gfx::brush::settings::{Key, key};
 use crate::theme::{self, size};
 use eframe::egui::{self, Rect, Sense, vec2};
@@ -25,8 +27,6 @@ const LIST_W: f32 = 170.0;
 const SAMPLE_H: f32 = 44.0;
 /// A brush's size range in pixels.
 const SIZE_RANGE: std::ops::RangeInclusive<f32> = 1.0..=500.0;
-/// A pick-one setting's drop-down.
-const COMBO_W: f32 = 130.0;
 /// The gradient's two-colour strip.
 const STRIP_H: f32 = 18.0;
 
@@ -214,17 +214,18 @@ impl Paint {
     fn brush_section(&mut self, ui: &mut egui::Ui, sec: &str, eraser: bool) {
         let tool = self.tool;
         if sec == "Grain" {
-            table(ui, &mut self.kit.brush_for_mut(tool).vals, "Grain & texture", &[key::GRAIN_DEPTH_DYN]);
+            table(ui, self.kit.brush_for_mut(tool), "Grain & texture", &[key::GRAIN_DEPTH_DYN]);
             paper_rows(ui, &mut self.opts);
             return;
         }
         if sec == "Tip shape" && !eraser {
-            super::tip_picker::tip_picker(ui, self.kit.brush_for_mut(tool));
+            editor::pictures::picture(ui, self.kit.brush_for_mut(tool), 0, View::PAINT.owner);
         }
         let flat = self.tool_brush().vals.num(key::ROUNDNESS) < 99.9;
         // A flat tip or a picture shows its angle; a round computed tip looks the same at every angle.
         let turns = flat || self.tool_brush().vals.pick(key::TIP_KIND) != ROUND_TIP;
-        let b = &mut self.kit.brush_for_mut(tool).vals;
+        let br = self.kit.brush_for_mut(tool);
+        let b = &mut br.vals;
         match sec {
             "Tip shape" => {
                 let tip = format!(
@@ -241,15 +242,15 @@ impl Paint {
                 }
                 num(ui, b, key::HARDNESS, "Hardness", "How crisp the edge is", 0.0..=100.0);
                 if !eraser {
-                    table(ui, b, "Tip shape", &[key::ANGLE, key::ROUNDNESS]);
+                    table(ui, br, "Tip shape", &[key::ANGLE, key::ROUNDNESS]);
                 }
             }
             "Stroke" => {
                 num(ui, b, key::OPACITY, "Opacity", "The darkest one stroke can get (number keys)", 1.0..=100.0);
                 num(ui, b, key::FLOW, "Flow", "How fast colour builds up", 1.0..=100.0);
                 if !eraser {
-                    table(ui, b, "Brush", &[key::SIZE, key::OPACITY, key::FLOW, key::HARDNESS, key::MIXING]);
-                    table(ui, b, "Size & opacity", &[]);
+                    table(ui, br, "Brush", &[key::SIZE, key::OPACITY, key::FLOW, key::HARDNESS, key::MIXING]);
+                    table(ui, br, "Size & opacity", &[]);
                 }
             }
             "Pressure" if eraser => super::pressure_panel::rows_for(ui, b, &[key::SIZE_DYN, key::OPACITY_DYN]),
@@ -262,11 +263,11 @@ impl Paint {
                 };
                 super::pressure_panel::tilt_rows(ui, b, ids);
             }
-            "Motion" => motion(ui, b, turns, eraser),
+            "Motion" => motion(ui, br, turns, eraser),
             "Paint mixing" => paint_mixing(ui, b),
-            "Colour dynamics" => table(ui, b, "Color dynamics", &[]),
-            "Spray" => table(ui, b, "Spray", &[]),
-            "Edges" => table(ui, b, "Edges & effects", &[]),
+            "Colour dynamics" => table(ui, br, "Color dynamics", &[]),
+            "Spray" => table(ui, br, "Spray", &[]),
+            "Edges" => table(ui, br, "Edges & effects", &[]),
             _ => num(ui, b, key::STABILIZE, "Steady", "Smooths out a shaky hand", 0.0..=95.0),
         }
     }
@@ -320,157 +321,36 @@ fn section_row(ui: &mut egui::Ui, name: &str, icon: &str, tip: &str, on: bool) -
     r.on_hover_text(tip)
 }
 
-/// One brush number as a slider row: name, rail, value. `help` says what it does.
-fn num(ui: &mut egui::Ui, v: &mut Vals, id: Key, label: &str, help: &str, range: std::ops::RangeInclusive<f32>) {
-    let mut x = v.num(id);
-    let suffix = match id {
-        key::SIZE => " px",
-        key::ANGLE | key::IMPASTO_LIGHT => "°",
-        key::WET_TIME => " s",
-        _ => " %",
-    };
-    let strong = find(id).is_some_and(|s| v.changed(s));
-    let mut slider = theme::slider(&mut x, range).suffix(suffix);
-    if id == "size" {
-        slider = slider.logarithmic(true).max_decimals(1);
-    }
-    let r = theme::slider_row(ui, label, help, strong, slider);
-    if r.changed() {
-        v.set(id, x);
-    }
-    reset_menu(&r, v, id);
-}
-
-/// Right-click on a row: back to the setting's default.
-fn reset_menu(r: &egui::Response, v: &mut Vals, id: Key) {
-    r.context_menu(|ui| {
-        if theme::menu_item_icon(ui, "undo", theme::TEXT_SECONDARY, "Back to default").clicked() {
-            v.reset(id);
-            ui.close();
-        }
-    });
-}
-
-/// Every setting of the shared brush table in section `sec` that Kiln Paint draws with, but those in `skip` (listed
-/// by hand elsewhere) and the pressure ones the Pressure section lists.
-fn table(ui: &mut egui::Ui, v: &mut Vals, sec: &str, skip: &[Key]) {
-    let pressure: Vec<Key> = super::pressure_panel::TARGETS.iter().map(|t| t.0).collect();
-    for s in TABLE.iter().filter(|s| {
-        s.sec == sec
-            && s.apps & KILN != 0
-            && !matches!(s.k, K::Img(_))
-            && s.id != key::PAINT_APP
-            && !skip.contains(&s.id)
-            && !pressure.contains(&s.id)
-    }) {
-        match needs(s.id) {
-            Some((on, why)) => {
-                let enabled = v.on(on);
-                theme::enabled_group(ui, enabled, why, |ui| row(ui, v, s));
-            }
-            None => row(ui, v, s),
-        }
-    }
-}
-
-/// The switch a setting only works with, and why it is greyed without it.
-fn needs(id: Key) -> Option<(Key, &'static str)> {
-    match id {
-        key::GRAIN_TURN => Some((key::GRAIN_MOVING, "Turn on Grain per stamp first: a texture fixed to the canvas cannot turn")),
-        _ => None,
-    }
-}
-
-/// One setting of the brush table: a slider row, a switch, a drop-down, or a pressure switch with its lowest value.
-fn row(ui: &mut egui::Ui, v: &mut Vals, s: &'static S) {
-    let changed = v.changed(s);
-    let col = if changed { theme::TEXT } else { theme::TEXT_SECONDARY };
-    match s.k {
-        K::N(lo, hi, _, unit) => {
-            let mut x = v.num(s.id);
-            let mut sl = theme::slider(&mut x, lo..=hi).suffix(if unit.is_empty() { String::new() } else { format!(" {unit}") });
-            if hi - lo > 300.0 {
-                sl = sl.logarithmic(lo >= 0.0);
-            }
-            let r = theme::slider_row(ui, s.label, s.help, changed, sl);
-            if r.changed() {
-                v.set(s.id, x);
-            }
-            reset_menu(&r, v, s.id);
-        }
-        K::B(_) => {
-            let mut x = v.on(s.id);
-            ui.horizontal(|ui| {
-                if crate::forge_ui::toggle(ui, &mut x, s.label, s.help) {
-                    v.set(s.id, x as u8 as f32);
-                }
-            });
-        }
-        K::C(opts, _) => {
-            let mut x = v.pick(s.id).min(opts.len() - 1);
-            ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(s.label).color(col)).on_hover_text(s.help);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    egui::ComboBox::from_id_salt(("paint_drop", s.id)).width(COMBO_W).selected_text(opts[x]).show_ui(ui, |ui| {
-                        for (i, o) in opts.iter().enumerate() {
-                            ui.selectable_value(&mut x, i, *o);
-                        }
-                    });
-                });
-            });
-            if x != v.pick(s.id) {
-                v.set(s.id, x as f32);
-            }
-        }
-        K::D(..) => {
-            let mut d = v.dynm(s.id);
-            let mut on = d.src & PRESS != 0;
-            ui.horizontal(|ui| {
-                if crate::forge_ui::toggle(ui, &mut on, &format!("{}: pressure", s.label), s.help) {
-                    d.src = if on { d.src | PRESS } else { d.src & !PRESS };
-                    v.d.insert(s.id.into(), d);
-                }
-            });
-            if on {
-                let mut m = d.min * 100.0;
-                let r = theme::slider_row(
-                    ui,
-                    "Lightest touch",
-                    "How low a light touch goes",
-                    changed,
-                    theme::slider(&mut m, 0.0..=100.0).suffix(" %"),
-                );
-                if r.changed() {
-                    d.min = m / 100.0;
-                    v.d.insert(s.id.into(), d);
-                }
-            }
-        }
-        K::Img(_) => {}
-    }
+/// The settings of table section `sec` that Paint's sections do not list by hand (`skip`, the pressure targets of
+/// the Pressure section, the tip picture shown first in Tip shape).
+fn table(ui: &mut egui::Ui, b: &mut Brush, sec: &str, skip: &[Key]) {
+    let mut skip = skip.to_vec();
+    skip.extend(super::pressure_panel::TARGETS.iter().map(|t| t.0));
+    skip.push(key::TIP);
+    editor::table(ui, b, View::PAINT, sec, &skip);
 }
 
 /// The stroke's motion (card 236), in three groups: the tip's angle (following the line, and at random), the stamps'
 /// scatter, and what the hand's speed changes. `turns` is false for a round computed tip, which looks the same at every
 /// angle; the eraser gets only the speed rows for its size and opacity.
-fn motion(ui: &mut egui::Ui, b: &mut Vals, turns: bool, eraser: bool) {
+fn motion(ui: &mut egui::Ui, br: &mut Brush, turns: bool, eraser: bool) {
     if !eraser {
         if turns {
             theme::section(ui, "Direction");
-            super::pressure_panel::direction_rows(ui, b);
-            angle_jitter(ui, b);
+            super::pressure_panel::direction_rows(ui, &mut br.vals);
+            angle_jitter(ui, &mut br.vals);
         }
         theme::section(ui, "Scatter");
-        for id in ["scatter", "count", "count_jitter"] {
+        for id in [key::SCATTER, key::COUNT, key::COUNT_JITTER] {
             if let Some(s) = find(id) {
-                row(ui, b, s);
+                editor::row(ui, br, s, View::PAINT);
             }
         }
     }
     theme::section(ui, "Speed");
     let ids: &[Key] =
         if eraser { &[key::SIZE_DYN, key::OPACITY_DYN] } else { &[key::SIZE_DYN, key::OPACITY_DYN, key::FLOW_DYN, key::SCATTER_DYN] };
-    super::pressure_panel::speed_rows(ui, b, ids);
+    super::pressure_panel::speed_rows(ui, &mut br.vals, ids);
 }
 
 /// The random turn of each stamp: the angle dynamic's Random source and its amount.
@@ -539,14 +419,6 @@ fn paint_mixing(ui: &mut egui::Ui, b: &mut Vals) {
     num(ui, b, key::GRANULATE, "Granulation", "The pigment settles into the paper's grain, lighter on its peaks", 0.0..=100.0);
 }
 
-/// An on/off brush setting as a chip.
-fn flag(ui: &mut egui::Ui, v: &mut Vals, id: Key, label: &str, tip: &str) {
-    let mut on = v.on(id);
-    if theme::chip_toggle(ui, &mut on, label).on_hover_text(tip).changed() {
-        v.set(id, on as u8 as f32);
-    }
-}
-
 /// The canvas's paper texture (QA-0206): on or off, which grain, its size and depth. Shared by every brush, so it
 /// sits under the brush's own grain.
 fn paper_rows(ui: &mut egui::Ui, o: &mut Opts) {
@@ -557,7 +429,7 @@ fn paper_rows(ui: &mut egui::Ui, o: &mut Opts) {
     if !o.paper {
         return;
     }
-    super::tip_picker::grain_picker(ui, &mut o.paper_kind);
+    editor::pictures::grain_picker(ui, &mut o.paper_kind);
     let (lo, hi) = super::tools::PAPER_SCALE;
     theme::slider_row(ui, "Paper size", "How big the paper's grain is", false, theme::slider(&mut o.paper_scale, lo..=hi).suffix(" %"));
     theme::slider_row(
