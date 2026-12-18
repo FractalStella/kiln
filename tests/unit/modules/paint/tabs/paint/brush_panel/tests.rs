@@ -65,7 +65,11 @@ fn tilt_samples_follow_the_pen() {
     let samples: Vec<_> = kiln::builtins().iter().filter(|b| b.group == "Tilt").collect();
     assert_eq!(samples.len(), 3);
     for b in samples {
-        assert!(["size_dyn", "angle_dyn", "flow_dyn"].iter().any(|id| b.vals.dynm(id).src & TILT != 0), "{} ignores tilt", b.name);
+        assert!(
+            [key::SIZE_DYN, key::ANGLE_DYN, key::FLOW_DYN].iter().any(|&id| b.vals.dynm(id).src & TILT != 0),
+            "{} ignores tilt",
+            b.name
+        );
     }
 }
 
