@@ -405,7 +405,6 @@ pub struct Paint {
     sel: Option<Rect>,
     shape: Option<lasso::Shape>,
     /// The selection the undo tracker last saw: the canvas, its box and shape, and the stack's push count then.
-    sel_seen: Option<(u32, Option<Rect>, Option<lasso::Shape>, u64)>,
     /// Each other canvas's selection, kept while another canvas is current so switching back finds it again.
     sels: std::collections::HashMap<u32, (Rect, Option<lasso::Shape>)>,
     /// The canvas `sel` and `shape` belong to, and the canvas taken out to draw this frame (between `sync` and the
@@ -459,6 +458,7 @@ pub struct Paint {
     guide_drag: Option<(guides::Axis, usize)>,
     /// Aid edits made this frame, each with its canvas and the state before it (`aids.rs`).
     aid_edits: Vec<(u32, aids::Aid)>,
+    aid_check: aids::AidCheck,
     /// Drawing rulers by canvas (QA-0196), the handle being dragged (ruler, point) and what the stroke follows.
     assist: std::collections::BTreeMap<u32, Vec<crate::ui::canvas2d::assist::Ruler>>,
     assist_drag: Option<(usize, usize)>,
@@ -780,7 +780,6 @@ impl Tab for Paint {
         if let Some(d) = doc.as_mut() {
             // Layer changes become one undo step each, a slider drag when the pointer is let go.
             d.stack.track(!ctx.input(|i| i.pointer.any_down()));
-            self.track_selection(d);
             self.flush_aids(d);
             d.stack.forget_lost(&d.buf);
         }
@@ -948,6 +947,7 @@ impl Tab for Paint {
             self.board_pos = s.board_pos;
             self.refs_shown = s.refs_shown;
             self.guides = s.guides;
+            self.aid_check.forget();
             self.assist = s.assist;
             self.load_references(s.refs, e);
         }

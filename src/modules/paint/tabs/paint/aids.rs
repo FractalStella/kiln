@@ -1,6 +1,7 @@
 //! Canvas state that is neither pixels nor layers, kept by Paint per canvas: the selection, the guides and the
 //! drawing rulers. Each change is recorded where it is made (`edit_aid`, with the state before it) and becomes one
-//! `Step::Aid` in the canvas's history at the end of the frame, so it undoes in order with the strokes.
+//! `Step::Aid` in the canvas's history at the end of the frame, so it undoes in order with the strokes. Every way to
+//! change the selection goes through `deselect`, `reshape`, `join_sel` or a drag or transform, which record it.
 use super::guides::Guides;
 use super::selection::{SelState, same_shape};
 use super::*;
@@ -32,6 +33,27 @@ impl Aid {
     }
 }
 
+/// Debug and test builds only: notices an aid that changed with no edit recorded (a missed `edit_aid`), so a
+/// change that would not undo is caught while developing instead of by a user.
+#[derive(Default)]
+pub struct AidCheck {
+    #[cfg(debug_assertions)]
+    seen: Option<(u32, Vec<Aid>)>,
+    /// An undo or redo put an aid back this frame.
+    #[cfg(debug_assertions)]
+    put: bool,
+}
+
+impl AidCheck {
+    /// Forgets what was seen: a project was loaded or reset, so every canvas's aids come new.
+    pub fn forget(&mut self) {
+        #[cfg(debug_assertions)]
+        {
+            self.seen = None;
+        }
+    }
+}
+
 impl Paint {
     /// Canvas `doc`'s state of the same kind as `like`, as it is now.
     fn aid_now(&self, doc: u32, like: &Aid) -> Aid {
@@ -47,6 +69,20 @@ impl Paint {
     pub(super) fn rulers_aid(&self, doc: u32) -> Aid {
         self.aid_now(doc, &Aid::Rulers(Vec::new()))
     }
+    /// Records that the selection is about to change, on the canvas it belongs to.
+    pub(super) fn sel_edit(&mut self) {
+        if let Some(doc) = self.sel_of.or(self.cur) {
+            self.edit_aid(doc, Aid::Selection((self.sel, self.shape.clone())));
+        }
+    }
+    /// Takes back canvas `doc`'s pending selection edit, for a step that carries the selection itself (a transform).
+    pub(super) fn take_sel_edit(&mut self, doc: u32) -> Option<SelState> {
+        let at = self.aid_edits.iter().position(|(d, b)| *d == doc && matches!(b, Aid::Selection(_)))?;
+        match self.aid_edits.remove(at).1 {
+            Aid::Selection(s) => Some(s),
+            _ => None,
+        }
+    }
     /// Records a change of canvas `doc`'s aid: `before` is how it was. Several edits of one frame make one step.
     pub(super) fn edit_aid(&mut self, doc: u32, before: Aid) {
         let kind = std::mem::discriminant(&before);
@@ -56,12 +92,17 @@ impl Paint {
     }
     /// Files this frame's aid edits of canvas `d` as undo steps (each that really changed).
     pub(super) fn flush_aids(&mut self, d: &mut Doc) {
-        // A guide or ruler drag is one edit: its step is filed on release. Edits left for a canvas that is no
-        // longer the current one can't be filed in order, so they go.
+        // A drag is one edit: its step is filed on release, so is a transform's or an adjustment's. Edits left for
+        // a canvas that is no longer the current one can't be filed in order, so they go.
         let (guide_held, ruler_held) = (self.guide_drag.is_some(), self.assist_drag.is_some());
+        let sel_held = self.drag.is_some() || self.xform.is_some() || self.live.is_some() || self.fx_drag.is_some();
         let mut edits = Vec::new();
         for (doc, before) in std::mem::take(&mut self.aid_edits) {
-            let held = (guide_held && matches!(before, Aid::Guides(_))) || (ruler_held && matches!(before, Aid::Rulers(_)));
+            let held = match before {
+                Aid::Selection(_) => sel_held,
+                Aid::Guides(_) => guide_held,
+                Aid::Rulers(_) => ruler_held,
+            };
             if doc != d.id {
                 continue;
             }
@@ -71,21 +112,44 @@ impl Paint {
                 edits.push(before);
             }
         }
+        #[cfg(debug_assertions)]
+        let recorded: Vec<_> = edits.iter().chain(self.aid_edits.iter().map(|(_, b)| b)).map(std::mem::discriminant).collect();
         for before in edits {
             let now = self.aid_now(d.id, &before);
             if !before.same(&now) {
                 d.stack.push_aid(before, now);
             }
         }
-        // The selection's tracker counts steps to tell that a change came with another one: these are not that.
-        if let Some(seen) = self.sel_seen.as_mut()
-            && seen.0 == d.id
-        {
-            seen.3 = d.stack.pushes;
+        #[cfg(debug_assertions)]
+        self.check_aids(d.id, &recorded);
+    }
+    #[cfg(debug_assertions)]
+    fn check_aids(&mut self, doc: u32, recorded: &[std::mem::Discriminant<Aid>]) {
+        let mut now = vec![self.guides_aid(doc), self.rulers_aid(doc)];
+        if self.sel_of == Some(doc) {
+            now.push(Aid::Selection((self.sel, self.shape.clone())));
         }
+        if let Some((was_doc, was)) = &self.aid_check.seen
+            && *was_doc == doc
+            && !self.aid_check.put
+        {
+            for n in &now {
+                let kind = std::mem::discriminant(n);
+                if !recorded.contains(&kind) && was.iter().any(|w| std::mem::discriminant(w) == kind && !w.same(n)) {
+                    let (_, what) = n.label(n);
+                    eprintln!("Paint: {what} changed on canvas {doc} with no undo step (missing edit_aid)");
+                }
+            }
+        }
+        self.aid_check.seen = Some((doc, now));
+        self.aid_check.put = false;
     }
     /// After an undo or redo: puts back the aid its step held.
     pub(super) fn put_aid(&mut self, d: &mut Doc, aid: Aid) {
+        #[cfg(debug_assertions)]
+        {
+            self.aid_check.put = true;
+        }
         match aid {
             Aid::Selection((sel, shape)) => {
                 self.sel = sel;

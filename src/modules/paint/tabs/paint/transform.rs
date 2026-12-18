@@ -576,6 +576,7 @@ impl Paint {
             self.status = "This layer is locked: unlock it in the Layers panel to transform it".into();
             return;
         }
+        self.sel_edit();
         if self.sel.is_none() {
             let Some(drawn) = doc.buf.drawn_area() else {
                 crate::modules::notify(crate::modules::Level::Info, "Nothing to transform: draw on this layer or select an area first");
@@ -606,6 +607,7 @@ impl Paint {
     }
 
     fn open_xform(&mut self, doc: &mut Doc, src: Img, area: Option<Rect>, shape: Option<lasso::Shape>, c: (f32, f32), scale: (f32, f32)) {
+        self.sel_edit();
         if !self.tool.selects() {
             self.tool = Tool::Select;
             self.spring = None;
@@ -724,17 +726,18 @@ impl Paint {
     pub(super) fn xform_commit(&mut self, doc: &mut Doc) {
         self.xform_paint(doc);
         let Some(x) = self.xform.take() else { return };
-        // The selection as it was before the box opened (the tracker holds it while the box is open).
-        let before: super::selection::SelState = match &self.sel_seen {
-            Some((id, sel, shape, _)) if *id == doc.id => (*sel, shape.clone()),
-            _ => (x.area, x.shape.clone()),
-        };
         let wrote = doc.buf.end();
+        // The selection as it was before the box opened (its edit, recorded when the box opened): with pixels
+        // written it rides on the transform's own step, otherwise it is filed as a selection step.
+        let pending = self.take_sel_edit(doc.id);
+        let before = pending.clone().unwrap_or((x.area, x.shape.clone()));
         let shape = x.moved_shape((doc.buf.w, doc.buf.h));
         let after: super::selection::SelState = (shape.as_ref().map(|s| s.area), shape.clone());
         if wrote {
             doc.stack.wrote_moving(before, after);
             Self::mark_changed(doc);
+        } else if let Some(before) = pending {
+            self.edit_aid(doc.id, super::aids::Aid::Selection(before));
         }
         self.shape = shape;
         self.sel = self.shape.as_ref().map(|s| s.area);

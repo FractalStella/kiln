@@ -193,8 +193,6 @@ pub struct Stack {
     /// The layer shown alone by Alt+click on its eye, and every layer's visibility before, which the next Alt+click
     /// on it puts back.
     solo_was: Option<(u32, Vec<(u32, bool)>)>,
-    /// How many steps were ever pushed, so the selection's tracker can tell that another step came with its change.
-    pub pushes: u64,
     /// The canvas state an undo or redo of an aid step asks Paint to put back (aids live in Paint, `aids.rs`).
     pub applied: Option<super::aids::Aid>,
     /// The numbers this canvas blends colours in (card 238): linear light for new canvases, gamma for files saved
@@ -270,7 +268,6 @@ impl Default for Stack {
             mask_view: false,
             fx_cache: Default::default(),
             solo_was: None,
-            pushes: 0,
             applied: None,
             blend: BlendSpace::default(),
         }
@@ -701,7 +698,6 @@ impl Stack {
             mask_view: false,
             fx_cache: Default::default(),
             solo_was: None,
-            pushes: 0,
             applied: None,
             blend: BlendSpace::default(),
         };
@@ -1162,7 +1158,6 @@ impl Stack {
             mask_view: false,
             fx_cache: Default::default(),
             solo_was: None,
-            pushes: 0,
             applied: None,
             blend: meta["blend"].as_str().and_then(BlendSpace::from_key).unwrap_or(BlendSpace::Gamma),
         };
