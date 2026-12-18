@@ -342,7 +342,7 @@ fn row_spans_match_a_full_scan() {
         let mut fast = buf();
         smooth_shape(&mut fast, what, from, to, width, filled, round, Some([9, 9, 9]), None, crate::util::color::BlendSpace::Gamma);
         let mut slow = buf();
-        smooth_shape_with(&mut slow, what, from, to, width, filled, round, Some([9, 9, 9]), None, false);
+        smooth_shape_with(&mut slow, what, from, to, width, filled, round, Some([9, 9, 9]), None, false, crate::util::color::BlendSpace::Gamma);
         assert_eq!(fast.px, slow.px, "{what:?} {from:?} {to:?} {width} round {round}");
     }
 }

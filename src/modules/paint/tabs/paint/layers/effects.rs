@@ -444,7 +444,7 @@ impl Stack {
         let alpha: Vec<u8> = out.chunks_exact(4).map(|p| p[3]).collect();
         let fx = render(&l.effects, &alpha, w.max(0) as usize, h.max(0) as usize);
         for (p, f) in out.chunks_exact_mut(4).zip(fx.chunks_exact(4)) {
-            p.copy_from_slice(&mix([f[0], f[1], f[2], f[3]], [p[0], p[1], p[2], p[3]], 1.0, 0));
+            p.copy_from_slice(&mix([f[0], f[1], f[2], f[3]], [p[0], p[1], p[2], p[3]], 1.0, 0, self.blend));
         }
         self.fx_off(low)
     }

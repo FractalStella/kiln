@@ -589,7 +589,7 @@ impl Stack {
     /// one's pixel version (QA-0122).
     pub fn revision(&self, live: &PixBuf, h: &mut impl std::hash::Hasher) {
         use std::hash::Hash;
-        (self.active, self.list.len(), live.w, live.h).hash(h);
+        (self.active, self.list.len(), live.w, live.h, self.blend.key()).hash(h);
         for (k, l) in self.list.iter().enumerate() {
             (
                 l.uid,
@@ -636,7 +636,8 @@ impl Stack {
     /// contents), with `active` as the current layer: a layered file opened as a canvas.
     pub fn assembled(list: Vec<Layer>, active: usize) -> Option<(Stack, PixBuf)> {
         let active = active.min(list.len().checked_sub(1)?);
-        let mut stack = Stack { list, ..Stack::default() };
+        // Other programs composed these files on sRGB numbers: gamma keeps the look they were made with.
+        let mut stack = Stack { list, blend: BlendSpace::Gamma, ..Stack::default() };
         stack.next = stack.list.iter().map(|l| l.uid).max().unwrap_or(0);
         stack.tidy();
         let live = stack.list[active].buf.take()?;

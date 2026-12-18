@@ -75,10 +75,17 @@ impl BlendSpace {
             BlendSpace::Gamma => (v * 255.0).round().clamp(0.0, 255.0) as u8,
         }
     }
-    /// An sRGB-encoded 0..1 value (a brush colour) as a working value.
+    /// An sRGB-encoded 0..1 value (a brush colour) as a working value. Runs for every channel of every stamped
+    /// pixel, so it reads the 8-bit table between two codes instead of calling powf; the curve is smooth enough that
+    /// the error stays far below one stored step.
     pub fn decode_f(self, v: f32) -> f32 {
         match self {
-            BlendSpace::Linear => srgb_to_linear(v.clamp(0.0, 1.0)),
+            BlendSpace::Linear => {
+                let x = v.clamp(0.0, 1.0) * 255.0;
+                let i = (x as usize).min(254);
+                let t = decode_table();
+                t[i] + (t[i + 1] - t[i]) * (x - i as f32)
+            }
             BlendSpace::Gamma => v,
         }
     }

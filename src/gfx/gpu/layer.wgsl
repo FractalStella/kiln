@@ -94,9 +94,7 @@ fn ch(b: f32, s: f32, mode: u32) -> f32 {
     default: { return s; }
   }
 }
-// Dissolve's chance for the pixel at document point `p`: must stay identical to Paint's layers::dissolve_roll, so
-// Paint's GPU and CPU pictures dissolve the same pixels. x and y are hashed apart, so any picture width or a point
-// left of or above the canvas (a Rig 2D part) gets no repeats or streaks.
+// sRGB to linear light and back, for linear blending (card 238).
 fn to_lin(c: vec3<f32>) -> vec3<f32> {
   return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));
 }
@@ -104,6 +102,9 @@ fn to_srgb(c: vec3<f32>) -> vec3<f32> {
   let v = clamp(c, vec3<f32>(0.0), vec3<f32>(1.0));
   return select(1.055 * pow(v, vec3<f32>(1.0 / 2.4)) - 0.055, v * 12.92, v <= vec3<f32>(0.0031308));
 }
+// Dissolve's chance for the pixel at document point `p`: must stay identical to Paint's layers::dissolve_roll, so
+// Paint's GPU and CPU pictures dissolve the same pixels. x and y are hashed apart, so any picture width or a point
+// left of or above the canvas (a Rig 2D part) gets no repeats or streaks.
 fn dissolve_roll(p: vec2<f32>) -> f32 {
   let q = bitcast<vec2<u32>>(vec2<i32>(floor(p)));
   var h = (q.x * 0x9E3779B1u) ^ (q.y * 0x85EBCA6Bu);
