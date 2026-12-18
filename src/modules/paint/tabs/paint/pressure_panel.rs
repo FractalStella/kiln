@@ -35,7 +35,7 @@ pub const SPEED_TARGETS: [(&str, &str, &str, &str, f32); 4] = [
 ];
 /// What the stroke's direction can change: the tip's angle, which turns to the way the line goes.
 pub const DIR_TARGETS: [(&str, &str, &str, &str, f32); 1] =
-    [("angle_dyn", "Angle", "rotate", "The tip turns to the way the line goes, like a flat nib or a bristle brush", 0.0)];
+    [("angle_dyn", "Angle", "rotate", "The tip turns to the way the line goes, instead of the way the pen leans", 0.0)];
 /// The sources that set the tip's angle outright: it follows one of them, as their angles do not add up to anything.
 const ANGLE_FROM: u8 = DIR | TILT;
 const FLOW_MIN: f32 = 0.15;
@@ -48,7 +48,7 @@ const GRAIN_MIN: f32 = 0.0;
 pub fn set_source(v: &mut Vals, id: &str, src: u8, on: bool, first_min: f32) {
     let mut d: Dyn = v.dynm(id);
     d.src = if on { d.src | src } else { d.src & !src };
-    if on && id == "angle_dyn" {
+    if on && id == "angle_dyn" && src & ANGLE_FROM != 0 {
         d.src &= !(ANGLE_FROM & !src);
     }
     if on && d.min <= 0.0 {
@@ -74,11 +74,13 @@ pub fn tilt_rows(ui: &mut egui::Ui, v: &mut Vals, ids: &[&str]) {
     source_rows(ui, v, &TILT_TARGETS, TILT, ids);
 }
 
-/// The direction row (the tip's angle, when `turns`) and the speed rows for the dynamics in `ids`.
-pub fn motion_rows(ui: &mut egui::Ui, v: &mut Vals, turns: bool, ids: &[&str]) {
-    if turns {
-        source_rows(ui, v, &DIR_TARGETS, DIR, &["angle_dyn"]);
-    }
+/// The direction row: the tip's angle turning with the line.
+pub fn direction_rows(ui: &mut egui::Ui, v: &mut Vals) {
+    source_rows(ui, v, &DIR_TARGETS, DIR, &["angle_dyn"]);
+}
+
+/// The speed rows for the dynamics in `ids`.
+pub fn speed_rows(ui: &mut egui::Ui, v: &mut Vals, ids: &[&str]) {
     source_rows(ui, v, &SPEED_TARGETS, SPEED, ids);
 }
 
@@ -114,7 +116,7 @@ fn source_rows(ui: &mut egui::Ui, v: &mut Vals, table: &[(&str, &str, &str, &str
         let has = source_has && find(id).is_some_and(|s| s.apps & app != 0);
         let (mixing, mix_switch) = wet_ready(v, id, app);
         let off = if !has {
-            format!("The app this brush draws like has no {what} for {}", label.to_lowercase())
+            format!("The app this brush draws like cannot change {} with {what}", label.to_lowercase())
         } else {
             format!("Turn on {mix_switch} first")
         };
@@ -123,7 +125,7 @@ fn source_rows(ui: &mut egui::Ui, v: &mut Vals, table: &[(&str, &str, &str, &str
                 let mut d = v.dynm(id);
                 let mut on = d.src & src != 0;
                 let why = if !has {
-                    format!("{label}: the app this brush draws like has no {what} for it")
+                    format!("{label}: the app this brush draws like cannot change it with {what}")
                 } else if !mixing {
                     format!("{label}: turn on {mix_switch} first")
                 } else {

@@ -162,8 +162,8 @@ pub fn plan(app: u8, b: &Brush, w: f32, h: f32, scale: f32, look: &Look) -> [Vec
     [made.next().unwrap_or_default(), made.next().unwrap_or_default()]
 }
 
-/// How long a piece of line (in pixels) must be for its heading alone to set the stroke's direction; shorter pieces
-/// turn it in proportion.
+/// How far (in pixels) the stroke's direction takes to follow a new heading: it closes about two thirds of the turn
+/// over this much line.
 const DIR_SPAN: f32 = 6.0;
 
 /// Most stamps a preview stroke gets, so a tiny spacing on a long stroke cannot stall the Brushes module.
@@ -276,9 +276,11 @@ impl Planner {
             let heading = (z.y - a.y).atan2(z.x - a.x);
             // A short piece's heading is mostly the hand's shake: it turns the stroke's direction only in part, so a
             // tip or scatter that follows the line does not spin while the pen crawls.
-            let weight = if self.has_dir { (length / DIR_SPAN).min(1.0) } else { 1.0 };
+            // Eased over distance, so the same line turns it the same however finely the pen's moves split it. Until
+            // the line has gone a little way, its heading is taken whole: the first sub-pixel shake must not stick.
+            let weight = if self.has_dir { 1.0 - (-length / DIR_SPAN).exp() } else { 1.0 };
             self.dir += turn(heading - self.dir) * weight;
-            self.has_dir = true;
+            self.has_dir = self.walked + length >= DIR_SPAN * 0.5;
         }
         let (from, to) = (self.walked, self.walked + length);
         let lerp = |at: f32| {
@@ -525,6 +527,8 @@ impl Planner {
         let moving = b.on(app, "grain_moving");
         // A grain fixed to the canvas cannot turn per stamp: it would tear where two stamps overlap.
         let turns = moving && app == KILN && b.on(app, "grain_turn");
+        // Spray particles share one grain centre, so they all turn it by the stamp's angle, not each its own.
+        let grain_turn = if turns { ang } else { 0.0 };
         let dab = |x: f32, y: f32, r: f32, angle: f32, g: (f32, f32)| Dab {
             x,
             y,
@@ -537,7 +541,7 @@ impl Planner {
             fy,
             col,
             g,
-            turn: if turns { angle } else { 0.0 },
+            turn: grain_turn,
             depth,
             stroke: 0,
             dual: false,
@@ -815,7 +819,7 @@ pub fn paint_on<S: Store>(
     dabs: &[Dab],
 ) -> Option<(usize, usize, usize, usize)> {
     let kiln = app == KILN;
-    let round_tip = app != PC && b.pick(app, "tip_kind") == 1;
+    let round_tip = app != PC && b.pick(app, "tip_kind") == super::settings::ROUND_TIP;
     let hard = b.num(app, "hardness") / 100.0;
     let grain_on = b.on(app, "grain_on");
     let grain = Grain::new(app, b);

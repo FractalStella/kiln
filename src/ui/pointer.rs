@@ -69,6 +69,10 @@ impl Sample {
             }
             Event::PointerButton { pos, pressed, .. } => {
                 self.down = if *pressed { self.down.saturating_add(1) } else { self.down.saturating_sub(1) };
+                // A press starts the hand from rest where it lands: a pen put down elsewhere did not travel there.
+                if *pressed {
+                    (self.speed, self.timed) = (0.0, Some((*pos, now)));
+                }
                 self.exact = Some(*pos);
                 self.anchor = Some(*pos);
                 true

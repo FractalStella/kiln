@@ -8,6 +8,8 @@ pub const PC: u8 = 4;
 /// few tagged by hand, with Paint's rules: flow builds up towards the opacity, and a round tip has a smooth edge.
 pub const KILN: u8 = 8;
 pub const ALL: u8 = 15;
+/// The "tip_kind" value of a round, computed tip (the other is a picture).
+pub const ROUND_TIP: usize = 1;
 pub const APPS: [(u8, &str); 4] = [(CSP, "Clip Studio Paint"), (PS, "Photoshop"), (PC, "Procreate"), (KILN, "Kiln Paint")];
 
 pub const PRESS: u8 = 1;
@@ -265,6 +267,7 @@ pub const TABLE: &[S] = &[
         K::B(false),
         "On: texture moves with every stamp (Procreate Moving, PS Texture each tip, CSP Apply to each tip). Off: fixed to the canvas",
     ),
+    s("grain_turn", "Grain & texture", "Turns with the tip", KILN, K::B(false), "The texture turns with each stamp, as the tip does"),
     s("grain_scale", "Grain & texture", "Scale", ALL, n(1.0, 1000.0, 100.0, "%"), "Texture size"),
     s(
         "grain_depth",
@@ -287,14 +290,6 @@ pub const TABLE: &[S] = &[
     s("grain_brightness", "Grain & texture", "Brightness", ALL, n(-150.0, 150.0, 0.0, ""), "Texture brightness"),
     s("grain_contrast", "Grain & texture", "Contrast", ALL, n(-50.0, 100.0, 0.0, ""), "Texture contrast"),
     s("grain_rotation", "Grain & texture", "Rotation", CSP | PC, n(-180.0, 180.0, 0.0, "°"), "Texture angle"),
-    s(
-        "grain_turn",
-        "Grain & texture",
-        "Turns with the tip",
-        KILN,
-        K::B(false),
-        "With Grain per stamp: the texture turns with each stamp, so it follows the stroke's direction or the pen's lean as the tip does",
-    ),
     s("grain_emph", "Grain & texture", "Emphasize density", CSP, K::B(false), "Clip Studio: stronger texture contrast"),
     s("pc_grain_movement", "Grain & texture", "Movement", PC, n(0.0, 100.0, 100.0, "%"), "Procreate: how far a moving grain rolls"),
     s("pc_grain_zoom", "Grain & texture", "Zoom", PC, n(0.0, 100.0, 0.0, "%"), "Procreate: grain follows brush size"),
