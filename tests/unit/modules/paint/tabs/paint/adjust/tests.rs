@@ -103,9 +103,9 @@ fn reset_puts_one_adjustment_back() {
 }
 
 #[test]
-fn only_offset_and_seamless_work_on_the_whole_layer() {
+fn only_the_layer_wide_effects_work_on_the_whole_layer() {
     let whole: Vec<Kind> = ADJUSTMENTS.iter().chain(FILTERS.iter()).copied().filter(|k| k.whole()).collect();
-    assert_eq!(whole, vec![Kind::Offset, Kind::Seamless]);
+    assert_eq!(whole, vec![Kind::Radial, Kind::Vignette, Kind::Chromatic, Kind::Offset, Kind::Seamless]);
 }
 
 #[test]
