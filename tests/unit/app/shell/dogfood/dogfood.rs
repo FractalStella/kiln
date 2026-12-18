@@ -1851,3 +1851,145 @@ fn reopening_and_recovering_stay_inside_the_project() {
     assert!(!names(&r).contains(&"from_two".to_string()));
     let _ = std::fs::remove_dir_all(root);
 }
+
+/// How a tap on a brush tile reaches Kiln (QA-0254).
+#[derive(Clone, Copy, Debug)]
+enum Tap {
+    Mouse,
+    /// A pen read by Kiln's tablet reader alone (`tablet::pen_events`), resting over the tile first.
+    Pen,
+    /// The same pen with the system's mouse copy of it, as on Linux and Windows.
+    PenAndCopy,
+}
+
+/// The brush Paint's Brush tool draws with, as Paint saves it.
+fn paint_brush(r: &mut Rig) -> String {
+    let saved = r.save("paint");
+    let state = saved.iter().find(|(k, _)| k == "state.json").map(|(_, b)| b.clone()).unwrap_or_default();
+    let v: serde_json::Value = serde_json::from_slice(&state).unwrap_or_default();
+    v["kit"]["brush"]["uuid"].as_str().unwrap_or_default().to_string()
+}
+
+/// Taps a tile of Paint's Brushes dock through the whole Shell, its raw input hook included (the pen's hover
+/// filter and touch handling), and says which brush Paint draws with afterwards and which it should.
+fn tap_a_brush_tile(how: Tap) -> (String, String) {
+    use crate::platform::tablet::{PenFrame, PenState, pen_events};
+    use egui_kittest::{Harness, kittest::Queryable};
+    let mut r = rig();
+    r.app.switch_to(suite::module("paint"));
+    let before = paint_brush(&mut r);
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1600.0, 900.0))
+        .with_context_setup(|ctx| theme::apply(ctx))
+        .allow_missing_glyphs()
+        .with_accessibility_check(false)
+        .build_ui_state(
+            move |ui, r: &mut Rig| {
+                let mut frame = eframe::Frame::_new_kittest();
+                eframe::App::ui(&mut r.app, ui, &mut frame);
+            },
+            r,
+        );
+    h.run_steps(10);
+    // The first tile whose name names one control only (the pinned brushes' buttons carry their names too).
+    let (uuid, at) = crate::gfx::brush::kiln::builtins()
+        .iter()
+        .filter(|b| b.uuid != before)
+        .find_map(|b| {
+            let mut found = h.query_all_by_label(&b.name);
+            let one = found.next()?;
+            found.next().is_none().then(|| (b.uuid.clone(), one.rect().center()))
+        })
+        .expect("no brush tile in the Brushes dock");
+    // One pass: the events go through the Shell's raw input hook first, as eframe does.
+    let pass = |h: &mut Harness<Rig>, events: Vec<egui::Event>| {
+        let ctx = h.ctx.clone();
+        let time = ctx.input(|i| i.time) + 1.0 / 60.0;
+        let mut raw = egui::RawInput { events, time: Some(time), ..Default::default() };
+        eframe::App::raw_input_hook(&mut h.state_mut().app, &ctx, &mut raw);
+        for e in raw.events {
+            h.event(e);
+        }
+        h.run_steps(1);
+    };
+    let mut pen = PenState::default();
+    let frame = |pos: egui::Pos2, tip: Option<bool>| PenFrame {
+        pos: Some((pos.x, pos.y)),
+        // Pressure comes with the touch and stays while the tip is down; a hovering pen has none.
+        pressure: tip.map(|down| if down { 0.4 } else { 0.0 }),
+        tip,
+        buttons: vec![],
+        gone: false,
+        tool: 0,
+        viewport: egui::ViewportId::ROOT,
+    };
+    let button =
+        |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+    // A resting hand shivers a pixel or so; the press lands a pixel off and the tip slides a little while down.
+    let shiver = |n: usize| at + egui::vec2([0.0, 1.0, -1.0, 0.5][n % 4], [0.0, -1.0, 0.5, 1.0][n % 4]);
+    let pen_hover = |pen: &mut PenState, pos| {
+        // A hovering pen reports through the tablet reader; a Windows pen's touch with no force tells egui of it too.
+        let mut e = pen_events(pen, &frame(pos, None), 1.0, egui::Modifiers::NONE);
+        e.push(egui::Event::Touch {
+            device_id: egui::TouchDeviceId(1),
+            id: egui::TouchId(0),
+            phase: egui::TouchPhase::Move,
+            pos,
+            force: Some(0.0),
+        });
+        e
+    };
+    match how {
+        Tap::Mouse => {
+            pass(&mut h, vec![egui::Event::PointerMoved(at)]);
+            for _ in 0..60 {
+                pass(&mut h, vec![]);
+            }
+            pass(&mut h, vec![button(at, true)]);
+            pass(&mut h, vec![button(at, false)]);
+        }
+        Tap::Pen | Tap::PenAndCopy => {
+            let copy = matches!(how, Tap::PenAndCopy);
+            for n in 0..60 {
+                let mut e = pen_hover(&mut pen, shiver(n));
+                if copy {
+                    e.push(egui::Event::PointerMoved(shiver(n)));
+                }
+                pass(&mut h, e);
+            }
+            let down = shiver(1);
+            let mut e = pen_events(&mut pen, &frame(down, Some(true)), 1.0, egui::Modifiers::NONE);
+            if copy {
+                e.push(button(down, true));
+            }
+            pass(&mut h, e);
+            for n in 2..5 {
+                let mut e = pen_events(&mut pen, &frame(shiver(n), None), 1.0, egui::Modifiers::NONE);
+                if copy {
+                    e.push(egui::Event::PointerMoved(shiver(n)));
+                }
+                pass(&mut h, e);
+            }
+            let up = shiver(5);
+            let mut e = pen_events(&mut pen, &frame(up, Some(false)), 1.0, egui::Modifiers::NONE);
+            if copy {
+                e.push(button(up, false));
+            }
+            pass(&mut h, e);
+        }
+    }
+    for n in 0..5 {
+        let e = if matches!(how, Tap::Mouse) { vec![] } else { pen_hover(&mut pen, shiver(n)) };
+        pass(&mut h, e);
+    }
+    (paint_brush(h.state_mut()), uuid)
+}
+
+/// QA-0254: a tap on a tile of the Brushes dock picks its brush with a mouse and with a pen, through the whole app.
+#[test]
+fn a_tap_on_a_brush_tile_in_the_brushes_dock_picks_it() {
+    for how in [Tap::Mouse, Tap::Pen, Tap::PenAndCopy] {
+        let (now, want) = tap_a_brush_tile(how);
+        assert_eq!(now, want, "{how:?}: the tap on the tile did not pick its brush");
+    }
+}
