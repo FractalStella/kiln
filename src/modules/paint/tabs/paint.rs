@@ -37,6 +37,7 @@ mod doc;
 mod docks;
 mod drops;
 mod edit_menu;
+mod effects;
 mod file_formats;
 mod fill;
 mod float;
