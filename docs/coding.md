@@ -25,6 +25,7 @@ How Kiln's Rust code is written. Rules about the workflow are in CLAUDE.md; rule
 - No `f32::clamp` on layout values: it panics when a narrow panel makes min > max. Use `.min(hi).max(lo)`.
 - Never call `ctx` or `ui` methods inside a `ctx.input_mut` / `input` / `memory` / `data` closure: the lock is not re-entrant and Kiln freezes. Return a value and act after the closure.
 - Keep `auto_shrink` off on scroll lists that can become empty: a scroll area under 12 px tall with a visible bar panics when the bar is used.
+- Never call `ctx.request_discard` directly: use `ui::pointer::discard_pass`. egui gives a frame's input only to its first pass, so a thrown-away pass loses its clicks and keys (QA-0254); the helper keeps any pass that carries input.
 
 ## Godot exports
 - After changing anything Kiln exports for Godot, run the Godot export check (docs/testing.md).

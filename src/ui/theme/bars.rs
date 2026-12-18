@@ -175,7 +175,7 @@ pub fn bar(ui: &mut egui::Ui, id: &str, height: f32, slots: Slots) {
         ui.data_mut(|d| d.insert_temp(key, now));
         // The slots are placed from these widths: draw again at once so the first frame is not off.
         if (now.left - last.left).abs() + (now.centre - last.centre).abs() + (now.right - last.right).abs() > 0.5 {
-            ui.ctx().request_discard("a bar's slots changed width");
+            crate::ui::pointer::discard_pass(ui.ctx(), "a bar's slots changed width");
         }
     }
 }
@@ -281,7 +281,7 @@ pub fn rail(ui: &mut egui::Ui, id: &str, foot_h: f32, body: impl FnOnce(&mut egu
     };
     if want != columns {
         fit.columns = want;
-        ui.ctx().request_discard("the rail changed its columns");
+        crate::ui::pointer::discard_pass(ui.ctx(), "the rail changed its columns");
     }
     ui.data_mut(|d| d.insert_temp(key, fit));
     // The right edge resizes the rail in whole columns of buttons (one is a single vertical line); a double-click
@@ -293,14 +293,14 @@ pub fn rail(ui: &mut egui::Ui, id: &str, foot_h: f32, body: impl FnOnce(&mut egu
     }
     if resp.double_clicked() {
         ui.ctx().data_mut(|d| d.remove::<usize>(rail_chosen_id(id)));
-        ui.ctx().request_discard("the rail follows the window again");
+        crate::ui::pointer::discard_pass(ui.ctx(), "the rail follows the window again");
     } else if resp.dragged()
         && let Some(p) = ui.ctx().pointer_latest_pos()
     {
         let want = rail_columns_for(p.x - full.left());
         if Some(want) != chosen && !(chosen.is_none() && want == columns) {
             ui.ctx().data_mut(|d| d.insert_persisted(rail_chosen_id(id), want));
-            ui.ctx().request_discard("the rail was resized");
+            crate::ui::pointer::discard_pass(ui.ctx(), "the rail was resized");
         }
     }
     #[cfg(test)]
