@@ -1,4 +1,4 @@
-//! Detail and stylize filters: Pixelate, Emboss, Find edges, Vignette, Glow, High pass and Chromatic aberration.
+//! Detail and stylize filters: Pixelate, Emboss, Find edges, Vignette, Glow, High pass and Colour fringes.
 //! Plain functions over `Img` like the rest of `adjust`; alpha is kept (or, for Pixelate and Glow, weighted).
 use super::adjust::luma;
 use super::ops::{self, Img};
@@ -9,31 +9,40 @@ fn luma_at(img: &Img, x: i32, y: i32) -> f32 {
     luma(&img.d[(y * img.w as usize + x) * 4..])
 }
 
-/// Blocks of `cell` pixels, each the alpha-weighted mean of its pixels. `at` is where `img` starts on the canvas, so
+fn luma_lerp(img: &Img, x: f32, y: f32) -> f32 {
+    let (x0, y0) = (x.floor(), y.floor());
+    let (tx, ty) = (x - x0, y - y0);
+    let (x0, y0) = (x0 as i32, y0 as i32);
+    let top = luma_at(img, x0, y0) * (1.0 - tx) + luma_at(img, x0 + 1, y0) * tx;
+    let bot = luma_at(img, x0, y0 + 1) * (1.0 - tx) + luma_at(img, x0 + 1, y0 + 1) * tx;
+    top * (1.0 - ty) + bot * ty
+}
+
+/// Blocks of `cell` pixels: colour is the alpha-weighted mean of the block, alpha its plain mean. `at` is where `img` starts on the canvas, so
 /// the blocks line up whatever part is filtered.
 pub fn pixelate(img: &mut Img, cell: i32, at: [i32; 2]) {
     let cell = cell.max(1);
     if cell == 1 {
         return;
     }
-    let key = |x: i32, y: i32| ((x + at[0]).div_euclid(cell), (y + at[1]).div_euclid(cell));
-    let mut sums: std::collections::HashMap<(i32, i32), [f64; 5]> = std::collections::HashMap::new();
-    for y in 0..img.h {
-        for x in 0..img.w {
-            let p = &img.d[((y * img.w + x) * 4) as usize..][..4];
-            let a = p[3] as f64;
-            let s = sums.entry(key(x, y)).or_default();
-            for k in 0..3 {
-                s[k] += p[k] as f64 * a;
-            }
-            s[3] += a;
-            s[4] += 1.0;
+    let (ox, oy) = (at[0].rem_euclid(cell), at[1].rem_euclid(cell));
+    let bw = ((img.w + ox + cell - 1) / cell).max(1) as usize;
+    let bh = ((img.h + oy + cell - 1) / cell).max(1) as usize;
+    let key = |x: usize, y: usize| ((y + oy as usize) / cell as usize) * bw + (x + ox as usize) / cell as usize;
+    let mut sums = vec![[0.0f64; 5]; bw * bh];
+    for (i, p) in img.d.chunks_exact(4).enumerate() {
+        let a = p[3] as f64;
+        let s = &mut sums[key(i % img.w as usize, i / img.w as usize)];
+        for k in 0..3 {
+            s[k] += p[k] as f64 * a;
         }
+        s[3] += a;
+        s[4] += 1.0;
     }
     let w = img.w.max(1) as usize;
     img.d.par_chunks_mut(w * 4).enumerate().for_each(|(y, row)| {
         for (x, p) in row.chunks_exact_mut(4).enumerate() {
-            let s = sums[&key(x as i32, y as i32)];
+            let s = sums[key(x, y)];
             if s[3] > 0.0 {
                 for k in 0..3 {
                     p[k] = (s[k] / s[3]).round() as u8;
@@ -55,8 +64,8 @@ pub fn emboss(img: &mut Img, angle: f32, depth: f32) {
     img.d.par_chunks_mut(w * 4).enumerate().for_each(|(y, row)| {
         for (x, p) in row.chunks_exact_mut(4).enumerate() {
             let (x, y) = (x as i32, y as i32);
-            let a = luma_at(&src, x + c.round() as i32, y - s.round() as i32);
-            let b = luma_at(&src, x - c.round() as i32, y + s.round() as i32);
+            let a = luma_lerp(&src, x as f32 + c, y as f32 - s);
+            let b = luma_lerp(&src, x as f32 - c, y as f32 + s);
             p[..3].fill(((0.5 + (a - b) * k).clamp(0.0, 1.0) * 255.0).round() as u8);
         }
     });
@@ -101,23 +110,30 @@ pub fn vignette(img: &mut Img, amount: f32, soft: f32) {
 }
 
 /// Soft glow: the parts lighter than `threshold` (0 to 100 %) are blurred by `radius` and screened over the picture
-/// at `amount` %.
+/// at `amount` %. On a transparent layer the glow also spills past the shape (it adds alpha).
 pub fn glow(img: &mut Img, radius: f32, amount: f32, threshold: f32) {
     let t = threshold / 100.0;
     let mut bright = img.clone();
     bright.d.par_chunks_mut(4).for_each(|p| {
         let k = if t >= 1.0 { 0.0 } else { ((luma(p) - t) / (1.0 - t)).clamp(0.0, 1.0) };
-        for c in 0..3 {
-            p[c] = (p[c] as f32 * k).round() as u8;
-        }
+        p[3] = (p[3] as f32 * k).round() as u8;
     });
     ops::blur(&mut bright, radius);
     let a = amount / 100.0;
     img.d.par_chunks_mut(4).zip(bright.d.par_chunks(4)).for_each(|(p, g)| {
-        for c in 0..3 {
-            let (d, s) = (p[c] as f32 / 255.0, g[c] as f32 / 255.0 * a);
-            p[c] = ((1.0 - (1.0 - d) * (1.0 - s.min(1.0))) * 255.0).round() as u8;
+        let ga = (g[3] as f32 / 255.0 * a).min(1.0);
+        let pa = p[3] as f32 / 255.0;
+        let out = pa + ga * (1.0 - pa);
+        if out <= 0.0 {
+            return;
         }
+        for c in 0..3 {
+            let (d, s) = (p[c] as f32 / 255.0, g[c] as f32 / 255.0);
+            let screen = 1.0 - (1.0 - d) * (1.0 - s);
+            let pm = (1.0 - ga) * pa * d + ga * (1.0 - pa) * s + pa * ga * screen;
+            p[c] = (pm / out * 255.0).round().clamp(0.0, 255.0) as u8;
+        }
+        p[3] = (out * 255.0).round() as u8;
     });
 }
 
@@ -132,7 +148,7 @@ pub fn high_pass(img: &mut Img, radius: f32) {
     });
 }
 
-/// Colour fringes: red moves out from the centre and blue in, by `amount` pixels at the corners.
+/// Colour fringes (for opaque pictures; alpha is not moved): red moves out from the centre and blue in, by `amount` pixels at the corners.
 pub fn chromatic(img: &mut Img, amount: f32) {
     let (cx, cy) = (img.w as f32 / 2.0, img.h as f32 / 2.0);
     let far = (cx * cx + cy * cy).sqrt().max(1.0);

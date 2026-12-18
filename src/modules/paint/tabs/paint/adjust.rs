@@ -152,7 +152,7 @@ impl Kind {
             Kind::Sharpen | Kind::HighPass | Kind::Noise => 1,
             Kind::Pixelate | Kind::Emboss | Kind::Edges | Kind::Glow | Kind::Vignette | Kind::Chromatic | Kind::Halftone => 2,
             Kind::Quantize | Kind::Dither | Kind::Posterize => 3,
-            _ => 4,
+            Kind::Offset | Kind::Seamless => 4,
         }
     }
     /// Slow on a big canvas: the preview waits until a slider is let go.
@@ -298,7 +298,7 @@ impl Params {
 /// How far past its area a filter reads: a blur needs the pixels round the edge, or the area's edge shows a seam.
 pub fn reach(kind: Kind, p: &Params) -> i32 {
     match kind {
-        Kind::Pixelate => p.pixel_cell.ceil() as i32,
+        Kind::Pixelate => p.pixel_cell.round() as i32,
         Kind::Emboss | Kind::Edges => 1,
         Kind::Glow => (p.glow[0].clamp(0.1, 100.0) * 3.0).ceil() as i32 + 1,
         Kind::Blur | Kind::Sharpen | Kind::HighPass => (p.blur_px.clamp(0.1, 100.0) * 3.0).ceil() as i32 + 1,

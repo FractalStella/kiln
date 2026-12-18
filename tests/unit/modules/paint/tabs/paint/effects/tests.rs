@@ -47,3 +47,17 @@ fn vignette_darkens_corners_not_the_centre() {
     assert_eq!(px(&img, 16, 16)[0], 200);
     assert!(px(&img, 0, 0)[0] < 60);
 }
+
+#[test]
+fn glow_spills_past_a_shape_on_a_clear_layer_and_tiny_images_are_safe() {
+    let mut img = Img::new(9, 9);
+    img.d[(4 * 9 + 4) * 4..][..4].copy_from_slice(&[255, 255, 255, 255]);
+    glow(&mut img, 2.0, 100.0, 50.0);
+    assert!(px(&img, 5, 4)[3] > 0);
+    for f in [|i: &mut Img| pixelate(i, 4, [3, 1]), |i: &mut Img| emboss(i, 40.0, 50.0), |i: &mut Img| find_edges(i, 50.0)] {
+        for (w, h) in [(0, 0), (1, 1)] {
+            let mut tiny = Img::new(w, h);
+            f(&mut tiny);
+        }
+    }
+}
