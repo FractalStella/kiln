@@ -225,7 +225,8 @@ impl Drop for Tablet {
 
 impl Tablet {
     /// Adds this pass's pen events to egui's input: those of the window (viewport) whose input it is.
-    pub fn feed(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+    /// True when a pen frame was added: the pen is in use even while it hovers and sends no pressure.
+    pub fn feed(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) -> bool {
         while let Ok(f) = self.frames.try_recv() {
             let queue = self.pending.entry(f.viewport).or_default();
             if queue.len() < MAX_PENDING {
@@ -233,7 +234,7 @@ impl Tablet {
             }
         }
         let Some(frames) = self.pending.remove(&raw.viewport_id) else {
-            return;
+            return false;
         };
         let zoom = ctx.zoom_factor();
         let newest = raw.events.iter().rev().find_map(|e| if let egui::Event::ModifiersChanged(m) = e { Some(*m) } else { None });
@@ -242,6 +243,7 @@ impl Tablet {
             let evs = pen_events(self.state.entry(f.tool).or_default(), &f, zoom, modifiers);
             raw.events.extend(evs);
         }
+        true
     }
 }
 

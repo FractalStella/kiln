@@ -150,9 +150,11 @@ impl Paint {
         }
         self.page_px = vec2(d.buf.w as f32, d.buf.h as f32);
         let ctx = ui.ctx().clone();
+        let pointer = crate::ui::pointer::Pointer::of(&ctx);
         let own = |p: Pos2| ctx.layer_id_at(p).is_none_or(|l| l == ui.layer_id());
         if resp.hovered() {
-            let (scroll, zd, hp) = ctx.input(|i| (i.smooth_scroll_delta.y, i.zoom_delta(), i.pointer.hover_pos()));
+            let (scroll, zd) = ctx.input(|i| (i.smooth_scroll_delta.y, i.zoom_delta()));
+            let hp = pointer.pos;
             if let Some(p) = hp {
                 if scroll != 0.0 {
                     self.zoom_at(p, (scroll * 0.004).exp());
@@ -324,6 +326,14 @@ impl Paint {
         if self.drag.is_some() && ctx.input(|i| !i.focused || (!pen_down && !i.pointer.any_down())) {
             self.pointer_up(d);
         }
+        // A resting pen's tiny moves never reach egui (ui::pointer), so the hover spot is read from the sample.
+        if self.drag.is_none()
+            && resp.hovered()
+            && let Some(at) = pointer.pos.filter(|p| !self.stray(*p))
+        {
+            let (x, y) = self.to_texel(at);
+            self.mouse = Some((x, y));
+        }
         self.hold_snap(d);
         if !resp.hovered() && self.drag.is_none() {
             self.mouse = None;
@@ -475,8 +485,8 @@ impl Paint {
             }
         }
         // The brush outline stays while drawing (QA-0084) and while Alt + right drag resizes the tip, so the size is seen
-        // changing; panning, zooming, turning and picking hide it. It follows interact_pos: hover_pos is empty while a pen
-        // or touch is down, which hid the outline mid-stroke.
+        // changing; panning, zooming, turning and picking hide it. It follows the shared pointer sample: hover_pos is empty
+        // while a pen or touch is down, which hid the outline mid-stroke.
         let shows_outline = matches!(self.drag, None | Some(Drag::Draw(_)) | Some(Drag::Size { .. }));
         if let (Some((mx, my)), true) = (self.mouse, shows_outline) {
             if (resp.hovered() || self.drag.is_some()) && !space {
@@ -495,7 +505,7 @@ impl Paint {
                     None
                 };
                 if let Some(size) = round {
-                    if let Some(at) = ctx.input(|i| i.pointer.interact_pos()) {
+                    if let Some(at) = pointer.pos {
                         let r = size * 0.5 * self.zoom;
                         if self.is_soft(self.tool) {
                             let edge = self.tip_edge(at, r);
@@ -538,7 +548,7 @@ impl Paint {
             let (size, opacity) = self.tip_now();
             cursor::size_ring(&painter, start, size * self.zoom * 0.5, size, opacity);
         }
-        if let (true, Some(at)) = (own_cursor, ctx.input(|i| i.pointer.interact_pos())) {
+        if let (true, Some(at)) = (own_cursor, pointer.pos) {
             self.draw_cursor(&painter, &ctx, at);
         }
         if self.drag.is_some() || d.push_at.get().is_some() {

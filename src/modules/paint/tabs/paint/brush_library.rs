@@ -150,7 +150,7 @@ impl Paint {
             let grid = mode == ListMode::Tiles;
             ui.spacing_mut().item_spacing = vec2(size::GAP_M, size::GAP_M);
             let dragging = !searching && egui::DragAndDrop::has_payload_of_type::<TileDrag>(&ctx);
-            if dragging && let Some(p) = ctx.pointer_interact_pos() {
+            if dragging && let Some(p) = crate::ui::pointer::Pointer::of(&ctx).pos {
                 // Held near the top or bottom of the list, a dragged tile scrolls it to reach the tiles out of view.
                 let seen = ui.clip_rect();
                 let speed = AUTOSCROLL * ctx.input(|i| i.stable_dt);

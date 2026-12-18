@@ -568,7 +568,7 @@ impl Paint {
             }
             if let Some(uid) = self.layer_drag {
                 let from = d.stack.list.iter().position(|l| l.uid == uid);
-                let pointer = ctx.input(|i| i.pointer.interact_pos());
+                let pointer = crate::ui::pointer::Pointer::of(&ctx).pos;
                 let to = pointer.and_then(|p| drop_slot(&rows, p.y));
                 let mut place = None;
                 if let (Some(from), Some(to), Some(p)) = (from, to, pointer)

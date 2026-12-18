@@ -583,9 +583,7 @@ impl eframe::App for Shell {
         if crate::dev_env("KILN_DEBUG").is_ok() {
             eprintln!("hook ready={} f={}", self.ready, self.input_frame);
         }
-        if let Some(pen) = &mut self.pen {
-            pen.feed(ctx, raw);
-        }
+        let pen_fed = self.pen.as_mut().is_some_and(|pen| pen.feed(ctx, raw));
         if let Some(d) = &mut self.drops {
             d.feed(raw);
         }
@@ -603,6 +601,7 @@ impl eframe::App for Shell {
             self.release_keys = true;
             ctx.request_repaint();
         }
+        crate::ui::pointer::steady_hover(ctx, raw, pen_fed);
         crate::platform::tablet::absorb(raw);
     }
     fn on_exit(&mut self) {
