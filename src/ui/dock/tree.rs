@@ -71,6 +71,23 @@ impl Node {
         out
     }
 
+    /// The least length this node needs along `axis`: a folded group in a column only its header, any other group
+    /// its header plus the tallest `body` least of its panels (`width` across), a split the sum of its children
+    /// along its own axis and the largest across it.
+    pub fn least(&self, axis: Axis, width: f32, body: &dyn Fn(&str) -> f32) -> f32 {
+        match self {
+            Node::Tabs { tabs, folded, .. } => match axis {
+                Axis::Row => width,
+                Axis::Column if *folded => super::folded_height(),
+                Axis::Column => super::folded_height() + tabs.iter().map(|t| body(t)).fold(0.0, f32::max),
+            },
+            Node::Split { axis: own, kids } => {
+                let each = kids.iter().map(|(_, k)| k.least(axis, width, body));
+                if *own == axis { each.sum() } else { each.fold(0.0, f32::max) }
+            }
+        }
+    }
+
     fn has(&self, panel: &str) -> bool {
         match self {
             Node::Tabs { tabs, .. } => tabs.iter().any(|t| t == panel),
@@ -228,6 +245,51 @@ fn normalise(kids: &mut [(f32, Node)]) {
     for (s, _) in kids.iter_mut() {
         *s = if sum > 0.0 { s.max(0.0) / sum } else { 1.0 };
     }
+}
+
+/// One child of a split, for `share_out`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Slot {
+    /// The part of the free room it asks for.
+    pub share: f32,
+    /// The least length it keeps while it is shown.
+    pub least: f32,
+    /// A length it keeps whatever the shares say (a folded group: its header).
+    pub fixed: Option<f32>,
+}
+
+/// Divides `room` between the children of a split: a fixed one keeps its length, the rest share what is left by
+/// their shares but never below their least. A child pushed to its least takes room from the others, so a small
+/// window or a dragged seam cannot squash a list. When even the leasts do not fit, the free children shrink together.
+pub fn share_out(room: f32, slots: &[Slot]) -> Vec<f32> {
+    let mut len: Vec<f32> = slots.iter().map(|s| s.fixed.unwrap_or(0.0)).collect();
+    let mut pinned: Vec<bool> = slots.iter().map(|s| s.fixed.is_some()).collect();
+    loop {
+        let left = (room - (0..slots.len()).filter(|i| pinned[*i]).map(|i| len[i]).sum::<f32>()).max(0.0);
+        let shares: f32 = (0..slots.len()).filter(|i| !pinned[*i]).map(|i| slots[i].share).sum::<f32>().max(1e-3);
+        let short: Vec<usize> = (0..slots.len()).filter(|i| !pinned[*i] && left * slots[*i].share / shares < slots[*i].least).collect();
+        if short.is_empty() {
+            for i in (0..slots.len()).filter(|i| !pinned[*i]) {
+                len[i] = left * slots[i].share / shares;
+            }
+            break;
+        }
+        for i in short {
+            len[i] = slots[i].least;
+            pinned[i] = true;
+        }
+    }
+    let kept: f32 = slots.iter().zip(&len).filter(|(s, _)| s.fixed.is_some()).map(|(_, l)| *l).sum();
+    let free: f32 = slots.iter().zip(&len).filter(|(s, _)| s.fixed.is_none()).map(|(_, l)| *l).sum();
+    if kept + free > room && free > 0.0 {
+        let k = ((room - kept).max(0.0)) / free;
+        for (s, l) in slots.iter().zip(len.iter_mut()) {
+            if s.fixed.is_none() {
+                *l *= k;
+            }
+        }
+    }
+    len
 }
 
 /// A tab group floating over the work area, with its outer rectangle as [x, y, w, h].

@@ -313,3 +313,46 @@ fn a_split_left_with_one_child_joins_a_parent_going_the_same_way() {
     assert_eq!(t.edge(Side::Right).unwrap().across(Side::Right), 3.0);
     assert!((kids.iter().map(|k| k.0).sum::<f32>() - 1.0).abs() < 1e-4);
 }
+
+fn slot(share: f32, least: f32) -> Slot {
+    Slot { share, least, fixed: None }
+}
+
+#[test]
+fn room_is_shared_by_the_shares_when_every_child_has_enough() {
+    let lens = share_out(300.0, &[slot(1.0, 50.0), slot(2.0, 50.0)]);
+    assert_eq!(lens, vec![100.0, 200.0]);
+}
+
+#[test]
+fn a_child_never_drops_below_its_least_and_takes_the_room_from_the_others() {
+    // The first would get 60 of 300, but needs 120: the second keeps what is left.
+    let lens = share_out(300.0, &[slot(1.0, 120.0), slot(4.0, 50.0)]);
+    assert_eq!(lens, vec![120.0, 180.0]);
+}
+
+#[test]
+fn a_folded_child_keeps_its_header_and_the_rest_share_the_remainder() {
+    let lens = share_out(300.0, &[Slot { share: 1.0, least: 0.0, fixed: Some(30.0) }, slot(1.0, 50.0), slot(1.0, 50.0)]);
+    assert_eq!(lens, vec![30.0, 135.0, 135.0]);
+}
+
+#[test]
+fn when_the_leasts_do_not_fit_the_free_children_shrink_together() {
+    let lens = share_out(100.0, &[slot(1.0, 80.0), slot(1.0, 80.0)]);
+    assert_eq!(lens, vec![50.0, 50.0]);
+    assert!((lens.iter().sum::<f32>() - 100.0).abs() < 1e-3);
+}
+
+#[test]
+fn a_node_needs_the_header_and_its_tallest_panel_and_a_column_adds_its_children() {
+    let body = |p: &str| if p == "layers" { 200.0 } else { 40.0 };
+    let one = Node::tabs(&["colour", "layers"]);
+    assert_eq!(one.least(Axis::Column, 100.0, &body), super::super::folded_height() + 200.0);
+    let col = Node::split(Axis::Column, vec![Node::tabs(&["colour"]), Node::tabs(&["layers"])]);
+    assert_eq!(col.least(Axis::Column, 100.0, &body), 2.0 * super::super::folded_height() + 240.0);
+    // Across a column the widest child counts, not the sum.
+    assert_eq!(col.least(Axis::Row, 100.0, &body), 100.0);
+    let folded = Node::Tabs { tabs: vec!["layers".into()], active: 0, folded: true };
+    assert_eq!(folded.least(Axis::Column, 100.0, &body), super::super::folded_height());
+}

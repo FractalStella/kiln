@@ -8,6 +8,7 @@ pub mod files;
 pub mod forge_ui;
 pub mod history;
 pub mod keymap;
+pub mod list_view;
 pub mod markdown;
 pub mod nodekit;
 pub mod shortcuts_window;
