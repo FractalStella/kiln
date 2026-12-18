@@ -1,5 +1,5 @@
 use super::super::super::buf::PixBuf;
-use super::super::Edit;
+use super::super::{Edit, LayerKind};
 use super::*;
 use crate::ui::canvas2d::assist::Kind;
 

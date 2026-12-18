@@ -5,7 +5,7 @@
 //! changes, so `Stack::track` makes them undo steps.
 use super::super::buf::PixBuf;
 use super::super::symmetry::Symmetry;
-use super::{Layer, LayerKind, Stack};
+use super::{Layer, Stack};
 use crate::ui::canvas2d::assist::Ruler;
 use serde::{Deserialize, Serialize};
 
