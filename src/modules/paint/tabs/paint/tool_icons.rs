@@ -13,6 +13,7 @@ pub(super) fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
         }
         Tool::Pencil => crate::theme::glyph(p, "pen", c, col),
         Tool::Move => crate::theme::glyph(p, "move", c, col),
+        Tool::Rotate => crate::theme::glyph(p, "rotate", c, col),
         Tool::Wand => {
             // A wand with a sparkle at its tip (QA-0142).
             p.line_segment([c + vec2(-6.5, 6.5), c + vec2(1.0, -1.0)], EStroke::new(2.4, col));
