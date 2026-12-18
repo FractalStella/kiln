@@ -9,31 +9,16 @@ use egui::{Key, Modifiers as M};
 /// Paint's tab id, which keeps the user's keys apart from other tabs'.
 pub(super) const TAB: &str = "paint";
 
-/// Tools with an action: not the ones picked through their brush (card 225), whose pinned brushes carry the keys.
-const TOOLS_WITH_ACTIONS: usize = {
-    let (mut n, mut k) = (0, 0);
-    while n < SPECS.len() {
-        if !SPECS[n].by_brush {
-            k += 1;
-        }
-        n += 1;
-    }
-    k
-};
-
-/// One action per tool with one, in the order of `SPECS`; a hidden tool's stays out of the palette.
-pub(super) const TOOL_ACTIONS: [Action; TOOLS_WITH_ACTIONS] = {
-    let mut out = [FIT; TOOLS_WITH_ACTIONS];
-    let (mut n, mut k) = (0, 0);
+/// One action per tool, in the order of `SPECS`; a hidden tool's stays out of the palette.
+pub(super) const TOOL_ACTIONS: [Action; SPECS.len()] = {
+    let mut out = [FIT; SPECS.len()];
+    let mut n = 0;
     while n < SPECS.len() {
         let spec = &SPECS[n];
-        if !spec.by_brush {
-            out[k] = match spec.hidden_by {
-                Some(h) if super::tools::hidden(h) => spec.action.not_in_palette(),
-                _ => spec.action,
-            };
-            k += 1;
-        }
+        out[n] = match spec.hidden_by {
+            Some(h) if super::tools::hidden(h) => spec.action.not_in_palette(),
+            _ => spec.action,
+        };
         n += 1;
     }
     out
@@ -162,7 +147,7 @@ pub(super) static ACTIONS: [Action; 65] = all();
 
 /// The action that picks the tool `t`.
 pub(super) fn tool_action(t: Tool) -> &'static Action {
-    static LIST: [Action; TOOLS_WITH_ACTIONS] = TOOL_ACTIONS;
+    static LIST: [Action; SPECS.len()] = TOOL_ACTIONS;
     LIST.iter().find(|a| a.id == t.spec().action.id).unwrap_or(&LIST[0])
 }
 
