@@ -4,7 +4,7 @@ use super::*;
 /// A selection as undo keeps it: its box and its shape.
 pub type SelState = (Option<Rect>, Option<lasso::Shape>);
 
-fn same_shape(a: &Option<lasso::Shape>, b: &Option<lasso::Shape>) -> bool {
+pub(super) fn same_shape(a: &Option<lasso::Shape>, b: &Option<lasso::Shape>) -> bool {
     match (a, b) {
         (None, None) => true,
         (Some(a), Some(b)) => a.area == b.area && std::sync::Arc::ptr_eq(&a.bits, &b.bits),
@@ -30,17 +30,14 @@ impl Paint {
             && pushes == d.stack.pushes
             && (was_sel != now.0 || !same_shape(&was_shape, &now.1))
         {
-            d.stack.push_select((was_sel, was_shape), now.clone());
+            d.stack.push_aid(super::aids::Aid::Selection((was_sel, was_shape)), super::aids::Aid::Selection(now.clone()));
         }
         self.sel_seen = Some((d.id, now.0, now.1, d.stack.pushes));
     }
-    /// After an undo or redo: a selection step puts its selection back, and the tracker takes the result as seen.
+    /// After an undo or redo: an aid step puts its state back, and the selection tracker takes the result as seen.
     fn apply_selection_step(&mut self, d: &mut Doc) {
-        if let Some((sel, shape)) = d.stack.sel_apply.take() {
-            self.sel = sel;
-            self.shape = shape;
-            self.float = None;
-            self.outline.clear();
+        if let Some(aid) = d.stack.applied.take() {
+            self.put_aid(d, aid);
         }
         self.sel_seen = Some((d.id, self.sel, self.shape.clone(), d.stack.pushes));
     }

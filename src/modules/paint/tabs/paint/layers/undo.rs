@@ -157,8 +157,8 @@ pub(super) enum Step {
     Layers(Box<Change>),
     /// A change of the whole canvas (Resize, Crop, Rotate, Flip): every layer's pictures at once.
     Canvas(Box<Canvas>),
-    /// A change of the selection (lasso, marquee, wand, select all, deselect): the selection before and after.
-    Select(Box<(super::super::selection::SelState, super::super::selection::SelState)>),
+    /// A change of canvas state kept outside the layers (selection, guides, drawing rulers): before and after.
+    Aid(Box<(super::super::aids::Aid, super::super::aids::Aid)>),
     /// Pixels and selection changed together (a transform kept): one undo puts both back.
     Moved(u32, Box<(super::super::selection::SelState, super::super::selection::SelState)>),
 }
@@ -234,12 +234,12 @@ impl Step {
             },
             Step::Layers(c) => c.label(),
             Step::Canvas(c) => (c.glyph, c.text.to_string()),
-            Step::Select(c) => ("hole", if c.1.0.is_none() { "Deselect" } else { "Selection" }.to_string()),
+            Step::Aid(c) => c.0.label(&c.1),
         }
     }
     fn uses(&self, uid: u32) -> bool {
         match self {
-            Step::Paint(_) | Step::Mask(_) | Step::Text(..) | Step::Fill(..) | Step::Select(_) | Step::Moved(..) => false,
+            Step::Paint(_) | Step::Mask(_) | Step::Text(..) | Step::Fill(..) | Step::Aid(_) | Step::Moved(..) => false,
             Step::Layers(c) => c.before.iter().chain(&c.after).any(|m| m.uid == uid),
             Step::Canvas(c) => c.pics.iter().any(|p| p.uid == uid),
         }
@@ -278,8 +278,8 @@ impl Stack {
         self.push(Step::Layers(Box::new(change)));
     }
     /// A change of the selection as one step; `before` and `after` are what undo and redo put back.
-    pub fn push_select(&mut self, before: super::super::selection::SelState, after: super::super::selection::SelState) {
-        self.push(Step::Select(Box::new((before, after))));
+    pub fn push_aid(&mut self, before: super::super::aids::Aid, after: super::super::aids::Aid) {
+        self.push(Step::Aid(Box::new((before, after))));
     }
     /// Pixels written with a change of the selection, as one step (a transform kept).
     pub fn wrote_moving(&mut self, before: super::super::selection::SelState, after: super::super::selection::SelState) {
@@ -354,7 +354,7 @@ impl Stack {
             let key = match s {
                 Step::Paint(u) | Step::Moved(u, _) | Step::Text(u, _) | Step::Fill(u, _) => (*u, false),
                 Step::Mask(u) => (*u, true),
-                Step::Layers(_) | Step::Canvas(_) | Step::Select(_) => continue,
+                Step::Layers(_) | Step::Canvas(_) | Step::Aid(_) => continue,
             };
             rows.entry(key).or_default().push(i);
         }

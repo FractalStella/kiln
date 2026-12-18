@@ -195,8 +195,8 @@ pub struct Stack {
     solo_was: Option<(u32, Vec<(u32, bool)>)>,
     /// How many steps were ever pushed, so the selection's tracker can tell that another step came with its change.
     pub pushes: u64,
-    /// The selection an undo or redo of a selection step asks Paint to put back (the selection lives in Paint).
-    pub sel_apply: Option<super::selection::SelState>,
+    /// The canvas state an undo or redo of an aid step asks Paint to put back (aids live in Paint, `aids.rs`).
+    pub applied: Option<super::aids::Aid>,
     /// The numbers this canvas blends colours in (card 238): linear light for new canvases, gamma for files saved
     /// before the setting existed, so they keep their look.
     pub blend: BlendSpace,
@@ -271,7 +271,7 @@ impl Default for Stack {
             fx_cache: Default::default(),
             solo_was: None,
             pushes: 0,
-            sel_apply: None,
+            applied: None,
             blend: BlendSpace::default(),
         }
     }
@@ -702,7 +702,7 @@ impl Stack {
             fx_cache: Default::default(),
             solo_was: None,
             pushes: 0,
-            sel_apply: None,
+            applied: None,
             blend: BlendSpace::default(),
         };
         (stack, PixBuf::new(w, h, vec![0; (w * h * 4) as usize]))
@@ -1036,9 +1036,9 @@ impl Stack {
                     self.resync();
                     return true;
                 }
-                Step::Select(c) => {
-                    self.sel_apply = Some(if back { c.0.clone() } else { c.1.clone() });
-                    self.done(Step::Select(c), at, back);
+                Step::Aid(c) => {
+                    self.applied = Some(if back { c.0.clone() } else { c.1.clone() });
+                    self.done(Step::Aid(c), at, back);
                     return true;
                 }
                 Step::Text(uid, _) | Step::Fill(uid, _) | Step::Paint(uid) | Step::Moved(uid, _) => (uid, false),
@@ -1075,7 +1075,7 @@ impl Stack {
                     self.list[here].text = Some(now);
                 }
                 Step::Fill(_, f) => self.list[here].fill = Some(if back { f.0 } else { f.1 }),
-                Step::Moved(_, c) => self.sel_apply = Some(if back { c.0.clone() } else { c.1.clone() }),
+                Step::Moved(_, c) => self.applied = Some(super::aids::Aid::Selection(if back { c.0.clone() } else { c.1.clone() })),
                 _ => {}
             }
             if back {
@@ -1163,7 +1163,7 @@ impl Stack {
             fx_cache: Default::default(),
             solo_was: None,
             pushes: 0,
-            sel_apply: None,
+            applied: None,
             blend: meta["blend"].as_str().and_then(BlendSpace::from_key).unwrap_or(BlendSpace::Gamma),
         };
         for (k, (m, bytes)) in list.iter().zip(pictures).enumerate() {
