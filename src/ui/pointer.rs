@@ -28,7 +28,7 @@ impl Pointer {
 }
 
 fn sample_id(viewport: egui::ViewportId) -> Id {
-    Id::new(("pointer_sample", viewport))
+    Id::unique(("pointer_sample", viewport))
 }
 
 /// What the raw events of the window said, kept between passes.
