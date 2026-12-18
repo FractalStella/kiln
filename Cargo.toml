@@ -124,6 +124,10 @@ debug = "line-tables-only"
 debug-assertions = true
 overflow-checks = false
 
+# Dependencies stay as before: epaint panics in debug builds when a test drops a frame's texture deltas.
+[profile.quick.package."*"]
+debug-assertions = false
+
 [build-dependencies]
 winresource = "0.1"
 roxmltree = "0.20"
