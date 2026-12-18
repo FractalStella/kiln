@@ -104,6 +104,8 @@ pub struct Shelf {
     /// Paint has pinned the brushes that were tools (Smudge, Blur, Spray, Dither, Clone stamp, Healing brush), once:
     /// unpinning one later keeps it off.
     pub tool_pins: bool,
+    /// Paint's tool column order (card 226): groups of tool action ids, top first; empty for Kiln's own order.
+    pub tool_order: Vec<Vec<String>>,
 }
 
 /// A brush pinned to the tool column: its uuid, and the keys that pick it as `ui::keymap::to_text` writes them

@@ -43,7 +43,8 @@ pub fn set_last(ctx: &egui::Context, column: &str, group: usize, item: usize) {
     });
 }
 
-/// Draws one group button and its flyout. `icon` draws item `i` centred on a point in a colour. Returns the picked item.
+/// Draws one group button and its flyout. `icon` draws item `i` centred on a point in a colour. Returns the picked
+/// item, and the button's response, which senses drags too (a column that reorders its buttons uses them).
 pub fn group(
     ui: &mut egui::Ui,
     column: &str,
@@ -52,10 +53,10 @@ pub fn group(
     items: &[Item],
     lit: Option<usize>,
     icon: &mut dyn FnMut(&egui::Painter, usize, Pos2, Color32),
-) -> Option<usize> {
+) -> (Option<usize>, egui::Response) {
     let ctx = ui.ctx().clone();
     let at = shown(lit, last(&ctx, column, n), items.len());
-    let (rect, resp) = ui.allocate_exact_size(vec2(size::TOOL_BUTTON, size::TOOL_BUTTON), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(size::TOOL_BUTTON, size::TOOL_BUTTON), Sense::click_and_drag());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit.is_some(), &items[at].name));
     let popup = egui::Popup::default_response_id(&resp);
     let open = egui::Popup::is_id_open(&ctx, popup);
@@ -130,7 +131,7 @@ pub fn group(
     if let Some(i) = picked {
         set_last(&ctx, column, n, i);
     }
-    picked
+    (picked, resp)
 }
 
 fn flyout_row(

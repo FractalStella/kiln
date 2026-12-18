@@ -76,6 +76,7 @@ mod timelapse;
 mod tip_cursor;
 mod tip_picker;
 mod tool_bar;
+mod tool_column;
 mod tool_icons;
 mod tools;
 mod transform;
@@ -496,6 +497,8 @@ pub struct Paint {
     brushes_mine: brush_panel::Mine,
     /// Favourites and the dragged order of the brushes, Kiln-wide (QA-0191).
     brush_shelf: crate::gfx::brush::library::Shelf,
+    /// The tool column's order, from `brush_shelf.tool_order` (card 226, `tool_column.rs`).
+    tool_order: tool_column::Column,
     /// The Brushes dock's search, category and tiles-or-list view.
     brush_lib: Option<brush_library::View>,
     brush_previews: brush_panel::Previews,

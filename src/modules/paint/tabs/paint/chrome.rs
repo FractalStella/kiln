@@ -18,7 +18,45 @@ pub(super) fn tool_colour(t: Tool) -> egui::Color32 {
     t.spec().group.colour()
 }
 
+/// A tool button being dragged (card 226): the tool, and whether its whole group goes (Shift held as the drag began).
+#[derive(Clone, Copy)]
+struct ToolDrag {
+    tool: Tool,
+    whole: bool,
+}
+
+/// The drag of tool `t`'s button: starts one, marks where a dragged tool would land, and on release says which drag
+/// lands by `t`, and on which side (after it: below in one column, right of it in several).
+fn tool_drag(ui: &egui::Ui, resp: &egui::Response, t: Tool, columns: usize) -> Option<(ToolDrag, Tool, bool)> {
+    if resp.drag_started() {
+        resp.dnd_set_drag_payload(ToolDrag { tool: t, whole: ui.input(|i| i.modifiers.shift) });
+    }
+    let after = |p: Pos2| if columns == 1 { p.y > resp.rect.center().y } else { p.x > resp.rect.center().x };
+    let pointer = ui.input(|i| i.pointer.hover_pos())?;
+    if resp.dnd_hover_payload::<ToolDrag>().is_some_and(|d| d.tool != t) {
+        let r = resp.rect;
+        let stroke = egui::Stroke::new(crate::theme::size::SELECTED_EDGE, crate::theme::TEXT);
+        let gap = crate::theme::size::GAP_S / 2.0;
+        let line = match (columns == 1, after(pointer)) {
+            (true, false) => [egui::pos2(r.left(), r.top() - gap), egui::pos2(r.right(), r.top() - gap)],
+            (true, true) => [egui::pos2(r.left(), r.bottom() + gap), egui::pos2(r.right(), r.bottom() + gap)],
+            (false, false) => [egui::pos2(r.left() - gap, r.top()), egui::pos2(r.left() - gap, r.bottom())],
+            (false, true) => [egui::pos2(r.right() + gap, r.top()), egui::pos2(r.right() + gap, r.bottom())],
+        };
+        ui.painter().line_segment(line, stroke);
+    }
+    let d = resp.dnd_release_payload::<ToolDrag>()?;
+    (d.tool != t).then(|| (*d, t, after(pointer)))
+}
+
 impl Paint {
+    /// Sets the tool column's order and keeps it (app-wide, with the brush shelf).
+    pub(super) fn set_tool_order(&mut self, col: super::tool_column::Column) {
+        self.brush_shelf.tool_order = super::tool_column::to_ids(&col);
+        self.tool_order = col;
+        self.keep_shelf();
+    }
+
     pub(super) fn tool_column(&mut self, ui: &mut egui::Ui) {
         // The colours stay in view: when the window is short the tools scroll above them (the shared rail).
         let zone = ui.available_rect_before_wrap();
@@ -28,29 +66,57 @@ impl Paint {
             "paint_tools",
             COLOUR_BLOCK_H,
             |ui, columns| {
-                let mut last = None;
-                for (n, spec) in SPECS.iter().filter(|s| s.tool.shown()).enumerate() {
-                    if last.is_some_and(|g| g != spec.group) {
+                let order = me.borrow().tool_order.clone();
+                let mut moved = None;
+                let mut n = 0;
+                for (g, group) in order.iter().enumerate() {
+                    if g > 0 {
                         if columns == 1 {
                             ui.add_space(crate::theme::size::GAP_S);
                         } else {
                             ui.end_row();
                         }
                     }
-                    last = Some(spec.group);
-                    let t = spec.tool;
-                    let items = vec![crate::ui::dock::flyout::Item {
-                        name: t.name().to_string(),
-                        keys: actions::keys(&spec.action),
-                        hint: spec.hint.to_string(),
-                    }];
-                    let lit = me.borrow().tool_lit(t).then_some(0);
-                    let mut icon = |p: &egui::Painter, _: usize, c: Pos2, col: egui::Color32| tool_icon(p, t, c, col);
-                    if crate::ui::dock::flyout::group(ui, TOOL_COLUMN_ID, n, spec.group.colour(), &items, lit, &mut icon).is_some() {
-                        let mut p = me.borrow_mut();
-                        p.select_tool(t);
-                        p.spring = None;
+                    for &t in group {
+                        let spec = t.spec();
+                        let items = vec![crate::ui::dock::flyout::Item {
+                            name: t.name().to_string(),
+                            keys: actions::keys(&spec.action),
+                            hint: spec.hint.to_string(),
+                        }];
+                        let lit = me.borrow().tool_lit(t).then_some(0);
+                        let mut icon = |p: &egui::Painter, _: usize, c: Pos2, col: egui::Color32| tool_icon(p, t, c, col);
+                        let (picked, resp) =
+                            crate::ui::dock::flyout::group(ui, TOOL_COLUMN_ID, n, spec.group.colour(), &items, lit, &mut icon);
+                        n += 1;
+                        if picked.is_some() {
+                            let mut p = me.borrow_mut();
+                            p.select_tool(t);
+                            p.spring = None;
+                        }
+                        moved = moved.or(tool_drag(ui, &resp, t, columns));
+                        resp.context_menu(|ui| {
+                            let custom = me.borrow().tool_order != super::tool_column::default_column();
+                            if crate::theme::enabled_group(ui, custom, "The tools are in Kiln's order", |ui| {
+                                crate::theme::menu_item_icon(ui, "undo", crate::theme::TEXT_SECONDARY, "Reset the tool order")
+                            })
+                            .inner
+                            .clicked()
+                            {
+                                me.borrow_mut().set_tool_order(super::tool_column::default_column());
+                                ui.close();
+                            }
+                        });
                     }
+                }
+                if let Some((d, target, after)) = moved {
+                    let mut col = order.clone();
+                    if d.whole {
+                        super::tool_column::move_group(&mut col, d.tool, target, after);
+                    } else {
+                        super::tool_column::move_tool(&mut col, d.tool, target, after);
+                    }
+                    me.borrow_mut().set_tool_order(col);
                 }
                 me.borrow_mut().pinned_buttons(ui, columns);
             },

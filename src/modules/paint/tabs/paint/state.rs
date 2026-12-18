@@ -5,7 +5,9 @@ impl Paint {
     pub(super) fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Self {
         rs.renderer.write().callback_resources.insert(Pipes::new(&gpu.device, rs.target_format));
         let s = Saved::default();
+        let shelf = super::pinned::with_tool_pins(crate::gfx::brush::library::Shelf::load());
         Self {
+            tool_order: super::tool_column::from_ids(&shelf.tool_order),
             wanted_history: None,
             gpu: gpu.clone(),
             srgb_target: rs.target_format.is_srgb(),
@@ -102,7 +104,7 @@ impl Paint {
             layer_marks_doc: None,
             layer_drag: None,
             brushes_mine: brush_panel::load_mine(),
-            brush_shelf: super::pinned::with_tool_pins(crate::gfx::brush::library::Shelf::load()),
+            brush_shelf: shelf,
             brush_lib: None,
             brush_previews: brush_panel::Previews::default(),
             brush_sample: None,
