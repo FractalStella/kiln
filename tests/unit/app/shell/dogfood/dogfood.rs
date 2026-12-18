@@ -1866,6 +1866,8 @@ struct Tap {
     copy: bool,
     /// A mouse that moves once onto the tile and then rests, sending no more moves.
     still: bool,
+    /// Canvases are open (Paint's test scenario), as when painting.
+    canvas: bool,
 }
 
 /// The brush Paint's Brush tool draws with, as Paint saves it.
@@ -1884,6 +1886,12 @@ fn tap_a_brush_tile(how: Tap) -> (String, String, bool) {
     use egui_kittest::{Harness, kittest::Queryable};
     let mut r = rig();
     r.app.switch_to(suite::module("paint"));
+    if how.canvas {
+        let i = r.idx("paint");
+        let g = r.app.gpu.clone();
+        let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
+        r.app.tabs[i].test_scenario(&mut cx);
+    }
     let before = paint_brush(&mut r);
     let mut h = Harness::builder()
         .with_size(egui::vec2(1600.0, 900.0))
@@ -1982,11 +1990,18 @@ fn tap_a_brush_tile(how: Tap) -> (String, String, bool) {
 #[test]
 fn a_tap_on_a_brush_tile_in_the_brushes_dock_picks_it() {
     let mut failed = vec![];
-    let still = Tap { pen: false, seen_hovering: false, shiver: false, copy: false, still: true };
+    let still = Tap { pen: false, seen_hovering: false, shiver: false, copy: false, still: true, canvas: false };
     let (now, want, clicked) = tap_a_brush_tile(still);
     println!("{still:?}: egui click {clicked}, brush {now} (tile {want})");
     if now != want {
         failed.push(still);
+    }
+    for canvas in [Tap { canvas: true, ..still }, Tap { canvas: true, still: false, ..still }] {
+        let (now, want, clicked) = tap_a_brush_tile(canvas);
+        println!("{canvas:?}: egui click {clicked}, brush {now} (tile {want})");
+        if now != want {
+            failed.push(canvas);
+        }
     }
     for pen in [false, true] {
         for seen_hovering in [false, true] {
@@ -1995,7 +2010,7 @@ fn a_tap_on_a_brush_tile_in_the_brushes_dock_picks_it() {
                     if !pen && (seen_hovering || copy) {
                         continue;
                     }
-                    let how = Tap { pen, seen_hovering, shiver, copy, still: false };
+                    let how = Tap { pen, seen_hovering, shiver, copy, still: false, canvas: false };
                     let (now, want, clicked) = tap_a_brush_tile(how);
                     println!("{how:?}: egui click {clicked}, brush {now} (tile {want})");
                     if now != want {
