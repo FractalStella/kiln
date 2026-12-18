@@ -1074,9 +1074,9 @@ const SECTION_BELOW: f32 = 4.0;
 /// The widest a section header grows inside a menu (the File menu's width, so the header fills it, never more).
 pub const MENU_SECTION_MAX_W: f32 = 320.0;
 /// The value box at the end of a slider row, wide enough for "100.0 %" and "2000.0 px" with the box padding (QA-0242).
-const ROW_VALUE_W: f32 = 76.0;
+pub const ROW_VALUE_W: f32 = 76.0;
 /// The rail never gets narrower than this; the name column gives way first.
-const ROW_RAIL_MIN: f32 = 48.0;
+pub const ROW_RAIL_MIN: f32 = 48.0;
 
 /// A dock's slider row (mockup paint-redesign/docks/brush_dropdown.png): the name left-aligned in its column, the
 /// rail, then the value box, all inside the width so nothing is cut at the right edge. `strong` draws the name

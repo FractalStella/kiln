@@ -4,7 +4,8 @@
 //! Pen tilt (QA-0145) gets the same rows (`tilt_rows`): the same dynamics, with the tilt source instead, and so do the
 //! stroke's speed and direction (`motion_rows`, card 236).
 
-use crate::gfx::brush::settings::{DIR, Dyn, KILN, PRESS, SOURCES, SPEED, TILT, Vals, find, paint_app};
+use crate::gfx::brush::editor::set_source;
+use crate::gfx::brush::settings::{DIR, KILN, PRESS, SOURCES, SPEED, TILT, Vals, find, paint_app};
 use crate::gfx::brush::settings::{Key, key};
 use eframe::egui;
 
@@ -37,26 +38,10 @@ pub const SPEED_TARGETS: [(Key, &str, &str, &str, f32); 4] = [
 /// What the stroke's direction can change: the tip's angle, which turns to the way the line goes.
 pub const DIR_TARGETS: [(Key, &str, &str, &str, f32); 1] =
     [(key::ANGLE_DYN, "Angle", "rotate", "The tip turns to the way the line goes, instead of the way the pen leans", 0.0)];
-/// The sources that set the tip's angle outright: it follows one of them, as their angles do not add up to anything.
-const ANGLE_FROM: u8 = DIR | TILT;
 const FLOW_MIN: f32 = 0.15;
 const WET_MIN: f32 = 0.0;
 const ROUND_MIN: f32 = 0.25;
 const GRAIN_MIN: f32 = 0.0;
-
-/// Switches the source `src` (pressure, tilt) on or off for the dynamic `id`, keeping its other sources (speed,
-/// random...).
-pub fn set_source(v: &mut Vals, id: Key, src: u8, on: bool, first_min: f32) {
-    let mut d: Dyn = v.dynm(id);
-    d.src = if on { d.src | src } else { d.src & !src };
-    if on && id == key::ANGLE_DYN && src & ANGLE_FROM != 0 {
-        d.src &= !(ANGLE_FROM & !src);
-    }
-    if on && d.min <= 0.0 {
-        d.min = first_min;
-    }
-    v.d.insert(id.0.into(), d);
-}
 
 /// The pressure rows for the brush `v`: an icon toggle per setting, and its lowest value while on. A setting the
 /// brush's "Draws like" app does not have is greyed, with why in the tooltip.

@@ -23,6 +23,8 @@ pub const FADE: u8 = 16;
 pub const DIR: u8 = 32;
 pub const WHEEL: u8 = 64;
 pub const ROT: u8 = 128;
+/// The pen inputs that set the tip's angle outright: it follows one of them, as their angles do not add up to anything.
+pub const ANGLE_FROM: u8 = DIR | TILT;
 pub const SOURCES: [(u8, &str, &str, u8); 8] = [
     (PRESS, "Pressure", "Pen pressure", ALL),
     // Kiln Paint reads tilt itself (platform::tablet, QA-0145); it gets no wheel or barrel rotation, which no

@@ -1,3 +1,5 @@
+- 2026-12-18 (cleanup stage 3): the settings panel draws every row with the shared brush settings editor (`gfx::brush::editor::row`, `View { apps: filter, badges: true, owner: "brushes" }`; the app filter also hides the pen inputs other apps lack), the same rows as Paint's brush drop-down: slider rows with right-click Back to default (the ↺ button is gone), dynamics with an icon toggle per pen input, and the tip, grain and second-tip pictures as thumbnail pickers. `setting_row`, `dyn_row` and the module's own picture import are gone.
+
 
 - 2026-12-18 (QA-0241): adding a library brush to the set keeps its uuid, so Save to My brushes writes the same file and Paint follows it live; the save button shows a dot while the working copy differs from the library.
 

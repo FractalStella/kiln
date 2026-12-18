@@ -57,7 +57,7 @@ Kiln's Godot is a fork made for Kiln, not stock Godot: staying compatible with s
 - Saving: a tab's `save_entries` / `load_entries` are one JSON document plus binary files; build and read them with `project::entries` (`Entries`, `Loaded`). The shell saves the shared library itself (textures, and files where the Library is saved).
 - Forge's engine (driven from `src/modules/forge/tabs/forge/host/`) runs as a separate process Kiln talks to; Kiln's Godot changes are in `godot/patches/`, rebuilt with tools/build_engine.sh.
 - Each module has its folder `src/modules/<module>/` with `tabs/<tab>`. Adding one touches five places: `src/app/suite.rs`, `src/app/shell/tab_table.rs` (constructor, name and description), `src/modules/mod.rs`, `modules::origin_label`, `src/modules/assets/tabs/library/insight.rs`; plus its note in docs/modules/. (Too many: the redo should make a module register in one place.)
-- `src/lib.rs` re-exports moved modules under their old names (`crate::theme` is `crate::ui::theme`). Brushes and Paint share one brush in `gfx/brush/` (Brushes edits, Paint paints). Rig 2D's document and runtime live in `gfx/rig2d/` (doc, model, rig, ext, liquids, masks, bends, text).
+- `src/lib.rs` re-exports moved modules under their old names (`crate::theme` is `crate::ui::theme`). Brushes and Paint share one brush in `gfx/brush/` (Brushes edits, Paint paints) and one settings editor, `gfx/brush/editor` (every setting row). Rig 2D's document and runtime live in `gfx/rig2d/` (doc, model, rig, ext, liquids, masks, bends, text).
 
 | `src/` folder | Holds |
 |---|---|
