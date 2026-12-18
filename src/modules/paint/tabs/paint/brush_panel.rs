@@ -5,6 +5,7 @@ use super::Paint;
 use super::buf::PixBuf;
 use super::soft;
 use super::tools::Tool;
+use crate::gfx::brush::settings::key;
 use crate::gfx::brush::{kiln, library, model::Brush};
 use eframe::egui;
 use std::path::PathBuf;
@@ -51,8 +52,8 @@ pub fn load_mine() -> Mine {
 pub fn preview_pixels(brush: &Brush, colour: [u8; 3], [w, h]: [usize; 2], size_max: f32) -> PixBuf {
     let mut b = PixBuf::new(w as i32, h as i32, vec![0; w * h * 4]);
     let mut brush = brush.clone();
-    brush.vals.set("size", brush.vals.num("size").min(size_max));
-    brush.vals.set("stabilize", 0.0);
+    brush.vals.set(key::SIZE, brush.vals.num(key::SIZE).min(size_max));
+    brush.vals.set(key::STABILIZE, 0.0);
     let margin = size_max / 2.0;
     let point = |t: f32| {
         let x = margin + t * (w as f32 - 2.0 * margin);
@@ -61,7 +62,7 @@ pub fn preview_pixels(brush: &Brush, colour: [u8; 3], [w, h]: [usize; 2], size_m
     };
     let pressure = |t: f32| (t * std::f32::consts::PI).sin().max(0.2);
     // Smudge and Blur carry no paint, so their sample stroke drags across two stripes of colour.
-    if brush.on(crate::gfx::brush::settings::KILN, "wet_on") && brush.num(crate::gfx::brush::settings::KILN, "wet_load") == 0.0 {
+    if brush.on(crate::gfx::brush::settings::KILN, "wet_on") && brush.num(crate::gfx::brush::settings::KILN, key::WET_LOAD) == 0.0 {
         for y in 0..h {
             for x in 0..w {
                 let stripe = (y * 4 / h) % 2 == 0;

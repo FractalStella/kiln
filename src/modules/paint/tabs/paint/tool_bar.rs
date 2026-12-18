@@ -5,6 +5,7 @@
 use super::drops::Drop;
 use super::lasso::SelMode;
 use super::{Doc, Paint, Tool, ToolKind, actions, soft};
+use crate::gfx::brush::settings::key;
 use crate::theme::{BarSlider, GROUP_2, GROUP_5, size};
 use eframe::egui;
 
@@ -139,7 +140,7 @@ impl Paint {
         let v = &mut self.tool_brush_mut().vals;
         match paints {
             soft::Paints::Dither => {
-                let mut pat = v.pick("dither_pat");
+                let mut pat = v.pick(key::DITHER_PAT);
                 if crate::theme::segmented_icons(
                     ui,
                     &mut pat,
@@ -150,27 +151,27 @@ impl Paint {
                         (3, "library", "", "Columns"),
                     ],
                 ) {
-                    v.set("dither_pat", pat as f32);
+                    v.set(key::DITHER_PAT, pat as f32);
                 }
                 if pat == 1 {
-                    let mut pct = v.num("dither_density");
+                    let mut pct = v.num(key::DITHER_DENSITY);
                     if slider(
                         ui,
                         BarSlider::new(&mut pct, 0.0..=100.0, "Density").icon("scatter", GROUP_5).suffix(" %"),
                         "How much of the brush colour shows",
                     ) {
-                        v.set("dither_density", pct);
+                        v.set(key::DITHER_DENSITY, pct);
                     }
                 }
             }
             soft::Paints::Clone | soft::Paints::Heal => {
-                let mut hard = v.num("hardness");
+                let mut hard = v.num(key::HARDNESS);
                 if slider(
                     ui,
                     BarSlider::new(&mut hard, 0.0..=100.0, "Hardness").icon("brush", GROUP_2).suffix(" %"),
                     "How much of the dab is solid before its edge fades",
                 ) {
-                    v.set("hardness", hard);
+                    v.set(key::HARDNESS, hard);
                 }
             }
             _ => {}

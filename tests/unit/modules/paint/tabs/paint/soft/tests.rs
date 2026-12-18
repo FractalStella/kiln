@@ -1,5 +1,6 @@
 use super::*;
 use crate::gfx::brush::model::Brush;
+use crate::gfx::brush::settings::key;
 fn buf() -> PixBuf {
     PixBuf::new(64, 64, vec![0; 64 * 64 * 4])
 }
@@ -130,8 +131,8 @@ fn a_textured_library_brush_paints_in_paint() {
     // F21: every brush in the library draws in Paint, here with a picture tip, grain and the Clip Studio rules.
     for app in 0..4 {
         let mut brush = crate::gfx::brush::model::preset("Pencil");
-        brush.vals.set("paint_app", app as f32);
-        brush.vals.set("stabilize", 0.0);
+        brush.vals.set(key::PAINT_APP, app as f32);
+        brush.vals.set(key::STABILIZE, 0.0);
         let mut b = buf();
         let mut s = stroke(&brush, (8.0, 32.0), [0, 0, 0], false, false);
         s.dab(&mut b, (8.0, 32.0), 1.0, None);
@@ -197,10 +198,10 @@ fn a_transparent_shape_erases_what_is_under_it() {
 #[test]
 fn the_paint_brush_covers_at_full_opacity_and_mixes_at_light_pressure() {
     let mut brush = crate::gfx::brush::kiln::builtins().iter().find(|b| b.name == "Paint brush").cloned().expect("Paint brush");
-    brush.vals.set("stabilize", 0.0);
+    brush.vals.set(key::STABILIZE, 0.0);
     // This is about opacity and pressure, not tooth: the brush's texture would leave gaps in a single pixel.
-    brush.vals.set("tip_kind", 1.0);
-    brush.vals.set("grain_on", 0.0);
+    brush.vals.set(key::TIP_KIND, 1.0);
+    brush.vals.set(key::GRAIN_ON, 0.0);
     let across = |pressure: f32| {
         let mut b = PixBuf::new(96, 64, [255u8, 0, 0, 255].repeat(96 * 64));
         let mut s = stroke(&brush, (10.0, 32.0), [0, 0, 255], false, false);
@@ -228,7 +229,7 @@ fn paint_frame_speed() {
     for (brush, size) in [("Hard round", 12.0), ("Soft round", 120.0), ("Paint brush", 300.0)] {
         for case in ["one layer", "8 layers", "8 layers, shadow", "lasso"] {
             let mut b = crate::gfx::brush::kiln::builtins().iter().find(|x| x.name == brush).unwrap().clone();
-            b.vals.set("size", size);
+            b.vals.set(key::SIZE, size);
             let mut buf = PixBuf::new(n, n, vec![255; (n * n * 4) as usize]);
             let mut stack = Stack::default();
             if case != "one layer" && case != "lasso" {

@@ -1,6 +1,7 @@
 use super::lasso;
 use super::ops::Img;
 use super::*;
+use crate::gfx::brush::settings::key;
 
 /// Half the selection bar's width, to keep it inside the canvas area.
 const SEL_BAR_HALF_W: f32 = 260.0;
@@ -169,7 +170,7 @@ impl Paint {
         let held = self.active_shape().or_else(|| self.sel.and_then(lasso::Shape::from_rect));
         let Some(shape) = loop_shape.and_then(|s| s.kept_inside(held.as_ref())) else { return };
         let area = shape.area;
-        let opacity = self.kit.brush().vals.num("opacity") / super::strokes::BRUSH_FULL;
+        let opacity = self.kit.brush().vals.num(key::OPACITY) / super::strokes::BRUSH_FULL;
         self.fill_shape_at(doc, area, Some(shape), opacity);
     }
 

@@ -1,6 +1,7 @@
 use super::*;
 use crate::gfx::brush::kiln;
 use crate::gfx::brush::live::{Canvas, Group, Stroke};
+use crate::gfx::brush::settings::key;
 
 struct Pic {
     w: i32,
@@ -41,7 +42,7 @@ fn stroke(pic: &mut Pic, brush: &Brush, from: (f32, f32), to: (f32, f32)) -> Str
 fn only_wet_brushes_have_a_wet_model() {
     let mut b = Brush::default();
     assert!(Wet::of(KILN, &b).is_none());
-    b.vals.set("wet_on", 1.0);
+    b.vals.set(key::WET_ON, 1.0);
     assert!(Wet::of(KILN, &b).is_some());
     assert!(Wet::of(super::super::settings::CSP, &b).is_none());
 }
@@ -50,9 +51,9 @@ fn only_wet_brushes_have_a_wet_model() {
 fn smudge_drags_black_into_the_white_side() {
     let mut pic = Pic::halves();
     let mut brush = built_in(kiln::SMUDGE);
-    brush.vals.set("size", 8.0);
-    brush.vals.set("opacity", 100.0);
-    brush.vals.set("flow", 100.0);
+    brush.vals.set(key::SIZE, 8.0);
+    brush.vals.set(key::OPACITY, 100.0);
+    brush.vals.set(key::FLOW, 100.0);
     stroke(&mut pic, &brush, (10.0, 16.0), (26.0, 16.0));
     assert!(pic.get(22, 16)[0] < 255, "black was carried across: {:?}", pic.get(22, 16));
     assert_eq!(pic.get(30, 2), [255, 255, 255, 255], "far away is untouched");
@@ -62,9 +63,9 @@ fn smudge_drags_black_into_the_white_side() {
 fn blur_softens_an_edge() {
     let mut pic = Pic::halves();
     let mut brush = built_in(kiln::BLUR);
-    brush.vals.set("size", 10.0);
-    brush.vals.set("opacity", 100.0);
-    brush.vals.set("flow", 100.0);
+    brush.vals.set(key::SIZE, 10.0);
+    brush.vals.set(key::OPACITY, 100.0);
+    brush.vals.set(key::FLOW, 100.0);
     stroke(&mut pic, &brush, (16.0, 10.0), (16.0, 22.0));
     let (l, r) = (pic.get(15, 16)[0], pic.get(16, 16)[0]);
     assert!(l > 0 && r < 255, "the edge went grey: {l} {r}");
@@ -74,9 +75,9 @@ fn blur_softens_an_edge() {
 fn a_wet_brush_paints_its_colour_and_pulls_in_the_picture() {
     let mut pic = Pic::halves();
     let mut brush = built_in("kiln-builtin-wet-round");
-    brush.vals.set("size", 8.0);
-    brush.vals.set("opacity", 100.0);
-    brush.vals.set("flow", 100.0);
+    brush.vals.set(key::SIZE, 8.0);
+    brush.vals.set(key::OPACITY, 100.0);
+    brush.vals.set(key::FLOW, 100.0);
     stroke(&mut pic, &brush, (4.0, 16.0), (28.0, 16.0));
     let start = pic.get(5, 16);
     assert!(start[0] > 150 && start[1] < 100, "starts as the brush colour: {start:?}");
@@ -85,9 +86,9 @@ fn a_wet_brush_paints_its_colour_and_pulls_in_the_picture() {
 #[test]
 fn paint_runs_out_with_distance() {
     let mut b = Brush::default();
-    b.vals.set("wet_on", 1.0);
-    b.vals.set("wet_load", 100.0);
-    b.vals.set("wet_drag", 90.0);
+    b.vals.set(key::WET_ON, 1.0);
+    b.vals.set(key::WET_LOAD, 100.0);
+    b.vals.set(key::WET_DRAG, 90.0);
     let mut w = Wet::of(KILN, &b).unwrap();
     let under = |_: f32, _: f32| [1.0, 1.0, 1.0, 1.0];
     let first = w.step([1.0, 0.0, 0.0], &under, (0.0, 0.0), 5.0, 0.0);
@@ -102,9 +103,9 @@ fn paint_runs_out_with_distance() {
 #[test]
 fn a_dry_brush_breaks_up_as_paint_runs_low() {
     let mut b = Brush::default();
-    b.vals.set("wet_on", 1.0);
-    b.vals.set("wet_load", 30.0);
-    b.vals.set("wet_dry", 1.0);
+    b.vals.set(key::WET_ON, 1.0);
+    b.vals.set(key::WET_LOAD, 30.0);
+    b.vals.set(key::WET_DRY, 1.0);
     let mut w = Wet::of(KILN, &b).unwrap();
     let under = |_: f32, _: f32| [1.0, 1.0, 1.0, 1.0];
     let fresh = w.step([0.0; 3], &under, (0.0, 0.0), 5.0, 0.0);
@@ -118,7 +119,7 @@ fn a_dry_brush_breaks_up_as_paint_runs_low() {
 #[test]
 fn a_brush_that_is_not_cleaned_resumes_the_old_paint() {
     let mut b = Brush::default();
-    b.vals.set("wet_on", 1.0);
+    b.vals.set(key::WET_ON, 1.0);
     let mut w = Wet::of(KILN, &b).unwrap();
     let old = Carry { colour: [0.0, 1.0, 0.0], cover: 1.0, load: 0.4 };
     w.resume(old);
@@ -130,8 +131,8 @@ fn a_brush_that_is_not_cleaned_resumes_the_old_paint() {
 #[test]
 fn a_brush_over_bare_canvas_has_nothing_to_carry() {
     let mut b = Brush::default();
-    b.vals.set("wet_on", 1.0);
-    b.vals.set("wet_load", 0.0);
+    b.vals.set(key::WET_ON, 1.0);
+    b.vals.set(key::WET_LOAD, 0.0);
     let mut w = Wet::of(KILN, &b).unwrap();
     let bare = |_: f32, _: f32| [1.0, 1.0, 1.0, 0.0];
     assert_eq!(w.step([1.0, 0.0, 0.0], &bare, (0.0, 0.0), 5.0, 0.0).cover, 0.0);
@@ -140,8 +141,8 @@ fn a_brush_over_bare_canvas_has_nothing_to_carry() {
 #[test]
 fn a_loaded_brush_keeps_covering_bare_canvas() {
     let mut b = Brush::default();
-    b.vals.set("wet_on", 1.0);
-    b.vals.set("wet_load", 100.0);
+    b.vals.set(key::WET_ON, 1.0);
+    b.vals.set(key::WET_LOAD, 100.0);
     let mut w = Wet::of(KILN, &b).unwrap();
     let bare = |_: f32, _: f32| [1.0, 1.0, 1.0, 0.0];
     let mut out = w.step([1.0, 0.0, 0.0], &bare, (0.0, 0.0), 5.0, 0.0);
@@ -154,8 +155,8 @@ fn a_loaded_brush_keeps_covering_bare_canvas() {
 #[test]
 fn an_empty_brush_over_bare_canvas_still_fades() {
     let mut b = Brush::default();
-    b.vals.set("wet_on", 1.0);
-    b.vals.set("wet_load", 0.0);
+    b.vals.set(key::WET_ON, 1.0);
+    b.vals.set(key::WET_LOAD, 0.0);
     let mut w = Wet::of(KILN, &b).unwrap();
     let paper = |_: f32, _: f32| [1.0, 1.0, 1.0, 1.0];
     let bare = |_: f32, _: f32| [1.0, 1.0, 1.0, 0.0];
@@ -193,10 +194,10 @@ fn clear_pic() -> Pic {
 
 fn bleeding_brush(bleed: f32) -> Brush {
     let mut b = Brush::default();
-    b.vals.set("size", 8.0);
-    b.vals.set("opacity", 100.0);
-    b.vals.set("flow", 100.0);
-    b.vals.set("bleed", bleed);
+    b.vals.set(key::SIZE, 8.0);
+    b.vals.set(key::OPACITY, 100.0);
+    b.vals.set(key::FLOW, 100.0);
+    b.vals.set(key::BLEED, bleed);
     b
 }
 
@@ -233,7 +234,7 @@ fn a_bleed_runs_further_into_wet_paper() {
 #[test]
 fn a_bleeding_stroke_wets_the_paper_for_its_time() {
     let mut brush = bleeding_brush(50.0);
-    brush.vals.set("wet_time", 4.0);
+    brush.vals.set(key::WET_TIME, 4.0);
     let mut pic = clear_pic();
     let mut damp = Damp::default();
     let mut s = stroke(&mut pic, &brush, (8.0, 16.0), (56.0, 16.0));
@@ -245,9 +246,9 @@ fn a_bleeding_stroke_wets_the_paper_for_its_time() {
 #[test]
 fn a_light_touch_picks_up_less_of_the_picture() {
     let mut b = Brush::default();
-    b.vals.set("wet_on", 1.0);
-    b.vals.set("wet_load", 0.0);
-    b.vals.set("wet_drag", 50.0);
+    b.vals.set(key::WET_ON, 1.0);
+    b.vals.set(key::WET_LOAD, 0.0);
+    b.vals.set(key::WET_DRAG, 50.0);
     let red = |_: f32, _: f32| [1.0, 0.0, 0.0, 1.0];
     let blue = |_: f32, _: f32| [0.0, 0.0, 1.0, 1.0];
     let run = |pickup: f32| {

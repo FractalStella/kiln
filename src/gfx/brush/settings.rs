@@ -1,6 +1,9 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+mod keys;
+pub use keys::{ALL as KEYS, Key, key};
+
 pub const CSP: u8 = 1;
 pub const PS: u8 = 2;
 pub const PC: u8 = 4;
@@ -42,7 +45,7 @@ pub enum K {
     Img(u8),
 }
 pub struct S {
-    pub id: &'static str,
+    pub id: Key,
     pub sec: &'static str,
     pub label: &'static str,
     pub apps: u8,
@@ -87,7 +90,7 @@ pub const TEX_BLENDS: &[&str] = &[
 
 const fn s(id: &'static str, sec: &'static str, label: &'static str, apps: u8, k: K, help: &'static str) -> S {
     let apps = if (apps & (CSP | PS | PC)).count_ones() >= 2 { apps | KILN } else { apps };
-    S { id, sec, label, apps, k, help }
+    S { id: Key(id), sec, label, apps, k, help }
 }
 const fn n(lo: f32, hi: f32, d: f32, u: &'static str) -> K {
     K::N(lo, hi, d, u)
@@ -553,9 +556,9 @@ pub fn paint_app_index(app: u8) -> usize {
 
 /// Looked up by id through a map: the stroke engine asks for settings on every stamp, and a scan of the table
 /// was too slow for painting live.
-pub fn find(id: &str) -> Option<&'static S> {
+pub fn find(id: impl AsRef<str>) -> Option<&'static S> {
     static BY_ID: std::sync::OnceLock<std::collections::HashMap<&'static str, usize>> = std::sync::OnceLock::new();
-    BY_ID.get_or_init(|| TABLE.iter().enumerate().map(|(i, s)| (s.id, i)).collect()).get(id).map(|&i| &TABLE[i])
+    BY_ID.get_or_init(|| TABLE.iter().enumerate().map(|(i, s)| (s.id.0, i)).collect()).get(id.as_ref()).map(|&i| &TABLE[i])
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
@@ -579,8 +582,8 @@ pub struct Vals {
     pub d: BTreeMap<String, Dyn>,
 }
 impl Vals {
-    pub fn num(&self, id: &str) -> f32 {
-        if let Some(v) = self.n.get(id) {
+    pub fn num(&self, id: Key) -> f32 {
+        if let Some(v) = self.n.get(id.0) {
             return *v;
         }
         match find(id).map(|s| s.k) {
@@ -590,26 +593,26 @@ impl Vals {
             _ => 0.0,
         }
     }
-    pub fn on(&self, id: &str) -> bool {
+    pub fn on(&self, id: Key) -> bool {
         self.num(id) >= 0.5
     }
-    pub fn pick(&self, id: &str) -> usize {
+    pub fn pick(&self, id: Key) -> usize {
         self.num(id).max(0.0) as usize
     }
-    pub fn dynm(&self, id: &str) -> Dyn {
-        self.d.get(id).copied().unwrap_or_else(|| match find(id).map(|s| s.k) {
+    pub fn dynm(&self, id: Key) -> Dyn {
+        self.d.get(id.0).copied().unwrap_or_else(|| match find(id).map(|s| s.k) {
             Some(K::D(src, min)) => Dyn { src, min, ..Dyn::default() },
             _ => Dyn::default(),
         })
     }
-    pub fn set(&mut self, id: &str, v: f32) {
-        self.n.insert(id.to_string(), v);
+    pub fn set(&mut self, id: Key, v: f32) {
+        self.n.insert(id.0.to_string(), v);
     }
     pub fn changed(&self, s: &S) -> bool {
         match s.k {
-            K::D(..) => self.d.get(s.id).is_some_and(|d| *d != self.dynm_default(s)),
+            K::D(..) => self.d.get(s.id.0).is_some_and(|d| *d != self.dynm_default(s)),
             K::Img(_) => false,
-            _ => self.n.get(s.id).is_some_and(|v| (*v - Vals::default().num(s.id)).abs() > 1e-4),
+            _ => self.n.get(s.id.0).is_some_and(|v| (*v - Vals::default().num(s.id)).abs() > 1e-4),
         }
     }
     fn dynm_default(&self, s: &S) -> Dyn {
@@ -618,9 +621,9 @@ impl Vals {
             _ => Dyn::default(),
         }
     }
-    pub fn reset(&mut self, id: &str) {
-        self.n.remove(id);
-        self.d.remove(id);
+    pub fn reset(&mut self, id: Key) {
+        self.n.remove(id.0);
+        self.d.remove(id.0);
     }
 }
 

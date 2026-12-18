@@ -5,6 +5,7 @@
 
 use super::model::Brush;
 use super::settings::KILN;
+use crate::gfx::brush::settings::key;
 use crate::gfx::pigment;
 use crate::util::color::BlendSpace;
 
@@ -70,16 +71,16 @@ const USE_UP: f32 = 0.02;
 impl Wet {
     /// The wet model of `b`, or None when the brush is not a wet brush.
     pub fn of(app: u8, b: &Brush) -> Option<Wet> {
-        if app != KILN || !b.on(app, "wet_on") {
+        if app != KILN || !b.on(app, key::WET_ON) {
             return None;
         }
-        let pc = |id: &str| (b.num(app, id) / 100.0).clamp(0.0, 1.0);
+        let pc = |id: super::settings::Key| (b.num(app, id) / 100.0).clamp(0.0, 1.0);
         Some(Wet {
             load: pc("wet_load"),
             drag: pc("wet_drag").min(MAX_DRAG),
             dilution: pc("wet_dilution"),
             soften: pc("wet_blur"),
-            dry: b.on(app, "wet_dry"),
+            dry: b.on(app, key::WET_DRY),
             pigment: super::live::pigment_mixing(app, b),
             space: BlendSpace::default(),
             carry: None,

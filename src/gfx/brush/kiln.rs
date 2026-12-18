@@ -4,6 +4,7 @@
 
 use super::model::{self, Brush};
 use super::settings::{Dyn, PRESS, TILT};
+use crate::gfx::brush::settings::key;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
@@ -59,15 +60,15 @@ impl Soft {
     pub fn brush(&self, name: &str) -> Brush {
         let mut b = Brush { name: name.into(), ..Brush::default() };
         let v = &mut b.vals;
-        v.set("size", self.size);
-        v.set("hardness", pct(self.hardness));
-        v.set("opacity", pct(self.opacity));
-        v.set("flow", pct(self.flow).max(1.0));
-        v.set("spacing", pct(self.spacing).max(1.0));
-        v.set("stabilize", pct(self.steady));
-        v.set("roundness", pct(self.roundness).max(1.0));
-        v.set("angle", self.angle);
-        v.set("tip_kind", 1.0);
+        v.set(key::SIZE, self.size);
+        v.set(key::HARDNESS, pct(self.hardness));
+        v.set(key::OPACITY, pct(self.opacity));
+        v.set(key::FLOW, pct(self.flow).max(1.0));
+        v.set(key::SPACING, pct(self.spacing).max(1.0));
+        v.set(key::STABILIZE, pct(self.steady));
+        v.set(key::ROUNDNESS, pct(self.roundness).max(1.0));
+        v.set(key::ANGLE, self.angle);
+        v.set(key::TIP_KIND, 1.0);
         let press = |on: bool, min: f32| Dyn { src: if on { PRESS } else { 0 }, min, curve: 1.0, ..Dyn::default() };
         v.d.insert("size_dyn".into(), press(self.pressure_size, PRESSURE_SIZE_MIN));
         v.d.insert("opacity_dyn".into(), press(self.pressure_opacity, PRESSURE_OPACITY_MIN));
@@ -427,9 +428,9 @@ pub fn builtins() -> &'static [Brush] {
             b.note = note.into();
             b.pics[0].builtin = tip.into();
             b.pics[1].builtin = grain.into();
-            b.vals.set("tip_kind", 0.0);
-            b.vals.set("grain_on", 1.0);
-            b.vals.set("grain_depth", depth);
+            b.vals.set(key::TIP_KIND, 0.0);
+            b.vals.set(key::GRAIN_ON, 1.0);
+            b.vals.set(key::GRAIN_DEPTH, depth);
             b
         });
         paint
@@ -438,7 +439,7 @@ pub fn builtins() -> &'static [Brush] {
             .chain(std::iter::once(spray_brush()))
             .chain(PIPELINES.iter().map(|&(name, note, paints, soft)| {
                 let mut b = soft.brush(name);
-                b.vals.set("paints", paints);
+                b.vals.set(key::PAINTS, paints);
                 b.group = "Pattern and copy".into();
                 b.note = note.into();
                 b
@@ -449,17 +450,17 @@ pub fn builtins() -> &'static [Brush] {
                 if let Some(&(_, tip, grain, depth, scale)) = TEXTURES.iter().find(|t| t.0 == b.name) {
                     if !tip.is_empty() {
                         b.pics[0].builtin = tip.into();
-                        b.vals.set("tip_kind", 0.0);
+                        b.vals.set(key::TIP_KIND, 0.0);
                     }
                     if !grain.is_empty() {
                         b.pics[1].builtin = grain.into();
-                        b.vals.set("grain_on", 1.0);
-                        b.vals.set("grain_depth", depth);
-                        b.vals.set("grain_scale", scale);
+                        b.vals.set(key::GRAIN_ON, 1.0);
+                        b.vals.set(key::GRAIN_DEPTH, depth);
+                        b.vals.set(key::GRAIN_SCALE, scale);
                     }
                 }
                 if b.group == "Paint" || PIGMENT.contains(&b.name.as_str()) {
-                    b.vals.set("mixing", 1.0);
+                    b.vals.set(key::MIXING, 1.0);
                 }
                 b.uuid = builtin_uuid(&b.name);
                 b.author = "Kiln".into();

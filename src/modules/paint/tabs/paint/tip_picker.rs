@@ -1,4 +1,5 @@
 use crate::gfx::brush::model::Brush;
+use crate::gfx::brush::settings::key;
 use crate::gfx::brush::tips::{self, Mask};
 use crate::modules::{Level, notify};
 use crate::theme::{self, size};
@@ -48,8 +49,8 @@ pub fn grain_picker(ui: &mut egui::Ui, kind: &mut String) {
 
 fn round_mask(hard: f32) -> Mask {
     let mut b = Brush::default();
-    b.vals.set("tip_kind", 1.0);
-    b.vals.set("hardness", hard);
+    b.vals.set(key::TIP_KIND, 1.0);
+    b.vals.set(key::HARDNESS, hard);
     b.tip_picture()
 }
 
@@ -61,13 +62,13 @@ pub fn tip_picker(ui: &mut egui::Ui, brush: &mut Brush) {
             Some(png) => {
                 brush.pics[0].png = png;
                 brush.pics[0].builtin.clear();
-                brush.vals.set("tip_kind", 0.0);
+                brush.vals.set(key::TIP_KIND, 0.0);
             }
             None => notify(Level::Warn, "That picture could not be read (PNG, JPG, WebP, GIF, BMP)"),
         }
     }
     let ctx = ui.ctx().clone();
-    let round = brush.vals.pick("tip_kind") == 1;
+    let round = brush.vals.pick(key::TIP_KIND) == 1;
     let own = !brush.pics[0].png.is_empty();
     let name = if round {
         ROUND.to_string()
@@ -81,7 +82,7 @@ pub fn tip_picker(ui: &mut egui::Ui, brush: &mut Brush) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = size::GAP_S;
         let cur_key = if round {
-            format!("round{}", brush.vals.num("hardness") as i32)
+            format!("round{}", brush.vals.num(key::HARDNESS) as i32)
         } else if own {
             format!("own{}", brush.pics[0].png.len())
         } else {
@@ -96,9 +97,9 @@ pub fn tip_picker(ui: &mut egui::Ui, brush: &mut Brush) {
             egui::Grid::new("paint_tip_grid").spacing(vec2(size::GAP_S, size::GAP_S)).show(ui, |ui| {
                 for (i, (label, tip)) in entries.iter().enumerate() {
                     let tex = match tip {
-                        None => {
-                            thumb(&ctx, &format!("round{}", brush.vals.num("hardness") as i32), || round_mask(brush.vals.num("hardness")))
-                        }
+                        None => thumb(&ctx, &format!("round{}", brush.vals.num(key::HARDNESS) as i32), || {
+                            round_mask(brush.vals.num(key::HARDNESS))
+                        }),
                         Some(t) => thumb(&ctx, &format!("tip_{t}"), || tips::builtin_tip(t)),
                     };
                     let chosen = match tip {
@@ -107,9 +108,9 @@ pub fn tip_picker(ui: &mut egui::Ui, brush: &mut Brush) {
                     };
                     if tile(ui, tex, chosen, label).clicked() {
                         match tip {
-                            None => brush.vals.set("tip_kind", 1.0),
+                            None => brush.vals.set(key::TIP_KIND, 1.0),
                             Some(t) => {
-                                brush.vals.set("tip_kind", 0.0);
+                                brush.vals.set(key::TIP_KIND, 0.0);
                                 brush.pics[0].builtin = t.to_string();
                                 brush.pics[0].png.clear();
                             }

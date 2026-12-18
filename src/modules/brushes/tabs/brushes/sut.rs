@@ -1,5 +1,6 @@
 use super::model::Brush;
 use super::settings::{CSP, DIR, Dyn, PRESS, RAND, SPEED, TILT};
+use crate::gfx::brush::settings::key;
 use rusqlite::{Connection, params_from_iter};
 
 fn records(size: u32, recs: &[Vec<u8>]) -> Vec<u8> {
@@ -65,89 +66,95 @@ enum C {
 }
 
 fn variant(b: &Brush) -> Vec<(&'static str, C)> {
-    let n = |id: &str| b.num(CSP, id) as f64;
-    let on = |id: &str| b.on(CSP, id) as i64;
-    let dy = |id: &str| b.dynm(CSP, id);
+    let n = |id: crate::gfx::brush::settings::Key| b.num(CSP, id) as f64;
+    let on = |id: crate::gfx::brush::settings::Key| b.on(CSP, id) as i64;
+    let dy = |id: crate::gfx::brush::settings::Key| b.dynm(CSP, id);
     let i = |v: f64| C::I(v.round() as i64);
-    let an = dy("angle_dyn");
+    let an = dy(key::ANGLE_DYN);
     let mut rot = 3i64;
-    if an.src & DIR != 0 || b.on(CSP, "follow_line") {
+    if an.src & DIR != 0 || b.on(CSP, key::FOLLOW_LINE) {
         rot |= 0x40;
     }
     if an.src & RAND != 0 {
         rot |= 0x80;
     }
-    let spray_dir = [1i64, 1 | 0x80, 1 | 0x40][b.pick(CSP, "spray_dir").min(2)];
+    let spray_dir = [1i64, 1 | 0x80, 1 | 0x40][b.pick(CSP, key::SPRAY_DIR).min(2)];
     let show: Vec<Vec<u8>> = [1000u32, 10, 20, 40].iter().map(|v| v.to_be_bytes().to_vec()).collect();
     let mut v = vec![
         ("VariantShowSeparator", C::I(0)),
         ("VariantShowParam", C::B(records(4, &show))),
-        ("BrushSize", C::R(n("size"))),
+        ("BrushSize", C::R(n(key::SIZE))),
         ("BrushSizeUnit", C::I(0)),
-        ("BrushSizeEffector", C::B(effector(dy("size_dyn")))),
-        ("Opacity", i(n("opacity"))),
-        ("BrushOpacityEffector", C::B(effector(dy("opacity_dyn")))),
-        ("CompositeMode", C::I(blend_no(b.pick(CSP, "blend")))),
-        ("AntiAlias", C::I(b.pick(CSP, "antialias") as i64)),
-        ("BrushFlow", i(n("flow"))),
-        ("BrushFlowEffector", C::B(effector(dy("flow_dyn")))),
-        ("BrushHardness", i(n("hardness").max(1.0))),
-        ("BrushThickness", i(n("roundness"))),
-        ("BrushVerticalThicknes", C::I(b.pick(CSP, "thick_dir") as i64)),
-        ("BrushRotation", C::R(n("angle"))),
+        ("BrushSizeEffector", C::B(effector(dy(key::SIZE_DYN)))),
+        ("Opacity", i(n(key::OPACITY))),
+        ("BrushOpacityEffector", C::B(effector(dy(key::OPACITY_DYN)))),
+        ("CompositeMode", C::I(blend_no(b.pick(CSP, key::BLEND)))),
+        ("AntiAlias", C::I(b.pick(CSP, key::ANTIALIAS) as i64)),
+        ("BrushFlow", i(n(key::FLOW))),
+        ("BrushFlowEffector", C::B(effector(dy(key::FLOW_DYN)))),
+        ("BrushHardness", i(n(key::HARDNESS).max(1.0))),
+        ("BrushThickness", i(n(key::ROUNDNESS))),
+        ("BrushVerticalThicknes", C::I(b.pick(CSP, key::THICK_DIR) as i64)),
+        ("BrushRotation", C::R(n(key::ANGLE))),
         ("BrushRotationEffector", C::I(rot)),
         ("BrushRotationRandomScale", i(if an.src & RAND != 0 { an.jitter as f64 * 100.0 } else { 0.0 })),
         ("BrushUsePatternImage", C::I(0)),
-        ("BrushPatternReverseHorizontal", C::I(on("flip_x"))),
-        ("BrushPatternReverseVertical", C::I(on("flip_y"))),
-        ("BrushAutoIntervalType", C::I([3, 2, 1, 0][b.pick(CSP, "gap_mode").min(3)])),
-        ("BrushInterval", C::R(n("spacing").clamp(0.1, 300.0))),
-        ("BrushUseSpray", C::I(on("spray_on"))),
-        ("BrushSpraySize", C::R(n("spray_size"))),
-        ("BrushSpraySizeEffector", C::B(effector(dy("spray_size_dyn")))),
-        ("BrushSprayDensity", i((n("spray_density") / 100.0 * 15.0 + 1.0).clamp(1.0, 16.0))),
-        ("BrushSprayDensityEffector", C::B(effector(dy("spray_density_dyn")))),
-        ("BrushSprayBias", i((n("spray_dev") - 50.0) * 2.0)),
+        ("BrushPatternReverseHorizontal", C::I(on(key::FLIP_X))),
+        ("BrushPatternReverseVertical", C::I(on(key::FLIP_Y))),
+        ("BrushAutoIntervalType", C::I([3, 2, 1, 0][b.pick(CSP, key::GAP_MODE).min(3)])),
+        ("BrushInterval", C::R(n(key::SPACING).clamp(0.1, 300.0))),
+        ("BrushUseSpray", C::I(on(key::SPRAY_ON))),
+        ("BrushSpraySize", C::R(n(key::SPRAY_SIZE))),
+        ("BrushSpraySizeEffector", C::B(effector(dy(key::SPRAY_SIZE_DYN)))),
+        ("BrushSprayDensity", i((n(key::SPRAY_DENSITY) / 100.0 * 15.0 + 1.0).clamp(1.0, 16.0))),
+        ("BrushSprayDensityEffector", C::B(effector(dy(key::SPRAY_DENSITY_DYN)))),
+        ("BrushSprayBias", i((n(key::SPRAY_DEV) - 50.0) * 2.0)),
         ("BrushRotationInSpray", C::I(spray_dir)),
-        ("BrushUseWaterColor", C::I(on("mix_on"))),
-        ("BrushWaterColor", C::I(b.pick(CSP, "mix_mode") as i64)),
-        ("BrushMixColor", i(n("paint_amount"))),
-        ("BrushMixAlpha", i(n("paint_density"))),
-        ("BrushMixColorExtension", i(n("color_stretch"))),
-        ("BrushUseWaterEdge", C::I(on("wc_on"))),
-        ("BrushWaterEdgeRadius", C::R((n("wc_range") / 50.0 * 8.5).clamp(0.1, 8.5))),
-        ("BrushWaterEdgeAlphaPower", i(n("wc_opacity"))),
-        ("BrushWaterEdgeValuePower", i(n("wc_dark"))),
-        ("BrushWaterEdgeBlur", C::R(n("wc_blur"))),
-        ("BrushWaterEdgeAfterDrag", C::I(on("wc_release"))),
-        ("FlickerReduction", i(n("stabilize"))),
-        ("FlickerReductionBySpeed", C::I(on("csp_speed_adj"))),
-        ("BrushUseRevision", C::I((n("csp_post") > 0.0) as i64)),
-        ("BrushRevision", i(n("csp_post"))),
-        ("BrushUseVectorMagnet", C::I(on("csp_vector_snap"))),
-        ("BrushChangePatternColor", C::I((n("hue_jit") + n("sat_jit") + n("bri_jit") > 0.0 && b.on(CSP, "color_per_tip")) as i64)),
-        ("BrushHueChange", i(n("hue_jit") * 1.8)),
-        ("BrushSaturationChange", i(n("sat_jit"))),
-        ("BrushValueChange", i(n("bri_jit"))),
-        ("BrushChangeStrokeColor", C::I((n("hue_jit") + n("sat_jit") + n("bri_jit") > 0.0 && !b.on(CSP, "color_per_tip")) as i64)),
-        ("BrushStrokeHueChange", i(n("hue_jit") * 1.8)),
-        ("BrushStrokeSaturationChange", i(n("sat_jit"))),
-        ("BrushStrokeValueChange", i(n("bri_jit"))),
+        ("BrushUseWaterColor", C::I(on(key::MIX_ON))),
+        ("BrushWaterColor", C::I(b.pick(CSP, key::MIX_MODE) as i64)),
+        ("BrushMixColor", i(n(key::PAINT_AMOUNT))),
+        ("BrushMixAlpha", i(n(key::PAINT_DENSITY))),
+        ("BrushMixColorExtension", i(n(key::COLOR_STRETCH))),
+        ("BrushUseWaterEdge", C::I(on(key::WC_ON))),
+        ("BrushWaterEdgeRadius", C::R((n(key::WC_RANGE) / 50.0 * 8.5).clamp(0.1, 8.5))),
+        ("BrushWaterEdgeAlphaPower", i(n(key::WC_OPACITY))),
+        ("BrushWaterEdgeValuePower", i(n(key::WC_DARK))),
+        ("BrushWaterEdgeBlur", C::R(n(key::WC_BLUR))),
+        ("BrushWaterEdgeAfterDrag", C::I(on(key::WC_RELEASE))),
+        ("FlickerReduction", i(n(key::STABILIZE))),
+        ("FlickerReductionBySpeed", C::I(on(key::CSP_SPEED_ADJ))),
+        ("BrushUseRevision", C::I((n(key::CSP_POST) > 0.0) as i64)),
+        ("BrushRevision", i(n(key::CSP_POST))),
+        ("BrushUseVectorMagnet", C::I(on(key::CSP_VECTOR_SNAP))),
+        (
+            "BrushChangePatternColor",
+            C::I((n(key::HUE_JIT) + n(key::SAT_JIT) + n(key::BRI_JIT) > 0.0 && b.on(CSP, key::COLOR_PER_TIP)) as i64),
+        ),
+        ("BrushHueChange", i(n(key::HUE_JIT) * 1.8)),
+        ("BrushSaturationChange", i(n(key::SAT_JIT))),
+        ("BrushValueChange", i(n(key::BRI_JIT))),
+        (
+            "BrushChangeStrokeColor",
+            C::I((n(key::HUE_JIT) + n(key::SAT_JIT) + n(key::BRI_JIT) > 0.0 && !b.on(CSP, key::COLOR_PER_TIP)) as i64),
+        ),
+        ("BrushStrokeHueChange", i(n(key::HUE_JIT) * 1.8)),
+        ("BrushStrokeSaturationChange", i(n(key::SAT_JIT))),
+        ("BrushStrokeValueChange", i(n(key::BRI_JIT))),
     ];
-    if n("taper_start") > 0.0 || n("taper_end") > 0.0 {
-        let mode = b.pick(CSP, "taper_mode") as i64;
+    if n(key::TAPER_START) > 0.0 || n(key::TAPER_END) > 0.0 {
+        let mode = b.pick(CSP, key::TAPER_MODE) as i64;
         let mut targets = vec![];
-        if b.on(CSP, "taper_size") {
+        if b.on(CSP, key::TAPER_SIZE) {
             targets.push([1001u32.to_be_bytes(), 1u32.to_be_bytes(), 0u32.to_be_bytes()].concat());
         }
         v.extend([
             ("BrushUseIn", C::I(1)),
             ("BrushInOutType", C::I(mode)),
-            ("BrushInLength", C::R(n("taper_start"))),
-            ("BrushOutLength", C::R(n("taper_end"))),
-            ("BrushInRatio", i(n("taper_start"))),
-            ("BrushOutRatio", i(n("taper_end"))),
-            ("BrushInOutBySpeed", C::I(on("taper_speed"))),
+            ("BrushInLength", C::R(n(key::TAPER_START))),
+            ("BrushOutLength", C::R(n(key::TAPER_END))),
+            ("BrushInRatio", i(n(key::TAPER_START))),
+            ("BrushOutRatio", i(n(key::TAPER_END))),
+            ("BrushInOutBySpeed", C::I(on(key::TAPER_SPEED))),
             ("BrushInOutTarget", C::B(records(12, &targets))),
         ]);
     }
@@ -209,9 +216,9 @@ CREATE TABLE Variant(_PW_ID INTEGER PRIMARY KEY AUTOINCREMENT, VariantID INTEGER
 }
 
 pub fn picture_note(b: &Brush) -> Option<String> {
-    let tip = b.vals.pick("tip_kind") != 1;
-    let grain = b.on(CSP, "grain_on");
-    let dual = b.on(CSP, "dual_on");
+    let tip = b.vals.pick(key::TIP_KIND) != 1;
+    let grain = b.on(CSP, key::GRAIN_ON);
+    let dual = b.on(CSP, key::DUAL_ON);
     if !tip && !grain && !dual {
         return None;
     }

@@ -3,6 +3,7 @@
 //! their keys from here. Ctrl+Z / Ctrl+Y, Ctrl+C / Ctrl+X / Ctrl+V, Esc and Backspace stay fixed (docs/design.md,
 //! Shortcuts) and are handled in input.rs, like holding the Picker's key to pick for a moment.
 use super::{Doc, Paint, SPECS, Tool};
+use crate::gfx::brush::settings::key;
 use crate::ui::actions::Action;
 use egui::{Key, Modifiers as M};
 
@@ -240,7 +241,7 @@ impl Paint {
         }
         if let Some(n) = OPACITY.iter().position(|a| a.id == id) {
             if self.is_soft(self.tool) {
-                self.tool_brush_mut().vals.set("opacity", (n + 1) as f32 * 10.0);
+                self.tool_brush_mut().vals.set(key::OPACITY, (n + 1) as f32 * 10.0);
             }
             return;
         }
@@ -296,10 +297,10 @@ impl Paint {
     fn step_brush_size(&mut self, bigger: bool) {
         if self.is_soft(self.tool) {
             let vals = &mut self.tool_brush_mut().vals;
-            let s = vals.num("size");
+            let s = vals.num(key::SIZE);
             let step = (s / 8.0).max(1.0);
             let next = if bigger { (s + step).min(super::MAX_SOFT_BRUSH) } else { (s - step).max(1.0) };
-            vals.set("size", next);
+            vals.set(key::SIZE, next);
         } else {
             let cap = self.size_cap();
             let size = &mut self.tool_tip_mut().size;

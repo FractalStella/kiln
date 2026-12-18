@@ -5,6 +5,7 @@
 use super::lasso::SelMode;
 use super::tool_icons::{Icon, paint_icon};
 use super::{Drag, Paint, Tool, ToolKind};
+use crate::gfx::brush::settings::key;
 use eframe::egui::{self, Color32, Pos2, Stroke, Vec2, pos2, vec2};
 
 /// A brush tip smaller than this on screen (points) gets the tool icon beside its outline, so it is still seen.
@@ -217,7 +218,7 @@ impl Paint {
     pub(super) fn tip_now(&self) -> (f32, Option<f32>) {
         if self.is_soft(self.tool) {
             let v = &self.tool_brush().vals;
-            (v.num("size"), Some(v.num("opacity")))
+            (v.num(key::SIZE), Some(v.num(key::OPACITY)))
         } else {
             (self.tool_tip().size as f32, None)
         }
@@ -228,8 +229,8 @@ impl Paint {
         if self.is_soft(self.tool) {
             let (size, opacity) = size_drag(size0, opacity0.unwrap_or(100.0), moved, super::MAX_SOFT_BRUSH as f32);
             let v = &mut self.tool_brush_mut().vals;
-            v.set("size", size);
-            v.set("opacity", opacity);
+            v.set(key::SIZE, size);
+            v.set(key::OPACITY, opacity);
         } else {
             let cap = self.size_cap() as f32;
             let (size, _) = size_drag(size0, 100.0, moved, cap);

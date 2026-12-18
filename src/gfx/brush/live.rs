@@ -5,6 +5,7 @@ use super::engine::{self, BEHIND, CLEAR, Finish, Look, Pics, Planner, Pt, Px, St
 use super::model::Brush;
 use super::settings::{KILN, paint_app};
 use super::wet::{Carry, Damp, Flat};
+use crate::gfx::brush::settings::key;
 use crate::gfx::pigment::Mixer;
 use crate::util::color::BlendSpace;
 
@@ -88,7 +89,7 @@ impl Paints {
         if app != KILN {
             return Paints::Colour;
         }
-        match b.pick(app, "paints") {
+        match b.pick(app, key::PAINTS) {
             1 => Paints::Dither,
             2 => Paints::Clone,
             3 => Paints::Heal,
@@ -131,7 +132,7 @@ pub fn dither_main(pat: usize, density: f32, x: i32, y: i32) -> bool {
 /// How far around a pixel the Healing brush looks for the colour to match: a quarter of the tip, so the copy keeps
 /// its fine texture while its overall colour follows the place it lands.
 fn heal_reach(app: u8, b: &Brush) -> usize {
-    ((b.num(app, "size") * 0.25).round() as usize).clamp(2, HEAL_MOST)
+    ((b.num(app, key::SIZE) * 0.25).round() as usize).clamp(2, HEAL_MOST)
 }
 const HEAL_MOST: usize = 32;
 
@@ -300,13 +301,13 @@ impl Stroke {
     /// Whether the brush wants the picture flattened (a wet brush set to sample all layers).
     pub fn wants_flat(brush: &Brush) -> bool {
         let app = paint_app(&brush.vals);
-        app == KILN && brush.on(app, "wet_on") && brush.on(app, "wet_all")
+        app == KILN && brush.on(app, key::WET_ON) && brush.on(app, key::WET_ALL)
     }
 
     /// Whether the paint on the bristles goes on to the next stroke (a wet brush that is not cleaned).
     pub fn keeps_paint(brush: &Brush) -> bool {
         let app = paint_app(&brush.vals);
-        app == KILN && brush.on(app, "wet_on") && !brush.on(app, "wet_clean")
+        app == KILN && brush.on(app, key::WET_ON) && !brush.on(app, key::WET_CLEAN)
     }
 
     /// Starts from the paint a last stroke left on the brush. Call before the first dab.
@@ -482,8 +483,11 @@ impl Stroke {
         let (app, b) = (self.app, &self.brush);
         let edges = engine::has_edges(app, b, done);
         let (cw, ch) = c.size();
-        let pad =
-            if edges { (b.num(app, "wc_range").max(b.num(app, "size") * 0.18) + b.num(app, "wc_blur")).ceil() as i32 * 2 + 2 } else { 0 };
+        let pad = if edges {
+            (b.num(app, key::WC_RANGE).max(b.num(app, key::SIZE) * 0.18) + b.num(app, key::WC_BLUR)).ceil() as i32 * 2 + 2
+        } else {
+            0
+        };
         // Impasto lights a pixel from its neighbours two pixels away (a one-pixel blur, then the slope).
         let pad = if self.relief.is_some() { pad.max(2) } else { pad };
         let blur = engine::blur_radius(app, b);
@@ -492,7 +496,7 @@ impl Stroke {
         let heal = (source.is_some() && self.paints == Paints::Heal).then(|| heal_reach(app, b));
         // Two box passes reach twice the radius.
         let pad = heal.map_or(pad, |r| pad.max(r as i32 * 2));
-        let dither = (self.paints == Paints::Dither).then(|| (b.pick(app, "dither_pat"), b.num(app, "dither_density") / 100.0));
+        let dither = (self.paints == Paints::Dither).then(|| (b.pick(app, key::DITHER_PAT), b.num(app, key::DITHER_DENSITY) / 100.0));
         let (second, clear) = (self.look.second, self.clear);
         let window = |p: i32| ((r.0 - p).max(0), (r.1 - p).max(0), (r.2 + p).min(cw - 1), (r.3 + p).min(ch - 1));
         let (x0, y0, x1, y1) = window(pad * 2);
@@ -637,8 +641,8 @@ fn pictures(b: &Brush) -> std::sync::Arc<Pics> {
     let key = format!(
         "{:?}|{}|{}",
         b.pics.iter().map(|p| (&p.builtin, digest(&p.png))).collect::<Vec<_>>(),
-        b.vals.pick("tip_kind"),
-        b.vals.num("hardness")
+        b.vals.pick(key::TIP_KIND),
+        b.vals.num(key::HARDNESS)
     );
     let Ok(mut cache) = CACHE.lock() else { return Arc::new(Pics::of(b)) };
     if let Some(p) = cache.iter().find(|(k, _)| *k == key) {
@@ -659,7 +663,7 @@ fn digest(bytes: &[u8]) -> u64 {
 
 /// Whether the brush mixes its colour like paint: the setting is Kiln Paint's own.
 pub fn pigment_mixing(app: u8, b: &Brush) -> bool {
-    app == KILN && b.pick(app, "mixing") == 1
+    app == KILN && b.pick(app, key::MIXING) == 1
 }
 
 /// The colour under a point before the stroke, for brushes that pick paint up.
