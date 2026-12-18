@@ -33,6 +33,7 @@ mod colour_panel;
 mod copy_out;
 mod cursor;
 mod dialogs;
+mod effects;
 mod doc;
 mod docks;
 mod drops;

@@ -16,6 +16,13 @@ pub enum Kind {
     Motion,
     Radial,
     Sharpen,
+    HighPass,
+    Pixelate,
+    Emboss,
+    Edges,
+    Glow,
+    Vignette,
+    Chromatic,
     Noise,
     Quantize,
     Dither,
@@ -28,16 +35,23 @@ pub enum Kind {
 /// The adjustments, in the Image › Adjustments menu.
 pub const ADJUSTMENTS: [Kind; 6] = [Kind::Levels, Kind::Curves, Kind::HueSat, Kind::Balance, Kind::GradientMap, Kind::Threshold];
 /// The filters with settings, in the Filter menu.
-pub const FILTERS: [Kind; 12] = [
+pub const FILTERS: [Kind; 19] = [
     Kind::Blur,
     Kind::Lens,
     Kind::Motion,
     Kind::Radial,
     Kind::Sharpen,
+    Kind::HighPass,
     Kind::Noise,
+    Kind::Pixelate,
+    Kind::Emboss,
+    Kind::Edges,
+    Kind::Glow,
+    Kind::Vignette,
+    Kind::Chromatic,
+    Kind::Halftone,
     Kind::Quantize,
     Kind::Dither,
-    Kind::Halftone,
     Kind::Posterize,
     Kind::Offset,
     Kind::Seamless,
@@ -57,6 +71,13 @@ impl Kind {
             Kind::Motion => "Motion blur",
             Kind::Radial => "Radial blur",
             Kind::Sharpen => "Sharpen",
+            Kind::HighPass => "High pass",
+            Kind::Pixelate => "Pixelate",
+            Kind::Emboss => "Emboss",
+            Kind::Edges => "Find edges",
+            Kind::Glow => "Glow",
+            Kind::Vignette => "Vignette",
+            Kind::Chromatic => "Colour fringes",
             Kind::Noise => "Add noise",
             Kind::Quantize => "Quantize",
             Kind::Dither => "Dither",
@@ -79,6 +100,13 @@ impl Kind {
             Kind::Motion => "move",
             Kind::Radial => "rotate",
             Kind::Sharpen => "nib",
+            Kind::HighPass => "curve",
+            Kind::Pixelate => "grid",
+            Kind::Emboss => "layers",
+            Kind::Edges => "mask",
+            Kind::Glow => "sparkle",
+            Kind::Vignette => "fog",
+            Kind::Chromatic => "blend",
             Kind::Noise => "sparkle",
             Kind::Quantize => "paint",
             Kind::Dither => "grid",
@@ -101,6 +129,13 @@ impl Kind {
             Kind::Motion => "Streak the picture along a direction, like a moving camera",
             Kind::Radial => "Spin the picture round its centre, or streak it outwards (zoom)",
             Kind::Sharpen => "Make edges crisper (unsharp mask)",
+            Kind::HighPass => "Keep only the fine detail, round middle grey; set a layer to Overlay to sharpen with it",
+            Kind::Pixelate => "Turn the picture into big square pixels",
+            Kind::Emboss => "Grey relief, lit from one side",
+            Kind::Edges => "Draw dark lines where the picture changes",
+            Kind::Glow => "Let the light parts bloom softly",
+            Kind::Vignette => "Darken or lighten towards the corners",
+            Kind::Chromatic => "Split red and blue outwards from the centre, like a cheap lens",
             Kind::Noise => "Sprinkle grain over the picture",
             Kind::Quantize => "Reduce the picture to this many colours",
             Kind::Dither => "Ordered dither with this many levels",
@@ -110,16 +145,37 @@ impl Kind {
             Kind::Seamless => "Blend the edges so the picture tiles",
         }
     }
+    /// The Filter menu's group: a separator is drawn where it changes.
+    pub fn section(self) -> u8 {
+        match self {
+            Kind::Blur | Kind::Lens | Kind::Motion | Kind::Radial => 0,
+            Kind::Sharpen | Kind::HighPass | Kind::Noise => 1,
+            Kind::Pixelate | Kind::Emboss | Kind::Edges | Kind::Glow | Kind::Vignette | Kind::Chromatic | Kind::Halftone => 2,
+            Kind::Quantize | Kind::Dither | Kind::Posterize => 3,
+            _ => 4,
+        }
+    }
     /// Slow on a big canvas: the preview waits until a slider is let go.
     pub fn heavy(self) -> bool {
         matches!(
             self,
-            Kind::Blur | Kind::Lens | Kind::Motion | Kind::Radial | Kind::Sharpen | Kind::Quantize | Kind::Seamless | Kind::Halftone
+            Kind::Blur
+                | Kind::Lens
+                | Kind::Motion
+                | Kind::Radial
+                | Kind::Sharpen
+                | Kind::HighPass
+                | Kind::Glow
+                | Kind::Emboss
+                | Kind::Edges
+                | Kind::Quantize
+                | Kind::Seamless
+                | Kind::Halftone
         )
     }
     /// Works on the whole layer, never on the selection alone (it moves pixels across the picture).
     pub fn whole(self) -> bool {
-        matches!(self, Kind::Offset | Kind::Seamless | Kind::Radial)
+        matches!(self, Kind::Offset | Kind::Seamless | Kind::Radial | Kind::Vignette | Kind::Chromatic)
     }
 }
 
@@ -157,6 +213,15 @@ pub struct Params {
     pub radial: super::blurs::Radial,
     /// Radial blur: degrees of turn for Spin, percent of distance for Zoom.
     pub radial_amt: f32,
+    pub pixel_cell: f32,
+    /// Emboss: light direction in degrees, then depth in percent.
+    pub emboss: [f32; 2],
+    pub edge_amt: f32,
+    /// Glow: radius in pixels, amount and threshold in percent.
+    pub glow: [f32; 3],
+    /// Vignette: amount (-100 to 100) and reach (percent).
+    pub vignette: [f32; 2],
+    pub fringe: f32,
 }
 
 pub const LEVELS_ID: [f32; 5] = [0.0, 1.0, 255.0, 0.0, 255.0];
@@ -187,6 +252,12 @@ impl Default for Params {
             motion: [0.0, 20.0],
             radial: super::blurs::Radial::Spin,
             radial_amt: 10.0,
+            pixel_cell: 8.0,
+            emboss: [135.0, 50.0],
+            edge_amt: 50.0,
+            glow: [12.0, 60.0, 60.0],
+            vignette: [50.0, 60.0],
+            fringe: 4.0,
         }
     }
 }
@@ -207,6 +278,13 @@ impl Params {
             Kind::Motion => self.motion = d.motion,
             Kind::Radial => (self.radial, self.radial_amt) = (d.radial, d.radial_amt),
             Kind::Sharpen => (self.blur_px, self.sharp_amt) = (d.blur_px, d.sharp_amt),
+            Kind::HighPass => self.blur_px = d.blur_px,
+            Kind::Pixelate => self.pixel_cell = d.pixel_cell,
+            Kind::Emboss => self.emboss = d.emboss,
+            Kind::Edges => self.edge_amt = d.edge_amt,
+            Kind::Glow => self.glow = d.glow,
+            Kind::Vignette => self.vignette = d.vignette,
+            Kind::Chromatic => self.fringe = d.fringe,
             Kind::Noise => self.noise_amt = d.noise_amt,
             Kind::Quantize => self.quant_cols = d.quant_cols,
             Kind::Dither | Kind::Posterize => self.steps = d.steps,
@@ -220,7 +298,10 @@ impl Params {
 /// How far past its area a filter reads: a blur needs the pixels round the edge, or the area's edge shows a seam.
 pub fn reach(kind: Kind, p: &Params) -> i32 {
     match kind {
-        Kind::Blur | Kind::Sharpen => (p.blur_px.clamp(0.1, 100.0) * 3.0).ceil() as i32 + 1,
+        Kind::Pixelate => p.pixel_cell.ceil() as i32,
+        Kind::Emboss | Kind::Edges => 1,
+        Kind::Glow => (p.glow[0].clamp(0.1, 100.0) * 3.0).ceil() as i32 + 1,
+        Kind::Blur | Kind::Sharpen | Kind::HighPass => (p.blur_px.clamp(0.1, 100.0) * 3.0).ceil() as i32 + 1,
         Kind::Lens => p.lens.radius.ceil() as i32 + 1,
         Kind::Motion => (p.motion[1] / 2.0).ceil() as i32 + 1,
         _ => 0,
@@ -272,6 +353,13 @@ pub fn run(kind: Kind, p: &Params, mut img: Img, seed: u32, at: [i32; 2]) -> Img
         Kind::Motion => super::blurs::motion_blur(&mut img, p.motion[0], p.motion[1]),
         Kind::Radial => super::blurs::radial_blur(&mut img, p.radial, p.radial_amt, [0.5, 0.5]),
         Kind::Sharpen => ops::sharpen(&mut img, p.blur_px, p.sharp_amt / 100.0),
+        Kind::HighPass => super::effects::high_pass(&mut img, p.blur_px),
+        Kind::Pixelate => super::effects::pixelate(&mut img, p.pixel_cell.round() as i32, at),
+        Kind::Emboss => super::effects::emboss(&mut img, p.emboss[0], p.emboss[1]),
+        Kind::Edges => super::effects::find_edges(&mut img, p.edge_amt),
+        Kind::Glow => super::effects::glow(&mut img, p.glow[0], p.glow[1], p.glow[2]),
+        Kind::Vignette => super::effects::vignette(&mut img, p.vignette[0], p.vignette[1]),
+        Kind::Chromatic => super::effects::chromatic(&mut img, p.fringe),
         Kind::Noise => ops::add_noise(&mut img, p.noise_amt, seed, at),
         Kind::Quantize => ops::quantize_median(&mut img, p.quant_cols.max(2) as usize),
         Kind::Dither => ops::ordered_dither(&mut img, p.steps, at),

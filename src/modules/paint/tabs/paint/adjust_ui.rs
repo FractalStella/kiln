@@ -100,7 +100,10 @@ impl Paint {
     pub(super) fn filter_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         use crate::theme::{GROUP_6, GROUP_7};
         crate::theme::menu_text(ui, "filter", "Filter", |ui| {
-            for kind in FILTERS {
+            for (i, kind) in FILTERS.into_iter().enumerate() {
+                if i > 0 && kind.section() != FILTERS[i - 1].section() {
+                    ui.separator();
+                }
                 if crate::theme::menu_item_icon(ui, kind.icon(), kind_tint(kind), &format!("{}…", kind.name()))
                     .on_hover_text(kind.tip())
                     .clicked()
@@ -516,6 +519,33 @@ impl Paint {
                 ui.add(BarSlider::new(&mut p.blur_px, 0.5..=50.0, "Radius").icon("fog", tint).suffix(" px").decimals(1).thin());
                 ui.add(BarSlider::new(&mut p.sharp_amt, 0.0..=500.0, "Amount").icon("nib", tint).suffix(" %").thin());
             }
+            Kind::HighPass => {
+                ui.add(BarSlider::new(&mut p.blur_px, 0.5..=50.0, "Radius").icon("curve", tint).suffix(" px").decimals(1).thin());
+            }
+            Kind::Pixelate => {
+                ui.add(BarSlider::new(&mut p.pixel_cell, 2.0..=128.0, "Size").icon("grid", tint).suffix(" px").logarithmic().thin());
+            }
+            Kind::Emboss => {
+                ui.add(BarSlider::new(&mut p.emboss[0], 0.0..=360.0, "Light").icon("rotate", tint).suffix("°").thin());
+                ui.add(BarSlider::new(&mut p.emboss[1], 0.0..=100.0, "Depth").icon("layers", tint).suffix(" %").thin());
+            }
+            Kind::Edges => {
+                ui.add(BarSlider::new(&mut p.edge_amt, 0.0..=100.0, "Strength").icon("mask", tint).suffix(" %").thin());
+            }
+            Kind::Glow => {
+                ui.add(BarSlider::new(&mut p.glow[0], 1.0..=60.0, "Radius").icon("fog", tint).suffix(" px").decimals(1).thin());
+                ui.add(BarSlider::new(&mut p.glow[1], 0.0..=200.0, "Amount").icon("sparkle", tint).suffix(" %").thin());
+                ui.add(BarSlider::new(&mut p.glow[2], 0.0..=99.0, "Threshold").icon("mask", tint).suffix(" %").thin())
+                    .on_hover_text("Only parts lighter than this glow");
+            }
+            Kind::Vignette => {
+                ui.add(BarSlider::new(&mut p.vignette[0], -100.0..=100.0, "Amount").icon("fog", tint).suffix(" %").thin())
+                    .on_hover_text("Below zero lightens the corners");
+                ui.add(BarSlider::new(&mut p.vignette[1], 5.0..=100.0, "Reach").icon("fit", tint).suffix(" %").thin());
+            }
+            Kind::Chromatic => {
+                ui.add(BarSlider::new(&mut p.fringe, 0.0..=40.0, "Amount").icon("blend", tint).suffix(" px").decimals(1).thin());
+            }
             Kind::Noise => {
                 ui.add(BarSlider::new(&mut p.noise_amt, 0.0..=100.0, "Amount").icon("sparkle", tint).suffix(" %").thin());
             }
@@ -587,7 +617,8 @@ impl Paint {
 fn kind_tint(kind: Kind) -> Color32 {
     match kind {
         Kind::Offset | Kind::Seamless => crate::theme::GROUP_8,
-        Kind::Quantize | Kind::Dither | Kind::Halftone | Kind::Posterize => crate::theme::GROUP_7,
+        Kind::Quantize | Kind::Dither | Kind::Posterize => crate::theme::GROUP_7,
+        Kind::Pixelate | Kind::Emboss | Kind::Edges | Kind::Glow | Kind::Vignette | Kind::Chromatic | Kind::Halftone => crate::theme::GROUP_5,
         k if ADJUSTMENTS.contains(&k) => crate::theme::GROUP_2,
         _ => crate::theme::GROUP_6,
     }
