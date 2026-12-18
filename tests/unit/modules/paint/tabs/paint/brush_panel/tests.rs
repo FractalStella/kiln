@@ -112,11 +112,15 @@ fn brush_samples_are_capped_keeping_the_recently_shown() {
     assert!(p.get("k1").is_none(), "an old sample not shown since is let go");
 }
 
+/// Dither, Clone stamp and Healing brush are brushes: what they lay down is their brush's own setting, so a saved copy
+/// of one does the same (card 225, audit item 1).
 #[test]
-fn the_pixel_pipeline_brushes_exist_and_pick_their_tool() {
-    for (id, tool) in [(kiln::DITHER, Tool::Dither), (kiln::CLONE, Tool::Clone), (kiln::HEAL, Tool::Heal), (kiln::SPRAY, Tool::Brush)] {
-        assert!(kiln::builtins().iter().any(|b| b.uuid == id), "{id} is not a built-in brush");
-        assert_eq!(Paint::tool_for(id), tool);
+fn the_pixel_pipeline_brushes_paint_their_way_and_so_do_their_copies() {
+    for (id, paints) in [(kiln::DITHER, soft::Paints::Dither), (kiln::CLONE, soft::Paints::Clone), (kiln::HEAL, soft::Paints::Heal)] {
+        let b = kiln::builtins().iter().find(|b| b.uuid == id).unwrap_or_else(|| panic!("{id} is not a built-in brush"));
+        assert_eq!(soft::Paints::of(b), paints);
+        let copy = Brush { uuid: "my-copy".into(), name: "My copy".into(), ..b.clone() };
+        assert_eq!(soft::Paints::of(&copy), paints, "a saved copy of {} paints the same way", b.name);
     }
-    assert_eq!(Paint::tool_for(&kiln::default_brush().uuid), Tool::Brush);
+    assert_eq!(soft::Paints::of(&kiln::default_brush()), soft::Paints::Colour);
 }

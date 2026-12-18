@@ -316,7 +316,7 @@ impl Paint {
             vals.set("size", next);
         } else {
             let cap = self.size_cap();
-            let size = self.tool_size_mut();
+            let size = &mut self.tool_tip_mut().size;
             let s = *size;
             let step = (s / 8).max(1);
             *size = if bigger { (s + step).min(cap) } else { (s - step).max(1) };

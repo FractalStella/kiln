@@ -219,13 +219,7 @@ impl Paint {
             let v = &self.tool_brush().vals;
             (v.num("size"), Some(v.num("opacity")))
         } else {
-            (
-                match self.tool {
-                    Tool::Eraser => self.opts.eraser_size,
-                    _ => self.opts.size,
-                } as f32,
-                None,
-            )
+            (self.tool_tip().size as f32, None)
         }
     }
 
@@ -239,7 +233,7 @@ impl Paint {
         } else {
             let cap = self.size_cap() as f32;
             let (size, _) = size_drag(size0, 100.0, moved, cap);
-            *self.tool_size_mut() = size.round() as i32;
+            self.tool_tip_mut().size = size.round() as i32;
         }
     }
 

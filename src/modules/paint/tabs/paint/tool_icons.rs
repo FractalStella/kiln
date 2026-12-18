@@ -1,27 +1,32 @@
 //! The small picture drawn for each tool and pinned brush (tool column, tool bar and cursor).
 use super::*;
-use crate::gfx::brush::{kiln, model::Brush};
+use crate::gfx::brush::{engine, live::Paints, model::Brush, settings};
 
-/// A tool's picture, or one of the brushes that were tools before they became pinned brushes (card 225).
+/// A tool's picture, or the picture of what a brush does (the brushes that were tools before card 225 among them).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Icon {
     Tool(Tool),
     Smudge,
     Blur,
     Spray,
+    Dither,
+    Clone,
+    Heal,
 }
 
 impl Icon {
-    /// The picture a brush wears: its own for the built-in Smudge, Blur, Spray, Dither, Clone stamp and Healing
-    /// brush, the spray dots for any spraying brush, else the paintbrush.
+    /// The picture a brush wears, read from what it does, so a saved copy of a brush wears the same: dithering,
+    /// copying, healing, blurring, smearing (wet with no paint of its own), spraying, else the paintbrush.
     pub fn of_brush(b: &Brush) -> Icon {
-        match b.uuid.as_str() {
-            kiln::SMUDGE => Icon::Smudge,
-            kiln::BLUR => Icon::Blur,
-            kiln::SPRAY => Icon::Spray,
-            id if Paint::tool_for(id) != Tool::Brush => Icon::Tool(Paint::tool_for(id)),
-            _ if b.on(crate::gfx::brush::settings::KILN, "spray_on") => Icon::Spray,
-            _ => Icon::Tool(Tool::Brush),
+        let app = settings::paint_app(&b.vals);
+        match Paints::of(b) {
+            Paints::Dither => Icon::Dither,
+            Paints::Clone => Icon::Clone,
+            Paints::Heal => Icon::Heal,
+            Paints::Colour if engine::blur_radius(app, b).is_some() => Icon::Blur,
+            Paints::Colour if b.on(app, "wet_on") && b.num(app, "wet_load") <= 0.0 => Icon::Smudge,
+            Paints::Colour if b.on(app, "spray_on") => Icon::Spray,
+            Paints::Colour => Icon::Tool(Tool::Brush),
         }
     }
 }
@@ -70,14 +75,14 @@ pub(super) fn paint_icon(p: &egui::Painter, icon: Icon, c: Pos2, col: Color32) {
             }
             p.add(egui::Shape::convex_polygon(pts, col.gamma_multiply(0.45), s));
         }
-        Icon::Tool(Tool::Clone) => {
+        Icon::Clone => {
             // A rubber stamp: knob, neck and a broad base over the ink line (QA-0188).
             p.circle_filled(c + vec2(0.0, -5.0), 2.6, col);
             p.line_segment([c + vec2(0.0, -3.0), c + vec2(0.0, 0.5)], EStroke::new(2.4, col));
             p.rect_filled(ERect::from_center_size(c + vec2(0.0, 2.5), vec2(12.0, 4.0)), 1.0, col);
             p.line_segment([c + vec2(-6.0, 6.5), c + vec2(6.0, 6.5)], EStroke::new(1.4, col.gamma_multiply(0.6)));
         }
-        Icon::Tool(Tool::Heal) => {
+        Icon::Heal => {
             // A sticking plaster set at a slant, with two dots in its pad (QA-0188).
             let (u, v) = (vec2(0.78, -0.62), vec2(0.62, 0.78));
             let corner = |a: f32, b: f32| c + u * a + v * b;
@@ -92,7 +97,7 @@ pub(super) fn paint_icon(p: &egui::Painter, icon: Icon, c: Pos2, col: Color32) {
         }
         Icon::Tool(Tool::Eraser) => crate::theme::glyph(p, "eraser", c, col),
         Icon::Tool(Tool::Fill) => crate::theme::glyph(p, "bucket", c, col),
-        Icon::Tool(Tool::Dither) => {
+        Icon::Dither => {
             for (i, j) in [(0, 0), (2, 0), (1, 1), (0, 2), (2, 2)] {
                 p.rect_filled(sq(-6.0 + i as f32 * 4.0, -6.0 + j as f32 * 4.0, 4.0), 0.0, col);
             }

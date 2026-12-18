@@ -107,11 +107,7 @@ impl Paint {
         let ids: Vec<String> = shown.iter().map(|b| b.uuid.clone()).collect();
         let every: Vec<String> = shelf.arrange(all.iter().collect()).into_iter().map(|b| b.uuid.clone()).collect();
         match act {
-            Some(Act::Pick(b)) => {
-                self.brushes_mine.armed = None;
-                self.pick_brush(b);
-                self.tool = Self::tool_for(&self.opts.brush.uuid);
-            }
+            Some(Act::Pick(b)) => self.pick_brush(b),
             Some(Act::Star(uuid)) => {
                 self.brush_shelf.toggle_favourite(&uuid);
                 self.keep_shelf();
@@ -187,7 +183,7 @@ impl Paint {
                                 None
                             }
                         });
-                        let on = self.tool == Self::tool_for(&b.uuid) && self.opts.brush.uuid == b.uuid;
+                        let on = self.brush_lit(&b.uuid);
                         let star = self.brush_shelf.is_favourite(&b.uuid);
                         if let Some(a) = tile(ui, rect, &r, b, tex, on, star, mode) {
                             act = Some(a);

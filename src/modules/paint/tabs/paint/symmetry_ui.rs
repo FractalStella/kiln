@@ -61,7 +61,7 @@ impl Paint {
     /// The handles show while the symmetry is on, its ruler layer shows and the tool takes it.
     fn sym_shown(&self, doc: &Doc) -> bool {
         let layer_shows = doc.stack.ruler_target().is_none_or(|k| doc.stack.list[k].shown && !doc.stack.hidden_by_folder(k));
-        self.sym.active() && layer_shows && self.xform.is_none() && self.tool.spec().symmetry
+        self.sym.active() && layer_shows && self.xform.is_none() && self.takes_symmetry()
     }
     /// The handle drag. True when the event was used.
     pub(super) fn sym_event(&mut self, e: &egui::Event, doc: &Doc) -> bool {
@@ -69,7 +69,7 @@ impl Paint {
             egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, .. }
                 if self.canvas_rect.contains(*pos) && self.drag.is_none() && self.sym_drag.is_none() =>
             {
-                if self.sym_arm && self.tool.spec().symmetry {
+                if self.sym_arm && self.takes_symmetry() {
                     let p = self.to_texel_f(*pos);
                     let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
                     self.sym_arm = false;
