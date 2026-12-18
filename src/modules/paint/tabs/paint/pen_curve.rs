@@ -102,7 +102,8 @@ impl Paint {
     }
 
     fn curve_graph(&self, ui: &mut egui::Ui) {
-        let (rect, _) = ui.allocate_exact_size(vec2(GRAPH_SIDE, GRAPH_SIDE), egui::Sense::hover());
+        let side = GRAPH_SIDE.min(ui.available_width());
+        let (rect, _) = ui.allocate_exact_size(vec2(side, side), egui::Sense::hover());
         let p = ui.painter();
         p.rect_filled(rect, 0.0, crate::theme::BACKGROUND);
         let faint = egui::Stroke::new(1.0, crate::theme::a(crate::theme::TEXT_MUTED, 50));
@@ -123,7 +124,7 @@ impl Paint {
 
     /// The test stroke: draw on the pad with the pen as hard and as light as usual; lifting the pen sets the curve.
     fn calibration_pad(&mut self, ui: &mut egui::Ui) {
-        let (rect, resp) = ui.allocate_exact_size(vec2(GRAPH_SIDE, PAD_H), egui::Sense::click_and_drag());
+        let (rect, resp) = ui.allocate_exact_size(vec2(GRAPH_SIDE.min(ui.available_width()), PAD_H), egui::Sense::click_and_drag());
         let active = resp.dragged();
         if resp.drag_started() {
             self.pen_cal.clear();

@@ -169,10 +169,11 @@ pub fn backdrop(p: &egui::Painter, rect: Rect, selected: bool, hovered: bool) {
     }
 }
 
-/// Draws a preview texture centred in `well`, at its own size up to the well's.
+/// Draws a preview texture centred in `well`, at its own size, shrunk to fit the well when it is bigger.
 pub fn show_preview(p: &egui::Painter, well: Rect, tex: &egui::TextureHandle) {
     let s = tex.size_vec2();
-    let img = Rect::from_center_size(well.center(), vec2(s.x.min(well.width()), s.y.min(well.height())));
+    let k = (well.width() / s.x.max(1.0)).min(well.height() / s.y.max(1.0)).min(1.0);
+    let img = Rect::from_center_size(well.center(), s * k);
     p.image(tex.id(), img, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
 }
 

@@ -79,6 +79,8 @@ impl Paint {
             Drop::Gradient => ("paint_gradient_drop", SMALL_W),
             Drop::Symmetry => ("paint_symmetry_drop", SMALL_W),
         };
+        // A design width, never wider than the window: a small window shows the panel narrower, not cut off.
+        let width = width.min(ctx.content_rect().width() - 2.0 * size::GAP_L);
         let open = crate::ui::dock::drop_panel(ctx, id, at, width, |ui| match kind {
             Drop::Brush => self.brush_drop(ui),
             Drop::Gradient => inset(ui, |ui| self.gradient_drop(ui)),
