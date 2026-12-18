@@ -284,7 +284,7 @@ impl Paint {
             return;
         }
         let soft_tool = !d.soft.is_empty();
-        if !soft_tool && !d.tool.kind() == ToolKind::Pixel {
+        if !soft_tool && d.tool.kind() != ToolKind::Pixel {
             return;
         }
         let Some(found) = quickshape::recognise(&d.path) else {
@@ -543,6 +543,7 @@ impl Paint {
                     self.sel = None;
                 }
                 if d.tool.selects()
+                    && !d.tool.spec().click
                     && !carried
                     && !(d.tool == Tool::Lasso && d.eo.lasso_poly)
                     && !(d.tool == Tool::Lasso && d.eo.lasso_fill)
