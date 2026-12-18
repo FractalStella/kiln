@@ -618,7 +618,9 @@ fn kind_tint(kind: Kind) -> Color32 {
     match kind {
         Kind::Offset | Kind::Seamless => crate::theme::GROUP_8,
         Kind::Quantize | Kind::Dither | Kind::Posterize => crate::theme::GROUP_7,
-        Kind::Pixelate | Kind::Emboss | Kind::Edges | Kind::Glow | Kind::Vignette | Kind::Chromatic | Kind::Halftone => crate::theme::GROUP_5,
+        Kind::Pixelate | Kind::Emboss | Kind::Edges | Kind::Glow | Kind::Vignette | Kind::Chromatic | Kind::Halftone => {
+            crate::theme::GROUP_5
+        }
         k if ADJUSTMENTS.contains(&k) => crate::theme::GROUP_2,
         _ => crate::theme::GROUP_6,
     }
