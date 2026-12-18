@@ -15,3 +15,4 @@
 2026-12-18 Paint: LayerKind (icon, colour, name) and Stack::why_not(Edit) give one place for a layer's kind and its refusals; the kind badge is a 12 px theme::corner_badge with a sized glyph, no longer clipped (card 228).
 2026-12-18 Paint: ruler layers (LayerKind::Rulers) hold the drawing rulers and the symmetry; the eye turns them on and off, undo through layer steps, old per-canvas rulers load into one ruler layer (card 229).
 2026-12-18 Paint: Smudge, Blur, Spray, Dither, Clone stamp and Healing brush are pinned brushes instead of column tools, pinned once with their old keys; old saved tools load as Brush (card 225).
+2026-12-18 Paint: drag tools in the column to reorder them, Shift+drag moves a whole group; the order is kept app-wide with the brush shelf (card 226).

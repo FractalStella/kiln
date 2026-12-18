@@ -6,6 +6,8 @@ impl Paint {
         rs.renderer.write().callback_resources.insert(Pipes::new(&gpu.device, rs.target_format));
         let s = Saved::default();
         Self {
+            tool_order: super::tool_column::load(),
+            tool_order_was: None,
             wanted_history: None,
             gpu: gpu.clone(),
             srgb_target: rs.target_format.is_srgb(),

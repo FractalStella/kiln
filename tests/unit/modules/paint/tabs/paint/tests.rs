@@ -160,7 +160,7 @@ fn tool_buttons_show_their_name_and_hint_on_hover() {
                         hint: t.spec().hint.to_string(),
                     }];
                     let mut icon = |p: &egui::Painter, _: usize, c: Pos2, col: Color32| tool_icon(p, t, c, col);
-                    crate::ui::dock::flyout::group(ui, "tools_t", n, crate::theme::GROUP_2, &items, None, &mut icon);
+                    crate::ui::dock::flyout::group(ui, "tools_t", n, crate::theme::GROUP_2, &items, None, None, &mut icon);
                 }
             });
         });

@@ -43,7 +43,10 @@ pub fn set_last(ctx: &egui::Context, column: &str, group: usize, item: usize) {
     });
 }
 
-/// Draws one group button and its flyout. `icon` draws item `i` centred on a point in a colour. Returns the picked item.
+/// Draws one group button and its flyout. `icon` draws item `i` centred on a point in a colour. Returns the picked
+/// item and the button's response. `drag` is the tip line that explains dragging the button, for a column that
+/// reorders its buttons; only then does the button sense drags, since a long press on a group would otherwise also
+/// start a drag (egui counts a still press past its click time as one).
 pub fn group(
     ui: &mut egui::Ui,
     column: &str,
@@ -51,11 +54,13 @@ pub fn group(
     colour: Color32,
     items: &[Item],
     lit: Option<usize>,
+    drag: Option<&str>,
     icon: &mut dyn FnMut(&egui::Painter, usize, Pos2, Color32),
-) -> Option<usize> {
+) -> (Option<usize>, egui::Response) {
     let ctx = ui.ctx().clone();
     let at = shown(lit, last(&ctx, column, n), items.len());
-    let (rect, resp) = ui.allocate_exact_size(vec2(size::TOOL_BUTTON, size::TOOL_BUTTON), Sense::click());
+    let sense = if drag.is_some() { Sense::click_and_drag() } else { Sense::click() };
+    let (rect, resp) = ui.allocate_exact_size(vec2(size::TOOL_BUTTON, size::TOOL_BUTTON), sense);
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit.is_some(), &items[at].name));
     let popup = egui::Popup::default_response_id(&resp);
     let open = egui::Popup::is_id_open(&ctx, popup);
@@ -94,6 +99,9 @@ pub fn group(
         if items.len() > 1 {
             ui.label(egui::RichText::new("Hold or right-click for the whole group").small().color(theme::TEXT_MUTED));
         }
+        if let Some(d) = drag {
+            ui.label(egui::RichText::new(d).small().color(theme::TEXT_MUTED));
+        }
     });
     let mut picked = None;
     let swallow = egui::Id::unique(("tool_group_swallow", column, n));
@@ -130,7 +138,7 @@ pub fn group(
     if let Some(i) = picked {
         set_last(&ctx, column, n, i);
     }
-    picked
+    (picked, resp)
 }
 
 fn flyout_row(

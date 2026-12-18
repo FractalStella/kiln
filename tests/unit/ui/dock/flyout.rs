@@ -55,7 +55,7 @@ fn right_click_opens_the_group_and_a_row_picks() {
         let mut icon = |p: &egui::Painter, _: usize, c: Pos2, col: Color32| {
             p.circle_filled(c, 4.0, col);
         };
-        if let Some(i) = group(ui, "flyout_t", 0, theme::GROUP_2, &items(), None, &mut icon) {
+        if let (Some(i), _) = group(ui, "flyout_t", 0, theme::GROUP_2, &items(), None, None, &mut icon) {
             picked.set(Some(i));
         }
     });

@@ -68,6 +68,7 @@ Run only the tests for what you changed: `tools/test.sh` (docs/testing.md). Clou
 Hidden and off for now (`Hidden::HoldSnap` in `tools::HIDDEN`). When it comes back: snap all shapes, not only circles; like Procreate, keep holding the pen after the shape snaps and move it to resize or adjust the shape.
 
 ## Small
+- Paint tool column (card 226): a dragged tool always joins the target's group, so a tool cannot start a group of its own, and a moved tool keeps its own group colour among the others. Consider a drop in the gap between groups that makes a new group.
 - Paint text tool (low priority, owner 2026-12-15): add text boxes and make it fast (currently too bare and laggy).
 - Forge engine page (design review 2026-12-11): `Tone::Gold` maps to DECORATION, not WARNING (forge_ui.rs), yet warning callouts use it; fix it in Tone, not per call. The page subtitle says "with Godot inside", against the identity test (Godot never named).
 - tools/kitcheck.sh hides "not declared in the current scope" parse errors (line 14), so an undeclared `speaker_id` in events.gd reached release and broke the beta.4 test run (2026-12-11). Narrow the filter so real undeclared names fail.
