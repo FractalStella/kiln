@@ -190,6 +190,8 @@ impl Paint {
             self.fit_pending = true;
         }
         self.sel = self.sel.map(|s| s.clip(doc.buf.w, doc.buf.h)).filter(|s| !s.is_empty());
+        // The picked ruler's place may have changed with the layers.
+        self.assist_picked = None;
         Self::mark_changed(doc);
     }
     /// True (and says why in the status bar) when `edit` can't go on the current layer: see `Stack::why_not`.

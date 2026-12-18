@@ -2,7 +2,6 @@
 //! (n turns, each also mirrored) about a centre that can be moved, with the axis turned by an angle. Every copy is a
 //! plain 2x2 map about the centre, shared by the pixel tools, the smooth brush, the pen's lean and the on-canvas guide.
 
-use super::tools::Opts;
 use serde::{Deserialize, Serialize};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
@@ -56,7 +55,37 @@ fn along(a: f32, sx: f32, sy: f32) -> [f32; 4] {
     [c * c * sx + s * s * sy, c * s * (sx - sy), c * s * (sx - sy), s * s * sx + c * c * sy]
 }
 
-/// The symmetry in force for a canvas of `w` x `h`: what `Opts` holds, with the centre in pixels and the angle in radians.
+/// A symmetry setup as a ruler layer keeps it (card 229): mirror (X and Y), radial or kaleidoscope copies, about `at`
+/// (parts of the canvas), the axis turned `angle` degrees, `n` turns.
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize, Debug)]
+#[serde(default)]
+pub struct Symmetry {
+    pub kind: Kind,
+    pub x: bool,
+    pub y: bool,
+    pub n: u32,
+    pub angle: f32,
+    pub at: (f32, f32),
+}
+
+impl Default for Symmetry {
+    fn default() -> Self {
+        Symmetry { kind: Kind::Mirror, x: false, y: false, n: 6, angle: 0.0, at: (0.5, 0.5) }
+    }
+}
+
+impl Symmetry {
+    /// Radial and kaleidoscope always copy; mirror does when X or Y is on.
+    pub fn active(&self) -> bool {
+        self.kind != Kind::Mirror || self.x || self.y
+    }
+    /// Turned off, keeping where the axis was.
+    pub fn off(&mut self) {
+        (self.kind, self.x, self.y) = (Kind::Mirror, false, false);
+    }
+}
+
+/// The symmetry in force for a canvas of `w` x `h`: a `Symmetry`, with the centre in pixels and the angle in radians.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Sym {
     pub kind: Kind,
@@ -68,15 +97,10 @@ pub struct Sym {
 }
 
 impl Sym {
-    pub fn of(o: &Opts, w: f32, h: f32) -> Sym {
-        Sym {
-            kind: o.sym_kind,
-            x: o.sym_x,
-            y: o.sym_y,
-            n: o.sym_n.clamp(MIN_N, MAX_N),
-            angle: o.sym_angle.to_radians(),
-            c: (w * o.sym_at.0, h * o.sym_at.1),
-        }
+    /// No copies: the stroke only.
+    pub const NONE: Sym = Sym { kind: Kind::Mirror, x: false, y: false, n: MIN_N, angle: 0.0, c: (0.0, 0.0) };
+    pub fn of(s: &Symmetry, w: f32, h: f32) -> Sym {
+        Sym { kind: s.kind, x: s.x, y: s.y, n: s.n.clamp(MIN_N, MAX_N), angle: s.angle.to_radians(), c: (w * s.at.0, h * s.at.1) }
     }
     /// Radial and kaleidoscope always copy; mirror does when X or Y is on.
     pub fn active(&self) -> bool {

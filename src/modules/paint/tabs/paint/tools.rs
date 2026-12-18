@@ -385,13 +385,6 @@ pub struct Opts {
     pub fill_gap: i32,
     /// How far a fill spreads past its region, under the lines, in pixels.
     pub fill_grow: i32,
-    pub sym_x: bool,
-    pub sym_y: bool,
-    /// Mirror (X and Y above), radial or kaleidoscope copies (QA-0187), about `sym_at` (parts of the canvas), the axis turned `sym_angle` degrees, `sym_n` turns.
-    pub sym_kind: super::symmetry::Kind,
-    pub sym_n: u32,
-    pub sym_angle: f32,
-    pub sym_at: (f32, f32),
     pub wrap: bool,
     /// Resting the pen at the end of a freehand stroke snaps it to a line, rectangle or ellipse (QA-0203).
     pub hold_snap: bool,
@@ -503,12 +496,6 @@ impl Default for Opts {
             warp_grid: 4,
             fill_gap: 0,
             fill_grow: 0,
-            sym_x: false,
-            sym_y: false,
-            sym_kind: super::symmetry::Kind::Mirror,
-            sym_n: 6,
-            sym_angle: 0.0,
-            sym_at: (0.5, 0.5),
             wrap: false,
             hold_snap: false,
             grid: false,
@@ -535,6 +522,8 @@ impl Default for Opts {
 
 pub struct Ctx<'a> {
     pub o: &'a Opts,
+    /// The symmetry in force (the canvas's shown ruler layers, card 229).
+    pub sym: super::symmetry::Sym,
     pub sel: Option<Rect>,
     // Spray became a brush, so nothing draws from this any more; kept for the next tool that needs noise.
     #[allow(dead_code)]
@@ -556,7 +545,7 @@ impl Ctx<'_> {
 
 pub fn put(b: &mut PixBuf, c: &Ctx, x: i32, y: i32, col: [u8; 4], nosym: bool) {
     let (w, h) = (b.w, b.h);
-    let sym = super::symmetry::Sym::of(c.o, w as f32, h as f32);
+    let sym = c.sym;
     let n = if nosym { 1 } else { sym.count() };
     for i in 0..n {
         let (mut px, mut py) = if i == 0 { (x, y) } else { sym.nth(i).pixel(x, y) };
@@ -593,7 +582,7 @@ fn straight(m: &super::symmetry::Aff) -> bool {
 }
 
 fn shape_clip(b: &PixBuf, c: &Ctx) -> Rect {
-    if c.o.wrap || super::symmetry::Sym::of(c.o, b.w as f32, b.h as f32).count() > 1 {
+    if c.o.wrap || c.sym.count() > 1 {
         return Rect::new(i32::MIN / 2, i32::MIN / 2, i32::MAX, i32::MAX);
     }
     c.sel.unwrap_or(b.full()).clip(b.w, b.h)
@@ -615,7 +604,7 @@ fn put_all(b: &mut PixBuf, c: &mut Ctx, pixels: &[(i32, i32)], mut f: impl FnMut
             put(b, c, x, y, col, true);
         }
     }
-    let sym = super::symmetry::Sym::of(c.o, b.w as f32, b.h as f32);
+    let sym = c.sym;
     for i in 1..sym.count() {
         let m = sym.nth(i);
         // Every pixel lands somewhere (a one-pixel line keeps all of its copy); at an angle the gaps between the

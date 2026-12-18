@@ -72,7 +72,7 @@ impl Paint {
         let pending = boxed && self.dialog.is_none();
         let (name, colour, icon) =
             if boxed { ("Free transform", GROUP_5, Tool::Select) } else { (tool_name(shown), super::chrome::tool_colour(shown), shown) };
-        self.bar_rulers = doc.as_ref().is_some_and(|d| self.assist.get(&d.id).is_some_and(|r| !r.is_empty()));
+        self.bar_rulers = doc.as_ref().is_some_and(|d| !d.stack.rulers_shown().is_empty());
         let me = std::cell::RefCell::new(&mut *self);
         let out = crate::ui::dock::tool_bar_drawn(
             ui,
@@ -99,7 +99,7 @@ impl Paint {
         let ctx = ui.ctx().clone();
         self.drops_ui(&ctx);
         if std::mem::take(&mut self.bar_add_ruler)
-            && let Some(d) = doc.as_ref()
+            && let Some(d) = doc.as_mut()
         {
             self.assist_add(d, crate::ui::canvas2d::assist::Kind::Line, 1);
         }

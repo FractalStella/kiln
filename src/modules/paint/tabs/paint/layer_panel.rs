@@ -46,6 +46,7 @@ enum Menu {
     Below,
     SolidFill,
     PatternFill,
+    Rulers,
     FillSettings,
     Rasterize,
     Effects,
@@ -161,6 +162,7 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         item(ui, true, "", "plus", SUCCESS, "New layer below", Menu::Below);
         item(ui, true, "", "bucket", GROUP_5, "New solid fill layer", Menu::SolidFill);
         item(ui, true, "", "grid", GROUP_5, "New pattern layer", Menu::PatternFill);
+        item(ui, true, "", "measure", GROUP_6, "New ruler layer", Menu::Rulers);
         if f.kind == LayerKind::Fill {
             item(ui, true, "", "gear", GROUP_5, "Fill settings...", Menu::FillSettings);
             item(ui, true, "", "pencil", TEXT_SECONDARY, "Rasterize fill", Menu::Rasterize);
@@ -838,6 +840,7 @@ impl Paint {
             | Menu::Below
             | Menu::SolidFill
             | Menu::PatternFill
+            | Menu::Rulers
             | Menu::FillSettings
             | Menu::Rasterize
             | Menu::Effects
@@ -854,6 +857,11 @@ impl Paint {
                     Menu::PatternFill => {
                         let pattern = layers::Fill::pattern(layers::FillKind::Checker, self.paint_colour(1), self.paint_colour(2));
                         d.stack.add_fill(&mut d.buf, pattern)
+                    }
+                    // At the top, and current, so the rulers and symmetry made next go to it.
+                    Menu::Rulers => {
+                        let at = d.stack.add_ruler_layer(&d.buf, layers::RulerLayer::default());
+                        d.stack.switch(&mut d.buf, at);
                     }
                     Menu::FillSettings => {
                         self.show_panel("fill");

@@ -151,7 +151,7 @@ impl Paint {
             refs: self.reference_metas(),
             refs_shown: self.refs_shown,
             guides: self.guides.clone(),
-            assist: self.assist.clone(),
+            assist: self.old_rulers.clone(),
         }
     }
 }
@@ -314,7 +314,7 @@ struct Saved {
     refs_shown: bool,
     /// Guides by canvas (QA-0186).
     guides: std::collections::BTreeMap<u32, guides::Guides>,
-    /// Drawing rulers by canvas (QA-0196).
+    /// Drawing rulers by canvas (QA-0196), from before ruler layers (card 229): kept until each canvas loads.
     assist: std::collections::BTreeMap<u32, Vec<crate::ui::canvas2d::assist::Ruler>>,
 }
 fn default_palette() -> Vec<[u8; 3]> {
@@ -458,15 +458,22 @@ pub struct Paint {
     /// Aid edits made this frame, each with its canvas and the state before it (`aids.rs`).
     aid_edits: Vec<(u32, aids::Aid)>,
     aid_check: aids::AidCheck,
-    /// Drawing rulers by canvas (QA-0196), the handle being dragged (ruler, point) and what the stroke follows.
-    assist: std::collections::BTreeMap<u32, Vec<crate::ui::canvas2d::assist::Ruler>>,
-    assist_drag: Option<(usize, usize)>,
-    /// The drawing ruler last pressed on (its canvas and its place in that canvas's list), which Delete takes away.
-    assist_picked: Option<(u32, usize)>,
+    /// Drawing rulers saved by canvas before ruler layers (card 229); each canvas's become a ruler layer when it
+    /// loads (`load_doc`).
+    old_rulers: std::collections::BTreeMap<u32, Vec<crate::ui::canvas2d::assist::Ruler>>,
+    /// The ruler handle being dragged (ruler layer, ruler, point) and what the stroke follows.
+    assist_drag: Option<(usize, usize, usize)>,
+    /// The drawing ruler last pressed on (its canvas, ruler layer and place in that layer), which Delete takes away.
+    assist_picked: Option<(u32, usize, usize)>,
     assist_track: Option<crate::ui::canvas2d::assist::Track>,
     /// The symmetry handle being dragged (QA-0187).
     sym_drag: Option<symmetry_ui::Grab>,
     sym_arm: bool,
+    /// The symmetry being edited this frame: the target ruler layer's, read when the frame starts and written back
+    /// when it ends (`sym_load`, `sym_store`), so the tool bar and its drop-down edit it without the canvas in hand.
+    sym: symmetry::Symmetry,
+    /// What `sym` was when read, and on which canvas.
+    sym_was: Option<(u32, symmetry::Symmetry)>,
     bar_rulers: bool,
     bar_add_ruler: bool,
     anims: HashMap<u32, QuickAnim>,
@@ -575,8 +582,11 @@ fn rgba(c: [u8; 3]) -> [u8; 4] {
     [c[0], c[1], c[2], 255]
 }
 type Copy2 = (symmetry::Aff, (f32, f32));
-fn copies(o: &Opts, w: f32, h: f32) -> Vec<Copy2> {
-    let sym = symmetry::Sym::of(o, w, h);
+/// The symmetry in force on `doc`: its shown ruler layers' (card 229).
+fn sym_of(doc: &Doc) -> symmetry::Sym {
+    symmetry::Sym::of(&doc.stack.symmetry(), doc.buf.w as f32, doc.buf.h as f32)
+}
+fn copies(o: &Opts, sym: symmetry::Sym, w: f32, h: f32) -> Vec<Copy2> {
     let mut shifts: Vec<(f32, f32)> = vec![(0.0, 0.0)];
     if o.wrap {
         for x in [-w, 0.0, w] {
@@ -697,6 +707,7 @@ impl Tab for Paint {
         self.consume_shared_events(cx);
         self.board_pick(ui);
         let mut doc = self.sync(cx);
+        self.sym_load(doc.as_ref());
         self.doc_open = doc.as_ref().map(|d| d.id);
         self.timelapse_capture(cx);
         self.place_on_board(cx);
@@ -777,6 +788,7 @@ impl Tab for Paint {
         self.pen_curve_load(&ctx);
         self.dialogs(&ctx, cx, &mut doc);
         if let Some(d) = doc.as_mut() {
+            self.sym_store(d);
             // Layer changes become one undo step each, a slider drag when the pointer is let go.
             d.stack.track(!ctx.input(|i| i.pointer.any_down()));
             self.flush_aids(d);
@@ -949,7 +961,7 @@ impl Tab for Paint {
             self.refs_shown = s.refs_shown;
             self.guides = s.guides;
             self.aid_check.forget();
-            self.assist = s.assist;
+            self.old_rulers = s.assist;
             self.load_references(s.refs, e);
         }
         if let Some(v) = e.get("anims.json").and_then(|b| crate::project::parse::<serde_json::Value>(b)) {
