@@ -17,3 +17,4 @@
 2026-12-18 Paint: Smudge, Blur, Spray, Dither, Clone stamp and Healing brush are pinned brushes instead of column tools, pinned once with their old keys; old saved tools load as Brush (card 225).
 2026-12-18 Paint: drag tools in the column to reorder them, Shift+drag moves a whole group; the order is kept app-wide in its own file (card 226).
 2026-12-18 Paint: Quick access dock: named sets of tools, brushes, colours and actions; drag brush tiles and tool buttons in, + adds the tool, brush or colour in use or any action, right-click a tool or pinned brush to add it (card 227).
+2026-12-18 Paint: View > Artboards (was Board), Rotate view works with several canvases (the board turns as one sheet) and leaves no black box, Space pans with the Rotate tool, hold H springs back, a hovering pen shows the full-size outline, zoom pill has a reset-rotation button, module menu button is named after its module (cards 248-253, 255).

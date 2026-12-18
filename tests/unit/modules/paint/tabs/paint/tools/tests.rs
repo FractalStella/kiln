@@ -303,3 +303,11 @@ fn the_tools_that_became_brushes_load_as_the_brush() {
         assert_eq!(serde_json::from_str::<Tool>(&format!("\"{old}\"")).unwrap(), Tool::Brush);
     }
 }
+
+#[test]
+fn only_the_picker_and_rotate_view_spring_back() {
+    assert!(Tool::Pick.springs());
+    assert!(Tool::Rotate.springs());
+    assert!(!Tool::Brush.springs());
+    assert!(!Tool::Eraser.springs());
+}
