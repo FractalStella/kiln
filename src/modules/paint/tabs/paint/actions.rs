@@ -10,7 +10,7 @@ use egui::{Key, Modifiers as M};
 pub(super) const TAB: &str = "paint";
 
 /// One action per tool, in the order of `TOOLS`.
-pub(super) const TOOL_ACTIONS: [Action; 20] = [
+pub(super) const TOOL_ACTIONS: [Action; 21] = [
     Action::new("tool_brush", "Brush").keys(M::NONE, Key::B),
     Action::new("tool_pencil", "Pixel pencil").keys(M::SHIFT, Key::B),
     Action::new("tool_eraser", "Eraser").keys(M::NONE, Key::E),
@@ -31,6 +31,7 @@ pub(super) const TOOL_ACTIONS: [Action; 20] = [
     Action::new("tool_blur", "Blur").keys(M::NONE, Key::N),
     Action::new("tool_clone", "Clone stamp").keys(M::NONE, Key::C),
     Action::new("tool_heal", "Healing brush").keys(M::NONE, Key::Y),
+    Action::new("tool_rotate", "Rotate view").keys(M::NONE, Key::H),
 ];
 
 pub(super) const SWAP: Action = Action::new("swap_colours", "Swap the brush colour and the second colour").keys(M::NONE, Key::X);
@@ -93,10 +94,10 @@ const MOUSE: [Action; 9] = [
     Action::new("drop", "Import an image").mouse("Drop it on the window").not_in_palette(),
 ];
 
-const fn all() -> [Action; 70] {
-    let mut out = [FIT; 70];
+const fn all() -> [Action; 71] {
+    let mut out = [FIT; 71];
     let mut n = 0;
-    while n < 20 {
+    while n < TOOL_ACTIONS.len() {
         out[n] = TOOL_ACTIONS[n];
         n += 1;
     }
@@ -135,24 +136,24 @@ const fn all() -> [Action; 70] {
     ];
     let mut k = 0;
     while k < rest.len() {
-        out[20 + k] = rest[k];
+        out[TOOL_ACTIONS.len() + k] = rest[k];
         k += 1;
     }
     let mut k = 0;
     while k < 10 {
-        out[20 + rest.len() + k] = OPACITY[k];
+        out[TOOL_ACTIONS.len() + rest.len() + k] = OPACITY[k];
         k += 1;
     }
     let mut k = 0;
     while k < 9 {
-        out[20 + rest.len() + 10 + k] = MOUSE[k];
+        out[TOOL_ACTIONS.len() + rest.len() + 10 + k] = MOUSE[k];
         k += 1;
     }
     out
 }
 
 /// Every action of Paint, as `Tab::actions` gives them.
-pub(super) static ACTIONS: [Action; 70] = all();
+pub(super) static ACTIONS: [Action; 71] = all();
 
 /// The action that picks the tool `t`.
 pub(super) fn tool_action(t: Tool) -> &'static Action {

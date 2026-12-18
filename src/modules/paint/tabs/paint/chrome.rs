@@ -20,7 +20,7 @@ const TOOL_GROUPS: [(&[Tool], egui::Color32); 5] = [
     ),
     (&[Tool::Fill, Tool::Gradient], crate::theme::GROUP_4),
     (&[Tool::Line, Tool::Rect, Tool::Ellipse], crate::theme::GROUP_5),
-    (&[Tool::Pick], crate::theme::GROUP_8),
+    (&[Tool::Pick, Tool::Rotate], crate::theme::GROUP_8),
 ];
 
 /// The group colour of tool `t` in the tool column.

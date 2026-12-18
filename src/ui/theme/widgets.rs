@@ -1073,8 +1073,8 @@ const SECTION_ABOVE: f32 = 6.0;
 const SECTION_BELOW: f32 = 4.0;
 /// The widest a section header grows inside a menu (the File menu's width, so the header fills it, never more).
 pub const MENU_SECTION_MAX_W: f32 = 320.0;
-/// The value box at the end of a slider row, wide enough for "2000 px".
-const ROW_VALUE_W: f32 = 58.0;
+/// The value box at the end of a slider row, wide enough for "100.0 %" and "2000.0 px" with the box padding (QA-0242).
+const ROW_VALUE_W: f32 = 76.0;
 /// The rail never gets narrower than this; the name column gives way first.
 const ROW_RAIL_MIN: f32 = 48.0;
 

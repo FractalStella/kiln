@@ -354,7 +354,7 @@ impl Paint {
             ),
             _ => {}
         }
-        let picks = matches!(t, Tool::Pick | Tool::Move | Tool::Select | Tool::Lasso | Tool::Wand);
+        let picks = matches!(t, Tool::Pick | Tool::Rotate | Tool::Move | Tool::Select | Tool::Lasso | Tool::Wand);
         let draws = !picks && !matches!(t, Tool::Text | Tool::Fill | Tool::Gradient | Tool::Smudge | Tool::Blur | Tool::Clone | Tool::Heal);
         if draws {
             self.symmetry_bar(ui);

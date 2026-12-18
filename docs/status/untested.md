@@ -428,3 +428,4 @@ M-Notes.png is matched in the Notes module only. Screenshot checked (quick profi
 
 - 2026-12-18 (PR 191): Board name restored, settings column/type/priority editing, markdown html_img: compiled by check.yml only, not run.
 - 2026-12-18 (QA-0245 canvas filtering in canvas.wgsl, Hard pixels option; QA-0241 live brush sync Paint/Brushes; QA-0243 New canvas column clip; QA-0233 Navigator outline): compiled on CI only, nothing run in a window. Gaps: Paint follows library changes only while its Brushes dock is drawn; Brushes does not reload a clean working copy when Paint saves; Paint's pixel-art canvases need Hard pixels switched on by hand.
+- 2026-12-18 (QA-0244 Rotate view tool, QA-0242 slider value width): compiled on CI only, never tried in a window.

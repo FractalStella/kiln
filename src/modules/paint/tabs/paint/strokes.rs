@@ -3,6 +3,10 @@ use super::*;
 
 impl Paint {
     pub(super) fn begin_draw(&mut self, doc: &mut Doc, x: i32, y: i32, button: u8, alt: bool, ctrl: bool) {
+        // The Rotate tool turns the view (input.rs); a press it does not take, on a board or with the right button, paints nothing.
+        if self.tool == Tool::Rotate {
+            return;
+        }
         let selecting = matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand);
         // On the selection tools Alt takes away from the selection, as in other painting apps; elsewhere it picks a colour.
         if (alt && !selecting) || self.tool == Tool::Pick {

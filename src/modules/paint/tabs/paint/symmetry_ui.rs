@@ -19,6 +19,7 @@ pub fn draws(t: Tool) -> bool {
     !matches!(
         t,
         Tool::Pick
+            | Tool::Rotate
             | Tool::Move
             | Tool::Select
             | Tool::Lasso
