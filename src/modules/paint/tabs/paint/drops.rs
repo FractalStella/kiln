@@ -168,7 +168,8 @@ impl Paint {
         let img = Rect::from_center_size(rect.center(), t * scale);
         ui.painter().image(texture.id(), img, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), theme::NO_TINT);
         resp.on_hover_text(format!("{}: the current brush", brush.name));
-        let changed = !eraser && self.brush_original(&brush.uuid).is_some_and(|b| !b.same_as(&brush));
+        let mine = &self.brushes_mine;
+        let changed = !eraser && self.kit.edited(&|id| super::brush_panel::stored(mine, id));
         let mut reset = false;
         ui.horizontal(|ui| {
             let name = if eraser { "Eraser" } else { brush.name.as_str() };
