@@ -485,6 +485,32 @@ impl Paint {
             Kind::Blur => {
                 ui.add(BarSlider::new(&mut p.blur_px, 0.5..=50.0, "Radius").icon("fog", tint).suffix(" px").decimals(1).thin());
             }
+            Kind::Lens => {
+                let l = &mut p.lens;
+                ui.add(BarSlider::new(&mut l.radius, 1.0..=60.0, "Radius").icon("fog", tint).suffix(" px").decimals(1).thin());
+                let mut blades = l.blades.max(2) as f32;
+                ui.add(BarSlider::new(&mut blades, 2.0..=10.0, "Blades").icon("scatter", tint).thin())
+                    .on_hover_text("Corners of the iris; 2 is a round opening");
+                l.blades = blades.round() as i32;
+                ui.add(BarSlider::new(&mut l.turn, 0.0..=180.0, "Turn").icon("rotate", tint).suffix("°").thin());
+                ui.add(BarSlider::new(&mut l.boost, 0.0..=100.0, "Highlights").icon("sparkle", tint).suffix(" %").thin())
+                    .on_hover_text("Bright spots bloom into the shape of the iris");
+            }
+            Kind::Motion => {
+                ui.add(BarSlider::new(&mut p.motion[0], 0.0..=180.0, "Angle").icon("rotate", tint).suffix("°").thin());
+                ui.add(BarSlider::new(&mut p.motion[1], 1.0..=200.0, "Distance").icon("move", tint).suffix(" px").thin());
+            }
+            Kind::Radial => {
+                use super::blurs::Radial;
+                crate::theme::segmented(
+                    ui,
+                    &mut p.radial,
+                    &[(Radial::Spin, "Spin", "Turn round the centre"), (Radial::Zoom, "Zoom", "Streak away from the centre")],
+                );
+                let (max, suffix) = if p.radial == Radial::Spin { (90.0, "°") } else { (50.0, " %") };
+                p.radial_amt = p.radial_amt.min(max);
+                ui.add(BarSlider::new(&mut p.radial_amt, 0.0..=max, "Amount").icon("rotate", tint).suffix(suffix).thin());
+            }
             Kind::Sharpen => {
                 ui.add(BarSlider::new(&mut p.blur_px, 0.5..=50.0, "Radius").icon("fog", tint).suffix(" px").decimals(1).thin());
                 ui.add(BarSlider::new(&mut p.sharp_amt, 0.0..=500.0, "Amount").icon("nib", tint).suffix(" %").thin());

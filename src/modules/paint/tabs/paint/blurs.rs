@@ -192,3 +192,7 @@ pub fn radial_blur(img: &mut Img, kind: Radial, amount: f32, centre: [f32; 2]) {
         sum.map(|v| v / n as f32)
     });
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/paint/tabs/paint/blurs/tests.rs"]
+mod tests;
