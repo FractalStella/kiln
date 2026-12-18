@@ -273,7 +273,7 @@ impl Paint {
         let resume = self.wet_carry.clone().filter(|(uuid, _)| *uuid == brush.uuid && soft::Stroke::keeps_paint(brush));
         // Clone and Heal copy the picture: the layer as the stroke began, or every layer as it showed (QA-0188).
         // The layer itself is read from the stroke's own saved pixels, so nothing is copied for it.
-        let paints = soft::Paints::of(brush);
+        let paints = super::brush_panel::paints_of(t, brush);
         let source = (paints.copies() && self.clone_src.is_some()).then(|| soft::Source {
             off: self.clone_off.unwrap_or((0, 0)),
             all: eo.clone_all.then(|| Arc::new(crate::gfx::brush::wet::Flat { w: doc.buf.w, h: doc.buf.h, px: doc.flat() })),

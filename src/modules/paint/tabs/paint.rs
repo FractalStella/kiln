@@ -453,7 +453,6 @@ pub struct Paint {
     /// The soft brush's tip edge for the cursor, with what it was made from, so it is found again only when the tip changes.
     tip_cursor: Option<(TipKey, Vec<(f32, f32)>)>,
     mouse: Option<(i32, i32)>,
-
     extract_n: i32,
     /// The palette before the last Presets, Clear, Import or Extract replaced it, for the palette's Undo button.
     palette_before: Option<Vec<[u8; 3]>>,

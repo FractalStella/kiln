@@ -31,6 +31,12 @@ pub struct Mine {
 }
 
 /// The brush `uuid` as it is stored: in Mine, else built in.
+/// What a stroke of `tool` with `brush` lays down: what the brush paints for the Brush tool, colour for every other
+/// tool (the eraser's brush only lifts paint, whatever its own "Paints with" says).
+pub(super) fn paints_of(tool: Tool, brush: &Brush) -> soft::Paints {
+    if tool == Tool::Brush { soft::Paints::of(brush) } else { soft::Paints::Colour }
+}
+
 pub(super) fn stored(mine: &Mine, uuid: &str) -> Option<Brush> {
     mine.list.iter().map(|(_, b)| b).chain(kiln::builtins()).find(|b| b.uuid == uuid).cloned()
 }
@@ -291,12 +297,12 @@ impl Paint {
         self.tool == Tool::Brush && self.kit.brush().uuid == uuid
     }
 
-    /// What a stroke of the current tool lays down: what its brush paints for the Brush tool, colour otherwise.
+    /// What a stroke of the current tool lays down (`paints_of`).
     pub(super) fn paints(&self) -> soft::Paints {
-        if self.tool == Tool::Brush { soft::Paints::of(self.kit.brush()) } else { soft::Paints::Colour }
+        paints_of(self.tool, self.kit.brush_for(self.tool))
     }
 
-    /// The current tool lays the brush colour (the eraser, copies and smears do not).
+    /// The current tool lays the brush colour: not the eraser or a copying brush.
     pub(super) fn lays_colour(&self) -> bool {
         self.tool.spec().lays_colour && !self.paints().copies()
     }
