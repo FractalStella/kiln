@@ -238,20 +238,20 @@ pub(super) struct Only {
 }
 
 /// `over` faded in over `under` by `a` (0..1): a pass-through folder's opacity and mask fading its contents in.
-fn fade(under: [u8; 4], over: [u8; 4], a: f32) -> [u8; 4] {
+fn fade(under: Working, over: Working, a: f32) -> Working {
     if a >= 1.0 {
         return over;
     }
     if a <= 0.0 {
         return under;
     }
-    let (ua, oa) = (under[3] as f32 / 255.0, over[3] as f32 / 255.0);
+    let (ua, oa) = (under[3], over[3]);
     let out = ua + (oa - ua) * a;
     if out <= 0.0 {
-        return [0; 4];
+        return CLEAR;
     }
-    let c = |k: usize| ((under[k] as f32 * ua * (1.0 - a) + over[k] as f32 * oa * a) / out).round().clamp(0.0, 255.0) as u8;
-    [c(0), c(1), c(2), (out * 255.0).round() as u8]
+    let c = |k: usize| ((under[k] * ua * (1.0 - a) + over[k] * oa * a) / out).clamp(0.0, 1.0);
+    [c(0), c(1), c(2), out]
 }
 impl Default for Stack {
     fn default() -> Self {
@@ -392,14 +392,14 @@ fn blend_rgb(mode: u8, under: [f32; 3], top: [f32; 3]) -> [f32; 3] {
 }
 /// Dissolve: the layer's colour, each pixel kept or dropped by chance with the alpha as the odds. The chance comes from
 /// the pixel's place, so the same picture always dissolves the same way. `pixel` counts pixels in rows `width` wide.
-pub fn mix_at(under: [u8; 4], top: [u8; 4], opacity: f32, mode: u8, pixel: usize, width: usize, space: BlendSpace) -> [u8; 4] {
+pub fn mix_at(under: Working, top: Working, opacity: f32, mode: u8, pixel: usize, width: usize) -> Working {
     if mode != 24 {
-        return mix(under, top, opacity, mode, space);
+        return mix_working(under, top, opacity, mode);
     }
-    let chance = top[3] as f32 / 255.0 * opacity.clamp(0.0, 1.0);
+    let chance = top[3] * opacity.clamp(0.0, 1.0);
     let (x, y) = (pixel % width.max(1), pixel / width.max(1));
     let keep = dissolve_roll(x as i32, y as i32) < chance;
-    mix(under, [top[0], top[1], top[2], if keep { 255 } else { 0 }], 1.0, 0, space)
+    mix_working(under, [top[0], top[1], top[2], if keep { 1.0 } else { 0.0 }], 1.0, 0)
 }
 /// Dissolve's chance for the pixel at (`x`, `y`), in 0..1. Must stay identical to `dissolve_roll` in
 /// gfx/gpu/layer.wgsl, so the GPU picture drops the same pixels. x and y are hashed apart (not as one index) so a
@@ -412,20 +412,40 @@ pub fn dissolve_roll(x: i32, y: i32) -> f32 {
 }
 /// `top` over `under` at `opacity` in blend `mode`, the maths done on `space`'s working values.
 pub fn mix(under: [u8; 4], top: [u8; 4], opacity: f32, mode: u8, space: BlendSpace) -> [u8; 4] {
-    let sa = top[3] as f32 / 255.0 * opacity.clamp(0.0, 1.0);
+    if top[3] == 0 || opacity <= 0.0 {
+        return under;
+    }
+    encoded(mix_working(decoded(under, space), decoded(top, space), opacity, mode), space)
+}
+
+/// A pixel while layers are composed: straight colour as working values of the canvas's `BlendSpace`, and alpha, all
+/// 0..1. Kept unrounded from layer to layer, as the GPU's float stage is, and rounded to 8 bits once at the end: an
+/// 8-bit step after every layer is magnified by blends that end near black in linear light (card 238).
+pub(super) type Working = [f32; 4];
+pub(super) const CLEAR: Working = [0.0; 4];
+pub(super) fn decoded(px: [u8; 4], space: BlendSpace) -> Working {
+    [space.decode(px[0]), space.decode(px[1]), space.decode(px[2]), px[3] as f32 / 255.0]
+}
+pub(super) fn encoded(w: Working, space: BlendSpace) -> [u8; 4] {
+    [space.encode(w[0]), space.encode(w[1]), space.encode(w[2]), (w[3] * 255.0).round().clamp(0.0, 255.0) as u8]
+}
+/// `tinted` on a working pixel.
+fn tinted_working(w: Working, tint: [u8; 3], space: BlendSpace) -> Working {
+    let t = tinted(encoded(w, space), tint);
+    [space.decode(t[0]), space.decode(t[1]), space.decode(t[2]), w[3]]
+}
+/// `mix` on working pixels.
+pub(super) fn mix_working(under: Working, top: Working, opacity: f32, mode: u8) -> Working {
+    let sa = top[3] * opacity.clamp(0.0, 1.0);
     if sa <= 0.0 {
         return under;
     }
-    let da = under[3] as f32 / 255.0;
+    let da = under[3];
     let out = sa + da * (1.0 - sa);
-    let u: [f32; 3] = std::array::from_fn(|k| space.decode(under[k]));
-    let t: [f32; 3] = std::array::from_fn(|k| space.decode(top[k]));
+    let (u, t) = ([under[0], under[1], under[2]], [top[0], top[1], top[2]]);
     let b = blend_rgb(mode, u, t);
-    let c: [u8; 3] = std::array::from_fn(|k| {
-        let seen = (1.0 - da) * t[k] + da * b[k];
-        space.encode((seen * sa + u[k] * da * (1.0 - sa)) / out)
-    });
-    [c[0], c[1], c[2], (out * 255.0).round() as u8]
+    let c = |k: usize| ((((1.0 - da) * t[k] + da * b[k]) * sa + u[k] * da * (1.0 - sa)) / out).clamp(0.0, 1.0);
+    [c(0), c(1), c(2), out]
 }
 
 impl Stack {
@@ -469,7 +489,7 @@ impl Stack {
         rows.par_chunks_mut(w * 4).enumerate().for_each(|(j, row)| {
             let y = r.y as usize + j;
             for x in r.x as usize..(r.x + r.w) as usize {
-                row[x * 4..x * 4 + 4].copy_from_slice(&self.seen_in(&tree, live, (y * w + x) * 4, &fx, [0; 4], None));
+                row[x * 4..x * 4 + 4].copy_from_slice(&encoded(self.seen_in(&tree, live, (y * w + x) * 4, &fx, CLEAR, None), self.blend));
             }
         });
     }
@@ -485,11 +505,11 @@ impl Stack {
         live: &PixBuf,
         i: usize,
         fx: &[Option<std::sync::Arc<Vec<u8>>>],
-        under: [u8; 4],
+        under: Working,
         only: Option<&Only>,
-    ) -> [u8; 4] {
+    ) -> Working {
         let mut seen = under;
-        let mut base_alpha = 0u8;
+        let mut base_alpha = 0.0f32;
         for (n, node) in nodes.iter().enumerate() {
             let k = node.index();
             let layer = &self.list[k];
@@ -501,7 +521,7 @@ impl Stack {
                     continue;
                 }
             } else if !layer.shown {
-                base_alpha = if open { 255 } else { 0 };
+                base_alpha = if open { 1.0 } else { 0.0 };
                 continue;
             } else if !kept && !base_needed {
                 continue;
@@ -516,36 +536,38 @@ impl Stack {
                     seen = fade(seen, self.seen_in(inside, live, i, fx, seen, sub), a);
                 }
                 if base_needed {
-                    let alone = self.seen_in(inside, live, i, fx, [0; 4], sub)[3];
-                    base_alpha = if open { 255 } else { (alone as f32 * a).round() as u8 };
+                    let alone = self.seen_in(inside, live, i, fx, CLEAR, sub)[3];
+                    base_alpha = if open { 1.0 } else { alone * a };
                 }
                 continue;
             }
+            let space = self.blend;
             let mut top = match node {
-                folders::Node::Folder(_, inside) => self.seen_in(inside, live, i, fx, [0; 4], sub),
+                folders::Node::Folder(_, inside) => self.seen_in(inside, live, i, fx, CLEAR, sub),
                 folders::Node::Layer(_) => {
                     let px = self.pixels(k, live);
-                    [px.px[i], px.px[i + 1], px.px[i + 2], px.px[i + 3]]
+                    decoded([px.px[i], px.px[i + 1], px.px[i + 2], px.px[i + 3]], space)
                 }
             };
             if let Some(m) = self.mask_seen(k, live, i) {
-                top[3] = ((top[3] as u32 * m as u32) / 255) as u8;
+                top[3] *= m as f32 / 255.0;
             }
             if layer.tint_on {
-                top = tinted(top, layer.tint);
+                // The layer colour is defined on sRGB numbers (as the GPU applies it), whatever the blending space.
+                top = tinted_working(top, layer.tint, space);
             }
             if let Some(Some(f)) = fx.get(k) {
-                top = mix([f[i], f[i + 1], f[i + 2], f[i + 3]], top, 1.0, 0, self.blend);
+                top = mix_working(decoded([f[i], f[i + 1], f[i + 2], f[i + 3]], space), top, 1.0, 0);
             }
             if !layer.clipped {
-                base_alpha = if open { 255 } else { (top[3] as f32 * layer.opacity.clamp(0.0, 1.0)).round() as u8 };
+                base_alpha = if open { 1.0 } else { top[3] * layer.opacity.clamp(0.0, 1.0) };
                 if !kept {
                     continue;
                 }
             } else {
-                top[3] = ((top[3] as u32 * base_alpha as u32) / 255) as u8;
+                top[3] *= base_alpha;
             }
-            seen = mix_at(seen, top, layer.opacity, layer.mode, i / 4, live.w.max(0) as usize, self.blend);
+            seen = mix_at(seen, top, layer.opacity, layer.mode, i / 4, live.w.max(0) as usize);
         }
         seen
     }
@@ -554,7 +576,9 @@ impl Stack {
         use rayon::prelude::*;
         let fx = self.fx_images(live);
         let mut out = vec![0u8; live.px.len()];
-        out.par_chunks_mut(4).enumerate().for_each(|(p, o)| o.copy_from_slice(&self.seen_in(nodes, live, p * 4, &fx, [0; 4], only)));
+        out.par_chunks_mut(4)
+            .enumerate()
+            .for_each(|(p, o)| o.copy_from_slice(&encoded(self.seen_in(nodes, live, p * 4, &fx, CLEAR, only), self.blend)));
         out
     }
     /// The pixel at (x, y) as it shows on the canvas, all layers together: what the colour picker takes, so an empty
@@ -570,7 +594,7 @@ impl Stack {
             if x < 0 || y < 0 || x >= live.w || y >= live.h {
                 return [0; 4];
             }
-            self.seen_in(&nodes, live, (y as usize * live.w as usize + x as usize) * 4, &fx, [0; 4], None)
+            encoded(self.seen_in(&nodes, live, (y as usize * live.w as usize + x as usize) * 4, &fx, CLEAR, None), self.blend)
         }
     }
     /// The topmost shown layer with paint at (x, y), folders and layers in hidden folders skipped: the layer the Move

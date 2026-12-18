@@ -665,7 +665,8 @@ fn a_new_folder_passes_its_contents_through_and_isolated_mixes_them_alone() {
     assert_eq!(&s.flat(&b)[0..4], &[255, 0, 0, 255], "isolated, Multiply only has the folder's own empty picture");
     s.list[2].isolated = false;
     s.list[2].opacity = 0.5;
-    assert_eq!(&s.flat(&b)[0..4], &[200, 100, 100, 255], "a pass-through folder's opacity fades its contents in");
+    // Half way in linear light (the default): 0.578 linear for 200 halves to 0.289, which is 146 encoded.
+    assert_eq!(&s.flat(&b)[0..4], &[200, 146, 146, 255], "a pass-through folder's opacity fades its contents in");
     assert!(s.draw_plan(&b).is_none(), "a faded pass-through folder is left to the CPU");
 }
 #[test]

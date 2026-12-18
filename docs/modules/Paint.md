@@ -244,6 +244,7 @@ Smooth shapes (soft.rs smooth_shape): Line and hollow Rect work out only the pix
 ## Linear-light blending (card 238)
 - Each canvas has `Stack::blend` (`util::color::BlendSpace`): `Linear` (default for new canvases) or `Gamma`. Saved as `"blend"` in the layer meta; layered files without it load as `Gamma` so they keep their look. Toggle: File menu, "Linear blending".
 - Pixels stay sRGB 8-bit; only the maths changes. Brush `onto`/`over` (live.rs), wet digital mixing (wet.rs), smooth shapes, gradients and layer `mix` decode to working values, blend, and encode once (64K-step table, so dark codes round right and shadows do not band).
+- CPU compose (`Stack::seen_in`) carries `Working` pixels (unrounded f32 straight colour + alpha) from layer to layer and encodes once, like the GPU's float stage; 8-bit rounding per layer was magnified by blends ending near black in linear light.
 - GPU (`gfx::gpu::Compositor::linear`): layer colour decoded after tinting, stage stays linear premultiplied (Rgba16Float), `fs_display` encodes. Rig 2D keeps gamma. Pigment mixing keeps its own model.
 
 ## 2026-12-18 view filtering and brush sync

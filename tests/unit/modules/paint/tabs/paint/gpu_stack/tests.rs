@@ -121,8 +121,8 @@ fn gpu_picture_matches_cpu() {
     assert!(alpha <= 2 && premul <= 2 && straight <= 2, "alpha {alpha}, premultiplied {premul}, straight {straight}");
 }
 
-/// Linear-light blending (the default for new canvases) draws on the GPU too. Dark colours are coarser to encode, so
-/// it may differ from the CPU picture by a few more levels than the gamma path (5 seen, 6 allowed).
+/// Linear-light blending (the default for new canvases) draws on the GPU too, and matches the CPU as closely as the
+/// gamma path does: the CPU keeps unrounded working values between layers, as the GPU's float stage does.
 #[test]
 fn linear_gpu_picture_matches_cpu_within_rounding() {
     let Some(g) = gpu() else { return };
@@ -130,7 +130,7 @@ fn linear_gpu_picture_matches_cpu_within_rounding() {
     let mut gs = GpuStack::new(&g);
     assert!(gs.sync(&mut s, &mut live));
     let (alpha, premul, straight) = worst_difference(&gs.read(), &s.flat(&live));
-    assert!(alpha <= 2 && premul <= 6 && straight <= 6, "alpha {alpha}, premultiplied {premul}, straight {straight}");
+    assert!(alpha <= 2 && premul <= 2 && straight <= 2, "alpha {alpha}, premultiplied {premul}, straight {straight}");
 }
 
 #[test]

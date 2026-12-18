@@ -213,7 +213,6 @@ fn linear_light_blends_saturated_colours_without_darkening() {
     let linear = onto(BLUE, YELLOW, 0.5, 0, false, false, BlendSpace::Linear, None);
     let gamma = onto(BLUE, YELLOW, 0.5, 0, false, false, BlendSpace::Gamma, None);
     assert!(sum(linear) > sum(gamma), "{linear:?} vs {gamma:?}");
-    // 0.9 is half way between two codes (229.5), so the table-read decode may land on either.
-    let full = onto(BLUE, YELLOW, 1.0, 0, false, false, BlendSpace::Linear, None);
-    assert!(full[0] == 255 && (229..=230).contains(&full[1]) && full[2] == 0, "{full:?}");
+    // Opaque paint lands as itself: 0.8 is exactly code 204 (YELLOW's 0.9 sits half way between two codes).
+    assert_eq!(onto(BLUE, [1.0, 0.8, 0.0], 1.0, 0, false, false, BlendSpace::Linear, None)[..3], [255, 204, 0]);
 }
