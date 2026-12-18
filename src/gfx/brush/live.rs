@@ -364,14 +364,7 @@ impl Stroke {
         let to = (self.pen.0 + (to.0 - self.pen.0) * follow, self.pen.1 + (to.1 - self.pen.1) * follow);
         self.pen = to;
         let Some(&last) = self.points.last() else { return };
-        let p = Pt {
-            x: to.0,
-            y: to.1,
-            p: pressure.clamp(0.0, 1.0),
-            tilt: self.lean.0,
-            az: self.lean.1,
-            speed: self.pace,
-        };
+        let p = Pt { x: to.0, y: to.1, p: pressure.clamp(0.0, 1.0), tilt: self.lean.0, az: self.lean.1, speed: self.pace };
         self.points.push(p);
         self.walk(c, last, p, clip);
     }
