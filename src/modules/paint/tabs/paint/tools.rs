@@ -29,8 +29,10 @@ pub enum Tool {
     Clone,
     /// Like Clone, but the copy takes on the light and colour of where it lands (QA-0188).
     Heal,
+    /// Turns the view, not the picture: drag round the canvas centre, Shift snaps, double-click turns it upright (QA-0244).
+    Rotate,
 }
-pub const TOOLS: [(Tool, &str, char); 20] = [
+pub const TOOLS: [(Tool, &str, char); 21] = [
     (Tool::Brush, "Brush", 'P'),
     (Tool::Pencil, "Pixel pencil", 'B'),
     (Tool::Eraser, "Eraser", 'E'),
@@ -51,6 +53,7 @@ pub const TOOLS: [(Tool, &str, char); 20] = [
     (Tool::Blur, "Blur", 'N'),
     (Tool::Clone, "Clone stamp", 'C'),
     (Tool::Heal, "Healing brush", 'Y'),
+    (Tool::Rotate, "Rotate view", 'H'),
 ];
 pub fn hint(t: Tool) -> &'static str {
     match t {
@@ -74,6 +77,9 @@ pub fn hint(t: Tool) -> &'static str {
         Tool::Blur => "Softens what the brush passes over",
         Tool::Clone => "Ctrl+click sets the source, then paint to copy it over",
         Tool::Heal => "Ctrl+click sets the source, then paint to copy",
+        Tool::Rotate => {
+            "Drag round the canvas to turn the view, Shift snaps to 15 degrees, double-click turns it upright. Only the view turns, not the picture"
+        }
     }
 }
 pub fn is_brush(t: Tool) -> bool {
@@ -139,6 +145,8 @@ pub struct Opts {
     /// Resting the pen at the end of a freehand stroke snaps it to a line, rectangle or ellipse (QA-0203).
     pub hold_snap: bool,
     pub grid: bool,
+    /// The canvas is drawn with hard square pixels at every zoom (pixel art); off, it is filtered (QA-0245).
+    pub hard_pixels: bool,
     /// Rulers, guides, the layout grid (every `grid_step` pixels, in `grid_colour`) and snapping to them (QA-0186).
     pub rulers: bool,
     pub show_guides: bool,
@@ -253,6 +261,7 @@ impl Default for Opts {
             wrap: false,
             hold_snap: false,
             grid: false,
+            hard_pixels: false,
             rulers: false,
             show_guides: true,
             layout_grid: false,

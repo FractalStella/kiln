@@ -310,11 +310,13 @@ impl Form {
             ui.horizontal_top(|ui| {
                 ui.vertical(|ui| {
                     ui.set_width(LEFT_W);
+                    column_clip(ui, LEFT_W);
                     self.presets(ui);
                 });
                 ui.add_space(theme::SPACE_L);
                 ui.vertical(|ui| {
                     ui.set_width(RIGHT_W);
+                    column_clip(ui, RIGHT_W);
                     out = self.details(ui, brush, second);
                 });
             });
@@ -620,3 +622,11 @@ fn noise_swatch(p: &egui::Painter, area: Rect) {
 #[cfg(test)]
 #[path = "../../../../../tests/unit/modules/paint/tabs/paint/new_texture.rs"]
 mod tests;
+
+/// Keeps a column's drawing to its own width: section headers draw their line to the clip's edges (QA-0243), which
+/// here would run across the other column.
+fn column_clip(ui: &mut egui::Ui, width: f32) {
+    let left = ui.cursor().left();
+    let c = ui.clip_rect();
+    ui.set_clip_rect(egui::Rect::from_min_max(egui::pos2(left, c.top()), egui::pos2(left + width, c.bottom())));
+}

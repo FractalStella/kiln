@@ -40,11 +40,10 @@ impl Paint {
                 to_pic(x, y)
             })
             .collect();
-        ui.painter().with_clip_rect(pic).add(egui::Shape::convex_polygon(
-            outline,
-            crate::theme::a(crate::theme::ACCENT, 40),
-            egui::Stroke::new(1.5, crate::theme::ACCENT),
-        ));
+        // Outline only, with a dark line under it to stay visible on any colour: a tinted fill changed how the picture looked.
+        let painter = ui.painter().with_clip_rect(pic);
+        painter.add(egui::Shape::closed_line(outline.clone(), egui::Stroke::new(3.0, crate::theme::a(egui::Color32::BLACK, 140))));
+        painter.add(egui::Shape::closed_line(outline, egui::Stroke::new(1.5, crate::theme::ACCENT)));
         if resp.dragged() || resp.clicked() {
             if let Some(p) = resp.interact_pointer_pos() {
                 let (x, y) = to_texel(p);

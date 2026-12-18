@@ -109,6 +109,7 @@ impl Paint {
             drop: None,
             drop_seen: false,
             brush_tweaks: Default::default(),
+            brush_changed: None,
             wet_carry: None,
             damp: Default::default(),
             before_wet: None,

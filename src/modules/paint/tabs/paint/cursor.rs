@@ -55,7 +55,7 @@ pub enum Look {
 /// held keys, `mode` the selection tools' chosen mode.
 pub fn look(tool: Tool, tip: Option<f32>, shift: bool, alt: bool, mode: SelMode) -> Look {
     let selecting = matches!(tool, Tool::Select | Tool::Lasso | Tool::Wand);
-    if alt && !selecting && tool != Tool::Move && tool != Tool::Text {
+    if alt && !selecting && tool != Tool::Move && tool != Tool::Text && tool != Tool::Rotate {
         return Look::Tool { tool: Tool::Pick, cross: true, icon: true, badge: Badge::None };
     }
     let small = tip.is_none_or(|t| t < SMALL_TIP);

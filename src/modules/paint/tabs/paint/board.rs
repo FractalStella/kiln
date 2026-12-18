@@ -151,6 +151,7 @@ impl Paint {
         // Flip view mirrors every canvas in its place, as the current one is.
         let flags = if self.srgb_target { canvas::F_SRGB } else { 0 }
             | if self.opts.grid { canvas::F_GRID } else { 0 }
+            | if self.opts.hard_pixels { canvas::F_HARD } else { 0 }
             | if self.flip_view { canvas::F_FLIP_X } else { 0 };
         for (n, (id, r)) in self.board_rects.clone().into_iter().enumerate() {
             let s = self.board_screen(r);

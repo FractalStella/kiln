@@ -203,7 +203,10 @@ impl Paint {
                     self.shift_held = modifiers.shift;
                     if space && modifiers.command && button == egui::PointerButton::Primary {
                         self.drag = Some(Drag::Zoom { anchor: pos, zoom0: self.zoom });
-                    } else if space && modifiers.shift && button == egui::PointerButton::Primary && !self.board_shows_others() {
+                    } else if ((space && modifiers.shift) || self.tool == Tool::Rotate)
+                        && button == egui::PointerButton::Primary
+                        && !self.board_shows_others()
+                    {
                         let centre = self.to_screen(self.page_px.x * 0.5, self.page_px.y * 0.5);
                         let angle0 = (pos - centre).angle();
                         self.drag = Some(Drag::Turn { centre, angle0, rot0: self.rot });
@@ -268,7 +271,12 @@ impl Paint {
                         }
                         Some(Drag::Turn { centre, angle0, rot0 }) => {
                             let (centre, angle0, rot0) = (*centre, *angle0, *rot0);
-                            self.rot = (rot0 + (pos - centre).angle() - angle0).rem_euclid(std::f32::consts::TAU);
+                            let mut rot = rot0 + (pos - centre).angle() - angle0;
+                            if shift && self.tool == Tool::Rotate {
+                                let step = ROTATE_STEP;
+                                rot = (rot / step).round() * step;
+                            }
+                            self.rot = rot.rem_euclid(std::f32::consts::TAU);
                         }
                         Some(Drag::Pick(b)) => {
                             let b = *b;
@@ -324,6 +332,9 @@ impl Paint {
         if self.dialog.is_none() && self.live.is_none() {
             self.handle_keys(ui, d);
         }
+        if self.tool == Tool::Rotate && resp.double_clicked() {
+            self.rot = 0.0;
+        }
         let mut own_cursor = false;
         let shown = self.shown_tool();
         if shown != self.cursor_tool {
@@ -332,7 +343,7 @@ impl Paint {
         }
         if resp.hovered() {
             let zooming = matches!(self.drag, Some(Drag::Zoom { .. })) || (space && ctx.input(|i| i.modifiers.command));
-            let turning = matches!(self.drag, Some(Drag::Turn { .. }));
+            let turning = matches!(self.drag, Some(Drag::Turn { .. })) || (self.tool == Tool::Rotate && !space && self.drag.is_none());
             ctx.set_cursor_icon(if zooming {
                 egui::CursorIcon::ZoomIn
             } else if turning {
@@ -367,6 +378,9 @@ impl Paint {
         }
         if self.opts.grid {
             flags |= canvas::F_GRID;
+        }
+        if self.opts.hard_pixels {
+            flags |= canvas::F_HARD;
         }
         if self.flip_view {
             flags |= canvas::F_FLIP_X;

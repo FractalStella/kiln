@@ -82,9 +82,33 @@ impl Paint {
         self.brushes_mine.list.iter().map(|(_, b)| b.uuid.clone()).collect()
     }
 
+    /// Lists Mine again when the library changed, and follows the current brush: one saved in the Brushes module
+    /// replaces Paint's copy, unless Paint holds changes to it, which stay with a "Changed in Brushes" offer (QA-0241).
     pub(super) fn refresh_mine(&mut self) {
-        if self.brushes_mine.rev != library::revision() {
-            self.brushes_mine = load_mine();
+        if self.brushes_mine.rev == library::revision() {
+            return;
+        }
+        let uuid = self.opts.brush.uuid.clone();
+        let before = self.brush_original(&uuid);
+        self.brushes_mine = load_mine();
+        let now = self.brush_original(&uuid);
+        if let (Some(before), Some(now)) = (before, now)
+            && before != now
+        {
+            if self.opts.brush == before {
+                self.opts.brush = now;
+                self.brush_changed = None;
+            } else {
+                self.brush_changed = Some(now);
+            }
+        }
+    }
+
+    /// Takes the version of the current brush that the Brushes module saved, dropping Paint's changes to it.
+    pub(super) fn take_changed_brush(&mut self) {
+        if let Some(b) = self.brush_changed.take() {
+            self.brush_tweaks.remove(&b.uuid);
+            self.opts.brush = b;
         }
     }
 
@@ -106,13 +130,33 @@ impl Paint {
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
                 ui.spacing_mut().item_spacing.x = size::GAP_S;
-                let save = crate::theme::icon_btn_tinted(
-                    ui,
-                    true,
-                    "plus",
-                    crate::theme::SUCCESS,
-                    "Save the current brush in Mine: the brush library, which the Brushes module shares",
-                );
+                let uuid = self.opts.brush.uuid.clone();
+                let stored = self.brush_original(&uuid).filter(|_| self.brushes_mine.list.iter().any(|(_, b)| b.uuid == uuid));
+                if let Some(stored) = &stored {
+                    let tweaked = *stored != self.opts.brush;
+                    let tip = format!("Save the changes to {} in Mine, where the Brushes module sees them", stored.name);
+                    if crate::theme::icon_btn_tinted(ui, tweaked, "check", crate::theme::SUCCESS, &tip).clicked() {
+                        self.brush_error = library::save(&self.opts.brush).err().map(|e| format!("Could not save the brush: {e:#}"));
+                        self.brush_tweaks.remove(&uuid);
+                        self.brush_changed = None;
+                        self.brushes_mine = load_mine();
+                    }
+                }
+                if self.brush_changed.as_ref().is_some_and(|b| b.uuid != uuid) {
+                    self.brush_changed = None;
+                }
+                if self.brush_changed.is_some() {
+                    let tip = "Changed in Brushes: take the new version, dropping the changes made here";
+                    if crate::theme::icon_btn_tinted(ui, true, "sync", crate::theme::WARNING, tip).clicked() {
+                        self.take_changed_brush();
+                    }
+                }
+                let save_tip = if stored.is_some() {
+                    "Save as a new brush in Mine"
+                } else {
+                    "Save brush: keep the current brush in Mine, the brush library the Brushes module shares"
+                };
+                let save = crate::theme::icon_btn_tinted(ui, true, "plus", crate::theme::SUCCESS, save_tip);
                 egui::Popup::from_toggle_button_response(&save)
                     .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                     .show(|ui| self.save_brush_form(ui));

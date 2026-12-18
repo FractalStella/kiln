@@ -246,3 +246,11 @@ Smooth shapes (soft.rs smooth_shape): Line and hollow Rect work out only the pix
 - Pixels stay sRGB 8-bit; only the maths changes. Brush `onto`/`over` (live.rs), wet digital mixing (wet.rs), smooth shapes, gradients and layer `mix` decode to working values, blend, and encode once (64K-step table, so dark codes round right and shadows do not band).
 - CPU compose (`Stack::seen_in`) carries `Working` pixels (unrounded f32 straight colour + alpha) from layer to layer and encodes once, like the GPU's float stage; 8-bit rounding per layer was magnified by blends ending near black in linear light.
 - GPU (`gfx::gpu::Compositor::linear`): layer colour decoded after tinting, stage stays linear premultiplied (Rgba16Float), `fs_display` encodes. Rig 2D keeps gamma. Pigment mixing keeps its own model.
+
+## 2026-12-18 view filtering and brush sync
+- Canvas view (canvas.wgsl `sample_pic`): box filter below 100%, bilinear for fractional zoom or turned views, nearest at 4x and up, at whole-number upright zoom, and with Menu > Hard pixels (`opts.hard_pixels`, F_HARD) for pixel art. Blends use premultiplied colour; edges clamp unless tiled (QA-0245).
+- Brush sync (QA-0241): `refresh_mine` follows the current brush by uuid when the library changes; with Paint-side changes it sets `brush_changed` and the footer offers "take the new version". The footer check button saves changes in place; the plus saves a new brush.
+- Navigator view outline is a line only, no tinted fill (QA-0233). New canvas columns clip their own section lines (QA-0243).
+
+- Rotate view tool (QA-0244, key H, tool column next to the picker): primary drag turns the view round the canvas centre (`Drag::Turn`, the same as Space+Shift), Shift snaps to 15°, double-click turns it upright. Only the view turns; to turn a layer use Transform.
+- Slider rows (`theme::slider_row`) give the value box 76 px so "100.0 %" and "2000.0 px" stay inside the panel (QA-0242).
