@@ -1,5 +1,7 @@
-//! Paint's drawing rulers (QA-0196): line, curve, ellipse and perspective rulers kept per canvas, their handles on
-//! the canvas, and the freehand stroke made to follow them. The maths is the shared `canvas2d::assist`.
+//! Paint's drawing rulers (QA-0196): line, curve, ellipse and perspective rulers kept in ruler layers (card 229),
+//! their handles on the canvas, and the freehand stroke made to follow them. Strokes follow the rulers of every
+//! ruler layer that shows; handles are those of the target ruler layer (`Stack::ruler_target`), the one edits go
+//! to. The maths is the shared `canvas2d::assist`.
 use super::*;
 use crate::ui::canvas2d::assist::{self, Kind, Ruler, Track};
 
@@ -16,7 +18,14 @@ const TINT: Color32 = crate::theme::GROUP_6;
 
 impl Paint {
     fn assist_on(&self, doc: &Doc) -> bool {
-        self.opts.assist && self.xform.is_none() && self.assist.get(&doc.id).is_some_and(|r| !r.is_empty())
+        self.opts.assist && self.xform.is_none() && !doc.stack.rulers_shown().is_empty()
+    }
+    /// The ruler layer whose handles show and take drags: the target, while it shows.
+    fn ruler_handles(doc: &Doc) -> Option<(usize, &[Ruler])> {
+        let k = doc.stack.ruler_target()?;
+        let l = &doc.stack.list[k];
+        let shows = l.shown && !doc.stack.hidden_by_folder(k);
+        l.rulers.as_ref().filter(|_| shows).map(|r| (k, r.rulers.as_slice()))
     }
     /// Where a stroke starts: on the nearest ruler when it starts near one. Sets what the stroke follows.
     pub(super) fn assist_begin(&mut self, doc: &Doc, x: i32, y: i32) -> (i32, i32) {
@@ -26,7 +35,7 @@ impl Paint {
         }
         let at = self.fine.unwrap_or((x as f32 + 0.5, y as f32 + 0.5));
         let reach = REACH / self.zoom.max(0.01);
-        let Some((track, p)) = self.assist.get(&doc.id).and_then(|r| Track::begin(r, at, reach)) else { return (x, y) };
+        let Some((track, p)) = Track::begin(&doc.stack.rulers_shown(), at, reach) else { return (x, y) };
         self.assist_track = Some(track);
         self.fine = Some(p);
         (p.0.floor() as i32, p.1.floor() as i32)
@@ -44,33 +53,38 @@ impl Paint {
     }
     /// The handle drag: a press on a handle grabs it and picks its ruler (Delete then takes the ruler away; a right
     /// press only picks it). True when used.
-    pub(super) fn assist_event(&mut self, e: &egui::Event, doc: &Doc) -> bool {
+    pub(super) fn assist_event(&mut self, e: &egui::Event, doc: &mut Doc) -> bool {
         match e {
             egui::Event::PointerButton { pos, button, pressed: true, .. }
                 if self.canvas_rect.contains(*pos) && self.drag.is_none() && self.assist_drag.is_none() && self.assist_on(doc) =>
             {
                 let reach = GRAB / self.zoom.max(0.01);
                 let p = self.to_texel_f(*pos);
-                let Some((r, i)) = self.assist.get(&doc.id).and_then(|rs| assist::handle_at(rs, p, reach)) else {
+                let Some((k, (r, i))) = Self::ruler_handles(doc).and_then(|(k, rs)| assist::handle_at(rs, p, reach).map(|h| (k, h))) else {
                     self.assist_picked = None;
                     return false;
                 };
                 match button {
-                    egui::PointerButton::Primary => {
-                        self.edit_aid(doc.id, self.rulers_aid(doc.id));
-                        self.assist_drag = Some((r, i));
-                    }
+                    // The drag is a layer change: one undo step when it is let go (`Stack::track`).
+                    egui::PointerButton::Primary => self.assist_drag = Some((doc.stack.list[k].uid, r, i)),
                     egui::PointerButton::Secondary => {}
                     _ => return false,
                 }
-                self.assist_picked = Some((doc.id, r));
+                self.assist_picked = Some((doc.id, doc.stack.list[k].uid, r));
                 self.status = "Drawing ruler picked: Delete takes it away".into();
                 true
             }
             egui::Event::PointerMoved(pos) if self.assist_drag.is_some() => {
                 let p = self.to_texel_f(*pos);
-                if let Some((r, i)) = self.assist_drag
-                    && let Some(q) = self.assist.get_mut(&doc.id).and_then(|rs| rs.get_mut(r)).and_then(|r| r.pts.get_mut(i))
+                if let Some((uid, r, i)) = self.assist_drag
+                    && let Some(q) = doc
+                        .stack
+                        .list
+                        .iter_mut()
+                        .find(|l| l.uid == uid)
+                        .and_then(|l| l.rulers.as_mut())
+                        .and_then(|rs| rs.rulers.get_mut(r))
+                        .and_then(|r| r.pts.get_mut(i))
                 {
                     *q = (p.0.round(), p.1.round());
                 }
@@ -88,14 +102,14 @@ impl Paint {
         if !self.assist_on(doc) {
             return;
         }
-        let Some(rulers) = self.assist.get(&doc.id) else { return };
+        let rulers = doc.stack.rulers_shown();
         let mut clip = painter.clone();
         clip.set_clip_rect(self.canvas_rect);
         let far = (doc.buf.w.max(doc.buf.h) as f32 + self.canvas_rect.size().max_elem() / self.zoom.max(0.01)) * 2.0;
         let faint = EStroke::new(1.0, crate::theme::a(TINT, 70));
         let halo = EStroke::new(3.0, crate::theme::a(crate::theme::BACKGROUND, 160));
         let line = EStroke::new(1.5, TINT);
-        for r in rulers {
+        for r in &rulers {
             if r.kind == Kind::Perspective {
                 for v in &r.pts {
                     for k in 0..FAN {
@@ -120,8 +134,9 @@ impl Paint {
                 }
             }
         }
-        for (k, r) in rulers.iter().enumerate() {
-            let picked = self.assist_picked == Some((doc.id, k));
+        let Some((layer, handles)) = Self::ruler_handles(doc) else { return };
+        for (k, r) in handles.iter().enumerate() {
+            let picked = self.assist_picked == Some((doc.id, doc.stack.list[layer].uid, k));
             for q in &r.pts {
                 let c = tp(q.0, q.1);
                 if picked {
@@ -133,27 +148,28 @@ impl Paint {
         }
     }
     /// Takes away the drawing ruler picked on this canvas (Delete). False when none is picked.
-    pub(super) fn assist_remove_picked(&mut self, doc: &Doc) -> bool {
-        // Hidden rulers can't be seen to be picked.
-        let Some((id, r)) = self.assist_picked.take().filter(|_| self.assist_on(doc)) else { return false };
-        if id != doc.id || self.assist.get(&doc.id).is_none_or(|rs| r >= rs.len()) {
+    pub(super) fn assist_remove_picked(&mut self, doc: &mut Doc) -> bool {
+        // Only a ruler whose handles show can be picked: on the target ruler layer, while it shows.
+        let Some((id, uid, r)) = self.assist_picked.take() else { return false };
+        let shown = Self::ruler_handles(doc).filter(|_| self.assist_on(doc) && id == doc.id).map(|(k, _)| k);
+        let Some(rs) = shown.filter(|k| doc.stack.list[*k].uid == uid).and_then(|k| doc.stack.list[k].rulers.as_mut()) else {
+            return false;
+        };
+        if r >= rs.rulers.len() {
             return false;
         }
-        self.edit_aid(doc.id, self.rulers_aid(doc.id));
-        if let Some(rs) = self.assist.get_mut(&doc.id) {
-            rs.remove(r);
-        }
+        rs.rulers.remove(r);
         self.status = "Drawing ruler taken away".into();
         true
     }
-    pub(super) fn assist_add(&mut self, doc: &Doc, kind: Kind, vps: usize) {
+    /// Adds a ruler of `kind` to the target ruler layer (a new one when there is none).
+    pub(super) fn assist_add(&mut self, doc: &mut Doc, kind: Kind, vps: usize) {
         let r = Ruler::preset(kind, doc.buf.w as f32, doc.buf.h as f32, vps);
-        self.edit_aid(doc.id, self.rulers_aid(doc.id));
-        self.assist.entry(doc.id).or_default().push(r);
+        doc.stack.edit_rulers(&doc.buf, |rs| rs.rulers.push(r));
         self.opts.assist = true;
     }
     /// The View menu's Drawing rulers: follow them on or off, add each kind, take them all away.
-    pub(super) fn assist_menu(&mut self, ui: &mut egui::Ui, d: &Doc) {
+    pub(super) fn assist_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         crate::theme::sub_menu(ui, "Drawing rulers", "measure", |ui| {
             // On only while a ruler is there to follow: switched on over a canvas with none, nothing shows.
             let icon = if self.assist_on(d) { "check" } else { "measure" };
@@ -174,22 +190,31 @@ impl Paint {
                 (Kind::Perspective, 2, "cube", "2-point perspective"),
                 (Kind::Perspective, 3, "cube", "3-point perspective"),
             ] {
-                if crate::theme::menu_item_icon(ui, icon, TINT, label).on_hover_text("Add it to this canvas").clicked() {
+                if crate::theme::menu_item_icon(ui, icon, TINT, label).on_hover_text("Add it to the ruler layer").clicked() {
                     self.assist_add(d, kind, vps);
                     ui.close();
                 }
             }
             ui.separator();
-            let has = self.assist.get(&d.id).is_some_and(|r| !r.is_empty());
-            if crate::theme::enabled_group(ui, has, "There are no drawing rulers on this canvas", |ui| {
-                crate::theme::menu_item_icon(ui, "delete", crate::theme::DANGER, "Clear drawing rulers")
-                    .on_hover_text("Take every drawing ruler off this canvas")
+            // Clearing takes the target layer's rulers only, so the entry names it.
+            let target = Self::ruler_handles(d).map(|(k, rs)| (k, rs.is_empty()));
+            let (on, why) = match target {
+                None => (false, "No ruler layer shows"),
+                Some((_, true)) => (false, "No drawing rulers yet"),
+                Some((_, false)) => (true, ""),
+            };
+            let target = target.map(|(k, _)| k);
+            let name = target.map_or(String::new(), |k| d.stack.list[k].name.clone());
+            let label = if name.is_empty() { "Clear drawing rulers".to_string() } else { format!("Clear rulers of {name}") };
+            if crate::theme::enabled_group(ui, on, why, |ui| {
+                crate::theme::menu_item_icon(ui, "delete", crate::theme::DANGER, &label)
+                    .on_hover_text("Take every drawing ruler off this ruler layer; other ruler layers keep theirs")
             })
             .inner
             .clicked()
+                && let Some(rs) = target.filter(|_| on).and_then(|k| d.stack.list[k].rulers.as_mut())
             {
-                self.edit_aid(d.id, self.rulers_aid(d.id));
-                self.assist.remove(&d.id);
+                rs.rulers.clear();
                 self.assist_picked = None;
                 ui.close();
             }

@@ -1,17 +1,15 @@
-//! Canvas state that is neither pixels nor layers, kept by Paint per canvas: the selection, the guides and the
-//! drawing rulers. Each change is recorded where it is made (`edit_aid`, with the state before it) and becomes one
+//! Canvas state that is neither pixels nor layers, kept by Paint per canvas: the selection and the guides (drawing
+//! rulers live in ruler layers, card 229). Each change is recorded where it is made (`edit_aid`, with the state before it) and becomes one
 //! `Step::Aid` in the canvas's history at the end of the frame, so it undoes in order with the strokes. Every way to
 //! change the selection goes through `deselect`, `reshape`, `join_sel` or a drag or transform, which record it.
 use super::guides::Guides;
 use super::selection::{SelState, same_shape};
 use super::*;
-use crate::ui::canvas2d::assist::Ruler;
 
 #[derive(Clone)]
 pub enum Aid {
     Selection(SelState),
     Guides(Guides),
-    Rulers(Vec<Ruler>),
 }
 
 impl Aid {
@@ -20,14 +18,12 @@ impl Aid {
         match after {
             Aid::Selection(s) => ("hole", if s.0.is_none() { "Deselect" } else { "Selection" }.to_string()),
             Aid::Guides(_) => ("dashed", "Guides".to_string()),
-            Aid::Rulers(_) => ("measure", "Drawing rulers".to_string()),
         }
     }
     fn same(&self, other: &Aid) -> bool {
         match (self, other) {
             (Aid::Selection(a), Aid::Selection(b)) => a.0 == b.0 && same_shape(&a.1, &b.1),
             (Aid::Guides(a), Aid::Guides(b)) => a == b,
-            (Aid::Rulers(a), Aid::Rulers(b)) => a == b,
             _ => false,
         }
     }
@@ -67,14 +63,10 @@ impl Paint {
         match like {
             Aid::Selection(_) => Aid::Selection((self.sel, self.shape.clone())),
             Aid::Guides(_) => Aid::Guides(self.guides.get(&doc).cloned().unwrap_or_default()),
-            Aid::Rulers(_) => Aid::Rulers(self.assist.get(&doc).cloned().unwrap_or_default()),
         }
     }
     pub(super) fn guides_aid(&self, doc: u32) -> Aid {
         self.aid_now(doc, &Aid::Guides(Guides::default()))
-    }
-    pub(super) fn rulers_aid(&self, doc: u32) -> Aid {
-        self.aid_now(doc, &Aid::Rulers(Vec::new()))
     }
     /// Records that the selection is about to change, on the canvas it belongs to.
     pub(super) fn sel_edit(&mut self) {
@@ -101,7 +93,7 @@ impl Paint {
     pub(super) fn flush_aids(&mut self, d: &mut Doc) {
         // A drag is one edit: its step is filed on release, so is a transform's or an adjustment's. Edits left for
         // a canvas that is no longer the current one can't be filed in order, so they go.
-        let (guide_held, ruler_held) = (self.guide_drag.is_some(), self.assist_drag.is_some());
+        let guide_held = self.guide_drag.is_some();
         // A polygon lasso being clicked out is one edit too, filed when it closes.
         let sel_held =
             self.drag.is_some() || self.xform.is_some() || self.live.is_some() || self.fx_drag.is_some() || !self.outline.is_empty();
@@ -110,7 +102,6 @@ impl Paint {
             let held = match before {
                 Aid::Selection(_) => sel_held,
                 Aid::Guides(_) => guide_held,
-                Aid::Rulers(_) => ruler_held,
             };
             if doc != d.id {
                 continue;
@@ -134,7 +125,7 @@ impl Paint {
     }
     #[cfg(debug_assertions)]
     fn check_aids(&mut self, doc: u32, recorded: &[std::mem::Discriminant<Aid>]) {
-        let mut now = vec![self.guides_aid(doc), self.rulers_aid(doc)];
+        let mut now = vec![self.guides_aid(doc)];
         if self.sel_of == Some(doc) {
             now.push(Aid::Selection((self.sel, self.shape.clone())));
         }
@@ -166,11 +157,6 @@ impl Paint {
             Aid::Guides(g) => {
                 self.guides.insert(d.id, g);
                 self.guide_drag = None;
-            }
-            Aid::Rulers(r) => {
-                self.assist.insert(d.id, r);
-                self.assist_drag = None;
-                self.assist_picked = None;
             }
         }
     }

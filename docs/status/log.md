@@ -13,3 +13,4 @@
 2026-12-18 Paint: guides and drawing rulers undo as Step::Aid (aids.rs); Step::Select and sel_apply folded into it (card 231).
 2026-12-18 Paint: selection undo recorded explicitly (sel_edit) instead of the frame tracker; AidCheck flags unrecorded aid changes in debug builds (card 231 part 2).
 2026-12-18 Paint: LayerKind (icon, colour, name) and Stack::why_not(Edit) give one place for a layer's kind and its refusals; the kind badge is a 12 px theme::corner_badge with a sized glyph, no longer clipped (card 228).
+2026-12-18 Paint: ruler layers (LayerKind::Rulers) hold the drawing rulers and the symmetry; the eye turns them on and off, undo through layer steps, old per-canvas rulers load into one ruler layer (card 229).

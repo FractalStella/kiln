@@ -76,14 +76,17 @@ fn the_turn_handle_gives_the_angle_back() {
     assert!((s.angle_toward(p) - 30.0).abs() < 1e-2);
 }
 #[test]
-fn opts_make_the_symmetry() {
-    let mut o = Opts::default();
-    assert!(!Sym::of(&o, 64.0, 32.0).active());
-    o.sym_kind = Kind::Radial;
-    o.sym_n = 99;
-    o.sym_at = (0.25, 0.5);
+fn a_setup_makes_the_symmetry() {
+    let mut o = Symmetry::default();
+    assert!(!Sym::of(&o, 64.0, 32.0).active() && !o.active());
+    o.kind = Kind::Radial;
+    o.n = 99;
+    o.at = (0.25, 0.5);
     let s = Sym::of(&o, 64.0, 32.0);
     assert_eq!(s.n, MAX_N);
     assert_eq!(s.c, (16.0, 16.0));
-    assert!(s.active());
+    assert!(s.active() && o.active());
+    o.off();
+    assert!(!o.active());
+    assert_eq!(o.at, (0.25, 0.5), "turning it off keeps the axis");
 }

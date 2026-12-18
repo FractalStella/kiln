@@ -1,4 +1,9 @@
+use super::super::symmetry::{Sym, Symmetry};
 use super::*;
+/// No symmetry: the stroke only.
+fn none() -> Sym {
+    Sym::of(&Symmetry::default(), 32.0, 32.0)
+}
 fn buf() -> PixBuf {
     PixBuf::new(32, 32, vec![0; 32 * 32 * 4])
 }
@@ -7,7 +12,7 @@ fn fast_stroke_has_no_gaps() {
     let o = Opts::default();
     let mut rng = 1;
     let mut b = buf();
-    let mut c = Ctx { o: &o, sel: None, rng: &mut rng, space: crate::util::color::BlendSpace::Gamma };
+    let mut c = Ctx { o: &o, sym: none(), sel: None, rng: &mut rng, space: crate::util::color::BlendSpace::Gamma };
     brush_at(&mut b, &mut c, Tool::Pencil, 0, 0, [255; 4]);
     brush_line(&mut b, &mut c, Tool::Pencil, (0, 0), (31, 20), [255; 4]);
     let n = (0..32 * 32).filter(|i| b.px[i * 4 + 3] == 255).count();
@@ -15,18 +20,24 @@ fn fast_stroke_has_no_gaps() {
 }
 #[test]
 fn mirror_and_selection_clip() {
-    let mut o = Opts::default();
-    o.sym_x = true;
+    let o = Opts::default();
+    let mirror = Symmetry { x: true, ..Symmetry::default() };
     let mut rng = 1;
     let mut b = buf();
     {
-        let mut c = Ctx { o: &o, sel: None, rng: &mut rng, space: crate::util::color::BlendSpace::Gamma };
+        let mut c = Ctx {
+            o: &o,
+            sym: Sym::of(&mirror, b.w as f32, b.h as f32),
+            sel: None,
+            rng: &mut rng,
+            space: crate::util::color::BlendSpace::Gamma,
+        };
         put(&mut b, &c, 2, 3, [9; 4], false);
         let _ = &mut c;
     }
     assert_eq!(b.get(2, 3), [9; 4]);
     assert_eq!(b.get(29, 3), [9; 4]);
-    let c = Ctx { o: &o, sel: Some(Rect::new(0, 0, 10, 10)), rng: &mut rng, space: crate::util::color::BlendSpace::Gamma };
+    let c = Ctx { o: &o, sym: none(), sel: Some(Rect::new(0, 0, 10, 10)), rng: &mut rng, space: crate::util::color::BlendSpace::Gamma };
     put(&mut b, &c, 5, 5, [7; 4], false);
     assert_eq!(b.get(5, 5), [7; 4]);
     assert_eq!(b.get(26, 5), [0; 4]);
@@ -37,7 +48,7 @@ fn gradient_endpoints() {
     o.gdither = false;
     let mut rng = 1;
     let mut b = buf();
-    let c = Ctx { o: &o, sel: None, rng: &mut rng, space: crate::util::color::BlendSpace::Gamma };
+    let c = Ctx { o: &o, sym: none(), sel: None, rng: &mut rng, space: crate::util::color::BlendSpace::Gamma };
     gradient(&mut b, &c, 0, 0, 31, 0, [0, 0, 0, 255], [255, 255, 255, 255]);
     assert_eq!(b.get(0, 5)[0], 0);
     assert_eq!(b.get(31, 5)[0], 255);
@@ -48,7 +59,7 @@ fn fill_is_undoable() {
     let o = Opts::default();
     let mut rng = 1;
     let mut b = buf();
-    let c = Ctx { o: &o, sel: None, rng: &mut rng, space: crate::util::color::BlendSpace::Gamma };
+    let c = Ctx { o: &o, sym: none(), sel: None, rng: &mut rng, space: crate::util::color::BlendSpace::Gamma };
     flood_seen(&mut b, None, &c, 3, 3, [1, 2, 3, 255]);
     b.end();
     assert_eq!(b.get(31, 31), [1, 2, 3, 255]);
@@ -67,12 +78,12 @@ fn an_invisible_end_leaves_the_drawing_and_an_opaque_gradient_covers_it() {
     let mut b = buf();
     b.begin();
     b.put(31, 5, [10, 20, 30, 255]);
-    let c = Ctx { o: &o, sel: None, rng: &mut rng, space: crate::util::color::BlendSpace::Gamma };
+    let c = Ctx { o: &o, sym: none(), sel: None, rng: &mut rng, space: crate::util::color::BlendSpace::Gamma };
     gradient(&mut b, &c, 0, 0, 31, 0, [200, 0, 0, 255], [0, 0, 200, 255]);
     assert_eq!(b.get(0, 5), [200, 0, 0, 255], "the start of the gradient covers what was there");
     assert_eq!(b.get(31, 5), [10, 20, 30, 255], "the invisible end leaves the drawing alone");
     o.gmode = Fade::Colours;
-    let c = Ctx { o: &o, sel: None, rng: &mut rng, space: crate::util::color::BlendSpace::Gamma };
+    let c = Ctx { o: &o, sym: none(), sel: None, rng: &mut rng, space: crate::util::color::BlendSpace::Gamma };
     gradient(&mut b, &c, 0, 0, 31, 0, [200, 0, 0, 255], [0, 0, 200, 255]);
     assert_eq!(b.get(31, 5), [0, 0, 200, 255], "colour to colour covers it");
 }
@@ -90,7 +101,7 @@ fn halfway_to_invisible_is_half_covered_with_no_colour_shift() {
     o.gmode = Fade::ToClear;
     let mut rng = 1;
     let mut b = PixBuf::new(33, 3, vec![255; 33 * 3 * 4]);
-    let c = Ctx { o: &o, sel: None, rng: &mut rng, space: crate::util::color::BlendSpace::Gamma };
+    let c = Ctx { o: &o, sym: none(), sel: None, rng: &mut rng, space: crate::util::color::BlendSpace::Gamma };
     gradient(&mut b, &c, 0, 0, 32, 0, [200, 40, 10, 255], [0, 0, 0, 255]);
     let p = b.get(16, 1);
     assert!((p[0] as i32 - 228).abs() <= 2 && (p[1] as i32 - 147).abs() <= 2 && (p[2] as i32 - 132).abs() <= 2, "{p:?}");
@@ -105,7 +116,7 @@ fn a_gradient_with_an_invisible_end_stays_inside_the_selection() {
     o.gmode = Fade::FromClear;
     let mut rng = 1;
     let mut b = buf();
-    let c = Ctx { o: &o, sel: Some(Rect::new(0, 0, 16, 32)), rng: &mut rng, space: crate::util::color::BlendSpace::Gamma };
+    let c = Ctx { o: &o, sym: none(), sel: Some(Rect::new(0, 0, 16, 32)), rng: &mut rng, space: crate::util::color::BlendSpace::Gamma };
     gradient(&mut b, &c, 0, 0, 15, 0, [9, 9, 9, 255], [0; 4]);
     assert_eq!(b.get(15, 4), [9, 9, 9, 255]);
     assert_eq!(b.get(20, 4), [0; 4], "outside the selection is untouched");
@@ -120,7 +131,7 @@ fn a_half_clear_gradient_blends_with_what_is_under_it() {
     let mut b = buf();
     b.begin();
     b.put(3, 3, [0, 0, 255, 255]);
-    let c = Ctx { o: &o, sel: None, rng: &mut rng, space: crate::util::color::BlendSpace::Gamma };
+    let c = Ctx { o: &o, sym: none(), sel: None, rng: &mut rng, space: crate::util::color::BlendSpace::Gamma };
     gradient(&mut b, &c, 0, 0, 31, 0, [255, 0, 0, 128], [255, 0, 0, 128]);
     let p = b.get(3, 3);
     assert!(p[0] > 100 && p[2] > 100 && p[3] == 255, "red and blue mixed, still opaque: {p:?}");
@@ -138,7 +149,7 @@ fn a_fill_covers_the_soft_edge_of_a_line_but_not_the_line() {
         b.put(7, y, [128, 128, 128, 255]);
         b.put(9, y, [128, 128, 128, 255]);
     }
-    let c = Ctx { o: &o, sel: None, rng: &mut rng, space: crate::util::color::BlendSpace::Gamma };
+    let c = Ctx { o: &o, sym: none(), sel: None, rng: &mut rng, space: crate::util::color::BlendSpace::Gamma };
     flood_seen(&mut b, None, &c, 2, 4, [255, 0, 0, 255]);
     assert_eq!(b.get(2, 4), [255, 0, 0, 255]);
     assert!(b.get(7, 4)[0] > 150 && b.get(7, 4)[1] < 128, "the soft edge takes on the fill: {:?}", b.get(7, 4));
@@ -156,7 +167,7 @@ fn a_fill_goes_behind_a_see_through_line_edge() {
         b.put(10, y, [0, 0, 0, 255]);
         b.put(9, y, [0, 0, 0, 100]);
     }
-    let c = Ctx { o: &o, sel: None, rng: &mut rng, space: crate::util::color::BlendSpace::Gamma };
+    let c = Ctx { o: &o, sym: none(), sel: None, rng: &mut rng, space: crate::util::color::BlendSpace::Gamma };
     flood_seen(&mut b, None, &c, 2, 4, [255, 0, 0, 255]);
     let edge = b.get(9, 4);
     assert_eq!(edge[3], 255, "the edge is solid now, over the fill");
@@ -170,7 +181,7 @@ fn a_transparent_colour_erases_with_the_pencil_and_the_fill() {
     let mut rng = 1;
     let mut b = PixBuf::new(16, 8, [255, 255, 255, 255].repeat(16 * 8));
     b.begin();
-    let mut c = Ctx { o: &o, sel: None, rng: &mut rng, space: crate::util::color::BlendSpace::Gamma };
+    let mut c = Ctx { o: &o, sym: none(), sel: None, rng: &mut rng, space: crate::util::color::BlendSpace::Gamma };
     brush_at(&mut b, &mut c, Tool::Pencil, 3, 3, [0; 4]);
     assert_eq!(b.get(3, 3), [0; 4]);
     for y in 0..8 {
@@ -210,7 +221,7 @@ fn a_fill_leaves_the_edge_of_a_neighbouring_flat_shape_alone() {
             b.put(x, y, grey);
         }
     }
-    let c = Ctx { o: &o, sel: None, rng: &mut rng, space: crate::util::color::BlendSpace::Gamma };
+    let c = Ctx { o: &o, sym: none(), sel: None, rng: &mut rng, space: crate::util::color::BlendSpace::Gamma };
     flood_seen(&mut b, None, &c, 2, 4, [255, 0, 0, 255]);
     assert_eq!(b.get(7, 4), [255, 0, 0, 255]);
     assert_eq!(b.get(8, 4), grey, "the neighbouring shape's edge keeps its colour");
@@ -220,13 +231,11 @@ fn a_fill_leaves_the_edge_of_a_neighbouring_flat_shape_alone() {
 #[test]
 fn a_radial_copy_at_an_angle_is_solid() {
     let mut o = Opts::default();
-    o.sym_kind = super::super::symmetry::Kind::Radial;
-    o.sym_n = 8;
-    o.sym_at = (0.5, 0.5);
+    let radial = Symmetry { kind: super::super::symmetry::Kind::Radial, n: 8, at: (0.5, 0.5), ..Symmetry::default() };
     o.fill_shape = true;
     let mut rng = 1;
     let mut b = PixBuf::new(64, 64, vec![0; 64 * 64 * 4]);
-    let mut c = Ctx { o: &o, sel: None, rng: &mut rng, space: crate::util::color::BlendSpace::Gamma };
+    let mut c = Ctx { o: &o, sym: Sym::of(&radial, 64.0, 64.0), sel: None, rng: &mut rng, space: crate::util::color::BlendSpace::Gamma };
     shape(&mut b, &mut c, Tool::Rect, 44, 28, 52, 36, [255; 4], false);
     // The middle of the square (48.5, 32.5) turned 45° about (32, 32) lands near (43.3, 44.0).
     for y in 42..=46 {
