@@ -152,8 +152,13 @@ fn tool_buttons_show_their_name_and_hint_on_hover() {
         crate::theme::apply(ui.ctx());
         egui::Panel::left("tools_t").exact_size(48.0).show(ui, |ui| {
             ui.vertical_centered(|ui| {
-                for (n, (t, name, k)) in TOOLS.into_iter().enumerate() {
-                    let items = [crate::ui::dock::flyout::Item { name: name.to_string(), keys: k.to_string(), hint: hint(t).to_string() }];
+                for (n, spec) in SPECS.iter().enumerate() {
+                    let t = spec.tool;
+                    let items = [crate::ui::dock::flyout::Item {
+                        name: t.name().to_string(),
+                        keys: String::new(),
+                        hint: t.spec().hint.to_string(),
+                    }];
                     let mut icon = |p: &egui::Painter, _: usize, c: Pos2, col: Color32| tool_icon(p, t, c, col);
                     crate::ui::dock::flyout::group(ui, "tools_t", n, crate::theme::GROUP_2, &items, None, &mut icon);
                 }
@@ -161,7 +166,7 @@ fn tool_buttons_show_their_name_and_hint_on_hover() {
         });
     });
     h.run_steps(3);
-    let tip = hint(Tool::Brush);
+    let tip = SPECS[0].hint;
     assert!(h.query_by_label_contains(tip).is_none());
     h.hover_at(egui::pos2(24.0, 20.0));
     h.run_steps(30);

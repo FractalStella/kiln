@@ -14,26 +14,6 @@ pub enum Grab {
     Line,
 }
 
-/// The tools that paint, and so copy through the symmetry.
-pub fn draws(t: Tool) -> bool {
-    !matches!(
-        t,
-        Tool::Pick
-            | Tool::Rotate
-            | Tool::Move
-            | Tool::Select
-            | Tool::Lasso
-            | Tool::Wand
-            | Tool::Text
-            | Tool::Fill
-            | Tool::Gradient
-            | Tool::Smudge
-            | Tool::Blur
-            | Tool::Clone
-            | Tool::Heal
-    )
-}
-
 impl Paint {
     fn sym_now(&self, doc: &Doc) -> Sym {
         Sym::of(&self.opts, doc.buf.w as f32, doc.buf.h as f32)
@@ -59,7 +39,7 @@ impl Paint {
         }
     }
     fn sym_shown(&self, doc: &Doc) -> bool {
-        self.sym_now(doc).active() && self.xform.is_none() && draws(self.tool)
+        self.sym_now(doc).active() && self.xform.is_none() && self.tool.spec().symmetry
     }
     /// The handle drag. True when the event was used.
     pub(super) fn sym_event(&mut self, e: &egui::Event, doc: &Doc) -> bool {
@@ -67,7 +47,7 @@ impl Paint {
             egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, .. }
                 if self.canvas_rect.contains(*pos) && self.drag.is_none() && self.sym_drag.is_none() =>
             {
-                if self.sym_arm && draws(self.tool) {
+                if self.sym_arm && self.tool.spec().symmetry {
                     let p = self.to_texel_f(*pos);
                     let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
                     self.sym_arm = false;

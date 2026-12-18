@@ -108,7 +108,7 @@ impl Paint {
     /// In the 3x3 preview a selection started in any of the nine copies belongs to the middle one (QA-0072): the offset
     /// that moves the click into it. Other tools, and every tool without the preview, get none.
     pub(super) fn tile_origin(&self, doc: &Doc, x: i32, y: i32) -> (i32, i32) {
-        if self.opts.tile && matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
+        if self.opts.tile && self.tool.selects() {
             (x.div_euclid(doc.buf.w) * doc.buf.w, y.div_euclid(doc.buf.h) * doc.buf.h)
         } else {
             (0, 0)
@@ -504,7 +504,7 @@ impl Paint {
                         }
                     }
                 } else {
-                    let sz = if is_brush(self.tool) {
+                    let sz = if self.tool.kind() == ToolKind::Pixel {
                         if self.tool == Tool::Eraser { self.opts.eraser_size } else { self.opts.size }
                     } else {
                         1
@@ -518,12 +518,9 @@ impl Paint {
                 }
             }
         }
-        if let (Some((mx, my)), true) = (
-            self.mouse,
-            resp.hovered()
-                && (ctx.input(|i| i.modifiers.alt) && !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand)
-                    || self.tool == Tool::Pick),
-        ) {
+        if let (Some((mx, my)), true) =
+            (self.mouse, resp.hovered() && (ctx.input(|i| i.modifiers.alt) && !self.tool.selects() || self.tool == Tool::Pick))
+        {
             if let Some((sx, sy)) = self.sample_xy(d, mx, my) {
                 crate::texgen::ui::loupe(
                     &painter,

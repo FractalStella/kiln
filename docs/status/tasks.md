@@ -64,7 +64,7 @@ Run only the tests for what you changed: `tools/test.sh` (docs/testing.md). Clou
 
 
 ## Later: Paint hold to snap (owner 2026-12-17)
-Hidden and off for now (`HOLD_SNAP_ON` in paint.rs). When it comes back: snap all shapes, not only circles; like Procreate, keep holding the pen after the shape snaps and move it to resize or adjust the shape.
+Hidden and off for now (`Hidden::HoldSnap` in `tools::HIDDEN`). When it comes back: snap all shapes, not only circles; like Procreate, keep holding the pen after the shape snaps and move it to resize or adjust the shape.
 
 ## Small
 - Paint text tool (low priority, owner 2026-12-15): add text boxes and make it fast (currently too bare and laggy).
@@ -97,4 +97,4 @@ Hidden and off for now (`HOLD_SNAP_ON` in paint.rs). When it comes back: snap al
 QA-0220 Paint UI, left (critique parts 5 and 8, docs/design/paint-ui): a lint baseline for the other modules. Not done on purpose: the Navigator floating card next to its dock tab (one way to do each action: ask Fractal which stays), the Shortcuts window (shared, resizable, keeps its own frame).
 
 ## Later: Paint text tool (owner 2026-12-17)
-Hidden for now: no tool button (removed from `TOOL_GROUPS` in chrome.rs) and no key (`run_action`); the code stays (text_edit.rs, layers/text_layer.rs, text layers in saved files still load and show). Done and kept: typing lag fix (cached font and layout, `paint_rect` redraws only the changed boxes), move grip, kind chip on layer thumbnails. When it comes back: a proper text tool (editable text layers, letter spacing, bold/italic, on-canvas selection and transform handles) as asked.
+Hidden for now: no tool button (`Hidden::TextTool` in `tools::HIDDEN`: no column button, key or palette entry); the code stays (text_edit.rs, layers/text_layer.rs, text layers in saved files still load and show). Done and kept: typing lag fix (cached font and layout, `paint_rect` redraws only the changed boxes), move grip, kind chip on layer thumbnails. When it comes back: a proper text tool (editable text layers, letter spacing, bold/italic, on-canvas selection and transform handles) as asked.

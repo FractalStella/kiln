@@ -11,11 +11,6 @@ const LOCK: f32 = 6.0;
 /// Perspective lines drawn out of each vanishing point.
 const FAN: usize = 24;
 
-/// The freehand tools, which follow the rulers. Lines and shapes are straight already; selections stay free.
-pub fn follows(t: Tool) -> bool {
-    matches!(t, Tool::Brush | Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Smudge | Tool::Blur | Tool::Clone | Tool::Heal)
-}
-
 /// The rulers' colour on the canvas and in the menus, one for all of them.
 const TINT: Color32 = crate::theme::GROUP_6;
 
@@ -26,7 +21,7 @@ impl Paint {
     /// Where a stroke starts: on the nearest ruler when it starts near one. Sets what the stroke follows.
     pub(super) fn assist_begin(&mut self, doc: &Doc, x: i32, y: i32) -> (i32, i32) {
         self.assist_track = None;
-        if !follows(self.tool) || !self.assist_on(doc) {
+        if !self.tool.freehand() || !self.assist_on(doc) {
             return (x, y);
         }
         let at = self.fine.unwrap_or((x as f32 + 0.5, y as f32 + 0.5));

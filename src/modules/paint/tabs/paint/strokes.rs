@@ -4,10 +4,10 @@ use super::*;
 impl Paint {
     pub(super) fn begin_draw(&mut self, doc: &mut Doc, x: i32, y: i32, button: u8, alt: bool, ctrl: bool) {
         // The Rotate tool turns the view (input.rs); a press it does not take, on a board or with the right button, paints nothing.
-        if self.tool == Tool::Rotate {
+        if self.tool.kind() == ToolKind::View {
             return;
         }
-        let selecting = matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand);
+        let selecting = self.tool.selects();
         // On the selection tools Alt takes away from the selection, as in other painting apps; elsewhere it picks a colour.
         if (alt && !selecting) || self.tool == Tool::Pick {
             self.pick_at(doc, x, y, button);
@@ -39,7 +39,7 @@ impl Paint {
         {
             doc.stack.switch(&mut doc.buf, k);
         }
-        if !doc.stack.list[doc.stack.active].shown && !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
+        if !doc.stack.list[doc.stack.active].shown && !self.tool.selects() {
             self.status = "This layer is hidden: show it to draw on it".into();
             return;
         }
@@ -57,11 +57,11 @@ impl Paint {
             }
             return;
         }
-        if !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) && self.refuse_folder(doc) {
+        if !self.tool.selects() && self.refuse_folder(doc) {
             return;
         }
         let locked = &doc.stack.list[doc.stack.active];
-        if doc.stack.refuses_paint() && !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
+        if doc.stack.refuses_paint() && !self.tool.selects() {
             self.status = "This layer can't take paint: unlock or rasterize it".into();
             return;
         }
@@ -91,19 +91,14 @@ impl Paint {
                 .then(|| self.sel.map(|r| (r, self.active_shape())))
                 .flatten();
         }
-        if !matches!(tool, Tool::Select | Tool::Lasso | Tool::Move) {
+        if !((tool.selects() && !tool.spec().click) || tool.kind() == ToolKind::Move) {
             self.float = None;
         }
         doc.buf.guard = self.guard_for_tool();
-        doc.buf.lock_alpha = doc.stack.list[doc.stack.active].keep_alpha
-            && !doc.stack.editing_mask()
-            && !matches!(tool, Tool::Select | Tool::Lasso | Tool::Wand | Tool::Move);
+        doc.buf.lock_alpha =
+            doc.stack.list[doc.stack.active].keep_alpha && !doc.stack.editing_mask() && !(tool.selects() || tool.kind() == ToolKind::Move);
         doc.buf.begin();
-        let lays_colour = match tool {
-            Tool::Brush | Tool::Pencil | Tool::Dither | Tool::Fill | Tool::Line | Tool::Rect | Tool::Ellipse | Tool::Gradient => true,
-            Tool::Lasso => self.opts.lasso_fill,
-            _ => false,
-        };
+        let lays_colour = tool.spec().lays_colour || (tool == Tool::Lasso && self.opts.lasso_fill);
         if a[3] != 0 && lays_colour {
             self.push_recent(if button == 2 { self.c2 } else { self.c1 });
         }
@@ -208,13 +203,13 @@ impl Paint {
                     let start = if self.shift_held { self.line_from.unwrap_or(at) } else { at };
                     d.soft = self.soft_strokes(doc, &eo, t, start, at, a, o);
                 }
-                t if is_brush(t) => brush_at(&mut doc.buf, &mut c, t, x, y, a),
+                t if t.kind() == ToolKind::Pixel => brush_at(&mut doc.buf, &mut c, t, x, y, a),
                 _ => {}
             }
         }
         self.rng = rng;
         self.drag = Some(Drag::Draw(d));
-        if matches!(tool, Tool::Fill | Tool::Wand) {
+        if tool.spec().click {
             self.end_draw(doc);
         }
     }
@@ -280,7 +275,7 @@ impl Paint {
     /// A freehand stroke that has rested for `HOLD_SNAP` becomes the shape its path was heading for (QA-0203): the
     /// stroke is drawn again as that line, rectangle or ellipse, and the rest of the drag leaves it alone.
     pub(super) fn hold_snap(&mut self, doc: &mut Doc) {
-        if !HOLD_SNAP_ON {
+        if hidden(Hidden::HoldSnap) {
             return;
         }
         let (sel, force) = (self.sel, self.force());
@@ -289,7 +284,7 @@ impl Paint {
             return;
         }
         let soft_tool = !d.soft.is_empty();
-        if !soft_tool && !is_brush(d.tool) {
+        if !soft_tool && d.tool.kind() != ToolKind::Pixel {
             return;
         }
         let Some(found) = quickshape::recognise(&d.path) else {
@@ -337,7 +332,7 @@ impl Paint {
         let now = pressed(d.size, pressure);
         // A shape is drawn again on every move: the firmest press it had sets its size, so lifting the pen does not
         // thin it.
-        d.eo.size = if matches!(d.tool, Tool::Line | Tool::Rect | Tool::Ellipse) { d.eo.size.max(now) } else { now };
+        d.eo.size = if d.tool.kind() == ToolKind::Shape { d.eo.size.max(now) } else { now };
         let wrap = d.eo.wrap;
         let eo = &d.eo;
         if d.snapped {
@@ -373,7 +368,7 @@ impl Paint {
         {
             let mut c = Ctx { o: eo, sel, rng: &mut rng, space: doc.stack.blend };
             match d.tool {
-                t if is_brush(t) => {
+                t if t.kind() == ToolKind::Pixel => {
                     brush_line(&mut doc.buf, &mut c, t, (d.lx, d.ly), (x, y), d.a);
                     d.lx = x;
                     d.ly = y;
@@ -547,7 +542,8 @@ impl Paint {
                 if d.tool == Tool::Select && d.new_sel && self.sel.is_some_and(|s| s.w * s.h <= 1) {
                     self.sel = None;
                 }
-                if matches!(d.tool, Tool::Select | Tool::Lasso)
+                if d.tool.selects()
+                    && !d.tool.spec().click
                     && !carried
                     && !(d.tool == Tool::Lasso && d.eo.lasso_poly)
                     && !(d.tool == Tool::Lasso && d.eo.lasso_fill)

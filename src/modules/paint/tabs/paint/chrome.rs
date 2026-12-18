@@ -11,21 +11,9 @@ const GALLERY_MAX_H: f32 = 560.0;
 /// Room the colour squares and the swap button need under the tools.
 const COLOUR_BLOCK_H: f32 = 96.0;
 const TOOL_COLUMN_ID: &str = "paint_tools";
-/// The tool column's groups (QA-0185): move and select, paint, fill, shapes, picker; each in its group colour.
-const TOOL_GROUPS: [(&[Tool], egui::Color32); 5] = [
-    (&[Tool::Move, Tool::Select, Tool::Lasso, Tool::Wand], crate::theme::GROUP_6),
-    (
-        &[Tool::Brush, Tool::Pencil, Tool::Eraser, Tool::Spray, Tool::Dither, Tool::Smudge, Tool::Blur, Tool::Clone, Tool::Heal],
-        crate::theme::GROUP_2,
-    ),
-    (&[Tool::Fill, Tool::Gradient], crate::theme::GROUP_4),
-    (&[Tool::Line, Tool::Rect, Tool::Ellipse], crate::theme::GROUP_5),
-    (&[Tool::Pick, Tool::Rotate], crate::theme::GROUP_8),
-];
-
 /// The group colour of tool `t` in the tool column.
 pub(super) fn tool_colour(t: Tool) -> egui::Color32 {
-    TOOL_GROUPS.iter().find(|g| g.0.contains(&t)).map_or(crate::theme::TEXT_SECONDARY, |g| g.1)
+    t.spec().group.colour()
 }
 
 impl Paint {
@@ -38,27 +26,28 @@ impl Paint {
             "paint_tools",
             COLOUR_BLOCK_H,
             |ui, columns| {
-                let mut n = 0;
-                for (gi, (group, colour)) in TOOL_GROUPS.iter().enumerate() {
-                    if gi > 0 && columns == 1 {
-                        ui.add_space(crate::theme::size::GAP_S);
-                    } else if gi > 0 {
-                        ui.end_row();
-                    }
-                    for &t in group.iter() {
-                        let items = vec![crate::ui::dock::flyout::Item {
-                            name: TOOLS.iter().find(|x| x.0 == t).map_or("", |x| x.1).to_string(),
-                            keys: actions::keys(actions::tool_action(t)),
-                            hint: hint(t).to_string(),
-                        }];
-                        let lit = me.borrow().tool_lit(t).then_some(0);
-                        let mut icon = |p: &egui::Painter, _: usize, c: Pos2, col: egui::Color32| tool_icon(p, t, c, col);
-                        if crate::ui::dock::flyout::group(ui, TOOL_COLUMN_ID, n, *colour, &items, lit, &mut icon).is_some() {
-                            let mut p = me.borrow_mut();
-                            p.select_tool(t);
-                            p.spring = None;
+                let mut last = None;
+                for (n, spec) in SPECS.iter().filter(|s| s.tool.shown()).enumerate() {
+                    if last.is_some_and(|g| g != spec.group) {
+                        if columns == 1 {
+                            ui.add_space(crate::theme::size::GAP_S);
+                        } else {
+                            ui.end_row();
                         }
-                        n += 1;
+                    }
+                    last = Some(spec.group);
+                    let t = spec.tool;
+                    let items = vec![crate::ui::dock::flyout::Item {
+                        name: t.name().to_string(),
+                        keys: actions::keys(&spec.action),
+                        hint: spec.hint.to_string(),
+                    }];
+                    let lit = me.borrow().tool_lit(t).then_some(0);
+                    let mut icon = |p: &egui::Painter, _: usize, c: Pos2, col: egui::Color32| tool_icon(p, t, c, col);
+                    if crate::ui::dock::flyout::group(ui, TOOL_COLUMN_ID, n, spec.group.colour(), &items, lit, &mut icon).is_some() {
+                        let mut p = me.borrow_mut();
+                        p.select_tool(t);
+                        p.spring = None;
                     }
                 }
                 me.borrow_mut().pinned_buttons(ui, columns);

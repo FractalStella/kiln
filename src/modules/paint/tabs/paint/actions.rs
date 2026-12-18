@@ -2,37 +2,27 @@
 //! user's own from the shortcuts window, `ui::keymap`), F1 and the command palette list them, and Paint's buttons take
 //! their keys from here. Ctrl+Z / Ctrl+Y, Ctrl+C / Ctrl+X / Ctrl+V, Esc and Backspace stay fixed (docs/design.md,
 //! Shortcuts) and are handled in input.rs, like holding the Picker's key to pick for a moment.
-use super::{Doc, Paint, TOOLS, Tool};
+use super::{Doc, Paint, SPECS, Tool};
 use crate::ui::actions::Action;
 use egui::{Key, Modifiers as M};
 
 /// Paint's tab id, which keeps the user's keys apart from other tabs'.
 pub(super) const TAB: &str = "paint";
 
-/// One action per tool, in the order of `TOOLS`.
-pub(super) const TOOL_ACTIONS: [Action; 21] = [
-    Action::new("tool_brush", "Brush").keys(M::NONE, Key::B),
-    Action::new("tool_pencil", "Pixel pencil").keys(M::SHIFT, Key::B),
-    Action::new("tool_eraser", "Eraser").keys(M::NONE, Key::E),
-    Action::new("tool_fill", "Fill").keys(M::NONE, Key::G),
-    Action::new("tool_dither", "Dither"),
-    Action::new("tool_spray", "Spray").keys(M::NONE, Key::S),
-    Action::new("tool_line", "Line"),
-    Action::new("tool_rect", "Rect").keys(M::NONE, Key::U),
-    Action::new("tool_ellipse", "Ellipse").keys(M::SHIFT, Key::U),
-    Action::new("tool_gradient", "Gradient").keys(M::SHIFT, Key::G),
-    Action::new("tool_picker", "Picker").keys(M::NONE, Key::I),
-    Action::new("tool_select", "Select").keys(M::NONE, Key::M),
-    Action::new("tool_lasso", "Lasso").keys(M::NONE, Key::L),
-    Action::new("tool_text", "Text").keys(M::NONE, Key::T),
-    Action::new("tool_move", "Move layer").keys(M::NONE, Key::V),
-    Action::new("tool_wand", "Magic wand").keys(M::NONE, Key::W),
-    Action::new("tool_smudge", "Smudge").keys(M::NONE, Key::K),
-    Action::new("tool_blur", "Blur").keys(M::NONE, Key::N),
-    Action::new("tool_clone", "Clone stamp").keys(M::NONE, Key::C),
-    Action::new("tool_heal", "Healing brush").keys(M::NONE, Key::Y),
-    Action::new("tool_rotate", "Rotate view").keys(M::NONE, Key::H),
-];
+/// One action per tool, in the order of `SPECS`; a hidden tool's stays out of the palette.
+pub(super) const TOOL_ACTIONS: [Action; 21] = {
+    let mut out = [FIT; 21];
+    let mut n = 0;
+    while n < SPECS.len() {
+        let spec = &SPECS[n];
+        out[n] = match spec.hidden_by {
+            Some(h) if super::tools::hidden(h) => spec.action.not_in_palette(),
+            _ => spec.action,
+        };
+        n += 1;
+    }
+    out
+};
 
 pub(super) const SWAP: Action = Action::new("swap_colours", "Swap the brush colour and the second colour").keys(M::NONE, Key::X);
 pub(super) const GRID: Action = Action::new("grid", "Pixel grid");
@@ -157,7 +147,7 @@ pub(super) static ACTIONS: [Action; 71] = all();
 
 /// The action that picks the tool `t`.
 pub(super) fn tool_action(t: Tool) -> &'static Action {
-    let n = TOOLS.iter().position(|(tool, ..)| *tool == t).unwrap_or(0);
+    let n = SPECS.iter().position(|s| s.tool == t).unwrap_or(0);
     &TOOL_ACTIONS[n]
 }
 
@@ -233,9 +223,8 @@ impl Paint {
 
     fn run_action(&mut self, id: &str, doc: Option<&mut Doc>) {
         if let Some(n) = TOOL_ACTIONS.iter().position(|a| a.id == id) {
-            let t = TOOLS[n].0;
-            if t == Tool::Text {
-                // Hidden for now (docs/status/tasks.md, "Later: Paint text tool"): no key opens it.
+            let t = SPECS[n].tool;
+            if !t.shown() {
                 return;
             }
             if t == Tool::Pick {

@@ -71,11 +71,6 @@ pub fn pixel_of(line: f32, from: Option<i32>) -> i32 {
     }
 }
 
-/// The tools whose points snap: the ones that place an edge or an end.
-pub fn snaps(tool: Tool) -> bool {
-    matches!(tool, Tool::Select | Tool::Lasso | Tool::Line | Tool::Rect | Tool::Ellipse | Tool::Gradient | Tool::Text)
-}
-
 impl Paint {
     fn guides_of(&self, doc: u32) -> Guides {
         self.guides.get(&doc).cloned().unwrap_or_default()
@@ -100,7 +95,7 @@ impl Paint {
     pub(super) fn snapped(&self, doc: &Doc, at: (i32, i32), fine: (f32, f32), from: Option<(i32, i32)>) -> ((i32, i32), (f32, f32)) {
         let g = self.guides_of(doc.id);
         let grid = self.opts.layout_grid.then_some(self.opts.grid_step as f32);
-        if !self.opts.snap || !snaps(self.tool) {
+        if !self.opts.snap || !self.tool.snaps() {
             return (at, fine);
         }
         let reach = crate::theme::size::SNAP_REACH / self.zoom.max(0.01);
