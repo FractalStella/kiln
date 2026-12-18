@@ -337,10 +337,6 @@ impl Tool {
     }
 }
 
-pub fn hint(t: Tool) -> &'static str {
-    t.spec().hint
-}
-
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Opts {
