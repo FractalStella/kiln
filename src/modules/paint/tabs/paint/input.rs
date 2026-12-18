@@ -419,6 +419,9 @@ impl Paint {
         self.assist_draw(&painter, d, &tp);
         if !self.outline.is_empty() {
             let line: Vec<Pos2> = self.outline.iter().map(|p| tp(p.0, p.1)).collect();
+            if self.opts.lasso_fill {
+                self.lasso_fill_preview(&painter, &line);
+            }
             painter.add(egui::Shape::line(line.clone(), EStroke::new(2.0, crate::theme::BACKGROUND)));
             painter.add(egui::Shape::line(line, EStroke::new(1.0, crate::theme::TEXT)));
         }
