@@ -221,7 +221,8 @@ struct LayerU {
 struct BgU {
     color: [f32; 4],
     transparent: u32,
-    _p: [u32; 3],
+    linear: u32,
+    _p: [u32; 2],
 }
 
 struct Tgt {
@@ -243,6 +244,10 @@ pub struct Compositor {
     fxr: Option<crate::screenfx::render::FxRenderer>,
     mmix: Option<maskmix::MaskMix>,
     pub size: (u32, u32),
+    /// Blend layers in linear light (Paint's default, card 238): layer colours are decoded from sRGB as they are
+    /// read, the stage holds linear premultiplied values (it is 16-bit float, so shadows keep their steps) and the
+    /// display encodes back to sRGB. False blends the sRGB numbers, as Rig 2D does.
+    pub linear: bool,
     pool: Vec<Tgt>,
     full_geo: LayerGeo,
     pub display: Option<wgpu::Texture>,
@@ -394,6 +399,7 @@ impl Compositor {
             display: None,
             display_view: None,
             zero: None,
+            linear: false,
         }
     }
 
@@ -482,7 +488,7 @@ impl Compositor {
             flags: [
                 flags,
                 stage_space(0) | stage_space(1) << 1 | stage_space(2) << 2,
-                refr.is_some() as u32 | (refr.as_ref().is_some_and(|r| r.screen) as u32) << 1 | (l.tint_as_colour as u32) << 2,
+                refr.is_some() as u32 | (refr.as_ref().is_some_and(|r| r.screen) as u32) << 1 | (l.tint_as_colour as u32) << 2 | (self.linear as u32) << 3,
                 premul as u32,
             ],
             shade: l.shade,
@@ -755,7 +761,7 @@ impl Compositor {
         let d = &self.g.device;
         let sv = &pool[0].stage.view;
         let disp = self.display.as_ref().unwrap().create_view(&Default::default());
-        let bgu = BgU { color: [bg[0], bg[1], bg[2], 1.0], transparent: transparent as u32, _p: [0; 3] };
+        let bgu = BgU { color: [bg[0], bg[1], bg[2], 1.0], transparent: transparent as u32, linear: self.linear as u32, _p: [0; 2] };
         let bb = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: None,
             contents: bytemuck::bytes_of(&bgu),

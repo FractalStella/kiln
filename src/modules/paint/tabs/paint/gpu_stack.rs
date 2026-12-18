@@ -297,7 +297,13 @@ impl GpuStack {
                 }
             }
         }
-        let area = area.map(|r| [r.x.max(0) as u32, r.y.max(0) as u32, (r.x + r.w).max(0) as u32, (r.y + r.h).max(0) as u32]);
+        let mut area = area.map(|r| [r.x.max(0) as u32, r.y.max(0) as u32, (r.x + r.w).max(0) as u32, (r.y + r.h).max(0) as u32]);
+        let linear = stack.blend == super::layers::BlendSpace::Linear;
+        if self.comp.linear != linear {
+            // Every pixel of the kept picture was blended the other way.
+            self.comp.linear = linear;
+            area = None;
+        }
         self.comp.compose_in(&layers, [0.0; 3], true, area);
         true
     }

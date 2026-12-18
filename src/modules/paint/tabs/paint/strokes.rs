@@ -132,7 +132,7 @@ impl Paint {
         // A locked layer's pixels can't be carried away: a Ctrl+drag inside its selection moves only the outline.
         let pinned = doc.stack.list[doc.stack.active].lock_pixels || doc.stack.list[doc.stack.active].lock_pos;
         {
-            let mut c = Ctx { o: &eo, sel, rng: &mut rng };
+            let mut c = Ctx { o: &eo, sel, rng: &mut rng, space: doc.stack.blend };
             match tool {
                 // Inside a selection the lasso carries it like the rectangle does; anywhere else it starts a new one.
                 Tool::Lasso if self.opts.lasso_poly && !self.outline.is_empty() => self.poly_point(doc, at),
@@ -251,6 +251,7 @@ impl Paint {
             let (main, other) = ([a[0], a[1], a[2]], [o[0], o[1], o[2]]);
             let mut stroke = soft::Stroke::new(&eo.brush, from, main, other, erase, keep, &group);
             stroke.lean(leaned(lean, flip));
+            stroke.blend_in(doc.stack.blend);
             if let Some(p) = &paper {
                 stroke.on_paper(p.clone());
             }
@@ -310,7 +311,7 @@ impl Paint {
             shape_opts.fill_shape = false;
             let col = if tool == Tool::Eraser { [0; 4] } else { a };
             let mut rng = self.rng;
-            let mut c = Ctx { o: &shape_opts, sel, rng: &mut rng };
+            let mut c = Ctx { o: &shape_opts, sel, rng: &mut rng, space: doc.stack.blend };
             for (kind, p0, p1) in quickshape::pixel_pieces(&found) {
                 shape(&mut doc.buf, &mut c, kind, p0.0, p0.1, p1.0, p1.1, col, false);
             }
@@ -366,7 +367,7 @@ impl Paint {
         }
         let mut new_sel = None;
         {
-            let mut c = Ctx { o: eo, sel, rng: &mut rng };
+            let mut c = Ctx { o: eo, sel, rng: &mut rng, space: doc.stack.blend };
             match d.tool {
                 t if is_brush(t) => {
                     brush_line(&mut doc.buf, &mut c, t, (d.lx, d.ly), (x, y), d.a);
@@ -397,6 +398,7 @@ impl Paint {
                         eo.round,
                         (d.a[3] != 0).then_some([d.a[0], d.a[1], d.a[2]]),
                         sel,
+                        doc.stack.blend,
                     );
                 }
                 Tool::Line | Tool::Rect | Tool::Ellipse => {

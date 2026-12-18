@@ -97,6 +97,13 @@ fn ch(b: f32, s: f32, mode: u32) -> f32 {
 // Dissolve's chance for the pixel at document point `p`: must stay identical to Paint's layers::dissolve_roll, so
 // Paint's GPU and CPU pictures dissolve the same pixels. x and y are hashed apart, so any picture width or a point
 // left of or above the canvas (a Rig 2D part) gets no repeats or streaks.
+fn to_lin(c: vec3<f32>) -> vec3<f32> {
+  return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));
+}
+fn to_srgb(c: vec3<f32>) -> vec3<f32> {
+  let v = clamp(c, vec3<f32>(0.0), vec3<f32>(1.0));
+  return select(1.055 * pow(v, vec3<f32>(1.0 / 2.4)) - 0.055, v * 12.92, v <= vec3<f32>(0.0031308));
+}
 fn dissolve_roll(p: vec2<f32>) -> f32 {
   let q = bitcast<vec2<u32>>(vec2<i32>(floor(p)));
   var h = (q.x * 0x9E3779B1u) ^ (q.y * 0x85EBCA6Bu);
@@ -146,6 +153,9 @@ fn dissolve_roll(p: vec2<f32>) -> f32 {
   var cs = c.rgb * u.tint.rgb;
   // Paint's layer colour (layers::tinted): dark parts take the tint, light parts fade to white.
   if ((u.flags.z & 4u) != 0u) { cs = u.tint.rgb + (vec3<f32>(1.0) - u.tint.rgb) * dot(c.rgb, vec3<f32>(0.299, 0.587, 0.114)); }
+  // Linear blending (flags.z bit 8): a layer's own colours are sRGB, tinted as Paint's CPU path does, then decoded; a
+  // premultiplied input (flags.w) is a stage target, already linear.
+  if ((u.flags.z & 8u) != 0u && u.flags.w == 0u) { cs = to_lin(cs); }
   var bl = vec3<f32>(ch(cb.r, cs.r, u.mode), ch(cb.g, cs.g, u.mode), ch(cb.b, cs.b, u.mode));
   if (u.mode >= 20u && u.mode <= 25u) { bl = nonsep(cb, cs, u.mode); }
   let cs2 = (1.0 - ab) * cs + ab * bl;
@@ -160,7 +170,7 @@ fn dissolve_roll(p: vec2<f32>) -> f32 {
   return vec4<f32>(oc, oa);
 }
 
-struct BgU { color: vec4<f32>, transparent: u32, p0: u32, p1: u32, p2: u32 };
+struct BgU { color: vec4<f32>, transparent: u32, linear: u32, p1: u32, p2: u32 };
 @group(0) @binding(0) var stage_tex: texture_2d<f32>;
 @group(0) @binding(1) var<uniform> bg: BgU;
 @vertex fn vs_full(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
@@ -169,6 +179,14 @@ struct BgU { color: vec4<f32>, transparent: u32, p0: u32, p1: u32, p2: u32 };
 }
 @fragment fn fs_display(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
   let t = textureLoad(stage_tex, vec2<i32>(pos.xy), 0);
+  if (bg.linear != 0u) {
+    // The stage is linear premultiplied: encode the straight colour, then premultiply again for the display.
+    if (bg.transparent != 0u) {
+      if (t.a <= 0.0) { return vec4<f32>(0.0); }
+      return vec4<f32>(to_srgb(t.rgb / t.a) * t.a, t.a);
+    }
+    return vec4<f32>(to_srgb(t.rgb + to_lin(bg.color.rgb) * (1.0 - t.a)), 1.0);
+  }
   if (bg.transparent != 0u) { return t; }
   return vec4<f32>(t.rgb + bg.color.rgb * (1.0 - t.a), 1.0);
 }

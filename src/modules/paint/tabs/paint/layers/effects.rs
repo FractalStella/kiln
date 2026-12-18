@@ -1,5 +1,5 @@
 use super::super::buf::{PixBuf, Rect};
-use super::{Layer, Merge, Stack, mask, mix};
+use super::{BlendSpace, Layer, Merge, Stack, mask, mix};
 use std::sync::Arc;
 
 /// The largest outline and glow, and the largest shadow blur, in pixels.
@@ -227,7 +227,9 @@ pub fn blur(a: &[f32], w: usize, h: usize, blur: u32) -> Vec<f32> {
 /// `colour` laid over `under` at coverage `cover` (0..1).
 fn lay(under: [u8; 4], colour: [u8; 4], cover: f32) -> [u8; 4] {
     let a = (colour[3] as f32 * cover.clamp(0.0, 1.0)).round() as u8;
-    mix(under, [colour[0], colour[1], colour[2], a], 1.0, 0)
+    // The effect's own picture (shadow, outline, glow) is built in plain numbers; it meets the layer in the
+    // canvas's blending space in `Stack::composed`.
+    mix(under, [colour[0], colour[1], colour[2], a], 1.0, 0, BlendSpace::Gamma)
 }
 
 /// The picture the effects make under a layer whose alpha (mask applied) is `alpha`: shadow at the bottom, glow

@@ -18,6 +18,10 @@ impl Stroke {
         Stroke(live::Stroke::new(brush, at, colour, second, erase, keep_alpha, group))
     }
     /// How the pen leans (`platform::tablet::Lean`), for the next stamps.
+    /// Blends in `space` (the canvas's setting, card 238).
+    pub fn blend_in(&mut self, space: crate::util::color::BlendSpace) {
+        self.0.blend_in(space);
+    }
     pub fn lean(&mut self, lean: crate::platform::tablet::Lean) {
         self.0.lean(lean.tilt, lean.az);
     }
@@ -97,6 +101,7 @@ pub fn smooth_shape(
     round: bool,
     colour: Option<[u8; 3]>,
     clip: Option<Rect>,
+    space: crate::util::color::BlendSpace,
 ) {
     smooth_shape_with(b, what, from, to, width, filled, round, colour, clip, true);
 }
@@ -190,7 +195,7 @@ pub(crate) fn smooth_shape_with(
                     continue;
                 }
                 let px = match colour {
-                    Some(c) => over(b.get(x, y), c, cover, false),
+                    Some(c) => over(b.get(x, y), c, cover, false, space),
                     None => erased(b.get(x, y), cover),
                 };
                 b.put(x, y, px);
