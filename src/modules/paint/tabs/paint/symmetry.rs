@@ -97,8 +97,6 @@ pub struct Sym {
 }
 
 impl Sym {
-    /// No copies: the stroke only.
-    pub const NONE: Sym = Sym { kind: Kind::Mirror, x: false, y: false, n: MIN_N, angle: 0.0, c: (0.0, 0.0) };
     pub fn of(s: &Symmetry, w: f32, h: f32) -> Sym {
         Sym { kind: s.kind, x: s.x, y: s.y, n: s.n.clamp(MIN_N, MAX_N), angle: s.angle.to_radians(), c: (w * s.at.0, h * s.at.1) }
     }
