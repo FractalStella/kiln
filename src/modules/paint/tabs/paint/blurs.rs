@@ -52,7 +52,7 @@ impl Buf {
         let (x, y) = (x.clamp(0, self.w as i32 - 1) as usize, y.clamp(0, self.h as i32 - 1) as usize);
         &self.d[(y * self.w + x) * 4..][..4]
     }
-    /// Bilinear sample at a pixel position, edges clamped.
+    /// Bilinear sample at a pixel position, edges clamped, on premultiplied f32 (warp.rs and lasso.rs sample other types).
     fn bilinear(&self, x: f32, y: f32) -> [f32; 4] {
         let (fx, fy) = (x - 0.5, y - 0.5);
         let (x0, y0) = (fx.floor(), fy.floor());

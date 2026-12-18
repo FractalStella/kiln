@@ -119,7 +119,7 @@ impl Kind {
     }
     /// Works on the whole layer, never on the selection alone (it moves pixels across the picture).
     pub fn whole(self) -> bool {
-        matches!(self, Kind::Offset | Kind::Seamless)
+        matches!(self, Kind::Offset | Kind::Seamless | Kind::Radial)
     }
 }
 
