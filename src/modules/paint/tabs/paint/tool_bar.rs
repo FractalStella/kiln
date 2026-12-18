@@ -4,7 +4,7 @@
 //! drop down under their buttons (`drops.rs`).
 use super::drops::Drop;
 use super::lasso::SelMode;
-use super::{Doc, Paint, Tool, ToolKind, actions};
+use super::{Doc, Paint, Tool, ToolKind, actions, soft};
 use crate::theme::{BarSlider, GROUP_2, GROUP_5, size};
 use eframe::egui;
 
@@ -60,11 +60,11 @@ const CLOSE_GAPS: &str = "Close gaps ";
 const CLOSE_GAPS_TIP: &str = "The widest opening in the lines that the area does not leak through (Fill and Magic Wand)";
 
 impl Paint {
-    /// The picture and name the tool bar badge and the cursor show: a pinned brush's own while one is in use (it
-    /// stands in the column as a tool, card 225), else the tool's.
+    /// The picture and name the tool bar badge and the cursor show: the brush's own while it is pinned (it stands in
+    /// the column as a tool, card 225) or paints its own way (dither, copy), pinned or not; else the tool's.
     pub(super) fn shown_tool(&self) -> (super::tool_icons::Icon, String) {
-        if self.tool.kind() == ToolKind::Brush && self.on_pinned_brush() {
-            (super::tool_icons::Icon::of_brush(&self.opts.brush), self.opts.brush.name.clone())
+        if self.tool == Tool::Brush && (self.on_pinned_brush() || self.paints() != soft::Paints::Colour) {
+            (super::tool_icons::Icon::of_brush(self.kit.brush()), self.kit.brush().name.clone())
         } else {
             (super::tool_icons::Icon::Tool(self.tool), self.tool.name().to_string())
         }
@@ -73,7 +73,7 @@ impl Paint {
     /// The pixel the Clone stamp or Healing brush copies from now: the set point, or that point carried by the pen's
     /// offset while an aligned stamp goes on or a stroke is under way.
     pub(super) fn clone_marker(&self) -> Option<(i32, i32)> {
-        if !matches!(self.tool, Tool::Clone | Tool::Heal) {
+        if !self.paints().copies() {
             return None;
         }
         let src = self.clone_src?;
@@ -134,11 +134,12 @@ impl Paint {
         }
     }
 
-    /// The Dither pattern, and the copy brushes' edge: settings of the tool's own engine brush.
-    fn paints_values(&mut self, ui: &mut egui::Ui, tool: Tool) {
+    /// The Dither pattern, and the copy brushes' edge: settings of what the brush paints (`live::Paints`).
+    fn paints_values(&mut self, ui: &mut egui::Ui) {
+        let paints = self.paints();
         let v = &mut self.tool_brush_mut().vals;
-        match tool {
-            Tool::Dither => {
+        match paints {
+            soft::Paints::Dither => {
                 let mut pat = v.pick("dither_pat");
                 if crate::theme::segmented_icons(
                     ui,
@@ -163,7 +164,7 @@ impl Paint {
                     }
                 }
             }
-            Tool::Clone | Tool::Heal => {
+            soft::Paints::Clone | soft::Paints::Heal => {
                 let mut hard = v.num("hardness");
                 if slider(
                     ui,
@@ -185,16 +186,17 @@ impl Paint {
             // A brush named as the badge (Eraser, a pinned brush) would print the name twice: the button says Settings.
             let (icon, name, tip) = if tool == Tool::Eraser {
                 ("eraser", format!("{} settings", tool_name(tool)), "Eraser settings: tip, stroke, pressure and tilt".to_string())
-            } else if self.opts.brush.name == self.shown_tool().1 {
-                (
-                    "brush",
-                    format!("{} settings", self.opts.brush.name),
-                    format!("Brush settings: {}. Click for all of them", self.opts.brush.name),
-                )
+            } else if self.on_pinned_brush() {
+                let name = &self.kit.brush().name;
+                ("brush", format!("{name} settings"), format!("Brush settings: {name}. Click for all of them"))
             } else {
                 let font = egui::FontId::proportional(crate::theme::text::PANEL);
-                let name = crate::theme::elide(ui.painter(), &self.opts.brush.name, &font, BRUSH_NAME_W, false);
-                ("brush", name, format!("Brush settings: {}. Click for all of them", self.opts.brush.name))
+                let name = &self.kit.brush().name;
+                (
+                    "brush",
+                    crate::theme::elide(ui.painter(), name, &font, BRUSH_NAME_W, false),
+                    format!("Brush settings: {name}. Click for all of them"),
+                )
             };
             let r = crate::theme::icon_text_button(ui, icon, &name, self.drop_open(Drop::Brush), &tip);
             self.drop_button(&r, Drop::Brush);
@@ -212,7 +214,7 @@ impl Paint {
                     v.set(id, x);
                 }
             }
-            self.paints_values(ui, tool);
+            self.paints_values(ui);
             return;
         }
         if matches!(tool.kind(), ToolKind::Pixel | ToolKind::Shape) {
@@ -222,11 +224,10 @@ impl Paint {
                 actions::keys(&actions::SMALLER),
                 actions::keys(&actions::BIGGER)
             );
-            let s = self.tool_size_mut();
-            *s = (*s).min(cap);
-            size_slider(ui, s, cap, &tip);
-            let round = if tool == Tool::Eraser { &mut self.opts.eraser_round } else { &mut self.opts.round };
-            crate::theme::segmented_icons(ui, round, &[(false, "box", "", "Square tip"), (true, "ellipse", "", "Round tip")]);
+            let t = self.tool_tip_mut();
+            t.size = t.size.min(cap);
+            size_slider(ui, &mut t.size, cap, &tip);
+            crate::theme::segmented_icons(ui, &mut t.round, &[(false, "box", "", "Square tip"), (true, "ellipse", "", "Round tip")]);
         }
         match tool {
             Tool::Rect | Tool::Ellipse => {
@@ -313,7 +314,7 @@ impl Paint {
                         "Paint the closed loop with the main colour instead of selecting it",
                     );
                     if self.opts.lasso_fill {
-                        let v = &mut self.opts.brush.vals;
+                        let v = &mut self.kit.brush_for_mut(Tool::Brush).vals;
                         for (id, label, icon, colour, range, tip) in
                             brush_values().into_iter().filter(|r| matches!(r.0, "opacity" | "stabilize"))
                         {
@@ -355,12 +356,12 @@ impl Paint {
         if t.spec().smooth {
             switch(ui, &mut self.opts.smooth, "blend", "Smooth", "Anti-aliased edges. Off gives hard pixels");
         }
+        if self.paints().copies() {
+            switch(ui, &mut self.opts.clone_aligned, "linked", "Aligned", "Each stroke goes on from where the last one stopped");
+            switch(ui, &mut self.opts.clone_all, "layers", "All layers", "Copy the picture as it shows, not the current layer alone");
+        }
         match t {
             Tool::Gradient => switch(ui, &mut self.opts.gdither, "grid", "Dither", "Ordered dither, for pixel art"),
-            Tool::Clone | Tool::Heal => {
-                switch(ui, &mut self.opts.clone_aligned, "linked", "Aligned", "Each stroke goes on from where the last one stopped");
-                switch(ui, &mut self.opts.clone_all, "layers", "All layers", "Copy the picture as it shows, not the current layer alone");
-            }
             Tool::Move => {
                 switch(
                     ui,
@@ -383,7 +384,7 @@ impl Paint {
             ),
             _ => {}
         }
-        if t.spec().symmetry {
+        if self.takes_symmetry() {
             self.symmetry_bar(ui);
             let r = crate::theme::icon_btn(ui, "down", "Symmetry settings: kind, turns, axis angle and centre");
             self.drop_button(&r, Drop::Symmetry);

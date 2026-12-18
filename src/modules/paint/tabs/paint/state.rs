@@ -78,7 +78,6 @@ impl Paint {
             clip_mark: None,
             tip_cursor: None,
             mouse: None,
-            rng: 0x9e3779b9,
             extract_n: 16,
             palette_before: None,
             adjust: adjust::Params::default(),
@@ -116,11 +115,9 @@ impl Paint {
             brush_pop: None,
             drop: None,
             drop_seen: false,
-            brush_tweaks: Default::default(),
-            brush_changed: None,
+            kit: s.kit.unwrap_or_default(),
             wet_carry: None,
             damp: Default::default(),
-            before_pin: None,
             pin_recording: None,
             clone_src: None,
             clone_off: None,
@@ -192,16 +189,6 @@ impl Paint {
         if self.clear[usize::from(second)] { [0; 4] } else { rgba(if second { self.c2 } else { self.c1 }) }
     }
 
-    /// The options `tool` paints with, before pen pressure.
-    pub(super) fn tool_opts(&self, tool: Tool) -> Opts {
-        let mut o = self.opts.clone();
-        if tool == Tool::Eraser {
-            o.brush = o.eraser_brush.clone();
-            o.size = o.eraser_size;
-            o.round = o.eraser_round;
-        }
-        o
-    }
     /// The pen's pressure (shaped by the pen curve) when pressure sets the size.
     pub(super) fn size_pressure(&self) -> Option<f32> {
         self.shaped_pressure().filter(|_| self.pen_pressure)

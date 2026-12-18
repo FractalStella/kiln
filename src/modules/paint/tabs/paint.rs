@@ -81,6 +81,7 @@ mod tip_picker;
 mod tool_bar;
 mod tool_column;
 mod tool_icons;
+mod tool_kit;
 mod tools;
 mod transform;
 mod view;
@@ -148,7 +149,7 @@ impl Paint {
             cur: self.cur,
             tool: self.tool,
             wheel: self.wheel,
-            brush_tweaks: self.brush_tweaks.clone(),
+            kit: Some(self.kit.clone()),
             open: self.open.clone(),
             board_on: self.board_on,
             board_pos: self.board_pos.clone(),
@@ -177,9 +178,12 @@ struct Draw {
     rest_at: (f32, f32),
     rest_since: std::time::Instant,
     snapped: bool,
-    /// The options the stroke started with (pressure aside), so switching tools or settings mid-stroke changes nothing.
+    /// The options, brush and tip the stroke started with (pressure aside), so switching tools, brushes or settings
+    /// mid-stroke changes nothing.
     eo: Opts,
-    /// The stroke's size before pen pressure.
+    brush: crate::gfx::brush::model::Brush,
+    /// The tip with the pen's pressure on it now (`size` is its size before pressure).
+    tip: tool_kit::Tip,
     size: i32,
     /// A Select or Lasso drag inside the selection moves its outline, not the pixels: where it was.
     sel_from: Option<(Rect, Option<lasso::Shape>)>,
@@ -306,8 +310,8 @@ struct Saved {
     tool: Tool,
     /// The shape inside the colour wheel's hue ring.
     wheel: crate::theme::colour_wheel::Shape,
-    /// Settings changed on a brush since it was picked, by brush uuid (QA-0088), so each brush keeps its own.
-    brush_tweaks: std::collections::BTreeMap<String, crate::gfx::brush::model::Brush>,
+    /// What each tool draws with (`ToolKit`); None in a state saved before it, read by `ToolKit::from_old_state`.
+    kit: Option<tool_kit::ToolKit>,
     /// The canvases with a tab, in order (QA-0121).
     open: Vec<u32>,
     /// The board: open canvases side by side on one surface (board.rs), and where each lies on it.
@@ -336,7 +340,7 @@ impl Default for Saved {
             cur: None,
             tool: Tool::Brush,
             wheel: Default::default(),
-            brush_tweaks: Default::default(),
+            kit: None,
             open: vec![],
             board_on: false,
             board_pos: Default::default(),
@@ -449,7 +453,6 @@ pub struct Paint {
     /// The soft brush's tip edge for the cursor, with what it was made from, so it is found again only when the tip changes.
     tip_cursor: Option<(TipKey, Vec<(f32, f32)>)>,
     mouse: Option<(i32, i32)>,
-    rng: u32,
     extract_n: i32,
     /// The palette before the last Presets, Clear, Import or Extract replaced it, for the palette's Undo button.
     palette_before: Option<Vec<[u8; 3]>>,
@@ -522,16 +525,12 @@ pub struct Paint {
     /// frame (the drop-down closes once it is not).
     drop: Option<(drops::Drop, egui::Rect)>,
     drop_seen: bool,
-    /// Each brush's own changed settings (QA-0088), see `Saved::brush_tweaks`.
-    brush_tweaks: std::collections::BTreeMap<String, crate::gfx::brush::model::Brush>,
-    /// The current brush's new stored version, when the Brushes module changed it while Paint holds changes to it (QA-0241).
-    brush_changed: Option<crate::gfx::brush::model::Brush>,
+    /// What each tool draws with: brushes, sizes and tips (tool_kit.rs). The only way to change a brush.
+    kit: tool_kit::ToolKit,
     /// The paint a wet brush that is not cleaned still holds from its last stroke, with its brush's id (QA-0165).
     wet_carry: Option<(String, crate::gfx::brush::wet::Carry)>,
     /// Paper left wet by watercolour strokes that bled, with the canvas it is on (QA-0208, wet on wet).
     damp: (Option<u32>, crate::gfx::brush::wet::Damp),
-    /// The brush in use before a pinned brush was picked, for the Brush button to go back to.
-    before_pin: Option<String>,
     /// The pinned brush whose keys are being recorded (pinned.rs).
     pin_recording: Option<String>,
     /// Where the Clone stamp and Healing brush copy from (set with Ctrl+click), and how far that is from the pen once a
@@ -955,7 +954,9 @@ impl Tab for Paint {
             let pictures: Vec<Vec<u8>> = (0..).map_while(|k| e.get(&format!("layers/{id}_{k}.png")).cloned()).collect();
             self.kept.insert(id, (meta, pictures));
         }
-        if let Some(s) = e.get("state.json").and_then(|b| crate::project::parse::<Saved>(b)) {
+        if let Some((s, raw)) =
+            e.get("state.json").and_then(|b| Some((crate::project::parse::<Saved>(b)?, crate::project::parse::<serde_json::Value>(b)?)))
+        {
             self.opts = s.opts;
             self.set_color(1, s.c1);
             self.set_color(2, s.c2);
@@ -966,7 +967,7 @@ impl Tab for Paint {
             self.cur = s.cur;
             self.tool = s.tool;
             self.wheel = s.wheel;
-            self.brush_tweaks = s.brush_tweaks;
+            self.kit = s.kit.unwrap_or_else(|| tool_kit::ToolKit::from_old_state(&raw));
             self.open = s.open;
             self.board_on = s.board_on;
             self.board_pos = s.board_pos;

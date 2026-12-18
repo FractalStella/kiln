@@ -107,11 +107,7 @@ impl Paint {
         let ids: Vec<String> = shown.iter().map(|b| b.uuid.clone()).collect();
         let every: Vec<String> = shelf.arrange(all.iter().collect()).into_iter().map(|b| b.uuid.clone()).collect();
         match act {
-            Some(Act::Pick(b)) => {
-                self.brushes_mine.armed = None;
-                self.pick_brush(b);
-                self.tool = Self::tool_for(&self.opts.brush.uuid);
-            }
+            Some(Act::Pick(b)) => self.pick_brush(b),
             Some(Act::Star(uuid)) => {
                 self.brush_shelf.toggle_favourite(&uuid);
                 self.keep_shelf();
@@ -172,6 +168,7 @@ impl Paint {
                     for (col, b) in chunk.iter().enumerate() {
                         let k = row * cols + col;
                         let (rect, r) = ui.allocate_exact_size(cell, Sense::click_and_drag());
+                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &b.name));
                         last = rect;
                         if !ui.is_rect_visible(rect) {
                             continue;
@@ -187,7 +184,7 @@ impl Paint {
                                 None
                             }
                         });
-                        let on = self.tool == Self::tool_for(&b.uuid) && self.opts.brush.uuid == b.uuid;
+                        let on = self.brush_lit(&b.uuid);
                         let star = self.brush_shelf.is_favourite(&b.uuid);
                         if let Some(a) = tile(ui, rect, &r, b, tex, on, star, mode) {
                             act = Some(a);
@@ -311,7 +308,13 @@ fn tile(
         return Some(Act::Star(b.uuid.clone()));
     }
     let what = if b.note.is_empty() { "one of your brushes".to_string() } else { b.note.clone() };
-    if r.clone().on_hover_text(format!("{}: {what}. {} px. Click to paint with it", b.name, b.vals.num("size"))).clicked() {
+    // The shared tip, as on the pinned brushes: it waits out a pen's shiver and keeps away while a button is down.
+    let tip = format!("{}: {what}. {} px. Click to paint with it", b.name, b.vals.num("size"));
+    if crate::theme::steady_tip(r.clone(), |ui| {
+        ui.label(tip);
+    })
+    .clicked()
+    {
         return Some(Act::Pick(b.clone()));
     }
     None

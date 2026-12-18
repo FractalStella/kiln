@@ -93,16 +93,10 @@ impl Paint {
         }
     }
 
-    /// The brush settings. The smooth eraser edits its own brush: it is swapped in for the panel's run, then put back.
+    /// The settings of the brush the current tool draws with (the smooth eraser has its own, `ToolKit`).
     fn brush_drop(&mut self, ui: &mut egui::Ui) {
         let eraser = self.tool == Tool::Eraser;
-        if eraser {
-            std::mem::swap(&mut self.opts.brush, &mut self.opts.eraser_brush);
-        }
         let reset = self.brush_drop_body(ui, eraser);
-        if eraser {
-            std::mem::swap(&mut self.opts.brush, &mut self.opts.eraser_brush);
-        }
         if reset {
             self.reset_brush();
         }
@@ -158,7 +152,7 @@ impl Paint {
     /// True when Reset was pressed.
     fn brush_drop_header(&mut self, ui: &mut egui::Ui, eraser: bool) -> bool {
         let ctx = ui.ctx().clone();
-        let brush = self.opts.brush.clone();
+        let brush = self.tool_brush().clone();
         // While a slider is held the last sample stays: one is made on release, not one per value passed (B17).
         let texture = match (self.brush_preview_ready(&brush), &self.brush_sample) {
             (Some(t), _) => t,
@@ -174,7 +168,8 @@ impl Paint {
         let img = Rect::from_center_size(rect.center(), t * scale);
         ui.painter().image(texture.id(), img, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), theme::NO_TINT);
         resp.on_hover_text(format!("{}: the current brush", brush.name));
-        let changed = !eraser && self.brush_original(&brush.uuid).is_some_and(|b| !b.same_as(&brush));
+        let mine = &self.brushes_mine;
+        let changed = !eraser && self.kit.edited(&|id| super::brush_panel::stored(mine, id));
         let mut reset = false;
         ui.horizontal(|ui| {
             let name = if eraser { "Eraser" } else { brush.name.as_str() };
@@ -187,7 +182,7 @@ impl Paint {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if theme::icon_btn(ui, "open", "Open in Brushes: every setting, tip and grain pictures included").clicked() {
-                    crate::gfx::brush::library::send_to_editor(&self.opts.brush);
+                    crate::gfx::brush::library::send_to_editor(self.kit.brush());
                     crate::modules::request_tab("brushes");
                 }
                 reset = theme::icon_btn_if(ui, changed, "undo", "Reset the brush to how it is saved").clicked();
@@ -199,7 +194,7 @@ impl Paint {
 
     /// "Draws like" as a drop-down: whose rules the brush paints by.
     fn draws_like(&mut self, ui: &mut egui::Ui) {
-        let app = self.opts.brush.vals.pick("paint_app").min(APPS.len() - 1);
+        let app = self.tool_brush().vals.pick("paint_app").min(APPS.len() - 1);
         let name = APPS.iter().find(|a| paint_app_index(a.0) == app).map_or("Kiln Paint", |a| a.1);
         let mut pick = app;
         egui::ComboBox::from_id_salt("paint_draws_like").selected_text(format!("Draws like {name}")).show_ui(ui, |ui| {
@@ -214,24 +209,25 @@ impl Paint {
             }
         });
         if pick != app {
-            self.opts.brush.vals.set("paint_app", pick as f32);
+            self.tool_brush_mut().vals.set("paint_app", pick as f32);
         }
     }
 
     /// The rows of section `sec`.
     fn brush_section(&mut self, ui: &mut egui::Ui, sec: &str, eraser: bool) {
+        let tool = self.tool;
         if sec == "Grain" {
-            table(ui, &mut self.opts.brush.vals, "Grain & texture", &["grain_depth_dyn"]);
+            table(ui, &mut self.kit.brush_for_mut(tool).vals, "Grain & texture", &["grain_depth_dyn"]);
             paper_rows(ui, &mut self.opts);
             return;
         }
         if sec == "Tip shape" && !eraser {
-            super::tip_picker::tip_picker(ui, &mut self.opts.brush);
+            super::tip_picker::tip_picker(ui, self.kit.brush_for_mut(tool));
         }
-        let flat = self.opts.brush.vals.num("roundness") < 99.9;
+        let flat = self.tool_brush().vals.num("roundness") < 99.9;
         // A flat tip or a picture shows its angle; a round computed tip looks the same at every angle.
-        let turns = flat || self.opts.brush.vals.pick("tip_kind") != ROUND_TIP;
-        let b = &mut self.opts.brush.vals;
+        let turns = flat || self.tool_brush().vals.pick("tip_kind") != ROUND_TIP;
+        let b = &mut self.kit.brush_for_mut(tool).vals;
         match sec {
             "Tip shape" => {
                 let tip = format!(

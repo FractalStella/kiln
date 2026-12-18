@@ -3,17 +3,15 @@ use super::ops::{self, Img};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Debug)]
 pub enum Tool {
-    /// Smudge, Blur and Spray were tools; they are pinned brushes now (card 225), so a saved one is the Brush.
-    #[serde(alias = "Smudge", alias = "Blur", alias = "Spray")]
+    /// Smudge, Blur, Spray, Dither, Clone stamp and Healing brush were tools; they are brushes now (card 225), what
+    /// their brush paints (`live::Paints`), so a saved one is the Brush.
+    #[serde(alias = "Smudge", alias = "Blur", alias = "Spray", alias = "Dither", alias = "Clone", alias = "Heal")]
     Brush,
     Pencil,
     Eraser,
     Fill,
-    /// Dither, Clone and Heal draw their own way but are picked as brushes (pinned to the column, card 225):
-    /// `Paint::tool_for` gives the tool of a brush.
-    Dither,
     Line,
     Rect,
     Ellipse,
@@ -26,10 +24,6 @@ pub enum Tool {
     Move,
     /// Selects an area of similar colour (QA-0006).
     Wand,
-    /// Paints with a copy of another part of the picture (QA-0188): Ctrl+click sets where it copies from.
-    Clone,
-    /// Like Clone, but the copy takes on the light and colour of where it lands (QA-0188).
-    Heal,
     /// Turns the view, not the picture: drag round the canvas centre, Shift snaps, double-click turns it upright (QA-0244).
     Rotate,
 }
@@ -116,8 +110,6 @@ pub struct ToolSpec {
     pub smooth: bool,
     /// Kept out of sight by this switch.
     pub hidden_by: Option<Hidden>,
-    /// Picked through its brush, a pinned brush in the column (card 225), so it has no button or action of its own.
-    pub by_brush: bool,
 }
 
 const fn spec(tool: Tool, action: Action, kind: ToolKind, group: ToolGroup, hint: &'static str) -> ToolSpec {
@@ -133,7 +125,6 @@ const fn spec(tool: Tool, action: Action, kind: ToolKind, group: ToolGroup, hint
         symmetry: paints,
         smooth: matches!(kind, ToolKind::Shape),
         hidden_by: None,
-        by_brush: false,
     }
 }
 
@@ -147,10 +138,6 @@ impl ToolSpec {
         self.lays_colour = false;
         self
     }
-    const fn no_symmetry(mut self) -> ToolSpec {
-        self.symmetry = false;
-        self
-    }
     const fn smooth(mut self) -> ToolSpec {
         self.smooth = true;
         self
@@ -159,17 +146,13 @@ impl ToolSpec {
         self.hidden_by = Some(h);
         self
     }
-    const fn by_brush(mut self) -> ToolSpec {
-        self.by_brush = true;
-        self
-    }
 }
 
 use crate::ui::actions::Action;
 use egui::{Key, Modifiers as M};
 
 /// Every tool, in the tool column's order.
-pub const SPECS: [ToolSpec; 18] = [
+pub const SPECS: [ToolSpec; 15] = [
     spec(
         Tool::Move,
         Action::new("tool_move", "Move layer").keys(M::NONE, Key::V),
@@ -216,34 +199,6 @@ pub const SPECS: [ToolSpec; 18] = [
     spec(Tool::Eraser, Action::new("tool_eraser", "Eraser").keys(M::NONE, Key::E), ToolKind::Pixel, ToolGroup::Paint, "Paints transparent")
         .no_colour()
         .smooth(),
-    spec(
-        Tool::Dither,
-        Action::new("tool_dither", "Dither"),
-        ToolKind::Brush,
-        ToolGroup::Paint,
-        "Mixes the brush colour and the second colour in a pattern",
-    )
-    .by_brush(),
-    spec(
-        Tool::Clone,
-        Action::new("tool_clone", "Clone stamp"),
-        ToolKind::Brush,
-        ToolGroup::Paint,
-        "Ctrl+click sets the source, then paint to copy it over",
-    )
-    .no_colour()
-    .no_symmetry()
-    .by_brush(),
-    spec(
-        Tool::Heal,
-        Action::new("tool_heal", "Healing brush"),
-        ToolKind::Brush,
-        ToolGroup::Paint,
-        "Ctrl+click sets the source, then paint to copy",
-    )
-    .no_colour()
-    .no_symmetry()
-    .by_brush(),
     spec(
         Tool::Fill,
         Action::new("tool_fill", "Fill").keys(M::NONE, Key::G),
@@ -321,27 +276,17 @@ impl Tool {
     pub fn snaps(self) -> bool {
         matches!(self.kind(), ToolKind::Shape | ToolKind::Gradient | ToolKind::Text) || (self.selects() && !self.spec().click)
     }
-    /// It has a button in the column and an action: not hidden by a switch, not picked through its brush.
+    /// It has a button in the column and an action: not hidden by a switch.
     pub fn shown(self) -> bool {
-        let s = self.spec();
-        !s.by_brush && s.hidden_by.is_none_or(|h| !hidden(h))
+        self.spec().hidden_by.is_none_or(|h| !hidden(h))
     }
 }
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Opts {
-    /// The smooth brush: a library brush (`gfx::brush`). Canvases saved before it hold Paint's old `Soft`.
-    #[serde(serialize_with = "brush_with_pictures", deserialize_with = "brush_or_soft")]
-    pub brush: crate::gfx::brush::model::Brush,
+    /// Shapes and the eraser draw with smooth edges (the eraser with its own brush, `ToolKit`); off stamps hard pixels.
     pub smooth: bool,
-    pub size: i32,
-    pub round: bool,
-    /// The smooth eraser's own brush, and the pixel eraser's own size and tip: the eraser keeps its own settings (card 140).
-    #[serde(serialize_with = "brush_with_pictures", deserialize_with = "brush_or_soft")]
-    pub eraser_brush: crate::gfx::brush::model::Brush,
-    pub eraser_size: i32,
-    pub eraser_round: bool,
     /// The Clone stamp and Healing brush: whether the source moves with the pen across strokes (aligned), and whether
     /// it copies every layer as it shows (QA-0188). Their tip is their brush's, in the shared engine.
     pub clone_aligned: bool,
@@ -429,7 +374,7 @@ impl Opts {
 pub const PAPER_SCALE: (f32, f32) = (10.0, 400.0);
 /// The brush with its tip, grain and second-tip pictures, which a brush's own JSON leaves out (a `.kbrush` keeps
 /// them as files beside it).
-fn brush_with_pictures<S: serde::Serializer>(b: &crate::gfx::brush::model::Brush, s: S) -> Result<S::Ok, S::Error> {
+pub fn brush_with_pictures<S: serde::Serializer>(b: &crate::gfx::brush::model::Brush, s: S) -> Result<S::Ok, S::Error> {
     let mut v = serde_json::to_value(b).map_err(serde::ser::Error::custom)?;
     if let Some(map) = v.as_object_mut() {
         let pngs = b.pics.iter().map(|p| serde_json::Value::String(crate::util::text::b64(&p.png))).collect();
@@ -438,7 +383,7 @@ fn brush_with_pictures<S: serde::Serializer>(b: &crate::gfx::brush::model::Brush
     v.serialize(s)
 }
 
-fn brush_or_soft<'de, D: serde::Deserializer<'de>>(d: D) -> Result<crate::gfx::brush::model::Brush, D::Error> {
+pub fn brush_or_soft<'de, D: serde::Deserializer<'de>>(d: D) -> Result<crate::gfx::brush::model::Brush, D::Error> {
     let v = serde_json::Value::deserialize(d)?;
     // Both read any map (every field has a default), so the old form is told apart by its fields.
     if v.get("vals").is_some() || v.get("uuid").is_some() {
@@ -461,13 +406,7 @@ impl Default for Opts {
     fn default() -> Self {
         Self {
             gpu_drawing: true,
-            brush: crate::gfx::brush::kiln::default_brush(),
             smooth: true,
-            size: 1,
-            round: false,
-            eraser_brush: crate::gfx::brush::kiln::default_brush(),
-            eraser_size: 8,
-            eraser_round: false,
             clone_aligned: true,
             clone_all: false,
             fill_shape: false,
@@ -516,22 +455,10 @@ pub struct Ctx<'a> {
     /// The symmetry in force (the canvas's shown ruler layers, card 229).
     pub sym: super::symmetry::Sym,
     pub sel: Option<Rect>,
-    // Spray became a brush, so nothing draws from this any more; kept for the next tool that needs noise.
-    #[allow(dead_code)]
-    pub rng: &'a mut u32,
+    /// The size and tip of the tool drawing (`ToolKit`), the pen's pressure applied.
+    pub tip: super::tool_kit::Tip,
     /// The canvas's blending setting (card 238).
     pub space: crate::util::color::BlendSpace,
-}
-impl Ctx<'_> {
-    #[allow(dead_code)]
-    fn rand(&mut self) -> f32 {
-        let mut x = *self.rng;
-        x ^= x << 13;
-        x ^= x >> 17;
-        x ^= x << 5;
-        *self.rng = x;
-        (x >> 8) as f32 / (1 << 24) as f32
-    }
 }
 
 pub fn put(b: &mut PixBuf, c: &Ctx, x: i32, y: i32, col: [u8; 4], nosym: bool) {
@@ -633,7 +560,7 @@ fn put_all(b: &mut PixBuf, c: &mut Ctx, pixels: &[(i32, i32)], mut f: impl FnMut
     }
 }
 pub fn brush_at(b: &mut PixBuf, c: &mut Ctx, tool: Tool, x: i32, y: i32, a: [u8; 4]) {
-    let (size, round) = (c.o.size, c.o.round);
+    let (size, round) = (c.tip.size, c.tip.round);
     match tool {
         Tool::Pencil => stamp(b, c, x, y, size, round, |_, _, _| Some(a)),
         Tool::Eraser => stamp(b, c, x, y, size, round, |_, _, _| Some([0; 4])),
@@ -643,7 +570,7 @@ pub fn brush_at(b: &mut PixBuf, c: &mut Ctx, tool: Tool, x: i32, y: i32, a: [u8;
 pub fn brush_line(b: &mut PixBuf, c: &mut Ctx, tool: Tool, from: (i32, i32), to: (i32, i32), a: [u8; 4]) {
     let mut pts = vec![];
     ops::bresenham(from.0, from.1, to.0, to.1, |x, y| pts.push((x, y)));
-    let sp = (c.o.size / 4).max(1) as usize;
+    let sp = (c.tip.size / 4).max(1) as usize;
     let last = pts.len() - 1;
     for (i, &(x, y)) in pts.iter().enumerate() {
         if i == 0 && pts.len() > 1 {
@@ -661,7 +588,7 @@ pub fn shape(b: &mut PixBuf, c: &mut Ctx, tool: Tool, x0: i32, y0: i32, mut x1: 
         x1 = r.0;
         y1 = r.1;
     }
-    let (size, round) = (c.o.size, c.o.round);
+    let (size, round) = (c.tip.size, c.tip.round);
     let mut pts: Vec<(i32, i32)> = vec![];
     match tool {
         Tool::Line => {

@@ -218,12 +218,7 @@ impl Paint {
                     } else if button == egui::PointerButton::Middle || (space && button == egui::PointerButton::Primary) {
                         self.drag = Some(Drag::Pan { start: pos, pan0: self.pan });
                     } else if button == egui::PointerButton::Secondary && modifiers.alt && self.xform.is_none() && self.sizes_tip() {
-                        let (size0, opacity0) = if self.is_soft(self.tool) {
-                            let v = &self.tool_brush().vals;
-                            (v.num("size"), Some(v.num("opacity")))
-                        } else {
-                            (*self.tool_size_mut() as f32, None)
-                        };
+                        let (size0, opacity0) = self.tip_now();
                         self.drag = Some(Drag::Size { start: pos, at: (x, y), size0, opacity0, moved: false });
                     } else if (button == egui::PointerButton::Primary || button == egui::PointerButton::Secondary)
                         && self.xform.is_none()
@@ -519,11 +514,7 @@ impl Paint {
                         }
                     }
                 } else {
-                    let sz = if self.tool.kind() == ToolKind::Pixel {
-                        if self.tool == Tool::Eraser { self.opts.eraser_size } else { self.opts.size }
-                    } else {
-                        1
-                    };
+                    let sz = if self.tool.kind() == ToolKind::Pixel { self.tool_tip().size } else { 1 };
                     let off = -((sz - 1) / 2);
                     let (x0, y0, x1, y1) = ((mx + off) as f32, (my + off) as f32, (mx + off + sz) as f32, (my + off + sz) as f32);
                     // Drawn as four turned corners, so the box stays square when the view is turned (QA-0143).

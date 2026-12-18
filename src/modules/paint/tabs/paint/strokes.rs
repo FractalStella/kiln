@@ -21,7 +21,7 @@ impl Paint {
         }
         let flat: Vec<(f32, f32)> = pts.iter().map(|p| (p.x, p.y)).collect();
         let c = self.paint_colour(1);
-        let alpha = (c[3] as f32 * self.opts.brush.vals.num("opacity") / BRUSH_FULL).round() as u8;
+        let alpha = (c[3] as f32 * self.kit.brush().vals.num("opacity") / BRUSH_FULL).round() as u8;
         let colour = egui::Color32::from_rgba_unmultiplied(c[0], c[1], c[2], alpha);
         let mut mesh = egui::Mesh::default();
         for p in &pts {
@@ -37,7 +37,7 @@ impl Paint {
     /// back (it covers `1 - steady` of the way to the pointer each move), as a brush stroke's stabiliser does; otherwise
     /// it is the pointer itself.
     fn lasso_follow(&self, at: (f32, f32)) -> (f32, f32) {
-        let steady = if self.opts.lasso_fill { self.opts.brush.vals.num("stabilize") / BRUSH_FULL } else { 0.0 };
+        let steady = if self.opts.lasso_fill { self.kit.brush().vals.num("stabilize") / BRUSH_FULL } else { 0.0 };
         match self.outline.last() {
             Some(last) if steady > 0.0 => (last.0 + (at.0 - last.0) * (1.0 - steady), last.1 + (at.1 - last.1) * (1.0 - steady)),
             _ => at,
@@ -67,7 +67,8 @@ impl Paint {
         }
         let (x, y) = self.assist_begin(doc, x, y);
         // Ctrl+click picks where to copy from (Alt stays the picker); it changes no pixels, so any layer will do.
-        if matches!(self.tool, Tool::Clone | Tool::Heal) && ctrl {
+        let copies = self.paints().copies();
+        if copies && ctrl {
             self.clone_src = Some((x, y));
             self.clone_off = None;
             self.note(format!("Copying from {x}, {y}"));
@@ -105,11 +106,9 @@ impl Paint {
         if !self.tool.selects() && self.refuse(doc, edit) {
             return;
         }
-        if matches!(self.tool, Tool::Clone | Tool::Heal) {
-            if self.clone_src.is_none() {
-                self.status = "Ctrl+click on the canvas first, to set where to copy from".into();
-                return;
-            }
+        if copies && self.clone_src.is_none() {
+            self.status = "Ctrl+click on the canvas first, to set where to copy from".into();
+            return;
         }
         let (a, o) = if button == 2 { (self.paint_colour(2), self.paint_colour(1)) } else { (self.paint_colour(1), self.paint_colour(2)) };
         let tool = self.tool;
@@ -134,14 +133,15 @@ impl Paint {
         doc.buf.lock_alpha =
             doc.stack.list[doc.stack.active].keep_alpha && !doc.stack.editing_mask() && !(tool.selects() || tool.kind() == ToolKind::Move);
         doc.buf.begin();
-        let lays_colour = tool.spec().lays_colour || (tool == Tool::Lasso && self.opts.lasso_fill);
+        let lays_colour = self.lays_colour() || (tool == Tool::Lasso && self.opts.lasso_fill);
         if a[3] != 0 && lays_colour {
             self.push_recent(if button == 2 { self.c2 } else { self.c1 });
         }
         let at = self.fine.unwrap_or((x as f32 + 0.5, y as f32 + 0.5));
-        let mut eo = self.tool_opts(tool);
-        let size = eo.size;
-        eo.size = pressed(size, self.size_pressure());
+        let eo = self.opts.clone();
+        let brush = self.kit.brush_for(tool).clone();
+        let size = self.kit.tip(tool).size;
+        let tip = tool_kit::Tip { size: pressed(size, self.size_pressure()), ..self.kit.tip(tool) };
         let mut d = Draw {
             soft: vec![],
             from: at,
@@ -160,14 +160,16 @@ impl Paint {
             rest_since: std::time::Instant::now(),
             snapped: false,
             eo: eo.clone(),
+            brush: brush.clone(),
+            tip,
             size,
             sel_from: None,
         };
-        let (sel, mut rng) = (self.sel, self.rng);
+        let sel = self.sel;
         // A locked layer's pixels can't be carried away: a Ctrl+drag inside its selection moves only the outline.
         let pinned = doc.stack.list[doc.stack.active].lock_pixels || doc.stack.list[doc.stack.active].lock_pos;
         {
-            let mut c = Ctx { o: &eo, sym: sym_of(doc), sel, rng: &mut rng, space: doc.stack.blend };
+            let mut c = Ctx { o: &eo, sym: sym_of(doc), sel, tip, space: doc.stack.blend };
             match tool {
                 // Inside a selection the lasso carries it like the rectangle does; anywhere else it starts a new one.
                 Tool::Lasso if self.opts.lasso_poly && !self.outline.is_empty() => self.poly_point(doc, at),
@@ -231,19 +233,18 @@ impl Paint {
                 t if self.is_soft(t) => {
                     // Clone and Heal copy from the source the last Ctrl+click set; an aligned source keeps the
                     // distance the first stroke found.
-                    if let (true, Some(src)) = (matches!(t, Tool::Clone | Tool::Heal), self.clone_src)
+                    if let (true, Some(src)) = (copies, self.clone_src)
                         && (!eo.clone_aligned || self.clone_off.is_none())
                     {
                         self.clone_off = Some((src.0 - x, src.1 - y));
                     }
                     let start = if self.shift_held { self.line_from.unwrap_or(at) } else { at };
-                    d.soft = self.soft_strokes(doc, &eo, t, start, at, a, o);
+                    d.soft = self.soft_strokes(doc, &eo, &brush, t, start, at, a, o);
                 }
                 t if t.kind() == ToolKind::Pixel => brush_at(&mut doc.buf, &mut c, t, x, y, a),
                 _ => {}
             }
         }
-        self.rng = rng;
         self.drag = Some(Drag::Draw(d));
         if tool.spec().click {
             self.end_draw(doc);
@@ -254,6 +255,7 @@ impl Paint {
         &self,
         doc: &mut Doc,
         eo: &Opts,
+        brush: &crate::gfx::brush::model::Brush,
         t: Tool,
         start: (f32, f32),
         to: (f32, f32),
@@ -266,13 +268,13 @@ impl Paint {
         let lean = self.canvas_lean();
         let sel = self.sel;
         // A wet brush can look at every layer; one that is not cleaned starts with the last stroke's paint (QA-0165).
-        let flat = soft::Stroke::wants_flat(&eo.brush)
-            .then(|| Arc::new(crate::gfx::brush::wet::Flat { w: doc.buf.w, h: doc.buf.h, px: doc.flat() }));
-        let resume = self.wet_carry.clone().filter(|(uuid, _)| *uuid == eo.brush.uuid && soft::Stroke::keeps_paint(&eo.brush));
+        let flat =
+            soft::Stroke::wants_flat(brush).then(|| Arc::new(crate::gfx::brush::wet::Flat { w: doc.buf.w, h: doc.buf.h, px: doc.flat() }));
+        let resume = self.wet_carry.clone().filter(|(uuid, _)| *uuid == brush.uuid && soft::Stroke::keeps_paint(brush));
         // Clone and Heal copy the picture: the layer as the stroke began, or every layer as it showed (QA-0188).
         // The layer itself is read from the stroke's own saved pixels, so nothing is copied for it.
-        let paints = soft::Paints::of(&eo.brush);
-        let source = (paints.copies() && matches!(t, Tool::Clone | Tool::Heal) && self.clone_src.is_some()).then(|| soft::Source {
+        let paints = super::brush_panel::paints_of(t, brush);
+        let source = (paints.copies() && self.clone_src.is_some()).then(|| soft::Source {
             off: self.clone_off.unwrap_or((0, 0)),
             all: eo.clone_all.then(|| Arc::new(crate::gfx::brush::wet::Flat { w: doc.buf.w, h: doc.buf.h, px: doc.flat() })),
         });
@@ -281,10 +283,12 @@ impl Paint {
         // Paper only shapes where paint lands: the eraser lifts it evenly.
         let paper = if erase { None } else { eo.paper() };
         let mut out = vec![];
-        for (flip, shift) in copies(eo, sym_of(doc), w, h) {
+        // A copying brush is not mirrored: each copy would copy from the one source.
+        let sym = if paints.copies() { symmetry::Sym::of(&symmetry::Symmetry::default(), w, h) } else { sym_of(doc) };
+        for (flip, shift) in copies(eo, sym, w, h) {
             let from = mirrored(start, flip, shift);
             let (main, other) = ([a[0], a[1], a[2]], [o[0], o[1], o[2]]);
-            let mut stroke = soft::Stroke::new(&eo.brush, from, main, other, erase, keep, &group);
+            let mut stroke = soft::Stroke::new(brush, from, main, other, erase, keep, &group);
             stroke.lean(leaned(lean, flip));
             stroke.pace(self.pace);
             stroke.blend_in(doc.stack.blend);
@@ -329,11 +333,11 @@ impl Paint {
             return;
         };
         d.snapped = true;
-        let (tool, a, o, eo) = (d.tool, d.a, d.o, d.eo.clone());
+        let (tool, a, o, eo, brush, tip) = (d.tool, d.a, d.o, d.eo.clone(), d.brush.clone(), d.tip);
         doc.buf.revert();
         if soft_tool {
             let line = quickshape::outline(&found);
-            let strokes = self.soft_strokes(doc, &eo, tool, line[0], line[0], a, o);
+            let strokes = self.soft_strokes(doc, &eo, &brush, tool, line[0], line[0], a, o);
             let Some(Drag::Draw(d)) = &mut self.drag else { return };
             d.soft = strokes;
             d.raw = line[line.len() - 1];
@@ -346,34 +350,30 @@ impl Paint {
             let mut shape_opts = eo.clone();
             shape_opts.fill_shape = false;
             let col = if tool == Tool::Eraser { [0; 4] } else { a };
-            let mut rng = self.rng;
-            let mut c = Ctx { o: &shape_opts, sym: sym_of(doc), sel, rng: &mut rng, space: doc.stack.blend };
+            let mut c = Ctx { o: &shape_opts, sym: sym_of(doc), sel, tip, space: doc.stack.blend };
             for (kind, p0, p1) in quickshape::pixel_pieces(&found) {
                 shape(&mut doc.buf, &mut c, kind, p0.0, p0.1, p1.0, p1.1, col, false);
             }
-            self.rng = rng;
         }
         doc.buf.keep_inside_guard();
         self.note("Snapped to a shape");
     }
     pub(super) fn move_draw(&mut self, doc: &mut Doc, x: i32, y: i32, shift: bool) {
-        let (sel, mut rng) = (self.sel, self.rng);
+        let sel = self.sel;
         let (lean_now, pace) = (self.canvas_lean(), self.pace);
         let force = self.force();
         let pressure = self.size_pressure();
         let fine = self.fine.unwrap_or((x as f32 + 0.5, y as f32 + 0.5));
         let Some(Drag::Draw(d)) = &mut self.drag else {
-            self.rng = rng;
             return;
         };
         let now = pressed(d.size, pressure);
         // A shape is drawn again on every move: the firmest press it had sets its size, so lifting the pen does not
         // thin it.
-        d.eo.size = if d.tool.kind() == ToolKind::Shape { d.eo.size.max(now) } else { now };
-        let wrap = d.eo.wrap;
+        d.tip.size = if d.tool.kind() == ToolKind::Shape { d.tip.size.max(now) } else { now };
+        let (wrap, tip) = (d.eo.wrap, d.tip);
         let eo = &d.eo;
         if d.snapped {
-            self.rng = rng;
             return;
         }
         d.raw = fine;
@@ -391,7 +391,6 @@ impl Paint {
                     self.outline.push(point);
                 }
             }
-            self.rng = rng;
             return;
         }
         if !d.soft.is_empty() {
@@ -402,12 +401,11 @@ impl Paint {
                 stroke.move_to(&mut doc.buf, mirrored(fine, *flip, *shifted), force, sel, true);
             }
             doc.buf.keep_inside_guard();
-            self.rng = rng;
             return;
         }
         let mut new_sel = None;
         {
-            let mut c = Ctx { o: eo, sym: sym_of(doc), sel, rng: &mut rng, space: doc.stack.blend };
+            let mut c = Ctx { o: eo, sym: sym_of(doc), sel, tip, space: doc.stack.blend };
             match d.tool {
                 t if t.kind() == ToolKind::Pixel => {
                     brush_line(&mut doc.buf, &mut c, t, (d.lx, d.ly), (x, y), d.a);
@@ -431,9 +429,9 @@ impl Paint {
                         what,
                         d.from,
                         to,
-                        eo.size as f32,
+                        tip.size as f32,
                         eo.fill_shape && d.tool != Tool::Line,
-                        eo.round,
+                        tip.round,
                         (d.a[3] != 0).then_some([d.a[0], d.a[1], d.a[2]]),
                         sel,
                         doc.stack.blend,
@@ -484,7 +482,6 @@ impl Paint {
                 _ => {}
             }
         }
-        self.rng = rng;
         doc.buf.keep_inside_guard();
         if new_sel.is_some() {
             self.sel = new_sel.filter(|r| !r.is_empty());
@@ -570,13 +567,9 @@ impl Paint {
                     for (_, _, stroke) in &mut d.soft {
                         stroke.finish_on(&mut doc.buf, sel, &mut self.damp.1, now);
                     }
-                    let uuid = d.eo.brush.uuid.clone();
-                    self.wet_carry = d
-                        .soft
-                        .first()
-                        .and_then(|(_, _, s)| s.carried())
-                        .filter(|_| soft::Stroke::keeps_paint(&d.eo.brush))
-                        .map(|c| (uuid, c));
+                    let uuid = d.brush.uuid.clone();
+                    self.wet_carry =
+                        d.soft.first().and_then(|(_, _, s)| s.carried()).filter(|_| soft::Stroke::keeps_paint(&d.brush)).map(|c| (uuid, c));
                     self.line_from = Some(d.raw);
                 }
                 if d.tool == Tool::Select && d.new_sel && self.sel.is_some_and(|s| s.w * s.h <= 1) {

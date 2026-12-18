@@ -19,7 +19,7 @@ fn brush_and_layers_work_through_the_real_tab() {
     let id = paint.add_tex(&mut cx, "t", 64, 64, vec![0; 64 * 64 * 4]);
     let mut doc = paint.load_doc(&cx, id).unwrap();
     paint.tool = Tool::Brush;
-    paint.opts.brush = soft::Soft { size: 9.0, steady: 0.6, ..soft::Soft::default() }.brush("test");
+    paint.pick_brush(soft::Soft { size: 9.0, steady: 0.6, ..soft::Soft::default() }.brush("test"));
     paint.set_color(1, [200, 20, 20]);
     paint.begin_draw(&mut doc, 8, 20, 1, false, false);
     paint.move_draw(&mut doc, 50, 20, false);
@@ -194,7 +194,7 @@ fn lifting_the_pen_on_a_4k_canvas_with_layers_stays_fast() {
     let before = paint.revision();
     let mut doc = paint.docs.remove(&id).unwrap();
     paint.tool = Tool::Brush;
-    paint.opts.brush = soft::Soft { size: 40.0, steady: 0.0, ..soft::Soft::default() }.brush("test");
+    paint.pick_brush(soft::Soft { size: 40.0, steady: 0.0, ..soft::Soft::default() }.brush("test"));
     paint.set_color(1, [20, 60, 200]);
     paint.begin_draw(&mut doc, 100, 100, 1, false, false);
     paint.move_draw(&mut doc, 900, 400, false);
@@ -473,12 +473,12 @@ fn strokes_keep_their_start_and_erasing_respects_keep_alpha() {
     let id = paint.add_tex(&mut cx, "t", 32, 32, vec![0; 32 * 32 * 4]);
     let mut doc = paint.load_doc(&cx, id).unwrap();
     paint.set_color(1, [255, 0, 0]);
-    paint.opts.size = 1;
+    paint.kit.tip_mut(Tool::Pencil).size = 1;
     paint.tool = Tool::Pencil;
     paint.begin_draw(&mut doc, 2, 2, 1, false, false);
     paint.tool = Tool::Eraser;
-    paint.opts.size = 9;
-    paint.opts.eraser_size = 9;
+    paint.kit.tip_mut(Tool::Pencil).size = 9;
+    paint.kit.tip_mut(Tool::Eraser).size = 9;
     paint.move_draw(&mut doc, 10, 2, false);
     paint.end_draw(&mut doc);
     assert!(doc.buf.get(10, 2)[3] > 0, "still the pencil");

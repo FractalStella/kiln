@@ -66,7 +66,7 @@ impl Paint {
             let rect = ui.available_rect_before_wrap();
             if crate::theme::empty_state(ui, rect, "This set is empty", "Drag brushes and tools here.", &["Add the brush in use"]).is_some()
             {
-                act = Some(QuickAct::Add(Entry::Brush(self.opts.brush.uuid.clone())));
+                act = Some(QuickAct::Add(Entry::Brush(self.kit.brush().uuid.clone())));
             }
         }
         super::docks::dock_form(ui, |ui| {
@@ -264,7 +264,7 @@ impl Paint {
             act = tool.map(|id| QuickAct::Add(Entry::Tool(id.to_string())));
         }
         if crate::theme::menu_item_icon(ui, "brush", tint, "Add the brush in use").clicked() {
-            act = Some(QuickAct::Add(Entry::Brush(self.opts.brush.uuid.clone())));
+            act = Some(QuickAct::Add(Entry::Brush(self.kit.brush().uuid.clone())));
         }
         if crate::theme::enabled_group(ui, !self.clear[0], "The colour is set to transparent", |ui| {
             crate::theme::menu_item_icon(ui, "paint", tint, "Add the colour in use")

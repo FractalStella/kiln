@@ -264,7 +264,8 @@ impl Stroke {
             paper: None,
             relief: engine::Relief::new(app, brush),
             granulate: engine::granulation(app, brush),
-            paints: Paints::of(brush),
+            // An erasing stroke only lifts paint: it neither dithers nor copies, whatever the brush says.
+            paints: if erase { Paints::Colour } else { Paints::of(brush) },
             source: None,
             clear: [false; 2],
         }

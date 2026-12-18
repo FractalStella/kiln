@@ -61,8 +61,10 @@ pub(super) fn with_tool_pins(mut shelf: crate::gfx::brush::library::Shelf) -> cr
         }
     }
     shelf.tool_pins = true;
-    // Not saved, it is pinned again next time; nothing else is lost.
-    let _ = shelf.save();
+    // Not saved, they are pinned again next time; the painter hears why.
+    if let Err(e) = shelf.save() {
+        crate::modules::notify(crate::modules::Level::Warn, format!("Paint could not save the pinned brushes: {e:#}"));
+    }
     shelf
 }
 
@@ -81,13 +83,6 @@ pub(super) fn button_back(p: &egui::Painter, rect: ERect, lit: bool, hovered: bo
 pub(super) fn drop_outline(p: &egui::Painter, zone: ERect) {
     let edge = EStroke::new(size::SELECTED_EDGE, crate::theme::a(crate::theme::TEXT_SECONDARY, DROP_ALPHA));
     p.rect_stroke(zone.shrink(size::SELECTED_EDGE / 2.0), size::GAP_S, edge, StrokeKind::Inside);
-}
-
-impl Paint {
-    /// Whether the brush `uuid` is the one in use, as its pinned or Quick access button shows.
-    pub(super) fn brush_lit(&self, uuid: &str) -> bool {
-        self.opts.brush.uuid == uuid && self.tool == Self::tool_for(uuid)
-    }
 }
 
 impl Paint {
@@ -205,17 +200,15 @@ impl Paint {
         }
     }
 
-    /// Picks a pinned brush (or a tool's brush, `select_tool`), keeping the brush it leaves for the Brush button.
+    /// Picks a pinned brush, keeping the brush it leaves for the Brush button.
     pub(super) fn pick_pinned(&mut self, uuid: &str) {
-        if let Some(b) = self.brush_original(uuid) {
-            if !self.on_pinned_brush() {
-                self.before_pin = Some(self.opts.brush.uuid.clone());
-            }
-            self.brushes_mine.armed = None;
-            self.pick_brush(b);
-            self.tool = Self::tool_for(uuid);
-            self.spring = None;
-        }
+        let Some(b) = self.brush_original(uuid) else { return };
+        let from_unpinned = !self.on_pinned_brush();
+        let mine = &self.brushes_mine;
+        self.kit.pick_pinned(b, from_unpinned, &|id| super::brush_panel::stored(mine, id));
+        self.brushes_mine.armed = None;
+        self.tool = Tool::Brush;
+        self.spring = None;
     }
 
     /// Runs the keys given to pinned brushes, and records the keys of the one whose menu asked for them. Like the

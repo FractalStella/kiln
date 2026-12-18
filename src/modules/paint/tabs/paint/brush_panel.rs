@@ -30,6 +30,17 @@ pub struct Mine {
     pub(super) armed: Option<(PathBuf, f64)>,
 }
 
+/// What a stroke of `tool` with `brush` lays down: what the brush paints for the Brush tool, colour for every other
+/// tool (the eraser's brush only lifts paint, whatever its own "Paints with" says).
+pub(super) fn paints_of(tool: Tool, brush: &Brush) -> soft::Paints {
+    if tool == Tool::Brush { soft::Paints::of(brush) } else { soft::Paints::Colour }
+}
+
+/// The brush `uuid` as it is stored: in Mine, else built in.
+pub(super) fn stored(mine: &Mine, uuid: &str) -> Option<Brush> {
+    mine.list.iter().map(|(_, b)| b).chain(kiln::builtins()).find(|b| b.uuid == uuid).cloned()
+}
+
 pub fn load_mine() -> Mine {
     Mine { list: library::list(), rev: library::revision(), armed: None }
 }
@@ -90,27 +101,11 @@ impl Paint {
         if self.brushes_mine.rev == library::revision() {
             return;
         }
-        let uuid = self.opts.brush.uuid.clone();
+        let uuid = self.kit.brush().uuid.clone();
         let before = self.brush_original(&uuid);
         self.brushes_mine = load_mine();
-        let now = self.brush_original(&uuid);
-        if let (Some(before), Some(now)) = (before, now)
-            && before != now
-        {
-            if self.opts.brush == before {
-                self.opts.brush = now;
-                self.brush_changed = None;
-            } else {
-                self.brush_changed = Some(now);
-            }
-        }
-    }
-
-    /// Takes the version of the current brush that the Brushes module saved, dropping Paint's changes to it.
-    pub(super) fn take_changed_brush(&mut self) {
-        if let Some(b) = self.brush_changed.take() {
-            self.brush_tweaks.remove(&b.uuid);
-            self.opts.brush = b;
+        if let (Some(before), Some(now)) = (before, self.brush_original(&uuid)) {
+            self.kit.stored_changed(&before, now);
         }
     }
 
@@ -132,25 +127,22 @@ impl Paint {
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
                 ui.spacing_mut().item_spacing.x = size::GAP_S;
-                let uuid = self.opts.brush.uuid.clone();
+                let uuid = self.kit.brush().uuid.clone();
                 let stored = self.brush_original(&uuid).filter(|_| self.brushes_mine.list.iter().any(|(_, b)| b.uuid == uuid));
                 if let Some(stored) = &stored {
-                    let tweaked = *stored != self.opts.brush;
+                    let tweaked = stored != self.kit.brush();
                     let tip = format!("Save the changes to {} in Mine, where the Brushes module sees them", stored.name);
                     if crate::theme::icon_btn_tinted(ui, tweaked, "check", crate::theme::SUCCESS, &tip).clicked() {
-                        self.brush_error = library::save(&self.opts.brush).err().map(|e| format!("Could not save the brush: {e:#}"));
-                        self.brush_tweaks.remove(&uuid);
-                        self.brush_changed = None;
+                        let b = self.kit.brush().clone();
+                        self.brush_error = library::save(&b).err().map(|e| format!("Could not save the brush: {e:#}"));
+                        self.kit.saved(b);
                         self.brushes_mine = load_mine();
                     }
                 }
-                if self.brush_changed.as_ref().is_some_and(|b| b.uuid != uuid) {
-                    self.brush_changed = None;
-                }
-                if self.brush_changed.is_some() {
+                if self.kit.changed_outside().is_some() {
                     let tip = "Changed in Brushes: take the new version, dropping the changes made here";
                     if crate::theme::icon_btn_tinted(ui, true, "sync", crate::theme::WARNING, tip).clicked() {
-                        self.take_changed_brush();
+                        self.kit.take_changed_outside();
                     }
                 }
                 let save_tip = if stored.is_some() {
@@ -171,7 +163,7 @@ impl Paint {
                     self.brush_error = shown.err().map(|e| format!("Could not open {}: {e}", d.display()));
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let uuid = self.opts.brush.uuid.clone();
+                    let uuid = self.kit.brush().uuid.clone();
                     let mine = self.brushes_mine.list.iter().find(|(_, b)| b.uuid == uuid).map(|(p, b)| (p.clone(), b.name.clone()));
                     // Deleting removes the file for the Brushes module too and cannot be undone: it takes two presses.
                     let armed = self.brushes_mine.armed.clone().filter(|(p, _)| mine.as_ref().is_some_and(|(m, _)| m == p));
@@ -214,10 +206,9 @@ impl Paint {
 
     /// The current brush was just deleted from Mine: Paint keeps drawing with the default brush.
     fn reset_after_delete(&mut self) {
-        let gone = self.opts.brush.uuid.clone();
-        self.brush_tweaks.remove(&gone);
+        let gone = self.kit.brush().uuid.clone();
+        self.kit.deleted(&gone);
         self.brush_shelf.favourites.retain(|u| *u != gone);
-        self.opts.brush = kiln::default_brush();
     }
 
     /// The name field and Save button of the footer's plus.
@@ -251,7 +242,7 @@ impl Paint {
 
     fn save_brush(&mut self, same: Option<String>) {
         let name = self.brush_name.trim().to_string();
-        let mut b = self.opts.brush.clone();
+        let mut b = self.kit.brush().clone();
         b.uuid = same.unwrap_or_else(crate::gfx::brush::model::new_uuid);
         b.name = name;
         b.group.clear();
@@ -261,66 +252,36 @@ impl Paint {
         }
         self.brush_name.clear();
         self.brush_error = library::save(&b).err().map(|e| format!("Could not save the brush: {e:#}"));
-        self.brush_tweaks.remove(&b.uuid);
-        self.opts.brush = b;
+        self.kit.saved(b);
         self.brushes_mine = load_mine();
     }
 
     /// The brush as it is stored (built in or in Mine), before any change made in Paint.
     pub(super) fn brush_original(&self, uuid: &str) -> Option<Brush> {
-        let mine = self.brushes_mine.list.iter().map(|(_, b)| b);
-        mine.chain(kiln::builtins()).find(|b| b.uuid == uuid).cloned()
+        stored(&self.brushes_mine, uuid)
     }
 
-    /// Makes `b` the current brush. The brush being left keeps its changed settings, so coming back to it finds
-    /// them again; a brush that is back to how it is stored keeps nothing (QA-0088).
+    /// Makes `b` the Brush tool's brush and the Brush tool the tool in use: every library brush draws with it, its
+    /// brush saying how (paint, dither or copy, `live::Paints`). A tile in the Brushes dock picks this way.
     pub(super) fn pick_brush(&mut self, b: Brush) {
-        let left = self.opts.brush.clone();
-        match self.brush_original(&left.uuid) {
-            Some(original) if original == left => drop(self.brush_tweaks.remove(&left.uuid)),
-            Some(_) => drop(self.brush_tweaks.insert(left.uuid.clone(), left)),
-            None => {}
-        }
-        self.opts.brush = self.brush_tweaks.get(&b.uuid).cloned().unwrap_or(b);
+        let mine = &self.brushes_mine;
+        self.kit.pick(b, &|id| stored(mine, id));
+        self.brushes_mine.armed = None;
+        self.tool = Tool::Brush;
     }
 
-    /// The brush a tool picked through its brush stands for (Dither, Clone stamp, Healing brush; card 225).
-    pub(super) fn tool_brush_id(t: Tool) -> Option<&'static str> {
-        match t {
-            Tool::Dither => Some(kiln::DITHER),
-            Tool::Clone => Some(kiln::CLONE),
-            Tool::Heal => Some(kiln::HEAL),
-            _ => None,
-        }
-    }
-
-    /// The tool a brush draws with: Dither, Clone stamp and Healing brush run their own pipelines, every other brush
-    /// the Brush tool.
-    pub(super) fn tool_for(uuid: &str) -> Tool {
-        match uuid {
-            kiln::DITHER => Tool::Dither,
-            kiln::CLONE => Tool::Clone,
-            kiln::HEAL => Tool::Heal,
-            _ => Tool::Brush,
-        }
-    }
-
-    /// Picks a tool. One picked through its brush picks that brush, as its pinned button does.
+    /// Picks a tool. The Brush button, from a pinned brush, goes back to the brush in use before the pinned ones.
     pub(super) fn select_tool(&mut self, t: Tool) {
-        if let Some(id) = Self::tool_brush_id(t) {
-            return self.pick_pinned(id);
-        }
-        // The Brush button, from a pinned brush, goes back to the brush that was in use before it.
         if t == Tool::Brush && self.on_pinned_brush() {
-            let back = self.before_pin.take().and_then(|id| self.brush_original(&id)).unwrap_or_else(kiln::default_brush);
-            self.pick_brush(back);
+            let mine = &self.brushes_mine;
+            self.kit.back_from_pin(&|id| stored(mine, id));
         }
         self.tool = t;
     }
 
-    /// Whether the current brush is pinned to the column, so its own button is lit rather than the Brush button.
+    /// Whether the Brush tool's brush is pinned to the column, so its own button is lit rather than the Brush button.
     pub(super) fn on_pinned_brush(&self) -> bool {
-        self.brush_shelf.is_pinned(&self.opts.brush.uuid)
+        self.brush_shelf.is_pinned(&self.kit.brush().uuid)
     }
 
     /// Whether the tool column lights the tool `t`: the Brush button while the brush is not a pinned one.
@@ -331,13 +292,30 @@ impl Paint {
         }
     }
 
+    /// Whether the brush `uuid` is the one drawing now, as its tile, pinned button or Quick access button shows.
+    pub(super) fn brush_lit(&self, uuid: &str) -> bool {
+        self.tool == Tool::Brush && self.kit.brush().uuid == uuid
+    }
+
+    /// What a stroke of the current tool lays down (`paints_of`).
+    pub(super) fn paints(&self) -> soft::Paints {
+        paints_of(self.tool, self.kit.brush_for(self.tool))
+    }
+
+    /// The current tool lays the brush colour: not the eraser or a copying brush.
+    pub(super) fn lays_colour(&self) -> bool {
+        self.tool.spec().lays_colour && !self.paints().copies()
+    }
+
+    /// The current tool's strokes repeat in the symmetry's copies: not a copying brush's, whose source would repeat.
+    pub(super) fn takes_symmetry(&self) -> bool {
+        self.tool.spec().symmetry && !self.paints().copies()
+    }
+
     /// Puts the current brush back to how it is stored, forgetting its changes.
     pub(super) fn reset_brush(&mut self) {
-        let uuid = self.opts.brush.uuid.clone();
-        if let Some(original) = self.brush_original(&uuid) {
-            self.brush_tweaks.remove(&uuid);
-            self.opts.brush = original;
-        }
+        let mine = &self.brushes_mine;
+        self.kit.reset(&|id| stored(mine, id));
     }
 
     /// The brush's sample stroke, made once per brush setting.

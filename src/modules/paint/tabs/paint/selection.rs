@@ -162,21 +162,21 @@ impl Paint {
     }
     /// The brush the current tool draws with: the smooth eraser has its own (card 140).
     pub(super) fn tool_brush(&self) -> &crate::gfx::brush::model::Brush {
-        if self.tool == Tool::Eraser { &self.opts.eraser_brush } else { &self.opts.brush }
+        self.kit.brush_for(self.tool)
     }
     pub(super) fn tool_brush_mut(&mut self) -> &mut crate::gfx::brush::model::Brush {
-        if self.tool == Tool::Eraser { &mut self.opts.eraser_brush } else { &mut self.opts.brush }
+        self.kit.brush_for_mut(self.tool)
     }
     /// Smooth shapes are drawn analytically (soft::smooth_shape), so they take the soft brush's size; hard-pixel tools stamp every pixel and stay at MAX_BRUSH.
     pub(super) fn size_cap(&self) -> i32 {
         if self.tool.kind() == ToolKind::Shape && self.opts.smooth { MAX_SOFT_BRUSH as i32 } else { MAX_BRUSH }
     }
-    /// The size the current tool draws at: the pixel eraser keeps its own (card 140).
-    pub(super) fn tool_size_mut(&mut self) -> &mut i32 {
-        match self.tool {
-            Tool::Eraser => &mut self.opts.eraser_size,
-            _ => &mut self.opts.size,
-        }
+    /// The size and tip the current pixel or shape tool draws with: each keeps its own (`ToolKit`).
+    pub(super) fn tool_tip(&self) -> super::tool_kit::Tip {
+        self.kit.tip(self.tool)
+    }
+    pub(super) fn tool_tip_mut(&mut self) -> &mut super::tool_kit::Tip {
+        self.kit.tip_mut(self.tool)
     }
     pub(super) fn force(&self) -> f32 {
         if self.pen_pressure { self.shaped_pressure().unwrap_or(1.0) } else { 1.0 }
