@@ -1,6 +1,7 @@
 use super::*;
 
 /// A canvas with Paint on it, the way the other history tests set one up.
+#[cfg(feature = "m-engine")]
 fn canvas() -> (Paint, Doc) {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
     let mut shared = Shared::default();
@@ -12,6 +13,7 @@ fn canvas() -> (Paint, Doc) {
     (paint, doc)
 }
 
+#[cfg(feature = "m-engine")]
 fn add_guide(paint: &mut Paint, doc: &Doc, at: f32) {
     paint.edit_aid(doc.id, paint.guides_aid(doc.id));
     paint.guides.entry(doc.id).or_default().v.push(at);

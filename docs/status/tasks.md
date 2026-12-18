@@ -71,7 +71,7 @@ Hidden and off for now (`Hidden::HoldSnap` in `tools::HIDDEN`). When it comes ba
 - Paint cleanup from the 2026-12-18 audit (owner: "clean all that"; paused for tokens, start again only when the owner says). Done in PR 215: ToolKit (one owner of brushes and tips), Dither/Clone/Heal only brushes, the eraser a plain tool, picking tests, whole-Shell dock tap test; card 254 (pen tap on a Brushes dock tile) cause unconfirmed, see untested.md. Next, one PR each, in this order:
   2. Typed keys: brush setting ids as constants or an enum from `settings::TABLE` instead of strings (`vals.num("size")`, 136 uses), the `needs()` dependency in drops.rs as a column of the table, dock ids and `least_body` sizes (docks.rs) as one dock trait or table.
   3. One brush settings editor: the Brushes module's setting rows become Paint's drop-down rows (owner approved); drops.rs and pressure_panel.rs keep only what is Paint's.
-  4. DONE in PR (tests compiled on CI only): AidCheck records misses; tests undo guides and select all/deselect. Left: tests for invert, wand and transform commit.
+  4. Left of AidCheck tests: invert, wand and transform commit (guides and select all/deselect are done).
   5. Size tokens: the ~117 local size consts and raw vec2 literals in paint/ become docs/design.md tokens or window-fraction limits (owner approved).
   6. Split the `Paint` struct (~145 fields) into parts, last, in small PRs (owner approved the order).
   Also: move the Paint-only `tool_pins` flag out of the shared `library::Shelf`.
