@@ -56,19 +56,32 @@ impl Paint {
     }
     /// Files this frame's aid edits of canvas `d` as undo steps (each that really changed).
     pub(super) fn flush_aids(&mut self, d: &mut Doc) {
-        // A guide or ruler drag is one edit: its step is filed on release.
+        // A guide or ruler drag is one edit: its step is filed on release. Edits left for a canvas that is no
+        // longer the current one can't be filed in order, so they go.
         let (guide_held, ruler_held) = (self.guide_drag.is_some(), self.assist_drag.is_some());
-        let edits: Vec<(u32, Aid)> = self
-            .aid_edits
-            .extract_if(.., |(doc, b)| {
-                *doc == d.id && !(guide_held && matches!(b, Aid::Guides(_))) && !(ruler_held && matches!(b, Aid::Rulers(_)))
-            })
-            .collect();
-        for (_, before) in edits {
+        let mut edits = Vec::new();
+        for (doc, before) in std::mem::take(&mut self.aid_edits) {
+            let held = (guide_held && matches!(before, Aid::Guides(_))) || (ruler_held && matches!(before, Aid::Rulers(_)));
+            if doc != d.id {
+                continue;
+            }
+            if held {
+                self.aid_edits.push((doc, before));
+            } else {
+                edits.push(before);
+            }
+        }
+        for before in edits {
             let now = self.aid_now(d.id, &before);
             if !before.same(&now) {
                 d.stack.push_aid(before, now);
             }
+        }
+        // The selection's tracker counts steps to tell that a change came with another one: these are not that.
+        if let Some(seen) = self.sel_seen.as_mut()
+            && seen.0 == d.id
+        {
+            seen.3 = d.stack.pushes;
         }
     }
     /// After an undo or redo: puts back the aid its step held.
