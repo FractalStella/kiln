@@ -103,7 +103,8 @@ fn dynamic(ui: &mut egui::Ui, v: &mut Vals, s: &'static S, view: View, changed: 
                 continue;
             }
             let mut on = d.src & bit != 0;
-            if theme::icon_toggle(ui, &mut on, source_glyph(bit), &format!("{label}: {tip}")).changed() {
+            let names: Vec<&str> = super::settings::APPS.iter().filter(|(a, _)| apps & s.apps & a != 0).map(|(_, n)| *n).collect();
+            if theme::icon_toggle(ui, &mut on, source_glyph(bit), &format!("{label}: {tip}. In: {}", names.join(", "))).changed() {
                 set_source(v, s.id, bit, on, Dyn::default().min);
             }
         }
@@ -164,6 +165,10 @@ fn curve_graph(ui: &mut egui::Ui, d: Dyn) {
         })
         .collect();
     p.add(egui::Shape::line(pts, Stroke::new(2.0 * theme::BORDER_WIDTH, theme::ACCENT)));
+    let font = egui::FontId::proportional(theme::text::SMALL);
+    let inset = vec2(size::GAP_S, -size::GAP_S);
+    p.text(r.left_bottom() + inset, egui::Align2::LEFT_BOTTOM, "light", font.clone(), theme::TEXT_MUTED);
+    p.text(r.right_bottom() + vec2(-inset.x, inset.y), egui::Align2::RIGHT_BOTTOM, "hard press", font, theme::TEXT_MUTED);
 }
 
 /// The icon of a pen input.

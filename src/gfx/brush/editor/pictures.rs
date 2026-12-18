@@ -82,7 +82,10 @@ fn current(brush: &Brush, slot: u8) -> (String, String) {
 pub fn picture(ui: &mut egui::Ui, brush: &mut Brush, slot: u8, owner: &str) {
     let pick_key = format!("{owner}_pic_{slot}");
     if let Some(path) = crate::ui::files::take(&pick_key) {
-        match std::fs::read(&path).ok().and_then(|b| tips::import_tip(&b)) {
+        // The tip is cleaned up into a stamp (`import_tip`); a grain or second tip keeps the picture as it is.
+        let read = std::fs::read(&path).ok();
+        let png = if slot == TIP { read.and_then(|b| tips::import_tip(&b)) } else { read.filter(|b| Mask::from_png(b).is_some()) };
+        match png {
             Some(png) => {
                 let pic = &mut brush.pics[slot as usize];
                 pic.png = png;
