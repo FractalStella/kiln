@@ -168,7 +168,7 @@ impl Paint {
                     for (col, b) in chunk.iter().enumerate() {
                         let k = row * cols + col;
                         let (rect, r) = ui.allocate_exact_size(cell, Sense::click_and_drag());
-                        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &b.name));
+                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &b.name));
                         last = rect;
                         if !ui.is_rect_visible(rect) {
                             continue;
