@@ -1,0 +1,72 @@
+use super::*;
+
+/// A canvas with Paint on it, the way the other history tests set one up.
+fn canvas() -> (Paint, Doc) {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    let id = paint.add_tex(&mut cx, "t", 32, 32, [0u8, 0, 255, 255].repeat(32 * 32));
+    let doc = paint.load_doc(&cx, id).unwrap();
+    paint.sel_of = Some(id);
+    (paint, doc)
+}
+
+fn add_guide(paint: &mut Paint, doc: &Doc, at: f32) {
+    paint.edit_aid(doc.id, paint.guides_aid(doc.id));
+    paint.guides.entry(doc.id).or_default().v.push(at);
+}
+
+#[cfg(feature = "m-engine")]
+#[test]
+#[ignore = "slow: needs the headless GPU, run by tools/test.sh window"]
+fn guide_changes_undo_and_redo_in_order() {
+    let (mut paint, mut doc) = canvas();
+    paint.flush_aids(&mut doc);
+    add_guide(&mut paint, &doc, 8.0);
+    paint.flush_aids(&mut doc);
+    add_guide(&mut paint, &doc, 20.0);
+    paint.flush_aids(&mut doc);
+    assert_eq!(paint.guides[&doc.id].v, vec![8.0, 20.0]);
+    paint.undo(&mut doc);
+    assert_eq!(paint.guides[&doc.id].v, vec![8.0], "one undo takes the last guide");
+    paint.undo(&mut doc);
+    assert!(paint.guides[&doc.id].v.is_empty());
+    paint.redo(&mut doc);
+    assert_eq!(paint.guides[&doc.id].v, vec![8.0]);
+    assert!(paint.aid_check.missed().is_empty(), "{:?}", paint.aid_check.missed());
+}
+
+#[cfg(feature = "m-engine")]
+#[test]
+#[ignore = "slow: needs the headless GPU, run by tools/test.sh window"]
+fn selection_changes_undo_and_redo_in_order() {
+    let (mut paint, mut doc) = canvas();
+    paint.flush_aids(&mut doc);
+    paint.select_all(&doc);
+    paint.flush_aids(&mut doc);
+    assert_eq!(paint.sel, Some(doc.buf.full()));
+    paint.deselect();
+    paint.flush_aids(&mut doc);
+    assert!(paint.sel.is_none());
+    paint.undo(&mut doc);
+    assert_eq!(paint.sel, Some(doc.buf.full()), "undo brings the selection back");
+    paint.undo(&mut doc);
+    assert!(paint.sel.is_none(), "and again takes the select all back");
+    paint.redo(&mut doc);
+    assert_eq!(paint.sel, Some(doc.buf.full()));
+    assert!(paint.aid_check.missed().is_empty(), "{:?}", paint.aid_check.missed());
+}
+
+/// The safety check itself: a change that skips `edit_aid` is reported, so the two tests above mean something.
+#[cfg(all(feature = "m-engine", debug_assertions))]
+#[test]
+#[ignore = "slow: needs the headless GPU, run by tools/test.sh window"]
+fn an_aid_changed_with_no_edit_is_reported() {
+    let (mut paint, mut doc) = canvas();
+    paint.flush_aids(&mut doc);
+    paint.guides.entry(doc.id).or_default().h.push(5.0);
+    paint.flush_aids(&mut doc);
+    assert_eq!(paint.aid_check.missed().len(), 1);
+    assert!(paint.aid_check.missed()[0].contains("Guides"));
+}
