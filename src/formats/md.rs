@@ -73,6 +73,11 @@ pub fn parse(src: &str) -> Vec<Block> {
             out.push(Block::Image(alt.to_string(), src.to_string()));
             continue;
         }
+        if let Some((alt, src)) = html_img(t) {
+            flush(&mut para, &mut out);
+            out.push(Block::Image(alt, src));
+            continue;
+        }
         let hashes = t.bytes().take_while(|b| *b == b'#').count();
         let digits = t.bytes().take_while(|b| b.is_ascii_digit()).count();
         let block = if (1..=6).contains(&hashes) && t[hashes..].starts_with(' ') {
@@ -289,3 +294,18 @@ pub fn md_to_outline(text: &str) -> String {
 #[cfg(test)]
 #[path = "../../tests/unit/formats/md/outline_tests.rs"]
 mod outline_tests;
+
+/// A line that is one HTML `<img src=".." alt="..">` tag (what GitHub and chat apps paste for a picture).
+fn html_img(t: &str) -> Option<(String, String)> {
+    let inner = t.strip_prefix("<img")?.strip_suffix('>')?.trim_end_matches('/');
+    if !inner.starts_with(char::is_whitespace) || inner.contains('<') {
+        return None;
+    }
+    let attr = |name: &str| {
+        let at = inner.find(&format!(" {name}="))? + name.len() + 2;
+        let rest = &inner[at..];
+        let q = rest.chars().next().filter(|c| *c == '"' || *c == '\'')?;
+        rest[1..].split(q).next().map(str::to_string)
+    };
+    Some((attr("alt").unwrap_or_default(), attr("src")?))
+}
