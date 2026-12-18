@@ -70,7 +70,7 @@ pub enum Edit {
     Paint,
     /// Run a filter or adjustment on it: also needs the layer shown, as a hidden one shows no preview or result.
     Filter,
-    /// Move or transform its pixels: also needs its position unlocked.
+    /// Move or transform its pixels (Move tool, transform box): also needs its position unlocked.
     Transform,
 }
 
@@ -83,25 +83,25 @@ impl Stack {
         let kind = l.kind();
         // A folder's or a made layer's mask takes paint (QA-0194); their own pixels don't.
         if kind == LayerKind::Folder && !self.mask_edit {
-            return Some("This is a folder: pick a layer in it to paint on");
+            return Some("This is a folder: pick a layer in it");
         }
         if self.hidden_by_folder(k) {
-            return Some("This layer's folder is hidden: show the folder to paint on the layer");
+            return Some("This layer's folder is hidden: show the folder first");
         }
         if edit == Edit::Filter && !l.shown {
             return Some("This layer is hidden: show it to change it");
         }
         if l.lock_pixels {
-            return Some("This layer's pixels are locked: unlock it in the Layers panel to change them");
+            return Some("This layer's pixels are locked: unlock them in the Layers panel");
         }
         if kind.made() && !self.mask_edit {
             return Some(match kind {
-                LayerKind::Text => "This is a text layer: pick Rasterize text in its layer menu to paint on it",
-                _ => "This is a fill layer: pick Rasterize fill in its layer menu to paint on it",
+                LayerKind::Text => "This is a text layer: rasterize it from its layer menu to change it",
+                _ => "This is a fill layer: rasterize it from its layer menu to change it",
             });
         }
         if edit == Edit::Transform && l.lock_pos {
-            return Some("This layer's position is locked: unlock it in the Layers panel to move it");
+            return Some("This layer's position is locked: unlock it in the Layers panel");
         }
         None
     }

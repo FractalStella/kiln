@@ -130,7 +130,7 @@ fn a_text_layer_refuses_paint_until_rasterized() {
     let (mut stack, mut live) = Stack::with_background(64, 64, vec![255; 64 * 64 * 4]);
     stack.add_text(&mut live, layer("Hi"));
     assert_eq!(stack.list[stack.active].kind(), LayerKind::Text);
-    assert!(stack.why_not(Edit::Paint).is_some_and(|why| why.contains("Rasterize text")));
+    assert!(stack.why_not(Edit::Paint).is_some_and(|why| why.contains("text layer")));
     assert_eq!(stack.list[stack.active].name, "Hi");
     stack.rasterize();
     assert_eq!(stack.why_not(Edit::Paint), None);

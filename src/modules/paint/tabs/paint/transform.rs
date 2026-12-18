@@ -568,7 +568,7 @@ impl Paint {
         if self.xform.is_some() {
             self.xform_commit(doc);
         }
-        if self.refuse(doc, layers::Edit::Transform) {
+        if self.refuse(doc, super::layers::Edit::Transform) {
             return;
         }
         self.sel_edit();

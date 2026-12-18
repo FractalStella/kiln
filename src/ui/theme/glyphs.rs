@@ -403,8 +403,10 @@ pub fn glyph_sized(p: &Painter, id: &str, c: Pos2, col: Color32, width: f32) {
 /// over any picture. Returns the badge's rect, for its tooltip.
 pub fn corner_badge(p: &Painter, rect: Rect, id: &str, col: Color32) -> Rect {
     let badge = Rect::from_min_size(rect.right_bottom() - vec2(size::BADGE, size::BADGE), vec2(size::BADGE, size::BADGE));
-    p.rect_filled(badge, 3.0, DOCK.gamma_multiply(0.85));
-    glyph_sized(p, id, badge.center(), col, size::BADGE - 2.0);
+    // The key-cap corner (3 px); the backing is mostly opaque so the picture under it can't hide the icon.
+    p.rect_filled(badge, 3.0, a(DOCK, 217));
+    // Glyphs keep about 1 px clear inside their box, so a full-size one stays off the backing's edge.
+    glyph_sized(p, id, badge.center(), col, size::BADGE);
     badge
 }
 
