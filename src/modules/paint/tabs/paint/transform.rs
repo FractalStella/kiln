@@ -23,7 +23,6 @@ const TURN_REACH: f32 = 48.0;
 const TURN_OUT: f32 = 20.0;
 const TURN_HANDLE_R: f32 = 6.0;
 const MIN_SCALE: f32 = 0.02;
-/// Width of a number in the tool bar while the box is up.
 /// A Twirl, Pinch, Bloat or Restore dab's share of the strength (a stroke lays many), and how many dabs' worth a
 /// second of holding the brush still adds (Liquify keeps working while held).
 const LIQ_DAB: f32 = 0.3;

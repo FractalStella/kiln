@@ -19,7 +19,6 @@ pub(super) struct Live {
     hist: [[u32; 256]; 4],
 }
 
-/// The window's width.
 /// The Levels, Threshold and Curves pictures.
 const GRAPH_H: f32 = 96.0;
 const CURVE_SIDE: f32 = 220.0;

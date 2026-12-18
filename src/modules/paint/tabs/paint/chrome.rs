@@ -1,6 +1,6 @@
 //! Paint's tool column, document picker, gallery, top bar and palettes.
 use super::*;
-/// The Canvases list's width, a design size (never wider than the window, `gallery`). Its cells follow the list view (`ui::list_view`).
+
 /// The Canvases list's name for its saved list view.
 const GALLERY_DOCK: &str = "paint.canvases";
 /// The gap between cells, the scrollbar's room and the list's tallest height.
