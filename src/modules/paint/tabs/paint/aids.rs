@@ -52,6 +52,7 @@ impl AidCheck {
         }
     }
     /// What changed with no undo step (always empty in release builds).
+    #[cfg(test)]
     pub fn missed(&self) -> &[String] {
         #[cfg(debug_assertions)]
         {
