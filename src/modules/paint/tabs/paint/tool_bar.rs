@@ -60,10 +60,10 @@ const CLOSE_GAPS: &str = "Close gaps ";
 const CLOSE_GAPS_TIP: &str = "The widest opening in the lines that the area does not leak through (Fill and Magic Wand)";
 
 impl Paint {
-    /// The picture and name the tool bar badge and the cursor show: a pinned brush's own while one is in use (it
-    /// stands in the column as a tool, card 225), else the tool's.
+    /// The picture and name the tool bar badge and the cursor show: the brush's own while it is pinned (it stands in
+    /// the column as a tool, card 225) or paints its own way (dither, copy), pinned or not; else the tool's.
     pub(super) fn shown_tool(&self) -> (super::tool_icons::Icon, String) {
-        if self.tool == Tool::Brush && self.on_pinned_brush() {
+        if self.tool == Tool::Brush && (self.on_pinned_brush() || self.paints() != soft::Paints::Colour) {
             (super::tool_icons::Icon::of_brush(self.kit.brush()), self.kit.brush().name.clone())
         } else {
             (super::tool_icons::Icon::Tool(self.tool), self.tool.name().to_string())

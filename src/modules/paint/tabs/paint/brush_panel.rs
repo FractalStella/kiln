@@ -30,13 +30,13 @@ pub struct Mine {
     pub(super) armed: Option<(PathBuf, f64)>,
 }
 
-/// The brush `uuid` as it is stored: in Mine, else built in.
 /// What a stroke of `tool` with `brush` lays down: what the brush paints for the Brush tool, colour for every other
 /// tool (the eraser's brush only lifts paint, whatever its own "Paints with" says).
 pub(super) fn paints_of(tool: Tool, brush: &Brush) -> soft::Paints {
     if tool == Tool::Brush { soft::Paints::of(brush) } else { soft::Paints::Colour }
 }
 
+/// The brush `uuid` as it is stored: in Mine, else built in.
 pub(super) fn stored(mine: &Mine, uuid: &str) -> Option<Brush> {
     mine.list.iter().map(|(_, b)| b).chain(kiln::builtins()).find(|b| b.uuid == uuid).cloned()
 }
