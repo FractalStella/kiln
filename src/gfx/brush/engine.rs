@@ -299,16 +299,16 @@ impl Planner {
         while self.at <= to && self.idx < self.most {
             let pt = lerp(self.at);
             let s = self.stamp(b, look, pt, under, out);
-            let spacing = match (self.app, b.pick(self.app, "gap_mode")) {
+            let spacing = match (self.app, b.pick(self.app, key::GAP_MODE)) {
                 (CSP, 0) => 4.0,
                 (CSP, 1) => 10.0,
                 (CSP, 2) => 25.0,
-                _ => b.num(self.app, "spacing"),
+                _ => b.num(self.app, key::SPACING),
             };
             self.at += (spacing / 100.0 * s).max(0.5);
             self.idx += 1;
         }
-        if b.on(self.app, "dual_on") {
+        if b.on(self.app, key::DUAL_ON) {
             let app = self.app;
             let ds = (b.num(app, key::DUAL_SIZE) * self.scale).max(0.6);
             let step = (b.num(app, key::DUAL_SPACING) / 100.0 * ds).max(0.6);

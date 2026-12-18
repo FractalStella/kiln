@@ -62,7 +62,7 @@ pub fn preview_pixels(brush: &Brush, colour: [u8; 3], [w, h]: [usize; 2], size_m
     };
     let pressure = |t: f32| (t * std::f32::consts::PI).sin().max(0.2);
     // Smudge and Blur carry no paint, so their sample stroke drags across two stripes of colour.
-    if brush.on(crate::gfx::brush::settings::KILN, "wet_on") && brush.num(crate::gfx::brush::settings::KILN, key::WET_LOAD) == 0.0 {
+    if brush.on(crate::gfx::brush::settings::KILN, key::WET_ON) && brush.num(crate::gfx::brush::settings::KILN, key::WET_LOAD) == 0.0 {
         for y in 0..h {
             for x in 0..w {
                 let stripe = (y * 4 / h) % 2 == 0;

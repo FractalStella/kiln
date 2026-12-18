@@ -324,9 +324,9 @@ fn section_row(ui: &mut egui::Ui, name: &str, icon: &str, tip: &str, on: bool) -
 fn num(ui: &mut egui::Ui, v: &mut Vals, id: Key, label: &str, help: &str, range: std::ops::RangeInclusive<f32>) {
     let mut x = v.num(id);
     let suffix = match id {
-        "size" => " px",
-        "angle" | "impasto_light" => "°",
-        "wet_time" => " s",
+        key::SIZE => " px",
+        key::ANGLE | key::IMPASTO_LIGHT => "°",
+        key::WET_TIME => " s",
         _ => " %",
     };
     let strong = find(id).is_some_and(|s| v.changed(s));
@@ -354,7 +354,7 @@ fn reset_menu(r: &egui::Response, v: &mut Vals, id: Key) {
 /// Every setting of the shared brush table in section `sec` that Kiln Paint draws with, but those in `skip` (listed
 /// by hand elsewhere) and the pressure ones the Pressure section lists.
 fn table(ui: &mut egui::Ui, v: &mut Vals, sec: &str, skip: &[Key]) {
-    let pressure: Vec<&str> = super::pressure_panel::TARGETS.iter().map(|t| t.0).collect();
+    let pressure: Vec<Key> = super::pressure_panel::TARGETS.iter().map(|t| t.0).collect();
     for s in TABLE.iter().filter(|s| {
         s.sec == sec
             && s.apps & KILN != 0

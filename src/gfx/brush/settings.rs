@@ -545,7 +545,7 @@ pub const TABLE: &[S] = &[
 
 /// The app whose rules Kiln's Paint module follows for a brush (its `paint_app` setting).
 pub fn paint_app(v: &Vals) -> u8 {
-    PAINT_APPS[v.pick("paint_app").min(3)]
+    PAINT_APPS[v.pick(key::PAINT_APP).min(3)]
 }
 /// The `paint_app` choices in the setting's order.
 const PAINT_APPS: [u8; 4] = [KILN, CSP, PS, PC];

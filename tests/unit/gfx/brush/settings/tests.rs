@@ -2,7 +2,7 @@ use super::*;
 use crate::gfx::brush::settings::key;
 #[test]
 fn table_ids_unique_and_sections_known() {
-    let mut ids: Vec<&str> = TABLE.iter().map(|s| s.id).collect();
+    let mut ids: Vec<&str> = TABLE.iter().map(|s| s.id.0).collect();
     let n = ids.len();
     ids.sort();
     ids.dedup();

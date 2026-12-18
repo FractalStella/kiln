@@ -109,7 +109,7 @@ pub fn wet_ready(v: &Vals, id: Key, app: u8) -> (bool, &'static str) {
     }
 }
 
-fn source_rows(ui: &mut egui::Ui, v: &mut Vals, table: &[(&str, &str, &str, &str, f32)], src: u8, ids: &[Key]) {
+fn source_rows(ui: &mut egui::Ui, v: &mut Vals, table: &[(Key, &str, &str, &str, f32)], src: u8, ids: &[Key]) {
     let app = paint_app(v);
     let (what, what_cap, lowest_tip) = words(src);
     let source_has = SOURCES.iter().any(|s| s.0 == src && s.3 & app != 0);

@@ -1,5 +1,6 @@
 //! The small picture drawn for each tool and pinned brush (tool column, tool bar and cursor).
 use super::*;
+use crate::gfx::brush::settings::key;
 use crate::gfx::brush::{engine, live::Paints, model::Brush, settings};
 
 /// A tool's picture, or the picture of what a brush does (the brushes that were tools before card 225 among them).

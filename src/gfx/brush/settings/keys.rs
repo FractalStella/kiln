@@ -18,6 +18,11 @@ impl AsRef<str> for Key {
         self.0
     }
 }
+impl From<Key> for String {
+    fn from(k: Key) -> String {
+        k.0.to_string()
+    }
+}
 impl PartialEq<&str> for Key {
     fn eq(&self, o: &&str) -> bool {
         self.0 == *o

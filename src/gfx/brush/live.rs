@@ -361,7 +361,7 @@ impl Stroke {
             self.dab(c, to, pressure, clip);
             return;
         }
-        let amount = if steady { (self.brush.num(self.app, "stabilize") / 100.0).clamp(0.0, 0.95) } else { 0.0 };
+        let amount = if steady { (self.brush.num(self.app, key::STABILIZE) / 100.0).clamp(0.0, 0.95) } else { 0.0 };
         let follow = 1.0 - amount;
         let to = (self.pen.0 + (to.0 - self.pen.0) * follow, self.pen.1 + (to.1 - self.pen.1) * follow);
         self.pen = to;
@@ -436,7 +436,7 @@ impl Stroke {
                 }
             });
         }
-        damp.add(x0, y0, w, h, &a, now, self.brush.num(self.app, "wet_time"));
+        damp.add(x0, y0, w, h, &a, now, self.brush.num(self.app, key::WET_TIME));
         changed
     }
 
