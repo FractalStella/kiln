@@ -68,6 +68,7 @@ Run only the tests for what you changed: `tools/test.sh` (docs/testing.md). Clou
 Hidden and off for now (`Hidden::HoldSnap` in `tools::HIDDEN`). When it comes back: snap all shapes, not only circles; like Procreate, keep holding the pen after the shape snaps and move it to resize or adjust the shape.
 
 ## Small
+- Paint cleanup from the 2026-12-18 audit (owner: "clean all that", branch claude/project-thread-lu94lp). Done: ToolKit (one owner of brushes and tips, Dither/Clone/Heal only brushes, the eraser a plain tool). Next, one PR each: brush dock tile tap with a pen (card 254); typed setting keys and dock ids; one shared brush settings editor (Brushes module rows in Paint's drop-down); AidCheck as a test assertion plus undo tests; size tokens in docs/design.md and window-fraction limits; split `Paint` into parts, last, in small PRs.
 - Paint Quick access (card 227): taking out or moving an entry has no undo, and brush tiles in the Brushes dock have no right-click "Add to Quick access" (they reach it by dragging onto the dock).
 - Paint tool column (card 226): a dragged tool always joins the target's group, so a tool cannot start a group of its own, and a moved tool keeps its own group colour among the others. Consider a drop in the gap between groups that makes a new group.
 - Paint text tool (low priority, owner 2026-12-15): add text boxes and make it fast (currently too bare and laggy).
