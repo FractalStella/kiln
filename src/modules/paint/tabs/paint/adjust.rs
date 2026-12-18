@@ -152,7 +152,7 @@ impl Kind {
             Kind::Sharpen | Kind::HighPass | Kind::Noise => 1,
             Kind::Pixelate | Kind::Emboss | Kind::Edges | Kind::Glow | Kind::Vignette | Kind::Chromatic | Kind::Halftone => 2,
             Kind::Quantize | Kind::Dither | Kind::Posterize => 3,
-            Kind::Offset | Kind::Seamless => 4,
+            _ => 4,
         }
     }
     /// Slow on a big canvas: the preview waits until a slider is let go.
