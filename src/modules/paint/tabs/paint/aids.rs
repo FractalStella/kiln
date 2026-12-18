@@ -30,7 +30,8 @@ impl Aid {
 }
 
 /// Debug and test builds only: notices an aid that changed with no edit recorded (a missed `edit_aid`), so a
-/// change that would not undo is caught while developing instead of by a user.
+/// change that would not undo is caught while developing instead of by a user. Each miss is kept in `missed`, which
+/// the undo tests assert is empty.
 #[derive(Default)]
 pub struct AidCheck {
     #[cfg(debug_assertions)]
@@ -39,6 +40,8 @@ pub struct AidCheck {
     /// dropped the selection).
     #[cfg(debug_assertions)]
     put: bool,
+    #[cfg(debug_assertions)]
+    missed: Vec<String>,
 }
 
 impl AidCheck {
@@ -46,6 +49,18 @@ impl AidCheck {
         #[cfg(debug_assertions)]
         {
             self.put = true;
+        }
+    }
+    /// What changed with no undo step (always empty in release builds).
+    #[cfg(all(test, feature = "m-engine"))]
+    pub fn missed(&self) -> &[String] {
+        #[cfg(debug_assertions)]
+        {
+            &self.missed
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            &[]
         }
     }
     /// Forgets what was seen: a project was loaded or reset, so every canvas's aids come new.
@@ -137,7 +152,9 @@ impl Paint {
                 let kind = std::mem::discriminant(n);
                 if !recorded.contains(&kind) && was.iter().any(|w| std::mem::discriminant(w) == kind && !w.same(n)) {
                     let (_, what) = n.label(n);
-                    eprintln!("Paint: {what} changed on canvas {doc} with no undo step (missing edit_aid)");
+                    let miss = format!("{what} changed on canvas {doc} with no undo step (missing edit_aid)");
+                    eprintln!("Paint: {miss}");
+                    self.aid_check.missed.push(miss);
                 }
             }
         }
@@ -161,3 +178,7 @@ impl Paint {
         }
     }
 }
+
+#[cfg(all(test, feature = "m-engine"))]
+#[path = "../../../../../tests/unit/modules/paint/tabs/paint/aids/tests.rs"]
+mod tests;

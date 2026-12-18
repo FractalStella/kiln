@@ -68,7 +68,13 @@ Run only the tests for what you changed: `tools/test.sh` (docs/testing.md). Clou
 Hidden and off for now (`Hidden::HoldSnap` in `tools::HIDDEN`). When it comes back: snap all shapes, not only circles; like Procreate, keep holding the pen after the shape snaps and move it to resize or adjust the shape.
 
 ## Small
-- Paint cleanup from the 2026-12-18 audit (owner: "clean all that", branch claude/project-thread-lu94lp). Done: ToolKit (one owner of brushes and tips, Dither/Clone/Heal only brushes, the eraser a plain tool). Next, one PR each: brush dock tile tap with a pen (card 254); typed setting keys and dock ids; one shared brush settings editor (Brushes module rows in Paint's drop-down); AidCheck as a test assertion plus undo tests; size tokens in docs/design.md and window-fraction limits; split `Paint` into parts, last, in small PRs.
+- Paint cleanup from the 2026-12-18 audit (owner: "clean all that"; paused for tokens, start again only when the owner says). Done in PR 215: ToolKit (one owner of brushes and tips), Dither/Clone/Heal only brushes, the eraser a plain tool, picking tests, whole-Shell dock tap test; card 254 (pen tap on a Brushes dock tile) cause unconfirmed, see untested.md. Next, one PR each, in this order:
+  2. Typed keys: brush setting ids as constants or an enum from `settings::TABLE` instead of strings (`vals.num("size")`, 136 uses), the `needs()` dependency in drops.rs as a column of the table, dock ids and `least_body` sizes (docks.rs) as one dock trait or table.
+  3. One brush settings editor: the Brushes module's setting rows become Paint's drop-down rows (owner approved); drops.rs and pressure_panel.rs keep only what is Paint's.
+  4. Left of AidCheck tests: invert, wand and transform commit (guides and select all/deselect are done).
+  5. Size tokens: the ~117 local size consts and raw vec2 literals in paint/ become docs/design.md tokens or window-fraction limits (owner approved).
+  6. Split the `Paint` struct (~145 fields) into parts, last, in small PRs (owner approved the order).
+  Also: move the Paint-only `tool_pins` flag out of the shared `library::Shelf`.
 - Paint Quick access (card 227): taking out or moving an entry has no undo, and brush tiles in the Brushes dock have no right-click "Add to Quick access" (they reach it by dragging onto the dock).
 - Paint tool column (card 226): a dragged tool always joins the target's group, so a tool cannot start a group of its own, and a moved tool keeps its own group colour among the others. Consider a drop in the gap between groups that makes a new group.
 - Paint text tool (low priority, owner 2026-12-15): add text boxes and make it fast (currently too bare and laggy).
