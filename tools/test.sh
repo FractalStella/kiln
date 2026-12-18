@@ -184,6 +184,9 @@ window=(
   modules::paint::tabs::paint::tests::new_file_opens_the_new_canvas_window
   modules::paint::tabs::paint::tests::canvas_changes_keep_every_layer_and_one_undo_step
   modules::paint::tabs::paint::tests::the_transform_box_keeps_soft_pixels_and_the_selection_shape
+  modules::paint::tabs::paint::aids::tests::guide_changes_undo_and_redo_in_order
+  modules::paint::tabs::paint::aids::tests::selection_changes_undo_and_redo_in_order
+  modules::paint::tabs::paint::aids::tests::an_aid_changed_with_no_edit_is_reported
   app::shell::dogfood::library_offers_the_latest_edit_not_a_stale_copy
 )
 listed="$("$TEST_BIN" --ignored --list 2>/dev/null | sed -n 's/: test$//p')"
