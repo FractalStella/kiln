@@ -187,8 +187,9 @@ impl Paint {
             });
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 if let Some(name) = &mut self.quick_renaming {
-                    let field = ui
-                        .add(egui::TextEdit::singleline(name).id(egui::Id::new("paint_quick_rename")).desired_width(ui.available_width()));
+                    let field = ui.add(
+                        egui::TextEdit::singleline(name).id(egui::Id::unique("paint_quick_rename")).desired_width(ui.available_width()),
+                    );
                     field.request_focus();
                     if field.lost_focus() {
                         // Enter or a click away keeps the name; Esc keeps the old one.
