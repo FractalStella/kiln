@@ -96,7 +96,7 @@ pub fn state_card(
             });
             if known.is_none_or(|k| (k - row.inner).abs() > 0.5) {
                 ui.data_mut(|d| d.insert_temp(row_id, row.inner));
-                ui.ctx().request_discard("state card buttons measured: centring them");
+                crate::ui::pointer::discard_pass(ui.ctx(), "state card buttons measured: centring them");
             }
             if !note.is_empty() {
                 ui.add_space(super::size::GAP_M);

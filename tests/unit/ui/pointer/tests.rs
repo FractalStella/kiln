@@ -68,3 +68,22 @@ fn leaving_the_window_forgets_the_position() {
     s.absorb(&mut vec![moved(10.0, 10.0), Event::PointerGone], 0.0, false);
     assert_eq!(s.exact, None);
 }
+
+/// How many passes a frame with these events takes when its UI asks to throw its pass away.
+fn passes_with(events: Vec<Event>) -> usize {
+    let ctx = Context::default();
+    let raw = RawInput { events, ..Default::default() };
+    ctx.run_ui(raw, |ui| discard_pass(ui.ctx(), "test")).platform_output.num_completed_passes
+}
+
+#[test]
+fn a_pass_with_only_pointer_moves_is_drawn_again() {
+    assert_eq!(passes_with(vec![moved(10.0, 10.0)]), 2);
+}
+
+#[test]
+fn a_pass_with_a_press_or_release_is_never_thrown_away() {
+    // egui gives a frame's input only to its first pass, so throwing it away lost the click (QA-0254).
+    assert_eq!(passes_with(vec![press(true)]), 1);
+    assert_eq!(passes_with(vec![press(false)]), 1);
+}
