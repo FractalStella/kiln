@@ -289,7 +289,6 @@ impl Stack {
     pub(super) fn push(&mut self, step: Step) {
         let len = self.history.len();
         self.merges.retain(|m| m.pos < len);
-        self.pushes += 1;
         self.history.push((step, crate::util::time::unix_now()));
         if self.history.len() > KEPT {
             self.drop_oldest(1);

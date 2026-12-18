@@ -13,33 +13,11 @@ pub(super) fn same_shape(a: &Option<lasso::Shape>, b: &Option<lasso::Shape>) -> 
 }
 
 impl Paint {
-    /// Each change of the selection is one undo step, in order with the paint steps, so Ctrl+Z takes back a lasso or
-    /// marquee. Seen once a frame. While a tool, transform or adjustment is open the "before" is kept; a change that
-    /// arrives with another step (a move of the pixels, a transform) rides on that step and makes none of its own.
-    pub(super) fn track_selection(&mut self, d: &mut Doc) {
-        if self.sel_of != Some(d.id) {
-            self.sel_seen = None;
-            return;
-        }
-        if self.drag.is_some() || self.xform.is_some() || self.live.is_some() || self.fx_drag.is_some() {
-            return;
-        }
-        let now: SelState = (self.sel, self.shape.clone());
-        if let Some((id, was_sel, was_shape, pushes)) = self.sel_seen.take()
-            && id == d.id
-            && pushes == d.stack.pushes
-            && (was_sel != now.0 || !same_shape(&was_shape, &now.1))
-        {
-            d.stack.push_aid(super::aids::Aid::Selection((was_sel, was_shape)), super::aids::Aid::Selection(now.clone()));
-        }
-        self.sel_seen = Some((d.id, now.0, now.1, d.stack.pushes));
-    }
-    /// After an undo or redo: an aid step puts its state back, and the selection tracker takes the result as seen.
+    /// After an undo or redo: an aid step puts its state back.
     fn apply_selection_step(&mut self, d: &mut Doc) {
         if let Some(aid) = d.stack.applied.take() {
             self.put_aid(d, aid);
         }
-        self.sel_seen = Some((d.id, self.sel, self.shape.clone(), d.stack.pushes));
     }
 
     pub(super) fn inside_selection(&self, x: i32, y: i32) -> bool {
@@ -68,6 +46,12 @@ impl Paint {
     /// The one way to clear a selection, for every selection tool: a click away, Esc, Ctrl+D (as in painting apps; the
     /// module-scope rule in docs/design.md) and Edit > Deselect.
     pub(super) fn deselect(&mut self) {
+        self.sel_edit();
+        self.drop_selection();
+    }
+    /// Clears the selection without an undo step of its own: for changes that are a step already (a canvas resize).
+    pub(super) fn drop_selection(&mut self) {
+        self.aid_check.excuse();
         self.sel = None;
         self.shape = None;
         self.float = None;
@@ -134,6 +118,8 @@ impl Paint {
         if self.xform.is_some() {
             return self.xform_undo(doc);
         }
+        // Edits waiting to be filed go first, so the undo takes them back and not the step before.
+        self.flush_aids(doc);
         let size = (doc.buf.w, doc.buf.h);
         if doc.stack.undo(&mut doc.buf) {
             self.after_history(doc, size);
@@ -150,6 +136,7 @@ impl Paint {
         if self.live.is_some() {
             return;
         }
+        self.flush_aids(doc);
         let size = (doc.buf.w, doc.buf.h);
         if doc.stack.redo(&mut doc.buf) {
             self.after_history(doc, size);
@@ -198,7 +185,7 @@ impl Paint {
     /// selection goes and the view fits again.
     pub(super) fn after_history(&mut self, doc: &Doc, size: (i32, i32)) {
         if (doc.buf.w, doc.buf.h) != size {
-            self.deselect();
+            self.drop_selection();
             self.outline.clear();
             self.fit_pending = true;
         }

@@ -11,3 +11,4 @@
 2026-12-17 Hold to snap hidden: no toolbar switch; HOLD_SNAP_ON = false in paint.rs gates strokes.rs hold_snap; code kept. Branch claude/project-thread-wfqff6.
 2026-12-18 Paint: one tool table (tools.rs SPECS) replaces TOOLS, TOOL_GROUPS and ~30 written tool lists; Hidden/HIDDEN replaces HOLD_SNAP_ON and the Text tool early return (card 221).
 2026-12-18 Paint: guides and drawing rulers undo as Step::Aid (aids.rs); Step::Select and sel_apply folded into it (card 231).
+2026-12-18 Paint: selection undo recorded explicitly (sel_edit) instead of the frame tracker; AidCheck flags unrecorded aid changes in debug builds (card 231 part 2).

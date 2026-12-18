@@ -158,6 +158,7 @@ impl Paint {
                     self.guides.clear();
                     self.assist.clear();
                     self.aid_edits.clear();
+                    self.aid_check.forget();
                     self.linked = None;
                     self.clone_src = None;
                     self.layer_thumbs.clear();
@@ -292,7 +293,7 @@ impl Paint {
         doc.buf.guard = None;
         doc.buf.lock_alpha = false;
         doc.stack.reshape(&mut doc.buf, label, frame, f);
-        self.deselect();
+        self.drop_selection();
         self.outline.clear();
         self.fit_pending = true;
         Self::mark_changed(doc);

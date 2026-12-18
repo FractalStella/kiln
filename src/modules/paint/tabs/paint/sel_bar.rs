@@ -148,6 +148,7 @@ impl Paint {
 
     /// Makes `shape` the selection; nothing left means nothing selected.
     pub(super) fn reshape(&mut self, shape: Option<lasso::Shape>) {
+        self.sel_edit();
         self.float = None;
         if shape.is_none() {
             self.status = "Nothing is left selected".into();

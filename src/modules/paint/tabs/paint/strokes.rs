@@ -3,6 +3,8 @@ use super::*;
 
 impl Paint {
     pub(super) fn begin_draw(&mut self, doc: &mut Doc, x: i32, y: i32, button: u8, alt: bool, ctrl: bool) {
+        // Any drag may move or change the selection; it is one step, filed once the drag ends (no step if unchanged).
+        self.sel_edit();
         // The Rotate tool turns the view (input.rs); a press it does not take, on a board or with the right button, paints nothing.
         if self.tool.kind() == ToolKind::View {
             return;
@@ -457,6 +459,7 @@ impl Paint {
     /// Sets the selection to `new`, joined with the one there was when the press came (`base`: Shift adds, Alt takes away,
     /// both keep the overlap). A click or a tiny loop leaves the selection as it was.
     pub(super) fn join_sel(&mut self, base: Option<(Rect, Option<lasso::Shape>)>, new: Option<lasso::Shape>) {
+        self.sel_edit();
         let Some((rect, shape)) = base else {
             self.shape = new;
             self.sel = self.shape.as_ref().map(|s| s.area);
@@ -558,7 +561,11 @@ impl Paint {
                     }
                 }
                 if doc.buf.end() {
-                    doc.stack.wrote();
+                    // Carried pixels move the selection with them: one step holds both.
+                    match d.mv.is_some().then(|| self.take_sel_edit(doc.id)).flatten() {
+                        Some(before) => doc.stack.wrote_moving(before, (self.sel, self.shape.clone())),
+                        None => doc.stack.wrote(),
+                    }
                     Self::mark_changed(doc);
                 }
                 doc.buf.guard = None;
