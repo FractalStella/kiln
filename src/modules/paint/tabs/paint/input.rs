@@ -368,6 +368,9 @@ impl Paint {
         if self.opts.grid {
             flags |= canvas::F_GRID;
         }
+        if self.opts.hard_pixels {
+            flags |= canvas::F_HARD;
+        }
         if self.flip_view {
             flags |= canvas::F_FLIP_X;
         }

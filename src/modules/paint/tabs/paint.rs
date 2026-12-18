@@ -502,6 +502,8 @@ pub struct Paint {
     drop_seen: bool,
     /// Each brush's own changed settings (QA-0088), see `Saved::brush_tweaks`.
     brush_tweaks: std::collections::BTreeMap<String, crate::gfx::brush::model::Brush>,
+    /// The current brush's new stored version, when the Brushes module changed it while Paint holds changes to it (QA-0241).
+    brush_changed: Option<crate::gfx::brush::model::Brush>,
     /// The paint a wet brush that is not cleaned still holds from its last stroke, with its brush's id (QA-0165).
     wet_carry: Option<(String, crate::gfx::brush::wet::Carry)>,
     /// Paper left wet by watercolour strokes that bled, with the canvas it is on (QA-0208, wet on wet).

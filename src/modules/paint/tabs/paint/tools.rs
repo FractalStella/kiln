@@ -139,6 +139,8 @@ pub struct Opts {
     /// Resting the pen at the end of a freehand stroke snaps it to a line, rectangle or ellipse (QA-0203).
     pub hold_snap: bool,
     pub grid: bool,
+    /// The canvas is drawn with hard square pixels at every zoom (pixel art); off, it is filtered (QA-0245).
+    pub hard_pixels: bool,
     /// Rulers, guides, the layout grid (every `grid_step` pixels, in `grid_colour`) and snapping to them (QA-0186).
     pub rulers: bool,
     pub show_guides: bool,
@@ -253,6 +255,7 @@ impl Default for Opts {
             wrap: false,
             hold_snap: false,
             grid: false,
+            hard_pixels: false,
             rulers: false,
             show_guides: true,
             layout_grid: false,

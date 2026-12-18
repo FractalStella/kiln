@@ -76,6 +76,8 @@ pub const F_SRGB: u32 = 4;
 pub const F_FLIP_X: u32 = 16;
 /// The texture is premultiplied by alpha (the GPU layer stack's picture).
 pub const F_PREMUL: u32 = 32;
+/// Sample the picture without filtering (pixel art).
+pub const F_HARD: u32 = 64;
 
 pub struct Pipes {
     pipe: wgpu::RenderPipeline,
