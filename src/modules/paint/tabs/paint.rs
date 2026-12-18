@@ -584,7 +584,6 @@ pub struct Paint {
     page_px: egui::Vec2,
 }
 
-
 /// What the cursor's tip edge was made from: the tip's name and picture size, its type and hardness.
 type TipKey = (String, u64, usize, u32);
 use crate::ui::egui_util::rgb as c32;
