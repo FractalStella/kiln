@@ -253,7 +253,6 @@ fn every_tool_has_one_spec_with_a_unique_action() {
         Tool::Eraser,
         Tool::Fill,
         Tool::Dither,
-        Tool::Spray,
         Tool::Line,
         Tool::Rect,
         Tool::Ellipse,
@@ -264,8 +263,6 @@ fn every_tool_has_one_spec_with_a_unique_action() {
         Tool::Text,
         Tool::Move,
         Tool::Wand,
-        Tool::Smudge,
-        Tool::Blur,
         Tool::Clone,
         Tool::Heal,
         Tool::Rotate,
@@ -285,7 +282,7 @@ fn capabilities_come_from_the_kind() {
     assert!(Tool::Lasso.snaps() && Tool::Rect.snaps() && !Tool::Brush.snaps());
     assert!(Tool::Brush.freehand() && Tool::Eraser.freehand() && !Tool::Line.freehand());
     assert!(Tool::Line.sized() && !Tool::Fill.sized());
-    assert!(Tool::Pencil.spec().symmetry && !Tool::Smudge.spec().symmetry && !Tool::Fill.spec().symmetry);
+    assert!(Tool::Pencil.spec().symmetry && !Tool::Clone.spec().symmetry && !Tool::Fill.spec().symmetry);
     assert!(!Tool::Eraser.spec().lays_colour && Tool::Gradient.spec().lays_colour);
     assert!(Tool::Eraser.spec().smooth && Tool::Ellipse.spec().smooth && !Tool::Pencil.spec().smooth);
 }
@@ -293,7 +290,16 @@ fn capabilities_come_from_the_kind() {
 #[test]
 fn hidden_parts_stay_out_of_sight() {
     assert!(hidden(Hidden::TextTool) && !Tool::Text.shown());
+    // Picked through their pinned brushes (card 225): no button or action of their own.
+    assert!(!Tool::Dither.shown() && !Tool::Clone.shown() && !Tool::Heal.shown() && Tool::Brush.shown());
     assert!(hidden(Hidden::HoldSnap));
     assert!(Tool::Brush.shown());
     assert!(!Tool::Rotate.spec().symmetry && !Tool::Rotate.spec().lays_colour);
+}
+
+#[test]
+fn the_tools_that_became_brushes_load_as_the_brush() {
+    for old in ["Smudge", "Blur", "Spray"] {
+        assert_eq!(serde_json::from_str::<Tool>(&format!("\"{old}\"")).unwrap(), Tool::Brush);
+    }
 }

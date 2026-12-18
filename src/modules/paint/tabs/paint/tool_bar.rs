@@ -60,9 +60,14 @@ const CLOSE_GAPS: &str = "Close gaps ";
 const CLOSE_GAPS_TIP: &str = "The widest opening in the lines that the area does not leak through (Fill and Magic Wand)";
 
 impl Paint {
-    /// The tool the column lights: Smudge and Blur are the Brush tool with their brush.
-    pub(super) fn shown_tool(&self) -> Tool {
-        [Tool::Smudge, Tool::Blur].into_iter().find(|t| self.tool_lit(*t)).unwrap_or(self.tool)
+    /// The picture and name the tool bar badge and the cursor show: a pinned brush's own while one is in use (it
+    /// stands in the column as a tool, card 225), else the tool's.
+    pub(super) fn shown_tool(&self) -> (super::tool_icons::Icon, String) {
+        if self.tool.kind() == ToolKind::Brush && self.on_pinned_brush() {
+            (super::tool_icons::Icon::of_brush(&self.opts.brush), self.opts.brush.name.clone())
+        } else {
+            (super::tool_icons::Icon::Tool(self.tool), self.tool.name().to_string())
+        }
     }
 
     /// The pixel the Clone stamp or Healing brush copies from now: the set point, or that point carried by the pen's
@@ -82,18 +87,21 @@ impl Paint {
     // Module exception to "one entry point per feature" (owner, 2026-12-16): the brush's Size, Opacity, Flow and
     // Steady are in the bar and again in the brush drop-down's sections, like Procreate.
     pub(super) fn tool_bar(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
-        let shown = self.shown_tool();
+        let (pic, shown) = self.shown_tool();
         let boxed = self.xform.is_some();
         let pending = boxed && self.dialog.is_none();
-        let (name, colour, icon) =
-            if boxed { ("Free transform", GROUP_5, Tool::Select) } else { (tool_name(shown), super::chrome::tool_colour(shown), shown) };
+        let (name, colour, icon) = if boxed {
+            ("Free transform", GROUP_5, super::tool_icons::Icon::Tool(Tool::Select))
+        } else {
+            (shown.as_str(), super::chrome::tool_colour(self.tool), pic)
+        };
         self.bar_rulers = doc.as_ref().is_some_and(|d| !d.stack.rulers_shown().is_empty());
         let me = std::cell::RefCell::new(&mut *self);
         let out = crate::ui::dock::tool_bar_drawn(
             ui,
             name,
             colour,
-            |p, c, col| super::tool_icon(p, icon, c, col),
+            |p, c, col| super::tool_icons::paint_icon(p, icon, c, col),
             pending,
             |ui| {
                 if boxed {
@@ -174,13 +182,13 @@ impl Paint {
         if self.is_soft(tool) {
             // The brush's own name, short, beside its icon (mockup brush_dropdown.png); a click drops its settings
             // down under it. The smooth eraser's button opens its own brush's settings.
-            // A brush named as the tool (Eraser, Smudge, Blur) would print the name twice: the button says Settings.
+            // A brush named as the badge (Eraser, a pinned brush) would print the name twice: the button says Settings.
             let (icon, name, tip) = if tool == Tool::Eraser {
                 ("eraser", format!("{} settings", tool_name(tool)), "Eraser settings: tip, stroke, pressure and tilt".to_string())
-            } else if self.opts.brush.name == tool_name(self.shown_tool()) {
+            } else if self.opts.brush.name == self.shown_tool().1 {
                 (
                     "brush",
-                    format!("{} settings", tool_name(tool)),
+                    format!("{} settings", self.opts.brush.name),
                     format!("Brush settings: {}. Click for all of them", self.opts.brush.name),
                 )
             } else {

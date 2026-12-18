@@ -337,7 +337,7 @@ const WET: [Wet; 9] = [
     },
 ];
 
-/// The ids of the Smudge, Blur and Spray brushes, which Paint's tool column picks.
+/// The ids of the Smudge, Blur and Spray brushes, which Paint pins to its tool column.
 pub const SMUDGE: &str = "kiln-builtin-smudge";
 pub const BLUR: &str = "kiln-builtin-blur";
 pub const SPRAY: &str = "kiln-builtin-spray";

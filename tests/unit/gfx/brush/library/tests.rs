@@ -62,6 +62,7 @@ fn a_shelf_reads_back_what_it_wrote() {
         favourites: vec!["a".into()],
         order: vec!["b".into(), "a".into()],
         pins: vec![Pin { uuid: "a".into(), keys: "Shift+B".into() }],
+        tool_pins: true,
     };
     let back: Shelf = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
     assert_eq!(back, s);
