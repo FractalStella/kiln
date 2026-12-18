@@ -1,4 +1,5 @@
 use super::*;
+use crate::gfx::brush::settings::key;
 #[test]
 fn a_hand_drawn_stroke_paints_where_it_was_drawn() {
     let look = Look { main: [0.0, 0.0, 0.0], second: [1.0, 0.0, 0.0], bg: 0 };
@@ -54,7 +55,7 @@ fn kiln_paint_draws_every_preset_too() {
     let look = Look { main: [0.1, 0.1, 0.3], second: [0.9, 0.3, 0.2], bg: 0 };
     for b in super::super::kiln::builtins() {
         // Smudge and Blur carry no paint of their own: over a flat preview paper they lay down only the paper.
-        if b.on(KILN, "wet_on") && b.num(KILN, "wet_load") == 0.0 {
+        if b.on(KILN, key::WET_ON) && b.num(KILN, key::WET_LOAD) == 0.0 {
             continue;
         }
         let px = render(KILN, b, 160, 80, &look);
@@ -73,7 +74,7 @@ fn a_direction_turns_the_short_way_round() {
 #[test]
 fn a_tip_outline_follows_the_tip_shape() {
     let mut b = super::super::model::preset("Inking pen");
-    b.vals.set("tip_kind", 0.0);
+    b.vals.set(key::TIP_KIND, 0.0);
     b.pics[0].builtin = "Square".into();
     let far = |b: &super::super::model::Brush| b.tip_outline().iter().map(|p| (p.0 * p.0 + p.1 * p.1).sqrt()).fold(0.0_f32, f32::max);
     assert!(far(&b) > 1.2, "a square tip reaches its corners");
@@ -109,8 +110,8 @@ fn paper_is_fixed_to_the_canvas_and_breaks_up_a_stroke() {
 fn impasto_lights_the_side_facing_the_light() {
     let mut b = Brush::default();
     assert!(Relief::new(KILN, &b).is_none(), "no impasto by default");
-    b.vals.set("impasto", 100.0);
-    b.vals.set("impasto_light", 90.0);
+    b.vals.set(key::IMPASTO, 100.0);
+    b.vals.set(key::IMPASTO_LIGHT, 90.0);
     assert!(Relief::new(CSP, &b).is_none(), "Kiln Paint's own setting");
     let r = Relief::new(KILN, &b).expect("impasto");
     // A band of paint across rows 4 to 11 of a 16 × 16 block; the light is at the top.
@@ -131,7 +132,7 @@ fn granulation_settles_in_the_valleys() {
     assert!(settle(0.5, 1.0, 1.0) < 0.5, "peak gets less");
     assert_eq!(settle(0.5, 0.0, 1.0), 0.5, "no granulation, no change");
     let mut b = Brush::default();
-    b.vals.set("granulate", 50.0);
+    b.vals.set(key::GRANULATE, 50.0);
     assert_eq!(granulation(KILN, &b), 0.5);
     assert_eq!(granulation(PS, &b), 0.0);
 }

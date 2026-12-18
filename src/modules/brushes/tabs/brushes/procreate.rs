@@ -2,6 +2,7 @@ use super::bplist::{V, s, write, xml};
 use super::engine::{Look, render};
 use super::model::Brush;
 use super::settings::{Dyn, PC, PRESS, RAND, SPEED, TILT};
+use crate::gfx::brush::settings::key;
 use std::io::Write;
 
 fn blend_no(i: usize) -> i64 {
@@ -28,9 +29,9 @@ fn curve(d: Dyn) -> Vec<(f64, f64)> {
 }
 
 pub fn archive(b: &Brush) -> Vec<u8> {
-    let n = |id: &str| b.num(PC, id) as f64;
-    let on = |id: &str| b.on(PC, id);
-    let pct = |id: &str| n(id) / 100.0;
+    let n = |id: crate::gfx::brush::settings::Key| b.num(PC, id) as f64;
+    let on = |id: crate::gfx::brush::settings::Key| b.on(PC, id);
+    let pct = |id: crate::gfx::brush::settings::Key| n(id) / 100.0;
     let mut kv: Vec<(String, V)> = super::pc_defaults::DEFAULTS
         .iter()
         .map(|(k, t, v)| {
@@ -54,107 +55,107 @@ pub fn archive(b: &Brush) -> Vec<u8> {
     let r = V::Real;
     let bo = V::Bool;
     let (sz, op, fl, ro, gd, fg) = (
-        b.dynm(PC, "size_dyn"),
-        b.dynm(PC, "opacity_dyn"),
-        b.dynm(PC, "flow_dyn"),
-        b.dynm(PC, "roundness_dyn"),
-        b.dynm(PC, "grain_depth_dyn"),
-        b.dynm(PC, "fgbg_dyn"),
+        b.dynm(PC, key::SIZE_DYN),
+        b.dynm(PC, key::OPACITY_DYN),
+        b.dynm(PC, key::FLOW_DYN),
+        b.dynm(PC, key::ROUNDNESS_DYN),
+        b.dynm(PC, key::GRAIN_DEPTH_DYN),
+        b.dynm(PC, key::FGBG_DYN),
     );
     set("version", V::Int(4));
-    set("plotSpacing", r((n("spacing") / 100.0).clamp(0.0, 2.0)));
-    set("plotJitter", r(3.0 * pct("pc_jitter").powf(2.2)));
-    set("dynamicsFalloff", r(pct("pc_falloff")));
-    set("plotSmoothing", r(pct("stabilize")));
-    set("dynamicsPressureSmoothing", r(pct("pc_streamline_press")));
-    set("plotMovingAverageStabilization", r(pct("pc_stabilization")));
-    set("plotFFTSmoothingAmount", r(pct("pc_motion")));
-    set("plotFFTSmoothingBias", r(pct("pc_motion_expr")));
-    set("pencilTaperStartLength", r(pct("taper_start")));
-    set("pencilTaperEndLength", r(pct("taper_end")));
-    set("pencilTaperSize", r(if on("taper_size") { pct("pc_taper_size") } else { 0.0 }));
-    set("pencilTaperOpacity", r(pct("pc_taper_opacity")));
-    set("pencilTaperShape", r(pct("pc_taper_tip")));
-    set("pencilTipAnimation", bo(on("pc_tip_anim")));
-    set("taperPressure", r(pct("pc_taper_pressure")));
-    set("taperVersion", V::Int(if on("pc_classic_taper") { 0 } else { 1 }));
-    set("taperStartLength", r(pct("pc_touch_start")));
-    set("taperEndLength", r(pct("pc_touch_end")));
-    set("taperSize", r(pct("pc_taper_size")));
-    set("taperOpacity", r(pct("pc_taper_opacity")));
-    set("shapeRotation", r(pct("pc_rotation")));
-    set("shapeScatter", r((pct("scatter")).min(1.0) * 2.0));
-    set("shapeCount", r(((n("count") - 1.0) / 15.0).clamp(0.0, 1.0)));
-    set("shapeCountJitter", r(pct("count_jitter")));
-    set("shapeRandomise", bo(on("pc_randomized")));
-    set("shapeAzimuth", bo(on("pc_azimuth")));
-    set("shapeInverted", bo(on("pc_invert_shape")));
-    set("shapeRoundness", r(pct("roundness")));
-    let filt = b.pick(PC, "pc_shape_filter");
+    set("plotSpacing", r((n(key::SPACING) / 100.0).clamp(0.0, 2.0)));
+    set("plotJitter", r(3.0 * pct(key::PC_JITTER).powf(2.2)));
+    set("dynamicsFalloff", r(pct(key::PC_FALLOFF)));
+    set("plotSmoothing", r(pct(key::STABILIZE)));
+    set("dynamicsPressureSmoothing", r(pct(key::PC_STREAMLINE_PRESS)));
+    set("plotMovingAverageStabilization", r(pct(key::PC_STABILIZATION)));
+    set("plotFFTSmoothingAmount", r(pct(key::PC_MOTION)));
+    set("plotFFTSmoothingBias", r(pct(key::PC_MOTION_EXPR)));
+    set("pencilTaperStartLength", r(pct(key::TAPER_START)));
+    set("pencilTaperEndLength", r(pct(key::TAPER_END)));
+    set("pencilTaperSize", r(if on(key::TAPER_SIZE) { pct(key::PC_TAPER_SIZE) } else { 0.0 }));
+    set("pencilTaperOpacity", r(pct(key::PC_TAPER_OPACITY)));
+    set("pencilTaperShape", r(pct(key::PC_TAPER_TIP)));
+    set("pencilTipAnimation", bo(on(key::PC_TIP_ANIM)));
+    set("taperPressure", r(pct(key::PC_TAPER_PRESSURE)));
+    set("taperVersion", V::Int(if on(key::PC_CLASSIC_TAPER) { 0 } else { 1 }));
+    set("taperStartLength", r(pct(key::PC_TOUCH_START)));
+    set("taperEndLength", r(pct(key::PC_TOUCH_END)));
+    set("taperSize", r(pct(key::PC_TAPER_SIZE)));
+    set("taperOpacity", r(pct(key::PC_TAPER_OPACITY)));
+    set("shapeRotation", r(pct(key::PC_ROTATION)));
+    set("shapeScatter", r((pct(key::SCATTER)).min(1.0) * 2.0));
+    set("shapeCount", r(((n(key::COUNT) - 1.0) / 15.0).clamp(0.0, 1.0)));
+    set("shapeCountJitter", r(pct(key::COUNT_JITTER)));
+    set("shapeRandomise", bo(on(key::PC_RANDOMIZED)));
+    set("shapeAzimuth", bo(on(key::PC_AZIMUTH)));
+    set("shapeInverted", bo(on(key::PC_INVERT_SHAPE)));
+    set("shapeRoundness", r(pct(key::ROUNDNESS)));
+    let filt = b.pick(PC, key::PC_SHAPE_FILTER);
     set("shapeFilter", bo(filt > 0));
     set("shapeFilterMode", V::Int(if filt == 2 { 1 } else { 0 }));
-    set("oriented", bo(on("pc_orient_screen")));
+    set("oriented", bo(on(key::PC_ORIENT_SCREEN)));
     set("dynamicsPressureShapeRoundness", r(1.0 - amount(ro, PRESS) * 0.0));
     set("dynamicsPressureShapeRoundnessMinimum", r(if ro.src & PRESS != 0 { ro.min as f64 } else { 1.0 }));
     set("dynamicsTiltShapeRoundnessMinimum", r(if ro.src & TILT != 0 { ro.min as f64 } else { 1.0 }));
-    if on("grain_on") {
-        set("textureMovement", r(if on("grain_moving") { 1.0 - pct("pc_grain_movement") } else { 1.0 }));
-        set("textureScale", r((n("grain_scale") / 100.0).clamp(0.0, 16.0)));
-        set("textureZoom", r(pct("pc_grain_zoom")));
-        set("textureRotation", r(n("grain_rotation") / 360.0));
-        set("grainDepth", r(pct("grain_depth")));
+    if on(key::GRAIN_ON) {
+        set("textureMovement", r(if on(key::GRAIN_MOVING) { 1.0 - pct(key::PC_GRAIN_MOVEMENT) } else { 1.0 }));
+        set("textureScale", r((n(key::GRAIN_SCALE) / 100.0).clamp(0.0, 16.0)));
+        set("textureZoom", r(pct(key::PC_GRAIN_ZOOM)));
+        set("textureRotation", r(n(key::GRAIN_ROTATION) / 360.0));
+        set("grainDepth", r(pct(key::GRAIN_DEPTH)));
         set("grainDepthMinimum", r(if gd.src != 0 { gd.min as f64 } else { 0.0 }));
         set("grainDepthJitter", r(if gd.src & RAND != 0 { gd.jitter as f64 } else { 0.0 }));
-        set("textureOffsetJitter", bo(on("pc_grain_offset")));
-        set("textureInverted", bo(on("grain_invert")));
-        set("textureBrightness", r(n("grain_brightness") / 150.0));
-        set("textureContrast", r(n("grain_contrast") / 100.0));
-        let gf = b.pick(PC, "pc_grain_filter");
+        set("textureOffsetJitter", bo(on(key::PC_GRAIN_OFFSET)));
+        set("textureInverted", bo(on(key::GRAIN_INVERT)));
+        set("textureBrightness", r(n(key::GRAIN_BRIGHTNESS) / 150.0));
+        set("textureContrast", r(n(key::GRAIN_CONTRAST) / 100.0));
+        let gf = b.pick(PC, key::PC_GRAIN_FILTER);
         set("textureFilter", bo(gf > 0));
         set("textureFilterMode", V::Int(if gf == 2 { 1 } else { 0 }));
-        set("grainBlendMode", V::Int(grain_blend_no(b.pick(PC, "grain_blend"))));
+        set("grainBlendMode", V::Int(grain_blend_no(b.pick(PC, key::GRAIN_BLEND))));
     } else {
         set("grainDepth", r(0.0));
     }
     let (rec, max, modl) =
         [(false, true, false), (false, true, true), (false, false, false), (false, false, true), (true, false, true), (true, false, false)]
-            [b.pick(PC, "pc_render").min(5)];
+            [b.pick(PC, key::PC_RENDER).min(5)];
     set("renderingRecursiveMixing", bo(rec));
     set("renderingMaxTransfer", bo(max));
     set("renderingModulatedTransfer", bo(modl));
-    set("blendMode", V::Int(blend_no(b.pick(PC, "blend"))));
-    set("extendedBlend", V::Int(blend_no(b.pick(PC, "blend"))));
-    set("dynamicsGlazedFlow", r(pct("flow")));
-    set("wetEdgesAmount", r(pct("pc_wet_edges")));
-    set("burntEdgesAmount", r(pct("pc_burnt")));
-    set("burntEdgesBlendMode", V::Int([1, 8, 10][b.pick(PC, "pc_burnt_mode").min(2)]));
-    set("blendGammaCorrect", bo(on("pc_lum_blend")));
-    set("dynamicsMix", r(pct("pc_dilution")));
-    set("dynamicsLoad", r(pct("pc_charge")));
-    set("dynamicsPressureMix", r(pct("pc_attack")));
-    set("dynamicsWetAccumulation", r(pct("pc_pull")));
-    set("dynamicsMixSoftening", r(pct("pc_grade")));
-    set("dynamicsBlur", r(pct("pc_blur")));
-    set("dynamicsBlurJitter", r(pct("pc_blur_jit")));
-    set("dynamicsWetnessJitter", r(pct("pc_wet_jit")));
-    set("dynamicsJitterHue", r(pct("hue_jit")));
-    set("dynamicsJitterSaturation", r(pct("sat_jit")));
-    set("dynamicsJitterLightness", r(pct("bri_jit")));
-    set("dynamicsJitterDarkness", r(pct("pc_dark_jit")));
+    set("blendMode", V::Int(blend_no(b.pick(PC, key::BLEND))));
+    set("extendedBlend", V::Int(blend_no(b.pick(PC, key::BLEND))));
+    set("dynamicsGlazedFlow", r(pct(key::FLOW)));
+    set("wetEdgesAmount", r(pct(key::PC_WET_EDGES)));
+    set("burntEdgesAmount", r(pct(key::PC_BURNT)));
+    set("burntEdgesBlendMode", V::Int([1, 8, 10][b.pick(PC, key::PC_BURNT_MODE).min(2)]));
+    set("blendGammaCorrect", bo(on(key::PC_LUM_BLEND)));
+    set("dynamicsMix", r(pct(key::PC_DILUTION)));
+    set("dynamicsLoad", r(pct(key::PC_CHARGE)));
+    set("dynamicsPressureMix", r(pct(key::PC_ATTACK)));
+    set("dynamicsWetAccumulation", r(pct(key::PC_PULL)));
+    set("dynamicsMixSoftening", r(pct(key::PC_GRADE)));
+    set("dynamicsBlur", r(pct(key::PC_BLUR)));
+    set("dynamicsBlurJitter", r(pct(key::PC_BLUR_JIT)));
+    set("dynamicsWetnessJitter", r(pct(key::PC_WET_JIT)));
+    set("dynamicsJitterHue", r(pct(key::HUE_JIT)));
+    set("dynamicsJitterSaturation", r(pct(key::SAT_JIT)));
+    set("dynamicsJitterLightness", r(pct(key::BRI_JIT)));
+    set("dynamicsJitterDarkness", r(pct(key::PC_DARK_JIT)));
     set("jitterSecondary", r(if fg.src & RAND != 0 { fg.jitter as f64 } else { 0.0 }));
-    set("dynamicsJitterStrokeHue", r(pct("pc_stroke_hue")));
-    set("dynamicsJitterStrokeSaturation", r(pct("pc_stroke_sat")));
-    set("dynamicsJitterStrokeLightness", r(pct("pc_stroke_bri")));
-    set("dynamicsJitterStrokeDarkness", r(pct("pc_stroke_dark")));
-    set("jitterStrokeSecondary", r(pct("pc_stroke_sec")));
-    set("dynamicsPressureHue", r(pct("pc_press_hue")));
-    set("dynamicsPressureSaturation", r(pct("pc_press_sat")));
-    set("dynamicsPressureBrightness", r(pct("pc_press_bri")));
-    set("dynamicsPressureSecondaryColor", r(pct("pc_press_sec").max(amount(fg, PRESS))));
-    set("dynamicsTiltHue", r(pct("pc_tilt_hue")));
-    set("dynamicsTiltSaturation", r(pct("pc_tilt_sat")));
-    set("dynamicsTiltBrightness", r(pct("pc_tilt_bri")));
-    set("dynamicsTiltSecondaryColor", r(pct("pc_tilt_sec").max(amount(fg, TILT))));
+    set("dynamicsJitterStrokeHue", r(pct(key::PC_STROKE_HUE)));
+    set("dynamicsJitterStrokeSaturation", r(pct(key::PC_STROKE_SAT)));
+    set("dynamicsJitterStrokeLightness", r(pct(key::PC_STROKE_BRI)));
+    set("dynamicsJitterStrokeDarkness", r(pct(key::PC_STROKE_DARK)));
+    set("jitterStrokeSecondary", r(pct(key::PC_STROKE_SEC)));
+    set("dynamicsPressureHue", r(pct(key::PC_PRESS_HUE)));
+    set("dynamicsPressureSaturation", r(pct(key::PC_PRESS_SAT)));
+    set("dynamicsPressureBrightness", r(pct(key::PC_PRESS_BRI)));
+    set("dynamicsPressureSecondaryColor", r(pct(key::PC_PRESS_SEC).max(amount(fg, PRESS))));
+    set("dynamicsTiltHue", r(pct(key::PC_TILT_HUE)));
+    set("dynamicsTiltSaturation", r(pct(key::PC_TILT_SAT)));
+    set("dynamicsTiltBrightness", r(pct(key::PC_TILT_BRI)));
+    set("dynamicsTiltSecondaryColor", r(pct(key::PC_TILT_SEC).max(amount(fg, TILT))));
     set("dynamicsSpeedSize", r(amount(sz, SPEED)));
     set("dynamicsSpeedOpacity", r(amount(op, SPEED)));
     set("dynamicsJitterSize", r(if sz.src & RAND != 0 { sz.jitter as f64 } else { 0.0 }));
@@ -162,24 +163,24 @@ pub fn archive(b: &Brush) -> Vec<u8> {
     set("dynamicsPressureSize", r(amount(sz, PRESS)));
     set("dynamicsPressureOpacity", r(amount(op, PRESS)));
     set("dynamicsPressureOpacityTransfer", r(amount(fl, PRESS)));
-    set("dynamicsPressureBleed", r(pct("pc_press_bleed")));
+    set("dynamicsPressureBleed", r(pct(key::PC_PRESS_BLEED)));
     set("dynamicsTiltSize", r(amount(sz, TILT)));
     set("dynamicsTiltOpacity", r(amount(op, TILT)));
-    set("dynamicsTiltAngle", r(n("pc_tilt_angle") / 90.0));
-    set("dynamicsTiltGradation", r(pct("pc_tilt_grad")));
-    set("dynamicsTiltBleed", r(pct("pc_tilt_bleed")));
-    set("dynamicsTiltCompression", r(if on("pc_tilt_compress") { 1.0 } else { 0.0 }));
-    set("maxSize", r(pct("pc_size_max")));
-    set("minSize", r(pct("pc_size_min")));
-    set("maxOpacity", r(pct("pc_op_max")));
-    set("minOpacity", r(pct("pc_op_min")));
-    set("paintSize", r((n("size") / 1000.0).clamp(0.01, 1.0)));
-    set("paintOpacity", r(pct("opacity")));
-    set("smudgeOpacity", r(pct("pc_smudge")));
-    set("stamp", bo(on("pc_stamp_preview")));
-    set("previewSize", r(pct("pc_preview_size")));
-    set("metallicAmount", r(pct("pc_metallic")));
-    set("roughnessAmount", r(pct("pc_roughness")));
+    set("dynamicsTiltAngle", r(n(key::PC_TILT_ANGLE) / 90.0));
+    set("dynamicsTiltGradation", r(pct(key::PC_TILT_GRAD)));
+    set("dynamicsTiltBleed", r(pct(key::PC_TILT_BLEED)));
+    set("dynamicsTiltCompression", r(if on(key::PC_TILT_COMPRESS) { 1.0 } else { 0.0 }));
+    set("maxSize", r(pct(key::PC_SIZE_MAX)));
+    set("minSize", r(pct(key::PC_SIZE_MIN)));
+    set("maxOpacity", r(pct(key::PC_OP_MAX)));
+    set("minOpacity", r(pct(key::PC_OP_MIN)));
+    set("paintSize", r((n(key::SIZE) / 1000.0).clamp(0.01, 1.0)));
+    set("paintOpacity", r(pct(key::OPACITY)));
+    set("smudgeOpacity", r(pct(key::PC_SMUDGE)));
+    set("stamp", bo(on(key::PC_STAMP_PREVIEW)));
+    set("previewSize", r(pct(key::PC_PREVIEW_SIZE)));
+    set("metallicAmount", r(pct(key::PC_METALLIC)));
+    set("roughnessAmount", r(pct(key::PC_ROUGHNESS)));
 
     let mut objs: Vec<V> = vec![s("$null"), V::Dict(vec![])];
     let add = |v: V, objs: &mut Vec<V>| -> u32 {
@@ -264,7 +265,7 @@ pub fn archive(b: &Brush) -> Vec<u8> {
 
 pub fn files(b: &Brush) -> Vec<(String, Vec<u8>)> {
     let tip = b.tip_picture();
-    let shape = tip.baked(b.num(PC, "angle"), b.on(PC, "flip_x"), b.on(PC, "flip_y"));
+    let shape = tip.baked(b.num(PC, key::ANGLE), b.on(PC, key::FLIP_X), b.on(PC, key::FLIP_Y));
     let thumb = render(PC, b, 600, 184 * 2, &Look { main: [1.0; 3], second: [0.7; 3], bg: 3 });
     let top: Vec<u8> = thumb[..600 * 184 * 4].to_vec();
     let mut v = vec![

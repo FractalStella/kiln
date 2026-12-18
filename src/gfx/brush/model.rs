@@ -1,5 +1,6 @@
 use super::settings::{Vals, find};
 use super::tips::{Mask, Pic, resolve};
+use crate::gfx::brush::settings::key;
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
 
@@ -66,16 +67,16 @@ impl Brush {
             && (&self.name, &self.author, &self.uuid, &self.pics, &self.group, &self.note)
                 == (&other.name, &other.author, &other.uuid, &other.pics, &other.group, &other.note)
     }
-    pub fn num(&self, app: u8, id: &str) -> f32 {
+    pub fn num(&self, app: u8, id: super::settings::Key) -> f32 {
         if find(id).is_some_and(|s| s.apps & app != 0) { self.vals.num(id) } else { Vals::default().num(id) }
     }
-    pub fn on(&self, app: u8, id: &str) -> bool {
+    pub fn on(&self, app: u8, id: super::settings::Key) -> bool {
         self.num(app, id) >= 0.5
     }
-    pub fn pick(&self, app: u8, id: &str) -> usize {
+    pub fn pick(&self, app: u8, id: super::settings::Key) -> usize {
         self.num(app, id).max(0.0) as usize
     }
-    pub fn dynm(&self, app: u8, id: &str) -> super::settings::Dyn {
+    pub fn dynm(&self, app: u8, id: super::settings::Key) -> super::settings::Dyn {
         if find(id).is_some_and(|s| s.apps & app != 0) {
             let mut d = self.vals.dynm(id);
             d.src &= super::settings::SOURCES.iter().filter(|s| s.3 & app != 0).fold(0, |m, s| m | s.0);
@@ -108,11 +109,11 @@ impl Brush {
             .collect()
     }
     pub fn tip_picture(&self) -> Mask {
-        if self.vals.pick("tip_kind") != 1 {
+        if self.vals.pick(key::TIP_KIND) != 1 {
             return self.mask(0);
         }
         let n = 128;
-        let hard = self.vals.num("hardness") / 100.0;
+        let hard = self.vals.num(key::HARDNESS) / 100.0;
         let a = (0..n * n)
             .map(|i| {
                 let (x, y) = ((i % n) as f32 + 0.5 - n as f32 / 2.0, (i / n) as f32 + 0.5 - n as f32 / 2.0);
@@ -169,86 +170,86 @@ pub fn preset(name: &str) -> Brush {
     let dynp = |src, min| super::settings::Dyn { src, min, ..Default::default() };
     match name {
         "Inking pen" => {
-            v.set("size", 10.0);
-            v.set("spacing", 5.0);
-            v.set("taper_start", 15.0);
-            v.set("taper_end", 20.0);
-            v.set("stabilize", 30.0);
+            v.set(key::SIZE, 10.0);
+            v.set(key::SPACING, 5.0);
+            v.set(key::TAPER_START, 15.0);
+            v.set(key::TAPER_END, 20.0);
+            v.set(key::STABILIZE, 30.0);
             v.d.insert("size_dyn".into(), dynp(1, 0.05));
         }
         "Pencil" => {
-            v.set("size", 8.0);
+            v.set(key::SIZE, 8.0);
             b.pics[0].builtin = "Pencil".into();
-            v.set("tip_kind", 0.0);
-            v.set("spacing", 8.0);
-            v.set("grain_on", 1.0);
-            v.set("grain_depth", 70.0);
+            v.set(key::TIP_KIND, 0.0);
+            v.set(key::SPACING, 8.0);
+            v.set(key::GRAIN_ON, 1.0);
+            v.set(key::GRAIN_DEPTH, 70.0);
             v.d.insert("size_dyn".into(), dynp(1, 0.6));
             v.d.insert("opacity_dyn".into(), dynp(1 | 2, 0.15));
         }
         "Soft airbrush" => {
-            v.set("size", 60.0);
-            v.set("tip_kind", 1.0);
-            v.set("hardness", 0.0);
-            v.set("flow", 12.0);
-            v.set("spacing", 6.0);
+            v.set(key::SIZE, 60.0);
+            v.set(key::TIP_KIND, 1.0);
+            v.set(key::HARDNESS, 0.0);
+            v.set(key::FLOW, 12.0);
+            v.set(key::SPACING, 6.0);
             v.d.insert("size_dyn".into(), dynp(0, 1.0));
             v.d.insert("flow_dyn".into(), dynp(1, 0.0));
         }
         "Chalk" => {
-            v.set("size", 30.0);
+            v.set(key::SIZE, 30.0);
             b.pics[0].builtin = "Chalk".into();
-            v.set("spacing", 12.0);
-            v.set("grain_on", 1.0);
+            v.set(key::SPACING, 12.0);
+            v.set(key::GRAIN_ON, 1.0);
             b.pics[1].builtin = "Rough".into();
             v.d.insert("angle_dyn".into(), super::settings::Dyn { src: 8, jitter: 1.0, ..Default::default() });
             v.d.insert("opacity_dyn".into(), dynp(1, 0.3));
         }
         "Splatter" => {
-            v.set("size", 40.0);
+            v.set(key::SIZE, 40.0);
             b.pics[0].builtin = "Splatter".into();
-            v.set("spacing", 60.0);
-            v.set("scatter", 120.0);
-            v.set("count", 2.0);
-            v.set("count_jitter", 50.0);
-            v.set("spray_on", 1.0);
-            v.set("pc_randomized", 1.0);
+            v.set(key::SPACING, 60.0);
+            v.set(key::SCATTER, 120.0);
+            v.set(key::COUNT, 2.0);
+            v.set(key::COUNT_JITTER, 50.0);
+            v.set(key::SPRAY_ON, 1.0);
+            v.set(key::PC_RANDOMIZED, 1.0);
             v.d.insert("angle_dyn".into(), super::settings::Dyn { src: 8, jitter: 1.0, ..Default::default() });
             v.d.insert("size_dyn".into(), super::settings::Dyn { src: 1 | 8, min: 0.3, jitter: 0.6, ..Default::default() });
         }
         "Watercolor" => {
-            v.set("size", 50.0);
-            v.set("tip_kind", 1.0);
-            v.set("hardness", 30.0);
-            v.set("flow", 35.0);
-            v.set("opacity", 70.0);
-            v.set("wc_on", 1.0);
-            v.set("ps_wet_edges", 1.0);
-            v.set("pc_wet_edges", 60.0);
-            v.set("pc_render", 4.0);
-            v.set("pc_dilution", 40.0);
-            v.set("mix_on", 1.0);
-            v.set("grain_on", 1.0);
-            v.set("grain_depth", 40.0);
+            v.set(key::SIZE, 50.0);
+            v.set(key::TIP_KIND, 1.0);
+            v.set(key::HARDNESS, 30.0);
+            v.set(key::FLOW, 35.0);
+            v.set(key::OPACITY, 70.0);
+            v.set(key::WC_ON, 1.0);
+            v.set(key::PS_WET_EDGES, 1.0);
+            v.set(key::PC_WET_EDGES, 60.0);
+            v.set(key::PC_RENDER, 4.0);
+            v.set(key::PC_DILUTION, 40.0);
+            v.set(key::MIX_ON, 1.0);
+            v.set(key::GRAIN_ON, 1.0);
+            v.set(key::GRAIN_DEPTH, 40.0);
         }
         "Flat paint" => {
-            v.set("size", 36.0);
+            v.set(key::SIZE, 36.0);
             b.pics[0].builtin = "Flat bristle".into();
-            v.set("spacing", 4.0);
-            v.set("follow_line", 1.0);
-            v.set("pc_rotation", 100.0);
+            v.set(key::SPACING, 4.0);
+            v.set(key::FOLLOW_LINE, 1.0);
+            v.set(key::PC_ROTATION, 100.0);
             v.d.insert("angle_dyn".into(), dynp(32, 0.0));
-            v.set("mix_on", 1.0);
-            v.set("paint_amount", 70.0);
-            v.set("pc_charge", 60.0);
+            v.set(key::MIX_ON, 1.0);
+            v.set(key::PAINT_AMOUNT, 70.0);
+            v.set(key::PC_CHARGE, 60.0);
             v.d.insert("size_dyn".into(), dynp(1, 0.5));
         }
         "Calligraphy" => {
-            v.set("size", 26.0);
-            v.set("tip_kind", 1.0);
-            v.set("roundness", 22.0);
-            v.set("angle", 40.0);
-            v.set("spacing", 3.0);
+            v.set(key::SIZE, 26.0);
+            v.set(key::TIP_KIND, 1.0);
+            v.set(key::ROUNDNESS, 22.0);
+            v.set(key::ANGLE, 40.0);
+            v.set(key::SPACING, 3.0);
             v.d.insert("size_dyn".into(), dynp(1, 0.3));
         }
         _ => {}

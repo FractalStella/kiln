@@ -1,5 +1,6 @@
 //! Pointer drawing: press, drag and release of the paint tools, soft strokes, hold-to-snap and lasso points.
 use super::*;
+use crate::gfx::brush::settings::key;
 
 /// The most corners of an open Lasso fill loop drawn as a preview.
 const PREVIEW_POINTS: usize = 160;
@@ -21,7 +22,7 @@ impl Paint {
         }
         let flat: Vec<(f32, f32)> = pts.iter().map(|p| (p.x, p.y)).collect();
         let c = self.paint_colour(1);
-        let alpha = (c[3] as f32 * self.kit.brush().vals.num("opacity") / BRUSH_FULL).round() as u8;
+        let alpha = (c[3] as f32 * self.kit.brush().vals.num(key::OPACITY) / BRUSH_FULL).round() as u8;
         let colour = egui::Color32::from_rgba_unmultiplied(c[0], c[1], c[2], alpha);
         let mut mesh = egui::Mesh::default();
         for p in &pts {
@@ -37,7 +38,7 @@ impl Paint {
     /// back (it covers `1 - steady` of the way to the pointer each move), as a brush stroke's stabiliser does; otherwise
     /// it is the pointer itself.
     fn lasso_follow(&self, at: (f32, f32)) -> (f32, f32) {
-        let steady = if self.opts.lasso_fill { self.kit.brush().vals.num("stabilize") / BRUSH_FULL } else { 0.0 };
+        let steady = if self.opts.lasso_fill { self.kit.brush().vals.num(key::STABILIZE) / BRUSH_FULL } else { 0.0 };
         match self.outline.last() {
             Some(last) if steady > 0.0 => (last.0 + (at.0 - last.0) * (1.0 - steady), last.1 + (at.1 - last.1) * (1.0 - steady)),
             _ => at,

@@ -1,5 +1,6 @@
 //! The small picture drawn for each tool and pinned brush (tool column, tool bar and cursor).
 use super::*;
+use crate::gfx::brush::settings::key;
 use crate::gfx::brush::{engine, live::Paints, model::Brush, settings};
 
 /// A tool's picture, or the picture of what a brush does (the brushes that were tools before card 225 among them).
@@ -24,8 +25,8 @@ impl Icon {
             Paints::Clone => Icon::Clone,
             Paints::Heal => Icon::Heal,
             Paints::Colour if engine::blur_radius(app, b).is_some() => Icon::Blur,
-            Paints::Colour if b.on(app, "wet_on") && b.num(app, "wet_load") <= 0.0 => Icon::Smudge,
-            Paints::Colour if b.on(app, "spray_on") => Icon::Spray,
+            Paints::Colour if b.on(app, key::WET_ON) && b.num(app, key::WET_LOAD) <= 0.0 => Icon::Smudge,
+            Paints::Colour if b.on(app, key::SPRAY_ON) => Icon::Spray,
             Paints::Colour => Icon::Tool(Tool::Brush),
         }
     }

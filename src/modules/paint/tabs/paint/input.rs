@@ -1,5 +1,6 @@
 //! Paint's keyboard shortcuts and the canvas: view, pointer and tool input.
 use super::*;
+use crate::gfx::brush::settings::key;
 
 /// How far, in points, an Alt + right press must move before it sizes the tip instead of picking a colour.
 const SIZE_DRAG_SLOP: f32 = 3.0;
@@ -470,7 +471,7 @@ impl Paint {
         }
         // Where the Clone stamp and Healing brush copy from: a ring with a cross, in the group colour (QA-0188).
         if let (true, Some((sx, sy))) = (resp.hovered() || matches!(self.drag, Some(Drag::Draw(_))), self.clone_marker()) {
-            let (centre, r) = (tp(sx as f32 + 0.5, sy as f32 + 0.5), (self.tool_brush().vals.num("size") * 0.5 * self.zoom).max(5.0));
+            let (centre, r) = (tp(sx as f32 + 0.5, sy as f32 + 0.5), (self.tool_brush().vals.num(key::SIZE) * 0.5 * self.zoom).max(5.0));
             let col = super::chrome::tool_colour(self.tool);
             for (w, c) in [(3.0, crate::theme::BACKGROUND), (1.4, col)] {
                 painter.circle_stroke(centre, r, EStroke::new(w, c));
@@ -493,11 +494,11 @@ impl Paint {
                     let factor = held.map_or(1.0, |p| {
                         crate::gfx::brush::engine::pressure_size_factor(
                             crate::gfx::brush::settings::paint_app(vals),
-                            vals.dynm("size_dyn"),
+                            vals.dynm(key::SIZE_DYN),
                             p,
                         )
                     });
-                    Some(vals.num("size") * factor)
+                    Some(vals.num(key::SIZE) * factor)
                 } else {
                     None
                 };

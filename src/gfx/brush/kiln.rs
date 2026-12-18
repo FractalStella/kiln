@@ -3,7 +3,8 @@
 //! `paint_brushes.json` hold it, and each one becomes a library brush drawn the Kiln Paint way.
 
 use super::model::{self, Brush};
-use super::settings::{Dyn, PRESS, TILT};
+use super::settings::{Dyn, Key, PRESS, TILT};
+use crate::gfx::brush::settings::key;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
@@ -59,15 +60,15 @@ impl Soft {
     pub fn brush(&self, name: &str) -> Brush {
         let mut b = Brush { name: name.into(), ..Brush::default() };
         let v = &mut b.vals;
-        v.set("size", self.size);
-        v.set("hardness", pct(self.hardness));
-        v.set("opacity", pct(self.opacity));
-        v.set("flow", pct(self.flow).max(1.0));
-        v.set("spacing", pct(self.spacing).max(1.0));
-        v.set("stabilize", pct(self.steady));
-        v.set("roundness", pct(self.roundness).max(1.0));
-        v.set("angle", self.angle);
-        v.set("tip_kind", 1.0);
+        v.set(key::SIZE, self.size);
+        v.set(key::HARDNESS, pct(self.hardness));
+        v.set(key::OPACITY, pct(self.opacity));
+        v.set(key::FLOW, pct(self.flow).max(1.0));
+        v.set(key::SPACING, pct(self.spacing).max(1.0));
+        v.set(key::STABILIZE, pct(self.steady));
+        v.set(key::ROUNDNESS, pct(self.roundness).max(1.0));
+        v.set(key::ANGLE, self.angle);
+        v.set(key::TIP_KIND, 1.0);
         let press = |on: bool, min: f32| Dyn { src: if on { PRESS } else { 0 }, min, curve: 1.0, ..Dyn::default() };
         v.d.insert("size_dyn".into(), press(self.pressure_size, PRESSURE_SIZE_MIN));
         v.d.insert("opacity_dyn".into(), press(self.pressure_opacity, PRESSURE_OPACITY_MIN));
@@ -261,7 +262,7 @@ struct Wet {
     group: &'static str,
     note: &'static str,
     soft: Soft,
-    set: &'static [(&'static str, f32)],
+    set: &'static [(Key, f32)],
 }
 const WET: [Wet; 9] = [
     Wet {
@@ -269,21 +270,28 @@ const WET: [Wet; 9] = [
         group: "Wet",
         note: "Carries its colour and drags what it passes over; runs out of paint",
         soft: Soft { size: 24.0, hardness: 0.7, flow: 0.6, spacing: 0.06, steady: 0.2, ..ROUND },
-        set: &[("wet_on", 1.0), ("wet_load", 80.0), ("wet_drag", 60.0), ("mixing", 1.0)],
+        set: &[(key::WET_ON, 1.0), (key::WET_LOAD, 80.0), (key::WET_DRAG, 60.0), (key::MIXING, 1.0)],
     },
     Wet {
         name: "Oil brush",
         group: "Paint",
         note: "Thick, flat bristles: the paint drags and blends into what is wet under it",
         soft: Soft { size: 32.0, hardness: 0.75, flow: 0.5, roundness: 0.5, angle: 35.0, steady: 0.25, pressure_flow: true, ..ROUND },
-        set: &[("wet_on", 1.0), ("wet_load", 90.0), ("wet_drag", 50.0), ("wet_dilution", 10.0), ("impasto", 45.0), ("mixing", 1.0)],
+        set: &[
+            (key::WET_ON, 1.0),
+            (key::WET_LOAD, 90.0),
+            (key::WET_DRAG, 50.0),
+            (key::WET_DILUTION, 10.0),
+            (key::IMPASTO, 45.0),
+            (key::MIXING, 1.0),
+        ],
     },
     Wet {
         name: "Acrylic brush",
         group: "Paint",
         note: "Flat, quick-drying paint: opaque strokes that barely blend",
         soft: Soft { size: 26.0, hardness: 0.85, flow: 0.8, roundness: 0.6, angle: 40.0, steady: 0.2, ..ROUND },
-        set: &[("wet_on", 1.0), ("wet_load", 100.0), ("wet_drag", 15.0), ("mixing", 1.0)],
+        set: &[(key::WET_ON, 1.0), (key::WET_LOAD, 100.0), (key::WET_DRAG, 15.0), (key::MIXING, 1.0)],
     },
     Wet {
         name: "Gouache",
@@ -298,13 +306,13 @@ const WET: [Wet; 9] = [
         note: "Thin, see-through wash that spreads and mixes into the paper around it",
         soft: Soft { size: 40.0, hardness: 0.25, opacity: 0.6, flow: 0.35, spacing: 0.05, steady: 0.15, pressure_flow: true, ..ROUND },
         set: &[
-            ("wet_on", 1.0),
-            ("wet_load", 70.0),
-            ("wet_drag", 70.0),
-            ("wet_dilution", 60.0),
-            ("bleed", 40.0),
-            ("granulate", 35.0),
-            ("mixing", 1.0),
+            (key::WET_ON, 1.0),
+            (key::WET_LOAD, 70.0),
+            (key::WET_DRAG, 70.0),
+            (key::WET_DILUTION, 60.0),
+            (key::BLEED, 40.0),
+            (key::GRANULATE, 35.0),
+            (key::MIXING, 1.0),
         ],
     },
     Wet {
@@ -312,28 +320,28 @@ const WET: [Wet; 9] = [
         group: "Wet",
         note: "Soft, empty brush that blends the paint on the canvas, like a blending brush in real oils",
         soft: Soft { size: 30.0, hardness: 0.4, opacity: 0.6, flow: 0.5, steady: 0.1, pressure_size: false, ..ROUND },
-        set: &[("wet_on", 1.0), ("wet_load", 0.0), ("wet_drag", 70.0), ("wet_blur", 30.0), ("mixing", 1.0)],
+        set: &[(key::WET_ON, 1.0), (key::WET_LOAD, 0.0), (key::WET_DRAG, 70.0), (key::WET_BLUR, 30.0), (key::MIXING, 1.0)],
     },
     Wet {
         name: "Palette knife",
         group: "Wet",
         note: "A flat blade that lays a slab of paint and drags it in one wide stroke",
         soft: Soft { size: 36.0, hardness: 1.0, roundness: 0.12, angle: 0.0, spacing: 0.04, steady: 0.3, pressure_size: false, ..ROUND },
-        set: &[("wet_on", 1.0), ("wet_load", 100.0), ("wet_drag", 80.0), ("impasto", 70.0), ("mixing", 1.0)],
+        set: &[(key::WET_ON, 1.0), (key::WET_LOAD, 100.0), (key::WET_DRAG, 80.0), (key::IMPASTO, 70.0), (key::MIXING, 1.0)],
     },
     Wet {
         name: "Smudge",
         group: "Wet",
         note: "Drags colour along the stroke, like a finger in wet paint",
         soft: Soft { size: 24.0, hardness: 0.3, opacity: 0.5, flow: 0.6, spacing: 0.06, steady: 0.1, pressure_size: false, ..ROUND },
-        set: &[("wet_on", 1.0), ("wet_load", 0.0), ("wet_drag", 65.0)],
+        set: &[(key::WET_ON, 1.0), (key::WET_LOAD, 0.0), (key::WET_DRAG, 65.0)],
     },
     Wet {
         name: "Blur",
         group: "Wet",
         note: "Softens what the brush passes over",
         soft: Soft { size: 24.0, hardness: 0.3, opacity: 0.6, flow: 0.6, spacing: 0.06, steady: 0.1, pressure_size: false, ..ROUND },
-        set: &[("wet_on", 1.0), ("wet_load", 0.0), ("wet_drag", 0.0), ("wet_blur", 100.0)],
+        set: &[(key::WET_ON, 1.0), (key::WET_LOAD, 0.0), (key::WET_DRAG, 0.0), (key::WET_BLUR, 100.0)],
     },
 ];
 
@@ -374,7 +382,7 @@ const PIPELINES: [(&str, &str, f32, Soft); 3] = [
 fn spray_brush() -> Brush {
     let soft = Soft { size: 40.0, hardness: 1.0, flow: 1.0, spacing: 0.25, steady: 0.1, pressure_size: false, ..ROUND };
     let mut b = soft.brush("Spray");
-    for (id, v) in [("spray_on", 1.0), ("spray_size", 8.0), ("spray_density", 12.0), ("spray_dev", 50.0)] {
+    for (id, v) in [(key::SPRAY_ON, 1.0), (key::SPRAY_SIZE, 8.0), (key::SPRAY_DENSITY, 12.0), (key::SPRAY_DEV, 50.0)] {
         b.vals.set(id, v);
     }
     b.group = "Airbrush and markers".into();
@@ -427,9 +435,9 @@ pub fn builtins() -> &'static [Brush] {
             b.note = note.into();
             b.pics[0].builtin = tip.into();
             b.pics[1].builtin = grain.into();
-            b.vals.set("tip_kind", 0.0);
-            b.vals.set("grain_on", 1.0);
-            b.vals.set("grain_depth", depth);
+            b.vals.set(key::TIP_KIND, 0.0);
+            b.vals.set(key::GRAIN_ON, 1.0);
+            b.vals.set(key::GRAIN_DEPTH, depth);
             b
         });
         paint
@@ -438,7 +446,7 @@ pub fn builtins() -> &'static [Brush] {
             .chain(std::iter::once(spray_brush()))
             .chain(PIPELINES.iter().map(|&(name, note, paints, soft)| {
                 let mut b = soft.brush(name);
-                b.vals.set("paints", paints);
+                b.vals.set(key::PAINTS, paints);
                 b.group = "Pattern and copy".into();
                 b.note = note.into();
                 b
@@ -449,17 +457,17 @@ pub fn builtins() -> &'static [Brush] {
                 if let Some(&(_, tip, grain, depth, scale)) = TEXTURES.iter().find(|t| t.0 == b.name) {
                     if !tip.is_empty() {
                         b.pics[0].builtin = tip.into();
-                        b.vals.set("tip_kind", 0.0);
+                        b.vals.set(key::TIP_KIND, 0.0);
                     }
                     if !grain.is_empty() {
                         b.pics[1].builtin = grain.into();
-                        b.vals.set("grain_on", 1.0);
-                        b.vals.set("grain_depth", depth);
-                        b.vals.set("grain_scale", scale);
+                        b.vals.set(key::GRAIN_ON, 1.0);
+                        b.vals.set(key::GRAIN_DEPTH, depth);
+                        b.vals.set(key::GRAIN_SCALE, scale);
                     }
                 }
                 if b.group == "Paint" || PIGMENT.contains(&b.name.as_str()) {
-                    b.vals.set("mixing", 1.0);
+                    b.vals.set(key::MIXING, 1.0);
                 }
                 b.uuid = builtin_uuid(&b.name);
                 b.author = "Kiln".into();

@@ -6,6 +6,7 @@ mod sut;
 pub use crate::gfx::brush::badge::badge;
 pub use crate::gfx::brush::{engine, model, settings, tips};
 
+use crate::gfx::brush::settings::key;
 use crate::modules::{Level, Tab, TabCtx, notify};
 use crate::theme;
 use crate::ui::files;
@@ -479,7 +480,7 @@ impl Brushes {
         let look = self.look();
         let key = Some((b.clone(), look));
         let restart = self.prev_key != key;
-        let scale = (CH as f32 * 0.16 / b.num(PS, "size").max(1.0)).min(1.0);
+        let scale = (CH as f32 * 0.16 / b.num(PS, key::SIZE).max(1.0)).min(1.0);
         if restart {
             self.prev_key = key;
             for p in self.prev.values_mut() {
@@ -1174,7 +1175,7 @@ impl Tab for Brushes {
                 ui.add_space(6.0);
                 let b = self.set[self.info.cur].clone();
                 let n_shown = self.show_apps.iter().filter(|x| **x).count().max(1);
-                let scale = (CH as f32 * 0.16 / b.num(PS, "size").max(1.0)).min(1.0);
+                let scale = (CH as f32 * 0.16 / b.num(PS, key::SIZE).max(1.0)).min(1.0);
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     self.draw_pad(ui, &b, scale);
                     let w = ui.available_width();

@@ -2,6 +2,7 @@
 //! favourites and drag to reorder. The order and favourites are the shared `library::Shelf`.
 use super::Paint;
 use super::brush_panel::{FAVOURITES, MINE};
+use crate::gfx::brush::settings::key;
 use crate::gfx::brush::{kiln, library, model::Brush};
 use crate::theme::size;
 use crate::ui::list_view::{self, ListMode};
@@ -309,7 +310,7 @@ fn tile(
     }
     let what = if b.note.is_empty() { "one of your brushes".to_string() } else { b.note.clone() };
     // The shared tip, as on the pinned brushes: it waits out a pen's shiver and keeps away while a button is down.
-    let tip = format!("{}: {what}. {} px. Click to paint with it", b.name, b.vals.num("size"));
+    let tip = format!("{}: {what}. {} px. Click to paint with it", b.name, b.vals.num(key::SIZE));
     if crate::theme::steady_tip(r.clone(), |ui| {
         ui.label(tip);
     })
