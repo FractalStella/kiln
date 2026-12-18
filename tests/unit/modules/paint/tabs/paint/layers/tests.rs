@@ -6,6 +6,7 @@ fn live() -> PixBuf {
 fn layers_composite_with_modes_opacity_and_clipping() {
     let mut b = live();
     let mut s = Stack::default();
+    s.blend = BlendSpace::Gamma;
     assert!(s.simple());
     s.add(&mut b, None, None);
     b.put(1, 1, [100, 0, 0, 255]);
@@ -166,6 +167,7 @@ fn names(s: &Stack) -> Vec<String> {
 fn with_folder() -> (Stack, PixBuf) {
     let mut b = live();
     let mut s = Stack::default();
+    s.blend = BlendSpace::Gamma;
     s.add_folder(&mut b);
     s.add(&mut b, Some([255u8, 0, 0, 255].repeat(16)), Some("Red".into()));
     s.list[2].open = false;

@@ -1,4 +1,4 @@
-use super::super::layers::{MODES, Stack};
+use super::super::layers::{BlendSpace, MODES, Stack};
 use super::*;
 
 const W: i32 = 64;
@@ -38,8 +38,13 @@ fn find(stack: &Stack, uid: u32) -> usize {
 /// rounds every layer to 8 bits and the GPU does not, and Colour burn, Divide or Darker colour can turn that one
 /// step into a big one; `every_mode_matches_over_one_layer` checks those over an exact picture.
 fn mixed_stack() -> (Stack, PixBuf) {
+    mixed_stack_in(BlendSpace::Gamma)
+}
+
+fn mixed_stack_in(space: BlendSpace) -> (Stack, PixBuf) {
     let mut live = PixBuf::new(W, H, pattern(0).iter().enumerate().map(|(i, v)| if i % 4 == 3 { 255 } else { *v }).collect());
     let mut s = Stack::default();
+    s.blend = space;
     let add = |s: &mut Stack, live: &mut PixBuf, seed: u32, mode: &str, opacity: f32| {
         s.add(live, Some(pattern(seed)), None);
         let k = s.active;
@@ -114,6 +119,18 @@ fn gpu_picture_matches_cpu() {
     let (alpha, premul, straight) = worst_difference(&gs.read(), &cpu);
     eprintln!("worst difference: alpha {alpha}, premultiplied colour {premul}, straight colour {straight}");
     assert!(alpha <= 2 && premul <= 2 && straight <= 2, "alpha {alpha}, premultiplied {premul}, straight {straight}");
+}
+
+/// Linear-light blending (the default for new canvases) draws on the GPU too. Dark colours are coarser to encode, so
+/// it may differ from the CPU picture by a few more levels than the gamma path (5 seen, 6 allowed).
+#[test]
+fn linear_gpu_picture_matches_cpu_within_rounding() {
+    let Some(g) = gpu() else { return };
+    let (mut s, mut live) = mixed_stack_in(BlendSpace::Linear);
+    let mut gs = GpuStack::new(&g);
+    assert!(gs.sync(&mut s, &mut live));
+    let (alpha, premul, straight) = worst_difference(&gs.read(), &s.flat(&live));
+    assert!(alpha <= 2 && premul <= 6 && straight <= 6, "alpha {alpha}, premultiplied {premul}, straight {straight}");
 }
 
 #[test]
@@ -266,6 +283,7 @@ fn a_clipped_layer_takes_its_base_opacity() {
     for (base_opacity, clip_opacity, mode) in [(0.9, 0.8, "Overlay"), (0.5, 1.0, "Normal")] {
         let mut live = PixBuf::new(W, H, pattern(0).iter().enumerate().map(|(i, v)| if i % 4 == 3 { 255 } else { *v }).collect());
         let mut s = Stack::default();
+        s.blend = BlendSpace::Gamma;
         s.add(&mut live, Some(pattern(3)), None);
         let k = s.active;
         s.list[k].mode = MODES.iter().position(|m| *m == mode).unwrap() as u8;
