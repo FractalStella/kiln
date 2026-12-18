@@ -78,35 +78,6 @@ pub(super) struct TileDrag(pub usize, pub String);
 impl Paint {
     /// The Brushes dock: search and the category drop-down, then the brushes as tiles or a list, then the footer.
     pub(super) fn brush_panel(&mut self, ui: &mut egui::Ui) {
-        // DEBUG QA-0254 (temporary, never merged): what egui sees while a button is down or let go.
-        {
-            let ctx = ui.ctx().clone();
-            let (pressed, down, released, pos, origin, could, deciding, t, dt) = ctx.input(|i| {
-                let p = &i.pointer;
-                (
-                    p.any_pressed(),
-                    p.any_down(),
-                    p.any_released(),
-                    p.latest_pos(),
-                    p.press_origin(),
-                    p.could_any_button_be_click(),
-                    p.is_decidedly_dragging(),
-                    i.time,
-                    i.stable_dt,
-                )
-            });
-            if pressed || down || released {
-                eprintln!(
-                    "[ptr] pass={} t={t:.3} dt={dt:.3} pressed={pressed} down={down} released={released} pos={pos:?} origin={origin:?} could_click={could} decided_drag={deciding} dragged={:?} payload={} layer_at={:?} discard={} focus={:?}",
-                    ctx.current_pass_index(),
-                    ctx.dragged_id(),
-                    egui::DragAndDrop::has_any_payload(&ctx),
-                    pos.and_then(|p| ctx.layer_id_at(p)),
-                    ctx.will_discard(),
-                    ctx.memory(|m| m.focused()),
-                );
-            }
-        }
         let mut view = self.brush_lib.take().unwrap_or_default();
         self.refresh_mine();
         let all = self.all_brushes();
@@ -216,22 +187,6 @@ impl Paint {
                         });
                         let on = self.brush_lit(&b.uuid);
                         let star = self.brush_shelf.is_favourite(&b.uuid);
-                        // DEBUG QA-0254 (temporary).
-                        if r.contains_pointer() && ctx.input(|i| i.pointer.any_down() || i.pointer.any_released()) || r.drag_started() || r.clicked() {
-                            eprintln!(
-                                "[tile] k={k} {} id={:?} rect={rect:?} clip={:?} hovered={} contains={} down_on={} drag_started={} dragged={} clicked={} layer={:?}",
-                                b.name,
-                                r.id,
-                                ui.clip_rect(),
-                                r.hovered(),
-                                r.contains_pointer(),
-                                r.is_pointer_button_down_on(),
-                                r.drag_started(),
-                                r.dragged(),
-                                r.clicked(),
-                                r.layer_id,
-                            );
-                        }
                         if let Some(a) = tile(ui, rect, &r, b, tex, on, star, mode) {
                             act = Some(a);
                         }
