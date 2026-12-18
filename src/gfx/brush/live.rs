@@ -718,7 +718,16 @@ fn softened(under: [u8; 4], blurred: [f32; 4], amount: f32) -> [u8; 4] {
 /// With a `mixer` and the Normal blend mode the colour mixes like paint instead of covering by opacity.
 /// Blending happens in `space`; the pigment mixer keeps its own model.
 #[allow(clippy::too_many_arguments)]
-pub fn onto(under: [u8; 4], col: [f32; 3], al: f32, blend: usize, erase: bool, keep_alpha: bool, space: BlendSpace, mixer: Option<&mut Mixer>) -> [u8; 4] {
+pub fn onto(
+    under: [u8; 4],
+    col: [f32; 3],
+    al: f32,
+    blend: usize,
+    erase: bool,
+    keep_alpha: bool,
+    space: BlendSpace,
+    mixer: Option<&mut Mixer>,
+) -> [u8; 4] {
     if al <= 0.0 {
         return under;
     }

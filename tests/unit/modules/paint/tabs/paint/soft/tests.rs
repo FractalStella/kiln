@@ -78,14 +78,36 @@ fn flow_builds_up_pressure_thins_and_erasing_and_alpha_lock_work() {
 fn smooth_shapes_are_filled_or_outlined_with_antialiasing() {
     for what in [Outline::Line, Outline::Rect, Outline::Ellipse] {
         let mut b = buf();
-        smooth_shape(&mut b, what, (10.3, 12.7), (50.1, 44.9), 3.0, false, true, Some([1, 2, 3]), None, crate::util::color::BlendSpace::Gamma);
+        smooth_shape(
+            &mut b,
+            what,
+            (10.3, 12.7),
+            (50.1, 44.9),
+            3.0,
+            false,
+            true,
+            Some([1, 2, 3]),
+            None,
+            crate::util::color::BlendSpace::Gamma,
+        );
         let a = alphas(&b);
         assert!(a.iter().any(|v| *v == 255), "{what:?}");
         assert!(a.iter().any(|v| *v > 10 && *v < 245), "{what:?} has smooth edges");
         if what != Outline::Line {
             assert_eq!(b.get(30, 28)[3], 0, "{what:?} outline is hollow");
             let mut f = buf();
-            smooth_shape(&mut f, what, (10.0, 12.0), (50.0, 44.0), 3.0, true, true, Some([1, 2, 3]), None, crate::util::color::BlendSpace::Gamma);
+            smooth_shape(
+                &mut f,
+                what,
+                (10.0, 12.0),
+                (50.0, 44.0),
+                3.0,
+                true,
+                true,
+                Some([1, 2, 3]),
+                None,
+                crate::util::color::BlendSpace::Gamma,
+            );
             assert_eq!(f.get(30, 28)[3], 255);
         }
     }
@@ -124,7 +146,18 @@ fn a_textured_library_brush_paints_in_paint() {
 fn the_tip_setting_squares_or_rounds_rectangle_corners_and_line_ends() {
     let corner = |round: bool| {
         let mut b = buf();
-        smooth_shape(&mut b, Outline::Rect, (10.0, 10.0), (40.0, 30.0), 8.0, false, round, Some([1, 2, 3]), None, crate::util::color::BlendSpace::Gamma);
+        smooth_shape(
+            &mut b,
+            Outline::Rect,
+            (10.0, 10.0),
+            (40.0, 30.0),
+            8.0,
+            false,
+            round,
+            Some([1, 2, 3]),
+            None,
+            crate::util::color::BlendSpace::Gamma,
+        );
         b
     };
     // The outer corner of the stroke is at (6, 6): a square tip covers it, a round tip leaves it bare.
@@ -133,7 +166,18 @@ fn the_tip_setting_squares_or_rounds_rectangle_corners_and_line_ends() {
     assert_eq!(corner(false).get(25, 10)[3], 255, "the edge itself is the same either way");
     let end = |round: bool| {
         let mut b = buf();
-        smooth_shape(&mut b, Outline::Line, (10.5, 20.5), (40.5, 20.5), 9.0, false, round, Some([1, 2, 3]), None, crate::util::color::BlendSpace::Gamma);
+        smooth_shape(
+            &mut b,
+            Outline::Line,
+            (10.5, 20.5),
+            (40.5, 20.5),
+            9.0,
+            false,
+            round,
+            Some([1, 2, 3]),
+            None,
+            crate::util::color::BlendSpace::Gamma,
+        );
         b
     };
     // Past the end point by a little under half the width, at the edge of the stroke.
@@ -315,11 +359,33 @@ fn lines_and_hollow_boxes_cover_their_outline_wherever_they_point() {
         }
     }
     let mut b = buf();
-    smooth_shape(&mut b, Outline::Line, (5.0, 5.0), (58.0, 40.0), 4.0, false, true, Some([9, 9, 9]), None, crate::util::color::BlendSpace::Gamma);
+    smooth_shape(
+        &mut b,
+        Outline::Line,
+        (5.0, 5.0),
+        (58.0, 40.0),
+        4.0,
+        false,
+        true,
+        Some([9, 9, 9]),
+        None,
+        crate::util::color::BlendSpace::Gamma,
+    );
     assert_eq!(b.get(55, 8)[3], 0);
     assert_eq!(b.get(8, 50)[3], 0);
     let mut r = buf();
-    smooth_shape(&mut r, Outline::Rect, (50.0, 52.0), (10.0, 8.0), 4.0, false, false, Some([9, 9, 9]), None, crate::util::color::BlendSpace::Gamma);
+    smooth_shape(
+        &mut r,
+        Outline::Rect,
+        (50.0, 52.0),
+        (10.0, 8.0),
+        4.0,
+        false,
+        false,
+        Some([9, 9, 9]),
+        None,
+        crate::util::color::BlendSpace::Gamma,
+    );
     assert_eq!(r.get(10, 30)[3], 255);
     assert_eq!(r.get(50, 30)[3], 255);
     assert_eq!(r.get(30, 8)[3], 255);
@@ -342,7 +408,19 @@ fn row_spans_match_a_full_scan() {
         let mut fast = buf();
         smooth_shape(&mut fast, what, from, to, width, filled, round, Some([9, 9, 9]), None, crate::util::color::BlendSpace::Gamma);
         let mut slow = buf();
-        smooth_shape_with(&mut slow, what, from, to, width, filled, round, Some([9, 9, 9]), None, false, crate::util::color::BlendSpace::Gamma);
+        smooth_shape_with(
+            &mut slow,
+            what,
+            from,
+            to,
+            width,
+            filled,
+            round,
+            Some([9, 9, 9]),
+            None,
+            false,
+            crate::util::color::BlendSpace::Gamma,
+        );
         assert_eq!(fast.px, slow.px, "{what:?} {from:?} {to:?} {width} round {round}");
     }
 }

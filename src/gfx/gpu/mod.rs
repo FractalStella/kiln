@@ -488,7 +488,10 @@ impl Compositor {
             flags: [
                 flags,
                 stage_space(0) | stage_space(1) << 1 | stage_space(2) << 2,
-                refr.is_some() as u32 | (refr.as_ref().is_some_and(|r| r.screen) as u32) << 1 | (l.tint_as_colour as u32) << 2 | (self.linear as u32) << 3,
+                refr.is_some() as u32
+                    | (refr.as_ref().is_some_and(|r| r.screen) as u32) << 1
+                    | (l.tint_as_colour as u32) << 2
+                    | (self.linear as u32) << 3,
                 premul as u32,
             ],
             shade: l.shade,
