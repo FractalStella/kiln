@@ -1,4 +1,5 @@
 use super::*;
+use crate::gfx::brush::settings::{Dyn, K, SOURCES};
 #[test]
 fn exports_every_format() {
     let set: Vec<Brush> = PRESETS.iter().map(|p| model::preset(p)).collect();
