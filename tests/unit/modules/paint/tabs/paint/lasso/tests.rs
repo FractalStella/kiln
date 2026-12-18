@@ -253,3 +253,26 @@ fn a_flat_quad_or_one_off_the_canvas_makes_nothing() {
     let away = [(40.0, 0.0), (44.0, 0.0), (44.0, 4.0), (40.0, 4.0)];
     assert_eq!(warp(&image, away, true, (32, 32)).0.w, 1);
 }
+
+fn area_of(p: &[(f32, f32)], tris: &[[usize; 3]]) -> f32 {
+    tris.iter()
+        .map(|t| ((p[t[1]].0 - p[t[0]].0) * (p[t[2]].1 - p[t[0]].1) - (p[t[1]].1 - p[t[0]].1) * (p[t[2]].0 - p[t[0]].0)).abs() / 2.0)
+        .sum()
+}
+
+#[test]
+fn triangulate_covers_a_concave_loop_exactly_in_either_winding() {
+    // An L shape of area 3.
+    let l = [(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0), (1.0, 2.0), (0.0, 2.0)];
+    let t = triangulate(&l);
+    assert_eq!(t.len(), 4);
+    assert!((area_of(&l, &t) - 3.0).abs() < 1e-4);
+    let rev: Vec<_> = l.iter().rev().copied().collect();
+    assert!((area_of(&rev, &triangulate(&rev)) - 3.0).abs() < 1e-4);
+}
+
+#[test]
+fn triangulate_gives_nothing_for_fewer_than_three_points_and_one_triangle_for_three() {
+    assert!(triangulate(&[(0.0, 0.0), (1.0, 1.0)]).is_empty());
+    assert_eq!(triangulate(&[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]), vec![[0, 1, 2]]);
+}

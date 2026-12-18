@@ -24,6 +24,9 @@ enum Act {
     Deselect,
 }
 
+/// The brush's Opacity value that means the whole colour.
+const LASSO_FULL: f32 = 100.0;
+
 impl Paint {
     /// The pixel counts that Feather, Grow and Shrink use.
     pub(super) fn edge_fields(&mut self, ui: &mut egui::Ui) {
@@ -169,7 +172,8 @@ impl Paint {
         let held = self.active_shape().or_else(|| self.sel.and_then(lasso::Shape::from_rect));
         let Some(shape) = loop_shape.and_then(|s| s.kept_inside(held.as_ref())) else { return };
         let area = shape.area;
-        self.fill_shape(doc, area, Some(shape));
+        let opacity = self.opts.brush.vals.num("opacity") / LASSO_FULL;
+        self.fill_shape_at(doc, area, Some(shape), opacity);
     }
 
     /// Edit > Stroke selection: paints the band `resize_by` pixels wide inside the selection's edge with the main colour.
@@ -180,6 +184,11 @@ impl Paint {
 
     /// Paints `shape` (within `area`) with the main colour, one undo step.
     pub(super) fn fill_shape(&mut self, doc: &mut Doc, area: super::buf::Rect, shape: Option<lasso::Shape>) {
+        self.fill_shape_at(doc, area, shape, 1.0);
+    }
+
+    /// `fill_shape` with the paint laid at `opacity` (0 to 1) of the colour's own: Lasso fill uses the brush's Opacity.
+    fn fill_shape_at(&mut self, doc: &mut Doc, area: super::buf::Rect, shape: Option<lasso::Shape>, opacity: f32) {
         if self.refuse_folder(doc) || self.refuse_locked(doc) {
             return;
         }
@@ -187,7 +196,8 @@ impl Paint {
         if area.is_empty() {
             return;
         }
-        let c = self.paint_colour(1);
+        let mut c = self.paint_colour(1);
+        c[3] = (c[3] as f32 * opacity.clamp(0.0, 1.0)).round() as u8;
         let d = lasso::Shape::fill_pixels(shape.as_ref(), area, c);
         doc.buf.guard = None;
         doc.buf.begin();

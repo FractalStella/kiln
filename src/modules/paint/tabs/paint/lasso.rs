@@ -311,6 +311,38 @@ impl Shape {
     }
 }
 
+/// Splits the polygon `p` into triangles (indices into `p`) by ear clipping, for the live fill drawn while a Lasso fill
+/// loop is open. A loop that crosses itself has no clean split: what cannot be clipped is fanned from one corner, which
+/// is only a preview, the fill itself comes from `Shape::from_outline`.
+pub fn triangulate(p: &[(f32, f32)]) -> Vec<[usize; 3]> {
+    let n = p.len();
+    if n < 3 {
+        return vec![];
+    }
+    let cross = |a: usize, b: usize, c: usize| (p[b].0 - p[a].0) * (p[c].1 - p[a].1) - (p[b].1 - p[a].1) * (p[c].0 - p[a].0);
+    let turn: f32 = (0..n).map(|i| p[i].0 * p[(i + 1) % n].1 - p[(i + 1) % n].0 * p[i].1).sum();
+    let sign = if turn >= 0.0 { 1.0 } else { -1.0 };
+    let inside = |a: usize, b: usize, c: usize, q: usize| {
+        cross(a, b, q) * sign >= 0.0 && cross(b, c, q) * sign >= 0.0 && cross(c, a, q) * sign >= 0.0
+    };
+    let mut left: Vec<usize> = (0..n).collect();
+    let mut out = Vec::with_capacity(n - 2);
+    while left.len() > 3 {
+        let len = left.len();
+        let ear = (0..len).find(|k| {
+            let (a, b, c) = (left[(k + len - 1) % len], left[*k], left[(k + 1) % len]);
+            cross(a, b, c) * sign > 0.0 && !left.iter().any(|q| ![a, b, c].contains(q) && inside(a, b, c, *q))
+        });
+        let Some(k) = ear else { break };
+        out.push([left[(k + len - 1) % len], left[k], left[(k + 1) % len]]);
+        left.remove(k);
+    }
+    for w in left.windows(2).skip(1) {
+        out.push([left[0], w[0], w[1]]);
+    }
+    out
+}
+
 pub fn crop(buf: &PixBuf, area: Rect, shape: Option<&Shape>) -> Img {
     let area = area.clip(buf.w, buf.h);
     let mut image = buf.crop(area);

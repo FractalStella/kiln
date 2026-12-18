@@ -44,6 +44,21 @@ pub fn tool_name(t: Tool) -> &'static str {
     t.name()
 }
 
+/// The brush values the tool bar shows as sliders: id in the brush, label, icon, colour, range and tip. Lasso fill shows
+/// Opacity and Steady from the same rows, so the fill is set like a brush stroke.
+fn brush_values() -> [(&'static str, &'static str, &'static str, egui::Color32, std::ops::RangeInclusive<f32>, &'static str); 4] {
+    [
+        ("size", "Size", "scale", GROUP_2, 1.0..=500.0, "How wide the brush is (Alt + right drag sideways on the canvas)"),
+        ("opacity", "Opacity", "mask", GROUP_5, 1.0..=100.0, "The darkest one stroke can get (Alt + right drag up and down)"),
+        ("flow", "Flow", "fog", GROUP_5, 1.0..=100.0, "How fast colour builds up"),
+        ("stabilize", "Steady", "curve", GROUP_5, 0.0..=95.0, "Smooths out a shaky hand"),
+    ]
+}
+
+/// One "Close gaps" setting for Fill and the Wand (they share `fill::region`, so one reach for both).
+const CLOSE_GAPS: &str = "Close gaps ";
+const CLOSE_GAPS_TIP: &str = "The widest opening in the lines that the area does not leak through (Fill and Magic Wand)";
+
 impl Paint {
     /// The tool the column lights: Smudge and Blur are the Brush tool with their brush.
     pub(super) fn shown_tool(&self) -> Tool {
@@ -176,12 +191,7 @@ impl Paint {
             let r = crate::theme::icon_text_button(ui, icon, &name, self.drop_open(Drop::Brush), &tip);
             self.drop_button(&r, Drop::Brush);
             let v = &mut self.tool_brush_mut().vals;
-            for (id, label, icon, colour, range, tip) in [
-                ("size", "Size", "scale", GROUP_2, 1.0..=500.0, "How wide the brush is (Alt + right drag sideways on the canvas)"),
-                ("opacity", "Opacity", "mask", GROUP_5, 1.0..=100.0, "The darkest one stroke can get (Alt + right drag up and down)"),
-                ("flow", "Flow", "fog", GROUP_5, 1.0..=100.0, "How fast colour builds up"),
-                ("stabilize", "Steady", "curve", GROUP_5, 0.0..=95.0, "Smooths out a shaky hand"),
-            ] {
+            for (id, label, icon, colour, range, tip) in brush_values() {
                 if tool == Tool::Eraser && matches!(id, "flow" | "stabilize") {
                     continue;
                 }
@@ -228,14 +238,7 @@ impl Paint {
                         (true, "layers", "All layers", "Lines on other layers stop the fill"),
                     ],
                 );
-                number(
-                    ui,
-                    &mut self.opts.fill_gap,
-                    0..=super::fill::MAX_REACH,
-                    "Gaps ",
-                    " px",
-                    "The widest opening in the lines the fill does not leak through",
-                );
+                number(ui, &mut self.opts.fill_gap, 0..=super::fill::MAX_REACH, CLOSE_GAPS, " px", CLOSE_GAPS_TIP);
                 number(
                     ui,
                     &mut self.opts.fill_grow,
@@ -255,6 +258,7 @@ impl Paint {
                     "Only the area the click reaches, not every pixel of that colour",
                 );
                 switch(ui, &mut self.opts.wand_all, "layers", "All layers", "Pick by the picture as it shows, not the current layer alone");
+                number(ui, &mut self.opts.fill_gap, 0..=super::fill::MAX_REACH, CLOSE_GAPS, " px", CLOSE_GAPS_TIP);
             }
             Tool::Gradient => {
                 crate::theme::segmented_icons(ui, &mut self.opts.gshape, &super::gradient::SHAPES);
@@ -298,6 +302,21 @@ impl Paint {
                         "Lasso fill",
                         "Paint the closed loop with the main colour instead of selecting it",
                     );
+                    if self.opts.lasso_fill {
+                        let v = &mut self.opts.brush.vals;
+                        for (id, label, icon, colour, range, tip) in
+                            brush_values().into_iter().filter(|r| matches!(r.0, "opacity" | "stabilize"))
+                        {
+                            let mut x = v.num(id);
+                            if slider(
+                                ui,
+                                BarSlider::new(&mut x, range, label).icon(icon, colour).suffix(" %"),
+                                &format!("Lasso fill: {tip}"),
+                            ) {
+                                v.set(id, x);
+                            }
+                        }
+                    }
                 }
             }
             _ => {}
