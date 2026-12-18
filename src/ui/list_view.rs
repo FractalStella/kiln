@@ -76,7 +76,7 @@ const STROKE_SHARE: f32 = 0.45;
 const ROUND: f32 = 4.0;
 
 fn mode_id(dock: &str) -> egui::Id {
-    egui::Id::new(("list_view_mode", dock))
+    egui::Id::unique(("list_view_mode", dock))
 }
 
 /// The view `dock` shows, kept between runs.
