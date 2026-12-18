@@ -8,7 +8,6 @@ const FACT_GAP: f32 = 20.0;
 const PRESETS_W: f32 = 78.0;
 /// How long a status message stays before it fades.
 const STATUS_SHOWN_SECS: f64 = 5.0;
-/// Why the view does not turn: the board draws the other canvases upright.
 
 /// The height the zoom pill takes at the canvas's bottom edge (its buttons, padding and gap), which Fit leaves free.
 pub(super) const PILL_ROOM: f32 = crate::theme::size::TOOL_BUTTON + 2.0 * crate::theme::size::GAP_S + crate::theme::size::GAP_M;
@@ -125,9 +124,20 @@ impl Paint {
                                 self.rot = 0.0;
                             }
                             let degrees = self.rot.to_degrees().round().rem_euclid(360.0);
-                            let label = egui::RichText::new(format!("{degrees}°")).color(crate::theme::TEXT_SECONDARY);
+                            let label = egui::RichText::new(format!("{degrees}°"))
+                                .size(crate::theme::text::SMALL)
+                                .color(crate::theme::TEXT_SECONDARY);
                             ui.add_sized([size::TOOL_BUTTON, size::CONTROL], egui::Label::new(label));
-                            if self.rot != 0.0 && crate::theme::icon_btn(ui, "reset", &actions::tip(&actions::ROTATE_RESET)).clicked() {
+                            // Always drawn, greyed while upright, so the buttons to its right stay put.
+                            if crate::theme::icon_btn_tinted(
+                                ui,
+                                self.rot != 0.0,
+                                "undo",
+                                crate::theme::GROUP_5,
+                                &actions::tip(&actions::ROTATE_RESET),
+                            )
+                            .clicked()
+                            {
                                 self.rot = 0.0;
                             }
                             if crate::theme::tool_button(

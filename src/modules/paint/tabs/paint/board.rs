@@ -27,9 +27,9 @@ impl Paint {
     }
 
     fn cur_board_rect(&self) -> ERect {
-        self.cur
-            .and_then(|c| self.board_rects.iter().find(|(i, _)| *i == c))
-            .map_or_else(|| ERect::from_min_size(Pos2::ZERO, self.page_px / self.zoom.max(f32::EPSILON)), |(_, r)| *r)
+        let page = self.page_px / self.zoom.max(f32::EPSILON);
+        let at = self.cur.and_then(|c| self.board_pos.get(&c)).map_or(Pos2::ZERO, |p| pos2(p[0] as f32, p[1] as f32));
+        self.cur.and_then(|c| self.board_rects.iter().find(|(i, _)| *i == c)).map_or_else(|| ERect::from_min_size(at, page), |(_, r)| *r)
     }
 
     /// Where the middle of a board canvas is on screen with the view turned.

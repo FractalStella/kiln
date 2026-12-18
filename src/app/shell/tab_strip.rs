@@ -808,7 +808,7 @@ impl Shell {
         p.rect_stroke(rect, MENU_BTN_ROUND, egui::Stroke::new(theme::BORDER_WIDTH, tint), egui::StrokeKind::Inside);
         theme::glyph(p, "menu", rect.center(), theme::TEXT);
         let tip = match module {
-            Some(m) => format!("{} menu: File and the {} menus", m.title, m.title),
+            Some(m) => format!("{} menu", m.title),
             None => "File".to_string(),
         };
         let resp = resp.on_hover_text(tip);
