@@ -60,7 +60,8 @@ fn search_matches_every_word_in_name_group_or_note() {
 fn a_shelf_reads_back_what_it_wrote() {
     let s = Shelf {
         favourites: vec!["a".into()],
-        order: vec!["b".into(), "a".into()],
+        pins: vec![Pin { uuid: "a".into(), keys: "Shift+B".into() }],
+        tool_pins: true,
         pins: vec![Pin { uuid: "a".into(), keys: "Shift+B".into() }],
     };
     let back: Shelf = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();

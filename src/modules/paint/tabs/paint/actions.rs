@@ -86,7 +86,7 @@ const MOUSE: [Action; 9] = [
 ];
 
 const fn all() -> [Action; 68] {
-    let mut out = [FIT; 71];
+    let mut out = [FIT; 68];
     let mut n = 0;
     while n < TOOL_ACTIONS.len() {
         out[n] = TOOL_ACTIONS[n];
