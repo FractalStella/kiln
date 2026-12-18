@@ -60,6 +60,7 @@ fn search_matches_every_word_in_name_group_or_note() {
 fn a_shelf_reads_back_what_it_wrote() {
     let s = Shelf {
         favourites: vec!["a".into()],
+        order: vec!["b".into(), "a".into()],
         pins: vec![Pin { uuid: "a".into(), keys: "Shift+B".into() }],
         tool_pins: true,
     };
