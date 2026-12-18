@@ -437,3 +437,4 @@ M-Notes.png is matched in the Notes module only. Screenshot checked (quick profi
 - 2026-12-18 (card 231, guide and drawing ruler undo, aids.rs): compiled on GitHub only; not run in the app or by tests yet.
 - 2026-12-18 Paint stylize filters (effects.rs: Pixelate, Emboss, Find edges, Glow, High pass, Vignette, Colour fringes): maths run standalone only; cards not seen on screen, tests not run.
 - 2026-12-18 (card 231 part 2, selection as explicit edits, AidCheck): compiled on GitHub only; selection undo not run in the app or by tests yet.
+- 2026-12-18 (card 228, LayerKind, why_not, 12 px corner badge): compiled on GitHub only; the badge's look and the new refusal messages not seen in the app, kind tests not run yet.

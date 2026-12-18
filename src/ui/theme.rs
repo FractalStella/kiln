@@ -6,7 +6,10 @@ mod glyphs;
 pub use glyphs::PANEL_OVERFLOW;
 #[allow(unused_imports)]
 use glyphs::*;
-pub use glyphs::{collider_toggle, drive_icon, eye_toggle, fixed_panel, glyph, kind_icon, lock_toggle, radio_eye, switch_icon, tab_bar};
+pub use glyphs::{
+    collider_toggle, corner_badge, drive_icon, eye_toggle, fixed_panel, glyph, glyph_sized, kind_icon, lock_toggle, radio_eye, switch_icon,
+    tab_bar,
+};
 /// The colour wheel picker (Paint's Colour panel), shared by any module that picks colours.
 pub mod colour_wheel;
 mod colours;

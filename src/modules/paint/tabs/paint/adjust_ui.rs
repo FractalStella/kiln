@@ -57,7 +57,7 @@ impl Paint {
                 {
                     if part {
                         // A filter on a hidden layer would change what can't be seen (F18).
-                        if self.refuse_hidden(d) {
+                        if self.refuse(d, layers::Edit::Filter) {
                             ui.close();
                             return;
                         }
@@ -77,7 +77,7 @@ impl Paint {
                 if crate::theme::menu_item_icon(ui, "mirror_h", GROUP_5, "Flip vertical").on_hover_text(flip_tip("top to bottom")).clicked()
                 {
                     if part {
-                        if !self.refuse_hidden(d) {
+                        if !self.refuse(d, layers::Edit::Filter) {
                             self.filter(d, false, |i| ops::flip_v(&i));
                         }
                     } else {
@@ -116,7 +116,7 @@ impl Paint {
             if crate::theme::menu_item_icon(ui, "invert", GROUP_6, "Invert colours")
                 .on_hover_text("Swap every colour for its opposite")
                 .clicked()
-                && !self.refuse_hidden(d)
+                && !self.refuse(d, layers::Edit::Filter)
             {
                 self.filter(d, false, |mut i| {
                     ops::invert(&mut i);
@@ -127,7 +127,7 @@ impl Paint {
             if crate::theme::menu_item_icon(ui, "rows", GROUP_6, "PSX 15-bit")
                 .on_hover_text("Cut colours to 5 bits per channel, like a PlayStation")
                 .clicked()
-                && !self.refuse_hidden(d)
+                && !self.refuse(d, layers::Edit::Filter)
             {
                 self.filter(d, false, |mut i| {
                     ops::psx15(&mut i);
@@ -145,7 +145,7 @@ impl Paint {
             if crate::theme::menu_item_icon(ui, "wrap", crate::theme::GROUP_8, "Offset by half")
                 .on_hover_text("Slide by half and wrap round, to see seams")
                 .clicked()
-                && !self.refuse_hidden(d)
+                && !self.refuse(d, layers::Edit::Filter)
             {
                 self.filter(d, true, |i| ops::offset_wrap(&i, i.w >> 1, i.h >> 1));
                 ui.close();
@@ -157,7 +157,7 @@ impl Paint {
     /// colour. When nothing would change it says why instead of doing nothing.
     pub(super) fn snap_to_palette(&mut self, d: &mut Doc) {
         // The layer checks come first, so a locked layer or a folder says so rather than "nothing to change".
-        if self.refuse_hidden(d) || self.refuse_folder(d) || self.refuse_locked(d) {
+        if self.refuse(d, layers::Edit::Filter) {
             return;
         }
         if self.palette.is_empty() {
@@ -188,7 +188,7 @@ impl Paint {
     /// Opens one adjustment's window on the current layer (the selection only, for those that allow it).
     pub(super) fn adjust_open(&mut self, doc: &mut Doc, kind: Kind) {
         self.adjust_cancel(doc);
-        if self.refuse_hidden(doc) || self.refuse_folder(doc) || self.refuse_locked(doc) {
+        if self.refuse(doc, layers::Edit::Filter) {
             return;
         }
         // A transform still open would be drawn over the preview: it stays first, as its own step.
@@ -213,15 +213,6 @@ impl Paint {
             target,
             hist,
         });
-    }
-
-    /// A hidden layer shows no preview and no result, so adjustments and filters refuse it, as drawing does.
-    fn refuse_hidden(&mut self, doc: &Doc) -> bool {
-        if doc.stack.list.get(doc.stack.active).is_some_and(|l| !l.shown) {
-            self.status = "This layer is hidden: show it to change it".into();
-            return true;
-        }
-        false
     }
 
     /// Puts the layer back as it was and closes the window. The preview was never published, so nothing is marked.
