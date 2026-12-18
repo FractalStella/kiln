@@ -23,7 +23,15 @@ pub trait Content {
     fn shows(&self, _panel: &str) -> bool {
         true
     }
+    /// The least height `panel`'s body needs to be usable (its fixed rows plus the few rows of its list). The dock
+    /// layout never draws it shorter: a split gives it room from its neighbours and a seam stops there.
+    fn least_body(&self, _panel: &str) -> f32 {
+        LEAST_BODY
+    }
 }
+
+/// The least body height of a panel that does not say (a header's worth of room, twice).
+pub const LEAST_BODY: f32 = size::HEADER * 2.0;
 
 /// A module's docks: its panels by id with their tabs, and how wide an edge starts and may go.
 pub struct Host<'a> {
@@ -267,7 +275,10 @@ impl Host<'_> {
         match node {
             Node::Tabs { tabs, active, folded } => self.group(ui, r, tabs, active, folded, frame),
             Node::Split { axis, kids } => {
-                let rects = split_rects(r, *axis, kids);
+                // What each child needs, read before drawing so the layout and the seams agree on it.
+                let across = self.column.min;
+                let leasts: Vec<f32> = kids.iter().map(|(_, k)| k.least(*axis, across, &|p| frame.content.least_body(p))).collect();
+                let rects = split_rects(r, *axis, kids, &leasts);
                 for (n, ((_, kid), kr)) in kids.iter_mut().zip(&rects).enumerate() {
                     let inner = kr.shrink2(gap(*axis));
                     for strip in gap_strips(*kr, inner) {
@@ -300,12 +311,14 @@ impl Host<'_> {
                             Axis::Row => a.width() + b.width(),
                             Axis::Column => a.height() + b.height(),
                         };
-                        let least = size::HEADER * 3.0;
+                        let (least_a, least_b) = (leasts[n - 1], leasts[n]);
                         let first = (match axis {
                             Axis::Row => a.width(),
                             Axis::Column => a.height(),
                         } + d)
-                            .clamp(least.min(span / 2.0), (span - least).max(span / 2.0));
+                            .min(span - least_b)
+                            .max(least_a)
+                            .min(span);
                         let total = kids[n - 1].0 + kids[n].0;
                         kids[n - 1].0 = total * first / span.max(1.0);
                         kids[n].0 = total - kids[n - 1].0;
@@ -397,9 +410,12 @@ impl Host<'_> {
             let first = f.node.names().first().cloned().unwrap_or_default();
             let targets_before = frame.targets.len();
             // Stored clamped too: a float saved on a bigger screen keeps its header and grip reachable.
-            f.fit(screen, vec2(self.column.min, size::HEADER * 4.0));
+            let tall = f.node.least(Axis::Column, self.column.min, &|p| frame.content.least_body(p));
+            f.fit(screen, vec2(self.column.min, tall));
             let pos = pos2(f.rect[0], f.rect[1]);
-            let want = vec2(f.rect[2], f.rect[3]);
+            // A folded float is only its header, a small tab; the saved size is kept for when it unfolds.
+            let folded = matches!(f.node, Node::Tabs { folded: true, .. });
+            let want = if folded { vec2(f.rect[2].min(self.column.min), super::folded_height()) } else { vec2(f.rect[2], f.rect[3]) };
             let area = egui::Area::new(egui::Id::unique(("dock_float", self.module, first.as_str())))
                 .order(egui::Order::Foreground)
                 .fixed_pos(pos)
@@ -424,6 +440,9 @@ impl Host<'_> {
                     }
                     self.node(ui, r, &mut f.node, &format!("float{n}"), frame);
                     // The corner grip resizes the float.
+                    if folded {
+                        return None;
+                    }
                     let grip = Rect::from_min_max(r.max - vec2(size::GAP_L, size::GAP_L), r.max);
                     let resp = ui.interact(grip, egui::Id::unique(("dock_float_grip", self.module, first.as_str())), Sense::drag());
                     if resp.hovered() || resp.dragged() {
@@ -432,8 +451,8 @@ impl Host<'_> {
                     resp.dragged().then(|| resp.drag_delta())
                 });
             if let Some(d) = area.inner {
-                f.rect[2] = (want.x + d.x).clamp(self.column.min, screen.width());
-                f.rect[3] = (want.y + d.y).clamp(size::HEADER * 4.0, screen.height());
+                f.rect[2] = (want.x + d.x).min(screen.width()).max(self.column.min.min(screen.width()));
+                f.rect[3] = (want.y + d.y).min(screen.height()).max(tall.min(screen.height()));
             }
             let lone = matches!(&f.node, Node::Tabs { tabs, .. } if tabs.len() == 1);
             if let Some((p, live)) = frame.picked_up.as_mut()
@@ -638,20 +657,24 @@ fn gap(axis: Axis) -> egui::Vec2 {
     }
 }
 
-/// The children's rectangles: a folded group keeps only its header, the rest share the room by their shares.
-fn split_rects(r: Rect, axis: Axis, kids: &[(f32, Node)]) -> Vec<Rect> {
+/// The children's rectangles: a folded group keeps only its header, the rest share the room by their shares but
+/// never below their `leasts` (`tree::share_out`).
+fn split_rects(r: Rect, axis: Axis, kids: &[(f32, Node)], leasts: &[f32]) -> Vec<Rect> {
     let len = match axis {
         Axis::Row => r.width(),
         Axis::Column => r.height(),
     };
     let fold = |k: &Node| axis == Axis::Column && matches!(k, Node::Tabs { folded: true, .. });
-    let fixed: f32 = kids.iter().filter(|(_, k)| fold(k)).count() as f32 * super::folded_height();
-    let shares: f32 = kids.iter().filter(|(_, k)| !fold(k)).map(|(s, _)| *s).sum::<f32>().max(1e-3);
-    let room = (len - fixed).max(0.0);
+    let slots: Vec<tree::Slot> = kids
+        .iter()
+        .zip(leasts)
+        .map(|((s, k), least)| tree::Slot { share: *s, least: *least, fixed: fold(k).then(super::folded_height) })
+        .collect();
+    let lens = tree::share_out(len, &slots);
     let mut at = 0.0;
     kids.iter()
-        .map(|(s, k)| {
-            let l = if fold(k) { super::folded_height() } else { room * s / shares };
+        .zip(lens)
+        .map(|(_, l)| {
             let out = match axis {
                 Axis::Row => Rect::from_min_size(pos2(r.min.x + at, r.min.y), vec2(l, r.height())),
                 Axis::Column => Rect::from_min_size(pos2(r.min.x, r.min.y + at), vec2(r.width(), l)),

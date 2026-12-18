@@ -2,19 +2,24 @@
 //! pan; the zoom slider, Fit and Flip view sit under it. A tab of the Game preview dock, which floats like any tab.
 
 use super::*;
+use crate::theme::size;
 
-/// The Navigator's picture is at most this many points across or tall.
-const NAV_MAX: f32 = 220.0;
-/// The picture's size in pixels, the most it is shrunk to for the Navigator.
-const NAV_PIXELS: usize = 440;
+/// The most pixels across the Navigator's texture, whatever room it has (a popped-out Navigator on a big screen).
+const NAV_PIXELS_MAX: usize = 2048;
+/// The texture is rebuilt at sizes in steps of this many pixels, so dragging a window edge does not rebuild it every frame.
+const NAV_PIXELS_STEP: usize = 128;
+/// The least the picture is drawn at in a dock too small for it.
+const NAV_LEAST: f32 = 40.0;
+/// The height the zoom slider and the Fit / Flip buttons under the picture take.
+const NAV_CONTROLS_H: f32 = 2.0 * (size::CONTROL + size::GAP_S) + size::GAP_M;
 
 impl Paint {
-    /// The Navigator's picture, zoom and buttons, `avail` wide, in the Navigator tab.
-    pub(super) fn navigator_view(&mut self, ui: &mut egui::Ui, d: &Doc, tex: &egui::TextureHandle, avail: f32) {
+    /// The Navigator's picture, zoom and buttons, the picture as big as fits in `avail`, in the Navigator tab.
+    pub(super) fn navigator_view(&mut self, ui: &mut egui::Ui, d: &Doc, tex: &egui::TextureHandle, avail: egui::Vec2) {
         let r = self.canvas_rect;
         let (dw, dh) = (d.buf.w as f32, d.buf.h as f32);
         let aspect = dh / dw;
-        let (pw, ph) = if avail * aspect > NAV_MAX { (NAV_MAX / aspect, NAV_MAX) } else { (avail, avail * aspect) };
+        let (pw, ph) = if avail.x * aspect > avail.y { (avail.y / aspect, avail.y) } else { (avail.x, avail.x * aspect) };
         let (pic, resp) = ui.allocate_exact_size(egui::vec2(pw, ph), Sense::click_and_drag());
         let flip = self.flip_view;
         let uv =
@@ -85,27 +90,33 @@ impl Paint {
 
     /// The Navigator as a tab of the Game preview dock.
     pub(super) fn navigator_tab(&mut self, ui: &mut egui::Ui, cx: &TabCtx, d: &Doc) {
-        let Some(tex) = self.nav_texture(ui.ctx(), cx, d) else { return };
-        ui.add_space(crate::theme::size::GAP_M);
-        let avail = ui.available_width() - 2.0 * crate::theme::size::INSET;
-        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(crate::theme::size::INSET as i8, 0)).show(ui, |ui| {
-            self.navigator_view(ui, d, &tex, avail.max(40.0));
+        ui.add_space(size::GAP_M);
+        // The picture takes the room the dock has, less the controls under it, and its texture follows the shown size.
+        let room = egui::vec2(ui.available_width() - 2.0 * size::INSET, ui.available_height() - NAV_CONTROLS_H);
+        let room = room.max(egui::Vec2::splat(NAV_LEAST));
+        let shown = room.x.max(room.y) * ui.ctx().pixels_per_point();
+        let pixels = (((shown / NAV_PIXELS_STEP as f32).ceil() as usize) * NAV_PIXELS_STEP).clamp(NAV_PIXELS_STEP, NAV_PIXELS_MAX);
+        let Some(tex) = self.nav_texture(ui.ctx(), cx, d, pixels) else { return };
+        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(size::INSET as i8, 0)).show(ui, |ui| {
+            self.navigator_view(ui, d, &tex, room);
         });
     }
 
-    /// The picture for the Navigator, rebuilt only when the canvas changes (or another canvas is shown).
-    pub(super) fn nav_texture(&mut self, ctx: &egui::Context, cx: &TabCtx, d: &Doc) -> Option<egui::TextureHandle> {
+    /// The picture for the Navigator, `pixels` across at most, rebuilt only when the canvas changes, another canvas is shown or
+    /// the shown size moves to another step.
+    pub(super) fn nav_texture(&mut self, ctx: &egui::Context, cx: &TabCtx, d: &Doc, pixels: usize) -> Option<egui::TextureHandle> {
         let t = cx.shared.texture(d.id)?;
-        if let Some((id, rev, h)) = &self.nav_tex
+        if let Some((id, rev, at, h)) = &self.nav_tex
             && *id == d.id
             && *rev == t.rev
+            && *at == pixels
         {
             return Some(h.clone());
         }
-        let (tw, th, px) = ops::thumb(t.w as usize, t.h as usize, &t.rgba, NAV_PIXELS);
+        let (tw, th, px) = ops::thumb(t.w as usize, t.h as usize, &t.rgba, pixels);
         let img = egui::ColorImage::from_rgba_unmultiplied([tw, th], &px);
         let h = ctx.load_texture(format!("paint_navigator_{}", d.id), img, egui::TextureOptions::LINEAR);
-        self.nav_tex = Some((d.id, t.rev, h.clone()));
+        self.nav_tex = Some((d.id, t.rev, pixels, h.clone()));
         Some(h)
     }
 }

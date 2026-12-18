@@ -67,8 +67,7 @@ impl Paint {
         );
         ui.add_space(size::GAP_S);
         let list_h = (ui.available_height() - size::FOOTER).max(size::ROW);
-        let min_h = (size::ROW * 3.0).min(list_h);
-        let scroll = egui::ScrollArea::vertical().max_height(list_h).min_scrolled_height(min_h);
+        let scroll = egui::ScrollArea::vertical().max_height(list_h);
         scroll.auto_shrink([false, false]).stick_to_bottom(true).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             if row(ui, "open", "Opened", None, done.is_empty(), false).on_hover_text("Undo every step").clicked() {
