@@ -162,6 +162,8 @@ pub fn parts(mode: ListMode, rect: Rect) -> Parts {
 pub fn backdrop(p: &egui::Painter, rect: Rect, selected: bool, hovered: bool) {
     if selected {
         p.rect_filled(rect, ROUND, theme::SELECTED);
+        // The design guide's selected row: the fill plus an edge, so it still reads next to the hover fill.
+        p.rect_filled(Rect::from_min_size(rect.min, vec2(size::SELECTED_EDGE, rect.height())), 0.0, theme::TEXT_SECONDARY);
     } else if hovered {
         p.rect_filled(rect, ROUND, theme::HOVER);
     }

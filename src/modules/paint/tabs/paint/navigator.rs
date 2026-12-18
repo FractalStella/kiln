@@ -13,6 +13,11 @@ const NAV_LEAST: f32 = 40.0;
 /// The height the zoom slider and the Fit / Flip buttons under the picture take.
 const NAV_CONTROLS_H: f32 = 2.0 * (size::CONTROL + size::GAP_S) + size::GAP_M;
 
+/// The least height of the Navigator's body: a picture big enough to pan by, the controls under it and the gap above.
+pub(super) fn least_body() -> f32 {
+    NAV_LEAST + NAV_CONTROLS_H + size::GAP_M
+}
+
 impl Paint {
     /// The Navigator's picture, zoom and buttons, the picture as big as fits in `avail`, in the Navigator tab.
     pub(super) fn navigator_view(&mut self, ui: &mut egui::Ui, d: &Doc, tex: &egui::TextureHandle, avail: egui::Vec2) {

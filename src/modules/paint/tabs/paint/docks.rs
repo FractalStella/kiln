@@ -248,6 +248,7 @@ impl Content for Bodies<'_, '_, '_> {
             "layers" => size::CONTROL * LAYER_CONTROL_ROWS + size::ROW_TALL * LEAST_LIST_ROWS + size::FOOTER,
             "history" => size::ROW * (HISTORY_HINT_ROWS + LEAST_LIST_ROWS) + size::FOOTER,
             "brushes" => size::HEADER + size::ROW_TALL * LEAST_LIST_ROWS + size::FOOTER,
+            "navigator" => super::navigator::least_body(),
             _ => host::LEAST_BODY,
         }
     }
