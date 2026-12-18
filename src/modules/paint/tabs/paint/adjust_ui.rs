@@ -344,20 +344,25 @@ impl Paint {
     fn adjust_card(&mut self, ui: &mut egui::Ui, w: f32, kind: Kind, target: &str, act: &mut Option<bool>) {
         ui.set_width(w - 2.0 * crate::theme::size::INSET);
         ui.spacing_mut().item_spacing = vec2(crate::theme::size::GAP_S, crate::theme::size::GAP_M);
-        ui.horizontal(|ui| {
-            crate::theme::glyph(ui.painter(), kind.icon(), ui.cursor().min + vec2(8.0, 10.0), kind_tint(kind));
-            ui.add_space(crate::theme::size::ICON + crate::theme::size::GAP_S);
-            ui.label(
-                egui::RichText::new(kind.name())
-                    .font(egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()))
-                    .color(crate::theme::TEXT),
-            );
-            ui.label(egui::RichText::new(format!("on {target}")).color(crate::theme::TEXT_MUTED));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if let Some(l) = self.live.as_mut() {
-                    crate::theme::chip_toggle(ui, &mut l.preview, "Preview")
-                        .on_hover_text("Show the change on the canvas while the window is open");
-                }
+        // The Preview chip is laid out first, from the right, so the title takes what is left and the layer name shortens to fit.
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if let Some(l) = self.live.as_mut() {
+                crate::theme::chip_toggle(ui, &mut l.preview, "Preview")
+                    .on_hover_text("Show the change on the canvas while the window is open");
+            }
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                crate::theme::glyph(ui.painter(), kind.icon(), ui.cursor().min + vec2(8.0, 10.0), kind_tint(kind));
+                ui.add_space(crate::theme::size::ICON + crate::theme::size::GAP_S);
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(kind.name())
+                            .font(egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()))
+                            .color(crate::theme::TEXT),
+                    )
+                    .truncate(),
+                );
+                ui.add(egui::Label::new(egui::RichText::new(format!("on {target}")).color(crate::theme::TEXT_MUTED)).truncate())
+                    .on_hover_text(target);
             });
         });
         self.adjust_body(ui, kind);
@@ -480,6 +485,32 @@ impl Paint {
             }
             Kind::Blur => {
                 ui.add(BarSlider::new(&mut p.blur_px, 0.5..=50.0, "Radius").icon("fog", tint).suffix(" px").decimals(1).thin());
+            }
+            Kind::Lens => {
+                let l = &mut p.lens;
+                ui.add(BarSlider::new(&mut l.radius, 1.0..=60.0, "Radius").icon("fog", tint).suffix(" px").decimals(1).thin());
+                let mut blades = l.blades.max(2) as f32;
+                ui.add(BarSlider::new(&mut blades, 2.0..=10.0, "Blades").icon("scatter", tint).thin())
+                    .on_hover_text("Corners of the iris; 2 is a round opening");
+                l.blades = blades.round() as i32;
+                ui.add(BarSlider::new(&mut l.turn, 0.0..=180.0, "Turn").icon("rotate", tint).suffix("°").thin());
+                ui.add(BarSlider::new(&mut l.boost, 0.0..=100.0, "Highlights").icon("sparkle", tint).suffix(" %").thin())
+                    .on_hover_text("Bright spots bloom into the shape of the iris");
+            }
+            Kind::Motion => {
+                ui.add(BarSlider::new(&mut p.motion[0], 0.0..=180.0, "Angle").icon("rotate", tint).suffix("°").thin());
+                ui.add(BarSlider::new(&mut p.motion[1], 1.0..=200.0, "Distance").icon("move", tint).suffix(" px").thin());
+            }
+            Kind::Radial => {
+                use super::blurs::Radial;
+                crate::theme::segmented(
+                    ui,
+                    &mut p.radial,
+                    &[(Radial::Spin, "Spin", "Turn round the centre"), (Radial::Zoom, "Zoom", "Streak away from the centre")],
+                );
+                let (max, suffix) = if p.radial == Radial::Spin { (90.0, "°") } else { (50.0, " %") };
+                p.radial_amt = p.radial_amt.min(max);
+                ui.add(BarSlider::new(&mut p.radial_amt, 0.0..=max, "Amount").icon("move", tint).suffix(suffix).thin());
             }
             Kind::Sharpen => {
                 ui.add(BarSlider::new(&mut p.blur_px, 0.5..=50.0, "Radius").icon("fog", tint).suffix(" px").decimals(1).thin());

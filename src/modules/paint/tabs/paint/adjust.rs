@@ -12,6 +12,9 @@ pub enum Kind {
     GradientMap,
     Threshold,
     Blur,
+    Lens,
+    Motion,
+    Radial,
     Sharpen,
     Noise,
     Quantize,
@@ -25,8 +28,20 @@ pub enum Kind {
 /// The adjustments, in the Image › Adjustments menu.
 pub const ADJUSTMENTS: [Kind; 6] = [Kind::Levels, Kind::Curves, Kind::HueSat, Kind::Balance, Kind::GradientMap, Kind::Threshold];
 /// The filters with settings, in the Filter menu.
-pub const FILTERS: [Kind; 9] =
-    [Kind::Blur, Kind::Sharpen, Kind::Noise, Kind::Quantize, Kind::Dither, Kind::Halftone, Kind::Posterize, Kind::Offset, Kind::Seamless];
+pub const FILTERS: [Kind; 12] = [
+    Kind::Blur,
+    Kind::Lens,
+    Kind::Motion,
+    Kind::Radial,
+    Kind::Sharpen,
+    Kind::Noise,
+    Kind::Quantize,
+    Kind::Dither,
+    Kind::Halftone,
+    Kind::Posterize,
+    Kind::Offset,
+    Kind::Seamless,
+];
 
 impl Kind {
     pub fn name(self) -> &'static str {
@@ -37,7 +52,10 @@ impl Kind {
             Kind::Balance => "Colour balance",
             Kind::GradientMap => "Gradient map",
             Kind::Threshold => "Threshold",
-            Kind::Blur => "Blur",
+            Kind::Blur => "Gaussian blur",
+            Kind::Lens => "Lens blur",
+            Kind::Motion => "Motion blur",
+            Kind::Radial => "Radial blur",
             Kind::Sharpen => "Sharpen",
             Kind::Noise => "Add noise",
             Kind::Quantize => "Quantize",
@@ -57,6 +75,9 @@ impl Kind {
             Kind::GradientMap => "fxlayer",
             Kind::Threshold => "mask",
             Kind::Blur => "fog",
+            Kind::Lens => "scatter",
+            Kind::Motion => "move",
+            Kind::Radial => "rotate",
             Kind::Sharpen => "nib",
             Kind::Noise => "sparkle",
             Kind::Quantize => "paint",
@@ -75,7 +96,10 @@ impl Kind {
             Kind::Balance => "Push the shadows, middle tones and highlights towards a colour",
             Kind::GradientMap => "Colour the picture by its lightness, from one colour to another",
             Kind::Threshold => "Only black and white: lighter than the level turns white",
-            Kind::Blur => "Soften the picture",
+            Kind::Blur => "Soften the picture evenly (Gaussian)",
+            Kind::Lens => "Blur like an out-of-focus camera lens: bright spots bloom into the shape of the iris",
+            Kind::Motion => "Streak the picture along a direction, like a moving camera",
+            Kind::Radial => "Spin the picture round its centre, or streak it outwards (zoom)",
             Kind::Sharpen => "Make edges crisper (unsharp mask)",
             Kind::Noise => "Sprinkle grain over the picture",
             Kind::Quantize => "Reduce the picture to this many colours",
@@ -88,11 +112,14 @@ impl Kind {
     }
     /// Slow on a big canvas: the preview waits until a slider is let go.
     pub fn heavy(self) -> bool {
-        matches!(self, Kind::Blur | Kind::Sharpen | Kind::Quantize | Kind::Seamless | Kind::Halftone)
+        matches!(
+            self,
+            Kind::Blur | Kind::Lens | Kind::Motion | Kind::Radial | Kind::Sharpen | Kind::Quantize | Kind::Seamless | Kind::Halftone
+        )
     }
     /// Works on the whole layer, never on the selection alone (it moves pixels across the picture).
     pub fn whole(self) -> bool {
-        matches!(self, Kind::Offset | Kind::Seamless)
+        matches!(self, Kind::Offset | Kind::Seamless | Kind::Radial)
     }
 }
 
@@ -124,6 +151,12 @@ pub struct Params {
     pub off_xy: [i32; 2],
     pub seam_blend: f32,
     pub halftone: ops::Halftone,
+    pub lens: super::blurs::Lens,
+    /// Motion blur: direction in degrees, then distance in pixels.
+    pub motion: [f32; 2],
+    pub radial: super::blurs::Radial,
+    /// Radial blur: degrees of turn for Spin, percent of distance for Zoom.
+    pub radial_amt: f32,
 }
 
 pub const LEVELS_ID: [f32; 5] = [0.0, 1.0, 255.0, 0.0, 255.0];
@@ -150,6 +183,10 @@ impl Default for Params {
             off_xy: [0, 0],
             seam_blend: 0.3,
             halftone: ops::Halftone::default(),
+            lens: super::blurs::Lens::default(),
+            motion: [0.0, 20.0],
+            radial: super::blurs::Radial::Spin,
+            radial_amt: 10.0,
         }
     }
 }
@@ -166,6 +203,9 @@ impl Params {
             Kind::GradientMap => self.gmap = d.gmap.clone(),
             Kind::Threshold => self.threshold = d.threshold,
             Kind::Blur => self.blur_px = d.blur_px,
+            Kind::Lens => self.lens = d.lens,
+            Kind::Motion => self.motion = d.motion,
+            Kind::Radial => (self.radial, self.radial_amt) = (d.radial, d.radial_amt),
             Kind::Sharpen => (self.blur_px, self.sharp_amt) = (d.blur_px, d.sharp_amt),
             Kind::Noise => self.noise_amt = d.noise_amt,
             Kind::Quantize => self.quant_cols = d.quant_cols,
@@ -181,6 +221,8 @@ impl Params {
 pub fn reach(kind: Kind, p: &Params) -> i32 {
     match kind {
         Kind::Blur | Kind::Sharpen => (p.blur_px.clamp(0.1, 100.0) * 3.0).ceil() as i32 + 1,
+        Kind::Lens => p.lens.radius.ceil() as i32 + 1,
+        Kind::Motion => (p.motion[1] / 2.0).ceil() as i32 + 1,
         _ => 0,
     }
 }
@@ -226,6 +268,9 @@ pub fn run(kind: Kind, p: &Params, mut img: Img, seed: u32, at: [i32; 2]) -> Img
         Kind::GradientMap => gradient_map_stops(&mut img, &p.gmap),
         Kind::Threshold => threshold(&mut img, p.threshold),
         Kind::Blur => ops::blur(&mut img, p.blur_px),
+        Kind::Lens => super::blurs::lens_blur(&mut img, &p.lens),
+        Kind::Motion => super::blurs::motion_blur(&mut img, p.motion[0], p.motion[1]),
+        Kind::Radial => super::blurs::radial_blur(&mut img, p.radial, p.radial_amt, [0.5, 0.5]),
         Kind::Sharpen => ops::sharpen(&mut img, p.blur_px, p.sharp_amt / 100.0),
         Kind::Noise => ops::add_noise(&mut img, p.noise_amt, seed, at),
         Kind::Quantize => ops::quantize_median(&mut img, p.quant_cols.max(2) as usize),

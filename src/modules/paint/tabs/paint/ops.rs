@@ -302,7 +302,7 @@ pub struct Halftone {
 
 impl Default for Halftone {
     fn default() -> Self {
-        Self { cell: 8.0, angle: 45.0, dot: Dot::Round, ink: ToneInk::Tone, flat: false, density: 30.0, colour: [0, 0, 0], at: [0, 0] }
+        Self { cell: 8.0, angle: 45.0, dot: Dot::Round, ink: ToneInk::Mono, flat: false, density: 30.0, colour: [0, 0, 0], at: [0, 0] }
     }
 }
 
@@ -326,6 +326,19 @@ pub fn dot_area(dot: Dot, u: f32, v: f32) -> f32 {
     }
 }
 
+/// Sub-pixel samples of a pixel (3 x 3): fewer made small cells jagged and moiré-prone.
+const SAMPLES: [(f32, f32); 9] = [
+    (1.0 / 6.0, 1.0 / 6.0),
+    (0.5, 1.0 / 6.0),
+    (5.0 / 6.0, 1.0 / 6.0),
+    (1.0 / 6.0, 0.5),
+    (0.5, 0.5),
+    (5.0 / 6.0, 0.5),
+    (1.0 / 6.0, 5.0 / 6.0),
+    (0.5, 5.0 / 6.0),
+    (5.0 / 6.0, 5.0 / 6.0),
+];
+
 /// How much of the pixel at (x, y) the screen inks for an ink share `ink` (0 to 1), from 2x2 samples.
 pub fn tone_cover(dot: Dot, cell: f32, turn: (f32, f32), x: f32, y: f32, ink: f32) -> f32 {
     if ink <= 0.0 {
@@ -336,14 +349,14 @@ pub fn tone_cover(dot: Dot, cell: f32, turn: (f32, f32), x: f32, y: f32, ink: f3
     }
     let (c, s) = turn;
     let mut n = 0;
-    for (dx, dy) in [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)] {
+    for (dx, dy) in SAMPLES {
         let (px, py) = (x + dx, y + dy);
         let (gx, gy) = ((px * c + py * s) / cell, (py * c - px * s) / cell);
         if dot_area(dot, gx - gx.round(), gy - gy.round()) < ink {
             n += 1;
         }
     }
-    n as f32 / 4.0
+    n as f32 / SAMPLES.len() as f32
 }
 
 /// Turns the picture into a halftone screen: darker parts get bigger dots. With `flat`, fills it with one even screentone.
