@@ -19,7 +19,6 @@ fn the_one_key_set_is_the_classic_one() {
     let want = [
         ("tool_brush", Some(KeyboardShortcut::new(M::NONE, Key::B))),
         ("tool_pencil", Some(KeyboardShortcut::new(M::SHIFT, Key::B))),
-        ("tool_dither", None),
         ("tool_line", None),
         ("tool_rect", Some(KeyboardShortcut::new(M::NONE, Key::U))),
         ("tool_ellipse", Some(KeyboardShortcut::new(M::SHIFT, Key::U))),

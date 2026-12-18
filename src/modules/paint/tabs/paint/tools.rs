@@ -317,7 +317,6 @@ impl Tool {
     pub fn snaps(self) -> bool {
         matches!(self.kind(), ToolKind::Shape | ToolKind::Gradient | ToolKind::Text) || (self.selects() && !self.spec().click)
     }
-    /// Shown in the column, the palette and the keys (not kept out of sight by `HIDDEN`).
     /// It has a button in the column and an action: not hidden by a switch, not picked through its brush.
     pub fn shown(self) -> bool {
         let s = self.spec();

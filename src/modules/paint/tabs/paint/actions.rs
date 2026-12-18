@@ -10,16 +10,34 @@ use egui::{Key, Modifiers as M};
 pub(super) const TAB: &str = "paint";
 
 /// One action per tool, in the order of `SPECS`; a hidden tool's stays out of the palette.
-pub(super) const TOOL_ACTIONS: [Action; SPECS.len()] = {
-    let mut out = [FIT; SPECS.len()];
-    let mut n = 0;
+/// Tools with an action: not the ones picked through their brush (card 225), whose pinned brushes carry the keys.
+const TOOLS_WITH_ACTIONS: usize = {
+    let (mut n, mut k) = (0, 0);
+    while n < SPECS.len() {
+        if !SPECS[n].by_brush {
+            k += 1;
+        }
+        n += 1;
+    }
+    k
+};
+
+pub(super) const TOOL_ACTIONS: [Action; TOOLS_WITH_ACTIONS] = {
+    let mut out = [FIT; TOOLS_WITH_ACTIONS];
+    let (mut n, mut k) = (0, 0);
     while n < SPECS.len() {
         let spec = &SPECS[n];
-        out[n] = match spec.hidden_by {
-            _ if spec.by_brush => spec.action.not_in_palette(),
-            Some(h) if super::tools::hidden(h) => spec.action.not_in_palette(),
-            _ => spec.action,
-        };
+        if !spec.by_brush {
+            out[k] = match spec.hidden_by {
+                Some(h) if super::tools::hidden(h) => spec.action.not_in_palette(),
+                _ => spec.action,
+            };
+            k += 1;
+        }
+        n += 1;
+    }
+    out
+};
         n += 1;
     }
     out
@@ -85,8 +103,8 @@ const MOUSE: [Action; 9] = [
     Action::new("drop", "Import an image").mouse("Drop it on the window").not_in_palette(),
 ];
 
-const fn all() -> [Action; 68] {
-    let mut out = [FIT; 68];
+const fn all() -> [Action; 65] {
+    let mut out = [FIT; 65];
     let mut n = 0;
     while n < TOOL_ACTIONS.len() {
         out[n] = TOOL_ACTIONS[n];
@@ -144,12 +162,12 @@ const fn all() -> [Action; 68] {
 }
 
 /// Every action of Paint, as `Tab::actions` gives them.
-pub(super) static ACTIONS: [Action; 68] = all();
+pub(super) static ACTIONS: [Action; 65] = all();
 
 /// The action that picks the tool `t`.
 pub(super) fn tool_action(t: Tool) -> &'static Action {
-    let n = SPECS.iter().position(|s| s.tool == t).unwrap_or(0);
-    &TOOL_ACTIONS[n]
+    static LIST: [Action; TOOLS_WITH_ACTIONS] = TOOL_ACTIONS;
+    LIST.iter().find(|a| a.id == t.spec().action.id).unwrap_or(&LIST[0])
 }
 
 /// "Pixel grid (H)": the action's label and the keys the user gave it.
@@ -223,8 +241,7 @@ impl Paint {
     }
 
     fn run_action(&mut self, id: &str, doc: Option<&mut Doc>) {
-        if let Some(n) = TOOL_ACTIONS.iter().position(|a| a.id == id) {
-            let t = SPECS[n].tool;
+        if let Some(t) = SPECS.iter().find(|s| s.action.id == id).map(|s| s.tool) {
             if !t.shown() {
                 return;
             }

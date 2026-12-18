@@ -99,3 +99,4 @@ QA-0220 Paint UI, left (critique parts 5 and 8, docs/design/paint-ui): a lint ba
 
 ## Later: Paint text tool (owner 2026-12-17)
 Hidden for now: no tool button (`Hidden::TextTool` in `tools::HIDDEN`: no column button, key or palette entry); the code stays (text_edit.rs, layers/text_layer.rs, text layers in saved files still load and show). Done and kept: typing lag fix (cached font and layout, `paint_rect` redraws only the changed boxes), move grip, kind chip on layer thumbnails. When it comes back: a proper text tool (editable text layers, letter spacing, bold/italic, on-canvas selection and transform handles) as asked.
+- Paint (from card 225): pinned brushes and their keys are not listed in F1 or the shortcuts window (they are not actions). The six former tools lost their F1 rows; add the pins there.

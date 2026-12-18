@@ -188,7 +188,7 @@ impl Paint {
             } else if self.opts.brush.name == self.shown_tool().1 {
                 (
                     "brush",
-                    format!("{} settings", tool_name(tool)),
+                    format!("{} settings", self.opts.brush.name),
                     format!("Brush settings: {}. Click for all of them", self.opts.brush.name),
                 )
             } else {

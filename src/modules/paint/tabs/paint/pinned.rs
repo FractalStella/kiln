@@ -128,6 +128,10 @@ impl Paint {
                     let (r, _) = ui.allocate_exact_size(vec2(w, size::CONTROL), Sense::hover());
                     crate::theme::keycaps(ui.painter(), r.right_center(), &label, crate::theme::TEXT_MUTED);
                 });
+                // What it does, as a tool button's tip says (Clone stamp: how to set the source).
+                if !brush.note.is_empty() {
+                    ui.label(egui::RichText::new(&brush.note).color(crate::theme::TEXT_SECONDARY));
+                }
             });
             if resp.clicked() {
                 act = Some(PinAct::Pick(brush.uuid.clone()));
@@ -180,10 +184,6 @@ impl Paint {
         ui.painter().rect_stroke(zone.shrink(1.0), size::GAP_S, edge, StrokeKind::Inside);
         if ctx.input(|i| i.pointer.any_released()) {
             egui::DragAndDrop::clear_payload(&ctx);
-            if brush_panel_tool_brush(&drag.1) {
-                self.status = "That brush already has its own button in the tools".into();
-                return;
-            }
             self.brush_shelf.pin(&drag.1);
             self.keep_shelf();
             let name = self.brush_original(&drag.1).map_or_else(String::new, |b| b.name);
@@ -191,7 +191,6 @@ impl Paint {
         }
     }
 
-    /// Makes the pinned brush the current one, with the Brush tool.
     /// Picks a pinned brush (or a tool's brush, `select_tool`), keeping the brush it leaves for the Brush button.
     pub(super) fn pick_pinned(&mut self, uuid: &str) {
         if let Some(b) = self.brush_original(uuid) {
@@ -275,9 +274,4 @@ fn take_key(ctx: &egui::Context) -> Option<(Key, egui::Modifiers)> {
             _ => None,
         }
     })
-}
-
-/// Whether `uuid` is a brush the tool column already has a button for (Spray, Smudge, Blur, Dither, Clone, Heal).
-fn brush_panel_tool_brush(uuid: &str) -> bool {
-    [kiln::SMUDGE, kiln::BLUR, kiln::SPRAY, kiln::DITHER, kiln::CLONE, kiln::HEAL].contains(&uuid)
 }
