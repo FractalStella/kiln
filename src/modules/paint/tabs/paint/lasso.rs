@@ -331,7 +331,8 @@ pub fn triangulate(p: &[(f32, f32)]) -> Vec<[usize; 3]> {
         let len = left.len();
         let ear = (0..len).find(|k| {
             let (a, b, c) = (left[(k + len - 1) % len], left[*k], left[(k + 1) % len]);
-            cross(a, b, c) * sign > 0.0 && !left.iter().any(|q| ![a, b, c].contains(q) && inside(a, b, c, *q))
+            cross(a, b, c) * sign > 0.0
+                && !left.iter().any(|q| ![a, b, c].contains(q) && ![a, b, c].iter().any(|v| p[*v] == p[*q]) && inside(a, b, c, *q))
         });
         let Some(k) = ear else { break };
         out.push([left[(k + len - 1) % len], left[k], left[(k + 1) % len]]);

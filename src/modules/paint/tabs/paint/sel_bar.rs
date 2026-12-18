@@ -24,9 +24,6 @@ enum Act {
     Deselect,
 }
 
-/// The brush's Opacity value that means the whole colour.
-const LASSO_FULL: f32 = 100.0;
-
 impl Paint {
     /// The pixel counts that Feather, Grow and Shrink use.
     pub(super) fn edge_fields(&mut self, ui: &mut egui::Ui) {
@@ -172,7 +169,7 @@ impl Paint {
         let held = self.active_shape().or_else(|| self.sel.and_then(lasso::Shape::from_rect));
         let Some(shape) = loop_shape.and_then(|s| s.kept_inside(held.as_ref())) else { return };
         let area = shape.area;
-        let opacity = self.opts.brush.vals.num("opacity") / LASSO_FULL;
+        let opacity = self.opts.brush.vals.num("opacity") / super::strokes::BRUSH_FULL;
         self.fill_shape_at(doc, area, Some(shape), opacity);
     }
 

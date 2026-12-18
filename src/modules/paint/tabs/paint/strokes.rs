@@ -4,21 +4,24 @@ use super::*;
 /// The most corners of an open Lasso fill loop drawn as a preview.
 const PREVIEW_POINTS: usize = 160;
 /// A brush value in percent that means all of it: Steady holds the pen point still, Opacity paints the whole colour.
-const STEADY_FULL: f32 = 100.0;
+pub(super) const BRUSH_FULL: f32 = 100.0;
 
 impl Paint {
-    /// Where the lasso's pen point goes for the pointer at `at`: with Lasso fill on, the brush's Steady value holds it
-    /// back (it covers `1 - steady` of the way to the pointer each move), as a brush stroke's stabiliser does; otherwise
-    /// it is the pointer itself.
     /// The loop's fill as it will paint (the main colour at the brush's Opacity), drawn over the canvas while the loop
     /// is still open, so Lasso fill shows what it fills as it goes. `line` is the loop in screen points.
     pub(super) fn lasso_fill_preview(&self, painter: &egui::Painter, line: &[egui::Pos2]) {
         // A long loop is thinned first: the preview needs the shape, not every point, and ear clipping grows with the square.
         let step = line.len().div_ceil(PREVIEW_POINTS).max(1);
-        let pts: Vec<egui::Pos2> = line.iter().copied().step_by(step).collect();
+        let mut pts: Vec<egui::Pos2> = line.iter().copied().step_by(step).collect();
+        // The thinning keeps the last point, so the preview follows the pointer.
+        if let (Some(last), Some(end)) = (line.last(), pts.last())
+            && last != end
+        {
+            pts.push(*last);
+        }
         let flat: Vec<(f32, f32)> = pts.iter().map(|p| (p.x, p.y)).collect();
         let c = self.paint_colour(1);
-        let alpha = (c[3] as f32 * self.opts.brush.vals.num("opacity") / STEADY_FULL).round() as u8;
+        let alpha = (c[3] as f32 * self.opts.brush.vals.num("opacity") / BRUSH_FULL).round() as u8;
         let colour = egui::Color32::from_rgba_unmultiplied(c[0], c[1], c[2], alpha);
         let mut mesh = egui::Mesh::default();
         for p in &pts {
@@ -30,8 +33,11 @@ impl Paint {
         painter.add(egui::Shape::mesh(mesh));
     }
 
+    /// Where the lasso's pen point goes for the pointer at `at`: with Lasso fill on, the brush's Steady value holds it
+    /// back (it covers `1 - steady` of the way to the pointer each move), as a brush stroke's stabiliser does; otherwise
+    /// it is the pointer itself.
     fn lasso_follow(&self, at: (f32, f32)) -> (f32, f32) {
-        let steady = if self.opts.lasso_fill { self.opts.brush.vals.num("stabilize") / STEADY_FULL } else { 0.0 };
+        let steady = if self.opts.lasso_fill { self.opts.brush.vals.num("stabilize") / BRUSH_FULL } else { 0.0 };
         match self.outline.last() {
             Some(last) if steady > 0.0 => (last.0 + (at.0 - last.0) * (1.0 - steady), last.1 + (at.1 - last.1) * (1.0 - steady)),
             _ => at,

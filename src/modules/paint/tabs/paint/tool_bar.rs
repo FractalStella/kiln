@@ -238,7 +238,9 @@ impl Paint {
                         (true, "layers", "All layers", "Lines on other layers stop the fill"),
                     ],
                 );
-                number(ui, &mut self.opts.fill_gap, 0..=super::fill::MAX_REACH, CLOSE_GAPS, " px", CLOSE_GAPS_TIP);
+                if self.opts.wand_contig {
+                    number(ui, &mut self.opts.fill_gap, 0..=super::fill::MAX_REACH, CLOSE_GAPS, " px", CLOSE_GAPS_TIP);
+                }
                 number(
                     ui,
                     &mut self.opts.fill_grow,
