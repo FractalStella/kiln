@@ -151,6 +151,7 @@ impl Paint {
         self.page_px = vec2(d.buf.w as f32, d.buf.h as f32);
         let ctx = ui.ctx().clone();
         let pointer = crate::ui::pointer::Pointer::of(&ctx);
+        self.pace = pointer.speed;
         let own = |p: Pos2| ctx.layer_id_at(p).is_none_or(|l| l == ui.layer_id());
         if resp.hovered() {
             let (scroll, zd) = ctx.input(|i| (i.smooth_scroll_delta.y, i.zoom_delta()));

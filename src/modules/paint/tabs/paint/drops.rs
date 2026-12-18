@@ -6,7 +6,7 @@
 
 use super::tools::Opts;
 use super::{Paint, Tool};
-use crate::gfx::brush::settings::{APPS, K, KILN, PRESS, S, TABLE, Vals, find, paint_app_index};
+use crate::gfx::brush::settings::{APPS, K, KILN, PRESS, RAND, S, TABLE, Vals, find, paint_app_index};
 use crate::theme::{self, size};
 use eframe::egui::{self, Rect, Sense, vec2};
 
@@ -25,6 +25,8 @@ const LIST_W: f32 = 170.0;
 const SMALL_W: f32 = 300.0;
 /// The header's stroke sample, drawn this tall.
 const SAMPLE_H: f32 = 44.0;
+/// The "tip_kind" value of a round, computed tip.
+const ROUND_TIP: usize = 1;
 /// A brush's size range in pixels.
 const SIZE_RANGE: std::ops::RangeInclusive<f32> = 1.0..=500.0;
 /// A pick-one setting's drop-down.
@@ -34,11 +36,12 @@ const STRIP_H: f32 = 18.0;
 
 /// The sections in order: name, icon, what it holds, and whether the smooth eraser (which has no shape, colour or
 /// paint of its own) shows it.
-const SECTIONS: [(&str, &str, &str, bool); 10] = [
+const SECTIONS: [(&str, &str, &str, bool); 11] = [
     ("Tip shape", "nib", "The tip's picture, size, roundness and edge", true),
     ("Stroke", "pen", "Opacity, flow, spacing and how the stroke blends", true),
     ("Pressure", "pencil", "What a harder press changes", true),
     ("Tilt", "tilt", "What leaning the pen changes", true),
+    ("Motion", "wind", "What the stroke's direction and speed change, and the stamps' scatter", true),
     ("Paint mixing", "paint", "How colours mix, and a brush that carries paint", false),
     ("Grain", "patterns", "The brush's texture and the canvas's paper", false),
     ("Colour dynamics", "sparkle", "Colour that changes along the stroke", false),
@@ -220,7 +223,15 @@ impl Paint {
     /// The rows of section `sec`.
     fn brush_section(&mut self, ui: &mut egui::Ui, sec: &str, eraser: bool) {
         if sec == "Grain" {
-            table(ui, &mut self.opts.brush.vals, "Grain & texture", &["grain_depth_dyn"]);
+            let v = &mut self.opts.brush.vals;
+            table(ui, v, "Grain & texture", &["grain_depth_dyn", "grain_turn"]);
+            if v.on("grain_on") {
+                theme::enabled_group(ui, v.on("grain_moving"), "Turn on Grain per stamp first: a texture fixed to the canvas cannot turn", |ui| {
+                    if let Some(s) = find("grain_turn") {
+                        row(ui, v, s);
+                    }
+                });
+            }
             paper_rows(ui, &mut self.opts);
             return;
         }
@@ -228,6 +239,8 @@ impl Paint {
             super::tip_picker::tip_picker(ui, &mut self.opts.brush);
         }
         let flat = self.opts.brush.vals.num("roundness") < 99.9;
+        // A flat tip or a picture shows its angle; a round computed tip looks the same at every angle.
+        let turns = flat || self.opts.brush.vals.pick("tip_kind") != ROUND_TIP;
         let b = &mut self.opts.brush.vals;
         match sec {
             "Tip shape" => {
@@ -259,13 +272,15 @@ impl Paint {
             "Pressure" if eraser => super::pressure_panel::rows_for(ui, b, &["size_dyn", "opacity_dyn"]),
             "Pressure" => super::pressure_panel::rows(ui, b),
             "Tilt" => {
-                let ids: &[&str] = match (eraser, flat) {
+                let ids: &[&str] = match (eraser, turns) {
                     (true, _) => &["size_dyn", "opacity_dyn"],
                     (false, false) => &["size_dyn", "opacity_dyn", "flow_dyn", "roundness_dyn"],
                     (false, true) => &["size_dyn", "opacity_dyn", "flow_dyn", "roundness_dyn", "angle_dyn"],
                 };
                 super::pressure_panel::tilt_rows(ui, b, ids);
             }
+            "Motion" if eraser => super::pressure_panel::motion_rows(ui, b, false, &["size_dyn", "opacity_dyn"]),
+            "Motion" => motion(ui, b, turns),
             "Paint mixing" => paint_mixing(ui, b),
             "Colour dynamics" => table(ui, b, "Color dynamics", &[]),
             "Spray" => table(ui, b, "Spray", &[]),
@@ -436,6 +451,33 @@ fn row(ui: &mut egui::Ui, v: &mut Vals, s: &'static S) {
             }
         }
         K::Img(_) => {}
+    }
+}
+
+/// The stroke's motion (card 236): the tip turning with the line and at random, the stamps' scatter, and what the
+/// hand's speed changes. `turns` is false for a round computed tip, which looks the same at every angle.
+fn motion(ui: &mut egui::Ui, b: &mut Vals, turns: bool) {
+    super::pressure_panel::motion_rows(ui, b, turns, &["size_dyn", "opacity_dyn", "flow_dyn", "scatter_dyn"]);
+    if turns {
+        let mut d = b.dynm("angle_dyn");
+        let mut jitter = if d.src & RAND != 0 { d.jitter * 100.0 } else { 0.0 };
+        let r = theme::slider_row(
+            ui,
+            "Angle jitter",
+            "Turns each stamp a random amount: 100 % is any angle",
+            jitter > 0.0,
+            theme::slider(&mut jitter, 0.0..=100.0).suffix(" %"),
+        );
+        if r.changed() {
+            d.jitter = jitter / 100.0;
+            d.src = if jitter > 0.0 { d.src | RAND } else { d.src & !RAND };
+            b.d.insert("angle_dyn".into(), d);
+        }
+    }
+    for id in ["scatter", "count", "count_jitter"] {
+        if let Some(s) = find(id) {
+            row(ui, b, s);
+        }
     }
 }
 

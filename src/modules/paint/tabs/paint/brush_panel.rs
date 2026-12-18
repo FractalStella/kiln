@@ -65,6 +65,8 @@ pub fn preview_pixels(brush: &Brush, colour: [u8; 3], [w, h]: [usize; 2], size_m
     for k in 1..=STEPS {
         let t = k as f32 / STEPS as f32;
         s.lean(crate::platform::tablet::Lean { tilt: pressure(t), az: std::f32::consts::FRAC_PI_4 * 3.0 });
+        // The sample speeds up to the middle and slows down again, so a brush that follows speed shows it.
+        s.pace(crate::gfx::brush::live::FAST_HAND * pressure(t));
         s.move_to(&mut b, point(t), pressure(t), None, false);
     }
     s.finish(&mut b, None);

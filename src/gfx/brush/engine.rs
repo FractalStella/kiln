@@ -54,6 +54,9 @@ pub struct Dab {
     pub fy: bool,
     pub col: [f32; 3],
     pub g: (f32, f32),
+    /// How far the grain turns around `g` for this stamp (radians): the tip's angle when the grain turns with the
+    /// tip, else 0.
+    pub turn: f32,
     pub depth: f32,
     pub stroke: u8,
     pub dual: bool,
@@ -159,6 +162,10 @@ pub fn plan(app: u8, b: &Brush, w: f32, h: f32, scale: f32, look: &Look) -> [Vec
     [made.next().unwrap_or_default(), made.next().unwrap_or_default()]
 }
 
+/// How long a piece of line (in pixels) must be for its heading alone to set the stroke's direction; shorter pieces
+/// turn it in proportion.
+const DIR_SPAN: f32 = 6.0;
+
 /// Most stamps a preview stroke gets, so a tiny spacing on a long stroke cannot stall the Brushes module.
 const PREVIEW_DABS: usize = 6000;
 
@@ -204,6 +211,8 @@ pub struct Planner {
     idx: usize,
     dual_at: f32,
     dir: f32,
+    /// Whether `dir` has been set by a piece of line yet.
+    has_dir: bool,
     stroke_rand: f32,
     stroke_hsv: [f32; 3],
     stroke_jit: [f32; 3],
@@ -232,6 +241,7 @@ impl Planner {
             idx: 0,
             dual_at: 0.0,
             dir: 0.0,
+            has_dir: false,
             stroke_rand,
             stroke_hsv,
             stroke_jit,
@@ -263,7 +273,12 @@ impl Planner {
     pub fn walk(&mut self, b: &Brush, look: &Look, a: Pt, z: Pt, under: &Under, out: &mut Vec<Dab>) {
         let length = (z.x - a.x).hypot(z.y - a.y);
         if length > 1e-4 {
-            self.dir = (z.y - a.y).atan2(z.x - a.x);
+            let heading = (z.y - a.y).atan2(z.x - a.x);
+            // A short piece's heading is mostly the hand's shake: it turns the stroke's direction only in part, so a
+            // tip or scatter that follows the line does not spin while the pen crawls.
+            let weight = if self.has_dir { (length / DIR_SPAN).min(1.0) } else { 1.0 };
+            self.dir += turn(heading - self.dir) * weight;
+            self.has_dir = true;
         }
         let (from, to) = (self.walked, self.walked + length);
         let lerp = |at: f32| {
@@ -311,6 +326,7 @@ impl Planner {
                         fy: false,
                         col: [0.0; 3],
                         g: (0.0, 0.0),
+                        turn: 0.0,
                         depth: 0.0,
                         stroke: 0,
                         dual: true,
@@ -506,6 +522,9 @@ impl Planner {
             n = (n as f32 * (1.0 - cj * rng.f())).round().max(1.0) as i32;
         }
         let (nx_, ny_) = (-dir.sin(), dir.cos());
+        let moving = b.on(app, "grain_moving");
+        // A grain fixed to the canvas cannot turn per stamp: it would tear where two stamps overlap.
+        let turns = moving && app == KILN && b.on(app, "grain_turn");
         let dab = |x: f32, y: f32, r: f32, angle: f32, g: (f32, f32)| Dab {
             x,
             y,
@@ -518,6 +537,7 @@ impl Planner {
             fy,
             col,
             g,
+            turn: if turns { angle } else { 0.0 },
             depth,
             stroke: 0,
             dual: false,
@@ -543,7 +563,7 @@ impl Planner {
                     y += ny_ * o;
                 }
             }
-            let g = if b.on(app, "grain_moving") { (x, y) } else { (0.0, 0.0) };
+            let g = if moving { (x, y) } else { (0.0, 0.0) };
             if matches!(app, CSP | KILN) && b.on(app, "spray_on") {
                 let sd = b.dynm(app, "spray_density_dyn");
                 let k = (b.num(app, "spray_density") * dynf(app, sd, &pt, rng.f(), idx, fade)).round().max(1.0) as i32;
@@ -689,9 +709,19 @@ impl Grain {
             brightness: b.num(app, "grain_brightness") / 300.0,
         }
     }
-    fn at(&self, g: &Mask, x: f32, y: f32, d: &Dab) -> f32 {
+    /// The grain's (sin, cos) for stamp `d`: the brush's grain rotation plus the stamp's own turn.
+    fn turned(&self, d: &Dab) -> (f32, f32) {
+        if d.turn == 0.0 {
+            return (self.sin, self.cos);
+        }
+        // The tip's pixels are read through a turn by minus its angle; the grain's through the same, after its own.
+        let (s, c) = d.turn.sin_cos();
+        (self.sin * c - self.cos * s, self.cos * c + self.sin * s)
+    }
+    /// The grain at canvas pixel (x, y) under stamp `d`, with `(sin, cos)` from `turned`.
+    fn at(&self, g: &Mask, x: f32, y: f32, d: &Dab, (sin, cos): (f32, f32)) -> f32 {
         let (px, py) = (x - d.g.0 * self.moving, y - d.g.1 * self.moving);
-        let (rx, ry) = (px * self.cos - py * self.sin, px * self.sin + py * self.cos);
+        let (rx, ry) = (px * cos - py * sin, px * sin + py * cos);
         let mut v = g.sample(rx / (g.w as f32 * self.scale), ry / (g.h as f32 * self.scale), true);
         if self.invert {
             v = 1.0 - v;
@@ -762,6 +792,11 @@ fn softness(depth: f32, minor: f32, hardness: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
+/// Marks a pixel a stamp lays nothing on, in the coverage `paint_on` works out before laying a stamp.
+const SKIP: f32 = -1.0;
+/// Stamps covering at least this many pixels work out their coverage on every core (a big textured tip lagged).
+const PARALLEL_STAMP: usize = 96 * 96;
+
 /// Lays the stamps into `buf`. Returns the pixels it may have changed, as (x0, y0, x1, y1) inclusive, or None.
 /// How close to its opacity a stroke's coverage must get at the middle of a stamp to count as covering.
 const NEARLY_COVERED: f32 = 0.02;
@@ -790,55 +825,120 @@ pub fn paint_on<S: Store>(
     let aa = if app == CSP { b.pick(app, "antialias") } else { 2 };
     let (w, h) = buf.size();
     let mut touched: Option<(usize, usize, usize, usize)> = None;
+    let mut cover: Vec<f32> = vec![];
     for d in dabs {
         let smooth_round = kiln && round_tip && !d.dual;
-        let ext = if smooth_round { d.r.max(0.4) + 1.0 } else { d.r * 1.42 + 1.0 };
-        let reach2 = ext * ext;
-        let (x0, x1) = (((d.x - ext).floor() as i32).max(0), ((d.x + ext).ceil() as i32).min(w as i32 - 1));
-        let (y0, y1) = (((d.y - ext).floor() as i32).max(0), ((d.y + ext).ceil() as i32).min(h as i32 - 1));
+        let (s, c) = d.angle.sin_cos();
+        let ry = (d.r * d.round).max(0.3);
+        // The box around the tip turned by its angle (a round tip's edge reaches half a pixel past its radius).
+        let (ex, ey) = if smooth_round {
+            (d.r.max(0.4) + 1.0, d.r.max(0.4) + 1.0)
+        } else {
+            (d.r * c.abs() + ry * s.abs() + 1.0, d.r * s.abs() + ry * c.abs() + 1.0)
+        };
+        let reach2 = ex * ex;
+        let (x0, x1) = (((d.x - ex).floor() as i32).max(0), ((d.x + ex).ceil() as i32).min(w as i32 - 1));
+        let (y0, y1) = (((d.y - ey).floor() as i32).max(0), ((d.y + ey).ceil() as i32).min(h as i32 - 1));
         if x0 > x1 || y0 > y1 {
             continue;
         }
         let (x0, x1, y0, y1) = (x0 as usize, x1 as usize, y0 as usize, y1 as usize);
         touched = Some(touched.map_or((x0, y0, x1, y1), |t| (t.0.min(x0), t.1.min(y0), t.2.max(x1), t.3.max(y1))));
-        let (s, c) = d.angle.sin_cos();
-        let ry = (d.r * d.round).max(0.3);
         let tip = if d.dual { &pics.dual } else { &pics.tip };
+        let turned = grain.turned(d);
+        // How much the stamp covers at a pixel after tip, grain and paper, or SKIP where it lays nothing. It reads
+        // only the stamp and the pictures, so a big stamp's pixels are worked out on every core.
+        let at = |x: usize, y: usize| -> f32 {
+            let (dx, dy) = (x as f32 + 0.5 - d.x, y as f32 + 0.5 - d.y);
+            if smooth_round && dx * dx + dy * dy > reach2 {
+                return SKIP;
+            }
+            let mut lx = (dx * c + dy * s) / d.r;
+            let mut ly = (-dx * s + dy * c) / ry;
+            if d.fx {
+                lx = -lx;
+            }
+            if d.fy {
+                ly = -ly;
+            }
+            if !smooth_round && (lx.abs() > 1.0 || ly.abs() > 1.0) {
+                return SKIP;
+            }
+            let mut m = if smooth_round {
+                tip_cover(dx, dy, d.r.max(0.4), d.round, d.angle, hard)
+            } else if round_tip && !d.dual {
+                let rr = (lx * lx + ly * ly).sqrt();
+                let edge = 1.0 / d.r.max(0.5);
+                if hard >= 0.999 {
+                    ((1.0 - rr) / edge + 0.5).clamp(0.0, 1.0)
+                } else {
+                    ((1.0 - rr) / (1.0 - hard).max(edge)).clamp(0.0, 1.0).powf(1.4)
+                }
+            } else {
+                tip.sample(lx * 0.5 + 0.5, ly * 0.5 + 0.5, false)
+            };
+            if invert && !d.dual {
+                m = if lx * lx + ly * ly <= 1.0 { 1.0 - m } else { 0.0 };
+            }
+            if m <= 0.002 {
+                return SKIP;
+            }
+            if d.dual {
+                return m;
+            }
+            if aa == 0 {
+                m = if m > 0.5 { 1.0 } else { 0.0 };
+            }
+            if grain_on {
+                let g = grain.at(&pics.grain, x as f32, y as f32, d, turned);
+                let dep = d.depth.min(1.0);
+                m = match tblend {
+                    1 => (m - (1.0 - g) * dep).max(0.0),
+                    2 => m.min(1.0 - dep + g * dep),
+                    3 => {
+                        let o = if g < 0.5 { 2.0 * m * g } else { 1.0 - 2.0 * (1.0 - m) * (1.0 - g) };
+                        m + (o - m) * dep
+                    }
+                    4 => (m / (1.0 - g * 0.9 * dep)).min(1.0),
+                    5 => (1.0 - (1.0 - m) / (g * dep + (1.0 - dep)).max(0.05)).max(0.0),
+                    6 => (m + g * dep - dep).max(0.0),
+                    7 | 8 | 9 => (((m + g) - 1.0) * (1.0 + 3.0 * dep) + 0.5 - 0.5 * (1.0 - dep)).clamp(0.0, 1.0),
+                    10 => {
+                        if g * dep > (1.0 - m) {
+                            m
+                        } else {
+                            m * (1.0 - dep)
+                        }
+                    }
+                    _ => m * (1.0 - dep + g * dep),
+                };
+            }
+            if let Some(p) = paper {
+                m = p.catch(m, x as f32 + 0.5, y as f32 + 0.5);
+                if m <= 0.0 {
+                    return SKIP;
+                }
+            }
+            m
+        };
+        let bw = x1 - x0 + 1;
+        cover.clear();
+        cover.resize(bw * (y1 - y0 + 1), SKIP);
+        let fill = |(row, line): (usize, &mut [f32])| {
+            for (i, v) in line.iter_mut().enumerate() {
+                *v = at(x0 + i, y0 + row);
+            }
+        };
+        if cover.len() >= PARALLEL_STAMP {
+            use rayon::prelude::*;
+            cover.par_chunks_mut(bw).enumerate().for_each(fill);
+        } else {
+            cover.chunks_mut(bw).enumerate().for_each(fill);
+        }
         for y in y0..=y1 {
             for x in x0..=x1 {
-                let (dx, dy) = (x as f32 + 0.5 - d.x, y as f32 + 0.5 - d.y);
-                if smooth_round && dx * dx + dy * dy > reach2 {
-                    continue;
-                }
-                let mut lx = (dx * c + dy * s) / d.r;
-                let mut ly = (-dx * s + dy * c) / ry;
-                if d.fx {
-                    lx = -lx;
-                }
-                if d.fy {
-                    ly = -ly;
-                }
-                // Kiln Paint's round tip has an anti-aliased edge half a pixel past its radius.
-                if !smooth_round && (lx.abs() > 1.0 || ly.abs() > 1.0) {
-                    continue;
-                }
-                let mut m = if smooth_round {
-                    tip_cover(dx, dy, d.r.max(0.4), d.round, d.angle, hard)
-                } else if round_tip && !d.dual {
-                    let rr = (lx * lx + ly * ly).sqrt();
-                    let edge = 1.0 / d.r.max(0.5);
-                    if hard >= 0.999 {
-                        ((1.0 - rr) / edge + 0.5).clamp(0.0, 1.0)
-                    } else {
-                        ((1.0 - rr) / (1.0 - hard).max(edge)).clamp(0.0, 1.0).powf(1.4)
-                    }
-                } else {
-                    tip.sample(lx * 0.5 + 0.5, ly * 0.5 + 0.5, false)
-                };
-                if invert && !d.dual {
-                    m = if lx * lx + ly * ly <= 1.0 { 1.0 - m } else { 0.0 };
-                }
-                if m <= 0.002 {
+                let m = cover[(y - y0) * bw + x - x0];
+                if m < 0.0 {
                     continue;
                 }
                 let Some(mut px) = buf.get(x, y) else { continue };
@@ -846,39 +946,6 @@ pub fn paint_on<S: Store>(
                     px.dual = px.dual.max(m);
                     buf.set(x, y, px);
                     continue;
-                }
-                if aa == 0 {
-                    m = if m > 0.5 { 1.0 } else { 0.0 };
-                }
-                if grain_on {
-                    let g = grain.at(&pics.grain, x as f32, y as f32, d);
-                    let dep = d.depth.min(1.0);
-                    m = match tblend {
-                        1 => (m - (1.0 - g) * dep).max(0.0),
-                        2 => m.min(1.0 - dep + g * dep),
-                        3 => {
-                            let o = if g < 0.5 { 2.0 * m * g } else { 1.0 - 2.0 * (1.0 - m) * (1.0 - g) };
-                            m + (o - m) * dep
-                        }
-                        4 => (m / (1.0 - g * 0.9 * dep)).min(1.0),
-                        5 => (1.0 - (1.0 - m) / (g * dep + (1.0 - dep)).max(0.05)).max(0.0),
-                        6 => (m + g * dep - dep).max(0.0),
-                        7 | 8 | 9 => (((m + g) - 1.0) * (1.0 + 3.0 * dep) + 0.5 - 0.5 * (1.0 - dep)).clamp(0.0, 1.0),
-                        10 => {
-                            if g * dep > (1.0 - m) {
-                                m
-                            } else {
-                                m * (1.0 - dep)
-                            }
-                        }
-                        _ => m * (1.0 - dep + g * dep),
-                    };
-                }
-                if let Some(p) = paper {
-                    m = p.catch(m, x as f32 + 0.5, y as f32 + 0.5);
-                    if m <= 0.0 {
-                        continue;
-                    }
                 }
                 let a = px.a;
                 if kiln {

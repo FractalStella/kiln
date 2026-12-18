@@ -286,6 +286,7 @@ impl Paint {
             let (main, other) = ([a[0], a[1], a[2]], [o[0], o[1], o[2]]);
             let mut stroke = soft::Stroke::new(&eo.brush, from, main, other, erase, keep, &group);
             stroke.lean(leaned(lean, flip));
+            stroke.pace(self.pace);
             stroke.blend_in(doc.stack.blend);
             if let Some(p) = &paper {
                 stroke.on_paper(p.clone());
@@ -357,7 +358,7 @@ impl Paint {
     }
     pub(super) fn move_draw(&mut self, doc: &mut Doc, x: i32, y: i32, shift: bool) {
         let (sel, mut rng) = (self.sel, self.rng);
-        let lean_now = self.canvas_lean();
+        let (lean_now, pace) = (self.canvas_lean(), self.pace);
         let force = self.force();
         let pressure = self.size_pressure();
         let fine = self.fine.unwrap_or((x as f32 + 0.5, y as f32 + 0.5));
@@ -397,6 +398,7 @@ impl Paint {
             let lean = lean_now;
             for (flip, shifted, stroke) in &mut d.soft {
                 stroke.lean(leaned(lean, *flip));
+                stroke.pace(pace);
                 stroke.move_to(&mut doc.buf, mirrored(fine, *flip, *shifted), force, sel, true);
             }
             doc.buf.keep_inside_guard();
