@@ -46,6 +46,7 @@ enum Menu {
     Below,
     SolidFill,
     PatternFill,
+    Rulers,
     FillSettings,
     Rasterize,
     Effects,
@@ -161,6 +162,7 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         item(ui, true, "", "plus", SUCCESS, "New layer below", Menu::Below);
         item(ui, true, "", "bucket", GROUP_5, "New solid fill layer", Menu::SolidFill);
         item(ui, true, "", "grid", GROUP_5, "New pattern layer", Menu::PatternFill);
+        item(ui, true, "", "measure", GROUP_6, "New ruler layer on top", Menu::Rulers);
         if f.kind == LayerKind::Fill {
             item(ui, true, "", "gear", GROUP_5, "Fill settings...", Menu::FillSettings);
             item(ui, true, "", "pencil", TEXT_SECONDARY, "Rasterize fill", Menu::Rasterize);
@@ -172,11 +174,15 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         item(ui, true, "", "duplicate", GROUP_6, &format!("Duplicate {what}"), Menu::Duplicate);
         item(ui, true, "", "text", GROUP_6, "Rename", Menu::Rename);
         ui.separator();
+        // A ruler layer has no pixels: clipping, locks, pixel selection, effects and masks don't apply to it.
+        let rulers = f.kind == LayerKind::Rulers;
         let clip = if f.clipped { "Unclip from the layer below" } else { "Clip to layer below" };
-        item(ui, true, "", "clip", INFO, clip, Menu::Clip);
-        if !folder {
+        if !rulers {
+            item(ui, true, "", "clip", INFO, clip, Menu::Clip);
+        }
+        if !folder && !rulers {
             item(ui, true, "", "lock", TEXT_SECONDARY, if f.locked { "Unlock pixels" } else { "Lock pixels" }, Menu::Lock);
-        } else {
+        } else if folder {
             let (text, tip) = if f.isolated {
                 ("Pass through", "Mix the contents onto what is below")
             } else {
@@ -187,8 +193,10 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
                 ui.close();
             }
         }
-        item(ui, !folder, "A folder has no pixels of its own", "select", GROUP_6, "Select pixels", Menu::SelectPixels);
-        if !folder {
+        if !rulers {
+            item(ui, !folder, "A folder has no pixels of its own", "select", GROUP_6, "Select pixels", Menu::SelectPixels);
+        }
+        if !folder && !rulers {
             item(ui, true, "", "fxlayer", FX_TINT, "Layer effects...", Menu::Effects);
             if f.effects {
                 item(ui, true, "", "check", FX_TINT, "Apply effects", Menu::ApplyEffects);
@@ -199,7 +207,9 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         }
         ui.separator();
         // Layer mask (QA-0194), the usual mask entries.
-        if f.masked {
+        if rulers {
+            // No mask entries: see above.
+        } else if f.masked {
             let (edit, edit_icon) = if f.on_mask { ("Paint on the pixels", "brush") } else { ("Paint on the mask", "mask") };
             item(ui, true, "", edit_icon, MASK_TINT, edit, Menu::MaskEdit);
             item(ui, true, "", "eye", MASK_TINT, if f.mask_on { "Turn the mask off" } else { "Turn the mask on" }, Menu::MaskToggle);
@@ -838,6 +848,7 @@ impl Paint {
             | Menu::Below
             | Menu::SolidFill
             | Menu::PatternFill
+            | Menu::Rulers
             | Menu::FillSettings
             | Menu::Rasterize
             | Menu::Effects
@@ -854,6 +865,11 @@ impl Paint {
                     Menu::PatternFill => {
                         let pattern = layers::Fill::pattern(layers::FillKind::Checker, self.paint_colour(1), self.paint_colour(2));
                         d.stack.add_fill(&mut d.buf, pattern)
+                    }
+                    // At the top, and current, so the rulers and symmetry made next go to it.
+                    Menu::Rulers => {
+                        let at = d.stack.add_ruler_layer(&d.buf, layers::RulerLayer::default());
+                        d.stack.switch(&mut d.buf, at);
                     }
                     Menu::FillSettings => {
                         self.show_panel("fill");

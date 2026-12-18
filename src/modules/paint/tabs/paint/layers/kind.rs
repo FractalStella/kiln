@@ -4,7 +4,7 @@ use eframe::egui::Color32;
 
 use super::{Layer, Stack};
 
-/// The kind of a layer. It is read from the layer's own data (`folder`, `fill`, `text`), so saved files keep their
+/// The kind of a layer. It is read from the layer's own data (`folder`, `rulers`, `fill`, `text`), so saved files keep their
 /// shape; code asks `kind()` instead of testing those fields one by one.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum LayerKind {
@@ -16,6 +16,8 @@ pub enum LayerKind {
     Fill,
     /// A text layer: its pixels are made from its words until it is rasterized.
     Text,
+    /// A ruler layer (card 229): drawing rulers and a symmetry setup, no paint.
+    Rulers,
 }
 
 impl LayerKind {
@@ -25,6 +27,7 @@ impl LayerKind {
             LayerKind::Folder => "folder",
             LayerKind::Fill => "bucket",
             LayerKind::Text => "text",
+            LayerKind::Rulers => "measure",
         }
     }
     pub fn colour(self) -> Color32 {
@@ -33,6 +36,8 @@ impl LayerKind {
             LayerKind::Folder => crate::theme::glyph_tint("folder"),
             LayerKind::Fill => crate::theme::GROUP_4,
             LayerKind::Text => crate::theme::GROUP_7,
+            // The drawing rulers' own colour on the canvas.
+            LayerKind::Rulers => crate::theme::GROUP_6,
         }
     }
     pub fn label(self) -> &'static str {
@@ -41,11 +46,16 @@ impl LayerKind {
             LayerKind::Folder => "Folder",
             LayerKind::Fill => "Fill layer",
             LayerKind::Text => "Text layer",
+            LayerKind::Rulers => "Ruler layer",
         }
     }
     /// Its pixels are made from settings, so paint tools leave them alone (its mask still takes paint).
     pub fn made(self) -> bool {
         matches!(self, LayerKind::Fill | LayerKind::Text)
+    }
+    /// It has pixels of its own to merge (a folder mixes others; a ruler layer holds none).
+    pub fn has_pixels(self) -> bool {
+        !matches!(self, LayerKind::Folder | LayerKind::Rulers)
     }
 }
 
@@ -53,6 +63,8 @@ impl Layer {
     pub fn kind(&self) -> LayerKind {
         if self.folder {
             LayerKind::Folder
+        } else if self.rulers.is_some() {
+            LayerKind::Rulers
         } else if self.text.is_some() {
             LayerKind::Text
         } else if self.fill.is_some() {
@@ -60,6 +72,9 @@ impl Layer {
         } else {
             LayerKind::Pixels
         }
+    }
+    pub fn has_pixels(&self) -> bool {
+        self.kind().has_pixels()
     }
 }
 
@@ -84,6 +99,10 @@ impl Stack {
         // A folder's or a made layer's mask takes paint (QA-0194); their own pixels don't.
         if kind == LayerKind::Folder && !self.mask_edit {
             return Some("This is a folder: pick a layer in it");
+        }
+        // Not even on a mask: a ruler layer shows no pixels at all.
+        if kind == LayerKind::Rulers {
+            return Some("This is a ruler layer: pick a picture layer to paint on");
         }
         if self.hidden_by_folder(k) {
             return Some("This layer's folder is hidden: show the folder first");

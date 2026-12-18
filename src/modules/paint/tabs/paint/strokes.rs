@@ -167,7 +167,7 @@ impl Paint {
         // A locked layer's pixels can't be carried away: a Ctrl+drag inside its selection moves only the outline.
         let pinned = doc.stack.list[doc.stack.active].lock_pixels || doc.stack.list[doc.stack.active].lock_pos;
         {
-            let mut c = Ctx { o: &eo, sel, rng: &mut rng, space: doc.stack.blend };
+            let mut c = Ctx { o: &eo, sym: sym_of(doc), sel, rng: &mut rng, space: doc.stack.blend };
             match tool {
                 // Inside a selection the lasso carries it like the rectangle does; anywhere else it starts a new one.
                 Tool::Lasso if self.opts.lasso_poly && !self.outline.is_empty() => self.poly_point(doc, at),
@@ -281,7 +281,7 @@ impl Paint {
         // Paper only shapes where paint lands: the eraser lifts it evenly.
         let paper = if erase { None } else { eo.paper() };
         let mut out = vec![];
-        for (flip, shift) in copies(eo, w, h) {
+        for (flip, shift) in copies(eo, sym_of(doc), w, h) {
             let from = mirrored(start, flip, shift);
             let (main, other) = ([a[0], a[1], a[2]], [o[0], o[1], o[2]]);
             let mut stroke = soft::Stroke::new(&eo.brush, from, main, other, erase, keep, &group);
@@ -346,7 +346,7 @@ impl Paint {
             shape_opts.fill_shape = false;
             let col = if tool == Tool::Eraser { [0; 4] } else { a };
             let mut rng = self.rng;
-            let mut c = Ctx { o: &shape_opts, sel, rng: &mut rng, space: doc.stack.blend };
+            let mut c = Ctx { o: &shape_opts, sym: sym_of(doc), sel, rng: &mut rng, space: doc.stack.blend };
             for (kind, p0, p1) in quickshape::pixel_pieces(&found) {
                 shape(&mut doc.buf, &mut c, kind, p0.0, p0.1, p1.0, p1.1, col, false);
             }
@@ -405,16 +405,14 @@ impl Paint {
         }
         let mut new_sel = None;
         {
-            let mut c = Ctx { o: eo, sel, rng: &mut rng, space: doc.stack.blend };
+            let mut c = Ctx { o: eo, sym: sym_of(doc), sel, rng: &mut rng, space: doc.stack.blend };
             match d.tool {
                 t if t.kind() == ToolKind::Pixel => {
                     brush_line(&mut doc.buf, &mut c, t, (d.lx, d.ly), (x, y), d.a);
                     d.lx = x;
                     d.ly = y;
                 }
-                Tool::Line | Tool::Rect | Tool::Ellipse
-                    if eo.smooth && !eo.wrap && !symmetry::Sym::of(eo, doc.buf.w as f32, doc.buf.h as f32).active() =>
-                {
+                Tool::Line | Tool::Rect | Tool::Ellipse if eo.smooth && !eo.wrap && !c.sym.active() => {
                     doc.buf.revert();
                     let mut to = fine;
                     if shift {

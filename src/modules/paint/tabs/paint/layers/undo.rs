@@ -23,6 +23,7 @@ pub(super) struct Meta {
     parent: u32,
     fill: Option<Fill>,
     text: Option<TextLayer>,
+    rulers: Option<super::RulerLayer>,
     effects: Effects,
     masked: bool,
     mask_on: bool,
@@ -48,6 +49,7 @@ impl Meta {
             parent: l.parent,
             fill: l.fill,
             text: l.text.clone(),
+            rulers: l.rulers.clone(),
             effects: l.effects,
             masked: l.masked,
             mask_on: l.mask_on,
@@ -70,6 +72,7 @@ impl Meta {
         l.parent = self.parent;
         l.fill = self.fill;
         l.text = self.text.clone();
+        l.rulers = self.rulers.clone();
         l.effects = self.effects;
         l.masked = self.masked;
         l.mask_on = self.mask_on;
@@ -90,7 +93,20 @@ impl Change {
         let gone: Vec<Meta> = self.before.iter().filter(|b| !self.after.iter().any(|a| a.uid == b.uid)).cloned().collect();
         let new: Vec<Meta> = self.after.iter().filter(|a| !self.before.iter().any(|b| b.uid == a.uid)).cloned().collect();
         if !new.is_empty() {
-            return ("plus", format!("New {}: {}", if new[0].folder { "folder" } else { "layer" }, name(&new)));
+            return (
+                "plus",
+                format!(
+                    "New {}: {}",
+                    if new[0].folder {
+                        "folder"
+                    } else if new[0].rulers.is_some() {
+                        "ruler layer"
+                    } else {
+                        "layer"
+                    },
+                    name(&new)
+                ),
+            );
         }
         if !gone.is_empty() {
             return ("delete", format!("Delete {}", name(&gone)));
@@ -122,6 +138,8 @@ impl Change {
             ("layers", format!("Fill of {}", a.name))
         } else if a.text != b.text {
             ("text", format!("Text of {}", a.name))
+        } else if a.rulers != b.rulers {
+            ("measure", format!("Rulers of {}", a.name))
         } else if a.effects != b.effects {
             ("fxlayer", format!("Effects of {}", a.name))
         } else if a.parent != b.parent {

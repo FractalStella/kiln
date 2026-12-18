@@ -30,10 +30,10 @@ impl Paint {
         self.set_color(2, [0x2e, 0x4a, 0x1e]);
         self.opts.size = 2;
         stroke(self, d, Tool::Pencil, &[(4, 4), (40, 9), (58, 30)], 1);
-        self.opts.sym_x = true;
+        d.stack.edit_rulers(&d.buf, |r| r.sym.x = true);
         self.opts.size = 1;
         stroke(self, d, Tool::Pencil, &[(6, 40), (14, 52), (20, 44)], 1);
-        self.opts.sym_x = false;
+        d.stack.edit_rulers(&d.buf, |r| r.sym.x = false);
         self.opts.fill_shape = true;
         self.set_color(1, [0xc4, 0x2e, 0x2e]);
         stroke(self, d, Tool::Rect, &[(8, 12), (22, 24)], 1);
@@ -59,11 +59,11 @@ impl Paint {
         self.end_draw(d);
         self.sel = None;
         self.opts.tile = true;
-        self.opts.sym_x = true;
+        d.stack.edit_rulers(&d.buf, |r| r.sym.x = true);
         self.anims.insert(id, QuickAnim { kind: Kind::Water, strength: 0.8, ..Default::default() });
         if crate::dev_env("KILN_PAINT_VARIANT").is_ok() {
             self.opts.tile = false;
-            self.opts.sym_x = false;
+            d.stack.edit_rulers(&d.buf, |r| r.sym.x = false);
             self.sel = Some(Rect::new(10, 10, 30, 24));
             self.anims.insert(id, QuickAnim { kind: Kind::Flipbook, cols: 8, rows: 8, fps: 2.0, ..Default::default() });
         }

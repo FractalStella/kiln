@@ -194,6 +194,7 @@ impl Stack {
             (copy.lock_pixels, copy.lock_pos) = (l.lock_pixels, l.lock_pos);
             copy.fill = l.fill;
             copy.text = l.text.clone();
+            copy.rulers = l.rulers.clone();
             copy.effects = l.effects;
             (copy.tint_on, copy.tint, copy.folder, copy.open, copy.parent) = (l.tint_on, l.tint, l.folder, l.open, l.parent);
             copy.isolated = l.isolated;
@@ -314,8 +315,8 @@ impl Stack {
     pub fn can_merge_down_at(&self, k: usize) -> bool {
         k > 0
             && k < self.list.len()
-            && !self.list[k].folder
-            && !self.list[k - 1].folder
+            && self.list[k].has_pixels()
+            && self.list[k - 1].has_pixels()
             && !self.list[k - 1].lock_pixels
             && self.list[k - 1].parent == self.list[k].parent
     }

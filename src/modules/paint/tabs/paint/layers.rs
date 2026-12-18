@@ -8,6 +8,7 @@ mod folders;
 mod kind;
 mod mask;
 mod picks;
+mod rulers;
 mod text_layer;
 mod undo;
 pub use draw_plan::{Draw as PlanDraw, Picture, Step as PlanStep};
@@ -16,6 +17,7 @@ pub use fill_layer::{Fill, KINDS as FILL_KINDS, Kind as FillKind};
 pub use folders::Place;
 pub use kind::{Edit, LayerKind};
 pub use mask::{mask_value, values_to_mask};
+pub use rulers::RulerLayer;
 pub use text_layer::{ALIGNS, Align, FONTS, GAP as TEXT_GAP, MAX_SIZE as TEXT_MAX, TextLayer};
 pub use text_layer::{
     covers as text_covers, default_size as text_default_size, image as text_image, line_step as text_line_step, measure as text_measure,
@@ -84,6 +86,8 @@ pub struct Layer {
     pub fill: Option<Fill>,
     /// A text layer's settings (QA-0192): its pixels are made from them until it is rasterized.
     pub text: Option<TextLayer>,
+    /// A ruler layer's drawing rulers and symmetry (card 229, `layers/rulers.rs`); its pixels stay clear.
+    pub rulers: Option<RulerLayer>,
     pub buf: Option<PixBuf>,
     /// A layer mask (QA-0194): white shows the layer, black hides it, grey in
     /// between. `masked` is the truth; the mask's pixels are in `mask`, or in the live buffer while it is painted on.
@@ -131,6 +135,7 @@ impl Layer {
             isolated: false,
             fill: None,
             text: None,
+            rulers: None,
             buf: None,
             masked: false,
             mask_on: true,
@@ -739,12 +744,14 @@ impl Stack {
         let (tint_on, tint) = (f.tint_on, f.tint);
         let fill = f.fill;
         let text = f.text.clone();
+        let rulers = f.rulers.clone();
         let effects = f.effects;
         self.add(live, Some(px), Some(name));
         let l = &mut self.list[self.active];
         l.fill = fill;
         l.effects = effects;
         l.text = text;
+        l.rulers = rulers;
         l.opacity = o;
         l.mode = m;
         l.clipped = c;
@@ -827,7 +834,7 @@ impl Stack {
     /// its base). The others, and folders left empty, are removed; Undo gives them all back, and so does "Bring
     /// back". Layers in between that are not listed keep their place. Nothing merges into a layer with locked pixels.
     pub fn merge_many(&mut self, live: &mut PixBuf, at: &[usize]) {
-        let mut at: Vec<usize> = at.iter().copied().filter(|k| *k < self.list.len() && !self.list[*k].folder).collect();
+        let mut at: Vec<usize> = at.iter().copied().filter(|k| self.list.get(*k).is_some_and(Layer::has_pixels)).collect();
         at.sort_unstable();
         at.dedup();
         let Some(&low) = at.first() else { return };
@@ -902,7 +909,7 @@ impl Stack {
     /// Merge visible (QA-0151): every shown layer, outside hidden folders, into the lowest shown one.
     pub fn merge_visible(&mut self, live: &mut PixBuf) {
         let shown: Vec<usize> =
-            (0..self.list.len()).filter(|k| self.list[*k].shown && !self.list[*k].folder && !self.hidden_by_folder(*k)).collect();
+            (0..self.list.len()).filter(|k| self.list[*k].shown && self.list[*k].has_pixels() && !self.hidden_by_folder(*k)).collect();
         self.merge_many(live, &shown);
     }
     /// Keeps the undo memory of the whole canvas (`live`, every layer and mask, layers kept for bringing back) within
@@ -1125,7 +1132,7 @@ impl Stack {
         if self.flat_keeps_all() {
             return Ok(None);
         }
-        let mut meta = serde_json::json!({ "blend": self.blend.key(), "active": self.active, "layers": self.list.iter().map(|l| serde_json::json!({ "name": l.name, "shown": l.shown, "opacity": l.opacity, "mode": l.mode, "clipped": l.clipped, "keep_alpha": l.keep_alpha, "lock_pixels": l.lock_pixels, "lock_pos": l.lock_pos, "reference": l.reference, "tint_on": l.tint_on, "tint": l.tint, "folder": l.folder, "isolated": l.isolated, "parent": self.index_of(l.parent), "open": l.open, "fill": l.fill.as_ref().map(Fill::json), "text": l.text.as_ref().map(TextLayer::json), "fx": (l.effects != Effects::default()).then(|| l.effects.json()), "mask_on": l.mask_on })).collect::<Vec<_>>() });
+        let mut meta = serde_json::json!({ "blend": self.blend.key(), "active": self.active, "layers": self.list.iter().map(|l| serde_json::json!({ "name": l.name, "shown": l.shown, "opacity": l.opacity, "mode": l.mode, "clipped": l.clipped, "keep_alpha": l.keep_alpha, "lock_pixels": l.lock_pixels, "lock_pos": l.lock_pos, "reference": l.reference, "tint_on": l.tint_on, "tint": l.tint, "folder": l.folder, "isolated": l.isolated, "parent": self.index_of(l.parent), "open": l.open, "fill": l.fill.as_ref().map(Fill::json), "text": l.text.as_ref().map(TextLayer::json), "rulers": l.rulers.as_ref().map(RulerLayer::json), "fx": (l.effects != Effects::default()).then(|| l.effects.json()), "mask_on": l.mask_on })).collect::<Vec<_>>() });
         let mut masks = vec![];
         for k in 0..self.list.len() {
             if let Some(b) = self.mask_px(k, live) {
@@ -1179,6 +1186,7 @@ impl Stack {
             l.lock_pos = m["lock_pos"].as_bool().unwrap_or(false);
             l.fill = Fill::from_json(&m["fill"]);
             l.text = TextLayer::from_json(&m["text"]);
+            l.rulers = RulerLayer::from_json(&m["rulers"]);
             l.effects = Effects::from_json(&m["fx"]);
             l.reference = m["reference"].as_bool().unwrap_or(false);
             l.tint_on = m["tint_on"].as_bool().unwrap_or(false);

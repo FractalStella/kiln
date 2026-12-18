@@ -219,7 +219,7 @@ impl Paint {
     }
 
     /// The View menu: rulers, guides, the layout grid and snapping, and the pixel grid.
-    pub(super) fn view_menu(&mut self, ui: &mut egui::Ui, d: &Doc) {
+    pub(super) fn view_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
         use crate::theme::{GROUP_5, GROUP_6, GROUP_7, INFO};
         crate::theme::menu_text(ui, "eye", "View", |ui| {
             let check = |ui: &mut egui::Ui, on: &mut bool, icon: &str, tint: Color32, label: &str, tip: &str| {

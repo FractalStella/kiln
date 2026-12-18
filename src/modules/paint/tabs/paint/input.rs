@@ -346,7 +346,7 @@ impl Paint {
             self.rot = 0.0;
         }
         let mut own_cursor = false;
-        let shown = self.shown_tool();
+        let (_, shown) = self.shown_tool();
         if shown != self.cursor_tool {
             self.cursor_tool = shown;
             self.tool_flash = resp.hovered().then(std::time::Instant::now);

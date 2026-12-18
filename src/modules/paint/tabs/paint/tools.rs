@@ -5,12 +5,15 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug)]
 pub enum Tool {
+    /// Smudge, Blur and Spray were tools; they are pinned brushes now (card 225), so a saved one is the Brush.
+    #[serde(alias = "Smudge", alias = "Blur", alias = "Spray")]
     Brush,
     Pencil,
     Eraser,
     Fill,
+    /// Dither, Clone and Heal draw their own way but are picked as brushes (pinned to the column, card 225):
+    /// `Paint::tool_for` gives the tool of a brush.
     Dither,
-    Spray,
     Line,
     Rect,
     Ellipse,
@@ -23,8 +26,6 @@ pub enum Tool {
     Move,
     /// Selects an area of similar colour (QA-0006).
     Wand,
-    Smudge,
-    Blur,
     /// Paints with a copy of another part of the picture (QA-0188): Ctrl+click sets where it copies from.
     Clone,
     /// Like Clone, but the copy takes on the light and colour of where it lands (QA-0188).
@@ -115,6 +116,8 @@ pub struct ToolSpec {
     pub smooth: bool,
     /// Kept out of sight by this switch.
     pub hidden_by: Option<Hidden>,
+    /// Picked through its brush, a pinned brush in the column (card 225), so it has no button or action of its own.
+    pub by_brush: bool,
 }
 
 const fn spec(tool: Tool, action: Action, kind: ToolKind, group: ToolGroup, hint: &'static str) -> ToolSpec {
@@ -130,6 +133,7 @@ const fn spec(tool: Tool, action: Action, kind: ToolKind, group: ToolGroup, hint
         symmetry: paints,
         smooth: matches!(kind, ToolKind::Shape),
         hidden_by: None,
+        by_brush: false,
     }
 }
 
@@ -155,13 +159,17 @@ impl ToolSpec {
         self.hidden_by = Some(h);
         self
     }
+    const fn by_brush(mut self) -> ToolSpec {
+        self.by_brush = true;
+        self
+    }
 }
 
 use crate::ui::actions::Action;
 use egui::{Key, Modifiers as M};
 
 /// Every tool, in the tool column's order.
-pub const SPECS: [ToolSpec; 21] = [
+pub const SPECS: [ToolSpec; 18] = [
     spec(
         Tool::Move,
         Action::new("tool_move", "Move layer").keys(M::NONE, Key::V),
@@ -209,55 +217,33 @@ pub const SPECS: [ToolSpec; 21] = [
         .no_colour()
         .smooth(),
     spec(
-        Tool::Spray,
-        Action::new("tool_spray", "Spray").keys(M::NONE, Key::S),
-        ToolKind::Brush,
-        ToolGroup::Paint,
-        "Picks the Spray brush: small dabs sprayed around the tip",
-    ),
-    spec(
         Tool::Dither,
         Action::new("tool_dither", "Dither"),
         ToolKind::Brush,
         ToolGroup::Paint,
         "Mixes the brush colour and the second colour in a pattern",
-    ),
-    spec(
-        Tool::Smudge,
-        Action::new("tool_smudge", "Smudge").keys(M::NONE, Key::K),
-        ToolKind::Brush,
-        ToolGroup::Paint,
-        "Drags colour along the stroke, like a finger in wet paint",
     )
-    .no_colour()
-    .no_symmetry(),
-    spec(
-        Tool::Blur,
-        Action::new("tool_blur", "Blur").keys(M::NONE, Key::N),
-        ToolKind::Brush,
-        ToolGroup::Paint,
-        "Softens what the brush passes over",
-    )
-    .no_colour()
-    .no_symmetry(),
+    .by_brush(),
     spec(
         Tool::Clone,
-        Action::new("tool_clone", "Clone stamp").keys(M::NONE, Key::C),
+        Action::new("tool_clone", "Clone stamp"),
         ToolKind::Brush,
         ToolGroup::Paint,
         "Ctrl+click sets the source, then paint to copy it over",
     )
     .no_colour()
-    .no_symmetry(),
+    .no_symmetry()
+    .by_brush(),
     spec(
         Tool::Heal,
-        Action::new("tool_heal", "Healing brush").keys(M::NONE, Key::Y),
+        Action::new("tool_heal", "Healing brush"),
         ToolKind::Brush,
         ToolGroup::Paint,
         "Ctrl+click sets the source, then paint to copy",
     )
     .no_colour()
-    .no_symmetry(),
+    .no_symmetry()
+    .by_brush(),
     spec(
         Tool::Fill,
         Action::new("tool_fill", "Fill").keys(M::NONE, Key::G),
@@ -331,9 +317,10 @@ impl Tool {
     pub fn snaps(self) -> bool {
         matches!(self.kind(), ToolKind::Shape | ToolKind::Gradient | ToolKind::Text) || (self.selects() && !self.spec().click)
     }
-    /// Shown in the column, the palette and the keys (not kept out of sight by `HIDDEN`).
+    /// It has a button in the column and an action: not hidden by a switch, not picked through its brush.
     pub fn shown(self) -> bool {
-        self.spec().hidden_by.is_none_or(|h| !hidden(h))
+        let s = self.spec();
+        !s.by_brush && s.hidden_by.is_none_or(|h| !hidden(h))
     }
 }
 
@@ -385,13 +372,6 @@ pub struct Opts {
     pub fill_gap: i32,
     /// How far a fill spreads past its region, under the lines, in pixels.
     pub fill_grow: i32,
-    pub sym_x: bool,
-    pub sym_y: bool,
-    /// Mirror (X and Y above), radial or kaleidoscope copies (QA-0187), about `sym_at` (parts of the canvas), the axis turned `sym_angle` degrees, `sym_n` turns.
-    pub sym_kind: super::symmetry::Kind,
-    pub sym_n: u32,
-    pub sym_angle: f32,
-    pub sym_at: (f32, f32),
     pub wrap: bool,
     /// Resting the pen at the end of a freehand stroke snaps it to a line, rectangle or ellipse (QA-0203).
     pub hold_snap: bool,
@@ -503,12 +483,6 @@ impl Default for Opts {
             warp_grid: 4,
             fill_gap: 0,
             fill_grow: 0,
-            sym_x: false,
-            sym_y: false,
-            sym_kind: super::symmetry::Kind::Mirror,
-            sym_n: 6,
-            sym_angle: 0.0,
-            sym_at: (0.5, 0.5),
             wrap: false,
             hold_snap: false,
             grid: false,
@@ -535,6 +509,8 @@ impl Default for Opts {
 
 pub struct Ctx<'a> {
     pub o: &'a Opts,
+    /// The symmetry in force (the canvas's shown ruler layers, card 229).
+    pub sym: super::symmetry::Sym,
     pub sel: Option<Rect>,
     // Spray became a brush, so nothing draws from this any more; kept for the next tool that needs noise.
     #[allow(dead_code)]
@@ -556,7 +532,7 @@ impl Ctx<'_> {
 
 pub fn put(b: &mut PixBuf, c: &Ctx, x: i32, y: i32, col: [u8; 4], nosym: bool) {
     let (w, h) = (b.w, b.h);
-    let sym = super::symmetry::Sym::of(c.o, w as f32, h as f32);
+    let sym = c.sym;
     let n = if nosym { 1 } else { sym.count() };
     for i in 0..n {
         let (mut px, mut py) = if i == 0 { (x, y) } else { sym.nth(i).pixel(x, y) };
@@ -593,7 +569,7 @@ fn straight(m: &super::symmetry::Aff) -> bool {
 }
 
 fn shape_clip(b: &PixBuf, c: &Ctx) -> Rect {
-    if c.o.wrap || super::symmetry::Sym::of(c.o, b.w as f32, b.h as f32).count() > 1 {
+    if c.o.wrap || c.sym.count() > 1 {
         return Rect::new(i32::MIN / 2, i32::MIN / 2, i32::MAX, i32::MAX);
     }
     c.sel.unwrap_or(b.full()).clip(b.w, b.h)
@@ -615,7 +591,7 @@ fn put_all(b: &mut PixBuf, c: &mut Ctx, pixels: &[(i32, i32)], mut f: impl FnMut
             put(b, c, x, y, col, true);
         }
     }
-    let sym = super::symmetry::Sym::of(c.o, b.w as f32, b.h as f32);
+    let sym = c.sym;
     for i in 1..sym.count() {
         let m = sym.nth(i);
         // Every pixel lands somewhere (a one-pixel line keeps all of its copy); at an angle the gaps between the

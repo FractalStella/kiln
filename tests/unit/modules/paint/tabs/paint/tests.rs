@@ -26,10 +26,10 @@ fn brush_and_layers_work_through_the_real_tab() {
     paint.end_draw(&mut doc);
     assert!(doc.buf.get(50, 20)[3] > 200, "the steadied brush still reaches where you let go");
     assert!(doc.buf.px.chunks(4).any(|p| p[3] > 10 && p[3] < 240), "smooth edge");
-    paint.opts.sym_x = true;
+    doc.stack.edit_rulers(&doc.buf, |r| r.sym.x = true);
     paint.begin_draw(&mut doc, 10, 40, 1, false, false);
     paint.end_draw(&mut doc);
-    paint.opts.sym_x = false;
+    doc.stack.edit_rulers(&doc.buf, |r| r.sym.x = false);
     assert!(doc.buf.get(10, 40)[3] > 0 && doc.buf.get(53, 40)[3] > 0, "mirrored");
     doc.stack.add(&mut doc.buf, None, None);
     paint.set_color(1, [20, 200, 20]);

@@ -3,7 +3,8 @@
 //! tool's icon off the hotspot below right, white with a dark halo; badges for adding to or taking from a selection;
 //! resize and turn arrows over the transform box. Also the ring and readout of Alt + right drag (QA-0177).
 use super::lasso::SelMode;
-use super::{Drag, Paint, Tool, ToolKind, tool_icon};
+use super::tool_icons::{Icon, paint_icon};
+use super::{Drag, Paint, Tool, ToolKind};
 use eframe::egui::{self, Color32, Pos2, Stroke, Vec2, pos2, vec2};
 
 /// A brush tip smaller than this on screen (points) gets the tool icon beside its outline, so it is still seen.
@@ -144,8 +145,8 @@ fn badge_mark(p: &egui::Painter, c: Pos2, badge: Badge, col: Color32) {
     }
 }
 
-/// Draws `look` with its hotspot at `at`.
-pub fn draw(p: &egui::Painter, at: Pos2, look: Look) {
+/// Draws `look` with its hotspot at `at`. `pic` stands in for the current tool's picture (a pinned brush's own).
+pub fn draw(p: &egui::Painter, at: Pos2, look: Look, pic: (Tool, Icon)) {
     match look {
         Look::Tool { tool, cross, icon, badge } => {
             if cross {
@@ -154,7 +155,8 @@ pub fn draw(p: &egui::Painter, at: Pos2, look: Look) {
                 }
             }
             if icon {
-                halo_icon(p, at + ICON_AT, |p, c, col| tool_icon(p, tool, c, col));
+                let i = if tool == pic.0 { pic.1 } else { Icon::Tool(tool) };
+                halo_icon(p, at + ICON_AT, |p, c, col| paint_icon(p, i, c, col));
             }
             if badge != Badge::None {
                 halo_icon(p, at + BADGE_AT, |p, c, col| badge_mark(p, c, badge, col));
@@ -244,7 +246,7 @@ impl Paint {
     /// Draws Paint's pointer at `at` over the canvas: the transform box's handle arrows, the size drag's arrow, or
     /// the tool's own; then the tool's name for a moment after a switch.
     pub(super) fn draw_cursor(&mut self, p: &egui::Painter, ctx: &egui::Context, at: Pos2) {
-        let shown = self.shown_tool();
+        let (pic, name) = self.shown_tool();
         let look = if matches!(self.drag, Some(Drag::Size { .. })) {
             Look::Resize(0.0)
         } else if let Some(l) = self.xform_cursor(at) {
@@ -257,13 +259,13 @@ impl Paint {
                 None
             };
             let (shift, alt) = ctx.input(|i| (i.modifiers.shift, i.modifiers.alt));
-            look(shown, tip, shift, alt, self.sel_mode)
+            look(self.tool, tip, shift, alt, self.sel_mode)
         };
-        draw(p, at, look);
+        draw(p, at, look, (self.tool, pic));
         if let Some(t) = self.tool_flash {
             let age = t.elapsed().as_secs_f32();
             if age < FLASH_SECS {
-                flash(p, at, super::tool_bar::tool_name(shown), age);
+                flash(p, at, &name, age);
                 ctx.request_repaint();
             } else {
                 self.tool_flash = None;
