@@ -26,6 +26,44 @@ fn load_wrapped(p: vec2<i32>) -> vec4<f32> {
     if ((u.flags & 32u) != 0u && c.a > 0.0) { return vec4<f32>(c.rgb / c.a, c.a); }
     return c;
 }
+fn premul(c: vec4<f32>) -> vec4<f32> { return vec4<f32>(c.rgb * c.a, c.a); }
+// Screen position to picture position (the view's turn and mirror).
+fn to_pic(p: vec2<f32>) -> vec2<f32> {
+    let size = u.tex_size;
+    let half = size * u.zoom * 0.5;
+    let v = p - u.canvas_origin - half;
+    var t = (vec2<f32>(v.x * u.turn.x + v.y * u.turn.y, v.y * u.turn.x - v.x * u.turn.y) + half) / u.zoom;
+    if ((u.flags & 16u) != 0u) { t.x = size.x - t.x; }
+    return t;
+}
+// The picture's colour at a screen pixel (QA-0245). Zoomed out, the texels under the pixel are averaged (a box
+// filter); zoomed in a little or turned, four texels are blended; hard pixels, 4x and more, and an upright whole-number
+// zoom read one texel, so pixel art and 100% stay crisp. Blends are on premultiplied colour so edges do not fringe.
+fn sample_pic(fp: vec2<f32>, t: vec2<f32>) -> vec4<f32> {
+    let logical = u.zoom / u.ppp;
+    let upright = abs(u.turn.y) < 0.0005 && u.turn.x > 0.0;
+    let whole = abs(u.zoom - round(u.zoom)) < 0.001 && u.zoom >= 1.0;
+    if ((u.flags & 64u) != 0u || logical >= 4.0 || (upright && whole)) { return load_wrapped(vec2<i32>(floor(t))); }
+    if (u.zoom < 1.0) {
+        let n = min(i32(ceil(1.0 / u.zoom)), 6);
+        var acc = vec4<f32>(0.0);
+        for (var j = 0; j < n; j = j + 1) {
+            for (var i = 0; i < n; i = i + 1) {
+                let o = (vec2<f32>(f32(i), f32(j)) + 0.5) / f32(n) - 0.5;
+                acc = acc + premul(load_wrapped(vec2<i32>(floor(to_pic(fp + o)))));
+            }
+        }
+        acc = acc / f32(n * n);
+        if (acc.a <= 0.0) { return vec4<f32>(0.0); }
+        return vec4<f32>(acc.rgb / acc.a, acc.a);
+    }
+    let q = t - 0.5; let b = floor(q); let f = q - b; let bi = vec2<i32>(b);
+    let a = mix(premul(load_wrapped(bi)), premul(load_wrapped(bi + vec2<i32>(1, 0))), f.x);
+    let c = mix(premul(load_wrapped(bi + vec2<i32>(0, 1))), premul(load_wrapped(bi + vec2<i32>(1, 1))), f.x);
+    let m = mix(a, c, f.y);
+    if (m.a <= 0.0) { return vec4<f32>(0.0); }
+    return vec4<f32>(m.rgb / m.a, m.a);
+}
 fn checker(fp: vec2<f32>, a: vec3<f32>, b: vec3<f32>, origin: vec2<f32>) -> vec3<f32> {
     let cs = floor((fp - origin) / (8.0 * u.ppp)); let k = (i32(cs.x) + i32(cs.y)) & 1;
     return select(b, a, k == 0);
@@ -50,8 +88,7 @@ fn checker(fp: vec2<f32>, a: vec3<f32>, b: vec3<f32>, origin: vec2<f32>) -> vec3
             else { discard; }
         } else {
             let bg = checker(fp.xy, vec3<f32>(0.22, 0.188, 0.153), vec3<f32>(0.169, 0.145, 0.114), u.canvas_origin);
-            let ip = vec2<i32>(floor(t));
-            let px = load_wrapped(ip);
+            let px = sample_pic(fp.xy, t);
             let k = select(0.6, 1.0, center);
             col = mix(bg, mix(bg, px.rgb, px.a), k);
             if ((u.flags & 2u) != 0u && u.zoom / u.ppp >= 2.0) {

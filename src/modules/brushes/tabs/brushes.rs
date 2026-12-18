@@ -855,9 +855,17 @@ impl Tab for Brushes {
                             ui.close();
                         }
                     });
-                    if theme::quiet_button(ui, "Save to My brushes", "Keep this brush for every set (stored in Kiln, listed on the left)")
-                        .clicked()
-                    {
+                    let cur = self.set.get(self.info.cur).cloned();
+                    let unsaved = cur.is_some_and(|c| self.saved().iter().find(|(_, x)| x.uuid == c.uuid).is_some_and(|(_, x)| *x != c));
+                    let (label, tip) = if unsaved {
+                        (
+                            "Save to My brushes •",
+                            "Unsaved changes: save them to the library, where Paint picks them up (stored in Kiln, listed on the left)",
+                        )
+                    } else {
+                        ("Save to My brushes", "Keep this brush for every set (stored in Kiln, listed on the left)")
+                    };
+                    if theme::quiet_button(ui, label, tip).clicked() {
                         want = Some("save_lib");
                     }
                     if let Some(w) = want {
@@ -964,10 +972,14 @@ impl Tab for Brushes {
                     }
                     if let Some(u) = add {
                         let found = self.saved().iter().find(|(_, b)| b.uuid == u).map(|(_, b)| b.clone());
-                        let Some(mut b) = found else { return };
-                        b.uuid = model::new_uuid();
-                        self.set.push(b);
-                        self.info.cur = self.set.len() - 1;
+                        let Some(b) = found else { return };
+                        // The working copy keeps the brush's id: saving writes the same library file, which Paint follows live (QA-0241).
+                        if let Some(i) = self.set.iter().position(|x| x.uuid == b.uuid) {
+                            self.info.cur = i;
+                        } else {
+                            self.set.push(b);
+                            self.info.cur = self.set.len() - 1;
+                        }
                     }
                     if let Some(p) = del {
                         if let Err(e) = crate::gfx::brush::library::remove(&p) {

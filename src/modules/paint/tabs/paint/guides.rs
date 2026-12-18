@@ -232,7 +232,7 @@ impl Paint {
                     *on = !*on;
                 }
             };
-            use super::actions::{GRID, GUIDES, LAYOUT_GRID, RULERS, SNAP, menu_label};
+            use super::actions::{GRID, GUIDES, HARD_PIXELS, LAYOUT_GRID, RULERS, SNAP, menu_label};
             let rulers_tip = "Rulers along the top and left; drag from one to pull out a guide";
             check(ui, &mut self.opts.rulers, "measure", GROUP_6, &menu_label(&RULERS), rulers_tip);
             let guides_tip = "Show the guides. With Move, drag a guide to move it, or onto a ruler to take it away";
@@ -248,6 +248,14 @@ impl Paint {
             let snap_tip = "Selections, shapes, lines, gradients and text snap to guides, the layout grid and the canvas edges";
             check(ui, &mut self.opts.snap, "anchor", GROUP_5, &menu_label(&SNAP), snap_tip);
             check(ui, &mut self.opts.grid, "box", GROUP_7, &menu_label(&GRID), "A line round every pixel, from 2x zoom");
+            check(
+                ui,
+                &mut self.opts.hard_pixels,
+                "pencil",
+                GROUP_7,
+                &menu_label(&HARD_PIXELS),
+                "Show every pixel as a hard square at any zoom, for pixel art",
+            );
             self.assist_menu(ui, d);
             ui.separator();
             ui.horizontal(|ui| {

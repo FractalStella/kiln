@@ -35,6 +35,7 @@ pub(super) const TOOL_ACTIONS: [Action; 20] = [
 
 pub(super) const SWAP: Action = Action::new("swap_colours", "Swap the brush colour and the second colour").keys(M::NONE, Key::X);
 pub(super) const GRID: Action = Action::new("grid", "Pixel grid");
+pub(super) const HARD_PIXELS: Action = Action::new("hard_pixels", "Hard pixels");
 pub(super) const TILE: Action = Action::new("tile", "See the canvas repeated, to check seams");
 pub(super) const FLIP: Action = Action::new("flip_view", "Flip view").keys(M::NONE, Key::F);
 pub(super) const ROTATE_LEFT: Action = Action::new("rotate_left", "Rotate view left").keys(M::NONE, Key::Comma).repeats();
@@ -102,6 +103,7 @@ const fn all() -> [Action; 69] {
     let rest = [
         SWAP,
         GRID,
+        HARD_PIXELS,
         TILE,
         FLIP,
         ROTATE_LEFT,
@@ -255,6 +257,7 @@ impl Paint {
         match id {
             "swap_colours" => self.swap_colors(),
             "grid" => self.opts.grid = !self.opts.grid,
+            "hard_pixels" => self.opts.hard_pixels = !self.opts.hard_pixels,
             "tile" => {
                 self.opts.tile = !self.opts.tile;
                 self.fit_pending = true;
