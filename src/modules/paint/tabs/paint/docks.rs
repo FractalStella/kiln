@@ -1,7 +1,7 @@
 //! Paint's docks on the shared dock host (crate::ui::dock::host) and its saved workspaces (QA-0202). Every tab is
 //! its own panel in the dock tree, so any of them can be dragged out, floated, split off or tabbed into another dock.
 use super::*;
-use crate::theme::{GROUP_1, GROUP_2, GROUP_5, GROUP_6};
+use crate::theme::{GROUP_1, GROUP_2, GROUP_4, GROUP_5, GROUP_6};
 use crate::ui::dock::PanelTab;
 use crate::ui::dock::host::{self, Content, Host};
 use crate::ui::dock::tree::{Axis, Drop, Float, Node, Side, Tree};
@@ -28,7 +28,7 @@ pub(super) const PANELS: [(&str, PanelTab<'static>); 10] = [
     ("preview", tab("play", "Game preview", GROUP_5)),
     ("navigator", tab("patterns", "Navigator", GROUP_5)),
     ("timelapse", tab("animate", "Timelapse", GROUP_5)),
-    (super::quick_panel::PANEL, tab("star", "Quick access", GROUP_1)),
+    (super::quick_panel::PANEL, tab("bolt", "Quick access", GROUP_4)),
 ];
 
 /// The Docks menu's rows: each shows or hides a family of panels, its main panel first.

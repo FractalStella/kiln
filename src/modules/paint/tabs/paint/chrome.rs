@@ -69,9 +69,7 @@ pub(super) fn dragged_tool(ctx: &egui::Context) -> Option<Tool> {
 impl Paint {
     /// Sets the tool column's order and keeps it app-wide.
     pub(super) fn set_tool_order(&mut self, col: super::tool_column::Column) {
-        if let Err(e) = super::tool_column::save(&col) {
-            crate::modules::notify(crate::modules::Level::Warn, format!("Could not save the tool order: {e:#}"));
-        }
+        super::tool_column::save(&col);
         self.tool_order = col;
     }
 
@@ -138,7 +136,7 @@ impl Paint {
                             over = over.or(Some((*d, t, false)));
                         }
                         resp.context_menu(|ui| {
-                            if crate::theme::menu_item_icon(ui, "star", crate::theme::TEXT_SECONDARY, "Add to Quick access").clicked() {
+                            if crate::theme::menu_item_icon(ui, "bolt", crate::theme::TEXT_SECONDARY, "Add to Quick access").clicked() {
                                 me.borrow_mut().quick_add(super::quick::Entry::Tool(spec.action.id.to_string()));
                                 ui.close();
                             }
@@ -242,7 +240,7 @@ impl Paint {
                 ("brush", "Brushes", "Every brush: search, categories, favourites"),
                 ("layers", "Layers", "The layers of this canvas, History, Fill layer and Layer effects"),
                 ("play", "Game preview", "The picture as the game shows it, the Navigator and the Timelapse"),
-                ("star", "Quick access", "Sets of the tools, brushes, colours and actions you use most"),
+                ("bolt", "Quick access", "Sets of the tools, brushes, colours and actions you use most"),
             ];
             for (k, (icon, name, tip)) in rows.iter().enumerate() {
                 let on = docks::family_open(&ctx, k);

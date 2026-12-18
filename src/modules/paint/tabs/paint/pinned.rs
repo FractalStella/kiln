@@ -76,6 +76,13 @@ pub(super) fn button_back(p: &egui::Painter, rect: ERect, lit: bool, hovered: bo
     }
 }
 
+/// The outline of an area that takes a dragged brush or tool (the tool column, Quick access) while one is over it,
+/// half its stroke inside its edge.
+pub(super) fn drop_outline(p: &egui::Painter, zone: ERect) {
+    let edge = EStroke::new(size::SELECTED_EDGE, crate::theme::a(crate::theme::TEXT_SECONDARY, DROP_ALPHA));
+    p.rect_stroke(zone.shrink(size::SELECTED_EDGE / 2.0), size::GAP_S, edge, StrokeKind::Inside);
+}
+
 impl Paint {
     /// Whether the brush `uuid` is the one in use, as its pinned or Quick access button shows.
     pub(super) fn brush_lit(&self, uuid: &str) -> bool {
@@ -132,18 +139,8 @@ impl Paint {
                 act = Some(PinAct::Move(d.0, *n));
             }
             let label = keymap::from_text(keys).map(|k| keymap::label(&k)).unwrap_or_default();
-            let resp = crate::theme::steady_tip(resp, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(&brush.name).strong().color(crate::theme::TEXT));
-                    let w = crate::theme::keycaps_width(ui.painter(), &label);
-                    let (r, _) = ui.allocate_exact_size(vec2(w, size::CONTROL), Sense::hover());
-                    crate::theme::keycaps(ui.painter(), r.right_center(), &label, crate::theme::TEXT_MUTED);
-                });
-                // What it does, as a tool button's tip says (Clone stamp: how to set the source).
-                if !brush.note.is_empty() {
-                    ui.label(egui::RichText::new(&brush.note).color(crate::theme::TEXT_SECONDARY));
-                }
-            });
+            // What it does, as a tool button's tip says (Clone stamp: how to set the source).
+            let resp = crate::theme::steady_tip(resp, |ui| crate::ui::dock::flyout::tip(ui, &brush.name, &label, &brush.note));
             if resp.clicked() {
                 act = Some(PinAct::Pick(brush.uuid.clone()));
             }
@@ -161,7 +158,7 @@ impl Paint {
                     act = Some(PinAct::ClearKeys(brush.uuid.clone()));
                     ui.close();
                 }
-                if crate::theme::menu_item_icon(ui, "star", crate::theme::TEXT_SECONDARY, "Add to Quick access").clicked() {
+                if crate::theme::menu_item_icon(ui, "bolt", crate::theme::TEXT_SECONDARY, "Add to Quick access").clicked() {
                     act = Some(PinAct::Quick(brush.uuid.clone()));
                     ui.close();
                 }
@@ -198,8 +195,7 @@ impl Paint {
         if !crate::ui::pointer::Pointer::of(&ctx).pos.is_some_and(|p| zone.contains(p)) {
             return;
         }
-        let edge = EStroke::new(size::SELECTED_EDGE, crate::theme::a(crate::theme::TEXT_SECONDARY, DROP_ALPHA));
-        ui.painter().rect_stroke(zone.shrink(1.0), size::GAP_S, edge, StrokeKind::Inside);
+        drop_outline(ui.painter(), zone);
         if ctx.input(|i| i.pointer.any_released()) {
             egui::DragAndDrop::clear_payload(&ctx);
             self.brush_shelf.pin(&drag.1);

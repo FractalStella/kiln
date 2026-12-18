@@ -89,27 +89,16 @@ pub fn move_group(col: &mut Column, t: Tool, target: Tool, after: bool) {
     col.insert(if after { tg + 1 } else { tg }, group);
 }
 
-// Test runs get no data folder, so they never read or change the user's saved order.
-fn order_file() -> Option<std::path::PathBuf> {
-    crate::shell::data_dir(cfg!(test)).map(|d| d.join("paint_tool_order.json"))
-}
+const FILE: &str = "paint_tool_order.json";
 
 /// The saved column, or Kiln's own when none is saved or the file cannot be read.
 pub fn load() -> Column {
-    let saved: Vec<Vec<String>> =
-        order_file().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-    from_ids(&saved)
+    from_ids(&super::app_file::load::<Vec<Vec<String>>>(FILE))
 }
 
 /// Keeps the column app-wide.
-pub fn save(col: &Column) -> anyhow::Result<()> {
-    use anyhow::Context;
-    let Some(path) = order_file() else { return Ok(()) };
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).with_context(|| format!("making {}", dir.display()))?;
-    }
-    let bytes = serde_json::to_vec_pretty(&to_ids(col)).context("writing the tool order as JSON")?;
-    crate::util::files::save_file(&path, bytes).with_context(|| format!("saving {}", path.display()))
+pub fn save(col: &Column) {
+    super::app_file::save(FILE, &to_ids(col), "the tool order");
 }
 
 #[cfg(test)]

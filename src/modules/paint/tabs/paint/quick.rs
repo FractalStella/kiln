@@ -104,25 +104,16 @@ impl Quick {
     }
 }
 
-// Test runs get no data folder, so they never read or change the user's sets.
-fn file() -> Option<std::path::PathBuf> {
-    crate::shell::data_dir(cfg!(test)).map(|d| d.join("paint_quick_access.json"))
-}
+const FILE: &str = "paint_quick_access.json";
 
 /// The saved sets, or none when nothing is saved or the file cannot be read.
 pub fn load() -> Quick {
-    file().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    super::app_file::load(FILE)
 }
 
 /// Keeps the sets app-wide.
-pub fn save(q: &Quick) -> anyhow::Result<()> {
-    use anyhow::Context;
-    let Some(path) = file() else { return Ok(()) };
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).with_context(|| format!("making {}", dir.display()))?;
-    }
-    let bytes = serde_json::to_vec_pretty(q).context("writing the Quick access sets as JSON")?;
-    crate::util::files::save_file(&path, bytes).with_context(|| format!("saving {}", path.display()))
+pub fn save(q: &Quick) {
+    super::app_file::save(FILE, q, "Quick access");
 }
 
 #[cfg(test)]

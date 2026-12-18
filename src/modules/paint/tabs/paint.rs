@@ -20,6 +20,7 @@ mod adjust;
 mod adjust_ui;
 mod aids;
 mod anim;
+mod app_file;
 mod assist_ui;
 mod blurs;
 mod board;
