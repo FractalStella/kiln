@@ -260,3 +260,4 @@ Smooth shapes (soft.rs smooth_shape): Line and hollow Rect work out only the pix
 - Slider rows (`theme::slider_row`) give the value box 76 px so "100.0 %" and "2000.0 px" stay inside the panel (QA-0242).
 
 - `blurs.rs` (2026-12-18): Lens blur (sunflower taps over a disc or n-blade iris, highlight boost), Motion blur (line taps, bilinear), Radial blur (Spin or Zoom, `Kind::whole` so the centre is the layer's). All gather from a premultiplied f32 copy. Params: `lens`, `motion`, `radial`, `radial_amt`; `adjust::reach` covers Lens and Motion. The effects card header lays the Preview chip out first so the layer name truncates.
+- `effects.rs` (2026-12-18): Pixelate (blocks aligned to the canvas), Emboss, Find edges, Glow, High pass, Vignette and Colour fringes (the last two `Kind::whole`: the centre is the layer's). The Filter menu is grouped by `Kind::section` (blur, sharpen/noise, stylize, colour reduction, offset), stylize tinted GROUP_5.

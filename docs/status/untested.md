@@ -434,3 +434,4 @@ M-Notes.png is matched in the Notes module only. Screenshot checked (quick profi
 - 2026-12-17 Paint filters batch 1 (card 232/233): effects card header truncates layer name beside Preview chip; Navigator view box outline only; Halftone 3x3 samples, default Black and white. Halftone's real cause not reproduced: needs a screenshot. Not compiled locally (check.yml on push).
 - 2026-12-18 Paint blur family (Lens, Motion, Radial; Blur renamed Gaussian blur): blurs.rs maths run standalone (flat picture stays flat, bokeh spreads); menu and cards not compiled or seen on screen.
 - 2026-12-18 (card 231, guide and drawing ruler undo, aids.rs): compiled on GitHub only; not run in the app or by tests yet.
+- 2026-12-18 Paint stylize filters (effects.rs: Pixelate, Emboss, Find edges, Glow, High pass, Vignette, Colour fringes): maths run standalone only; cards not seen on screen, tests not run.
