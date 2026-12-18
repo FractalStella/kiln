@@ -151,12 +151,15 @@ fn dissolve_roll(p: vec2<f32>) -> f32 {
   }
   let ab = bd.a;
   var cb = vec3<f32>(0.0); if (ab > 0.0) { cb = bd.rgb / ab; }
-  var cs = c.rgb * u.tint.rgb;
+  // Linear blending (flags.z bit 8): tints work on sRGB numbers, as Paint's CPU path does, so a premultiplied input
+  // (flags.w, a stage target, already linear) is encoded first; everything is decoded after tinting.
+  let lin = (u.flags.z & 8u) != 0u;
+  var src = c.rgb;
+  if (lin && u.flags.w != 0u) { src = to_srgb(src); }
+  var cs = src * u.tint.rgb;
   // Paint's layer colour (layers::tinted): dark parts take the tint, light parts fade to white.
-  if ((u.flags.z & 4u) != 0u) { cs = u.tint.rgb + (vec3<f32>(1.0) - u.tint.rgb) * dot(c.rgb, vec3<f32>(0.299, 0.587, 0.114)); }
-  // Linear blending (flags.z bit 8): a layer's own colours are sRGB, tinted as Paint's CPU path does, then decoded; a
-  // premultiplied input (flags.w) is a stage target, already linear.
-  if ((u.flags.z & 8u) != 0u && u.flags.w == 0u) { cs = to_lin(cs); }
+  if ((u.flags.z & 4u) != 0u) { cs = u.tint.rgb + (vec3<f32>(1.0) - u.tint.rgb) * dot(src, vec3<f32>(0.299, 0.587, 0.114)); }
+  if (lin) { cs = to_lin(cs); }
   var bl = vec3<f32>(ch(cb.r, cs.r, u.mode), ch(cb.g, cs.g, u.mode), ch(cb.b, cs.b, u.mode));
   if (u.mode >= 20u && u.mode <= 25u) { bl = nonsep(cb, cs, u.mode); }
   let cs2 = (1.0 - ab) * cs + ab * bl;
