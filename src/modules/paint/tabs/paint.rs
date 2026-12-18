@@ -380,7 +380,7 @@ pub struct Paint {
     /// The pointer button that started the drag in progress.
     drag_button: Option<egui::PointerButton>,
     /// The Navigator's picture, kept while the canvas does not change: (doc id, revision, texture).
-    nav_tex: Option<(u32, u32, egui::TextureHandle)>,
+    nav_tex: Option<(u32, u32, usize, egui::TextureHandle)>,
     /// Timelapse recordings by canvas (QA-0205).
     timelapse: HashMap<u32, timelapse::Rec>,
     /// The timelapse Replay window, when open.

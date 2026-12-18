@@ -4,23 +4,16 @@ use super::Paint;
 use super::brush_panel::{FAVOURITES, MINE};
 use crate::gfx::brush::{kiln, library, model::Brush};
 use crate::theme::size;
+use crate::ui::list_view::{self, ListMode};
 use eframe::egui::{self, Rect, Sense, pos2, vec2};
 use std::collections::HashSet;
 
+/// The Brushes dock's name for its saved list view (`ui::list_view`).
+const DOCK: &str = "paint.brushes";
 /// The category drop-down in the header; the search field takes the rest of the row.
 const CATEGORY_W: f32 = 112.0;
-/// A tile's sample stroke, in pixels: tall enough for a 32 px brush at its own size.
-const TILE_PREVIEW: [usize; 2] = [224, 44];
-const TILE_SIZE_MAX: f32 = 32.0;
-const TILE_MIN_W: f32 = 200.0;
-const TILE_NAME_H: f32 = 24.0;
-const LIST_PREVIEW: [usize; 2] = [120, 24];
-const LIST_SIZE_MAX: f32 = 16.0;
-/// A list row's sample takes at most this share of the row, so the name keeps room before the star.
-const LIST_PREVIEW_SHARE: f32 = 0.45;
 /// Previews made per frame, so opening the library never stalls a frame on 60 strokes.
 const PREVIEWS_PER_FRAME: usize = 4;
-const ROUND: f32 = 4.0;
 /// How fast a dragged tile held at the list's top or bottom scrolls it, in points per second.
 const AUTOSCROLL: f32 = 600.0;
 
@@ -62,12 +55,11 @@ fn in_category(b: &Brush, cat: Category, shelf: &library::Shelf, mine: &HashSet<
 pub(super) struct View {
     category: Category,
     query: String,
-    grid: bool,
 }
 
 impl Default for View {
     fn default() -> Self {
-        View { category: Category::All, query: String::new(), grid: false }
+        View { category: Category::All, query: String::new() }
     }
 }
 
@@ -100,13 +92,13 @@ impl Paint {
             .into_iter()
             .cloned()
             .collect();
-        header(ui, &mut view, &all, &shelf, &mine);
+        let mode = header(ui, &mut view, &all, &shelf, &mine);
         let error_room = if self.brush_error.is_some() { size::ROW } else { 0.0 };
         let body_h = (ui.available_height() - size::FOOTER - size::GAP_S - error_room).max(size::ROW);
         let mut act = None;
         ui.allocate_ui(vec2(ui.available_width(), body_h), |ui| {
             ui.set_min_height(body_h);
-            act = self.tiles(ui, &view, &shown, searching);
+            act = self.tiles(ui, &view, mode, &shown, searching);
         });
         self.brush_footer(ui);
         if let Some(e) = &self.brush_error {
@@ -138,7 +130,7 @@ impl Paint {
     }
 
     /// The tiles (or rows) of `shown`; a drag between them reorders, except in search results.
-    fn tiles(&mut self, ui: &mut egui::Ui, view: &View, shown: &[Brush], searching: bool) -> Option<Act> {
+    fn tiles(&mut self, ui: &mut egui::Ui, view: &View, mode: ListMode, shown: &[Brush], searching: bool) -> Option<Act> {
         let ctx = ui.ctx().clone();
         let mut act = None;
         let mut budget = PREVIEWS_PER_FRAME;
@@ -154,9 +146,8 @@ impl Paint {
         }
         egui::ScrollArea::vertical().id_salt("paint_library_tiles").auto_shrink([false, false]).show(ui, |ui| {
             let room = ui.available_width();
-            let cols = if view.grid { ((room + size::GAP_M) / (TILE_MIN_W + size::GAP_M)).floor().max(1.0) as usize } else { 1 };
-            let tile_w = (room - size::GAP_M * (cols - 1) as f32) / cols as f32;
-            let tile_h = if view.grid { TILE_PREVIEW[1] as f32 + TILE_NAME_H + size::GAP_M } else { size::ROW_TALL };
+            let list_view::Cells { cols, cell } = list_view::cells(mode, room, size::GAP_M);
+            let grid = mode == ListMode::Tiles;
             ui.spacing_mut().item_spacing = vec2(size::GAP_M, size::GAP_M);
             let dragging = !searching && egui::DragAndDrop::has_payload_of_type::<TileDrag>(&ctx);
             if dragging && let Some(p) = ctx.pointer_interact_pos() {
@@ -180,14 +171,12 @@ impl Paint {
                 ui.horizontal(|ui| {
                     for (col, b) in chunk.iter().enumerate() {
                         let k = row * cols + col;
-                        let (rect, r) = ui.allocate_exact_size(vec2(tile_w, tile_h), Sense::click_and_drag());
+                        let (rect, r) = ui.allocate_exact_size(cell, Sense::click_and_drag());
                         last = rect;
                         if !ui.is_rect_visible(rect) {
                             continue;
                         }
-                        let preview = if view.grid { TILE_PREVIEW } else { LIST_PREVIEW };
-                        let max = if view.grid { TILE_SIZE_MAX } else { LIST_SIZE_MAX };
-                        let tex = match self.brush_preview_cached(b, preview) {
+                        let tex = mode.preview().and_then(|(preview, max)| match self.brush_preview_cached(b, preview) {
                             Some(t) => Some(t),
                             None if budget > 0 => {
                                 budget -= 1;
@@ -197,10 +186,10 @@ impl Paint {
                                 ctx.request_repaint();
                                 None
                             }
-                        };
+                        });
                         let on = self.tool == Self::tool_for(&b.uuid) && self.opts.brush.uuid == b.uuid;
                         let star = self.brush_shelf.is_favourite(&b.uuid);
-                        if let Some(a) = tile(ui, rect, &r, b, tex, on, star, view.grid) {
+                        if let Some(a) = tile(ui, rect, &r, b, tex, on, star, mode) {
                             act = Some(a);
                         }
                         if r.drag_started() {
@@ -208,8 +197,8 @@ impl Paint {
                         }
                         if !searching {
                             if r.dnd_hover_payload::<TileDrag>().is_some_and(|d| d.0 != k) {
-                                let x = if view.grid { rect.left() - size::GAP_M / 2.0 } else { rect.left() };
-                                let line = if view.grid {
+                                let x = if grid { rect.left() - size::GAP_M / 2.0 } else { rect.left() };
+                                let line = if grid {
                                     [pos2(x, rect.top()), pos2(x, rect.bottom())]
                                 } else {
                                     [pos2(rect.left(), rect.top()), pos2(rect.right(), rect.top())]
@@ -228,7 +217,7 @@ impl Paint {
             if !searching {
                 let (end, r) = ui.allocate_exact_size(vec2(room, size::ROW_TALL), Sense::hover());
                 if r.dnd_hover_payload::<TileDrag>().is_some() {
-                    let line = if view.grid && last.right() + tile_w <= end.right() {
+                    let line = if grid && last.right() + cell.x <= end.right() {
                         let x = last.right() + size::GAP_M / 2.0;
                         [pos2(x, last.top()), pos2(x, last.bottom())]
                     } else {
@@ -247,10 +236,11 @@ impl Paint {
 }
 
 /// The header row: the search field, the category drop-down with each category's count, and tiles or list.
-fn header(ui: &mut egui::Ui, view: &mut View, all: &[Brush], shelf: &library::Shelf, mine: &HashSet<String>) {
+fn header(ui: &mut egui::Ui, view: &mut View, all: &[Brush], shelf: &library::Shelf, mine: &HashSet<String>) -> ListMode {
+    let mut mode = ListMode::default();
     ui.allocate_ui_with_layout(vec2(ui.available_width(), size::HEADER), egui::Layout::right_to_left(egui::Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = size::GAP_S;
-        crate::theme::icon_toggle(ui, &mut view.grid, "grid", "Big tiles; off lists the brushes in rows");
+        mode = list_view::mode_button(ui, DOCK);
         let count = |cat: Category| all.iter().filter(|b| in_category(b, cat, shelf, mine)).count();
         let mut cat = view.category;
         egui::ComboBox::from_id_salt("paint_brush_category").width(CATEGORY_W).selected_text(cat.name()).show_ui(ui, |ui| {
@@ -281,9 +271,10 @@ fn header(ui: &mut egui::Ui, view: &mut View, all: &[Brush], shelf: &library::Sh
             ));
         });
     });
+    mode
 }
 
-/// One tile (or list row): sample stroke on a dark well, name, and the favourite star.
+/// One cell in the shared list view: the sample stroke on the panel, the name, and the favourite star.
 #[allow(clippy::too_many_arguments)]
 fn tile(
     ui: &mut egui::Ui,
@@ -293,44 +284,19 @@ fn tile(
     tex: Option<egui::TextureHandle>,
     on: bool,
     star: bool,
-    grid: bool,
+    mode: ListMode,
 ) -> Option<Act> {
+    list_view::backdrop(ui.painter(), rect, on, r.hovered());
+    let at = list_view::parts(mode, rect);
     let p = ui.painter();
-    let fill = if on {
-        crate::theme::SELECTED
-    } else if r.hovered() {
-        crate::theme::HOVER
-    } else {
-        crate::theme::CONTROL
-    };
-    p.rect_filled(rect, ROUND, fill);
-    if on {
-        p.rect_stroke(rect, ROUND, egui::Stroke::new(crate::theme::BORDER_WIDTH, crate::theme::TEXT_SECONDARY), egui::StrokeKind::Inside);
+    if let (Some(well), Some(t)) = (at.preview, &tex) {
+        list_view::show_preview(p, well, t);
     }
-    let inset = size::GAP_S;
-    let well = if grid {
-        Rect::from_min_size(rect.min + vec2(inset, inset), vec2(rect.width() - 2.0 * inset, TILE_PREVIEW[1] as f32))
-    } else {
-        let (w, h) = ((LIST_PREVIEW[0] as f32).min(rect.width() * LIST_PREVIEW_SHARE), LIST_PREVIEW[1] as f32);
-        Rect::from_min_size(pos2(rect.left() + inset, rect.center().y - h / 2.0), vec2(w, h))
-    };
-    p.rect_filled(well, ROUND, crate::theme::FIELD);
-    if let Some(t) = tex {
-        let s = t.size_vec2();
-        let img = Rect::from_center_size(well.center(), vec2(s.x.min(well.width()), s.y.min(well.height())));
-        p.image(t.id(), img, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
-    }
-    let font = egui::FontId::proportional(crate::theme::text::BODY);
-    let (name_at, star_c) = if grid {
-        let y = well.bottom() + TILE_NAME_H / 2.0 + inset / 2.0;
-        (pos2(rect.left() + size::INSET, y), pos2(rect.right() - size::INSET - size::ICON / 2.0, y))
-    } else {
-        (pos2(well.right() + size::GAP_L, rect.center().y), pos2(rect.right() - size::INSET - size::ICON / 2.0, rect.center().y))
-    };
-    let star_rect = Rect::from_center_size(star_c, vec2(size::CONTROL, size::CONTROL));
+    let font = egui::FontId::proportional(crate::theme::text::PANEL);
+    let star_rect = Rect::from_center_size(at.trailing, vec2(size::CONTROL, size::CONTROL));
     // The name stops a gap before the star instead of running under it.
-    let name = crate::theme::elide(p, &b.name, &font, star_rect.left() - size::GAP_M - name_at.x, false);
-    p.text(name_at, egui::Align2::LEFT_CENTER, name, font, crate::theme::TEXT);
+    let name = crate::theme::elide(p, &b.name, &font, star_rect.left() - size::GAP_M - at.name_at.x, false);
+    p.text(at.name_at, egui::Align2::LEFT_CENTER, name, font, crate::theme::TEXT);
     let s = ui.interact(star_rect, r.id.with("star"), Sense::click());
     let tint = if star {
         crate::theme::GROUP_3
@@ -339,7 +305,7 @@ fn tile(
     } else {
         crate::theme::a(crate::theme::TEXT_MUTED, STAR_OFF_ALPHA)
     };
-    crate::theme::glyph(ui.painter(), "star", star_c, tint);
+    crate::theme::glyph(ui.painter(), "star", at.trailing, tint);
     let tip = if star { format!("Take {} out of Favourites", b.name) } else { format!("Keep {} in Favourites", b.name) };
     if s.on_hover_text(tip).clicked() {
         return Some(Act::Star(b.uuid.clone()));

@@ -183,6 +183,14 @@ pub(super) fn dock_hint(ui: &mut egui::Ui, text: &str) {
     });
 }
 
+/// How many rows of its list a list dock keeps in view at its least (the squashed Layers and History lists of
+/// beta.19 came from docks with no least at all).
+const LEAST_LIST_ROWS: f32 = 3.0;
+/// The fixed rows above the Layers list: its layer controls (name, opacity, blend, tools) and the picked strip.
+const LAYER_CONTROL_ROWS: f32 = 4.0;
+/// The History hint above its list, in rows.
+const HISTORY_HINT_ROWS: f32 = 1.0;
+
 /// What a dock that shows a canvas's parts says when no canvas is open.
 const NO_CANVAS_HINT: &str = "No canvas open. Make one with New canvas in the File menu, or open one.";
 
@@ -230,6 +238,18 @@ impl Content for Bodies<'_, '_, '_> {
             "preview" => paint.game_preview(ui, self.cx, d),
             "navigator" => paint.navigator_tab(ui, self.cx, d),
             _ => {}
+        }
+    }
+    /// The fixed rows of each list dock plus `LEAST_LIST_ROWS` of its list and its footer: the dock layout never
+    /// draws it shorter (`Node::least`), so the lists need no minimum height of their own.
+    fn least_body(&self, panel: &str) -> f32 {
+        use crate::theme::size;
+        match panel {
+            "layers" => size::CONTROL * LAYER_CONTROL_ROWS + size::ROW_TALL * LEAST_LIST_ROWS + size::FOOTER,
+            "history" => size::ROW * (HISTORY_HINT_ROWS + LEAST_LIST_ROWS) + size::FOOTER,
+            "brushes" => size::HEADER + size::ROW_TALL * LEAST_LIST_ROWS + size::FOOTER,
+            "navigator" => super::navigator::least_body(),
+            _ => host::LEAST_BODY,
         }
     }
     /// The Fill layer tab only for a fill layer, Effects only for a layer with an effect on or whose Layer effects
