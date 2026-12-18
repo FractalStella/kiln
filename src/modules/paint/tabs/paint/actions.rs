@@ -9,7 +9,6 @@ use egui::{Key, Modifiers as M};
 /// Paint's tab id, which keeps the user's keys apart from other tabs'.
 pub(super) const TAB: &str = "paint";
 
-/// One action per tool, in the order of `SPECS`; a hidden tool's stays out of the palette.
 /// Tools with an action: not the ones picked through their brush (card 225), whose pinned brushes carry the keys.
 const TOOLS_WITH_ACTIONS: usize = {
     let (mut n, mut k) = (0, 0);
@@ -22,6 +21,7 @@ const TOOLS_WITH_ACTIONS: usize = {
     k
 };
 
+/// One action per tool with one, in the order of `SPECS`; a hidden tool's stays out of the palette.
 pub(super) const TOOL_ACTIONS: [Action; TOOLS_WITH_ACTIONS] = {
     let mut out = [FIT; TOOLS_WITH_ACTIONS];
     let (mut n, mut k) = (0, 0);
@@ -34,10 +34,6 @@ pub(super) const TOOL_ACTIONS: [Action; TOOLS_WITH_ACTIONS] = {
             };
             k += 1;
         }
-        n += 1;
-    }
-    out
-};
         n += 1;
     }
     out
