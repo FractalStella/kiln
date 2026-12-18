@@ -93,8 +93,8 @@ const MOUSE: [Action; 9] = [
     Action::new("drop", "Import an image").mouse("Drop it on the window").not_in_palette(),
 ];
 
-const fn all() -> [Action; 69] {
-    let mut out = [FIT; 69];
+const fn all() -> [Action; 70] {
+    let mut out = [FIT; 70];
     let mut n = 0;
     while n < 20 {
         out[n] = TOOL_ACTIONS[n];
@@ -140,19 +140,19 @@ const fn all() -> [Action; 69] {
     }
     let mut k = 0;
     while k < 10 {
-        out[50 + k] = OPACITY[k];
+        out[20 + rest.len() + k] = OPACITY[k];
         k += 1;
     }
     let mut k = 0;
     while k < 9 {
-        out[60 + k] = MOUSE[k];
+        out[20 + rest.len() + 10 + k] = MOUSE[k];
         k += 1;
     }
     out
 }
 
 /// Every action of Paint, as `Tab::actions` gives them.
-pub(super) static ACTIONS: [Action; 69] = all();
+pub(super) static ACTIONS: [Action; 70] = all();
 
 /// The action that picks the tool `t`.
 pub(super) fn tool_action(t: Tool) -> &'static Action {

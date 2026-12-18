@@ -26,6 +26,11 @@ fn load_wrapped(p: vec2<i32>) -> vec4<f32> {
     if ((u.flags & 32u) != 0u && c.a > 0.0) { return vec4<f32>(c.rgb / c.a, c.a); }
     return c;
 }
+// Picture texel for filtering: wraps only on a tiled canvas, else the edge texel repeats so edges do not pick up the far side.
+fn load_edge(p: vec2<i32>) -> vec4<f32> {
+    if ((u.flags & 1u) != 0u) { return load_wrapped(p); }
+    return load_wrapped(clamp(p, vec2<i32>(0), vec2<i32>(u.tex_size) - vec2<i32>(1)));
+}
 fn premul(c: vec4<f32>) -> vec4<f32> { return vec4<f32>(c.rgb * c.a, c.a); }
 // Screen position to picture position (the view's turn and mirror).
 fn to_pic(p: vec2<f32>) -> vec2<f32> {
@@ -50,7 +55,7 @@ fn sample_pic(fp: vec2<f32>, t: vec2<f32>) -> vec4<f32> {
         for (var j = 0; j < n; j = j + 1) {
             for (var i = 0; i < n; i = i + 1) {
                 let o = (vec2<f32>(f32(i), f32(j)) + 0.5) / f32(n) - 0.5;
-                acc = acc + premul(load_wrapped(vec2<i32>(floor(to_pic(fp + o)))));
+                acc = acc + premul(load_edge(vec2<i32>(floor(to_pic(fp + o)))));
             }
         }
         acc = acc / f32(n * n);
@@ -58,8 +63,8 @@ fn sample_pic(fp: vec2<f32>, t: vec2<f32>) -> vec4<f32> {
         return vec4<f32>(acc.rgb / acc.a, acc.a);
     }
     let q = t - 0.5; let b = floor(q); let f = q - b; let bi = vec2<i32>(b);
-    let a = mix(premul(load_wrapped(bi)), premul(load_wrapped(bi + vec2<i32>(1, 0))), f.x);
-    let c = mix(premul(load_wrapped(bi + vec2<i32>(0, 1))), premul(load_wrapped(bi + vec2<i32>(1, 1))), f.x);
+    let a = mix(premul(load_edge(bi)), premul(load_edge(bi + vec2<i32>(1, 0))), f.x);
+    let c = mix(premul(load_edge(bi + vec2<i32>(0, 1))), premul(load_edge(bi + vec2<i32>(1, 1))), f.x);
     let m = mix(a, c, f.y);
     if (m.a <= 0.0) { return vec4<f32>(0.0); }
     return vec4<f32>(m.rgb / m.a, m.a);
