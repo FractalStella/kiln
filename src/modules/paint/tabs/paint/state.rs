@@ -8,6 +8,9 @@ impl Paint {
         Self {
             tool_order: super::tool_column::load(),
             tool_order_was: None,
+            quick: super::quick::load(),
+            quick_renaming: None,
+            quick_deleted: None,
             wanted_history: None,
             gpu: gpu.clone(),
             srgb_target: rs.target_format.is_srgb(),

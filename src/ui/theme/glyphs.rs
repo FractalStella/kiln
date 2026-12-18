@@ -1198,6 +1198,11 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
                 ));
             }
         }
+        // Quick access (Paint): a lightning bolt, quick to reach.
+        "bolt" => {
+            let pts = vec![pt(1.5, -7.0), pt(-4.5, 1.0), pt(-0.5, 1.0), pt(-1.5, 7.0), pt(4.5, -1.0), pt(0.5, -1.0)];
+            p.add(Shape::closed_line(pts, Stroke::new(1.5, col)));
+        }
         "check" => {
             p.add(Shape::line(vec![pt(-5.5, 0.5), pt(-1.5, 4.5), pt(6.0, -4.5)], Stroke::new(2.0, col)));
         }

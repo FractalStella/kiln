@@ -61,12 +61,15 @@ fn tool_landing(
     })
 }
 
+/// The tool button being dragged, if one is: the Quick access dock takes it.
+pub(super) fn dragged_tool(ctx: &egui::Context) -> Option<Tool> {
+    egui::DragAndDrop::payload::<ToolDrag>(ctx).map(|d| d.tool)
+}
+
 impl Paint {
     /// Sets the tool column's order and keeps it app-wide.
     pub(super) fn set_tool_order(&mut self, col: super::tool_column::Column) {
-        if let Err(e) = super::tool_column::save(&col) {
-            crate::modules::notify(crate::modules::Level::Warn, format!("Could not save the tool order: {e:#}"));
-        }
+        super::tool_column::save(&col);
         self.tool_order = col;
     }
 
@@ -133,6 +136,10 @@ impl Paint {
                             over = over.or(Some((*d, t, false)));
                         }
                         resp.context_menu(|ui| {
+                            if crate::theme::menu_item_icon(ui, "bolt", crate::theme::TEXT_SECONDARY, "Add to Quick access").clicked() {
+                                me.borrow_mut().quick_add(super::quick::Entry::Tool(spec.action.id.to_string()));
+                                ui.close();
+                            }
                             let (custom, was) = {
                                 let p = me.borrow();
                                 (p.tool_order != super::tool_column::default_column(), p.tool_order_was.is_some())
@@ -228,11 +235,12 @@ impl Paint {
         crate::theme::sub_menu(ui, "Docks", "docks", |ui| {
             let ctx = ui.ctx().clone();
             // One row per docks::FAMILIES entry, in its order.
-            let rows: [(&str, &str, &str); 4] = [
+            let rows: [(&str, &str, &str); 5] = [
                 ("paint", "Colour", "The colour wheel, the palette and the sliders"),
                 ("brush", "Brushes", "Every brush: search, categories, favourites"),
                 ("layers", "Layers", "The layers of this canvas, History, Fill layer and Layer effects"),
                 ("play", "Game preview", "The picture as the game shows it, the Navigator and the Timelapse"),
+                ("bolt", "Quick access", "Sets of the tools, brushes, colours and actions you use most"),
             ];
             for (k, (icon, name, tip)) in rows.iter().enumerate() {
                 let on = docks::family_open(&ctx, k);

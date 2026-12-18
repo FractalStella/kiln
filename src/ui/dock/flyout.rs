@@ -43,6 +43,20 @@ pub fn set_last(ctx: &egui::Context, column: &str, group: usize, item: usize) {
     });
 }
 
+/// A tool button's tip: the name with its keys as caps, then what it does. Every button that picks a tool, a brush or
+/// an action (tool column, pinned brushes, Quick access) shows this one tip.
+pub fn tip(ui: &mut egui::Ui, name: &str, keys: &str, hint: &str) {
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new(name).strong().color(theme::TEXT));
+        let w = theme::keycaps_width(ui.painter(), keys);
+        let (r, _) = ui.allocate_exact_size(vec2(w, size::CONTROL), Sense::hover());
+        theme::keycaps(ui.painter(), r.right_center(), keys, theme::TEXT_MUTED);
+    });
+    if !hint.is_empty() {
+        ui.label(egui::RichText::new(hint).small().color(theme::TEXT_SECONDARY));
+    }
+}
+
 /// Draws one group button and its flyout. `icon` draws item `i` centred on a point in a colour. Returns the picked
 /// item and the button's response. `drag` is the tip line that explains dragging the button, for a column that
 /// reorders its buttons; only then does the button sense drags, since a long press on a group would otherwise also
@@ -89,13 +103,7 @@ pub fn group(
     }
     let resp = theme::steady_tip(resp, |ui| {
         let it = &items[at];
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(&it.name).strong().color(theme::TEXT));
-            let w = theme::keycaps_width(ui.painter(), &it.keys);
-            let (r, _) = ui.allocate_exact_size(vec2(w, size::CONTROL), Sense::hover());
-            theme::keycaps(ui.painter(), r.right_center(), &it.keys, theme::TEXT_MUTED);
-        });
-        ui.label(egui::RichText::new(&it.hint).small().color(theme::TEXT_SECONDARY));
+        tip(ui, &it.name, &it.keys, &it.hint);
         if items.len() > 1 {
             ui.label(egui::RichText::new("Hold or right-click for the whole group").small().color(theme::TEXT_MUTED));
         }
