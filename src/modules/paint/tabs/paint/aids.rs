@@ -39,12 +39,19 @@ impl Aid {
 pub struct AidCheck {
     #[cfg(debug_assertions)]
     seen: Option<(u32, Vec<Aid>)>,
-    /// An undo or redo put an aid back this frame.
+    /// An aid changed this frame on purpose with no step of its own (an undo or redo put it back, a canvas resize
+    /// dropped the selection).
     #[cfg(debug_assertions)]
     put: bool,
 }
 
 impl AidCheck {
+    pub fn excuse(&mut self) {
+        #[cfg(debug_assertions)]
+        {
+            self.put = true;
+        }
+    }
     /// Forgets what was seen: a project was loaded or reset, so every canvas's aids come new.
     pub fn forget(&mut self) {
         #[cfg(debug_assertions)]
@@ -95,7 +102,9 @@ impl Paint {
         // A drag is one edit: its step is filed on release, so is a transform's or an adjustment's. Edits left for
         // a canvas that is no longer the current one can't be filed in order, so they go.
         let (guide_held, ruler_held) = (self.guide_drag.is_some(), self.assist_drag.is_some());
-        let sel_held = self.drag.is_some() || self.xform.is_some() || self.live.is_some() || self.fx_drag.is_some();
+        // A polygon lasso being clicked out is one edit too, filed when it closes.
+        let sel_held =
+            self.drag.is_some() || self.xform.is_some() || self.live.is_some() || self.fx_drag.is_some() || !self.outline.is_empty();
         let mut edits = Vec::new();
         for (doc, before) in std::mem::take(&mut self.aid_edits) {
             let held = match before {
@@ -146,10 +155,7 @@ impl Paint {
     }
     /// After an undo or redo: puts back the aid its step held.
     pub(super) fn put_aid(&mut self, d: &mut Doc, aid: Aid) {
-        #[cfg(debug_assertions)]
-        {
-            self.aid_check.put = true;
-        }
+        self.aid_check.excuse();
         match aid {
             Aid::Selection((sel, shape)) => {
                 self.sel = sel;

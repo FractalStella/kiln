@@ -51,6 +51,7 @@ impl Paint {
     }
     /// Clears the selection without an undo step of its own: for changes that are a step already (a canvas resize).
     pub(super) fn drop_selection(&mut self) {
+        self.aid_check.excuse();
         self.sel = None;
         self.shape = None;
         self.float = None;
@@ -117,6 +118,8 @@ impl Paint {
         if self.xform.is_some() {
             return self.xform_undo(doc);
         }
+        // Edits waiting to be filed go first, so the undo takes them back and not the step before.
+        self.flush_aids(doc);
         let size = (doc.buf.w, doc.buf.h);
         if doc.stack.undo(&mut doc.buf) {
             self.after_history(doc, size);
@@ -133,6 +136,7 @@ impl Paint {
         if self.live.is_some() {
             return;
         }
+        self.flush_aids(doc);
         let size = (doc.buf.w, doc.buf.h);
         if doc.stack.redo(&mut doc.buf) {
             self.after_history(doc, size);
@@ -181,7 +185,7 @@ impl Paint {
     /// selection goes and the view fits again.
     pub(super) fn after_history(&mut self, doc: &Doc, size: (i32, i32)) {
         if (doc.buf.w, doc.buf.h) != size {
-            self.deselect();
+            self.drop_selection();
             self.outline.clear();
             self.fit_pending = true;
         }

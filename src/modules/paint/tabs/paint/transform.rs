@@ -794,8 +794,8 @@ impl Paint {
         let Some(x) = self.xform.take() else { return };
         // Cancel, not revert: the open stroke must go, or the next undo is a step that changes nothing.
         doc.buf.cancel();
-        self.sel = x.area;
-        self.shape = x.shape;
+        // The selection goes back to how it was before the box opened, and so makes no step.
+        (self.sel, self.shape) = self.take_sel_edit(doc.id).unwrap_or((x.area, x.shape));
         self.status.clear();
     }
 

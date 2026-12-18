@@ -561,7 +561,11 @@ impl Paint {
                     }
                 }
                 if doc.buf.end() {
-                    doc.stack.wrote();
+                    // Carried pixels move the selection with them: one step holds both.
+                    match d.mv.is_some().then(|| self.take_sel_edit(doc.id)).flatten() {
+                        Some(before) => doc.stack.wrote_moving(before, (self.sel, self.shape.clone())),
+                        None => doc.stack.wrote(),
+                    }
                     Self::mark_changed(doc);
                 }
                 doc.buf.guard = None;

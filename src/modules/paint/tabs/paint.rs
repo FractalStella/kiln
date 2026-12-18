@@ -404,7 +404,6 @@ pub struct Paint {
     drag: Option<Drag>,
     sel: Option<Rect>,
     shape: Option<lasso::Shape>,
-    /// The selection the undo tracker last saw: the canvas, its box and shape, and the stack's push count then.
     /// Each other canvas's selection, kept while another canvas is current so switching back finds it again.
     sels: std::collections::HashMap<u32, (Rect, Option<lasso::Shape>)>,
     /// The canvas `sel` and `shape` belong to, and the canvas taken out to draw this frame (between `sync` and the
@@ -786,6 +785,8 @@ impl Tab for Paint {
         if let Some(mut d) = doc {
             if self.cur != Some(d.id) {
                 self.leave_doc(&mut d);
+                // A drag or transform the switch finished files its selection on the canvas it was made on.
+                self.flush_aids(&mut d);
             }
             self.docs.insert(d.id, d);
         }
