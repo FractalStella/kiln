@@ -1864,6 +1864,8 @@ struct Tap {
     shiver: bool,
     /// The system's mouse copy of the pen comes too, as on Linux and Windows.
     copy: bool,
+    /// A mouse that moves once onto the tile and then rests, sending no more moves.
+    still: bool,
 }
 
 /// The brush Paint's Brush tool draws with, as Paint saves it.
@@ -1918,6 +1920,18 @@ fn tap_a_brush_tile(how: Tap) -> (String, String, bool) {
         }
         h.run_steps(1);
         clicked.set(clicked.get() || ctx.input(|i| i.pointer.any_click()));
+        let (down, origin, could, dragging, t, released) = ctx.input(|i| {
+            let p = &i.pointer;
+            (p.any_down(), p.press_origin(), p.could_any_button_be_click(), p.is_decidedly_dragging(), i.time, p.any_released())
+        });
+        if down || released {
+            println!(
+                "  t {t:.3} down {down} released {released} origin {origin:?} could click {could} dragging {dragging} dragged {:?} layer at tile {:?} hovered top {:?}",
+                ctx.dragged_id(),
+                ctx.layer_id_at(at),
+                ctx.input(|i| i.pointer.hover_pos()),
+            );
+        }
     };
     let mut pen = PenState::default();
     let frame = |pos: egui::Pos2, tip: Option<bool>| PenFrame {
@@ -1950,7 +1964,9 @@ fn tap_a_brush_tile(how: Tap) -> (String, String, bool) {
             }
         }
         if !how.pen || how.copy {
-            e.push(egui::Event::PointerMoved(pos));
+            if !how.still || n == 0 {
+                e.push(egui::Event::PointerMoved(pos));
+            }
             if let Some(down) = tip {
                 e.push(button(pos, down));
             }
@@ -1975,6 +1991,12 @@ fn tap_a_brush_tile(how: Tap) -> (String, String, bool) {
 #[test]
 fn a_tap_on_a_brush_tile_in_the_brushes_dock_picks_it() {
     let mut failed = vec![];
+    let still = Tap { pen: false, seen_hovering: false, shiver: false, copy: false, still: true };
+    let (now, want, clicked) = tap_a_brush_tile(still);
+    println!("{still:?}: egui click {clicked}, brush {now} (tile {want})");
+    if now != want {
+        failed.push(still);
+    }
     for pen in [false, true] {
         for seen_hovering in [false, true] {
             for shiver in [false, true] {
@@ -1982,7 +2004,7 @@ fn a_tap_on_a_brush_tile_in_the_brushes_dock_picks_it() {
                     if !pen && (seen_hovering || copy) {
                         continue;
                     }
-                    let how = Tap { pen, seen_hovering, shiver, copy };
+                    let how = Tap { pen, seen_hovering, shiver, copy, still: false };
                     let (now, want, clicked) = tap_a_brush_tile(how);
                     println!("{how:?}: egui click {clicked}, brush {now} (tile {want})");
                     if now != want {
