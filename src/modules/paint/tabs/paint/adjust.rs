@@ -28,8 +28,20 @@ pub enum Kind {
 /// The adjustments, in the Image › Adjustments menu.
 pub const ADJUSTMENTS: [Kind; 6] = [Kind::Levels, Kind::Curves, Kind::HueSat, Kind::Balance, Kind::GradientMap, Kind::Threshold];
 /// The filters with settings, in the Filter menu.
-pub const FILTERS: [Kind; 12] =
-    [Kind::Blur, Kind::Lens, Kind::Motion, Kind::Radial, Kind::Sharpen, Kind::Noise, Kind::Quantize, Kind::Dither, Kind::Halftone, Kind::Posterize, Kind::Offset, Kind::Seamless];
+pub const FILTERS: [Kind; 12] = [
+    Kind::Blur,
+    Kind::Lens,
+    Kind::Motion,
+    Kind::Radial,
+    Kind::Sharpen,
+    Kind::Noise,
+    Kind::Quantize,
+    Kind::Dither,
+    Kind::Halftone,
+    Kind::Posterize,
+    Kind::Offset,
+    Kind::Seamless,
+];
 
 impl Kind {
     pub fn name(self) -> &'static str {
@@ -100,7 +112,10 @@ impl Kind {
     }
     /// Slow on a big canvas: the preview waits until a slider is let go.
     pub fn heavy(self) -> bool {
-        matches!(self, Kind::Blur | Kind::Lens | Kind::Motion | Kind::Radial | Kind::Sharpen | Kind::Quantize | Kind::Seamless | Kind::Halftone)
+        matches!(
+            self,
+            Kind::Blur | Kind::Lens | Kind::Motion | Kind::Radial | Kind::Sharpen | Kind::Quantize | Kind::Seamless | Kind::Halftone
+        )
     }
     /// Works on the whole layer, never on the selection alone (it moves pixels across the picture).
     pub fn whole(self) -> bool {
