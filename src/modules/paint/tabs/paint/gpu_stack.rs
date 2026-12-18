@@ -151,6 +151,12 @@ impl GpuStack {
             self.copy_buf(uid, picture, buf);
         }
         self.held.retain(|_, h| h.seen);
+        let linear = stack.blend == super::layers::BlendSpace::Linear;
+        if self.comp.linear != linear {
+            // Every pixel of the kept picture was blended the other way: draw it all again.
+            self.comp.linear = linear;
+            self.drawn = None;
+        }
         if self.uploaded_bytes == before && self.drawn.as_ref() == Some(&plan) && self.comp.size == (live.w as u32, live.h as u32) {
             return true;
         }
@@ -297,13 +303,7 @@ impl GpuStack {
                 }
             }
         }
-        let mut area = area.map(|r| [r.x.max(0) as u32, r.y.max(0) as u32, (r.x + r.w).max(0) as u32, (r.y + r.h).max(0) as u32]);
-        let linear = stack.blend == super::layers::BlendSpace::Linear;
-        if self.comp.linear != linear {
-            // Every pixel of the kept picture was blended the other way.
-            self.comp.linear = linear;
-            area = None;
-        }
+        let area = area.map(|r| [r.x.max(0) as u32, r.y.max(0) as u32, (r.x + r.w).max(0) as u32, (r.y + r.h).max(0) as u32]);
         self.comp.compose_in(&layers, [0.0; 3], true, area);
         true
     }
