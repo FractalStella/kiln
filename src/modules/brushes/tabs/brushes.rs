@@ -520,7 +520,6 @@ impl Brushes {
         }
         self.pics = Some(pics);
     }
-
 }
 
 impl Tab for Brushes {

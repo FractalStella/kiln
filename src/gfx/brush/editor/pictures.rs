@@ -33,10 +33,10 @@ fn thumb(ctx: &egui::Context, key: &str, mask: impl FnOnce() -> Mask) -> egui::T
 fn tile(ui: &mut egui::Ui, tex: egui::TextureId, selected: bool, tip: &str) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(vec2(THUMB, THUMB), egui::Sense::click());
     let p = ui.painter();
-    p.rect_filled(r, 4.0, if resp.hovered() { theme::HOVER } else { theme::BACKGROUND });
+    p.rect_filled(r, size::GAP_S, if resp.hovered() { theme::HOVER } else { theme::BACKGROUND });
     p.image(tex, r.shrink(4.0), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
     if selected {
-        p.rect_stroke(r, 4.0, egui::Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Inside);
+        p.rect_stroke(r, size::GAP_S, egui::Stroke::new(theme::BORDER_WIDTH, theme::ACCENT), egui::StrokeKind::Inside);
     }
     resp.on_hover_text(tip)
 }
@@ -98,10 +98,15 @@ pub fn picture(ui: &mut egui::Ui, brush: &mut Brush, slot: u8, owner: &str) {
     let round = slot == TIP && brush.vals.pick(key::TIP_KIND) == 1;
     let own = !brush.pics[slot as usize].png.is_empty();
     let (name, cur_key) = current(brush, slot);
+    let what = match slot {
+        TIP => "tip",
+        GRAIN => "grain",
+        _ => "second tip",
+    };
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = size::GAP_S;
         let cur = thumb(&ctx, &cur_key, || if slot == TIP { brush.tip_picture() } else { brush.mask(slot) });
-        let open = tile(ui, cur, true, "Click to pick another picture");
+        let open = tile(ui, cur, false, &format!("The {what}: click to pick another"));
         egui::Popup::menu(&open).close_behavior(egui::PopupCloseBehavior::CloseOnClick).show(|ui| {
             ui.spacing_mut().item_spacing = vec2(size::GAP_S, size::GAP_S);
             let builtins = if slot == GRAIN { tips::GRAINS } else { tips::TIPS };
@@ -140,8 +145,16 @@ pub fn picture(ui: &mut egui::Ui, brush: &mut Brush, slot: u8, owner: &str) {
             });
         });
         ui.vertical(|ui| {
-            ui.label(egui::RichText::new(name).size(theme::text::BODY).color(theme::TEXT));
-            if theme::icon_text_button(ui, "import", "Import picture", false, "Use a picture: dark or coloured parts paint").clicked() {
+            ui.label(egui::RichText::new(name).size(theme::text::PANEL).color(theme::TEXT));
+            if theme::icon_text_button(
+                ui,
+                "import",
+                "Import picture",
+                false,
+                &format!("Use a picture as the {what}: dark or coloured parts paint"),
+            )
+            .clicked()
+            {
                 crate::ui::files::pick(&pick_key, || {
                     crate::ui::files::Dialog::new()
                         .set_title("A picture for the brush (white or transparent = empty)")
@@ -150,5 +163,5 @@ pub fn picture(ui: &mut egui::Ui, brush: &mut Brush, slot: u8, owner: &str) {
             }
         });
     });
-    ui.add_space(2.0);
+    ui.add_space(theme::SPACE_XS);
 }

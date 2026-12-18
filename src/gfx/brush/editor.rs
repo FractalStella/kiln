@@ -113,14 +113,27 @@ fn dynamic(ui: &mut egui::Ui, v: &mut Vals, s: &'static S, view: View, changed: 
         return;
     }
     let before = d;
+    let def = Dyn::default();
     let mut lowest = d.min * 100.0;
-    let r = theme::slider_row(ui, "Lowest", "How low the pen inputs take it", changed, theme::slider(&mut lowest, 0.0..=100.0).suffix(" %"));
+    let r = theme::slider_row(
+        ui,
+        "Lowest",
+        "How low the pen inputs take it",
+        d.min != def.min,
+        theme::slider(&mut lowest, 0.0..=100.0).suffix(" %"),
+    );
     if r.changed() {
         d.min = lowest / 100.0;
     }
     if d.src & RAND != 0 {
         let mut j = d.jitter * 100.0;
-        let r = theme::slider_row(ui, "Jitter", "How much Random changes it per stamp", changed, theme::slider(&mut j, 0.0..=100.0).suffix(" %"));
+        let r = theme::slider_row(
+            ui,
+            "Jitter",
+            "How much Random changes it per stamp",
+            d.jitter != def.jitter,
+            theme::slider(&mut j, 0.0..=100.0).suffix(" %"),
+        );
         if r.changed() {
             d.jitter = j / 100.0;
         }
@@ -129,7 +142,7 @@ fn dynamic(ui: &mut egui::Ui, v: &mut Vals, s: &'static S, view: View, changed: 
         ui,
         "Curve",
         "1 is even. Below 1 reacts to a light touch, above 1 only to a strong one",
-        changed,
+        d.curve != def.curve,
         theme::slider(&mut d.curve, CURVE_RANGE).logarithmic(true),
     );
     curve_graph(ui, d);
@@ -150,7 +163,7 @@ fn curve_graph(ui: &mut egui::Ui, d: Dyn) {
             pos2(r.left() + x * r.width(), r.bottom() - y * r.height())
         })
         .collect();
-    p.add(egui::Shape::line(pts, Stroke::new(1.5, theme::ACCENT)));
+    p.add(egui::Shape::line(pts, Stroke::new(2.0 * theme::BORDER_WIDTH, theme::ACCENT)));
 }
 
 /// The icon of a pen input.
@@ -217,9 +230,11 @@ pub fn flag(ui: &mut egui::Ui, v: &mut Vals, id: Key, label: &str, tip: &str) {
 fn flag_row(ui: &mut egui::Ui, v: &mut Vals, id: Key, label: &str, tip: &str) {
     let mut x = v.on(id);
     ui.horizontal(|ui| {
-        if crate::forge_ui::toggle(ui, &mut x, label, tip) {
+        let r = crate::forge_ui::toggle_resp(ui, &mut x, label, tip);
+        if r.changed() {
             v.set(id, x as u8 as f32);
         }
+        reset_menu(&r, v, id);
     });
 }
 
