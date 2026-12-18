@@ -108,7 +108,7 @@ pub const PATHS: [Path; 6] = [
             Step { module: "team", title: "Add your team", text: "Names and roles. They can then own tasks." },
             Step { module: "board", title: "Share out the work", text: "Cards with owners and dates. Say what waits for what." },
             Step { module: "notes", title: "Keep the decisions", text: "One note per topic, linked with [[double brackets]]." },
-            Step { module: "playtest", title: "Collect feedback", text: "Write down what testers run into and send it to Artboards." },
+            Step { module: "playtest", title: "Collect feedback", text: "Write down what testers run into and send it to Board." },
         ],
     },
 ];

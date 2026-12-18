@@ -1173,7 +1173,7 @@ impl Jams {
             ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut j.title).id(egui::Id::unique("jams_name")).desired_width(ui.available_width() - 34.0).font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold()))); if crate::theme::icon_btn(ui, "close", "").on_hover_text("Close (Esc)").clicked() { act = Some("close"); } });
             ui.horizontal_wrapped(|ui| { if !j.url.is_empty() { if crate::theme::btn(ui, "Open on itch.io").clicked() { open_url(&j.url); } if ui.add_enabled(!loading, egui::Button::new(if loading { "Reading…" } else { "Refresh" })).on_disabled_hover_text("Already reading it").on_hover_text("Read the jam page again (dates and rules change)").clicked() { act = Some("refresh"); } }
                 if crate::theme::btn(ui, "Make it a project").on_hover_text("A project folder for this jam's game, with its boards, art, sound and story together. If it already has one, this opens it").clicked() { mailbox::post("workspace", "jam", serde_json::json!({ "name": j.title, "url": j.url }).to_string()); }
-                if j.end > 0 && crate::theme::btn(ui, "Deadline to Artboards").on_hover_text("Send a \"Submit\" card with this deadline to Artboards").clicked() { act = Some("board"); } });
+                if j.end > 0 && crate::theme::btn(ui, "Deadline to Board").on_hover_text("Send a \"Submit\" card with this deadline to Board").clicked() { act = Some("board"); } });
             if !j.host.is_empty() || j.fetched > 0 { ui.label(egui::RichText::new(format!("{}{}", if j.host.is_empty() { String::new() } else { format!("Hosted by {}  ·  ", j.host) }, if j.fetched > 0 { format!("read {}", nice(j.fetched)) } else { String::new() })).small().color(theme::TEXT_MUTED)); }
             let (ph, pc, _) = phase(j, t); ui.label(egui::RichText::new(ph).font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())).color(pc));
             ui.add_space(4.0);
@@ -1221,7 +1221,7 @@ impl Jams {
                 let j = &self.doc.jams[k];
                 let (y, m, d) = civil((j.end + offset()).div_euclid(86400));
                 mailbox::post("board", "card", serde_json::json!({ "title": format!("Submit to {}", j.title), "text": format!("{}\n\nSubmissions close {}{}", j.url, nice(j.end), if j.theme.is_empty() { String::new() } else { format!("\n\nTheme: {}", j.theme) }), "priority": if j.priority >= 3 { 2 } else { 1 }, "due": format!("{y:04}-{m:02}-{d:02}"), "from": "Jams" }).to_string());
-                notify(Level::Success, "Sent to Artboards: it shows up when you next open Artboards");
+                notify(Level::Success, "Sent to Board: it shows up when you next open Board");
             }
             _ => {}
         }
@@ -1524,7 +1524,7 @@ impl Tab for Jams {
         self.autosave(&ctx);
     }
     fn help(&self) -> &'static str {
-        "Browse jams lists every jam on itch.io's calendar: filter by when, length, NSFW, ranked and no-AI; click one to read its rules (NSFW, theme, host), Check shown reads the pages of the jams showing; double-click or Add to put it in My jams\nPaste an itch.io jam link and press Add jam: the title, host, banner, dates, people joined and rules are read from the page\nTheme and NSFW are guessed from the rules (marked \"guess\"); set them yourself to confirm\nFOCUS names the running, unsubmitted jam with the highest priority and the nearest deadline\nThe timeline shows every jam: bar = jam running, diamond = submission deadline (green once submitted), purple = voting, orange line = now\nTimes are shown in your computer's time zone\nMark submitted now records when you submitted; the checklist tracks the steps\nCalendar (.ics) exports every deadline with a 24-hour reminder; Deadline to Artboards sends a card to Artboards\nRefresh reads the jam page again (hosts often extend deadlines)"
+        "Browse jams lists every jam on itch.io's calendar: filter by when, length, NSFW, ranked and no-AI; click one to read its rules (NSFW, theme, host), Check shown reads the pages of the jams showing; double-click or Add to put it in My jams\nPaste an itch.io jam link and press Add jam: the title, host, banner, dates, people joined and rules are read from the page\nTheme and NSFW are guessed from the rules (marked \"guess\"); set them yourself to confirm\nFOCUS names the running, unsubmitted jam with the highest priority and the nearest deadline\nThe timeline shows every jam: bar = jam running, diamond = submission deadline (green once submitted), purple = voting, orange line = now\nTimes are shown in your computer's time zone\nMark submitted now records when you submitted; the checklist tracks the steps\nCalendar (.ics) exports every deadline with a 24-hour reminder; Deadline to Board sends a card to Board\nRefresh reads the jam page again (hosts often extend deadlines)"
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         vec![]

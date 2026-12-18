@@ -70,6 +70,24 @@ struct Bd {
     labels: Vec<(String, [u8; 3])>,
     next_id: u32,
     link: String,
+    kinds: Vec<String>,
+    prios: Vec<String>,
+}
+impl Bd {
+    fn kind_names(&self) -> Vec<String> {
+        (0..KINDS.len()).map(|k| self.kind_name(k as u8)).collect()
+    }
+    fn prio_names(&self) -> Vec<String> {
+        (0..PRIORITY.len()).map(|p| self.prio_name(p as u8)).collect()
+    }
+    fn kind_name(&self, k: u8) -> String {
+        let k = (k as usize).min(KINDS.len() - 1);
+        self.kinds.get(k).filter(|n| !n.trim().is_empty()).cloned().unwrap_or_else(|| KINDS[k].0.to_string())
+    }
+    fn prio_name(&self, p: u8) -> String {
+        let p = (p as usize).min(PRIORITY.len() - 1);
+        self.prios.get(p).filter(|n| !n.trim().is_empty()).cloned().unwrap_or_else(|| PRIORITY[p].to_string())
+    }
 }
 impl Default for Bd {
     fn default() -> Self {
@@ -97,6 +115,8 @@ impl Default for Bd {
             ],
             next_id: 0,
             link: String::new(),
+            kinds: vec![],
+            prios: vec![],
         }
     }
 }
@@ -426,8 +446,8 @@ fn lane_name(bd: &Bd, g: u8, v: &str) -> String {
                 v.to_string()
             }
         }
-        2 => PRIORITY[n.min(4)].into(),
-        3 => KINDS[n.min(KINDS.len() - 1)].0.into(),
+        2 => bd.prio_name(n as u8),
+        3 => bd.kind_name(n as u8),
         4 => {
             if n == 0 {
                 "No epic".into()
@@ -796,10 +816,10 @@ fn card_menu(ui: &mut egui::Ui, boards: &[Bd], b: usize, acts: &mut Vec<Act>) {
         }
     });
     ui.menu_button("Priority", |ui| {
-        for (k, p) in PRIORITY.iter().enumerate().rev() {
+        for k in (0..PRIORITY.len()).rev() {
             ui.horizontal(|ui| {
                 prio_icon(ui, k as u8);
-                if crate::theme::btn_any(ui, *p).clicked() {
+                if crate::theme::btn_any(ui, bd.prio_name(k as u8)).clicked() {
                     acts.push(Act::Each(Edit::Prio(k as u8)));
                     ui.close();
                 }
@@ -807,11 +827,11 @@ fn card_menu(ui: &mut egui::Ui, boards: &[Bd], b: usize, acts: &mut Vec<Act>) {
         }
     });
     ui.menu_button("Type", |ui| {
-        for (k, t) in KINDS.iter().enumerate() {
+        for k in 0..KINDS.len() {
             ui.horizontal(|ui| {
                 let (r, _) = ui.allocate_exact_size(vec2(15.0, 15.0), egui::Sense::hover());
                 paint_kind(ui.painter(), r, k as u8);
-                if crate::theme::btn_any(ui, t.0).clicked() {
+                if crate::theme::btn_any(ui, bd.kind_name(k as u8)).clicked() {
                     acts.push(Act::Each(Edit::Kind(k as u8)));
                     ui.close();
                 }
@@ -1458,10 +1478,10 @@ impl Board {
             for c in &col.cards {
                 rows.push(vec![
                     key(bd, c.id),
-                    KINDS[(c.kind as usize).min(KINDS.len() - 1)].0.into(),
+                    bd.kind_name(c.kind),
                     c.title.clone(),
                     col.name.clone(),
-                    PRIORITY[(c.priority as usize).min(4)].into(),
+                    bd.prio_name(c.priority),
                     if c.points > 0 { c.points.to_string() } else { String::new() },
                     label_text(bd, c),
                     c.who.clone(),
@@ -1763,7 +1783,7 @@ impl Board {
                                             swatches(ui, &mut col.color);
                                         });
                                         ui.horizontal(|ui| {
-                                            ui.label("WIP limit");
+                                            ui.label("WIP limit (max cards)");
                                             ui.add(egui::DragValue::new(&mut col.wip).range(0..=99))
                                                 .on_hover_text("Most cards this column should hold; 0 = no limit");
                                         });
@@ -2031,6 +2051,7 @@ impl Board {
     }
     fn list_view(&mut self, ui: &mut egui::Ui, b: usize, pane: usize, f: &Flt, acts: &mut Vec<Act>) {
         let bd = &self.doc.boards[b];
+        let pn = bd.prio_names();
         let bl = &blocked_set(bd);
         let mut rows: Vec<(usize, &Card)> = bd
             .columns
@@ -2124,7 +2145,7 @@ impl Board {
                     });
                     ui.horizontal(|ui| {
                         prio_icon(ui, c.priority);
-                        ui.label(PRIORITY[(c.priority as usize).min(4)]);
+                        ui.label(pn[(c.priority as usize).min(4)].as_str());
                     });
                     ui.horizontal(|ui| {
                         if !c.who.is_empty() {
@@ -2336,6 +2357,7 @@ impl Board {
     fn card_panel(&mut self, ui: &mut egui::Ui, b: usize, id: u32, today: &str, acts: &mut Vec<Act>) {
         let Some((ci, i)) = find(&self.doc.boards[b], id) else { return };
         let bd = &self.doc.boards[b];
+        let (kn, pn) = (bd.kind_names(), bd.prio_names());
         let k = key(bd, id);
         let col_names: Vec<String> = bd.columns.iter().map(|c| c.name.clone()).collect();
         let labels = bd.labels.clone();
@@ -2390,12 +2412,12 @@ impl Board {
                     };
                     ui.horizontal(|ui| {
                         kind_badge(ui, c);
-                        ui.menu_button(KINDS[(c.kind as usize).min(KINDS.len() - 1)].0, |ui| {
-                            for (n, t) in KINDS.iter().enumerate() {
+                        ui.menu_button(kn[(c.kind as usize).min(KINDS.len() - 1)].as_str(), |ui| {
+                            for (n, t) in kn.iter().enumerate() {
                                 ui.horizontal(|ui| {
                                     let (r, _) = ui.allocate_exact_size(vec2(15.0, 15.0), egui::Sense::hover());
                                     paint_kind(ui.painter(), r, n as u8);
-                                    if crate::theme::btn_any(ui, t.0).clicked() {
+                                    if crate::theme::btn_any(ui, t.as_str()).clicked() {
                                         c.kind = n as u8;
                                         ui.close();
                                     }
@@ -2445,11 +2467,11 @@ impl Board {
                         ui.horizontal(|ui| {
                             prio_icon(ui, c.priority);
                             egui::ComboBox::from_id_salt("board_prio")
-                                .selected_text(PRIORITY[(c.priority as usize).min(4)])
+                                .selected_text(pn[(c.priority as usize).min(4)].as_str())
                                 .width(150.0)
                                 .show_ui(ui, |ui| {
-                                    for (n, p) in PRIORITY.iter().enumerate().rev() {
-                                        ui.selectable_value(&mut c.priority, n as u8, *p);
+                                    for (n, p) in pn.iter().enumerate().rev() {
+                                        ui.selectable_value(&mut c.priority, n as u8, p.as_str());
                                     }
                                 });
                         });
@@ -2924,6 +2946,7 @@ impl Board {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     let soft = |t: &str| egui::RichText::new(t).color(theme::TEXT_SECONDARY);
                     let bd = &self.doc.boards[b];
+                    let (kn, pn) = (bd.kind_names(), bd.prio_names());
                     let cards: Vec<&Card> = all.iter().filter_map(|id| card(bd, *id)).collect();
                     ui.label(
                         egui::RichText::new(format!("{n} CARDS PICKED"))
@@ -2949,7 +2972,7 @@ impl Board {
                                     [26.0, 22.0],
                                     egui::Button::new("    ").wrap_mode(egui::TextWrapMode::Extend).selected(on).min_size(vec2(26.0, 22.0)),
                                 )
-                                .on_hover_text(PRIORITY[k as usize]);
+                                .on_hover_text(pn[k as usize].as_str());
                             paint_prio(ui.painter(), r.rect, k);
                             if r.clicked() {
                                 acts.push(Act::Each(Edit::Prio(k)));
@@ -2958,14 +2981,14 @@ impl Board {
                     });
                     ui.horizontal(|ui| {
                         ui.label(soft("Type"));
-                        for (k, t) in KINDS.iter().enumerate() {
+                        for (k, t) in kn.iter().enumerate() {
                             let on = cards.iter().all(|c| c.kind == k as u8);
                             let r = ui
                                 .add_sized(
                                     [26.0, 22.0],
                                     egui::Button::new("    ").wrap_mode(egui::TextWrapMode::Extend).selected(on).min_size(vec2(26.0, 22.0)),
                                 )
-                                .on_hover_text(t.0);
+                                .on_hover_text(t.as_str());
                             paint_kind(ui.painter(), Rect::from_center_size(r.rect.center(), vec2(15.0, 15.0)), k as u8);
                             if r.clicked() {
                                 acts.push(Act::Each(Edit::Kind(k as u8)));
@@ -3145,21 +3168,82 @@ impl Board {
                     .font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold()))
                     .color(theme::TEXT_MUTED),
             );
-            egui::Grid::new("board_cols").num_columns(3).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
-                for col in bd.columns.iter_mut() {
-                    ui.add(egui::TextEdit::singleline(&mut col.name).desired_width(140.0));
-                    egui::ComboBox::from_id_salt(("bcolstate", col as *const Column as usize))
+            let mut col_op: Option<(usize, i8)> = None;
+            egui::Grid::new("board_cols").num_columns(6).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
+                let n_cols = bd.columns.len();
+                for (ci, col) in bd.columns.iter_mut().enumerate() {
+                    ui.add(egui::TextEdit::singleline(&mut col.name).desired_width(120.0));
+                    egui::ComboBox::from_id_salt(("bcolstate", ci))
                         .selected_text(STATES[(col.state as usize).min(4)])
-                        .width(110.0)
+                        .width(100.0)
                         .show_ui(ui, |ui| {
                             for (s, t) in STATES.iter().enumerate() {
                                 ui.selectable_value(&mut col.state, s as u8, *t);
                             }
                         });
-                    ui.add(egui::DragValue::new(&mut col.wip).range(0..=99).prefix("WIP "));
+                    ui.add(egui::DragValue::new(&mut col.wip).range(0..=99).prefix("Max ").custom_formatter(|v, _| {
+                        if v == 0.0 { "no limit".to_string() } else { format!("{v}") }
+                    }))
+                    .on_hover_text("Work-in-progress limit: the most cards this column should hold at once (0 = no limit). The column header turns red when it is over.");
+                    let r = ui.allocate_exact_size(vec2(14.0, 14.0), egui::Sense::click());
+                    ui.painter().rect_filled(r.0, 4.0, rgb(col.color));
+                    if r.1.on_hover_text("Click for the next colour").clicked() {
+                        let p = PALETTE.iter().position(|x| *x == col.color).map_or(0, |p| (p + 1) % PALETTE.len());
+                        col.color = PALETTE[p];
+                    }
+                    ui.horizontal(|ui| {
+                        if ci > 0 && crate::theme::icon_btn(ui, "left", "").on_hover_text("Move left").clicked() {
+                            col_op = Some((ci, -1));
+                        }
+                        if ci + 1 < n_cols && crate::theme::icon_btn(ui, "right", "").on_hover_text("Move right").clicked() {
+                            col_op = Some((ci, 1));
+                        }
+                    });
+                    if n_cols > 1 && crate::theme::icon_btn(ui, "close", "").on_hover_text("Delete this column (its cards move to the neighbour)").clicked() {
+                        col_op = Some((ci, 0));
+                    }
                     ui.end_row();
                 }
             });
+            if crate::theme::btn(ui, "Add column").clicked() {
+                bd.columns.push(Column::default());
+            }
+            match col_op {
+                Some((ci, 0)) => {
+                    let cards = bd.columns.remove(ci).cards;
+                    let to = ci.min(bd.columns.len() - 1);
+                    bd.columns[to].cards.extend(cards);
+                }
+                Some((ci, d)) => {
+                    let to = (ci as i64 + d as i64) as usize;
+                    bd.columns.swap(ci, to);
+                }
+                None => {}
+            }
+            ui.separator();
+            ui.label(egui::RichText::new("Types").font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold())).color(theme::TEXT_MUTED));
+            if bd.kinds.len() < KINDS.len() {
+                bd.kinds.resize(KINDS.len(), String::new());
+            }
+            for k in 0..KINDS.len() {
+                ui.horizontal(|ui| {
+                    let (r, _) = ui.allocate_exact_size(vec2(15.0, 15.0), egui::Sense::hover());
+                    paint_kind(ui.painter(), r, k as u8);
+                    ui.add(egui::TextEdit::singleline(&mut bd.kinds[k]).hint_text(KINDS[k].0).desired_width(200.0));
+                });
+            }
+            ui.separator();
+            ui.label(egui::RichText::new("Priorities").font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold())).color(theme::TEXT_MUTED));
+            if bd.prios.len() < PRIORITY.len() {
+                bd.prios.resize(PRIORITY.len(), String::new());
+            }
+            for p in (0..PRIORITY.len()).rev() {
+                ui.horizontal(|ui| {
+                    let (r, _) = ui.allocate_exact_size(vec2(14.0, 14.0), egui::Sense::hover());
+                    paint_prio(ui.painter(), r, p as u8);
+                    ui.add(egui::TextEdit::singleline(&mut bd.prios[p]).hint_text(PRIORITY[p]).desired_width(200.0));
+                });
+            }
             ui.separator();
             ui.horizontal(|ui| {
                 if n_boards > 1 {
@@ -3636,6 +3720,7 @@ impl Tab for Board {
             .frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin { left: 10, right: 10, top: 6, bottom: 0 }))
             .show(ui, |ui| self.tab_strip(ui, &mut acts));
         let bd = &self.doc.boards[self.active.min(nb - 1)];
+        let kn_f = bd.kind_names();
         let mut owners: Vec<String> = bd
             .columns
             .iter()
@@ -3717,12 +3802,12 @@ impl Tab for Board {
                             });
                     }
                     theme::section(ui, "Type");
-                    for (k, t) in KINDS.iter().enumerate() {
+                    for (k, t) in kn_f.iter().enumerate() {
                         ui.horizontal(|ui| {
                             let (r, _) = ui.allocate_exact_size(vec2(15.0, 15.0), egui::Sense::hover());
                             paint_kind(ui.painter(), r, k as u8);
                             let mut on = q.kinds & (1 << k) != 0;
-                            if ui.checkbox(&mut on, t.0).changed() {
+                            if ui.checkbox(&mut on, t.as_str()).changed() {
                                 q.kinds ^= 1 << k;
                             }
                         });
