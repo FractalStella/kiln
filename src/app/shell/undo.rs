@@ -237,13 +237,18 @@ impl Shell {
                         let cur = s.cur;
                         if s.tabs[cur].loaded() {
                             ui.add_space(theme::size::GAP_M);
-                            theme::icon_menu(ui, "menu", &format!("{} menu: File and the module's menus", tab_title(s.tabs[cur].id())), |ui| {
-                                let mut cx = cx!(s, 0.0);
-                                if s.tabs[cur].has_file_items() {
-                                    theme::sub_menu(ui, "File", "folder", |ui| s.tabs[cur].file_items(ui, &mut cx));
-                                }
-                                s.tabs[cur].menus(ui, &mut cx);
-                            });
+                            theme::icon_menu(
+                                ui,
+                                "menu",
+                                &format!("{} menu: File and the module's menus", tab_title(s.tabs[cur].id())),
+                                |ui| {
+                                    let mut cx = cx!(s, 0.0);
+                                    if s.tabs[cur].has_file_items() {
+                                        theme::sub_menu(ui, "File", "folder", |ui| s.tabs[cur].file_items(ui, &mut cx));
+                                    }
+                                    s.tabs[cur].menus(ui, &mut cx);
+                                },
+                            );
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             ui.spacing_mut().item_spacing.x = 4.0;
