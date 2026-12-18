@@ -35,18 +35,24 @@ fn a_hidden_ruler_layer_neither_guides_nor_mirrors() {
     s.list[top].shown = false;
     assert!(!s.symmetry().active());
     assert!(s.rulers_shown().is_empty());
-    assert_eq!(s.ruler_target(), None, "a hidden ruler layer takes no edits unless it is the current layer");
+    assert_eq!(s.ruler_target(), None, "a hidden ruler layer is not the target");
+    s.edit_rulers(&b, |r| r.sym.y = true);
+    assert_eq!(s.list.iter().filter(|l| l.rulers.is_some()).count(), 1, "an edit shows the hidden ruler layer, it adds none");
+    assert!(s.list[top].shown && s.symmetry().y);
 }
 
 #[test]
-fn the_topmost_shown_symmetry_wins() {
-    let (mut s, b) = stack();
+fn the_target_ruler_layer_gives_the_symmetry() {
+    let (mut s, mut b) = stack();
     let low = s.add_ruler_layer(&b, RulerLayer { sym: Symmetry { x: true, ..Symmetry::default() }, ..Default::default() });
     let high = s.add_ruler_layer(&b, RulerLayer { sym: Symmetry { y: true, ..Symmetry::default() }, ..Default::default() });
     assert!(high > low);
     assert!(s.symmetry().y && !s.symmetry().x);
     s.list[high].shown = false;
     assert!(s.symmetry().x);
+    s.list[high].shown = true;
+    s.switch(&mut b, low);
+    assert!(s.symmetry().x, "the current ruler layer is the target");
 }
 
 #[test]

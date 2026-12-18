@@ -5,11 +5,15 @@ impl Paint {
     pub(super) fn load_doc(&mut self, cx: &TabCtx, id: u32) -> Option<Doc> {
         let t = cx.shared.texture(id)?;
         let (w, h) = (t.w as i32, t.h as i32);
-        let (mut stack, buf) = self
-            .kept
-            .get(&id)
-            .and_then(|(meta, pictures)| layers::Stack::load(meta, pictures, &t.rgba, w, h))
-            .unwrap_or_else(|| (layers::Stack::default(), PixBuf::new(w, h, t.rgba.to_vec())));
+        let kept = self.kept.get(&id);
+        let (mut stack, buf) = kept.and_then(|(meta, pictures)| layers::Stack::load(meta, pictures, &t.rgba, w, h)).unwrap_or_else(|| {
+            let (mut stack, buf) = (layers::Stack::default(), PixBuf::new(w, h, t.rgba.to_vec()));
+            // Kept layers that no longer make the picture go, but ruler layers add nothing to it: they stay.
+            for r in kept.map(|(meta, _)| layers::Stack::saved_rulers(meta)).unwrap_or_default() {
+                stack.add_ruler_layer(&buf, r);
+            }
+            (stack, buf)
+        });
         // Drawing rulers saved before ruler layers become one ruler layer (card 229), before the stack's first
         // `track`, so the move is not an undo step.
         if let Some(rulers) = self.old_rulers.remove(&id).filter(|r| !r.is_empty()) {
@@ -137,6 +141,7 @@ impl Paint {
                     self.anims.remove(&id);
                     self.thumbs.remove(&id);
                     self.refs.remove(&id);
+                    self.old_rulers.remove(&id);
                     self.timelapse.remove(&id);
                     if self.replay.as_ref().is_some_and(|r| r.id == id) {
                         self.replay = None;

@@ -66,21 +66,22 @@ impl Paint {
                 };
                 match button {
                     // The drag is a layer change: one undo step when it is let go (`Stack::track`).
-                    egui::PointerButton::Primary => self.assist_drag = Some((k, r, i)),
+                    egui::PointerButton::Primary => self.assist_drag = Some((doc.stack.list[k].uid, r, i)),
                     egui::PointerButton::Secondary => {}
                     _ => return false,
                 }
-                self.assist_picked = Some((doc.id, k, r));
+                self.assist_picked = Some((doc.id, doc.stack.list[k].uid, r));
                 self.status = "Drawing ruler picked: Delete takes it away".into();
                 true
             }
             egui::Event::PointerMoved(pos) if self.assist_drag.is_some() => {
                 let p = self.to_texel_f(*pos);
-                if let Some((k, r, i)) = self.assist_drag
+                if let Some((uid, r, i)) = self.assist_drag
                     && let Some(q) = doc
                         .stack
                         .list
-                        .get_mut(k)
+                        .iter_mut()
+                        .find(|l| l.uid == uid)
                         .and_then(|l| l.rulers.as_mut())
                         .and_then(|rs| rs.rulers.get_mut(r))
                         .and_then(|r| r.pts.get_mut(i))
@@ -135,7 +136,7 @@ impl Paint {
         }
         let Some((layer, handles)) = Self::ruler_handles(doc) else { return };
         for (k, r) in handles.iter().enumerate() {
-            let picked = self.assist_picked == Some((doc.id, layer, k));
+            let picked = self.assist_picked == Some((doc.id, doc.stack.list[layer].uid, k));
             for q in &r.pts {
                 let c = tp(q.0, q.1);
                 if picked {
@@ -148,11 +149,15 @@ impl Paint {
     }
     /// Takes away the drawing ruler picked on this canvas (Delete). False when none is picked.
     pub(super) fn assist_remove_picked(&mut self, doc: &mut Doc) -> bool {
-        // Hidden rulers can't be seen to be picked.
-        let Some((id, k, r)) = self.assist_picked.take().filter(|_| self.assist_on(doc)) else { return false };
-        let Some(rs) = doc.stack.list.get_mut(k).and_then(|l| l.rulers.as_mut()).filter(|rs| id == doc.id && r < rs.rulers.len()) else {
+        // Only a ruler whose handles show can be picked: on the target ruler layer, while it shows.
+        let Some((id, uid, r)) = self.assist_picked.take() else { return false };
+        let shown = Self::ruler_handles(doc).filter(|_| self.assist_on(doc) && id == doc.id).map(|(k, _)| k);
+        let Some(rs) = shown.filter(|k| doc.stack.list[*k].uid == uid).and_then(|k| doc.stack.list[k].rulers.as_mut()) else {
             return false;
         };
+        if r >= rs.rulers.len() {
+            return false;
+        }
         rs.rulers.remove(r);
         self.status = "Drawing ruler taken away".into();
         true
@@ -191,14 +196,23 @@ impl Paint {
                 }
             }
             ui.separator();
-            let target = Self::ruler_handles(d).filter(|(_, rs)| !rs.is_empty()).map(|(k, _)| k);
-            if crate::theme::enabled_group(ui, target.is_some(), "The ruler layer has no drawing rulers", |ui| {
-                crate::theme::menu_item_icon(ui, "delete", crate::theme::DANGER, "Clear drawing rulers")
-                    .on_hover_text("Take every drawing ruler off the ruler layer")
+            // Clearing takes the target layer's rulers only, so the entry names it.
+            let target = Self::ruler_handles(d).map(|(k, rs)| (k, rs.is_empty()));
+            let (on, why) = match target {
+                None => (false, "No ruler layer shows"),
+                Some((_, true)) => (false, "No drawing rulers yet"),
+                Some((_, false)) => (true, ""),
+            };
+            let target = target.map(|(k, _)| k);
+            let name = target.map_or(String::new(), |k| d.stack.list[k].name.clone());
+            let label = if name.is_empty() { "Clear drawing rulers".to_string() } else { format!("Clear rulers of {name}") };
+            if crate::theme::enabled_group(ui, on, why, |ui| {
+                crate::theme::menu_item_icon(ui, "delete", crate::theme::DANGER, &label)
+                    .on_hover_text("Take every drawing ruler off this ruler layer; other ruler layers keep theirs")
             })
             .inner
             .clicked()
-                && let Some(rs) = target.and_then(|k| d.stack.list[k].rulers.as_mut())
+                && let Some(rs) = target.filter(|_| on).and_then(|k| d.stack.list[k].rulers.as_mut())
             {
                 rs.rulers.clear();
                 self.assist_picked = None;

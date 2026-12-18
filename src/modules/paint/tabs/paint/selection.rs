@@ -109,7 +109,12 @@ impl Paint {
 
     pub(super) fn undo(&mut self, doc: &mut Doc) {
         // Mid-stroke the stroke is not a step yet: undoing under it would tear the history. Same for a guide or ruler drag.
-        if self.drag.is_some() || self.fx_drag.is_some() || self.guide_drag.is_some() || self.assist_drag.is_some() {
+        if self.drag.is_some()
+            || self.fx_drag.is_some()
+            || self.guide_drag.is_some()
+            || self.assist_drag.is_some()
+            || self.sym_drag.is_some()
+        {
             return;
         }
         if self.live.is_some() {
@@ -127,7 +132,7 @@ impl Paint {
         }
     }
     pub(super) fn redo(&mut self, doc: &mut Doc) {
-        if self.drag.is_some() || self.guide_drag.is_some() || self.assist_drag.is_some() {
+        if self.drag.is_some() || self.guide_drag.is_some() || self.assist_drag.is_some() || self.sym_drag.is_some() {
             return;
         }
         if self.xform.is_some() {

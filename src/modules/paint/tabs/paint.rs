@@ -461,10 +461,10 @@ pub struct Paint {
     /// Drawing rulers saved by canvas before ruler layers (card 229); each canvas's become a ruler layer when it
     /// loads (`load_doc`).
     old_rulers: std::collections::BTreeMap<u32, Vec<crate::ui::canvas2d::assist::Ruler>>,
-    /// The ruler handle being dragged (ruler layer, ruler, point) and what the stroke follows.
-    assist_drag: Option<(usize, usize, usize)>,
-    /// The drawing ruler last pressed on (its canvas, ruler layer and place in that layer), which Delete takes away.
-    assist_picked: Option<(u32, usize, usize)>,
+    /// The ruler handle being dragged (ruler layer uid, ruler, point) and what the stroke follows.
+    assist_drag: Option<(u32, usize, usize)>,
+    /// The drawing ruler last pressed on (its canvas, ruler layer uid and place in that layer), which Delete takes away.
+    assist_picked: Option<(u32, u32, usize)>,
     assist_track: Option<crate::ui::canvas2d::assist::Track>,
     /// The symmetry handle being dragged (QA-0187).
     sym_drag: Option<symmetry_ui::Grab>,
