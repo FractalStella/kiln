@@ -1,6 +1,6 @@
 //! The tool column's order (card 226): tools in groups, which the user rearranges by dragging. A drag moves one tool
 //! (into any group, before or after another tool); Shift+drag moves its whole group. The order is kept app-wide in
-//! `library::Shelf::tool_order` by action id, so it survives renames of the enum and new tools find their place.
+//! its own file by action id, so it survives renames of the enum and new tools find their place.
 use super::tools::{SPECS, Tool};
 
 /// The column: groups of tools, top first.
@@ -23,7 +23,8 @@ pub fn default_column() -> Column {
 }
 
 /// The column from saved action ids: unknown and hidden tools drop out, each shown tool appears once, and a tool the
-/// saved order lacks (new in Kiln, or shown again) goes back to the end of its default group's run. Empty groups go.
+/// saved order lacks (new in Kiln, or shown again) goes to the end of the first group holding a tool of its kind
+/// (`ToolGroup`), else into a new group at the end. Empty groups go.
 pub fn from_ids(saved: &[Vec<String>]) -> Column {
     if saved.is_empty() {
         return default_column();
@@ -91,3 +92,26 @@ pub fn move_group(col: &mut Column, t: Tool, target: Tool, after: bool) {
 #[cfg(test)]
 #[path = "../../../../../tests/unit/modules/paint/tabs/paint/tool_column/tests.rs"]
 mod tests;
+
+// Test runs get no data folder, so they never read or change the user's saved order.
+fn order_file() -> Option<std::path::PathBuf> {
+    crate::shell::data_dir(cfg!(test)).map(|d| d.join("paint_tool_order.json"))
+}
+
+/// The saved column, or Kiln's own when none is saved or the file cannot be read.
+pub fn load() -> Column {
+    let saved: Vec<Vec<String>> =
+        order_file().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    from_ids(&saved)
+}
+
+/// Keeps the column app-wide.
+pub fn save(col: &Column) -> anyhow::Result<()> {
+    use anyhow::Context;
+    let Some(path) = order_file() else { return Ok(()) };
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).with_context(|| format!("making {}", dir.display()))?;
+    }
+    let bytes = serde_json::to_vec_pretty(&to_ids(col)).context("writing the tool order as JSON")?;
+    crate::util::files::save_file(&path, bytes).with_context(|| format!("saving {}", path.display()))
+}

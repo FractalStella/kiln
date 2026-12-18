@@ -22,3 +22,26 @@ pub fn selected_row_paint(ui: &egui::Ui, slot: egui::layers::ShapeIdx, row: Rect
     ui.painter().set(slot, egui::Shape::rect_filled(fill, ROW_ROUND, SELECTED));
     ui.painter().rect_filled(bar, ROW_ROUND, TEXT_SECONDARY);
 }
+
+/// Which edge of a dragged-onto item a drop lands at.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DropEdge {
+    Above,
+    Below,
+    Left,
+    Right,
+}
+
+/// The line that shows where a dragged item lands: along `edge` of `r`, half a small gap outside it. Every reorderable
+/// list and column draws this one line, so a drop looks the same everywhere.
+pub fn drop_line(p: &egui::Painter, r: egui::Rect, edge: DropEdge) {
+    use egui::pos2;
+    let gap = super::size::GAP_S / 2.0;
+    let line = match edge {
+        DropEdge::Above => [pos2(r.left(), r.top() - gap), pos2(r.right(), r.top() - gap)],
+        DropEdge::Below => [pos2(r.left(), r.bottom() + gap), pos2(r.right(), r.bottom() + gap)],
+        DropEdge::Left => [pos2(r.left() - gap, r.top()), pos2(r.left() - gap, r.bottom())],
+        DropEdge::Right => [pos2(r.right() + gap, r.top()), pos2(r.right() + gap, r.bottom())],
+    };
+    p.line_segment(line, egui::Stroke::new(super::size::SELECTED_EDGE, super::TEXT));
+}

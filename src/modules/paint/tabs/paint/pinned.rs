@@ -113,9 +113,7 @@ impl Paint {
                 resp.dnd_set_drag_payload(PinDrag(*n));
             }
             if resp.dnd_hover_payload::<PinDrag>().is_some_and(|d| d.0 != *n) {
-                let y = rect.top() - size::GAP_S / 2.0;
-                ui.painter()
-                    .line_segment([pos2(rect.left(), y), pos2(rect.right(), y)], EStroke::new(size::SELECTED_EDGE, crate::theme::TEXT));
+                crate::theme::drop_line(ui.painter(), rect, crate::theme::DropEdge::Above);
             }
             if let Some(d) = resp.dnd_release_payload::<PinDrag>() {
                 act = Some(PinAct::Move(d.0, *n));
@@ -137,18 +135,20 @@ impl Paint {
                 act = Some(PinAct::Pick(brush.uuid.clone()));
             }
             resp.context_menu(|ui| {
-                if crate::theme::btn(ui, "Set keys for this brush").clicked() {
+                if crate::theme::menu_item_icon(ui, "record", crate::theme::TEXT_SECONDARY, "Set keys for this brush").clicked() {
                     act = Some(PinAct::Keys(brush.uuid.clone()));
                     ui.close();
                 }
-                if crate::theme::enabled_group(ui, !keys.is_empty(), "This brush has no keys", |ui| crate::theme::btn(ui, "Clear its keys"))
-                    .inner
-                    .clicked()
+                if crate::theme::enabled_group(ui, !keys.is_empty(), "This brush has no keys", |ui| {
+                    crate::theme::menu_item_icon(ui, "close", crate::theme::TEXT_SECONDARY, "Clear its keys")
+                })
+                .inner
+                .clicked()
                 {
                     act = Some(PinAct::ClearKeys(brush.uuid.clone()));
                     ui.close();
                 }
-                if crate::theme::btn(ui, "Unpin brush").clicked() {
+                if crate::theme::menu_item_icon(ui, "minus", crate::theme::TEXT_SECONDARY, "Unpin brush").clicked() {
                     act = Some(PinAct::Remove(brush.uuid.clone()));
                     ui.close();
                 }

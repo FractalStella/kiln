@@ -22,7 +22,7 @@ pub use states::{
     offline_state, state_card,
 };
 mod rows;
-pub use rows::{selected_row_paint, selected_row_rects, selected_row_slot};
+pub use rows::{DropEdge, drop_line, selected_row_paint, selected_row_rects, selected_row_slot};
 mod buttons;
 pub use buttons::{btn, btn_any, btn_icon, btn_icon_wide, btn_if, btn_wide, editor_entry, menu_item, menu_item_icon};
 mod keys;
