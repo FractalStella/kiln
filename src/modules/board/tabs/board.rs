@@ -3181,8 +3181,13 @@ impl Board {
                                 ui.selectable_value(&mut col.state, s as u8, *t);
                             }
                         });
-                    ui.add(egui::DragValue::new(&mut col.wip).range(0..=99).suffix(" cards").special_value_text("no limit"))
-                        .on_hover_text("WIP limit: the most cards this column should hold (0 = no limit)");
+                    ui.add(
+                        egui::DragValue::new(&mut col.wip)
+                            .range(0..=99)
+                            .custom_formatter(|v, _| if v == 0.0 { "no limit".into() } else { format!("{v} cards") })
+                            .custom_parser(|s| s.trim_end_matches(" cards").trim().parse().ok().or(Some(0.0))),
+                    )
+                    .on_hover_text("WIP limit: the most cards this column should hold (0 = no limit)");
                     let r = ui.allocate_exact_size(vec2(14.0, 14.0), egui::Sense::click());
                     ui.painter().rect_filled(r.0, 4.0, rgb(col.color));
                     if r.1.on_hover_text("Click for the next colour").clicked() {
