@@ -10,3 +10,4 @@
 2026-12-15 Home No project icon: folder icon in the project menu (src/project/workspace.rs), rustfmt fix d2730bc3. Compile not run per owner. Branch claude/home-no-project-icon, draft PR #134.
 2026-12-17 Hold to snap hidden: no toolbar switch; HOLD_SNAP_ON = false in paint.rs gates strokes.rs hold_snap; code kept. Branch claude/project-thread-wfqff6.
 2026-12-18 Paint: one tool table (tools.rs SPECS) replaces TOOLS, TOOL_GROUPS and ~30 written tool lists; Hidden/HIDDEN replaces HOLD_SNAP_ON and the Text tool early return (card 221).
+2026-12-18 Paint: guides and drawing rulers undo as Step::Aid (aids.rs); Step::Select and sel_apply folded into it (card 231).

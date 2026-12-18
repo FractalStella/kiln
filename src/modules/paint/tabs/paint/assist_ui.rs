@@ -56,7 +56,10 @@ impl Paint {
                     return false;
                 };
                 match button {
-                    egui::PointerButton::Primary => self.assist_drag = Some((r, i)),
+                    egui::PointerButton::Primary => {
+                        self.edit_aid(doc.id, self.rulers_aid(doc.id));
+                        self.assist_drag = Some((r, i));
+                    }
                     egui::PointerButton::Secondary => {}
                     _ => return false,
                 }
@@ -133,13 +136,19 @@ impl Paint {
     pub(super) fn assist_remove_picked(&mut self, doc: &Doc) -> bool {
         // Hidden rulers can't be seen to be picked.
         let Some((id, r)) = self.assist_picked.take().filter(|_| self.assist_on(doc)) else { return false };
-        let Some(rs) = self.assist.get_mut(&doc.id).filter(|rs| id == doc.id && r < rs.len()) else { return false };
-        rs.remove(r);
+        if id != doc.id || self.assist.get(&doc.id).is_none_or(|rs| r >= rs.len()) {
+            return false;
+        }
+        self.edit_aid(doc.id, self.rulers_aid(doc.id));
+        if let Some(rs) = self.assist.get_mut(&doc.id) {
+            rs.remove(r);
+        }
         self.status = "Drawing ruler taken away".into();
         true
     }
     pub(super) fn assist_add(&mut self, doc: &Doc, kind: Kind, vps: usize) {
         let r = Ruler::preset(kind, doc.buf.w as f32, doc.buf.h as f32, vps);
+        self.edit_aid(doc.id, self.rulers_aid(doc.id));
         self.assist.entry(doc.id).or_default().push(r);
         self.opts.assist = true;
     }
@@ -179,6 +188,7 @@ impl Paint {
             .inner
             .clicked()
             {
+                self.edit_aid(d.id, self.rulers_aid(d.id));
                 self.assist.remove(&d.id);
                 self.assist_picked = None;
                 ui.close();

@@ -124,6 +124,7 @@ impl Paint {
                     None
                 };
                 let Some((axis, at, v)) = grab else { return false };
+                self.edit_aid(doc.id, self.guides_aid(doc.id));
                 let g = self.guides.entry(doc.id).or_default();
                 let i = at.unwrap_or_else(|| {
                     g.list_mut(axis).push(v.round());
@@ -274,6 +275,7 @@ impl Paint {
             .inner
             .clicked()
             {
+                self.edit_aid(d.id, self.guides_aid(d.id));
                 self.guides.remove(&d.id);
                 ui.close();
             }

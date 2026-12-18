@@ -81,6 +81,7 @@ impl Paint {
             live: None,
             guides: Default::default(),
             guide_drag: None,
+            aid_edits: Vec::new(),
             assist: Default::default(),
             assist_drag: None,
             assist_picked: None,

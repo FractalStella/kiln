@@ -18,6 +18,7 @@ use std::{
 mod actions;
 mod adjust;
 mod adjust_ui;
+mod aids;
 mod anim;
 mod assist_ui;
 mod blurs;
@@ -456,6 +457,8 @@ pub struct Paint {
     /// Guides by canvas (QA-0186), and the one being dragged.
     guides: std::collections::BTreeMap<u32, guides::Guides>,
     guide_drag: Option<(guides::Axis, usize)>,
+    /// Aid edits made this frame, each with its canvas and the state before it (`aids.rs`).
+    aid_edits: Vec<(u32, aids::Aid)>,
     /// Drawing rulers by canvas (QA-0196), the handle being dragged (ruler, point) and what the stroke follows.
     assist: std::collections::BTreeMap<u32, Vec<crate::ui::canvas2d::assist::Ruler>>,
     assist_drag: Option<(usize, usize)>,
@@ -778,6 +781,7 @@ impl Tab for Paint {
             // Layer changes become one undo step each, a slider drag when the pointer is let go.
             d.stack.track(!ctx.input(|i| i.pointer.any_down()));
             self.track_selection(d);
+            self.flush_aids(d);
             d.stack.forget_lost(&d.buf);
         }
         if let Some(mut d) = doc {

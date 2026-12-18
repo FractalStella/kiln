@@ -404,7 +404,7 @@ M-Notes.png is matched in the Notes module only. Screenshot checked (quick profi
 - e2e_a_captured_mouse_gives_the_game_relative_motion_for_mouse_look: the flaky-drop fix (game_view.rs captured fallback; test now hovers the real game view rect) is unconfirmed until engine_tests runs on CI.
 - 2026-12-17 Paint gradient drag speed: Ramp lookup table, row-linear t, skip unchanged pointer position. Compiled only, nothing run yet (CI pending); not timed on a real 2048x2048 drag.
 - 2026-12-17 Paint smooth Line/hollow Rect preview: only pixels near the outline are worked out (soft.rs). Ellipse outline and filled shapes still test the whole bounding box. Compiled and tested in CI only, not timed.
-- Paint selection undo (Step::Select) and selection bar placement above the zoom pill: compiled by CI only, not run in the app.
+- Paint selection undo (Step::Aid Selection) and selection bar placement above the zoom pill: compiled by CI only, not run in the app.
 
 ## Spray brush and pinned brushes (2026-12-17)
 - Compiled and tested only by CI, never run in the real app: the Spray brush look and density, drag a tile to the tool column, pinned button drawing at 1 to 3 rail columns, reordering, the Set keys flow (including Esc and Backspace) and key matching.
@@ -433,4 +433,5 @@ M-Notes.png is matched in the Notes module only. Screenshot checked (quick profi
 - 2026-12-18 (card 221, one tool table): compiled on GitHub only; not run in the app. The tool column order and colours must look as before (same groups, Rotate view after Picker).
 - 2026-12-17 Paint filters batch 1 (card 232/233): effects card header truncates layer name beside Preview chip; Navigator view box outline only; Halftone 3x3 samples, default Black and white. Halftone's real cause not reproduced: needs a screenshot. Not compiled locally (check.yml on push).
 - 2026-12-18 Paint blur family (Lens, Motion, Radial; Blur renamed Gaussian blur): blurs.rs maths run standalone (flat picture stays flat, bokeh spreads); menu and cards not compiled or seen on screen.
+- 2026-12-18 (card 231, guide and drawing ruler undo, aids.rs): compiled on GitHub only; not run in the app or by tests yet.
 - 2026-12-18 Paint stylize filters (effects.rs: Pixelate, Emboss, Find edges, Glow, High pass, Vignette, Colour fringes): maths run standalone only; cards not seen on screen, tests not run.

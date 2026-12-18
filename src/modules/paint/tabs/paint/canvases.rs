@@ -157,6 +157,7 @@ impl Paint {
                     self.view_set = false;
                     self.guides.clear();
                     self.assist.clear();
+                    self.aid_edits.clear();
                     self.linked = None;
                     self.clone_src = None;
                     self.layer_thumbs.clear();
