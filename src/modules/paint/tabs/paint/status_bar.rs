@@ -9,7 +9,6 @@ const PRESETS_W: f32 = 78.0;
 /// How long a status message stays before it fades.
 const STATUS_SHOWN_SECS: f64 = 5.0;
 /// Why the view does not turn: the board draws the other canvases upright.
-pub(super) const ROTATE_BOARD_TIP: &str = "Rotate view is off while the board shows other canvases: it draws them upright";
 
 /// The height the zoom pill takes at the canvas's bottom edge (its buttons, padding and gap), which Fit leaves free.
 pub(super) const PILL_ROOM: f32 = crate::theme::size::TOOL_BUTTON + 2.0 * crate::theme::size::GAP_S + crate::theme::size::GAP_M;
@@ -81,6 +80,8 @@ impl Paint {
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = size::GAP_S;
+                            // One row height for every item, so icons, the field and the angle share a centre line.
+                            ui.set_min_height(size::CONTROL);
                             // The same actions the keys run, so the pill zooms by the same steps.
                             if crate::theme::icon_btn(ui, "minus", &actions::tip(&actions::ZOOM_OUT)).clicked() {
                                 self.queued.push(actions::ZOOM_OUT.id);
@@ -114,12 +115,9 @@ impl Paint {
                             if crate::theme::icon_btn(ui, "fit", &format!("Fit in view ({})", actions::keys(&actions::FIT))).clicked() {
                                 self.fit_pending = true;
                             }
-                            // The turned view's angle (QA-0175); a click turns the view on, a right-click upright again.
-                            let single = !self.board_shows_others();
-                            let tip = if single { "Rotate view; right-click to turn it upright" } else { ROTATE_BOARD_TIP };
-                            let turn =
-                                crate::theme::enabled_group(ui, single, ROTATE_BOARD_TIP, |ui| crate::theme::icon_btn(ui, "rotate", tip))
-                                    .inner;
+                            // The turned view's angle (QA-0175): a click turns the view on, the reset button (shown while it is
+                            // turned) and a right-click turn it upright again.
+                            let turn = crate::theme::icon_btn(ui, "rotate", "Rotate view; right-click to turn it upright");
                             if turn.clicked() {
                                 self.rotate_view(ROTATE_STEP);
                             }
@@ -127,7 +125,11 @@ impl Paint {
                                 self.rot = 0.0;
                             }
                             let degrees = self.rot.to_degrees().round().rem_euclid(360.0);
-                            ui.label(egui::RichText::new(format!("{degrees}°")).color(crate::theme::TEXT_SECONDARY));
+                            let label = egui::RichText::new(format!("{degrees}°")).color(crate::theme::TEXT_SECONDARY);
+                            ui.add_sized([size::TOOL_BUTTON, size::CONTROL], egui::Label::new(label));
+                            if self.rot != 0.0 && crate::theme::icon_btn(ui, "reset", &actions::tip(&actions::ROTATE_RESET)).clicked() {
+                                self.rot = 0.0;
+                            }
                             if crate::theme::tool_button(
                                 ui,
                                 "mirror",

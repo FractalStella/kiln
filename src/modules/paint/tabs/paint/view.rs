@@ -42,10 +42,6 @@ impl Paint {
         vec2(v.x * c - v.y * s, v.x * s + v.y * c)
     }
     pub(super) fn rotate_view(&mut self, by: f32) {
-        if self.board_shows_others() {
-            self.status = status_bar::ROTATE_BOARD_TIP.into();
-            return;
-        }
         self.rot = (self.rot + by).rem_euclid(std::f32::consts::TAU);
     }
     /// Zooms keeping the canvas point under `p` in place, also with the view turned (QA-0143): the screen point is
@@ -66,3 +62,16 @@ impl Paint {
         if self.flip_w.is_some() { leaned(l, symmetry::Aff::FLIP_X) } else { l }
     }
 }
+
+/// Half the size of the largest upright rectangle, with the same middle and shape, that lies inside a rectangle of
+/// half size `half` turned by `rot`. Where the picture behind the canvas is left out, only this part may be, so a turned
+/// canvas never leaves a hole in the background beside its corners.
+pub(super) fn inscribed(half: egui::Vec2, rot: f32) -> egui::Vec2 {
+    let (s, c) = (rot.sin().abs(), rot.cos().abs());
+    let k = (half.x / (half.x * c + half.y * s).max(f32::EPSILON)).min(half.y / (half.x * s + half.y * c).max(f32::EPSILON));
+    half * k.min(1.0)
+}
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/paint/tabs/paint/view/tests.rs"]
+mod tests;

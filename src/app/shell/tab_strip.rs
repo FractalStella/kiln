@@ -800,7 +800,7 @@ impl Shell {
     fn main_menu(&mut self, ui: &mut egui::Ui, rect: egui::Rect, ctx: &egui::Context, busy: bool) {
         let module = self.module;
         let resp = ui.interact(rect, ui.scope_id().with("main_menu"), egui::Sense::click());
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Menu"));
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Module menu"));
         let open = egui::Popup::is_id_open(ctx, egui::Popup::default_response_id(&resp));
         let tint = module.map_or(theme::ACCENT, |m| hearth::glaze(m.id));
         let p = ui.painter();
@@ -808,7 +808,7 @@ impl Shell {
         p.rect_stroke(rect, MENU_BTN_ROUND, egui::Stroke::new(theme::BORDER_WIDTH, tint), egui::StrokeKind::Inside);
         theme::glyph(p, "menu", rect.center(), theme::TEXT);
         let tip = match module {
-            Some(m) => format!("File and {}'s menus", m.title),
+            Some(m) => format!("{} menu: File and the {} menus", m.title, m.title),
             None => "File".to_string(),
         };
         let resp = resp.on_hover_text(tip);

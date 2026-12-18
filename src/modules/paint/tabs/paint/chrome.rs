@@ -532,7 +532,7 @@ impl Paint {
             self.fit_pending = true;
         }
         let tip = "Lay every open canvas out side by side on one board, and draw in any of them";
-        if menu_item_icon(ui, check(self.board_on, "group"), GROUP_6, "Board").on_hover_text(tip).clicked() {
+        if menu_item_icon(ui, check(self.board_on, "group"), GROUP_6, "Artboards").on_hover_text(tip).clicked() {
             self.board_on = !self.board_on;
             self.fit_pending = true;
             self.view_set = false;
@@ -548,15 +548,8 @@ impl Paint {
         {
             self.flip_view = !self.flip_view;
         }
-        // One turned view for several open canvases is not supported: the entry says so instead of doing nothing.
-        let one = !self.board_shows_others();
         let keys = format!("{} {}", actions::keys(&actions::ROTATE_LEFT), actions::keys(&actions::ROTATE_RIGHT));
-        if crate::theme::enabled_group(ui, one, "Close the other canvases to rotate the view", |ui| {
-            menu_item_icon(ui, "rotate", INFO, &format!("Rotate view   {keys}")).on_hover_text(ROTATE_TIP)
-        })
-        .inner
-        .clicked()
-        {
+        if menu_item_icon(ui, "rotate", INFO, &format!("Rotate view   {keys}")).on_hover_text(ROTATE_TIP).clicked() {
             self.rotate_view(ROTATE_STEP);
         }
         if self.rot != 0.0 && menu_item_icon(ui, "rotate", GROUP_5, "Reset rotation").clicked() {

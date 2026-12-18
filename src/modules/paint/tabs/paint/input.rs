@@ -23,9 +23,13 @@ impl Paint {
     pub(super) fn handle_keys(&mut self, ui: &egui::Ui, doc: &mut Doc) {
         let ctx = ui.ctx();
         let (events, mods) = ctx.input(|i| (i.events.clone(), i.modifiers));
-        let picker_key = crate::ui::keymap::keys(super::actions::TAB, super::actions::tool_action(Tool::Pick)).map(|k| k.logical_key);
-        // The hold-to-pick key is let go of even while a text field has the keys, so the picker does not stick.
-        if events.iter().any(|e| matches!(e, egui::Event::Key { key, pressed: false, .. } if Some(*key) == picker_key)) {
+        let spring_key = self
+            .spring
+            .is_some()
+            .then(|| crate::ui::keymap::keys(super::actions::TAB, super::actions::tool_action(self.tool)).map(|k| k.logical_key))
+            .flatten();
+        // A held momentary tool's key is let go of even while a text field has the keys, so the tool does not stick.
+        if events.iter().any(|e| matches!(e, egui::Event::Key { key, pressed: false, .. } if Some(*key) == spring_key)) {
             if let Some((t, at, used)) = self.spring.take() {
                 if used || at.elapsed() > SPRING {
                     self.tool = t;
@@ -144,10 +148,6 @@ impl Paint {
             }
         }
         self.flip_w = self.flip_view.then_some(d.buf.w as f32);
-        if self.board_shows_others() {
-            // The other canvases of the board are drawn upright, so a turned view needs a single canvas.
-            self.rot = 0.0;
-        }
         self.page_px = vec2(d.buf.w as f32, d.buf.h as f32);
         let ctx = ui.ctx().clone();
         let pointer = crate::ui::pointer::Pointer::of(&ctx);
@@ -206,12 +206,14 @@ impl Paint {
                     self.shift_held = modifiers.shift;
                     if space && modifiers.command && button == egui::PointerButton::Primary {
                         self.drag = Some(Drag::Zoom { anchor: pos, zoom0: self.zoom });
-                    } else if ((space && modifiers.shift) || self.tool == Tool::Rotate)
+                    } else if ((space && modifiers.shift) || (self.tool == Tool::Rotate && !space))
                         && button == egui::PointerButton::Primary
-                        && !self.board_shows_others()
                     {
                         let centre = self.to_screen(self.page_px.x * 0.5, self.page_px.y * 0.5);
                         let angle0 = (pos - centre).angle();
+                        if let Some(s) = &mut self.spring {
+                            s.2 = true;
+                        }
                         self.drag = Some(Drag::Turn { centre, angle0, rot0: self.rot });
                     } else if button == egui::PointerButton::Middle || (space && button == egui::PointerButton::Primary) {
                         self.drag = Some(Drag::Pan { start: pos, pan0: self.pan });
@@ -377,11 +379,7 @@ impl Paint {
         let page = vec2(d.buf.w as f32, d.buf.h as f32) * self.zoom;
         let around = if self.opts.tile { page } else { vec2(0.0, 0.0) };
         let reach = (page + around * 2.0) * 0.5;
-        let spread = vec2(
-            reach.x * self.rot.cos().abs() + reach.y * self.rot.sin().abs(),
-            reach.x * self.rot.sin().abs() + reach.y * self.rot.cos().abs(),
-        );
-        crate::wallpaper::exclude(ERect::from_center_size(o + page * 0.5, spread * 2.0).intersect(rect));
+        crate::wallpaper::exclude(ERect::from_center_size(o + page * 0.5, super::view::inscribed(reach, self.rot) * 2.0).intersect(rect));
         let sel = self.sel.unwrap_or(d.buf.full());
         let mut flags = if self.srgb_target { canvas::F_SRGB } else { 0 };
         if self.opts.tile {
@@ -493,7 +491,10 @@ impl Paint {
             if (resp.hovered() || self.drag.is_some()) && !space {
                 let round = if self.is_soft(self.tool) {
                     let vals = &self.tool_brush().vals;
-                    let held = if self.pen_pressure { self.shaped_pressure() } else { None };
+                    // Only a pen that touches (or a stroke under way) sizes the outline by pressure; a hovering pen shows
+                    // the brush at its full size, the one a hard press draws. The last reading is kept after a lift.
+                    let touching = self.pen_at.is_some() || self.drag.is_some();
+                    let held = self.pen_pressure.then(|| if touching { self.force() } else { 1.0 });
                     let factor = held.map_or(1.0, |p| {
                         crate::gfx::brush::engine::pressure_size_factor(
                             crate::gfx::brush::settings::paint_app(vals),

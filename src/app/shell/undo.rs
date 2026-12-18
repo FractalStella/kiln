@@ -237,7 +237,7 @@ impl Shell {
                         let cur = s.cur;
                         if s.tabs[cur].loaded() {
                             ui.add_space(theme::size::GAP_M);
-                            theme::icon_menu(ui, "menu", "This module's menus", |ui| {
+                            theme::icon_menu(ui, "menu", &format!("{} menu: File and the module's menus", tab_title(s.tabs[cur].id())), |ui| {
                                 let mut cx = cx!(s, 0.0);
                                 if s.tabs[cur].has_file_items() {
                                     theme::sub_menu(ui, "File", "folder", |ui| s.tabs[cur].file_items(ui, &mut cx));

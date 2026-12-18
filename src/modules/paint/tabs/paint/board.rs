@@ -20,10 +20,53 @@ impl Paint {
         vec2(p[0] as f32, p[1] as f32) * self.zoom
     }
 
-    /// Whether the board shows other canvases beside the current one: then the view cannot turn, as they are drawn
-    /// upright.
-    pub(super) fn board_shows_others(&self) -> bool {
-        self.board_on && self.open.len() > 1
+    /// The screen point the whole board turns about: the middle of the current canvas, which turns in place. Every
+    /// other canvas keeps its distance and direction from it, so the board rotates as one sheet.
+    fn board_pivot(&self) -> Pos2 {
+        self.board_screen(self.cur_board_rect()).center()
+    }
+
+    fn cur_board_rect(&self) -> ERect {
+        self.cur
+            .and_then(|c| self.board_rects.iter().find(|(i, _)| *i == c))
+            .map_or_else(|| ERect::from_min_size(Pos2::ZERO, self.page_px / self.zoom.max(f32::EPSILON)), |(_, r)| *r)
+    }
+
+    /// Where the middle of a board canvas is on screen with the view turned.
+    fn board_centre(&self, r: ERect) -> Pos2 {
+        let pivot = self.board_pivot();
+        pivot + self.turn(self.board_screen(r).center() - pivot, self.rot)
+    }
+
+    /// Where a canvas's middle is now, to hold it there when the pivot moves to it; None when the board is off or upright.
+    pub(super) fn board_turned_centre(&self, id: u32) -> Option<Pos2> {
+        let (_, r) = self.board_rects.iter().find(|(i, _)| *i == id)?;
+        (self.board_on && self.rot != 0.0).then(|| self.board_centre(*r))
+    }
+
+    /// Pans so the canvas `id` has its middle at `at`: other canvases keep their place because the board moves as one.
+    pub(super) fn board_keep_centre(&mut self, id: u32, at: Pos2) {
+        if let Some((_, r)) = self.board_rects.iter().find(|(i, _)| *i == id) {
+            self.pan += at - self.board_screen(*r).center();
+        }
+    }
+
+    /// The four corners of a board canvas on screen with the view turned.
+    fn board_corners(&self, r: ERect) -> [Pos2; 4] {
+        let (c, h) = (self.board_centre(r), r.size() * self.zoom * 0.5);
+        [vec2(-h.x, -h.y), vec2(h.x, -h.y), vec2(h.x, h.y), vec2(-h.x, h.y)].map(|v| c + self.turn(v, self.rot))
+    }
+
+    /// The smallest upright rectangle holding a board canvas on screen.
+    fn board_bounds(&self, r: ERect) -> ERect {
+        self.board_corners(r).iter().fold(ERect::NOTHING, |b, p| b.union(ERect::from_min_max(*p, *p)))
+    }
+
+    /// Whether a screen point lies on a board canvas, however the view is turned.
+    pub(super) fn board_hit(&self, r: ERect, p: Pos2) -> bool {
+        let v = self.turn(p - self.board_centre(r), -self.rot);
+        let h = r.size() * self.zoom * 0.5;
+        v.x.abs() <= h.x && v.y.abs() <= h.y
     }
 
     /// Gives every open canvas a place (new ones go right of the others) and remembers their sizes for this frame.
@@ -70,9 +113,14 @@ impl Paint {
         ERect::from_min_max(o + r.min.to_vec2() * self.zoom, o + r.max.to_vec2() * self.zoom)
     }
 
+    /// The header sits upright above the highest corner of the canvas (its top-left corner when the view is upright).
     fn header_of(&self, r: ERect) -> ERect {
-        let s = self.board_screen(r);
-        ERect::from_min_size(s.left_top() - vec2(0.0, HEAD), vec2(s.width().max(70.0), HEAD))
+        let top = self.board_corners(r).into_iter().fold(None::<Pos2>, |best, p| match best {
+            Some(b) if (b.y, b.x) <= (p.y, p.x) => Some(b),
+            _ => Some(p),
+        });
+        let top = top.unwrap_or_default();
+        ERect::from_min_size(top - vec2(0.0, HEAD), vec2((r.width() * self.zoom).max(70.0), HEAD))
     }
 
     /// Fits every canvas of the board in the view.
@@ -111,7 +159,7 @@ impl Paint {
         if !self.canvas_rect.contains(p) || ctx.layer_id_at(p).is_some_and(|l| l != ui.layer_id()) || self.over_header(p) {
             return;
         }
-        let hit = |s: &Self, id: u32| s.board_rects.iter().find(|(i, _)| *i == id).is_some_and(|(_, r)| s.board_screen(*r).contains(p));
+        let hit = |s: &Self, id: u32| s.board_rects.iter().find(|(i, _)| *i == id).is_some_and(|(_, r)| s.board_hit(*r, p));
         if self.cur.is_some_and(|c| hit(self, c)) {
             return;
         }
@@ -123,7 +171,7 @@ impl Paint {
     /// Centres the view on a canvas picked from its tab or by Next/Previous canvas when none of it is on screen.
     pub(super) fn board_reveal(&mut self, id: u32) {
         let Some(r) = self.board_rects.iter().find(|(i, _)| *i == id).map(|(_, r)| *r) else { return };
-        let s = self.board_screen(r);
+        let s = self.board_bounds(r);
         if !s.intersects(self.canvas_rect) {
             self.pan += self.canvas_rect.center() - s.center();
         }
@@ -154,10 +202,12 @@ impl Paint {
             | if self.opts.hard_pixels { canvas::F_HARD } else { 0 }
             | if self.flip_view { canvas::F_FLIP_X } else { 0 };
         for (n, (id, r)) in self.board_rects.clone().into_iter().enumerate() {
-            let s = self.board_screen(r);
-            if Some(id) == self.cur || !s.intersects(rect) {
+            if Some(id) == self.cur || !self.board_bounds(r).intersects(rect) {
                 continue;
             }
+            // Turned about its own middle, which is put where the board's turn takes it.
+            let (centre, half) = (self.board_centre(r), r.size() * self.zoom * 0.5);
+            let s = ERect::from_center_size(centre, half * 2.0);
             let Some(d) = self.docs.get_mut(&id) else { continue };
             let (view, premul) = d.show(&gpu, self.opts.gpu_drawing);
             let full = d.buf.full();
@@ -176,10 +226,10 @@ impl Paint {
                 glow_col: [0.0; 4],
                 area: [0.0; 4],
                 reps: [0.0; 4],
-                turn: [1.0, 0.0, 0.0, 0.0],
+                turn: [self.rot.cos(), self.rot.sin(), 0.0, 0.0],
             };
             painter.add(egui_wgpu::Callback::new_paint_callback(rect, DrawCb { slot: FIRST_SLOT + n, u, view }));
-            crate::wallpaper::exclude(s.intersect(rect));
+            crate::wallpaper::exclude(ERect::from_center_size(centre, super::view::inscribed(half, self.rot) * 2.0).intersect(rect));
         }
     }
 
@@ -194,14 +244,11 @@ impl Paint {
         let mut picked = None;
         let mut moved: Option<(u32, [i32; 2])> = None;
         for (id, r) in rects.iter() {
-            let s = self.board_screen(*r);
             let is_cur = self.cur == Some(*id);
-            painter.rect_stroke(
-                s.expand(1.0),
-                0.0,
+            painter.add(egui::Shape::closed_line(
+                self.board_corners(*r).to_vec(),
                 EStroke::new(1.0, if is_cur { crate::theme::ACCENT } else { crate::theme::SEPARATOR }),
-                egui::StrokeKind::Outside,
-            );
+            ));
             let head = self.header_of(*r);
             if !head.intersects(rect) {
                 continue;
@@ -228,7 +275,7 @@ impl Paint {
                 picked = Some(*id);
             }
             if resp.dragged() {
-                self.board_acc += resp.drag_delta() / self.zoom;
+                self.board_acc += self.turn(resp.drag_delta(), -self.rot) / self.zoom;
                 let (dx, dy) = (self.board_acc.x.trunc(), self.board_acc.y.trunc());
                 self.board_acc -= vec2(dx, dy);
                 if let Some(p) = self.board_pos.get(id) {
