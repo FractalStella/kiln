@@ -18,7 +18,7 @@ const DROP_ALPHA: u8 = 160;
 /// Lifts a pinned button's key caps off the button's bottom edge.
 const KEY_LIFT: f32 = 1.0;
 /// A pinned button's tint: the paint group's colour, like the Brush button.
-const PIN_TINT: egui::Color32 = crate::theme::GROUP_2;
+pub(super) const PIN_TINT: egui::Color32 = crate::theme::GROUP_2;
 
 /// A pinned button being dragged: its place in `Shelf::pins`.
 #[derive(Clone, Copy)]
@@ -31,6 +31,7 @@ enum PinAct {
     ClearKeys(String),
     Remove(String),
     Move(usize, usize),
+    Quick(String),
 }
 
 /// The brushes that were tool buttons (card 225), with the keys those tools had. Pinned once, in this order.
@@ -65,6 +66,23 @@ pub(super) fn with_tool_pins(mut shelf: crate::gfx::brush::library::Shelf) -> cr
     shelf
 }
 
+/// The back of a pinned or Quick access button: lit like the grouped tool buttons, or the hover fill.
+pub(super) fn button_back(p: &egui::Painter, rect: ERect, lit: bool, hovered: bool) {
+    if lit {
+        p.rect_filled(rect, size::GAP_S, crate::theme::a(crate::theme::ACCENT, LIT_FILL));
+        p.rect_stroke(rect, size::GAP_S, EStroke::new(1.0, crate::theme::a(crate::theme::ACCENT, LIT_EDGE)), StrokeKind::Inside);
+    } else if hovered {
+        p.rect_filled(rect, size::GAP_S, crate::theme::HOVER);
+    }
+}
+
+impl Paint {
+    /// Whether the brush `uuid` is the one in use, as its pinned or Quick access button shows.
+    pub(super) fn brush_lit(&self, uuid: &str) -> bool {
+        self.opts.brush.uuid == uuid && self.tool == Self::tool_for(uuid)
+    }
+}
+
 impl Paint {
     /// The pinned brushes' buttons, under the tool groups. `columns` is the rail's column count.
     pub(super) fn pinned_buttons(&mut self, ui: &mut egui::Ui, columns: usize) {
@@ -81,17 +99,12 @@ impl Paint {
         }
         let mut act = None;
         for (n, keys, brush) in &shown {
-            let lit = self.opts.brush.uuid == brush.uuid && self.tool == Self::tool_for(&brush.uuid);
+            let lit = self.brush_lit(&brush.uuid);
             let recording = self.pin_recording.as_deref() == Some(brush.uuid.as_str());
             let (rect, resp) = ui.allocate_exact_size(vec2(size::TOOL_BUTTON, size::TOOL_BUTTON), Sense::click_and_drag());
             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, &brush.name));
             let p = ui.painter();
-            if lit {
-                p.rect_filled(rect, size::GAP_S, crate::theme::a(crate::theme::ACCENT, LIT_FILL));
-                p.rect_stroke(rect, size::GAP_S, EStroke::new(1.0, crate::theme::a(crate::theme::ACCENT, LIT_EDGE)), StrokeKind::Inside);
-            } else if resp.hovered() {
-                p.rect_filled(rect, size::GAP_S, crate::theme::HOVER);
-            }
+            button_back(p, rect, lit, resp.hovered());
             super::tool_icons::paint_icon(
                 p,
                 super::tool_icons::Icon::of_brush(brush),
@@ -148,6 +161,10 @@ impl Paint {
                     act = Some(PinAct::ClearKeys(brush.uuid.clone()));
                     ui.close();
                 }
+                if crate::theme::menu_item_icon(ui, "star", crate::theme::TEXT_SECONDARY, "Add to Quick access").clicked() {
+                    act = Some(PinAct::Quick(brush.uuid.clone()));
+                    ui.close();
+                }
                 if crate::theme::menu_item_icon(ui, "minus", crate::theme::TEXT_SECONDARY, "Unpin brush").clicked() {
                     act = Some(PinAct::Remove(brush.uuid.clone()));
                     ui.close();
@@ -157,6 +174,7 @@ impl Paint {
         match act {
             Some(PinAct::Pick(uuid)) => self.pick_pinned(&uuid),
             Some(PinAct::Keys(uuid)) => self.pin_recording = Some(uuid),
+            Some(PinAct::Quick(uuid)) => self.quick_add(super::quick::Entry::Brush(uuid)),
             Some(PinAct::ClearKeys(uuid)) => {
                 self.brush_shelf.set_pin_keys(&uuid, "");
                 self.keep_shelf();

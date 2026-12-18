@@ -61,6 +61,8 @@ mod pen_curve;
 mod pinned;
 mod pressure_panel;
 mod preview;
+mod quick;
+mod quick_panel;
 mod quickshape;
 mod references;
 mod sel_bar;
@@ -501,6 +503,11 @@ pub struct Paint {
     /// its menu can bring back (the reset would otherwise lose many drags in one click).
     tool_order: tool_column::Column,
     tool_order_was: Option<tool_column::Column>,
+    /// The Quick access sets (card 227, `quick.rs`), the set name being typed, and the set just deleted, which the
+    /// set menu can bring back.
+    quick: quick::Quick,
+    quick_renaming: Option<String>,
+    quick_deleted: Option<(usize, quick::Set)>,
     /// The Brushes dock's search, category and tiles-or-list view.
     brush_lib: Option<brush_library::View>,
     brush_previews: brush_panel::Previews,

@@ -89,10 +89,6 @@ pub fn move_group(col: &mut Column, t: Tool, target: Tool, after: bool) {
     col.insert(if after { tg + 1 } else { tg }, group);
 }
 
-#[cfg(test)]
-#[path = "../../../../../tests/unit/modules/paint/tabs/paint/tool_column/tests.rs"]
-mod tests;
-
 // Test runs get no data folder, so they never read or change the user's saved order.
 fn order_file() -> Option<std::path::PathBuf> {
     crate::shell::data_dir(cfg!(test)).map(|d| d.join("paint_tool_order.json"))
@@ -115,3 +111,7 @@ pub fn save(col: &Column) -> anyhow::Result<()> {
     let bytes = serde_json::to_vec_pretty(&to_ids(col)).context("writing the tool order as JSON")?;
     crate::util::files::save_file(&path, bytes).with_context(|| format!("saving {}", path.display()))
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/paint/tabs/paint/tool_column/tests.rs"]
+mod tests;

@@ -18,7 +18,7 @@ const fn tab(glyph: &'static str, name: &'static str, colour: egui::Color32) -> 
 /// and the Library tab are gone (owner 2026-12-16): the brush settings drop down from the tool bar's brush button and
 /// the library is the Brushes dock. A saved layout or workspace that still names them loses them when it is read
 /// (`Host::load`, through `Tree::forget_unknown`).
-pub(super) const PANELS: [(&str, PanelTab<'static>); 9] = [
+pub(super) const PANELS: [(&str, PanelTab<'static>); 10] = [
     ("colour", tab("paint", "Colour", GROUP_2)),
     ("brushes", tab("brush", "Brushes", GROUP_1)),
     ("layers", tab("layers", "Layers", GROUP_6)),
@@ -28,11 +28,17 @@ pub(super) const PANELS: [(&str, PanelTab<'static>); 9] = [
     ("preview", tab("play", "Game preview", GROUP_5)),
     ("navigator", tab("patterns", "Navigator", GROUP_5)),
     ("timelapse", tab("animate", "Timelapse", GROUP_5)),
+    (super::quick_panel::PANEL, tab("star", "Quick access", GROUP_1)),
 ];
 
 /// The Docks menu's rows: each shows or hides a family of panels, its main panel first.
-pub(super) const FAMILIES: [&[&str]; 4] =
-    [&["colour"], &["brushes"], &["layers", "history", "fill", "effects"], &["preview", "navigator", "timelapse"]];
+pub(super) const FAMILIES: [&[&str]; 5] = [
+    &["colour"],
+    &["brushes"],
+    &["layers", "history", "fill", "effects"],
+    &["preview", "navigator", "timelapse"],
+    &[super::quick_panel::PANEL],
+];
 
 /// Families by their index in FAMILIES, for the height shares.
 const COLOUR: usize = 0;
@@ -84,9 +90,9 @@ fn layout(left: &[usize], right: &[usize], floats: &[(usize, [f32; 2])], hidden:
 }
 
 /// The mockup's layout (paint-redesign/docks/docks_after_1600.png): one right column of Colour, Brushes and Layers;
-/// the Game preview family starts hidden and comes back from the Docks menu.
+/// the Game preview family and Quick access start hidden and come back from the Docks menu.
 pub(super) fn default_tree() -> Tree {
-    layout(&[], &[0, 1, 2], &[], &[3])
+    layout(&[], &[0, 1, 2], &[], &[3, 4])
 }
 
 fn preset(name: &str, layout: Layout) -> Workspace {
@@ -100,15 +106,15 @@ pub(super) fn presets() -> Vec<Workspace> {
     vec![
         preset("Painting", default_tree()),
         // Pixel art: colour on the left, layers on the right, no brush or preview docks.
-        preset("Pixel art", layout(&[0], &[2], &[], &[1, 3])),
+        preset("Pixel art", layout(&[0], &[2], &[], &[1, 3, 4])),
         // Focus: no docks at the edges; Colour and Layers float over the canvas, the rest is hidden.
-        preset("Focus", layout(&[], &[], &[(0, up), (2, down)], &[1, 3])),
+        preset("Focus", layout(&[], &[], &[(0, up), (2, down)], &[1, 3, 4])),
         // Inking: brushes on the left, layers on the right, colour floating over the canvas.
-        preset("Inking", layout(&[1], &[2], &[(0, up)], &[3])),
+        preset("Inking", layout(&[1], &[2], &[(0, up)], &[3, 4])),
         // Review: only Layers and the preview, layers left and preview right.
-        preset("Review", layout(&[2], &[3], &[], &[0, 1])),
+        preset("Review", layout(&[2], &[3], &[], &[0, 1, 4])),
         // Canvas only: every dock hidden; the Docks menu brings them back.
-        preset("Canvas only", layout(&[], &[], &[], &[0, 1, 2, 3])),
+        preset("Canvas only", layout(&[], &[], &[], &[0, 1, 2, 3, 4])),
     ]
 }
 
@@ -208,6 +214,7 @@ impl Content for Bodies<'_, '_, '_> {
         match panel {
             "colour" => return paint.colour_dock(ui, self.doc.as_ref()),
             "brushes" => return paint.brush_panel(ui),
+            super::quick_panel::PANEL => return paint.quick_panel(ui),
             "timelapse" => return paint.timelapse_page(ui),
             _ => {}
         }
@@ -248,6 +255,8 @@ impl Content for Bodies<'_, '_, '_> {
             "layers" => size::CONTROL * LAYER_CONTROL_ROWS + size::ROW_TALL * LEAST_LIST_ROWS + size::FOOTER,
             "history" => size::ROW * (HISTORY_HINT_ROWS + LEAST_LIST_ROWS) + size::FOOTER,
             "brushes" => size::HEADER + size::ROW_TALL * LEAST_LIST_ROWS + size::FOOTER,
+            // The set picker and two rows of buttons.
+            super::quick_panel::PANEL => size::HEADER + (size::TOOL_BUTTON + size::GAP_S) * 2.0 + size::INSET * 2.0,
             "navigator" => super::navigator::least_body(),
             _ => host::LEAST_BODY,
         }
