@@ -183,7 +183,7 @@ const WHERE: [(&str, &str, &str); 9] = [
     ("home", "Home screen", "The module wall you start on"),
     ("game", "Forge, UI and Scenes", "The game engine, its code editor, settings and ship pages"),
     ("writing", "Story, Scribe and Present", "The writing tools"),
-    ("planning", "Artboards, Notes, Mind, Database and Jams", "The planning tools"),
+    ("planning", "Board, Notes, Mind, Database and Jams", "The planning tools"),
     ("sound", "Music, Foley and Cut", "The sound tools"),
     ("art", "Art tools", "Paint, Pixel, Fonts, Particles, Brushes and Ref. Off by default so you can judge colours"),
     ("3d", "3D tools", "Model, Rooms, Pose and Assets. Off by default so you can judge colours"),

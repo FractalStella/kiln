@@ -1,4 +1,4 @@
-# Artboards (was Board; ids and file extension unchanged)
+# Board (the Artboards name belongs to Paint's artboards feature)
 
 - Tab ids: `board`
 - Source: src/modules/desk/board.rs
@@ -22,3 +22,5 @@ Board tabs, columns, card detail on the right.
 
 - F3 (partly): undo for lists; Audio Studio still has none.
 - Source: the owner's board cards of 2026-11-30. Lines from that list were not re-checked against the code; verify before relying on one.
+
+- Settings window: columns (add, remove, reorder, colour, state, WIP limit; also in the column menu), per-board names for types and priorities (`Bd.kinds`/`Bd.prios`, empty = default).
