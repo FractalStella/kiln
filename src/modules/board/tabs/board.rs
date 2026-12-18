@@ -603,6 +603,7 @@ fn swatches(ui: &mut egui::Ui, cur: &mut [u8; 3]) -> bool {
             changed = true;
         }
     }
+    changed |= ui.color_edit_button_srgb(cur).on_hover_text("Pick any colour").changed();
     changed
 }
 fn icon_grid(ui: &mut egui::Ui, cur: &mut String, allow_none: bool) -> bool {
@@ -3143,12 +3144,7 @@ impl Board {
             );
             for (n, (name, col)) in bd.labels.iter_mut().enumerate() {
                 ui.horizontal(|ui| {
-                    let (r, resp) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::click());
-                    ui.painter().rect_filled(r, 4.0, rgb(*col));
-                    if resp.on_hover_text("Click for the next colour").clicked() {
-                        let p = PALETTE.iter().position(|x| x == col).map_or(0, |p| (p + 1) % PALETTE.len());
-                        *col = PALETTE[p];
-                    }
+                    ui.color_edit_button_srgb(col).on_hover_text("Pick any colour");
                     ui.add(egui::TextEdit::singleline(name).desired_width(200.0));
                     if crate::theme::icon_btn(ui, "close", "").on_hover_text("Delete this label from every card").clicked() {
                         del_label = Some(n);
@@ -3188,12 +3184,7 @@ impl Board {
                             .custom_parser(|s| s.trim_end_matches(" cards").trim().parse().ok().or(Some(0.0))),
                     )
                     .on_hover_text("WIP limit: the most cards this column should hold (0 = no limit)");
-                    let r = ui.allocate_exact_size(vec2(14.0, 14.0), egui::Sense::click());
-                    ui.painter().rect_filled(r.0, 4.0, rgb(col.color));
-                    if r.1.on_hover_text("Click for the next colour").clicked() {
-                        let p = PALETTE.iter().position(|x| *x == col.color).map_or(0, |p| (p + 1) % PALETTE.len());
-                        col.color = PALETTE[p];
-                    }
+                    ui.color_edit_button_srgb(&mut col.color).on_hover_text("Pick any colour");
                     ui.horizontal(|ui| {
                         if ci > 0 && crate::theme::icon_btn(ui, "left", "").on_hover_text("Move left").clicked() {
                             col_op = Some((ci, -1));
