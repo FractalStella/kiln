@@ -517,8 +517,8 @@ pub struct Paint {
     wet_carry: Option<(String, crate::gfx::brush::wet::Carry)>,
     /// Paper left wet by watercolour strokes that bled, with the canvas it is on (QA-0208, wet on wet).
     damp: (Option<u32>, crate::gfx::brush::wet::Damp),
-    /// The brush in use before Smudge or Blur was picked, for the Brush button to go back to.
-    before_wet: Option<String>,
+    /// The brush in use before a pinned brush was picked, for the Brush button to go back to.
+    before_pin: Option<String>,
     /// The pinned brush whose keys are being recorded (pinned.rs).
     pin_recording: Option<String>,
     /// Where the Clone stamp and Healing brush copy from (set with Ctrl+click), and how far that is from the pen once a
@@ -537,7 +537,7 @@ pub struct Paint {
     pen_cal: Vec<f32>,
     spring: Option<(Tool, Instant, bool)>,
     /// The tool the canvas pointer last showed, and when it changed while over the canvas (its name shows a moment).
-    cursor_tool: Tool,
+    cursor_tool: String,
     tool_flash: Option<Instant>,
     queued: Vec<&'static str>,
     shortcuts: crate::ui::shortcuts_window::ShortcutsWindow,
@@ -949,10 +949,7 @@ impl Tab for Paint {
             self.palette = s.palette;
             self.palette_before = None;
             self.cur = s.cur;
-            self.tool = match s.tool {
-                Tool::Smudge | Tool::Blur => Tool::Brush,
-                t => t,
-            };
+            self.tool = s.tool;
             self.wheel = s.wheel;
             self.brush_tweaks = s.brush_tweaks;
             self.open = s.open;

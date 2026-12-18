@@ -101,6 +101,9 @@ pub struct Shelf {
     pub order: Vec<String>,
     /// Brushes pinned to Paint's tool column, in column order, each with the keys that pick it.
     pub pins: Vec<Pin>,
+    /// Paint has pinned the brushes that were tools (Smudge, Blur, Spray, Dither, Clone stamp, Healing brush), once:
+    /// unpinning one later keeps it off.
+    pub tool_pins: bool,
 }
 
 /// A brush pinned to the tool column: its uuid, and the keys that pick it as `ui::keymap::to_text` writes them

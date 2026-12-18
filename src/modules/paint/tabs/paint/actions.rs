@@ -10,12 +10,13 @@ use egui::{Key, Modifiers as M};
 pub(super) const TAB: &str = "paint";
 
 /// One action per tool, in the order of `SPECS`; a hidden tool's stays out of the palette.
-pub(super) const TOOL_ACTIONS: [Action; 21] = {
-    let mut out = [FIT; 21];
+pub(super) const TOOL_ACTIONS: [Action; SPECS.len()] = {
+    let mut out = [FIT; SPECS.len()];
     let mut n = 0;
     while n < SPECS.len() {
         let spec = &SPECS[n];
         out[n] = match spec.hidden_by {
+            _ if spec.by_brush => spec.action.not_in_palette(),
             Some(h) if super::tools::hidden(h) => spec.action.not_in_palette(),
             _ => spec.action,
         };
@@ -84,7 +85,7 @@ const MOUSE: [Action; 9] = [
     Action::new("drop", "Import an image").mouse("Drop it on the window").not_in_palette(),
 ];
 
-const fn all() -> [Action; 71] {
+const fn all() -> [Action; 68] {
     let mut out = [FIT; 71];
     let mut n = 0;
     while n < TOOL_ACTIONS.len() {
@@ -143,7 +144,7 @@ const fn all() -> [Action; 71] {
 }
 
 /// Every action of Paint, as `Tab::actions` gives them.
-pub(super) static ACTIONS: [Action; 71] = all();
+pub(super) static ACTIONS: [Action; 68] = all();
 
 /// The action that picks the tool `t`.
 pub(super) fn tool_action(t: Tool) -> &'static Action {

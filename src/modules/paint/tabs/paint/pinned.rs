@@ -33,9 +33,36 @@ enum PinAct {
     Move(usize, usize),
 }
 
-/// The icon a pinned brush wears: the spray dots for a spraying brush, else the paintbrush.
-fn icon_tool(b: &Brush) -> Tool {
-    if b.on(crate::gfx::brush::settings::KILN, "spray_on") { Tool::Spray } else { Tool::Brush }
+/// The brushes that were tool buttons (card 225), with the keys those tools had. Pinned once, in this order.
+const TOOL_PINS: [(&str, Option<Key>); 6] = [
+    (kiln::SPRAY, Some(Key::S)),
+    (kiln::DITHER, None),
+    (kiln::SMUDGE, Some(Key::K)),
+    (kiln::BLUR, Some(Key::N)),
+    (kiln::CLONE, Some(Key::C)),
+    (kiln::HEAL, Some(Key::Y)),
+];
+
+/// `shelf` with the former tool brushes pinned, the first time Paint sees it (`Shelf::tool_pins`). A key another pin
+/// already has is left off.
+pub(super) fn with_tool_pins(mut shelf: crate::gfx::brush::library::Shelf) -> crate::gfx::brush::library::Shelf {
+    if shelf.tool_pins {
+        return shelf;
+    }
+    for (uuid, key) in TOOL_PINS {
+        let keys = key.map(|k| keymap::to_text(&KeyboardShortcut::new(egui::Modifiers::NONE, k))).unwrap_or_default();
+        let taken = !keys.is_empty() && shelf.pins.iter().any(|p| p.keys == keys);
+        if !shelf.is_pinned(uuid) {
+            shelf.pin(uuid);
+            if !taken {
+                shelf.set_pin_keys(uuid, &keys);
+            }
+        }
+    }
+    shelf.tool_pins = true;
+    // Not saved, it is pinned again next time; nothing else is lost.
+    let _ = shelf.save();
+    shelf
 }
 
 impl Paint {
@@ -54,7 +81,7 @@ impl Paint {
         }
         let mut act = None;
         for (n, keys, brush) in &shown {
-            let lit = self.tool == Tool::Brush && self.opts.brush.uuid == brush.uuid && !self.on_tool_brush();
+            let lit = self.opts.brush.uuid == brush.uuid && self.tool == Self::tool_for(&brush.uuid);
             let recording = self.pin_recording.as_deref() == Some(brush.uuid.as_str());
             let (rect, resp) = ui.allocate_exact_size(vec2(size::TOOL_BUTTON, size::TOOL_BUTTON), Sense::click_and_drag());
             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, &brush.name));
@@ -65,7 +92,12 @@ impl Paint {
             } else if resp.hovered() {
                 p.rect_filled(rect, size::GAP_S, crate::theme::HOVER);
             }
-            tool_icon(p, icon_tool(brush), rect.center(), if lit { crate::theme::ACCENT } else { PIN_TINT });
+            super::tool_icons::paint_icon(
+                p,
+                super::tool_icons::Icon::of_brush(brush),
+                rect.center(),
+                if lit { crate::theme::ACCENT } else { PIN_TINT },
+            );
             if recording {
                 p.rect_stroke(rect, size::GAP_S, EStroke::new(size::SELECTED_EDGE, crate::theme::ACCENT), StrokeKind::Inside);
             }
@@ -160,8 +192,12 @@ impl Paint {
     }
 
     /// Makes the pinned brush the current one, with the Brush tool.
-    fn pick_pinned(&mut self, uuid: &str) {
+    /// Picks a pinned brush (or a tool's brush, `select_tool`), keeping the brush it leaves for the Brush button.
+    pub(super) fn pick_pinned(&mut self, uuid: &str) {
         if let Some(b) = self.brush_original(uuid) {
+            if !self.on_pinned_brush() {
+                self.before_pin = Some(self.opts.brush.uuid.clone());
+            }
             self.brushes_mine.armed = None;
             self.pick_brush(b);
             self.tool = Self::tool_for(uuid);

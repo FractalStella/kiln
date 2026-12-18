@@ -282,12 +282,9 @@ impl Paint {
         self.opts.brush = self.brush_tweaks.get(&b.uuid).cloned().unwrap_or(b);
     }
 
-    /// The brush a tool button stands for: Smudge, Blur and Spray are brushes of the shared engine (QA-0165).
+    /// The brush a tool picked through its brush stands for (Dither, Clone stamp, Healing brush; card 225).
     pub(super) fn tool_brush_id(t: Tool) -> Option<&'static str> {
         match t {
-            Tool::Smudge => Some(kiln::SMUDGE),
-            Tool::Blur => Some(kiln::BLUR),
-            Tool::Spray => Some(kiln::SPRAY),
             Tool::Dither => Some(kiln::DITHER),
             Tool::Clone => Some(kiln::CLONE),
             Tool::Heal => Some(kiln::HEAL),
@@ -306,38 +303,28 @@ impl Paint {
         }
     }
 
-    /// Picks a tool. Smudge, Blur, Spray, Dither, Clone and Heal are brushes of the shared engine: their buttons and keys pick that brush.
+    /// Picks a tool. One picked through its brush picks that brush, as its pinned button does.
     pub(super) fn select_tool(&mut self, t: Tool) {
-        let Some(id) = Self::tool_brush_id(t) else {
-            // The Brush button from one of those goes back to the brush that was in use before.
-            if t == Tool::Brush && self.on_tool_brush() {
-                let back = self.before_wet.take().and_then(|id| self.brush_original(&id)).unwrap_or_else(kiln::default_brush);
-                self.pick_brush(back);
-            }
-            return self.tool = t;
-        };
-        if !self.on_tool_brush() {
-            self.before_wet = Some(self.opts.brush.uuid.clone());
+        if let Some(id) = Self::tool_brush_id(t) {
+            return self.pick_pinned(id);
         }
-        if let Some(b) = self.brush_original(id) {
-            self.pick_brush(b);
+        // The Brush button, from a pinned brush, goes back to the brush that was in use before it.
+        if t == Tool::Brush && self.on_pinned_brush() {
+            let back = self.before_pin.take().and_then(|id| self.brush_original(&id)).unwrap_or_else(kiln::default_brush);
+            self.pick_brush(back);
         }
-        self.tool = Self::tool_for(id);
+        self.tool = t;
     }
 
-    /// Whether the current brush is the one of a tool button (Smudge, Blur, Spray, Dither, Clone, Heal).
-    pub(super) fn on_tool_brush(&self) -> bool {
-        [kiln::SMUDGE, kiln::BLUR, kiln::SPRAY, kiln::DITHER, kiln::CLONE, kiln::HEAL].contains(&self.opts.brush.uuid.as_str())
+    /// Whether the current brush is pinned to the column, so its own button is lit rather than the Brush button.
+    pub(super) fn on_pinned_brush(&self) -> bool {
+        self.brush_shelf.is_pinned(&self.opts.brush.uuid)
     }
 
-    /// Whether the tool column lights the tool `t`: Smudge, Blur and Spray are lit while their brush is the current
-    /// one, and the Brush button while it is any other brush that is not pinned to the column.
+    /// Whether the tool column lights the tool `t`: the Brush button while the brush is not a pinned one.
     pub(super) fn tool_lit(&self, t: Tool) -> bool {
-        match (t, Self::tool_brush_id(t)) {
-            (Tool::Brush, _) => self.tool == Tool::Brush && !self.on_tool_brush() && !self.brush_shelf.is_pinned(&self.opts.brush.uuid),
-            // A canvas saved on Dither, Clone or Heal keeps the tool lit whichever brush it holds.
-            (_, Some(id)) if Self::tool_for(id) != Tool::Brush => self.tool == t,
-            (_, Some(id)) => self.tool == Tool::Brush && self.opts.brush.uuid == id,
+        match t {
+            Tool::Brush => self.tool == Tool::Brush && !self.on_pinned_brush(),
             _ => self.tool == t,
         }
     }

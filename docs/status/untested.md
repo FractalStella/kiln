@@ -441,3 +441,4 @@ M-Notes.png is matched in the Notes module only. Screenshot checked (quick profi
 - 2026-12-18 (card 231 part 2, selection as explicit edits, AidCheck): compiled on GitHub only; selection undo not run in the app or by tests yet.
 - 2026-12-18 (card 228, LayerKind, why_not, 12 px corner badge): compiled on GitHub only; the badge's look and the new refusal messages not seen in the app, kind tests not run yet.
 - 2026-12-18 (card 229, ruler layers with symmetry): compiled on GitHub only; not run in the app or by tests. Mirror/rulers on a canvas with no ruler layer add one at the top; check that the old per-canvas rulers come back as a ruler layer. The old global symmetry setting resets.
+- 2026-12-18 (card 225, six tools become pinned brushes): compiled on GitHub only; the column, badge and cursor icons of the six pinned brushes and the first-run pinning (shelf.json) not seen in the app.
