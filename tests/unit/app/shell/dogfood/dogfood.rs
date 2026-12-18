@@ -1887,6 +1887,9 @@ fn tap_a_brush_tile(how: Tap) -> (String, String, bool) {
     let before = paint_brush(&mut r);
     let mut h = Harness::builder()
         .with_size(egui::vec2(1600.0, 900.0))
+        // One pass per 60 Hz frame: at kittest's default step a tap held for four passes lasts a second, past
+        // egui's longest click, and becomes a drag.
+        .with_step_dt(1.0 / 60.0)
         .with_context_setup(|ctx| theme::apply(ctx))
         .allow_missing_glyphs()
         .with_accessibility_check(false)
@@ -1920,18 +1923,6 @@ fn tap_a_brush_tile(how: Tap) -> (String, String, bool) {
         }
         h.run_steps(1);
         clicked.set(clicked.get() || ctx.input(|i| i.pointer.any_click()));
-        let (down, origin, could, dragging, t, released) = ctx.input(|i| {
-            let p = &i.pointer;
-            (p.any_down(), p.press_origin(), p.could_any_button_be_click(), p.is_decidedly_dragging(), i.time, p.any_released())
-        });
-        if down || released {
-            println!(
-                "  t {t:.3} down {down} released {released} origin {origin:?} could click {could} dragging {dragging} dragged {:?} layer at tile {:?} hovered top {:?}",
-                ctx.dragged_id(),
-                ctx.layer_id_at(at),
-                ctx.input(|i| i.pointer.hover_pos()),
-            );
-        }
     };
     let mut pen = PenState::default();
     let frame = |pos: egui::Pos2, tip: Option<bool>| PenFrame {

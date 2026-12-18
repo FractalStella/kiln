@@ -308,7 +308,13 @@ fn tile(
         return Some(Act::Star(b.uuid.clone()));
     }
     let what = if b.note.is_empty() { "one of your brushes".to_string() } else { b.note.clone() };
-    if r.clone().on_hover_text(format!("{}: {what}. {} px. Click to paint with it", b.name, b.vals.num("size"))).clicked() {
+    // The shared tip, as on the pinned brushes: it waits out a pen's shiver and keeps away while a button is down.
+    let tip = format!("{}: {what}. {} px. Click to paint with it", b.name, b.vals.num("size"));
+    if crate::theme::steady_tip(r.clone(), |ui| {
+        ui.label(tip);
+    })
+    .clicked()
+    {
         return Some(Act::Pick(b.clone()));
     }
     None
