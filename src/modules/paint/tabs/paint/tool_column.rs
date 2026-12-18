@@ -33,7 +33,12 @@ pub fn from_ids(saved: &[Vec<String>]) -> Column {
     let mut out: Column = Vec::new();
     let mut seen = Vec::new();
     for g in saved {
-        let group: Vec<Tool> = g.iter().filter_map(|id| tool(id)).filter(|t| !seen.contains(t)).collect();
+        let mut group: Vec<Tool> = Vec::new();
+        for t in g.iter().filter_map(|id| tool(id)) {
+            if !seen.contains(&t) && !group.contains(&t) {
+                group.push(t);
+            }
+        }
         seen.extend(&group);
         if !group.is_empty() {
             out.push(group);
