@@ -115,6 +115,11 @@ fn dissolve_roll(p: vec2<f32>) -> f32 {
 @fragment fn fs(in: VOut) -> @location(0) vec4<f32> {
   var c = textureSample(color_tex, samp, in.uv);
   if (u.flags.w != 0u && c.a > 0.0) { c = vec4<f32>(min(c.rgb / c.a, vec3<f32>(1.0)), c.a); }
+  // Linear blending (flags.z bit 8): every tweak to the source (emboss, tint) works on sRGB numbers, as Paint's CPU
+  // path does, so a premultiplied input (flags.w, a stage target, already linear) is encoded first; the colour is
+  // decoded again after tinting.
+  let lin = (u.flags.z & 8u) != 0u;
+  if (lin && u.flags.w != 0u) { c = vec4<f32>(to_srgb(c.rgb), c.a); }
   if (u.shade.x > 0.0 && c.a > 0.0) {
     let dim = vec2<f32>(textureDimensions(color_tex)); let r = u.shade.w;
     var g = vec2<f32>(0.0);
@@ -151,11 +156,7 @@ fn dissolve_roll(p: vec2<f32>) -> f32 {
   }
   let ab = bd.a;
   var cb = vec3<f32>(0.0); if (ab > 0.0) { cb = bd.rgb / ab; }
-  // Linear blending (flags.z bit 8): tints work on sRGB numbers, as Paint's CPU path does, so a premultiplied input
-  // (flags.w, a stage target, already linear) is encoded first; everything is decoded after tinting.
-  let lin = (u.flags.z & 8u) != 0u;
-  var src = c.rgb;
-  if (lin && u.flags.w != 0u) { src = to_srgb(src); }
+  let src = c.rgb;
   var cs = src * u.tint.rgb;
   // Paint's layer colour (layers::tinted): dark parts take the tint, light parts fade to white.
   if ((u.flags.z & 4u) != 0u) { cs = u.tint.rgb + (vec3<f32>(1.0) - u.tint.rgb) * dot(src, vec3<f32>(0.299, 0.587, 0.114)); }

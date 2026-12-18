@@ -421,12 +421,12 @@ pub fn mix(under: [u8; 4], top: [u8; 4], opacity: f32, mode: u8, space: BlendSpa
 /// A pixel while layers are composed: straight colour as working values of the canvas's `BlendSpace`, and alpha, all
 /// 0..1. Kept unrounded from layer to layer, as the GPU's float stage is, and rounded to 8 bits once at the end: an
 /// 8-bit step after every layer is magnified by blends that end near black in linear light (card 238).
-pub type Working = [f32; 4];
-pub const CLEAR: Working = [0.0; 4];
-pub fn decoded(px: [u8; 4], space: BlendSpace) -> Working {
+pub(super) type Working = [f32; 4];
+pub(super) const CLEAR: Working = [0.0; 4];
+pub(super) fn decoded(px: [u8; 4], space: BlendSpace) -> Working {
     [space.decode(px[0]), space.decode(px[1]), space.decode(px[2]), px[3] as f32 / 255.0]
 }
-pub fn encoded(w: Working, space: BlendSpace) -> [u8; 4] {
+pub(super) fn encoded(w: Working, space: BlendSpace) -> [u8; 4] {
     [space.encode(w[0]), space.encode(w[1]), space.encode(w[2]), (w[3] * 255.0).round().clamp(0.0, 255.0) as u8]
 }
 /// `tinted` on a working pixel.
@@ -435,7 +435,7 @@ fn tinted_working(w: Working, tint: [u8; 3], space: BlendSpace) -> Working {
     [space.decode(t[0]), space.decode(t[1]), space.decode(t[2]), w[3]]
 }
 /// `mix` on working pixels.
-pub fn mix_working(under: Working, top: Working, opacity: f32, mode: u8) -> Working {
+pub(super) fn mix_working(under: Working, top: Working, opacity: f32, mode: u8) -> Working {
     let sa = top[3] * opacity.clamp(0.0, 1.0);
     if sa <= 0.0 {
         return under;

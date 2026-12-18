@@ -427,3 +427,4 @@ M-Notes.png is matched in the Notes module only. Screenshot checked (quick profi
 - Linear-light blending (card 238): compiled on GitHub only, no tests run. Not looked at on screen: blend modes in linear, the File menu toggle (not an undo step). Blur/smudge (`softened`) and layer-effect pictures still blend in gamma; PSD export bakes effects in the canvas's space.
 
 - 2026-12-18 (PR 191): Board name restored, settings column/type/priority editing, markdown html_img: compiled by check.yml only, not run.
+- Linear blending CPU/GPU match (2026-12-18): CPU compose now keeps unrounded working values between layers (gamma canvases too, so old files can differ by 1 code from before), GPU tweaks group inputs on sRGB numbers. Tinted folders still round to 8 bits on the CPU (up to 1 code vs GPU).
