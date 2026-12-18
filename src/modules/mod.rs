@@ -842,7 +842,7 @@ pub fn origin_label(id: &str) -> String {
         "pixel_art" => "Pixel",
         "import" => "Imported",
         "scenes" => "Scenes",
-        "board" => "Artboards",
+        "board" => "Board",
         "notes" => "Notes",
         "mind" => "Mind",
         "pixel" => "Pixel",
