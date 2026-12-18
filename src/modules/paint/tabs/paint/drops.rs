@@ -6,7 +6,7 @@
 
 use super::tools::Opts;
 use super::{Paint, Tool};
-use crate::gfx::brush::settings::{APPS, K, KILN, PRESS, S, TABLE, Vals, find, paint_app_index};
+use crate::gfx::brush::settings::{APPS, Dyn, K, KILN, PRESS, RAND, ROUND_TIP, S, TABLE, Vals, find, paint_app_index};
 use crate::theme::{self, size};
 use eframe::egui::{self, Rect, Sense, vec2};
 
@@ -34,11 +34,12 @@ const STRIP_H: f32 = 18.0;
 
 /// The sections in order: name, icon, what it holds, and whether the smooth eraser (which has no shape, colour or
 /// paint of its own) shows it.
-const SECTIONS: [(&str, &str, &str, bool); 10] = [
+const SECTIONS: [(&str, &str, &str, bool); 11] = [
     ("Tip shape", "nib", "The tip's picture, size, roundness and edge", true),
     ("Stroke", "pen", "Opacity, flow, spacing and how the stroke blends", true),
     ("Pressure", "pencil", "What a harder press changes", true),
     ("Tilt", "tilt", "What leaning the pen changes", true),
+    ("Motion", "wind", "What the stroke's speed and direction change", true),
     ("Paint mixing", "paint", "How colours mix, and a brush that carries paint", false),
     ("Grain", "patterns", "The brush's texture and the canvas's paper", false),
     ("Colour dynamics", "sparkle", "Colour that changes along the stroke", false),
@@ -228,6 +229,8 @@ impl Paint {
             super::tip_picker::tip_picker(ui, &mut self.opts.brush);
         }
         let flat = self.opts.brush.vals.num("roundness") < 99.9;
+        // A flat tip or a picture shows its angle; a round computed tip looks the same at every angle.
+        let turns = flat || self.opts.brush.vals.pick("tip_kind") != ROUND_TIP;
         let b = &mut self.opts.brush.vals;
         match sec {
             "Tip shape" => {
@@ -259,13 +262,14 @@ impl Paint {
             "Pressure" if eraser => super::pressure_panel::rows_for(ui, b, &["size_dyn", "opacity_dyn"]),
             "Pressure" => super::pressure_panel::rows(ui, b),
             "Tilt" => {
-                let ids: &[&str] = match (eraser, flat) {
+                let ids: &[&str] = match (eraser, turns) {
                     (true, _) => &["size_dyn", "opacity_dyn"],
                     (false, false) => &["size_dyn", "opacity_dyn", "flow_dyn", "roundness_dyn"],
                     (false, true) => &["size_dyn", "opacity_dyn", "flow_dyn", "roundness_dyn", "angle_dyn"],
                 };
                 super::pressure_panel::tilt_rows(ui, b, ids);
             }
+            "Motion" => motion(ui, b, turns, eraser),
             "Paint mixing" => paint_mixing(ui, b),
             "Colour dynamics" => table(ui, b, "Color dynamics", &[]),
             "Spray" => table(ui, b, "Spray", &[]),
@@ -366,7 +370,21 @@ fn table(ui: &mut egui::Ui, v: &mut Vals, sec: &str, skip: &[&str]) {
             && !skip.contains(&s.id)
             && !pressure.contains(&s.id)
     }) {
-        row(ui, v, s);
+        match needs(s.id) {
+            Some((on, why)) => {
+                let enabled = v.on(on);
+                theme::enabled_group(ui, enabled, why, |ui| row(ui, v, s));
+            }
+            None => row(ui, v, s),
+        }
+    }
+}
+
+/// The switch a setting only works with, and why it is greyed without it.
+fn needs(id: &str) -> Option<(&'static str, &'static str)> {
+    match id {
+        "grain_turn" => Some(("grain_moving", "Turn on Grain per stamp first: a texture fixed to the canvas cannot turn")),
+        _ => None,
     }
 }
 
@@ -437,6 +455,55 @@ fn row(ui: &mut egui::Ui, v: &mut Vals, s: &'static S) {
         }
         K::Img(_) => {}
     }
+}
+
+/// The stroke's motion (card 236), in three groups: the tip's angle (following the line, and at random), the stamps'
+/// scatter, and what the hand's speed changes. `turns` is false for a round computed tip, which looks the same at every
+/// angle; the eraser gets only the speed rows for its size and opacity.
+fn motion(ui: &mut egui::Ui, b: &mut Vals, turns: bool, eraser: bool) {
+    if !eraser {
+        if turns {
+            theme::section(ui, "Direction");
+            super::pressure_panel::direction_rows(ui, b);
+            angle_jitter(ui, b);
+        }
+        theme::section(ui, "Scatter");
+        for id in ["scatter", "count", "count_jitter"] {
+            if let Some(s) = find(id) {
+                row(ui, b, s);
+            }
+        }
+    }
+    theme::section(ui, "Speed");
+    let ids: &[&str] = if eraser { &["size_dyn", "opacity_dyn"] } else { &["size_dyn", "opacity_dyn", "flow_dyn", "scatter_dyn"] };
+    super::pressure_panel::speed_rows(ui, b, ids);
+}
+
+/// The random turn of each stamp: the angle dynamic's Random source and its amount.
+fn angle_jitter(ui: &mut egui::Ui, b: &mut Vals) {
+    let mut d = b.dynm("angle_dyn");
+    let mut jitter = if d.src & RAND != 0 { d.jitter * 100.0 } else { 0.0 };
+    let strong = find("angle_dyn").is_some_and(|s| b.changed(s));
+    let r = theme::slider_row(
+        ui,
+        "Angle jitter",
+        "Turns each stamp a random amount: 100 % is any angle",
+        strong,
+        theme::slider(&mut jitter, 0.0..=100.0).suffix(" %"),
+    );
+    if r.changed() {
+        d.jitter = jitter / 100.0;
+        d.src = if jitter > 0.0 { d.src | RAND } else { d.src & !RAND };
+        b.d.insert("angle_dyn".into(), d);
+    }
+    r.context_menu(|ui| {
+        if theme::menu_item_icon(ui, "undo", theme::TEXT_SECONDARY, "Back to default").clicked() {
+            let mut d = b.dynm("angle_dyn");
+            (d.src, d.jitter) = (d.src & !RAND, Dyn::default().jitter);
+            b.d.insert("angle_dyn".into(), d);
+            ui.close();
+        }
+    });
 }
 
 /// Colour mixing and the wet brush's settings.

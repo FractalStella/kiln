@@ -1,9 +1,10 @@
 //! Per-brush pen pressure (QA-0088): which of the brush's settings follow the pen, each with how low a light touch
 //! takes it. They are the brush's own dynamics (`size_dyn`, `opacity_dyn`...), so they travel with the brush into the
 //! library and the Brushes module, where the curve and the other sources are edited.
-//! Pen tilt (QA-0145) gets the same rows (`tilt_rows`): the same dynamics, with the tilt source instead.
+//! Pen tilt (QA-0145) gets the same rows (`tilt_rows`): the same dynamics, with the tilt source instead, and so do the
+//! stroke's speed and direction (`motion_rows`, card 236).
 
-use crate::gfx::brush::settings::{Dyn, KILN, PRESS, TILT, Vals, find, paint_app};
+use crate::gfx::brush::settings::{DIR, Dyn, KILN, PRESS, SOURCES, SPEED, TILT, Vals, find, paint_app};
 use eframe::egui;
 
 /// What pressure can change: the dynamic's id, its name, its icon, what it does, and the lowest it goes when first
@@ -23,8 +24,20 @@ pub const TILT_TARGETS: [(&str, &str, &str, &str, f32); 5] = [
     ("opacity_dyn", "Opacity", "mask", "An upright pen draws fainter, a tilted one darker", 0.3),
     ("flow_dyn", "Flow", "fog", "An upright pen builds colour up more slowly", FLOW_MIN),
     ("roundness_dyn", "Roundness", "nib", "An upright pen flattens the tip", ROUND_MIN),
-    ("angle_dyn", "Angle", "rotate", "The flat tip turns to the way the pen leans", 0.0),
+    ("angle_dyn", "Angle", "rotate", "The tip turns to the way the pen leans, instead of the way the line goes", 0.0),
 ];
+/// What the hand's speed can change; the lowest value is a fast stroke's.
+pub const SPEED_TARGETS: [(&str, &str, &str, &str, f32); 4] = [
+    ("size_dyn", "Size", "scale", "A fast stroke draws thinner, like a quick ink line", 0.4),
+    ("opacity_dyn", "Opacity", "mask", "A fast stroke draws fainter, like a dry brush", 0.4),
+    ("flow_dyn", "Flow", "fog", "A fast stroke builds colour up more slowly", FLOW_MIN),
+    ("scatter_dyn", "Scatter", "scatter", "A fast stroke keeps its stamps closer to the line", 0.0),
+];
+/// What the stroke's direction can change: the tip's angle, which turns to the way the line goes.
+pub const DIR_TARGETS: [(&str, &str, &str, &str, f32); 1] =
+    [("angle_dyn", "Angle", "rotate", "The tip turns to the way the line goes, instead of the way the pen leans", 0.0)];
+/// The sources that set the tip's angle outright: it follows one of them, as their angles do not add up to anything.
+const ANGLE_FROM: u8 = DIR | TILT;
 const FLOW_MIN: f32 = 0.15;
 const WET_MIN: f32 = 0.0;
 const ROUND_MIN: f32 = 0.25;
@@ -35,6 +48,9 @@ const GRAIN_MIN: f32 = 0.0;
 pub fn set_source(v: &mut Vals, id: &str, src: u8, on: bool, first_min: f32) {
     let mut d: Dyn = v.dynm(id);
     d.src = if on { d.src | src } else { d.src & !src };
+    if on && id == "angle_dyn" && src & ANGLE_FROM != 0 {
+        d.src &= !(ANGLE_FROM & !src);
+    }
     if on && d.min <= 0.0 {
         d.min = first_min;
     }
@@ -58,6 +74,26 @@ pub fn tilt_rows(ui: &mut egui::Ui, v: &mut Vals, ids: &[&str]) {
     source_rows(ui, v, &TILT_TARGETS, TILT, ids);
 }
 
+/// The direction row: the tip's angle turning with the line.
+pub fn direction_rows(ui: &mut egui::Ui, v: &mut Vals) {
+    source_rows(ui, v, &DIR_TARGETS, DIR, &["angle_dyn"]);
+}
+
+/// The speed rows for the dynamics in `ids`.
+pub fn speed_rows(ui: &mut egui::Ui, v: &mut Vals, ids: &[&str]) {
+    source_rows(ui, v, &SPEED_TARGETS, SPEED, ids);
+}
+
+/// How the rows of source `src` name it: lower case, capitalised, and what the lowest value is.
+fn words(src: u8) -> (&'static str, &'static str, &'static str) {
+    match src {
+        TILT => ("tilt", "Tilt", "An upright pen gives"),
+        SPEED => ("speed", "Speed", "A fast stroke gives"),
+        DIR => ("direction", "Direction", ""),
+        _ => ("pressure", "Pressure", "The lightest touch gives"),
+    }
+}
+
 /// Whether the dynamic `id` has anything to change for a brush drawing like `app`, and the switch that makes it so:
 /// Wetness needs paint picked up from the canvas, which Kiln Paint's own brushes do with Carry paint and the
 /// others with Color mixing.
@@ -74,12 +110,13 @@ pub fn wet_ready(v: &Vals, id: &str, app: u8) -> (bool, &'static str) {
 
 fn source_rows(ui: &mut egui::Ui, v: &mut Vals, table: &[(&str, &str, &str, &str, f32)], src: u8, ids: &[&str]) {
     let app = paint_app(v);
-    let (what, lowest_tip) = if src == TILT { ("tilt", "An upright pen gives") } else { ("pressure", "The lightest touch gives") };
+    let (what, what_cap, lowest_tip) = words(src);
+    let source_has = SOURCES.iter().any(|s| s.0 == src && s.3 & app != 0);
     for &(id, label, glyph, tip, first_min) in table.iter().filter(|t| ids.contains(&t.0)) {
-        let has = find(id).is_some_and(|s| s.apps & app != 0);
+        let has = source_has && find(id).is_some_and(|s| s.apps & app != 0);
         let (mixing, mix_switch) = wet_ready(v, id, app);
         let off = if !has {
-            format!("The app this brush draws like has no {what} for {}", label.to_lowercase())
+            format!("The app this brush draws like cannot change {} with {what}", label.to_lowercase())
         } else {
             format!("Turn on {mix_switch} first")
         };
@@ -88,12 +125,11 @@ fn source_rows(ui: &mut egui::Ui, v: &mut Vals, table: &[(&str, &str, &str, &str
                 let mut d = v.dynm(id);
                 let mut on = d.src & src != 0;
                 let why = if !has {
-                    format!("{label}: the app this brush draws like has no {what} for it")
+                    format!("{label}: the app this brush draws like cannot change it with {what}")
                 } else if !mixing {
                     format!("{label}: turn on {mix_switch} first")
                 } else {
-                    let what = if src == TILT { "Tilt" } else { "Pressure" };
-                    format!("{what} changes {}: {tip}", label.to_lowercase())
+                    format!("{what_cap} changes {}: {tip}", label.to_lowercase())
                 };
                 if crate::theme::icon_toggle(ui, &mut on, glyph, &why).changed() {
                     set_source(v, id, src, on, first_min);

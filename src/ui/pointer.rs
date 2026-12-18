@@ -2,7 +2,8 @@
 //!
 //! Paint overlays that each read hover_pos or interact_pos vanished with a pen (QA-0178..0180): `Pointer::of` is the
 //! one answer. egui restarts every tooltip's wait on each pointer move, and a pen never rests (QA-0118, 0230), so
-//! `steady_hover` hides a hovering pen's shiver from egui while the sample keeps the true position.
+//! `steady_hover` hides a hovering pen's shiver from egui while the sample keeps the true position. The sample also
+//! times the hand (`Pointer::speed`) from the raw moves, so a slow frame or several moves in one pass do not change it.
 
 use egui::{Context, Event, Id, Pos2, RawInput};
 
@@ -11,19 +12,24 @@ use egui::{Context, Event, Id, Pos2, RawInput};
 const PEN_DWELL: f32 = 3.0;
 /// A pen that gave pressure or tilt this recently (seconds) still counts as the pointer in use.
 const PEN_RECENT: f64 = 2.0;
+/// How quickly the hand's speed follows its moves (seconds): long enough to smooth uneven event timing, short
+/// enough that a stroke speeding up shows within a few stamps.
+const SPEED_SMOOTH: f32 = 0.06;
 
 /// Where the pointer is now.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Pointer {
     /// The true position, unfiltered, kept while a button or the pen is down; `None` once it left the window.
     pub pos: Option<Pos2>,
+    /// How fast the hand moves, in logical pixels per second, smoothed over `SPEED_SMOOTH`.
+    pub speed: f32,
 }
 
 impl Pointer {
     /// The sample for the window being drawn.
     pub fn of(ctx: &Context) -> Pointer {
-        let pos = ctx.data(|d| d.get_temp::<Sample>(sample_id(ctx.viewport_id()))).and_then(|s| s.exact);
-        Pointer { pos }
+        let sample = ctx.data(|d| d.get_temp::<Sample>(sample_id(ctx.viewport_id()))).unwrap_or_default();
+        Pointer { pos: sample.exact, speed: sample.speed }
     }
 }
 
@@ -42,6 +48,9 @@ pub(crate) struct Sample {
     down: u8,
     /// When the pen last sent a frame or pressure.
     pen_at: Option<f64>,
+    /// The hand's speed (logical pixels per second), where it was when that was last worked out, and when.
+    speed: f32,
+    timed: Option<(Pos2, f64)>,
 }
 
 impl Sample {
@@ -60,6 +69,10 @@ impl Sample {
             }
             Event::PointerButton { pos, pressed, .. } => {
                 self.down = if *pressed { self.down.saturating_add(1) } else { self.down.saturating_sub(1) };
+                // A press starts the hand from rest where it lands: a pen put down elsewhere did not travel there.
+                if *pressed {
+                    (self.speed, self.timed) = (0.0, Some((*pos, now)));
+                }
                 self.exact = Some(*pos);
                 self.anchor = Some(*pos);
                 true
@@ -76,6 +89,27 @@ impl Sample {
             }
             _ => true,
         });
+        self.time(now);
+    }
+
+    /// Works out the hand's speed for this pass: the distance since the last pass over the time between them, eased
+    /// in over `SPEED_SMOOTH`. A pass without moves eases it towards rest.
+    fn time(&mut self, now: f64) {
+        let Some(at) = self.exact else {
+            (self.speed, self.timed) = (0.0, None);
+            return;
+        };
+        let Some((from, then)) = self.timed else {
+            self.timed = Some((at, now));
+            return;
+        };
+        let dt = (now - then) as f32;
+        if dt <= 0.0 {
+            return;
+        }
+        let ease = 1.0 - (-dt / SPEED_SMOOTH).exp();
+        self.speed += (from.distance(at) / dt - self.speed) * ease;
+        self.timed = Some((at, now));
     }
 }
 

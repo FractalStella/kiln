@@ -551,6 +551,8 @@ pub struct Paint {
     wheel_hsv: crate::theme::colour_wheel::Hsv,
     shift_held: bool,
     fine: Option<(f32, f32)>,
+    /// How fast the hand moves (`ui::pointer::Pointer::speed`), read once per frame for brushes that follow speed.
+    pace: f32,
     line_from: Option<(f32, f32)>,
     kept: HashMap<u32, (serde_json::Value, Vec<Vec<u8>>)>,
     /// The file type and JPEG quality the Export window opens with: the ones used last.

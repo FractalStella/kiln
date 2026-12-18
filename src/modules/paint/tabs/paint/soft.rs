@@ -25,6 +25,10 @@ impl Stroke {
     pub fn lean(&mut self, lean: crate::platform::tablet::Lean) {
         self.0.lean(lean.tilt, lean.az);
     }
+    /// How fast the hand moves (logical pixels per second), for the next stamps.
+    pub fn pace(&mut self, on_screen: f32) {
+        self.0.pace(on_screen);
+    }
     pub fn dab(&mut self, b: &mut PixBuf, at: (f32, f32), pressure: f32, sel: Option<Rect>) {
         self.0.dab(b, at, pressure, clip(sel));
     }

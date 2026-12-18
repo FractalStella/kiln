@@ -2,6 +2,7 @@
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
 
+- 2026-12-18 (card 236, brush tip dynamics: Motion section, tip angle by direction, grain turning with the tip, speed from `Pointer::speed`, big stamps worked out on every core): compiled on CI only, nothing run. Never tried with a pen or seen in a window: how fast `live::FAST_HAND` (1800 px/s) feels, the direction steadying (`engine::DIR_SPAN` 6 px) on slow strokes, grain turning on a textured brush, and how much faster a 500 px textured stamp lays; no stroke-output test yet compares `paint_on` before and after the parallel coverage pass.
 - 2026-12-18 (Canvases list on `ui::list_view`, drop-down widths capped to the window, pen curve graph shrinks): compiled on CI only, nothing run; never seen in the app at small window sizes.
 - 2026-12-18 (cards 246, 247: Close gaps on the Magic wand, Lasso fill Opacity, Steady and live fill): compiled on CI only; `lasso::triangulate` tests not run. Never tried by hand: the wand with a gap reach on line art, the stabilised lasso feel, the live fill on a long loop (thinned to 160 points).
 - 2026-12-18 (Paint docks batch B, cards 222-224): compiled on CI only, nothing run; unit tests for `share_out`, `Node::least` and `list_view` layout not run, no screenshots at 1366/1600/1920/2560 yet. Never seen: a folded float as a header tab, the Navigator popped out at a large size, the Brushes view menu and its three views.

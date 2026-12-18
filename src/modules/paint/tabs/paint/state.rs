@@ -139,6 +139,7 @@ impl Paint {
             wheel_hsv: crate::theme::colour_wheel::hsv_from_rgb(s.c1),
             shift_held: false,
             fine: None,
+            pace: 0.0,
             line_from: None,
             kept: HashMap::new(),
             export_pick: (file_formats::ExportFmt::Png, 90, file_formats::ExportColour::default()),

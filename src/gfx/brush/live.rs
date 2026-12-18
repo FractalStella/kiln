@@ -151,8 +151,10 @@ pub fn healed(p: [u8; 4], here: [f32; 4], there: [f32; 4]) -> [u8; 4] {
 /// A rectangle (x, y, w, h) the stroke stays inside, such as a selection.
 pub type Clip = Option<[i32; 4]>;
 
-/// Pen moves closer than this (in pixels) to the last one are skipped for the stroke's speed.
-const SPEED_SPAN: f32 = 24.0;
+/// A hand moving this fast (logical pixels on screen per second) counts as full speed for brushes that follow it.
+pub const FAST_HAND: f32 = 1800.0;
+/// The speed a stroke has before it hears the hand's: at rest.
+const AT_REST: f32 = 0.05;
 
 #[derive(Clone, Copy)]
 struct Cell {
@@ -210,6 +212,8 @@ pub struct Stroke {
     pub pen: (f32, f32),
     /// How the pen leans (tilt 0 upright to 1 flat, direction in radians), for brushes that follow tilt (QA-0145).
     lean: (f32, f32),
+    /// How fast the hand moves, 0 at rest to 1 at `FAST_HAND`, for brushes that follow speed.
+    pace: f32,
     started: bool,
     /// What a wet brush that samples all layers looks at, flattened when the stroke began.
     sample: Option<std::sync::Arc<Flat>>,
@@ -254,6 +258,7 @@ impl Stroke {
             points: vec![],
             pen: at,
             lean: (0.0, 0.0),
+            pace: AT_REST,
             started: false,
             sample: None,
             paper: None,
@@ -321,9 +326,15 @@ impl Stroke {
         self.lean = (tilt.clamp(0.0, 1.0), az);
     }
 
+    /// How fast the hand moves from now on, in logical pixels on screen per second (`ui::pointer::Pointer::speed`).
+    /// It is the hand's speed, not the canvas's: zoom and a slow frame do not change it.
+    pub fn pace(&mut self, on_screen: f32) {
+        self.pace = (on_screen / FAST_HAND).clamp(AT_REST, 1.0);
+    }
+
     /// A stamp where the pen is: the stroke's first, or one more where the pen rests.
     pub fn dab(&mut self, c: &mut dyn Canvas, at: (f32, f32), pressure: f32, clip: Clip) {
-        let p = Pt { x: at.0, y: at.1, p: pressure.clamp(0.0, 1.0), tilt: self.lean.0, az: self.lean.1, speed: 0.05 };
+        let p = Pt { x: at.0, y: at.1, p: pressure.clamp(0.0, 1.0), tilt: self.lean.0, az: self.lean.1, speed: self.pace };
         self.pen = at;
         if !self.started {
             self.started = true;
@@ -353,15 +364,7 @@ impl Stroke {
         let to = (self.pen.0 + (to.0 - self.pen.0) * follow, self.pen.1 + (to.1 - self.pen.1) * follow);
         self.pen = to;
         let Some(&last) = self.points.last() else { return };
-        let far = (to.0 - last.x).hypot(to.1 - last.y);
-        let p = Pt {
-            x: to.0,
-            y: to.1,
-            p: pressure.clamp(0.0, 1.0),
-            tilt: self.lean.0,
-            az: self.lean.1,
-            speed: (far / SPEED_SPAN).clamp(0.05, 1.0),
-        };
+        let p = Pt { x: to.0, y: to.1, p: pressure.clamp(0.0, 1.0), tilt: self.lean.0, az: self.lean.1, speed: self.pace };
         self.points.push(p);
         self.walk(c, last, p, clip);
     }

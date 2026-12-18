@@ -8,6 +8,8 @@ pub const PC: u8 = 4;
 /// few tagged by hand, with Paint's rules: flow builds up towards the opacity, and a round tip has a smooth edge.
 pub const KILN: u8 = 8;
 pub const ALL: u8 = 15;
+/// The "tip_kind" value of a round, computed tip (the other is a picture).
+pub const ROUND_TIP: usize = 1;
 pub const APPS: [(u8, &str); 4] = [(CSP, "Clip Studio Paint"), (PS, "Photoshop"), (PC, "Procreate"), (KILN, "Kiln Paint")];
 
 pub const PRESS: u8 = 1;
@@ -228,7 +230,7 @@ pub const TABLE: &[S] = &[
     s("flip_y_jit", "Angle & roundness", "Flip Y jitter", PS, K::B(false), "Randomly flips stamps"),
     s("scatter", "Scatter & count", "Scatter", PS | PC, n(0.0, 1000.0, 0.0, "%"), "Spreads stamps sideways from the line"),
     s("scatter_both", "Scatter & count", "Both axes", PS, K::B(false), "Scatter along the line too"),
-    s("scatter_dyn", "Scatter & count", "Scatter dynamics", PS, K::D(0, 0.0), "What controls the scatter"),
+    s("scatter_dyn", "Scatter & count", "Scatter dynamics", PS | KILN, K::D(0, 0.0), "What controls the scatter"),
     s("count", "Scatter & count", "Count", PS | PC, n(1.0, 16.0, 1.0, ""), "Stamps at each spacing step"),
     s("count_jitter", "Scatter & count", "Count jitter", PS | PC, n(0.0, 100.0, 0.0, "%"), "Random change of the count"),
     s("pc_jitter", "Scatter & count", "Stroke jitter", PC, n(0.0, 100.0, 0.0, "%"), "Procreate stroke path jitter"),
@@ -265,6 +267,7 @@ pub const TABLE: &[S] = &[
         K::B(false),
         "On: texture moves with every stamp (Procreate Moving, PS Texture each tip, CSP Apply to each tip). Off: fixed to the canvas",
     ),
+    s("grain_turn", "Grain & texture", "Turns with the tip", KILN, K::B(false), "The texture turns with each stamp, as the tip does"),
     s("grain_scale", "Grain & texture", "Scale", ALL, n(1.0, 1000.0, 100.0, "%"), "Texture size"),
     s(
         "grain_depth",
