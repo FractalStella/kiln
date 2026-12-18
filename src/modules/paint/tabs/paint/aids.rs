@@ -52,7 +52,7 @@ impl AidCheck {
         }
     }
     /// What changed with no undo step (always empty in release builds).
-    #[cfg(test)]
+    #[cfg(all(test, feature = "m-engine"))]
     pub fn missed(&self) -> &[String] {
         #[cfg(debug_assertions)]
         {
@@ -179,6 +179,6 @@ impl Paint {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "m-engine"))]
 #[path = "../../../../../tests/unit/modules/paint/tabs/paint/aids/tests.rs"]
 mod tests;
