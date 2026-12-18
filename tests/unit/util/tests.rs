@@ -103,3 +103,14 @@ fn ago_reads_the_same_everywhere() {
     }
     assert_eq!(ago(10, 5), "just now", "a time in the future reads as now");
 }
+
+#[test]
+fn blend_spaces_round_trip_every_stored_code() {
+    use super::color::BlendSpace;
+    for space in [BlendSpace::Linear, BlendSpace::Gamma] {
+        for v in 0..=255u8 {
+            assert_eq!(space.encode(space.decode(v)), v, "{space:?} {v}");
+        }
+        assert_eq!(BlendSpace::from_key(space.key()), Some(space));
+    }
+}

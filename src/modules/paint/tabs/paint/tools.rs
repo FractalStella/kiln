@@ -279,6 +279,8 @@ pub struct Ctx<'a> {
     // Spray became a brush, so nothing draws from this any more; kept for the next tool that needs noise.
     #[allow(dead_code)]
     pub rng: &'a mut u32,
+    /// The canvas's blending setting (card 238).
+    pub space: crate::util::color::BlendSpace,
 }
 impl Ctx<'_> {
     #[allow(dead_code)]
@@ -496,7 +498,7 @@ pub fn gradient(b: &mut PixBuf, c: &Ctx, x0: i32, y0: i32, x1: i32, y1: i32, a: 
                 col
             } else {
                 let under = [row[at], row[at + 1], row[at + 2], row[at + 3]];
-                super::soft::over(under, [col[0], col[1], col[2]], col[3] as f32 / 255.0, false)
+                super::soft::over(under, [col[0], col[1], col[2]], col[3] as f32 / 255.0, false, c.space)
             };
             row[at..at + 4].copy_from_slice(&out);
         }

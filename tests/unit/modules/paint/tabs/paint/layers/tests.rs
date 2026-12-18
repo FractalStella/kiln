@@ -414,17 +414,17 @@ fn the_old_blend_mode_numbers_keep_their_names_and_the_new_ones_work() {
     assert_eq!(MODES[6], "Lighten");
     let grey = [200u8, 200, 200, 255];
     // Difference and Subtract of a 50 layer over a 200 backdrop.
-    assert_eq!(mix(grey, [50, 50, 50, 255], 1.0, 14), [150, 150, 150, 255]);
-    assert_eq!(mix(grey, [50, 50, 50, 255], 1.0, 16), [150, 150, 150, 255]);
+    assert_eq!(mix(grey, [50, 50, 50, 255], 1.0, 14, BlendSpace::Gamma), [150, 150, 150, 255]);
+    assert_eq!(mix(grey, [50, 50, 50, 255], 1.0, 16, BlendSpace::Gamma), [150, 150, 150, 255]);
     // Divide: 100 over 200 is one half.
-    let half = mix([100, 100, 100, 255], [200, 200, 200, 255], 1.0, 17)[0];
+    let half = mix([100, 100, 100, 255], [200, 200, 200, 255], 1.0, 17, BlendSpace::Gamma)[0];
     assert!(half.abs_diff(128) <= 1, "{half}");
     // Hue and Saturation over grey: a grey has no saturation, so Hue keeps the backdrop's grey.
-    let hue = mix([128, 128, 128, 255], [255, 0, 0, 255], 1.0, 18);
+    let hue = mix([128, 128, 128, 255], [255, 0, 0, 255], 1.0, 18, BlendSpace::Gamma);
     assert!(hue[0].abs_diff(128) <= 1 && hue[1].abs_diff(128) <= 1 && hue[2].abs_diff(128) <= 1, "{hue:?}");
     // Every mode stays inside 0..255 and keeps an opaque backdrop opaque.
     for mode in 0..MODES.len() as u8 {
-        let out = mix([30, 90, 200, 255], [250, 10, 120, 255], 0.7, mode);
+        let out = mix([30, 90, 200, 255], [250, 10, 120, 255], 0.7, mode, BlendSpace::Gamma);
         assert_eq!(out[3], 255, "mode {mode}");
     }
 }
@@ -855,4 +855,16 @@ fn moving_a_folder_moves_its_layers_in_one_undo_step() {
     assert_eq!(&s.flat(&b)[0..4], &[255, 0, 0, 255], "one undo puts it back");
     assert!(s.redo(&mut b));
     assert_eq!(&s.flat(&b)[0..4], &[200, 200, 200, 255], "and redo moves it again");
+}
+
+/// Card 238: half red over green mixes light, so it stays bright yellow instead of the dark olive gamma maths gives.
+#[test]
+fn linear_light_mixes_saturated_colours_without_going_dark() {
+    let (red, green) = ([255, 0, 0, 255], [0, 255, 0, 255]);
+    let gamma = mix(green, red, 0.5, 0, BlendSpace::Gamma);
+    let linear = mix(green, red, 0.5, 0, BlendSpace::Linear);
+    assert!(gamma[0].abs_diff(128) <= 1 && gamma[1].abs_diff(128) <= 1, "{gamma:?}");
+    assert!(linear[0].abs_diff(188) <= 1 && linear[1].abs_diff(188) <= 1 && linear[2] == 0, "{linear:?}");
+    // Opaque colours over each other are the same in both: only the in-between changes.
+    assert_eq!(mix(green, red, 1.0, 0, BlendSpace::Linear), red);
 }

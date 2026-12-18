@@ -7,21 +7,21 @@ const YELLOW: [f32; 3] = [1.0, 0.9, 0.0];
 #[test]
 fn pigment_mixing_turns_yellow_over_blue_green() {
     let mut mixer = Mixer::default();
-    let px = onto(BLUE, YELLOW, 0.5, 0, false, false, Some(&mut mixer));
+    let px = onto(BLUE, YELLOW, 0.5, 0, false, false, BlendSpace::Gamma, Some(&mut mixer));
     assert_eq!(px[3], 255);
     assert!(px[1] > px[0] && px[1] > px[2], "not green: {px:?}");
 }
 
 #[test]
 fn digital_mixing_is_left_as_it_was() {
-    let px = onto(BLUE, YELLOW, 0.5, 0, false, false, None);
+    let px = onto(BLUE, YELLOW, 0.5, 0, false, false, BlendSpace::Gamma, None);
     assert!(px[2] < 160 && px[0] > 100, "plain opacity blend: {px:?}");
 }
 
 #[test]
 fn paint_over_nothing_goes_down_as_it_is() {
     let mut mixer = Mixer::default();
-    let px = onto([0; 4], YELLOW, 0.5, 0, false, false, Some(&mut mixer));
+    let px = onto([0; 4], YELLOW, 0.5, 0, false, false, BlendSpace::Gamma, Some(&mut mixer));
     assert_eq!(&px[..3], &[255, 230, 0]);
     assert_eq!(px[3], 128);
 }
@@ -29,9 +29,9 @@ fn paint_over_nothing_goes_down_as_it_is() {
 #[test]
 fn pigment_mixing_keeps_a_locked_alpha_and_other_blend_modes() {
     let mut mixer = Mixer::default();
-    assert_eq!(onto([10, 20, 30, 77], YELLOW, 0.5, 0, false, true, Some(&mut mixer))[3], 77);
-    let multiply = onto(BLUE, YELLOW, 1.0, 2, false, false, Some(&mut mixer));
-    assert_eq!(multiply, onto(BLUE, YELLOW, 1.0, 2, false, false, None));
+    assert_eq!(onto([10, 20, 30, 77], YELLOW, 0.5, 0, false, true, BlendSpace::Gamma, Some(&mut mixer))[3], 77);
+    let multiply = onto(BLUE, YELLOW, 1.0, 2, false, false, BlendSpace::Gamma, Some(&mut mixer));
+    assert_eq!(multiply, onto(BLUE, YELLOW, 1.0, 2, false, false, BlendSpace::Gamma, None));
 }
 
 #[test]
@@ -205,4 +205,13 @@ fn a_clone_stroke_copies_the_picture_from_its_source() {
     let got = c.get(48, 16);
     assert!(got[0] > 150 && got[1] < 120 && got[2] < 120, "the red half is copied, not the brush colour: {got:?}");
     assert_eq!(c.get(63, 0), [255; 4], "outside the tip nothing changes");
+}
+
+#[test]
+fn linear_light_blends_saturated_colours_without_darkening() {
+    let sum = |p: [u8; 4]| p[..3].iter().map(|&v| v as u32).sum::<u32>();
+    let linear = onto(BLUE, YELLOW, 0.5, 0, false, false, BlendSpace::Linear, None);
+    let gamma = onto(BLUE, YELLOW, 0.5, 0, false, false, BlendSpace::Gamma, None);
+    assert!(sum(linear) > sum(gamma), "{linear:?} vs {gamma:?}");
+    assert_eq!(onto(BLUE, YELLOW, 1.0, 0, false, false, BlendSpace::Linear, None)[..3], [255, 230, 0]);
 }

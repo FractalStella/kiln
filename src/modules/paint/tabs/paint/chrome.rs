@@ -370,6 +370,15 @@ impl Paint {
                 self.dialog = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Smooth, anchor: (1, 1) });
                 ui.close();
             }
+            let mut linear = d.stack.blend == layers::BlendSpace::Linear;
+            if crate::theme::chip_toggle(ui, &mut linear, "Linear blending")
+                .on_hover_text("Mix colours as light, so saturated blends stay bright. Off mixes the sRGB numbers, as older canvases did")
+                .changed()
+            {
+                d.stack.blend = if linear { layers::BlendSpace::Linear } else { layers::BlendSpace::Gamma };
+                d.stale = Some(d.buf.full());
+                d.buf.dirty = Some(d.buf.full());
+            }
             if menu_item_icon(ui, "duplicate", INFO, "Duplicate canvas").clicked() {
                 self.duplicate_canvas(cx, d, &format!("{name}_copy"));
                 ui.close();

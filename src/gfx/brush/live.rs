@@ -6,6 +6,7 @@ use super::model::Brush;
 use super::settings::{KILN, paint_app};
 use super::wet::{Carry, Damp, Flat};
 use crate::gfx::pigment::Mixer;
+use crate::util::color::BlendSpace;
 
 /// The pixels a stroke touched, kept in 64 x 64 tiles that are made when first painted. A hash map (even with a
 /// cheap hasher, QA-0213) was the biggest cost of a stroke: it is looked up for every pixel of every stamp and
@@ -196,6 +197,8 @@ pub struct Stroke {
     look: Look,
     erase: bool,
     keep_alpha: bool,
+    /// The numbers the stroke blends in over what is under it (the canvas's setting, card 238).
+    space: BlendSpace,
     fin: Finish,
     /// Set when the brush mixes like paint (the "mixing" setting): its colour mixes with what is under it.
     mixer: Option<Mixer>,
@@ -243,6 +246,7 @@ impl Stroke {
             look: Look { main: f(colour), second: f(second), bg: 3 },
             erase,
             keep_alpha,
+            space: BlendSpace::default(),
             fin: Finish::new(app, brush),
             mixer: pigment_mixing(app, brush).then(Mixer::default),
             group: group.clone(),
@@ -259,6 +263,12 @@ impl Stroke {
             source: None,
             clear: [false; 2],
         }
+    }
+
+    /// Blends in `space` from now on (the canvas's blending setting).
+    pub fn blend_in(&mut self, space: BlendSpace) {
+        self.space = space;
+        self.planner.blend_in(space);
     }
 
     /// Makes a Clone or Heal brush copy from `source`.
@@ -495,6 +505,7 @@ impl Stroke {
         let mixer = &mut self.mixer;
         let erase = self.erase;
         let keep_alpha = self.keep_alpha;
+        let space = self.space;
         let out: Vec<(i32, i32, [u8; 4])> = self.group.with(|g| {
             let mut a = vec![0.0f32; w * h];
             for y in 0..h {
@@ -563,7 +574,7 @@ impl Stroke {
                     }
                     if let Some(copied) = &copied {
                         let s = copied[i];
-                        out.push((px, py, over(cell.base, [s[0], s[1], s[2]], al * s[3] as f32 / 255.0, keep_alpha)));
+                        out.push((px, py, over(cell.base, [s[0], s[1], s[2]], al * s[3] as f32 / 255.0, keep_alpha, space)));
                         continue;
                     }
                     let mut col = engine::colour(&cell.px, dark[i]);
@@ -580,7 +591,7 @@ impl Stroke {
                     if let Some(s) = &shade {
                         col = engine::lit(col, s[i]);
                     }
-                    out.push((px, py, onto(cell.base, col, al, fin.blend, erase, keep_alpha, mixer.as_deref_mut())));
+                    out.push((px, py, onto(cell.base, col, al, fin.blend, erase, keep_alpha, space, mixer.as_deref_mut())));
                 }
             };
             // Big areas on every core, in bands of rows; each band mixes with its own Mixer, which only keeps answers.
@@ -705,7 +716,18 @@ fn softened(under: [u8; 4], blurred: [f32; 4], amount: f32) -> [u8; 4] {
 
 /// One stroke pixel over what was under it: colour `col` at opacity `al`, in the brush's blend mode.
 /// With a `mixer` and the Normal blend mode the colour mixes like paint instead of covering by opacity.
-pub fn onto(under: [u8; 4], col: [f32; 3], al: f32, blend: usize, erase: bool, keep_alpha: bool, mixer: Option<&mut Mixer>) -> [u8; 4] {
+/// Blending happens in `space`; the pigment mixer keeps its own model.
+#[allow(clippy::too_many_arguments)]
+pub fn onto(
+    under: [u8; 4],
+    col: [f32; 3],
+    al: f32,
+    blend: usize,
+    erase: bool,
+    keep_alpha: bool,
+    space: BlendSpace,
+    mixer: Option<&mut Mixer>,
+) -> [u8; 4] {
     if al <= 0.0 {
         return under;
     }
@@ -718,7 +740,7 @@ pub fn onto(under: [u8; 4], col: [f32; 3], al: f32, blend: usize, erase: bool, k
             return under;
         }
         let stroke = [rgb[0], rgb[1], rgb[2], (al * 255.0).round() as u8];
-        return over(stroke, [under[0], under[1], under[2]], under[3] as f32 / 255.0, false);
+        return over(stroke, [under[0], under[1], under[2]], under[3] as f32 / 255.0, false, space);
     }
     let ua = under[3] as f32 / 255.0;
     if let (Some(mixer), 0) = (mixer, blend) {
@@ -728,28 +750,33 @@ pub fn onto(under: [u8; 4], col: [f32; 3], al: f32, blend: usize, erase: bool, k
         let out = if keep_alpha { under[3] } else { ((al + ua * (1.0 - al)).clamp(0.0, 1.0) * 255.0).round() as u8 };
         return [rgb[0], rgb[1], rgb[2], out];
     }
-    let mixed: [u8; 3] = std::array::from_fn(|k| {
-        let ub = under[k] as f32 / 255.0;
-        let v = col[k] * (1.0 - ua) + engine::blend(blend, col[k], ub) * ua;
-        (v * 255.0).round().clamp(0.0, 255.0) as u8
+    // Kept as working values until the final encode, so a blend in linear light is rounded to 8 bits only once.
+    let mixed: [f32; 3] = std::array::from_fn(|k| {
+        let (c, ub) = (space.decode_f(col[k]), space.decode(under[k]));
+        c * (1.0 - ua) + engine::blend(blend, c, ub) * ua
     });
-    over(under, mixed, al, keep_alpha)
+    over_working(under, mixed, al, keep_alpha, space)
 }
 
-/// `colour` at `alpha` over `under` (straight alpha). `keep_alpha` keeps the pixel's own alpha.
-pub fn over(under: [u8; 4], colour: [u8; 3], alpha: f32, keep_alpha: bool) -> [u8; 4] {
+/// `colour` at `alpha` over `under` (straight alpha), blended in `space`. `keep_alpha` keeps the pixel's own alpha.
+pub fn over(under: [u8; 4], colour: [u8; 3], alpha: f32, keep_alpha: bool, space: BlendSpace) -> [u8; 4] {
+    over_working(under, colour.map(|v| space.decode(v)), alpha, keep_alpha, space)
+}
+
+/// `over` with the colour already a working value of `space`.
+fn over_working(under: [u8; 4], colour: [f32; 3], alpha: f32, keep_alpha: bool, space: BlendSpace) -> [u8; 4] {
     let da = under[3] as f32 / 255.0;
     let sa = alpha.clamp(0.0, 1.0);
+    let u = [0, 1, 2].map(|k| space.decode(under[k]));
     if keep_alpha {
-        let c: [u8; 3] = std::array::from_fn(|k| (under[k] as f32 + (colour[k] as f32 - under[k] as f32) * sa).round() as u8);
+        let c = [0, 1, 2].map(|k| space.encode(u[k] + (colour[k] - u[k]) * sa));
         return [c[0], c[1], c[2], under[3]];
     }
     let out = sa + da * (1.0 - sa);
     if out <= 0.0 {
         return [0; 4];
     }
-    let c: [u8; 3] =
-        std::array::from_fn(|k| ((colour[k] as f32 * sa + under[k] as f32 * da * (1.0 - sa)) / out).round().clamp(0.0, 255.0) as u8);
+    let c = [0, 1, 2].map(|k| space.encode((colour[k] * sa + u[k] * da * (1.0 - sa)) / out));
     [c[0], c[1], c[2], (out * 255.0).round() as u8]
 }
 

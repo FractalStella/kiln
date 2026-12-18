@@ -1,5 +1,5 @@
 use super::super::buf::{PixBuf, Rect};
-use super::{Layer, Merge, Stack, mask, mix};
+use super::{BlendSpace, Layer, Merge, Stack, mask, mix};
 use std::sync::Arc;
 
 /// The largest outline and glow, and the largest shadow blur, in pixels.
@@ -227,7 +227,9 @@ pub fn blur(a: &[f32], w: usize, h: usize, blur: u32) -> Vec<f32> {
 /// `colour` laid over `under` at coverage `cover` (0..1).
 fn lay(under: [u8; 4], colour: [u8; 4], cover: f32) -> [u8; 4] {
     let a = (colour[3] as f32 * cover.clamp(0.0, 1.0)).round() as u8;
-    mix(under, [colour[0], colour[1], colour[2], a], 1.0, 0)
+    // The effect's own picture (shadow, outline, glow) is built in plain numbers; it meets the layer in the
+    // canvas's blending space in `Stack::composed`.
+    mix(under, [colour[0], colour[1], colour[2], a], 1.0, 0, BlendSpace::Gamma)
 }
 
 /// The picture the effects make under a layer whose alpha (mask applied) is `alpha`: shadow at the bottom, glow
@@ -442,7 +444,7 @@ impl Stack {
         let alpha: Vec<u8> = out.chunks_exact(4).map(|p| p[3]).collect();
         let fx = render(&l.effects, &alpha, w.max(0) as usize, h.max(0) as usize);
         for (p, f) in out.chunks_exact_mut(4).zip(fx.chunks_exact(4)) {
-            p.copy_from_slice(&mix([f[0], f[1], f[2], f[3]], [p[0], p[1], p[2], p[3]], 1.0, 0));
+            p.copy_from_slice(&mix([f[0], f[1], f[2], f[3]], [p[0], p[1], p[2], p[3]], 1.0, 0, self.blend));
         }
         self.fx_off(low)
     }

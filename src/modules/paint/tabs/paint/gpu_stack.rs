@@ -151,6 +151,12 @@ impl GpuStack {
             self.copy_buf(uid, picture, buf);
         }
         self.held.retain(|_, h| h.seen);
+        let linear = stack.blend == super::layers::BlendSpace::Linear;
+        if self.comp.linear != linear {
+            // Every pixel of the kept picture was blended the other way: draw it all again.
+            self.comp.linear = linear;
+            self.drawn = None;
+        }
         if self.uploaded_bytes == before && self.drawn.as_ref() == Some(&plan) && self.comp.size == (live.w as u32, live.h as u32) {
             return true;
         }

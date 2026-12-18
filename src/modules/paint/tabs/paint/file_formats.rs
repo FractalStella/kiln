@@ -222,7 +222,7 @@ pub fn psd_nodes(stack: &Stack, live: &PixBuf) -> Vec<Node> {
                         if l.tint_on {
                             top = layers::tinted(top, l.tint);
                         }
-                        layers::mix([f[j], f[j + 1], f[j + 2], f[j + 3]], top, 1.0, 0)
+                        layers::mix([f[j], f[j + 1], f[j + 2], f[j + 3]], top, 1.0, 0, stack.blend)
                     })
                     .collect();
                 PixBuf::new(live.w, live.h, px)

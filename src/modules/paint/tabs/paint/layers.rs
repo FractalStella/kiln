@@ -1,4 +1,5 @@
 use super::buf::{PixBuf, Rect};
+pub use crate::util::color::BlendSpace;
 
 mod draw_plan;
 mod effects;
@@ -196,6 +197,9 @@ pub struct Stack {
     pub pushes: u64,
     /// The selection an undo or redo of a selection step asks Paint to put back (the selection lives in Paint).
     pub sel_apply: Option<super::selection::SelState>,
+    /// The numbers this canvas blends colours in (card 238): linear light for new canvases, gamma for files saved
+    /// before the setting existed, so they keep their look.
+    pub blend: BlendSpace,
 }
 
 /// The layers a merge took out (their pieces wait in `removed`), tied to the undo step it made (`pos` in
@@ -268,6 +272,7 @@ impl Default for Stack {
             solo_was: None,
             pushes: 0,
             sel_apply: None,
+            blend: BlendSpace::default(),
         }
     }
 }
@@ -387,14 +392,14 @@ fn blend_rgb(mode: u8, under: [f32; 3], top: [f32; 3]) -> [f32; 3] {
 }
 /// Dissolve: the layer's colour, each pixel kept or dropped by chance with the alpha as the odds. The chance comes from
 /// the pixel's place, so the same picture always dissolves the same way. `pixel` counts pixels in rows `width` wide.
-pub fn mix_at(under: [u8; 4], top: [u8; 4], opacity: f32, mode: u8, pixel: usize, width: usize) -> [u8; 4] {
+pub fn mix_at(under: [u8; 4], top: [u8; 4], opacity: f32, mode: u8, pixel: usize, width: usize, space: BlendSpace) -> [u8; 4] {
     if mode != 24 {
-        return mix(under, top, opacity, mode);
+        return mix(under, top, opacity, mode, space);
     }
     let chance = top[3] as f32 / 255.0 * opacity.clamp(0.0, 1.0);
     let (x, y) = (pixel % width.max(1), pixel / width.max(1));
     let keep = dissolve_roll(x as i32, y as i32) < chance;
-    mix(under, [top[0], top[1], top[2], if keep { 255 } else { 0 }], 1.0, 0)
+    mix(under, [top[0], top[1], top[2], if keep { 255 } else { 0 }], 1.0, 0, space)
 }
 /// Dissolve's chance for the pixel at (`x`, `y`), in 0..1. Must stay identical to `dissolve_roll` in
 /// gfx/gpu/layer.wgsl, so the GPU picture drops the same pixels. x and y are hashed apart (not as one index) so a
@@ -405,19 +410,20 @@ pub fn dissolve_roll(x: i32, y: i32) -> f32 {
     let h = (h ^ (h >> 15)).wrapping_mul(0x846C_A68B);
     ((h ^ (h >> 16)) & 0xFFFF) as f32 / 65536.0
 }
-pub fn mix(under: [u8; 4], top: [u8; 4], opacity: f32, mode: u8) -> [u8; 4] {
+/// `top` over `under` at `opacity` in blend `mode`, the maths done on `space`'s working values.
+pub fn mix(under: [u8; 4], top: [u8; 4], opacity: f32, mode: u8, space: BlendSpace) -> [u8; 4] {
     let sa = top[3] as f32 / 255.0 * opacity.clamp(0.0, 1.0);
     if sa <= 0.0 {
         return under;
     }
     let da = under[3] as f32 / 255.0;
     let out = sa + da * (1.0 - sa);
-    let u: [f32; 3] = std::array::from_fn(|k| under[k] as f32 / 255.0);
-    let t: [f32; 3] = std::array::from_fn(|k| top[k] as f32 / 255.0);
+    let u: [f32; 3] = std::array::from_fn(|k| space.decode(under[k]));
+    let t: [f32; 3] = std::array::from_fn(|k| space.decode(top[k]));
     let b = blend_rgb(mode, u, t);
     let c: [u8; 3] = std::array::from_fn(|k| {
         let seen = (1.0 - da) * t[k] + da * b[k];
-        (((seen * sa + u[k] * da * (1.0 - sa)) / out) * 255.0).round().clamp(0.0, 255.0) as u8
+        space.encode((seen * sa + u[k] * da * (1.0 - sa)) / out)
     });
     [c[0], c[1], c[2], (out * 255.0).round() as u8]
 }
@@ -434,7 +440,7 @@ impl Stack {
     /// One plain layer with nothing a flat picture would lose (a name, locks, fill or text settings): nothing to save
     /// beside the picture.
     pub fn flat_keeps_all(&self) -> bool {
-        self.simple() && self.list[0].keeps_nothing()
+        self.simple() && self.list[0].keeps_nothing() && self.blend == BlendSpace::default()
     }
     pub fn pixels<'a>(&'a self, k: usize, live: &'a PixBuf) -> &'a PixBuf {
         if k == self.active && !self.mask_edit { live } else { self.list[k].buf.as_ref().unwrap_or(live) }
@@ -529,7 +535,7 @@ impl Stack {
                 top = tinted(top, layer.tint);
             }
             if let Some(Some(f)) = fx.get(k) {
-                top = mix([f[i], f[i + 1], f[i + 2], f[i + 3]], top, 1.0, 0);
+                top = mix([f[i], f[i + 1], f[i + 2], f[i + 3]], top, 1.0, 0, self.blend);
             }
             if !layer.clipped {
                 base_alpha = if open { 255 } else { (top[3] as f32 * layer.opacity.clamp(0.0, 1.0)).round() as u8 };
@@ -539,7 +545,7 @@ impl Stack {
             } else {
                 top[3] = ((top[3] as u32 * base_alpha as u32) / 255) as u8;
             }
-            seen = mix_at(seen, top, layer.opacity, layer.mode, i / 4, live.w.max(0) as usize);
+            seen = mix_at(seen, top, layer.opacity, layer.mode, i / 4, live.w.max(0) as usize, self.blend);
         }
         seen
     }
@@ -583,7 +589,7 @@ impl Stack {
     /// one's pixel version (QA-0122).
     pub fn revision(&self, live: &PixBuf, h: &mut impl std::hash::Hasher) {
         use std::hash::Hash;
-        (self.active, self.list.len(), live.w, live.h).hash(h);
+        (self.active, self.list.len(), live.w, live.h, self.blend.key()).hash(h);
         for (k, l) in self.list.iter().enumerate() {
             (
                 l.uid,
@@ -630,7 +636,8 @@ impl Stack {
     /// contents), with `active` as the current layer: a layered file opened as a canvas.
     pub fn assembled(list: Vec<Layer>, active: usize) -> Option<(Stack, PixBuf)> {
         let active = active.min(list.len().checked_sub(1)?);
-        let mut stack = Stack { list, ..Stack::default() };
+        // Other programs composed these files on sRGB numbers: gamma keeps the look they were made with.
+        let mut stack = Stack { list, blend: BlendSpace::Gamma, ..Stack::default() };
         stack.next = stack.list.iter().map(|l| l.uid).max().unwrap_or(0);
         stack.tidy();
         let live = stack.list[active].buf.take()?;
@@ -672,6 +679,7 @@ impl Stack {
             solo_was: None,
             pushes: 0,
             sel_apply: None,
+            blend: BlendSpace::default(),
         };
         (stack, PixBuf::new(w, h, vec![0; (w * h * 4) as usize]))
     }
@@ -1095,7 +1103,7 @@ impl Stack {
         if self.flat_keeps_all() {
             return Ok(None);
         }
-        let mut meta = serde_json::json!({ "active": self.active, "layers": self.list.iter().map(|l| serde_json::json!({ "name": l.name, "shown": l.shown, "opacity": l.opacity, "mode": l.mode, "clipped": l.clipped, "keep_alpha": l.keep_alpha, "lock_pixels": l.lock_pixels, "lock_pos": l.lock_pos, "reference": l.reference, "tint_on": l.tint_on, "tint": l.tint, "folder": l.folder, "isolated": l.isolated, "parent": self.index_of(l.parent), "open": l.open, "fill": l.fill.as_ref().map(Fill::json), "text": l.text.as_ref().map(TextLayer::json), "fx": (l.effects != Effects::default()).then(|| l.effects.json()), "mask_on": l.mask_on })).collect::<Vec<_>>() });
+        let mut meta = serde_json::json!({ "blend": self.blend.key(), "active": self.active, "layers": self.list.iter().map(|l| serde_json::json!({ "name": l.name, "shown": l.shown, "opacity": l.opacity, "mode": l.mode, "clipped": l.clipped, "keep_alpha": l.keep_alpha, "lock_pixels": l.lock_pixels, "lock_pos": l.lock_pos, "reference": l.reference, "tint_on": l.tint_on, "tint": l.tint, "folder": l.folder, "isolated": l.isolated, "parent": self.index_of(l.parent), "open": l.open, "fill": l.fill.as_ref().map(Fill::json), "text": l.text.as_ref().map(TextLayer::json), "fx": (l.effects != Effects::default()).then(|| l.effects.json()), "mask_on": l.mask_on })).collect::<Vec<_>>() });
         let mut masks = vec![];
         for k in 0..self.list.len() {
             if let Some(b) = self.mask_px(k, live) {
@@ -1132,6 +1140,7 @@ impl Stack {
             solo_was: None,
             pushes: 0,
             sel_apply: None,
+            blend: meta["blend"].as_str().and_then(BlendSpace::from_key).unwrap_or(BlendSpace::Gamma),
         };
         for (k, (m, bytes)) in list.iter().zip(pictures).enumerate() {
             let (pw, ph, px) = crate::imgfmt::decode_rgba(bytes)?;
