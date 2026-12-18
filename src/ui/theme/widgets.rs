@@ -44,8 +44,8 @@ pub fn tool_button(ui: &mut egui::Ui, id: &str, selected: bool, title: &str, sho
 }
 
 /// A tooltip that opens after the usual delay over one control, even while the pointer keeps moving a little.
-/// egui's own tooltip waits for a pointer that sits still, and a pen held over a tablet never does, so Paint's tool
-/// rails showed no tips at all with a pen (QA-0118, QA-0123).
+/// egui's own tooltips now do the same for a pen (`ui::pointer::steady_hover` hides its shiver from egui), so this only
+/// adds what egui's do not: no tip over a control whose menu is open or while a button is down (QA-0155).
 pub fn steady_tip(resp: egui::Response, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
     let key = resp.id.with("steady_tip");
     let ctx = resp.ctx.clone();

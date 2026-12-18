@@ -936,10 +936,9 @@ impl Paint {
             }
         }
         if x.mode == Mode::Liquify {
-            // The circle is always on in Liquify, so it reads interact_pos only while a button or pen is down.
+            // The circle is always on in Liquify, so it follows the shared pointer sample, which keeps the position while a button or pen is down.
             let ctx = painter.ctx().clone();
-            let held = ctx.input(|i| i.pointer.any_down()).then(|| ctx.pointer_interact_pos()).flatten();
-            if let Some(at) = ctx.pointer_hover_pos().or(held) {
+            if let Some(at) = crate::ui::pointer::Pointer::of(&ctx).pos {
                 let r = self.opts.liq_size / 2.0 * self.zoom;
                 painter.circle_stroke(at, r, egui::Stroke::new(3.0, crate::theme::BACKGROUND));
                 painter.circle_stroke(at, r, egui::Stroke::new(1.5, crate::theme::TEXT));

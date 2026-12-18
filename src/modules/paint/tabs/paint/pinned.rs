@@ -141,7 +141,7 @@ impl Paint {
     pub(super) fn pin_drop(&mut self, ui: &mut egui::Ui, zone: ERect) {
         let ctx = ui.ctx().clone();
         let Some(drag) = egui::DragAndDrop::payload::<TileDrag>(&ctx) else { return };
-        if !ctx.pointer_interact_pos().is_some_and(|p| zone.contains(p)) {
+        if !crate::ui::pointer::Pointer::of(&ctx).pos.is_some_and(|p| zone.contains(p)) {
             return;
         }
         let edge = EStroke::new(size::SELECTED_EDGE, crate::theme::a(crate::theme::TEXT_SECONDARY, DROP_ALPHA));

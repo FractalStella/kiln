@@ -603,6 +603,7 @@ impl eframe::App for Shell {
             self.release_keys = true;
             ctx.request_repaint();
         }
+        crate::ui::pointer::steady_hover(ctx, raw);
         crate::platform::tablet::absorb(raw);
     }
     fn on_exit(&mut self) {
