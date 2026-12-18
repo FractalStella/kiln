@@ -192,35 +192,16 @@ impl Paint {
         self.sel = self.sel.map(|s| s.clip(doc.buf.w, doc.buf.h)).filter(|s| !s.is_empty());
         Self::mark_changed(doc);
     }
-    /// True (and says why in the status bar) when the current layer can't take paint because it is a folder or in a
-    /// hidden folder (QA-0149): its pixels would never show.
-    pub(super) fn refuse_locked(&mut self, doc: &Doc) -> bool {
-        if doc.stack.refuses_paint() {
-            self.status = "This layer can't take paint: unlock or rasterize it".into();
-            return true;
-        }
-        false
-    }
-    pub(super) fn refuse_folder(&mut self, doc: &Doc) -> bool {
-        let k = doc.stack.active;
-        // A folder's mask can be painted on (QA-0194); its own pixels can't.
-        if doc.stack.list[k].folder && !doc.stack.editing_mask() {
-            self.status = "This is a folder: pick a layer in it to paint on".into();
-            return true;
-        }
-        if doc.stack.hidden_by_folder(k) {
-            self.status = "This layer's folder is hidden: show the folder to paint on the layer".into();
-            return true;
-        }
-        false
+    /// True (and says why in the status bar) when `edit` can't go on the current layer: see `Stack::why_not`.
+    pub(super) fn refuse(&mut self, doc: &Doc, edit: layers::Edit) -> bool {
+        let Some(why) = doc.stack.why_not(edit) else { return false };
+        self.status = why.into();
+        true
     }
     /// Runs `f` on the current layer, or on the part of it under the selection. A filter never changes the canvas
     /// size: a picture of another size than it was given is not used (Rotate goes through `reshape`).
     pub(super) fn filter(&mut self, doc: &mut Doc, whole: bool, f: impl FnOnce(Img) -> Img) {
-        if self.refuse_folder(doc) {
-            return;
-        }
-        if self.refuse_locked(doc) {
+        if self.refuse(doc, layers::Edit::Paint) {
             return;
         }
         let full = doc.buf.full();
@@ -268,10 +249,7 @@ impl Paint {
         }
     }
     pub(super) fn clear_sel(&mut self, doc: &mut Doc) {
-        if self.refuse_folder(doc) {
-            return;
-        }
-        if self.refuse_locked(doc) {
+        if self.refuse(doc, layers::Edit::Paint) {
             return;
         }
         let keep_alpha = doc.stack.list[doc.stack.active].keep_alpha && !doc.stack.editing_mask();

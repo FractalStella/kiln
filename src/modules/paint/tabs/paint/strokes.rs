@@ -59,14 +59,10 @@ impl Paint {
             }
             return;
         }
-        if !self.tool.selects() && self.refuse_folder(doc) {
+        if !self.tool.selects() && self.refuse(doc, layers::Edit::Paint) {
             return;
         }
         let locked = &doc.stack.list[doc.stack.active];
-        if doc.stack.refuses_paint() && !self.tool.selects() {
-            self.status = "This layer can't take paint: unlock or rasterize it".into();
-            return;
-        }
         if locked.lock_pos && self.tool == Tool::Move {
             self.status = "This layer's position is locked: unlock it in the Layers panel to move it".into();
             return;

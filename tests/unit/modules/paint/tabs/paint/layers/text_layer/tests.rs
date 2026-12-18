@@ -1,3 +1,4 @@
+use super::super::{Edit, LayerKind};
 use super::*;
 
 const BLACK: [u8; 4] = [0, 0, 0, 255];
@@ -128,10 +129,11 @@ fn a_click_inside_the_box_hits() {
 fn a_text_layer_refuses_paint_until_rasterized() {
     let (mut stack, mut live) = Stack::with_background(64, 64, vec![255; 64 * 64 * 4]);
     stack.add_text(&mut live, layer("Hi"));
-    assert!(stack.refuses_paint());
+    assert_eq!(stack.list[stack.active].kind(), LayerKind::Text);
+    assert!(stack.why_not(Edit::Paint).is_some_and(|why| why.contains("Rasterize text")));
     assert_eq!(stack.list[stack.active].name, "Hi");
     stack.rasterize();
-    assert!(!stack.refuses_paint());
+    assert_eq!(stack.why_not(Edit::Paint), None);
 }
 
 #[test]

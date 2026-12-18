@@ -158,7 +158,7 @@ Mockups: docs/design/redesign-modules/*.png (13 modules, Home, Shell, Adaptive, 
 - Quiet warm charcoal chrome. Surfaces: window gap #080606, back #120f0e, dock #1a1614, header #151110, field #0f0c0b, control #241e1b, hover #2e2622, line #2a221e, selected #2f2723. Text: #f3ebe4, #c9bbb0, #a39385. Dark 1 to 3 px gaps split docks, never outlines.
 - Ember orange #ff7a2e only marks what is current (active tab underline, active tool, playhead, selected key). One filled main action per screen in #b84000 at the right of the module bar. Selected rows: selected fill plus a 2 px edge in the secondary text colour.
 - Icons over text, each in its group colour; related things share a colour. Every icon-only button has a tooltip label. Sentence case, units beside numbers, 11 px for units and keys.
-- One panel frame for every panel (data, drawn by the dock host): 28 px header with tabs, menu and fold; optional 22 px control rows; 30 to 34 px body rows; 30 px footer. 12 px body text. 8 px inset from every panel edge; gaps 4, 8, 12.
+- One panel frame for every panel (data, drawn by the dock host): 28 px header with tabs, menu and fold; optional 22 px control rows; 30 to 34 px body rows; 30 px footer. 12 px body text. 8 px inset from every panel edge; gaps 4, 8, 12. Icons 16 px; a badge on a thumbnail corner (a layer's kind) 12 px, `theme::corner_badge` (Fractal, 2026-12-17).
 - Behaviour rules for every module are in docs/design/paint-ui/redesign/README.md (five control states, tooltips after 500 ms, nothing moves under the pointer, popovers anchored, one toast with Undo, confirm only the irreversible, empty and error states with a fixing button, motion 80 and 120 ms).
 
 ### Layout

@@ -568,12 +568,7 @@ impl Paint {
         if self.xform.is_some() {
             self.xform_commit(doc);
         }
-        if self.refuse_folder(doc) {
-            return;
-        }
-        let layer = &doc.stack.list[doc.stack.active];
-        if doc.stack.refuses_paint() || layer.lock_pos {
-            self.status = "This layer is locked: unlock it in the Layers panel to transform it".into();
+        if self.refuse(doc, layers::Edit::Transform) {
             return;
         }
         self.sel_edit();

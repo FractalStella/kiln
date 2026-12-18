@@ -180,7 +180,7 @@ impl Paint {
 
     /// Paints `shape` (within `area`) with the main colour, one undo step.
     pub(super) fn fill_shape(&mut self, doc: &mut Doc, area: super::buf::Rect, shape: Option<lasso::Shape>) {
-        if self.refuse_folder(doc) || self.refuse_locked(doc) {
+        if self.refuse(doc, layers::Edit::Paint) {
             return;
         }
         let area = area.clip(doc.buf.w, doc.buf.h);
