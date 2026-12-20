@@ -120,18 +120,27 @@ impl Engine {
 
     fn view_menu(&mut self, ui: &mut egui::Ui, area: Rect, is3d: bool) {
         let button: Rect = Rect::from_min_size(pos2(area.center().x + 28.0, area.top() + 9.0), vec2(84.0, 30.0));
-        let selected_is_camera: bool = is3d && self.sel_class() == "Camera3D";
-        let selected: String = self.sel.clone();
-        let current_cam: [f32; 6] = self.cam3;
-        let mut recall: Option<[f32; 6]> = None;
-        let mut remove: Option<usize> = None;
-        let mut save_view: bool = false;
-        let view_resp =
-            toolbar_menu_icon(ui, button, "eye", crate::theme::DECORATION, "View: grid, gizmos, statistics, saved views and more");
+        let view_resp = toolbar_menu_icon(ui, button, "eye", crate::theme::DECORATION, "View: what the view shows, display and language");
         egui::Popup::menu(&view_resp).show(|ui| {
+            crate::theme::section(ui, "Show");
             crate::forge_ui::toggle(ui, &mut self.xf.nav.grid, "Grid", "");
-            crate::forge_ui::toggle(ui, &mut self.xf.nav.inertia, "Smooth fly (inertia)", "");
-            crate::forge_ui::toggle(ui, &mut self.xf.nav.gizmos, "Gizmos (lights, cameras, shapes)", "");
+            // One switch for both views: 2D and 3D share `nav.gizmos`, only the name of what it draws differs.
+            let helpers: &str = if is3d { "Gizmos (lights, cameras, shapes)" } else { "Helpers (shapes, bones, cameras, lights)" };
+            crate::forge_ui::toggle(ui, &mut self.xf.nav.gizmos, helpers, "");
+            if !is3d {
+                crate::forge_ui::toggle(ui, &mut self.xf.nav.show_origin, "Show the origin", "");
+                crate::forge_ui::toggle(
+                    ui,
+                    &mut self.xf.nav.show_frame,
+                    "Show the screen edge",
+                    "The area the game window shows at the start",
+                );
+                crate::forge_ui::toggle(ui, &mut self.xf.nav.rulers, "Rulers and guides", "");
+                if !self.xf.nav.guides.is_empty() && crate::theme::btn(ui, "Clear guides").clicked() {
+                    self.xf.nav.guides.clear();
+                    ui.close();
+                }
+            }
             crate::forge_ui::toggle(ui, &mut self.xf.stats, "Statistics (fps, draws, memory)", "");
             crate::forge_ui::toggle(
                 ui,
@@ -144,111 +153,60 @@ impl Engine {
                     self.xf.x.play_heat.clear(&scene);
                 }
             }
-            crate::forge_ui::toggle(ui, &mut self.xf.x.zen, "Focus mode: hide the panels  Ctrl+Shift+F11", "");
-            crate::forge_ui::toggle(ui, &mut self.xf.x.pseudoloc, "Preview pseudo-language text", "");
-            self.language_menu(ui);
-            if !is3d {
-                crate::forge_ui::toggle(ui, &mut self.xf.nav.rulers, "Rulers and guides", "");
-                crate::forge_ui::toggle(ui, &mut self.xf.nav.show_origin, "Show the origin", "");
-                crate::forge_ui::toggle(ui, &mut self.xf.nav.gizmos, "Helpers (shapes, bones, cameras, lights)", "");
-                crate::forge_ui::toggle(ui, &mut self.xf.nav.show_frame, "Show the screen edge", "The area the game window shows at the start");
-                crate::forge_ui::toggle(ui, &mut self.xf.x.poly.on, "Edit the points of shapes  P", "");
-                if crate::theme::btn(ui, "Clear guides").clicked() {
-                    self.xf.nav.guides.clear();
-                    ui.close();
-                }
-                return;
-            }
-            ui.separator();
-            for (index, name) in nav::SHADING_NAMES.iter().enumerate().take(nav::BASIC_SHADING) {
-                if crate::theme::kit::radio(ui, self.xf.nav.shade == index as u8, *name).clicked() {
-                    self.xf.nav.shade = index as u8;
-                }
-            }
-            ui.collapsing("More debug views", |ui| {
-                for (index, name) in nav::SHADING_NAMES.iter().enumerate().skip(nav::BASIC_SHADING) {
+            if is3d {
+                crate::theme::section(ui, "Display");
+                for (index, name) in nav::SHADING_NAMES.iter().enumerate().take(nav::BASIC_SHADING) {
                     if crate::theme::kit::radio(ui, self.xf.nav.shade == index as u8, *name).clicked() {
                         self.xf.nav.shade = index as u8;
                     }
                 }
-            });
-            ui.separator();
-            crate::forge_ui::toggle(ui, &mut self.xf.nav.ortho, "Orthographic  5", "");
-            crate::forge_ui::toggle(ui, &mut self.xf.nav.scene_env, "Use this scene's own sky and light", "");
-            ui.horizontal(|ui| {
-                ui.label("Layout");
-                let now: u8 = if self.xf.nav.quad { 4 } else if self.xf.nav.two { 2 } else { 1 };
-                for (count, name) in [(1u8, "One"), (2, "Two"), (4, "Four")] {
-                    if crate::theme::kit::selectable_label(ui, now == count, name).clicked() && now != count {
-                        self.xf.nav.quad = count == 4;
-                        self.xf.nav.two = count == 2;
-                        if count == 1 {
-                            self.xf.nav.quad_view = 0;
+                ui.collapsing("More debug views", |ui| {
+                    for (index, name) in nav::SHADING_NAMES.iter().enumerate().skip(nav::BASIC_SHADING) {
+                        if crate::theme::kit::radio(ui, self.xf.nav.shade == index as u8, *name).clicked() {
+                            self.xf.nav.shade = index as u8;
                         }
-                        self.sent_size = (0, 0);
                     }
-                }
-            });
-            crate::forge_ui::toggle(ui, &mut self.xf.nav.cinematic, "Cinematic preview", "Show what the scene's current camera sees, with no editor lines");
-            crate::forge_ui::toggle(ui, &mut self.xf.nav.preview, "Camera preview", "A small picture in the corner: the selected camera, or the scene's first camera");
-            crate::forge_ui::toggle(ui, &mut self.xf.nav.tool, "Run @tool scripts in the view", "Scripts marked @tool run here like in the Godot editor (Engine.is_editor_hint() is true). Other scripts stay switched off. Turn off if a tool script misbehaves.");
-            ui.collapsing("Preview sun", |ui| {
-                ui.label(egui::RichText::new("Only for looking around; the scene's own lights replace it.").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
-                let mut pitch: f32 = self.xf.nav.sun[0].to_degrees();
-                let mut yaw: f32 = self.xf.nav.sun[1].to_degrees();
-                ui.add(crate::theme::kit::Slider::new(&mut pitch, -90.0..=90.0).text("Up and down").suffix("°"));
-                ui.add(crate::theme::kit::Slider::new(&mut yaw, -180.0..=180.0).text("Around").suffix("°"));
-                ui.add(crate::theme::kit::Slider::new(&mut self.xf.nav.sun[2], 0.0..=4.0).text("Brightness"));
-                self.xf.nav.sun[0] = pitch.to_radians();
-                self.xf.nav.sun[1] = yaw.to_radians();
-                if crate::theme::btn(ui, "Add a sun to the scene").clicked() {
-                    self.call("add", json!([".", "DirectionalLight3D", "Sun"]), Rk::Mut);
-                    ui.close();
-                }
-                if crate::theme::btn(ui, "Add an environment to the scene").clicked() {
-                    self.call("add", json!([".", "WorldEnvironment", "WorldEnvironment"]), Rk::Mut);
-                    ui.close();
-                }
-            });
-            if self.xf.nav.look_through.is_empty() {
-                if crate::theme::btn_if(ui, selected_is_camera, "Look through the selected camera").on_disabled_hover_text("Select a 3D camera first").clicked() {
-                    self.xf.nav.look_through = selected.clone();
-                    ui.close();
-                }
-            } else if crate::theme::btn(ui, "Leave the camera view").clicked() {
-                self.xf.nav.look_through.clear();
-                ui.close();
-            }
-            ui.separator();
-            if crate::theme::btn(ui, "Save this view").clicked() {
-                save_view = true;
-            }
-            for (index, (name, cam)) in self.xf.nav.bookmarks.iter().enumerate() {
-                ui.horizontal(|ui| {
-                    if crate::theme::btn_any(ui, name).clicked() {
-                        recall = Some(*cam);
+                });
+                crate::forge_ui::toggle(ui, &mut self.xf.nav.scene_env, "Use this scene's own sky and light", "");
+                ui.collapsing("Preview sun", |ui| {
+                    ui.label(
+                        egui::RichText::new("Only for looking around; the scene's own lights replace it.")
+                            .size(crate::theme::text::SMALL)
+                            .color(theme::TEXT_MUTED),
+                    );
+                    let mut pitch: f32 = self.xf.nav.sun[0].to_degrees();
+                    let mut yaw: f32 = self.xf.nav.sun[1].to_degrees();
+                    ui.add(crate::theme::kit::Slider::new(&mut pitch, -90.0..=90.0).text("Up and down").suffix("°"));
+                    ui.add(crate::theme::kit::Slider::new(&mut yaw, -180.0..=180.0).text("Around").suffix("°"));
+                    ui.add(crate::theme::kit::Slider::new(&mut self.xf.nav.sun[2], 0.0..=4.0).text("Brightness"));
+                    self.xf.nav.sun[0] = pitch.to_radians();
+                    self.xf.nav.sun[1] = yaw.to_radians();
+                    if crate::theme::btn(ui, "Add a sun to the scene").clicked() {
+                        self.call("add", json!([".", "DirectionalLight3D", "Sun"]), Rk::Mut);
                         ui.close();
                     }
-                    if crate::theme::small(ui, "x").on_hover_text("Forget this view").clicked() {
-                        remove = Some(index);
+                    if crate::theme::btn(ui, "Add an environment to the scene").clicked() {
+                        self.call("add", json!([".", "WorldEnvironment", "WorldEnvironment"]), Rk::Mut);
+                        ui.close();
                     }
                 });
             }
+            crate::theme::section(ui, "Language");
+            crate::forge_ui::toggle(ui, &mut self.xf.x.pseudoloc, "Preview pseudo-language text", "");
+            self.language_menu(ui);
+            crate::theme::section(ui, "Editing");
+            if is3d {
+                crate::forge_ui::toggle(ui, &mut self.xf.nav.tool, "Run @tool scripts in the view", TOOL_SCRIPTS_TIP);
+            } else {
+                crate::forge_ui::toggle(ui, &mut self.xf.x.poly.on, "Edit the points of shapes  P", "");
+            }
+            crate::forge_ui::toggle(ui, &mut self.xf.x.zen, "Focus mode: hide the panels  Ctrl+Shift+F11", "");
         });
-        if save_view {
-            let name: String = format!("View {}", self.xf.nav.bookmarks.len() + 1);
-            self.xf.nav.bookmarks.push((name, current_cam));
-        }
-        if let Some(index) = remove {
-            self.xf.nav.bookmarks.remove(index);
-        }
-        if let Some(cam) = recall {
-            self.cam3 = cam;
-            self.send_cams();
-        }
     }
 
-    fn projection_button(&mut self, ui: &mut egui::Ui, at: Pos2) {
+    /// The 3D camera menu: how the camera looks (projection, facing), moves (smooth fly), what it previews and the
+    /// saved views. Shown as the current projection so the button also says how the view looks now.
+    fn camera_menu(&mut self, ui: &mut egui::Ui, at: Pos2) {
         const WAYS: [(&str, [f32; 2]); 6] = [
             ("Top", [0.0, 1.5533]),
             ("Bottom", [0.0, -1.5533]),
@@ -269,40 +227,112 @@ impl Engine {
                 (None, false) => "Perspective".to_string(),
             }
         };
-        let mut child: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(at, vec2(190.0, 28.0))));
+        let selected_is_camera: bool = self.sel_class() == "Camera3D";
+        let selected: String = self.sel.clone();
+        let current_cam: [f32; 6] = self.cam3;
+        let mut recall: Option<[f32; 6]> = None;
+        let mut remove: Option<usize> = None;
+        let mut save_view: bool = false;
         let mut moved: bool = false;
-        crate::theme::kit::menu_button(&mut child, format!("{title}  ▾"), |ui| {
-            for (name, ortho) in [("Perspective", false), ("Orthographic", true)] {
+        let mut child: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(at, vec2(190.0, 28.0))));
+        let resp = crate::theme::kit::menu_button(&mut child, format!("{title}  ▾"), |ui| {
+            crate::theme::section(ui, "Projection");
+            for (name, ortho) in [("Perspective", false), ("Orthographic  5", true)] {
                 if crate::theme::kit::radio(ui, self.xf.nav.ortho == ortho, name).clicked() {
                     self.xf.nav.ortho = ortho;
                     ui.close();
                 }
             }
-            ui.separator();
-            for (name, angles) in WAYS {
-                if crate::theme::btn_any(ui, name).clicked() {
-                    self.cam3[0] = angles[0];
-                    self.cam3[1] = angles[1];
-                    self.xf.nav.ortho = true;
-                    moved = true;
-                    ui.close();
-                }
-            }
-            ui.separator();
-            crate::theme::kit::menu_button(ui, "Display", |ui| {
-                for (index, name) in nav::SHADING_NAMES.iter().enumerate().take(nav::BASIC_SHADING) {
-                    if crate::theme::kit::radio(ui, self.xf.nav.shade == index as u8, *name).clicked() {
-                        self.xf.nav.shade = index as u8;
+            ui.horizontal_wrapped(|ui| {
+                for (name, angles) in WAYS {
+                    if crate::theme::btn_any(ui, name).clicked() {
+                        self.cam3[0] = angles[0];
+                        self.cam3[1] = angles[1];
+                        self.xf.nav.ortho = true;
+                        moved = true;
                         ui.close();
                     }
                 }
             });
-            crate::theme::kit::checkbox(ui, &mut self.xf.nav.gizmos, "Gizmos");
-            crate::theme::kit::checkbox(ui, &mut self.xf.nav.grid, "Grid");
-            crate::theme::kit::checkbox(ui, &mut self.xf.stats, "Frame rate and statistics");
-            crate::theme::kit::checkbox(ui, &mut self.xf.nav.cinematic, "Cinematic preview");
-            crate::theme::kit::checkbox(ui, &mut self.xf.nav.preview, "Camera preview (corner picture)");
+            crate::theme::section(ui, "Camera");
+            crate::forge_ui::toggle(
+                ui,
+                &mut self.xf.nav.inertia,
+                "Smooth fly (inertia)",
+                "Flying with WASD eases in and out instead of starting and stopping at once",
+            );
+            ui.horizontal(|ui| {
+                ui.label("Layout");
+                let now: u8 = if self.xf.nav.quad {
+                    4
+                } else if self.xf.nav.two {
+                    2
+                } else {
+                    1
+                };
+                for (count, name) in [(1u8, "One"), (2, "Two"), (4, "Four")] {
+                    if crate::theme::kit::selectable_label(ui, now == count, name).clicked() && now != count {
+                        self.xf.nav.quad = count == 4;
+                        self.xf.nav.two = count == 2;
+                        if count == 1 {
+                            self.xf.nav.quad_view = 0;
+                        }
+                        self.sent_size = (0, 0);
+                    }
+                }
+            });
+            crate::forge_ui::toggle(
+                ui,
+                &mut self.xf.nav.cinematic,
+                "Cinematic preview",
+                "Show what the scene's current camera sees, with no editor lines",
+            );
+            crate::forge_ui::toggle(
+                ui,
+                &mut self.xf.nav.preview,
+                "Camera preview",
+                "A small picture in the corner: the selected camera, or the scene's first camera",
+            );
+            if self.xf.nav.look_through.is_empty() {
+                if crate::theme::btn_if(ui, selected_is_camera, "Look through the selected camera")
+                    .on_disabled_hover_text("Select a 3D camera first")
+                    .clicked()
+                {
+                    self.xf.nav.look_through = selected.clone();
+                    ui.close();
+                }
+            } else if crate::theme::btn(ui, "Leave the camera view").clicked() {
+                self.xf.nav.look_through.clear();
+                ui.close();
+            }
+            crate::theme::section(ui, "Saved views");
+            if crate::theme::btn(ui, "Save this view").clicked() {
+                save_view = true;
+            }
+            for (index, (name, cam)) in self.xf.nav.bookmarks.iter().enumerate() {
+                ui.horizontal(|ui| {
+                    if crate::theme::btn_any(ui, name).clicked() {
+                        recall = Some(*cam);
+                        ui.close();
+                    }
+                    if crate::theme::small(ui, "x").on_hover_text("Forget this view").clicked() {
+                        remove = Some(index);
+                    }
+                });
+            }
         });
+        resp.response.on_hover_text("Camera: projection, smooth fly, previews and saved views");
+        if save_view {
+            let name: String = format!("View {}", self.xf.nav.bookmarks.len() + 1);
+            self.xf.nav.bookmarks.push((name, current_cam));
+        }
+        if let Some(index) = remove {
+            self.xf.nav.bookmarks.remove(index);
+        }
+        if let Some(cam) = recall {
+            self.cam3 = cam;
+            moved = true;
+        }
         if moved {
             self.send_cams();
         }
@@ -396,7 +426,7 @@ impl Engine {
         self.arrange_menu(ui, at(x - 118.0), is3d);
         x += 48.0;
         if is3d {
-            self.projection_button(ui, pos2(x, bar_top + 7.0));
+            self.camera_menu(ui, pos2(x, bar_top + 7.0));
         }
         let end: f32 = self.toolbar_context(ui, bar_top, x + if is3d { 130.0 } else { 0.0 }, area.right() - 8.0, is3d);
         let pill: Rect = Rect::from_min_max(pos2(start, bar_top + 3.0), pos2(end.max(start + 120.0) + 4.0, bar_top + 43.0));
@@ -989,3 +1019,5 @@ pub(super) fn crumbs(scene: &str, selected: &str) -> Vec<(String, String)> {
     }
     steps
 }
+
+const TOOL_SCRIPTS_TIP: &str = "Scripts marked @tool run here like in the Godot editor (Engine.is_editor_hint() is true). Other scripts stay switched off. Turn off if a tool script misbehaves.";
