@@ -63,6 +63,7 @@ pub fn btn_wide(ui: &mut egui::Ui, text: &str, min_width: f32) -> egui::Response
         let b = egui::Button::new(text);
         // shortcut_text("") still adds a spacer and widens the button: only give it a real shortcut.
         let b = if keys.is_empty() { b } else { b.shortcut_text(keys) };
+        crate::ui::usage::seen(ui, text);
         return ui.add(b.min_size(vec2(min_width, 0.0)));
     }
     btn_drawn(ui, id, glyph_tint(id), text, keys, min_width)
@@ -89,6 +90,7 @@ fn btn_drawn(ui: &mut egui::Ui, id: &str, tint: Color32, text: &str, keys: &str,
     );
     let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
+    crate::ui::usage::seen(ui, text);
     let visuals = ui.style().interact(&resp).clone();
     let p = ui.painter();
     let slack = ((rect.width() - (gal.size().x + 22.0 + keys_room(p, keys) + pad.x * 2.0)) / 2.0).max(0.0);
@@ -142,6 +144,7 @@ pub fn menu_item_icon(ui: &mut egui::Ui, id: &str, tint: Color32, text: &str) ->
     // Content width only: a justified menu layout stretches it to the menu, and a popup never grows to the screen.
     let (rect, resp) = ui.allocate_exact_size(vec2(content, 24.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
+    crate::ui::usage::seen(ui, text);
     let on = ui.is_enabled();
     let p = ui.painter();
     if resp.hovered() && on {

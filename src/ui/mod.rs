@@ -15,3 +15,4 @@ pub mod pointer;
 pub mod shortcuts_window;
 pub mod texture;
 pub mod theme;
+pub mod usage;

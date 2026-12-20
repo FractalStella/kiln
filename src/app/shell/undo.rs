@@ -119,7 +119,11 @@ impl Shell {
                 .with_title(format!("{} \u{2014} Kiln", m.title))
                 .with_inner_size(size)
                 .with_min_inner_size([480.0, 320.0]);
-            let dock = ctx.show_viewport_immediate(pop_vid(m.id), b, |ui, _| self.popped_ui(ui, m, dt));
+            let dock = ctx.show_viewport_immediate(pop_vid(m.id), b, |ui, _| {
+                let dock = self.popped_ui(ui, m, dt);
+                crate::ui::usage::collect(ui.ctx(), suite::base_id(m.id));
+                dock
+            });
             if dock {
                 self.dock(m.id, true);
             }

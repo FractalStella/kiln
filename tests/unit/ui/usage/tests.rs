@@ -1,0 +1,45 @@
+use super::*;
+
+#[test]
+fn labels_lose_icons_keys_and_numbers() {
+    assert_eq!(clean_label("\u{e001} Layer 12").as_deref(), Some("Layer #"));
+    assert_eq!(clean_label("Duplicate   Ctrl+D").as_deref(), Some("Duplicate"));
+    assert_eq!(clean_label("Undo (Ctrl+Z)").as_deref(), Some("Undo"));
+    assert_eq!(clean_label("42%"), None);
+    assert_eq!(clean_label("\u{e001}"), None);
+}
+
+#[test]
+fn never_used_is_seen_minus_used() {
+    let mut d = Data::new(10);
+    d.see("paint", "Fill");
+    d.see("paint", "Blur");
+    d.record("paint", "Fill", How::Click, 20);
+    d.record("paint", "Fill", How::Keys, 30);
+    let p = &d.places["paint"];
+    assert_eq!(p.never_used(), vec!["Blur"]);
+    assert_eq!(p.used["Fill"].total(), 2);
+    assert_eq!(p.used["Fill"].last, 30);
+}
+
+#[test]
+fn merge_adds_counts_and_keeps_the_earliest_start() {
+    let mut a = Data::new(100);
+    a.record("paint", "Fill", How::Click, 120);
+    let mut b = Data::new(50);
+    b.record("paint", "Fill", How::Click, 60);
+    b.see("code", "Run");
+    a.merge(&b);
+    assert_eq!(a.since, 50);
+    assert_eq!(a.places["paint"].used["Fill"].clicks, 2);
+    assert_eq!(a.places["code"].never_used(), vec!["Run"]);
+}
+
+#[test]
+fn a_full_place_stops_taking_new_labels() {
+    let mut d = Data::new(0);
+    for i in 0..MAX_PER_PLACE + 5 {
+        d.record("paint", &format!("f{i}"), How::Click, 0);
+    }
+    assert_eq!(d.places["paint"].used.len(), MAX_PER_PLACE);
+}

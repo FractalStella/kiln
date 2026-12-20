@@ -853,6 +853,10 @@ impl Shell {
             self.help = true;
             ui.close();
         }
+        if theme::menu_item_icon(ui, "rows", theme::GROUP_6, "Feature usage").clicked() {
+            self.usage.open = true;
+            ui.close();
+        }
         if theme::menu_item(ui, "About Kiln").clicked() {
             self.open_about();
             ui.close();

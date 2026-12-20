@@ -48,6 +48,7 @@ mod tab_strip;
 use tab_strip::*;
 mod menus;
 mod prefs_window;
+mod usage_window;
 #[allow(unused_imports)]
 use menus::*;
 mod home_screen;
@@ -287,6 +288,7 @@ pub struct Shell {
     asset_rev: HashMap<&'static str, u64>,
     switching: Option<(Option<PathBuf>, u8)>,
     show_prefs: bool,
+    usage: usage_window::UsageView,
     prefs_zoom: Option<f32>,
     sheet: Option<&'static Module>,
     about: Option<Vec<String>>,
@@ -370,6 +372,7 @@ enum Cmd {
     Prefs,
     About,
     Messages,
+    Usage,
     Here(usize),
     // Index into the current tab's `actions()`.
     Action(usize),
@@ -401,6 +404,9 @@ impl Shell {
         for list in [&mut prefs.wall, &mut prefs.open_tabs, &mut prefs.popped] {
             list.retain(|id| !suite::is_panel(id));
         }
+        // Scripted and screenshot runs never count: their clicks are not a person's.
+        let counted = auto_shot.is_none() && crate::dev_env("KILN_INPUT").is_err();
+        crate::ui::usage::start(data_dir.as_deref().filter(|_| counted), prefs.usage == Some(true));
         let cur = tab.clone().and_then(|t| tabs.iter().position(|x| x.id() == t)).unwrap_or(0);
         let script = match crate::dev_env("KILN_INPUT") {
             Ok(p) => match Script::load(&p) {
@@ -491,6 +497,7 @@ impl Shell {
             rebuild_seen: 0,
             ids_checked: Instant::now(),
             show_prefs: false,
+            usage: Default::default(),
             prefs_zoom: None,
             sheet: None,
             about: None,
@@ -605,6 +612,7 @@ impl eframe::App for Shell {
         crate::platform::tablet::absorb(raw);
     }
     fn on_exit(&mut self) {
+        crate::ui::usage::save();
         crate::auto_export::wait();
         if let Some(root) = self.ws.current.clone() {
             let _ = crate::auto_export::keep_godot_ids(&root);
@@ -626,6 +634,14 @@ impl eframe::App for Shell {
         crate::update::relaunch_if_requested();
     }
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.frame_ui(ui);
+        // Everything after the module (Kiln's own windows) counts for Kiln, not for the module under it.
+        crate::ui::usage::collect(ui.ctx(), crate::ui::usage::KILN);
+    }
+}
+
+impl Shell {
+    fn frame_ui(&mut self, ui: &mut egui::Ui) {
         crate::modules::set_project_path(self.project_path.clone());
         let ctx = ui.ctx().clone();
         let ctx = &ctx;
@@ -807,9 +823,13 @@ impl eframe::App for Shell {
         self.link_bar(ui);
         self.rebuild_tick(ctx);
         let Some(_module) = self.module else {
+            crate::ui::usage::visit(ctx, crate::ui::usage::HOME);
             self.home_screen(ui, ctx, dt);
+            crate::ui::usage::collect(ctx, crate::ui::usage::HOME);
+            self.usage_windows(ctx);
             return;
         };
+        crate::ui::usage::visit(ctx, suite::base_id(_module.id));
         if self.frame % 60 == 0 {
             self.publish_assets();
         }
@@ -837,6 +857,8 @@ impl eframe::App for Shell {
                 }
             }
         });
+        // The top bar and the module both count for the module: its own menus sit in the top bar.
+        crate::ui::usage::collect(ctx, suite::base_id(_module.id));
         if away {
             match card {
                 1 => ctx.send_viewport_cmd_to(pop_vid(_module.id), egui::ViewportCommand::Focus),
@@ -935,6 +957,7 @@ impl eframe::App for Shell {
         self.sheet_window(ctx);
         self.about_window(ctx);
         self.help_window(ctx);
+        self.usage_windows(ctx);
         self.session_windows(ctx);
         crate::ui::files::place::window_for(ctx, |asked| !self.popped.iter().any(|p| suite::base_id(p.m.id) == asked));
         self.library_inbox(ctx);
