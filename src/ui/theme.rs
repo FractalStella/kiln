@@ -41,8 +41,9 @@ pub use widgets::{
     icon_tip, icon_toggle, infer_glyph, main_button, menu_text, more_menu, named, not_reworked_corner, parse_number, percent_slider,
     primary_button, quiet_button, section, section_row, section_title, segmented, segmented_rows, segmented_str, set_accent, slider,
     slider_row, small, status_item, steady_tip, stretch_button, stretch_symbol, sub_menu, sub_menu_open, tinted_icon_button, tool_button,
-    close_menu_on_background_press, top_bar,
+    top_bar,
 };
+pub use widgets::close_menu_on_background_press;
 pub use widgets::{MENU_SECTION_MAX_W, ROW_RAIL_MIN, ROW_VALUE_W, fit_menu, icon_toggle_tinted, segmented_icons};
 /// The gap on full pages (Add a module, Forge station pages): between Back and the title, and under the header.
 pub const PAGE_GAP: f32 = 16.0;

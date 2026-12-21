@@ -230,6 +230,7 @@ pub fn export_window(button: &egui::Response, add: impl FnOnce(&mut egui::Ui)) {
         section(ui, "Export");
         add(ui);
     });
+    close_menu_on_background_press(&button.ctx, button);
 }
 
 pub fn main_button(text: &str) -> crate::theme::kit::Button<'static> {
