@@ -1,6 +1,6 @@
 #!/bin/sh
 # Kiln's eframe = the crates.io release + vendor/eframe.patch (see docs/dependencies.md, "Patched eframe").
-#   tools/eframe.sh update 0.38.0   fresh crate from crates.io, re-apply the patch, bump the egui family in Cargo.toml
+#   tools/eframe.sh update 0.38.1   fresh crate from crates.io, re-apply the patch, bump the egui family in Cargo.toml
 #   tools/eframe.sh save            after editing vendor/eframe by hand: rewrite vendor/eframe.patch from it
 #   tools/eframe.sh diff            show what vendor/eframe changes against the crate it claims to be
 cd "$(dirname "$0")/.." || exit 1
@@ -14,7 +14,7 @@ fetch() {
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
   curl -sSfL -o "$tmp/e.crate" "https://crates.io/api/v1/crates/eframe/$1/download" || { echo "no eframe $1 on crates.io"; exit 1; }
-  tar xzf "$tmp/e.crate" -C "$tmp" && mv "$tmp/eframe-$1" "$tmp/a" && rm -f "$tmp/a/Cargo.lock"
+  tar xzf "$tmp/e.crate" -C "$tmp" && mv "$tmp/eframe-$1" "$tmp/a" && rm -f "$tmp/a/Cargo.lock" || { echo "could not unpack eframe $1"; exit 1; }
 }
 
 # Unified diff from $tmp/a to $tmp/b, without timestamps so the patch file only changes when the code does.

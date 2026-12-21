@@ -135,7 +135,7 @@ serde_json = "1"
 flate2 = "1"
 resvg = "0.45"
 
-# eframe 0.37.0 with one addition (window_surfaces: which Wayland surface each viewport's window has), so a pen on
+# eframe (crates.io release + vendor/eframe.patch, update with tools/eframe.sh) with one addition (window_surfaces: which Wayland surface each viewport's window has), so a pen on
 # Wayland reaches popped-out windows. See docs/dependencies.md for what changed and how to re-apply it.
 [patch.crates-io]
 eframe = { path = "vendor/eframe" }
