@@ -131,7 +131,7 @@ const DEFS: &[Def] = &[
     Def {
         name: "Quick round",
         group: "Sketch",
-        note: "A fast, soft round brush for quick sketches: small spacing, no pressure rules",
+        note: "A fast, soft round brush for quick sketches: small spacing, pressure still sets the size",
         soft: Soft { size: 10.0, hardness: 0.6, opacity: 1.0, flow: 1.0, spacing: 0.15, steady: 0.1, ..ROUND },
         ..BASE
     },
