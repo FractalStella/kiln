@@ -467,14 +467,7 @@ pub const TABLE: &[S] = &[
     ),
     s("wet_time", "Wet paint & mixing", "Stays wet", KILN, n(0.0, 60.0, 8.0, "s"), "How long the paper stays wet for the next stroke"),
     s("mix_on", "Wet paint & mixing", "Color mixing", CSP | PS, K::B(false), "Paint picks up the colours under it (PS: Mixer brush)"),
-    s(
-        "smear",
-        "Wet paint & mixing",
-        "Smear",
-        KILN,
-        n(0.0, 100.0, 0.0, "%"),
-        "Drags the picture under the brush along the stroke",
-    ),
+    s("smear", "Wet paint & mixing", "Smear", KILN, n(0.0, 100.0, 0.0, "%"), "Drags the picture under the brush along the stroke"),
     s("mix_mode", "Wet paint & mixing", "Mixing mode", CSP, K::C(&["Blend", "Running color"], 0), "Clip Studio colour mixing type"),
     s(
         "paint_amount",
