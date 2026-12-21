@@ -253,6 +253,7 @@ impl Paint {
             return self.copy_sel(doc);
         }
         self.clip_put(lasso::crop(&doc.buf, Rect { x: 0, y: 0, w: doc.buf.w, h: doc.buf.h }, None));
+        self.note("Copied layer");
     }
     fn clip_put(&mut self, piece: Img) {
         // Also on the system clipboard, so Paste takes the newest copy from here or from another program.

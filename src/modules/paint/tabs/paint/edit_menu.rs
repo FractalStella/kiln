@@ -15,7 +15,7 @@ impl Paint {
         crate::theme::menu_text(ui, "pen", "Edit", |ui| {
             let none = "Select an area first";
             if crate::theme::menu_item(ui, "Copy")
-                .on_hover_text("Copy the selected area, or the whole layer with nothing selected (Ctrl+C)")
+                .on_hover_text("Copy the selection, or the whole layer (Ctrl+C)")
                 .clicked()
             {
                 self.copy_or_layer(d);
