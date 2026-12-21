@@ -356,9 +356,9 @@ fn a_thin_tip_drawn_across_its_width_is_spaced_closer_unless_isotropic() {
 
 #[test]
 fn the_new_sensors_read_the_stroke() {
-    let k = |x: f32| Dyn { src: x as u16, min: 0.0, ..Dyn::default() };
+    let k = |x: f32| Dyn { src: x as u32, min: 0.0, ..Dyn::default() };
     let at = |pin: f32, dist: f32, time: f32| Pt { p: 0.1, pin, dist, time, fuzz: 0.5, ..Pt::default() };
-    let f = |src: u16, pt: &Pt| dynf(KILN, k(src as f32), pt, 0.5, 0, 10.0);
+    let f = |src: u32, pt: &Pt| dynf(KILN, k(src as f32), pt, 0.5, 0, 10.0);
     use crate::gfx::brush::settings::{DIST, FUZZ_STROKE, PRESS_IN, TIME};
     assert!(f(PRESS_IN, &at(0.9, 0.0, 0.0)) > f(PRESS_IN, &at(0.2, 0.0, 0.0)));
     assert!(f(DIST, &at(0.0, 0.1, 0.0)) > f(DIST, &at(0.0, 0.9, 0.0)));
@@ -432,4 +432,64 @@ fn the_photoshop_height_modes_are_in_the_list_after_the_old_ones() {
     use crate::gfx::brush::settings::TEX_BLENDS;
     assert_eq!(TEX_BLENDS[12], "Hard mix softer");
     assert_eq!(&TEX_BLENDS[13..], ["Height (PS)", "Linear height (PS)"]);
+}
+
+#[test]
+fn the_tilt_sensors_split_the_lean() {
+    use crate::gfx::brush::settings::{ELEV, TILT_DIR, TILT_X, TILT_Y};
+    let f = |src: u32, pt: &Pt| dynf(KILN, Dyn { src, min: 0.0, ..Dyn::default() }, pt, 0.5, 0, 10.0);
+    let lean = |tilt: f32, az: f32| Pt { tilt, az, ..Pt::default() };
+    // Leaning right (az 0) is high on X and middling on Y; leaning towards the user (az a quarter turn) is the reverse.
+    assert!(f(TILT_X, &lean(0.8, 0.0)) > f(TILT_X, &lean(0.8, std::f32::consts::PI)));
+    assert!((f(TILT_Y, &lean(0.8, 0.0)) - 0.5).abs() < 1e-4);
+    assert!(f(TILT_Y, &lean(0.8, std::f32::consts::FRAC_PI_2)) > f(TILT_Y, &lean(0.8, -std::f32::consts::FRAC_PI_2)));
+    assert!(f(ELEV, &lean(0.1, 0.0)) > f(ELEV, &lean(0.9, 0.0)));
+    assert!(f(TILT_DIR, &lean(0.5, 3.0)) > f(TILT_DIR, &lean(0.5, 1.0)));
+}
+
+#[test]
+fn the_pen_wheel_and_rotation_are_full_without_a_reading() {
+    use crate::gfx::brush::settings::{PERSP, ROT, TANG};
+    let f = |src: u32, pt: &Pt| dynf(KILN, Dyn { src, min: 0.0, ..Dyn::default() }, pt, 0.5, 0, 10.0);
+    assert!((f(TANG, &Pt::default()) - 1.0).abs() < 1e-6);
+    assert!((f(PERSP, &Pt::default()) - 1.0).abs() < 1e-6);
+    assert!(f(TANG, &Pt { tang: 0.2, ..Pt::default() }) < 0.3);
+    assert!(f(ROT, &Pt { rot: 0.9, ..Pt::default() }) > f(ROT, &Pt { rot: 0.1, ..Pt::default() }));
+}
+
+#[test]
+fn inputs_combine_by_the_dynamics_mode_and_each_has_its_own_curve() {
+    use crate::gfx::brush::settings::{PRESS, SPEED};
+    let pt = Pt { p: 0.5, speed: 0.5, ..Pt::default() };
+    let with = |mix: u8| Dyn { src: PRESS | SPEED, min: 0.0, mix, ..Dyn::default() };
+    let one = Dyn { src: PRESS, min: 0.0, ..Dyn::default() };
+    let at = |d: Dyn| dynf(KILN, d, &pt, 0.5, 0, 10.0);
+    assert!((at(with(0)) - 0.25).abs() < 1e-5, "multiply");
+    assert!((at(with(1)) - 1.0).abs() < 1e-5, "add, held at 1");
+    assert!((at(with(2)) - 0.5).abs() < 1e-5, "highest");
+    assert!((at(with(3)) - 0.5).abs() < 1e-5, "lowest");
+    assert!(at(with(4)).abs() < 1e-5, "difference of equal inputs");
+    // A curve of the pressure's own leaves speed alone.
+    let mut own = with(0);
+    own.own[PRESS.trailing_zeros() as usize] = 2.0;
+    assert!((at(own) - 0.125).abs() < 1e-5);
+    assert!((at(one) - 0.5).abs() < 1e-5);
+}
+
+#[test]
+fn lock_and_fan_steer_the_direction_the_tip_follows() {
+    let mut b = kiln_round(&[(key::SPACING, 100.0), (key::SIZE, 12.0), (key::ROUNDNESS, 30.0)]);
+    b.vals.d.insert(key::ANGLE_DYN.0.into(), Dyn { src: crate::gfx::brush::settings::DIR, ..Dyn::default() });
+    // A stroke that goes right, then turns to go down.
+    let mut pts: Vec<Pt> = (0..30).map(|i| Pt { x: 10.0 + i as f32 * 4.0, y: 20.0, p: 1.0, ..Pt::default() }).collect();
+    pts.extend((1..30).map(|i| Pt { x: 126.0, y: 20.0 + i as f32 * 4.0, p: 1.0, ..Pt::default() }));
+    let last_angle = |b: &Brush| stamps(b, &pts).last().map_or(0.0, |d| d.angle);
+    let free = last_angle(&b);
+    b.vals.set(key::ANGLE_LOCK, 1.0);
+    let locked = last_angle(&b);
+    assert!((free - locked).abs() > 0.5, "a locked tip keeps the first direction, got {free} and {locked}");
+    b.vals.set(key::ANGLE_LOCK, 0.0);
+    b.vals.set(key::ANGLE_FAN, 95.0);
+    let fanned = last_angle(&b);
+    assert!((free - fanned).abs() > 0.05, "a fanned tip trails the line, got {free} and {fanned}");
 }

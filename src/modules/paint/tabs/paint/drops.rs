@@ -9,7 +9,7 @@ use super::{Paint, Tool};
 use crate::gfx::brush::editor::{self, View, flag, num};
 use crate::gfx::brush::engines;
 use crate::gfx::brush::model::Brush;
-use crate::gfx::brush::settings::{APPS, Dyn, RAND, ROUND_TIP, Vals, find, paint_app_index};
+use crate::gfx::brush::settings::{APPS, DIR, Dyn, RAND, ROUND_TIP, Vals, find, paint_app_index};
 use crate::gfx::brush::settings::{Key, key};
 use crate::theme::{self, size};
 use eframe::egui::{self, Rect, Sense, vec2};
@@ -271,7 +271,7 @@ impl Paint {
                 }
                 num(ui, b, key::HARDNESS, "Hardness", "How crisp the edge is", 0.0..=100.0);
                 if !eraser {
-                    table(ui, br, "Tip shape", &[key::ANGLE, key::ROUNDNESS]);
+                    table(ui, br, "Tip shape", &[key::ANGLE, key::ROUNDNESS, key::ANGLE_LOCK, key::ANGLE_FAN]);
                 }
             }
             "Stroke" => {
@@ -299,7 +299,10 @@ impl Paint {
             "Spray" => table(ui, br, "Spray", &[]),
             "Bristles" => table(ui, br, "Bristles", &[]),
             "Edges" => table(ui, br, "Edges & effects", &[]),
-            _ => num(ui, b, key::STABILIZE, "Steady", "Smooths out a shaky hand", 0.0..=95.0),
+            _ => {
+                num(ui, b, key::STABILIZE, "Steady", "Smooths out a shaky hand", 0.0..=95.0);
+                stabilizer(ui, br);
+            }
         }
     }
 
@@ -370,6 +373,14 @@ fn motion(ui: &mut egui::Ui, br: &mut Brush, turns: bool, eraser: bool) {
             theme::section(ui, "Direction");
             super::pressure_panel::direction_rows(ui, &mut br.vals);
             angle_jitter(ui, &mut br.vals);
+            // Only a tip that follows the line has a direction to lock or fan.
+            if br.vals.dynm(key::ANGLE_DYN).src & DIR != 0 {
+                for id in [key::ANGLE_LOCK, key::ANGLE_FAN] {
+                    if let Some(s) = find(id) {
+                        editor::row(ui, br, s, View::PAINT);
+                    }
+                }
+            }
         }
         theme::section(ui, "Scatter");
         for id in [key::SCATTER, key::COUNT, key::COUNT_JITTER] {
@@ -444,6 +455,16 @@ fn engine_rows(ui: &mut egui::Ui, br: &mut Brush) {
         theme::section(ui, "Filter brush");
         rows(ui, br, &[key::FILTER_KIND, key::FILTER_AMOUNT]);
     }
+}
+
+/// How the steadied pen follows the real one: the mode, and the rows that mode uses (Steady 0 turns it all off).
+fn stabilizer(ui: &mut egui::Ui, br: &mut Brush) {
+    let ids: &[Key] = match br.vals.pick(key::STAB_MODE) {
+        2 => &[key::STAB_MODE, key::STAB_RADIUS],
+        3 => &[key::STAB_MODE, key::STAB_MASS, key::STAB_DRAG],
+        _ => &[key::STAB_MODE],
+    };
+    rows(ui, br, ids);
 }
 
 /// Colour mixing and the wet brush's settings.

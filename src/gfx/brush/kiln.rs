@@ -111,12 +111,12 @@ struct Def {
 const BASE: Def = Def { name: "", group: "", note: "", soft: ROUND, tip: "", grain: "", set: &[], dyns: &[] };
 
 /// A dynamic: what drives it, its lowest value, its curve, and whether it runs the other way.
-const fn dy(src: u16, min: f32, curve: f32, reverse: bool) -> Dyn {
-    Dyn { src, min, curve, jitter: 0.5, reverse }
+const fn dy(src: u32, min: f32, curve: f32, reverse: bool) -> Dyn {
+    Dyn { src, min, curve, jitter: 0.5, reverse, mix: 0, own: [0.0; super::settings::SENSORS] }
 }
 /// A random dynamic: each stamp changes by up to `jitter` (an angle by up to that part of a turn).
 const fn rnd(jitter: f32) -> Dyn {
-    Dyn { src: RAND, min: 0.0, curve: 1.0, jitter, reverse: false }
+    Dyn { src: RAND, min: 0.0, curve: 1.0, jitter, reverse: false, mix: 0, own: [0.0; super::settings::SENSORS] }
 }
 /// The tip turns with the stroke.
 const FOLLOW: (Key, Dyn) = (key::ANGLE_DYN, dy(DIR, 0.0, 1.0, false));
