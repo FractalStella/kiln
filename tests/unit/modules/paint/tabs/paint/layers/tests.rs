@@ -823,10 +823,10 @@ fn effect_settings_are_saved_while_the_effects_are_off() {
     let mut b = live();
     let mut s = Stack::default();
     s.add(&mut b, None, None);
-    s.list[1].effects.outline.size = 7;
+    s.list[1].effects.outline.rings[0].size = 7;
     let (meta, pics) = s.save(&b).unwrap().unwrap();
     let (t, _) = Stack::load(&meta, &pics, &s.flat(&b), 4, 4).unwrap();
-    assert_eq!(t.list[1].effects.outline.size, 7);
+    assert_eq!(t.list[1].effects.outline.rings[0].size, 7);
 }
 /// Equal but for rounding: a merge mixes the same layers in another order of steps.
 fn near(a: &[u8], b: &[u8]) -> bool {

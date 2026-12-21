@@ -17,7 +17,8 @@ fn dot() -> Vec<u8> {
 
 fn outline(size: u32) -> Effects {
     let mut e = Effects::default();
-    e.outline = Outline { on: true, colour: BLACK, size };
+    e.outline.on = true;
+    e.outline.rings[0] = Ring { colour: BLACK, size };
     e
 }
 
@@ -105,7 +106,7 @@ fn the_stack_shows_effects_and_they_stay_editable() {
     assert_eq!(at(&flat, 5, 3, 2), BLACK);
     assert_eq!(at(&flat, 5, 4, 2)[3], 0);
     assert_eq!(b.get(3, 2)[3], 0, "the layer's own pixels are untouched");
-    s.list[0].effects.outline.size = 2;
+    s.list[0].effects.outline.rings[0].size = 2;
     assert_eq!(at(&s.flat(&b), 5, 4, 2), BLACK);
     s.list[0].effects.outline.on = false;
     assert_eq!(at(&s.flat(&b), 5, 3, 2)[3], 0);
@@ -162,4 +163,95 @@ fn faint_paint_gets_an_outline_as_strong_as_it_is_covered() {
     let near = at(&px, 9, 6, 4)[3];
     assert!(near > 0 && near < 255, "a soft stroke gets a fainter outline, not none");
     assert_eq!(at(&px, 9, 7, 4)[3], 0);
+}
+
+const WHITE: [u8; 4] = [255, 255, 255, 255];
+
+/// A 1 px white ring inside a 1 px black one (QA-0262).
+fn two_rings() -> Effects {
+    let mut e = outline(1);
+    e.outline.rings[0].colour = WHITE;
+    assert!(e.outline.add_ring());
+    e.outline.rings[1].colour = BLACK;
+    e
+}
+
+#[test]
+fn rings_nest_inside_first() {
+    let e = two_rings();
+    assert_eq!(e.outline.used().len(), 2);
+    assert_eq!(e.reach(), 3, "the rings' sizes add up");
+    let px = render(&e, &dot(), 9, 9);
+    assert_eq!(at(&px, 9, 5, 4), WHITE, "the first ring sits on the paint");
+    assert_eq!(at(&px, 9, 6, 4), BLACK, "the next ring goes around it");
+    assert_eq!(at(&px, 9, 8, 4)[3], 0);
+}
+
+#[test]
+fn rings_add_up_to_four_and_one_always_stays() {
+    let mut e = two_rings();
+    assert!(e.outline.add_ring() && e.outline.add_ring());
+    assert!(!e.outline.add_ring(), "at most MAX_RINGS");
+    assert_eq!(e.outline.used().len(), MAX_RINGS);
+    e.outline.remove_ring(0);
+    assert_eq!(e.outline.used()[0].colour, BLACK, "the rings outside move in");
+    for _ in 0..MAX_RINGS {
+        e.outline.remove_ring(0);
+    }
+    assert_eq!(e.outline.used().len(), 1);
+}
+
+#[test]
+fn rings_survive_json_and_the_old_format_loads_as_one_ring() {
+    let e = two_rings();
+    assert_eq!(Effects::from_json(&e.json()), e);
+    let old = serde_json::json!({ "outline": { "on": true, "colour": [1, 2, 3, 255], "size": 9 } });
+    let o = Effects::from_json(&old).outline;
+    assert_eq!(o.used(), &[Ring { colour: [1, 2, 3, 255], size: 9 }]);
+}
+
+/// A 7 by 7 canvas: an empty bottom layer, then a folder holding a layer with a red dot in the middle.
+fn dot_in_folder() -> (Stack, PixBuf) {
+    let mut b = PixBuf::new(7, 7, vec![0u8; 7 * 7 * 4]);
+    let mut s = Stack::default();
+    s.add_folder(&mut b);
+    let mut px = vec![0u8; 7 * 7 * 4];
+    px[(3 * 7 + 3) * 4..(3 * 7 + 3) * 4 + 4].copy_from_slice(&RED);
+    s.add(&mut b, Some(px), Some("Dot".into()));
+    s.switch(&mut b, 0);
+    (s, b)
+}
+
+#[test]
+fn a_folder_takes_effects_from_what_its_contents_show() {
+    let (mut s, mut b) = dot_in_folder();
+    assert!(s.list[2].folder && s.list[1].parent == s.list[2].uid);
+    s.list[2].effects = outline(1);
+    assert!(!s.list[2].passes_through(), "effects need the folder's own picture");
+    let flat = s.flat(&b);
+    assert_eq!(at(&flat, 7, 3, 3), RED);
+    assert_eq!(at(&flat, 7, 4, 3), BLACK);
+    assert_eq!(at(&flat, 7, 5, 3)[3], 0);
+    assert!(s.draw_plan(&b).is_some(), "the GPU draws a folder's effects");
+    // A layer's own effects inside it count as part of the folder's shape: the folder's ring goes around them.
+    s.list[1].effects = outline(1);
+    s.list[1].effects.outline.rings[0].colour = WHITE;
+    let flat = s.flat(&b);
+    assert_eq!(at(&flat, 7, 4, 3), WHITE);
+    assert_eq!(at(&flat, 7, 5, 3), BLACK);
+    assert_eq!(s.fx_area(Rect::new(3, 3, 1, 1)), Rect::new(3, 3, 1, 1), "the current layer has no effects");
+    s.switch(&mut b, 1);
+    assert_eq!(s.fx_reach(), 4, "a stroke inside reaches out by the layer's and the folder's effects");
+}
+
+#[test]
+fn convert_to_layer_keeps_the_folders_effects() {
+    let (mut s, mut b) = dot_in_folder();
+    s.list[2].effects = outline(1);
+    let look = s.flat(&b);
+    s.switch(&mut b, 2);
+    s.convert_to_layer(&mut b);
+    let k = s.active;
+    assert!(!s.list[k].folder && s.list[k].effects == outline(1));
+    assert_eq!(s.flat(&b), look);
 }

@@ -17,19 +17,6 @@ pub fn values_to_mask(values: &[u8]) -> Vec<u8> {
     values.iter().flat_map(|&v| [v, v, v, 255]).collect()
 }
 
-/// Two per-pixel coverages multiplied; either may be missing.
-pub(super) fn times(a: Option<Vec<u8>>, b: Option<Vec<u8>>) -> Option<Vec<u8>> {
-    match (a, b) {
-        (Some(mut a), Some(b)) => {
-            for (x, y) in a.iter_mut().zip(b) {
-                *x = ((*x as u32 * y as u32) / 255) as u8;
-            }
-            Some(a)
-        }
-        (a, b) => a.or(b),
-    }
-}
-
 impl Layer {
     /// Moves the mask between kept and put away so it matches `masked` (after undo or redo changed `masked`); a mask
     /// that comes back with nothing kept is all white.
