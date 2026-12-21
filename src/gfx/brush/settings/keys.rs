@@ -257,6 +257,28 @@ pub mod key {
     pub const WET_LOAD_DYN: Key = Key("wet_load_dyn");
     pub const WET_ON: Key = Key("wet_on");
     pub const WET_TIME: Key = Key("wet_time");
+    pub const ENGINE: Key = Key("engine");
+    pub const SMEAR_MODE: Key = Key("smear_mode");
+    pub const SMEAR_RADIUS: Key = Key("smear_radius");
+    pub const SMEAR_LIGHT: Key = Key("smear_light");
+    pub const FILTER_KIND: Key = Key("filter_kind");
+    pub const FILTER_AMOUNT: Key = Key("filter_amount");
+    pub const DEFORM: Key = Key("deform");
+    pub const DEFORM_AMOUNT: Key = Key("deform_amount");
+    pub const HATCH_ANGLE: Key = Key("hatch_angle");
+    pub const HATCH_GAP: Key = Key("hatch_gap");
+    pub const HATCH_THICK: Key = Key("hatch_thick");
+    pub const HATCH_CROSS: Key = Key("hatch_cross");
+    pub const GRID_CELLS: Key = Key("grid_cells");
+    pub const GRID_DOT: Key = Key("grid_dot");
+    pub const GRID_JITTER: Key = Key("grid_jitter");
+    pub const GRID_RAND_OP: Key = Key("grid_rand_op");
+    pub const CURVE_WIDTH: Key = Key("curve_width");
+    pub const CURVE_REACH: Key = Key("curve_reach");
+    pub const CURVE_HISTORY: Key = Key("curve_history");
+    pub const CURVE_OPACITY: Key = Key("curve_opacity");
+    pub const NORMAL_SRC: Key = Key("normal_src");
+    pub const NORMAL_FLAT: Key = Key("normal_flat");
 }
 
 /// Every id that has a constant, for the test that compares them with `TABLE`.
@@ -481,4 +503,26 @@ pub const ALL: &[Key] = &[
     key::WET_LOAD_DYN,
     key::WET_ON,
     key::WET_TIME,
+    key::ENGINE,
+    key::SMEAR_MODE,
+    key::SMEAR_RADIUS,
+    key::SMEAR_LIGHT,
+    key::FILTER_KIND,
+    key::FILTER_AMOUNT,
+    key::DEFORM,
+    key::DEFORM_AMOUNT,
+    key::HATCH_ANGLE,
+    key::HATCH_GAP,
+    key::HATCH_THICK,
+    key::HATCH_CROSS,
+    key::GRID_CELLS,
+    key::GRID_DOT,
+    key::GRID_JITTER,
+    key::GRID_RAND_OP,
+    key::CURVE_WIDTH,
+    key::CURVE_REACH,
+    key::CURVE_HISTORY,
+    key::CURVE_OPACITY,
+    key::NORMAL_SRC,
+    key::NORMAL_FLAT,
 ];
