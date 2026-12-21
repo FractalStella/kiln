@@ -32,14 +32,15 @@ fn effector(d: Dyn) -> Vec<u8> {
     }
     let m = (d.min * 100.0).round() as u32;
     let rnd = if d.src & RAND != 0 { ((1.0 - d.jitter) * 100.0).round() as u32 } else { m };
-    let press = if (d.curve - 1.0).abs() < 0.01 {
+    // A reversed dynamic (QA-0267) is a falling curve.
+    let press = if (d.curve - 1.0).abs() < 0.01 && !d.reverse {
         points(&[(0.0, 0.0), (1.0, 1.0)])
     } else {
         points(
             &(0..=4)
                 .map(|i| {
                     let x = i as f64 / 4.0;
-                    (x, x.powf(d.curve as f64))
+                    (x, (if d.reverse { 1.0 - x } else { x }).powf(d.curve as f64))
                 })
                 .collect::<Vec<_>>(),
         )
