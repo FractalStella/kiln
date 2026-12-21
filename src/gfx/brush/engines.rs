@@ -1,0 +1,367 @@
+//! Brush engines beyond the plain pixel brush, and brushes that move the picture instead of laying paint: Hatching,
+//! Grid, Curve and Tangent normal engines, Deform, and the options of Smudge (Smearing or Dulling, Smudge radius,
+//! Paint thickness). A filter can also be a brush: Paint registers what the Filter menu does (`set_filters`) and the
+//! stroke applies it where the stamps cover. Written from Krita's manual (docs.krita.org), never from its code.
+
+use super::engine::{Dab, Store};
+use super::model::Brush;
+use super::settings::{KILN, key};
+
+/// The "engine" setting's choices; 0 is the plain pixel brush.
+pub const ENGINES: &[&str] = &["Pixel", "Hatching", "Grid", "Curve", "Tangent normal"];
+pub const HATCHING: usize = 1;
+pub const GRID: usize = 2;
+pub const CURVE: usize = 3;
+pub const NORMAL: usize = 4;
+
+/// The filters a brush can apply, in the "filter_kind" setting's order. Paint maps each to its Filter menu entry.
+pub const FILTER_NAMES: &[&str] = &[
+    "Blur",
+    "Lens blur",
+    "Motion blur",
+    "Sharpen",
+    "High pass",
+    "Pixelate",
+    "Emboss",
+    "Find edges",
+    "Glow",
+    "Add noise",
+    "Colour fringe",
+    "Halftone",
+    "Posterize",
+    "Ordered dither",
+    "Reduce colours",
+];
+
+/// The "deform" setting's choices; 0 is off.
+pub const DEFORMS: &[&str] =
+    &["Off", "Grow", "Shrink", "Swirl clockwise", "Swirl counter-clockwise", "Move", "Lens zoom in", "Lens zoom out", "Colour deformation"];
+
+/// Which engine the brush uses (Kiln Paint only).
+pub fn kind(app: u8, b: &Brush) -> usize {
+    if app == KILN { b.pick(app, key::ENGINE) } else { 0 }
+}
+
+/// A number 0..1 that depends only on its inputs, so a pattern is the same every time a stamp is laid.
+fn hash(x: i32, y: i32, salt: u32) -> f32 {
+    let mut h = (x as u32).wrapping_mul(0x8DA6_B343) ^ (y as u32).wrapping_mul(0xD816_3841) ^ salt.wrapping_mul(0xCB1A_B31F);
+    h ^= h >> 13;
+    h = h.wrapping_mul(0x5BD1_E995);
+    h ^= h >> 15;
+    (h >> 8) as f32 / 16_777_216.0
+}
+
+/// How much of a one-pixel-wide edge a pixel at `dist` from a shape's edge (negative inside) is covered.
+fn edge(dist: f32) -> f32 {
+    (0.5 - dist).clamp(0.0, 1.0)
+}
+
+/// The Hatching engine: the tip is filled with parallel lines (and a second set across them), fixed to the canvas so
+/// overlapping stamps draw the same lines.
+#[derive(Clone, Copy, Debug)]
+pub struct Hatch {
+    angle: f32,
+    gap: f32,
+    thick: f32,
+    cross: bool,
+}
+
+impl Hatch {
+    pub fn of(app: u8, b: &Brush) -> Option<Hatch> {
+        (kind(app, b) == HATCHING).then(|| Hatch {
+            angle: b.num(app, key::HATCH_ANGLE).to_radians(),
+            gap: b.num(app, key::HATCH_GAP) / 100.0,
+            thick: b.num(app, key::HATCH_THICK) / 100.0,
+            cross: b.on(app, key::HATCH_CROSS),
+        })
+    }
+
+    /// How much of the pixel at canvas point (x, y) a line covers, for a tip of radius `r`: the gap between lines is
+    /// a share of the tip's width.
+    pub fn at(&self, x: f32, y: f32, r: f32) -> f32 {
+        let gap = (2.0 * r * self.gap).max(2.0);
+        let width = (gap * self.thick).max(1.0);
+        let line = |a: f32| {
+            let (s, c) = a.sin_cos();
+            let across = (-x * s + y * c) / gap;
+            let to_line = (across - across.round()).abs() * gap;
+            edge(to_line - width * 0.5)
+        };
+        let m = line(self.angle);
+        if self.cross { m.max(line(self.angle + std::f32::consts::FRAC_PI_2)) } else { m }
+    }
+}
+
+/// The Grid engine: the tip is filled with a grid of dots, each its own size, place and strength.
+#[derive(Clone, Copy, Debug)]
+pub struct Grid {
+    cells: f32,
+    dot: f32,
+    jitter: f32,
+    rand_op: f32,
+}
+
+impl Grid {
+    pub fn of(app: u8, b: &Brush) -> Option<Grid> {
+        (kind(app, b) == GRID).then(|| Grid {
+            cells: b.num(app, key::GRID_CELLS).max(1.0),
+            dot: b.num(app, key::GRID_DOT) / 100.0,
+            jitter: b.num(app, key::GRID_JITTER) / 100.0,
+            rand_op: b.num(app, key::GRID_RAND_OP) / 100.0,
+        })
+    }
+
+    /// How much of the pixel at canvas point (x, y) a dot covers, for a tip of radius `r`: the tip's width holds
+    /// `cells` dots.
+    pub fn at(&self, x: f32, y: f32, r: f32) -> f32 {
+        let cell = (2.0 * r / self.cells).max(2.0);
+        let (ci, cj) = ((x / cell).floor() as i32, (y / cell).floor() as i32);
+        // A dot can wander up to half a cell, so the neighbours' dots can reach this pixel too.
+        let mut best = 0.0f32;
+        for j in cj - 1..=cj + 1 {
+            for i in ci - 1..=ci + 1 {
+                let (jx, jy) = ((hash(i, j, 1) - 0.5) * self.jitter, (hash(i, j, 2) - 0.5) * self.jitter);
+                let (cx, cy) = ((i as f32 + 0.5 + jx) * cell, (j as f32 + 0.5 + jy) * cell);
+                let radius = (cell * self.dot * 0.5).max(0.5);
+                let m = edge((x - cx).hypot(y - cy) - radius) * (1.0 - self.rand_op * hash(i, j, 3));
+                best = best.max(m);
+            }
+        }
+        best
+    }
+}
+
+/// The Curve engine: instead of a tip, each stamp joins the stroke's recent stamps to this one with thin lines.
+#[derive(Clone, Copy, Debug)]
+pub struct CurveLines {
+    /// Line width in pixels, how far a line reaches in brush sizes, how many past stamps it joins, its strength.
+    pub width: f32,
+    pub reach: f32,
+    pub history: usize,
+    pub opacity: f32,
+}
+
+impl CurveLines {
+    pub fn of(app: u8, b: &Brush) -> Option<CurveLines> {
+        (kind(app, b) == CURVE).then(|| CurveLines {
+            width: b.num(app, key::CURVE_WIDTH),
+            reach: b.num(app, key::CURVE_REACH) / 100.0,
+            history: b.num(app, key::CURVE_HISTORY).round().max(2.0) as usize,
+            opacity: b.num(app, key::CURVE_OPACITY) / 100.0,
+        })
+    }
+
+    /// The dabs of the lines from `trail` (earlier stamp places) to `to`, copied from `base`; `size` is the tip's
+    /// width, which sets how far a line may reach. Longer lines are fainter.
+    pub fn lines(&self, trail: &[(f32, f32)], to: (f32, f32), size: f32, base: &Dab, out: &mut Vec<Dab>) {
+        let limit = (size * self.reach).max(1.0);
+        let r = (self.width * 0.5).max(0.3);
+        for &(px, py) in trail {
+            let len = (to.0 - px).hypot(to.1 - py);
+            if len < 1.0 || len > limit {
+                continue;
+            }
+            let fade = 1.0 - len / limit;
+            let steps = ((len / r).ceil() as i32).clamp(1, 240);
+            for k in 0..=steps {
+                let t = k as f32 / steps as f32;
+                out.push(Dab { x: px + (to.0 - px) * t, y: py + (to.1 - py) * t, r, cap: base.cap * self.opacity * fade, ..*base });
+            }
+        }
+    }
+}
+
+/// The Tangent normal engine's colour: the direction a surface faces, as a normal-map colour. `from_tilt` reads it
+/// from the pen's lean (`tilt` 0 upright to 1 flat, `az` its direction); otherwise from the stroke's direction `dir`,
+/// leaning over by `lean` (0 faces straight out, 1 lies along the stroke).
+pub fn normal_colour(from_tilt: bool, lean: f32, dir: f32, tilt: f32, az: f32) -> [f32; 3] {
+    let (k, a) = if from_tilt { (tilt.clamp(0.0, 1.0), az) } else { (lean.clamp(0.0, 1.0), dir) };
+    let (nx, ny) = (a.cos() * k, a.sin() * k);
+    let nz = (1.0 - k * k).max(0.0).sqrt();
+    [nx * 0.5 + 0.5, ny * 0.5 + 0.5, nz * 0.5 + 0.5]
+}
+
+/// The picture at a point between pixels (premultiplied, bilinear), as it stands now with the stroke in it.
+pub fn bilinear<S: Store>(buf: &mut S, fx: f32, fy: f32) -> Option<[f32; 4]> {
+    let (w, h) = buf.size();
+    let (fx, fy) = ((fx - 0.5).clamp(0.0, (w - 1) as f32), (fy - 0.5).clamp(0.0, (h - 1) as f32));
+    let (ix, iy) = (fx.floor() as usize, fy.floor() as usize);
+    let (tx, ty) = (fx - ix as f32, fy - iy as f32);
+    let (jx, jy) = ((ix + 1).min(w - 1), (iy + 1).min(h - 1));
+    let (p00, p10, p01, p11) = (buf.shown(ix, iy)?, buf.shown(jx, iy)?, buf.shown(ix, jy)?, buf.shown(jx, jy)?);
+    Some(std::array::from_fn(|k| {
+        let top = p00[k] + (p10[k] - p00[k]) * tx;
+        let bottom = p01[k] + (p11[k] - p01[k]) * tx;
+        top + (bottom - top) * ty
+    }))
+}
+
+/// How a smudge moves the picture (the "Engine" settings of a brush with Smear).
+#[derive(Clone, Copy, Debug)]
+pub struct Smudge {
+    /// The Smear setting, 0 to 1.
+    pub amount: f32,
+    /// The Soften setting, 0 to 1: blurs the picture as it is pushed.
+    pub soften: f32,
+    /// Dulling: the stamp pulls every pixel towards the average colour around it, instead of dragging the picture.
+    pub dull: bool,
+    /// Smudge radius, 0 to 1: how far round the point the colour is read (0 uses Soften's reach).
+    pub radius: f32,
+    /// Paint thickness: only the lightness moves, the colours stay.
+    pub light: bool,
+}
+
+impl Smudge {
+    pub fn of(app: u8, b: &Brush) -> Smudge {
+        let kiln = app == KILN;
+        Smudge {
+            amount: if kiln { b.num(app, key::SMEAR) / 100.0 } else { 0.0 },
+            soften: b.num(app, key::WET_BLUR) / 100.0,
+            dull: kiln && b.pick(app, key::SMEAR_MODE) == 1,
+            radius: if kiln { b.num(app, key::SMEAR_RADIUS) / 100.0 } else { 0.0 },
+            light: kiln && b.on(app, key::SMEAR_LIGHT),
+        }
+    }
+
+    /// How far round a point a smudge reads, in pixels, for a tip of radius `r`.
+    pub fn reach(&self, r: f32) -> f32 {
+        r * (self.soften * 0.35).max(self.radius * 0.6)
+    }
+
+    /// The average of the picture round (x, y) out to `reach`: the colour a Dulling stamp pulls towards.
+    pub fn average<S: Store>(&self, buf: &mut S, x: f32, y: f32, reach: f32) -> Option<[f32; 4]> {
+        let mut sum = [0.0f32; 4];
+        let mut n = 0.0;
+        for ring in 0..3 {
+            let (count, dist) = if ring == 0 { (1, 0.0) } else { (8, reach * ring as f32 * 0.5) };
+            for k in 0..count {
+                let a = k as f32 / count as f32 * std::f32::consts::TAU;
+                if let Some(p) = bilinear(buf, x + a.cos() * dist, y + a.sin() * dist) {
+                    (0..4).for_each(|i| sum[i] += p[i]);
+                    n += 1.0;
+                }
+            }
+        }
+        (n > 0.0).then(|| sum.map(|v| v / n))
+    }
+
+    /// `here` moved a share `t` towards `src` (both premultiplied): all four channels, or with Paint thickness only
+    /// the lightness, so the colour stays and a thick stroke's highlights smear.
+    pub fn blend(&self, here: [f32; 4], src: [f32; 4], t: f32) -> [f32; 4] {
+        if !self.light {
+            return std::array::from_fn(|k| here[k] + (src[k] - here[k]) * t);
+        }
+        let lum = |p: [f32; 4]| 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2];
+        let (lh, ls) = (lum(here), lum(src));
+        let k = if lh > 1e-4 { (lh + (ls - lh) * t) / lh } else { 1.0 };
+        let a = here[3];
+        [(here[0] * k).min(a), (here[1] * k).min(a), (here[2] * k).min(a), a]
+    }
+}
+
+/// The "deform" setting and its strength.
+#[derive(Clone, Copy, Debug)]
+pub struct Deform {
+    pub mode: usize,
+    pub amount: f32,
+}
+
+impl Deform {
+    pub fn of(app: u8, b: &Brush) -> Option<Deform> {
+        if app != KILN {
+            return None;
+        }
+        let mode = b.pick(app, key::DEFORM);
+        (mode > 0 && mode < DEFORMS.len()).then(|| Deform { mode, amount: b.num(app, key::DEFORM_AMOUNT) / 100.0 })
+    }
+
+    /// Lays one deforming stamp: each pixel the stamp covers (`cover`, over the box `x0..=x1`, `y0..=y1`, negative
+    /// where it lays nothing) takes the colour of a point displaced from it. All reads come before any write.
+    /// `moved` is scratch space kept between stamps.
+    pub fn stamp<S: Store>(
+        &self,
+        buf: &mut S,
+        d: &Dab,
+        cover: &[f32],
+        (x0, y0, x1, y1): (usize, usize, usize, usize),
+        moved: &mut Vec<(usize, usize, [f32; 4])>,
+    ) {
+        let bw = x1 - x0 + 1;
+        let strength = (self.amount * d.alpha.min(1.0) * d.cap).clamp(0.0, 1.0);
+        let r = d.r.max(0.5);
+        moved.clear();
+        for y in y0..=y1 {
+            for x in x0..=x1 {
+                let m = cover[(y - y0) * bw + x - x0];
+                if m < 0.0 {
+                    continue;
+                }
+                let Some(here) = buf.shown(x, y) else { continue };
+                let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+                let (ox, oy) = (px - d.x, py - d.y);
+                let f = m.min(1.0);
+                // Where the colour for this pixel is read from.
+                let (sx, sy) = match self.mode {
+                    // Grow reads nearer the middle, so the picture swells out; Shrink the other way.
+                    1 => (d.x + ox * (1.0 - 0.15 * strength * f), d.y + oy * (1.0 - 0.15 * strength * f)),
+                    2 => (d.x + ox * (1.0 + 0.15 * strength * f), d.y + oy * (1.0 + 0.15 * strength * f)),
+                    // Swirl turns what is read about the middle, most at the middle and none at the edge.
+                    3 | 4 => {
+                        let turn = (if self.mode == 3 { -1.0 } else { 1.0 }) * 0.35 * strength * f;
+                        let (s, c) = turn.sin_cos();
+                        (d.x + ox * c - oy * s, d.y + ox * s + oy * c)
+                    }
+                    // Move drags the picture along the stroke.
+                    5 => (px + d.back.0 * strength * f, py + d.back.1 * strength * f),
+                    // A lens: a bulge with the profile of a ball, strongest at the middle, nothing at the rim.
+                    6 | 7 => {
+                        let rho = (ox.hypot(oy) / r).min(1.0);
+                        let bulge = 0.3 * strength * (1.0 - rho * rho) * f;
+                        let k = if self.mode == 6 { 1.0 - bulge } else { 1.0 + bulge };
+                        (d.x + ox * k, d.y + oy * k)
+                    }
+                    // Colour deformation: every pixel takes the colour of a random neighbour.
+                    _ => {
+                        let a = hash(x as i32, y as i32, d.seed) * std::f32::consts::TAU;
+                        let dist = hash(x as i32, y as i32, d.seed ^ 0x55) * r * 0.5 * strength * f;
+                        (px + a.cos() * dist, py + a.sin() * dist)
+                    }
+                };
+                let src = bilinear(buf, sx, sy).unwrap_or(here);
+                let t = if self.mode == 8 || self.mode == 5 { 1.0 } else { (f * 2.0).min(1.0) };
+                moved.push((x, y, std::array::from_fn(|k| here[k] + (src[k] - here[k]) * t)));
+            }
+        }
+        for &(x, y, p) in moved.iter() {
+            if let Some(mut px) = buf.get(x, y) {
+                px.a = p[3];
+                px.c = [p[0], p[1], p[2]];
+                px.whole = true;
+                buf.set(x, y, px);
+            }
+        }
+    }
+}
+
+/// What the Filter menu does, handed over by Paint, which owns the filters: the picture `px` (straight alpha, `w` by
+/// `h`, starting at canvas point `at`) filtered by the filter at `kind` in `FILTER_NAMES`, with `amount` 0 to 1.
+pub struct Filters {
+    pub run: fn(kind: usize, amount: f32, px: &[[u8; 4]], w: usize, h: usize, at: [i32; 2]) -> Vec<[u8; 4]>,
+    /// How many pixels past an area the filter reads.
+    pub reach: fn(kind: usize, amount: f32) -> i32,
+}
+
+static FILTERS: std::sync::OnceLock<Filters> = std::sync::OnceLock::new();
+
+/// Paint calls this once; without it a filter brush paints nothing.
+pub fn set_filters(f: Filters) {
+    let _ = FILTERS.set(f);
+}
+
+pub fn filters() -> Option<&'static Filters> {
+    FILTERS.get()
+}
+
+#[cfg(test)]
+#[path = "../../../tests/unit/gfx/brush/engines/tests.rs"]
+mod tests;

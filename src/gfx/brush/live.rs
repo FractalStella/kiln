@@ -81,6 +81,8 @@ pub enum Paints {
     Dither,
     Clone,
     Heal,
+    /// Runs a filter (the "filter_kind" setting) where the stroke passes.
+    Filter,
 }
 
 impl Paints {
@@ -93,6 +95,7 @@ impl Paints {
             1 => Paints::Dither,
             2 => Paints::Clone,
             3 => Paints::Heal,
+            4 => Paints::Filter,
             _ => Paints::Colour,
         }
     }
@@ -632,6 +635,13 @@ impl Stroke {
         let heal = (source.is_some() && self.paints == Paints::Heal).then(|| heal_reach(app, b));
         // Two box passes reach twice the radius.
         let pad = heal.map_or(pad, |r| pad.max(r as i32 * 2));
+        // A filter brush: the filter and how strong, and how far past its area it reads.
+        let filter = (self.paints == Paints::Filter).then(|| (b.pick(app, key::FILTER_KIND), b.num(app, key::FILTER_AMOUNT) / 100.0));
+        let hooks = super::engines::filters().filter(|_| filter.is_some());
+        let pad = match (filter, hooks) {
+            (Some((kind, amount)), Some(f)) => pad.max((f.reach)(kind, amount)),
+            _ => pad,
+        };
         let dither = (self.paints == Paints::Dither).then(|| (b.pick(app, key::DITHER_PAT), b.num(app, key::DITHER_DENSITY) / 100.0));
         let (second, clear) = (self.look.second, self.clear);
         let window = |p: i32| ((r.0 - p).max(0), (r.1 - p).max(0), (r.2 + p).min(cw - 1), (r.3 + p).min(ch - 1));
@@ -672,6 +682,27 @@ impl Stroke {
                     .collect();
                 engine::blur_pixels(&src, w, h, r)
             });
+            // The filter brush: the whole window filtered, as the picture was when the stroke began, premultiplied.
+            let filtered: Option<Vec<[f32; 4]>> = match (filter, hooks) {
+                (Some((kind, amount)), Some(f)) => {
+                    let src: Vec<[u8; 4]> = (0..w * h)
+                        .map(|i| {
+                            let (px, py) = at(i % w, i / w);
+                            g.cells.get(px, py).map_or_else(|| c.get(px, py), |cell| cell.base)
+                        })
+                        .collect();
+                    let done = (f.run)(kind, amount, &src, w, h, [x0, y0]);
+                    Some(
+                        done.iter()
+                            .map(|p| {
+                                let a = p[3] as f32 / 255.0;
+                                [p[0] as f32 / 255.0 * a, p[1] as f32 / 255.0 * a, p[2] as f32 / 255.0 * a, a]
+                            })
+                            .collect(),
+                    )
+                }
+                _ => None,
+            };
             // Clone and Heal: the copy for every pixel of the window, read as the picture was when the stroke began.
             let copied: Option<Vec<[u8; 4]>> = source.map(|s| {
                 let before = |x: i32, y: i32| g.cells.get(x, y).map_or_else(|| c.get(x, y), |cell| cell.base);
@@ -718,6 +749,10 @@ impl Stroke {
                     }
                     if let Some(soft) = &soft {
                         out.push((px, py, softened(cell.base, soft[i], al)));
+                        continue;
+                    }
+                    if let Some(filtered) = &filtered {
+                        out.push((px, py, softened(cell.base, filtered[i], al)));
                         continue;
                     }
                     if let Some(copied) = &copied {
