@@ -10,7 +10,7 @@
 //! over Kiln's window (`x11`).
 //! It is the newest reading, not one per stroke point: a pen's lean changes slowly next to how often Paint draws.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 /// The pen's lean, packed: tilt X and Y in degrees as two f32 halves; `NO_TILT` when no pen reports one.
 static TILT: AtomicU64 = AtomicU64::new(NO_TILT);
@@ -48,6 +48,43 @@ pub fn clear_tilt() {
 pub fn tilt() -> Option<Lean> {
     let v = TILT.load(Ordering::Relaxed);
     (v != NO_TILT).then(|| lean(f32::from_bits((v >> 32) as u32), f32::from_bits(v as u32)))
+}
+
+/// The pen's barrel rotation in degrees and its tangential pressure (the airbrush wheel or slider, 0 to 1), as f32
+/// bits; `NO_READING` (a NaN) when the pen reports none.
+static ROTATION: AtomicU32 = AtomicU32::new(NO_READING);
+static TANGENTIAL: AtomicU32 = AtomicU32::new(NO_READING);
+const NO_READING: u32 = 0x7fc0_0000;
+
+/// What the pen reports besides its lean, as the stroke engine reads it (`gfx::brush::engine::Pt`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Barrel {
+    /// A turn of the pen about its own axis, 0 to 1; None when the pen reports none.
+    pub rot: Option<f32>,
+    /// The airbrush wheel or slider, 0 to 1; None when the pen has none.
+    pub tang: Option<f32>,
+}
+
+/// A pen reported the turn of its barrel, in degrees.
+pub fn set_rotation(deg: f32) {
+    ROTATION.store(deg.to_bits(), Ordering::Relaxed);
+}
+
+/// A pen reported its wheel or slider, 0 to 1.
+pub fn set_tangential(v: f32) {
+    TANGENTIAL.store(v.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+}
+
+/// The pen left, or reports neither.
+pub fn clear_barrel() {
+    ROTATION.store(NO_READING, Ordering::Relaxed);
+    TANGENTIAL.store(NO_READING, Ordering::Relaxed);
+}
+
+/// The pen's latest rotation and wheel.
+pub fn barrel() -> Barrel {
+    let read = |a: &AtomicU32| Some(f32::from_bits(a.load(Ordering::Relaxed))).filter(|v| !v.is_nan());
+    Barrel { rot: read(&ROTATION).map(|d| d.rem_euclid(360.0) / 360.0), tang: read(&TANGENTIAL) }
 }
 
 /// One `frame` of a pen's events, in surface coordinates (logical pixels).
@@ -276,7 +313,7 @@ unsafe extern "system" fn on_pen(
 ) -> windows_sys::Win32::Foundation::LRESULT {
     use windows_sys::Win32::UI::Input::Pointer::{GetPointerPenInfo, POINTER_PEN_INFO};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        PEN_MASK_TILT_X, PEN_MASK_TILT_Y, WM_POINTERDOWN, WM_POINTERLEAVE, WM_POINTERUPDATE,
+        PEN_MASK_ROTATION, PEN_MASK_TILT_X, PEN_MASK_TILT_Y, WM_POINTERDOWN, WM_POINTERLEAVE, WM_POINTERUPDATE,
     };
     match msg {
         WM_POINTERDOWN | WM_POINTERUPDATE => {
@@ -290,9 +327,18 @@ unsafe extern "system" fn on_pen(
                 } else {
                     clear_tilt();
                 }
+                // Windows has no tangential pressure: only the turn of the barrel (0 to 359°).
+                if info.penMask & PEN_MASK_ROTATION != 0 {
+                    set_rotation(info.rotation as f32);
+                } else {
+                    clear_barrel();
+                }
             }
         }
-        WM_POINTERLEAVE => clear_tilt(),
+        WM_POINTERLEAVE => {
+            clear_tilt();
+            clear_barrel();
+        }
         _ => {}
     }
     // SAFETY: passes the message on unchanged to the window's own procedure (winit still reads the pressure).
@@ -330,8 +376,8 @@ mod x11 {
     use x11rb::protocol::xinput::{self, ConnectionExt as _, DeviceClassData, EventMask, XIEventMask};
     use x11rb::protocol::xproto::{Atom, ConnectionExt as _};
 
-    /// A tablet's tilt valuators: (axis number, min, max) for X and Y.
-    type Axes = (Option<(u16, f64, f64)>, Option<(u16, f64, f64)>);
+    /// A tablet's valuators as (axis number, min, max): tilt X, tilt Y, the wheel and the rotation.
+    type Axes = [Option<(u16, f64, f64)>; 4];
 
     fn fp(v: xinput::Fp3232) -> f64 {
         v.integral as f64 + v.frac as f64 / 4_294_967_296.0
@@ -354,7 +400,7 @@ mod x11 {
         let (conn, _) = x11rb::connect(None)?;
         conn.xinput_xi_query_version(2, 2)?.reply()?;
         let atom = |name: &[u8]| -> Result<Atom, Box<dyn std::error::Error>> { Ok(conn.intern_atom(false, name)?.reply()?.atom) };
-        let (tilt_x, tilt_y) = (atom(b"Abs Tilt X")?, atom(b"Abs Tilt Y")?);
+        let names = [atom(b"Abs Tilt X")?, atom(b"Abs Tilt Y")?, atom(b"Abs Wheel")?, atom(b"Abs Rz")?];
         // Device 1 is "all master devices": the pointer a pen drives. Raw motion is read on the root window because
         // while the tip is down winit's connection holds the pointer grab, and only raw events still reach other
         // clients then (XInput 2.1 and later). Enter and leave on Kiln's window say whether the pen is over Kiln.
@@ -372,16 +418,12 @@ mod x11 {
                     let axes = match tablets.get(&e.sourceid) {
                         Some(a) => *a,
                         None => {
-                            let a = axes(&conn, e.sourceid, tilt_x, tilt_y).unwrap_or_default();
+                            let a = axes(&conn, e.sourceid, names).unwrap_or_default();
                             tablets.insert(e.sourceid, a);
                             a
                         }
                     };
-                    let (Some(ax), Some(ay)) = axes else {
-                        super::clear_tilt();
-                        continue;
-                    };
-                    let (mut x, mut y) = (None, None);
+                    let mut got: [Option<f64>; 4] = [None; 4];
                     // The values come in the order of the valuator mask's set bits.
                     let mut values = e.axisvalues.iter();
                     for n in 0..(e.valuator_mask.len() * 32) as u16 {
@@ -389,22 +431,40 @@ mod x11 {
                             continue;
                         }
                         let Some(&v) = values.next() else { break };
-                        if n == ax.0 {
-                            x = Some(super::x11_degrees(fp(v), ax.1, ax.2));
-                        } else if n == ay.0 {
-                            y = Some(super::x11_degrees(fp(v), ay.1, ay.2));
+                        for (i, axis) in axes.iter().enumerate() {
+                            if axis.is_some_and(|a| a.0 == n) {
+                                got[i] = Some(fp(v));
+                            }
                         }
                     }
-                    // A motion carries only the valuators that changed: keep the other half of the last reading.
-                    if x.is_some() || y.is_some() {
+                    let degrees = |i: usize| match (got[i], axes[i]) {
+                        (Some(v), Some(a)) => Some(super::x11_degrees(v, a.1, a.2)),
+                        _ => None,
+                    };
+                    let unit = |i: usize| match (got[i], axes[i]) {
+                        (Some(v), Some(a)) if a.2 > a.1 => Some(((v - a.1) / (a.2 - a.1)).clamp(0.0, 1.0) as f32),
+                        _ => None,
+                    };
+                    if axes[0].is_none() || axes[1].is_none() {
+                        super::clear_tilt();
+                    } else if got[0].is_some() || got[1].is_some() {
+                        // A motion carries only the valuators that changed: keep the other half of the last reading.
                         let last = last_degrees();
-                        super::set_tilt(x.unwrap_or(last.0), y.unwrap_or(last.1));
+                        super::set_tilt(degrees(0).unwrap_or(last.0), degrees(1).unwrap_or(last.1));
+                    }
+                    if let Some(w) = unit(2) {
+                        super::set_tangential(w);
+                    }
+                    // The rotation axis spans a whole turn.
+                    if let Some(r) = unit(3) {
+                        super::set_rotation(r * 360.0);
                     }
                 }
                 Event::XinputEnter(_) => inside = true,
                 Event::XinputLeave(_) => {
                     inside = false;
                     super::clear_tilt();
+                    super::clear_barrel();
                 }
                 Event::XinputDeviceChanged(e) => {
                     tablets.remove(&e.sourceid);
@@ -420,16 +480,13 @@ mod x11 {
         if v == super::NO_TILT { (0.0, 0.0) } else { (f32::from_bits((v >> 32) as u32), f32::from_bits(v as u32)) }
     }
 
-    fn axes(conn: &impl Connection, device: u16, tilt_x: Atom, tilt_y: Atom) -> Option<Axes> {
+    fn axes(conn: &impl Connection, device: u16, names: [Atom; 4]) -> Option<Axes> {
         let reply = conn.xinput_xi_query_device(device).ok()?.reply().ok()?;
-        let mut found: Axes = (None, None);
+        let mut found: Axes = [None; 4];
         for class in reply.infos.iter().flat_map(|i| &i.classes) {
             if let DeviceClassData::Valuator(v) = &class.data {
-                let axis = Some((v.number, fp(v.min), fp(v.max)));
-                if v.label == tilt_x {
-                    found.0 = axis;
-                } else if v.label == tilt_y {
-                    found.1 = axis;
+                if let Some(i) = names.iter().position(|a| *a == v.label) {
+                    found[i] = Some((v.number, fp(v.min), fp(v.max)));
                 }
             }
         }
@@ -540,6 +597,7 @@ mod wl {
                     if slot.0.is_some() {
                         slot.1.gone = true;
                         super::clear_tilt();
+                        super::clear_barrel();
                         slot.1.viewport = slot.0.unwrap_or_default();
                     }
                     slot.0 = None;
@@ -547,6 +605,9 @@ mod wl {
                 E::Motion { x, y } => slot.1.pos = Some((x as f32, y as f32)),
                 E::Pressure { pressure } => slot.1.pressure = Some(pressure as f32 / PRESSURE_MAX),
                 E::Tilt { tilt_x, tilt_y } if slot.0.is_some() => super::set_tilt(tilt_x as f32, tilt_y as f32),
+                E::Rotation { degrees } if slot.0.is_some() => super::set_rotation(degrees as f32),
+                // The slider runs -65535 to 65535; the wheel of an airbrush pen is its tangential pressure.
+                E::Slider { position } if slot.0.is_some() => super::set_tangential((position as f32 + 65535.0) / 131070.0),
                 E::Down { .. } => slot.1.tip = Some(true),
                 E::Up => slot.1.tip = Some(false),
                 E::Button { button, state, .. } => {

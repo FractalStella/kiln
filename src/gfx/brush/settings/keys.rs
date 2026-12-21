@@ -39,6 +39,8 @@ pub mod key {
     use super::Key;
     pub const ANGLE: Key = Key("angle");
     pub const ANGLE_DYN: Key = Key("angle_dyn");
+    pub const ANGLE_FAN: Key = Key("angle_fan");
+    pub const ANGLE_LOCK: Key = Key("angle_lock");
     pub const ANTIALIAS: Key = Key("antialias");
     pub const BLEED: Key = Key("bleed");
     pub const BLEND: Key = Key("blend");
@@ -242,6 +244,10 @@ pub mod key {
     pub const SPRAY_SIZE: Key = Key("spray_size");
     pub const SPRAY_SIZE_DYN: Key = Key("spray_size_dyn");
     pub const STABILIZE: Key = Key("stabilize");
+    pub const STAB_DRAG: Key = Key("stab_drag");
+    pub const STAB_MASS: Key = Key("stab_mass");
+    pub const STAB_MODE: Key = Key("stab_mode");
+    pub const STAB_RADIUS: Key = Key("stab_radius");
     pub const TAPER_DENSITY: Key = Key("taper_density");
     pub const TAPER_END: Key = Key("taper_end");
     pub const TAPER_MODE: Key = Key("taper_mode");
@@ -299,6 +305,8 @@ pub mod key {
 pub const ALL: &[Key] = &[
     key::ANGLE,
     key::ANGLE_DYN,
+    key::ANGLE_FAN,
+    key::ANGLE_LOCK,
     key::ANTIALIAS,
     key::BLEED,
     key::BLEND,
@@ -502,6 +510,10 @@ pub const ALL: &[Key] = &[
     key::SPRAY_SIZE,
     key::SPRAY_SIZE_DYN,
     key::STABILIZE,
+    key::STAB_DRAG,
+    key::STAB_MASS,
+    key::STAB_MODE,
+    key::STAB_RADIUS,
     key::TAPER_DENSITY,
     key::TAPER_END,
     key::TAPER_MODE,

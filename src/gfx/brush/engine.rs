@@ -1,13 +1,16 @@
 use super::engines::bristle::{self, Hairs};
 use super::engines::stroke::Other;
 use super::model::Brush;
-use super::settings::{CSP, DIR, DIST, Dyn, FADE, FUZZ_STROKE, KILN, PC, PRESS, PRESS_IN, PS, RAND, ROT, SPEED, TILT, TIME, WHEEL};
+use super::settings::{
+    CSP, DIR, DIST, Dyn, ELEV, FADE, FUZZ_STROKE, KILN, PC, PERSP, PRESS, PRESS_IN, PS, RAND, ROT, SENSORS, SPEED, TANG, TILT, TILT_DIR,
+    TILT_X, TILT_Y, TIME, WHEEL,
+};
 use super::tips::{Mask, Mips};
 pub use super::wet::Under;
 use super::wet::{Carry, Wet};
 use crate::gfx::brush::settings::key;
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub struct Pt {
     pub x: f32,
     pub y: f32,
@@ -22,6 +25,33 @@ pub struct Pt {
     pub pin: f32,
     pub dist: f32,
     pub fuzz: f32,
+    /// The pen's barrel rotation (a turn, 0 to 1) and tangential pressure (the airbrush wheel, 0 to 1), and how far
+    /// the point is from the stroke's vanishing point (0 at it, towards 1 far away; 1 where there is none).
+    pub rot: f32,
+    pub tang: f32,
+    pub persp: f32,
+}
+
+impl Default for Pt {
+    fn default() -> Pt {
+        // A point with no reading of the pen's wheel or a vanishing point is at their full value, so a brush that
+        // follows them is not dimmed by a mouse.
+        Pt {
+            x: 0.0,
+            y: 0.0,
+            p: 0.0,
+            tilt: 0.0,
+            az: 0.0,
+            speed: 0.0,
+            time: 0.0,
+            pin: 0.0,
+            dist: 0.0,
+            fuzz: 0.0,
+            rot: 1.0,
+            tang: 1.0,
+            persp: 1.0,
+        }
+    }
 }
 
 /// An angle difference the short way round, in -π..π: a pen's direction that crosses ±π between two points must not
@@ -168,7 +198,7 @@ pub(super) fn hsv_jitter(c: [f32; 3], dh: f32, ds: f32, dv: f32) -> [f32; 3] {
     }
 }
 
-fn sources(app: u8, d: Dyn) -> u16 {
+fn sources(app: u8, d: Dyn) -> u32 {
     if app != PS {
         return d.src;
     }
@@ -188,37 +218,78 @@ fn reversed(d: Dyn, x: f32) -> f32 {
 }
 pub(super) fn dynf(app: u8, d: Dyn, pt: &Pt, r: f32, idx: usize, fade: f32) -> f32 {
     let src = sources(app, d);
-    let k = |x: f32| d.min + (1.0 - d.min) * reversed(d, x).powf(d.curve.max(0.05));
-    let mut v = 1.0;
+    // Each input answers on its own curve (`Dyn::curve_of`), between the lowest value and 1.
+    let k = |bit: u32, x: f32| d.min + (1.0 - d.min) * reversed(d, x).powf(d.curve_of(bit).max(0.05));
+    let mut parts = [1.0f32; SENSORS];
+    let mut n = 0;
+    let mut put = |v: f32| {
+        parts[n] = v;
+        n += 1;
+    };
     if src & PRESS != 0 {
-        v *= k(pt.p);
+        put(k(PRESS, pt.p));
     }
     if src & TILT != 0 {
-        v *= k(pt.tilt);
+        put(k(TILT, pt.tilt));
     }
     if src & SPEED != 0 {
-        v *= k(1.0 - pt.speed);
+        put(k(SPEED, 1.0 - pt.speed));
     }
     if src & FADE != 0 {
         // Reversed, the setting fades in over the steps instead of out.
-        v *= 1.0 - (1.0 - d.min) * reversed(d, idx as f32 / fade.max(1.0));
+        put(1.0 - (1.0 - d.min) * reversed(d, idx as f32 / fade.max(1.0)));
     }
     if src & RAND != 0 {
-        v *= 1.0 - d.jitter * r;
+        put(1.0 - d.jitter * r);
     }
     if src & PRESS_IN != 0 {
-        v *= k(pt.pin);
+        put(k(PRESS_IN, pt.pin));
     }
     if src & DIST != 0 {
-        v *= k(1.0 - pt.dist);
+        put(k(DIST, 1.0 - pt.dist));
     }
     if src & TIME != 0 {
-        v *= k(1.0 - (pt.time / TIME_SPAN).min(1.0));
+        put(k(TIME, 1.0 - (pt.time / TIME_SPAN).min(1.0)));
     }
     if src & FUZZ_STROKE != 0 {
-        v *= 1.0 - d.jitter * pt.fuzz;
+        put(1.0 - d.jitter * pt.fuzz);
     }
-    v
+    // The lean as two numbers, each 0 to 1 with upright in the middle (a mouse leans nowhere).
+    if src & TILT_X != 0 {
+        put(k(TILT_X, 0.5 + 0.5 * pt.tilt * pt.az.cos()));
+    }
+    if src & TILT_Y != 0 {
+        put(k(TILT_Y, 0.5 + 0.5 * pt.tilt * pt.az.sin()));
+    }
+    if src & TILT_DIR != 0 {
+        put(k(TILT_DIR, pt.az.rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU));
+    }
+    if src & ELEV != 0 {
+        put(k(ELEV, 1.0 - pt.tilt));
+    }
+    if src & ROT != 0 {
+        put(k(ROT, pt.rot));
+    }
+    if src & TANG != 0 {
+        put(k(TANG, pt.tang));
+    }
+    if src & PERSP != 0 {
+        put(k(PERSP, pt.persp));
+    }
+    combine(d.mix, &parts[..n])
+}
+
+/// The inputs of a dynamic as one value (`MIXES`); no input at all leaves the setting as it is.
+fn combine(mix: u8, parts: &[f32]) -> f32 {
+    let Some(&first) = parts.first() else { return 1.0 };
+    let (hi, lo) = parts.iter().fold((first, first), |(h, l), &p| (h.max(p), l.min(p)));
+    match mix {
+        1 => parts.iter().sum::<f32>().min(1.0),
+        2 => hi,
+        3 => lo,
+        4 => hi - lo,
+        _ => parts.iter().product(),
+    }
 }
 
 /// Seconds a stroke takes to run the Time sensor from its start to its end.
@@ -278,6 +349,10 @@ pub struct Planner {
     idx: usize,
     dual_at: f32,
     dir: f32,
+    /// The direction the first stretch of the stroke took, which the tip keeps with Lock angle.
+    locked: Option<f32>,
+    /// The direction the tip has turned to so far, which Fan corners lets lag behind the line.
+    fan_dir: Option<f32>,
     /// Whether `dir` has been set by a piece of line yet.
     has_dir: bool,
     stroke_rand: f32,
@@ -330,6 +405,8 @@ impl Planner {
             dual_at: 0.0,
             dir: 0.0,
             has_dir: false,
+            locked: None,
+            fan_dir: None,
             stroke_rand,
             stroke_hsv,
             stroke_jit,
@@ -395,6 +472,10 @@ impl Planner {
                 az: a.az + turn(z.az - a.az) * t,
                 speed: m(a.speed, z.speed),
                 time: m(a.time, z.time),
+                rot: (a.rot + turn(z.rot * std::f32::consts::TAU - a.rot * std::f32::consts::TAU) / std::f32::consts::TAU * t)
+                    .rem_euclid(1.0),
+                tang: m(a.tang, z.tang),
+                persp: m(a.persp, z.persp),
                 ..a
             }
         };
@@ -474,9 +555,33 @@ impl Planner {
         self.stamp(b, look, pt, under, out);
     }
 
+    /// The direction the tip follows for a line going `dir`: the line's own, or with Lock angle the first one it took,
+    /// or with Fan corners the line's turned only part of the way each stamp, so a sharp corner is rounded off into a
+    /// fan of tips (Krita's drawing angle options; the angle's offset is the Angle setting itself).
+    fn tip_dir(&mut self, b: &Brush, dir: f32) -> f32 {
+        if self.app != KILN {
+            return dir;
+        }
+        if b.on(KILN, key::ANGLE_LOCK) {
+            if self.has_dir && self.locked.is_none() {
+                self.locked = Some(dir);
+            }
+            return self.locked.unwrap_or(dir);
+        }
+        let fan = (b.num(KILN, key::ANGLE_FAN) / 100.0).clamp(0.0, 0.98);
+        if fan <= 0.0 || !self.has_dir {
+            return dir;
+        }
+        let held = self.fan_dir.unwrap_or(dir);
+        let now = held + turn(dir - held) * (1.0 - fan);
+        self.fan_dir = Some(now);
+        now
+    }
+
     /// The stamps at one spacing step; returns the stamp size, which sets the gap to the next one.
     fn stamp(&mut self, b: &Brush, look: &Look, pt: Pt, under: &Under, out: &mut Vec<Dab>) -> f32 {
         let (app, at, idx, dir) = (self.app, self.at, self.idx, self.dir);
+        let tip_dir = self.tip_dir(b, dir);
         self.p_in = self.p_in.max(pt.p);
         let mut pt = pt;
         pt.pin = self.p_in;
@@ -577,7 +682,7 @@ impl Planner {
         }
         if app != PC {
             if asrc & DIR != 0 {
-                ang += dir;
+                ang += tip_dir;
             }
             if asrc & TILT != 0 {
                 ang += pt.az;
