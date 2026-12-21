@@ -342,6 +342,8 @@ impl Paint {
         doc.buf.revert();
         if soft_tool {
             let line = quickshape::outline(&found);
+            // A line, rectangle or quad keeps its corners sharp; an ellipse's many points make a smooth curve.
+            let sharp = matches!(found, quickshape::Snap::Line(..) | quickshape::Snap::Rect(..) | quickshape::Snap::Quad(..));
             let strokes = self.soft_strokes(doc, &eo, &brush, tool, line[0], line[0], a, o);
             let Some(Drag::Draw(d)) = &mut self.drag else { return };
             d.soft = strokes;
@@ -349,6 +351,9 @@ impl Paint {
             for p in &line[1..] {
                 for (flip, shifted, stroke) in &mut d.soft {
                     stroke.move_to(&mut doc.buf, mirrored(*p, *flip, *shifted), force, sel, true);
+                    if sharp {
+                        stroke.corner(&mut doc.buf, sel);
+                    }
                 }
             }
         } else {

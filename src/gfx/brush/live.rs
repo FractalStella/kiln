@@ -209,6 +209,10 @@ pub struct Stroke {
     planner: Planner,
     /// The steadied points so far, to draw the stroke again once its length is known.
     points: Vec<Pt>,
+    /// How many pieces between `points` are drawn: a piece waits for the point after it (see `walk_curve`).
+    drawn: usize,
+    /// The first point the next pieces may bend through: a sharp corner (`corner`) cuts the curve there.
+    knot: usize,
     /// Where the steadied pen is.
     pub pen: (f32, f32),
     /// How the pen leans (tilt 0 upright to 1 flat, direction in radians), for brushes that follow tilt (QA-0145).
@@ -284,6 +288,8 @@ impl Stroke {
             group: group.clone(),
             planner: Planner::new(app, brush, 1.0, seed, None, usize::MAX),
             points: vec![],
+            drawn: 0,
+            knot: 0,
             pen: at,
             lean: (0.0, 0.0),
             pace: AT_REST,
@@ -371,6 +377,8 @@ impl Stroke {
             self.walk(c, p, p, clip);
             return;
         }
+        // A pen held in place stamps where it is: the piece that led there is drawn first.
+        self.flush(c, clip);
         let group = self.group.clone();
         let sample = self.sample.clone();
         let dabs = group.with(|g| {
@@ -398,10 +406,24 @@ impl Stroke {
         let p = Pt { x: to.0, y: to.1, p: pressure.clamp(0.0, 1.0), tilt: self.lean.0, az: self.lean.1, speed: self.pace };
         self.points.push(p);
         // A piece is drawn once the point after it is known, so it can bend towards it (one pen event late).
-        let n = self.points.len();
-        if n >= 3 {
-            self.walk_curve(c, n - 3, clip);
+        while self.drawn + 2 < self.points.len() {
+            self.walk_curve(c, self.drawn, clip);
+            self.drawn += 1;
         }
+    }
+
+    /// Draws the pieces still waiting for a next point, ending them straight towards the pen.
+    fn flush(&mut self, c: &mut dyn Canvas, clip: Clip) {
+        while self.drawn + 1 < self.points.len() {
+            self.walk_curve(c, self.drawn, clip);
+            self.drawn += 1;
+        }
+    }
+
+    /// The stroke turns sharply at the pen's point: the curve does not round it (a snapped rectangle's corners).
+    pub fn corner(&mut self, c: &mut dyn Canvas, clip: Clip) {
+        self.flush(c, clip);
+        self.knot = self.points.len().saturating_sub(1);
     }
 
     /// Draws the piece from point `i` to `i + 1` as a curve through the points around it (centripetal Catmull-Rom),
@@ -410,7 +432,7 @@ impl Stroke {
     fn walk_curve(&mut self, c: &mut dyn Canvas, i: usize, clip: Clip) {
         let (p1, p2) = (self.points[i], self.points[i + 1]);
         let mirror = |a: Pt, b: Pt| Pt { x: 2.0 * a.x - b.x, y: 2.0 * a.y - b.y, ..a };
-        let p0 = if i > 0 { self.points[i - 1] } else { mirror(p1, p2) };
+        let p0 = if i > self.knot { self.points[i - 1] } else { mirror(p1, p2) };
         let p3 = self.points.get(i + 2).copied().unwrap_or_else(|| mirror(p2, p1));
         let chord = (p2.x - p1.x).hypot(p2.y - p1.y);
         // Pieces of about CURVE_STEP pixels: short enough that the straight bits between them do not show.
@@ -451,9 +473,7 @@ impl Stroke {
     /// it in turn until its "Stays wet" time is up. `now` is in seconds, on the same clock as earlier strokes.
     pub fn finish_on(&mut self, c: &mut dyn Canvas, clip: Clip, damp: &mut Damp, now: f64) {
         // The last piece waited for a point after it; there is none now.
-        if self.points.len() >= 2 {
-            self.walk_curve(c, self.points.len() - 2, clip);
-        }
+        self.flush(c, clip);
         let bled = self.bleed(c, clip, damp, now);
         if (bled || engine::has_edges(self.app, &self.brush, true))
             && let Some(r) = self.bounds()

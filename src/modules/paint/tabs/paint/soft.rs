@@ -36,6 +36,10 @@ impl Stroke {
     pub fn move_to(&mut self, b: &mut PixBuf, to: (f32, f32), pressure: f32, sel: Option<Rect>, steady: bool) {
         self.0.move_to(b, to, pressure, clip(sel), steady);
     }
+    /// The stroke turns sharply here: the curve between pen points does not round the corner.
+    pub fn corner(&mut self, b: &mut PixBuf, sel: Option<Rect>) {
+        self.0.corner(b, clip(sel));
+    }
     /// Whether the brush wants every layer flattened for it to look at (a wet brush set to sample all layers).
     pub fn wants_flat(brush: &Brush) -> bool {
         live::Stroke::wants_flat(brush)

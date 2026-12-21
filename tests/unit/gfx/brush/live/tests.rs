@@ -267,3 +267,24 @@ fn the_curve_between_pen_points_runs_through_them_and_bends_towards_the_next() {
     let (_, y) = catmull_rom(pt(0.0, 0.0), pt(5.0, 0.0), pt(30.0, 0.0), pt(31.0, 0.0), 0.3);
     assert!(y.abs() < 1e-4);
 }
+
+#[test]
+fn the_last_piece_waits_for_the_pen_to_lift_and_is_drawn_once() {
+    let b = crate::gfx::brush::kiln::builtins().iter().find(|b| b.name == "Airbrush").cloned().unwrap();
+    let draw = |finishes: usize| {
+        let mut c = BenchCanvas { w: 200, h: 60, px: vec![255; 200 * 60 * 4] };
+        let mut s = Stroke::new(&b, (20.0, 30.0), [0, 0, 0], [0, 0, 0], false, false, &Group::new());
+        s.dab(&mut c, (20.0, 30.0), 1.0, None);
+        s.move_to(&mut c, (90.0, 30.0), 1.0, None, false);
+        s.move_to(&mut c, (180.0, 30.0), 1.0, None, false);
+        let before = c.get(175, 30);
+        for _ in 0..finishes {
+            s.finish(&mut c, None);
+        }
+        (before, c.px)
+    };
+    let (waiting, once) = draw(1);
+    assert_eq!(waiting, [255, 255, 255, 255], "the piece towards the newest point waits for the next one");
+    assert_ne!(&once[(30 * 200 + 175) * 4..][..4], &[255, 255, 255, 255], "lifting the pen draws it");
+    assert!(draw(2).1 == once, "a second finish draws nothing more");
+}
