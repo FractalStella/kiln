@@ -83,3 +83,17 @@ fn alt_click_again_puts_back_the_visibility_from_before() {
     s.solo(2);
     assert_eq!(s.list.iter().map(|l| l.shown).collect::<Vec<_>>(), [false, true, true], "the hidden layer stays hidden");
 }
+
+#[test]
+fn the_picture_of_picked_layers_shows_only_them() {
+    // Red in Layer 1, green in Layer 2, blue in Layer 3 (current, so its pixels are the live buffer).
+    let (mut s, mut b) = three();
+    for (k, i, c) in [(0, 0, [255, 0, 0, 255]), (1, 4, [0, 255, 0, 255])] {
+        s.list[k].buf.as_mut().expect("a layer that is not current keeps its pixels").px[i..i + 4].copy_from_slice(&c);
+    }
+    b.px[8..12].copy_from_slice(&[0, 0, 255, 255]);
+    let px = s.picture_of(&b, &[0, 1]);
+    let near = |i: usize, c: [u8; 4]| (0..4).all(|j| px[i + j].abs_diff(c[j]) <= 1);
+    assert!(near(0, [255, 0, 0, 255]) && near(4, [0, 255, 0, 255]), "the picked layers show");
+    assert_eq!(px[11], 0, "the layer that is not picked does not");
+}

@@ -47,7 +47,8 @@ impl ExportFmt {
     pub fn glyph(self) -> &'static str {
         match self {
             ExportFmt::Png => "paint",
-            ExportFmt::Jpeg => "camera",
+            // QA-0266: "camera" drew a video camera, which made no sense on a still picture. "paint" is the picture icon PNG uses.
+            ExportFmt::Jpeg => "paint",
             ExportFmt::Webp => "world",
             ExportFmt::Tiff => "grid",
             ExportFmt::Psd => "layers",
@@ -185,6 +186,29 @@ fn mask_plane(stack: &Stack, k: usize, live: &PixBuf) -> Option<crate::psd::Mask
     Some(crate::psd::MaskPlane { x: 0, y: 0, w: live.w as u32, h: live.h as u32, a, init: 0, disabled: !stack.list[k].mask_on })
 }
 
+/// `b` as a plain PSD layer cut to the part that has paint (one clear pixel when it has none).
+fn picture_layer(name: String, b: &PixBuf) -> Node {
+    let r = b.drawn_area().unwrap_or(super::buf::Rect::new(0, 0, 1, 1));
+    let mut rgba = Vec::with_capacity((r.w * r.h * 4) as usize);
+    for y in r.y..r.y + r.h {
+        let row = ((y * b.w + r.x) * 4) as usize;
+        rgba.extend_from_slice(&b.px[row..row + (r.w * 4) as usize]);
+    }
+    Node::Layer {
+        name,
+        x: r.x,
+        y: r.y,
+        w: r.w as u32,
+        h: r.h as u32,
+        rgba,
+        opacity: 1.0,
+        hidden: false,
+        blend: blend_of(0),
+        clipped: false,
+        mask: None,
+    }
+}
+
 /// The stack as a PSD tree, top first: every layer cut to the part that has paint, a folder as a group.
 pub fn psd_nodes(stack: &Stack, live: &PixBuf) -> Vec<Node> {
     fn level(stack: &Stack, live: &PixBuf, fx: &[Option<std::sync::Arc<Vec<u8>>>], parent: u32) -> Vec<Node> {
@@ -195,14 +219,40 @@ pub fn psd_nodes(stack: &Stack, live: &PixBuf) -> Vec<Node> {
                 continue;
             }
             if l.folder {
+                let children = level(stack, live, fx, l.uid);
+                let Some(f) = fx.get(k).and_then(|f| f.as_ref()) else {
+                    out.push(Node::Group {
+                        name: l.name.clone(),
+                        children,
+                        open: l.open,
+                        hidden: !l.shown,
+                        opacity: l.opacity,
+                        blend: (!l.passes_through()).then(|| blend_of(l.mode)),
+                        mask: mask_plane(stack, k, live),
+                    });
+                    continue;
+                };
+                // A folder with effects (QA-0262) goes out as a group holding its effects as a picture layer under an
+                // inner group of its contents, which carries the mask: in Paint the mask cuts the contents, not the
+                // effects, and the contents mix on their own before they go over the effects.
+                let inner = Node::Group {
+                    name: l.name.clone(),
+                    children,
+                    open: l.open,
+                    hidden: false,
+                    opacity: 1.0,
+                    blend: Some(blend_of(0)),
+                    mask: mask_plane(stack, k, live),
+                };
+                let effects = picture_layer(format!("{} (effects)", l.name), &PixBuf::new(live.w, live.h, f.to_vec()));
                 out.push(Node::Group {
                     name: l.name.clone(),
-                    children: level(stack, live, fx, l.uid),
+                    children: vec![inner, effects],
                     open: l.open,
                     hidden: !l.shown,
                     opacity: l.opacity,
-                    blend: (!l.passes_through()).then(|| blend_of(l.mode)),
-                    mask: mask_plane(stack, k, live),
+                    blend: Some(blend_of(l.mode)),
+                    mask: None,
                 });
                 continue;
             }

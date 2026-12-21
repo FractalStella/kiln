@@ -196,9 +196,10 @@ fn row_items(ui: &mut egui::Ui, f: &RowFacts, out: &mut Option<Menu>) {
         if !rulers {
             item(ui, !folder, "A folder has no pixels of its own", "select", GROUP_6, "Select pixels", Menu::SelectPixels);
         }
-        if !folder && !rulers {
+        if !rulers {
             item(ui, true, "", "fxlayer", FX_TINT, "Layer effects...", Menu::Effects);
-            if f.effects {
+            // A folder's effects bake with Convert to layer.
+            if f.effects && !folder {
                 item(ui, true, "", "check", FX_TINT, "Apply effects", Menu::ApplyEffects);
             }
         }
@@ -731,7 +732,7 @@ impl Paint {
                     &mut l.reference,
                     "onion",
                     GROUP_6,
-                    "Reference layer: Fill and the magic wand look at this layer's colours, not the current layer's. One at a time",
+                    "Reference layer: Fill, the magic wand and Colour range look at this layer's colours, not the current layer's. One at a time",
                 )
                 .changed()
                 {
@@ -1014,10 +1015,7 @@ impl Paint {
         use layers::{FX_MAX_OFFSET, FX_MAX_SIZE};
         let active = d.stack.active;
         let l = &d.stack.list[active];
-        if l.folder {
-            dock_hint(ui, "A group has no effects: pick a layer.");
-            return;
-        }
+        let folder = l.folder;
         let before = l.effects;
         let mut fx = self.fx_drag.filter(|(id, uid, _)| *id == d.id && *uid == l.uid).map_or(before, |(_, _, fx)| fx);
         let mut apply = false;
@@ -1036,9 +1034,36 @@ impl Paint {
         };
         dock_form(ui, |ui| {
             // An effect that is off shows only its switch: its settings fold away until it is on.
-            head(ui, &mut fx.outline.on, "edge", "Outline", &mut fx.outline.colour);
+            head(ui, &mut fx.outline.on, "edge", "Outline", &mut fx.outline.rings[0].colour);
             if fx.outline.on {
-                px_bar(ui, &mut fx.outline.size, 1..=FX_MAX_SIZE, "Size", "scale");
+                // Nested rings (QA-0262): the first under the header, each next one around it with its own colour.
+                let mut remove = None;
+                // The first ring's colour is the header's; its row is named only once there are more.
+                let several = fx.outline.used().len() > 1;
+                for (i, ring) in fx.outline.used_mut().iter_mut().enumerate() {
+                    if i == 0 && several {
+                        ui.label(egui::RichText::new("Ring 1").color(FX_TINT));
+                    }
+                    if i > 0 {
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new(format!("Ring {}", i + 1)).color(FX_TINT));
+                            colour(ui, &mut ring.colour);
+                            if crate::theme::icon_btn(ui, "close", &format!("Remove ring {}", i + 1)).clicked() {
+                                remove = Some(i);
+                            }
+                        });
+                    }
+                    px_bar(ui, &mut ring.size, 1..=FX_MAX_SIZE, "Size", "scale");
+                }
+                if let Some(i) = remove {
+                    fx.outline.remove_ring(i);
+                }
+                let full = fx.outline.used().len() >= layers::FX_MAX_RINGS;
+                let tip = format!("At most {} rings", layers::FX_MAX_RINGS);
+                let tip = if full { tip } else { "Add an outline ring around the others".to_string() };
+                if crate::theme::icon_btn_tinted(ui, !full, "plus", FX_TINT, &tip).clicked() {
+                    fx.outline.add_ring();
+                }
             }
             crate::theme::hairline(ui);
             head(ui, &mut fx.shadow.on, "light", "Drop shadow", &mut fx.shadow.colour);
@@ -1052,13 +1077,17 @@ impl Paint {
             if fx.glow.on {
                 px_bar(ui, &mut fx.glow.size, 1..=FX_MAX_SIZE, "Size", "scale");
             }
-            crate::theme::hairline(ui);
-            let can = fx.any();
-            if crate::theme::enabled_group(ui, can, "No effect is on", |ui| crate::theme::btn_icon(ui, "check", FX_TINT, "Apply effects"))
+            // A folder has no Apply effects, as in its row menu: it bakes with Convert to layer.
+            if !folder {
+                crate::theme::hairline(ui);
+                if crate::theme::enabled_group(ui, fx.any(), "No effect is on", |ui| {
+                    crate::theme::btn_icon(ui, "check", FX_TINT, "Apply effects")
+                })
                 .inner
                 .clicked()
-            {
-                apply = true;
+                {
+                    apply = true;
+                }
             }
         });
         // While a slider or colour is held the settings wait in `fx_drag`; they reach the layer on release (B13).

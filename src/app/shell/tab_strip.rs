@@ -866,6 +866,7 @@ impl Shell {
                 self.tabs[cur].menus(ui, &mut cx);
             }
         });
+        theme::close_menu_on_background_press(ctx, &resp);
     }
 
     /// The File entries about Kiln itself, at the end of File in every module.

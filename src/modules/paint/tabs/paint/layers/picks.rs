@@ -18,6 +18,16 @@ impl Stack {
         self.switch(live, at);
     }
 
+    /// What the layers `at` (indices; a folder brings what is in it) show together over transparency, as a merge of
+    /// them would make it (QA-0259: Colour range reads the picked layers, or a folder).
+    pub fn picture_of(&self, live: &PixBuf, at: &[usize]) -> Vec<u8> {
+        let mut at: Vec<usize> = at.iter().filter(|k| **k < self.list.len()).flat_map(|&k| self.block(k)).collect();
+        at.sort_unstable();
+        at.dedup();
+        let (lca, only) = self.only(&at);
+        self.composed(live, &self.level_nodes(lca), Some(&only))
+    }
+
     /// The picked layers (uids) that are not inside another picked folder (the folder takes them along), top first.
     pub fn outermost(&self, uids: &[u32]) -> Vec<u32> {
         (0..self.list.len())

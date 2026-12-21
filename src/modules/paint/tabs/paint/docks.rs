@@ -268,7 +268,7 @@ impl Content for Bodies<'_, '_, '_> {
         let Some(l) = d.stack.list.get(d.stack.active) else { return true };
         match panel {
             "fill" => l.fill.is_some(),
-            "effects" => !l.folder && (l.effects.any() || self.paint.effects_for == Some(l.uid)),
+            "effects" => l.rulers.is_none() && (l.effects.any() || self.paint.effects_for == Some(l.uid)),
             _ => true,
         }
     }

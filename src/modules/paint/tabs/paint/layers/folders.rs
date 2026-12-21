@@ -335,6 +335,8 @@ impl Stack {
         (layer.shown, layer.opacity, layer.mode, layer.clipped) = (l.shown, l.opacity, l.mode, l.clipped);
         (layer.tint_on, layer.tint, layer.parent) = (l.tint_on, l.tint, l.parent);
         layer.fill = l.fill;
+        // The effects follow the new layer's shape, which is what the folder showed: they look the same and stay editable.
+        layer.effects = l.effects;
         layer.mask = self.mask_copy(f, live);
         (layer.masked, layer.mask_on) = (layer.mask.is_some(), l.mask_on);
         self.list.insert(f + 1, layer);

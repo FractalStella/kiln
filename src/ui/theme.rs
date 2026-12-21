@@ -33,6 +33,7 @@ pub use bar_slider::BarSlider;
 pub mod bars;
 pub use bars::{Slots, bar, bar_frame, chrome_scale, edge_bar, rail, rail_width};
 mod widgets;
+pub use widgets::close_menu_on_background_press;
 #[allow(unused_imports)]
 use widgets::*;
 pub use widgets::{
