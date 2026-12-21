@@ -33,6 +33,7 @@ pub use bar_slider::BarSlider;
 pub mod bars;
 pub use bars::{Slots, bar, bar_frame, chrome_scale, edge_bar, rail, rail_width};
 mod widgets;
+pub use widgets::close_menu_on_background_press;
 #[allow(unused_imports)]
 use widgets::*;
 pub use widgets::{
@@ -43,7 +44,6 @@ pub use widgets::{
     slider_row, small, status_item, steady_tip, stretch_button, stretch_symbol, sub_menu, sub_menu_open, tinted_icon_button, tool_button,
     top_bar,
 };
-pub use widgets::close_menu_on_background_press;
 pub use widgets::{MENU_SECTION_MAX_W, ROW_RAIL_MIN, ROW_VALUE_W, fit_menu, icon_toggle_tinted, segmented_icons};
 /// The gap on full pages (Add a module, Forge station pages): between Back and the title, and under the header.
 pub const PAGE_GAP: f32 = 16.0;
