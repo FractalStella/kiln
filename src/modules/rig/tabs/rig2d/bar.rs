@@ -20,7 +20,7 @@ impl Rig2d {
             ui.add_space(theme::size::GAP_L);
             self.file_menu(ui, has);
             self.edit_menu(ui, has);
-            menu_text(ui, "Keys", |ui| {
+            menu_text(ui, "key", "Keys", |ui| {
                 if has {
                     self.keys_menu(ui)
                 } else {
@@ -79,7 +79,7 @@ impl Rig2d {
     }
 
     fn file_menu(&mut self, ui: &mut egui::Ui, has: bool) {
-        menu_text(ui, "File", |ui| {
+        menu_text(ui, "folder", "File", |ui| {
             if menu_item_icon(ui, "open", theme::INFO, "Open…   Ctrl+O")
                 .on_hover_text("Open a layered file (.psd, .clip) or a PNG / JPG. You can also drop a file on the window.")
                 .clicked()
@@ -130,7 +130,7 @@ impl Rig2d {
     }
 
     fn edit_menu(&mut self, ui: &mut egui::Ui, has: bool) {
-        menu_text(ui, "Edit", |ui| {
+        menu_text(ui, "pen", "Edit", |ui| {
             if ui
                 .add_enabled(self.undo.len() > 1, |ui: &mut egui::Ui| menu_item_icon(ui, "undo", theme::TEXT_SECONDARY, "Undo   Ctrl+Z"))
                 .clicked()
@@ -166,7 +166,7 @@ impl Rig2d {
     }
 
     fn view_menu(&mut self, ui: &mut egui::Ui, has: bool) {
-        menu_text(ui, "View", |ui| {
+        menu_text(ui, "eye", "View", |ui| {
             let tick = |on: bool, icon: &'static str| if on { "check" } else { icon };
             if ui.add_enabled(has, |ui: &mut egui::Ui| menu_item_icon(ui, "fit", theme::INFO, "Fit to window   F")).clicked() {
                 self.view.request_fit();
