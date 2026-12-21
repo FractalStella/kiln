@@ -12,7 +12,7 @@ mod rulers;
 mod text_layer;
 mod undo;
 pub use draw_plan::{Draw as PlanDraw, Picture, Step as PlanStep};
-pub use effects::{Effects, MAX_OFFSET as FX_MAX_OFFSET, MAX_SIZE as FX_MAX_SIZE};
+pub use effects::{Effects, MAX_OFFSET as FX_MAX_OFFSET, MAX_RINGS as FX_MAX_RINGS, MAX_SIZE as FX_MAX_SIZE};
 pub use fill_layer::{Fill, KINDS as FILL_KINDS, Kind as FillKind};
 pub use folders::Place;
 pub use kind::{Edit, LayerKind};
@@ -66,7 +66,7 @@ pub struct Layer {
     pub lock_pixels: bool,
     /// Lock position: Move and the transform leave this layer where it is.
     pub lock_pos: bool,
-    /// The reference layer: Fill and the magic wand find their regions on it instead of the current layer.
+    /// The reference layer: Fill, the magic wand and Colour range find their regions on it instead of the current layer.
     pub reference: bool,
     /// Layer colour (QA-0081): while on, the layer shows in `tint`, dark parts in the colour and
     /// light parts fading to white, without changing its pixels. Merging down bakes it in, as it is seen.
@@ -145,9 +145,10 @@ impl Layer {
         }
     }
     /// A folder whose contents mix straight onto what is under it, as if they were not in a folder, its opacity and
-    /// mask fading them in. A blend mode, colour or clipping needs the folder's own picture, so it isolates the folder.
+    /// mask fading them in. A blend mode, colour, clipping or effects (QA-0262: they follow the folder's own shape)
+    /// need the folder's own picture, so they isolate the folder.
     pub fn passes_through(&self) -> bool {
-        self.folder && !self.isolated && self.mode == 0 && !self.tint_on && !self.clipped
+        self.folder && !self.isolated && self.mode == 0 && !self.tint_on && !self.clipped && !self.effects.any()
     }
     fn is_plain(&self) -> bool {
         self.shown
@@ -828,6 +829,23 @@ impl Stack {
         }
         self.merge_many(live, &[self.active - 1, self.active]);
     }
+    /// What a picture of the layers `at` takes: them and the folders between them and their deepest common folder,
+    /// which comes with it (merges, and the picked layers Colour range reads).
+    fn only(&self, at: &[usize]) -> (u32, Only) {
+        let lca = self.common_folder(at);
+        let mut keep = vec![false; self.list.len()];
+        for &k in at {
+            keep[k] = true;
+            let mut p = self.list[k].parent;
+            while p != lca
+                && let Some(f) = self.index_of(p)
+            {
+                keep[f] = true;
+                p = self.list[f].parent;
+            }
+        }
+        (lca, Only { keep, open_base: None })
+    }
     /// Merges the layers at `at` (QA-0151) into the lowest of them, which then holds exactly what they showed
     /// together: their masks, colours, effects, clipping and the settings of the folders they are in baked in, as a
     /// Normal layer at full opacity in the deepest folder holding them all (a clipped lowest layer stays clipped to
@@ -843,22 +861,11 @@ impl Stack {
         }
         self.track(true);
         self.edit_mask(live, false);
-        let lca = self.common_folder(&at);
-        let mut keep = vec![false; self.list.len()];
-        for &k in &at {
-            keep[k] = true;
-            let mut p = self.list[k].parent;
-            while p != lca
-                && let Some(f) = self.index_of(p)
-            {
-                keep[f] = true;
-                p = self.list[f].parent;
-            }
-        }
+        let (lca, mut only) = self.only(&at);
         // A clipped lowest layer stays clipped when every merged layer is clipped to the same base beside it.
         let base = self.clip_base_of(low);
         let keep_clip = at.iter().all(|&k| self.list[k].clipped && self.list[k].parent == lca && self.clip_base_of(k) == base);
-        let only = Only { keep, open_base: if keep_clip { base } else { None } };
+        only.open_base = if keep_clip { base } else { None };
         let out = self.composed(live, &self.level_nodes(lca), Some(&only));
         // The folders between the lowest layer and `lca`, innermost first: it leaves them.
         let mut wrappers = vec![];

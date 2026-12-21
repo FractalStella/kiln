@@ -20,9 +20,10 @@ impl Paint {
     fn assist_on(&self, doc: &Doc) -> bool {
         self.opts.assist && self.xform.is_none() && !doc.stack.rulers_shown().is_empty()
     }
-    /// The ruler layer whose handles show and take drags: the target, while it shows.
+    /// The ruler layer whose handles show and take drags: the current layer, when it is a ruler layer that shows
+    /// (QA-0258: rulers cannot be moved unless their layer is selected).
     fn ruler_handles(doc: &Doc) -> Option<(usize, &[Ruler])> {
-        let k = doc.stack.ruler_target()?;
+        let k = doc.stack.ruler_target().filter(|k| *k == doc.stack.active)?;
         let l = &doc.stack.list[k];
         let shows = l.shown && !doc.stack.hidden_by_folder(k);
         l.rulers.as_ref().filter(|_| shows).map(|r| (k, r.rulers.as_slice()))
