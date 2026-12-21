@@ -6,7 +6,7 @@ use crate::csharp::server::Suggestion;
 use crate::ember::engine_answers::{self as answers, Found};
 use crate::ember::ide::{self, DocHit, Item2};
 use crate::ember::{docs, engine_diag, project, spots};
-use crate::modules::scripting::{Question, ToForge};
+use crate::modules::scripting::{self, Question, ToForge};
 use crate::ui::code::text::{char_idx, hash_of, line_col, splice, word_start};
 use crate::ui::code::widget::CodeDoc;
 use serde_json::Value;
