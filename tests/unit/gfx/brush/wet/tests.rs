@@ -261,3 +261,59 @@ fn a_light_touch_picks_up_less_of_the_picture() {
     assert!(full[2] > 0.3, "a full touch takes up the blue it passes: {full:?}");
     assert!(none[0] > 0.99 && none[2] < 0.01, "no pickup keeps the red it started with: {none:?}");
 }
+
+/// QA-0267: with Paint dynamics a stamp that takes no fresh paint only blends the canvas colour; one that takes it
+/// all lays the brush colour.
+#[test]
+fn a_stamp_without_fresh_paint_only_blends() {
+    let mut b = Brush::default();
+    b.vals.set(key::WET_ON, 1.0);
+    b.vals.set(key::WET_LOAD, 100.0);
+    b.vals.set(key::WET_DRAG, 50.0);
+    let red = |_: f32, _: f32| [1.0, 0.0, 0.0, 1.0];
+    let run = |feed: f32| {
+        let mut w = Wet::of(KILN, &b).unwrap();
+        w.set_feed(feed);
+        let mut out = w.step([0.0, 0.0, 1.0], &red, (0.0, 0.0), 5.0, 0.0);
+        for i in 1..20 {
+            out = w.step([0.0, 0.0, 1.0], &red, (i as f32 * 2.0, 0.0), 5.0, i as f32 * 2.0);
+        }
+        out.colour
+    };
+    let (none, all) = (run(0.0), run(1.0));
+    assert!(none[0] > 0.95 && none[2] < 0.05, "no fresh paint keeps the canvas red: {none:?}");
+    assert!(all[2] > 0.6, "all fresh paint lays the blue: {all:?}");
+}
+
+#[test]
+fn a_brush_that_never_runs_out_keeps_its_load() {
+    let mut b = Brush::default();
+    b.vals.set(key::WET_ON, 1.0);
+    b.vals.set(key::WET_LOAD, 100.0);
+    b.vals.set(key::WET_ENDLESS, 1.0);
+    let mut w = Wet::of(KILN, &b).unwrap();
+    let under = |_: f32, _: f32| [1.0, 1.0, 1.0, 1.0];
+    for i in 0..200 {
+        w.step([1.0, 0.0, 0.0], &under, (i as f32 * 2.0, 0.0), 5.0, i as f32 * 2.0);
+    }
+    assert!(w.carried().unwrap().load > 0.99, "still full: {:?}", w.carried());
+}
+
+/// QA-0267: the Blending brush lays solid colour under a hard press and blends the canvas under a light one.
+#[test]
+fn the_blending_brush_covers_when_pressed_and_blends_when_light() {
+    let mut brush = kiln::builtins().iter().find(|b| b.name == "Blending brush").cloned().expect("Blending brush");
+    brush.vals.set(key::SIZE, 10.0);
+    brush.vals.set(key::STABILIZE, 0.0);
+    let across = |pressure: f32| {
+        let mut pic = Pic { w: 64, h: 32, px: vec![[255, 0, 0, 255]; 64 * 32] };
+        let mut s = Stroke::new(&brush, (4.0, 16.0), [0, 0, 255], [0, 0, 255], false, false, &Group::new());
+        s.dab(&mut pic, (4.0, 16.0), pressure, None);
+        s.move_to(&mut pic, (60.0, 16.0), pressure, None, false);
+        s.finish(&mut pic, None);
+        pic.get(40, 16)
+    };
+    let (hard, light) = (across(1.0), across(0.1));
+    assert!(hard[2] > 200 && hard[0] < 60, "a hard press lays the blue: {hard:?}");
+    assert!(light[0] > 150, "a light touch keeps mostly the red under it: {light:?}");
+}

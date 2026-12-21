@@ -227,7 +227,9 @@ pub mod key {
     pub const WET_DRAG: Key = Key("wet_drag");
     pub const WET_DRY: Key = Key("wet_dry");
     pub const WET_DYN: Key = Key("wet_dyn");
+    pub const WET_ENDLESS: Key = Key("wet_endless");
     pub const WET_LOAD: Key = Key("wet_load");
+    pub const WET_LOAD_DYN: Key = Key("wet_load_dyn");
     pub const WET_ON: Key = Key("wet_on");
     pub const WET_TIME: Key = Key("wet_time");
 }
@@ -424,7 +426,9 @@ pub const ALL: &[Key] = &[
     key::WET_DRAG,
     key::WET_DRY,
     key::WET_DYN,
+    key::WET_ENDLESS,
     key::WET_LOAD,
+    key::WET_LOAD_DYN,
     key::WET_ON,
     key::WET_TIME,
 ];

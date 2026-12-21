@@ -1516,6 +1516,7 @@ impl Projects {
                             self.cfg.token.clear();
                             self.cfg.login.clear();
                             net::save(&self.cfg);
+                            crate::github_login::signed_out();
                             self.repos_rx = None;
                             self.repos = None;
                             self.cloud.clear();

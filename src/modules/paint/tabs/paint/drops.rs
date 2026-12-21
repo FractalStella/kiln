@@ -348,8 +348,11 @@ fn motion(ui: &mut egui::Ui, br: &mut Brush, turns: bool, eraser: bool) {
         }
     }
     theme::section(ui, "Speed");
-    let ids: &[Key] =
-        if eraser { &[key::SIZE_DYN, key::OPACITY_DYN] } else { &[key::SIZE_DYN, key::OPACITY_DYN, key::FLOW_DYN, key::SCATTER_DYN] };
+    let ids: &[Key] = match (eraser, turns) {
+        (true, _) => &[key::SIZE_DYN, key::OPACITY_DYN],
+        (false, false) => &[key::SIZE_DYN, key::OPACITY_DYN, key::FLOW_DYN, key::SCATTER_DYN],
+        (false, true) => &[key::SIZE_DYN, key::OPACITY_DYN, key::FLOW_DYN, key::SCATTER_DYN, key::ANGLE_DYN],
+    };
     super::pressure_panel::speed_rows(ui, &mut br.vals, ids);
 }
 
@@ -405,6 +408,13 @@ fn paint_mixing(ui: &mut egui::Ui, b: &mut Vals) {
             flag(ui, b, key::WET_CLEAN, "Clean brush", "Every stroke starts with fresh paint; off keeps what the last stroke carried");
             flag(ui, b, key::WET_ALL, "Sample all layers", "Picks up colour from every visible layer, not only this one");
             flag(ui, b, key::WET_DRY, "Dry brush", "As the paint runs low the stroke breaks up on the grain and gets thinner");
+            flag(
+                ui,
+                b,
+                key::WET_ENDLESS,
+                "Never runs out",
+                "Paint never runs low, so a long stroke keeps its colour and Dry brush stays solid",
+            );
         });
     }
     // Thick paint and watercolour (QA-0208): they work with or without carried paint.
