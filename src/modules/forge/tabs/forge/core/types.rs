@@ -180,6 +180,8 @@ pub(super) enum Act {
     /// Search and replace in the project's files, in Code.
     FindInFiles,
     ShowCode,
+    /// Write the code that reaches a node in the script open in Code.
+    UseInScript(NodeDrop),
     ImportOpen(String),
     /// Turn a scene file (res:// path) into a GridMap tile library next to it.
     MeshLibrary(String),

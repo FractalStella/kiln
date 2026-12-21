@@ -234,6 +234,10 @@ impl Engine {
                 mailbox::send(ToCode::FindInFiles);
             }
             Act::ShowCode => self.show_code(),
+            Act::UseInScript(node) => {
+                self.show_code();
+                mailbox::send(ToCode::DropNode(node));
+            }
             Act::ImportOpen(res) => self.open_import_editor(res),
             Act::MeshLibrary(scene) => {
                 let out: String = format!("{}.meshlib", scene.trim_end_matches(".tscn").trim_end_matches(".scn"));

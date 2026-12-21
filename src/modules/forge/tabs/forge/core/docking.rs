@@ -370,7 +370,7 @@ impl Engine {
                     .iter()
                     .map(|d| {
                         let (glyph, colour) = self.dock_glyph(*d);
-                        (*d, PanelTab { glyph, name: self.dock_title(*d), colour })
+                        (*d, PanelTab { glyph, name: d.title(), colour })
                     })
                     .collect();
                 (tabs, docks.iter().position(|d| d == front).unwrap_or(0), vec![])
@@ -447,7 +447,7 @@ impl Engine {
         if mode == Mode::Docked && tabs.as_ref().is_some_and(|t| t.1 != dock) {
             return;
         }
-        let split = self.xf.x.layout.split_for(dock, present);
+        let split = self.xf.x.layout.split_for(dock, &Dock::ALL);
         if mode == Mode::Docked && split.as_ref().is_some_and(|group| group[0] != dock) {
             return;
         }

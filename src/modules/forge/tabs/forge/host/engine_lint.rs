@@ -1,5 +1,5 @@
 use super::*;
-use crate::ember::{engine_answers as answers, project, script_checks, warnings};
+use crate::ember::{engine_answers as answers, script_checks, warnings};
 use crate::modules::scripting;
 use crate::ui::code::text::hash_of;
 use std::time::SystemTime;

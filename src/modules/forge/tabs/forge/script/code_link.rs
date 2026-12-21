@@ -8,7 +8,7 @@ use crate::modules::mailbox;
 use crate::modules::scripting::{self, EngineState, Paused, Question, Renamed, Step, ToCode, ToForge};
 use crate::ui::code::external;
 
-// How long Play waits for Code to save its open files.
+// How long Play and a build wait for Code to save its open files.
 const SAVE_WAIT: Duration = Duration::from_secs(2);
 // Forge is hidden and Code asks nothing any more: the engine rests again.
 const REST_AFTER: Duration = Duration::from_secs(5);
@@ -26,7 +26,9 @@ pub(crate) struct CodeLink {
     /// Where the game stopped, as the file and line a person edits.
     pub stopped: Option<(PathBuf, u32)>,
     shown: Option<Paused>,
-    play_when_saved: Option<(Instant, Option<String>)>,
+    /// When Code was asked to save before a play or a build.
+    saving: Option<Instant>,
+    play_when_saved: Option<Option<String>>,
     asked_at: Option<Instant>,
     /// Texts Code writes for an undo in Forge, which is not a new step.
     undone: Vec<(PathBuf, String)>,
@@ -117,32 +119,47 @@ impl Engine {
             playing: self.playing,
             warnings: self.xf.x.lint.settings_stamp.filter(|_| self.xf.x.lint.settings_sent),
         });
-        let Some((since, path)) = self.xf.x.code.play_when_saved.clone() else { return };
-        let saved = !self.project().is_some_and(|root| scripting::has_unsaved(&root));
-        if saved || since.elapsed() > SAVE_WAIT {
-            self.xf.x.code.play_when_saved = None;
+        if self.xf.x.code.play_when_saved.is_some()
+            && self.code_saved(ctx)
+            && let Some(path) = self.xf.x.code.play_when_saved.take()
+        {
             self.play_saved(path);
-        } else {
-            ctx.request_repaint();
         }
     }
 
-    /// Code has text that is not on disk: ask it to save, and play once it did.
+    fn code_unsaved(&self) -> bool {
+        self.project().is_some_and(|root| scripting::has_unsaved(&root))
+    }
+
+    /// True once Code has nothing left to save, or did not manage in time. Until then it asks Code to save, so call it again next frame.
+    pub(super) fn code_saved(&mut self, ctx: &egui::Context) -> bool {
+        let late = self.xf.x.code.saving.is_some_and(|since| since.elapsed() > SAVE_WAIT);
+        if late || !self.code_unsaved() {
+            self.xf.x.code.saving = None;
+            return true;
+        }
+        if self.xf.x.code.saving.is_none() {
+            self.xf.x.code.saving = Some(Instant::now());
+            self.save_code();
+        }
+        ctx.request_repaint();
+        false
+    }
+
+    /// Code has text that is not on disk: play once it is saved. False when there is nothing to wait for.
     pub(super) fn save_code_then_play(&mut self, path: &Option<String>) -> bool {
-        if !self.save_code() {
-            return false;
+        let wait = self.code_unsaved();
+        if wait {
+            self.xf.x.code.play_when_saved = Some(path.clone());
         }
-        self.xf.x.code.play_when_saved = Some((Instant::now(), path.clone()));
-        true
+        wait
     }
 
-    /// Asks Code to save this game's files. False when there is nothing to save.
-    pub(super) fn save_code(&mut self) -> bool {
-        let unsaved = self.project().is_some_and(|root| scripting::has_unsaved(&root));
-        if unsaved {
+    /// Asks Code to save this game's files.
+    pub(super) fn save_code(&self) {
+        if self.code_unsaved() {
             mailbox::send(ToCode::SaveAll);
         }
-        unsaved
     }
 
     fn ask_engine(&mut self, id: u64, question: Question) {

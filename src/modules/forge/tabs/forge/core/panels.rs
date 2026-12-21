@@ -1445,8 +1445,7 @@ impl Engine {
                 .clicked()
             {
                 let node = NodeDrop { path: shown_path.clone(), name: name.clone(), class: class.clone(), from: path.clone() };
-                self.show_code();
-                crate::modules::mailbox::send(crate::modules::scripting::ToCode::DropNode(node));
+                acts.push(Act::UseInScript(node));
                 ui.close();
             }
         });

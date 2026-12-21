@@ -129,7 +129,7 @@ impl Engine {
                 if self.scene.as_ref().is_some_and(|s| s.dirty || self.center == 0) {
                     self.call("save", json!([]), Rk::Saved(false));
                 }
-                self.save_changed_scripts();
+                self.save_code();
             }
             "save_as" if in_scene => self.ops_cmd(scene_ops::Cmd::Ask(scene_ops::Ask::Text {
                 title: "Save scene as".into(),

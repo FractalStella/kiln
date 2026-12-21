@@ -3,7 +3,7 @@
 
 use super::ide::{self, ClassInfo, Db, Method};
 use super::{Diag, Style, names};
-use crate::ui::code::outline::defines;
+use crate::ui::code::refactor::defines;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
