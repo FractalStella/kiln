@@ -1,16 +1,15 @@
-use super::ide_ui::hash_of;
 use super::*;
-use crate::ember::{Style, engine_diag::diagnostics_from_engine, warnings};
+use crate::ember::{engine_answers as answers, project, script_checks, warnings};
+use crate::modules::scripting;
+use crate::ui::code::text::hash_of;
 use std::time::SystemTime;
 
 #[derive(Clone, Debug)]
 pub(super) struct LintTarget {
     pub path: PathBuf,
-    pub hash: u64,
     pub text: String,
     pub own_res: String,
     pub map: Option<Vec<u32>>,
-    pub project: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -33,22 +32,9 @@ pub(crate) struct LintState {
     pub seen: std::collections::HashMap<String, super::lint_scope::Seen>,
 }
 
-fn kind_of_extension(path: &Path) -> FKind {
-    match path.extension().and_then(|extension| extension.to_str()) {
-        Some("gd") => FKind::Gd,
-        Some("kn") => FKind::Kn,
-        Some("cs") => FKind::Cs,
-        _ => FKind::Plain,
-    }
-}
-
 impl Engine {
     pub(super) fn engine_lint_ready(&self) -> bool {
         self.host.as_ref().is_some_and(|host| host.is_ready())
-    }
-
-    pub(super) fn engine_lint_trusted(&self) -> bool {
-        self.engine_lint_ready() && self.xf.x.lint.mode == EngineLintMode::Works
     }
 
     pub(super) fn lint_status(&self) -> (&'static str, &'static str) {
@@ -66,44 +52,18 @@ impl Engine {
         }
     }
 
-    pub(super) fn request_engine_lint(&mut self, file_path: &Path, kind: FKind, text: &str, project: bool) -> bool {
+    /// Asks the engine's analyzer about one script. False when it cannot answer.
+    pub(super) fn request_project_lint(&mut self, file_path: &Path, text: &str) -> bool {
         if !self.engine_lint_ready() || self.xf.x.lint.mode == EngineLintMode::Missing {
             return false;
         }
-        let (source, own_res, map): (String, String, Option<Vec<u32>>) = match kind {
-            FKind::Gd => (text.to_string(), self.res_of(file_path), None),
-            FKind::Kn => {
-                let style: Style = ember::detect(text);
-                if style == Style::Gd {
-                    (text.to_string(), self.res_of(&file_path.with_extension("gd")), None)
-                } else {
-                    match ember::compile(text, style) {
-                        Ok((generated, map)) => (generated, self.res_of(&file_path.with_extension("gd")), Some(map)),
-                        Err(_) => return false,
-                    }
-                }
-            }
-            FKind::Cs | FKind::Plain => return false,
+        let Some((source, own_res, map)) = self.project().and_then(|root| answers::lint_source(&root, file_path, text)) else {
+            return false;
         };
-        let target: LintTarget = LintTarget {
-            path: file_path.to_path_buf(),
-            hash: hash_of(text),
-            text: text.to_string(),
-            own_res: own_res.clone(),
-            map,
-            project,
-        };
+        let target = LintTarget { path: file_path.to_path_buf(), text: text.to_string(), own_res: own_res.clone(), map };
         self.call("lint", json!([source, own_res]), Rk::Lint(target));
+        self.project_lint_pending += 1;
         true
-    }
-
-    pub(super) fn request_project_lint(&mut self, file_path: &Path, text: &str) -> bool {
-        let kind: FKind = kind_of_extension(file_path);
-        let sent: bool = self.request_engine_lint(file_path, kind, text, true);
-        if sent {
-            self.project_lint_pending += 1;
-        }
-        sent
     }
 
     pub(super) fn project_signature(&self, files: &[PathBuf]) -> u64 {
@@ -111,8 +71,8 @@ impl Engine {
         let mut hasher: std::collections::hash_map::DefaultHasher = std::collections::hash_map::DefaultHasher::new();
         for path in files {
             path.hash(&mut hasher);
-            if let Some(file) = self.open_files.iter().find(|file| &file.path == path) {
-                hash_of(&file.text).hash(&mut hasher);
+            if let Some(text) = scripting::unsaved_text(path) {
+                hash_of(&text).hash(&mut hasher);
             } else if let Ok(metadata) = std::fs::metadata(path) {
                 metadata.len().hash(&mut hasher);
                 metadata.modified().ok().hash(&mut hasher);
@@ -123,58 +83,24 @@ impl Engine {
     }
 
     pub(super) fn apply_engine_lint(&mut self, target: LintTarget, reply: &Value) {
-        let usable: bool = reply["ok"] == Value::Bool(true) && reply["diags"].is_array();
-        self.xf.x.lint.mode = if usable { EngineLintMode::Works } else { EngineLintMode::Missing };
-        let mut diagnostics: Vec<Diag> = if usable {
-            diagnostics_from_engine(&reply["diags"], &target.text, &target.own_res, target.map.as_deref())
-        } else {
-            Vec::new()
+        let LintTarget { path, text, own_res, map } = target;
+        let found = answers::problems(reply, &text, &own_res, map.as_deref(), &self.project_classes);
+        self.xf.x.lint.mode = if found.is_some() { EngineLintMode::Works } else { EngineLintMode::Missing };
+        let root = self.project();
+        let found = match (found, &root) {
+            (Some(mut found), Some(root)) => {
+                found.extend(script_checks::kiln_extra_diags(root, &path, &text));
+                found
+            }
+            (Some(found), None) => found,
+            (None, root) => script_checks::quick_check(root.as_deref(), &path, &text, &self.db, &self.project_classes),
         };
-        let known = &self.project_classes;
-        diagnostics.retain(|d| {
-            let stale = (d.msg.contains("not declared") || d.msg.contains("Could not find") || d.msg.contains("Could not resolve"))
-                && known.iter().any(|c| d.msg.contains(&format!("\"{c}\"")));
-            !stale
-        });
-        if target.project {
-            self.project_diags.retain(|(path, _)| path != &target.path);
-            if let Some(project) = self.project() {
-                for diagnostic in kiln_extra_diags(&project, &target.path, &target.text) {
-                    self.project_diags.push((target.path.clone(), diagnostic));
-                }
-            }
-            if usable {
-                for diagnostic in diagnostics {
-                    self.project_diags.push((target.path.clone(), diagnostic));
-                }
-            } else {
-                let style: Style = if target.path.extension().is_some_and(|extension| extension == "kn") {
-                    ember::detect(&target.text)
-                } else {
-                    Style::Gd
-                };
-                let options: ember::ide::LintOptions = super::lint_settings::options_for(self.project().as_deref(), &target.path);
-                for diagnostic in ember::ide::lint_with(&target.text, style, &self.db, &self.project_classes, &options) {
-                    self.project_diags.push((target.path.clone(), diagnostic));
-                }
-            }
-            self.project_lint_pending = self.project_lint_pending.saturating_sub(1);
-            if self.project_lint_pending == 0 && self.project_lint_notify {
-                self.project_lint_notify = false;
-                notify(Level::Info, format!("Checked: {} problems", self.project_diags.len()));
-            }
-        } else if usable {
-            let project = self.project();
-            if let Some(file) = self.open_files.iter_mut().find(|file| file.path == target.path) {
-                if hash_of(&file.text) == target.hash {
-                    let mut diagnostics = diagnostics;
-                    if let Some(project) = &project {
-                        diagnostics.extend(kiln_extra_diags(project, &file.path, &file.text));
-                    }
-                    file.diags = diagnostics;
-                    file.check_msg = None;
-                }
-            }
+        self.project_diags.retain(|(p, _)| *p != path);
+        self.project_diags.extend(found.into_iter().map(|d| (path.clone(), d)));
+        self.project_lint_pending = self.project_lint_pending.saturating_sub(1);
+        if self.project_lint_pending == 0 && self.project_lint_notify {
+            self.project_lint_notify = false;
+            notify(Level::Info, format!("Checked: {} problems", self.project_diags.len()));
         }
     }
 
@@ -204,21 +130,17 @@ impl Engine {
         state.settings_stamp = modified;
         state.project_signature = 0;
         state.seen.clear();
-        for open in self.open_files.iter_mut() {
-            open.lint_hash = 0;
-        }
     }
 
     pub(super) fn ignore_warning(&mut self, path: PathBuf, line: u32, code: String) {
-        self.run(Act::OpenFile(path.clone()));
-        let Some(index) = self.open_files.iter().position(|file| file.path == path) else { return };
-        let edited: String = ember::warning_ignore_edit::add_warning_ignore(&self.open_files[index].text, line as usize, &code);
-        if edited != self.open_files[index].text {
-            self.open_files[index].text = edited;
-            self.open_files[index].lint_hash = 0;
-            let mut file = self.open_files.remove(index);
-            self.save_open_file(&mut file);
-            self.open_files.insert(index, file);
+        let Some(text) = scripting::text_of(&path) else { return };
+        let edited = ember::warning_ignore_edit::add_warning_ignore(&text, line as usize, &code);
+        if edited == text {
+            return;
+        }
+        match self.change_script(&path, edited) {
+            Ok(()) => self.open_text(&path, Some((line as usize, 0))),
+            Err(why) => notify(Level::Error, format!("{why:#}")),
         }
     }
 }

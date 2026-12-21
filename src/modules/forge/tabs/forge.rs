@@ -30,10 +30,8 @@ mod bg;
 mod cast_data;
 #[path = "forge/project/class_cache.rs"]
 mod class_cache;
-#[path = "forge/script/code_extras.rs"]
-mod code_extras;
-#[path = "forge/script/code_tools.rs"]
-mod code_tools;
+#[path = "forge/script/code_link.rs"]
+mod code_link;
 #[path = "forge/script/csharp_ui.rs"]
 mod csharp_ui;
 #[path = "forge/core/cutscene_ed.rs"]
@@ -46,8 +44,6 @@ pub(crate) mod dbg;
 mod debug_more;
 #[path = "forge/core/dock_tabs.rs"]
 mod dock_tabs;
-#[path = "forge/script/docs_ui.rs"]
-mod docs_ui;
 #[path = "forge/host/engine_dl.rs"]
 mod engine_dl;
 #[path = "forge/project/export.rs"]
@@ -84,10 +80,6 @@ mod hub;
 mod hub_history;
 #[path = "forge/core/icons.rs"]
 mod icons;
-#[path = "forge/script/ide_host.rs"]
-mod ide_host;
-#[path = "forge/script/ide_ui.rs"]
-mod ide_ui;
 #[path = "forge/inspect/inspector_bar.rs"]
 mod inspector_bar;
 #[path = "forge/inspect/inspector_pages.rs"]
@@ -218,16 +210,12 @@ mod embed;
 pub(crate) use embed::{editors_for, write_back};
 #[path = "forge/inspect/curve_ed.rs"]
 mod curve_ed;
-#[path = "forge/script/engine_complete.rs"]
-mod engine_complete;
 #[path = "forge/host/engine_lint.rs"]
 mod engine_lint;
 #[path = "forge/core/extras.rs"]
 mod extras;
 #[path = "forge/core/file_kinds.rs"]
 mod file_kinds;
-#[path = "forge/script/find_replace.rs"]
-mod find_replace;
 #[path = "forge/debug/fn_profile.rs"]
 mod fn_profile;
 #[path = "forge/stage/game_view.rs"]
@@ -240,8 +228,6 @@ mod gradient_ed;
 mod grid2d;
 #[path = "forge/core/help.rs"]
 mod help;
-#[path = "forge/script/ide_pick.rs"]
-mod ide_pick;
 #[path = "forge/inspect/import_ed.rs"]
 mod import_ed;
 #[path = "forge/core/kind_glyphs.rs"]
@@ -254,8 +240,6 @@ mod known_messages;
 mod library;
 #[path = "forge/host/lint_scope.rs"]
 mod lint_scope;
-#[path = "forge/inspect/lint_settings.rs"]
-mod lint_settings;
 #[path = "forge/inspect/list_edit.rs"]
 mod list_edit;
 #[path = "forge/core/menubar.rs"]
@@ -276,6 +260,8 @@ mod pot;
 mod presets_ed;
 #[path = "forge/debug/profiler.rs"]
 mod profiler;
+#[path = "forge/script/project_check.rs"]
+mod project_check;
 #[path = "forge/project/project_menu.rs"]
 mod project_menu;
 #[path = "forge/core/recovery.rs"]
@@ -377,7 +363,6 @@ pub struct Engine {
     files_at: Instant,
     collapsed: HashSet<PathBuf>,
     file_sel: Option<PathBuf>,
-    open_files: Vec<OpenFile>,
     center: usize,
     bottom: Bottom,
     show_bottom: bool,
@@ -406,21 +391,14 @@ pub struct Engine {
     pending_locate: Option<(String, i64)>,
     requested: HashSet<String>,
     remote_ids: std::collections::HashMap<String, u64>,
-    bp_cond: std::collections::HashMap<(String, i64), String>,
-    bp_edit: Option<(String, i64, String)>,
     db: eide::Db,
     project_classes: Vec<String>,
-    exec: Option<(PathBuf, u32)>,
-    pending_sel: Option<(usize, usize)>,
-    comp_accept: bool,
-    editor_action: Option<EditorAct>,
     project_diags: Vec<(PathBuf, Diag)>,
     project_lint_pending: usize,
     project_lint_notify: bool,
     dbg_connected: bool,
     dbg: Option<dbg::Dbg>,
     paused: Option<Pause>,
-    breakpoints: HashMap<PathBuf, std::collections::BTreeSet<u32>>,
     #[cfg(test)]
     boot: bool,
     playing: bool,
@@ -517,7 +495,6 @@ fn make() -> Engine {
         files_at: now - Duration::from_secs(60),
         collapsed: HashSet::new(),
         file_sel: None,
-        open_files: vec![],
         pending_play: None,
         play_import: None,
         just_imported: false,
@@ -546,21 +523,14 @@ fn make() -> Engine {
         pending_locate: None,
         requested: HashSet::new(),
         remote_ids: std::collections::HashMap::new(),
-        bp_cond: std::collections::HashMap::new(),
-        bp_edit: None,
         db: eide::Db::new(),
         project_classes: vec![],
-        exec: None,
-        pending_sel: None,
-        comp_accept: false,
-        editor_action: None,
         project_diags: vec![],
         project_lint_pending: 0,
         project_lint_notify: false,
         dbg_connected: false,
         dbg: None,
         paused: None,
-        breakpoints: HashMap::new(),
         #[cfg(test)]
         boot: booting,
         playing: false,
@@ -634,8 +604,7 @@ impl Tab for Engine {
     // The engine keeps no .kiln project data, so the shell cannot see changes by fingerprint and asks here; scene saving is async, so closing waits for it.
     fn unsaved_files(&self) -> Vec<PathBuf> {
         let scene = self.scene.as_ref().filter(|s| s.dirty).map(|s| PathBuf::from(&s.path));
-        let files = self.open_files.iter().filter(|f| f.text != f.saved).map(|f| f.path.clone());
-        scene.into_iter().chain(files).chain(self.embedded_unsaved()).collect()
+        scene.into_iter().chain(self.embedded_unsaved()).collect()
     }
     fn save_files(&mut self) {
         self.ops_cmd(scene_ops::Cmd::SaveAll);
@@ -653,7 +622,7 @@ impl Tab for Engine {
         self.xf.cmds.push(id.to_string());
     }
     fn help(&self) -> &'static str {
-        "Make a game: start or open a project, build scenes on the Stage, write scripts, play it and export it."
+        "Make a game: start or open a project, build scenes on the Stage, play it and export it. Scripts open in Code."
     }
     fn open_path(&mut self, p: &Path, _cx: &mut TabCtx) -> bool {
         let game = if p.file_name().is_some_and(crate::project::godot::is_game_file) { p.parent().unwrap_or(p) } else { p };
@@ -672,30 +641,28 @@ impl Tab for Engine {
         self.game_input_guard(ctx);
         self.rest(true);
     }
+    // Code asks the engine while it is on screen, and the game keeps running behind it.
+    fn while_hidden(&mut self, ctx: &egui::Context) {
+        self.run_hidden(ctx);
+    }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         self.rest(false);
         self.follow_kiln_project();
-        self.take_code_requests();
+        self.take_requests();
         self.ui_frame(ui, cx);
         self.game_input_guard(&ctx);
     }
 }
 
 impl Engine {
-    fn take_code_requests(&mut self) {
+    fn take_requests(&mut self) {
         if !self.host.as_ref().is_some_and(|h| h.is_ready()) {
             return;
         }
         for (_, scene) in crate::modules::mailbox::take("engine_scene") {
             self.run(Act::OpenScene(scene));
             self.xf.station = forge::Station::Anvil;
-        }
-        for (_, payload) in crate::modules::mailbox::take("engine_code") {
-            if let Some((line, path)) = payload.split_once('\n') {
-                let line = line.parse::<u32>().unwrap_or(1);
-                self.run(Act::OpenAt(PathBuf::from(path), line.saturating_sub(1), 0));
-            }
         }
     }
 
@@ -718,8 +685,6 @@ impl Engine {
         self.pump(&ctx);
         self.theme_editor_window(&ctx);
         self.import_editor_window(&ctx);
-        self.find_replace_window(&ctx);
-        self.code_tools_window(&ctx);
         self.visual_shader_window(&ctx);
         self.asset_library_window(&ctx);
         if let Some(pr) = self.project() {
@@ -766,7 +731,6 @@ impl Engine {
         }
         self.recovery_tick(&ctx);
         self.cs_tick(&ctx);
-        self.cs_popups(&ctx);
         if self.pending_play.is_some() && self.host.as_ref().is_some_and(|h| h.is_ready()) && self.scene.is_some() {
             if let Some(p) = self.pending_play.take() {
                 self.play(p);
@@ -1000,10 +964,7 @@ impl Engine {
             self.stop();
         }
         if stop_play {
-            self.game_host = None;
-            acts.push(Act::Call("stop", Value::Null, Rk::Quiet));
-            self.playing = false;
-            self.remote = Value::Null;
+            self.stop_playing();
         }
         if play_main {
             if has_scene && dirty {
@@ -1118,8 +1079,7 @@ impl Engine {
         if !content_on && forge::is_content(self.xf.station) {
             self.xf.station = forge::Station::Forge;
         }
-        let page: bool =
-            !matches!(self.xf.station, forge::Station::Stage | forge::Station::Code | forge::Station::Anvil | forge::Station::Forge);
+        let page: bool = !matches!(self.xf.station, forge::Station::Stage | forge::Station::Anvil | forge::Station::Forge);
         // Remember where a page was opened from, Forge home included, so Back returns there.
         if !page {
             self.xf.x.under = self.xf.station;
@@ -1132,7 +1092,6 @@ impl Engine {
             forge::Station::Forge => "engine_home",
             forge::Station::Systems => "engine_settings",
             forge::Station::Fire => "engine_ship",
-            forge::Station::Code => "engine_code",
             forge::Station::Cast | forge::Station::Moments | forge::Station::Flow | forge::Station::Ledger => "engine_story",
             _ => "",
         });
@@ -1152,20 +1111,9 @@ impl Engine {
                         }
                     }
                 }
-                if !game_full && self.center != 0 && !self.open_files.is_empty() {}
                 if !game_full {
                     self.draw_center(ui, &mut acts);
                 }
-            }
-            forge::Station::Code => {
-                self.code_files(ui, &mut acts);
-                if self.show_bottom {
-                    self.draw_bottom(ui, &mut acts);
-                }
-                if self.center == 0 {
-                    self.center = if self.open_files.is_empty() { 0 } else { 1 };
-                }
-                self.draw_center(ui, &mut acts);
             }
             forge::Station::Anvil => {
                 self.anvil_page(ui, &mut acts);
@@ -1189,7 +1137,6 @@ impl Engine {
         self.sync_stage();
         self.housekeeping(&ctx);
         self.main_scene_prompt(&ctx);
-        self.bp_condition_window(&ctx);
         self.session_save();
     }
 }
@@ -1201,7 +1148,6 @@ impl Engine {
         if let Ok(name) = crate::dev_env("KILN_ENGINE_SHOT_STATION") {
             self.xf.station = match name.as_str() {
                 "stage" => forge::Station::Stage,
-                "code" => forge::Station::Code,
                 "anvil" => forge::Station::Anvil,
                 "cast" => forge::Station::Cast,
                 "moments" => forge::Station::Moments,
@@ -1241,95 +1187,44 @@ impl Engine {
                 if crate::dev_env("KILN_ENGINE_SHOT_ADD").is_ok() {
                     self.dlg = Some(Dlg::AddNode { parent: ".".into(), q: String::new(), name: String::new() });
                 }
-                if let Ok(fp) = crate::dev_env("KILN_ENGINE_SHOT_FILE") {
-                    let p = PathBuf::from(fp);
-                    self.run(Act::OpenFile(p.clone()));
-                    self.scan_project_classes();
-                    if let Ok(b) = crate::dev_env("KILN_ENGINE_SHOT_BP") {
-                        let lines: std::collections::BTreeSet<u32> = b.split(',').filter_map(|x| x.parse().ok()).collect();
-                        if let Some(l) = lines.iter().next() {
-                            self.exec = Some((p.clone(), *l));
-                        }
-                        self.breakpoints.insert(p.clone(), lines);
-                    }
-                    for _ in 0..30 {
-                        self.housekeeping(ctx);
-                        self.pump(ctx);
-                        if let Some(f) = self.open_files.last_mut() {
-                            f.lint_hash = 0;
-                            let st = Self::style_of(f);
-                            let _ = eide::lint(&f.text, st, &self.db, &self.project_classes);
-                        }
-                        std::thread::sleep(Duration::from_millis(40));
-                    }
-                    if let Ok(t) = crate::dev_env("KILN_ENGINE_SHOT_HUB") {
-                        self.open_hub();
-                        if let Some(h) = &mut self.hub {
-                            h.tab = match t.as_str() {
-                                "cast" => hub::HTab::Cast,
-                                "moments" => hub::HTab::Moments,
-                                "ledger" => hub::HTab::Ledger,
-                                "fire" => hub::HTab::Fire,
-                                "events" => hub::HTab::Events,
-                                "project" => hub::HTab::Project,
-                                _ => hub::HTab::Kits,
-                            };
-                            if h.tab == hub::HTab::Events {
-                                if let Some(f) =
-                                    h.events.iter().find(|f| f.ends_with("demo.json")).cloned().or_else(|| h.events.first().cloned())
-                                {
-                                    h.ev =
-                                        std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
-                                    h.ev_sel = Some(f);
-                                }
+                if let Ok(t) = crate::dev_env("KILN_ENGINE_SHOT_HUB") {
+                    self.open_hub();
+                    if let Some(h) = &mut self.hub {
+                        h.tab = match t.as_str() {
+                            "cast" => hub::HTab::Cast,
+                            "moments" => hub::HTab::Moments,
+                            "ledger" => hub::HTab::Ledger,
+                            "fire" => hub::HTab::Fire,
+                            "events" => hub::HTab::Events,
+                            "project" => hub::HTab::Project,
+                            _ => hub::HTab::Kits,
+                        };
+                        if h.tab == hub::HTab::Events {
+                            if let Some(f) =
+                                h.events.iter().find(|f| f.ends_with("demo.json")).cloned().or_else(|| h.events.first().cloned())
+                            {
+                                h.ev = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
+                                h.ev_sel = Some(f);
                             }
                         }
                     }
-                    if crate::dev_env("KILN_ENGINE_SHOT_PAUSED").is_ok() {
-                        self.paused = Some(Pause {
-                            frames: vec![
-                                ("res://scripts/Mover.gd".into(), 14, "_process".into()),
-                                ("res://main.gd".into(), 3, "_ready".into()),
-                            ],
-                            vars: vec![
-                                ("dir".into(), 0, "Vector2(1, 0)".into()),
-                                ("delta".into(), 0, "0.016".into()),
-                                ("_hp".into(), 1, "10".into()),
-                                ("speed".into(), 1, "120".into()),
-                                ("PI".into(), 2, "3.14159".into()),
-                            ],
-                            error: String::new(),
-                            ..Default::default()
-                        });
-                    }
-                    if let Ok(c) = crate::dev_env("KILN_ENGINE_SHOT_COMPLETE") {
-                        let mut it = c.split(',');
-                        let (l, col): (usize, usize) =
-                            (it.next().and_then(|x| x.parse().ok()).unwrap_or(0), it.next().and_then(|x| x.parse().ok()).unwrap_or(0));
-                        if let Some(f) = self.open_files.last_mut() {
-                            let st = Self::style_of(f);
-                            let (start, items) = eide::complete(&f.text, st, l, col, &self.db, &self.project_classes);
-                            let mut idx = 0;
-                            for (i, ln) in f.text.split('\n').enumerate() {
-                                if i == l {
-                                    idx += col.min(ln.chars().count());
-                                    break;
-                                }
-                                idx += ln.chars().count() + 1;
-                            }
-                            let mut sidx = 0;
-                            for (i, ln) in f.text.split('\n').enumerate() {
-                                if i == l {
-                                    sidx += start;
-                                    break;
-                                }
-                                sidx += ln.chars().count() + 1;
-                            }
-                            f.comp = Some(Comp { items, sel: 0, start: sidx, at: idx });
-                            f.cursor = idx;
-                            self.pending_sel = Some((idx, idx));
-                        }
-                    }
+                }
+                if crate::dev_env("KILN_ENGINE_SHOT_PAUSED").is_ok() {
+                    self.paused = Some(Pause {
+                        frames: vec![
+                            ("res://scripts/Mover.gd".into(), 14, "_process".into()),
+                            ("res://main.gd".into(), 3, "_ready".into()),
+                        ],
+                        vars: vec![
+                            ("dir".into(), 0, "Vector2(1, 0)".into()),
+                            ("delta".into(), 0, "0.016".into()),
+                            ("_hp".into(), 1, "10".into()),
+                            ("speed".into(), 1, "120".into()),
+                            ("PI".into(), 2, "3.14159".into()),
+                        ],
+                        error: String::new(),
+                        ..Default::default()
+                    });
                 }
                 break;
             }

@@ -1,7 +1,6 @@
 use super::*;
-use crate::csharp::{self, install, server::Suggestion};
-use crate::ember::{Diag, ide as eide};
-use crate::lang::ide::Ide;
+use crate::csharp::{self, install};
+use crate::ember::Diag;
 use eframe::egui::RichText;
 use std::sync::{Arc, Mutex};
 
@@ -12,8 +11,6 @@ pub(crate) struct CsState {
     pub has_ember: bool,
     pub ready: bool,
     pub setup: Option<csharp::Setup>,
-    pub shown: Vec<Suggestion>,
-    pub ide: Ide,
     pub built: Arc<Mutex<Option<csharp::Built>>>,
     swap: Option<Option<PathBuf>>,
     pub build_wanted: bool,
@@ -31,10 +28,6 @@ pub(super) fn needs_reload(loaded: Option<u64>, built: &csharp::Built) -> bool {
 
 pub(super) fn is_cs_path(path: &Path) -> bool {
     path.extension().is_some_and(|e| e == "cs")
-}
-
-pub(super) fn item_of(s: &Suggestion) -> eide::Item2 {
-    eide::Item2 { label: s.label.clone(), insert: s.insert.clone(), detail: s.detail.clone(), kind: s.kind }
 }
 
 pub(super) fn problem_diag(p: &csharp::Problem) -> Diag {
@@ -88,7 +81,6 @@ impl Engine {
             self.xf.x.cs.reload_wanted = false;
             self.xf.x.cs.reselect = None;
             self.xf.x.cs.loaded_exports = None;
-            self.xf.x.cs.ide.reset();
         }
         if rebin {
             let launcher = if ready { self.xf.x.cs.setup.as_ref().and_then(|s| s.write_launcher().ok()) } else { None };
@@ -122,20 +114,7 @@ impl Engine {
         self.crash = Crash::default();
     }
 
-    pub(super) fn cs_status(&self) -> String {
-        if !self.xf.x.cs.ready {
-            return "C#: not installed. Settings, under Storage, can add it".into();
-        }
-        self.xf.x.cs.ide.servers.get("csharp").map_or_else(|| "C#: waiting".into(), |s| s.status())
-    }
-
-    pub(super) fn cs_edit(&mut self, ctx: &egui::Context, f: &mut OpenFile) {
-        let path = f.path.clone();
-        self.with_ide(Some(f), |ide, h| ide.sync_file(ctx, h, &path));
-    }
-
     pub(super) fn cs_saved(&mut self, path: &Path) {
-        self.xf.x.cs.ide.saved(path);
         if is_cs_path(path)
             && self.xf.x.cs.ready
             && self.host.is_some()
@@ -223,77 +202,6 @@ impl Engine {
         }
     }
 
-    pub(super) fn cs_typed(&mut self, f: &mut OpenFile) {
-        self.with_ide(Some(f), |ide, h| ide.typed(h));
-    }
-
-    pub(super) fn cs_ask_completion(&mut self, f: &mut OpenFile) {
-        self.with_ide(Some(f), |ide, h| ide.ask_completion(h));
-    }
-
-    pub(super) fn cs_accepted(&mut self, path: &Path, text: &str, index: usize) {
-        let Some(raw) = self.xf.x.cs.shown.get(index).map(|s| s.raw.clone()) else { return };
-        self.xf.x.cs.ide.accepted(path, text, &raw);
-    }
-
-    pub(super) fn cs_signature(&mut self, f: &mut OpenFile) -> Option<String> {
-        self.with_ide(Some(f), |ide, h| ide.signature(&*h))
-    }
-
-    pub(super) fn cs_hover(&mut self, f: &mut OpenFile, index: usize) -> Option<String> {
-        self.with_ide(Some(f), |ide, h| ide.hover(&*h, index))
-    }
-
-    pub(super) fn cs_definition(&mut self, f: &mut OpenFile, index: usize, tell: bool) {
-        self.with_ide(Some(f), |ide, h| ide.definition(h, index, tell));
-    }
-
-    pub(super) fn cs_references(&mut self, f: &mut OpenFile) {
-        self.with_ide(Some(f), |ide, h| ide.references(h));
-    }
-
-    pub(super) fn cs_implementations(&mut self, f: &mut OpenFile) {
-        self.with_ide(Some(f), |ide, h| ide.implementations(h));
-    }
-
-    pub(super) fn cs_callers(&mut self, f: &mut OpenFile) {
-        self.with_ide(Some(f), |ide, h| ide.callers(h));
-    }
-
-    pub(super) fn cs_peek(&mut self, f: &mut OpenFile) {
-        self.with_ide(Some(f), |ide, h| ide.peek_definition(h));
-    }
-
-    pub(super) fn cs_symbols(&mut self, project: bool) {
-        self.xf.x.cs.ide.open_symbols(project);
-    }
-
-    pub(super) fn cs_format(&mut self, f: &mut OpenFile) {
-        self.with_ide(Some(f), |ide, h| ide.format(h));
-    }
-
-    pub(super) fn cs_format_save(&mut self, f: &mut OpenFile) -> bool {
-        let path = f.path.clone();
-        self.with_ide(Some(f), |ide, h| ide.format_then_save(h, &path))
-    }
-
-    pub(super) fn cs_fixes(&mut self, f: &mut OpenFile) {
-        self.with_ide(Some(f), |ide, h| ide.quick_fixes(h));
-    }
-
-    pub(super) fn cs_rename(&mut self, path: &Path, old: &str, new: &str) {
-        let Some(f) = self.open_files.iter().find(|f| f.path == path) else { return };
-        if crate::ui::code::text::ide_word(&f.text, f.cursor) != old {
-            notify(Level::Warn, "Put the cursor back on the name, then rename again");
-            return;
-        }
-        self.with_ide(None, |ide, h| ide.rename_to(h, new));
-    }
-
-    pub(super) fn cs_popups(&mut self, ctx: &egui::Context) {
-        self.with_ide(None, |ide, h| ide.popups(ctx, h, None));
-    }
-
     pub(super) fn cs_tick(&mut self, ctx: &egui::Context) {
         self.cs_refresh();
         if self.xf.x.cs.swap.is_some() {
@@ -314,23 +222,6 @@ impl Engine {
             return;
         }
         self.cs_follow_builds(ctx);
-        self.with_ide(None, |ide, h| ide.pump(ctx, h));
-    }
-
-    pub(super) fn cs_banner(&mut self, ui: &mut egui::Ui) {
-        if !self.xf.x.cs.is_cs {
-            return;
-        }
-        if !self.xf.x.cs.ready {
-            egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("This game uses C#, which is an extra download that is not installed.").color(theme::WARNING));
-                    if crate::theme::btn(ui, "Open Settings").on_hover_text("Settings, then Storage, then C#").clicked() {
-                        crate::modules::request_tab("customize");
-                    }
-                });
-            });
-        }
     }
 }
 

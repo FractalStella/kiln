@@ -8,15 +8,7 @@ pub struct EditorPrefs {
     pub ui_scale: f32,
     pub compact: bool,
     pub accent: u8,
-    pub code_font: f32,
-    pub tab_size: u8,
-    pub line_numbers: bool,
-    pub minimap: bool,
-    pub auto_indent: bool,
-    pub trim_whitespace: bool,
-    pub format_on_save: bool,
     pub autosave_minutes: u32,
-    pub external_editor: String,
     pub grid_size: f32,
     pub snap_step: f32,
     pub look_sensitivity: f32,
@@ -28,11 +20,6 @@ pub struct EditorPrefs {
     pub tooltip_delay: f32,
     pub confirm_discard: bool,
     pub show_known_godot_messages: bool,
-    pub wrap_lines: bool,
-    pub code_theme: u8,
-    pub spell_check: bool,
-    pub undo_pause: f32,
-    pub external_on_open: bool,
     pub clear_output_each_run: bool,
     pub restore_scenes: bool,
 }
@@ -43,15 +30,7 @@ impl Default for EditorPrefs {
             ui_scale: 1.0,
             compact: false,
             accent: 0,
-            code_font: 13.5,
-            tab_size: 4,
-            line_numbers: true,
-            minimap: false,
-            auto_indent: true,
-            trim_whitespace: false,
-            format_on_save: false,
             autosave_minutes: 0,
-            external_editor: String::new(),
             grid_size: 1.0,
             snap_step: 0.5,
             look_sensitivity: 1.0,
@@ -63,11 +42,6 @@ impl Default for EditorPrefs {
             tooltip_delay: 0.35,
             confirm_discard: true,
             show_known_godot_messages: false,
-            wrap_lines: false,
-            code_theme: 0,
-            spell_check: true,
-            undo_pause: 1.0,
-            external_on_open: false,
             clear_output_each_run: false,
             restore_scenes: true,
         }
@@ -98,8 +72,6 @@ impl EditorPrefs {
 
     pub fn clamped(mut self) -> EditorPrefs {
         self.ui_scale = self.ui_scale.clamp(0.6, 2.5);
-        self.code_font = self.code_font.clamp(8.0, 32.0);
-        self.tab_size = self.tab_size.clamp(1, 12);
         self.look_sensitivity = self.look_sensitivity.clamp(0.1, 5.0);
         self.grid_size = self.grid_size.clamp(0.001, 1000.0);
         self.snap_step = self.snap_step.clamp(0.001, 1000.0);
@@ -114,48 +86,30 @@ fn prefs_file() -> Option<PathBuf> {
     crate::shell::data_dir(false).map(|dir| dir.join("editor_prefs.json"))
 }
 
-const CATS: [&str; 8] = ["Interface", "Text editor", "2D and 3D", "File system", "Autosave", "Output", "Run", "Shortcuts"];
-const SHORTCUTS_CATEGORY: usize = 7;
+const CATS: [&str; 7] = ["Interface", "2D and 3D", "File system", "Autosave", "Output", "Run", "Shortcuts"];
+const SHORTCUTS_CATEGORY: usize = 6;
 const ACCENTS: [(&str, Color32); 4] =
     [("Ember", crate::theme::ACCENT), ("Moss", crate::theme::PLAY), ("Sky", crate::theme::GROUP_6), ("Violet", crate::theme::GROUP_7)];
 
-const ITEMS: [(usize, &str, &str, &str); 30] = [
-    (1, "code_theme", "Code colours", "How keywords, names, strings and comments are coloured"),
-    (
-        1,
-        "spell_check",
-        "Check spelling in comments and text",
-        "Underlines unknown words in comments and strings (needs a dictionary, as in Scribe)",
-    ),
-    (1, "undo_pause", "Undo step length (seconds)", "Typing without a pause this long becomes one undo step"),
-    (1, "wrap_lines", "Wrap long lines", "Long lines continue underneath instead of scrolling sideways"),
-    (1, "external_on_open", "Open files with", "The program a script or text file opens in when you double-click it"),
-    (6, "clear_output_each_run", "Clear the output on Play", "Off keeps earlier messages until you press Clear"),
-    (6, "restore_scenes", "Reopen scene tabs", "Open the scenes you had open when the project was last used"),
+const ITEMS: [(usize, &str, &str, &str); 17] = [
+    (5, "clear_output_each_run", "Clear the output on Play", "Off keeps earlier messages until you press Clear"),
+    (5, "restore_scenes", "Reopen scene tabs", "Open the scenes you had open when the project was last used"),
     (0, "ui_scale", "Interface scale", "Makes every panel bigger or smaller"),
     (0, "compact", "Compact density", "Tighter spacing between controls"),
     (0, "accent", "Accent colour", "Selection and highlight colour"),
     (0, "tooltip_delay", "Tooltip delay (seconds)", "How long to hover before a tip appears"),
-    (1, "code_font", "Code font size", "Size of the script editor text"),
-    (1, "tab_size", "Tab size", "Spaces a tab is worth"),
-    (1, "line_numbers", "Line numbers", "Numbers in the script editor margin"),
-    (1, "minimap", "Minimap", "Overview strip beside the script"),
-    (1, "auto_indent", "Auto indent", "Keep the indent of the line above"),
-    (1, "trim_whitespace", "Trim trailing whitespace on save", "Removes spaces at line ends"),
-    (1, "format_on_save", "Format C# on save", "Lays C# code out before saving it"),
-    (1, "external_editor", "Command for that program", "Filled in for you. {file} is the file and {line} the line"),
-    (2, "grid_size", "Grid size", "Spacing of the stage grid for new scenes"),
-    (2, "snap_step", "Snap step", "Distance moved when snapping"),
-    (2, "look_sensitivity", "Camera sensitivity", "Mouse speed for orbit and look"),
-    (2, "invert_x", "Invert horizontal look", "Flip left and right when orbiting"),
-    (2, "invert_y", "Invert vertical look", "Flip up and down when orbiting"),
-    (2, "freelook_keys", "Free-look keys", "Which keys fly the camera"),
-    (3, "show_hidden", "Show hidden files", "List files starting with a dot"),
-    (3, "confirm_discard", "Ask before discarding changes", "Off saves the scene first instead of asking"),
-    (3, "new_file_dir", "New file folder", "Where new files go, relative to the project (blank for assets)"),
-    (4, "autosave_minutes", "Autosave scene every (minutes)", "0 turns it off; saves only a changed scene"),
+    (1, "grid_size", "Grid size", "Spacing of the stage grid for new scenes"),
+    (1, "snap_step", "Snap step", "Distance moved when snapping"),
+    (1, "look_sensitivity", "Camera sensitivity", "Mouse speed for orbit and look"),
+    (1, "invert_x", "Invert horizontal look", "Flip left and right when orbiting"),
+    (1, "invert_y", "Invert vertical look", "Flip up and down when orbiting"),
+    (1, "freelook_keys", "Free-look keys", "Which keys fly the camera"),
+    (2, "show_hidden", "Show hidden files", "List files starting with a dot"),
+    (2, "confirm_discard", "Ask before discarding changes", "Off saves the scene first instead of asking"),
+    (2, "new_file_dir", "New file folder", "Where new files go, relative to the project (blank for assets)"),
+    (3, "autosave_minutes", "Autosave scene every (minutes)", "0 turns it off; saves only a changed scene"),
     (
-        5,
+        4,
         "show_known_godot_messages",
         "Show known Godot messages",
         "Harmless notices the engine prints when a game closes, such as a report of audio still playing. Hidden by default",
@@ -168,14 +122,6 @@ pub(super) fn reset_item(prefs: &mut EditorPrefs, defaults: &EditorPrefs, id: &s
         "compact" => prefs.compact = defaults.compact,
         "accent" => prefs.accent = defaults.accent,
         "tooltip_delay" => prefs.tooltip_delay = defaults.tooltip_delay,
-        "code_font" => prefs.code_font = defaults.code_font,
-        "tab_size" => prefs.tab_size = defaults.tab_size,
-        "line_numbers" => prefs.line_numbers = defaults.line_numbers,
-        "minimap" => prefs.minimap = defaults.minimap,
-        "auto_indent" => prefs.auto_indent = defaults.auto_indent,
-        "trim_whitespace" => prefs.trim_whitespace = defaults.trim_whitespace,
-        "format_on_save" => prefs.format_on_save = defaults.format_on_save,
-        "external_editor" => prefs.external_editor = defaults.external_editor.clone(),
         "grid_size" => prefs.grid_size = defaults.grid_size,
         "snap_step" => prefs.snap_step = defaults.snap_step,
         "look_sensitivity" => prefs.look_sensitivity = defaults.look_sensitivity,
@@ -187,11 +133,6 @@ pub(super) fn reset_item(prefs: &mut EditorPrefs, defaults: &EditorPrefs, id: &s
         "new_file_dir" => prefs.new_file_dir = defaults.new_file_dir.clone(),
         "autosave_minutes" => prefs.autosave_minutes = defaults.autosave_minutes,
         "show_known_godot_messages" => prefs.show_known_godot_messages = defaults.show_known_godot_messages,
-        "wrap_lines" => prefs.wrap_lines = defaults.wrap_lines,
-        "code_theme" => prefs.code_theme = defaults.code_theme,
-        "spell_check" => prefs.spell_check = defaults.spell_check,
-        "undo_pause" => prefs.undo_pause = defaults.undo_pause,
-        "external_on_open" => prefs.external_on_open = defaults.external_on_open,
         "clear_output_each_run" => prefs.clear_output_each_run = defaults.clear_output_each_run,
         "restore_scenes" => prefs.restore_scenes = defaults.restore_scenes,
         _ => {}
@@ -211,14 +152,6 @@ fn control(prefs: &mut EditorPrefs, ui: &mut egui::Ui, id: &str) {
                 }
             });
         }
-        "code_font" => drop(ui.add(crate::theme::kit::Slider::new(&mut prefs.code_font, 8.0..=32.0).step_by(0.5))),
-        "tab_size" => drop(ui.add(crate::theme::kit::DragValue::new(&mut prefs.tab_size).range(1..=12))),
-        "line_numbers" => drop(crate::theme::kit::checkbox(ui, &mut prefs.line_numbers, "")),
-        "minimap" => drop(crate::theme::kit::checkbox(ui, &mut prefs.minimap, "")),
-        "auto_indent" => drop(crate::theme::kit::checkbox(ui, &mut prefs.auto_indent, "")),
-        "trim_whitespace" => drop(crate::theme::kit::checkbox(ui, &mut prefs.trim_whitespace, "")),
-        "format_on_save" => drop(crate::theme::kit::checkbox(ui, &mut prefs.format_on_save, "")),
-        "external_editor" => drop(ui.add(crate::theme::kit::TextEdit::singleline(&mut prefs.external_editor).desired_width(220.0))),
         "grid_size" => drop(ui.add(crate::theme::kit::DragValue::new(&mut prefs.grid_size).speed(0.05).range(0.001..=1000.0))),
         "snap_step" => drop(ui.add(crate::theme::kit::DragValue::new(&mut prefs.snap_step).speed(0.05).range(0.001..=1000.0))),
         "look_sensitivity" => drop(ui.add(crate::theme::kit::Slider::new(&mut prefs.look_sensitivity, 0.1..=5.0))),
@@ -232,15 +165,6 @@ fn control(prefs: &mut EditorPrefs, ui: &mut egui::Ui, id: &str) {
         "new_file_dir" => drop(ui.add(crate::theme::kit::TextEdit::singleline(&mut prefs.new_file_dir).desired_width(220.0))),
         "autosave_minutes" => drop(ui.add(crate::theme::kit::DragValue::new(&mut prefs.autosave_minutes).range(0..=240))),
         "show_known_godot_messages" => drop(crate::theme::kit::checkbox(ui, &mut prefs.show_known_godot_messages, "")),
-        "wrap_lines" => drop(crate::theme::kit::checkbox(ui, &mut prefs.wrap_lines, "")),
-        "code_theme" => {
-            for (i, name) in super::ide_ui::CODE_THEMES.iter().enumerate() {
-                crate::theme::kit::selectable_value(ui, &mut prefs.code_theme, i as u8, *name);
-            }
-        }
-        "spell_check" => drop(crate::theme::kit::checkbox(ui, &mut prefs.spell_check, "")),
-        "undo_pause" => drop(ui.add(crate::theme::kit::DragValue::new(&mut prefs.undo_pause).speed(0.05).range(0.2..=5.0))),
-        "external_on_open" => super::ide_pick::picker(ui, &mut prefs.external_editor, &mut prefs.external_on_open),
         "clear_output_each_run" => drop(crate::theme::kit::checkbox(ui, &mut prefs.clear_output_each_run, "")),
         "restore_scenes" => drop(crate::theme::kit::checkbox(ui, &mut prefs.restore_scenes, "")),
         _ => {}
@@ -252,11 +176,6 @@ pub struct Ep {
     pub open: bool,
     pub cat: usize,
     pub query: String,
-    pub doc_open: bool,
-    pub doc_seen: bool,
-    pub doc_front: bool,
-    pub doc_query: String,
-    pub doc_for_query: String,
     pub loaded: bool,
     pub zoom_set: f32,
     pub accent_set: u8,
@@ -271,11 +190,6 @@ impl Default for Ep {
             open: false,
             cat: 0,
             query: String::new(),
-            doc_open: false,
-            doc_seen: false,
-            doc_front: false,
-            doc_query: String::new(),
-            doc_for_query: String::new(),
             loaded: false,
             zoom_set: 1.0,
             accent_set: 0,
@@ -308,11 +222,7 @@ impl Engine {
 
     pub(super) fn menu_help_more(&mut self, ui: &mut egui::Ui, _acts: &mut Vec<Act>) {
         if ui.add(crate::theme::kit::Button::new("Reference: Ember, Kiln and Godot...").shortcut_text("F1")).clicked() {
-            self.xf.x.ep.doc_open = true;
-            ui.close();
-        }
-        if crate::theme::btn(ui, "Search help for the word under the cursor").clicked() {
-            self.search_help_at_cursor();
+            self.show_reference(None);
             ui.close();
         }
     }
@@ -320,32 +230,6 @@ impl Engine {
     fn save_prefs(&self) {
         if let Some(path) = prefs_file() {
             self.xf.x.ep.prefs.save_to(&path);
-        }
-    }
-
-    fn search_help_at_cursor(&mut self) {
-        let found: Option<(String, Option<crate::ember::ide::DocHit>)> = if self.center >= 1 {
-            self.open_files.get(self.center - 1).and_then(|file| {
-                let before: &str = &file.text.chars().take(file.cursor).collect::<String>();
-                let line: usize = before.matches('\n').count();
-                let col: usize = before.rsplit('\n').next().map_or(0, |last| last.chars().count());
-                let style = crate::ember::detect(&file.text);
-                crate::ember::ide::word_at(&file.text, line, col)
-                    .map(|found| (found.0, crate::ember::ide::doc_hit(&file.text, style, line, col, &self.db)))
-            })
-        } else {
-            None
-        };
-        crate::ember::docs::warm();
-        match found {
-            Some((_, Some(crate::ember::ide::DocHit::Ref(target)))) => self.docs_open_at(target),
-            Some((word, _)) => {
-                self.xf.x.ep.doc_open = true;
-                self.xf.x.ep.doc_query = word;
-            }
-            None => {
-                self.xf.x.ep.doc_open = true;
-            }
         }
     }
 
@@ -357,21 +241,15 @@ impl Engine {
             }
         }
         if !self.playing && ctx.input(|input| input.key_pressed(egui::Key::F1)) {
-            if self.xf.station == forge::Station::Code {
-                self.search_help_at_cursor();
-            } else {
-                self.xf.x.ep.doc_open = true;
-            }
+            self.show_reference(None);
         }
         self.apply_editor_prefs(ctx);
         self.autosave_tick();
         self.prefs_window(ctx);
-        self.docs_window(ctx);
     }
 
     fn apply_editor_prefs(&mut self, ctx: &egui::Context) {
         let prefs: EditorPrefs = self.xf.x.ep.prefs.clone();
-        ctx.data_mut(|data| data.insert_temp(egui::Id::unique("ep_code_font"), prefs.code_font));
         if (self.xf.x.ep.zoom_set - prefs.ui_scale).abs() > 0.001 {
             ctx.set_zoom_factor(prefs.ui_scale);
             self.xf.x.ep.zoom_set = prefs.ui_scale;

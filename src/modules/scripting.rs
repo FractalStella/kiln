@@ -34,8 +34,8 @@ pub enum ToCode {
     FindInFiles,
     /// Show the tasks, tests, sizes and snippets of the project.
     Tools,
-    /// Open a page of the class reference.
-    Reference(crate::ember::docs::Target),
+    /// Open the class reference, at a page when there is one.
+    Reference(Option<crate::ember::docs::Target>),
     /// The game stopped at a line, or runs again.
     Paused(Option<Paused>),
     /// The engine's reply to the question with this number.
@@ -123,6 +123,8 @@ pub struct EngineState {
     pub root: Option<PathBuf>,
     pub ready: bool,
     pub playing: bool,
+    /// When the game's warning settings the engine checks scripts with were saved. None until it knows them.
+    pub warnings: Option<std::time::SystemTime>,
 }
 
 static ENGINE: Mutex<Option<EngineState>> = Mutex::new(None);
@@ -145,7 +147,8 @@ pub fn publish_unsaved(files: HashMap<PathBuf, String>) {
 pub fn has_unsaved(root: &Path) -> bool {
     UNSAVED.lock().is_ok_and(|u| u.as_ref().is_some_and(|m| m.keys().any(|p| p.starts_with(root))))
 }
-fn unsaved_text(file: &Path) -> Option<String> {
+/// The text being edited in Code, when it is not on disk yet.
+pub fn unsaved_text(file: &Path) -> Option<String> {
     UNSAVED.lock().ok().and_then(|u| u.as_ref().and_then(|m| m.get(file).cloned()))
 }
 /// A script as the user sees it now: the text being edited in Code, or else the file.

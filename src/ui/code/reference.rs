@@ -597,3 +597,7 @@ impl Reference {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/ui/code/reference/tests.rs"]
+mod tests;

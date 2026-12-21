@@ -30,7 +30,7 @@ pub const COMMANDS: [(&str, &str, &str); 37] = [
     ("snap_floor", "Snap the selection to the floor", "PageDown"),
     ("screen_2d", "Main screen: 2D", "Ctrl+F1"),
     ("screen_3d", "Main screen: 3D", "Ctrl+F2"),
-    ("screen_script", "Main screen: Script", "Ctrl+F3"),
+    ("screen_script", "Open Code", "Ctrl+F3"),
     ("screen_game", "Main screen: Game", "Ctrl+F4"),
     ("project_find", "Find and replace in the project", "Ctrl+Shift+R"),
     ("lock", "Lock the selection", "Ctrl+L"),
@@ -220,9 +220,9 @@ impl Engine {
             "snap_floor" if in_scene && !targets.is_empty() => acts.push(Act::Call("floor", json!([targets]), Rk::Mut)),
             "screen_2d" => self.main_screen(main_screen::Screen::Flat),
             "screen_3d" => self.main_screen(main_screen::Screen::Space),
-            "screen_script" => self.main_screen(main_screen::Screen::Script),
+            "screen_script" => self.show_code(),
             "screen_game" => self.main_screen(main_screen::Screen::Game),
-            "project_find" => acts.push(Act::FindReplace),
+            "project_find" => acts.push(Act::FindInFiles),
             "lock" | "unlock" if in_scene => {
                 for target in &targets {
                     acts.push(Act::Call("lock", json!([target, id == "lock"]), Rk::Mut));

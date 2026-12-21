@@ -113,3 +113,14 @@ fn saving_an_ember_script_writes_its_gdscript() {
     assert!(std::fs::read_to_string(root.join("enemy.gd")).unwrap().contains("speed"));
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+fn a_gdscript_file_becomes_an_ember_one_and_the_original_is_kept() {
+    let source = "extends Node2D\nvar speed := 3\nfunc _process(delta):\n\tposition.x += speed * delta\n";
+    let (mut code, root, file) = game("convert", source);
+    code.rewrite_script();
+    assert_eq!(code.current().unwrap().path, root.join("player.kn"));
+    assert_eq!(std::fs::read_to_string(root.join("player.gd.bak")).unwrap(), source);
+    assert!(std::fs::read_to_string(&file).unwrap().contains("kiln-generated-from: player.kn"));
+    let _ = std::fs::remove_dir_all(root);
+}

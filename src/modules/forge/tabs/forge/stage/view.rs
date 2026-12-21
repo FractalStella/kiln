@@ -124,13 +124,6 @@ impl Engine {
         });
     }
 
-    pub(super) fn center_after_close(&mut self, closed: usize) {
-        self.center = if self.xf.station == forge::Station::Code && !self.open_files.is_empty() {
-            closed.min(self.open_files.len() - 1) + 1
-        } else {
-            0
-        };
-    }
     pub(super) fn scene_tabs(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, dirty: bool) {
         let _ = &acts;
         let cur = self.scene.as_ref().map(|s| s.path.clone()).unwrap_or_default();
@@ -252,12 +245,6 @@ impl Engine {
         ui.separator();
     }
     fn draw_center_inner(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        let docs_here = self.xf.x.ep.doc_open && self.xf.station == forge::Station::Code;
-        if self.xf.station == forge::Station::Code && self.open_files.is_empty() && !docs_here {
-            self.code_welcome(ui, acts);
-            return;
-        }
-        let mut close: Option<usize> = None;
         let center = self.center;
         egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
             ui.horizontal(|ui| {
@@ -268,44 +255,18 @@ impl Engine {
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             let dirty = self.scene.as_ref().is_some_and(|s| s.dirty);
-                            if self.xf.station != forge::Station::Code {
-                                self.main_screen_switcher(ui, dirty);
-                                if !self.open_files.is_empty() || !self.emb.is_empty() {
-                                    ui.separator();
-                                }
+                            self.main_screen_switcher(ui, dirty);
+                            if !self.emb.is_empty() {
+                                ui.separator();
                             }
-                            if self.xf.station != forge::Station::Code {
-                                self.scene_tabs(ui, acts, dirty);
-                            }
-                            for (i, f) in self.open_files.iter().enumerate() {
-                                let n = f.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                                let (clicked, closed, _) =
-                                    tab_chip(ui, center == i + 1, &format!("{}{}", n, if f.text != f.saved { " •" } else { "" }), "Close");
-                                if clicked {
-                                    self.center = i + 1;
-                                    self.xf.x.ep.doc_front = false;
-                                }
-                                if closed {
-                                    close = Some(i);
-                                }
-                            }
-                            if docs_here {
-                                let (clicked, closed, _) = tab_chip(ui, self.xf.x.ep.doc_front, "Reference", "Close the Reference");
-                                if clicked {
-                                    self.xf.x.ep.doc_front = true;
-                                }
-                                if closed {
-                                    self.xf.x.ep.doc_open = false;
-                                }
-                            }
-                            let n_files: usize = self.open_files.len();
+                            self.scene_tabs(ui, acts, dirty);
                             let mut close_emb: Option<usize> = None;
                             for (k, e) in self.emb.iter().enumerate() {
                                 let nm = e.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                                 let (clicked, closed, _) =
-                                    tab_chip(ui, center == n_files + 1 + k, &format!("✎ {nm}"), "Close this editor (saves first)");
+                                    tab_chip(ui, center == k + 1, &format!("✎ {nm}"), "Close this editor (saves first)");
                                 if clicked {
-                                    self.center = n_files + 1 + k;
+                                    self.center = k + 1;
                                 }
                                 if closed {
                                     close_emb = Some(k);
@@ -318,43 +279,15 @@ impl Engine {
                     });
             });
         });
-        if let Some(i) = close.filter(|i| *i < self.open_files.len()) {
-            let mut f = self.open_files.remove(i);
-            if f.text != f.saved {
-                self.save_open_file(&mut f);
-            }
-            if f.text != f.saved {
-                self.open_files.insert(i, f);
-                return;
-            }
-            self.center_after_close(i);
-            if self.xf.station == forge::Station::Code && self.open_files.is_empty() {
-                self.code_welcome(ui, acts);
-                return;
-            }
-        }
-        let n_files = self.open_files.len();
-        if self.center > n_files + self.emb.len() {
+        if self.center > self.emb.len() {
             self.center = 0;
         }
-        if docs_here && self.xf.x.ep.doc_open && (self.xf.x.ep.doc_front || self.open_files.is_empty()) {
-            self.docs_page(ui);
-            return;
-        }
-        if self.xf.station == forge::Station::Code && self.open_files.is_empty() {
-            self.code_welcome(ui, acts);
-            return;
-        }
-        if self.center == 0 {
-            if self.scene.is_none() {
-                self.welcome(ui, acts);
-            } else {
-                self.draw_view(ui, acts);
-            }
-        } else if self.center > n_files {
-            self.draw_embedded(ui, self.center - n_files - 1);
+        if self.center > 0 {
+            self.draw_embedded(ui, self.center - 1);
+        } else if self.scene.is_none() {
+            self.welcome(ui, acts);
         } else {
-            self.draw_file(ui, acts);
+            self.draw_view(ui, acts);
         }
     }
 

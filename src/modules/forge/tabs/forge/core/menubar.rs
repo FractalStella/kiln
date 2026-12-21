@@ -89,7 +89,7 @@ impl Engine {
                 .on_hover_text("Search every script, scene and text file; replace across all of them")
                 .clicked()
             {
-                acts.push(Act::FindReplace);
+                acts.push(Act::FindInFiles);
                 ui.close();
             }
         });

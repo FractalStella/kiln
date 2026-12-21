@@ -19,7 +19,7 @@ use crate::ui::code::{drag, spelling};
 use eframe::egui;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 /// Checking waits until typing pauses this long.
 const CHECK_AFTER: Duration = Duration::from_millis(250);
@@ -33,6 +33,8 @@ pub struct Godot {
     read_for: Option<PathBuf>,
     asks: ask::Asks,
     checked: HashMap<PathBuf, u64>,
+    /// The engine's warning settings of the last checks.
+    checked_with: Option<SystemTime>,
     check_at: Option<Instant>,
     pub paused: Option<Paused>,
     sent_breakpoints: u64,
@@ -125,7 +127,8 @@ impl Code {
                 self.bottom = Bottom::Search;
             }
             ToCode::Tools => self.tools.open = true,
-            ToCode::Reference(page) => self.godot.reference.open_at(page),
+            ToCode::Reference(Some(page)) => self.godot.reference.open_at(page),
+            ToCode::Reference(None) => self.godot.reference.open = true,
             ToCode::Paused(at) => {
                 if let Some(p) = &at {
                     self.godot.reference.open = false;
@@ -225,6 +228,12 @@ impl Code {
         }
         self.read_classes();
         self.ask_classes();
+        // The engine started, stopped or has other warning settings: every script is checked again.
+        let warnings = if self.engine_ready() { scripting::engine().warnings } else { None };
+        if self.godot.checked_with != warnings {
+            self.godot.checked_with = warnings;
+            self.godot.checked.clear();
+        }
         let stale: Vec<usize> = (0..self.docs.len())
             .filter(|i| {
                 let d = &self.docs[*i];

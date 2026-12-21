@@ -11,7 +11,7 @@ pub mod run;
 mod sample;
 mod search;
 mod start;
-mod tools;
+pub mod tools;
 pub mod tree;
 
 use crate::modules::{Tab, TabCtx};
