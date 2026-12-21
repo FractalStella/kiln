@@ -1,7 +1,7 @@
 use super::csharp_ui::{is_cs_path, item_of};
 use super::*;
 use crate::csharp::server::Suggestion;
-use crate::lang::ide::{Change, Cur, Host, Ide, Level as IdeLevel, Place};
+use crate::modules::shared::ide::{Change, Cur, Host, Ide, Level as IdeLevel, Place};
 use eframe::egui::Color32;
 
 pub(super) struct Hosted<'a> {
@@ -183,7 +183,7 @@ pub(super) struct ScriptChecker<'a> {
     pub style: crate::ember::Style,
 }
 
-impl crate::lang::ide::Checker for ScriptChecker<'_> {
+impl crate::modules::shared::ide::Checker for ScriptChecker<'_> {
     fn check(&mut self, path: &Path, text: &str) -> Vec<crate::ember::Diag> {
         let options = super::lint_settings::options_for(self.eng.project().as_deref(), path);
         let mut diags = crate::ember::ide::lint_with(text, self.style, &self.eng.db, &self.eng.project_classes, &options);

@@ -1,5 +1,5 @@
 use super::*;
-use crate::lang::dap_client::frame;
+use crate::modules::shared::ide::dap_client::frame;
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Default)]
@@ -29,7 +29,7 @@ fn sent(sink: &Sink) -> Vec<Value> {
     let bytes = sink.0.lock().unwrap().clone();
     let mut r = std::io::BufReader::new(&bytes[..]);
     let mut out = Vec::new();
-    while let Some(v) = crate::lang::dap_client::read_message(&mut r) {
+    while let Some(v) = crate::modules::shared::ide::dap_client::read_message(&mut r) {
         out.push(v);
     }
     out

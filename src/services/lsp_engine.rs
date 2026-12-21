@@ -486,7 +486,7 @@ impl EngineBridge {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/lang/lsp_engine/tests.rs"]
+#[path = "../../tests/unit/services/lsp_engine/tests.rs"]
 mod tests;
 
 /// One place a script is used: the scene file, the node holding the script, every node of that scene,

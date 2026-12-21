@@ -8,10 +8,10 @@ Why Rust: Kiln's tools are native Rust (eframe/egui + wgpu), not Godot; the web 
 
 ## Rule
 Two layers only.
-- **Engines** (`src/ui`, `src/lang`, `src/gfx`, `src/audio`, `src/util`, `src/formats`): shared, know nothing about any module.
-- **Modules** (`src/modules/<shelf>/<module>`): screens. A module may use any engine, never another module's internals. When two modules need the same thing, it moves down into an engine.
+- **Engines** (`src/ui`, `src/lang`, `src/services`, `src/gfx`, `src/audio`, `src/util`, `src/formats`): shared, know nothing about any module.
+- **Modules** (`src/modules/<shelf>/<module>`): screens. A module may use any engine, never another module's internals. When two modules need the same thing, it moves down into an engine, or into `src/modules/shared/` when only modules use it (owner, 2026-12-21): `modules/shared/` may be used by modules only; engines (`ui/`, `app/` and the other shared folders) never import it.
 - Today's shared engines:
-  - IDE: `src/lang/ide`, the one core for editing code (completion, hover, definition, references, rename, format, quick fixes, tokens, checks). Code (`src/modules/code/tabs/code`) and Forge's script editor (`src/modules/forge/tabs/forge/script/ide_host.rs`) are two hosts of it; the editor widget is `src/ui/code/widget.rs`.
+  - IDE: `src/modules/shared/ide` (with the debugger client `debug.rs`, `dap_client.rs`), the one core for editing code (completion, hover, definition, references, rename, format, quick fixes, tokens, checks). Code (`src/modules/code/tabs/code`) and Forge's script editor (`src/modules/forge/tabs/forge/script/ide_host.rs`) are two hosts of it; the editor widget is `src/ui/code/widget.rs`.
   - 2D art: `src/ui/canvas2d` (pan, zoom, fit, grids, rulers, guides, marquee, tool and undo traits).
   - 3D: `src/gfx/gfx3d` (camera, gizmos, offscreen target), the shared base; the big renderer is `src/gfx/scene3d`. Forge's scene view is Godot on purpose. New behaviour goes in the shared engine, never in a per-module copy. Copies still to move: docs/status/tasks.md (Unify).
 - General rule: merge whatever does the same job into one shared piece; the merge list is below.
@@ -68,8 +68,8 @@ Kiln's Godot is a fork made for Kiln, not stock Godot: staying compatible with s
 | `formats/` | export, import, PSD writing, rig assets, Godot property tables (`godot_props`) |
 | `gfx/` | GPU passes, screen effects, generated textures |
 | `audio/` | sound synthesis |
-| `lang/` | the Ember language and script checking |
-| `services/` | optional C# |
+| `lang/` | the Ember language |
+| `services/` | optional C#; Kiln as a language and debug server for outside editors (`lsp`, `lsp_engine`, `dap`) and the headless GDScript checker (`lint_worker`) |
 | `platform/` | operating system and network: commands, git, secrets, updates, ffmpeg, tablet pens on Wayland (`tablet`), drag-and-drop that winit misses on Wayland and Windows (`drops`), the Wayland reader both share (`wayland`), pictures onto the system clipboard (`clipboard`), Kiln's engine (`engine`: where it is, whether it fits, running engine scripts) |
 | `util/` | small helpers with no interface: geometry, image formats, text, files |
 
@@ -83,8 +83,7 @@ src/
     timeline/  NEW: ruler, playhead, zoom/scroll, key diamonds, move/scale keys, snap
     inspect/   NEW: property rows, vector/colour/gradient fields
     files/     NEW: file tree with git badges, fuzzy file finder
-  lang/
-    ide/       the IDE core: + C# glue, find in files, test runner, problems list, debugger UI
+  lang/        Ember (moves into crates/ember_* later)
   gfx/
     brush/     the one brush: .kbrush model, settings, tips, stroke engine (previews and Paint's live strokes), built-in brushes, the shared brush library
     gfx3d/     the 3D engine: camera, gizmo, target + renderer, shaders, picking, BVH, grid, view cube, mesh upload
@@ -92,6 +91,7 @@ src/
   audio/  formats/  platform/  project/  services/
   modules/
     mod.rs       the module interface (Tab, TabCtx, notify...): shared folders may use it
+    shared/      code several modules share and only modules use: ide/ (the IDE core: C# glue, find in files, test runner, problems list, debugger client)
     <module>/    one folder per module in app/suite.rs: mod.rs (what its tabs share) + tabs/<tab>/ (always, even for one tab)
                  folder names: forge (id engine), uidesign (id ui), settings (id customize), refboard (id ref), team, git (id projects)
 Moving out of modules, because several modules use them (decided 2026-12-07): fd (file dialogs) to ui/files; office csv and md to formats (drawing markdown to ui/markdown); the spell dictionary to util/proof; ShaderDef and published shaders to gfx/shaderdef; audio decoding to audio/decode; Story's file format (model, expressions, Ink import) to formats/dialogue; Rig 2D's document, import types, runtime and liquid to gfx/rig2d (replacing the lib.rs aliases doc, model, rig); the library API to project/assets (its png and slug wrappers replaced, material_tres into scene3d's glb export); the humanoid bones and clips to gfx/gfx3d/humanoid; scene3d, animate and world (the Model/Level editor, also used by Assets and formats) to gfx/scene3d as one block, Model and Level keeping thin tabs. The git and Godot-project code Forge and the Git Tracker share waits for refactor.md's git-program task. The crate::tabs alias goes.
@@ -107,7 +107,7 @@ Moving out of modules, because several modules use them (decided 2026-12-07): fd
 In `godot/export/web/`. Build `kiln-loader.js`: `createKilnInstance(canvas, {url, name}, onProgress) -> Promise<instance>` wrapping Godot's `Engine` (like Unity's `createUnityInstance`), so anyone can load a Kiln web build from their own page; instance has `fullscreen()`, `quit()`, `engine`, and (to confirm) `send(event, data)` / `on(event, fn)` backed by a Kit script using Godot's `JavaScriptBridge`. Pages on top of it: `fullscreen.html` (keep look), new `framed.html` (Unity-like: name, game in a box, fullscreen button), new `embed.html` (canvas + thin progress line, for other sites), `landing.html` (keep). Rewrite all of them readable (one rule/statement per line, clear names). Prototypes of framed/embed were previewed on 2026-12-06.
 
 ## Merge list (found 2026-12-05)
-### Code vs Forge (into `lang::ide`)
+### Code vs Forge (into `modules::shared::ide`)
 | Same job | Code module | Forge |
 |---|---|---|
 | C# language service glue (typed, hover, definition, references, format, fixes, rename) | `code/cs.rs` 304 | `engine/script/csharp_ui.rs` 408 |
@@ -116,7 +116,7 @@ In `godot/export/web/`. Build `kiln-loader.js`: `createKilnInstance(canvas, {url
 | Problems list | diagnostics in `code/checks.rs`, `code.rs` | `engine/script/problems.rs` 257 |
 | Fold all, bookmarks, editor menu | `code/nav.rs` | `engine/script/code_extras.rs` |
 | File tree + fuzzy open | `code/files.rs`, `code/tree.rs` | script list in `scripts.rs` |
-| Debugger UI (breakpoints, stack, variables) | `code/debug.rs` 823 (DAP via `lang::debug`) | `engine/debug/*` (Godot remote, `dbg.rs`) |
+| Debugger UI (breakpoints, stack, variables) | `code/debug.rs` 823 (DAP via `modules::shared::ide::debug`) | `engine/debug/*` (Godot remote, `dbg.rs`) |
 Protocols differ for debugging (DAP vs Godot remote): share the UI behind a trait, keep both back ends. Run/terminal (`code/run.rs`) vs Forge console (`engine/debug/console.rs`) do different jobs: leave.
 
 ### Languages: one `Language` trait
@@ -145,7 +145,7 @@ enum Build {
 - `build` takes the project because the target can depend on it (Ember to GDScript or C# per project; Forge C# is Hosted, a plain csproj is Compiled).
 - Code and Forge both ask the registry; their per-language `match ext` code goes away. Code vs Forge rows above become "implement for the trait once".
 - **One folder per language:** to change a language you look in one place only. `lang/language/<name>/` holds its parser, colours, checks, completion, transpiler, template and docs. Nothing outside it names the language; the rest of Kiln only calls the trait.
-- Ember today (`src/lang/ember` + ~25 outside files): the core is grouped, but Ember logic leaks into Forge `engine/script/ide_ui.rs` (28 refs), `engine_complete.rs` (C#-style cursor mapping), `scripts.rs`, `engine/host/engine_lint.rs` (compile + lint), `lang/lsp_engine.rs` (compile, cursor mapping), and even the generic editor widget (`ui/code/outline.rs`, `spelling.rs`, `highlight.rs` take `ember::Style`). These become trait methods (`outline`, `comment_prefix`, `map_cursor`...) implemented in the Ember folder. Wallpaper "Ember" names are art credits, not the language.
+- Ember today (`src/lang/ember` + ~25 outside files): the core is grouped, but Ember logic leaks into Forge `engine/script/ide_ui.rs` (28 refs), `engine_complete.rs` (C#-style cursor mapping), `scripts.rs`, `engine/host/engine_lint.rs` (compile + lint), `services/lsp_engine.rs` (compile, cursor mapping), and even the generic editor widget (`ui/code/outline.rs`, `spelling.rs`, `highlight.rs` take `ember::Style`). These become trait methods (`outline`, `comment_prefix`, `map_cursor`...) implemented in the Ember folder. Wallpaper "Ember" names are art credits, not the language.
 - Order: trait + registry with id/matches/syntax/server (moves only) -> template -> build/run (`plan_for`) -> checker -> debugger.
 
 ### Features per language (survey 2026-12-05)

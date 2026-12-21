@@ -1,3 +1,5 @@
+pub mod dap_client;
+pub mod debug;
 pub mod popups;
 
 use crate::csharp::server::{self, FileEdits, Reply, Server, Spot, Suggestion};
@@ -703,5 +705,5 @@ impl Ide {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/lang/ide/tests.rs"]
+#[path = "../../../../tests/unit/modules/shared/ide/tests.rs"]
 mod tests;

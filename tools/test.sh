@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs the tests for one part of Kiln. Usage: tools/test.sh [--changed|all|engine|shared|window|<module>|<path>]
 #   --changed (default): the groups touched since origin/release (docs only: nothing; shared code: all)
-#   <module>: a folder of src/modules (rig, paint, ...) plus the shared engines it uses (gfx, audio, formats, lang, services)
+#   <module>: a folder of src/modules (rig, paint, ...) plus the shared engines it uses (gfx, audio, formats, lang, services, modules/shared)
 #   engine: Forge, every e2e_* test and the tools/*_test.sh engine checks; needs the patched engine (KILN_GODOT)
 #   shared: everything outside src/modules;  window: the slow whole-app checks;  all: everything
 #   <path>: a file or folder under src/ or tests/unit/, e.g. src/gfx/rig2d
@@ -36,14 +36,15 @@ if [ "${1:-}" = "--one" ]; then
   exit 0
 fi
 
-modules=$(ls -d src/modules/*/ | xargs -n1 basename)
+# src/modules/shared holds code several modules share; it is not a module of its own.
+modules=$(ls -d src/modules/*/ | xargs -n1 basename | grep -vx shared)
 is_module() { grep -qxF "$1" <<< "$modules"; }
 
 # The test-name prefixes of a module and of the shared engines it uses.
 module_filters() {
   echo "modules::$1::"
-  grep -rhoE 'crate::(gfx|audio|formats|lang|services)::(\{[^}]*\}|[a-z0-9_]+)' "src/modules/$1" \
-    | sed -E 's/^crate::([a-z]+)::\{(.*)\}$/\1 \2/; s/^crate::([a-z]+)::([a-z0-9_]+)$/\1 \2/' \
+  grep -rhoE 'crate::(gfx|audio|formats|lang|services|modules::shared)::(\{[^}]*\}|[a-z0-9_]+)' "src/modules/$1" \
+    | sed -E 's/^crate::([a-z:]+)::\{(.*)\}$/\1 \2/; s/^crate::([a-z:]+)::([a-z0-9_]+)$/\1 \2/' \
     | while read -r top rest; do
         tr ',' '\n' <<< "$rest" | sed -E 's/^ *//; s/[: {].*//' | grep -E '^[a-z0-9_]+$' | grep -vx self | sed "s/^/$top::/; s/\$/::/"
       done | sort -u

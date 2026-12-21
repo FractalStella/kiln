@@ -57,22 +57,22 @@ fn e2e_code_debugs_to_a_breakpoint_and_reads_a_variable() {
     let mut c = Code::new();
     c.open_folder(dir.clone());
     c.open_file(&dir.join("Program.cs"), None);
-    c.dbg.bps.insert(dir.join("Program.cs"), vec![crate::lang::debug::Breakpoint::at(9)]);
+    c.dbg.bps.insert(dir.join("Program.cs"), vec![crate::modules::shared::ide::debug::Breakpoint::at(9)]);
     c.debug_start(&ctx);
     let paused = spin(&mut c, &ctx, 400, |c| {
-        c.dbg.session.as_ref().is_some_and(|s| s.state == crate::lang::debug::State::Paused && !s.vars.is_empty())
+        c.dbg.session.as_ref().is_some_and(|s| s.state == crate::modules::shared::ide::debug::State::Paused && !s.vars.is_empty())
     });
     assert!(paused, "{:?}", c.output);
     let s = c.dbg.session.as_ref().unwrap();
     assert_eq!(s.top().unwrap().line, 9);
-    let all: Vec<&crate::lang::debug::Var> = s.vars.values().flatten().collect();
+    let all: Vec<&crate::modules::shared::ide::debug::Var> = s.vars.values().flatten().collect();
     assert!(all.iter().any(|v| v.name == "total" && v.value == "43"), "{all:?}");
     c.dbg.session.as_mut().unwrap().step_over();
     assert!(spin(&mut c, &ctx, 60, |c| c
         .dbg
         .session
         .as_ref()
-        .is_some_and(|s| s.state == crate::lang::debug::State::Paused && s.top().is_some_and(|f| f.line == 10))));
+        .is_some_and(|s| s.state == crate::modules::shared::ide::debug::State::Paused && s.top().is_some_and(|f| f.line == 10))));
     c.debug_stop();
 }
 

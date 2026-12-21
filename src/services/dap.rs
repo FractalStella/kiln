@@ -444,5 +444,5 @@ fn frames_of(data: &[Var]) -> Vec<Frame> {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/lang/dap/tests.rs"]
+#[path = "../../tests/unit/services/dap/tests.rs"]
 mod tests;

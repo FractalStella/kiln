@@ -1,6 +1,6 @@
 use super::{Bottom, Code, Row};
 use crate::csharp::server::Suggestion;
-use crate::lang::ide::{Change, Cur, Host, Ide, Level, Place};
+use crate::modules::shared::ide::{Change, Cur, Host, Ide, Level, Place};
 use crate::ui::code::text::{completed, splice};
 use crate::ui::code::widget::Lang;
 use crate::ui::theme;
@@ -289,14 +289,14 @@ impl Code {
     pub(super) fn cs_popups(&mut self, ctx: &egui::Context, caret: Option<egui::Pos2>) {
         if let (Some(c), Some(at)) = (self.comp.clone(), caret) {
             let rows: Vec<(char, &str, &str)> = c.items.iter().map(|s| (s.kind, s.label.as_str(), s.detail.as_str())).collect();
-            if let Some(i) = crate::lang::ide::popups::completion_popup(ctx, egui::Id::unique("code_comp"), at, &rows, c.sel) {
+            if let Some(i) = crate::modules::shared::ide::popups::completion_popup(ctx, egui::Id::unique("code_comp"), at, &rows, c.sel) {
                 if let Some(c) = &mut self.comp {
                     c.sel = i;
                 }
                 self.accept_comp();
             }
         } else if let (Some(sig), Some(at)) = (self.with_ide(|ide, c| ide.signature(&*c)), caret) {
-            crate::lang::ide::popups::signature_card(ctx, egui::Id::unique("code_sig"), at, &sig);
+            crate::modules::shared::ide::popups::signature_card(ctx, egui::Id::unique("code_sig"), at, &sig);
         }
         self.with_ide(|ide, c| ide.popups(ctx, c, caret));
     }

@@ -62,7 +62,7 @@ pub struct Code {
     pub comp: Option<cs::Comp>,
     pub dbg: debug::DebugUi,
     pub nav: nav::NavUi,
-    pub ide: crate::lang::ide::Ide,
+    pub ide: crate::modules::shared::ide::Ide,
     term: Option<crate::ui::code::terminal::Terminal>,
     term_dir: Option<PathBuf>,
     term_run: bool,
@@ -1078,7 +1078,7 @@ impl Tab for Code {
                 code: None,
             });
         }
-        self.dbg.bps.insert(dir.join("Program.cs"), vec![crate::lang::debug::Breakpoint::at(5)]);
+        self.dbg.bps.insert(dir.join("Program.cs"), vec![crate::modules::shared::ide::debug::Breakpoint::at(5)]);
         self.output = vec!["> dotnet run Tally.csproj".into(), "Total: 42".into(), "Done in 0.84 s".into()];
         self.last_run = Some((Some(0), Duration::from_millis(840)));
     }

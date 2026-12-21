@@ -1,7 +1,7 @@
 use super::{Bottom, Code, run};
 use crate::csharp::debugger;
-use crate::lang::dap_client::DapClient;
-use crate::lang::debug::{Breakpoint, Session, State, Var};
+use crate::modules::shared::ide::dap_client::DapClient;
+use crate::modules::shared::ide::debug::{Breakpoint, Session, State, Var};
 use crate::ui::theme;
 use eframe::egui::{self, Key, Modifiers, RichText, vec2};
 use serde_json::json;

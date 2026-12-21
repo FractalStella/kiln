@@ -403,5 +403,5 @@ impl Drop for Session {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/lang/debug/tests.rs"]
+#[path = "../../../../tests/unit/modules/shared/ide/debug/tests.rs"]
 mod tests;

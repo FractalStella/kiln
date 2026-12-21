@@ -96,5 +96,5 @@ impl Drop for LintWorker {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/lang/lint_worker/tests.rs"]
+#[path = "../../tests/unit/services/lint_worker/tests.rs"]
 mod tests;

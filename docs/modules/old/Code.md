@@ -1,5 +1,5 @@
 # Code (Kiln IDE) module + shared editor (src/modules/code*, src/ui/code)
-- Code and Forge run on ONE editor widget (`ui::code::widget::code_view`, `Surround` hook) and ONE IDE core (`lang::ide`, see [[Modules/Ide]]). The Code module is the generic IDE (any folder); Forge hosts the same engine for scripts of a Godot project.
+- Code and Forge run on ONE editor widget (`ui::code::widget::code_view`, `Surround` hook) and ONE IDE core (`modules::shared::ide`, see [[Modules/Ide]]). The Code module is the generic IDE (any folder); Forge hosts the same engine for scripts of a Godot project.
 - Run: F5 / Run opens a real console. The program runs in the Terminal tab (a PTY: `Console.ReadLine`, `ReadKey` and colours work), prints "<program> exited with code N." and waits for Enter. With an Input file set it runs in the Output panel instead (Runner in run.rs, with stdin kept open and a partial-line prompt shown).
 - File tree toolbar: five coloured icon buttons; folder and file menus include Open in the file explorer and Open a terminal here.
 - See [[Modules/Ember]] (language + IDE behaviour), [[Modules/Engine]].
@@ -7,7 +7,7 @@
 - C# debugger: Samsung/netcoredbg (MIT) speaks DAP (`--interpreter=vscode`), ~3.5 MB. Pinned 3.2.0-1092 with the sha256 from its GitHub release, downloaded on first F5 into <data>/csharp/netcoredbg (services/csharp/debugger.rs). Microsoft's vsdbg is not allowed outside VS products, so it is not an option.
 - Terminal: portable-pty 0.9 (wezterm, MIT) for the pseudo-terminal on Linux and Windows (ConPTY), vt100 0.18 (MIT) to parse the screen. Both small, pure Rust. Used by src/ui/code/terminal.rs (Code module Terminal tab).
 - Languages (owner, 2026-12-21: only the languages Kiln games use): Ember, GDScript, C# (Roslyn language server, netcoredbg debugger), plus colours for Godot shaders and data files (JSON, XML/csproj/sln, config, Markdown, ignore lists). Rust, C/C++, Python, JS/TS, Go, shell, SQL, YAML, CSS and Dockerfile support was removed.
-## Shortcuts (shared core `lang::ide` `Ide::keys`; Forge `engine/script/ide_ui.rs` `editor_keys`; multi-caret `ui/code/carets.rs` `caret_keys`)
+## Shortcuts (shared core `modules::shared::ide` `Ide::keys`; Forge `engine/script/ide_ui.rs` `editor_keys`; multi-caret `ui/code/carets.rs` `caret_keys`)
 | Keys | What | Where |
 |---|---|---|
 | Ctrl+S | save | EditorAct::Save |
@@ -53,7 +53,7 @@
 - mod.rs: dotnet/engine paths, .csproj/.sln writing, build and build-line parsing, export checks. outline.rs: C# outline without a server.
 
 ## Other layers already there
-- src/lang/lsp.rs Kiln as LSP server; src/lang/dap.rs Kiln as DAP server in front of Godot; src/lang/lsp_engine.rs, lint_worker.rs Godot analyzer bridge. src/lang/ember (ide.rs, lint.rs).
+- src/services/lsp.rs Kiln as LSP server; src/services/dap.rs Kiln as DAP server in front of Godot; src/services/lsp_engine.rs, lint_worker.rs Godot analyzer bridge. src/lang/ember (ide.rs, lint.rs).
 - Debugger client for Godot: src/modules/engine/debug/dbg.rs.
 
 ## Status
@@ -62,10 +62,10 @@
 
 ## The Code module (2026-12-02)
 - Files: src/modules/code.rs (tab, keys, top bar, tree, tabs, crumbs, split, bottom tabs, quick open, run/watch/check, disk watch, Open-in-Code handoff `open_at`) and src/modules/code/: run.rs (Plan/Runner, spot_in), tree.rs (scan, fuzzy), cs.rs (C# language-server glue: completion, signature, hover, definition, references, format, fixes, rename, semantic tokens), nav.rs (back/forward, peek, implementations, callers, type hierarchy, symbols pickers, rename preview, editor menu, modern C# .editorconfig), debug.rs (build + DAP launch for C#, breakpoints with options, stack, variables, watch, console), checks.rs (git bars, blame, dotnet test TRX), search.rs (find bar, folder search/replace, file ops, templates), prefs.rs (settings, unsaved prompt, palette, JetBrains keys), history.rs (local history, diffs), sample.rs (scenario project).
-- Shared layers: src/ui/code/ (text, highlight + recolor + token colours, brackets + pair colours, fold, outline, carets + caret_keys, spelling, refactor, drag, view (gutter/squiggles), keys (line keys), widget (CodeView: minimap, guides, whitespace, multi-cursor, notes, git bars), terminal (portable-pty + vt100), git). src/lang/dap_client.rs, src/lang/debug.rs. LSP client = services/csharp/server.rs (Roslyn).
+- Shared layers: src/ui/code/ (text, highlight + recolor + token colours, brackets + pair colours, fold, outline, carets + caret_keys, spelling, refactor, drag, view (gutter/squiggles), keys (line keys), widget (CodeView: minimap, guides, whitespace, multi-cursor, notes, git bars), terminal (portable-pty + vt100), git). src/modules/shared/ide/dap_client.rs, src/modules/shared/ide/debug.rs. LSP client = services/csharp/server.rs (Roslyn).
 - Bottom tabs: Output, Problems (Check everything), Debug, Terminal, Tests, Search, Found.
 - Shared editor: Find paints every match (`CodeDoc.found`, `view::paint_found`); an undo or redo that would restore a selection leaves a caret at its end (`widget.rs`).
 - Keys (VS Code set): Ctrl+P file, Ctrl+Shift+P commands, Ctrl+Shift+O / Ctrl+T symbols, Ctrl+F/H find/replace, Ctrl+Shift+F folder search, Ctrl+G line, Ctrl+S/Ctrl+Shift+S save, Ctrl+W close, F5 debug/continue, Ctrl+F5 run, Shift+F5 stop, Ctrl+Shift+F5 restart, F6 pause, F9 breakpoint, F10/F11/Shift+F11 steps, Ctrl+F10 run to cursor, F12 / Ctrl+click definition, Alt+F12 peek, Ctrl+F12 implementations, Shift+F12 references, Ctrl+Shift+H callers, F2 rename, Ctrl+. / Alt+Enter fixes, Alt+Shift+F format, Ctrl+Space completion, Alt+Left/Right back/forward, Ctrl+` terminal, Ctrl+Alt+Up/Down + Alt+click carets, Ctrl+Tab next tab. JetBrains set adds Ctrl+B, Ctrl+Alt+B, Shift+F6, Ctrl+Alt+L, Alt+F7, Ctrl+Shift+N, Ctrl+F12 (file symbols).
 - Data: <data>/code/{last_folder.txt, settings.json, history/}, <data>/csharp/netcoredbg.
 - Forge: More menu "Open in Code" (code::open_at). ONE EDITOR (2026-12-02): ui/code/widget.rs `code_view(ui, doc, prefs, exec, tips, &mut dyn Surround)` is drawn by Code (Plain) and by Forge (ForgeAround in modules/engine/script/ide_ui.rs: keys, script list, outline, shader preview, Godot hover text, completion popup). Change editor behaviour in ui/code, never in one module only. Shared: double-click word select, Ctrl-link underline, gutter tint for breakpoints, sticky header, inline message hidden on the caret line.
-- Tests: tests/unit/modules/code/*, tests/unit/ui/code/*, tests/unit/lang/{dap_client,debug,servers}/tests.rs, server tests; e2e_code_* (run, debug, C# errors). They ran in the 2026-12-03 full test run.
+- Tests: tests/unit/modules/code/*, tests/unit/ui/code/*, tests/unit/modules/shared/ide/{dap_client,debug}/tests.rs, server tests; e2e_code_* (run, debug, C# errors). They ran in the 2026-12-03 full test run.

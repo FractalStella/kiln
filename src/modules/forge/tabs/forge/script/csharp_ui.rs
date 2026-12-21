@@ -1,7 +1,7 @@
 use super::*;
 use crate::csharp::{self, install, server::Suggestion};
 use crate::ember::{Diag, ide as eide};
-use crate::lang::ide::Ide;
+use crate::modules::shared::ide::Ide;
 use eframe::egui::RichText;
 use std::sync::{Arc, Mutex};
 

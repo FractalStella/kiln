@@ -171,5 +171,5 @@ pub fn serve_with<R: BufRead, W: Write>(mut r: R, mut w: W, mut bridge: EngineBr
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/lang/lsp/tests.rs"]
+#[path = "../../tests/unit/services/lsp/tests.rs"]
 mod tests;
