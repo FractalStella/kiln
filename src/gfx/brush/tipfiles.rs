@@ -23,7 +23,8 @@ fn be32(b: &[u8], at: usize) -> Option<u32> {
 
 /// A .gbr at the start of `b` and how many bytes it took (a .gih holds several in a row).
 fn gbr_at(b: &[u8]) -> Option<(Gbr, usize)> {
-    let (head, version, w, h, depth) = (be32(b, 0)? as usize, be32(b, 4)?, be32(b, 8)? as usize, be32(b, 12)? as usize, be32(b, 16)? as usize);
+    let (head, version, w, h, depth) =
+        (be32(b, 0)? as usize, be32(b, 4)?, be32(b, 8)? as usize, be32(b, 12)? as usize, be32(b, 16)? as usize);
     if !(1..=3).contains(&version) || w == 0 || h == 0 || !(1..=4).contains(&depth) || w.checked_mul(h)? > MAX_PIXELS {
         return None;
     }

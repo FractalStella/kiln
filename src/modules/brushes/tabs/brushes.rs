@@ -420,7 +420,8 @@ impl Brushes {
                 self.prev_key = None;
             }
             "import_kbrush" => files::pick_many("brush_kb", || {
-                crate::ui::files::Dialog::new().set_title("Add brushes")
+                crate::ui::files::Dialog::new()
+                    .set_title("Add brushes")
                     .add_filter("Kiln brush, Krita preset or bundle", &["kbrush", "kpp", "bundle"])
             }),
             "export_kbrush" => {
@@ -642,7 +643,10 @@ impl Tab for Brushes {
                             ui.close();
                         }
                         ui.separator();
-                        if crate::theme::btn(ui, "Add brush files…").on_hover_text("Kiln brushes (.kbrush), Krita presets (.kpp) and Krita bundles (.bundle)").clicked() {
+                        if crate::theme::btn(ui, "Add brush files…")
+                            .on_hover_text("Kiln brushes (.kbrush), Krita presets (.kpp) and Krita bundles (.bundle)")
+                            .clicked()
+                        {
                             want = Some("import_kbrush");
                             ui.close();
                         }
