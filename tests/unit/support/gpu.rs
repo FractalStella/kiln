@@ -7,6 +7,8 @@ static INSTANCE: std::sync::OnceLock<wgpu::Instance> = std::sync::OnceLock::new(
 pub(crate) fn instance() -> wgpu::Instance {
     INSTANCE
         .get_or_init(|| {
+            #[cfg(windows)]
+            super::crash::install();
             wgpu::Instance::new(wgpu::InstanceDescriptor {
                 backends: wgpu::Backends::PRIMARY,
                 ..wgpu::InstanceDescriptor::new_without_display_handle()
