@@ -47,7 +47,8 @@ impl ExportFmt {
     pub fn glyph(self) -> &'static str {
         match self {
             ExportFmt::Png => "paint",
-            ExportFmt::Jpeg => "camera",
+            // QA-0266: "camera" drew a video camera, which made no sense on a still picture. "paint" is the picture icon PNG uses.
+            ExportFmt::Jpeg => "paint",
             ExportFmt::Webp => "world",
             ExportFmt::Tiff => "grid",
             ExportFmt::Psd => "layers",
