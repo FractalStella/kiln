@@ -5,7 +5,7 @@
 //! zooms, a touchpad pans (its pinch already arrives as `zoom_delta`). A wheel notch is a whole number of lines;
 //! pixel deltas and fractional lines (Windows precision touchpads report those) come from a touchpad.
 
-use egui::{Context, Event, Id, MouseWheelUnit, Vec2};
+use egui::{Context, Event, Id, MouseWheelSource, MouseWheelUnit, Vec2};
 
 /// Where a frame's scroll should go.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -19,7 +19,7 @@ pub struct Scroll {
 impl Scroll {
     /// This frame's scroll, routed by the device that last scrolled.
     pub fn of(ctx: &Context) -> Scroll {
-        let id = Id::new("scroll_is_touchpad");
+        let id = Id::unique("scroll_is_touchpad");
         let (smooth, events) = ctx.input(|i| (i.smooth_scroll_delta, i.events.iter().filter_map(wheel_event).collect::<Vec<_>>()));
         // egui keeps easing the smoothed delta for a few frames after the last event, so the device is remembered.
         let pad = match events.last() {
@@ -37,13 +37,20 @@ impl Scroll {
 /// that egui turns into a zoom (Ctrl or Command held, which is also how touchpad pinch arrives on Windows).
 fn wheel_event(e: &Event) -> Option<bool> {
     match e {
-        Event::MouseWheel { unit, delta, modifiers, .. } if !modifiers.command && !modifiers.ctrl => Some(from_touchpad(*unit, *delta)),
+        Event::MouseWheel { unit, delta, modifiers, source, .. } if !modifiers.command && !modifiers.ctrl => {
+            Some(from_touchpad(*source, *unit, *delta))
+        }
         _ => None,
     }
 }
 
-/// Whether one wheel event came from a touchpad.
-pub fn from_touchpad(unit: MouseWheelUnit, delta: Vec2) -> bool {
+/// Whether one wheel event came from a touchpad: what the platform says, else guessed from the units.
+pub fn from_touchpad(source: MouseWheelSource, unit: MouseWheelUnit, delta: Vec2) -> bool {
+    match source {
+        MouseWheelSource::Wheel => return false,
+        MouseWheelSource::Trackpad | MouseWheelSource::Momentum => return true,
+        MouseWheelSource::Unknown => {}
+    }
     match unit {
         MouseWheelUnit::Point => true,
         MouseWheelUnit::Page => false,
