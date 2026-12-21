@@ -526,7 +526,7 @@ impl BuildTab {
         ui.horizontal_wrapped(|ui| {
             ui.label("Pick");
             for (g, l) in [(Grain::Point, "Points"), (Grain::Edge, "Edges"), (Grain::Face, "Faces"), (Grain::Island, "Islands")] {
-                if ui.selectable_label(self.uv.grain == g, l).clicked() {
+                if crate::theme::kit::selectable_label(ui, self.uv.grain == g, l).clicked() {
                     self.uv.grain = g;
                 }
             }
@@ -568,7 +568,7 @@ impl BuildTab {
                 (UvOp::Straighten, "Straighten", "Puts the selected points on one line"),
             ] {
                 if ui
-                    .add_enabled(some, egui::Button::new(l))
+                    .add_enabled(some, crate::theme::kit::Button::new(l))
                     .on_hover_text(tip)
                     .on_disabled_hover_text("Select something in the layout first")
                     .clicked()
@@ -585,7 +585,7 @@ impl BuildTab {
             crate::forge_ui::toggle(ui, &mut self.uv.at_cursor, "Turn and scale about it", "R and S use the 2D cursor as their centre");
             for (o, l) in [(UvOp::ToCursor, "Selection to cursor"), (UvOp::CursorToSelected, "Cursor to selection")] {
                 if ui
-                    .add_enabled(!self.uv.sel.is_empty(), egui::Button::new(l))
+                    .add_enabled(!self.uv.sel.is_empty(), crate::theme::kit::Button::new(l))
                     .on_disabled_hover_text("Select something in the layout first")
                     .clicked()
                 {
@@ -811,8 +811,7 @@ impl BuildTab {
         let mut xf: Option<u8> = None;
         ui.horizontal_wrapped(|ui| {
             ui.label("Layout");
-            if ui
-                .button("Unwrap")
+            if crate::theme::btn_any(ui, "Unwrap")
                 .on_hover_text("Cut along the marked seams and flatten each part without stretching it (U U in edit mode)")
                 .clicked()
             {
@@ -830,8 +829,7 @@ impl BuildTab {
             {
                 act = Some(11);
             }
-            if ui
-                .button("Faces in a grid")
+            if crate::theme::btn_any(ui, "Faces in a grid")
                 .on_hover_text("Every face flat in its own cell, nothing overlapping. Best for painting by hand")
                 .clicked()
             {
@@ -840,15 +838,13 @@ impl BuildTab {
             if crate::theme::btn(ui, "From view").on_hover_text("Flatten as the camera sees it. Look straight at a part first").clicked() {
                 act = Some(1);
             }
-            if ui
-                .button("Smart project")
+            if crate::theme::btn_any(ui, "Smart project")
                 .on_hover_text("Groups faces that point the same way and packs them, with no seams needed. Applies to the whole mesh")
                 .clicked()
             {
                 act = Some(2);
             }
-            if ui
-                .button("Share mirrored sides")
+            if crate::theme::btn_any(ui, "Share mirrored sides")
                 .on_hover_text("The -X side reuses the +X side's layout, so painting one side paints both")
                 .clicked()
             {
@@ -868,7 +864,7 @@ impl BuildTab {
             ui.label("Selection");
             for (k, l) in [(0u8, "Rotate 90"), (1, "Flip H"), (2, "Flip V"), (3, "Scale up"), (4, "Scale down"), (5, "Fit texture")] {
                 if ui
-                    .add_enabled(!self.uv.sel.is_empty(), egui::Button::new(l))
+                    .add_enabled(!self.uv.sel.is_empty(), crate::theme::kit::Button::new(l))
                     .on_disabled_hover_text("Select faces or points in the layout first")
                     .clicked()
                 {

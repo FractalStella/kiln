@@ -251,8 +251,9 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
         ui.add_space(8.0);
         if !ask.folder_only {
             ui.label(RichText::new("Name").small().color(theme::TEXT_MUTED));
-            let name =
-                ui.add(egui::TextEdit::singleline(&mut form.name).id(egui::Id::unique("kiln_save_name")).desired_width(f32::INFINITY));
+            let name = ui.add(
+                crate::theme::kit::TextEdit::singleline(&mut form.name).id(egui::Id::unique("kiln_save_name")).desired_width(f32::INFINITY),
+            );
             if form.focus {
                 name.request_focus();
             }
@@ -261,7 +262,7 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
         form.focus = false;
         ui.label(RichText::new("Folder in the project").small().color(theme::TEXT_MUTED));
         ui.add(
-            egui::TextEdit::singleline(&mut form.folder)
+            crate::theme::kit::TextEdit::singleline(&mut form.folder)
                 .id(egui::Id::unique("kiln_save_folder"))
                 .hint_text("the project folder itself")
                 .desired_width(f32::INFINITY),
@@ -269,7 +270,10 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
         ui.horizontal_wrapped(|ui| {
             for (label, at) in &ask.suggestions {
                 let shown = if at.is_empty() { "the project folder itself" } else { at.as_str() };
-                if ui.selectable_label(form.folder == *at, label.as_str()).on_hover_text(shown).clicked() {
+                if crate::ui::usage::as_one("Folder row", || crate::theme::kit::selectable_label(ui, form.folder == *at, label.as_str()))
+                    .on_hover_text(shown)
+                    .clicked()
+                {
                     form.folder = at.clone();
                 }
             }
@@ -319,19 +323,19 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
                     {
                         answer = Some(Answer::Path(path.clone()));
                     }
-                } else if ui
-                    .button(
-                        RichText::new(if game {
-                            format!("Add to Forge: {project}")
-                        } else if ask.folder_only {
-                            "Save here".to_string()
-                        } else {
-                            "Save".to_string()
-                        })
-                        .strong(),
-                    )
-                    .on_hover_text("Puts it in the folder shown above (Enter)")
-                    .clicked()
+                } else if crate::theme::btn_any(
+                    ui,
+                    RichText::new(if game {
+                        format!("Add to Forge: {project}")
+                    } else if ask.folder_only {
+                        "Save here".to_string()
+                    } else {
+                        "Save".to_string()
+                    })
+                    .strong(),
+                )
+                .on_hover_text("Puts it in the folder shown above (Enter)")
+                .clicked()
                     || enter
                 {
                     answer = Some(Answer::Path(path.clone()));

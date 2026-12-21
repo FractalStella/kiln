@@ -57,15 +57,14 @@ fn reshape(o: &mut Object) {
 
 impl BuildTab {
     pub(super) fn sprite_menu(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        if ui
-            .button("Sprite from image…")
+        if crate::theme::btn_any(ui, "Sprite from image…")
             .on_hover_text("A flat picture standing in the level (Godot Sprite3D): signs, grass cards, posters")
             .clicked()
         {
             crate::ui::files::pick("sprite_img", || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS));
             ui.close();
         }
-        ui.menu_button("Rig sprite", |ui| {
+        crate::theme::kit::menu_button(ui, "Rig sprite", |ui| {
             let list = crate::rigasset::list();
             if list.is_empty() {
                 crate::forge_ui::empty(
@@ -76,10 +75,9 @@ impl BuildTab {
                 );
             }
             for a in list {
-                ui.menu_button(&a.name, |ui| {
+                crate::theme::kit::menu_button(ui, &a.name, |ui| {
                     for c in &a.clips {
-                        if ui
-                            .button(&c.name)
+                        if crate::theme::btn_any(ui, &c.name)
                             .on_hover_text(format!("{} frames at {:.0} fps{}", c.frames, c.fps, if c.looping { ", loops" } else { "" }))
                             .clicked()
                         {
@@ -124,9 +122,9 @@ impl BuildTab {
             if let Some(name) = s.rig.clone() {
                 let asset = crate::rigasset::load(&name);
                 ui.label("Clip");
-                egui::ComboBox::from_id_salt("sp_clip").width(150.0).selected_text(&s.clip).show_ui(ui, |ui| {
+                crate::theme::kit::ComboBox::from_id_salt("sp_clip").width(150.0).selected_text(&s.clip).show_ui(ui, |ui| {
                     for c in asset.iter().flat_map(|a| a.clips.iter()) {
-                        ui.selectable_value(&mut s.clip, c.name.clone(), &c.name);
+                        crate::theme::kit::selectable_value(ui, &mut s.clip, c.name.clone(), &c.name);
                     }
                 });
                 ui.end_row();
@@ -155,24 +153,24 @@ impl BuildTab {
             );
             ui.end_row();
             ui.label("Face camera");
-            egui::ComboBox::from_id_salt("sp_bb")
+            crate::theme::kit::ComboBox::from_id_salt("sp_bb")
                 .width(150.0)
                 .selected_text(["No (fixed)", "Always", "Turn round Y"][s.billboard.min(2) as usize])
                 .show_ui(ui, |ui| {
                     for (i, t) in ["No (fixed)", "Always", "Turn round Y"].iter().enumerate() {
-                        ui.selectable_value(&mut s.billboard, i as u8, *t);
+                        crate::theme::kit::selectable_value(ui, &mut s.billboard, i as u8, *t);
                     }
                 })
                 .response
                 .on_hover_text("Billboard: the view shows it fixed; Godot turns it to the camera");
             ui.end_row();
             ui.label("Edges");
-            egui::ComboBox::from_id_salt("sp_alpha")
+            crate::theme::kit::ComboBox::from_id_salt("sp_alpha")
                 .width(150.0)
                 .selected_text(["Soft (blend)", "Hard (cutout)", "Dithered"][s.alpha.min(2) as usize])
                 .show_ui(ui, |ui| {
                     for (i, t) in ["Soft (blend)", "Hard (cutout)", "Dithered"].iter().enumerate() {
-                        ui.selectable_value(&mut s.alpha, i as u8, *t);
+                        crate::theme::kit::selectable_value(ui, &mut s.alpha, i as u8, *t);
                     }
                 })
                 .response

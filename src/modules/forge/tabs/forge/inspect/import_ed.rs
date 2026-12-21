@@ -90,12 +90,12 @@ impl Engine {
                                     let name: String = format!("params/{key}");
                                     if let Some(assets::Kind::Choice(options)) = param.map(|p| &p.kind) {
                                         if let Ok(current) = value.parse::<usize>() {
-                                            egui::ComboBox::from_id_salt(("import_choice", &key))
+                                            crate::theme::kit::ComboBox::from_id_salt(("import_choice", &key))
                                                 .selected_text(options.get(current).copied().unwrap_or("Other"))
                                                 .width(220.0)
                                                 .show_ui(ui, |ui| {
                                                     for (index, option) in options.iter().enumerate() {
-                                                        if ui.selectable_label(index == current, *option).clicked() {
+                                                        if crate::theme::kit::selectable_label(ui, index == current, *option).clicked() {
                                                             text = pcfg::set(&text, &name, &index.to_string());
                                                         }
                                                     }
@@ -105,22 +105,22 @@ impl Engine {
                                     }
                                     if value == "true" || value == "false" {
                                         let mut on: bool = value == "true";
-                                        if ui.checkbox(&mut on, "").changed() {
+                                        if crate::theme::kit::checkbox(ui, &mut on, "").changed() {
                                             text = pcfg::set(&text, &name, &on.to_string());
                                         }
                                     } else if let Ok(whole) = value.parse::<i64>() {
                                         let mut number: i64 = whole;
-                                        if ui.add(egui::DragValue::new(&mut number).speed(0.5)).changed() {
+                                        if ui.add(crate::theme::kit::DragValue::new(&mut number).speed(0.5)).changed() {
                                             text = pcfg::set(&text, &name, &number.to_string());
                                         }
                                     } else if let Ok(real) = value.parse::<f64>() {
                                         let mut number: f64 = real;
-                                        if ui.add(egui::DragValue::new(&mut number).speed(0.01)).changed() {
+                                        if ui.add(crate::theme::kit::DragValue::new(&mut number).speed(0.01)).changed() {
                                             text = pcfg::set(&text, &name, &pcfg::fnum(number));
                                         }
                                     } else if value.starts_with('"') && !value.contains('\n') {
                                         let mut edited: String = pcfg::unquote(&value);
-                                        if ui.add(egui::TextEdit::singleline(&mut edited).desired_width(200.0)).changed() {
+                                        if ui.add(crate::theme::kit::TextEdit::singleline(&mut edited).desired_width(200.0)).changed() {
                                             text = pcfg::set(&text, &name, &pcfg::quote(&edited));
                                         }
                                     } else {
@@ -149,8 +149,7 @@ impl Engine {
                 {
                     apply = true;
                 }
-                if ui
-                    .button("Use for all new files of this type")
+                if crate::theme::btn_any(ui, "Use for all new files of this type")
                     .on_hover_text("Saves these values as the project's import defaults")
                     .clicked()
                 {

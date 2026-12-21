@@ -101,7 +101,7 @@ pub fn show_rich(
                 ui.horizontal_top(|ui| {
                     ui.add_space(s * (0.3 + 1.3 * *ind as f32));
                     let mut on = *done;
-                    if ui.checkbox(&mut on, "").changed() {
+                    if crate::theme::kit::checkbox(ui, &mut on, "").changed() {
                         clicked = Some(nth);
                     }
                     let w = ui.available_width();

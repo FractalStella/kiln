@@ -1059,7 +1059,7 @@ impl BuildTab {
                 }
             });
         }
-        ui.checkbox(&mut self.rg.x_mirror, "Mirror edits across X")
+        crate::theme::kit::checkbox(ui, &mut self.rg.x_mirror, "Mirror edits across X")
             .on_hover_text("Changes to one side are repeated on the matching bone of the other side");
         let chosen = bones_in(scene, &self.sel.objs);
         ui.horizontal_wrapped(|ui| {
@@ -1099,7 +1099,7 @@ impl BuildTab {
                     self.sel.set_objs(made, scene);
                 }
             }
-            ui.add(egui::DragValue::new(&mut self.rg.pieces).range(2..=32).speed(0.05));
+            ui.add(crate::theme::kit::DragValue::new(&mut self.rg.pieces).range(2..=32).speed(0.05));
         });
         if chosen.len() > 1 {
             ui.horizontal_wrapped(|ui| {
@@ -1122,7 +1122,7 @@ impl BuildTab {
             ui.horizontal_wrapped(|ui| {
                 ui.small(format!("Parent: {name}"));
                 let mut on = connected;
-                if ui.checkbox(&mut on, "Connected").changed() {
+                if crate::theme::kit::checkbox(ui, &mut on, "Connected").changed() {
                     self.bone_edit(scene, "connect bone", |s, _| {
                         if on {
                             parent_bones(s, &[id], p, true);
@@ -1145,7 +1145,7 @@ impl BuildTab {
             ui.horizontal(|ui| {
                 ui.add_sized([34.0, 18.0], egui::Label::new(label));
                 for (k, a) in ["x ", "y ", "z "].iter().enumerate() {
-                    moved |= ui.add(egui::DragValue::new(&mut v[k]).speed(0.01).prefix(*a).max_decimals(3)).changed();
+                    moved |= ui.add(crate::theme::kit::DragValue::new(&mut v[k]).speed(0.01).prefix(*a).max_decimals(3)).changed();
                 }
             });
         }
@@ -1158,7 +1158,7 @@ impl BuildTab {
         ui.horizontal(|ui| {
             ui.label("Roll");
             let r = ui
-                .add(egui::DragValue::new(&mut self.rg.roll).speed(1.0).suffix("°"))
+                .add(crate::theme::kit::DragValue::new(&mut self.rg.roll).speed(1.0).suffix("°"))
                 .on_hover_text("Turns the bone about its own length. Drag to add or take away");
             if r.changed() {
                 let by = self.rg.roll.to_radians();
@@ -1249,7 +1249,11 @@ impl BuildTab {
                 self.toast(format!("Copied the pose of {} bones", self.rg.clip.len()));
             }
             let has = !self.rg.clip.is_empty();
-            if ui.add_enabled(has, egui::Button::new("Paste")).on_disabled_hover_text("Copy a pose first").on_hover_text("Ctrl+V").clicked()
+            if ui
+                .add_enabled(has, crate::theme::kit::Button::new("Paste"))
+                .on_disabled_hover_text("Copy a pose first")
+                .on_hover_text("Ctrl+V")
+                .clicked()
             {
                 let clip = self.rg.clip.clone();
                 if !paste_pose(scene, &clip, false).is_empty() {
@@ -1257,7 +1261,7 @@ impl BuildTab {
                 }
             }
             if ui
-                .add_enabled(has, egui::Button::new("Paste mirrored"))
+                .add_enabled(has, crate::theme::kit::Button::new("Paste mirrored"))
                 .on_disabled_hover_text("Copy a pose first")
                 .on_hover_text("Ctrl+Shift+V: onto the other side")
                 .clicked()
@@ -1268,8 +1272,7 @@ impl BuildTab {
                 }
             }
         });
-        if ui
-            .button("Make this pose the rest pose")
+        if crate::theme::btn_any(ui, "Make this pose the rest pose")
             .on_hover_text("The mesh keeps its current shape and the skeleton starts from here")
             .clicked()
         {
@@ -1291,11 +1294,11 @@ impl BuildTab {
             ui.push_id(n, |ui| {
                 ui.separator();
                 ui.horizontal(|ui| {
-                    commit |= ui.checkbox(&mut c.on, c.kind.label()).on_hover_text(c.kind.what()).changed();
-                    if n > 0 && ui.small_button("up").clicked() {
+                    commit |= crate::theme::kit::checkbox(ui, &mut c.on, c.kind.label()).on_hover_text(c.kind.what()).changed();
+                    if n > 0 && crate::theme::kit::small_button(ui, "up").clicked() {
                         raise = Some(n);
                     }
-                    if ui.small_button("remove").clicked() {
+                    if crate::theme::kit::small_button(ui, "remove").clicked() {
                         remove = Some(n);
                     }
                 });
@@ -1304,13 +1307,13 @@ impl BuildTab {
                     ui.horizontal(|ui| {
                         ui.add_sized([60.0, 18.0], egui::Label::new(label));
                         let now = value.and_then(|v| names.iter().find(|x| x.0 == v)).map_or("None", |x| x.1.as_str());
-                        egui::ComboBox::from_id_salt(salt).selected_text(now).height(240.0).show_ui(ui, |ui| {
-                            if ui.selectable_label(value.is_none(), "None").clicked() {
+                        crate::theme::kit::ComboBox::from_id_salt(salt).selected_text(now).height(240.0).show_ui(ui, |ui| {
+                            if crate::theme::kit::selectable_label(ui, value.is_none(), "None").clicked() {
                                 *value = None;
                                 changed = true;
                             }
                             for (v, name) in &names {
-                                if ui.selectable_label(*value == Some(*v), name).clicked() {
+                                if crate::theme::kit::selectable_label(ui, *value == Some(*v), name).clicked() {
                                     *value = Some(*v);
                                     changed = true;
                                 }
@@ -1328,18 +1331,18 @@ impl BuildTab {
                         c.rest_length = c.target.map_or(0.0, |t| scene.world_of(t).transform_point3(Vec3::ZERO).distance(head(scene, id)));
                     }
                 }
-                ui.add(egui::Slider::new(&mut c.influence, 0.0..=1.0).text("influence"));
+                ui.add(crate::theme::kit::Slider::new(&mut c.influence, 0.0..=1.0).text("influence"));
                 match c.kind {
                     cons::Kind::Ik => {
                         ui.horizontal(|ui| {
                             ui.add_sized([60.0, 18.0], egui::Label::new("Chain"));
-                            ui.add(egui::DragValue::new(&mut c.chain).range(1..=16).speed(0.05).suffix(" bones"));
+                            ui.add(crate::theme::kit::DragValue::new(&mut c.chain).range(1..=16).speed(0.05).suffix(" bones"));
                         });
                         commit |= pick(ui, "pole", "Pole", &mut c.pole);
                         if c.pole.is_some() {
                             ui.horizontal(|ui| {
                                 ui.add_sized([60.0, 18.0], egui::Label::new("Pole turn"));
-                                ui.add(egui::DragValue::new(&mut c.pole_angle).speed(1.0).suffix("°"));
+                                ui.add(crate::theme::kit::DragValue::new(&mut c.pole_angle).speed(1.0).suffix("°"));
                             });
                         }
                     }
@@ -1347,26 +1350,32 @@ impl BuildTab {
                         ui.horizontal(|ui| {
                             ui.label("Axes");
                             for (k, l) in ["X", "Y", "Z"].iter().enumerate() {
-                                commit |= ui.checkbox(&mut c.axes[k], *l).changed();
+                                commit |= crate::theme::kit::checkbox(ui, &mut c.axes[k], *l).changed();
                             }
                         });
                         ui.horizontal(|ui| {
                             ui.label("Invert");
                             for (k, l) in ["X", "Y", "Z"].iter().enumerate() {
-                                commit |= ui.checkbox(&mut c.invert[k], *l).changed();
+                                commit |= crate::theme::kit::checkbox(ui, &mut c.invert[k], *l).changed();
                             }
                         });
-                        commit |= ui.checkbox(&mut c.offset, "Add to its own value").changed();
+                        commit |= crate::theme::kit::checkbox(ui, &mut c.offset, "Add to its own value").changed();
                     }
                     cons::Kind::LimitRotation => {
                         for (k, l) in ["X", "Y", "Z"].iter().enumerate() {
                             ui.horizontal(|ui| {
-                                commit |= ui.checkbox(&mut c.axes[k], *l).changed();
-                                ui.add_enabled(c.axes[k], egui::DragValue::new(&mut c.min[k]).range(-180.0..=180.0).speed(1.0).suffix("°"))
-                                    .on_disabled_hover_text("Tick this axis to set its limit");
+                                commit |= crate::theme::kit::checkbox(ui, &mut c.axes[k], *l).changed();
+                                ui.add_enabled(
+                                    c.axes[k],
+                                    crate::theme::kit::DragValue::new(&mut c.min[k]).range(-180.0..=180.0).speed(1.0).suffix("°"),
+                                )
+                                .on_disabled_hover_text("Tick this axis to set its limit");
                                 ui.label("to");
-                                ui.add_enabled(c.axes[k], egui::DragValue::new(&mut c.max[k]).range(-180.0..=180.0).speed(1.0).suffix("°"))
-                                    .on_disabled_hover_text("Tick this axis to set its limit");
+                                ui.add_enabled(
+                                    c.axes[k],
+                                    crate::theme::kit::DragValue::new(&mut c.max[k]).range(-180.0..=180.0).speed(1.0).suffix("°"),
+                                )
+                                .on_disabled_hover_text("Tick this axis to set its limit");
                             });
                         }
                     }
@@ -1374,7 +1383,7 @@ impl BuildTab {
                         ui.horizontal(|ui| {
                             ui.label("Axis");
                             for (k, (l, _)) in cons::AXES.iter().enumerate() {
-                                if ui.selectable_label(c.axis as usize == k, *l).clicked() {
+                                if crate::theme::kit::selectable_label(ui, c.axis as usize == k, *l).clicked() {
                                     c.axis = k as u8;
                                     commit = true;
                                 }
@@ -1384,7 +1393,7 @@ impl BuildTab {
                     cons::Kind::StretchTo => {
                         ui.horizontal(|ui| {
                             ui.add_sized([60.0, 18.0], egui::Label::new("Rest"));
-                            ui.add(egui::DragValue::new(&mut c.rest_length).range(0.0..=1000.0).speed(0.01).suffix(" m"))
+                            ui.add(crate::theme::kit::DragValue::new(&mut c.rest_length).range(0.0..=1000.0).speed(0.01).suffix(" m"))
                                 .on_hover_text("The distance at which it is not stretched");
                         });
                     }
@@ -1412,9 +1421,9 @@ impl BuildTab {
             commit = true;
         }
         let mut add = None;
-        egui::ComboBox::from_id_salt("add_constraint").selected_text("Add a constraint…").show_ui(ui, |ui| {
+        crate::theme::kit::ComboBox::from_id_salt("add_constraint").selected_text("Add a constraint…").show_ui(ui, |ui| {
             for k in cons::Kind::ALL {
-                if ui.selectable_label(false, k.label()).on_hover_text(k.what()).clicked() {
+                if crate::theme::kit::selectable_label(ui, false, k.label()).on_hover_text(k.what()).clicked() {
                     add = Some(k);
                 }
             }
@@ -1460,12 +1469,11 @@ impl BuildTab {
         let mut assign: Option<Option<u32>> = None;
         let mut changed = false;
         ui.horizontal_wrapped(|ui| {
-            if ui.selectable_label(mine.is_none(), "No group").clicked() {
+            if crate::theme::kit::selectable_label(ui, mine.is_none(), "No group").clicked() {
                 assign = Some(None);
             }
             for g in &scene.bone_groups {
-                if ui
-                    .selectable_label(mine == Some(g.id), egui::RichText::new(&g.name).color(colour32(g.colour)))
+                if crate::theme::kit::selectable_label(ui, mine == Some(g.id), egui::RichText::new(&g.name).color(colour32(g.colour)))
                     .on_hover_text("Puts the selected bones in this group")
                     .clicked()
                 {
@@ -1474,7 +1482,7 @@ impl BuildTab {
             }
         });
         ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.rg.new_group).desired_width(120.0).hint_text("New group name"));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.rg.new_group).desired_width(120.0).hint_text("New group name"));
             if crate::theme::btn(ui, "Add group").clicked() {
                 let gid = scene.bone_groups.iter().map(|g| g.id + 1).max().unwrap_or(1);
                 let name = if self.rg.new_group.trim().is_empty() { format!("Group {gid}") } else { self.rg.new_group.trim().to_string() };
@@ -1489,14 +1497,14 @@ impl BuildTab {
                 changed |= crate::theme::color_rgb(ui, &mut g.colour).changed();
                 ui.add_sized([100.0, 18.0], egui::Label::new(&g.name).truncate());
                 let mut shown = !g.hidden;
-                if ui.checkbox(&mut shown, "shown").changed() {
+                if crate::theme::kit::checkbox(ui, &mut shown, "shown").changed() {
                     g.hidden = !shown;
                     changed = true;
                 }
-                if ui.small_button("select").clicked() {
+                if crate::theme::kit::small_button(ui, "select").clicked() {
                     self.rg.new_group = format!("\u{1}{}", g.id);
                 }
-                if ui.small_button("remove").clicked() {
+                if crate::theme::kit::small_button(ui, "remove").clicked() {
                     drop_group = Some(g.id);
                 }
             });
@@ -1532,9 +1540,9 @@ impl BuildTab {
         let mut custom = now.custom;
         ui.horizontal(|ui| {
             ui.add_sized([60.0, 18.0], egui::Label::new("Shape"));
-            egui::ComboBox::from_id_salt("bone_shape").selected_text(SHAPES[(shape as usize).min(5)]).show_ui(ui, |ui| {
+            crate::theme::kit::ComboBox::from_id_salt("bone_shape").selected_text(SHAPES[(shape as usize).min(5)]).show_ui(ui, |ui| {
                 for (k, l) in SHAPES.iter().enumerate() {
-                    if ui.selectable_label(shape as usize == k, *l).clicked() {
+                    if crate::theme::kit::selectable_label(ui, shape as usize == k, *l).clicked() {
                         shape = k as u8;
                     }
                 }
@@ -1545,9 +1553,9 @@ impl BuildTab {
             ui.horizontal(|ui| {
                 ui.add_sized([60.0, 18.0], egui::Label::new("Object"));
                 let now = custom.and_then(|v| meshes.iter().find(|x| x.0 == v)).map_or("Choose a mesh", |x| x.1.as_str());
-                egui::ComboBox::from_id_salt("bone_custom").selected_text(now).show_ui(ui, |ui| {
+                crate::theme::kit::ComboBox::from_id_salt("bone_custom").selected_text(now).show_ui(ui, |ui| {
                     for (v, n) in &meshes {
-                        if ui.selectable_label(custom == Some(*v), n).clicked() {
+                        if crate::theme::kit::selectable_label(ui, custom == Some(*v), n).clicked() {
                             custom = Some(*v);
                         }
                     }

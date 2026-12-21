@@ -117,8 +117,12 @@ impl Shell {
                             };
                             let words = name.map(|n| ui.painter().layout_no_wrap(n, font.clone(), theme::TEXT_SECONDARY));
                             let words_w = words.as_ref().map_or(0.0, |g| g.size().x + theme::size::GAP_M);
-                            let (rect, chip) =
-                                ui.allocate_exact_size(vec2(theme::size::HEADER + words_w, theme::size::HEADER), egui::Sense::click());
+                            let (rect, chip) = crate::theme::kit::hand_drawn(
+                                ui,
+                                vec2(theme::size::HEADER + words_w, theme::size::HEADER),
+                                egui::Sense::click(),
+                                &tip,
+                            );
                             if chip.hovered() {
                                 ui.painter().rect_filled(rect, 6.0, theme::CONTROL);
                             }
@@ -185,7 +189,7 @@ impl Shell {
                                 );
                                 let r = ui
                                     .add(
-                                        egui::Button::new(egui::RichText::new(shown).color(if dirty {
+                                        crate::theme::kit::Button::new(egui::RichText::new(shown).color(if dirty {
                                             theme::TEXT
                                         } else {
                                             theme::TEXT_SECONDARY
@@ -200,7 +204,8 @@ impl Shell {
                             }
                             if let Some(p) = self.ws.active().cloned() {
                                 let mut ask = None;
-                                ui.menu_button(
+                                crate::theme::kit::menu_button(
+                                    ui,
                                     egui::RichText::new(format!("● {}", p.about.name.chars().take(16).collect::<String>()))
                                         .color(crate::workspace::rgb(p.colour)),
                                     |ui| {
@@ -275,7 +280,11 @@ impl Shell {
                 let mut x = full.left() + 8.0;
                 let wall = egui::Rect::from_min_max(egui::pos2(x, top), egui::pos2(x + 84.0, bot));
                 x = wall.right() + 4.0;
-                let r = ui.interact(wall, ui.scope_id().with("tab_wall"), egui::Sense::click());
+                let r = crate::theme::kit::name(
+                    ui,
+                    ui.interact(wall, ui.scope_id().with("tab_wall"), egui::Sense::click()),
+                    "Home: your modules and recent files",
+                );
                 let on = module.is_none();
                 tab_shape(&p, wall, on, r.hovered(), theme::ACCENT);
                 theme::kiln_mark(&p, egui::pos2(wall.left() + 20.0, wall.center().y), 0.5, 0.0);
@@ -349,13 +358,16 @@ impl Shell {
                         let cr = egui::Rect::from_min_size(egui::pos2(x, top + 6.0), vec2(w, bot - top - 12.0));
                         if cr.right() <= tabs_end {
                             let tint = crate::workspace::rgb(crate::workspace::COLOURS[groups[k].colour as usize % 8]);
-                            let chip = ui.interact(cr, ui.scope_id().with(("tab_group", k)), egui::Sense::click()).on_hover_text(
-                                if groups[k].collapsed {
-                                    "Show this group's tabs. Right-click to rename"
-                                } else {
-                                    "Fold this group away. Right-click to rename"
-                                },
-                            );
+                            let chip = crate::theme::kit::name(
+                                ui,
+                                ui.interact(cr, ui.scope_id().with(("tab_group", k)), egui::Sense::click()),
+                                "Tab group",
+                            )
+                            .on_hover_text(if groups[k].collapsed {
+                                "Show this group's tabs. Right-click to rename"
+                            } else {
+                                "Fold this group away. Right-click to rename"
+                            });
                             clip.rect_filled(cr, 5.0, tint.gamma_multiply(if chip.hovered() { 0.55 } else { 0.38 }));
                             clip.rect_stroke(cr, 5.0, egui::Stroke::new(1.0, tint), egui::StrokeKind::Inside);
                             clip.text(cr.center(), egui::Align2::CENTER_CENTER, chip_text(k), seg_font.clone(), theme::TEXT);
@@ -370,7 +382,7 @@ impl Shell {
                                 let mut name = groups[k].name.clone();
                                 if ui
                                     .add(
-                                        egui::TextEdit::singleline(&mut name)
+                                        crate::theme::kit::TextEdit::singleline(&mut name)
                                             .id(egui::Id::unique(("tab_group_name", k)))
                                             .hint_text("Name this group")
                                             .desired_width(180.0),
@@ -381,7 +393,8 @@ impl Shell {
                                 }
                                 ui.horizontal(|ui| {
                                     for (c, col) in crate::workspace::COLOURS.iter().enumerate() {
-                                        let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::click());
+                                        let (r, resp) =
+                                            crate::theme::kit::hand_drawn(ui, vec2(18.0, 18.0), egui::Sense::click(), "Group colour");
                                         ui.painter().circle_filled(r.center(), 7.0, crate::workspace::rgb(*col));
                                         if groups[k].colour as usize == c {
                                             ui.painter().circle_stroke(r.center(), 8.5, egui::Stroke::new(1.5, theme::TEXT));
@@ -458,12 +471,16 @@ impl Shell {
                     } else {
                         egui::Rect::NOTHING
                     };
-                    let pb =
-                        ui.interact(pr, ui.scope_id().with(("tab_pop", m.id)), egui::Sense::click()).on_hover_text(if popped.is_some() {
-                            "In its own window: click to bring it forward"
-                        } else {
-                            "Pop out to its own window (Ctrl+Shift+P)"
-                        });
+                    let pb = crate::theme::kit::name(
+                        ui,
+                        ui.interact(pr, ui.scope_id().with(("tab_pop", m.id)), egui::Sense::click()),
+                        "Pop out",
+                    )
+                    .on_hover_text(if popped.is_some() {
+                        "In its own window: click to bring it forward"
+                    } else {
+                        "Pop out to its own window (Ctrl+Shift+P)"
+                    });
                     if pb.hovered() {
                         clip.rect_filled(pr, 5.0, crate::theme::a(crate::theme::TEXT, 22));
                     }
@@ -484,7 +501,9 @@ impl Shell {
                         pop = Some(m);
                     }
                     let xr = egui::Rect::from_center_size(egui::pos2(r.right() - 14.0, r.center().y), vec2(18.0, 18.0));
-                    let xb = ui.interact(xr, ui.scope_id().with(("tab_x", m.id)), egui::Sense::click()).on_hover_text("Close (Ctrl+W)");
+                    let xb =
+                        crate::theme::kit::name(ui, ui.interact(xr, ui.scope_id().with(("tab_x", m.id)), egui::Sense::click()), "Close")
+                            .on_hover_text("Close (Ctrl+W)");
                     if xb.hovered() {
                         clip.rect_filled(xr, 5.0, crate::theme::a(crate::theme::TEXT, 22));
                     }
@@ -508,15 +527,17 @@ impl Shell {
                                 dock = Some(m.id);
                                 ui.close();
                             }
-                        } else if ui.add(egui::Button::new("Pop out to window").shortcut_text("Ctrl+Shift+P")).clicked() {
+                        } else if ui.add(crate::theme::kit::Button::new("Pop out to window").shortcut_text("Ctrl+Shift+P")).clicked() {
                             pop = Some(m);
                             ui.close();
                         }
                         if suite::multi(m.id)
-                            && ui
-                                .button(format!("New {} tab", suite::module(suite::base_id(m.id)).map_or(m.title, |b| b.title)))
-                                .on_hover_text("Another tab of this module, to work on two files at once")
-                                .clicked()
+                            && crate::theme::btn_any(
+                                ui,
+                                format!("New {} tab", suite::module(suite::base_id(m.id)).map_or(m.title, |b| b.title)),
+                            )
+                            .on_hover_text("Another tab of this module, to work on two files at once")
+                            .clicked()
                         {
                             newtab = Some(m);
                             ui.close();
@@ -528,7 +549,7 @@ impl Shell {
                         }
                         let mine = tab_groups::group_of(&groups, m.id);
                         if groups.iter().enumerate().any(|(k, _)| mine != Some(k)) {
-                            ui.menu_button("Add to group", |ui| {
+                            crate::theme::kit::menu_button(ui, "Add to group", |ui| {
                                 for (k, g) in groups.iter().enumerate() {
                                     if mine == Some(k) {
                                         continue;
@@ -544,12 +565,12 @@ impl Shell {
                                     } else {
                                         g.name.clone()
                                     };
-                                    if ui
-                                        .button(
-                                            egui::RichText::new(label)
-                                                .color(crate::workspace::rgb(crate::workspace::COLOURS[g.colour as usize % 8])),
-                                        )
-                                        .clicked()
+                                    if crate::theme::btn_any(
+                                        ui,
+                                        egui::RichText::new(label)
+                                            .color(crate::workspace::rgb(crate::workspace::COLOURS[g.colour as usize % 8])),
+                                    )
+                                    .clicked()
                                     {
                                         ops.push(tab_groups::TabOp::JoinGroup(m.id.to_string(), k));
                                         ui.close();
@@ -565,7 +586,7 @@ impl Shell {
                             ui.close();
                         }
                         ui.separator();
-                        if ui.add(egui::Button::new("Close").shortcut_text("Ctrl+W")).clicked() {
+                        if ui.add(crate::theme::kit::Button::new("Close").shortcut_text("Ctrl+W")).clicked() {
                             close = Some(m.id);
                             ui.close();
                         }
@@ -625,7 +646,7 @@ impl Shell {
                     let dirty = spilled.iter().any(|m| self.docs.get(m.id).is_some_and(|d| d.unsaved));
                     ui.scope_builder(egui::UiBuilder::new().max_rect(more), |ui| {
                         let more = egui::RichText::new(format!("+{}{}", spilled.len(), if dirty { " •" } else { "" }));
-                        ui.menu_button(if dirty { more.color(theme::WARNING) } else { more }, |ui| {
+                        crate::theme::kit::menu_button(ui, if dirty { more.color(theme::WARNING) } else { more }, |ui| {
                             ui.set_min_width(190.0);
                             for m in &spilled {
                                 let mark = if self.docs.get(m.id).is_some_and(|d| d.unsaved) { "  •" } else { "" };
@@ -633,7 +654,7 @@ impl Shell {
                                     if ui
                                         .add_sized(
                                             [150.0, 24.0],
-                                            egui::Button::new(format!("{}{mark}", m.title))
+                                            crate::theme::kit::Button::new(format!("{}{mark}", m.title))
                                                 .wrap_mode(egui::TextWrapMode::Extend)
                                                 .min_size(vec2(150.0, 24.0)),
                                         )
@@ -661,15 +682,19 @@ impl Shell {
                         idx.iter().zip(titles.iter()).map(|(i, t)| (*i, t.as_str(), tab_blurb(self.tabs[*i].id()))).collect();
                     ui.scope_builder(egui::UiBuilder::new().max_rect(sr), |ui| {
                         if folded {
-                            ui.menu_button(egui::RichText::new(format!("{} ▾", titles[picked])).font(seg_font.clone()), |ui| {
-                                ui.set_min_width(MENU_W);
-                                for (i, title, tip) in &items {
-                                    if ui.selectable_label(*i == cur, *title).on_hover_text(*tip).clicked() {
-                                        cur = *i;
-                                        ui.close();
+                            crate::theme::kit::menu_button(
+                                ui,
+                                egui::RichText::new(format!("{} ▾", titles[picked])).font(seg_font.clone()),
+                                |ui| {
+                                    ui.set_min_width(MENU_W);
+                                    for (i, title, tip) in &items {
+                                        if crate::theme::kit::selectable_label(ui, *i == cur, *title).on_hover_text(*tip).clicked() {
+                                            cur = *i;
+                                            ui.close();
+                                        }
                                     }
-                                }
-                            })
+                                },
+                            )
                             .response
                             .on_hover_text("The other parts of this module");
                             if cur != self.cur {
@@ -851,6 +876,10 @@ impl Shell {
         }
         if theme::menu_item(ui, "Help  F1").clicked() {
             self.help = true;
+            ui.close();
+        }
+        if theme::menu_item_icon(ui, "rows", theme::GROUP_6, "Feature usage").clicked() {
+            self.usage.open = true;
             ui.close();
         }
         if theme::menu_item(ui, "About Kiln").clicked() {

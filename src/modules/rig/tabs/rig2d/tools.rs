@@ -677,7 +677,7 @@ impl Rig2d {
     pub(super) fn ext_options_bar(&mut self, ui: &mut egui::Ui) {
         match self.tool {
             Tool::Liquid => {
-                ui.horizontal(|ui| { ui.strong("Liquid"); for m in [liquid2::Mode::Pour, liquid2::Mode::Jet] { ui.selectable_value(&mut self.ext_ui.x2.new_mode, m, m.label()).on_hover_text("New liquids start in this mode (Jet: the first point is the source, the last the target)"); } egui::ComboBox::from_id_salt("liq_new_preset").selected_text(liquid2::PRESETS[self.ext_ui.x2.new_preset]).show_ui(ui, |ui| { for (i, n) in liquid2::PRESETS.iter().enumerate() { ui.selectable_value(&mut self.ext_ui.x2.new_preset, i, *n); } }); ui.label("drag start -> end, or click points of a path (double-click / Enter to finish). The result is a layer: tune it in the inspector, drag its path points to re-aim. Select a group first to create inside it."); });
+                ui.horizontal(|ui| { ui.strong("Liquid"); for m in [liquid2::Mode::Pour, liquid2::Mode::Jet] { crate::theme::kit::selectable_value(ui, &mut self.ext_ui.x2.new_mode, m, m.label()).on_hover_text("New liquids start in this mode (Jet: the first point is the source, the last the target)"); } crate::theme::kit::ComboBox::from_id_salt("liq_new_preset").selected_text(liquid2::PRESETS[self.ext_ui.x2.new_preset]).show_ui(ui, |ui| { for (i, n) in liquid2::PRESETS.iter().enumerate() { crate::theme::kit::selectable_value(ui, &mut self.ext_ui.x2.new_preset, i, *n); } }); ui.label("drag start -> end, or click points of a path (double-click / Enter to finish). The result is a layer: tune it in the inspector, drag its path points to re-aim. Select a group first to create inside it."); });
             }
             Tool::Text => self.text_options_bar(ui),
             Tool::Hole => {
@@ -692,12 +692,12 @@ impl Rig2d {
                         (MaskKind::Ellipse, "Ellipse"),
                         (MaskKind::Brush, "Brush"),
                     ] {
-                        ui.selectable_value(&mut self.ext_ui.mask_kind, k, l);
+                        crate::theme::kit::selectable_value(ui, &mut self.ext_ui.mask_kind, k, l);
                     }
                     ui.separator();
-                    egui::ComboBox::from_id_salt("mask_op").selected_text(self.ext_ui.mask_op.label()).show_ui(ui, |ui| {
+                    crate::theme::kit::ComboBox::from_id_salt("mask_op").selected_text(self.ext_ui.mask_op.label()).show_ui(ui, |ui| {
                         for m in MaskMode::ALL {
-                            ui.selectable_value(&mut self.ext_ui.mask_op, m, m.label());
+                            crate::theme::kit::selectable_value(ui, &mut self.ext_ui.mask_op, m, m.label());
                         }
                     });
                     ui.add(crate::theme::drag_value(&mut self.ext_ui.mask_feather).range(0.0..=300.0).prefix("feather "));
@@ -752,7 +752,12 @@ impl Rig2d {
     }
     pub(super) fn pivot_grid(&mut self, ui: &mut egui::Ui, id: Id) {
         let Some(pv) = self.doc.as_ref().and_then(|d| d.layer(id)).map(|l| l.pivot) else { return };
-        let (rect, resp) = ui.allocate_exact_size(vec2(54.0, 40.0), egui::Sense::click());
+        let (rect, resp) = crate::theme::kit::hand_drawn(
+            ui,
+            vec2(54.0, 40.0),
+            egui::Sense::click(),
+            "Pivot: the point the layer rotates and scales around",
+        );
         let p = ui.painter();
         p.rect_stroke(rect.shrink(4.0), 1.0, Stroke::new(1.0, theme::SEPARATOR), egui::StrokeKind::Inside);
         let at = |x: f32, y: f32| pos2(rect.min.x + 6.0 + x * (rect.width() - 12.0), rect.max.y - 6.0 - y * (rect.height() - 12.0));
@@ -837,7 +842,7 @@ impl Rig2d {
         }
         ui.horizontal(|ui| {
             let mut c = egui::Color32::from_rgb((lq.color[0] * 255.0) as u8, (lq.color[1] * 255.0) as u8, (lq.color[2] * 255.0) as u8);
-            if ui.color_edit_button_srgba(&mut c).changed() {
+            if crate::theme::kit::color_edit_button_srgba(ui, &mut c).changed() {
                 lq.color = [c.r() as f32 / 255.0, c.g() as f32 / 255.0, c.b() as f32 / 255.0];
                 moved = true;
                 done = true;
@@ -905,9 +910,9 @@ impl Rig2d {
         let before = f.clone();
         let mut done = false;
         let name = self.ext_ui.shared.iter().find(|t| t.id == f.tex).map_or("(texture missing)".to_string(), |t| t.name.clone());
-        egui::ComboBox::from_id_salt("fill_tex").selected_text(name).show_ui(ui, |ui| {
+        crate::theme::kit::ComboBox::from_id_salt("fill_tex").selected_text(name).show_ui(ui, |ui| {
             for t in &self.ext_ui.shared {
-                ui.selectable_value(&mut f.tex, t.id, &t.name);
+                crate::theme::kit::selectable_value(ui, &mut f.tex, t.id, &t.name);
             }
         });
         macro_rules! sl {
@@ -923,7 +928,7 @@ impl Rig2d {
         sl!(f.opacity, 0.0..=1.0, "opacity");
         ui.horizontal(|ui| {
             let mut c = egui::Color32::from_rgb((f.tint[0] * 255.0) as u8, (f.tint[1] * 255.0) as u8, (f.tint[2] * 255.0) as u8);
-            if ui.color_edit_button_srgba(&mut c).changed() {
+            if crate::theme::kit::color_edit_button_srgba(ui, &mut c).changed() {
                 f.tint = [c.r() as f32 / 255.0, c.g() as f32 / 255.0, c.b() as f32 / 255.0];
                 done = true;
             }
@@ -957,7 +962,7 @@ impl Rig2d {
         if !chrome::sec(ui, "masks", &title, n > 0 || clip.is_some()) {
             return;
         }
-        ui.menu_button("+ Add mask", |ui| {
+        crate::theme::kit::menu_button(ui, "+ Add mask", |ui| {
             if chrome::menu_item(
                 ui,
                 "mask",
@@ -1010,14 +1015,14 @@ impl Rig2d {
             ui.horizontal(|ui| {
                 ui.label("Clip to")
                     .on_hover_text("Only draw where this other layer has pixels (like a clipping layer in Photoshop / Clip Studio)");
-                egui::ComboBox::from_id_salt("clip_to")
+                crate::theme::kit::ComboBox::from_id_salt("clip_to")
                     .selected_text(
                         cur.and_then(|c| others.iter().find(|o| o.0 == c).map(|o| o.1.clone())).unwrap_or_else(|| "nothing".into()),
                     )
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut pick, None, "nothing");
+                        crate::theme::kit::selectable_value(ui, &mut pick, None, "nothing");
                         for (i, n) in &others {
-                            ui.selectable_value(&mut pick, Some(*i), n);
+                            crate::theme::kit::selectable_value(ui, &mut pick, Some(*i), n);
                         }
                     });
             });
@@ -1053,7 +1058,7 @@ impl Rig2d {
                     if crate::forge_ui::toggle(ui, &mut m.enabled, "", "") {
                         commit = true;
                     }
-                    if ui.selectable_label(sel, &m.name).clicked() {
+                    if crate::theme::kit::selectable_label(ui, sel, &m.name).clicked() {
                         self.ext_ui.sel_mask = Some(m.id);
                     }
                     if crate::theme::icon_btn(ui, "close", "").on_hover_text("Delete this mask").clicked() {
@@ -1061,9 +1066,9 @@ impl Rig2d {
                     }
                 });
                 ui.horizontal_wrapped(|ui| {
-                    egui::ComboBox::from_id_salt(("mm", m.id)).selected_text(m.mode.label()).show_ui(ui, |ui| {
+                    crate::theme::kit::ComboBox::from_id_salt(("mm", m.id)).selected_text(m.mode.label()).show_ui(ui, |ui| {
                         for k in MaskMode::ALL {
-                            if ui.selectable_value(&mut m.mode, k, k.label()).changed() {
+                            if crate::theme::kit::selectable_value(ui, &mut m.mode, k, k.label()).changed() {
                                 commit = true;
                             }
                         }
@@ -1089,20 +1094,22 @@ impl Rig2d {
                 };
                 ui.horizontal(|ui| {
                     ui.label("moves with");
-                    egui::ComboBox::from_id_salt(("mf", m.id)).selected_text(cur).show_ui(ui, |ui| {
-                        if ui.selectable_label(m.follow == Follow::None, "scene (fixed)").clicked() {
+                    crate::theme::kit::ComboBox::from_id_salt(("mf", m.id)).selected_text(cur).show_ui(ui, |ui| {
+                        if crate::theme::kit::selectable_label(ui, m.follow == Follow::None, "scene (fixed)").clicked() {
                             new_follow = Some((m.id, Follow::None));
                         }
-                        if ui.selectable_label(m.follow == Follow::Node(id), "this layer / group").clicked() {
+                        if crate::theme::kit::selectable_label(ui, m.follow == Follow::Node(id), "this layer / group").clicked() {
                             new_follow = Some((m.id, Follow::Node(id)));
                         }
                         for (n, nm) in &nodes {
-                            if *n != id && ui.selectable_label(m.follow == Follow::Node(*n), format!("node: {nm}")).clicked() {
+                            if *n != id
+                                && crate::theme::kit::selectable_label(ui, m.follow == Follow::Node(*n), format!("node: {nm}")).clicked()
+                            {
                                 new_follow = Some((m.id, Follow::Node(*n)));
                             }
                         }
                         for (b, bn) in &bones {
-                            if ui.selectable_label(m.follow == Follow::Bone(*b), format!("bone: {bn}")).clicked() {
+                            if crate::theme::kit::selectable_label(ui, m.follow == Follow::Bone(*b), format!("bone: {bn}")).clicked() {
                                 new_follow = Some((m.id, Follow::Bone(*b)));
                             }
                         }

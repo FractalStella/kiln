@@ -371,7 +371,7 @@ pub fn code_view(
             ui.horizontal_top(|ui| {
                 let gx = ui.cursor().left();
                 ui.add_space(view::GUTTER_W);
-                let mut te = egui::TextEdit::multiline(&mut doc.text)
+                let mut te = crate::theme::kit::TextEdit::multiline(&mut doc.text)
                     .id(id)
                     .font(egui::TextStyle::Monospace)
                     .layouter(&mut layouter)

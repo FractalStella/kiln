@@ -409,12 +409,12 @@ fn param_row(ui: &mut egui::Ui, param: &Param, text: &str, updated: &mut String)
         Kind::Choice(options) => {
             label(ui);
             let index: usize = current.parse().unwrap_or(0).min(options.len() - 1);
-            egui::ComboBox::from_id_salt(("import", param.key))
+            crate::theme::kit::ComboBox::from_id_salt(("import", param.key))
                 .selected_text(options[index])
                 .width((ui.available_width() - 30.0).max(60.0))
                 .show_ui(ui, |ui| {
                     for (choice, label) in options.iter().enumerate() {
-                        if ui.selectable_label(choice == index, *label).clicked() {
+                        if crate::theme::kit::selectable_label(ui, choice == index, *label).clicked() {
                             *updated = write_value(updated, param.key, &choice.to_string());
                         }
                     }
@@ -423,7 +423,7 @@ fn param_row(ui: &mut egui::Ui, param: &Param, text: &str, updated: &mut String)
         Kind::Text => {
             label(ui);
             let mut value: String = current.trim_matches('"').to_string();
-            if ui.add(egui::TextEdit::singleline(&mut value).desired_width((ui.available_width() - 8.0).max(60.0))).changed() {
+            if ui.add(crate::theme::kit::TextEdit::singleline(&mut value).desired_width((ui.available_width() - 8.0).max(60.0))).changed() {
                 *updated = write_value(updated, param.key, &format!("\"{value}\""));
             }
         }
@@ -432,7 +432,7 @@ fn param_row(ui: &mut egui::Ui, param: &Param, text: &str, updated: &mut String)
                 label(ui);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let mut value: f64 = current.parse().unwrap_or(0.0);
-                    if ui.add(egui::DragValue::new(&mut value).range(*low..=*high).speed(0.05)).changed() {
+                    if ui.add(crate::theme::kit::DragValue::new(&mut value).range(*low..=*high).speed(0.05)).changed() {
                         *updated = write_value(updated, param.key, &format!("{value}"));
                     }
                 });
@@ -479,12 +479,12 @@ impl Engine {
         if is_image(&path) {
             ui.vertical(|ui| {
                 ui.label(RichText::new("Preset").color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY));
-                egui::ComboBox::from_id_salt("import_preset")
+                crate::theme::kit::ComboBox::from_id_salt("import_preset")
                     .selected_text("Choose...")
                     .width((ui.available_width() - 30.0).max(60.0))
                     .show_ui(ui, |ui| {
                         for (name, keys) in IMAGE_PRESETS {
-                            if ui.selectable_label(false, *name).clicked() {
+                            if crate::theme::kit::selectable_label(ui, false, *name).clicked() {
                                 for (key, value) in *keys {
                                     updated = write_value(&updated, key, value);
                                 }
@@ -574,7 +574,7 @@ impl Engine {
                 let mut remove: Option<usize> = None;
                 for (index, (key, value)) in edited.iter_mut().enumerate() {
                     theme::cell_label(ui, key.as_str());
-                    let response = ui.add(egui::TextEdit::singleline(value).desired_width(160.0));
+                    let response = ui.add(crate::theme::kit::TextEdit::singleline(value).desired_width(160.0));
                     if response.lost_focus() {
                         changed = true;
                     }

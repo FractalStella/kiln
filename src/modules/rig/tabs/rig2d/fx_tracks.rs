@@ -291,9 +291,9 @@ pub fn toolbar(app: &mut Rig2d, ui: &mut egui::Ui) {
             .and_then(|a| a.params.get(&sel[0].0).and_then(|ks| ks.iter().find(|k| tq(k.t) == sel[0].1)).map(|k| k.e))
             .unwrap_or(Ease::Linear);
         let mut e = first;
-        egui::ComboBox::from_id_salt("fx_ease").selected_text(format!("fx ease: {e:?}")).show_ui(ui, |ui| {
+        crate::theme::kit::ComboBox::from_id_salt("fx_ease").selected_text(format!("fx ease: {e:?}")).show_ui(ui, |ui| {
             for x in [Ease::Linear, Ease::Smooth, Ease::In, Ease::Out, Ease::Step, Ease::Bezier] {
-                ui.selectable_value(&mut e, x, format!("{x:?}"));
+                crate::theme::kit::selectable_value(ui, &mut e, x, format!("{x:?}"));
             }
         });
         if e != first {

@@ -365,16 +365,19 @@ impl Engine {
             Mode::States => "States",
             Mode::Frames => "Frames",
         };
-        ui.menu_button(format!("{current}  ▾"), |ui| {
+        crate::theme::kit::menu_button(ui, format!("{current}  ▾"), |ui| {
             for (label, bottom, curves) in [
                 ("Keys", Bottom::Anim, false),
                 ("Curves", Bottom::Anim, true),
                 ("States", Bottom::States, false),
                 ("Sprite frames", Bottom::Frames, false),
             ] {
-                if ui
-                    .selectable_label(self.bottom == bottom && (bottom != Bottom::Anim || self.xf.x.dope.curves == curves), label)
-                    .clicked()
+                if crate::theme::kit::selectable_label(
+                    ui,
+                    self.bottom == bottom && (bottom != Bottom::Anim || self.xf.x.dope.curves == curves),
+                    label,
+                )
+                .clicked()
                 {
                     self.bottom = bottom;
                     if bottom == Bottom::Anim {
@@ -621,7 +624,7 @@ impl Engine {
 
     fn anim_create(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, player: &str) {
         ui.set_min_width(200.0);
-        let field = ui.add(egui::TextEdit::singleline(&mut self.xf.x.dope.new_name).hint_text("name, like walk"));
+        let field = ui.add(crate::theme::kit::TextEdit::singleline(&mut self.xf.x.dope.new_name).hint_text("name, like walk"));
         let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         if (crate::theme::btn(ui, "Create animation").clicked() || entered) && !self.xf.x.dope.new_name.trim().is_empty() {
             let name = std::mem::take(&mut self.xf.x.dope.new_name).trim().to_string();
@@ -661,22 +664,22 @@ impl Engine {
         let tight = ui.available_width() < 880.0;
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(if tight { 3.0 } else { 5.0 }, 5.0);
-            egui::ComboBox::from_id_salt("eng_anim")
+            crate::theme::kit::ComboBox::from_id_salt("eng_anim")
                 .width(if tight { 74.0 } else { 120.0 })
                 .truncate()
                 .selected_text(name.as_str())
                 .show_ui(ui, |ui| {
                     for item in list.iter().filter_map(|a| a["n"].as_str()) {
-                        if ui.selectable_label(item == name, item).clicked() {
+                        if crate::theme::kit::selectable_label(ui, item == name, item).clicked() {
                             self.anim_pick(item);
                         }
                     }
                 });
-            ui.menu_button("+ New", |ui| self.anim_create(ui, acts, player)).response.on_hover_text("A new animation");
-            ui.menu_button("⋯", |ui| {
+            crate::theme::kit::menu_button(ui, "+ New", |ui| self.anim_create(ui, acts, player)).response.on_hover_text("A new animation");
+            crate::theme::kit::menu_button(ui, "⋯", |ui| {
                 ui.label(RichText::new("When it ends").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                 for (index, label) in LOOPS.iter().enumerate() {
-                    if ui.radio(loop_mode == index, *label).clicked() {
+                    if crate::theme::kit::radio(ui, loop_mode == index, *label).clicked() {
                         acts.push(Act::Call("anim_settings", json!([player, name, "loop", index]), Rk::Quiet));
                         acts.push(Act::Call("anims", json!([player]), Rk::Anims));
                         ui.close();
@@ -684,7 +687,7 @@ impl Engine {
                 }
                 ui.separator();
                 let mut starts = self.xf.x.anim.autoplay == name;
-                if ui.checkbox(&mut starts, "Plays on start").changed() {
+                if crate::theme::kit::checkbox(ui, &mut starts, "Plays on start").changed() {
                     acts.push(Act::Call(
                         "anim_settings",
                         json!([player, name, "autoplay", if starts { name.as_str() } else { "" }]),
@@ -695,7 +698,7 @@ impl Engine {
                 ui.horizontal(|ui| {
                     ui.label("Snap step");
                     let mut wanted = step;
-                    let drag = ui.add(egui::DragValue::new(&mut wanted).range(0.001..=10.0).speed(0.005).suffix(" s"));
+                    let drag = ui.add(crate::theme::kit::DragValue::new(&mut wanted).range(0.001..=10.0).speed(0.005).suffix(" s"));
                     if (drag.drag_stopped() || drag.lost_focus()) && (wanted - step).abs() > 1e-6 {
                         acts.push(Act::Call("anim_settings", json!([player, name, "step", wanted]), Rk::Quiet));
                         acts.push(Act::Call("anims", json!([player]), Rk::Anims));
@@ -706,14 +709,14 @@ impl Engine {
                     if self.xf.x.anim.onion_count < 1 {
                         self.xf.x.anim.onion_count = 2;
                     }
-                    ui.add(egui::DragValue::new(&mut self.xf.x.anim.onion_count).range(1..=4));
+                    ui.add(crate::theme::kit::DragValue::new(&mut self.xf.x.anim.onion_count).range(1..=4));
                 });
-                ui.menu_button("Root motion", |ui| {
+                crate::theme::kit::menu_button(ui, "Root motion", |ui| {
                     let root = self.xf.x.anim.root_motion.clone();
                     for (value, label) in std::iter::once((String::new(), "Off".to_string()))
                         .chain(tracks.iter().filter_map(|t| t["p"].as_str().map(|p| (p.to_string(), p.to_string()))))
                     {
-                        if ui.radio(root == value, label).clicked() {
+                        if crate::theme::kit::radio(ui, root == value, label).clicked() {
                             acts.push(Act::Call("anim_settings", json!([player, name, "root_motion", value]), Rk::Quiet));
                             acts.push(Act::Call("anims", json!([player]), Rk::Anims));
                             ui.close();
@@ -755,7 +758,7 @@ impl Engine {
             ui.label(RichText::new(format!("{:.2} /", self.anim_time)).monospace().size(crate::theme::text::BODY).color(theme::TEXT));
             let mut wanted = length;
             let drag = ui
-                .add(egui::DragValue::new(&mut wanted).speed(0.05).range(0.05..=600.0).max_decimals(2).suffix(" s"))
+                .add(crate::theme::kit::DragValue::new(&mut wanted).speed(0.05).range(0.05..=600.0).max_decimals(2).suffix(" s"))
                 .on_hover_text("How long the animation is");
             if (drag.drag_stopped() || drag.lost_focus()) && (wanted - length).abs() > 1e-4 {
                 acts.push(Act::Call("anim_len", json!([player, name, wanted]), Rk::Quiet));
@@ -861,10 +864,10 @@ impl Engine {
                         acts.push(Act::Call("anims", json!([player]), Rk::Anims));
                         ui.close();
                     }
-                    ui.menu_button("Rename", |ui| {
+                    crate::theme::kit::menu_button(ui, "Rename", |ui| {
                         let id = egui::Id::unique(("anim_rename", &full));
                         let mut text: String = ui.data(|d| d.get_temp(id)).unwrap_or_else(|| short.clone());
-                        ui.text_edit_singleline(&mut text);
+                        crate::theme::kit::text_edit_singleline(ui, &mut text);
                         ui.data_mut(|d| d.insert_temp(id, text.clone()));
                         if crate::theme::btn(ui, "Rename it").clicked() && !text.trim().is_empty() && text.trim() != short {
                             let next = text.trim().to_string();
@@ -918,7 +921,7 @@ impl Engine {
         let time_at = |x: f32| (start + (x - origin) / per_second).clamp(0.0, length);
         let (head, _) = ui.allocate_exact_size(vec2(full.width(), 30.0), Sense::hover());
         let find_rect = Rect::from_min_size(head.min + vec2(0.0, 3.0), vec2(label_width - 8.0, 24.0));
-        ui.put(find_rect, egui::TextEdit::singleline(&mut self.xf.x.dope.find).hint_text("Find a track"));
+        ui.put(find_rect, crate::theme::kit::TextEdit::singleline(&mut self.xf.x.dope.find).hint_text("Find a track"));
         let ruler = Rect::from_min_max(pos2(full.left() + label_width, head.top()), head.max);
         let scrub = ui.interact(ruler, ui.scope_id().with("anim_ruler"), Sense::click_and_drag());
         scrub.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, "Animation time"));
@@ -1055,22 +1058,23 @@ impl Engine {
             ui.horizontal_wrapped(|ui| {
                 let current = self.xf.x.anim.kind;
                 let kind = TRACK_KINDS.iter().find(|entry| entry.0 == current).copied().unwrap_or(TRACK_KINDS[0]);
-                egui::ComboBox::from_id_salt("anim_track_kind").selected_text(kind.1).width(130.0).show_ui(ui, |ui| {
+                crate::theme::kit::ComboBox::from_id_salt("anim_track_kind").selected_text(kind.1).width(130.0).show_ui(ui, |ui| {
                     for (value, label, _) in TRACK_KINDS {
-                        ui.selectable_value(&mut self.xf.x.anim.kind, value, label);
+                        crate::theme::kit::selectable_value(ui, &mut self.xf.x.anim.kind, value, label);
                     }
                 });
                 let nodes: Vec<String> = self.scene.as_ref().map(|scene| tree_paths(&scene.tree).collect()).unwrap_or_default();
                 if self.xf.x.anim.node.is_empty() {
                     self.xf.x.anim.node = if self.sel.is_empty() { ".".into() } else { self.sel.clone() };
                 }
-                egui::ComboBox::from_id_salt("anim_track_node")
+                crate::theme::kit::ComboBox::from_id_salt("anim_track_node")
                     .selected_text(if self.xf.x.anim.node == "." { "scene root".to_string() } else { self.xf.x.anim.node.clone() })
                     .width(130.0)
                     .truncate()
                     .show_ui(ui, |ui| {
                         for path in &nodes {
-                            ui.selectable_value(
+                            crate::theme::kit::selectable_value(
+                                ui,
                                 &mut self.xf.x.anim.node,
                                 path.clone(),
                                 if path == "." { "scene root" } else { path.as_str() },
@@ -1078,7 +1082,7 @@ impl Engine {
                         }
                     });
                 if !kind.2.is_empty() {
-                    ui.add(egui::TextEdit::singleline(&mut self.xf.x.anim.extra).hint_text(kind.2).desired_width(170.0));
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut self.xf.x.anim.extra).hint_text(kind.2).desired_width(170.0));
                 }
                 if theme::primary_button(ui, "", "Add track", "Add it to this animation").clicked() {
                     acts.push(Act::Call(
@@ -1108,7 +1112,7 @@ impl Engine {
         }
         if self.xf.x.dope.adding || tracks.iter().any(|t| matches!(t["t"].as_i64(), Some(5 | 7 | 8))) {
             ui.add(
-                egui::TextEdit::singleline(&mut self.xf.x.anim.insert_text)
+                crate::theme::kit::TextEdit::singleline(&mut self.xf.x.anim.insert_text)
                     .hint_text("Value for ◆ keys. Method: name [args]. Sound: res://file. Animation: its name")
                     .desired_width((ui.available_width() - 8.0).max(120.0)),
             );
@@ -1464,7 +1468,7 @@ impl Engine {
             row(ui, "Time", &mut |ui| {
                 let drag = ui.add_sized(
                     [ui.available_width(), 22.0],
-                    egui::DragValue::new(&mut time).range(0.0..=length as f64).speed(0.01).max_decimals(3).suffix(" s"),
+                    crate::theme::kit::DragValue::new(&mut time).range(0.0..=length as f64).speed(0.01).max_decimals(3).suffix(" s"),
                 );
                 if (drag.drag_stopped() || drag.lost_focus()) && (time - key.time).abs() > 1e-4 {
                     edits.moved = Some((track_at, key_at, time));
@@ -1477,7 +1481,7 @@ impl Engine {
                         row(ui, part_name(head, part), &mut |ui| {
                             let drag = ui.add_sized(
                                 [ui.available_width(), 22.0],
-                                egui::DragValue::new(&mut numbers[part]).speed(0.1).max_decimals(4),
+                                crate::theme::kit::DragValue::new(&mut numbers[part]).speed(0.1).max_decimals(4),
                             );
                             commit = drag.drag_stopped() || drag.lost_focus();
                         });
@@ -1487,7 +1491,8 @@ impl Engine {
                     }
                 }
                 None => row(ui, "Value", &mut |ui| {
-                    let field = ui.add(egui::TextEdit::singleline(&mut self.xf.x.anim.key_text).desired_width(ui.available_width()));
+                    let field =
+                        ui.add(crate::theme::kit::TextEdit::singleline(&mut self.xf.x.anim.key_text).desired_width(ui.available_width()));
                     if field.lost_focus() && self.xf.x.anim.key_text != key.text {
                         edits.valued = Some((track_at, key_at, self.xf.x.anim.key_text.clone()));
                     }
@@ -1495,16 +1500,17 @@ impl Engine {
             }
             row(ui, "Ease", &mut |ui| {
                 let current = EASES.iter().find(|e| (e.1 - key.ease).abs() < 0.01).map(|e| e.0).unwrap_or("Custom");
-                egui::ComboBox::from_id_salt("anim_key_ease").width(ui.available_width() - 8.0).truncate().selected_text(current).show_ui(
-                    ui,
-                    |ui| {
+                crate::theme::kit::ComboBox::from_id_salt("anim_key_ease")
+                    .width(ui.available_width() - 8.0)
+                    .truncate()
+                    .selected_text(current)
+                    .show_ui(ui, |ui| {
                         for (label, value) in EASES {
-                            if ui.selectable_label(current == label, label).clicked() {
+                            if crate::theme::kit::selectable_label(ui, current == label, label).clicked() {
                                 edits.eased = Some((track_at, key_at, value));
                             }
                         }
-                    },
-                );
+                    });
             });
             let (preview, _) = ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::hover());
             ui.painter().rect_filled(preview, 6.0, theme::DOCK);

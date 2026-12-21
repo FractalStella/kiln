@@ -772,8 +772,7 @@ impl Engine {
                 }
                 if shader
                     && f.path.extension().is_some_and(|e| e == "gdshader")
-                    && ui
-                        .selectable_label(self.xf.x.preview.code_open, "Preview")
+                    && crate::theme::kit::selectable_label(ui, self.xf.x.preview.code_open, "Preview")
                         .on_hover_text("Draw the shader beside the code as you type")
                         .clicked()
                 {
@@ -1299,7 +1298,7 @@ impl Engine {
             row(ui, named, "Stop when it starts", "", EditorAct::StopInFunction);
             ui.separator();
             row(ui, true, "Format the file", "Alt+Shift+F", EditorAct::Format);
-            ui.menu_button("Whitespace", |ui| {
+            crate::theme::kit::menu_button(ui, "Whitespace", |ui| {
                 row(ui, true, "Trim trailing whitespace", "", EditorAct::TrimSpaces);
                 row(ui, true, "Convert indent to tabs", "", EditorAct::IndentTabs);
                 row(ui, true, "Convert indent to spaces", "", EditorAct::IndentSpaces);
@@ -1542,7 +1541,7 @@ impl Engine {
                 crate::forge_ui::Tone::Teal,
                 "The game only stops here when this is true. Leave it empty to stop every time.",
             );
-            let edit = ui.add(egui::TextEdit::singleline(&mut text).hint_text("health < 3").desired_width(320.0));
+            let edit = ui.add(crate::theme::kit::TextEdit::singleline(&mut text).hint_text("health < 3").desired_width(320.0));
             if edit.gained_focus() || ui.memory(|m| m.focused().is_none()) {
                 edit.request_focus();
             }

@@ -198,8 +198,9 @@ impl Paint {
             let back = ERect::from_min_size(r.min + vec2(13.0, 13.0), vec2(22.0, 22.0));
             let front = ERect::from_min_size(r.min + vec2(1.0, 1.0), vec2(22.0, 22.0));
             // The second colour swaps in without opening the picker (QA-0089); the front square shows the Colour dock.
-            let swap_hit = ui.interact(back, ui.scope_id().with("second_colour"), Sense::click());
-            let resp = ui.interact(front, ui.scope_id().with("brush_colour"), Sense::click());
+            let swap_hit =
+                crate::theme::kit::name(ui, ui.interact(back, ui.scope_id().with("second_colour"), Sense::click()), "Swap colours");
+            let resp = crate::theme::kit::name(ui, ui.interact(front, ui.scope_id().with("brush_colour"), Sense::click()), "Brush colour");
             if crate::theme::steady_tip(swap_hit, |ui| {
                 ui.label(colour_panel::SECOND_COLOUR_TIP);
             })
@@ -292,7 +293,7 @@ impl Paint {
             for chunk in list.chunks(cols) {
                 ui.horizontal(|ui| {
                     for (id, name, w, h) in chunk {
-                        let (r, resp) = ui.allocate_exact_size(cell, Sense::click());
+                        let (r, resp) = crate::theme::kit::hand_drawn(ui, cell, Sense::click(), "Canvas");
                         crate::ui::list_view::backdrop(ui.painter(), r, self.cur == Some(*id), resp.hovered());
                         let at = crate::ui::list_view::parts(mode, r);
                         let p = ui.painter();
@@ -609,7 +610,7 @@ impl Paint {
         ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
         let body = |ui: &mut egui::Ui| {
             for (i, c) in list.iter().enumerate() {
-                let (r, resp) = ui.allocate_exact_size(vec2(s, s), Sense::click());
+                let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(s, s), Sense::click(), "Colour swatch");
                 // Swatches never show the background picture (docs/design.md); only the swatch is backed.
                 if let Some(fill) = crate::wallpaper::solid_fill(crate::wallpaper::Solid::Swatches) {
                     ui.painter().rect_filled(r, 2.0, fill);

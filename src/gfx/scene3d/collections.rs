@@ -231,7 +231,8 @@ impl BuildTab {
                     }
                     ui.separator();
                     ui.horizontal(|ui| {
-                        let field = ui.add(egui::TextEdit::singleline(&mut mover.name).hint_text("New collection").desired_width(130.0));
+                        let field = ui
+                            .add(crate::theme::kit::TextEdit::singleline(&mut mover.name).hint_text("New collection").desired_width(130.0));
                         if fresh {
                             field.request_focus();
                         }
@@ -304,10 +305,16 @@ impl BuildTab {
                     if crate::theme::eye_toggle(ui, c.visible).on_hover_text("Show or hide everything in it").clicked() {
                         change = Some((c.id, !c.visible, c.locked));
                     }
-                    if ui.selectable_label(c.locked, "lock").on_hover_text("Locked: its objects cannot be clicked in the view").clicked() {
+                    if crate::theme::kit::selectable_label(ui, c.locked, "lock")
+                        .on_hover_text("Locked: its objects cannot be clicked in the view")
+                        .clicked()
+                    {
                         change = Some((c.id, c.visible, !c.locked));
                     }
-                    if ui.link(format!("{} ({})", c.name, members.len())).on_hover_text("Click to select what is in it").clicked() {
+                    if crate::theme::kit::link(ui, format!("{} ({})", c.name, members.len()))
+                        .on_hover_text("Click to select what is in it")
+                        .clicked()
+                    {
                         choose = Some(members.clone());
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -316,8 +323,7 @@ impl BuildTab {
                             if let Some(new) = panels::buffered_text_pub(ui, egui::Id::unique(("collection_name", c.id)), &c.name) {
                                 rename = Some((c.id, new));
                             }
-                            if ui
-                                .button("Add an instance")
+                            if crate::theme::btn_any(ui, "Add an instance")
                                 .on_hover_text("A copy of the whole collection that follows every change")
                                 .clicked()
                             {

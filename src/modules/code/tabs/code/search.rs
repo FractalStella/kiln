@@ -104,18 +104,19 @@ impl Code {
         let mut go = false;
         let mut replace = false;
         ui.horizontal(|ui| {
-            let r = ui.add(egui::TextEdit::singleline(&mut self.folder.q.text).desired_width(260.0).hint_text("Find in folder"));
+            let r =
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut self.folder.q.text).desired_width(260.0).hint_text("Find in folder"));
             if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                 go = true;
             }
-            ui.toggle_value(&mut self.folder.q.case, "Aa").on_hover_text("Match case");
-            ui.toggle_value(&mut self.folder.q.word, "W").on_hover_text("Whole word");
-            ui.toggle_value(&mut self.folder.q.regex, ".*").on_hover_text("Regular expression");
-            ui.add(egui::TextEdit::singleline(&mut self.folder.q.with).desired_width(200.0).hint_text("Replace with"));
+            crate::theme::kit::toggle_value(ui, &mut self.folder.q.case, "Aa").on_hover_text("Match case");
+            crate::theme::kit::toggle_value(ui, &mut self.folder.q.word, "W").on_hover_text("Whole word");
+            crate::theme::kit::toggle_value(ui, &mut self.folder.q.regex, ".*").on_hover_text("Regular expression");
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.folder.q.with).desired_width(200.0).hint_text("Replace with"));
             if crate::theme::btn(ui, "Find").clicked() {
                 go = true;
             }
-            if ui.add_enabled(!self.folder.rows.is_empty(), egui::Button::new("Replace in all files")).clicked() {
+            if ui.add_enabled(!self.folder.rows.is_empty(), crate::theme::kit::Button::new("Replace in all files")).clicked() {
                 replace = true;
             }
             if !self.folder.note.is_empty() {
@@ -213,7 +214,7 @@ impl Code {
             theme::dialog_look(ui);
             match &mut ask {
                 FileAsk::NewFile(_, name) | FileAsk::NewFolder(_, name) | FileAsk::Rename(_, name) => {
-                    let r = ui.add(egui::TextEdit::singleline(name).desired_width(280.0));
+                    let r = ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(280.0));
                     r.request_focus();
                     if ui.input(|i| i.key_pressed(Key::Enter)) {
                         ok = valid_name(name);

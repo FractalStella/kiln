@@ -209,14 +209,14 @@ impl CutsceneEditor {
         theme::row(ui, |ui| {
             let names = self.files.clone();
             for name in &names {
-                if ui.selectable_label(&self.current == name, name).clicked() && &self.current != name {
+                if crate::theme::kit::selectable_label(ui, &self.current == name, name).clicked() && &self.current != name {
                     if self.dirty {
                         self.save(project);
                     }
                     self.open(project, name);
                 }
             }
-            ui.add(egui::TextEdit::singleline(&mut self.new_name).hint_text("new cutscene id").desired_width(140.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_name).hint_text("new cutscene id").desired_width(140.0));
             let wanted = self.new_name.trim().to_string();
             if crate::theme::btn_if(ui, !wanted.is_empty() && !self.files.contains(&wanted), "+ Cutscene").clicked() {
                 self.open(project, &wanted);
@@ -240,7 +240,7 @@ impl CutsceneEditor {
         theme::row(ui, |ui| {
             ui.label("Length (s)");
             let mut length = self.length();
-            if ui.add(egui::DragValue::new(&mut length).range(0.5..=600.0).speed(0.1)).changed() {
+            if ui.add(crate::theme::kit::DragValue::new(&mut length).range(0.5..=600.0).speed(0.1)).changed() {
                 self.data["length"] = json!(length);
             }
             let mut skip = self.data["skippable"].as_bool().unwrap_or(true);
@@ -268,9 +268,9 @@ impl CutsceneEditor {
         }
         self.timeline(ui);
         theme::row(ui, |ui| {
-            egui::ComboBox::from_id_salt("cut_new_type").selected_text(TYPES[self.new_type]).show_ui(ui, |ui| {
+            crate::theme::kit::ComboBox::from_id_salt("cut_new_type").selected_text(TYPES[self.new_type]).show_ui(ui, |ui| {
                 for (i, t) in TYPES.iter().enumerate() {
-                    ui.selectable_value(&mut self.new_type, i, *t);
+                    crate::theme::kit::selectable_value(ui, &mut self.new_type, i, *t);
                 }
             });
             if crate::theme::btn(ui, "+ Track").clicked() {
@@ -479,7 +479,7 @@ impl CutsceneEditor {
         ui.push_id(("cut_key", ti, ki), |ui| edit_fields(ui, key, key_fields(&kind), files));
         if kind == "pose" {
             let (poses, _) = crate::gfx::gfx3d::humanoid::clips::load_all();
-            ui.menu_button("Use a saved pose…", |ui| {
+            crate::theme::kit::menu_button(ui, "Use a saved pose…", |ui| {
                 if poses.is_empty() {
                     ui.label("No saved poses yet: save some in Pose.");
                 }

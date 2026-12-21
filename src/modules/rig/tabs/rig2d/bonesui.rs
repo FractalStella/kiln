@@ -93,8 +93,7 @@ impl Rig2d {
                     }
                     changed = true;
                 }
-            } else if ui
-                .button("Mirror link")
+            } else if crate::theme::btn_any(ui, "Mirror link")
                 .on_hover_text("Moving or rotating either bone (setup or animate, keys included) drives the other with mirrored values")
                 .clicked()
             {
@@ -130,7 +129,7 @@ impl Rig2d {
             return;
         }
         if bones.len() > 12 {
-            ui.add(egui::TextEdit::singleline(&mut self.multi.bone_q).hint_text("filter bones").desired_width(f32::INFINITY));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.multi.bone_q).hint_text("filter bones").desired_width(f32::INFINITY));
         }
         let q = self.multi.bone_q.trim().to_lowercase();
         let mut drop: Option<(u32, Option<u32>)> = None;
@@ -181,11 +180,13 @@ impl Rig2d {
                             ui.spacing_mut().item_spacing.x = 4.0;
                             if ui
                                 .add(
-                                    egui::Button::new(egui::RichText::new(format!("{title}  ({})", members.len())).color(if all {
-                                        theme::ACCENT
-                                    } else {
-                                        theme::TEXT
-                                    }))
+                                    crate::theme::kit::Button::new(
+                                        egui::RichText::new(format!("{title}  ({})", members.len())).color(if all {
+                                            theme::ACCENT
+                                        } else {
+                                            theme::TEXT
+                                        }),
+                                    )
                                     .selected(all)
                                     .frame(all),
                                 )
@@ -199,7 +200,7 @@ impl Rig2d {
                                 self.layers_under(&n)
                             };
                             if ui
-                                .add_enabled(!nodes.is_empty(), egui::Button::new("Skin").small())
+                                .add_enabled(!nodes.is_empty(), crate::theme::kit::Button::new("Skin").small())
                                 .on_disabled_hover_text("Select layers first")
                                 .on_hover_text(if nodes.is_empty() {
                                     "Select layers first, then skin them to this whole group".to_string()
@@ -220,7 +221,7 @@ impl Rig2d {
                                 let sel = sb.contains(b);
                                 if ui
                                     .add(
-                                        egui::Button::new(egui::RichText::new(n).color(if sel {
+                                        crate::theme::kit::Button::new(egui::RichText::new(n).color(if sel {
                                             theme::ACCENT
                                         } else {
                                             theme::TEXT_SECONDARY
@@ -263,11 +264,11 @@ impl Rig2d {
                     let nb = app.bound_count(*id); let sel = sb.contains(id); let tint = if sel { theme::ACCENT } else { theme::TEXT_SECONDARY };
                     { let (rr, _) = ui.allocate_exact_size(vec2(12.0, 18.0), egui::Sense::hover()); ui.painter().circle_filled(rr.center(), 5.0, super::images::bone_color(*id)); if sel { ui.painter().circle_stroke(rr.center(), 5.5, Stroke::new(1.5, theme::TEXT)); } }
                     chrome::inline_glyph(ui, "bone", tint);
-                    let r = ui.add(egui::Button::new(egui::RichText::new(name).color(tint)).selected(sel).frame(sel).sense(egui::Sense::click_and_drag())).on_hover_text("Click to select. Drag onto another bone to make it the parent; drop on '(root)' to unparent. Right-click for actions.");
+                    let r = ui.add(crate::theme::kit::Button::new(egui::RichText::new(name).color(tint)).selected(sel).frame(sel).sense(egui::Sense::click_and_drag())).on_hover_text("Click to select. Drag onto another bone to make it the parent; drop on '(root)' to unparent. Right-click for actions.");
                     if *ph { let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover()); theme::glyph(ui.painter(), "physics", rr.center(), theme::ACCENT); h.on_hover_text("Physics on (jiggle / gravity / wind)"); }
                     if let Some((o, _)) = app.mirror_of(*id) { let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover()); theme::glyph(ui.painter(), "mirror", rr.center(), theme::TEXT_MUTED); h.on_hover_text(format!("Mirror-linked with {}", app.bone_name(o))); }
                     let lay = app.layers_of_bone(*id); let nb = nb.max(lay.len());
-                    if nb > 0 { let (rr, h) = ui.allocate_exact_size(vec2(30.0, 18.0), egui::Sense::click()); let c = if h.hovered() { super::images::bone_color(*id) } else { theme::TEXT_MUTED }; theme::glyph(ui.painter(), "box", rr.center() - vec2(6.0, 0.0), c); ui.painter().text(rr.right_center(), egui::Align2::RIGHT_CENTER, nb.to_string(), egui::FontId::proportional(crate::theme::text::SMALL), c);
+                    if nb > 0 { let (rr, h) = crate::theme::kit::hand_drawn(ui, vec2(30.0, 18.0), egui::Sense::click(), "Bone layers"); let c = if h.hovered() { super::images::bone_color(*id) } else { theme::TEXT_MUTED }; theme::glyph(ui.painter(), "box", rr.center() - vec2(6.0, 0.0), c); ui.painter().text(rr.right_center(), egui::Align2::RIGHT_CENTER, nb.to_string(), egui::FontId::proportional(crate::theme::text::SMALL), c);
                         let names: Vec<String> = app.doc.as_ref().map(|d| lay.iter().take(12).map(|i| d.nodes[*i].name.clone()).collect()).unwrap_or_default();
                         if h.on_hover_text(crate::pl(format!("{nb} layer(s) move with this bone: {}{}\nClick to select them.", names.join(", "), if lay.len() > 12 { ", …" } else { "" }))).clicked() { let last = lay.last().copied(); app.set_items(lay, vec![], last.map(Sel::Node)); } }
                     if r.clicked() { app.list_click(Sel::Bone(*id), order); } if r.secondary_clicked() && !sb.contains(id) { app.sel_only(Sel::Bone(*id)); } r.context_menu(|ui| app.row_menu(ui));
@@ -322,12 +323,12 @@ impl Rig2d {
         let mut pick: Option<Option<u32>> = None;
         ui.horizontal(|ui| {
             ui.add_sized([78.0, 18.0], egui::Label::new(egui::RichText::new("Parent").small()));
-            egui::ComboBox::from_id_salt(("bone_parent", b)).selected_text(cur).show_ui(ui, |ui| {
-                if ui.selectable_label(bone.parent.is_none(), "(none)").clicked() {
+            crate::theme::kit::ComboBox::from_id_salt(("bone_parent", b)).selected_text(cur).show_ui(ui, |ui| {
+                if crate::theme::kit::selectable_label(ui, bone.parent.is_none(), "(none)").clicked() {
                     pick = Some(None);
                 }
                 for (id, n) in &cands {
-                    if ui.selectable_label(bone.parent == Some(*id), n).clicked() {
+                    if crate::theme::kit::selectable_label(ui, bone.parent == Some(*id), n).clicked() {
                         pick = Some(Some(*id));
                     }
                 }

@@ -275,10 +275,13 @@ pub fn scroll_list<R>(ui: &mut egui::Ui, id: &str, max_h: f32, add: impl FnOnce(
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             let b = |ui: &mut egui::Ui, t: &str, tip: &str, en: bool| {
-                ui.add_enabled(en, egui::Button::new(egui::RichText::new(t).size(crate::theme::text::SMALL)).min_size(vec2(26.0, 18.0)))
-                    .on_disabled_hover_text(if t == "⇑" || t == "▲" { "Already at the top" } else { "Already at the end" })
-                    .on_hover_text(tip)
-                    .clicked()
+                ui.add_enabled(
+                    en,
+                    crate::theme::kit::Button::new(egui::RichText::new(t).size(crate::theme::text::SMALL)).min_size(vec2(26.0, 18.0)),
+                )
+                .on_disabled_hover_text(if t == "⇑" || t == "▲" { "Already at the top" } else { "Already at the end" })
+                .on_hover_text(tip)
+                .clicked()
             };
             if b(ui, "⇑", "To the top", off > 0.5) {
                 want = Some(0.0);

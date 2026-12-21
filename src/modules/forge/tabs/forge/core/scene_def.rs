@@ -30,7 +30,7 @@ fn words(ui: &mut egui::Ui, label: &str, holder: &mut Value, key: &str, hint: &s
     theme::row(ui, |ui| {
         ui.label(label);
         let mut text = holder[key].as_str().unwrap_or("").to_string();
-        if ui.add(egui::TextEdit::singleline(&mut text).hint_text(hint).desired_width(240.0)).changed() {
+        if ui.add(crate::theme::kit::TextEdit::singleline(&mut text).hint_text(hint).desired_width(240.0)).changed() {
             holder[key] = json!(text);
         }
     });
@@ -50,8 +50,8 @@ fn stage_ui(ui: &mut egui::Ui, stage: &mut Value, banks: &[String]) {
         ui.label("Speed from calm to intense");
         let mut low = stage["speed"][0].as_f64().unwrap_or(1.0);
         let mut high = stage["speed"][1].as_f64().unwrap_or(1.0);
-        let a = ui.add(egui::DragValue::new(&mut low).range(0.05..=8.0).speed(0.02));
-        let b = ui.add(egui::DragValue::new(&mut high).range(0.05..=8.0).speed(0.02));
+        let a = ui.add(crate::theme::kit::DragValue::new(&mut low).range(0.05..=8.0).speed(0.02));
+        let b = ui.add(crate::theme::kit::DragValue::new(&mut high).range(0.05..=8.0).speed(0.02));
         if a.changed() || b.changed() {
             stage["speed"] = json!([low, high]);
         }
@@ -63,11 +63,11 @@ fn stage_ui(ui: &mut egui::Ui, stage: &mut Value, banks: &[String]) {
     theme::row(ui, |ui| {
         ui.label("Voice bank");
         let current = stage["voice"].as_str().unwrap_or("").to_string();
-        if ui.selectable_label(current.is_empty(), "none").clicked() {
+        if crate::theme::kit::selectable_label(ui, current.is_empty(), "none").clicked() {
             stage["voice"] = json!("");
         }
         for bank in banks {
-            if ui.selectable_label(&current == bank, bank).clicked() {
+            if crate::theme::kit::selectable_label(ui, &current == bank, bank).clicked() {
                 stage["voice"] = json!(bank);
             }
         }
@@ -78,11 +78,11 @@ fn stage_ui(ui: &mut egui::Ui, stage: &mut Value, banks: &[String]) {
     for (i, sound) in sounds.iter_mut().enumerate() {
         theme::row(ui, |ui| {
             let mut at = sound["t"].as_f64().unwrap_or(0.0);
-            if ui.add(egui::DragValue::new(&mut at).range(0.0..=600.0).speed(0.05).suffix(" s")).changed() {
+            if ui.add(crate::theme::kit::DragValue::new(&mut at).range(0.0..=600.0).speed(0.05).suffix(" s")).changed() {
                 sound["t"] = json!(at);
             }
             let mut path = sound["path"].as_str().unwrap_or("").to_string();
-            if ui.add(egui::TextEdit::singleline(&mut path).hint_text("res://sound.ogg").desired_width(240.0)).changed() {
+            if ui.add(crate::theme::kit::TextEdit::singleline(&mut path).hint_text("res://sound.ogg").desired_width(240.0)).changed() {
                 sound["path"] = json!(path);
             }
             if theme::sbtn(ui, "x").on_hover_text("Remove this sound").clicked() {
@@ -105,7 +105,7 @@ impl SceneDefs {
         }
         theme::row(ui, |ui| {
             ui.label("Scene file");
-            ui.add(egui::TextEdit::singleline(&mut self.path).hint_text("res://scenes/touch.json").desired_width(320.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.path).hint_text("res://scenes/touch.json").desired_width(320.0));
         });
         let file = self.project.join(self.path.trim().trim_start_matches("res://"));
         if !self.path.trim().ends_with(".json") {
@@ -156,7 +156,7 @@ impl SceneDefs {
                         RichText::new(format!("Level {i}: one file per line")).size(crate::theme::text::BODY).color(theme::TEXT_MUTED),
                     );
                     let mut text = text_of(tier);
-                    if ui.add(egui::TextEdit::multiline(&mut text).desired_rows(2).desired_width(360.0)).changed() {
+                    if ui.add(crate::theme::kit::TextEdit::multiline(&mut text).desired_rows(2).desired_width(360.0)).changed() {
                         *tier = Value::Array(lines_of(&text));
                     }
                 }
@@ -166,7 +166,7 @@ impl SceneDefs {
             });
         }
         theme::row(ui, |ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.new_bank).hint_text("new bank name").desired_width(160.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_bank).hint_text("new bank name").desired_width(160.0));
             let name = self.new_bank.trim().to_string();
             let free = !name.is_empty() && !banks.contains(&name);
             if crate::theme::btn_if(ui, free, "+ Bank").on_disabled_hover_text("Type a name that is not used yet").clicked() {
@@ -184,7 +184,7 @@ impl SceneDefs {
                 theme::row(ui, |ui| {
                     ui.label(name);
                     let mut text = node.as_str().unwrap_or("").to_string();
-                    if ui.add(egui::TextEdit::singleline(&mut text).hint_text("node path").desired_width(240.0)).changed() {
+                    if ui.add(crate::theme::kit::TextEdit::singleline(&mut text).hint_text("node path").desired_width(240.0)).changed() {
                         *node = json!(text);
                     }
                     if theme::sbtn(ui, "x").on_hover_text("Remove this overlay").clicked() {
@@ -197,7 +197,7 @@ impl SceneDefs {
             }
         }
         theme::row(ui, |ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.new_overlay).hint_text("new overlay name").desired_width(160.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_overlay).hint_text("new overlay name").desired_width(160.0));
             let name = self.new_overlay.trim().to_string();
             if crate::theme::btn_if(ui, !name.is_empty(), "+ Overlay").on_disabled_hover_text("Type a name first").clicked() {
                 if !self.document["overlays"].is_object() {

@@ -105,7 +105,7 @@ impl Engine {
                 ui.horizontal(|ui| {
                     ui.label(format!("Stop at {:.2}", offset));
                     let mut rgba: [f32; 4] = *c;
-                    if ui.color_edit_button_rgba_unmultiplied(&mut rgba).changed() {
+                    if crate::theme::kit::color_edit_button_rgba_unmultiplied(ui, &mut rgba).changed() {
                         acts.push(Act::Call(
                             "gradient",
                             json!([self.sel.clone(), self.sub.clone(), "color", selected, 0.0, rgba]),

@@ -222,7 +222,7 @@ pub fn show(
     let sub_x = |ch: usize, sub: usize| ROWW + ch as f32 * chw + 8.0 + SUB_X[sub] * cw;
     egui::ScrollArea::both().auto_shrink([false, false]).show_viewport(ui, |ui, vp| {
         let (rect, _) = ui.allocate_exact_size(vec2(w.max(ui.available_width()), h), Sense::hover());
-        let resp = ui.interact(rect, id, Sense::click());
+        let resp = crate::theme::kit::name(ui, ui.interact(rect, id, Sense::click()), "Pattern grid");
         if resp.clicked() || resp.is_pointer_button_down_on() {
             if let Some(p) = resp.interact_pointer_pos().or(resp.hover_pos()) {
                 ui.memory_mut(|m| {
@@ -373,7 +373,8 @@ pub fn show(
             );
             let _ = hr;
             for (r, label, is_m) in [(m, "M", true), (s, "S", false)] {
-                let rs = ui.interact(r, id.with((c, is_m)), Sense::click());
+                let rs =
+                    crate::theme::kit::name(ui, ui.interact(r, id.with((c, is_m)), Sense::click()), if is_m { "Mute" } else { "Solo" });
                 let on = if is_m { t.chan[c].mute } else { t.chan[c].solo };
                 hp.rect_filled(
                     r,
@@ -621,7 +622,7 @@ pub fn order_panel(ui: &mut egui::Ui, st: &mut TrackerUi, song: &mut Song, out: 
     ui.label(egui::RichText::new("Order list").small().weak());
     egui::ScrollArea::vertical().id_salt("order").max_height(220.0).show(ui, |ui| {
         for i in 0..t.order.len() {
-            if ui.selectable_label(i == st.ord, format!("{}  Pattern {}", hex2(i), hex2(t.order[i]))).clicked() {
+            if crate::theme::kit::selectable_label(ui, i == st.ord, format!("{}  Pattern {}", hex2(i), hex2(t.order[i]))).clicked() {
                 st.ord = i;
                 st.row = 0;
                 st.scroll_to = true;

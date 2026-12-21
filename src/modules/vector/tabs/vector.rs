@@ -743,12 +743,12 @@ impl Vector {
         let paint = |ui: &mut egui::Ui, label: &str, value: &mut Option<[u8; 4]>, otherwise: [u8; 4]| {
             ui.horizontal(|ui| {
                 let mut on = value.is_some();
-                if ui.checkbox(&mut on, label).changed() {
+                if crate::theme::kit::checkbox(ui, &mut on, label).changed() {
                     *value = on.then_some(otherwise);
                 }
                 if let Some(c) = value {
                     let mut colour = rgba(*c);
-                    if ui.color_edit_button_srgba(&mut colour).changed() {
+                    if crate::theme::kit::color_edit_button_srgba(ui, &mut colour).changed() {
                         *c = colour.to_srgba_unmultiplied();
                     }
                 }
@@ -769,7 +769,8 @@ impl Vector {
                 [255, 255, 255],
                 [30, 26, 24],
             ] {
-                let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::click());
+                let (r, resp) =
+                    crate::theme::kit::hand_drawn(ui, vec2(18.0, 18.0), egui::Sense::click(), "Click to fill, right-click for the outline");
                 ui.painter().rect_filled(r, 3.0, Color32::from_rgb(c[0], c[1], c[2]));
                 if resp.on_hover_text("Click to fill, right-click for the outline").clicked() {
                     fill = Some([c[0], c[1], c[2], 255]);
@@ -828,17 +829,17 @@ impl Vector {
             let mut fade = one.as_ref().and_then(|s| s.fade);
             let before = fade;
             let mut on = fade.is_some();
-            if ui.checkbox(&mut on, "Gradient fill").changed() {
+            if crate::theme::kit::checkbox(ui, &mut on, "Gradient fill").changed() {
                 fade = on.then_some(Fade { to: [60, 40, 90, 255], angle: 90.0, radial: false });
             }
             if let Some(f) = &mut fade {
                 ui.horizontal(|ui| {
                     ui.label("Fades to");
                     let mut colour = rgba(f.to);
-                    if ui.color_edit_button_srgba(&mut colour).changed() {
+                    if crate::theme::kit::color_edit_button_srgba(ui, &mut colour).changed() {
                         f.to = colour.to_srgba_unmultiplied();
                     }
-                    ui.checkbox(&mut f.radial, "Round");
+                    crate::theme::kit::checkbox(ui, &mut f.radial, "Round");
                 });
                 if !f.radial {
                     ui.add(theme::slider(&mut f.angle, 0.0..=360.0).text("Angle"));
@@ -856,15 +857,15 @@ impl Vector {
         if self.sel.len() == 1
             && let Some(s) = self.art.shapes.iter_mut().find(|s| s.id == self.sel[0])
         {
-            ui.add(egui::TextEdit::singleline(&mut s.name).id(egui::Id::unique("vector_name")).desired_width(f32::INFINITY));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut s.name).id(egui::Id::unique("vector_name")).desired_width(f32::INFINITY));
             if let Some(t) = &mut s.text {
-                ui.add(egui::TextEdit::multiline(&mut t.words).desired_rows(2).desired_width(f32::INFINITY));
+                ui.add(crate::theme::kit::TextEdit::multiline(&mut t.words).desired_rows(2).desired_width(f32::INFINITY));
                 ui.add(theme::slider(&mut t.size, 4.0..=300.0).logarithmic(true).text("Size"));
                 let named = guides.iter().find(|g| g.0 == t.path).map_or("Straight line", |g| g.1.as_str()).to_string();
-                egui::ComboBox::from_label("Follows").selected_text(named).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut t.path, 0, "Straight line");
+                crate::theme::kit::ComboBox::from_label("Follows").selected_text(named).show_ui(ui, |ui| {
+                    crate::theme::kit::selectable_value(ui, &mut t.path, 0, "Straight line");
                     for (id, name) in &guides {
-                        ui.selectable_value(&mut t.path, *id, format!("{name} {id}"));
+                        crate::theme::kit::selectable_value(ui, &mut t.path, *id, format!("{name} {id}"));
                     }
                 });
                 if t.path != 0 {
@@ -894,7 +895,7 @@ impl Vector {
             for (row, labels) in [["Left", "Middle ↔", "Right"], ["Top", "Middle ↕", "Bottom"]].iter().enumerate() {
                 ui.horizontal(|ui| {
                     for (k, label) in labels.iter().enumerate() {
-                        if ui.add_sized([each, 26.0], egui::Button::new(*label)).clicked() {
+                        if ui.add_sized([each, 26.0], crate::theme::kit::Button::new(*label)).clicked() {
                             let ids = self.sel.clone();
                             self.art.align(&ids, (row * 3 + k) as u8);
                         }
@@ -912,7 +913,7 @@ impl Vector {
                     self.art.reorder(&ids, false);
                 }
                 if ui
-                    .add_enabled(self.sel.len() > 1, egui::Button::new("Group"))
+                    .add_enabled(self.sel.len() > 1, crate::theme::kit::Button::new("Group"))
                     .on_disabled_hover_text("Select at least two shapes")
                     .on_hover_text("Ctrl+G")
                     .clicked()
@@ -939,11 +940,11 @@ impl Vector {
         });
         ui.horizontal(|ui| {
             let mut on = self.art.background.is_some();
-            if ui.checkbox(&mut on, "Background").changed() {
+            if crate::theme::kit::checkbox(ui, &mut on, "Background").changed() {
                 self.art.background = on.then_some([255, 255, 255]);
             }
             if let Some(b) = &mut self.art.background {
-                ui.color_edit_button_srgb(b);
+                crate::theme::kit::color_edit_button_srgb(ui, b);
             }
         });
         theme::section(ui, "Layers (top first)");
@@ -951,13 +952,16 @@ impl Vector {
         for s in self.art.shapes.iter_mut().rev() {
             ui.push_id(s.id, |ui| {
                 ui.horizontal(|ui| {
-                    ui.checkbox(&mut s.shown, "").on_hover_text("Shown");
-                    if ui.selectable_label(s.locked, "🔒").on_hover_text("Locked: cannot be picked on the page").clicked() {
+                    crate::theme::kit::checkbox(ui, &mut s.shown, "").on_hover_text("Shown");
+                    if crate::theme::kit::selectable_label(ui, s.locked, "🔒")
+                        .on_hover_text("Locked: cannot be picked on the page")
+                        .clicked()
+                    {
                         s.locked = !s.locked;
                     }
                     if ui
                         .add(
-                            egui::Button::selectable(
+                            crate::theme::kit::Button::selectable(
                                 self.sel.contains(&s.id),
                                 if s.group != 0 { format!("▸ {}", s.name) } else { s.name.clone() },
                             )
@@ -1141,7 +1145,7 @@ impl Tab for Vector {
                     ],
                 );
                 ui.separator();
-                ui.checkbox(&mut snapping, "Snap");
+                crate::theme::kit::checkbox(ui, &mut snapping, "Snap");
                 if snapping {
                     ui.add(theme::drag_value(&mut grid).range(1.0..=256.0).suffix(" px"));
                 }

@@ -270,7 +270,7 @@ impl Music {
             }
             ui.separator();
             ui.label("snap");
-            egui::ComboBox::from_id_salt("arr_snap")
+            crate::theme::kit::ComboBox::from_id_salt("arr_snap")
                 .width(70.0)
                 .selected_text(match self.arr.snap {
                     s if s == 0.0 => "off".into(),
@@ -280,7 +280,7 @@ impl Music {
                 })
                 .show_ui(ui, |ui| {
                     for (v, l) in [(4.0, "bar"), (1.0, "beat"), (0.5, "1/2"), (0.25, "1/4"), (0.125, "1/8"), (0.0, "off")] {
-                        ui.selectable_value(&mut self.arr.snap, v, l);
+                        crate::theme::kit::selectable_value(ui, &mut self.arr.snap, v, l);
                     }
                 });
             ui.label("zoom");
@@ -295,7 +295,7 @@ impl Music {
             ui.separator();
             let has = self.arr.sel.is_some();
             if ui
-                .add_enabled(has, egui::Button::new("Split at cursor"))
+                .add_enabled(has, crate::theme::kit::Button::new("Split at cursor"))
                 .on_disabled_hover_text("Pick a clip first")
                 .on_hover_text("S")
                 .clicked()
@@ -303,7 +303,7 @@ impl Music {
                 commit |= self.split_sel(si);
             }
             if ui
-                .add_enabled(has || self.arr.region.is_some(), egui::Button::new("Duplicate"))
+                .add_enabled(has || self.arr.region.is_some(), crate::theme::kit::Button::new("Duplicate"))
                 .on_disabled_hover_text("Pick a clip or drag over a region first")
                 .on_hover_text("Ctrl+D - clip, or the selected bars of an instrument track")
                 .clicked()
@@ -348,17 +348,17 @@ impl Music {
     }
 
     pub(super) fn sound_browser(&mut self, ui: &mut egui::Ui, si: usize) {
-        ui.add(egui::TextEdit::singleline(&mut self.arr.q).hint_text("search").desired_width(f32::INFINITY));
+        ui.add(crate::theme::kit::TextEdit::singleline(&mut self.arr.q).hint_text("search").desired_width(f32::INFINITY));
         let folders = bank::bank().folders();
-        egui::ComboBox::from_id_salt("arr_fold")
+        crate::theme::kit::ComboBox::from_id_salt("arr_fold")
             .width(ui.available_width() - 8.0)
             .selected_text(self.arr.folder.clone().unwrap_or_else(|| "All folders".into()))
             .show_ui(ui, |ui| {
-                if ui.selectable_label(self.arr.folder.is_none(), "All folders").clicked() {
+                if crate::theme::kit::selectable_label(ui, self.arr.folder.is_none(), "All folders").clicked() {
                     self.arr.folder = None;
                 }
                 for f in folders {
-                    if ui.selectable_label(self.arr.folder.as_ref() == Some(&f), &f).clicked() {
+                    if crate::theme::kit::selectable_label(ui, self.arr.folder.as_ref() == Some(&f), &f).clicked() {
                         self.arr.folder = Some(f);
                     }
                 }
@@ -617,7 +617,7 @@ impl Music {
             let tm = &mut song.roll.as_mut().unwrap().tracks[ti];
             child.horizontal(|ui| {
                 ui.add_space(4.0);
-                let mut field = egui::TextEdit::singleline(&mut tm.name).desired_width(78.0);
+                let mut field = crate::theme::kit::TextEdit::singleline(&mut tm.name).desired_width(78.0);
                 if self.arr.track == ti {
                     field = field.id(egui::Id::unique("music_track_name"));
                 }
@@ -635,7 +635,7 @@ impl Music {
                 if tm.audio {
                     if ui
                         .add(
-                            egui::Button::new(egui::RichText::new(if rec_on { "■ stop" } else { "● rec" }).color(if rec_on {
+                            crate::theme::kit::Button::new(egui::RichText::new(if rec_on { "■ stop" } else { "● rec" }).color(if rec_on {
                                 crate::theme::TEXT
                             } else {
                                 DANGER
@@ -659,17 +659,22 @@ impl Music {
                     let cur = insts.iter().find(|x| x.0 == tm.inst).map_or("?".to_string(), |x| x.1.clone());
                     let wide = (ui.available_width() - 10.0).max(90.0);
                     ui.spacing_mut().interact_size.x = wide;
-                    egui::ComboBox::from_id_salt(("arr_inst", ti)).width(wide).truncate().selected_text(cur).show_ui(ui, |ui| {
-                        for (id, nm) in &insts {
-                            if ui.selectable_label(&tm.inst == id, nm).clicked() {
-                                tm.inst = id.clone();
-                                commit = true;
+                    crate::theme::kit::ComboBox::from_id_salt(("arr_inst", ti)).width(wide).truncate().selected_text(cur).show_ui(
+                        ui,
+                        |ui| {
+                            for (id, nm) in &insts {
+                                if crate::theme::kit::selectable_label(ui, &tm.inst == id, nm).clicked() {
+                                    tm.inst = id.clone();
+                                    commit = true;
+                                }
                             }
-                        }
-                    });
+                        },
+                    );
                 }
             });
-            if child.interact(hr, egui::Id::unique(("arr_head", ti)), Sense::click()).clicked() {
+            if crate::theme::kit::name(&child, child.interact(hr, egui::Id::unique(("arr_head", ti)), Sense::click()), "Track header")
+                .clicked()
+            {
                 self.arr.track = ti;
                 self.roll.track = ti;
             }

@@ -63,17 +63,17 @@ pub fn chosen_name(template: &str) -> &'static str {
 
 pub fn picker(ui: &mut egui::Ui, template: &mut String, on_open: &mut bool) {
     let current = if *on_open { chosen_name(template) } else { "Kiln's own editor" };
-    egui::ComboBox::from_id_salt("ide_pick").width(230.0).selected_text(current).show_ui(ui, |ui| {
-        if ui.selectable_label(current == "Kiln's own editor", "Kiln's own editor").clicked() {
+    crate::theme::kit::ComboBox::from_id_salt("ide_pick").width(230.0).selected_text(current).show_ui(ui, |ui| {
+        if crate::theme::kit::selectable_label(ui, current == "Kiln's own editor", "Kiln's own editor").clicked() {
             *on_open = false;
         }
         for (label, command) in installed() {
-            if ui.selectable_label(current == *label, *label).clicked() {
+            if crate::theme::kit::selectable_label(ui, current == *label, *label).clicked() {
                 *template = command.clone();
                 *on_open = true;
             }
         }
-        if ui.selectable_label(current == "Custom command", "Another program (type its command)").clicked() {
+        if crate::theme::kit::selectable_label(ui, current == "Custom command", "Another program (type its command)").clicked() {
             if chosen_name(template) != "Custom command" {
                 *template = "my-editor {file}".into();
             }

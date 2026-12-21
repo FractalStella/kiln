@@ -869,7 +869,7 @@ impl PhysState {
     }
 }
 
-fn number(ui: &mut egui::Ui, label: &str, widget: egui::DragValue<'_>, tip: &str) -> bool {
+fn number(ui: &mut egui::Ui, label: &str, widget: crate::theme::kit::DragValue<'_>, tip: &str) -> bool {
     ui.horizontal(|ui| {
         ui.add_sized([110.0, 18.0], egui::Label::new(label).truncate());
         let r = ui.add(widget);
@@ -883,7 +883,7 @@ fn vector(ui: &mut egui::Ui, label: &str, v: &mut [f32; 3], speed: f64, tip: &st
         ui.add_sized([60.0, 18.0], egui::Label::new(label).truncate()).on_hover_text(tip);
         let mut shown = [v[0], -v[2], v[1]];
         for (k, axis) in ["x ", "y ", "z "].iter().enumerate() {
-            changed |= ui.add(egui::DragValue::new(&mut shown[k]).speed(speed).prefix(*axis).max_decimals(2)).changed();
+            changed |= ui.add(crate::theme::kit::DragValue::new(&mut shown[k]).speed(speed).prefix(*axis).max_decimals(2)).changed();
         }
         if changed {
             *v = [shown[0], shown[2], -shown[1]];
@@ -973,7 +973,7 @@ impl BuildTab {
         let mut done = false;
         ui.horizontal_wrapped(|ui| {
             for (r, label, tip) in Role::ALL {
-                if ui.selectable_label(set.role == r, label).on_hover_text(tip).clicked() {
+                if crate::theme::kit::selectable_label(ui, set.role == r, label).on_hover_text(tip).clicked() {
                     set.role = r;
                     done = true;
                 }
@@ -982,19 +982,24 @@ impl BuildTab {
         match set.role {
             Role::Off => {}
             Role::Falls | Role::Solid => {
-                done |= ui.checkbox(&mut set.round, "Rolls like a ball").changed();
+                done |= crate::theme::kit::checkbox(ui, &mut set.round, "Rolls like a ball").changed();
                 number(
                     ui,
                     "Bounce",
-                    egui::DragValue::new(&mut set.bounce).range(0.0..=1.0).speed(0.005),
+                    crate::theme::kit::DragValue::new(&mut set.bounce).range(0.0..=1.0).speed(0.005),
                     "0 lands dead, 1 bounces back as high",
                 );
-                number(ui, "Friction", egui::DragValue::new(&mut set.friction).range(0.0..=2.0).speed(0.005), "How much it grips");
+                number(
+                    ui,
+                    "Friction",
+                    crate::theme::kit::DragValue::new(&mut set.friction).range(0.0..=2.0).speed(0.005),
+                    "How much it grips",
+                );
                 if set.role == Role::Falls {
                     number(
                         ui,
                         "Weight",
-                        egui::DragValue::new(&mut set.weight).range(0.001..=1000.0).speed(0.02).prefix("× "),
+                        crate::theme::kit::DragValue::new(&mut set.weight).range(0.001..=1000.0).speed(0.02).prefix("× "),
                         "Compared with its size",
                     );
                     vector(ui, "Throw", &mut set.throw, 0.05, "Speed it starts with, metres per second");
@@ -1025,67 +1030,76 @@ impl BuildTab {
                 number(
                     ui,
                     "Stiffness",
-                    egui::DragValue::new(&mut f.stiffness).range(0.05..=1.0).speed(0.004),
+                    crate::theme::kit::DragValue::new(&mut f.stiffness).range(0.05..=1.0).speed(0.004),
                     "How much it resists stretching",
                 );
-                number(ui, "Bending", egui::DragValue::new(&mut f.bend).range(0.0..=1.0).speed(0.004), "How much it resists folding");
+                number(
+                    ui,
+                    "Bending",
+                    crate::theme::kit::DragValue::new(&mut f.bend).range(0.0..=1.0).speed(0.004),
+                    "How much it resists folding",
+                );
                 if soft {
                     number(
                         ui,
                         "Keeps shape",
-                        egui::DragValue::new(&mut f.shape).range(0.0..=1.0).speed(0.004),
+                        crate::theme::kit::DragValue::new(&mut f.shape).range(0.0..=1.0).speed(0.004),
                         "How strongly it springs back",
                     );
                     number(
                         ui,
                         "Air inside",
-                        egui::DragValue::new(&mut f.pressure).range(0.0..=3.0).speed(0.01),
+                        crate::theme::kit::DragValue::new(&mut f.pressure).range(0.0..=3.0).speed(0.01),
                         "1 keeps its volume, more inflates it, 0 none",
                     );
                 } else {
                     number(
                         ui,
                         "Inflate",
-                        egui::DragValue::new(&mut f.pressure).range(0.0..=3.0).speed(0.01),
+                        crate::theme::kit::DragValue::new(&mut f.pressure).range(0.0..=3.0).speed(0.01),
                         "For closed shapes: pillows and balloons. 0 off",
                     );
                 }
-                number(ui, "Damping", egui::DragValue::new(&mut f.damping).range(0.0..=0.5).speed(0.002), "How quickly movement dies out");
+                number(
+                    ui,
+                    "Damping",
+                    crate::theme::kit::DragValue::new(&mut f.damping).range(0.0..=0.5).speed(0.002),
+                    "How quickly movement dies out",
+                );
                 number(
                     ui,
                     "Thickness",
-                    egui::DragValue::new(&mut f.thickness).range(0.001..=0.5).speed(0.002).suffix(" m"),
+                    crate::theme::kit::DragValue::new(&mut f.thickness).range(0.001..=0.5).speed(0.002).suffix(" m"),
                     "Gap kept from solid things",
                 );
                 number(
                     ui,
                     "Grip",
-                    egui::DragValue::new(&mut f.friction).range(0.0..=1.0).speed(0.005),
+                    crate::theme::kit::DragValue::new(&mut f.friction).range(0.0..=1.0).speed(0.005),
                     "How much it clings to what it touches",
                 );
                 number(
                     ui,
                     "Quality",
-                    egui::DragValue::new(&mut f.substeps).range(1..=64).speed(0.1).suffix(" steps"),
+                    crate::theme::kit::DragValue::new(&mut f.substeps).range(1..=64).speed(0.1).suffix(" steps"),
                     "More steps, stiffer and slower",
                 );
                 ui.horizontal(|ui| {
                     ui.add_sized([110.0, 18.0], egui::Label::new("Pinned group"));
-                    egui::ComboBox::from_id_salt("phys_pin").selected_text(if set.pin.is_empty() { "None" } else { &set.pin }).show_ui(
-                        ui,
-                        |ui| {
-                            if ui.selectable_label(set.pin.is_empty(), "None").clicked() {
+                    crate::theme::kit::ComboBox::from_id_salt("phys_pin")
+                        .selected_text(if set.pin.is_empty() { "None" } else { &set.pin })
+                        .show_ui(ui, |ui| {
+                            if crate::theme::kit::selectable_label(ui, set.pin.is_empty(), "None").clicked() {
                                 set.pin.clear();
                                 done = true;
                             }
                             for g in &groups {
-                                if ui.selectable_label(&set.pin == g, g).clicked() {
+                                if crate::theme::kit::selectable_label(ui, &set.pin == g, g).clicked() {
                                     set.pin = g.clone();
                                     done = true;
                                 }
                             }
-                        },
-                    );
+                        });
                 });
                 if self.sel.mode != Mode::Object
                     && crate::theme::btn(ui, "Pin the selected vertices")
@@ -1142,17 +1156,22 @@ impl BuildTab {
         vector(ui, "Gravity", &mut w.gravity, 0.05, "Metres per second squared");
         vector(ui, "Wind", &mut w.wind, 0.05, "Pushes cloth and falling things");
         ui.horizontal(|ui| {
-            ui.checkbox(&mut w.floor, "Ground");
+            crate::theme::kit::checkbox(ui, &mut w.floor, "Ground");
             if w.floor {
-                ui.add(egui::DragValue::new(&mut w.floor_height).speed(0.01).prefix("at ").suffix(" m"));
+                ui.add(crate::theme::kit::DragValue::new(&mut w.floor_height).speed(0.01).prefix("at ").suffix(" m"));
             }
         });
-        number(ui, "Length", egui::DragValue::new(&mut w.seconds).range(0.1..=30.0).speed(0.05).suffix(" s"), "How long to simulate");
-        number(ui, "Frames per second", egui::DragValue::new(&mut w.fps).range(10.0..=60.0).speed(0.2), "");
+        number(
+            ui,
+            "Length",
+            crate::theme::kit::DragValue::new(&mut w.seconds).range(0.1..=30.0).speed(0.05).suffix(" s"),
+            "How long to simulate",
+        );
+        number(ui, "Frames per second", crate::theme::kit::DragValue::new(&mut w.fps).range(10.0..=60.0).speed(0.2), "");
         number(
             ui,
             "Cloth keyframe every",
-            egui::DragValue::new(&mut w.every).range(1..=10).speed(0.05).suffix(" frames"),
+            crate::theme::kit::DragValue::new(&mut w.every).range(1..=10).speed(0.05).suffix(" frames"),
             "Fewer shape keys make a smaller file",
         );
         if w != before {
@@ -1167,13 +1186,13 @@ impl BuildTab {
         ui.horizontal(|ui| {
             ui.add_sized([110.0, 18.0], egui::Label::new("Into clip"))
                 .on_hover_text("Animation already in the clip drives solid things and pinned cloth");
-            egui::ComboBox::from_id_salt("phys_clip").selected_text(name).show_ui(ui, |ui| {
-                if ui.selectable_label(self.phys.clip.is_none(), "simulation (new or reused)").clicked() {
+            crate::theme::kit::ComboBox::from_id_salt("phys_clip").selected_text(name).show_ui(ui, |ui| {
+                if crate::theme::kit::selectable_label(ui, self.phys.clip.is_none(), "simulation (new or reused)").clicked() {
                     self.phys.clip = None;
                     self.phys.preview = None;
                 }
                 for a in &scene.anims {
-                    if ui.selectable_label(self.phys.clip == Some(a.id), &a.name).clicked() {
+                    if crate::theme::kit::selectable_label(ui, self.phys.clip == Some(a.id), &a.name).clicked() {
                         self.phys.clip = Some(a.id);
                     }
                 }
@@ -1238,7 +1257,7 @@ impl BuildTab {
                     }
                 }
                 let mut t = self.phys.preview.unwrap_or(0.0);
-                if ui.add(egui::Slider::new(&mut t, 0.0..=length).suffix(" s").max_decimals(2)).changed() {
+                if ui.add(crate::theme::kit::Slider::new(&mut t, 0.0..=length).suffix(" s").max_decimals(2)).changed() {
                     self.phys.preview = Some(t);
                     self.phys.playing = false;
                 }
@@ -1249,8 +1268,7 @@ impl BuildTab {
                         self.phys.preview = None;
                         self.phys.playing = false;
                     }
-                    if ui
-                        .button("Keep this frame")
+                    if crate::theme::btn_any(ui, "Keep this frame")
                         .on_hover_text("Makes the shown frame the real shape and position, then removes the bake. Good for draping")
                         .clicked()
                     {
@@ -1278,16 +1296,18 @@ impl BuildTab {
             source.map(|o| o.mesh.groups.iter().filter(|g| !g.name.starts_with('.')).map(|g| g.name.clone()).collect()).unwrap_or_default();
         let before = from.clone();
         ui.horizontal(|ui| {
-            if ui.selectable_label(from.hair.cards && !from.tubes, "Cards").on_hover_text("Flat strips, the game-ready way").clicked() {
+            if crate::theme::kit::selectable_label(ui, from.hair.cards && !from.tubes, "Cards")
+                .on_hover_text("Flat strips, the game-ready way")
+                .clicked()
+            {
                 from.hair.cards = true;
                 from.tubes = false;
             }
-            if ui.selectable_label(from.tubes, "Strands").on_hover_text("Thin round tubes").clicked() {
+            if crate::theme::kit::selectable_label(ui, from.tubes, "Strands").on_hover_text("Thin round tubes").clicked() {
                 from.hair.cards = false;
                 from.tubes = true;
             }
-            if ui
-                .selectable_label(!from.hair.cards && !from.tubes, "Guide lines")
+            if crate::theme::kit::selectable_label(ui, !from.hair.cards && !from.tubes, "Guide lines")
                 .on_hover_text("Loose edges you can edit, then turn into curves")
                 .clicked()
             {
@@ -1296,34 +1316,44 @@ impl BuildTab {
             }
         });
         let h = &mut from.hair;
-        number(ui, "Count", egui::DragValue::new(&mut h.count).range(1..=20000).speed(2.0), "");
-        number(ui, "Length", egui::DragValue::new(&mut h.length).range(0.001..=20.0).speed(0.002).suffix(" m"), "");
+        number(ui, "Count", crate::theme::kit::DragValue::new(&mut h.count).range(1..=20000).speed(2.0), "");
+        number(ui, "Length", crate::theme::kit::DragValue::new(&mut h.length).range(0.001..=20.0).speed(0.002).suffix(" m"), "");
         number(
             ui,
             "Width",
-            egui::DragValue::new(&mut h.width).range(0.0005..=2.0).speed(0.0005).suffix(" m"),
+            crate::theme::kit::DragValue::new(&mut h.width).range(0.0005..=2.0).speed(0.0005).suffix(" m"),
             "At the root. Tips are thinner",
         );
-        number(ui, "Segments", egui::DragValue::new(&mut h.segments).range(1..=32).speed(0.1), "");
-        number(ui, "Droop", egui::DragValue::new(&mut h.droop).range(0.0..=3.0).speed(0.005), "How much gravity pulls it down");
-        number(ui, "Clump", egui::DragValue::new(&mut h.clump).range(0.0..=1.0).speed(0.005), "Pulls tips into locks");
-        number(ui, "Curl", egui::DragValue::new(&mut h.curl).range(0.0..=2.0).speed(0.005), "");
+        number(ui, "Segments", crate::theme::kit::DragValue::new(&mut h.segments).range(1..=32).speed(0.1), "");
+        number(
+            ui,
+            "Droop",
+            crate::theme::kit::DragValue::new(&mut h.droop).range(0.0..=3.0).speed(0.005),
+            "How much gravity pulls it down",
+        );
+        number(ui, "Clump", crate::theme::kit::DragValue::new(&mut h.clump).range(0.0..=1.0).speed(0.005), "Pulls tips into locks");
+        number(ui, "Curl", crate::theme::kit::DragValue::new(&mut h.curl).range(0.0..=2.0).speed(0.005), "");
         if h.curl > 0.0 {
-            number(ui, "Curl turns", egui::DragValue::new(&mut h.curl_turns).range(0.1..=12.0).speed(0.02), "");
+            number(ui, "Curl turns", crate::theme::kit::DragValue::new(&mut h.curl_turns).range(0.1..=12.0).speed(0.02), "");
         }
-        number(ui, "Frizz", egui::DragValue::new(&mut h.random).range(0.0..=1.5).speed(0.005), "Randomness in direction and length");
-        number(ui, "Seed", egui::DragValue::new(&mut h.seed).speed(0.1), "");
+        number(
+            ui,
+            "Frizz",
+            crate::theme::kit::DragValue::new(&mut h.random).range(0.0..=1.5).speed(0.005),
+            "Randomness in direction and length",
+        );
+        number(ui, "Seed", crate::theme::kit::DragValue::new(&mut h.seed).speed(0.1), "");
         ui.horizontal(|ui| {
             ui.add_sized([110.0, 18.0], egui::Label::new("Density group"))
                 .on_hover_text("Paint a vertex group to say where hair grows and how thickly");
-            egui::ComboBox::from_id_salt("hair_density")
+            crate::theme::kit::ComboBox::from_id_salt("hair_density")
                 .selected_text(if from.density.is_empty() { "Even" } else { &from.density })
                 .show_ui(ui, |ui| {
-                    if ui.selectable_label(from.density.is_empty(), "Even").clicked() {
+                    if crate::theme::kit::selectable_label(ui, from.density.is_empty(), "Even").clicked() {
                         from.density.clear();
                     }
                     for g in &groups {
-                        if ui.selectable_label(&from.density == g, g).clicked() {
+                        if crate::theme::kit::selectable_label(ui, &from.density == g, g).clicked() {
                             from.density = g.clone();
                         }
                     }
@@ -1380,20 +1410,19 @@ impl BuildTab {
         let chosen = set.instance.and_then(|i| choices.iter().find(|c| c.0 == i)).map_or("Choose…", |c| c.1.as_str());
         ui.horizontal(|ui| {
             ui.add_sized([110.0, 18.0], egui::Label::new("Copy this"));
-            egui::ComboBox::from_id_salt("scatter_thing").selected_text(chosen).show_ui(ui, |ui| {
+            crate::theme::kit::ComboBox::from_id_salt("scatter_thing").selected_text(chosen).show_ui(ui, |ui| {
                 for (i, n) in &choices {
-                    if ui.selectable_label(set.instance == Some(*i), n).clicked() {
+                    if crate::theme::kit::selectable_label(ui, set.instance == Some(*i), n).clicked() {
                         set.instance = Some(*i);
                     }
                 }
             });
         });
         ui.horizontal(|ui| {
-            if ui.selectable_label(!set.moving, "Scattered still").clicked() {
+            if crate::theme::kit::selectable_label(ui, !set.moving, "Scattered still").clicked() {
                 set.moving = false;
             }
-            if ui
-                .selectable_label(set.moving, "Flying particles")
+            if crate::theme::kit::selectable_label(ui, set.moving, "Flying particles")
                 .on_hover_text("Baked into the clip chosen under World and bake")
                 .clicked()
             {
@@ -1404,41 +1433,50 @@ impl BuildTab {
         number(
             ui,
             "Count",
-            egui::DragValue::new(&mut set.burst.count).range(1..=2000).speed(1.0),
+            crate::theme::kit::DragValue::new(&mut set.burst.count).range(1..=2000).speed(1.0),
             "Separate copies stop at 400; joined at 2000",
         );
         number(
             ui,
             "Size",
-            egui::DragValue::new(&mut set.burst.size).range(0.001..=100.0).speed(0.005).prefix("× "),
+            crate::theme::kit::DragValue::new(&mut set.burst.size).range(0.001..=100.0).speed(0.005).prefix("× "),
             "Compared with the object being copied",
         );
-        number(ui, "Size variety", egui::DragValue::new(&mut set.burst.size_random).range(0.0..=1.0).speed(0.005), "");
-        ui.checkbox(&mut set.align, "Stand on the surface");
+        number(ui, "Size variety", crate::theme::kit::DragValue::new(&mut set.burst.size_random).range(0.0..=1.0).speed(0.005), "");
+        crate::theme::kit::checkbox(ui, &mut set.align, "Stand on the surface");
         if set.moving {
             let b = &mut set.burst;
             number(
                 ui,
                 "Speed",
-                egui::DragValue::new(&mut b.speed).range(0.0..=100.0).speed(0.02).suffix(" m/s"),
+                crate::theme::kit::DragValue::new(&mut b.speed).range(0.0..=100.0).speed(0.02).suffix(" m/s"),
                 "Along the surface normal",
             );
-            number(ui, "Spread", egui::DragValue::new(&mut b.spread).range(0.0..=2.0).speed(0.005), "");
-            number(ui, "Lifetime", egui::DragValue::new(&mut b.life).range(0.0..=60.0).speed(0.02).suffix(" s"), "0 lives for ever");
+            number(ui, "Spread", crate::theme::kit::DragValue::new(&mut b.spread).range(0.0..=2.0).speed(0.005), "");
+            number(
+                ui,
+                "Lifetime",
+                crate::theme::kit::DragValue::new(&mut b.life).range(0.0..=60.0).speed(0.02).suffix(" s"),
+                "0 lives for ever",
+            );
             number(
                 ui,
                 "Emit over",
-                egui::DragValue::new(&mut b.emit_for).range(0.0..=60.0).speed(0.02).suffix(" s"),
+                crate::theme::kit::DragValue::new(&mut b.emit_for).range(0.0..=60.0).speed(0.02).suffix(" s"),
                 "0 is a single burst",
             );
-            number(ui, "Tumble", egui::DragValue::new(&mut b.tumble).range(0.0..=2000.0).speed(2.0).suffix(" °/s"), "");
-            ui.checkbox(&mut b.shrink, "Shrink away at the end");
+            number(ui, "Tumble", crate::theme::kit::DragValue::new(&mut b.tumble).range(0.0..=2000.0).speed(2.0).suffix(" °/s"), "");
+            crate::theme::kit::checkbox(ui, &mut b.shrink, "Shrink away at the end");
         } else {
-            ui.checkbox(&mut set.join, "Join into one mesh")
+            crate::theme::kit::checkbox(ui, &mut set.join, "Join into one mesh")
                 .on_hover_text("One object, one draw call. Separate copies stay linked to the original shape");
         }
-        number(ui, "Seed", egui::DragValue::new(&mut set.burst.seed).speed(0.1), "");
-        if ui.add_enabled(set.instance.is_some(), egui::Button::new("Make")).on_disabled_hover_text("Choose the object to copy").clicked() {
+        number(ui, "Seed", crate::theme::kit::DragValue::new(&mut set.burst.seed).speed(0.1), "");
+        if ui
+            .add_enabled(set.instance.is_some(), crate::theme::kit::Button::new("Make"))
+            .on_disabled_hover_text("Choose the object to copy")
+            .clicked()
+        {
             let set = *set;
             let world = scene.sim_world;
             match scatter(scene, id, &set, &world, self.phys.clip) {

@@ -96,7 +96,8 @@ impl Engine {
         painter.rect_stroke(pill, 15.0, Stroke::new(1.0, theme::CONTROL), egui::StrokeKind::Inside);
         for (index, (name, want_flat)) in [("3D", false), ("2D", true)].iter().enumerate() {
             let button: Rect = Rect::from_min_size(pill.min + vec2(4.0 + index as f32 * 56.0, 3.0), vec2(54.0, 24.0));
-            let response: egui::Response = ui.interact(button, egui::Id::unique(("viewmode", index)), egui::Sense::click());
+            let response: egui::Response =
+                crate::theme::kit::name(ui, ui.interact(button, egui::Id::unique(("viewmode", index)), egui::Sense::click()), "View mode");
             let active: bool = self.xf.mode2d == *want_flat;
             if active {
                 painter.rect_filled(button, 12.0, theme::ACCENT_FILL);
@@ -160,13 +161,13 @@ impl Engine {
             }
             ui.separator();
             for (index, name) in nav::SHADING_NAMES.iter().enumerate().take(nav::BASIC_SHADING) {
-                if ui.radio(self.xf.nav.shade == index as u8, *name).clicked() {
+                if crate::theme::kit::radio(ui, self.xf.nav.shade == index as u8, *name).clicked() {
                     self.xf.nav.shade = index as u8;
                 }
             }
             ui.collapsing("More debug views", |ui| {
                 for (index, name) in nav::SHADING_NAMES.iter().enumerate().skip(nav::BASIC_SHADING) {
-                    if ui.radio(self.xf.nav.shade == index as u8, *name).clicked() {
+                    if crate::theme::kit::radio(ui, self.xf.nav.shade == index as u8, *name).clicked() {
                         self.xf.nav.shade = index as u8;
                     }
                 }
@@ -178,7 +179,7 @@ impl Engine {
                 ui.label("Layout");
                 let now: u8 = if self.xf.nav.quad { 4 } else if self.xf.nav.two { 2 } else { 1 };
                 for (count, name) in [(1u8, "One"), (2, "Two"), (4, "Four")] {
-                    if ui.selectable_label(now == count, name).clicked() && now != count {
+                    if crate::theme::kit::selectable_label(ui, now == count, name).clicked() && now != count {
                         self.xf.nav.quad = count == 4;
                         self.xf.nav.two = count == 2;
                         if count == 1 {
@@ -195,9 +196,9 @@ impl Engine {
                 ui.label(egui::RichText::new("Only for looking around; the scene's own lights replace it.").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                 let mut pitch: f32 = self.xf.nav.sun[0].to_degrees();
                 let mut yaw: f32 = self.xf.nav.sun[1].to_degrees();
-                ui.add(egui::Slider::new(&mut pitch, -90.0..=90.0).text("Up and down").suffix("°"));
-                ui.add(egui::Slider::new(&mut yaw, -180.0..=180.0).text("Around").suffix("°"));
-                ui.add(egui::Slider::new(&mut self.xf.nav.sun[2], 0.0..=4.0).text("Brightness"));
+                ui.add(crate::theme::kit::Slider::new(&mut pitch, -90.0..=90.0).text("Up and down").suffix("°"));
+                ui.add(crate::theme::kit::Slider::new(&mut yaw, -180.0..=180.0).text("Around").suffix("°"));
+                ui.add(crate::theme::kit::Slider::new(&mut self.xf.nav.sun[2], 0.0..=4.0).text("Brightness"));
                 self.xf.nav.sun[0] = pitch.to_radians();
                 self.xf.nav.sun[1] = yaw.to_radians();
                 if crate::theme::btn(ui, "Add a sun to the scene").clicked() {
@@ -270,9 +271,9 @@ impl Engine {
         };
         let mut child: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(at, vec2(190.0, 28.0))));
         let mut moved: bool = false;
-        child.menu_button(format!("{title}  ▾"), |ui| {
+        crate::theme::kit::menu_button(&mut child, format!("{title}  ▾"), |ui| {
             for (name, ortho) in [("Perspective", false), ("Orthographic", true)] {
-                if ui.radio(self.xf.nav.ortho == ortho, name).clicked() {
+                if crate::theme::kit::radio(ui, self.xf.nav.ortho == ortho, name).clicked() {
                     self.xf.nav.ortho = ortho;
                     ui.close();
                 }
@@ -288,19 +289,19 @@ impl Engine {
                 }
             }
             ui.separator();
-            ui.menu_button("Display", |ui| {
+            crate::theme::kit::menu_button(ui, "Display", |ui| {
                 for (index, name) in nav::SHADING_NAMES.iter().enumerate().take(nav::BASIC_SHADING) {
-                    if ui.radio(self.xf.nav.shade == index as u8, *name).clicked() {
+                    if crate::theme::kit::radio(ui, self.xf.nav.shade == index as u8, *name).clicked() {
                         self.xf.nav.shade = index as u8;
                         ui.close();
                     }
                 }
             });
-            ui.checkbox(&mut self.xf.nav.gizmos, "Gizmos");
-            ui.checkbox(&mut self.xf.nav.grid, "Grid");
-            ui.checkbox(&mut self.xf.stats, "Frame rate and statistics");
-            ui.checkbox(&mut self.xf.nav.cinematic, "Cinematic preview");
-            ui.checkbox(&mut self.xf.nav.preview, "Camera preview (corner picture)");
+            crate::theme::kit::checkbox(ui, &mut self.xf.nav.gizmos, "Gizmos");
+            crate::theme::kit::checkbox(ui, &mut self.xf.nav.grid, "Grid");
+            crate::theme::kit::checkbox(ui, &mut self.xf.stats, "Frame rate and statistics");
+            crate::theme::kit::checkbox(ui, &mut self.xf.nav.cinematic, "Cinematic preview");
+            crate::theme::kit::checkbox(ui, &mut self.xf.nav.preview, "Camera preview (corner picture)");
         });
         if moved {
             self.send_cams();
@@ -327,7 +328,7 @@ impl Engine {
                 let last = i + 1 == steps.len();
                 let text =
                     RichText::new(name).size(crate::theme::text::BODY).color(if last { theme::ACCENT } else { theme::TEXT_SECONDARY });
-                if ui.add(egui::Button::new(text).fill(theme::FIELD.gamma_multiply(0.9))).on_hover_text("Select").clicked() {
+                if ui.add(crate::theme::kit::Button::new(text).fill(theme::FIELD.gamma_multiply(0.9))).on_hover_text("Select").clicked() {
                     go = Some(path.clone());
                 }
             }
@@ -345,13 +346,13 @@ impl Engine {
         };
         let locales: Vec<String> = self.xf.x.locales.clone();
         let mut chosen: Option<String> = None;
-        let opened = ui.menu_button(shown, |ui| {
-            if ui.selectable_label(self.xf.x.preview_locale.is_empty(), "Off").clicked() {
+        let opened = crate::theme::kit::menu_button(ui, shown, |ui| {
+            if crate::theme::kit::selectable_label(ui, self.xf.x.preview_locale.is_empty(), "Off").clicked() {
                 chosen = Some(String::new());
                 ui.close();
             }
             for locale in &locales {
-                if ui.selectable_label(self.xf.x.preview_locale == *locale, locale).clicked() {
+                if crate::theme::kit::selectable_label(ui, self.xf.x.preview_locale == *locale, locale).clicked() {
                     chosen = Some(locale.clone());
                     ui.close();
                 }
@@ -493,7 +494,7 @@ impl Engine {
             let mut snap_ui: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(box_rect));
             snap_ui.horizontal(|ui| {
                 ui.label(RichText::new("grid").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
-                if ui.add(egui::DragValue::new(&mut step).range(0.01..=1000.0).speed(0.5)).changed() {
+                if ui.add(crate::theme::kit::DragValue::new(&mut step).range(0.01..=1000.0).speed(0.5)).changed() {
                     self.xf.step = step;
                 }
             });
@@ -642,8 +643,11 @@ impl Engine {
         let one = |ui: &mut egui::Ui, x: &mut (f32, f32), id: &str, name: &str, on: bool, enabled: bool, tip: &str| -> bool {
             let rect: Rect = Rect::from_min_size(pos2(x.0, x.1), vec2(32.0, 32.0));
             step(x);
-            let response: egui::Response =
-                ui.interact(rect, egui::Id::unique(("tb", id)), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
+            let response: egui::Response = crate::theme::kit::name(
+                ui,
+                ui.interact(rect, egui::Id::unique(("tb", id)), if enabled { egui::Sense::click() } else { egui::Sense::hover() }),
+                tip,
+            );
             let p: &egui::Painter = ui.painter();
             if on {
                 p.rect_filled(rect, 7.0, theme::ACCENT_FILL);
@@ -663,7 +667,8 @@ impl Engine {
         for index in 0..5usize {
             let active: bool = self.xf.tool == index as u8;
             let rect: Rect = Rect::from_min_size(pos2(x.0, x.1), vec2(32.0, 32.0));
-            let response: egui::Response = ui.interact(rect, egui::Id::unique(("tool", index)), egui::Sense::click());
+            let response: egui::Response =
+                crate::theme::kit::name(ui, ui.interact(rect, egui::Id::unique(("tool", index)), egui::Sense::click()), "Stage tool");
             if active {
                 painter.rect_filled(rect, 7.0, theme::ACCENT_FILL);
             } else if response.hovered() {
@@ -784,7 +789,7 @@ impl Engine {
                 for (row, line) in grid.iter().enumerate() {
                     ui.horizontal(|ui| {
                         for (col, (value, tip)) in line.iter().enumerate() {
-                            let (rect, resp) = ui.allocate_exact_size(vec2(40.0, 30.0), egui::Sense::click());
+                            let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(40.0, 30.0), egui::Sense::click(), "Anchor preset");
                             let p = ui.painter();
                             p.rect_filled(rect, 5.0, if resp.hovered() { theme::a(blue, 50) } else { theme::FIELD });
                             p.rect_stroke(rect, 5.0, Stroke::new(1.0, theme::a(blue, 90)), egui::StrokeKind::Inside);
@@ -829,7 +834,7 @@ impl Engine {
                             (8, "End", "Stay small, at the far end", violet),
                         ] {
                             let on = current >= 0 && current & bit != 0;
-                            let (rect, resp) = ui.allocate_exact_size(vec2(52.0, 26.0), egui::Sense::click());
+                            let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(52.0, 26.0), egui::Sense::click(), tip);
                             let p = ui.painter();
                             p.rect_filled(
                                 rect,
@@ -933,7 +938,7 @@ impl Engine {
 /// A toolbar icon that opens a popup of pictures instead of a text list.
 pub(super) fn toolbar_menu_icon(ui: &mut egui::Ui, rect: Rect, glyph_id: &str, tint: Color32, tip: &str) -> egui::Response {
     let rect = Rect::from_min_size(rect.min, vec2(42.0, 32.0));
-    let resp = ui.interact(rect, egui::Id::unique(("toolbar_menu_icon", glyph_id)), egui::Sense::click());
+    let resp = crate::theme::kit::name(ui, ui.interact(rect, egui::Id::unique(("toolbar_menu_icon", glyph_id)), egui::Sense::click()), tip);
     let p = ui.painter();
     if resp.hovered() {
         p.rect_filled(rect, 7.0, theme::a(tint, 36));
@@ -949,7 +954,8 @@ pub(super) fn toolbar_menu_icon(ui: &mut egui::Ui, rect: Rect, glyph_id: &str, t
 
 fn icon_popup(ui: &mut egui::Ui, x: f32, y: f32, glyph_id: &str, tint: Color32, tip: &str, add: impl FnOnce(&mut egui::Ui)) {
     let rect = Rect::from_min_size(pos2(x, y), vec2(42.0, 32.0));
-    let resp = ui.interact(rect, egui::Id::unique(("toolbar_popup", glyph_id, x as i32)), egui::Sense::click());
+    let resp =
+        crate::theme::kit::name(ui, ui.interact(rect, egui::Id::unique(("toolbar_popup", glyph_id, x as i32)), egui::Sense::click()), tip);
     let p = ui.painter();
     if resp.hovered() {
         p.rect_filled(rect, 7.0, theme::a(tint, 36));

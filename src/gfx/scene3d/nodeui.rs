@@ -243,52 +243,58 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
             ui.push_id(("node_value", id, i), |ui| match port.edit {
                 Edit::Slide { min, max, speed } => {
                     let mut v = value[0];
-                    if ui.put(field, egui::DragValue::new(&mut v).range(min..=max).speed(speed).max_decimals(3)).changed() {
+                    if ui.put(field, crate::theme::kit::DragValue::new(&mut v).range(min..=max).speed(speed).max_decimals(3)).changed() {
                         value = [v; 3];
                     }
                 }
                 Edit::Whole { min, max } => {
                     let mut v = value[0].round() as i32;
-                    if ui.put(field, egui::DragValue::new(&mut v).range(min..=max).speed(0.1)).changed() {
+                    if ui.put(field, crate::theme::kit::DragValue::new(&mut v).range(min..=max).speed(0.1)).changed() {
                         value = [v as f32; 3];
                     }
                 }
                 Edit::Switch => {
                     let mut on = value[0] > 0.5;
-                    if ui.put(field, egui::Checkbox::new(&mut on, "")).changed() {
+                    if ui.put(field, crate::theme::kit::Checkbox::new(&mut on, "")).changed() {
                         value = [if on { 1.0 } else { 0.0 }; 3];
                     }
                 }
                 Edit::Pick(of) => {
                     let at = (value[0].round() as usize).min(of.len() - 1);
                     ui.scope_builder(egui::UiBuilder::new().max_rect(field), |ui| {
-                        egui::ComboBox::from_id_salt("pick").selected_text(of[at]).width(field.width() - 8.0).show_ui(ui, |ui| {
-                            for (k, n) in of.iter().enumerate() {
-                                if ui.selectable_label(k == at, *n).clicked() {
-                                    value = [k as f32; 3];
+                        crate::theme::kit::ComboBox::from_id_salt("pick").selected_text(of[at]).width(field.width() - 8.0).show_ui(
+                            ui,
+                            |ui| {
+                                for (k, n) in of.iter().enumerate() {
+                                    if crate::theme::kit::selectable_label(ui, k == at, *n).clicked() {
+                                        value = [k as f32; 3];
+                                    }
                                 }
-                            }
-                        });
+                            },
+                        );
                     });
                 }
                 Edit::Paint => {
                     ui.scope_builder(egui::UiBuilder::new().max_rect(field), |ui| {
-                        let _ = ui.color_edit_button_rgb(&mut value);
+                        let _ = crate::theme::kit::color_edit_button_rgb(ui, &mut value);
                     });
                 }
                 Edit::Picture => {
                     let now = pictures.iter().find(|p| p.0 as f32 == value[0]).map_or("None", |p| p.1.as_str());
                     ui.scope_builder(egui::UiBuilder::new().max_rect(field), |ui| {
-                        egui::ComboBox::from_id_salt("picture").selected_text(now).width(field.width() - 8.0).show_ui(ui, |ui| {
-                            if ui.selectable_label(value[0] == 0.0, "None").clicked() {
-                                value = [0.0; 3];
-                            }
-                            for (pid, n) in pictures {
-                                if ui.selectable_label(*pid as f32 == value[0], n).clicked() {
-                                    value = [*pid as f32; 3];
+                        crate::theme::kit::ComboBox::from_id_salt("picture").selected_text(now).width(field.width() - 8.0).show_ui(
+                            ui,
+                            |ui| {
+                                if crate::theme::kit::selectable_label(ui, value[0] == 0.0, "None").clicked() {
+                                    value = [0.0; 3];
                                 }
-                            }
-                        });
+                                for (pid, n) in pictures {
+                                    if crate::theme::kit::selectable_label(ui, *pid as f32 == value[0], n).clicked() {
+                                        value = [*pid as f32; 3];
+                                    }
+                                }
+                            },
+                        );
                     });
                 }
                 Edit::Point => {
@@ -298,7 +304,7 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
                         let cell =
                             Rect::from_min_size(pos2(below.left() + third * k as f32, below.top()), vec2(third - 3.0, below.height()));
                         if area.contains_rect(cell) {
-                            ui.put(cell, egui::DragValue::new(&mut value[k]).speed(0.01).max_decimals(2));
+                            ui.put(cell, crate::theme::kit::DragValue::new(&mut value[k]).speed(0.01).max_decimals(2));
                         }
                     }
                 }
@@ -405,7 +411,7 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
             .show(ui.ctx(), |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     ui.set_width(220.0);
-                    ui.add(egui::TextEdit::singleline(&mut view.search).hint_text("Add a node…").desired_width(f32::INFINITY))
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut view.search).hint_text("Add a node…").desired_width(f32::INFINITY))
                         .request_focus();
                     let q = view.search.to_lowercase();
                     egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {

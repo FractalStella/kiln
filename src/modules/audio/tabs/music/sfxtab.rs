@@ -227,13 +227,13 @@ impl Music {
                 if theme::primary_button(ui, "play", "Play", "Space").clicked() {
                     play = true;
                 }
-                ui.checkbox(auto, "Play after every change");
+                crate::theme::kit::checkbox(ui, auto, "Play after every change");
                 ui.label(egui::RichText::new("Volume").color(theme::TEXT_SECONDARY));
                 ui.spacing_mut().slider_width = 90.0;
-                ui.add(egui::Slider::new(loud, 0.0..=1.0).show_value(false))
+                ui.add(crate::theme::kit::Slider::new(loud, 0.0..=1.0).show_value(false))
                     .on_hover_text("How loud it plays here. The saved sound does not change");
                 if ui
-                    .add_enabled(can_back, egui::Button::new("◀ Back"))
+                    .add_enabled(can_back, crate::theme::kit::Button::new("◀ Back"))
                     .on_disabled_hover_text("Nothing to go back to")
                     .on_hover_text("The sound as it was before the last change")
                     .clicked()
@@ -248,8 +248,7 @@ impl Music {
                         export = true;
                         ui.close();
                     }
-                    if ui
-                        .button("Every sound into a folder…")
+                    if crate::theme::btn_any(ui, "Every sound into a folder…")
                         .on_hover_text("Every sound in the list, as WAV files in one folder")
                         .clicked()
                     {
@@ -324,7 +323,7 @@ impl Music {
                     theme::section(ui, "Make a");
                     for (kind, label) in sfx::PRESET_LABELS {
                         if ui
-                            .add(egui::Button::new(*label).min_size(vec2(ui.available_width(), 28.0)))
+                            .add(crate::theme::kit::Button::new(*label).min_size(vec2(ui.available_width(), 28.0)))
                             .on_hover_text("Each click rolls a new one")
                             .clicked()
                         {
@@ -333,7 +332,10 @@ impl Music {
                         }
                     }
                     if ui
-                        .add(egui::Button::new(egui::RichText::new("Mutate").strong()).min_size(vec2(ui.available_width(), 28.0)))
+                        .add(
+                            crate::theme::kit::Button::new(egui::RichText::new("Mutate").strong())
+                                .min_size(vec2(ui.available_width(), 28.0)),
+                        )
                         .on_hover_text("A close variation of this sound")
                         .clicked()
                     {
@@ -347,7 +349,7 @@ impl Music {
                         ui.horizontal(|ui| {
                             let (id, name) = (self.d.sfx[k].id.clone(), self.d.sfx[k].name.clone());
                             let wide = (ui.available_width() - 40.0).max(40.0);
-                            let button = egui::Button::selectable(
+                            let button = crate::theme::kit::Button::selectable(
                                 self.sfx_id.as_ref() == Some(&id),
                                 if name.is_empty() { "Untitled".to_string() } else { name },
                             )
@@ -381,14 +383,15 @@ impl Music {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     let k = self.sfx_current();
                     ui.add(
-                        egui::TextEdit::singleline(&mut self.d.sfx[k].name)
+                        crate::theme::kit::TextEdit::singleline(&mut self.d.sfx[k].name)
                             .id(egui::Id::unique("soundfx_name"))
                             .hint_text("Name")
                             .desired_width(280.0)
                             .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())),
                     );
                     self.sfx_render();
-                    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 120.0), egui::Sense::click());
+                    let (r, resp) =
+                        crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 120.0), egui::Sense::click(), "Click to play");
                     let p = ui.painter_at(r);
                     p.rect_filled(r, 6.0, theme::FIELD);
                     p.line_segment([pos2(r.left(), r.center().y), pos2(r.right(), r.center().y)], Stroke::new(1.0, theme::SEPARATOR));
@@ -425,7 +428,7 @@ impl Music {
                     ui.horizontal(|ui| {
                         ui.label(egui::RichText::new("Wave").color(theme::TEXT_SECONDARY));
                         for (k, name) in sfx::WAVES.iter().enumerate() {
-                            if ui.selectable_label(params.wave.round() as usize == k, *name).clicked() {
+                            if crate::theme::kit::selectable_label(ui, params.wave.round() as usize == k, *name).clicked() {
                                 params.wave = k as f32;
                             }
                         }
@@ -440,7 +443,10 @@ impl Music {
                                 let Some((low, high, stride, label)) = sfx::range(key) else { continue };
                                 ui.horizontal(|ui| {
                                     let mut locked = self.sx.locked.contains(key);
-                                    if ui.checkbox(&mut locked, "").on_hover_text("Keep this one when rolling").changed() {
+                                    if crate::theme::kit::checkbox(ui, &mut locked, "")
+                                        .on_hover_text("Keep this one when rolling")
+                                        .changed()
+                                    {
                                         if locked {
                                             self.sx.locked.push(key);
                                         } else {
@@ -460,7 +466,10 @@ impl Music {
                                     }
                                     let mut v = params.get(key);
                                     ui.spacing_mut().slider_width = (ui.available_width() - 92.0).max(40.0);
-                                    if ui.add(egui::Slider::new(&mut v, low..=high).step_by(stride as f64).max_decimals(3)).changed() {
+                                    if ui
+                                        .add(crate::theme::kit::Slider::new(&mut v, low..=high).step_by(stride as f64).max_decimals(3))
+                                        .changed()
+                                    {
                                         params.set(key, v);
                                     }
                                 });

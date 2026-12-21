@@ -369,7 +369,7 @@ impl Engine {
             ui.label("Pick the scene your game starts with. You can change it later in Project settings.");
             egui::ScrollArea::vertical().max_height(260.0).min_scrolled_height(240.0).show(ui, |ui| {
                 for scene in &scenes {
-                    if ui.selectable_label(false, scene.trim_start_matches("res://")).clicked() {
+                    if crate::theme::kit::selectable_label(ui, false, scene.trim_start_matches("res://")).clicked() {
                         chosen = Some(scene.clone());
                     }
                 }

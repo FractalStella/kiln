@@ -69,7 +69,7 @@ fn glyph(t: Ty) -> &'static str {
 }
 
 pub fn type_row(ui: &mut egui::Ui, t: Ty) -> bool {
-    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width().max(300.0), 40.0), Sense::click());
+    let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width().max(300.0), 40.0), Sense::click(), "Node type");
     let p = ui.painter();
     if resp.hovered() {
         p.rect_filled(r, 6.0, crate::theme::CONTROL);
@@ -1141,8 +1141,7 @@ impl DialogueTab {
                                         });
                                     }
                                     if !n.parent.is_empty()
-                                        && ui
-                                            .button("Detach from the node above")
+                                        && crate::theme::btn_any(ui, "Detach from the node above")
                                             .on_hover_text("It stays connected, and you can move it on its own")
                                             .clicked()
                                     {
@@ -1216,7 +1215,7 @@ impl DialogueTab {
             return;
         }
         let id = egui::Id::unique(("story_inline", format!("{target:?}")));
-        let editor = if lines { egui::TextEdit::multiline(text) } else { egui::TextEdit::singleline(text) };
+        let editor = if lines { crate::theme::kit::TextEdit::multiline(text) } else { crate::theme::kit::TextEdit::singleline(text) };
         let fresh = !ui.memory(|m| m.data.get_temp::<bool>(id).unwrap_or(false));
         let out = ui.put(
             area,

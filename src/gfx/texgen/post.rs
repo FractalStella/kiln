@@ -79,16 +79,16 @@ impl PostFx {
         for s in &mut self.steps {
             let f = fdef(&s.id);
             ui.horizontal(|ui| {
-                let r = ui.checkbox(&mut s.on, f.name);
+                let r = crate::theme::kit::checkbox(ui, &mut s.on, f.name);
                 ch = ch.or(Change { changed: r.changed(), released: r.changed() });
             });
             if s.on {
                 ui.indent(f.id, |ui| {
                     if f.kind == defs::F_PALETTE {
                         let mut i = s.vals.p[0].round() as usize;
-                        egui::ComboBox::from_id_salt("pal_sel").selected_text(defs::PALETTES[i].0).show_ui(ui, |ui| {
+                        crate::theme::kit::ComboBox::from_id_salt("pal_sel").selected_text(defs::PALETTES[i].0).show_ui(ui, |ui| {
                             for (k, p) in defs::PALETTES.iter().enumerate() {
-                                if ui.selectable_value(&mut i, k, p.0).clicked() {
+                                if crate::theme::kit::selectable_value(ui, &mut i, k, p.0).clicked() {
                                     s.vals.p[0] = k as f32;
                                     ch = ch.or(Change { changed: true, released: true });
                                 }

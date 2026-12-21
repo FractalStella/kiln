@@ -869,9 +869,9 @@ pub fn controls(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
     fn pick(ui: &mut egui::Ui, id: &str, label: &str, names: &[&str], v: &mut u8) {
         ui.horizontal(|ui| {
             ui.add_sized([76.0, 20.0], egui::Label::new(egui::RichText::new(label).color(theme::TEXT_SECONDARY)));
-            egui::ComboBox::from_id_salt(id).width(120.0).selected_text(names[*v as usize % names.len()]).show_ui(ui, |ui| {
+            crate::theme::kit::ComboBox::from_id_salt(id).width(120.0).selected_text(names[*v as usize % names.len()]).show_ui(ui, |ui| {
                 for (i, n) in names.iter().enumerate() {
-                    ui.selectable_value(v, i as u8, *n);
+                    crate::theme::kit::selectable_value(ui, v, i as u8, *n);
                 }
             });
         });
@@ -933,16 +933,16 @@ pub fn controls(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
         });
         let l = &mut p.look;
         ui.horizontal(|ui| {
-            ui.checkbox(&mut l.lipstick, "Lipstick");
-            ui.color_edit_button_srgb(&mut l.lip);
+            crate::theme::kit::checkbox(ui, &mut l.lipstick, "Lipstick");
+            crate::theme::kit::color_edit_button_srgb(ui, &mut l.lip);
         });
-        ui.checkbox(&mut l.blush, "Blush");
-        ui.checkbox(&mut l.eyeshadow, "Eyeshadow");
-        ui.checkbox(&mut l.freckles, "Freckles");
+        crate::theme::kit::checkbox(ui, &mut l.blush, "Blush");
+        crate::theme::kit::checkbox(ui, &mut l.eyeshadow, "Eyeshadow");
+        crate::theme::kit::checkbox(ui, &mut l.freckles, "Freckles");
         pick(ui, "look_tattoo", "Tattoo", &TATTOOS, &mut l.tattoo);
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("Ink").color(theme::TEXT_SECONDARY));
-            ui.color_edit_button_srgb(&mut l.tattoo_col);
+            crate::theme::kit::color_edit_button_srgb(ui, &mut l.tattoo_col);
         });
         ui.add(theme::slider(&mut l.body_hair, 0..=3).text("Body hair"));
     });
@@ -951,8 +951,8 @@ pub fn controls(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
         pick(ui, "look_hand_l", "Left hand", &HANDS, &mut l.hands[0]);
         pick(ui, "look_hand_r", "Right hand", &HANDS, &mut l.hands[1]);
         ui.horizontal(|ui| {
-            ui.checkbox(&mut l.nails, "Painted nails");
-            ui.color_edit_button_srgb(&mut l.nail_col);
+            crate::theme::kit::checkbox(ui, &mut l.nails, "Painted nails");
+            crate::theme::kit::color_edit_button_srgb(ui, &mut l.nail_col);
         });
     });
     part(ui, "Layers and patterns", |ui| {
@@ -963,11 +963,11 @@ pub fn controls(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
             ("look_gloves", "Gloves", &GLOVES[..], &mut l.gloves, &mut l.gloves_col),
         ] {
             pick(ui, id, label, names, value);
-            ui.color_edit_button_srgb(colour);
+            crate::theme::kit::color_edit_button_srgb(ui, colour);
         }
         for (i, (id, label)) in [("look_pat_top", "Top pattern"), ("look_pat_bottom", "Bottom pattern")].into_iter().enumerate() {
             pick(ui, id, label, &PATTERNS, &mut l.pattern[i]);
-            ui.color_edit_button_srgb(&mut l.pattern_col[i]);
+            crate::theme::kit::color_edit_button_srgb(ui, &mut l.pattern_col[i]);
         }
     });
     part(ui, "Accessories", |ui| {
@@ -975,14 +975,14 @@ pub fn controls(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
         ui.horizontal_wrapped(|ui| {
             for (i, n) in ACCESSORIES.iter().enumerate() {
                 let mut on = l.accessories & (1 << i) != 0;
-                if ui.checkbox(&mut on, *n).changed() {
+                if crate::theme::kit::checkbox(ui, &mut on, *n).changed() {
                     l.accessories ^= 1 << i;
                 }
             }
         });
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("Colour").color(theme::TEXT_SECONDARY));
-            ui.color_edit_button_srgb(&mut l.acc_col);
+            crate::theme::kit::color_edit_button_srgb(ui, &mut l.acc_col);
         });
         crate::forge_ui::toggle(ui, &mut l.bounce, "loose parts swing", "Hair, earrings and bust lag behind while a clip plays");
     });

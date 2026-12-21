@@ -96,9 +96,15 @@ impl Paint {
                     );
                     let nw = ng.size().x.min(TAB_MAX_NAME);
                     let tab_w = PAD + THUMB + PAD + nw + if single { 2.0 * PAD } else { PAD + CLOSE + PAD };
-                    let (r, resp) = ui.allocate_exact_size(vec2(tab_w, TAB_H), Sense::click());
+                    let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(tab_w, TAB_H), Sense::click(), "Canvas tab");
                     let close_r = egui::Rect::from_center_size(pos2(r.right() - CLOSE / 2.0 - PAD, r.center().y), vec2(CLOSE, CLOSE));
-                    let close_resp = (!single).then(|| ui.interact(close_r, egui::Id::unique(("paint_tab_close", id)), Sense::click()));
+                    let close_resp = (!single).then(|| {
+                        crate::theme::kit::name(
+                            ui,
+                            ui.interact(close_r, egui::Id::unique(("paint_tab_close", id)), Sense::click()),
+                            "Close canvas",
+                        )
+                    });
                     let p = ui.painter();
                     let fill = if sel {
                         crate::theme::SELECTED

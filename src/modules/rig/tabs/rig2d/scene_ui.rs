@@ -140,7 +140,7 @@ impl Rig2d {
     fn env_flag(&mut self, ui: &mut egui::Ui, text: &str, tip: &str, get: fn(&Env) -> bool, set: fn(&mut Env, bool)) {
         let Some(d) = &self.doc else { return };
         let mut on = get(&d.ext.scene.env);
-        if ui.checkbox(&mut on, text).on_hover_text(tip).changed() {
+        if crate::theme::kit::checkbox(ui, &mut on, text).on_hover_text(tip).changed() {
             if let Some(d) = self.doc.as_mut() {
                 set(&mut d.ext.scene.env, on);
             }

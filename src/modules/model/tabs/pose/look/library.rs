@@ -127,7 +127,7 @@ pub fn ui(ui: &mut egui::Ui, p: &Prop) {
     let name_id = egui::Id::unique("character_library_name");
     let mut name = ui.data_mut(|d| d.get_temp::<String>(name_id)).unwrap_or_default();
     ui.horizontal(|ui| {
-        ui.add(egui::TextEdit::singleline(&mut name).hint_text("Name").desired_width(120.0));
+        ui.add(crate::theme::kit::TextEdit::singleline(&mut name).hint_text("Name").desired_width(120.0));
         if crate::theme::btn(ui, "Keep in library").clicked() {
             if let Err(why) = keep(&folder, &name, p) {
                 crate::modules::notify(crate::modules::Level::Warn, format!("{why:#}"));
@@ -153,8 +153,10 @@ pub fn ui(ui: &mut egui::Ui, p: &Prop) {
             ui.vertical(|ui| {
                 ui.set_width(66.0);
                 let clicked = match &texture {
-                    Some(t) => ui.add(egui::Button::image(egui::Image::new(t).fit_to_exact_size(egui::vec2(60.0, 100.0)))).clicked(),
-                    None => ui.add_sized([60.0, 100.0], egui::Button::new("?")).clicked(),
+                    Some(t) => {
+                        ui.add(crate::theme::kit::Button::image(egui::Image::new(t).fit_to_exact_size(egui::vec2(60.0, 100.0)))).clicked()
+                    }
+                    None => ui.add_sized([60.0, 100.0], crate::theme::kit::Button::new("?")).clicked(),
                 };
                 if clicked {
                     pick(path.clone());

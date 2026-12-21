@@ -160,7 +160,7 @@ impl Scribe {
         let ib = |ui: &mut egui::Ui, t: RichText, on: bool, tip: &str| {
             ui.add_sized(
                 [28.0, 26.0],
-                egui::Button::new(t)
+                crate::theme::kit::Button::new(t)
                     .wrap_mode(egui::TextWrapMode::Extend)
                     .selected(on)
                     .frame_when_inactive(on)
@@ -176,7 +176,7 @@ impl Scribe {
         };
         let f = |s: f32| egui::FontId::new(s, theme::semibold());
         ui.spacing_mut().item_spacing.x = 2.0;
-        ui.menu_button(format!("{:.0}%", ed.zoom * 100.0), |ui| {
+        crate::theme::kit::menu_button(ui, format!("{:.0}%", ed.zoom * 100.0), |ui| {
             for z in [0.5, 0.75, 0.9, 1.0, 1.25, 1.5, 2.0] {
                 if crate::theme::btn_any(ui, format!("{:.0}%", z * 100.0)).clicked() {
                     ed.zoom = z;
@@ -187,7 +187,7 @@ impl Scribe {
         .response
         .on_hover_text("Zoom (Ctrl + wheel)");
         sep(ui);
-        egui::ComboBox::from_id_salt("scribe_kind")
+        crate::theme::kit::ComboBox::from_id_salt("scribe_kind")
             .width(118.0)
             .selected_text(pa.kind.label())
             .show_ui(ui, |ui| {
@@ -210,7 +210,7 @@ impl Scribe {
                     } else {
                         t
                     };
-                    if ui.selectable_label(pa.kind == k, t).clicked() {
+                    if crate::theme::kit::selectable_label(ui, pa.kind == k, t).clicked() {
                         ed.set_kind(k);
                     }
                 }
@@ -222,7 +222,7 @@ impl Scribe {
             ed.size_step(-1);
         }
         let size = st.size.unwrap_or(rich::layout::base(pa.kind).size);
-        ui.menu_button(format!("{size:.0}"), |ui| {
+        crate::theme::kit::menu_button(ui, format!("{size:.0}"), |ui| {
             for z in [8.0, 9.0, 10.0, 11.0, 12.0, 14.0, 16.0, 18.0, 24.0, 30.0, 36.0, 48.0, 60.0, 72.0] {
                 if crate::theme::btn_any(ui, format!("{z:.0}")).clicked() {
                     ed.style(move |s| s.size = Some(z));
@@ -261,7 +261,7 @@ impl Scribe {
         let r = ui
             .add_sized(
                 [28.0, 26.0],
-                egui::Button::new(RichText::new("A").font(f(14.0)).color(col).underline())
+                crate::theme::kit::Button::new(RichText::new("A").font(f(14.0)).color(col).underline())
                     .wrap_mode(egui::TextWrapMode::Extend)
                     .min_size(vec2(28.0, crate::theme::size::CONTROL))
                     .frame_when_inactive(false),
@@ -278,7 +278,7 @@ impl Scribe {
                     if ui
                         .add_sized(
                             [22.0, 22.0],
-                            egui::Button::new("")
+                            crate::theme::kit::Button::new("")
                                 .wrap_mode(egui::TextWrapMode::Extend)
                                 .fill(rich::layout::rgb(c))
                                 .min_size(vec2(22.0, 22.0)),
@@ -294,7 +294,7 @@ impl Scribe {
         let r = ui
             .add_sized(
                 [28.0, 26.0],
-                egui::Button::new(
+                crate::theme::kit::Button::new(
                     RichText::new("▮").size(crate::theme::text::ICON).color(st.highlight.map_or(crate::theme::WARNING, rich::layout::rgb)),
                 )
                 .wrap_mode(egui::TextWrapMode::Extend)
@@ -313,7 +313,7 @@ impl Scribe {
                     if ui
                         .add_sized(
                             [22.0, 22.0],
-                            egui::Button::new("")
+                            crate::theme::kit::Button::new("")
                                 .wrap_mode(egui::TextWrapMode::Extend)
                                 .fill(rich::layout::rgb(c))
                                 .min_size(vec2(22.0, 22.0)),
@@ -343,7 +343,7 @@ impl Scribe {
         let r = ui
             .add_sized(
                 [28.0, 26.0],
-                egui::Button::new(RichText::new("↕").size(crate::theme::text::BODY))
+                crate::theme::kit::Button::new(RichText::new("↕").size(crate::theme::text::BODY))
                     .wrap_mode(egui::TextWrapMode::Extend)
                     .min_size(vec2(28.0, crate::theme::size::CONTROL))
                     .frame_when_inactive(false),
@@ -351,7 +351,7 @@ impl Scribe {
             .on_hover_text("Line and paragraph spacing");
         egui::Popup::menu(&r).show(|ui| {
             for (v, l) in [(1.0, "Single"), (1.15, "1.15"), (1.5, "1.5"), (2.0, "Double")] {
-                if ui.selectable_label((pa.spacing - v).abs() < 0.01, l).clicked() {
+                if crate::theme::kit::selectable_label(ui, (pa.spacing - v).abs() < 0.01, l).clicked() {
                     ed.para(move |p| p.spacing = v);
                     ui.close();
                 }
@@ -390,13 +390,13 @@ impl Scribe {
             ed.indent(1);
         }
         sep(ui);
-        ui.menu_button("Insert ▾", |ui| {
+        crate::theme::kit::menu_button(ui, "Insert ▾", |ui| {
             ui.set_min_width(200.0);
             if crate::theme::btn(ui, "Picture…").clicked() {
                 self.todo.push("image");
                 ui.close();
             }
-            ui.menu_button("Table", |ui| {
+            crate::theme::kit::menu_button(ui, "Table", |ui| {
                 for (r, c) in [(2, 2), (3, 3), (4, 3), (5, 4), (8, 5)] {
                     if crate::theme::btn_any(ui, format!("{c} columns × {r} rows")).clicked() {
                         ed.insert_table(r, c);
@@ -429,7 +429,8 @@ impl Scribe {
         let n = ed.matches().len();
         egui::Frame::new().fill(theme::FIELD).inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| {
             ui.horizontal(|ui| {
-                let r = ui.add(egui::TextEdit::singleline(&mut ed.find.needle).hint_text("Find in document").desired_width(200.0));
+                let r =
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut ed.find.needle).hint_text("Find in document").desired_width(200.0));
                 if ed.find.focus {
                     r.request_focus();
                     ed.find.focus = false;
@@ -451,7 +452,7 @@ impl Scribe {
                 crate::forge_ui::toggle(ui, &mut ed.find.case, "Match case", "");
                 if ed.find.replace {
                     ui.add_space(8.0);
-                    ui.add(egui::TextEdit::singleline(&mut ed.find.with).hint_text("Replace with").desired_width(160.0));
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut ed.find.with).hint_text("Replace with").desired_width(160.0));
                     if crate::theme::btn(ui, "Replace").clicked() {
                         ed.replace_one();
                     }
@@ -478,21 +479,21 @@ impl Scribe {
         let before = (d.page.clone(), d.header.clone(), d.footer.clone(), d.page_numbers);
         ui.set_min_width(280.0);
         theme::section(ui, "Paper");
-        egui::ComboBox::from_id_salt("scribe_paper").width(240.0).selected_text(d.page.paper.label()).show_ui(ui, |ui| {
+        crate::theme::kit::ComboBox::from_id_salt("scribe_paper").width(240.0).selected_text(d.page.paper.label()).show_ui(ui, |ui| {
             for p in [Paper::A4, Paper::Letter, Paper::Legal, Paper::A5] {
-                ui.selectable_value(&mut d.page.paper, p, p.label());
+                crate::theme::kit::selectable_value(ui, &mut d.page.paper, p, p.label());
             }
         });
         ui.horizontal(|ui| {
-            ui.selectable_value(&mut d.page.landscape, false, "Portrait");
-            ui.selectable_value(&mut d.page.landscape, true, "Landscape");
+            crate::theme::kit::selectable_value(ui, &mut d.page.landscape, false, "Portrait");
+            crate::theme::kit::selectable_value(ui, &mut d.page.landscape, true, "Landscape");
         });
         theme::section(ui, "Margins (cm)");
         egui::Grid::new("scribe_margins").num_columns(4).show(ui, |ui| {
             for (i, l) in ["Top", "Right", "Bottom", "Left"].iter().enumerate() {
                 let mut cm = d.page.margins[i] / 28.3465;
                 ui.label(*l);
-                if ui.add(egui::DragValue::new(&mut cm).range(0.0..=8.0).speed(0.05).fixed_decimals(2)).changed() {
+                if ui.add(crate::theme::kit::DragValue::new(&mut cm).range(0.0..=8.0).speed(0.05).fixed_decimals(2)).changed() {
                     d.page.margins[i] = cm * 28.3465;
                 }
                 if i % 2 == 1 {
@@ -501,8 +502,10 @@ impl Scribe {
             }
         });
         theme::section(ui, "Header and footer");
-        ui.add(egui::TextEdit::singleline(&mut d.header).hint_text("Header: top of every page").desired_width(f32::INFINITY));
-        ui.add(egui::TextEdit::singleline(&mut d.footer).hint_text("Footer: bottom of every page").desired_width(f32::INFINITY));
+        ui.add(crate::theme::kit::TextEdit::singleline(&mut d.header).hint_text("Header: top of every page").desired_width(f32::INFINITY));
+        ui.add(
+            crate::theme::kit::TextEdit::singleline(&mut d.footer).hint_text("Footer: bottom of every page").desired_width(f32::INFINITY),
+        );
         crate::forge_ui::toggle(ui, &mut d.page_numbers, "Page numbers", "");
         (d.page.clone(), d.header.clone(), d.footer.clone(), d.page_numbers) != before
     }
@@ -554,7 +557,7 @@ impl Tab for Scribe {
             |ui| {
                 title_changed = ui
                     .add(
-                        egui::TextEdit::singleline(&mut title)
+                        crate::theme::kit::TextEdit::singleline(&mut title)
                             .hint_text("Untitled document")
                             .desired_width(240.0)
                             .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())),
@@ -577,8 +580,7 @@ impl Tab for Scribe {
                         self.todo.push("docx");
                         ui.close();
                     }
-                    if ui
-                        .button("Web page (.html), print it to PDF")
+                    if crate::theme::btn_any(ui, "Web page (.html), print it to PDF")
                         .on_hover_text("Open it in a browser and print to PDF: pages, header and footer are kept")
                         .clicked()
                     {
@@ -663,7 +665,7 @@ impl Tab for Scribe {
                                 let txt = RichText::new(if t.trim().is_empty() { "(empty heading)".to_string() } else { t })
                                     .color(if l <= 1 { theme::TEXT } else { theme::TEXT_SECONDARY });
                                 if ui
-                                    .add(egui::Button::new(txt).frame_when_inactive(false).truncate())
+                                    .add(crate::theme::kit::Button::new(txt).frame_when_inactive(false).truncate())
                                     .on_hover_text("Go to this heading")
                                     .clicked()
                                 {
@@ -698,9 +700,9 @@ impl Tab for Scribe {
                 .open(&mut open)
                 .show(ui.ctx(), |ui| {
                     if !self.ed.has_sel() {
-                        ui.add(egui::TextEdit::singleline(&mut self.link.0).hint_text("Text to show").desired_width(320.0));
+                        ui.add(crate::theme::kit::TextEdit::singleline(&mut self.link.0).hint_text("Text to show").desired_width(320.0));
                     }
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.link.1).hint_text("https://…").desired_width(320.0));
+                    let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut self.link.1).hint_text("https://…").desired_width(320.0));
                     r.request_focus();
                     ui.horizontal(|ui| {
                         if theme::primary_button(ui, "link", "Apply", "Put the link on the text").clicked()

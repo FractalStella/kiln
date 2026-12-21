@@ -18,3 +18,11 @@
 2026-12-18 Paint: drag tools in the column to reorder them, Shift+drag moves a whole group; the order is kept app-wide in its own file (card 226).
 2026-12-18 Paint: Quick access dock: named sets of tools, brushes, colours and actions; drag brush tiles and tool buttons in, + adds the tool, brush or colour in use or any action, right-click a tool or pinned brush to add it (card 227).
 2026-12-18 Paint: View > Artboards (was Board), Rotate view works with several canvases (the board turns as one sheet) and leaves no black box, Space pans with the Rotate tool, hold H springs back, a hovering pen shows the full-size outline, zoom pill has a reset-rotation button, module menu button is named after its module (cards 248-253, 255).
+2026-12-20 Feature usage: ui::usage counts clicks (egui Clicked events) and action keys per module after a first-start yes, saved to usage.json in Kiln's data folder; File > Feature usage dashboard (used, shown but never used, Export, Add tester files); compiled only
+2026-12-21 Feature usage: shown controls read from egui's accessibility tree (every control, no per-widget hooks), value changes counted, all hooks in ui/usage.rs; compiled only
+2026-12-21 theme::kit: Kiln's own controls mirror egui's (one finish hook), every call site moved, CLAUDE.md rule, kit tests, code-reviewer check; compiled only
+2026-12-21 theme::kit: first 41 hand-drawn controls named (kit::hand_drawn / kit::name), 152 left in UNNAMED_ALLOWED; compiled only
+2026-12-21 theme::kit: 179 of 193 hand-drawn controls named, 14 left (tasks.md); compiled only
+2026-12-21 Control names overlay (palette, Preferences > Debug in test builds) and Preferences > Feature usage switch; compiled only
+2026-12-21 Feature usage review fixes: no Ctrl+Shift+L (clashed with Forge unlock and Scribe align left), names overlay betas only, one counting switch (Preferences), calmer dashboard, question says names are in exports; compiled only
+2026-12-21 Feature usage keeps only Kiln's own wording (build/labels.rs lists src literals); user-named controls count as "<kind> (your names)" or under ui::usage::as_one groups (Layer/Project/Folder rows marked); compiled only

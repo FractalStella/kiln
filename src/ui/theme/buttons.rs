@@ -60,7 +60,7 @@ pub fn btn_wide(ui: &mut egui::Ui, text: &str, min_width: f32) -> egui::Response
     let (text, keys) = crate::theme::split_keys(text);
     let id = if destroys(text) { "delete" } else { infer_glyph(text) };
     if id.is_empty() || text.chars().count() > 30 {
-        let b = egui::Button::new(text);
+        let b = crate::theme::kit::Button::new(text);
         // shortcut_text("") still adds a spacer and widens the button: only give it a real shortcut.
         let b = if keys.is_empty() { b } else { b.shortcut_text(keys) };
         return ui.add(b.min_size(vec2(min_width, 0.0)));
@@ -120,7 +120,7 @@ pub fn btn_any(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> egui::Re
         other => {
             let plain = other.text().to_string();
             let (label, keys) = crate::theme::split_keys(&plain);
-            if destroys(label) || !keys.is_empty() { btn(ui, &plain) } else { ui.button(other) }
+            if destroys(label) || !keys.is_empty() { btn(ui, &plain) } else { ui.add(super::kit::Button::new(other)) }
         }
     }
 }

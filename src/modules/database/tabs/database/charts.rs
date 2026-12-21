@@ -252,13 +252,13 @@ pub fn float(ui: &mut egui::Ui, sheet: &mut Sheet, origin: egui::Pos2, step: (f3
         child.horizontal(|ui| {
             let a = chart.area;
             ui.add(
-                egui::TextEdit::singleline(&mut chart.title)
+                crate::theme::kit::TextEdit::singleline(&mut chart.title)
                     .id(egui::Id::unique(("db_chart_title", k)))
                     .hint_text(format!("Chart of {}:{}", formula::name_of(a.0.0, a.0.1), formula::name_of(a.1.0, a.1.1)))
                     .desired_width((inner.width() - 150.0).max(60.0)),
             );
             for (kind, name) in [(0u8, "Bar"), (1, "Line"), (2, "Pie")] {
-                if ui.selectable_label(chart.kind == kind, name).clicked() {
+                if crate::theme::kit::selectable_label(ui, chart.kind == kind, name).clicked() {
                     chart.kind = kind;
                 }
             }

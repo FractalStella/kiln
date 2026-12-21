@@ -615,8 +615,7 @@ impl Rig2d {
             ui.separator();
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new("Hole").strong().color(accent()));
-                if ui
-                    .button("Make a hole (J)")
+                if crate::theme::btn_any(ui, "Make a hole (J)")
                     .on_hover_text("Pick the Hole tool, then drag where the opening is: this object bends into it")
                     .clicked()
                 {
@@ -694,27 +693,29 @@ impl Rig2d {
                         .collect();
                     ui.horizontal(|ui| {
                         let mut pick: Option<(Option<usize>, Option<u32>)> = None;
-                        egui::ComboBox::from_id_salt(("holeon_layer", b.id)).selected_text("layer…").width(110.0).height(300.0).show_ui(
-                            ui,
-                            |ui| {
+                        crate::theme::kit::ComboBox::from_id_salt(("holeon_layer", b.id))
+                            .selected_text("layer…")
+                            .width(110.0)
+                            .height(300.0)
+                            .show_ui(ui, |ui| {
                                 for (i, n) in &layers {
-                                    if ui.selectable_label(ab.is_none() && an == Some(*i), n).clicked() {
+                                    if crate::theme::kit::selectable_label(ui, ab.is_none() && an == Some(*i), n).clicked() {
                                         pick = Some((Some(*i), None));
                                     }
                                 }
-                            },
-                        );
+                            });
                         if !doc.bones.is_empty() {
-                            egui::ComboBox::from_id_salt(("holeon_bone", b.id)).selected_text("bone…").width(110.0).height(300.0).show_ui(
-                                ui,
-                                |ui| {
+                            crate::theme::kit::ComboBox::from_id_salt(("holeon_bone", b.id))
+                                .selected_text("bone…")
+                                .width(110.0)
+                                .height(300.0)
+                                .show_ui(ui, |ui| {
                                     for bn in &doc.bones {
-                                        if ui.selectable_label(ab == Some(bn.id), &bn.name).clicked() {
+                                        if crate::theme::kit::selectable_label(ui, ab == Some(bn.id), &bn.name).clicked() {
                                             pick = Some((None, Some(bn.id)));
                                         }
                                     }
-                                },
-                            );
+                                });
                         }
                         if (an.is_some() || ab.is_some())
                             && crate::theme::small(ui, "detach")
@@ -771,9 +772,9 @@ impl Rig2d {
                             .unwrap_or_default();
                         ui.horizontal(|ui| {
                             ui.label("surface");
-                            egui::ComboBox::from_id_salt(("holesurf", b.id)).selected_text("pick a layer").show_ui(ui, |ui| {
+                            crate::theme::kit::ComboBox::from_id_salt(("holesurf", b.id)).selected_text("pick a layer").show_ui(ui, |ui| {
                                 for (i, n) in &others {
-                                    if ui.selectable_label(false, n).clicked() {
+                                    if crate::theme::kit::selectable_label(ui, false, n).clicked() {
                                         p.body = Some(*i);
                                         moved = true;
                                         done = true;
@@ -820,7 +821,7 @@ impl Rig2d {
                 continue;
             }
             if let Some(p) = &b.portal {
-                if ui.add(egui::Button::new(egui::RichText::new("Switch to an attracting hole (no path)").strong())).on_hover_text("Old path-style hole: replace it with one that pulls the object in when you move it near, and only hides what is inside the hole").clicked() {
+                if ui.add(crate::theme::kit::Button::new(egui::RichText::new("Switch to an attracting hole (no path)").strong())).on_hover_text("Old path-style hole: replace it with one that pulls the object in when you move it near, and only hides what is inside the hole").clicked() {
                 let (sn, cs) = p.rot.to_radians().sin_cos(); conv = Some((b.id, b.target, p.c, [p.c[0] + cs * p.rx, p.c[1] + sn * p.rx])); }
             }
             let (mut moved, mut done) = (false, false);
@@ -901,18 +902,18 @@ impl Rig2d {
                         .collect();
                     ui.horizontal(|ui| {
                         ui.label("surface");
-                        egui::ComboBox::from_id_salt(("bodyl", b.id))
+                        crate::theme::kit::ComboBox::from_id_salt(("bodyl", b.id))
                             .selected_text(
                                 p.body.and_then(|x| others.iter().find(|o| o.0 == x)).map_or("none".to_string(), |o| o.1.clone()),
                             )
                             .show_ui(ui, |ui| {
-                                if ui.selectable_label(p.body.is_none(), "none").clicked() {
+                                if crate::theme::kit::selectable_label(ui, p.body.is_none(), "none").clicked() {
                                     p.body = None;
                                     moved = true;
                                     done = true;
                                 }
                                 for (i, n) in &others {
-                                    if ui.selectable_label(p.body == Some(*i), n).clicked() {
+                                    if crate::theme::kit::selectable_label(ui, p.body == Some(*i), n).clicked() {
                                         p.body = Some(*i);
                                         moved = true;
                                         done = true;
@@ -987,8 +988,7 @@ impl Rig2d {
                         moved = true;
                         done = true;
                     }
-                    if ui
-                        .button("more mesh detail")
+                    if crate::theme::btn_any(ui, "more mesh detail")
                         .on_hover_text("Give the bent layers enough grid cells along their axis (<= 14 px) to curve smoothly")
                         .clicked()
                     {

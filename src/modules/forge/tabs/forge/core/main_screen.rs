@@ -58,7 +58,10 @@ impl Engine {
             let tip = format!("The scene in {name} ({})", keymap::binding(&self.xf.x.settings, keys));
             let unsaved = dirty && now == screen;
             let label = egui::RichText::new(if unsaved { format!("{name} •") } else { name.to_string() });
-            if ui.selectable_label(now == screen, if unsaved { label.color(theme::WARNING) } else { label }).on_hover_text(tip).clicked() {
+            if crate::theme::kit::selectable_label(ui, now == screen, if unsaved { label.color(theme::WARNING) } else { label })
+                .on_hover_text(tip)
+                .clicked()
+            {
                 self.main_screen(screen);
             }
         }

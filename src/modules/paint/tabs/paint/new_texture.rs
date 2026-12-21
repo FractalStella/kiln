@@ -389,7 +389,7 @@ impl Form {
         let mut out = Outcome::Open;
         egui::Grid::new("paint_new_texture").num_columns(2).spacing(vec2(12.0, 8.0)).show(ui, |ui| {
             ui.label("Name");
-            ui.add(egui::TextEdit::singleline(&mut self.name).hint_text("canvas_1").desired_width(RIGHT_W - 110.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.name).hint_text("canvas_1").desired_width(RIGHT_W - 110.0));
             ui.end_row();
 
             ui.label("Unit");
@@ -418,7 +418,9 @@ impl Form {
                 ui.add(theme::drag_value(&mut self.size.dpi).range(1..=4800).suffix(" px/in"))
                     .on_hover_text("Pixels per inch: how big the canvas prints. Sizes in mm, cm or in follow it");
                 for dpi in DPI_CHOICES {
-                    if ui.selectable_label(self.size.dpi == dpi, dpi.to_string()).on_hover_text(format!("{dpi} pixels per inch")).clicked()
+                    if crate::theme::kit::selectable_label(ui, self.size.dpi == dpi, dpi.to_string())
+                        .on_hover_text(format!("{dpi} pixels per inch"))
+                        .clicked()
                     {
                         self.size.dpi = dpi;
                     }
@@ -458,7 +460,9 @@ impl Form {
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             ui.add(
-                egui::TextEdit::singleline(&mut self.save_as).hint_text("Name this size, e.g. card_front").desired_width(RIGHT_W - 130.0),
+                crate::theme::kit::TextEdit::singleline(&mut self.save_as)
+                    .hint_text("Name this size, e.g. card_front")
+                    .desired_width(RIGHT_W - 130.0),
             );
             let can = !self.save_as.trim().is_empty() && self.size.fits_within(max);
             if theme::enabled_group(ui, can, "Name the size first", |ui| theme::btn(ui, "Save size"))
@@ -541,7 +545,7 @@ impl Form {
                 }
                 ui.add_space(8.0);
                 ui.label(egui::RichText::new("Other").size(theme::text::SMALL).color(theme::TEXT_MUTED));
-                if ui.color_edit_button_srgb(&mut self.custom).on_hover_text("Pick any colour").changed() {
+                if crate::theme::kit::color_edit_button_srgb(ui, &mut self.custom).on_hover_text("Pick any colour").changed() {
                     self.fill = Fill::Colour(self.custom);
                 }
             });
@@ -580,14 +584,17 @@ fn preset_row(ui: &mut egui::Ui, name: &str, size: Size, picked: bool, width: f3
     theme::enabled_group(ui, size.fits_within(max), &why, |ui| {
         // The size text gives way (cut short) when the row is narrow; the name never wraps.
         let detail = egui::RichText::new(detail).size(theme::text::SMALL).atom_shrink(true);
-        let r = ui.add_sized(vec2(width, 0.0), egui::Button::selectable(picked, egui::RichText::new(name)).right_text(detail).truncate());
+        let r = ui.add_sized(
+            vec2(width, 0.0),
+            crate::theme::kit::Button::selectable(picked, egui::RichText::new(name)).right_text(detail).truncate(),
+        );
         if tip.is_empty() { r.clicked() } else { r.on_hover_text(tip).clicked() }
     })
     .inner
 }
 
 fn swatch(ui: &mut egui::Ui, fill: Fill, picked: bool) -> egui::Response {
-    let (rect, r) = ui.allocate_exact_size(vec2(SWATCH, SWATCH), egui::Sense::click());
+    let (rect, r) = crate::theme::kit::hand_drawn(ui, vec2(SWATCH, SWATCH), egui::Sense::click(), "Colour swatch");
     let p = ui.painter();
     let inner = rect.shrink(3.0);
     match fill {

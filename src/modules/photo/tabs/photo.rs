@@ -339,10 +339,10 @@ impl PhotoTab {
                     ui.set_width(card.width() - 24.0);
                     ui.vertical_centered(|ui| {
                         ui.label(RichText::new("Start with a picture").size(crate::theme::text::HEADING).strong());
-                        if ui.add_sized([240.0, 28.0], egui::Button::new("Open a picture…")).clicked() {
+                        if ui.add_sized([240.0, 28.0], crate::theme::kit::Button::new("Open a picture…")).clicked() {
                             self.todo.push("open");
                         }
-                        if ui.add_sized([240.0, 28.0], egui::Button::new("Paste a screenshot (Ctrl+V)")).clicked() {
+                        if ui.add_sized([240.0, 28.0], crate::theme::kit::Button::new("Paste a screenshot (Ctrl+V)")).clicked() {
                             self.todo.push("paste");
                         }
                         ui.label(RichText::new("Or drop a picture here").small().color(theme::TEXT_MUTED));
@@ -636,9 +636,9 @@ impl PhotoTab {
         if matches!(self.tool, Tool::Pen | Tool::Arrow | Tool::Box | Tool::Text) {
             theme::section(ui, "Drawing");
             ui.horizontal_wrapped(|ui| {
-                ui.color_edit_button_srgb(&mut self.colour);
+                crate::theme::kit::color_edit_button_srgb(ui, &mut self.colour);
                 for c in [[232u8, 72, 56], [250, 190, 40], [70, 190, 90], [60, 140, 240], [255, 255, 255], [20, 20, 20]] {
-                    let (r, resp) = ui.allocate_exact_size(vec2(20.0, 20.0), egui::Sense::click());
+                    let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(20.0, 20.0), egui::Sense::click(), "Colour swatch");
                     ui.painter().rect_filled(r, 4.0, Color32::from_rgb(c[0], c[1], c[2]));
                     if resp.clicked() {
                         self.colour = c;
@@ -646,7 +646,9 @@ impl PhotoTab {
                 }
             });
             if self.tool == Tool::Text {
-                ui.add(egui::TextEdit::multiline(&mut self.words).desired_rows(2).desired_width(f32::INFINITY).hint_text("Words"));
+                ui.add(
+                    crate::theme::kit::TextEdit::multiline(&mut self.words).desired_rows(2).desired_width(f32::INFINITY).hint_text("Words"),
+                );
                 ui.add(theme::slider(&mut self.text_size, 12.0..=240.0).text("Size"));
             } else {
                 ui.add(theme::slider(&mut self.width, 1.0..=60.0).text("Width"));
@@ -655,7 +657,7 @@ impl PhotoTab {
         if self.tool == Tool::Crop {
             theme::section(ui, "Crop");
             if ui
-                .add_enabled(self.crop.is_some(), egui::Button::new("Crop to this"))
+                .add_enabled(self.crop.is_some(), crate::theme::kit::Button::new("Crop to this"))
                 .on_disabled_hover_text("Drag a crop box on the picture first")
                 .on_hover_text("Enter")
                 .clicked()
@@ -694,11 +696,11 @@ impl PhotoTab {
                 }
             }
         });
-        ui.checkbox(&mut self.keep_ratio, "Keep the shape");
-        ui.checkbox(&mut self.smooth, "Smooth (off for pixel art)");
+        crate::theme::kit::checkbox(ui, &mut self.keep_ratio, "Keep the shape");
+        crate::theme::kit::checkbox(ui, &mut self.smooth, "Smooth (off for pixel art)");
         ui.horizontal_wrapped(|ui| {
             if ui
-                .add_enabled(self.size != (self.doc.w, self.doc.h), egui::Button::new("Resize"))
+                .add_enabled(self.size != (self.doc.w, self.doc.h), crate::theme::kit::Button::new("Resize"))
                 .on_disabled_hover_text("Type a new size first")
                 .on_hover_text("Scale the whole picture")
                 .clicked()
@@ -707,7 +709,7 @@ impl PhotoTab {
                 notify(Level::Warn, "That size is not possible. Each side has to be between 1 and 12000 pixels");
             }
             if ui
-                .add_enabled(self.size != (self.doc.w, self.doc.h), egui::Button::new("Canvas only"))
+                .add_enabled(self.size != (self.doc.w, self.doc.h), crate::theme::kit::Button::new("Canvas only"))
                 .on_disabled_hover_text("Type a new size first")
                 .on_hover_text("Change the page without scaling what is on it")
                 .clicked()
@@ -743,17 +745,17 @@ impl PhotoTab {
         for k in (0..self.doc.layers.len()).rev() {
             ui.horizontal(|ui| {
                 let l = &mut self.doc.layers[k];
-                ui.checkbox(&mut l.shown, "").on_hover_text("Shown");
+                crate::theme::kit::checkbox(ui, &mut l.shown, "").on_hover_text("Shown");
                 if k == self.sel {
                     ui.add(
-                        egui::TextEdit::singleline(&mut l.name)
+                        crate::theme::kit::TextEdit::singleline(&mut l.name)
                             .id(egui::Id::unique("photo_layer_name"))
                             .desired_width((ui.available_width() - 4.0).max(40.0)),
                     )
                     .on_hover_text("Layer name");
                 } else if ui
                     .add(
-                        egui::Button::selectable(false, l.name.as_str())
+                        crate::theme::kit::Button::selectable(false, l.name.as_str())
                             .right_text("")
                             .truncate()
                             .min_size(vec2((ui.available_width() - 4.0).max(40.0), 22.0)),
@@ -768,10 +770,18 @@ impl PhotoTab {
         }
         let count = self.doc.layers.len();
         ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(self.sel + 1 < count, egui::Button::new("Up")).on_disabled_hover_text("Already at the top").clicked() {
+            if ui
+                .add_enabled(self.sel + 1 < count, crate::theme::kit::Button::new("Up"))
+                .on_disabled_hover_text("Already at the top")
+                .clicked()
+            {
                 act = Some((self.sel, 0));
             }
-            if ui.add_enabled(self.sel > 0, egui::Button::new("Down")).on_disabled_hover_text("Already at the bottom").clicked() {
+            if ui
+                .add_enabled(self.sel > 0, crate::theme::kit::Button::new("Down"))
+                .on_disabled_hover_text("Already at the bottom")
+                .clicked()
+            {
                 act = Some((self.sel, 1));
             }
             if crate::theme::btn(ui, "Copy layer").clicked() {
@@ -783,7 +793,11 @@ impl PhotoTab {
             {
                 act = Some((self.sel, 3));
             }
-            if ui.add_enabled(count > 1, egui::Button::new("Merge all")).on_disabled_hover_text("Needs at least two layers").clicked() {
+            if ui
+                .add_enabled(count > 1, crate::theme::kit::Button::new("Merge all"))
+                .on_disabled_hover_text("Needs at least two layers")
+                .clicked()
+            {
                 act = Some((self.sel, 4));
             }
         });
@@ -837,14 +851,20 @@ impl PhotoTab {
             }
         }
         ui.horizontal(|ui| {
-            if ui.add_enabled(!self.adjust.is_neutral(), egui::Button::new("Apply")).on_disabled_hover_text("Move a slider first").clicked()
+            if ui
+                .add_enabled(!self.adjust.is_neutral(), crate::theme::kit::Button::new("Apply"))
+                .on_disabled_hover_text("Move a slider first")
+                .clicked()
             {
                 let a = self.adjust;
                 self.change_layer(|i| a.apply(i));
                 self.adjust = Adjust::default();
                 self.preview = None;
             }
-            if ui.add_enabled(!self.adjust.is_neutral(), egui::Button::new("Reset")).on_disabled_hover_text("Move a slider first").clicked()
+            if ui
+                .add_enabled(!self.adjust.is_neutral(), crate::theme::kit::Button::new("Reset"))
+                .on_disabled_hover_text("Move a slider first")
+                .clicked()
             {
                 self.adjust = Adjust::default();
                 self.preview = None;

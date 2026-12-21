@@ -265,12 +265,12 @@ impl CubePreview {
 pub fn cube_controls(ui: &mut egui::Ui, o: &mut CubeOpts) {
     ui.horizontal(|ui| {
         ui.label("repeat");
-        egui::ComboBox::from_id_salt("cube_reps").selected_text(format!("x{}", o.reps)).width(50.0).show_ui(ui, |ui| {
+        crate::theme::kit::ComboBox::from_id_salt("cube_reps").selected_text(format!("x{}", o.reps)).width(50.0).show_ui(ui, |ui| {
             for n in [1u32, 2, 3, 4, 6] {
-                ui.selectable_value(&mut o.reps, n, format!("x{n}"));
+                crate::theme::kit::selectable_value(ui, &mut o.reps, n, format!("x{n}"));
             }
         });
-        ui.checkbox(&mut o.nearest, "nearest");
-        ui.checkbox(&mut o.spin, "spin");
+        crate::theme::kit::checkbox(ui, &mut o.nearest, "nearest");
+        crate::theme::kit::checkbox(ui, &mut o.spin, "spin");
     });
 }

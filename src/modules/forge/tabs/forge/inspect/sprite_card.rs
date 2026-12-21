@@ -78,7 +78,7 @@ impl Engine {
                 }
             };
             ui.horizontal(|ui| {
-                let (small, response) = ui.allocate_exact_size(vec2(34.0, 24.0), egui::Sense::click());
+                let (small, response) = crate::theme::kit::hand_drawn(ui, vec2(34.0, 24.0), egui::Sense::click(), "Sprite preview");
                 ui.painter().rect_filled(small, 3.0, theme::BACKGROUND);
                 if let Some(t) = &shown {
                     let s = t.size_vec2();
@@ -102,8 +102,7 @@ impl Engine {
                     choose(acts);
                 }
                 if !slot.res.is_empty()
-                    && ui
-                        .selectable_label(open, if open { "Hide preview" } else { "Preview" })
+                    && crate::theme::kit::selectable_label(ui, open, if open { "Hide preview" } else { "Preview" })
                         .on_hover_text("Show the picture large: remove it, or pick a frame of a sprite sheet")
                         .clicked()
                 {
@@ -123,7 +122,7 @@ impl Engine {
                 }
                 None => vec2(wide, 40.0),
             };
-            let (area, response) = ui.allocate_exact_size(vec2(wide, size.y), egui::Sense::click());
+            let (area, response) = crate::theme::kit::hand_drawn(ui, vec2(wide, size.y), egui::Sense::click(), "Sprite picture");
             let view = Rect::from_center_size(area.center(), size);
             let painter = ui.painter_at(area);
             painter.rect_filled(area, 4.0, theme::BACKGROUND);
@@ -194,10 +193,10 @@ impl Engine {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new("Sheet").size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY))
                         .on_hover_text("A sprite sheet holds many frames in one picture. Say how many there are across and down");
-                    if ui.add(egui::DragValue::new(&mut h).range(1..=256).speed(0.05).suffix(" across")).changed() {
+                    if ui.add(crate::theme::kit::DragValue::new(&mut h).range(1..=256).speed(0.05).suffix(" across")).changed() {
                         set(acts, "hframes", h.to_string());
                     }
-                    if ui.add(egui::DragValue::new(&mut v).range(1..=256).speed(0.05).suffix(" down")).changed() {
+                    if ui.add(crate::theme::kit::DragValue::new(&mut v).range(1..=256).speed(0.05).suffix(" down")).changed() {
                         set(acts, "vframes", v.to_string());
                     }
                 });

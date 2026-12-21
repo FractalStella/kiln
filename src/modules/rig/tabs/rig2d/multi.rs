@@ -262,8 +262,7 @@ impl Rig2d {
         };
         if nodes.len() > 1 && crate::theme::btn(ui, "Group meshes (deform group)").on_hover_text("Group the selected layers and skin them all to the same bones (the selected bones, else the bones they already use) so they deform together").clicked() { self.group_meshes(); return true; }
         if nodes.len() > 1
-            && ui
-                .button("Merge layers")
+            && crate::theme::btn_any(ui, "Merge layers")
                 .on_hover_text("Rasterise the selected layers (blend, opacity, masks, deformation) into one new layer")
                 .clicked()
         {

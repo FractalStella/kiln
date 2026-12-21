@@ -416,7 +416,8 @@ impl Paint {
                                 changed = true;
                             }
                         }
-                        let (rect, thumb) = ui.allocate_exact_size(egui::vec2(PREVIEW, PREVIEW), egui::Sense::click());
+                        let (rect, thumb) =
+                            crate::theme::kit::hand_drawn(ui, egui::vec2(PREVIEW, PREVIEW), egui::Sense::click(), "Layer preview");
                         thumb_clicked = thumb.clicked();
                         if l.folder {
                             let kind = layers::LayerKind::Folder;
@@ -452,7 +453,7 @@ impl Paint {
                         // The mask's preview (QA-0194): click paints on it, Shift+click turns it off or on, Alt+click
                         // shows it alone on the canvas, Ctrl+click selects from it.
                         if let Some(t) = &mask_preview {
-                            let (mrect, mresp) = ui.allocate_exact_size(egui::vec2(PREVIEW, PREVIEW), egui::Sense::click());
+                            let (mrect, mresp) = crate::theme::kit::hand_drawn(ui, egui::vec2(PREVIEW, PREVIEW), egui::Sense::click(), tip);
                             let p = ui.painter();
                             p.rect_filled(mrect, 2.0, crate::theme::CONTROL);
                             let fit = t.size_vec2() * (PREVIEW / t.size_vec2().max_elem().max(1.0));
@@ -501,7 +502,7 @@ impl Paint {
                         let name_w = (ui.available_width() - badge_w).max(40.0);
                         if renaming {
                             // Finite width: an infinite one made the highlighted row wider than the dock (QA-0141).
-                            let name = ui.add(egui::TextEdit::singleline(&mut l.name).id(edit_id).desired_width(name_w));
+                            let name = ui.add(crate::theme::kit::TextEdit::singleline(&mut l.name).id(edit_id).desired_width(name_w));
                             if name.lost_focus() {
                                 ui.data_mut(|d| d.insert_temp(edit_id, false));
                             } else {
@@ -692,12 +693,12 @@ impl Paint {
         let l = &mut d.stack.list[active];
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = size::GAP_S;
-            egui::ComboBox::from_id_salt("paint_layer_mode")
+            crate::theme::kit::ComboBox::from_id_salt("paint_layer_mode")
                 .width(LAYER_MODE_W)
                 .selected_text(layers::MODES[l.mode as usize % layers::MODES.len()])
                 .show_ui(ui, |ui| {
                     for (k, name) in layers::MODES.iter().enumerate() {
-                        *changed |= ui.selectable_value(&mut l.mode, k as u8, *name).changed();
+                        *changed |= crate::theme::kit::selectable_value(ui, &mut l.mode, k as u8, *name).changed();
                     }
                 })
                 .response
@@ -961,9 +962,9 @@ impl Paint {
         let (brush, second) = (self.paint_colour(1), self.paint_colour(2));
         let (mut raster, before) = (false, fill);
         dock_form(ui, |ui| {
-            egui::ComboBox::from_id_salt("paint_fill_kind").selected_text(fill.kind.name()).show_ui(ui, |ui| {
+            crate::theme::kit::ComboBox::from_id_salt("paint_fill_kind").selected_text(fill.kind.name()).show_ui(ui, |ui| {
                 for kind in layers::FILL_KINDS {
-                    ui.selectable_value(&mut fill.kind, kind, kind.name());
+                    crate::theme::kit::selectable_value(ui, &mut fill.kind, kind, kind.name());
                 }
             });
             let mut cell = fill.cell as f32;

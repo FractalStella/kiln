@@ -241,7 +241,7 @@ const HANDLE_H: f32 = 12.0;
 pub fn preset_row(ui: &mut egui::Ui, stops: &mut Vec<Stop>) {
     ui.horizontal_wrapped(|ui| {
         for (name, set) in presets() {
-            let (rect, resp) = ui.allocate_exact_size(vec2(34.0, 18.0), egui::Sense::click());
+            let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(34.0, 18.0), egui::Sense::click(), name);
             let p = ui.painter_at(rect);
             strip(&p, rect, &set);
             let edge = if resp.hovered() { crate::theme::TEXT } else { crate::theme::SEPARATOR };
@@ -323,7 +323,7 @@ pub fn editor(ui: &mut egui::Ui, stops: &mut Vec<Stop>, id: egui::Id) {
     }
     ui.horizontal(|ui| {
         if let Some(s) = stops.get_mut(sel) {
-            ui.color_edit_button_srgba_unmultiplied(&mut s.col);
+            crate::theme::kit::color_edit_button_srgba_unmultiplied(ui, &mut s.col);
             let mut pct = s.at * 100.0;
             if ui.add(crate::theme::drag_value(&mut pct).range(0.0..=100.0).suffix(" %")).changed() {
                 s.at = (pct / 100.0).clamp(0.0, 1.0);

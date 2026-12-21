@@ -109,11 +109,11 @@ impl Proofing {
         ui.horizontal_wrapped(|ui| {
             if !self.found.is_empty() {
                 let mut pick = None;
-                egui::ComboBox::from_id_salt("scribe_dictionary")
+                crate::theme::kit::ComboBox::from_id_salt("scribe_dictionary")
                     .selected_text(self.chosen.as_ref().map_or_else(|| "Dictionary".to_string(), &name))
                     .show_ui(ui, |ui| {
                         for p in &self.found {
-                            if ui.selectable_label(self.chosen.as_ref() == Some(p), name(p)).clicked() {
+                            if crate::theme::kit::selectable_label(ui, self.chosen.as_ref() == Some(p), name(p)).clicked() {
                                 pick = Some(p.clone());
                             }
                         }
@@ -122,8 +122,7 @@ impl Proofing {
                     self.load(p, ui.ctx());
                 }
             }
-            if ui
-                .button("Add a dictionary…")
+            if crate::theme::btn_any(ui, "Add a dictionary…")
                 .on_hover_text("A Hunspell .dic file (keep its .aff next to it) or a plain list with one word per line")
                 .clicked()
             {
@@ -193,7 +192,7 @@ impl Proofing {
                         ui.set_width(ui.available_width());
                         ui.add(egui::Label::new(RichText::new(&i.message).small().color(theme::TEXT_SECONDARY)).wrap());
                         if ui
-                            .add(egui::Button::new(format!("…{before}[{bad}]{after}…")).wrap().frame_when_inactive(false))
+                            .add(crate::theme::kit::Button::new(format!("…{before}[{bad}]{after}…")).wrap().frame_when_inactive(false))
                             .on_hover_text("Show it on the page")
                             .clicked()
                         {
@@ -238,7 +237,7 @@ impl Proofing {
 pub(super) fn font_menu(ui: &mut egui::Ui, ed: &mut Editor, st: &Style, filter: &mut String) {
     let cur = st.font.unwrap_or(Font::Sans);
     let label = st.face.clone().unwrap_or_else(|| cur.label().to_string());
-    egui::ComboBox::from_id_salt("scribe_font")
+    crate::theme::kit::ComboBox::from_id_salt("scribe_font")
         .width(128.0)
         .height(520.0)
         .selected_text(label)
@@ -247,7 +246,7 @@ pub(super) fn font_menu(ui: &mut egui::Ui, ed: &mut Editor, st: &Style, filter: 
             ui.set_min_width(250.0);
             theme::section(ui, "Built in");
             for fo in [Font::Sans, Font::Serif, Font::Display, Font::Mono] {
-                if ui.selectable_label(st.face.is_none() && cur == fo, fo.label()).clicked() {
+                if crate::theme::kit::selectable_label(ui, st.face.is_none() && cur == fo, fo.label()).clicked() {
                     ed.style(move |s| {
                         s.face = None;
                         s.font = if fo == Font::Sans { None } else { Some(fo) };
@@ -270,7 +269,7 @@ pub(super) fn font_menu(ui: &mut egui::Ui, ed: &mut Editor, st: &Style, filter: 
                     ui.label(RichText::new("Looking for fonts…").color(theme::TEXT_MUTED));
                 }
                 Some(list) => {
-                    ui.add(egui::TextEdit::singleline(filter).hint_text("Search fonts").desired_width(f32::INFINITY));
+                    ui.add(crate::theme::kit::TextEdit::singleline(filter).hint_text("Search fonts").desired_width(f32::INFINITY));
                     let want = filter.to_lowercase();
                     let names: Vec<&String> = list.keys().filter(|n| n.to_lowercase().contains(&want)).collect();
                     if names.is_empty() {
@@ -282,7 +281,7 @@ pub(super) fn font_menu(ui: &mut egui::Ui, ed: &mut Editor, st: &Style, filter: 
                         names.len(),
                         |ui, range| {
                             for n in &names[range] {
-                                if ui.selectable_label(st.face.as_deref() == Some(n.as_str()), n.as_str()).clicked() {
+                                if crate::theme::kit::selectable_label(ui, st.face.as_deref() == Some(n.as_str()), n.as_str()).clicked() {
                                     let n = n.to_string();
                                     ed.style(move |s| s.face = Some(n.clone()));
                                     ui.close();
@@ -371,14 +370,14 @@ pub(super) fn ruler(ui: &mut egui::Ui, ed: &mut Editor) {
 impl Scribe {
     pub(super) fn menu_bar(&mut self, ui: &mut egui::Ui) {
         let item = |ui: &mut egui::Ui, label: &str, keys: &str| {
-            let r = ui.add(egui::Button::new(label).shortcut_text(keys)).clicked();
+            let r = ui.add(crate::theme::kit::Button::new(label).shortcut_text(keys)).clicked();
             if r {
                 ui.close();
             }
             r
         };
         egui::MenuBar::new().ui(ui, |ui| {
-            ui.menu_button("Document", |ui| {
+            crate::theme::kit::menu_button(ui, "Document", |ui| {
                 ui.set_min_width(250.0);
                 if item(ui, "Open a document…", "Ctrl+O") {
                     self.todo.push("open");
@@ -395,13 +394,13 @@ impl Scribe {
                     }
                 }
                 ui.separator();
-                ui.menu_button("Page setup", |ui| {
+                crate::theme::kit::menu_button(ui, "Page setup", |ui| {
                     if Self::page_setup(ui, &mut self.ed.doc) {
                         self.ed.rev += 1;
                     }
                 });
             });
-            ui.menu_button("Edit", |ui| {
+            crate::theme::kit::menu_button(ui, "Edit", |ui| {
                 ui.set_min_width(220.0);
                 if item(ui, "Undo", "Ctrl+Z") {
                     self.ed.undo();
@@ -429,11 +428,11 @@ impl Scribe {
                     self.todo.push("replace");
                 }
             });
-            ui.menu_button("View", |ui| {
+            crate::theme::kit::menu_button(ui, "View", |ui| {
                 ui.set_min_width(200.0);
-                ui.checkbox(&mut self.outline, "Outline");
-                ui.checkbox(&mut self.ruler, "Ruler");
-                ui.checkbox(&mut self.proofing.open, "Proofreading");
+                crate::theme::kit::checkbox(ui, &mut self.outline, "Outline");
+                crate::theme::kit::checkbox(ui, &mut self.ruler, "Ruler");
+                crate::theme::kit::checkbox(ui, &mut self.proofing.open, "Proofreading");
                 ui.separator();
                 for z in [0.75, 1.0, 1.25, 1.5] {
                     if item(ui, &format!("Zoom {:.0}%", z * 100.0), "") {
@@ -441,12 +440,12 @@ impl Scribe {
                     }
                 }
             });
-            ui.menu_button("Insert", |ui| {
+            crate::theme::kit::menu_button(ui, "Insert", |ui| {
                 ui.set_min_width(220.0);
                 if item(ui, "Picture…", "") {
                     self.todo.push("image");
                 }
-                ui.menu_button("Table", |ui| {
+                crate::theme::kit::menu_button(ui, "Table", |ui| {
                     for (r, c) in [(2, 2), (3, 3), (4, 3), (5, 4), (8, 5)] {
                         if crate::theme::btn_any(ui, format!("{c} columns × {r} rows")).clicked() {
                             self.ed.insert_table(r, c);
@@ -463,14 +462,14 @@ impl Scribe {
                 if item(ui, "Page break", "Ctrl+Enter") {
                     self.ed.page_break();
                 }
-                ui.menu_button("Special character", |ui| {
+                crate::theme::kit::menu_button(ui, "Special character", |ui| {
                     ui.set_max_width(240.0);
                     ui.horizontal_wrapped(|ui| {
                         for s in SYMBOLS {
                             if ui
                                 .add_sized(
                                     [28.0, 26.0],
-                                    egui::Button::new(s)
+                                    crate::theme::kit::Button::new(s)
                                         .wrap_mode(egui::TextWrapMode::Extend)
                                         .min_size(vec2(28.0, crate::theme::size::CONTROL)),
                                 )
@@ -487,7 +486,7 @@ impl Scribe {
                     self.ed.insert_text(&format!("{y:04}-{m:02}-{d:02}"));
                 }
             });
-            ui.menu_button("Format", |ui| {
+            crate::theme::kit::menu_button(ui, "Format", |ui| {
                 ui.set_min_width(240.0);
                 if item(ui, "Bold", "Ctrl+B") {
                     self.ed.toggle(|s| s.bold, |s, v| s.bold = v);
@@ -507,7 +506,7 @@ impl Scribe {
                     self.ed.style(move |s| s.script = if on { 0 } else { -1 });
                 }
                 ui.separator();
-                ui.menu_button("Paragraph style", |ui| {
+                crate::theme::kit::menu_button(ui, "Paragraph style", |ui| {
                     for k in Kind::ALL {
                         if crate::theme::btn_any(ui, k.label()).clicked() {
                             self.ed.set_kind(k);
@@ -515,7 +514,7 @@ impl Scribe {
                         }
                     }
                 });
-                ui.menu_button("Change case", |ui| {
+                crate::theme::kit::menu_button(ui, "Change case", |ui| {
                     for (label, how) in [("UPPERCASE", 0u8), ("lowercase", 1), ("Title Case", 2)] {
                         if crate::theme::btn_any(ui, label).clicked() {
                             if self.ed.has_sel() {
@@ -537,7 +536,7 @@ impl Scribe {
                     self.ed.clear_format();
                 }
             });
-            ui.menu_button("Tools", |ui| {
+            crate::theme::kit::menu_button(ui, "Tools", |ui| {
                 ui.set_min_width(220.0);
                 if item(ui, "Spelling and grammar", "F7") {
                     self.proofing.open = true;
@@ -576,7 +575,10 @@ impl Scribe {
                 )
                 .on_hover_text(format!("{chars} characters"));
                 if ui
-                    .add(egui::Button::new(if proofing { "Proofreading on" } else { "Check spelling and grammar" }).selected(proofing))
+                    .add(
+                        crate::theme::kit::Button::new(if proofing { "Proofreading on" } else { "Check spelling and grammar" })
+                            .selected(proofing),
+                    )
                     .on_hover_text("F7")
                     .clicked()
                 {
@@ -588,7 +590,7 @@ impl Scribe {
                     zoom = (zoom + 0.1).min(3.0);
                 }
                 ui.spacing_mut().slider_width = 110.0;
-                ui.add(egui::Slider::new(&mut zoom, 0.4..=3.0).show_value(false));
+                ui.add(crate::theme::kit::Slider::new(&mut zoom, 0.4..=3.0).show_value(false));
                 if crate::theme::btn(ui, "−").on_hover_text("Zoom out").clicked() {
                     zoom = (zoom - 0.1).max(0.4);
                 }

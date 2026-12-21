@@ -5,7 +5,7 @@ use egui::{Align2, FontId, RichText, Sense};
 pub fn sec(ui: &mut egui::Ui, id: &str, title: &str, default_open: bool) -> bool {
     let key = ui.make_persistent_id(("rig2d_sec", id));
     let mut open = ui.data_mut(|d| *d.get_persisted_mut_or(key, default_open));
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::click());
+    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 22.0), Sense::click(), "Section header");
     let p = ui.painter();
     p.rect_filled(rect, 0.0, if resp.hovered() { theme::CONTROL } else { theme::DOCK });
     p.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, theme::ACCENT);
@@ -36,7 +36,7 @@ pub fn inline_glyph(ui: &mut egui::Ui, id: &str, col: Color32) {
     theme::glyph(ui.painter(), id, r.center(), col);
 }
 pub fn menu_item(ui: &mut egui::Ui, glyph: &str, text: &str, tip: &str) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width().max(200.0), 24.0), Sense::click());
+    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width().max(200.0), 24.0), Sense::click(), "Field");
     let p = ui.painter();
     let hot = resp.hovered();
     if hot {
@@ -159,7 +159,7 @@ impl Rig2d {
                     crate::forge_ui::toggle(ui, &mut self.qa.show_names, "Bone names", "");
                     ui.separator(); ui.label(RichText::new("Posing").small().color(theme::TEXT_MUTED));
                     crate::forge_ui::toggle(ui, &mut self.qa.ik, "IK drag", "Animate mode: dragging a bone bends its chain so the bone's tip follows the mouse (like Moho's bone tool / Spine IK). Alt+drag still moves a bone");
-                    ui.add_enabled(self.qa.ik, egui::Checkbox::new(&mut self.qa.ik_full, "Whole chain")).on_disabled_hover_text("Turn IK on first").on_hover_text("Off: the bone and its parent bend (arms, legs). On: every bone up to the root follows. A locked bone stops the chain");
+                    ui.add_enabled(self.qa.ik, crate::theme::kit::Checkbox::new(&mut self.qa.ik_full, "Whole chain")).on_disabled_hover_text("Turn IK on first").on_hover_text("Off: the bone and its parent bend (arms, legs). On: every bone up to the root follows. A locked bone stops the chain");
                     ui.separator(); ui.label(RichText::new("Preview").small().color(theme::TEXT_MUTED));
                     if crate::forge_ui::toggle(ui, &mut self.fx_on, "Effects", "Layer effects and effect layers while playing or in Animate mode") { self.dirty = true; }
                     if crate::forge_ui::toggle(ui, &mut self.x.phys_on, "Bone physics", "Jiggle, gravity and wind in the preview. Exports always bake it in.") { self.dirty = true; }
@@ -288,7 +288,7 @@ impl Rig2d {
                             if ui
                                 .add_sized(
                                     [130.0, 30.0],
-                                    egui::Button::new(RichText::new("Open file…").strong().color(theme::TEXT))
+                                    crate::theme::kit::Button::new(RichText::new("Open file…").strong().color(theme::TEXT))
                                         .wrap_mode(egui::TextWrapMode::Extend)
                                         .fill(theme::ACCENT_FILL)
                                         .stroke(Stroke::new(1.0, theme::ACCENT))

@@ -11,7 +11,7 @@ pub(super) fn clip_list(ui: &mut egui::Ui, anims: &[(u32, String)], cur: Option<
         let r = ui
             .add_sized(
                 [ui.available_width().max(120.0), 20.0],
-                egui::Button::new(n).selected(sel).frame(sel).sense(egui::Sense::click_and_drag()),
+                crate::theme::kit::Button::new(n).selected(sel).frame(sel).sense(egui::Sense::click_and_drag()),
             )
             .on_hover_text("Click to edit this clip. Drag it up or down to change the clip order (also the order of exported clips)");
         if r.clicked() {
@@ -262,7 +262,11 @@ impl Rig2d {
             }
             ui.close();
         }
-        if ui.add_enabled(self.anim.is_some(), egui::Button::new("Duplicate clip")).on_disabled_hover_text("Make a clip first").clicked() {
+        if ui
+            .add_enabled(self.anim.is_some(), crate::theme::kit::Button::new("Duplicate clip"))
+            .on_disabled_hover_text("Make a clip first")
+            .clicked()
+        {
             if let Some(a) = self.cur_anim().cloned() {
                 if let Some(d) = self.doc.as_mut() {
                     let mut c = a;
@@ -280,7 +284,8 @@ impl Rig2d {
             if let Some(a) = self.doc.as_mut().and_then(|d| d.anims.iter_mut().find(|a| a.id == aid)) {
                 ui.horizontal(|ui| {
                     ui.label("Name");
-                    let r = ui.add(egui::TextEdit::singleline(&mut a.name).desired_width(120.0).align(egui::Align2::LEFT_CENTER));
+                    let r =
+                        ui.add(crate::theme::kit::TextEdit::singleline(&mut a.name).desired_width(120.0).align(egui::Align2::LEFT_CENTER));
                     done = r.lost_focus();
                 });
             }
@@ -297,8 +302,7 @@ impl Rig2d {
     pub(super) fn keys_menu(&mut self, ui: &mut egui::Ui) {
         let n = self.x.ksel.len();
         ui.label(egui::RichText::new(crate::pl(format!("{n} key(s) selected"))).small().color(theme::TEXT_MUTED));
-        if ui
-            .button("Select all  (Ctrl+A)")
+        if crate::theme::btn_any(ui, "Select all  (Ctrl+A)")
             .on_hover_text(
                 "All keys of the selected target; with All targets ticked, every target (Ctrl+Shift+A always selects every target)",
             )
@@ -308,13 +312,12 @@ impl Rig2d {
             ui.close();
         }
         let any = n > 0 || !self.x.frames.is_empty();
-        if ui.add_enabled(any, egui::Button::new("Select none")).on_disabled_hover_text("Select keys first").clicked() {
+        if ui.add_enabled(any, crate::theme::kit::Button::new("Select none")).on_disabled_hover_text("Select keys first").clicked() {
             self.x.ksel.clear();
             self.x.frames.clear();
             ui.close();
         }
-        if ui
-            .button("Select frame at playhead")
+        if crate::theme::btn_any(ui, "Select frame at playhead")
             .on_hover_text("Every key of every bone and layer at the playhead (same as clicking the All keys row)")
             .clicked()
         {
@@ -329,9 +332,9 @@ impl Rig2d {
                     s.ch.and_then(|c| tr.chan(c).iter().find(|k| tq(k.t) == s.t)).map(|k| k.e)
                 })
             });
-            ui.menu_button(format!("Ease: {:?}", first.unwrap_or(Ease::Linear)), |ui| {
+            crate::theme::kit::menu_button(ui, format!("Ease: {:?}", first.unwrap_or(Ease::Linear)), |ui| {
                 for x in [Ease::Linear, Ease::Smooth, Ease::In, Ease::Out, Ease::Step, Ease::Bezier] {
-                    if ui.selectable_label(first == Some(x), format!("{x:?}")).clicked() {
+                    if crate::theme::kit::selectable_label(ui, first == Some(x), format!("{x:?}")).clicked() {
                         self.edit_keys(|a, sel| {
                             set_ease(a, sel, x);
                             true
@@ -341,12 +344,12 @@ impl Rig2d {
                 }
             });
         }
-        if ui.add_enabled(any, egui::Button::new("Copy  (Ctrl+C)")).on_disabled_hover_text("Select keys first").clicked() {
+        if ui.add_enabled(any, crate::theme::kit::Button::new("Copy  (Ctrl+C)")).on_disabled_hover_text("Select keys first").clicked() {
             self.copy_keys_cmd();
             ui.close();
         }
         if ui
-            .add_enabled(!self.x.clip.is_empty() || !self.x.xclip.is_empty(), egui::Button::new("Paste at playhead  (Ctrl+V)"))
+            .add_enabled(!self.x.clip.is_empty() || !self.x.xclip.is_empty(), crate::theme::kit::Button::new("Paste at playhead  (Ctrl+V)"))
             .on_disabled_hover_text("Copy keys first")
             .on_hover_text("A clipboard from one target can be pasted onto another selected bone / layer")
             .clicked()
@@ -355,7 +358,7 @@ impl Rig2d {
             ui.close();
         }
         if ui
-            .add_enabled(any, egui::Button::new("Duplicate at playhead"))
+            .add_enabled(any, crate::theme::kit::Button::new("Duplicate at playhead"))
             .on_disabled_hover_text("Select keys first")
             .on_hover_text("Copy the selected keys and paste them at the playhead in one go")
             .clicked()
@@ -372,8 +375,7 @@ impl Rig2d {
         crate::theme::enabled_group(ui, n > 0, "Select some keys first", |ui| {
             ui.horizontal(|ui| {
                 ui.add(crate::theme::drag_value(&mut self.x.tscale).speed(0.01).range(0.1..=8.0).prefix("x "));
-                if ui
-                    .button("Scale timing")
+                if crate::theme::btn_any(ui, "Scale timing")
                     .on_hover_text(
                         "Scale the selected keys' times about the playhead (or the first selected key when the playhead is outside them)",
                     )
@@ -391,16 +393,14 @@ impl Rig2d {
             })
         });
         ui.separator();
-        if ui
-            .button("Loop: ping-pong")
+        if crate::theme::btn_any(ui, "Loop: ping-pong")
             .on_hover_text("Append mirrored copies of all existing keys, in reverse order, after the last key. Extends the clip.")
             .clicked()
         {
             self.loop_cmd(true);
             ui.close();
         }
-        if ui
-            .button("Loop: repeat the first key")
+        if crate::theme::btn_any(ui, "Loop: repeat the first key")
             .on_hover_text("Append a copy of the first key so the animation loops seamlessly")
             .clicked()
         {
@@ -450,10 +450,10 @@ impl Rig2d {
             let anims: Vec<(u32, String)> = self.doc.as_ref().map(|d| d.anims.iter().map(|a| (a.id, a.name.clone())).collect()).unwrap_or_default();
             let cur_name = self.cur_anim().map(|a| a.name.clone()).unwrap_or_else(|| "(no clip)".into());
             let (mut pick, mut drop) = (None, None);
-            egui::ComboBox::from_id_salt("anim").width(120.0).selected_text(cur_name).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| { (pick, drop) = clip_list(ui, &anims, self.anim); }).response.on_hover_text("The animation clip being edited. Open it and drag clips to reorder them");
+            crate::theme::kit::ComboBox::from_id_salt("anim").width(120.0).selected_text(cur_name).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| { (pick, drop) = clip_list(ui, &anims, self.anim); }).response.on_hover_text("The animation clip being edited. Open it and drag clips to reorder them");
             if let Some(id) = pick { self.anim = Some(id); self.t = 0.0; self.x.ksel.clear(); self.x.frames.clear(); self.dirty = true; self.refresh_pose(); }
             if let Some((aid, slot)) = drop { self.drop_clip(aid, slot); }
-            ui.menu_button("Clip", |ui| self.clip_menu(ui)).response.on_hover_text("New, duplicate, rename or delete animation clips");
+            crate::theme::kit::menu_button(ui, "Clip", |ui| self.clip_menu(ui)).response.on_hover_text("New, duplicate, rename or delete animation clips");
             ui.separator();
             if theme::tool_button(ui, if self.playing { "stop" } else { "play" }, self.playing, if self.playing { "Stop" } else { "Play" }, "Space", "Play the current animation from the playhead").clicked() { self.toggle_play(); }
             let len = self.cur_anim().map_or(0.0, |a| a.length);
@@ -469,13 +469,13 @@ impl Rig2d {
                 if changed { bump_rev(); self.dirty = true; } if done { self.commit(); } }
             if theme::tool_button(ui, "key", false, "Key the selection", "I", "Record position, rotation and scale of the selection at the playhead").clicked() { self.key_selected(); }
             if crate::theme::btn(ui, "Key all").on_hover_text("Shift+I: key every bone and every unskinned layer at the playhead (the whole pose)").clicked() { self.key_all(); }
-            ui.menu_button("Reset", |ui| {
+            crate::theme::kit::menu_button(ui, "Reset", |ui| {
                 if crate::theme::btn(ui, "Bones to Setup pose + key  (Shift+R)").on_hover_text("The selected bones (all bones when none is selected) go back to their Setup pose and get a key at the playhead").clicked() { self.reset_to_setup(); ui.close(); }
                 if crate::theme::btn(ui, "Mesh deform to Setup + key").on_hover_text("The selected layers' mesh points (every deformed layer when none is selected) go back to their Setup shape and get a deform key at the playhead").clicked() { self.reset_deform(); ui.close(); }
             }).response.on_hover_text("Put bones or mesh deforms back to the Setup pose and key it at the playhead");
             if !self.qa.simple {
             if crate::theme::btn(ui, "Clean up").on_hover_text("Remove keys that change nothing in this clip (the motion stays exactly the same)").clicked() { self.clean_keys(); }
-            egui::ComboBox::from_id_salt("pb_speed").width(58.0).selected_text(format!("{}x", self.qa.speed)).show_ui(ui, |ui| { for s in [0.1f32, 0.25, 0.5, 1.0, 1.5, 2.0] { ui.selectable_value(&mut self.qa.speed, s, format!("{s}x")); } }).response.on_hover_text("Playback speed of the preview (exports keep the real timing)");
+            crate::theme::kit::ComboBox::from_id_salt("pb_speed").width(58.0).selected_text(format!("{}x", self.qa.speed)).show_ui(ui, |ui| { for s in [0.1f32, 0.25, 0.5, 1.0, 1.5, 2.0] { crate::theme::kit::selectable_value(ui, &mut self.qa.speed, s, format!("{s}x")); } }).response.on_hover_text("Playback speed of the preview (exports keep the real timing)");
             crate::forge_ui::toggle(ui, &mut self.qa.rest_key, "Rest at 0", "Like Moho's frame 0: the first key you set later than 0 s also keys the Setup pose at 0 s, so the animation starts from the rest pose");
             ui.separator();
             if theme::tool_button(ui, "dope", !self.x.curves, "Dope sheet", "", "Keys as diamonds on rows").clicked() { self.x.curves = false; }
@@ -483,7 +483,7 @@ impl Rig2d {
             }
             crate::forge_ui::toggle(ui, &mut self.x.tl_all, "All targets", "Show / select / loop the keys of every animated bone and layer, not just the selection");
             let n = self.x.ksel.len();
-            ui.menu_button(if n > 0 { format!("Keys ({n})") } else { "Keys".to_string() }, |ui| self.keys_menu(ui)).response.on_hover_text("Ease, copy, paste, scale, loop and delete keys (also: right-click the keys)");
+            crate::theme::kit::menu_button(ui, if n > 0 { format!("Keys ({n})") } else { "Keys".to_string() }, |ui| self.keys_menu(ui)).response.on_hover_text("Ease, copy, paste, scale, loop and delete keys (also: right-click the keys)");
             if !self.qa.simple { fx_tracks::toolbar(self, ui); }
         });
         if let Some(cid) = self.x.del_clip {

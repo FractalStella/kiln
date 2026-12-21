@@ -614,7 +614,7 @@ impl Library {
                 ui.horizontal(|ui| {
                     let (dot, _) = ui.allocate_exact_size(vec2(8.0, 18.0), Sense::hover());
                     ui.painter().circle_filled(dot.center(), 4.0, k.map_or(crate::theme::TEXT_MUTED, insight::colour_of));
-                    if ui.selectable_label(s.filter.kind == k, label).clicked() {
+                    if crate::theme::kit::selectable_label(ui, s.filter.kind == k, label).clicked() {
                         s.filter.kind = k;
                         s.refilter();
                     }
@@ -627,13 +627,12 @@ impl Library {
                     set_kind(self, Some(k), format!("{}  ({n})", k.label()));
                 }
             }
-            if ui.checkbox(&mut self.filter.anim_only, format!("Animated only ({})", self.anim_count)).changed() {
+            if crate::theme::kit::checkbox(ui, &mut self.filter.anim_only, format!("Animated only ({})", self.anim_count)).changed() {
                 self.refilter();
             }
             let built_in = self.items.iter().filter(|i| i.starter).count();
             if built_in > 0
-                && ui
-                    .checkbox(&mut self.filter.starters, format!("Starter items ({built_in})"))
+                && crate::theme::kit::checkbox(ui, &mut self.filter.starters, format!("Starter items ({built_in})"))
                     .on_hover_text("The samples modules open with. Change one and it counts as yours")
                     .changed()
             {
@@ -676,7 +675,7 @@ impl Library {
             ui,
             "library",
             |ui| {
-                if ui.add(egui::TextEdit::singleline(&mut filter.q).hint_text("Search…").desired_width(180.0)).changed() {
+                if ui.add(crate::theme::kit::TextEdit::singleline(&mut filter.q).hint_text("Search…").desired_width(180.0)).changed() {
                     refilter = true;
                 }
                 ui.add_space(6.0);
@@ -684,13 +683,16 @@ impl Library {
                 ui.label(RichText::new(format!("{shown} shown")).color(crate::theme::TEXT_MUTED));
                 ui.separator();
                 let cur = filter.sort;
-                egui::ComboBox::from_id_salt("lib_sort").width(110.0).selected_text(format!("Sort: {cur:?}")).show_ui(ui, |ui| {
-                    for s in [Sort::Name, Sort::Kind, Sort::Size, Sort::Newest] {
-                        if ui.selectable_value(&mut filter.sort, s, format!("{s:?}")).clicked() {
-                            refilter = true;
+                crate::theme::kit::ComboBox::from_id_salt("lib_sort").width(110.0).selected_text(format!("Sort: {cur:?}")).show_ui(
+                    ui,
+                    |ui| {
+                        for s in [Sort::Name, Sort::Kind, Sort::Size, Sort::Newest] {
+                            if crate::theme::kit::selectable_value(ui, &mut filter.sort, s, format!("{s:?}")).clicked() {
+                                refilter = true;
+                            }
                         }
-                    }
-                });
+                    },
+                );
                 ui.label(RichText::new("Size").color(crate::theme::TEXT_MUTED));
                 ui.add(crate::theme::slider(tile, 64.0..=192.0).show_value(false)).on_hover_text("Thumbnail size");
             },
@@ -720,12 +722,19 @@ impl Library {
                     acts.push("send_game");
                 }
                 crate::theme::more_menu(ui, "More", |ui| {
-                    if ui.add_enabled(shown > 0, egui::Button::new("Select all shown")).on_disabled_hover_text("Nothing is shown").clicked()
+                    if ui
+                        .add_enabled(shown > 0, crate::theme::kit::Button::new("Select all shown"))
+                        .on_disabled_hover_text("Nothing is shown")
+                        .clicked()
                     {
                         acts.push("all");
                         ui.close();
                     }
-                    if ui.add_enabled(n > 0, egui::Button::new("Deselect")).on_disabled_hover_text("Nothing is picked").clicked() {
+                    if ui
+                        .add_enabled(n > 0, crate::theme::kit::Button::new("Deselect"))
+                        .on_disabled_hover_text("Nothing is picked")
+                        .clicked()
+                    {
                         acts.push("none");
                         ui.close();
                     }
@@ -738,8 +747,7 @@ impl Library {
                         ui.close();
                     }
                     ui.separator();
-                    if ui
-                        .button("Import a folder (with sub-folders)…")
+                    if crate::theme::btn_any(ui, "Import a folder (with sub-folders)…")
                         .on_hover_text(
                             "Imports every supported file (images, audio, models, shaders, dialogues) in the folder and its sub-folders",
                         )
@@ -755,7 +763,7 @@ impl Library {
                     ui.separator();
                     crate::forge_ui::toggle(ui, &mut animate, "Live animated thumbnails", "");
                     ui.separator();
-                    ui.menu_button("Make something new", |ui| {
+                    crate::theme::kit::menu_button(ui, "Make something new", |ui| {
                         for (t, l, tip) in insight::MADE_HERE {
                             if crate::theme::btn_any(ui, l).on_hover_text(tip).clicked() {
                                 nav(t);
@@ -963,7 +971,7 @@ impl Library {
             let r = ui
                 .add_enabled(
                     renamable,
-                    egui::TextEdit::singleline(&mut self.rename_buf.1)
+                    crate::theme::kit::TextEdit::singleline(&mut self.rename_buf.1)
                         .id(egui::Id::unique("library_name"))
                         .font(egui::TextStyle::Heading)
                         .desired_width(f32::INFINITY),
@@ -1094,16 +1102,15 @@ impl Library {
         crate::theme::section(ui, "Quick animation");
         let mut changed = false;
         let q = &mut self.quick;
-        egui::ComboBox::from_id_salt("lib_quick").selected_text(EFFECTS.iter().find(|e| e.0 == q.kind).map_or("None", |e| e.1)).show_ui(
-            ui,
-            |ui| {
+        crate::theme::kit::ComboBox::from_id_salt("lib_quick")
+            .selected_text(EFFECTS.iter().find(|e| e.0 == q.kind).map_or("None", |e| e.1))
+            .show_ui(ui, |ui| {
                 for (k, label, _) in EFFECTS {
-                    if ui.selectable_value(&mut q.kind, k.to_string(), *label).changed() {
+                    if crate::theme::kit::selectable_value(ui, &mut q.kind, k.to_string(), *label).changed() {
                         changed = true;
                     }
                 }
-            },
-        );
+            });
         if let Some(e) = EFFECTS.iter().find(|e| e.0 == q.kind) {
             ui.label(RichText::new(e.2).small().color(crate::theme::TEXT_MUTED));
         }
@@ -1214,15 +1221,15 @@ impl Library {
                 if b.clicked() { let keep = o.clone(); *o = p.clone(); o.fps = keep.fps; o.grid = keep.grid; o.frame_px = keep.frame_px; o.seconds = keep.seconds; o.res = keep.res; } } });
             egui::CollapsingHeader::new("Exactly what to write").default_open(one.is_none()).show(ui, |ui| {
                 crate::forge_ui::toggle(ui, &mut o.png, "Textures as PNG", ""); crate::forge_ui::toggle(ui, &mut o.materials, "Godot materials (.tres) for textures / models that use them", "");
-                ui.checkbox(&mut o.anim_shader, "Animated textures: .gdshader"); crate::forge_ui::toggle(ui, &mut o.sheet, "Animated textures: baked sprite sheet", ""); crate::forge_ui::toggle(ui, &mut o.frames, "Animated textures: PNG frame sequence", "");
+                crate::theme::kit::checkbox(ui, &mut o.anim_shader, "Animated textures: .gdshader"); crate::forge_ui::toggle(ui, &mut o.sheet, "Animated textures: baked sprite sheet", ""); crate::forge_ui::toggle(ui, &mut o.frames, "Animated textures: PNG frame sequence", "");
                 crate::forge_ui::toggle(ui, &mut o.gif, "Animated textures: GIF (transparent)", ""); crate::forge_ui::toggle(ui, &mut o.apng, "Animated textures: APNG (lossless, alpha)", ""); crate::forge_ui::toggle(ui, &mut o.mp4, "Animated textures: MP4 video", ""); crate::forge_ui::toggle(ui, &mut o.webm, "Animated textures: WebM video (alpha)", "");
                 if matches!(req.scope, Scope::All) { crate::forge_ui::toggle(ui, &mut o.level, "Build scene as a level folder (glb + environment + tscn)", ""); }
             });
             if o.gif || o.apng || o.mp4 || o.webm { ui.horizontal(|ui| { ui.label("GIF / APNG / video fps"); ui.add(crate::theme::drag_value(&mut o.fps).range(1.0..=60.0)); }); }
-            if o.sheet || o.frames || o.gif || o.apng || o.mp4 || o.webm { ui.horizontal(|ui| { if o.sheet || o.frames { ui.label("frames"); egui::ComboBox::from_id_salt("lib_grid").selected_text(format!("{0} x {0} = {1}", o.grid, o.grid * o.grid)).show_ui(ui, |ui| { for g in [2u32, 3, 4, 6, 8] { ui.selectable_value(&mut o.grid, g, format!("{g} x {g} = {}", g * g)); } }); }
-                ui.label("px"); egui::ComboBox::from_id_salt("lib_fpx").selected_text(o.frame_px.to_string()).show_ui(ui, |ui| { for s in [32u32, 64, 128, 256, 512] { ui.selectable_value(&mut o.frame_px, s, s.to_string()); } });
+            if o.sheet || o.frames || o.gif || o.apng || o.mp4 || o.webm { ui.horizontal(|ui| { if o.sheet || o.frames { ui.label("frames"); crate::theme::kit::ComboBox::from_id_salt("lib_grid").selected_text(format!("{0} x {0} = {1}", o.grid, o.grid * o.grid)).show_ui(ui, |ui| { for g in [2u32, 3, 4, 6, 8] { crate::theme::kit::selectable_value(ui, &mut o.grid, g, format!("{g} x {g} = {}", g * g)); } }); }
+                ui.label("px"); crate::theme::kit::ComboBox::from_id_salt("lib_fpx").selected_text(o.frame_px.to_string()).show_ui(ui, |ui| { for s in [32u32, 64, 128, 256, 512] { crate::theme::kit::selectable_value(ui, &mut o.frame_px, s, s.to_string()); } });
                 ui.label("loop (s)"); ui.add(crate::theme::drag_value(&mut o.seconds).range(0.25..=30.0).speed(0.05)); }); }
-            { ui.horizontal(|ui| { ui.label("Godot res:// root"); ui.add(egui::TextEdit::singleline(&mut o.res).hint_text("auto: from the folder")); }); }
+            { ui.horizontal(|ui| { ui.label("Godot res:// root"); ui.add(crate::theme::kit::TextEdit::singleline(&mut o.res).hint_text("auto: from the folder")); }); }
             crate::theme::section(ui, "Where");
             ui.label(RichText::new("Into the folder you choose, laid out for Godot: textures/  materials/  shaders/  models/  audio/  dialogue/  files/  levels/  + INDEX.md").small().color(crate::theme::TEXT_MUTED));
             ui.label(RichText::new("Models are exported as GLB; songs, sounds, shaders, dialogues and imported files are copied as-is.").small().color(crate::theme::TEXT_MUTED));
@@ -1315,10 +1322,16 @@ impl Library {
         let mut drop_to: Option<(String, Vec<Key>)> = None;
         let mut del: Option<String> = None;
         let mut ren: Option<String> = None;
-        if ui.selectable_label(self.filter.folder.is_none(), "All folders").clicked() {
+        if crate::theme::kit::selectable_label(ui, self.filter.folder.is_none(), "All folders").clicked() {
             set = Some(None);
         }
-        let r = ui.selectable_label(self.filter.folder.as_deref() == Some(""), format!("Unfiled  ({})", count("", &self.items)));
+        let r = crate::ui::usage::as_one("Folder row", || {
+            crate::theme::kit::selectable_label(
+                ui,
+                self.filter.folder.as_deref() == Some(""),
+                format!("Unfiled  ({})", count("", &self.items)),
+            )
+        });
         if r.clicked() {
             set = Some(Some(String::new()));
         }
@@ -1331,7 +1344,7 @@ impl Library {
             if self.ren_folder.as_ref().is_some_and(|(o, _)| o == f) {
                 let mut done = false;
                 if let Some((_, buf)) = self.ren_folder.as_mut() {
-                    let te = ui.text_edit_singleline(buf);
+                    let te = crate::theme::kit::text_edit_singleline(ui, buf);
                     if te.lost_focus() {
                         done = true;
                     }
@@ -1342,12 +1355,14 @@ impl Library {
                 }
                 continue;
             }
-            let r = ui
-                .selectable_label(
+            let r = crate::ui::usage::as_one("Folder row", || {
+                crate::theme::kit::selectable_label(
+                    ui,
                     self.filter.folder.as_deref() == Some(f.as_str()),
                     format!("{}📁 {leaf}  ({})", "    ".repeat(depth), count(f, &self.items)),
                 )
-                .on_hover_text(f.as_str());
+            })
+            .on_hover_text(f.as_str());
             if r.clicked() {
                 set = Some(Some(f.clone()));
             }
@@ -1378,7 +1393,11 @@ impl Library {
             });
         }
         ui.horizontal_wrapped(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.new_folder).hint_text("New folder").desired_width(ui.available_width() - 34.0));
+            ui.add(
+                crate::theme::kit::TextEdit::singleline(&mut self.new_folder)
+                    .hint_text("New folder")
+                    .desired_width(ui.available_width() - 34.0),
+            );
             if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Create the folder; selected assets move into it").clicked() {
                 let f = self.new_folder.trim().trim_matches('/').to_string();
                 if !f.is_empty() {
@@ -1456,7 +1475,7 @@ impl Library {
                 ui.horizontal_wrapped(|ui| {
                     for (k, n) in list {
                         let on = cur.as_deref() == Some(k.as_str());
-                        if ui.selectable_label(on, format!("{} ({n})", crate::modules::origin_label(k))).clicked() {
+                        if crate::theme::kit::selectable_label(ui, on, format!("{} ({n})", crate::modules::origin_label(k))).clicked() {
                             *cur = if on { None } else { Some(k.clone()) };
                             ch = true;
                         }
@@ -1484,15 +1503,17 @@ impl Library {
         ui.horizontal_wrapped(|ui| {
             ui.label("folder");
             let mut pick = None;
-            egui::ComboBox::from_id_salt("lib_fold")
+            crate::theme::kit::ComboBox::from_id_salt("lib_fold")
                 .width(ui.available_width() - 8.0)
                 .selected_text(if it.folder.is_empty() { "Unfiled".to_string() } else { it.folder.clone() })
                 .show_ui(ui, |ui| {
-                    if ui.selectable_label(it.folder.is_empty(), "Unfiled").clicked() {
+                    if crate::theme::kit::selectable_label(ui, it.folder.is_empty(), "Unfiled").clicked() {
                         pick = Some(String::new());
                     }
                     for f in &folders {
-                        if ui.selectable_label(it.folder == *f, f.as_str()).clicked() {
+                        if crate::ui::usage::as_one("Folder row", || crate::theme::kit::selectable_label(ui, it.folder == *f, f.as_str()))
+                            .clicked()
+                        {
                             pick = Some(f.clone());
                         }
                     }
@@ -1507,7 +1528,7 @@ impl Library {
                 self.cat_buf = it.category.clone();
             }
             let r = ui.add(
-                egui::TextEdit::singleline(&mut self.cat_buf)
+                crate::theme::kit::TextEdit::singleline(&mut self.cat_buf)
                     .id(egui::Id::unique("lib_cat"))
                     .hint_text("e.g. Characters, UI, Ambience")
                     .desired_width(ui.available_width() - 34.0),
@@ -1552,7 +1573,9 @@ impl Library {
             }
         });
         ui.horizontal_wrapped(|ui| {
-            let r = ui.add(egui::TextEdit::singleline(&mut self.tag_buf).hint_text("add tag").desired_width(ui.available_width() - 40.0));
+            let r = ui.add(
+                crate::theme::kit::TextEdit::singleline(&mut self.tag_buf).hint_text("add tag").desired_width(ui.available_width() - 40.0),
+            );
             if (crate::theme::btn(ui, "Add").clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))))
                 && !self.tag_buf.trim().is_empty()
             {
@@ -1571,7 +1594,7 @@ impl Library {
                 RichText::new(if it.origin.is_empty() { "unknown".to_string() } else { crate::modules::origin_label(&it.origin) })
                     .color(crate::theme::INFO),
             );
-            ui.menu_button("change", |ui| {
+            crate::theme::kit::menu_button(ui, "change", |ui| {
                 for o in [
                     "paint",
                     "pixel",

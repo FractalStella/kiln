@@ -841,13 +841,13 @@ impl UiDesign {
             ui.horizontal(|ui| {
                 let menu = |ui: &mut egui::Ui, s: &mut Screen, del: &mut Option<usize>| {
                     ui.label("Name");
-                    ui.text_edit_singleline(&mut s.name);
+                    crate::theme::kit::text_edit_singleline(ui, &mut s.name);
                     if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete screen").color(crate::theme::DANGER)).clicked() {
                         *del = Some(i);
                         ui.close();
                     }
                 };
-                let r = ui.selectable_label(i == self.scr, &s.name).on_hover_text("Right-click: rename or delete");
+                let r = crate::theme::kit::selectable_label(ui, i == self.scr, &s.name).on_hover_text("Right-click: rename or delete");
                 if r.clicked() {
                     go = Some(i);
                 }
@@ -868,7 +868,7 @@ impl UiDesign {
             if crate::theme::btn(ui, "+ Screen").clicked() {
                 self.add_screen("Screen");
             }
-            ui.menu_button("+ From template", |ui| {
+            crate::theme::kit::menu_button(ui, "+ From template", |ui| {
                 for (k, l) in [("title", "Title menu"), ("pause", "Pause menu"), ("options", "Options")] {
                     if crate::theme::btn_any(ui, l).clicked() {
                         self.template(k);
@@ -906,7 +906,7 @@ impl UiDesign {
                     if crate::theme::small(ui, if vis { "◉" } else { "○" }).on_hover_text("Show / hide").clicked() {
                         eye = Some(id);
                     }
-                    if ui.selectable_label(self.sel == Some(id), format!("{name}  ·  {}", k.label())).clicked() {
+                    if crate::theme::kit::selectable_label(ui, self.sel == Some(id), format!("{name}  ·  {}", k.label())).clicked() {
                         pick = Some(id);
                     }
                 });
@@ -982,15 +982,15 @@ impl UiDesign {
         );
         ui.label(egui::RichText::new(format!("Godot {}", n.kind.godot())).small().color(theme::TEXT_MUTED));
         egui::Grid::new("ui_insp").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
-            ui.label("Name"); ui.add(egui::TextEdit::singleline(&mut n.name).id(egui::Id::unique("ui_name"))); ui.end_row();
-            ui.label("Inside"); egui::ComboBox::from_id_salt("ui_par").width(150.0).selected_text(n.parent.and_then(|p| parents.iter().find(|x| x.0 == p)).map_or("The screen".to_string(), |x| x.1.clone())).show_ui(ui, |ui| { ui.selectable_value(&mut n.parent, None, "The screen"); for (pid, pn) in &parents { ui.selectable_value(&mut n.parent, Some(*pid), pn); } }); ui.end_row();
+            ui.label("Name"); ui.add(crate::theme::kit::TextEdit::singleline(&mut n.name).id(egui::Id::unique("ui_name"))); ui.end_row();
+            ui.label("Inside"); crate::theme::kit::ComboBox::from_id_salt("ui_par").width(150.0).selected_text(n.parent.and_then(|p| parents.iter().find(|x| x.0 == p)).map_or("The screen".to_string(), |x| x.1.clone())).show_ui(ui, |ui| { crate::theme::kit::selectable_value(ui, &mut n.parent, None, "The screen"); for (pid, pn) in &parents { crate::theme::kit::selectable_value(ui, &mut n.parent, Some(*pid), pn); } }); ui.end_row();
             if !in_box {
                 ui.label("Stick to").on_hover_text("Where it stays when the game window is a different size (anchors). A dot = keep the distance to that point of the parent; a band = stretch along the parent. Turn on Sizes to see it");
                 ui.vertical(|ui| { let old = n.anchor; if anchor_picker(ui, &mut n.anchor) { retarget(n, old, psize); } }); ui.end_row();
                 if n.anchor != 9 { ui.label("Position"); ui.horizontal(|ui| { ui.add(theme::drag_value(&mut n.pos[0]).speed(1.0)); ui.add(theme::drag_value(&mut n.pos[1]).speed(1.0)); }); ui.end_row(); }
             }
             if n.anchor != 9 || in_box { ui.label(if in_box { "Min size" } else { "Size" }); ui.horizontal(|ui| { ui.add(theme::drag_value(&mut n.size[0]).speed(1.0).range(1.0..=8000.0)); ui.add(theme::drag_value(&mut n.size[1]).speed(1.0).range(1.0..=8000.0)); }); ui.end_row(); }
-            if n.kind.has_text() { ui.label("Text"); ui.text_edit_multiline(&mut n.text); ui.end_row(); ui.label("Font size"); ui.add(theme::drag_value(&mut n.font).range(6.0..=300.0)); ui.end_row(); ui.label("Text colour"); theme::color_rgba(ui, &mut n.fg); ui.end_row(); }
+            if n.kind.has_text() { ui.label("Text"); crate::theme::kit::text_edit_multiline(ui, &mut n.text); ui.end_row(); ui.label("Font size"); ui.add(theme::drag_value(&mut n.font).range(6.0..=300.0)); ui.end_row(); ui.label("Text colour"); theme::color_rgba(ui, &mut n.fg); ui.end_row(); }
             if matches!(n.kind, K::Label | K::Button | K::VBox | K::HBox) { ui.label("Align"); theme::segmented(ui, &mut n.align, &[(0u8, "Start", "Left / top"), (1, "Centre", "Centre"), (2, "End", "Right / bottom")]); ui.end_row(); }
             if matches!(n.kind, K::Panel | K::Button | K::Label | K::Color) { ui.label(if n.kind == K::Color { "Colour" } else { "Fill" }); theme::color_rgba(ui, &mut n.bg); ui.end_row(); }
             if n.kind == K::Button { ui.label("Hover fill"); theme::color_rgba(ui, &mut n.hover); ui.end_row(); }
@@ -998,19 +998,19 @@ impl UiDesign {
             if matches!(n.kind, K::VBox | K::HBox) { ui.label("Gap"); ui.add(theme::drag_value(&mut n.sep).range(0.0..=400.0).suffix(" px")); ui.end_row(); }
             if matches!(n.kind, K::Slider | K::Progress) { ui.label("Value"); ui.add(theme::slider(&mut n.value, 0.0..=100.0)); ui.end_row(); ui.label("Colour"); theme::color_rgba(ui, &mut n.fg); ui.end_row(); }
             if n.kind == K::Check { let mut on = n.value > 0.5; ui.label("Ticked"); if crate::forge_ui::toggle(ui, &mut on, "", "") { n.value = if on { 1.0 } else { 0.0 }; } ui.end_row(); }
-            if n.kind == K::Image { ui.label("Picture"); ui.horizontal(|ui| { if crate::theme::btn(ui, "Choose…").clicked() { pick_img = true; } egui::ComboBox::from_id_salt("ui_img").width(80.0).selected_text(n.image.map_or("none".to_string(), |i| format!("#{i}"))).show_ui(ui, |ui| { ui.selectable_value(&mut n.image, None, "none"); for i in &imgs { ui.selectable_value(&mut n.image, Some(*i), format!("#{i}")); } }); }); ui.end_row(); }
+            if n.kind == K::Image { ui.label("Picture"); ui.horizontal(|ui| { if crate::theme::btn(ui, "Choose…").clicked() { pick_img = true; } crate::theme::kit::ComboBox::from_id_salt("ui_img").width(80.0).selected_text(n.image.map_or("none".to_string(), |i| format!("#{i}"))).show_ui(ui, |ui| { crate::theme::kit::selectable_value(ui, &mut n.image, None, "none"); for i in &imgs { crate::theme::kit::selectable_value(ui, &mut n.image, Some(*i), format!("#{i}")); } }); }); ui.end_row(); }
             if n.kind == K::Button {
                 ui.label("When pressed"); let cur = match &n.action { Action::None => "Nothing", Action::Screen(_) => "Go to screen", Action::Scene(_) => "Open scene", Action::Quit => "Quit the game", Action::Signal(_) => "Send signal" };
-                egui::ComboBox::from_id_salt("ui_act").width(150.0).selected_text(cur).show_ui(ui, |ui| {
-                    if ui.selectable_label(matches!(n.action, Action::None), "Nothing").clicked() { n.action = Action::None; }
-                    if ui.selectable_label(matches!(n.action, Action::Screen(_)), "Go to screen").clicked() { n.action = Action::Screen(screens.first().map_or(0, |s| s.0)); }
-                    if ui.selectable_label(matches!(n.action, Action::Scene(_)), "Open scene").on_hover_text("Any Godot scene, e.g. your game or a Kiln Scenes export").clicked() { n.action = Action::Scene("res://main.tscn".into()); }
-                    if ui.selectable_label(matches!(n.action, Action::Quit), "Quit the game").clicked() { n.action = Action::Quit; }
-                    if ui.selectable_label(matches!(n.action, Action::Signal(_)), "Send signal").on_hover_text("The screen's script emits ui_action(name): connect it in your own code").clicked() { n.action = Action::Signal(n.name.to_lowercase()); }
+                crate::theme::kit::ComboBox::from_id_salt("ui_act").width(150.0).selected_text(cur).show_ui(ui, |ui| {
+                    if crate::theme::kit::selectable_label(ui, matches!(n.action, Action::None), "Nothing").clicked() { n.action = Action::None; }
+                    if crate::theme::kit::selectable_label(ui, matches!(n.action, Action::Screen(_)), "Go to screen").clicked() { n.action = Action::Screen(screens.first().map_or(0, |s| s.0)); }
+                    if crate::theme::kit::selectable_label(ui, matches!(n.action, Action::Scene(_)), "Open scene").on_hover_text("Any Godot scene, e.g. your game or a Kiln Scenes export").clicked() { n.action = Action::Scene("res://main.tscn".into()); }
+                    if crate::theme::kit::selectable_label(ui, matches!(n.action, Action::Quit), "Quit the game").clicked() { n.action = Action::Quit; }
+                    if crate::theme::kit::selectable_label(ui, matches!(n.action, Action::Signal(_)), "Send signal").on_hover_text("The screen's script emits ui_action(name): connect it in your own code").clicked() { n.action = Action::Signal(n.name.to_lowercase()); }
                 }); ui.end_row();
-                match &mut n.action { Action::Screen(t) => { ui.label("Screen"); egui::ComboBox::from_id_salt("ui_to").width(150.0).selected_text(screens.iter().find(|s| s.0 == *t).map_or("?", |s| s.1.as_str())).show_ui(ui, |ui| { for (sid, sn) in &screens { ui.selectable_value(t, *sid, sn); } }); ui.end_row(); }
-                    Action::Scene(p) => { ui.label("Scene"); ui.text_edit_singleline(p).on_hover_text("res:// path of the scene"); ui.end_row(); }
-                    Action::Signal(sg) => { ui.label("Signal name"); ui.text_edit_singleline(sg); ui.end_row(); } _ => {} }
+                match &mut n.action { Action::Screen(t) => { ui.label("Screen"); crate::theme::kit::ComboBox::from_id_salt("ui_to").width(150.0).selected_text(screens.iter().find(|s| s.0 == *t).map_or("?", |s| s.1.as_str())).show_ui(ui, |ui| { for (sid, sn) in &screens { crate::theme::kit::selectable_value(ui, t, *sid, sn); } }); ui.end_row(); }
+                    Action::Scene(p) => { ui.label("Scene"); crate::theme::kit::text_edit_singleline(ui, p).on_hover_text("res:// path of the scene"); ui.end_row(); }
+                    Action::Signal(sg) => { ui.label("Signal name"); crate::theme::kit::text_edit_singleline(ui, sg); ui.end_row(); } _ => {} }
             }
         });
         ui.add_space(6.0);
@@ -1183,7 +1183,7 @@ impl UiDesign {
         ui.label(egui::RichText::new("Show the screen at").color(theme::TEXT_MUTED));
         for (name, w, h) in SIZE_PRESETS {
             let mut on = self.doc.sizes.contains(&[w, h]);
-            if ui.checkbox(&mut on, format!("{name}  {w}x{h}")).changed() {
+            if crate::theme::kit::checkbox(ui, &mut on, format!("{name}  {w}x{h}")).changed() {
                 if on {
                     self.doc.sizes.push([w, h]);
                 } else {
@@ -1457,7 +1457,9 @@ fn anchor_picker(ui: &mut egui::Ui, a: &mut u8) -> bool {
         for k in 0..9u8 {
             let c = pos2(inner.min.x + (k % 3) as f32 * inner.width() / 2.0, inner.min.y + (k / 3) as f32 * inner.height() / 2.0);
             let hr = Rect::from_center_size(c, vec2(18.0, 18.0));
-            let resp = ui.interact(hr, ui.scope_id().with(("ui_anchor", k)), Sense::click()).on_hover_text(ANCHORS[k as usize]);
+            let resp =
+                crate::theme::kit::name(ui, ui.interact(hr, ui.scope_id().with(("ui_anchor", k)), Sense::click()), ANCHORS[k as usize])
+                    .on_hover_text(ANCHORS[k as usize]);
             let on = *a == k;
             if resp.hovered() && !on {
                 p.circle_filled(c, 6.0, theme::CONTROL);
@@ -1480,7 +1482,7 @@ fn anchor_picker(ui: &mut egui::Ui, a: &mut u8) -> bool {
                         if k == 255 {
                             continue;
                         }
-                        let (r, resp) = ui.allocate_exact_size(vec2(27.0, 27.0), Sense::click());
+                        let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(27.0, 27.0), Sense::click(), ANCHORS[k as usize]);
                         let resp = resp.on_hover_text(ANCHORS[k as usize]);
                         let on = *a == k;
                         let p = ui.painter();
@@ -1692,10 +1694,12 @@ impl Tab for UiDesign {
                 );
                 crate::forge_ui::toggle(ui, &mut self.snap, "Snap", "Moves and sizes snap to 8 px (hold Alt to place freely)");
                 ui.add_space(4.0);
-                ui.toggle_value(&mut self.show_sizes, "Sizes")
+                crate::theme::kit::toggle_value(ui, &mut self.show_sizes, "Sizes")
                     .on_hover_text("Also show this screen at other window sizes, under the canvas: see how anchors and containers react");
                 if self.show_sizes {
-                    ui.menu_button("Which ▾", |ui| self.sizes_menu(ui)).response.on_hover_text("Pick the window sizes to show");
+                    crate::theme::kit::menu_button(ui, "Which ▾", |ui| self.sizes_menu(ui))
+                        .response
+                        .on_hover_text("Pick the window sizes to show");
                 }
             },
             |ui| {

@@ -248,23 +248,22 @@ pub fn window(ctx: &egui::Context) {
             }
             ui.add_space(8.0);
             ui.separator();
-            if ui.selectable_label(state.other_ways, "Other ways to sign in").clicked() {
+            if crate::theme::kit::selectable_label(ui, state.other_ways, "Other ways to sign in").clicked() {
                 state.other_ways = !state.other_ways;
             }
             if state.other_ways {
-                if !client.is_empty() && ui.add_enabled(!busy, egui::Button::new("Use my GitHub CLI sign-in")).clicked() {
+                if !client.is_empty() && ui.add_enabled(!busy, crate::theme::kit::Button::new("Use my GitHub CLI sign-in")).clicked() {
                     use_cli = true;
                 }
                 ui.label("Or use an access key:");
-                if ui
-                    .button("Open GitHub to make a key")
+                if crate::theme::btn_any(ui, "Open GitHub to make a key")
                     .on_hover_text("Opens the page with the right box already ticked. Press 'Generate token' there, then copy it")
                     .clicked()
                 {
                     open_page(TOKEN_PAGE);
                 }
                 let field = ui.add(
-                    egui::TextEdit::singleline(&mut state.token)
+                    crate::theme::kit::TextEdit::singleline(&mut state.token)
                         .id(egui::Id::unique("github_login_token"))
                         .password(true)
                         .hint_text("Paste the key here")
@@ -272,7 +271,7 @@ pub fn window(ctx: &egui::Context) {
                 );
                 let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 if (ui
-                    .add_enabled(!busy && !state.token.trim().is_empty(), egui::Button::new("Sign in with this key"))
+                    .add_enabled(!busy && !state.token.trim().is_empty(), crate::theme::kit::Button::new("Sign in with this key"))
                     .on_disabled_hover_text("Paste a key first, or wait for the check to finish")
                     .clicked()
                     || enter)

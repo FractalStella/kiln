@@ -32,10 +32,10 @@ impl Engine {
             );
             ui.horizontal_wrapped(|ui| {
                 self.img_combo(ui, "frames_img");
-                ui.add(egui::DragValue::new(&mut self.xf.fcols.0).range(1..=64).prefix("columns "));
-                ui.add(egui::DragValue::new(&mut self.xf.fcols.1).range(1..=64).prefix("rows "));
-                ui.add(egui::TextEdit::singleline(&mut self.xf.fname).hint_text("walk").desired_width(90.0));
-                ui.add(egui::DragValue::new(&mut self.xf.ffps).range(1.0..=120.0).suffix(" per second"));
+                ui.add(crate::theme::kit::DragValue::new(&mut self.xf.fcols.0).range(1..=64).prefix("columns "));
+                ui.add(crate::theme::kit::DragValue::new(&mut self.xf.fcols.1).range(1..=64).prefix("rows "));
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut self.xf.fname).hint_text("walk").desired_width(90.0));
+                ui.add(crate::theme::kit::DragValue::new(&mut self.xf.ffps).range(1.0..=120.0).suffix(" per second"));
                 if theme::primary_button(ui, "", "Make animation", "Cut the sheet into frames").clicked()
                     && !self.xf.pick_img.is_empty()
                     && !self.xf.fname.trim().is_empty()
@@ -101,7 +101,7 @@ impl Engine {
                     );
                     ui.label(RichText::new(format!("{total} frames")).color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
                     let mut speed = item["fps"].as_f64().unwrap_or(8.0);
-                    if ui.add(egui::DragValue::new(&mut speed).range(1.0..=120.0).suffix(" per second")).changed() {
+                    if ui.add(crate::theme::kit::DragValue::new(&mut speed).range(1.0..=120.0).suffix(" per second")).changed() {
                         send(acts, "fps", json!(speed));
                     }
                     let mut repeat = item["loop"].as_bool().unwrap_or(true);

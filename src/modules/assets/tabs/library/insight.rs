@@ -152,7 +152,7 @@ impl Library {
             crate::theme::section(ui, "Colours");
             ui.horizontal_wrapped(|ui| {
                 for c in &p.colours {
-                    let (r, resp) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::click());
+                    let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(24.0, 24.0), Sense::click(), "Colour swatch");
                     ui.painter().rect_filled(r, 4.0, Color32::from_rgb(c[0], c[1], c[2]));
                     let hex = format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]);
                     if resp.on_hover_text(format!("{hex}: click to copy")).clicked() {
@@ -179,7 +179,7 @@ impl Library {
         }
         if let Some(s) = &self.seen.sound {
             crate::theme::section(ui, "Listen");
-            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 56.0), Sense::click());
+            let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 56.0), Sense::click(), "Click to play");
             let p = ui.painter_at(r);
             p.rect_filled(r, 4.0, FIELD);
             let wide = r.width() / s.wave.len().max(1) as f32;

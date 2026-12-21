@@ -194,7 +194,7 @@ impl Paint {
         let app = self.tool_brush().vals.pick(key::PAINT_APP).min(APPS.len() - 1);
         let name = APPS.iter().find(|a| paint_app_index(a.0) == app).map_or("Kiln Paint", |a| a.1);
         let mut pick = app;
-        egui::ComboBox::from_id_salt("paint_draws_like").selected_text(format!("Draws like {name}")).show_ui(ui, |ui| {
+        crate::theme::kit::ComboBox::from_id_salt("paint_draws_like").selected_text(format!("Draws like {name}")).show_ui(ui, |ui| {
             for &(bit, name) in APPS.iter() {
                 let k = paint_app_index(bit);
                 let tip = if k == 0 {
@@ -202,7 +202,7 @@ impl Paint {
                 } else {
                     format!("Paint this brush the way {name} does")
                 };
-                ui.selectable_value(&mut pick, k, name).on_hover_text(tip);
+                crate::theme::kit::selectable_value(ui, &mut pick, k, name).on_hover_text(tip);
             }
         });
         if pick != app {

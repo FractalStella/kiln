@@ -302,7 +302,7 @@ pub fn view_ui(ui: &mut egui::Ui, salt: &str, v: &mut ViewOpts, show: ViewUi) ->
         "Bones, lights, cameras, markers, selection outlines and the grid. Off = clean view of just the models",
     );
     ch |= ui
-        .add_enabled(v.helpers, egui::Checkbox::new(&mut v.grid, "Grid"))
+        .add_enabled(v.helpers, crate::theme::kit::Checkbox::new(&mut v.grid, "Grid"))
         .on_disabled_hover_text("The grid is hidden together with the helpers: turn Helpers on to show it")
         .changed();
     if show.game {
@@ -326,7 +326,7 @@ pub fn view_ui(ui: &mut egui::Ui, salt: &str, v: &mut ViewOpts, show: ViewUi) ->
         ch |= crate::forge_ui::toggle(ui, &mut v.psx, "PSX look", "Low resolution, affine UVs, vertex snapping, 15-bit dither");
         if v.psx {
             for r in [240u32, 320, 480, 640] {
-                ch |= ui.selectable_value(&mut v.psx_res, r, format!("{r}p")).changed();
+                ch |= crate::theme::kit::selectable_value(ui, &mut v.psx_res, r, format!("{r}p")).changed();
             }
         }
     });
@@ -334,7 +334,7 @@ pub fn view_ui(ui: &mut egui::Ui, salt: &str, v: &mut ViewOpts, show: ViewUi) ->
         ui.horizontal(|ui| {
             ui.label("Shading");
             for (s, l) in [(0u8, "Textured + lit"), (1, "Unlit"), (2, "Flat color")] {
-                ch |= ui.selectable_value(&mut v.shading, s, l).changed();
+                ch |= crate::theme::kit::selectable_value(ui, &mut v.shading, s, l).changed();
             }
         });
     }

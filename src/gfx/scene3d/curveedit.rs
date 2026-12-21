@@ -482,7 +482,7 @@ impl BuildTab {
         let Some(mut c) = scene.obj(id).and_then(|o| o.curve.clone()) else { return };
         crate::theme::section(ui, "Curve");
         let before = c.clone();
-        let row = |ui: &mut egui::Ui, label: &str, widget: egui::DragValue<'_>, tip: &str| {
+        let row = |ui: &mut egui::Ui, label: &str, widget: crate::theme::kit::DragValue<'_>, tip: &str| {
             ui.horizontal(|ui| {
                 ui.add_sized([96.0, 18.0], egui::Label::new(label));
                 ui.add(widget).on_hover_text(tip);
@@ -491,23 +491,23 @@ impl BuildTab {
         row(
             ui,
             "Thickness",
-            egui::DragValue::new(&mut c.depth).range(0.0..=100.0).speed(0.002).suffix(" m").max_decimals(3),
+            crate::theme::kit::DragValue::new(&mut c.depth).range(0.0..=100.0).speed(0.002).suffix(" m").max_decimals(3),
             "0 leaves a plain line. Anything more makes a tube",
         );
         if c.depth > 0.0 {
-            row(ui, "Sides", egui::DragValue::new(&mut c.sides).range(3..=64).speed(0.1), "Corners round the tube");
+            row(ui, "Sides", crate::theme::kit::DragValue::new(&mut c.sides).range(3..=64).speed(0.1), "Corners round the tube");
         }
         row(
             ui,
             "Extrude",
-            egui::DragValue::new(&mut c.extrude).range(0.0..=100.0).speed(0.002).suffix(" m").max_decimals(3),
+            crate::theme::kit::DragValue::new(&mut c.extrude).range(0.0..=100.0).speed(0.002).suffix(" m").max_decimals(3),
             "Widens it into a ribbon, or flattens the tube taller",
         );
-        row(ui, "Smoothness", egui::DragValue::new(&mut c.resolution).range(1..=64).speed(0.1), "Steps between two points");
-        row(ui, "Start size", egui::DragValue::new(&mut c.start_scale).range(0.0..=100.0).speed(0.01), "0 makes a sharp tip");
-        row(ui, "End size", egui::DragValue::new(&mut c.end_scale).range(0.0..=100.0).speed(0.01), "0 makes a sharp tip");
+        row(ui, "Smoothness", crate::theme::kit::DragValue::new(&mut c.resolution).range(1..=64).speed(0.1), "Steps between two points");
+        row(ui, "Start size", crate::theme::kit::DragValue::new(&mut c.start_scale).range(0.0..=100.0).speed(0.01), "0 makes a sharp tip");
+        row(ui, "End size", crate::theme::kit::DragValue::new(&mut c.end_scale).range(0.0..=100.0).speed(0.01), "0 makes a sharp tip");
         if c.depth > 0.0 {
-            ui.checkbox(&mut c.caps, "Close the ends");
+            crate::theme::kit::checkbox(ui, &mut c.caps, "Close the ends");
         }
         let chosen: Vec<(usize, usize)> = self.curve_ui.chosen.iter().map(|s| (s.0, s.1)).collect();
         if let Some(&(s, k)) = chosen.last() {
@@ -518,11 +518,16 @@ impl BuildTab {
                 let mut tilt = knot.tilt;
                 ui.horizontal_wrapped(|ui| {
                     for (h, l) in Handle::ALL {
-                        ui.selectable_value(&mut kind, h, l);
+                        crate::theme::kit::selectable_value(ui, &mut kind, h, l);
                     }
                 });
-                row(ui, "Point size", egui::DragValue::new(&mut radius).range(0.01..=100.0).speed(0.01), "[ and ] change it too");
-                row(ui, "Tilt", egui::DragValue::new(&mut tilt).speed(0.5).suffix("°"), "Twists the profile at this point");
+                row(
+                    ui,
+                    "Point size",
+                    crate::theme::kit::DragValue::new(&mut radius).range(0.01..=100.0).speed(0.01),
+                    "[ and ] change it too",
+                );
+                row(ui, "Tilt", crate::theme::kit::DragValue::new(&mut tilt).speed(0.5).suffix("°"), "Twists the profile at this point");
                 if kind != knot.kind || radius != knot.radius || tilt != knot.tilt {
                     for &(s, k) in &chosen {
                         if let Some(p) = c.splines.get_mut(s).and_then(|sp| sp.knots.get_mut(k)) {

@@ -71,7 +71,7 @@ impl ShortcutsWindow {
                 theme::dialog_look(ui);
                 ui.horizontal(|ui| {
                     ui.add(
-                        egui::TextEdit::singleline(&mut self.filter)
+                        crate::theme::kit::TextEdit::singleline(&mut self.filter)
                             .id(egui::Id::unique(("shortcuts_filter", tab)))
                             .hint_text("Find an action, e.g. brush")
                             .desired_width(KEYS_W * 2.0),
@@ -109,7 +109,8 @@ impl ShortcutsWindow {
         ui.label(action.label);
         let keys = keymap::keys(tab, action);
         let listening = self.waiting == Some(action.id);
-        let (rect, resp) = ui.allocate_exact_size(egui::vec2(KEYS_W, theme::ROW_H - theme::SPACE_XS), egui::Sense::click());
+        let (rect, resp) =
+            crate::theme::kit::hand_drawn(ui, egui::vec2(KEYS_W, theme::ROW_H - theme::SPACE_XS), egui::Sense::click(), "Keys");
         let p = ui.painter();
         let fill = if listening {
             theme::a(theme::ACCENT, 40)
@@ -139,7 +140,7 @@ impl ShortcutsWindow {
                 let mut ticks = [m.command || m.ctrl, m.alt, m.shift];
                 let before = ticks;
                 for (on, name) in ticks.iter_mut().zip(["Ctrl", "Alt", "Shift"]) {
-                    ui.checkbox(on, name).on_hover_text(format!("Hold {name} with the key"));
+                    crate::theme::kit::checkbox(ui, on, name).on_hover_text(format!("Hold {name} with the key"));
                 }
                 if ticks != before {
                     m = egui::Modifiers::NONE;

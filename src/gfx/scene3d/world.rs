@@ -202,12 +202,12 @@ pub fn env_ui(ui: &mut egui::Ui, scene: &mut BuildScene, shared: &mut Shared) ->
     let mut ch = false;
     ui.horizontal(|ui| {
         ui.label(RichText::new("Preset").color(crate::theme::TEXT_MUTED));
-        egui::ComboBox::from_id_salt("world_preset")
+        crate::theme::kit::ComboBox::from_id_salt("world_preset")
             .selected_text("Choose a look…")
             .width(160.0)
             .show_ui(ui, |ui| {
                 for (n, p) in presets() {
-                    if ui.selectable_label(false, n).clicked() {
+                    if crate::theme::kit::selectable_label(ui, false, n).clicked() {
                         scene.env = p;
                         ch = true;
                     }
@@ -222,13 +222,13 @@ pub fn env_ui(ui: &mut egui::Ui, scene: &mut BuildScene, shared: &mut Shared) ->
         let mode_name = if !e.fog.exp { "Depth" } else { "Exponential" };
         ui.horizontal_wrapped(|ui| {
             ui.label("mode");
-            egui::ComboBox::from_id_salt("fogmode").selected_text(mode_name).show_ui(ui, |ui| {
-                if ui.selectable_label(!e.fog.exp, "Depth").clicked() {
+            crate::theme::kit::ComboBox::from_id_salt("fogmode").selected_text(mode_name).show_ui(ui, |ui| {
+                if crate::theme::kit::selectable_label(ui, !e.fog.exp, "Depth").clicked() {
                     e.fog.exp = false;
                     e.fog.exp2 = false;
                     ch = true;
                 }
-                if ui.selectable_label(e.fog.exp, "Exponential").clicked() {
+                if crate::theme::kit::selectable_label(ui, e.fog.exp, "Exponential").clicked() {
                     e.fog.exp = true;
                     e.fog.exp2 = false;
                     ch = true;
@@ -257,7 +257,7 @@ pub fn env_ui(ui: &mut egui::Ui, scene: &mut BuildScene, shared: &mut Shared) ->
         }
     });
     egui::CollapsingHeader::new(RichText::new("Volumetric fog").strong()).default_open(e.vol.on).show(ui, |ui| {
-                ch |= ui.checkbox(&mut e.vol.on, "enabled").on_hover_text("Real volumetric fog in Godot. Needs the Forward+ renderer. The preview here is a close match: Godot's reacts to every light and blends over time").changed();
+                ch |= crate::theme::kit::checkbox(ui, &mut e.vol.on, "enabled").on_hover_text("Real volumetric fog in Godot. Needs the Forward+ renderer. The preview here is a close match: Godot's reacts to every light and blends over time").changed();
                 crate::theme::enabled_group(ui, e.vol.on, "Turn volumetric fog on first", |ui| {
                     ui.horizontal_wrapped(|ui| { ch |= drag(ui, "density", &mut e.vol.density, 0.002, 0.0..=8.0); ch |= drag(ui, "length", &mut e.vol.length, 0.5, 0.0..=1024.0); });
                     ch |= color_row(ui, "albedo", &mut e.vol.albedo); ch |= color_row(ui, "emission", &mut e.vol.emission);
@@ -271,9 +271,9 @@ pub fn env_ui(ui: &mut egui::Ui, scene: &mut BuildScene, shared: &mut Shared) ->
     egui::CollapsingHeader::new(RichText::new("Post").strong()).default_open(true).show(ui, |ui| {
         ui.horizontal_wrapped(|ui| {
             ui.label("tonemap");
-            egui::ComboBox::from_id_salt("tone").selected_text(e.tonemap.clone()).show_ui(ui, |ui| {
+            crate::theme::kit::ComboBox::from_id_salt("tone").selected_text(e.tonemap.clone()).show_ui(ui, |ui| {
                 for t in ["linear", "reinhard", "filmic", "aces"] {
-                    if ui.selectable_label(e.tonemap == t, t).clicked() {
+                    if crate::theme::kit::selectable_label(ui, e.tonemap == t, t).clicked() {
                         e.tonemap = t.into();
                         ch = true;
                     }
@@ -288,7 +288,7 @@ pub fn env_ui(ui: &mut egui::Ui, scene: &mut BuildScene, shared: &mut Shared) ->
     });
     ui.separator();
     egui::CollapsingHeader::new(RichText::new("All Godot settings").strong()).show(ui, |ui| {
-                { let cur = if e.sky_panorama { 2 } else if e.sky_physical { 1 } else { 0 }; ui.horizontal_wrapped(|ui| { ui.label("sky"); for (k, l) in [(0, "Procedural"), (1, "Physical"), (2, "Panorama")] { if ui.selectable_label(cur == k, l).clicked() && cur != k { e.sky_physical = k == 1; e.sky_panorama = k == 2; ch = true; } } }); }
+                { let cur = if e.sky_panorama { 2 } else if e.sky_physical { 1 } else { 0 }; ui.horizontal_wrapped(|ui| { ui.label("sky"); for (k, l) in [(0, "Procedural"), (1, "Physical"), (2, "Panorama")] { if crate::theme::kit::selectable_label(ui, cur == k, l).clicked() && cur != k { e.sky_physical = k == 1; e.sky_panorama = k == 2; ch = true; } } }); }
                 {
                     ch |= crate::godot_props::links_ui(ui, &["Environment"], &mut e.links, shared, "w_envl"); ch |= crate::godot_props::links_ui(ui, &["WorldEnvironment"], &mut e.links, shared, "w_wel");
                     ch |= crate::godot_props::props_ui(ui, &["Environment"], &mut e.extra, "w_env");

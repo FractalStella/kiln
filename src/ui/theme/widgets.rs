@@ -80,7 +80,9 @@ pub fn icon_text_button_min(ui: &mut egui::Ui, id: &str, text: &str, selected: b
     let bare = text.is_empty() && keys.is_empty();
     let w = if bare { 30.0f32.max(min_width) } else { (35.0 + gal.size().x + keys_w).max(min_width) };
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, text));
+    // A bare icon button is named by its tooltip, for screen readers and for feature usage.
+    let name = if text.is_empty() { tip } else { text };
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, name));
     let p = ui.painter();
     let hot = resp.hovered();
     let down = resp.is_pointer_button_down_on();
@@ -173,12 +175,12 @@ pub fn parse_number(text: &str) -> Option<f64> {
     t.parse::<f64>().ok().filter(|v| v.is_finite())
 }
 
-pub fn drag_value<'a, N: egui::emath::Numeric>(v: &'a mut N) -> egui::DragValue<'a> {
-    egui::DragValue::new(v).custom_parser(parse_number)
+pub fn drag_value<'a, N: egui::emath::Numeric>(v: &'a mut N) -> crate::theme::kit::DragValue<'a> {
+    crate::theme::kit::DragValue::new(v).custom_parser(parse_number)
 }
 
-pub fn slider<'a, N: egui::emath::Numeric>(v: &'a mut N, range: std::ops::RangeInclusive<N>) -> egui::Slider<'a> {
-    egui::Slider::new(v, range).custom_parser(parse_number)
+pub fn slider<'a, N: egui::emath::Numeric>(v: &'a mut N, range: std::ops::RangeInclusive<N>) -> crate::theme::kit::Slider<'a> {
+    crate::theme::kit::Slider::new(v, range).custom_parser(parse_number)
 }
 
 /// A slider over a 0 to 1 value that shows and types percentages (0.35 reads 35 %). True when it changed.
@@ -202,7 +204,7 @@ pub fn percent_slider(ui: &mut egui::Ui, label: &str, value: &mut f32, range: st
 pub fn color_rgb(ui: &mut egui::Ui, c: &mut [f32; 3]) -> egui::Response {
     let to = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     let mut b = [to(c[0]), to(c[1]), to(c[2])];
-    let r = ui.color_edit_button_srgb(&mut b);
+    let r = crate::theme::kit::color_edit_button_srgb(ui, &mut b);
     if r.changed() {
         *c = [b[0] as f32 / 255.0, b[1] as f32 / 255.0, b[2] as f32 / 255.0];
     }
@@ -230,8 +232,8 @@ pub fn export_window(button: &egui::Response, add: impl FnOnce(&mut egui::Ui)) {
     });
 }
 
-pub fn main_button(text: &str) -> egui::Button<'static> {
-    egui::Button::new(egui::RichText::new(text.to_string()).strong().color(TEXT)).fill(ACCENT_FILL)
+pub fn main_button(text: &str) -> crate::theme::kit::Button<'static> {
+    crate::theme::kit::Button::new(egui::RichText::new(text.to_string()).strong().color(TEXT)).fill(ACCENT_FILL)
 }
 
 /// The icon a button label asks for, so plain text buttons still get one.
@@ -667,7 +669,8 @@ pub fn quiet_button(ui: &mut egui::Ui, text: &str, tip: &str) -> egui::Response 
     let ink = if destroys(text) { DANGER } else { TEXT };
     let id = if destroys(text) { "delete" } else { infer_glyph(text) };
     if id.is_empty() || text.chars().count() > 34 {
-        let r = ui.add(egui::Button::new(egui::RichText::new(text).color(ink)).frame_when_inactive(false).min_size(vec2(0.0, 28.0)));
+        let r = ui
+            .add(crate::theme::kit::Button::new(egui::RichText::new(text).color(ink)).frame_when_inactive(false).min_size(vec2(0.0, 28.0)));
         return if tip.is_empty() { r } else { r.on_hover_text(tip) };
     }
     let shown: &str = if id == "plus" { text.trim_start_matches('+').trim_start() } else { text };
@@ -693,7 +696,7 @@ pub fn quiet_button(ui: &mut egui::Ui, text: &str, tip: &str) -> egui::Response 
 pub fn small(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> egui::Response {
     let padding = ui.spacing().button_padding;
     ui.spacing_mut().button_padding = vec2(6.0, 2.0);
-    let response = ui.add(egui::Button::new(text).min_size(vec2(20.0, 20.0)));
+    let response = ui.add(crate::theme::kit::Button::new(text).min_size(vec2(20.0, 20.0)));
     ui.spacing_mut().button_padding = padding;
     response
 }
@@ -992,7 +995,7 @@ pub fn icon_menu_text(ui: &mut egui::Ui, id: &str, text: &str, add: impl FnOnce(
 pub fn disclosure(ui: &mut egui::Ui, open: bool, text: egui::RichText) -> egui::Response {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
-        let (r, a0) = ui.allocate_exact_size(vec2(16.0, 20.0), egui::Sense::click());
+        let (r, a0) = crate::theme::kit::hand_drawn(ui, vec2(16.0, 20.0), egui::Sense::click(), "Fold");
         let b = ui.add(egui::Label::new(text).sense(egui::Sense::click()));
         let hot = a0.hovered() || b.hovered();
         glyph(ui.painter(), if open { "down" } else { "right" }, r.center(), if hot { TEXT } else { TEXT_SECONDARY });
@@ -1081,7 +1084,7 @@ pub const ROW_RAIL_MIN: f32 = 48.0;
 /// A dock's slider row (mockup paint-redesign/docks/brush_dropdown.png): the name left-aligned in its column, the
 /// rail, then the value box, all inside the width so nothing is cut at the right edge. `strong` draws the name
 /// brighter (a setting changed from its default); `help` is the tooltip on the name and the rail.
-pub fn slider_row(ui: &mut egui::Ui, label: &str, help: &str, strong: bool, slider: egui::Slider<'_>) -> egui::Response {
+pub fn slider_row(ui: &mut egui::Ui, label: &str, help: &str, strong: bool, slider: crate::theme::kit::Slider<'_>) -> egui::Response {
     ui.horizontal(|ui| {
         let w = ui.available_width();
         let gap = ui.spacing().item_spacing.x;

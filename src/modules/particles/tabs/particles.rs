@@ -872,7 +872,7 @@ impl Tab for Particles {
             "particles",
             |ui| {
                 ui.add(
-                    egui::TextEdit::singleline(&mut self.fx.name)
+                    crate::theme::kit::TextEdit::singleline(&mut self.fx.name)
                         .desired_width(170.0)
                         .hint_text("effect name")
                         .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())),
@@ -908,8 +908,7 @@ impl Tab for Particles {
         if let Some(r) = exp {
             crate::theme::export_window(&r, |ui| {
                 theme::section(ui, "Game engine");
-                if ui
-                    .button("Godot scene (CPUParticles2D)…")
+                if crate::theme::btn_any(ui, "Godot scene (CPUParticles2D)…")
                     .on_hover_text("A .tscn with one emitter node per layer, plus their textures")
                     .clicked()
                 {
@@ -963,7 +962,7 @@ impl Tab for Particles {
                             if ui
                                 .add_sized(
                                     [22.0, 26.0],
-                                    egui::Button::new(egui::RichText::new(if on { "●" } else { "○" }).color(if on {
+                                    crate::theme::kit::Button::new(egui::RichText::new(if on { "●" } else { "○" }).color(if on {
                                         theme::ACCENT
                                     } else {
                                         theme::TEXT_MUTED
@@ -996,7 +995,7 @@ impl Tab for Particles {
                             let r = ui
                                 .with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
                                     ui.add(
-                                        egui::Button::selectable(i == self.cur, label)
+                                        crate::theme::kit::Button::selectable(i == self.cur, label)
                                             .min_size(egui::vec2(0.0, crate::theme::size::CONTROL)),
                                     )
                                 })
@@ -1011,7 +1010,7 @@ impl Tab for Particles {
                                     ui.close();
                                 }
                                 if ui
-                                    .add_enabled(i + 1 < n, egui::Button::new("Move up (drawn later)"))
+                                    .add_enabled(i + 1 < n, crate::theme::kit::Button::new("Move up (drawn later)"))
                                     .on_disabled_hover_text("Already at the top")
                                     .clicked()
                                 {
@@ -1019,7 +1018,7 @@ impl Tab for Particles {
                                     ui.close();
                                 }
                                 if ui
-                                    .add_enabled(i > 0, egui::Button::new("Move down"))
+                                    .add_enabled(i > 0, crate::theme::kit::Button::new("Move down"))
                                     .on_disabled_hover_text("Already at the bottom")
                                     .clicked()
                                 {
@@ -1054,7 +1053,10 @@ impl Tab for Particles {
                     ui.add_space(6.0);
                     ui.separator();
                     if ui
-                        .add_sized([ui.available_width(), 30.0], egui::Button::new(egui::RichText::new("Make one from scratch").strong()))
+                        .add_sized(
+                            [ui.available_width(), 30.0],
+                            crate::theme::kit::Button::new(egui::RichText::new("Make one from scratch").strong()),
+                        )
                         .on_hover_text("Five guided steps from plain dots. Your current effect can be restored")
                         .clicked()
                     {
@@ -1083,7 +1085,8 @@ impl Tab for Particles {
                         let mut pick: Option<(usize, bool)> = None;
                         egui::Grid::new("fx_preset_grid").spacing([6.0, 6.0]).show(ui, |ui| {
                             for (i, name) in PRESETS.iter().enumerate() {
-                                let (rect, r) = ui.allocate_exact_size(egui::vec2(cw, cw * 0.72 + 20.0), egui::Sense::click());
+                                let (rect, r) =
+                                    crate::theme::kit::hand_drawn(ui, egui::vec2(cw, cw * 0.72 + 20.0), egui::Sense::click(), "Preset");
                                 let p = ui.painter();
                                 let img = Rect::from_min_size(rect.min, egui::vec2(cw, cw * 0.72));
                                 p.rect_filled(img, 4.0, crate::theme::BACKGROUND);
@@ -1166,7 +1169,7 @@ impl Tab for Particles {
                             ui.add_sized([each, 20.0], theme::drag_value(&mut v[1]).range(lo..=hi).speed(sp).suffix(suf));
                         }
                         ui.add(
-                            egui::TextEdit::singleline(&mut e.name)
+                            crate::theme::kit::TextEdit::singleline(&mut e.name)
                                 .id(egui::Id::unique("particles_emitter_name"))
                                 .desired_width(f32::INFINITY)
                                 .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())),
@@ -1179,7 +1182,8 @@ impl Tab for Particles {
                             ui.horizontal(|ui| {
                                 for &(i, l) in row {
                                     let picture = i == 5;
-                                    let button = egui::Button::selectable(e.look == i as u8, if picture { "Picture…" } else { l });
+                                    let button =
+                                        crate::theme::kit::Button::selectable(e.look == i as u8, if picture { "Picture…" } else { l });
                                     let made = ui.add_sized([each, 26.0], button);
                                     if picture {
                                         if made.on_hover_text("Use your own PNG").clicked() {
@@ -1199,14 +1203,14 @@ impl Tab for Particles {
                         );
                         marks.push(ui.scope(|ui| theme::section(ui, "Where they start")).response.rect);
                         row(ui, "Shape", |ui| {
-                            egui::ComboBox::from_id_salt("fx_shape").width(110.0).selected_text(SHAPES[e.shape as usize % 5]).show_ui(
-                                ui,
-                                |ui| {
+                            crate::theme::kit::ComboBox::from_id_salt("fx_shape")
+                                .width(110.0)
+                                .selected_text(SHAPES[e.shape as usize % 5])
+                                .show_ui(ui, |ui| {
                                     for (i, s) in SHAPES.iter().enumerate() {
-                                        ui.selectable_value(&mut e.shape, i as u8, *s);
+                                        crate::theme::kit::selectable_value(ui, &mut e.shape, i as u8, *s);
                                     }
-                                },
-                            );
+                                });
                         });
                         if e.shape == 1 || e.shape == 2 {
                             row(ui, "Radius", |ui| {
@@ -1258,7 +1262,7 @@ impl Tab for Particles {
                         row(ui, "Size", |ui| pair(ui, &mut e.size, 0.0, 600.0, 0.2, ""));
                         row(ui, "Colour", |ui| {
                             for c in e.colors.iter_mut() {
-                                ui.color_edit_button_srgba_unmultiplied(c);
+                                crate::theme::kit::color_edit_button_srgba_unmultiplied(ui, c);
                             }
                         });
                         ui.label(
@@ -1300,7 +1304,7 @@ impl Tab for Particles {
                     if ui
                         .add_sized(
                             [64.0, 26.0],
-                            egui::Button::new(if self.playing { "Pause" } else { "Play" })
+                            crate::theme::kit::Button::new(if self.playing { "Pause" } else { "Play" })
                                 .wrap_mode(egui::TextWrapMode::Extend)
                                 .min_size(egui::vec2(64.0, crate::theme::size::CONTROL)),
                         )
@@ -1310,7 +1314,7 @@ impl Tab for Particles {
                         self.playing = !self.playing;
                     }
                     if ui
-                        .add(egui::Button::new("Restart").min_size(egui::vec2(0.0, crate::theme::size::CONTROL)))
+                        .add(crate::theme::kit::Button::new("Restart").min_size(egui::vec2(0.0, crate::theme::size::CONTROL)))
                         .on_hover_text("Start the loop again (bursts fire)")
                         .clicked()
                     {
@@ -1334,7 +1338,7 @@ impl Tab for Particles {
                 },
                 |ui| {
                     if ui
-                        .add(egui::Button::new(format!("{:.0}%", self.view.zoom * 100.0)).frame(false))
+                        .add(crate::theme::kit::Button::new(format!("{:.0}%", self.view.zoom * 100.0)).frame(false))
                         .on_hover_text("Zoom (scroll on the preview). Click for 100%")
                         .clicked()
                     {
@@ -1433,7 +1437,7 @@ impl Tab for Particles {
                             );
                             ui.horizontal(|ui| {
                                 if ui
-                                    .add_enabled(step > 0, egui::Button::new("Back"))
+                                    .add_enabled(step > 0, crate::theme::kit::Button::new("Back"))
                                     .on_disabled_hover_text("This is the first step")
                                     .clicked()
                                 {

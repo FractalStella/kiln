@@ -401,7 +401,7 @@ impl Engine {
             Ask::Text { title, text, kind } => {
                 egui::Window::new(title.clone()).collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     theme::dialog_look(ui);
-                    let r = ui.add(egui::TextEdit::singleline(text).desired_width(340.0));
+                    let r = ui.add(crate::theme::kit::TextEdit::singleline(text).desired_width(340.0));
                     if !r.has_focus() && !r.lost_focus() {
                         r.request_focus();
                     }
@@ -452,7 +452,7 @@ impl Engine {
                     .default_width(480.0)
                     .show(ctx, |ui| {
                         theme::dialog_look(ui);
-                        let r = ui.add(egui::TextEdit::singleline(q).hint_text("Type to filter").desired_width(f32::INFINITY));
+                        let r = ui.add(crate::theme::kit::TextEdit::singleline(q).hint_text("Type to filter").desired_width(f32::INFINITY));
                         if !r.has_focus() {
                             r.request_focus();
                         }
@@ -470,7 +470,8 @@ impl Engine {
                             for (_, item) in hits.iter().take(80) {
                                 let relative: &str = item.as_str();
                                 let file: PathBuf = proj.join(relative.trim_start_matches("res://"));
-                                let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 42.0), egui::Sense::click());
+                                let (rect, resp) =
+                                    crate::theme::kit::hand_drawn(ui, egui::vec2(ui.available_width(), 42.0), egui::Sense::click(), "File");
                                 if !ui.is_rect_visible(rect) {
                                     continue;
                                 }
@@ -770,13 +771,13 @@ impl Engine {
         let node: Option<Value> = find(&scene.tree, &path).cloned();
         let class: String = node.as_ref().and_then(|n| n["c"].as_str()).unwrap_or("Node").to_string();
         ui.separator();
-        ui.menu_button("Node", |ui| self.node_menu(ui, acts, &path, &class, node.as_ref(), true));
+        crate::theme::kit::menu_button(ui, "Node", |ui| self.node_menu(ui, acts, &path, &class, node.as_ref(), true));
     }
 
     pub(super) fn node_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, path: &str, class: &str, node: Option<&Value>, full: bool) {
         let root: bool = path == ".";
         let proj = self.project().unwrap_or_default();
-        if full && ui.add(egui::Button::new("Add Child Node…").shortcut_text("Ctrl+A")).clicked() {
+        if full && ui.add(crate::theme::kit::Button::new("Add Child Node…").shortcut_text("Ctrl+A")).clicked() {
             acts.push(Act::Dlg(Dlg::AddNode { parent: path.to_string(), q: String::new(), name: String::new() }));
             ui.close();
         }
@@ -804,7 +805,7 @@ impl Engine {
             acts.push(Act::Call("paste", json!([path]), Rk::Mut));
             ui.close();
         }
-        if full && !root && ui.add(egui::Button::new("Duplicate").shortcut_text("Ctrl+D")).clicked() {
+        if full && !root && ui.add(crate::theme::kit::Button::new("Duplicate").shortcut_text("Ctrl+D")).clicked() {
             acts.push(Act::Call("dup", json!([path]), Rk::Mut));
             ui.close();
         }
@@ -821,7 +822,7 @@ impl Engine {
                 acts.push(Act::Call("nudge", json!([path, 1]), Rk::Mut));
                 ui.close();
             }
-            if ui.add(egui::Button::new("Reparent to New Node").shortcut_text("Ctrl+G")).clicked() {
+            if ui.add(crate::theme::kit::Button::new("Reparent to New Node").shortcut_text("Ctrl+G")).clicked() {
                 acts.push(Act::Call("group", json!([[path]]), Rk::Mut));
                 ui.close();
             }
@@ -846,8 +847,7 @@ impl Engine {
             })));
             ui.close();
         }
-        if ui
-            .button("Save branch as a reusable asset…")
+        if crate::theme::btn_any(ui, "Save branch as a reusable asset…")
             .on_hover_text("Saves this node and its children as their own scene, then opens the asset dialog for it")
             .clicked()
         {
@@ -886,13 +886,12 @@ impl Engine {
         if let Some(n) = node {
             if !root && n["i"].as_bool() == Some(true) {
                 let mut editable: bool = n["e"].as_bool() == Some(true);
-                if ui.checkbox(&mut editable, "Editable children").clicked() {
+                if crate::theme::kit::checkbox(ui, &mut editable, "Editable children").clicked() {
                     acts.push(Act::Call("editable", json!([path, editable]), Rk::Mut));
                     ui.close();
                 }
                 let mut held: bool = n["ph"].as_bool() == Some(true);
-                if ui
-                    .checkbox(&mut held, "Load as placeholder")
+                if crate::theme::kit::checkbox(ui, &mut held, "Load as placeholder")
                     .on_hover_text("The game loads this one only when a script asks for it")
                     .clicked()
                 {
@@ -915,12 +914,12 @@ impl Engine {
                 }
             }
             let mut unique: bool = n["u"].as_bool() == Some(true);
-            if ui.checkbox(&mut unique, "Unique name (%Name)").clicked() {
+            if crate::theme::kit::checkbox(ui, &mut unique, "Unique name (%Name)").clicked() {
                 acts.push(Act::Call("set", json!([path, [], "unique_name_in_owner", if unique { "true" } else { "false" }]), Rk::Mut));
                 ui.close();
             }
         }
-        ui.menu_button("Groups", |ui| {
+        crate::theme::kit::menu_button(ui, "Groups", |ui| {
             let id = egui::Id::unique("ops_groups");
             let cached: Option<(Instant, Vec<String>)> = ui.data(|d| d.get_temp(id));
             let all: Vec<String> = match cached {
@@ -953,7 +952,7 @@ impl Engine {
             }
             for g in names {
                 let mut on = mine.contains(&g);
-                if ui.checkbox(&mut on, &g).clicked() {
+                if crate::theme::kit::checkbox(ui, &mut on, &g).clicked() {
                     if path != self.sel {
                         acts.push(Act::Select(path.into()));
                     }
@@ -962,7 +961,7 @@ impl Engine {
             }
         });
         if super::kinds::is_a(class, "Control") {
-            ui.menu_button("Layout", |ui| self.layout_menu(ui, acts, path));
+            crate::theme::kit::menu_button(ui, "Layout", |ui| self.layout_menu(ui, acts, path));
         }
         if !class.is_empty() && crate::theme::btn(ui, "Open Documentation").clicked() {
             acts.push(Act::Ops(Cmd::Docs(class.to_string())));
@@ -979,7 +978,7 @@ impl Engine {
     }
 
     pub(super) fn layout_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, path: &str) {
-        ui.menu_button("Anchor preset", |ui| {
+        crate::theme::kit::menu_button(ui, "Anchor preset", |ui| {
             for (name, id) in PRESETS {
                 if crate::theme::btn_any(ui, name).clicked() {
                     acts.push(Act::Call("anchors", json!([path, id]), Rk::Mut));
@@ -993,14 +992,14 @@ impl Engine {
         }
         for (axis, prop) in [("Horizontal size", "size_flags_horizontal"), ("Vertical size", "size_flags_vertical")] {
             let cur: Option<i64> = self.props.iter().find(|i| i.n == prop).and_then(|i| i.s.trim().parse().ok());
-            ui.menu_button(axis, |ui| {
+            crate::theme::kit::menu_button(ui, axis, |ui| {
                 let Some(cur) = cur else {
                     ui.label("Not available");
                     return;
                 };
                 for (name, bit, tip) in FLAGS {
                     let mut on = cur & bit != 0;
-                    if ui.checkbox(&mut on, name).on_hover_text(tip).clicked() {
+                    if crate::theme::kit::checkbox(ui, &mut on, name).on_hover_text(tip).clicked() {
                         acts.push(Act::SetProp(prop.into(), (if on { cur | bit } else { cur & !bit }).to_string()));
                     }
                 }
@@ -1026,7 +1025,7 @@ impl Engine {
         let has: bool = !item.res.is_empty();
         let base: String = item.hs.split(',').next().unwrap_or("").to_string();
         if item.h == 17 && !base.is_empty() {
-            ui.menu_button("New", |ui| match self.resclasses.get(&base) {
+            crate::theme::kit::menu_button(ui, "New", |ui| match self.resclasses.get(&base) {
                 Some(list) => {
                     egui::ScrollArea::vertical().max_height(260.0).min_scrolled_height(240.0).show(ui, |ui| {
                         for class in list {

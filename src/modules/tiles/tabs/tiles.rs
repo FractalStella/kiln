@@ -1051,8 +1051,12 @@ impl Tiles {
             let mo = pos2(sr.left(), sr.top() + 18.0);
             let mr = self.draw_map(ctx, &p, mo, z, sr);
             p.rect_stroke(mr, 0.0, Stroke::new(1.0, theme::SEPARATOR), egui::StrokeKind::Outside);
-            let hit =
-                ui.interact(mr, ui.scope_id().with("tiles_live"), egui::Sense::click()).on_hover_text("Click to draw straight on the map");
+            let hit = crate::theme::kit::name(
+                ui,
+                ui.interact(mr, ui.scope_id().with("tiles_live"), egui::Sense::click()),
+                "Click to draw straight on the map",
+            )
+            .on_hover_text("Click to draw straight on the map");
             if hit.clicked() {
                 self.view = View::OnMap;
             }
@@ -1087,13 +1091,13 @@ impl Tiles {
             crate::forge_ui::empty(ui, "plus", "No tileset yet: draw one (+ › New tileset) or import a PNG sheet of equal-sized tiles", "");
             return;
         }
-        egui::ComboBox::from_id_salt("tiles_set")
+        crate::theme::kit::ComboBox::from_id_salt("tiles_set")
             .width(ui.available_width() - 8.0)
             .selected_text(self.map.sets[self.set].name.clone())
             .show_ui(ui, |ui| {
                 for i in 0..self.map.sets.len() {
                     let n = self.map.sets[i].name.clone();
-                    if ui.selectable_value(&mut self.set, i, n).clicked() {
+                    if crate::theme::kit::selectable_value(ui, &mut self.set, i, n).clicked() {
                         self.edit = 0;
                     }
                 }
@@ -1120,12 +1124,12 @@ impl Tiles {
             ui.horizontal(|ui| {
                 let s = &mut self.map.sets[self.set];
                 ui.label(egui::RichText::new("Guides").color(theme::TEXT_SECONDARY));
-                egui::ComboBox::from_id_salt("tiles_tpl")
+                crate::theme::kit::ComboBox::from_id_salt("tiles_tpl")
                     .width(110.0)
                     .selected_text(TEMPLATES[s.template.min(2) as usize].1)
                     .show_ui(ui, |ui| {
                         for (v, l, tip) in TEMPLATES {
-                            ui.selectable_value(&mut s.template, v, l).on_hover_text(tip);
+                            crate::theme::kit::selectable_value(ui, &mut s.template, v, l).on_hover_text(tip);
                         }
                     })
                     .response
@@ -1253,7 +1257,7 @@ impl Tiles {
                     if ui
                         .add_sized(
                             [22.0, 26.0],
-                            egui::Button::new(egui::RichText::new(if on { "●" } else { "○" }).color(if on {
+                            crate::theme::kit::Button::new(egui::RichText::new(if on { "●" } else { "○" }).color(if on {
                                 theme::ACCENT
                             } else {
                                 theme::TEXT_MUTED
@@ -1268,7 +1272,7 @@ impl Tiles {
                         self.map.layers[i].visible = !on;
                     }
                     if i == self.layer && self.renaming {
-                        let r = ui.add(egui::TextEdit::singleline(&mut self.map.layers[i].name).desired_width(f32::INFINITY));
+                        let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut self.map.layers[i].name).desired_width(f32::INFINITY));
                         if !r.has_focus() && !r.lost_focus() {
                             r.request_focus();
                         }
@@ -1279,7 +1283,7 @@ impl Tiles {
                         let r = ui
                             .with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
                                 ui.add(
-                                    egui::Button::selectable(i == self.layer, self.map.layers[i].name.clone())
+                                    crate::theme::kit::Button::selectable(i == self.layer, self.map.layers[i].name.clone())
                                         .min_size(vec2(0.0, crate::theme::size::CONTROL)),
                                 )
                             })
@@ -1353,7 +1357,8 @@ impl Tiles {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             ui.spacing_mut().interact_size = vec2(40.0, 24.0);
-            ui.color_edit_button_srgba_unmultiplied(&mut self.color).on_hover_text("Drawing colour. The right mouse button erases");
+            crate::theme::kit::color_edit_button_srgba_unmultiplied(ui, &mut self.color)
+                .on_hover_text("Drawing colour. The right mouse button erases");
             let c = self.color;
             ui.label(egui::RichText::new(format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2])).monospace().color(theme::TEXT_MUTED));
             let room = (ui.available_width() - 560.0).max(60.0);
@@ -1362,7 +1367,12 @@ impl Tiles {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
                     for (k, c) in self.map.palette.iter().enumerate() {
-                        let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::click());
+                        let (r, resp) = crate::theme::kit::hand_drawn(
+                            ui,
+                            vec2(18.0, 18.0),
+                            egui::Sense::click(),
+                            "Click to draw with it, right-click to remove",
+                        );
                         ui.painter().rect_filled(r, 2.0, Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]));
                         if *c == self.color {
                             ui.painter().rect_stroke(r, 2.0, Stroke::new(2.0, theme::ACCENT), egui::StrokeKind::Outside);
@@ -1385,14 +1395,13 @@ impl Tiles {
             {
                 self.map.palette.push(self.color);
             }
-            egui::ComboBox::from_id_salt("tiles_palset").selected_text("Palettes").width(84.0).show_ui(ui, |ui| {
+            crate::theme::kit::ComboBox::from_id_salt("tiles_palset").selected_text("Palettes").width(84.0).show_ui(ui, |ui| {
                 for (n, cols) in PALETTES {
-                    if ui.selectable_label(false, n).clicked() {
+                    if crate::theme::kit::selectable_label(ui, false, n).clicked() {
                         self.map.palette = cols.iter().map(|c| [c[0], c[1], c[2], 255]).collect();
                     }
                 }
-                if ui
-                    .selectable_label(false, "From this tileset")
+                if crate::theme::kit::selectable_label(ui, false, "From this tileset")
                     .on_hover_text("The colours already used in the sheet (up to 32)")
                     .clicked()
                 {
@@ -1447,7 +1456,7 @@ impl Tiles {
         let map_tile = (!self.map.sets.is_empty()).then(|| self.map.tile());
         egui::Window::new("New tileset").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
             ui.set_width(360.0);
-            ui.horizontal(|ui| { ui.label("Name"); let name_box = ui.text_edit_singleline(&mut n.name); theme::autofocus(&name_box); if theme::submitted(ui, &name_box) { make = true; } });
+            ui.horizontal(|ui| { ui.label("Name"); let name_box = crate::theme::kit::text_edit_singleline(ui, &mut n.name); theme::autofocus(&name_box); if theme::submitted(ui, &name_box) { make = true; } });
             ui.horizontal(|ui| { ui.label("Tile size"); theme::segmented(ui, &mut n.tile, &[(8, "8", ""), (16, "16", ""), (24, "24", ""), (32, "32", ""), (48, "48", "")]); ui.add(theme::drag_value(&mut n.tile).range(4..=128).suffix(" px")); });
             theme::section(ui, "Layout");
             let tips: Vec<(u8, &str, &str)> = TEMPLATES.to_vec(); theme::segmented(ui, &mut n.template, &tips);
@@ -1456,7 +1465,7 @@ impl Tiles {
                 crate::forge_ui::toggle(ui, &mut n.block, "Block in the shapes with the drawing colour", ""); }
             if let Some(t) = map_tile.filter(|t| *t != n.tile) { ui.label(egui::RichText::new(format!("The map uses {t} px tiles; other sizes are scaled on it")).small().color(theme::WARNING)); }
             ui.add_space(6.0);
-            ui.horizontal(|ui| { if crate::theme::btn(ui, "Cancel").clicked() { keep = false; } if ui.add(egui::Button::new(egui::RichText::new("Create").strong().color(crate::theme::TEXT)).fill(theme::ACCENT_FILL)).clicked() { make = true; } });
+            ui.horizontal(|ui| { if crate::theme::btn(ui, "Cancel").clicked() { keep = false; } if ui.add(crate::theme::kit::Button::new(egui::RichText::new("Create").strong().color(crate::theme::TEXT)).fill(theme::ACCENT_FILL)).clicked() { make = true; } });
         });
         if make {
             self.create_set(&n);
@@ -1892,7 +1901,7 @@ impl Tab for Tiles {
                 ui.add_space(8.0);
                 ui.add_space(4.0);
                 if ui
-                    .add(egui::Button::selectable(self.grid, "Grid").min_size(vec2(0.0, 28.0)))
+                    .add(crate::theme::kit::Button::selectable(self.grid, "Grid").min_size(vec2(0.0, 28.0)))
                     .on_hover_text(if draw { "Pixel grid in the tile" } else { "Show the tile grid on the map" })
                     .clicked()
                 {
@@ -1914,7 +1923,7 @@ impl Tab for Tiles {
                         ui.close();
                     }
                     if ui
-                        .add_enabled(has, egui::Button::new("Save this tileset as PNG…"))
+                        .add_enabled(has, crate::theme::kit::Button::new("Save this tileset as PNG…"))
                         .on_disabled_hover_text("Make or import a tileset first")
                         .clicked()
                     {
@@ -1933,7 +1942,7 @@ impl Tab for Tiles {
         if let Some(r) = exp {
             crate::theme::export_window(&r, |ui| {
                 theme::section(ui, "Game engine");
-                if ui.add_enabled(has, egui::Button::new("Godot scene (TileMapLayer + TileSet)…")).on_hover_text("One TileMapLayer per layer, a TileSet with the solid tiles as collisions and terrain templates as terrain sets, and the tileset pictures").on_disabled_hover_text("Add a tileset first").clicked() { self.todo.push("godot"); ui.close(); }
+                if ui.add_enabled(has, crate::theme::kit::Button::new("Godot scene (TileMapLayer + TileSet)…")).on_hover_text("One TileMapLayer per layer, a TileSet with the solid tiles as collisions and terrain templates as terrain sets, and the tileset pictures").on_disabled_hover_text("Add a tileset first").clicked() { self.todo.push("godot"); ui.close(); }
                 theme::section(ui, "Files");
                 for (l, id, tip) in [
                     ("PNG of the whole map…", "png", "Every visible layer drawn into one picture"),
@@ -1942,7 +1951,7 @@ impl Tab for Tiles {
                     ("This tileset as PNG…", "savesheet", "The sheet of the tileset shown on the left"),
                 ] {
                     if ui
-                        .add_enabled(id != "savesheet" || has, egui::Button::new(l))
+                        .add_enabled(id != "savesheet" || has, crate::theme::kit::Button::new(l))
                         .on_disabled_hover_text("Make or import a tileset first")
                         .on_hover_text(tip)
                         .clicked()

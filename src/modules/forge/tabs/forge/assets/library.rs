@@ -335,7 +335,7 @@ fn folder_menu(ui: &mut egui::Ui, path: &Path, has_color: bool, has_icon: bool, 
             ui.close();
         }
     }
-    ui.menu_button("New scene inside", |ui| {
+    crate::theme::kit::menu_button(ui, "New scene inside", |ui| {
         for (index, label) in ["Flat scene", "3D scene", "Screen scene", "Empty scene"].iter().enumerate() {
             if crate::theme::menu_item(ui, label).clicked() {
                 *cmd = Some(FolderCmd::NewScene(path.to_path_buf(), index));
@@ -419,7 +419,8 @@ enum TreeHit {
 }
 
 fn tree_row(ui: &mut egui::Ui, row: &TreeRow, target: &str, acts: &mut Vec<Act>, cmd: &mut Option<FolderCmd>) -> TreeHit {
-    let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::click());
+    let (rect, response): (Rect, egui::Response) =
+        crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 24.0), egui::Sense::click(), "Folder");
     let painter: egui::Painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
     let dragging: bool = response.dnd_hover_payload::<String>().is_some_and(|payload| payload.starts_with("res://"));
     if row.current {
@@ -906,7 +907,12 @@ impl Engine {
         let mut show: Option<String> = None;
         egui::ScrollArea::vertical().id_salt(ui.scope_id().with("lib_tree_scroll")).auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
-            let (head, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::click());
+            let (head, response): (Rect, egui::Response) = crate::theme::kit::hand_drawn(
+                ui,
+                vec2(ui.available_width(), 24.0),
+                egui::Sense::click(),
+                "Files and folders you starred from their right-click menu",
+            );
             if response.hovered() {
                 ui.painter().rect_filled(head, 5.0, theme::DOCK);
             }
@@ -943,7 +949,8 @@ impl Engine {
                     );
                 }
                 for resource in &favorites {
-                    let (row, hit): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), egui::Sense::click());
+                    let (row, hit): (Rect, egui::Response) =
+                        crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 22.0), egui::Sense::click(), "Resource");
                     if hit.hovered() {
                         ui.painter().rect_filled(row, 4.0, theme::DOCK);
                     }
@@ -1060,7 +1067,7 @@ impl Engine {
                     ui.label(RichText::new("›").color(theme::TEXT_MUTED));
                 }
                 let response: egui::Response = ui.add(
-                    egui::Button::new(
+                    crate::theme::kit::Button::new(
                         RichText::new(name)
                             .color(if index == last { theme::TEXT } else { theme::TEXT_SECONDARY })
                             .size(crate::theme::text::BODY),
@@ -1151,7 +1158,12 @@ impl Engine {
                 let rest = ui.available_rect_before_wrap();
                 let mut cmd: Option<FolderCmd> = None;
                 let menu = self.lib_here_menu(&here);
-                ui.interact(rest, ui.scope_id().with("lib_empty_space"), egui::Sense::click()).context_menu(|ui| menu(ui, &mut cmd));
+                crate::theme::kit::name(
+                    ui,
+                    ui.interact(rest, ui.scope_id().with("lib_empty_space"), egui::Sense::click()),
+                    "Library background",
+                )
+                .context_menu(|ui| menu(ui, &mut cmd));
                 self.apply_folder_cmd(cmd, acts, ui.ctx());
             }
             return;
@@ -1185,7 +1197,12 @@ impl Engine {
                 // Registered before the files, so a file under the pointer wins and only the empty space opens the
                 // folder's own menu (QA-0117).
                 let space = ui.max_rect().intersect(ui.clip_rect());
-                ui.interact(space, ui.scope_id().with("lib_space"), egui::Sense::click()).context_menu(|ui| here_menu(ui, &mut folder_cmd));
+                crate::theme::kit::name(
+                    ui,
+                    ui.interact(space, ui.scope_id().with("lib_space"), egui::Sense::click()),
+                    "Library background",
+                )
+                .context_menu(|ui| here_menu(ui, &mut folder_cmd));
                 for row in range {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
@@ -1427,13 +1444,16 @@ impl Engine {
                                 };
                                 let ar: Rect = Rect::from_center_size(at, vec2(18.0, 18.0));
                                 let open_now: bool = entry.path.as_ref().is_some_and(|p| self.xf.x.lib.gen_open.contains(p));
-                                let arrow = ui
-                                    .interact(ar, ui.scope_id().with(("gen_arrow", &entry.payload)), egui::Sense::click())
-                                    .on_hover_text(if open_now {
-                                        "Hide the generated files"
-                                    } else {
-                                        "Show the generated files (.gd made from this script)"
-                                    });
+                                let arrow = crate::theme::kit::name(
+                                    ui,
+                                    ui.interact(ar, ui.scope_id().with(("gen_arrow", &entry.payload)), egui::Sense::click()),
+                                    "Generated files",
+                                )
+                                .on_hover_text(if open_now {
+                                    "Hide the generated files"
+                                } else {
+                                    "Show the generated files (.gd made from this script)"
+                                });
                                 if arrow.hovered() {
                                     painter.rect_filled(ar, 4.0, theme::CONTROL);
                                 }
@@ -1572,8 +1592,7 @@ Double-click to open. Drop files on it to move them in.",
                                     return;
                                 }
                                 if relative.ends_with(".tmj") || relative.ends_with(".json") && relative.contains("map") {
-                                    if ui
-                                        .button("Import as a map")
+                                    if crate::theme::btn_any(ui, "Import as a map")
                                         .on_hover_text(
                                             "Makes a scene with tile layers, spawn points, warps and events from this Tiled map (in maps/)",
                                         )
@@ -1615,8 +1634,7 @@ Double-click to open. Drop files on it to move them in.",
                                                 &mut folder_cmd,
                                             );
                                             ui.separator();
-                                            if ui
-                                                .button("Save its scripts as a reusable asset…")
+                                            if crate::theme::btn_any(ui, "Save its scripts as a reusable asset…")
                                                 .on_hover_text(
                                                     "Every .gd, .cs and .kn script in this folder, kept together in your library",
                                                 )
@@ -1651,8 +1669,7 @@ Double-click to open. Drop files on it to move them in.",
                                             acts.push(Act::PlayPath(relative.clone()));
                                             ui.close();
                                         }
-                                        if ui
-                                            .button("New inherited scene")
+                                        if crate::theme::btn_any(ui, "New inherited scene")
                                             .on_hover_text("A copy that keeps following this one; change only what differs")
                                             .clicked()
                                         {
@@ -1683,8 +1700,7 @@ Double-click to open. Drop files on it to move them in.",
                                             acts.push(Act::SetMainScene(relative.clone()));
                                             ui.close();
                                         }
-                                        if ui
-                                            .button("New variant of this scene")
+                                        if crate::theme::btn_any(ui, "New variant of this scene")
                                             .on_hover_text("A scene that inherits this one and can change it")
                                             .clicked()
                                         {

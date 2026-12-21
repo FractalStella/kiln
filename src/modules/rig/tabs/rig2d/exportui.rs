@@ -94,7 +94,12 @@ fn about(k: u8) -> &'static str {
     }
 }
 fn row(ui: &mut egui::Ui, glyph: &str, text: &str, on: bool, enabled: bool) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), if enabled { Sense::click() } else { Sense::hover() });
+    let (rect, resp) = crate::theme::kit::hand_drawn(
+        ui,
+        vec2(ui.available_width(), 26.0),
+        if enabled { Sense::click() } else { Sense::hover() },
+        "Export option",
+    );
     let p = ui.painter();
     let hot = resp.hovered() && enabled;
     if on {
@@ -123,7 +128,7 @@ fn tip(ui: &mut egui::Ui, t: &str) {
 }
 fn colour(ui: &mut egui::Ui, c: &mut [u8; 3]) -> bool {
     let mut x = Color32::from_rgb(c[0], c[1], c[2]);
-    let r = ui.color_edit_button_srgba(&mut x).changed();
+    let r = crate::theme::kit::color_edit_button_srgba(ui, &mut x).changed();
     if r {
         *c = [x.r(), x.g(), x.b()];
     }
@@ -206,9 +211,9 @@ impl Rig2d {
             let cur = self.cur_anim().cloned().or_else(|| self.doc.as_ref().and_then(|d| d.anims.first().cloned())).unwrap();
             egui::Grid::new("ex_grid").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
                 ui.label("Clip");
-                egui::ComboBox::from_id_salt("ex_clip").width(200.0).selected_text(&cur.name).show_ui(ui, |ui| {
+                crate::theme::kit::ComboBox::from_id_salt("ex_clip").width(200.0).selected_text(&cur.name).show_ui(ui, |ui| {
                     for (id, n) in &anims {
-                        if ui.selectable_label(cur.id == *id, n).clicked() {
+                        if crate::theme::kit::selectable_label(ui, cur.id == *id, n).clicked() {
                             self.anim = Some(*id);
                             self.t = 0.0;
                             self.dirty = true;
@@ -227,7 +232,9 @@ impl Rig2d {
                             .custom_parser(|s| s.trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0)),
                     );
                     for v in [0.25f32, 0.5, 1.0] {
-                        if ui.selectable_label((self.sheet_scale - v).abs() < 1e-3, format!("{:.0}%", v * 100.0)).clicked() {
+                        if crate::theme::kit::selectable_label(ui, (self.sheet_scale - v).abs() < 1e-3, format!("{:.0}%", v * 100.0))
+                            .clicked()
+                        {
                             self.sheet_scale = v;
                         }
                     }
@@ -247,7 +254,7 @@ impl Rig2d {
                     ui.label("Frame rate").on_hover_text("Fewer frames per second = smaller files. The motion keeps its real speed");
                     let (fps, nf) = export::anim_rate(&cur, f, &self.anim_opts());
                     ui.horizontal(|ui| {
-                        egui::ComboBox::from_id_salt("ex_fps")
+                        crate::theme::kit::ComboBox::from_id_salt("ex_fps")
                             .width(120.0)
                             .selected_text(if self.ex.s.fps > 0.0 {
                                 format!("{:.0} fps", self.ex.s.fps)
@@ -255,10 +262,10 @@ impl Rig2d {
                                 format!("Clip ({:.0} fps)", cur.fps)
                             })
                             .show_ui(ui, |ui| {
-                                ui.selectable_value(&mut self.ex.s.fps, 0.0, format!("Clip ({:.0} fps)", cur.fps));
+                                crate::theme::kit::selectable_value(ui, &mut self.ex.s.fps, 0.0, format!("Clip ({:.0} fps)", cur.fps));
                                 for r in [50.0f32, 30.0, 24.0, 15.0, 12.0, 10.0] {
                                     if r < cur.fps - 0.5 {
-                                        ui.selectable_value(&mut self.ex.s.fps, r, format!("{r:.0} fps"));
+                                        crate::theme::kit::selectable_value(ui, &mut self.ex.s.fps, r, format!("{r:.0} fps"));
                                     }
                                 }
                             });
@@ -306,7 +313,7 @@ impl Rig2d {
                 }
                 ui.horizontal(|ui| {
                     ui.label("Name");
-                    ui.add(egui::TextEdit::singleline(&mut self.ex.asset).desired_width(200.0));
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut self.ex.asset).desired_width(200.0));
                 });
                 let n = crate::rigasset::list().len();
                 tip(ui, &format!("Every clip is saved ({nclips} clips), at the size above. {n} rig asset(s) saved so far."));
@@ -335,7 +342,7 @@ impl Rig2d {
             (Edge::Solid, "Solid background", "No transparency, everything over a colour. Smallest files"),
         ] {
             ui.horizontal(|ui| {
-                ui.radio_value(&mut g.edge, e, t);
+                crate::theme::kit::radio_value(ui, &mut g.edge, e, t);
                 ui.label(RichText::new(d).small().color(theme::TEXT_MUTED));
             });
         }
@@ -402,7 +409,7 @@ impl Rig2d {
                 if crate::ffmpeg::CAN_DOWNLOAD {
                     match st { 1 => { ui.add(egui::ProgressBar::new(p).desired_width(200.0).text(format!("Downloading ffmpeg {:.0}%", p * 100.0))); }
                         2 => { ui.spinner(); ui.label("Unpacking…"); }
-                        _ => if ui.add(egui::Button::new(RichText::new("Download ffmpeg").strong().color(crate::theme::TEXT)).fill(theme::ACCENT_FILL).stroke(Stroke::new(1.0, theme::ACCENT))).on_hover_text("About 200 MB from github.com/BtbN/FFmpeg-Builds; only ffmpeg.exe and ffprobe.exe are kept, in Kiln's own folder").clicked() { crate::ffmpeg::download(ui.ctx()); } }
+                        _ => if ui.add(crate::theme::kit::Button::new(RichText::new("Download ffmpeg").strong().color(crate::theme::TEXT)).fill(theme::ACCENT_FILL).stroke(Stroke::new(1.0, theme::ACCENT))).on_hover_text("About 200 MB from github.com/BtbN/FFmpeg-Builds; only ffmpeg.exe and ffprobe.exe are kept, in Kiln's own folder").clicked() { crate::ffmpeg::download(ui.ctx()); } }
                 }
                 if crate::theme::btn(ui, "Check again").on_hover_text("Look for ffmpeg again after installing it").clicked() { crate::texgen::animenc::refresh_ffmpeg(); }
             });
@@ -424,7 +431,7 @@ impl Rig2d {
                     (1, "Balanced", "Good for sharing"),
                     (2, "Best", "Near lossless, big files"),
                 ] {
-                    ui.selectable_value(&mut v.quality, q, t).on_hover_text(d);
+                    crate::theme::kit::selectable_value(ui, &mut v.quality, q, t).on_hover_text(d);
                 }
             });
         }
@@ -477,7 +484,9 @@ impl Rig2d {
                 } else {
                     std::path::Path::new(&t.dest).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| t.dest.clone())
                 };
-                if ui.checkbox(&mut on, format!("Export {} to {dest} again after each save", name(t.kind))).on_hover_text(&t.dest).changed()
+                if crate::theme::kit::checkbox(ui, &mut on, format!("Export {} to {dest} again after each save", name(t.kind)))
+                    .on_hover_text(&t.dest)
+                    .changed()
                 {
                     if let Some(d) = self.doc.as_mut() {
                         if let Some(x) = d.ext.export_to.as_mut() {
@@ -497,7 +506,7 @@ impl Rig2d {
         if ui
             .add_enabled(
                 ok,
-                egui::Button::new(RichText::new(format!("Export {}…", name(k))).strong().color(crate::theme::TEXT))
+                crate::theme::kit::Button::new(RichText::new(format!("Export {}…", name(k))).strong().color(crate::theme::TEXT))
                     .fill(theme::ACCENT_FILL)
                     .stroke(Stroke::new(1.0, theme::ACCENT))
                     .min_size(vec2(200.0, 30.0)),

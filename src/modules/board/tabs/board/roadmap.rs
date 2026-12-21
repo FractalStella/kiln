@@ -73,7 +73,7 @@ impl Board {
                     self.roadmap.centred = false;
                 }
                 ui.spacing_mut().slider_width = 110.0;
-                ui.add(egui::Slider::new(&mut self.roadmap.day, DAY_MIN..=DAY_MAX).show_value(false)).on_hover_text("Zoom");
+                ui.add(crate::theme::kit::Slider::new(&mut self.roadmap.day, DAY_MIN..=DAY_MAX).show_value(false)).on_hover_text("Zoom");
                 ui.label(egui::RichText::new("Zoom").small().color(theme::TEXT_MUTED));
             });
         });
@@ -220,7 +220,11 @@ impl Board {
                 }
                 let label_x = all.min.x + seen.min.x;
                 let label = Rect::from_min_size(pos2(label_x, y_of(row)), vec2(LABEL - 4.0, ROW));
-                let title = ui.interact(label, egui::Id::unique(("roadmap_label", pane, b, *id)), egui::Sense::click());
+                let title = crate::theme::kit::name(
+                    ui,
+                    ui.interact(label, egui::Id::unique(("roadmap_label", pane, b, *id)), egui::Sense::click()),
+                    "Card",
+                );
                 if resp.clicked() || title.clicked() {
                     acts.push(Act::Pick(b, *id, ui.input(|i| i.modifiers), order.clone()));
                 }
@@ -287,7 +291,11 @@ impl Board {
                         }
                     }
                     let label = Rect::from_min_size(pos2(label_x, y), vec2(LABEL - 4.0, ROW));
-                    let title = ui.interact(label, egui::Id::unique(("roadmap_undated", pane, b, *id)), egui::Sense::click());
+                    let title = crate::theme::kit::name(
+                        ui,
+                        ui.interact(label, egui::Id::unique(("roadmap_undated", pane, b, *id)), egui::Sense::click()),
+                        "Card",
+                    );
                     if title.clicked() {
                         acts.push(Act::Pick(b, *id, ui.input(|i| i.modifiers), vec![]));
                     }

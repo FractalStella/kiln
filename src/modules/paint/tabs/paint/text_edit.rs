@@ -160,7 +160,7 @@ impl Paint {
                 }
                 ui.fonts_mut(|f| f.layout_job(job))
             };
-            let out = egui::TextEdit::multiline(&mut words)
+            let out = crate::theme::kit::TextEdit::multiline(&mut words)
                 .id(egui::Id::unique("paint_text_box"))
                 .font(font.clone())
                 .frame(if turned { crate::theme::card() } else { egui::Frame::NONE })
@@ -212,11 +212,11 @@ impl Paint {
         crate::theme::glyph(ui.painter(), "font", icon.center(), GROUP_7);
         let name = layers::FONTS[usize::from(self.word_font).min(layers::FONTS.len() - 1)].0;
         let shown = egui::RichText::new(name).font(egui::FontId::new(crate::theme::text::BODY, family(self.word_font)));
-        egui::ComboBox::from_id_salt("paint_text_font").width(150.0).selected_text(shown).show_ui(ui, |ui| {
+        crate::theme::kit::ComboBox::from_id_salt("paint_text_font").width(150.0).selected_text(shown).show_ui(ui, |ui| {
             for (i, (label, _)) in layers::FONTS.iter().enumerate() {
                 let i = i as u8;
                 let item = egui::RichText::new(*label).font(egui::FontId::new(crate::theme::text::BODY, family(i)));
-                if ui.selectable_label(self.word_font == i, item).clicked() {
+                if crate::theme::kit::selectable_label(ui, self.word_font == i, item).clicked() {
                     self.word_font = i;
                     changed = true;
                 }

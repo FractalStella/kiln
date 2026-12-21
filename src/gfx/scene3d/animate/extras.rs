@@ -133,7 +133,7 @@ impl Animator {
                     ui.set_width(210.0);
                     ui.label(egui::RichText::new("Insert key").strong());
                     for (what, label, key) in Insert::MENU {
-                        if ui.add_sized([200.0, 20.0], egui::Button::new(label).shortcut_text(key.name())).clicked() {
+                        if ui.add_sized([200.0, 20.0], crate::theme::kit::Button::new(label).shortcut_text(key.name())).clicked() {
                             chosen = Some(what);
                         }
                     }
@@ -289,7 +289,7 @@ impl Animator {
                 &ctx,
                 |ui| {
                     crate::theme::dialog_look(ui);
-                    let r = ui.add(egui::TextEdit::singleline(&mut name).desired_width(220.0));
+                    let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut name).desired_width(220.0));
                     r.request_focus();
                     if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                         save = true;
@@ -326,11 +326,12 @@ impl Animator {
     }
 
     pub(super) fn show_menu(&mut self, ui: &mut egui::Ui) {
-        ui.menu_button("Show", |ui| {
+        crate::theme::kit::menu_button(ui, "Show", |ui| {
             ui.set_min_width(240.0);
-            ui.checkbox(&mut self.ex.paths, "Motion paths")
+            crate::theme::kit::checkbox(ui, &mut self.ex.paths, "Motion paths")
                 .on_hover_text("The path each selected object or bone tip travels through the clip. Dots are keys");
-            ui.checkbox(&mut self.ex.onion, "Onion skin").on_hover_text("Faint outlines of the selection a few frames before and after");
+            crate::theme::kit::checkbox(ui, &mut self.ex.onion, "Onion skin")
+                .on_hover_text("Faint outlines of the selection a few frames before and after");
             if self.ex.every == 0 {
                 self.ex.before = 2;
                 self.ex.after = 2;
@@ -344,7 +345,7 @@ impl Animator {
                 ] {
                     ui.horizontal(|ui| {
                         ui.add_sized([100.0, 18.0], egui::Label::new(label));
-                        ui.add(egui::DragValue::new(v).range(if max == 30 { 1 } else { 0 }..=max).speed(0.1));
+                        ui.add(crate::theme::kit::DragValue::new(v).range(if max == 30 { 1 } else { 0 }..=max).speed(0.1));
                     });
                 }
             });
@@ -458,41 +459,43 @@ impl Animator {
                     let name = real.anims.iter().find(|c| c.id == s.clip).map_or("(missing clip)".to_string(), |c| c.name.clone());
                     ui.horizontal(|ui| {
                         let mut on = !s.muted;
-                        if ui.checkbox(&mut on, "").on_hover_text("Play this layer").changed() {
+                        if crate::theme::kit::checkbox(ui, &mut on, "").on_hover_text("Play this layer").changed() {
                             s.muted = !on;
                         }
                         ui.add_sized([110.0, 18.0], egui::Label::new(egui::RichText::new(name).strong()).truncate());
-                        if n > 0 && ui.small_button("up").clicked() {
+                        if n > 0 && crate::theme::kit::small_button(ui, "up").clicked() {
                             raise = Some(n);
                         }
-                        if ui.small_button("remove").clicked() {
+                        if crate::theme::kit::small_button(ui, "remove").clicked() {
                             remove = Some(n);
                         }
                     });
-                    let row = |ui: &mut egui::Ui, l: &str, w: egui::DragValue<'_>| {
+                    let row = |ui: &mut egui::Ui, l: &str, w: crate::theme::kit::DragValue<'_>| {
                         ui.horizontal(|ui| {
                             ui.add_sized([70.0, 18.0], egui::Label::new(l));
                             ui.add(w);
                         });
                     };
-                    row(ui, "Starts at", egui::DragValue::new(&mut s.start).range(0.0..=600.0).speed(0.02).suffix(" s"));
-                    row(ui, "Speed", egui::DragValue::new(&mut s.speed).range(0.05..=20.0).speed(0.01).suffix("×"));
-                    row(ui, "Repeats", egui::DragValue::new(&mut s.repeat).range(0.05..=100.0).speed(0.02));
-                    ui.add(egui::Slider::new(&mut s.weight, 0.0..=1.0).text("weight"));
-                    row(ui, "Fade in", egui::DragValue::new(&mut s.fade_in).range(0.0..=60.0).speed(0.01).suffix(" s"));
-                    row(ui, "Fade out", egui::DragValue::new(&mut s.fade_out).range(0.0..=60.0).speed(0.01).suffix(" s"));
+                    row(ui, "Starts at", crate::theme::kit::DragValue::new(&mut s.start).range(0.0..=600.0).speed(0.02).suffix(" s"));
+                    row(ui, "Speed", crate::theme::kit::DragValue::new(&mut s.speed).range(0.05..=20.0).speed(0.01).suffix("×"));
+                    row(ui, "Repeats", crate::theme::kit::DragValue::new(&mut s.repeat).range(0.05..=100.0).speed(0.02));
+                    ui.add(crate::theme::kit::Slider::new(&mut s.weight, 0.0..=1.0).text("weight"));
+                    row(ui, "Fade in", crate::theme::kit::DragValue::new(&mut s.fade_in).range(0.0..=60.0).speed(0.01).suffix(" s"));
+                    row(ui, "Fade out", crate::theme::kit::DragValue::new(&mut s.fade_out).range(0.0..=60.0).speed(0.01).suffix(" s"));
                     ui.horizontal(|ui| {
-                        if ui.selectable_label(!s.additive, "Replace").on_hover_text("This clip's pose takes over").clicked() {
+                        if crate::theme::kit::selectable_label(ui, !s.additive, "Replace")
+                            .on_hover_text("This clip's pose takes over")
+                            .clicked()
+                        {
                             s.additive = false;
                         }
-                        if ui
-                            .selectable_label(s.additive, "Add")
+                        if crate::theme::kit::selectable_label(ui, s.additive, "Add")
                             .on_hover_text("Only its movement is added on top, like breathing over a walk")
                             .clicked()
                         {
                             s.additive = true;
                         }
-                        ui.checkbox(&mut s.hold, "Hold the end");
+                        crate::theme::kit::checkbox(ui, &mut s.hold, "Hold the end");
                     });
                 });
             }
@@ -503,9 +506,9 @@ impl Animator {
                 list.swap(n, n - 1);
             }
             let mut add = None;
-            egui::ComboBox::from_id_salt("anim_add_layer").selected_text("Add a clip as a layer…").show_ui(ui, |ui| {
+            crate::theme::kit::ComboBox::from_id_salt("anim_add_layer").selected_text("Add a clip as a layer…").show_ui(ui, |ui| {
                 for (id, name, length) in &choices {
-                    if ui.selectable_label(false, name).clicked() {
+                    if crate::theme::kit::selectable_label(ui, false, name).clicked() {
                         add = Some((*id, *length));
                     }
                 }
@@ -554,36 +557,45 @@ impl Animator {
                 ui.push_id(i, |ui| {
                     ui.separator();
                     ui.horizontal(|ui| {
-                        ui.checkbox(&mut d.on, "");
-                        egui::ComboBox::from_id_salt("drv_slot").selected_text(d.slot.label()).width(120.0).show_ui(ui, |ui| {
-                            for s in &mine_slots {
-                                ui.selectable_value(&mut d.slot, s.clone(), s.label());
-                            }
-                        });
-                        if ui.small_button("remove").clicked() {
+                        crate::theme::kit::checkbox(ui, &mut d.on, "");
+                        crate::theme::kit::ComboBox::from_id_salt("drv_slot").selected_text(d.slot.label()).width(120.0).show_ui(
+                            ui,
+                            |ui| {
+                                for s in &mine_slots {
+                                    crate::theme::kit::selectable_value(ui, &mut d.slot, s.clone(), s.label());
+                                }
+                            },
+                        );
+                        if crate::theme::kit::small_button(ui, "remove").clicked() {
                             remove = Some(i);
                         }
                     });
                     ui.horizontal(|ui| {
                         ui.add_sized([44.0, 18.0], egui::Label::new("from"));
                         let now = objects.iter().find(|o| o.0 == d.source).map_or("?", |o| o.1.as_str());
-                        egui::ComboBox::from_id_salt("drv_src").selected_text(now).width(110.0).height(240.0).show_ui(ui, |ui| {
-                            for (o, n) in &objects {
-                                ui.selectable_value(&mut d.source, *o, n);
-                            }
-                        });
+                        crate::theme::kit::ComboBox::from_id_salt("drv_src").selected_text(now).width(110.0).height(240.0).show_ui(
+                            ui,
+                            |ui| {
+                                for (o, n) in &objects {
+                                    crate::theme::kit::selectable_value(ui, &mut d.source, *o, n);
+                                }
+                            },
+                        );
                     });
                     ui.horizontal(|ui| {
                         ui.add_sized([44.0, 18.0], egui::Label::new("value"));
-                        egui::ComboBox::from_id_salt("drv_from").selected_text(d.from.label()).width(110.0).show_ui(ui, |ui| {
-                            for s in &source_slots {
-                                ui.selectable_value(&mut d.from, s.clone(), s.label());
-                            }
-                        });
+                        crate::theme::kit::ComboBox::from_id_salt("drv_from").selected_text(d.from.label()).width(110.0).show_ui(
+                            ui,
+                            |ui| {
+                                for s in &source_slots {
+                                    crate::theme::kit::selectable_value(ui, &mut d.from, s.clone(), s.label());
+                                }
+                            },
+                        );
                     });
                     ui.horizontal(|ui| {
                         ui.add_sized([44.0, 18.0], egui::Label::new("="));
-                        ui.add(egui::TextEdit::singleline(&mut d.formula).desired_width(150.0))
+                        ui.add(crate::theme::kit::TextEdit::singleline(&mut d.formula).desired_width(150.0))
                             .on_hover_text("x*2   -x   clamp(x/90, 0, 1)   map(x, 0, 90, 0, 1)   sin(x)   min(x, 5)");
                     });
                     let x = d.from.read(real, d.source);

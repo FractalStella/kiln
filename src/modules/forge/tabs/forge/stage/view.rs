@@ -523,8 +523,7 @@ impl Engine {
             painter.image(texture_id, pane, Rect::from_min_max(pos2(0.5, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             painter.line_segment([resp.rect.center_top(), resp.rect.center_bottom()], egui::Stroke::new(2.0, theme::CONTROL));
             let title: Rect = Rect::from_min_size(pane.left_bottom() + vec2(8.0, -30.0), vec2(150.0, 22.0));
-            let hit = ui
-                .interact(title, resp.id.with("two_title"), egui::Sense::click())
+            let hit = crate::theme::kit::name(ui, ui.interact(title, resp.id.with("two_title"), egui::Sense::click()), "View title")
                 .on_hover_text("Click to work in this view. Right-click for its options.")
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
             painter.rect_filled(title, 3.0, theme::BACKGROUND.gamma_multiply(0.85));
@@ -552,8 +551,7 @@ impl Engine {
                     pos2(resp.rect.right() - pane_w - 8.0, resp.rect.top() + 8.0 + k as f32 * (pane_h + 8.0)),
                     vec2(pane_w, pane_h),
                 );
-                let hit = ui
-                    .interact(pane, resp.id.with(("quad_pane", k)), egui::Sense::click())
+                let hit = crate::theme::kit::name(ui, ui.interact(pane, resp.id.with(("quad_pane", k)), egui::Sense::click()), "View pane")
                     .on_hover_text("Click to work in this view. Right-click for its options.")
                     .on_hover_cursor(egui::CursorIcon::PointingHand);
                 painter.image(
@@ -1487,9 +1485,11 @@ fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, close_hint: &str) -> 
         None
     };
     let icon_w: f32 = if kind.is_some() { 20.0 } else { 0.0 };
-    let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x + pad * 2.0 + close_w + icon_w, 26.0), egui::Sense::click());
+    let (rect, response) =
+        crate::theme::kit::hand_drawn(ui, vec2(galley.size().x + pad * 2.0 + close_w + icon_w, 26.0), egui::Sense::click(), close_hint);
     let close_rect: Rect = Rect::from_center_size(pos2(rect.right() - pad - 4.0, rect.center().y), vec2(20.0, 20.0));
-    let close_response = ui.interact(close_rect, response.id.with("close"), egui::Sense::click()).on_hover_text(close_hint);
+    let close_response = crate::theme::kit::name(ui, ui.interact(close_rect, response.id.with("close"), egui::Sense::click()), close_hint)
+        .on_hover_text(close_hint);
     if selected {
         ui.painter().rect_filled(rect, 2.0, theme::CONTROL);
         ui.painter().line_segment(
@@ -1550,7 +1550,7 @@ impl Engine {
     fn side_menu(&mut self, ui: &mut egui::Ui, view_id: u8, choose: bool) {
         if choose {
             for (index, name) in SIDE_NAMES.iter().enumerate() {
-                if index as u8 != self.xf.nav.quad_view && ui.radio(index as u8 == view_id, *name).clicked() {
+                if index as u8 != self.xf.nav.quad_view && crate::theme::kit::radio(ui, index as u8 == view_id, *name).clicked() {
                     self.xf.nav.two_view = index as u8;
                     ui.close();
                 }
@@ -1559,12 +1559,12 @@ impl Engine {
         }
         let slot: usize = view_id.min(3) as usize;
         for (index, name) in nav::SHADING_NAMES.iter().enumerate().take(nav::BASIC_SHADING) {
-            if ui.radio(self.xf.nav.side_shade[slot] == index as u8, *name).clicked() {
+            if crate::theme::kit::radio(ui, self.xf.nav.side_shade[slot] == index as u8, *name).clicked() {
                 self.xf.nav.side_shade[slot] = index as u8;
             }
         }
         ui.separator();
-        ui.checkbox(&mut self.xf.nav.side_helpers[slot], "Grid and gizmos");
+        crate::theme::kit::checkbox(ui, &mut self.xf.nav.side_helpers[slot], "Grid and gizmos");
     }
 
     pub(super) fn pick_quad_view(&mut self, target: u8) {

@@ -41,7 +41,7 @@ pub fn bar3(
 }
 
 pub fn record_button(ui: &mut egui::Ui, recording: bool, d: f32, tip: &str) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(d, d), Sense::click());
+    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(d, d), Sense::click(), tip);
     let p = ui.painter();
     let c = rect.center();
     let on = ui.is_enabled();
@@ -61,7 +61,7 @@ pub fn record_button(ui: &mut egui::Ui, recording: bool, d: f32, tip: &str) -> e
 }
 
 pub fn play_button(ui: &mut egui::Ui, playing: bool, d: f32, tip: &str) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(d, d), Sense::click());
+    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(d, d), Sense::click(), tip);
     let p = ui.painter();
     let c = rect.center();
     let on = ui.is_enabled();
@@ -92,7 +92,7 @@ pub fn play_button(ui: &mut egui::Ui, playing: bool, d: f32, tip: &str) -> egui:
 }
 
 pub fn icon_button(ui: &mut egui::Ui, tip: &str, draw: impl FnOnce(&egui::Painter, Rect, egui::Color32)) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 28.0), Sense::click());
+    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(30.0, 28.0), Sense::click(), tip);
     let on = ui.is_enabled();
     let hot = resp.hovered() && on;
     if hot {
@@ -112,7 +112,7 @@ pub fn icon_button(ui: &mut egui::Ui, tip: &str, draw: impl FnOnce(&egui::Painte
     if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
 }
 pub fn icon_toggle(ui: &mut egui::Ui, on: bool, tip: &str, draw: impl FnOnce(&egui::Painter, Rect, egui::Color32)) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 28.0), Sense::click());
+    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(30.0, 28.0), Sense::click(), tip);
     let hot = resp.hovered() && ui.is_enabled();
     if on {
         ui.painter().rect_filled(rect, 6.0, theme::ACCENT.gamma_multiply(0.12));
@@ -191,7 +191,7 @@ pub fn mini_meter(ui: &mut egui::Ui, peak: f32, w: f32) {
 }
 
 pub fn toggle(ui: &mut egui::Ui, on: &mut bool, text: &str, tip: &str) -> egui::Response {
-    let r = ui.add(egui::Button::selectable(*on, text).min_size(vec2(0.0, 28.0)));
+    let r = ui.add(crate::theme::kit::Button::selectable(*on, text).min_size(vec2(0.0, 28.0)));
     if r.clicked() {
         *on = !*on;
     }

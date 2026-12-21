@@ -156,7 +156,10 @@ impl Rig2d {
         egui::Area::new(egui::Id::unique(("rig2d_textedit", id))).fixed_pos(at).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 let r = ui.add(
-                    egui::TextEdit::multiline(&mut txt).desired_width(260.0).desired_rows(2).hint_text("Type here (Enter = new line)"),
+                    crate::theme::kit::TextEdit::multiline(&mut txt)
+                        .desired_width(260.0)
+                        .desired_rows(2)
+                        .hint_text("Type here (Enter = new line)"),
                 );
                 if self.text_focus {
                     r.request_focus();
@@ -166,7 +169,7 @@ impl Rig2d {
                 done = r.lost_focus();
                 ui.horizontal(|ui| {
                     for b in Bubble::ALL {
-                        if ui.selectable_label(td.bubble == b, b.label()).clicked() {
+                        if crate::theme::kit::selectable_label(ui, td.bubble == b, b.label()).clicked() {
                             if let Some(t) = self.doc.as_mut().and_then(|d| d.ext.texts.get_mut(&id)) {
                                 t.bubble = b;
                             }
@@ -196,7 +199,7 @@ impl Rig2d {
             ui.strong("Text");
             ui.label("click to place:");
             for p in PRESETS {
-                if ui.selectable_label(self.text_preset == p, p).clicked() {
+                if crate::theme::kit::selectable_label(ui, self.text_preset == p, p).clicked() {
                     self.text_preset = p.to_string();
                 }
             }
@@ -214,7 +217,7 @@ impl Rig2d {
         if !chrome::sec(ui, "text", "Text & bubble", true) {
             return;
         }
-        let r = ui.add(egui::TextEdit::multiline(&mut t.text).desired_rows(2).desired_width(f32::INFINITY));
+        let r = ui.add(crate::theme::kit::TextEdit::multiline(&mut t.text).desired_rows(2).desired_width(f32::INFINITY));
         done |= r.lost_focus();
         ui.horizontal_wrapped(|ui| {
             ui.label("style");
@@ -228,9 +231,9 @@ impl Rig2d {
                 }
             }
         });
-        egui::ComboBox::from_label("bubble").selected_text(t.bubble.label()).show_ui(ui, |ui| {
+        crate::theme::kit::ComboBox::from_label("bubble").selected_text(t.bubble.label()).show_ui(ui, |ui| {
             for b in Bubble::ALL {
-                if ui.selectable_value(&mut t.bubble, b, b.label()).clicked() {
+                if crate::theme::kit::selectable_value(ui, &mut t.bubble, b, b.label()).clicked() {
                     done = true;
                 }
             }
@@ -238,20 +241,23 @@ impl Rig2d {
         let mut q = self.font_query.clone();
         ui.horizontal(|ui| {
             ui.label("font");
-            egui::ComboBox::from_id_salt(("tfont", id)).selected_text(font_name(&t.font)).width(170.0).height(320.0).show_ui(ui, |ui| {
-                ui.add(egui::TextEdit::singleline(&mut q).hint_text("search fonts"));
-                for (n, k) in font_list().iter().filter(|f| q.is_empty() || f.0.to_lowercase().contains(&q.to_lowercase())).take(200) {
-                    if ui.selectable_label(t.font == *k, n).clicked() {
-                        t.font = k.clone();
-                        done = true;
+            crate::theme::kit::ComboBox::from_id_salt(("tfont", id)).selected_text(font_name(&t.font)).width(170.0).height(320.0).show_ui(
+                ui,
+                |ui| {
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut q).hint_text("search fonts"));
+                    for (n, k) in font_list().iter().filter(|f| q.is_empty() || f.0.to_lowercase().contains(&q.to_lowercase())).take(200) {
+                        if crate::theme::kit::selectable_label(ui, t.font == *k, n).clicked() {
+                            t.font = k.clone();
+                            done = true;
+                        }
                     }
-                }
-            });
+                },
+            );
         });
         self.font_query = q;
         let col = |ui: &mut egui::Ui, c: &mut [u8; 3], l: &str| -> bool {
             ui.label(l);
-            ui.color_edit_button_srgb(c).changed()
+            crate::theme::kit::color_edit_button_srgb(ui, c).changed()
         };
         macro_rules! sl {
             ($f:expr, $r:expr, $l:expr) => {{

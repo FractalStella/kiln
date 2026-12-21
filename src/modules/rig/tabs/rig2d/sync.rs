@@ -413,8 +413,7 @@ impl Rig2d {
                 });
             }
             None => {
-                if ui
-                    .button("Link source file…")
+                if crate::theme::btn_any(ui, "Link source file…")
                     .on_hover_text("Pick the .clip / .psd this rig was made from: its layers update whenever you save it")
                     .clicked()
                 {

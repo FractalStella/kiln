@@ -300,7 +300,7 @@ impl Engine {
                                 let waiting: bool = rebind.as_deref() == Some(action);
                                 if ui
                                     .add(
-                                        egui::Button::new(if waiting { "press a key...".to_string() } else { name })
+                                        crate::theme::kit::Button::new(if waiting { "press a key...".to_string() } else { name })
                                             .min_size(egui::vec2(120.0, theme::ROW_H - 4.0)),
                                     )
                                     .on_hover_text("Click, then press a key to assign it. Esc cancels.")

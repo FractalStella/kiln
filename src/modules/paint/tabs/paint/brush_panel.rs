@@ -216,7 +216,7 @@ impl Paint {
     fn save_brush_form(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.add(
-                egui::TextEdit::singleline(&mut self.brush_name)
+                crate::theme::kit::TextEdit::singleline(&mut self.brush_name)
                     .id(egui::Id::unique("paint_brush_name"))
                     .hint_text("Name this brush, e.g. my_inker")
                     .desired_width(NAME_FIELD_W),

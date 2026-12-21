@@ -372,7 +372,7 @@ impl Cut {
             theme::section(ui, "Format");
             ui.horizontal(|ui| {
                 ui.add_sized([80.0, 20.0], egui::Label::new("Size"));
-                egui::ComboBox::from_id_salt("cut_size")
+                crate::theme::kit::ComboBox::from_id_salt("cut_size")
                     .width(170.0)
                     .selected_text(
                         SIZES
@@ -382,7 +382,9 @@ impl Cut {
                     )
                     .show_ui(ui, |ui| {
                         for (n, w, h) in SIZES {
-                            if ui.selectable_label(self.doc.w == w && self.doc.h == h, format!("{n}  {w}x{h}")).clicked() {
+                            if crate::theme::kit::selectable_label(ui, self.doc.w == w && self.doc.h == h, format!("{n}  {w}x{h}"))
+                                .clicked()
+                            {
                                 self.doc.w = w;
                                 self.doc.h = h;
                             }
@@ -391,11 +393,14 @@ impl Cut {
             });
             ui.horizontal(|ui| {
                 ui.add_sized([80.0, 20.0], egui::Label::new("Frame rate"));
-                egui::ComboBox::from_id_salt("cut_fps").width(170.0).selected_text(format!("{} fps", self.doc.fps)).show_ui(ui, |ui| {
-                    for f in [24, 30, 60] {
-                        ui.selectable_value(&mut self.doc.fps, f, format!("{f} fps"));
-                    }
-                });
+                crate::theme::kit::ComboBox::from_id_salt("cut_fps").width(170.0).selected_text(format!("{} fps", self.doc.fps)).show_ui(
+                    ui,
+                    |ui| {
+                        for f in [24, 30, 60] {
+                            crate::theme::kit::selectable_value(ui, &mut self.doc.fps, f, format!("{f} fps"));
+                        }
+                    },
+                );
             });
             ui.label(
                 egui::RichText::new(
@@ -573,14 +578,14 @@ impl Tab for Cut {
             "cut_top",
             |ui| {
                 if ui
-                    .add(egui::Button::new("Add media…").min_size(vec2(0.0, 28.0)))
+                    .add(crate::theme::kit::Button::new("Add media…").min_size(vec2(0.0, 28.0)))
                     .on_hover_text("Video, audio or pictures (needs ffmpeg)")
                     .clicked()
                 {
                     act = Some("import");
                 }
                 if ui
-                    .add(egui::Button::new("+ Title").min_size(vec2(0.0, 28.0)))
+                    .add(crate::theme::kit::Button::new("+ Title").min_size(vec2(0.0, 28.0)))
                     .on_hover_text("Text over the video, starting at the playhead")
                     .clicked()
                 {
@@ -592,8 +597,7 @@ impl Tab for Cut {
                     act_r = Some("export_sheet");
                 }
                 theme::more_menu(ui, "More", |ui| {
-                    if ui
-                        .button("Close gaps on the video track")
+                    if crate::theme::btn_any(ui, "Close gaps on the video track")
                         .on_hover_text("Move the video clips together so nothing black shows between them")
                         .clicked()
                     {

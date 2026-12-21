@@ -20,7 +20,7 @@ pub(super) fn menu(ui: &mut egui::Ui, parent: &str, scene3: bool, acts: &mut Vec
     for group in group_order(scene3) {
         let (title, tip): (&str, &str) =
             kinds::GROUPS.iter().find(|entry| entry.0 == group).map(|entry| (entry.1, entry.2)).unwrap_or(("", ""));
-        ui.menu_button(title, |ui| {
+        crate::theme::kit::menu_button(ui, title, |ui| {
             ui.label(RichText::new(tip).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
             for known in kinds::KINDS.iter().filter(|candidate| candidate.group == group) {
                 if crate::theme::btn_any(ui, known.name).on_hover_text(known.blurb).clicked() {
@@ -102,7 +102,8 @@ fn class_row(
     open: bool,
     selected: bool,
 ) -> (egui::Response, bool) {
-    let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), egui::Sense::click());
+    let (rect, response): (Rect, egui::Response) =
+        crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 22.0), egui::Sense::click(), "Part");
     let painter: egui::Painter = ui.painter().clone();
     if selected {
         painter.rect_filled(rect, 4.0, theme::ACCENT_FILL);
@@ -235,7 +236,7 @@ pub(super) fn window(
             ui.add_space(8.0);
             ui.vertical(|ui| {
                 let qr = ui.add(
-                    egui::TextEdit::singleline(query)
+                    crate::theme::kit::TextEdit::singleline(query)
                         .hint_text("Search nodes: sprite, light, button, timer...")
                         .desired_width(f32::INFINITY),
                 );
@@ -348,7 +349,7 @@ pub(super) fn window(
             if ui
                 .add_enabled(
                     can,
-                    egui::Button::new(RichText::new("Create").color(crate::theme::TEXT))
+                    crate::theme::kit::Button::new(RichText::new("Create").color(crate::theme::TEXT))
                         .fill(theme::ACCENT_FILL)
                         .min_size(vec2(96.0, 30.0)),
                 )
@@ -359,7 +360,10 @@ pub(super) fn window(
                 created = Some(selected.clone());
             }
             if ui
-                .add_sized([96.0, 30.0], egui::Button::new("Cancel").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(96.0, 30.0)))
+                .add_sized(
+                    [96.0, 30.0],
+                    crate::theme::kit::Button::new("Cancel").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(96.0, 30.0)),
+                )
                 .clicked()
                 || theme::esc_pressed(ctx)
             {

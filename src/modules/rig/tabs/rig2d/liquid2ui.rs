@@ -137,7 +137,7 @@ impl Rig2d {
         }
         macro_rules! ck {
             ($ui:expr, $f:expr, $t:expr) => {{
-                if $ui.checkbox(&mut $f, $t).changed() {
+                if crate::theme::kit::checkbox($ui, &mut $f, $t).changed() {
                     moved = true;
                     done = true;
                 }
@@ -146,8 +146,7 @@ impl Rig2d {
         ui.label(egui::RichText::new("Liquid mode").strong().color(accent()));
         ui.horizontal(|ui| {
             for m in [Mode::Pour, Mode::Jet] {
-                if ui
-                    .selectable_label(lq.v2.mode == m, m.label())
+                if crate::theme::kit::selectable_label(ui, lq.v2.mode == m, m.label())
                     .on_hover_text(if m == Mode::Pour {
                         "A ribbon along the path that sags and drips"
                     } else {
@@ -160,9 +159,9 @@ impl Rig2d {
                     done = true;
                 }
             }
-            egui::ComboBox::from_id_salt("liq_preset").selected_text("preset…").show_ui(ui, |ui| {
+            crate::theme::kit::ComboBox::from_id_salt("liq_preset").selected_text("preset…").show_ui(ui, |ui| {
                 for n in liquid2::PRESETS {
-                    if ui.selectable_label(false, n).clicked() {
+                    if crate::theme::kit::selectable_label(ui, false, n).clicked() {
                         liquid2::apply_preset(&mut lq, n);
                         moved = true;
                         done = true;
@@ -181,33 +180,36 @@ impl Rig2d {
             ui.label("Style");
             let cur = lq.v2.look.style;
             let col = lq.color;
-            egui::ComboBox::from_id_salt("liq_style").width(210.0).height(330.0).selected_text(cur.label()).show_ui(ui, |ui| {
-                for st in Style::ALL {
-                    let (rect, resp) = ui.allocate_exact_size(vec2(230.0, 38.0), egui::Sense::click());
-                    if ui.is_rect_visible(rect) {
-                        let p = ui.painter_at(rect);
-                        if st == cur {
-                            p.rect_filled(rect, 3.0, crate::theme::a(crate::theme::ACCENT, 40));
-                        } else if resp.hovered() {
-                            p.rect_filled(rect, 3.0, crate::theme::a(crate::theme::TEXT, 18));
+            crate::theme::kit::ComboBox::from_id_salt("liq_style").width(210.0).height(330.0).selected_text(cur.label()).show_ui(
+                ui,
+                |ui| {
+                    for st in Style::ALL {
+                        let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(230.0, 38.0), egui::Sense::click(), "Gravity");
+                        if ui.is_rect_visible(rect) {
+                            let p = ui.painter_at(rect);
+                            if st == cur {
+                                p.rect_filled(rect, 3.0, crate::theme::a(crate::theme::ACCENT, 40));
+                            } else if resp.hovered() {
+                                p.rect_filled(rect, 3.0, crate::theme::a(crate::theme::TEXT, 18));
+                            }
+                            style_swatch(&p, egui::Rect::from_min_size(rect.min + vec2(3.0, 3.0), vec2(76.0, 32.0)), st, col);
+                            p.text(
+                                rect.min + vec2(88.0, 19.0),
+                                egui::Align2::LEFT_CENTER,
+                                st.label(),
+                                egui::FontId::proportional(crate::theme::text::BODY),
+                                crate::theme::TEXT,
+                            );
                         }
-                        style_swatch(&p, egui::Rect::from_min_size(rect.min + vec2(3.0, 3.0), vec2(76.0, 32.0)), st, col);
-                        p.text(
-                            rect.min + vec2(88.0, 19.0),
-                            egui::Align2::LEFT_CENTER,
-                            st.label(),
-                            egui::FontId::proportional(crate::theme::text::BODY),
-                            crate::theme::TEXT,
-                        );
+                        if resp.on_hover_text(st.hint()).clicked() {
+                            liquid2::set_style(&mut lq, st);
+                            moved = true;
+                            done = true;
+                            ui.close();
+                        }
                     }
-                    if resp.on_hover_text(st.hint()).clicked() {
-                        liquid2::set_style(&mut lq, st);
-                        moved = true;
-                        done = true;
-                        ui.close();
-                    }
-                }
-            });
+                },
+            );
         });
         ui.weak(lq.v2.look.style.hint());
         sl!(ui, lq.gravity, 0.05..=6.0, "gravity strength");
@@ -421,7 +423,7 @@ impl Rig2d {
                 ui.horizontal(|ui| {
                     ui.label("glow blend");
                     for (b, n) in [(GlowBlend::Add, "additive"), (GlowBlend::Screen, "screen")] {
-                        if ui.selectable_label(k.glow_blend == b, n).clicked() {
+                        if crate::theme::kit::selectable_label(ui, k.glow_blend == b, n).clicked() {
                             k.glow_blend = b;
                             moved = true;
                             done = true;
@@ -441,14 +443,14 @@ impl Rig2d {
                 let name = k.tex.and_then(|t| self.ext_ui.shared.iter().find(|x| x.id == t)).map_or("none".to_string(), |t| t.name.clone());
                 ui.horizontal(|ui| {
                     ui.label("texture overlay");
-                    egui::ComboBox::from_id_salt("liq_tex").selected_text(name).show_ui(ui, |ui| {
-                        if ui.selectable_label(k.tex.is_none(), "none").clicked() {
+                    crate::theme::kit::ComboBox::from_id_salt("liq_tex").selected_text(name).show_ui(ui, |ui| {
+                        if crate::theme::kit::selectable_label(ui, k.tex.is_none(), "none").clicked() {
                             k.tex = None;
                             moved = true;
                             done = true;
                         }
                         for t in &self.ext_ui.shared {
-                            if ui.selectable_label(k.tex == Some(t.id), &t.name).clicked() {
+                            if crate::theme::kit::selectable_label(ui, k.tex == Some(t.id), &t.name).clicked() {
                                 k.tex = Some(t.id);
                                 if k.tex_strength <= 0.0 {
                                     k.tex_strength = 0.6;
@@ -466,9 +468,9 @@ impl Rig2d {
             }
             let mut bl = self.doc.as_ref().and_then(|d| d.layer(id)).map_or(Blend::Normal, |l| l.blend);
             let b0 = bl;
-            egui::ComboBox::from_label("layer blend").selected_text(bl.label()).show_ui(ui, |ui| {
+            crate::theme::kit::ComboBox::from_label("layer blend").selected_text(bl.label()).show_ui(ui, |ui| {
                 for b in Blend::ALL {
-                    ui.selectable_value(&mut bl, b, b.label());
+                    crate::theme::kit::selectable_value(ui, &mut bl, b, b.label());
                 }
             });
             if bl != b0 {

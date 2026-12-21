@@ -26,7 +26,7 @@ impl Home {
                     return;
                 }
                 let find = ui.add(
-                    egui::TextEdit::singleline(&mut self.add_find)
+                    crate::theme::kit::TextEdit::singleline(&mut self.add_find)
                         .id(egui::Id::unique("home_add_find"))
                         .hint_text("Find modules, e.g. paint")
                         .desired_width(wide.min(560.0))
@@ -93,7 +93,7 @@ pub(super) fn stays_open(ctrl: bool) -> bool {
 
 // One card: the module's icon in its group colour, its name, and one line of its description.
 fn add_card(ui: &mut egui::Ui, m: &'static suite::Module, w: f32, acts: &mut Vec<Act>) -> bool {
-    let (r, resp) = ui.allocate_exact_size(vec2(w, CARD_H), egui::Sense::click());
+    let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(w, CARD_H), egui::Sense::click(), m.title);
     if ui.is_rect_visible(r) {
         let p = ui.painter();
         let hot = resp.hovered();

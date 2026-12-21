@@ -240,7 +240,7 @@ impl Notes {
                 let (g, _) = ui.allocate_exact_size(vec2(18.0, 24.0), egui::Sense::hover());
                 theme::glyph(ui.painter(), "text", g.center(), theme::TEXT_MUTED);
                 ui.add(
-                    egui::Button::selectable(i == self.cur, title)
+                    crate::theme::kit::Button::selectable(i == self.cur, title)
                         .right_text("")
                         .min_size(vec2(ui.available_width(), 24.0))
                         .sense(egui::Sense::click_and_drag()),
@@ -586,7 +586,11 @@ impl Tab for Notes {
                         });
                     });
                     theme::fixed_panel(ui, |ui| {
-                        ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Search notes").desired_width(f32::INFINITY));
+                        ui.add(
+                            crate::theme::kit::TextEdit::singleline(&mut self.search)
+                                .hint_text("Search notes")
+                                .desired_width(f32::INFINITY),
+                        );
                         let mut all: BTreeMap<String, usize> = BTreeMap::new();
                         for n in &self.doc.notes {
                             for t in tags(&n.text) {
@@ -598,7 +602,7 @@ impl Tab for Notes {
                                 for (t, n) in &all {
                                     let on = self.tag.as_ref() == Some(t);
                                     if ui
-                                        .add(egui::Button::selectable(
+                                        .add(crate::theme::kit::Button::selectable(
                                             on,
                                             egui::RichText::new(format!("#{t}  {n}")).small().color(tag_colour(t)),
                                         ))
@@ -611,7 +615,7 @@ impl Tab for Notes {
                         }
                         if let Some(mut name) = self.new_folder.take() {
                             let e = ui.add(
-                                egui::TextEdit::singleline(&mut name)
+                                crate::theme::kit::TextEdit::singleline(&mut name)
                                     .id(egui::Id::unique("notes_new_folder"))
                                     .hint_text("Folder name, then Enter")
                                     .desired_width(f32::INFINITY),
@@ -770,7 +774,11 @@ impl Tab for Notes {
                                     let n = &mut self.doc.notes[self.cur];
                                     theme::section(ui, "Properties");
                                     ui.label(egui::RichText::new("Folder").color(theme::TEXT_SECONDARY));
-                                    ui.add(egui::TextEdit::singleline(&mut n.folder).hint_text("None").desired_width(f32::INFINITY));
+                                    ui.add(
+                                        crate::theme::kit::TextEdit::singleline(&mut n.folder)
+                                            .hint_text("None")
+                                            .desired_width(f32::INFINITY),
+                                    );
                                     crate::forge_ui::toggle(ui, &mut n.pinned, "Pinned to the top", "");
                                     head(ui, "Links out", out.len());
                                     if out.is_empty() {
@@ -780,10 +788,12 @@ impl Tab for Notes {
                                     }
                                     for l in &out {
                                         let exists = self.find(l).is_some();
-                                        if ui
-                                            .link(egui::RichText::new(l).color(if exists { theme::ACCENT } else { theme::TEXT_SECONDARY }))
-                                            .on_hover_text(if exists { "Open" } else { "Not written yet: click to create it" })
-                                            .clicked()
+                                        if crate::theme::kit::link(
+                                            ui,
+                                            egui::RichText::new(l).color(if exists { theme::ACCENT } else { theme::TEXT_SECONDARY }),
+                                        )
+                                        .on_hover_text(if exists { "Open" } else { "Not written yet: click to create it" })
+                                        .clicked()
                                         {
                                             go = Some(l.clone());
                                         }
@@ -794,7 +804,7 @@ impl Tab for Notes {
                                     }
                                     for i in &back {
                                         let t = self.doc.notes[*i].title.clone();
-                                        if ui.link(&t).clicked() {
+                                        if crate::theme::kit::link(ui, &t).clicked() {
                                             go = Some(t);
                                         }
                                     }
@@ -802,7 +812,7 @@ impl Tab for Notes {
                                         head(ui, "Tags in this note", my_tags.len());
                                         ui.horizontal_wrapped(|ui| {
                                             for t in &my_tags {
-                                                if ui.link(format!("#{t}")).clicked() {
+                                                if crate::theme::kit::link(ui, format!("#{t}")).clicked() {
                                                     self.tag = Some(t.clone());
                                                 }
                                             }
@@ -834,7 +844,7 @@ impl Tab for Notes {
                         }
                     });
                     ui.add(
-                        egui::TextEdit::singleline(&mut self.doc.notes[self.cur].title)
+                        crate::theme::kit::TextEdit::singleline(&mut self.doc.notes[self.cur].title)
                             .id(egui::Id::unique("notes_title"))
                             .hint_text("Title")
                             .desired_width(f32::INFINITY)
@@ -856,7 +866,7 @@ impl Tab for Notes {
                     let cur = self.cur;
                     let edit = |ui: &mut egui::Ui, s: &mut Self| {
                         egui::ScrollArea::vertical().id_salt("notes_edit").auto_shrink([false, false]).show(ui, |ui| {
-                            let out = egui::TextEdit::multiline(&mut s.doc.notes[cur].text)
+                            let out = crate::theme::kit::TextEdit::multiline(&mut s.doc.notes[cur].text)
                                 .id(egui::Id::unique(("notes_text", cur)))
                                 .desired_width(f32::INFINITY)
                                 .desired_rows(26)

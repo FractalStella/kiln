@@ -1,5 +1,8 @@
 use super::*;
 
+pub(super) const ABOUT_TITLE: &str = "About Kiln";
+pub(super) const PALETTE_TITLE: &str = "palette";
+
 impl Shell {
     pub(super) fn open_about(&mut self) {
         use std::io::Read;
@@ -12,7 +15,7 @@ impl Shell {
     pub(super) fn about_window(&mut self, ctx: &egui::Context) {
         let Some(lines) = &self.about else { return };
         let mut open = true;
-        egui::Window::new("About Kiln").open(&mut open).collapsible(false).default_size([620.0, 480.0]).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+        egui::Window::new(ABOUT_TITLE).open(&mut open).collapsible(false).default_size([620.0, 480.0]).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
             theme::window_heat(ui);
             let (hr, _) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), egui::Sense::hover()); hearth::wordmark(ui.painter(), egui::pos2(hr.left(), hr.center().y));
             ui.painter().text(egui::pos2(hr.left() + 104.0, hr.center().y + 2.0), egui::Align2::LEFT_CENTER, format!("v{}", crate::update::VERSION), egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT_MUTED);
@@ -64,7 +67,11 @@ impl Shell {
                     theme::TEXT_SECONDARY,
                 );
                 let cross = egui::Rect::from_center_size(egui::pos2(head.right() - 16.0, head.center().y), vec2(26.0, 26.0));
-                let hit = ui.interact(cross, egui::Id::unique(("kiln_sheet_close", m.id)), egui::Sense::click());
+                let hit = crate::theme::kit::name(
+                    ui,
+                    ui.interact(cross, egui::Id::unique(("kiln_sheet_close", m.id)), egui::Sense::click()),
+                    "Close",
+                );
                 if hit.hovered() {
                     ui.painter().rect_filled(cross, 6.0, theme::CONTROL);
                 }
@@ -124,6 +131,12 @@ impl Shell {
             }
         }
         cmds.push(("Messages  ·  Ctrl+Shift+M".to_string(), "Project", Cmd::Messages));
+        cmds.push(("Feature usage".to_string(), "Project", Cmd::Usage));
+        // Debug overlay: betas only, like Preferences > Debug.
+        if crate::update::is_preview(crate::update::VERSION) {
+            let label = if crate::ui::usage::names_shown() { "Hide control names" } else { "Show control names" };
+            cmds.push((label.to_string(), "Project", Cmd::ControlNames));
+        }
         cmds.push(("About Kiln".to_string(), "Project", Cmd::About));
         let here = if self.module.is_some() { self.tabs[self.cur].commands() } else { vec![] };
         let names: Vec<String> = here.iter().map(|c| c.1.clone()).collect();
@@ -176,7 +189,7 @@ impl Shell {
         let mut run = if enter { list.get(pal.sel).map(|c| c.2) } else { None };
         let room = ctx.content_rect().size();
         let size = vec2((room.x - 40.0).clamp(160.0, 480.0), (room.y - 130.0).clamp(90.0, 360.0));
-        let win = egui::Window::new("palette")
+        let win = egui::Window::new(PALETTE_TITLE)
             .title_bar(false)
             .resizable(false)
             .collapsible(false)
@@ -185,7 +198,9 @@ impl Shell {
             .show(ctx, |ui| {
                 theme::window_heat(ui);
                 let r = ui.add(
-                    egui::TextEdit::singleline(&mut pal.query).hint_text("Find a workspace, file or command").desired_width(f32::INFINITY),
+                    crate::theme::kit::TextEdit::singleline(&mut pal.query)
+                        .hint_text("Find a workspace, file or command")
+                        .desired_width(f32::INFINITY),
                 );
                 r.request_focus();
                 let typed = r.changed();
@@ -215,7 +230,8 @@ impl Shell {
                         for (i, c) in list.iter().enumerate() {
                             ui.horizontal(|ui| {
                                 let w = ui.available_width();
-                                let resp = ui.add_sized([w - 80.0, 26.0], egui::Button::selectable(i == pal.sel, c.0.as_str()));
+                                let resp =
+                                    ui.add_sized([w - 80.0, 26.0], crate::theme::kit::Button::selectable(i == pal.sel, c.0.as_str()));
                                 if i == pal.sel && (down || up || typed) {
                                     resp.scroll_to_me(None);
                                 }
@@ -247,6 +263,8 @@ impl Shell {
             Some(Cmd::Prefs) => self.show_prefs = true,
             Some(Cmd::About) => self.open_about(),
             Some(Cmd::Messages) => self.messages_open = true,
+            Some(Cmd::Usage) => self.usage.open = true,
+            Some(Cmd::ControlNames) => toggle_control_names(),
             Some(Cmd::Action(n)) => {
                 let action = self.tabs[self.cur].actions().get(n).copied();
                 if let Some(a) = action {

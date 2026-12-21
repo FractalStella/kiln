@@ -435,7 +435,10 @@ fn pie_menu(ctx: &egui::Context, at: Pos2, title: &str, list: &[Entry], chosen: 
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     let hint = key.map_or(String::new(), |k| k.name().to_string());
-                    if ui.add_sized([132.0, 24.0], egui::Button::new(*label).shortcut_text(hint).frame_when_inactive(false)).clicked() {
+                    if ui
+                        .add_sized([132.0, 24.0], crate::theme::kit::Button::new(*label).shortcut_text(hint).frame_when_inactive(false))
+                        .clicked()
+                    {
                         *chosen = Some(*cmd);
                     }
                 });
@@ -2549,7 +2552,10 @@ impl BuildTab {
                                     if k == egui::Key::Enter { "Enter".to_string() } else { k.name().to_string() }
                                 });
                                 if ui
-                                    .add_sized([210.0, 22.0], egui::Button::new(*label).shortcut_text(hint).frame_when_inactive(false))
+                                    .add_sized(
+                                        [210.0, 22.0],
+                                        crate::theme::kit::Button::new(*label).shortcut_text(hint).frame_when_inactive(false),
+                                    )
                                     .clicked()
                                 {
                                     chosen = Some(*cmd);
@@ -2601,7 +2607,7 @@ impl BuildTab {
                     egui::Frame::popup(ui.style()).show(ui, |ui| {
                         ui.set_width(330.0);
                         let field = ui.add(
-                            egui::TextEdit::singleline(&mut search.text)
+                            crate::theme::kit::TextEdit::singleline(&mut search.text)
                                 .id(egui::Id::unique("model_search_text"))
                                 .hint_text("Search")
                                 .desired_width(f32::INFINITY),
@@ -2622,7 +2628,7 @@ impl BuildTab {
                                         ui.spacing_mut().item_spacing.x = 2.0;
                                         let r = ui.add_sized(
                                             [294.0, 22.0],
-                                            egui::Button::new(entry.1)
+                                            crate::theme::kit::Button::new(entry.1)
                                                 .shortcut_text(entry.2)
                                                 .selected(i == search.pick)
                                                 .frame_when_inactive(false),
@@ -2641,11 +2647,13 @@ impl BuildTab {
                                         if ui
                                             .add_sized(
                                                 [22.0, 22.0],
-                                                egui::Button::new(egui::RichText::new(if on { "★" } else { "☆" }).color(if on {
-                                                    crate::theme::ACCENT
-                                                } else {
-                                                    crate::theme::TEXT_MUTED
-                                                }))
+                                                crate::theme::kit::Button::new(
+                                                    egui::RichText::new(if on { "★" } else { "☆" }).color(if on {
+                                                        crate::theme::ACCENT
+                                                    } else {
+                                                        crate::theme::TEXT_MUTED
+                                                    }),
+                                                )
                                                 .frame_when_inactive(false),
                                             )
                                             .on_hover_text(if on {
@@ -2722,7 +2730,7 @@ impl BuildTab {
             let known = info(cmd);
             let off = known.and_then(|i| self.missing(scene, i.3));
             let r = ui
-                .add_enabled(off.is_none(), egui::Button::new(label).shortcut_text(known.map_or("", |i| i.2)))
+                .add_enabled(off.is_none(), crate::theme::kit::Button::new(label).shortcut_text(known.map_or("", |i| i.2)))
                 .on_disabled_hover_text(off.unwrap_or(""));
             if r.clicked() {
                 self.exec(cmd, scene, cx, &ctx);
@@ -2730,7 +2738,7 @@ impl BuildTab {
             }
         }
         ui.separator();
-        if ui.add(egui::Button::new("Search…").shortcut_text("F3")).clicked() {
+        if ui.add(crate::theme::kit::Button::new("Search…").shortcut_text("F3")).clicked() {
             let at = self.pointer_or_middle(&ctx);
             self.mk.search = Some(Search { text: String::new(), at, pick: 0 });
             ui.close();

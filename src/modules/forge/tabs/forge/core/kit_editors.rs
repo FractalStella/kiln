@@ -127,13 +127,13 @@ impl KitEditors {
             for name in &names {
                 let used = self.skins["active"] == json!(name);
                 let label = if used { format!("{name} (in use)") } else { name.clone() };
-                if ui.selectable_label(&self.skin == name, label).clicked() {
+                if crate::theme::kit::selectable_label(ui, &self.skin == name, label).clicked() {
                     self.skin = name.clone();
                 }
             }
         });
         theme::row(ui, |ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.new_skin).hint_text("new look name").desired_width(160.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_skin).hint_text("new look name").desired_width(160.0));
             let name = self.new_skin.trim().to_string();
             let free = !name.is_empty() && !names.contains(&name);
             if crate::theme::btn_if(ui, free, "+ Look").on_disabled_hover_text("Type a name that is not used yet").clicked() {
@@ -177,12 +177,12 @@ impl KitEditors {
                 let mut text = look[*key].as_str().unwrap_or(usual).to_string();
                 ui.horizontal(|ui| {
                     if let Some(mut colour) = parse_colour(&text) {
-                        if ui.color_edit_button_srgba(&mut colour).changed() {
+                        if crate::theme::kit::color_edit_button_srgba(ui, &mut colour).changed() {
                             let [r, g, b, a] = colour.to_srgba_unmultiplied();
                             look[*key] = json!(format!("#{r:02x}{g:02x}{b:02x}{a:02x}"));
                         }
                     }
-                    if ui.add(egui::TextEdit::singleline(&mut text).desired_width(100.0)).changed() {
+                    if ui.add(crate::theme::kit::TextEdit::singleline(&mut text).desired_width(100.0)).changed() {
                         look[*key] = json!(text);
                     }
                 });
@@ -192,7 +192,7 @@ impl KitEditors {
                 ui.label(*label);
                 let mut number = look[*key].as_f64().unwrap_or(*usual);
                 let speed = if *high <= 3.0 { 0.01 } else { 1.0 };
-                if ui.add(egui::DragValue::new(&mut number).range(*low..=*high).speed(speed)).changed() {
+                if ui.add(crate::theme::kit::DragValue::new(&mut number).range(*low..=*high).speed(speed)).changed() {
                     look[*key] = json!(number);
                 }
                 ui.end_row();
@@ -200,7 +200,7 @@ impl KitEditors {
             for (key, label) in FILES {
                 ui.label(*label);
                 let mut text = look[*key].as_str().unwrap_or("").to_string();
-                if ui.add(egui::TextEdit::singleline(&mut text).hint_text("res://…").desired_width(240.0)).changed() {
+                if ui.add(crate::theme::kit::TextEdit::singleline(&mut text).hint_text("res://…").desired_width(240.0)).changed() {
                     look[*key] = json!(text);
                 }
                 ui.end_row();
@@ -223,7 +223,7 @@ impl KitEditors {
         crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Drag on the picture to mark an area.");
         theme::row(ui, |ui| {
             for (target, label) in [(Target::Censor, "Censor areas"), (Target::Touch, "Touch areas of a scene")] {
-                if ui.selectable_label(self.target == target, label).clicked() && self.target != target {
+                if crate::theme::kit::selectable_label(ui, self.target == target, label).clicked() && self.target != target {
                     self.target = target;
                     self.loaded.clear();
                     self.regions_dirty = false;
@@ -233,7 +233,7 @@ impl KitEditors {
         let field = |ui: &mut egui::Ui, label: &str, text: &mut String, hint: &str| {
             theme::row(ui, |ui| {
                 ui.label(label);
-                ui.add(egui::TextEdit::singleline(text).hint_text(hint).desired_width(320.0));
+                ui.add(crate::theme::kit::TextEdit::singleline(text).hint_text(hint).desired_width(320.0));
             });
         };
         field(ui, "Picture", &mut self.picture, "res://art/scene.png");
@@ -246,7 +246,7 @@ impl KitEditors {
                 field(ui, "Scene file", &mut self.scene_file, "res://scenes/touch.json");
                 theme::row(ui, |ui| {
                     ui.label("Stage (-1 = all)");
-                    ui.add(egui::DragValue::new(&mut self.stage).range(-1..=99));
+                    ui.add(crate::theme::kit::DragValue::new(&mut self.stage).range(-1..=99));
                 });
                 on_disk(project, &self.scene_file)
             }
@@ -323,7 +323,7 @@ impl KitEditors {
             let before = region.clone();
             theme::row(ui, |ui| {
                 for shape in ["rect", "ellipse"] {
-                    if ui.selectable_label(region["shape"] == json!(shape), shape).clicked() {
+                    if crate::theme::kit::selectable_label(ui, region["shape"] == json!(shape), shape).clicked() {
                         region["shape"] = json!(shape);
                     }
                 }
@@ -332,7 +332,7 @@ impl KitEditors {
                 theme::row(ui, |ui| {
                     ui.label(key);
                     for option in options {
-                        if ui.selectable_label(region[key] == json!(option), *option).clicked() {
+                        if crate::theme::kit::selectable_label(ui, region[key] == json!(option), *option).clicked() {
                             region[key] = json!(option);
                         }
                     }
@@ -345,7 +345,7 @@ impl KitEditors {
                         theme::row(ui, |ui| {
                             ui.label(label);
                             let mut text = region[key].as_str().unwrap_or("").to_string();
-                            if ui.add(egui::TextEdit::singleline(&mut text).desired_width(260.0)).changed() {
+                            if ui.add(crate::theme::kit::TextEdit::singleline(&mut text).desired_width(260.0)).changed() {
                                 region[key] = json!(text);
                             }
                         });

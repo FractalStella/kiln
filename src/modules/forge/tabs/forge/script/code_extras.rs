@@ -105,8 +105,8 @@ impl Engine {
     ) {
         let width: usize = self.xf.x.ep.prefs.tab_size as usize;
         let (line, _) = ide_ui::line_col(&f.text, f.cursor);
-        ui.menu_button("More ▾", |ui| {
-            if ui.add(egui::Button::new("Go to line").shortcut_text("Ctrl+G")).clicked() {
+        crate::theme::kit::menu_button(ui, "More ▾", |ui| {
+            if ui.add(crate::theme::kit::Button::new("Go to line").shortcut_text("Ctrl+G")).clicked() {
                 *go_to_line = true;
                 ui.close();
             }
@@ -133,12 +133,12 @@ impl Engine {
                 ui.close();
             }
             ui.separator();
-            if ui.add(egui::Button::new("Bookmark this line").shortcut_text("Ctrl+Alt+B")).clicked() {
+            if ui.add(crate::theme::kit::Button::new("Bookmark this line").shortcut_text("Ctrl+Alt+B")).clicked() {
                 self.toggle_bookmark(&f.path, line);
                 ui.close();
             }
             for (label, keys, forward) in [("Next bookmark", "Ctrl+B", true), ("Previous bookmark", "Ctrl+Shift+B", false)] {
-                if ui.add(egui::Button::new(label).shortcut_text(keys)).clicked() {
+                if ui.add(crate::theme::kit::Button::new(label).shortcut_text(keys)).clicked() {
                     if let Some(target) = self.next_bookmark(&f.path, line, forward) {
                         f.goto = Some((target, 0));
                     }
@@ -186,14 +186,14 @@ impl Engine {
                 }
                 ui.close();
             }
-            ui.menu_button("Show another script beside it", |ui| {
+            crate::theme::kit::menu_button(ui, "Show another script beside it", |ui| {
                 let others: Vec<PathBuf> = self.open_files.iter().map(|o| o.path.clone()).filter(|p| *p != f.path).collect();
                 if others.is_empty() {
                     ui.label("Open a second script first");
                 }
                 for other in others {
                     let name = other.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                    if ui.selectable_label(self.xf.x.code.split.as_ref() == Some(&other), name).clicked() {
+                    if crate::theme::kit::selectable_label(ui, self.xf.x.code.split.as_ref() == Some(&other), name).clicked() {
                         self.xf.x.code.split = Some(other);
                         ui.close();
                     }
@@ -228,7 +228,7 @@ impl Engine {
                 ui.close();
             }
             ui.separator();
-            ui.checkbox(&mut self.xf.x.code.scripts_open, "Script list");
+            crate::theme::kit::checkbox(ui, &mut self.xf.x.code.scripts_open, "Script list");
         });
     }
 
@@ -241,7 +241,9 @@ impl Engine {
             ui.set_height(height);
             ui.vertical(|ui| {
                 ui.add(
-                    egui::TextEdit::singleline(&mut self.xf.x.code.scripts_filter).hint_text("Find a script").desired_width(f32::INFINITY),
+                    crate::theme::kit::TextEdit::singleline(&mut self.xf.x.code.scripts_filter)
+                        .hint_text("Find a script")
+                        .desired_width(f32::INFINITY),
                 );
                 let wanted: String = self.xf.x.code.scripts_filter.to_lowercase();
                 egui::ScrollArea::vertical().id_salt("ide_scripts").auto_shrink([false, false]).show(ui, |ui| {
@@ -253,8 +255,11 @@ impl Engine {
                         let name: String = entry.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                         if ui
                             .add(
-                                egui::Button::selectable(entry.path == current, RichText::new(name).size(crate::theme::text::BODY))
-                                    .truncate(),
+                                crate::theme::kit::Button::selectable(
+                                    entry.path == current,
+                                    RichText::new(name).size(crate::theme::text::BODY),
+                                )
+                                .truncate(),
                             )
                             .on_hover_text(relative)
                             .clicked()

@@ -247,11 +247,11 @@ impl Engine {
                 theme::dialog_look(ui);
                 let mode: usize = graph["mode"].as_u64().unwrap_or(0) as usize;
                 ui.horizontal_wrapped(|ui| {
-                    egui::ComboBox::from_id_salt("vs_mode").selected_text(MODE_NAMES.get(mode).copied().unwrap_or("Shader")).show_ui(
+                    crate::theme::kit::ComboBox::from_id_salt("vs_mode").selected_text(MODE_NAMES.get(mode).copied().unwrap_or("Shader")).show_ui(
                         ui,
                         |ui| {
                             for (index, name) in MODE_NAMES.iter().enumerate() {
-                                if ui.selectable_label(mode == index, *name).clicked() && mode != index {
+                                if crate::theme::kit::selectable_label(ui, mode == index, *name).clicked() && mode != index {
                                     edits.push(("mode", vec![json!(index)]));
                                 }
                             }
@@ -259,8 +259,7 @@ impl Engine {
                     );
                     ui.separator();
                     for kind in graph["types"].as_array().into_iter().flatten().filter_map(|v| v.as_i64()) {
-                        if ui
-                            .selectable_label(self.xf.x.vs.kind == kind, TYPE_NAMES.get(kind as usize).copied().unwrap_or("Part"))
+                        if crate::theme::kit::selectable_label(ui, self.xf.x.vs.kind == kind, TYPE_NAMES.get(kind as usize).copied().unwrap_or("Part"))
                             .clicked()
                         {
                             self.xf.x.vs.kind = kind;
@@ -279,7 +278,7 @@ impl Engine {
                         edits.push(("save", vec![]));
                         notify(Level::Success, "Shader saved");
                     }
-                    ui.checkbox(&mut self.xf.x.vs.show_code, "Show the code");
+                    crate::theme::kit::checkbox(ui, &mut self.xf.x.vs.show_code, "Show the code");
                     ui.label(
                         RichText::new(
                             "Right-click the board to add a node. Drag from socket to socket. Right-click a wire's input to cut it. Shift+drag selects several, Ctrl+click adds one, double-click a wire adds a bend point.",
@@ -592,7 +591,7 @@ impl Engine {
         response.context_menu(|ui| {
             ui.set_min_width(240.0);
             let search = ui.add(
-                egui::TextEdit::singleline(&mut self.xf.x.vs.search)
+                crate::theme::kit::TextEdit::singleline(&mut self.xf.x.vs.search)
                     .hint_text("Search nodes: add, texture, input…")
                     .desired_width(f32::INFINITY),
             );
@@ -631,12 +630,12 @@ impl Engine {
                     node["frame"]["tint"].as_str().unwrap_or("").to_string(),
                 )
             });
-            ui.add(egui::TextEdit::singleline(&mut data.0).hint_text("group title"));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut data.0).hint_text("group title"));
             ui.horizontal(|ui| {
-                ui.add(egui::DragValue::new(&mut data.1).range(80.0..=4000.0).prefix("w "));
-                ui.add(egui::DragValue::new(&mut data.2).range(60.0..=4000.0).prefix("h "));
+                ui.add(crate::theme::kit::DragValue::new(&mut data.1).range(80.0..=4000.0).prefix("w "));
+                ui.add(crate::theme::kit::DragValue::new(&mut data.2).range(60.0..=4000.0).prefix("h "));
             });
-            ui.add(egui::TextEdit::singleline(&mut data.3).hint_text("tint, such as #3a5a8a"));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut data.3).hint_text("tint, such as #3a5a8a"));
             if crate::theme::btn(ui, "Apply to the frame").clicked() {
                 edits.push(("frame_set", vec![json!(chosen), json!(data.0), json!(data.1), json!(data.2), json!(data.3)]));
                 ui.data_mut(|d| d.remove::<(String, f32, f32, String)>(id));
@@ -655,12 +654,12 @@ impl Engine {
         if !frames.is_empty() {
             let current = node["in_frame"].as_i64().unwrap_or(-1);
             let shown = frames.iter().find(|f| f.0 == current).map(|f| f.1.clone()).unwrap_or_else(|| "no group".into());
-            egui::ComboBox::from_id_salt(("vs_in_frame", chosen)).selected_text(format!("Group: {shown}")).show_ui(ui, |ui| {
-                if ui.selectable_label(current < 0, "No group").clicked() {
+            crate::theme::kit::ComboBox::from_id_salt(("vs_in_frame", chosen)).selected_text(format!("Group: {shown}")).show_ui(ui, |ui| {
+                if crate::theme::kit::selectable_label(ui, current < 0, "No group").clicked() {
                     edits.push(("detach", vec![json!(chosen)]));
                 }
                 for (fid, title) in &frames {
-                    if ui.selectable_label(current == *fid, title).clicked() {
+                    if crate::theme::kit::selectable_label(ui, current == *fid, title).clicked() {
                         edits.push(("attach", vec![json!(chosen), json!(fid)]));
                     }
                 }
@@ -670,7 +669,7 @@ impl Engine {
             ui.label(RichText::new(label).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
             let id: egui::Id = egui::Id::unique(("vs_field", chosen, key));
             let mut buffer: String = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| current.to_string());
-            let shown = ui.add(egui::TextEdit::singleline(&mut buffer).id(id).desired_width(f32::INFINITY));
+            let shown = ui.add(crate::theme::kit::TextEdit::singleline(&mut buffer).id(id).desired_width(f32::INFINITY));
             if !shown.has_focus() && !shown.lost_focus() {
                 buffer = current.to_string();
             }
@@ -686,21 +685,20 @@ impl Engine {
                 let options: Vec<&str> = hint.split(',').map(|part| part.split(':').next().unwrap_or(part)).collect();
                 let now: usize = current.parse().unwrap_or(0);
                 ui.label(RichText::new(label).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
-                egui::ComboBox::from_id_salt(("vs_enum", chosen, &name)).selected_text(options.get(now).copied().unwrap_or("?")).show_ui(
-                    ui,
-                    |ui| {
+                crate::theme::kit::ComboBox::from_id_salt(("vs_enum", chosen, &name))
+                    .selected_text(options.get(now).copied().unwrap_or("?"))
+                    .show_ui(ui, |ui| {
                         for (index, option) in options.iter().enumerate() {
-                            if ui.selectable_label(index == now, *option).clicked() {
+                            if crate::theme::kit::selectable_label(ui, index == now, *option).clicked() {
                                 edits.push(("prop", vec![json!(chosen), json!(name), json!(index.to_string())]));
                             }
                         }
-                    },
-                );
+                    });
             } else if name == "input_name" {
                 ui.label(RichText::new(label).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
-                egui::ComboBox::from_id_salt(("vs_input", chosen)).selected_text(current.clone()).show_ui(ui, |ui| {
+                crate::theme::kit::ComboBox::from_id_salt(("vs_input", chosen)).selected_text(current.clone()).show_ui(ui, |ui| {
                     for option in INPUT_NAMES {
-                        if ui.selectable_label(option == current, option).clicked() {
+                        if crate::theme::kit::selectable_label(ui, option == current, option).clicked() {
                             edits.push(("prop", vec![json!(chosen), json!(name), json!(option)]));
                         }
                     }

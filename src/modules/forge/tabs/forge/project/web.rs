@@ -906,7 +906,9 @@ pub(crate) struct WebUi {
 }
 
 fn text_row(ui: &mut egui::Ui, label: &str, tip: &str, value: &mut String, width: f32, hint: &str) -> bool {
-    crate::forge_ui::field(ui, label, tip, |ui| ui.add(egui::TextEdit::singleline(value).desired_width(width).hint_text(hint)).changed())
+    crate::forge_ui::field(ui, label, tip, |ui| {
+        ui.add(crate::theme::kit::TextEdit::singleline(value).desired_width(width).hint_text(hint)).changed()
+    })
 }
 fn color_row(ui: &mut egui::Ui, label: &str, tip: &str, value: &mut String) -> bool {
     crate::forge_ui::field(ui, label, tip, |ui| {
@@ -916,11 +918,11 @@ fn color_row(ui: &mut egui::Ui, label: &str, tip: &str, value: &mut String) -> b
             let n = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).unwrap_or(128);
             [n(1), n(3), n(5)]
         };
-        if ui.color_edit_button_srgb(&mut rgb).changed() {
+        if crate::theme::kit::color_edit_button_srgb(ui, &mut rgb).changed() {
             *value = format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]);
             c = true;
         }
-        if ui.add(egui::TextEdit::singleline(value).desired_width(84.0)).changed() {
+        if ui.add(crate::theme::kit::TextEdit::singleline(value).desired_width(84.0)).changed() {
             c = true;
         }
         c
@@ -1022,9 +1024,9 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
         f::field(ui, "Game size", "The size your game is designed for. The page keeps this shape.", |ui| {
             let mut w = o.width as i32;
             let mut h = o.height as i32;
-            ui.add(egui::DragValue::new(&mut w).range(160..=7680).suffix(" px"));
+            ui.add(crate::theme::kit::DragValue::new(&mut w).range(160..=7680).suffix(" px"));
             ui.label("x");
-            ui.add(egui::DragValue::new(&mut h).range(120..=4320).suffix(" px"));
+            ui.add(crate::theme::kit::DragValue::new(&mut h).range(120..=4320).suffix(" px"));
             o.width = w as u32;
             o.height = h as u32;
             if f::tip(crate::theme::btn(ui, "From project"), "Read the size from the project", "Uses the window size in Project > General.")
@@ -1053,16 +1055,16 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
         f::field(ui, "Progress text", "Show the percentage and the megabytes loaded under the bar.", |ui| { f::toggle(ui, &mut o.show_percent, "Show percent and size", "Shows how much has downloaded, so a slow connection does not look frozen."); });
         choice(ui, "Logo", "The picture on the loading and play screens. Needs a project icon.", &mut o.logo, &[("icon", "Project icon", ""), ("splash", "Boot splash", ""), ("none", "None", "")]);
         text_row(ui, "Loading text", "The line shown while loading.", &mut o.loading_text, 200.0, "Loading");
-        if !site { f::field(ui, "Play button", "Ask the player to press Play before anything downloads. Needed for sound on some browsers and saves data until the player is ready.", |ui| { f::toggle(ui, &mut o.gate, "Ask the player to press Play first", "Saves data and makes sure sound can start."); if o.gate { ui.add(egui::TextEdit::singleline(&mut o.gate_text).desired_width(120.0)); } }); }
+        if !site { f::field(ui, "Play button", "Ask the player to press Play before anything downloads. Needed for sound on some browsers and saves data until the player is ready.", |ui| { f::toggle(ui, &mut o.gate, "Ask the player to press Play first", "Saves data and makes sure sound can start."); if o.gate { ui.add(crate::theme::kit::TextEdit::singleline(&mut o.gate_text).desired_width(120.0)); } }); }
         else { text_row(ui, "Play button text", "The words on the Play button.", &mut o.gate_text, 160.0, "Play"); }
     }).is_some() {}
     if o.template == "landing" {
         f::slab(ui, "Website content", "What the landing page says", "text", |ui| {
             ui.label(RichText::new("About").size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
-            ui.add(egui::TextEdit::multiline(&mut o.description).desired_rows(3).desired_width(f32::INFINITY));
+            ui.add(crate::theme::kit::TextEdit::multiline(&mut o.description).desired_rows(3).desired_width(f32::INFINITY));
             ui.label(RichText::new("Features (one per line)").size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
             let mut feats = o.features.join("\n");
-            if ui.add(egui::TextEdit::multiline(&mut feats).desired_rows(3).desired_width(f32::INFINITY)).changed() {
+            if ui.add(crate::theme::kit::TextEdit::multiline(&mut feats).desired_rows(3).desired_width(f32::INFINITY)).changed() {
                 o.features = feats.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
             }
             ui.label(
@@ -1072,7 +1074,12 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
             );
             let mut shots = o.screenshots.join("\n");
             if ui
-                .add(egui::TextEdit::multiline(&mut shots).desired_rows(2).desired_width(f32::INFINITY).hint_text("res://art/shot1.png"))
+                .add(
+                    crate::theme::kit::TextEdit::multiline(&mut shots)
+                        .desired_rows(2)
+                        .desired_width(f32::INFINITY)
+                        .hint_text("res://art/shot1.png"),
+                )
                 .changed()
             {
                 o.screenshots = shots.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
@@ -1084,8 +1091,8 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
             let mut del: Option<usize> = None;
             for (i, l) in o.links.iter_mut().enumerate() {
                 ui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut l.label).desired_width(110.0));
-                    ui.add(egui::TextEdit::singleline(&mut l.url).desired_width(260.0));
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut l.label).desired_width(110.0));
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut l.url).desired_width(260.0));
                     if f::tip(theme::sbtn(ui, "Remove"), "Remove this link", "").clicked() {
                         del = Some(i);
                     }
@@ -1095,8 +1102,8 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
                 o.links.remove(i);
             }
             ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut st.new_link.0).hint_text("Label").desired_width(110.0));
-                ui.add(egui::TextEdit::singleline(&mut st.new_link.1).hint_text("https://...").desired_width(260.0));
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut st.new_link.0).hint_text("Label").desired_width(110.0));
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut st.new_link.1).hint_text("https://...").desired_width(260.0));
                 if f::tip(crate::theme::btn(ui, "+ Link"), "Add a link", "Itch page, Discord, press kit, anything with an address.")
                     .clicked()
                     && !st.new_link.0.trim().is_empty()
@@ -1164,7 +1171,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
         ui.label(
             RichText::new("Extra code for the page head (analytics, fonts)").size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY),
         );
-        ui.add(egui::TextEdit::multiline(&mut o.head).desired_rows(2).desired_width(f32::INFINITY).code_editor());
+        ui.add(crate::theme::kit::TextEdit::multiline(&mut o.head).desired_rows(2).desired_width(f32::INFINITY).code_editor());
     });
     f::slab_fold(ui, &mut folds[2], "Hosting files", "The small config file each host needs", "export", |ui| {
         ui.horizontal_wrapped(|ui| {

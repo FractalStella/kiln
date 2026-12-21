@@ -84,17 +84,17 @@ pub fn toolbar(ui: &mut egui::Ui, st: &mut RollUi, song: &Song) {
     let Some(r) = &song.roll else { return };
     ui.horizontal(|ui| {
         for (t, l) in [(Tool::Pen, "Pen"), (Tool::Select, "Select"), (Tool::Erase, "Erase")] {
-            if ui.selectable_label(st.tool == t, l).clicked() {
+            if crate::theme::kit::selectable_label(ui, st.tool == t, l).clicked() {
                 st.tool = t;
             }
         }
         ui.label(egui::RichText::new("snap").small().weak());
-        egui::ComboBox::from_id_salt("rollsnap")
+        crate::theme::kit::ComboBox::from_id_salt("rollsnap")
             .width(100.0)
             .selected_text(SNAPS.iter().find(|s| (s.0 - st.snap).abs() < 1e-4).map_or("Off", |s| s.1))
             .show_ui(ui, |ui| {
                 for (v, l) in SNAPS {
-                    if ui.selectable_label((v - st.snap).abs() < 1e-4, l).clicked() {
+                    if crate::theme::kit::selectable_label(ui, (v - st.snap).abs() < 1e-4, l).clicked() {
                         st.snap = v;
                     }
                 }

@@ -443,7 +443,7 @@ impl Overview {
         } else if git.behind > 0 {
             if ui
                 .add(
-                    egui::Button::new(
+                    crate::theme::kit::Button::new(
                         RichText::new(format!("↓  Get the team's work ({} new)", git.behind)).strong().color(theme::BACKGROUND),
                     )
                     .fill(theme::WARNING)
@@ -459,7 +459,7 @@ impl Overview {
             ui.label(RichText::new("Checking for changes…").small().color(theme::TEXT_MUTED));
         } else if !git.remote.is_empty() {
             if ui
-                .add(egui::Button::new(RichText::new("✔ Up to date").small().color(theme::SUCCESS)).frame(false))
+                .add(crate::theme::kit::Button::new(RichText::new("✔ Up to date").small().color(theme::SUCCESS)).frame(false))
                 .on_hover_text("Click to check again")
                 .clicked()
             {
@@ -480,10 +480,10 @@ impl Overview {
         }
         ui.horizontal(|ui| {
             ui.label(RichText::new(name).size(crate::theme::text::HEADING).strong().color(theme::TEXT));
-            ui.menu_button(RichText::new("Show ▾").small(), |ui| {
+            crate::theme::kit::menu_button(ui, RichText::new("Show ▾").small(), |ui| {
                 for (id, title) in WIDGETS {
                     let mut on = !hidden.iter().any(|h| h == id);
-                    if ui.checkbox(&mut on, title).changed() {
+                    if crate::theme::kit::checkbox(ui, &mut on, title).changed() {
                         let mut next = hidden.to_vec();
                         next.retain(|h| h != id);
                         if !on {

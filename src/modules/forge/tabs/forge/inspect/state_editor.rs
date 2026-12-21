@@ -61,12 +61,12 @@ impl Engine {
             .map(|list| list.iter().filter_map(|name| name.as_str().map(String::from)).collect())
             .unwrap_or_default();
         ui.horizontal_wrapped(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.xf.x.states.new_name).hint_text("state name").desired_width(120.0));
-            egui::ComboBox::from_id_salt("sm_anim")
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.xf.x.states.new_name).hint_text("state name").desired_width(120.0));
+            crate::theme::kit::ComboBox::from_id_salt("sm_anim")
                 .selected_text(if self.xf.x.states.new_anim.is_empty() { "animation" } else { self.xf.x.states.new_anim.as_str() })
                 .show_ui(ui, |ui| {
                     for name in &anims {
-                        ui.selectable_value(&mut self.xf.x.states.new_anim, name.clone(), name);
+                        crate::theme::kit::selectable_value(ui, &mut self.xf.x.states.new_anim, name.clone(), name);
                     }
                 });
             if crate::theme::btn(ui, "+ State").clicked() && !self.xf.x.states.new_name.trim().is_empty() {
@@ -140,7 +140,11 @@ impl Engine {
                     rules.push((middle + outward * 13.0, rule.to_string(), ((end - start).length() - 8.0).max(60.0)));
                 }
                 let dot: Rect = Rect::from_center_size(middle, vec2(12.0, 12.0));
-                let hit: egui::Response = ui.interact(dot, egui::Id::unique(("sm_link", from, to)), egui::Sense::click());
+                let hit: egui::Response = crate::theme::kit::name(
+                    ui,
+                    ui.interact(dot, egui::Id::unique(("sm_link", from, to)), egui::Sense::click()),
+                    "State link",
+                );
                 painter.circle_filled(middle, 4.0, if hit.hovered() { theme::ACCENT } else { theme::ACCENT_FILL });
                 if hit.on_hover_text("Click for this link's settings. Right-click to unlink.").clicked() {
                     acts.push(Act::PickLink(Some((from.to_string(), to.to_string()))));

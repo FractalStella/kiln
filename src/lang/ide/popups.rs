@@ -59,13 +59,13 @@ impl Ide {
         let (mut go, mut close) = (false, false);
         egui::Window::new("Rename").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, [0.0, 80.0]).show(ctx, |ui| {
             theme::dialog_look(ui);
-            let r = ui.add(egui::TextEdit::singleline(&mut to).desired_width(280.0));
+            let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut to).desired_width(280.0));
             r.request_focus();
             if ui.input(|i| i.key_pressed(Key::Enter)) {
                 go = true;
             }
             ui.horizontal(|ui| {
-                if ui.add(egui::Button::new("Rename").fill(theme::ACCENT_FILL)).clicked() {
+                if ui.add(crate::theme::kit::Button::new("Rename").fill(theme::ACCENT_FILL)).clicked() {
                     go = true;
                 }
                 if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
@@ -128,7 +128,7 @@ impl Ide {
         let title = if pk.project { "Symbols in the project" } else { "Symbols in this file" };
         egui::Window::new(title).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, vec2(0.0, 80.0)).show(ctx, |ui| {
             theme::dialog_look(ui);
-            let r = ui.add(egui::TextEdit::singleline(&mut pk.query).desired_width(480.0));
+            let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut pk.query).desired_width(480.0));
             r.request_focus();
             if ui.input(|i| i.key_pressed(Key::ArrowDown)) {
                 pk.sel = (pk.sel + 1).min(items.len().saturating_sub(1));
@@ -143,7 +143,7 @@ impl Ide {
             egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
                 for (i, (name, detail, file, line)) in items.iter().take(80).enumerate() {
                     let text = if detail.is_empty() { name.clone() } else { format!("{name}   {detail}") };
-                    if ui.selectable_label(i == pk.sel, text).clicked() || (enter && i == pk.sel) {
+                    if crate::theme::kit::selectable_label(ui, i == pk.sel, text).clicked() || (enter && i == pk.sel) {
                         go = Some((file.clone(), *line));
                     }
                 }
@@ -186,7 +186,7 @@ impl Ide {
                 }
             });
             ui.horizontal(|ui| {
-                if ui.add(egui::Button::new("Apply").fill(theme::ACCENT_FILL)).clicked() {
+                if ui.add(crate::theme::kit::Button::new("Apply").fill(theme::ACCENT_FILL)).clicked() {
                     apply = true;
                 }
                 if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {

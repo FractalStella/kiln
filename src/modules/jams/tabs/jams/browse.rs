@@ -448,7 +448,8 @@ impl Browse {
                 if !ui.is_rect_visible(bar.expand2(vec2(100.0, 0.0))) {
                     continue;
                 }
-                let resp = ui.interact(bar, ui.scope_id().with(("br_bar", l.id)), egui::Sense::click());
+                let resp =
+                    crate::theme::kit::name(ui, ui.interact(bar, ui.scope_id().with(("br_bar", l.id)), egui::Sense::click()), "Jam bar");
                 let on = self.sel.as_deref() == Some(&l.url);
                 let col = hue_col(l.hue);
                 p.rect_filled(bar, 5.0, col.gamma_multiply(if resp.hovered() || on { 0.75 } else { 0.45 }));
@@ -530,19 +531,36 @@ impl Browse {
         let rows = self.shown(t, mine);
         egui::Panel::top("browse_top").frame(theme::bar_card()).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.q).hint_text("Search titles, themes, hosts").desired_width(220.0));
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut self.q).hint_text("Search titles, themes, hosts").desired_width(220.0));
                 let combo = |ui: &mut egui::Ui, id: &str, v: &mut u8, opts: &[&str], w: f32| {
-                    egui::ComboBox::from_id_salt(id).selected_text(opts[*v as usize % opts.len()]).width(w).show_ui(ui, |ui| {
-                        for (n, o) in opts.iter().enumerate() {
-                            ui.selectable_value(v, n as u8, *o);
-                        }
-                    });
+                    crate::theme::kit::ComboBox::from_id_salt(id).selected_text(opts[*v as usize % opts.len()]).width(w).show_ui(
+                        ui,
+                        |ui| {
+                            for (n, o) in opts.iter().enumerate() {
+                                crate::theme::kit::selectable_value(ui, v, n as u8, *o);
+                            }
+                        },
+                    );
                 };
                 combo(ui, "br_when", &mut self.when, &WHEN, 140.0);
-                ui.add(egui::DragValue::new(&mut self.min_days).range(0.0..=365.0).speed(0.2).max_decimals(0).prefix("min ").suffix(" d"))
-                    .on_hover_text("Shortest jam to show, in days (0 = no limit)");
-                ui.add(egui::DragValue::new(&mut self.max_days).range(0.0..=365.0).speed(0.2).max_decimals(0).prefix("max ").suffix(" d"))
-                    .on_hover_text("Longest jam to show, in days (0 = no limit)");
+                ui.add(
+                    crate::theme::kit::DragValue::new(&mut self.min_days)
+                        .range(0.0..=365.0)
+                        .speed(0.2)
+                        .max_decimals(0)
+                        .prefix("min ")
+                        .suffix(" d"),
+                )
+                .on_hover_text("Shortest jam to show, in days (0 = no limit)");
+                ui.add(
+                    crate::theme::kit::DragValue::new(&mut self.max_days)
+                        .range(0.0..=365.0)
+                        .speed(0.2)
+                        .max_decimals(0)
+                        .prefix("max ")
+                        .suffix(" d"),
+                )
+                .on_hover_text("Longest jam to show, in days (0 = no limit)");
                 combo(ui, "br_nsfw", &mut self.nsfw, &NSFW_F, 150.0);
                 combo(ui, "br_sort", &mut self.sort, &SORT, 130.0);
                 theme::segmented(
@@ -550,12 +568,15 @@ impl Browse {
                     &mut self.look,
                     &[(0u8, LOOK[0], "One row per jam"), (1, LOOK[1], "Jams as bars over the coming weeks, like the itch.io calendar")],
                 );
-                ui.toggle_value(&mut self.ranked, "Ranked").on_hover_text("Entries are rated and ranked");
-                ui.toggle_value(&mut self.no_ai, "No AI").on_hover_text("The host bans generative AI");
-                ui.toggle_value(&mut self.hide_mine, "Hide mine").on_hover_text("Hide jams already in My jams");
+                crate::theme::kit::toggle_value(ui, &mut self.ranked, "Ranked").on_hover_text("Entries are rated and ranked");
+                crate::theme::kit::toggle_value(ui, &mut self.no_ai, "No AI").on_hover_text("The host bans generative AI");
+                crate::theme::kit::toggle_value(ui, &mut self.hide_mine, "Hide mine").on_hover_text("Hide jams already in My jams");
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
-                        .add_enabled(self.list_rx.is_none(), egui::Button::new(if self.list_rx.is_some() { "Loading…" } else { "Reload" }))
+                        .add_enabled(
+                            self.list_rx.is_none(),
+                            crate::theme::kit::Button::new(if self.list_rx.is_some() { "Loading…" } else { "Reload" }),
+                        )
                         .on_disabled_hover_text("Already loading")
                         .on_hover_text(if self.cache.listed_at > 0 {
                             format!("List read {}", nice(self.cache.listed_at))
@@ -584,7 +605,7 @@ impl Browse {
                             .take(40)
                             .collect();
                         if ui
-                            .add_enabled(!todo.is_empty(), egui::Button::new(format!("Check shown ({})", todo.len())))
+                            .add_enabled(!todo.is_empty(), crate::theme::kit::Button::new(format!("Check shown ({})", todo.len())))
                             .on_disabled_hover_text("Every jam shown is already checked")
                             .on_hover_text("Reads rules, theme, host and banner for up to 40 jams. A few seconds each.")
                             .clicked()
@@ -641,11 +662,11 @@ impl Browse {
                             ui.add_space(4.0);
                             ui.horizontal(|ui| {
                                 if have {
-                                    ui.add_enabled(false, egui::Button::new("In My jams ✓"))
+                                    ui.add_enabled(false, crate::theme::kit::Button::new("In My jams ✓"))
                                         .on_disabled_hover_text("It is already in My jams");
                                 } else if ui
                                     .add(
-                                        egui::Button::new(egui::RichText::new("Add to My jams").color(crate::theme::TEXT))
+                                        crate::theme::kit::Button::new(egui::RichText::new("Add to My jams").color(crate::theme::TEXT))
                                             .fill(theme::ACCENT_FILL),
                                     )
                                     .clicked()
@@ -779,7 +800,7 @@ impl Browse {
                         let l = &self.cache.list[*k];
                         let info = self.cache.info.get(&l.url);
                         let w = ui.available_width();
-                        let (r, resp) = ui.allocate_exact_size(vec2(w, rh - 6.0), egui::Sense::click());
+                        let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(w, rh - 6.0), egui::Sense::click(), "Jam");
                         let on = self.sel.as_deref() == Some(&l.url);
                         let p = ui.painter_at(r);
                         p.rect_filled(

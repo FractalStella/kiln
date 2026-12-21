@@ -294,13 +294,15 @@ impl Storage {
                         ui.horizontal(|ui| {
                             let open = self.open.contains(&shelf.title);
                             if !shelf.items.is_empty()
-                                && ui
-                                    .button(if open {
+                                && crate::theme::btn_any(
+                                    ui,
+                                    if open {
                                         "Hide list".to_string()
                                     } else {
                                         format!("Show {} item{}", shelf.items.len(), if shelf.items.len() == 1 { "" } else { "s" })
-                                    })
-                                    .clicked()
+                                    },
+                                )
+                                .clicked()
                             {
                                 if open {
                                     self.open.retain(|t| *t != shelf.title);

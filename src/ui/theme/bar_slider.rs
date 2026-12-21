@@ -91,7 +91,10 @@ impl egui::Widget for BarSlider<'_> {
         if let Some(mut text) = typing {
             let edit = ui.put(
                 bar,
-                egui::TextEdit::singleline(&mut text).id(edit_id.with("box")).align(egui::Align2::RIGHT_CENTER).margin(vec2(TEXT_PAD, 2.0)),
+                crate::theme::kit::TextEdit::singleline(&mut text)
+                    .id(edit_id.with("box"))
+                    .align(egui::Align2::RIGHT_CENTER)
+                    .margin(vec2(TEXT_PAD, 2.0)),
             );
             let (enter, escape) = ui.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
             if escape {

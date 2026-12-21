@@ -183,7 +183,7 @@ pub fn kind_icon(ui: &mut egui::Ui, kind: &str, col: Color32) {
 }
 
 pub(super) fn icon_button(ui: &mut egui::Ui, tip: &str, draw: impl FnOnce(&Painter, Pos2, bool)) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(20.0, 18.0), egui::Sense::click());
+    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(20.0, 18.0), egui::Sense::click(), tip);
     let hot = resp.hovered();
     if hot {
         ui.painter().rect_filled(rect, 4.0, CONTROL);
@@ -290,7 +290,7 @@ pub fn tab_bar(ui: &mut egui::Ui, items: &[&str], cur: usize) -> Option<usize> {
         let w = texts[i] + spare;
         let r = Rect::from_min_size(pos2(left, rect.top()), vec2(w, 30.0));
         left += w;
-        let resp = ui.interact(r, ui.scope_id().with(("tab_bar", i)), egui::Sense::click());
+        let resp = crate::theme::kit::name(ui, ui.interact(r, ui.scope_id().with(("tab_bar", i)), egui::Sense::click()), items[i]);
         let on = i == cur;
         ui.painter().text(
             r.center(),

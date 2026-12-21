@@ -267,7 +267,7 @@ impl Engine {
                 let listening: bool = waiting.as_deref() == Some(tag.as_str());
                 let shown: String = if listening { "press the keys...".to_string() } else { binding(&self.xf.x.settings, id) };
                 if ui
-                    .add(egui::Button::new(shown).min_size(egui::vec2(150.0, theme::ROW_H - 4.0)))
+                    .add(crate::theme::kit::Button::new(shown).min_size(egui::vec2(150.0, theme::ROW_H - 4.0)))
                     .on_hover_text("Click, then press the new keys. Esc cancels")
                     .clicked()
                 {

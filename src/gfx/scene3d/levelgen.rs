@@ -414,7 +414,7 @@ impl BuildTab {
                         (GenKind::Maze, "Maze", "Corridors that branch and dead-end"),
                         (GenKind::Arena, "Arena", "One big hall with mirrored cover blocks"),
                     ] {
-                        if ui.selectable_label(g.kind == k, l).on_hover_text(tip).clicked() {
+                        if crate::theme::kit::selectable_label(ui, g.kind == k, l).on_hover_text(tip).clicked() {
                             g.kind = k;
                         }
                     }
@@ -425,7 +425,7 @@ impl BuildTab {
                     let dv = |ui: &mut egui::Ui, l: &str, v: &mut usize, lo: usize, hi: usize| {
                         ui.horizontal(|ui| {
                             ui.label(l);
-                            ui.add(egui::DragValue::new(v).range(lo..=hi));
+                            ui.add(crate::theme::kit::DragValue::new(v).range(lo..=hi));
                         });
                     };
                     dv(ui, "Width (cells)", &mut g.w, 8, 200);
@@ -436,14 +436,14 @@ impl BuildTab {
                             dv(ui, "Smallest room", &mut g.room_min, 2, 30);
                             dv(ui, "Largest room", &mut g.room_max, 2, 40);
                             dv(ui, "Corridor width", &mut g.corridor, 1, 4);
-                            ui.add(egui::Slider::new(&mut g.loops, 0.0..=1.0).text("Loops"));
+                            ui.add(crate::theme::kit::Slider::new(&mut g.loops, 0.0..=1.0).text("Loops"));
                         }
                         GenKind::Cave => {
-                            ui.add(egui::Slider::new(&mut g.fill, 0.3..=0.6).text("Rock"));
+                            ui.add(crate::theme::kit::Slider::new(&mut g.fill, 0.3..=0.6).text("Rock"));
                             dv(ui, "Lit spots", &mut g.rooms, 0, 60);
                         }
                         GenKind::Maze => {
-                            ui.add(egui::Slider::new(&mut g.loops, 0.0..=1.0).text("Shortcuts"));
+                            ui.add(crate::theme::kit::Slider::new(&mut g.loops, 0.0..=1.0).text("Shortcuts"));
                         }
                         GenKind::Arena => {
                             dv(ui, "Cover blocks", &mut g.rooms, 0, 60);
@@ -452,13 +452,13 @@ impl BuildTab {
                     ui.separator();
                     ui.horizontal(|ui| {
                         ui.label("Cell");
-                        ui.add(egui::DragValue::new(&mut g.cell).range(0.5..=10.0).speed(0.05).suffix(" m"));
+                        ui.add(crate::theme::kit::DragValue::new(&mut g.cell).range(0.5..=10.0).speed(0.05).suffix(" m"));
                         ui.label("Height");
-                        ui.add(egui::DragValue::new(&mut g.height).range(1.0..=30.0).speed(0.05).suffix(" m"));
+                        ui.add(crate::theme::kit::DragValue::new(&mut g.height).range(1.0..=30.0).speed(0.05).suffix(" m"));
                     });
                     ui.horizontal(|ui| {
                         ui.label("Walls");
-                        ui.add(egui::DragValue::new(&mut g.wall).range(0.05..=2.0).speed(0.01).suffix(" m"));
+                        ui.add(crate::theme::kit::DragValue::new(&mut g.wall).range(0.05..=2.0).speed(0.01).suffix(" m"));
                         crate::forge_ui::toggle(ui, &mut g.ceiling, "Ceiling", "");
                     });
                     ui.horizontal(|ui| {
@@ -467,7 +467,7 @@ impl BuildTab {
                     });
                     ui.horizontal(|ui| {
                         ui.label("Seed");
-                        ui.add(egui::DragValue::new(&mut g.seed));
+                        ui.add(crate::theme::kit::DragValue::new(&mut g.seed));
                         if crate::theme::btn(ui, "🎲 Reroll").on_hover_text("A new random layout").clicked() {
                             g.edit = None;
                             g.seed = g.seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407) >> 16;

@@ -191,7 +191,7 @@ impl Engine {
                     let mut linked: bool = ui.data(|data| data.get_temp::<bool>(id)).unwrap_or(item.n == "zoom");
                     let column = ui.max_rect();
                     let spot = egui::Rect::from_center_size(egui::pos2(column.left() + width - 13.0, column.center().y), vec2(22.0, 20.0));
-                    let hit = ui.interact(spot, id.with("toggle"), egui::Sense::click());
+                    let hit = crate::theme::kit::name(ui, ui.interact(spot, id.with("toggle"), egui::Sense::click()), "Trait link");
                     if linked || hit.hovered() {
                         ui.painter().rect_filled(spot, 4.0, if linked { theme::ACCENT.gamma_multiply(0.25) } else { theme::CONTROL });
                     }
@@ -228,7 +228,7 @@ impl Engine {
                 && ui
                     .add_sized(
                         [24.0, 24.0],
-                        egui::Button::new(RichText::new("◆").size(crate::theme::text::SMALL).color(theme::ACCENT))
+                        crate::theme::kit::Button::new(RichText::new("◆").size(crate::theme::text::SMALL).color(theme::ACCENT))
                             .min_size(vec2(24.0, 24.0)),
                     )
                     .on_hover_text(format!("Key {} at {:.2} s in {}", item.n, self.anim_time, self.anim_cur))
@@ -248,9 +248,12 @@ impl Engine {
                     .scope(|ui| {
                         ui.spacing_mut().button_padding.x = 3.0;
                         ui.spacing_mut().interact_size.x = 22.0;
-                        ui.add_sized([24.0, 24.0], egui::Button::new("↺").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(24.0, 24.0)))
-                            .on_hover_text("Back to the default")
-                            .clicked()
+                        ui.add_sized(
+                            [24.0, 24.0],
+                            crate::theme::kit::Button::new("↺").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(24.0, 24.0)),
+                        )
+                        .on_hover_text("Back to the default")
+                        .clicked()
                     })
                     .inner
         };
@@ -315,7 +318,7 @@ impl Engine {
                             .inner;
                     }
                     if slot {
-                        ui.menu_button("▾", |ui| self.res_slot_menu(ui, item, acts))
+                        crate::theme::kit::menu_button(ui, "▾", |ui| self.res_slot_menu(ui, item, acts))
                             .response
                             .on_hover_text("New, load, edit, copy or clear this resource");
                     }

@@ -61,7 +61,8 @@ fn card(ui: &mut egui::Ui, title: &str, value: &str, body: impl FnOnce(&mut egui
 }
 
 fn row_frame(ui: &mut egui::Ui, height: f32) -> (Rect, egui::Response, egui::Painter) {
-    let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), height), egui::Sense::click());
+    let (rect, response): (Rect, egui::Response) =
+        crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), height), egui::Sense::click(), "Home row");
     let painter: egui::Painter = ui.painter().clone();
     if response.hovered() {
         painter.rect_filled(rect, 6.0, theme::DOCK);

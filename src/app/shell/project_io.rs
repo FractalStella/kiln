@@ -194,7 +194,7 @@ impl Shell {
                 }
                 if ui
                     .add(
-                        egui::Button::new(format!("{}  ·  {}", module.title, module.tagline))
+                        crate::theme::kit::Button::new(format!("{}  ·  {}", module.title, module.tagline))
                             .min_size(egui::vec2(ui.available_width(), 30.0)),
                     )
                     .clicked()

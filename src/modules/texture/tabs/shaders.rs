@@ -159,7 +159,7 @@ impl ShadersTab {
         ui.horizontal(|ui| {
             ui.label(RichText::new("Shaders").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.menu_button("+ New", |ui| {
+                crate::theme::kit::menu_button(ui, "+ New", |ui| {
                     ui.label(RichText::new("Start from").small().color(theme::TEXT_MUTED));
                     for (k, l) in PRESETS {
                         if crate::theme::btn_any(ui, *l).clicked() {
@@ -179,7 +179,7 @@ impl ShadersTab {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             for i in 0..self.shaders.len() {
                 if let Some((ri, buf)) = self.rename.as_mut().filter(|(ri, _)| *ri == i) {
-                    let r = ui.add(egui::TextEdit::singleline(buf).desired_width(f32::INFINITY));
+                    let r = ui.add(crate::theme::kit::TextEdit::singleline(buf).desired_width(f32::INFINITY));
                     r.request_focus();
                     if r.lost_focus() {
                         if ui.input(|x| x.key_pressed(egui::Key::Escape)) {
@@ -194,7 +194,7 @@ impl ShadersTab {
                 let r = ui
                     .with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
                         ui.add(
-                            egui::Button::selectable(
+                            crate::theme::kit::Button::selectable(
                                 self.cur == Some(i),
                                 RichText::new(if s.custom.is_some() { format!("{}   · code", s.name) } else { s.name.clone() }),
                             )
@@ -280,12 +280,16 @@ impl ShadersTab {
         ui.horizontal(|ui| {
             ui.label(RichText::new("GODOT 4 SHADER").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(egui::Button::new("Hide").small()).on_hover_text("Hide the code (the Code button brings it back)").clicked() {
+                if ui
+                    .add(crate::theme::kit::Button::new("Hide").small())
+                    .on_hover_text("Hide the code (the Code button brings it back)")
+                    .clicked()
+                {
                     self.show_code = false;
                     self.editing = false;
                 }
                 if ui
-                    .add_enabled(is_custom, egui::Button::new("Reset to generated").small())
+                    .add_enabled(is_custom, crate::theme::kit::Button::new("Reset to generated").small())
                     .on_disabled_hover_text("It already matches the generated code")
                     .on_hover_text("Drop your edits and use the code the effects make")
                     .clicked()
@@ -293,7 +297,11 @@ impl ShadersTab {
                     reset = true;
                 }
                 if ui
-                    .add(egui::Button::new(if self.editing { "Done editing" } else { "Edit as code" }).small().selected(self.editing))
+                    .add(
+                        crate::theme::kit::Button::new(if self.editing { "Done editing" } else { "Edit as code" })
+                            .small()
+                            .selected(self.editing),
+                    )
                     .clicked()
                 {
                     toggle = true;
@@ -321,7 +329,7 @@ impl ShadersTab {
                     ui.fonts_mut(|f| f.layout_job(job))
                 };
                 let r = ui.add(
-                    egui::TextEdit::multiline(&mut self.edit_buf)
+                    crate::theme::kit::TextEdit::multiline(&mut self.edit_buf)
                         .code_editor()
                         .lock_focus(true)
                         .desired_width(f32::INFINITY)
@@ -359,15 +367,15 @@ impl ShadersTab {
             ui.add_space(8.0);
             ui.label(RichText::new("Texture").color(theme::TEXT_MUTED));
             let cur = self.tex.and_then(|id| cx.shared.texture(id)).map_or("checker".to_string(), |t| t.name.clone());
-            egui::ComboBox::from_id_salt("sl_tex")
+            crate::theme::kit::ComboBox::from_id_salt("sl_tex")
                 .selected_text(cur)
                 .width(120.0)
                 .show_ui(ui, |ui| {
-                    if ui.selectable_label(self.tex.is_none(), "checker").clicked() {
+                    if crate::theme::kit::selectable_label(ui, self.tex.is_none(), "checker").clicked() {
                         self.tex = None;
                     }
                     for t in &cx.shared.textures {
-                        if ui.selectable_label(self.tex == Some(t.id), &t.name).clicked() {
+                        if crate::theme::kit::selectable_label(ui, self.tex == Some(t.id), &t.name).clicked() {
                             self.tex = Some(t.id);
                         }
                     }
@@ -380,7 +388,7 @@ impl ShadersTab {
                 (&mut self.vcdemo, "Vertex colors", "Demo vertex colors on the shape"),
                 (&mut self.spin, "Spin", "Turn the shape"),
             ] {
-                if ui.add(egui::Button::selectable(*v, l).min_size(vec2(0.0, 24.0))).on_hover_text(tip).clicked() {
+                if ui.add(crate::theme::kit::Button::selectable(*v, l).min_size(vec2(0.0, 24.0))).on_hover_text(tip).clicked() {
                     *v = !*v;
                 }
             }
@@ -433,8 +441,7 @@ impl ShadersTab {
         let ext = "gdshader";
         theme::section(ui, "Godot");
         if let Some(i) = self.cur {
-            if ui
-                .button(format!("{}.{ext}…", safe_name(&self.shaders[i].name)))
+            if crate::theme::btn_any(ui, format!("{}.{ext}…", safe_name(&self.shaders[i].name)))
                 .on_hover_text("Save this shader into your game project")
                 .clicked()
             {
@@ -448,8 +455,7 @@ impl ShadersTab {
             }
         }
         crate::theme::enabled_group(ui, !self.shaders.is_empty(), "There are no shaders yet", |ui| {
-            if ui
-                .button(format!("All {} shaders into a folder…", self.shaders.len()))
+            if crate::theme::btn_any(ui, format!("All {} shaders into a folder…", self.shaders.len()))
                 .on_hover_text(format!("One .{ext} file per shader"))
                 .clicked()
             {
@@ -506,16 +512,16 @@ fn card(ui: &mut egui::Ui, ef: &Effect, d: &mut ShaderDef) {
                     Kind::Color => {
                         let c = hex_rgb(v.as_str().unwrap_or(""));
                         let mut a = [(c[0] * 255.0).round() as u8, (c[1] * 255.0).round() as u8, (c[2] * 255.0).round() as u8];
-                        if ui.color_edit_button_srgb(&mut a).changed() {
+                        if crate::theme::kit::color_edit_button_srgb(ui, &mut a).changed() {
                             d.set(ef.key, q.key, json!(rgb_hex(a)));
                         }
                     }
                     Kind::Choice(opts) => {
                         let mut cur = o.s(q.key).to_string();
                         let before = cur.clone();
-                        egui::ComboBox::from_id_salt((ef.key, q.key)).selected_text(&cur).show_ui(ui, |ui| {
+                        crate::theme::kit::ComboBox::from_id_salt((ef.key, q.key)).selected_text(&cur).show_ui(ui, |ui| {
                             for op in opts {
-                                ui.selectable_value(&mut cur, op.to_string(), *op);
+                                crate::theme::kit::selectable_value(ui, &mut cur, op.to_string(), *op);
                             }
                         });
                         if cur != before {
@@ -628,7 +634,7 @@ impl Tab for ShadersTab {
                 }
                 exp = Some(theme::primary_button(ui, "export", "Export", "Save the shader for your engine, or copy its code"));
                 theme::more_menu(ui, "Shader", |ui| {
-                    ui.menu_button("New from preset", |ui| {
+                    crate::theme::kit::menu_button(ui, "New from preset", |ui| {
                         for (k, l) in PRESETS {
                             if crate::theme::btn_any(ui, *l).clicked() {
                                 new = Some((k, l));
@@ -653,7 +659,7 @@ impl Tab for ShadersTab {
                     });
                 });
                 if ui
-                    .add(egui::Button::selectable(code, "Code").min_size(vec2(0.0, 28.0)))
+                    .add(crate::theme::kit::Button::selectable(code, "Code").min_size(vec2(0.0, 28.0)))
                     .on_hover_text("Show the shader code under the preview (read it, copy it, or edit it by hand)")
                     .clicked()
                 {

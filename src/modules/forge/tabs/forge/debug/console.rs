@@ -276,8 +276,8 @@ impl Engine {
                     }
                 }
             }
-            ui.menu_button("⋯", |ui| {
-                ui.checkbox(&mut this.xf.x.out_collapse, "Fold repeats");
+            crate::theme::kit::menu_button(ui, "⋯", |ui| {
+                crate::theme::kit::checkbox(ui, &mut this.xf.x.out_collapse, "Fold repeats");
                 if crate::theme::btn(ui, "Copy everything").clicked() {
                     ui.ctx().copy_text(this.visible_log().join("\n"));
                     ui.close();
@@ -286,7 +286,7 @@ impl Engine {
             .response
             .on_hover_text("Fold repeats, copy everything");
             let room = (ui.available_width() - 190.0).clamp(90.0, 230.0);
-            ui.add(egui::TextEdit::singleline(&mut this.xf.x.out_find).hint_text("Search messages").desired_width(room));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut this.xf.x.out_find).hint_text("Search messages").desired_width(room));
             count_pill(ui, &mut this.xf.x.out_err, Level::Error, counts[2], "Errors");
             count_pill(ui, &mut this.xf.x.out_warn, Level::Warn, counts[1], "Warnings");
             count_pill(ui, &mut this.xf.x.out_info, Level::Info, counts[0], "Messages");
@@ -377,10 +377,13 @@ impl Engine {
                         let label = theme::elide(ui.painter(), &format!("{name} : {number}"), &mono, (rect.width() * 0.3).max(70.0), true);
                         let width = ui.painter().layout_no_wrap(label.clone(), mono.clone(), theme::INFO).size().x;
                         let spot = egui::Rect::from_min_max(egui::pos2(right - width, rect.top()), egui::pos2(right, rect.bottom()));
-                        let link = ui
-                            .interact(spot, ui.scope_id().with(("out_link", index)), egui::Sense::click())
-                            .on_hover_text(format!("Open {path} at line {number}"))
-                            .on_hover_cursor(egui::CursorIcon::PointingHand);
+                        let link = crate::theme::kit::name(
+                            ui,
+                            ui.interact(spot, ui.scope_id().with(("out_link", index)), egui::Sense::click()),
+                            "Open at line",
+                        )
+                        .on_hover_text(format!("Open {path} at line {number}"))
+                        .on_hover_cursor(egui::CursorIcon::PointingHand);
                         let used = ui.painter().text(
                             egui::pos2(right, rect.center().y),
                             egui::Align2::RIGHT_CENTER,

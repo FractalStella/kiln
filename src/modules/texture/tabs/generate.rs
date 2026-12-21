@@ -211,7 +211,7 @@ impl GenerateTab {
                 if overlay && !ov {
                     continue;
                 }
-                ui.menu_button(label, |ui| {
+                crate::theme::kit::menu_button(ui, label, |ui| {
                     for (id, n) in &names {
                         let mark = if self.target == Some(*id) { "● " } else { "" };
                         if crate::theme::btn_any(ui, format!("{mark}{n}")).clicked() {
@@ -411,7 +411,7 @@ pub(super) fn stage_frame() -> egui::Frame {
 }
 pub(super) fn name_field(ui: &mut egui::Ui, name: &mut String) {
     ui.add(
-        egui::TextEdit::singleline(name)
+        crate::theme::kit::TextEdit::singleline(name)
             .desired_width(170.0)
             .hint_text("name")
             .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())),
@@ -436,7 +436,7 @@ pub(super) fn inspector_title(ui: &mut egui::Ui, t: &str) {
     ui.label(egui::RichText::new(t).size(crate::theme::text::HEADING).color(theme::TEXT).family(theme::semibold()));
 }
 pub(super) fn toggle(ui: &mut egui::Ui, on: &mut bool, text: &str, tip: &str) -> egui::Response {
-    let r = ui.add(egui::Button::selectable(*on, text).min_size(egui::vec2(0.0, 24.0))).on_hover_text(tip);
+    let r = ui.add(crate::theme::kit::Button::selectable(*on, text).min_size(egui::vec2(0.0, 24.0))).on_hover_text(tip);
     if r.clicked() {
         *on = !*on;
     }
@@ -491,7 +491,7 @@ pub(super) fn project_items(ui: &mut egui::Ui, linked: Option<&str>, auto: Optio
             .on_hover_text("Send the current result into the texture added before")
             .clicked();
         if let Some(a) = auto {
-            ui.checkbox(a, "Keep it updated while I tweak");
+            crate::theme::kit::checkbox(ui, a, "Keep it updated while I tweak");
         }
     }
     (c, u)
@@ -501,7 +501,7 @@ pub(super) fn anim_ui(ui: &mut egui::Ui, a: &mut AnimPanel) {
     let mut changed = false;
     ui.horizontal_wrapped(|ui| {
         for (k, label, desc) in anim::EFFECTS {
-            if ui.selectable_label(a.o.kind == *k, *label).on_hover_text(*desc).clicked() {
+            if crate::theme::kit::selectable_label(ui, a.o.kind == *k, *label).on_hover_text(*desc).clicked() {
                 a.o.kind = (*k).into();
                 changed = true;
             }
@@ -533,7 +533,9 @@ pub(super) fn anim_ui(ui: &mut egui::Ui, a: &mut AnimPanel) {
                 .iter()
                 .enumerate()
                 {
-                    if ui.add_sized([30.0, 22.0], egui::Button::new(*ch).selected(a.o.dir_x == *dx && a.o.dir_y == *dy)).clicked()
+                    if ui
+                        .add_sized([30.0, 22.0], crate::theme::kit::Button::new(*ch).selected(a.o.dir_x == *dx && a.o.dir_y == *dy))
+                        .clicked()
                         && (*dx != 0 || *dy != 0)
                     {
                         a.o.dir_x = *dx;
@@ -548,11 +550,11 @@ pub(super) fn anim_ui(ui: &mut egui::Ui, a: &mut AnimPanel) {
         }
         if k == "spin" {
             ui.horizontal_wrapped(|ui| {
-                if ui.selectable_label(a.o.spin >= 0.0, "clockwise").clicked() {
+                if crate::theme::kit::selectable_label(ui, a.o.spin >= 0.0, "clockwise").clicked() {
                     a.o.spin = 1.0;
                     changed = true;
                 }
-                if ui.selectable_label(a.o.spin < 0.0, "counter").clicked() {
+                if crate::theme::kit::selectable_label(ui, a.o.spin < 0.0, "counter").clicked() {
                     a.o.spin = -1.0;
                     changed = true;
                 }
@@ -585,7 +587,7 @@ pub(super) fn anim_ui(ui: &mut egui::Ui, a: &mut AnimPanel) {
         });
         if a.target.is_none() {
             ui::hint(ui, "Attached to the texture when you add it to the project (Export).");
-        } else if ui.link("Fine-tune it in Nodes").on_hover_text("Edit this animation as a node graph").clicked() {
+        } else if crate::theme::kit::link(ui, "Fine-tune it in Nodes").on_hover_text("Edit this animation as a node graph").clicked() {
             crate::modules::request_tab("nodes");
         }
     }
@@ -616,8 +618,7 @@ pub(super) fn anim_export(ui: &mut egui::Ui, a: &mut AnimPanel, cx: &mut TabCtx,
         ui.close();
     }
     for f in Format::ALL.into_iter().filter(|f| animenc::video_available(*f)) {
-        if ui
-            .button(format!("{}…", f.label()))
+        if crate::theme::btn_any(ui, format!("{}…", f.label()))
             .on_hover_text("One loop as an animated image or video, transparent where the format allows")
             .clicked()
         {
@@ -640,7 +641,7 @@ pub(super) fn flip_settings(ui: &mut egui::Ui, f: &mut FlipSettings, fps: &mut f
     ui.horizontal(|ui| {
         ui.label("Frame px");
         for n in [64u32, 128, 256, 512] {
-            if ui.selectable_label(f.frame_px == n, n.to_string()).clicked() {
+            if crate::theme::kit::selectable_label(ui, f.frame_px == n, n.to_string()).clicked() {
                 f.frame_px = n;
             }
         }

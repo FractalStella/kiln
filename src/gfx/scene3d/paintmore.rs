@@ -168,18 +168,21 @@ impl BuildTab {
     pub(super) fn vpaint_options(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         ui.horizontal_wrapped(|ui| {
             for (b, l, tip) in Brush::ALL {
-                if ui.selectable_label(!self.pm.gradient && self.pm.brush == b, l).on_hover_text(tip).clicked() {
+                if crate::theme::kit::selectable_label(ui, !self.pm.gradient && self.pm.brush == b, l).on_hover_text(tip).clicked() {
                     self.pm.brush = b;
                     self.pm.gradient = false;
                 }
             }
-            if ui.selectable_label(self.pm.gradient, "Gradient").on_hover_text("Drag a line across the selected mesh").clicked() {
+            if crate::theme::kit::selectable_label(ui, self.pm.gradient, "Gradient")
+                .on_hover_text("Drag a line across the selected mesh")
+                .clicked()
+            {
                 self.pm.gradient = !self.pm.gradient;
             }
             ui.separator();
-            egui::ComboBox::from_id_salt("vp_blend").selected_text(self.pm.blend.label()).width(86.0).show_ui(ui, |ui| {
+            crate::theme::kit::ComboBox::from_id_salt("vp_blend").selected_text(self.pm.blend.label()).width(86.0).show_ui(ui, |ui| {
                 for (b, l) in Blend::ALL {
-                    ui.selectable_value(&mut self.pm.blend, b, l);
+                    crate::theme::kit::selectable_value(ui, &mut self.pm.blend, b, l);
                 }
             });
             crate::theme::color_rgb(ui, &mut self.paint_color);
@@ -196,7 +199,7 @@ impl BuildTab {
             ui.add(crate::theme::slider(&mut self.paint_strength, 0.05..=1.0).show_value(false));
             let target = self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh()));
             if ui
-                .add_enabled(target.is_some(), egui::Button::new("Fill"))
+                .add_enabled(target.is_some(), crate::theme::kit::Button::new("Fill"))
                 .on_hover_text("The whole mesh, or only the masked faces")
                 .on_disabled_hover_text("Select a mesh first")
                 .clicked()
@@ -459,15 +462,15 @@ impl BuildTab {
         let cx_textures = self.pm.textures.clone();
         ui.horizontal_wrapped(|ui| {
             for (t, l, tip) in TexTool::ALL {
-                if ui.selectable_label(self.pm.tool == t, l).on_hover_text(tip).clicked() {
+                if crate::theme::kit::selectable_label(ui, self.pm.tool == t, l).on_hover_text(tip).clicked() {
                     self.pm.tool = t;
                     self.pm.live = None;
                 }
             }
             ui.separator();
-            egui::ComboBox::from_id_salt("tp_blend").selected_text(self.pm.blend.label()).width(86.0).show_ui(ui, |ui| {
+            crate::theme::kit::ComboBox::from_id_salt("tp_blend").selected_text(self.pm.blend.label()).width(86.0).show_ui(ui, |ui| {
                 for (b, l) in Blend::ALL {
-                    ui.selectable_value(&mut self.pm.blend, b, l);
+                    crate::theme::kit::selectable_value(ui, &mut self.pm.blend, b, l);
                 }
             });
             if self.pm.tool != TexTool::Clone && self.pm.tool != TexTool::Stencil {
@@ -492,9 +495,9 @@ impl BuildTab {
             }
             if self.pm.tool == TexTool::Stencil {
                 let now = self.pm.stencil.and_then(|s| cx_textures.iter().find(|t| t.0 == s)).map_or("Choose a picture", |t| t.1.as_str());
-                egui::ComboBox::from_id_salt("tp_stencil").selected_text(now).width(130.0).show_ui(ui, |ui| {
+                crate::theme::kit::ComboBox::from_id_salt("tp_stencil").selected_text(now).width(130.0).show_ui(ui, |ui| {
                     for (id, n) in &cx_textures {
-                        if ui.selectable_label(self.pm.stencil == Some(*id), n).clicked() {
+                        if crate::theme::kit::selectable_label(ui, self.pm.stencil == Some(*id), n).clicked() {
                             self.pm.stencil = Some(*id);
                         }
                     }

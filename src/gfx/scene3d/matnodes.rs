@@ -612,7 +612,7 @@ impl BuildTab {
             .default_size(vec2(900.0, 520.0))
             .show(ctx, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.menu_button("Start from…", |ui| {
+                    crate::theme::kit::menu_button(ui, "Start from…", |ui| {
                         for (key, label) in PRESETS {
                             if crate::theme::btn_any(ui, label).clicked() {
                                 replaced = Some(preset(key));
@@ -621,18 +621,17 @@ impl BuildTab {
                         }
                     });
                     ui.label("Texture size");
-                    egui::ComboBox::from_id_salt("bake_size").selected_text(format!("{} px", self.matnodes.size)).width(80.0).show_ui(
-                        ui,
-                        |ui| {
+                    crate::theme::kit::ComboBox::from_id_salt("bake_size")
+                        .selected_text(format!("{} px", self.matnodes.size))
+                        .width(80.0)
+                        .show_ui(ui, |ui| {
                             for s in [64u32, 128, 256, 512, 1024, 2048] {
-                                if ui.selectable_value(&mut self.matnodes.size, s, format!("{s} px")).changed() {
+                                if crate::theme::kit::selectable_value(ui, &mut self.matnodes.size, s, format!("{s} px")).changed() {
                                     full = true;
                                 }
                             }
-                        },
-                    );
-                    if ui
-                        .button("Bake now")
+                        });
+                    if crate::theme::btn_any(ui, "Bake now")
                         .on_hover_text("Writes the textures at this size. They update by themselves while you edit")
                         .clicked()
                     {

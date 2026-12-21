@@ -512,17 +512,19 @@ impl Code {
             );
             egui::Grid::new("bp_grid").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
                 ui.label("Only when").on_hover_text("An expression; the program stops only when it is true");
-                ui.add(egui::TextEdit::singleline(&mut b.condition).desired_width(260.0));
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut b.condition).desired_width(260.0));
                 ui.end_row();
                 ui.label("After hits").on_hover_text("Stop only after the line ran this many times");
-                ui.add(egui::TextEdit::singleline(&mut b.hit).desired_width(260.0));
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut b.hit).desired_width(260.0));
                 ui.end_row();
                 ui.label("Log message").on_hover_text("Print this instead of stopping. {name} shows a value");
-                ui.add(egui::TextEdit::singleline(&mut b.log).desired_width(260.0));
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut b.log).desired_width(260.0));
                 ui.end_row();
             });
             ui.horizontal(|ui| {
-                if ui.add(egui::Button::new("Save").fill(theme::ACCENT_FILL)).clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
+                if ui.add(crate::theme::kit::Button::new("Save").fill(theme::ACCENT_FILL)).clicked()
+                    || ui.input(|i| i.key_pressed(Key::Enter))
+                {
                     save = true;
                 }
                 if crate::theme::btn(ui, "Remove").clicked() {
@@ -592,7 +594,7 @@ impl Code {
                     act = Some("stop");
                 }
             }
-            if ui.checkbox(&mut self.dbg.on_exceptions, "Stop on every exception").changed() {
+            if crate::theme::kit::checkbox(ui, &mut self.dbg.on_exceptions, "Stop on every exception").changed() {
                 let filters = if self.dbg.on_exceptions { vec!["all".to_string()] } else { vec!["user-unhandled".to_string()] };
                 if let Some(s) = &mut self.dbg.session {
                     s.set_exceptions(filters);
@@ -640,7 +642,9 @@ impl Code {
                 for (i, f) in s.frames.iter().enumerate() {
                     let file = f.file.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                     let text = if file.is_empty() { f.name.clone() } else { format!("{}  {file}:{}", f.name, f.line + 1) };
-                    if ui.selectable_label(i == s.frame_sel, RichText::new(text).size(crate::theme::text::BODY)).clicked() {
+                    if crate::theme::kit::selectable_label(ui, i == s.frame_sel, RichText::new(text).size(crate::theme::text::BODY))
+                        .clicked()
+                    {
                         pick_frame = Some(i);
                         if let Some(p) = &f.file {
                             jump = Some((p.clone(), f.line as usize));
@@ -653,16 +657,16 @@ impl Code {
                     for (id, name) in s.threads.clone() {
                         let on = id == s.thread;
                         let text = if name.is_empty() { format!("Thread {id}") } else { name };
-                        if ui
-                            .selectable_label(
-                                on,
-                                RichText::new(text).size(crate::theme::text::BODY).color(if on {
-                                    theme::ACCENT
-                                } else {
-                                    theme::TEXT_SECONDARY
-                                }),
-                            )
-                            .clicked()
+                        if crate::theme::kit::selectable_label(
+                            ui,
+                            on,
+                            RichText::new(text).size(crate::theme::text::BODY).color(if on {
+                                theme::ACCENT
+                            } else {
+                                theme::TEXT_SECONDARY
+                            }),
+                        )
+                        .clicked()
                         {
                             switch_thread = Some(id);
                         }
@@ -692,7 +696,7 @@ impl Code {
             let width = cols[2].available_width();
             let r = cols[2].add_sized(
                 vec2(width, 24.0),
-                egui::TextEdit::singleline(&mut self.dbg.watch_input).hint_text("Add a variable or expression to watch"),
+                crate::theme::kit::TextEdit::singleline(&mut self.dbg.watch_input).hint_text("Add a variable or expression to watch"),
             );
             if r.lost_focus() && cols[2].input(|i| i.key_pressed(Key::Enter)) && !self.dbg.watch_input.trim().is_empty() {
                 add_watch = Some(self.dbg.watch_input.trim().to_string());
@@ -738,7 +742,8 @@ impl Code {
                 }
             });
             let width = cols[2].available_width();
-            let r = cols[2].add_sized(vec2(width, 24.0), egui::TextEdit::singleline(&mut self.dbg.console_input).hint_text("Evaluate"));
+            let r = cols[2]
+                .add_sized(vec2(width, 24.0), crate::theme::kit::TextEdit::singleline(&mut self.dbg.console_input).hint_text("Evaluate"));
             if r.lost_focus() && cols[2].input(|i| i.key_pressed(Key::Enter)) && !self.dbg.console_input.trim().is_empty() {
                 eval = Some(self.dbg.console_input.trim().to_string());
             }

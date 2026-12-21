@@ -7,6 +7,9 @@ const PREVIEW: egui::Vec2 = vec2(300.0, 190.0);
 const PREVIEW_SIDE_W: f32 = 96.0;
 const DISPLAY_INK: egui::Color32 = theme::GROUP_6;
 const SOUND_INK: egui::Color32 = theme::GROUP_4;
+const USAGE_INK: egui::Color32 = theme::GROUP_3;
+pub(super) const PREFS_TITLE: &str = "Preferences";
+const DEBUG_INK: egui::Color32 = theme::GROUP_8;
 const DENSITY_GLYPHS: [(u8, &str); 3] = [(1, "rows_compact"), (0, "rows"), (2, "rows_large")];
 const TEST_TONE_HZ: f32 = 660.0;
 const TEST_TONE_S: f32 = 0.25;
@@ -25,7 +28,7 @@ impl Shell {
         let mut zoom = self.prefs_zoom.unwrap_or(live);
         let mut apply: Option<f32> = None;
         let mut open = true;
-        egui::Window::new("Preferences")
+        egui::Window::new(PREFS_TITLE)
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
@@ -97,6 +100,38 @@ impl Shell {
                             icon_label(ui, "mute", "Mute", SOUND_INK);
                             crate::forge_ui::toggle(ui, &mut self.prefs.muted, "", "No sound from Kiln. A running game keeps its own");
                             ui.end_row();
+                            icon_label(ui, "eye", "Feature usage", USAGE_INK);
+                            let mut counting = crate::ui::usage::is_on();
+                            if crate::forge_ui::toggle(
+                                ui,
+                                &mut counting,
+                                "",
+                                "Count which features you use, on this computer only. File > Feature usage shows it. The only switch for it",
+                            ) {
+                                self.set_usage(counting);
+                            }
+                            ui.end_row();
+                            // Test builds only (owner, 2026-12-21): tools for checking Kiln itself.
+                            if crate::update::is_preview(crate::update::VERSION) {
+                                icon_label(ui, "bolt", "Debug", DEBUG_INK);
+                                ui.horizontal(|ui| {
+                                    let mut overlay = theme::dev();
+                                    if theme::chip_toggle(ui, &mut overlay, "Developer overlay")
+                                        .on_hover_text("Timings and counters over the window (Ctrl+Shift+D)")
+                                        .clicked()
+                                    {
+                                        theme::toggle_dev();
+                                    }
+                                    let mut names = crate::ui::usage::names_shown();
+                                    if theme::chip_toggle(ui, &mut names, "Control names")
+                                        .on_hover_text("Every control's name over it; red outline: no name")
+                                        .clicked()
+                                    {
+                                        crate::ui::usage::toggle_names();
+                                    }
+                                });
+                                ui.end_row();
+                            }
                         });
                     });
                     ui.add_space(theme::SPACE_L);

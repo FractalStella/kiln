@@ -271,9 +271,9 @@ fn buffered(ui: &mut egui::Ui, id: egui::Id, current: String, width: f32, hint: 
     let focused = ui.memory(|m| m.has_focus(edit_id));
     let mut buffer: String = if focused { ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| current.clone()) } else { current };
     let widget = if multi {
-        egui::TextEdit::multiline(&mut buffer).desired_rows(2).desired_width(f32::INFINITY)
+        crate::theme::kit::TextEdit::multiline(&mut buffer).desired_rows(2).desired_width(f32::INFINITY)
     } else {
-        egui::TextEdit::singleline(&mut buffer).desired_width(width).hint_text(hint)
+        crate::theme::kit::TextEdit::singleline(&mut buffer).desired_width(width).hint_text(hint)
     };
     let response = ui.add(widget.id(edit_id));
     if response.has_focus() || response.changed() {
@@ -331,7 +331,7 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
                 set_or_remove(obj, fd.key, (!text.is_empty()).then(|| json!(text)));
             }
             if matches!(fd.ty, T::Path) && !files.is_empty() {
-                ui.menu_button("…", |ui| {
+                crate::theme::kit::menu_button(ui, "…", |ui| {
                     egui::ScrollArea::vertical().max_height(240.0).min_scrolled_height(240.0).show(ui, |ui| {
                         for file in files {
                             if crate::theme::btn_any(ui, file).clicked() {
@@ -368,10 +368,10 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
             caption(ui, fd.label);
             let current = show(&obj[fd.key]);
             let shown = if current.is_empty() { "(default)".to_string() } else { current.clone() };
-            egui::ComboBox::from_id_salt(id).selected_text(shown).show_ui(ui, |ui| {
+            crate::theme::kit::ComboBox::from_id_salt(id).selected_text(shown).show_ui(ui, |ui| {
                 for option in options {
                     let label = if option.is_empty() { "(default)" } else { option };
-                    if ui.selectable_label(current == *option, label).clicked() {
+                    if crate::theme::kit::selectable_label(ui, current == *option, label).clicked() {
                         set_or_remove(obj, fd.key, (!option.is_empty()).then(|| json!(option)));
                     }
                 }
@@ -445,7 +445,7 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
             let new_id = id.with("new_key");
             let mut name: String = ui.data(|d| d.get_temp(new_id)).unwrap_or_default();
             theme::row(ui, |ui| {
-                ui.add(egui::TextEdit::singleline(&mut name).hint_text(hint).desired_width(140.0));
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut name).hint_text(hint).desired_width(140.0));
                 if crate::theme::btn_if(ui, !name.trim().is_empty() && !map.contains_key(name.trim()), "+ Add").clicked() {
                     map.insert(name.trim().to_string(), json!({}));
                     name.clear();
@@ -487,7 +487,7 @@ fn stats_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, id: egui::Id, any: b
     let mut name: String = ui.data(|d| d.get_temp(new_id)).unwrap_or_default();
     theme::row(ui, |ui| {
         ui.add_space(24.0);
-        ui.add(egui::TextEdit::singleline(&mut name).hint_text("name").desired_width(126.0));
+        ui.add(crate::theme::kit::TextEdit::singleline(&mut name).hint_text("name").desired_width(126.0));
         if crate::theme::btn_if(ui, !name.trim().is_empty() && !map.contains_key(name.trim()), "+ Add").clicked() {
             map.insert(name.trim().to_string(), if any { json!("") } else { json!(0) });
             name.clear();
@@ -681,7 +681,7 @@ impl DataEditors {
         }
         theme::row(ui, |ui| {
             for index in &available {
-                if ui.selectable_label(self.doc == *index, DOCS[*index].title).clicked() && self.doc != *index {
+                if crate::theme::kit::selectable_label(ui, self.doc == *index, DOCS[*index].title).clicked() && self.doc != *index {
                     if self.dirty {
                         self.save(project);
                     }
@@ -701,7 +701,7 @@ impl DataEditors {
         theme::row(ui, |ui| {
             if doc.sections.len() > 1 {
                 for (i, (_, label, _)) in doc.sections.iter().enumerate() {
-                    if ui.selectable_label(self.section == i, *label).clicked() {
+                    if crate::theme::kit::selectable_label(ui, self.section == i, *label).clicked() {
                         self.section = i;
                         self.selected.clear();
                     }
@@ -752,12 +752,12 @@ impl DataEditors {
                 ui.set_width(190.0);
                 egui::ScrollArea::vertical().id_salt("data_names").max_height(420.0).show(ui, |ui| {
                     for name in &names {
-                        if ui.selectable_label(&self.selected == name, name).clicked() {
+                        if crate::theme::kit::selectable_label(ui, &self.selected == name, name).clicked() {
                             select = Some(name.clone());
                         }
                     }
                 });
-                ui.add(egui::TextEdit::singleline(&mut self.new_id).hint_text("new id").desired_width(150.0));
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_id).hint_text("new id").desired_width(150.0));
                 let wanted = self.new_id.trim().to_string();
                 let free = !wanted.is_empty() && (as_list || !names.contains(&wanted));
                 if crate::theme::btn_if(ui, free, "+ New").on_disabled_hover_text("Type an id that is not used").clicked() {

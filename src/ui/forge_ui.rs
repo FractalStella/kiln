@@ -387,7 +387,7 @@ pub fn fold_band_with(
 ) -> bool {
     let open: bool = ui.data(|d| d.get_temp(id)).unwrap_or(true);
     ui.add_space(6.0);
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
+    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 26.0), Sense::click(), "Fold");
     let painter = ui.painter();
     painter.rect_filled(rect, 3.0, if resp.hovered() { DOCK } else { CONTROL });
     let font = FontId::new(crate::theme::text::BODY, theme::semibold());
@@ -669,7 +669,7 @@ pub fn toggle_resp(ui: &mut egui::Ui, on: &mut bool, label: &str, tip_body: &str
     let mut job = egui::text::LayoutJob::simple_singleline(label.to_string(), FontId::new(crate::theme::text::BODY, theme::medium()), TEXT);
     job.wrap = egui::text::TextWrapping::truncate_at_width((ui.available_width() - 48.0).max(24.0));
     let g = ui.painter().layout_job(job);
-    let (r, mut resp) = ui.allocate_exact_size(vec2(40.0 + g.size().x + 8.0, 22.0), Sense::click());
+    let (r, mut resp) = crate::theme::kit::hand_drawn(ui, vec2(40.0 + g.size().x + 8.0, 22.0), Sense::click(), label);
     if g.elided {
         resp = resp.on_hover_text(label);
     }

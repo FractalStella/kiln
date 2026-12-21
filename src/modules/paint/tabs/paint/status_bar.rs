@@ -165,9 +165,9 @@ impl Paint {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = crate::theme::size::GAP_S;
                 self.palette_more(ui, doc);
-                egui::ComboBox::from_id_salt("palpreset").selected_text("Presets").width(PRESETS_W).show_ui(ui, |ui| {
+                crate::theme::kit::ComboBox::from_id_salt("palpreset").selected_text("Presets").width(PRESETS_W).show_ui(ui, |ui| {
                     for (name, cols) in ops::palette_presets() {
-                        if ui.selectable_label(false, name).clicked() {
+                        if crate::theme::kit::selectable_label(ui, false, name).clicked() {
                             self.replace_palette(cols.iter().filter_map(|h| ops::hex2rgb(h)).collect());
                         }
                     }

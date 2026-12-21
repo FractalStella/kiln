@@ -437,6 +437,8 @@ pub fn run_pressed_actions(tab: &mut dyn Tab, ctx: &egui::Context, cx: &mut TabC
     for a in actions {
         let keys = crate::ui::keymap::keys(tab_id, a);
         if ctx.input_mut(|i| a.pressed_with(keys, i, typing)) {
+            let place = crate::suite::MODULES.iter().find(|m| m.tabs.contains(&tab_id)).map_or(tab_id, |m| m.id);
+            crate::ui::usage::used_keys(place, a.label);
             tab.run(a, cx);
         }
     }

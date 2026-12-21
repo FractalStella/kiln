@@ -437,9 +437,9 @@ pub fn effect_inspector(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
         )
     };
     let before = blend;
-    egui::ComboBox::from_label("blend").selected_text(blend.label()).show_ui(ui, |ui| {
+    crate::theme::kit::ComboBox::from_label("blend").selected_text(blend.label()).show_ui(ui, |ui| {
         for b in Blend::ALL {
-            ui.selectable_value(&mut blend, b, b.label());
+            crate::theme::kit::selectable_value(ui, &mut blend, b, b.label());
         }
     });
     if blend != before {
@@ -463,7 +463,7 @@ pub fn effect_inspector(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
     }
     ui.horizontal(|ui| {
         ui.label("name");
-        if ui.text_edit_singleline(&mut name_stack).changed() {
+        if crate::theme::kit::text_edit_singleline(ui, &mut name_stack).changed() {
             if let Some(e) = app.doc.as_mut().and_then(|d| d.fx.effect_layers.get_mut(&id)) {
                 e.stack.name = name_stack;
             }
@@ -471,7 +471,7 @@ pub fn effect_inspector(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
     });
     ui.horizontal(|ui| {
         let mut added = None;
-        ui.menu_button("+ Add effect", |ui| {
+        crate::theme::kit::menu_button(ui, "+ Add effect", |ui| {
             if let Some(e) = app.doc.as_mut().and_then(|d| d.fx.effect_layers.get_mut(&id)) {
                 added = fxui::add_menu(ui, &mut e.stack);
             }
@@ -520,7 +520,7 @@ pub fn layer_shader_section(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
                 app.commit();
             }
             if cur.is_some() {
-                ui.menu_button("+ Add effect", |ui| {
+                crate::theme::kit::menu_button(ui, "+ Add effect", |ui| {
                     if let Some(s) = app.doc.as_mut().and_then(|d| d.fx.layer_stacks.get_mut(&id)) {
                         if fxui::add_menu(ui, s).is_some() {
                             app.dirty = true;
@@ -557,12 +557,12 @@ pub fn layer_shader_section(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
 pub fn shader_picker(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::Debug, current: &mut Option<FxStack>) -> bool {
     let mut changed = false;
     let label = current.as_ref().map_or("(none)".to_string(), |s| if s.name.is_empty() { "stack".into() } else { s.name.clone() });
-    egui::ComboBox::from_id_salt(salt).selected_text(format!("shader: {label}")).width(190.0).show_ui(ui, |ui| {
-        if ui.selectable_label(current.is_none(), "(none)").clicked() {
+    crate::theme::kit::ComboBox::from_id_salt(salt).selected_text(format!("shader: {label}")).width(190.0).show_ui(ui, |ui| {
+        if crate::theme::kit::selectable_label(ui, current.is_none(), "(none)").clicked() {
             *current = None;
             changed = true;
         }
-        if ui.selectable_label(false, "New empty stack").clicked() {
+        if crate::theme::kit::selectable_label(ui, false, "New empty stack").clicked() {
             *current = Some(FxStack::new("Stack"));
             changed = true;
         }
@@ -571,7 +571,7 @@ pub fn shader_picker(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::D
             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Screen FX stacks (Shaders tab)");
         }
         for s in stacks.iter() {
-            if ui.selectable_label(false, &s.name).clicked() {
+            if crate::theme::kit::selectable_label(ui, false, &s.name).clicked() {
                 *current = Some(s.clone());
                 changed = true;
             }
@@ -585,7 +585,7 @@ pub fn shader_picker(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::D
             );
         }
         for d in defs.iter() {
-            if ui.selectable_label(false, &d.name).clicked() {
+            if crate::theme::kit::selectable_label(ui, false, &d.name).clicked() {
                 *current = Some(screenfx::stack_from_shader_def(d));
                 changed = true;
             }

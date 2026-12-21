@@ -38,7 +38,7 @@ pub fn button(ui: &mut egui::Ui, label: &str, tip: &str, what: &str) -> bool {
     if super::ready() {
         return crate::theme::btn_any(ui, label).on_hover_text(tip).clicked();
     }
-    let dimmed = egui::Button::new(RichText::new(format!("{label}  (needs Blender)")).color(theme::TEXT_MUTED));
+    let dimmed = crate::theme::kit::Button::new(RichText::new(format!("{label}  (needs Blender)")).color(theme::TEXT_MUTED));
     if ui.add(dimmed).on_hover_text(DIMMED_TIP).clicked() {
         ask(what);
         ui.close();

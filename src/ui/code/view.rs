@@ -137,7 +137,7 @@ pub fn gutter_hit(
     source_lines: &[&str],
 ) -> GutterHit {
     let mut hit = GutterHit::default();
-    let gr = ui.interact(gutter, id, egui::Sense::click());
+    let gr = crate::theme::kit::name(ui, ui.interact(gutter, id, egui::Sense::click()), "Line gutter");
     if gr.secondary_clicked() {
         if let Some(p) = gr.interact_pointer_pos() {
             let mut l = 0u32;

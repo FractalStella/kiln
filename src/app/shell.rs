@@ -48,6 +48,7 @@ mod tab_strip;
 use tab_strip::*;
 mod menus;
 mod prefs_window;
+mod usage_window;
 #[allow(unused_imports)]
 use menus::*;
 mod home_screen;
@@ -287,6 +288,7 @@ pub struct Shell {
     asset_rev: HashMap<&'static str, u64>,
     switching: Option<(Option<PathBuf>, u8)>,
     show_prefs: bool,
+    usage: usage_window::UsageView,
     prefs_zoom: Option<f32>,
     sheet: Option<&'static Module>,
     about: Option<Vec<String>>,
@@ -370,6 +372,8 @@ enum Cmd {
     Prefs,
     About,
     Messages,
+    Usage,
+    ControlNames,
     Here(usize),
     // Index into the current tab's `actions()`.
     Action(usize),
@@ -401,6 +405,11 @@ impl Shell {
         for list in [&mut prefs.wall, &mut prefs.open_tabs, &mut prefs.popped] {
             list.retain(|id| !suite::is_panel(id));
         }
+        // Scripted and screenshot runs never count: their clicks are not a person's.
+        let counted = auto_shot.is_none() && crate::dev_env("KILN_INPUT").is_err();
+        crate::ui::usage::start(data_dir.as_deref().filter(|_| counted), prefs.usage == Some(true));
+        crate::ui::usage::set_kiln_windows(&usage_window::KILN_WINDOWS);
+        crate::ui::usage::install(&cc.egui_ctx);
         let cur = tab.clone().and_then(|t| tabs.iter().position(|x| x.id() == t)).unwrap_or(0);
         let script = match crate::dev_env("KILN_INPUT") {
             Ok(p) => match Script::load(&p) {
@@ -491,6 +500,7 @@ impl Shell {
             rebuild_seen: 0,
             ids_checked: Instant::now(),
             show_prefs: false,
+            usage: Default::default(),
             prefs_zoom: None,
             sheet: None,
             about: None,
@@ -605,6 +615,7 @@ impl eframe::App for Shell {
         crate::platform::tablet::absorb(raw);
     }
     fn on_exit(&mut self) {
+        crate::ui::usage::save();
         crate::auto_export::wait();
         if let Some(root) = self.ws.current.clone() {
             let _ = crate::auto_export::keep_godot_ids(&root);
@@ -626,6 +637,14 @@ impl eframe::App for Shell {
         crate::update::relaunch_if_requested();
     }
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.frame_ui(ui);
+        // Everything after the module (Kiln's own windows) counts for Kiln, not for the module under it.
+        crate::ui::usage::collect(ui.ctx(), crate::ui::usage::KILN);
+    }
+}
+
+impl Shell {
+    fn frame_ui(&mut self, ui: &mut egui::Ui) {
         crate::modules::set_project_path(self.project_path.clone());
         let ctx = ui.ctx().clone();
         let ctx = &ctx;
@@ -807,9 +826,13 @@ impl eframe::App for Shell {
         self.link_bar(ui);
         self.rebuild_tick(ctx);
         let Some(_module) = self.module else {
+            crate::ui::usage::visit(ctx, crate::ui::usage::HOME);
             self.home_screen(ui, ctx, dt);
+            crate::ui::usage::collect(ctx, crate::ui::usage::HOME);
+            self.usage_windows(ctx);
             return;
         };
+        crate::ui::usage::visit(ctx, suite::base_id(_module.id));
         if self.frame % 60 == 0 {
             self.publish_assets();
         }
@@ -837,6 +860,8 @@ impl eframe::App for Shell {
                 }
             }
         });
+        // The top bar and the module both count for the module: its own menus sit in the top bar.
+        crate::ui::usage::collect(ctx, suite::base_id(_module.id));
         if away {
             match card {
                 1 => ctx.send_viewport_cmd_to(pop_vid(_module.id), egui::ViewportCommand::Focus),
@@ -935,6 +960,7 @@ impl eframe::App for Shell {
         self.sheet_window(ctx);
         self.about_window(ctx);
         self.help_window(ctx);
+        self.usage_windows(ctx);
         self.session_windows(ctx);
         crate::ui::files::place::window_for(ctx, |asked| !self.popped.iter().any(|p| suite::base_id(p.m.id) == asked));
         self.library_inbox(ctx);
@@ -991,6 +1017,18 @@ impl eframe::App for Shell {
             ctx.request_repaint();
         }
     }
+}
+
+/// Shows or hides every control's name over it (palette or Preferences > Debug, betas only), for checking names by eye.
+fn toggle_control_names() {
+    notify(
+        Level::Info,
+        if crate::ui::usage::toggle_names() {
+            "Control names shown over every control (red outline: no name)"
+        } else {
+            "Control names hidden"
+        },
+    );
 }
 
 /// Whether the shell takes Ctrl+N as New project: only in a module with files whose shown tab does not make its own
@@ -1070,7 +1108,7 @@ fn update_ui(ui: &mut egui::Ui, compact: bool) {
             if ui
                 .add_sized(
                     [112.0, 26.0],
-                    egui::Button::new(egui::RichText::new(format!("Update to {ver}")).strong()).fill(theme::ACCENT_FILL),
+                    crate::theme::kit::Button::new(egui::RichText::new(format!("Update to {ver}")).strong()).fill(theme::ACCENT_FILL),
                 )
                 .on_hover_text("See what is new before you install")
                 .clicked()
@@ -1135,7 +1173,7 @@ fn update_ui(ui: &mut egui::Ui, compact: bool) {
                         ui.horizontal(|ui| {
                             if ui
                                 .add(
-                                    egui::Button::new(egui::RichText::new("Install update").strong())
+                                    crate::theme::kit::Button::new(egui::RichText::new("Install update").strong())
                                         .fill(theme::ACCENT_FILL)
                                         .min_size(egui::vec2(130.0, 28.0)),
                                 )
@@ -1161,7 +1199,10 @@ fn update_ui(ui: &mut egui::Ui, compact: bool) {
         }
         State::Ready { ver } => {
             if ui
-                .add_sized([112.0, 26.0], egui::Button::new(egui::RichText::new("Restart to update").strong()).fill(theme::ACCENT_FILL))
+                .add_sized(
+                    [112.0, 26.0],
+                    crate::theme::kit::Button::new(egui::RichText::new("Restart to update").strong()).fill(theme::ACCENT_FILL),
+                )
                 .on_hover_text(format!("{ver} is installed; it starts after a restart (you will be asked to save first)"))
                 .clicked()
             {
@@ -1241,7 +1282,7 @@ fn crash_card(ui: &mut egui::Ui, title: &str, msg: &str) -> u8 {
             if ui
                 .add_sized(
                     [110.0, 30.0],
-                    egui::Button::new(egui::RichText::new("Try again").strong())
+                    crate::theme::kit::Button::new(egui::RichText::new("Try again").strong())
                         .wrap_mode(egui::TextWrapMode::Extend)
                         .fill(theme::ACCENT_FILL)
                         .min_size(vec2(110.0, 30.0)),
@@ -1253,7 +1294,9 @@ fn crash_card(ui: &mut egui::Ui, title: &str, msg: &str) -> u8 {
             if ui
                 .add_sized(
                     [160.0, 30.0],
-                    egui::Button::new("Reset this workspace").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(160.0, 30.0)),
+                    crate::theme::kit::Button::new("Reset this workspace")
+                        .wrap_mode(egui::TextWrapMode::Extend)
+                        .min_size(vec2(160.0, 30.0)),
                 )
                 .on_hover_text("Start this workspace fresh (its unsaved changes are lost; the recovery file keeps them)")
                 .clicked()
@@ -1263,7 +1306,7 @@ fn crash_card(ui: &mut egui::Ui, title: &str, msg: &str) -> u8 {
             if ui
                 .add_sized(
                     [110.0, 30.0],
-                    egui::Button::new("Copy details").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(110.0, 30.0)),
+                    crate::theme::kit::Button::new("Copy details").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(110.0, 30.0)),
                 )
                 .on_hover_text("For a bug report")
                 .clicked()
@@ -1294,7 +1337,7 @@ fn popped_card(ui: &mut egui::Ui, title: &str) -> u8 {
             if ui
                 .add_sized(
                     [120.0, 30.0],
-                    egui::Button::new(egui::RichText::new("Focus window").strong())
+                    crate::theme::kit::Button::new(egui::RichText::new("Focus window").strong())
                         .wrap_mode(egui::TextWrapMode::Extend)
                         .fill(theme::ACCENT_FILL)
                         .min_size(vec2(120.0, 30.0)),
@@ -1304,7 +1347,10 @@ fn popped_card(ui: &mut egui::Ui, title: &str) -> u8 {
                 out = 1;
             }
             if ui
-                .add_sized([120.0, 30.0], egui::Button::new("Dock back").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(120.0, 30.0)))
+                .add_sized(
+                    [120.0, 30.0],
+                    crate::theme::kit::Button::new("Dock back").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(120.0, 30.0)),
+                )
                 .on_hover_text("Show it in this window again")
                 .clicked()
             {

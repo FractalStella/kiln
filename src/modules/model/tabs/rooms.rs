@@ -1266,7 +1266,10 @@ impl Rooms {
                         .add_filter("Meshes", &["glb", "gltf", "obj"])
                 });
             }
-            if ui.selectable_label(self.from_model, "From Model").on_hover_text("Bring in what's in the Model tab").clicked() {
+            if crate::theme::kit::selectable_label(ui, self.from_model, "From Model")
+                .on_hover_text("Bring in what's in the Model tab")
+                .clicked()
+            {
                 self.from_model = !self.from_model;
             }
         });
@@ -1407,12 +1410,12 @@ impl Rooms {
                 theme::section(ui, "Look");
                 if it.mesh.is_some() {
                     row(ui, "Tint", |ui| {
-                        ui.color_edit_button_srgb(&mut it.color).on_hover_text("White keeps the mesh's own colours");
+                        crate::theme::kit::color_edit_button_srgb(ui, &mut it.color).on_hover_text("White keeps the mesh's own colours");
                     });
                 } else {
                     row(ui, "Colours", |ui| {
-                        ui.color_edit_button_srgb(&mut it.color).on_hover_text("Main colour");
-                        ui.color_edit_button_srgb(&mut it.color2).on_hover_text("Second colour");
+                        crate::theme::kit::color_edit_button_srgb(ui, &mut it.color).on_hover_text("Main colour");
+                        crate::theme::kit::color_edit_button_srgb(ui, &mut it.color2).on_hover_text("Second colour");
                     });
                 }
                 if it.mesh.is_none() && matches!(it.kind, 17 | 18) {
@@ -1441,12 +1444,15 @@ impl Rooms {
                 theme::section(ui, "Surfaces");
                 for (l, s, id) in [("Floor", &mut d.floor, "rf"), ("Walls", &mut d.walls, "rw")] {
                     row(ui, l, |ui| {
-                        ui.color_edit_button_srgb(&mut s.color);
-                        egui::ComboBox::from_id_salt(id).width(100.0).selected_text(PATTERNS[s.pattern as usize % 5]).show_ui(ui, |ui| {
-                            for (i, p) in PATTERNS.iter().enumerate() {
-                                ui.selectable_value(&mut s.pattern, i as u8, *p);
-                            }
-                        });
+                        crate::theme::kit::color_edit_button_srgb(ui, &mut s.color);
+                        crate::theme::kit::ComboBox::from_id_salt(id).width(100.0).selected_text(PATTERNS[s.pattern as usize % 5]).show_ui(
+                            ui,
+                            |ui| {
+                                for (i, p) in PATTERNS.iter().enumerate() {
+                                    crate::theme::kit::selectable_value(ui, &mut s.pattern, i as u8, *p);
+                                }
+                            },
+                        );
                     });
                 }
                 crate::forge_ui::toggle(ui, &mut d.ceiling, "Ceiling", "");
@@ -1764,7 +1770,7 @@ impl Tab for Rooms {
                     ui.set_min_width(220.0);
                     theme::section(ui, "Camera");
                     for (i, c) in CAMS.iter().enumerate() {
-                        ui.selectable_value(&mut cam, i as u8, *c).on_hover_text(if i == 5 {
+                        crate::theme::kit::selectable_value(ui, &mut cam, i as u8, *c).on_hover_text(if i == 5 {
                             "Drag empty space in the 3D view to turn round the room, scroll to come closer"
                         } else {
                             ""
@@ -1787,7 +1793,8 @@ impl Tab for Rooms {
                     &mut style,
                     &[(0u8, "Shaded", "Colours and light"), (1, "Line art", "White with black outlines, ready to colour")],
                 );
-                ui.toggle_value(&mut guides, "Guides").on_hover_text("Perspective lines through the vanishing points, to line up drawings");
+                crate::theme::kit::toggle_value(ui, &mut guides, "Guides")
+                    .on_hover_text("Perspective lines through the vanishing points, to line up drawings");
             },
             |ui| {
                 let r = theme::primary_button(ui, "export", "Export", "Save the background as a PNG: pick the size here");

@@ -574,7 +574,7 @@ impl Engine {
                 let mut back = false;
                 ui.ctx().show_viewport_immediate(id, builder, |ctx, _class| {
                     egui::CentralPanel::default().frame(theme::card()).show(ctx, |ui| {
-                        if ui.small_button("Back into Kiln").clicked() {
+                        if crate::theme::kit::small_button(ui, "Back into Kiln").clicked() {
                             back = true;
                         }
                         self.dock_body(ui, dock, true, acts);
@@ -831,32 +831,29 @@ pub(super) fn dock_menu(ui: &mut egui::Ui, layout: &Layout, dock: Dock) -> Optio
     let mode: Mode = layout.mode(dock);
     let mut cmd = None;
     for (target, label) in [(Side::Left, "Dock on the left"), (Side::Right, "Dock on the right"), (Side::Bottom, "Dock at the bottom")] {
-        if ui.selectable_label(mode == Mode::Docked && side == target, label).clicked() {
+        if crate::theme::kit::selectable_label(ui, mode == Mode::Docked && side == target, label).clicked() {
             cmd = Some(DockCmd::Side(target));
         }
     }
     let slot = side as usize;
     if mode == Mode::Docked
-        && ui
-            .selectable_label(layout.tabbed[slot], "Share this side as tabs")
+        && crate::theme::kit::selectable_label(ui, layout.tabbed[slot], "Share this side as tabs")
             .on_hover_text("Panels docked on the same side show one at a time, with tabs to switch")
             .clicked()
     {
         cmd = Some(DockCmd::Tabs);
     }
     if mode == Mode::Docked
-        && ui
-            .selectable_label(layout.split[slot], "Split this side with a divider")
+        && crate::theme::kit::selectable_label(ui, layout.split[slot], "Split this side with a divider")
             .on_hover_text("Panels on the same side share one column or strip, and you drag the line between them")
             .clicked()
     {
         cmd = Some(DockCmd::Split);
     }
-    if ui.selectable_label(mode == Mode::Floating, "Float in a window").clicked() {
+    if crate::theme::kit::selectable_label(ui, mode == Mode::Floating, "Float in a window").clicked() {
         cmd = Some(DockCmd::Float);
     }
-    if ui
-        .selectable_label(mode == Mode::Window, "Tear off into its own window")
+    if crate::theme::kit::selectable_label(ui, mode == Mode::Window, "Tear off into its own window")
         .on_hover_text("A separate window you can move to another screen")
         .clicked()
     {
@@ -873,13 +870,13 @@ pub(super) fn dock_menu(ui: &mut egui::Ui, layout: &Layout, dock: Dock) -> Optio
 
 pub(super) fn layout_menu(ui: &mut egui::Ui, layout: &Layout, layouts: &std::collections::BTreeMap<String, Layout>) -> Option<String> {
     let mut command: Option<String> = None;
-    ui.menu_button("Layout", |ui| {
+    crate::theme::kit::menu_button(ui, "Layout", |ui| {
         ui.label(egui::RichText::new("Panels").color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
         for dock in Dock::ALL {
             ui.horizontal(|ui| {
                 ui.add_sized([110.0, 18.0], egui::Label::new(dock.title()));
                 for mode in [Mode::Docked, Mode::Floating, Mode::Hidden] {
-                    if ui.selectable_label(layout.mode(dock) == mode, mode.name()).clicked() {
+                    if crate::theme::kit::selectable_label(ui, layout.mode(dock) == mode, mode.name()).clicked() {
                         command = Some(format!("{}:{}", dock.key(), mode.name()));
                     }
                 }
@@ -890,7 +887,9 @@ pub(super) fn layout_menu(ui: &mut egui::Ui, layout: &Layout, layouts: &std::col
                     egui::Label::new(egui::RichText::new("   side").color(theme::TEXT_MUTED).size(crate::theme::text::SMALL)),
                 );
                 for side in [Side::Left, Side::Right, Side::Bottom] {
-                    if ui.selectable_label(layout.mode(dock) == Mode::Docked && layout.side(dock) == side, side.name()).clicked() {
+                    if crate::theme::kit::selectable_label(ui, layout.mode(dock) == Mode::Docked && layout.side(dock) == side, side.name())
+                        .clicked()
+                    {
                         command = Some(format!("{}:side-{}", dock.key(), side.name()));
                     }
                 }
@@ -922,7 +921,7 @@ pub(super) fn layout_menu(ui: &mut egui::Ui, layout: &Layout, layouts: &std::col
         let name_id: egui::Id = egui::Id::unique("layout_name");
         let mut name: String = ui.data(|data| data.get_temp::<String>(name_id)).unwrap_or_default();
         ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut name).hint_text("name this layout").desired_width(130.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut name).hint_text("name this layout").desired_width(130.0));
             if theme::menu_item(ui, "Save").clicked() && !name.trim().is_empty() {
                 command = Some(format!("save:{}", name.trim()));
             }

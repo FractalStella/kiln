@@ -101,7 +101,7 @@ pub fn bar_ui(ui: &mut egui::Ui, bar: &mut Option<FindBar>, t: &mut Target, id: 
     let (mut close, mut next, mut one, mut every) = (false, None::<bool>, false, false);
     let count = find_all(t.text, &fb.q).len();
     ui.horizontal(|ui| {
-        let r = ui.add(egui::TextEdit::singleline(&mut fb.q.text).desired_width(240.0).id(id).hint_text(if fb.line_mode {
+        let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut fb.q.text).desired_width(240.0).id(id).hint_text(if fb.line_mode {
             ":line"
         } else {
             "Find"
@@ -114,9 +114,9 @@ pub fn bar_ui(ui: &mut egui::Ui, bar: &mut Option<FindBar>, t: &mut Target, id: 
             next = Some(ui.input(|i| i.modifiers.shift));
             r.request_focus();
         }
-        ui.toggle_value(&mut fb.q.case, "Aa").on_hover_text("Match case");
-        ui.toggle_value(&mut fb.q.word, "W").on_hover_text("Whole word");
-        ui.toggle_value(&mut fb.q.regex, ".*").on_hover_text("Regular expression");
+        crate::theme::kit::toggle_value(ui, &mut fb.q.case, "Aa").on_hover_text("Match case");
+        crate::theme::kit::toggle_value(ui, &mut fb.q.word, "W").on_hover_text("Whole word");
+        crate::theme::kit::toggle_value(ui, &mut fb.q.regex, ".*").on_hover_text("Regular expression");
         if fb.q.regex && pattern(&fb.q).is_err() && !fb.q.text.is_empty() {
             ui.label(RichText::new("bad pattern").color(theme::DANGER));
         } else if !fb.q.text.is_empty() && !fb.line_mode {
@@ -137,7 +137,7 @@ pub fn bar_ui(ui: &mut egui::Ui, bar: &mut Option<FindBar>, t: &mut Target, id: 
     });
     if fb.replacing {
         ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut fb.q.with).desired_width(240.0).hint_text("Replace with"));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut fb.q.with).desired_width(240.0).hint_text("Replace with"));
             if crate::theme::btn(ui, "Replace").clicked() {
                 one = true;
             }

@@ -144,10 +144,10 @@ impl Rig2d {
         }
         let mut pick = state;
         ui.horizontal(|ui| {
-            ui.selectable_value(&mut pick, 0, "Free").on_hover_text("Follows only its parent group");
-            ui.selectable_value(&mut pick, 1, "Pinned to bone").on_hover_text(ATTACH_TIP);
+            crate::theme::kit::selectable_value(ui, &mut pick, 0, "Free").on_hover_text("Follows only its parent group");
+            crate::theme::kit::selectable_value(ui, &mut pick, 1, "Pinned to bone").on_hover_text(ATTACH_TIP);
             if !is_cam {
-                ui.selectable_value(&mut pick, 2, "Skinned to bones").on_hover_text(BIND_TIP);
+                crate::theme::kit::selectable_value(ui, &mut pick, 2, "Skinned to bones").on_hover_text(BIND_TIP);
             }
         });
         if pick != state {
@@ -211,9 +211,9 @@ impl Rig2d {
                 let mut np: Option<u32> = None;
                 ui.horizontal(|ui| {
                     ui.label("Bone");
-                    egui::ComboBox::from_id_salt(("pin_bone", id)).selected_text(self.bone_name(a.bone)).show_ui(ui, |ui| {
+                    crate::theme::kit::ComboBox::from_id_salt(("pin_bone", id)).selected_text(self.bone_name(a.bone)).show_ui(ui, |ui| {
                         for (b, n) in &bones {
-                            if ui.selectable_label(a.bone == *b, n).clicked() {
+                            if crate::theme::kit::selectable_label(ui, a.bone == *b, n).clicked() {
                                 np = Some(*b);
                             }
                         }
@@ -253,7 +253,7 @@ impl Rig2d {
                 ui.horizontal_wrapped(|ui| {
                     for (b, n) in &bones {
                         let mut on = set.contains(b);
-                        if ui.checkbox(&mut on, n).changed() {
+                        if crate::theme::kit::checkbox(ui, &mut on, n).changed() {
                             if on {
                                 set.push(*b);
                             } else {
@@ -343,8 +343,7 @@ impl Rig2d {
             for (id, name) in list {
                 ui.horizontal(|ui| {
                     chrome::inline_glyph(ui, if pin { "anchor" } else { "bone" }, theme::TEXT_SECONDARY);
-                    if ui
-                        .link(&name)
+                    if crate::theme::kit::link(ui, &name)
                         .on_hover_text(if pin { "Pinned (rigid). Click to select" } else { "Skinned (bends). Click to select" })
                         .clicked()
                     {
@@ -373,9 +372,9 @@ impl Rig2d {
             ui.horizontal(|ui| {
                 ui.label("Bone").on_hover_text("Pick the bone, or Ctrl+click one in the bone list");
                 let text = pick.map_or("(pick a bone)".to_string(), |b| self.bone_name(b));
-                egui::ComboBox::from_id_salt("rig_sel_bone").selected_text(text).show_ui(ui, |ui| {
+                crate::theme::kit::ComboBox::from_id_salt("rig_sel_bone").selected_text(text).show_ui(ui, |ui| {
                     for (id, n) in &list {
-                        ui.selectable_value(&mut pick, Some(*id), n);
+                        crate::theme::kit::selectable_value(ui, &mut pick, Some(*id), n);
                     }
                 });
             });
@@ -384,7 +383,7 @@ impl Rig2d {
         };
         ui.horizontal_wrapped(|ui| {
             if ui
-                .add_enabled(t.is_some(), egui::Button::new("Pin all to bone"))
+                .add_enabled(t.is_some(), crate::theme::kit::Button::new("Pin all to bone"))
                 .on_disabled_hover_text("Select a bone first")
                 .on_hover_text(ATTACH_TIP)
                 .clicked()
@@ -394,8 +393,7 @@ impl Rig2d {
                 }
             }
             if bones.len() > 1 {
-                if ui
-                    .button(format!("Skin to the {} selected bones", bones.len()))
+                if crate::theme::btn_any(ui, format!("Skin to the {} selected bones", bones.len()))
                     .on_hover_text("Automatic-weight skinning to exactly the selected bones")
                     .clicked()
                 {
@@ -403,7 +401,7 @@ impl Rig2d {
                 }
             } else {
                 if ui
-                    .add_enabled(t.is_some(), egui::Button::new("Skin to bone only"))
+                    .add_enabled(t.is_some(), crate::theme::kit::Button::new("Skin to bone only"))
                     .on_disabled_hover_text("Select a bone first")
                     .on_hover_text("Automatic-weight skinning to just this bone")
                     .clicked()
@@ -413,7 +411,7 @@ impl Rig2d {
                     }
                 }
                 if ui
-                    .add_enabled(t.is_some(), egui::Button::new("Skin to bone + children"))
+                    .add_enabled(t.is_some(), crate::theme::kit::Button::new("Skin to bone + children"))
                     .on_disabled_hover_text("Select a bone first")
                     .on_hover_text(
                         "The bone and every bone below it. To pick exactly which bones, Ctrl+click them on the canvas or in the bone list",
@@ -425,8 +423,7 @@ impl Rig2d {
                     }
                 }
             }
-            if ui
-                .button("Free all")
+            if crate::theme::btn_any(ui, "Free all")
                 .on_hover_text("Detach the selected layers from their bones (they keep their on-screen position)")
                 .clicked()
             {

@@ -139,7 +139,7 @@ pub(super) fn globals_ui(ui: &mut egui::Ui, more: &mut More, project: &Path) -> 
             ui.label(RichText::new(kind).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
             let id: egui::Id = egui::Id::unique(("ps_global_value", name));
             let mut buffer: String = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| value.clone());
-            let field = ui.add(egui::TextEdit::singleline(&mut buffer).desired_width(280.0));
+            let field = ui.add(crate::theme::kit::TextEdit::singleline(&mut buffer).desired_width(280.0));
             if !field.has_focus() && !field.lost_focus() {
                 buffer = value.clone();
             }
@@ -165,11 +165,11 @@ pub(super) fn globals_ui(ui: &mut egui::Ui, more: &mut More, project: &Path) -> 
         );
     }
     theme::row(ui, |ui| {
-        ui.add(egui::TextEdit::singleline(&mut more.global_name).hint_text("name").desired_width(theme::LABEL_W));
+        ui.add(crate::theme::kit::TextEdit::singleline(&mut more.global_name).hint_text("name").desired_width(theme::LABEL_W));
         let current: usize = more.global_type.min(GLOBAL_TYPES.len() - 1);
-        egui::ComboBox::from_id_salt("ps_global_type").selected_text(GLOBAL_TYPES[current].0).show_ui(ui, |ui| {
+        crate::theme::kit::ComboBox::from_id_salt("ps_global_type").selected_text(GLOBAL_TYPES[current].0).show_ui(ui, |ui| {
             for (index, (label, _)) in GLOBAL_TYPES.iter().enumerate() {
-                ui.selectable_value(&mut more.global_type, index, *label);
+                crate::theme::kit::selectable_value(ui, &mut more.global_type, index, *label);
             }
         });
         let name: String = more.global_name.trim().replace(' ', "_");
@@ -213,11 +213,11 @@ pub(super) fn overrides_ui(ui: &mut egui::Ui, more: &mut More, project: &Path, s
         ui.horizontal_wrapped(|ui| {
             let wanted: String = more.over_setting.to_lowercase();
             ui.add(
-                egui::TextEdit::singleline(&mut more.over_setting)
+                crate::theme::kit::TextEdit::singleline(&mut more.over_setting)
                     .hint_text("setting, e.g. rendering/renderer/rendering_method")
                     .desired_width(330.0),
             );
-            ui.menu_button("Pick ▾", |ui| {
+            crate::theme::kit::menu_button(ui, "Pick ▾", |ui| {
                 egui::ScrollArea::vertical().max_height(260.0).min_scrolled_height(240.0).show(ui, |ui| {
                     for (name, value) in settings.iter().filter(|entry| entry.0.to_lowercase().contains(&wanted)).take(200) {
                         if crate::theme::btn_any(ui, name).clicked() {
@@ -228,16 +228,20 @@ pub(super) fn overrides_ui(ui: &mut egui::Ui, more: &mut More, project: &Path, s
                     }
                 });
             });
-            egui::ComboBox::from_id_salt("ps_override_tag")
+            crate::theme::kit::ComboBox::from_id_salt("ps_override_tag")
                 .selected_text(if more.over_feature.is_empty() { "platform" } else { more.over_feature.as_str() })
                 .show_ui(ui, |ui| {
                     for tag in FEATURE_TAGS {
-                        if ui.selectable_label(more.over_feature == tag, tag).clicked() {
+                        if crate::theme::kit::selectable_label(ui, more.over_feature == tag, tag).clicked() {
                             more.over_feature = tag.to_string();
                         }
                     }
                 });
-            ui.add(egui::TextEdit::singleline(&mut more.over_value).hint_text("value as written in the file").desired_width(180.0));
+            ui.add(
+                crate::theme::kit::TextEdit::singleline(&mut more.over_value)
+                    .hint_text("value as written in the file")
+                    .desired_width(180.0),
+            );
             let ready: bool = more.over_setting.contains('/') && !more.over_feature.is_empty() && !more.over_value.trim().is_empty();
             if crate::theme::btn_if(ui, ready, "Add override")
                 .on_disabled_hover_text("Fill in a setting with a / in it, a feature and a value")
@@ -273,9 +277,9 @@ pub(super) fn remaps_ui(ui: &mut egui::Ui, more: &mut More, project: &Path) -> O
         }
     });
     ui.horizontal_wrapped(|ui| {
-        ui.add(egui::TextEdit::singleline(&mut more.remap_from).hint_text("res://sign.png").desired_width(190.0));
-        ui.add(egui::TextEdit::singleline(&mut more.remap_to).hint_text("res://sign_es.png").desired_width(190.0));
-        ui.add(egui::TextEdit::singleline(&mut more.remap_locale).hint_text("es").desired_width(50.0));
+        ui.add(crate::theme::kit::TextEdit::singleline(&mut more.remap_from).hint_text("res://sign.png").desired_width(190.0));
+        ui.add(crate::theme::kit::TextEdit::singleline(&mut more.remap_to).hint_text("res://sign_es.png").desired_width(190.0));
+        ui.add(crate::theme::kit::TextEdit::singleline(&mut more.remap_locale).hint_text("es").desired_width(50.0));
         let ready: bool =
             more.remap_from.starts_with("res://") && more.remap_to.starts_with("res://") && !more.remap_locale.trim().is_empty();
         if crate::theme::btn_if(ui, ready, "Add remap")

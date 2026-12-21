@@ -70,9 +70,9 @@ fn row_body(ui: &mut egui::Ui, brush: &mut Brush, s: &'static S, view: View) {
                 let r = ui.label(egui::RichText::new(s.label).color(col)).on_hover_text(s.help);
                 reset_menu(&r, v, s.id);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    egui::ComboBox::from_id_salt((view.owner, s.id)).width(COMBO_W).selected_text(opts[x]).show_ui(ui, |ui| {
+                    crate::theme::kit::ComboBox::from_id_salt((view.owner, s.id)).width(COMBO_W).selected_text(opts[x]).show_ui(ui, |ui| {
                         for (i, o) in opts.iter().enumerate() {
-                            ui.selectable_value(&mut x, i, *o);
+                            crate::theme::kit::selectable_value(ui, &mut x, i, *o);
                         }
                     });
                 });

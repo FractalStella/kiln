@@ -85,14 +85,14 @@ pub fn props_ui(ui: &mut egui::Ui, classes: &[&str], o: &mut Opts, salt: &str) -
                         }
                         T::Bool => {
                             let mut b = v[0] > 0.5;
-                            ui.checkbox(&mut b, "");
+                            crate::theme::kit::checkbox(ui, &mut b, "");
                             v[0] = b as u8 as f32;
                         }
                         T::Enum => {
                             let cur = p.labels.iter().find(|l| l.1 == v[0] as i32).map_or("?", |l| l.0);
-                            egui::ComboBox::from_id_salt((salt, p.class, p.name)).selected_text(cur).show_ui(ui, |ui| {
+                            crate::theme::kit::ComboBox::from_id_salt((salt, p.class, p.name)).selected_text(cur).show_ui(ui, |ui| {
                                 for (l, x) in p.labels {
-                                    if ui.selectable_label(v[0] as i32 == *x, *l).clicked() {
+                                    if crate::theme::kit::selectable_label(ui, v[0] as i32 == *x, *l).clicked() {
                                         v[0] = *x as f32;
                                     }
                                 }
@@ -238,13 +238,13 @@ pub fn links_ui(ui: &mut egui::Ui, classes: &[&str], links: &mut Links, shared: 
                 LK::Tex => {
                     let cur = links.get(&k).cloned().unwrap_or_default();
                     let shown = names.iter().find(|n| n.0.to_string() == cur).map_or("none", |n| n.1.as_str());
-                    egui::ComboBox::from_id_salt((salt, l.class, l.name)).selected_text(shown).show_ui(ui, |ui| {
-                        if ui.selectable_label(cur.is_empty(), "none").clicked() {
+                    crate::theme::kit::ComboBox::from_id_salt((salt, l.class, l.name)).selected_text(shown).show_ui(ui, |ui| {
+                        if crate::theme::kit::selectable_label(ui, cur.is_empty(), "none").clicked() {
                             links.remove(&k);
                             ch = true;
                         }
                         for (id, n) in &names {
-                            if ui.selectable_label(cur == id.to_string(), n).clicked() {
+                            if crate::theme::kit::selectable_label(ui, cur == id.to_string(), n).clicked() {
                                 links.insert(k.clone(), id.to_string());
                                 ch = true;
                             }
@@ -257,7 +257,7 @@ pub fn links_ui(ui: &mut egui::Ui, classes: &[&str], links: &mut Links, shared: 
                         _ => "res://…",
                     };
                     let mut v = links.get(&k).cloned().unwrap_or_default();
-                    if ui.add(egui::TextEdit::singleline(&mut v).hint_text(hint).desired_width(150.0)).changed() {
+                    if ui.add(crate::theme::kit::TextEdit::singleline(&mut v).hint_text(hint).desired_width(150.0)).changed() {
                         if v.is_empty() {
                             links.remove(&k);
                         } else {

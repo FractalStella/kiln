@@ -314,8 +314,7 @@ impl BuildTab {
             let vis = members.iter().any(|&i| scene.objects[i].visible);
             let locked = !members.is_empty() && members.iter().all(|&i| scene.objects[i].locked);
             ui.horizontal(|ui| {
-                if ui
-                    .selectable_label(vis, if vis { "Shown" } else { "Hidden" })
+                if crate::theme::kit::selectable_label(ui, vis, if vis { "Shown" } else { "Hidden" })
                     .on_hover_text("Hide or show everything on this layer")
                     .clicked()
                 {
@@ -324,8 +323,7 @@ impl BuildTab {
                     }
                     changed = Some("layer visibility");
                 }
-                if ui
-                    .selectable_label(locked, if locked { "Locked" } else { "Lock" })
+                if crate::theme::kit::selectable_label(ui, locked, if locked { "Locked" } else { "Lock" })
                     .on_hover_text("Locked objects cannot be picked or moved")
                     .clicked()
                 {
@@ -335,14 +333,14 @@ impl BuildTab {
                     changed = Some("lock layer");
                 }
                 ui.label(format!("{name} ({})", members.len()));
-                ui.menu_button("...", |ui| {
+                crate::theme::kit::menu_button(ui, "...", |ui| {
                     if crate::theme::btn(ui, "Select its objects").clicked() {
                         let ids: Vec<ObjId> = members.iter().map(|&i| scene.objects[i].id).collect();
                         self.sel.set_objs(ids, scene);
                         ui.close();
                     }
                     if ui
-                        .add_enabled(!self.sel.objs.is_empty(), egui::Button::new("Move selection here"))
+                        .add_enabled(!self.sel.objs.is_empty(), crate::theme::kit::Button::new("Move selection here"))
                         .on_disabled_hover_text("Select something first")
                         .clicked()
                     {
@@ -356,13 +354,15 @@ impl BuildTab {
                     }
                     if k > 0 {
                         let mut nm = scene.layers[k as usize - 1].clone();
-                        if ui.text_edit_singleline(&mut nm).changed() {
+                        if crate::theme::kit::text_edit_singleline(ui, &mut nm).changed() {
                             scene.layers[k as usize - 1] = nm;
                             changed = Some("rename layer");
                         }
-                        if ui
-                            .button(eframe::egui::RichText::new("Delete layer (objects go to Default)").color(crate::theme::DANGER))
-                            .clicked()
+                        if crate::theme::btn_any(
+                            ui,
+                            eframe::egui::RichText::new("Delete layer (objects go to Default)").color(crate::theme::DANGER),
+                        )
+                        .clicked()
                         {
                             for o in scene.objects.iter_mut() {
                                 if o.layer == k {

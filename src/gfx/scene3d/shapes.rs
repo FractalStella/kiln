@@ -621,7 +621,7 @@ impl BuildTab {
                 (false, "Solid", "A block of that outline: platforms, pillars, walls"),
                 (true, "Room", "An odd-shaped room with solid walls, floor and optional ceiling"),
             ] {
-                if ui.selectable_label(self.lv.poly.room == r, l).on_hover_text(t).clicked() {
+                if crate::theme::kit::selectable_label(ui, self.lv.poly.room == r, l).on_hover_text(t).clicked() {
                     self.lv.poly.room = r;
                 }
             }

@@ -194,7 +194,8 @@ pub fn interact(
         }
         if let Some((at, name)) = picks.renaming.as_mut().filter(|x| x.0 == k) {
             let _ = at;
-            let edit = ui.put(s.shrink2(vec2(6.0, 3.0)), egui::TextEdit::singleline(name).id(Id::unique((salt, "group_name", k))));
+            let edit =
+                ui.put(s.shrink2(vec2(6.0, 3.0)), crate::theme::kit::TextEdit::singleline(name).id(Id::unique((salt, "group_name", k))));
             edit.request_focus();
             if edit.lost_focus() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                 let name = name.trim().to_string();
@@ -355,7 +356,7 @@ pub const HINT: &str = "Shift+drag selects several · Ctrl+click adds one · Ctr
 
 pub fn add_item(ui: &mut Ui, title: &str, tip: &str, colour: Color32) -> egui::Response {
     let w = ui.available_width().max(180.0);
-    let (r, resp) = ui.allocate_exact_size(vec2(w, if tip.is_empty() { 26.0 } else { 38.0 }), Sense::click());
+    let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(w, if tip.is_empty() { 26.0 } else { 38.0 }), Sense::click(), tip);
     let resp = resp.on_hover_text(tip);
     let p = ui.painter();
     if resp.hovered() {
