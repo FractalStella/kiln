@@ -235,6 +235,7 @@ fn one_stamp(b: &Brush, hard: f32, seed: u32) -> Vec<f32> {
         back: (0.0, 0.0),
         sharp: b.num(KILN, key::SHARPNESS) / 100.0,
         soft: 0.0,
+        frame: 0,
     };
     let pics = Pics::new(b.mask(0), b.mask(1), b.mask(2));
     let mut buf = Buf::new(64, 64);

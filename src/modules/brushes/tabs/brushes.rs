@@ -420,7 +420,8 @@ impl Brushes {
                 self.prev_key = None;
             }
             "import_kbrush" => files::pick_many("brush_kb", || {
-                crate::ui::files::Dialog::new().set_title("Add Kiln brushes").add_filter("Kiln brush", &["kbrush"])
+                crate::ui::files::Dialog::new().set_title("Add brushes")
+                    .add_filter("Kiln brush, Krita preset or bundle", &["kbrush", "kpp", "bundle"])
             }),
             "export_kbrush" => {
                 let bytes = b.to_zip();
@@ -564,10 +565,16 @@ impl Tab for Brushes {
         self.info.cur = self.info.cur.min(self.set.len() - 1);
         if let Some(ps) = files::take_many("brush_kb") {
             for p in ps {
-                match std::fs::read(&p).ok().and_then(|b| Brush::from_zip(&b)) {
-                    Some(b) => self.set.push(b),
-                    None => notify(Level::Warn, format!("{} is not a Kiln brush", p.display())),
+                let bytes = std::fs::read(&p).unwrap_or_default();
+                // A .kbrush is a zip with brush.json; a Krita preset (.kpp) is a PNG and a bundle a zip of presets.
+                let found = match Brush::from_zip(&bytes) {
+                    Some(b) => vec![b],
+                    None => crate::gfx::brush::kpp::import(&bytes),
+                };
+                if found.is_empty() {
+                    notify(Level::Warn, format!("{} is not a Kiln brush or a Krita preset", p.display()));
                 }
+                self.set.extend(found);
             }
             self.info.cur = self.set.len() - 1;
         }
@@ -635,7 +642,7 @@ impl Tab for Brushes {
                             ui.close();
                         }
                         ui.separator();
-                        if crate::theme::btn(ui, "Add .kbrush files…").clicked() {
+                        if crate::theme::btn(ui, "Add brush files…").on_hover_text("Kiln brushes (.kbrush), Krita presets (.kpp) and Krita bundles (.bundle)").clicked() {
                             want = Some("import_kbrush");
                             ui.close();
                         }

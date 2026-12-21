@@ -41,6 +41,16 @@ impl Paint {
                 self.clear_sel(d);
                 ui.close();
             }
+            if crate::theme::enabled_group(ui, selected, none, |ui| {
+                crate::theme::menu_item(ui, "Use selection as brush tip")
+                    .on_hover_text("Make the selected picture the tip of the brush in use: where it has colour (or is dark) it paints")
+            })
+            .inner
+            .clicked()
+            {
+                self.tip_from_selection(d);
+                ui.close();
+            }
             if crate::theme::menu_item(ui, &actions::menu_label(&actions::COPY_CANVAS))
                 .on_hover_text("Copy all visible layers, or the selection, to paste elsewhere")
                 .clicked()
@@ -56,6 +66,21 @@ impl Paint {
                 ui.close();
             }
         });
+    }
+
+    /// The selected area as the tip of the brush in use (shaped by the selection, so a lasso gives a lasso-shaped tip).
+    fn tip_from_selection(&mut self, d: &Doc) {
+        let Some(area) = self.sel else { return };
+        let piece = lasso::crop(&d.buf, area, self.active_shape().as_ref());
+        let mask = crate::gfx::brush::tips::Mask::from_rgba(piece.w.max(0) as usize, piece.h.max(0) as usize, &piece.d);
+        match mask {
+            Some(m) => {
+                let tool = self.tool;
+                crate::gfx::brush::tipfiles::use_as_tip(self.kit.brush_for_mut(tool), &[m]);
+                self.note("The selection is now the brush tip");
+            }
+            None => self.note("Nothing to use as a tip"),
+        }
     }
 
     /// The menu bar's Select menu: select all, deselect, invert, pick by pixels or colour, grow, shrink, fill, crop.

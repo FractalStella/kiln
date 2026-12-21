@@ -77,6 +77,8 @@ pub struct Dab {
     /// Sharpness: the coverage (0 to 1) the tip is cut at, 0 for no cut, and how softly (0 to 1).
     pub sharp: f32,
     pub soft: f32,
+    /// Which frame of an animated tip this stamp reads (taken modulo the frame count).
+    pub frame: u32,
 }
 
 struct Rng(u32);
@@ -478,6 +480,7 @@ impl Planner {
                         back: (0.0, 0.0),
                         sharp: 0.0,
                         soft: 0.0,
+                        frame: 0,
                     });
                 }
                 self.dual_at += step;
@@ -729,6 +732,17 @@ impl Planner {
             0.0
         };
         let soft = b.num(app, key::SHARP_SOFTEN) / 100.0;
+        // An animated tip steps to its next frame each stamp, or picks one by chance, pressure or direction. Only an
+        // animated brush draws a random number, so other brushes keep their stamps.
+        let frames = if b.pics[0].frames.is_empty() { 1 } else { b.pics[0].frames.len() + 1 };
+        let at_frame = |t: f32| ((t.clamp(0.0, 1.0) * frames as f32) as u32).min(frames as u32 - 1);
+        let frame = match if frames > 1 && app == KILN { b.pick(app, key::TIP_ANIM) } else { 0 } {
+            1 => (idx % frames) as u32,
+            2 => at_frame(rng.f()),
+            3 => at_frame(pt.p),
+            4 => at_frame(dir.rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU),
+            _ => 0,
+        };
         let mut seed = self.seed.wrapping_mul(0x2C1B_3C6D) ^ (idx as u32).wrapping_mul(0x9E37_79B9);
         // Spray particles share one grain centre, so they all turn it by the stamp's angle, not each its own.
         let grain_turn = if turns { ang } else { 0.0 };
@@ -752,6 +766,7 @@ impl Planner {
             back,
             sharp,
             soft,
+            frame,
             seed: {
                 seed = seed.wrapping_add(0x6D2B_79F5);
                 seed
@@ -880,13 +895,22 @@ pub struct Pics {
     pub tip: Mips,
     pub grain: Mips,
     pub dual: Mips,
+    /// An animated tip's frames (frame 0 first), at least two; empty for a still tip. A stamp reads `Dab::frame` of them.
+    pub anim: Vec<Mips>,
 }
 impl Pics {
     pub fn new(tip: Mask, grain: Mask, dual: Mask) -> Pics {
-        Pics { tip: Mips::new(tip), grain: Mips::new(grain), dual: Mips::new(dual) }
+        Pics { tip: Mips::new(tip), grain: Mips::new(grain), dual: Mips::new(dual), anim: Vec::new() }
     }
     pub fn of(b: &Brush) -> Pics {
-        Pics::new(b.tip_picture(), b.mask(1), b.mask(2))
+        let mut p = Pics::new(b.tip_picture(), b.mask(1), b.mask(2));
+        if b.vals.pick(key::TIP_KIND) != crate::gfx::brush::settings::ROUND_TIP {
+            let frames = super::tips::frames_of(&b.pics[0]);
+            if frames.len() > 1 {
+                p.anim = frames.into_iter().map(Mips::new).collect();
+            }
+        }
+        p
     }
 }
 
@@ -1104,7 +1128,13 @@ pub fn paint_on<S: Store>(
         }
         let (x0, x1, y0, y1) = (x0 as usize, x1 as usize, y0 as usize, y1 as usize);
         touched = Some(touched.map_or((x0, y0, x1, y1), |t| (t.0.min(x0), t.1.min(y0), t.2.max(x1), t.3.max(y1))));
-        let tip = if d.dual { &pics.dual } else { &pics.tip };
+        let tip = if d.dual {
+            &pics.dual
+        } else if pics.anim.len() > 1 {
+            &pics.anim[d.frame as usize % pics.anim.len()]
+        } else {
+            &pics.tip
+        };
         // How many tip pixels one canvas pixel spans, along the tip's more squeezed side.
         let tip_texels = (tip.full().w as f32 / (2.0 * d.r.max(0.1))).max(tip.full().h as f32 / (2.0 * ry));
         let turned = grain.turned(d);
