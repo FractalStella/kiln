@@ -345,7 +345,7 @@ const DEFS: &[Def] = &[
             (key::BRISTLE_SIZE, 12.0),
             (key::BRISTLE_JIT, 50.0),
             // Each hair mixes the paint it passes, so the stroke streaks instead of laying one flat colour.
-            (key::BRISTLE_PICKUP, 25.0),
+            (key::BRISTLE_PICKUP, 12.0),
         ],
         dyns: &[FOLLOW, (key::WET_LOAD_DYN, dy(PRESS, 0.25, 1.0, false))],
         ..BASE
@@ -398,7 +398,7 @@ const DEFS: &[Def] = &[
             (key::BRISTLE_COUNT, 70.0),
             (key::BRISTLE_SIZE, 16.0),
             (key::BRISTLE_JIT, 50.0),
-            (key::BRISTLE_PICKUP, 40.0),
+            (key::BRISTLE_PICKUP, 20.0),
         ],
         dyns: &[FOLLOW, (key::WET_LOAD_DYN, dy(PRESS, 0.2, 1.0, false))],
         ..BASE
@@ -425,8 +425,8 @@ const DEFS: &[Def] = &[
         name: "Blender",
         group: "Wet and blend",
         note: "Empty brush that blends the colours it passes",
-        soft: Soft { size: 30.0, hardness: 0.3, flow: 0.8, spacing: 0.05, steady: 0.1, pressure_size: false, ..ROUND },
-        set: &[(key::WET_ON, 1.0), (key::WET_LOAD, 0.0), (key::WET_DRAG, 88.0), (key::WET_BLUR, 20.0)],
+        soft: Soft { size: 30.0, hardness: 0.5, flow: 1.0, spacing: 0.05, steady: 0.1, pressure_size: false, ..ROUND },
+        set: &[(key::WET_ON, 1.0), (key::WET_LOAD, 0.0), (key::WET_DRAG, 94.0), (key::WET_BLUR, 10.0)],
         dyns: &[(key::FLOW_DYN, dy(PRESS, 0.3, 1.0, false))],
         ..BASE
     },
@@ -434,8 +434,8 @@ const DEFS: &[Def] = &[
         name: "Smudge",
         group: "Wet and blend",
         note: "Pushes the paint along, like a finger",
-        soft: Soft { size: 24.0, hardness: 0.4, spacing: 0.05, steady: 0.1, pressure_size: false, ..ROUND },
-        set: &[(key::SMEAR, 92.0)],
+        soft: Soft { size: 24.0, hardness: 0.6, spacing: 0.05, steady: 0.1, pressure_size: false, ..ROUND },
+        set: &[(key::SMEAR, 100.0)],
         dyns: &[(key::FLOW_DYN, dy(PRESS, 0.3, 1.0, false))],
         ..BASE
     },
