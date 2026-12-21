@@ -91,6 +91,7 @@ pub fn dab(x: f32, y: f32, r: f32, alpha: f32, cap: f32, col: [f32; 3], hard: f3
         back: (0.0, 0.0),
         sharp: 0.0,
         soft: 0.0,
+        frame: 0,
     }
 }
 
