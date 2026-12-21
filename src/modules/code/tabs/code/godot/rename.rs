@@ -3,7 +3,6 @@
 use super::super::Code;
 use crate::ember::ide;
 use crate::ember::project::{self, res_path, runs_as};
-use crate::modules::mailbox;
 use crate::modules::scripting::{Renamed, ToForge};
 use crate::project::refs;
 use crate::ui::code::text::line_col;
@@ -139,9 +138,7 @@ impl Code {
             Some(script) => refs::rename_method_for_script(&root, script, old, new),
             None => refs::rename_method_in_scenes(&root, old, new),
         };
-        if self.engine_ready() {
-            mailbox::send(ToForge::Renamed(Renamed { old: old.into(), new: new.into(), script, exported_by }));
-        }
+        self.tell_forge(ToForge::Renamed(Renamed { old: old.into(), new: new.into(), script, exported_by }));
         let scenes = values.max(connections);
         let also = if scenes > 0 { format!(", and in {scenes} scene(s)") } else { String::new() };
         self.say(format!("Renamed {old} to {new}{also}"));
@@ -149,22 +146,22 @@ impl Code {
 
     /// Through the open document when there is one, so its undo and history keep the old text.
     fn write_renamed(&mut self, file: &Path, text: String) -> anyhow::Result<()> {
-        if !self.docs.iter().any(|d| d.path == file) {
-            let before = std::fs::read_to_string(file)?;
-            super::super::history::keep(file, &before);
-            crate::util::files::save_file(file, &text)?;
-            if file.extension().is_some_and(|e| e == "kn") {
-                project::compile_to_disk(file, &text).map_err(|e| anyhow::anyhow!("line {}: {}", e.line + 1, e.msg))?;
-            }
-            self.classes_changed();
-            if self.engine_ready() {
-                mailbox::send(ToForge::Saved { file: file.to_path_buf(), before, after: text });
-            }
-            return Ok(());
-        }
-        let Some(i) = self.docs.iter().position(|d| d.path == file) else { return Ok(()) };
+        let Some(i) = self.docs.iter().position(|d| d.path == file) else { return self.write_closed(file, text) };
         self.docs[i].text = text;
         self.save(i)
+    }
+
+    /// Changes a file that has no tab: its old text is kept, and Forge hears of it.
+    pub(in super::super) fn write_closed(&mut self, file: &Path, text: String) -> anyhow::Result<()> {
+        let before = std::fs::read_to_string(file)?;
+        super::super::history::keep(file, &before);
+        crate::util::files::save_file(file, &text)?;
+        if file.extension().is_some_and(|e| e == "kn") {
+            project::compile_to_disk(file, &text).map_err(|e| anyhow::anyhow!("line {}: {}", e.line + 1, e.msg))?;
+        }
+        self.classes_changed();
+        self.tell_forge(ToForge::Saved { file: file.to_path_buf(), before, after: text, undo: false });
+        Ok(())
     }
 }
 

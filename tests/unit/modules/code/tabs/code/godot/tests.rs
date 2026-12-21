@@ -27,7 +27,7 @@ fn a_message_opens_the_game_and_its_script_at_the_line() {
 fn text_written_by_another_module_replaces_and_saves_the_open_script() {
     let (mut code, root, file) = game("write", "extends Node\n");
     code.docs[0].text = "extends Node\n# half written".into();
-    code.take_message(ToCode::Write { file: file.clone(), text: "extends Node2D\n".into() });
+    code.take_message(ToCode::Write { file: file.clone(), text: "extends Node2D\n".into(), undo: false });
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "extends Node2D\n");
     assert!(!code.docs[0].dirty());
     let _ = std::fs::remove_dir_all(root);
@@ -54,7 +54,8 @@ fn a_moved_script_keeps_its_tab_and_breakpoints_and_a_deleted_one_with_changes_s
 #[test]
 fn a_paused_game_shows_its_line_and_values() {
     let (mut code, root, file) = game("pause", "extends Node\nfunc a():\n\tpass\n");
-    let paused = Paused { file: file.clone(), line: 2, vars: vec![("Locals/speed".into(), "4".into())], error: String::new() };
+    let paused =
+        Paused { root: root.clone(), file: file.clone(), line: 2, vars: vec![("Locals/speed".into(), "4".into())], error: String::new() };
     code.take_message(ToCode::Paused(Some(paused)));
     assert_eq!(code.exec_line(&file), Some(2));
     assert_eq!(code.paused_value("speed").as_deref(), Some("speed = 4"));

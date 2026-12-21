@@ -6,8 +6,7 @@ use crate::csharp::server::Suggestion;
 use crate::ember::engine_answers::{self as answers, Found};
 use crate::ember::ide::{self, DocHit, Item2};
 use crate::ember::{docs, engine_diag, project, spots};
-use crate::modules::mailbox;
-use crate::modules::scripting::{self, Question, ToForge};
+use crate::modules::scripting::{Question, ToForge};
 use crate::ui::code::text::{char_idx, hash_of, line_col, splice, word_start};
 use crate::ui::code::widget::CodeDoc;
 use serde_json::Value;
@@ -79,20 +78,21 @@ fn suggestion(item: Item2) -> Suggestion {
 impl Code {
     /// An engine runs this very project.
     pub(in super::super) fn engine_ready(&self) -> bool {
-        let engine = scripting::engine();
-        engine.ready && engine.root.is_some() && engine.root == self.root
+        self.engine().ready
     }
 
     fn ask(&mut self, question: Question, want: Want) -> bool {
         if !self.engine_ready() {
             self.godot.asks.waiting.clear();
+            self.godot.asks.classes.clear();
             self.godot.asks.trusted = false;
             return false;
         }
         let asks = &mut self.godot.asks;
         asks.last += 1;
         asks.waiting.insert(asks.last, want);
-        mailbox::send(ToForge::Ask { id: asks.last, question });
+        let id = asks.last;
+        self.tell_forge(ToForge::Ask { id, question });
         true
     }
 
@@ -183,12 +183,15 @@ impl Code {
                     d.diags = found;
                 }
             }
-            Want::Class(name) => {
-                if let Some(info) = project::class_info(reply) {
+            Want::Class(name) => match project::class_info(reply) {
+                Some(info) => {
                     self.godot.db.info.insert(name, info);
                     self.godot.checked.clear();
                 }
-            }
+                // An engine that stopped is asked again. One that does not know the class would only repeat it.
+                None if !ok => drop(self.godot.asks.classes.remove(&name)),
+                None => {}
+            },
             Want::Evaluate { spot, from, to } => match reply["result"].as_str() {
                 Some(result) => {
                     if let Some(d) = self.docs.iter_mut().find(|d| spot.same_text(d)) {

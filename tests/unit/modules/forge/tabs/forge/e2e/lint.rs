@@ -29,7 +29,8 @@ fn engine_works(h: &H) -> bool {
 fn ask(h: &mut H, question: Question) -> Value {
     until(h, 60, "the engine to be ready", |h| h.state().eng.engine_lint_ready());
     mailbox::receive::<ToCode>();
-    mailbox::send(ToForge::Ask { id: QUESTION, question });
+    let root = h.state().eng.project().unwrap();
+    crate::modules::scripting::tell_forge(&root, ToForge::Ask { id: QUESTION, question });
     let started = Instant::now();
     while started.elapsed() < Duration::from_secs(30) {
         h.run_steps(1);

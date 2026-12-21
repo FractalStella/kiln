@@ -162,7 +162,7 @@ impl Code {
     }
 
     /// Writes the code that reaches a node dropped on Code: at the caret, or as a variable line while Ctrl is held.
-    pub(super) fn drop_node(&mut self, node: &NodeDrop) {
+    pub(in super::super) fn drop_node(&mut self, node: &NodeDrop) {
         let declare = crate::ui::files::ctx().is_some_and(|c| c.input(|i| i.modifiers.command));
         let Some(d) = self.docs.get_mut(self.cur).filter(|d| project::is_script(&d.path) || d.path.extension().is_some_and(|e| e == "cs"))
         else {

@@ -1,6 +1,7 @@
 use super::{Bottom, Code, Row, tree};
 use crate::ui::theme;
 use eframe::egui::{self, Key, Modifiers, RichText};
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
 #[allow(unused_imports)]
@@ -11,6 +12,8 @@ pub struct FolderSearch {
     pub q: Query,
     pub open: bool,
     pub rows: Vec<Row>,
+    /// The rows a replace leaves alone.
+    pub skipped: HashSet<usize>,
     pub note: String,
 }
 
@@ -44,6 +47,21 @@ pub fn search_files(files: &[PathBuf], q: &Query, limit: usize) -> Vec<Row> {
     rows
 }
 
+/// `text` with the matches in these lines replaced, and how many there were.
+pub fn replace_in_lines(text: &str, lines: &HashSet<usize>, q: &Query) -> (String, usize) {
+    let mut count = 0;
+    let out: Vec<String> = text
+        .split('\n')
+        .enumerate()
+        .map(|(i, line)| {
+            let (new, n) = if lines.contains(&i) { replace_all(line, q) } else { (line.to_string(), 0) };
+            count += n;
+            new
+        })
+        .collect();
+    (out.join("\n"), count)
+}
+
 pub fn template_for(root: &Path, file: &Path) -> String {
     let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     match file.extension().and_then(|e| e.to_str()).unwrap_or("") {
@@ -62,6 +80,7 @@ pub fn template_for(root: &Path, file: &Path) -> String {
             };
             format!("namespace {};\n\npublic {kind} {name}\n{{\n}}\n", ns.join("."))
         }
+        "gd" | "kn" => "extends Node\n".into(),
         _ => String::new(),
     }
 }
@@ -86,7 +105,7 @@ impl Code {
             self.folder.open = true;
             self.bottom = Bottom::Search;
         }
-        if kc(Modifiers::COMMAND, Key::H) {
+        if kc(Modifiers::COMMAND, Key::H) || kc(Modifiers::COMMAND, Key::R) {
             let q = self.find.as_ref().map(|f| f.q.clone()).unwrap_or_default();
             self.find = Some(FindBar { q, replacing: true, line_mode: false, focus: true });
         }
@@ -116,7 +135,10 @@ impl Code {
             if crate::theme::btn(ui, "Find").clicked() {
                 go = true;
             }
-            if ui.add_enabled(!self.folder.rows.is_empty(), crate::theme::kit::Button::new("Replace in all files")).clicked() {
+            if ui
+                .add_enabled(self.folder.skipped.len() < self.folder.rows.len(), crate::theme::kit::Button::new("Replace in ticked lines"))
+                .clicked()
+            {
                 replace = true;
             }
             if !self.folder.note.is_empty() {
@@ -129,24 +151,32 @@ impl Code {
             } else {
                 let files = self.all_files();
                 self.folder.rows = search_files(&files, &self.folder.q, 2000);
+                self.folder.skipped.clear();
                 self.folder.note = format!("{} lines", self.folder.rows.len());
             }
         }
         if replace {
-            let mut files: Vec<PathBuf> = self.folder.rows.iter().map(|r| r.file.clone()).collect();
-            files.dedup();
+            let mut files: BTreeMap<PathBuf, HashSet<usize>> = BTreeMap::new();
+            for (_, row) in self.folder.rows.iter().enumerate().filter(|(i, _)| !self.folder.skipped.contains(i)) {
+                files.entry(row.file.clone()).or_default().insert(row.line);
+            }
+            let q = self.folder.q.clone();
             let mut changed = 0;
-            for f in files {
+            for (f, lines) in files {
                 if let Some(d) = self.docs.iter_mut().find(|d| d.path == f) {
-                    let (t, n) = replace_all(&d.text, &self.folder.q);
+                    let (t, n) = replace_in_lines(&d.text, &lines, &q);
                     if n > 0 {
                         d.text = t;
                         changed += n;
                     }
                 } else if let Ok(text) = std::fs::read_to_string(&f) {
-                    let (t, n) = replace_all(&text, &self.folder.q);
-                    if n > 0 && crate::util::files::save_file(&f, t.as_bytes()).is_ok() {
-                        changed += n;
+                    let (t, n) = replace_in_lines(&text, &lines, &q);
+                    if n == 0 {
+                        continue;
+                    }
+                    match self.write_closed(&f, t) {
+                        Ok(()) => changed += n,
+                        Err(e) => self.output.push(format!("{} was not changed: {e:#}", f.display())),
                     }
                 }
             }
@@ -156,17 +186,32 @@ impl Code {
         let root = self.root.clone().unwrap_or_default();
         let mut jump: Option<(PathBuf, usize, usize)> = None;
         egui::ScrollArea::vertical().id_salt("code_folder_search").auto_shrink([false, false]).show(ui, |ui| {
-            for r in &self.folder.rows {
+            let replacing = !self.folder.q.with.is_empty();
+            for (i, r) in self.folder.rows.iter().enumerate() {
                 let label = format!("{}:{}  {}", tree::relative(&root, &r.file), r.line + 1, r.text);
-                if ui
-                    .add(
+                let mut ticked = !self.folder.skipped.contains(&i);
+                let line = ui.horizontal(|ui| {
+                    if replacing {
+                        let tick = crate::theme::kit::checkbox(ui, &mut ticked, "").on_hover_text("Replace in this line");
+                        crate::theme::named(tick, "Replace in this line");
+                    }
+                    ui.add(
                         egui::Label::new(RichText::new(label).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY))
                             .sense(egui::Sense::click())
                             .truncate(),
                     )
-                    .clicked()
-                {
+                });
+                if ticked {
+                    self.folder.skipped.remove(&i);
+                } else {
+                    self.folder.skipped.insert(i);
+                }
+                if line.inner.clicked() {
                     jump = Some((r.file.clone(), r.line, r.col));
+                }
+                if replacing && ticked && ui.is_rect_visible(line.response.rect) {
+                    let (after, _) = replace_all(&r.text, &self.folder.q);
+                    ui.label(RichText::new(format!("becomes  {after}")).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                 }
             }
         });

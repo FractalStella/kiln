@@ -35,7 +35,7 @@
 | Backspace | deletes an empty pair (empty_pair) | Code |
 | Up/Down/Enter/Tab/Esc | completion popup | Code |
 | Ctrl+Alt+Up/Down, Alt+click | add caret above/below / at click; Esc clears | ui/code/carets.rs caret_keys, apply_carets |
-| Ctrl+drop node | drop a scene node as `@onready var` (plain drop = `$Path`) | scripting::node_drop_text |
+| Drop a scene node | from Forge in a window beside Code: writes `$Path` where it lands, with Ctrl an `@onready var` line. Or the node menu's Use in the open script | scripting::node_drop_text |
 | F5/F10/F11/Shift+F11 | debugger continue/over/into/out, also for a game Forge runs | code/debug.rs |
 
 ## C# services (src/services/csharp)
@@ -60,3 +60,4 @@
 - Data: <data>/code/{last_folder.txt, settings.json, history/}, <data>/csharp/netcoredbg, <data>/servers/<lang>.
 - Change editor behaviour in ui/code, never in one module only. Shared: double-click word select, Ctrl-link underline, gutter tint for breakpoints, sticky header, inline message hidden on the caret line.
 - Tests: tests/unit/modules/code/*, tests/unit/ui/code/*, tests/unit/lang/{dap_client,debug,servers}/tests.rs, server tests; e2e_code_* (run, debug, C# errors). They ran in the 2026-12-03 full test run.
+- The editor's right-click menu keeps Visual Studio's names and title case ("Go To Definition"), an exception to sentence case. Code tools are tabs under the editor: Tasks, Snippets, Sizes; a game's test scripts run from Tests.

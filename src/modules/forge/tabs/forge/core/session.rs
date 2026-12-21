@@ -410,6 +410,7 @@ impl Engine {
         self.game_host = None;
         self.call("stop", Value::Null, Rk::Quiet);
         self.playing = false;
+        self.paused = None;
         self.remote = Value::Null;
     }
 

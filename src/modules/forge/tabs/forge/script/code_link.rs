@@ -5,7 +5,7 @@ use super::*;
 use crate::ember::project;
 use crate::lang::debug::Breakpoint;
 use crate::modules::mailbox;
-use crate::modules::scripting::{self, EngineState, Paused, Question, Renamed, Step, ToCode, ToForge};
+use crate::modules::scripting::{self, EngineState, OpenGame, Paused, Question, Renamed, Step, ToCode, ToForge};
 use crate::ui::code::external;
 
 // How long Play and a build wait for Code to save its open files.
@@ -30,8 +30,8 @@ pub(crate) struct CodeLink {
     saving: Option<Instant>,
     play_when_saved: Option<Option<String>>,
     asked_at: Option<Instant>,
-    /// Texts Code writes for an undo in Forge, which is not a new step.
-    undone: Vec<(PathBuf, String)>,
+    /// The game Code knows is open here.
+    open: Option<OpenGame>,
 }
 
 /// The engine places of these breakpoints. A line that writes no GDScript has none.
@@ -70,14 +70,12 @@ fn no_answer(why: &str) -> Value {
 
 impl Engine {
     pub(super) fn hear_code(&mut self) {
-        for message in mailbox::receive::<ToForge>() {
+        let Some(root) = self.project() else { return };
+        for message in scripting::for_forge(&root) {
             match message {
                 ToForge::Ask { id, question } => self.ask_engine(id, question),
-                ToForge::Saved { file, before, after } => {
-                    let undone = &mut self.xf.x.code.undone;
-                    if let Some(i) = undone.iter().position(|(path, text)| *path == file && *text == after) {
-                        undone.remove(i);
-                    } else {
+                ToForge::Saved { file, before, after, undo } => {
+                    if !undo {
                         self.record_text(&file, &before, &after);
                     }
                     self.script_written(&file, &after);
@@ -106,6 +104,8 @@ impl Engine {
         if self.xf.x.code.asked_at.is_some_and(|at| at.elapsed() > REST_AFTER) {
             self.xf.x.code.asked_at = None;
             self.rest(true);
+        } else if self.xf.x.code.asked_at.is_some() {
+            ctx.request_repaint_after(REST_AFTER);
         }
     }
 
@@ -113,12 +113,18 @@ impl Engine {
     pub(super) fn tell_code(&mut self, ctx: &egui::Context) {
         self.answer_runs(ctx);
         self.tell_paused();
-        scripting::publish_engine(EngineState {
-            root: self.project(),
+        let root = self.project();
+        if self.xf.x.code.open.as_ref().map(|game| &game.root) != root.as_ref() {
+            self.xf.x.code.open = root.map(|root| OpenGame { root });
+        }
+        let state = EngineState {
             ready: self.host.as_ref().is_some_and(|h| h.is_ready()),
             playing: self.playing,
             warnings: self.xf.x.lint.settings_stamp.filter(|_| self.xf.x.lint.settings_sent),
-        });
+        };
+        if let Some(game) = &self.xf.x.code.open {
+            game.publish(state);
+        }
         if self.xf.x.code.play_when_saved.is_some()
             && self.code_saved(ctx)
             && let Some(path) = self.xf.x.code.play_when_saved.take()
@@ -246,7 +252,7 @@ impl Engine {
         let now = self.paused.as_ref().filter(|p| p.cond.is_none()).zip(self.xf.x.code.stopped.as_ref()).map(|(p, (file, line))| {
             // They arrive one message each: tell them together.
             let vars = if p.vars.len() < p.want_vars { vec![] } else { p.vars.iter().map(|v| (v.0.clone(), v.2.clone())).collect() };
-            Paused { file: file.clone(), line: *line, vars, error: p.error.clone() }
+            Paused { root: self.project().unwrap_or_default(), file: file.clone(), line: *line, vars, error: p.error.clone() }
         });
         if now != self.xf.x.code.shown {
             self.xf.x.code.shown = now.clone();
@@ -323,7 +329,7 @@ impl Engine {
     pub(super) fn change_script(&mut self, file: &Path, text: String) -> anyhow::Result<()> {
         if scripting::unsaved_text(file).is_some() {
             // Code saves it and tells Forge.
-            return scripting::write(file, text);
+            return scripting::write(file, text, false);
         }
         let before = std::fs::read_to_string(file).unwrap_or_default();
         self.write_script(file, &text)?;
@@ -366,9 +372,8 @@ impl Engine {
     /// Writes a script and everything that follows from it, without a step to undo. Text being edited in Code is written by Code.
     pub(super) fn write_script(&mut self, file: &Path, text: &str) -> anyhow::Result<()> {
         let in_code = scripting::unsaved_text(file).is_some();
-        scripting::write(file, text.to_string())?;
+        scripting::write(file, text.to_string(), true)?;
         if in_code {
-            self.xf.x.code.undone.push((file.to_path_buf(), text.to_string()));
             return Ok(());
         }
         if file.extension().is_some_and(|e| e == "kn")

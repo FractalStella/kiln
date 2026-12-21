@@ -234,7 +234,8 @@ fn project_page(h: &mut H) {
 /// Code's message when a breakpoint is set. The line counts from 0.
 fn stop_at(file: &Path, line: u32, condition: &str) {
     let point = crate::lang::debug::Breakpoint { condition: condition.into(), ..crate::lang::debug::Breakpoint::at(line) };
-    crate::modules::mailbox::send(ToForge::Breakpoints(HashMap::from([(file.to_path_buf(), vec![point])])));
+    let root = file.parent().unwrap();
+    crate::modules::scripting::tell_forge(root, ToForge::Breakpoints(HashMap::from([(file.to_path_buf(), vec![point])])));
 }
 fn game_screen(h: &mut H) {
     h.state_mut().eng.apply_workspace(4);

@@ -5,8 +5,8 @@ use crate::ember::Style;
 use crate::ember::ide::SymKind;
 use crate::ember::project;
 use crate::lang::ide::popups;
+use crate::modules::request_tab;
 use crate::modules::scripting::{Step, ToForge};
-use crate::modules::{mailbox, request_tab};
 use crate::ui::code::outline;
 use crate::ui::code::text::line_col;
 use crate::ui::code::widget::{CodeDoc, Lang, Surround};
@@ -189,7 +189,7 @@ impl Code {
             ui.label(RichText::new(why).color(ink));
             for (step, glyph, name, keys) in STEPS {
                 if theme::icon_btn(ui, glyph, &format!("{name} ({keys})")).clicked() {
-                    mailbox::send(ToForge::Step(step));
+                    self.tell_forge(ToForge::Step(step));
                 }
             }
         });
@@ -220,7 +220,7 @@ impl Code {
             (Modifiers::NONE, Key::F11, Step::Into),
         ] {
             if ctx.input_mut(|i| i.consume_key(modifiers, key)) {
-                mailbox::send(ToForge::Step(step));
+                self.tell_forge(ToForge::Step(step));
             }
         }
         true
@@ -278,6 +278,10 @@ impl Code {
     }
 
     pub(in super::super) fn script_popups(&mut self, ctx: &egui::Context, caret_top: Option<egui::Pos2>) {
+        // Other languages have a server, which shows its own list and hints.
+        if !self.script_here() {
+            return;
+        }
         self.close_stale_list();
         let typing = self.current().is_some_and(|d| ctx.memory(|m| m.has_focus(d.id()))) && self.selection(ctx).is_none();
         if self.comp.is_none()

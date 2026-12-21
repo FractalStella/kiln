@@ -420,9 +420,17 @@ pub mod mailbox {
     }
     /// Every waiting message of type `T`, oldest first.
     pub fn receive<T: std::any::Any + Send>() -> Vec<T> {
+        receive_if(|_| true)
+    }
+    /// The waiting messages of type `T` that are for this receiver, oldest first. The others keep waiting: a module can be open twice.
+    pub fn receive_if<T: std::any::Any + Send>(mine: impl Fn(&T) -> bool) -> Vec<T> {
         let Ok(mut b) = TYPED.lock() else { return vec![] };
         let mut out = vec![];
         for message in std::mem::take(&mut *b) {
+            if message.downcast_ref::<T>().is_some_and(|m| !mine(m)) {
+                b.push(message);
+                continue;
+            }
             match message.downcast::<T>() {
                 Ok(m) => out.push(*m),
                 Err(other) => b.push(other),

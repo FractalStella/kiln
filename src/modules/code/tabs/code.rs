@@ -272,7 +272,7 @@ impl Code {
 
     pub fn save(&mut self, i: usize) -> anyhow::Result<()> {
         let Some(path) = self.docs.get(i).map(|d| d.path.clone()) else { return Ok(()) };
-        if self.is_generated(&path) {
+        if self.root.is_some() && crate::ember::project::is_generated(&path) {
             return Ok(());
         }
         let d = &mut self.docs[i];
@@ -522,7 +522,7 @@ impl Code {
         if kc(Modifiers::COMMAND | Modifiers::SHIFT, Key::P) {
             self.palette = Some(prefs::Palette { query: String::new(), sel: 0 });
         }
-        if kc(Modifiers::COMMAND, Key::G) {
+        if kc(Modifiers::COMMAND, Key::G) || kc(Modifiers::COMMAND, Key::L) {
             self.find = Some(search::FindBar {
                 q: search::Query { text: ":".into(), ..Default::default() },
                 replacing: false,
@@ -716,6 +716,7 @@ impl Code {
     fn tabs_ui(&mut self, ui: &mut egui::Ui) {
         let mut close: Option<usize> = None;
         let mut pin: Option<PathBuf> = None;
+        let mut beside: Option<PathBuf> = None;
         let mut order: Vec<usize> = (0..self.docs.len()).collect();
         order.sort_by_key(|i| !self.pinned.contains(&self.docs[*i].path));
         ui.horizontal_wrapped(|ui| {
@@ -738,6 +739,10 @@ impl Code {
                         pin = Some(d.path.clone());
                         ui.close();
                     }
+                    if i != self.cur && crate::theme::btn(ui, "Show beside the open file").clicked() {
+                        beside = Some(d.path.clone());
+                        ui.close();
+                    }
                     if crate::theme::btn(ui, "Close").clicked() {
                         close = Some(i);
                         ui.close();
@@ -745,6 +750,9 @@ impl Code {
                 });
             }
         });
+        if beside.is_some() {
+            self.views.split = beside;
+        }
         if let Some(p) = pin {
             if let Some(k) = self.pinned.iter().position(|x| *x == p) {
                 self.pinned.remove(k);
@@ -1096,6 +1104,13 @@ impl Code {
         }
         if let Some(i) = out.definition {
             self.go_definition(i);
+        }
+        // Forge in a window beside Code: a node of its scene tree lands where it is dropped.
+        if let Some(node) = out.response.and_then(|r| r.dnd_release_payload::<crate::modules::scripting::NodeDrop>()) {
+            if let (Some(at), Some(d)) = (out.hover, self.docs.get_mut(self.cur)) {
+                d.cursor = at;
+            }
+            self.drop_node(&node);
         }
     }
 }

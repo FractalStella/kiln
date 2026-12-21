@@ -22,6 +22,8 @@ pub enum ToCode {
     Write {
         file: PathBuf,
         text: String,
+        /// Forge undoes or redoes a step. It comes back in [`ToForge::Saved`].
+        undo: bool,
     },
     SaveAll,
     /// Put the code that reaches this node at the caret of the open script.
@@ -43,6 +45,20 @@ pub enum ToCode {
     },
 }
 
+/// A message for the Forge that has this game open. Forge can be open twice, with two games.
+struct ForGame {
+    root: PathBuf,
+    message: ToForge,
+}
+
+pub fn tell_forge(root: &Path, message: ToForge) {
+    mailbox::send(ForGame { root: root.to_path_buf(), message });
+}
+/// The messages waiting for the Forge that has this game open.
+pub fn for_forge(root: &Path) -> Vec<ToForge> {
+    mailbox::receive_if(|m: &ForGame| m.root == root).into_iter().map(|m| m.message).collect()
+}
+
 /// Messages Forge takes: everything that needs the running Godot.
 #[derive(Clone, Debug)]
 pub enum ToForge {
@@ -55,6 +71,8 @@ pub enum ToForge {
         file: PathBuf,
         before: String,
         after: String,
+        /// Not a new step: Forge asked for this text to undo or redo one.
+        undo: bool,
     },
     /// Every breakpoint of the project.
     Breakpoints(HashMap<PathBuf, Vec<Breakpoint>>),
@@ -107,6 +125,8 @@ pub enum Question {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Paused {
+    /// The game that stopped.
+    pub root: PathBuf,
     pub file: PathBuf,
     /// Counted from 0.
     pub line: u32,
@@ -118,21 +138,39 @@ pub struct Paused {
 /// What the engine behind Forge is doing. Forge writes it; Code reads it before asking anything.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct EngineState {
-    pub root: Option<PathBuf>,
     pub ready: bool,
     pub playing: bool,
     /// When the game's warning settings the engine checks scripts with were saved. None until it knows them.
     pub warnings: Option<std::time::SystemTime>,
 }
 
-static ENGINE: Mutex<Option<EngineState>> = Mutex::new(None);
-pub fn publish_engine(state: EngineState) {
-    if let Ok(mut e) = ENGINE.lock() {
-        *e = Some(state);
+static ENGINES: Mutex<Vec<(PathBuf, EngineState)>> = Mutex::new(Vec::new());
+
+/// A game open in a Forge. While this lives, Code sees its engine; dropping it (another game, a closed tab) takes the engine away.
+pub struct OpenGame {
+    pub root: PathBuf,
+}
+impl OpenGame {
+    pub fn publish(&self, state: EngineState) {
+        if let Ok(mut all) = ENGINES.lock() {
+            match all.iter_mut().find(|(root, _)| *root == self.root) {
+                Some((_, old)) => *old = state,
+                None => all.push((self.root.clone(), state)),
+            }
+        }
     }
 }
-pub fn engine() -> EngineState {
-    ENGINE.lock().ok().and_then(|e| e.clone()).unwrap_or_default()
+impl Drop for OpenGame {
+    fn drop(&mut self) {
+        if let Ok(mut all) = ENGINES.lock() {
+            all.retain(|(root, _)| *root != self.root);
+        }
+        for_forge(&self.root);
+    }
+}
+/// The engine of the Forge that has this game open, or none when no Forge has.
+pub fn engine(root: &Path) -> Option<EngineState> {
+    ENGINES.lock().ok()?.iter().find(|(open, _)| open == root).map(|(_, state)| state.clone())
 }
 
 static UNSAVED: Mutex<Option<HashMap<PathBuf, String>>> = Mutex::new(None);
@@ -154,9 +192,10 @@ pub fn text_of(file: &Path) -> Option<String> {
     unsaved_text(file).or_else(|| std::fs::read_to_string(file).ok())
 }
 /// Changes a script without losing text being edited in Code: Code writes it when it has unsaved changes, otherwise it goes to disk and Code reads it again.
-pub fn write(file: &Path, text: String) -> anyhow::Result<()> {
+/// `undo` when the text undoes or redoes a step.
+pub fn write(file: &Path, text: String, undo: bool) -> anyhow::Result<()> {
     if unsaved_text(file).is_some() {
-        mailbox::send(ToCode::Write { file: file.to_path_buf(), text });
+        mailbox::send(ToCode::Write { file: file.to_path_buf(), text, undo });
         return Ok(());
     }
     Ok(crate::util::files::save_file(file, text)?)
