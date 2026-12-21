@@ -296,8 +296,7 @@ impl Engine {
                 crate::theme::kit::TextEdit::singleline(&mut self.xf.x.ep.query).hint_text("Search settings").desired_width(f32::INFINITY),
             );
             // Moved here from the Editor menu (user, 2026-12-21).
-            if crate::theme::btn(ui, "Reset editor settings").on_hover_text("Put every setting on this page back to its default").clicked()
-            {
+            if crate::theme::btn(ui, "Reset editor settings").on_hover_text("Put every editor setting back to its default").clicked() {
                 self.xf.x.ep.prefs = EditorPrefs::default();
             }
             ui.separator();

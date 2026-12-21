@@ -5395,8 +5395,13 @@ fn e2e_every_station_with_a_real_project_never_overlaps_text() {
     let mut h = app();
     new_game(&mut h, "2D project", "A project with a rather long name");
     let mut bad = vec![];
-    for place in [STAGE, PLAY, BUILD, PROJECT] {
-        station(&mut h, place);
+    // "Game settings" is the Project menu's page; the others are buttons on the bar.
+    for place in [STAGE, PLAY, BUILD, "Game settings"] {
+        if place == "Game settings" {
+            project_page(&mut h);
+        } else {
+            station(&mut h, place);
+        }
         wait_frames(&mut h, 3);
         if place == STAGE {
             add_node_via_dialog(&mut h, "Sprite2D");
