@@ -42,7 +42,10 @@ fn every_setting_changed(high: bool) -> Brush {
                 b.vals.n.insert(s.id.into(), if def { 0.0 } else { 1.0 });
             }
             K::D(..) => {
-                b.vals.d.insert(s.id.into(), Dyn { src: every_source, min: 0.25, curve: 2.0, jitter: 0.75, reverse: false });
+                b.vals.d.insert(
+                    s.id.into(),
+                    Dyn { src: every_source, min: 0.25, curve: 2.0, jitter: 0.75, reverse: false, mix: 1, ..Dyn::default() },
+                );
             }
             K::Img(_) => {}
         }

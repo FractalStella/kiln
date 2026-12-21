@@ -15,25 +15,37 @@ pub const ALL: u8 = 15;
 pub const ROUND_TIP: usize = 1;
 pub const APPS: [(u8, &str); 4] = [(CSP, "Clip Studio Paint"), (PS, "Photoshop"), (PC, "Procreate"), (KILN, "Kiln Paint")];
 
-pub const PRESS: u16 = 1;
-pub const TILT: u16 = 2;
-pub const SPEED: u16 = 4;
-pub const RAND: u16 = 8;
-pub const FADE: u16 = 16;
-pub const DIR: u16 = 32;
-pub const WHEEL: u16 = 64;
-pub const ROT: u16 = 128;
+pub const PRESS: u32 = 1;
+pub const TILT: u32 = 2;
+pub const SPEED: u32 = 4;
+pub const RAND: u32 = 8;
+pub const FADE: u32 = 16;
+pub const DIR: u32 = 32;
+pub const WHEEL: u32 = 64;
+pub const ROT: u32 = 128;
 /// Krita's PressureIn: the most pressure the stroke has had so far (lessening the pressure does not lower it).
-pub const PRESS_IN: u16 = 256;
+pub const PRESS_IN: u32 = 256;
 /// How far the stroke has gone, in brush sizes (Krita's Distance sensor).
-pub const DIST: u16 = 512;
+pub const DIST: u32 = 512;
 /// How long the stroke has lasted (Krita's Time sensor).
-pub const TIME: u16 = 1024;
+pub const TIME: u32 = 1024;
 /// One random number for the whole stroke (Krita's Fuzzy Stroke); Random is a new one per stamp.
-pub const FUZZ_STROKE: u16 = 2048;
+pub const FUZZ_STROKE: u32 = 2048;
+/// Krita's Tilt X and Tilt Y: how far the pen leans to the right (0 is fully left, 1 fully right) and towards the
+/// user (0 away, 1 towards).
+pub const TILT_X: u32 = 4096;
+pub const TILT_Y: u32 = 8192;
+/// Krita's Tilt direction: the way the pen leans, round the compass.
+pub const TILT_DIR: u32 = 16384;
+/// Krita's Tilt elevation: how high the pen stands, 0 lying flat and 1 upright.
+pub const ELEV: u32 = 32768;
+/// Krita's Tangential pressure: the airbrush wheel or slider of a pen.
+pub const TANG: u32 = 65536;
+/// Krita's Perspective sensor: how far the stamp is from a vanishing point.
+pub const PERSP: u32 = 131072;
 /// The pen inputs that set the tip's angle outright: it follows one of them, as their angles do not add up to anything.
-pub const ANGLE_FROM: u16 = DIR | TILT;
-pub const SOURCES: [(u16, &str, &str, u8); 12] = [
+pub const ANGLE_FROM: u32 = DIR | TILT;
+pub const SOURCES: [(u32, &str, &str, u8); 18] = [
     (PRESS, "Pressure", "Pen pressure", ALL),
     // Kiln Paint reads tilt itself (platform::tablet, QA-0145); it gets no wheel or barrel rotation, which no
     // platform reader passes on yet.
@@ -43,11 +55,17 @@ pub const SOURCES: [(u16, &str, &str, u8); 12] = [
     (FADE, "Fade", "Fades out over a number of stamps (set Fade steps)", PS | KILN),
     (DIR, "Direction", "Follows the direction of the line", CSP | PS | KILN),
     (WHEEL, "Wheel", "Airbrush stylus wheel", PS),
-    (ROT, "Rotation", "Pen barrel rotation", PS),
+    (ROT, "Rotation", "Pen barrel rotation", PS | KILN),
     (PRESS_IN, "Pressure in", "The most pressure so far in the stroke; lightening the pen does not lower it", KILN),
     (DIST, "Distance", "How far the stroke has gone (to the end of 30 brush sizes)", KILN),
     (TIME, "Time", "How long the stroke has lasted (reaches the end after 3 seconds)", KILN),
     (FUZZ_STROKE, "Fuzzy stroke", "A random amount that stays the same for the whole stroke", KILN),
+    (TILT_X, "Tilt X", "How far the pen leans to the right (left is the lowest)", KILN),
+    (TILT_Y, "Tilt Y", "How far the pen leans towards you (away is the lowest)", KILN),
+    (TILT_DIR, "Tilt direction", "Which way the pen leans, round the compass", KILN),
+    (ELEV, "Elevation", "How high the pen stands: lying flat is the lowest, upright the highest", KILN),
+    (TANG, "Tangential pressure", "The pen's airbrush wheel or slider", KILN),
+    (PERSP, "Perspective", "How far the stamp is from the vanishing point (nearer is the lowest)", KILN),
 ];
 
 #[derive(Clone, Copy, Debug)]
@@ -55,7 +73,7 @@ pub enum K {
     N(f32, f32, f32, &'static str),
     B(bool),
     C(&'static [&'static str], u8),
-    D(u16, f32),
+    D(u32, f32),
     Img(u8),
 }
 pub struct S {
@@ -300,6 +318,22 @@ pub const TABLE: &[S] = &[
         "Round tip: the soft edge falls off in a bell curve instead of a straight ramp",
     ),
     s("angle", "Tip shape", "Angle", ALL, n(-180.0, 180.0, 0.0, "°"), "Rotation of the tip"),
+    s(
+        "angle_lock",
+        "Tip shape",
+        "Lock angle",
+        KILN,
+        K::B(false),
+        "With a tip that follows the line, keeps the direction the stroke began with",
+    ),
+    s(
+        "angle_fan",
+        "Tip shape",
+        "Fan corners",
+        KILN,
+        n(0.0, 98.0, 0.0, "%"),
+        "With a tip that follows the line, turns it slowly round a corner, so the tips fan out",
+    ),
     s("roundness", "Tip shape", "Roundness / thickness", ALL, n(1.0, 100.0, 100.0, "%"), "Squashes the tip (CSP: Thickness)"),
     s("thick_dir", "Tip shape", "Thickness direction", CSP, K::C(&["Horizontal", "Vertical"], 0), "Which way Clip Studio squashes the tip"),
     s("flip_x", "Tip shape", "Flip X", ALL, K::B(false), "Mirror the tip left to right"),
@@ -795,6 +829,31 @@ pub const TABLE: &[S] = &[
         n(0.0, 100.0, 0.0, ""),
         "CSP Stabilization, Photoshop Smoothing, Procreate StreamLine",
     ),
+    s(
+        "stab_mode",
+        "Stabilization",
+        "Stabilizer mode",
+        KILN,
+        K::C(&["Smooth", "Average", "Pulled string", "Dyna"], 0),
+        "Smooth: the pen follows part of the way. Average: the mean of the last points. Pulled string: dragged behind on a string. Dyna: a weight on a spring",
+    ),
+    s(
+        "stab_radius",
+        "Stabilization",
+        "String length",
+        KILN,
+        n(1.0, 200.0, 30.0, "px"),
+        "Pulled string: how far the pen can get ahead before it pulls the brush along",
+    ),
+    s(
+        "stab_mass",
+        "Stabilization",
+        "Mass",
+        KILN,
+        n(1.0, 100.0, 30.0, "%"),
+        "Dyna: how heavy the brush is; a heavy one is slow to start and to stop",
+    ),
+    s("stab_drag", "Stabilization", "Drag", KILN, n(0.0, 100.0, 50.0, "%"), "Dyna: how quickly the brush slows down on its own"),
     s("csp_speed_adj", "Stabilization", "Adjust by speed", CSP, K::B(false), "Clip Studio: stabilize more when slow"),
     s("csp_post", "Stabilization", "Post correction", CSP, n(0.0, 100.0, 0.0, ""), "Clip Studio: smooth after drawing"),
     s("csp_adj_zoom", "Stabilization", "Adjust by display magnification", CSP, K::B(true), "Clip Studio"),
@@ -853,17 +912,40 @@ pub fn find(id: impl AsRef<str>) -> Option<&'static S> {
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
 #[serde(default)]
 pub struct Dyn {
-    pub src: u16,
+    pub src: u32,
     pub min: f32,
     pub curve: f32,
     pub jitter: f32,
     /// Runs the pen inputs the other way round (QA-0267): a light touch, an upright pen or a slow stroke gives the
     /// most, a hard press the least. Random is not turned round.
     pub reverse: bool,
+    /// How the inputs combine when more than one is on (`MIXES`).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub mix: u8,
+    /// A curve of each input's own, by its bit number in `SOURCES`; 0 keeps the shared `curve`.
+    #[serde(skip_serializing_if = "is_flat")]
+    pub own: [f32; SENSORS],
+}
+fn is_zero(m: &u8) -> bool {
+    *m == 0
+}
+fn is_flat(o: &[f32; SENSORS]) -> bool {
+    o.iter().all(|c| *c == 0.0)
+}
+/// How many pen inputs a dynamic has a curve for: one per bit of `Dyn::src` in use.
+pub const SENSORS: usize = 18;
+/// How the inputs of a dynamic combine (Krita's Multiply, Addition, Maximum, Minimum and Difference).
+pub const MIXES: [&str; 5] = ["Multiply", "Add", "Highest", "Lowest", "Difference"];
+impl Dyn {
+    /// The curve of input `bit`: its own, or the shared one.
+    pub fn curve_of(&self, bit: u32) -> f32 {
+        let own = self.own.get(bit.trailing_zeros() as usize).copied().unwrap_or(0.0);
+        if own > 0.0 { own } else { self.curve }
+    }
 }
 impl Default for Dyn {
     fn default() -> Self {
-        Dyn { src: 0, min: 0.0, curve: 1.0, jitter: 0.5, reverse: false }
+        Dyn { src: 0, min: 0.0, curve: 1.0, jitter: 0.5, reverse: false, mix: 0, own: [0.0; SENSORS] }
     }
 }
 

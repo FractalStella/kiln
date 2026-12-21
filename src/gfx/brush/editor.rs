@@ -6,7 +6,7 @@
 pub mod pictures;
 
 use super::model::Brush;
-use super::settings::{ANGLE_FROM, Dyn, K, KILN, Key, RAND, S, SOURCES, TABLE, Vals, find, key};
+use super::settings::{ANGLE_FROM, Dyn, FADE, K, KILN, Key, MIXES, RAND, S, SOURCES, TABLE, Vals, find, key};
 use crate::theme::{self, size};
 use eframe::egui::{self, Stroke, pos2, vec2};
 
@@ -146,6 +146,42 @@ fn dynamic(ui: &mut egui::Ui, v: &mut Vals, s: &'static S, view: View, changed: 
         d.curve != def.curve,
         theme::slider(&mut d.curve, CURVE_RANGE).logarithmic(true),
     );
+    // With several inputs on: how they combine, and a curve for each of them.
+    if (d.src & GRADED).count_ones() > 1 {
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("Combine").color(if d.mix != 0 { theme::TEXT } else { theme::TEXT_SECONDARY }))
+                .on_hover_text("How the pen inputs together set the value");
+            let mut mix = (d.mix as usize).min(MIXES.len() - 1);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                crate::theme::kit::ComboBox::from_id_salt((view.owner, s.id, "combine")).width(COMBO_W).selected_text(MIXES[mix]).show_ui(
+                    ui,
+                    |ui| {
+                        for (i, o) in MIXES.iter().enumerate() {
+                            crate::theme::kit::selectable_value(ui, &mut mix, i, *o);
+                        }
+                    },
+                );
+            });
+            d.mix = mix as u8;
+        });
+        for (bit, label, _, apps) in SOURCES {
+            if d.src & bit == 0 || bit & GRADED == 0 || bit == FADE || apps & s.apps & view.apps == 0 {
+                continue;
+            }
+            let idx = bit.trailing_zeros() as usize;
+            let mut own = d.curve_of(bit);
+            let r = theme::slider_row(
+                ui,
+                &format!("{label} curve"),
+                "Curve for this input only. Matching the shared curve resets it",
+                d.own[idx] > 0.0,
+                theme::slider(&mut own, CURVE_RANGE).logarithmic(true),
+            );
+            if r.changed() {
+                d.own[idx] = if (own - d.curve).abs() < 0.005 { 0.0 } else { own };
+            }
+        }
+    }
     // Shown greyed rather than hidden for Random or Direction alone, so the rows below do not jump.
     theme::enabled_group(ui, d.src & GRADED != 0, "Random and Direction have no low or high end to turn round", |ui| {
         ui.horizontal(|ui| {
@@ -159,7 +195,7 @@ fn dynamic(ui: &mut egui::Ui, v: &mut Vals, s: &'static S, view: View, changed: 
 }
 
 /// The pen inputs that run from a low to a high value, which Reverse can turn round (Random and Direction cannot).
-const GRADED: u16 = !(RAND | super::settings::FUZZ_STROKE | super::settings::DIR);
+const GRADED: u32 = !(RAND | super::settings::FUZZ_STROKE | super::settings::DIR);
 
 /// The dynamic's response from a light touch (left) to a hard press (right).
 fn curve_graph(ui: &mut egui::Ui, d: Dyn) {
@@ -181,8 +217,10 @@ fn curve_graph(ui: &mut egui::Ui, d: Dyn) {
 }
 
 /// The icon of a pen input.
-pub fn source_glyph(bit: u16) -> &'static str {
-    use super::settings::{DIR, DIST, FADE, FUZZ_STROKE, PRESS, PRESS_IN, ROT, SPEED, TILT, TIME, WHEEL};
+pub fn source_glyph(bit: u32) -> &'static str {
+    use super::settings::{
+        DIR, DIST, ELEV, FADE, FUZZ_STROKE, PERSP, PRESS, PRESS_IN, ROT, SPEED, TANG, TILT, TILT_DIR, TILT_X, TILT_Y, TIME, WHEEL,
+    };
     match bit {
         PRESS => "pressure",
         PRESS_IN => "nib",
@@ -196,6 +234,12 @@ pub fn source_glyph(bit: u16) -> &'static str {
         DIR => "curve",
         WHEEL => "sync",
         ROT => "rotate",
+        TILT_X => "tilt",
+        TILT_Y => "scale",
+        TILT_DIR => "radial",
+        ELEV => "up",
+        TANG => "sync",
+        PERSP => "camera",
         _ => "pen",
     }
 }
@@ -203,7 +247,7 @@ pub fn source_glyph(bit: u16) -> &'static str {
 /// Switches the pen input `src` (pressure, tilt) on or off for the dynamic `id`, keeping its other inputs (speed,
 /// random...). The tip's angle follows one of the inputs that set it outright; a first switch-on starts at
 /// `first_min`.
-pub fn set_source(v: &mut Vals, id: Key, src: u16, on: bool, first_min: f32) {
+pub fn set_source(v: &mut Vals, id: Key, src: u32, on: bool, first_min: f32) {
     let mut d: Dyn = v.dynm(id);
     d.src = if on { d.src | src } else { d.src & !src };
     if on && id == key::ANGLE_DYN && src & ANGLE_FROM != 0 {
