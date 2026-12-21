@@ -1094,6 +1094,14 @@ pub fn paint_on<S: Store>(
                             m * (1.0 - dep)
                         }
                     }
+                    // Linear dodge adds the texture's light to the stroke.
+                    11 => (m + g * dep).min(1.0),
+                    // Hard mix, halfway back towards the stroke (Krita's Hard mix softer, reimplemented from its docs;
+                    // the exact curve is not checked against Krita yet).
+                    12 => {
+                        let hard = (((m + g) - 1.0) * (1.0 + 3.0 * dep) + 0.5 - 0.5 * (1.0 - dep)).clamp(0.0, 1.0);
+                        m + (hard - m) * 0.5
+                    }
                     _ => m * (1.0 - dep + g * dep),
                 };
             }

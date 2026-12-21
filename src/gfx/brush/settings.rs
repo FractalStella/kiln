@@ -88,6 +88,9 @@ pub const TEX_BLENDS: &[&str] = &[
     "Linear height",
     "Height",
     "Compare",
+    // Appended, so the older indices (saved brushes, ABR import) keep their modes.
+    "Linear dodge",
+    "Hard mix softer",
 ];
 
 const fn s(id: &'static str, sec: &'static str, label: &'static str, apps: u8, k: K, help: &'static str) -> S {
