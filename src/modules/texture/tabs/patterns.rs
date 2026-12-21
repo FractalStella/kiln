@@ -1526,7 +1526,7 @@ impl PatternsTab {
             let d = &mut self.d;
             let w = ((ui.available_width() - 3.0 * ui.spacing().item_spacing.x) / 4.0).floor().max(40.0);
             for (g, tools) in TOOL_GROUPS { theme::section(ui, g);
-                ui.horizontal_wrapped(|ui| { for t in tools.iter() { let (_, l, k, tip) = tool_info(*t); if ui.add_sized([w, 24.0], egui::Button::selectable(d.tool == *t, *l)).on_hover_text(format!("{tip}  [{k}]")).clicked() { d.tool = *t; d.spring = None; } } }); }
+                ui.horizontal_wrapped(|ui| { for t in tools.iter() { let (_, l, k, tip) = tool_info(*t); if ui.add_sized([w, 24.0], crate::theme::kit::Button::selectable(d.tool == *t, *l)).on_hover_text(format!("{tip}  [{k}]")).clicked() { d.tool = *t; d.spring = None; } } }); }
             if d.st_icons.len() != hd::HD.len() { let ctx = ui.ctx().clone(); d.st_icons = (0..hd::HD.len()).map(|i| shape_icon(&ctx, i)).collect(); }
             let t = d.tool; let sized = !matches!(t, Tool::Fill | Tool::Recolor | Tool::Picker | Tool::Stamp); let set_op = matches!(t, Tool::Pencil | Tool::Eraser | Tool::Line | Tool::Rect | Tool::Ellipse);
             ui.add_space(4.0); ui.separator();
@@ -1537,10 +1537,10 @@ impl PatternsTab {
             match t {
                 Tool::Dither => { ui.add(theme::slider(&mut d.dens, 1..=15).text("density")); } Tool::Hatch => { ui.add(theme::slider(&mut d.gap, 2..=16).text("spacing")); } Tool::Soft => { ui.add(theme::slider(&mut d.flow, 0.05..=1.0).text("flow")); }
                 Tool::Stamp => {
-                    ui.horizontal_wrapped(|ui| { if ui.selectable_label(d.hd, "HD shapes").on_hover_text("Smooth vector shapes at any size and angle").clicked() { d.hd = true; } if ui.selectable_label(!d.hd, "Pixel stamps").on_hover_text("The small pixel-art motifs").clicked() { d.hd = false; } });
+                    ui.horizontal_wrapped(|ui| { if crate::theme::kit::selectable_label(ui, d.hd, "HD shapes").on_hover_text("Smooth vector shapes at any size and angle").clicked() { d.hd = true; } if crate::theme::kit::selectable_label(ui, !d.hd, "Pixel stamps").on_hover_text("The small pixel-art motifs").clicked() { d.hd = false; } });
                     if d.hd {
                         ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = egui::vec2(2.0, 2.0); for (i, tex) in d.st_icons.iter().enumerate() {
-                            if ui.add(egui::Button::image(egui::Image::new(tex).fit_to_exact_size(egui::vec2(24.0, 24.0))).selected(d.hds == i)).on_hover_text(hd::HD[i].0).clicked() { d.hds = i; } } });
+                            if ui.add(crate::theme::kit::Button::image(egui::Image::new(tex).fit_to_exact_size(egui::vec2(24.0, 24.0))).selected(d.hds == i)).on_hover_text(hd::HD[i].0).clicked() { d.hds = i; } } });
                         ui.label(egui::RichText::new(hd::HD[d.hds].0).strong());
                         let mx = (d.n as i32).max(8); ui.horizontal_wrapped(|ui| { ui.label("size"); ui.add(theme::drag_value(&mut d.st_size).range(4..=mx).suffix(" px")).on_hover_text("[ and ] work too"); crate::forge_ui::toggle(ui, &mut d.st_flip, "mirror", ""); });
                         ui.horizontal_wrapped(|ui| { ui.add(theme::slider(&mut d.st_angle, -180.0..=180.0).suffix(" deg").text("turn")); if crate::theme::small(ui, "+90").clicked() { d.st_angle = (d.st_angle + 90.0 + 180.0).rem_euclid(360.0) - 180.0; } });
@@ -1550,7 +1550,7 @@ impl PatternsTab {
                         if d.st_space > 0.0 { ui.add(theme::slider(&mut d.st_jrot, 0.0..=180.0).suffix(" deg").text("random turn")); ui.add(theme::slider(&mut d.st_jsize, 0.0..=0.8).text("random size")); ui.add(theme::slider(&mut d.st_jpos, 0.0..=1.5).text("spread")); }
                         ui::hint(ui, "Left click: primary with secondary details / outline. Right click: the other way round.");
                     } else {
-                        ui.horizontal_wrapped(|ui| { for (i, s) in defs::STAMPS.iter().enumerate() { if ui.selectable_label(d.stamp == i, s.0).clicked() { d.stamp = i; } } });
+                        ui.horizontal_wrapped(|ui| { for (i, s) in defs::STAMPS.iter().enumerate() { if crate::theme::kit::selectable_label(ui, d.stamp == i, s.0).clicked() { d.stamp = i; } } });
                         ui.horizontal_wrapped(|ui| { if crate::theme::btn(ui, "Rotate").clicked() { d.srot = (d.srot + 1) % 4; } crate::forge_ui::toggle(ui, &mut d.sflip, "flip", ""); ui.label("scale"); ui.add(theme::drag_value(&mut d.sscale).range(1..=6).prefix("x")); });
                         ui::hint(ui, &format!("rot {} deg - uses primary + secondary (accent) colors", d.srot * 90));
                     }
@@ -1567,20 +1567,20 @@ impl PatternsTab {
         egui::Panel::right("pd_right").default_size((w * 0.23).clamp(250.0, 320.0)).size_range(230.0..=400.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let d = &mut self.d;
             theme::section(ui, "Colors");
-            ui.horizontal_wrapped(|ui| { ui.label("primary"); ui.color_edit_button_srgb(&mut d.c1); ui.label("secondary"); ui.color_edit_button_srgb(&mut d.c2); if crate::theme::btn(ui, "swap").on_hover_text("[X]").clicked() { std::mem::swap(&mut d.c1, &mut d.c2); } });
+            ui.horizontal_wrapped(|ui| { ui.label("primary"); crate::theme::kit::color_edit_button_srgb(ui, &mut d.c1); ui.label("secondary"); crate::theme::kit::color_edit_button_srgb(ui, &mut d.c2); if crate::theme::btn(ui, "swap").on_hover_text("[X]").clicked() { std::mem::swap(&mut d.c1, &mut d.c2); } });
             palette_menus(ui, d);
             let mut pick: Option<(u8, [u8; 3])> = None; let mut rm = None;
             ui.horizontal_wrapped(|ui| { for (i, c) in d.palette.iter().enumerate() { let (r, resp) = ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::click()); ui.painter().rect_filled(r, 2.0, egui::Color32::from_rgb(c[0], c[1], c[2]));
                 if resp.clicked() { if ui.input(|i| i.modifiers.shift) { rm = Some(i); } else { pick = Some((1, *c)); } } if resp.secondary_clicked() { pick = Some((2, *c)); } } });
             if let Some(i) = rm { d.palette.remove(i); } if let Some((n, c)) = pick { d.set_color(n, c); }
             ui.horizontal_wrapped(|ui| { if crate::theme::btn(ui, "+ Primary").clicked() && !d.palette.contains(&d.c1) { d.palette.push(d.c1); } if crate::theme::btn(ui, "Clear").clicked() { d.palette.clear(); } });
-            ui.horizontal_wrapped(|ui| { ui.add(egui::TextEdit::singleline(&mut d.pal_name).hint_text("name").desired_width(110.0));
-                if ui.add_enabled(!d.palette.is_empty(), egui::Button::new("Save palette")).on_disabled_hover_text("Add colours to the palette first").on_hover_text("Keep these colors under 'Your palettes' (saved with the project)").clicked() {
+            ui.horizontal_wrapped(|ui| { ui.add(crate::theme::kit::TextEdit::singleline(&mut d.pal_name).hint_text("name").desired_width(110.0));
+                if ui.add_enabled(!d.palette.is_empty(), crate::theme::kit::Button::new("Save palette")).on_disabled_hover_text("Add colours to the palette first").on_hover_text("Keep these colors under 'Your palettes' (saved with the project)").clicked() {
                     let nm = if d.pal_name.trim().is_empty() { format!("Palette {}", d.custom.len() + 1) } else { d.pal_name.trim().to_string() }; d.custom.retain(|c| c.0 != nm); d.custom.push((nm, d.palette.clone())); d.pal_name.clear(); } });
             theme::section(ui, "Tile");
             ui.horizontal_wrapped(|ui| {
-                ui.label("size"); let mut n = d.n; egui::ComboBox::from_id_salt("pd_cell").selected_text(format!("{n} px")).width(80.0).show_ui(ui, |ui| { for s in CELLS { ui.selectable_value(&mut n, *s, format!("{s} px")); } }).response.on_hover_text("The one tile you paint; the canvas and the export repeat it"); if n != d.n { d.resize(n); }
-                ui.menu_button("Edit tile", |ui| {
+                ui.label("size"); let mut n = d.n; crate::theme::kit::ComboBox::from_id_salt("pd_cell").selected_text(format!("{n} px")).width(80.0).show_ui(ui, |ui| { for s in CELLS { crate::theme::kit::selectable_value(ui, &mut n, *s, format!("{s} px")); } }).response.on_hover_text("The one tile you paint; the canvas and the export repeat it"); if n != d.n { d.resize(n); }
+                crate::theme::kit::menu_button(ui, "Edit tile", |ui| {
                     if crate::theme::btn(ui, "Shift by half").on_hover_text("Moves the tile seams to the middle so you can paint over them").clicked() { d.transform(|x, y, n| (x + n / 2, y + n / 2)); ui.close(); }
                     if crate::theme::btn(ui, "Flip left-right").clicked() { d.transform(|x, y, n| (n - 1 - x, y)); ui.close(); } if crate::theme::btn(ui, "Flip top-bottom").clicked() { d.transform(|x, y, n| (x, n - 1 - y)); ui.close(); }
                     if crate::theme::btn(ui, "Rotate 90 deg").clicked() { d.transform(|x, y, n| (y, n - 1 - x)); ui.close(); }
@@ -1589,13 +1589,13 @@ impl PatternsTab {
                 });
             });
             if d.n >= 1024 { ui::hint(ui, &format!("Large cell: each undo step keeps a {} MB copy and big brushes get slower.", d.n as u64 * d.n as u64 * 4 >> 20)); }
-            ui.horizontal_wrapped(|ui| { ui.label("symmetry"); egui::ComboBox::from_id_salt("pd_sym").selected_text(SYMS[d.sym].1).width(150.0).show_ui(ui, |ui| { for (i, s) in SYMS.iter().enumerate() { ui.selectable_value(&mut d.sym, i, s.1); } }); })
+            ui.horizontal_wrapped(|ui| { ui.label("symmetry"); crate::theme::kit::ComboBox::from_id_salt("pd_sym").selected_text(SYMS[d.sym].1).width(150.0).show_ui(ui, |ui| { for (i, s) in SYMS.iter().enumerate() { crate::theme::kit::selectable_value(ui, &mut d.sym, i, s.1); } }); })
                 .response.on_hover_text("Every stroke is mirrored / rotated inside the tile");
             if SYMS[d.sym].0.starts_with("kal") { ui.horizontal_wrapped(|ui| { ui.label("folds"); ui.add(theme::drag_value(&mut d.kal).range(2..=12)); }); }
             let (lay, vary) = (d.layout, d.vary);
-            ui.horizontal_wrapped(|ui| { ui.label("layout"); egui::ComboBox::from_id_salt("pd_layout").selected_text(D_LAYOUTS[d.layout as usize].0).width(150.0).show_ui(ui, |ui| { for (i, s) in D_LAYOUTS.iter().enumerate() { ui.selectable_value(&mut d.layout, i as u32, s.0); } }); })
+            ui.horizontal_wrapped(|ui| { ui.label("layout"); crate::theme::kit::ComboBox::from_id_salt("pd_layout").selected_text(D_LAYOUTS[d.layout as usize].0).width(150.0).show_ui(ui, |ui| { for (i, s) in D_LAYOUTS.iter().enumerate() { crate::theme::kit::selectable_value(ui, &mut d.layout, i as u32, s.0); } }); })
                 .response.on_hover_text("How tiles sit next to each other: a straight grid, or every other row / column shifted by a half, third or quarter tile");
-            ui.horizontal_wrapped(|ui| { ui.label("neighbours"); egui::ComboBox::from_id_salt("pd_vary").selected_text(VARY[d.vary as usize].0).width(150.0).show_ui(ui, |ui| { for (i, v) in VARY.iter().enumerate() { ui.selectable_value(&mut d.vary, i as u32, v.0).on_hover_text(v.1); } }); })
+            ui.horizontal_wrapped(|ui| { ui.label("neighbours"); crate::theme::kit::ComboBox::from_id_salt("pd_vary").selected_text(VARY[d.vary as usize].0).width(150.0).show_ui(ui, |ui| { for (i, v) in VARY.iter().enumerate() { crate::theme::kit::selectable_value(ui, &mut d.vary, i as u32, v.0).on_hover_text(v.1); } }); })
                 .response.on_hover_text(VARY[d.vary as usize].1);
             if d.vary >= 3 { ui.horizontal_wrapped(|ui| { if crate::theme::btn(ui, "Reroll").on_hover_text("Another random arrangement").clicked() { d.seed = d.seed.wrapping_add(1).max(1); d.rebake(); } ui.weak(format!("seed {}", d.seed)); }); }
             if d.layout != lay || d.vary != vary { d.rebake(); }
@@ -1609,7 +1609,7 @@ impl PatternsTab {
                 ui,
                 |ui| {
                     if ui
-                        .add(egui::Button::new("Recentre").min_size(egui::vec2(0.0, 24.0)))
+                        .add(crate::theme::kit::Button::new("Recentre").min_size(egui::vec2(0.0, 24.0)))
                         .on_hover_text("Fit the tile in view (F)")
                         .clicked()
                     {
@@ -1654,8 +1654,7 @@ impl PatternsTab {
                 if px < d.n || px > MAX_OUT as u32 {
                     continue;
                 }
-                if ui
-                    .selectable_label(d.bake_size() == px, format!("{px}"))
+                if crate::theme::kit::selectable_label(ui, d.bake_size() == px, format!("{px}"))
                     .on_hover_text(format!("{} tiles of {} px across", px / d.n, d.n))
                     .clicked()
                 {
@@ -2067,7 +2066,10 @@ impl PatternsTab {
                                 for (i, f) in defs::FILTERS.iter().enumerate() {
                                     if ui
                                         .with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
-                                            ui.add(egui::Button::selectable(self.g.sel == np + i, f.name).min_size(egui::vec2(0.0, 24.0)))
+                                            ui.add(
+                                                crate::theme::kit::Button::selectable(self.g.sel == np + i, f.name)
+                                                    .min_size(egui::vec2(0.0, 24.0)),
+                                            )
                                         })
                                         .inner
                                         .clicked()
@@ -2118,20 +2120,19 @@ impl PatternsTab {
                             let names: Vec<(u32, String)> =
                                 cx.shared.textures.iter().map(|t| (t.id, format!("{} ({}px)", t.name, t.w))).collect();
                             ui.horizontal_wrapped(|ui| {
-                                egui::ComboBox::from_id_salt("pg_src")
+                                crate::theme::kit::ComboBox::from_id_salt("pg_src")
                                     .width(170.0)
                                     .selected_text(
                                         names.iter().find(|n| Some(n.0) == self.g.src).map_or("- choose a texture -", |n| n.1.as_str()),
                                     )
                                     .show_ui(ui, |ui| {
                                         for (id, n) in &names {
-                                            if ui.selectable_value(&mut self.g.src, Some(*id), n).clicked() {
+                                            if crate::theme::kit::selectable_value(ui, &mut self.g.src, Some(*id), n).clicked() {
                                                 self.g.dirty = true;
                                             }
                                         }
                                     });
-                                if ui
-                                    .button("Re-read")
+                                if crate::theme::btn_any(ui, "Re-read")
                                     .on_hover_text("Read the source texture again (after you changed it elsewhere)")
                                     .clicked()
                                 {
@@ -2154,9 +2155,9 @@ impl PatternsTab {
                             if f.kind == defs::F_PALETTE {
                                 let mut i = self.g.fvals[sel - np].p[0].round() as usize;
                                 let mut c = ui::Change::default();
-                                egui::ComboBox::from_id_salt("pg_pal").selected_text(defs::PALETTES[i].0).show_ui(ui, |ui| {
+                                crate::theme::kit::ComboBox::from_id_salt("pg_pal").selected_text(defs::PALETTES[i].0).show_ui(ui, |ui| {
                                     for (k, p) in defs::PALETTES.iter().enumerate() {
-                                        if ui.selectable_value(&mut i, k, p.0).clicked() {
+                                        if crate::theme::kit::selectable_value(ui, &mut i, k, p.0).clicked() {
                                             c = ui::Change { changed: true, released: true };
                                         }
                                     }
@@ -2209,20 +2210,20 @@ impl PatternsTab {
                 ui,
                 |ui| {
                     ui.label(egui::RichText::new("Repeat").color(theme::TEXT_MUTED));
-                    egui::ComboBox::from_id_salt("pg_tiles").width(56.0).selected_text(format!("{0}×{0}", self.g.tiles)).show_ui(
-                        ui,
-                        |ui| {
+                    crate::theme::kit::ComboBox::from_id_salt("pg_tiles")
+                        .width(56.0)
+                        .selected_text(format!("{0}×{0}", self.g.tiles))
+                        .show_ui(ui, |ui| {
                             for n in 1..=6u32 {
-                                ui.selectable_value(&mut self.g.tiles, n, format!("{n}×{n}"));
+                                crate::theme::kit::selectable_value(ui, &mut self.g.tiles, n, format!("{n}×{n}"));
                             }
-                        },
-                    );
-                    egui::ComboBox::from_id_salt("pg_layout")
+                        });
+                    crate::theme::kit::ComboBox::from_id_salt("pg_layout")
                         .width(150.0)
                         .selected_text(LAYOUTS[self.g.layout as usize])
                         .show_ui(ui, |ui| {
                             for (i, s) in LAYOUTS.iter().enumerate() {
-                                ui.selectable_value(&mut self.g.layout, i as u32, *s);
+                                crate::theme::kit::selectable_value(ui, &mut self.g.layout, i as u32, *s);
                             }
                         })
                         .response
@@ -2260,7 +2261,7 @@ impl PatternsTab {
         theme::section(ui, "Image");
         let dims = self.g.res.as_ref().map(|t| format!("   {} × {}", t.w, t.h)).unwrap_or_default();
         if ui
-            .add_enabled(self.g.res.is_some(), egui::Button::new(format!("PNG image…{dims}")))
+            .add_enabled(self.g.res.is_some(), crate::theme::kit::Button::new(format!("PNG image…{dims}")))
             .on_disabled_hover_text("Make a pattern first")
             .on_hover_text("Save one tile as a picture (it tiles seamlessly)")
             .clicked()
@@ -2718,9 +2719,9 @@ fn swatch_strip(ui: &mut egui::Ui, cols: &[[u8; 3]], w: f32) -> egui::Response {
 fn palette_menus(ui: &mut egui::Ui, d: &mut Design) {
     ui.horizontal(|ui| {
         let cur = defs::PALETTES.get(d.pal).map_or("Palette", |p| p.0);
-        ui.menu_button(format!("{cur}…"), |ui| {
+        crate::theme::kit::menu_button(ui, format!("{cur}…"), |ui| {
             ui.set_min_width(330.0);
-            ui.add(egui::TextEdit::singleline(&mut d.pal_q).hint_text("search palettes").desired_width(f32::INFINITY));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut d.pal_q).hint_text("search palettes").desired_width(f32::INFINITY));
             let q = d.pal_q.to_lowercase();
             let mut pick: Option<Vec<[u8; 3]>> = None;
             let mut del = None;
@@ -2750,7 +2751,7 @@ fn palette_menus(ui: &mut egui::Ui, d: &mut Design) {
                     let cols: Vec<[u8; 3]> = hx.iter().map(|h| defs::hex_rgb(h)).collect();
                     ui.horizontal(|ui| {
                         let sel = d.pal == i;
-                        let l = ui.add_sized([110.0, 14.0], egui::Button::selectable(sel, egui::RichText::new(*nm).small()));
+                        let l = ui.add_sized([110.0, 14.0], crate::theme::kit::Button::selectable(sel, egui::RichText::new(*nm).small()));
                         if swatch_strip(ui, &cols, 190.0).on_hover_text(format!("{} colors", cols.len())).clicked() || l.clicked() {
                             d.pal = i;
                             pick = Some(cols);
@@ -2768,7 +2769,7 @@ fn palette_menus(ui: &mut egui::Ui, d: &mut Design) {
         })
         .response
         .on_hover_text("Choose a palette: every preset shows its colors");
-        ui.menu_button("Make…", |ui| {
+        crate::theme::kit::menu_button(ui, "Make…", |ui| {
             let (h, s, _) = rgb_hsv(d.c1);
             let s = s.max(0.25);
             let mut out: Option<Vec<[u8; 3]>> = None;
@@ -2828,9 +2829,9 @@ fn shape_icon(ctx: &egui::Context, i: usize) -> egui::TextureHandle {
     ctx.load_texture(format!("pat_hd_{i}"), img, egui::TextureOptions::LINEAR)
 }
 fn pattern_ui(ui: &mut egui::Ui, d: &mut Design) {
-    egui::ComboBox::from_id_salt("pd_pat").selected_text(hd::PATS[d.pat].0).width(170.0).show_ui(ui, |ui| {
+    crate::theme::kit::ComboBox::from_id_salt("pd_pat").selected_text(hd::PATS[d.pat].0).width(170.0).show_ui(ui, |ui| {
         for (i, p) in hd::PATS.iter().enumerate() {
-            ui.selectable_value(&mut d.pat, i, p.0);
+            crate::theme::kit::selectable_value(ui, &mut d.pat, i, p.0);
         }
     });
     let n = d.n as i32;

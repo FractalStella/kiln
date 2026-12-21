@@ -95,8 +95,7 @@ impl Engine {
                 calls.push(("floor", json!([targets.clone()])));
                 ui.close();
             }
-            if ui
-                .checkbox(&mut self.xf.x.arrange.own_origins, "Turn and resize each around itself")
+            if crate::theme::kit::checkbox(ui, &mut self.xf.x.arrange.own_origins, "Turn and resize each around itself")
                 .on_hover_text("Off: several selected nodes turn and grow around their shared middle")
                 .changed()
             {
@@ -104,7 +103,7 @@ impl Engine {
                 calls.push(("snap", json!([{"own": own}])));
             }
             if !is3d {
-                ui.checkbox(&mut self.xf.x.arrange.smart, "Smart snap")
+                crate::theme::kit::checkbox(ui, &mut self.xf.x.arrange.smart, "Smart snap")
                     .on_hover_text("Dragged nodes line up with the edges and middles of others, and with the screen");
                 if crate::theme::btn_if(ui, any, "Set the pivot with the next click")
                     .on_disabled_hover_text("Select one or more nodes first")
@@ -135,7 +134,7 @@ impl Engine {
                 ui.separator();
             }
             if is3d {
-                ui.checkbox(&mut self.xf.x.arrange.surface, "Surface snap while moving")
+                crate::theme::kit::checkbox(ui, &mut self.xf.x.arrange.surface, "Surface snap while moving")
                     .on_hover_text("A dragged node sticks to whatever is under the pointer");
             }
             if crate::theme::btn_if(ui, any, "Transform…")
@@ -151,7 +150,7 @@ impl Engine {
                 ui.close();
             }
             ui.separator();
-            if ui.checkbox(&mut self.xf.x.arrange.ruler_on, "Ruler: drag to measure").changed() {
+            if crate::theme::kit::checkbox(ui, &mut self.xf.x.arrange.ruler_on, "Ruler: drag to measure").changed() {
                 self.xf.x.arrange.ruler = None;
                 ui.close();
             }
@@ -191,13 +190,13 @@ impl Engine {
                 theme::dialog_look(ui);
                 egui::Grid::new("snap_settings").num_columns(2).show(ui, |ui| {
                     ui.label("Move step");
-                    ui.add(egui::DragValue::new(&mut self.xf.step).range(0.01..=1000.0).speed(0.1));
+                    ui.add(crate::theme::kit::DragValue::new(&mut self.xf.step).range(0.01..=1000.0).speed(0.1));
                     ui.end_row();
                     ui.label("Turn step");
-                    ui.add(egui::DragValue::new(&mut self.xf.x.arrange.rot_step).range(0.1..=180.0).speed(0.5).suffix("°"));
+                    ui.add(crate::theme::kit::DragValue::new(&mut self.xf.x.arrange.rot_step).range(0.1..=180.0).speed(0.5).suffix("°"));
                     ui.end_row();
                     ui.label("Size step");
-                    ui.add(egui::DragValue::new(&mut self.xf.x.arrange.scale_step).range(0.01..=10.0).speed(0.01));
+                    ui.add(crate::theme::kit::DragValue::new(&mut self.xf.x.arrange.scale_step).range(0.01..=10.0).speed(0.01));
                     ui.end_row();
                 });
                 crate::forge_ui::toggle(ui, &mut self.xf.snap, "Snapping on  Y", "");
@@ -219,7 +218,7 @@ impl Engine {
                             continue;
                         }
                         ui.label(["x", "y", "z"][axis]);
-                        let drag = egui::DragValue::new(&mut values[row * 3 + axis]).speed(if row == 1 { 0.5 } else { 0.05 });
+                        let drag = crate::theme::kit::DragValue::new(&mut values[row * 3 + axis]).speed(if row == 1 { 0.5 } else { 0.05 });
                         ui.add(if row == 1 { drag.suffix("°") } else { drag });
                     }
                 });

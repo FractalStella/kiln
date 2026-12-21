@@ -67,12 +67,12 @@ impl Engine {
                     ui.label(RichText::new("Kinds of control").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                     egui::ScrollArea::vertical().id_salt("theme_types").max_height(340.0).show(ui, |ui| {
                         for name in &names {
-                            if ui.selectable_label(*name == ty, name).clicked() {
+                            if crate::theme::kit::selectable_label(ui, *name == ty, name).clicked() {
                                 ty = name.clone();
                             }
                         }
                     });
-                    ui.add(egui::TextEdit::singleline(&mut new_type).hint_text("New kind, e.g. Button").desired_width(140.0));
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut new_type).hint_text("New kind, e.g. Button").desired_width(140.0));
                 });
                 ui.separator();
                 ui.vertical(|ui| {
@@ -88,13 +88,13 @@ impl Engine {
                                         match kind {
                                             "color" => {
                                                 let mut rgba: [f32; 4] = colour(&value);
-                                                if ui.color_edit_button_rgba_unmultiplied(&mut rgba).changed() {
+                                                if crate::theme::kit::color_edit_button_rgba_unmultiplied(ui, &mut rgba).changed() {
                                                     calls.push(("theme_set", json!([path, ty, kind, name, rgba])));
                                                 }
                                             }
                                             "constant" | "font_size" => {
                                                 let mut number: i64 = value.as_i64().unwrap_or(0);
-                                                if ui.add(egui::DragValue::new(&mut number).speed(0.5)).changed() {
+                                                if ui.add(crate::theme::kit::DragValue::new(&mut number).speed(0.5)).changed() {
                                                     calls.push(("theme_set", json!([path, ty, kind, name, number])));
                                                 }
                                             }
@@ -106,14 +106,14 @@ impl Engine {
                                                 let mut margin: [f32; 4] = four(&value["margin"]);
                                                 let mut changed: bool = false;
                                                 if value["class"].as_str() == Some("StyleBoxFlat") {
-                                                    changed |= ui.color_edit_button_rgba_unmultiplied(&mut background).on_hover_text("Fill").changed();
-                                                    changed |= ui.color_edit_button_rgba_unmultiplied(&mut border_color).on_hover_text("Border colour").changed();
-                                                    ui.menu_button("Edges", |ui| {
+                                                    changed |= crate::theme::kit::color_edit_button_rgba_unmultiplied(ui, &mut background).on_hover_text("Fill").changed();
+                                                    changed |= crate::theme::kit::color_edit_button_rgba_unmultiplied(ui, &mut border_color).on_hover_text("Border colour").changed();
+                                                    crate::theme::kit::menu_button(ui, "Edges", |ui| {
                                                         for (label, values) in [("Border widths (left, top, right, bottom)", &mut border), ("Corner radius (top-left, top-right, bottom-right, bottom-left)", &mut radius), ("Inner space (left, top, right, bottom; -1 = default)", &mut margin)] {
                                                             ui.label(RichText::new(label).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                                                             ui.horizontal(|ui| {
                                                                 for number in values.iter_mut() {
-                                                                    changed |= ui.add(egui::DragValue::new(number).speed(0.5)).changed();
+                                                                    changed |= ui.add(crate::theme::kit::DragValue::new(number).speed(0.5)).changed();
                                                                 }
                                                             });
                                                         }
@@ -134,7 +134,7 @@ impl Engine {
                                 ui.horizontal(|ui| {
                                     let id: egui::Id = ui.scope_id().with(("theme_add", kind));
                                     let mut text: String = ui.data_mut(|data| data.get_temp::<String>(id)).unwrap_or_default();
-                                    ui.add(egui::TextEdit::singleline(&mut text).hint_text("name").desired_width(140.0));
+                                    ui.add(crate::theme::kit::TextEdit::singleline(&mut text).hint_text("name").desired_width(140.0));
                                     if theme::sbtn(ui, "+ Add").clicked() && !text.trim().is_empty() && !target.is_empty() {
                                         calls.push(("theme_add", json!([path, target, kind, text.trim()])));
                                         text.clear();

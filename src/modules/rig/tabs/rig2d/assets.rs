@@ -191,7 +191,7 @@ impl Rig2d {
         let sel_layer = if let Sel::Node(i) = self.sel { self.doc.as_ref().and_then(|d| d.layer(i)).map(|_| i) } else { None };
         let mut act: Option<(u8, SharedTex)> = None;
         egui::Window::new("Assets").open(&mut open).default_pos(pos2(190.0, 70.0)).default_width(330.0).default_height(420.0).show(ctx, |ui| {
-            ui.horizontal(|ui| { ui.label("search"); ui.text_edit_singleline(&mut self.ext_ui.assets_q); });
+            ui.horizontal(|ui| { ui.label("search"); crate::theme::kit::text_edit_singleline(ui, &mut self.ext_ui.assets_q); });
             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Textures made in Paint / Generate / Patterns. Drag one onto the canvas to add it as a layer.");
             let q = self.ext_ui.assets_q.to_lowercase();
             let list: Vec<SharedTex> = self.ext_ui.shared.iter().filter(|t| q.is_empty() || t.name.to_lowercase().contains(&q)).cloned().collect();
@@ -205,8 +205,8 @@ impl Rig2d {
                         ui.vertical(|ui| { ui.label(egui::RichText::new(&t.name).strong()); ui.weak(format!("{}x{}", t.w, t.h));
                             ui.horizontal_wrapped(|ui| {
                                 if crate::theme::small(ui, "Add as layer").on_hover_text("New sprite layer at the texture's resolution").clicked() { act = Some((0, t.clone())); }
-                                if ui.add_enabled(sel_layer.is_some(), egui::Button::new("Fill selected").small()).on_disabled_hover_text("Select a layer first").on_hover_text("Tile it over the selected layer's silhouette (a clipped fill layer with scale / rotation / offset)").clicked() { act = Some((1, t.clone())); }
-                                if ui.add_enabled(sel_layer.is_some(), egui::Button::new("Use as texture").small()).on_disabled_hover_text("Select a layer first").on_hover_text("Replace the selected layer's pixels with this texture").clicked() { act = Some((2, t.clone())); }
+                                if ui.add_enabled(sel_layer.is_some(), crate::theme::kit::Button::new("Fill selected").small()).on_disabled_hover_text("Select a layer first").on_hover_text("Tile it over the selected layer's silhouette (a clipped fill layer with scale / rotation / offset)").clicked() { act = Some((1, t.clone())); }
+                                if ui.add_enabled(sel_layer.is_some(), crate::theme::kit::Button::new("Use as texture").small()).on_disabled_hover_text("Select a layer first").on_hover_text("Replace the selected layer's pixels with this texture").clicked() { act = Some((2, t.clone())); }
                                 if crate::theme::small(ui, "Tiled background").on_hover_text("A full-document tiled layer at the bottom").clicked() { act = Some((3, t.clone())); }
                             }); });
                     }); });

@@ -376,7 +376,7 @@ impl Foley {
             "foley_top",
             |ui| {
                 ui.add(
-                    egui::TextEdit::singleline(&mut self.find)
+                    crate::theme::kit::TextEdit::singleline(&mut self.find)
                         .hint_text("Search names, tags and notes")
                         .desired_width((ui.available_width() * 0.32).clamp(200.0, 380.0))
                         .min_size(vec2(0.0, crate::theme::size::CONTROL)),
@@ -386,7 +386,7 @@ impl Foley {
                 }
                 ui.add_space(8.0);
                 if ui
-                    .add(egui::Button::new("Add sounds…").min_size(vec2(0.0, 28.0)))
+                    .add(crate::theme::kit::Button::new("Add sounds…").min_size(vec2(0.0, 28.0)))
                     .on_hover_text("WAV, OGG, MP3 or FLAC files (or drop them on the window)")
                     .clicked()
                 {
@@ -423,8 +423,7 @@ impl Foley {
                 }
                 crate::theme::enabled_group(ui, n > 0, "There are no sounds yet", |ui| {
                     theme::more_menu(ui, "More", |ui| {
-                        if ui
-                            .button("Send to the sound bank")
+                        if crate::theme::btn_any(ui, "Send to the sound bank")
                             .on_hover_text("The project's sound bank: Rig, Model, Story and Audio can use these sounds")
                             .clicked()
                         {
@@ -464,7 +463,10 @@ impl Foley {
                 ui.horizontal_wrapped(|ui| {
                     let count = |c: Option<u8>| self.doc.sounds.iter().filter(|s| c.is_none_or(|c| s.cat == c)).count();
                     if ui
-                        .add(egui::Button::selectable(self.cat_f.is_none(), format!("All  {}", count(None))).min_size(vec2(0.0, 24.0)))
+                        .add(
+                            crate::theme::kit::Button::selectable(self.cat_f.is_none(), format!("All  {}", count(None)))
+                                .min_size(vec2(0.0, 24.0)),
+                        )
                         .clicked()
                     {
                         self.cat_f = None;
@@ -475,14 +477,17 @@ impl Foley {
                             continue;
                         }
                         if ui
-                            .add(egui::Button::selectable(self.cat_f == Some(i as u8), format!("{c}  {k}")).min_size(vec2(0.0, 24.0)))
+                            .add(
+                                crate::theme::kit::Button::selectable(self.cat_f == Some(i as u8), format!("{c}  {k}"))
+                                    .min_size(vec2(0.0, 24.0)),
+                            )
                             .clicked()
                         {
                             self.cat_f = if self.cat_f == Some(i as u8) { None } else { Some(i as u8) };
                         }
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        egui::ComboBox::from_id_salt("foley_stars")
+                        crate::theme::kit::ComboBox::from_id_salt("foley_stars")
                             .width(104.0)
                             .selected_text(if self.stars_f == 0 {
                                 "Any rating".to_string()
@@ -491,7 +496,8 @@ impl Foley {
                             })
                             .show_ui(ui, |ui| {
                                 for k in 0..=5u8 {
-                                    ui.selectable_value(
+                                    crate::theme::kit::selectable_value(
+                                        ui,
                                         &mut self.stars_f,
                                         k,
                                         if k == 0 { "Any rating".to_string() } else { format!("{k}+ stars") },
@@ -611,7 +617,7 @@ impl Foley {
                 self.todo.push(if playing { "stop" } else { "play" });
             }
             ui.add(
-                egui::TextEdit::singleline(&mut self.doc.sounds[k].name)
+                crate::theme::kit::TextEdit::singleline(&mut self.doc.sounds[k].name)
                     .id(egui::Id::unique("foley_name"))
                     .desired_width(f32::INFINITY)
                     .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())),
@@ -651,11 +657,14 @@ impl Foley {
         theme::section(ui, "Organise");
         ui.horizontal(|ui| {
             lab(ui, "Kind");
-            egui::ComboBox::from_id_salt("foley_kind").width(120.0).selected_text(CATEGORIES[s.cat as usize % 9]).show_ui(ui, |ui| {
-                for (i, c) in CATEGORIES.iter().enumerate() {
-                    ui.selectable_value(&mut s.cat, i as u8, *c);
-                }
-            });
+            crate::theme::kit::ComboBox::from_id_salt("foley_kind").width(120.0).selected_text(CATEGORIES[s.cat as usize % 9]).show_ui(
+                ui,
+                |ui| {
+                    for (i, c) in CATEGORIES.iter().enumerate() {
+                        crate::theme::kit::selectable_value(ui, &mut s.cat, i as u8, *c);
+                    }
+                },
+            );
         });
         ui.horizontal(|ui| {
             lab(ui, "Rating");
@@ -663,7 +672,7 @@ impl Foley {
                 if ui
                     .add_sized(
                         [22.0, 22.0],
-                        egui::Button::new(
+                        crate::theme::kit::Button::new(
                             egui::RichText::new(if s.rating >= i { "★" } else { "☆" })
                                 .size(crate::theme::text::ICON)
                                 .color(if s.rating >= i { theme::DECORATION } else { theme::TEXT_MUTED }),
@@ -689,7 +698,7 @@ impl Foley {
             if let Some(i) = drop {
                 s.tags.remove(i);
             }
-            let e = ui.add(egui::TextEdit::singleline(&mut self.new_tag).hint_text("add a tag, Enter").desired_width(120.0));
+            let e = ui.add(crate::theme::kit::TextEdit::singleline(&mut self.new_tag).hint_text("add a tag, Enter").desired_width(120.0));
             if e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                 let t = self.new_tag.trim().to_lowercase();
                 if !t.is_empty() && !s.tags.contains(&t) {
@@ -701,7 +710,7 @@ impl Foley {
         });
         ui.horizontal(|ui| {
             lab(ui, "Notes");
-            ui.add(egui::TextEdit::multiline(&mut s.notes).desired_rows(2).desired_width(f32::INFINITY));
+            ui.add(crate::theme::kit::TextEdit::multiline(&mut s.notes).desired_rows(2).desired_width(f32::INFINITY));
         });
     }
     fn export_sheet(&mut self, ctx: &egui::Context) {
@@ -734,7 +743,7 @@ impl Foley {
                 }
                 ui.add_space(4.0);
                 if ui
-                    .add(egui::Button::new("Send to the project's sound bank").min_size(vec2(0.0, 28.0)))
+                    .add(crate::theme::kit::Button::new("Send to the project's sound bank").min_size(vec2(0.0, 28.0)))
                     .on_hover_text("Rig, Model, Story and Audio can then use them")
                     .clicked()
                 {

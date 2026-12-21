@@ -783,7 +783,10 @@ impl Rooms {
             (Tool::Link, "Connect rooms", "L", "Drag from one room to another: stairs, teleports, story order"),
         ] {
             if ui
-                .add_sized([ui.available_width(), 28.0], egui::Button::selectable(self.pu.tool == tool, format!("{name}   ({key})")))
+                .add_sized(
+                    [ui.available_width(), 28.0],
+                    crate::theme::kit::Button::selectable(self.pu.tool == tool, format!("{name}   ({key})")),
+                )
                 .on_hover_text(tip)
                 .clicked()
             {
@@ -824,7 +827,7 @@ impl Rooms {
                 let step = order.iter().position(|x| *x == id).map_or("–".to_string(), |k| (k + 1).to_string());
                 if ui
                     .add(
-                        egui::Button::selectable(
+                        crate::theme::kit::Button::selectable(
                             self.pu.pick == Some(Pick::Area(id)),
                             format!("{step}.  {}  ·  {}", a.name, PURPOSES[a.purpose as usize % PURPOSES.len()].0),
                         )
@@ -876,13 +879,13 @@ impl Rooms {
         let mut corner = None;
         let field = |ui: &mut egui::Ui, label: &str, text: &mut String, hint: &str| {
             ui.label(egui::RichText::new(label).color(theme::TEXT_SECONDARY));
-            ui.add(egui::TextEdit::singleline(text).desired_width(f32::INFINITY).hint_text(hint));
+            ui.add(crate::theme::kit::TextEdit::singleline(text).desired_width(f32::INFINITY).hint_text(hint));
         };
         let textures = |ui: &mut egui::Ui, value: &mut u8| {
             ui.label(egui::RichText::new("Prototype texture").color(theme::TEXT_SECONDARY));
             ui.horizontal_wrapped(|ui| {
                 for (k, t) in TEXTURES.iter().enumerate() {
-                    ui.selectable_value(value, k as u8, *t);
+                    crate::theme::kit::selectable_value(ui, value, k as u8, *t);
                 }
             });
         };
@@ -894,7 +897,7 @@ impl Rooms {
                     return;
                 };
                 ui.add(
-                    egui::TextEdit::singleline(&mut a.name)
+                    crate::theme::kit::TextEdit::singleline(&mut a.name)
                         .id(egui::Id::unique("rooms_name"))
                         .desired_width(f32::INFINITY)
                         .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())),
@@ -905,7 +908,7 @@ impl Rooms {
                 ui.label(egui::RichText::new("Purpose").color(theme::TEXT_SECONDARY));
                 ui.horizontal_wrapped(|ui| {
                     for (k, p) in PURPOSES.iter().enumerate() {
-                        ui.selectable_value(&mut a.purpose, k as u8, p.0);
+                        crate::theme::kit::selectable_value(ui, &mut a.purpose, k as u8, p.0);
                     }
                 });
                 ui.horizontal(|ui| {
@@ -917,7 +920,7 @@ impl Rooms {
                 field(ui, "The player finds here", &mut a.gives, "red key, lever (separate with commas)");
                 ui.label(egui::RichText::new("What happens").color(theme::TEXT_SECONDARY));
                 ui.add(
-                    egui::TextEdit::multiline(&mut a.notes)
+                    crate::theme::kit::TextEdit::multiline(&mut a.notes)
                         .desired_rows(3)
                         .desired_width(f32::INFINITY)
                         .hint_text("Enemies, dialogue, the idea of the room"),
@@ -926,7 +929,7 @@ impl Rooms {
                 let mut drop = None;
                 for (k, b) in a.beats.iter_mut().enumerate() {
                     ui.horizontal(|ui| {
-                        ui.checkbox(&mut b.0, "");
+                        crate::theme::kit::checkbox(ui, &mut b.0, "");
                         ui.add(egui::Label::new(&b.1).truncate());
                         if crate::theme::small(ui, "✖").on_hover_text("Remove").clicked() {
                             drop = Some(k);
@@ -936,7 +939,9 @@ impl Rooms {
                 if let Some(k) = drop {
                     a.beats.remove(k);
                 }
-                if ui.add(egui::TextEdit::singleline(beat).desired_width(f32::INFINITY).hint_text("Add a step, then Enter")).lost_focus()
+                if ui
+                    .add(crate::theme::kit::TextEdit::singleline(beat).desired_width(f32::INFINITY).hint_text("Add a step, then Enter"))
+                    .lost_focus()
                     && ui.input(|i| i.key_pressed(egui::Key::Enter))
                     && !beat.trim().is_empty()
                 {
@@ -956,8 +961,7 @@ impl Rooms {
                     }
                 });
                 if a.points.len() == 4
-                    && ui
-                        .button("Furnish and photograph this room")
+                    && crate::theme::btn_any(ui, "Furnish and photograph this room")
                         .on_hover_text("Opens it in Background shot with this size; furniture you already placed there stays")
                         .clicked()
                 {
@@ -977,7 +981,7 @@ impl Rooms {
                     ui.label("Width");
                     ui.add(theme::drag_value(&mut o.width).range(0.3..=20.0).speed(0.02).suffix(" m"));
                 });
-                ui.checkbox(&mut o.window, "It is a window");
+                crate::theme::kit::checkbox(ui, &mut o.window, "It is a window");
                 if !o.window {
                     ui.label(
                         egui::RichText::new(match other {
@@ -1009,7 +1013,7 @@ impl Rooms {
                 });
                 ui.horizontal(|ui| {
                     ui.label("Colour");
-                    ui.color_edit_button_srgb(&mut b.color);
+                    crate::theme::kit::color_edit_button_srgb(ui, &mut b.color);
                     for c in [[232u8, 140, 70], [90, 160, 230], [110, 190, 100], [214, 96, 80], [170, 170, 176]] {
                         let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::click());
                         ui.painter().rect_filled(r, 3.0, Color32::from_rgb(c[0], c[1], c[2]));
@@ -1030,7 +1034,7 @@ impl Rooms {
                 );
                 field(ui, "Label", &mut l.label, "Stairs, lift, after the boss…");
                 field(ui, "Locked: needs", &mut l.needs, "empty means open");
-                ui.checkbox(&mut l.one_way, "One way only");
+                crate::theme::kit::checkbox(ui, &mut l.one_way, "One way only");
                 if crate::theme::btn(ui, "Turn it around").clicked() {
                     std::mem::swap(&mut l.from, &mut l.to);
                 }
@@ -1420,13 +1424,13 @@ impl Rooms {
                     ui.set_width(card.width() - 24.0);
                     ui.vertical_centered(|ui| {
                         ui.label(egui::RichText::new("Start your floor plan").size(crate::theme::text::HEADING).strong());
-                        if ui.add_sized([240.0, 28.0], egui::Button::new("Draw a square room (drag)")).clicked() {
+                        if ui.add_sized([240.0, 28.0], crate::theme::kit::Button::new("Draw a square room (drag)")).clicked() {
                             self.pu.tool = Tool::Rect;
                         }
-                        if ui.add_sized([240.0, 28.0], egui::Button::new("Draw any shape (corner by corner)")).clicked() {
+                        if ui.add_sized([240.0, 28.0], crate::theme::kit::Button::new("Draw any shape (corner by corner)")).clicked() {
                             self.pu.tool = Tool::Shape;
                         }
-                        if ui.add_sized([240.0, 28.0], egui::Button::new("Show me an example level")).clicked() {
+                        if ui.add_sized([240.0, 28.0], crate::theme::kit::Button::new("Show me an example level")).clicked() {
                             self.doc.plan = example();
                         }
                     });

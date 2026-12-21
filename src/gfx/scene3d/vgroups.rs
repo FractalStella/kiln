@@ -49,7 +49,7 @@ impl BuildTab {
             let mut remove = None;
             for (i, (name, count)) in list.iter().enumerate() {
                 ui.horizontal(|ui| {
-                    if ui.selectable_label(i == self.mk.group_at, format!("{name}  ({count})")).clicked() {
+                    if crate::theme::kit::selectable_label(ui, i == self.mk.group_at, format!("{name}  ({count})")).clicked() {
                         self.mk.group_at = i;
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -91,7 +91,11 @@ impl BuildTab {
                         for (label, value, what) in
                             [("Assign", Some(weight), "assign to vertex group"), ("Remove", None, "remove from vertex group")]
                         {
-                            if ui.add_enabled(some, egui::Button::new(label)).on_disabled_hover_text("Select vertices first").clicked() {
+                            if ui
+                                .add_enabled(some, crate::theme::kit::Button::new(label))
+                                .on_disabled_hover_text("Select vertices first")
+                                .clicked()
+                            {
                                 if let Some(o) = scene.obj_mut(id) {
                                     assign(o.mesh_mut(), self.mk.group_at, &chosen, value);
                                     done = Some(what);

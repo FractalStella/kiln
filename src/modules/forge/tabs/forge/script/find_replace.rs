@@ -79,7 +79,7 @@ impl Engine {
             theme::dialog_look(ui);
             ui.horizontal(|ui| {
                 crate::forge_ui::left_label(ui, "Find", 70.0, theme::ROW_H, theme::TEXT_SECONDARY);
-                let r = ui.add(egui::TextEdit::singleline(&mut state.find).desired_width(300.0));
+                let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut state.find).desired_width(300.0));
                 if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     search = true;
                 }
@@ -89,7 +89,7 @@ impl Engine {
             });
             ui.horizontal(|ui| {
                 crate::forge_ui::left_label(ui, "Replace with", 70.0, theme::ROW_H, theme::TEXT_SECONDARY);
-                ui.add(egui::TextEdit::singleline(&mut state.replace).desired_width(300.0));
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut state.replace).desired_width(300.0));
                 crate::theme::enabled_group(ui, !state.hits.is_empty(), "Search first: there are no matches to replace", |ui| {
                     if theme::sbtn(ui, "Replace all")
                         .on_hover_text("Changes every match in every file listed. Files are written straight away, so commit first.")
@@ -100,8 +100,8 @@ impl Engine {
                 });
             });
             ui.horizontal(|ui| {
-                ui.checkbox(&mut state.case, "Match case");
-                ui.checkbox(&mut state.whole_word, "Whole words");
+                crate::theme::kit::checkbox(ui, &mut state.case, "Match case");
+                crate::theme::kit::checkbox(ui, &mut state.whole_word, "Whole words");
                 ui.label(RichText::new(&state.msg).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
             });
             ui.separator();
@@ -109,7 +109,7 @@ impl Engine {
                 for (path, line, text) in state.hits.iter().take(500) {
                     let name: String = path.strip_prefix(&project).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
                     ui.horizontal(|ui| {
-                        if ui.link(format!("{name}:{}", line + 1)).clicked() {
+                        if crate::theme::kit::link(ui, format!("{name}:{}", line + 1)).clicked() {
                             goto = Some((path.clone(), *line));
                         }
                         ui.label(

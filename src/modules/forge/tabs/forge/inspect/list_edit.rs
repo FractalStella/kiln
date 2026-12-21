@@ -118,13 +118,13 @@ fn blank_for(literal: &Literal) -> String {
 /// A full-width, field-looking dropdown (text on the left, ▾ on the right), the way Godot draws its pickers.
 pub(crate) fn field_menu(ui: &mut egui::Ui, text: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
     let width = ui.available_width().max(60.0);
-    let button = egui::Button::new(egui::RichText::new(text).size(crate::theme::text::BODY))
+    let button = crate::theme::kit::Button::new(egui::RichText::new(text).size(crate::theme::text::BODY))
         .right_text(egui::RichText::new("▾").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED))
         .min_size(egui::vec2(width, theme::ROW_H - 4.0))
         .fill(theme::FIELD)
         .corner_radius(2.0)
         .truncate();
-    egui::containers::menu::MenuButton::from_button(button)
+    crate::theme::kit::MenuButton::from_button(button)
         .config(egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside))
         .ui(ui, |ui| {
             ui.set_min_width(width.max(200.0));
@@ -160,7 +160,7 @@ pub(crate) fn editor_with(ui: &mut egui::Ui, id: egui::Id, label: &str, text: &s
                     let field = |ui: &mut egui::Ui, value: &mut String, salt: usize, wide: f32| {
                         let key = id.with(("item", i, salt));
                         let mut typed: String = ui.data(|d| d.get_temp(key)).unwrap_or_else(|| value.clone());
-                        let shown = ui.add(egui::TextEdit::singleline(&mut typed).desired_width(wide));
+                        let shown = ui.add(crate::theme::kit::TextEdit::singleline(&mut typed).desired_width(wide));
                         let named = theme::named(shown, &format!("{label} {i}"));
                         if named.lost_focus() {
                             *value = typed.trim().to_string();
@@ -181,7 +181,7 @@ pub(crate) fn editor_with(ui: &mut egui::Ui, id: egui::Id, label: &str, text: &s
                         ui.label(egui::RichText::new(i.to_string()).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                         field(ui, &mut literal.items[i], 0, if choices.is_empty() { 200.0 } else { 176.0 });
                         if !choices.is_empty() {
-                            ui.menu_button("▾", |ui| {
+                            crate::theme::kit::menu_button(ui, "▾", |ui| {
                                 egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
                                     if crate::theme::btn(ui, "<empty>").clicked() {
                                         literal.items[i] = "null".to_string();
@@ -243,7 +243,7 @@ pub(crate) fn flags_editor(ui: &mut egui::Ui, value: i64, names: &[(String, i64)
     field_menu(ui, &short, |ui| {
         for (name, bits) in names {
             let mut on = *bits != 0 && now & bits == *bits;
-            if ui.checkbox(&mut on, name).changed() {
+            if crate::theme::kit::checkbox(ui, &mut on, name).changed() {
                 now = if on { now | bits } else { now & !bits };
             }
         }
@@ -263,7 +263,7 @@ pub(crate) fn layers_editor(ui: &mut egui::Ui, value: i64) -> Option<i64> {
         egui::Grid::new("layer_bits").spacing(egui::vec2(2.0, 2.0)).show(ui, |ui| {
             for i in 0..32 {
                 let bit = 1i64 << i;
-                if ui.add_sized([28.0, 22.0], egui::Button::selectable(now & bit != 0, (i + 1).to_string())).clicked() {
+                if ui.add_sized([28.0, 22.0], crate::theme::kit::Button::selectable(now & bit != 0, (i + 1).to_string())).clicked() {
                     now ^= bit;
                 }
                 if i % 8 == 7 {

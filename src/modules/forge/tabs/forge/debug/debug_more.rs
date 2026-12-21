@@ -82,7 +82,7 @@ impl Engine {
     pub(super) fn debug_pages(&mut self, ui: &mut egui::Ui) -> bool {
         ui.horizontal_wrapped(|ui| {
             for (index, name) in PAGES.iter().enumerate() {
-                if ui.selectable_label(self.xf.x.netdbg.page == index, *name).clicked() {
+                if crate::theme::kit::selectable_label(ui, self.xf.x.netdbg.page == index, *name).clicked() {
                     self.xf.x.netdbg.page = index;
                 }
             }

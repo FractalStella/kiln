@@ -436,7 +436,7 @@ impl Commit {
             let mut all = ticked == self.files.len() && ticked > 0;
             let some = ticked > 0 && !all;
             if ui
-                .add_enabled(!self.files.is_empty(), egui::Checkbox::new(&mut all, "").indeterminate(some))
+                .add_enabled(!self.files.is_empty(), crate::theme::kit::Checkbox::new(&mut all, "").indeterminate(some))
                 .on_hover_text("Tick or untick every file")
                 .on_disabled_hover_text("Nothing has changed")
                 .changed()
@@ -469,7 +469,7 @@ impl Commit {
                         ui.visuals_mut().selection.stroke = egui::Stroke::new(1.0, theme::TEXT);
                         let mut on = !self.skip.contains(&f.path);
                         if ui
-                            .add_enabled(!merging, egui::Checkbox::new(&mut on, ""))
+                            .add_enabled(!merging, crate::theme::kit::Checkbox::new(&mut on, ""))
                             .on_hover_text("Ticked files go in the commit")
                             .on_disabled_hover_text("While finishing a merge every file goes in the commit")
                             .changed()
@@ -500,7 +500,7 @@ impl Commit {
                             );
                         }
                         let row = ui
-                            .add(egui::Button::selectable(self.picked.as_deref() == Some(f.path.as_str()), text).truncate())
+                            .add(crate::theme::kit::Button::selectable(self.picked.as_deref() == Some(f.path.as_str()), text).truncate())
                             .on_hover_text(&f.path);
                         if row.clicked() {
                             click = Some(f.path.clone());
@@ -522,13 +522,13 @@ impl Commit {
         let team = crate::team::load();
         self.identity(ui, &team);
         ui.add(
-            egui::TextEdit::singleline(&mut self.summary)
+            crate::theme::kit::TextEdit::singleline(&mut self.summary)
                 .id(egui::Id::unique("commit_summary"))
                 .desired_width(f32::INFINITY)
                 .hint_text("Summary: what changed"),
         );
         ui.add(
-            egui::TextEdit::multiline(&mut self.body)
+            crate::theme::kit::TextEdit::multiline(&mut self.body)
                 .id(egui::Id::unique("commit_body"))
                 .desired_rows(2)
                 .desired_width(f32::INFINITY)
@@ -539,10 +539,10 @@ impl Commit {
             let others: Vec<String> = team.names().into_iter().filter(|n| *n != team.me).collect();
             if !others.is_empty() {
                 let label = if self.with.is_empty() { "Co-authors".to_string() } else { format!("{} co-authors", self.with.len()) };
-                ui.menu_button(label, |ui| {
+                crate::theme::kit::menu_button(ui, label, |ui| {
                     for name in others {
                         let mut on = self.with.contains(&name);
-                        if ui.checkbox(&mut on, &name).changed() {
+                        if crate::theme::kit::checkbox(ui, &mut on, &name).changed() {
                             if on {
                                 self.with.push(name);
                             } else {
@@ -641,9 +641,9 @@ impl Commit {
                 }
                 None => RichText::new("Who are you?").color(theme::WARNING).strong(),
             };
-            ui.menu_button(label, |ui| {
+            crate::theme::kit::menu_button(ui, label, |ui| {
                 for m in team.members.iter().filter(|m| !m.name.trim().is_empty()) {
-                    if ui.selectable_label(m.name == team.me, format!("I am {}", m.name)).clicked() {
+                    if crate::theme::kit::selectable_label(ui, m.name == team.me, format!("I am {}", m.name)).clicked() {
                         pick = Some(m.name.clone());
                         ui.close();
                     }
@@ -782,9 +782,11 @@ impl Commit {
             ui.label(warning);
             ui.add_space(10.0);
             ui.horizontal(|ui| {
-                if ui
-                    .button(RichText::new(button).color(if matches!(danger, Danger::Revert { .. }) { theme::TEXT } else { theme::DANGER }))
-                    .clicked()
+                if crate::theme::btn_any(
+                    ui,
+                    RichText::new(button).color(if matches!(danger, Danger::Revert { .. }) { theme::TEXT } else { theme::DANGER }),
+                )
+                .clicked()
                 {
                     go = true;
                 }

@@ -99,7 +99,9 @@ impl Engine {
                 }
                 _ => {
                     ui.add(
-                        egui::TextEdit::singleline(&mut self.xf.x.help_query).hint_text("Search the nodes").desired_width(f32::INFINITY),
+                        crate::theme::kit::TextEdit::singleline(&mut self.xf.x.help_query)
+                            .hint_text("Search the nodes")
+                            .desired_width(f32::INFINITY),
                     );
                     egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
                         for known in kinds::search(&self.xf.x.help_query) {

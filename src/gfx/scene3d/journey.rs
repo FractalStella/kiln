@@ -335,7 +335,11 @@ impl BuildTab {
                         ..Default::default()
                     },
                 );
-                if ui.add(egui::Button::selectable(self.journey.open == Some(k), text)).on_hover_text(s.notes.join("\n")).clicked() {
+                if ui
+                    .add(crate::theme::kit::Button::selectable(self.journey.open == Some(k), text))
+                    .on_hover_text(s.notes.join("\n"))
+                    .clicked()
+                {
                     picked = Some(k);
                 }
             }
@@ -353,7 +357,7 @@ impl BuildTab {
             if !stage.acts.is_empty() {
                 ui.horizontal_wrapped(|ui| {
                     for a in &stage.acts {
-                        if ui.small_button(a.label()).clicked() {
+                        if crate::theme::kit::small_button(ui, a.label()).clicked() {
                             chosen = Some(*a);
                         }
                     }

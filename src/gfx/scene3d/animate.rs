@@ -775,7 +775,7 @@ impl Animator {
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("Outliner").size(crate::theme::text::SMALL).color(crate::theme::TEXT_MUTED));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Find…").desired_width(110.0));
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut self.filter).hint_text("Find…").desired_width(110.0));
             });
         });
         if self.order.0 != real.sgen {
@@ -826,7 +826,7 @@ impl Animator {
                         if animated.contains(&o.id) {
                             txt = txt.color(crate::theme::DECORATION);
                         }
-                        let r = ui.selectable_label(on, txt);
+                        let r = crate::theme::kit::selectable_label(ui, on, txt);
                         let r = if animated.contains(&o.id) { r.on_hover_text("Has keys in this clip") } else { r };
                         if r.clicked() {
                             click = Some((o.id, ui.input(|i| i.modifiers)));
@@ -948,8 +948,7 @@ impl Animator {
         self.drivers_ui(ui, real, id);
         crate::theme::section(ui, "Keys");
         ui.horizontal_wrapped(|ui| {
-            if ui
-                .button("Key selected")
+            if crate::theme::btn_any(ui, "Key selected")
                 .on_hover_text(
                     "I. Keys the current pose (position / rotation / scale + animated shape keys) of every selected object at the playhead",
                 )
@@ -974,7 +973,7 @@ impl Animator {
         let curname = self.anim(real).map(|a| a.name.clone()).unwrap_or_else(|| "No clip".into());
         ui.label(egui::RichText::new("Clip").color(crate::theme::TEXT_MUTED));
         if let Some(r) = &mut self.rename {
-            let r2 = ui.add(egui::TextEdit::singleline(r).desired_width(140.0));
+            let r2 = ui.add(crate::theme::kit::TextEdit::singleline(r).desired_width(140.0));
             if r2.lost_focus() {
                 let n = r.trim().to_string();
                 if !n.is_empty() {
@@ -989,12 +988,12 @@ impl Animator {
                 r2.request_focus();
             }
         } else {
-            egui::ComboBox::from_id_salt("clipsel")
+            crate::theme::kit::ComboBox::from_id_salt("clipsel")
                 .selected_text(curname)
                 .width(140.0)
                 .show_ui(ui, |ui| {
                     for (id, n) in &names {
-                        if ui.selectable_label(self.cur == Some(*id), n).clicked() {
+                        if crate::theme::kit::selectable_label(ui, self.cur == Some(*id), n).clicked() {
                             self.cur = Some(*id);
                             self.time = 0.0;
                             self.selkeys.clear();
@@ -1011,11 +1010,11 @@ impl Animator {
         }
         let has = self.cur.is_some();
         crate::theme::more_menu(ui, "Clip", |ui| {
-            if ui.add_enabled(has, egui::Button::new("Rename")).on_disabled_hover_text("Make a clip first").clicked() {
+            if ui.add_enabled(has, crate::theme::kit::Button::new("Rename")).on_disabled_hover_text("Make a clip first").clicked() {
                 self.rename = self.anim(real).map(|a| a.name.clone());
                 ui.close();
             }
-            if ui.add_enabled(has, egui::Button::new("Duplicate")).on_disabled_hover_text("Make a clip first").clicked() {
+            if ui.add_enabled(has, crate::theme::kit::Button::new("Duplicate")).on_disabled_hover_text("Make a clip first").clicked() {
                 if let Some(a) = self.anim(real).cloned() {
                     let id = real.anims.iter().map(|a| a.id + 1).max().unwrap_or(1);
                     let mut b = a;
@@ -1061,7 +1060,7 @@ impl Animator {
         }
         ui.spacing_mut().item_spacing.x = 6.0;
         ui.add_space(6.0);
-        ui.menu_button(self.view.menu_label(), |ui| {
+        crate::theme::kit::menu_button(ui, self.view.menu_label(), |ui| {
             ui.set_min_width(300.0);
             render::view_ui(ui, "animate", &mut self.view, render::ViewUi { game: true, xray: false, shading: false });
             ui.separator();
@@ -1121,10 +1120,12 @@ impl Animator {
         {
             self.auto_key = !self.auto_key;
         }
-        if left.selectable_label(!self.ex.curves, "Keys view").on_hover_text("Keys on tracks").clicked() {
+        if crate::theme::kit::selectable_label(&mut left, !self.ex.curves, "Keys view").on_hover_text("Keys on tracks").clicked() {
             self.ex.curves = false;
         }
-        if left.selectable_label(self.ex.curves, "Curves").on_hover_text("The graph editor: values over time, with curve handles").clicked()
+        if crate::theme::kit::selectable_label(&mut left, self.ex.curves, "Curves")
+            .on_hover_text("The graph editor: values over time, with curve handles")
+            .clicked()
         {
             self.ex.curves = true;
         }
@@ -1134,7 +1135,7 @@ impl Animator {
             self.ik_controls(&mut left);
         }
         if left
-            .add(egui::Button::new("Insert key"))
+            .add(crate::theme::kit::Button::new("Insert key"))
             .on_hover_text("I. Keys the current pose of every selected object at the playhead")
             .clicked()
         {
@@ -1146,7 +1147,7 @@ impl Animator {
             }
         }
         let nk = self.selkeys.len();
-        left.menu_button("Keys", |ui| {
+        crate::theme::kit::menu_button(&mut left, "Keys", |ui| {
             ui.set_min_width(220.0);
             if !roomy {
                 ui.horizontal(|ui| self.ik_controls(ui));
@@ -1162,7 +1163,7 @@ impl Animator {
                 .color(crate::theme::TEXT_MUTED),
             );
             if ui
-                .add_enabled(nk > 0, egui::Button::new("Copy").shortcut_text("Ctrl+C"))
+                .add_enabled(nk > 0, crate::theme::kit::Button::new("Copy").shortcut_text("Ctrl+C"))
                 .on_disabled_hover_text("Select keys on the timeline first")
                 .clicked()
             {
@@ -1170,7 +1171,7 @@ impl Animator {
                 ui.close();
             }
             if ui
-                .add_enabled(!self.clipboard.is_empty(), egui::Button::new("Paste at playhead").shortcut_text("Ctrl+V"))
+                .add_enabled(!self.clipboard.is_empty(), crate::theme::kit::Button::new("Paste at playhead").shortcut_text("Ctrl+V"))
                 .on_disabled_hover_text("Copy something first")
                 .clicked()
             {
@@ -1187,11 +1188,11 @@ impl Animator {
             ui.separator();
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new("New keys").small().color(crate::theme::TEXT_MUTED));
-                egui::ComboBox::from_id_salt("anim_new_ease")
+                crate::theme::kit::ComboBox::from_id_salt("anim_new_ease")
                     .selected_text(self.new_ease.label())
                     .show_ui(ui, |ui| {
                         for e in Ease::ALL {
-                            ui.selectable_value(&mut self.new_ease, e, e.label());
+                            crate::theme::kit::selectable_value(ui, &mut self.new_ease, e, e.label());
                         }
                     })
                     .response
@@ -1201,7 +1202,7 @@ impl Animator {
             ui.label(egui::RichText::new("Easing into the selected keys").small().color(crate::theme::TEXT_MUTED));
             for e in Ease::ALL {
                 if ui
-                    .add_enabled(nk > 0, egui::Button::new(e.label()))
+                    .add_enabled(nk > 0, crate::theme::kit::Button::new(e.label()))
                     .on_disabled_hover_text("Select keys on the timeline first")
                     .clicked()
                 {
@@ -1219,7 +1220,7 @@ impl Animator {
         let mut right = ui.new_child(egui::UiBuilder::new().max_rect(row).layout(egui::Layout::right_to_left(egui::Align::Center)));
         let mut ch = false;
         if let Some(a) = self.anim_mut(real) {
-            ch |= right.checkbox(&mut a.looped, "Loop").on_hover_text("The clip loops in the engine").changed();
+            ch |= crate::theme::kit::checkbox(&mut right, &mut a.looped, "Loop").on_hover_text("The clip loops in the engine").changed();
             ch |= right.add(crate::theme::drag_value(&mut a.fps).speed(0.5).range(1.0..=240.0).max_decimals(0)).changed();
             a.fps = a.fps.round().max(1.0);
             right.label(egui::RichText::new("FPS").color(crate::theme::TEXT_MUTED));

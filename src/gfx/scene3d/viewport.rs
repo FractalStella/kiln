@@ -1098,7 +1098,9 @@ impl BuildTab {
         let edit = self.sel.mode != Mode::Object;
         let n = if edit { self.sel.sub_count() } else { self.sel.objs.len() };
         let row = |ui: &mut egui::Ui, on: bool, l: &str, k: &str| {
-            ui.add_enabled(on, egui::Button::new(l).shortcut_text(k)).on_disabled_hover_text("Select something first").clicked()
+            ui.add_enabled(on, crate::theme::kit::Button::new(l).shortcut_text(k))
+                .on_disabled_hover_text("Select something first")
+                .clicked()
         };
         if edit {
             if row(ui, n > 0, "Move", "G") {
@@ -1248,7 +1250,7 @@ impl BuildTab {
         egui::Area::new(egui::Id::unique("rename")).fixed_pos(at).order(egui::Order::Foreground).show(ctx, |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 ui.label("Rename");
-                let r = ui.add(egui::TextEdit::singleline(&mut n).desired_width(220.0));
+                let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut n).desired_width(220.0));
                 r.request_focus();
                 done = ui.input(|i| i.key_pressed(Key::Enter));
                 cancel = ui.input(|i| i.key_pressed(Key::Escape));
@@ -1281,7 +1283,10 @@ impl BuildTab {
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).stick_to_bottom(true).show(ui, |ui| {
                     for (i, s) in self.undo.iter().enumerate() {
-                        if ui.selectable_label(i == self.undo_idx, &s.label).on_hover_text("Go back to this point").clicked() {
+                        if crate::theme::kit::selectable_label(ui, i == self.undo_idx, &s.label)
+                            .on_hover_text("Go back to this point")
+                            .clicked()
+                        {
                             go = Some(i);
                         }
                     }

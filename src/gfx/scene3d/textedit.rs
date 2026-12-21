@@ -45,7 +45,7 @@ impl BuildTab {
         let Some(mut shape) = scene.obj(id).and_then(|o| o.text.clone()) else { return };
         crate::theme::section(ui, "3D text");
         let before = shape.clone();
-        ui.add(egui::TextEdit::multiline(&mut shape.text).desired_rows(2).desired_width(f32::INFINITY).hint_text("Type here"));
+        ui.add(crate::theme::kit::TextEdit::multiline(&mut shape.text).desired_rows(2).desired_width(f32::INFINITY).hint_text("Type here"));
         if self.fonts.is_none()
             && crate::theme::btn(ui, "Choose a font…").on_hover_text("Looks through this project and the fonts on your computer").clicked()
         {
@@ -56,34 +56,38 @@ impl BuildTab {
                 if shape.font.is_empty() { "Built in" } else { list.iter().find(|f| f.1 == shape.font).map_or("Custom", |f| f.0.as_str()) };
             ui.horizontal(|ui| {
                 ui.add_sized([96.0, 18.0], egui::Label::new("Font"));
-                egui::ComboBox::from_id_salt(("text_font", id)).selected_text(now).width(150.0).show_ui(ui, |ui| {
-                    if ui.selectable_label(shape.font.is_empty(), "Built in").clicked() {
+                crate::theme::kit::ComboBox::from_id_salt(("text_font", id)).selected_text(now).width(150.0).show_ui(ui, |ui| {
+                    if crate::theme::kit::selectable_label(ui, shape.font.is_empty(), "Built in").clicked() {
                         shape.font.clear();
                     }
                     for (label, path) in list {
-                        if ui.selectable_label(&shape.font == path, label).clicked() {
+                        if crate::theme::kit::selectable_label(ui, &shape.font == path, label).clicked() {
                             shape.font = path.clone();
                         }
                     }
                 });
             });
         }
-        let row = |ui: &mut egui::Ui, label: &str, widget: egui::DragValue<'_>| {
+        let row = |ui: &mut egui::Ui, label: &str, widget: crate::theme::kit::DragValue<'_>| {
             ui.horizontal(|ui| {
                 ui.add_sized([96.0, 18.0], egui::Label::new(label));
                 ui.add(widget);
             });
         };
-        row(ui, "Size", egui::DragValue::new(&mut shape.size).range(0.01..=1000.0).speed(0.01).suffix(" m"));
-        row(ui, "Depth", egui::DragValue::new(&mut shape.extrude).range(0.0..=100.0).speed(0.002).suffix(" m").max_decimals(3));
-        row(ui, "Bevel", egui::DragValue::new(&mut shape.bevel).range(0.0..=10.0).speed(0.001).suffix(" m").max_decimals(3));
-        row(ui, "Smoothness", egui::DragValue::new(&mut shape.resolution).range(1..=16).speed(0.05));
-        row(ui, "Letter gap", egui::DragValue::new(&mut shape.spacing).range(-0.5..=5.0).speed(0.005));
-        row(ui, "Line gap", egui::DragValue::new(&mut shape.line).range(0.2..=10.0).speed(0.01));
+        row(ui, "Size", crate::theme::kit::DragValue::new(&mut shape.size).range(0.01..=1000.0).speed(0.01).suffix(" m"));
+        row(
+            ui,
+            "Depth",
+            crate::theme::kit::DragValue::new(&mut shape.extrude).range(0.0..=100.0).speed(0.002).suffix(" m").max_decimals(3),
+        );
+        row(ui, "Bevel", crate::theme::kit::DragValue::new(&mut shape.bevel).range(0.0..=10.0).speed(0.001).suffix(" m").max_decimals(3));
+        row(ui, "Smoothness", crate::theme::kit::DragValue::new(&mut shape.resolution).range(1..=16).speed(0.05));
+        row(ui, "Letter gap", crate::theme::kit::DragValue::new(&mut shape.spacing).range(-0.5..=5.0).speed(0.005));
+        row(ui, "Line gap", crate::theme::kit::DragValue::new(&mut shape.line).range(0.2..=10.0).speed(0.01));
         ui.horizontal(|ui| {
             ui.add_sized([96.0, 18.0], egui::Label::new("Align"));
             for (k, l) in ["Left", "Middle", "Right"].iter().enumerate() {
-                ui.selectable_value(&mut shape.align, k as u8, *l);
+                crate::theme::kit::selectable_value(ui, &mut shape.align, k as u8, *l);
             }
         });
         if shape != before {

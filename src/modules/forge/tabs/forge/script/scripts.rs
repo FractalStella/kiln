@@ -223,7 +223,7 @@ pub(super) fn new_script_window(
     let mut close: bool = false;
     egui::Window::new("Add a script").collapsible(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).default_width(560.0).show(ctx, |ui| { theme::dialog_look(ui); ui.set_width(560.0f32.min(ctx.content_rect().width() - 60.0));
         ui.label(RichText::new("Name").color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
-        let name_box = ui.add(egui::TextEdit::singleline(name).hint_text("mover").desired_width(f32::INFINITY));
+        let name_box = ui.add(crate::theme::kit::TextEdit::singleline(name).hint_text("mover").desired_width(f32::INFINITY));
         theme::autofocus(&name_box);
         ui.add_space(theme::GAP);
         ui.label(RichText::new("Language").color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
@@ -243,7 +243,7 @@ pub(super) fn new_script_window(
         ui.horizontal_wrapped(|ui| {
             for (index, (label, blurb)) in TEMPLATES.iter().enumerate() {
                 if *kind == SHARP && !matches!(index, 0 | 1 | 3) { continue; }
-                ui.selectable_value(template, index as u8, *label).on_hover_text(*blurb);
+                crate::theme::kit::selectable_value(ui, template, index as u8, *label).on_hover_text(*blurb);
             }
         });
         ui.label(RichText::new(TEMPLATES[(*template as usize).min(TEMPLATES.len() - 1)].1).color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
@@ -266,7 +266,7 @@ pub(super) fn new_script_window(
         ui.label(RichText::new(if stem.is_empty() { "Saved in the project.".to_string() } else { format!("It will be saved as {relative}") }).color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
         let mut loose = false;
         if let Some((part, class)) = attach.as_ref() {
-            ui.horizontal_wrapped(|ui| { ui.label(RichText::new(format!("It will be attached to {} ({})", if part == "." { "the scene root" } else { part.as_str() }, kinds::label(class))).color(theme::ACCENT).size(crate::theme::text::BODY)); if ui.small_button("Don't attach").clicked() { loose = true; } });
+            ui.horizontal_wrapped(|ui| { ui.label(RichText::new(format!("It will be attached to {} ({})", if part == "." { "the scene root" } else { part.as_str() }, kinds::label(class))).color(theme::ACCENT).size(crate::theme::text::BODY)); if crate::theme::kit::small_button(ui, "Don't attach").clicked() { loose = true; } });
         }
         if clash {
             ui.label(RichText::new("A script with that name already exists.").color(crate::theme::DANGER));
@@ -401,7 +401,11 @@ impl Engine {
                     ui.indent(id, |ui| {
                         for (name, kind, line) in variables.iter() {
                             ui.horizontal(|ui| {
-                                if ui.add(egui::Button::new(name.as_str()).small()).on_hover_text(format!("Line {}", line + 1)).clicked() {
+                                if ui
+                                    .add(crate::theme::kit::Button::new(name.as_str()).small())
+                                    .on_hover_text(format!("Line {}", line + 1))
+                                    .clicked()
+                                {
                                     acts.push(Act::OpenFile(source.clone()));
                                 }
                                 ui.add(
@@ -537,9 +541,9 @@ impl Engine {
                 }
             });
         });
-        ui.add(egui::TextEdit::singleline(&mut this.xf.x.code_q).hint_text("Find a script").desired_width(f32::INFINITY));
+        ui.add(crate::theme::kit::TextEdit::singleline(&mut this.xf.x.code_q).hint_text("Find a script").desired_width(f32::INFINITY));
         if addon_count > 0 {
-            ui.checkbox(&mut this.xf.x.code.addons, format!("Show addon scripts ({addon_count})"));
+            crate::theme::kit::checkbox(ui, &mut this.xf.x.code.addons, format!("Show addon scripts ({addon_count})"));
         }
         let needle: String = this.xf.x.code_q.to_lowercase();
         if entries.is_empty() {

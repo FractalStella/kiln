@@ -263,7 +263,7 @@ impl Tab for TeamTab {
                                 let label = if m.name.trim().is_empty() { "New person".to_string() } else { m.name.clone() };
                                 if ui
                                     .add(
-                                        egui::Button::selectable(
+                                        crate::theme::kit::Button::selectable(
                                             k == self.sel,
                                             if m.role.is_empty() { label } else { format!("{label}  ·  {}", m.role) },
                                         )
@@ -338,7 +338,7 @@ impl Tab for TeamTab {
                             ] {
                                 ui.label(egui::RichText::new(label).color(theme::TEXT_SECONDARY));
                                 ui.add(
-                                    egui::TextEdit::singleline(value)
+                                    crate::theme::kit::TextEdit::singleline(value)
                                         .id(egui::Id::unique(("team_field", label)))
                                         .hint_text(hint)
                                         .desired_width(320.0),
@@ -363,7 +363,7 @@ impl Tab for TeamTab {
                             });
                             ui.end_row();
                             ui.label(egui::RichText::new("Notes").color(theme::TEXT_SECONDARY));
-                            ui.add(egui::TextEdit::multiline(&mut m.notes).desired_rows(3).desired_width(320.0));
+                            ui.add(crate::theme::kit::TextEdit::multiline(&mut m.notes).desired_rows(3).desired_width(320.0));
                             ui.end_row();
                         });
                         ui.add_space(10.0);

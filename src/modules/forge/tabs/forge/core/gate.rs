@@ -389,7 +389,7 @@ impl Engine {
             ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
                 ui.label(RichText::new("Name").size(theme::text::SMALL).color(theme::TEXT_SECONDARY));
                 let name = ui.add(
-                    egui::TextEdit::singleline(&mut w.name)
+                    crate::theme::kit::TextEdit::singleline(&mut w.name)
                         .id(egui::Id::unique("new_game_name"))
                         .desired_width(f32::INFINITY)
                         .font(egui::FontId::proportional(theme::text::HEADING)),
@@ -452,10 +452,11 @@ impl Engine {
 
     /// The game's name as a button: a list of the project's games to switch to, and the ways to add one.
     pub(super) fn game_switcher(&mut self, ui: &mut egui::Ui, name: &str) -> Option<Pick> {
-        let button = egui::Button::new(RichText::new(format!("{name}  ▾")).size(theme::text::DISPLAY).strong().color(theme::TEXT))
-            .fill(theme::DOCK)
-            .stroke(egui::Stroke::new(1.0, theme::SEPARATOR))
-            .corner_radius(8.0);
+        let button =
+            crate::theme::kit::Button::new(RichText::new(format!("{name}  ▾")).size(theme::text::DISPLAY).strong().color(theme::TEXT))
+                .fill(theme::DOCK)
+                .stroke(egui::Stroke::new(1.0, theme::SEPARATOR))
+                .corner_radius(8.0);
         let r = ui.add(button).on_hover_text("Switch game, or add one to this project");
         let folder = workspace::current_folder()?;
         let games = self.gate_games(&folder);

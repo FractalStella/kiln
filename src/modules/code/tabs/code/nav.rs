@@ -170,7 +170,7 @@ impl Code {
         entry(ui, &mut pick, "usings", "Remove and Sort Usings", "", csharp);
         entry(ui, &mut pick, "format", "Format Document", "Alt+Shift+F", cs);
         ui.separator();
-        ui.menu_button("Breakpoint", |ui| {
+        crate::theme::kit::menu_button(ui, "Breakpoint", |ui| {
             entry(ui, &mut pick, "bp", if has_bp { "Delete Breakpoint" } else { "Insert Breakpoint" }, "F9", true);
             entry(ui, &mut pick, "bp_if", "Conditions...", "", true);
         });
@@ -180,12 +180,12 @@ impl Code {
         entry(ui, &mut pick, "copy", "Copy", "Ctrl+C", true);
         entry(ui, &mut pick, "paste", "Paste", "Ctrl+V", true);
         ui.separator();
-        ui.menu_button("Outlining", |ui| {
+        crate::theme::kit::menu_button(ui, "Outlining", |ui| {
             entry(ui, &mut pick, "fold_toggle", "Toggle Outlining Expansion", "", true);
             entry(ui, &mut pick, "fold_all", "Collapse to Definitions", "", true);
             entry(ui, &mut pick, "unfold_all", "Expand All Outlining", "", true);
         });
-        ui.menu_button("Git", |ui| {
+        crate::theme::kit::menu_button(ui, "Git", |ui| {
             entry(ui, &mut pick, "diff", "Compare with Last Commit", "", true);
             entry(ui, &mut pick, "blame", "Show Who Changed Each Line", "", true);
             entry(ui, &mut pick, "history", "Earlier Versions of This File", "", true);

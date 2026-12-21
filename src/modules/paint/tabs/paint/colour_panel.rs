@@ -140,7 +140,7 @@ impl Paint {
             let r = ui
                 .add_sized(
                     egui::vec2(hex_w, SWATCH),
-                    egui::TextEdit::singleline(hex)
+                    crate::theme::kit::TextEdit::singleline(hex)
                         .font(egui::FontId::monospace(crate::theme::text::PANEL))
                         .align(egui::Align2::LEFT_CENTER)
                         .hint_text("#ff7a2e"),

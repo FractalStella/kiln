@@ -20,3 +20,4 @@
 2026-12-18 Paint: View > Artboards (was Board), Rotate view works with several canvases (the board turns as one sheet) and leaves no black box, Space pans with the Rotate tool, hold H springs back, a hovering pen shows the full-size outline, zoom pill has a reset-rotation button, module menu button is named after its module (cards 248-253, 255).
 2026-12-20 Feature usage: ui::usage counts clicks (egui Clicked events) and action keys per module after a first-start yes, saved to usage.json in Kiln's data folder; File > Feature usage dashboard (used, shown but never used, Export, Add tester files); compiled only
 2026-12-21 Feature usage: shown controls read from egui's accessibility tree (every control, no per-widget hooks), value changes counted, all hooks in ui/usage.rs; compiled only
+2026-12-21 theme::kit: Kiln's own controls mirror egui's (one finish hook), every call site moved, CLAUDE.md rule, kit tests, code-reviewer check; compiled only

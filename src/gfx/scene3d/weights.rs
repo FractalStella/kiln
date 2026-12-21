@@ -722,8 +722,8 @@ impl BuildTab {
         };
         ui.horizontal(|ui| {
             ui.label("Paint");
-            ui.selectable_value(&mut self.wp.groups, false, "Bones");
-            ui.selectable_value(&mut self.wp.groups, true, "Vertex groups");
+            crate::theme::kit::selectable_value(ui, &mut self.wp.groups, false, "Bones");
+            crate::theme::kit::selectable_value(ui, &mut self.wp.groups, true, "Vertex groups");
         });
         if self.wp.groups {
             self.group_weight_panel(ui, scene, mesh);
@@ -734,7 +734,7 @@ impl BuildTab {
             let any = scene.objects.iter().any(|o| o.kind == ObjKind::Bone);
             ui.small(if any { "This mesh does not move with the bones yet." } else { "Draw bones with the Bone tool first." });
             if ui
-                .add_enabled(any, egui::Button::new("Bind with automatic weights"))
+                .add_enabled(any, crate::theme::kit::Button::new("Bind with automatic weights"))
                 .on_disabled_hover_text("There are no bones yet")
                 .clicked()
             {
@@ -760,7 +760,10 @@ impl BuildTab {
                 let name = scene.obj(*bone).map_or_else(|| "missing bone".to_string(), |o| o.name.clone());
                 ui.horizontal(|ui| {
                     let held = self.wp.locked.contains(bone);
-                    if ui.selectable_label(held, "lock").on_hover_text("A locked bone keeps its weights while you paint others").clicked() {
+                    if crate::theme::kit::selectable_label(ui, held, "lock")
+                        .on_hover_text("A locked bone keeps its weights while you paint others")
+                        .clicked()
+                    {
                         if held {
                             self.wp.locked.remove(bone);
                         } else {
@@ -768,7 +771,7 @@ impl BuildTab {
                         }
                     }
                     if ui
-                        .add(egui::Button::selectable(current == Some(k), name).right_text(
+                        .add(crate::theme::kit::Button::selectable(current == Some(k), name).right_text(
                             egui::RichText::new(counts[k].to_string()).color(if current == Some(k) {
                                 crate::theme::TEXT
                             } else {
@@ -791,7 +794,7 @@ impl BuildTab {
                 (WeightBrush::Blur, "Blur", "Even out neighbours. Shift does this with any brush"),
                 (WeightBrush::Gradient, "Gradient", "Drag a line: full value at the start, nothing at the end"),
             ] {
-                if ui.selectable_label(self.wp.brush == b, l).on_hover_text(tip).clicked() {
+                if crate::theme::kit::selectable_label(ui, self.wp.brush == b, l).on_hover_text(tip).clicked() {
                     self.wp.brush = b;
                 }
             }
@@ -809,7 +812,7 @@ impl BuildTab {
             ui.add(crate::theme::drag_value(&mut self.wp.radius).speed(0.01).range(0.02..=20.0)).on_hover_text("[ and ] change it");
         });
         let mut mirror = scene.obj(mesh).is_some_and(|o| o.sym_x);
-        if ui.checkbox(&mut mirror, "Paint both sides (X)").changed() {
+        if crate::theme::kit::checkbox(ui, &mut mirror, "Paint both sides (X)").changed() {
             if let Some(o) = scene.obj_mut(mesh) {
                 o.sym_x = mirror;
             }
@@ -853,8 +856,7 @@ impl BuildTab {
                 }
                 self.toast(format!("Removed {n} tiny weights"));
             }
-            if ui
-                .button("Copy +X to -X")
+            if crate::theme::btn_any(ui, "Copy +X to -X")
                 .on_hover_text("Copies the weights of the positive side to the other side, swapping left and right bones")
                 .clicked()
             {
@@ -884,14 +886,17 @@ impl BuildTab {
         for (i, name) in &list {
             ui.horizontal(|ui| {
                 let held = self.wp.locked_groups.contains(name);
-                if ui.selectable_label(held, "lock").on_hover_text("A locked group is left alone by painting and normalising").clicked() {
+                if crate::theme::kit::selectable_label(ui, held, "lock")
+                    .on_hover_text("A locked group is left alone by painting and normalising")
+                    .clicked()
+                {
                     if held {
                         self.wp.locked_groups.remove(name);
                     } else {
                         self.wp.locked_groups.insert(name.clone());
                     }
                 }
-                if ui.selectable_label(self.mk.group_at == *i, name).clicked() {
+                if crate::theme::kit::selectable_label(ui, self.mk.group_at == *i, name).clicked() {
                     self.mk.group_at = *i;
                 }
             });
@@ -913,7 +918,7 @@ impl BuildTab {
                 (WeightBrush::Blur, "Blur"),
                 (WeightBrush::Gradient, "Gradient"),
             ] {
-                ui.selectable_value(&mut self.wp.brush, b, l);
+                crate::theme::kit::selectable_value(ui, &mut self.wp.brush, b, l);
             }
         });
         ui.horizontal(|ui| {
@@ -929,7 +934,7 @@ impl BuildTab {
             ui.add(crate::theme::drag_value(&mut self.wp.radius).speed(0.01).range(0.02..=20.0));
         });
         if ui
-            .add_enabled(list.len() > 1, egui::Button::new("Normalise all groups"))
+            .add_enabled(list.len() > 1, crate::theme::kit::Button::new("Normalise all groups"))
             .on_disabled_hover_text("Needs two groups or more")
             .on_hover_text("Each vertex's group weights add up to one")
             .clicked()

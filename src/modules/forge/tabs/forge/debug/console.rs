@@ -276,8 +276,8 @@ impl Engine {
                     }
                 }
             }
-            ui.menu_button("⋯", |ui| {
-                ui.checkbox(&mut this.xf.x.out_collapse, "Fold repeats");
+            crate::theme::kit::menu_button(ui, "⋯", |ui| {
+                crate::theme::kit::checkbox(ui, &mut this.xf.x.out_collapse, "Fold repeats");
                 if crate::theme::btn(ui, "Copy everything").clicked() {
                     ui.ctx().copy_text(this.visible_log().join("\n"));
                     ui.close();
@@ -286,7 +286,7 @@ impl Engine {
             .response
             .on_hover_text("Fold repeats, copy everything");
             let room = (ui.available_width() - 190.0).clamp(90.0, 230.0);
-            ui.add(egui::TextEdit::singleline(&mut this.xf.x.out_find).hint_text("Search messages").desired_width(room));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut this.xf.x.out_find).hint_text("Search messages").desired_width(room));
             count_pill(ui, &mut this.xf.x.out_err, Level::Error, counts[2], "Errors");
             count_pill(ui, &mut this.xf.x.out_warn, Level::Warn, counts[1], "Warnings");
             count_pill(ui, &mut this.xf.x.out_info, Level::Info, counts[0], "Messages");

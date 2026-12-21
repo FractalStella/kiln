@@ -220,7 +220,7 @@ impl Rig2d {
             if crate::theme::btn(ui, "+ 2D handle").on_hover_text("2D drive: an X / Y pad").clicked() {
                 self.new_drive(true);
             }
-            ui.menu_button("Presets", |ui| {
+            crate::theme::kit::menu_button(ui, "Presets", |ui| {
                 crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "built for the selected layer / switch");
                 for k in ["Blink", "Mouth open", "Head turn 2D"] {
                     if crate::theme::btn_any(ui, k).clicked() {
@@ -259,7 +259,7 @@ impl Rig2d {
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     theme::drive_icon(ui, if selected { theme::ACCENT } else { theme::TEXT_SECONDARY });
-                    if ui.selectable_label(selected, egui::RichText::new(&d.name).strong()).clicked() {
+                    if crate::theme::kit::selectable_label(ui, selected, egui::RichText::new(&d.name).strong()).clicked() {
                         self.dr.sel = Some(id);
                     }
                     if self.dr.neutral.as_ref().is_some_and(|x| x.0 == id) {
@@ -398,7 +398,7 @@ impl Rig2d {
         let mut committed = false;
         let mut nd = d.clone();
         ui.horizontal(|ui| {
-            let r = ui.add(egui::TextEdit::singleline(&mut nd.name).desired_width(140.0));
+            let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut nd.name).desired_width(140.0));
             changed |= r.changed();
             committed |= r.lost_focus();
             let r = crate::forge_ui::toggle_resp(ui, &mut nd.two_d, "2D", "");
@@ -437,8 +437,8 @@ impl Rig2d {
                 let an =
                     |d: &Doc, i: Option<usize>| i.and_then(|i| d.nodes.get(i)).map_or("(none: absolute)".to_string(), |n| n.name.clone());
                 let cur = an(self.doc.as_ref().unwrap(), nd.anchor);
-                egui::ComboBox::from_id_salt(("danc", id)).selected_text(cur).width(120.0).show_ui(ui, |ui| {
-                    if ui.selectable_label(nd.anchor.is_none(), "(none: absolute)").clicked() {
+                crate::theme::kit::ComboBox::from_id_salt(("danc", id)).selected_text(cur).width(120.0).show_ui(ui, |ui| {
+                    if crate::theme::kit::selectable_label(ui, nd.anchor.is_none(), "(none: absolute)").clicked() {
                         nd.anchor = None;
                         changed = true;
                         committed = true;
@@ -456,7 +456,7 @@ impl Rig2d {
                         .map(|(i, n)| (i, n.name.clone()))
                         .collect();
                     for (i, n) in list {
-                        if ui.selectable_label(nd.anchor == Some(i), &n).clicked() {
+                        if crate::theme::kit::selectable_label(ui, nd.anchor == Some(i), &n).clicked() {
                             nd.anchor = Some(i);
                             changed = true;
                             committed = true;
@@ -496,7 +496,7 @@ impl Rig2d {
                 for (i, k) in keys.iter().enumerate() {
                     let on = (v[ax] - k).abs() < 1e-4;
                     let r = ui
-                        .add(egui::Button::new(format!("{k:.2}")).small().selected(on))
+                        .add(crate::theme::kit::Button::new(format!("{k:.2}")).small().selected(on))
                         .on_hover_text("Click: move the drive here. Right-click: remove this position (and its keyforms)");
                     if r.clicked() {
                         let mut t = v;
@@ -510,8 +510,7 @@ impl Rig2d {
             });
         }
         ui.horizontal_wrapped(|ui| {
-            if ui
-                .button("Add key position")
+            if crate::theme::btn_any(ui, "Add key position")
                 .on_hover_text("Adds the current value of the drive as a key position (a column / row of the keyform grid)")
                 .clicked()
             {
@@ -551,8 +550,7 @@ impl Rig2d {
         }
         ui.add_space(2.0);
         ui.horizontal_wrapped(|ui| {
-            if ui
-                .button("Key drive value")
+            if crate::theme::btn_any(ui, "Key drive value")
                 .on_hover_text(
                     "Record the current value at the playhead (the clip then animates this drive; keys appear as a row in the dope sheet)",
                 )
@@ -579,8 +577,7 @@ impl Rig2d {
                 crate::forge_ui::Tone::Gold,
                 "1. Move the drive to a key position (or press Add key position).  2. Start posing.  3. Edit layers / bones / meshes in Setup.  4. Record.",
             );
-            if ui
-                .button("Start posing")
+            if crate::theme::btn_any(ui, "Start posing")
                 .on_hover_text("Captures the neutral pose and hides this drive's own effect so you edit the raw layers / bones")
                 .clicked()
             {
@@ -594,8 +591,7 @@ impl Rig2d {
                     "selected only",
                     "Record only the selected layer / bone instead of everything touched since posing started",
                 );
-                if ui
-                    .button("Record binding")
+                if crate::theme::btn_any(ui, "Record binding")
                     .on_hover_text("Stores the deltas vs. the neutral pose at this key position, then puts the layers back to neutral")
                     .clicked()
                 {
@@ -642,12 +638,12 @@ impl Rig2d {
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     let before = b.interp;
-                    egui::ComboBox::from_id_salt(("bint", id, bi))
+                    crate::theme::kit::ComboBox::from_id_salt(("bint", id, bi))
                         .selected_text(if b.interp == Interp::Linear { "linear" } else { "bezier" })
                         .width(70.0)
                         .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut b.interp, Interp::Linear, "linear");
-                            ui.selectable_value(&mut b.interp, Interp::Bezier, "bezier (ease)");
+                            crate::theme::kit::selectable_value(ui, &mut b.interp, Interp::Linear, "linear");
+                            crate::theme::kit::selectable_value(ui, &mut b.interp, Interp::Bezier, "bezier (ease)");
                         });
                     if before != b.interp {
                         changed = true;
@@ -741,7 +737,7 @@ impl Rig2d {
     fn add_binding_menu(&mut self, ui: &mut egui::Ui, nd: &mut Drive, changed: &mut bool, committed: &mut bool) {
         let sel = self.sel;
         let Some(doc) = &self.doc else { return };
-        ui.menu_button("+ Add binding", |ui| {
+        crate::theme::kit::menu_button(ui, "+ Add binding", |ui| {
             let mut add: Option<Prop> = None;
             match sel {
                 Sel::None => {
@@ -770,7 +766,7 @@ impl Rig2d {
                         if crate::theme::btn(ui, "Mesh deform").clicked() {
                             add = Some(Prop::Ffd(n));
                         }
-                        ui.menu_button("Effect parameter", |ui| {
+                        crate::theme::kit::menu_button(ui, "Effect parameter", |ui| {
                             for f in &l.fx {
                                 let Some(def) = fx_def(&f.ty) else { continue };
                                 ui.label(egui::RichText::new(def.label).small().weak());
@@ -790,7 +786,7 @@ impl Rig2d {
                             }
                         });
                         if doc.ext.liquids.contains_key(&n) {
-                            ui.menu_button("Liquid parameter", |ui| {
+                            crate::theme::kit::menu_button(ui, "Liquid parameter", |ui| {
                                 for k in LIQUID_KEYS {
                                     if crate::theme::btn_any(ui, k).clicked() {
                                         add = Some(Prop::Liquid { node: n, key: k.into() });
@@ -801,7 +797,7 @@ impl Rig2d {
                         }
                     }
                     if let Some(e) = doc.fx.effect_layers.get(&n) {
-                        ui.menu_button("Screen FX parameter", |ui| {
+                        crate::theme::kit::menu_button(ui, "Screen FX parameter", |ui| {
                             for it in &e.stack.items {
                                 let Some(tp) = it.template() else { continue };
                                 ui.label(egui::RichText::new(tp.label).small().weak());

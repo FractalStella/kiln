@@ -241,10 +241,10 @@ fn header(ui: &mut egui::Ui, view: &mut View, all: &[Brush], shelf: &library::Sh
         mode = list_view::mode_button(ui, DOCK);
         let count = |cat: Category| all.iter().filter(|b| in_category(b, cat, shelf, mine)).count();
         let mut cat = view.category;
-        egui::ComboBox::from_id_salt("paint_brush_category").width(CATEGORY_W).selected_text(cat.name()).show_ui(ui, |ui| {
+        crate::theme::kit::ComboBox::from_id_salt("paint_brush_category").width(CATEGORY_W).selected_text(cat.name()).show_ui(ui, |ui| {
             for c in std::iter::once(Category::All).chain(categories()) {
                 let n = count(c);
-                ui.selectable_value(&mut cat, c, format!("{}  {n}", c.name()))
+                crate::theme::kit::selectable_value(ui, &mut cat, c, format!("{}  {n}", c.name()))
                     .on_hover_text(format!("Show the {n} brushes in {}", c.name()));
             }
         });
@@ -256,7 +256,7 @@ fn header(ui: &mut egui::Ui, view: &mut View, all: &[Brush], shelf: &library::Sh
             let (icon, _) = ui.allocate_exact_size(vec2(size::ICON, size::ICON), Sense::hover());
             crate::theme::glyph(ui.painter(), "search", icon.center(), crate::theme::TEXT_MUTED);
             ui.add(
-                egui::TextEdit::singleline(&mut view.query)
+                crate::theme::kit::TextEdit::singleline(&mut view.query)
                     .id(egui::Id::unique("paint_library_search"))
                     // Short so it fits beside the category drop-down in a narrow dock; the tip says the rest.
                     .hint_text("Search")

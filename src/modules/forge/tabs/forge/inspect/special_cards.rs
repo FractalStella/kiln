@@ -73,7 +73,7 @@ impl Engine {
                 );
                 let mut colour: Color32 =
                     to_color32(self.material_value("albedo_color").and_then(|text| parse_color(&text)).unwrap_or([1.0, 1.0, 1.0, 1.0]));
-                if ui.color_edit_button_srgba(&mut colour).changed() {
+                if crate::theme::kit::color_edit_button_srgba(ui, &mut colour).changed() {
                     self.set_material(acts, "albedo_color", color_text(from_color32(colour)));
                 }
             });
@@ -85,7 +85,7 @@ impl Engine {
                         [84.0, theme::ROW_H],
                         egui::Label::new(RichText::new(label).color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY)),
                     );
-                    if ui.add(egui::Slider::new(&mut value, 0.0..=top).show_value(true)).changed() {
+                    if ui.add(crate::theme::kit::Slider::new(&mut value, 0.0..=top).show_value(true)).changed() {
                         self.set_material(acts, name, format!("{value:.3}"));
                         if name == "emission_energy_multiplier" {
                             self.set_material(acts, "emission_enabled", (value > 0.0).to_string());
@@ -121,7 +121,7 @@ impl Engine {
                         egui::Label::new(RichText::new(label).color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY)),
                     );
                     let shown = if current.is_empty() { "none".to_string() } else { current.rsplit('/').next().unwrap_or("").to_string() };
-                    ui.menu_button(shown, |ui| {
+                    crate::theme::kit::menu_button(ui, shown, |ui| {
                         if crate::theme::btn(ui, "None").clicked() {
                             self.set_material(acts, name, String::new());
                             ui.close();
@@ -240,7 +240,7 @@ impl Engine {
                         );
                         let mut changed: bool = false;
                         for angle in angles.iter_mut() {
-                            changed |= ui.add(egui::DragValue::new(angle).speed(0.5).suffix("°")).changed();
+                            changed |= ui.add(crate::theme::kit::DragValue::new(angle).speed(0.5).suffix("°")).changed();
                         }
                         if changed {
                             acts.push(Act::Call("bone_set", json!([self.sel.clone(), index, angles[0], angles[1], angles[2]]), Rk::Mut));
@@ -255,7 +255,7 @@ impl Engine {
                             );
                             let mut moved = false;
                             for v in place.iter_mut() {
-                                moved |= ui.add(egui::DragValue::new(v).speed(0.005).max_decimals(3)).changed();
+                                moved |= ui.add(crate::theme::kit::DragValue::new(v).speed(0.005).max_decimals(3)).changed();
                             }
                             if moved {
                                 acts.push(Act::Call("bone_move", json!([self.sel.clone(), index, place[0], place[1], place[2]]), Rk::Mut));
@@ -276,23 +276,21 @@ impl Engine {
                     acts.push(Act::Call("particles", json!([self.sel.clone(), "restart", "", 0]), Rk::Quiet));
                 }
                 if graphics
-                    && ui
-                        .button(if flat { "Fit visibility rect" } else { "Fit visibility box" })
+                    && crate::theme::btn_any(ui, if flat { "Fit visibility rect" } else { "Fit visibility box" })
                         .on_hover_text("Sizes the box the camera checks to where the particles are now, so they are not cut off")
                         .clicked()
                 {
                     acts.push(Act::Call("particles", json!([self.sel.clone(), "bounds", "", 0]), Rk::Mut));
                 }
                 if graphics
-                    && ui
-                        .button("Convert to CPU particles")
+                    && crate::theme::btn_any(ui, "Convert to CPU particles")
                         .on_hover_text("Run on the processor, for older graphics cards and the web")
                         .clicked()
                 {
                     acts.push(Act::Call("particles", json!([self.sel.clone(), "to_cpu", "", 0]), Rk::Mut));
                 }
                 if !flat {
-                    ui.menu_button("Emit from a mesh ▾", |ui| {
+                    crate::theme::kit::menu_button(ui, "Emit from a mesh ▾", |ui| {
                         let meshes: Vec<String> = self.scene.as_ref().map_or_else(Vec::new, |scene| {
                             tree_nodes(&scene.tree)
                                 .into_iter()
@@ -388,10 +386,13 @@ impl Engine {
             || class == "Path2D"
         {
             card(ui, "Outline", Glyph::Shape, |ui| {
-                if ui
-                    .selectable_label(self.xf.x.poly.on, if self.xf.x.poly.on { "Editing points" } else { "Edit the points" })
-                    .on_hover_text("Drag points, click an edge to add one, Alt+click a point to remove it  P")
-                    .clicked()
+                if crate::theme::kit::selectable_label(
+                    ui,
+                    self.xf.x.poly.on,
+                    if self.xf.x.poly.on { "Editing points" } else { "Edit the points" },
+                )
+                .on_hover_text("Drag points, click an edge to add one, Alt+click a point to remove it  P")
+                .clicked()
                 {
                     acts.push(Act::TogglePolyEdit);
                 }

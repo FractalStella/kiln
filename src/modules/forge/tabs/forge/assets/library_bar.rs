@@ -106,7 +106,7 @@ impl Engine {
     fn library_back(&mut self, ui: &mut egui::Ui) {
         let can = !self.xf.x.lib.back.is_empty() || !self.xf.x.lib_dir.is_empty();
         if ui
-            .add_enabled(can, egui::Button::new("‹").min_size(vec2(28.0, crate::theme::size::CONTROL)))
+            .add_enabled(can, crate::theme::kit::Button::new("‹").min_size(vec2(28.0, crate::theme::size::CONTROL)))
             .on_disabled_hover_text("Nothing to go back to")
             .on_hover_text("Back to the folder before")
             .clicked()
@@ -122,7 +122,7 @@ impl Engine {
     }
 
     fn library_more(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, project: &Path) {
-        ui.menu_button("⋯", |ui| {
+        crate::theme::kit::menu_button(ui, "⋯", |ui| {
             if crate::theme::btn_if(ui, !self.xf.x.lib.forward.is_empty(), "Forward again")
                 .on_disabled_hover_text("Nothing to go forward to")
                 .clicked()
@@ -135,7 +135,7 @@ impl Engine {
             }
             self.load_favorites(project);
             let favorites = self.xf.x.lib.favorites.clone();
-            ui.menu_button("★ Favourites", |ui| {
+            crate::theme::kit::menu_button(ui, "★ Favourites", |ui| {
                 if favorites.is_empty() {
                     ui.label("Right-click a file or folder to add it here");
                 }
@@ -159,19 +159,18 @@ impl Engine {
                 ui.close();
             }
             ui.separator();
-            ui.menu_button("Sort by", |ui| {
+            crate::theme::kit::menu_button(ui, "Sort by", |ui| {
                 for (index, name) in super::libx::SORTS.iter().enumerate() {
-                    if ui.radio(self.xf.x.lib.sort as usize == index, *name).clicked() {
+                    if crate::theme::kit::radio(ui, self.xf.x.lib.sort as usize == index, *name).clicked() {
                         self.xf.x.lib.sort = index as u8;
                         self.xf.x.lib_cache = None;
                         ui.close();
                     }
                 }
             });
-            ui.checkbox(&mut self.xf.x.lib_tree, "Folders beside the files");
+            crate::theme::kit::checkbox(ui, &mut self.xf.x.lib_tree, "Folders beside the files");
             let mut internal: bool = super::library::SHOW_INTERNAL.load(std::sync::atomic::Ordering::Relaxed);
-            if ui
-                .checkbox(&mut internal, "Show Kiln's own files")
+            if crate::theme::kit::checkbox(ui, &mut internal, "Show Kiln's own files")
                 .on_hover_text("The kiln folder and story sources (.kdlg) are Kiln's working files, hidden unless you want them")
                 .changed()
             {
@@ -180,7 +179,7 @@ impl Engine {
             if self.xf.lib_view == 0 {
                 ui.horizontal(|ui| {
                     ui.label("Picture size");
-                    ui.add(egui::Slider::new(&mut self.xf.lib_size, 56.0..=200.0).show_value(false))
+                    ui.add(crate::theme::kit::Slider::new(&mut self.xf.lib_size, 56.0..=200.0).show_value(false))
                         .on_hover_text("Ctrl+scroll does this too");
                 });
             }
@@ -190,11 +189,12 @@ impl Engine {
     }
 
     fn library_new(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, here: &Path) {
-        let button =
-            egui::Button::new(RichText::new("+ New").font(FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT))
-                .fill(theme::CONTROL)
-                .min_size(vec2(0.0, crate::theme::size::CONTROL));
-        egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
+        let button = crate::theme::kit::Button::new(
+            RichText::new("+ New").font(FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT),
+        )
+        .fill(theme::CONTROL)
+        .min_size(vec2(0.0, crate::theme::size::CONTROL));
+        crate::theme::kit::MenuButton::from_button(button).ui(ui, |ui| {
             super::library::new_scene_menu(ui, here, acts);
             ui.separator();
             if crate::theme::btn(ui, "Folder...").clicked() {
@@ -245,7 +245,7 @@ impl Engine {
                     self.library_chips(ui, content);
                 }
                 let room = if wide { 160.0 } else { (ui.available_width() * 0.45).clamp(70.0, 220.0) };
-                ui.add(egui::TextEdit::singleline(&mut query).hint_text("Find files: name, *.png").desired_width(room));
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut query).hint_text("Find files: name, *.png").desired_width(room));
                 if ui.available_width() > 90.0 {
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                         self.library_back(ui);
@@ -357,7 +357,7 @@ impl Engine {
                 });
                 ui.add_sized(
                     vec2(ui.available_width(), 27.0),
-                    egui::Button::new(rich).fill(if primary { theme::ACCENT } else { theme::DOCK }).truncate(),
+                    crate::theme::kit::Button::new(rich).fill(if primary { theme::ACCENT } else { theme::DOCK }).truncate(),
                 )
                 .on_hover_text(tip)
                 .clicked()

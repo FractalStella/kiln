@@ -301,7 +301,7 @@ impl WaveEdit {
         let mut chosen = None;
         ui.horizontal_wrapped(|ui| {
             for (i, name) in names.iter().enumerate() {
-                if ui.selectable_label(i == self.at, name).clicked() {
+                if crate::theme::kit::selectable_label(ui, i == self.at, name).clicked() {
                     chosen = Some(i);
                 }
             }
@@ -315,11 +315,13 @@ impl WaveEdit {
         }
         let before = self.strip.clone();
         ui.horizontal_wrapped(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.strip.name).desired_width(110.0));
-            ui.add(egui::DragValue::new(&mut self.strip.gain_db).range(-48.0..=12.0).speed(0.2).suffix(" dB").prefix("Volume "));
-            ui.add(egui::DragValue::new(&mut self.strip.pan).range(-1.0..=1.0).speed(0.02).prefix("Pan "))
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.strip.name).desired_width(110.0));
+            ui.add(
+                crate::theme::kit::DragValue::new(&mut self.strip.gain_db).range(-48.0..=12.0).speed(0.2).suffix(" dB").prefix("Volume "),
+            );
+            ui.add(crate::theme::kit::DragValue::new(&mut self.strip.pan).range(-1.0..=1.0).speed(0.02).prefix("Pan "))
                 .on_hover_text("-1 is left, 1 is right");
-            ui.checkbox(&mut self.strip.mute, "Mute");
+            crate::theme::kit::checkbox(ui, &mut self.strip.mute, "Mute");
             if crate::theme::btn_if(ui, !self.others.is_empty(), crate::theme::danger("Remove track"))
                 .on_disabled_hover_text("This is the only track")
                 .clicked()
@@ -738,19 +740,19 @@ impl WaveEdit {
         let mut fx = None;
         let (can_undo, can_redo) = (self.undo.last().map(|u| u.3), self.redo.last().map(|u| u.3));
         let item = |ui: &mut egui::Ui, act: &mut Vec<&'static str>, what: &'static str, label: &str, keys: &str| {
-            if ui.add(egui::Button::new(label).shortcut_text(keys)).clicked() {
+            if ui.add(crate::theme::kit::Button::new(label).shortcut_text(keys)).clicked() {
                 act.push(what);
                 ui.close();
             }
         };
         egui::MenuBar::new().ui(ui, |ui| {
-            ui.menu_button("Sound", |ui| {
+            crate::theme::kit::menu_button(ui, "Sound", |ui| {
                 ui.set_min_width(250.0);
                 item(ui, &mut act, "open", "Open or add audio…", "Ctrl+O");
                 item(ui, &mut act, "export", "Export as WAV…", "Ctrl+Shift+E");
                 item(ui, &mut act, "bank", "Send to the sound bank", "");
             });
-            ui.menu_button("Edit", |ui| {
+            crate::theme::kit::menu_button(ui, "Edit", |ui| {
                 ui.set_min_width(250.0);
                 item(ui, &mut act, "undo", &can_undo.map_or("Undo".to_string(), |u| format!("Undo {u}")), "Ctrl+Z");
                 item(ui, &mut act, "redo", &can_redo.map_or("Redo".to_string(), |u| format!("Redo {u}")), "Ctrl+Y");
@@ -764,14 +766,14 @@ impl WaveEdit {
                 item(ui, &mut act, "trim", "Trim to selection", "Ctrl+T");
                 item(ui, &mut act, "silence", "Silence audio", "Ctrl+L");
             });
-            ui.menu_button("Select", |ui| {
+            crate::theme::kit::menu_button(ui, "Select", |ui| {
                 ui.set_min_width(250.0);
                 item(ui, &mut act, "all", "All", "Ctrl+A");
                 item(ui, &mut act, "none", "None", "Ctrl+Shift+A");
                 item(ui, &mut act, "from_start", "Start of track to cursor", "Shift+Home");
                 item(ui, &mut act, "to_end", "Cursor to end of track", "Shift+End");
             });
-            ui.menu_button("View", |ui| {
+            crate::theme::kit::menu_button(ui, "View", |ui| {
                 ui.set_min_width(250.0);
                 item(ui, &mut act, "zoom_in", "Zoom in", "Ctrl+1");
                 item(ui, &mut act, "zoom_normal", "Zoom normal", "Ctrl+2");
@@ -779,7 +781,7 @@ impl WaveEdit {
                 item(ui, &mut act, "zoom_sel", "Zoom to selection", "Ctrl+E");
                 item(ui, &mut act, "fit", "Fit to width", "Ctrl+Shift+F");
             });
-            ui.menu_button("Transport", |ui| {
+            crate::theme::kit::menu_button(ui, "Transport", |ui| {
                 ui.set_min_width(250.0);
                 item(ui, &mut act, "play", "Play / stop", "Space");
                 item(ui, &mut act, "loop", "Loop play", "Shift+Space");
@@ -788,7 +790,7 @@ impl WaveEdit {
                 item(ui, &mut act, "start", "Skip to start", "Home");
                 item(ui, &mut act, "end", "Skip to end", "End");
             });
-            ui.menu_button("Effect", |ui| {
+            crate::theme::kit::menu_button(ui, "Effect", |ui| {
                 ui.set_min_width(230.0);
                 for (f, label, ask) in [
                     (Fx::Amplify, "Amplify…", Some(3.0)),
@@ -833,10 +835,10 @@ impl WaveEdit {
                     ui.set_width(card.width() - 24.0);
                     ui.vertical_centered(|ui| {
                         ui.label(RichText::new("Edit a sound").size(crate::theme::text::HEADING).strong());
-                        if ui.add_sized([240.0, 28.0], egui::Button::new("Open audio…")).clicked() {
+                        if ui.add_sized([240.0, 28.0], crate::theme::kit::Button::new("Open audio…")).clicked() {
                             self.todo.push("open");
                         }
-                        if ui.add_sized([240.0, 28.0], egui::Button::new("Record (R)")).clicked() {
+                        if ui.add_sized([240.0, 28.0], crate::theme::kit::Button::new("Record (R)")).clicked() {
                             self.todo.push("record");
                         }
                         ui.label(RichText::new("Or drop WAV, OGG, MP3 or FLAC here").small().color(theme::TEXT_MUTED));
@@ -1051,7 +1053,10 @@ impl Tab for WaveEdit {
                     if ui
                         .add_sized(
                             [54.0, 30.0],
-                            egui::Button::new(label).wrap_mode(egui::TextWrapMode::Extend).selected(on).min_size(vec2(54.0, 30.0)),
+                            crate::theme::kit::Button::new(label)
+                                .wrap_mode(egui::TextWrapMode::Extend)
+                                .selected(on)
+                                .min_size(vec2(54.0, 30.0)),
                         )
                         .on_hover_text(tip)
                         .clicked()
@@ -1073,7 +1078,7 @@ impl Tab for WaveEdit {
                 if let Some(s) = secs {
                     ui.label(RichText::new(format!("● recording {s:.1} s")).color(theme::DANGER));
                 }
-                ui.add(egui::TextEdit::singleline(name).desired_width(150.0).hint_text("name"));
+                ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(150.0).hint_text("name"));
             });
             self.todo.extend(act);
         });
@@ -1085,11 +1090,19 @@ impl Tab for WaveEdit {
                 let (mut start, mut end) = (a as f64 / rate, b as f64 / rate);
                 ui.label("Selection start");
                 let s = ui
-                    .add(egui::DragValue::new(&mut start).range(0.0..=n as f64 / rate).speed(0.01).fixed_decimals(3).suffix(" s"))
+                    .add(
+                        crate::theme::kit::DragValue::new(&mut start)
+                            .range(0.0..=n as f64 / rate)
+                            .speed(0.01)
+                            .fixed_decimals(3)
+                            .suffix(" s"),
+                    )
                     .changed();
                 ui.label("end");
                 let e = ui
-                    .add(egui::DragValue::new(&mut end).range(0.0..=n as f64 / rate).speed(0.01).fixed_decimals(3).suffix(" s"))
+                    .add(
+                        crate::theme::kit::DragValue::new(&mut end).range(0.0..=n as f64 / rate).speed(0.01).fixed_decimals(3).suffix(" s"),
+                    )
                     .changed();
                 if s || e {
                     self.from = (start * rate) as usize;

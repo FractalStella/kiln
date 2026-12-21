@@ -242,7 +242,7 @@ impl Rig2d {
                     }
                     let mut nm = name.clone();
                     let r = ui.add(
-                        egui::TextEdit::singleline(&mut nm)
+                        crate::theme::kit::TextEdit::singleline(&mut nm)
                             .id(egui::Id::unique("rig_name"))
                             .desired_width(ui.available_width())
                             .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())),
@@ -268,9 +268,9 @@ impl Rig2d {
                     ui.add_sized([62.0, 18.0], egui::Label::new("Blend")).on_hover_text(
                         "How the layer mixes with what is below it. Shows in the preview, sprite sheets, GIF and video; .glb uses Normal.",
                     );
-                    egui::ComboBox::from_id_salt(("blend", id)).selected_text(b.label()).show_ui(ui, |ui| {
+                    crate::theme::kit::ComboBox::from_id_salt(("blend", id)).selected_text(b.label()).show_ui(ui, |ui| {
                         for x in Blend::ALL {
-                            ui.selectable_value(&mut b, x, x.label());
+                            crate::theme::kit::selectable_value(ui, &mut b, x, x.label());
                         }
                     });
                 });
@@ -287,7 +287,7 @@ impl Rig2d {
                 let mut gp = gp0;
                 let mut b = gp.blend();
                 ui.horizontal(|ui| { ui.add_sized([62.0, 18.0], egui::Label::new("Blend"));
-                    crate::theme::enabled_group(ui, gp.isolated, "Turn Isolate on to give the group a blend mode", |ui| { egui::ComboBox::from_id_salt(("gblend", id)).selected_text(b.label()).show_ui(ui, |ui| { for x in Blend::ALL { ui.selectable_value(&mut b, x, x.label()); } }); });
+                    crate::theme::enabled_group(ui, gp.isolated, "Turn Isolate on to give the group a blend mode", |ui| { crate::theme::kit::ComboBox::from_id_salt(("gblend", id)).selected_text(b.label()).show_ui(ui, |ui| { for x in Blend::ALL { crate::theme::kit::selectable_value(ui, &mut b, x, x.label()); } }); });
                     crate::forge_ui::toggle(ui, &mut gp.isolated, "Isolate", "On: the children are combined first, then the group's opacity and blend mode apply to the result (Photoshop / Clip Studio folders). Off: children draw straight onto what is below (pass through)."); });
                 gp.blend = b.index();
                 if gp != gp0 {
@@ -398,7 +398,7 @@ impl Rig2d {
             return;
         }
         let mut shader_added = false;
-        ui.menu_button("+ Add effect", |ui| {
+        crate::theme::kit::menu_button(ui, "+ Add effect", |ui| {
             for g in FX_GROUPS {
                 ui.label(RichText::new(g).small().weak());
                 for d in FX.iter().filter(|d| d.group == g) {
@@ -459,16 +459,15 @@ impl Rig2d {
                     let mut v = fx.param(p.key);
                     if !p.choice.is_empty() {
                         let mut ix = v as usize;
-                        egui::ComboBox::from_id_salt((id, i, p.key)).selected_text(p.choice[ix.min(p.choice.len() - 1)]).show_ui(
-                            ui,
-                            |ui| {
+                        crate::theme::kit::ComboBox::from_id_salt((id, i, p.key))
+                            .selected_text(p.choice[ix.min(p.choice.len() - 1)])
+                            .show_ui(ui, |ui| {
                                 for (k, c) in p.choice.iter().enumerate() {
-                                    if ui.selectable_value(&mut ix, k, *c).changed() {
+                                    if crate::theme::kit::selectable_value(ui, &mut ix, k, *c).changed() {
                                         committed = true;
                                     }
                                 }
-                            },
-                        );
+                            });
                         if ix as f32 != v {
                             fx.p.insert(p.key.into(), ix as f32);
                             changed = true;
@@ -486,7 +485,7 @@ impl Rig2d {
                 }
                 if fx.ty == "tint" {
                     let mut c = Color32::from_rgb((fx.color[0] * 255.0) as u8, (fx.color[1] * 255.0) as u8, (fx.color[2] * 255.0) as u8);
-                    if ui.color_edit_button_srgba(&mut c).changed() {
+                    if crate::theme::kit::color_edit_button_srgba(ui, &mut c).changed() {
                         fx.color = [c.r() as f32 / 255.0, c.g() as f32 / 255.0, c.b() as f32 / 255.0];
                         changed = true;
                         committed = true;
@@ -536,7 +535,7 @@ impl Rig2d {
                     }
                     let mut nm = bone.name.clone();
                     let r = ui.add(
-                        egui::TextEdit::singleline(&mut nm)
+                        crate::theme::kit::TextEdit::singleline(&mut nm)
                             .id(egui::Id::unique("rig_name"))
                             .desired_width(ui.available_width())
                             .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())),

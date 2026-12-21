@@ -245,8 +245,7 @@ impl Rig2d {
         }
         let active = self.doc.as_ref().is_some_and(|d| d.active_camera() == Some(id));
         ui.horizontal(|ui| {
-            if ui
-                .selectable_label(active, if active { "Active camera" } else { "Make active" })
+            if crate::theme::kit::selectable_label(ui, active, if active { "Active camera" } else { "Make active" })
                 .on_hover_text(
                     "The active camera frames the Camera view and every export (sprite sheet, PNG frames, GIF, APNG, video, glTF camera)",
                 )
@@ -259,8 +258,7 @@ impl Rig2d {
                 self.dirty = true;
                 self.commit();
             }
-            if ui
-                .selectable_label(self.sc.cam_view, "Camera view")
+            if crate::theme::kit::selectable_label(ui, self.sc.cam_view, "Camera view")
                 .on_hover_text("Render the viewport through the active camera: exact framing, nothing outside the frame")
                 .clicked()
             {
@@ -276,9 +274,9 @@ impl Rig2d {
         let cur = ASPECTS.iter().find(|a| a.1 == cam.w && a.2 == cam.h).map_or("Custom".to_string(), |a| a.0.to_string());
         ui.horizontal(|ui| {
             ui.label("Output size").on_hover_text("Pixel size of every exported frame (the render-scale option in Export multiplies it)");
-            egui::ComboBox::from_id_salt(("cam_aspect", id)).selected_text(cur).show_ui(ui, |ui| {
+            crate::theme::kit::ComboBox::from_id_salt(("cam_aspect", id)).selected_text(cur).show_ui(ui, |ui| {
                 for (n, w, h) in ASPECTS {
-                    if ui.selectable_label(cam.w == w && cam.h == h, n).clicked() {
+                    if crate::theme::kit::selectable_label(ui, cam.w == w && cam.h == h, n).clicked() {
                         self.cam_edit(id, |c| {
                             c.w = w;
                             c.h = h;
@@ -383,7 +381,7 @@ impl Rig2d {
         let curn = cam.follow.target.map_or("(none)".to_string(), |t| opts.iter().find(|o| o.0 == t).map_or("?".into(), |o| o.1.clone()));
         let mut pick: Option<Option<FTarget>> = None;
         ui.horizontal(|ui| { ui.label("Track").on_hover_text("The camera frame tracks this layer / group / bone (its position becomes an offset from the target, so you can still key it)");
-            egui::ComboBox::from_id_salt(("cam_follow", id)).selected_text(curn).show_ui(ui, |ui| { if ui.selectable_label(cam.follow.target.is_none(), "(none)").clicked() { pick = Some(None); } for (t, n) in &opts { if ui.selectable_label(cam.follow.target == Some(*t), n).clicked() { pick = Some(Some(*t)); } } }); });
+            crate::theme::kit::ComboBox::from_id_salt(("cam_follow", id)).selected_text(curn).show_ui(ui, |ui| { if crate::theme::kit::selectable_label(ui, cam.follow.target.is_none(), "(none)").clicked() { pick = Some(None); } for (t, n) in &opts { if crate::theme::kit::selectable_label(ui, cam.follow.target == Some(*t), n).clicked() { pick = Some(Some(*t)); } } }); });
         if let Some(p) = pick {
             self.cam_edit(id, |c| c.follow.target = p);
             self.commit();
@@ -413,8 +411,7 @@ impl Rig2d {
         crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Exports and Camera view use this framing.");
         ui.horizontal_wrapped(|ui| {
             for (n, w, h) in ASPECTS {
-                if ui
-                    .button(format!("+ {}", n.split_whitespace().next().unwrap_or(n)))
+                if crate::theme::btn_any(ui, format!("+ {}", n.split_whitespace().next().unwrap_or(n)))
                     .on_hover_text(format!("Add a camera, {w}x{h} px"))
                     .clicked()
                 {
@@ -441,7 +438,7 @@ impl Rig2d {
                 (d.nodes[*id].name.clone(), d.ext.scene.cameras.get(id).map_or((0, 0), |c| (c.w, c.h)))
             };
             ui.horizontal(|ui| {
-                if ui.radio(act == Some(*id), format!("{name}  {}x{}", res.0, res.1)).clicked() {
+                if crate::theme::kit::radio(ui, act == Some(*id), format!("{name}  {}x{}", res.0, res.1)).clicked() {
                     if let Some(d) = self.doc.as_mut() {
                         d.ext.scene.active_cam = Some(*id);
                     }

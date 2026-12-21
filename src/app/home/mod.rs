@@ -228,7 +228,7 @@ impl Home {
                 let hint = if wall.is_empty() { "Find a file" } else { "Find a module or file" };
                 let search = |ui: &mut egui::Ui, text: &mut String, w: f32| {
                     ui.add(
-                        egui::TextEdit::singleline(text)
+                        crate::theme::kit::TextEdit::singleline(text)
                             .id(find_id())
                             .hint_text(hint)
                             .desired_width(w)
@@ -729,7 +729,7 @@ impl Home {
                 let (r, _) = ui.allocate_exact_size(vec2(10.0, 18.0), egui::Sense::hover());
                 ui.painter().circle_filled(r.center(), 5.0, rgb(c));
             }
-            ui.menu_button(egui::RichText::new(format!("{name}  ▾")).strong().color(theme::TEXT), |ui| {
+            crate::theme::kit::menu_button(ui, egui::RichText::new(format!("{name}  ▾")).strong().color(theme::TEXT), |ui| {
                 if let Some(a) = crate::workspace::menu(ui, ws) {
                     acts.push(Act::Project(a));
                 }

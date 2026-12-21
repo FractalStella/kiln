@@ -198,32 +198,35 @@ impl Engine {
             }
             ui.horizontal(|ui| {
                 ui.label("File");
-                ui.add(egui::TextEdit::singleline(&mut o.movie_path).desired_width(170.0).hint_text("movie.avi"));
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut o.movie_path).desired_width(170.0).hint_text("movie.avi"));
             });
             ui.horizontal(|ui| {
                 ui.label("Frames per second");
-                ui.add(egui::DragValue::new(&mut o.movie_fps).range(10..=120));
+                ui.add(crate::theme::kit::DragValue::new(&mut o.movie_fps).range(10..=120));
             });
             ui.horizontal(|ui| {
                 ui.label("Stop after (seconds, 0 = when I stop)");
-                ui.add(egui::DragValue::new(&mut o.movie_seconds).range(0..=3600));
+                ui.add(crate::theme::kit::DragValue::new(&mut o.movie_seconds).range(0..=3600));
             });
         }
         ui.separator();
-        ui.menu_button("Run multiple instances", |ui| {
+        crate::theme::kit::menu_button(ui, "Run multiple instances", |ui| {
             for n in 0..=4u8 {
-                if ui
-                    .selectable_label(o.instances == n, if n == 0 { "Just this one".to_string() } else { format!("{} extra", n) })
-                    .clicked()
+                if crate::theme::kit::selectable_label(
+                    ui,
+                    o.instances == n,
+                    if n == 0 { "Just this one".to_string() } else { format!("{} extra", n) },
+                )
+                .clicked()
                 {
                     o.instances = n;
                 }
             }
             ui.separator();
             ui.label("Run arguments");
-            ui.add(egui::TextEdit::singleline(&mut o.args).desired_width(220.0).hint_text("--level 3"));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut o.args).desired_width(220.0).hint_text("--level 3"));
             ui.label("Feature tags (comma)");
-            ui.add(egui::TextEdit::singleline(&mut o.tags).desired_width(220.0).hint_text("demo, hard"));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut o.tags).desired_width(220.0).hint_text("demo, hard"));
             crate::forge_ui::callout(
                 ui,
                 crate::forge_ui::Tone::Teal,
@@ -239,7 +242,7 @@ impl Engine {
             ui.close();
         }
         let mut custom: Option<String> = None;
-        ui.menu_button("Play custom scene…", |ui| {
+        crate::theme::kit::menu_button(ui, "Play custom scene…", |ui| {
             let list = self.project().map(|p| panels::scenes_in(&p)).unwrap_or_default();
             egui::ScrollArea::vertical().max_height(320.0).min_scrolled_height(240.0).show(ui, |ui| {
                 for s in list {

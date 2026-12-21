@@ -185,7 +185,7 @@ impl Shell {
                                 );
                                 let r = ui
                                     .add(
-                                        egui::Button::new(egui::RichText::new(shown).color(if dirty {
+                                        crate::theme::kit::Button::new(egui::RichText::new(shown).color(if dirty {
                                             theme::TEXT
                                         } else {
                                             theme::TEXT_SECONDARY
@@ -200,7 +200,8 @@ impl Shell {
                             }
                             if let Some(p) = self.ws.active().cloned() {
                                 let mut ask = None;
-                                ui.menu_button(
+                                crate::theme::kit::menu_button(
+                                    ui,
                                     egui::RichText::new(format!("● {}", p.about.name.chars().take(16).collect::<String>()))
                                         .color(crate::workspace::rgb(p.colour)),
                                     |ui| {
@@ -370,7 +371,7 @@ impl Shell {
                                 let mut name = groups[k].name.clone();
                                 if ui
                                     .add(
-                                        egui::TextEdit::singleline(&mut name)
+                                        crate::theme::kit::TextEdit::singleline(&mut name)
                                             .id(egui::Id::unique(("tab_group_name", k)))
                                             .hint_text("Name this group")
                                             .desired_width(180.0),
@@ -508,15 +509,17 @@ impl Shell {
                                 dock = Some(m.id);
                                 ui.close();
                             }
-                        } else if ui.add(egui::Button::new("Pop out to window").shortcut_text("Ctrl+Shift+P")).clicked() {
+                        } else if ui.add(crate::theme::kit::Button::new("Pop out to window").shortcut_text("Ctrl+Shift+P")).clicked() {
                             pop = Some(m);
                             ui.close();
                         }
                         if suite::multi(m.id)
-                            && ui
-                                .button(format!("New {} tab", suite::module(suite::base_id(m.id)).map_or(m.title, |b| b.title)))
-                                .on_hover_text("Another tab of this module, to work on two files at once")
-                                .clicked()
+                            && crate::theme::btn_any(
+                                ui,
+                                format!("New {} tab", suite::module(suite::base_id(m.id)).map_or(m.title, |b| b.title)),
+                            )
+                            .on_hover_text("Another tab of this module, to work on two files at once")
+                            .clicked()
                         {
                             newtab = Some(m);
                             ui.close();
@@ -528,7 +531,7 @@ impl Shell {
                         }
                         let mine = tab_groups::group_of(&groups, m.id);
                         if groups.iter().enumerate().any(|(k, _)| mine != Some(k)) {
-                            ui.menu_button("Add to group", |ui| {
+                            crate::theme::kit::menu_button(ui, "Add to group", |ui| {
                                 for (k, g) in groups.iter().enumerate() {
                                     if mine == Some(k) {
                                         continue;
@@ -544,12 +547,12 @@ impl Shell {
                                     } else {
                                         g.name.clone()
                                     };
-                                    if ui
-                                        .button(
-                                            egui::RichText::new(label)
-                                                .color(crate::workspace::rgb(crate::workspace::COLOURS[g.colour as usize % 8])),
-                                        )
-                                        .clicked()
+                                    if crate::theme::btn_any(
+                                        ui,
+                                        egui::RichText::new(label)
+                                            .color(crate::workspace::rgb(crate::workspace::COLOURS[g.colour as usize % 8])),
+                                    )
+                                    .clicked()
                                     {
                                         ops.push(tab_groups::TabOp::JoinGroup(m.id.to_string(), k));
                                         ui.close();
@@ -565,7 +568,7 @@ impl Shell {
                             ui.close();
                         }
                         ui.separator();
-                        if ui.add(egui::Button::new("Close").shortcut_text("Ctrl+W")).clicked() {
+                        if ui.add(crate::theme::kit::Button::new("Close").shortcut_text("Ctrl+W")).clicked() {
                             close = Some(m.id);
                             ui.close();
                         }
@@ -625,7 +628,7 @@ impl Shell {
                     let dirty = spilled.iter().any(|m| self.docs.get(m.id).is_some_and(|d| d.unsaved));
                     ui.scope_builder(egui::UiBuilder::new().max_rect(more), |ui| {
                         let more = egui::RichText::new(format!("+{}{}", spilled.len(), if dirty { " •" } else { "" }));
-                        ui.menu_button(if dirty { more.color(theme::WARNING) } else { more }, |ui| {
+                        crate::theme::kit::menu_button(ui, if dirty { more.color(theme::WARNING) } else { more }, |ui| {
                             ui.set_min_width(190.0);
                             for m in &spilled {
                                 let mark = if self.docs.get(m.id).is_some_and(|d| d.unsaved) { "  •" } else { "" };
@@ -633,7 +636,7 @@ impl Shell {
                                     if ui
                                         .add_sized(
                                             [150.0, 24.0],
-                                            egui::Button::new(format!("{}{mark}", m.title))
+                                            crate::theme::kit::Button::new(format!("{}{mark}", m.title))
                                                 .wrap_mode(egui::TextWrapMode::Extend)
                                                 .min_size(vec2(150.0, 24.0)),
                                         )
@@ -661,15 +664,19 @@ impl Shell {
                         idx.iter().zip(titles.iter()).map(|(i, t)| (*i, t.as_str(), tab_blurb(self.tabs[*i].id()))).collect();
                     ui.scope_builder(egui::UiBuilder::new().max_rect(sr), |ui| {
                         if folded {
-                            ui.menu_button(egui::RichText::new(format!("{} ▾", titles[picked])).font(seg_font.clone()), |ui| {
-                                ui.set_min_width(MENU_W);
-                                for (i, title, tip) in &items {
-                                    if ui.selectable_label(*i == cur, *title).on_hover_text(*tip).clicked() {
-                                        cur = *i;
-                                        ui.close();
+                            crate::theme::kit::menu_button(
+                                ui,
+                                egui::RichText::new(format!("{} ▾", titles[picked])).font(seg_font.clone()),
+                                |ui| {
+                                    ui.set_min_width(MENU_W);
+                                    for (i, title, tip) in &items {
+                                        if crate::theme::kit::selectable_label(ui, *i == cur, *title).on_hover_text(*tip).clicked() {
+                                            cur = *i;
+                                            ui.close();
+                                        }
                                     }
-                                }
-                            })
+                                },
+                            )
                             .response
                             .on_hover_text("The other parts of this module");
                             if cur != self.cur {

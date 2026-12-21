@@ -1042,7 +1042,7 @@ impl FontTab {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             ui.add(
-                egui::TextEdit::singleline(&mut self.doc.name)
+                crate::theme::kit::TextEdit::singleline(&mut self.doc.name)
                     .hint_text("Font name")
                     .desired_width(150.0)
                     .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())),
@@ -1078,7 +1078,7 @@ impl FontTab {
                         ui.close();
                     }
                     if ui
-                        .add_enabled(has_layouts, egui::Button::new("Import filled pages…"))
+                        .add_enabled(has_layouts, crate::theme::kit::Button::new("Import filled pages…"))
                         .on_disabled_hover_text("Save template pages from this project first")
                         .clicked()
                     {
@@ -1119,7 +1119,9 @@ impl FontTab {
                 .color(theme::TEXT_SECONDARY),
         );
         theme::section(ui, "Designer");
-        ui.add(egui::TextEdit::singleline(&mut self.doc.author).hint_text("Your name (optional)").desired_width(f32::INFINITY));
+        ui.add(
+            crate::theme::kit::TextEdit::singleline(&mut self.doc.author).hint_text("Your name (optional)").desired_width(f32::INFINITY),
+        );
         theme::section(ui, "Outlines");
         let mut s = self.doc.smooth as i32;
         ui.horizontal(|ui| {
@@ -1141,9 +1143,9 @@ impl FontTab {
             );
         }
         if self.doc.fallback {
-            ui.radio_value(&mut self.doc.fallback_all, false, "Only my character sets")
+            crate::theme::kit::radio_value(ui, &mut self.doc.fallback_all, false, "Only my character sets")
                 .on_hover_text("The ticked sets, extra characters and ligature letters");
-            ui.radio_value(&mut self.doc.fallback_all, true, "Everything the fallback has")
+            crate::theme::kit::radio_value(ui, &mut self.doc.fallback_all, true, "Everything the fallback has")
                 .on_hover_text("Every character the fallback font knows: a few thousand, so the file gets bigger");
             let own = !self.doc.fallback_font.is_empty();
             let shown = if own {
@@ -1297,7 +1299,7 @@ impl FontTab {
                                 0.0,
                                 egui::TextFormat::simple(egui::FontId::proportional(crate::theme::text::SMALL), theme::TEXT_MUTED),
                             );
-                            if ui.checkbox(&mut on, job).on_hover_text(s.chars).changed() {
+                            if crate::theme::kit::checkbox(ui, &mut on, job).on_hover_text(s.chars).changed() {
                                 if on {
                                     self.doc.sets.push(s.id.to_string());
                                 } else {
@@ -1317,15 +1319,19 @@ impl FontTab {
             }
             ui.add_space(4.0);
             ui.label(egui::RichText::new("Extra characters").color(theme::TEXT_SECONDARY));
-            ui.add(egui::TextEdit::singleline(&mut self.doc.custom).hint_text("Type or paste any others").desired_width(f32::INFINITY))
-                .on_hover_text("Anything not covered above: other alphabets, more emoji, game icons mapped to a character");
+            ui.add(
+                crate::theme::kit::TextEdit::singleline(&mut self.doc.custom)
+                    .hint_text("Type or paste any others")
+                    .desired_width(f32::INFINITY),
+            )
+            .on_hover_text("Anything not covered above: other alphabets, more emoji, game icons mapped to a character");
 
             theme::section(ui, "Ligatures");
             ui.label(
                 egui::RichText::new("Letters that become one drawing when typed together, like fi or ->.").small().color(theme::TEXT_MUTED),
             );
             ui.horizontal(|ui| {
-                let r = ui.add(egui::TextEdit::singleline(&mut self.lig_new).hint_text("fi").desired_width(56.0));
+                let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut self.lig_new).hint_text("fi").desired_width(56.0));
                 let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 if crate::theme::btn(ui, "Add").clicked() || enter {
                     let t = std::mem::take(&mut self.lig_new);
@@ -1345,13 +1351,13 @@ impl FontTab {
             ui.horizontal_wrapped(|ui| {
                 for (i, l) in self.doc.ligs.iter().enumerate() {
                     let done = self.masks.contains_key(&l.cp);
-                    if ui
-                        .selectable_label(
-                            self.sel == l.cp,
-                            egui::RichText::new(&l.seq).color(if done { theme::TEXT } else { theme::TEXT_MUTED }),
-                        )
-                        .on_hover_text(if done { "Drawn. Click to edit" } else { "Not drawn yet. Click to draw it" })
-                        .clicked()
+                    if crate::theme::kit::selectable_label(
+                        ui,
+                        self.sel == l.cp,
+                        egui::RichText::new(&l.seq).color(if done { theme::TEXT } else { theme::TEXT_MUTED }),
+                    )
+                    .on_hover_text(if done { "Drawn. Click to edit" } else { "Not drawn yet. Click to draw it" })
+                    .clicked()
                     {
                         self.sel = l.cp;
                         self.view = View::Draw;
@@ -1445,7 +1451,7 @@ impl FontTab {
                     let first = self.list.first().copied().unwrap_or('A');
                     if ui
                         .add(
-                            egui::Button::new(egui::RichText::new(format!("Draw {}", self.label(first))).strong())
+                            crate::theme::kit::Button::new(egui::RichText::new(format!("Draw {}", self.label(first))).strong())
                                 .min_size(vec2(0.0, 28.0)),
                         )
                         .clicked()
@@ -1453,7 +1459,10 @@ impl FontTab {
                         self.sel = first;
                         go = Some(View::Draw);
                     }
-                    if ui.add(egui::Button::new(egui::RichText::new("Print a template").strong()).min_size(vec2(0.0, 28.0))).clicked() {
+                    if ui
+                        .add(crate::theme::kit::Button::new(egui::RichText::new("Print a template").strong()).min_size(vec2(0.0, 28.0)))
+                        .clicked()
+                    {
                         go = Some(View::Paper);
                     }
                 });
@@ -1565,19 +1574,27 @@ impl FontTab {
                 out = Some("open");
                 ui.close();
             }
-            if ui.add_enabled(has, egui::Button::new("Copy drawing")).on_disabled_hover_text("This character is not drawn yet").clicked() {
+            if ui
+                .add_enabled(has, crate::theme::kit::Button::new("Copy drawing"))
+                .on_disabled_hover_text("This character is not drawn yet")
+                .clicked()
+            {
                 out = Some("copy");
                 ui.close();
             }
             if ui
-                .add_enabled(self.clip.is_some(), egui::Button::new("Paste drawing"))
+                .add_enabled(self.clip.is_some(), crate::theme::kit::Button::new("Paste drawing"))
                 .on_disabled_hover_text("Copy a drawing first")
                 .clicked()
             {
                 out = Some("paste");
                 ui.close();
             }
-            if ui.add_enabled(has, egui::Button::new("Clear")).on_disabled_hover_text("This character is not drawn yet").clicked() {
+            if ui
+                .add_enabled(has, crate::theme::kit::Button::new("Clear"))
+                .on_disabled_hover_text("This character is not drawn yet")
+                .clicked()
+            {
                 out = Some("clear");
                 ui.close();
             }
@@ -1607,7 +1624,7 @@ impl FontTab {
             ui.spacing_mut().item_spacing.x = 8.0;
             let at = self.list.iter().position(|c| *c == self.sel);
             if ui
-                .add_enabled(at.is_some_and(|i| i > 0), egui::Button::new("‹"))
+                .add_enabled(at.is_some_and(|i| i > 0), crate::theme::kit::Button::new("‹"))
                 .on_disabled_hover_text("This is the first one")
                 .on_hover_text("Previous character (Left arrow)")
                 .clicked()
@@ -1622,7 +1639,7 @@ impl FontTab {
                     .color(theme::TEXT),
             );
             if ui
-                .add_enabled(at.is_some_and(|i| i + 1 < self.list.len()), egui::Button::new("›"))
+                .add_enabled(at.is_some_and(|i| i + 1 < self.list.len()), crate::theme::kit::Button::new("›"))
                 .on_disabled_hover_text("This is the last one")
                 .on_hover_text("Next character (Right arrow)")
                 .clicked()
@@ -1677,7 +1694,7 @@ impl FontTab {
         });
         ui.horizontal(|ui| {
             if ui
-                .add_enabled(has, egui::Button::new("Copy"))
+                .add_enabled(has, crate::theme::kit::Button::new("Copy"))
                 .on_disabled_hover_text("This character is not drawn yet")
                 .on_hover_text("Ctrl+C")
                 .clicked()
@@ -1685,7 +1702,7 @@ impl FontTab {
                 self.todo.push("copy");
             }
             if ui
-                .add_enabled(self.clip.is_some(), egui::Button::new("Paste"))
+                .add_enabled(self.clip.is_some(), crate::theme::kit::Button::new("Paste"))
                 .on_disabled_hover_text("Copy a drawing first")
                 .on_hover_text("Ctrl+V: put the copied drawing into this character, a quick start for similar letters")
                 .clicked()
@@ -1693,7 +1710,7 @@ impl FontTab {
                 self.todo.push("paste");
             }
             if ui
-                .add_enabled(has, egui::Button::new("Clear"))
+                .add_enabled(has, crate::theme::kit::Button::new("Clear"))
                 .on_disabled_hover_text("This character is not drawn yet")
                 .on_hover_text("Delete")
                 .clicked()
@@ -1818,12 +1835,12 @@ impl FontTab {
                     ui.add_space(6.0);
                     crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "No printer? Open the PNGs in any paint program and draw on top.");
                     ui.add_space(12.0);
-                    if ui.add(egui::Button::new(egui::RichText::new("Save template pages…").strong()).min_size(vec2(0.0, 30.0))).on_hover_text("PNG pages at 300 dpi, kept together in one new folder").clicked() { want = Some("template"); }
+                    if ui.add(crate::theme::kit::Button::new(egui::RichText::new("Save template pages…").strong()).min_size(vec2(0.0, 30.0))).on_hover_text("PNG pages at 300 dpi, kept together in one new folder").clicked() { want = Some("template"); }
                 });
                 step(ui, 3, "Bring them back", &mut |ui| {
                     crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Scan or photograph the filled pages (flat, in good light), then import them. Dropping the files on the window works too.");
                     ui.add_space(12.0);
-                    if ui.add_enabled(has_layouts, egui::Button::new(egui::RichText::new("Import filled pages…").strong()).min_size(vec2(0.0, 30.0))).on_hover_text("Scans, photos or edited PNGs of pages saved from this project").on_disabled_hover_text("Save template pages first (step 2)").clicked() { want = Some("import"); }
+                    if ui.add_enabled(has_layouts, crate::theme::kit::Button::new(egui::RichText::new("Import filled pages…").strong()).min_size(vec2(0.0, 30.0))).on_hover_text("Scans, photos or edited PNGs of pages saved from this project").on_disabled_hover_text("Save template pages first (step 2)").clicked() { want = Some("import"); }
                     if !has_layouts { ui.label(egui::RichText::new("Available once you saved template pages.").small().color(theme::TEXT_MUTED)); }
                     ui.add_space(12.0);
                     ui.label(egui::RichText::new("Pick up faint ink").color(theme::TEXT_SECONDARY));
@@ -1904,12 +1921,12 @@ impl FontTab {
 
     fn preview_panel(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.add(egui::DragValue::new(&mut self.preview_px).range(20.0..=120.0).speed(0.5).fixed_decimals(0).suffix(" px"))
+            ui.add(crate::theme::kit::DragValue::new(&mut self.preview_px).range(20.0..=120.0).speed(0.5).fixed_decimals(0).suffix(" px"))
                 .on_hover_text("Text size");
-            ui.checkbox(&mut self.doc.fallback, "Use fallback for undrawn")
+            crate::theme::kit::checkbox(ui, &mut self.doc.fallback, "Use fallback for undrawn")
                 .on_hover_text("Fill in undrawn characters from a fallback font");
         });
-        ui.add(egui::TextEdit::singleline(&mut self.preview).hint_text("Type to try the font").desired_width(f32::INFINITY));
+        ui.add(crate::theme::kit::TextEdit::singleline(&mut self.preview).hint_text("Type to try the font").desired_width(f32::INFINITY));
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), ui.available_height().max(40.0)), Sense::hover());
         let p = ui.painter_at(rect);
         p.rect_filled(rect, 6.0, theme::BACKGROUND);

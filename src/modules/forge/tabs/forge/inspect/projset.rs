@@ -728,7 +728,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         }
     }
     theme::row(ui, |ui| {
-        ui.add(egui::TextEdit::singleline(&mut st.afilter).hint_text("Filter actions").desired_width(160.0));
+        ui.add(crate::theme::kit::TextEdit::singleline(&mut st.afilter).hint_text("Filter actions").desired_width(160.0));
         crate::forge_ui::toggle(ui, &mut st.builtin, "Show built-in ui_* actions", "");
         {
             use crate::forge_ui::{Tone, chip};
@@ -792,7 +792,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                     } else if theme::sbtn(ui, "+ key").clicked() {
                         st.listen = Some(i);
                     }
-                    ui.menu_button("+ mouse", |ui| {
+                    crate::theme::kit::menu_button(ui, "+ mouse", |ui| {
                         for b in 1..=9usize {
                             if crate::theme::btn_any(ui, MOUSE[b]).clicked() {
                                 st.actions[i].ev.push(Ev::Mouse(b as i64));
@@ -801,9 +801,8 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                             }
                         }
                     });
-                    ui.menu_button("+ pad", |ui| {
-                        if ui
-                            .button("Listen: press a button")
+                    crate::theme::kit::menu_button(ui, "+ pad", |ui| {
+                        if crate::theme::btn_any(ui, "Listen: press a button")
                             .on_hover_text("Press a button or push a stick on your controller instead of picking from the list")
                             .clicked()
                         {
@@ -832,7 +831,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                     });
                 });
                 let mut dz = st.actions[i].deadzone;
-                if ui.add(egui::DragValue::new(&mut dz).range(0.0..=1.0).speed(0.01)).changed() {
+                if ui.add(crate::theme::kit::DragValue::new(&mut dz).range(0.0..=1.0).speed(0.01)).changed() {
                     st.actions[i].deadzone = dz;
                 }
                 if theme::sbtn(ui, if is_b { "Reset" } else { "Delete" })
@@ -873,7 +872,9 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     let name_id = egui::Id::unique("ps_new_action");
     let cap_id = egui::Id::unique("ps_new_key");
     theme::row(ui, |ui| {
-        let r = ui.add(egui::TextEdit::singleline(&mut st.new_action).id(name_id).hint_text("new action, e.g. jump").desired_width(180.0));
+        let r = ui.add(
+            crate::theme::kit::TextEdit::singleline(&mut st.new_action).id(name_id).hint_text("new action, e.g. jump").desired_width(180.0),
+        );
         if theme::submitted(ui, &r) && !st.new_action.trim().is_empty() {
             changed |= add_new_action(st);
         }
@@ -884,7 +885,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
             _ => "Key (Tab)".to_string(),
         };
         let cap = ui
-            .add(egui::Button::new(label).min_size(egui::vec2(120.0, 24.0)).sense(egui::Sense::click()))
+            .add(crate::theme::kit::Button::new(label).min_size(egui::vec2(120.0, 24.0)).sense(egui::Sense::click()))
             .on_hover_text("Tab here from the name, then press the key. Enter adds the action");
         if cap.clicked() {
             cap.request_focus();
@@ -1045,8 +1046,11 @@ fn autoload_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     ui.separator();
     let (nid, pid) = (egui::Id::unique("ps_auto_name"), egui::Id::unique("ps_auto_path"));
     theme::row(ui, |ui| {
-        let rn = ui.add(egui::TextEdit::singleline(&mut st.new_auto.0).id(nid).hint_text("Name").desired_width(theme::LABEL_W));
-        let rp = ui.add(egui::TextEdit::singleline(&mut st.new_auto.1).id(pid).hint_text("res://path/script.gd").desired_width(300.0));
+        let rn =
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut st.new_auto.0).id(nid).hint_text("Name").desired_width(theme::LABEL_W));
+        let rp = ui.add(
+            crate::theme::kit::TextEdit::singleline(&mut st.new_auto.1).id(pid).hint_text("res://path/script.gd").desired_width(300.0),
+        );
         if theme::sbtn(ui, "Browse").clicked() {
             pick = Some(PickFor::AutoNew);
         }
@@ -1093,9 +1097,9 @@ fn layers_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     );
     theme::row(ui, |ui| {
         let cur = st.kind;
-        egui::ComboBox::from_id_salt("ps_layers").selected_text(LAYER_KINDS[cur].1).show_ui(ui, |ui| {
+        crate::theme::kit::ComboBox::from_id_salt("ps_layers").selected_text(LAYER_KINDS[cur].1).show_ui(ui, |ui| {
             for (i, k) in LAYER_KINDS.iter().enumerate() {
-                if ui.selectable_label(cur == i, k.1).clicked() {
+                if crate::theme::kit::selectable_label(ui, cur == i, k.1).clicked() {
                     st.kind = i;
                     st.layers = read_layers(&std::fs::read_to_string(proj.join(crate::project::godot::GAME_FILE)).unwrap_or_default(), k.0);
                 }
@@ -1114,7 +1118,8 @@ fn layers_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                     [28.0, theme::ROW_H],
                     egui::Label::new(RichText::new(format!("{}", i + 1)).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL)),
                 );
-                let field = egui::TextEdit::singleline(&mut st.layers[i]).id(egui::Id::unique(("ps_layer", i))).desired_width(250.0);
+                let field =
+                    crate::theme::kit::TextEdit::singleline(&mut st.layers[i]).id(egui::Id::unique(("ps_layer", i))).desired_width(250.0);
                 let r = ui.add_sized([260.0, theme::ROW_H], field);
                 if theme::submitted(ui, &r) {
                     save = true;
@@ -1139,7 +1144,7 @@ fn groups_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     theme::grid("ps_group_grid").show(ui, |ui| {
         for i in 0..new.len() {
             name_cell(ui, &new[i].0.clone(), theme::ACCENT);
-            let r = ui.add(egui::TextEdit::singleline(&mut new[i].1).hint_text("description").desired_width(300.0));
+            let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut new[i].1).hint_text("description").desired_width(300.0));
             if r.lost_focus() && new[i].1 != st.groups[i].1 {
                 dirty = true;
             }
@@ -1159,8 +1164,10 @@ fn groups_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     ui.separator();
     let (nid, did) = (egui::Id::unique("ps_group_name"), egui::Id::unique("ps_group_desc"));
     theme::row(ui, |ui| {
-        let rn = ui.add(egui::TextEdit::singleline(&mut st.new_group.0).id(nid).hint_text("group name").desired_width(theme::LABEL_W));
-        let rd = ui.add(egui::TextEdit::singleline(&mut st.new_group.1).id(did).hint_text("description").desired_width(300.0));
+        let rn = ui.add(
+            crate::theme::kit::TextEdit::singleline(&mut st.new_group.0).id(nid).hint_text("group name").desired_width(theme::LABEL_W),
+        );
+        let rd = ui.add(crate::theme::kit::TextEdit::singleline(&mut st.new_group.1).id(did).hint_text("description").desired_width(300.0));
         let add = theme::sbtn(ui, "Add group").clicked();
         if theme::submitted(ui, &rn) && !st.new_group.0.trim().is_empty() && st.new_group.1.trim().is_empty() {
             theme::focus(ui.ctx(), did);
@@ -1204,7 +1211,12 @@ fn locale_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     }
     let tid = egui::Id::unique("ps_trans_path");
     theme::row(ui, |ui| {
-        let r = ui.add(egui::TextEdit::singleline(&mut st.new_trans).id(tid).hint_text("res://translations/text.csv").desired_width(300.0));
+        let r = ui.add(
+            crate::theme::kit::TextEdit::singleline(&mut st.new_trans)
+                .id(tid)
+                .hint_text("res://translations/text.csv")
+                .desired_width(300.0),
+        );
         let add = theme::sbtn(ui, "Add").clicked();
         if add || theme::submitted(ui, &r) {
             let t = st.new_trans.trim();

@@ -174,7 +174,7 @@ impl BuildTab {
                 (OpenKind::Window, "Window", "1.2 x 1.1 m, 0.9 m above the floor"),
                 (OpenKind::Passage, "Opening", "An empty doorway / arch-free gap"),
             ] {
-                if ui.selectable_label(self.opening.kind == k, l).on_hover_text(tip).clicked() {
+                if crate::theme::kit::selectable_label(ui, self.opening.kind == k, l).on_hover_text(tip).clicked() {
                     self.opening.set_kind(k);
                 }
             }
@@ -186,8 +186,12 @@ impl BuildTab {
             ui.label("From floor");
             ui.add(crate::theme::drag_value(&mut self.opening.sill).speed(0.01).range(0.0..=20.0).suffix(" m"));
             if self.opening.kind != OpenKind::Passage {
-                ui.checkbox(&mut self.opening.fill, if self.opening.kind == OpenKind::Door { "Add a door" } else { "Add glass" })
-                    .on_hover_text("A separate object in the opening (export it as a door you can animate)");
+                crate::theme::kit::checkbox(
+                    ui,
+                    &mut self.opening.fill,
+                    if self.opening.kind == OpenKind::Door { "Add a door" } else { "Add glass" },
+                )
+                .on_hover_text("A separate object in the opening (export it as a door you can animate)");
             }
             ui.small("Click a wall to cut it");
         });
@@ -542,7 +546,7 @@ impl BuildTab {
                 (PathKind::Wall, "Wall", "A wall along the line (split rooms, fences, mazes)"),
                 (PathKind::Stairs, "Stairs", "Two clicks: bottom, then where it ends; climbs the rise below"),
             ] {
-                if ui.selectable_label(p.kind == k, l).on_hover_text(tip).clicked() {
+                if crate::theme::kit::selectable_label(ui, p.kind == k, l).on_hover_text(tip).clicked() {
                     p.kind = k;
                     p.pts.clear();
                 }

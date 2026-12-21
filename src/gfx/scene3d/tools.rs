@@ -1127,14 +1127,14 @@ impl BuildTab {
                     ui.add(crate::theme::drag_value(&mut self.soft_radius).speed(0.02).range(0.02..=100.0).suffix(" m"))
                         .on_hover_text("The mouse wheel changes this while you move");
                     if self.kind == Kind::Model {
-                        egui::ComboBox::from_id_salt("prop_shape").selected_text(self.mk.prop_shape.label()).width(96.0).show_ui(
-                            ui,
-                            |ui| {
+                        crate::theme::kit::ComboBox::from_id_salt("prop_shape")
+                            .selected_text(self.mk.prop_shape.label())
+                            .width(96.0)
+                            .show_ui(ui, |ui| {
                                 for (s, l) in xform::PropShape::ALL {
-                                    ui.selectable_value(&mut self.mk.prop_shape, s, l);
+                                    crate::theme::kit::selectable_value(ui, &mut self.mk.prop_shape, s, l);
                                 }
-                            },
-                        );
+                            });
                         if self.sel.mode != Mode::Object {
                             crate::forge_ui::toggle(
                                 ui,
@@ -1162,7 +1162,7 @@ impl BuildTab {
                 let has = scene.objects.iter().any(|o| o.kind == ObjKind::Bone);
                 let mesh = self.sel.objs.iter().any(|i| scene.obj(*i).is_some_and(|o| o.is_mesh()));
                 if ui
-                    .add_enabled(has && mesh, egui::Button::new("Skin selected mesh to bones"))
+                    .add_enabled(has && mesh, crate::theme::kit::Button::new("Skin selected mesh to bones"))
                     .on_hover_text("Each vertex follows the nearest bones, then test it with Pose (P). Replaces any earlier skin")
                     .on_disabled_hover_text("Needs bones in the scene and a selected mesh")
                     .clicked()
@@ -1180,7 +1180,7 @@ impl BuildTab {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(egui::RichText::new("Clip").strong());
                     for (k, l) in [(0u8, "Keep front"), (1, "Keep back"), (2, "Keep both")] {
-                        if ui.selectable_label(self.lv.clip.keep == k, l).on_hover_text("Tab cycles").clicked() {
+                        if crate::theme::kit::selectable_label(ui, self.lv.clip.keep == k, l).on_hover_text("Tab cycles").clicked() {
                             self.lv.clip.keep = k;
                         }
                     }
@@ -1217,7 +1217,7 @@ impl BuildTab {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(egui::RichText::new("Hole").strong());
                     for (k, l) in HOLE_SHAPES {
-                        if ui.selectable_label(self.hole.shape == k, l).clicked() {
+                        if crate::theme::kit::selectable_label(ui, self.hole.shape == k, l).clicked() {
                             self.hole.shape = k;
                         }
                     }
@@ -1226,7 +1226,7 @@ impl BuildTab {
                         (true, "Through", "Goes all the way through the mesh you drew on"),
                         (false, "Pocket", "Stops at this depth and leaves a floor"),
                     ] {
-                        if ui.selectable_label(self.hole.through == k, l).on_hover_text(tip).clicked() {
+                        if crate::theme::kit::selectable_label(ui, self.hole.through == k, l).on_hover_text(tip).clicked() {
                             self.hole.through = k;
                         }
                     }
@@ -1235,8 +1235,7 @@ impl BuildTab {
                     }
                     if self.active_mesh(scene).is_some() {
                         ui.separator();
-                        if ui
-                            .button("Use selected mesh as the shape")
+                        if crate::theme::btn_any(ui, "Use selected mesh as the shape")
                             .on_hover_text("Any closed mesh works. It cuts every visible, unlocked mesh it touches")
                             .clicked()
                         {
@@ -1252,7 +1251,7 @@ impl BuildTab {
                         (false, "Flat", "Splits the clicked face and keeps the shape. Shift-click for the whole mesh"),
                         (true, "Smooth", "Rounds the whole mesh you click"),
                     ] {
-                        if ui.selectable_label(self.subdiv_smooth == k, l).on_hover_text(tip).clicked() {
+                        if crate::theme::kit::selectable_label(ui, self.subdiv_smooth == k, l).on_hover_text(tip).clicked() {
                             self.subdiv_smooth = k;
                         }
                     }
@@ -1264,8 +1263,7 @@ impl BuildTab {
                     ui.separator();
                     ui.label("by distance");
                     ui.add(crate::theme::drag_value(&mut self.merge_eps).speed(0.005).range(0.0001..=10.0).suffix(" m"));
-                    if ui
-                        .button("Merge close vertices")
+                    if crate::theme::btn_any(ui, "Merge close vertices")
                         .on_hover_text("Fuses vertices closer than this: the selected ones, or the whole mesh if none are selected")
                         .clicked()
                     {
@@ -1279,7 +1277,7 @@ impl BuildTab {
                     ui.label(egui::RichText::new("Mirror").strong());
                     for shown in 0..3 {
                         let (k, _, l) = super::model_keys::shown_axis(self.view.zup, shown);
-                        if ui.selectable_label(self.mirror_axis == k, l).clicked() {
+                        if crate::theme::kit::selectable_label(ui, self.mirror_axis == k, l).clicked() {
                             self.mirror_axis = k;
                         }
                     }
@@ -1288,7 +1286,7 @@ impl BuildTab {
                         (false, "Flip", "Flips the whole mesh across the blue plane"),
                         (true, "Symmetrize", "Keeps the side you click and copies it to the other side"),
                     ] {
-                        if ui.selectable_label(self.mirror_sym == k, l).on_hover_text(tip).clicked() {
+                        if crate::theme::kit::selectable_label(ui, self.mirror_sym == k, l).on_hover_text(tip).clicked() {
                             self.mirror_sym = k;
                         }
                     }
@@ -1324,7 +1322,7 @@ impl BuildTab {
                         (1, "Mesh + collider", "Visible and solid (-col)"),
                         (2, "Collider only", "Invisible and solid (-colonly)"),
                     ] {
-                        if ui.selectable_label(self.col_pick.0 == k, l).on_hover_text(tip).clicked() {
+                        if crate::theme::kit::selectable_label(ui, self.col_pick.0 == k, l).on_hover_text(tip).clicked() {
                             self.col_pick.0 = k;
                         }
                     }
@@ -1332,7 +1330,7 @@ impl BuildTab {
                     for (k, l, tip) in
                         [(false, "Exact", "Matches every face"), (true, "Convex", "Simplified hull, cheaper and works on moving bodies")]
                     {
-                        if ui.selectable_label(self.col_pick.1 == k, l).on_hover_text(tip).clicked() {
+                        if crate::theme::kit::selectable_label(ui, self.col_pick.1 == k, l).on_hover_text(tip).clicked() {
                             self.col_pick.1 = k;
                         }
                     }

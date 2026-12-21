@@ -233,19 +233,23 @@ impl Engine {
                     .color(theme::TEXT_MUTED),
             );
             ui.horizontal_wrapped(|ui| {
-                let field =
-                    ui.add(egui::TextEdit::singleline(&mut self.xf.x.assets.query).hint_text("Search add-ons").desired_width(240.0));
+                let field = ui.add(
+                    crate::theme::kit::TextEdit::singleline(&mut self.xf.x.assets.query).hint_text("Search add-ons").desired_width(240.0),
+                );
                 if (field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) || crate::theme::btn(ui, "Search").clicked() {
                     self.xf.x.assets.page = 0;
                     wanted_search = true;
                 }
-                egui::ComboBox::from_id_salt("asset_sort").selected_text(SORTS[self.xf.x.assets.sort.min(2)].1).show_ui(ui, |ui| {
-                    for (index, (_, label)) in SORTS.iter().enumerate() {
-                        if ui.selectable_value(&mut self.xf.x.assets.sort, index, *label).clicked() {
-                            wanted_search = true;
+                crate::theme::kit::ComboBox::from_id_salt("asset_sort").selected_text(SORTS[self.xf.x.assets.sort.min(2)].1).show_ui(
+                    ui,
+                    |ui| {
+                        for (index, (_, label)) in SORTS.iter().enumerate() {
+                            if crate::theme::kit::selectable_value(ui, &mut self.xf.x.assets.sort, index, *label).clicked() {
+                                wanted_search = true;
+                            }
                         }
-                    }
-                });
+                    },
+                );
                 if crate::theme::btn_if(ui, self.xf.x.assets.page > 0, "‹").on_disabled_hover_text("This is the first page").clicked() {
                     self.xf.x.assets.page -= 1;
                     wanted_search = true;
@@ -278,7 +282,11 @@ impl Engine {
                     |ui| {
                         for (_, path, wanted) in plan.files.iter_mut() {
                             let exists: bool = project.join(&*path).exists();
-                            ui.checkbox(wanted, format!("{}{}", path.display(), if exists { "   (replaces yours)" } else { "" }));
+                            crate::theme::kit::checkbox(
+                                ui,
+                                wanted,
+                                format!("{}{}", path.display(), if exists { "   (replaces yours)" } else { "" }),
+                            );
                         }
                     },
                 );
@@ -302,7 +310,7 @@ impl Engine {
                 egui::ScrollArea::vertical().id_salt("asset_list").auto_shrink([false, false]).show(&mut columns[0], |ui| {
                     for item in &self.xf.x.assets.items {
                         let chosen: bool = self.xf.x.assets.detail.as_ref().is_some_and(|d| d.item.id == item.id);
-                        if ui.selectable_label(chosen, RichText::new(&item.title).strong()).clicked() {
+                        if crate::theme::kit::selectable_label(ui, chosen, RichText::new(&item.title).strong()).clicked() {
                             wanted_detail = Some(item.id.clone());
                         }
                         ui.label(

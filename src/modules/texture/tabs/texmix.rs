@@ -399,7 +399,7 @@ impl Tab for TexMix {
             ui,
             "texmix",
             |ui| {
-                ui.add(egui::TextEdit::singleline(name).desired_width(150.0).hint_text("name"));
+                ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(150.0).hint_text("name"));
                 ui.label(RichText::new("Size").color(theme::TEXT_MUTED));
                 theme::segmented(
                     ui,
@@ -407,7 +407,7 @@ impl Tab for TexMix {
                     &[(128usize, "128", "Pixel style"), (256, "256", ""), (512, "512", "Usual"), (1024, "1024", "Large")],
                 );
                 theme::segmented(ui, tiles, &[(1u8, "1×", "One tile"), (2, "2×2", "See that it repeats"), (4, "4×4", "From further away")]);
-                ui.toggle_value(normals, "Normal map").on_hover_text("See the bumps made from brightness");
+                crate::theme::kit::toggle_value(ui, normals, "Normal map").on_hover_text("See the bumps made from brightness");
             },
             |ui| {
                 if theme::primary_button(ui, "export", "Export", "A PNG of the texture, seamless in both directions").clicked() {
@@ -459,12 +459,12 @@ impl Tab for TexMix {
                     for k in (0..count).rev() {
                         ui.horizontal(|ui| {
                             let l = &mut self.mix.layers[k];
-                            ui.checkbox(&mut l.on, "");
+                            crate::theme::kit::checkbox(ui, &mut l.on, "");
                             let label =
                                 format!("{}  ·  {}", KINDS[l.kind as usize % KINDS.len()].0, BLENDS[l.blend as usize % BLENDS.len()]);
                             if ui
                                 .add(
-                                    egui::Button::selectable(k == self.sel, label)
+                                    crate::theme::kit::Button::selectable(k == self.sel, label)
                                         .truncate()
                                         .min_size(vec2((ui.available_width() - 4.0).max(40.0), 24.0)),
                                 )
@@ -474,7 +474,7 @@ impl Tab for TexMix {
                             }
                         });
                     }
-                    ui.menu_button("+ Add a layer", |ui| {
+                    crate::theme::kit::menu_button(ui, "+ Add a layer", |ui| {
                         for (k, (n, tip)) in KINDS.iter().enumerate() {
                             if crate::theme::btn_any(ui, *n).on_hover_text(*tip).clicked() {
                                 self.mix.layers.push(Layer {
@@ -493,17 +493,23 @@ impl Tab for TexMix {
                     });
                     ui.horizontal_wrapped(|ui| {
                         if ui
-                            .add_enabled(self.sel + 1 < count, egui::Button::new("Up"))
+                            .add_enabled(self.sel + 1 < count, crate::theme::kit::Button::new("Up"))
                             .on_disabled_hover_text("Already at the top")
                             .clicked()
                         {
                             act = Some((self.sel, 0));
                         }
-                        if ui.add_enabled(self.sel > 0, egui::Button::new("Down")).on_disabled_hover_text("Already at the bottom").clicked()
+                        if ui
+                            .add_enabled(self.sel > 0, crate::theme::kit::Button::new("Down"))
+                            .on_disabled_hover_text("Already at the bottom")
+                            .clicked()
                         {
                             act = Some((self.sel, 1));
                         }
-                        if ui.add_enabled(count > 0, egui::Button::new("Duplicate")).on_disabled_hover_text("There are no layers").clicked()
+                        if ui
+                            .add_enabled(count > 0, crate::theme::kit::Button::new("Duplicate"))
+                            .on_disabled_hover_text("There are no layers")
+                            .clicked()
                         {
                             act = Some((self.sel, 2));
                         }
@@ -554,18 +560,18 @@ impl Tab for TexMix {
             let Some(l) = self.mix.layers.get_mut(self.sel) else { ui.label("Add a layer to begin"); return };
             ui.spacing_mut().slider_width = (ui.available_width() - 158.0).clamp(60.0, 170.0);
             theme::section(ui, "Pattern");
-            egui::ComboBox::from_id_salt("texmix_kind").width(200.0).selected_text(KINDS[l.kind as usize % KINDS.len()].0).show_ui(ui, |ui| { for (k, (n, tip)) in KINDS.iter().enumerate() { ui.selectable_value(&mut l.kind, k as u8, *n).on_hover_text(*tip); } });
+            crate::theme::kit::ComboBox::from_id_salt("texmix_kind").width(200.0).selected_text(KINDS[l.kind as usize % KINDS.len()].0).show_ui(ui, |ui| { for (k, (n, tip)) in KINDS.iter().enumerate() { crate::theme::kit::selectable_value(ui, &mut l.kind, k as u8, *n).on_hover_text(*tip); } });
             ui.add(egui::Label::new(RichText::new(KINDS[l.kind as usize % KINDS.len()].1).small().color(theme::TEXT_MUTED)).wrap());
             if l.kind != 10 { ui.add(theme::slider(&mut l.across, if l.kind == 8 { 0..=64 } else { 1..=64 }).text("Across")); ui.add(theme::slider(&mut l.down, if l.kind == 8 { 0..=96 } else { 1..=96 }).text("Down")); }
             if matches!(l.kind, 0..=3 | 5) { ui.horizontal(|ui| { ui.add(theme::drag_value(&mut l.seed).prefix("Variation ")); if crate::theme::btn(ui, "Shuffle").clicked() { l.seed = l.seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223) % 100_000; } }); }
             if l.kind <= 1 { ui.add(theme::slider(&mut l.detail, 1..=7).text("Detail")); ui.add(theme::slider(&mut l.rough, 0.1..=1.0).text("Roughness")); }
             if let Some(label) = match l.kind { 2 | 3 => Some("Irregularity"), 5 => Some("Gap"), 6 => Some("Line width"), 7 => Some("Dot size"), 8 => Some("Band width"), _ => None } { ui.add(theme::slider(&mut l.amount, 0.0..=1.0).text(label)); }
-            if l.kind != 10 { ui.add(theme::slider(&mut l.warp, 0.0..=1.0).text("Warp")).on_hover_text("Bend the pattern so it looks less regular"); ui.add(theme::slider(&mut l.contrast, 0.0..=4.0).text("Contrast")); ui.add(theme::slider(&mut l.bright, -1.0..=1.0).text("Lighten")); ui.checkbox(&mut l.invert, "Invert"); }
+            if l.kind != 10 { ui.add(theme::slider(&mut l.warp, 0.0..=1.0).text("Warp")).on_hover_text("Bend the pattern so it looks less regular"); ui.add(theme::slider(&mut l.contrast, 0.0..=4.0).text("Contrast")); ui.add(theme::slider(&mut l.bright, -1.0..=1.0).text("Lighten")); crate::theme::kit::checkbox(ui, &mut l.invert, "Invert"); }
             theme::section(ui, "Colour");
-            ui.checkbox(&mut l.cover, "Paint only where the pattern is").on_hover_text("On: one colour, showing through where the pattern is bright. Off: dark parts get the first colour, bright parts the second");
-            ui.horizontal(|ui| { if !l.cover { ui.color_edit_button_srgb(&mut l.low); ui.label("dark"); } ui.color_edit_button_srgb(&mut l.high); ui.label(if l.cover { "paint" } else { "bright" }); });
+            crate::theme::kit::checkbox(ui, &mut l.cover, "Paint only where the pattern is").on_hover_text("On: one colour, showing through where the pattern is bright. Off: dark parts get the first colour, bright parts the second");
+            ui.horizontal(|ui| { if !l.cover { crate::theme::kit::color_edit_button_srgb(ui, &mut l.low); ui.label("dark"); } crate::theme::kit::color_edit_button_srgb(ui, &mut l.high); ui.label(if l.cover { "paint" } else { "bright" }); });
             theme::section(ui, "Mixing with what is under it");
-            ui.horizontal_wrapped(|ui| { for (k, n) in BLENDS.iter().enumerate() { ui.selectable_value(&mut l.blend, k as u8, *n); } });
+            ui.horizontal_wrapped(|ui| { for (k, n) in BLENDS.iter().enumerate() { crate::theme::kit::selectable_value(ui, &mut l.blend, k as u8, *n); } });
             ui.add(theme::slider(&mut l.opacity, 0.0..=1.0).text("Strength"));
             theme::section(ui, "Bumps");
             ui.add(theme::slider(&mut self.mix.bump, 0.0..=8.0).text("Depth")).on_hover_text("How deep the normal map looks");

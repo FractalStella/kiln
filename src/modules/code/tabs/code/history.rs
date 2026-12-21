@@ -128,7 +128,7 @@ impl Code {
                     ui.set_width(170.0);
                     for (i, (ms, _)) in versions.iter().enumerate() {
                         let label = crate::util::time::ago(ms / 1000, super::now_unix());
-                        if ui.selectable_label(i == self.views.history_sel, label).clicked() {
+                        if crate::theme::kit::selectable_label(ui, i == self.views.history_sel, label).clicked() {
                             self.views.history_sel = i;
                         }
                     }

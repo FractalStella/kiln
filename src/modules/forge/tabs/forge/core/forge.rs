@@ -177,30 +177,30 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
         t
     };
     ui.horizontal_wrapped(|ui| {
-        ui.add(egui::TextEdit::singleline(&mut q).hint_text("find a moment").desired_width(160.0));
-        if ui.selectable_label(tag.is_empty(), "all").clicked() {
+        ui.add(crate::theme::kit::TextEdit::singleline(&mut q).hint_text("find a moment").desired_width(160.0));
+        if crate::theme::kit::selectable_label(ui, tag.is_empty(), "all").clicked() {
             tag.clear();
         }
         for t in &tags {
-            if ui.selectable_label(&tag == t, t).clicked() {
+            if crate::theme::kit::selectable_label(ui, &tag == t, t).clicked() {
                 tag = if &tag == t { String::new() } else { t.clone() };
             }
         }
         if !hs.fire.is_empty() {
             ui.separator();
             ui.label(RichText::new("as a player of").color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
-            egui::ComboBox::from_id_salt("wall_profile")
+            crate::theme::kit::ComboBox::from_id_salt("wall_profile")
                 .selected_text(if profile == 0 {
                     "everything".to_string()
                 } else {
                     hs.fire.get(profile - 1).and_then(|p| p["name"].as_str()).unwrap_or("?").to_string()
                 })
                 .show_ui(ui, |ui| {
-                    if ui.selectable_label(profile == 0, "everything").clicked() {
+                    if crate::theme::kit::selectable_label(ui, profile == 0, "everything").clicked() {
                         profile = 0;
                     }
                     for (i, p) in hs.fire.iter().enumerate() {
-                        if ui.selectable_label(profile == i + 1, p["name"].as_str().unwrap_or("profile")).clicked() {
+                        if crate::theme::kit::selectable_label(ui, profile == i + 1, p["name"].as_str().unwrap_or("profile")).clicked() {
                             profile = i + 1;
                         }
                     }
@@ -754,10 +754,12 @@ impl Engine {
                     if ui
                         .add_sized(
                             [170.0, 34.0],
-                            egui::Button::new(RichText::new("Play the game").size(crate::theme::text::BODY).color(crate::theme::TEXT))
-                                .wrap_mode(egui::TextWrapMode::Extend)
-                                .fill(theme::PLAY)
-                                .min_size(vec2(170.0, 34.0)),
+                            crate::theme::kit::Button::new(
+                                RichText::new("Play the game").size(crate::theme::text::BODY).color(crate::theme::TEXT),
+                            )
+                            .wrap_mode(egui::TextWrapMode::Extend)
+                            .fill(theme::PLAY)
+                            .min_size(vec2(170.0, 34.0)),
                         )
                         .on_hover_text("Run the game (F5)")
                         .clicked()

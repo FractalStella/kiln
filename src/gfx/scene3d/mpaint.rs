@@ -215,17 +215,19 @@ impl BuildTab {
             ui.small("1. Select parts  2. Make paintable (unique UVs, one texture)  3. press M and drag on the model.");
             ui.horizontal(|ui| {
                 ui.label("size");
-                egui::ComboBox::from_id_salt("mp_size").selected_text(format!("{} px", self.mp.tex_size)).width(70.0).show_ui(ui, |ui| {
-                    for v in [64u32, 128, 256, 512, 1024] {
-                        ui.selectable_value(&mut self.mp.tex_size, v, format!("{v} px"));
-                    }
-                });
+                crate::theme::kit::ComboBox::from_id_salt("mp_size").selected_text(format!("{} px", self.mp.tex_size)).width(70.0).show_ui(
+                    ui,
+                    |ui| {
+                        for v in [64u32, 128, 256, 512, 1024] {
+                            crate::theme::kit::selectable_value(ui, &mut self.mp.tex_size, v, format!("{v} px"));
+                        }
+                    },
+                );
                 ui.label("name");
-                ui.add(egui::TextEdit::singleline(&mut self.mp.name).desired_width(70.0));
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut self.mp.name).desired_width(70.0));
             });
             crate::forge_ui::toggle(ui, &mut self.mp.kids, "include child parts", "");
-            if ui
-                .button("Unwrap + create texture")
+            if crate::theme::btn_any(ui, "Unwrap + create texture")
                 .on_hover_text("Atlas-unwraps the selected meshes into ONE new texture so paint never bleeds between faces")
                 .clicked()
             {
@@ -255,7 +257,7 @@ impl BuildTab {
                 }
             }
             ui.horizontal(|ui| {
-                if ui.selectable_label(self.tool == Tool::ModelPaint, "Paint tool [M]").clicked() {
+                if crate::theme::kit::selectable_label(ui, self.tool == Tool::ModelPaint, "Paint tool [M]").clicked() {
                     self.set_tool(Tool::ModelPaint);
                 }
                 crate::theme::color_rgb(ui, &mut self.paint_color);

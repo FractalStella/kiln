@@ -56,9 +56,9 @@ impl Engine {
         let branches = self.xf.x.gitv.branches.clone();
         ui.horizontal(|ui| {
             let current: String = branches.iter().find(|b| b.1).map(|b| b.0.clone()).unwrap_or_else(|| "no branch".into());
-            ui.menu_button(format!("⎇ {current} ▾"), |ui| {
+            crate::theme::kit::menu_button(ui, format!("⎇ {current} ▾"), |ui| {
                 for (name, is_current) in &branches {
-                    if ui.selectable_label(*is_current, name).clicked() && !is_current {
+                    if crate::theme::kit::selectable_label(ui, *is_current, name).clicked() && !is_current {
                         match net::checkout(&root, name) {
                             Ok(()) => {
                                 notify(Level::Success, format!("Now on {name}"));
@@ -71,7 +71,11 @@ impl Engine {
                     }
                 }
                 ui.separator();
-                ui.add(egui::TextEdit::singleline(&mut self.xf.x.gitv.new_branch).hint_text("New branch name").desired_width(160.0));
+                ui.add(
+                    crate::theme::kit::TextEdit::singleline(&mut self.xf.x.gitv.new_branch)
+                        .hint_text("New branch name")
+                        .desired_width(160.0),
+                );
                 if crate::theme::btn(ui, "Make and switch").clicked() && !self.xf.x.gitv.new_branch.trim().is_empty() {
                     match net::new_branch(&root, self.xf.x.gitv.new_branch.trim()) {
                         Ok(()) => self.xf.x.gitv.new_branch.clear(),
@@ -83,8 +87,8 @@ impl Engine {
             });
             let picked = self.xf.x.gitv.page.picked().map(String::from);
             if picked.is_some() {
-                ui.selectable_value(&mut self.xf.x.gitv.blame_on, false, "Changes");
-                ui.selectable_value(&mut self.xf.x.gitv.blame_on, true, "Who wrote each line");
+                crate::theme::kit::selectable_value(ui, &mut self.xf.x.gitv.blame_on, false, "Changes");
+                crate::theme::kit::selectable_value(ui, &mut self.xf.x.gitv.blame_on, true, "Who wrote each line");
             }
             if theme::quiet_button(ui, "Open Git Tracker", "History, branches, push and pull").clicked()
                 && let Some(m) = crate::suite::module("projects")

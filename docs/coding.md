@@ -19,6 +19,7 @@ How Kiln's Rust code is written. Rules about the workflow are in CLAUDE.md; rule
 - New art or fonts: their licence text goes in `assets/licenses/` and a line in `assets/licenses/credits.txt`.
 
 ## egui
+- Every control comes from `theme::kit` (egui's builders mirrored method for method, one `finish` hook for all) or a kit helper; never egui's own controls (CLAUDE.md). Hand-drawn controls use `kit::hand_drawn` / `kit::name`.
 - Buttons use `theme::btn(ui, "Label")`, not `ui.button`: it adds the icon and colour the label asks for. On/off uses `chip_toggle`. A new icon word in `theme::infer_glyph` makes every button with that word wider (it gains an icon): run the `panel_overflow` test after adding one. (Moving to explicit icons: docs/refactor.md.)
 - Side panel contents go through `theme::fixed_panel`, so content never resizes a panel (only dragging does); rows inside panels use `horizontal_wrapped`.
 - A text box that must keep focus needs an explicit id: automatic ids change when a widget above it is added.

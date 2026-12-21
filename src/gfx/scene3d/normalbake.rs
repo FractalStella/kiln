@@ -229,18 +229,21 @@ impl BuildTab {
             }
             egui::Grid::new("normal_bake_options").num_columns(2).show(ui, |ui| {
                 ui.label("Size");
-                egui::ComboBox::from_id_salt("normal_bake_size").selected_text(format!("{} px", self.nbake.size)).show_ui(ui, |ui| {
-                    for s in SIZES {
-                        ui.selectable_value(&mut self.nbake.size, s, format!("{s} px"));
-                    }
-                });
+                crate::theme::kit::ComboBox::from_id_salt("normal_bake_size").selected_text(format!("{} px", self.nbake.size)).show_ui(
+                    ui,
+                    |ui| {
+                        for s in SIZES {
+                            crate::theme::kit::selectable_value(ui, &mut self.nbake.size, s, format!("{s} px"));
+                        }
+                    },
+                );
                 ui.end_row();
                 ui.label("Cage");
-                ui.add(egui::DragValue::new(&mut self.nbake.cage).speed(0.005).range(0.0..=10.0))
+                ui.add(crate::theme::kit::DragValue::new(&mut self.nbake.cage).speed(0.005).range(0.0..=10.0))
                     .on_hover_text("How far outside the simple model to start looking for detail");
                 ui.end_row();
                 ui.label("Reach");
-                ui.add(egui::DragValue::new(&mut self.nbake.reach).speed(0.01).range(0.0..=100.0))
+                ui.add(crate::theme::kit::DragValue::new(&mut self.nbake.reach).speed(0.01).range(0.0..=100.0))
                     .on_hover_text("How far to look. 0 means no limit");
                 ui.end_row();
             });
@@ -253,7 +256,7 @@ impl BuildTab {
                 }
             } else {
                 start = ui
-                    .add_enabled(found.is_some() && names.is_some(), egui::Button::new("Bake"))
+                    .add_enabled(found.is_some() && names.is_some(), crate::theme::kit::Button::new("Bake"))
                     .on_disabled_hover_text("Bake needs Blender and two picked objects")
                     .clicked();
             }

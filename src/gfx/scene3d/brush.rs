@@ -299,7 +299,7 @@ impl BuildTab {
         ui.vertical(|ui| {
             ui.horizontal_wrapped(|ui| {
                 for (k, l, tip) in sm::KINDS {
-                    if ui.selectable_label(self.brush.kind == k, l).on_hover_text(tip).clicked() {
+                    if crate::theme::kit::selectable_label(ui, self.brush.kind == k, l).on_hover_text(tip).clicked() {
                         self.brush.kind = k;
                     }
                 }
@@ -311,9 +311,9 @@ impl BuildTab {
                 ui.add(crate::theme::slider(&mut self.brush.strength, 0.02..=1.0).show_value(false));
                 ui.label("Falloff");
                 let now = sm::Falloff::ALL.iter().find(|f| f.0 == self.brush.falloff).map_or("", |f| f.1);
-                egui::ComboBox::from_id_salt("sculpt_falloff").selected_text(now).width(80.0).show_ui(ui, |ui| {
+                crate::theme::kit::ComboBox::from_id_salt("sculpt_falloff").selected_text(now).width(80.0).show_ui(ui, |ui| {
                     for (f, l) in sm::Falloff::ALL {
-                        ui.selectable_value(&mut self.brush.falloff, f, l);
+                        crate::theme::kit::selectable_value(ui, &mut self.brush.falloff, f, l);
                     }
                 });
                 ui.label("Spacing");
@@ -327,7 +327,7 @@ impl BuildTab {
                 let up = super::model_keys::z_up(ui);
                 for shown in 0..3 {
                     let (k, _, l) = super::model_keys::shown_axis(up, shown);
-                    if ui.selectable_label(self.brush.sym[k], l).clicked() {
+                    if crate::theme::kit::selectable_label(ui, self.brush.sym[k], l).clicked() {
                         self.brush.sym[k] = !self.brush.sym[k];
                     }
                 }
@@ -337,7 +337,7 @@ impl BuildTab {
                 if self.brush.radial > 1 {
                     for shown in 0..3 {
                         let (k, _, l) = super::model_keys::shown_axis(up, shown);
-                        if ui.selectable_label(self.brush.radial_axis == k, l).clicked() {
+                        if crate::theme::kit::selectable_label(ui, self.brush.radial_axis == k, l).clicked() {
                             self.brush.radial_axis = k;
                         }
                     }
@@ -351,8 +351,7 @@ impl BuildTab {
                 ui.separator();
                 ui.label("Voxel");
                 ui.add(crate::theme::drag_value(&mut self.brush.voxel).speed(0.001).range(0.005..=5.0).suffix(" m"));
-                if ui
-                    .button("Remesh")
+                if crate::theme::btn_any(ui, "Remesh")
                     .on_hover_text("Rebuilds the selected mesh into even quads at this size. Shape keys and UVs are lost")
                     .clicked()
                 {
@@ -362,8 +361,7 @@ impl BuildTab {
                 let mut target = self.sculpt.retopo_faces.unwrap_or(2000);
                 ui.add(crate::theme::drag_value(&mut target).speed(20.0).range(24..=200_000).suffix(" faces"));
                 self.sculpt.retopo_faces = Some(target);
-                if ui
-                    .button("Retopologise")
+                if crate::theme::btn_any(ui, "Retopologise")
                     .on_hover_text("Adds a new even-quad copy with about this many faces, laid on the original. The original stays, hidden")
                     .clicked()
                 {

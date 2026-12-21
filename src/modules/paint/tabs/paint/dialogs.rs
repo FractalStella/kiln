@@ -162,7 +162,7 @@ impl Paint {
             }
             Dialog::Rename { id, mut name } => {
                 win("Rename canvas").show(ctx, |ui| {
-                    let r = ui.text_edit_singleline(&mut name);
+                    let r = crate::theme::kit::text_edit_singleline(ui, &mut name);
                     let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     if !enter {
                         r.request_focus();
@@ -219,7 +219,7 @@ impl Paint {
                 win("Export").show(ctx, |ui| {
                     ui.horizontal(|ui| {
                         row_icon(ui, "pen");
-                        ui.add(egui::TextEdit::singleline(&mut name).hint_text("my_picture").desired_width(f32::INFINITY));
+                        ui.add(crate::theme::kit::TextEdit::singleline(&mut name).hint_text("my_picture").desired_width(f32::INFINITY));
                     });
                     ui.horizontal(|ui| {
                         for f in file_formats::ExportFmt::ALL {
@@ -242,11 +242,13 @@ impl Paint {
                         ui.horizontal(|ui| {
                             if !linear {
                                 row_icon(ui, "filter");
-                                egui::ComboBox::from_id_salt("paint_export_space").selected_text(colour.space.label()).show_ui(ui, |ui| {
-                                    for s in crate::util::colour_space::Space::ALL {
-                                        ui.selectable_value(&mut colour.space, s, s.label());
-                                    }
-                                });
+                                crate::theme::kit::ComboBox::from_id_salt("paint_export_space")
+                                    .selected_text(colour.space.label())
+                                    .show_ui(ui, |ui| {
+                                        for s in crate::util::colour_space::Space::ALL {
+                                            crate::theme::kit::selectable_value(ui, &mut colour.space, s, s.label());
+                                        }
+                                    });
                             }
                             if fmt.has_deep() {
                                 crate::theme::chip_toggle(ui, &mut colour.deep, "16-bit");
@@ -280,7 +282,7 @@ impl Paint {
                 win("Import").show(ctx, |ui| {
                     ui.horizontal(|ui| {
                         row_icon(ui, "pen");
-                        ui.add(egui::TextEdit::singleline(&mut name).hint_text("Imported").desired_width(f32::INFINITY));
+                        ui.add(crate::theme::kit::TextEdit::singleline(&mut name).hint_text("Imported").desired_width(f32::INFINITY));
                     });
                     // With no canvas open there is only one choice, so no control is shown.
                     if canvas.is_some() {

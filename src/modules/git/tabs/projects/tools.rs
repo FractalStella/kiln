@@ -371,7 +371,9 @@ impl GitTools {
                                 if f.conflicted {
                                     ui.label(RichText::new("conflict").color(crate::theme::DANGER).size(crate::theme::text::SMALL));
                                 }
-                                if ui.selectable_label(self.diff.as_ref().is_some_and(|d| d.0 == f.path), &f.path).clicked() {
+                                if crate::theme::kit::selectable_label(ui, self.diff.as_ref().is_some_and(|d| d.0 == f.path), &f.path)
+                                    .clicked()
+                                {
                                     let staged = f.staged.is_some() && f.unstaged.is_none();
                                     let d = vcs::diff(path, &f.path, staged).unwrap_or_else(|e| format!("{e:#}"));
                                     self.diff = Some((f.path.clone(), staged, d));
@@ -410,7 +412,10 @@ impl GitTools {
                         });
                     }
                     ui.add(
-                        egui::TextEdit::multiline(&mut self.msg).desired_rows(2).desired_width(f32::INFINITY).hint_text("Commit message"),
+                        crate::theme::kit::TextEdit::multiline(&mut self.msg)
+                            .desired_rows(2)
+                            .desired_width(f32::INFINITY)
+                            .hint_text("Commit message"),
                     );
                     ui.horizontal(|ui| {
                         crate::forge_ui::toggle(ui, &mut self.amend, "Amend the last commit", "");
@@ -428,7 +433,7 @@ impl GitTools {
                     });
                     ui.separator();
                     ui.horizontal(|ui| {
-                        ui.add(egui::TextEdit::singleline(&mut self.stash_msg).hint_text("Stash note").desired_width(180.0));
+                        ui.add(crate::theme::kit::TextEdit::singleline(&mut self.stash_msg).hint_text("Stash note").desired_width(180.0));
                         if crate::theme::btn(ui, "Stash changes").clicked() {
                             let r = vcs::stash_save(path, &self.stash_msg).map(|_| "Stashed".into());
                             self.run(path, r);
@@ -478,7 +483,7 @@ impl GitTools {
                     if !self.rename_from.is_empty() {
                         ui.horizontal(|ui| {
                             ui.label(format!("Rename {} to", self.rename_from));
-                            ui.add(egui::TextEdit::singleline(&mut self.rename_to).desired_width(140.0));
+                            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.rename_to).desired_width(140.0));
                             if crate::theme::btn(ui, "Rename").clicked() {
                                 let r = vcs::branch_rename(path, &self.rename_from, self.rename_to.trim()).map(|_| "Renamed".into());
                                 self.rename_from.clear();
@@ -487,7 +492,7 @@ impl GitTools {
                         });
                     }
                     ui.horizontal(|ui| {
-                        ui.add(egui::TextEdit::singleline(&mut self.branch_new).hint_text("new-branch").desired_width(160.0));
+                        ui.add(crate::theme::kit::TextEdit::singleline(&mut self.branch_new).hint_text("new-branch").desired_width(160.0));
                         if crate::theme::btn(ui, "New branch").clicked() {
                             let r = net::new_branch(path, self.branch_new.trim()).map(|_| format!("On {}", self.branch_new.trim()));
                             self.run(path, r);
@@ -504,8 +509,10 @@ impl GitTools {
                         });
                     }
                     ui.horizontal(|ui| {
-                        ui.add(egui::TextEdit::singleline(&mut self.tag_name).hint_text("v1.0").desired_width(100.0));
-                        ui.add(egui::TextEdit::singleline(&mut self.tag_msg).hint_text("note (optional)").desired_width(200.0));
+                        ui.add(crate::theme::kit::TextEdit::singleline(&mut self.tag_name).hint_text("v1.0").desired_width(100.0));
+                        ui.add(
+                            crate::theme::kit::TextEdit::singleline(&mut self.tag_msg).hint_text("note (optional)").desired_width(200.0),
+                        );
                         if crate::theme::btn(ui, "Tag the last commit").clicked() {
                             let r = vcs::tag_create(path, self.tag_name.trim(), &self.tag_msg)
                                 .map(|_| format!("Tagged {}", self.tag_name.trim()));
@@ -514,7 +521,7 @@ impl GitTools {
                     });
                     ui.separator();
                     ui.horizontal(|ui| {
-                        ui.add(egui::TextEdit::singleline(&mut self.hash).hint_text("commit hash").desired_width(160.0));
+                        ui.add(crate::theme::kit::TextEdit::singleline(&mut self.hash).hint_text("commit hash").desired_width(160.0));
                         if crate::theme::btn(ui, "Revert that commit").clicked() {
                             let r = vcs::revert_commit(path, self.hash.trim()).map(|new| format!("Reverted in {new}"));
                             self.run(path, r);
@@ -533,12 +540,12 @@ impl GitTools {
                         ui.label(RichText::new("A merge is in progress").color(theme::ACCENT));
                     }
                     ui.horizontal(|ui| {
-                        egui::ComboBox::from_id_salt("gt_merge")
+                        crate::theme::kit::ComboBox::from_id_salt("gt_merge")
                             .selected_text(if self.merge_with.is_empty() { "choose branch".into() } else { self.merge_with.clone() })
                             .show_ui(ui, |ui| {
                                 for (b, cur) in self.snap.branches.clone() {
                                     if !cur {
-                                        ui.selectable_value(&mut self.merge_with, b.clone(), b);
+                                        crate::theme::kit::selectable_value(ui, &mut self.merge_with, b.clone(), b);
                                     }
                                 }
                             });
@@ -578,7 +585,7 @@ impl GitTools {
                                 .color(theme::TEXT_SECONDARY),
                         );
                         egui::ScrollArea::vertical().id_salt("gt_conf").max_height(200.0).show(ui, |ui| {
-                            ui.add(egui::TextEdit::multiline(t).code_editor().desired_width(f32::INFINITY).desired_rows(10));
+                            ui.add(crate::theme::kit::TextEdit::multiline(t).code_editor().desired_width(f32::INFINITY).desired_rows(10));
                         });
                         if crate::theme::btn(ui, "Save and mark resolved").clicked() {
                             let r = crate::util::files::save_file(path.join(&*f), t.as_bytes())
@@ -601,7 +608,7 @@ impl GitTools {
                     }
                     if self.snap.merging {
                         ui.horizontal(|ui| {
-                            ui.add(egui::TextEdit::singleline(&mut self.msg).hint_text("Merge message").desired_width(260.0));
+                            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.msg).hint_text("Merge message").desired_width(260.0));
                             if crate::theme::btn(ui, "Finish the merge").clicked() {
                                 let m = if self.msg.trim().is_empty() { "Merge".to_string() } else { self.msg.clone() };
                                 let r = vcs::finish_merge(path, &m).map(|h| format!("Merge committed ({h})"));
@@ -626,15 +633,15 @@ impl GitTools {
                     egui::ScrollArea::vertical().id_salt("gt_history").max_height(300.0).show(ui, |ui| {
                         for (i, step) in self.steps.iter_mut().enumerate() {
                             ui.horizontal(|ui| {
-                                egui::ComboBox::from_id_salt(("gt_step", i)).width(80.0).selected_text(action_name(step.action)).show_ui(
-                                    ui,
-                                    |ui| {
+                                crate::theme::kit::ComboBox::from_id_salt(("gt_step", i))
+                                    .width(80.0)
+                                    .selected_text(action_name(step.action))
+                                    .show_ui(ui, |ui| {
                                         use history::Action;
                                         for a in [Action::Keep, Action::Rename, Action::Join, Action::Drop] {
-                                            ui.selectable_value(&mut step.action, a, action_name(a));
+                                            crate::theme::kit::selectable_value(ui, &mut step.action, a, action_name(a));
                                         }
-                                    },
-                                );
+                                    });
                                 if crate::theme::icon_btn_if(ui, i > 0, "up", "Move earlier: it is not the oldest yet").clicked() {
                                     moved = Some((i, i - 1));
                                 }
@@ -643,7 +650,7 @@ impl GitTools {
                                 }
                                 ui.label(RichText::new(&step.id[..7]).monospace().size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                                 if step.action == history::Action::Rename {
-                                    ui.add(egui::TextEdit::singleline(&mut step.message).desired_width(f32::INFINITY));
+                                    ui.add(crate::theme::kit::TextEdit::singleline(&mut step.message).desired_width(f32::INFINITY));
                                 } else {
                                     ui.add(egui::Label::new(step.message.lines().next().unwrap_or("")).truncate());
                                 }
@@ -673,7 +680,11 @@ impl GitTools {
                         .color(theme::TEXT_SECONDARY),
                     );
                     ui.horizontal(|ui| {
-                        ui.add(egui::TextEdit::singleline(&mut cfg.oauth_client).hint_text("OAuth app client id").desired_width(220.0));
+                        ui.add(
+                            crate::theme::kit::TextEdit::singleline(&mut cfg.oauth_client)
+                                .hint_text("OAuth app client id")
+                                .desired_width(220.0),
+                        );
                         if crate::theme::btn(ui, "Sign in with GitHub").on_hover_text("Device login: no token to copy").clicked() {
                             net::save(cfg);
                             match remote::device_start(&cfg.oauth_client) {
@@ -694,18 +705,21 @@ impl GitTools {
                         return;
                     };
                     ui.label(RichText::new(&slug).monospace().color(theme::TEXT_MUTED));
-                    ui.add(egui::TextEdit::singleline(&mut self.issue_title).hint_text("Title").desired_width(f32::INFINITY));
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut self.issue_title).hint_text("Title").desired_width(f32::INFINITY));
                     ui.add(
-                        egui::TextEdit::multiline(&mut self.issue_body).hint_text("Details").desired_rows(3).desired_width(f32::INFINITY),
+                        crate::theme::kit::TextEdit::multiline(&mut self.issue_body)
+                            .hint_text("Details")
+                            .desired_rows(3)
+                            .desired_width(f32::INFINITY),
                     );
                     ui.horizontal(|ui| {
                         if crate::theme::btn(ui, "New issue").clicked() {
                             let (s, t, b, k) = (slug.clone(), self.issue_title.clone(), self.issue_body.clone(), tok.clone());
                             self.bg(ctx, move || remote::create_issue(&k, &s, &t, &b, &[]).map(|u| format!("Created {u}")));
                         }
-                        ui.add(egui::TextEdit::singleline(&mut self.pr_head).hint_text(branch).desired_width(100.0));
+                        ui.add(crate::theme::kit::TextEdit::singleline(&mut self.pr_head).hint_text(branch).desired_width(100.0));
                         ui.label("→");
-                        ui.add(egui::TextEdit::singleline(&mut self.pr_base).hint_text("main").desired_width(100.0));
+                        ui.add(crate::theme::kit::TextEdit::singleline(&mut self.pr_base).hint_text("main").desired_width(100.0));
                         if crate::theme::btn(ui, "Open pull request").clicked() {
                             let head = if self.pr_head.is_empty() { branch.to_string() } else { self.pr_head.clone() };
                             let base = if self.pr_base.is_empty() { "main".to_string() } else { self.pr_base.clone() };
@@ -715,13 +729,17 @@ impl GitTools {
                     });
                     ui.separator();
                     ui.horizontal(|ui| {
-                        ui.add(egui::TextEdit::singleline(&mut self.num).hint_text("#").desired_width(50.0));
-                        ui.add(egui::TextEdit::singleline(&mut self.comment).hint_text("Comment or review text").desired_width(280.0));
-                        egui::ComboBox::from_id_salt("gt_verdict")
+                        ui.add(crate::theme::kit::TextEdit::singleline(&mut self.num).hint_text("#").desired_width(50.0));
+                        ui.add(
+                            crate::theme::kit::TextEdit::singleline(&mut self.comment)
+                                .hint_text("Comment or review text")
+                                .desired_width(280.0),
+                        );
+                        crate::theme::kit::ComboBox::from_id_salt("gt_verdict")
                             .selected_text(["Comment", "Approve", "Request changes"][self.verdict])
                             .show_ui(ui, |ui| {
                                 for (i, n) in ["Comment", "Approve", "Request changes"].iter().enumerate() {
-                                    ui.selectable_value(&mut self.verdict, i, *n);
+                                    crate::theme::kit::selectable_value(ui, &mut self.verdict, i, *n);
                                 }
                             });
                     });
@@ -756,11 +774,14 @@ impl GitTools {
                     }
                     ui.separator();
                     ui.horizontal(|ui| {
-                        egui::ComboBox::from_id_salt("gt_ign").selected_text(vcs::GITIGNORES[self.ignore_pick].0).show_ui(ui, |ui| {
-                            for (i, g) in vcs::GITIGNORES.iter().enumerate() {
-                                ui.selectable_value(&mut self.ignore_pick, i, g.0);
-                            }
-                        });
+                        crate::theme::kit::ComboBox::from_id_salt("gt_ign").selected_text(vcs::GITIGNORES[self.ignore_pick].0).show_ui(
+                            ui,
+                            |ui| {
+                                for (i, g) in vcs::GITIGNORES.iter().enumerate() {
+                                    crate::theme::kit::selectable_value(ui, &mut self.ignore_pick, i, g.0);
+                                }
+                            },
+                        );
                         if crate::theme::btn(ui, "Add .gitignore lines").clicked() {
                             let r = vcs::add_ignore_and_license(path, Some(vcs::GITIGNORES[self.ignore_pick].0), None, "")
                                 .map(|_| "Updated .gitignore".into());
@@ -768,12 +789,15 @@ impl GitTools {
                         }
                     });
                     ui.horizontal(|ui| {
-                        egui::ComboBox::from_id_salt("gt_lic").selected_text(vcs::LICENSES[self.license_pick].0).show_ui(ui, |ui| {
-                            for (i, g) in vcs::LICENSES.iter().enumerate() {
-                                ui.selectable_value(&mut self.license_pick, i, g.0);
-                            }
-                        });
-                        ui.add(egui::TextEdit::singleline(&mut self.owner).hint_text("Your name").desired_width(140.0));
+                        crate::theme::kit::ComboBox::from_id_salt("gt_lic").selected_text(vcs::LICENSES[self.license_pick].0).show_ui(
+                            ui,
+                            |ui| {
+                                for (i, g) in vcs::LICENSES.iter().enumerate() {
+                                    crate::theme::kit::selectable_value(ui, &mut self.license_pick, i, g.0);
+                                }
+                            },
+                        );
+                        ui.add(crate::theme::kit::TextEdit::singleline(&mut self.owner).hint_text("Your name").desired_width(140.0));
                         if crate::theme::btn(ui, "Write LICENSE").clicked() {
                             let r = vcs::add_ignore_and_license(path, None, Some(vcs::LICENSES[self.license_pick].0), self.owner.trim())
                                 .map(|_| "Wrote LICENSE".into());
@@ -786,7 +810,7 @@ impl GitTools {
                         ui.label("Open this project with");
                         if ui
                             .add(
-                                egui::TextEdit::singleline(&mut pc.editor)
+                                crate::theme::kit::TextEdit::singleline(&mut pc.editor)
                                     .hint_text("code  /  godot --editor --path  /  …")
                                     .desired_width(260.0),
                             )

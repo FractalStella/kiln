@@ -253,13 +253,13 @@ impl BuildTab {
         crate::theme::section(ui, "Entity");
         let cur = class_of(o).map(|c| c.id);
         let mut pick = cur;
-        egui::ComboBox::from_id_salt(("ent_class", id))
+        crate::theme::kit::ComboBox::from_id_salt(("ent_class", id))
             .selected_text(cur.and_then(class).map(|c| c.label).unwrap_or("None"))
             .width(170.0)
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut pick, None, "None");
+                crate::theme::kit::selectable_value(ui, &mut pick, None, "None");
                 for c in CLASSES.iter().filter(|c| (c.kind == 0) != o.is_mesh()) {
-                    ui.selectable_value(&mut pick, Some(c.id), c.label).on_hover_text(c.tip);
+                    crate::theme::kit::selectable_value(ui, &mut pick, Some(c.id), c.label).on_hover_text(c.tip);
                 }
             })
             .response

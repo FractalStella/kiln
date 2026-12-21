@@ -73,7 +73,7 @@ impl Board {
                     self.roadmap.centred = false;
                 }
                 ui.spacing_mut().slider_width = 110.0;
-                ui.add(egui::Slider::new(&mut self.roadmap.day, DAY_MIN..=DAY_MAX).show_value(false)).on_hover_text("Zoom");
+                ui.add(crate::theme::kit::Slider::new(&mut self.roadmap.day, DAY_MIN..=DAY_MAX).show_value(false)).on_hover_text("Zoom");
                 ui.label(egui::RichText::new("Zoom").small().color(theme::TEXT_MUTED));
             });
         });

@@ -160,13 +160,13 @@ impl Engine {
             }
             ui.separator();
             for (index, name) in nav::SHADING_NAMES.iter().enumerate().take(nav::BASIC_SHADING) {
-                if ui.radio(self.xf.nav.shade == index as u8, *name).clicked() {
+                if crate::theme::kit::radio(ui, self.xf.nav.shade == index as u8, *name).clicked() {
                     self.xf.nav.shade = index as u8;
                 }
             }
             ui.collapsing("More debug views", |ui| {
                 for (index, name) in nav::SHADING_NAMES.iter().enumerate().skip(nav::BASIC_SHADING) {
-                    if ui.radio(self.xf.nav.shade == index as u8, *name).clicked() {
+                    if crate::theme::kit::radio(ui, self.xf.nav.shade == index as u8, *name).clicked() {
                         self.xf.nav.shade = index as u8;
                     }
                 }
@@ -178,7 +178,7 @@ impl Engine {
                 ui.label("Layout");
                 let now: u8 = if self.xf.nav.quad { 4 } else if self.xf.nav.two { 2 } else { 1 };
                 for (count, name) in [(1u8, "One"), (2, "Two"), (4, "Four")] {
-                    if ui.selectable_label(now == count, name).clicked() && now != count {
+                    if crate::theme::kit::selectable_label(ui, now == count, name).clicked() && now != count {
                         self.xf.nav.quad = count == 4;
                         self.xf.nav.two = count == 2;
                         if count == 1 {
@@ -195,9 +195,9 @@ impl Engine {
                 ui.label(egui::RichText::new("Only for looking around; the scene's own lights replace it.").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                 let mut pitch: f32 = self.xf.nav.sun[0].to_degrees();
                 let mut yaw: f32 = self.xf.nav.sun[1].to_degrees();
-                ui.add(egui::Slider::new(&mut pitch, -90.0..=90.0).text("Up and down").suffix("°"));
-                ui.add(egui::Slider::new(&mut yaw, -180.0..=180.0).text("Around").suffix("°"));
-                ui.add(egui::Slider::new(&mut self.xf.nav.sun[2], 0.0..=4.0).text("Brightness"));
+                ui.add(crate::theme::kit::Slider::new(&mut pitch, -90.0..=90.0).text("Up and down").suffix("°"));
+                ui.add(crate::theme::kit::Slider::new(&mut yaw, -180.0..=180.0).text("Around").suffix("°"));
+                ui.add(crate::theme::kit::Slider::new(&mut self.xf.nav.sun[2], 0.0..=4.0).text("Brightness"));
                 self.xf.nav.sun[0] = pitch.to_radians();
                 self.xf.nav.sun[1] = yaw.to_radians();
                 if crate::theme::btn(ui, "Add a sun to the scene").clicked() {
@@ -270,9 +270,9 @@ impl Engine {
         };
         let mut child: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(at, vec2(190.0, 28.0))));
         let mut moved: bool = false;
-        child.menu_button(format!("{title}  ▾"), |ui| {
+        crate::theme::kit::menu_button(&mut child, format!("{title}  ▾"), |ui| {
             for (name, ortho) in [("Perspective", false), ("Orthographic", true)] {
-                if ui.radio(self.xf.nav.ortho == ortho, name).clicked() {
+                if crate::theme::kit::radio(ui, self.xf.nav.ortho == ortho, name).clicked() {
                     self.xf.nav.ortho = ortho;
                     ui.close();
                 }
@@ -288,19 +288,19 @@ impl Engine {
                 }
             }
             ui.separator();
-            ui.menu_button("Display", |ui| {
+            crate::theme::kit::menu_button(ui, "Display", |ui| {
                 for (index, name) in nav::SHADING_NAMES.iter().enumerate().take(nav::BASIC_SHADING) {
-                    if ui.radio(self.xf.nav.shade == index as u8, *name).clicked() {
+                    if crate::theme::kit::radio(ui, self.xf.nav.shade == index as u8, *name).clicked() {
                         self.xf.nav.shade = index as u8;
                         ui.close();
                     }
                 }
             });
-            ui.checkbox(&mut self.xf.nav.gizmos, "Gizmos");
-            ui.checkbox(&mut self.xf.nav.grid, "Grid");
-            ui.checkbox(&mut self.xf.stats, "Frame rate and statistics");
-            ui.checkbox(&mut self.xf.nav.cinematic, "Cinematic preview");
-            ui.checkbox(&mut self.xf.nav.preview, "Camera preview (corner picture)");
+            crate::theme::kit::checkbox(ui, &mut self.xf.nav.gizmos, "Gizmos");
+            crate::theme::kit::checkbox(ui, &mut self.xf.nav.grid, "Grid");
+            crate::theme::kit::checkbox(ui, &mut self.xf.stats, "Frame rate and statistics");
+            crate::theme::kit::checkbox(ui, &mut self.xf.nav.cinematic, "Cinematic preview");
+            crate::theme::kit::checkbox(ui, &mut self.xf.nav.preview, "Camera preview (corner picture)");
         });
         if moved {
             self.send_cams();
@@ -327,7 +327,7 @@ impl Engine {
                 let last = i + 1 == steps.len();
                 let text =
                     RichText::new(name).size(crate::theme::text::BODY).color(if last { theme::ACCENT } else { theme::TEXT_SECONDARY });
-                if ui.add(egui::Button::new(text).fill(theme::FIELD.gamma_multiply(0.9))).on_hover_text("Select").clicked() {
+                if ui.add(crate::theme::kit::Button::new(text).fill(theme::FIELD.gamma_multiply(0.9))).on_hover_text("Select").clicked() {
                     go = Some(path.clone());
                 }
             }
@@ -345,13 +345,13 @@ impl Engine {
         };
         let locales: Vec<String> = self.xf.x.locales.clone();
         let mut chosen: Option<String> = None;
-        let opened = ui.menu_button(shown, |ui| {
-            if ui.selectable_label(self.xf.x.preview_locale.is_empty(), "Off").clicked() {
+        let opened = crate::theme::kit::menu_button(ui, shown, |ui| {
+            if crate::theme::kit::selectable_label(ui, self.xf.x.preview_locale.is_empty(), "Off").clicked() {
                 chosen = Some(String::new());
                 ui.close();
             }
             for locale in &locales {
-                if ui.selectable_label(self.xf.x.preview_locale == *locale, locale).clicked() {
+                if crate::theme::kit::selectable_label(ui, self.xf.x.preview_locale == *locale, locale).clicked() {
                     chosen = Some(locale.clone());
                     ui.close();
                 }
@@ -493,7 +493,7 @@ impl Engine {
             let mut snap_ui: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(box_rect));
             snap_ui.horizontal(|ui| {
                 ui.label(RichText::new("grid").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
-                if ui.add(egui::DragValue::new(&mut step).range(0.01..=1000.0).speed(0.5)).changed() {
+                if ui.add(crate::theme::kit::DragValue::new(&mut step).range(0.01..=1000.0).speed(0.5)).changed() {
                     self.xf.step = step;
                 }
             });

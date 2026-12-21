@@ -102,8 +102,7 @@ impl Engine {
                     choose(acts);
                 }
                 if !slot.res.is_empty()
-                    && ui
-                        .selectable_label(open, if open { "Hide preview" } else { "Preview" })
+                    && crate::theme::kit::selectable_label(ui, open, if open { "Hide preview" } else { "Preview" })
                         .on_hover_text("Show the picture large: remove it, or pick a frame of a sprite sheet")
                         .clicked()
                 {
@@ -194,10 +193,10 @@ impl Engine {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new("Sheet").size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY))
                         .on_hover_text("A sprite sheet holds many frames in one picture. Say how many there are across and down");
-                    if ui.add(egui::DragValue::new(&mut h).range(1..=256).speed(0.05).suffix(" across")).changed() {
+                    if ui.add(crate::theme::kit::DragValue::new(&mut h).range(1..=256).speed(0.05).suffix(" across")).changed() {
                         set(acts, "hframes", h.to_string());
                     }
-                    if ui.add(egui::DragValue::new(&mut v).range(1..=256).speed(0.05).suffix(" down")).changed() {
+                    if ui.add(crate::theme::kit::DragValue::new(&mut v).range(1..=256).speed(0.05).suffix(" down")).changed() {
                         set(acts, "vframes", v.to_string());
                     }
                 });

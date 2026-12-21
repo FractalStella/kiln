@@ -1095,7 +1095,7 @@ fn update_ui(ui: &mut egui::Ui, compact: bool) {
             if ui
                 .add_sized(
                     [112.0, 26.0],
-                    egui::Button::new(egui::RichText::new(format!("Update to {ver}")).strong()).fill(theme::ACCENT_FILL),
+                    crate::theme::kit::Button::new(egui::RichText::new(format!("Update to {ver}")).strong()).fill(theme::ACCENT_FILL),
                 )
                 .on_hover_text("See what is new before you install")
                 .clicked()
@@ -1160,7 +1160,7 @@ fn update_ui(ui: &mut egui::Ui, compact: bool) {
                         ui.horizontal(|ui| {
                             if ui
                                 .add(
-                                    egui::Button::new(egui::RichText::new("Install update").strong())
+                                    crate::theme::kit::Button::new(egui::RichText::new("Install update").strong())
                                         .fill(theme::ACCENT_FILL)
                                         .min_size(egui::vec2(130.0, 28.0)),
                                 )
@@ -1186,7 +1186,10 @@ fn update_ui(ui: &mut egui::Ui, compact: bool) {
         }
         State::Ready { ver } => {
             if ui
-                .add_sized([112.0, 26.0], egui::Button::new(egui::RichText::new("Restart to update").strong()).fill(theme::ACCENT_FILL))
+                .add_sized(
+                    [112.0, 26.0],
+                    crate::theme::kit::Button::new(egui::RichText::new("Restart to update").strong()).fill(theme::ACCENT_FILL),
+                )
                 .on_hover_text(format!("{ver} is installed; it starts after a restart (you will be asked to save first)"))
                 .clicked()
             {
@@ -1266,7 +1269,7 @@ fn crash_card(ui: &mut egui::Ui, title: &str, msg: &str) -> u8 {
             if ui
                 .add_sized(
                     [110.0, 30.0],
-                    egui::Button::new(egui::RichText::new("Try again").strong())
+                    crate::theme::kit::Button::new(egui::RichText::new("Try again").strong())
                         .wrap_mode(egui::TextWrapMode::Extend)
                         .fill(theme::ACCENT_FILL)
                         .min_size(vec2(110.0, 30.0)),
@@ -1278,7 +1281,9 @@ fn crash_card(ui: &mut egui::Ui, title: &str, msg: &str) -> u8 {
             if ui
                 .add_sized(
                     [160.0, 30.0],
-                    egui::Button::new("Reset this workspace").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(160.0, 30.0)),
+                    crate::theme::kit::Button::new("Reset this workspace")
+                        .wrap_mode(egui::TextWrapMode::Extend)
+                        .min_size(vec2(160.0, 30.0)),
                 )
                 .on_hover_text("Start this workspace fresh (its unsaved changes are lost; the recovery file keeps them)")
                 .clicked()
@@ -1288,7 +1293,7 @@ fn crash_card(ui: &mut egui::Ui, title: &str, msg: &str) -> u8 {
             if ui
                 .add_sized(
                     [110.0, 30.0],
-                    egui::Button::new("Copy details").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(110.0, 30.0)),
+                    crate::theme::kit::Button::new("Copy details").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(110.0, 30.0)),
                 )
                 .on_hover_text("For a bug report")
                 .clicked()
@@ -1319,7 +1324,7 @@ fn popped_card(ui: &mut egui::Ui, title: &str) -> u8 {
             if ui
                 .add_sized(
                     [120.0, 30.0],
-                    egui::Button::new(egui::RichText::new("Focus window").strong())
+                    crate::theme::kit::Button::new(egui::RichText::new("Focus window").strong())
                         .wrap_mode(egui::TextWrapMode::Extend)
                         .fill(theme::ACCENT_FILL)
                         .min_size(vec2(120.0, 30.0)),
@@ -1329,7 +1334,10 @@ fn popped_card(ui: &mut egui::Ui, title: &str) -> u8 {
                 out = 1;
             }
             if ui
-                .add_sized([120.0, 30.0], egui::Button::new("Dock back").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(120.0, 30.0)))
+                .add_sized(
+                    [120.0, 30.0],
+                    crate::theme::kit::Button::new("Dock back").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(120.0, 30.0)),
+                )
                 .on_hover_text("Show it in this window again")
                 .clicked()
             {

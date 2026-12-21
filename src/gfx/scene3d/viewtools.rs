@@ -320,7 +320,7 @@ impl BuildTab {
         let mut colour = self.mk.note_color.unwrap_or([0.25, 0.9, 0.55]);
         ui.horizontal(|ui| {
             ui.label("Colour");
-            if ui.color_edit_button_rgb(&mut colour).changed() {
+            if crate::theme::kit::color_edit_button_rgb(ui, &mut colour).changed() {
                 self.mk.note_color = Some(colour);
             }
             if crate::theme::btn_if(ui, !scene.notes.is_empty(), crate::theme::danger("Clear all notes"))

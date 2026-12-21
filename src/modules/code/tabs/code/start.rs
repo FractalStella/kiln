@@ -148,7 +148,7 @@ impl Code {
                     ui.horizontal(|ui| {
                         if ui
                             .add(
-                                egui::Button::new(RichText::new("Open folder").strong())
+                                crate::theme::kit::Button::new(RichText::new("Open folder").strong())
                                     .fill(theme::ACCENT_FILL)
                                     .min_size(vec2(150.0, 32.0)),
                             )
@@ -156,7 +156,7 @@ impl Code {
                         {
                             pick = true;
                         }
-                        if ui.add(egui::Button::new("New project").min_size(vec2(150.0, 32.0))).clicked() {
+                        if ui.add(crate::theme::kit::Button::new("New project").min_size(vec2(150.0, 32.0))).clicked() {
                             new = true;
                         }
                     });
@@ -219,15 +219,18 @@ impl Code {
                 theme::dialog_look(ui);
                 egui::Grid::new("code_new_grid").num_columns(2).spacing(vec2(14.0, 8.0)).show(ui, |ui| {
                     ui.label("Name");
-                    let r = ui.add(egui::TextEdit::singleline(&mut n.name).desired_width(300.0));
+                    let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut n.name).desired_width(300.0));
                     r.request_focus();
                     ui.end_row();
                     ui.label("Kind");
-                    egui::ComboBox::from_id_salt("code_new_kind").selected_text(n.template.label()).width(300.0).show_ui(ui, |ui| {
-                        for t in Template::ALL {
-                            ui.selectable_value(&mut n.template, t, t.label());
-                        }
-                    });
+                    crate::theme::kit::ComboBox::from_id_salt("code_new_kind").selected_text(n.template.label()).width(300.0).show_ui(
+                        ui,
+                        |ui| {
+                            for t in Template::ALL {
+                                crate::theme::kit::selectable_value(ui, &mut n.template, t, t.label());
+                            }
+                        },
+                    );
                     ui.end_row();
                     ui.label("Folder");
                     ui.horizontal(|ui| {
@@ -243,7 +246,7 @@ impl Code {
                 }
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    if ui.add(egui::Button::new(RichText::new("Create").strong()).fill(theme::ACCENT_FILL)).clicked()
+                    if ui.add(crate::theme::kit::Button::new(RichText::new("Create").strong()).fill(theme::ACCENT_FILL)).clicked()
                         || ui.input(|i| i.key_pressed(Key::Enter))
                     {
                         make = true;

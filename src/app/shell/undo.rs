@@ -268,7 +268,7 @@ impl Shell {
                                 if ui
                                     .add_enabled(
                                         !busy,
-                                        egui::Button::new(egui::RichText::new("Save").strong())
+                                        crate::theme::kit::Button::new(egui::RichText::new("Save").strong())
                                             .corner_radius(8.0)
                                             .min_size(vec2(0.0, 28.0)),
                                     )

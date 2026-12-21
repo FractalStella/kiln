@@ -183,8 +183,8 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PluginUi, proj: &Path) -> bool {
             });
         }
         theme::row(ui, |ui| {
-            ui.add(egui::TextEdit::singleline(&mut st.new_id).hint_text("plugin_id").desired_width(130.0));
-            ui.add(egui::TextEdit::singleline(&mut st.new_name).hint_text("Name").desired_width(150.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut st.new_id).hint_text("plugin_id").desired_width(130.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut st.new_name).hint_text("Name").desired_width(150.0));
             if crate::forge_ui::tip(
                 crate::theme::btn(ui, "+ New plugin"),
                 "Make a plugin",

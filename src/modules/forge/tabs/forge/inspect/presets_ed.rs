@@ -370,8 +370,7 @@ fn signing_ui(ui: &mut egui::Ui, proj: &Path, ed: &mut Ed, index: usize, game: &
             "Keep a backup of the key file. A store refuses updates signed with a different key. The password is kept in the project's .godot folder, which is not shared.",
         );
         ui.horizontal(|ui| {
-            if ui
-                .button("Make a release key")
+            if crate::theme::btn_any(ui, "Make a release key")
                 .on_hover_text("Uses Java's keytool; the key is kept in Kiln's data folder, outside the project")
                 .clicked()
             {
@@ -398,14 +397,20 @@ fn signing_ui(ui: &mut egui::Ui, proj: &Path, ed: &mut Ed, index: usize, game: &
                 ed.key_path = picked.display().to_string();
             }
             ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut ed.key_path).hint_text("key file (.keystore or .jks)").desired_width(260.0));
+                ui.add(
+                    crate::theme::kit::TextEdit::singleline(&mut ed.key_path)
+                        .hint_text("key file (.keystore or .jks)")
+                        .desired_width(260.0),
+                );
                 if theme::sbtn(ui, "Browse").clicked() {
                     crate::ui::files::pick_many("pe_key", || crate::ui::files::Dialog::new().add_filter("Key files", &["keystore", "jks"]));
                 }
             });
             ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut ed.key_user).hint_text("key name (alias)").desired_width(150.0));
-                ui.add(egui::TextEdit::singleline(&mut ed.key_password).password(true).hint_text("password").desired_width(150.0));
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut ed.key_user).hint_text("key name (alias)").desired_width(150.0));
+                ui.add(
+                    crate::theme::kit::TextEdit::singleline(&mut ed.key_password).password(true).hint_text("password").desired_width(150.0),
+                );
                 let ready = Path::new(&ed.key_path).is_file() && !ed.key_user.trim().is_empty() && !ed.key_password.is_empty();
                 if crate::theme::btn_if(ui, ready, "Save").on_disabled_hover_text("Pick the file and fill in both fields").clicked() {
                     ed.msg = match store(&ed.key_path, ed.key_user.trim(), &ed.key_password) {
@@ -475,9 +480,9 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
         }
     }
     theme::row(ui, |ui| {
-        egui::ComboBox::from_id_salt("pe_add").selected_text("Add preset").show_ui(ui, |ui| {
+        crate::theme::kit::ComboBox::from_id_salt("pe_add").selected_text("Add preset").show_ui(ui, |ui| {
             for (pl, _, _) in export::PLATFORMS {
-                if ui.selectable_label(false, *pl).clicked() {
+                if crate::theme::kit::selectable_label(ui, false, *pl).clicked() {
                     if let Some(p) = new_preset(&ed.list, pl) {
                         ed.list.push(p);
                         ed.sel = ed.list.len() - 1;
@@ -513,8 +518,7 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
     theme::row(ui, |ui| {
         for (i, p) in ed.list.clone().iter().enumerate() {
             let ready = tdir.as_ref().is_some_and(|d| template_ready(d, &p.platform));
-            if ui
-                .selectable_label(ed.sel == i, format!("{}  {}", p.name, if ready { "●" } else { "○" }))
+            if crate::theme::kit::selectable_label(ui, ed.sel == i, format!("{}  {}", p.name, if ready { "●" } else { "○" }))
                 .on_hover_text(format!(
                     "{}: {}",
                     p.platform,
@@ -534,7 +538,7 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
         let before = p.clone();
         crate::forge_ui::slab(ui, "This preset", "Where it goes and what it is for", "export", |ui| {
             crate::forge_ui::field(ui, "Name", "What this preset is called. Build profiles pick it by name.", |ui| {
-                let r = ui.add(egui::TextEdit::singleline(&mut ed.name_buf).desired_width(260.0));
+                let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut ed.name_buf).desired_width(260.0));
                 if r.lost_focus() && ed.name_buf != p.name {
                     match rename(&mut ed.list, sel, &ed.name_buf) {
                         Ok(old) => {
@@ -568,7 +572,7 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
                 crate::forge_ui::toggle(ui, &mut p.runnable, "Show as a run target", "Shown as a one-click run target");
             });
             crate::forge_ui::field(ui, "Output file", "Where the exported game is written, for example ../exports/game.exe.", |ui| {
-                ui.add(egui::TextEdit::singleline(&mut p.path).desired_width(340.0));
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut p.path).desired_width(340.0));
             });
             crate::forge_ui::field(
                 ui,
@@ -598,12 +602,12 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
         });
         crate::forge_ui::slab(ui, "What goes in", "Which files are packed into the game", "folder", |ui| {
             crate::forge_ui::field(ui, "Resources", "Everything in the project, or only what the chosen scenes use.", |ui| {
-                egui::ComboBox::from_id_salt("pe_filter")
+                crate::theme::kit::ComboBox::from_id_salt("pe_filter")
                     .selected_text(FILTERS.iter().find(|f| f.0 == p.filter).map(|f| f.1).unwrap_or("Everything in the project"))
                     .width(260.0)
                     .show_ui(ui, |ui| {
                         for (k, l) in FILTERS {
-                            ui.selectable_value(&mut p.filter, k.to_string(), l);
+                            crate::theme::kit::selectable_value(ui, &mut p.filter, k.to_string(), l);
                         }
                     });
             });
@@ -612,7 +616,7 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
                 "Also include",
                 "Extra files that are not resources, such as *.json or data/*. Separate with commas.",
                 |ui| {
-                    ui.add(egui::TextEdit::singleline(&mut p.include).hint_text("*.json, data/*").desired_width(340.0));
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut p.include).hint_text("*.json, data/*").desired_width(340.0));
                 },
             );
             crate::forge_ui::field(
@@ -620,11 +624,11 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
                 "Leave out",
                 "Files to keep out of the game, such as builds/* or *.md. Separate with commas.",
                 |ui| {
-                    ui.add(egui::TextEdit::singleline(&mut p.exclude).hint_text("builds/*, *.md").desired_width(340.0));
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut p.exclude).hint_text("builds/*, *.md").desired_width(340.0));
                 },
             );
             crate::forge_ui::field(ui, "Feature tags", "Custom tags scripts and settings can test for, separated by commas.", |ui| {
-                ui.add(egui::TextEdit::singleline(&mut p.features).hint_text("demo, steam").desired_width(340.0));
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut p.features).hint_text("demo, steam").desired_width(340.0));
             });
         });
         crate::forge_ui::slab(ui, "Platform options", "Icon, version and the settings this platform needs", "setup", |ui| {
@@ -640,14 +644,17 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
                     Opt::Text => {
                         let mut s = cur.as_deref().map(pcfg::unquote).unwrap_or_default();
                         let numeric = key.starts_with("version/code");
-                        if ui.add(egui::TextEdit::singleline(&mut s).desired_width(340.0)).changed() {
+                        if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(340.0)).changed() {
                             set_opt(&mut p, key, if numeric && s.parse::<i64>().is_ok() { s } else { pcfg::quote(&s) });
                         }
                     }
                     Opt::Icon => {
                         ui.horizontal(|ui| {
                             let mut s = cur.as_deref().map(pcfg::unquote).unwrap_or_default();
-                            if ui.add(egui::TextEdit::singleline(&mut s).hint_text("res://icon.png").desired_width(260.0)).changed() {
+                            if ui
+                                .add(crate::theme::kit::TextEdit::singleline(&mut s).hint_text("res://icon.png").desired_width(260.0))
+                                .changed()
+                            {
                                 set_opt(&mut p, key, pcfg::quote(&s));
                             }
                             if theme::sbtn(ui, "Browse").clicked() {
@@ -663,13 +670,16 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
                     }
                     Opt::Choice(opts) => {
                         let s = cur.as_deref().map(pcfg::unquote).unwrap_or_default();
-                        egui::ComboBox::from_id_salt(("pe_opt", key)).selected_text(s.clone()).width(260.0).show_ui(ui, |ui| {
-                            for o in opts {
-                                if ui.selectable_label(s == *o, *o).clicked() {
-                                    set_opt(&mut p, key, pcfg::quote(o));
+                        crate::theme::kit::ComboBox::from_id_salt(("pe_opt", key)).selected_text(s.clone()).width(260.0).show_ui(
+                            ui,
+                            |ui| {
+                                for o in opts {
+                                    if crate::theme::kit::selectable_label(ui, s == *o, *o).clicked() {
+                                        set_opt(&mut p, key, pcfg::quote(o));
+                                    }
                                 }
-                            }
-                        });
+                            },
+                        );
                     }
                 });
             }

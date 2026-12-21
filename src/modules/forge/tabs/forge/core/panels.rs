@@ -15,10 +15,10 @@ fn text_field(ui: &mut egui::Ui, id: egui::Id, cur: &str, multiline: bool) -> Op
         egui::ScrollArea::vertical()
             .id_salt(id.with("ml"))
             .max_height(96.0)
-            .show(ui, |ui| ui.add(egui::TextEdit::multiline(&mut buf).id(id).desired_width(f32::INFINITY).desired_rows(2)))
+            .show(ui, |ui| ui.add(crate::theme::kit::TextEdit::multiline(&mut buf).id(id).desired_width(f32::INFINITY).desired_rows(2)))
             .inner
     } else {
-        ui.add(egui::TextEdit::singleline(&mut buf).id(id).desired_width(f32::INFINITY))
+        ui.add(crate::theme::kit::TextEdit::singleline(&mut buf).id(id).desired_width(f32::INFINITY))
     };
     if let Some(name) = ui.data(|d| d.get_temp::<String>(id.with("label"))) {
         theme::named(r.clone(), &name);
@@ -126,7 +126,7 @@ pub(super) fn spin(
     let edit_id = id.with("spin_edit");
     let editing: Option<String> = ui.data(|d| d.get_temp(edit_id));
     if let Some(mut text) = editing {
-        let field = egui::TextEdit::singleline(&mut text)
+        let field = crate::theme::kit::TextEdit::singleline(&mut text)
             .id(id.with("spin_text"))
             .desired_width(width)
             .font(egui::FontId::proportional(crate::theme::text::BODY));
@@ -275,7 +275,7 @@ fn node_pick(ui: &mut egui::Ui, id: egui::Id, pk: &Pk, cur: &str, label: &str, r
     let resp = super::list_edit::field_menu(ui, &shown, |ui| {
         let find_id = id.with("find");
         let mut find: String = ui.data(|d| d.get_temp(find_id)).unwrap_or_default();
-        ui.add(egui::TextEdit::singleline(&mut find).hint_text("Filter nodes").desired_width(f32::INFINITY));
+        ui.add(crate::theme::kit::TextEdit::singleline(&mut find).hint_text("Filter nodes").desired_width(f32::INFINITY));
         ui.data_mut(|d| d.insert_temp(find_id, find.clone()));
         let all: Vec<(String, String, String)> = pk
             .tree
@@ -302,7 +302,7 @@ fn node_pick(ui: &mut egui::Ui, id: egui::Id, pk: &Pk, cur: &str, label: &str, r
                 } else {
                     theme::TEXT_MUTED
                 });
-                if ui.selectable_label(target == cur, text).on_hover_text(format!("{path}  ({kind})")).clicked() {
+                if crate::theme::kit::selectable_label(ui, target == cur, text).on_hover_text(format!("{path}  ({kind})")).clicked() {
                     out = Some(Some(target));
                     ui.close();
                 }
@@ -338,7 +338,7 @@ pub(super) fn prop_edit(
     match it.t {
         1 => {
             let mut b = it.s == "true";
-            if theme::named(ui.checkbox(&mut b, if it.s == "true" { "On" } else { "Off" }), &label).changed() {
+            if theme::named(crate::theme::kit::checkbox(ui, &mut b, if it.s == "true" { "On" } else { "Off" }), &label).changed() {
                 out = Out::Set(b.to_string());
             }
         }
@@ -375,9 +375,9 @@ pub(super) fn prop_edit(
                     })
                     .collect();
                 let txt = items.iter().find(|(_, v)| *v == cur).map(|(n, _)| n.clone()).unwrap_or_else(|| cur.to_string());
-                egui::ComboBox::from_id_salt(id).selected_text(txt).width(ui.available_width() - 6.0).show_ui(ui, |ui| {
+                crate::theme::kit::ComboBox::from_id_salt(id).selected_text(txt).width(ui.available_width() - 6.0).show_ui(ui, |ui| {
                     for (n, v) in &items {
-                        if ui.selectable_label(*v == cur, n).on_hover_text(format!("{n} = {v}")).clicked() {
+                        if crate::theme::kit::selectable_label(ui, *v == cur, n).on_hover_text(format!("{n} = {v}")).clicked() {
                             out = Out::Set(v.to_string());
                         }
                     }
@@ -455,7 +455,7 @@ pub(super) fn prop_edit(
                     let resp = super::list_edit::field_menu(ui, &shown, |ui| {
                         for o in &options {
                             let value = o.split_once(':').map_or(*o, |(name, _)| name);
-                            if ui.selectable_label(it.s == value, value).clicked() {
+                            if crate::theme::kit::selectable_label(ui, it.s == value, value).clicked() {
                                 out = Out::Set(value.to_string());
                                 ui.close();
                             }
@@ -471,9 +471,9 @@ pub(super) fn prop_edit(
                                 out = Out::Set(t);
                             }
                         });
-                        ui.menu_button("▾", |ui| {
+                        crate::theme::kit::menu_button(ui, "▾", |ui| {
                             for o in &options {
-                                if ui.selectable_label(it.s == *o, *o).clicked() {
+                                if crate::theme::kit::selectable_label(ui, it.s == *o, *o).clicked() {
                                     out = Out::Set(o.to_string());
                                     ui.close();
                                 }
@@ -496,7 +496,7 @@ pub(super) fn prop_edit(
                     let resp = super::list_edit::field_menu(ui, &shown, |ui| {
                         let find_id = id.with("find");
                         let mut find: String = ui.data(|d| d.get_temp(find_id)).unwrap_or_default();
-                        ui.add(egui::TextEdit::singleline(&mut find).hint_text("Filter").desired_width(f32::INFINITY));
+                        ui.add(crate::theme::kit::TextEdit::singleline(&mut find).hint_text("Filter").desired_width(f32::INFINITY));
                         ui.data_mut(|d| d.insert_temp(find_id, find.clone()));
                         let find = find.to_lowercase();
                         egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
@@ -514,7 +514,7 @@ pub(super) fn prop_edit(
                                 if !find.is_empty() && !r.to_lowercase().contains(&find) {
                                     continue;
                                 }
-                                if ui.selectable_label(it.s == r, &r).clicked() {
+                                if crate::theme::kit::selectable_label(ui, it.s == r, &r).clicked() {
                                     out = Out::Set(r);
                                     ui.close();
                                 }
@@ -536,7 +536,8 @@ pub(super) fn prop_edit(
                     if !ui.memory(|m| m.has_focus(id)) {
                         buf = it.s.clone();
                     }
-                    let mut field = egui::TextEdit::singleline(&mut buf).id(id).desired_width(f32::INFINITY).password(it.h == 36);
+                    let mut field =
+                        crate::theme::kit::TextEdit::singleline(&mut buf).id(id).desired_width(f32::INFINITY).password(it.h == 36);
                     if it.h == 20 {
                         field = field.hint_text(it.hs.as_str());
                     }
@@ -621,7 +622,9 @@ pub(super) fn prop_edit(
         }
         25 if it.h == 39 => {
             let text = it.hs.split(',').next().filter(|t| !t.is_empty()).unwrap_or(&label).to_string();
-            if theme::named(ui.add_sized([ui.available_width(), theme::ROW_H - 4.0], egui::Button::new(text)), &label).clicked() {
+            if theme::named(ui.add_sized([ui.available_width(), theme::ROW_H - 4.0], crate::theme::kit::Button::new(text)), &label)
+                .clicked()
+            {
                 out = Out::Tool;
             }
         }
@@ -695,11 +698,11 @@ pub(super) fn prop_edit(
                         ui.spacing_mut().interact_size = vec2(w, theme::ROW_H - 6.0);
                         if it.h == 21 {
                             let mut rgb = [c[0], c[1], c[2]];
-                            let r = ui.color_edit_button_rgb(&mut rgb);
+                            let r = crate::theme::kit::color_edit_button_rgb(ui, &mut rgb);
                             c = [rgb[0], rgb[1], rgb[2], 1.0];
                             r
                         } else {
-                            ui.color_edit_button_rgba_unmultiplied(&mut c)
+                            crate::theme::kit::color_edit_button_rgba_unmultiplied(ui, &mut c)
                         }
                     });
                     if picked.inner.changed() {
@@ -754,7 +757,7 @@ pub(super) fn prop_edit(
                         ui.separator();
                     }
                     let exts = class_exts(&it.hs);
-                    ui.menu_button("Load", |ui| {
+                    crate::theme::kit::menu_button(ui, "Load", |ui| {
                         egui::ScrollArea::vertical().max_height(300.0).min_scrolled_height(240.0).show(ui, |ui| {
                             for (p, _, d) in pk.files {
                                 if *d {
@@ -823,7 +826,7 @@ impl Engine {
                 }));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.menu_button("⋯", |ui| {
+                crate::theme::kit::menu_button(ui, "⋯", |ui| {
                     theme::sub_menu(ui, "Add scene", "plus", |ui| {
                         crate::modules::forge::tabs::forge::library::new_scene_menu(ui, &scene_dir, acts)
                     })
@@ -842,12 +845,14 @@ impl Engine {
                 .response
                 .on_hover_text("New scene, open or close every branch");
                 if !narrow {
-                    ui.add(egui::TextEdit::singleline(&mut this.xf.filter).hint_text("Find a node").desired_width(f32::INFINITY));
+                    ui.add(
+                        crate::theme::kit::TextEdit::singleline(&mut this.xf.filter).hint_text("Find a node").desired_width(f32::INFINITY),
+                    );
                 }
             });
         });
         if narrow {
-            ui.add(egui::TextEdit::singleline(&mut this.xf.filter).hint_text("Find a node").desired_width(f32::INFINITY));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut this.xf.filter).hint_text("Find a node").desired_width(f32::INFINITY));
         }
         ui.add_space(2.0);
         egui::ScrollArea::vertical().id_salt("eng_tree").max_height(h).auto_shrink([false, false]).show(ui, |ui| {
@@ -894,12 +899,12 @@ impl Engine {
     pub(super) fn img_combo(&mut self, ui: &mut egui::Ui, salt: &str) {
         let imgs = self.image_files();
         let cur = self.xf.pick_img.clone();
-        egui::ComboBox::from_id_salt(salt)
+        crate::theme::kit::ComboBox::from_id_salt(salt)
             .selected_text(if cur.is_empty() { "choose a picture".to_string() } else { cur.clone() })
             .width(240.0)
             .show_ui(ui, |ui| {
                 for i in imgs {
-                    if ui.selectable_label(cur == i, &i).clicked() {
+                    if crate::theme::kit::selectable_label(ui, cur == i, &i).clicked() {
                         self.xf.pick_img = i;
                     }
                 }
@@ -921,8 +926,8 @@ impl Engine {
             );
             theme::row(ui, |ui| {
                 self.img_combo(ui, "tile_img");
-                ui.add(egui::DragValue::new(&mut self.xf.tw.0).range(1..=512).prefix("w "));
-                ui.add(egui::DragValue::new(&mut self.xf.tw.1).range(1..=512).prefix("h "));
+                ui.add(crate::theme::kit::DragValue::new(&mut self.xf.tw.0).range(1..=512).prefix("w "));
+                ui.add(crate::theme::kit::DragValue::new(&mut self.xf.tw.1).range(1..=512).prefix("h "));
                 if theme::primary_button(ui, "", "Make tile set", "Cut the picture into tiles").clicked() && !self.xf.pick_img.is_empty() {
                     acts.push(Act::Call(
                         "tileset_make",
@@ -1030,7 +1035,7 @@ impl Engine {
                         egui::Label::new(egui::RichText::new(b["n"].as_str().unwrap_or("")).strong().color(theme::ACCENT)),
                     );
                     let mut db = b["db"].as_f64().unwrap_or(0.0);
-                    if ui.add(egui::Slider::new(&mut db, -60.0..=12.0).suffix(" dB").fixed_decimals(1)).changed() {
+                    if ui.add(crate::theme::kit::Slider::new(&mut db, -60.0..=12.0).suffix(" dB").fixed_decimals(1)).changed() {
                         acts.push(Act::Call("bus_set", json!([i, "db", db]), Rk::Quiet));
                     }
                     let mut m = b["mute"].as_bool().unwrap_or(false);
@@ -1043,10 +1048,10 @@ impl Engine {
                     }
                     if i > 0 {
                         let send = b["send"].as_str().unwrap_or("");
-                        ui.menu_button(format!("→ {send}"), |ui| {
+                        crate::theme::kit::menu_button(ui, format!("→ {send}"), |ui| {
                             for earlier in buses.iter().take(i) {
                                 let name = earlier["n"].as_str().unwrap_or("");
-                                if ui.selectable_label(name == send, name).clicked() {
+                                if crate::theme::kit::selectable_label(ui, name == send, name).clicked() {
                                     acts.push(Act::Call("bus_set", json!([i, "send", name]), Rk::Quiet));
                                     ui.close();
                                 }
@@ -1058,7 +1063,7 @@ impl Engine {
                     for (k, f) in b["fx"].as_array().into_iter().flatten().enumerate() {
                         effect_button(ui, acts, i, k, f);
                     }
-                    ui.menu_button("+ effect", |ui| {
+                    crate::theme::kit::menu_button(ui, "+ effect", |ui| {
                         for e in [
                             "Reverb",
                             "Delay",
@@ -1084,7 +1089,7 @@ impl Engine {
             }
         });
         theme::row(ui, |ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.xf.new_bus).hint_text("Music, Voice, Effects…").desired_width(160.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.xf.new_bus).hint_text("Music, Voice, Effects…").desired_width(160.0));
             if crate::theme::btn(ui, "Add bus").clicked() && !self.xf.new_bus.trim().is_empty() {
                 acts.push(Act::Call("bus_add", json!([self.xf.new_bus.trim()]), Rk::Quiet));
                 self.xf.new_bus.clear();
@@ -1295,7 +1300,7 @@ impl Engine {
             let id = egui::Id::unique(("rename", &path));
             let mut buf = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| name.clone());
             let er = Rect::from_min_max(pos2(x + 35.0, rect.top() + 1.0), pos2(rect.right() - 40.0, rect.bottom() - 1.0));
-            let r = ui.put(er, egui::TextEdit::singleline(&mut buf).id(id));
+            let r = ui.put(er, crate::theme::kit::TextEdit::singleline(&mut buf).id(id));
             ui.data_mut(|d| d.insert_temp(id, buf.clone()));
             if !r.has_focus() && !r.lost_focus() {
                 r.request_focus();
@@ -1487,12 +1492,12 @@ impl Engine {
         ui.scope(|ui| {
             if !this.sub.is_empty() {
                 ui.horizontal_wrapped(|ui| {
-                    if ui.link("‹ The node").clicked() {
+                    if crate::theme::kit::link(ui, "‹ The node").clicked() {
                         acts.push(Act::PopSub(0));
                     }
                     for (i, s) in this.sub.iter().enumerate() {
                         ui.label("›");
-                        if ui.link(s).clicked() {
+                        if crate::theme::kit::link(ui, s).clicked() {
                             acts.push(Act::PopSub(i + 1));
                         }
                     }
@@ -1505,7 +1510,9 @@ impl Engine {
                         .size(crate::theme::text::BODY),
                 );
             }
-            ui.add(egui::TextEdit::singleline(&mut this.prop_filter).hint_text("Filter properties").desired_width(f32::INFINITY));
+            ui.add(
+                crate::theme::kit::TextEdit::singleline(&mut this.prop_filter).hint_text("Filter properties").desired_width(f32::INFINITY),
+            );
         });
         let q = this.prop_filter.to_lowercase();
         let salt = format!("{}|{:?}", this.sel, this.sub);
@@ -1551,7 +1558,7 @@ impl Engine {
         }
         theme::row(ui, |ui| {
             let proj: PathBuf = self.project().unwrap_or_default();
-            ui.menu_button("Pick ▾", |ui| {
+            crate::theme::kit::menu_button(ui, "Pick ▾", |ui| {
                 let known: Vec<String> = super::scene_ops::project_groups(&proj);
                 if known.is_empty() {
                     ui.label("No groups in the project yet");
@@ -1563,7 +1570,7 @@ impl Engine {
                     }
                 }
             });
-            ui.add(egui::TextEdit::singleline(&mut self.anim_new).hint_text("Add to group").desired_width(130.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.anim_new).hint_text("Add to group").desired_width(130.0));
             if crate::theme::btn(ui, "Add").clicked() && !self.anim_new.trim().is_empty() {
                 let g = std::mem::take(&mut self.anim_new);
                 acts.push(Act::Call("group_set", json!([sel.clone(), g.trim(), true]), Rk::Quiet));
@@ -1578,9 +1585,9 @@ impl Engine {
         let mut target_changed: bool = false;
         ui.horizontal_wrapped(|ui| {
             ui.label("Connect");
-            ui.add(egui::TextEdit::singleline(&mut self.connect_form.0).hint_text("signal").desired_width(90.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.connect_form.0).hint_text("signal").desired_width(90.0));
             ui.label("to");
-            egui::ComboBox::from_id_salt("conn_target")
+            crate::theme::kit::ComboBox::from_id_salt("conn_target")
                 .width(110.0)
                 .selected_text(if self.connect_form.1.is_empty() {
                     "node".to_string()
@@ -1596,17 +1603,17 @@ impl Engine {
                 })
                 .show_ui(ui, |ui| {
                     for p in &node_paths {
-                        if ui.selectable_label(self.connect_form.1 == *p, p).clicked() {
+                        if crate::theme::kit::selectable_label(ui, self.connect_form.1 == *p, p).clicked() {
                             self.connect_form.1 = p.clone();
                             target_changed = true;
                         }
                     }
                 });
-            ui.add(egui::TextEdit::singleline(&mut self.connect_form.2).hint_text("method").desired_width(90.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.connect_form.2).hint_text("method").desired_width(90.0));
             if !methods.is_empty() {
-                egui::ComboBox::from_id_salt("conn_method").width(24.0).selected_text("▾").show_ui(ui, |ui| {
+                crate::theme::kit::ComboBox::from_id_salt("conn_method").width(24.0).selected_text("▾").show_ui(ui, |ui| {
                     for m in &methods {
-                        if ui.selectable_label(self.connect_form.2 == *m, m).clicked() {
+                        if crate::theme::kit::selectable_label(ui, self.connect_form.2 == *m, m).clicked() {
                             self.connect_form.2 = m.clone();
                         }
                     }
@@ -1614,13 +1621,14 @@ impl Engine {
             }
             let options: egui::Id = egui::Id::unique("connect_options");
             let mut picked: (bool, bool, bool) = ui.data(|d| d.get_temp(options)).unwrap_or((false, false, true));
-            ui.checkbox(&mut picked.0, "Deferred").on_hover_text("Call the method at the end of the frame");
-            ui.checkbox(&mut picked.1, "One shot").on_hover_text("Disconnect after the first time");
-            ui.checkbox(&mut picked.2, "Add the method").on_hover_text("Write an empty method into the script when it is missing");
+            crate::theme::kit::checkbox(ui, &mut picked.0, "Deferred").on_hover_text("Call the method at the end of the frame");
+            crate::theme::kit::checkbox(ui, &mut picked.1, "One shot").on_hover_text("Disconnect after the first time");
+            crate::theme::kit::checkbox(ui, &mut picked.2, "Add the method")
+                .on_hover_text("Write an empty method into the script when it is missing");
             ui.data_mut(|d| d.insert_temp(options, picked));
             let binds_id: egui::Id = egui::Id::unique("connect_binds");
             let mut binds: String = ui.data(|d| d.get_temp(binds_id)).unwrap_or_default();
-            ui.add(egui::TextEdit::singleline(&mut binds).hint_text("extra values: 1, \"fire\"").desired_width(150.0))
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut binds).hint_text("extra values: 1, \"fire\"").desired_width(150.0))
                 .on_hover_text("Passed to the method after the signal's own values");
             ui.data_mut(|d| d.insert_temp(binds_id, binds.clone()));
             if crate::theme::btn(ui, "Connect").clicked() && !self.connect_form.0.is_empty() {
@@ -1645,18 +1653,12 @@ impl Engine {
                     } else {
                         theme::SUCCESS
                     }));
-                    if ui
-                        .link(egui::RichText::new(name).strong().color(if conns.is_empty() {
-                            theme::TEXT_SECONDARY
-                        } else {
-                            theme::ACCENT
-                        }))
-                        .on_hover_text(if conns.is_empty() {
-                            "Not connected. Click to connect it"
-                        } else {
-                            "Connected. Click to add another"
-                        })
-                        .clicked()
+                    if crate::theme::kit::link(
+                        ui,
+                        egui::RichText::new(name).strong().color(if conns.is_empty() { theme::TEXT_SECONDARY } else { theme::ACCENT }),
+                    )
+                    .on_hover_text(if conns.is_empty() { "Not connected. Click to connect it" } else { "Connected. Click to add another" })
+                    .clicked()
                     {
                         self.connect_form.0 = name.to_string();
                     }
@@ -1675,10 +1677,12 @@ impl Engine {
                         let bound: &str = c["b"].as_str().unwrap_or("");
                         let note = if bound.is_empty() { note.to_string() } else { format!("  ({bound}){note}") };
                         let script: &str = c["sc"].as_str().unwrap_or("");
-                        if ui
-                            .link(egui::RichText::new(format!("→ {to}.{m}{note}")).color(theme::DECORATION).size(crate::theme::text::BODY))
-                            .on_hover_text("Open the script at this method")
-                            .clicked()
+                        if crate::theme::kit::link(
+                            ui,
+                            egui::RichText::new(format!("→ {to}.{m}{note}")).color(theme::DECORATION).size(crate::theme::text::BODY),
+                        )
+                        .on_hover_text("Open the script at this method")
+                        .clicked()
                             && script.ends_with(".gd")
                         {
                             if let Some(project) = self.project() {
@@ -1711,14 +1715,17 @@ impl Engine {
                 egui::CollapsingHeader::new(format!("{name} ({})", paths.len())).id_salt(("scene_group", name)).show(ui, |ui| {
                     for path in &paths {
                         let shown = if path == "." { "the scene root" } else { path.as_str() };
-                        if ui.link(egui::RichText::new(shown).size(crate::theme::text::BODY)).on_hover_text("Select this node").clicked() {
+                        if crate::theme::kit::link(ui, egui::RichText::new(shown).size(crate::theme::text::BODY))
+                            .on_hover_text("Select this node")
+                            .clicked()
+                        {
                             acts.push(Act::Select(path.clone()));
                         }
                     }
                     let id = egui::Id::unique(("scene_group_name", name));
                     let mut typed: String = ui.data(|d| d.get_temp(id)).unwrap_or_else(|| name.clone());
                     ui.horizontal(|ui| {
-                        ui.add(egui::TextEdit::singleline(&mut typed).desired_width(110.0));
+                        ui.add(crate::theme::kit::TextEdit::singleline(&mut typed).desired_width(110.0));
                         if theme::sbtn(ui, "Rename").clicked() && typed.trim() != name.as_str() && !typed.trim().is_empty() {
                             acts.push(Act::Call("scene_group_change", json!([name, typed.trim()]), Rk::SceneGroups));
                         }
@@ -1808,7 +1815,7 @@ impl Engine {
                 });
                 theme::row(ui, |ui| {
                     let edit = ui.add(
-                        egui::TextEdit::singleline(&mut this.xf.x.eval_q)
+                        crate::theme::kit::TextEdit::singleline(&mut this.xf.x.eval_q)
                             .hint_text("Evaluate an expression here, like health * 2")
                             .desired_width(ui.available_width() - 150.0)
                             .font(egui::TextStyle::Monospace),
@@ -1829,14 +1836,14 @@ impl Engine {
                     cols[0].label(egui::RichText::new("Call stack").color(theme::TEXT_SECONDARY));
                     egui::ScrollArea::vertical().id_salt("eng_stack").auto_shrink([false, false]).show(&mut cols[0], |ui| {
                         for (i, (file, line, func)) in p.frames.iter().enumerate() {
-                            if ui
-                                .selectable_label(
-                                    i == p.frame_sel,
-                                    egui::RichText::new(format!("{func}   {}:{line}", file.trim_start_matches("res://")))
-                                        .monospace()
-                                        .size(crate::theme::text::BODY),
-                                )
-                                .clicked()
+                            if crate::theme::kit::selectable_label(
+                                ui,
+                                i == p.frame_sel,
+                                egui::RichText::new(format!("{func}   {}:{line}", file.trim_start_matches("res://")))
+                                    .monospace()
+                                    .size(crate::theme::text::BODY),
+                            )
+                            .clicked()
                             {
                                 sel_frame = Some(i);
                             }
@@ -1864,7 +1871,9 @@ impl Engine {
                                     );
                                     if let Some(mut typed) = editing {
                                         let field = ui.add(
-                                            egui::TextEdit::singleline(&mut typed).desired_width(140.0).font(egui::TextStyle::Monospace),
+                                            crate::theme::kit::TextEdit::singleline(&mut typed)
+                                                .desired_width(140.0)
+                                                .font(egui::TextStyle::Monospace),
                                         );
                                         if field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                                             var_edit = Some((n.clone(), typed.clone()));
@@ -1963,7 +1972,9 @@ impl Engine {
                                 let eid = egui::Id::unique(("rprop", &rsel, n));
                                 let mut buf: String = ui.data(|d| d.get_temp::<String>(eid)).unwrap_or_else(|| v.clone());
                                 let r = ui.add(
-                                    egui::TextEdit::singleline(&mut buf).font(egui::TextStyle::Monospace).desired_width(f32::INFINITY),
+                                    crate::theme::kit::TextEdit::singleline(&mut buf)
+                                        .font(egui::TextStyle::Monospace)
+                                        .desired_width(f32::INFINITY),
                                 );
                                 if r.has_focus() {
                                     ui.data_mut(|d| d.insert_temp(eid, buf.clone()));
@@ -1995,7 +2006,9 @@ impl Engine {
                 super::kinds::glyph_of(&class),
                 super::kinds::family_color(super::kinds::family(&class)),
             );
-            if ui.selectable_label(on, format!("{} ({})", n["n"].as_str().unwrap_or(""), super::kinds::pretty(&class))).clicked() {
+            if crate::theme::kit::selectable_label(ui, on, format!("{} ({})", n["n"].as_str().unwrap_or(""), super::kinds::pretty(&class)))
+                .clicked()
+            {
                 self.remote_sel = p.clone();
                 self.remote_at = Instant::now() - Duration::from_secs(5);
             }
@@ -2073,7 +2086,7 @@ impl Engine {
             Some(Dlg::Instance { parent, q, list }) => {
                 egui::Window::new("Place a scene").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     theme::dialog_look(ui);
-                    let qr = ui.add(egui::TextEdit::singleline(q).hint_text("Search scenes").desired_width(320.0));
+                    let qr = ui.add(crate::theme::kit::TextEdit::singleline(q).hint_text("Search scenes").desired_width(320.0));
                     theme::autofocus(&qr);
                     let ql = q.to_lowercase();
                     egui::ScrollArea::vertical().max_height(280.0).min_scrolled_height(240.0).show(ui, |ui| {
@@ -2081,7 +2094,7 @@ impl Engine {
                             if !ql.is_empty() && !s.to_lowercase().contains(&ql) {
                                 continue;
                             }
-                            if ui.selectable_label(false, s).clicked() {
+                            if crate::theme::kit::selectable_label(ui, false, s).clicked() {
                                 acts.push(Act::Call("instance", json!([parent.clone(), s]), Rk::Mut));
                                 close = true;
                             }
@@ -2098,14 +2111,14 @@ impl Engine {
             Some(Dlg::NewScene { dir, name, root }) => {
                 egui::Window::new("New scene").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     theme::dialog_look(ui);
-                    let nr = ui.add(egui::TextEdit::singleline(name).hint_text("scene name").desired_width(260.0));
+                    let nr = ui.add(crate::theme::kit::TextEdit::singleline(name).hint_text("scene name").desired_width(260.0));
                     theme::autofocus(&nr);
                     let roots = ["Node2D", "Node3D", "Control", "Node"];
-                    egui::ComboBox::from_id_salt("newscene_root")
+                    crate::theme::kit::ComboBox::from_id_salt("newscene_root")
                         .selected_text(format!("Starts as: {}", super::kinds::label(roots[*root])))
                         .show_ui(ui, |ui| {
                             for (i, r) in roots.iter().enumerate() {
-                                ui.selectable_value(root, i, *r);
+                                crate::theme::kit::selectable_value(ui, root, i, *r);
                             }
                         });
                     let file = format!("{}.tscn", name.trim().trim_end_matches(".tscn"));
@@ -2145,7 +2158,7 @@ impl Engine {
             Some(Dlg::NewFolder { dir, name }) => {
                 egui::Window::new("New folder").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     theme::dialog_look(ui);
-                    let nr = ui.add(egui::TextEdit::singleline(name).desired_width(240.0));
+                    let nr = ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(240.0));
                     theme::autofocus(&nr);
                     theme::row(ui, |ui| {
                         if (theme::primary_button(ui, "", "Create", "Enter").clicked() || enter) && !name.trim().is_empty() {
@@ -2167,7 +2180,7 @@ impl Engine {
             Some(Dlg::RenameFile { path, name }) => {
                 egui::Window::new("Rename").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     theme::dialog_look(ui);
-                    let nr = ui.add(egui::TextEdit::singleline(name).desired_width(260.0));
+                    let nr = ui.add(crate::theme::kit::TextEdit::singleline(name).desired_width(260.0));
                     theme::autofocus(&nr);
                     crate::forge_ui::callout(
                         ui,
@@ -2263,13 +2276,11 @@ impl Engine {
                         }
                         for (p, l, c, t) in rows.iter() {
                             theme::row(ui, |ui| {
-                                if ui
-                                    .link(format!(
-                                        "{}:{}",
-                                        p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
-                                        l + 1
-                                    ))
-                                    .clicked()
+                                if crate::theme::kit::link(
+                                    ui,
+                                    format!("{}:{}", p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), l + 1),
+                                )
+                                .clicked()
                                 {
                                     acts.push(Act::OpenAt(p.clone(), *l, *c));
                                     close = true;
@@ -2286,7 +2297,7 @@ impl Engine {
             Some(Dlg::Rename { path, old, new, project, local_line }) => {
                 egui::Window::new(format!("Rename {old}")).collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     theme::dialog_look(ui);
-                    let r = ui.add(egui::TextEdit::singleline(new).desired_width(260.0));
+                    let r = ui.add(crate::theme::kit::TextEdit::singleline(new).desired_width(260.0));
                     if !r.has_focus() && !r.lost_focus() {
                         r.request_focus();
                     }
@@ -2297,7 +2308,7 @@ impl Engine {
                                 .size(crate::theme::text::BODY),
                         );
                     } else if local_line.is_none() {
-                        ui.checkbox(project, "Also in the other scripts of the project (text match)");
+                        crate::theme::kit::checkbox(ui, project, "Also in the other scripts of the project (text match)");
                     } else {
                         ui.label(
                             egui::RichText::new("A local name: only this function changes.")
@@ -2324,7 +2335,7 @@ impl Engine {
             Some(Dlg::GotoLine(t)) => {
                 egui::Window::new("Go to line").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     theme::dialog_look(ui);
-                    let r = ui.add(egui::TextEdit::singleline(t).desired_width(120.0));
+                    let r = ui.add(crate::theme::kit::TextEdit::singleline(t).desired_width(120.0));
                     if !r.has_focus() && !r.lost_focus() {
                         r.request_focus();
                     }
@@ -2343,7 +2354,7 @@ impl Engine {
                 egui::Window::new("Find in files").collapsible(false).anchor(anchor, [0.0, 0.0]).default_width(560.0).show(ctx, |ui| {
                     theme::dialog_look(ui);
                     let r = ui.add(
-                        egui::TextEdit::singleline(q)
+                        crate::theme::kit::TextEdit::singleline(q)
                             .hint_text("Text to find in the project's scripts and scenes")
                             .desired_width(f32::INFINITY),
                     );
@@ -2363,7 +2374,11 @@ impl Engine {
                         }
                         theme::row(ui, |ui| {
                             ui.label("Replace with");
-                            ui.add(egui::TextEdit::singleline(&mut repl).hint_text("leave empty to only search").desired_width(260.0));
+                            ui.add(
+                                crate::theme::kit::TextEdit::singleline(&mut repl)
+                                    .hint_text("leave empty to only search")
+                                    .desired_width(260.0),
+                            );
                         });
                         egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
                             for (i, (p, l, t)) in results.iter().enumerate() {
@@ -2371,7 +2386,12 @@ impl Engine {
                                     if !repl.is_empty() {
                                         crate::forge_ui::toggle(ui, &mut picked[i], "", "");
                                     }
-                                    if ui.link(format!("{}:{}", p.strip_prefix(&proj).unwrap_or(p).to_string_lossy(), l + 1)).clicked() {
+                                    if crate::theme::kit::link(
+                                        ui,
+                                        format!("{}:{}", p.strip_prefix(&proj).unwrap_or(p).to_string_lossy(), l + 1),
+                                    )
+                                    .clicked()
+                                    {
                                         acts.push(Act::OpenAt(p.clone(), *l, 0));
                                         close = true;
                                     }
@@ -2613,12 +2633,12 @@ fn effect_button(ui: &mut egui::Ui, acts: &mut Vec<Act>, bus: usize, slot: usize
     let name = effect["c"].as_str().unwrap_or("").trim_start_matches("AudioEffect").to_string();
     let enabled = effect["on"].as_bool().unwrap_or(true);
     let title = if enabled { format!("{name} ▾") } else { format!("{name} (off) ▾") };
-    let button = egui::containers::menu::MenuButton::new(title)
+    let button = crate::theme::kit::MenuButton::new(title)
         .config(egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside));
     button.ui(ui, |ui| {
         ui.set_min_width(300.0);
         let mut on = enabled;
-        if ui.checkbox(&mut on, "On").changed() {
+        if crate::theme::kit::checkbox(ui, &mut on, "On").changed() {
             acts.push(Act::Call("bus_set", json!([bus, "fx_on", slot, on]), Rk::Quiet));
         }
         for setting in effect["p"].as_array().into_iter().flatten() {
@@ -2629,15 +2649,15 @@ fn effect_button(ui: &mut egui::Ui, acts: &mut Vec<Act>, bus: usize, slot: usize
                 ui.add_sized([120.0, 18.0], egui::Label::new(egui::RichText::new(&label).size(crate::theme::text::BODY)).truncate());
                 if setting["t"].as_i64() == Some(1) {
                     let mut flag = setting["v"].as_bool().unwrap_or(false);
-                    if ui.checkbox(&mut flag, "").changed() {
+                    if crate::theme::kit::checkbox(ui, &mut flag, "").changed() {
                         acts.push(send(json!(flag)));
                     }
                 } else if let Some(names) = setting["names"].as_array() {
                     let at = setting["v"].as_f64().unwrap_or(0.0) as usize;
                     let text = |i: usize| names.get(i).and_then(|n| n.as_str()).map_or("?", |n| n.split(':').next().unwrap_or(n));
-                    egui::ComboBox::from_id_salt(("fx_enum", bus, slot, key)).selected_text(text(at)).show_ui(ui, |ui| {
+                    crate::theme::kit::ComboBox::from_id_salt(("fx_enum", bus, slot, key)).selected_text(text(at)).show_ui(ui, |ui| {
                         for i in 0..names.len() {
-                            if ui.selectable_label(i == at, text(i)).clicked() {
+                            if crate::theme::kit::selectable_label(ui, i == at, text(i)).clicked() {
                                 acts.push(send(json!(i)));
                             }
                         }
@@ -2645,8 +2665,8 @@ fn effect_button(ui: &mut egui::Ui, acts: &mut Vec<Act>, bus: usize, slot: usize
                 } else {
                     let mut number = setting["v"].as_f64().unwrap_or(0.0);
                     let changed = match (setting["min"].as_f64(), setting["max"].as_f64()) {
-                        (Some(low), Some(high)) => ui.add(egui::Slider::new(&mut number, low..=high)).changed(),
-                        _ => ui.add(egui::DragValue::new(&mut number).speed(0.01)).changed(),
+                        (Some(low), Some(high)) => ui.add(crate::theme::kit::Slider::new(&mut number, low..=high)).changed(),
+                        _ => ui.add(crate::theme::kit::DragValue::new(&mut number).speed(0.01)).changed(),
                     };
                     if changed {
                         acts.push(send(json!(number)));

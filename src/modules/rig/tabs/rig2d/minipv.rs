@@ -131,7 +131,7 @@ impl Rig2d {
                 }
                 ui.horizontal(|ui| {
                     if ui
-                        .add_enabled(anim.is_some(), egui::Button::new(if play && !follow { "Pause" } else { "Play" }))
+                        .add_enabled(anim.is_some(), crate::theme::kit::Button::new(if play && !follow { "Pause" } else { "Play" }))
                         .on_disabled_hover_text("There is no clip to play")
                         .on_hover_text("Play the current clip on the preview's own loop")
                         .clicked()

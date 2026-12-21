@@ -275,7 +275,7 @@ impl NodesTab {
                 }
                 if ty != Ty::Out {
                     let xr = Rect::from_center_size(pos2(r.right() - 34.0, y + HEAD / 2.0), vec2(16.0, 16.0));
-                    if ui.put(xr, egui::Button::new("x").small().frame(false)).on_hover_text("delete node").clicked() {
+                    if ui.put(xr, crate::theme::kit::Button::new("x").small().frame(false)).on_hover_text("delete node").clicked() {
                         remove = Some(id);
                     }
                     let o = out_pos(g, id);
@@ -357,12 +357,12 @@ impl NodesTab {
                     let mut s = g.node(id).unwrap().sel as usize;
                     let rr = Rect::from_min_size(pos2(x + 8.0, row_y + 2.0), vec2(NODE_W - 16.0, ROW - 4.0));
                     ui.put(rr, |ui: &mut egui::Ui| {
-                        egui::ComboBox::from_id_salt(("nsel", id))
+                        crate::theme::kit::ComboBox::from_id_salt(("nsel", id))
                             .selected_text(format!("{}: {}", d.sel_label, d.sels[s]))
                             .width(NODE_W - 28.0)
                             .show_ui(ui, |ui| {
                                 for (k, o) in d.sels.iter().enumerate() {
-                                    if ui.selectable_value(&mut s, k, *o).clicked() {
+                                    if crate::theme::kit::selectable_value(ui, &mut s, k, *o).clicked() {
                                         changed = true;
                                     }
                                 }
@@ -459,7 +459,7 @@ impl NodesTab {
                     let mut gc = g.glow;
                     if ui
                         .put(Rect::from_min_size(pos2(x + 130.0, row_y + 2.0), vec2(40.0, ROW - 4.0)), |ui: &mut egui::Ui| {
-                            ui.color_edit_button_srgb(&mut gc)
+                            crate::theme::kit::color_edit_button_srgb(ui, &mut gc)
                         })
                         .changed()
                     {
@@ -596,12 +596,12 @@ impl Tab for NodesTab {
             "nodes",
             |ui| {
                 ui.label(egui::RichText::new("Animate").color(theme::TEXT_MUTED));
-                egui::ComboBox::from_id_salt("nd_tex")
+                crate::theme::kit::ComboBox::from_id_salt("nd_tex")
                     .width(180.0)
                     .selected_text(cur_name.as_deref().unwrap_or("- no texture -"))
                     .show_ui(ui, |ui| {
                         for (id, n) in &texs {
-                            if ui.selectable_label(self.sel_tex == Some(*id), n).clicked() {
+                            if crate::theme::kit::selectable_label(ui, self.sel_tex == Some(*id), n).clicked() {
                                 pick_tex = Some(*id);
                             }
                         }
@@ -610,7 +610,7 @@ impl Tab for NodesTab {
                     .on_hover_text("The project texture this animation belongs to");
                 ui.add_space(6.0);
                 crate::theme::enabled_group(ui, has_tex, "Pick a texture first", |ui| {
-                    ui.menu_button("Presets", |ui| {
+                    crate::theme::kit::menu_button(ui, "Presets", |ui| {
                         ui.label(egui::RichText::new("Start from").small().color(theme::TEXT_MUTED));
                         for (k, l) in PRESETS {
                             if crate::theme::btn_any(ui, *l).clicked() {
@@ -623,7 +623,7 @@ impl Tab for NodesTab {
                     .on_hover_text("Replace the graph with a ready-made animation");
                 });
                 crate::theme::enabled_group(ui, has_graph, "Open or start a graph first", |ui| {
-                    ui.menu_button("+ Add node", |ui| {
+                    crate::theme::kit::menu_button(ui, "+ Add node", |ui| {
                         for ty in ADDABLE {
                             let d = anim::ndef(*ty);
                             if nodekit::add_item(ui, d.label, d.group, Color32::from_rgb(d.color[0], d.color[1], d.color[2])).clicked() {
@@ -750,7 +750,7 @@ impl Tab for NodesTab {
                     egui::Frame::NONE.inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| {
                         ui.horizontal(|ui| {
                             if ui
-                                .add(egui::Button::new("Fit view").min_size(vec2(0.0, 24.0)))
+                                .add(crate::theme::kit::Button::new("Fit view").min_size(vec2(0.0, 24.0)))
                                 .on_hover_text("Show the whole graph")
                                 .clicked()
                             {

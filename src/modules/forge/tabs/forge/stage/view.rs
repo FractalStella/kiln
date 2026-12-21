@@ -1550,7 +1550,7 @@ impl Engine {
     fn side_menu(&mut self, ui: &mut egui::Ui, view_id: u8, choose: bool) {
         if choose {
             for (index, name) in SIDE_NAMES.iter().enumerate() {
-                if index as u8 != self.xf.nav.quad_view && ui.radio(index as u8 == view_id, *name).clicked() {
+                if index as u8 != self.xf.nav.quad_view && crate::theme::kit::radio(ui, index as u8 == view_id, *name).clicked() {
                     self.xf.nav.two_view = index as u8;
                     ui.close();
                 }
@@ -1559,12 +1559,12 @@ impl Engine {
         }
         let slot: usize = view_id.min(3) as usize;
         for (index, name) in nav::SHADING_NAMES.iter().enumerate().take(nav::BASIC_SHADING) {
-            if ui.radio(self.xf.nav.side_shade[slot] == index as u8, *name).clicked() {
+            if crate::theme::kit::radio(ui, self.xf.nav.side_shade[slot] == index as u8, *name).clicked() {
                 self.xf.nav.side_shade[slot] = index as u8;
             }
         }
         ui.separator();
-        ui.checkbox(&mut self.xf.nav.side_helpers[slot], "Grid and gizmos");
+        crate::theme::kit::checkbox(ui, &mut self.xf.nav.side_helpers[slot], "Grid and gizmos");
     }
 
     pub(super) fn pick_quad_view(&mut self, target: u8) {

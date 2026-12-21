@@ -255,8 +255,12 @@ impl Engine {
             changed = true;
         }
         ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.xf.x.tools.new_task.0).hint_text("name").desired_width(120.0));
-            ui.add(egui::TextEdit::singleline(&mut self.xf.x.tools.new_task.1).hint_text("command, e.g. git status").desired_width(260.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.xf.x.tools.new_task.0).hint_text("name").desired_width(120.0));
+            ui.add(
+                crate::theme::kit::TextEdit::singleline(&mut self.xf.x.tools.new_task.1)
+                    .hint_text("command, e.g. git status")
+                    .desired_width(260.0),
+            );
             let (name, command) = self.xf.x.tools.new_task.clone();
             if crate::theme::btn_if(ui, !name.trim().is_empty() && !command.trim().is_empty(), "Add")
                 .on_disabled_hover_text("Fill in both")
@@ -348,15 +352,19 @@ impl Engine {
                 .size(crate::theme::text::BODY)
                 .color(theme::TEXT_MUTED),
         );
-        ui.add(egui::TextEdit::singleline(&mut self.xf.x.tools.new_snippet.0).hint_text("word").desired_width(120.0));
+        ui.add(crate::theme::kit::TextEdit::singleline(&mut self.xf.x.tools.new_snippet.0).hint_text("word").desired_width(120.0));
         ui.add(
-            egui::TextEdit::multiline(&mut self.xf.x.tools.new_snippet.1)
+            crate::theme::kit::TextEdit::multiline(&mut self.xf.x.tools.new_snippet.1)
                 .hint_text("code")
                 .desired_rows(3)
                 .desired_width(380.0)
                 .font(egui::TextStyle::Monospace),
         );
-        ui.add(egui::TextEdit::singleline(&mut self.xf.x.tools.new_snippet.2).hint_text("what it is (optional)").desired_width(380.0));
+        ui.add(
+            crate::theme::kit::TextEdit::singleline(&mut self.xf.x.tools.new_snippet.2)
+                .hint_text("what it is (optional)")
+                .desired_width(380.0),
+        );
         let (word, body, about) = self.xf.x.tools.new_snippet.clone();
         let ok = word.trim().chars().all(|c| c.is_alphanumeric() || c == '_') && !word.trim().is_empty() && !body.trim().is_empty();
         if crate::theme::btn_if(ui, ok, "Add snippet").on_disabled_hover_text("A one-word name and some code").clicked() {

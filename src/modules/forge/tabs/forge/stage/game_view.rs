@@ -167,13 +167,13 @@ impl Engine {
     fn game_toolbar(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         ui.horizontal_wrapped(|ui| {
             for (index, (name, tip)) in MODES.iter().enumerate() {
-                if ui.selectable_label(self.xf.x.game.mode == index as u8, *name).on_hover_text(*tip).clicked() {
+                if crate::theme::kit::selectable_label(ui, self.xf.x.game.mode == index as u8, *name).on_hover_text(*tip).clicked() {
                     self.xf.x.game.mode = index as u8;
                 }
             }
             ui.separator();
             if self.game_host.is_some() {
-                if ui.selectable_label(self.xf.x.game.free_camera, "Free camera").on_hover_text("Fly a separate camera in the running game without moving the game's own: middle drag, wheel, and right mouse with W A S D in 3D").clicked() {
+                if crate::theme::kit::selectable_label(ui, self.xf.x.game.free_camera, "Free camera").on_hover_text("Fly a separate camera in the running game without moving the game's own: middle drag, wheel, and right mouse with W A S D in 3D").clicked() {
                     self.xf.x.game.free_camera = !self.xf.x.game.free_camera;
                 }
                 if self.xf.x.game.free_camera && crate::theme::btn(ui, "Reset camera").clicked() {
@@ -184,9 +184,9 @@ impl Engine {
                 }
                 if self.xf.x.game.mode >= 1 {
                     let names: [&str; 3] = ["Pick: match the scene", "Pick 2D", "Pick 3D"];
-                    egui::ComboBox::from_id_salt("game_pick_kind").selected_text(names[(self.xf.x.game.select_kind as usize).min(2)]).show_ui(ui, |ui| {
+                    crate::theme::kit::ComboBox::from_id_salt("game_pick_kind").selected_text(names[(self.xf.x.game.select_kind as usize).min(2)]).show_ui(ui, |ui| {
                         for (index, name) in names.iter().enumerate() {
-                            if ui.selectable_value(&mut self.xf.x.game.select_kind, index as u8, *name).clicked() {
+                            if crate::theme::kit::selectable_value(ui, &mut self.xf.x.game.select_kind, index as u8, *name).clicked() {
                                 self.xf.x.game.rts = None;
                             }
                         }
@@ -194,27 +194,27 @@ impl Engine {
                 }
                 ui.separator();
             }
-            egui::ComboBox::from_id_salt("game_speed").selected_text(format!("Speed {}", SPEEDS[self.xf.x.game.speed.min(SPEEDS.len() - 1)].0)).show_ui(ui, |ui| {
+            crate::theme::kit::ComboBox::from_id_salt("game_speed").selected_text(format!("Speed {}", SPEEDS[self.xf.x.game.speed.min(SPEEDS.len() - 1)].0)).show_ui(ui, |ui| {
                 for (index, entry) in SPEEDS.iter().enumerate() {
-                    ui.selectable_value(&mut self.xf.x.game.speed, index, entry.0);
+                    crate::theme::kit::selectable_value(ui, &mut self.xf.x.game.speed, index, entry.0);
                 }
             }).response.on_hover_text("Run the game slower or faster. Slow motion helps to watch a bug happen; 1x is normal");
-            egui::ComboBox::from_id_salt("game_aspect").selected_text(ASPECTS[self.xf.x.game.aspect].0).show_ui(ui, |ui| {
+            crate::theme::kit::ComboBox::from_id_salt("game_aspect").selected_text(ASPECTS[self.xf.x.game.aspect].0).show_ui(ui, |ui| {
                 for (index, entry) in ASPECTS.iter().enumerate() {
-                    ui.selectable_value(&mut self.xf.x.game.aspect, index, entry.0);
+                    crate::theme::kit::selectable_value(ui, &mut self.xf.x.game.aspect, index, entry.0);
                 }
             });
             if theme::quiet_button(ui, "Undo edit", "Undo the last change made to the running game").clicked() {
                 acts.push(Act::Call("play_undo", Value::Null, Rk::Quiet));
             }
             ui.separator();
-            if ui.selectable_value(&mut self.xf.x.game.maximized, true, "Maximise").on_hover_text("Give the game the whole window. Restore leaves, and so does Shift+Space while the game does not have the keyboard").clicked() {
+            if crate::theme::kit::selectable_value(ui, &mut self.xf.x.game.maximized, true, "Maximise").on_hover_text("Give the game the whole window. Restore leaves, and so does Shift+Space while the game does not have the keyboard").clicked() {
                 self.xf.x.game.focused_once = false;
             }
             if self.xf.x.game.popped {
-                ui.checkbox(&mut self.xf.x.game.on_top, "Always on top");
+                crate::theme::kit::checkbox(ui, &mut self.xf.x.game.on_top, "Always on top");
             }
-            if ui.selectable_label(self.xf.x.game.popped, "Pop out").on_hover_text("Show the game in its own window").clicked() {
+            if crate::theme::kit::selectable_label(ui, self.xf.x.game.popped, "Pop out").on_hover_text("Show the game in its own window").clicked() {
                 self.xf.x.game.popped = !self.xf.x.game.popped;
                 self.xf.x.game.focused_once = false;
             }

@@ -661,7 +661,7 @@ impl Engine {
         );
         ui.horizontal(|ui| {
             let response: egui::Response = ui.add(
-                egui::TextEdit::singleline(&mut self.xf.x.prof.input)
+                crate::theme::kit::TextEdit::singleline(&mut self.xf.x.prof.input)
                     .hint_text("expression, for example position.x * 2")
                     .desired_width(280.0),
             );
@@ -693,7 +693,7 @@ impl Engine {
                     }
                 };
                 let mut stop = self.xf.x.prof.stop_on_change.contains(expression);
-                if ui.checkbox(&mut stop, "pause when it changes").changed() {
+                if crate::theme::kit::checkbox(ui, &mut stop, "pause when it changes").changed() {
                     toggled = Some((expression.clone(), stop));
                 }
                 if crate::forge_ui::tip(theme::sbtn(ui, "x"), "Stop watching", "Removes this expression.").clicked() {

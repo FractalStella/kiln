@@ -186,7 +186,9 @@ impl Shell {
             .show(ctx, |ui| {
                 theme::window_heat(ui);
                 let r = ui.add(
-                    egui::TextEdit::singleline(&mut pal.query).hint_text("Find a workspace, file or command").desired_width(f32::INFINITY),
+                    crate::theme::kit::TextEdit::singleline(&mut pal.query)
+                        .hint_text("Find a workspace, file or command")
+                        .desired_width(f32::INFINITY),
                 );
                 r.request_focus();
                 let typed = r.changed();
@@ -216,7 +218,8 @@ impl Shell {
                         for (i, c) in list.iter().enumerate() {
                             ui.horizontal(|ui| {
                                 let w = ui.available_width();
-                                let resp = ui.add_sized([w - 80.0, 26.0], egui::Button::selectable(i == pal.sel, c.0.as_str()));
+                                let resp =
+                                    ui.add_sized([w - 80.0, 26.0], crate::theme::kit::Button::selectable(i == pal.sel, c.0.as_str()));
                                 if i == pal.sel && (down || up || typed) {
                                     resp.scroll_to_me(None);
                                 }

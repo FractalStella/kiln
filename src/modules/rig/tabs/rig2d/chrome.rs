@@ -159,7 +159,7 @@ impl Rig2d {
                     crate::forge_ui::toggle(ui, &mut self.qa.show_names, "Bone names", "");
                     ui.separator(); ui.label(RichText::new("Posing").small().color(theme::TEXT_MUTED));
                     crate::forge_ui::toggle(ui, &mut self.qa.ik, "IK drag", "Animate mode: dragging a bone bends its chain so the bone's tip follows the mouse (like Moho's bone tool / Spine IK). Alt+drag still moves a bone");
-                    ui.add_enabled(self.qa.ik, egui::Checkbox::new(&mut self.qa.ik_full, "Whole chain")).on_disabled_hover_text("Turn IK on first").on_hover_text("Off: the bone and its parent bend (arms, legs). On: every bone up to the root follows. A locked bone stops the chain");
+                    ui.add_enabled(self.qa.ik, crate::theme::kit::Checkbox::new(&mut self.qa.ik_full, "Whole chain")).on_disabled_hover_text("Turn IK on first").on_hover_text("Off: the bone and its parent bend (arms, legs). On: every bone up to the root follows. A locked bone stops the chain");
                     ui.separator(); ui.label(RichText::new("Preview").small().color(theme::TEXT_MUTED));
                     if crate::forge_ui::toggle(ui, &mut self.fx_on, "Effects", "Layer effects and effect layers while playing or in Animate mode") { self.dirty = true; }
                     if crate::forge_ui::toggle(ui, &mut self.x.phys_on, "Bone physics", "Jiggle, gravity and wind in the preview. Exports always bake it in.") { self.dirty = true; }
@@ -288,7 +288,7 @@ impl Rig2d {
                             if ui
                                 .add_sized(
                                     [130.0, 30.0],
-                                    egui::Button::new(RichText::new("Open file…").strong().color(theme::TEXT))
+                                    crate::theme::kit::Button::new(RichText::new("Open file…").strong().color(theme::TEXT))
                                         .wrap_mode(egui::TextWrapMode::Extend)
                                         .fill(theme::ACCENT_FILL)
                                         .stroke(Stroke::new(1.0, theme::ACCENT))

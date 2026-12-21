@@ -419,9 +419,9 @@ impl PSet {
         let mine = self.editing.as_deref() == Some(name);
         let mut tmp = cur.to_string();
         let resp = if mine {
-            ui.add(egui::TextEdit::singleline(&mut self.buf).desired_width(width))
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.buf).desired_width(width))
         } else {
-            ui.add(egui::TextEdit::singleline(&mut tmp).desired_width(width))
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut tmp).desired_width(width))
         };
         if resp.gained_focus() {
             self.editing = Some(name.to_string());
@@ -487,7 +487,7 @@ fn editor(st: &mut PSet, ui: &mut egui::Ui, r: &Row, proj: &Path) -> Option<Ev> 
         }
         Kind::Int(range) => {
             let mut x = r.val.parse::<f64>().unwrap_or(0.0) as i64;
-            let mut d = egui::DragValue::new(&mut x);
+            let mut d = crate::theme::kit::DragValue::new(&mut x);
             if let Some((a, b)) = range {
                 d = d.range(*a as i64..=*b as i64);
             }
@@ -497,8 +497,9 @@ fn editor(st: &mut PSet, ui: &mut egui::Ui, r: &Row, proj: &Path) -> Option<Ev> 
         }
         Kind::Float(range) => {
             let mut x = r.val.parse::<f64>().unwrap_or(0.0);
-            let mut d =
-                egui::DragValue::new(&mut x).max_decimals(4).speed(range.map(|(a, b)| ((b - a) / 400.0).clamp(0.001, 1.0)).unwrap_or(0.1));
+            let mut d = crate::theme::kit::DragValue::new(&mut x)
+                .max_decimals(4)
+                .speed(range.map(|(a, b)| ((b - a) / 400.0).clamp(0.001, 1.0)).unwrap_or(0.1));
             if let Some((a, b)) = range {
                 d = d.range(*a..=*b);
             }
@@ -509,9 +510,9 @@ fn editor(st: &mut PSet, ui: &mut egui::Ui, r: &Row, proj: &Path) -> Option<Ev> 
         Kind::Enum(opts) => {
             let cur: i64 = r.val.parse().unwrap_or(0);
             let label = opts.iter().find(|o| o.0 == cur).map(|o| o.1.clone()).unwrap_or_else(|| r.val.clone());
-            egui::ComboBox::from_id_salt(("psen", &r.name)).selected_text(label).show_ui(ui, |ui| {
+            crate::theme::kit::ComboBox::from_id_salt(("psen", &r.name)).selected_text(label).show_ui(ui, |ui| {
                 for (v, l) in opts {
-                    if ui.selectable_label(*v == cur, l).clicked() {
+                    if crate::theme::kit::selectable_label(ui, *v == cur, l).clicked() {
                         ev = Some(Ev::Val(v.to_string(), true));
                     }
                 }
@@ -519,9 +520,9 @@ fn editor(st: &mut PSet, ui: &mut egui::Ui, r: &Row, proj: &Path) -> Option<Ev> 
         }
         Kind::EnumStr(opts) => {
             let cur = pcfg::unquote(&r.val);
-            egui::ComboBox::from_id_salt(("psen", &r.name)).selected_text(cur.clone()).show_ui(ui, |ui| {
+            crate::theme::kit::ComboBox::from_id_salt(("psen", &r.name)).selected_text(cur.clone()).show_ui(ui, |ui| {
                 for o in opts {
-                    if ui.selectable_label(*o == cur, o).clicked() {
+                    if crate::theme::kit::selectable_label(ui, *o == cur, o).clicked() {
                         ev = Some(Ev::Val(pcfg::quote(o), true));
                     }
                 }
@@ -529,7 +530,7 @@ fn editor(st: &mut PSet, ui: &mut egui::Ui, r: &Row, proj: &Path) -> Option<Ev> 
         }
         Kind::Color => {
             let mut c = pcfg::color_parse(&r.val);
-            if ui.color_edit_button_rgba_unmultiplied(&mut c).changed() {
+            if crate::theme::kit::color_edit_button_rgba_unmultiplied(ui, &mut c).changed() {
                 ev = Some(Ev::Val(pcfg::color_fmt(c), false));
             }
         }
@@ -545,11 +546,11 @@ fn editor(st: &mut PSet, ui: &mut egui::Ui, r: &Row, proj: &Path) -> Option<Ev> 
             for x in v.iter_mut() {
                 ch |= if int {
                     let mut i = *x as i64;
-                    let c = ui.add(egui::DragValue::new(&mut i)).changed();
+                    let c = ui.add(crate::theme::kit::DragValue::new(&mut i)).changed();
                     *x = i as f64;
                     c
                 } else {
-                    ui.add(egui::DragValue::new(x).max_decimals(4).speed(0.05)).changed()
+                    ui.add(crate::theme::kit::DragValue::new(x).max_decimals(4).speed(0.05)).changed()
                 };
             }
             if ch {
@@ -620,7 +621,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
         }
     }
     ui.horizontal(|ui| {
-        ui.add(egui::TextEdit::singleline(&mut st.search).hint_text("Search settings").desired_width(220.0));
+        ui.add(crate::theme::kit::TextEdit::singleline(&mut st.search).hint_text("Search settings").desired_width(220.0));
         theme::segmented(
             ui,
             &mut st.adv,
@@ -681,12 +682,12 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
     ui.horizontal_top(|ui| {
         ui.allocate_ui_with_layout(egui::vec2(190.0, ui.available_height().max(300.0)), egui::Layout::top_down(egui::Align::Min), |ui| {
             egui::ScrollArea::vertical().id_salt("ps_tree").show(ui, |ui| {
-                if ui.selectable_label(st.cat.is_empty(), "All").clicked() {
+                if crate::theme::kit::selectable_label(ui, st.cat.is_empty(), "All").clicked() {
                     st.cat.clear();
                     st.sub.clear();
                 }
                 for c in &order {
-                    if ui.selectable_label(st.cat == *c && st.sub.is_empty(), pretty(c)).clicked() {
+                    if crate::theme::kit::selectable_label(ui, st.cat == *c && st.sub.is_empty(), pretty(c)).clicked() {
                         st.cat = c.clone();
                         st.sub.clear();
                     }
@@ -694,7 +695,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
                         for s in cats[c].iter().filter(|s| !s.is_empty()) {
                             ui.horizontal(|ui| {
                                 ui.add_space(14.0);
-                                if ui.selectable_label(st.sub == *s, pretty(s)).clicked() {
+                                if crate::theme::kit::selectable_label(ui, st.sub == *s, pretty(s)).clicked() {
                                     st.sub = s.clone();
                                 }
                             });

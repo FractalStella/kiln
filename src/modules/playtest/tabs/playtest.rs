@@ -367,7 +367,7 @@ impl Playtest {
 
     fn quick_ui(&mut self, ui: &mut egui::Ui, quick_id: egui::Id) {
         ui.vertical(|ui| {
-            let te = egui::TextEdit::singleline(&mut self.quick).id(quick_id).hint_text("Report a bug…").desired_width(f32::INFINITY).margin(egui::Margin::symmetric(8, 6));
+            let te = crate::theme::kit::TextEdit::singleline(&mut self.quick).id(quick_id).hint_text("Report a bug…").desired_width(f32::INFINITY).margin(egui::Margin::symmetric(8, 6));
             let resp = ui.add(te).on_hover_text("Type what happened and press Enter: it is added as an open report.\n!high / !blocker / !low = severity · #bug #idea #feedback #crash = kind · other #words = tags · @name = tester · v0.4.2 = build\nPaste a picture (Ctrl+V) to attach it · N or Ctrl+Shift+B jumps here · Esc clears");
             if self.focus_quick { resp.request_focus(); self.focus_quick = false; }
             if resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) { if let Some(id) = self.quick_add() { self.flash = Some((id, ui.input(|i| i.time))); } resp.request_focus(); }
@@ -401,7 +401,7 @@ impl Playtest {
                 ui.label(egui::RichText::new(t).color(theme::TEXT_SECONDARY));
             };
             ui.add(
-                egui::TextEdit::singleline(&mut r.title)
+                crate::theme::kit::TextEdit::singleline(&mut r.title)
                     .id(egui::Id::unique("playtest_title"))
                     .hint_text("What happened, in a few words")
                     .desired_width(f32::INFINITY)
@@ -417,21 +417,27 @@ impl Playtest {
             let props = |ui: &mut egui::Ui, r: &mut Report, act: &mut Option<&'static str>| {
                 egui::Grid::new("pt_props").num_columns(2).spacing([10.0, 8.0]).show(ui, |ui| {
                     lab(ui, "Status");
-                    egui::ComboBox::from_id_salt("pt_st").width(130.0).selected_text(STATUS[r.status as usize % 4]).show_ui(ui, |ui| {
-                        for (i, k) in STATUS.iter().enumerate() {
-                            ui.selectable_value(&mut r.status, i as u8, *k);
-                        }
-                    });
+                    crate::theme::kit::ComboBox::from_id_salt("pt_st").width(130.0).selected_text(STATUS[r.status as usize % 4]).show_ui(
+                        ui,
+                        |ui| {
+                            for (i, k) in STATUS.iter().enumerate() {
+                                crate::theme::kit::selectable_value(ui, &mut r.status, i as u8, *k);
+                            }
+                        },
+                    );
                     ui.end_row();
                     lab(ui, "Kind");
-                    egui::ComboBox::from_id_salt("pt_kd").width(130.0).selected_text(KINDS[r.kind as usize % 4]).show_ui(ui, |ui| {
-                        for (i, k) in KINDS.iter().enumerate() {
-                            ui.selectable_value(&mut r.kind, i as u8, *k);
-                        }
-                    });
+                    crate::theme::kit::ComboBox::from_id_salt("pt_kd").width(130.0).selected_text(KINDS[r.kind as usize % 4]).show_ui(
+                        ui,
+                        |ui| {
+                            for (i, k) in KINDS.iter().enumerate() {
+                                crate::theme::kit::selectable_value(ui, &mut r.kind, i as u8, *k);
+                            }
+                        },
+                    );
                     ui.end_row();
                     lab(ui, "Severity");
-                    egui::ComboBox::from_id_salt("pt_sev")
+                    crate::theme::kit::ComboBox::from_id_salt("pt_sev")
                         .width(130.0)
                         .selected_text(egui::RichText::new(SEVERITY[r.severity as usize % 4]).color(if r.severity >= 2 {
                             sev_col(r.severity)
@@ -440,22 +446,22 @@ impl Playtest {
                         }))
                         .show_ui(ui, |ui| {
                             for (i, k) in SEVERITY.iter().enumerate() {
-                                ui.selectable_value(&mut r.severity, i as u8, *k);
+                                crate::theme::kit::selectable_value(ui, &mut r.severity, i as u8, *k);
                             }
                         });
                     ui.end_row();
                     lab(ui, "Build");
-                    ui.add(egui::TextEdit::singleline(&mut r.build).hint_text("0.3.1").desired_width(130.0));
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut r.build).hint_text("0.3.1").desired_width(130.0));
                     ui.end_row();
                     lab(ui, "Tester");
-                    ui.add(egui::TextEdit::singleline(&mut r.tester).hint_text("Who told you").desired_width(130.0));
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut r.tester).hint_text("Who told you").desired_width(130.0));
                     ui.end_row();
                     lab(ui, "Date");
-                    ui.add(egui::TextEdit::singleline(&mut r.date).desired_width(130.0));
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut r.date).desired_width(130.0));
                     ui.end_row();
                     lab(ui, "Tags");
                     let mut t = r.tags.join(", ");
-                    if ui.add(egui::TextEdit::singleline(&mut t).hint_text("ui, audio").desired_width(130.0)).changed() {
+                    if ui.add(crate::theme::kit::TextEdit::singleline(&mut t).hint_text("ui, audio").desired_width(130.0)).changed() {
                         r.tags = t.split(',').map(|x| x.trim().trim_start_matches('#').to_string()).filter(|x| !x.is_empty()).collect();
                     }
                     ui.end_row();
@@ -463,7 +469,7 @@ impl Playtest {
                 ui.add_space(12.0);
                 if ui
                     .add(
-                        egui::Button::new(if r.sent { "Send to Board again" } else { "Send to Board" })
+                        crate::theme::kit::Button::new(if r.sent { "Send to Board again" } else { "Send to Board" })
                             .min_size(vec2(0.0, crate::theme::size::CONTROL)),
                     )
                     .on_hover_text("Becomes a card in the first column of Board")
@@ -472,7 +478,12 @@ impl Playtest {
                     *act = Some("send");
                 }
                 ui.add_space(4.0);
-                if ui.add(egui::Button::new(egui::RichText::new("Delete report").color(theme::DANGER)).frame_when_inactive(false)).clicked()
+                if ui
+                    .add(
+                        crate::theme::kit::Button::new(egui::RichText::new("Delete report").color(theme::DANGER))
+                            .frame_when_inactive(false),
+                    )
+                    .clicked()
                 {
                     *act = Some("delete");
                 }
@@ -506,7 +517,7 @@ impl Playtest {
                             }
                         });
                         ui.add(
-                            egui::TextEdit::multiline(text)
+                            crate::theme::kit::TextEdit::multiline(text)
                                 .id(egui::Id::unique(("pt_field", id, title)))
                                 .hint_text(hint)
                                 .desired_rows(rows)
@@ -567,7 +578,7 @@ impl Playtest {
                         });
                     });
                     ui.add(
-                        egui::TextEdit::multiline(&mut r.system)
+                        crate::theme::kit::TextEdit::multiline(&mut r.system)
                             .hint_text("OS, graphics card, screen size")
                             .desired_rows(3)
                             .desired_width(f32::INFINITY),
@@ -742,24 +753,24 @@ impl Tab for Playtest {
                     );
                 }
                 ui.add_space(4.0);
-                ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Search reports").desired_width(170.0));
-                egui::ComboBox::from_id_salt("pt_kind")
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut self.filter).hint_text("Search reports").desired_width(170.0));
+                crate::theme::kit::ComboBox::from_id_salt("pt_kind")
                     .width(96.0)
                     .selected_text(self.kind_f.map_or("Any kind", |k| KINDS[k as usize]))
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut self.kind_f, None, "Any kind");
+                        crate::theme::kit::selectable_value(ui, &mut self.kind_f, None, "Any kind");
                         for (i, k) in KINDS.iter().enumerate() {
-                            ui.selectable_value(&mut self.kind_f, Some(i as u8), *k);
+                            crate::theme::kit::selectable_value(ui, &mut self.kind_f, Some(i as u8), *k);
                         }
                     });
                 {
-                    egui::ComboBox::from_id_salt("pt_status")
+                    crate::theme::kit::ComboBox::from_id_salt("pt_status")
                         .width(104.0)
                         .selected_text(self.status_f.map_or("Any status", |k| STATUS[k as usize]))
                         .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut self.status_f, None, "Any status");
+                            crate::theme::kit::selectable_value(ui, &mut self.status_f, None, "Any status");
                             for (i, k) in STATUS.iter().enumerate() {
-                                ui.selectable_value(&mut self.status_f, Some(i as u8), *k);
+                                crate::theme::kit::selectable_value(ui, &mut self.status_f, Some(i as u8), *k);
                             }
                         });
                 }
@@ -776,8 +787,7 @@ impl Tab for Playtest {
                     self.todo.push("new");
                 }
                 theme::more_menu(ui, "More", |ui| {
-                    if ui
-                        .button("Send open reports to Board")
+                    if crate::theme::btn_any(ui, "Send open reports to Board")
                         .on_hover_text("Every report that is New or Confirmed and not sent yet becomes a card")
                         .clicked()
                     {

@@ -410,7 +410,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
     f::callout(ui, Tone::Teal, "Your original pictures are never changed.");
     f::slab(ui, "Folder to work on", "Tools 1, 3 and 4 below work on this folder", "layers", |ui| {
         f::field(ui, "Folder", "A folder inside your project, for example cg or art/sprites. No res:// needed.", |ui| {
-            ui.add(egui::TextEdit::singleline(&mut st.folder).desired_width(220.0).hint_text("for example cg"));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut st.folder).desired_width(220.0).hint_text("for example cg"));
         });
         let exists = proj.join(st.folder.trim()).is_dir();
         f::chip(ui, if exists { "Folder found" } else { "No such folder in this project" }, if exists { Tone::Moss } else { Tone::Rust });
@@ -422,11 +422,11 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
             "Biggest side (pixels)",
             "Pictures larger than this are scaled down so their longest side is this long. Smaller ones are left alone.",
             |ui| {
-                ui.add(egui::TextEdit::singleline(&mut st.max_edge).desired_width(70.0).hint_text("2048"));
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut st.max_edge).desired_width(70.0).hint_text("2048"));
             },
         );
         f::field(ui, "JPEG quality (1-100)", "Higher looks better and makes bigger files. 85 to 90 is a good balance.", |ui| {
-            ui.add(egui::TextEdit::singleline(&mut st.quality).desired_width(70.0).hint_text("88"));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut st.quality).desired_width(70.0).hint_text("88"));
         });
         f::toggle(
             ui,
@@ -506,10 +506,10 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
         "box",
         |ui| {
             f::field(ui, "Atlas name", "The sheets are called <name>_0.png, <name>_1.png and so on, inside the atlas folder.", |ui| {
-                ui.add(egui::TextEdit::singleline(&mut st.atlas).desired_width(160.0).hint_text("sprites"));
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut st.atlas).desired_width(160.0).hint_text("sprites"));
             });
             f::field(ui, "Padding (pixels)", "Space around each picture on the sheet.", |ui| {
-                ui.add(egui::TextEdit::singleline(&mut st.pad).desired_width(50.0).hint_text("2"));
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut st.pad).desired_width(50.0).hint_text("2"));
             });
             f::toggle(
                 ui,
@@ -534,14 +534,14 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
     );
     f::slab(ui, "4. Change an import setting on all of them", "For pictures Kiln has already imported. Advanced", "setup", |ui| {
         f::field(ui, "Setting", "The name of the import option. compress/mode is the usual one.", |ui| {
-            ui.add(egui::TextEdit::singleline(&mut st.key).desired_width(200.0).hint_text("compress/mode"));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut st.key).desired_width(200.0).hint_text("compress/mode"));
         });
         f::field(
             ui,
             "New value",
             "For compress/mode: 0 is lossless, 1 is lossy, 2 is VRAM compressed (fast on the graphics card).",
             |ui| {
-                ui.add(egui::TextEdit::singleline(&mut st.value).desired_width(70.0).hint_text("2"));
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut st.value).desired_width(70.0).hint_text("2"));
             },
         );
         ui.add(

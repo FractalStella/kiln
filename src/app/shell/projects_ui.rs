@@ -341,7 +341,9 @@ impl Shell {
             theme::window_heat(ui);
             ui.set_width(380.0);
             ui.heading("Rename the file");
-            let field = ui.add(egui::TextEdit::singleline(&mut name).id(egui::Id::unique("rename_file_name")).desired_width(f32::INFINITY));
+            let field = ui.add(
+                crate::theme::kit::TextEdit::singleline(&mut name).id(egui::Id::unique("rename_file_name")).desired_width(f32::INFINITY),
+            );
             theme::autofocus(&field);
             if !error.is_empty() {
                 ui.add(egui::Label::new(egui::RichText::new(&error).color(theme::WARNING)).wrap());
@@ -758,7 +760,7 @@ impl Shell {
             let field = ui
                 .add_enabled(
                     !busy,
-                    egui::TextEdit::singleline(&mut form.url)
+                    crate::theme::kit::TextEdit::singleline(&mut form.url)
                         .id(egui::Id::unique("from_git_url"))
                         .hint_text("https://github.com/someone/their-game.git")
                         .desired_width(f32::INFINITY),
@@ -944,7 +946,7 @@ impl Shell {
                 ui.label(egui::RichText::new("One folder for a game and all its files.").color(theme::TEXT_SECONDARY));
                 ui.add_space(6.0);
                 let field = ui.add(
-                    egui::TextEdit::singleline(&mut name)
+                    crate::theme::kit::TextEdit::singleline(&mut name)
                         .id(egui::Id::unique("new_project_name"))
                         .hint_text("Name")
                         .desired_width(f32::INFINITY),
@@ -1008,17 +1010,17 @@ impl Shell {
             let window = egui::Modal::new(egui::Id::unique("kiln_project_settings")).show(ctx, |ui| { theme::window_heat(ui);
                 ui.set_width(460.0); ui.heading("Project settings");
                 egui::Grid::new("project_settings").num_columns(2).spacing(egui::vec2(10.0, 8.0)).show(ui, |ui| {
-                    ui.label("Name"); ui.add(egui::TextEdit::singleline(&mut about.name).desired_width(320.0)); ui.end_row();
+                    ui.label("Name"); ui.add(crate::theme::kit::TextEdit::singleline(&mut about.name).desired_width(320.0)); ui.end_row();
                     ui.vertical(|ui| { ui.label("Colour"); ui.label(egui::RichText::new("This computer only").size(theme::text::SMALL).color(theme::TEXT_MUTED)); }).response.on_hover_text("Only for you: kept on this computer, not in the project"); ui.horizontal(|ui| { for c in workspace::COLOURS { let (r, resp) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::click()); ui.painter().circle_filled(r.center(), 8.0, rgb(c)); if colour == c { ui.painter().circle_stroke(r.center(), 10.0, egui::Stroke::new(2.0, theme::TEXT)); } if resp.clicked() { colour = c; } } }); ui.end_row();
-                    ui.label("Jam"); ui.add(egui::TextEdit::singleline(&mut about.jam).hint_text("itch.io jam link, if this is a jam game").desired_width(320.0)); ui.end_row();
-                    ui.vertical(|ui| { ui.label("Notes"); ui.label(egui::RichText::new("This computer only").size(theme::text::SMALL).color(theme::TEXT_MUTED)); }).response.on_hover_text("Only for you: kept on this computer, not in the project"); ui.add(egui::TextEdit::multiline(&mut notes).desired_rows(3).desired_width(320.0)); ui.end_row();
-                    ui.label("Pinned"); ui.checkbox(&mut pinned, ""); ui.end_row();
+                    ui.label("Jam"); ui.add(crate::theme::kit::TextEdit::singleline(&mut about.jam).hint_text("itch.io jam link, if this is a jam game").desired_width(320.0)); ui.end_row();
+                    ui.vertical(|ui| { ui.label("Notes"); ui.label(egui::RichText::new("This computer only").size(theme::text::SMALL).color(theme::TEXT_MUTED)); }).response.on_hover_text("Only for you: kept on this computer, not in the project"); ui.add(crate::theme::kit::TextEdit::multiline(&mut notes).desired_rows(3).desired_width(320.0)); ui.end_row();
+                    ui.label("Pinned"); crate::theme::kit::checkbox(ui, &mut pinned, ""); ui.end_row();
                     ui.label("Game files"); ui.vertical(|ui| {
-                        let mut auto = !about.no_auto_export; if ui.checkbox(&mut auto, "Update the game's assets when I save in Kiln").on_hover_text("Needs a Forge game in the project").changed() { about.no_auto_export = !auto; }
+                        let mut auto = !about.no_auto_export; if crate::theme::kit::checkbox(ui, &mut auto, "Update the game's assets when I save in Kiln").on_hover_text("Needs a Forge game in the project").changed() { about.no_auto_export = !auto; }
                         crate::theme::enabled_group(ui, auto, "Turn on updating the game's assets first", |ui| {
                             ui.add_space(4.0); ui.label(egui::RichText::new("Git").small().color(theme::TEXT_MUTED));
-                            ui.radio_value(&mut about.commit_exports, false, "Make them again on each computer").on_hover_text("Git skips the files Kiln makes. Their Godot IDs and import settings are saved in kiln/godot_ids.json, which stays in Git. Kiln rebuilds the files after a pull");
-                            ui.radio_value(&mut about.commit_exports, true, "Put them in Git too").on_hover_text("Safest when someone builds or edits the game without Kiln");
+                            crate::theme::kit::radio_value(ui, &mut about.commit_exports, false, "Make them again on each computer").on_hover_text("Git skips the files Kiln makes. Their Godot IDs and import settings are saved in kiln/godot_ids.json, which stays in Git. Kiln rebuilds the files after a pull");
+                            crate::theme::kit::radio_value(ui, &mut about.commit_exports, true, "Put them in Git too").on_hover_text("Safest when someone builds or edits the game without Kiln");
                         });
                     }); ui.end_row();
                 });
@@ -1030,7 +1032,7 @@ impl Shell {
                                 ui.label(k.label);
                                 let mut value = about.folders.get(k.key).cloned().unwrap_or_default();
                                 let usable = value.trim().is_empty() || crate::ui::files::place::inside(&folder, value.trim().trim_matches('/')).is_ok();
-                                let field = egui::TextEdit::singleline(&mut value).id(egui::Id::unique(("project_folder", k.key))).hint_text(crate::ui::files::layout::default_folder(&folder, k.key)).desired_width(250.0);
+                                let field = crate::theme::kit::TextEdit::singleline(&mut value).id(egui::Id::unique(("project_folder", k.key))).hint_text(crate::ui::files::layout::default_folder(&folder, k.key)).desired_width(250.0);
                                 let field = ui.add(if usable { field } else { field.text_color(theme::WARNING) });
                                 if !usable { field.on_hover_text("This has to be a folder inside the project. It is ignored until then"); }
                                 if value.trim().is_empty() { about.folders.remove(k.key); } else { about.folders.insert(k.key.to_string(), value); }
@@ -1044,9 +1046,9 @@ impl Shell {
                     let mut drop_kind = None;
                     for (i, (name, at)) in about.own_kinds.iter_mut().enumerate() {
                         ui.horizontal(|ui| {
-                            ui.add(egui::TextEdit::singleline(name).id(egui::Id::unique(("own_kind_name", i))).hint_text("Name").desired_width(120.0));
+                            ui.add(crate::theme::kit::TextEdit::singleline(name).id(egui::Id::unique(("own_kind_name", i))).hint_text("Name").desired_width(120.0));
                             let usable = at.trim().is_empty() || crate::ui::files::place::inside(&folder, at.trim().trim_matches('/')).is_ok();
-                            let field = egui::TextEdit::singleline(at).id(egui::Id::unique(("own_kind_folder", i))).hint_text("folder in the project").desired_width(220.0);
+                            let field = crate::theme::kit::TextEdit::singleline(at).id(egui::Id::unique(("own_kind_folder", i))).hint_text("folder in the project").desired_width(220.0);
                             let field = ui.add(if usable { field } else { field.text_color(theme::WARNING) });
                             if !usable { field.on_hover_text("This has to be a folder inside the project. It is ignored until then"); }
                             if crate::theme::btn(ui, "×").on_hover_text("Remove this kind. Its files are not touched").clicked() { drop_kind = Some(i); }

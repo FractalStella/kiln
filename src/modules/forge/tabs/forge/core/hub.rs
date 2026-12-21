@@ -621,7 +621,7 @@ fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, re
         card_marked(ui, "plug", if st == "Installed" { theme::SUCCESS } else { theme::TEXT_MUTED }, sel.contains(id), not_reworked, |ui| {
             theme::row(ui, |ui| {
                 let mut on = sel.contains(id);
-                if tip(ui.checkbox(&mut on, ""), "Select", "Tick it, then press Install / update selected.").changed() {
+                if tip(crate::theme::kit::checkbox(ui, &mut on, ""), "Select", "Tick it, then press Install / update selected.").changed() {
                     if on {
                         sel.insert(id);
                     } else {
@@ -703,11 +703,11 @@ fn field_ui(ui: &mut egui::Ui, obj: &mut Value, fd: &Field, files: &[String]) {
             }
             K::Pick(opts) => {
                 let cur = show_val(&obj[fd.key]);
-                egui::ComboBox::from_id_salt(("pick", fd.key, ui.scope_id()))
+                crate::theme::kit::ComboBox::from_id_salt(("pick", fd.key, ui.scope_id()))
                     .selected_text(if cur.is_empty() { opts[0].to_string() } else { cur.clone() })
                     .show_ui(ui, |ui| {
                         for o in opts {
-                            if ui.selectable_label(cur == *o, *o).clicked() {
+                            if crate::theme::kit::selectable_label(ui, cur == *o, *o).clicked() {
                                 obj[fd.key] = json!(o);
                             }
                         }
@@ -715,24 +715,25 @@ fn field_ui(ui: &mut egui::Ui, obj: &mut Value, fd: &Field, files: &[String]) {
             }
             K::Multi => {
                 let mut s = show_val(&obj[fd.key]);
-                if ui.add(egui::TextEdit::multiline(&mut s).desired_rows(2).desired_width(f32::INFINITY)).changed() {
+                if ui.add(crate::theme::kit::TextEdit::multiline(&mut s).desired_rows(2).desired_width(f32::INFINITY)).changed() {
                     obj[fd.key] = json!(s);
                 }
             }
             K::Num => {
                 let mut s = show_val(&obj[fd.key]);
-                if ui.add(egui::TextEdit::singleline(&mut s).desired_width(90.0)).changed() {
+                if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(90.0)).changed() {
                     obj[fd.key] = parse_scalar(&s);
                 }
             }
             K::Text | K::Path => {
                 let mut s = show_val(&obj[fd.key]);
-                let r = ui.add(egui::TextEdit::singleline(&mut s).desired_width(if fd.kind == K::Path { 260.0 } else { 200.0 }));
+                let r =
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(if fd.kind == K::Path { 260.0 } else { 200.0 }));
                 if r.changed() {
                     obj[fd.key] = if fd.key == "value" { parse_scalar(&s) } else { json!(s) };
                 }
                 if fd.kind == K::Path && !files.is_empty() {
-                    ui.menu_button("…", |ui| {
+                    crate::theme::kit::menu_button(ui, "…", |ui| {
                         egui::ScrollArea::vertical().max_height(240.0).min_scrolled_height(240.0).show(ui, |ui| {
                             for p in files {
                                 if crate::theme::btn_any(ui, p).clicked() {
@@ -770,9 +771,9 @@ pub(super) fn cond_ui(ui: &mut egui::Ui, c: &mut Value) {
     };
     theme::row(ui, |ui| {
         let mut k = kind.to_string();
-        egui::ComboBox::from_id_salt(("cond", ui.scope_id())).selected_text(kind).width(90.0).show_ui(ui, |ui| {
+        crate::theme::kit::ComboBox::from_id_salt(("cond", ui.scope_id())).selected_text(kind).width(90.0).show_ui(ui, |ui| {
             for o in ["always", "switch", "var", "item", "moment", "flag", "all of", "any of", "raw"] {
-                ui.selectable_value(&mut k, o.to_string(), o);
+                crate::theme::kit::selectable_value(ui, &mut k, o.to_string(), o);
             }
         });
         if k != kind {
@@ -790,7 +791,7 @@ pub(super) fn cond_ui(ui: &mut egui::Ui, c: &mut Value) {
         }
         let txt = |ui: &mut egui::Ui, v: &mut Value, w: f32| {
             let mut s = show_val(v);
-            if ui.add(egui::TextEdit::singleline(&mut s).desired_width(w)).changed() {
+            if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(w)).changed() {
                 *v = json!(s);
             }
         };
@@ -816,15 +817,18 @@ pub(super) fn cond_ui(ui: &mut egui::Ui, c: &mut Value) {
                     txt(ui, &mut a[0], 120.0);
                     known_menu(ui, "var", &mut a[0]);
                     let cur = show_val(&a[1]);
-                    egui::ComboBox::from_id_salt(("cmp", ui.scope_id())).selected_text(cur.clone()).width(54.0).show_ui(ui, |ui| {
-                        for o in CMP {
-                            if ui.selectable_label(cur == *o, *o).clicked() {
-                                a[1] = json!(o);
+                    crate::theme::kit::ComboBox::from_id_salt(("cmp", ui.scope_id())).selected_text(cur.clone()).width(54.0).show_ui(
+                        ui,
+                        |ui| {
+                            for o in CMP {
+                                if crate::theme::kit::selectable_label(ui, cur == *o, *o).clicked() {
+                                    a[1] = json!(o);
+                                }
                             }
-                        }
-                    });
+                        },
+                    );
                     let mut s = show_val(&a[2]);
-                    if ui.add(egui::TextEdit::singleline(&mut s).desired_width(80.0)).changed() {
+                    if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(80.0)).changed() {
                         a[2] = parse_scalar(&s);
                     }
                 }
@@ -837,7 +841,7 @@ pub(super) fn cond_ui(ui: &mut egui::Ui, c: &mut Value) {
                     txt(ui, &mut a[0], 120.0);
                     ui.label("at least");
                     let mut s = show_val(&a[1]);
-                    if ui.add(egui::TextEdit::singleline(&mut s).desired_width(50.0)).changed() {
+                    if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(50.0)).changed() {
                         a[1] = parse_scalar(&s);
                     }
                 }
@@ -846,7 +850,7 @@ pub(super) fn cond_ui(ui: &mut egui::Ui, c: &mut Value) {
             "flag" => txt(ui, &mut c["flag"], 160.0),
             "raw" => {
                 let mut s = serde_json::to_string(c).unwrap_or_default();
-                if ui.add(egui::TextEdit::singleline(&mut s).desired_width(320.0)).changed() {
+                if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(320.0)).changed() {
                     if let Ok(v) = serde_json::from_str::<Value>(&s) {
                         *c = v;
                     }
@@ -907,7 +911,7 @@ fn known_menu(ui: &mut egui::Ui, kind: &str, target: &mut Value) {
     if names.is_empty() {
         return;
     }
-    ui.menu_button("Names", |ui| {
+    crate::theme::kit::menu_button(ui, "Names", |ui| {
         egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
             for name in names.into_iter().take(200) {
                 if crate::theme::btn_any(ui, name).clicked() {
@@ -990,7 +994,7 @@ pub(super) fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String
                                 RichText::new(format!("Option {}", k + 1)).color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY),
                             );
                             let mut s = show_val(&o["text"]);
-                            if ui.add(egui::TextEdit::singleline(&mut s).desired_width(240.0).hint_text("Text")).changed() {
+                            if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(240.0).hint_text("Text")).changed() {
                                 o["text"] = json!(s);
                             }
                             if theme::sbtn(ui, "x").clicked() {
@@ -1027,7 +1031,7 @@ pub(super) fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String
         let j = (i as i32 + d) as usize;
         list.swap(i, j);
     }
-    ui.menu_button(if depth == 0 { "+ Add command" } else { "+ Add" }, |ui| {
+    crate::theme::kit::menu_button(ui, if depth == 0 { "+ Add command" } else { "+ Add" }, |ui| {
         egui::ScrollArea::vertical().max_height(320.0).min_scrolled_height(240.0).show(ui, |ui| {
             if let Some(copied) = ui.data(|d| d.get_temp::<Value>(clipboard_id())) {
                 let name = CMDS.iter().find(|c| copied["c"] == c.0).map_or("command", |c| c.1);
@@ -1349,7 +1353,7 @@ impl Engine {
                                 (HTab::Data, "Data", "Items, battles, quests, people, time, music"),
                                 (HTab::Cutscenes, "Cutscenes", "Timeline editor for cutscenes"),
                             ] {
-                                ui.selectable_value(&mut hs.tab, tab, label).on_hover_text(tip);
+                                crate::theme::kit::selectable_value(ui, &mut hs.tab, tab, label).on_hover_text(tip);
                             }
                         });
                     });
@@ -1479,7 +1483,7 @@ impl Engine {
                 HTab::Cast => {
                     crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Pick a character on the left.");
                     theme::row(ui, |ui| {
-                        ui.vertical(|ui| { ui.set_width(180.0); for (i, c) in hs.cast.clone().iter().enumerate() { if ui.selectable_label(hs.cast_sel == i, c["name"].as_str().filter(|s| !s.is_empty()).or(c["id"].as_str()).unwrap_or("(new)")).clicked() { hs.cast_sel = i; } } if crate::theme::btn(ui, "+ Character").clicked() { hs.cast.push(json!({"id": format!("char{}", hs.cast.len() + 1), "name": "New character", "color": "#ff7a2e", "portraits": {"default": ""}})); hs.cast_sel = hs.cast.len() - 1; hs.dirty = true; } });
+                        ui.vertical(|ui| { ui.set_width(180.0); for (i, c) in hs.cast.clone().iter().enumerate() { if crate::theme::kit::selectable_label(ui, hs.cast_sel == i, c["name"].as_str().filter(|s| !s.is_empty()).or(c["id"].as_str()).unwrap_or("(new)")).clicked() { hs.cast_sel = i; } } if crate::theme::btn(ui, "+ Character").clicked() { hs.cast.push(json!({"id": format!("char{}", hs.cast.len() + 1), "name": "New character", "color": "#ff7a2e", "portraits": {"default": ""}})); hs.cast_sel = hs.cast.len() - 1; hs.dirty = true; } });
                         ui.separator();
                         if hs.cast.is_empty() {
                             ui.vertical(|ui| {
@@ -1501,7 +1505,7 @@ impl Engine {
                                     theme::row(ui, |ui| {
                                         crate::forge_ui::left_label(ui, l, 150.0, theme::ROW_H, theme::TEXT_SECONDARY);
                                         let mut s = show_val(&c[k]);
-                                        if ui.add(egui::TextEdit::singleline(&mut s).desired_width(260.0)).changed() {
+                                        if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(260.0)).changed() {
                                             c[k] = json!(s);
                                             ch = true;
                                         }
@@ -1513,7 +1517,7 @@ impl Engine {
                                     let col = Color32::from_hex(&hex).unwrap_or(theme::ACCENT);
                                     let mut rgba = col.to_array();
                                     let mut f = [rgba[0] as f32 / 255.0, rgba[1] as f32 / 255.0, rgba[2] as f32 / 255.0];
-                                    if ui.color_edit_button_rgb(&mut f).changed() {
+                                    if crate::theme::kit::color_edit_button_rgb(ui, &mut f).changed() {
                                         rgba = [(f[0] * 255.0) as u8, (f[1] * 255.0) as u8, (f[2] * 255.0) as u8, 255];
                                         c["color"] = json!(format!("#{:02x}{:02x}{:02x}", rgba[0], rgba[1], rgba[2]));
                                         ch = true;
@@ -1528,9 +1532,9 @@ impl Engine {
                                 let mut pch = false;
                                 for (i, (k, v)) in ports.iter_mut().enumerate() {
                                     theme::row(ui, |ui| {
-                                        pch |= ui.add(egui::TextEdit::singleline(k).desired_width(100.0)).changed();
-                                        pch |= ui.add(egui::TextEdit::singleline(v).desired_width(300.0)).changed();
-                                        ui.menu_button("…", |ui| {
+                                        pch |= ui.add(crate::theme::kit::TextEdit::singleline(k).desired_width(100.0)).changed();
+                                        pch |= ui.add(crate::theme::kit::TextEdit::singleline(v).desired_width(300.0)).changed();
+                                        crate::theme::kit::menu_button(ui, "…", |ui| {
                                             egui::ScrollArea::vertical().max_height(220.0).min_scrolled_height(220.0).show(ui, |ui| {
                                                 for p in files
                                                     .iter()
@@ -1599,7 +1603,7 @@ impl Engine {
                         super::pictures::ui(ui, &mut self.xf.pics, &proj);
                     });
                     theme::row(ui, |ui| {
-                        ui.vertical(|ui| { ui.set_width(200.0); egui::ScrollArea::vertical().id_salt("hub_moms").min_scrolled_height(300.0).max_height(420.0).show(ui, |ui| { for (i, m) in hs.moments.clone().iter().enumerate() { if ui.selectable_label(hs.mom_sel == i, format!("{}  {}", m["id"].as_str().unwrap_or(""), m["title"].as_str().unwrap_or(""))).clicked() { hs.mom_sel = i; } } }); if crate::theme::btn(ui, "+ Moment").clicked() { hs.moments.push(json!({"id": format!("moment_{}", hs.moments.len() + 1), "title": "New moment", "kind": "events", "path": "", "tags": [], "rarity": "common"})); hs.mom_sel = hs.moments.len() - 1; hs.dirty = true; } });
+                        ui.vertical(|ui| { ui.set_width(200.0); egui::ScrollArea::vertical().id_salt("hub_moms").min_scrolled_height(300.0).max_height(420.0).show(ui, |ui| { for (i, m) in hs.moments.clone().iter().enumerate() { if crate::theme::kit::selectable_label(ui, hs.mom_sel == i, format!("{}  {}", m["id"].as_str().unwrap_or(""), m["title"].as_str().unwrap_or(""))).clicked() { hs.mom_sel = i; } } }); if crate::theme::btn(ui, "+ Moment").clicked() { hs.moments.push(json!({"id": format!("moment_{}", hs.moments.len() + 1), "title": "New moment", "kind": "events", "path": "", "tags": [], "rarity": "common"})); hs.mom_sel = hs.moments.len() - 1; hs.dirty = true; } });
                         ui.separator();
                         let sel = hs.mom_sel.min(hs.moments.len().saturating_sub(1));
                         let files = hs.files.clone();
@@ -1612,7 +1616,7 @@ impl Engine {
                                     theme::row(ui, |ui| {
                                         crate::forge_ui::left_label(ui, l, 180.0, theme::ROW_H, theme::TEXT_SECONDARY);
                                         let mut s = show_val(&m[k]);
-                                        if ui.add(egui::TextEdit::singleline(&mut s).desired_width(240.0)).changed() {
+                                        if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(240.0)).changed() {
                                             m[k] = json!(s);
                                             ch = true;
                                         }
@@ -1621,11 +1625,11 @@ impl Engine {
                                 theme::row(ui, |ui| {
                                     crate::forge_ui::left_label(ui, "Kind", 180.0, theme::ROW_H, theme::TEXT_SECONDARY);
                                     let cur = show_val(&m["kind"]);
-                                    egui::ComboBox::from_id_salt("mom_kind")
+                                    crate::theme::kit::ComboBox::from_id_salt("mom_kind")
                                         .selected_text(if cur.is_empty() { "scene".into() } else { cur.clone() })
                                         .show_ui(ui, |ui| {
                                             for k in ["scene", "events", "dialogue", "image"] {
-                                                if ui.selectable_label(cur == k, k).clicked() {
+                                                if crate::theme::kit::selectable_label(ui, cur == k, k).clicked() {
                                                     m["kind"] = json!(k);
                                                     ch = true;
                                                 }
@@ -1640,11 +1644,11 @@ impl Engine {
                                     theme::row(ui, |ui| {
                                         crate::forge_ui::left_label(ui, l, 180.0, theme::ROW_H, theme::TEXT_SECONDARY);
                                         let mut s = show_val(&m[k]);
-                                        if ui.add(egui::TextEdit::singleline(&mut s).desired_width(300.0)).changed() {
+                                        if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(300.0)).changed() {
                                             m[k] = json!(s);
                                             ch = true;
                                         }
-                                        ui.menu_button("…", |ui| {
+                                        crate::theme::kit::menu_button(ui, "…", |ui| {
                                             egui::ScrollArea::vertical().max_height(240.0).min_scrolled_height(240.0).show(ui, |ui| {
                                                 for p in &files {
                                                     if crate::theme::btn_any(ui, p).clicked() {
@@ -1664,7 +1668,11 @@ impl Engine {
                                         .map(|a| a.iter().filter_map(|t| t.as_str()).collect::<Vec<_>>().join(", "))
                                         .unwrap_or_default();
                                     if ui
-                                        .add(egui::TextEdit::singleline(&mut s).desired_width(300.0).hint_text("romance, explicit, ..."))
+                                        .add(
+                                            crate::theme::kit::TextEdit::singleline(&mut s)
+                                                .desired_width(300.0)
+                                                .hint_text("romance, explicit, ..."),
+                                        )
                                         .changed()
                                     {
                                         m["tags"] = json!(s.split(',').map(|x| x.trim()).filter(|x| !x.is_empty()).collect::<Vec<_>>());
@@ -1687,8 +1695,10 @@ impl Engine {
                                 let mut vch = false;
                                 for (i, (k, v)) in vars.iter_mut().enumerate() {
                                     theme::row(ui, |ui| {
-                                        vch |= ui.add(egui::TextEdit::singleline(k).desired_width(90.0).hint_text("mosaic")).changed();
-                                        vch |= ui.add(egui::TextEdit::singleline(v).desired_width(320.0)).changed();
+                                        vch |= ui
+                                            .add(crate::theme::kit::TextEdit::singleline(k).desired_width(90.0).hint_text("mosaic"))
+                                            .changed();
+                                        vch |= ui.add(crate::theme::kit::TextEdit::singleline(v).desired_width(320.0)).changed();
                                         if theme::sbtn(ui, "x").clicked() {
                                             rm = Some(i);
                                         }
@@ -1856,7 +1866,7 @@ impl Engine {
                     let mut profiles_open: bool = ui.data_mut(|d| d.get_temp::<bool>(fold)).unwrap_or(false);
                     crate::forge_ui::slab_fold(ui, &mut profiles_open, "Advanced: release profiles", "", "export", |ui| {
                         theme::row(ui, |ui| {
-                            ui.vertical(|ui| { ui.set_width(170.0); for (i, p) in hs.fire.clone().iter().enumerate() { if ui.selectable_label(hs.fire_sel == i, p["name"].as_str().unwrap_or("profile")).clicked() { hs.fire_sel = i; } } if crate::theme::btn(ui, "+ Profile").clicked() { hs.fire.push(json!({"name": format!("profile{}", hs.fire.len() + 1), "preset": "", "exclude_tags": [], "censor": "none", "languages": ["en"], "tier": ""})); hs.fire_sel = hs.fire.len() - 1; hs.dirty = true; } });
+                            ui.vertical(|ui| { ui.set_width(170.0); for (i, p) in hs.fire.clone().iter().enumerate() { if crate::theme::kit::selectable_label(ui, hs.fire_sel == i, p["name"].as_str().unwrap_or("profile")).clicked() { hs.fire_sel = i; } } if crate::theme::btn(ui, "+ Profile").clicked() { hs.fire.push(json!({"name": format!("profile{}", hs.fire.len() + 1), "preset": "", "exclude_tags": [], "censor": "none", "languages": ["en"], "tier": ""})); hs.fire_sel = hs.fire.len() - 1; hs.dirty = true; } });
                             ui.separator();
                             let sel = hs.fire_sel.min(hs.fire.len().saturating_sub(1));
                             let mut del = false;
@@ -1867,7 +1877,7 @@ impl Engine {
                                         theme::row(ui, |ui| {
                                             crate::forge_ui::left_label(ui, l, 170.0, theme::ROW_H, theme::TEXT_SECONDARY);
                                             let mut s = show_val(&p[k]);
-                                            if ui.add(egui::TextEdit::singleline(&mut s).desired_width(220.0)).changed() {
+                                            if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(220.0)).changed() {
                                                 p[k] = json!(s);
                                                 ch = true;
                                             }
@@ -1876,13 +1886,16 @@ impl Engine {
                                     theme::row(ui, |ui| {
                                         crate::forge_ui::left_label(ui, "Export preset", 170.0, theme::ROW_H, theme::TEXT_SECONDARY);
                                         let cur = show_val(&p["preset"]);
-                                        egui::ComboBox::from_id_salt("fire_preset")
+                                        crate::theme::kit::ComboBox::from_id_salt("fire_preset")
                                             .selected_text(if cur.is_empty() { "choose".into() } else { cur.clone() })
                                             .show_ui(ui, |ui| {
                                                 for pr in &presets {
-                                                    if ui
-                                                        .selectable_label(cur == pr.name, format!("{} ({})", pr.name, pr.platform))
-                                                        .clicked()
+                                                    if crate::theme::kit::selectable_label(
+                                                        ui,
+                                                        cur == pr.name,
+                                                        format!("{} ({})", pr.name, pr.platform),
+                                                    )
+                                                    .clicked()
                                                     {
                                                         p["preset"] = json!(pr.name);
                                                         ch = true;
@@ -1893,11 +1906,11 @@ impl Engine {
                                     theme::row(ui, |ui| {
                                         crate::forge_ui::left_label(ui, "Censor mode", 170.0, theme::ROW_H, theme::TEXT_SECONDARY);
                                         let cur = show_val(&p["censor"]);
-                                        egui::ComboBox::from_id_salt("fire_censor")
+                                        crate::theme::kit::ComboBox::from_id_salt("fire_censor")
                                             .selected_text(if cur.is_empty() { "none".into() } else { cur.clone() })
                                             .show_ui(ui, |ui| {
                                                 for k in ["none", "mosaic", "bars", "blur", "light"] {
-                                                    if ui.selectable_label(cur == k, k).clicked() {
+                                                    if crate::theme::kit::selectable_label(ui, cur == k, k).clicked() {
                                                         p["censor"] = json!(k);
                                                         ch = true;
                                                     }
@@ -1910,7 +1923,7 @@ impl Engine {
                                             .as_array()
                                             .map(|a| a.iter().filter_map(|t| t.as_str()).collect::<Vec<_>>().join(", "))
                                             .unwrap_or_default();
-                                        if ui.add(egui::TextEdit::singleline(&mut s).desired_width(220.0)).changed() {
+                                        if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(220.0)).changed() {
                                             p["languages"] =
                                                 json!(s.split(',').map(|x| x.trim()).filter(|x| !x.is_empty()).collect::<Vec<_>>());
                                             ch = true;
@@ -1926,7 +1939,7 @@ impl Engine {
                                         theme::row(ui, |ui| {
                                             crate::forge_ui::left_label(ui, l, 170.0, theme::ROW_H, theme::TEXT_SECONDARY);
                                             let mut s = show_val(&p[k]);
-                                            if ui.add(egui::TextEdit::singleline(&mut s).desired_width(220.0)).changed() {
+                                            if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(220.0)).changed() {
                                                 p[k] = json!(s);
                                                 ch = true;
                                             }
@@ -1944,7 +1957,7 @@ impl Engine {
                                             ch = true;
                                         }
                                         let cur = p["pack"].as_str().unwrap_or("").to_string();
-                                        egui::ComboBox::from_id_salt("fire_pack")
+                                        crate::theme::kit::ComboBox::from_id_salt("fire_pack")
                                             .selected_text(match cur.as_str() {
                                                 "pck" => "PCK only",
                                                 "zip" => "ZIP only",
@@ -1952,7 +1965,7 @@ impl Engine {
                                             })
                                             .show_ui(ui, |ui| {
                                                 for (k, l) in [("", "Full build"), ("pck", "PCK only"), ("zip", "ZIP only")] {
-                                                    if ui.selectable_label(cur == k, l).clicked() {
+                                                    if crate::theme::kit::selectable_label(ui, cur == k, l).clicked() {
                                                         p["pack"] = json!(k);
                                                         ch = true;
                                                     }
@@ -1978,7 +1991,10 @@ impl Engine {
                                     );
                                     {
                                         let mut s = show_val(&p["notes"]);
-                                        if ui.add(egui::TextEdit::multiline(&mut s).desired_rows(3).desired_width(380.0)).changed() {
+                                        if ui
+                                            .add(crate::theme::kit::TextEdit::multiline(&mut s).desired_rows(3).desired_width(380.0))
+                                            .changed()
+                                        {
                                             p["notes"] = json!(s);
                                             ch = true;
                                         }
@@ -2034,7 +2050,9 @@ impl Engine {
                                                 let uid = ui.scope_id().with("steam_user");
                                                 let mut user: String = ui.data_mut(|d| d.get_temp::<String>(uid)).unwrap_or_default();
                                                 ui.add(
-                                                    egui::TextEdit::singleline(&mut user).hint_text("Steam account").desired_width(140.0),
+                                                    crate::theme::kit::TextEdit::singleline(&mut user)
+                                                        .hint_text("Steam account")
+                                                        .desired_width(140.0),
                                                 );
                                                 ui.data_mut(|d| d.insert_temp(uid, user.clone()));
                                                 if crate::theme::btn_if(ui, !busy, "Upload to Steam")
@@ -2072,7 +2090,7 @@ impl Engine {
                                             .unwrap_or_default();
                                         for t in &tags_all {
                                             let mut on = ex.contains(t);
-                                            if ui.checkbox(&mut on, t).changed() {
+                                            if crate::theme::kit::checkbox(ui, &mut on, t).changed() {
                                                 if on {
                                                     ex.push(t.clone());
                                                 } else {
@@ -2319,7 +2337,9 @@ impl Engine {
                                 |ui| {
                                     for f in hs.events.clone() {
                                         let name = res_path(&proj, &f).trim_start_matches("res://events/").to_string();
-                                        if ui.selectable_label(hs.ev_sel.as_ref() == Some(&f), name).clicked() && kept(&mut hs) {
+                                        if crate::theme::kit::selectable_label(ui, hs.ev_sel.as_ref() == Some(&f), name).clicked()
+                                            && kept(&mut hs)
+                                        {
                                             hs.ev = std::fs::read_to_string(&f)
                                                 .ok()
                                                 .and_then(|t| serde_json::from_str(&t).ok())
@@ -2334,7 +2354,9 @@ impl Engine {
                                     }
                                 },
                             );
-                            ui.add(egui::TextEdit::singleline(&mut hs.new_ev).hint_text("new event name").desired_width(170.0));
+                            ui.add(
+                                crate::theme::kit::TextEdit::singleline(&mut hs.new_ev).hint_text("new event name").desired_width(170.0),
+                            );
                             if crate::theme::btn(ui, "+ Event").clicked() && !hs.new_ev.trim().is_empty() {
                                 let f = proj.join("events").join(format!("{}.json", hs.new_ev.trim().trim_end_matches(".json")));
                                 if !f.exists()
@@ -2367,8 +2389,7 @@ impl Engine {
                                             ui.data_mut(|d| d.insert_temp(known_id(), known));
                                         }
                                         theme::row(ui, |ui| {
-                                            if ui
-                                                .button("Try it in the game")
+                                            if crate::theme::btn_any(ui, "Try it in the game")
                                                 .on_hover_text("Saves, then plays a blank scene that runs this event")
                                                 .clicked()
                                             {
@@ -2392,7 +2413,9 @@ impl Engine {
                                             let n = hs.ev["pages"].as_array().map(|a| a.len()).unwrap_or(0);
                                             theme::row(ui, |ui| {
                                                 for i in 0..n {
-                                                    if ui.selectable_label(hs.page == i, format!("Page {}", i + 1)).clicked() {
+                                                    if crate::theme::kit::selectable_label(ui, hs.page == i, format!("Page {}", i + 1))
+                                                        .clicked()
+                                                    {
                                                         hs.page = i;
                                                     }
                                                 }
@@ -2417,7 +2440,7 @@ impl Engine {
                                                         .size(crate::theme::text::BODY),
                                                 );
                                                 let cur = show_val(&page["trigger"]);
-                                                egui::ComboBox::from_id_salt("ev_trigger")
+                                                crate::theme::kit::ComboBox::from_id_salt("ev_trigger")
                                                     .selected_text(if cur.is_empty() { "action".into() } else { cur.clone() })
                                                     .show_ui(ui, |ui| {
                                                         for (k, l) in [
@@ -2426,7 +2449,9 @@ impl Engine {
                                                             ("auto", "the scene starts (once)"),
                                                             ("parallel", "always, while conditions hold"),
                                                         ] {
-                                                            if ui.selectable_label(cur == k, format!("{k}: {l}")).clicked() {
+                                                            if crate::theme::kit::selectable_label(ui, cur == k, format!("{k}: {l}"))
+                                                                .clicked()
+                                                            {
                                                                 page["trigger"] = json!(k);
                                                             }
                                                         }

@@ -200,49 +200,49 @@ pub(super) fn reset_item(prefs: &mut EditorPrefs, defaults: &EditorPrefs, id: &s
 
 fn control(prefs: &mut EditorPrefs, ui: &mut egui::Ui, id: &str) {
     match id {
-        "ui_scale" => drop(ui.add(egui::Slider::new(&mut prefs.ui_scale, 0.6..=2.5).step_by(0.05))),
-        "compact" => drop(ui.checkbox(&mut prefs.compact, "")),
-        "tooltip_delay" => drop(ui.add(egui::Slider::new(&mut prefs.tooltip_delay, 0.0..=3.0).step_by(0.05))),
-        "confirm_discard" => drop(ui.checkbox(&mut prefs.confirm_discard, "")),
+        "ui_scale" => drop(ui.add(crate::theme::kit::Slider::new(&mut prefs.ui_scale, 0.6..=2.5).step_by(0.05))),
+        "compact" => drop(crate::theme::kit::checkbox(ui, &mut prefs.compact, "")),
+        "tooltip_delay" => drop(ui.add(crate::theme::kit::Slider::new(&mut prefs.tooltip_delay, 0.0..=3.0).step_by(0.05))),
+        "confirm_discard" => drop(crate::theme::kit::checkbox(ui, &mut prefs.confirm_discard, "")),
         "accent" => {
-            egui::ComboBox::from_id_salt("ep_accent").selected_text(ACCENTS[prefs.accent as usize % 4].0).show_ui(ui, |ui| {
+            crate::theme::kit::ComboBox::from_id_salt("ep_accent").selected_text(ACCENTS[prefs.accent as usize % 4].0).show_ui(ui, |ui| {
                 for (index, (name, _)) in ACCENTS.iter().enumerate() {
-                    ui.selectable_value(&mut prefs.accent, index as u8, *name);
+                    crate::theme::kit::selectable_value(ui, &mut prefs.accent, index as u8, *name);
                 }
             });
         }
-        "code_font" => drop(ui.add(egui::Slider::new(&mut prefs.code_font, 8.0..=32.0).step_by(0.5))),
-        "tab_size" => drop(ui.add(egui::DragValue::new(&mut prefs.tab_size).range(1..=12))),
-        "line_numbers" => drop(ui.checkbox(&mut prefs.line_numbers, "")),
-        "minimap" => drop(ui.checkbox(&mut prefs.minimap, "")),
-        "auto_indent" => drop(ui.checkbox(&mut prefs.auto_indent, "")),
-        "trim_whitespace" => drop(ui.checkbox(&mut prefs.trim_whitespace, "")),
-        "format_on_save" => drop(ui.checkbox(&mut prefs.format_on_save, "")),
-        "external_editor" => drop(ui.add(egui::TextEdit::singleline(&mut prefs.external_editor).desired_width(220.0))),
-        "grid_size" => drop(ui.add(egui::DragValue::new(&mut prefs.grid_size).speed(0.05).range(0.001..=1000.0))),
-        "snap_step" => drop(ui.add(egui::DragValue::new(&mut prefs.snap_step).speed(0.05).range(0.001..=1000.0))),
-        "look_sensitivity" => drop(ui.add(egui::Slider::new(&mut prefs.look_sensitivity, 0.1..=5.0))),
-        "invert_x" => drop(ui.checkbox(&mut prefs.invert_x, "")),
-        "invert_y" => drop(ui.checkbox(&mut prefs.invert_y, "")),
+        "code_font" => drop(ui.add(crate::theme::kit::Slider::new(&mut prefs.code_font, 8.0..=32.0).step_by(0.5))),
+        "tab_size" => drop(ui.add(crate::theme::kit::DragValue::new(&mut prefs.tab_size).range(1..=12))),
+        "line_numbers" => drop(crate::theme::kit::checkbox(ui, &mut prefs.line_numbers, "")),
+        "minimap" => drop(crate::theme::kit::checkbox(ui, &mut prefs.minimap, "")),
+        "auto_indent" => drop(crate::theme::kit::checkbox(ui, &mut prefs.auto_indent, "")),
+        "trim_whitespace" => drop(crate::theme::kit::checkbox(ui, &mut prefs.trim_whitespace, "")),
+        "format_on_save" => drop(crate::theme::kit::checkbox(ui, &mut prefs.format_on_save, "")),
+        "external_editor" => drop(ui.add(crate::theme::kit::TextEdit::singleline(&mut prefs.external_editor).desired_width(220.0))),
+        "grid_size" => drop(ui.add(crate::theme::kit::DragValue::new(&mut prefs.grid_size).speed(0.05).range(0.001..=1000.0))),
+        "snap_step" => drop(ui.add(crate::theme::kit::DragValue::new(&mut prefs.snap_step).speed(0.05).range(0.001..=1000.0))),
+        "look_sensitivity" => drop(ui.add(crate::theme::kit::Slider::new(&mut prefs.look_sensitivity, 0.1..=5.0))),
+        "invert_x" => drop(crate::theme::kit::checkbox(ui, &mut prefs.invert_x, "")),
+        "invert_y" => drop(crate::theme::kit::checkbox(ui, &mut prefs.invert_y, "")),
         "freelook_keys" => {
-            ui.selectable_value(&mut prefs.freelook_keys, 0, "WASD");
-            ui.selectable_value(&mut prefs.freelook_keys, 1, "Arrows");
+            crate::theme::kit::selectable_value(ui, &mut prefs.freelook_keys, 0, "WASD");
+            crate::theme::kit::selectable_value(ui, &mut prefs.freelook_keys, 1, "Arrows");
         }
-        "show_hidden" => drop(ui.checkbox(&mut prefs.show_hidden, "")),
-        "new_file_dir" => drop(ui.add(egui::TextEdit::singleline(&mut prefs.new_file_dir).desired_width(220.0))),
-        "autosave_minutes" => drop(ui.add(egui::DragValue::new(&mut prefs.autosave_minutes).range(0..=240))),
-        "show_known_godot_messages" => drop(ui.checkbox(&mut prefs.show_known_godot_messages, "")),
-        "wrap_lines" => drop(ui.checkbox(&mut prefs.wrap_lines, "")),
+        "show_hidden" => drop(crate::theme::kit::checkbox(ui, &mut prefs.show_hidden, "")),
+        "new_file_dir" => drop(ui.add(crate::theme::kit::TextEdit::singleline(&mut prefs.new_file_dir).desired_width(220.0))),
+        "autosave_minutes" => drop(ui.add(crate::theme::kit::DragValue::new(&mut prefs.autosave_minutes).range(0..=240))),
+        "show_known_godot_messages" => drop(crate::theme::kit::checkbox(ui, &mut prefs.show_known_godot_messages, "")),
+        "wrap_lines" => drop(crate::theme::kit::checkbox(ui, &mut prefs.wrap_lines, "")),
         "code_theme" => {
             for (i, name) in super::ide_ui::CODE_THEMES.iter().enumerate() {
-                ui.selectable_value(&mut prefs.code_theme, i as u8, *name);
+                crate::theme::kit::selectable_value(ui, &mut prefs.code_theme, i as u8, *name);
             }
         }
-        "spell_check" => drop(ui.checkbox(&mut prefs.spell_check, "")),
-        "undo_pause" => drop(ui.add(egui::DragValue::new(&mut prefs.undo_pause).speed(0.05).range(0.2..=5.0))),
+        "spell_check" => drop(crate::theme::kit::checkbox(ui, &mut prefs.spell_check, "")),
+        "undo_pause" => drop(ui.add(crate::theme::kit::DragValue::new(&mut prefs.undo_pause).speed(0.05).range(0.2..=5.0))),
         "external_on_open" => super::ide_pick::picker(ui, &mut prefs.external_editor, &mut prefs.external_on_open),
-        "clear_output_each_run" => drop(ui.checkbox(&mut prefs.clear_output_each_run, "")),
-        "restore_scenes" => drop(ui.checkbox(&mut prefs.restore_scenes, "")),
+        "clear_output_each_run" => drop(crate::theme::kit::checkbox(ui, &mut prefs.clear_output_each_run, "")),
+        "restore_scenes" => drop(crate::theme::kit::checkbox(ui, &mut prefs.restore_scenes, "")),
         _ => {}
     }
 }
@@ -307,8 +307,7 @@ impl Engine {
     pub(super) fn menu_editor_more(&mut self, ui: &mut egui::Ui, _acts: &mut Vec<Act>) {
         ui.separator();
         let distraction: bool = self.xf.x.ep.saved_view.is_some();
-        if ui
-            .selectable_label(distraction, "Distraction-free mode")
+        if crate::theme::kit::selectable_label(ui, distraction, "Distraction-free mode")
             .on_hover_text("Hides the bottom panels and fills the window with the view")
             .clicked()
         {
@@ -335,7 +334,7 @@ impl Engine {
     }
 
     pub(super) fn menu_help_more(&mut self, ui: &mut egui::Ui, _acts: &mut Vec<Act>) {
-        if ui.add(egui::Button::new("Reference: Ember, Kiln and Godot...").shortcut_text("F1")).clicked() {
+        if ui.add(crate::theme::kit::Button::new("Reference: Ember, Kiln and Godot...").shortcut_text("F1")).clicked() {
             self.xf.x.ep.doc_open = true;
             ui.close();
         }
@@ -467,7 +466,9 @@ impl Engine {
         let mut stage_keys: bool = false;
         egui::Window::new("Editor settings").open(&mut open).default_width(560.0).default_height(420.0).show(ctx, |ui| {
             theme::dialog_look(ui);
-            ui.add(egui::TextEdit::singleline(&mut self.xf.x.ep.query).hint_text("Search settings").desired_width(f32::INFINITY));
+            ui.add(
+                crate::theme::kit::TextEdit::singleline(&mut self.xf.x.ep.query).hint_text("Search settings").desired_width(f32::INFINITY),
+            );
             ui.separator();
             let query: String = self.xf.x.ep.query.trim().to_lowercase();
             ui.horizontal_top(|ui| {
@@ -475,7 +476,7 @@ impl Engine {
                     ui.vertical(|ui| {
                         ui.set_width(120.0);
                         for (index, name) in CATS.iter().enumerate() {
-                            ui.selectable_value(&mut self.xf.x.ep.cat, index, *name);
+                            crate::theme::kit::selectable_value(ui, &mut self.xf.x.ep.cat, index, *name);
                         }
                     });
                     ui.separator();
@@ -560,7 +561,12 @@ impl Engine {
             egui::Window::new("Report a problem").open(&mut open).default_width(480.0).show(ctx, |ui| {
                 theme::dialog_look(ui);
                 crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Nothing is sent. Copy it into your report.");
-                ui.add(egui::TextEdit::multiline(&mut text).desired_rows(12).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace));
+                ui.add(
+                    crate::theme::kit::TextEdit::multiline(&mut text)
+                        .desired_rows(12)
+                        .desired_width(f32::INFINITY)
+                        .font(egui::TextStyle::Monospace),
+                );
                 if crate::theme::btn(ui, "Copy to clipboard").clicked() {
                     ctx.copy_text(text.clone());
                 }

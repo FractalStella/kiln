@@ -46,7 +46,7 @@ impl Engine {
             let x = &mut self.xf.x;
             let (can_back, can_forward): (bool, bool) = (x.sel_pos > 0, x.sel_pos + 1 < x.sel_hist.len());
             if ui
-                .add_enabled(can_back, egui::Button::new("‹").min_size(egui::vec2(24.0, crate::theme::size::CONTROL)))
+                .add_enabled(can_back, crate::theme::kit::Button::new("‹").min_size(egui::vec2(24.0, crate::theme::size::CONTROL)))
                 .on_disabled_hover_text("Nothing to go back to")
                 .on_hover_text("Back to the node you had selected before")
                 .clicked()
@@ -56,7 +56,7 @@ impl Engine {
                 acts.push(Act::Select(x.sel_hist[x.sel_pos].clone()));
             }
             if ui
-                .add_enabled(can_forward, egui::Button::new("›").min_size(egui::vec2(24.0, crate::theme::size::CONTROL)))
+                .add_enabled(can_forward, crate::theme::kit::Button::new("›").min_size(egui::vec2(24.0, crate::theme::size::CONTROL)))
                 .on_disabled_hover_text("Nothing to go forward to")
                 .on_hover_text("Forward again")
                 .clicked()
@@ -67,13 +67,13 @@ impl Engine {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let mut want_all = false;
-                ui.menu_button("⋯", |ui| {
-                    ui.menu_button("+ Add", |ui| {
+                crate::theme::kit::menu_button(ui, "⋯", |ui| {
+                    crate::theme::kit::menu_button(ui, "+ Add", |ui| {
                         if crate::theme::btn(ui, "Script...").on_hover_text("Write a script and attach it to this node").clicked() {
                             acts.push(Act::NewScript(Some(attach_to.clone())));
                             ui.close();
                         }
-                        ui.menu_button("Child node", |ui| {
+                        crate::theme::kit::menu_button(ui, "Child node", |ui| {
                             want_all = super::add_part::menu(ui, &attach_to.0, scene3, acts);
                         });
                     });
@@ -151,7 +151,7 @@ impl Engine {
                         ui.close();
                     }
                     ui.separator();
-                    ui.menu_button("History", |ui| {
+                    crate::theme::kit::menu_button(ui, "History", |ui| {
                         if history.is_empty() {
                             ui.label("Nothing selected yet");
                         }

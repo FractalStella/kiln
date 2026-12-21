@@ -621,7 +621,7 @@ pub fn order_panel(ui: &mut egui::Ui, st: &mut TrackerUi, song: &mut Song, out: 
     ui.label(egui::RichText::new("Order list").small().weak());
     egui::ScrollArea::vertical().id_salt("order").max_height(220.0).show(ui, |ui| {
         for i in 0..t.order.len() {
-            if ui.selectable_label(i == st.ord, format!("{}  Pattern {}", hex2(i), hex2(t.order[i]))).clicked() {
+            if crate::theme::kit::selectable_label(ui, i == st.ord, format!("{}  Pattern {}", hex2(i), hex2(t.order[i]))).clicked() {
                 st.ord = i;
                 st.row = 0;
                 st.scroll_to = true;

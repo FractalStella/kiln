@@ -141,16 +141,19 @@ fn pattern_slab(ui: &mut egui::Ui, cfg: &mut wallpaper::Config) {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let mine = cfg.pattern_by.get(m.id).cloned();
                         let shown = mine.as_deref().map_or_else(|| "Same as above".to_string(), |id| pattern_name(id).to_string());
-                        egui::ComboBox::from_id_salt(("module_pattern", m.id)).selected_text(shown).width(150.0).show_ui(ui, |ui| {
-                            if ui.selectable_label(mine.is_none(), "Same as above").clicked() {
-                                cfg.pattern_by.remove(m.id);
-                            }
-                            for (id, name, _) in crate::backdrop::PATTERNS {
-                                if ui.selectable_label(mine.as_deref() == Some(id), name).clicked() {
-                                    cfg.pattern_by.insert(m.id.to_string(), id.to_string());
+                        crate::theme::kit::ComboBox::from_id_salt(("module_pattern", m.id)).selected_text(shown).width(150.0).show_ui(
+                            ui,
+                            |ui| {
+                                if crate::theme::kit::selectable_label(ui, mine.is_none(), "Same as above").clicked() {
+                                    cfg.pattern_by.remove(m.id);
                                 }
-                            }
-                        });
+                                for (id, name, _) in crate::backdrop::PATTERNS {
+                                    if crate::theme::kit::selectable_label(ui, mine.as_deref() == Some(id), name).clicked() {
+                                        cfg.pattern_by.insert(m.id.to_string(), id.to_string());
+                                    }
+                                }
+                            },
+                        );
                     });
                 });
             }
@@ -398,7 +401,7 @@ impl Tab for Customize {
                                 for (id, title) in &modules {
                                     let mut on = shown(&cfg.builtin_off, key, id);
                                     ui.horizontal(|ui| {
-                                        if ui.checkbox(&mut on, *title).changed() { set_shown(&mut cfg.builtin_off, key, &ids, id, on); }
+                                        if crate::theme::kit::checkbox(ui, &mut on, *title).changed() { set_shown(&mut cfg.builtin_off, key, &ids, id, on); }
                                         if *id != "engine" { ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| pick_builtin(ui, &mut cfg, id, on)); }
                                     });
                                 }
@@ -480,15 +483,15 @@ fn pick_builtin(ui: &mut egui::Ui, cfg: &mut wallpaper::Config, key: &str, enabl
         builtin_name(&current)
     };
     crate::theme::enabled_group(ui, enabled, "This choice is not available here", |ui| {
-        egui::ComboBox::from_id_salt(("builtin_for", key)).selected_text(shown).width(190.0).show_ui(ui, |ui| {
-            if ui.selectable_label(current.is_empty(), "Default").clicked() {
+        crate::theme::kit::ComboBox::from_id_salt(("builtin_for", key)).selected_text(shown).width(190.0).show_ui(ui, |ui| {
+            if crate::theme::kit::selectable_label(ui, current.is_empty(), "Default").clicked() {
                 cfg.builtin_by.remove(key);
             }
-            if ui.selectable_label(current == "none", "None").clicked() {
+            if crate::theme::kit::selectable_label(ui, current == "none", "None").clicked() {
                 cfg.builtin_by.insert(key.to_string(), "none".to_string());
             }
             for (id, name) in wallpaper::choices_for(cfg.show_adult) {
-                if ui.selectable_label(current == id, name).clicked() {
+                if crate::theme::kit::selectable_label(ui, current == id, name).clicked() {
                     cfg.builtin_by.insert(key.to_string(), id.clone());
                 }
             }

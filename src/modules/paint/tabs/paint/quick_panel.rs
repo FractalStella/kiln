@@ -187,7 +187,7 @@ impl Paint {
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 if let Some(name) = &mut self.quick_renaming {
                     let field = ui.add(
-                        egui::TextEdit::singleline(name)
+                        crate::theme::kit::TextEdit::singleline(name)
                             .id(egui::Id::unique(RENAME_ID))
                             .hint_text("e.g. Inking")
                             .desired_width(ui.available_width()),
@@ -203,14 +203,14 @@ impl Paint {
                     ui.label(egui::RichText::new("No sets yet").color(crate::theme::TEXT_MUTED));
                 } else {
                     let mut pick = current;
-                    egui::ComboBox::from_id_salt("paint_quick_set").width(ui.available_width()).selected_text(&names[current]).show_ui(
-                        ui,
-                        |ui| {
+                    crate::theme::kit::ComboBox::from_id_salt("paint_quick_set")
+                        .width(ui.available_width())
+                        .selected_text(&names[current])
+                        .show_ui(ui, |ui| {
                             for (n, name) in names.iter().enumerate() {
-                                ui.selectable_value(&mut pick, n, name);
+                                crate::theme::kit::selectable_value(ui, &mut pick, n, name);
                             }
-                        },
-                    );
+                        });
                     if pick != current {
                         act = Some(QuickAct::Show(pick));
                     }

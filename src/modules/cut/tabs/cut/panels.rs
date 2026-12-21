@@ -58,7 +58,7 @@ impl Cut {
                 ui.horizontal(|ui| {
                     let has = matches!(self.sel, Sel::Clip(_));
                     if ui
-                        .add_enabled(has, egui::Button::new("✂ Split").min_size(vec2(0.0, crate::theme::size::CONTROL)))
+                        .add_enabled(has, crate::theme::kit::Button::new("✂ Split").min_size(vec2(0.0, crate::theme::size::CONTROL)))
                         .on_disabled_hover_text("Pick a clip on the timeline first")
                         .on_hover_text("S - cut the selected clip at the playhead")
                         .clicked()
@@ -75,7 +75,7 @@ impl Cut {
                     if ui
                         .add_enabled(
                             self.sel_active().is_some(),
-                            egui::Button::new("◆ Keyframe").min_size(vec2(0.0, crate::theme::size::CONTROL)),
+                            crate::theme::kit::Button::new("◆ Keyframe").min_size(vec2(0.0, crate::theme::size::CONTROL)),
                         )
                         .on_disabled_hover_text("Pick a clip or title first")
                         .on_hover_text("K - keep the selected clip's position, size and turn at the playhead (animate between keyframes)")
@@ -88,14 +88,15 @@ impl Cut {
                         }
                     }
                     if ui
-                        .add(egui::Button::new("Close gaps").min_size(vec2(0.0, crate::theme::size::CONTROL)))
+                        .add(crate::theme::kit::Button::new("Close gaps").min_size(vec2(0.0, crate::theme::size::CONTROL)))
                         .on_hover_text("Move the V1 clips together so nothing black shows between them")
                         .clicked()
                     {
                         self.todo.push("pack");
                     }
                     ui.separator();
-                    ui.toggle_value(&mut self.snapping, "Snap").on_hover_text("N - edges stick to other edges and the playhead");
+                    crate::theme::kit::toggle_value(ui, &mut self.snapping, "Snap")
+                        .on_hover_text("N - edges stick to other edges and the playhead");
                     ui.label(egui::RichText::new(clock(self.head)).monospace().size(crate::theme::text::BODY).color(theme::ACCENT))
                         .on_hover_text("Where the playhead is");
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -272,7 +273,7 @@ impl Cut {
                                 ("delete", "Delete", "Del"),
                                 ("ripple", "Delete and close the gap", "Shift+Del"),
                             ] {
-                                if ui.add(egui::Button::new(label).shortcut_text(keys)).clicked() {
+                                if ui.add(crate::theme::kit::Button::new(label).shortcut_text(keys)).clicked() {
                                     self.todo.push(what);
                                     ui.close();
                                 }
@@ -557,7 +558,7 @@ impl Cut {
                                 .color(theme::TEXT_SECONDARY),
                             );
                             ui.add_space(6.0);
-                            if ui.add(egui::Button::new("Add media…").min_size(vec2(0.0, 28.0))).clicked() {
+                            if ui.add(crate::theme::kit::Button::new("Add media…").min_size(vec2(0.0, 28.0))).clicked() {
                                 self.todo.push("import");
                             }
                             return;
@@ -611,7 +612,7 @@ impl Cut {
                                 theme::TEXT_MUTED,
                             );
                             let br = Rect::from_center_size(pos2(r.right() - 16.0, r.center().y), vec2(24.0, 24.0));
-                            if ui.put(br, egui::Button::new("+")).on_hover_text("Put at the end of the timeline").clicked()
+                            if ui.put(br, crate::theme::kit::Button::new("+")).on_hover_text("Put at the end of the timeline").clicked()
                                 || resp.double_clicked()
                             {
                                 add = Some(i);
@@ -681,7 +682,8 @@ impl Cut {
                                 for (k, f) in c.fx.iter_mut().enumerate() {
                                     let Some(d) = fx_def(&f.kind) else { continue };
                                     ui.horizontal(|ui| {
-                                        ui.checkbox(&mut f.on, egui::RichText::new(d.name).strong()).on_hover_text("On / off");
+                                        crate::theme::kit::checkbox(ui, &mut f.on, egui::RichText::new(d.name).strong())
+                                            .on_hover_text("On / off");
                                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                             if crate::theme::icon_btn(ui, "close", "").on_hover_text("Remove").clicked() {
                                                 del = Some(k);
@@ -705,7 +707,7 @@ impl Cut {
                                 if let Some(k) = up {
                                     c.fx.swap(k, k - 1);
                                 }
-                                ui.menu_button("+ Add effect", |ui| {
+                                crate::theme::kit::menu_button(ui, "+ Add effect", |ui| {
                                     for d in FX {
                                         if crate::theme::btn_any(ui, d.name).on_hover_text(d.tip).clicked() {
                                             c.fx.push(Fx::new(d.id));
@@ -719,11 +721,14 @@ impl Cut {
                                     c.trans = has.then(|| Trans { kind: "fade".into(), dur: 0.8f32.min(c.len * 0.5) });
                                 }
                                 if let Some(t) = &mut c.trans {
-                                    egui::ComboBox::from_id_salt("cut_tr").selected_text(trans_name(&t.kind)).show_ui(ui, |ui| {
-                                        for (id, n) in TRANSITIONS {
-                                            ui.selectable_value(&mut t.kind, id.to_string(), n);
-                                        }
-                                    });
+                                    crate::theme::kit::ComboBox::from_id_salt("cut_tr").selected_text(trans_name(&t.kind)).show_ui(
+                                        ui,
+                                        |ui| {
+                                            for (id, n) in TRANSITIONS {
+                                                crate::theme::kit::selectable_value(ui, &mut t.kind, id.to_string(), n);
+                                            }
+                                        },
+                                    );
                                     num(ui, "Length", &mut t.dur, 0.1, 5.0, 0.02, " s");
                                 }
                             }
@@ -760,12 +765,12 @@ impl Cut {
                                 for (k, kf) in c.keys.iter_mut().enumerate() {
                                     ui.horizontal(|ui| {
                                         ui.label(egui::RichText::new(format!("◆ {}", clock(kf.t))).color(theme::DECORATION));
-                                        egui::ComboBox::from_id_salt(("cut_ease", k))
+                                        crate::theme::kit::ComboBox::from_id_salt(("cut_ease", k))
                                             .width(110.0)
                                             .selected_text(EASES[kf.ease as usize % 4])
                                             .show_ui(ui, |ui| {
                                                 for (e, n) in EASES.iter().enumerate() {
-                                                    ui.selectable_value(&mut kf.ease, e as u8, *n);
+                                                    crate::theme::kit::selectable_value(ui, &mut kf.ease, e as u8, *n);
                                                 }
                                             });
                                         if crate::theme::icon_btn(ui, "close", "Remove").clicked() {
@@ -777,8 +782,7 @@ impl Cut {
                                     c.keys.remove(k);
                                 }
                                 ui.add_space(4.0);
-                                if ui
-                                    .button("Zoom in on… (draw on the viewer)")
+                                if crate::theme::btn_any(ui, "Zoom in on… (draw on the viewer)")
                                     .on_hover_text("Draw the starting frame, then the ending frame (Ken Burns)")
                                     .clicked()
                                 {
@@ -800,7 +804,7 @@ impl Cut {
                                     ui.horizontal(|ui| {
                                         ui.label("Colour");
                                         let mut col = Color32::from_rgb(c.key.color[0], c.key.color[1], c.key.color[2]);
-                                        if ui.color_edit_button_srgba(&mut col).changed() {
+                                        if crate::theme::kit::color_edit_button_srgba(ui, &mut col).changed() {
                                             c.key.color = [col.r(), col.g(), col.b()];
                                         }
                                         if crate::theme::btn(ui, "Pick on viewer").clicked() {
@@ -838,7 +842,13 @@ impl Cut {
                                 for (k, mk) in c.masks.iter_mut().enumerate() {
                                     let on = self.mask_sel == Some(k);
                                     ui.horizontal(|ui| {
-                                        if ui.selectable_label(on, format!("{} mask {}", SHAPES[mk.shape as usize % 3], k + 1)).clicked() {
+                                        if crate::theme::kit::selectable_label(
+                                            ui,
+                                            on,
+                                            format!("{} mask {}", SHAPES[mk.shape as usize % 3], k + 1),
+                                        )
+                                        .clicked()
+                                        {
                                             self.mask_sel = Some(k);
                                             self.tool = Tool::Mask;
                                         }
@@ -852,8 +862,7 @@ impl Cut {
                                         num(ui, "Feather", &mut mk.feather, 0.0, 0.3, 0.001, "");
                                         crate::forge_ui::toggle(ui, &mut mk.invert, "Invert (hide the inside)", "");
                                         ui.horizontal(|ui| {
-                                            if ui
-                                                .button("◆ Key shape here")
+                                            if crate::theme::btn_any(ui, "◆ Key shape here")
                                                 .on_hover_text("Animate the mask: keep its shape at the playhead")
                                                 .clicked()
                                             {
@@ -913,7 +922,8 @@ impl Cut {
                                         let each = ((ui.available_width() - 12.0) / 5.0).floor().max(24.0);
                                         for (v, l) in [(0.25, "¼x"), (0.5, "½x"), (1.0, "1x"), (2.0, "2x"), (4.0, "4x")] {
                                             let on = (c.speed - v).abs() < 0.001;
-                                            if ui.add_sized(egui::vec2(each, 22.0), egui::Button::selectable(on, l)).clicked() {
+                                            if ui.add_sized(egui::vec2(each, 22.0), crate::theme::kit::Button::selectable(on, l)).clicked()
+                                            {
                                                 c.speed = v;
                                             }
                                         }
@@ -926,14 +936,13 @@ impl Cut {
                                 num(ui, "Fade out", &mut c.fout, 0.0, 10.0, 0.02, " s");
                                 if video {
                                     num(ui, "Opacity", &mut c.opacity, 0.0, 1.0, 0.005, "");
-                                    egui::ComboBox::from_id_salt("cut_layer").selected_text(format!("Track V{}", c.layer + 1)).show_ui(
-                                        ui,
-                                        |ui| {
+                                    crate::theme::kit::ComboBox::from_id_salt("cut_layer")
+                                        .selected_text(format!("Track V{}", c.layer + 1))
+                                        .show_ui(ui, |ui| {
                                             for l in 0..6u8 {
-                                                ui.selectable_value(&mut c.layer, l, format!("V{}", l + 1));
+                                                crate::theme::kit::selectable_value(ui, &mut c.layer, l, format!("V{}", l + 1));
                                             }
-                                        },
-                                    );
+                                        });
                                 }
                                 if m.audio {
                                     num(ui, "Volume", &mut c.vol, 0.0, 4.0, 0.01, "x");
@@ -951,17 +960,16 @@ impl Cut {
                             .small()
                             .color(theme::TEXT_MUTED),
                     );
-                    ui.checkbox(&mut a.fx.on, "On");
-                    egui::ComboBox::from_id_salt("cut_adjust_kind").selected_text(fx_def(&a.fx.kind).map_or("Effect", |d| d.name)).show_ui(
-                        ui,
-                        |ui| {
+                    crate::theme::kit::checkbox(ui, &mut a.fx.on, "On");
+                    crate::theme::kit::ComboBox::from_id_salt("cut_adjust_kind")
+                        .selected_text(fx_def(&a.fx.kind).map_or("Effect", |d| d.name))
+                        .show_ui(ui, |ui| {
                             for d in FX {
-                                if ui.selectable_label(a.fx.kind == d.id, d.name).clicked() && a.fx.kind != d.id {
+                                if crate::theme::kit::selectable_label(ui, a.fx.kind == d.id, d.name).clicked() && a.fx.kind != d.id {
                                     a.fx = Fx::new(d.id);
                                 }
                             }
-                        },
-                    );
+                        });
                     if let Some(d) = fx_def(&a.fx.kind) {
                         if a.fx.v.len() < d.params.len() {
                             a.fx.v = (0..d.params.len()).map(|j| a.fx.val(j)).collect();
@@ -977,7 +985,7 @@ impl Cut {
                 Sel::Title(i) if i < self.doc.titles.len() => {
                     let t = &mut self.doc.titles[i];
                     head(ui, "Title");
-                    ui.add(egui::TextEdit::multiline(&mut t.text).desired_rows(2).desired_width(f32::INFINITY));
+                    ui.add(crate::theme::kit::TextEdit::multiline(&mut t.text).desired_rows(2).desired_width(f32::INFINITY));
                     theme::section(ui, "Timing");
                     num(ui, "Starts at", &mut t.start, 0.0, 36000.0, 0.05, " s");
                     num(ui, "Length", &mut t.len, 0.2, 600.0, 0.05, " s");
@@ -1046,7 +1054,10 @@ impl Cut {
                     (Tool::Pick, "Pick key colour", "Click the colour to turn see-through"),
                 ] {
                     if ui
-                        .add_enabled(en || t == Tool::Off, egui::Button::new(l).selected(self.tool == t).min_size(vec2(0.0, 24.0)))
+                        .add_enabled(
+                            en || t == Tool::Off,
+                            crate::theme::kit::Button::new(l).selected(self.tool == t).min_size(vec2(0.0, 24.0)),
+                        )
                         .on_disabled_hover_text("Pick a clip or title first")
                         .on_hover_text(tip)
                         .clicked()
@@ -1074,9 +1085,12 @@ impl Cut {
                 let cw = 5.0 * 36.0 + 200.0;
                 ui.add_space(((ui.available_width() - cw) / 2.0).max(0.0));
                 let b = |ui: &mut egui::Ui, t: &str, tip: &str| {
-                    ui.add_sized([32.0, 28.0], egui::Button::new(t).wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(32.0, 28.0)))
-                        .on_hover_text(tip)
-                        .clicked()
+                    ui.add_sized(
+                        [32.0, 28.0],
+                        crate::theme::kit::Button::new(t).wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(32.0, 28.0)),
+                    )
+                    .on_hover_text(tip)
+                    .clicked()
                 };
                 if b(ui, "|◀", "Home - to the start") {
                     self.head = 0.0;
@@ -1088,7 +1102,7 @@ impl Cut {
                 if ui
                     .add_sized(
                         [40.0, 30.0],
-                        egui::Button::new(
+                        crate::theme::kit::Button::new(
                             egui::RichText::new(if playing { "⏸" } else { "▶" }).size(crate::theme::text::ICON).color(crate::theme::TEXT),
                         )
                         .wrap_mode(egui::TextWrapMode::Extend)
@@ -1122,7 +1136,7 @@ impl Cut {
                     }
                     if ui
                         .add(
-                            egui::Button::new(
+                            crate::theme::kit::Button::new(
                                 egui::RichText::new(format!("{}x{} · {} fps", self.doc.w, self.doc.h, self.doc.fps))
                                     .small()
                                     .color(theme::TEXT_MUTED),

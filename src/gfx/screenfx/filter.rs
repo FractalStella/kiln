@@ -44,12 +44,12 @@ fn filter_ui_ex(ui: &mut egui::Ui, salt: &str, filter: &mut Option<FxStack>, mut
         ui.weak("Preview only (not exported). To use it in your game, add it in Shaders > Screen FX and export the Godot shader.");
     }
     ui.horizontal_wrapped(|ui| {
-        if ui.selectable_label(filter.is_none(), "None").clicked() && filter.is_some() {
+        if crate::theme::kit::selectable_label(ui, filter.is_none(), "None").clicked() && filter.is_some() {
             *filter = None;
             changed = true;
         }
         for (l, _, d) in FILTERS {
-            if ui.selectable_label(cur == *l, *l).on_hover_text(*d).clicked() && cur != *l {
+            if crate::theme::kit::selectable_label(ui, cur == *l, *l).on_hover_text(*d).clicked() && cur != *l {
                 *filter = make(l);
                 if let Some(o) = stack_on.as_deref_mut() {
                     *o = true;
@@ -61,13 +61,16 @@ fn filter_ui_ex(ui: &mut egui::Ui, salt: &str, filter: &mut Option<FxStack>, mut
     if let Some(f) = filter.as_mut() {
         match stack_on.as_deref_mut() {
             Some(o) => {
-                if ui.checkbox(o, "on").on_hover_text("Turn the whole filter off / on (its effects keep their settings)").changed() {
+                if crate::theme::kit::checkbox(ui, o, "on")
+                    .on_hover_text("Turn the whole filter off / on (its effects keep their settings)")
+                    .changed()
+                {
                     changed = true;
                 }
             }
             None => {
                 let mut on = f.any_active();
-                if ui.checkbox(&mut on, "on").changed() {
+                if crate::theme::kit::checkbox(ui, &mut on, "on").changed() {
                     for it in f.items.iter_mut() {
                         it.on = on;
                     }
@@ -81,7 +84,7 @@ fn filter_ui_ex(ui: &mut egui::Ui, salt: &str, filter: &mut Option<FxStack>, mut
             let mut sl = None;
             let (c, _) = stack_editor(ui, f, salt, &mut NoAnim, &mut sl);
             changed |= c;
-            ui.menu_button("+ add another effect", |ui| {
+            crate::theme::kit::menu_button(ui, "+ add another effect", |ui| {
                 if super::ui::add_menu(ui, f).is_some() {
                     changed = true;
                 }

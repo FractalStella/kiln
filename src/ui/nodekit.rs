@@ -194,7 +194,8 @@ pub fn interact(
         }
         if let Some((at, name)) = picks.renaming.as_mut().filter(|x| x.0 == k) {
             let _ = at;
-            let edit = ui.put(s.shrink2(vec2(6.0, 3.0)), egui::TextEdit::singleline(name).id(Id::unique((salt, "group_name", k))));
+            let edit =
+                ui.put(s.shrink2(vec2(6.0, 3.0)), crate::theme::kit::TextEdit::singleline(name).id(Id::unique((salt, "group_name", k))));
             edit.request_focus();
             if edit.lost_focus() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                 let name = name.trim().to_string();

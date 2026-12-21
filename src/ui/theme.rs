@@ -24,6 +24,7 @@ pub use states::{
 mod rows;
 pub use rows::{DropEdge, drop_line, selected_row_paint, selected_row_rects, selected_row_slot};
 mod buttons;
+pub mod kit;
 pub use buttons::{btn, btn_any, btn_icon, btn_icon_wide, btn_if, btn_wide, editor_entry, menu_item, menu_item_icon};
 mod keys;
 pub use keys::{is_shortcut, key_names, keycaps, keycaps_width, split_keys};

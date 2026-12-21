@@ -493,12 +493,14 @@ impl Rig2d {
             return;
         }
         ui.horizontal(|ui| {
-            if ui.selectable_label(!contour, "Grid").on_hover_text("A regular grid of squares over the whole picture").clicked() && contour
+            if crate::theme::kit::selectable_label(ui, !contour, "Grid")
+                .on_hover_text("A regular grid of squares over the whole picture")
+                .clicked()
+                && contour
             {
                 self.mesh_apply(id, false);
             }
-            if ui
-                .selectable_label(contour, "Fitted")
+            if crate::theme::kit::selectable_label(ui, contour, "Fitted")
                 .on_hover_text("Triangles that hug the picture's visible outline (fewer wasted points, cleaner bends)")
                 .clicked()
                 && !contour
@@ -589,7 +591,7 @@ impl Rig2d {
                 self.tool = Tool::Mesh;
             }
             if ui
-                .add_enabled(shaped, egui::Button::new("Reset shape"))
+                .add_enabled(shaped, crate::theme::kit::Button::new("Reset shape"))
                 .on_disabled_hover_text("The shape has not been changed")
                 .on_hover_text("Undo every point you dragged in Setup (keys in Animate stay)")
                 .clicked()
@@ -612,7 +614,7 @@ impl Rig2d {
             ui.add(crate::theme::slider(&mut self.soft, 0.0..=400.0).suffix(" px"));
             ui.label("Falloff");
             for (k, n) in CURVES.iter().enumerate() {
-                ui.selectable_value(&mut self.x.soft_curve, k as u8, *n);
+                crate::theme::kit::selectable_value(ui, &mut self.x.soft_curve, k as u8, *n);
             }
             let (rect, _) = ui.allocate_exact_size(vec2(60.0, 22.0), egui::Sense::hover());
             let p = ui.painter_at(rect);
@@ -637,8 +639,8 @@ impl Rig2d {
         ui.horizontal_wrapped(|ui| { ui.strong("Weights"); ui.separator();
             if bones.is_empty() { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Draw bones first (B in Setup)."); return; }
             ui.label("Bone"); let cur = self.wp_bone.and_then(|b| bones.iter().find(|x| x.0 == b)).map_or("(click a bone)".to_string(), |x| x.1.clone());
-            egui::ComboBox::from_id_salt("wp_bone").selected_text(cur).show_ui(ui, |ui| { for (bid, bn) in &bones { if ui.selectable_label(self.wp_bone == Some(*bid), bn).clicked() { self.wp_bone = Some(*bid); } } }).response.on_hover_text("The bone you paint for (or click a bone on the canvas)");
-            for (m, l, tip) in [(0u8, "Add", "More influence of this bone (hold Ctrl to remove)"), (1, "Remove", "Less influence of this bone (hold Ctrl to add)"), (2, "Smooth", "Even out the weights between neighbours")] { ui.selectable_value(&mut self.wp_mode, m, l).on_hover_text(tip); }
+            crate::theme::kit::ComboBox::from_id_salt("wp_bone").selected_text(cur).show_ui(ui, |ui| { for (bid, bn) in &bones { if crate::theme::kit::selectable_label(ui, self.wp_bone == Some(*bid), bn).clicked() { self.wp_bone = Some(*bid); } } }).response.on_hover_text("The bone you paint for (or click a bone on the canvas)");
+            for (m, l, tip) in [(0u8, "Add", "More influence of this bone (hold Ctrl to remove)"), (1, "Remove", "Less influence of this bone (hold Ctrl to add)"), (2, "Smooth", "Even out the weights between neighbours")] { crate::theme::kit::selectable_value(ui, &mut self.wp_mode, m, l).on_hover_text(tip); }
             ui.label("Size"); ui.add(crate::theme::slider(&mut self.wp_radius, 5.0..=300.0).suffix(" px"));
             ui.label("Strength"); ui.add(crate::theme::slider(&mut self.wp_strength, 0.02..=1.0));
             if self.wp_mode == 0 { ui.label("Up to").on_hover_text("Add stops at this weight. 100% = this bone takes the area over; 50% = it shares the area half and half with the bones already there (paint each bone up to 50% for an even blend)");

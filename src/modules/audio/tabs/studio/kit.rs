@@ -191,7 +191,7 @@ pub fn mini_meter(ui: &mut egui::Ui, peak: f32, w: f32) {
 }
 
 pub fn toggle(ui: &mut egui::Ui, on: &mut bool, text: &str, tip: &str) -> egui::Response {
-    let r = ui.add(egui::Button::selectable(*on, text).min_size(vec2(0.0, 28.0)));
+    let r = ui.add(crate::theme::kit::Button::selectable(*on, text).min_size(vec2(0.0, 28.0)));
     if r.clicked() {
         *on = !*on;
     }

@@ -16,7 +16,8 @@ The rules are in CLAUDE.md (and the files it points to: docs/modules/README.md f
 1. Workflow: branch, CI results, commit messages.
 2. Docs kept current: docs/status/, the module note of every module whose code changed (open it and check it still matches), docs/tools.md, docs/dependencies.md.
 3. The code: where tests live, comments, duplication of something Kiln already has, new dependencies, generated files, secrets, product limits.
-4. Anything else in CLAUDE.md the change breaks.
+4. Controls: every added or changed control comes from `theme::kit` or a kit helper, never egui's own (`egui::Button`, `egui::Slider`, `ui.checkbox`, `ui.button`, `ui.menu_button`, `ui.selectable_value`...), including calls on other names than `ui` that the kit tests miss. A new hand-drawn control (`Sense::click()`) is named with `kit::hand_drawn` or `kit::name`, and the `UNNAMED_ALLOWED` list in tests/unit/ui/theme/kit_tests.rs never grows.
+5. Anything else in CLAUDE.md the change breaks.
 UI (colours, text, coherence, Design.md) is design-reviewer's job: if the change touches UI and design-reviewer was not run, say so.
 
 ## Report

@@ -577,13 +577,13 @@ impl Tab for Brushes {
                 let n_set = self.set.len();
                 let b = &mut self.set[self.info.cur];
                 ui.add(
-                    egui::TextEdit::singleline(&mut b.name)
+                    crate::theme::kit::TextEdit::singleline(&mut b.name)
                         .id(egui::Id::unique("brushes_name"))
                         .desired_width(170.0)
                         .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())),
                 )
                 .on_hover_text("Brush name");
-                ui.add(egui::TextEdit::singleline(&mut b.author).desired_width(110.0).hint_text("Author"))
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut b.author).desired_width(110.0).hint_text("Author"))
                     .on_hover_text("Written into the exported brush");
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
@@ -669,12 +669,15 @@ impl Tab for Brushes {
             |ui| {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     theme::section(ui, "This set");
-                    ui.add(egui::TextEdit::singleline(&mut self.info.name).hint_text("Set name").desired_width(f32::INFINITY))
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut self.info.name).hint_text("Set name").desired_width(f32::INFINITY))
                         .on_hover_text("Name of the pack when you export the whole set");
                     ui.add_space(crate::theme::size::GAP_S);
                     for i in 0..self.set.len() {
                         let n = self.set[i].name.clone();
-                        if ui.add_sized([ui.available_width(), 24.0], egui::Button::selectable(i == self.info.cur, n)).clicked() {
+                        if ui
+                            .add_sized([ui.available_width(), 24.0], crate::theme::kit::Button::selectable(i == self.info.cur, n))
+                            .clicked()
+                        {
                             self.info.cur = i;
                         }
                     }
@@ -685,7 +688,7 @@ impl Tab for Brushes {
                         }
                     }
                     ui.add_space(crate::theme::size::GAP_S);
-                    ui.menu_button("+ New brush", |ui| {
+                    crate::theme::kit::menu_button(ui, "+ New brush", |ui| {
                         if crate::theme::btn(ui, "Empty brush").clicked() {
                             self.todo.push("new".into());
                             ui.close();
@@ -798,7 +801,7 @@ impl Tab for Brushes {
             &spec("br_cats", CATS_TAB),
             Default::default(),
             |ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Find a setting").desired_width(f32::INFINITY));
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut self.search).hint_text("Find a setting").desired_width(f32::INFINITY));
                 ui.add_space(crate::theme::size::GAP_S);
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     for (i, sec) in SECTIONS.iter().enumerate() {
@@ -944,8 +947,9 @@ impl Tab for Brushes {
                         self.todo.push("replay".into());
                     }
                     ui.separator();
-                    ui.color_edit_button_srgb(&mut self.info.main).on_hover_text("Main colour");
-                    ui.color_edit_button_srgb(&mut self.info.second).on_hover_text("Second colour (sub / background colour)");
+                    crate::theme::kit::color_edit_button_srgb(ui, &mut self.info.main).on_hover_text("Main colour");
+                    crate::theme::kit::color_edit_button_srgb(ui, &mut self.info.second)
+                        .on_hover_text("Second colour (sub / background colour)");
                     theme::segmented(
                         ui,
                         &mut self.info.bg,

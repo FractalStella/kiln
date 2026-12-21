@@ -318,7 +318,7 @@ pub(super) fn ui(
         }
     }
     theme::row(ui, |ui| {
-        let r = ui.add(egui::TextEdit::singleline(query).hint_text("find a line of text or a name").desired_width(260.0));
+        let r = ui.add(crate::theme::kit::TextEdit::singleline(query).hint_text("find a line of text or a name").desired_width(260.0));
         if (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
             || theme::quiet_button(ui, "Find", "Search dialogue lines in events and Story files").clicked()
         {

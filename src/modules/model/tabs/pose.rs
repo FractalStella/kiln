@@ -321,7 +321,7 @@ impl Tab for Pose {
                     ui.set_min_width(220.0);
                     theme::section(ui, "Scenes");
                     for (i, n) in names.iter().enumerate() {
-                        if ui.selectable_label(i == cur, n).clicked() {
+                        if crate::theme::kit::selectable_label(ui, i == cur, n).clicked() {
                             go = Some(i);
                             ui.close();
                         }
@@ -361,7 +361,7 @@ impl Tab for Pose {
                     &mut style,
                     &[(0u8, "Shaded", "Light and shadow"), (1, "Line art", "White with black outlines, ready to colour")],
                 );
-                ui.toggle_value(&mut guides, "Guides")
+                crate::theme::kit::toggle_value(ui, &mut guides, "Guides")
                     .on_hover_text("Perspective lines through the vanishing points, to line up a drawing");
             },
             |ui| {
@@ -369,11 +369,11 @@ impl Tab for Pose {
                 crate::theme::export_window(&r, |ui| {
                     theme::section(ui, "Render this scene");
                     for (i, (s, l)) in SIZES.iter().zip(["wide", "wide", "wide", "portrait", "phone"]).enumerate() {
-                        ui.selectable_value(&mut size, i as u8, format!("{} x {}   ({l})", s.0, s.1));
+                        crate::theme::kit::selectable_value(ui, &mut size, i as u8, format!("{} x {}   ({l})", s.0, s.1));
                     }
                     ui.label(egui::RichText::new("The frame in the view follows the size").small().color(theme::TEXT_MUTED));
                     ui.add_space(4.0);
-                    ui.add_enabled(guides_on, egui::Checkbox::new(&mut guides_file, "Also save the perspective guides"))
+                    ui.add_enabled(guides_on, crate::theme::kit::Checkbox::new(&mut guides_file, "Also save the perspective guides"))
                         .on_disabled_hover_text("Turn Guides on first")
                         .on_hover_text("Writes NAME_guides.png next to it, a see-through layer (turn Guides on first)");
                     ui.add_space(8.0);

@@ -60,7 +60,7 @@ impl Rig2d {
                     let shown = crate::gfx::rig2d::rig::display_name(&name).to_string();
                     let mut buf = ui.data(|d| d.get_temp::<String>(rename_key.with("buf"))).unwrap_or_else(|| shown.clone());
                     let first = ui.data(|d| d.get_temp::<String>(rename_key.with("buf")).is_none());
-                    let r = ui.add(egui::TextEdit::singleline(&mut buf).desired_width(150.0)).on_hover_text("Enter or click anywhere else to keep the name, Esc to cancel"); if first { r.request_focus(); }
+                    let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut buf).desired_width(150.0)).on_hover_text("Enter or click anywhere else to keep the name, Esc to cancel"); if first { r.request_focus(); }
                     let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
                     let away = !first && ui.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !r.rect.contains(p)));
                     if r.lost_focus() || esc || away { if !esc && !buf.trim().is_empty() && buf != shown { if let Some(d) = self.doc.as_mut() { d.nodes[id].name = buf.trim().to_string(); } self.commit(); } ui.data_mut(|d| { d.remove::<Id>(rename_key); d.remove::<String>(rename_key.with("buf")); }); }
@@ -69,7 +69,7 @@ impl Rig2d {
                     let text = egui::RichText::new(&label); let text = if is_group { text.strong() } else { text }; let text = if hidden || locked { text.color(theme::TEXT_MUTED) } else if selected { text.color(theme::ACCENT) } else { text };
                     let trail = 14.0 * (2 + pinned.is_some() as usize + blended as usize) as f32 + if is_group { 0.0 } else { 38.0 };
                     let nw = (ui.available_width() - trail).max(40.0);
-                    let r = ui.add_sized([nw.min(ui.fonts_mut(|f| f.layout_no_wrap(label.clone(), egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT).size().x) + 14.0), 20.0], egui::Button::new(text).truncate().selected(selected).frame(selected).sense(egui::Sense::click_and_drag())).on_hover_text("Click to select (Shift / Ctrl for several). Double-click to rename. Drag to reorder or drop onto a group. Right-click for actions.");
+                    let r = ui.add_sized([nw.min(ui.fonts_mut(|f| f.layout_no_wrap(label.clone(), egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT).size().x) + 14.0), 20.0], crate::theme::kit::Button::new(text).truncate().selected(selected).frame(selected).sense(egui::Sense::click_and_drag())).on_hover_text("Click to select (Shift / Ctrl for several). Double-click to rename. Drag to reorder or drop onto a group. Right-click for actions.");
                     if !is_group { self.bound_icon(ui, id, tint); }
                     if let Some(b) = &pinned { let col = doc_pin.map_or(tint, images::bone_color); let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover()); theme::glyph(ui.painter(), "anchor", rr.center(), col); h.on_hover_text(format!("Pinned to bone '{b}' (moves rigidly with it)")); }
                     if blended { let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover()); theme::glyph(ui.painter(), "blend", rr.center(), tint.gamma_multiply(0.8)); h.on_hover_text("Uses a blend mode"); }
@@ -248,7 +248,7 @@ impl Rig2d {
             };
             let groups = self.group_targets(id);
             let mut to: Option<Option<Id>> = None;
-            ui.menu_button("Move to group", |ui| {
+            crate::theme::kit::menu_button(ui, "Move to group", |ui| {
                 if parent.is_some() && crate::theme::btn(ui, "(top level)").clicked() {
                     to = Some(None);
                     ui.close();
@@ -288,8 +288,7 @@ impl Rig2d {
                     return;
                 }
                 if !is_sw
-                    && ui
-                        .button("Make swap set")
+                    && crate::theme::btn_any(ui, "Make swap set")
                         .on_hover_text("Every child becomes an option; exactly one is shown (mouths, hands...)")
                         .clicked()
                 {
@@ -319,8 +318,7 @@ impl Rig2d {
             self.set_locks(&nodes, &bones, true);
         } else if crate::theme::btn(ui, "Unlock selected").clicked() {
             self.set_locks(&nodes, &bones, false);
-        } else if ui
-            .button("Lock all other layers")
+        } else if crate::theme::btn_any(ui, "Lock all other layers")
             .on_hover_text("Lock every layer except the selected ones, handy for working on one part")
             .clicked()
         {
@@ -352,7 +350,7 @@ impl Rig2d {
             }
             let mut pick: Option<Option<u32>> = None;
             if !blist.is_empty() {
-                ui.menu_button("Pin to bone", |ui| {
+                crate::theme::kit::menu_button(ui, "Pin to bone", |ui| {
                     ui.label(egui::RichText::new("Rigid, no bending").small().color(theme::TEXT_MUTED));
                     if crate::theme::btn(ui, "(none)  free").clicked() {
                         pick = Some(None);
@@ -371,7 +369,7 @@ impl Rig2d {
                 ui.close();
                 return;
             }
-            ui.menu_button("Opacity", |ui| {
+            crate::theme::kit::menu_button(ui, "Opacity", |ui| {
                 for v in [100.0f32, 75.0, 50.0, 25.0, 0.0] {
                     if crate::theme::btn_any(ui, format!("{v:.0}%")).clicked() {
                         self.set_opacity(&nodes, v);
@@ -405,7 +403,7 @@ impl Rig2d {
                 return;
             }
             let mut pick = None;
-            ui.menu_button("Blend mode", |ui| {
+            crate::theme::kit::menu_button(ui, "Blend mode", |ui| {
                 for b in Blend::ALL {
                     if crate::theme::btn_any(ui, b.label()).clicked() {
                         pick = Some(b);
@@ -463,7 +461,8 @@ impl Rig2d {
                     self.set_locks(&nodes, &bones, !all_locked);
                 }
                 if let Some(p) = &primary {
-                    if ui.link(format!("Edit '{p}' only")).on_hover_text("Drop the others from the selection").clicked() {
+                    if crate::theme::kit::link(ui, format!("Edit '{p}' only")).on_hover_text("Drop the others from the selection").clicked()
+                    {
                         let s = self.sel;
                         self.sel_only(s);
                     }
@@ -478,9 +477,9 @@ impl Rig2d {
                 let mut pick = None;
                 ui.horizontal(|ui| {
                     ui.add_sized([62.0, 18.0], egui::Label::new("Blend"));
-                    egui::ComboBox::from_id_salt("multi_blend").selected_text(cur.label()).show_ui(ui, |ui| {
+                    crate::theme::kit::ComboBox::from_id_salt("multi_blend").selected_text(cur.label()).show_ui(ui, |ui| {
                         for x in Blend::ALL {
-                            if ui.selectable_value(&mut b, x, x.label()).clicked() {
+                            if crate::theme::kit::selectable_value(ui, &mut b, x, x.label()).clicked() {
                                 pick = Some(x);
                             }
                         }
@@ -536,16 +535,14 @@ impl Rig2d {
                     self.group_selection();
                 }
                 if nodes.len() > 1
-                    && ui
-                        .button("Group to bend together")
+                    && crate::theme::btn_any(ui, "Group to bend together")
                         .on_hover_text("Group the layers and skin them all to the same bones (a deform group), so they bend as one")
                         .clicked()
                 {
                     self.group_meshes();
                 }
                 if nodes.len() > 1
-                    && ui
-                        .button("Merge into one layer")
+                    && crate::theme::btn_any(ui, "Merge into one layer")
                         .on_hover_text("Rasterise the selected layers (blend, opacity, masks, deformation) into one new layer")
                         .clicked()
                 {

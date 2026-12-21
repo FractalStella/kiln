@@ -176,10 +176,16 @@ impl Engine {
                     .and_then(|s| s["name"].as_str())
                     .unwrap_or("source")
                     .to_string();
-                egui::ComboBox::from_id_salt("tile_source").selected_text(now).show_ui(ui, |ui| {
+                crate::theme::kit::ComboBox::from_id_salt("tile_source").selected_text(now).show_ui(ui, |ui| {
                     for source in &sources {
                         let id: i64 = source["id"].as_i64().unwrap_or(0);
-                        if ui.selectable_label(self.xf.x.tiles.source == id, source["name"].as_str().unwrap_or("source")).clicked() {
+                        if crate::theme::kit::selectable_label(
+                            ui,
+                            self.xf.x.tiles.source == id,
+                            source["name"].as_str().unwrap_or("source"),
+                        )
+                        .clicked()
+                        {
                             self.xf.x.tiles.source = id;
                             self.xf.x.tiles.scene_tile = -1;
                             self.xf.x.tiles.chosen = None;
@@ -194,7 +200,7 @@ impl Engine {
         }
         ui.horizontal_wrapped(|ui| {
             for (index, (name, tip)) in TOOLS.iter().enumerate() {
-                if ui.selectable_label(self.xf.x.tiles.tool == index as u8, *name).on_hover_text(*tip).clicked() {
+                if crate::theme::kit::selectable_label(ui, self.xf.x.tiles.tool == index as u8, *name).on_hover_text(*tip).clicked() {
                     self.xf.x.tiles.tool = index as u8;
                     self.xf.paint = true;
                 }
@@ -213,7 +219,7 @@ impl Engine {
                 for (set_at, set) in sets.iter().enumerate() {
                     for (terrain_at, terrain) in set["terrains"].as_array().into_iter().flatten().enumerate() {
                         let on: bool = self.xf.x.tiles.terrain_set == set_at as i64 && self.xf.x.tiles.terrain == terrain_at as i64;
-                        if ui.selectable_label(on, terrain["name"].as_str().unwrap_or("Terrain")).clicked() {
+                        if crate::theme::kit::selectable_label(ui, on, terrain["name"].as_str().unwrap_or("Terrain")).clicked() {
                             self.xf.x.tiles.terrain_set = set_at as i64;
                             self.xf.x.tiles.terrain = terrain_at as i64;
                         }
@@ -232,7 +238,8 @@ impl Engine {
                     );
                 }
                 for index in 0..count {
-                    if ui.selectable_label(self.xf.x.tiles.pattern == index, format!("Pattern {}", index + 1)).clicked() {
+                    if crate::theme::kit::selectable_label(ui, self.xf.x.tiles.pattern == index, format!("Pattern {}", index + 1)).clicked()
+                    {
                         self.xf.x.tiles.pattern = index;
                     }
                 }
@@ -245,7 +252,7 @@ impl Engine {
                 for scene in scenes["scenes"].as_array().into_iter().flatten() {
                     let id: i64 = scene["id"].as_i64().unwrap_or(0);
                     let name: &str = scene["path"].as_str().and_then(|p| p.rsplit('/').next()).unwrap_or("scene");
-                    if ui.selectable_label(self.xf.x.tiles.scene_tile == id, name).clicked() {
+                    if crate::theme::kit::selectable_label(ui, self.xf.x.tiles.scene_tile == id, name).clicked() {
                         self.xf.x.tiles.scene_tile = id;
                         self.xf.paint = true;
                     }
@@ -282,7 +289,7 @@ impl Engine {
                 ("Add a tile picture ▾", &["png", "jpg", "jpeg", "webp", "svg"][..], "add_atlas", "Another sheet of tiles"),
                 ("Add a scene tile ▾", &["tscn", "scn"][..], "add_scene", "A whole scene placed like a tile"),
             ] {
-                ui.menu_button(title, |ui| {
+                crate::theme::kit::menu_button(ui, title, |ui| {
                     egui::ScrollArea::vertical().max_height(240.0).min_scrolled_height(240.0).show(ui, |ui| {
                         for file in super::scene_ops::project_files(&project, extensions) {
                             if crate::theme::btn_any(ui, &file).clicked() {
@@ -305,23 +312,26 @@ impl Engine {
                 ui.label(RichText::new(format!("Terrain set {}", set_at + 1)).color(theme::TEXT_SECONDARY));
                 let mode: i64 = set["mode"].as_i64().unwrap_or(0);
                 let names: [&str; 3] = ["Corners and sides", "Corners", "Sides"];
-                egui::ComboBox::from_id_salt(("terrain_mode", set_at)).selected_text(names[(mode as usize).min(2)]).show_ui(ui, |ui| {
-                    for (index, name) in names.iter().enumerate() {
-                        if ui.selectable_label(mode == index as i64, *name).clicked() {
-                            self.tile_change(acts, "terrain_mode", json!([set_at, index]));
+                crate::theme::kit::ComboBox::from_id_salt(("terrain_mode", set_at)).selected_text(names[(mode as usize).min(2)]).show_ui(
+                    ui,
+                    |ui| {
+                        for (index, name) in names.iter().enumerate() {
+                            if crate::theme::kit::selectable_label(ui, mode == index as i64, *name).clicked() {
+                                self.tile_change(acts, "terrain_mode", json!([set_at, index]));
+                            }
                         }
-                    }
-                });
+                    },
+                );
                 for (terrain_at, terrain) in set["terrains"].as_array().into_iter().flatten().enumerate() {
                     let channel = |index: usize| terrain["color"][index].as_f64().unwrap_or(0.5) as f32;
                     let mut color: [f32; 3] = [channel(0), channel(1), channel(2)];
-                    if ui.color_edit_button_rgb(&mut color).changed() {
+                    if crate::theme::kit::color_edit_button_rgb(ui, &mut color).changed() {
                         self.tile_change(acts, "terrain_color", json!([set_at, terrain_at, color[0], color[1], color[2]]));
                     }
                     let current: String = terrain["name"].as_str().unwrap_or("").to_string();
                     let id: egui::Id = egui::Id::unique(("terrain_name", set_at, terrain_at));
                     let mut name: String = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| current.clone());
-                    let field = ui.add(egui::TextEdit::singleline(&mut name).desired_width(90.0));
+                    let field = ui.add(crate::theme::kit::TextEdit::singleline(&mut name).desired_width(90.0));
                     if !field.has_focus() && !field.lost_focus() {
                         name = current.clone();
                     }
@@ -438,7 +448,7 @@ impl Engine {
         for (key, label, action) in [("navigation", "Walkable", "navigation"), ("occlusion", "Casts shadows", "occlusion")] {
             for (layer, on) in data[key].as_array().into_iter().flatten().enumerate() {
                 let mut ticked: bool = on.as_bool() == Some(true);
-                if ui.checkbox(&mut ticked, format!("{label} (layer {})", layer + 1)).changed() {
+                if crate::theme::kit::checkbox(ui, &mut ticked, format!("{label} (layer {})", layer + 1)).changed() {
                     self.tile_change(acts, action, json!([layer, ticked]));
                 }
             }
@@ -449,14 +459,17 @@ impl Engine {
             let now: i64 = data["terrain"].as_i64().unwrap_or(-1);
             ui.horizontal_wrapped(|ui| {
                 ui.label("Terrain");
-                if ui.selectable_label(now_set < 0, "none").clicked() {
+                if crate::theme::kit::selectable_label(ui, now_set < 0, "none").clicked() {
                     self.tile_change(acts, "terrain", json!([-1, -1]));
                 }
                 for (set_at, set) in sets.iter().enumerate() {
                     for (terrain_at, terrain) in set["terrains"].as_array().into_iter().flatten().enumerate() {
-                        if ui
-                            .selectable_label(now_set == set_at as i64 && now == terrain_at as i64, terrain["name"].as_str().unwrap_or("?"))
-                            .clicked()
+                        if crate::theme::kit::selectable_label(
+                            ui,
+                            now_set == set_at as i64 && now == terrain_at as i64,
+                            terrain["name"].as_str().unwrap_or("?"),
+                        )
+                        .clicked()
                         {
                             self.tile_change(acts, "terrain", json!([set_at, terrain_at]));
                         }
@@ -472,7 +485,8 @@ impl Engine {
                             ui.add_sized([26.0, 20.0], egui::Label::new(""));
                         } else {
                             let on: bool = value == now;
-                            if ui.add_sized([26.0, 20.0], egui::Button::selectable(on, if on { "■" } else { "·" })).clicked() {
+                            if ui.add_sized([26.0, 20.0], crate::theme::kit::Button::selectable(on, if on { "■" } else { "·" })).clicked()
+                            {
                                 let next: i64 = if on { -1 } else { now };
                                 self.tile_change(acts, "bit", json!([index, next]));
                             }
@@ -487,7 +501,7 @@ impl Engine {
         let mut chance: f64 = data["probability"].as_f64().unwrap_or(1.0);
         ui.horizontal(|ui| {
             ui.label("Chance when picked at random");
-            if ui.add(egui::DragValue::new(&mut chance).range(0.0..=1000.0).speed(0.02)).changed() {
+            if ui.add(crate::theme::kit::DragValue::new(&mut chance).range(0.0..=1000.0).speed(0.02)).changed() {
                 self.tile_change(acts, "probability", json!(chance));
             }
         });
@@ -552,7 +566,7 @@ impl Engine {
         if class == "Path3D" {
             super::traits_card::card(ui, "Path points", super::kinds::Glyph::Path, |ui| {
                 let mut adding: bool = self.xf.x.handles.adding;
-                if ui.checkbox(&mut adding, "Click in the view to add points").changed() {
+                if crate::theme::kit::checkbox(ui, &mut adding, "Click in the view to add points").changed() {
                     acts.push(Act::PathAdding(adding));
                 }
             });

@@ -12,7 +12,7 @@ pub(super) struct BarCmds {
 impl Engine {
     pub(super) fn menubar(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, cmds: &mut BarCmds, compact: bool) {
         if compact {
-            ui.menu_button("Menu", |ui| self.menus(ui, acts, cmds));
+            crate::theme::kit::menu_button(ui, "Menu", |ui| self.menus(ui, acts, cmds));
         } else {
             self.menus(ui, acts, cmds);
         }
@@ -24,9 +24,13 @@ impl Engine {
 
         let layout_now: docking::Layout = self.xf.x.layout.clone();
         let layouts_now: std::collections::BTreeMap<String, docking::Layout> = self.xf.x.layouts.clone();
-        ui.menu_button("File", |ui| {
-            ui.menu_button("New scene", |ui| library::new_scene_menu(ui, &project, acts));
-            if ui.add_enabled(has_scene && dirty, egui::Button::new("Save").shortcut_text("Ctrl+S")).on_disabled_hover_text("Nothing to save").clicked() {
+        crate::theme::kit::menu_button(ui, "File", |ui| {
+            crate::theme::kit::menu_button(ui, "New scene", |ui| library::new_scene_menu(ui, &project, acts));
+            if ui
+                .add_enabled(has_scene && dirty, crate::theme::kit::Button::new("Save").shortcut_text("Ctrl+S"))
+                .on_disabled_hover_text("Nothing to save")
+                .clicked()
+            {
                 cmds.save = true;
                 ui.close();
             }
@@ -36,14 +40,14 @@ impl Engine {
             }
             self.menu_scene_more(ui, acts);
         });
-        ui.menu_button("Edit", |ui| {
+        crate::theme::kit::menu_button(ui, "Edit", |ui| {
             let undo_ok: bool = self.can_undo_any();
             let redo_ok: bool = self.can_redo_any();
             let (undo_name, redo_name) = (self.undo_label(), self.redo_label());
             if ui
                 .add_enabled(
                     undo_ok,
-                    egui::Button::new(if undo_name.is_empty() { "Undo".to_string() } else { format!("Undo {undo_name}") })
+                    crate::theme::kit::Button::new(if undo_name.is_empty() { "Undo".to_string() } else { format!("Undo {undo_name}") })
                         .shortcut_text("Ctrl+Z"),
                 )
                 .on_disabled_hover_text("Nothing to undo yet")
@@ -56,7 +60,7 @@ impl Engine {
             if ui
                 .add_enabled(
                     redo_ok,
-                    egui::Button::new(if redo_name.is_empty() { "Redo".to_string() } else { format!("Redo {redo_name}") })
+                    crate::theme::kit::Button::new(if redo_name.is_empty() { "Redo".to_string() } else { format!("Redo {redo_name}") })
                         .shortcut_text("Ctrl+Shift+Z"),
                 )
                 .on_disabled_hover_text("Nothing to redo")
@@ -65,7 +69,7 @@ impl Engine {
                 acts.push(Act::RedoAny);
                 ui.close();
             }
-            ui.menu_button("History", |ui| {
+            crate::theme::kit::menu_button(ui, "History", |ui| {
                 let rows = self.history_rows();
                 if rows.is_empty() {
                     ui.label("Nothing to undo yet");
@@ -98,27 +102,30 @@ impl Engine {
             }
         });
         // Project settings and Export live on the bar's Settings and Ship buttons (user, 2026-12-10).
-        ui.menu_button("Project", |ui| {
+        crate::theme::kit::menu_button(ui, "Project", |ui| {
             self.menu_project_more(ui, acts);
         });
-        ui.menu_button("Debug", |ui| {
+        crate::theme::kit::menu_button(ui, "Debug", |ui| {
             if theme::menu_item(ui, "Restart the engine").on_hover_text("Reloads every script and autoload").clicked() {
                 cmds.restart = true;
                 ui.close();
             }
             self.menu_debug_more(ui, acts);
         });
-        ui.menu_button("Editor", |ui| {
+        crate::theme::kit::menu_button(ui, "Editor", |ui| {
             if theme::menu_item(ui, "Editor settings...").clicked() {
                 self.xf.x.ep.open = true;
                 ui.close();
             }
-            if ui.selectable_label(self.show_bottom, "Bottom panels").on_hover_text("Output, Animation and Debugger").clicked() {
+            if crate::theme::kit::selectable_label(ui, self.show_bottom, "Bottom panels")
+                .on_hover_text("Output, Animation and Debugger")
+                .clicked()
+            {
                 self.show_bottom = !self.show_bottom;
             }
             self.menu_editor_more(ui, acts);
         });
-        ui.menu_button("Help", |ui| {
+        crate::theme::kit::menu_button(ui, "Help", |ui| {
             if theme::menu_item(ui, "Help and shortcuts...").clicked() {
                 cmds.layout = Some("help".into());
                 ui.close();

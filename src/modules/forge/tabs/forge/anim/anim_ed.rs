@@ -78,9 +78,9 @@ impl Engine {
             changed = true;
         }
         let interp: i64 = track["interp"].as_i64().unwrap_or(1);
-        ui.menu_button("Blending between keys", |ui| {
+        crate::theme::kit::menu_button(ui, "Blending between keys", |ui| {
             for (value, label) in INTERPOLATIONS.iter().enumerate() {
-                if ui.radio(interp == value as i64, *label).clicked() {
+                if crate::theme::kit::radio(ui, interp == value as i64, *label).clicked() {
                     send(acts, "interp", json!(value));
                     changed = true;
                 }
@@ -88,9 +88,9 @@ impl Engine {
         });
         if kind == 0 {
             let update: i64 = track["update"].as_i64().unwrap_or(0);
-            ui.menu_button("Update mode", |ui| {
+            crate::theme::kit::menu_button(ui, "Update mode", |ui| {
                 for (value, label) in UPDATES.iter().enumerate() {
-                    if ui.radio(update == value as i64, *label).clicked() {
+                    if crate::theme::kit::radio(ui, update == value as i64, *label).clicked() {
                         send(acts, "update", json!(value));
                         changed = true;
                     }
@@ -188,7 +188,7 @@ impl Engine {
                             let renaming: bool = self.xf.x.anim.rename.as_ref().is_some_and(|r| r.0 == title && r.1 == item);
                             if renaming {
                                 if let Some(state) = self.xf.x.anim.rename.as_mut() {
-                                    let field = ui.add(egui::TextEdit::singleline(&mut state.2).desired_width(140.0));
+                                    let field = ui.add(crate::theme::kit::TextEdit::singleline(&mut state.2).desired_width(140.0));
                                     if field.lost_focus() {
                                         calls.push(json!([player, "rename", title, item, state.2]));
                                         self.xf.x.anim.rename = None;
@@ -206,7 +206,7 @@ impl Engine {
                                 calls.push(json!([player, "duplicate", title, item, ""]));
                             }
                             if names.len() > 1 {
-                                ui.menu_button("Move to", |ui| {
+                                crate::theme::kit::menu_button(ui, "Move to", |ui| {
                                     for other in names.iter().filter(|n| **n != title) {
                                         if crate::theme::btn_any(ui, if other.is_empty() { "(unnamed)" } else { other.as_str() }).clicked()
                                         {
@@ -226,11 +226,13 @@ impl Engine {
             });
             ui.separator();
             ui.horizontal_wrapped(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.xf.x.anim.new_library).hint_text("library name").desired_width(130.0));
+                ui.add(
+                    crate::theme::kit::TextEdit::singleline(&mut self.xf.x.anim.new_library).hint_text("library name").desired_width(130.0),
+                );
                 if crate::theme::btn(ui, "Add empty library").clicked() {
                     calls.push(json!([player, "add", self.xf.x.anim.new_library.trim(), "", ""]));
                 }
-                ui.menu_button("Load a library file ▾", |ui| {
+                crate::theme::kit::menu_button(ui, "Load a library file ▾", |ui| {
                     for file in super::scene_ops::project_files(&project, &["tres", "res"]) {
                         let text: bool = std::fs::read_to_string(project.join(file.trim_start_matches("res://")))
                             .map(|t| t.lines().next().is_some_and(|l| l.contains("AnimationLibrary")))
@@ -272,7 +274,7 @@ impl Engine {
                 ("AnimationNodeBlendSpace2D", "Blend area (2D)"),
                 ("AnimationNodeBlendTree", "Blend tree"),
             ] {
-                if ui.selectable_label(kind == class, label).clicked() && kind != class {
+                if crate::theme::kit::selectable_label(ui, kind == class, label).clicked() && kind != class {
                     calls.push(json!([selected, "root", class]));
                 }
             }
@@ -301,7 +303,7 @@ impl Engine {
         let high: (f32, f32) = (number(&tree["max"], 0), number(&tree["max"], 1));
         let blend: (f32, f32) = (number(&tree["blend"], 0), number(&tree["blend"], 1));
         ui.horizontal_wrapped(|ui| {
-            egui::ComboBox::from_id_salt("blend_anim")
+            crate::theme::kit::ComboBox::from_id_salt("blend_anim")
                 .selected_text(if self.xf.x.anim.point_anim.is_empty() {
                     "animation for new points"
                 } else {
@@ -309,14 +311,14 @@ impl Engine {
                 })
                 .show_ui(ui, |ui| {
                     for name in tree["anims"].as_array().into_iter().flatten().filter_map(|v| v.as_str()) {
-                        ui.selectable_value(&mut self.xf.x.anim.point_anim, name.to_string(), name);
+                        crate::theme::kit::selectable_value(ui, &mut self.xf.x.anim.point_anim, name.to_string(), name);
                     }
                 });
             let mut at: [f32; 2] = [blend.0, blend.1];
             ui.label("Blend position");
-            let mut moved: bool = ui.add(egui::DragValue::new(&mut at[0]).speed(0.01)).changed();
+            let mut moved: bool = ui.add(crate::theme::kit::DragValue::new(&mut at[0]).speed(0.01)).changed();
             if flat {
-                moved |= ui.add(egui::DragValue::new(&mut at[1]).speed(0.01)).changed();
+                moved |= ui.add(crate::theme::kit::DragValue::new(&mut at[1]).speed(0.01)).changed();
             }
             if moved {
                 calls.push(json!([selected, "blend", at[0], at[1]]));
@@ -387,7 +389,7 @@ impl Engine {
     fn blend_tree(&mut self, ui: &mut egui::Ui, tree: &Value, calls: &mut Vec<Value>) {
         let selected: String = self.sel.clone();
         ui.horizontal_wrapped(|ui| {
-            ui.menu_button("+ Node", |ui| {
+            crate::theme::kit::menu_button(ui, "+ Node", |ui| {
                 for class in [
                     "AnimationNodeAnimation",
                     "AnimationNodeBlend2",
@@ -518,7 +520,8 @@ impl Engine {
             if let Some(current) = node["anim"].as_str() {
                 let area: Rect = Rect::from_min_size(pos2(at.x + 6.0, y), vec2(WIDE - 12.0, 16.0));
                 let mut child: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(area));
-                child.menu_button(
+                crate::theme::kit::menu_button(
+                    &mut child,
                     RichText::new(if current.is_empty() { "pick animation ▾".to_string() } else { format!("{current} ▾") })
                         .size(crate::theme::text::SMALL),
                     |ui| {
@@ -538,7 +541,11 @@ impl Engine {
                 let area: Rect = Rect::from_min_size(pos2(at.x + 6.0, y), vec2(WIDE - 12.0, 16.0));
                 let mut child: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(area));
                 if child
-                    .add(egui::DragValue::new(&mut value).speed(0.01).prefix(format!("{} ", key.rsplit('/').next().unwrap_or(""))))
+                    .add(
+                        crate::theme::kit::DragValue::new(&mut value)
+                            .speed(0.01)
+                            .prefix(format!("{} ", key.rsplit('/').next().unwrap_or(""))),
+                    )
                     .changed()
                 {
                     calls.push(json!([selected, "amount", key, value]));
@@ -571,26 +578,29 @@ impl Engine {
             ui.label(RichText::new(format!("Link {from} → {to}")).color(theme::ACCENT));
             let mut fade: f64 = info["xfade_time"].as_f64().unwrap_or(0.0);
             ui.label("Cross-fade");
-            if ui.add(egui::DragValue::new(&mut fade).range(0.0..=60.0).speed(0.01).suffix(" s")).changed() {
+            if ui.add(crate::theme::kit::DragValue::new(&mut fade).range(0.0..=60.0).speed(0.01).suffix(" s")).changed() {
                 change = Some(("xfade_time", json!(fade)));
             }
             for (key, options) in
                 [("switch_mode", &["Immediate", "Sync", "At the end"][..]), ("advance_mode", &["Off", "When asked", "Automatic"][..])]
             {
                 let now: usize = info[key].as_u64().unwrap_or(0) as usize;
-                egui::ComboBox::from_id_salt(("link", key)).selected_text(options.get(now).copied().unwrap_or("?")).show_ui(ui, |ui| {
-                    for (index, label) in options.iter().enumerate() {
-                        if ui.selectable_label(now == index, *label).clicked() {
-                            change = Some((key, json!(index)));
+                crate::theme::kit::ComboBox::from_id_salt(("link", key)).selected_text(options.get(now).copied().unwrap_or("?")).show_ui(
+                    ui,
+                    |ui| {
+                        for (index, label) in options.iter().enumerate() {
+                            if crate::theme::kit::selectable_label(ui, now == index, *label).clicked() {
+                                change = Some((key, json!(index)));
+                            }
                         }
-                    }
-                });
+                    },
+                );
             }
             for (key, hint) in [("advance_condition", "condition name"), ("advance_expression", "expression")] {
                 let current: String = info[key].as_str().unwrap_or("").to_string();
                 let id: egui::Id = egui::Id::unique(("link_text", key));
                 let mut text: String = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| current.clone());
-                let field = ui.add(egui::TextEdit::singleline(&mut text).hint_text(hint).desired_width(130.0));
+                let field = ui.add(crate::theme::kit::TextEdit::singleline(&mut text).hint_text(hint).desired_width(130.0));
                 if !field.has_focus() && !field.lost_focus() {
                     text = current.clone();
                 }

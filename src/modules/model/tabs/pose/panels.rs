@@ -120,7 +120,10 @@ impl Pose {
                         .add_filter("Meshes", &["glb", "gltf", "obj"])
                 });
             }
-            if ui.selectable_label(self.from_model, "From Model").on_hover_text("Bring in what's in the Model tab").clicked() {
+            if crate::theme::kit::selectable_label(ui, self.from_model, "From Model")
+                .on_hover_text("Bring in what's in the Model tab")
+                .clicked()
+            {
                 self.from_model = !self.from_model;
             }
         });
@@ -220,7 +223,12 @@ impl Pose {
                     let bw = ((ui.available_width() - gap * 2.0) / 3.0).floor();
                     ui.horizontal_wrapped(|ui| {
                         for (i, n) in PRESETS.iter().enumerate() {
-                            if ui.add_sized([bw, 24.0], egui::Button::new(egui::RichText::new(*n).size(crate::theme::text::BODY))).clicked()
+                            if ui
+                                .add_sized(
+                                    [bw, 24.0],
+                                    crate::theme::kit::Button::new(egui::RichText::new(*n).size(crate::theme::text::BODY)),
+                                )
+                                .clicked()
                             {
                                 preset_i = Some(i);
                             }
@@ -246,7 +254,7 @@ impl Pose {
                         }
                         ui.horizontal(|ui| {
                             ui.add(
-                                egui::TextEdit::singleline(&mut st.name)
+                                crate::theme::kit::TextEdit::singleline(&mut st.name)
                                     .hint_text("name this pose")
                                     .desired_width(ui.available_width() - 60.0),
                             );
@@ -269,7 +277,7 @@ impl Pose {
                                 st.copied = Some(v);
                             }
                             if ui
-                                .add_enabled(st.copied.is_some(), egui::Button::new("Paste pose").small())
+                                .add_enabled(st.copied.is_some(), crate::theme::kit::Button::new("Paste pose").small())
                                 .on_disabled_hover_text("Copy a pose first")
                                 .clicked()
                             {
@@ -297,8 +305,7 @@ impl Pose {
                             let _ = clips::save_all(&st.poses, &st.clips);
                         }
                         theme::section(ui, "Animation");
-                        if ui
-                            .button("Take clips from a model…")
+                        if crate::theme::btn_any(ui, "Take clips from a model…")
                             .on_hover_text("Moves another character's animations (.glb, .vrm) onto this figure")
                             .clicked()
                         {
@@ -367,7 +374,7 @@ impl Pose {
                         }
                         ui.horizontal(|ui| {
                             ui.add(
-                                egui::TextEdit::singleline(&mut st.clip_name)
+                                crate::theme::kit::TextEdit::singleline(&mut st.clip_name)
                                     .hint_text("clip name")
                                     .desired_width(ui.available_width() - 100.0),
                             );
@@ -392,21 +399,21 @@ impl Pose {
                         });
                         ui.horizontal(|ui| {
                             if ui
-                                .add_enabled(!st.keys.is_empty(), egui::Button::new("Export animation (.glb)"))
+                                .add_enabled(!st.keys.is_empty(), crate::theme::kit::Button::new("Export animation (.glb)"))
                                 .on_disabled_hover_text("Add keyframes first")
                                 .clicked()
                             {
                                 todo.push("clip_glb");
                             }
                             if ui
-                                .add_enabled(!st.keys.is_empty(), egui::Button::new("(.vrm)"))
+                                .add_enabled(!st.keys.is_empty(), crate::theme::kit::Button::new("(.vrm)"))
                                 .on_disabled_hover_text("Add keyframes first")
                                 .clicked()
                             {
                                 todo.push("clip_vrm");
                             }
                             if ui
-                                .add_enabled(!st.keys.is_empty(), egui::Button::new("(.fbx)"))
+                                .add_enabled(!st.keys.is_empty(), crate::theme::kit::Button::new("(.fbx)"))
                                 .on_disabled_hover_text("Add keyframes first")
                                 .clicked()
                             {
@@ -414,8 +421,7 @@ impl Pose {
                             }
                         });
                         ui.horizontal(|ui| {
-                            if ui
-                                .button("Export this pose (.glb)")
+                            if crate::theme::btn_any(ui, "Export this pose (.glb)")
                                 .on_hover_text("The figure with its current pose as a one-frame animation")
                                 .clicked()
                             {
@@ -440,7 +446,7 @@ impl Pose {
                             if o.bake {
                                 ui.horizontal(|ui| {
                                     ui.label("Frames per second");
-                                    ui.add(egui::DragValue::new(&mut o.fps).range(5..=120));
+                                    ui.add(crate::theme::kit::DragValue::new(&mut o.fps).range(5..=120));
                                 });
                                 crate::forge_ui::toggle(ui, &mut o.smooth, "Ease in and out between keys", "");
                             }
@@ -454,12 +460,12 @@ impl Pose {
                             ui.label(egui::RichText::new("VRM details").small().color(theme::TEXT_MUTED));
                             ui.horizontal(|ui| {
                                 ui.label("Author");
-                                ui.add(egui::TextEdit::singleline(&mut o.author).desired_width(140.0));
+                                ui.add(crate::theme::kit::TextEdit::singleline(&mut o.author).desired_width(140.0));
                             });
                             ui.horizontal(|ui| {
                                 ui.label("Licence link");
                                 ui.add(
-                                    egui::TextEdit::singleline(&mut o.licence_url)
+                                    crate::theme::kit::TextEdit::singleline(&mut o.licence_url)
                                         .hint_text("https://vrm.dev/licenses/1.0/")
                                         .desired_width(160.0),
                                 );
@@ -475,13 +481,16 @@ impl Pose {
                             ] {
                                 ui.horizontal(|ui| {
                                     ui.label(label);
-                                    egui::ComboBox::from_id_salt(("vrm_meta", label)).selected_text(value.as_str()).show_ui(ui, |ui| {
-                                        for c in choices {
-                                            if ui.selectable_label(value == c, *c).clicked() {
-                                                *value = c.to_string();
+                                    crate::theme::kit::ComboBox::from_id_salt(("vrm_meta", label)).selected_text(value.as_str()).show_ui(
+                                        ui,
+                                        |ui| {
+                                            for c in choices {
+                                                if crate::theme::kit::selectable_label(ui, value == c, *c).clicked() {
+                                                    *value = c.to_string();
+                                                }
                                             }
-                                        }
-                                    });
+                                        },
+                                    );
                                 });
                             }
                             crate::forge_ui::toggle(ui, &mut o.credit, "Credit required", "");
@@ -491,7 +500,7 @@ impl Pose {
                             }
                         });
                         if ui
-                            .add_enabled(!st.keys.is_empty(), egui::Button::new("Send to Animate"))
+                            .add_enabled(!st.keys.is_empty(), crate::theme::kit::Button::new("Send to Animate"))
                             .on_hover_text("Opens this figure with the clip in Model, ready to animate")
                             .on_disabled_hover_text("Add keyframes first")
                             .clicked()
@@ -507,12 +516,12 @@ impl Pose {
                     }
                     theme::section(ui, "Joint");
                     row(ui, "Joint", |ui| {
-                        egui::ComboBox::from_id_salt("pose_joint")
+                        crate::theme::kit::ComboBox::from_id_salt("pose_joint")
                             .width(ui.available_width() - 8.0)
                             .selected_text(joint.map_or("Click a body part", |j| JN[j]))
                             .show_ui(ui, |ui| {
                                 for (j, n) in JN.iter().enumerate() {
-                                    if ui.selectable_label(joint == Some(j), *n).clicked() {
+                                    if crate::theme::kit::selectable_label(ui, joint == Some(j), *n).clicked() {
                                         pick_joint = Some(j);
                                     }
                                 }
@@ -565,16 +574,16 @@ impl Pose {
                     let mut refig = None;
                     theme::section(ui, "Figure");
                     row(ui, "Figure", |ui| {
-                        egui::ComboBox::from_id_salt("pose_fig").width(140.0).selected_text(FIGS[p.figure as usize % FIGS.len()]).show_ui(
-                            ui,
-                            |ui| {
+                        crate::theme::kit::ComboBox::from_id_salt("pose_fig")
+                            .width(140.0)
+                            .selected_text(FIGS[p.figure as usize % FIGS.len()])
+                            .show_ui(ui, |ui| {
                                 for (i, n) in FIGS.iter().enumerate() {
-                                    if ui.selectable_label(p.figure as usize == i, *n).clicked() {
+                                    if crate::theme::kit::selectable_label(ui, p.figure as usize == i, *n).clicked() {
                                         refig = Some(i as u8);
                                     }
                                 }
-                            },
-                        );
+                            });
                     });
                     if let Some(f) = refig {
                         let lo = lowest(p);
@@ -683,7 +692,7 @@ impl Pose {
                     }
                     theme::section(ui, "Colour");
                     row(ui, "Colour", |ui| {
-                        ui.color_edit_button_srgb(&mut p.color).on_hover_text(if p.mesh.is_some() {
+                        crate::theme::kit::color_edit_button_srgb(ui, &mut p.color).on_hover_text(if p.mesh.is_some() {
                             "White keeps the mesh's own colours"
                         } else {
                             ""
@@ -721,20 +730,25 @@ impl Pose {
                 theme::section(ui, "Scene");
                 row(ui, "Name", |ui| {
                     ui.add(
-                        egui::TextEdit::singleline(&mut s.name).id(egui::Id::unique("pose_name")).desired_width(ui.available_width() - 8.0),
+                        crate::theme::kit::TextEdit::singleline(&mut s.name)
+                            .id(egui::Id::unique("pose_name"))
+                            .desired_width(ui.available_width() - 8.0),
                     );
                 });
                 row(ui, "Set", |ui| {
-                    egui::ComboBox::from_id_salt("pose_set").width(130.0).selected_text(SETS[s.set as usize % 4]).show_ui(ui, |ui| {
-                        for (i, n) in SETS.iter().enumerate() {
-                            ui.selectable_value(&mut s.set, i as u8, *n);
-                        }
-                    });
+                    crate::theme::kit::ComboBox::from_id_salt("pose_set").width(130.0).selected_text(SETS[s.set as usize % 4]).show_ui(
+                        ui,
+                        |ui| {
+                            for (i, n) in SETS.iter().enumerate() {
+                                crate::theme::kit::selectable_value(ui, &mut s.set, i as u8, *n);
+                            }
+                        },
+                    );
                 });
                 row(ui, "Floor", |ui| {
-                    ui.color_edit_button_srgb(&mut s.floor);
+                    crate::theme::kit::color_edit_button_srgb(ui, &mut s.floor);
                     ui.label(egui::RichText::new("walls").color(theme::TEXT_SECONDARY));
-                    ui.color_edit_button_srgb(&mut s.walls);
+                    crate::theme::kit::color_edit_button_srgb(ui, &mut s.walls);
                 });
                 ui.horizontal(|ui| {
                     crate::forge_ui::toggle(ui, &mut s.grid, "Grid", "");

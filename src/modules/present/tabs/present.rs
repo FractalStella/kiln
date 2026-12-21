@@ -592,7 +592,7 @@ impl Present {
                 if ui
                     .add_sized(
                         [22.0, 22.0],
-                        egui::Button::new("")
+                        crate::theme::kit::Button::new("")
                             .wrap_mode(egui::TextWrapMode::Extend)
                             .fill(c32(c.rgba(th)))
                             .min_size(vec2(22.0, 22.0))
@@ -623,7 +623,7 @@ impl Present {
                 if ui
                     .add_sized(
                         [22.0, 22.0],
-                        egui::Button::new("")
+                        crate::theme::kit::Button::new("")
                             .wrap_mode(egui::TextWrapMode::Extend)
                             .fill(Color32::from_rgb(c[0], c[1], c[2]))
                             .min_size(vec2(22.0, 22.0)),
@@ -637,7 +637,7 @@ impl Present {
         let mut rgba = c32(cur.rgba(th));
         ui.horizontal(|ui| {
             ui.label("Custom");
-            if ui.color_edit_button_srgba(&mut rgba).changed() {
+            if crate::theme::kit::color_edit_button_srgba(ui, &mut rgba).changed() {
                 out = Some(Col::C(rgba.to_srgba_unmultiplied()));
             }
         });
@@ -652,7 +652,7 @@ impl Present {
         ui.spacing_mut().item_spacing.x = 4.0;
         if self.sel.is_empty() {
             ui.label(egui::RichText::new("Slide").color(theme::TEXT_MUTED));
-            ui.menu_button("Layout ▾", |ui| {
+            crate::theme::kit::menu_button(ui, "Layout ▾", |ui| {
                 for (i, (n, tip)) in LAYOUTS.iter().enumerate() {
                     if crate::theme::btn_any(ui, *n).on_hover_text(*tip).clicked() {
                         let mut next = self.deck.next_id;
@@ -664,7 +664,7 @@ impl Present {
             });
             let bg = self.deck.slides[self.cur].bg.unwrap_or(export::bg_of(&self.deck, self.cur));
             let r = ui
-                .add(egui::Button::new("Background").fill(c32(bg.rgba(th)).gamma_multiply(0.5)))
+                .add(crate::theme::kit::Button::new("Background").fill(c32(bg.rgba(th)).gamma_multiply(0.5)))
                 .on_hover_text("This slide's background colour");
             egui::Popup::menu(&r).show(|ui| {
                 if let Some(c) = Self::col_menu(ui, th, bg, false) {
@@ -675,9 +675,9 @@ impl Present {
                 }
             });
             let tr = self.deck.slides[self.cur].trans;
-            ui.menu_button(format!("Transition: {} ▾", TRANSITIONS[(tr as usize).min(TRANSITIONS.len() - 1)]), |ui| {
+            crate::theme::kit::menu_button(ui, format!("Transition: {} ▾", TRANSITIONS[(tr as usize).min(TRANSITIONS.len() - 1)]), |ui| {
                 for (i, n) in TRANSITIONS.iter().enumerate() {
-                    if ui.selectable_label(tr as usize == i, *n).clicked() {
+                    if crate::theme::kit::selectable_label(ui, tr as usize == i, *n).clicked() {
                         self.slide().trans = i as u8;
                         ui.close();
                     }
@@ -687,21 +687,21 @@ impl Present {
             .on_hover_text("How this slide comes in when you play");
             ui.separator();
             ui.label(egui::RichText::new("Deck").color(theme::TEXT_MUTED));
-            ui.menu_button(format!("Theme: {} ▾", th.name), |ui| {
+            crate::theme::kit::menu_button(ui, format!("Theme: {} ▾", th.name), |ui| {
                 for (i, t) in THEMES.iter().enumerate() {
                     ui.horizontal(|ui| {
                         for c in t.c {
                             let (r, _) = ui.allocate_exact_size(vec2(12.0, 18.0), egui::Sense::hover());
                             ui.painter().rect_filled(r, 2.0, Color32::from_rgb(c[0], c[1], c[2]));
                         }
-                        if ui.selectable_label(self.deck.theme as usize == i, t.name).clicked() {
+                        if crate::theme::kit::selectable_label(ui, self.deck.theme as usize == i, t.name).clicked() {
                             self.deck.theme = i as u8;
                             ui.close();
                         }
                     });
                 }
             });
-            ui.menu_button("Master background ▾", |ui| {
+            crate::theme::kit::menu_button(ui, "Master background ▾", |ui| {
                 let cur = self.deck.bg.unwrap_or(Col::T(0));
                 if let Some(c) = Self::col_menu(ui, th, cur, false) {
                     self.deck.bg = Some(c);
@@ -725,28 +725,31 @@ impl Present {
                 .color(theme::TEXT_MUTED),
         );
         if !o.kind.is_line() && o.kind != Kind::Image {
-            let r = ui.add(egui::Button::new("Fill").fill(c32(o.fill.rgba(th)).gamma_multiply(0.6))).on_hover_text("Fill colour");
+            let r =
+                ui.add(crate::theme::kit::Button::new("Fill").fill(c32(o.fill.rgba(th)).gamma_multiply(0.6))).on_hover_text("Fill colour");
             egui::Popup::menu(&r).show(|ui| {
                 if let Some(c) = Self::col_menu(ui, th, o.fill, true) {
                     self.each_sel(|q| q.fill = c);
                 }
             });
         }
-        let r = ui.add(egui::Button::new(if o.kind.is_line() { "Line" } else { "Border" })).on_hover_text("Line colour and thickness");
+        let r = ui
+            .add(crate::theme::kit::Button::new(if o.kind.is_line() { "Line" } else { "Border" }))
+            .on_hover_text("Line colour and thickness");
         egui::Popup::menu(&r).show(|ui| {
             if let Some(c) = Self::col_menu(ui, th, o.stroke, !o.kind.is_line()) {
                 self.each_sel(|q| q.stroke = c);
             }
             let mut w = o.stroke_w;
-            if ui.add(egui::Slider::new(&mut w, 1.0..=40.0).text("Thickness")).changed() {
+            if ui.add(crate::theme::kit::Slider::new(&mut w, 1.0..=40.0).text("Thickness")).changed() {
                 self.each_sel(|q| q.stroke_w = w);
             }
         });
         if o.kind.holds_text() {
             ui.separator();
-            ui.menu_button(FONTS[o.font as usize % 4], |ui| {
+            crate::theme::kit::menu_button(ui, FONTS[o.font as usize % 4], |ui| {
                 for (i, f) in FONTS.iter().enumerate() {
-                    if ui.selectable_label(o.font as usize == i, *f).clicked() {
+                    if crate::theme::kit::selectable_label(ui, o.font as usize == i, *f).clicked() {
                         self.each_sel(|q| q.font = i as u8);
                         ui.close();
                     }
@@ -757,7 +760,7 @@ impl Present {
             if crate::theme::icon_btn(ui, "minus", "").on_hover_text("Smaller").clicked() {
                 self.each_sel(|q| q.size = (q.size / 1.12).max(8.0));
             }
-            ui.menu_button(format!("{:.0}", o.size), |ui| {
+            crate::theme::kit::menu_button(ui, format!("{:.0}", o.size), |ui| {
                 for z in [20.0, 28.0, 36.0, 44.0, 56.0, 72.0, 96.0, 128.0, 180.0] {
                     if crate::theme::btn_any(ui, format!("{z:.0}")).clicked() {
                         self.each_sel(|q| q.size = z);
@@ -768,33 +771,43 @@ impl Present {
             if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Bigger").clicked() {
                 self.each_sel(|q| q.size = (q.size * 1.12).min(400.0));
             }
-            if ui.add(egui::Button::new(egui::RichText::new("B").strong()).selected(o.bold)).on_hover_text("Bold (Ctrl+B)").clicked() {
+            if ui
+                .add(crate::theme::kit::Button::new(egui::RichText::new("B").strong()).selected(o.bold))
+                .on_hover_text("Bold (Ctrl+B)")
+                .clicked()
+            {
                 let b = !o.bold;
                 self.each_sel(|q| q.bold = b);
             }
-            if ui.add(egui::Button::new(egui::RichText::new("I").italics()).selected(o.italic)).on_hover_text("Italic (Ctrl+I)").clicked() {
+            if ui
+                .add(crate::theme::kit::Button::new(egui::RichText::new("I").italics()).selected(o.italic))
+                .on_hover_text("Italic (Ctrl+I)")
+                .clicked()
+            {
                 let b = !o.italic;
                 self.each_sel(|q| q.italic = b);
             }
-            let r = ui.add(egui::Button::new(egui::RichText::new("A").strong().color(c32(o.color.rgba(th))))).on_hover_text("Text colour");
+            let r = ui
+                .add(crate::theme::kit::Button::new(egui::RichText::new("A").strong().color(c32(o.color.rgba(th)))))
+                .on_hover_text("Text colour");
             egui::Popup::menu(&r).show(|ui| {
                 if let Some(c) = Self::col_menu(ui, th, o.color, false) {
                     self.each_sel(|q| q.color = c);
                 }
             });
             for (a, g, tip) in [(0u8, "⬅", "Align left"), (1, "↔", "Centre"), (2, "➡", "Align right")] {
-                if ui.add(egui::Button::new(g).selected(o.align == a)).on_hover_text(tip).clicked() {
+                if ui.add(crate::theme::kit::Button::new(g).selected(o.align == a)).on_hover_text(tip).clicked() {
                     self.each_sel(|q| q.align = a);
                 }
             }
             for (a, g, tip) in [(0u8, "⇑", "Top"), (1, "↕", "Middle"), (2, "⤓", "Bottom")] {
-                if ui.add(egui::Button::new(g).selected(o.valign == a)).on_hover_text(tip).clicked() {
+                if ui.add(crate::theme::kit::Button::new(g).selected(o.valign == a)).on_hover_text(tip).clicked() {
                     self.each_sel(|q| q.valign = a);
                 }
             }
             for (a, g, tip) in [(1u8, "•≡", "Bullets"), (2, "1≡", "Numbers")] {
                 if ui
-                    .add(egui::Button::new(g).selected(o.list == a))
+                    .add(crate::theme::kit::Button::new(g).selected(o.list == a))
                     .on_hover_text(format!("{tip} (Tab / Shift+Tab indents while typing)"))
                     .clicked()
                 {
@@ -804,7 +817,7 @@ impl Present {
             }
         }
         ui.separator();
-        ui.menu_button("Arrange ▾", |ui| {
+        crate::theme::kit::menu_button(ui, "Arrange ▾", |ui| {
             ui.set_min_width(200.0);
             let sel = self.sel.clone();
             for (h, n) in [(2i8, "Bring to front"), (1, "Bring forward"), (-1, "Send backward"), (-2, "Send to back")] {
@@ -821,14 +834,14 @@ impl Present {
             }
             ui.separator();
             if ui
-                .add_enabled(sel.len() > 2, egui::Button::new("Distribute across"))
+                .add_enabled(sel.len() > 2, crate::theme::kit::Button::new("Distribute across"))
                 .on_disabled_hover_text("Select at least three things")
                 .clicked()
             {
                 distribute(&mut self.slide().objs, &sel, false);
             }
             if ui
-                .add_enabled(sel.len() > 2, egui::Button::new("Distribute down"))
+                .add_enabled(sel.len() > 2, crate::theme::kit::Button::new("Distribute down"))
                 .on_disabled_hover_text("Select at least three things")
                 .clicked()
             {
@@ -843,9 +856,9 @@ impl Present {
             }
         });
         let next = next_step(self.objs());
-        ui.menu_button(format!("Build: {} ▾", BUILDS[o.build as usize % 4]), |ui| {
+        crate::theme::kit::menu_button(ui, format!("Build: {} ▾", BUILDS[o.build as usize % 4]), |ui| {
             for (i, n) in BUILDS.iter().enumerate() {
-                if ui.selectable_label(o.build as usize == i, *n).clicked() {
+                if crate::theme::kit::selectable_label(ui, o.build as usize == i, *n).clicked() {
                     let st = if i == 0 {
                         0
                     } else if o.build > 0 {
@@ -864,7 +877,7 @@ impl Present {
                 let mut st = o.step as i32;
                 ui.horizontal(|ui| {
                     ui.label("On click");
-                    if ui.add(egui::DragValue::new(&mut st).range(1..=50)).changed() {
+                    if ui.add(crate::theme::kit::DragValue::new(&mut st).range(1..=50)).changed() {
                         self.each_sel(|q| q.step = st as u32);
                     }
                 });
@@ -1130,7 +1143,7 @@ impl Present {
                 egui::FontFamily::Proportional
             };
             let mut text = o.text.clone();
-            let te = egui::TextEdit::multiline(&mut text)
+            let te = crate::theme::kit::TextEdit::multiline(&mut text)
                 .id(egui::Id::unique(("present_edit", id)))
                 .frame(egui::Frame::NONE)
                 .font(egui::FontId::new((o.size * k).max(6.0), fam))
@@ -1236,7 +1249,7 @@ impl Present {
                         self.run(a, &ctx);
                     }
                     ui.add_space(6.0);
-                    if ui.add_sized([ui.available_width(), 28.0], egui::Button::new("+ New slide")).clicked() {
+                    if ui.add_sized([ui.available_width(), 28.0], crate::theme::kit::Button::new("+ New slide")).clicked() {
                         self.run("new", &ctx);
                     }
                 });
@@ -1631,7 +1644,7 @@ impl Tab for Present {
             "present",
             |ui| {
                 ui.separator();
-                ui.menu_button("+ Slide ▾", |ui| {
+                crate::theme::kit::menu_button(ui, "+ Slide ▾", |ui| {
                     for (i, (n, tip)) in LAYOUTS.iter().enumerate() {
                         if crate::theme::btn_any(ui, *n).on_hover_text(*tip).clicked() {
                             let s = self.deck.slide_from_layout(i);
@@ -1646,13 +1659,15 @@ impl Tab for Present {
                 .on_hover_text("New slide after this one");
                 ui.separator();
                 let tb = |ui: &mut egui::Ui, on: bool, t: &str, tip: &str| {
-                    ui.add(egui::Button::new(t).selected(on).min_size(vec2(0.0, crate::theme::size::CONTROL))).on_hover_text(tip).clicked()
+                    ui.add(crate::theme::kit::Button::new(t).selected(on).min_size(vec2(0.0, crate::theme::size::CONTROL)))
+                        .on_hover_text(tip)
+                        .clicked()
                 };
                 if tb(ui, self.tool == Some(Kind::Text), "T  Text", "T - drag on the slide for a text box") {
                     self.tool = Some(Kind::Text);
                 }
                 let shape_on = self.tool.is_some_and(|k| k != Kind::Text);
-                ui.menu_button(if shape_on { "◆ Shape ▾ (placing)" } else { "◆ Shape ▾" }, |ui| {
+                crate::theme::kit::menu_button(ui, if shape_on { "◆ Shape ▾ (placing)" } else { "◆ Shape ▾" }, |ui| {
                     for (k, n) in SHAPES {
                         if crate::theme::btn_any(ui, n).clicked() {
                             self.tool = Some(k);
@@ -1742,7 +1757,9 @@ impl Tab for Present {
                     let s = self.slide();
                     ui.add_sized(
                         ui.available_size(),
-                        egui::TextEdit::multiline(&mut s.notes).hint_text("Presenter notes for this slide").frame(egui::Frame::NONE),
+                        crate::theme::kit::TextEdit::multiline(&mut s.notes)
+                            .hint_text("Presenter notes for this slide")
+                            .frame(egui::Frame::NONE),
                     );
                 },
             );

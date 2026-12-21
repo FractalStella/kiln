@@ -335,7 +335,7 @@ fn folder_menu(ui: &mut egui::Ui, path: &Path, has_color: bool, has_icon: bool, 
             ui.close();
         }
     }
-    ui.menu_button("New scene inside", |ui| {
+    crate::theme::kit::menu_button(ui, "New scene inside", |ui| {
         for (index, label) in ["Flat scene", "3D scene", "Screen scene", "Empty scene"].iter().enumerate() {
             if crate::theme::menu_item(ui, label).clicked() {
                 *cmd = Some(FolderCmd::NewScene(path.to_path_buf(), index));
@@ -1060,7 +1060,7 @@ impl Engine {
                     ui.label(RichText::new("›").color(theme::TEXT_MUTED));
                 }
                 let response: egui::Response = ui.add(
-                    egui::Button::new(
+                    crate::theme::kit::Button::new(
                         RichText::new(name)
                             .color(if index == last { theme::TEXT } else { theme::TEXT_SECONDARY })
                             .size(crate::theme::text::BODY),
@@ -1572,8 +1572,7 @@ Double-click to open. Drop files on it to move them in.",
                                     return;
                                 }
                                 if relative.ends_with(".tmj") || relative.ends_with(".json") && relative.contains("map") {
-                                    if ui
-                                        .button("Import as a map")
+                                    if crate::theme::btn_any(ui, "Import as a map")
                                         .on_hover_text(
                                             "Makes a scene with tile layers, spawn points, warps and events from this Tiled map (in maps/)",
                                         )
@@ -1615,8 +1614,7 @@ Double-click to open. Drop files on it to move them in.",
                                                 &mut folder_cmd,
                                             );
                                             ui.separator();
-                                            if ui
-                                                .button("Save its scripts as a reusable asset…")
+                                            if crate::theme::btn_any(ui, "Save its scripts as a reusable asset…")
                                                 .on_hover_text(
                                                     "Every .gd, .cs and .kn script in this folder, kept together in your library",
                                                 )
@@ -1651,8 +1649,7 @@ Double-click to open. Drop files on it to move them in.",
                                             acts.push(Act::PlayPath(relative.clone()));
                                             ui.close();
                                         }
-                                        if ui
-                                            .button("New inherited scene")
+                                        if crate::theme::btn_any(ui, "New inherited scene")
                                             .on_hover_text("A copy that keeps following this one; change only what differs")
                                             .clicked()
                                         {
@@ -1683,8 +1680,7 @@ Double-click to open. Drop files on it to move them in.",
                                             acts.push(Act::SetMainScene(relative.clone()));
                                             ui.close();
                                         }
-                                        if ui
-                                            .button("New variant of this scene")
+                                        if crate::theme::btn_any(ui, "New variant of this scene")
                                             .on_hover_text("A scene that inherits this one and can change it")
                                             .clicked()
                                         {

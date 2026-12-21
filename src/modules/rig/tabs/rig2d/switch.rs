@@ -197,16 +197,15 @@ impl Rig2d {
         }
         let cur = self.switch_now(id);
         let mut pick: Option<usize> = None;
-        egui::ComboBox::from_id_salt(("swopt", id)).selected_text(names.get(cur).cloned().unwrap_or_else(|| "(none)".into())).show_ui(
-            ui,
-            |ui| {
+        crate::theme::kit::ComboBox::from_id_salt(("swopt", id))
+            .selected_text(names.get(cur).cloned().unwrap_or_else(|| "(none)".into()))
+            .show_ui(ui, |ui| {
                 for (i, n) in names.iter().enumerate() {
-                    if ui.selectable_label(i == cur, format!("{}  {n}", i + 1)).clicked() {
+                    if crate::theme::kit::selectable_label(ui, i == cur, format!("{}  {n}", i + 1)).clicked() {
                         pick = Some(i);
                     }
                 }
-            },
-        );
+            });
         ui.horizontal_wrapped(|ui| {
             for (i, sid) in states.iter().enumerate() {
                 let th = self.sw_thumb(*sid);
@@ -284,7 +283,7 @@ impl Rig2d {
             }
             if let Some(&sid) = states.get(cur) {
                 let mut nm = names[cur].clone();
-                let r = ui.add(egui::TextEdit::singleline(&mut nm).desired_width(110.0).hint_text("option name"));
+                let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut nm).desired_width(110.0).hint_text("option name"));
                 if r.changed() {
                     if let Some(d) = self.doc.as_mut() {
                         d.nodes[sid].name = nm;

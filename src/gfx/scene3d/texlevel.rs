@@ -152,8 +152,7 @@ impl BuildTab {
             if crate::theme::btn(ui, "Match neighbour").on_hover_text("Copy the texture and mapping of the face next to each selected face (also across touching brushes), so it carries on without a seam").clicked() { let r = self.match_neighbour(scene); match r { Ok(n) => { self.commit(scene, "match neighbour"); self.toast(crate::pl(format!("{n} face(s) matched"))); } Err(e) => self.toast(format!("{e:#}")) } }
         });
         ui.horizontal_wrapped(|ui| {
-            if ui
-                .button("Copy")
+            if crate::theme::btn_any(ui, "Copy")
                 .on_hover_text("Copy this face's texture and mapping (Ctrl+Shift+C; Alt+click with Texture faces)")
                 .clicked()
             {
@@ -162,7 +161,7 @@ impl BuildTab {
             }
             let has = self.lv.tx_clip.is_some();
             if ui
-                .add_enabled(has, egui::Button::new("Paste"))
+                .add_enabled(has, crate::theme::kit::Button::new("Paste"))
                 .on_disabled_hover_text("Copy a face's texture first")
                 .on_hover_text("Texture and mapping onto the selected faces (Ctrl+Shift+V; Ctrl+click with Texture faces)")
                 .clicked()
@@ -170,7 +169,7 @@ impl BuildTab {
                 self.paste_mapping(scene, true);
             }
             if ui
-                .add_enabled(has, egui::Button::new("Paste mapping"))
+                .add_enabled(has, crate::theme::kit::Button::new("Paste mapping"))
                 .on_disabled_hover_text("Copy a face's texture first")
                 .on_hover_text("Only the offset, scale, turn and alignment: keep each face's texture")
                 .clicked()
@@ -303,7 +302,7 @@ impl BuildTab {
         }
         ui.vertical(|ui| {
             ui.set_width(150.0);
-            ui.add(egui::TextEdit::singleline(&mut self.lv.tex_q).hint_text("Search textures").desired_width(146.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.lv.tex_q).hint_text("Search textures").desired_width(146.0));
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 for (k, l, t) in [
@@ -312,7 +311,7 @@ impl BuildTab {
                     (2, "Recent", "The ones you used last, newest first"),
                     (3, "Starred", "Your starred textures (right-click one: Star)"),
                 ] {
-                    if ui.selectable_label(self.lv.tex_filter == k, l).on_hover_text(t).clicked() {
+                    if crate::theme::kit::selectable_label(ui, self.lv.tex_filter == k, l).on_hover_text(t).clicked() {
                         self.lv.tex_filter = k;
                     }
                 }

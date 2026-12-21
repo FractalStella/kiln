@@ -103,28 +103,27 @@ impl Code {
             theme::dialog_look(ui);
             egui::Grid::new("code_settings").num_columns(2).spacing(vec2(16.0, 6.0)).show(ui, |ui| {
                 ui.label("Font size");
-                ui.add(egui::Slider::new(&mut s.font_size, 9.0..=24.0).step_by(0.5));
+                ui.add(crate::theme::kit::Slider::new(&mut s.font_size, 9.0..=24.0).step_by(0.5));
                 ui.end_row();
                 ui.label("Tab size");
-                ui.add(egui::Slider::new(&mut s.tab_size, 1..=8));
+                ui.add(crate::theme::kit::Slider::new(&mut s.tab_size, 1..=8));
                 ui.end_row();
                 ui.label("Colours");
-                egui::ComboBox::from_id_salt("code_theme")
+                crate::theme::kit::ComboBox::from_id_salt("code_theme")
                     .selected_text(CODE_THEMES[(s.theme as usize).min(CODE_THEMES.len() - 1)])
                     .show_ui(ui, |ui| {
                         for (i, t) in CODE_THEMES.iter().enumerate() {
-                            ui.selectable_value(&mut s.theme, i as u8, *t);
+                            crate::theme::kit::selectable_value(ui, &mut s.theme, i as u8, *t);
                         }
                     });
                 ui.end_row();
                 ui.label("Keys");
-                egui::ComboBox::from_id_salt("code_keys").selected_text(if s.jetbrains_keys { "JetBrains" } else { "VS Code" }).show_ui(
-                    ui,
-                    |ui| {
-                        ui.selectable_value(&mut s.jetbrains_keys, false, "VS Code");
-                        ui.selectable_value(&mut s.jetbrains_keys, true, "JetBrains");
-                    },
-                );
+                crate::theme::kit::ComboBox::from_id_salt("code_keys")
+                    .selected_text(if s.jetbrains_keys { "JetBrains" } else { "VS Code" })
+                    .show_ui(ui, |ui| {
+                        crate::theme::kit::selectable_value(ui, &mut s.jetbrains_keys, false, "VS Code");
+                        crate::theme::kit::selectable_value(ui, &mut s.jetbrains_keys, true, "JetBrains");
+                    });
                 ui.end_row();
                 for (label, v) in [
                     ("Line numbers", &mut s.line_numbers),
@@ -137,7 +136,7 @@ impl Code {
                     ("Save by itself", &mut s.auto_save),
                 ] {
                     ui.label(label);
-                    ui.checkbox(v, "");
+                    crate::theme::kit::checkbox(ui, v, "");
                     ui.end_row();
                 }
             });
@@ -197,7 +196,7 @@ impl Code {
                 theme::dialog_look(ui);
                 ui.label(RichText::new(names.join(", ")).color(theme::TEXT));
                 ui.horizontal(|ui| {
-                    if ui.add(egui::Button::new("Save").fill(theme::ACCENT_FILL)).clicked() {
+                    if ui.add(crate::theme::kit::Button::new("Save").fill(theme::ACCENT_FILL)).clicked() {
                         choice = Some(0);
                     }
                     if crate::theme::btn_any(ui, theme::danger("Don't save")).clicked() {
@@ -269,7 +268,7 @@ impl Code {
             .anchor(egui::Align2::CENTER_TOP, vec2(0.0, 80.0))
             .show(ctx, |ui| {
                 theme::dialog_look(ui);
-                let r = ui.add(egui::TextEdit::singleline(&mut p.query).desired_width(480.0).hint_text("Command"));
+                let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut p.query).desired_width(480.0).hint_text("Command"));
                 r.request_focus();
                 if ui.input(|i| i.key_pressed(Key::ArrowDown)) {
                     p.sel = (p.sel + 1).min(cmds.len().saturating_sub(1));
@@ -282,7 +281,7 @@ impl Code {
                 }
                 let enter = ui.input(|i| i.key_pressed(Key::Enter));
                 for (i, (id, label)) in cmds.iter().enumerate() {
-                    if ui.selectable_label(i == p.sel, label).clicked() || (enter && i == p.sel) {
+                    if crate::theme::kit::selectable_label(ui, i == p.sel, label).clicked() || (enter && i == p.sel) {
                         run = Some(id.clone());
                     }
                 }

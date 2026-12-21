@@ -20,12 +20,12 @@ pub fn fit_size(dev: &wgpu::Device, s: u32) -> u32 {
 }
 pub fn size_combo(ui: &mut egui::Ui, dev: &wgpu::Device, id: &str, size: &mut u32, label: impl Fn(u32) -> String) -> bool {
     let before = *size;
-    egui::ComboBox::from_id_salt(id).selected_text(label(*size)).show_ui(ui, |ui| {
+    crate::theme::kit::ComboBox::from_id_salt(id).selected_text(label(*size)).show_ui(ui, |ui| {
         for &s in SIZES {
             if size_fits(dev, s) {
-                ui.selectable_value(size, s, label(s));
+                crate::theme::kit::selectable_value(ui, size, s, label(s));
             } else {
-                ui.add_enabled(false, egui::Button::selectable(false, label(s))).on_disabled_hover_text(format!(
+                ui.add_enabled(false, crate::theme::kit::Button::selectable(false, label(s))).on_disabled_hover_text(format!(
                     "Too large for this GPU (max texture {} px, max buffer {} MiB)",
                     dev.limits().max_texture_dimension_2d,
                     dev.limits().max_buffer_size >> 20
@@ -94,7 +94,7 @@ pub fn params_ui(ui: &mut egui::Ui, params: &[ParamDef], colors: &[ColorDef], v:
     let mut ch = Change::default();
     for (i, c) in colors.iter().enumerate() {
         ui.horizontal_wrapped(|ui| {
-            let r = ui.color_edit_button_srgb(&mut v.c[i]);
+            let r = crate::theme::kit::color_edit_button_srgb(ui, &mut v.c[i]);
             ch = ch.or(Change { changed: r.changed(), released: r.changed() });
             ui.label(c.label);
         });
@@ -430,7 +430,7 @@ impl AnimPanel {
         let mut changed = false;
         ui.horizontal_wrapped(|ui| {
             for (k, label, desc) in anim::EFFECTS {
-                if ui.selectable_label(self.o.kind == *k, *label).on_hover_text(*desc).clicked() {
+                if crate::theme::kit::selectable_label(ui, self.o.kind == *k, *label).on_hover_text(*desc).clicked() {
                     self.o.kind = (*k).into();
                     changed = true;
                 }
@@ -462,7 +462,12 @@ impl AnimPanel {
                     .iter()
                     .enumerate()
                     {
-                        if ui.add_sized([30.0, 22.0], egui::Button::new(*ch).selected(self.o.dir_x == *dx && self.o.dir_y == *dy)).clicked()
+                        if ui
+                            .add_sized(
+                                [30.0, 22.0],
+                                crate::theme::kit::Button::new(*ch).selected(self.o.dir_x == *dx && self.o.dir_y == *dy),
+                            )
+                            .clicked()
                             && (*dx != 0 || *dy != 0)
                         {
                             self.o.dir_x = *dx;
@@ -477,11 +482,11 @@ impl AnimPanel {
             }
             if k == "spin" {
                 ui.horizontal_wrapped(|ui| {
-                    if ui.selectable_label(self.o.spin >= 0.0, "clockwise").clicked() {
+                    if crate::theme::kit::selectable_label(ui, self.o.spin >= 0.0, "clockwise").clicked() {
                         self.o.spin = 1.0;
                         changed = true;
                     }
-                    if ui.selectable_label(self.o.spin < 0.0, "counter").clicked() {
+                    if crate::theme::kit::selectable_label(ui, self.o.spin < 0.0, "counter").clicked() {
                         self.o.spin = -1.0;
                         changed = true;
                     }
@@ -547,9 +552,9 @@ impl AnimPanel {
                 ui.label("x");
                 ui.add(crate::theme::drag_value(&mut self.flip.rows).range(1..=16));
                 ui.label("frame px");
-                egui::ComboBox::from_id_salt("flip_px").selected_text(self.flip.frame_px.to_string()).show_ui(ui, |ui| {
+                crate::theme::kit::ComboBox::from_id_salt("flip_px").selected_text(self.flip.frame_px.to_string()).show_ui(ui, |ui| {
                     for n in [32, 64, 128, 256, 512] {
-                        ui.selectable_value(&mut self.flip.frame_px, n, n.to_string());
+                        crate::theme::kit::selectable_value(ui, &mut self.flip.frame_px, n, n.to_string());
                     }
                 });
             });
@@ -557,8 +562,7 @@ impl AnimPanel {
                 ui.label("loop seconds");
                 ui.add(crate::theme::drag_value(&mut self.flip.duration).range(0.1..=30.0).speed(0.05));
             });
-            if ui
-                .button("Bake flipbook texture")
+            if crate::theme::btn_any(ui, "Bake flipbook texture")
                 .on_hover_text("Renders the animation on the GPU into a sprite sheet and publishes it as a shared texture")
                 .clicked()
             {

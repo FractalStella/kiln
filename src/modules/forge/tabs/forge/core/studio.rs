@@ -416,7 +416,7 @@ pub(super) fn gacha_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
     theme::row(ui, |ui| {
         ui.vertical(|ui| { ui.set_width(160.0);
             let n = st.gacha["banners"].as_array().map(|a| a.len()).unwrap_or(0);
-            for i in 0..n { let name = st.gacha["banners"][i]["name"].as_str().unwrap_or("banner").to_string(); if ui.selectable_label(st.gsel == i, name).clicked() { st.gsel = i; st.sim = None; } }
+            for i in 0..n { let name = st.gacha["banners"][i]["name"].as_str().unwrap_or("banner").to_string(); if crate::theme::kit::selectable_label(ui, st.gsel == i, name).clicked() { st.gsel = i; st.sim = None; } }
             if crate::theme::btn(ui, "+ Banner").clicked() { st.gadd = true; }
             if std::mem::take(&mut st.gadd) { let id = format!("banner{}", n + 1); if let Some(a) = st.gacha["banners"].as_array_mut() { a.push(json!({"id": id, "name": "New banner", "cost": {"currency": "gems", "amount": 160}, "top": "5", "mid": "4", "rates": {"5": 0.006, "4": 0.051, "3": 0.943}, "pool": {"5": [], "4": [], "3": []}, "featured": {}, "featured_rate": 0.5, "pity": {"hard": 90, "soft_start": 74, "soft_step": 0.06, "guarantee_mid_in": 10}, "spark": 300})); } st.gsel = n; save = true; }
         });
@@ -427,22 +427,22 @@ pub(super) fn gacha_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
             ui.vertical(|ui| { let mut ch = false; let mut del = false;
             { let b = &mut st.gacha["banners"][sel];
               theme::section(ui, "Banner"); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "A banner is one pool you can pull from. The id is used by scripts, the name is what players see.
-");               for (k, l) in [("id", "Id"), ("name", "Name")] { row(ui, l, |ui| { let mut s = b[k].as_str().unwrap_or("").to_string(); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(200.0)).changed() { b[k] = json!(s); ch = true; } }); }
-              theme::section(ui, "Price");               row(ui, "Cost per pull", |ui| { let mut a = b["cost"]["amount"].as_i64().unwrap_or(0); if ui.add(egui::DragValue::new(&mut a).range(0..=1_000_000)).changed() { b["cost"]["amount"] = json!(a); ch = true; } let mut c = b["cost"]["currency"].as_str().unwrap_or("gems").to_string(); if ui.add(egui::TextEdit::singleline(&mut c).desired_width(90.0)).changed() { b["cost"]["currency"] = json!(c); ch = true; } });
+");               for (k, l) in [("id", "Id"), ("name", "Name")] { row(ui, l, |ui| { let mut s = b[k].as_str().unwrap_or("").to_string(); if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(200.0)).changed() { b[k] = json!(s); ch = true; } }); }
+              theme::section(ui, "Price");               row(ui, "Cost per pull", |ui| { let mut a = b["cost"]["amount"].as_i64().unwrap_or(0); if ui.add(crate::theme::kit::DragValue::new(&mut a).range(0..=1_000_000)).changed() { b["cost"]["amount"] = json!(a); ch = true; } let mut c = b["cost"]["currency"].as_str().unwrap_or("gems").to_string(); if ui.add(crate::theme::kit::TextEdit::singleline(&mut c).desired_width(90.0)).changed() { b["cost"]["currency"] = json!(c); ch = true; } });
               theme::section(ui, "Odds"); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Chance of each rarity on a normal pull, in percent. They should add up to 100."); 
               let keys: Vec<String> = b["rates"].as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
-              for k in keys { row(ui, &format!("Rate of {k}-star (%)"), |ui| { let mut v = b["rates"][&k].as_f64().unwrap_or(0.0) * 100.0; if ui.add(egui::DragValue::new(&mut v).range(0.0..=100.0).speed(0.05).fixed_decimals(2)).changed() { b["rates"][&k] = json!(v / 100.0); ch = true; } }); }
+              for k in keys { row(ui, &format!("Rate of {k}-star (%)"), |ui| { let mut v = b["rates"][&k].as_f64().unwrap_or(0.0) * 100.0; if ui.add(crate::theme::kit::DragValue::new(&mut v).range(0.0..=100.0).speed(0.05).fixed_decimals(2)).changed() { b["rates"][&k] = json!(v / 100.0); ch = true; } }); }
               theme::section(ui, "Pity (guarantees)"); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Pity guarantees a top item. Soft pity raises the odds before that."); 
-              for (k, l, hi) in [("hard", "Hard pity (pulls)", 1000), ("soft_start", "Soft pity starts at", 1000), ("guarantee_mid_in", "Guaranteed 4-star every", 100)] { row(ui, l, |ui| { let mut v = b["pity"][k].as_i64().unwrap_or(0); if ui.add(egui::DragValue::new(&mut v).range(0..=hi)).changed() { b["pity"][k] = json!(v); ch = true; } }); }
-              row(ui, "Soft pity step (%)", |ui| { let mut v = b["pity"]["soft_step"].as_f64().unwrap_or(0.06) * 100.0; if ui.add(egui::DragValue::new(&mut v).range(0.0..=100.0).speed(0.1).fixed_decimals(1)).changed() { b["pity"]["soft_step"] = json!(v / 100.0); ch = true; } });
-              row(ui, "Featured win chance (%)", |ui| { let mut v = b["featured_rate"].as_f64().unwrap_or(0.5) * 100.0; if ui.add(egui::DragValue::new(&mut v).range(0.0..=100.0)).changed() { b["featured_rate"] = json!(v / 100.0); ch = true; } });
-              row(ui, "Spark at (pulls)", |ui| { let mut v = b["spark"].as_i64().unwrap_or(0); if ui.add(egui::DragValue::new(&mut v).range(0..=10000)).changed() { b["spark"] = json!(v); ch = true; } });
+              for (k, l, hi) in [("hard", "Hard pity (pulls)", 1000), ("soft_start", "Soft pity starts at", 1000), ("guarantee_mid_in", "Guaranteed 4-star every", 100)] { row(ui, l, |ui| { let mut v = b["pity"][k].as_i64().unwrap_or(0); if ui.add(crate::theme::kit::DragValue::new(&mut v).range(0..=hi)).changed() { b["pity"][k] = json!(v); ch = true; } }); }
+              row(ui, "Soft pity step (%)", |ui| { let mut v = b["pity"]["soft_step"].as_f64().unwrap_or(0.06) * 100.0; if ui.add(crate::theme::kit::DragValue::new(&mut v).range(0.0..=100.0).speed(0.1).fixed_decimals(1)).changed() { b["pity"]["soft_step"] = json!(v / 100.0); ch = true; } });
+              row(ui, "Featured win chance (%)", |ui| { let mut v = b["featured_rate"].as_f64().unwrap_or(0.5) * 100.0; if ui.add(crate::theme::kit::DragValue::new(&mut v).range(0.0..=100.0)).changed() { b["featured_rate"] = json!(v / 100.0); ch = true; } });
+              row(ui, "Spark at (pulls)", |ui| { let mut v = b["spark"].as_i64().unwrap_or(0); if ui.add(crate::theme::kit::DragValue::new(&mut v).range(0..=10000)).changed() { b["spark"] = json!(v); ch = true; } });
               theme::section(ui, "Items in the pool"); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Type the ids of items separated by commas."); 
               let top = b["top"].as_str().unwrap_or("5").to_string();
-              for (k, l) in [("pool", "Top pool (comma)"), ("featured", "Featured (comma)")] { row(ui, l, |ui| { let mut s = strs(&b[k][top.as_str()]).join(", "); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(260.0)).changed() { b[k][top.as_str()] = json!(s.split(',').map(|x| x.trim()).filter(|x| !x.is_empty()).collect::<Vec<_>>()); ch = true; } }); }
+              for (k, l) in [("pool", "Top pool (comma)"), ("featured", "Featured (comma)")] { row(ui, l, |ui| { let mut s = strs(&b[k][top.as_str()]).join(", "); if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(260.0)).changed() { b[k][top.as_str()] = json!(s.split(',').map(|x| x.trim()).filter(|x| !x.is_empty()).collect::<Vec<_>>()); ch = true; } }); }
             }
             theme::section(ui, "Test the odds"); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Runs this banner's rules many times in Kiln. The game rolls its own random numbers, so this is the long-run odds.");
-            theme::row(ui, |ui| { ui.add(egui::DragValue::new(&mut st.sim_n).range(1_000..=5_000_000).speed(1000.0).prefix("pulls: ")); if theme::primary_button(ui, "", "Simulate", "Run the pity rules this many times").clicked() { st.sim = Some(simulate(&st.gacha["banners"][sel], st.sim_n, 7)); } if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete banner").color(crate::theme::DANGER)).clicked() { del = true; } });
+            theme::row(ui, |ui| { ui.add(crate::theme::kit::DragValue::new(&mut st.sim_n).range(1_000..=5_000_000).speed(1000.0).prefix("pulls: ")); if theme::primary_button(ui, "", "Simulate", "Run the pity rules this many times").clicked() { st.sim = Some(simulate(&st.gacha["banners"][sel], st.sim_n, 7)); } if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete banner").color(crate::theme::DANGER)).clicked() { del = true; } });
             if let Some(s) = &st.sim { let n = s.pulls.max(1) as f64;
                 ui.label(RichText::new(format!("Top rarity: {:.3}% ({} pulls on average, worst streak {}).  Mid: {:.2}%.  Featured wins: {:.1}% of top pulls ({} lost 50/50s).", s.top as f64 / n * 100.0, s.avg_gap.round(), s.max_gap, s.mid as f64 / n * 100.0, if s.top > 0 { s.featured as f64 / s.top as f64 * 100.0 } else { 0.0 }, s.lost_5050)).size(crate::theme::text::BODY).color(theme::TEXT));
                 ui.label(RichText::new(s.counts.iter().map(|(k, c)| format!("{k}-star {:.2}%", *c as f64 / n * 100.0)).collect::<Vec<_>>().join("   ")).size(crate::theme::text::BODY).color(theme::TEXT_MUTED)); }
@@ -472,7 +472,7 @@ pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
                 for (k, l, w) in [("id", "Id", 120.0), ("name", "Name", 200.0), ("desc", "Description", 320.0), ("tag", "Tag", 120.0)] {
                     row(ui, l, |ui| {
                         let mut s = g[k].as_str().unwrap_or("").to_string();
-                        if ui.add(egui::TextEdit::singleline(&mut s).desired_width(w)).changed() {
+                        if ui.add(crate::theme::kit::TextEdit::singleline(&mut s).desired_width(w)).changed() {
                             g[k] = json!(s);
                             save = true;
                         }
@@ -480,7 +480,7 @@ pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
                 }
                 row(ui, "Hidden", |ui| {
                     let mut h = g["hidden"].as_bool().unwrap_or(false);
-                    if ui.checkbox(&mut h, "").on_hover_text("Secret in lists until earned").changed() {
+                    if crate::theme::kit::checkbox(ui, &mut h, "").on_hover_text("Secret in lists until earned").changed() {
                         g["hidden"] = json!(h);
                         save = true;
                     }
@@ -488,7 +488,7 @@ pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
                 row(ui, "Count to", |ui| {
                     let mut t = g["target"].as_i64().unwrap_or(0);
                     if ui
-                        .add(egui::DragValue::new(&mut t).range(0..=i64::MAX))
+                        .add(crate::theme::kit::DragValue::new(&mut t).range(0..=i64::MAX))
                         .on_hover_text("0: earned by grant(id). Above 0: earned when progress(id, value) reaches it")
                         .changed()
                     {
@@ -499,7 +499,7 @@ pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
                 row(ui, "Needs", |ui| {
                     let mut n = g["needs"].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join(", ");
                     if ui
-                        .add(egui::TextEdit::singleline(&mut n).desired_width(320.0))
+                        .add(crate::theme::kit::TextEdit::singleline(&mut n).desired_width(320.0))
                         .on_hover_text("Goal ids, separated by commas: earned once all of them are")
                         .changed()
                     {
@@ -568,11 +568,11 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
         ui.separator();
         let cur = st.lang.clone();
         let mut pick: Option<String> = None;
-        egui::ComboBox::from_id_salt("txt_lang")
+        crate::theme::kit::ComboBox::from_id_salt("txt_lang")
             .selected_text(if cur.is_empty() { "no language yet".into() } else { cur.clone() })
             .show_ui(ui, |ui| {
                 for l in &st.langs {
-                    if ui.selectable_label(&cur == l, l).clicked() {
+                    if crate::theme::kit::selectable_label(ui, &cur == l, l).clicked() {
                         pick = Some(l.clone());
                     }
                 }
@@ -585,7 +585,7 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
             st.table = read_table(proj, &l);
             st.lang = l;
         }
-        ui.add(egui::TextEdit::singleline(&mut st.new_lang).hint_text("es, fr, ja…").desired_width(70.0));
+        ui.add(crate::theme::kit::TextEdit::singleline(&mut st.new_lang).hint_text("es, fr, ja…").desired_width(70.0));
         if crate::theme::btn(ui, "+ Language").clicked() {
             let l = st.new_lang.trim().to_lowercase();
             if !l.is_empty() && !st.langs.contains(&l) {
@@ -638,8 +638,7 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
                 Err(e) => e.to_string(),
             };
         }
-        if ui
-            .button("Fill blanks with source")
+        if crate::theme::btn_any(ui, "Fill blanks with source")
             .on_hover_text("Copies the original line into every empty slot so the game never shows a gap")
             .clicked()
         {
@@ -689,7 +688,7 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
         ui.label("Font for this language").on_hover_text(
             "Replaces the project's main font (Project Settings > GUI > Theme > Custom Font) in this language. Without a main font Godot uses the system's fonts.",
         );
-        if ui.add(egui::TextEdit::singleline(&mut font).hint_text("res://fonts/….ttf").desired_width(200.0)).changed() {
+        if ui.add(crate::theme::kit::TextEdit::singleline(&mut font).hint_text("res://fonts/….ttf").desired_width(200.0)).changed() {
             if font.trim().is_empty() {
                 fonts.remove(&st.lang);
             } else {
@@ -726,7 +725,7 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
             }
         });
     }
-    ui.add(egui::TextEdit::singleline(&mut st.filter).hint_text("filter").desired_width(200.0));
+    ui.add(crate::theme::kit::TextEdit::singleline(&mut st.filter).hint_text("filter").desired_width(200.0));
     egui::ScrollArea::vertical().id_salt("txt_rows").max_height(340.0).show(ui, |ui| {
         let keys: Vec<String> = st
             .source
@@ -742,7 +741,7 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
                     egui::Label::new(RichText::new(&st.source[&k]).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY)).truncate(),
                 );
                 let mut t = st.table.get(&k).cloned().unwrap_or_default();
-                let edit = ui.add(egui::TextEdit::singleline(&mut t).desired_width(320.0));
+                let edit = ui.add(crate::theme::kit::TextEdit::singleline(&mut t).desired_width(320.0));
                 if edit.changed() {
                     st.table.insert(k.clone(), t.clone());
                     st.tdirty = true;
@@ -754,7 +753,10 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
                 let mut notes: BTreeMap<String, String> =
                     ui.data(|d| d.get_temp(note_id)).unwrap_or_else(|| super::loc_extra::read_map(proj, "_notes.json"));
                 let mut note = notes.get(&k).cloned().unwrap_or_default();
-                if ui.add(egui::TextEdit::singleline(&mut note).hint_text("note for translators").desired_width(160.0)).changed() {
+                if ui
+                    .add(crate::theme::kit::TextEdit::singleline(&mut note).hint_text("note for translators").desired_width(160.0))
+                    .changed()
+                {
                     if note.is_empty() {
                         notes.remove(&k);
                     } else {

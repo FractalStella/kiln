@@ -92,7 +92,7 @@ pub fn stack_editor(
         let uid = it.uid;
         crate::theme::group().show(ui, |ui| {
             ui.horizontal(|ui| {
-                if ui.checkbox(&mut it.on, "").on_hover_text("Enable (keyable: right-click the key button)").changed() {
+                if crate::theme::kit::checkbox(ui, &mut it.on, "").on_hover_text("Enable (keyable: right-click the key button)").changed() {
                     changed = true;
                     released = true;
                 }
@@ -159,7 +159,7 @@ pub fn stack_editor(
                             }
                             PKind::Toggle => {
                                 let mut on = it.param(p.key) > 0.5;
-                                if ui.checkbox(&mut on, p.label).changed() {
+                                if crate::theme::kit::checkbox(ui, &mut on, p.label).changed() {
                                     it.params.insert(p.key.into(), on as u32 as f32);
                                     changed = true;
                                     released = true;
@@ -170,11 +170,14 @@ pub fn stack_editor(
                                 let b = ix;
                                 ui.horizontal(|ui| {
                                     ui.label(p.label);
-                                    egui::ComboBox::from_id_salt((salt, uid, p.key)).selected_text(opts[ix]).show_ui(ui, |ui| {
-                                        for (k, o) in opts.iter().enumerate() {
-                                            ui.selectable_value(&mut ix, k, *o);
-                                        }
-                                    });
+                                    crate::theme::kit::ComboBox::from_id_salt((salt, uid, p.key)).selected_text(opts[ix]).show_ui(
+                                        ui,
+                                        |ui| {
+                                            for (k, o) in opts.iter().enumerate() {
+                                                crate::theme::kit::selectable_value(ui, &mut ix, k, *o);
+                                            }
+                                        },
+                                    );
                                 });
                                 if ix != b {
                                     it.params.insert(p.key.into(), ix as f32);
@@ -200,8 +203,7 @@ pub fn stack_editor(
                         .default_open(false)
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
-                                if ui
-                                    .checkbox(&mut it.play, "play")
+                                if crate::theme::kit::checkbox(ui, &mut it.play, "play")
                                     .on_hover_text("Off = the effect holds one frame (set by the time offset)")
                                     .changed()
                                 {
@@ -230,18 +232,18 @@ pub fn stack_editor(
                             it.light = Some(l);
                             changed = true;
                         }
-                        if ui.selectable_label(*sel_light == Some(uid), "show handle in preview").clicked() {
+                        if crate::theme::kit::selectable_label(ui, *sel_light == Some(uid), "show handle in preview").clicked() {
                             *sel_light = if *sel_light == Some(uid) { None } else { Some(uid) };
                         }
                     }
                     ui.horizontal(|ui| {
                         let mut b = it.blend as usize;
-                        egui::ComboBox::from_id_salt((salt, uid, "blend"))
+                        crate::theme::kit::ComboBox::from_id_salt((salt, uid, "blend"))
                             .selected_text(format!("blend: {}", lang::BLEND_NAMES[b.min(8)]))
                             .width(130.0)
                             .show_ui(ui, |ui| {
                                 for (k, nme) in lang::BLEND_NAMES.iter().enumerate() {
-                                    ui.selectable_value(&mut b, k, *nme);
+                                    crate::theme::kit::selectable_value(ui, &mut b, k, *nme);
                                 }
                             });
                         if b as u8 != it.blend {
@@ -257,12 +259,12 @@ pub fn stack_editor(
                             }
                         }
                         let mut m = it.mask as usize;
-                        egui::ComboBox::from_id_salt((salt, uid, "mask"))
+                        crate::theme::kit::ComboBox::from_id_salt((salt, uid, "mask"))
                             .selected_text(format!("mask: {}", ["all", "on content", "behind"][m.min(2)]))
                             .width(130.0)
                             .show_ui(ui, |ui| {
                                 for (k, nme) in lang::MASK_NAMES.iter().enumerate() {
-                                    ui.selectable_value(&mut m, k, *nme);
+                                    crate::theme::kit::selectable_value(ui, &mut m, k, *nme);
                                 }
                             });
                         if m as u8 != it.mask {
@@ -380,7 +382,7 @@ impl FxLab {
         });
         egui::ScrollArea::vertical().id_salt("fx_stacks").max_height(120.0).show(ui, |ui| {
             for i in 0..self.stacks.len() {
-                if ui.selectable_label(self.cur == i, &self.stacks[i].name).clicked() {
+                if crate::theme::kit::selectable_label(ui, self.cur == i, &self.stacks[i].name).clicked() {
                     self.cur = i;
                     self.sel_light = None;
                 }
@@ -394,7 +396,10 @@ impl FxLab {
                 ui.label(RichText::new(g).small().color(crate::theme::ACCENT));
                 for t in lib::TEMPLATES.iter().filter(|t| t.group == g) {
                     if ui
-                        .add_sized([ui.available_width(), 20.0], egui::Button::new(t.label).wrap_mode(egui::TextWrapMode::Truncate))
+                        .add_sized(
+                            [ui.available_width(), 20.0],
+                            crate::theme::kit::Button::new(t.label).wrap_mode(egui::TextWrapMode::Truncate),
+                        )
                         .on_hover_text(t.desc)
                         .clicked()
                     {
@@ -419,7 +424,7 @@ impl FxLab {
         ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
             ui.label("name");
-            ui.text_edit_singleline(&mut st.name);
+            crate::theme::kit::text_edit_singleline(ui, &mut st.name);
         });
         if st.items.is_empty() {
             ui.weak("Empty - pick templates on the left.");
@@ -467,7 +472,7 @@ impl FxLab {
         let act: Vec<&FxItem> = st.items.iter().filter(|i| i.active()).collect();
         ui.horizontal_wrapped(|ui| {
             for (i, it) in act.iter().enumerate() {
-                ui.selectable_value(&mut self.show_code, i, it.template().unwrap().label);
+                crate::theme::kit::selectable_value(ui, &mut self.show_code, i, it.template().unwrap().label);
             }
         });
         if let Some(it) = act.get(self.show_code.min(act.len().saturating_sub(1))) {
@@ -577,17 +582,17 @@ impl FxLab {
                     ui.horizontal(|ui| {
                         ui.label("Preview on");
                         let cur = self.src.and_then(|id| cx.shared.texture(id)).map_or("demo scene".to_string(), |t| t.name.clone());
-                        egui::ComboBox::from_id_salt("fx_src").selected_text(cur).width(130.0).show_ui(ui, |ui| {
-                            if ui.selectable_label(self.src.is_none(), "demo scene").clicked() {
+                        crate::theme::kit::ComboBox::from_id_salt("fx_src").selected_text(cur).width(130.0).show_ui(ui, |ui| {
+                            if crate::theme::kit::selectable_label(ui, self.src.is_none(), "demo scene").clicked() {
                                 self.src = None;
                             }
                             for t in &cx.shared.textures {
-                                if ui.selectable_label(self.src == Some(t.id), &t.name).clicked() {
+                                if crate::theme::kit::selectable_label(ui, self.src == Some(t.id), &t.name).clicked() {
                                     self.src = Some(t.id);
                                 }
                             }
                         });
-                        ui.checkbox(&mut self.play, "animate");
+                        crate::theme::kit::checkbox(ui, &mut self.play, "animate");
                         ui.weak(format!("t = {:.1}s", self.time));
                     })
                 });

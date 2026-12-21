@@ -432,7 +432,9 @@ impl BuildTab {
                     3.0,
                     egui::Color32::from_rgb((colour[0] * 255.0) as u8, (colour[1] * 255.0) as u8, (colour[2] * 255.0) as u8),
                 );
-                if ui.selectable_label(slot.is_some() && *slot == self.active_mat, format!("{name}  ({count})")).clicked() {
+                if crate::theme::kit::selectable_label(ui, slot.is_some() && *slot == self.active_mat, format!("{name}  ({count})"))
+                    .clicked()
+                {
                     if slot.is_some() {
                         self.active_mat = *slot;
                     }
@@ -444,7 +446,7 @@ impl BuildTab {
         ui.horizontal_wrapped(|ui| {
             let active = self.active_mat;
             if ui
-                .add_enabled(active.is_some(), egui::Button::new("Assign"))
+                .add_enabled(active.is_some(), crate::theme::kit::Button::new("Assign"))
                 .on_disabled_hover_text("Pick a material slot first")
                 .on_hover_text(if editing {
                     "Give the selected faces the active material"
@@ -456,14 +458,14 @@ impl BuildTab {
                 choose = Some((active, 1));
             }
             if ui
-                .add_enabled(active.is_some() && self.sel.mode != Mode::Object, egui::Button::new("Select"))
+                .add_enabled(active.is_some() && self.sel.mode != Mode::Object, crate::theme::kit::Button::new("Select"))
                 .on_disabled_hover_text("Press Tab first")
                 .clicked()
             {
                 choose = Some((active, 2));
             }
             if ui
-                .add_enabled(active.is_some() && self.sel.mode != Mode::Object, egui::Button::new("Deselect"))
+                .add_enabled(active.is_some() && self.sel.mode != Mode::Object, crate::theme::kit::Button::new("Deselect"))
                 .on_disabled_hover_text("Press Tab first")
                 .clicked()
             {
@@ -522,10 +524,10 @@ impl BuildTab {
                 let now = m.map(kind);
                 let shown = now.and_then(|t| shared.texture(t)).map_or("- none -".to_string(), |t| t.name.clone());
                 let mut pick = now;
-                egui::ComboBox::from_id_salt(("material_map", kind.label())).selected_text(shown).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut pick, None, "- none -");
+                crate::theme::kit::ComboBox::from_id_salt(("material_map", kind.label())).selected_text(shown).show_ui(ui, |ui| {
+                    crate::theme::kit::selectable_value(ui, &mut pick, None, "- none -");
                     for t in &shared.textures {
-                        ui.selectable_value(&mut pick, Some(t.id), &t.name);
+                        crate::theme::kit::selectable_value(ui, &mut pick, Some(t.id), &t.name);
                     }
                 });
                 if pick != now {
@@ -562,7 +564,10 @@ impl BuildTab {
                 ui.add_sized([110.0, 18.0], egui::Label::new("Specular tint"));
                 crate::theme::color_rgb(ui, &mut c.specular_tint);
             });
-            if ui.add_enabled(!c.plain(), egui::Button::new("Reset these")).on_disabled_hover_text("Nothing has been changed yet").clicked()
+            if ui
+                .add_enabled(!c.plain(), crate::theme::kit::Button::new("Reset these"))
+                .on_disabled_hover_text("Nothing has been changed yet")
+                .clicked()
             {
                 c = Coat { height_scale: c.height_scale, ..Default::default() };
             }
@@ -708,10 +713,10 @@ impl BuildTab {
             };
             let shown = now.and_then(|t| shared.texture(t)).map_or("- none -".to_string(), |t| t.name.clone());
             let mut pick = now;
-            egui::ComboBox::from_id_salt("world_texture").selected_text(shown).show_ui(ui, |ui| {
-                ui.selectable_value(&mut pick, None, "- none -");
+            crate::theme::kit::ComboBox::from_id_salt("world_texture").selected_text(shown).show_ui(ui, |ui| {
+                crate::theme::kit::selectable_value(ui, &mut pick, None, "- none -");
                 for t in &shared.textures {
-                    ui.selectable_value(&mut pick, Some(t.id), &t.name);
+                    crate::theme::kit::selectable_value(ui, &mut pick, Some(t.id), &t.name);
                 }
             });
             if pick != now {
@@ -727,8 +732,7 @@ impl BuildTab {
                 scene.touch();
                 self.commit(scene, "world picture");
             }
-            if ui
-                .button("Load a 360° picture…")
+            if crate::theme::btn_any(ui, "Load a 360° picture…")
                 .on_hover_text("A .hdr, .png or .jpg that wraps all the way round. It lights the models and shows in reflections")
                 .clicked()
             {

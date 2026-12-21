@@ -41,8 +41,7 @@ pub(super) fn module_menu(
             }
         }
         ui.separator();
-        if ui
-            .button(crate::theme::danger("Take off the wall"))
+        if crate::theme::btn_any(ui, crate::theme::danger("Take off the wall"))
             .on_hover_text("Hides this module from the wall. Its files stay where they are; add it back any time")
             .clicked()
         {

@@ -640,7 +640,7 @@ impl Pixel {
                 list.reverse();
             }
             for (l, id, tip, on, why) in list {
-                if ui.add_enabled(on, egui::Button::new(l)).on_disabled_hover_text(why).on_hover_text(tip).clicked() {
+                if ui.add_enabled(on, crate::theme::kit::Button::new(l)).on_disabled_hover_text(why).on_hover_text(tip).clicked() {
                     this.todo.push(id);
                 }
             }
@@ -667,7 +667,7 @@ impl Pixel {
                 ("Delete frame", "delframe", "Remove this frame"),
             ] {
                 if ui
-                    .add_enabled(id != "delframe" || n > 1, egui::Button::new(l))
+                    .add_enabled(id != "delframe" || n > 1, crate::theme::kit::Button::new(l))
                     .on_disabled_hover_text("The only frame has to stay")
                     .on_hover_text(tip)
                     .clicked()
@@ -744,13 +744,12 @@ impl Pixel {
                             if l == self.layer {
                                 changed |= ui
                                     .add(
-                                        egui::TextEdit::singleline(&mut self.meta.layers[l].0)
+                                        crate::theme::kit::TextEdit::singleline(&mut self.meta.layers[l].0)
                                             .id(egui::Id::unique("pixel_layer_name"))
                                             .desired_width(NAME_W - 44.0),
                                     )
                                     .changed();
-                            } else if ui
-                                .selectable_label(false, self.meta.layers[l].0.as_str())
+                            } else if crate::theme::kit::selectable_label(ui, false, self.meta.layers[l].0.as_str())
                                 .on_hover_text("Click to draw on this layer")
                                 .clicked()
                             {
@@ -998,7 +997,8 @@ impl Tab for Pixel {
                                 .color(theme::TEXT_MUTED),
                         );
                         theme::section(ui, "Save as");
-                        let big = |ui: &mut egui::Ui, t: &str| ui.add_sized([ui.available_width(), 28.0], egui::Button::new(t));
+                        let big =
+                            |ui: &mut egui::Ui, t: &str| ui.add_sized([ui.available_width(), 28.0], crate::theme::kit::Button::new(t));
                         if big(ui, "This frame (PNG)…").clicked() {
                             want = Some("png");
                             ui.close();
@@ -1061,7 +1061,7 @@ impl Tab for Pixel {
         egui::Panel::left("pixel_pal").default_size(176.0).size_range(150.0..=280.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
             theme::section(ui, "Colour");
             ui.horizontal(|ui| { let c = self.color;
-                ui.spacing_mut().interact_size = vec2(46.0, 30.0); ui.color_edit_button_srgba_unmultiplied(&mut self.color).on_hover_text("Drawing colour. Click to change it");
+                ui.spacing_mut().interact_size = vec2(46.0, 30.0); crate::theme::kit::color_edit_button_srgba_unmultiplied(ui, &mut self.color).on_hover_text("Drawing colour. Click to change it");
                 ui.label(egui::RichText::new(format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2])).monospace().color(theme::TEXT_MUTED));
             });
             theme::section(ui, "Palette");
@@ -1070,19 +1070,19 @@ impl Tab for Pixel {
             if let Some(k) = drop { if self.meta.indexed { self.keep_whole(); } self.meta.palette.remove(k); self.touch(); if self.meta.indexed { self.set_indexed(true); } }
             ui.add_space(4.0);
             let mut indexed = self.meta.indexed;
-            if ui.checkbox(&mut indexed, "Indexed colour").on_hover_text("Pixels can only be palette colours. Changing a palette colour recolours every pixel that uses it. Turning it on moves each pixel to the closest palette colour").changed() { if indexed { self.keep_whole(); } self.set_indexed(indexed); }
+            if crate::theme::kit::checkbox(ui, &mut indexed, "Indexed colour").on_hover_text("Pixels can only be palette colours. Changing a palette colour recolours every pixel that uses it. Turning it on moves each pixel to the closest palette colour").changed() { if indexed { self.keep_whole(); } self.set_indexed(indexed); }
             if self.meta.indexed && let Some(k) = self.meta.palette.iter().position(|c| *c == self.color) {
                 let mut to = self.meta.palette[k];
-                ui.horizontal(|ui| { let picker = ui.color_edit_button_srgba_unmultiplied(&mut to); ui.label(egui::RichText::new(format!("Change colour {} everywhere", k + 1)).small().color(theme::TEXT_SECONDARY)); picker.on_hover_text("Every pixel using this palette entry changes with it"); });
+                ui.horizontal(|ui| { let picker = crate::theme::kit::color_edit_button_srgba_unmultiplied(ui, &mut to); ui.label(egui::RichText::new(format!("Change colour {} everywhere", k + 1)).small().color(theme::TEXT_SECONDARY)); picker.on_hover_text("Every pixel using this palette entry changes with it"); });
                 if to != self.meta.palette[k] { self.recolour(k, to); }
             }
             ui.add_space(4.0);
-            egui::ComboBox::from_id_salt("pixel_pal").width(ui.available_width() - 8.0).selected_text("Load a palette…").show_ui(ui, |ui| { for (n, cols) in PALETTES { if ui.selectable_label(false, n).clicked() { if self.meta.indexed { self.keep_whole(); } self.meta.palette = cols.iter().map(|c| [c[0], c[1], c[2], 255]).collect(); self.touch(); if self.meta.indexed { self.set_indexed(true); } } } });
+            crate::theme::kit::ComboBox::from_id_salt("pixel_pal").width(ui.available_width() - 8.0).selected_text("Load a palette…").show_ui(ui, |ui| { for (n, cols) in PALETTES { if crate::theme::kit::selectable_label(ui, false, n).clicked() { if self.meta.indexed { self.keep_whole(); } self.meta.palette = cols.iter().map(|c| [c[0], c[1], c[2], 255]).collect(); self.touch(); if self.meta.indexed { self.set_indexed(true); } } } });
             theme::section(ui, "Old hardware");
             let picked = self.meta.machine.clone().unwrap_or_else(|| "No limits".into());
-            egui::ComboBox::from_id_salt("pixel_machine").width(ui.available_width() - 8.0).selected_text(picked).show_ui(ui, |ui| {
-                if ui.selectable_label(self.meta.machine.is_none(), "No limits").clicked() { self.meta.machine = None; self.touch(); }
-                for m in &retro::MACHINES { if ui.selectable_label(self.meta.machine.as_deref() == Some(m.name), m.name).on_hover_text(m.note).clicked() { self.meta.machine = Some(m.name.to_string()); self.touch(); } }
+            crate::theme::kit::ComboBox::from_id_salt("pixel_machine").width(ui.available_width() - 8.0).selected_text(picked).show_ui(ui, |ui| {
+                if crate::theme::kit::selectable_label(ui, self.meta.machine.is_none(), "No limits").clicked() { self.meta.machine = None; self.touch(); }
+                for m in &retro::MACHINES { if crate::theme::kit::selectable_label(ui, self.meta.machine.as_deref() == Some(m.name), m.name).on_hover_text(m.note).clicked() { self.meta.machine = Some(m.name.to_string()); self.touch(); } }
             });
             if let Some(m) = self.machine() {
                 ui.label(egui::RichText::new(m.note).small().color(theme::TEXT_MUTED));

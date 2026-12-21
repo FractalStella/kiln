@@ -191,7 +191,7 @@ impl Code {
                 self.reveal_current();
             }
         });
-        ui.add(egui::TextEdit::singleline(&mut self.tree_filter).hint_text("Filter files").desired_width(f32::INFINITY));
+        ui.add(crate::theme::kit::TextEdit::singleline(&mut self.tree_filter).hint_text("Filter files").desired_width(f32::INFINITY));
         ui.add_space(2.0);
         let errors: HashSet<PathBuf> = self.problems().into_iter().filter(|r| !r.warn).map(|r| r.file).collect();
         let current = self.current().map(|d| d.path.clone());

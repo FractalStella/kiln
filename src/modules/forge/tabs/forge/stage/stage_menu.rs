@@ -27,7 +27,7 @@ impl Engine {
         let under: Vec<String> = self.xf.x.arrange.under_mouse.clone();
         response.context_menu(|ui| {
             if !under.is_empty() {
-                ui.menu_button("Select under the mouse", |ui| {
+                crate::theme::kit::menu_button(ui, "Select under the mouse", |ui| {
                     for path in &under {
                         if crate::theme::btn_any(ui, if path == "." { "The scene root" } else { path.as_str() }).clicked() {
                             acts.push(Act::Select(path.clone()));
@@ -45,7 +45,7 @@ impl Engine {
             };
             for group in order {
                 let title: &str = kinds::GROUPS.iter().find(|entry| entry.0 == group).map(|entry| entry.1).unwrap_or("");
-                ui.menu_button(title, |ui| {
+                crate::theme::kit::menu_button(ui, title, |ui| {
                     for known in kinds::KINDS.iter().filter(|candidate| candidate.group == group) {
                         if crate::theme::btn_any(ui, known.name).on_hover_text(known.blurb).clicked() {
                             if let Some((vx, vy)) = spot {

@@ -323,7 +323,7 @@ pub fn editor(ui: &mut egui::Ui, stops: &mut Vec<Stop>, id: egui::Id) {
     }
     ui.horizontal(|ui| {
         if let Some(s) = stops.get_mut(sel) {
-            ui.color_edit_button_srgba_unmultiplied(&mut s.col);
+            crate::theme::kit::color_edit_button_srgba_unmultiplied(ui, &mut s.col);
             let mut pct = s.at * 100.0;
             if ui.add(crate::theme::drag_value(&mut pct).range(0.0..=100.0).suffix(" %")).changed() {
                 s.at = (pct / 100.0).clamp(0.0, 1.0);

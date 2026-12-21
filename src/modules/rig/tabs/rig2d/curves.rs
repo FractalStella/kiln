@@ -102,7 +102,7 @@ impl Rig2d {
         ui.horizontal_wrapped(|ui| {
             for (i, c) in Chan::ALL.iter().enumerate() {
                 let mut on = self.x.cv.vis[i];
-                if ui.checkbox(&mut on, egui::RichText::new(c.label()).color(chan_col(*c))).changed() {
+                if crate::theme::kit::checkbox(ui, &mut on, egui::RichText::new(c.label()).color(chan_col(*c))).changed() {
                     self.x.cv.vis[i] = on;
                 }
             }
@@ -119,7 +119,7 @@ impl Rig2d {
                 ("Free", 3, "Drag the handles by hand"),
             ] {
                 if ui
-                    .add_enabled(n > 0, egui::Button::new(lbl))
+                    .add_enabled(n > 0, crate::theme::kit::Button::new(lbl))
                     .on_disabled_hover_text("Select keys on the timeline first")
                     .on_hover_text(tip)
                     .clicked()
@@ -149,9 +149,12 @@ impl Rig2d {
                     });
                 }
             }
-            ui.menu_button("Presets", |ui| {
+            crate::theme::kit::menu_button(ui, "Presets", |ui| {
                 for (name, c) in curve::PRESETS {
-                    if ui.add_enabled(n > 0, egui::Button::new(*name)).on_disabled_hover_text("Select keys on the timeline first").clicked()
+                    if ui
+                        .add_enabled(n > 0, crate::theme::kit::Button::new(*name))
+                        .on_disabled_hover_text("Select keys on the timeline first")
+                        .clicked()
                     {
                         let c = *c;
                         self.curve_op(|a, sel| {
@@ -168,7 +171,7 @@ impl Rig2d {
                 }
                 for (name, bounce) in [("Bounce", true), ("Elastic", false)] {
                     if ui
-                        .add_enabled(n > 0, egui::Button::new(name))
+                        .add_enabled(n > 0, crate::theme::kit::Button::new(name))
                         .on_disabled_hover_text("Select keys on the timeline first")
                         .on_hover_text("Replaces the segment after each selected key with extra keys")
                         .clicked()
@@ -187,7 +190,7 @@ impl Rig2d {
                 }
             });
             if ui
-                .add_enabled(n > 0, egui::Button::new("Copy curve"))
+                .add_enabled(n > 0, crate::theme::kit::Button::new("Copy curve"))
                 .on_disabled_hover_text("Select keys on the timeline first")
                 .on_hover_text("Copy the easing (type + handles) of the first selected key")
                 .clicked()
@@ -206,7 +209,7 @@ impl Rig2d {
                 }
             }
             if ui
-                .add_enabled(n > 0 && self.x.ease_clip.is_some(), egui::Button::new("Paste curve"))
+                .add_enabled(n > 0 && self.x.ease_clip.is_some(), crate::theme::kit::Button::new("Paste curve"))
                 .on_disabled_hover_text("Copy a curve and select keys first")
                 .on_hover_text("Apply the copied easing to every selected key (handle size scales with the segment)")
                 .clicked()

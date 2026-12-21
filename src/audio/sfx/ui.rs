@@ -156,9 +156,9 @@ pub fn lane(
             Some(i) => {
                 let e = &mut evs[i];
                 ui.label(egui::RichText::new(format!("Sound at {:.2} s", e.t)).small().weak());
-                egui::ComboBox::from_id_salt("sfx_pick").selected_text(name_of(e.sound)).show_ui(ui, |ui| {
+                crate::theme::kit::ComboBox::from_id_salt("sfx_pick").selected_text(name_of(e.sound)).show_ui(ui, |ui| {
                     for (id, n) in &names {
-                        if ui.selectable_value(&mut e.sound, *id, n).clicked() {
+                        if crate::theme::kit::selectable_value(ui, &mut e.sound, *id, n).clicked() {
                             out.commit = true;
                         }
                     }
@@ -323,7 +323,7 @@ impl Editor {
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     for (id, n) in &list {
                         let r = ui.add(
-                            egui::Button::selectable(self.sel == Some(*id), egui::RichText::new(n))
+                            crate::theme::kit::Button::selectable(self.sel == Some(*id), egui::RichText::new(n))
                                 .min_size(vec2(ui.available_width(), 22.0)),
                         );
                         if r.clicked() {
@@ -360,7 +360,7 @@ impl Editor {
         let (mut name2, mut e) = (name.clone(), edit.clone());
         let dur = src.secs();
         ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut name2).desired_width(220.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut name2).desired_width(220.0));
             ui.weak(format!("{:.2} s of {:.2} s source · {} Hz", if e.end > 0.0 { e.end } else { dur } - e.start, dur, src.rate as u32));
         });
         if self.peaks.as_ref().map_or(true, |p| p.0 != id) {
@@ -489,7 +489,7 @@ impl Editor {
             }
         }
         ui.horizontal_wrapped(|ui| {
-            if ui.add(egui::Button::new("Play").fill(theme::ACCENT_FILL)).on_hover_text("Space").clicked()
+            if ui.add(crate::theme::kit::Button::new("Play").fill(theme::ACCENT_FILL)).on_hover_text("Space").clicked()
                 || (ui.input(|i| i.key_pressed(egui::Key::Space)) && !ui.ctx().text_edit_focused())
             {
                 self.tag += 1;
@@ -505,8 +505,8 @@ impl Editor {
             ui.add(crate::theme::drag_value(&mut e.gain_db).range(-36.0..=24.0).speed(0.1).suffix(" dB"));
             ui.label("pitch");
             ui.add(crate::theme::drag_value(&mut e.pitch).range(-24.0..=24.0).speed(0.05).suffix(" st"));
-            ui.checkbox(&mut e.normalize, "normalise");
-            ui.checkbox(&mut e.reverse, "reverse");
+            crate::theme::kit::checkbox(ui, &mut e.normalize, "normalise");
+            crate::theme::kit::checkbox(ui, &mut e.reverse, "reverse");
             if crate::theme::btn(ui, "Reset").on_hover_text("Back to the untouched source").clicked() {
                 e = Edit::default();
             }
@@ -531,14 +531,14 @@ impl Editor {
                 return;
             }
             ui.separator();
-            ui.toggle_value(&mut self.split, "Split into sounds…")
+            crate::theme::kit::toggle_value(ui, &mut self.split, "Split into sounds…")
                 .on_hover_text("Cut a long recording into separate sounds (by silence, or into equal slices)");
         });
         if self.split {
             crate::theme::group().show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.selectable_value(&mut self.use_slices, false, "At silences");
-                    ui.selectable_value(&mut self.use_slices, true, "Equal slices");
+                    crate::theme::kit::selectable_value(ui, &mut self.use_slices, false, "At silences");
+                    crate::theme::kit::selectable_value(ui, &mut self.use_slices, true, "Equal slices");
                 });
                 if self.use_slices {
                     ui.add(crate::theme::slider(&mut self.slices, 2..=64).text("slices"));
@@ -553,7 +553,7 @@ impl Editor {
                     if ui
                         .add_enabled(
                             !regions.is_empty(),
-                            egui::Button::new(egui::RichText::new(format!("Create {} sounds", regions.len())).strong())
+                            crate::theme::kit::Button::new(egui::RichText::new(format!("Create {} sounds", regions.len())).strong())
                                 .fill(theme::ACCENT_FILL),
                         )
                         .on_disabled_hover_text("There are no marked parts to split off yet")

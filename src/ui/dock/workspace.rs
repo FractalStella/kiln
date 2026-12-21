@@ -139,7 +139,9 @@ pub fn menu(ui: &mut egui::Ui, module: &str, presets: &[Workspace], now: &Layout
     let mut draft: String = ctx.data(|d| d.get_temp(draft_id)).unwrap_or_default();
     let mut save = false;
     ui.horizontal(|ui| {
-        let field = ui.add(egui::TextEdit::singleline(&mut draft).hint_text("New workspace name").desired_width(theme::size::CARD_W / 2.0));
+        let field = ui.add(
+            crate::theme::kit::TextEdit::singleline(&mut draft).hint_text("New workspace name").desired_width(theme::size::CARD_W / 2.0),
+        );
         save = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         let ok = clean_name(&draft).is_some();
         save |= theme::btn_if(ui, ok, "Save as").on_disabled_hover_text("Type a name first").clicked();

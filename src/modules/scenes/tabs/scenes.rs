@@ -495,7 +495,10 @@ impl Scenes {
 
     fn left(&mut self, ui: &mut egui::Ui) {
         theme::section(ui, "Game");
-        if ui.selectable_label(self.sel == Sel::Menu, "◧  Main menu").on_hover_text("The title screen: one button per scene").clicked() {
+        if crate::theme::kit::selectable_label(ui, self.sel == Sel::Menu, "◧  Main menu")
+            .on_hover_text("The title screen: one button per scene")
+            .clicked()
+        {
             self.sel = Sel::Menu;
         }
         theme::section(ui, "Scenes");
@@ -513,8 +516,11 @@ impl Scenes {
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                         if ui
                             .add(
-                                egui::Button::selectable(self.scene_i() == Some(i), format!("{}  ·  {} steps", s.name, s.steps.len()))
-                                    .truncate(),
+                                crate::theme::kit::Button::selectable(
+                                    self.scene_i() == Some(i),
+                                    format!("{}  ·  {} steps", s.name, s.steps.len()),
+                                )
+                                .truncate(),
                             )
                             .clicked()
                         {
@@ -553,7 +559,7 @@ impl Scenes {
                 );
                 egui::Grid::new("sc_menu").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
                     ui.label("Game title");
-                    ui.text_edit_singleline(&mut self.g.title);
+                    crate::theme::kit::text_edit_singleline(ui, &mut self.g.title);
                     ui.end_row();
                     ui.label("Window");
                     ui.horizontal(|ui| {
@@ -580,9 +586,11 @@ impl Scenes {
                     ui.end_row();
                     ui.label("Music");
                     ui.horizontal(|ui| {
-                        if ui
-                            .button(if self.g.menu_music.is_empty() { "Sound file…".to_string() } else { file_name(&self.g.menu_music) })
-                            .clicked()
+                        if crate::theme::btn_any(
+                            ui,
+                            if self.g.menu_music.is_empty() { "Sound file…".to_string() } else { file_name(&self.g.menu_music) },
+                        )
+                        .clicked()
                         {
                             self.pick("sc_pick", "menu_music", Sel::Menu, 0);
                         }
@@ -612,7 +620,7 @@ impl Scenes {
                     ui.label("Buttons");
                     ui.vertical(|ui| {
                         for label in [&mut self.g.back_label, &mut self.g.next_label, &mut self.g.menu_label] {
-                            ui.add(egui::TextEdit::singleline(label).desired_width(110.0));
+                            ui.add(crate::theme::kit::TextEdit::singleline(label).desired_width(110.0));
                         }
                     });
                     ui.end_row();
@@ -633,16 +641,16 @@ impl Scenes {
                 );
                 egui::Grid::new("sc_scene").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
                     ui.label("Name");
-                    ui.add(egui::TextEdit::singleline(&mut s.name).id(egui::Id::unique("scenes_name")));
+                    ui.add(crate::theme::kit::TextEdit::singleline(&mut s.name).id(egui::Id::unique("scenes_name")));
                     ui.end_row();
                     ui.label("Character");
-                    egui::ComboBox::from_id_salt("sc_rig")
+                    crate::theme::kit::ComboBox::from_id_salt("sc_rig")
                         .width(160.0)
                         .selected_text(if s.rig.is_empty() { "None" } else { &s.rig })
                         .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut s.rig, String::new(), "None");
+                            crate::theme::kit::selectable_value(ui, &mut s.rig, String::new(), "None");
                             for a in &assets {
-                                ui.selectable_value(&mut s.rig, a.name.clone(), &a.name);
+                                crate::theme::kit::selectable_value(ui, &mut s.rig, a.name.clone(), &a.name);
                             }
                         })
                         .response
@@ -753,13 +761,13 @@ impl Scenes {
         );
         egui::Grid::new("sc_step").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
             ui.label("Clip");
-            egui::ComboBox::from_id_salt("sc_clip")
+            crate::theme::kit::ComboBox::from_id_salt("sc_clip")
                 .width(160.0)
                 .selected_text(if st.clip.is_empty() { "(keep the last one)" } else { &st.clip })
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut st.clip, String::new(), "(keep the last one)");
+                    crate::theme::kit::selectable_value(ui, &mut st.clip, String::new(), "(keep the last one)");
                     for (c, l) in &clips {
-                        if ui.selectable_label(st.clip == *c, c).clicked() {
+                        if crate::theme::kit::selectable_label(ui, st.clip == *c, c).clicked() {
                             st.clip = c.clone();
                             st.looping = *l;
                         }
@@ -769,16 +777,20 @@ impl Scenes {
             ui.label("Play");
             ui.vertical(|ui| {
                 crate::forge_ui::toggle(ui, &mut st.looping, "Loop", "");
-                ui.add_enabled(!st.looping, egui::Checkbox::new(&mut st.auto, "Go on when it ends"))
+                ui.add_enabled(!st.looping, crate::theme::kit::Checkbox::new(&mut st.auto, "Go on when it ends"))
                     .on_disabled_hover_text("A looping clip never ends")
                     .on_hover_text("Moves to the next step by itself once the clip has played");
             });
             ui.end_row();
             ui.label("Speaker");
-            ui.text_edit_singleline(&mut st.speaker);
+            crate::theme::kit::text_edit_singleline(ui, &mut st.speaker);
             ui.end_row();
             ui.label("Line");
-            ui.add(egui::TextEdit::multiline(&mut st.text).desired_rows(3).hint_text("Dialogue shown in the box (empty = no box)"));
+            ui.add(
+                crate::theme::kit::TextEdit::multiline(&mut st.text)
+                    .desired_rows(3)
+                    .hint_text("Dialogue shown in the box (empty = no box)"),
+            );
             ui.end_row();
         });
         theme::section(ui, "Pictures");
@@ -930,7 +942,10 @@ impl Scenes {
                     });
                 }
                 if ui
-                    .add_sized([70.0, 78.0], egui::Button::new("+ Step").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(70.0, 78.0)))
+                    .add_sized(
+                        [70.0, 78.0],
+                        crate::theme::kit::Button::new("+ Step").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(70.0, 78.0)),
+                    )
                     .on_hover_text("Add a step after the selected one")
                     .clicked()
                 {
@@ -939,7 +954,7 @@ impl Scenes {
                 if ui
                     .add_sized(
                         [92.0, 78.0],
-                        egui::Button::new("From Story…").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(92.0, 78.0)),
+                        crate::theme::kit::Button::new("From Story…").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(92.0, 78.0)),
                     )
                     .on_hover_text(
                         "Write the dialogue in Story, then bring its lines in here: one step for each line (a .kstory or .ink file)",

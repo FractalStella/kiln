@@ -777,7 +777,7 @@ impl Code {
                 theme::glyph(ui.painter(), "play", ui.cursor().left_center() + vec2(8.0, 12.0), theme::SUCCESS);
                 ui.add_space(18.0);
                 let field = ui.add(
-                    egui::TextEdit::singleline(&mut self.run_input)
+                    crate::theme::kit::TextEdit::singleline(&mut self.run_input)
                         .hint_text("The program is running. Type what it asks for (Console.ReadLine, input()) and press Enter")
                         .desired_width(f32::INFINITY),
                 );
@@ -921,7 +921,7 @@ impl Code {
             .anchor(egui::Align2::CENTER_TOP, vec2(0.0, 80.0))
             .show(ctx, |ui| {
                 theme::dialog_look(ui);
-                let r = ui.add(egui::TextEdit::singleline(&mut q).desired_width(480.0).hint_text("File name"));
+                let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut q).desired_width(480.0).hint_text("File name"));
                 r.request_focus();
                 if ui.input(|i| i.key_pressed(Key::ArrowDown)) {
                     sel = (sel + 1).min(hits.len().saturating_sub(1));
@@ -936,7 +936,7 @@ impl Code {
                     pick = hits.get(sel).map(|h| h.1.clone());
                 }
                 for (i, (_, p)) in hits.iter().enumerate() {
-                    if ui.selectable_label(i == sel, tree::relative(&root, p)).clicked() {
+                    if crate::theme::kit::selectable_label(ui, i == sel, tree::relative(&root, p)).clicked() {
                         pick = Some(p.clone());
                     }
                 }

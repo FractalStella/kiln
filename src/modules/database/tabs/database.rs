@@ -601,7 +601,7 @@ impl Database {
                     let on = i == self.sheet;
                     let r = ui
                         .add(
-                            egui::Button::new(
+                            crate::theme::kit::Button::new(
                                 egui::RichText::new(&self.book.sheets[i].name)
                                     .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
                                     .color(if on { theme::TEXT } else { theme::TEXT_SECONDARY }),
@@ -616,7 +616,7 @@ impl Database {
                     }
                     r.context_menu(|ui| {
                         theme::section(ui, "Sheet name");
-                        ui.add(egui::TextEdit::singleline(&mut self.book.sheets[i].name).desired_width(180.0));
+                        ui.add(crate::theme::kit::TextEdit::singleline(&mut self.book.sheets[i].name).desired_width(180.0));
                         ui.separator();
                         if crate::theme::btn_if(ui, multi, crate::theme::danger("Delete sheet"))
                             .on_disabled_hover_text("The last sheet can't be deleted")
@@ -662,7 +662,7 @@ impl Database {
                     ui.separator();
                     let mut item = |ui: &mut egui::Ui, on: bool, t: &str, id: &'static str| {
                         if ui
-                            .add_enabled(on, egui::Button::new(t))
+                            .add_enabled(on, crate::theme::kit::Button::new(t))
                             .on_disabled_hover_text(match id {
                                 "delrow" => "The last row has to stay",
                                 "delcol" => "The last column has to stay",
@@ -756,12 +756,12 @@ impl Database {
                     });
                     let i = self.sheet;
                     ui.add(
-                        egui::TextEdit::singleline(&mut self.book.sheets[i].cols[c])
+                        crate::theme::kit::TextEdit::singleline(&mut self.book.sheets[i].cols[c])
                             .hint_text(format!("Column {} name", col_name(c)))
                             .desired_width(120.0),
                     )
                     .on_hover_text("Name of the selected column (the header)");
-                    ui.menu_button("fx", |ui| {
+                    crate::theme::kit::menu_button(ui, "fx", |ui| {
                         ui.set_min_width(260.0);
                         egui::ScrollArea::vertical().max_height(300.0).min_scrolled_height(240.0).show(ui, |ui| {
                             for (name, example) in formula::FUNCTIONS {
@@ -775,9 +775,9 @@ impl Database {
                     .response
                     .on_hover_text("Functions");
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Filter rows").desired_width(110.0))
+                        ui.add(crate::theme::kit::TextEdit::singleline(&mut self.filter).hint_text("Filter rows").desired_width(110.0))
                             .on_hover_text("Shows only the rows that contain this text");
-                        ui.menu_button("Sort ▾", |ui| {
+                        crate::theme::kit::menu_button(ui, "Sort ▾", |ui| {
                             if crate::theme::btn_any(ui, format!("Sort by {} A→Z, 1→9", col_name(c))).clicked() {
                                 self.todo.push("az");
                                 ui.close();
@@ -789,7 +789,7 @@ impl Database {
                         })
                         .response
                         .on_hover_text("Sort the rows by the selected column");
-                        ui.menu_button("Chart ▾", |ui| {
+                        crate::theme::kit::menu_button(ui, "Chart ▾", |ui| {
                             for (what, label) in [("chart", "Bar chart"), ("line", "Line chart"), ("pie", "Pie chart")] {
                                 if crate::theme::btn_any(ui, label).clicked() {
                                     self.todo.push(what);
@@ -840,7 +840,7 @@ impl Database {
                             }
                         }
                         let out = ui.add(
-                            egui::TextEdit::singleline(&mut text)
+                            crate::theme::kit::TextEdit::singleline(&mut text)
                                 .id(id)
                                 .lock_focus(true)
                                 .hint_text("Value, or a formula such as =SUM(A1:A9) or =B2*1.2")
@@ -1248,7 +1248,7 @@ impl Database {
                     if ui
                         .put(
                             egui::Rect::from_min_size(rect.min, vec2(wide, rect.height())),
-                            egui::TextEdit::singleline(&mut e.text)
+                            crate::theme::kit::TextEdit::singleline(&mut e.text)
                                 .id(id)
                                 .lock_focus(true)
                                 .font(egui::FontId::monospace(crate::theme::text::BODY))

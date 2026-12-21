@@ -379,25 +379,25 @@ fn plus_rows(ui: &mut egui::Ui, tool: meshplus::Plus, values: &mut Vec<f32>) {
             ui.add_sized([100.0, 20.0], egui::Label::new(param.label).truncate());
             match param.kind {
                 K::Num { min, max, speed } => {
-                    ui.add_sized([110.0, 20.0], egui::DragValue::new(value).range(min..=max).speed(speed).max_decimals(3));
+                    ui.add_sized([110.0, 20.0], crate::theme::kit::DragValue::new(value).range(min..=max).speed(speed).max_decimals(3));
                 }
                 K::Whole { min, max } => {
                     let mut n = value.round() as i32;
-                    if ui.add_sized([110.0, 20.0], egui::DragValue::new(&mut n).range(min..=max).speed(0.1)).changed() {
+                    if ui.add_sized([110.0, 20.0], crate::theme::kit::DragValue::new(&mut n).range(min..=max).speed(0.1)).changed() {
                         *value = n as f32;
                     }
                 }
                 K::Flag => {
                     let mut on = *value > 0.5;
-                    if ui.checkbox(&mut on, "").changed() {
+                    if crate::theme::kit::checkbox(ui, &mut on, "").changed() {
                         *value = if on { 1.0 } else { 0.0 };
                     }
                 }
                 K::Choice(of) => {
                     let at = (value.round() as usize).min(of.len() - 1);
-                    egui::ComboBox::from_id_salt(("plus", i)).width(110.0).selected_text(of[at]).show_ui(ui, |ui| {
+                    crate::theme::kit::ComboBox::from_id_salt(("plus", i)).width(110.0).selected_text(of[at]).show_ui(ui, |ui| {
                         for (k, name) in of.iter().enumerate() {
-                            if ui.selectable_label(k == at, *name).clicked() {
+                            if crate::theme::kit::selectable_label(ui, k == at, *name).clicked() {
                                 *value = k as f32;
                             }
                         }
@@ -405,7 +405,7 @@ fn plus_rows(ui: &mut egui::Ui, tool: meshplus::Plus, values: &mut Vec<f32>) {
                 }
                 K::Axis => {
                     for (k, name) in ["X", "Y", "Z"].iter().enumerate() {
-                        if ui.selectable_label(value.round() as usize == k, *name).clicked() {
+                        if crate::theme::kit::selectable_label(ui, value.round() as usize == k, *name).clicked() {
                             *value = k as f32;
                         }
                     }
@@ -689,7 +689,7 @@ impl BuildTab {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     let arrow = if last.open { "▼" } else { "▶" };
                     if ui
-                        .add(egui::Button::new(format!("{arrow} {}", last.what.title())).frame_when_inactive(false))
+                        .add(crate::theme::kit::Button::new(format!("{arrow} {}", last.what.title())).frame_when_inactive(false))
                         .on_hover_text("Adjust the last operation (F9)")
                         .clicked()
                     {
@@ -699,7 +699,7 @@ impl BuildTab {
                         return;
                     }
                     ui.set_width(220.0);
-                    let row = |ui: &mut egui::Ui, label: &str, widget: egui::DragValue<'_>| {
+                    let row = |ui: &mut egui::Ui, label: &str, widget: crate::theme::kit::DragValue<'_>| {
                         ui.horizontal(|ui| {
                             ui.add_sized([90.0, 20.0], egui::Label::new(label));
                             ui.add_sized([110.0, 20.0], widget);
@@ -711,37 +711,38 @@ impl BuildTab {
                                 row(
                                     ui,
                                     if *key == "sphere" { "Segments" } else { "Vertices" },
-                                    egui::DragValue::new(segments).range(3..=256).speed(0.2),
+                                    crate::theme::kit::DragValue::new(segments).range(3..=256).speed(0.2),
                                 );
                             }
                             if matches!(*key, "sphere" | "torus") {
-                                row(ui, "Rings", egui::DragValue::new(rings).range(2..=128).speed(0.2));
+                                row(ui, "Rings", crate::theme::kit::DragValue::new(rings).range(2..=128).speed(0.2));
                             }
-                            row(ui, "Size", egui::DragValue::new(size).range(0.01..=1000.0).speed(0.01).suffix(" m"));
+                            row(ui, "Size", crate::theme::kit::DragValue::new(size).range(0.01..=1000.0).speed(0.01).suffix(" m"));
                         }
                         Adjust::Subdivide { cuts, smooth, fractal, seed } => {
-                            row(ui, "Number of Cuts", egui::DragValue::new(cuts).range(1..=32).speed(0.05));
-                            row(ui, "Smoothness", egui::DragValue::new(smooth).range(0.0..=2.0).speed(0.01));
-                            row(ui, "Fractal", egui::DragValue::new(fractal).range(0.0..=10.0).speed(0.01));
+                            row(ui, "Number of Cuts", crate::theme::kit::DragValue::new(cuts).range(1..=32).speed(0.05));
+                            row(ui, "Smoothness", crate::theme::kit::DragValue::new(smooth).range(0.0..=2.0).speed(0.01));
+                            row(ui, "Fractal", crate::theme::kit::DragValue::new(fractal).range(0.0..=10.0).speed(0.01));
                             if *fractal > 0.0 {
-                                row(ui, "Seed", egui::DragValue::new(seed).range(0..=9999).speed(0.1));
+                                row(ui, "Seed", crate::theme::kit::DragValue::new(seed).range(0..=9999).speed(0.1));
                             }
                         }
-                        Adjust::Extrude { distance } => row(ui, "Move", egui::DragValue::new(distance).speed(0.01).suffix(" m")),
+                        Adjust::Extrude { distance } => {
+                            row(ui, "Move", crate::theme::kit::DragValue::new(distance).speed(0.01).suffix(" m"))
+                        }
                         Adjust::Inset { amount, depth, outset, individual } => {
-                            row(ui, "Thickness", egui::DragValue::new(amount).range(0.0..=0.99).speed(0.005));
-                            row(ui, "Depth", egui::DragValue::new(depth).range(-100.0..=100.0).speed(0.005).suffix(" m"));
-                            ui.checkbox(outset, "Outset");
-                            ui.checkbox(individual, "Each face on its own");
+                            row(ui, "Thickness", crate::theme::kit::DragValue::new(amount).range(0.0..=0.99).speed(0.005));
+                            row(ui, "Depth", crate::theme::kit::DragValue::new(depth).range(-100.0..=100.0).speed(0.005).suffix(" m"));
+                            crate::theme::kit::checkbox(ui, outset, "Outset");
+                            crate::theme::kit::checkbox(ui, individual, "Each face on its own");
                         }
                         Adjust::Bevel { width, segments, shape, clamp, mitre } => {
                             ui.horizontal(|ui| {
                                 ui.label("Corners");
-                                if ui.selectable_label(*mitre <= 0.0, "Sharp").clicked() {
+                                if crate::theme::kit::selectable_label(ui, *mitre <= 0.0, "Sharp").clicked() {
                                     *mitre = 0.0;
                                 }
-                                if ui
-                                    .selectable_label(*mitre > 0.0, "Arc")
+                                if crate::theme::kit::selectable_label(ui, *mitre > 0.0, "Arc")
                                     .on_hover_text("Where two bevels meet at a corner, join them with a curve")
                                     .clicked()
                                     && *mitre <= 0.0
@@ -750,25 +751,25 @@ impl BuildTab {
                                 }
                             });
                             if *mitre > 0.0 {
-                                row(ui, "Arc spread", egui::DragValue::new(mitre).range(0.05..=8.0).speed(0.01).suffix("×"));
+                                row(ui, "Arc spread", crate::theme::kit::DragValue::new(mitre).range(0.05..=8.0).speed(0.01).suffix("×"));
                             }
-                            row(ui, "Width", egui::DragValue::new(width).range(0.0..=100.0).speed(0.005).suffix(" m"));
-                            row(ui, "Segments", egui::DragValue::new(segments).range(1..=32).speed(0.05));
-                            row(ui, "Profile", egui::DragValue::new(shape).range(0.0..=1.0).speed(0.005));
-                            ui.checkbox(clamp, "Clamp overlap");
+                            row(ui, "Width", crate::theme::kit::DragValue::new(width).range(0.0..=100.0).speed(0.005).suffix(" m"));
+                            row(ui, "Segments", crate::theme::kit::DragValue::new(segments).range(1..=32).speed(0.05));
+                            row(ui, "Profile", crate::theme::kit::DragValue::new(shape).range(0.0..=1.0).speed(0.005));
+                            crate::theme::kit::checkbox(ui, clamp, "Clamp overlap");
                         }
                         Adjust::LoopCut { cuts, slide, even, flip, .. } => {
-                            row(ui, "Number of Cuts", egui::DragValue::new(cuts).range(1..=32).speed(0.05));
-                            row(ui, "Slide", egui::DragValue::new(slide).range(-0.95..=0.95).speed(0.005));
-                            ui.checkbox(even, "Even");
+                            row(ui, "Number of Cuts", crate::theme::kit::DragValue::new(cuts).range(1..=32).speed(0.05));
+                            row(ui, "Slide", crate::theme::kit::DragValue::new(slide).range(-0.95..=0.95).speed(0.005));
+                            crate::theme::kit::checkbox(ui, even, "Even");
                             if *even {
-                                ui.checkbox(flip, "Measure from the other side");
+                                crate::theme::kit::checkbox(ui, flip, "Measure from the other side");
                             }
                         }
                         Adjust::MergeDistance { distance } => row(
                             ui,
                             "Distance",
-                            egui::DragValue::new(distance).range(0.000001..=10.0).speed(0.001).max_decimals(4).suffix(" m"),
+                            crate::theme::kit::DragValue::new(distance).range(0.000001..=10.0).speed(0.001).max_decimals(4).suffix(" m"),
                         ),
                         Adjust::Plus { tool, values, .. } => plus_rows(ui, *tool, values),
                     }

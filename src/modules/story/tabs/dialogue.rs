@@ -819,8 +819,7 @@ impl DialogueTab {
             |ui| {
                 let r = crate::theme::primary_button(ui, "export", "Export", "Your story with the Godot addon, or a JSON file");
                 crate::theme::export_window(&r, |ui| {
-                    if ui
-                        .button("Game files (story + addon)…")
+                    if crate::theme::btn_any(ui, "Game files (story + addon)…")
                         .on_hover_text("Writes everything your game needs into the project folder, or a .zip")
                         .clicked()
                     {
@@ -834,8 +833,7 @@ impl DialogueTab {
                         act = Some("json");
                         ui.close();
                     }
-                    if ui
-                        .button("Ink script (.ink)…")
+                    if crate::theme::btn_any(ui, "Ink script (.ink)…")
                         .on_hover_text("inkle's ink: one knot per conversation, for Inky, Unity/Godot ink runtimes")
                         .clicked()
                     {
@@ -844,14 +842,14 @@ impl DialogueTab {
                     }
                 });
                 if ui
-                    .add(egui::Button::new("Ink text").selected(ink_open).min_size(vec2(0.0, 28.0)))
+                    .add(crate::theme::kit::Button::new("Ink text").selected(ink_open).min_size(vec2(0.0, 28.0)))
                     .on_hover_text("Write the whole story as ink, and bring it back into the graph")
                     .clicked()
                 {
                     act = Some("inktext");
                 }
                 if ui
-                    .add(egui::Button::new("Characters").selected(self.side == 1).min_size(vec2(0.0, 28.0)))
+                    .add(crate::theme::kit::Button::new("Characters").selected(self.side == 1).min_size(vec2(0.0, 28.0)))
                     .on_hover_text("Names, colours and portraits")
                     .clicked()
                 {
@@ -958,10 +956,10 @@ impl DialogueTab {
     fn left_ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         egui::ScrollArea::vertical().id_salt("dlg_left_scroll").show(ui, |ui| {
             let tab = self.left_tab;
-            let head = |ui: &mut egui::Ui, t: &str, tip: &str| -> bool { let mut add = false; ui.horizontal(|ui| { crate::theme::section(ui, t); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { add = ui.add(egui::Button::new(RichText::new("+").size(crate::theme::text::ICON)).frame_when_inactive(false)).on_hover_text(tip).clicked(); }); }); add };
+            let head = |ui: &mut egui::Ui, t: &str, tip: &str| -> bool { let mut add = false; ui.horizontal(|ui| { crate::theme::section(ui, t); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { add = ui.add(crate::theme::kit::Button::new(RichText::new("+").size(crate::theme::text::ICON)).frame_when_inactive(false)).on_hover_text(tip).clicked(); }); }); add };
             if tab == 0 && head(ui, "Conversations", "New conversation") { self.prompt = Some(Prompt { kind: PromptKind::NewGraph, title: "New conversation", text: format!("Conversation {}", self.d.graphs.len() + 1) }); }
             let (mut pick, mut rename, mut delete) = (None, None, None);
-            for g in self.d.graphs.iter().filter(|_| tab == 0) { let r = ui.add(egui::Button::selectable(g.id == self.gid, &g.name).right_text("").min_size(vec2(ui.available_width(), 24.0))).on_hover_text("Right-click to rename or delete");
+            for g in self.d.graphs.iter().filter(|_| tab == 0) { let r = ui.add(crate::theme::kit::Button::selectable(g.id == self.gid, &g.name).right_text("").min_size(vec2(ui.available_width(), 24.0))).on_hover_text("Right-click to rename or delete");
                 if r.clicked() { pick = Some(g.id.clone()); } if r.double_clicked() { rename = Some(g.id.clone()); }
                 r.context_menu(|ui| { if crate::theme::btn(ui, "Rename…").clicked() { rename = Some(g.id.clone()); ui.close(); } if crate::theme::btn_any(ui, RichText::new("Delete conversation").color(RED)).clicked() { delete = Some(g.id.clone()); ui.close(); } }); }
             if tab == 0 && self.d.graphs.is_empty() { crate::forge_ui::empty(ui, "dialogue", "No conversations yet", ""); if crate::theme::primary_button(ui, "", "Add the sample story", "A small finished story to look at").clicked() { self.load_sample(cx); } }
@@ -971,7 +969,7 @@ impl DialogueTab {
             ui.add_space(6.0);
             if tab == 0 && head(ui, "Characters", "New character") { self.prompt = Some(Prompt { kind: PromptKind::NewChar, title: "New character", text: format!("Character {}", self.d.characters.len() + 1) }); }
             let mut pick = None;
-            for c in self.d.characters.iter().filter(|_| tab == 0) { let on = c.id == self.charid && self.side == 1; let n = c.portraits.iter().filter(|p| p.tex.is_some()).count(); let r = ui.add(egui::Button::selectable(on, RichText::new(format!("    {}", c.name))).shortcut_text(if n > 0 { n.to_string() } else { String::new() }).min_size(vec2(ui.available_width(), 24.0))).on_hover_text("Name, colour, expressions and portraits (in the inspector)");
+            for c in self.d.characters.iter().filter(|_| tab == 0) { let on = c.id == self.charid && self.side == 1; let n = c.portraits.iter().filter(|p| p.tex.is_some()).count(); let r = ui.add(crate::theme::kit::Button::selectable(on, RichText::new(format!("    {}", c.name))).shortcut_text(if n > 0 { n.to_string() } else { String::new() }).min_size(vec2(ui.available_width(), 24.0))).on_hover_text("Name, colour, expressions and portraits (in the inspector)");
                 ui.painter().circle_filled(pos2(r.rect.min.x + 12.0, r.rect.center().y), 5.0, canvas::hex_color(&c.color).unwrap_or(TEXT));
                 if r.clicked() { pick = Some(c.id.clone()); } }
             if tab == 0 && self.d.characters.is_empty() { crate::forge_ui::empty(ui, "select", "No characters yet", ""); }
@@ -980,13 +978,13 @@ impl DialogueTab {
                 let mut del = None; let mut ch = false;
                 for (i, v) in self.d.variables.iter_mut().enumerate() { crate::forge_ui::group(ui, |ui| {
                     ui.horizontal(|ui| {
-                        let r = ui.add(egui::TextEdit::singleline(&mut v.name).desired_width((ui.available_width() - 42.0).max(40.0)).hint_text("name")); if r.changed() { v.name = v.name.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect(); ch = true; }
+                        let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut v.name).desired_width((ui.available_width() - 42.0).max(40.0)).hint_text("name")); if r.changed() { v.name = v.name.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect(); ch = true; }
                         if crate::theme::icon_btn(ui, "close", "Remove this variable").clicked() { del = Some(i); }
                     });
                     ui.horizontal(|ui| {
-                        egui::ComboBox::from_id_salt(("vty", i)).width(70.0).selected_text(&v.ty).show_ui(ui, |ui| { for t in ["int", "float", "bool", "string"] { if ui.selectable_value(&mut v.ty, t.to_string(), t).changed() { ch = true; } } });
+                        crate::theme::kit::ComboBox::from_id_salt(("vty", i)).width(70.0).selected_text(&v.ty).show_ui(ui, |ui| { for t in ["int", "float", "bool", "string"] { if crate::theme::kit::selectable_value(ui, &mut v.ty, t.to_string(), t).changed() { ch = true; } } });
                         ui.label(RichText::new("start").size(crate::theme::text::BODY).color(DIM));
-                        ch |= ui.add(egui::TextEdit::singleline(&mut v.default).desired_width((ui.available_width() - 6.0).max(36.0)).hint_text("default")).changed();
+                        ch |= ui.add(crate::theme::kit::TextEdit::singleline(&mut v.default).desired_width((ui.available_width() - 6.0).max(36.0)).hint_text("default")).changed();
                     });
                 }); }
                 if let Some(i) = del { self.d.variables.remove(i); ch = true; }
@@ -998,10 +996,10 @@ impl DialogueTab {
                 let mut del = None; let mut ch = false;
                 for (i, f) in self.d.functions.iter_mut().enumerate() { crate::forge_ui::group(ui, |ui| {
                     ui.horizontal(|ui| {
-                        let r = ui.add(egui::TextEdit::singleline(&mut f.name).desired_width((ui.available_width() - 42.0).max(40.0)).hint_text("function_name")); if r.changed() { f.name = f.name.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect(); ch = true; }
+                        let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut f.name).desired_width((ui.available_width() - 42.0).max(40.0)).hint_text("function_name")); if r.changed() { f.name = f.name.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect(); ch = true; }
                         if crate::theme::icon_btn(ui, "close", "Remove this function").clicked() { del = Some(i); }
                     });
-                    let mut a = f.args.join(", "); if ui.add(egui::TextEdit::singleline(&mut a).desired_width(f32::INFINITY).hint_text("arguments, separated by commas")).changed() { f.args = a.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect(); ch = true; }
+                    let mut a = f.args.join(", "); if ui.add(crate::theme::kit::TextEdit::singleline(&mut a).desired_width(f32::INFINITY).hint_text("arguments, separated by commas")).changed() { f.args = a.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect(); ch = true; }
                 }); }
                 if let Some(i) = del { self.d.functions.remove(i); ch = true; }
                 if crate::theme::quiet_button(ui, "+ Function", "Add a custom function").clicked() { self.d.functions.push(Func { name: "my_function".into(), args: vec!["arg".into()], description: String::new() }); ch = true; }
@@ -1023,12 +1021,12 @@ impl DialogueTab {
             let n_portraits = c.portraits.len();
             ui.horizontal_wrapped(|ui| {
                 ui.label("name");
-                ch |= ui.add(egui::TextEdit::singleline(&mut c.name).desired_width(f32::INFINITY)).changed();
+                ch |= ui.add(crate::theme::kit::TextEdit::singleline(&mut c.name).desired_width(f32::INFINITY)).changed();
             });
             ui.horizontal_wrapped(|ui| {
                 ui.label("color");
                 let mut rgb = parse_hex(&c.color);
-                if ui.color_edit_button_srgb(&mut rgb).changed() {
+                if crate::theme::kit::color_edit_button_srgb(ui, &mut rgb).changed() {
                     c.color = color_hex(rgb);
                     ch = true;
                 }
@@ -1043,10 +1041,10 @@ impl DialogueTab {
                         if let Some(t) = p.tex.and_then(|t| self.images.tex(ctx, t)) {
                             ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                         }
-                        ui.add(egui::TextEdit::singleline(&mut p.name).desired_width(72.0)).changed().then(|| ch = true);
+                        ui.add(crate::theme::kit::TextEdit::singleline(&mut p.name).desired_width(72.0)).changed().then(|| ch = true);
                         ui.horizontal_wrapped(|ui| {
                             if ui
-                                .add_enabled(n_portraits > 1, egui::Button::new("remove").small())
+                                .add_enabled(n_portraits > 1, crate::theme::kit::Button::new("remove").small())
                                 .on_disabled_hover_text("The last one has to stay")
                                 .on_hover_text(if n_portraits > 1 {
                                     "Remove this portrait"
@@ -1058,7 +1056,7 @@ impl DialogueTab {
                                 remove_portrait = Some(i);
                             }
                             if ui
-                                .add_enabled(p.tex.is_some(), egui::Button::new("Paint").small())
+                                .add_enabled(p.tex.is_some(), crate::theme::kit::Button::new("Paint").small())
                                 .on_disabled_hover_text("This portrait has no picture yet")
                                 .on_hover_text("Edit this portrait in the Paint tab")
                                 .clicked()
@@ -1128,7 +1126,7 @@ impl DialogueTab {
                     let p = self.pick.as_mut().unwrap();
                     ui.horizontal_wrapped(|ui| {
                         ui.label("name");
-                        let name_box = ui.text_edit_singleline(&mut p.name);
+                        let name_box = crate::theme::kit::text_edit_singleline(ui, &mut p.name);
                         crate::theme::autofocus(&name_box);
                         if p.sel.is_some() && crate::theme::submitted(ui, &name_box) {
                             add = true;
@@ -1136,7 +1134,7 @@ impl DialogueTab {
                     });
                     egui::ScrollArea::vertical().max_height(220.0).min_scrolled_height(220.0).show(ui, |ui| {
                         for (i, t) in cx.shared.textures.iter().enumerate() {
-                            if ui.selectable_label(p.sel == Some(i), format!("{} ({}px)", t.name, t.w)).clicked() {
+                            if crate::theme::kit::selectable_label(ui, p.sel == Some(i), format!("{} ({}px)", t.name, t.w)).clicked() {
                                 p.sel = Some(i);
                             }
                         }
@@ -1152,7 +1150,7 @@ impl DialogueTab {
                             close = true;
                         }
                         if ui
-                            .add_enabled(p.sel.is_some(), egui::Button::new("Add"))
+                            .add_enabled(p.sel.is_some(), crate::theme::kit::Button::new("Add"))
                             .on_disabled_hover_text("Select something first")
                             .clicked()
                         {
@@ -1185,7 +1183,7 @@ impl DialogueTab {
         let msg = expr::check_typed(text, vars);
         let bad = !text.trim().is_empty() && !msg.is_empty();
         let r = ui.add(
-            egui::TextEdit::singleline(text)
+            crate::theme::kit::TextEdit::singleline(text)
                 .font(egui::TextStyle::Monospace)
                 .desired_width(f32::INFINITY)
                 .hint_text(hint)
@@ -1284,12 +1282,12 @@ impl DialogueTab {
                         let cur = chars.iter().find(|c| c.0 == n.speaker).map(|c| c.1.clone()).unwrap_or_else(|| "(narrator)".into());
                         ui.horizontal_wrapped(|ui| {
                             ui.label("speaker");
-                            egui::ComboBox::from_id_salt("insp_spk").selected_text(cur).show_ui(ui, |ui| {
-                                if ui.selectable_value(&mut n.speaker, String::new(), "(narrator)").changed() {
+                            crate::theme::kit::ComboBox::from_id_salt("insp_spk").selected_text(cur).show_ui(ui, |ui| {
+                                if crate::theme::kit::selectable_value(ui, &mut n.speaker, String::new(), "(narrator)").changed() {
                                     ch = true;
                                 }
                                 for (id, nm) in &chars {
-                                    if ui.selectable_value(&mut n.speaker, id.clone(), nm).changed() {
+                                    if crate::theme::kit::selectable_value(ui, &mut n.speaker, id.clone(), nm).changed() {
                                         ch = true;
                                     }
                                 }
@@ -1307,9 +1305,9 @@ impl DialogueTab {
                                     "This speaker has no portrait with this name; the first portrait is used. Pick a face to fix it.",
                                 );
                             }
-                            egui::ComboBox::from_id_salt("insp_face").selected_text(&n.expression).show_ui(ui, |ui| {
+                            crate::theme::kit::ComboBox::from_id_salt("insp_face").selected_text(&n.expression).show_ui(ui, |ui| {
                                 for e in &exprs {
-                                    if ui.selectable_value(&mut n.expression, e.clone(), e).changed() {
+                                    if crate::theme::kit::selectable_value(ui, &mut n.expression, e.clone(), e).changed() {
                                         ch = true;
                                     }
                                 }
@@ -1317,9 +1315,9 @@ impl DialogueTab {
                         });
                         ui.horizontal_wrapped(|ui| {
                             ui.label("side");
-                            egui::ComboBox::from_id_salt("insp_side").selected_text(&n.side).show_ui(ui, |ui| {
+                            crate::theme::kit::ComboBox::from_id_salt("insp_side").selected_text(&n.side).show_ui(ui, |ui| {
                                 for s in ["left", "right"] {
-                                    if ui.selectable_value(&mut n.side, s.to_string(), s).changed() {
+                                    if crate::theme::kit::selectable_value(ui, &mut n.side, s.to_string(), s).changed() {
                                         ch = true;
                                     }
                                 }
@@ -1329,7 +1327,7 @@ impl DialogueTab {
                 });
                 ch |= ui
                     .add(
-                        egui::TextEdit::multiline(&mut n.text)
+                        crate::theme::kit::TextEdit::multiline(&mut n.text)
                             .desired_rows(5)
                             .desired_width(f32::INFINITY)
                             .hint_text("What they say...  {gold}  [b]bold[/b]  [shake]  [mood=sad]"),
@@ -1338,8 +1336,9 @@ impl DialogueTab {
                     .changed();
                 ui.horizontal_wrapped(|ui| {
                     ui.label("tags");
-                    ch |=
-                        ui.add(egui::TextEdit::singleline(&mut n.tags).desired_width(f32::INFINITY).hint_text("key=value, flag")).changed();
+                    ch |= ui
+                        .add(crate::theme::kit::TextEdit::singleline(&mut n.tags).desired_width(f32::INFINITY).hint_text("key=value, flag"))
+                        .changed();
                 });
             }
             Ty::Choice => {
@@ -1348,14 +1347,15 @@ impl DialogueTab {
                     crate::forge_ui::group(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.label(format!("#{}", i + 1));
-                            ch |= ui.add(egui::TextEdit::singleline(&mut o.text).desired_width(ui.available_width() - 34.0)).changed();
+                            ch |= ui
+                                .add(crate::theme::kit::TextEdit::singleline(&mut o.text).desired_width(ui.available_width() - 34.0))
+                                .changed();
                             if crate::theme::icon_btn(ui, "close", "Remove").clicked() {
                                 del = Some(i);
                             }
                         });
                         ch |= Self::expr_field(ui, &mut o.cond, &tv, "show only if... (optional)");
-                        ch |= ui
-                            .checkbox(&mut o.once, "Hide once picked")
+                        ch |= crate::theme::kit::checkbox(ui, &mut o.once, "Hide once picked")
                             .on_hover_text("Like ink's * choice: gone for the rest of the play-through. Unticked is ink's + choice")
                             .changed();
                     });
@@ -1377,7 +1377,9 @@ impl DialogueTab {
             Ty::Set => {
                 ui.horizontal_wrapped(|ui| {
                     ui.label("variable");
-                    ch |= ui.add(egui::TextEdit::singleline(&mut n.variable).desired_width(f32::INFINITY).hint_text("variable")).changed();
+                    ch |= ui
+                        .add(crate::theme::kit::TextEdit::singleline(&mut n.variable).desired_width(f32::INFINITY).hint_text("variable"))
+                        .changed();
                 });
                 if !names.is_empty() {
                     ui.horizontal_wrapped(|ui| {
@@ -1391,9 +1393,9 @@ impl DialogueTab {
                 }
                 ui.horizontal_wrapped(|ui| {
                     ui.label("operator");
-                    egui::ComboBox::from_id_salt("insp_op").selected_text(&n.op).show_ui(ui, |ui| {
+                    crate::theme::kit::ComboBox::from_id_salt("insp_op").selected_text(&n.op).show_ui(ui, |ui| {
                         for o in ["=", "+=", "-="] {
-                            if ui.selectable_value(&mut n.op, o.to_string(), o).changed() {
+                            if crate::theme::kit::selectable_value(ui, &mut n.op, o.to_string(), o).changed() {
                                 ch = true;
                             }
                         }
@@ -1409,9 +1411,11 @@ impl DialogueTab {
                 let cur = if n.func.is_empty() { "- function -".to_string() } else { n.func.clone() };
                 ui.horizontal_wrapped(|ui| {
                     ui.label("function");
-                    egui::ComboBox::from_id_salt("insp_fn").selected_text(cur).show_ui(ui, |ui| {
+                    crate::theme::kit::ComboBox::from_id_salt("insp_fn").selected_text(cur).show_ui(ui, |ui| {
                         for f in &funcs {
-                            if ui.selectable_label(n.func == f.name, format!("{}({})", f.name, f.args.join(", "))).clicked() {
+                            if crate::theme::kit::selectable_label(ui, n.func == f.name, format!("{}({})", f.name, f.args.join(", ")))
+                                .clicked()
+                            {
                                 n.func = f.name.clone();
                                 let old = n.args.clone();
                                 n.args = (0..f.args.len())
@@ -1440,9 +1444,9 @@ impl DialogueTab {
                 let cur = graphs.iter().find(|g| g.0 == n.graph).map(|g| g.1.clone()).unwrap_or_else(|| "- conversation -".into());
                 ui.horizontal_wrapped(|ui| {
                     ui.label("go to");
-                    egui::ComboBox::from_id_salt("insp_jg").selected_text(cur).show_ui(ui, |ui| {
+                    crate::theme::kit::ComboBox::from_id_salt("insp_jg").selected_text(cur).show_ui(ui, |ui| {
                         for (id, nm) in &graphs {
-                            if ui.selectable_label(&n.graph == id, nm).clicked() {
+                            if crate::theme::kit::selectable_label(ui, &n.graph == id, nm).clicked() {
                                 n.graph = id.clone();
                                 n.node.clear();
                                 ch = true;
@@ -1454,13 +1458,13 @@ impl DialogueTab {
                     let cur = jump_nodes.iter().find(|j| j.0 == n.node).map(|j| j.1.clone()).unwrap_or_else(|| "(its start)".into());
                     ui.horizontal_wrapped(|ui| {
                         ui.label("at node");
-                        egui::ComboBox::from_id_salt("insp_jn").selected_text(cur).show_ui(ui, |ui| {
-                            if ui.selectable_label(n.node.is_empty(), "(its start)").clicked() {
+                        crate::theme::kit::ComboBox::from_id_salt("insp_jn").selected_text(cur).show_ui(ui, |ui| {
+                            if crate::theme::kit::selectable_label(ui, n.node.is_empty(), "(its start)").clicked() {
                                 n.node.clear();
                                 ch = true;
                             }
                             for (id, nm) in &jump_nodes {
-                                if ui.selectable_label(&n.node == id, nm).clicked() {
+                                if crate::theme::kit::selectable_label(ui, &n.node == id, nm).clicked() {
                                     n.node = id.clone();
                                     ch = true;
                                 }
@@ -1496,7 +1500,7 @@ impl DialogueTab {
                 });
             }
             Ty::Comment => {
-                ch |= ui.add(egui::TextEdit::multiline(&mut n.text).desired_rows(4).desired_width(f32::INFINITY)).changed();
+                ch |= ui.add(crate::theme::kit::TextEdit::multiline(&mut n.text).desired_rows(4).desired_width(f32::INFINITY)).changed();
             }
             Ty::End => {
                 ui.label(RichText::new("The conversation ends here.").small().color(DIM));
@@ -1573,7 +1577,7 @@ impl DialogueTab {
         ui.add_space(8.0);
         for (i, c) in self.stage.choices.iter().enumerate() {
             let label = RichText::new(format!("{}   {}", i + 1, c)).size(crate::theme::text::BODY);
-            if ui.add_sized([ui.available_width(), 30.0], egui::Button::new(label).corner_radius(6.0)).clicked() {
+            if ui.add_sized([ui.available_width(), 30.0], crate::theme::kit::Button::new(label).corner_radius(6.0)).clicked() {
                 choose = Some(i);
             }
             ui.add_space(4.0);
@@ -1602,7 +1606,7 @@ impl DialogueTab {
         }
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
-            if ui.add(egui::Button::new("Start").fill(ACCENT_FILL)).clicked() {
+            if ui.add(crate::theme::kit::Button::new("Start").fill(ACCENT_FILL)).clicked() {
                 act = Some(2);
             }
             if crate::theme::btn(ui, "From selected").clicked() {
@@ -1610,7 +1614,7 @@ impl DialogueTab {
             }
             let can = self.runner.as_ref().is_some_and(|r| r.state == State::Line || r.state == State::Wait);
             if ui
-                .add_enabled(can, egui::Button::new("Continue"))
+                .add_enabled(can, crate::theme::kit::Button::new("Continue"))
                 .on_disabled_hover_text("Nothing to continue here. Pick a choice or start again")
                 .clicked()
             {
@@ -1620,7 +1624,7 @@ impl DialogueTab {
                 act = Some(4);
             }
             if ui
-                .add_enabled(!self.past.is_empty(), egui::Button::new("◀ Back"))
+                .add_enabled(!self.past.is_empty(), crate::theme::kit::Button::new("◀ Back"))
                 .on_disabled_hover_text("Nothing to go back to")
                 .on_hover_text("Undo the last step, variables included")
                 .clicked()
@@ -1628,7 +1632,7 @@ impl DialogueTab {
                 act = Some(5);
             }
         });
-        ui.checkbox(&mut self.follow, "Follow along on the canvas")
+        crate::theme::kit::checkbox(ui, &mut self.follow, "Follow along on the canvas")
             .on_hover_text("The node being played is outlined; the view follows it, even into other conversations");
         ui.label(RichText::new("variables (change them while you play)").small().color(DIM));
         if self.runner.is_none() {
@@ -1643,10 +1647,10 @@ impl DialogueTab {
                 for (name, value) in r.vars.0.iter_mut() {
                     ui.label(RichText::new(name.as_str()).small());
                     let edited = match value {
-                        expr::V::Bool(b) => ui.checkbox(b, if *b { "true" } else { "false" }).changed(),
-                        expr::V::Int(n) => ui.add(egui::DragValue::new(n).speed(0.2)).changed(),
-                        expr::V::Float(n) => ui.add(egui::DragValue::new(n).speed(0.05)).changed(),
-                        expr::V::Str(text) => ui.add(egui::TextEdit::singleline(text).desired_width(140.0)).changed(),
+                        expr::V::Bool(b) => crate::theme::kit::checkbox(ui, b, if *b { "true" } else { "false" }).changed(),
+                        expr::V::Int(n) => ui.add(crate::theme::kit::DragValue::new(n).speed(0.2)).changed(),
+                        expr::V::Float(n) => ui.add(crate::theme::kit::DragValue::new(n).speed(0.05)).changed(),
+                        expr::V::Str(text) => ui.add(crate::theme::kit::TextEdit::singleline(text).desired_width(140.0)).changed(),
                         expr::V::Null => {
                             ui.label("null");
                             false
@@ -1706,7 +1710,7 @@ impl DialogueTab {
                 ));
                 ui.horizontal(|ui| {
                     ui.label("file name");
-                    ui.text_edit_singleline(name);
+                    crate::theme::kit::text_edit_singleline(ui, name);
                 });
                 {
                     crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Kiln writes these into the game folder:");
@@ -1724,7 +1728,7 @@ impl DialogueTab {
                     );
                 }
                 ui.horizontal(|ui| {
-                    if ui.add(egui::Button::new("Export…").fill(ACCENT_FILL)).clicked() {
+                    if ui.add(crate::theme::kit::Button::new("Export…").fill(ACCENT_FILL)).clicked() {
                         run = Some(1);
                     }
                     if crate::theme::btn(ui, "Save .zip…").clicked() {
@@ -1829,7 +1833,7 @@ impl DialogueTab {
         egui::ScrollArea::vertical().id_salt("ink_text").auto_shrink([false, false]).show(ui, |ui| {
             changed = ui
                 .add(
-                    egui::TextEdit::multiline(&mut text)
+                    crate::theme::kit::TextEdit::multiline(&mut text)
                         .id(egui::Id::unique("story_ink_text"))
                         .font(egui::FontId::new(crate::theme::text::BODY, font.family))
                         .desired_width(f32::INFINITY)
@@ -1897,7 +1901,7 @@ impl DialogueTab {
         let mut ok = false;
         let mut cancel = false;
         egui::Window::new(p.title).open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
-            let r = ui.text_edit_singleline(&mut p.text);
+            let r = crate::theme::kit::text_edit_singleline(ui, &mut p.text);
             if !r.has_focus() && !r.lost_focus() {
                 r.request_focus();
             }

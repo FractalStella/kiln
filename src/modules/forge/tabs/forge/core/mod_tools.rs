@@ -158,7 +158,7 @@ pub(super) fn ui(ui: &mut egui::Ui, project: &Path) {
     let id = &mut text;
     egui::CollapsingHeader::new("Mods: template and signing").show(ui, |ui| {
         theme::row(ui, |ui| {
-            ui.add(egui::TextEdit::singleline(id).hint_text("e.g. more_swords").desired_width(120.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(id).hint_text("e.g. more_swords").desired_width(120.0));
             if crate::theme::btn(ui, "Make a mod template")
                 .on_hover_text("A starter .zip players can fill and drop into the mods folder")
                 .clicked()

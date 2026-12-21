@@ -240,7 +240,7 @@ impl BuildTab {
                 (5, "Roughen", "Adds natural bumps"),
                 (4, "Paint", "Paints the active texture (Textures shelf) onto the ground"),
             ] {
-                if ui.selectable_label(self.lv.terrain.mode == k, l).on_hover_text(t).clicked() {
+                if crate::theme::kit::selectable_label(ui, self.lv.terrain.mode == k, l).on_hover_text(t).clicked() {
                     self.lv.terrain.mode = k;
                 }
             }

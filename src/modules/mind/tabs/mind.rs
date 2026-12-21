@@ -351,7 +351,7 @@ impl Mind {
                     if ui
                         .add_sized(
                             [38.0, 34.0],
-                            egui::Button::new(egui::RichText::new(g).size(crate::theme::text::ICON))
+                            crate::theme::kit::Button::new(egui::RichText::new(g).size(crate::theme::text::ICON))
                                 .wrap_mode(egui::TextWrapMode::Extend)
                                 .selected(*cur == t)
                                 .min_size(vec2(38.0, 34.0)),
@@ -371,7 +371,7 @@ impl Mind {
                 let r = ui
                     .add_sized(
                         [38.0, 34.0],
-                        egui::Button::new(egui::RichText::new("◆").size(crate::theme::text::ICON))
+                        crate::theme::kit::Button::new(egui::RichText::new("◆").size(crate::theme::text::ICON))
                             .wrap_mode(egui::TextWrapMode::Extend)
                             .selected(shape_on)
                             .min_size(vec2(38.0, 34.0)),
@@ -393,7 +393,7 @@ impl Mind {
                         ui.horizontal_wrapped(|ui| {
                             ui.set_max_width(230.0);
                             for (fm, n) in FORMS {
-                                if ui.add(egui::Button::new(n).selected(f == fm)).clicked() {
+                                if ui.add(crate::theme::kit::Button::new(n).selected(f == fm)).clicked() {
                                     tool = Tool::Shape(fm);
                                 }
                             }
@@ -410,7 +410,7 @@ impl Mind {
                 let r = ui
                     .add_sized(
                         [38.0, 34.0],
-                        egui::Button::new(egui::RichText::new("▣").size(crate::theme::text::ICON))
+                        crate::theme::kit::Button::new(egui::RichText::new("▣").size(crate::theme::text::ICON))
                             .wrap_mode(egui::TextWrapMode::Extend)
                             .min_size(vec2(38.0, 34.0)),
                     )
@@ -422,7 +422,7 @@ impl Mind {
                 let r = ui
                     .add_sized(
                         [38.0, 34.0],
-                        egui::Button::new(egui::RichText::new("⊞").size(crate::theme::text::ICON))
+                        crate::theme::kit::Button::new(egui::RichText::new("⊞").size(crate::theme::text::ICON))
                             .wrap_mode(egui::TextWrapMode::Extend)
                             .min_size(vec2(38.0, 34.0)),
                     )
@@ -442,7 +442,10 @@ impl Mind {
                     let r = ui
                         .add_sized(
                             [38.0, 22.0],
-                            egui::Button::new("").wrap_mode(egui::TextWrapMode::Extend).fill(draw::c32(col)).min_size(vec2(38.0, 22.0)),
+                            crate::theme::kit::Button::new("")
+                                .wrap_mode(egui::TextWrapMode::Extend)
+                                .fill(draw::c32(col))
+                                .min_size(vec2(38.0, 22.0)),
                         )
                         .on_hover_text("Colour");
                     egui::Popup::menu(&r).align(egui::RectAlign::RIGHT_START).show(|ui| {
@@ -452,7 +455,7 @@ impl Mind {
                                 if ui
                                     .add_sized(
                                         [24.0, 24.0],
-                                        egui::Button::new("")
+                                        crate::theme::kit::Button::new("")
                                             .wrap_mode(egui::TextWrapMode::Extend)
                                             .fill(draw::c32(*c))
                                             .min_size(vec2(24.0, 24.0)),
@@ -474,7 +477,7 @@ impl Mind {
                 if tool == Tool::Stamp {
                     ui.horizontal_wrapped(|ui| {
                         for (i, s) in STAMPS.iter().enumerate() {
-                            if ui.selectable_label(self.stamp == i, *s).clicked() {
+                            if crate::theme::kit::selectable_label(ui, self.stamp == i, *s).clicked() {
                                 self.stamp = i;
                             }
                         }
@@ -501,7 +504,7 @@ impl Mind {
                     if crate::theme::small(ui, "⛶").on_hover_text("Fit everything (Shift+1)").clicked() {
                         self.todo.push("fit");
                     }
-                    if ui.add(egui::Button::new("▦").selected(self.minimap)).on_hover_text("Minimap").clicked() {
+                    if ui.add(crate::theme::kit::Button::new("▦").selected(self.minimap)).on_hover_text("Minimap").clicked() {
                         self.minimap = !self.minimap;
                     }
                     let frames: Vec<(u32, String)> = self
@@ -512,7 +515,7 @@ impl Mind {
                         .map(|o| (o.id, if o.text.is_empty() { "Frame".into() } else { o.text.clone() }))
                         .collect();
                     if !frames.is_empty() {
-                        ui.menu_button("☰", |ui| {
+                        crate::theme::kit::menu_button(ui, "☰", |ui| {
                             for (id, n) in frames {
                                 if crate::theme::btn_any(ui, n).clicked() {
                                     self.sel = vec![id];
@@ -583,7 +586,7 @@ impl Mind {
                                     if ui
                                         .add_sized(
                                             [24.0, 24.0],
-                                            egui::Button::new(if *c == NONE { "∅" } else { "" })
+                                            crate::theme::kit::Button::new(if *c == NONE { "∅" } else { "" })
                                                 .wrap_mode(egui::TextWrapMode::Extend)
                                                 .fill(draw::c32(*c))
                                                 .min_size(vec2(24.0, 24.0)),
@@ -602,21 +605,21 @@ impl Mind {
                             for (r, g, tip) in
                                 [(Route::Straight, "╱", "Straight"), (Route::Elbow, "⌐", "Elbow"), (Route::Curved, "∿", "Curved")]
                             {
-                                if ui.add(egui::Button::new(g).selected(c.route == r)).on_hover_text(tip).clicked() {
+                                if ui.add(crate::theme::kit::Button::new(g).selected(c.route == r)).on_hover_text(tip).clicked() {
                                     c.route = r;
                                 }
                             }
-                            ui.menu_button("Ends ▾", |ui| {
+                            crate::theme::kit::menu_button(ui, "Ends ▾", |ui| {
                                 ui.label("Start");
                                 for (h, n) in HEADS {
-                                    if ui.selectable_label(c.head_a == h, n).clicked() {
+                                    if crate::theme::kit::selectable_label(ui, c.head_a == h, n).clicked() {
                                         c.head_a = h;
                                     }
                                 }
                                 ui.separator();
                                 ui.label("End");
                                 for (h, n) in HEADS {
-                                    if ui.selectable_label(c.head_b == h, n).clicked() {
+                                    if crate::theme::kit::selectable_label(ui, c.head_b == h, n).clicked() {
                                         c.head_b = h;
                                     }
                                 }
@@ -624,7 +627,7 @@ impl Mind {
                             let r = ui
                                 .add_sized(
                                     [22.0, 22.0],
-                                    egui::Button::new("")
+                                    crate::theme::kit::Button::new("")
                                         .wrap_mode(egui::TextWrapMode::Extend)
                                         .fill(draw::c32(c.color))
                                         .min_size(vec2(22.0, 22.0)),
@@ -635,7 +638,7 @@ impl Mind {
                                     c.color = col;
                                 }
                             });
-                            ui.add(egui::DragValue::new(&mut c.width).range(1.0..=12.0).speed(0.1).suffix(" px"));
+                            ui.add(crate::theme::kit::DragValue::new(&mut c.width).range(1.0..=12.0).speed(0.1).suffix(" px"));
                             crate::forge_ui::toggle(ui, &mut c.dash, "Dashed", "");
                             if crate::theme::btn(ui, "Label").on_hover_text("Double-click the line too").clicked() {
                                 self.edit_conn = Some(cid);
@@ -656,7 +659,7 @@ impl Mind {
                             let r = ui
                                 .add_sized(
                                     [22.0, 22.0],
-                                    egui::Button::new("")
+                                    crate::theme::kit::Button::new("")
                                         .wrap_mode(egui::TextWrapMode::Extend)
                                         .fill(draw::c32(if first.kind == Kind::Pen { first.stroke } else { first.fill }))
                                         .min_size(vec2(22.0, 22.0)),
@@ -669,14 +672,14 @@ impl Mind {
                             });
                         }
                         if first.kind == Kind::Shape {
-                            ui.menu_button("Shape ▾", |ui| {
+                            crate::theme::kit::menu_button(ui, "Shape ▾", |ui| {
                                 for (f, n) in FORMS {
-                                    if ui.selectable_label(first.form == f, n).clicked() {
+                                    if crate::theme::kit::selectable_label(ui, first.form == f, n).clicked() {
                                         each(&mut self.doc, &|o| o.form = f);
                                     }
                                 }
                             });
-                            let r = ui.add(egui::Button::new("Border")).on_hover_text("Outline colour");
+                            let r = ui.add(crate::theme::kit::Button::new("Border")).on_hover_text("Outline colour");
                             egui::Popup::menu(&r).show(|ui| {
                                 if let Some(c) = swatches(ui, true) {
                                     each(&mut self.doc, &|o| o.stroke = c);
@@ -697,7 +700,7 @@ impl Mind {
                                 each(&mut self.doc, &|o| o.font = 0.0);
                             }
                             if ui
-                                .add(egui::Button::new(egui::RichText::new("B").strong()).selected(first.bold))
+                                .add(crate::theme::kit::Button::new(egui::RichText::new("B").strong()).selected(first.bold))
                                 .on_hover_text("Bold (Ctrl+B)")
                                 .clicked()
                             {
@@ -705,7 +708,7 @@ impl Mind {
                                 each(&mut self.doc, &|o| o.bold = b);
                             }
                             for (a, g) in [(0u8, "⬅"), (1, "↔"), (2, "➡")] {
-                                if ui.add(egui::Button::new(g).selected(first.align == a)).clicked() {
+                                if ui.add(crate::theme::kit::Button::new(g).selected(first.align == a)).clicked() {
                                     each(&mut self.doc, &|o| o.align = a);
                                 }
                             }
@@ -1163,7 +1166,7 @@ impl Mind {
             let mut t = o.text.clone();
             let out = ui.put(
                 r,
-                egui::TextEdit::multiline(&mut t)
+                crate::theme::kit::TextEdit::multiline(&mut t)
                     .id(egui::Id::unique(("mind_edit", id)))
                     .frame(egui::Frame::NONE)
                     .font(egui::FontId::new(fs.max(6.0), draw::family(o.bold)))
@@ -1240,7 +1243,7 @@ impl Mind {
             let mut t = c.label.clone();
             let out = ui.put(
                 Rect::from_center_size(mid, vec2(180.0, 26.0)),
-                egui::TextEdit::singleline(&mut t)
+                crate::theme::kit::TextEdit::singleline(&mut t)
                     .id(egui::Id::unique(("mind_label", cid)))
                     .hint_text("Label")
                     .align(egui::Align2::CENTER_CENTER),

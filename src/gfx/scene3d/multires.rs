@@ -309,8 +309,7 @@ impl BuildTab {
             ui.label("Levels");
             if let Some((current, top)) = state {
                 for l in 0..=top {
-                    if ui
-                        .selectable_label(current == l, l.to_string())
+                    if crate::theme::kit::selectable_label(ui, current == l, l.to_string())
                         .on_hover_text(if l == 0 { "The simple form" } else { "Finer detail" })
                         .clicked()
                         && l != current
@@ -319,8 +318,7 @@ impl BuildTab {
                     }
                 }
             }
-            if ui
-                .button("Add level")
+            if crate::theme::btn_any(ui, "Add level")
                 .on_hover_text("Splits every face again. Detail sculpted on a high level is kept while you work on a lower one")
                 .clicked()
             {
@@ -336,7 +334,7 @@ impl BuildTab {
                     step = Some(Step::DeleteHigher);
                 }
                 if ui
-                    .add_enabled(current > 0, egui::Button::new("Reshape lower levels"))
+                    .add_enabled(current > 0, crate::theme::kit::Button::new("Reshape lower levels"))
                     .on_disabled_hover_text("There is no lower level to reshape")
                     .on_hover_text("Moves the simpler levels to match what you sculpted")
                     .clicked()

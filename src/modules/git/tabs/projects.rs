@@ -427,7 +427,8 @@ impl Projects {
             ui.set_width(380.0);
             ui.heading("Add a collaborator");
             ui.label(egui::RichText::new(format!("They will be able to push to {slug}.")).color(theme::TEXT_SECONDARY));
-            let field = ui.add(egui::TextEdit::singleline(&mut name).hint_text("Their GitHub username").desired_width(f32::INFINITY));
+            let field =
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut name).hint_text("Their GitHub username").desired_width(f32::INFINITY));
             crate::theme::autofocus(&field);
             ui.add_space(8.0);
             ui.horizontal(|ui| {
@@ -593,7 +594,7 @@ impl Tab for Projects {
                         (Filter::Cloud, "Not cloned", "Repositories on GitHub that are not on this computer"),
                     ],
                 );
-                ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Search").desired_width(160.0));
+                ui.add(crate::theme::kit::TextEdit::singleline(&mut self.search).hint_text("Search").desired_width(160.0));
             },
             |ui| {
                 if theme::quiet_button(ui, "+ New project", "Start a project from a template").clicked() {
@@ -604,13 +605,11 @@ impl Tab for Projects {
                         want_clone = true;
                         ui.close();
                     }
-                    if ui
-                        .button(if self.cfg.login.is_empty() {
-                            "Sign in to GitHub…".to_string()
-                        } else {
-                            format!("GitHub: {}", self.cfg.login)
-                        })
-                        .clicked()
+                    if crate::theme::btn_any(
+                        ui,
+                        if self.cfg.login.is_empty() { "Sign in to GitHub…".to_string() } else { format!("GitHub: {}", self.cfg.login) },
+                    )
+                    .clicked()
                     {
                         want_account = true;
                         ui.close();
@@ -1040,7 +1039,11 @@ impl Tab for Projects {
                         }
                         ui.add_space(8.0);
                         ui.horizontal(|ui| {
-                            ui.add(egui::TextEdit::singleline(&mut self.branch_in).hint_text("New branch name").desired_width(200.0));
+                            ui.add(
+                                crate::theme::kit::TextEdit::singleline(&mut self.branch_in)
+                                    .hint_text("New branch name")
+                                    .desired_width(200.0),
+                            );
                             crate::theme::enabled_group(ui, !self.branch_in.trim().is_empty(), "Type a branch name first", |ui| {
                                 if theme::quiet_button(ui, "Create and switch", "").clicked() {
                                     acts.push(Act::NewBranch);
@@ -1078,7 +1081,7 @@ impl Tab for Projects {
                                         } else {
                                             crate::theme::SUCCESS
                                         }));
-                                        if ui.link(format!("#{} {}", i.number, i.title)).clicked() {
+                                        if crate::theme::kit::link(ui, format!("#{} {}", i.number, i.title)).clicked() {
                                             acts.push(Act::Url(i.url.clone()));
                                         }
                                         ui.label(egui::RichText::new(&i.user).color(theme::TEXT_MUTED));
@@ -1127,7 +1130,7 @@ impl Tab for Projects {
                         ui.add_space(8.0);
                         ui.horizontal(|ui| {
                             ui.label("itch.io target");
-                            ui.add(egui::TextEdit::singleline(&mut pc.itch).hint_text("user/game").desired_width(200.0));
+                            ui.add(crate::theme::kit::TextEdit::singleline(&mut pc.itch).hint_text("user/game").desired_width(200.0));
                             if theme::quiet_button(ui, "Set itch.io API key…", "The key butler uploads with, kept on this computer only")
                                 .clicked()
                             {
@@ -1143,11 +1146,11 @@ impl Tab for Projects {
                         theme::section(ui, "Steam");
                         ui.horizontal(|ui| {
                             ui.label("App id");
-                            ui.add(egui::TextEdit::singleline(&mut pc.steam_app).desired_width(90.0));
+                            ui.add(crate::theme::kit::TextEdit::singleline(&mut pc.steam_app).desired_width(90.0));
                             ui.label("Depot id");
-                            ui.add(egui::TextEdit::singleline(&mut pc.steam_depot).desired_width(90.0));
+                            ui.add(crate::theme::kit::TextEdit::singleline(&mut pc.steam_depot).desired_width(90.0));
                             ui.label("Account");
-                            ui.add(egui::TextEdit::singleline(&mut self.steam_user).desired_width(120.0));
+                            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.steam_user).desired_width(120.0));
                         });
                         ui.horizontal(|ui| {
                             crate::theme::enabled_group(ui, !busy, "Another task is still running", |ui| {
@@ -1342,16 +1345,20 @@ impl Projects {
             egui::Window::new("New project").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
                 &ctx,
                 |ui| {
-                    let name_box = ui.add(egui::TextEdit::singleline(&mut f.name).hint_text("Project name").desired_width(300.0));
+                    let name_box =
+                        ui.add(crate::theme::kit::TextEdit::singleline(&mut f.name).hint_text("Project name").desired_width(300.0));
                     theme::autofocus(&name_box);
                     if err.is_none() && theme::submitted(ui, &name_box) {
                         create = true;
                     }
-                    egui::ComboBox::from_id_salt("proj_tpl").selected_text(core::TEMPLATES[f.template].1).width(300.0).show_ui(ui, |ui| {
-                        for (i, t) in core::TEMPLATES.iter().enumerate() {
-                            ui.selectable_value(&mut f.template, i, t.1);
-                        }
-                    });
+                    crate::theme::kit::ComboBox::from_id_salt("proj_tpl")
+                        .selected_text(core::TEMPLATES[f.template].1)
+                        .width(300.0)
+                        .show_ui(ui, |ui| {
+                            for (i, t) in core::TEMPLATES.iter().enumerate() {
+                                crate::theme::kit::selectable_value(ui, &mut f.template, i, t.1);
+                            }
+                        });
                     ui.label(
                         egui::RichText::new(format!("Goes in {}", self.root.display()))
                             .color(theme::TEXT_MUTED)
@@ -1418,7 +1425,10 @@ impl Projects {
                                     let exists = self.root.join(net::repo_name(&r.url)).exists();
                                     let txt = format!("{}{}  {}", r.full, if r.private { "  (private)" } else { "" }, r.updated);
                                     if ui
-                                        .add_enabled(!exists, egui::Button::new(egui::RichText::new(txt).color(theme::TEXT)).frame(false))
+                                        .add_enabled(
+                                            !exists,
+                                            crate::theme::kit::Button::new(egui::RichText::new(txt).color(theme::TEXT)).frame(false),
+                                        )
                                         .on_disabled_hover_text("A folder with that name is already there")
                                         .on_hover_text(if r.desc.is_empty() { "" } else { &r.desc })
                                         .clicked()
@@ -1435,7 +1445,9 @@ impl Projects {
                             f.name = n;
                         }
                         let url_box = ui.add(
-                            egui::TextEdit::singleline(&mut f.url).hint_text("https://github.com/user/repo").desired_width(f32::INFINITY),
+                            crate::theme::kit::TextEdit::singleline(&mut f.url)
+                                .hint_text("https://github.com/user/repo")
+                                .desired_width(f32::INFINITY),
                         );
                         theme::autofocus(&url_box);
                         if f.name.is_empty() && !f.url.is_empty() {
@@ -1444,7 +1456,7 @@ impl Projects {
                         let name_box = ui
                             .horizontal(|ui| {
                                 ui.label("Folder");
-                                ui.add(egui::TextEdit::singleline(&mut f.name).desired_width(200.0))
+                                ui.add(crate::theme::kit::TextEdit::singleline(&mut f.name).desired_width(200.0))
                             })
                             .inner;
                         let err = if !net::clone_ok(&f.url) {
@@ -1528,7 +1540,7 @@ impl Projects {
                         crate::forge_ui::Tone::Teal,
                         "Make a key at itch.io > Settings > API keys. Kiln uses it with butler to upload builds.",
                     );
-                    ui.add(egui::TextEdit::singleline(k).password(true).desired_width(320.0));
+                    ui.add(crate::theme::kit::TextEdit::singleline(k).password(true).desired_width(320.0));
                     ui.horizontal(|ui| {
                         if theme::primary_button(ui, "", "Save", "").clicked() {
                             save = true;
@@ -1536,7 +1548,7 @@ impl Projects {
                         if crate::theme::btn(ui, "Cancel").clicked() {
                             cancel = true;
                         }
-                        if ui.link("Open the page").clicked() {
+                        if crate::theme::kit::link(ui, "Open the page").clicked() {
                             open_url("https://itch.io/user/settings/api-keys");
                         }
                     });

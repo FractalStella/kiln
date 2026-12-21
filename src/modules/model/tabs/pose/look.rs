@@ -431,20 +431,20 @@ pub fn ui(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
     fn pick(ui: &mut egui::Ui, id: &str, label: &str, names: &[&str], v: &mut u8, col: Option<&mut [u8; 3]>) {
         ui.horizontal(|ui| {
             ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new(label).color(theme::TEXT_SECONDARY)));
-            egui::ComboBox::from_id_salt(id).width(110.0).selected_text(names[*v as usize % names.len()]).show_ui(ui, |ui| {
+            crate::theme::kit::ComboBox::from_id_salt(id).width(110.0).selected_text(names[*v as usize % names.len()]).show_ui(ui, |ui| {
                 for (i, n) in names.iter().enumerate() {
-                    ui.selectable_value(v, i as u8, *n);
+                    crate::theme::kit::selectable_value(ui, v, i as u8, *n);
                 }
             });
             if let Some(c) = col {
-                ui.color_edit_button_srgb(c);
+                crate::theme::kit::color_edit_button_srgb(ui, c);
             }
         });
     }
     theme::section(ui, "Skin");
     ui.horizontal(|ui| {
         ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new("Skin tone").color(theme::TEXT_SECONDARY)));
-        ui.color_edit_button_srgb(&mut p.color);
+        crate::theme::kit::color_edit_button_srgb(ui, &mut p.color);
         for (n, c) in [("Fair", [240u8, 212, 190]), ("Tan", [214, 168, 130]), ("Brown", [160, 110, 80]), ("Deep", [98, 64, 48])] {
             if crate::theme::small(ui, n).clicked() {
                 p.color = c;
@@ -459,7 +459,7 @@ pub fn ui(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
     ui.horizontal(|ui| {
         ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new("Eyes").color(theme::TEXT_SECONDARY)));
         crate::forge_ui::toggle(ui, &mut l.eyes_on, "draw eyes", "Adds eyeballs: leave off if the body already has eyes");
-        ui.color_edit_button_srgb(&mut l.eyes);
+        crate::theme::kit::color_edit_button_srgb(ui, &mut l.eyes);
     });
     theme::section(ui, "Clothes");
     let (mut a, mut b, mut c) = (l.top_col, l.bottom_col, l.shoes_col);
