@@ -426,6 +426,8 @@ impl Stroke {
             self.dab(c, to, pressure, clip);
             return;
         }
+        // A moving pen is not resting: the airbrush waits a whole rate after the last move.
+        self.last_rest = std::time::Instant::now();
         let amount = if steady { (self.brush.num(self.app, key::STABILIZE) / 100.0).clamp(0.0, 0.95) } else { 0.0 };
         let follow = 1.0 - amount;
         let to = (self.pen.0 + (to.0 - self.pen.0) * follow, self.pen.1 + (to.1 - self.pen.1) * follow);

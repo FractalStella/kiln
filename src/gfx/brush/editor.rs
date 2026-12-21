@@ -182,12 +182,16 @@ fn curve_graph(ui: &mut egui::Ui, d: Dyn) {
 
 /// The icon of a pen input.
 pub fn source_glyph(bit: u16) -> &'static str {
-    use super::settings::{DIR, FADE, FUZZ_STROKE, PRESS, PRESS_IN, ROT, SPEED, TILT, WHEEL};
+    use super::settings::{DIR, DIST, FADE, FUZZ_STROKE, PRESS, PRESS_IN, ROT, SPEED, TILT, TIME, WHEEL};
     match bit {
-        PRESS | PRESS_IN => "pressure",
+        PRESS => "pressure",
+        PRESS_IN => "nib",
+        DIST => "measure",
+        TIME => "loop",
         TILT => "tilt",
         SPEED => "wind",
-        RAND | FUZZ_STROKE => "sparkle",
+        RAND => "sparkle",
+        FUZZ_STROKE => "bolt",
         FADE => "fog",
         DIR => "curve",
         WHEEL => "sync",

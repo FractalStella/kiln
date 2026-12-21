@@ -318,8 +318,6 @@ impl Paint {
         }
         out
     }
-    /// A freehand stroke that has rested for `HOLD_SNAP` becomes the shape its path was heading for (QA-0203): the
-    /// stroke is drawn again as that line, rectangle or ellipse, and the rest of the drag leaves it alone.
     /// An airbrush brush (Build-up on) keeps adding paint while the pen rests; true while one is doing so, so the
     /// caller asks for another frame.
     pub(super) fn airbrush(&mut self, doc: &mut Doc) -> bool {
@@ -338,6 +336,8 @@ impl Paint {
         on
     }
 
+    /// A freehand stroke that has rested for `HOLD_SNAP` becomes the shape its path was heading for (QA-0203): the
+    /// stroke is drawn again as that line, rectangle or ellipse, and the rest of the drag leaves it alone.
     pub(super) fn hold_snap(&mut self, doc: &mut Doc) {
         if hidden(Hidden::HoldSnap) {
             return;
