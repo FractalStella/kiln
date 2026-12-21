@@ -270,7 +270,9 @@ impl Paint {
                 egui::FontId::proportional(crate::theme::text::BODY),
                 if is_cur { crate::theme::TEXT } else { crate::theme::TEXT_SECONDARY },
             );
-            let resp = resp.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text("Drag to move this canvas on the board, double-click to rename it");
+            let resp = resp
+                .on_hover_cursor(egui::CursorIcon::Grab)
+                .on_hover_text("Drag to move this canvas on the board, double-click to rename it");
             if resp.clicked() || resp.drag_started() {
                 picked = Some(*id);
             }
