@@ -125,7 +125,7 @@ pub(crate) fn field_menu(ui: &mut egui::Ui, text: &str, add: impl FnOnce(&mut eg
         .corner_radius(2.0)
         .truncate();
     crate::theme::kit::MenuButton::from_button(button)
-        .config(egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside))
+        .config(crate::theme::kit::settings_menu_config())
         .ui(ui, |ui| {
             ui.set_min_width(width.max(200.0));
             add(ui)
