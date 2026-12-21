@@ -12,6 +12,7 @@ pub mod list_view;
 pub mod markdown;
 pub mod nodekit;
 pub mod pointer;
+pub mod touchpad;
 pub mod shortcuts_window;
 pub mod texture;
 pub mod theme;
