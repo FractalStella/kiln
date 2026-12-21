@@ -201,7 +201,7 @@ fn tip_makers(ui: &mut egui::Ui, brush: &mut Brush, slot: u8, what: &str) {
         }
         let open = theme::icon_text_button(ui, "text", "Text", false, &format!("Type words to use as the {what}"));
         egui::Popup::menu(&open).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-            let id = egui::Id::new(("brush_tip_text", slot));
+            let id = ui.id().with(("brush_tip_text", slot));
             let mut words = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_default();
             ui.add(theme::kit::TextEdit::singleline(&mut words).hint_text("Words or one letter").desired_width(160.0));
             let made = tipfiles::text_mask(&words);
