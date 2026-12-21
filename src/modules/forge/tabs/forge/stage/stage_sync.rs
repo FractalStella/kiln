@@ -77,13 +77,11 @@ impl Engine {
             self.xf.x.move_mode_sent = Some(move_mode);
             self.call("view3", json!([{"move_mode": move_mode}]), Rk::Quiet);
         }
+        self.xf.nav.cinematic = self.xf.station == forge::Station::Anvil && !self.playing;
         let mut wanted: nav::HostView = self.xf.nav.wanted();
-        if self.xf.nav.preview && !self.xf.nav.cinematic && self.xf.nav.look_through.is_empty() && !self.playing && !self.xf.mode2d {
-            if self.sel_class() == "Camera3D" {
-                wanted.pip = self.sel.clone();
-            } else if let Some(path) = self.scene.as_ref().and_then(|s| first_camera(&s.tree)) {
-                wanted.pip = path;
-            }
+        // A selected camera previews itself in a corner, like Unity; no switch (user, 2026-12-21).
+        if self.xf.nav.look_through.is_empty() && !self.playing && !self.xf.mode2d && self.sel_class() == "Camera3D" {
+            wanted.pip = self.sel.clone();
         }
         if self.xf.nav.sent.as_ref() != Some(&wanted) {
             let args: Value = json!([{
@@ -124,11 +122,4 @@ impl Engine {
         }
         vec![self.sel.clone()]
     }
-}
-
-fn first_camera(node: &Value) -> Option<String> {
-    if node["c"].as_str() == Some("Camera3D") {
-        return node["p"].as_str().map(String::from);
-    }
-    node["k"].as_array()?.iter().find_map(first_camera)
 }

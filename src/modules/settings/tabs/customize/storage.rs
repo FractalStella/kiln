@@ -264,6 +264,15 @@ impl Storage {
                     let ctx = ui.ctx().clone();
                     self.refresh(&ctx);
                 }
+                // Moved here from Forge's Editor menu (user, 2026-12-21): settings, layouts and caches of every module.
+                if crate::theme::btn(ui, "Open the data folder")
+                    .on_hover_text("Where Kiln keeps its settings, layouts and caches")
+                    .clicked()
+                    && let Some(dir) = crate::shell::data_dir(false)
+                {
+                    let _ = std::fs::create_dir_all(&dir);
+                    let _ = crate::open_target::open_target(&dir.to_string_lossy());
+                }
             });
             ui.add_space(8.0);
             self.csharp_card(ui);

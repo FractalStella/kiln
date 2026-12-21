@@ -225,6 +225,11 @@ fn station(h: &mut H, tip: &str) {
     click(h, tip);
     h.run_steps(5);
 }
+/// Project › Game settings… (the bar's Settings button was removed, owner 2026-12-21).
+fn project_page(h: &mut H) {
+    h.state_mut().eng.apply_workspace(docking::WORKSPACE_PROJECT);
+    h.run_steps(5);
+}
 fn game_screen(h: &mut H) {
     h.state_mut().eng.apply_workspace(4);
     h.run_steps(5);
@@ -237,7 +242,6 @@ const STAGE: &str = "Scene";
 const CODE: &str = "Code";
 const PLAY: &str = "Play";
 const BUILD: &str = "Ship";
-const PROJECT: &str = "Settings";
 
 #[test]
 #[ignore = "needs the patched engine: set KILN_GODOT"]
@@ -262,7 +266,7 @@ fn e2e_dump_stage_and_code() {
     station(&mut h, BUILD);
     h.run_steps(10);
     println!("BUILD {:#?}", labels(&h));
-    station(&mut h, PROJECT);
+    project_page(&mut h);
     h.run_steps(10);
     println!("PROJECT {:#?}", labels(&h));
 }
@@ -412,7 +416,7 @@ fn e2e_build_profile_and_project_input() {
     wait_frames(&mut h, 1);
     println!("PROFILE: {:?}", fresh(&h, &b));
     assert!(!fresh(&h, &b).is_empty(), "adding a build profile showed nothing");
-    station(&mut h, PROJECT);
+    project_page(&mut h);
     wait_frames(&mut h, 1);
     let p = labels(&h);
     h.state_mut().eng.hub.as_mut().expect("hub state exists on the Project station").ps.new_action = "jump".into();
@@ -696,7 +700,7 @@ fn e2e_install_all_packages_then_play_without_errors() {
     }
     let mut h = app();
     let proj = new_game(&mut h, "2D project", "PkgGame");
-    station(&mut h, PROJECT);
+    project_page(&mut h);
     wait_frames(&mut h, 1);
     click(&mut h, "Packages");
     wait_frames(&mut h, 1);
@@ -750,7 +754,7 @@ fn e2e_content_package_cast_moments_ledger() {
     let mut h = app();
     let proj = new_game(&mut h, "2D project", "ContentGame");
     assert!(!has(&h, CAST), "Cast station should be hidden until the Content package is installed");
-    station(&mut h, PROJECT);
+    project_page(&mut h);
     wait_frames(&mut h, 1);
     click(&mut h, "Packages");
     wait_frames(&mut h, 1);
@@ -1162,7 +1166,7 @@ fn e2e_workspace_tabs_set_station_bottom_panel_and_library_filter() {
     let mut h = app();
     new_game(&mut h, "2D project", "Workspaces");
     wait_frames(&mut h, 2);
-    for name in ["Forge", "Scene", "Code", "Play", "Ship", "Settings", "Menu"] {
+    for name in ["Forge", "Scene", "Game", "Code", "Ship", "Menu"] {
         assert!(has(&h, name) || name == "Menu", "the top bar misses {name:?}; visible: {:?}", labels(&h));
     }
     assert!(
@@ -1206,7 +1210,7 @@ fn e2e_workspace_tabs_set_station_bottom_panel_and_library_filter() {
     click(&mut h, "Ship");
     assert!(h.state().eng.xf.station == forge::Station::Fire);
     assert!(h.state().eng.xf.station != forge::Station::Systems && !has(&h, "Story"), "Story must not exist without the Content package");
-    click(&mut h, "Settings");
+    project_page(&mut h);
     assert!(h.state().eng.xf.station == forge::Station::Systems);
     click(&mut h, "Forge"); // the Forge button at the left of the bar opens the game page (no Home tab since 4f707338)
     assert!(h.state().eng.xf.station == forge::Station::Forge);
@@ -2494,7 +2498,7 @@ fn e2e_ship_settings_and_home_are_pages_that_go_back_to_the_stage() {
     station(&mut h, STAGE);
     wait_frames(&mut h, 2);
     assert!(has(&h, "+ Node"), "the Stage panels are missing before opening anything");
-    for (tip, want) in [("Forge", forge::Station::Forge), ("Ship", forge::Station::Fire), ("Settings", forge::Station::Systems)] {
+    for (tip, want) in [("Forge", forge::Station::Forge), ("Ship", forge::Station::Fire)] {
         if want == forge::Station::Forge {
             station(&mut h, tip);
             wait_frames(&mut h, 1);
@@ -2884,7 +2888,7 @@ fn e2e_project_settings() {
     let mut h = app();
     let proj = new_game(&mut h, "2D project", "SetGame");
     until(&mut h, 90, "engine host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
-    click(&mut h, "Settings");
+    project_page(&mut h);
     if h.state().eng.hub.is_none() {
         h.state_mut().eng.open_hub();
     }
@@ -3037,13 +3041,13 @@ fn e2e_ui_meets_basic_usability_rules_on_every_screen() {
     new_game(&mut h, "2D project", "Usability");
     wait_frames(&mut h, 2);
     let mut report: Vec<String> = Vec::new();
-    for screen in ["Forge", "Scene", "Code", "Play", "Ship", "Settings"] {
+    for screen in ["Forge", "Scene", "Game", "Code", "Ship"] {
         click(&mut h, screen);
         wait_frames(&mut h, 1);
         for (w, hh) in [(800.0, 560.0), (1280.0, 720.0), (1920.0, 1080.0), (2560.0, 1440.0)] {
             h.set_size(egui::vec2(w, hh));
             h.run_steps(4);
-            let overlaps = if matches!(screen, "Ship" | "Settings") {
+            let overlaps = if screen == "Ship" {
                 theme::text_overlaps(&floating_window_only(h.output(), screen))
             } else {
                 theme::text_overlaps(h.output())
@@ -4297,7 +4301,7 @@ fn e2e_ui_frame_time_with_a_big_scene_open() {
         h.run_steps(4);
     }
     if std::env::var("KILN_ALL_STATIONS").is_ok() {
-        for st in ["Forge", "Scene", "Code", "Play", "Ship", "Settings"] {
+        for st in ["Forge", "Scene", "Game", "Code", "Ship"] {
             station(&mut h, st);
             wait_frames(&mut h, 2);
             let t = Instant::now();
@@ -4665,11 +4669,11 @@ fn e2e_animation_workspace_shows_the_scene_view_with_a_tall_timeline() {
     station(&mut h, "Scene");
     wait_frames(&mut h, 1);
     assert!(h.state().eng.bottom == Bottom::Library && !h.state().eng.xf.x.anim_view, "Scene did not leave the Animation layout");
-    // Ship and Settings are buttons on the right of the bar, not part of the centre selector
+    // Ship is a button on the right of the bar, not part of the centre selector; game settings are in the Project menu
     station(&mut h, "Ship");
     wait_frames(&mut h, 1);
     assert_eq!(h.state().eng.xf.station, forge::Station::Fire);
-    station(&mut h, "Settings");
+    project_page(&mut h);
     wait_frames(&mut h, 1);
     assert_eq!(h.state().eng.xf.station, forge::Station::Systems);
 }

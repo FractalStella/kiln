@@ -691,12 +691,11 @@ impl Engine {
         }
         if !is3d {
             self.draw_screen_frame(&painter, &mapper);
-            if self.xf.nav.show_origin {
-                let (ox, oy) = mapper.to_screen(0.0, 0.0);
-                let cross = painter.with_clip_rect(resp.rect);
-                cross.line_segment([pos2(ox - 14.0, oy), pos2(ox + 14.0, oy)], Stroke::new(2.0, crate::theme::AXIS_X));
-                cross.line_segment([pos2(ox, oy - 14.0), pos2(ox, oy + 14.0)], Stroke::new(2.0, crate::theme::AXIS_Y));
-            }
+            // The origin cross is always drawn; its switch was removed (user, 2026-12-21).
+            let (ox, oy) = mapper.to_screen(0.0, 0.0);
+            let cross = painter.with_clip_rect(resp.rect);
+            cross.line_segment([pos2(ox - 14.0, oy), pos2(ox + 14.0, oy)], Stroke::new(2.0, crate::theme::AXIS_X));
+            cross.line_segment([pos2(ox, oy - 14.0), pos2(ox, oy + 14.0)], Stroke::new(2.0, crate::theme::AXIS_Y));
         }
         if self.xf.x.play_heat.show {
             if let Some(scene) = self.scene.as_ref().map(|s| s.path.clone()) {
@@ -959,7 +958,8 @@ impl Engine {
                 Some(Drag::Poly)
             } else if let Some(vertical) = guide_origin {
                 Some(Drag::Guide(vertical))
-            } else if self.xf.x.arrange.pan_mode && prim && !alt {
+            } else if prim && !alt && ctx.input(|i| i.key_down(egui::Key::Space)) {
+                // Hold Space and drag to pan, like most drawing programs; the Pan tool button was removed (user, 2026-12-21).
                 Some(if is3d { Drag::PanScene } else { Drag::Pan })
             } else if let Some(nav_drag) = nav::drag_for(
                 self.xf.x.settings.style,
@@ -1413,7 +1413,8 @@ impl Engine {
                 theme::ACCENT,
             );
         }
-        self.arrange_windows(&ctx, is3d);
+        self.arrange_windows(&ctx);
+        self.arrange_sync();
         if resp.clicked_by(egui::PointerButton::Primary) && !self.xf.x.arrange.ruler_on {
             if let Some(p) = resp.interact_pointer_pos() {
                 let (vx, vy) = to_view(p);
@@ -1443,7 +1444,9 @@ impl Engine {
             self.call("focus", json!([s]), Rk::Focus);
         }
         self.fly(&ctx, is3d);
-        if self.xf.x.arrange.list_select && resp.clicked() {
+        // Alt + right-click lists the nodes under the pointer (was the List select tool button, user 2026-12-21).
+        let list_click: bool = resp.secondary_clicked() && ctx.input(|i| i.modifiers.alt);
+        if list_click {
             if let Some(pt) = resp.interact_pointer_pos() {
                 let (vx, vy) = to_view(pt);
                 self.xf.x.arrange.under_mouse.clear();
@@ -1453,7 +1456,7 @@ impl Engine {
         }
         self.view_overlay(ui, &ctx, &resp, scene3, is3d);
         let menu_at: Option<(f32, f32)> = resp.hover_pos().map(|pt| to_view(pt));
-        if !poly_on {
+        if !poly_on && !list_click {
             self.view_context(&resp, acts, is3d, menu_at);
         }
         if !self.playing {

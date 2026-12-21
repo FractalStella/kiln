@@ -47,7 +47,7 @@ impl Engine {
             if items.is_empty() {
                 ui.label(
                     RichText::new(
-                        "This GridMap has no tiles yet. Give it a MeshLibrary (File > Export as MeshLibrary makes one from a scene).",
+                        "This GridMap has no tiles yet. Give it a MeshLibrary (right-click a scene file › Export as MeshLibrary makes one).",
                     )
                     .size(crate::theme::text::BODY)
                     .color(super::theme::TEXT_MUTED),
