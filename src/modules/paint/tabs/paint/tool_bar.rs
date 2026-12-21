@@ -4,7 +4,7 @@
 //! drop down under their buttons (`drops.rs`).
 use super::drops::Drop;
 use super::lasso::SelMode;
-use super::{Doc, Paint, Tool, ToolKind, actions, soft};
+use super::{Doc, Paint, Sample, Tool, ToolKind, actions, soft};
 use crate::gfx::brush::settings::{Key, key};
 use crate::theme::{BarSlider, GROUP_2, GROUP_5, size};
 use eframe::egui;
@@ -271,6 +271,19 @@ impl Paint {
                 switch(ui, &mut self.opts.wand_all, "layers", "All layers", "Pick by the picture as it shows, not the current layer alone");
                 number(ui, &mut self.opts.fill_gap, 0..=super::fill::MAX_REACH, CLOSE_GAPS, " px", CLOSE_GAPS_TIP);
             }
+            Tool::ColourRange => {
+                number(ui, &mut self.opts.tol, 0.0..=100.0, "Tolerance ", " %", "How different a colour may be and still be picked");
+                crate::theme::segmented_icons(
+                    ui,
+                    &mut self.opts.range_from,
+                    &[
+                        (Sample::Layer, "paper", "Layer", "Read the current layer alone"),
+                        (Sample::Picture, "eye", "All layers", "Read every layer as it shows"),
+                        (Sample::Folder, "folder", "Folder", "Read the layers of the current layer's folder"),
+                        (Sample::Picked, "layers", "Picked", "Read the layers picked in the layer panel (Ctrl or Shift+click)"),
+                    ],
+                );
+            }
             Tool::Gradient => {
                 crate::theme::segmented_icons(ui, &mut self.opts.gshape, &super::gradient::SHAPES);
                 if crate::theme::segmented_icons(ui, &mut self.opts.gmode, &super::gradient::PRESETS) {
@@ -332,7 +345,8 @@ impl Paint {
             }
             _ => {}
         }
-        if tool == Tool::Wand {
+        // The click selections (wand, Colour range) have no drag to hold Shift or Alt over: their modes show here.
+        if tool.selects() && tool.spec().click {
             self.mode_icons(ui);
         }
     }

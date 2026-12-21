@@ -66,7 +66,7 @@ pub struct Layer {
     pub lock_pixels: bool,
     /// Lock position: Move and the transform leave this layer where it is.
     pub lock_pos: bool,
-    /// The reference layer: Fill and the magic wand find their regions on it instead of the current layer.
+    /// The reference layer: Fill, the magic wand and Colour range find their regions on it instead of the current layer.
     pub reference: bool,
     /// Layer colour (QA-0081): while on, the layer shows in `tint`, dark parts in the colour and
     /// light parts fading to white, without changing its pixels. Merging down bakes it in, as it is seen.
@@ -833,6 +833,23 @@ impl Stack {
     /// Normal layer at full opacity in the deepest folder holding them all (a clipped lowest layer stays clipped to
     /// its base). The others, and folders left empty, are removed; Undo gives them all back, and so does "Bring
     /// back". Layers in between that are not listed keep their place. Nothing merges into a layer with locked pixels.
+    /// What a picture of the layers `at` takes: them and the folders between them and their deepest common folder,
+    /// which comes with it (merges, and the picked layers Colour range reads).
+    fn only(&self, at: &[usize]) -> (u32, Only) {
+        let lca = self.common_folder(at);
+        let mut keep = vec![false; self.list.len()];
+        for &k in at {
+            keep[k] = true;
+            let mut p = self.list[k].parent;
+            while p != lca
+                && let Some(f) = self.index_of(p)
+            {
+                keep[f] = true;
+                p = self.list[f].parent;
+            }
+        }
+        (lca, Only { keep, open_base: None })
+    }
     pub fn merge_many(&mut self, live: &mut PixBuf, at: &[usize]) {
         let mut at: Vec<usize> = at.iter().copied().filter(|k| self.list.get(*k).is_some_and(Layer::has_pixels)).collect();
         at.sort_unstable();
@@ -843,22 +860,11 @@ impl Stack {
         }
         self.track(true);
         self.edit_mask(live, false);
-        let lca = self.common_folder(&at);
-        let mut keep = vec![false; self.list.len()];
-        for &k in &at {
-            keep[k] = true;
-            let mut p = self.list[k].parent;
-            while p != lca
-                && let Some(f) = self.index_of(p)
-            {
-                keep[f] = true;
-                p = self.list[f].parent;
-            }
-        }
+        let (lca, mut only) = self.only(&at);
         // A clipped lowest layer stays clipped when every merged layer is clipped to the same base beside it.
         let base = self.clip_base_of(low);
         let keep_clip = at.iter().all(|&k| self.list[k].clipped && self.list[k].parent == lca && self.clip_base_of(k) == base);
-        let only = Only { keep, open_base: if keep_clip { base } else { None } };
+        only.open_base = if keep_clip { base } else { None };
         let out = self.composed(live, &self.level_nodes(lca), Some(&only));
         // The folders between the lowest layer and `lca`, innermost first: it leaves them.
         let mut wrappers = vec![];

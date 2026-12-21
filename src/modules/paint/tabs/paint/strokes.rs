@@ -123,7 +123,7 @@ impl Paint {
                 (_, false, true) => lasso::SelMode::Subtract,
                 _ => self.sel_mode,
             };
-            self.sel_base = (self.cur_mode != lasso::SelMode::Replace && tool != Tool::Wand)
+            self.sel_base = (self.cur_mode != lasso::SelMode::Replace && !(tool.selects() && tool.spec().click))
                 .then(|| self.sel.map(|r| (r, self.active_shape())))
                 .flatten();
         }
@@ -207,20 +207,24 @@ impl Paint {
                     flood_seen(&mut doc.buf, seen, &c, x, y, a);
                 }
                 Tool::Move => d.mv = Some(self.carry(doc, ctrl)),
-                Tool::Wand => {
-                    // A folder has no pixels of its own: the wand reads the picture.
-                    let folder = doc.stack.list[doc.stack.active].folder && !doc.stack.editing_mask();
-                    let reference = doc.stack.reference_at();
-                    let all = reference.is_none() && (eo.wand_all || folder) && doc.refresh_view();
-                    let src = match (reference.and_then(|k| doc.stack.list[k].buf.as_ref()), &doc.view) {
-                        (Some(r), _) => &r.px[..],
-                        (None, Some(v)) if all => &v.px[..],
-                        _ => &doc.buf.px[..],
+                Tool::Wand | Tool::ColourRange => {
+                    // The wand finds the touching area (or, Contiguous off, the colour) on the layer or the whole
+                    // picture; Colour range always the colour, on the picture its options name (QA-0259).
+                    let range = tool == Tool::ColourRange;
+                    let from = match (range, eo.wand_all) {
+                        (true, _) => eo.range_from,
+                        (false, true) => Sample::Picture,
+                        (false, false) => Sample::Layer,
                     };
-                    let spans = if eo.wand_contig {
-                        super::fill::region(src, doc.buf.w, doc.buf.h, x, y, eo.tol, None, eo.fill_gap, 0)
+                    let (w, h) = (doc.buf.w, doc.buf.h);
+                    // The picks belong to the canvas the layer panel last showed.
+                    let picked: Vec<u32> =
+                        if self.layer_marks_doc == Some(doc.id) { self.layer_marks.iter().copied().collect() } else { vec![] };
+                    let src = doc.sampled(from, &picked);
+                    let spans = if eo.wand_contig && !range {
+                        super::fill::region(&src, w, h, x, y, eo.tol, None, eo.fill_gap, 0)
                     } else {
-                        ops::colour_spans(src, doc.buf.w, doc.buf.h, x, y, eo.tol)
+                        ops::colour_spans(&src, w, h, x, y, eo.tol)
                     };
                     let new = lasso::Shape::from_spans(&spans);
                     let base = if self.cur_mode == lasso::SelMode::Replace { None } else { self.base_shape() };
