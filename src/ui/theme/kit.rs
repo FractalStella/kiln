@@ -565,6 +565,19 @@ pub fn menu_button<'a, R>(ui: &mut Ui, atoms: impl IntoAtoms<'a>, add_contents: 
     out
 }
 
+/// How a menu of settings closes: switches and choices keep it open, so several can be changed in a row; entries
+/// that act call `ui.close()`. egui's default closes a menu on any click inside it.
+pub fn settings_menu_config() -> egui::containers::menu::MenuConfig {
+    egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+}
+
+/// A menu of settings opened from `button` (see `settings_menu_config`). A press on the plain background closes it.
+pub fn settings_menu<R>(button: &Response, add: impl FnOnce(&mut Ui) -> R) -> Option<R> {
+    let out = egui::Popup::menu(button).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(add).map(|r| r.inner);
+    crate::theme::close_menu_on_background_press(&button.ctx, button);
+    out
+}
+
 /// A button that opens a menu below it.
 #[must_use]
 pub struct MenuButton<'a>(egui::containers::menu::MenuButton<'a>);

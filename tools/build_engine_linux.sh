@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Builds the Linux engine from a Godot 4.7 checkout and packs dist/kiln-engine-linux-x86_64.tar.gz.
-#   GODOT_SRC     Godot 4.7-stable checkout (default ../kiln-godot-linux-src, cloned when missing)
+# Builds the Linux engine from a Godot checkout of the version in godot/patches/VERSION and packs dist/kiln-engine-linux-x86_64.tar.gz.
+#   GODOT_SRC     Godot checkout of godot/patches/VERSION (default ../kiln-godot-linux-src, cloned when missing)
 #   SCONS_ARGS    extra scons arguments
 set -euo pipefail
 cd "$(dirname "$0")/.."
 KILN="$(pwd)"
 GODOT_SRC="${GODOT_SRC:-$KILN/../kiln-godot-linux-src}"
-[ -e "$GODOT_SRC/.git" ] || git clone --depth 1 --branch 4.7-stable https://github.com/godotengine/godot "$GODOT_SRC"
+[ -e "$GODOT_SRC/.git" ] || git clone --depth 1 --branch "$(tr -d '\r\n' < godot/patches/VERSION)-stable" https://github.com/godotengine/godot "$GODOT_SRC"
 GODOT_SRC="$GODOT_SRC" tools/build_engine.sh linuxbsd
 cd "$GODOT_SRC"
 OUT="$KILN/dist/engine-pack-linux"

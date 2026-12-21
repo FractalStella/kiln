@@ -195,7 +195,7 @@ pub fn install_template(setup: &Setup, into: Option<PathBuf>) -> anyhow::Result<
     }
     let version = dir.join("version.txt");
     if dir.is_dir() && !version.exists() {
-        std::fs::write(version, "4.7.stable.mono\n")?;
+        std::fs::write(version, format!("{}.mono\n", crate::project::godot::templates_name()))?;
     }
     Ok(())
 }

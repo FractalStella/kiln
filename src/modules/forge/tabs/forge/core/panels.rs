@@ -737,7 +737,8 @@ pub(super) fn prop_edit(
                 let shown = if it.s.is_empty() { "<empty>".to_string() } else { it.s.rsplit('/').next().unwrap_or(&it.s).to_string() };
                 let resp = super::list_edit::field_menu(ui, &shown, |ui| {
                     if it.h == 17 && !it.hs.is_empty() {
-                        let base = it.hs.split(',').next().unwrap_or("").to_string();
+                        // The whole list: Godot 4.8 lists every class a resource property takes ("BoxMesh,...,Mesh").
+                        let base = it.hs.clone();
                         match resclasses.get(&base) {
                             Some(l) => {
                                 egui::ScrollArea::vertical().id_salt("new_res").max_height(220.0).show(ui, |ui| {
@@ -2641,8 +2642,7 @@ fn effect_button(ui: &mut egui::Ui, acts: &mut Vec<Act>, bus: usize, slot: usize
     let name = effect["c"].as_str().unwrap_or("").trim_start_matches("AudioEffect").to_string();
     let enabled = effect["on"].as_bool().unwrap_or(true);
     let title = if enabled { format!("{name} ▾") } else { format!("{name} (off) ▾") };
-    let button = crate::theme::kit::MenuButton::new(title)
-        .config(egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside));
+    let button = crate::theme::kit::MenuButton::new(title).config(crate::theme::kit::settings_menu_config());
     button.ui(ui, |ui| {
         ui.set_min_width(300.0);
         let mut on = enabled;

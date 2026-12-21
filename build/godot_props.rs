@@ -45,7 +45,7 @@ const GODOT_PROPS_SKIP: &[&str] = &[
     "ProceduralSkyMaterial.sky_horizon_color",
     "ProceduralSkyMaterial.sky_top_color",
 ];
-// Godot's docs give no default for these (it differs between subclasses); the values are Godot 4.7's.
+// Godot's docs give no default for these (it differs between subclasses); the values are Godot 4.7's, unchanged in 4.8.
 const GODOT_PROPS_DEFAULTS: &[(&str, &str)] = &[
     ("BaseMaterial3D.alpha_antialiasing_edge", "0.3"),
     ("BaseMaterial3D.alpha_hash_scale", "1.0"),

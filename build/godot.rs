@@ -3,7 +3,9 @@ use std::path::{Path, PathBuf};
 
 pub fn generate() {
     let src = godot_source();
-    check_version(&src);
+    let version = godot_version();
+    println!("cargo:rustc-env=KILN_GODOT_VERSION={version}");
+    check_version(&src, &version);
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("godot_api");
     std::fs::create_dir_all(&out).unwrap();
     let main = load(&xml_files(&src, &["doc/classes", "modules/*/doc_classes"]));
@@ -19,10 +21,22 @@ pub fn generate() {
     crate::godot_props::generate(&src, &PathBuf::from(std::env::var("OUT_DIR").unwrap()));
 }
 
-const GODOT_VERSION: (&str, &str) = ("4", "7");
+// The Godot version Kiln's engine is built from ("4.8", or "4.8.1" for a patch release), one line in
+// godot/patches/VERSION, which the engine build scripts read too. Kiln reads it as env!("KILN_GODOT_VERSION").
+fn godot_version() -> String {
+    println!("cargo:rerun-if-changed=godot/patches/VERSION");
+    let text = std::fs::read_to_string("godot/patches/VERSION").expect("godot/patches/VERSION is missing");
+    let version = text.trim().to_string();
+    assert!(
+        version.split('.').count() >= 2 && version.split('.').all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())),
+        "godot/patches/VERSION should be a version like 4.8 or 4.8.1, not {version:?}"
+    );
+    version
+}
 
 // Godot's doc XML (API lists, class reference, settings table) and editor icons come from KILN_GODOT_SRC, else
-// ../godot-src, else target/godot-docs (filled by tools/fetch_godot_docs.sh). It warns if the docs are not 4.7.
+// ../godot-src, else target/godot-docs (filled by tools/fetch_godot_docs.sh). It warns if the docs are another
+// version than godot/patches/VERSION.
 pub fn godot_source() -> PathBuf {
     println!("cargo:rerun-if-env-changed=KILN_GODOT_SRC");
     let candidates: Vec<PathBuf> = match std::env::var("KILN_GODOT_SRC") {
@@ -35,12 +49,12 @@ pub fn godot_source() -> PathBuf {
         }
     }
     panic!(
-        "Godot 4.7 doc XML not found (looked in {}). Run tools/fetch_godot_docs.sh, or set KILN_GODOT_SRC to a Godot 4.7 checkout.",
+        "Godot doc XML not found (looked in {}). Run tools/fetch_godot_docs.sh, or set KILN_GODOT_SRC to a Godot checkout of the version in godot/patches/VERSION.",
         candidates.iter().map(|c| c.display().to_string()).collect::<Vec<_>>().join(", ")
     );
 }
 
-pub fn check_version(src: &Path) {
+pub fn check_version(src: &Path, version: &str) {
     let text = std::fs::read_to_string(src.join("version.py")).unwrap_or_default();
     let field = |key: &str| {
         text.lines()
@@ -49,14 +63,10 @@ pub fn check_version(src: &Path) {
             })
             .unwrap_or_default()
     };
-    let (major, minor) = (field("major"), field("minor"));
-    if (major.as_str(), minor.as_str()) != GODOT_VERSION {
-        println!(
-            "cargo:warning=Godot docs in {} are version {major}.{minor}, Kiln expects {}.{}",
-            src.display(),
-            GODOT_VERSION.0,
-            GODOT_VERSION.1
-        );
+    let found = format!("{}.{}.{}", field("major"), field("minor"), field("patch"));
+    let wanted = if version.split('.').count() == 2 { format!("{version}.0") } else { version.to_string() };
+    if found != wanted {
+        println!("cargo:warning=Godot docs in {} are version {found}, Kiln expects {wanted} (godot/patches/VERSION)", src.display());
     }
 }
 

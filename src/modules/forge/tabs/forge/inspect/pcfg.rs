@@ -12,17 +12,18 @@ pub fn version_warning(project: &std::path::Path) -> Option<String> {
             })
             .next()
     });
+    let ours = crate::project::godot::minor();
     if config > 5 {
         return Some(format!(
-            "This project was made with a newer Godot (config_version {config}). Kiln runs Godot 4.7, so some of it may not load. Back it up before saving."
+            "This project was made with a newer Godot (config_version {config}). Kiln runs Godot {ours}, so some of it may not load. Back it up before saving."
         ));
     }
     match made_with {
-        Some((major, minor)) if (major, minor) > (4, 7) => Some(format!(
-            "This project was made with Godot {major}.{minor}, newer than Kiln's 4.7. Some of it may not load; back it up before saving."
+        Some((major, minor)) if (major, minor) > crate::project::godot::minor_numbers() => Some(format!(
+            "This project was made with Godot {major}.{minor}, newer than Kiln's {ours}. Some of it may not load; back it up before saving."
         )),
-        Some((major, minor)) if (major, minor) < (4, 7) => Some(format!(
-            "This project was made with Godot {major}.{minor}. Kiln runs 4.7, so saving scenes can update their files (more changes in git). Commit or back up first."
+        Some((major, minor)) if (major, minor) < crate::project::godot::minor_numbers() => Some(format!(
+            "This project was made with Godot {major}.{minor}. Kiln runs {ours}, so saving scenes can update their files (more changes in git). Commit or back up first."
         )),
         _ => None,
     }

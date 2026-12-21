@@ -3,6 +3,7 @@ use crate::gfx::rig2d::model::Blend;
 
 pub(crate) fn test_gpu() -> Option<Gpu> {
     static G: std::sync::OnceLock<Option<Gpu>> = std::sync::OnceLock::new();
+    crate::test_support::gpu::take_gpu_turn();
     G.get_or_init(new_test_gpu).clone()
 }
 fn new_test_gpu() -> Option<Gpu> {

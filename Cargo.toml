@@ -83,7 +83,8 @@ windows-native-keyring-store = "1"
 # Win32_UI_Input_Pointer: pen tilt (platform/tablet.rs, QA-0145); winit reads only the pressure.
 # The Com, Ole, Memory, DataExchange and Gdi features: Kiln's own drop target, so pictures dragged from a browser
 # arrive (platform/drops/win.rs, QA-0135).
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_Pointer", "Win32_System_Threading", "Win32_System_Diagnostics_Debug", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Ole", "Win32_System_Memory", "Win32_System_DataExchange", "Win32_Graphics_Gdi"] }
+# LibraryLoader and Kernel: the test-only crash reporter names the DLL that faulted (tests/unit/support/crash.rs).
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_Pointer", "Win32_System_Threading", "Win32_System_Diagnostics_Debug", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Ole", "Win32_System_Memory", "Win32_System_DataExchange", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_System_Kernel"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Pen tilt on X11 (platform/tablet.rs, QA-0145): XInput 2 valuators, which winit drops. Already in the build through winit.

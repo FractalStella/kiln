@@ -26,7 +26,7 @@ env:
   CARGO_TERM_COLOR: always
   KILN_AUDIO: "off"
   KILN_LIBS: libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libx11-dev
-  GODOT_LIBS: build-essential scons pkg-config libx11-dev libxcursor-dev libxinerama-dev libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libpulse-dev libudev-dev libxi-dev libxrandr-dev libwayland-dev
+  GODOT_LIBS: build-essential scons python3-zstandard pkg-config libx11-dev libxcursor-dev libxinerama-dev libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libpulse-dev libudev-dev libxi-dev libxrandr-dev libwayland-dev
   KILN_BUILD_JOBS: "4"
 
 jobs:

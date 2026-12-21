@@ -28,13 +28,13 @@ Kiln's Godot is a fork made for Kiln, not stock Godot: staying compatible with s
 - Packages keep their own state and never write into another package's (the user, 2026-12-09): each one holds its state itself, exposes `get_state()` / `set_state(data)` (`set_state({})` for a new game), and registers with KilnSave (`KilnSave.register(key, get_state, set_state)`) only when KilnSave is in the game; a game with its own save system calls those two functions instead. Anything that reaches into another system goes through a replaceable handler: a small Resource class with the method to override, the default using the other package when it is there and doing nothing otherwise, chosen in Project Settings (`kiln/<package>/<handler>`) or by assigning it in code (quests' `KilnQuestRewards` is the model). Reading another package through its public functions is fine; writing its data is not.
 
 ## Editions
-- **Kiln Studio**: every module plus the game engine (Forge, a patched Godot 4.7; patches in godot/patches/, rebuilt with tools/build_engine.sh). The default build.
+- **Kiln Studio**: every module plus the game engine (Forge, a patched Godot 4.8; patches in godot/patches/, rebuilt with tools/build_engine.sh). The default build.
 - **Kiln**: the modules without the engine (`--no-default-features --features kiln`). Engine-only code sits behind the `m-engine` feature, so both editions must compile (tools/check.sh checks both).
 
 ## Folders
 - `src/`: Kiln's code (layout below).
 - `godot/`: everything that runs inside Godot (Forge's engine): GDScript and the engine patches. Not Rust, so not in `src/`.
-  - `patches/`: Kiln's changes to Godot 4.7 and the C++ host, applied by tools/build_engine.sh.
+  - `patches/`: Kiln's changes to Godot (version in patches/VERSION) and the C++ host, applied by tools/build_engine.sh.
   - `host/`: the GDScript half of Forge's host, answering Forge's commands in the engine process.
   - `tools/`: one-shot headless scripts (model conversion, WebP, mod signing, the GDScript checker).
   - `export/`: scripts Kiln writes into exported Godot projects; `export/web/` holds the web export pages.

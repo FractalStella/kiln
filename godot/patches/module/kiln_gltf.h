@@ -16,7 +16,8 @@
 #include "scene/audio/audio_stream_player.h"
 #include "scene/animation/animation_player.h"
 #include "scene/resources/material.h"
-#include "servers/audio/audio_stream.h"
+#include "scene/resources/audio/audio_stream.h"
+#include "scene/resources/audio/audio_stream_randomizer.h"
 
 // Marks scenes from Kiln .glb files: kiln_rig2d for Rig 2D characters (asset extras {"kiln": "rig2d"}), so KilnRigImport
 // only touches those, and kiln_base_path (the .glb's folder) so KilnSounds can find the sound files.

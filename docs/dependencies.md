@@ -47,7 +47,7 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | ttf-parser | 0.25 | MIT/Apache-2.0 | font file reader | reads fonts (3D text, Vector letters) |
 | ureq | 3.5 | MIT/Apache-2.0 | HTTP client | HTTP: downloads, GitHub API, updates |
 | vt100 | 0.18 | MIT | terminal screen parser | reads the terminal's screen for the Code module |
-| windows-sys | 0.61 (Windows only) | MIT/Apache-2.0 | Microsoft's raw bindings to the Windows API | Kiln's window hears Windows shutting down and stops its engines first (platform/session_end.rs, QA-0134); Kiln's own drop target takes pictures dragged from a browser (platform/drops/win.rs, QA-0135: more features of the same crate); already in the build through winit; it also reads pen tilt from pen messages (Win32_UI_Input_Pointer, platform/tablet.rs, QA-0145) |
+| windows-sys | 0.61 (Windows only) | MIT/Apache-2.0 | Microsoft's raw bindings to the Windows API | Kiln's window hears Windows shutting down and stops its engines first (platform/session_end.rs, QA-0134); Kiln's own drop target takes pictures dragged from a browser (platform/drops/win.rs, QA-0135: more features of the same crate); already in the build through winit; it also reads pen tilt from pen messages (Win32_UI_Input_Pointer, platform/tablet.rs, QA-0145); the unit tests name the DLL a crash happened in (LibraryLoader, Kernel: tests/unit/support/crash.rs) |
 | windows-native-keyring-store | 1 (Windows only) | MIT/Apache-2.0 | Windows Credential Manager store for keyring-core | the password store on Windows |
 | wayland-backend | 0.3 (Linux only) | MIT | Wayland connection backend | shares winit's libwayland connection (client_system) for tablet input and drops (platform/wayland.rs) |
 | wayland-client | 0.31 (Linux only) | MIT | Wayland client library | reads tablet pens and drag-and-drop on Wayland (platform/tablet.rs, platform/drops/wl.rs); winit 0.30 has neither |
@@ -94,10 +94,10 @@ eframe 0.37.0 (MIT/Apache-2.0, unchanged licence) is vendored, used through `[pa
 
 | Program | Version | Licence | What it is | What Kiln uses it for | From | Checked |
 |---|---|---|---|---|---|---|
-| Kiln engine | Godot 4.7 + Kiln patches | MIT | the game engine | Forge (Studio edition) | kiln-releases (a test build takes the one in its own channels.json entry first) | SHA256 from GitHub or channels.json |
+| Kiln engine | Godot 4.8 + Kiln patches | MIT | the game engine | Forge (Studio edition) | kiln-releases (a test build takes the one in its own channels.json entry first) | SHA256 from GitHub or channels.json |
 | Kiln itself (updates) | each release | Kiln's | the program | the updater (src/platform/update.rs). Stable: kiln-releases. Alpha/Beta channel (Settings > Updates): also kiln.genofrac.com/downloads/preview/channels.json | kiln-releases, kiln.genofrac.com | SHA256 from GitHub or channels.json |
-| Export templates, Kiln build | Godot 4.7 + Kiln patches | MIT | per-platform game player (three downloads, each only when first exporting to it: Linux, Windows and slim 2D; web; Android) | exporting games | kiln-releases | SHA256 from GitHub |
-| C# pack | built with each engine release (Godot 4.7 .NET, Kiln's patches) | MIT | Godot's .NET build, its templates and NuGet packages | C# in Forge (optional) | kiln-releases | SHA256 from GitHub |
+| Export templates, Kiln build | Godot 4.8 + Kiln patches | MIT | per-platform game player (three downloads, each only when first exporting to it: Linux, Windows and slim 2D; web; Android) | exporting games | kiln-releases | SHA256 from GitHub |
+| C# pack | built with each engine release (Godot 4.8 .NET, Kiln's patches) | MIT | Godot's .NET build, its templates and NuGet packages | C# in Forge (optional) | kiln-releases | SHA256 from GitHub |
 | Roslyn language server | 5.11.0 | MIT | Microsoft's C# language server | C# editing help (completion, errors, go to definition) | NuGet | SHA256 |
 | .NET SDK | 10.0.404 | MIT | Microsoft's C# compiler and runtime | building and running C# (own copy in Kiln's data folder) | Microsoft | SHA512 |
 | netcoredbg | 3.2.0-1092 | MIT | Samsung's .NET debugger | C# debugger in the Code module (Microsoft's vsdbg may not be used outside its products) | GitHub | SHA256 |
@@ -139,6 +139,7 @@ PulseAudio, Mesa EGL and the .NET SDK in beta.yml's test jobs: approved by the o
 | Program | Licence | What it is | What it builds |
 |---|---|---|---|
 | SCons | MIT | Godot's build tool | the engine and the export templates |
+| zstandard (Python package; not needed on Python 3.14+, which has compression.zstd) | BSD-3-Clause | zstd compression for Python | Godot 4.8's build compresses a generated header with it (the engine and the templates) |
 | llvm-mingw | Apache-2.0 with LLVM exception, mingw-w64 (ZPL and others) | Windows cross-compiler | Kiln, the engine and the templates for Windows |
 | Emscripten (the version Godot's web builds use, through emsdk; fetched into ../toolchains on first use) | MIT / University of Illinois NCSA | C++ to WebAssembly compiler | the web export templates (its small JavaScript runtime is inside them) |
 | Android SDK (command-line tools 11076708, SHA256 checked, same packages as Kiln's Android setup; fetched into ../toolchains on first use, licences accepted by you), Java 17 | Android SDK License Agreement; OpenJDK GPLv2 with Classpath exception | Android build tools (Gradle) | the Android export templates (Godot's Android library, with AndroidX under Apache-2.0) |
