@@ -57,8 +57,7 @@ fn shown_controls_splits_kiln_windows_from_the_module() {
     let mut text = Node::new(Role::Label);
     text.set_label("Just words");
     let nodes = vec![(NodeId(1), window), (NodeId(2), in_window), (NodeId(3), in_module), (NodeId(4), text)];
-    let found: Vec<(bool, String)> =
-        shown_controls(&nodes, &["Preferences".to_string()]).into_iter().map(|(k, _, _, l)| (k, l)).collect();
+    let found: Vec<(bool, String)> = shown_controls(&nodes, &["Preferences".to_string()]).into_iter().map(|(k, _, _, l)| (k, l)).collect();
     assert_eq!(found, vec![(true, "Interface size".to_string()), (false, "Fill".to_string())]);
 }
 

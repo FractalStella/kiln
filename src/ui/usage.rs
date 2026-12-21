@@ -299,7 +299,9 @@ pub fn collect(ctx: &egui::Context, place: &str) {
             .iter()
             .skip(done)
             .filter_map(|e| match e {
-                egui::output::OutputEvent::Clicked(info) => Some((How::Click, info.label.clone().unwrap_or_default(), kind_of_role(info.role))),
+                egui::output::OutputEvent::Clicked(info) => {
+                    Some((How::Click, info.label.clone().unwrap_or_default(), kind_of_role(info.role)))
+                }
                 egui::output::OutputEvent::ValueChanged(info) => {
                     Some((How::Change, info.label.clone().unwrap_or_default(), kind_of_role(info.role)))
                 }
