@@ -835,12 +835,22 @@ pub fn segmented_str(ui: &mut egui::Ui, value: &mut String, items: &[(&str, &str
     }
 }
 
+/// Closes the menu opened from `resp` when the pointer presses the plain background (QA-0261). egui leaves a menu open
+/// when a click outside closes one of its submenus (File, Edit...): the menu only sees a click while no submenu is open.
+/// Every top-level menu here calls it after showing its popup.
+pub fn close_menu_on_background_press(ctx: &egui::Context, resp: &egui::Response) {
+    if pressed_outside_windows(ctx) && egui::Popup::is_id_open(ctx, egui::Popup::default_response_id(resp)) {
+        egui::Popup::close_all(ctx);
+    }
+}
+
 pub fn more_menu(ui: &mut egui::Ui, tip: &str, add: impl FnOnce(&mut egui::Ui)) {
     let r = tool_button(ui, "menu", false, if tip.is_empty() { "More" } else { tip }, "", "");
     egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
         ui.set_min_width(220.0);
         add(ui);
     });
+    close_menu_on_background_press(ui.ctx(), &r);
 }
 
 /// Gives a control an accessible name (screen readers and UI tests): the name is the label that sits next to it.
@@ -945,6 +955,7 @@ pub fn icon_menu(ui: &mut egui::Ui, id: &str, tip: &str, add: impl FnOnce(&mut e
         ui.set_min_width(160.0);
         add(ui);
     });
+    close_menu_on_background_press(ui.ctx(), &r);
     egui::InnerResponse::new((), r)
 }
 
@@ -979,6 +990,7 @@ pub fn menu_text(ui: &mut egui::Ui, glyph_id: &str, text: &str, add: impl FnOnce
         ui.set_min_width(180.0);
         add(ui);
     });
+    close_menu_on_background_press(ui.ctx(), &resp);
     resp
 }
 
@@ -989,6 +1001,7 @@ pub fn icon_menu_text(ui: &mut egui::Ui, id: &str, text: &str, add: impl FnOnce(
         ui.set_min_width(160.0);
         add(ui);
     });
+    close_menu_on_background_press(ui.ctx(), &r);
     r
 }
 

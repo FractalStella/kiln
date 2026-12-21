@@ -15,7 +15,7 @@ Module-scope exceptions (docs/design.md, "Two scopes"):
 - A selection started in any copy of the 3x3 preview belongs to the middle copy; hidden layers take no paint.
 - Brushes panel: the "Tilt" group is named for the pen input, not a kind of brush (QA-0145), so the tilt samples are found in one place.
 
-Keys (QA-0119): every key except the fixed ones (Ctrl+Z/Y, Ctrl+C/X/V, Esc, Backspace) is an action in `tabs/paint/actions.rs`; the user changes them in More > Keyboard shortcuts (`ui/shortcuts_window.rs`, saved by `ui/keymap.rs`). Tooltips and menu labels must read keys through `actions::tip/keys/menu_label`, never hard-code them.
+Keys (QA-0119; Ctrl+J duplicates the layer, QA-0265): every key except the fixed ones (Ctrl+Z/Y, Ctrl+C/X/V, Esc, Backspace) is an action in `tabs/paint/actions.rs`; the user changes them in More > Keyboard shortcuts (`ui/shortcuts_window.rs`, saved by `ui/keymap.rs`). Tooltips and menu labels must read keys through `actions::tip/keys/menu_label`, never hard-code them.
 
 Free transform (QA-0163, QA-0158, `tabs/paint/transform.rs`): Ctrl+T (action `transform`, also Edit > Transform) lifts the selection or, with none, the drawn part of the layer into a box with eight handles: drag a handle to resize (Alt from the middle, Shift keeps the shape on a corner), the inside to move, just outside to turn (Shift snaps 15°); Enter or a click away applies, Esc, undo or Cancel puts the layer back. The layer is redrawn from the lifted piece on every change inside one undo step (`PixBuf::begin` stays open while the box is up). Importing a picture as a layer (Import menu, Import window with Into current canvas) adds an empty layer and opens the box on the centred picture (`place_import`).
 
