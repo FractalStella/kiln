@@ -34,10 +34,6 @@ impl Engine {
                 cmds.save = true;
                 ui.close();
             }
-            if crate::theme::btn_if(ui, has_scene, "Export as MeshLibrary").on_disabled_hover_text("Open a scene first").on_hover_text("Turns each MeshInstance3D child of this scene (with its collision) into a tile in a .meshlib file next to the scene, for GridMap").clicked() {
-                acts.push(Act::MeshLibrary);
-                ui.close();
-            }
             self.menu_scene_more(ui, acts);
         });
         crate::theme::kit::menu_button(ui, "Edit", |ui| {
@@ -96,10 +92,6 @@ impl Engine {
                 acts.push(Act::FindReplace);
                 ui.close();
             }
-
-            if let Some(chosen) = docking::layout_menu(ui, &layout_now, &layouts_now) {
-                cmds.layout = Some(chosen);
-            }
         });
         // Project settings and Export live on the bar's Settings and Ship buttons (user, 2026-12-10).
         crate::theme::kit::menu_button(ui, "Project", |ui| {
@@ -117,11 +109,18 @@ impl Engine {
                 self.xf.x.ep.open = true;
                 ui.close();
             }
-            if crate::theme::kit::selectable_label(ui, self.show_bottom, "Bottom panels")
-                .on_hover_text("Output, Animation and Debugger")
+            let bottom_now: Option<Bottom> = self.show_bottom.then_some(self.bottom);
+            if let Some(chosen) = docking::windows_menu(ui, &layout_now, &layouts_now, bottom_now) {
+                cmds.layout = Some(chosen);
+            }
+            self.split_menu(ui);
+            // Was in the Stage's View menu (user, 2026-12-21); one switch for the 2D and 3D views.
+            if ui
+                .add(crate::theme::kit::Button::selectable(self.xf.nav.tool, "Run @tool scripts"))
+                .on_hover_text(TOOL_SCRIPTS_TIP)
                 .clicked()
             {
-                self.show_bottom = !self.show_bottom;
+                self.xf.nav.tool = !self.xf.nav.tool;
             }
             self.menu_editor_more(ui, acts);
         });
@@ -152,11 +151,7 @@ impl Engine {
                 if play_chip(ui, "step_frame", "Step", "Run one frame (F8)", theme::CONTROL, theme::TEXT, compact).clicked() {
                     cmds.step = true;
                 }
-                if self.xf.station != forge::Station::Anvil
-                    && play_chip(ui, "eye", "Game", "Show the running game", theme::CONTROL, theme::SUCCESS, compact).clicked()
-                {
-                    cmds.show_game = true;
-                }
+                // The running game is on the bar's Game tab (user, 2026-12-21).
             } else {
                 if play_chip(ui, "play", "Play", "Play the game: the project's main scene (F5)", theme::PLAY, white, compact).clicked() {
                     cmds.play = true;
@@ -178,6 +173,36 @@ impl Engine {
         });
     }
 
+    /// Editor › Split the 3D view: one, two or four views (was in the Stage's View menu, user 2026-12-21).
+    fn split_menu(&mut self, ui: &mut egui::Ui) {
+        crate::theme::kit::menu_button(ui, "Split the 3D view", |ui| {
+            let now: u8 = if self.xf.nav.quad {
+                4
+            } else if self.xf.nav.two {
+                2
+            } else {
+                1
+            };
+            for (count, name, keys) in [(1u8, "One view", ""), (2, "Two views", "two_views"), (4, "Four views", "four_views")] {
+                let shortcut: String = if keys.is_empty() { String::new() } else { keymap::binding(&self.xf.x.settings, keys) };
+                if ui.add(crate::theme::kit::Button::selectable(now == count, name).shortcut_text(shortcut)).clicked() && now != count {
+                    self.set_split(count);
+                    ui.close();
+                }
+            }
+        });
+    }
+
+    /// Shows one, two or four 3D views.
+    pub(super) fn set_split(&mut self, count: u8) {
+        self.xf.nav.quad = count == 4;
+        self.xf.nav.two = count == 2;
+        if count == 1 {
+            self.xf.nav.quad_view = 0;
+        }
+        self.sent_size = (0, 0);
+    }
+
     pub(super) fn centred(&self, row: Rect, width: f32) -> Rect {
         Rect::from_center_size(row.center(), vec2(width, row.height()))
     }
@@ -190,10 +215,10 @@ pub(super) struct Transport {
     pub pause: bool,
     pub play: bool,
     pub play_scene: bool,
-    pub show_game: bool,
 }
 
 pub(super) const TRANSPORT_BUTTON: f32 = 40.0;
+const TOOL_SCRIPTS_TIP: &str = "Scripts marked @tool run in the scene view like in the Godot editor (Engine.is_editor_hint() is true). Other scripts stay switched off. Turn off if a tool script misbehaves.";
 pub(super) const DEBUG_STEPS: [(&str, &str, &str, &str); 4] = [
     ("play", "Continue", "F5", "continue"),
     ("step_into", "Step into", "F11", "step"),

@@ -205,11 +205,6 @@ pub(super) fn new_scene_menu(ui: &mut egui::Ui, dir: &Path, acts: &mut Vec<Act>)
             ui.close();
         }
     }
-    ui.separator();
-    if crate::theme::btn(ui, "Folder...").on_hover_text("A new folder here").clicked() {
-        acts.push(Act::Dlg(Dlg::NewFolder { dir: dir.to_path_buf(), name: "folder".into() }));
-        ui.close();
-    }
 }
 
 /// Kiln's own working files (the kiln folder, story sources) stay out of the file list unless the person asks for them.
@@ -1714,6 +1709,14 @@ Double-click to open. Drop files on it to move them in.",
                                             ui.close();
                                         }
                                         super::parts_ui::scene_part_items(ui, &project, &relative, acts);
+                                        // Moved here from the File menu (user, 2026-12-21): it works on a scene file.
+                                        if crate::theme::btn(ui, "Export as MeshLibrary")
+                                            .on_hover_text("Turns each MeshInstance3D child of this scene (with its collision) into a tile in a .meshlib file next to it, for GridMap")
+                                            .clicked()
+                                        {
+                                            acts.push(Act::MeshLibrary(relative.clone()));
+                                            ui.close();
+                                        }
                                     }
                                     FileClass::Picture => {
                                         if crate::theme::btn(ui, "Add as a sprite").clicked() {

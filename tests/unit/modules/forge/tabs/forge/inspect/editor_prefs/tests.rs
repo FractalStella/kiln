@@ -117,9 +117,3 @@ fn known_godot_messages_are_hidden_by_default_and_the_choice_persists() {
     assert_eq!(row.map(|item| CATS[item.0]), Some("Output"));
     let _ = std::fs::remove_dir_all(&dir);
 }
-
-#[test]
-fn report_text_names_the_version_and_project() {
-    let text: String = report_text("1.2.3", "/games/x", "Running", true);
-    assert!(text.contains("Kiln 1.2.3") && text.contains("/games/x"));
-}

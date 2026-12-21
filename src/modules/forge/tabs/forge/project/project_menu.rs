@@ -4,10 +4,16 @@ impl Engine {
     pub(super) fn menu_project_more(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let project = self.project();
         ui.separator();
-        if crate::theme::btn(ui, "Code tools…").on_hover_text("Tasks, tests, script sizes and your own snippets").clicked() {
-            self.xf.x.tools.open = true;
+        // Game settings and Packages moved here from the bar's Settings button (user, 2026-12-21).
+        if crate::theme::btn(ui, "Game settings…").on_hover_text("Graphics, input, autoloads, layers, groups and plugins").clicked() {
+            acts.push(Act::ProjectPage(projset::Sub::General));
             ui.close();
         }
+        if crate::theme::btn(ui, "Packages…").on_hover_text("Add or remove the Kiln packages this game uses").clicked() {
+            acts.push(Act::Packages);
+            ui.close();
+        }
+        ui.separator();
         if crate::theme::btn_if(ui, project.is_some(), "Open project folder").on_disabled_hover_text("Open a game first").clicked() {
             if let Some(p) = &project {
                 let opener = if cfg!(windows) {
@@ -29,16 +35,5 @@ impl Engine {
             acts.push(Act::Restart);
             ui.close();
         }
-        if crate::theme::btn(ui, "Plugins...").on_hover_text("Turn the plugins in this project on or off").clicked() {
-            acts.push(Act::ProjectPage(projset::Sub::Plugins));
-            ui.close();
-        }
-        if crate::theme::btn(ui, "Input Map...").clicked() {
-            acts.push(Act::ProjectPage(projset::Sub::Input));
-            ui.close();
-        }
-        ui.separator();
-        crate::theme::btn_if(ui, false, "Version control: use Git Tracker")
-            .on_disabled_hover_text("This is a pointer: open Git Tracker, or the Changes tab in Forge");
     }
 }
