@@ -163,6 +163,33 @@ pub fn import_tip(file: &[u8]) -> Option<Vec<u8>> {
     (!out.is_empty()).then_some(out)
 }
 
+/// An image file as a tip that keeps its colours and transparency (for the Colour image, Lightness map and Gradient map
+/// tip modes), shrunk to at most `TIP_MAX` px a side. None if unreadable.
+pub fn import_tip_coloured(file: &[u8]) -> Option<Vec<u8>> {
+    let (w, h, px) = crate::imgfmt::decode_rgba(file)?;
+    let (w, h) = (w as usize, h as usize);
+    let k = (w.max(h) as f32 / TIP_MAX as f32).max(1.0);
+    let (nw, nh) = (((w as f32 / k).round() as usize).max(1), ((h as f32 / k).round() as usize).max(1));
+    let mut out = Vec::with_capacity(nw * nh * 4);
+    for y in 0..nh {
+        let (y0, y1) = ((y as f32 * k) as usize, (((y + 1) as f32 * k).ceil() as usize).clamp(1, h));
+        for x in 0..nw {
+            let (x0, x1) = ((x as f32 * k) as usize, (((x + 1) as f32 * k).ceil() as usize).clamp(1, w));
+            let mut sum = [0u32; 4];
+            let mut n = 0u32;
+            for yy in y0.min(y1 - 1)..y1 {
+                for xx in x0.min(x1 - 1)..x1 {
+                    (0..4).for_each(|c| sum[c] += px[(yy * w + xx) * 4 + c] as u32);
+                    n += 1;
+                }
+            }
+            out.extend(sum.map(|v| (v / n.max(1)) as u8));
+        }
+    }
+    let png = crate::imgfmt::png(nw as u32, nh as u32, &out, image::ExtendedColorType::Rgba8).unwrap_or_default();
+    (!png.is_empty()).then_some(png)
+}
+
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
 #[serde(default)]
 pub struct Pic {

@@ -123,7 +123,16 @@ pub const TEX_BLENDS: &[&str] = &[
     "Hard mix softer",
     "Height (PS)",
     "Linear height (PS)",
+    // The last two leave the stroke's shape alone and tint its colour with the texture (Krita's Lightness map and
+    // Gradient map, reimplemented from its docs).
+    "Lightness map",
+    "Gradient map",
 ];
+/// First texture mode that tints the colour instead of cutting the stroke.
+pub const TEX_TINT: usize = 15;
+/// "Colour source" values.
+pub const SRC_GRADIENT: usize = 1;
+pub const SRC_PATTERN: usize = 2;
 
 const fn s(id: &'static str, sec: &'static str, label: &'static str, apps: u8, k: K, help: &'static str) -> S {
     let apps = if (apps & (CSP | PS | PC)).count_ones() >= 2 { apps | KILN } else { apps };
@@ -268,6 +277,46 @@ pub const TABLE: &[S] = &[
         K::C(&["Picture", "Round"], 0),
         "Round = a computed circle shaped by Hardness (CSP: Circle, Photoshop: computed tip)",
     ),
+    s(
+        "tip_mode",
+        "Tip shape",
+        "Tip colours",
+        KILN,
+        K::C(&["Alpha mask", "Colour image", "Lightness map", "Gradient map"], 0),
+        "How the tip colours the stroke: a plain stamp, its own colours, or a light and dark map (import the picture after choosing)",
+    ),
+    s(
+        "tip_lightness",
+        "Tip shape",
+        "Lightness strength",
+        KILN,
+        n(0.0, 100.0, 100.0, "%"),
+        "How strongly a Lightness map or Gradient map tip changes the colour",
+    ),
+    s(
+        "tip_spikes",
+        "Tip shape",
+        "Spikes",
+        KILN,
+        n(0.0, 16.0, 0.0, ""),
+        "Round tip: points the edge reaches out to, like a star (0 is a plain circle)",
+    ),
+    s(
+        "tip_density",
+        "Tip shape",
+        "Round tip density",
+        KILN,
+        n(1.0, 100.0, 100.0, "%"),
+        "Round tip: how many of its pixels are painted; the rest are left empty at random",
+    ),
+    s(
+        "tip_gauss",
+        "Tip shape",
+        "Round tip Gaussian fade",
+        KILN,
+        K::B(false),
+        "Round tip: the soft edge falls off in a bell curve instead of a straight ramp",
+    ),
     s("angle", "Tip shape", "Angle", ALL, n(-180.0, 180.0, 0.0, "°"), "Rotation of the tip"),
     s(
         "angle_lock",
@@ -409,6 +458,25 @@ pub const TABLE: &[S] = &[
     s("grain_invert", "Grain & texture", "Invert", ALL, K::B(false), "Swap light and dark of the texture"),
     s("grain_brightness", "Grain & texture", "Brightness", ALL, n(-150.0, 150.0, 0.0, ""), "Texture brightness"),
     s("grain_contrast", "Grain & texture", "Contrast", ALL, n(-50.0, 100.0, 0.0, ""), "Texture contrast"),
+    s("grain_soft", "Grain & texture", "Soft texturing", KILN, K::B(false), "Blurs the texture a little so its steps look smoother"),
+    s(
+        "grain_neutral",
+        "Grain & texture",
+        "Neutral point",
+        KILN,
+        n(0.0, 100.0, 50.0, "%"),
+        "Which grey of the texture counts as the middle; moving it lightens or darkens the whole texture",
+    ),
+    s(
+        "grain_cutoff",
+        "Grain & texture",
+        "Cutoff",
+        KILN,
+        K::C(&["Off", "Texture", "Brush"], 0),
+        "Cuts what is below the low point and above the high point: in the texture itself, or in the stroke after it",
+    ),
+    s("grain_cut_lo", "Grain & texture", "Cutoff low", KILN, n(0.0, 100.0, 0.0, "%"), "Everything at or below this is empty"),
+    s("grain_cut_hi", "Grain & texture", "Cutoff high", KILN, n(0.0, 100.0, 100.0, "%"), "Everything at or above this is full"),
     s("grain_rotation", "Grain & texture", "Rotation", CSP | PC, n(-180.0, 180.0, 0.0, "°"), "Texture angle"),
     s("grain_emph", "Grain & texture", "Emphasize density", CSP, K::B(false), "Clip Studio: stronger texture contrast"),
     s("pc_grain_movement", "Grain & texture", "Movement", PC, n(0.0, 100.0, 100.0, "%"), "Procreate: how far a moving grain rolls"),
@@ -447,6 +515,22 @@ pub const TABLE: &[S] = &[
         ALL,
         K::D(0, 0.0),
         "Mixes towards the second colour (PS foreground/background, CSP sub colour, Procreate secondary)",
+    ),
+    s(
+        "color_src",
+        "Color dynamics",
+        "Colour source",
+        KILN,
+        K::C(&["Plain colour", "Gradient", "Pattern"], 0),
+        "Gradient runs from the brush colour to the second colour along the stroke; Pattern follows the texture picture",
+    ),
+    s(
+        "color_grad_dyn",
+        "Color dynamics",
+        "Gradient follows",
+        KILN,
+        K::D(DIST, 0.0),
+        "What moves the colour along the gradient (the distance along the stroke by default)",
     ),
     s("hue_jit", "Color dynamics", "Hue jitter", ALL, n(0.0, 100.0, 0.0, "%"), "Random hue change"),
     s("sat_jit", "Color dynamics", "Saturation jitter", ALL, n(0.0, 100.0, 0.0, "%"), "Random saturation change"),
@@ -648,6 +732,7 @@ pub const TABLE: &[S] = &[
     s("wet_time", "Wet paint & mixing", "Stays wet", KILN, n(0.0, 60.0, 8.0, "s"), "How long the paper stays wet for the next stroke"),
     s("mix_on", "Wet paint & mixing", "Color mixing", CSP | PS, K::B(false), "Paint picks up the colours under it (PS: Mixer brush)"),
     s("smear", "Wet paint & mixing", "Smear", KILN, n(0.0, 100.0, 0.0, "%"), "Drags the picture under the brush along the stroke"),
+    s("smear_colour", "Wet paint & mixing", "Smear colour", KILN, n(0.0, 100.0, 0.0, "%"), "Smears the tip's own colours in too"),
     s(
         "engine",
         "Engine",
