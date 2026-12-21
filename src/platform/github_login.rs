@@ -41,6 +41,9 @@ static READY: Mutex<Vec<&'static str>> = Mutex::new(vec![]);
 pub fn generation() -> u64 {
     SIGNED_IN.load(Ordering::Relaxed)
 }
+pub fn signed_out() {
+    SIGNED_IN.fetch_add(1, Ordering::Relaxed);
+}
 
 pub fn is_auth_error(message: &str) -> bool {
     let m = message.to_lowercase();
