@@ -5,9 +5,6 @@ use super::{Doc, Paint, actions, lasso};
 use crate::theme::{GROUP_4, GROUP_5, GROUP_6};
 use eframe::egui;
 
-/// How close (per channel, 0 to 255) a pixel's colour must be to the main colour for Colour range.
-const COLOUR_RANGE_FUZZ: u8 = 40;
-
 impl Paint {
     /// The Edit menu; `d` is the canvas that is open.
     pub(super) fn edit_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
@@ -95,21 +92,6 @@ impl Paint {
             {
                 let px = d.stack.pixels(d.stack.active, &d.buf);
                 let shape = lasso::Shape::from_alpha(&px.px, px.w, px.h);
-                self.reshape(shape);
-                ui.close();
-            }
-            if crate::theme::menu_item_icon(ui, "mask", GROUP_6, "Colour range")
-                .on_hover_text("Select pixels close to the main colour")
-                .clicked()
-            {
-                let px = d.stack.pixels(d.stack.active, &d.buf);
-                let near = lasso::Shape::from_colour(&px.px, px.w, px.h, self.paint_colour(1), COLOUR_RANGE_FUZZ);
-                let shape = match self.base_shape() {
-                    Some(old) if self.sel_mode != lasso::SelMode::Replace => {
-                        near.and_then(|n| lasso::Shape::combine(&old, &n, self.sel_mode))
-                    }
-                    _ => near,
-                };
                 self.reshape(shape);
                 ui.close();
             }

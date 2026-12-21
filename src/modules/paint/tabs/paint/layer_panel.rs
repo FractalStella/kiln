@@ -732,7 +732,7 @@ impl Paint {
                     &mut l.reference,
                     "onion",
                     GROUP_6,
-                    "Reference layer: Fill and the magic wand look at this layer's colours, not the current layer's. One at a time",
+                    "Reference layer: Fill, the magic wand and Colour range look at this layer's colours, not the current layer's. One at a time",
                 )
                 .changed()
                 {

@@ -253,6 +253,7 @@ fn every_tool_has_one_spec_with_a_unique_action() {
         Tool::Text,
         Tool::Move,
         Tool::Wand,
+        Tool::ColourRange,
         Tool::Rotate,
     ];
     assert_eq!(all.len(), SPECS.len());
