@@ -55,7 +55,7 @@ fn kiln_paint_draws_every_preset_too() {
     let look = Look { main: [0.1, 0.1, 0.3], second: [0.9, 0.3, 0.2], bg: 0 };
     for b in super::super::kiln::builtins() {
         // Smudge and Blur carry no paint of their own: over a flat preview paper they lay down only the paper.
-        if b.on(KILN, key::WET_ON) && b.num(KILN, key::WET_LOAD) == 0.0 {
+        if carries_no_paint(KILN, b) {
             continue;
         }
         let px = render(KILN, b, 160, 80, &look);
@@ -198,4 +198,118 @@ fn a_reversed_dynamic_runs_the_other_way() {
     let r = Dyn { reverse: true, ..d };
     assert!((pressure_size_factor(KILN, d, 1.0) - 1.0).abs() < 1e-6 && (pressure_size_factor(KILN, d, 0.0) - 0.2).abs() < 1e-6);
     assert!((pressure_size_factor(KILN, r, 1.0) - 0.2).abs() < 1e-6 && (pressure_size_factor(KILN, r, 0.0) - 1.0).abs() < 1e-6);
+}
+
+/// A Kiln Paint round brush for the tip tests below, with `set` on top.
+fn kiln_round(set: &[(super::super::settings::Key, f32)]) -> Brush {
+    let mut b = super::super::kiln::Soft { size: 40.0, hardness: 1.0, flow: 1.0, ..Default::default() }.brush("t");
+    for &(k, v) in set {
+        b.vals.set(k, v);
+    }
+    b
+}
+
+/// One stamp of `b` at the middle of a 64 × 64 buffer, as its coverage per pixel.
+fn one_stamp(b: &Brush, hard: f32, seed: u32) -> Vec<f32> {
+    let dab = Dab {
+        x: 32.0,
+        y: 32.0,
+        r: 20.0,
+        alpha: 1.0,
+        cap: 1.0,
+        angle: 0.0,
+        round: 1.0,
+        fx: false,
+        fy: false,
+        col: [0.0; 3],
+        g: (0.0, 0.0),
+        turn: 0.0,
+        depth: 0.0,
+        stroke: 0,
+        dual: false,
+        hard,
+        seed,
+        back: (0.0, 0.0),
+    };
+    let pics = Pics::new(b.mask(0), b.mask(1), b.mask(2));
+    let mut buf = Buf::new(64, 64);
+    paint(KILN, b, &pics, &mut buf, &[dab]);
+    (0..64 * 64).map(|i| buf.get(i % 64, i / 64).map_or(0.0, |p| p.a)).collect()
+}
+
+#[test]
+fn a_rough_edge_breaks_the_circle_differently_on_each_stamp() {
+    // Coverage on the circle of the tip's radius, all the way round.
+    let ring = |c: &[f32]| -> Vec<f32> {
+        (0..48)
+            .map(|k| {
+                let a = k as f32 / 48.0 * std::f32::consts::TAU;
+                let (x, y) = ((32.0 + a.cos() * 19.5) as usize, (32.0 + a.sin() * 19.5) as usize);
+                c[y * 64 + x]
+            })
+            .collect()
+    };
+    let smooth = ring(&one_stamp(&kiln_round(&[]), 1.0, 1));
+    assert!(smooth.iter().all(|&v| v > 0.4), "a plain tip covers its whole edge");
+    let rough = kiln_round(&[(key::EDGE_ROUGH, 100.0)]);
+    let (a, b) = (ring(&one_stamp(&rough, 1.0, 1)), ring(&one_stamp(&rough, 1.0, 2)));
+    assert!(a.iter().any(|&v| v < 0.1) && a.iter().any(|&v| v > 0.9), "the rough edge pulls in and pushes out");
+    assert_ne!(a, b, "another stamp breaks differently");
+}
+
+#[test]
+fn speckle_leaves_empty_specks_inside_the_stamp() {
+    let inside = |c: &[f32]| (24..40).flat_map(|y| (24..40).map(move |x| (x, y))).filter(|&(x, y)| c[y * 64 + x] == 0.0).count();
+    assert_eq!(inside(&one_stamp(&kiln_round(&[]), 1.0, 1)), 0);
+    let specks = inside(&one_stamp(&kiln_round(&[(key::SPECKLE, 50.0)]), 1.0, 1));
+    assert!((40..200).contains(&specks), "about 42 % of 256 pixels left empty, got {specks}");
+}
+
+#[test]
+fn a_stamp_softens_with_its_own_hardness() {
+    let b = kiln_round(&[]);
+    let (crisp, soft) = (one_stamp(&b, 1.0, 1), one_stamp(&b, 0.0, 1));
+    // 4 px in from the edge.
+    assert!(crisp[32 * 64 + 48] > 0.99 && soft[32 * 64 + 48] < 0.5);
+}
+
+#[test]
+fn the_hardness_dynamic_softens_a_light_touch() {
+    use super::super::settings::{Dyn, PRESS};
+    let mut b = kiln_round(&[]);
+    b.vals.d.insert(key::HARDNESS_DYN.0.into(), Dyn { src: PRESS, min: 0.0, ..Dyn::default() });
+    let look = Look { main: [0.0; 3], second: [0.0; 3], bg: 0 };
+    let hard_at = |p: f32| {
+        let pt = Pt { x: 30.0, y: 30.0, p, tilt: 0.0, az: 0.0, speed: 0.0 };
+        let mut out = vec![];
+        Planner::new(KILN, &b, 1.0, 1, None, 100).walk(&b, &look, pt, pt, &|_, _| [1.0; 4], &mut out);
+        out[0].hard
+    };
+    assert!(hard_at(1.0) > 0.99 && hard_at(0.2) < 0.3);
+}
+
+/// A straight 300 px stroke of `b`, coverage across it at x (pixels from y 10 to 70).
+fn across_stroke(b: &Brush, x: usize) -> Vec<f32> {
+    let look = Look { main: [0.0; 3], second: [0.0; 3], bg: 0 };
+    let stroke: Vec<Pt> = (0..=60).map(|i| Pt { x: 20.0 + i as f32 * 5.0, y: 40.0, p: 1.0, tilt: 0.0, az: 0.0, speed: 0.0 }).collect();
+    let dabs = plan_strokes(KILN, b, 340.0, 80.0, 1.0, &look, &[stroke]);
+    let pics = Pics::new(b.mask(0), b.mask(1), b.mask(2));
+    let mut buf = Buf::new(340, 80);
+    paint(KILN, b, &pics, &mut buf, &dabs[0]);
+    (10..70).map(|y| buf.get(x, y).map_or(0.0, |p| p.a)).collect()
+}
+
+#[test]
+fn bristles_leave_separate_streaks_and_can_run_dry() {
+    let hairs = [(key::BRISTLES_ON, 1.0), (key::BRISTLE_COUNT, 12.0), (key::BRISTLE_SIZE, 4.0), (key::BRISTLE_JIT, 0.0)];
+    // Light-dark-light runs across the stroke: a plain round brush is one solid band.
+    let runs = |c: &[f32]| c.windows(2).filter(|w| (w[0] > 0.5) != (w[1] > 0.5)).count();
+    assert_eq!(runs(&across_stroke(&kiln_round(&[]), 150)), 2);
+    let streaks = across_stroke(&kiln_round(&hairs), 150);
+    assert!(runs(&streaks) >= 6, "separate hairs: {streaks:?}");
+    let mut dry = hairs.to_vec();
+    dry.push((key::BRISTLE_DRY, 100.0));
+    let dry = kiln_round(&dry);
+    let paint = |x| across_stroke(&dry, x).iter().sum::<f32>();
+    assert!(paint(300) < paint(30) * 0.2, "the hairs run out of paint along the stroke");
 }

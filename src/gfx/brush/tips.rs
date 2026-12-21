@@ -187,8 +187,16 @@ pub const TIPS: &[&str] = &[
     "Sponge",
     "Stipple",
     "Pastel",
+    "Chalk stick",
+    "Rake",
+    "Grass",
+    "Foliage",
+    "Cloud",
 ];
-pub const GRAINS: &[&str] = &["Paper", "Canvas", "Noise", "Sponge", "Linen", "Rough", "Watercolour paper", "Charcoal paper", "Stipple"];
+/// Tips drawn at 256 × 256 rather than 128: their fine detail (blades, leaves, crumbs) needs it on big stamps.
+const FINE_TIPS: &[&str] = &["Chalk stick", "Rake", "Grass", "Foliage", "Cloud"];
+pub const GRAINS: &[&str] =
+    &["Paper", "Canvas", "Noise", "Sponge", "Linen", "Rough", "Watercolour paper", "Charcoal paper", "Stipple", "Gesso", "Hatching"];
 
 fn hash(x: i32, y: i32, s: u32) -> f32 {
     let mut v = (x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA77) ^ s.wrapping_mul(0xC2B2_AE35);
@@ -218,7 +226,7 @@ fn fbm(x: f32, y: f32, per: i32, s: u32, oct: u32) -> f32 {
 }
 
 pub fn builtin_tip(name: &str) -> Mask {
-    let n = 128usize;
+    let n = if FINE_TIPS.contains(&name) { 256usize } else { 128 };
     let mut a = vec![0u8; n * n];
     for y in 0..n {
         for x in 0..n {
@@ -291,12 +299,77 @@ pub fn builtin_tip(name: &str) -> Mask {
                     let rr = r + (fbm(u * 2.5, v * 2.5 + 7.0, 64, 22, 3) - 0.5) * 0.35;
                     edge(rr, 0.18) * ((fbm(u * 40.0, v * 40.0, 512, 23, 2) - 0.2) * 1.9).clamp(0.0, 1.0)
                 }
-                _ => edge(r, 0.03),
+                _ => fine_tip(name, u, v, r).unwrap_or_else(|| edge(r, 0.03)),
             };
             a[y * n + x] = (c.clamp(0.0, 1.0) * 255.0) as u8;
         }
     }
     Mask { w: n, h: n, a }
+}
+
+/// The 256 px tips (`FINE_TIPS`) at (u, v) in -1..1, r from the middle; None for any other name.
+fn fine_tip(name: &str, u: f32, v: f32, r: f32) -> Option<f32> {
+    let edge = |r: f32, w: f32| (1.0 - (r - (1.0 - w)) / w).clamp(0.0, 1.0);
+    Some(match name {
+        // A broken stick of chalk laid on its side: a slanted, crumbly-edged slab with pits in it.
+        "Chalk stick" => {
+            let (p, q) = (u * 0.8 + v * 0.6, -u * 0.6 + v * 0.8);
+            let wob = (fbm(p * 3.0 + 5.0, q * 3.0, 64, 101, 3) - 0.5) * 0.35;
+            let d = (p.abs() * 1.05).max(q.abs() * 2.6) + wob;
+            let pits = ((fbm(u * 20.0, v * 20.0, 256, 102, 3) - 0.28) * 2.6).clamp(0.0, 1.0);
+            edge(d, 0.12) * pits
+        }
+        // Six round prongs in a row, for hair, fur and wood grain in one stroke.
+        "Rake" => {
+            let mut m: f32 = 0.0;
+            for k in 0..6 {
+                let cx = -0.78 + k as f32 * 0.312;
+                let d = ((u - cx).powi(2) + (v * 0.9).powi(2)).sqrt() / 0.12;
+                m = m.max(edge(d, 0.35));
+            }
+            m
+        }
+        // Blades of grass fanning up from the bottom, each tapering to a point.
+        "Grass" => {
+            let mut m: f32 = 0.0;
+            for k in 0..22 {
+                let root = -0.55 + hash(k, 1, 121) * 1.1;
+                let lean = (hash(k, 2, 121) - 0.5) * 0.6;
+                let tall = 1.0 + hash(k, 3, 121) * 0.85;
+                // How far up the blade (0 at the root at the bottom, 1 at its tip), then its centre line there.
+                let t = (0.95 - v) / tall;
+                if !(0.0..=1.0).contains(&t) {
+                    continue;
+                }
+                let x = root + lean * t * t;
+                let w = 0.035 * (1.0 - t).powf(0.7) + 0.003;
+                m = m.max(((w - (u - x).abs()) * 200.0).clamp(0.0, 1.0) * (0.75 + 0.25 * hash(k, 4, 121)));
+            }
+            m
+        }
+        // A cluster of leaves: soft-edged ovals at random turns, denser in the middle.
+        "Foliage" => {
+            let mut m: f32 = 0.0;
+            for k in 0..24 {
+                let (cr, ca) = (hash(k, 1, 131).sqrt() * 0.68, hash(k, 2, 131) * std::f32::consts::TAU);
+                let (cx, cy) = (cr * ca.cos(), cr * ca.sin());
+                let turn = hash(k, 3, 131) * std::f32::consts::PI;
+                let (s, c) = turn.sin_cos();
+                let (p, q) = ((u - cx) * c + (v - cy) * s, -(u - cx) * s + (v - cy) * c);
+                let size = 0.1 + hash(k, 4, 131) * 0.1;
+                let d = ((p / size).powi(2) + (q / (size * 0.5)).powi(2)).sqrt();
+                m = m.max(edge(d, 0.25) * (0.7 + 0.3 * hash(k, 5, 131)));
+            }
+            m
+        }
+        // A soft billow: lumps of noise inside a round falloff.
+        "Cloud" => {
+            let f = fbm(u * 2.5 + 3.0, v * 2.5, 64, 141, 5);
+            let body = (1.0 - r).max(0.0).powf(0.7);
+            ((f * 1.6 - 0.45) * body * 2.2).clamp(0.0, 1.0)
+        }
+        _ => return None,
+    })
 }
 
 pub fn builtin_grain(name: &str) -> Mask {
@@ -332,6 +405,19 @@ pub fn builtin_grain(name: &str) -> Mask {
                 "Charcoal paper" => {
                     let f = fbm(u * 48.0, v * 48.0, 48, 81, 2) * 0.6 + hash(xi, yi, 82) * 0.4;
                     ((f - 0.4) * 3.0).clamp(0.0, 1.0)
+                }
+                // Brushed primer: long upright streaks over a fine tooth.
+                "Gesso" => {
+                    // Noise along x alone, so the streaks run the tile's height and it still tiles.
+                    let streak = vnoise(u * 96.0, 0.0, 96, 151) * 0.6 + vnoise(u * 192.0, 0.0, 192, 153) * 0.4;
+                    let tooth = fbm(u * 48.0, v * 48.0, 48, 152, 2);
+                    ((streak * 0.65 + tooth * 0.35 - 0.25) * 1.9).clamp(0.0, 1.0)
+                }
+                // Diagonal lines 8 texels apart (256 is a multiple, so it tiles), slightly uneven in weight.
+                "Hatching" => {
+                    let d = ((xi + yi) % 8) as f32 - 3.5;
+                    let line = (1.0 - (d.abs() - 0.8).max(0.0) / 1.5).clamp(0.0, 1.0);
+                    line * (0.8 + 0.2 * fbm(u * 8.0, v * 8.0, 8, 161, 2))
                 }
                 "Stipple" => {
                     let (gx, gy) = (u * 64.0, v * 64.0);

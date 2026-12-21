@@ -1037,6 +1037,13 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
                 p.circle_filled(pt(x, y), r, col);
             }
         }
+        // A ferrule with separate hairs fanning out below it, for the brush's Bristles section.
+        "bristles" => {
+            p.rect_stroke(Rect::from_center_size(pt(0.0, -5.0), vec2(8.0, 5.0)), 1.0, st, StrokeKind::Inside);
+            for x in [-3.0f32, -1.0, 1.0, 3.0] {
+                l((x, -2.5), (x * 1.6, 7.0), thin);
+            }
+        }
         "entity" => {
             p.add(Shape::convex_polygon(vec![pt(0.0, -7.5), pt(7.0, 0.0), pt(0.0, 7.5), pt(-7.0, 0.0)], soft, st));
             p.circle_filled(c, 1.8, col);

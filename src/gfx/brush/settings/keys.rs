@@ -42,6 +42,11 @@ pub mod key {
     pub const ANTIALIAS: Key = Key("antialias");
     pub const BLEED: Key = Key("bleed");
     pub const BLEND: Key = Key("blend");
+    pub const BRISTLES_ON: Key = Key("bristles_on");
+    pub const BRISTLE_COUNT: Key = Key("bristle_count");
+    pub const BRISTLE_DRY: Key = Key("bristle_dry");
+    pub const BRISTLE_JIT: Key = Key("bristle_jit");
+    pub const BRISTLE_SIZE: Key = Key("bristle_size");
     pub const BRI_JIT: Key = Key("bri_jit");
     pub const BUILD_UP: Key = Key("build_up");
     pub const COLOR_PER_TIP: Key = Key("color_per_tip");
@@ -63,6 +68,7 @@ pub mod key {
     pub const DUAL_SIZE: Key = Key("dual_size");
     pub const DUAL_SPACING: Key = Key("dual_spacing");
     pub const DUAL_TIP: Key = Key("dual_tip");
+    pub const EDGE_ROUGH: Key = Key("edge_rough");
     pub const FADE_STEPS: Key = Key("fade_steps");
     pub const FGBG_DYN: Key = Key("fgbg_dyn");
     pub const FLIP_X: Key = Key("flip_x");
@@ -88,19 +94,20 @@ pub mod key {
     pub const GRAIN_TURN: Key = Key("grain_turn");
     pub const GRANULATE: Key = Key("granulate");
     pub const HARDNESS: Key = Key("hardness");
+    pub const HARDNESS_DYN: Key = Key("hardness_dyn");
     pub const HUE_JIT: Key = Key("hue_jit");
     pub const IMPASTO: Key = Key("impasto");
     pub const IMPASTO_LIGHT: Key = Key("impasto_light");
+    pub const MIXING: Key = Key("mixing");
     pub const MIX_MODE: Key = Key("mix_mode");
     pub const MIX_ON: Key = Key("mix_on");
-    pub const MIXING: Key = Key("mixing");
     pub const NOISE: Key = Key("noise");
     pub const OPACITY: Key = Key("opacity");
     pub const OPACITY_DYN: Key = Key("opacity_dyn");
+    pub const PAINTS: Key = Key("paints");
     pub const PAINT_AMOUNT: Key = Key("paint_amount");
     pub const PAINT_APP: Key = Key("paint_app");
     pub const PAINT_DENSITY: Key = Key("paint_density");
-    pub const PAINTS: Key = Key("paints");
     pub const PC_ATTACK: Key = Key("pc_attack");
     pub const PC_AZIMUTH: Key = Key("pc_azimuth");
     pub const PC_BLUR: Key = Key("pc_blur");
@@ -194,7 +201,9 @@ pub mod key {
     pub const SCATTER_DYN: Key = Key("scatter_dyn");
     pub const SIZE: Key = Key("size");
     pub const SIZE_DYN: Key = Key("size_dyn");
+    pub const SMEAR: Key = Key("smear");
     pub const SPACING: Key = Key("spacing");
+    pub const SPECKLE: Key = Key("speckle");
     pub const SPRAY_DENSITY: Key = Key("spray_density");
     pub const SPRAY_DENSITY_DYN: Key = Key("spray_density_dyn");
     pub const SPRAY_DEV: Key = Key("spray_dev");
@@ -241,6 +250,11 @@ pub const ALL: &[Key] = &[
     key::ANTIALIAS,
     key::BLEED,
     key::BLEND,
+    key::BRISTLES_ON,
+    key::BRISTLE_COUNT,
+    key::BRISTLE_DRY,
+    key::BRISTLE_JIT,
+    key::BRISTLE_SIZE,
     key::BRI_JIT,
     key::BUILD_UP,
     key::COLOR_PER_TIP,
@@ -262,6 +276,7 @@ pub const ALL: &[Key] = &[
     key::DUAL_SIZE,
     key::DUAL_SPACING,
     key::DUAL_TIP,
+    key::EDGE_ROUGH,
     key::FADE_STEPS,
     key::FGBG_DYN,
     key::FLIP_X,
@@ -287,19 +302,20 @@ pub const ALL: &[Key] = &[
     key::GRAIN_TURN,
     key::GRANULATE,
     key::HARDNESS,
+    key::HARDNESS_DYN,
     key::HUE_JIT,
     key::IMPASTO,
     key::IMPASTO_LIGHT,
+    key::MIXING,
     key::MIX_MODE,
     key::MIX_ON,
-    key::MIXING,
     key::NOISE,
     key::OPACITY,
     key::OPACITY_DYN,
+    key::PAINTS,
     key::PAINT_AMOUNT,
     key::PAINT_APP,
     key::PAINT_DENSITY,
-    key::PAINTS,
     key::PC_ATTACK,
     key::PC_AZIMUTH,
     key::PC_BLUR,
@@ -393,7 +409,9 @@ pub const ALL: &[Key] = &[
     key::SCATTER_DYN,
     key::SIZE,
     key::SIZE_DYN,
+    key::SMEAR,
     key::SPACING,
+    key::SPECKLE,
     key::SPRAY_DENSITY,
     key::SPRAY_DENSITY_DYN,
     key::SPRAY_DEV,
