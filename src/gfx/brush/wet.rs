@@ -7,7 +7,6 @@ use super::model::Brush;
 use super::settings::KILN;
 use crate::gfx::brush::settings::key;
 use crate::gfx::pigment;
-use crate::util::color::BlendSpace;
 
 /// The colour under a point as (r, g, b over white paper, coverage): what `Planner` is given to look at the picture.
 pub type Under<'a> = dyn Fn(f32, f32) -> [f32; 4] + 'a;
@@ -54,8 +53,6 @@ pub struct Wet {
     soften: f32,
     dry: bool,
     pigment: bool,
-    /// The numbers digital (not pigment) mixing works in.
-    space: BlendSpace,
     carry: Option<Carry>,
     resume: Option<Carry>,
     last: f32,
@@ -90,7 +87,6 @@ impl Wet {
             soften: pc(key::WET_BLUR),
             dry: b.on(app, key::WET_DRY),
             pigment: super::live::pigment_mixing(app, b),
-            space: BlendSpace::default(),
             carry: None,
             resume: None,
             last: 0.0,
@@ -117,10 +113,6 @@ impl Wet {
         self.feed = k.clamp(0.0, 1.0);
     }
 
-    pub fn blend_in(&mut self, space: BlendSpace) {
-        self.space = space;
-    }
-
     /// The paint on the bristles now.
     pub fn carried(&self) -> Option<Carry> {
         self.carry
@@ -130,9 +122,10 @@ impl Wet {
         if self.pigment {
             pigment::mix_srgb(a, b, t)
         } else {
+            // Plain average of the sRGB numbers, as Krita mixes the paint on a brush. Mixing in linear light (the canvas's
+            // blending setting) made yellow meeting blue come out a bright, purple-ish grey instead of a dull green.
             let t = t.clamp(0.0, 1.0);
-            let s = self.space;
-            [0, 1, 2].map(|k| s.encode_f(s.decode_f(a[k]) + (s.decode_f(b[k]) - s.decode_f(a[k])) * t))
+            [0, 1, 2].map(|k| a[k] + (b[k] - a[k]) * t)
         }
     }
 

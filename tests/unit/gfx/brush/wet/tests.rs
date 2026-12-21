@@ -318,3 +318,13 @@ fn the_blending_brush_covers_when_pressed_and_blends_when_light() {
     assert!(hard[2] > 200 && hard[0] < 90, "a hard press lays mostly the blue: {hard:?}");
     assert!(light[0] > 150, "a light touch keeps mostly the red under it: {light:?}");
 }
+
+#[test]
+fn digital_mixing_is_a_plain_average_of_the_srgb_numbers() {
+    let mut b = built_in("kiln-builtin-blender");
+    b.vals.set(key::MIXING, 0.0);
+    let w = Wet::of(crate::gfx::brush::settings::KILN, &b).unwrap();
+    let (yellow, blue) = ([230.0 / 255.0, 190.0 / 255.0, 40.0 / 255.0], [40.0 / 255.0, 90.0 / 255.0, 170.0 / 255.0]);
+    let m = w.mix(yellow, blue, 0.5).map(|v| (v * 255.0).round() as i32);
+    assert_eq!(m, [135, 140, 105], "yellow meeting blue is a dull green, as in Krita");
+}

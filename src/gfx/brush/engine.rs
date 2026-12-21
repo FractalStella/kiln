@@ -433,13 +433,6 @@ impl Planner {
         }
     }
 
-    /// Makes a wet brush mix the paint it carries in `space` (the canvas's blending setting).
-    pub fn blend_in(&mut self, space: crate::util::color::BlendSpace) {
-        if let Some(w) = &mut self.wet {
-            w.blend_in(space);
-        }
-    }
-
     /// The paint on a wet brush's bristles now.
     pub fn carried(&self) -> Option<Carry> {
         self.wet.as_ref().and_then(|w| w.carried())
