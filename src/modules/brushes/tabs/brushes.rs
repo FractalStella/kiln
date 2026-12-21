@@ -210,7 +210,7 @@ impl Brushes {
         let key = (b.clone(), self.look(), app, self.pad.strokes.len());
         if self.pad.stamp.as_ref() != Some(&key) {
             let look = self.look();
-            let pics = Pics { tip: b.tip_picture(), grain: b.mask(1), dual: b.mask(2) };
+            let pics = Pics::new(b.tip_picture(), b.mask(1), b.mask(2));
             let mut buf = Buf::new(CW, CH);
             for dabs in engine::plan_strokes(app, b, CW as f32, CH as f32, scale, &look, &self.pad.strokes) {
                 engine::paint(app, b, &pics, &mut buf, &dabs);
@@ -461,7 +461,7 @@ impl Brushes {
             return;
         }
         if restart || self.pics.is_none() {
-            self.pics = Some(Pics { tip: b.tip_picture(), grain: b.mask(1), dual: b.mask(2) });
+            self.pics = Some(Pics::new(b.tip_picture(), b.mask(1), b.mask(2)));
         }
         let pics = self.pics.take().unwrap();
         let dt = ctx.input(|i| i.stable_dt).min(0.05);

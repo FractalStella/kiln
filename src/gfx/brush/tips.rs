@@ -96,6 +96,62 @@ impl Mask {
     }
 }
 
+/// A mask with copies of itself at half, quarter... size (a mip chain), so a picture drawn smaller than it is (a 256 px
+/// tip as a 20 px stamp, a grain at half scale) is read from a copy of about its drawn size. Reading the full picture
+/// at one point per canvas pixel skips most of its detail and leaves hatching and moiré (stroke quality, QA-0267 follow-up).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mips {
+    levels: Vec<Mask>,
+}
+impl Mips {
+    pub fn new(m: Mask) -> Mips {
+        let mut levels = vec![m];
+        loop {
+            let m = levels.last().expect("starts with one level");
+            if m.w <= 1 && m.h <= 1 {
+                break;
+            }
+            let (w, h) = (m.w.div_ceil(2), m.h.div_ceil(2));
+            let mut a = vec![0u8; w * h];
+            for y in 0..h {
+                for x in 0..w {
+                    let (mut sum, mut n) = (0u32, 0u32);
+                    for (xx, yy) in [(2 * x, 2 * y), (2 * x + 1, 2 * y), (2 * x, 2 * y + 1), (2 * x + 1, 2 * y + 1)] {
+                        if xx < m.w && yy < m.h {
+                            sum += m.a[yy * m.w + xx] as u32;
+                            n += 1;
+                        }
+                    }
+                    a[y * w + x] = ((sum + n / 2) / n) as u8;
+                }
+            }
+            levels.push(Mask { w, h, a });
+        }
+        Mips { levels }
+    }
+    /// The picture at full size.
+    pub fn full(&self) -> &Mask {
+        &self.levels[0]
+    }
+    /// `Mask::sample` where one canvas pixel spans `texels` pixels of the full picture: between the two copies nearest
+    /// that size (trilinear), so the picture neither aliases when drawn small nor blurs when drawn at its size.
+    pub fn sample(&self, u: f32, v: f32, wrap: bool, texels: f32) -> f32 {
+        // Bilinear reading already blends 2 x 2 pixels, so a copy up to twice the drawn size does not alias yet; one
+        // level sharper also keeps small sparse tips (splatter dots) from fading to a grey haze under Max blending.
+        let lod = ((texels.max(1.0).log2() - MIP_BIAS).max(0.0)).min((self.levels.len() - 1) as f32);
+        let i = lod.floor() as usize;
+        let f = lod - i as f32;
+        let a = self.levels[i].sample(u, v, wrap);
+        if f < 0.01 || i + 1 >= self.levels.len() {
+            return a;
+        }
+        a + (self.levels[i + 1].sample(u, v, wrap) - a) * f
+    }
+}
+
+/// How many levels sharper than the drawn size `Mips::sample` reads.
+const MIP_BIAS: f32 = 1.0;
+
 /// The longest side of an imported tip picture.
 pub const TIP_MAX: usize = 256;
 

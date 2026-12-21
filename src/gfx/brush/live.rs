@@ -209,6 +209,10 @@ pub struct Stroke {
     planner: Planner,
     /// The steadied points so far, to draw the stroke again once its length is known.
     points: Vec<Pt>,
+    /// How many pieces between `points` are drawn: a piece waits for the point after it (see `walk_curve`).
+    drawn: usize,
+    /// The first point the next pieces may bend through: a sharp corner (`corner`) cuts the curve there.
+    knot: usize,
     /// Where the steadied pen is.
     pub pen: (f32, f32),
     /// How the pen leans (tilt 0 upright to 1 flat, direction in radians), for brushes that follow tilt (QA-0145).
@@ -229,6 +233,33 @@ pub struct Stroke {
     source: Option<Source>,
     /// Whether the brush colour and the second colour are transparent, for Dither, which erases where they are.
     clear: [bool; 2],
+}
+
+/// A curved piece between two pen points is drawn as straight bits about this many pixels long, at most CURVE_PIECES.
+const CURVE_STEP: f32 = 2.0;
+const CURVE_PIECES: usize = 128;
+
+/// The point at `t` (0 at `p1`, 1 at `p2`) on the centripetal Catmull-Rom curve through p0..p3 (Barry and Goldman's
+/// form): each knot step is the square root of the distance between the points.
+fn catmull_rom(p0: Pt, p1: Pt, p2: Pt, p3: Pt, t: f32) -> (f32, f32) {
+    let knot = |a: Pt, b: Pt| (a.x - b.x).hypot(a.y - b.y).sqrt().max(1e-3);
+    let (t1, t2, t3) = {
+        let t1 = knot(p0, p1);
+        let t2 = t1 + knot(p1, p2);
+        (t1, t2, t2 + knot(p2, p3))
+    };
+    let u = t1 + (t2 - t1) * t;
+    let mix = |a: (f32, f32), b: (f32, f32), ta: f32, tb: f32| {
+        let (wa, wb) = ((tb - u) / (tb - ta), (u - ta) / (tb - ta));
+        (a.0 * wa + b.0 * wb, a.1 * wa + b.1 * wb)
+    };
+    let (q0, q1, q2, q3) = ((p0.x, p0.y), (p1.x, p1.y), (p2.x, p2.y), (p3.x, p3.y));
+    let a1 = mix(q0, q1, 0.0, t1);
+    let a2 = mix(q1, q2, t1, t2);
+    let a3 = mix(q2, q3, t2, t3);
+    let b1 = mix(a1, a2, 0.0, t2);
+    let b2 = mix(a2, a3, t1, t3);
+    mix(b1, b2, t1, t2)
 }
 
 /// Areas of at least this many pixels are shown on every core, `BAND` rows at a time.
@@ -257,6 +288,8 @@ impl Stroke {
             group: group.clone(),
             planner: Planner::new(app, brush, 1.0, seed, None, usize::MAX),
             points: vec![],
+            drawn: 0,
+            knot: 0,
             pen: at,
             lean: (0.0, 0.0),
             pace: AT_REST,
@@ -344,6 +377,8 @@ impl Stroke {
             self.walk(c, p, p, clip);
             return;
         }
+        // A pen held in place stamps where it is: the piece that led there is drawn first.
+        self.flush(c, clip);
         let group = self.group.clone();
         let sample = self.sample.clone();
         let dabs = group.with(|g| {
@@ -365,10 +400,66 @@ impl Stroke {
         let follow = 1.0 - amount;
         let to = (self.pen.0 + (to.0 - self.pen.0) * follow, self.pen.1 + (to.1 - self.pen.1) * follow);
         self.pen = to;
-        let Some(&last) = self.points.last() else { return };
+        if self.points.is_empty() {
+            return;
+        }
         let p = Pt { x: to.0, y: to.1, p: pressure.clamp(0.0, 1.0), tilt: self.lean.0, az: self.lean.1, speed: self.pace };
         self.points.push(p);
-        self.walk(c, last, p, clip);
+        // A piece is drawn once the point after it is known, so it can bend towards it (one pen event late).
+        while self.drawn + 2 < self.points.len() {
+            self.walk_curve(c, self.drawn, clip);
+            self.drawn += 1;
+        }
+    }
+
+    /// Draws the pieces still waiting for a next point, ending them straight towards the pen.
+    fn flush(&mut self, c: &mut dyn Canvas, clip: Clip) {
+        while self.drawn + 1 < self.points.len() {
+            self.walk_curve(c, self.drawn, clip);
+            self.drawn += 1;
+        }
+    }
+
+    /// The stroke turns sharply at the pen's point: the curve does not round it (a snapped rectangle's corners).
+    pub fn corner(&mut self, c: &mut dyn Canvas, clip: Clip) {
+        self.flush(c, clip);
+        self.knot = self.points.len().saturating_sub(1);
+    }
+
+    /// Draws the piece from point `i` to `i + 1` as a curve through the points around it (centripetal Catmull-Rom),
+    /// not a straight line: a pen sends a point every few milliseconds, so a quick curve was drawn as a polygon with
+    /// visible corners. Centripetal knots never loop or overshoot at a sharp turn.
+    fn walk_curve(&mut self, c: &mut dyn Canvas, i: usize, clip: Clip) {
+        let (p1, p2) = (self.points[i], self.points[i + 1]);
+        let mirror = |a: Pt, b: Pt| Pt { x: 2.0 * a.x - b.x, y: 2.0 * a.y - b.y, ..a };
+        let p0 = if i > self.knot { self.points[i - 1] } else { mirror(p1, p2) };
+        let p3 = self.points.get(i + 2).copied().unwrap_or_else(|| mirror(p2, p1));
+        let chord = (p2.x - p1.x).hypot(p2.y - p1.y);
+        // Pieces of about CURVE_STEP pixels: short enough that the straight bits between them do not show.
+        let k = ((chord / CURVE_STEP).ceil() as usize).clamp(1, CURVE_PIECES);
+        let mut from = p1;
+        let mut dabs = vec![];
+        let group = self.group.clone();
+        let sample = self.sample.clone();
+        group.with(|g| {
+            let under = |x: f32, y: f32| under_at(&g.cells, c, sample.as_deref(), x, y);
+            for j in 1..=k {
+                let t = j as f32 / k as f32;
+                let (x, y) = if j == k { (p2.x, p2.y) } else { catmull_rom(p0, p1, p2, p3, t) };
+                let m = |a: f32, b: f32| a + (b - a) * t;
+                let to = Pt {
+                    x,
+                    y,
+                    p: m(p1.p, p2.p),
+                    tilt: m(p1.tilt, p2.tilt),
+                    az: p1.az + engine::turn(p2.az - p1.az) * t,
+                    speed: m(p1.speed, p2.speed),
+                };
+                self.planner.walk(&self.brush, &self.look, from, to, &under, &mut dabs);
+                from = to;
+            }
+        });
+        self.lay(c, &dabs, clip);
     }
 
     /// The pen lifted: adds wet edges and lets a watercolour bleed into dry paper. The stroke is never drawn again
@@ -381,6 +472,8 @@ impl Stroke {
     /// `finish`, on paper that earlier strokes may have left wet: a bleeding stroke runs further into it, and wets
     /// it in turn until its "Stays wet" time is up. `now` is in seconds, on the same clock as earlier strokes.
     pub fn finish_on(&mut self, c: &mut dyn Canvas, clip: Clip, damp: &mut Damp, now: f64) {
+        // The last piece waited for a point after it; there is none now.
+        self.flush(c, clip);
         let bled = self.bleed(c, clip, damp, now);
         if (bled || engine::has_edges(self.app, &self.brush, true))
             && let Some(r) = self.bounds()
