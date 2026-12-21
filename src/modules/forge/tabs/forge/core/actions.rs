@@ -226,16 +226,8 @@ impl Engine {
                 self.crash = Crash::default();
                 self.stop();
             }
-            Act::ProjectPage(sub) => {
-                if self.hub.is_none() {
-                    self.open_hub();
-                }
-                if let Some(h) = self.hub.as_mut() {
-                    h.tab = hub::HTab::Project;
-                    h.ps.sub = sub;
-                }
-                self.apply_workspace(docking::WORKSPACE_PROJECT);
-            }
+            Act::ProjectPage(sub) => self.open_hub_page(hub::HTab::Project, Some(sub)),
+            Act::Packages => self.open_hub_page(hub::HTab::Kits, None),
             Act::ClearCache => {
                 if let Some(p) = self.project() {
                     self.stop();
@@ -258,11 +250,9 @@ impl Engine {
                 self.xf.x.find_replace.open = true;
             }
             Act::ImportOpen(res) => self.open_import_editor(res),
-            Act::MeshLibrary => {
-                if let Some(scene) = &self.scene {
-                    let out: String = format!("{}.meshlib", scene.path.trim_end_matches(".tscn").trim_end_matches(".scn"));
-                    self.call("export_meshlib", json!([out]), Rk::Toast);
-                }
+            Act::MeshLibrary(scene) => {
+                let out: String = format!("{}.meshlib", scene.trim_end_matches(".tscn").trim_end_matches(".scn"));
+                self.call("export_meshlib", json!([out, scene]), Rk::Toast);
             }
             Act::OpenFile(p) if file_kinds::module_of(&p).is_some() => {
                 crate::modules::request_open_file(&p);
@@ -459,5 +449,21 @@ impl Engine {
         let fresh: bool = edits != self.xf.x.edits_seen[which];
         self.xf.x.edits_seen[which] = edits;
         fresh
+    }
+}
+
+impl Engine {
+    /// Opens a page of the game's settings hub (Project › Game settings…, Project › Packages…).
+    fn open_hub_page(&mut self, tab: hub::HTab, sub: Option<projset::Sub>) {
+        if self.hub.is_none() {
+            self.open_hub();
+        }
+        if let Some(h) = self.hub.as_mut() {
+            h.tab = tab;
+            if let Some(sub) = sub {
+                h.ps.sub = sub;
+            }
+        }
+        self.apply_workspace(docking::WORKSPACE_PROJECT);
     }
 }

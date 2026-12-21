@@ -174,34 +174,6 @@ func _api_floor(a):
 	_record({"k": "multi", "entries": entries})
 	return _ok()
 
-func _api_transform_by(a):
-	var entries := []
-	var by := Vector3(a[1][0], a[1][1], a[1][2])
-	var turn := Vector3(a[2][0], a[2][1], a[2][2])
-	var size := Vector3(a[3][0], a[3][1], a[3][2])
-	for path in a[0]:
-		var n = _node(path)
-		if n == null or n == scene:
-			continue
-		if n is Node3D:
-			var old: Transform3D = n.transform
-			n.position += by
-			n.rotation_degrees += turn
-			n.scale *= size
-			entries.append({"k": "prop", "obj": n, "name": "transform", "old": old, "new": n.transform, "nomerge": true})
-		elif n is Node2D or n is Control:
-			var before := {"position": n.position, "rotation": n.rotation, "scale": n.scale}
-			n.position += Vector2(by.x, by.y)
-			n.rotation_degrees += turn.z
-			n.scale *= Vector2(size.x, size.y)
-			for key in before:
-				if n.get(key) != before[key]:
-					entries.append({"k": "prop", "obj": n, "name": key, "old": before[key], "new": n.get(key), "nomerge": true})
-	if entries.is_empty():
-		return _err("Nothing to move")
-	_record({"k": "multi", "entries": entries})
-	return _ok()
-
 func _api_snap(a):
 	var d: Dictionary = a[0]
 	for k in d:

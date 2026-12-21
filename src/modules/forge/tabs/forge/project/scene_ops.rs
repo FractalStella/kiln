@@ -11,10 +11,18 @@ pub(super) enum Ask {
 #[derive(Clone)]
 pub(super) enum Tk {
     SaveAs,
-    Dup(String),
-    Rename(String),
     SaveBranch(String),
     SaveRes { path: String, sub: Vec<String>, prop: String },
+}
+#[derive(Clone)]
+/// What the Edit menu and the edit keys do to the picked nodes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum NodeEdit {
+    Cut,
+    Copy,
+    Paste,
+    Duplicate,
+    Delete,
 }
 #[derive(Clone)]
 pub(super) enum Ck {
@@ -39,9 +47,8 @@ pub(super) enum Cmd {
     SaveAll,
     Close,
     Reload,
-    Reopen,
     Open(String),
-    Quick(u8),
+    Quick,
     EditRes(String),
     CloseRes,
     SaveRes,
@@ -184,34 +191,15 @@ impl Engine {
                     self.reload_scene();
                 }
             }
-            Cmd::Reopen => {
-                let current = self.scene.as_ref().map(|s| s.path.clone()).unwrap_or_default();
-                let proj = self.project().unwrap_or_default();
-                while let Some(p) = self.xf.x.ops.closed.pop() {
-                    if p != current && disk_path(&proj, &p).is_file() {
-                        self.open_scene(p);
-                        break;
-                    }
-                }
-            }
             Cmd::Open(p) => self.open_scene(p),
-            Cmd::Quick(which) => {
+            Cmd::Quick => {
                 let proj = self.project().unwrap_or_default();
-                let kinds: &[&str] = match which {
-                    1 => &["gd", "kn"],
-                    2 => &[
-                        "tscn", "scn", "gd", "kn", "tres", "res", "gdshader", "png", "jpg", "jpeg", "webp", "svg", "wav", "ogg", "mp3",
-                        "glb", "gltf", "json", "md", "txt", "cfg", "ttf", "otf",
-                    ],
-                    _ => &["tscn", "scn", "gd", "kn", "tres"],
-                };
-                let title: &str = match which {
-                    1 => "Quick open script",
-                    2 => "Quick open any file",
-                    _ => "Quick open",
-                };
+                const KINDS: &[&str] = &[
+                    "tscn", "scn", "gd", "kn", "cs", "tres", "res", "gdshader", "png", "jpg", "jpeg", "webp", "svg", "wav", "ogg", "mp3",
+                    "glb", "gltf", "json", "md", "txt", "cfg", "ttf", "otf",
+                ];
                 self.xf.x.ops.ask =
-                    Some(Ask::Pick { title: title.into(), items: project_files(&proj, kinds), q: String::new(), kind: Pk::Quick });
+                    Some(Ask::Pick { title: "Quick open".into(), items: project_files(&proj, KINDS), q: String::new(), kind: Pk::Quick });
             }
             Cmd::EditRes(p) => {
                 self.call("res_edit", json!([p.clone()]), Rk::Quiet);
@@ -410,8 +398,6 @@ impl Engine {
                         // The button says what happens (docs/design.md), not "OK".
                         let label = match kind {
                             Tk::SaveAs | Tk::SaveBranch(_) | Tk::SaveRes { .. } => "Save",
-                            Tk::Dup(_) => "Duplicate",
-                            Tk::Rename(_) => "Rename",
                         };
                         if (theme::primary_button(ui, "", label, "Enter").clicked() || enter) && !text.trim().is_empty() {
                             done = true;
@@ -612,60 +598,6 @@ impl Engine {
                 }
                 acts.push(Act::RefreshFiles);
             }
-            Tk::Dup(from) => {
-                let to = scene_ext(&text);
-                let (src, dst) = (disk_path(proj, &from), disk_path(proj, &to));
-                if dst.exists() {
-                    notify(Level::Error, "A file with that name already exists");
-                    return;
-                }
-                if let Some(dir) = dst.parent() {
-                    let _ = std::fs::create_dir_all(dir);
-                }
-                let copied = std::fs::read_to_string(&src).and_then(|text| std::fs::write(&dst, super::libx::without_header_uid(&text)));
-                match copied {
-                    Ok(_) => {
-                        notify(Level::Success, "Scene duplicated");
-                        acts.push(Act::RefreshFiles);
-                    }
-                    Err(e) => notify(Level::Error, format!("Could not copy: {e}")),
-                }
-            }
-            Tk::Rename(from) => {
-                let to = scene_ext(&text);
-                let (src, dst) = (disk_path(proj, &from), disk_path(proj, &to));
-                if dst.exists() {
-                    notify(Level::Error, "A file with that name already exists");
-                    return;
-                }
-                if let Some(dir) = dst.parent() {
-                    let _ = std::fs::create_dir_all(dir);
-                }
-                if std::fs::rename(&src, &dst).is_err() {
-                    notify(
-                        Level::Error,
-                        "It could not be renamed. Check the name is new and has no / \\ : * ? characters, and that the file is not open elsewhere",
-                    );
-                    return;
-                }
-                let moved = super::refs::move_references(proj, &from, &to);
-                if moved > 0 {
-                    notify(Level::Success, format!("Updated {moved} file(s) that pointed at it"));
-                }
-                let o = &mut self.xf.x.ops;
-                for r in o.recent.iter_mut().chain(o.closed.iter_mut()) {
-                    if *r == from {
-                        *r = to.clone();
-                    }
-                }
-                if self.scene.as_ref().is_some_and(|s| s.path == from) {
-                    if self.scene.as_ref().is_some_and(|s| s.dirty) {
-                        self.call("save", json!([to.clone()]), Rk::Saved(false));
-                    }
-                    self.call("open", json!([to.clone()]), Rk::Open(to));
-                }
-                acts.push(Act::RefreshFiles);
-            }
             Tk::SaveBranch(path) => {
                 let to = scene_ext(&text);
                 if disk_path(proj, &to).exists() {
@@ -700,7 +632,6 @@ impl Engine {
     pub(super) fn menu_scene_more(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let (has_scene, path) = self.scene.as_ref().map_or((false, String::new()), |s| (true, s.path.clone()));
         let recent: Vec<String> = self.xf.x.ops.recent.iter().filter(|r| **r != path).cloned().collect();
-        let can_reopen = !self.xf.x.ops.closed.is_empty();
         let proj_name = |p: &str| p.trim_start_matches("res://").to_string();
         ui.separator();
         if has_scene {
@@ -717,8 +648,6 @@ impl Engine {
         );
         run(ui, acts, "Save all", true, Cmd::SaveAll);
         run(ui, acts, "Reload saved scene", has_scene, Cmd::Reload);
-        run(ui, acts, "Close scene", has_scene, Cmd::Close);
-        run(ui, acts, "Reopen closed scene", can_reopen, Cmd::Reopen);
         crate::theme::sub_menu(ui, "Open recent", "folder", |ui| {
             ui.set_min_width(180.0);
             if recent.is_empty() {
@@ -732,46 +661,83 @@ impl Engine {
             }
         });
         ui.separator();
-        run(ui, acts, "Quick open…  Ctrl+Shift+O", true, Cmd::Quick(0));
-        run(ui, acts, "Quick open script…  Ctrl+Alt+O", true, Cmd::Quick(1));
-        let proj = self.project().unwrap_or_default();
-        if crate::theme::btn(ui, "Edit resource file…").clicked() {
-            acts.push(Act::Ops(Cmd::Ask(Ask::Pick {
-                title: "Edit resource".into(),
-                items: project_files(&proj, &["tres", "res"]),
-                q: String::new(),
-                kind: Pk::EditRes,
-            })));
-            ui.close();
-        }
-        ui.separator();
-        run(
-            ui,
-            acts,
-            "Duplicate scene file…",
-            has_scene,
-            Cmd::Ask(Ask::Text {
-                title: "Duplicate scene file".into(),
-                text: path.replace(".tscn", "_copy.tscn"),
-                kind: Tk::Dup(path.clone()),
-            }),
-        );
-        run(
-            ui,
-            acts,
-            "Rename scene file…",
-            has_scene,
-            Cmd::Ask(Ask::Text { title: "Rename scene file".into(), text: path.clone(), kind: Tk::Rename(path.clone()) }),
-        );
+        // One picker for every project file; the old scene/script/any-file trio was merged (user, 2026-12-21).
+        run(ui, acts, "Quick open…  Ctrl+Shift+O", true, Cmd::Quick);
     }
 
+    /// Where Paste puts nodes: into the picked node, or into the scene's root when nothing is picked.
+    pub(super) fn paste_parent(&self) -> String {
+        if self.sel.is_empty() || self.sel.starts_with("@res:") { ".".into() } else { self.sel.clone() }
+    }
+
+    /// The picked nodes the edit commands act on; a resource open in the inspector is not a node.
+    fn edit_targets(&self) -> Vec<String> {
+        if self.sel.starts_with("@res:") { vec![] } else { self.arrange_targets() }
+    }
+
+    /// The one place Cut/Copy/Paste/Duplicate/Delete of the picked nodes turn into host calls: the Edit menu and the keys use it.
+    pub(super) fn node_edit(&self, edit: NodeEdit, acts: &mut Vec<Act>) {
+        let targets: Vec<String> = self.edit_targets();
+        if edit != NodeEdit::Paste && targets.is_empty() {
+            return;
+        }
+        if matches!(edit, NodeEdit::Cut | NodeEdit::Copy) {
+            acts.push(Act::Call("copy", json!([targets.clone()]), Rk::Quiet));
+        }
+        match edit {
+            NodeEdit::Paste => acts.push(Act::Call("paste", json!([self.paste_parent()]), Rk::Mut)),
+            NodeEdit::Duplicate => {
+                for target in &targets {
+                    acts.push(Act::Call("dup", json!([target]), Rk::Mut));
+                }
+            }
+            NodeEdit::Cut | NodeEdit::Delete => {
+                for target in &targets {
+                    acts.push(Act::Call("delete", json!([target]), Rk::Mut));
+                }
+                acts.push(Act::Select(".".into()));
+            }
+            NodeEdit::Copy => {}
+        }
+    }
+
+    /// Cut/Copy/Paste/Duplicate/Delete naming what they act on, greyed when nothing is picked (user, 2026-12-21).
+    /// The old Node submenu here acted on the scene root when nothing was selected; right-click and "+ Node" keep it.
     pub(super) fn menu_edit_more(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let Some(scene) = &self.scene else { return };
-        let path: String = if self.sel.is_empty() || self.sel.starts_with("@res:") { ".".into() } else { self.sel.clone() };
-        let node: Option<Value> = find(&scene.tree, &path).cloned();
-        let class: String = node.as_ref().and_then(|n| n["c"].as_str()).unwrap_or("Node").to_string();
+        let targets: Vec<String> = self.edit_targets();
+        let leaf = |path: &str| path.rsplit('/').next().unwrap_or(path).to_string();
+        let what: String = match targets.as_slice() {
+            [] => String::new(),
+            [one] => leaf(one),
+            many => format!("{} nodes", many.len()),
+        };
+        let into: String = self.paste_parent();
+        let into_name: String = if into == "." { scene.tree["n"].as_str().unwrap_or("the scene").to_string() } else { leaf(&into) };
+        let any: bool = !targets.is_empty();
         ui.separator();
-        crate::theme::kit::menu_button(ui, "Node", |ui| self.node_menu(ui, acts, &path, &class, node.as_ref(), true));
+        for (edit, verb, keys) in [
+            (NodeEdit::Cut, "Cut", "Ctrl+X"),
+            (NodeEdit::Copy, "Copy", "Ctrl+C"),
+            (NodeEdit::Paste, "Paste into", "Ctrl+V"),
+            (NodeEdit::Duplicate, "Duplicate", "Ctrl+D"),
+            (NodeEdit::Delete, "Delete", "Delete"),
+        ] {
+            let paste: bool = edit == NodeEdit::Paste;
+            let text: String = match (paste, any) {
+                (true, _) => format!("{verb} {into_name}"),
+                (false, true) => format!("{verb} {what}"),
+                (false, false) => verb.to_string(),
+            };
+            if ui
+                .add_enabled(paste || any, crate::theme::kit::Button::new(text).shortcut_text(keys))
+                .on_disabled_hover_text("Select a node first")
+                .clicked()
+            {
+                self.node_edit(edit, acts);
+                ui.close();
+            }
+        }
     }
 
     pub(super) fn node_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, path: &str, class: &str, node: Option<&Value>, full: bool) {

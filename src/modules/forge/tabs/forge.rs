@@ -871,16 +871,6 @@ impl Engine {
                     }
                     if full_nav {
                         ui.add_space(8.0);
-                        if top_button(
-                            ui,
-                            "Settings",
-                            ws_now == docking::WORKSPACE_PROJECT,
-                            "Project settings, input, autoloads and packages",
-                        )
-                        .clicked()
-                        {
-                            pick_workspace = Some(docking::WORKSPACE_PROJECT);
-                        }
                         if top_button(ui, "Ship", ws_now == docking::WORKSPACE_SHIP, "Budget, profiles and builds").clicked() {
                             pick_workspace = Some(docking::WORKSPACE_SHIP);
                         }
@@ -939,9 +929,6 @@ impl Engine {
         }
         if tr.play_scene {
             play_scene = true;
-        }
-        if tr.show_game {
-            pick_workspace = Some(4);
         }
         if bar.save {
             do_save = true;
@@ -1417,7 +1404,6 @@ impl Engine {
             return;
         }
         if self.center == 0 && self.scene.is_some() {
-            let targets: Vec<String> = self.arrange_targets();
             let (copy, paste, cut) = ctx.input(|i| {
                 (
                     i.events.iter().any(|e| matches!(e, egui::Event::Copy)),
@@ -1425,19 +1411,10 @@ impl Engine {
                     i.events.iter().any(|e| matches!(e, egui::Event::Cut)),
                 )
             });
-            if copy && !targets.is_empty() {
-                acts.push(Act::Call("copy", json!([targets.clone()]), Rk::Quiet));
-            }
-            if paste {
-                let parent = if self.sel.is_empty() { ".".to_string() } else { self.sel.clone() };
-                acts.push(Act::Call("paste", json!([parent]), Rk::Mut));
-            }
-            if cut && !targets.is_empty() {
-                acts.push(Act::Call("copy", json!([targets.clone()]), Rk::Quiet));
-                for t in &targets {
-                    acts.push(Act::Call("delete", json!([t]), Rk::Mut));
+            for (hit, edit) in [(copy, scene_ops::NodeEdit::Copy), (paste, scene_ops::NodeEdit::Paste), (cut, scene_ops::NodeEdit::Cut)] {
+                if hit {
+                    self.node_edit(edit, acts);
                 }
-                acts.push(Act::Select(".".into()));
             }
         }
         let _ = (ctrl, shift);

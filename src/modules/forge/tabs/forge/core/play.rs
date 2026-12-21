@@ -153,7 +153,8 @@ impl Engine {
             return;
         }
         let Some(host) = self.game_host.as_mut().or(self.host.as_mut()) else { return };
-        self.xf.x.play_heat.tick(|| host.eval(super::playheat::PROBE));
+        let probe: String = super::playheat::probe(&self.xf.x.play_heat.follow);
+        self.xf.x.play_heat.tick(|| host.eval(&probe));
         ctx.request_repaint_after(Duration::from_millis(250));
     }
 
