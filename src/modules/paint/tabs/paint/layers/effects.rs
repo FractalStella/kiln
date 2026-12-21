@@ -10,6 +10,10 @@ pub const MAX_OFFSET: i32 = 512;
 /// The most rings one Outline holds (QA-0262).
 pub const MAX_RINGS: usize = 4;
 
+/// The ring a new outline starts with, and what a slot past `Outline::count` holds, so equal outlines compare and
+/// hash equal however they were edited.
+const FIRST_RING: Ring = Ring { colour: [0, 0, 0, 255], size: 3 };
+
 /// One ring of an outline: a colour `size` pixels wide.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Ring {
@@ -60,6 +64,7 @@ impl Outline {
             return;
         }
         self.rings.copy_within(i + 1..n, i);
+        self.rings[n - 1] = FIRST_RING;
         self.count = n as u8 - 1;
     }
 }
@@ -95,7 +100,7 @@ impl Default for Effects {
     /// All off, with usual starting values ready for when one is turned on.
     fn default() -> Self {
         Effects {
-            outline: Outline { on: false, rings: [Ring { colour: [0, 0, 0, 255], size: 3 }; MAX_RINGS], count: 1 },
+            outline: Outline { on: false, rings: [FIRST_RING; MAX_RINGS], count: 1 },
             shadow: Shadow { on: false, colour: [0, 0, 0, 191], dx: 5, dy: 5, blur: 5 },
             glow: Glow { on: false, colour: [255, 255, 190, 191], size: 8 },
         }

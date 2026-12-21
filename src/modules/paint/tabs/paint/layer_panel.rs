@@ -1038,10 +1038,15 @@ impl Paint {
             if fx.outline.on {
                 // Nested rings (QA-0262): the first under the header, each next one around it with its own colour.
                 let mut remove = None;
+                // The first ring's colour is the header's; its row is named only once there are more.
+                let several = fx.outline.used().len() > 1;
                 for (i, ring) in fx.outline.used_mut().iter_mut().enumerate() {
+                    if i == 0 && several {
+                        ui.label(egui::RichText::new("Ring 1").color(FX_TINT));
+                    }
                     if i > 0 {
                         ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new(format!("Ring {}", i + 1)).color(crate::theme::TEXT_MUTED));
+                            ui.label(egui::RichText::new(format!("Ring {}", i + 1)).color(FX_TINT));
                             colour(ui, &mut ring.colour);
                             if crate::theme::icon_btn(ui, "close", &format!("Remove ring {}", i + 1)).clicked() {
                                 remove = Some(i);
@@ -1055,10 +1060,8 @@ impl Paint {
                 }
                 let full = fx.outline.used().len() >= layers::FX_MAX_RINGS;
                 let tip = format!("At most {} rings", layers::FX_MAX_RINGS);
-                if crate::theme::enabled_group(ui, !full, &tip, |ui| crate::theme::btn_icon(ui, "plus", FX_TINT, "Add a ring around it"))
-                    .inner
-                    .clicked()
-                {
+                let tip = if full { tip } else { "Add an outline ring around the others".to_string() };
+                if crate::theme::icon_btn_tinted(ui, !full, "plus", FX_TINT, &tip).clicked() {
                     fx.outline.add_ring();
                 }
             }
@@ -1074,12 +1077,17 @@ impl Paint {
             if fx.glow.on {
                 px_bar(ui, &mut fx.glow.size, 1..=FX_MAX_SIZE, "Size", "scale");
             }
-            crate::theme::hairline(ui);
-            // A folder's effects bake with Convert to layer (right-click its row).
-            let (can, why) = if folder { (false, "A folder bakes with Convert to layer") } else { (fx.any(), "No effect is on") };
-            if crate::theme::enabled_group(ui, can, why, |ui| crate::theme::btn_icon(ui, "check", FX_TINT, "Apply effects")).inner.clicked()
-            {
-                apply = true;
+            // A folder has no Apply effects, as in its row menu: it bakes with Convert to layer.
+            if !folder {
+                crate::theme::hairline(ui);
+                if crate::theme::enabled_group(ui, fx.any(), "No effect is on", |ui| {
+                    crate::theme::btn_icon(ui, "check", FX_TINT, "Apply effects")
+                })
+                .inner
+                .clicked()
+                {
+                    apply = true;
+                }
             }
         });
         // While a slider or colour is held the settings wait in `fx_drag`; they reach the layer on release (B13).
