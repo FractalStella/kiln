@@ -123,12 +123,15 @@ impl Paint {
             ui.spacing_mut().item_spacing.x = 0.0;
             ui.allocate_ui_with_layout(vec2(LIST_W, body_h), egui::Layout::top_down(egui::Align::Min), |ui| {
                 ui.set_min_size(vec2(LIST_W, body_h));
-                ui.spacing_mut().item_spacing.y = 0.0;
-                for s in SECTIONS.iter().filter(|s| shows(*s)) {
-                    if section_row(ui, s.0, s.1, s.2, sec == s.0).clicked() {
-                        sec = s.0;
+                // Scrolls when the window is too short for every section (a big UI scale on a low screen).
+                egui::ScrollArea::vertical().id_salt("paint_brush_drop_sections").auto_shrink([false, false]).show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    for s in SECTIONS.iter().filter(|s| shows(*s)) {
+                        if section_row(ui, s.0, s.1, s.2, sec == s.0).clicked() {
+                            sec = s.0;
+                        }
                     }
-                }
+                });
             });
             line(ui, vec2(theme::BORDER_WIDTH, body_h));
             ui.allocate_ui_with_layout(vec2(ui.available_width(), body_h), egui::Layout::top_down(egui::Align::Min), |ui| {
@@ -443,6 +446,25 @@ fn engine_rows(ui: &mut egui::Ui, br: &mut Brush) {
         engines::GRID => &[key::GRID_CELLS, key::GRID_DOT, key::GRID_JITTER, key::GRID_RAND_OP],
         engines::CURVE => &[key::CURVE_WIDTH, key::CURVE_REACH, key::CURVE_HISTORY, key::CURVE_OPACITY],
         engines::NORMAL => &[key::NORMAL_SRC, key::NORMAL_FLAT],
+        engines::PARTICLES => &[
+            key::PARTICLE_COUNT,
+            key::PARTICLE_WEIGHT,
+            key::PARTICLE_DX,
+            key::PARTICLE_DY,
+            key::PARTICLE_GRAVITY,
+            key::PARTICLE_ITER,
+            key::PARTICLE_WIDTH,
+        ],
+        engines::SKETCH => &[
+            key::SKETCH_REACH,
+            key::SKETCH_DENSITY,
+            key::SKETCH_WIDTH,
+            key::SKETCH_LINE,
+            key::SKETCH_NEAR_MORE,
+            key::SKETCH_NEAR_DARK,
+            key::SKETCH_RAND_COLOUR,
+            key::SKETCH_RAND_OPACITY,
+        ],
         _ => &[],
     };
     rows(ui, br, own);

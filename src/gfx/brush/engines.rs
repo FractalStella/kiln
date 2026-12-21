@@ -3,16 +3,24 @@
 //! Paint thickness). A filter can also be a brush: Paint registers what the Filter menu does (`set_filters`) and the
 //! stroke applies it where the stamps cover. Written from Krita's manual (docs.krita.org), never from its code.
 
+pub mod bristle;
+pub mod particle;
+pub mod sketch;
+pub mod stroke;
+
 use super::engine::{Dab, Store};
 use super::model::Brush;
 use super::settings::{KILN, key};
 
 /// The "engine" setting's choices; 0 is the plain pixel brush.
-pub const ENGINES: &[&str] = &["Pixel", "Hatching", "Grid", "Curve", "Tangent normal"];
+pub const ENGINES: &[&str] = &["Pixel", "Hatching", "Grid", "Curve", "Tangent normal", "Particles", "Sketch"];
 pub const HATCHING: usize = 1;
 pub const GRID: usize = 2;
 pub const CURVE: usize = 3;
 pub const NORMAL: usize = 4;
+/// Engines that draw the stroke instead of stamps (`stroke::Other`).
+pub const PARTICLES: usize = 5;
+pub const SKETCH: usize = 6;
 /// The "paints" setting's value for a filter brush.
 pub const PAINTS_FILTER: usize = 4;
 /// The "deform" setting's values.
