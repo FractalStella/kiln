@@ -3,7 +3,7 @@
 //! `paint_brushes.json` hold it, and each one becomes a library brush drawn the Kiln Paint way.
 
 use super::model::{self, Brush};
-use super::settings::{Dyn, Key, PRESS, TILT};
+use super::settings::{DIR, Dyn, Key, PRESS, SPEED, TILT};
 use crate::gfx::brush::settings::key;
 use serde::{Deserialize, Serialize};
 
@@ -91,9 +91,15 @@ const fn preset(name: &'static str, note: &'static str, group: &'static str, bru
     Preset { name, note, group, brush }
 }
 
-const PRESETS: [Preset; 12] = [
+const PRESETS: [Preset; 15] = [
     preset("Hard round", "Plain round brush with a crisp edge", "Ink", Soft { size: 12.0, hardness: 1.0, ..ROUND }),
     preset("Ink pen", "Crisp, smooth edge for line art", "Ink", Soft { size: 6.0, hardness: 0.95, spacing: 0.05, steady: 0.45, ..ROUND }),
+    preset(
+        "Speed ink",
+        "Line art that thins as the hand speeds up",
+        "Ink",
+        Soft { size: 8.0, hardness: 1.0, spacing: 0.05, steady: 0.5, ..ROUND },
+    ),
     preset(
         "Fine liner",
         "Thin line that keeps its width",
@@ -131,6 +137,12 @@ const PRESETS: [Preset; 12] = [
         Soft { size: 30.0, hardness: 0.8, flow: 0.7, roundness: 0.35, angle: 30.0, steady: 0.2, ..ROUND },
     ),
     preset(
+        "Twist bristle",
+        "Bristles that turn with the line and with speed",
+        "Paint",
+        Soft { size: 30.0, hardness: 0.8, flow: 0.6, roundness: 0.6, angle: 0.0, steady: 0.2, pressure_flow: true, ..ROUND },
+    ),
+    preset(
         "Airbrush",
         "Builds colour up slowly with a very soft edge",
         "Airbrush and markers",
@@ -147,6 +159,12 @@ const PRESETS: [Preset; 12] = [
         "A thin flat nib at 45°: thick and thin lines from the stroke's direction",
         "Calligraphy",
         Soft { size: 16.0, hardness: 1.0, roundness: 0.18, angle: 45.0, spacing: 0.04, steady: 0.35, pressure_size: false, ..ROUND },
+    ),
+    preset(
+        "Ribbon pen",
+        "Flat nib that turns with the line: an even ribbon",
+        "Calligraphy",
+        Soft { size: 18.0, hardness: 1.0, roundness: 0.15, angle: 90.0, spacing: 0.04, steady: 0.35, ..ROUND },
     ),
     preset(
         "Chisel marker",
@@ -190,6 +208,26 @@ const TILT_PRESETS: [TiltPreset; 3] = [
     ),
 ];
 
+/// A dynamic for `DYNAMICS`: what drives it, its lowest value, its curve, and whether it runs the other way.
+const fn dy(src: u8, min: f32, curve: f32, reverse: bool) -> Dyn {
+    Dyn { src, min, curve, jitter: 0.5, reverse }
+}
+
+/// Dynamics a built-in brush has on top of the pressure ones its `Soft` settings give, by name (QA-0267): the
+/// tip turning with the line or the hand's speed, and the blending brushes, where a light touch lays no fresh paint
+/// and picks up the most (Wetness reversed) while a hard press lays the brush colour.
+const DYNAMICS: &[(&str, &[(Key, Dyn)])] = &[
+    ("Speed ink", &[(key::SIZE_DYN, dy(PRESS | SPEED, 0.25, 1.0, false))]),
+    ("Twist bristle", &[(key::ANGLE_DYN, dy(DIR | SPEED, 0.4, 1.0, false))]),
+    ("Ribbon pen", &[(key::ANGLE_DYN, dy(DIR, 0.0, 1.0, false)), (key::SIZE_DYN, dy(PRESS, 0.5, 1.0, false))]),
+    ("Blending brush", &[(key::WET_LOAD_DYN, dy(PRESS, 0.0, 1.6, false)), (key::WET_DYN, dy(PRESS, 0.1, 1.0, true))]),
+    ("Watercolour blend", &[(key::WET_LOAD_DYN, dy(PRESS, 0.1, 1.3, false)), (key::WET_DYN, dy(PRESS, 0.3, 1.0, true))]),
+    ("Mixer brush", &[(key::ANGLE_DYN, dy(DIR, 0.0, 1.0, false)), (key::WET_LOAD_DYN, dy(PRESS, 0.2, 1.0, false))]),
+    // Existing paints, tuned so a light touch blends what is on the canvas instead of only laying thinner paint.
+    ("Oil brush", &[(key::WET_LOAD_DYN, dy(PRESS, 0.25, 1.0, false))]),
+    ("Watercolour", &[(key::WET_LOAD_DYN, dy(PRESS, 0.3, 1.0, false))]),
+];
+
 /// Textures for the Soft presets, so none of them is a plain round stamp where a real tool has tooth: name, tip (or
 /// "" for the round tip), grain (or ""), grain depth in percent, and grain scale in percent.
 const TEXTURES: &[(&str, &str, &str, f32, f32)] = &[
@@ -205,6 +243,9 @@ const TEXTURES: &[(&str, &str, &str, f32, f32)] = &[
     ("Gouache", "", "Paper", 20.0, 100.0),
     ("Watercolour", "", "Watercolour paper", 60.0, 100.0),
     ("Palette knife", "", "Rough", 30.0, 100.0),
+    ("Twist bristle", "Dry bristle", "Canvas", 30.0, 120.0),
+    ("Mixer brush", "Dry bristle", "Canvas", 25.0, 120.0),
+    ("Watercolour blend", "", "Watercolour paper", 45.0, 100.0),
 ];
 
 /// Extra textured brushes (group Textured): name, note, tip, grain, grain depth in percent, and the Soft settings.
@@ -264,7 +305,7 @@ struct Wet {
     soft: Soft,
     set: &'static [(Key, f32)],
 }
-const WET: [Wet; 9] = [
+const WET: [Wet; 12] = [
     Wet {
         name: "Wet round",
         group: "Wet",
@@ -285,6 +326,20 @@ const WET: [Wet; 9] = [
             (key::IMPASTO, 45.0),
             (key::MIXING, 1.0),
         ],
+    },
+    Wet {
+        name: "Blending brush",
+        group: "Paint",
+        note: "Press for solid colour, ease off to blend",
+        soft: Soft { size: 26.0, hardness: 0.75, flow: 0.8, spacing: 0.06, steady: 0.2, ..ROUND },
+        set: &[(key::WET_ON, 1.0), (key::WET_LOAD, 100.0), (key::WET_DRAG, 55.0), (key::WET_ENDLESS, 1.0), (key::MIXING, 1.0)],
+    },
+    Wet {
+        name: "Mixer brush",
+        group: "Paint",
+        note: "Flat bristles that mix with the canvas as they go",
+        soft: Soft { size: 34.0, hardness: 0.8, flow: 0.7, roundness: 0.45, angle: 90.0, steady: 0.2, ..ROUND },
+        set: &[(key::WET_ON, 1.0), (key::WET_LOAD, 70.0), (key::WET_DRAG, 50.0), (key::WET_DILUTION, 10.0), (key::MIXING, 1.0)],
     },
     Wet {
         name: "Acrylic brush",
@@ -312,6 +367,21 @@ const WET: [Wet; 9] = [
             (key::WET_DILUTION, 60.0),
             (key::BLEED, 40.0),
             (key::GRANULATE, 35.0),
+            (key::MIXING, 1.0),
+        ],
+    },
+    Wet {
+        name: "Watercolour blend",
+        group: "Wet",
+        note: "See-through wash: press to lay colour, ease off to blend",
+        soft: Soft { size: 36.0, hardness: 0.4, opacity: 0.75, flow: 0.5, spacing: 0.05, steady: 0.15, ..ROUND },
+        set: &[
+            (key::WET_ON, 1.0),
+            (key::WET_LOAD, 80.0),
+            (key::WET_DRAG, 65.0),
+            (key::WET_DILUTION, 35.0),
+            (key::WET_ENDLESS, 1.0),
+            (key::WC_ON, 1.0),
             (key::MIXING, 1.0),
         ],
     },
@@ -464,6 +534,11 @@ pub fn builtins() -> &'static [Brush] {
                         b.vals.set(key::GRAIN_ON, 1.0);
                         b.vals.set(key::GRAIN_DEPTH, depth);
                         b.vals.set(key::GRAIN_SCALE, scale);
+                    }
+                }
+                if let Some((_, dyns)) = DYNAMICS.iter().find(|d| d.0 == b.name) {
+                    for &(id, d) in dyns.iter() {
+                        b.vals.d.insert(id.0.into(), d);
                     }
                 }
                 if b.group == "Paint" || PIGMENT.contains(&b.name.as_str()) {
