@@ -95,17 +95,25 @@ fn current(brush: &Brush, slot: u8) -> (String, String) {
 
 /// Picture `slot` of `brush` (0 the tip, 1 the grain, 2 the second tip): a thumbnail of the current picture that opens
 /// a grid of the built-ins (and, for the tip, the computed round tip), and an Import button that makes any picture the
-/// stamp: a transparent picture paints where it has colour, an opaque one where it is dark. `owner` keeps the file
+/// stamp: a transparent picture paints where it has colour, an opaque one where it is dark. Other tip colours keep the picture's colours. `owner` keeps the file
 /// picker's answer for the editor that asked (Paint's drop-down and the Brushes module may both show one).
 pub fn picture(ui: &mut egui::Ui, brush: &mut Brush, slot: u8, owner: &str) {
     let pick_key = format!("{owner}_pic_{slot}");
     if let Some(path) = crate::ui::files::take(&pick_key) {
         // The tip is cleaned up into a stamp (a .gih keeps its frames); a grain keeps the picture as it is.
         let read = std::fs::read(&path).ok();
-        let ok = match read {
-            Some(bytes) if slot == GRAIN => Mask::from_png(&bytes).map(|_| set_pic(brush, slot, bytes)).is_some(),
-            Some(bytes) => tipfiles::read_tip(&bytes).map(|frames| set_mask(brush, slot, &frames)).is_some(),
-            None => false,
+        // A colour tip mode keeps the picture's own colours; an animation (.gih) keeps its frames as masks.
+        let coloured = slot == TIP && brush.vals.pick(key::TIP_MODE) > 0;
+        let still = if coloured { read.as_deref().and_then(tips::import_tip_coloured) } else { None };
+        let ok = match (read, still) {
+            (_, Some(png)) => {
+                set_pic(brush, slot, png);
+                brush.vals.set(key::TIP_KIND, 0.0);
+                true
+            }
+            (Some(bytes), None) if slot == GRAIN => Mask::from_png(&bytes).map(|_| set_pic(brush, slot, bytes)).is_some(),
+            (Some(bytes), None) => tipfiles::read_tip(&bytes).map(|frames| set_mask(brush, slot, &frames)).is_some(),
+            (None, None) => false,
         };
         if !ok {
             notify(Level::Warn, "That file could not be read as a picture or brush tip");

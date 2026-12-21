@@ -134,11 +134,14 @@ impl Brush {
         }
         let n = 128;
         let hard = self.vals.num(key::HARDNESS) / 100.0;
+        let (spikes, gauss) = (self.vals.num(key::TIP_SPIKES).round(), self.vals.on(key::TIP_GAUSS));
         let a = (0..n * n)
             .map(|i| {
                 let (x, y) = ((i % n) as f32 + 0.5 - n as f32 / 2.0, (i / n) as f32 + 0.5 - n as f32 / 2.0);
-                let r = (x * x + y * y).sqrt() / (n as f32 / 2.0);
-                let v = if hard >= 0.99 {
+                let r = (x * x + y * y).sqrt() / (n as f32 / 2.0) / super::engine::spike_reach(x, y, spikes);
+                let v = if gauss && hard < 0.99 {
+                    super::engine::round_fall(r, hard, true)
+                } else if hard >= 0.99 {
                     ((1.0 - r) * n as f32 / 2.0 + 0.5).clamp(0.0, 1.0)
                 } else {
                     ((1.0 - r) / (1.0 - hard)).clamp(0.0, 1.0).powf(1.4)
