@@ -287,3 +287,5 @@ Colour range (QA-0259, like Clip Studio's Select Color Gamut; it replaced Edit >
 - 2026-12-21 (QA-0267 follow-up, PR 239): the Blending brush picks up no canvas colour at a full press (Wetness reversed, Lowest 0); with 10 % pigment mixing darkened its colour.
 
 - 2026-12-21 (Krita brush batch 1, rest): under each brush dock section (`drops.rs` `brush_section`) an anchor toggle locks that section's brush settings: `ToolKit::lock` keeps them (and the tip/grain picture) when another brush is picked (`Brush::keep_locked`); the list is saved with the kit and Paint has no other entry point. `Paint::airbrush` (called each frame after `hold_snap`) asks the live stroke to add paint under a still pen when the brush has Build-up (airbrush) on.
+
+- 2026-12-21 (brush tips): Edit > "Use selection as brush tip" makes the selected pixels (shaped by a lasso) the tip of the brush in use (`edit_menu.rs` `tip_from_selection`, `tipfiles::use_as_tip`). Brush settings are not in the undo history, so it is not undoable.

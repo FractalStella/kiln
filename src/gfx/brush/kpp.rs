@@ -19,8 +19,14 @@ pub fn import(file: &[u8]) -> Vec<Brush> {
 pub fn from_bundle(file: &[u8]) -> Vec<Brush> {
     let Ok(mut z) = zip::ZipArchive::new(std::io::Cursor::new(file)) else { return Vec::new() };
     let (mut presets, mut tips) = (Vec::new(), HashMap::new());
-    for i in 0..z.len() {
+    // A hostile pack must not make the program read without end.
+    let mut total = 0u64;
+    for i in 0..z.len().min(5000) {
         let Ok(mut f) = z.by_index(i) else { continue };
+        total += f.size();
+        if total > 256 * 1024 * 1024 {
+            break;
+        }
         let name = f.name().map(|n| n.into_owned()).unwrap_or_default();
         let lower = name.to_ascii_lowercase();
         let base = name.rsplit('/').next().unwrap_or(&name).to_string();
@@ -117,7 +123,7 @@ pub fn from_kpp(file: &[u8], tips: &HashMap<String, Vec<u8>>) -> Option<Brush> {
     let mut b = Brush::default();
     b.name = root.attribute("name").unwrap_or("Krita preset").replace('_', " ");
     b.group = "Imported".into();
-    b.note = format!("From a Krita preset ({})", root.attribute("paintopid").unwrap_or("paintbrush"));
+    b.note = format!("From an imported preset ({})", root.attribute("paintopid").unwrap_or("paintbrush"));
     // The tip: a picture (with its spacing and angle), or Krita's computed round or square one.
     let def = params.get("brush_definition").and_then(|d| roxmltree::Document::parse(d).ok());
     let (mut size, mut spacing) = (num(&params, &["PaintOpSize", "brush_size"]), None);

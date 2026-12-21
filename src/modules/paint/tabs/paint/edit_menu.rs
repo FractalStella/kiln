@@ -42,8 +42,7 @@ impl Paint {
                 ui.close();
             }
             if crate::theme::enabled_group(ui, selected, none, |ui| {
-                crate::theme::menu_item(ui, "Use selection as brush tip")
-                    .on_hover_text("Make the selected picture the tip of the brush in use: where it has colour (or is dark) it paints")
+                crate::theme::menu_item(ui, "Use selection as brush tip").on_hover_text("Make the selection the tip of the brush in use")
             })
             .inner
             .clicked()

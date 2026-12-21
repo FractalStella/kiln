@@ -422,7 +422,7 @@ impl Brushes {
             "import_kbrush" => files::pick_many("brush_kb", || {
                 crate::ui::files::Dialog::new()
                     .set_title("Add brushes")
-                    .add_filter("Kiln brush, Krita preset or bundle", &["kbrush", "kpp", "bundle"])
+                    .add_filter("Brush files and preset packs", &["kbrush", "kpp", "bundle"])
             }),
             "export_kbrush" => {
                 let bytes = b.to_zip();
@@ -573,7 +573,7 @@ impl Tab for Brushes {
                     None => crate::gfx::brush::kpp::import(&bytes),
                 };
                 if found.is_empty() {
-                    notify(Level::Warn, format!("{} is not a Kiln brush or a Krita preset", p.display()));
+                    notify(Level::Warn, format!("{} is not a brush file", p.display()));
                 }
                 self.set.extend(found);
             }
@@ -644,7 +644,7 @@ impl Tab for Brushes {
                         }
                         ui.separator();
                         if crate::theme::btn(ui, "Add brush files…")
-                            .on_hover_text("Kiln brushes (.kbrush), Krita presets (.kpp) and Krita bundles (.bundle)")
+                            .on_hover_text(".kbrush brushes, and .kpp presets and .bundle packs from other painting programs")
                             .clicked()
                         {
                             want = Some("import_kbrush");

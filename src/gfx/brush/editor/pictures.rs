@@ -108,7 +108,7 @@ pub fn picture(ui: &mut egui::Ui, brush: &mut Brush, slot: u8, owner: &str) {
             None => false,
         };
         if !ok {
-            notify(Level::Warn, "That picture could not be read (PNG, JPG, WebP, GIF, BMP, or a GIMP .gbr or .gih tip)");
+            notify(Level::Warn, "That file could not be read as a picture or brush tip");
         }
     }
     let ctx = ui.ctx().clone();
@@ -174,9 +174,11 @@ pub fn picture(ui: &mut egui::Ui, brush: &mut Brush, slot: u8, owner: &str) {
             {
                 crate::ui::files::pick(&pick_key, || {
                     let mut exts = crate::imgfmt::EXTS.to_vec();
-                    exts.extend(["gbr", "gih"]);
+                    if slot != GRAIN {
+                        exts.extend(["gbr", "gih"]);
+                    }
                     crate::ui::files::Dialog::new()
-                        .set_title("A picture or tip file for the brush (white or transparent = empty)")
+                        .set_title("A picture for the brush (white or transparent = empty)")
                         .add_filter("Pictures and brush tips", &exts)
                 });
             }
@@ -191,21 +193,24 @@ pub fn picture(ui: &mut egui::Ui, brush: &mut Brush, slot: u8, owner: &str) {
 /// The picture on the clipboard, and typed words, as the tip (QA: Krita's "from clipboard" and text tips). A tip from
 /// the selection is in Paint's Edit menu.
 fn tip_makers(ui: &mut egui::Ui, brush: &mut Brush, slot: u8, what: &str) {
-    ui.horizontal(|ui| {
-        if theme::icon_text_button(ui, "paste", "Clipboard", false, &format!("Use the picture on the clipboard as the {what}")).clicked() {
+    ui.horizontal_wrapped(|ui| {
+        if theme::icon_text_button(ui, "paste", "Tip from clipboard", false, &format!("Use the picture on the clipboard as the {what}"))
+            .clicked()
+        {
             let from = crate::platform::clipboard::paste_image().and_then(|(w, h, px)| Mask::from_rgba(w, h, &px));
             match from {
                 Some(m) => set_mask(brush, slot, &[m]),
                 None => notify(Level::Warn, "There is no picture on the clipboard"),
             }
         }
-        let open = theme::icon_text_button(ui, "text", "Text", false, &format!("Type words to use as the {what}"));
+        let open = theme::icon_text_button(ui, "text", "Tip from text", false, &format!("Type words to use as the {what}"));
         egui::Popup::menu(&open).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
             let id = ui.scope_id().with(("brush_tip_text", slot));
             let mut words = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_default();
             ui.add(theme::kit::TextEdit::singleline(&mut words).hint_text("Words or one letter").desired_width(160.0));
             let made = tipfiles::text_mask(&words);
-            if crate::theme::btn_if(ui, made.is_some(), "Use as tip").on_disabled_hover_text("Type something first").clicked() {
+            if crate::theme::btn_if(ui, made.is_some(), &format!("Use as {what}")).on_disabled_hover_text("Type something first").clicked()
+            {
                 if let Some(m) = made {
                     set_mask(brush, slot, &[m]);
                 }
