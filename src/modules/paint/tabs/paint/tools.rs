@@ -327,8 +327,6 @@ pub struct Opts {
     pub lasso_poly: bool,
     /// Lasso paints the loop with the main colour when it closes, and makes no selection.
     pub lasso_fill: bool,
-    /// Magic wand: only the area the click reaches (on) or every pixel of that colour (off).
-    pub wand_contig: bool,
     /// Magic wand samples every layer as it shows, not the current layer alone.
     pub wand_all: bool,
     /// The picture the Colour range tool reads (QA-0259).
@@ -443,7 +441,6 @@ impl Default for Opts {
             sel_ellipse: false,
             lasso_poly: false,
             lasso_fill: false,
-            wand_contig: true,
             wand_all: false,
             range_from: Sample::Layer,
             pick_layer: false,
