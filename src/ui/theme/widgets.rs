@@ -83,7 +83,6 @@ pub fn icon_text_button_min(ui: &mut egui::Ui, id: &str, text: &str, selected: b
     // A bare icon button is named by its tooltip, for screen readers and for feature usage.
     let name = if text.is_empty() { tip } else { text };
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, name));
-    crate::ui::usage::seen(ui, name);
     let p = ui.painter();
     let hot = resp.hovered();
     let down = resp.is_pointer_button_down_on();
@@ -558,7 +557,6 @@ pub fn chip_toggle(ui: &mut egui::Ui, on: &mut bool, text: &str) -> egui::Respon
     let size = vec2(gal.size().x + 30.0 + pad.x, (gal.size().y + pad.y * 2.0).max(ui.spacing().interact_size.y));
     let (rect, mut resp) = ui.allocate_exact_size(size, egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), *on, text));
-    crate::ui::usage::seen(ui, text);
     if resp.clicked() {
         *on = !*on;
         resp.mark_changed();

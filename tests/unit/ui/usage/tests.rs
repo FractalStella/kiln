@@ -43,3 +43,28 @@ fn a_full_place_stops_taking_new_labels() {
     }
     assert_eq!(d.places["paint"].used.len(), MAX_PER_PLACE);
 }
+
+#[test]
+fn shown_controls_splits_kiln_windows_from_the_module() {
+    use egui::accesskit::{Node, NodeId, Role};
+    let mut window = Node::new(Role::Window);
+    window.set_label("Preferences");
+    window.set_children(vec![NodeId(2)]);
+    let mut in_window = Node::new(Role::Slider);
+    in_window.set_label("Interface size");
+    let mut in_module = Node::new(Role::Button);
+    in_module.set_label("Fill");
+    let mut text = Node::new(Role::Label);
+    text.set_label("Just words");
+    let nodes = vec![(NodeId(1), window), (NodeId(2), in_window), (NodeId(3), in_module), (NodeId(4), text)];
+    let found = shown_controls(&nodes, &["Preferences".to_string()]);
+    assert_eq!(found, vec![(true, "Interface size".to_string()), (false, "Fill".to_string())]);
+}
+
+#[test]
+fn value_changes_count_as_uses() {
+    let mut d = Data::new(0);
+    d.record("paint", "Size", How::Change, 5);
+    assert_eq!(d.places["paint"].used["Size"].changes, 1);
+    assert_eq!(d.places["paint"].used["Size"].total(), 1);
+}

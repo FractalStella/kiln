@@ -407,6 +407,8 @@ impl Shell {
         // Scripted and screenshot runs never count: their clicks are not a person's.
         let counted = auto_shot.is_none() && crate::dev_env("KILN_INPUT").is_err();
         crate::ui::usage::start(data_dir.as_deref().filter(|_| counted), prefs.usage == Some(true));
+        crate::ui::usage::set_kiln_windows(&usage_window::KILN_WINDOWS);
+        crate::ui::usage::install(&cc.egui_ctx);
         let cur = tab.clone().and_then(|t| tabs.iter().position(|x| x.id() == t)).unwrap_or(0);
         let script = match crate::dev_env("KILN_INPUT") {
             Ok(p) => match Script::load(&p) {

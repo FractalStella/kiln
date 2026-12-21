@@ -2,9 +2,12 @@
 //! used. Counted on this computer only, and only after the user said yes to the first-start question (owner,
 //! 2026-12-20: local, plus an Export file a tester can send by hand; never uploaded). File > Feature usage shows it.
 //!
-//! Every egui widget reports its clicks as `OutputEvent::Clicked` with its label, so the shell's `collect` calls catch
-//! every button without touching them. "Shown" comes from the kit's own buttons (`seen`), the only place a label is
-//! known before it is clicked.
+//! Everything is hooked here, so no control has to opt in:
+//! - Used: every egui widget reports a click as `OutputEvent::Clicked` and a new value (slider, field, drop-down) as
+//!   `ValueChanged`, with its label; the shell's `collect` calls file them under the part of the window they came from.
+//! - Shown: while counting is on, egui's accessibility tree is built every frame; `Shown` reads every control in it,
+//!   with its name, the way the screen-reader names in `ui::a11y` do.
+//! - Keys: `modules::run_pressed_actions` calls `used_keys`.
 
 use eframe::egui;
 use serde::{Deserialize, Serialize};
@@ -26,6 +29,8 @@ const MAX_LABEL_CHARS: usize = 48;
 // A longer gap between two frames means the user was away: it counts as this much at most.
 const AWAY_AFTER: Duration = Duration::from_secs(30);
 const SAVE_EVERY: Duration = Duration::from_secs(60);
+// Changes to one control closer together than this are one use: a drag or a typed word, not one per frame or key.
+const CHANGE_GAP: Duration = Duration::from_secs(3);
 
 #[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
 #[serde(default)]
@@ -47,7 +52,7 @@ pub struct Place {
     pub seconds: f64,
     /// Used features by label.
     pub used: BTreeMap<String, Count>,
-    /// Labels of the kit's buttons that were shown here, used or not.
+    /// Labels of the controls that were shown here, used or not.
     pub seen: BTreeSet<String>,
 }
 
@@ -57,13 +62,15 @@ pub struct Count {
     pub clicks: u64,
     /// Runs from the keyboard (the tab's action keys).
     pub keys: u64,
+    /// Values changed (a slider drag, an edit in a field, a drop-down pick); one per `CHANGE_GAP`.
+    pub changes: u64,
     /// Last use (unix seconds).
     pub last: i64,
 }
 
 impl Count {
     pub fn total(&self) -> u64 {
-        self.clicks + self.keys
+        self.clicks + self.keys + self.changes
     }
 }
 
@@ -71,6 +78,7 @@ impl Count {
 pub enum How {
     Click,
     Keys,
+    Change,
 }
 
 impl Place {
@@ -103,6 +111,7 @@ impl Data {
         match how {
             How::Click => c.clicks += 1,
             How::Keys => c.keys += 1,
+            How::Change => c.changes += 1,
         }
         c.last = c.last.max(now);
     }
@@ -127,6 +136,7 @@ impl Data {
                 let mine = p.used.entry(label.clone()).or_default();
                 mine.clicks += c.clicks;
                 mine.keys += c.keys;
+                mine.changes += c.changes;
                 mine.last = mine.last.max(c.last);
             }
             p.seen.extend(o.seen.iter().cloned());
@@ -171,8 +181,14 @@ struct Live {
     data: Data,
     dirty: bool,
     saved: Instant,
-    // Labels shown this pass, by viewport, until `collect` files them under a place.
-    shown: HashMap<egui::ViewportId, BTreeSet<String>>,
+    // The module each window shows, for the controls `Shown` finds in it (Kiln's own windows aside).
+    module_of: HashMap<egui::ViewportId, String>,
+    // Last value change per place and label, for `CHANGE_GAP`.
+    changed: HashMap<(String, String), Instant>,
+    // Titles of Kiln's own windows: controls inside them are shown in `KILN`, not in the module under them.
+    kiln_windows: Vec<String>,
+    // Whether accessibility was turned on by counting (so turning counting off turns it off again).
+    tree_ours: bool,
     // Click events already counted in a viewport's current pass: (pass number, events read).
     read: HashMap<egui::ViewportId, (u64, usize)>,
     place: String,
@@ -197,7 +213,10 @@ pub fn start(dir: Option<&Path>, on: bool) {
         data,
         dirty: false,
         saved: Instant::now(),
-        shown: HashMap::new(),
+        module_of: HashMap::new(),
+        changed: HashMap::new(),
+        kiln_windows: Vec::new(),
+        tree_ours: false,
         read: HashMap::new(),
         place: String::new(),
         tick: None,
@@ -222,17 +241,17 @@ pub fn set_on(on: bool) {
     ON.store(on && has_dir, Ordering::Relaxed);
 }
 
-/// Notes a kit button's label as shown (cheap when counting is off).
-pub fn seen(ui: &egui::Ui, label: &str) {
-    if !is_on() {
-        return;
-    }
-    let Some(label) = clean_label(label) else { return };
-    let vp = ui.ctx().viewport_id();
-    with(|l| l.shown.entry(vp).or_default().insert(label));
+/// Names Kiln's own windows (by title), so the controls in them are shown under `KILN`.
+pub fn set_kiln_windows(titles: &[&str]) {
+    with(|l| l.kiln_windows = titles.iter().map(|t| t.to_string()).collect());
 }
 
-/// Files this viewport's clicks and shown labels since the last call under `place`. The shell calls it after each
+/// Hooks the shown-controls reader into egui; once, at start.
+pub fn install(ctx: &egui::Context) {
+    ctx.add_plugin(Shown);
+}
+
+/// Files this viewport's clicks and value changes since the last call under `place`. The shell calls it after each
 /// part of the window it draws, so clicks in Kiln's own windows do not count for the module under them.
 pub fn collect(ctx: &egui::Context, place: &str) {
     if !is_on() {
@@ -247,30 +266,35 @@ pub fn collect(ctx: &egui::Context, place: &str) {
         _ => 0,
     })
     .unwrap_or(0);
-    let (labels, total) = ctx.output(|o| {
-        let labels: Vec<String> = o
+    let (events, total) = ctx.output(|o| {
+        let events: Vec<(How, String)> = o
             .events
             .iter()
             .skip(done)
             .filter_map(|e| match e {
-                egui::output::OutputEvent::Clicked(info) => Some(info.label.clone().unwrap_or_default()),
+                egui::output::OutputEvent::Clicked(info) => Some((How::Click, info.label.clone().unwrap_or_default())),
+                egui::output::OutputEvent::ValueChanged(info) => Some((How::Change, info.label.clone().unwrap_or_default())),
                 _ => None,
             })
             .collect();
-        (labels, o.events.len())
+        (events, o.events.len())
     });
+    let at = Instant::now();
     with(|l| {
-        for raw in &labels {
-            if let Some(label) = clean_label(raw) {
-                l.data.record(place, &label, How::Click, now);
-                l.dirty = true;
+        for (how, raw) in &events {
+            let Some(label) = clean_label(raw) else { continue };
+            if *how == How::Change {
+                let last = l.changed.insert((place.to_string(), label.clone()), at);
+                if last.is_some_and(|t| at.duration_since(t) < CHANGE_GAP) {
+                    continue;
+                }
             }
+            l.data.record(place, &label, *how, now);
+            l.dirty = true;
         }
         l.read.insert(vp, (pass, total));
-        if let Some(shown) = l.shown.remove(&vp) {
-            for label in shown {
-                l.data.see(place, &label);
-            }
+        if place != KILN {
+            l.module_of.insert(vp, place.to_string());
         }
     });
 }
@@ -345,6 +369,93 @@ pub fn reset() {
         l.dirty = true;
     });
     save();
+}
+
+// Reads the controls of each finished frame from egui's accessibility tree, which counting turns on.
+struct Shown;
+
+impl egui::Plugin for Shown {
+    fn debug_name(&self) -> &'static str {
+        "kiln_feature_usage"
+    }
+
+    fn on_begin_pass(&mut self, ui: &mut egui::Ui) {
+        let on = is_on();
+        let ctx = ui.ctx().clone();
+        let flip = with(|l| {
+            let flip = on != l.tree_ours;
+            l.tree_ours = on;
+            flip
+        })
+        .unwrap_or(false);
+        if flip && on {
+            ctx.enable_accesskit();
+        }
+        // With screen-reader support built in, egui-winit turns the tree on and off for the screen reader: leave it.
+        #[cfg(not(feature = "accesskit"))]
+        if flip && !on {
+            ctx.disable_accesskit();
+        }
+    }
+
+    fn output_hook(&mut self, ctx: &egui::Context, output: &mut egui::FullOutput) {
+        if !is_on() {
+            return;
+        }
+        let Some(update) = output.platform_output.accesskit_update.as_ref() else { return };
+        let vp = ctx.viewport_id();
+        let Some((module, kiln_windows)) = with(|l| (l.module_of.get(&vp).cloned(), l.kiln_windows.clone())) else { return };
+        let module = module.unwrap_or_else(|| HOME.to_string());
+        let found = shown_controls(&update.nodes, &kiln_windows);
+        with(|l| {
+            for (in_kiln, raw) in found {
+                if let Some(label) = clean_label(&raw) {
+                    l.data.see(if in_kiln { KILN } else { &module }, &label);
+                }
+            }
+        });
+    }
+}
+
+fn is_control(role: egui::accesskit::Role) -> bool {
+    use egui::accesskit::Role;
+    matches!(
+        role,
+        Role::Button
+            | Role::CheckBox
+            | Role::RadioButton
+            | Role::Switch
+            | Role::Tab
+            | Role::MenuItem
+            | Role::MenuItemCheckBox
+            | Role::MenuItemRadio
+            | Role::ComboBox
+            | Role::Slider
+            | Role::SpinButton
+            | Role::TextInput
+            | Role::MultilineTextInput
+            | Role::ColorWell
+            | Role::Link
+    )
+}
+
+/// The named controls of a frame's accessibility tree, each with whether it sits in one of Kiln's own windows.
+pub fn shown_controls(nodes: &[(egui::accesskit::NodeId, egui::accesskit::Node)], kiln_windows: &[String]) -> Vec<(bool, String)> {
+    let by_id: HashMap<egui::accesskit::NodeId, &egui::accesskit::Node> = nodes.iter().map(|(id, n)| (*id, n)).collect();
+    let mut in_kiln: std::collections::HashSet<egui::accesskit::NodeId> = std::collections::HashSet::new();
+    let mut stack: Vec<egui::accesskit::NodeId> = nodes
+        .iter()
+        .filter(|(_, n)| n.role() == egui::accesskit::Role::Window && n.label().is_some_and(|t| kiln_windows.iter().any(|k| k == t)))
+        .map(|(id, _)| *id)
+        .collect();
+    while let Some(id) = stack.pop() {
+        if in_kiln.insert(id) {
+            if let Some(n) = by_id.get(&id) {
+                stack.extend(n.children().iter().copied());
+            }
+        }
+    }
+    nodes.iter().filter(|(_, n)| is_control(n.role())).filter_map(|(id, n)| Some((in_kiln.contains(id), n.label()?.to_string()))).collect()
 }
 
 #[cfg(test)]

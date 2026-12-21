@@ -4,6 +4,11 @@
 use super::*;
 use crate::ui::usage::{self, Data, Place};
 
+const ASK_TITLE: &str = "Count which features you use?";
+const TITLE: &str = "Feature usage";
+// Kiln's own windows by title (each written where its window is drawn): controls in them count for Kiln, not for
+// the module under them. A window missing here only files its controls under that module.
+pub(super) const KILN_WINDOWS: [&str; 6] = ["About Kiln", "palette", "Preferences", ASK_TITLE, TITLE, "Help and shortcuts"];
 const IMPORT_KEY: &str = "usage_import";
 const LIST_W: f32 = 260.0;
 const BAR_H: f32 = 4.0;
@@ -52,7 +57,7 @@ impl Shell {
             return;
         }
         let mut answer = None;
-        egui::Window::new("Count which features you use?")
+        egui::Window::new(ASK_TITLE)
             .collapsible(false)
             .resizable(false)
             .default_width(ASK_W)
@@ -126,7 +131,7 @@ impl Shell {
         let mut open = true;
         let mut counting = usage::is_on();
         let was_counting = counting;
-        egui::Window::new("Feature usage").open(&mut open).collapsible(false).default_size(DEFAULT_SIZE).show(ctx, |ui| {
+        egui::Window::new(TITLE).open(&mut open).collapsible(false).default_size(DEFAULT_SIZE).show(ctx, |ui| {
             theme::window_heat(ui);
             ui.horizontal(|ui| {
                 theme::chip_toggle(ui, &mut counting, "Counting").on_hover_text("Count clicks and shortcuts on this computer");
@@ -375,7 +380,8 @@ fn place_detail(ui: &mut egui::Ui, r: &Row, place: Option<&Place>) {
                 theme::TEXT_SECONDARY,
             );
             let keys = if c.keys > 0 { format!(", {} from the keyboard", c.keys) } else { String::new() };
-            resp.on_hover_text(format!("{} clicks{keys}; last used {}", c.clicks, day_text(c.last)));
+            let changes = if c.changes > 0 { format!(", {} value changes", c.changes) } else { String::new() };
+            resp.on_hover_text(format!("{} clicks{keys}{changes}; last used {}", c.clicks, day_text(c.last)));
         });
     }
     let never = p.never_used();
