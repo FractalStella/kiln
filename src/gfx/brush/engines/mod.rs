@@ -7,7 +7,7 @@ pub mod particle;
 pub mod shape;
 pub mod sketch;
 
-pub use super::engine::Rng;
+use super::engine::Rng;
 use super::engine::{Dab, Look, Pt, dynf};
 use super::model::Brush;
 use super::settings::{KILN, key};
