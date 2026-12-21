@@ -29,10 +29,6 @@ impl Stroke {
     pub fn barrel(&mut self, barrel: crate::platform::tablet::Barrel) {
         self.0.barrel(barrel.rot, barrel.tang);
     }
-    /// The picture's vanishing point, for brushes that follow the Perspective sensor.
-    pub fn vanish(&mut self, at: Option<(f32, f32)>) {
-        self.0.vanish(at);
-    }
     /// How fast the hand moves (logical pixels per second), for the next stamps.
     pub fn pace(&mut self, on_screen: f32) {
         self.0.pace(on_screen);
