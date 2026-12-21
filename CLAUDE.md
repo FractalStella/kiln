@@ -12,8 +12,8 @@ Rules:
 - CLAUDE.md changes need the user's approval: you may suggest one, but edit it only after the user approves it.
 - Do not rely on chat history.
 - Keep context small: every action resends the whole conversation. Read only the lines you need, never print huge outputs, do not re-read what you just wrote, keep replies short.
-- New machine or cloud session: run `tools/setup.sh` once before `tools/check.sh`. The first check builds every dependency (tens of minutes); later ones are incremental. With little memory (under ~8 GB) use `KILN_JOBS=1`.
-- Search with `tools/s.sh`. While coding, run `tools/check.sh` (a quick `cargo check`, errors only) when a piece of the feature is ready, not after every edit; the full build and tests run in CI on the pull request. After editing .gd files also run `tools/gdcheck.sh` (godot/host, godot/tools) or `tools/kitcheck.sh` (godot/kit, dialogue addon). What each tool does: docs/tools.md.
+- Compiles run on GitHub runners (CI), not in cloud containers, for speed. Do not run `tools/setup.sh` or `tools/check.sh` there; the build and tests run in CI on the pull request.
+- Search with `tools/s.sh`. After editing .gd files also run `tools/gdcheck.sh` (godot/host, godot/tools) or `tools/kitcheck.sh` (godot/kit, dialogue addon). What each tool does: docs/tools.md.
 - Before you start, read the guide for what you are changing: docs/coding.md for how code is written, docs/architecture.md for where code goes (shared engines, modules, folders), docs/design.md for how the interface looks and behaves (including the Forge habit and identity tests).
 - Reasons for odd code go in a short comment next to it.
 - If a change breaks a rule in docs/coding.md, docs/architecture.md or docs/design.md, either fix the change, or ask the user to update the guide, or, if the user wants an exception, leave a short comment in the code saying why.
@@ -23,7 +23,7 @@ Rules:
 - Before editing a module, check docs/modules/<Name>.md. If a doc contradicts the code, the code is right: fix the doc.
 - Tests live in tests/unit/, never inline in src/.
 - After each change: a commit message that says what changed and why; update the status files and the module note.
-- Tests: run only the tests for what you changed (tests/unit/ mirrors src/); CI runs the whole suite on every pull request to release or master. Until the test split in docs/status/tasks.md is done, compile only. Commands for a single test: docs/testing.md.
+- Tests: run only the tests for what you changed (tests/unit/ mirrors src/); CI runs the whole suite on every pull request to release or master. Until the test split in docs/status/tasks.md is done, CI only compiles. Commands for a single test: docs/testing.md.
 - Don't open Kiln's window unless the user asks: it appears on their desktop. To see a screen, use the windowless screenshots (the `screenshot_every_module` test). Do not run tools/install.sh: the user installs by hand.
 - Git workflow:
   1. Never work on master or release: make your own branch. Commit when a piece of work is finished, not after every small edit.
@@ -36,3 +36,6 @@ Rules:
 - Module names are generic (Model, Paint, Code...), never the name of an existing program.
 - Product limits: Kiln runs on Windows and Linux only. No AI-powered features. No Kiln accounts or Kiln servers, and everything must still work offline (online extras such as updates, downloads or GitHub are optional). Be transparent about licences and careful with third-party code, formats and services: check the licence first and credit it (assets/licenses). Never add GPL, AGPL or LGPL code to Kiln; the only GPL part is tools/blender/ (scripts that run inside Blender): keep Kiln code out of it and never embed those scripts in the program.
 - Ember QA cards: read docs/ember-cards.md; cloud sessions use its HTTPS control API with the `EMBER_API_TOKEN` environment variable (never print it).
+- Deploys: when the user asks to deploy a beta or release, first decide whether the tests must pass. Require them unless the change touches only docs or assets. State that decision in the reply before deploying.
+- Model choice: Opus for complex work, Sonnet for ordinary work, Haiku for mechanical or very easy work. Do not choose by difficulty alone: if Sonnet would need about twice the tokens Opus needs (it fails more and retries), use Opus, since that costs less overall. Reviewers follow the same rule and are not Opus by default.
+- Fixes and features: design the architecture first. Find the module or shared piece the change belongs to (docs/architecture.md), make it generic, and reuse existing code. No hardcoded values, quick patches or copied code, even for small or urgent fixes, and whether or not the user asks for speed.
