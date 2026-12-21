@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn hatch_lines_repeat_and_leave_gaps() {
-    let h = Hatch { angle: 0.0, gap: 0.5, thick: 0.25, cross: false };
+    let h = Hatch { dirs: [(0.0, 1.0), (1.0, 0.0)], gap: 0.5, thick: 0.25, cross: false };
     // Horizontal lines (angle 0): across is y; r = 10 gives a gap of 10 px with 2.5 px lines.
     assert!(h.at(3.0, 0.0, 10.0) > 0.9);
     assert!(h.at(3.0, 5.0, 10.0) < 0.1);
@@ -11,7 +11,7 @@ fn hatch_lines_repeat_and_leave_gaps() {
 
 #[test]
 fn cross_hatch_adds_the_second_set() {
-    let one = Hatch { angle: 0.0, gap: 0.5, thick: 0.25, cross: false };
+    let one = Hatch { dirs: [(0.0, 1.0), (1.0, 0.0)], gap: 0.5, thick: 0.25, cross: false };
     let two = Hatch { cross: true, ..one };
     assert!(one.at(0.0, 5.0, 10.0) < 0.1);
     assert!(two.at(0.0, 5.0, 10.0) > 0.9);
@@ -70,4 +70,24 @@ fn paint_thickness_keeps_the_colour_and_moves_the_lightness() {
     let out = s.blend([0.4, 0.2, 0.0, 1.0], [1.0, 1.0, 1.0, 1.0], 0.2);
     // Brighter, but red stays twice green.
     assert!(out[0] > 0.4 && (out[0] / out[1] - 2.0).abs() < 1e-3);
+}
+
+#[test]
+fn every_filter_name_has_a_paint_filter() {
+    // Paint's mapping (filter_brush.rs KINDS) is checked there; the names and the count must not drift.
+    assert_eq!(FILTER_NAMES.len(), 15);
+    assert_eq!(DEFORMS.len(), COLOUR + 1);
+}
+
+#[test]
+fn dulling_blend_is_the_plain_move_without_thickness() {
+    let s = Smudge { amount: 1.0, soften: 0.0, dull: true, radius: 0.0, light: false };
+    assert_eq!(s.blend([0.0, 0.0, 0.0, 1.0], [1.0, 1.0, 1.0, 1.0], 0.5), [0.5, 0.5, 0.5, 1.0]);
+}
+
+#[test]
+fn smudge_reach_follows_radius_or_soften() {
+    let s = Smudge { amount: 1.0, soften: 1.0, dull: false, radius: 0.0, light: false };
+    assert!((s.reach(10.0) - 3.5).abs() < 1e-4);
+    assert!((Smudge { radius: 1.0, ..s }.reach(10.0) - 6.0).abs() < 1e-4);
 }

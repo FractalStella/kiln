@@ -95,7 +95,7 @@ impl Paints {
             1 => Paints::Dither,
             2 => Paints::Clone,
             3 => Paints::Heal,
-            4 => Paints::Filter,
+            super::engines::PAINTS_FILTER => Paints::Filter,
             _ => Paints::Colour,
         }
     }
@@ -638,6 +638,10 @@ impl Stroke {
         // A filter brush: the filter and how strong, and how far past its area it reads.
         let filter = (self.paints == Paints::Filter).then(|| (b.pick(app, key::FILTER_KIND), b.num(app, key::FILTER_AMOUNT) / 100.0));
         let hooks = super::engines::filters().filter(|_| filter.is_some());
+        // Without Paint's filters registered a filter brush lays nothing (not its colour).
+        if filter.is_some() && hooks.is_none() {
+            return;
+        }
         let pad = match (filter, hooks) {
             (Some((kind, amount)), Some(f)) => pad.max((f.reach)(kind, amount)),
             _ => pad,

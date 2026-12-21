@@ -13,6 +13,17 @@ pub const HATCHING: usize = 1;
 pub const GRID: usize = 2;
 pub const CURVE: usize = 3;
 pub const NORMAL: usize = 4;
+/// The "paints" setting's value for a filter brush.
+pub const PAINTS_FILTER: usize = 4;
+/// The "deform" setting's values.
+pub const GROW: usize = 1;
+pub const SHRINK: usize = 2;
+pub const SWIRL_CW: usize = 3;
+pub const SWIRL_CCW: usize = 4;
+pub const MOVE: usize = 5;
+pub const LENS_IN: usize = 6;
+pub const LENS_OUT: usize = 7;
+pub const COLOUR: usize = 8;
 
 /// The filters a brush can apply, in the "filter_kind" setting's order. Paint maps each to its Filter menu entry.
 pub const FILTER_NAMES: &[&str] = &[
@@ -60,7 +71,8 @@ fn edge(dist: f32) -> f32 {
 /// overlapping stamps draw the same lines.
 #[derive(Clone, Copy, Debug)]
 pub struct Hatch {
-    angle: f32,
+    /// Sine and cosine of the lines' angle and of the lines across them.
+    dirs: [(f32, f32); 2],
     gap: f32,
     thick: f32,
     cross: bool,
@@ -69,7 +81,10 @@ pub struct Hatch {
 impl Hatch {
     pub fn of(app: u8, b: &Brush) -> Option<Hatch> {
         (kind(app, b) == HATCHING).then(|| Hatch {
-            angle: b.num(app, key::HATCH_ANGLE).to_radians(),
+            dirs: {
+                let a = b.num(app, key::HATCH_ANGLE).to_radians();
+                [a.sin_cos(), (a + std::f32::consts::FRAC_PI_2).sin_cos()]
+            },
             gap: b.num(app, key::HATCH_GAP) / 100.0,
             thick: b.num(app, key::HATCH_THICK) / 100.0,
             cross: b.on(app, key::HATCH_CROSS),
@@ -81,14 +96,13 @@ impl Hatch {
     pub fn at(&self, x: f32, y: f32, r: f32) -> f32 {
         let gap = (2.0 * r * self.gap).max(2.0);
         let width = (gap * self.thick).max(1.0);
-        let line = |a: f32| {
-            let (s, c) = a.sin_cos();
+        let line = |(s, c): (f32, f32)| {
             let across = (-x * s + y * c) / gap;
             let to_line = (across - across.round()).abs() * gap;
             edge(to_line - width * 0.5)
         };
-        let m = line(self.angle);
-        if self.cross { m.max(line(self.angle + std::f32::consts::FRAC_PI_2)) } else { m }
+        let m = line(self.dirs[0]);
+        if self.cross { m.max(line(self.dirs[1])) } else { m }
     }
 }
 
@@ -162,7 +176,7 @@ impl CurveLines {
                 continue;
             }
             let fade = 1.0 - len / limit;
-            let steps = ((len / r).ceil() as i32).clamp(1, 240);
+            let steps = ((len / r).ceil() as i32).clamp(1, 120);
             for k in 0..=steps {
                 let t = k as f32 / steps as f32;
                 out.push(Dab { x: px + (to.0 - px) * t, y: py + (to.1 - py) * t, r, cap: base.cap * self.opacity * fade, ..*base });
@@ -303,21 +317,21 @@ impl Deform {
                 // Where the colour for this pixel is read from.
                 let (sx, sy) = match self.mode {
                     // Grow reads nearer the middle, so the picture swells out; Shrink the other way.
-                    1 => (d.x + ox * (1.0 - 0.15 * strength * f), d.y + oy * (1.0 - 0.15 * strength * f)),
-                    2 => (d.x + ox * (1.0 + 0.15 * strength * f), d.y + oy * (1.0 + 0.15 * strength * f)),
+                    GROW => (d.x + ox * (1.0 - 0.15 * strength * f), d.y + oy * (1.0 - 0.15 * strength * f)),
+                    SHRINK => (d.x + ox * (1.0 + 0.15 * strength * f), d.y + oy * (1.0 + 0.15 * strength * f)),
                     // Swirl turns what is read about the middle, most at the middle and none at the edge.
-                    3 | 4 => {
-                        let turn = (if self.mode == 3 { -1.0 } else { 1.0 }) * 0.35 * strength * f;
+                    SWIRL_CW | SWIRL_CCW => {
+                        let turn = (if self.mode == SWIRL_CW { -1.0 } else { 1.0 }) * 0.35 * strength * f;
                         let (s, c) = turn.sin_cos();
                         (d.x + ox * c - oy * s, d.y + ox * s + oy * c)
                     }
                     // Move drags the picture along the stroke.
-                    5 => (px + d.back.0 * strength * f, py + d.back.1 * strength * f),
+                    MOVE => (px + d.back.0 * strength * f, py + d.back.1 * strength * f),
                     // A lens: a bulge with the profile of a ball, strongest at the middle, nothing at the rim.
-                    6 | 7 => {
+                    LENS_IN | LENS_OUT => {
                         let rho = (ox.hypot(oy) / r).min(1.0);
                         let bulge = 0.3 * strength * (1.0 - rho * rho) * f;
-                        let k = if self.mode == 6 { 1.0 - bulge } else { 1.0 + bulge };
+                        let k = if self.mode == LENS_IN { 1.0 - bulge } else { 1.0 + bulge };
                         (d.x + ox * k, d.y + oy * k)
                     }
                     // Colour deformation: every pixel takes the colour of a random neighbour.
@@ -328,7 +342,7 @@ impl Deform {
                     }
                 };
                 let src = bilinear(buf, sx, sy).unwrap_or(here);
-                let t = if self.mode == 8 || self.mode == 5 { 1.0 } else { (f * 2.0).min(1.0) };
+                let t = if self.mode == COLOUR || self.mode == MOVE { 1.0 } else { (f * 2.0).min(1.0) };
                 moved.push((x, y, std::array::from_fn(|k| here[k] + (src[k] - here[k]) * t)));
             }
         }

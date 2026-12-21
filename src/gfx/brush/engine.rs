@@ -770,7 +770,8 @@ impl Planner {
             curve.lines(&self.trail, (pt.x, pt.y), s, &base, out);
             self.trail.push((pt.x, pt.y));
             if self.trail.len() > curve.history {
-                self.trail.remove(0);
+                let extra = self.trail.len() - curve.history;
+                self.trail.drain(..extra);
             }
             return s;
         }
@@ -1176,7 +1177,6 @@ pub fn paint_on<S: Store>(
             if d.dual {
                 return m;
             }
-            // Specks a pixel wide on small stamps, a little bigger on big ones, so they read as texture, not noise.
             if let Some(h) = &hatch {
                 m *= h.at(x as f32 + 0.5, y as f32 + 0.5, d.r);
             }
@@ -1186,6 +1186,7 @@ pub fn paint_on<S: Store>(
             if m <= 0.002 {
                 return SKIP;
             }
+            // Specks a pixel wide on small stamps, a little bigger on big ones, so they read as texture, not noise.
             if speckle > 0.0 && hash01(x as i32 / speck, y as i32 / speck, d.seed) < speckle * 0.85 {
                 return SKIP;
             }

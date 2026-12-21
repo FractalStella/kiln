@@ -7,6 +7,7 @@
 use super::tools::Opts;
 use super::{Paint, Tool};
 use crate::gfx::brush::editor::{self, View, flag, num};
+use crate::gfx::brush::engines;
 use crate::gfx::brush::model::Brush;
 use crate::gfx::brush::settings::{APPS, Dyn, RAND, ROUND_TIP, Vals, find, paint_app_index};
 use crate::gfx::brush::settings::{Key, key};
@@ -427,10 +428,10 @@ fn rows(ui: &mut egui::Ui, br: &mut Brush, ids: &[Key]) {
 fn engine_rows(ui: &mut egui::Ui, br: &mut Brush) {
     rows(ui, br, &[key::ENGINE]);
     let own: &[Key] = match br.vals.pick(key::ENGINE) {
-        1 => &[key::HATCH_ANGLE, key::HATCH_GAP, key::HATCH_THICK, key::HATCH_CROSS],
-        2 => &[key::GRID_CELLS, key::GRID_DOT, key::GRID_JITTER, key::GRID_RAND_OP],
-        3 => &[key::CURVE_WIDTH, key::CURVE_REACH, key::CURVE_HISTORY, key::CURVE_OPACITY],
-        4 => &[key::NORMAL_SRC, key::NORMAL_FLAT],
+        engines::HATCHING => &[key::HATCH_ANGLE, key::HATCH_GAP, key::HATCH_THICK, key::HATCH_CROSS],
+        engines::GRID => &[key::GRID_CELLS, key::GRID_DOT, key::GRID_JITTER, key::GRID_RAND_OP],
+        engines::CURVE => &[key::CURVE_WIDTH, key::CURVE_REACH, key::CURVE_HISTORY, key::CURVE_OPACITY],
+        engines::NORMAL => &[key::NORMAL_SRC, key::NORMAL_FLAT],
         _ => &[],
     };
     rows(ui, br, own);
@@ -439,7 +440,7 @@ fn engine_rows(ui: &mut egui::Ui, br: &mut Brush) {
     theme::section(ui, "Deform");
     rows(ui, br, &[key::DEFORM, key::DEFORM_AMOUNT]);
     // "Paints with" (Stroke) picks Filter; these say which filter and how strong, so they show only then.
-    if br.vals.pick(key::PAINTS) == 4 {
+    if br.vals.pick(key::PAINTS) == engines::PAINTS_FILTER {
         theme::section(ui, "Filter brush");
         rows(ui, br, &[key::FILTER_KIND, key::FILTER_AMOUNT]);
     }
