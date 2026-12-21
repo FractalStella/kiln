@@ -638,7 +638,7 @@ impl PhotoTab {
             ui.horizontal_wrapped(|ui| {
                 crate::theme::kit::color_edit_button_srgb(ui, &mut self.colour);
                 for c in [[232u8, 72, 56], [250, 190, 40], [70, 190, 90], [60, 140, 240], [255, 255, 255], [20, 20, 20]] {
-                    let (r, resp) = ui.allocate_exact_size(vec2(20.0, 20.0), egui::Sense::click());
+                    let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(20.0, 20.0), egui::Sense::click(), "Colour swatch");
                     ui.painter().rect_filled(r, 4.0, Color32::from_rgb(c[0], c[1], c[2]));
                     if resp.clicked() {
                         self.colour = c;

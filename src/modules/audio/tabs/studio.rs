@@ -1810,7 +1810,7 @@ impl Studio {
             let mut click = None; let mut play = None; let mut star = None; let mut renamed = false;
             egui::ScrollArea::vertical().id_salt("st_rows").auto_shrink([false, false]).show_rows(ui, 28.0, rows.len(), |ui, range| {
                 for (id, name, st, folder, tags, origin) in &rows[range] {
-                    let on = self.sel.contains(id); let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
+                    let on = self.sel.contains(id); let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 28.0), Sense::click(), "Take");
                     ui.painter().rect_filled(r, 5.0, if on { crate::theme::SELECTED } else if resp.hovered() { crate::theme::DOCK } else { Color32::TRANSPARENT });
                     let mut row = ui.new_child(egui::UiBuilder::new().max_rect(r.shrink2(vec2(6.0, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
                     if crate::theme::icon_btn(&mut row, "play", "").on_hover_text("play").clicked() { play = Some(*id); }

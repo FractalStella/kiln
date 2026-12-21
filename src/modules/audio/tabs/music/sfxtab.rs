@@ -390,7 +390,8 @@ impl Music {
                             .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())),
                     );
                     self.sfx_render();
-                    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 120.0), egui::Sense::click());
+                    let (r, resp) =
+                        crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 120.0), egui::Sense::click(), "Click to play");
                     let p = ui.painter_at(r);
                     p.rect_filled(r, 6.0, theme::FIELD);
                     p.line_segment([pos2(r.left(), r.center().y), pos2(r.right(), r.center().y)], Stroke::new(1.0, theme::SEPARATOR));

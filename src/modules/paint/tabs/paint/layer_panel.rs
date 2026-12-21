@@ -452,7 +452,7 @@ impl Paint {
                         // The mask's preview (QA-0194): click paints on it, Shift+click turns it off or on, Alt+click
                         // shows it alone on the canvas, Ctrl+click selects from it.
                         if let Some(t) = &mask_preview {
-                            let (mrect, mresp) = ui.allocate_exact_size(egui::vec2(PREVIEW, PREVIEW), egui::Sense::click());
+                            let (mrect, mresp) = crate::theme::kit::hand_drawn(ui, egui::vec2(PREVIEW, PREVIEW), egui::Sense::click(), tip);
                             let p = ui.painter();
                             p.rect_filled(mrect, 2.0, crate::theme::CONTROL);
                             let fit = t.size_vec2() * (PREVIEW / t.size_vec2().max_elem().max(1.0));

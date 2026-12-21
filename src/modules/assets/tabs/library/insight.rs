@@ -179,7 +179,7 @@ impl Library {
         }
         if let Some(s) = &self.seen.sound {
             crate::theme::section(ui, "Listen");
-            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 56.0), Sense::click());
+            let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 56.0), Sense::click(), "Click to play");
             let p = ui.painter_at(r);
             p.rect_filled(r, 4.0, FIELD);
             let wide = r.width() / s.wave.len().max(1) as f32;

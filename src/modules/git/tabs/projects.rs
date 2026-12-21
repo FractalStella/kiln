@@ -941,7 +941,8 @@ impl Tab for Projects {
                         let mut undo = None;
                         let team = crate::team::load();
                         for r in &self.rows {
-                            let (rect, hit) = ui.allocate_exact_size(vec2(ui.available_width(), rh), egui::Sense::click());
+                            let (rect, hit) =
+                                crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), rh), egui::Sense::click(), "Commit");
                             if !ui.is_rect_visible(rect) {
                                 continue;
                             }

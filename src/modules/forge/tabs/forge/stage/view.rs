@@ -1487,9 +1487,11 @@ fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, close_hint: &str) -> 
         None
     };
     let icon_w: f32 = if kind.is_some() { 20.0 } else { 0.0 };
-    let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x + pad * 2.0 + close_w + icon_w, 26.0), egui::Sense::click());
+    let (rect, response) =
+        crate::theme::kit::hand_drawn(ui, vec2(galley.size().x + pad * 2.0 + close_w + icon_w, 26.0), egui::Sense::click(), close_hint);
     let close_rect: Rect = Rect::from_center_size(pos2(rect.right() - pad - 4.0, rect.center().y), vec2(20.0, 20.0));
-    let close_response = ui.interact(close_rect, response.id.with("close"), egui::Sense::click()).on_hover_text(close_hint);
+    let close_response = crate::theme::kit::name(ui, ui.interact(close_rect, response.id.with("close"), egui::Sense::click()), close_hint)
+        .on_hover_text(close_hint);
     if selected {
         ui.painter().rect_filled(rect, 2.0, theme::CONTROL);
         ui.painter().line_segment(

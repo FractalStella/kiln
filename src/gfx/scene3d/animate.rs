@@ -1758,7 +1758,7 @@ fn transport_btn(ui: &mut egui::Ui, kind: u8, on: bool, tip: &str) -> egui::Resp
     resp.on_hover_text(tip)
 }
 fn key_dot(ui: &mut egui::Ui, has: bool, tip: &str) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(20.0, 18.0), egui::Sense::click());
+    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(20.0, 18.0), egui::Sense::click(), tip);
     let p = ui.painter();
     let c = rect.center();
     let hot = resp.hovered();

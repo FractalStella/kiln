@@ -183,7 +183,7 @@ pub fn kind_icon(ui: &mut egui::Ui, kind: &str, col: Color32) {
 }
 
 pub(super) fn icon_button(ui: &mut egui::Ui, tip: &str, draw: impl FnOnce(&Painter, Pos2, bool)) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(20.0, 18.0), egui::Sense::click());
+    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(20.0, 18.0), egui::Sense::click(), tip);
     let hot = resp.hovered();
     if hot {
         ui.painter().rect_filled(rect, 4.0, CONTROL);

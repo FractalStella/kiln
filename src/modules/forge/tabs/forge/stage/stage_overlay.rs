@@ -642,8 +642,11 @@ impl Engine {
         let one = |ui: &mut egui::Ui, x: &mut (f32, f32), id: &str, name: &str, on: bool, enabled: bool, tip: &str| -> bool {
             let rect: Rect = Rect::from_min_size(pos2(x.0, x.1), vec2(32.0, 32.0));
             step(x);
-            let response: egui::Response =
-                ui.interact(rect, egui::Id::unique(("tb", id)), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
+            let response: egui::Response = crate::theme::kit::name(
+                ui,
+                ui.interact(rect, egui::Id::unique(("tb", id)), if enabled { egui::Sense::click() } else { egui::Sense::hover() }),
+                tip,
+            );
             let p: &egui::Painter = ui.painter();
             if on {
                 p.rect_filled(rect, 7.0, theme::ACCENT_FILL);
@@ -829,7 +832,7 @@ impl Engine {
                             (8, "End", "Stay small, at the far end", violet),
                         ] {
                             let on = current >= 0 && current & bit != 0;
-                            let (rect, resp) = ui.allocate_exact_size(vec2(52.0, 26.0), egui::Sense::click());
+                            let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(52.0, 26.0), egui::Sense::click(), tip);
                             let p = ui.painter();
                             p.rect_filled(
                                 rect,
@@ -933,7 +936,7 @@ impl Engine {
 /// A toolbar icon that opens a popup of pictures instead of a text list.
 pub(super) fn toolbar_menu_icon(ui: &mut egui::Ui, rect: Rect, glyph_id: &str, tint: Color32, tip: &str) -> egui::Response {
     let rect = Rect::from_min_size(rect.min, vec2(42.0, 32.0));
-    let resp = ui.interact(rect, egui::Id::unique(("toolbar_menu_icon", glyph_id)), egui::Sense::click());
+    let resp = crate::theme::kit::name(ui, ui.interact(rect, egui::Id::unique(("toolbar_menu_icon", glyph_id)), egui::Sense::click()), tip);
     let p = ui.painter();
     if resp.hovered() {
         p.rect_filled(rect, 7.0, theme::a(tint, 36));
@@ -949,7 +952,8 @@ pub(super) fn toolbar_menu_icon(ui: &mut egui::Ui, rect: Rect, glyph_id: &str, t
 
 fn icon_popup(ui: &mut egui::Ui, x: f32, y: f32, glyph_id: &str, tint: Color32, tip: &str, add: impl FnOnce(&mut egui::Ui)) {
     let rect = Rect::from_min_size(pos2(x, y), vec2(42.0, 32.0));
-    let resp = ui.interact(rect, egui::Id::unique(("toolbar_popup", glyph_id, x as i32)), egui::Sense::click());
+    let resp =
+        crate::theme::kit::name(ui, ui.interact(rect, egui::Id::unique(("toolbar_popup", glyph_id, x as i32)), egui::Sense::click()), tip);
     let p = ui.painter();
     if resp.hovered() {
         p.rect_filled(rect, 7.0, theme::a(tint, 36));

@@ -1486,7 +1486,7 @@ fn home_button(ui: &mut egui::Ui, label: &str, tip: &str) -> egui::Response {
     use egui::{Rect, pos2, vec2};
     let font: egui::FontId = egui::FontId::new(crate::theme::text::HEADING, theme::logo_font());
     let galley = ui.painter().layout_no_wrap(label.to_string(), font.clone(), theme::TEXT);
-    let (rect, response) = ui.allocate_exact_size(vec2(14.0 + 18.0 + galley.size().x + 14.0, 28.0), egui::Sense::click());
+    let (rect, response) = crate::theme::kit::hand_drawn(ui, vec2(14.0 + 18.0 + galley.size().x + 14.0, 28.0), egui::Sense::click(), tip);
     let fill: Color32 = if response.is_pointer_button_down_on() {
         theme::CONTROL
     } else if response.hovered() {
@@ -1521,7 +1521,7 @@ fn top_button(ui: &mut egui::Ui, label: &str, on: bool, tip: &str) -> egui::Resp
     use egui::{Rect, pos2, vec2};
     let font: egui::FontId = egui::FontId::new(crate::theme::text::BODY, theme::semibold());
     let galley = ui.painter().layout_no_wrap(label.to_string(), font, if on { theme::TEXT } else { theme::TEXT_SECONDARY });
-    let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x + 24.0, 28.0), egui::Sense::click());
+    let (rect, response) = crate::theme::kit::hand_drawn(ui, vec2(galley.size().x + 24.0, 28.0), egui::Sense::click(), tip);
     let fill: Color32 = if on {
         theme::ACCENT_FILL
     } else if response.hovered() {

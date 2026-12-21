@@ -946,10 +946,11 @@ impl Database {
                     origin.set(ui.cursor().min - vec2(0.0, range.start as f32 * (ch + 1.0)));
                     for i in range {
                         ui.horizontal(|ui| {
-                            let (nrect, nresp) = ui.allocate_exact_size(vec2(nw, ch), egui::Sense::click());
+                            let (nrect, nresp) = crate::theme::kit::hand_drawn(ui, vec2(nw, ch), egui::Sense::click(), "Row number");
                             if i == 0 {
                                 for c in 0..nc {
-                                    let (rect, resp) = ui.allocate_exact_size(vec2(cw, ch), egui::Sense::click());
+                                    let (rect, resp) =
+                                        crate::theme::kit::hand_drawn(ui, vec2(cw, ch), egui::Sense::click(), "Column header");
                                     let on = c >= selection.0.1 && c <= selection.1.1;
                                     ui.painter().rect_filled(rect, 0.0, theme::DOCK);
                                     ui.painter().with_clip_rect(rect.intersect(ui.clip_rect())).text(
@@ -967,7 +968,8 @@ impl Database {
                                     }
                                     resp.context_menu(|ui| col_menu(ui, todo));
                                 }
-                                let (rect, resp) = ui.allocate_exact_size(vec2(ch + 6.0, ch), egui::Sense::click());
+                                let (rect, resp) =
+                                    crate::theme::kit::hand_drawn(ui, vec2(ch + 6.0, ch), egui::Sense::click(), "Add column");
                                 ui.painter().rect_filled(rect, 0.0, if resp.hovered() { theme::CONTROL } else { theme::FIELD });
                                 ui.painter().text(
                                     rect.center(),

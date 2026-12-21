@@ -769,7 +769,8 @@ impl Vector {
                 [255, 255, 255],
                 [30, 26, 24],
             ] {
-                let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::click());
+                let (r, resp) =
+                    crate::theme::kit::hand_drawn(ui, vec2(18.0, 18.0), egui::Sense::click(), "Click to fill, right-click for the outline");
                 ui.painter().rect_filled(r, 3.0, Color32::from_rgb(c[0], c[1], c[2]));
                 if resp.on_hover_text("Click to fill, right-click for the outline").clicked() {
                     fill = Some([c[0], c[1], c[2], 255]);

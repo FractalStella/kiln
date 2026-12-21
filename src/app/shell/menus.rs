@@ -64,7 +64,11 @@ impl Shell {
                     theme::TEXT_SECONDARY,
                 );
                 let cross = egui::Rect::from_center_size(egui::pos2(head.right() - 16.0, head.center().y), vec2(26.0, 26.0));
-                let hit = ui.interact(cross, egui::Id::unique(("kiln_sheet_close", m.id)), egui::Sense::click());
+                let hit = crate::theme::kit::name(
+                    ui,
+                    ui.interact(cross, egui::Id::unique(("kiln_sheet_close", m.id)), egui::Sense::click()),
+                    "Close",
+                );
                 if hit.hovered() {
                     ui.painter().rect_filled(cross, 6.0, theme::CONTROL);
                 }

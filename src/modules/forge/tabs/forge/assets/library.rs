@@ -906,7 +906,12 @@ impl Engine {
         let mut show: Option<String> = None;
         egui::ScrollArea::vertical().id_salt(ui.scope_id().with("lib_tree_scroll")).auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
-            let (head, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::click());
+            let (head, response): (Rect, egui::Response) = crate::theme::kit::hand_drawn(
+                ui,
+                vec2(ui.available_width(), 24.0),
+                egui::Sense::click(),
+                "Files and folders you starred from their right-click menu",
+            );
             if response.hovered() {
                 ui.painter().rect_filled(head, 5.0, theme::DOCK);
             }

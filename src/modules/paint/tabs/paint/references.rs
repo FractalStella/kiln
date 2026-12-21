@@ -154,7 +154,7 @@ impl Paint {
                     }
                     let close_r =
                         egui::Rect::from_center_size(head.right_center() - vec2(HEAD_H / 2.0, 0.0), vec2(HEAD_H - 4.0, HEAD_H - 4.0));
-                    let c = ui.interact(close_r, id.with("close"), Sense::click());
+                    let c = crate::theme::kit::name(ui, ui.interact(close_r, id.with("close"), Sense::click()), "Remove this reference");
                     if c.hovered() {
                         ui.painter().rect_filled(close_r, 4.0, crate::theme::CONTROL);
                     }
@@ -167,7 +167,8 @@ impl Paint {
                     if c.on_hover_text("Remove this reference").clicked() {
                         gone = Some(k);
                     }
-                    let (img, iresp) = ui.allocate_exact_size(vec2(w, ih), Sense::click());
+                    let (img, iresp) =
+                        crate::theme::kit::hand_drawn(ui, vec2(w, ih), Sense::click(), "Click to pick a colour from this reference");
                     ui.painter().rect_filled(img, 3.0, crate::theme::FIELD);
                     ui.painter().image(tex, img, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                     let iresp =

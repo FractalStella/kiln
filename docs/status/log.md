@@ -21,3 +21,4 @@
 2026-12-20 Feature usage: ui::usage counts clicks (egui Clicked events) and action keys per module after a first-start yes, saved to usage.json in Kiln's data folder; File > Feature usage dashboard (used, shown but never used, Export, Add tester files); compiled only
 2026-12-21 Feature usage: shown controls read from egui's accessibility tree (every control, no per-widget hooks), value changes counted, all hooks in ui/usage.rs; compiled only
 2026-12-21 theme::kit: Kiln's own controls mirror egui's (one finish hook), every call site moved, CLAUDE.md rule, kit tests, code-reviewer check; compiled only
+2026-12-21 theme::kit: first 41 hand-drawn controls named (kit::hand_drawn / kit::name), 152 left in UNNAMED_ALLOWED; compiled only

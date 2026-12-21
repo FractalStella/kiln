@@ -119,7 +119,7 @@ impl Paint {
             ui.spacing_mut().item_spacing.x = size::GAP_S;
             for (second, c, name) in [(false, self.c1, "Brush colour (left mouse): the wheel edits it"), (true, self.c2, SECOND_COLOUR_TIP)]
             {
-                let (rect, r) = ui.allocate_exact_size(egui::vec2(SWATCH, SWATCH), egui::Sense::click());
+                let (rect, r) = crate::theme::kit::hand_drawn(ui, egui::vec2(SWATCH, SWATCH), egui::Sense::click(), name);
                 // The wheel always edits the brush colour, the one the left mouse paints with; the second colour is swapped in.
                 let on = !second;
                 swatch(ui.painter(), rect.shrink(RING_INSET), c, self.clear[usize::from(second)]);

@@ -31,7 +31,7 @@ fn thumb(ctx: &egui::Context, key: &str, mask: impl FnOnce() -> Mask) -> egui::T
 }
 
 fn tile(ui: &mut egui::Ui, tex: egui::TextureId, selected: bool, tip: &str) -> egui::Response {
-    let (r, resp) = ui.allocate_exact_size(vec2(THUMB, THUMB), egui::Sense::click());
+    let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(THUMB, THUMB), egui::Sense::click(), tip);
     let p = ui.painter();
     p.rect_filled(r, size::GAP_S, if resp.hovered() { theme::HOVER } else { theme::BACKGROUND });
     p.image(tex, r.shrink(4.0), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);

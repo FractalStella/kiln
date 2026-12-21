@@ -78,7 +78,11 @@ pub fn draw(ui: &mut egui::Ui, area: Rect, cam: &Cam3, ortho: bool) -> Option<Cl
         }
     }
     let pill: Rect = Rect::from_center_size(pos2(center.x, center.y + 62.0), vec2(64.0, 20.0));
-    let pill_response: egui::Response = ui.interact(pill, egui::Id::unique("viewcube_projection"), egui::Sense::click());
+    let pill_response: egui::Response = crate::theme::kit::name(
+        ui,
+        ui.interact(pill, egui::Id::unique("viewcube_projection"), egui::Sense::click()),
+        "Switch between perspective and orthographic",
+    );
     let fill: Color32 = if pill_response.hovered() { theme::DOCK } else { theme::BACKGROUND.gamma_multiply(0.72) };
     painter.rect_filled(pill, 10.0, fill);
     painter.rect_stroke(pill, 10.0, Stroke::new(1.0, theme::CONTROL), egui::StrokeKind::Inside);

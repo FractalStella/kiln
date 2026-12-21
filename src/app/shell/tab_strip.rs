@@ -117,8 +117,12 @@ impl Shell {
                             };
                             let words = name.map(|n| ui.painter().layout_no_wrap(n, font.clone(), theme::TEXT_SECONDARY));
                             let words_w = words.as_ref().map_or(0.0, |g| g.size().x + theme::size::GAP_M);
-                            let (rect, chip) =
-                                ui.allocate_exact_size(vec2(theme::size::HEADER + words_w, theme::size::HEADER), egui::Sense::click());
+                            let (rect, chip) = crate::theme::kit::hand_drawn(
+                                ui,
+                                vec2(theme::size::HEADER + words_w, theme::size::HEADER),
+                                egui::Sense::click(),
+                                &tip,
+                            );
                             if chip.hovered() {
                                 ui.painter().rect_filled(rect, 6.0, theme::CONTROL);
                             }
@@ -276,7 +280,11 @@ impl Shell {
                 let mut x = full.left() + 8.0;
                 let wall = egui::Rect::from_min_max(egui::pos2(x, top), egui::pos2(x + 84.0, bot));
                 x = wall.right() + 4.0;
-                let r = ui.interact(wall, ui.scope_id().with("tab_wall"), egui::Sense::click());
+                let r = crate::theme::kit::name(
+                    ui,
+                    ui.interact(wall, ui.scope_id().with("tab_wall"), egui::Sense::click()),
+                    "Home: your modules and recent files",
+                );
                 let on = module.is_none();
                 tab_shape(&p, wall, on, r.hovered(), theme::ACCENT);
                 theme::kiln_mark(&p, egui::pos2(wall.left() + 20.0, wall.center().y), 0.5, 0.0);
@@ -485,7 +493,9 @@ impl Shell {
                         pop = Some(m);
                     }
                     let xr = egui::Rect::from_center_size(egui::pos2(r.right() - 14.0, r.center().y), vec2(18.0, 18.0));
-                    let xb = ui.interact(xr, ui.scope_id().with(("tab_x", m.id)), egui::Sense::click()).on_hover_text("Close (Ctrl+W)");
+                    let xb =
+                        crate::theme::kit::name(ui, ui.interact(xr, ui.scope_id().with(("tab_x", m.id)), egui::Sense::click()), "Close")
+                            .on_hover_text("Close (Ctrl+W)");
                     if xb.hovered() {
                         clip.rect_filled(xr, 5.0, crate::theme::a(crate::theme::TEXT, 22));
                     }

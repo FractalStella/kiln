@@ -1051,8 +1051,12 @@ impl Tiles {
             let mo = pos2(sr.left(), sr.top() + 18.0);
             let mr = self.draw_map(ctx, &p, mo, z, sr);
             p.rect_stroke(mr, 0.0, Stroke::new(1.0, theme::SEPARATOR), egui::StrokeKind::Outside);
-            let hit =
-                ui.interact(mr, ui.scope_id().with("tiles_live"), egui::Sense::click()).on_hover_text("Click to draw straight on the map");
+            let hit = crate::theme::kit::name(
+                ui,
+                ui.interact(mr, ui.scope_id().with("tiles_live"), egui::Sense::click()),
+                "Click to draw straight on the map",
+            )
+            .on_hover_text("Click to draw straight on the map");
             if hit.clicked() {
                 self.view = View::OnMap;
             }
@@ -1363,7 +1367,12 @@ impl Tiles {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
                     for (k, c) in self.map.palette.iter().enumerate() {
-                        let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::click());
+                        let (r, resp) = crate::theme::kit::hand_drawn(
+                            ui,
+                            vec2(18.0, 18.0),
+                            egui::Sense::click(),
+                            "Click to draw with it, right-click to remove",
+                        );
                         ui.painter().rect_filled(r, 2.0, Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]));
                         if *c == self.color {
                             ui.painter().rect_stroke(r, 2.0, Stroke::new(2.0, theme::ACCENT), egui::StrokeKind::Outside);

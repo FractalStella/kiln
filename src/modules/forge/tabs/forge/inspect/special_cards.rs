@@ -185,7 +185,7 @@ impl Engine {
             for row in ANCHOR_GRID {
                 theme::row(ui, |ui| {
                     for (preset, tip) in row {
-                        let (rect, response) = ui.allocate_exact_size(vec2(26.0, 20.0), egui::Sense::click());
+                        let (rect, response) = crate::theme::kit::hand_drawn(ui, vec2(26.0, 20.0), egui::Sense::click(), tip);
                         let painter: egui::Painter = ui.painter().clone();
                         painter.rect_filled(rect, 4.0, if response.hovered() { theme::CONTROL } else { theme::FIELD });
                         painter.circle_filled(rect.center(), 3.0, theme::ACCENT);

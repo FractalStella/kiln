@@ -593,7 +593,7 @@ fn avatar(ui: &mut egui::Ui, name: &str) -> egui::Response {
 fn swatches(ui: &mut egui::Ui, cur: &mut [u8; 3]) -> bool {
     let mut changed = false;
     for c in PALETTE {
-        let (r, resp) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::click());
+        let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(16.0, 16.0), egui::Sense::click(), "Pick any colour");
         ui.painter().rect_filled(r, 4.0, rgb(c));
         if *cur == c {
             ui.painter().rect_stroke(r.expand(1.5), 5.0, Stroke::new(1.5, theme::TEXT), egui::StrokeKind::Outside);
