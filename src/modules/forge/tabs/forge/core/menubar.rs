@@ -115,7 +115,13 @@ impl Engine {
             }
             self.split_menu(ui);
             // Was in the Stage's View menu (user, 2026-12-21); one switch for the 2D and 3D views.
-            crate::forge_ui::toggle(ui, &mut self.xf.nav.tool, "Run @tool scripts", TOOL_SCRIPTS_TIP);
+            if ui
+                .add(crate::theme::kit::Button::selectable(self.xf.nav.tool, "Run @tool scripts"))
+                .on_hover_text(TOOL_SCRIPTS_TIP)
+                .clicked()
+            {
+                self.xf.nav.tool = !self.xf.nav.tool;
+            }
             self.menu_editor_more(ui, acts);
         });
         crate::theme::kit::menu_button(ui, "Help", |ui| {

@@ -2845,7 +2845,7 @@ fn e2e_editor_prefs_class_reference_search() {
     assert!(docs.member("Node2D", "position").is_some() && docs.member("Node2D", "rotate").is_some());
     let bad: Vec<String> = theme::text_overlaps(h.output())
         .into_iter()
-        .filter(|line| !["View  ▾", "Arrange  ▾", "local", "snap"].iter().any(|under| line.starts_with(&format!("\"{under}\""))))
+        .filter(|line| !["local", "snap"].iter().any(|under| line.starts_with(&format!("\"{under}\""))))
         .collect();
     assert!(bad.is_empty(), "the Reference window overlaps text: {bad:?}");
 }
@@ -5713,8 +5713,13 @@ fn e2e_every_station_with_a_real_project_never_overlaps_text() {
     let mut h = app();
     new_game(&mut h, "2D project", "A project with a rather long name");
     let mut bad = vec![];
-    for place in [STAGE, CODE, PLAY, BUILD, PROJECT] {
-        station(&mut h, place);
+    // "Game settings" is the Project menu's page; the others are buttons on the bar.
+    for place in [STAGE, CODE, PLAY, BUILD, "Game settings"] {
+        if place == "Game settings" {
+            project_page(&mut h);
+        } else {
+            station(&mut h, place);
+        }
         wait_frames(&mut h, 3);
         if place == STAGE {
             add_node_via_dialog(&mut h, "Sprite2D");

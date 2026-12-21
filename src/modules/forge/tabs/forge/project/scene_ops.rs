@@ -14,7 +14,6 @@ pub(super) enum Tk {
     SaveBranch(String),
     SaveRes { path: String, sub: Vec<String>, prop: String },
 }
-#[derive(Clone)]
 /// What the Edit menu and the edit keys do to the picked nodes.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum NodeEdit {
@@ -64,7 +63,6 @@ pub(crate) struct Ops {
     ask: Option<Ask>,
     proj: PathBuf,
     recent: Vec<String>,
-    closed: Vec<String>,
     last: String,
     res_edit: Option<String>,
     kept_tabs: Option<String>,
@@ -262,7 +260,6 @@ impl Engine {
         let o = &mut self.xf.x.ops;
         if o.proj != proj {
             o.proj = proj.clone();
-            o.closed.clear();
             o.last.clear();
             o.recent = std::fs::read_to_string(recent_file(&proj)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
             o.kept_tabs = None;
@@ -271,11 +268,6 @@ impl Engine {
         let o = &mut self.xf.x.ops;
         if cur == o.last {
             return;
-        }
-        if !o.last.is_empty() {
-            let l = o.last.clone();
-            o.closed.retain(|c| *c != l);
-            o.closed.push(l);
         }
         if !cur.is_empty() {
             o.recent.retain(|r| *r != cur);
@@ -716,12 +708,15 @@ impl Engine {
         let into_name: String = if into == "." { scene.tree["n"].as_str().unwrap_or("the scene").to_string() } else { leaf(&into) };
         let any: bool = !targets.is_empty();
         ui.separator();
+        // Cut, Copy and Paste are the system's clipboard keys; Duplicate and Delete can be rebound.
+        let duplicate_keys: String = keymap::binding(&self.xf.x.settings, "duplicate");
+        let delete_keys: String = keymap::binding(&self.xf.x.settings, "delete");
         for (edit, verb, keys) in [
             (NodeEdit::Cut, "Cut", "Ctrl+X"),
             (NodeEdit::Copy, "Copy", "Ctrl+C"),
             (NodeEdit::Paste, "Paste into", "Ctrl+V"),
-            (NodeEdit::Duplicate, "Duplicate", "Ctrl+D"),
-            (NodeEdit::Delete, "Delete", "Delete"),
+            (NodeEdit::Duplicate, "Duplicate", duplicate_keys.as_str()),
+            (NodeEdit::Delete, "Delete", delete_keys.as_str()),
         ] {
             let paste: bool = edit == NodeEdit::Paste;
             let text: String = match (paste, any) {

@@ -128,7 +128,7 @@ impl Engine {
         self.language_menu(&mut child);
         self.heat_menu(&mut child);
         if child
-            .add(crate::theme::kit::Button::selectable(self.xf.stats, "Stats"))
+            .add(crate::theme::kit::Button::new("Stats").selected(self.xf.stats))
             .on_hover_text("Frames per second, draw calls, objects, memory and nodes")
             .clicked()
         {
@@ -188,12 +188,13 @@ impl Engine {
             None => String::new(),
         };
         let following: Option<String> = self.xf.x.play_heat.follow.get(&scene).cloned();
-        let button = crate::theme::kit::Button::selectable(self.xf.x.play_heat.show, "Heat  ▾");
+        let button = crate::theme::kit::Button::new("Heat  ▾").selected(self.xf.x.play_heat.show);
         let resp = crate::theme::kit::MenuButton::from_button(button).config(crate::theme::kit::settings_menu_config()).ui(ui, |ui| {
             crate::forge_ui::toggle(ui, &mut self.xf.x.play_heat.show, "Show the play heat", "");
-            let followed: String = match &following {
-                Some(path) => format!("Following {path}"),
-                None => "Following the node in the player group. Drop a node on Heat to choose another".to_string(),
+            let followed: String = match following.as_deref() {
+                Some(".") => "Following the scene root".to_string(),
+                Some(path) => format!("Following {}", path.rsplit('/').next().unwrap_or(path)),
+                None => "Following the player group".to_string(),
             };
             ui.label(RichText::new(followed).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
             if crate::theme::btn_if(ui, !scene.is_empty(), "Clear this scene's heat").clicked() {
@@ -216,19 +217,20 @@ impl Engine {
     /// The 3D camera menu: how the camera moves, the preview light and the saved views. Projection and facing are on
     /// the corner view cube (and 5); the game camera's view is the Game tab; a selected camera previews itself in a
     /// corner (user, 2026-12-21).
-    fn camera_menu(&mut self, ui: &mut egui::Ui, at: Pos2) {
+    /// Returns the right edge of the menu's button.
+    fn camera_menu(&mut self, ui: &mut egui::Ui, at: Pos2) -> f32 {
         let current_cam: [f32; 6] = self.cam3;
         let mut recall: Option<[f32; 6]> = None;
         let mut remove: Option<usize> = None;
         let mut save_view: bool = false;
         let fly_before: (f32, bool) = (self.xf.x.settings.fly_speed, self.xf.x.settings.inertia);
-        let rename_id = egui::Id::new("forge_view_rename");
+        let rename_id = egui::Id::unique("forge_view_rename");
         let mut renaming: Option<usize> = ui.ctx().data(|d| d.get_temp(rename_id));
         let mut child: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(at, vec2(190.0, 28.0))));
         let (resp, _) =
             crate::theme::kit::MenuButton::new("Camera  ▾").config(crate::theme::kit::settings_menu_config()).ui(&mut child, |ui| {
                 crate::theme::section(ui, "Moving");
-                ui.add(crate::theme::kit::Slider::new(&mut self.xf.x.settings.fly_speed, 0.1..=10.0).text("Fly speed"))
+                ui.add(crate::theme::kit::Slider::new(&mut self.xf.x.settings.fly_speed, 0.1..=10.0).text("Fly speed").suffix("×"))
                     .on_hover_text("How fast the camera moves while you hold the right mouse button");
                 crate::forge_ui::toggle(
                     ui,
@@ -280,9 +282,12 @@ impl Engine {
                 }
             });
         crate::theme::close_menu_on_background_press(ui.ctx(), &resp);
+        let right: f32 = resp.rect.right();
         resp.on_hover_text("Camera: fly speed, preview light and saved views");
         ui.ctx().data_mut(|d| match renaming {
-            Some(index) => d.insert_temp(rename_id, index),
+            Some(index) => {
+                d.insert_temp(rename_id, index);
+            }
             None => d.remove::<usize>(rename_id),
         });
         if fly_before != (self.xf.x.settings.fly_speed, self.xf.x.settings.inertia) {
@@ -301,6 +306,7 @@ impl Engine {
             self.cam3 = cam;
             self.send_cams();
         }
+        right
     }
 
     fn selection_crumbs(&mut self, ui: &mut egui::Ui, area: Rect, clear_of: f32) {
@@ -336,12 +342,13 @@ impl Engine {
     /// The preview language: off, pseudo-language (long accented text to find layout problems) or one of the game's
     /// languages, in one list (user, 2026-12-21).
     fn language_menu(&mut self, ui: &mut egui::Ui) {
+        // Words, not a 文A picture: Kiln's fonts have no CJK glyphs.
         let shown: String = if self.xf.x.pseudoloc {
-            "文A Pseudo".to_string()
+            "Language: pseudo".to_string()
         } else if self.xf.x.preview_locale.is_empty() {
-            "文A".to_string()
+            "Language".to_string()
         } else {
-            format!("文A {}", self.xf.x.preview_locale)
+            format!("Language: {}", self.xf.x.preview_locale)
         };
         let locales: Vec<String> = self.xf.x.locales.clone();
         // (pseudo-language, locale)
@@ -395,7 +402,9 @@ impl Engine {
         let (_, rail_right): (f32, f32) = self.toolbar(ui, area, bar_top, is3d);
         let pill_id = egui::Id::unique("view_pill_width");
         let last_width: f32 = ctx.data(|d| d.get_temp::<f32>(pill_id)).unwrap_or(330.0);
-        let start: f32 = (area.center().x - last_width / 2.0).min(area.right() - last_width - 8.0).max(rail_right + 12.0);
+        let buttons_left: f32 = self.view_buttons(ui, area, bar_top, is3d);
+        // The pill stays clear of the top-right buttons.
+        let start: f32 = (area.center().x - last_width / 2.0).min(buttons_left - last_width - 12.0).max(rail_right + 12.0);
         let pill_at = painter.add(egui::Shape::Noop);
         ui.interact(
             Rect::from_min_size(pos2(start, bar_top + 3.0), vec2(last_width, 40.0)),
@@ -408,11 +417,10 @@ impl Engine {
             self.mode_pill(ui, at(x + 100.0));
             x += 128.0;
         }
-        let buttons_left: f32 = self.view_buttons(ui, area, bar_top, is3d);
         if is3d {
-            self.camera_menu(ui, pos2(x, bar_top + 7.0));
+            x = self.camera_menu(ui, pos2(x, bar_top + 7.0)) + 8.0;
         }
-        let end: f32 = self.toolbar_context(ui, bar_top, x + if is3d { 130.0 } else { 0.0 }, buttons_left - 12.0, is3d);
+        let end: f32 = self.toolbar_context(ui, bar_top, x, buttons_left - 12.0, is3d);
         let pill: Rect = Rect::from_min_max(pos2(start, bar_top + 3.0), pos2(end.max(start + 120.0) + 4.0, bar_top + 43.0));
         painter.set(pill_at, egui::Shape::rect_filled(pill, 10.0, theme::BACKGROUND));
         painter.add(egui::Shape::rect_stroke(pill, 10.0, Stroke::new(1.0, theme::CONTROL), egui::StrokeKind::Inside));
@@ -504,7 +512,9 @@ impl Engine {
         }
         if self.xf.snap {
             let mut step: f32 = self.xf.step;
-            let box_rect: Rect = Rect::from_min_size(area.right_top() + vec2(-128.0, 12.0), vec2(116.0, 26.0));
+            // Under the top-right buttons, and under the view cube in 3D.
+            let below: f32 = if is3d { 190.0 } else { 48.0 };
+            let box_rect: Rect = Rect::from_min_size(area.right_top() + vec2(-128.0, below), vec2(116.0, 26.0));
             let mut snap_ui: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(box_rect));
             snap_ui.horizontal(|ui| {
                 ui.label(RichText::new("grid").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
@@ -722,7 +732,11 @@ impl Engine {
             "lock",
             locked,
             any,
-            if locked { "Unlock the selection  Ctrl+Shift+L" } else { "Lock the selection so the view cannot move it  Ctrl+L" },
+            &if locked {
+                format!("Unlock the selection  {}", keymap::binding(&self.xf.x.settings, "unlock"))
+            } else {
+                format!("Lock the selection so the view cannot move it  {}", keymap::binding(&self.xf.x.settings, "lock"))
+            },
         ) {
             for path in &targets {
                 calls.push(("lock", json!([path, !locked])));
@@ -781,8 +795,13 @@ impl Engine {
             }
         }
         let local_on: bool = self.xf.local;
-        let axes_tip: &str = if local_on { "Local: move along the node's own axes  Z" } else { "Global: move along the world's axes  Z" };
-        if one(ui, &mut x, "local", if local_on { "local" } else { "global" }, local_on, true, axes_tip) {
+        let axes_keys: String = keymap::binding(&self.xf.x.settings, "local");
+        let axes_tip: String = if local_on {
+            format!("Local: move along the node's own axes  {axes_keys}")
+        } else {
+            format!("Global: move along the world's axes  {axes_keys}")
+        };
+        if one(ui, &mut x, "local", if local_on { "local" } else { "global" }, local_on, true, &axes_tip) {
             self.xf.local = !self.xf.local;
         }
         let pivot_on: bool = self.xf.x.arrange.own_origins;
@@ -795,7 +814,8 @@ impl Engine {
             self.xf.x.arrange.own_origins = !self.xf.x.arrange.own_origins;
         }
         let ruler_on: bool = self.xf.x.arrange.ruler_on;
-        if one(ui, &mut x, "ruler", "ruler", ruler_on, true, "Ruler: drag in the view to measure  M") {
+        let ruler_tip: String = format!("Ruler: drag in the view to measure  {}", keymap::binding(&self.xf.x.settings, "ruler"));
+        if one(ui, &mut x, "ruler", "ruler", ruler_on, true, &ruler_tip) {
             self.xf.x.arrange.ruler_on = !self.xf.x.arrange.ruler_on;
             self.xf.x.arrange.ruler = None;
         }
@@ -993,7 +1013,6 @@ impl Engine {
                         ui.close();
                     }
                 });
-                crate::forge_ui::toggle(ui, &mut self.xf.nav.gizmos, "Show bones and helpers", "");
             });
             x += 46.0;
         }
@@ -1012,7 +1031,15 @@ impl Engine {
         };
         if is3d
             && !targets.is_empty()
-            && text_button(ui, &mut x, "Drop to floor", "Drop the selection onto whatever is under it, or onto height 0  PageDown")
+            && text_button(
+                ui,
+                &mut x,
+                "Drop to floor",
+                &format!(
+                    "Drop the selection onto whatever is under it, or onto height 0  {}",
+                    keymap::binding(&self.xf.x.settings, "snap_floor")
+                ),
+            )
         {
             later.push(Act::Call("floor", json!([targets.clone()]), Rk::Mut));
         }
@@ -1024,7 +1051,7 @@ impl Engine {
             let (label, tip) = if through {
                 ("Leave the camera", "Back to the editor camera")
             } else {
-                ("Look through", "See the scene through this camera; moving the view moves the camera")
+                ("Look through camera", "See the scene through this camera; moving the view moves the camera")
             };
             if text_button(ui, &mut x, label, tip) {
                 self.xf.nav.look_through = if through { String::new() } else { sel.clone() };

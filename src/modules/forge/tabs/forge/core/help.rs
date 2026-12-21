@@ -3,31 +3,34 @@ use super::settings::{ACTIONS, NavStyle};
 use super::*;
 use eframe::egui::RichText;
 
-fn mouse_lines(style: NavStyle) -> [(&'static str, &'static str); 6] {
+fn mouse_lines(style: NavStyle) -> [(&'static str, &'static str); 7] {
     match style {
         NavStyle::Unity => [
             ("Look and fly", "Hold the right mouse button, then W A S D, Q E, Shift for fast, wheel for speed"),
             ("Orbit", "Alt + left drag"),
-            ("Pan", "Middle drag"),
+            ("Pan", "Middle drag, or Space + left drag"),
             ("Zoom", "Wheel, or Alt + right drag"),
             ("Frame the selection", "F"),
             ("Pick", "Left click, drag a box to pick several"),
+            ("List the nodes under the pointer", "Alt + right click"),
         ],
         NavStyle::Godot => [
             ("Look and fly", "Hold the right mouse button, then W A S D, Q E, Shift for fast, wheel for speed"),
             ("Orbit", "Middle drag, or Alt + left drag"),
-            ("Pan", "Shift + middle drag"),
+            ("Pan", "Shift + middle drag, or Space + left drag"),
             ("Zoom", "Wheel, or Alt + right drag"),
             ("Frame the selection", "F"),
             ("Pick", "Left click, drag a box to pick several"),
+            ("List the nodes under the pointer", "Alt + right click"),
         ],
         NavStyle::Blender => [
             ("Look and fly", "Hold the right mouse button, then W A S D, Q E, Shift for fast, wheel for speed"),
             ("Orbit", "Middle drag"),
-            ("Pan", "Shift + middle drag"),
+            ("Pan", "Shift + middle drag, or Space + left drag"),
             ("Zoom", "Wheel, or Ctrl + middle drag"),
             ("Frame the selection", "F"),
             ("Pick", "Left click, drag a box to pick several"),
+            ("List the nodes under the pointer", "Alt + right click"),
         ],
     }
 }
