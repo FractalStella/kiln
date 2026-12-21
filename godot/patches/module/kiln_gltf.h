@@ -291,7 +291,7 @@ inline void kiln_register_gltf_scene() {
 }
 
 // The import plugins need the editor's importer, so they stay at the editor level. Kept here so the module can take
-// them out again: only EditorNode clears the importer's static plugin list, and Kiln's engine runs without it, so they
+// them out again: only EditorNode clears the importer's static plugin list, and runs without it (C# glue generation) never clear it, so they
 // outlived ObjectDB and the process spun forever on exit (Godot 4.8, seen as the C# glue step never ending).
 inline Ref<EditorScenePostImportPlugin> &kiln_sounds_plugin() {
 	static Ref<EditorScenePostImportPlugin> plugin;
