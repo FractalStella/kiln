@@ -54,7 +54,7 @@ fn smudge_drags_black_into_the_white_side() {
     brush.vals.set(key::SIZE, 8.0);
     brush.vals.set(key::OPACITY, 100.0);
     brush.vals.set(key::FLOW, 100.0);
-    stroke(&mut pic, &brush, (10.0, 16.0), (26.0, 16.0));
+    stroke(&mut pic, &brush, (10.0, 16.0), (26.0, 16.0)).finish(&mut pic, None);
     assert!(pic.get(22, 16)[0] < 255, "black was carried across: {:?}", pic.get(22, 16));
     assert_eq!(pic.get(30, 2), [255, 255, 255, 255], "far away is untouched");
 }
@@ -66,7 +66,7 @@ fn blur_softens_an_edge() {
     brush.vals.set(key::SIZE, 10.0);
     brush.vals.set(key::OPACITY, 100.0);
     brush.vals.set(key::FLOW, 100.0);
-    stroke(&mut pic, &brush, (16.0, 10.0), (16.0, 22.0));
+    stroke(&mut pic, &brush, (16.0, 10.0), (16.0, 22.0)).finish(&mut pic, None);
     let (l, r) = (pic.get(15, 16)[0], pic.get(16, 16)[0]);
     assert!(l > 0 && r < 255, "the edge went grey: {l} {r}");
 }

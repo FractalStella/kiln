@@ -70,3 +70,14 @@ fn the_textured_presets_use_tips_and_grains_that_exist() {
         }
     }
 }
+
+#[test]
+fn mips_halve_down_to_one_pixel_and_keep_the_average() {
+    let m = Mask { w: 4, h: 2, a: vec![0, 255, 0, 255, 255, 0, 255, 0] };
+    let mips = Mips::new(m.clone());
+    assert_eq!(mips.full(), &m);
+    // Read at its own size, the picture is read as it is; drawn at an eighth (a level sharper than
+    // its size), it is its average.
+    assert_eq!(mips.sample(0.125, 0.25, false, 2.0), m.sample(0.125, 0.25, false));
+    assert!((mips.sample(0.5, 0.5, true, 8.0) - 0.5).abs() < 0.01);
+}

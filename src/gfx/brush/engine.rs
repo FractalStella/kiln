@@ -1,6 +1,6 @@
 use super::model::Brush;
 use super::settings::{CSP, DIR, Dyn, FADE, KILN, PC, PRESS, PS, RAND, ROT, SPEED, TILT, WHEEL};
-use super::tips::Mask;
+use super::tips::{Mask, Mips};
 pub use super::wet::Under;
 use super::wet::{Carry, Wet};
 use crate::gfx::brush::settings::key;
@@ -635,14 +635,18 @@ impl Store for Buf {
     }
 }
 
+/// A brush's pictures, each with its smaller copies so stamps of any size read them without aliasing.
 pub struct Pics {
-    pub tip: Mask,
-    pub grain: Mask,
-    pub dual: Mask,
+    pub tip: Mips,
+    pub grain: Mips,
+    pub dual: Mips,
 }
 impl Pics {
+    pub fn new(tip: Mask, grain: Mask, dual: Mask) -> Pics {
+        Pics { tip: Mips::new(tip), grain: Mips::new(grain), dual: Mips::new(dual) }
+    }
     pub fn of(b: &Brush) -> Pics {
-        Pics { tip: b.tip_picture(), grain: b.mask(1), dual: b.mask(2) }
+        Pics::new(b.tip_picture(), b.mask(1), b.mask(2))
     }
 }
 
@@ -725,10 +729,12 @@ impl Grain {
         (self.sin * c - self.cos * s, self.cos * c + self.sin * s)
     }
     /// The grain at canvas pixel (x, y) under stamp `d`, with `(sin, cos)` from `turned`.
-    fn at(&self, g: &Mask, x: f32, y: f32, d: &Dab, (sin, cos): (f32, f32)) -> f32 {
+    fn at(&self, g: &Mips, x: f32, y: f32, d: &Dab, (sin, cos): (f32, f32)) -> f32 {
         let (px, py) = (x - d.g.0 * self.moving, y - d.g.1 * self.moving);
         let (rx, ry) = (px * cos - py * sin, px * sin + py * cos);
-        let mut v = g.sample(rx / (g.w as f32 * self.scale), ry / (g.h as f32 * self.scale), true);
+        let full = g.full();
+        // Below 100 % scale one canvas pixel spans several grain pixels.
+        let mut v = g.sample(rx / (full.w as f32 * self.scale), ry / (full.h as f32 * self.scale), true, 1.0 / self.scale);
         if self.invert {
             v = 1.0 - v;
         }
@@ -851,6 +857,8 @@ pub fn paint_on<S: Store>(
         let (x0, x1, y0, y1) = (x0 as usize, x1 as usize, y0 as usize, y1 as usize);
         touched = Some(touched.map_or((x0, y0, x1, y1), |t| (t.0.min(x0), t.1.min(y0), t.2.max(x1), t.3.max(y1))));
         let tip = if d.dual { &pics.dual } else { &pics.tip };
+        // How many tip pixels one canvas pixel spans, along the tip's more squeezed side.
+        let tip_texels = (tip.full().w as f32 / (2.0 * d.r.max(0.1))).max(tip.full().h as f32 / (2.0 * ry));
         let turned = grain.turned(d);
         // How much the stamp covers at a pixel after tip, grain and paper, or SKIP where it lays nothing. It reads
         // only the stamp and the pictures, so a big stamp's pixels are worked out on every core.
@@ -881,7 +889,7 @@ pub fn paint_on<S: Store>(
                     ((1.0 - rr) / (1.0 - hard).max(edge)).clamp(0.0, 1.0).powf(1.4)
                 }
             } else {
-                tip.sample(lx * 0.5 + 0.5, ly * 0.5 + 0.5, false)
+                tip.sample(lx * 0.5 + 0.5, ly * 0.5 + 0.5, false, tip_texels)
             };
             if invert && !d.dual {
                 m = if lx * lx + ly * ly <= 1.0 { 1.0 - m } else { 0.0 };
@@ -1362,7 +1370,7 @@ pub fn compose(app: u8, b: &Brush, bufs: &[Buf], look: &Look, done: &[bool], sca
 
 pub fn render(app: u8, b: &Brush, w: usize, h: usize, look: &Look) -> Vec<u8> {
     let scale = (h as f32 * 0.16 / b.num(app, key::SIZE).max(1.0)).min(1.0);
-    let pics = Pics { tip: b.mask(0), grain: b.mask(1), dual: b.mask(2) };
+    let pics = Pics::new(b.mask(0), b.mask(1), b.mask(2));
     let plan = plan(app, b, w as f32, h as f32, scale, look);
     let mut bufs = [Buf::new(w, h), Buf::new(w, h)];
     for (k, buf) in bufs.iter_mut().enumerate() {

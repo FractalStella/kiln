@@ -217,3 +217,53 @@ fn linear_light_blends_saturated_colours_without_darkening() {
     // Opaque paint lands as itself: 0.8 is exactly code 204 (YELLOW's 0.9 sits half way between two codes).
     assert_eq!(onto(BLUE, [1.0, 0.8, 0.0], 1.0, 0, false, false, BlendSpace::Linear, None)[..3], [255, 204, 0]);
 }
+
+/// Draws the same strokes with every built-in brush into one picture, to judge stroke quality by eye (edges, spacing,
+/// curves from sparse pen events). Writes `KILN_SHEET` (a PNG path).
+/// `KILN_SHEET=/tmp/sheet.png cargo test --profile quick --lib stroke_sheet -- --ignored`
+#[test]
+#[ignore]
+fn stroke_sheet() {
+    let Ok(path) = std::env::var("KILN_SHEET") else { return };
+    let brushes = crate::gfx::brush::kiln::builtins();
+    let (w, row) = (1500, 150);
+    let h = row * brushes.len() as i32;
+    let mut c = BenchCanvas { w, h, px: vec![255; (w * h * 4) as usize] };
+    for (i, b) in brushes.iter().enumerate() {
+        let y0 = (i as i32 * row) as f32 + row as f32 * 0.5;
+        // Left: a wave sent as a mouse sends it at speed (about 30 px between events). Right: the same wave, finely.
+        for (x0, step) in [(40.0f32, 30.0f32), (780.0, 2.0)] {
+            let n = (660.0 / step) as i32;
+            let at = |k: i32| {
+                let t = k as f32 / n as f32;
+                ((x0 + t * 660.0, y0 + (t * 9.0).sin() * 45.0), (t * std::f32::consts::PI).sin() * 0.9 + 0.1)
+            };
+            let mut s = Stroke::new(b, at(0).0, [30, 30, 40], [200, 60, 30], false, false, &Group::new());
+            s.dab(&mut c, at(0).0, at(0).1, None);
+            for k in 1..=n {
+                let (p, pr) = at(k);
+                s.move_to(&mut c, p, pr, None, k < n);
+            }
+            s.finish(&mut c, None);
+        }
+    }
+    image::save_buffer(&path, &c.px, w as u32, h as u32, image::ExtendedColorType::Rgba8).unwrap();
+}
+
+fn pt(x: f32, y: f32) -> Pt {
+    Pt { x, y, p: 1.0, tilt: 0.0, az: 0.0, speed: 0.0 }
+}
+
+#[test]
+fn the_curve_between_pen_points_runs_through_them_and_bends_towards_the_next() {
+    let (p0, p1, p2, p3) = (pt(0.0, 0.0), pt(10.0, 0.0), pt(20.0, 10.0), pt(20.0, 20.0));
+    let at = |t| catmull_rom(p0, p1, p2, p3, t);
+    let near = |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).abs() < 1e-3 && (a.1 - b.1).abs() < 1e-3;
+    assert!(near(at(0.0), (10.0, 0.0)) && near(at(1.0), (20.0, 10.0)));
+    // Halfway it bulges past the straight line's midpoint (15, 5), towards the turn.
+    let (x, y) = at(0.5);
+    assert!(x - y > 10.0 - 1e-3 && x > 15.0);
+    // Points on one line stay on it.
+    let (_, y) = catmull_rom(pt(0.0, 0.0), pt(5.0, 0.0), pt(30.0, 0.0), pt(31.0, 0.0), 0.3);
+    assert!(y.abs() < 1e-4);
+}
