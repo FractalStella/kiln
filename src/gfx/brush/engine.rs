@@ -34,7 +34,21 @@ impl Default for Pt {
     fn default() -> Pt {
         // A point with no reading of the pen's wheel or a vanishing point is at their full value, so a brush that
         // follows them is not dimmed by a mouse.
-        Pt { x: 0.0, y: 0.0, p: 0.0, tilt: 0.0, az: 0.0, speed: 0.0, time: 0.0, pin: 0.0, dist: 0.0, fuzz: 0.0, rot: 0.0, tang: 1.0, persp: 1.0 }
+        Pt {
+            x: 0.0,
+            y: 0.0,
+            p: 0.0,
+            tilt: 0.0,
+            az: 0.0,
+            speed: 0.0,
+            time: 0.0,
+            pin: 0.0,
+            dist: 0.0,
+            fuzz: 0.0,
+            rot: 0.0,
+            tang: 1.0,
+            persp: 1.0,
+        }
     }
 }
 
@@ -480,7 +494,8 @@ impl Planner {
                 az: a.az + turn(z.az - a.az) * t,
                 speed: m(a.speed, z.speed),
                 time: m(a.time, z.time),
-                rot: (a.rot + turn(z.rot * std::f32::consts::TAU - a.rot * std::f32::consts::TAU) / std::f32::consts::TAU * t).rem_euclid(1.0),
+                rot: (a.rot + turn(z.rot * std::f32::consts::TAU - a.rot * std::f32::consts::TAU) / std::f32::consts::TAU * t)
+                    .rem_euclid(1.0),
                 tang: m(a.tang, z.tang),
                 persp: m(a.persp, z.persp),
                 ..a

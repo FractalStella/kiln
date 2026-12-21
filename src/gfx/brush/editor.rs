@@ -149,14 +149,18 @@ fn dynamic(ui: &mut egui::Ui, v: &mut Vals, s: &'static S, view: View, changed: 
     // With several inputs on: how they combine, and a curve for each of them.
     if (d.src & GRADED).count_ones() > 1 {
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Combine").color(theme::TEXT_SECONDARY)).on_hover_text("How the pen inputs together set the value");
+            ui.label(egui::RichText::new("Combine").color(theme::TEXT_SECONDARY))
+                .on_hover_text("How the pen inputs together set the value");
             let mut mix = (d.mix as usize).min(MIXES.len() - 1);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                crate::theme::kit::ComboBox::from_id_salt((view.owner, s.id, "combine")).width(COMBO_W).selected_text(MIXES[mix]).show_ui(ui, |ui| {
-                    for (i, o) in MIXES.iter().enumerate() {
-                        crate::theme::kit::selectable_value(ui, &mut mix, i, *o);
-                    }
-                });
+                crate::theme::kit::ComboBox::from_id_salt((view.owner, s.id, "combine")).width(COMBO_W).selected_text(MIXES[mix]).show_ui(
+                    ui,
+                    |ui| {
+                        for (i, o) in MIXES.iter().enumerate() {
+                            crate::theme::kit::selectable_value(ui, &mut mix, i, *o);
+                        }
+                    },
+                );
             });
             d.mix = mix as u8;
         });
