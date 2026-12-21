@@ -172,7 +172,7 @@ pub fn picture(ui: &mut egui::Ui, brush: &mut Brush, slot: u8, owner: &str) {
             )
             .clicked()
             {
-                crate::ui::files::pick(&pick_key, || {
+                crate::ui::files::pick(&pick_key, move || {
                     let mut exts = crate::imgfmt::EXTS.to_vec();
                     if slot != GRAIN {
                         exts.extend(["gbr", "gih"]);

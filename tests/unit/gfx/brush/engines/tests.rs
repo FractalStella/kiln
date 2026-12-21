@@ -57,6 +57,7 @@ fn curve_lines_join_near_stamps_only() {
         back: (0.0, 0.0),
         sharp: 0.0,
         soft: 0.0,
+        frame: 0,
     };
     let mut out = vec![];
     c.lines(&[(0.0, 0.0), (500.0, 0.0)], (10.0, 0.0), 20.0, &base, &mut out);
