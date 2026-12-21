@@ -373,6 +373,7 @@ enum Cmd {
     About,
     Messages,
     Usage,
+    ControlNames,
     Here(usize),
     // Index into the current tab's `actions()`.
     Action(usize),
@@ -710,6 +711,9 @@ impl Shell {
                     },
                 );
             }
+            if take_key(ctx, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::L) {
+                toggle_control_names();
+            }
             let m = egui::Modifiers::COMMAND;
             ko = take_key(ctx, m, egui::Key::O);
             kf1 = take_key(ctx, egui::Modifiers::NONE, egui::Key::F1);
@@ -1016,6 +1020,18 @@ impl Shell {
             ctx.request_repaint();
         }
     }
+}
+
+/// Shows or hides every control's name over it (Ctrl+Shift+L or the palette), for checking names by eye.
+fn toggle_control_names() {
+    notify(
+        Level::Info,
+        if crate::ui::usage::toggle_names() {
+            "Control names shown over every control (red outline: no name) - Ctrl+Shift+L hides them"
+        } else {
+            "Control names hidden"
+        },
+    );
 }
 
 /// Whether the shell takes Ctrl+N as New project: only in a module with files whose shown tab does not make its own

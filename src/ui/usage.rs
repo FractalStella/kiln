@@ -187,6 +187,8 @@ struct Live {
     changed: HashMap<(String, String), Instant>,
     // Titles of Kiln's own windows: controls inside them are shown in `KILN`, not in the module under them.
     kiln_windows: Vec<String>,
+    // Controls of each window's last frame for the names overlay: (area, name; empty when it has none).
+    named: HashMap<egui::ViewportId, Vec<(egui::Rect, String)>>,
     // Whether accessibility was turned on by counting (so turning counting off turns it off again).
     tree_ours: bool,
     // Click events already counted in a viewport's current pass: (pass number, events read).
@@ -196,6 +198,11 @@ struct Live {
 }
 
 static ON: AtomicBool = AtomicBool::new(false);
+// Control names overlay (Ctrl+Shift+L): every control's name painted over it, for checking names by eye.
+static NAMES: AtomicBool = AtomicBool::new(false);
+// The overlay's label text size and padding; it sits on the debug layer, so it never moves the layout.
+const NAME_TEXT: f32 = crate::theme::text::SMALL;
+const NAME_PAD: f32 = crate::theme::SPACE_XS;
 static LIVE: Mutex<Option<Live>> = Mutex::new(None);
 
 fn with<R>(f: impl FnOnce(&mut Live) -> R) -> Option<R> {
@@ -217,6 +224,7 @@ pub fn start(dir: Option<&Path>, on: bool) {
         changed: HashMap::new(),
         kiln_windows: Vec::new(),
         tree_ours: false,
+        named: HashMap::new(),
         read: HashMap::new(),
         place: String::new(),
         tick: None,
@@ -225,6 +233,16 @@ pub fn start(dir: Option<&Path>, on: bool) {
         *g = Some(live);
     }
     ON.store(on && dir.is_some(), Ordering::Relaxed);
+}
+
+/// Shows or hides the control names overlay; returns whether it is now shown.
+pub fn toggle_names() -> bool {
+    !NAMES.fetch_xor(true, Ordering::Relaxed)
+}
+
+/// Whether the control names overlay is shown.
+pub fn names_shown() -> bool {
+    NAMES.load(Ordering::Relaxed)
 }
 
 pub fn is_on() -> bool {
@@ -380,7 +398,7 @@ impl egui::Plugin for Shown {
     }
 
     fn on_begin_pass(&mut self, ui: &mut egui::Ui) {
-        let on = is_on();
+        let on = is_on() || names_shown();
         let ctx = ui.ctx().clone();
         let flip = with(|l| {
             let flip = on != l.tree_ours;
@@ -398,12 +416,25 @@ impl egui::Plugin for Shown {
         }
     }
 
+    fn on_end_pass(&mut self, ui: &mut egui::Ui) {
+        if !names_shown() {
+            return;
+        }
+        let ctx = ui.ctx().clone();
+        let Some(named) = with(|l| l.named.get(&ctx.viewport_id()).cloned()) else { return };
+        paint_names(&ctx, &named.unwrap_or_default());
+    }
+
     fn output_hook(&mut self, ctx: &egui::Context, output: &mut egui::FullOutput) {
+        let Some(update) = output.platform_output.accesskit_update.as_ref() else { return };
+        let vp = ctx.viewport_id();
+        if names_shown() {
+            let named = named_areas(&update.nodes);
+            with(|l| l.named.insert(vp, named));
+        }
         if !is_on() {
             return;
         }
-        let Some(update) = output.platform_output.accesskit_update.as_ref() else { return };
-        let vp = ctx.viewport_id();
         let Some((module, kiln_windows)) = with(|l| (l.module_of.get(&vp).cloned(), l.kiln_windows.clone())) else { return };
         let module = module.unwrap_or_else(|| HOME.to_string());
         let found = shown_controls(&update.nodes, &kiln_windows);
@@ -415,6 +446,37 @@ impl egui::Plugin for Shown {
             }
         });
     }
+}
+
+// Each control's name in a small plate at its top-left corner, on the debug layer above everything. Controls with
+// an empty name get a red outline instead, so they are easy to find.
+fn paint_names(ctx: &egui::Context, named: &[(egui::Rect, String)]) {
+    use crate::theme;
+    let p = ctx.layer_painter(egui::LayerId::debug());
+    let font = egui::FontId::proportional(NAME_TEXT);
+    for (rect, name) in named {
+        if name.trim().is_empty() {
+            p.rect_stroke(*rect, 0.0, egui::Stroke::new(theme::BORDER_WIDTH, theme::DANGER), egui::StrokeKind::Inside);
+            continue;
+        }
+        let galley = p.layout_no_wrap(name.clone(), font.clone(), theme::TEXT);
+        let plate = egui::Rect::from_min_size(rect.min, galley.size() + egui::vec2(NAME_PAD * 2.0, 0.0));
+        p.rect_filled(plate, NAME_PAD, theme::a(theme::BACKGROUND, theme::CHROME_ALPHA));
+        p.galley(plate.min + egui::vec2(NAME_PAD, 0.0), galley, theme::TEXT);
+    }
+}
+
+/// Every control of a frame's accessibility tree with its area and name (empty when it has none).
+pub fn named_areas(nodes: &[(egui::accesskit::NodeId, egui::accesskit::Node)]) -> Vec<(egui::Rect, String)> {
+    nodes
+        .iter()
+        .filter(|(_, n)| is_control(n.role()))
+        .filter_map(|(_, n)| {
+            let b = n.bounds()?;
+            let rect = egui::Rect::from_min_max(egui::pos2(b.x0 as f32, b.y0 as f32), egui::pos2(b.x1 as f32, b.y1 as f32));
+            Some((rect, n.label().unwrap_or_default().to_string()))
+        })
+        .collect()
 }
 
 fn is_control(role: egui::accesskit::Role) -> bool {

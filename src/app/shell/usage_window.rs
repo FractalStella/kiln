@@ -89,7 +89,7 @@ impl Shell {
         }
     }
 
-    fn set_usage(&mut self, on: bool) {
+    pub(super) fn set_usage(&mut self, on: bool) {
         self.prefs.usage = Some(on);
         usage::set_on(on);
         if let Some(dir) = &self.data_dir {
