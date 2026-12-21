@@ -208,8 +208,8 @@ impl Paint {
                 }
                 Tool::Move => d.mv = Some(self.carry(doc, ctrl)),
                 Tool::Wand | Tool::ColourRange => {
-                    // The wand finds the touching area (or, Contiguous off, the colour) on the layer or the whole
-                    // picture; Colour range always the colour, on the picture its options name (QA-0259).
+                    // The wand finds the touching area on the layer or the whole picture; Colour range the colour
+                    // wherever it is, on the picture its options name (QA-0259).
                     let range = tool == Tool::ColourRange;
                     let from = match (range, eo.wand_all) {
                         (true, _) => eo.range_from,
@@ -221,7 +221,7 @@ impl Paint {
                     let picked: Vec<u32> =
                         if self.layer_marks_doc == Some(doc.id) { self.layer_marks.iter().copied().collect() } else { vec![] };
                     let src = doc.sampled(from, &picked);
-                    let spans = if eo.wand_contig && !range {
+                    let spans = if !range {
                         super::fill::region(&src, w, h, x, y, eo.tol, None, eo.fill_gap, 0)
                     } else {
                         ops::colour_spans(&src, w, h, x, y, eo.tol)
