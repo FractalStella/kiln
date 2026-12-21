@@ -139,3 +139,9 @@ fn new_scripts_match_their_class() {
         assert_eq!(s.matches('{').count(), s.matches('}').count());
     }
 }
+
+#[test]
+fn the_sdk_version_always_has_three_numbers() {
+    assert_eq!(sdk_version_of("4.8"), "4.8.0");
+    assert_eq!(sdk_version_of("4.8.1"), "4.8.1");
+}

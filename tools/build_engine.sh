@@ -18,9 +18,9 @@ case "$PLATFORM" in
 esac
 : "${GODOT_SRC:?set GODOT_SRC to a Godot checkout of the version in godot/patches/VERSION}"
 # An old clone left from the previous Godot version would build, then fail in Kiln: stop here instead.
-WANT="$(cat godot/patches/VERSION)"
-HAVE="$(sed -nE 's/^(major|minor|patch) = ([0-9]+)$/\2/p' "$GODOT_SRC/version.py" | paste -sd.)"
-[ "${HAVE%.0}" = "$WANT" ] || { echo "GODOT_SRC is Godot $HAVE, Kiln needs $WANT (godot/patches/VERSION): delete it or check out $WANT-stable"; exit 1; }
+WANT="$(tr -d '\r\n' < godot/patches/VERSION)"
+HAVE="$(tr -d '\r' < "$GODOT_SRC/version.py" | sed -nE 's/^(major|minor|patch) = ([0-9]+)$/\2/p' | paste -sd.)"
+[ "$HAVE" = "$WANT" ] || [ "$HAVE" = "$WANT.0" ] || { echo "GODOT_SRC is Godot $HAVE, Kiln needs $WANT (godot/patches/VERSION): delete it or check out $WANT-stable"; exit 1; }
 # Same id as build/app.rs: every patch file but README.md.
 STAMP="$(git ls-tree -r HEAD godot/patches | grep -v '/README.md$' | git hash-object --stdin)"
 # Kiln's logo in place of Godot's default pictures (splash, window icon, Windows .ico, Android icons), at their own sizes.

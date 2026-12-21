@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 KILN="$(pwd)"
 GODOT_SRC="${GODOT_SRC:-$KILN/../kiln-godot-windows-src}"
-[ -e "$GODOT_SRC/.git" ] || git clone --depth 1 --branch "$(cat godot/patches/VERSION)-stable" https://github.com/godotengine/godot "$GODOT_SRC"
+[ -e "$GODOT_SRC/.git" ] || git clone --depth 1 --branch "$(tr -d '\r\n' < godot/patches/VERSION)-stable" https://github.com/godotengine/godot "$GODOT_SRC"
 GODOT_SRC="$GODOT_SRC" tools/build_engine.sh windows
 cd "$GODOT_SRC"
 OUT="$KILN/dist/engine-pack-windows"

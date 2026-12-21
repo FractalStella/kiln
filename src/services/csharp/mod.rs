@@ -7,7 +7,10 @@ use std::path::{Path, PathBuf};
 
 /// Godot.NET.Sdk's NuGet version for Kiln's Godot ("4.8.0" for 4.8, "4.8.1" for 4.8.1).
 pub fn sdk_version() -> String {
-    let v = crate::project::godot::VERSION;
+    sdk_version_of(crate::project::godot::VERSION)
+}
+
+fn sdk_version_of(v: &str) -> String {
     if v.matches('.').count() == 1 { format!("{v}.0") } else { v.to_string() }
 }
 pub const ENGINE_BINARY: &str = if cfg!(windows) { "kiln-godot-mono.exe" } else { "kiln-godot-mono" };

@@ -6,7 +6,7 @@ set -euo pipefail
 export MSYS_NO_PATHCONV=1
 cd "$(dirname "$0")/.."
 DEST="${1:-target/godot-docs}"
-TAG="$(cat godot/patches/VERSION)-stable"
+TAG="$(tr -d '\r\n' < godot/patches/VERSION)-stable"
 [ -f "$DEST/doc/classes/Object.xml" ] && [ -d "$DEST/editor/icons" ] && [ -f "$DEST/AUTHORS.md" ] && [ "$(cat "$DEST/.kiln-tag" 2>/dev/null)" = "$TAG" ] && { echo "already there: $DEST"; exit 0; }
 rm -rf "$DEST"; mkdir -p "$DEST"; cd "$DEST"
 git init -q

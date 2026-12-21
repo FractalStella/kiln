@@ -20,7 +20,7 @@ NUPKGS="$KILN/dist/csharp-nupkgs"
 JOBS="${KILN_BUILD_JOBS:-12}"
 SCONS="${KILN_SCONS:-$KILN/../godot-venv/bin/scons}"
 for s in "$SRC" $([ "$TESTS" = yes ] || echo "$WSRC"); do
-    [ -e "$s/.git" ] || git clone --depth 1 --branch "$(cat "$KILN/godot/patches/VERSION")-stable" https://github.com/godotengine/godot "$s"
+    [ -e "$s/.git" ] || git clone --depth 1 --branch "$(tr -d '\r\n' < "$KILN/godot/patches/VERSION")-stable" https://github.com/godotengine/godot "$s"
 done
 rm -rf "$NUPKGS"; mkdir -p "$NUPKGS"
 # Export templates for C# games, built in a checkout build_engine.sh already patched. Not build_templates.sh: that
