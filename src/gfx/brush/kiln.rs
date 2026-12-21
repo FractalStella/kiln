@@ -220,7 +220,8 @@ const DYNAMICS: &[(&str, &[(Key, Dyn)])] = &[
     ("Speed ink", &[(key::SIZE_DYN, dy(PRESS | SPEED, 0.25, 1.0, false))]),
     ("Twist bristle", &[(key::ANGLE_DYN, dy(DIR | SPEED, 0.4, 1.0, false))]),
     ("Ribbon pen", &[(key::ANGLE_DYN, dy(DIR, 0.0, 1.0, false)), (key::SIZE_DYN, dy(PRESS, 0.5, 1.0, false))]),
-    ("Blending brush", &[(key::WET_LOAD_DYN, dy(PRESS, 0.0, 1.6, false)), (key::WET_DYN, dy(PRESS, 0.1, 1.0, true))]),
+    // A full press picks up nothing: even a little of the canvas mixed in like pigment dulls the brush colour.
+    ("Blending brush", &[(key::WET_LOAD_DYN, dy(PRESS, 0.0, 1.6, false)), (key::WET_DYN, dy(PRESS, 0.0, 1.0, true))]),
     ("Watercolour blend", &[(key::WET_LOAD_DYN, dy(PRESS, 0.1, 1.3, false)), (key::WET_DYN, dy(PRESS, 0.3, 1.0, true))]),
     ("Mixer brush", &[(key::ANGLE_DYN, dy(DIR, 0.0, 1.0, false)), (key::WET_LOAD_DYN, dy(PRESS, 0.2, 1.0, false))]),
     // Existing paints, tuned so a light touch blends what is on the canvas instead of only laying thinner paint.
