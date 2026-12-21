@@ -32,7 +32,18 @@ const CURVE_H: f32 = 48.0;
 const CURVE_RANGE: std::ops::RangeInclusive<f32> = 0.2..=5.0;
 
 /// One setting `s` of `brush`, as its kind asks.
+/// One setting's row, greyed with the reason when it does nothing with the brush as it is (`needs`), so Paint and
+/// the Brushes module grey the same rows.
 pub fn row(ui: &mut egui::Ui, brush: &mut Brush, s: &'static S, view: View) {
+    match needs(&brush.vals, s.id) {
+        Some(why) => {
+            theme::enabled_group(ui, false, &why, |ui| shown_row(ui, brush, s, view));
+        }
+        None => shown_row(ui, brush, s, view),
+    }
+}
+
+fn shown_row(ui: &mut egui::Ui, brush: &mut Brush, s: &'static S, view: View) {
     if !view.badges {
         return row_body(ui, brush, s, view);
     }
@@ -266,32 +277,41 @@ pub fn reset_menu(r: &egui::Response, v: &mut Vals, id: Key) {
     });
 }
 
-/// Every setting of table section `sec` that `view` shows, but those in `skip` (listed by hand elsewhere), each
-/// greyed while the switch it needs is off.
+/// Every setting of table section `sec` that `view` shows, but those in `skip` (listed by hand elsewhere).
 pub fn table(ui: &mut egui::Ui, brush: &mut Brush, view: View, sec: &str, skip: &[Key]) {
     for s in TABLE.iter().filter(|s| s.sec == sec && s.apps & view.apps != 0 && s.id != key::PAINT_APP && !skip.contains(&s.id)) {
-        match needs(s.id) {
-            Some((on, why)) => {
-                let enabled = brush.vals.on(on);
-                theme::enabled_group(ui, enabled, why, |ui| row(ui, brush, s, view));
-            }
-            None => row(ui, brush, s, view),
-        }
+        row(ui, brush, s, view);
     }
 }
 
-/// The switch a setting only works with, and why it is greyed without it.
-pub fn needs(id: Key) -> Option<(Key, &'static str)> {
+/// The stroke engine that replaces the stamps, if any: the first switched on, as `engines::Other::of` picks it.
+fn engine_on(v: &Vals) -> Option<(Key, &'static str)> {
+    [(key::SHAPE_ON, "Fill the shape"), (key::PARTICLE_ON, "Use a particle swarm"), (key::SKETCH_ON, "Use sketch lines")]
+        .into_iter()
+        .find(|(k, _)| v.on(*k))
+}
+
+/// Why setting `id` does nothing with the brush as it is, if it does nothing: its row is greyed with this reason.
+pub fn needs(v: &Vals, id: Key) -> Option<String> {
+    let first = |k: Key, label: &str| (!v.on(k)).then(|| format!("Turn on {label} first"));
+    let engine = engine_on(v);
+    let replaced = || engine.map(|(_, label)| format!("{label} is on: it draws the stroke instead of stamps"));
     match id {
-        key::GRAIN_TURN => Some((key::GRAIN_MOVING, "Turn on Grain per stamp first: a texture fixed to the canvas cannot turn")),
-        key::SHAPE_SMOOTH | key::SHAPE_SPEED | key::SHAPE_WOBBLE | key::SHAPE_HARD => Some((key::SHAPE_ON, "Turn on Fill the shape first")),
+        key::GRAIN_TURN => {
+            (!v.on(key::GRAIN_MOVING)).then(|| "Turn on Grain per stamp first: a texture fixed to the canvas cannot turn".into())
+        }
+        key::BRISTLES_ON | key::SPRAY_ON | key::DUAL_ON => replaced(),
+        key::PARTICLE_ON | key::SKETCH_ON => {
+            engine.filter(|(k, _)| *k != id).map(|(_, label)| format!("{label} is on: one stroke engine draws at a time"))
+        }
+        key::SHAPE_SMOOTH | key::SHAPE_SPEED | key::SHAPE_WOBBLE | key::SHAPE_HARD => first(key::SHAPE_ON, "Fill the shape"),
         key::PARTICLE_COUNT
         | key::PARTICLE_WEIGHT
         | key::PARTICLE_DX
         | key::PARTICLE_DY
         | key::PARTICLE_GRAVITY
         | key::PARTICLE_ITER
-        | key::PARTICLE_WIDTH => Some((key::PARTICLE_ON, "Turn on Use particles first")),
+        | key::PARTICLE_WIDTH => first(key::PARTICLE_ON, "Use a particle swarm").or_else(|| needs(v, key::PARTICLE_ON)),
         key::SKETCH_REACH
         | key::SKETCH_DENSITY
         | key::SKETCH_WIDTH
@@ -299,16 +319,14 @@ pub fn needs(id: Key) -> Option<(Key, &'static str)> {
         | key::SKETCH_NEAR_MORE
         | key::SKETCH_NEAR_DARK
         | key::SKETCH_RAND_COLOUR
-        | key::SKETCH_RAND_OPACITY => Some((key::SKETCH_ON, "Turn on Use sketch lines first")),
-        key::BRISTLE_COUNT
-        | key::BRISTLE_SIZE
-        | key::BRISTLE_DRY
-        | key::BRISTLE_JIT
-        | key::BRISTLE_PRESS_INK
-        | key::BRISTLE_FADES
-        | key::BRISTLE_GREYS
-        | key::BRISTLE_SOAK
-        | key::BRISTLE_PICKUP => Some((key::BRISTLES_ON, "Turn on Use bristles first")),
+        | key::SKETCH_RAND_OPACITY => first(key::SKETCH_ON, "Use sketch lines").or_else(|| needs(v, key::SKETCH_ON)),
+        key::BRISTLE_COUNT | key::BRISTLE_SIZE | key::BRISTLE_DRY | key::BRISTLE_JIT | key::BRISTLE_SOAK | key::BRISTLE_PICKUP => {
+            first(key::BRISTLES_ON, "Use bristles").or_else(replaced)
+        }
+        // These only tell how a hair runs dry, which it never does at Runs dry 0.
+        key::BRISTLE_PRESS_INK | key::BRISTLE_FADES | key::BRISTLE_GREYS => first(key::BRISTLES_ON, "Use bristles")
+            .or_else(replaced)
+            .or_else(|| (v.num(key::BRISTLE_DRY) <= 0.0).then(|| "Set Runs dry above 0 first".into())),
         _ => None,
     }
 }

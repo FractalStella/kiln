@@ -124,12 +124,15 @@ impl Paint {
             ui.spacing_mut().item_spacing.x = 0.0;
             ui.allocate_ui_with_layout(vec2(LIST_W, body_h), egui::Layout::top_down(egui::Align::Min), |ui| {
                 ui.set_min_size(vec2(LIST_W, body_h));
-                ui.spacing_mut().item_spacing.y = 0.0;
-                for s in SECTIONS.iter().filter(|s| shows(*s)) {
-                    if section_row(ui, s.0, s.1, s.2, sec == s.0).clicked() {
-                        sec = s.0;
+                // Scrolls when the window is too short for every section (a big UI scale on a low screen).
+                egui::ScrollArea::vertical().id_salt("paint_brush_drop_sections").auto_shrink([false, false]).show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    for s in SECTIONS.iter().filter(|s| shows(*s)) {
+                        if section_row(ui, s.0, s.1, s.2, sec == s.0).clicked() {
+                            sec = s.0;
+                        }
                     }
-                }
+                });
             });
             line(ui, vec2(theme::BORDER_WIDTH, body_h));
             ui.allocate_ui_with_layout(vec2(ui.available_width(), body_h), egui::Layout::top_down(egui::Align::Min), |ui| {

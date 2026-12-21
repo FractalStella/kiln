@@ -70,7 +70,7 @@ fn sketch_joins_go_back_over_earlier_points() {
 
 #[test]
 fn dry_hairs_stop_laying_paint() {
-    let mut b = builtin("Soaked bristles");
+    let mut b = builtin("Streaky bristles");
     b.vals.set(key::BRISTLE_SOAK, 0.0);
     b.vals.set(key::BRISTLE_PICKUP, 0.0);
     b.vals.set(key::BRISTLE_DRY, 100.0);
@@ -83,8 +83,9 @@ fn dry_hairs_stop_laying_paint() {
 
 #[test]
 fn soaked_hairs_take_the_canvas_colour() {
-    let mut b = builtin("Soaked bristles");
+    let mut b = builtin("Streaky bristles");
     b.vals.set(key::BRISTLE_DRY, 0.0);
+    b.vals.set(key::BRISTLE_SOAK, 1.0);
     // Background 0 is the light preview paper: soaked hairs carry it, not the black brush colour.
     let line: Vec<Pt> = (0..40).map(|i| Pt { x: 20.0 + i as f32, y: 40.0, p: 0.8, ..Pt::default() }).collect();
     let dabs = plan_strokes(KILN, &b, 80.0, 80.0, 1.0, &LOOK, &[line]);

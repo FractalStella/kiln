@@ -7,6 +7,7 @@ pub mod particle;
 pub mod shape;
 pub mod sketch;
 
+pub use super::engine::Rng;
 use super::engine::{Dab, Look, Pt, dynf};
 use super::model::Brush;
 use super::settings::{KILN, key};
@@ -24,7 +25,8 @@ impl Other {
         if app != KILN {
             return None;
         }
-        let rng = Rng::new(seed);
+        // Its own stream from the stroke's seed: mirrored copies of a stroke share it, so they match.
+        let rng = Rng(0x6C8E_9CF5 ^ seed.wrapping_add(7).wrapping_mul(0x9E37_79B9) | 1);
         if b.on(app, key::SHAPE_ON) {
             Some(Other::Shape(shape::Shape::new(rng)))
         } else if b.on(app, key::PARTICLE_ON) {
@@ -39,11 +41,13 @@ impl Other {
     /// Stamps for the piece of line from `a` to `z` (`a == z` on the stroke's first call, and while the pen rests).
     pub fn walk(&mut self, b: &Brush, look: &Look, scale: f32, a: Pt, z: Pt, out: &mut Vec<Dab>) {
         let ctx = Ctx { b, look, size: (b.num(KILN, key::SIZE) * scale).max(0.5), scale };
+        let start = out.len();
         match self {
             Other::Shape(s) => s.walk(&ctx, a, z, out),
             Other::Particles(p) => p.walk(&ctx, a, z, out),
             Other::Sketch(s) => s.walk(&ctx, a, z, out),
         }
+        out.truncate(start + MOST_PER_PIECE);
     }
 }
 
@@ -101,8 +105,9 @@ pub fn dab(x: f32, y: f32, r: f32, alpha: f32, cap: f32, col: [f32; 3], hard: f3
 }
 
 /// A straight line of round stamps from `a` to `z`, `r` wide each side; the stamps sit closer than their radius, so
-/// the line reads as one mark.
+/// the line reads as one mark. Never thinner than a pixel, or a fine line on a shrunk preview would vanish.
 pub fn line(out: &mut Vec<Dab>, a: (f32, f32), z: (f32, f32), r: f32, alpha: f32, cap: f32, col: [f32; 3], hard: f32) {
+    let r = r.max(0.5);
     let length = (z.0 - a.0).hypot(z.1 - a.1);
     let step = (r * 0.6).max(0.35);
     let n = (length / step).ceil().max(1.0) as usize;
@@ -112,23 +117,13 @@ pub fn line(out: &mut Vec<Dab>, a: (f32, f32), z: (f32, f32), r: f32, alpha: f32
     }
 }
 
-/// The engines' own random numbers, from the stroke's seed: mirrored copies of a stroke share the seed, so they
-/// match, and a stroke drawn again when it ends comes out the same.
-pub struct Rng(u32);
-impl Rng {
-    pub fn new(seed: u32) -> Rng {
-        Rng(0x6C8E_9CF5 ^ seed.wrapping_add(7).wrapping_mul(0x9E37_79B9) | 1)
-    }
-    /// 0 to 1.
-    pub fn f(&mut self) -> f32 {
-        let mut x = self.0;
-        x ^= x << 13;
-        x ^= x >> 17;
-        x ^= x << 5;
-        self.0 = x;
-        (x >> 8) as f32 / (1u32 << 24) as f32
-    }
+/// Whether the brush draws with one of these engines instead of stamps.
+pub fn replaces_stamps(app: u8, b: &Brush) -> bool {
+    app == KILN && (b.on(app, key::SHAPE_ON) || b.on(app, key::PARTICLE_ON) || b.on(app, key::SKETCH_ON))
 }
+
+/// Most stamps one piece of line may add, so the largest swarm or the densest sketch cannot stall the pen.
+const MOST_PER_PIECE: usize = 60_000;
 
 /// Points spaced `step` apart along `a`..`z`, carrying on from `left`, the distance still to go from the last piece
 /// (which is updated). Pressure and the other pen values are blended along the piece.

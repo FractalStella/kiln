@@ -81,9 +81,10 @@ pub struct Dab {
     pub soft: f32,
 }
 
-struct Rng(u32);
+/// The stroke engines' random numbers (xorshift), from a seed, so a stroke drawn again comes out the same.
+pub(super) struct Rng(pub(super) u32);
 impl Rng {
-    fn f(&mut self) -> f32 {
+    pub(super) fn f(&mut self) -> f32 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 17;
         self.0 ^= self.0 << 5;
@@ -1452,7 +1453,8 @@ impl Finish {
             op: b.num(app, key::OPACITY) / 100.0,
             mode: if app == PC { b.pick(app, key::PC_RENDER) } else { 0 },
             blend: b.pick(app, key::BLEND),
-            dual_on: b.on(app, key::DUAL_ON),
+            // An engine that replaces the stamps lays no second tip: Dual brush would erase its whole stroke.
+            dual_on: b.on(app, key::DUAL_ON) && !super::engines::replaces_stamps(app, b),
             dmode: b.pick(app, key::DUAL_BLEND),
             noise: app == PS && b.on(app, key::NOISE),
         }

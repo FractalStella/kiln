@@ -36,7 +36,7 @@ impl Particles {
     pub fn walk(&mut self, ctx: &Ctx, a: Pt, z: Pt, out: &mut Vec<Dab>) {
         let b = ctx.b;
         if self.list.is_empty() {
-            let n = b.num(KILN, key::PARTICLE_COUNT).round().clamp(1.0, 1000.0) as usize;
+            let n = b.num(KILN, key::PARTICLE_COUNT).round().clamp(1.0, 300.0) as usize;
             let r = ctx.size * 0.5;
             let rng = &mut self.rng;
             self.list = (0..n)
@@ -48,7 +48,7 @@ impl Particles {
             self.pen = (a.x, a.y);
         }
         let pts = if a.x == z.x && a.y == z.y { vec![z] } else { samples(a, z, (ctx.size * STEP).max(1.0), &mut self.left) };
-        let iters = b.num(KILN, key::PARTICLE_ITER).round().clamp(1.0, 50.0) as usize;
+        let iters = b.num(KILN, key::PARTICLE_ITER).round().clamp(1.0, 20.0) as usize;
         let (fx, fy) = (b.num(KILN, key::PARTICLE_DX) / 100.0, b.num(KILN, key::PARTICLE_DY) / 100.0);
         let gravity = b.num(KILN, key::PARTICLE_GRAVITY) / 100.0 * 0.05 * ctx.scale;
         let weight = b.num(KILN, key::PARTICLE_WEIGHT) / 100.0;

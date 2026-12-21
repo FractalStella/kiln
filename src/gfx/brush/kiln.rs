@@ -404,9 +404,9 @@ const DEFS: &[Def] = &[
         ..BASE
     },
     Def {
-        name: "Soaked bristles",
+        name: "Streaky bristles",
         group: "Wet and blend",
-        note: "Hairs that soak up the colours under them and drag them out until they run dry",
+        note: "Hairs that drag the colours they pass into streaks and grey out as they run dry",
         soft: Soft { size: 36.0, hardness: 0.8, flow: 1.0, roundness: 0.5, angle: 90.0, steady: 0.2, ..ROUND },
         set: &[
             (key::BRISTLES_ON, 1.0),
@@ -414,8 +414,7 @@ const DEFS: &[Def] = &[
             (key::BRISTLE_SIZE, 12.0),
             (key::BRISTLE_JIT, 60.0),
             (key::BRISTLE_DRY, 45.0),
-            (key::BRISTLE_SOAK, 1.0),
-            (key::BRISTLE_PICKUP, 20.0),
+            (key::BRISTLE_PICKUP, 35.0),
             (key::BRISTLE_GREYS, 1.0),
             (key::BRISTLE_PRESS_INK, 40.0),
         ],
