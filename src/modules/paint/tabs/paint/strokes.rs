@@ -295,6 +295,7 @@ impl Paint {
             let (main, other) = ([a[0], a[1], a[2]], [o[0], o[1], o[2]]);
             let mut stroke = soft::Stroke::new(brush, from, main, other, erase, keep, &group);
             stroke.lean(leaned(lean, flip));
+            stroke.barrel(crate::platform::tablet::barrel());
             stroke.pace(self.pace);
             stroke.blend_in(doc.stack.blend);
             if let Some(p) = &paper {
@@ -425,6 +426,7 @@ impl Paint {
             let lean = lean_now;
             for (flip, shifted, stroke) in &mut d.soft {
                 stroke.lean(leaned(lean, *flip));
+                stroke.barrel(crate::platform::tablet::barrel());
                 stroke.pace(pace);
                 stroke.move_to(&mut doc.buf, mirrored(fine, *flip, *shifted), force, sel, true);
             }
