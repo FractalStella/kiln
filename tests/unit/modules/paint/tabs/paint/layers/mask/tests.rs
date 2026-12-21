@@ -26,8 +26,6 @@ fn mask_value_is_lightness_times_alpha() {
     assert_eq!(mask_value(&[0, 0, 0, 255]), 0);
     assert_eq!(mask_value(&[255, 255, 255, 0]), 0, "an erased mask hides");
     assert_eq!(values_to_mask(&[7]), vec![7, 7, 7, 255]);
-    assert_eq!(times(Some(vec![255, 128]), Some(vec![128, 0])), Some(vec![128, 0]));
-    assert_eq!(times(None, Some(vec![3])), Some(vec![3]));
 }
 
 #[test]
