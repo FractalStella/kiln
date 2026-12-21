@@ -229,7 +229,9 @@ impl Paint {
             _ => return,
         };
         let mut on = tables.iter().all(|t| self.kit.is_locked(t));
-        if theme::icon_toggle(ui, &mut on, "anchor", &format!("Keep the {} settings when another brush is picked", sec.to_lowercase())).changed() {
+        if theme::icon_toggle(ui, &mut on, "anchor", &format!("Keep the {} settings when another brush is picked", sec.to_lowercase()))
+            .changed()
+        {
             for t in tables {
                 self.kit.lock(t, on);
             }
