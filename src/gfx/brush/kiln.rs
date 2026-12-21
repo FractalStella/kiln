@@ -96,7 +96,7 @@ const PRESETS: [Preset; 15] = [
     preset("Ink pen", "Crisp, smooth edge for line art", "Ink", Soft { size: 6.0, hardness: 0.95, spacing: 0.05, steady: 0.45, ..ROUND }),
     preset(
         "Speed ink",
-        "Line art that thins out as the hand speeds up, for quick, lively strokes",
+        "Line art that thins as the hand speeds up",
         "Ink",
         Soft { size: 8.0, hardness: 1.0, spacing: 0.05, steady: 0.5, ..ROUND },
     ),
@@ -138,7 +138,7 @@ const PRESETS: [Preset; 15] = [
     ),
     preset(
         "Twist bristle",
-        "Bristles that turn with the line, and further the faster it goes",
+        "Bristles that turn with the line and with speed",
         "Paint",
         Soft { size: 30.0, hardness: 0.8, flow: 0.6, roundness: 0.6, angle: 0.0, steady: 0.2, pressure_flow: true, ..ROUND },
     ),
@@ -162,7 +162,7 @@ const PRESETS: [Preset; 15] = [
     ),
     preset(
         "Ribbon pen",
-        "A flat nib that turns with the line, so it draws a ribbon of even width",
+        "Flat nib that turns with the line: an even ribbon",
         "Calligraphy",
         Soft { size: 18.0, hardness: 1.0, roundness: 0.15, angle: 90.0, spacing: 0.04, steady: 0.35, ..ROUND },
     ),
@@ -330,14 +330,14 @@ const WET: [Wet; 12] = [
     Wet {
         name: "Blending brush",
         group: "Paint",
-        note: "Press hard for solid colour, ease off to blend it into what is under it",
+        note: "Press for solid colour, ease off to blend",
         soft: Soft { size: 26.0, hardness: 0.75, flow: 0.8, spacing: 0.06, steady: 0.2, ..ROUND },
         set: &[(key::WET_ON, 1.0), (key::WET_LOAD, 100.0), (key::WET_DRAG, 55.0), (key::WET_ENDLESS, 1.0), (key::MIXING, 1.0)],
     },
     Wet {
         name: "Mixer brush",
         group: "Paint",
-        note: "Flat bristles that turn with the line and mix their paint with the canvas; a light touch mixes more",
+        note: "Flat bristles that mix with the canvas as they go",
         soft: Soft { size: 34.0, hardness: 0.8, flow: 0.7, roundness: 0.45, angle: 90.0, steady: 0.2, ..ROUND },
         set: &[(key::WET_ON, 1.0), (key::WET_LOAD, 70.0), (key::WET_DRAG, 50.0), (key::WET_DILUTION, 10.0), (key::MIXING, 1.0)],
     },
@@ -373,7 +373,7 @@ const WET: [Wet; 12] = [
     Wet {
         name: "Watercolour blend",
         group: "Wet",
-        note: "See-through wash with pooled edges: press to lay colour, ease off to blend it out",
+        note: "See-through wash: press to lay colour, ease off to blend",
         soft: Soft { size: 36.0, hardness: 0.4, opacity: 0.75, flow: 0.5, spacing: 0.05, steady: 0.15, ..ROUND },
         set: &[
             (key::WET_ON, 1.0),

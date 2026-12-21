@@ -408,7 +408,13 @@ fn paint_mixing(ui: &mut egui::Ui, b: &mut Vals) {
             flag(ui, b, key::WET_CLEAN, "Clean brush", "Every stroke starts with fresh paint; off keeps what the last stroke carried");
             flag(ui, b, key::WET_ALL, "Sample all layers", "Picks up colour from every visible layer, not only this one");
             flag(ui, b, key::WET_DRY, "Dry brush", "As the paint runs low the stroke breaks up on the grain and gets thinner");
-            flag(ui, b, key::WET_ENDLESS, "Never runs out", "The brush keeps its paint over the whole stroke");
+            flag(
+                ui,
+                b,
+                key::WET_ENDLESS,
+                "Never runs out",
+                "Paint never runs low, so a long stroke keeps its colour and Dry brush stays solid",
+            );
         });
     }
     // Thick paint and watercolour (QA-0208): they work with or without carried paint.

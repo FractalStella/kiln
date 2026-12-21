@@ -146,16 +146,12 @@ fn dynamic(ui: &mut egui::Ui, v: &mut Vals, s: &'static S, view: View, changed: 
         d.curve != def.curve,
         theme::slider(&mut d.curve, CURVE_RANGE).logarithmic(true),
     );
-    if d.src & GRADED != 0 {
+    // Shown greyed rather than hidden for Random or Direction alone, so the rows below do not jump.
+    theme::enabled_group(ui, d.src & GRADED != 0, "Random and Direction have no low or high end to turn round", |ui| {
         ui.horizontal(|ui| {
-            crate::forge_ui::toggle_resp(
-                ui,
-                &mut d.reverse,
-                "Reverse",
-                "Turn the inputs round: a light touch, an upright pen or a slow stroke gives the most",
-            );
+            crate::forge_ui::toggle_resp(ui, &mut d.reverse, "Reverse", "A light touch, upright pen or slow stroke gives the most");
         });
-    }
+    });
     curve_graph(ui, d);
     if d != before {
         v.d.insert(s.id.0.into(), d);

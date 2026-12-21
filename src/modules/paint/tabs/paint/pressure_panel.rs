@@ -36,7 +36,7 @@ pub const SPEED_TARGETS: [(Key, &str, &str, &str, f32); 5] = [
     (key::OPACITY_DYN, "Opacity", "mask", "A fast stroke draws fainter, like a dry brush", 0.4),
     (key::FLOW_DYN, "Flow", "fog", "A fast stroke builds colour up more slowly", FLOW_MIN),
     (key::SCATTER_DYN, "Scatter", "scatter", "A fast stroke keeps its stamps closer to the line", 0.0),
-    (key::ANGLE_DYN, "Angle", "rotate", "A fast stroke turns the tip further, up to half a turn (QA-0267)", 0.0),
+    (key::ANGLE_DYN, "Angle", "rotate", "A fast stroke turns the tip further, up to half a turn", 0.0),
 ];
 /// What the stroke's direction can change: the tip's angle, which turns to the way the line goes.
 pub const DIR_TARGETS: [(Key, &str, &str, &str, f32); 1] =
@@ -125,7 +125,11 @@ fn source_rows(ui: &mut egui::Ui, v: &mut Vals, table: &[(Key, &str, &str, &str,
                     format!("{what_cap} changes {}: {tip}", label.to_lowercase())
                 };
                 // A reversed dynamic (QA-0267, set in the brush's settings) works the other way from the tip.
-                let why = if d.reverse && src != DIR { format!("{why}. Reversed: the other way round") } else { why };
+                let why = if d.reverse && src != DIR {
+                    format!("{why}. Reversed in the brush settings: a light touch gives the most")
+                } else {
+                    why
+                };
                 if crate::theme::icon_toggle(ui, &mut on, glyph, &why).changed() {
                     set_source(v, id, src, on, first_min);
                     d = v.dynm(id);

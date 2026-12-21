@@ -388,7 +388,7 @@ pub const TABLE: &[S] = &[
         "Paint dynamics",
         KILN,
         K::D(0, 0.0),
-        "What changes how much fresh paint each stamp takes from the brush; with pressure, a light touch only blends (QA-0267)",
+        "What changes how much fresh paint each stamp takes from the brush; with pressure, a light touch only blends",
     ),
     s(
         "wet_endless",
