@@ -1,0 +1,106 @@
+diff -ruN a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -190,6 +190,42 @@
+ #[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
+ mod native;
+ 
++/// KILN PATCH (see docs/dependencies.md): which Wayland surface each viewport's window has, so a reader on the
++/// same connection (Kiln's tablet pen reader) can send events to the right window. Not part of upstream eframe.
++#[cfg(not(target_arch = "wasm32"))]
++pub mod window_surfaces {
++    use std::collections::BTreeMap;
++    use std::sync::Mutex;
++
++    static SURFACES: Mutex<BTreeMap<egui::ViewportId, usize>> = Mutex::new(BTreeMap::new());
++
++    fn map() -> std::sync::MutexGuard<'static, BTreeMap<egui::ViewportId, usize>> {
++        SURFACES.lock().unwrap_or_else(|e| e.into_inner())
++    }
++
++    /// The `wl_surface` pointer of a viewport's window, `None` when it has none (not Wayland, or not open).
++    pub fn surface_of(id: egui::ViewportId) -> Option<usize> {
++        map().get(&id).copied()
++    }
++
++    /// The viewport whose window has this `wl_surface` pointer.
++    pub fn viewport_of(surface: usize) -> Option<egui::ViewportId> {
++        map().iter().find(|(_, s)| **s == surface).map(|(id, _)| *id)
++    }
++
++    pub(crate) fn set(id: egui::ViewportId, surface: usize) {
++        map().insert(id, surface);
++    }
++
++    pub(crate) fn forget(id: egui::ViewportId) {
++        map().remove(&id);
++    }
++
++    pub(crate) fn keep_only(active: &egui::ViewportIdSet) {
++        map().retain(|id, _| active.contains(id));
++    }
++}
++
+ #[cfg(target_os = "macos")]
+ pub use native::macos::WindowChromeMetrics;
+ 
+diff -ruN a/src/native/wgpu_integration.rs b/src/native/wgpu_integration.rs
+--- a/src/native/wgpu_integration.rs
++++ b/src/native/wgpu_integration.rs
+@@ -347,6 +347,7 @@
+ 
+         let mut viewport_from_window = HashMap::default();
+         viewport_from_window.insert(window.id(), ViewportId::ROOT);
++        note_surface(ViewportId::ROOT, &window); // KILN PATCH
+ 
+         let mut viewports = Viewports::default();
+         viewports.insert(
+@@ -890,6 +891,7 @@
+ 
+         // Prune dead viewports:
+         viewports.retain(|id, _| active_viewports_ids.contains(id));
++        crate::window_surfaces::keep_only(&active_viewports_ids); // KILN PATCH
+         viewport_from_window.retain(|_, id| active_viewports_ids.contains(id));
+         painter.gc_viewports(&active_viewports_ids);
+ 
+@@ -1150,6 +1152,7 @@
+                 self.egui_winit = Some(egui_winit);
+ 
+                 egui_winit::update_viewport_info(&mut self.info, egui_ctx, &window, true);
++                note_surface(viewport_id, &window); // KILN PATCH
+                 self.window = Some(window);
+             }
+             Err(err) => {
+@@ -1159,6 +1162,16 @@
+     }
+ }
+ 
++/// KILN PATCH: tells `crate::window_surfaces` which Wayland surface this viewport's window has.
++fn note_surface(id: ViewportId, window: &Window) {
++    use winit::raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
++    if let Ok(h) = window.window_handle() {
++        if let RawWindowHandle::Wayland(w) = h.as_raw() {
++            crate::window_surfaces::set(id, w.surface.as_ptr() as usize);
++        }
++    }
++}
++
+ fn create_window(
+     egui_ctx: &egui::Context,
+     event_loop: &ActiveEventLoop,
+@@ -1337,6 +1350,7 @@
+ 
+     // Prune dead viewports:
+     viewports.retain(|id, _| active_viewports_ids.contains(id));
++    crate::window_surfaces::keep_only(&active_viewports_ids); // KILN PATCH
+     viewport_from_window.retain(|_, id| active_viewports_ids.contains(id));
+     painter.gc_viewports(&active_viewports_ids);
+ }
+@@ -1444,6 +1458,7 @@
+                     viewport.builder.title
+                 );
+                 viewport.window = None;
++                crate::window_surfaces::forget(viewport.ids.this); // KILN PATCH
+                 viewport.egui_winit = None;
+                 if let Err(err) = pollster::block_on(painter.set_window(viewport.ids.this, None)) {
+                     log::error!(
