@@ -286,9 +286,7 @@ pub fn table(ui: &mut egui::Ui, brush: &mut Brush, view: View, sec: &str, skip: 
 
 /// The stroke engine that replaces the stamps, if any: the first switched on, as `engines::Other::of` picks it.
 fn engine_on(v: &Vals) -> Option<(Key, &'static str)> {
-    [(key::SHAPE_ON, "Fill the shape"), (key::PARTICLE_ON, "Use a particle swarm"), (key::SKETCH_ON, "Use sketch lines")]
-        .into_iter()
-        .find(|(k, _)| v.on(*k))
+    [(key::PARTICLE_ON, "Use a particle swarm"), (key::SKETCH_ON, "Use sketch lines")].into_iter().find(|(k, _)| v.on(*k))
 }
 
 /// Why setting `id` does nothing with the brush as it is, if it does nothing: its row is greyed with this reason.
@@ -301,10 +299,7 @@ pub fn needs(v: &Vals, id: Key) -> Option<String> {
             (!v.on(key::GRAIN_MOVING)).then(|| "Turn on Grain per stamp first: a texture fixed to the canvas cannot turn".into())
         }
         key::BRISTLES_ON | key::SPRAY_ON | key::DUAL_ON => replaced(),
-        key::PARTICLE_ON | key::SKETCH_ON => {
-            engine.filter(|(k, _)| *k != id).map(|(_, label)| format!("{label} is on: one stroke engine draws at a time"))
-        }
-        key::SHAPE_SMOOTH | key::SHAPE_SPEED | key::SHAPE_WOBBLE | key::SHAPE_HARD => first(key::SHAPE_ON, "Fill the shape"),
+        key::SKETCH_ON => engine.filter(|(k, _)| *k != id).map(|(_, label)| format!("{label} is on: one stroke engine draws at a time")),
         key::PARTICLE_COUNT
         | key::PARTICLE_WEIGHT
         | key::PARTICLE_DX

@@ -1,4 +1,4 @@
-use crate::gfx::brush::engine::{Buf, Look, Pics, Pt, compose, paint, plan_strokes};
+use crate::gfx::brush::engine::{Look, Pt, plan_strokes};
 use crate::gfx::brush::kiln::builtins;
 use crate::gfx::brush::model::Brush;
 use crate::gfx::brush::settings::{KILN, key};
@@ -20,27 +20,6 @@ fn square() -> Vec<Pt> {
         }
     }
     pts
-}
-
-fn painted(b: &Brush, strokes: &[Vec<Pt>]) -> Vec<u8> {
-    let dabs = plan_strokes(KILN, b, 80.0, 80.0, 1.0, &LOOK, strokes);
-    let pics = Pics::of(b);
-    let mut buf = Buf::new(80, 80);
-    for d in &dabs {
-        paint(KILN, b, &pics, &mut buf, d);
-    }
-    compose(KILN, b, std::slice::from_ref(&buf), &LOOK, &[true], 1.0)
-}
-
-fn dark(px: &[u8], x: usize, y: usize) -> bool {
-    px[(y * 80 + x) * 4] < 128
-}
-
-#[test]
-fn shape_fill_fills_the_middle_of_a_drawn_square() {
-    let px = painted(&builtin("Shape fill"), &[square()]);
-    assert!(dark(&px, 40, 40), "the middle is filled");
-    assert!(!dark(&px, 70, 70), "outside stays empty");
 }
 
 #[test]

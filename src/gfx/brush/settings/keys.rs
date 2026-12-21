@@ -224,11 +224,6 @@ pub mod key {
     pub const SPRAY_DEV: Key = Key("spray_dev");
     pub const SPRAY_DIR: Key = Key("spray_dir");
     pub const SPRAY_ON: Key = Key("spray_on");
-    pub const SHAPE_ON: Key = Key("shape_on");
-    pub const SHAPE_SMOOTH: Key = Key("shape_smooth");
-    pub const SHAPE_SPEED: Key = Key("shape_speed");
-    pub const SHAPE_WOBBLE: Key = Key("shape_wobble");
-    pub const SHAPE_HARD: Key = Key("shape_hard");
     pub const PARTICLE_ON: Key = Key("particle_on");
     pub const PARTICLE_COUNT: Key = Key("particle_count");
     pub const PARTICLE_WEIGHT: Key = Key("particle_weight");
@@ -469,11 +464,6 @@ pub const ALL: &[Key] = &[
     key::SPRAY_DEV,
     key::SPRAY_DIR,
     key::SPRAY_ON,
-    key::SHAPE_ON,
-    key::SHAPE_SMOOTH,
-    key::SHAPE_SPEED,
-    key::SHAPE_WOBBLE,
-    key::SHAPE_HARD,
     key::PARTICLE_ON,
     key::PARTICLE_COUNT,
     key::PARTICLE_WEIGHT,

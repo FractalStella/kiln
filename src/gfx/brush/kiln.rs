@@ -673,14 +673,6 @@ const DEFS: &[Def] = &[
         ..BASE
     },
     Def {
-        name: "Shape fill",
-        group: "Ink",
-        note: "Draw round a shape and it fills in solid as you go",
-        soft: Soft { size: 4.0, hardness: 1.0, flow: 1.0, steady: 0.2, pressure_size: false, ..ROUND },
-        set: &[(key::SHAPE_ON, 1.0)],
-        ..BASE
-    },
-    Def {
         name: "Splatter",
         group: "Airbrush",
         note: "Flicked paint: drops of every size thrown about the line",
