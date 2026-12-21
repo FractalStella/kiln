@@ -5,8 +5,9 @@
 
 pub mod pictures;
 
+use super::engines;
 use super::model::Brush;
-use super::settings::{ANGLE_FROM, Dyn, K, KILN, Key, RAND, S, SOURCES, TABLE, Vals, find, key};
+use super::settings::{ANGLE_FROM, Dyn, FADE, K, KILN, Key, MIXES, RAND, S, SOURCES, TABLE, Vals, find, key};
 use crate::theme::{self, size};
 use eframe::egui::{self, Stroke, pos2, vec2};
 
@@ -32,7 +33,18 @@ const CURVE_H: f32 = 48.0;
 const CURVE_RANGE: std::ops::RangeInclusive<f32> = 0.2..=5.0;
 
 /// One setting `s` of `brush`, as its kind asks.
+/// One setting's row, greyed with the reason when it does nothing with the brush as it is (`needs`), so Paint and
+/// the Brushes module grey the same rows.
 pub fn row(ui: &mut egui::Ui, brush: &mut Brush, s: &'static S, view: View) {
+    match needs(&brush.vals, s.id) {
+        Some(why) => {
+            theme::enabled_group(ui, false, &why, |ui| shown_row(ui, brush, s, view));
+        }
+        None => shown_row(ui, brush, s, view),
+    }
+}
+
+fn shown_row(ui: &mut egui::Ui, brush: &mut Brush, s: &'static S, view: View) {
     if !view.badges {
         return row_body(ui, brush, s, view);
     }
@@ -146,6 +158,42 @@ fn dynamic(ui: &mut egui::Ui, v: &mut Vals, s: &'static S, view: View, changed: 
         d.curve != def.curve,
         theme::slider(&mut d.curve, CURVE_RANGE).logarithmic(true),
     );
+    // With several inputs on: how they combine, and a curve for each of them.
+    if (d.src & GRADED).count_ones() > 1 {
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("Combine").color(if d.mix != 0 { theme::TEXT } else { theme::TEXT_SECONDARY }))
+                .on_hover_text("How the pen inputs together set the value");
+            let mut mix = (d.mix as usize).min(MIXES.len() - 1);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                crate::theme::kit::ComboBox::from_id_salt((view.owner, s.id, "combine")).width(COMBO_W).selected_text(MIXES[mix]).show_ui(
+                    ui,
+                    |ui| {
+                        for (i, o) in MIXES.iter().enumerate() {
+                            crate::theme::kit::selectable_value(ui, &mut mix, i, *o);
+                        }
+                    },
+                );
+            });
+            d.mix = mix as u8;
+        });
+        for (bit, label, _, apps) in SOURCES {
+            if d.src & bit == 0 || bit & GRADED == 0 || bit == FADE || apps & s.apps & view.apps == 0 {
+                continue;
+            }
+            let idx = bit.trailing_zeros() as usize;
+            let mut own = d.curve_of(bit);
+            let r = theme::slider_row(
+                ui,
+                &format!("{label} curve"),
+                "Curve for this input only. Matching the shared curve resets it",
+                d.own[idx] > 0.0,
+                theme::slider(&mut own, CURVE_RANGE).logarithmic(true),
+            );
+            if r.changed() {
+                d.own[idx] = if (own - d.curve).abs() < 0.005 { 0.0 } else { own };
+            }
+        }
+    }
     // Shown greyed rather than hidden for Random or Direction alone, so the rows below do not jump.
     theme::enabled_group(ui, d.src & GRADED != 0, "Random and Direction have no low or high end to turn round", |ui| {
         ui.horizontal(|ui| {
@@ -159,7 +207,7 @@ fn dynamic(ui: &mut egui::Ui, v: &mut Vals, s: &'static S, view: View, changed: 
 }
 
 /// The pen inputs that run from a low to a high value, which Reverse can turn round (Random and Direction cannot).
-const GRADED: u16 = !(RAND | super::settings::FUZZ_STROKE | super::settings::DIR);
+const GRADED: u32 = !(RAND | super::settings::FUZZ_STROKE | super::settings::DIR);
 
 /// The dynamic's response from a light touch (left) to a hard press (right).
 fn curve_graph(ui: &mut egui::Ui, d: Dyn) {
@@ -181,8 +229,10 @@ fn curve_graph(ui: &mut egui::Ui, d: Dyn) {
 }
 
 /// The icon of a pen input.
-pub fn source_glyph(bit: u16) -> &'static str {
-    use super::settings::{DIR, DIST, FADE, FUZZ_STROKE, PRESS, PRESS_IN, ROT, SPEED, TILT, TIME, WHEEL};
+pub fn source_glyph(bit: u32) -> &'static str {
+    use super::settings::{
+        DIR, DIST, ELEV, FADE, FUZZ_STROKE, PERSP, PRESS, PRESS_IN, ROT, SPEED, TANG, TILT, TILT_DIR, TILT_X, TILT_Y, TIME, WHEEL,
+    };
     match bit {
         PRESS => "pressure",
         PRESS_IN => "nib",
@@ -196,6 +246,12 @@ pub fn source_glyph(bit: u16) -> &'static str {
         DIR => "curve",
         WHEEL => "sync",
         ROT => "rotate",
+        TILT_X => "tilt",
+        TILT_Y => "scale",
+        TILT_DIR => "radial",
+        ELEV => "up",
+        TANG => "sync",
+        PERSP => "camera",
         _ => "pen",
     }
 }
@@ -203,7 +259,7 @@ pub fn source_glyph(bit: u16) -> &'static str {
 /// Switches the pen input `src` (pressure, tilt) on or off for the dynamic `id`, keeping its other inputs (speed,
 /// random...). The tip's angle follows one of the inputs that set it outright; a first switch-on starts at
 /// `first_min`.
-pub fn set_source(v: &mut Vals, id: Key, src: u16, on: bool, first_min: f32) {
+pub fn set_source(v: &mut Vals, id: Key, src: u32, on: bool, first_min: f32) {
     let mut d: Dyn = v.dynm(id);
     d.src = if on { d.src | src } else { d.src & !src };
     if on && id == key::ANGLE_DYN && src & ANGLE_FROM != 0 {
@@ -266,24 +322,54 @@ pub fn reset_menu(r: &egui::Response, v: &mut Vals, id: Key) {
     });
 }
 
-/// Every setting of table section `sec` that `view` shows, but those in `skip` (listed by hand elsewhere), each
-/// greyed while the switch it needs is off.
+/// Every setting of table section `sec` that `view` shows, but those in `skip` (listed by hand elsewhere).
 pub fn table(ui: &mut egui::Ui, brush: &mut Brush, view: View, sec: &str, skip: &[Key]) {
     for s in TABLE.iter().filter(|s| s.sec == sec && s.apps & view.apps != 0 && s.id != key::PAINT_APP && !skip.contains(&s.id)) {
-        match needs(s.id) {
-            Some((on, why)) => {
-                let enabled = brush.vals.on(on);
-                theme::enabled_group(ui, enabled, why, |ui| row(ui, brush, s, view));
-            }
-            None => row(ui, brush, s, view),
-        }
+        row(ui, brush, s, view);
     }
 }
 
-/// The switch a setting only works with, and why it is greyed without it.
-pub fn needs(id: Key) -> Option<(Key, &'static str)> {
+/// The engine that draws the stroke instead of stamps, if the brush picks one (`engines::stroke::Other`).
+fn engine_on(v: &Vals) -> Option<&'static str> {
+    match v.pick(key::ENGINE) {
+        engines::PARTICLES => Some("Particles"),
+        engines::SKETCH => Some("Sketch"),
+        _ => None,
+    }
+}
+
+/// Why setting `id` does nothing with the brush as it is, if it does nothing: its row is greyed with this reason.
+pub fn needs(v: &Vals, id: Key) -> Option<String> {
+    let first = |k: Key, label: &str| (!v.on(k)).then(|| format!("Turn on {label} first"));
+    let picked = |engine: usize, label: &str| (v.pick(key::ENGINE) != engine).then(|| format!("Pick {label} as the Brush engine first"));
+    let replaced = || engine_on(v).map(|label| format!("The {label} engine draws the stroke instead of stamps"));
     match id {
-        key::GRAIN_TURN => Some((key::GRAIN_MOVING, "Turn on Grain per stamp first: a texture fixed to the canvas cannot turn")),
+        key::GRAIN_TURN => {
+            (!v.on(key::GRAIN_MOVING)).then(|| "Turn on Grain per stamp first: a texture fixed to the canvas cannot turn".into())
+        }
+        key::BRISTLES_ON | key::SPRAY_ON | key::DUAL_ON => replaced(),
+        key::PARTICLE_COUNT
+        | key::PARTICLE_WEIGHT
+        | key::PARTICLE_DX
+        | key::PARTICLE_DY
+        | key::PARTICLE_GRAVITY
+        | key::PARTICLE_ITER
+        | key::PARTICLE_WIDTH => picked(engines::PARTICLES, "Particles"),
+        key::SKETCH_REACH
+        | key::SKETCH_DENSITY
+        | key::SKETCH_WIDTH
+        | key::SKETCH_LINE
+        | key::SKETCH_NEAR_MORE
+        | key::SKETCH_NEAR_DARK
+        | key::SKETCH_RAND_COLOUR
+        | key::SKETCH_RAND_OPACITY => picked(engines::SKETCH, "Sketch"),
+        key::BRISTLE_COUNT | key::BRISTLE_SIZE | key::BRISTLE_DRY | key::BRISTLE_JIT | key::BRISTLE_SOAK | key::BRISTLE_PICKUP => {
+            first(key::BRISTLES_ON, "Use bristles").or_else(replaced)
+        }
+        // These only tell how a hair runs dry, which it never does at Runs dry 0.
+        key::BRISTLE_PRESS_INK | key::BRISTLE_FADES | key::BRISTLE_GREYS => first(key::BRISTLES_ON, "Use bristles")
+            .or_else(replaced)
+            .or_else(|| (v.num(key::BRISTLE_DRY) <= 0.0).then(|| "Set Runs dry above 0 first".into())),
         _ => None,
     }
 }

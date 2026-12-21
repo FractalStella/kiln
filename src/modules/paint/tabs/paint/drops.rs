@@ -7,8 +7,9 @@
 use super::tools::Opts;
 use super::{Paint, Tool};
 use crate::gfx::brush::editor::{self, View, flag, num};
+use crate::gfx::brush::engines;
 use crate::gfx::brush::model::Brush;
-use crate::gfx::brush::settings::{APPS, Dyn, RAND, ROUND_TIP, Vals, find, paint_app_index};
+use crate::gfx::brush::settings::{APPS, DIR, Dyn, RAND, ROUND_TIP, Vals, find, paint_app_index};
 use crate::gfx::brush::settings::{Key, key};
 use crate::theme::{self, size};
 use eframe::egui::{self, Rect, Sense, vec2};
@@ -32,13 +33,14 @@ const STRIP_H: f32 = 18.0;
 
 /// The sections in order: name, icon, what it holds, and whether the smooth eraser (which has no shape, colour or
 /// paint of its own) shows it.
-const SECTIONS: [(&str, &str, &str, bool); 12] = [
+const SECTIONS: [(&str, &str, &str, bool); 13] = [
     ("Tip shape", "nib", "The tip's picture, size, roundness and edge", true),
     ("Stroke", "pen", "Opacity, flow, spacing and how the stroke blends", true),
     ("Pressure", "pencil", "What a harder press changes", true),
     ("Tilt", "tilt", "What leaning the pen changes", true),
     ("Motion", "wind", "What the stroke's speed and direction change", true),
     ("Paint mixing", "paint", "How colours mix, and a brush that carries paint", false),
+    ("Engine", "effect", "How the brush lays down paint", false),
     ("Grain", "patterns", "The brush's texture and the canvas's paper", false),
     ("Colour dynamics", "sparkle", "Colour that changes along the stroke", false),
     ("Spray", "scatter", "Small dabs sprayed around the tip", false),
@@ -121,12 +123,15 @@ impl Paint {
             ui.spacing_mut().item_spacing.x = 0.0;
             ui.allocate_ui_with_layout(vec2(LIST_W, body_h), egui::Layout::top_down(egui::Align::Min), |ui| {
                 ui.set_min_size(vec2(LIST_W, body_h));
-                ui.spacing_mut().item_spacing.y = 0.0;
-                for s in SECTIONS.iter().filter(|s| shows(*s)) {
-                    if section_row(ui, s.0, s.1, s.2, sec == s.0).clicked() {
-                        sec = s.0;
+                // Scrolls when the window is too short for every section (a big UI scale on a low screen).
+                egui::ScrollArea::vertical().id_salt("paint_brush_drop_sections").auto_shrink([false, false]).show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    for s in SECTIONS.iter().filter(|s| shows(*s)) {
+                        if section_row(ui, s.0, s.1, s.2, sec == s.0).clicked() {
+                            sec = s.0;
+                        }
                     }
-                }
+                });
             });
             line(ui, vec2(theme::BORDER_WIDTH, body_h));
             ui.allocate_ui_with_layout(vec2(ui.available_width(), body_h), egui::Layout::top_down(egui::Align::Min), |ui| {
@@ -269,7 +274,7 @@ impl Paint {
                 }
                 num(ui, b, key::HARDNESS, "Hardness", "How crisp the edge is", 0.0..=100.0);
                 if !eraser {
-                    table(ui, br, "Tip shape", &[key::ANGLE, key::ROUNDNESS]);
+                    table(ui, br, "Tip shape", &[key::ANGLE, key::ROUNDNESS, key::ANGLE_LOCK, key::ANGLE_FAN]);
                 }
             }
             "Stroke" => {
@@ -292,11 +297,15 @@ impl Paint {
             }
             "Motion" => motion(ui, br, turns, eraser),
             "Paint mixing" => paint_mixing(ui, b),
+            "Engine" => engine_rows(ui, br),
             "Colour dynamics" => table(ui, br, "Color dynamics", &[]),
             "Spray" => table(ui, br, "Spray", &[]),
             "Bristles" => table(ui, br, "Bristles", &[]),
             "Edges" => table(ui, br, "Edges & effects", &[]),
-            _ => num(ui, b, key::STABILIZE, "Steady", "Smooths out a shaky hand", 0.0..=95.0),
+            _ => {
+                num(ui, b, key::STABILIZE, "Steady", "Smooths out a shaky hand", 0.0..=95.0);
+                stabilizer(ui, br);
+            }
         }
     }
 
@@ -367,6 +376,14 @@ fn motion(ui: &mut egui::Ui, br: &mut Brush, turns: bool, eraser: bool) {
             theme::section(ui, "Direction");
             super::pressure_panel::direction_rows(ui, &mut br.vals);
             angle_jitter(ui, &mut br.vals);
+            // Only a tip that follows the line has a direction to lock or fan.
+            if br.vals.dynm(key::ANGLE_DYN).src & DIR != 0 {
+                for id in [key::ANGLE_LOCK, key::ANGLE_FAN] {
+                    if let Some(s) = find(id) {
+                        editor::row(ui, br, s, View::PAINT);
+                    }
+                }
+            }
         }
         theme::section(ui, "Scatter");
         for id in [key::SCATTER, key::COUNT, key::COUNT_JITTER] {
@@ -409,6 +426,67 @@ fn angle_jitter(ui: &mut egui::Ui, b: &mut Vals) {
             ui.close();
         }
     });
+}
+
+/// One settings row for each of `ids`, in the Brushes module's editor.
+fn rows(ui: &mut egui::Ui, br: &mut Brush, ids: &[Key]) {
+    for id in ids {
+        if let Some(s) = find(*id) {
+            editor::row(ui, br, s, View::PAINT);
+        }
+    }
+}
+
+/// The Engine section: which engine the brush uses and that engine's rows, then the brushes that move or filter the
+/// picture instead of laying paint: smudge, deform and filter.
+fn engine_rows(ui: &mut egui::Ui, br: &mut Brush) {
+    rows(ui, br, &[key::ENGINE]);
+    let own: &[Key] = match br.vals.pick(key::ENGINE) {
+        engines::HATCHING => &[key::HATCH_ANGLE, key::HATCH_GAP, key::HATCH_THICK, key::HATCH_CROSS],
+        engines::GRID => &[key::GRID_CELLS, key::GRID_DOT, key::GRID_JITTER, key::GRID_RAND_OP],
+        engines::CURVE => &[key::CURVE_WIDTH, key::CURVE_REACH, key::CURVE_HISTORY, key::CURVE_OPACITY],
+        engines::NORMAL => &[key::NORMAL_SRC, key::NORMAL_FLAT],
+        engines::PARTICLES => &[
+            key::PARTICLE_COUNT,
+            key::PARTICLE_WEIGHT,
+            key::PARTICLE_DX,
+            key::PARTICLE_DY,
+            key::PARTICLE_GRAVITY,
+            key::PARTICLE_ITER,
+            key::PARTICLE_WIDTH,
+        ],
+        engines::SKETCH => &[
+            key::SKETCH_REACH,
+            key::SKETCH_DENSITY,
+            key::SKETCH_WIDTH,
+            key::SKETCH_LINE,
+            key::SKETCH_NEAR_MORE,
+            key::SKETCH_NEAR_DARK,
+            key::SKETCH_RAND_COLOUR,
+            key::SKETCH_RAND_OPACITY,
+        ],
+        _ => &[],
+    };
+    rows(ui, br, own);
+    theme::section(ui, "Smudge");
+    rows(ui, br, &[key::SMEAR, key::SMEAR_MODE, key::SMEAR_RADIUS, key::SMEAR_LIGHT]);
+    theme::section(ui, "Deform");
+    rows(ui, br, &[key::DEFORM, key::DEFORM_AMOUNT]);
+    // "Paints with" (Stroke) picks Filter; these say which filter and how strong, so they show only then.
+    if br.vals.pick(key::PAINTS) == engines::PAINTS_FILTER {
+        theme::section(ui, "Filter brush");
+        rows(ui, br, &[key::FILTER_KIND, key::FILTER_AMOUNT]);
+    }
+}
+
+/// How the steadied pen follows the real one: the mode, and the rows that mode uses (Steady 0 turns it all off).
+fn stabilizer(ui: &mut egui::Ui, br: &mut Brush) {
+    let ids: &[Key] = match br.vals.pick(key::STAB_MODE) {
+        2 => &[key::STAB_MODE, key::STAB_RADIUS],
+        3 => &[key::STAB_MODE, key::STAB_MASS, key::STAB_DRAG],
+        _ => &[key::STAB_MODE],
+    };
+    rows(ui, br, ids);
 }
 
 /// Colour mixing and the wet brush's settings.

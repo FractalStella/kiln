@@ -24,9 +24,9 @@ impl Default for Brush {
             uuid: new_uuid(),
             vals: Vals::default(),
             pics: [
-                Pic { builtin: "Round".into(), png: vec![] },
-                Pic { builtin: "Paper".into(), png: vec![] },
-                Pic { builtin: "Splatter".into(), png: vec![] },
+                Pic { builtin: "Round".into(), ..Pic::default() },
+                Pic { builtin: "Paper".into(), ..Pic::default() },
+                Pic { builtin: "Splatter".into(), ..Pic::default() },
             ],
             group: String::new(),
             note: String::new(),
@@ -134,11 +134,14 @@ impl Brush {
         }
         let n = 128;
         let hard = self.vals.num(key::HARDNESS) / 100.0;
+        let (spikes, gauss) = (self.vals.num(key::TIP_SPIKES).round(), self.vals.on(key::TIP_GAUSS));
         let a = (0..n * n)
             .map(|i| {
                 let (x, y) = ((i % n) as f32 + 0.5 - n as f32 / 2.0, (i / n) as f32 + 0.5 - n as f32 / 2.0);
-                let r = (x * x + y * y).sqrt() / (n as f32 / 2.0);
-                let v = if hard >= 0.99 {
+                let r = (x * x + y * y).sqrt() / (n as f32 / 2.0) / super::engine::spike_reach(x, y, spikes);
+                let v = if gauss && hard < 0.99 {
+                    super::engine::round_fall(r, hard, true)
+                } else if hard >= 0.99 {
                     ((1.0 - r) * n as f32 / 2.0 + 0.5).clamp(0.0, 1.0)
                 } else {
                     ((1.0 - r) / (1.0 - hard)).clamp(0.0, 1.0).powf(1.4)
@@ -164,6 +167,11 @@ impl Brush {
                 let _ = z.start_file(format!("pic{i}.png"), o);
                 let _ = z.write_all(&p.png);
             }
+            // An animated tip's later frames: pic0_1.png, pic0_2.png...
+            for (n, f) in p.frames.iter().enumerate() {
+                let _ = z.start_file(format!("pic{i}_{}.png", n + 1), o);
+                let _ = z.write_all(f);
+            }
         }
         z.finish().map(|c| c.into_inner()).unwrap_or_default()
     }
@@ -178,6 +186,16 @@ impl Brush {
                 if f.read_to_end(&mut v).is_ok() {
                     br.pics[i].png = v;
                 }
+            }
+            br.pics[i].frames.clear();
+            let mut n = 1;
+            while let Ok(mut f) = z.by_name(&format!("pic{i}_{n}.png")) {
+                let mut v = vec![];
+                if f.read_to_end(&mut v).is_err() {
+                    break;
+                }
+                br.pics[i].frames.push(v);
+                n += 1;
             }
         }
         Some(br)

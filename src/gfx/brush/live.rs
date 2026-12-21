@@ -81,6 +81,8 @@ pub enum Paints {
     Dither,
     Clone,
     Heal,
+    /// Runs a filter (the "filter_kind" setting) where the stroke passes.
+    Filter,
 }
 
 impl Paints {
@@ -93,6 +95,7 @@ impl Paints {
             1 => Paints::Dither,
             2 => Paints::Clone,
             3 => Paints::Heal,
+            super::engines::PAINTS_FILTER => Paints::Filter,
             _ => Paints::Colour,
         }
     }
@@ -219,6 +222,12 @@ pub struct Stroke {
     lean: (f32, f32),
     /// How fast the hand moves, 0 at rest to 1 at `FAST_HAND`, for brushes that follow speed.
     pace: f32,
+    /// The pen's barrel rotation (a turn, 0 to 1) and tangential pressure (0 to 1); a mouse reports neither.
+    barrel: (f32, f32),
+    /// The vanishing point the Perspective sensor measures from, when the picture has one.
+    vanish: Option<(f32, f32)>,
+    /// What the stabilizer needs to remember between pen points.
+    stab: Stab,
     /// When the stroke began, for the Time sensor.
     began: std::time::Instant,
     /// When a resting pen last added paint (Build-up airbrush).
@@ -273,6 +282,22 @@ const BAND: usize = 16;
 /// Below this lean (about 4°) the pen's direction is too unsteady to follow.
 const STEADY_TILT: f32 = 0.05;
 
+/// The stabilizer's memory (`Stroke::steadied`).
+struct Stab {
+    /// The last pen points as they came, newest last (Average).
+    tail: Vec<(f32, f32)>,
+    /// How fast the Dyna weight moves, in pixels per second.
+    vel: (f32, f32),
+    /// When the weight was last moved.
+    at: std::time::Instant,
+}
+/// Pen points Average looks back over at most.
+const STAB_TAIL: usize = 25;
+/// How far from a vanishing point the Perspective sensor reaches half its value, in canvas pixels.
+const PERSP_REACH: f32 = 300.0;
+/// Dyna moves its weight in steps of this many seconds, so the spring is steady whatever the pen's rate.
+const DYNA_STEP: f32 = 1.0 / 240.0;
+
 impl Stroke {
     /// `colour` paints, `second` is the other colour (for brushes that mix towards it).
     pub fn new(brush: &Brush, at: (f32, f32), colour: [u8; 3], second: [u8; 3], erase: bool, keep_alpha: bool, group: &Group) -> Stroke {
@@ -297,6 +322,9 @@ impl Stroke {
             pen: at,
             lean: (0.0, 0.0),
             pace: AT_REST,
+            barrel: (1.0, 1.0),
+            vanish: None,
+            stab: Stab { tail: vec![], vel: (0.0, 0.0), at: std::time::Instant::now() },
             began: std::time::Instant::now(),
             last_rest: std::time::Instant::now(),
             started: false,
@@ -367,6 +395,92 @@ impl Stroke {
         self.lean = (tilt.clamp(0.0, 1.0), az);
     }
 
+    /// The pen's barrel rotation (a turn, 0 to 1) and tangential pressure (0 to 1) from now on; None keeps what a
+    /// mouse has: no rotation and the full wheel.
+    pub fn barrel(&mut self, rot: Option<f32>, tang: Option<f32>) {
+        self.barrel = (rot.map_or(1.0, |r| r.rem_euclid(1.0)), tang.unwrap_or(1.0).clamp(0.0, 1.0));
+    }
+
+    /// Where the picture's vanishing point is, for the Perspective sensor; None means there is none (the sensor then
+    /// stays at its full value).
+    pub fn vanish(&mut self, at: Option<(f32, f32)>) {
+        self.vanish = at;
+    }
+
+    /// The Perspective sensor at a point: 0 on the vanishing point, closing on 1 far from it.
+    fn persp_at(&self, x: f32, y: f32) -> f32 {
+        self.vanish.map_or(1.0, |(vx, vy)| {
+            let d = (x - vx).hypot(y - vy);
+            d / (d + PERSP_REACH)
+        })
+    }
+
+    /// Where the steadied pen goes for the pen point `raw`, in the brush's stabilizer mode. Nothing changes while
+    /// Stabilization is 0.
+    fn steadied(&mut self, raw: (f32, f32)) -> (f32, f32) {
+        let (b, app) = (&self.brush, self.app);
+        let amount = (b.num(app, key::STABILIZE) / 100.0).clamp(0.0, 0.95);
+        let mode = if app == KILN { b.pick(app, key::STAB_MODE) } else { 0 };
+        if amount <= 0.0 {
+            self.stab.vel = (0.0, 0.0);
+            self.stab.tail.clear();
+            self.stab.at = std::time::Instant::now();
+            return raw;
+        }
+        let pen = self.pen;
+        match mode {
+            // The mean of the last pen points: a longer look back as Stabilization rises.
+            1 => {
+                let tail = &mut self.stab.tail;
+                tail.push(raw);
+                if tail.len() > STAB_TAIL {
+                    tail.remove(0);
+                }
+                let n = ((1.0 + amount * (STAB_TAIL - 1) as f32).round() as usize).clamp(1, tail.len());
+                let last = &tail[tail.len() - n..];
+                let sum = last.iter().fold((0.0, 0.0), |a, p| (a.0 + p.0, a.1 + p.1));
+                (sum.0 / n as f32, sum.1 / n as f32)
+            }
+            // The brush is dragged on a string of fixed length: it moves only when the pen pulls it tight.
+            2 => {
+                let string = b.num(app, key::STAB_RADIUS).max(0.0);
+                let (dx, dy) = (raw.0 - pen.0, raw.1 - pen.1);
+                let d = dx.hypot(dy);
+                if d <= string || d < 1e-4 {
+                    pen
+                } else {
+                    let pull = (d - string) / d;
+                    (pen.0 + dx * pull, pen.1 + dy * pull)
+                }
+            }
+            // A weight on a spring towards the pen (Krita's Dynamic brush): Mass sets how slow it is to follow,
+            // Drag how much it overshoots before it settles.
+            3 => {
+                let mass = b.num(app, key::STAB_MASS) / 100.0;
+                let drag = b.num(app, key::STAB_DRAG) / 100.0;
+                let omega = 1.0 / (0.01 + 0.25 * mass);
+                let damping = 2.0 * omega * (0.3 + drag);
+                let mut left = self.stab.at.elapsed().as_secs_f32().clamp(0.001, 0.05);
+                self.stab.at = std::time::Instant::now();
+                let (mut at, mut v) = (pen, self.stab.vel);
+                while left > 0.0 {
+                    let h = left.min(DYNA_STEP);
+                    v.0 += (omega * omega * (raw.0 - at.0) - damping * v.0) * h;
+                    v.1 += (omega * omega * (raw.1 - at.1) - damping * v.1) * h;
+                    at = (at.0 + v.0 * h, at.1 + v.1 * h);
+                    left -= h;
+                }
+                self.stab.vel = v;
+                at
+            }
+            // The pen follows part of the way each point.
+            _ => {
+                let follow = 1.0 - amount;
+                (pen.0 + (raw.0 - pen.0) * follow, pen.1 + (raw.1 - pen.1) * follow)
+            }
+        }
+    }
+
     /// How fast the hand moves from now on, in logical pixels on screen per second (`ui::pointer::Pointer::speed`).
     /// It is the hand's speed, not the canvas's: zoom and a slow frame do not change it.
     pub fn pace(&mut self, on_screen: f32) {
@@ -383,6 +497,9 @@ impl Stroke {
             az: self.lean.1,
             speed: self.pace,
             time: self.began.elapsed().as_secs_f32(),
+            rot: self.barrel.0,
+            tang: self.barrel.1,
+            persp: self.persp_at(at.0, at.1),
             ..Pt::default()
         };
         self.pen = at;
@@ -428,9 +545,14 @@ impl Stroke {
         }
         // A moving pen is not resting: the airbrush waits a whole rate after the last move.
         self.last_rest = std::time::Instant::now();
-        let amount = if steady { (self.brush.num(self.app, key::STABILIZE) / 100.0).clamp(0.0, 0.95) } else { 0.0 };
-        let follow = 1.0 - amount;
-        let to = (self.pen.0 + (to.0 - self.pen.0) * follow, self.pen.1 + (to.1 - self.pen.1) * follow);
+        let to = if steady {
+            self.steadied(to)
+        } else {
+            self.stab.vel = (0.0, 0.0);
+            self.stab.tail.clear();
+            self.stab.at = std::time::Instant::now();
+            to
+        };
         self.pen = to;
         if self.points.is_empty() {
             return;
@@ -443,6 +565,9 @@ impl Stroke {
             az: self.lean.1,
             speed: self.pace,
             time: self.began.elapsed().as_secs_f32(),
+            rot: self.barrel.0,
+            tang: self.barrel.1,
+            persp: self.persp_at(to.0, to.1),
             ..Pt::default()
         };
         self.points.push(p);
@@ -496,6 +621,9 @@ impl Stroke {
                     az: p1.az + engine::turn(p2.az - p1.az) * t,
                     speed: m(p1.speed, p2.speed),
                     time: m(p1.time, p2.time),
+                    rot: (p1.rot + engine::turn((p2.rot - p1.rot) * std::f32::consts::TAU) / std::f32::consts::TAU * t).rem_euclid(1.0),
+                    tang: m(p1.tang, p2.tang),
+                    persp: m(p1.persp, p2.persp),
                     ..Pt::default()
                 };
                 self.planner.walk(&self.brush, &self.look, from, to, &under, &mut dabs);
@@ -632,6 +760,17 @@ impl Stroke {
         let heal = (source.is_some() && self.paints == Paints::Heal).then(|| heal_reach(app, b));
         // Two box passes reach twice the radius.
         let pad = heal.map_or(pad, |r| pad.max(r as i32 * 2));
+        // A filter brush: the filter and how strong, and how far past its area it reads.
+        let filter = (self.paints == Paints::Filter).then(|| (b.pick(app, key::FILTER_KIND), b.num(app, key::FILTER_AMOUNT) / 100.0));
+        let hooks = super::engines::filters().filter(|_| filter.is_some());
+        // Without Paint's filters registered a filter brush lays nothing (not its colour).
+        if filter.is_some() && hooks.is_none() {
+            return;
+        }
+        let pad = match (filter, hooks) {
+            (Some((kind, amount)), Some(f)) => pad.max((f.reach)(kind, amount)),
+            _ => pad,
+        };
         let dither = (self.paints == Paints::Dither).then(|| (b.pick(app, key::DITHER_PAT), b.num(app, key::DITHER_DENSITY) / 100.0));
         let (second, clear) = (self.look.second, self.clear);
         let window = |p: i32| ((r.0 - p).max(0), (r.1 - p).max(0), (r.2 + p).min(cw - 1), (r.3 + p).min(ch - 1));
@@ -672,6 +811,27 @@ impl Stroke {
                     .collect();
                 engine::blur_pixels(&src, w, h, r)
             });
+            // The filter brush: the whole window filtered, as the picture was when the stroke began, premultiplied.
+            let filtered: Option<Vec<[f32; 4]>> = match (filter, hooks) {
+                (Some((kind, amount)), Some(f)) => {
+                    let src: Vec<[u8; 4]> = (0..w * h)
+                        .map(|i| {
+                            let (px, py) = at(i % w, i / w);
+                            g.cells.get(px, py).map_or_else(|| c.get(px, py), |cell| cell.base)
+                        })
+                        .collect();
+                    let done = (f.run)(kind, amount, &src, w, h, [x0, y0]);
+                    Some(
+                        done.iter()
+                            .map(|p| {
+                                let a = p[3] as f32 / 255.0;
+                                [p[0] as f32 / 255.0 * a, p[1] as f32 / 255.0 * a, p[2] as f32 / 255.0 * a, a]
+                            })
+                            .collect(),
+                    )
+                }
+                _ => None,
+            };
             // Clone and Heal: the copy for every pixel of the window, read as the picture was when the stroke began.
             let copied: Option<Vec<[u8; 4]>> = source.map(|s| {
                 let before = |x: i32, y: i32| g.cells.get(x, y).map_or_else(|| c.get(x, y), |cell| cell.base);
@@ -718,6 +878,10 @@ impl Stroke {
                     }
                     if let Some(soft) = &soft {
                         out.push((px, py, softened(cell.base, soft[i], al)));
+                        continue;
+                    }
+                    if let Some(filtered) = &filtered {
+                        out.push((px, py, softened(cell.base, filtered[i], al)));
                         continue;
                     }
                     if let Some(copied) = &copied {
@@ -779,10 +943,12 @@ fn pictures(b: &Brush) -> std::sync::Arc<Pics> {
     const KEPT: usize = 8;
     static CACHE: Mutex<Vec<(String, Arc<Pics>)>> = Mutex::new(vec![]);
     let key = format!(
-        "{:?}|{}|{}",
-        b.pics.iter().map(|p| (&p.builtin, digest(&p.png))).collect::<Vec<_>>(),
+        "{:?}|{}|{}|{}|{:?}",
+        b.pics.iter().map(|p| (&p.builtin, digest(&p.png), p.frames.iter().map(|f| digest(f)).collect::<Vec<_>>())).collect::<Vec<_>>(),
         b.vals.pick(key::TIP_KIND),
-        b.vals.num(key::HARDNESS)
+        b.vals.num(key::HARDNESS),
+        b.vals.pick(key::TIP_MODE),
+        (b.vals.num(key::TIP_SPIKES), b.vals.on(key::TIP_GAUSS))
     );
     let Ok(mut cache) = CACHE.lock() else { return Arc::new(Pics::of(b)) };
     if let Some(p) = cache.iter().find(|(k, _)| *k == key) {

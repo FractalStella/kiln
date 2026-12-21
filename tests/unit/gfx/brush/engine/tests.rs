@@ -214,6 +214,12 @@ fn kiln_round(set: &[(super::super::settings::Key, f32)]) -> Brush {
 
 /// One stamp of `b` at the middle of a 64 × 64 buffer, as its coverage per pixel.
 fn one_stamp(b: &Brush, hard: f32, seed: u32) -> Vec<f32> {
+    let mut buf = stamp_on(b, &Pics::new(b.mask(0), b.mask(1), b.mask(2)), hard, seed, 0.0);
+    (0..64 * 64).map(|i| buf.get(i % 64, i / 64).map_or(0.0, |p| p.a)).collect()
+}
+
+/// One black stamp of `b` (second colour white) on `pics`, with the texture `depth`, in a 64 × 64 buffer.
+fn stamp_on(b: &Brush, pics: &Pics, hard: f32, seed: u32, depth: f32) -> Buf {
     let dab = Dab {
         x: 32.0,
         y: 32.0,
@@ -225,9 +231,10 @@ fn one_stamp(b: &Brush, hard: f32, seed: u32) -> Vec<f32> {
         fx: false,
         fy: false,
         col: [0.0; 3],
+        col2: [1.0; 3],
         g: (0.0, 0.0),
         turn: 0.0,
-        depth: 0.0,
+        depth,
         stroke: 0,
         dual: false,
         hard,
@@ -235,11 +242,11 @@ fn one_stamp(b: &Brush, hard: f32, seed: u32) -> Vec<f32> {
         back: (0.0, 0.0),
         sharp: b.num(KILN, key::SHARPNESS) / 100.0,
         soft: 0.0,
+        frame: 0,
     };
-    let pics = Pics::new(b.mask(0), b.mask(1), b.mask(2));
     let mut buf = Buf::new(64, 64);
-    paint(KILN, b, &pics, &mut buf, &[dab]);
-    (0..64 * 64).map(|i| buf.get(i % 64, i / 64).map_or(0.0, |p| p.a)).collect()
+    paint(KILN, b, pics, &mut buf, &[dab]);
+    buf
 }
 
 #[test]
@@ -356,9 +363,9 @@ fn a_thin_tip_drawn_across_its_width_is_spaced_closer_unless_isotropic() {
 
 #[test]
 fn the_new_sensors_read_the_stroke() {
-    let k = |x: f32| Dyn { src: x as u16, min: 0.0, ..Dyn::default() };
+    let k = |x: f32| Dyn { src: x as u32, min: 0.0, ..Dyn::default() };
     let at = |pin: f32, dist: f32, time: f32| Pt { p: 0.1, pin, dist, time, fuzz: 0.5, ..Pt::default() };
-    let f = |src: u16, pt: &Pt| dynf(KILN, k(src as f32), pt, 0.5, 0, 10.0);
+    let f = |src: u32, pt: &Pt| dynf(KILN, k(src as f32), pt, 0.5, 0, 10.0);
     use crate::gfx::brush::settings::{DIST, FUZZ_STROKE, PRESS_IN, TIME};
     assert!(f(PRESS_IN, &at(0.9, 0.0, 0.0)) > f(PRESS_IN, &at(0.2, 0.0, 0.0)));
     assert!(f(DIST, &at(0.0, 0.1, 0.0)) > f(DIST, &at(0.0, 0.9, 0.0)));
@@ -431,5 +438,221 @@ fn build_up_lets_a_stroke_cover_more_than_its_opacity() {
 fn the_photoshop_height_modes_are_in_the_list_after_the_old_ones() {
     use crate::gfx::brush::settings::TEX_BLENDS;
     assert_eq!(TEX_BLENDS[12], "Hard mix softer");
-    assert_eq!(&TEX_BLENDS[13..], ["Height (PS)", "Linear height (PS)"]);
+    assert_eq!(&TEX_BLENDS[13..15], ["Height (PS)", "Linear height (PS)"]);
+    assert_eq!(&TEX_BLENDS[15..], ["Lightness map", "Gradient map"]);
+}
+
+/// The colour (straight, 0 to 1) of pixel (x, y) of a stamp, or None where it laid nothing.
+fn colour_at(buf: &mut Buf, x: usize, y: usize) -> Option<[f32; 3]> {
+    buf.get(x, y).filter(|p| p.a > 0.01).map(|p| p.c.map(|v| v / p.a))
+}
+fn partial(v: &[f32]) -> usize {
+    v.iter().filter(|a| **a > 0.05 && **a < 0.95).count()
+}
+fn pics_of(b: &Brush) -> Pics {
+    Pics::of(b)
+}
+
+#[test]
+fn spikes_cut_notches_into_the_round_tip() {
+    let ring = |c: &[f32]| -> Vec<f32> {
+        (0..48)
+            .map(|k| {
+                let a = k as f32 / 48.0 * std::f32::consts::TAU;
+                c[((32.0 + a.sin() * 19.0) as usize) * 64 + (32.0 + a.cos() * 19.0) as usize]
+            })
+            .collect()
+    };
+    let plain = ring(&one_stamp(&kiln_round(&[]), 1.0, 1));
+    assert!(plain.iter().all(|&v| v > 0.4));
+    let star = ring(&one_stamp(&kiln_round(&[(key::TIP_SPIKES, 5.0)]), 1.0, 1));
+    assert!(star.iter().any(|&v| v < 0.1) && star.iter().any(|&v| v > 0.9), "points and notches: {star:?}");
+}
+
+#[test]
+fn density_leaves_pixels_of_the_round_tip_empty() {
+    let full: f32 = one_stamp(&kiln_round(&[]), 1.0, 1).iter().sum();
+    let thin: f32 = one_stamp(&kiln_round(&[(key::TIP_DENSITY, 30.0)]), 1.0, 1).iter().sum();
+    assert!(thin < full * 0.5 && thin > full * 0.1, "{thin} of {full}");
+}
+
+#[test]
+fn a_gaussian_fade_is_solid_in_the_middle_and_gone_at_the_rim() {
+    let linear = one_stamp(&kiln_round(&[]), 0.0, 1);
+    let gauss = one_stamp(&kiln_round(&[(key::TIP_GAUSS, 1.0)]), 0.0, 1);
+    assert!(gauss[32 * 64 + 32] > 0.95 && gauss[32 * 64 + 51] < 0.1);
+    assert_ne!(linear, gauss);
+}
+
+#[test]
+fn a_gradient_map_tip_runs_from_the_brush_colour_to_the_second_colour() {
+    let b = kiln_round(&[(key::TIP_MODE, 3.0)]);
+    let mut buf = stamp_on(&b, &pics_of(&b), 0.0, 1, 0.0);
+    let middle = colour_at(&mut buf, 32, 32).expect("the middle is painted");
+    let rim = colour_at(&mut buf, 32 + 15, 32).expect("the rim is painted");
+    assert!(middle[0] > 0.9, "full coverage reads the second colour: {middle:?}");
+    assert!(rim[0] < middle[0] - 0.2, "a thinner edge is nearer the brush colour: {rim:?}");
+}
+
+#[test]
+fn a_lightness_map_tip_lightens_where_it_is_solid_and_strength_scales_it() {
+    let b = kiln_round(&[(key::TIP_MODE, 2.0)]);
+    let mut buf = stamp_on(&b, &pics_of(&b), 0.0, 1, 0.0);
+    let middle = colour_at(&mut buf, 32, 32).expect("painted");
+    assert!(middle[0] > 0.9, "a black brush goes white where the tip is full: {middle:?}");
+    let weak = kiln_round(&[(key::TIP_MODE, 2.0), (key::TIP_LIGHTNESS, 0.0)]);
+    let mut buf = stamp_on(&weak, &pics_of(&weak), 0.0, 1, 0.0);
+    assert!(colour_at(&mut buf, 32, 32).expect("painted")[0] < 0.01, "no strength leaves the colour");
+}
+
+#[test]
+fn a_colour_image_tip_paints_the_pictures_own_colours() {
+    // Left half red, right half green, fully opaque.
+    let px = [255, 0, 0, 255, 0, 255, 0, 255, 255, 0, 0, 255, 0, 255, 0, 255];
+    let png = crate::imgfmt::png(2, 2, &px, image::ExtendedColorType::Rgba8).expect("png");
+    let mut b = kiln_round(&[(key::TIP_KIND, 0.0), (key::TIP_MODE, 1.0)]);
+    b.pics[0].png = png;
+    let pics = pics_of(&b);
+    assert!(pics.tint.is_some());
+    let mut buf = stamp_on(&b, &pics, 1.0, 1, 0.0);
+    let left = colour_at(&mut buf, 24, 32).expect("painted");
+    let right = colour_at(&mut buf, 40, 32).expect("painted");
+    assert!(left[0] > left[1] && right[1] > right[0], "{left:?} {right:?}");
+    // Without a coloured mode the tip keeps no colours.
+    b.vals.set(key::TIP_MODE, 0.0);
+    assert!(pics_of(&b).tint.is_none());
+}
+
+#[test]
+fn the_lightness_map_texture_mode_tints_pixels_without_cutting_the_stroke() {
+    let plain = kiln_round(&[(key::GRAIN_ON, 1.0), (key::GRAIN_BLEND, 15.0), (key::GRAIN_SCALE, 30.0)]);
+    let mut buf = stamp_on(&plain, &pics_of(&plain), 1.0, 1, 1.0);
+    let covered = (0..64 * 64).filter(|i| buf.get(i % 64, i / 64).is_some_and(|p| p.a > 0.99)).count();
+    let flat = one_stamp(&kiln_round(&[]), 1.0, 1).iter().filter(|a| **a > 0.99).count();
+    assert_eq!(covered, flat, "the shape stays whole");
+    let shades: Vec<f32> = (24..40).filter_map(|x| colour_at(&mut buf, x, 32)).map(|c| c[0]).collect();
+    let (lo, hi) = shades.iter().fold((1.0f32, 0.0f32), |(l, h), v| (l.min(*v), h.max(*v)));
+    assert!(hi - lo > 0.1, "the texture's light and dark change the colour: {lo} {hi}");
+}
+
+#[test]
+fn the_gradient_map_texture_mode_stays_between_the_two_colours() {
+    let b = kiln_round(&[(key::GRAIN_ON, 1.0), (key::GRAIN_BLEND, 16.0), (key::GRAIN_SCALE, 30.0)]);
+    let mut buf = stamp_on(&b, &pics_of(&b), 1.0, 1, 1.0);
+    let shades: Vec<f32> = (24..40).filter_map(|x| colour_at(&mut buf, x, 32)).map(|c| c[0]).collect();
+    assert!(shades.iter().all(|v| (0.0..=1.0).contains(v)));
+    assert!(shades.iter().any(|v| *v > 0.5) && shades.iter().any(|v| *v < 0.5), "{shades:?}");
+}
+
+#[test]
+fn a_pattern_colour_source_follows_the_texture_picture() {
+    let b = kiln_round(&[(key::COLOR_SRC, 2.0), (key::GRAIN_SCALE, 30.0)]);
+    let mut buf = stamp_on(&b, &pics_of(&b), 1.0, 1, 0.0);
+    let shades: Vec<f32> = (24..40).filter_map(|x| colour_at(&mut buf, x, 32)).map(|c| c[0]).collect();
+    assert!(shades.windows(2).any(|w| (w[0] - w[1]).abs() > 0.02), "{shades:?}");
+}
+
+#[test]
+fn a_gradient_colour_source_moves_to_the_second_colour_along_the_stroke() {
+    let plain = kiln_round(&[]);
+    let first = |b: &Brush| stamps(b, &line(60, 1.0))[0].col[0];
+    let last = |b: &Brush| stamps(b, &line(60, 1.0)).last().map_or(0.0, |d| d.col[0]);
+    assert_eq!(first(&plain), last(&plain));
+    let run = kiln_round(&[(key::COLOR_SRC, 1.0)]);
+    assert!(last(&run) > first(&run) + 0.05, "{} {}", first(&run), last(&run));
+}
+
+#[test]
+fn neutral_point_shifts_the_texture_and_cutoff_hardens_it() {
+    let depth = |b: &Brush| -> Vec<f32> {
+        let mut buf = stamp_on(b, &pics_of(b), 1.0, 1, 1.0);
+        (0..64 * 64).map(|i| buf.get(i % 64, i / 64).map_or(0.0, |p| p.a)).collect()
+    };
+    let base = kiln_round(&[(key::GRAIN_ON, 1.0), (key::GRAIN_SCALE, 30.0)]);
+    let dark = {
+        let mut b = base.clone();
+        b.vals.set(key::GRAIN_NEUTRAL, 90.0);
+        b
+    };
+    assert!(depth(&dark).iter().sum::<f32>() < depth(&base).iter().sum::<f32>(), "a higher neutral point darkens the texture");
+    let mut cut = base.clone();
+    cut.vals.set(key::GRAIN_CUTOFF, 1.0);
+    cut.vals.set(key::GRAIN_CUT_LO, 45.0);
+    cut.vals.set(key::GRAIN_CUT_HI, 55.0);
+    assert!(partial(&depth(&cut)) < partial(&depth(&base)), "the cutoff leaves fewer in-between pixels");
+    cut.vals.set(key::GRAIN_CUTOFF, 2.0);
+    assert!(partial(&depth(&cut)) < partial(&depth(&base)), "the brush cutoff does too");
+}
+
+#[test]
+fn soft_texturing_smooths_the_texture() {
+    let rough = |b: &Brush| -> f32 {
+        let mut buf = stamp_on(b, &pics_of(b), 1.0, 1, 1.0);
+        let row: Vec<f32> = (20..44).map(|x| buf.get(x, 32).map_or(0.0, |p| p.a)).collect();
+        row.windows(2).map(|w| (w[0] - w[1]).abs()).sum()
+    };
+    let base = kiln_round(&[(key::GRAIN_ON, 1.0), (key::GRAIN_SCALE, 20.0)]);
+    let mut soft = base.clone();
+    soft.vals.set(key::GRAIN_SOFT, 1.0);
+    assert!(rough(&soft) < rough(&base), "{} against {}", rough(&soft), rough(&base));
+}
+
+#[test]
+fn the_tilt_sensors_split_the_lean() {
+    use crate::gfx::brush::settings::{ELEV, TILT_DIR, TILT_X, TILT_Y};
+    let f = |src: u32, pt: &Pt| dynf(KILN, Dyn { src, min: 0.0, ..Dyn::default() }, pt, 0.5, 0, 10.0);
+    let lean = |tilt: f32, az: f32| Pt { tilt, az, ..Pt::default() };
+    // Leaning right (az 0) is high on X and middling on Y; leaning towards the user (az a quarter turn) is the reverse.
+    assert!(f(TILT_X, &lean(0.8, 0.0)) > f(TILT_X, &lean(0.8, std::f32::consts::PI)));
+    assert!((f(TILT_Y, &lean(0.8, 0.0)) - 0.5).abs() < 1e-4);
+    assert!(f(TILT_Y, &lean(0.8, std::f32::consts::FRAC_PI_2)) > f(TILT_Y, &lean(0.8, -std::f32::consts::FRAC_PI_2)));
+    assert!(f(ELEV, &lean(0.1, 0.0)) > f(ELEV, &lean(0.9, 0.0)));
+    assert!(f(TILT_DIR, &lean(0.5, 3.0)) > f(TILT_DIR, &lean(0.5, 1.0)));
+}
+
+#[test]
+fn the_pen_wheel_and_rotation_are_full_without_a_reading() {
+    use crate::gfx::brush::settings::{PERSP, ROT, TANG};
+    let f = |src: u32, pt: &Pt| dynf(KILN, Dyn { src, min: 0.0, ..Dyn::default() }, pt, 0.5, 0, 10.0);
+    assert!((f(TANG, &Pt::default()) - 1.0).abs() < 1e-6);
+    assert!((f(PERSP, &Pt::default()) - 1.0).abs() < 1e-6);
+    assert!(f(TANG, &Pt { tang: 0.2, ..Pt::default() }) < 0.3);
+    assert!(f(ROT, &Pt { rot: 0.9, ..Pt::default() }) > f(ROT, &Pt { rot: 0.1, ..Pt::default() }));
+}
+
+#[test]
+fn inputs_combine_by_the_dynamics_mode_and_each_has_its_own_curve() {
+    use crate::gfx::brush::settings::{PRESS, SPEED};
+    let pt = Pt { p: 0.5, speed: 0.5, ..Pt::default() };
+    let with = |mix: u8| Dyn { src: PRESS | SPEED, min: 0.0, mix, ..Dyn::default() };
+    let one = Dyn { src: PRESS, min: 0.0, ..Dyn::default() };
+    let at = |d: Dyn| dynf(KILN, d, &pt, 0.5, 0, 10.0);
+    assert!((at(with(0)) - 0.25).abs() < 1e-5, "multiply");
+    assert!((at(with(1)) - 1.0).abs() < 1e-5, "add, held at 1");
+    assert!((at(with(2)) - 0.5).abs() < 1e-5, "highest");
+    assert!((at(with(3)) - 0.5).abs() < 1e-5, "lowest");
+    assert!(at(with(4)).abs() < 1e-5, "difference of equal inputs");
+    // A curve of the pressure's own leaves speed alone.
+    let mut own = with(0);
+    own.own[PRESS.trailing_zeros() as usize] = 2.0;
+    assert!((at(own) - 0.125).abs() < 1e-5);
+    assert!((at(one) - 0.5).abs() < 1e-5);
+}
+
+#[test]
+fn lock_and_fan_steer_the_direction_the_tip_follows() {
+    let mut b = kiln_round(&[(key::SPACING, 100.0), (key::SIZE, 12.0), (key::ROUNDNESS, 30.0)]);
+    b.vals.d.insert(key::ANGLE_DYN.0.into(), Dyn { src: crate::gfx::brush::settings::DIR, ..Dyn::default() });
+    // A stroke that goes right, then turns to go down.
+    let mut pts: Vec<Pt> = (0..30).map(|i| Pt { x: 10.0 + i as f32 * 4.0, y: 20.0, p: 1.0, ..Pt::default() }).collect();
+    pts.extend((1..30).map(|i| Pt { x: 126.0, y: 20.0 + i as f32 * 4.0, p: 1.0, ..Pt::default() }));
+    let last_angle = |b: &Brush| stamps(b, &pts).last().map_or(0.0, |d| d.angle);
+    let free = last_angle(&b);
+    b.vals.set(key::ANGLE_LOCK, 1.0);
+    let locked = last_angle(&b);
+    assert!((free - locked).abs() > 0.5, "a locked tip keeps the first direction, got {free} and {locked}");
+    b.vals.set(key::ANGLE_LOCK, 0.0);
+    b.vals.set(key::ANGLE_FAN, 95.0);
+    let fanned = last_angle(&b);
+    assert!((free - fanned).abs() > 0.05, "a fanned tip trails the line, got {free} and {fanned}");
 }
