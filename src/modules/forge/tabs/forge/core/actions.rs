@@ -233,7 +233,6 @@ impl Engine {
                 self.show_code();
                 mailbox::send(ToCode::FindInFiles);
             }
-            Act::ShowCode => self.show_code(),
             Act::UseInScript(node) => {
                 self.show_code();
                 mailbox::send(ToCode::DropNode(node));

@@ -179,7 +179,6 @@ pub(super) enum Act {
     ShowWiring,
     /// Search and replace in the project's files, in Code.
     FindInFiles,
-    ShowCode,
     /// Write the code that reaches a node in the script open in Code.
     UseInScript(NodeDrop),
     ImportOpen(String),
