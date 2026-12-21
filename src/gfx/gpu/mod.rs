@@ -1,4 +1,9 @@
-use crate::model::Blend;
+//! Kiln's 2D layer compositor on the GPU (`Compositor`, layer.wgsl), shared by Rig 2D and Paint's canvas: layers
+//! with blend modes, masks, clipping and groups mixed in half-float targets.
+//! Paint's rules it follows so Paint's GPU and CPU pictures agree: `DrawLayer::tint_as_colour` is Paint's layer
+//! colour (layers::tinted), and Dissolve's `dissolve_roll` must stay identical to Paint's `layers::dissolve_roll`
+//! (Rig 2D's Dissolve uses the same pattern).
+use crate::gfx::rig2d::model::Blend;
 use eframe::wgpu;
 use std::sync::Arc;
 use wgpu::util::DeviceExt;
@@ -31,6 +36,20 @@ impl GpuTex {
     pub fn rgba8(g: &Gpu, w: u32, h: u32, data: &[u8]) -> Self {
         Self::make(g, w, h, wgpu::TextureFormat::Rgba8Unorm, 4, data)
     }
+    /// Replaces every pixel of an RGBA8 texture of the same size.
+    pub fn write_rgba8(&self, g: &Gpu, data: &[u8]) {
+        g.queue.write_texture(
+            self.tex.as_image_copy(),
+            data,
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(self.w * 4), rows_per_image: Some(self.h) },
+            wgpu::Extent3d { width: self.w, height: self.h, depth_or_array_layers: 1 },
+        );
+    }
+    /// Copies rectangle `rect` (x, y, width, height) of RGBA8 pixels `px`, rows `row_w` pixels wide, into the same
+    /// place of this texture.
+    pub fn write_rgba8_rect(&self, g: &Gpu, px: &[u8], row_w: u32, rect: [u32; 4]) {
+        write_rgba8_rect(&g.queue, &self.tex, px, row_w, rect);
+    }
     pub fn r8(g: &Gpu, w: u32, h: u32, data: &[u8]) -> Self {
         Self::make(g, w, h, wgpu::TextureFormat::R8Unorm, 1, data)
     }
@@ -54,6 +73,34 @@ impl GpuTex {
         let view = tex.create_view(&Default::default());
         Self { tex, view, w, h }
     }
+}
+
+/// Copies rectangle `rect` (x, y, width, height) of RGBA8 pixels `px`, rows `row_w` pixels wide, into the same place
+/// of `tex` (for textures held outside a `GpuTex`, like Paint's canvas).
+pub fn write_rgba8_rect(queue: &wgpu::Queue, tex: &wgpu::Texture, px: &[u8], row_w: u32, rect: [u32; 4]) {
+    let [x, y, w, h] = rect;
+    if w == 0 || h == 0 {
+        return;
+    }
+    let start = ((y * row_w + x) * 4) as usize;
+    let end = (((y + h - 1) * row_w + x + w) * 4) as usize;
+    write_rect(queue, tex, &px[start..end], row_w * 4, rect);
+}
+/// The part of box `a` inside box `b` (both [x0, y0, x1, y1]), None when they do not meet.
+pub fn cut(a: [u32; 4], b: [u32; 4]) -> Option<[u32; 4]> {
+    let c = [a[0].max(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].min(b[3])];
+    (c[0] < c[2] && c[1] < c[3]).then_some(c)
+}
+
+/// Copies `data`, which starts at the rectangle's first pixel and has `bytes_per_row` bytes per row, into rectangle
+/// `rect` (x, y, width, height) of `tex`.
+pub fn write_rect(queue: &wgpu::Queue, tex: &wgpu::Texture, data: &[u8], bytes_per_row: u32, [x, y, w, h]: [u32; 4]) {
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo { texture: tex, mip_level: 0, origin: wgpu::Origin3d { x, y, z: 0 }, aspect: wgpu::TextureAspect::All },
+        data,
+        wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(bytes_per_row), rows_per_image: Some(h) },
+        wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+    );
 }
 
 pub struct GpuMask {
@@ -144,6 +191,8 @@ pub struct DrawLayer<'a> {
     pub opacity: f32,
     pub blend: Blend,
     pub tint: [f32; 3],
+    /// Tint as Paint's layer colour (dark parts take `tint`, light parts fade to white) instead of multiplying by it.
+    pub tint_as_colour: bool,
     pub masks: Vec<&'a GpuMask>,
     pub clip: Option<(&'a GpuTex, [f32; 4])>,
     pub rt_masks: Vec<Arc<GpuMask>>,
@@ -172,7 +221,8 @@ struct LayerU {
 struct BgU {
     color: [f32; 4],
     transparent: u32,
-    _p: [u32; 3],
+    linear: u32,
+    _p: [u32; 2],
 }
 
 struct Tgt {
@@ -194,11 +244,19 @@ pub struct Compositor {
     fxr: Option<crate::screenfx::render::FxRenderer>,
     mmix: Option<maskmix::MaskMix>,
     pub size: (u32, u32),
+    /// Blend layers in linear light (Paint's default, card 238): layer colours are decoded from sRGB as they are
+    /// read, the stage holds linear premultiplied values (it is 16-bit float, so shadows keep their steps) and the
+    /// display encodes back to sRGB. False blends the sRGB numbers, as Rig 2D does.
+    pub linear: bool,
     pool: Vec<Tgt>,
     full_geo: LayerGeo,
     pub display: Option<wgpu::Texture>,
     pub display_view: Option<wgpu::TextureView>,
+    /// A transparent tile copied over targets to clear part of them (`compose_in`); never written.
+    zero: Option<wgpu::Texture>,
 }
+/// The side of `Compositor::zero`: clearing a part of a target copies it in tiles of this size.
+const ZERO_TILE: u32 = 256;
 const STAGE_FMT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 pub const DISPLAY_FMT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
@@ -340,6 +398,8 @@ impl Compositor {
             full_geo: LayerGeo::from_mesh(g, &[0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0], &[0, 2, 1, 1, 2, 3], 1, 1),
             display: None,
             display_view: None,
+            zero: None,
+            linear: false,
         }
     }
 
@@ -358,6 +418,14 @@ impl Compositor {
                 | extra,
             view_formats: &[],
         })
+    }
+    /// Lets go of the stage, group and display targets (the next `resize` makes them again), for a user that stops
+    /// drawing for a while.
+    pub fn free_targets(&mut self) {
+        self.pool.clear();
+        self.display = None;
+        self.display_view = None;
+        self.zero = None;
     }
     pub fn resize(&mut self, w: u32, h: u32) -> bool {
         if self.size == (w, h) && !self.pool.is_empty() {
@@ -420,7 +488,10 @@ impl Compositor {
             flags: [
                 flags,
                 stage_space(0) | stage_space(1) << 1 | stage_space(2) << 2,
-                refr.is_some() as u32 | (refr.as_ref().is_some_and(|r| r.screen) as u32) << 1,
+                refr.is_some() as u32
+                    | (refr.as_ref().is_some_and(|r| r.screen) as u32) << 1
+                    | (l.tint_as_colour as u32) << 2
+                    | (self.linear as u32) << 3,
                 premul as u32,
             ],
             shade: l.shade,
@@ -546,6 +617,48 @@ impl Compositor {
         }
         info
     }
+    /// Clears `area` of `t`'s stage: a clear pass for the whole target, otherwise copies of the zero tile (a
+    /// render pass clear always clears the whole texture, and queue writes would land before earlier passes).
+    fn clear_area(&mut self, enc: &mut wgpu::CommandEncoder, t: &Tgt, area: [u32; 4]) {
+        if area == [0, 0, self.size.0, self.size.1] {
+            Self::clear_pass(enc, &t.stage.view);
+            return;
+        }
+        if self.zero.is_none() {
+            self.zero = Some(self.g.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("zero tile"),
+                size: wgpu::Extent3d { width: ZERO_TILE, height: ZERO_TILE, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: STAGE_FMT,
+                usage: wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            }));
+        }
+        let Some(zero) = &self.zero else { return };
+        let [x0, y0, x1, y1] = area;
+        for y in (y0..y1).step_by(ZERO_TILE as usize) {
+            for x in (x0..x1).step_by(ZERO_TILE as usize) {
+                let ext = wgpu::Extent3d { width: (x1 - x).min(ZERO_TILE), height: (y1 - y).min(ZERO_TILE), depth_or_array_layers: 1 };
+                enc.copy_texture_to_texture(
+                    wgpu::TexelCopyTextureInfo {
+                        texture: zero,
+                        mip_level: 0,
+                        origin: wgpu::Origin3d::ZERO,
+                        aspect: wgpu::TextureAspect::All,
+                    },
+                    wgpu::TexelCopyTextureInfo {
+                        texture: &t.stage.tex,
+                        mip_level: 0,
+                        origin: wgpu::Origin3d { x, y, z: 0 },
+                        aspect: wgpu::TextureAspect::All,
+                    },
+                    ext,
+                );
+            }
+        }
+    }
     fn clear_pass(enc: &mut wgpu::CommandEncoder, view: &wgpu::TextureView) {
         let _p = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("clear"),
@@ -563,17 +676,34 @@ impl Compositor {
     }
 
     pub fn compose<'a>(&mut self, layers: &[DrawLayer<'a>], bg: [f32; 3], transparent: bool) {
+        self.compose_in(layers, bg, transparent, None);
+    }
+    /// `compose`, drawing again only inside `area` ([x0, y0, x1, y1]; None = everything): the rest of the display
+    /// keeps the last picture, so a brush dab on a big canvas costs its own size (B2). The whole picture is drawn
+    /// when the targets are new or a layer runs a screen effect (those read the whole texture).
+    pub fn compose_in<'a>(&mut self, layers: &[DrawLayer<'a>], bg: [f32; 3], transparent: bool, area: Option<[u32; 4]>) {
         let (w, h) = self.size;
+        let full = [0, 0, w, h];
         let mut pool = std::mem::take(&mut self.pool);
+        let area = match area {
+            Some(a) if !pool.is_empty() && self.display.is_some() && !layers.iter().any(|l| l.fx.is_some()) => match cut(a, full) {
+                Some(a) => a,
+                None => {
+                    self.pool = pool;
+                    return;
+                }
+            },
+            _ => full,
+        };
         if pool.is_empty() {
             pool.push(self.new_tgt());
         }
-        let d = &self.g.device;
-        let mut enc = d.create_command_encoder(&Default::default());
+        let mut enc = self.g.device.create_command_encoder(&Default::default());
         let mut fxr = self.fxr.take().unwrap_or_else(|| crate::screenfx::render::FxRenderer::new(&self.g));
-        Self::clear_pass(&mut enc, &pool[0].stage.view);
+        self.clear_area(&mut enc, &pool[0], area);
         let info = self.group_info(layers);
         let mut open: Vec<usize> = vec![];
+        let mut deepest = 0;
         let mut i = 0;
         while i < layers.len() {
             let l = &layers[i];
@@ -581,20 +711,21 @@ impl Compositor {
             let depth = open.len();
             match l.grp {
                 GRP_BEGIN => {
-                    let Some(_) = info[i - 1].1 else {
+                    let Some(_) = info[i - 1].1.and_then(|bb| cut(bb, area)) else {
                         i = info[i - 1].0 + 1;
                         continue;
                     };
                     open.push(i - 1);
+                    deepest = deepest.max(open.len());
                     while pool.len() <= open.len() {
                         pool.push(self.new_tgt());
                     }
-                    Self::clear_pass(&mut enc, &pool[open.len()].stage.view);
+                    self.clear_area(&mut enc, &pool[open.len()], area);
                     continue;
                 }
                 GRP_END => {
                     let Some(b) = open.pop() else { continue };
-                    let Some(bb) = info[b].1 else { continue };
+                    let Some(bb) = info[b].1.and_then(|bb| cut(bb, area)) else { continue };
                     let begin = &layers[b];
                     let (wf, hf) = (w as f32, h as f32);
                     let gl = DrawLayer {
@@ -606,6 +737,7 @@ impl Compositor {
                         opacity: begin.opacity,
                         blend: begin.blend,
                         tint: [1.0; 3],
+                        tint_as_colour: false,
                         masks: vec![],
                         clip: None,
                         rt_masks: vec![],
@@ -626,12 +758,13 @@ impl Compositor {
                 }
                 continue;
             }
-            let Some(bb) = self.layer_bbox(l) else { continue };
+            let Some(bb) = self.layer_bbox(l).and_then(|bb| cut(bb, area)) else { continue };
             self.draw_layer(&mut enc, &mut fxr, t, l, bb, false);
         }
+        let d = &self.g.device;
         let sv = &pool[0].stage.view;
         let disp = self.display.as_ref().unwrap().create_view(&Default::default());
-        let bgu = BgU { color: [bg[0], bg[1], bg[2], 1.0], transparent: transparent as u32, _p: [0; 3] };
+        let bgu = BgU { color: [bg[0], bg[1], bg[2], 1.0], transparent: transparent as u32, linear: self.linear as u32, _p: [0; 2] };
         let bb = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: None,
             contents: bytemuck::bytes_of(&bgu),
@@ -652,19 +785,26 @@ impl Compositor {
                     view: &disp,
                     depth_slice: None,
                     resolve_target: None,
-                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                    // Outside `area` the display keeps the last picture.
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
                 })],
                 depth_stencil_attachment: None,
                 timestamp_writes: None,
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
+            p.set_scissor_rect(area[0], area[1], area[2] - area[0], area[3] - area[1]);
             p.set_pipeline(&self.display_pipe);
             p.set_bind_group(0, &bgd, &[]);
             p.draw(0..3, 0..1);
         }
         self.g.queue.submit([enc.finish()]);
         self.fxr = Some(fxr);
+        // Targets for deeper groups than this picture has are let go: each is two full-size 16-bit textures (B15).
+        // A partial redraw only met some groups, so it keeps the rest for the next one.
+        if area == full {
+            pool.truncate(deepest + 1);
+        }
         self.pool = pool;
     }
 

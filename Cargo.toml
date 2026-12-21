@@ -1,7 +1,8 @@
 [package]
 name = "kiln-rs"
-version = "0.31.3"
+version = "0.32.0"
 edition = "2024"
+build = "build/main.rs"
 license-file = "EULA.md"
 publish = false
 
@@ -22,7 +23,7 @@ accesskit = ["eframe/accesskit"]
 full = ["m-engine", "kiln"]
 # Kiln: every creative module without the game engine (smaller; Kiln Studio is Kiln plus the engine)
 kiln = []
-m-engine = ["dep:gilrs", "dep:md5"]
+m-engine = ["dep:gilrs"]
 # Test and scripting hooks (KILN_* variables, --shot, --probe, --auto-shot). Off in shipped builds.
 dev = []
 
@@ -44,7 +45,14 @@ gilrs = { version = "0.11", optional = true }
 portable-pty = "0.9"
 vt100 = "0.18"
 regex = "1"
-git2 = { version = "0.20", default-features = false, features = ["vendored-libgit2", "https", "ssh", "vendored-openssl"] }
+base64 = "0.22"
+crc32fast = "1.5"
+time = "0.3"
+gif = "0.13"
+png = "0.18"
+roxmltree = "0.20"
+# SVG pictures (Vector, Forge) and Vector's SVG import; "text" lets Vector import SVG text as editable text.
+resvg = { version = "0.45", default-features = false, features = ["raster-images", "text"] }
 glam = "0.34.1"
 gltf = { version = "1.4.1", default-features = false, features = ["utils", "KHR_lights_punctual", "KHR_materials_unlit", "KHR_materials_emissive_strength", "extras", "names"] }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "bmp", "tga", "ico", "pnm", "tiff"] }
@@ -58,14 +66,34 @@ rusqlite = { version = "0.41.0", features = ["bundled"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["preserve_order"] }
 symphonia = { version = "0.6.1", default-features = false, features = ["ogg", "vorbis", "mp3", "flac", "wav", "pcm"] }
-weezl = "0.2.1"
 tiny_http = "0.12"
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "ring"] }
-argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
 getrandom = "0.3"
-md5 = { version = "0.7", optional = true }
 zip = { version = "9.1.3", default-features = false, features = ["deflate"] }
 sha2 = "0.10"
+tempfile = "3"
+
+keyring-core = "1"
+
+# System password stores for platform/secret.rs: Windows Credential Manager, and the
+# Secret Service on Linux (pure Rust over D-Bus, no libdbus or secret-tool needed).
+[target.'cfg(windows)'.dependencies]
+windows-native-keyring-store = "1"
+# Kiln's window hears Windows shutting down (platform/session_end.rs, QA-0134); winit does not pass it on.
+# Win32_UI_Input_Pointer: pen tilt (platform/tablet.rs, QA-0145); winit reads only the pressure.
+# The Com, Ole, Memory, DataExchange and Gdi features: Kiln's own drop target, so pictures dragged from a browser
+# arrive (platform/drops/win.rs, QA-0135).
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_Pointer", "Win32_System_Threading", "Win32_System_Diagnostics_Debug", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Ole", "Win32_System_Memory", "Win32_System_DataExchange", "Win32_Graphics_Gdi"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Pen tilt on X11 (platform/tablet.rs, QA-0145): XInput 2 valuators, which winit drops. Already in the build through winit.
+x11rb = { version = "0.13", features = ["xinput"] }
+zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-crypto-rust"] }
+# Tablet pens on Wayland (platform/tablet.rs): winit 0.30 has no tablet support. The same versions winit already
+# builds, so nothing new is downloaded; client_system shares winit's libwayland connection.
+wayland-client = "0.31"
+wayland-backend = { version = "0.3", features = ["client_system"] }
+wayland-protocols = { version = "0.32", features = ["client"] }
 
 [dev-dependencies]
 egui_kittest = "0.37.0"
@@ -92,6 +120,22 @@ incremental = true
 codegen-units = 256
 strip = false
 debug = "line-tables-only"
+# The tests run on this profile; Paint's aids safety check only exists with debug assertions.
+debug-assertions = true
+overflow-checks = false
+
+# Dependencies stay as before: epaint panics in debug builds when a test drops a frame's texture deltas.
+[profile.quick.package."*"]
+debug-assertions = false
 
 [build-dependencies]
 winresource = "0.1"
+roxmltree = "0.20"
+serde_json = "1"
+flate2 = "1"
+resvg = "0.45"
+
+# eframe 0.37.0 with one addition (window_surfaces: which Wayland surface each viewport's window has), so a pen on
+# Wayland reaches popped-out windows. See docs/dependencies.md for what changed and how to re-apply it.
+[patch.crates-io]
+eframe = { path = "vendor/eframe" }

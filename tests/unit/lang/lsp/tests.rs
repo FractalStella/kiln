@@ -13,15 +13,15 @@ fn parse_all(out: &[u8]) -> Vec<Value> {
     v
 }
 #[test]
-#[ignore]
-fn answers_with_godots_own_analyzer_when_the_file_is_in_a_project() {
-    if crate::lint_worker::engine_binary().is_none() {
+#[ignore = "needs the patched engine: set KILN_GODOT"]
+fn e2e_answers_with_godots_own_analyzer_when_the_file_is_in_a_project() {
+    if crate::platform::engine::binary().is_none() {
         return;
     }
     let root = std::env::temp_dir().join(format!("kiln-lsp-real-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("scripts")).unwrap();
-    std::fs::write(root.join("project.godot"), "config_version=5\n\n[application]\n\nconfig/name=\"lsp\"\n").unwrap();
+    std::fs::write(root.join("game.kgame"), "config_version=5\n\n[application]\n\nconfig/name=\"lsp\"\n").unwrap();
     let file = root.join("scripts/a.gd");
     let uri = crate::lsp_engine::uri_of_path(&file);
     let text = "extends Node\nvar speed := 1\nfunc f():\n\tvar unused = 1\n\tsp\n\tprint(speed)\n";

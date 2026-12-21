@@ -1,0 +1,13 @@
+{
+  "id": "shops",
+  "name": "Shops",
+  "description": "Buying and selling for money, with stock limits per shop, in the Inventory window. Adds the shop event command.",
+  "version": "1",
+  "requires": [
+    "inventory"
+  ],
+  "reworked": false,
+  "autoload": {
+    "KilnShops": "shops.gd"
+  }
+}

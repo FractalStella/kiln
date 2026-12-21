@@ -1,10 +1,10 @@
 use super::*;
-use crate::tabs::rig2d::liquid2::{self, Mode};
+use crate::gfx::rig2d::liquid2::{self, Mode};
 fn shared_gpu() -> Option<Gpu> {
     super::blend_test::test_gpu()
 }
 #[test]
-#[ignore]
+#[ignore = "needs KILN_SHEET_DIR and KILN_SHEET_NAMES"]
 fn contact_sheet() {
     let Some(g) = shared_gpu() else { return };
     let Ok(dir) = crate::dev_env("KILN_SHEET_DIR") else { return };
@@ -65,8 +65,9 @@ fn contact_sheet() {
                 positions: vec![[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]],
                 src: [r[0], r[1], r[2] - r[0], r[3] - r[1]],
                 opacity: 1.0,
-                blend: crate::model::Blend::Normal,
+                blend: crate::gfx::rig2d::model::Blend::Normal,
                 tint: [1.0; 3],
+                tint_as_colour: false,
                 masks: vec![],
                 clip: None,
                 rt_masks: vec![],

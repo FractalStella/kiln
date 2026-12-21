@@ -1,0 +1,254 @@
+use super::kinds::Glyph;
+use super::*;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Starter {
+    TwoD,
+    ThreeD,
+    Empty,
+}
+
+pub struct Template {
+    #[cfg(test)]
+    pub id: &'static str,
+    pub title: &'static str,
+    pub short: &'static str,
+    pub starter: Starter,
+    pub size: (u32, u32),
+    pub glyph: Glyph,
+}
+
+pub const TEMPLATES: &[Template] = &[
+    Template {
+        #[cfg(test)]
+        id: "two_d",
+        title: "2D project",
+        short: "Sprites, tile maps, menus",
+        starter: Starter::TwoD,
+        size: (1280, 720),
+        glyph: Glyph::Sprite,
+    },
+    Template {
+        #[cfg(test)]
+        id: "three_d",
+        title: "3D project",
+        short: "Models, lights, camera",
+        starter: Starter::ThreeD,
+        size: (1280, 720),
+        glyph: Glyph::Mesh,
+    },
+    Template {
+        #[cfg(test)]
+        id: "empty",
+        title: "Empty project",
+        short: "A blank project",
+        starter: Starter::Empty,
+        size: (1280, 720),
+        glyph: Glyph::Empty,
+    },
+];
+
+/// The picture every project gets until its owner picks another. Replace assets/icons/kiln.svg to change it.
+pub const KILN_LOGO: &str = include_str!("../../../../../../assets/icons/kiln.svg");
+
+/// Writes the Kiln logo into the project and points the project icon at it. Never overwrites a file.
+pub fn use_kiln_icon(project: &Path) -> Option<String> {
+    let target: PathBuf = project.join("kiln_icon.svg");
+    if !target.exists() {
+        std::fs::write(&target, KILN_LOGO).ok()?;
+    }
+    Some("res://kiln_icon.svg".to_string())
+}
+
+/// Projects without any icon setting get the Kiln logo (Godot would show its own robot).
+pub fn ensure_default_icon(project: &Path) {
+    let file: PathBuf = project.join(crate::project::godot::GAME_FILE);
+    let Ok(text) = std::fs::read_to_string(&file) else { return };
+    if super::refs::ini_get(&text, "application", "config/icon").is_some() {
+        return;
+    }
+    if let Some(res) = use_kiln_icon(project) {
+        let _ = crate::util::files::save_file(&file, super::pcfg::set(&text, "application/config/icon", &format!("\"{res}\"")));
+    }
+}
+
+/// A folder-safe name: letters, digits, `-` and `_` stay; spaces collapse; anything else (dots, slashes, colons...)
+/// becomes `-` so "Game 1.3" reads "Game 1-3" and not "Game 1 3".
+pub fn clean_name(name: &str) -> String {
+    let swapped: String = name
+        .trim()
+        .chars()
+        .map(|letter| if letter.is_alphanumeric() || letter == ' ' || letter == '-' || letter == '_' { letter } else { '-' })
+        .collect();
+    let mut out = String::new();
+    for letter in swapped.split_whitespace().collect::<Vec<&str>>().join(" ").chars() {
+        if letter == '-' && out.ends_with('-') {
+            continue;
+        }
+        out.push(letter);
+    }
+    out.trim_matches(|c| c == '-' || c == ' ').to_string()
+}
+
+pub fn project_file(name: &str, template: &Template) -> String {
+    let stretch: &str = if template.starter == Starter::TwoD { "window/stretch/mode=\"canvas_items\"\n" } else { "" };
+    let crisp: &str = if template.starter == Starter::TwoD {
+        "\n[rendering]\n\n2d/snap/snap_2d_transforms_to_pixel=true\n2d/snap/snap_2d_vertices_to_pixel=true\ntextures/canvas_textures/default_texture_filter=0\n"
+    } else {
+        ""
+    };
+    format!(
+        "{}\n\nconfig_version=5\n\n[application]\n\nconfig/name=\"{name}\"\nrun/main_scene=\"res://scenes/main.tscn\"\nconfig/features=PackedStringArray(\"4.7\", \"Forward Plus\")\nconfig/icon=\"res://icon.svg\"\n\n[display]\n\nwindow/size/viewport_width={}\nwindow/size/viewport_height={}\n{stretch}{crisp}",
+        crate::project::kgame::HEADER,
+        template.size.0,
+        template.size.1
+    )
+}
+
+fn scene_text(starter: Starter) -> String {
+    match starter {
+        Starter::TwoD => "[gd_scene format=3]\n\n[node name=\"Main\" type=\"Node2D\"]\n\n[node name=\"Camera\" type=\"Camera2D\" parent=\".\"]\n".to_string(),
+        Starter::ThreeD => "[gd_scene format=3]\n\n[node name=\"Main\" type=\"Node3D\"]\n\n[node name=\"Sun\" type=\"DirectionalLight3D\" parent=\".\"]\ntransform = Transform3D(0.866, -0.25, 0.433, 0, 0.866, 0.5, -0.5, -0.433, 0.75, 0, 6, 0)\nshadow_enabled = true\n\n[node name=\"Camera\" type=\"Camera3D\" parent=\".\"]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 4)\n".to_string(),
+        Starter::Empty => "[gd_scene format=3]\n\n[node name=\"Main\" type=\"Node\"]\n".to_string(),
+    }
+}
+
+pub fn keep_kiln_folder_private(game: &Path) {
+    let folder = game.join(".kiln");
+    if std::fs::create_dir_all(&folder).is_err() {
+        return;
+    }
+    for (name, text) in [(".gitignore", "*\n"), (".gdignore", "")] {
+        let file = folder.join(name);
+        if !file.exists() {
+            let _ = std::fs::write(file, text);
+        }
+    }
+}
+
+/// What Kiln installs or makes in a game folder: it belongs to Kiln, not to the game, so it stays out of git.
+pub const KILN_IGNORED: [&str; 11] = [
+    ".godot/",
+    "builds/",
+    ".kiln/",
+    ".kiln_preview/",
+    "addons/",
+    "kiln_samples/",
+    "kiln/builds.json",
+    "kiln/thumbs/",
+    "kiln/web/",
+    "kiln/stage.json",
+    "kiln/played",
+];
+const IGNORE_MARK: &str = "# Kiln: installed or generated by Kiln, not part of your game (Forge offers to install packages again)";
+
+/// Adds the Kiln lines to the game's .gitignore when it is a git repository and a line is missing. Returns true when it wrote.
+pub fn keep_generated_out_of_git(game: &Path) -> bool {
+    if !game.join(".git").exists() {
+        return false;
+    }
+    let file = game.join(".gitignore");
+    let old = std::fs::read_to_string(&file).unwrap_or_default();
+    let have = |line: &str| {
+        old.lines().any(|l| l.trim().trim_start_matches('/') == line.trim_end_matches('/') || l.trim().trim_start_matches('/') == line)
+    };
+    let missing: Vec<&str> = KILN_IGNORED.iter().copied().filter(|l| !have(l)).collect();
+    untrack(
+        game,
+        &["addons", "kiln_samples", "kiln/builds.json", "kiln/thumbs", "kiln/web", "kiln/stage.json", "kiln/played", ".kiln_preview"],
+    );
+    if missing.is_empty() {
+        return false;
+    }
+    let mut text = old.clone();
+    if !text.is_empty() && !text.ends_with('\n') {
+        text.push('\n');
+    }
+    if !text.contains(IGNORE_MARK) {
+        text.push_str(IGNORE_MARK);
+        text.push('\n');
+    }
+    for line in missing {
+        text.push_str(line);
+        text.push('\n');
+    }
+    crate::util::files::save_file(&file, text).is_ok()
+}
+
+/// Takes folders that git already tracks out of the index (the files stay on disk), so ignoring them works for old projects too.
+fn untrack(game: &Path, folders: &[&str]) {
+    use crate::platform::git;
+    for folder in folders {
+        let tracked = git::run(game, &["ls-files", "--", folder]).is_ok_and(|o| !o.is_empty());
+        if tracked {
+            let _ = git::run(game, &["rm", "-r", "-q", "--cached", "--", folder]);
+        }
+    }
+}
+
+/// Kiln packages the project uses but this computer does not have (they are not in git): (name, where to install).
+pub fn missing_packages(game: &Path) -> Vec<(&'static str, &'static str)> {
+    let text = std::fs::read_to_string(game.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
+    let mut out = vec![];
+    for p in crate::project::packages::PACKAGES {
+        if text.contains(&format!("addons/{}/", p.dir)) && !game.join("addons").join(p.dir).is_dir() {
+            out.push((p.name, "Project > Packages"));
+        }
+    }
+    out
+}
+
+pub fn files_for(name: &str, template: &Template) -> Vec<(String, String)> {
+    vec![
+        (crate::project::godot::GAME_FILE.into(), project_file(name, template)),
+        ("scenes/main.tscn".into(), scene_text(template.starter)),
+        ("icon.svg".into(), KILN_LOGO.into()),
+        (".gitignore".into(), ".godot/\nbuilds/\n.kiln/\n.kiln_preview/\naddons/\nkiln_samples/\nkiln/builds.json\nkiln/thumbs/\nkiln/web/\nkiln/stage.json\nkiln/played\n".into()),
+        ("README.md".into(), format!("# {name}\n\nMade with Kiln.\n")),
+    ]
+}
+
+pub fn create(parent: &Path, raw_name: &str, template: &Template, git: bool) -> anyhow::Result<PathBuf> {
+    let name: String = clean_name(raw_name);
+    if name.is_empty() {
+        return Err(anyhow::anyhow!("Enter a project name"));
+    }
+    if !parent.is_dir() {
+        std::fs::create_dir_all(parent).map_err(|error| anyhow::anyhow!("Could not create the folder: {error}"))?;
+    }
+    let dest: PathBuf = parent.join(&name);
+    if dest.exists() && std::fs::read_dir(&dest).map(|mut entries| entries.next().is_some()).unwrap_or(false) {
+        return Err(anyhow::anyhow!("The folder already exists and is not empty. Choose another name"));
+    }
+    for (relative, text) in files_for(&name, template) {
+        let file: PathBuf = dest.join(&relative);
+        if let Some(folder) = file.parent() {
+            std::fs::create_dir_all(folder)?;
+        }
+        std::fs::write(&file, text)?;
+    }
+    if git && !dest.ancestors().skip(1).any(|a| a.join(".git").exists()) {
+        let _ = crate::modules::git::tabs::projects::core::init_repo(&dest);
+    }
+    Ok(dest)
+}
+
+#[cfg(test)]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/project/newgame/tests.rs"]
+mod tests;
+
+static TIDIED: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+/// Once per run, for any Godot project whose git status is read: keep Kiln's own and personal files out of git, so they never show up as changes.
+pub fn tidy_git_once(game: &Path) {
+    if !game.join(crate::project::godot::GAME_FILE).is_file() || !game.join(".git").exists() {
+        return;
+    }
+    let Ok(mut done) = TIDIED.lock() else { return };
+    if done.iter().any(|p| p == game) {
+        return;
+    }
+    done.push(game.to_path_buf());
+    drop(done);
+    keep_generated_out_of_git(game);
+}

@@ -118,7 +118,8 @@ fn name(n: &str) -> Expr {
 }
 
 fn plain_var(var: &str, ty: Option<String>, init: Option<Expr>, line: u32) -> Stmt {
-    let declared = VarDecl { mods: vec![],
+    let declared = VarDecl {
+        mods: vec![],
         name: var.to_string(),
         ty,
         init,

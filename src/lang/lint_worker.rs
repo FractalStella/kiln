@@ -1,3 +1,4 @@
+use anyhow::Context as _;
 use serde_json::{Value, json};
 use std::{
     io::{BufRead, BufReader, Write},
@@ -7,7 +8,8 @@ use std::{
     time::Duration,
 };
 
-const SERVER_SCRIPT: &str = include_str!("../../assets/engine/kiln_lint_server.gd");
+// A headless engine answering lint requests as JSON lines on stdin (replies prefixed \u0001LINT on stdout). Godot returns numbers as floats, so ids are compared as floats; an empty stdin read means end of input.
+const SERVER_SCRIPT: &str = include_str!("../../godot/tools/kiln_lint_server.gd");
 const MARKER: &str = "\u{1}LINT ";
 
 pub struct LintWorker {
@@ -18,16 +20,8 @@ pub struct LintWorker {
     pub project: PathBuf,
 }
 
-pub fn engine_binary() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("KILN_GODOT").map(PathBuf::from).filter(|path| path.is_file()) {
-        return Some(path);
-    }
-    let name: &str = if cfg!(windows) { "kiln-godot.exe" } else { "kiln-godot" };
-    crate::shell::data_dir(false).map(|folder| folder.join("engine").join(name)).filter(|path| path.is_file())
-}
-
 pub fn project_root(file: &Path) -> Option<PathBuf> {
-    file.ancestors().skip(1).find(|folder| folder.join("project.godot").is_file()).map(Path::to_path_buf)
+    file.ancestors().skip(1).find(|folder| folder.join(crate::project::godot::GAME_FILE).is_file()).map(Path::to_path_buf)
 }
 
 pub fn resource_path(root: &Path, file: &Path) -> String {
@@ -35,21 +29,15 @@ pub fn resource_path(root: &Path, file: &Path) -> String {
 }
 
 impl LintWorker {
-    pub fn start(engine: &Path, project: &Path) -> Result<LintWorker, String> {
-        let script: PathBuf = std::env::temp_dir().join(format!("kiln-lint-server-{}.gd", std::process::id()));
-        std::fs::write(&script, SERVER_SCRIPT).map_err(|error| format!("Could not write the check script: {error}"))?;
-        let mut child: Child = crate::engine_command::engine_command(engine)
-            .args(["--headless", "--path"])
-            .arg(project)
-            .arg("-s")
-            .arg(&script)
+    pub fn start(engine: &Path, project: &Path) -> anyhow::Result<LintWorker> {
+        let mut child: Child = crate::platform::engine::script_command(engine, "lint-server", SERVER_SCRIPT, Some(project), &[])?
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
-            .map_err(|error| format!("Could not start the engine: {error}"))?;
-        let stdin: ChildStdin = child.stdin.take().ok_or("The engine has no input")?;
-        let stdout = child.stdout.take().ok_or("The engine has no output")?;
+            .map_err(|error| anyhow::anyhow!("Could not start the engine: {error}"))?;
+        let stdin: ChildStdin = child.stdin.take().context("The engine has no input")?;
+        let stdout = child.stdout.take().context("The engine has no output")?;
         let (sender, replies) = mpsc::channel::<Value>();
         std::thread::spawn(move || {
             for line in BufReader::new(stdout).lines().map_while(Result::ok) {
@@ -68,21 +56,27 @@ impl LintWorker {
         match worker.replies.recv_timeout(Duration::from_secs(60)) {
             Ok(message) if message["ready"] == Value::Bool(true) => Ok(worker),
             Ok(message) if message["missing"] == Value::Bool(true) => {
-                Err("This engine build cannot check scripts. Run the installer again.".to_string())
+                Err(anyhow::anyhow!("This engine build cannot check scripts. Run the installer again."))
             }
-            _ => Err("The engine did not start in time".to_string()),
+            _ => Err(anyhow::anyhow!("The engine did not start in time")),
         }
     }
 
-    pub fn call(&mut self, method: &str, args: Value, timeout: Duration) -> Result<Value, String> {
+    pub fn call(&mut self, method: &str, args: Value, timeout: Duration) -> anyhow::Result<Value> {
         let id: u64 = self.next_id;
         self.next_id += 1;
         let request: String = json!({"id": id, "method": method, "args": args}).to_string();
-        writeln!(self.stdin, "{request}").and_then(|_| self.stdin.flush()).map_err(|error| format!("The engine stopped: {error}"))?;
+        writeln!(self.stdin, "{request}")
+            .and_then(|_| self.stdin.flush())
+            .map_err(|error| anyhow::anyhow!("The engine stopped: {error}"))?;
         let deadline: std::time::Instant = std::time::Instant::now() + timeout;
         loop {
             let remaining: Duration = deadline.saturating_duration_since(std::time::Instant::now());
-            let message: Value = self.replies.recv_timeout(remaining).map_err(|_| "The engine did not answer in time".to_string())?;
+            let message: Value = self
+                .replies
+                .recv_timeout(remaining)
+                .map_err(|_| "The engine did not answer in time".to_string())
+                .map_err(anyhow::Error::msg)?;
             if message["id"].as_f64() == Some(id as f64) {
                 return Ok(message["result"].clone());
             }

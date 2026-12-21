@@ -1,0 +1,184 @@
+//! Canvas state that is neither pixels nor layers, kept by Paint per canvas: the selection and the guides (drawing
+//! rulers live in ruler layers, card 229). Each change is recorded where it is made (`edit_aid`, with the state before it) and becomes one
+//! `Step::Aid` in the canvas's history at the end of the frame, so it undoes in order with the strokes. Every way to
+//! change the selection goes through `deselect`, `reshape`, `join_sel` or a drag or transform, which record it.
+use super::guides::Guides;
+use super::selection::{SelState, same_shape};
+use super::*;
+
+#[derive(Clone)]
+pub enum Aid {
+    Selection(SelState),
+    Guides(Guides),
+}
+
+impl Aid {
+    /// The History panel's icon and words for a step that turned `self` into `after`.
+    pub fn label(&self, after: &Aid) -> (&'static str, String) {
+        match after {
+            Aid::Selection(s) => ("hole", if s.0.is_none() { "Deselect" } else { "Selection" }.to_string()),
+            Aid::Guides(_) => ("dashed", "Guides".to_string()),
+        }
+    }
+    fn same(&self, other: &Aid) -> bool {
+        match (self, other) {
+            (Aid::Selection(a), Aid::Selection(b)) => a.0 == b.0 && same_shape(&a.1, &b.1),
+            (Aid::Guides(a), Aid::Guides(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+
+/// Debug and test builds only: notices an aid that changed with no edit recorded (a missed `edit_aid`), so a
+/// change that would not undo is caught while developing instead of by a user. Each miss is kept in `missed`, which
+/// the undo tests assert is empty.
+#[derive(Default)]
+pub struct AidCheck {
+    #[cfg(debug_assertions)]
+    seen: Option<(u32, Vec<Aid>)>,
+    /// An aid changed this frame on purpose with no step of its own (an undo or redo put it back, a canvas resize
+    /// dropped the selection).
+    #[cfg(debug_assertions)]
+    put: bool,
+    #[cfg(debug_assertions)]
+    missed: Vec<String>,
+}
+
+impl AidCheck {
+    pub fn excuse(&mut self) {
+        #[cfg(debug_assertions)]
+        {
+            self.put = true;
+        }
+    }
+    /// What changed with no undo step (always empty in release builds).
+    #[cfg(all(test, feature = "m-engine"))]
+    pub fn missed(&self) -> &[String] {
+        #[cfg(debug_assertions)]
+        {
+            &self.missed
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            &[]
+        }
+    }
+    /// Forgets what was seen: a project was loaded or reset, so every canvas's aids come new.
+    pub fn forget(&mut self) {
+        #[cfg(debug_assertions)]
+        {
+            self.seen = None;
+        }
+    }
+}
+
+impl Paint {
+    /// Canvas `doc`'s state of the same kind as `like`, as it is now.
+    fn aid_now(&self, doc: u32, like: &Aid) -> Aid {
+        match like {
+            Aid::Selection(_) => Aid::Selection((self.sel, self.shape.clone())),
+            Aid::Guides(_) => Aid::Guides(self.guides.get(&doc).cloned().unwrap_or_default()),
+        }
+    }
+    pub(super) fn guides_aid(&self, doc: u32) -> Aid {
+        self.aid_now(doc, &Aid::Guides(Guides::default()))
+    }
+    /// Records that the selection is about to change, on the canvas it belongs to.
+    pub(super) fn sel_edit(&mut self) {
+        if let Some(doc) = self.sel_of.or(self.cur) {
+            self.edit_aid(doc, Aid::Selection((self.sel, self.shape.clone())));
+        }
+    }
+    /// Takes back canvas `doc`'s pending selection edit, for a step that carries the selection itself (a transform).
+    pub(super) fn take_sel_edit(&mut self, doc: u32) -> Option<SelState> {
+        let at = self.aid_edits.iter().position(|(d, b)| *d == doc && matches!(b, Aid::Selection(_)))?;
+        match self.aid_edits.remove(at).1 {
+            Aid::Selection(s) => Some(s),
+            _ => None,
+        }
+    }
+    /// Records a change of canvas `doc`'s aid: `before` is how it was. Several edits of one frame make one step.
+    pub(super) fn edit_aid(&mut self, doc: u32, before: Aid) {
+        let kind = std::mem::discriminant(&before);
+        if !self.aid_edits.iter().any(|(d, b)| *d == doc && std::mem::discriminant(b) == kind) {
+            self.aid_edits.push((doc, before));
+        }
+    }
+    /// Files this frame's aid edits of canvas `d` as undo steps (each that really changed).
+    pub(super) fn flush_aids(&mut self, d: &mut Doc) {
+        // A drag is one edit: its step is filed on release, so is a transform's or an adjustment's. Edits left for
+        // a canvas that is no longer the current one can't be filed in order, so they go.
+        let guide_held = self.guide_drag.is_some();
+        // A polygon lasso being clicked out is one edit too, filed when it closes.
+        let sel_held =
+            self.drag.is_some() || self.xform.is_some() || self.live.is_some() || self.fx_drag.is_some() || !self.outline.is_empty();
+        let mut edits = Vec::new();
+        for (doc, before) in std::mem::take(&mut self.aid_edits) {
+            let held = match before {
+                Aid::Selection(_) => sel_held,
+                Aid::Guides(_) => guide_held,
+            };
+            if doc != d.id {
+                continue;
+            }
+            if held {
+                self.aid_edits.push((doc, before));
+            } else {
+                edits.push(before);
+            }
+        }
+        #[cfg(debug_assertions)]
+        let recorded: Vec<_> = edits.iter().chain(self.aid_edits.iter().map(|(_, b)| b)).map(std::mem::discriminant).collect();
+        for before in edits {
+            let now = self.aid_now(d.id, &before);
+            if !before.same(&now) {
+                d.stack.push_aid(before, now);
+            }
+        }
+        #[cfg(debug_assertions)]
+        self.check_aids(d.id, &recorded);
+    }
+    #[cfg(debug_assertions)]
+    fn check_aids(&mut self, doc: u32, recorded: &[std::mem::Discriminant<Aid>]) {
+        let mut now = vec![self.guides_aid(doc)];
+        if self.sel_of == Some(doc) {
+            now.push(Aid::Selection((self.sel, self.shape.clone())));
+        }
+        if let Some((was_doc, was)) = &self.aid_check.seen
+            && *was_doc == doc
+            && !self.aid_check.put
+        {
+            for n in &now {
+                let kind = std::mem::discriminant(n);
+                if !recorded.contains(&kind) && was.iter().any(|w| std::mem::discriminant(w) == kind && !w.same(n)) {
+                    let (_, what) = n.label(n);
+                    let miss = format!("{what} changed on canvas {doc} with no undo step (missing edit_aid)");
+                    eprintln!("Paint: {miss}");
+                    self.aid_check.missed.push(miss);
+                }
+            }
+        }
+        self.aid_check.seen = Some((doc, now));
+        self.aid_check.put = false;
+    }
+    /// After an undo or redo: puts back the aid its step held.
+    pub(super) fn put_aid(&mut self, d: &mut Doc, aid: Aid) {
+        self.aid_check.excuse();
+        match aid {
+            Aid::Selection((sel, shape)) => {
+                self.sel = sel;
+                self.shape = shape;
+                self.float = None;
+                self.outline.clear();
+            }
+            Aid::Guides(g) => {
+                self.guides.insert(d.id, g);
+                self.guide_drag = None;
+            }
+        }
+    }
+}
+
+#[cfg(all(test, feature = "m-engine"))]
+#[path = "../../../../../tests/unit/modules/paint/tabs/paint/aids/tests.rs"]
+mod tests;

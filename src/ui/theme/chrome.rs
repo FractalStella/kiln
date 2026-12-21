@@ -10,6 +10,59 @@ pub fn heat_on() -> bool {
     HEAT_ON.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+static SEE_THROUGH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the background picture is drawn behind the chrome this frame (docs/design.md, Background picture and pattern).
+pub fn see_through() -> bool {
+    SEE_THROUGH.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// A chrome surface (dock, header, gap): see-through by CHROME_ALPHA while the picture is behind it, exact otherwise.
+pub fn chrome(c: Color32) -> Color32 {
+    if see_through() { a(c, CHROME_ALPHA) } else { c }
+}
+
+/// The window's back: the backdrop already paints it, so it is clear while the picture shows.
+pub fn back_fill() -> Color32 {
+    if see_through() { Color32::TRANSPARENT } else { BACKGROUND }
+}
+
+/// Set once a frame by the shell, before any panel; keeps the panel fill in step.
+pub fn set_see_through(ctx: &egui::Context, on: bool) {
+    SEE_THROUGH.store(on, std::sync::atomic::Ordering::Relaxed);
+    let fill = chrome(DOCK);
+    if ctx.global_style().visuals.panel_fill != fill {
+        ctx.all_styles_mut(|s| s.visuals.panel_fill = fill);
+    }
+}
+
+// Draws the user's chosen backdrop pattern (app/backdrop.rs) behind `rect`; caching and repaint live there.
+/// Heat lines drawn after the page (docs/design.md: decoration never slows the work): keep their place behind the
+/// page with `heat_lines_later(ui)`, draw the page, then `fill`. Skipped on a late frame like `heat_lines`.
+pub struct HeatSlot {
+    painter: egui::Painter,
+    slot: egui::layers::ShapeIdx,
+}
+
+pub fn heat_lines_later(ui: &egui::Ui) -> HeatSlot {
+    let painter = ui.painter().clone();
+    let slot = painter.add(egui::Shape::Noop);
+    HeatSlot { painter, slot }
+}
+
+impl HeatSlot {
+    pub fn fill(self, rect: Rect, strength: f32) {
+        if !heat_on() || rect.width() < 40.0 || rect.height() < 40.0 || strength <= 0.0 {
+            return;
+        }
+        let (pattern, scale) = crate::backdrop::chosen();
+        if let Some(shape) = crate::backdrop::shape(self.painter.ctx(), rect, &pattern, strength * scale) {
+            let clip = rect.intersect(self.painter.clip_rect());
+            self.painter.with_clip_rect(clip).set(self.slot, shape);
+        }
+    }
+}
+
 pub fn heat_lines(ui: &egui::Ui, rect: Rect, strength: f32) {
     if !heat_on() || rect.width() < 40.0 || rect.height() < 40.0 || strength <= 0.0 {
         return;
@@ -50,7 +103,7 @@ pub fn delete_twice(ui: &egui::Ui, what: &str, name: &str) -> bool {
     if !delete_here(ui) {
         return false;
     }
-    let id = egui::Id::new(("delete_twice", what.to_string()));
+    let id = egui::Id::unique(("delete_twice", what.to_string()));
     let now = ui.input(|i| i.time);
     let before: Option<(String, f64)> = ui.data(|d| d.get_temp(id));
     if before.is_some_and(|(n, at)| n == name && now - at < 4.0) {
@@ -58,18 +111,36 @@ pub fn delete_twice(ui: &egui::Ui, what: &str, name: &str) -> bool {
         return true;
     }
     ui.data_mut(|d| d.insert_temp(id, (name.to_string(), now)));
-    crate::tabs::notify(crate::tabs::Level::Info, format!("Press Delete again to delete “{name}”"));
+    crate::modules::notify(crate::modules::Level::Info, format!("Press Delete again to delete “{name}”"));
     false
 }
 
 pub fn focus_field(ctx: &egui::Context, id: &str) {
-    ctx.memory_mut(|m| m.request_focus(egui::Id::new(id)));
+    ctx.memory_mut(|m| m.request_focus(egui::Id::unique(id)));
 }
 
 pub fn dialog_look(ui: &mut egui::Ui) {
     window_heat(ui);
     spacing_rules(ui.style_mut());
     ui.add_space(2.0);
+}
+
+/// A small question or settings window: centred, not collapsible, `width` wide. Every Paint dialog starts from this
+/// frame, so they match (critique part 3); the body adds its fields and the footer buttons. Only the width is set: a
+/// fixed height of 0 left scroll areas inside (New canvas size list) only the first rows tall.
+pub fn dialog_window(title: impl Into<egui::WidgetText>, width: f32) -> egui::Window<'static> {
+    egui::Window::new(title)
+        .collapsible(false)
+        .resizable(false)
+        .min_width(width)
+        .max_width(width)
+        .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+}
+
+/// A one pixel line across a panel body between two groups of rows (Clip Studio style rows).
+pub fn hairline(ui: &mut egui::Ui) {
+    let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), BORDER_WIDTH), egui::Sense::hover());
+    ui.painter().rect_filled(r, 0.0, SEPARATOR);
 }
 
 pub fn window_heat(ui: &egui::Ui) {
@@ -112,8 +183,8 @@ pub fn scrollbar(ui: &mut egui::Ui, id: &str, rect: Rect, vertical: bool, pos: &
             Rect::from_min_max(pos2(rect.min.x + a + 1.0, rect.min.y), pos2(rect.max.x - a - 1.0, rect.max.y)),
         )
     };
-    p.rect_filled(track, 4.0, INK0);
-    p.rect_stroke(track, 4.0, Stroke::new(1.0, LINE), egui::StrokeKind::Inside);
+    p.rect_filled(track, 4.0, BACKGROUND);
+    p.rect_stroke(track, 4.0, Stroke::new(1.0, SEPARATOR), egui::StrokeKind::Inside);
     let step = (view * 0.15).max(max / 200.0).max(1e-4);
     for (k, b) in [b0, b1].into_iter().enumerate() {
         let r = ui.interact(b, egui::Id::unique((id, "arrow", k)), egui::Sense::click_and_drag());
@@ -125,11 +196,11 @@ pub fn scrollbar(ui: &mut egui::Ui, id: &str, rect: Rect, vertical: bool, pos: &
         let c = b.center();
         let s = a * 0.28;
         let col = if max <= 0.0 {
-            BONE3.gamma_multiply(0.4)
+            TEXT_MUTED.gamma_multiply(0.4)
         } else if hot {
-            EMBER_HI
+            ACCENT
         } else {
-            BONE2
+            TEXT_SECONDARY
         };
         let pts = match (vertical, k) {
             (true, 0) => [c + vec2(-s, s * 0.6), c + vec2(s, s * 0.6), c + vec2(0.0, -s * 0.7)],
@@ -174,14 +245,14 @@ pub fn scrollbar(ui: &mut egui::Ui, id: &str, rect: Rect, vertical: bool, pos: &
             handle,
             3.0,
             if tr.dragged() {
-                EMBER
+                ACCENT
             } else if hot {
-                Color32::from_rgb(120, 92, 84)
+                TEXT_MUTED
             } else {
-                INK3.gamma_multiply(1.6)
+                crate::theme::a(TEXT_MUTED, 110)
             },
         );
-        p.rect_stroke(handle, 3.0, Stroke::new(1.0, Color32::from_white_alpha(if hot { 50 } else { 22 })), egui::StrokeKind::Inside);
+        p.rect_stroke(handle, 3.0, Stroke::new(1.0, crate::theme::a(TEXT, if hot { 50 } else { 22 })), egui::StrokeKind::Inside);
     }
     *pos != before
 }
@@ -204,10 +275,13 @@ pub fn scroll_list<R>(ui: &mut egui::Ui, id: &str, max_h: f32, add: impl FnOnce(
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             let b = |ui: &mut egui::Ui, t: &str, tip: &str, en: bool| {
-                ui.add_enabled(en, egui::Button::new(egui::RichText::new(t).size(11.0)).min_size(vec2(26.0, 18.0)))
-                    .on_disabled_hover_text(if t == "⇑" || t == "▲" { "Already at the top" } else { "Already at the end" })
-                    .on_hover_text(tip)
-                    .clicked()
+                ui.add_enabled(
+                    en,
+                    crate::theme::kit::Button::new(egui::RichText::new(t).size(crate::theme::text::SMALL)).min_size(vec2(26.0, 18.0)),
+                )
+                .on_disabled_hover_text(if t == "⇑" || t == "▲" { "Already at the top" } else { "Already at the end" })
+                .on_hover_text(tip)
+                .clicked()
             };
             if b(ui, "⇑", "To the top", off > 0.5) {
                 want = Some(0.0);
@@ -221,7 +295,7 @@ pub fn scroll_list<R>(ui: &mut egui::Ui, id: &str, max_h: f32, add: impl FnOnce(
             if b(ui, "⤓", "To the end", off < maxo - 0.5) {
                 want = Some(maxo);
             }
-            ui.label(egui::RichText::new(format!("{:.0}%", off / maxo * 100.0)).size(11.0).color(BONE3));
+            ui.label(egui::RichText::new(format!("{:.0}%", off / maxo * 100.0)).size(crate::theme::text::SMALL).color(TEXT_MUTED));
         });
         if let Some(w) = want {
             ui.data_mut(|d| d.insert_temp(key, w));

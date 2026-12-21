@@ -1,0 +1,313 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mask {
+    pub w: usize,
+    pub h: usize,
+    pub a: Vec<u8>,
+}
+impl Mask {
+    pub fn sample(&self, u: f32, v: f32, wrap: bool) -> f32 {
+        let (x, y) = (u * self.w as f32 - 0.5, v * self.h as f32 - 0.5);
+        let (x0, y0) = (x.floor(), y.floor());
+        let (fx, fy) = (x - x0, y - y0);
+        let at = |xi: i32, yi: i32| -> f32 {
+            let (xi, yi) = if wrap {
+                (xi.rem_euclid(self.w as i32), yi.rem_euclid(self.h as i32))
+            } else {
+                if xi < 0 || yi < 0 || xi >= self.w as i32 || yi >= self.h as i32 {
+                    return 0.0;
+                }
+                (xi, yi)
+            };
+            self.a[yi as usize * self.w + xi as usize] as f32 / 255.0
+        };
+        let (x0, y0) = (x0 as i32, y0 as i32);
+        let top = at(x0, y0) * (1.0 - fx) + at(x0 + 1, y0) * fx;
+        let bot = at(x0, y0 + 1) * (1.0 - fx) + at(x0 + 1, y0 + 1) * fx;
+        top * (1.0 - fy) + bot * fy
+    }
+    pub fn from_png(b: &[u8]) -> Option<Mask> {
+        let (w, h, px) = crate::imgfmt::decode_rgba(b)?;
+        let has_alpha = px.chunks_exact(4).any(|c| c[3] < 250);
+        let a = px
+            .chunks_exact(4)
+            .map(|c| if has_alpha { c[3] } else { 255 - ((c[0] as u32 * 3 + c[1] as u32 * 6 + c[2] as u32) / 10) as u8 })
+            .collect();
+        Some(Mask { w: w as usize, h: h as usize, a })
+    }
+    /// The mask scaled down (box average) so its longer side is at most `max`; a smaller one is returned as it is.
+    pub fn shrunk(&self, max: usize) -> Mask {
+        let longest = self.w.max(self.h);
+        if longest <= max || max == 0 {
+            return self.clone();
+        }
+        let k = longest as f32 / max as f32;
+        let (w, h) = (((self.w as f32 / k).round() as usize).max(1), ((self.h as f32 / k).round() as usize).max(1));
+        let mut a = vec![0u8; w * h];
+        for y in 0..h {
+            let (y0, y1) = ((y as f32 * k) as usize, (((y + 1) as f32 * k).ceil() as usize).clamp(1, self.h));
+            for x in 0..w {
+                let (x0, x1) = ((x as f32 * k) as usize, (((x + 1) as f32 * k).ceil() as usize).clamp(1, self.w));
+                let (mut sum, mut n) = (0u32, 0u32);
+                for yy in y0.min(y1 - 1)..y1 {
+                    for xx in x0.min(x1 - 1)..x1 {
+                        sum += self.a[yy * self.w + xx] as u32;
+                        n += 1;
+                    }
+                }
+                a[y * w + x] = (sum / n.max(1)) as u8;
+            }
+        }
+        Mask { w, h, a }
+    }
+    /// A picture as stored in a brush's tip: black with the mask as alpha, at most `TIP_MAX` px a side, so a big photo
+    /// does not slow every stamp. Dark or transparent-free pictures paint where they are dark, as `from_png` reads them.
+    pub fn tip_png(&self) -> Vec<u8> {
+        let m = self.shrunk(TIP_MAX);
+        let px: Vec<u8> = m.a.iter().flat_map(|v| [0, 0, 0, *v]).collect();
+        crate::imgfmt::png(m.w as u32, m.h as u32, &px, image::ExtendedColorType::Rgba8).unwrap_or_default()
+    }
+    pub fn png(&self, invert: bool) -> Vec<u8> {
+        let px: Vec<u8> = self.a.iter().map(|v| if invert { 255 - v } else { *v }).collect();
+        crate::imgfmt::png(self.w as u32, self.h as u32, &px, image::ExtendedColorType::L8).unwrap_or_default()
+    }
+    pub fn baked(&self, angle: f32, fx: bool, fy: bool) -> Mask {
+        if angle.abs() < 0.01 && !fx && !fy {
+            return self.clone();
+        }
+        let n = ((self.w * self.w + self.h * self.h) as f32).sqrt().ceil() as usize;
+        let (s, c) = (-angle.to_radians()).sin_cos();
+        let mut a = vec![0u8; n * n];
+        for y in 0..n {
+            for x in 0..n {
+                let (dx, dy) = (x as f32 + 0.5 - n as f32 * 0.5, y as f32 + 0.5 - n as f32 * 0.5);
+                let (mut lx, mut ly) = (dx * c - dy * s, dx * s + dy * c);
+                if fx {
+                    lx = -lx;
+                }
+                if fy {
+                    ly = -ly;
+                }
+                a[y * n + x] = (self.sample(lx / self.w as f32 + 0.5, ly / self.h as f32 + 0.5, false) * 255.0) as u8;
+            }
+        }
+        Mask { w: n, h: n, a }
+    }
+}
+
+/// The longest side of an imported tip picture.
+pub const TIP_MAX: usize = 256;
+
+/// An image file (any format Kiln reads) as the bytes to keep in a brush's tip: a transparent picture paints where it
+/// has colour, an opaque one where it is dark (white is empty). None if unreadable.
+pub fn import_tip(file: &[u8]) -> Option<Vec<u8>> {
+    let m = Mask::from_png(file)?;
+    let out = m.tip_png();
+    (!out.is_empty()).then_some(out)
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
+#[serde(default)]
+pub struct Pic {
+    pub builtin: String,
+    #[serde(skip)]
+    pub png: Vec<u8>,
+}
+
+pub const TIPS: &[&str] = &[
+    "Round",
+    "Soft round",
+    "Pencil",
+    "Chalk",
+    "Ink blob",
+    "Splatter",
+    "Square",
+    "Flat bristle",
+    "Charcoal",
+    "Leaf",
+    "Star",
+    "Dry bristle",
+    "Sponge",
+    "Stipple",
+    "Pastel",
+];
+pub const GRAINS: &[&str] = &["Paper", "Canvas", "Noise", "Sponge", "Linen", "Rough", "Watercolour paper", "Charcoal paper", "Stipple"];
+
+fn hash(x: i32, y: i32, s: u32) -> f32 {
+    let mut v = (x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA77) ^ s.wrapping_mul(0xC2B2_AE35);
+    v ^= v >> 15;
+    v = v.wrapping_mul(0x2C1B_3C6D);
+    v ^= v >> 13;
+    (v >> 8) as f32 / 16_777_216.0
+}
+fn vnoise(x: f32, y: f32, per: i32, s: u32) -> f32 {
+    let (x0, y0) = (x.floor() as i32, y.floor() as i32);
+    let (fx, fy) = (x - x0 as f32, y - y0 as f32);
+    let (sx, sy) = (fx * fx * (3.0 - 2.0 * fx), fy * fy * (3.0 - 2.0 * fy));
+    let h = |a: i32, b: i32| hash(a.rem_euclid(per), b.rem_euclid(per), s);
+    let t = h(x0, y0) + (h(x0 + 1, y0) - h(x0, y0)) * sx;
+    let b = h(x0, y0 + 1) + (h(x0 + 1, y0 + 1) - h(x0, y0 + 1)) * sx;
+    t + (b - t) * sy
+}
+fn fbm(x: f32, y: f32, per: i32, s: u32, oct: u32) -> f32 {
+    let (mut v, mut amp, mut f, mut tot) = (0.0, 1.0, 1.0, 0.0);
+    for o in 0..oct {
+        v += vnoise(x * f, y * f, per * f as i32, s + o) * amp;
+        tot += amp;
+        amp *= 0.5;
+        f *= 2.0;
+    }
+    v / tot
+}
+
+pub fn builtin_tip(name: &str) -> Mask {
+    let n = 128usize;
+    let mut a = vec![0u8; n * n];
+    for y in 0..n {
+        for x in 0..n {
+            let (u, v) = ((x as f32 + 0.5) / n as f32 * 2.0 - 1.0, (y as f32 + 0.5) / n as f32 * 2.0 - 1.0);
+            let r = (u * u + v * v).sqrt();
+            let (xi, yi) = (x as i32, y as i32);
+            let edge = |r: f32, w: f32| (1.0 - (r - (1.0 - w)) / w).clamp(0.0, 1.0);
+            let c = match name {
+                "Soft round" => (1.0 - r).max(0.0).powf(1.6),
+                "Pencil" => edge(r, 0.08) * (0.35 + 0.65 * (hash(xi, yi, 3) > 0.45) as u8 as f32) * (0.6 + 0.4 * hash(xi / 2, yi / 2, 9)),
+                "Chalk" => {
+                    let rr = r + (fbm(u * 3.0 + 9.0, v * 3.0, 64, 4, 3) - 0.5) * 0.5;
+                    edge(rr, 0.1) * (fbm(u * 18.0, v * 18.0, 256, 7, 2) * 1.6 - 0.2).clamp(0.0, 1.0)
+                }
+                "Ink blob" => {
+                    let ang = v.atan2(u);
+                    let rr = r / (0.82 + 0.1 * (ang * 3.0).sin() + 0.06 * (ang * 7.0 + 1.0).sin());
+                    edge(rr, 0.05)
+                }
+                "Splatter" => {
+                    let mut m: f32 = 0.0;
+                    for k in 0..22 {
+                        let (cx, cy) = (hash(k, 1, 5) * 1.6 - 0.8, hash(k, 2, 5) * 1.6 - 0.8);
+                        let rad = 0.04 + hash(k, 3, 5).powi(3) * 0.28;
+                        let d = ((u - cx).powi(2) + (v - cy).powi(2)).sqrt();
+                        m = m.max(edge(d / rad, 0.2));
+                    }
+                    if r > 1.0 { 0.0 } else { m }
+                }
+                "Square" => {
+                    let d = u.abs().max(v.abs());
+                    edge(d, 0.04)
+                }
+                "Flat bristle" => {
+                    let bristle = (hash(((u + 1.0) * 26.0) as i32, 0, 11) * 0.7 + 0.3) * (0.7 + 0.3 * hash(xi / 3, yi, 2));
+                    let d = (u.abs() * 1.0).max(v.abs() * 3.2);
+                    edge(d, 0.15) * bristle
+                }
+                "Charcoal" => {
+                    let rr = r + (fbm(u * 2.0, v * 2.0 + 4.0, 64, 8, 3) - 0.5) * 0.6;
+                    edge(rr, 0.25) * (fbm(u * 30.0, v * 6.0, 512, 1, 2) * 1.8 - 0.4).clamp(0.0, 1.0)
+                }
+                "Leaf" => {
+                    let d = (u * u / 0.9 + (v * 2.4).powi(2)).sqrt() + if u.abs() < 0.03 { 0.4 } else { 0.0 } * (1.0 - u.abs() / 0.03);
+                    edge(d, 0.08)
+                }
+                "Star" => {
+                    let ang = v.atan2(u);
+                    let e = 0.4 + 0.6 * ((ang * 2.5).cos().abs()).powf(6.0);
+                    edge(r / e, 0.06)
+                }
+                "Dry bristle" => {
+                    let lines = (hash(((u + 1.0) * 40.0) as i32, 0, 17) * 1.4 - 0.25).clamp(0.0, 1.0);
+                    let streak = 0.55 + 0.45 * hash(((u + 1.0) * 40.0) as i32, yi / 6, 18);
+                    edge(u.abs().max(v.abs() * 1.15), 0.12) * lines * streak
+                }
+                "Sponge" => {
+                    let rr = r + (fbm(u * 3.0, v * 3.0 + 2.0, 64, 14, 3) - 0.5) * 0.4;
+                    edge(rr, 0.2) * ((fbm(u * 9.0, v * 9.0, 128, 15, 4) - 0.38) * 4.0).clamp(0.0, 1.0)
+                }
+                "Stipple" => {
+                    let cell = 9.0;
+                    let (gx, gy) = ((u + 1.0) * cell, (v + 1.0) * cell);
+                    let (ci, cj) = (gx.floor() as i32, gy.floor() as i32);
+                    let (px, py) = (ci as f32 + 0.2 + 0.6 * hash(ci, cj, 19), cj as f32 + 0.2 + 0.6 * hash(ci, cj, 20));
+                    let d = ((gx - px).powi(2) + (gy - py).powi(2)).sqrt();
+                    edge(r, 0.1) * (1.0 - d / (0.2 + 0.25 * hash(ci, cj, 21))).clamp(0.0, 1.0).powf(0.6)
+                }
+                "Pastel" => {
+                    let rr = r + (fbm(u * 2.5, v * 2.5 + 7.0, 64, 22, 3) - 0.5) * 0.35;
+                    edge(rr, 0.18) * ((fbm(u * 40.0, v * 40.0, 512, 23, 2) - 0.2) * 1.9).clamp(0.0, 1.0)
+                }
+                _ => edge(r, 0.03),
+            };
+            a[y * n + x] = (c.clamp(0.0, 1.0) * 255.0) as u8;
+        }
+    }
+    Mask { w: n, h: n, a }
+}
+
+pub fn builtin_grain(name: &str) -> Mask {
+    let n = 256usize;
+    let mut a = vec![0u8; n * n];
+    for y in 0..n {
+        for x in 0..n {
+            let (u, v) = (x as f32 / n as f32, y as f32 / n as f32);
+            let (xi, yi) = (x as i32, y as i32);
+            let g = match name {
+                "Canvas" => {
+                    let wx = ((u * 48.0 * std::f32::consts::TAU).sin() * 0.5 + 0.5).powf(0.6);
+                    let wy = ((v * 48.0 * std::f32::consts::TAU).sin() * 0.5 + 0.5).powf(0.6);
+                    (if ((u * 48.0) as i32 + (v * 48.0) as i32) % 2 == 0 { wx } else { wy }) * 0.7 + fbm(u * 16.0, v * 16.0, 16, 2, 2) * 0.3
+                }
+                "Noise" => hash(xi, yi, 21) * 0.5 + hash(xi / 2, yi / 2, 22) * 0.5,
+                "Sponge" => {
+                    let f = fbm(u * 12.0, v * 12.0, 12, 31, 4);
+                    ((f - 0.42) * 4.0).clamp(0.0, 1.0)
+                }
+                "Linen" => {
+                    let f = fbm(u * 64.0, v * 4.0, 64, 41, 2) * 0.5 + fbm(u * 4.0, v * 64.0, 4, 43, 2) * 0.5;
+                    ((f - 0.3) * 1.8).clamp(0.0, 1.0)
+                }
+                "Rough" => {
+                    let f = fbm(u * 8.0, v * 8.0, 8, 51, 5);
+                    ((f - 0.35) * 2.2).clamp(0.0, 1.0) * (0.75 + 0.25 * hash(xi, yi, 52))
+                }
+                "Watercolour paper" => {
+                    let f = fbm(u * 24.0, v * 24.0, 24, 71, 4) * 0.7 + hash(xi, yi, 72) * 0.3;
+                    ((f - 0.25) * 1.6).clamp(0.0, 1.0)
+                }
+                "Charcoal paper" => {
+                    let f = fbm(u * 48.0, v * 48.0, 48, 81, 2) * 0.6 + hash(xi, yi, 82) * 0.4;
+                    ((f - 0.4) * 3.0).clamp(0.0, 1.0)
+                }
+                "Stipple" => {
+                    let (gx, gy) = (u * 64.0, v * 64.0);
+                    let (ci, cj) = (gx.floor() as i32, gy.floor() as i32);
+                    let (px, py) = (ci as f32 + 0.5 + (hash(ci, cj, 91) - 0.5) * 0.5, cj as f32 + 0.5 + (hash(ci, cj, 92) - 0.5) * 0.5);
+                    let d = ((gx - px).powi(2) + (gy - py).powi(2)).sqrt();
+                    (1.0 - d / 0.55).clamp(0.0, 1.0)
+                }
+                _ => {
+                    let f = fbm(u * 32.0, v * 32.0, 32, 61, 3);
+                    ((f - 0.25) * 1.7).clamp(0.0, 1.0) * (0.8 + 0.2 * hash(xi, yi, 62))
+                }
+            };
+            a[y * n + x] = (g.clamp(0.0, 1.0) * 255.0) as u8;
+        }
+    }
+    Mask { w: n, h: n, a }
+}
+
+pub fn resolve(p: &Pic, slot: u8) -> Mask {
+    if !p.png.is_empty() {
+        if let Some(m) = Mask::from_png(&p.png) {
+            return m;
+        }
+    }
+    if slot == 1 {
+        builtin_grain(if p.builtin.is_empty() { "Paper" } else { &p.builtin })
+    } else {
+        builtin_tip(if p.builtin.is_empty() { "Round" } else { &p.builtin })
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../tests/unit/gfx/brush/tips/tests.rs"]
+mod tests;

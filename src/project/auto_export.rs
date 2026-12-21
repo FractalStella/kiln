@@ -1,4 +1,4 @@
-use crate::{tabs::fd::layout, workspace};
+use crate::{ui::files::layout, workspace};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -11,27 +11,39 @@ pub struct ForgeFile {
     pub bytes: Vec<u8>,
     later: Option<Box<dyn FnOnce() -> Vec<u8> + Send>>,
     many: Option<Many>,
+    /// None: the file goes into the game project, in the folder for its `kind`.
+    /// Some: a folder the user chose (a Godot folder, an export target), written as is.
+    pub to: Option<PathBuf>,
 }
-type Many = Box<dyn FnOnce() -> Result<Vec<(String, Vec<u8>)>, String> + Send>;
+type Many = Box<dyn FnOnce() -> anyhow::Result<Vec<(String, Vec<u8>)>> + Send>;
 impl ForgeFile {
     pub fn new(kind: &'static str, name: impl Into<String>, bytes: Vec<u8>) -> ForgeFile {
-        ForgeFile { kind, name: name.into(), bytes, later: None, many: None }
+        ForgeFile { kind, name: name.into(), bytes, later: None, many: None, to: None }
     }
     pub fn later(kind: &'static str, name: impl Into<String>, make: impl FnOnce() -> Vec<u8> + Send + 'static) -> ForgeFile {
-        ForgeFile { kind, name: name.into(), bytes: vec![], later: Some(Box::new(make)), many: None }
+        ForgeFile { kind, name: name.into(), bytes: vec![], later: Some(Box::new(make)), many: None, to: None }
     }
-    pub fn set(kind: &'static str, make: impl FnOnce() -> Result<Vec<(String, Vec<u8>)>, String> + Send + 'static) -> ForgeFile {
-        ForgeFile { kind, name: String::new(), bytes: vec![], later: None, many: Some(Box::new(make)) }
+    pub fn set(kind: &'static str, make: impl FnOnce() -> anyhow::Result<Vec<(String, Vec<u8>)>> + Send + 'static) -> ForgeFile {
+        ForgeFile { kind, name: String::new(), bytes: vec![], later: None, many: Some(Box::new(make)), to: None }
     }
-    pub fn expand(files: Vec<ForgeFile>) -> Result<Vec<ForgeFile>, String> {
+    pub fn expand(files: Vec<ForgeFile>) -> anyhow::Result<Vec<ForgeFile>> {
         let mut out = Vec::with_capacity(files.len());
         for mut file in files {
             match file.many.take() {
-                Some(make) => out.extend(make()?.into_iter().map(|(name, bytes)| ForgeFile::new(file.kind, name, bytes))),
+                Some(make) => out
+                    .extend(make()?.into_iter().map(|(name, bytes)| ForgeFile::new(file.kind, name, bytes).to_folder_opt(file.to.clone()))),
                 None => out.push(file),
             }
         }
         Ok(out)
+    }
+    /// Sends the file to a folder the user chose instead of the game project.
+    pub fn to_folder(self, dir: impl Into<PathBuf>) -> ForgeFile {
+        self.to_folder_opt(Some(dir.into()))
+    }
+    fn to_folder_opt(mut self, to: Option<PathBuf>) -> ForgeFile {
+        self.to = to;
+        self
     }
     pub fn make(&mut self) {
         if let Some(make) = self.later.take() {
@@ -40,12 +52,12 @@ impl ForgeFile {
     }
 }
 
-pub fn picture(shared: &crate::tabs::Shared, id: Option<u32>, stem: &str) -> Option<ForgeFile> {
+pub fn picture(shared: &crate::modules::Shared, id: Option<u32>, stem: &str) -> Option<ForgeFile> {
     let texture = shared.texture(id?)?;
-    let (w, h, pixels) = (texture.w, texture.h, texture.rgba.clone());
+    let (w, h, pixels, tags) = (texture.w, texture.h, texture.rgba.clone(), texture.tags);
     let name: String = texture.name.chars().map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_') { c } else { '_' }).collect();
     Some(ForgeFile::later("textures", format!("{stem} {}.png", name.trim()), move || {
-        crate::project::png(w, h, &pixels, image::ExtendedColorType::Rgba8).unwrap_or_default()
+        crate::imgfmt::png_tagged(w, h, &pixels, tags).unwrap_or_default()
     }))
 }
 
@@ -56,12 +68,15 @@ pub struct Job {
     pub files: Vec<ForgeFile>,
     pub commit_outputs: bool,
     pub tell: bool,
+    /// Add-ons the exporting modules rely on (`suite::Module::kit`), passed on to `Done`.
+    pub kit: Vec<&'static str>,
 }
 pub struct Done {
     pub game: PathBuf,
     pub tell: bool,
+    pub kit: Vec<&'static str>,
     pub name: String,
-    pub result: Result<Report, String>,
+    pub result: anyhow::Result<Report>,
 }
 static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 static QUEUE: std::sync::Mutex<Option<std::sync::mpsc::Sender<Job>>> = std::sync::Mutex::new(None);
@@ -86,9 +101,9 @@ fn run(mut job: Job) {
         job.files.retain(|f| !f.bytes.is_empty());
         apply(&job.project, &job.game, &job.source, &job.files, job.commit_outputs)
     }))
-    .unwrap_or_else(|_| Err("making the files hit an internal error".into()));
+    .unwrap_or_else(|_| Err(anyhow::anyhow!("making the files hit an internal error")));
     if let Ok(mut f) = FINISHED.lock() {
-        f.push(Done { game: job.game.clone(), tell: job.tell, name, result });
+        f.push(Done { game: job.game.clone(), tell: job.tell, kit: std::mem::take(&mut job.kit), name, result });
     }
 }
 pub fn queue(job: Job) {
@@ -104,7 +119,7 @@ pub fn queue(job: Job) {
             for job in rx {
                 run(job);
                 WAITING.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
-                if let Some(c) = crate::tabs::fd::ctx() {
+                if let Some(c) = crate::ui::files::ctx() {
                     c.request_repaint();
                 }
             }
@@ -113,12 +128,58 @@ pub fn queue(job: Job) {
     });
     let _ = sender.send(job);
 }
+/// Writes files headed to folders the user chose (`ForgeFile::to`), in the
+/// background, each with a safe save. A missing folder or a failed file is reported;
+/// `tell` also reports success.
+pub fn write_to_folders(files: Vec<ForgeFile>, tell: bool) {
+    if files.is_empty() {
+        return;
+    }
+    in_background(move || {
+        use crate::modules::{Level, notify};
+        let files = match ForgeFile::expand(files) {
+            Ok(f) => f,
+            Err(e) => {
+                return notify(Level::Error, format!("The export after saving failed: {e:#}. Your work is saved; save again to retry"));
+            }
+        };
+        let mut done: Vec<PathBuf> = vec![];
+        for mut f in files {
+            let Some(dir) = f.to.clone() else { continue };
+            if !dir.is_dir() {
+                notify(
+                    Level::Warn,
+                    format!("Export skipped: {} no longer exists. Choose the folder again in the module's export settings", dir.display()),
+                );
+                continue;
+            }
+            f.make();
+            match crate::util::files::save_file(dir.join(&f.name), &f.bytes) {
+                Ok(()) => {
+                    if !done.contains(&dir) {
+                        done.push(dir);
+                    }
+                }
+                Err(e) => notify(
+                    Level::Error,
+                    format!("Could not export {} to {}: {e:#}. Check the folder can be written to, then save again", f.name, dir.display()),
+                ),
+            }
+        }
+        if tell {
+            for d in done {
+                notify(Level::Info, format!("Exported to {}", d.display()));
+            }
+        }
+    });
+}
+
 pub fn in_background(work: impl FnOnce() + Send + 'static) {
     struct Counted;
     impl Drop for Counted {
         fn drop(&mut self) {
             WAITING.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
-            if let Some(c) = crate::tabs::fd::ctx() {
+            if let Some(c) = crate::ui::files::ctx() {
                 c.request_repaint();
             }
         }
@@ -195,11 +256,11 @@ pub fn hash(bytes: &[u8]) -> u64 {
 fn read<T: Default + serde::de::DeserializeOwned>(file: &Path) -> T {
     std::fs::read(file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
-fn write<T: Serialize>(file: &Path, value: &T) -> Result<(), String> {
+fn write<T: Serialize>(file: &Path, value: &T) -> anyhow::Result<()> {
     if let Some(d) = file.parent() {
-        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(d)?;
     }
-    crate::project::write_bytes_atomic(file, &serde_json::to_vec_pretty(value).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    crate::util::files::save_file(file, &serde_json::to_vec_pretty(value)?).map_err(anyhow::Error::from)
 }
 pub fn list(project: &Path) -> List {
     read(&project.join(LIST))
@@ -220,7 +281,7 @@ pub fn target(project: &Path, game: &Path, file: &ForgeFile) -> Option<PathBuf> 
         .get(file.kind)
         .map(|v| v.trim().trim_matches('/'))
         .filter(|v| !v.is_empty())
-        .and_then(|v| crate::tabs::fd::place::inside(project, v).ok());
+        .and_then(|v| crate::ui::files::place::inside(project, v).ok());
     Some(chosen.unwrap_or_else(|| game.join(layout::kind(file.kind).map_or("assets", |k| k.folder))).join(&file.name))
 }
 
@@ -270,11 +331,11 @@ fn fingerprint(rel: &str, bytes: &[u8]) -> u64 {
     if has_header_uid(rel) { hash(&without_header_uid(bytes)) } else { hash(bytes) }
 }
 
-pub fn keep_godot_ids(project: &Path) -> Result<Vec<String>, String> {
+pub fn keep_godot_ids(project: &Path) -> anyhow::Result<Vec<String>> {
     let _one_at_a_time = locked();
     keep_ids(project)
 }
-fn keep_ids(project: &Path) -> Result<Vec<String>, String> {
+fn keep_ids(project: &Path) -> anyhow::Result<Vec<String>> {
     if settings(project).1 {
         return Ok(vec![]);
     }
@@ -296,14 +357,14 @@ fn keep_ids(project: &Path) -> Result<Vec<String>, String> {
                 }
                 (Some(saved), Some(now)) if saved != now => {
                     if uid_in(&saved).is_some() && uid_in(&saved) != uid_in(&now) {
-                        crate::project::write_bytes_atomic(&file, saved.as_bytes()).map_err(|e| e.to_string())?;
+                        crate::util::files::save_file(&file, saved.as_bytes())?;
                         restored.push(name);
                     } else {
                         ids.sidecars.insert(name, now);
                     }
                 }
                 (Some(saved), None) if output.is_file() => {
-                    crate::project::write_bytes_atomic(&file, saved.as_bytes()).map_err(|e| e.to_string())?;
+                    crate::util::files::save_file(&file, saved.as_bytes())?;
                     restored.push(name);
                 }
                 _ => {}
@@ -317,7 +378,7 @@ fn keep_ids(project: &Path) -> Result<Vec<String>, String> {
                     ids.scenes.insert(rel.clone(), now);
                 }
                 (Some(saved), now) if now.as_deref() != Some(saved.as_str()) => {
-                    crate::project::write_bytes_atomic(&output, &with_header_uid(&bytes, &saved)).map_err(|e| e.to_string())?;
+                    crate::util::files::save_file(&output, &with_header_uid(&bytes, &saved))?;
                     restored.push(rel.clone());
                 }
                 _ => {}
@@ -367,7 +428,7 @@ pub fn with_block(existing: &str, paths: &BTreeSet<String>) -> String {
     out
 }
 
-pub fn ignore(project: &Path, commit_outputs: bool) -> Result<(), String> {
+pub fn ignore(project: &Path, commit_outputs: bool) -> anyhow::Result<()> {
     if !project.join(".git").exists() {
         return Ok(());
     }
@@ -385,12 +446,12 @@ pub fn ignore(project: &Path, commit_outputs: bool) -> Result<(), String> {
     let old = std::fs::read_to_string(&file).unwrap_or_default();
     let new = with_block(&old, &paths);
     if new != old {
-        crate::util::save_file(file, new).map_err(|e| e.to_string())?;
+        crate::util::files::save_file(file, new)?;
     }
     Ok(())
 }
 
-pub fn apply(project: &Path, game: &Path, source: &Path, files: &[ForgeFile], commit_outputs: bool) -> Result<Report, String> {
+pub fn apply(project: &Path, game: &Path, source: &Path, files: &[ForgeFile], commit_outputs: bool) -> anyhow::Result<Report> {
     let _one_at_a_time = locked();
     let mut report = Report::default();
     let Ok(source_rel) = source.strip_prefix(project).map(slashed) else { return Ok(report) };
@@ -413,9 +474,9 @@ pub fn apply(project: &Path, game: &Path, source: &Path, files: &[ForgeFile], co
         if godots_own(&rel) {
             if !path.exists() {
                 if let Some(d) = path.parent() {
-                    std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+                    std::fs::create_dir_all(d)?;
                 }
-                crate::project::write_bytes_atomic(&path, &file.bytes).map_err(|e| e.to_string())?;
+                crate::util::files::save_file(&path, &file.bytes)?;
             }
             continue;
         }
@@ -440,7 +501,7 @@ pub fn apply(project: &Path, game: &Path, source: &Path, files: &[ForgeFile], co
             }
         }
         if let Some(d) = path.parent() {
-            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+            std::fs::create_dir_all(d)?;
         }
         let uid = if has_header_uid(&rel) {
             std::fs::read(&path).ok().and_then(|b| header_uid(&b)).or_else(|| kept_ids.scenes.get(&rel).cloned())
@@ -451,7 +512,7 @@ pub fn apply(project: &Path, game: &Path, source: &Path, files: &[ForgeFile], co
             Some(uid) if header_uid(&file.bytes).is_none() => with_header_uid(&file.bytes, uid),
             _ => file.bytes.clone(),
         };
-        crate::project::write_bytes_atomic(&path, &content).map_err(|e| e.to_string())?;
+        crate::util::files::save_file(&path, &content)?;
         made.outputs.insert(rel.clone(), fresh);
         outputs.insert(rel.clone());
         report.written.push(rel);
@@ -476,7 +537,7 @@ pub fn apply(project: &Path, game: &Path, source: &Path, files: &[ForgeFile], co
     Ok(report)
 }
 
-pub fn forget_missing(project: &Path) -> Result<bool, String> {
+pub fn forget_missing(project: &Path) -> anyhow::Result<bool> {
     let _one_at_a_time = locked();
     let mut listed = list(project);
     let before = listed.sources.len();
@@ -489,7 +550,7 @@ pub fn forget_missing(project: &Path) -> Result<bool, String> {
     Ok(true)
 }
 
-pub fn rename_source(project: &Path, old: &Path, new: &Path) -> Result<Vec<String>, String> {
+pub fn rename_source(project: &Path, old: &Path, new: &Path) -> anyhow::Result<Vec<String>> {
     let _one_at_a_time = locked();
     let (Ok(from), Ok(to)) = (old.strip_prefix(project).map(slashed), new.strip_prefix(project).map(slashed)) else { return Ok(vec![]) };
     let stem = |p: &Path| p.file_stem().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
@@ -511,11 +572,11 @@ pub fn rename_source(project: &Path, old: &Path, new: &Path) -> Result<Vec<Strin
             next.insert(rel);
             continue;
         };
-        std::fs::rename(project.join(&rel), project.join(&target)).map_err(|e| e.to_string())?;
+        std::fs::rename(project.join(&rel), project.join(&target))?;
         for ending in SIDECARS {
             let (a, b) = (format!("{rel}{ending}"), format!("{target}{ending}"));
             if project.join(&a).is_file() {
-                std::fs::rename(project.join(&a), project.join(&b)).map_err(|e| e.to_string())?;
+                std::fs::rename(project.join(&a), project.join(&b))?;
             }
             if let Some(v) = ids.sidecars.remove(&a) {
                 ids.sidecars.insert(b, v.replace(&format!("/{file}"), &format!("/{}", target.rsplit('/').next().unwrap_or(&target))));

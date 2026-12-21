@@ -1,0 +1,11 @@
+{
+  "id": "gallery",
+  "name": "Gallery",
+  "description": "CGs, scene replays and picture pages unlocked while playing, a gallery with silhouettes, a music room, censored variants.",
+  "version": "1",
+  "requires": [],
+  "reworked": false,
+  "autoload": {
+    "KilnGallery": "gallery.gd"
+  }
+}

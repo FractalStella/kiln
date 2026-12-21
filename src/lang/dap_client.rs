@@ -1,3 +1,4 @@
+use anyhow::Context as _;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -77,12 +78,12 @@ impl DapClient {
         args: &[String],
         env: Vec<(String, String)>,
         wake: impl Fn() + Send + 'static,
-    ) -> Result<DapClient, String> {
-        let mut command = crate::engine_command::engine_command(&program);
+    ) -> anyhow::Result<DapClient> {
+        let mut command = crate::quiet_command::quiet_command(&program);
         command.args(args).envs(env).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
-        let mut child = command.spawn().map_err(|e| format!("{}: {e}", program.display()))?;
-        let stdin: ChildStdin = child.stdin.take().ok_or("no stdin")?;
-        let stdout = child.stdout.take().ok_or("no stdout")?;
+        let mut child = command.spawn().map_err(|e| anyhow::anyhow!("{}: {e}", program.display()))?;
+        let stdin: ChildStdin = child.stdin.take().context("no stdin")?;
+        let stdout = child.stdout.take().context("no stdout")?;
         let mut client = DapClient::over(Box::new(stdin), Box::new(stdout), wake);
         client.child = Some(child);
         Ok(client)
@@ -147,5 +148,5 @@ impl Drop for DapClient {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/lang/dap_client_tests.rs"]
+#[path = "../../tests/unit/lang/dap_client/tests.rs"]
 mod tests;

@@ -1,0 +1,13 @@
+diff --git a/scene/main/scene_tree.h b/scene/main/scene_tree.h
+index b709829..9c4205a 100644
+--- a/scene/main/scene_tree.h
++++ b/scene/main/scene_tree.h
+@@ -358,6 +358,8 @@ public:
+ 	void set_quit_on_go_back(bool p_enable);
+ 
+ 	void quit(int p_exit_code = EXIT_SUCCESS);
++	// Kiln: kiln_host.cpp keeps the host running when a played game asks to quit.
++	void kiln_cancel_quit() { _quit = false; }
+ 
+ 	_FORCE_INLINE_ double get_physics_process_time() const { return physics_process_time; }
+ 	_FORCE_INLINE_ double get_process_time() const { return process_time; }

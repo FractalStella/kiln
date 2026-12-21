@@ -106,21 +106,28 @@ fn stack_serde_defaults_and_resolve() {
     assert_eq!(r.items[1].param("threshold"), s.items[1].param("threshold"));
 }
 #[test]
-fn godot_export_files() {
+fn godot_export_scene_uses_its_own_shaders_in_order() {
     let mut s = FxStack::new("Night Rain");
     s.add("rain");
     s.add("vignette");
     let f = godot_files(&s, "fx");
-    let names: Vec<_> = f.iter().map(|x| x.0.as_str()).collect();
-    assert!(
-        names.contains(&"night_rain.tscn")
-            && names.contains(&"night_rain_01_rain.gdshader")
-            && names.contains(&"night_rain_02_vignette.tres")
-    );
+    let text = |n: &str| String::from_utf8(f.iter().find(|x| x.0 == n).unwrap_or_else(|| panic!("no {n}")).1.clone()).unwrap();
+    let scene = text("night_rain.tscn");
+    // Every resource path the scene and materials name is a file of the export.
+    for file in ["night_rain.tscn", "night_rain_01_rain.tres", "night_rain_02_vignette.tres"] {
+        for path in text(file).split("path=\"res://fx/").skip(1) {
+            let name = &path[..path.find('"').unwrap()];
+            assert!(f.iter().any(|x| x.0 == name), "{file} names res://fx/{name}, which is not exported");
+        }
+    }
+    let rain = scene.find("night_rain_01_rain.gdshader").expect("the scene loads the rain shader");
+    let vignette = scene.find("night_rain_02_vignette.gdshader").expect("the scene loads the vignette shader");
+    assert!(rain < vignette, "effects stay in stack order");
+    assert_eq!(scene.matches("type=\"ColorRect\"").count(), 2, "one full-screen rect per effect");
 }
 #[test]
 fn shader_def_converts_to_2d_stack() {
-    let mut d = crate::tabs::shaders::ShaderDef::new("t", "psx");
+    let mut d = crate::gfx::shaderdef::ShaderDef::new("t", "psx");
     d.set("quantize", "on", true.into());
     d.set("emission", "on", true.into());
     let s = stack_from_shader_def(&d);
@@ -174,8 +181,9 @@ fn compositor_applies_effect_layer_and_layer_shader() {
         positions: quad(16.0, 16.0),
         src: [0.0, 0.0, 32.0, 32.0],
         opacity: 1.0,
-        blend: crate::model::Blend::Normal,
+        blend: crate::gfx::rig2d::model::Blend::Normal,
         tint: [1.0; 3],
+        tint_as_colour: false,
         masks: vec![],
         clip: None,
         rt_masks: vec![],
@@ -204,8 +212,9 @@ fn compositor_applies_effect_layer_and_layer_shader() {
         positions: vec![],
         src: [0.0; 4],
         opacity: 1.0,
-        blend: crate::model::Blend::Normal,
+        blend: crate::gfx::rig2d::model::Blend::Normal,
         tint: [1.0; 3],
+        tint_as_colour: false,
         masks: vec![],
         clip: None,
         rt_masks: vec![],
@@ -223,8 +232,9 @@ fn compositor_applies_effect_layer_and_layer_shader() {
         positions: vec![],
         src: [0.0; 4],
         opacity: 0.0,
-        blend: crate::model::Blend::Normal,
+        blend: crate::gfx::rig2d::model::Blend::Normal,
         tint: [1.0; 3],
+        tint_as_colour: false,
         masks: vec![],
         clip: None,
         rt_masks: vec![],
@@ -244,44 +254,36 @@ fn compositor_applies_effect_layer_and_layer_shader() {
 
 #[test]
 fn old_anims_and_fxdoc_load_without_new_fields() {
-    let a: crate::rig::Anim =
+    let a: crate::gfx::rig2d::rig::Anim =
         serde_json::from_str(r#"{"id":1,"name":"a","length":2.0,"fps":30.0,"looping":true,"nodes":{},"bones":{}}"#).unwrap();
     assert!(a.params.is_empty());
     let d: rigdoc::FxDoc = serde_json::from_str("{}").unwrap();
     assert!(d.effect_layers.is_empty() && d.layer_stacks.is_empty());
-    let mut an = crate::rig::Anim::new(1, "x");
+    let mut an = crate::gfx::rig2d::rig::Anim::new(1, "x");
     an.params.insert(
         "fx5.1:lx".into(),
-        vec![crate::rig::Key::new(0.0, 0.2, crate::rig::Ease::Linear), crate::rig::Key::new(1.0, 0.8, crate::rig::Ease::Linear)],
+        vec![
+            crate::gfx::rig2d::rig::Key::new(0.0, 0.2, crate::gfx::rig2d::rig::Ease::Linear),
+            crate::gfx::rig2d::rig::Key::new(1.0, 0.8, crate::gfx::rig2d::rig::Ease::Linear),
+        ],
     );
     let mut st = FxStack::new("s");
     st.add("god_rays");
     let r = rigdoc::resolve(&st, 5, Some(&an), 0.5);
     assert!((r.items[0].light_pos()[0] - 0.5).abs() < 1e-5);
     let js = serde_json::to_string(&an).unwrap();
-    assert!(serde_json::from_str::<crate::rig::Anim>(&js).unwrap().params.contains_key("fx5.1:lx"));
+    assert!(serde_json::from_str::<crate::gfx::rig2d::rig::Anim>(&js).unwrap().params.contains_key("fx5.1:lx"));
 }
 #[test]
-#[ignore]
+#[ignore = "dev tool: writes or prints data for a person to look at"]
 fn dump_godot_shaders() {
     let Ok(dir) = crate::dev_env("KILN_FX_DUMP") else { return };
     for t in TEMPLATES {
         std::fs::write(format!("{dir}/{}.gdshader", t.id), lang::godot_shader(t, &FxItem::new(1, t.id), "check")).unwrap();
     }
 }
-#[test]
-#[ignore]
-fn dump_passes() {
-    let Ok(dir) = crate::dev_env("KILN_FX_DUMP") else { return };
-    for t in TEMPLATES {
-        let it = FxItem::new(1, t.id);
-        std::fs::write(format!("{dir}/pass_{}.gdshader", t.id), lang::godot_pass(t, &it, "check")).unwrap();
-    }
-    std::fs::write(format!("{dir}/group_normal.gdshader"), lang::godot_group_pass(0.6, 0, false, None, "check")).unwrap();
-    std::fs::write(format!("{dir}/group_masked.gdshader"), lang::godot_group_pass(1.0, 3, true, Some(1), "check")).unwrap();
-}
 pub fn test_gpu() -> Option<crate::gpu::Gpu> {
-    let instance = eframe::wgpu::Instance::new(eframe::wgpu::InstanceDescriptor::new_without_display_handle());
+    let instance = crate::test_support::gpu::instance();
     let adapter = pollster_block(instance.request_adapter(&Default::default())).ok()?;
     let (device, queue) = pollster_block(adapter.request_device(&Default::default())).ok()?;
     Some(crate::gpu::Gpu { device, queue })

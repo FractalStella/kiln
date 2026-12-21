@@ -1,4 +1,5 @@
 use super::install::{fetch, file_digest, staged, unpack_tar_gz, unpack_zip};
+use anyhow::Context as _;
 use sha2::Sha256;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -58,21 +59,21 @@ fn set(j: Job) {
     }
 }
 
-pub fn install(setup: &super::Setup) -> Result<PathBuf, String> {
+pub fn install(setup: &super::Setup) -> anyhow::Result<PathBuf> {
     let target = dir(setup);
-    std::fs::create_dir_all(&setup.root).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&setup.root)?;
     let archive = setup.root.join(ASSET);
     fetch(&url(), &archive)?;
     let got = file_digest::<Sha256>(&archive)?;
     if got != SHA256 {
         let _ = std::fs::remove_file(&archive);
-        return Err("The debugger download did not match its checksum".into());
+        return Err(anyhow::anyhow!("The debugger download did not match its checksum"));
     }
     let unpacked =
         staged(&target, |stage| if ASSET.ends_with(".zip") { unpack_zip(&archive, stage) } else { unpack_tar_gz(&archive, stage) });
     let _ = std::fs::remove_file(&archive);
     unpacked?;
-    let bin = binary_in(&target).ok_or("The debugger package had no netcoredbg program")?;
+    let bin = binary_in(&target).context("The debugger package had no netcoredbg program")?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -89,7 +90,7 @@ pub fn start_install(setup: super::Setup, wake: impl Fn() + Send + 'static) {
     std::thread::spawn(move || {
         set(match install(&setup) {
             Ok(_) => Job::Done,
-            Err(e) => Job::Failed(e),
+            Err(e) => Job::Failed(format!("{e:#}")),
         });
         wake();
     });

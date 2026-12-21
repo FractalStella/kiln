@@ -1,7 +1,10 @@
 //! Widgets for the panels that were built as plain stacks of rows: fired-brick choices, slabs with a recessed icon well,
 //! heat meters, chips, callouts, switches and rich tooltips. They follow the Design system note: soot surfaces, one ember accent,
 //! bevels (lit top edge, dark bottom edge), recessed wells, no flat cards or gradients.
-use crate::theme::{self, BONE, BONE2, BONE3, DANGER, EMBER, EMBER_DIM, EMBER_HI, GOLD, INK0, INK1, INK2, INK3, LINE, MOSS, TEAL, a};
+use crate::theme::{
+    self, ACCENT, ACCENT_FILL, BACKGROUND, CONTROL, DANGER, DECORATION, DOCK, FIELD, INFO, SEPARATOR, SUCCESS, TEXT, TEXT_MUTED,
+    TEXT_SECONDARY, a,
+};
 use eframe::egui::{
     self, Align2, Color32, FontId, Painter, Rect, Response, RichText, Sense, Stroke, StrokeKind, epaint::Shadow, pos2, vec2,
 };
@@ -18,12 +21,12 @@ pub enum Tone {
 
 pub fn tone_color(t: Tone) -> Color32 {
     match t {
-        Tone::Plain => BONE2,
-        Tone::Ember => EMBER_HI,
-        Tone::Moss => MOSS,
-        Tone::Gold => GOLD,
+        Tone::Plain => TEXT_SECONDARY,
+        Tone::Ember => ACCENT,
+        Tone::Moss => SUCCESS,
+        Tone::Gold => DECORATION,
         Tone::Rust => DANGER,
-        Tone::Teal => TEAL,
+        Tone::Teal => INFO,
     }
 }
 
@@ -31,9 +34,9 @@ pub fn tone_color(t: Tone) -> Color32 {
 pub fn tip(resp: Response, title: &str, body: &str) -> Response {
     resp.on_hover_ui(|ui| {
         ui.set_max_width(320.0);
-        ui.label(RichText::new(title).font(FontId::new(13.0, theme::semibold())).color(BONE));
+        ui.label(RichText::new(title).font(FontId::new(crate::theme::text::BODY, theme::semibold())).color(TEXT));
         if !body.is_empty() {
-            ui.label(RichText::new(body).size(12.0).color(BONE2));
+            ui.label(RichText::new(body).size(crate::theme::text::BODY).color(TEXT_SECONDARY));
         }
     })
 }
@@ -166,36 +169,36 @@ pub fn icon(p: &Painter, name: &str, c: egui::Pos2, col: Color32) {
 
 fn bevel(p: &Painter, r: Rect, radius: f32, hot: bool, down: bool) {
     p.add(
-        Shadow { offset: [0, 3], blur: 10, spread: 0, color: Color32::from_black_alpha(if hot { 120 } else { 90 }) }
+        Shadow { offset: [0, 3], blur: 10, spread: 0, color: crate::theme::a(crate::theme::BACKGROUND, if hot { 120 } else { 90 }) }
             .as_shape(r, radius as u8),
     );
     p.rect_filled(
         r,
         radius,
         if down {
-            Color32::from_rgb(36, 28, 26)
+            crate::theme::DOCK
         } else if hot {
-            INK3
+            CONTROL
         } else {
-            INK2
+            DOCK
         },
     );
     p.line_segment(
         [r.left_top() + vec2(radius, 0.5), r.right_top() + vec2(-radius, 0.5)],
-        Stroke::new(1.0, Color32::from_white_alpha(if down { 6 } else { 24 })),
+        Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, if down { 6 } else { 24 })),
     );
     p.line_segment(
         [r.left_bottom() + vec2(radius, -0.5), r.right_bottom() + vec2(-radius, -0.5)],
-        Stroke::new(1.0, Color32::from_black_alpha(150)),
+        Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 150)),
     );
 }
 
 fn well(p: &Painter, r: Rect, icon_id: &str, col: Color32) {
-    p.rect_filled(r, 7.0, INK0);
-    p.rect_stroke(r, 7.0, Stroke::new(1.0, Color32::from_black_alpha(160)), StrokeKind::Inside);
+    p.rect_filled(r, 7.0, BACKGROUND);
+    p.rect_stroke(r, 7.0, Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 160)), StrokeKind::Inside);
     p.line_segment(
         [r.left_bottom() + vec2(6.0, -0.5), r.right_bottom() + vec2(-6.0, -0.5)],
-        Stroke::new(1.0, Color32::from_white_alpha(14)),
+        Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)),
     );
     icon(p, icon_id, r.center(), col);
 }
@@ -212,22 +215,22 @@ pub struct Brick<'a> {
 /// One fired brick: the choice tile used on Home, as a reusable widget. Returns the response; `selected` lights the ember edge.
 pub fn brick(ui: &mut egui::Ui, width: f32, b: &Brick, selected: bool) -> Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(width, 62.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, b.title));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, b.title));
     let (hot, down) = (resp.hovered(), resp.is_pointer_button_down_on());
     let p = ui.painter();
     bevel(p, rect, 9.0, hot, down);
     if selected {
-        p.rect_filled(rect.shrink(1.0), 8.0, a(EMBER, 26));
+        p.rect_filled(rect.shrink(1.0), 8.0, a(ACCENT, 26));
     }
     p.rect_stroke(
         rect,
         9.0,
         if selected {
-            Stroke::new(1.5, a(EMBER, 220))
+            Stroke::new(1.5, a(ACCENT, 220))
         } else if hot {
-            Stroke::new(1.5, a(EMBER, 150))
+            Stroke::new(1.5, a(ACCENT, 150))
         } else {
-            Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 236, 220, 16))
+            Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 16))
         },
         StrokeKind::Inside,
     );
@@ -238,7 +241,7 @@ pub fn brick(ui: &mut egui::Ui, width: f32, b: &Brick, selected: bool) -> Respon
     );
     let wd = 40.0;
     let wr = Rect::from_min_size(pos2(rect.left() + 14.0, rect.center().y - wd * 0.5), vec2(wd, wd));
-    well(p, wr, b.icon, if selected || hot { EMBER_HI } else { b.glaze });
+    well(p, wr, b.icon, if selected || hot { ACCENT } else { b.glaze });
     let tx = wr.right() + 12.0;
     let room = rect.right() - tx - 10.0;
     theme::text_fit(
@@ -246,8 +249,8 @@ pub fn brick(ui: &mut egui::Ui, width: f32, b: &Brick, selected: bool) -> Respon
         pos2(tx, rect.center().y - 10.0),
         Align2::LEFT_CENTER,
         b.title,
-        FontId::new(16.0, theme::medium()),
-        if hot || selected { Color32::WHITE } else { BONE },
+        FontId::new(crate::theme::text::HEADING, theme::medium()),
+        if hot || selected { crate::theme::TEXT } else { TEXT },
         room,
         false,
     );
@@ -256,8 +259,8 @@ pub fn brick(ui: &mut egui::Ui, width: f32, b: &Brick, selected: bool) -> Respon
         pos2(tx, rect.center().y + 11.0),
         Align2::LEFT_CENTER,
         b.tagline,
-        FontId::proportional(12.0),
-        if selected { EMBER_HI } else { BONE2 },
+        FontId::proportional(crate::theme::text::BODY),
+        if selected { ACCENT } else { TEXT_SECONDARY },
         room,
         false,
     );
@@ -284,12 +287,12 @@ pub fn bricks(ui: &mut egui::Ui, min_w: f32, items: &[Brick], selected: Option<u
     hit
 }
 
-/// A panel section: INK1 face, lit edge, a recessed well with an icon and the title in the display face.
+/// A panel section: FIELD face, lit edge, a recessed well with an icon and the title in the display face.
 pub fn slab<R>(ui: &mut egui::Ui, title: &str, subtitle: &str, icon_id: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let frame = egui::Frame::NONE
-        .fill(INK1)
+        .fill(FIELD)
         .corner_radius(10)
-        .stroke(Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 236, 220, 16)))
+        .stroke(Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 16)))
         .inner_margin(egui::Margin { left: 14, right: 14, top: 10, bottom: 12 })
         .outer_margin(egui::Margin { left: 0, right: 0, top: 0, bottom: 8 });
     frame
@@ -297,10 +300,10 @@ pub fn slab<R>(ui: &mut egui::Ui, title: &str, subtitle: &str, icon_id: &str, ad
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 let (r, _) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::hover());
-                well(ui.painter(), r, icon_id, EMBER_HI);
+                well(ui.painter(), r, icon_id, ACCENT);
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 1.0;
-                    let head = ui.label(RichText::new(title).font(FontId::new(16.0, theme::display())).color(BONE));
+                    let head = ui.label(RichText::new(title).font(FontId::new(crate::theme::text::HEADING, theme::display())).color(TEXT));
                     if !subtitle.is_empty() {
                         head.on_hover_text(subtitle);
                     }
@@ -309,11 +312,11 @@ pub fn slab<R>(ui: &mut egui::Ui, title: &str, subtitle: &str, icon_id: &str, ad
             let y = ui.cursor().top() + 2.0;
             ui.painter().line_segment(
                 [pos2(ui.max_rect().left(), y), pos2(ui.max_rect().right(), y)],
-                Stroke::new(1.0, Color32::from_black_alpha(120)),
+                Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 120)),
             );
             ui.painter().line_segment(
                 [pos2(ui.max_rect().left(), y + 1.0), pos2(ui.max_rect().right(), y + 1.0)],
-                Stroke::new(1.0, Color32::from_white_alpha(10)),
+                Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 10)),
             );
             ui.add_space(8.0);
             add(ui)
@@ -331,22 +334,22 @@ pub fn slab_fold<R>(
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> Option<R> {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, title));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
     let p = ui.painter();
     bevel(p, rect, 10.0, resp.hovered(), false);
-    well(p, Rect::from_min_size(rect.left_top() + vec2(14.0, 9.0), vec2(26.0, 26.0)), icon_id, EMBER_HI);
+    well(p, Rect::from_min_size(rect.left_top() + vec2(14.0, 9.0), vec2(26.0, 26.0)), icon_id, ACCENT);
     p.text(
         pos2(rect.left() + 52.0, rect.center().y),
         Align2::LEFT_CENTER,
         title,
-        FontId::new(16.0, theme::display()),
-        BONE,
+        FontId::new(crate::theme::text::HEADING, theme::display()),
+        TEXT,
     );
     theme::glyph(
         p,
         if *open { "down" } else { "right" },
         pos2(rect.right() - 20.0, rect.center().y),
-        if resp.hovered() { EMBER_HI } else { BONE2 },
+        if resp.hovered() { ACCENT } else { TEXT_SECONDARY },
     );
     let resp = if subtitle.is_empty() { resp } else { tip(resp, title, subtitle) };
     if resp.clicked() {
@@ -355,9 +358,9 @@ pub fn slab_fold<R>(
     ui.add_space(2.0);
     if *open {
         let r = egui::Frame::NONE
-            .fill(INK1)
+            .fill(FIELD)
             .corner_radius(10)
-            .stroke(Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 236, 220, 16)))
+            .stroke(Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 16)))
             .inner_margin(egui::Margin::same(14))
             .outer_margin(egui::Margin { left: 0, right: 0, top: 0, bottom: 8 })
             .show(ui, |ui| {
@@ -371,10 +374,53 @@ pub fn slab_fold<R>(
     }
 }
 
+/// A bold band that folds what comes under it: a caret, then the icon and the title in the middle. `paint_icon`
+/// draws the icon at the point it is given. The open state is kept in egui's memory under `id`; `noun` names what
+/// folds in the tooltip ("class", "group"). True while open. Forge's inspector classes and Paint's brush groups.
+pub fn fold_band_with(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    title: &str,
+    colour: Color32,
+    noun: &str,
+    paint_icon: impl FnOnce(&Painter, egui::Pos2),
+) -> bool {
+    let open: bool = ui.data(|d| d.get_temp(id)).unwrap_or(true);
+    ui.add_space(6.0);
+    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 26.0), Sense::click(), "Fold");
+    let painter = ui.painter();
+    painter.rect_filled(rect, 3.0, if resp.hovered() { DOCK } else { CONTROL });
+    let font = FontId::new(crate::theme::text::BODY, theme::semibold());
+    let text_w = painter.layout_no_wrap(title.to_string(), font.clone(), TEXT).size().x;
+    let start = rect.center().x - (text_w + 22.0) * 0.5;
+    paint_icon(painter, pos2(start + 8.0, rect.center().y));
+    painter.text(pos2(start + 22.0, rect.center().y), Align2::LEFT_CENTER, title, font, TEXT);
+    let c = pos2(rect.left() + 12.0, rect.center().y);
+    let caret = if open {
+        vec![c + vec2(-4.0, -2.0), c + vec2(4.0, -2.0), c + vec2(0.0, 3.0)]
+    } else {
+        vec![c + vec2(-2.0, -4.0), c + vec2(3.0, 0.0), c + vec2(-2.0, 4.0)]
+    };
+    painter.add(egui::Shape::convex_polygon(caret, colour, Stroke::NONE));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, title));
+    let now = if resp.clicked() { !open } else { open };
+    if resp.clicked() {
+        ui.data_mut(|d| d.insert_temp(id, now));
+    }
+    resp.on_hover_text(if now { format!("Click to fold this {noun}") } else { format!("Click to open this {noun}") });
+    ui.add_space(2.0);
+    now
+}
+
+/// [`fold_band_with`] with one of the theme's icons (`theme::glyph`) in `colour`.
+pub fn fold_band(ui: &mut egui::Ui, id: egui::Id, title: &str, icon_id: &str, colour: Color32, noun: &str) -> bool {
+    fold_band_with(ui, id, title, colour, noun, |p, at| theme::glyph(p, icon_id, at, colour))
+}
+
 /// A row with the label in a fixed column (with an explanation on hover) and the control after it.
 pub fn field<R>(ui: &mut egui::Ui, label: &str, tip_body: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     ui.horizontal(|ui| {
-        let l = left_label(ui, label, theme::LABEL_W, theme::ROW_H, BONE2);
+        let l = left_label(ui, label, theme::LABEL_W, theme::ROW_H, TEXT_SECONDARY);
         if !tip_body.is_empty() {
             tip(l, label, tip_body);
         }
@@ -386,20 +432,33 @@ pub fn field<R>(ui: &mut egui::Ui, label: &str, tip_body: &str, add: impl FnOnce
 /// A label that starts at the left edge of its column and is cut with an ellipsis when it does not fit.
 pub fn left_label(ui: &mut egui::Ui, text: &str, w: f32, h: f32, col: Color32) -> Response {
     ui.allocate_ui_with_layout(vec2(w, h), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-        ui.add(egui::Label::new(RichText::new(text).font(FontId::new(12.0, theme::medium())).color(col)).truncate().sense(Sense::hover()))
-            .clone()
+        ui.add(
+            egui::Label::new(RichText::new(text).font(FontId::new(crate::theme::text::BODY, theme::medium())).color(col))
+                .truncate()
+                .sense(Sense::hover()),
+        )
+        .clone()
     })
     .inner
 }
 
 /// A value shown in a recessed well; ember when it differs from what the project has.
 pub fn value(ui: &mut egui::Ui, text: &str, hot: bool) -> Response {
-    let g = ui.painter().layout_no_wrap(text.to_string(), FontId::monospace(12.0), if hot { EMBER_HI } else { BONE2 });
+    let g = ui.painter().layout_no_wrap(
+        text.to_string(),
+        FontId::monospace(crate::theme::text::BODY),
+        if hot { ACCENT } else { TEXT_SECONDARY },
+    );
     let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 16.0, 20.0), Sense::hover());
     let p = ui.painter();
-    p.rect_filled(r, 5.0, INK0);
-    p.rect_stroke(r, 5.0, Stroke::new(1.0, if hot { a(EMBER, 90) } else { Color32::from_black_alpha(140) }), StrokeKind::Inside);
-    p.galley(pos2(r.left() + 8.0, r.center().y - g.size().y * 0.5), g, Color32::WHITE);
+    p.rect_filled(r, 5.0, BACKGROUND);
+    p.rect_stroke(
+        r,
+        5.0,
+        Stroke::new(1.0, if hot { a(ACCENT, 90) } else { crate::theme::a(crate::theme::BACKGROUND, 140) }),
+        StrokeKind::Inside,
+    );
+    p.galley(pos2(r.left() + 8.0, r.center().y - g.size().y * 0.5), g, crate::theme::TEXT);
     resp
 }
 
@@ -412,18 +471,18 @@ pub fn heat_meter(ui: &mut egui::Ui, level: usize, of: usize, title: &str, body:
         if i < level {
             let t = i as f32 / (of.max(2) - 1) as f32;
             let col = Color32::from_rgb(
-                (EMBER_DIM.r() as f32 + (EMBER_HI.r() as f32 - EMBER_DIM.r() as f32) * t) as u8,
-                (EMBER_DIM.g() as f32 + (EMBER_HI.g() as f32 - EMBER_DIM.g() as f32) * t) as u8,
-                (EMBER_DIM.b() as f32 + (EMBER_HI.b() as f32 - EMBER_DIM.b() as f32) * t) as u8,
+                (ACCENT_FILL.r() as f32 + (ACCENT.r() as f32 - ACCENT_FILL.r() as f32) * t) as u8,
+                (ACCENT_FILL.g() as f32 + (ACCENT.g() as f32 - ACCENT_FILL.g() as f32) * t) as u8,
+                (ACCENT_FILL.b() as f32 + (ACCENT.b() as f32 - ACCENT_FILL.b() as f32) * t) as u8,
             );
             p.rect_filled(c, 2.0, col);
             p.line_segment(
                 [c.left_top() + vec2(2.0, 0.5), c.right_top() + vec2(-2.0, 0.5)],
-                Stroke::new(1.0, Color32::from_white_alpha(60)),
+                Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 60)),
             );
         } else {
-            p.rect_filled(c, 2.0, INK0);
-            p.rect_stroke(c, 2.0, Stroke::new(1.0, Color32::from_black_alpha(120)), StrokeKind::Inside);
+            p.rect_filled(c, 2.0, BACKGROUND);
+            p.rect_stroke(c, 2.0, Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 120)), StrokeKind::Inside);
         }
     }
     tip(resp, title, body)
@@ -432,7 +491,7 @@ pub fn heat_meter(ui: &mut egui::Ui, level: usize, of: usize, title: &str, body:
 /// A small tag: state, kind, count.
 pub fn chip(ui: &mut egui::Ui, text: &str, tone: Tone) -> Response {
     let col = tone_color(tone);
-    let g = ui.painter().layout_no_wrap(text.to_string(), FontId::new(11.0, theme::medium()), col);
+    let g = ui.painter().layout_no_wrap(text.to_string(), FontId::new(crate::theme::text::SMALL, theme::medium()), col);
     let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 14.0, 18.0), Sense::hover());
     let p = ui.painter();
     p.rect_filled(r, 9.0, a(col, 26));
@@ -444,11 +503,11 @@ pub fn chip(ui: &mut egui::Ui, text: &str, tone: Tone) -> Response {
 /// A note with a coloured bar on the left. Use instead of coloured loose text.
 pub fn callout(ui: &mut egui::Ui, tone: Tone, text: &str) {
     let col = tone_color(tone);
-    let r = egui::Frame::NONE.fill(INK2).corner_radius(6).inner_margin(egui::Margin { left: 12, right: 10, top: 7, bottom: 7 }).show(
+    let r = egui::Frame::NONE.fill(DOCK).corner_radius(6).inner_margin(egui::Margin { left: 12, right: 10, top: 7, bottom: 7 }).show(
         ui,
         |ui| {
             ui.set_width(ui.available_width());
-            ui.label(RichText::new(text).size(12.0).color(BONE2));
+            ui.label(RichText::new(text).size(crate::theme::text::BODY).color(TEXT_SECONDARY));
         },
     );
     let rect = r.response.rect;
@@ -458,10 +517,22 @@ pub fn callout(ui: &mut egui::Ui, tone: Tone, text: &str) {
 
 /// A row card: a recessed icon well on the left and free content beside it. `lit` puts an ember edge on it.
 pub fn card<R>(ui: &mut egui::Ui, icon_id: &str, icon_col: Color32, lit: bool, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    card_marked(ui, icon_id, icon_col, lit, false, add)
+}
+
+/// [`card`] with the red corner of something not reworked yet (`theme::not_reworked_corner`) when `not_reworked`.
+pub fn card_marked<R>(
+    ui: &mut egui::Ui,
+    icon_id: &str,
+    icon_col: Color32,
+    lit: bool,
+    not_reworked: bool,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
     let frame = egui::Frame::NONE
-        .fill(INK1)
+        .fill(FIELD)
         .corner_radius(10)
-        .stroke(Stroke::new(1.0, if lit { a(EMBER, 110) } else { Color32::from_rgba_unmultiplied(255, 236, 220, 16) }))
+        .stroke(Stroke::new(1.0, if lit { a(ACCENT, 110) } else { crate::theme::a(crate::theme::TEXT, 16) }))
         .inner_margin(egui::Margin { left: 10, right: 12, top: 9, bottom: 10 })
         .outer_margin(egui::Margin { left: 0, right: 0, top: 0, bottom: 6 });
     let r = frame.show(ui, |ui| {
@@ -481,8 +552,11 @@ pub fn card<R>(ui: &mut egui::Ui, icon_id: &str, icon_col: Color32, lit: bool, a
     let rect = r.response.rect;
     ui.painter().line_segment(
         [rect.left_top() + vec2(10.0, 0.5), rect.right_top() + vec2(-10.0, 0.5)],
-        Stroke::new(1.0, Color32::from_white_alpha(14)),
+        Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)),
     );
+    if not_reworked {
+        crate::theme::not_reworked_corner(ui.painter(), rect);
+    }
     r.inner
 }
 
@@ -490,20 +564,21 @@ pub fn card<R>(ui: &mut egui::Ui, icon_id: &str, icon_col: Color32, lit: bool, a
 pub fn empty(ui: &mut egui::Ui, icon_id: &str, title: &str, body: &str) {
     let w = ui.available_width().min(420.0);
     egui::Frame::NONE
-        .fill(INK0)
+        .fill(BACKGROUND)
         .corner_radius(10)
-        .stroke(Stroke::new(1.0, Color32::from_black_alpha(140)))
+        .stroke(Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 140)))
         .inner_margin(egui::Margin::symmetric(14, 12))
         .show(ui, |ui| {
+            // A stroked Frame adds its border and margins to set_width: subtract them, or the box overflows narrow panels.
             ui.set_width((w - 30.0).max(80.0));
             ui.horizontal_top(|ui| {
                 let (r, _) = ui.allocate_exact_size(vec2(34.0, 34.0), Sense::hover());
-                well(ui.painter(), r, icon_id, BONE3);
+                well(ui.painter(), r, icon_id, TEXT_MUTED);
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
-                    ui.label(RichText::new(title).font(FontId::new(13.0, theme::semibold())).color(BONE));
+                    ui.label(RichText::new(title).font(FontId::new(crate::theme::text::BODY, theme::semibold())).color(TEXT));
                     if !body.is_empty() {
-                        ui.add(egui::Label::new(RichText::new(body).size(12.0).color(BONE2)).wrap());
+                        ui.add(egui::Label::new(RichText::new(body).size(crate::theme::text::BODY).color(TEXT_SECONDARY)).wrap());
                     }
                 });
             });
@@ -511,23 +586,25 @@ pub fn empty(ui: &mut egui::Ui, icon_id: &str, title: &str, body: &str) {
     ui.add_space(4.0);
 }
 
-/// A pill that toggles a filter on and off, lit in its tone when on. Returns true when clicked.
-
-/// One of several exclusive pills (a tab strip that wraps). Lit with an ember edge when selected.
-pub fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, tip_body: &str) -> Response {
-    let g = ui.painter().layout_no_wrap(text.to_string(), FontId::new(12.0, theme::medium()), if selected { BONE } else { BONE2 });
-    let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 22.0, 26.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, text));
+/// A tab chip with a coloured icon in front of its label.
+pub fn tab_chip_icon(ui: &mut egui::Ui, selected: bool, glyph_id: &str, tint: Color32, text: &str, tip_body: &str) -> Response {
+    let g = ui.painter().layout_no_wrap(
+        text.to_string(),
+        FontId::new(crate::theme::text::BODY, theme::medium()),
+        if selected { TEXT } else { TEXT_SECONDARY },
+    );
+    let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 40.0, 26.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, text));
     let p = ui.painter();
     p.rect_filled(
         r,
         13.0,
         if selected {
-            a(EMBER, 46)
+            a(tint, 40)
         } else if resp.hovered() {
-            INK3
+            CONTROL
         } else {
-            INK2
+            DOCK
         },
     );
     p.rect_stroke(
@@ -536,40 +613,23 @@ pub fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, tip_body: &str) -
         Stroke::new(
             1.0,
             if selected {
-                a(EMBER, 190)
+                a(tint, 190)
             } else if resp.hovered() {
-                a(EMBER, 90)
+                a(tint, 90)
             } else {
-                Color32::from_rgba_unmultiplied(255, 236, 220, 16)
+                crate::theme::a(crate::theme::TEXT, 16)
             },
         ),
         StrokeKind::Inside,
     );
-    p.galley(pos2(r.left() + 11.0, r.center().y - g.size().y * 0.5), g, BONE);
-    if tip_body.is_empty() { resp } else { tip(resp, text, tip_body) }
-}
-
-/// A tab chip with a coloured icon in front of its label.
-pub fn tab_chip_icon(ui: &mut egui::Ui, selected: bool, glyph_id: &str, tint: Color32, text: &str, tip_body: &str) -> Response {
-    let g = ui.painter().layout_no_wrap(text.to_string(), FontId::new(12.0, theme::medium()), if selected { BONE } else { BONE2 });
-    let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 40.0, 26.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, text));
-    let p = ui.painter();
-    p.rect_filled(r, 13.0, if selected { a(tint, 40) } else if resp.hovered() { INK3 } else { INK2 });
-    p.rect_stroke(
-        r,
-        13.0,
-        Stroke::new(1.0, if selected { a(tint, 190) } else if resp.hovered() { a(tint, 90) } else { Color32::from_rgba_unmultiplied(255, 236, 220, 16) }),
-        StrokeKind::Inside,
-    );
     theme::glyph(p, glyph_id, pos2(r.left() + 16.0, r.center().y), if selected { tint } else { a(tint, 200) });
-    p.galley(pos2(r.left() + 29.0, r.center().y - g.size().y * 0.5), g, BONE);
+    p.galley(pos2(r.left() + 29.0, r.center().y - g.size().y * 0.5), g, TEXT);
     if tip_body.is_empty() { resp } else { tip(resp, text, tip_body) }
 }
 
 /// A small tag in any colour (node types, labels), same shape as `chip`.
 pub fn chip_color(ui: &mut egui::Ui, text: &str, col: Color32) -> Response {
-    let g = ui.painter().layout_no_wrap(text.to_string(), FontId::new(12.0, theme::medium()), col);
+    let g = ui.painter().layout_no_wrap(text.to_string(), FontId::new(crate::theme::text::BODY, theme::medium()), col);
     let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 14.0, 20.0), Sense::hover());
     let p = ui.painter();
     p.rect_filled(r, 10.0, a(col, 30));
@@ -581,9 +641,9 @@ pub fn chip_color(ui: &mut egui::Ui, text: &str, col: Color32) -> Response {
 /// A bevelled box that groups a few controls (a list entry, an option). Free content, lit top edge.
 pub fn group<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let r = egui::Frame::NONE
-        .fill(INK2)
+        .fill(DOCK)
         .corner_radius(9)
-        .stroke(Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 236, 220, 14)))
+        .stroke(Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)))
         .inner_margin(egui::Margin::symmetric(9, 8))
         .outer_margin(egui::Margin { left: 0, right: 0, top: 0, bottom: 5 })
         .show(ui, |ui| {
@@ -593,28 +653,9 @@ pub fn group<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let rect = r.response.rect;
     ui.painter().line_segment(
         [rect.left_top() + vec2(9.0, 0.5), rect.right_top() + vec2(-9.0, 0.5)],
-        Stroke::new(1.0, Color32::from_white_alpha(16)),
+        Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 16)),
     );
     r.inner
-}
-
-/// A recessed box for code and commands, the same one the Reference uses.
-pub fn code_box(ui: &mut egui::Ui, text: &str) {
-    let r = egui::Frame::NONE
-        .fill(INK0)
-        .corner_radius(8)
-        .stroke(Stroke::new(1.0, Color32::from_black_alpha(160)))
-        .inner_margin(egui::Margin::symmetric(12, 8))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.add(egui::Label::new(RichText::new(text).monospace().size(12.0).color(BONE)).wrap());
-        });
-    let rect = r.response.rect;
-    ui.painter().line_segment(
-        [rect.left_bottom() + vec2(8.0, -0.5), rect.right_bottom() + vec2(-8.0, -0.5)],
-        Stroke::new(1.0, Color32::from_white_alpha(14)),
-    );
-    ui.add_space(4.0);
 }
 
 /// A switch in place of a checkbox. Returns true when it changed.
@@ -624,8 +665,14 @@ pub fn toggle(ui: &mut egui::Ui, on: &mut bool, label: &str, tip_body: &str) -> 
 
 /// Same switch, returning the response (`changed()` is set when it flipped).
 pub fn toggle_resp(ui: &mut egui::Ui, on: &mut bool, label: &str, tip_body: &str) -> Response {
-    let g = ui.painter().layout_no_wrap(label.to_string(), FontId::new(12.0, theme::medium()), BONE);
-    let (r, resp) = ui.allocate_exact_size(vec2(40.0 + g.size().x + 8.0, 22.0), Sense::click());
+    // The label is cut with "…" when the switch would not fit (narrow side panels); hovering shows it whole.
+    let mut job = egui::text::LayoutJob::simple_singleline(label.to_string(), FontId::new(crate::theme::text::BODY, theme::medium()), TEXT);
+    job.wrap = egui::text::TextWrapping::truncate_at_width((ui.available_width() - 48.0).max(24.0));
+    let g = ui.painter().layout_job(job);
+    let (r, mut resp) = crate::theme::kit::hand_drawn(ui, vec2(40.0 + g.size().x + 8.0, 22.0), Sense::click(), label);
+    if g.elided {
+        resp = resp.on_hover_text(label);
+    }
     let name = if !label.is_empty() {
         label
     } else if !tip_body.is_empty() {
@@ -636,11 +683,11 @@ pub fn toggle_resp(ui: &mut egui::Ui, on: &mut bool, label: &str, tip_body: &str
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, *on, name));
     let p = ui.painter();
     let track = Rect::from_min_size(r.left_top() + vec2(0.0, 3.0), vec2(32.0, 16.0));
-    p.rect_filled(track, 8.0, if *on { a(EMBER, 70) } else { INK0 });
-    p.rect_stroke(track, 8.0, Stroke::new(1.0, if *on { a(EMBER, 190) } else { LINE }), StrokeKind::Inside);
+    p.rect_filled(track, 8.0, if *on { a(ACCENT, 70) } else { BACKGROUND });
+    p.rect_stroke(track, 8.0, Stroke::new(1.0, if *on { a(ACCENT, 190) } else { SEPARATOR }), StrokeKind::Inside);
     let kx = if *on { track.right() - 8.0 } else { track.left() + 8.0 };
-    p.circle_filled(pos2(kx, track.center().y), 5.5, if *on { EMBER_HI } else { BONE3 });
-    p.galley(pos2(r.left() + 40.0, r.center().y - g.size().y * 0.5), g, BONE);
+    p.circle_filled(pos2(kx, track.center().y), 5.5, if *on { ACCENT } else { TEXT_MUTED });
+    p.galley(pos2(r.left() + 40.0, r.center().y - g.size().y * 0.5), g, TEXT);
     let mut resp = if tip_body.is_empty() { resp } else { tip(resp, label, tip_body) };
     if resp.clicked() {
         *on = !*on;
@@ -659,3 +706,46 @@ pub fn pick(ui: &mut egui::Ui, value: &mut String, items: &[(&str, &str, &str)])
 #[cfg(test)]
 #[path = "../../tests/unit/ui/forge_ui/tests.rs"]
 mod tests;
+
+/// The note every git feature shows while git cannot be used: the install command on Linux (with Copy and Check
+/// again), a download button on Windows. Draws nothing once git is ready; returns whether it is.
+pub fn git_missing(ui: &mut egui::Ui) -> bool {
+    use crate::platform::git::{self, State};
+    match git::state() {
+        State::Ready(_) => return true,
+        State::Checking => {
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+        }
+        State::Missing => {
+            callout(ui, Tone::Gold, git::install_hint());
+            if git::CAN_DOWNLOAD {
+                let tip = format!("MinGit {} from GitHub (git-for-windows), about 50 MB", git::MINGIT_VERSION);
+                if crate::theme::btn(ui, "Download git").on_hover_text(tip).clicked() {
+                    git::download(ui.ctx());
+                }
+            } else {
+                crate::theme::row(ui, |ui| {
+                    if let Some(command) = git::install_command() {
+                        ui.label(egui::RichText::new(command).monospace());
+                        if crate::theme::btn(ui, "Copy").clicked() {
+                            ui.ctx().copy_text(command.to_string());
+                        }
+                    }
+                    if crate::theme::btn(ui, "Check again").clicked() {
+                        git::check_again();
+                    }
+                });
+            }
+        }
+        State::Downloading(done) => {
+            ui.add(egui::ProgressBar::new(done).text("Downloading git…"));
+        }
+        State::Failed(why) => {
+            callout(ui, Tone::Rust, &why);
+            if crate::theme::btn(ui, "Download git again").clicked() {
+                git::download(ui.ctx());
+            }
+        }
+    }
+    false
+}

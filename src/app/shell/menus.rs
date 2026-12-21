@@ -1,21 +1,25 @@
 use super::*;
 
+pub(super) const ABOUT_TITLE: &str = "About Kiln";
+pub(super) const PALETTE_TITLE: &str = "palette";
+
 impl Shell {
     pub(super) fn open_about(&mut self) {
         use std::io::Read;
         let mut text = String::new();
-        let _ = flate2::read::GzDecoder::new(&include_bytes!("../../../assets/third_party.txt.gz")[..]).read_to_string(&mut text);
+        let _ =
+            flate2::read::GzDecoder::new(&include_bytes!(concat!(env!("OUT_DIR"), "/third_party.txt.gz"))[..]).read_to_string(&mut text);
         self.about = Some(text.lines().map(String::from).collect());
     }
 
     pub(super) fn about_window(&mut self, ctx: &egui::Context) {
         let Some(lines) = &self.about else { return };
         let mut open = true;
-        egui::Window::new("About Kiln").open(&mut open).collapsible(false).default_size([620.0, 480.0]).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+        egui::Window::new(ABOUT_TITLE).open(&mut open).collapsible(false).default_size([620.0, 480.0]).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
             theme::window_heat(ui);
             let (hr, _) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), egui::Sense::hover()); hearth::wordmark(ui.painter(), egui::pos2(hr.left(), hr.center().y));
-            ui.painter().text(egui::pos2(hr.left() + 104.0, hr.center().y + 2.0), egui::Align2::LEFT_CENTER, format!("v{}", crate::update::VERSION), egui::FontId::proportional(13.0), theme::BONE3);
-            ui.label(egui::RichText::new("Tools for making games.").color(theme::BONE2));
+            ui.painter().text(egui::pos2(hr.left() + 104.0, hr.center().y + 2.0), egui::Align2::LEFT_CENTER, format!("v{}", crate::update::VERSION), egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT_MUTED);
+            ui.label(egui::RichText::new("Tools for making games.").color(theme::TEXT_SECONDARY));
             ui.add_space(8.0); ui.strong("Third-party software"); ui.small("Kiln is built with these open source components and fonts. Their licenses are reproduced below. Symphonia (MPL-2.0) source is available from its repository, listed below.");
             ui.add_space(4.0); let h = ui.text_style_height(&egui::TextStyle::Small);
             egui::ScrollArea::both().auto_shrink(false).show_rows(ui, h, lines.len(), |ui, rows| { for l in &lines[rows] { ui.add(egui::Label::new(egui::RichText::new(l).small().monospace()).wrap_mode(egui::TextWrapMode::Extend)); } });
@@ -37,15 +41,15 @@ impl Shell {
         let mut cx = cx!(self, ctx.input(|i| i.stable_dt).min(0.1));
         let tab = &mut self.tabs[i];
         let mut crashed = false;
-        egui::Area::new(egui::Id::new(("kiln_sheet_scrim", m.id)))
+        egui::Area::new(egui::Id::unique(("kiln_sheet_scrim", m.id)))
             .order(egui::Order::Middle)
             .fixed_pos(screen.min)
             .interactable(false)
             .show(ctx, |ui| {
-                ui.painter().rect_filled(screen, 0.0, egui::Color32::from_black_alpha(120));
+                ui.painter().rect_filled(screen, 0.0, crate::theme::a(crate::theme::BACKGROUND, 120));
             });
         egui::Window::new(m.title)
-            .id(egui::Id::new(("kiln_sheet", m.id)))
+            .id(egui::Id::unique(("kiln_sheet", m.id)))
             .title_bar(false)
             .collapsible(false)
             .resizable(false)
@@ -55,19 +59,33 @@ impl Shell {
                 theme::window_heat(ui);
                 ui.set_min_size(size);
                 let (head, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), egui::Sense::hover());
-                ui.painter().text(head.center(), egui::Align2::CENTER_CENTER, m.title, egui::FontId::proportional(13.0), theme::BONE2);
+                ui.painter().text(
+                    head.center(),
+                    egui::Align2::CENTER_CENTER,
+                    m.title,
+                    egui::FontId::proportional(crate::theme::text::BODY),
+                    theme::TEXT_SECONDARY,
+                );
                 let cross = egui::Rect::from_center_size(egui::pos2(head.right() - 16.0, head.center().y), vec2(26.0, 26.0));
-                let hit = ui.interact(cross, egui::Id::new(("kiln_sheet_close", m.id)), egui::Sense::click());
+                let hit = crate::theme::kit::name(
+                    ui,
+                    ui.interact(cross, egui::Id::unique(("kiln_sheet_close", m.id)), egui::Sense::click()),
+                    "Close",
+                );
                 if hit.hovered() {
-                    ui.painter().rect_filled(cross, 6.0, theme::INK3);
+                    ui.painter().rect_filled(cross, 6.0, theme::CONTROL);
                 }
-                theme::glyph(ui.painter(), "close", cross.center(), if hit.hovered() { theme::BONE } else { theme::BONE2 });
+                theme::glyph(ui.painter(), "close", cross.center(), if hit.hovered() { theme::TEXT } else { theme::TEXT_SECONDARY });
                 if hit.on_hover_text("Close  Esc").clicked() {
                     open = false;
                 }
                 tabs::set_current_tab(tab.id());
                 theme::set_accent(Some(hearth::glaze(m.id)));
-                crashed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.ui(ui, &mut cx))).is_err();
+                crashed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    crate::modules::run_pressed_actions(tab.as_mut(), ui.ctx(), &mut cx);
+                    tab.ui(ui, &mut cx)
+                }))
+                .is_err();
                 theme::set_accent(None);
             });
         if let Some(cur) = self.module.and_then(|_| self.tabs.get(self.cur)) {
@@ -83,79 +101,10 @@ impl Shell {
         }
     }
 
-    pub(super) fn prefs_window(&mut self, ctx: &egui::Context) {
-        if !self.show_prefs {
-            return;
-        }
-        let mut open = true;
-        egui::Window::new("Preferences")
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-            .show(ctx, |ui| {
-                theme::window_heat(ui);
-                egui::Grid::new("prefs").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
-                    ui.label("Layout");
-                    ui.horizontal(|ui| {
-                        for (kind, name, zoom, tip) in theme::DENSITIES {
-                            if ui.selectable_label(self.prefs.density == kind, name).on_hover_text(tip).clicked() {
-                                self.prefs.density = kind;
-                                theme::set_density(ctx, kind);
-                                ctx.set_zoom_factor(zoom);
-                            }
-                        }
-                    });
-                    ui.end_row();
-                    ui.label("Interface size");
-                    let mut z = ctx.zoom_factor();
-                    if ui
-                        .add(crate::theme::slider(&mut z, 0.7..=2.0).step_by(0.05).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)))
-                        .changed()
-                    {
-                        ctx.set_zoom_factor(z);
-                    }
-                    ui.end_row();
-                    ui.label("Volume");
-                    ui.horizontal(|ui| {
-                        let mut level = 1.0 - self.prefs.volume_down;
-                        if ui
-                            .add_enabled(
-                                !self.prefs.muted,
-                                crate::theme::slider(&mut level, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)),
-                            )
-                            .on_disabled_hover_text("Turn Mute off to change the volume")
-                            .on_hover_text("Every sound Kiln plays. A running game keeps its own volume")
-                            .changed()
-                        {
-                            self.prefs.volume_down = 1.0 - level as f32;
-                        }
-                        ui.checkbox(&mut self.prefs.muted, "Mute");
-                    });
-                    ui.end_row();
-                    ui.label("Home");
-                    let mut on = !self.prefs.still;
-                    if ui
-                        .checkbox(&mut on, "Rising sparks")
-                        .on_hover_text("A few sparks drifting up from the bottom of the home screen")
-                        .changed()
-                    {
-                        self.prefs.still = !on;
-                    }
-                    ui.end_row();
-                });
-                ui.small("Ctrl + and Ctrl - also change the interface size. Saved on this computer.");
-            });
-        self.show_prefs = open && !theme::pressed_outside_windows(ctx);
-    }
-
     pub(super) fn palette_window(&mut self, ctx: &egui::Context) {
         let Some(mut pal) = self.palette.take() else { return };
-        let mut cmds: Vec<(String, &'static str, Cmd)> = self
-            .scope()
-            .into_iter()
-            .map(|i| (workspace_title(self.tabs[i].id(), self.tabs[i].title()), "Workspace", Cmd::Tab(i)))
-            .collect();
+        let mut cmds: Vec<(String, &'static str, Cmd)> =
+            self.scope().into_iter().map(|i| (tab_title(self.tabs[i].id()).to_string(), "Workspace", Cmd::Tab(i))).collect();
         for (k, m) in suite::MODULES.iter().enumerate() {
             if suite::built(m.id) && self.module.map(|x| x.id) != Some(m.id) {
                 cmds.push((format!("Open Kiln {}", m.title), "Module", Cmd::Module(k)));
@@ -174,16 +123,32 @@ impl Shell {
         }
         cmds.push(("Preferences".to_string(), "Project", Cmd::Prefs));
         cmds.push(("Settings".to_string(), "Project", Cmd::Prefs));
-        for (label, id) in [("Account and team (who you are, GitHub sign-in)", "team"), ("Looks and storage", "customize"), ("Git Tracker", "projects")] {
+        for (label, id) in
+            [("Account and team (who you are, GitHub sign-in)", "team"), ("Looks and storage", "customize"), ("Git Tracker", "projects")]
+        {
             if let Some(k) = suite::MODULES.iter().position(|m| m.id == id) {
                 cmds.push((label.to_string(), "Project", Cmd::Module(k)));
             }
+        }
+        cmds.push(("Messages  ·  Ctrl+Shift+M".to_string(), "Project", Cmd::Messages));
+        cmds.push(("Feature usage".to_string(), "Project", Cmd::Usage));
+        // Debug overlay: betas only, like Preferences > Debug.
+        if crate::update::is_preview(crate::update::VERSION) {
+            let label = if crate::ui::usage::names_shown() { "Hide control names" } else { "Show control names" };
+            cmds.push((label.to_string(), "Project", Cmd::ControlNames));
         }
         cmds.push(("About Kiln".to_string(), "Project", Cmd::About));
         let here = if self.module.is_some() { self.tabs[self.cur].commands() } else { vec![] };
         let names: Vec<String> = here.iter().map(|c| c.1.clone()).collect();
         for (n, (l, _)) in here.into_iter().enumerate() {
             cmds.push((l, "Here", Cmd::Here(n)));
+        }
+        if self.module.is_some() {
+            let tab_id = self.tabs[self.cur].id();
+            for (n, a) in self.tabs[self.cur].actions().iter().enumerate().filter(|(_, a)| a.in_palette) {
+                let keys = crate::ui::keymap::keys_label(tab_id, a).map_or_else(String::new, |k| format!("  ·  {k}"));
+                cmds.push((format!("{}{keys}", a.label), "Here", Cmd::Action(n)));
+            }
         }
         let mut recent_files: Vec<PathBuf> = vec![];
         if !pal.query.trim().is_empty() {
@@ -224,7 +189,7 @@ impl Shell {
         let mut run = if enter { list.get(pal.sel).map(|c| c.2) } else { None };
         let room = ctx.content_rect().size();
         let size = vec2((room.x - 40.0).clamp(160.0, 480.0), (room.y - 130.0).clamp(90.0, 360.0));
-        let win = egui::Window::new("palette")
+        let win = egui::Window::new(PALETTE_TITLE)
             .title_bar(false)
             .resizable(false)
             .collapsible(false)
@@ -233,12 +198,13 @@ impl Shell {
             .show(ctx, |ui| {
                 theme::window_heat(ui);
                 let r = ui.add(
-                    egui::TextEdit::singleline(&mut pal.query)
-                        .hint_text("Go to a workspace, open a recent file, or run a command…")
+                    crate::theme::kit::TextEdit::singleline(&mut pal.query)
+                        .hint_text("Find a workspace, file or command")
                         .desired_width(f32::INFINITY),
                 );
                 r.request_focus();
-                if r.changed() {
+                let typed = r.changed();
+                if typed {
                     pal.sel = 0;
                 }
                 ui.separator();
@@ -264,8 +230,9 @@ impl Shell {
                         for (i, c) in list.iter().enumerate() {
                             ui.horizontal(|ui| {
                                 let w = ui.available_width();
-                                let resp = ui.add_sized([w - 80.0, 26.0], egui::Button::selectable(i == pal.sel, c.0.as_str()));
-                                if i == pal.sel {
+                                let resp =
+                                    ui.add_sized([w - 80.0, 26.0], crate::theme::kit::Button::selectable(i == pal.sel, c.0.as_str()));
+                                if i == pal.sel && (down || up || typed) {
                                     resp.scroll_to_me(None);
                                 }
                                 if resp.clicked() {
@@ -295,6 +262,16 @@ impl Shell {
             Some(Cmd::Help) => self.help = true,
             Some(Cmd::Prefs) => self.show_prefs = true,
             Some(Cmd::About) => self.open_about(),
+            Some(Cmd::Messages) => self.messages_open = true,
+            Some(Cmd::Usage) => self.usage.open = true,
+            Some(Cmd::ControlNames) => toggle_control_names(),
+            Some(Cmd::Action(n)) => {
+                let action = self.tabs[self.cur].actions().get(n).copied();
+                if let Some(a) = action {
+                    let mut cx = cx!(self, 0.0);
+                    self.tabs[self.cur].run(&a, &mut cx);
+                }
+            }
             Some(Cmd::Here(n)) => {
                 if let Some(id) = names.get(n) {
                     self.tabs[self.cur].run_command(id);

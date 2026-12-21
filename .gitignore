@@ -1,8 +1,8 @@
 target
 *.tmp
-.claude/
+.claude/*
+!.claude/agents/
 dist/
-assets/mascot/*.psd
 /builds/
-/\\/
-target-win/
+CLAUDE.local.md
+__pycache__/

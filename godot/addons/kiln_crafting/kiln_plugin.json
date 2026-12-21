@@ -1,0 +1,13 @@
+{
+  "id": "crafting",
+  "name": "Crafting",
+  "description": "Make items from ingredients (an item's craft recipe), at a station or anywhere, in the Inventory window. Adds the craft event command.",
+  "version": "1",
+  "requires": [
+    "inventory"
+  ],
+  "reworked": false,
+  "autoload": {
+    "KilnCrafting": "crafting.gd"
+  }
+}

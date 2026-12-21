@@ -1,0 +1,340 @@
+extends "code.gd"
+
+var autoload_nodes := []
+var edit_groups := []
+
+func _stash_edit_groups():
+	edit_groups.clear()
+	if scene == null:
+		return
+	var stack := [scene]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		var gs := []
+		for g in n.get_groups():
+			if not str(g).begins_with("_"):
+				gs.append(g)
+		if not gs.is_empty():
+			edit_groups.append([n, gs])
+			for g in gs:
+				n.remove_from_group(g)
+		for c in n.get_children():
+			stack.append(c)
+
+func _restore_edit_groups():
+	for e in edit_groups:
+		if is_instance_valid(e[0]):
+			for g in e[1]:
+				e[0].add_to_group(g, true)
+	edit_groups.clear()
+
+func _strip_autoloads():
+	for p in ProjectSettings.get_property_list():
+		var pn: String = p.name
+		if pn.begins_with("autoload/"):
+			var old := root.get_node_or_null(pn.substr(9))
+			if old != null:
+				root.remove_child(old)
+				old.queue_free()
+
+func _free_autoloads():
+	for a in autoload_nodes:
+		if is_instance_valid(a):
+			if a.get_parent() != null:
+				a.get_parent().remove_child(a)
+			a.free()
+	autoload_nodes.clear()
+
+func _reload_autoloads():
+	for p in ProjectSettings.get_property_list():
+		var pn: String = p.name
+		if not pn.begins_with("autoload/"):
+			continue
+		var aname := pn.substr(9)
+		var path := str(ProjectSettings.get_setting(pn))
+		path = path.trim_prefix("*")
+		var old := root.get_node_or_null(aname)
+		if old != null:
+			root.remove_child(old)
+			old.queue_free()
+		var res = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REPLACE_DEEP)
+		if res == null:
+			continue
+		var node: Node = res.instantiate() if res is PackedScene else res.new()
+		node.name = aname
+		root.add_child(node)
+		autoload_nodes.append(node)
+
+var graphics_before := {}
+
+## Shows a graphics preset in the Stage view: anti-aliasing, 3D scale and the scene's environment effects. Null restores.
+func _api_graphics_preview(a):
+	var settings = a[0] if a.size() > 0 else null
+	if view == null:
+		return _err("No view")
+	var env_nodes: Array = view.find_children("*", "WorldEnvironment", true, false)
+	if settings == null or not (settings is Dictionary):
+		if not graphics_before.is_empty():
+			view.msaa_3d = graphics_before["msaa_3d"]
+			view.screen_space_aa = graphics_before["screen_space_aa"]
+			view.use_taa = graphics_before["use_taa"]
+			view.scaling_3d_scale = graphics_before["scale"]
+			for entry in graphics_before.get("env", []):
+				if is_instance_valid(entry[0]) and entry[0].environment != null:
+					entry[0].environment.set(entry[1], entry[2])
+			graphics_before = {}
+		return _ok()
+	if graphics_before.is_empty():
+		graphics_before = {"msaa_3d": view.msaa_3d, "screen_space_aa": view.screen_space_aa, "use_taa": view.use_taa, "scale": view.scaling_3d_scale, "env": []}
+	var aa := "rendering/anti_aliasing/quality/"
+	view.msaa_3d = int(float(settings.get(aa + "msaa_3d", 0))) as Viewport.MSAA
+	view.screen_space_aa = int(float(settings.get(aa + "screen_space_aa", 0))) as Viewport.ScreenSpaceAA
+	view.use_taa = str(settings.get(aa + "use_taa", "false")) == "true"
+	view.scaling_3d_scale = clampf(float(settings.get("rendering/scaling_3d/scale", 1.0)), 0.25, 2.0)
+	for holder in env_nodes:
+		var env: Environment = holder.environment
+		if env == null:
+			continue
+		for key in ["ssao", "glow", "ssr", "ssil", "sdfgi", "volumetric_fog"]:
+			if settings.has("kiln/env/" + key) and str(settings["kiln/env/" + key]) == "false" and env.get(key + "_enabled") == true:
+				graphics_before["env"].append([holder, key + "_enabled", true])
+				env.set(key + "_enabled", false)
+	return _ok()
+
+var run_opts: Dictionary = {}
+
+func _api_run_opts(a):
+	run_opts = a[0]
+	if playing:
+		_apply_run_opts()
+	return _ok()
+
+func _apply_run_opts() -> void:
+	debug_collisions_hint = bool(run_opts.get("collisions", false))
+	debug_paths_hint = bool(run_opts.get("paths", false))
+	debug_navigation_hint = bool(run_opts.get("navigation", false))
+	# KilnDebug (Kiln's engine module) reads it; reset at Stop so a settings save never writes it to game.kgame.
+	ProjectSettings.set_setting("debug/kiln/debug_draw", bool(run_opts.get("debug_draw", false)))
+	if playing and current_scene != null:
+		var all := [current_scene]
+		_desc(current_scene, all)
+		for n in all:
+			if n is CanvasItem:
+				n.queue_redraw()
+var load_path := ""
+
+func _api_play(a):
+	paused = false
+	_api_stop(null)
+	_apply_run_opts()
+	_refresh_scripts()
+	load_path = str(a[0])
+	var e := ResourceLoader.load_threaded_request(load_path, "PackedScene", true, ResourceLoader.CACHE_MODE_REPLACE_DEEP)
+	if e != OK:
+		return _err("Could not load " + load_path + ". Open the Output tab for the error.")
+	loading = true
+	capture = "root"
+	return _ok({"loading": true})
+
+func _poll_load() -> void:
+	var progress := []
+	var st := ResourceLoader.load_threaded_get_status(load_path, progress)
+	if st == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		return
+	loading = false
+	var ps = null
+	if st == ResourceLoader.THREAD_LOAD_LOADED:
+		ps = ResourceLoader.load_threaded_get(load_path)
+	if ps == null or not (ps is PackedScene):
+		printerr("ERROR: Could not load " + load_path + " (a script or asset in this scene has a problem).")
+		capture = "KilnQuad" if _composite() else "KilnView"
+		print("\u0001KILN GAMEQUIT")
+		return
+	_free_autoloads()
+	_stash_edit_groups()
+	_reload_autoloads()
+	root.size = game_px if (dual and game_px.x > 0) else size
+	var inst: Node = ps.instantiate()
+	root.add_child(inst)
+	current_scene = inst
+	capture = "root"
+	playing = true
+
+# Input state (pressed keys, actions, mouse mode) lives in this process and survives Stop/Play, so Stop releases everything here. Key releases sent after Stop go to the Stage viewport, not to Input.
+func _release_pressed() -> void:
+	for c in range(32, 127) + range(4194304, 4194304 + 256):
+		if Input.is_key_pressed(c) or Input.is_physical_key_pressed(c):
+			var ev := InputEventKey.new()
+			ev.keycode = c
+			ev.physical_keycode = c
+			ev.pressed = false
+			Input.parse_input_event(ev)
+	for b in range(1, 10):
+		if Input.is_mouse_button_pressed(b):
+			var mb := InputEventMouseButton.new()
+			mb.button_index = b
+			mb.pressed = false
+			mb.position = Vector2.ZERO
+			Input.parse_input_event(mb)
+	Input.flush_buffered_events()
+	for act in InputMap.get_actions():
+		Input.action_release(act)
+
+func _api_stop(_a):
+	paused = false
+	loading = false
+	if playing:
+		_release_pressed()
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		var cs: Node = current_scene
+		if cs != null:
+			if cs.get_parent() != null:
+				cs.get_parent().remove_child(cs)
+			cs.free()
+			current_scene = null
+			playing = false
+		_free_autoloads()
+		_restore_edit_groups()
+		ProjectSettings.set_setting("debug/kiln/debug_draw", false)
+	capture = "KilnQuad" if _composite() else "KilnView"
+	return _ok()
+
+func _api_play_tree(_a):
+	if not playing or current_scene == null:
+		return {"tree": null}
+	return {"tree": _rtree(current_scene, current_scene)}
+
+func _rtree(n: Node, r: Node) -> Dictionary:
+	var d := {"n": str(n.name), "c": n.get_class(), "p": str(r.get_path_to(n)), "k": []}
+	for c in n.get_children():
+		d["k"].append(_rtree(c, r))
+	return d
+
+func _api_play_props(a):
+	if not playing or current_scene == null:
+		return _err("Not playing")
+	var r := current_scene
+	var n = r if a[0] == "." else r.get_node_or_null(a[0])
+	if n == null:
+		return _err("Gone")
+	var out := []
+	for p in n.get_property_list():
+		if (p.usage & PROPERTY_USAGE_EDITOR) and not (p.usage & PROPERTY_USAGE_CATEGORY) and not (p.usage & PROPERTY_USAGE_GROUP):
+			out.append({"n": p.name, "t": p.type, "s": _show(n.get(p.name), p.type)})
+	return _ok({"props": out})
+
+var pause_after: bool = false
+var step_armed: bool = false
+
+func _api_pause(a):
+	paused = bool(a[0])
+	pause_after = false
+	step_armed = false
+	return _ok({"paused": paused})
+
+func _api_step(_a):
+	paused = false
+	pause_after = true
+	step_armed = false
+	return _ok()
+
+func _api_play_eval(a):
+	var n: Node = _pnode(str(a[0]))
+	if n == null:
+		return {"ok": false, "s": "pick a running part first"}
+	var e: Expression = Expression.new()
+	if e.parse(str(a[1])) != OK:
+		return {"ok": false, "s": e.get_error_text()}
+	var r = e.execute([], n, false)
+	if e.has_execute_failed():
+		return {"ok": false, "s": e.get_error_text()}
+	return {"ok": true, "s": _show(r, typeof(r))}
+var play_undo: Array = []
+var play_start: Dictionary = {}
+
+func _api_dual(a):
+	dual = bool(a[0])
+	return _ok({"dual": dual})
+
+func _pnode(path: String) -> Node:
+	if not playing or current_scene == null:
+		return null
+	if path == "." or path == "":
+		return current_scene
+	return current_scene.get_node_or_null(path)
+
+func _api_play_set(a):
+	var o: Node = _pnode(str(a[0]))
+	if o == null:
+		return _err("Gone")
+	var old = o.get(str(a[1]))
+	var nv = _parse(o, str(a[1]), str(a[2]))
+	if typeof(nv) == TYPE_NIL and str(a[2]) != "" and typeof(old) != TYPE_OBJECT:
+		return _err("Could not read that value")
+	o.set(str(a[1]), nv)
+	play_undo.append({"obj": o, "name": str(a[1]), "old": old})
+	return {"s": _show(o.get(str(a[1])), typeof(o.get(str(a[1]))))}
+
+func _play_canvas_point(n: CanvasItem, shown: Vector2) -> Vector2:
+	var shown_by: Transform2D = n.get_viewport().get_final_transform() * n.get_viewport().get_canvas_transform()
+	return shown_by.affine_inverse() * shown
+
+func _api_play_pick(a):
+	if not playing or current_scene == null:
+		return {"path": ""}
+	var p: Vector2 = Vector2(float(a[0]), float(a[1]))
+	var found: String = ""
+	var all: Array = []
+	_desc(current_scene, all)
+	all.append(current_scene)
+	for n in all:
+		if not (n is CanvasItem) or not n.is_visible_in_tree():
+			continue
+		if _hit2d(n, _play_canvas_point(n, p), 0.0):
+			found = str(current_scene.get_path_to(n))
+	return {"path": found}
+
+func _api_play_xbegin(a):
+	var n: Node = _pnode(str(a[0]))
+	play_start = {}
+	if n is Control or n is Node2D:
+		play_start = {"obj": n, "position": n.position, "rotation": n.rotation, "scale": n.scale}
+	return {"ok": not play_start.is_empty()}
+
+func _api_play_xdrag(a):
+	if play_start.is_empty():
+		return {"ok": false}
+	var n = play_start["obj"]
+	var mode: String = str(a[0])
+	if mode == "move":
+		var d: Vector2 = Vector2(float(a[1]), float(a[2]))
+		var par = n.get_parent()
+		var canvas: Transform2D = n.get_viewport().get_final_transform() * n.get_viewport().get_canvas_transform()
+		d = canvas.affine_inverse().basis_xform(d)
+		if par is CanvasItem:
+			d = par.get_global_transform().affine_inverse().basis_xform(d)
+		n.position = play_start["position"] + d
+	elif mode == "rotate":
+		n.rotation = float(play_start["rotation"]) + float(a[1]) * 0.01
+	elif mode == "scale":
+		var f: float = maxf(1.0 + float(a[1]) * 0.005, 0.01)
+		n.scale = play_start["scale"] * f
+	return {"ok": true}
+
+func _api_play_xend(_a):
+	if play_start.is_empty():
+		return {"ok": false}
+	var n = play_start["obj"]
+	for k in ["position", "rotation", "scale"]:
+		if n.get(k) != play_start[k]:
+			play_undo.append({"obj": n, "name": k, "old": play_start[k]})
+	play_start = {}
+	return {"ok": true}
+
+func _api_play_undo(_a):
+	if play_undo.is_empty():
+		return {"ok": false}
+	var e: Dictionary = play_undo.pop_back()
+	if is_instance_valid(e["obj"]):
+		e["obj"].set(e["name"], e["old"])
+	return {"ok": true, "left": play_undo.size()}

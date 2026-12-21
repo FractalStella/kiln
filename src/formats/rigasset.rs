@@ -1,4 +1,4 @@
-use crate::{doc::Doc, export, gpu::Compositor};
+use crate::{export, gfx::rig2d::doc::Doc, gpu::Compositor};
 use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -50,7 +50,7 @@ pub fn load(name: &str) -> Option<Asset> {
     serde_json::from_slice(&std::fs::read(d.join("asset.json")).ok()?).ok()
 }
 pub fn sheet(a: &Asset, clip: &Clip) -> Option<(u32, u32, Vec<u8>)> {
-    crate::project::decode_rgba(&std::fs::read(a.dir()?.join(&clip.file)).ok()?)
+    crate::imgfmt::decode_rgba(&std::fs::read(a.dir()?.join(&clip.file)).ok()?)
 }
 pub fn frame(a: &Asset, clip: &Clip, f: usize) -> Option<(u32, u32, Vec<u8>)> {
     let (sw, _, px) = sheet(a, clip)?;
@@ -118,7 +118,7 @@ pub fn bake(c: &mut Compositor, doc: &Doc, name: &str, scale: f32, prog: Option<
             file = format!("{}_{k}.png", export::slug(&a.name));
             k += 1;
         }
-        std::fs::write(dir.join(&file), crate::project::png(cols as u32 * fw, rows as u32 * fh, &px, image::ExtendedColorType::Rgba8)?)?;
+        std::fs::write(dir.join(&file), crate::imgfmt::png(cols as u32 * fw, rows as u32 * fh, &px, image::ExtendedColorType::Rgba8)?)?;
         clips.push(Clip { name: a.name.clone(), file, frames: nf, cols, fps: a.fps, looping: a.looping });
     }
     let asset = Asset { name: name.to_string(), fw, fh, origin: [-x0 * scale, y1 * scale], clips };

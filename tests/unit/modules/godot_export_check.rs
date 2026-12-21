@@ -1,13 +1,12 @@
 #[test]
-#[ignore]
+#[ignore = "dev tool: writes or prints data for a person to look at"]
 fn dump_godot_exports() {
-    use crate::tabs::build::{emesh::make_box, glb, model::*};
-    use crate::tabs::shaders::{ShaderDef, generate_godot_shader, publish_shaders};
+    use crate::gfx::scene3d::{emesh::make_box, glb, model::*};
+    use crate::gfx::shaderdef::{ShaderDef, generate_godot_shader, publish_shaders};
     use crate::texgen::anim;
     use glam::Vec3;
     let Ok(dir) = crate::dev_env("KILN_GODOT_DUMP") else { return };
     let root = std::path::PathBuf::from(dir);
-    crate::unity::set_engine(0);
     let put = |rel: &str, b: &[u8]| {
         let p = root.join(rel);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
@@ -25,7 +24,7 @@ fn dump_godot_exports() {
     q.cols = 2;
     q.rows = 2;
     anim::store_set(t_book, anim::build_quick(&q));
-    let defs: Vec<ShaderDef> = crate::tabs::shaders::PRESETS
+    let defs: Vec<ShaderDef> = crate::gfx::shaderdef::PRESETS
         .iter()
         .map(|(k, _)| {
             let mut d = ShaderDef::new(k, k);
@@ -101,18 +100,18 @@ fn dump_godot_exports() {
     s.obj_mut(cut).unwrap().cutter = true;
     let snd = crate::sfx::bank().add_pcm("door", &crate::sfx::Pcm { data: vec![0.1; 44100], rate: 44100.0 });
     let wall = s.objects[0].id;
-    let mut a = crate::tabs::animate::clip::Anim::new(1, "Open");
-    let mut tr = crate::tabs::animate::clip::Track::default();
+    let mut a = crate::gfx::scene3d::animate::clip::Anim::new(1, "Open");
+    let mut tr = crate::gfx::scene3d::animate::clip::Track::default();
     tr.pos = vec![
-        crate::tabs::animate::clip::Key { t: 0.0, v: [0.0; 3], e: Default::default(), b: None },
-        crate::tabs::animate::clip::Key { t: 2.0, v: [1.0, 0.0, 0.0], e: Default::default(), b: None },
+        crate::gfx::scene3d::animate::clip::Key { t: 0.0, v: [0.0; 3], e: Default::default(), b: None },
+        crate::gfx::scene3d::animate::clip::Key { t: 2.0, v: [1.0, 0.0, 0.0], e: Default::default(), b: None },
     ];
     a.tracks.insert(wall, tr);
     a.sfx.push(crate::sfx::SfxEvent { id: 1, t: 0.5, sound: snd, vol: 1.0, pitch: 0.0, rand: 0.0 });
     s.anims.push(a);
-    use crate::unity::{T, godot_table::GODOT, key};
+    use crate::godot_props::{T, key, table::GODOT};
     let mut seen_names = serde_json::Map::new();
-    let bump = |p: &crate::unity::P| -> Option<[f32; 4]> {
+    let bump = |p: &crate::godot_props::P| -> Option<[f32; 4]> {
         let mut v = p.def;
         match p.ty {
             T::Float => v[0] += if v[0] >= 0.5 { -0.125 } else { 0.125 },
@@ -127,7 +126,7 @@ fn dump_godot_exports() {
         }
         Some(v)
     };
-    let fill = |classes: &[&str], o: &mut crate::unity::Opts, seen: &mut serde_json::Map<String, serde_json::Value>, tag: &str| {
+    let fill = |classes: &[&str], o: &mut crate::godot_props::Opts, seen: &mut serde_json::Map<String, serde_json::Value>, tag: &str| {
         let mut l = vec![];
         for p in GODOT.iter().filter(|p| classes.contains(&p.class)) {
             if let Some(v) = bump(p) {
@@ -137,7 +136,7 @@ fn dump_godot_exports() {
         }
         seen.insert(tag.to_string(), serde_json::json!(l));
     };
-    let mut ex = crate::unity::Opts::new();
+    let mut ex = crate::godot_props::Opts::new();
     fill(&["Environment"], &mut ex, &mut seen_names, "env");
     fill(&["ProceduralSkyMaterial"], &mut ex, &mut seen_names, "sky");
     fill(&["CameraAttributesPractical"], &mut ex, &mut seen_names, "cam_attr");
@@ -146,27 +145,27 @@ fn dump_godot_exports() {
     lobby_all.name = "allset".into();
     lobby_all.env.extra = ex;
     {
-        let mut pl = crate::unity::Opts::new();
+        let mut pl = crate::godot_props::Opts::new();
         fill(&["BaseMaterial3D"], &mut pl, &mut seen_names, "mat");
         pl.insert("BaseMaterial3D.stencil_mode".into(), [3.0, 0.0, 0.0, 0.0]);
         pl.remove("BaseMaterial3D.proximity_fade_enabled");
         pl.remove("BaseMaterial3D.emission_intensity");
         pl.remove("BaseMaterial3D.proximity_fade_distance");
         lobby_all.mat_mut(mp).unwrap().engine = pl;
-        let mut go = crate::unity::Opts::new();
+        let mut go = crate::godot_props::Opts::new();
         fill(&["GeometryInstance3D"], &mut go, &mut seen_names, "mesh");
         lobby_all.objects[0].engine = go;
     }
     {
-        let mut sel = crate::tabs::build::sel::Sel::default();
-        let pl = crate::tabs::build::ops::Place { x: 0.0, y: 2.0, z: 0.0, rot_y: 0.0, snap: false };
-        let l = crate::tabs::build::ops::add_entity(&mut lobby_all, &mut sel, "omni", &pl);
-        let mut lo = crate::unity::Opts::new();
+        let mut sel = crate::gfx::scene3d::sel::Sel::default();
+        let pl = crate::gfx::scene3d::ops::Place { x: 0.0, y: 2.0, z: 0.0, rot_y: 0.0, snap: false };
+        let l = crate::gfx::scene3d::ops::add_entity(&mut lobby_all, &mut sel, "omni", &pl);
+        let mut lo = crate::godot_props::Opts::new();
         fill(&["Light3D", "OmniLight3D"], &mut lo, &mut seen_names, "omni");
         lobby_all.obj_mut(l).unwrap().engine = lo;
         lobby_all.obj_mut(l).unwrap().name = "TheLamp".into();
-        let c = crate::tabs::build::ops::add_camera(&mut lobby_all, &mut sel, Vec3::new(1.0, 1.0, 1.0), Vec3::ZERO);
-        let mut co = crate::unity::Opts::new();
+        let c = crate::gfx::scene3d::ops::add_camera(&mut lobby_all, &mut sel, Vec3::new(1.0, 1.0, 1.0), Vec3::ZERO);
+        let mut co = crate::godot_props::Opts::new();
         fill(&["Camera3D"], &mut co, &mut seen_names, "camera");
         lobby_all.obj_mut(c).unwrap().engine = co;
         lobby_all.obj_mut(c).unwrap().name = "TheCam".into();
@@ -179,17 +178,17 @@ fn dump_godot_exports() {
     for (n, f) in glb::godot_bundle(&lobby_all, &shared, "res://levels/allset").unwrap() {
         put(&format!("levels/allset/{n}"), &f);
     }
-    let mut phys = crate::unity::Opts::new();
+    let mut phys = crate::godot_props::Opts::new();
     fill(&["PhysicalSkyMaterial"], &mut phys, &mut seen_names, "phys");
     put("levels/phys_env.tres", glb::env_tres(&Env { sky_physical: true, extra: phys, ..Env::default() }).as_bytes());
     {
-        use crate::unity::{LINKS, LK, link_key};
+        use crate::godot_props::{LINKS, LK, link_key};
         let (tx, mut names) = (t_plain.to_string(), serde_json::Map::new());
         put("levels/comp.tres", b"[gd_resource type=\"Compositor\" format=3]\n\n[resource]\n");
         put("levels/next.tres", b"[gd_resource type=\"StandardMaterial3D\" format=3]\n\n[resource]\n");
         put("levels/env_only.tres", b"[gd_resource type=\"Environment\" format=3]\n\n[resource]\n");
         put("levels/attr.tres", b"[gd_resource type=\"CameraAttributesPractical\" format=3]\n\n[resource]\n");
-        let val = |l: &crate::unity::L| -> String {
+        let val = |l: &crate::godot_props::L| -> String {
             match l.kind {
                 LK::Tex => tx.clone(),
                 LK::Path("Compositor") => "res://levels/comp.tres".into(),
@@ -200,9 +199,9 @@ fn dump_godot_exports() {
                 LK::Literal(v) => v.replace("0, 0, 0, 1, 1, 1", "1, 2, 3, 4, 5, 6").replace("Vector2(0, 0)", "Vector2(0.5, 0.25)"),
             }
         };
-        let mut fl = |classes: &[&str], tag: &str, o: &mut crate::unity::Links| {
+        let mut fl = |classes: &[&str], tag: &str, o: &mut crate::godot_props::Links| {
             let mut l = vec![];
-            for x in LINKS.iter().filter(|x| x.godot && classes.contains(&x.class)) {
+            for x in LINKS.iter().filter(|x| classes.contains(&x.class)) {
                 let v = val(x);
                 if !v.is_empty() {
                     o.insert(link_key(x), v);
@@ -211,20 +210,20 @@ fn dump_godot_exports() {
             }
             names.insert(tag.to_string(), serde_json::json!(l));
         };
-        let mut e = crate::unity::Links::new();
+        let mut e = crate::godot_props::Links::new();
         fl(&["Environment"], "env", &mut e);
         fl(&["ProceduralSkyMaterial"], "sky", &mut e);
         fl(&["Light3D"], "sun", &mut e);
         fl(&["WorldEnvironment"], "we", &mut e);
         lobby_all.env.links = e;
-        let mut pm = crate::unity::Links::new();
+        let mut pm = crate::godot_props::Links::new();
         fl(&["BaseMaterial3D"], "mat", &mut pm);
         lobby_all.mat_mut(mp).unwrap().links = pm;
-        let mut g = crate::unity::Links::new();
+        let mut g = crate::godot_props::Links::new();
         fl(&["GeometryInstance3D"], "mesh", &mut g);
         lobby_all.objects[0].links = g;
         for (tag, nm, cl) in [("omni", "TheLamp", "Light3D"), ("camera", "TheCam", "Camera3D")] {
-            let mut o = crate::unity::Links::new();
+            let mut o = crate::godot_props::Links::new();
             fl(&[cl], tag, &mut o);
             lobby_all.objects.iter_mut().find(|x| x.name == nm).unwrap().links = o;
         }
@@ -232,7 +231,7 @@ fn dump_godot_exports() {
             put(&format!("levels/allset/{n}"), &f);
         }
         for (kind, c) in [("phys", "PhysicalSkyMaterial"), ("pano", "PanoramaSkyMaterial")] {
-            let mut lk = crate::unity::Links::new();
+            let mut lk = crate::godot_props::Links::new();
             fl(&[c], &format!("sky_{kind}"), &mut lk);
             let mut en = Env { sky_physical: kind == "phys", sky_panorama: kind == "pano", links: lk, ..Env::default() };
             if kind == "pano" {
@@ -252,8 +251,8 @@ fn dump_godot_exports() {
         put(&format!("levels/lobby/{n}"), &f);
     }
     {
-        use crate::tabs::animate::clip::{Anim, set_key};
-        use crate::tabs::build::modifiers::{ModKind, Modifier};
+        use crate::gfx::scene3d::animate::clip::{Anim, set_key};
+        use crate::gfx::scene3d::modifiers::{ModKind, Modifier};
         let mut r = BuildScene::default();
         r.name = "extras".into();
         let eng = |m: &mut Material| {
@@ -382,10 +381,7 @@ fn dump_godot_exports() {
     for t in TEMPLATES {
         let it = FxItem::new(1, t.id);
         put(&format!("fx/{}.gdshader", t.id), lang::godot_shader(t, &it, "check").as_bytes());
-        put(&format!("fx/pass_{}.gdshader", t.id), lang::godot_pass(t, &it, "check").as_bytes());
     }
-    put("fx/group_normal.gdshader", lang::godot_group_pass(0.6, 0, false, None, "check").as_bytes());
-    put("fx/group_masked.gdshader", lang::godot_group_pass(1.0, 3, true, Some(1), "check").as_bytes());
     let mut st = FxStack::new("Stack");
     for (i, t) in TEMPLATES.iter().take(3).enumerate() {
         st.items.push(FxItem::new(i as u32 + 1, t.id));
@@ -395,14 +391,13 @@ fn dump_godot_exports() {
     }
     let lobby = glb::godot_bundle(&s, &shared, "res://rig").unwrap().into_iter().find(|f| f.0.ends_with(".glb")).unwrap().1;
     put("rig/m.glb", &lobby);
-    put("rig/kiln_fx.gd", crate::export::KILN_FX_SCRIPT.as_bytes());
     for (n, f) in glb::godot_bundle(&s, &shared, "res://rig").unwrap() {
         if n.contains("_sfx/") {
             put(&format!("rig/{n}"), &f);
         }
     }
-    put("rig/m.tscn", crate::export::godot_scene("m.glb", "res://rig", true).as_bytes());
-    put("sheet/walk.png", &crate::tabs::library::export::png_bytes(4, 4, &px));
+    put("rig/m.tscn", crate::export::godot_scene("m.glb", "res://rig").as_bytes());
+    put("sheet/walk.png", &crate::imgfmt::png(4, 4, &px, image::ExtendedColorType::Rgba8).unwrap_or_default());
     put("sheet/walk.tres", crate::export::sprite_frames_tres("walk", 2, 2, 2, 2, 12.0, true).as_bytes());
     put("sheet/walk_film.tres", crate::export::sprite_frames_tres("walk", 2, 2, 2, 2, 23.976, false).as_bytes());
     if let Some(g) = crate::gpu::blend_test::test_gpu() {
@@ -410,35 +405,34 @@ fn dump_godot_exports() {
         let (_, b, note) = crate::export::glb(&g, &doc, 100.0, true).unwrap();
         eprintln!("rig2d: {note}");
         put("rig2d/r.glb", &b);
-        put("rig2d/kiln_rig_import.gd", crate::export::RIG_IMPORT_SCRIPT.as_bytes());
-        put("rig2d/r.glb.import", crate::export::rig_import_file(None, "res://rig2d/kiln_rig_import.gd").unwrap().as_bytes());
+        // No import script: Kiln's engine fixes Rig 2D imports itself (godot/patches/module/kiln_gltf.h), so this needs KILN_GODOT.
     }
     let md = s.mat(mp).unwrap().clone();
-    put("library/textures/b.png", &crate::tabs::library::export::png_bytes(4, 4, &px));
+    put("library/textures/b.png", &crate::imgfmt::png(4, 4, &px, image::ExtendedColorType::Rgba8).unwrap_or_default());
     put(
         "library/shaders/b.gdshader",
         anim::build_quick(&anim::QuickOpts { kind: "scroll".into(), ..Default::default() }).unwrap().godot_shader("b").unwrap().as_bytes(),
     );
     put(
         "library/materials/plain.tres",
-        crate::tabs::library::export::material_tres(&md, "res://library", Some("textures/b.png"), None).as_bytes(),
+        crate::gfx::scene3d::glb::material_tres(&md, "res://library", Some("textures/b.png"), None).as_bytes(),
     );
     put(
         "library/materials/anim.tres",
-        crate::tabs::library::export::material_tres(&md, "res://library", Some("textures/b.png"), Some(("shaders/b.gdshader", 2, 2)))
+        crate::gfx::scene3d::glb::material_tres(&md, "res://library", Some("textures/b.png"), Some(("shaders/b.gdshader", 2, 2)))
             .as_bytes(),
     );
-    let mut d = crate::tabs::dialogue::model::Dialogue::default();
+    let mut d = crate::formats::dialogue::model::Dialogue::default();
     let mut nid = 0;
-    crate::tabs::dialogue::model::make_sample(&mut d, &mut |_, _| {
+    crate::formats::dialogue::model::make_sample(&mut d, &mut |_, _| {
         nid += 1;
         nid
     });
-    for (n, f) in crate::tabs::dialogue::addon::build_files(&d, "story", &|_| None) {
+    for (n, f) in crate::modules::story::tabs::dialogue::addon::build_files(&d, "story", &|_| None) {
         put(&n, &f);
     }
     {
-        use crate::tabs::dialogue::model::*;
+        use crate::formats::dialogue::model::*;
         let mut g = Graph { id: "g1".into(), name: "Mix".into(), start: "s".into(), nodes: vec![], groups: vec![] };
         let mut st = Node::new(Ty::Start, 0.0, 0.0);
         st.id = "s".into();
@@ -461,14 +455,14 @@ fn dump_godot_exports() {
             ],
             ..Default::default()
         };
-        for (n, f) in crate::tabs::dialogue::addon::build_files(&mix, "mix", &|_| None) {
+        for (n, f) in crate::modules::story::tabs::dialogue::addon::build_files(&mix, "mix", &|_| None) {
             if n.starts_with("dialogue/") {
                 put(&n, &f);
             }
         }
     }
     {
-        use crate::tabs::dialogue::expr::{V, Vars, check_typed};
+        use crate::formats::dialogue::expr::{V, Vars, check_typed};
         let vars = Vars(vec![
             ("gold".into(), V::Int(10)),
             ("flag".into(), V::Bool(true)),
@@ -508,13 +502,16 @@ fn dump_godot_exports() {
             serde_json::json!({"vars": {"gold": 10, "flag": true, "name": "Bob", "x": 1.5}, "cases": cases}).to_string().as_bytes(),
         );
     }
-    let fx = crate::tabs::particles::sample_effect();
-    put("kfire.tscn", crate::tabs::particles::godot_scene(&fx, "kfire").as_bytes());
+    let fx = crate::modules::particles::tabs::particles::sample_effect();
+    put("kfire.tscn", crate::modules::particles::tabs::particles::godot_scene(&fx, "kfire").as_bytes());
     for i in 0..2 {
-        put(&format!("kfire_{i}.png"), &crate::tabs::library::export::png_bytes(4, 4, &px));
+        put(&format!("kfire_{i}.png"), &crate::imgfmt::png(4, 4, &px, image::ExtendedColorType::Rgba8).unwrap_or_default());
     }
-    for (n, f) in crate::tabs::tiles::godot_sample_files("kmap") {
+    for (n, f) in crate::modules::tiles::tabs::tiles::godot_sample_files("kmap") {
         put(&n, &f);
     }
-    put("audio/loop.wav", &crate::tabs::music::export::encode_wav(&[vec![0.25; 200], vec![-0.25; 200]], 44100, Some((10, 149)), 16));
+    put(
+        "audio/loop.wav",
+        &crate::modules::audio::tabs::music::export::encode_wav(&[vec![0.25; 200], vec![-0.25; 200]], 44100, Some((10, 149)), 16),
+    );
 }

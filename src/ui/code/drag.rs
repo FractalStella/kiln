@@ -69,7 +69,7 @@ pub fn drag_text(
                 let at = galley.pos_from_cursor(CCursor::new(index_at(p)));
                 response.ctx.layer_painter(response.layer_id).line_segment(
                     [top + at.min.to_vec2(), top + egui::vec2(at.min.x, at.max.y)],
-                    egui::Stroke::new(2.0, crate::theme::EMBER_HI),
+                    egui::Stroke::new(2.0, crate::theme::ACCENT),
                 );
             }
         } else {

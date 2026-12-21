@@ -1,5 +1,5 @@
 use super::*;
-use crate::tabs::engine::newgame;
+use crate::modules::forge::tabs::forge::newgame;
 use egui::{Event, Key, Modifiers};
 use egui_kittest::{Harness, kittest::Queryable};
 
@@ -129,9 +129,11 @@ impl Played {
     fn has_label(&self, label: &str) -> bool {
         self.h.query_all_by_label(label).next().is_some()
     }
+    // A real keyboard sends Key and then Text for one press, in the same frame: send both, or tests miss what users hit.
     fn tap(&mut self, k: Key, mods: Modifiers, text: Option<&str>) {
         let mut down = vec![];
         if mods != Modifiers::NONE {
+            // egui only updates Shift/Ctrl through ModifiersChanged, never from the modifiers carried by a key event.
             down.push(Event::ModifiersChanged(mods));
         }
         down.push(key(k, true, mods));
@@ -158,7 +160,7 @@ impl Played {
         self.h.state_mut().app.tabs[i].run_command("go:forge");
     }
     fn pane(&self) -> egui::Rect {
-        self.h.ctx.read_response(egui::Id::new("kiln_game_pane")).expect("the game pane was not drawn").rect
+        self.h.ctx.read_response(egui::Id::unique("kiln_game_pane")).expect("the game pane was not drawn").rect
     }
     fn index_of(&self, exact: &str) -> Option<usize> {
         self.lines().iter().position(|l| l == exact)
@@ -166,7 +168,7 @@ impl Played {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_shell_game_gets_keys_the_way_a_real_keyboard_sends_them() {
     let Some(mut p) = boot("winit", false) else { return };
     p.play();
@@ -214,7 +216,7 @@ fn e2e_shell_game_gets_keys_the_way_a_real_keyboard_sends_them() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_shell_game_receives_every_key_except_escape_and_the_shell_keeps_out() {
     let Some(mut p) = boot("shortcuts", false) else { return };
     p.play();
@@ -256,7 +258,7 @@ fn e2e_shell_game_receives_every_key_except_escape_and_the_shell_keeps_out() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_shell_second_run_gets_the_keyboard_after_stop_and_play() {
     let Some(mut p) = boot("replay", false) else { return };
     p.play();
@@ -276,7 +278,7 @@ fn e2e_shell_second_run_gets_the_keyboard_after_stop_and_play() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_shell_keys_never_stay_pressed_in_the_game() {
     let Some(mut p) = boot("stuck", false) else { return };
     p.play();
@@ -330,7 +332,7 @@ fn e2e_shell_keys_never_stay_pressed_in_the_game() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_shell_leaving_the_engine_tab_releases_held_keys_and_coming_back_gives_the_keyboard_back() {
     let Some(mut p) = boot("tabaway", false) else { return };
     p.play();
@@ -349,7 +351,7 @@ fn e2e_shell_leaving_the_engine_tab_releases_held_keys_and_coming_back_gives_the
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_shell_held_key_is_released_in_the_engine_when_the_game_stops() {
     let Some(mut p) = boot("stopheld", false) else { return };
     p.play();
@@ -367,7 +369,7 @@ fn e2e_shell_held_key_is_released_in_the_engine_when_the_game_stops() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_shell_mouse_reaches_the_game_where_it_is_drawn_with_buttons_wheel_and_relative_motion() {
     let Some(mut p) = boot("mouse", false) else { return };
     p.play();
@@ -436,7 +438,7 @@ fn e2e_shell_mouse_reaches_the_game_where_it_is_drawn_with_buttons_wheel_and_rel
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_shell_game_reports_and_applies_its_mouse_mode() {
     let Some(mut p) = boot("mousemode", true) else { return };
     p.play();
@@ -444,7 +446,7 @@ fn e2e_shell_game_reports_and_applies_its_mouse_mode() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_shell_game_keeps_the_keyboard_through_maximise_restore_and_resize() {
     let Some(mut p) = boot("layout", false) else { return };
     p.play();
@@ -486,7 +488,7 @@ fn e2e_shell_game_keeps_the_keyboard_through_maximise_restore_and_resize() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_shell_ctrl_s_saves_the_open_scene_in_the_engine() {
     let Some(mut p) = boot("ctrls", false) else { return };
     p.settle(3000);
@@ -507,7 +509,7 @@ fn e2e_shell_ctrl_s_saves_the_open_scene_in_the_engine() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_shell_ctrl_s_saves_a_script_in_the_code_editor() {
     let Some(mut p) = boot_with("ctrlscode", false, Some("k.gd")) else { return };
     p.settle(3000);
@@ -527,7 +529,7 @@ fn e2e_shell_ctrl_s_saves_a_script_in_the_code_editor() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_shell_ctrl_shift_p_pops_the_module_out_and_ctrl_shift_tab_goes_back() {
     let mut r = rig();
     r.app.switch_to(suite::module("pixel"));
@@ -576,7 +578,7 @@ fn ctrl_shift_z_is_redo_only_and_a_shortcut_is_taken_once() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_shell_code_editor_closes_brackets_and_quotes_and_types_over_them() {
     let Some(mut p) = boot_with("autoclose", false, Some("k.gd")) else { return };
     p.settle(3000);
@@ -601,7 +603,7 @@ fn e2e_shell_code_editor_closes_brackets_and_quotes_and_types_over_them() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_shell_code_editor_indents_after_a_colon_and_keeps_indent_on_enter() {
     let Some(mut p) = boot_with("autoindent", false, Some("k.gd")) else { return };
     p.settle(3000);
@@ -623,7 +625,7 @@ fn e2e_shell_code_editor_indents_after_a_colon_and_keeps_indent_on_enter() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_shell_code_editor_completes_names_with_ctrl_space_and_enter() {
     let Some(mut p) = boot_with("complete", false, Some("k.gd")) else { return };
     p.settle(3000);

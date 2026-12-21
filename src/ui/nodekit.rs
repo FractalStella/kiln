@@ -94,7 +94,10 @@ fn sample(c: [Pos2; 4], out: &mut Vec<Pos2>) {
     for k in 0..=16 {
         let t = k as f32 / 16.0;
         let u = 1.0 - t;
-        let p = c[0].to_vec2() * (u * u * u) + c[1].to_vec2() * (3.0 * u * u * t) + c[2].to_vec2() * (3.0 * u * t * t) + c[3].to_vec2() * (t * t * t);
+        let p = c[0].to_vec2() * (u * u * u)
+            + c[1].to_vec2() * (3.0 * u * u * t)
+            + c[2].to_vec2() * (3.0 * u * t * t)
+            + c[3].to_vec2() * (t * t * t);
         out.push(p.to_pos2());
     }
 }
@@ -110,12 +113,6 @@ pub fn path(a: Pos2, bends: &[[f32; 2]], b: Pos2) -> Vec<Pos2> {
     out
 }
 
-fn seg_dist(p: Pos2, a: Pos2, b: Pos2) -> f32 {
-    let ab = b - a;
-    let t = if ab.length_sq() < 1e-6 { 0.0 } else { ((p - a).dot(ab) / ab.length_sq()).clamp(0.0, 1.0) };
-    p.distance(a + ab * t)
-}
-
 pub fn draw_wires(ui: &Ui, layout: &Layout, wires: &[Wire], to_screen: &dyn Fn(Pos2) -> Pos2) {
     let painter = ui.painter();
     for w in wires {
@@ -123,7 +120,7 @@ pub fn draw_wires(ui: &Ui, layout: &Layout, wires: &[Wire], to_screen: &dyn Fn(P
         let pts: Vec<Pos2> = path(w.a, bends, w.b).into_iter().map(to_screen).collect();
         painter.add(Shape::line(pts, w.stroke));
         for p in bends {
-            painter.circle(to_screen(pos2(p[0], p[1])), 4.5, crate::theme::INK1, Stroke::new(2.0, w.stroke.color));
+            painter.circle(to_screen(pos2(p[0], p[1])), 4.5, crate::theme::FIELD, Stroke::new(2.0, w.stroke.color));
         }
     }
 }
@@ -147,11 +144,22 @@ pub fn draw_frames(ui: &Ui, layout: &Layout, rect_of: &dyn Fn(u32) -> Option<Rec
     for g in &layout.groups {
         let Some(r) = frame_rect(g, rect_of) else { continue };
         let s = Rect::from_min_max(to_screen(r.min), to_screen(r.max));
-        let tint = crate::theme::EMBER;
+        let tint = crate::theme::ACCENT;
         painter.rect_filled(s, 10.0, Color32::from_rgba_unmultiplied(tint.r(), tint.g(), tint.b(), 18));
-        painter.rect_stroke(s, 10.0, Stroke::new(1.0, Color32::from_rgba_unmultiplied(tint.r(), tint.g(), tint.b(), 90)), egui::StrokeKind::Inside);
+        painter.rect_stroke(
+            s,
+            10.0,
+            Stroke::new(1.0, Color32::from_rgba_unmultiplied(tint.r(), tint.g(), tint.b(), 90)),
+            egui::StrokeKind::Inside,
+        );
         let t = Rect::from_min_max(to_screen(title_of(r).min), to_screen(title_of(r).max));
-        painter.with_clip_rect(t).text(t.left_center() + vec2(10.0, 0.0), Align2::LEFT_CENTER, &g.name, FontId::proportional(13.0), crate::theme::BONE);
+        painter.with_clip_rect(t).text(
+            t.left_center() + vec2(10.0, 0.0),
+            Align2::LEFT_CENTER,
+            &g.name,
+            FontId::proportional(crate::theme::text::BODY),
+            crate::theme::TEXT,
+        );
     }
 }
 
@@ -186,7 +194,8 @@ pub fn interact(
         }
         if let Some((at, name)) = picks.renaming.as_mut().filter(|x| x.0 == k) {
             let _ = at;
-            let edit = ui.put(s.shrink2(vec2(6.0, 3.0)), egui::TextEdit::singleline(name).id(Id::new((salt, "group_name", k))));
+            let edit =
+                ui.put(s.shrink2(vec2(6.0, 3.0)), crate::theme::kit::TextEdit::singleline(name).id(Id::unique((salt, "group_name", k))));
             edit.request_focus();
             if edit.lost_focus() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                 let name = name.trim().to_string();
@@ -198,13 +207,16 @@ pub fn interact(
             }
             continue;
         }
-        let r = ui.interact(s, Id::new((salt, "group", k)), Sense::click_and_drag()).on_hover_text("Drag to move the group. Double-click to rename. Right-click for more");
+        let r = ui
+            .interact(s, Id::unique((salt, "group", k)), Sense::click_and_drag())
+            .on_hover_text("Drag to move the group. Double-click to rename. Right-click for more");
         out.over |= r.hovered();
         if r.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
         }
         if r.dragged() {
-            let d = to_world(r.interact_pointer_pos().unwrap_or_default()) - to_world(r.interact_pointer_pos().unwrap_or_default() - r.drag_delta());
+            let d = to_world(r.interact_pointer_pos().unwrap_or_default())
+                - to_world(r.interact_pointer_pos().unwrap_or_default() - r.drag_delta());
             for m in &layout.groups[k].members {
                 out.moves.push((*m, d));
             }
@@ -239,7 +251,11 @@ pub fn interact(
         let Some(list) = layout.bends.get(&w.key).cloned() else { continue };
         for (i, p) in list.iter().enumerate() {
             let s = to_screen(pos2(p[0], p[1]));
-            let r = ui.interact(Rect::from_center_size(s, vec2(14.0, 14.0)).intersect(area), Id::new((salt, "bend", &w.key, i)), Sense::click_and_drag());
+            let r = ui.interact(
+                Rect::from_center_size(s, vec2(14.0, 14.0)).intersect(area),
+                Id::unique((salt, "bend", &w.key, i)),
+                Sense::click_and_drag(),
+            );
             out.over |= r.hovered();
             if r.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Move);
@@ -282,21 +298,21 @@ pub fn interact(
             for (si, pair) in stops.windows(2).enumerate() {
                 let mut pts = vec![];
                 sample(cubic(pair[0], pair[1]), &mut pts);
-                let d = pts.windows(2).map(|s| seg_dist(wp, s[0], s[1])).fold(f32::MAX, f32::min);
+                let d = pts.windows(2).map(|s| crate::ui::egui_util::seg_dist(wp, s[0], s[1])).fold(f32::MAX, f32::min);
                 if best.is_none_or(|b| d < b.0) {
                     best = Some((d, wi, si));
                 }
             }
         }
         let reach = (to_world(p + vec2(10.0, 0.0)) - wp).length();
-        if let Some((d, wi, si)) = best.filter(|b| b.0 <= reach) {
+        if let Some((_d, wi, si)) = best.filter(|b| b.0 <= reach) {
             layout.bends.entry(wires[wi].key.clone()).or_default().insert(si, [wp.x.round(), wp.y.round()]);
             out.changed = true;
         }
     }
     let shift = ui.input(|i| i.modifiers.shift);
     if shift || picks.busy() {
-        let r = ui.interact(area, Id::new((salt, "marquee")), Sense::drag());
+        let r = ui.interact(area, Id::unique((salt, "marquee")), Sense::drag());
         if r.drag_started()
             && !over_node
             && let Some(p) = r.interact_pointer_pos()
@@ -305,7 +321,13 @@ pub fn interact(
         }
         if let (Hold::Marquee(from), Some(p)) = (picks.hold.clone(), pointer) {
             let s = Rect::from_two_pos(from, p);
-            ui.painter().rect(s, 2.0, Color32::from_rgba_unmultiplied(255, 140, 50, 24), Stroke::new(1.0, crate::theme::EMBER_HI), egui::StrokeKind::Inside);
+            ui.painter().rect(
+                s,
+                2.0,
+                crate::theme::a(crate::theme::ACCENT, 24),
+                Stroke::new(1.0, crate::theme::ACCENT),
+                egui::StrokeKind::Inside,
+            );
             if r.drag_stopped() || !ui.input(|i| i.pointer.primary_down()) {
                 let w = Rect::from_two_pos(to_world(from), to_world(p));
                 if !shift {
@@ -334,17 +356,23 @@ pub const HINT: &str = "Shift+drag selects several · Ctrl+click adds one · Ctr
 
 pub fn add_item(ui: &mut Ui, title: &str, tip: &str, colour: Color32) -> egui::Response {
     let w = ui.available_width().max(180.0);
-    let (r, resp) = ui.allocate_exact_size(vec2(w, if tip.is_empty() { 26.0 } else { 38.0 }), Sense::click());
+    let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(w, if tip.is_empty() { 26.0 } else { 38.0 }), Sense::click(), tip);
     let resp = resp.on_hover_text(tip);
     let p = ui.painter();
     if resp.hovered() {
-        p.rect_filled(r, 6.0, crate::theme::INK2);
+        p.rect_filled(r, 6.0, crate::theme::DOCK);
     }
     p.rect_filled(Rect::from_min_size(r.min + vec2(6.0, 7.0), vec2(4.0, r.height() - 14.0)), 2.0, colour);
-    p.text(r.min + vec2(18.0, 6.0), Align2::LEFT_TOP, title, FontId::proportional(13.0), crate::theme::BONE);
+    p.text(r.min + vec2(18.0, 6.0), Align2::LEFT_TOP, title, FontId::proportional(crate::theme::text::BODY), crate::theme::TEXT);
     if !tip.is_empty() {
         let first: String = tip.split(['.', '\n']).next().unwrap_or("").chars().take(48).collect();
-        p.with_clip_rect(r).text(r.min + vec2(18.0, 22.0), Align2::LEFT_TOP, first, FontId::proportional(11.0), crate::theme::BONE3);
+        p.with_clip_rect(r).text(
+            r.min + vec2(18.0, 22.0),
+            Align2::LEFT_TOP,
+            first,
+            FontId::proportional(crate::theme::text::SMALL),
+            crate::theme::TEXT_MUTED,
+        );
     }
     resp
 }

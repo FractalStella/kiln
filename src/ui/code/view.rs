@@ -2,7 +2,7 @@ use super::highlight::zig;
 use super::text::{char_idx, line_col};
 use crate::ember::Diag;
 use crate::ui::theme;
-use eframe::egui::{self, Color32, FontId, Rect, Stroke, pos2, text::CCursor, vec2};
+use eframe::egui::{self, FontId, Rect, Stroke, pos2, text::CCursor, vec2};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -51,9 +51,9 @@ pub fn paint_gutter(ui: &egui::Ui, galley: &Arc<egui::Galley>, top: egui::Pos2, 
             let at = line as usize;
             if let Some(kind) = g.git.get(&line) {
                 let ink = match *kind {
-                    super::git::ADDED => theme::MOSS,
-                    super::git::CHANGED => theme::GOLD,
-                    _ => theme::RUST,
+                    super::git::ADDED => theme::SUCCESS,
+                    super::git::CHANGED => theme::DECORATION,
+                    _ => theme::DANGER,
                 };
                 if *kind == super::git::REMOVED {
                     painter.add(egui::Shape::convex_polygon(
@@ -66,11 +66,7 @@ pub fn paint_gutter(ui: &egui::Ui, galley: &Arc<egui::Galley>, top: egui::Pos2, 
                 }
             }
             if g.marks.contains(&at) {
-                painter.rect_filled(
-                    Rect::from_min_size(pos2(gx, y + 2.0), vec2(3.0, (row.height() - 4.0).max(2.0))),
-                    1.0,
-                    Color32::from_rgb(96, 170, 240),
-                );
+                painter.rect_filled(Rect::from_min_size(pos2(gx, y + 2.0), vec2(3.0, (row.height() - 4.0).max(2.0))), 1.0, theme::GROUP_6);
             }
             if g.foldable
                 && (g.folds.contains(&at) || (ui.rect_contains_pointer(gutter) && super::fold::block_end(g.source_lines, at).is_some()))
@@ -80,23 +76,23 @@ pub fn paint_gutter(ui: &egui::Ui, galley: &Arc<egui::Galley>, top: egui::Pos2, 
                     pos2(gx + 57.0, y + row.height() * 0.5),
                     egui::Align2::CENTER_CENTER,
                     mark,
-                    FontId::monospace(11.0),
-                    if g.folds.contains(&at) { theme::EMBER_HI } else { theme::BONE3 },
+                    FontId::monospace(crate::theme::text::SMALL),
+                    if g.folds.contains(&at) { theme::ACCENT } else { theme::TEXT_MUTED },
                 );
             }
         }
         let numbered: bool = line_start && g.line_numbers;
         line_start = row.ends_with_newline;
         if line as usize == g.cur_line && g.focused {
-            painter.rect_filled(Rect::from_min_size(pos2(gx + 56.0, y), vec2(2000.0, row.height())), 0.0, Color32::from_white_alpha(8));
+            painter.rect_filled(Rect::from_min_size(pos2(gx + 56.0, y), vec2(2000.0, row.height())), 0.0, theme::a(theme::TEXT, 8));
         }
         if g.exec == Some(line) {
-            painter.rect_filled(Rect::from_min_size(pos2(gx, y), vec2(2400.0, row.height())), 0.0, theme::EMBER.gamma_multiply(0.22));
+            painter.rect_filled(Rect::from_min_size(pos2(gx, y), vec2(2400.0, row.height())), 0.0, theme::ACCENT.gamma_multiply(0.22));
         }
         let mid = pos2(gx + 9.0, y + row.height() * 0.5);
         let bp: Option<bool> = (g.breakpoint)(line);
         if let Some(conditional) = bp {
-            let ink = if conditional { Color32::from_rgb(235, 165, 50) } else { Color32::from_rgb(225, 70, 60) };
+            let ink = if conditional { theme::WARNING } else { theme::DANGER };
             painter.rect_filled(Rect::from_min_size(pos2(gx + 56.0, y), vec2(2400.0, row.height())), 0.0, ink.gamma_multiply(0.13));
             painter.rect_filled(Rect::from_min_size(pos2(gx + 56.0, y), vec2(2.0, row.height())), 0.0, ink);
             painter.circle_filled(mid, 5.0, ink);
@@ -104,7 +100,7 @@ pub fn paint_gutter(ui: &egui::Ui, galley: &Arc<egui::Galley>, top: egui::Pos2, 
         if g.exec == Some(line) {
             painter.add(egui::Shape::convex_polygon(
                 vec![mid + vec2(-3.0, -4.5), mid + vec2(4.5, 0.0), mid + vec2(-3.0, 4.5)],
-                if bp.is_some() { Color32::WHITE } else { theme::EMBER_HI },
+                if bp.is_some() { theme::TEXT } else { theme::ACCENT },
                 Stroke::NONE,
             ));
         }
@@ -112,7 +108,7 @@ pub fn paint_gutter(ui: &egui::Ui, galley: &Arc<egui::Galley>, top: egui::Pos2, 
             painter.circle_filled(
                 pos2(gx + 22.0, y + row.height() * 0.5),
                 3.0,
-                if d.warn { crate::theme::WARN } else { crate::theme::DANGER },
+                if d.warn { crate::theme::WARNING } else { crate::theme::DANGER },
             );
         }
         if numbered {
@@ -120,8 +116,8 @@ pub fn paint_gutter(ui: &egui::Ui, galley: &Arc<egui::Galley>, top: egui::Pos2, 
                 pos2(gx + 50.0, y + row.height() * 0.5),
                 egui::Align2::RIGHT_CENTER,
                 (line + 1).to_string(),
-                FontId::monospace(12.0),
-                if line as usize == g.cur_line { theme::BONE } else { theme::BONE3 },
+                FontId::monospace(crate::theme::text::BODY),
+                if line as usize == g.cur_line { theme::TEXT } else { theme::TEXT_MUTED },
             );
         }
         if row.ends_with_newline {
@@ -141,7 +137,7 @@ pub fn gutter_hit(
     source_lines: &[&str],
 ) -> GutterHit {
     let mut hit = GutterHit::default();
-    let gr = ui.interact(gutter, id, egui::Sense::click());
+    let gr = crate::theme::kit::name(ui, ui.interact(gutter, id, egui::Sense::click()), "Line gutter");
     if gr.secondary_clicked() {
         if let Some(p) = gr.interact_pointer_pos() {
             let mut l = 0u32;
@@ -182,7 +178,7 @@ pub fn gutter_hit(
 pub fn paint_carets(painter: &egui::Painter, galley: &Arc<egui::Galley>, top: egui::Pos2, carets: &[usize]) {
     for caret in carets {
         let rc = galley.pos_from_cursor(CCursor::new(*caret));
-        painter.line_segment([top + rc.left_top().to_vec2(), top + rc.left_bottom().to_vec2()], Stroke::new(1.5, theme::EMBER_HI));
+        painter.line_segment([top + rc.left_top().to_vec2(), top + rc.left_bottom().to_vec2()], Stroke::new(1.5, theme::ACCENT));
     }
 }
 
@@ -204,7 +200,7 @@ pub fn paint_diags(
                 painter,
                 top + vec2(ra.min.x, ra.max.y - 1.0),
                 top + vec2(rb.min.x.max(ra.min.x + 6.0), ra.max.y - 1.0),
-                if d.warn { crate::theme::WARN } else { crate::theme::DANGER },
+                if d.warn { crate::theme::WARNING } else { crate::theme::DANGER },
             );
         }
     }
@@ -216,7 +212,7 @@ pub fn paint_diags(
             lens.insert(d.line, d);
         }
     }
-    let lens_font = egui::FontId::proportional(12.0);
+    let lens_font = egui::FontId::proportional(crate::theme::text::BODY);
     for (line, d) in lens {
         let end = char_idx(text, line as usize, usize::MAX);
         let at = galley.pos_from_cursor(CCursor::new(end));
@@ -232,7 +228,7 @@ pub fn paint_diags(
         if room < 60.0 {
             continue;
         }
-        let ink = if d.warn { crate::theme::WARN } else { crate::theme::DANGER };
+        let ink = if d.warn { crate::theme::WARNING } else { crate::theme::DANGER };
         let first: String = d.msg.lines().next().unwrap_or("").to_string();
         let shown = crate::theme::elide(painter, &first, &lens_font, room, false);
         let y = top.y + (at.min.y + at.max.y) * 0.5;
@@ -258,8 +254,8 @@ pub fn paint_found(
         let (la, _) = line_col(text, a);
         if (ra.min.y - rb.min.y).abs() < 1.0 && !hidden.contains(&la) {
             let r = egui::Rect::from_min_max(top + vec2(ra.min.x, ra.min.y), top + vec2(rb.min.x.max(ra.min.x + 2.0), ra.max.y));
-            painter.rect_filled(r, 2.0, theme::EMBER.gamma_multiply(0.30));
-            painter.rect_stroke(r, 2.0, egui::Stroke::new(1.0, theme::EMBER.gamma_multiply(0.7)), egui::StrokeKind::Inside);
+            painter.rect_filled(r, 2.0, theme::ACCENT.gamma_multiply(0.30));
+            painter.rect_stroke(r, 2.0, egui::Stroke::new(1.0, theme::ACCENT.gamma_multiply(0.7)), egui::StrokeKind::Inside);
         }
     }
 }
@@ -276,7 +272,7 @@ pub fn paint_spelling(
         let (ra, rb) = (galley.pos_from_cursor(CCursor::new(a)), galley.pos_from_cursor(CCursor::new(b)));
         let (la, _) = line_col(text, a);
         if (ra.min.y - rb.min.y).abs() < 1.0 && !hidden.contains(&la) {
-            zig(painter, top + vec2(ra.min.x, ra.max.y - 1.0), top + vec2(rb.min.x, ra.max.y - 1.0), theme::TEAL);
+            zig(painter, top + vec2(ra.min.x, ra.max.y - 1.0), top + vec2(rb.min.x, ra.max.y - 1.0), theme::INFO);
         }
     }
 }
@@ -342,7 +338,7 @@ pub fn paint_ctrl_link(ctx: &egui::Context, painter: &egui::Painter, galley: &Ar
         return;
     }
     let y = top.y + ra.max.y - 1.0;
-    painter.line_segment([egui::pos2(top.x + ra.min.x, y), egui::pos2(top.x + rb.min.x, y)], egui::Stroke::new(1.3, egui::Color32::from_rgb(125, 170, 255)));
+    painter.line_segment([egui::pos2(top.x + ra.min.x, y), egui::pos2(top.x + rb.min.x, y)], egui::Stroke::new(1.3, theme::GROUP_6));
     ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
 }
 
@@ -350,7 +346,7 @@ pub fn paint_brackets(painter: &egui::Painter, galley: &Arc<egui::Galley>, top: 
     for at in [pair.0, pair.1] {
         let (start, end) = (galley.pos_from_cursor(CCursor::new(at)), galley.pos_from_cursor(CCursor::new(at + 1)));
         let cell = Rect::from_min_max(top + start.min.to_vec2(), pos2(top.x + end.min.x.max(start.min.x + 6.0), top.y + start.max.y));
-        painter.rect_filled(cell, 2.0, theme::EMBER.gamma_multiply(0.28));
-        painter.rect_stroke(cell, 2.0, Stroke::new(1.0, theme::EMBER.gamma_multiply(0.7)), egui::StrokeKind::Inside);
+        painter.rect_filled(cell, 2.0, theme::ACCENT.gamma_multiply(0.28));
+        painter.rect_stroke(cell, 2.0, Stroke::new(1.0, theme::ACCENT.gamma_multiply(0.7)), egui::StrokeKind::Inside);
     }
 }

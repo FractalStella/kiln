@@ -811,7 +811,11 @@ impl P {
                                 self.expect_op(":")?;
                                 let line_in = self.tok().line;
                                 let inner = self.gd_simple()?;
-                                body.push(Stmt { kind: SK::If(vec![(c, vec![Stmt { kind: inner, line: line_in, trail: None }])], None), line, trail: None });
+                                body.push(Stmt {
+                                    kind: SK::If(vec![(c, vec![Stmt { kind: inner, line: line_in, trail: None }])], None),
+                                    line,
+                                    trail: None,
+                                });
                                 break;
                             }
                             let s = self.gd_simple()?;
@@ -1608,7 +1612,19 @@ impl P {
                 init = Some(self.expr()?);
             }
         }
-        Ok(VarDecl { mods: vec![], name, ty, init, kind, annots: vec![], onready: false, line: p.line, col: p.col, trail: None, acc: vec![] })
+        Ok(VarDecl {
+            mods: vec![],
+            name,
+            ty,
+            init,
+            kind,
+            annots: vec![],
+            onready: false,
+            line: p.line,
+            col: p.col,
+            trail: None,
+            acc: vec![],
+        })
     }
 
     // ---------- C#-like style
@@ -2402,7 +2418,8 @@ impl P {
             let ty = if inferred { Some(":=".to_string()) } else { ty };
             let init = if inferred || self.eat_op("=") { Some(self.expr()?) } else { None };
             self.expect_op(";")?;
-            return Ok(SK::Var(VarDecl { mods: vec![],
+            return Ok(SK::Var(VarDecl {
+                mods: vec![],
                 name,
                 ty,
                 init,

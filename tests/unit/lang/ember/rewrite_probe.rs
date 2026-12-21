@@ -13,7 +13,7 @@ fn files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
     }
 }
 #[test]
-#[ignore]
+#[ignore = "dev tool: writes or prints data for a person to look at"]
 fn probe_rewrite_every_script_through_csharp_like() {
     let Ok(root) = std::env::var("KILN_REWRITE") else { return };
     let root = std::path::PathBuf::from(root);
@@ -21,7 +21,7 @@ fn probe_rewrite_every_script_through_csharp_like() {
     files(&root, &mut all);
     all.sort();
     let mut globals = vec![];
-    if let Ok(t) = std::fs::read_to_string(root.join("project.godot")) {
+    if let Ok(t) = std::fs::read_to_string(root.join("game.kgame")) {
         let mut inside = false;
         for l in t.lines() {
             if l.starts_with('[') {

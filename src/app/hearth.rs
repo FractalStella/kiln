@@ -2,52 +2,18 @@ use crate::{suite, theme};
 use eframe::egui::{self, Color32, Painter, Pos2, Rect, Stroke, pos2, vec2};
 
 const FIRE: [f32; 3] = [255.0, 128.0, 48.0];
+// not a role: picture (the Hearth's brick wall)
 pub const BRICK: Color32 = Color32::from_rgb(146, 60, 45);
+// not a role: picture (the soot-dark marks on the bricks)
 pub const INK: Color32 = Color32::from_rgb(28, 18, 16);
 
+// A module's colour: the colour of its group (suite::GROUPS). Not a module id: a neutral brick.
 pub fn glaze(id: &str) -> Color32 {
-    let c = match id {
-        "rig" => [220, 140, 122],
-        "model" => [70, 112, 186],
-        "level" => [104, 150, 132],
-        "paint" => [228, 158, 66],
-        "texture" => [196, 158, 82],
-        "story" => [160, 98, 162],
-        "fonts" => [222, 206, 166],
-        "audio" => [70, 168, 156],
-        "cut" => [222, 106, 70],
-        "pixel" => [142, 184, 138],
-        "board" => [96, 150, 188],
-        "notes" => [216, 180, 94],
-        "mind" => [172, 140, 204],
-        "scribe" => [128, 158, 196],
-        "present" => [230, 162, 108],
-        "customize" => [236, 152, 112],
-        "database" => [98, 162, 128],
-        "assets" => [156, 166, 176],
-        "particles" => [214, 96, 150],
-        "brushes" => [196, 120, 200],
-        "tiles" => [72, 150, 170],
-        "ref" => [176, 160, 140],
-        "rooms" => [150, 118, 180],
-        "pose" => [222, 170, 110],
-        "foley" => [200, 122, 80],
-        "sfx" => [86, 190, 190],
-        "team" => [120, 170, 210],
-        "photo" => [222, 150, 90],
-        "vector" => [150, 190, 90],
-        "jams" => [236, 120, 96],
-        "playtest" => [200, 90, 90],
-        "ui" => [120, 180, 220],
-        "scenes" => [210, 130, 170],
-        "code" => [120, 200, 160],
-        _ => [180, 170, 160],
-    };
-    Color32::from_rgb(c[0], c[1], c[2])
+    crate::suite::colour_of(id).unwrap_or(crate::theme::TEXT_MUTED)
 }
 
 fn theme_ember() -> Color32 {
-    crate::theme::EMBER_HI
+    crate::theme::ACCENT
 }
 pub fn mark(p: &Painter, id: &str, c: Pos2, s: f32, col: Color32) {
     let st = Stroke::new((2.0 * s).max(1.2), col);
@@ -329,7 +295,8 @@ pub fn mark(p: &Painter, id: &str, c: Pos2, s: f32, col: Color32) {
             p.add(egui::Shape::convex_polygon(vec![at(9.0, -9.0), at(18.0, -8.0), at(9.0, -1.0)], col, Stroke::NONE));
             fill(-6.0, -1.0, 10.0, 9.0);
             fill(-12.0, 8.0, 22.0, 6.0);
-            p.add(egui::Shape::convex_polygon(vec![at(-10.0, -12.0), at(-6.0, -17.0), at(-3.0, -12.0)], theme_ember(), Stroke::NONE));
+            // The ember sits on the anvil's top face (y -9), not floating above it.
+            p.add(egui::Shape::convex_polygon(vec![at(-10.0, -9.0), at(-6.0, -14.0), at(-3.0, -9.0)], theme_ember(), Stroke::NONE));
         }
         "code" => {
             l((-6.0, -11.0), (-15.0, 0.0));
@@ -397,13 +364,19 @@ pub fn glazed_brick(p: &Painter, r: Rect, col: Color32, l: f32) {
     p.rect_filled(i, 0.0, rgb(sh(c, f[4].0, f[4].1)));
 }
 pub fn stamp(p: &Painter, at: Pos2, align: egui::Align2, text: &str, font: egui::FontId) {
-    p.text(at - vec2(0.0, 1.0), align, text, font.clone(), Color32::from_white_alpha(46));
+    p.text(at - vec2(0.0, 1.0), align, text, font.clone(), theme::a(theme::TEXT, 46));
     p.text(at, align, text, font, INK);
 }
 
 pub fn wordmark(p: &Painter, left_mid: Pos2) {
     theme::kiln_mark(p, left_mid + vec2(14.0, 0.0), 0.95, 0.0);
-    p.text(left_mid + vec2(34.0, 0.0), egui::Align2::LEFT_CENTER, "KILN", egui::FontId::new(22.0, theme::logo_font()), theme::BONE);
+    p.text(
+        left_mid + vec2(34.0, 0.0),
+        egui::Align2::LEFT_CENTER,
+        "KILN",
+        egui::FontId::new(crate::theme::text::TITLE, theme::logo_font()),
+        theme::TEXT,
+    );
 }
 pub fn tile(p: &Painter, r: Rect, m: &suite::Module, name: bool) {
     glazed_brick(p, r, glaze(m.id), 0.8);
@@ -415,6 +388,7 @@ pub fn tile(p: &Painter, r: Rect, m: &suite::Module, name: bool) {
             pos2(r.left() + r.height() * 1.12, r.center().y),
             egui::Align2::LEFT_CENTER,
             &m.title.to_uppercase(),
+            // The logo, scaled with the hearth picture: not a text role.
             egui::FontId::new(15.0 * s, theme::logo_font()),
         );
     } else {

@@ -10,12 +10,21 @@ fn only_a_setup_file_or_a_clear_request_installs() {
 }
 #[test]
 fn everything_stays_in_the_user_folder_and_paths_are_quoted_safely() {
-    let p = places(Path::new("/u/Local"), Path::new("/u/Roaming"), Path::new("/u"));
+    let p = places(Path::new("/u/Local"), Path::new("/u/Roaming"), Path::new("/u"), "Kiln");
     assert!(p.program.starts_with("/u/Local") && p.menu.starts_with("/u/Roaming") && p.desktop.starts_with("/u"));
     let s = shortcut_script(Path::new("/u/it's/Kiln.lnk"), &p.program);
     assert!(s.contains("it''s"), "{s}");
-    let v = registry_values(&p, "1.2.3", 2048 * 1024);
+    let v = registry_values(&p, "Kiln", "1.2.3", 2048 * 1024);
     assert!(v.iter().any(|x| x[0] == "UninstallString" && x[2].ends_with("--uninstall")));
     assert!(v.iter().any(|x| x[0] == "EstimatedSize" && x[2] == "2048"));
-    assert!(KEY.starts_with("HKCU"), "never needs administrator rights");
+    assert!(key("Kiln").starts_with("HKCU"), "never needs administrator rights");
+}
+#[test]
+fn a_test_build_installs_next_to_kiln() {
+    let (local, roaming, home) = (Path::new("/u/Local"), Path::new("/u/Roaming"), Path::new("/u"));
+    let (kiln, beta) = (places(local, roaming, home, "Kiln"), places(local, roaming, home, "Kiln Beta"));
+    assert!(kiln.folder != beta.folder && kiln.menu != beta.menu && kiln.desktop != beta.desktop);
+    assert!(beta.desktop.ends_with("Kiln Beta.lnk") && beta.folder.ends_with("Kiln Beta"));
+    assert_ne!(key("Kiln"), key("Kiln Beta"));
+    assert!(registry_values(&beta, "Kiln Beta", "0.32.0-beta.1", 0).iter().any(|x| x[0] == "DisplayName" && x[2] == "Kiln Beta"));
 }

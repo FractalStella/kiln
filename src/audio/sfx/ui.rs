@@ -5,11 +5,12 @@ use std::{path::PathBuf, sync::mpsc::Receiver};
 
 pub const LANE_H: f32 = 26.0;
 pub fn sound_color(id: u32) -> Color32 {
-    egui::ecolor::Hsva::new((id as f32 * 0.618_034 + 0.12).fract(), 0.55, 0.92, 1.0).into()
+    // The golden ratio spreads neighbouring ids over different groups.
+    crate::theme::GROUPS[((id as f32 * 0.618_034 + 0.12).fract() * 8.0) as usize % 8]
 }
 type FileRx = Receiver<Option<Vec<PathBuf>>>;
 fn pick_audio(ctx: &egui::Context) -> FileRx {
-    crate::tabs::dialog_thread(ctx, || crate::tabs::fd::Dialog::new().add_filter("Audio", &["wav", "ogg", "mp3", "flac"]).pick_files())
+    crate::modules::dialog_thread(ctx, || crate::ui::files::Dialog::new().add_filter("Audio", &["wav", "ogg", "mp3", "flac"]).pick_files())
 }
 pub fn is_audio(p: &std::path::Path) -> bool {
     p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["wav", "ogg", "mp3", "flac"].contains(&e.to_lowercase().as_str()))
@@ -57,9 +58,15 @@ pub fn lane(
     let mut out = LaneOut::default();
     let p = ui.painter_at(rect);
     let snap = |t: f32| ((t * fps.max(1.0)).round() / fps.max(1.0)).clamp(0.0, len.max(0.0));
-    p.rect_filled(rect, 0.0, theme::INK2);
-    p.line_segment([rect.left_top(), rect.right_top()], Stroke::new(1.0, theme::LINE));
-    p.text(pos2(rect.min.x + 6.0, rect.center().y), egui::Align2::LEFT_CENTER, "SOUNDS", egui::FontId::proportional(11.0), theme::BONE3);
+    p.rect_filled(rect, 0.0, theme::DOCK);
+    p.line_segment([rect.left_top(), rect.right_top()], Stroke::new(1.0, theme::SEPARATOR));
+    p.text(
+        pos2(rect.min.x + 6.0, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        "SOUNDS",
+        egui::FontId::proportional(crate::theme::text::SMALL),
+        theme::TEXT_MUTED,
+    );
     let names = bank().names();
     let name_of = |id: u32| names.iter().find(|n| n.0 == id).map_or("(missing)".to_string(), |n| n.1.clone());
     let mut hits: Vec<(Rect, u32)> = vec![];
@@ -67,14 +74,14 @@ pub fn lane(
         let x = t2x(e.t);
         let nm = name_of(e.sound);
         let c = sound_color(e.sound);
-        let g = p.layout_no_wrap(nm, egui::FontId::proportional(11.0), Color32::from_rgb(22, 17, 16));
+        let g = p.layout_no_wrap(nm, egui::FontId::proportional(crate::theme::text::SMALL), theme::FIELD);
         let r = Rect::from_min_size(pos2(x, rect.min.y + 4.0), vec2(g.size().x + 10.0, rect.height() - 8.0));
         p.rect_filled(r, 4.0, c.gamma_multiply(if st.sel == Some(e.id) { 1.0 } else { 0.8 }));
         p.line_segment([pos2(x, rect.min.y + 2.0), pos2(x, rect.max.y - 2.0)], Stroke::new(2.0, c));
         if st.sel == Some(e.id) {
-            p.rect_stroke(r, 4.0, Stroke::new(1.5, Color32::WHITE), egui::StrokeKind::Outside);
+            p.rect_stroke(r, 4.0, Stroke::new(1.5, theme::TEXT), egui::StrokeKind::Outside);
         }
-        p.galley(r.min + vec2(6.0, (r.height() - g.size().y) / 2.0), g, Color32::BLACK);
+        p.galley(r.min + vec2(6.0, (r.height() - g.size().y) / 2.0), g, theme::BACKGROUND);
         hits.push((r, e.id));
     }
     if evs.is_empty() {
@@ -82,8 +89,8 @@ pub fn lane(
             pos2(t2x(0.0) + 8.0, rect.center().y),
             egui::Align2::LEFT_CENTER,
             "right-click to add a sound (or drop an audio file on the window)",
-            egui::FontId::proportional(11.0),
-            theme::BONE3.gamma_multiply(0.7),
+            egui::FontId::proportional(crate::theme::text::SMALL),
+            theme::TEXT_MUTED.gamma_multiply(0.7),
         );
     }
     let resp = ui.interact(rect, ui.scope_id().with("sfx_lane"), Sense::click_and_drag());
@@ -149,9 +156,9 @@ pub fn lane(
             Some(i) => {
                 let e = &mut evs[i];
                 ui.label(egui::RichText::new(format!("Sound at {:.2} s", e.t)).small().weak());
-                egui::ComboBox::from_id_salt("sfx_pick").selected_text(name_of(e.sound)).show_ui(ui, |ui| {
+                crate::theme::kit::ComboBox::from_id_salt("sfx_pick").selected_text(name_of(e.sound)).show_ui(ui, |ui| {
                     for (id, n) in &names {
-                        if ui.selectable_value(&mut e.sound, *id, n).clicked() {
+                        if crate::theme::kit::selectable_value(ui, &mut e.sound, *id, n).clicked() {
                             out.commit = true;
                         }
                     }
@@ -210,8 +217,8 @@ pub fn lane(
                     close = true;
                 }
                 if crate::theme::btn(ui, "Open the sound editor (Studio > Sound bank)").clicked() {
-                    crate::tabs::request_tab("studio");
-                    crate::tabs::mailbox::post("studio", "view", "bank".into());
+                    crate::modules::request_tab("studio");
+                    crate::modules::mailbox::post("studio", "view", "bank".into());
                     close = true;
                 }
             }
@@ -316,7 +323,7 @@ impl Editor {
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     for (id, n) in &list {
                         let r = ui.add(
-                            egui::Button::selectable(self.sel == Some(*id), egui::RichText::new(n))
+                            crate::theme::kit::Button::selectable(self.sel == Some(*id), egui::RichText::new(n))
                                 .min_size(vec2(ui.available_width(), 22.0)),
                         );
                         if r.clicked() {
@@ -335,7 +342,7 @@ impl Editor {
             })
         });
         let Some(id) = self.sel else {
-            ui.centered_and_justified(|ui| ui.label(egui::RichText::new("Import sounds to edit them").color(theme::BONE3)));
+            ui.centered_and_justified(|ui| ui.label(egui::RichText::new("Import sounds to edit them").color(theme::TEXT_MUTED)));
             return;
         };
         let (name, edit, src) = {
@@ -353,7 +360,7 @@ impl Editor {
         let (mut name2, mut e) = (name.clone(), edit.clone());
         let dur = src.secs();
         ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut name2).desired_width(220.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut name2).desired_width(220.0));
             ui.weak(format!("{:.2} s of {:.2} s source · {} Hz", if e.end > 0.0 { e.end } else { dur } - e.start, dur, src.rate as u32));
         });
         if self.peaks.as_ref().map_or(true, |p| p.0 != id) {
@@ -364,7 +371,7 @@ impl Editor {
         }
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 170.0), Sense::click_and_drag());
         let p = ui.painter_at(rect);
-        p.rect_filled(rect, 4.0, theme::INK0);
+        p.rect_filled(rect, 4.0, theme::BACKGROUND);
         let t2x = |t: f32| rect.min.x + t / dur.max(1e-4) * rect.width();
         let x2t = |x: f32| ((x - rect.min.x) / rect.width() * dur).clamp(0.0, dur);
         let end = if e.end > 0.0 { e.end } else { dur };
@@ -400,8 +407,8 @@ impl Editor {
                     r.left_top() + vec2(4.0, 4.0),
                     egui::Align2::LEFT_TOP,
                     format!("{}", k + 1),
-                    egui::FontId::proportional(11.0),
-                    Color32::WHITE,
+                    egui::FontId::proportional(crate::theme::text::SMALL),
+                    theme::TEXT,
                 );
             }
         } else {
@@ -413,16 +420,16 @@ impl Editor {
             ];
             p.add(egui::Shape::convex_polygon(
                 vec![pos2(t2x(e.start), rect.max.y), pos2(t2x(e.start), rect.min.y), pos2(t2x(e.start + e.fade_in), rect.min.y)],
-                Color32::from_black_alpha(0),
-                Stroke::new(1.0, theme::GOLD),
+                theme::a(theme::BACKGROUND, 0),
+                Stroke::new(1.0, theme::DECORATION),
             ));
-            p.line_segment([pos2(t2x(end - e.fade_out), rect.min.y), pos2(t2x(end), rect.max.y)], Stroke::new(1.0, theme::GOLD));
+            p.line_segment([pos2(t2x(end - e.fade_out), rect.min.y), pos2(t2x(end), rect.max.y)], Stroke::new(1.0, theme::DECORATION));
             for (k, x, y, _) in hs {
                 if k < 2 {
-                    p.line_segment([pos2(x, rect.min.y), pos2(x, rect.max.y)], Stroke::new(2.0, Color32::WHITE));
-                    p.rect_filled(Rect::from_center_size(pos2(x, rect.max.y - 8.0), vec2(8.0, 16.0)), 2.0, Color32::WHITE);
+                    p.line_segment([pos2(x, rect.min.y), pos2(x, rect.max.y)], Stroke::new(2.0, theme::TEXT));
+                    p.rect_filled(Rect::from_center_size(pos2(x, rect.max.y - 8.0), vec2(8.0, 16.0)), 2.0, theme::TEXT);
                 } else {
-                    p.rect_filled(Rect::from_center_size(pos2(x, y), vec2(10.0, 10.0)), 2.0, theme::GOLD);
+                    p.rect_filled(Rect::from_center_size(pos2(x, y), vec2(10.0, 10.0)), 2.0, theme::DECORATION);
                 }
             }
             if resp.drag_started() {
@@ -477,12 +484,12 @@ impl Editor {
             let f = 2f32.powf(e.pitch / 12.0);
             let x = t2x(if e.reverse { end - t * f } else { e.start + t * f });
             if x <= rect.max.x {
-                p.line_segment([pos2(x, rect.min.y), pos2(x, rect.max.y)], Stroke::new(1.5, theme::EMBER_HI));
+                p.line_segment([pos2(x, rect.min.y), pos2(x, rect.max.y)], Stroke::new(1.5, theme::ACCENT));
                 ui.ctx().request_repaint();
             }
         }
         ui.horizontal_wrapped(|ui| {
-            if ui.add(egui::Button::new("Play").fill(theme::ACTION_FILL)).on_hover_text("Space").clicked()
+            if ui.add(crate::theme::kit::Button::new("Play").fill(theme::ACCENT_FILL)).on_hover_text("Space").clicked()
                 || (ui.input(|i| i.key_pressed(egui::Key::Space)) && !ui.ctx().text_edit_focused())
             {
                 self.tag += 1;
@@ -498,8 +505,8 @@ impl Editor {
             ui.add(crate::theme::drag_value(&mut e.gain_db).range(-36.0..=24.0).speed(0.1).suffix(" dB"));
             ui.label("pitch");
             ui.add(crate::theme::drag_value(&mut e.pitch).range(-24.0..=24.0).speed(0.05).suffix(" st"));
-            ui.checkbox(&mut e.normalize, "normalise");
-            ui.checkbox(&mut e.reverse, "reverse");
+            crate::theme::kit::checkbox(ui, &mut e.normalize, "normalise");
+            crate::theme::kit::checkbox(ui, &mut e.reverse, "reverse");
             if crate::theme::btn(ui, "Reset").on_hover_text("Back to the untouched source").clicked() {
                 e = Edit::default();
             }
@@ -512,8 +519,8 @@ impl Editor {
             if crate::theme::btn(ui, "Export WAV…").clicked() {
                 if let Some(pc) = bank().rendered(id) {
                     let n = format!("{}.wav", super::slugify(&name));
-                    crate::tabs::fd::save_bytes(
-                        move || crate::tabs::fd::Dialog::new().set_file_name(&n).add_filter("WAV", &["wav"]),
+                    crate::ui::files::save_bytes(
+                        move || crate::ui::files::Dialog::new().set_file_name(&n).add_filter("WAV", &["wav"]),
                         super::bank::wav(&pc),
                     );
                 }
@@ -524,14 +531,14 @@ impl Editor {
                 return;
             }
             ui.separator();
-            ui.toggle_value(&mut self.split, "Split into sounds…")
+            crate::theme::kit::toggle_value(ui, &mut self.split, "Split into sounds…")
                 .on_hover_text("Cut a long recording into separate sounds (by silence, or into equal slices)");
         });
         if self.split {
             crate::theme::group().show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.selectable_value(&mut self.use_slices, false, "At silences");
-                    ui.selectable_value(&mut self.use_slices, true, "Equal slices");
+                    crate::theme::kit::selectable_value(ui, &mut self.use_slices, false, "At silences");
+                    crate::theme::kit::selectable_value(ui, &mut self.use_slices, true, "Equal slices");
                 });
                 if self.use_slices {
                     ui.add(crate::theme::slider(&mut self.slices, 2..=64).text("slices"));
@@ -546,8 +553,8 @@ impl Editor {
                     if ui
                         .add_enabled(
                             !regions.is_empty(),
-                            egui::Button::new(egui::RichText::new(format!("Create {} sounds", regions.len())).strong())
-                                .fill(theme::ACTION_FILL),
+                            crate::theme::kit::Button::new(egui::RichText::new(format!("Create {} sounds", regions.len())).strong())
+                                .fill(theme::ACCENT_FILL),
                         )
                         .on_disabled_hover_text("There are no marked parts to split off yet")
                         .clicked()
@@ -568,7 +575,7 @@ impl Editor {
             });
         }
         if !self.status.is_empty() {
-            ui.label(egui::RichText::new(&self.status).small().color(theme::BONE3));
+            ui.label(egui::RichText::new(&self.status).small().color(theme::TEXT_MUTED));
         }
         if name2 != name || e != edit {
             let mut b = bank();

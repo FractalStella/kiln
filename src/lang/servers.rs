@@ -1,3 +1,4 @@
+use anyhow::Context as _;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -116,7 +117,16 @@ pub const SPECS: &[Spec] = &[
         download: None,
         install: "npm install -g typescript typescript-language-server",
     },
-    Spec { key: "go", language: "go", name: "Go", exts: &["go"], programs: &["gopls"], args: &[], download: None, install: "go install golang.org/x/tools/gopls@latest" },
+    Spec {
+        key: "go",
+        language: "go",
+        name: "Go",
+        exts: &["go"],
+        programs: &["gopls"],
+        args: &[],
+        download: None,
+        install: "go install golang.org/x/tools/gopls@latest",
+    },
 ];
 
 pub fn spec_for(path: &Path) -> Option<&'static Spec> {
@@ -134,7 +144,8 @@ pub fn language_id(spec: &Spec, path: &Path) -> &'static str {
 }
 
 pub fn own_dir(spec: &Spec) -> Option<PathBuf> {
-    let base = std::env::var_os("KILN_SERVERS_DIR").map(PathBuf::from).or_else(|| crate::shell::data_dir(false).map(|d| d.join("servers")))?;
+    let base =
+        std::env::var_os("KILN_SERVERS_DIR").map(PathBuf::from).or_else(|| crate::shell::data_dir(false).map(|d| d.join("servers")))?;
     Some(base.join(spec.key))
 }
 
@@ -170,29 +181,30 @@ pub fn installing(spec: &Spec) -> bool {
     BUSY.lock().is_ok_and(|b| b.contains(&spec.key))
 }
 
-pub fn install(spec: &'static Spec) -> Result<PathBuf, String> {
-    let dl = spec.download.ok_or("No download for this language")?;
-    let dir = own_dir(spec).ok_or("No data folder")?;
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+pub fn install(spec: &'static Spec) -> anyhow::Result<PathBuf> {
+    let dl = spec.download.context("No download for this language")?;
+    let dir = own_dir(spec).context("No data folder")?;
+    std::fs::create_dir_all(&dir)?;
     let archive = dir.join(if dl.pack == Pack::Zip { "download.zip" } else { "download.gz" });
     crate::csharp::install::fetch(dl.url, &archive)?;
     let got = crate::csharp::install::file_digest::<sha2::Sha256>(&archive)?;
     if got != dl.sha256 {
         let _ = std::fs::remove_file(&archive);
-        return Err(format!("The {} download did not match its checksum", spec.name));
+        return Err(anyhow::anyhow!("The {} download did not match its checksum", spec.name));
     }
     let done = match dl.pack {
         Pack::Zip => crate::csharp::install::unpack_zip(&archive, &dir),
         Pack::Gz => (|| {
-            let file = std::fs::File::open(&archive).map_err(|e| e.to_string())?;
+            let file = std::fs::File::open(&archive)?;
             let mut bytes = Vec::new();
-            flate2::read::GzDecoder::new(file).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
-            std::fs::write(dir.join(dl.binary), bytes).map_err(|e| e.to_string())
-        })(),
+            flate2::read::GzDecoder::new(file).read_to_end(&mut bytes)?;
+            std::fs::write(dir.join(dl.binary), bytes)
+        })()
+        .map_err(anyhow::Error::from),
     };
     let _ = std::fs::remove_file(&archive);
     done?;
-    let bin = search(&dir, dl.binary, 3).ok_or("The download had no program in it")?;
+    let bin = search(&dir, dl.binary, 3).context("The download had no program in it")?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -201,7 +213,7 @@ pub fn install(spec: &'static Spec) -> Result<PathBuf, String> {
     Ok(bin)
 }
 
-pub fn start_install(spec: &'static Spec, done: impl FnOnce(Result<PathBuf, String>) + Send + 'static) {
+pub fn start_install(spec: &'static Spec, done: impl FnOnce(anyhow::Result<PathBuf>) + Send + 'static) {
     if let Ok(mut b) = BUSY.lock() {
         if b.contains(&spec.key) {
             return;
@@ -218,5 +230,5 @@ pub fn start_install(spec: &'static Spec, done: impl FnOnce(Result<PathBuf, Stri
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/lang/servers_tests.rs"]
+#[path = "../../tests/unit/lang/servers/tests.rs"]
 mod tests;

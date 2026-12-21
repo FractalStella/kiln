@@ -1,0 +1,34 @@
+name: check
+on:
+  push:
+  workflow_dispatch:
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: always
+  # A warning fails the check: Kiln keeps zero warnings (docs/coding.md).
+  RUSTFLAGS: -D warnings
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: System libraries
+        run: |
+          # A third-party apt source on the runner (packages.microsoft.com) can fail to update; Ubuntu's own still work.
+          sudo apt-get update || echo "::warning::apt update had errors"
+          sudo apt-get install -y libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libx11-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Godot docs (the build script reads them)
+        run: tools/fetch_godot_docs.sh
+      - name: Every crate (build/credits.rs runs cargo metadata offline)
+        run: cargo fetch --locked
+      - name: Formatting (rustfmt.toml)
+        run: cargo fmt --check
+      - name: Compile (Kiln Studio, with the engine)
+        run: cargo check --all-targets
+      - name: Compile (Kiln, without the engine)
+        run: cargo check --all-targets --no-default-features --features kiln

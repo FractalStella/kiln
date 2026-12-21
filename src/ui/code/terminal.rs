@@ -109,21 +109,19 @@ pub fn key_bytes(key: egui::Key, mods: egui::Modifiers) -> Option<Vec<u8>> {
 }
 
 impl Terminal {
-    pub fn start(dir: &Path, wake: impl Fn() + Send + 'static) -> Result<Terminal, String> {
+    pub fn start(dir: &Path, wake: impl Fn() + Send + 'static) -> anyhow::Result<Terminal> {
         Terminal::start_with(dir, shell(), wake)
     }
 
-    pub fn start_with(dir: &Path, mut cmd: CommandBuilder, wake: impl Fn() + Send + 'static) -> Result<Terminal, String> {
+    pub fn start_with(dir: &Path, mut cmd: CommandBuilder, wake: impl Fn() + Send + 'static) -> anyhow::Result<Terminal> {
         let size = (24u16, 100u16);
-        let pair = native_pty_system()
-            .openpty(PtySize { rows: size.0, cols: size.1, pixel_width: 0, pixel_height: 0 })
-            .map_err(|e| e.to_string())?;
+        let pair = native_pty_system().openpty(PtySize { rows: size.0, cols: size.1, pixel_width: 0, pixel_height: 0 })?;
         cmd.cwd(dir);
         cmd.env("TERM", "xterm-256color");
-        let child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
+        let child = pair.slave.spawn_command(cmd)?;
         drop(pair.slave);
-        let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
-        let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
+        let mut reader = pair.master.try_clone_reader()?;
+        let writer = pair.master.take_writer()?;
         let parser = Arc::new(Mutex::new(vt100::Parser::new(nz(size.0), nz(size.1), 50_000)));
         let alive = Arc::new(Mutex::new(true));
         let (sink, live) = (parser.clone(), alive.clone());
@@ -174,7 +172,7 @@ impl Terminal {
     }
 
     pub fn ui(&mut self, ui: &mut egui::Ui, id: egui::Id) {
-        let font = FontId::monospace(13.0);
+        let font = FontId::monospace(crate::theme::text::BODY);
         let (cw, ch) = ui.ctx().fonts_mut(|f| (f.glyph_width(&font, 'M'), f.row_height(&font)));
         let avail = ui.available_size();
         let rows = ((avail.y / ch).floor() as u16).max(2);
@@ -217,7 +215,7 @@ impl Terminal {
             }
         }
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 4.0, theme::INK0);
+        painter.rect_filled(rect, 4.0, theme::BACKGROUND);
         let Ok(mut p) = self.parser.lock() else { return };
         p.screen_mut().set_scrollback(self.scroll);
         self.scroll = p.screen().scrollback();
@@ -232,32 +230,32 @@ impl Terminal {
                     continue;
                 }
                 let text = if cell.has_contents() { cell.contents().to_string() } else { " ".to_string() };
-                let mut fg = colour(cell.fgcolor(), theme::BONE2);
+                let mut fg = colour(cell.fgcolor(), theme::TEXT_SECONDARY);
                 let mut bg = colour(cell.bgcolor(), Color32::TRANSPARENT);
                 if cell.inverse() {
                     std::mem::swap(&mut fg, &mut bg);
                     if fg == Color32::TRANSPARENT {
-                        fg = theme::INK0;
+                        fg = theme::BACKGROUND;
                     }
                     if bg == Color32::TRANSPARENT {
-                        bg = theme::BONE2;
+                        bg = theme::TEXT_SECONDARY;
                     }
                 }
-                if cell.bold() && fg == theme::BONE2 {
-                    fg = theme::BONE;
+                if cell.bold() && fg == theme::TEXT_SECONDARY {
+                    fg = theme::TEXT;
                 }
                 job.append(&text, 0.0, TextFormat { font_id: font.clone(), color: fg, background: bg, ..Default::default() });
             }
             let galley = ui.ctx().fonts_mut(|f| f.layout_job(job));
-            painter.galley(pos2(rect.left() + 4.0, rect.top() + r as f32 * ch), galley, theme::BONE2);
+            painter.galley(pos2(rect.left() + 4.0, rect.top() + r as f32 * ch), galley, theme::TEXT_SECONDARY);
         }
         if self.scroll == 0 && !screen.hide_cursor() {
             let (cr, cc) = screen.cursor_position();
             let at = Rect::from_min_size(pos2(rect.left() + 4.0 + cc as f32 * cw, rect.top() + cr as f32 * ch), vec2(cw, ch));
             if focused {
-                painter.rect_filled(at, 0.0, theme::EMBER.gamma_multiply(0.7));
+                painter.rect_filled(at, 0.0, theme::ACCENT.gamma_multiply(0.7));
             } else {
-                painter.rect_stroke(at, 0.0, Stroke::new(1.0, theme::EMBER.gamma_multiply(0.6)), egui::StrokeKind::Inside);
+                painter.rect_stroke(at, 0.0, Stroke::new(1.0, theme::ACCENT.gamma_multiply(0.6)), egui::StrokeKind::Inside);
             }
         }
     }
@@ -270,5 +268,5 @@ impl Drop for Terminal {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/ui/code/terminal_tests.rs"]
+#[path = "../../../tests/unit/ui/code/terminal/tests.rs"]
 mod tests;

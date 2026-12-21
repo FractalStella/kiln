@@ -119,7 +119,11 @@ impl Shell {
                 .with_title(format!("{} \u{2014} Kiln", m.title))
                 .with_inner_size(size)
                 .with_min_inner_size([480.0, 320.0]);
-            let dock = ctx.show_viewport_immediate(pop_vid(m.id), b, |ui, _| self.popped_ui(ui, m, dt));
+            let dock = ctx.show_viewport_immediate(pop_vid(m.id), b, |ui, _| {
+                let dock = self.popped_ui(ui, m, dt);
+                crate::ui::usage::collect(ui.ctx(), suite::base_id(m.id));
+                dock
+            });
             if dock {
                 self.dock(m.id, true);
             }
@@ -129,9 +133,11 @@ impl Shell {
     pub(super) fn popped_ui(&mut self, ui: &mut egui::Ui, m: &'static Module, dt: f32) -> bool {
         let ctx = ui.ctx().clone();
         let Some(k) = self.popped.iter().position(|p| p.m.id == m.id) else { return true };
+        crate::wallpaper::paint_base(&ctx);
         if ctx.input(|i| i.viewport().close_requested()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.request(Act::CloseTab(m.id), &ctx);
+            ctx.request_repaint();
             return false;
         }
         if let Some(r) = ctx.input(|i| i.viewport().inner_rect) {
@@ -146,6 +152,7 @@ impl Shell {
         let busy = self.unsaved.is_some() || !self.recover.is_empty();
         let mut dock = false;
         let mut close = false;
+        let mut new_file = false;
         self.with_module(m, |s| {
             if !s.touched
                 && s.baseline.is_some()
@@ -190,13 +197,17 @@ impl Shell {
             if !game_keys && take_key(&ctx, egui::Modifiers::COMMAND, egui::Key::W) {
                 close = true;
             }
+            let claims_new = s.tabs_of(m).iter().any(|i| s.tabs[*i].claims_new_key());
+            if !game_keys && shell_takes_new_key(has_file, claims_new) && take_key(&ctx, egui::Modifiers::COMMAND, egui::Key::N) {
+                new_file = true;
+            }
             if kf1 {
                 s.help = !s.help;
             }
             if !game_keys && take_key(&ctx, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::P) {
                 dock = true;
             }
-            crate::tabs::fd::place::window_for(&ctx, |asked| suite::base_id(m.id) == asked);
+            crate::ui::files::place::window_for(&ctx, |asked| suite::base_id(m.id) == asked);
             let dirty = s.popped[k].dirty_shown;
             egui::Panel::top("pop_head")
                 .exact_size(40.0)
@@ -208,22 +219,35 @@ impl Shell {
                     theme::heat_lines(ui, full, 0.5);
                     ui.painter().line_segment(
                         [full.left_bottom() - vec2(0.0, 0.5), full.right_bottom() - vec2(0.0, 0.5)],
-                        egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(255, 122, 46, 60)),
+                        egui::Stroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 60)),
                     );
                     ui.horizontal_centered(|ui| {
                         let (br, _) = ui.allocate_exact_size(vec2(18.0, 12.0), egui::Sense::hover());
                         hearth::glazed_brick(ui.painter(), br.shrink(1.0), hearth::glaze(m.id), 0.8);
-                        ui.label(egui::RichText::new(m.title).strong().color(theme::BONE));
+                        ui.label(egui::RichText::new(m.title).strong().color(theme::TEXT));
                         let idx = s.tabs_of(m);
                         if idx.len() > 1 {
                             ui.add_space(10.0);
-                            let titles: Vec<String> = idx.iter().map(|i| workspace_title(s.tabs[*i].id(), s.tabs[*i].title())).collect();
+                            let titles: Vec<String> = idx.iter().map(|i| tab_title(s.tabs[*i].id()).to_string()).collect();
                             let items: Vec<(usize, &str, &str)> =
                                 idx.iter().zip(titles.iter()).map(|(i, t)| (*i, t.as_str(), tab_blurb(s.tabs[*i].id()))).collect();
                             let mut cur = s.cur;
                             if theme::segmented(ui, &mut cur, &items) {
                                 s.cur = cur;
                             }
+                        }
+                        // The module's menus live in the main window's top bar (Tab::menus); a popped-out module
+                        // keeps them on this menu button.
+                        let cur = s.cur;
+                        if s.tabs[cur].loaded() {
+                            ui.add_space(theme::size::GAP_M);
+                            theme::icon_menu(ui, "menu", &format!("{} menu", tab_title(s.tabs[cur].id())), |ui| {
+                                let mut cx = cx!(s, 0.0);
+                                if s.tabs[cur].has_file_items() {
+                                    theme::sub_menu(ui, "File", "folder", |ui| s.tabs[cur].file_items(ui, &mut cx));
+                                }
+                                s.tabs[cur].menus(ui, &mut cx);
+                            });
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             ui.spacing_mut().item_spacing.x = 4.0;
@@ -244,7 +268,7 @@ impl Shell {
                                 if ui
                                     .add_enabled(
                                         !busy,
-                                        egui::Button::new(egui::RichText::new("Save").strong())
+                                        crate::theme::kit::Button::new(egui::RichText::new("Save").strong())
                                             .corner_radius(8.0)
                                             .min_size(vec2(0.0, 28.0)),
                                     )
@@ -264,16 +288,20 @@ impl Shell {
                                     None => "Not saved yet".to_string(),
                                 };
                                 ui.add(
-                                    egui::Label::new(egui::RichText::new(&name).color(if dirty { theme::BONE } else { theme::BONE2 }))
-                                        .truncate(),
+                                    egui::Label::new(egui::RichText::new(&name).color(if dirty {
+                                        theme::TEXT
+                                    } else {
+                                        theme::TEXT_SECONDARY
+                                    }))
+                                    .truncate(),
                                 )
                                 .on_hover_text(tip);
                                 if dirty {
                                     let (d, _) = ui.allocate_exact_size(vec2(8.0, 8.0), egui::Sense::hover());
-                                    ui.painter().circle_filled(d.center(), 3.5, theme::EMBER_HI);
+                                    ui.painter().circle_filled(d.center(), 3.5, theme::ACCENT);
                                 }
                             } else {
-                                ui.label(egui::RichText::new("Saved automatically").small().color(theme::BONE3));
+                                ui.label(egui::RichText::new("Saved automatically").small().color(theme::TEXT_MUTED));
                             }
                         });
                     });
@@ -286,15 +314,19 @@ impl Shell {
             {
                 let mut cx = cx!(s, dt);
                 let all = &mut s.tabs;
-                egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0)).show(ui, |ui| {
+                egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::BACKGROUND)).show(ui, |ui| {
                     theme::heat_lines(ui, ui.max_rect(), 0.6);
                     match &crashed {
-                        Some(msg) => card = crash_card(ui, all[cur].title(), msg),
+                        Some(msg) => card = crash_card(ui, tab_title(all[cur].id()), msg),
                         None => {
                             let tab = &mut all[cur];
                             tabs::set_current_tab(tab.id());
                             theme::set_accent(Some(tint));
-                            crash_now = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.ui(ui, &mut cx))).is_err();
+                            crash_now = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                crate::modules::run_pressed_actions(tab.as_mut(), ui.ctx(), &mut cx);
+                                tab.ui(ui, &mut cx)
+                            }))
+                            .is_err();
                             theme::set_accent(None);
                         }
                     }
@@ -311,7 +343,7 @@ impl Shell {
                     Level::Error,
                     format!(
                         "{} hit a problem. Your project was saved for recovery; the other workspaces keep working.",
-                        s.tabs[cur].title()
+                        tab_title(s.tabs[cur].id())
                     ),
                 );
             }
@@ -325,6 +357,7 @@ impl Shell {
             }
             s.shared.sync_events();
             tabs::set_current_tab("");
+            new_file |= tabs::take_new_file();
             if s.baseline.is_none() && s.frame >= s.baseline_frame {
                 s.baseline = Some(s.current_fp(true));
             }
@@ -335,7 +368,14 @@ impl Shell {
         });
         if close {
             self.request(Act::CloseTab(m.id), &ctx);
+            ctx.request_repaint();
             return false;
+        }
+        if new_file && !busy {
+            self.request(Act::NewIn(m.id), &ctx);
+        }
+        if self.unsaved_popped() == Some(m.id) {
+            self.unsaved_window(&ctx);
         }
         self.toasts(&ctx);
         dock

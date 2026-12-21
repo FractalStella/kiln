@@ -1,5 +1,5 @@
 use super::*;
-use crate::model::Blend;
+use crate::gfx::rig2d::model::Blend;
 use crate::screenfx::{FxPass, FxStack, PassKind};
 
 #[test]
@@ -24,6 +24,7 @@ fn masked_effect_layer_only_shows_inside_its_mask() {
         opacity: 1.0,
         blend: Blend::Normal,
         tint: [1.0; 3],
+        tint_as_colour: false,
         masks: vec![],
         clip: None,
         rt_masks: vec![],
@@ -44,6 +45,7 @@ fn masked_effect_layer_only_shows_inside_its_mask() {
         opacity: 1.0,
         blend: Blend::Normal,
         tint: [1.0; 3],
+        tint_as_colour: false,
         masks: vec![],
         clip: None,
         rt_masks: rt,

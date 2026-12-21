@@ -17,7 +17,7 @@ pub enum ViewName {
 impl ViewName {
     pub fn label(self) -> &'static str {
         match self {
-            ViewName::Persp => "3D",
+            ViewName::Persp => "Perspective",
             ViewName::Top => "Top",
             ViewName::Bottom => "Bottom",
             ViewName::Front => "Front",
@@ -237,11 +237,7 @@ impl Pinhole {
         let fwd = cam.forward();
         let r = cam.right();
         let r = if r == Vec3::ZERO { Vec3::X } else { r };
-        if mirror {
-            Pinhole { eye, fwd, right: -r, up: fwd.cross(-r), f }
-        } else {
-            Pinhole { eye, fwd, right: r, up: r.cross(fwd), f }
-        }
+        if mirror { Pinhole { eye, fwd, right: -r, up: fwd.cross(-r), f } } else { Pinhole { eye, fwd, right: r, up: r.cross(fwd), f } }
     }
     pub fn orbit(target: Vec3, yaw_deg: f32, pitch_deg: f32, dist: f32, fov_deg: f32, mirror: bool) -> Pinhole {
         let (y, p) = (yaw_deg.to_radians(), pitch_deg.to_radians());

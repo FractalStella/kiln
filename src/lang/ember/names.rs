@@ -151,7 +151,7 @@ fn squash(n: &str) -> String {
 /// The real name of an engine constant (Input.MouseModeCaptured -> MOUSE_MODE_CAPTURED), looked up through the class and its parents.
 pub fn engine_const(class: &str, name: &str) -> Option<String> {
     let table = CONSTANTS.get_or_init(|| {
-        include_str!("../../../assets/engine/constants.txt")
+        include_str!(concat!(env!("OUT_DIR"), "/godot_api/constants.txt"))
             .lines()
             .filter_map(|l| l.split_once(':'))
             .map(|(c, names)| (c.to_string(), names.split(' ').map(|n| (squash(n), n.to_string())).collect()))
@@ -174,7 +174,7 @@ pub fn engine_const(class: &str, name: &str) -> Option<String> {
 }
 static FUNCTIONS: OnceLock<HashSet<&'static str>> = OnceLock::new();
 pub fn is_utility_function(n: &str) -> bool {
-    FUNCTIONS.get_or_init(|| include_str!("../../../assets/engine/functions.txt").lines().collect()).contains(n)
+    FUNCTIONS.get_or_init(|| include_str!(concat!(env!("OUT_DIR"), "/godot_api/functions.txt")).lines().collect()).contains(n)
 }
 pub fn is_global_const(n: &str) -> bool {
     engine_const("@Global", n).as_deref() == Some(n)
@@ -186,11 +186,15 @@ pub fn global_const(name: &str) -> Option<String> {
 static CLASSES: OnceLock<HashSet<String>> = OnceLock::new();
 fn classes() -> &'static HashSet<String> {
     CLASSES.get_or_init(|| {
-        include_str!("../../../assets/engine/classes.txt").lines().filter_map(|l| l.split(':').next()).map(String::from).collect()
+        include_str!(concat!(env!("OUT_DIR"), "/godot_api/classes.txt"))
+            .lines()
+            .filter_map(|l| l.split(':').next())
+            .map(String::from)
+            .collect()
     })
 }
 pub fn class_parents() -> HashMap<String, String> {
-    include_str!("../../../assets/engine/classes.txt")
+    include_str!(concat!(env!("OUT_DIR"), "/godot_api/classes.txt"))
         .lines()
         .filter_map(|l| l.split_once(':'))
         .map(|(a, b)| (a.to_string(), b.to_string()))
@@ -308,7 +312,7 @@ const SINGLETON_CLASSES: &[&str] = &[
     "WorkerThreadPool",
     "XRServer",
 ];
-const ENGINE_ENUMS: &str = include_str!("../../../assets/engine/enums.txt");
+const ENGINE_ENUMS: &str = include_str!(concat!(env!("OUT_DIR"), "/godot_api/enums.txt"));
 
 const GD_FUNCS: &[(&str, &str)] = &[
     ("Color8", "Color8"),

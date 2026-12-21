@@ -1,55 +1,45 @@
 use crate::gpu::Gpu;
 use eframe::{egui, egui_wgpu};
 use std::{
-    any::Any,
     collections::HashMap,
     path::Path,
     sync::{Arc, Mutex},
 };
 
-pub mod animate;
+pub mod assets;
+pub mod audio;
+pub mod board;
 pub mod brushes;
 pub mod code;
-pub mod scene3d;
-pub use scene3d as build;
-pub mod customize;
 pub mod cut;
-pub mod desk;
-pub mod dialogue;
+pub mod database;
+pub mod fonts;
 #[cfg(feature = "m-engine")]
-pub mod engine;
-pub mod fd;
-pub mod foley;
-pub mod font;
-pub mod generate;
+pub mod forge;
+pub mod git;
 pub mod jams;
-pub mod library;
-pub mod music;
-pub mod nodes;
-pub mod office;
+pub mod level;
+pub mod mind;
+pub mod model;
+pub mod notes;
 pub mod paint;
 pub mod particles;
-pub mod patterns;
-#[path = "patterns/hd.rs"]
-mod patterns_hd;
 pub mod photo;
 pub mod pixel;
 pub mod playtest;
-pub mod pose;
-pub mod projects;
+pub mod present;
 pub mod refboard;
-pub mod rig2d;
-pub mod rooms;
+pub mod rig;
 pub mod scenes;
-pub mod shaders;
-pub mod studio;
-pub mod teamtab;
-pub mod texmix;
+pub mod scribe;
+pub mod settings;
+pub mod story;
+pub mod team;
+pub mod texture;
 pub mod tiles;
+pub mod translate;
 pub mod uidesign;
 pub mod vector;
-pub mod wavedit;
-pub mod world;
 
 pub fn pen_force(held: Option<f32>, phase: egui::TouchPhase, force: Option<f32>) -> Option<f32> {
     match phase {
@@ -71,6 +61,26 @@ pub struct SharedTex {
     pub h: u32,
     pub rgba: Arc<Vec<u8>>,
     pub rev: u32,
+    /// Print resolution and colour space, written into exported PNGs.
+    pub tags: PictureTags,
+}
+
+/// What a picture's pixels mean beyond their colours: its print resolution and whether it holds colours or data.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct PictureTags {
+    /// Pixels per inch.
+    pub dpi: u32,
+    /// Linear data (normal maps, masks, roughness) instead of sRGB colours.
+    pub linear: bool,
+}
+impl PictureTags {
+    /// The resolution screens assume when a picture says nothing.
+    pub const SCREEN_DPI: u32 = 72;
+}
+impl Default for PictureTags {
+    fn default() -> Self {
+        Self { dpi: Self::SCREEN_DPI, linear: false }
+    }
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SharedEvent {
@@ -81,10 +91,24 @@ pub enum SharedEvent {
     Reset,
 }
 
+/// A file in the shared library that is not a picture: a sound, a mesh, a shader...
+#[derive(Clone)]
+pub struct SharedFile {
+    pub id: u32,
+    pub name: String,
+    pub ext: String,
+    pub bytes: Arc<Vec<u8>>,
+    /// Goes up each time the bytes are replaced, so views notice the change.
+    pub rev: u32,
+}
+
 #[derive(Default)]
 pub struct Shared {
     pub textures: Vec<SharedTex>,
     pub next_id: u32,
+    pub files: Vec<SharedFile>,
+    /// Next free id in `files`; ids start at 1.
+    pub next_file: u32,
 }
 #[derive(Default)]
 struct EvLog {
@@ -117,8 +141,14 @@ impl Shared {
             n = format!("{name}_{i}");
             i += 1;
         }
-        self.textures.push(SharedTex { id, name: n, w, h, rgba: Arc::new(rgba), rev: 1 });
+        self.textures.push(SharedTex { id, name: n, w, h, rgba: Arc::new(rgba), rev: 1, tags: PictureTags::default() });
         id
+    }
+    /// Sets a texture's print resolution and colour space.
+    pub fn set_texture_tags(&mut self, id: u32, tags: PictureTags) {
+        if let Some(t) = self.textures.iter_mut().find(|t| t.id == id) {
+            t.tags = tags;
+        }
     }
     pub fn update_texture(&mut self, id: u32, w: u32, h: u32, rgba: Vec<u8>) {
         if let Some(t) = self.textures.iter_mut().find(|t| t.id == id) {
@@ -136,9 +166,98 @@ impl Shared {
             t.name = name.to_string();
         }
     }
+    /// Adds a file as is, keeping its name even if another file has it.
+    pub fn add_file(&mut self, name: &str, ext: &str, bytes: Vec<u8>) -> u32 {
+        let id = self.next_file.max(1);
+        self.next_file = id + 1;
+        self.files.push(SharedFile { id, name: name.to_string(), ext: ext.to_string(), bytes: Arc::new(bytes), rev: 1 });
+        id
+    }
+    /// Keeps something a module exported: a picture becomes a texture, anything else a
+    /// file. `replaces` updates that earlier item instead of adding a new one; a new
+    /// file whose name is taken gets "_2", "_3"... Returns the item's id.
+    pub fn keep(&mut self, name: &str, ext: &str, bytes: Vec<u8>, replaces: Option<u32>) -> u32 {
+        if crate::imgfmt::is_ext(ext)
+            && let Some((w, h, px)) = crate::imgfmt::decode_rgba(&bytes)
+        {
+            if let Some(id) = replaces.filter(|id| self.texture(*id).is_some()) {
+                self.update_texture(id, w, h, px);
+                return id;
+            }
+            return self.add_texture(name, w, h, px);
+        }
+        if let Some(f) = self.files.iter_mut().find(|f| Some(f.id) == replaces && f.ext == ext) {
+            f.bytes = Arc::new(bytes);
+            f.rev += 1;
+            return f.id;
+        }
+        let taken = |n: &str| self.files.iter().any(|f| f.ext == ext && f.name == n);
+        let mut free = name.to_string();
+        let mut i = 2;
+        while taken(&free) {
+            free = format!("{name}_{i}");
+            i += 1;
+        }
+        self.add_file(&free, ext, bytes)
+    }
+    /// The shared files as save entries: `shared/files.json` lists them and
+    /// `shared/file/<id>` holds each one's bytes.
+    pub fn file_entries(&self) -> Vec<(String, Vec<u8>)> {
+        if self.files.is_empty() {
+            return vec![];
+        }
+        let list: Vec<serde_json::Value> =
+            self.files.iter().map(|f| serde_json::json!({"id": f.id, "name": f.name, "ext": f.ext})).collect();
+        let mut out = vec![(
+            "shared/files.json".to_string(),
+            serde_json::to_vec(&serde_json::json!({"files": list, "next": self.next_file})).unwrap_or_default(),
+        )];
+        out.extend(self.files.iter().map(|f| (format!("shared/file/{}", f.id), (*f.bytes).clone())));
+        out
+    }
+    /// Loads the files saved by `file_entries`. Projects saved before the files moved
+    /// here kept them in the Library tab's entries (`library/library.json`,
+    /// `library/file/<id>`), so those are read too. A saved list replaces the current
+    /// one, as the Library's own list did before the move (only documents that hold
+    /// the Library have one); entries without a list leave the files alone.
+    pub fn load_file_entries(&mut self, all: &HashMap<String, Vec<u8>>) {
+        let Some((key, dir)) = [("shared/files.json", "shared/file"), ("library/library.json", "library/file")]
+            .into_iter()
+            .find(|(k, _)| all.contains_key(*k))
+        else {
+            return;
+        };
+        let Some(v) = all.get(key).and_then(|b| crate::project::parse::<serde_json::Value>(b)) else {
+            crate::project::note_damage(key);
+            return;
+        };
+        self.files.clear();
+        self.next_file = 0;
+        for f in v["files"].as_array().into_iter().flatten() {
+            let id = f["id"].as_u64().unwrap_or(0) as u32;
+            match all.get(&format!("{dir}/{id}")) {
+                Some(b) => self.files.push(SharedFile {
+                    id,
+                    name: f["name"].as_str().unwrap_or("file").into(),
+                    ext: f["ext"].as_str().unwrap_or("bin").into(),
+                    bytes: Arc::new(b.clone()),
+                    rev: 1,
+                }),
+                None => crate::project::note_damage(format!("{dir}/{id}")),
+            }
+        }
+        let top = self.files.iter().map(|f| f.id + 1).max().unwrap_or(1);
+        self.next_file = self.next_file.max(v["next"].as_u64().unwrap_or(1) as u32).max(top);
+    }
     pub fn reset(&mut self) {
+        self.files.clear();
+        self.next_file = 0;
+        self.reset_textures();
+    }
+    /// Only the textures: shared files are saved with the Library, so a new Paint file must not drop them.
+    pub fn reset_textures(&mut self) {
         self.textures.clear();
-        self.next_id = 0;
+        // next_id keeps counting: a new canvas with an old id picked up what modules still kept for the old one.
         let mut l = evlog();
         l.shadow.clear();
         l.push(SharedEvent::Reset);
@@ -215,6 +334,17 @@ pub fn request_tab(id: &str) {
         *n = Some(id.to_string());
     }
 }
+static BESIDE_REQ: Mutex<Option<String>> = Mutex::new(None);
+/// Opens module `id` in its own window beside the current one (Paint's Ref board button, QA-0136), or brings that
+/// window forward when it is already out.
+pub fn request_beside(id: &str) {
+    if let Ok(mut n) = BESIDE_REQ.lock() {
+        *n = Some(id.to_string());
+    }
+}
+pub fn take_beside_request() -> Option<String> {
+    BESIDE_REQ.lock().ok().and_then(|mut n| n.take())
+}
 static OPEN_FILE: Mutex<Option<std::path::PathBuf>> = Mutex::new(None);
 pub fn request_open_file(path: &Path) {
     if let Ok(mut n) = OPEN_FILE.lock() {
@@ -223,6 +353,24 @@ pub fn request_open_file(path: &Path) {
 }
 pub fn take_open_file() -> Option<std::path::PathBuf> {
     OPEN_FILE.lock().ok().and_then(|mut n| n.take())
+}
+static BACK_IS_UNDO: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// A canvas where a pen's Back button should undo calls this each frame it is true (QA-0070): the Shell then leaves
+/// Alt+Left (what many tablet drivers send for it) alone instead of going back to Home. A frame without the call ends it.
+pub fn set_back_is_undo(ctx: &egui::Context, on: bool) {
+    let at = if on { ctx.cumulative_frame_nr().max(1) } else { 0 };
+    BACK_IS_UNDO.store(at, std::sync::atomic::Ordering::Relaxed);
+}
+pub fn back_is_undo(ctx: &egui::Context) -> bool {
+    let at = BACK_IS_UNDO.load(std::sync::atomic::Ordering::Relaxed);
+    at != 0 && ctx.cumulative_frame_nr().saturating_sub(at) <= 1
+}
+static NEW_FILE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn request_new_file() {
+    NEW_FILE.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+pub fn take_new_file() -> bool {
+    NEW_FILE.swap(false, std::sync::atomic::Ordering::Relaxed)
 }
 static NEW_TAB: Mutex<Option<(String, std::path::PathBuf)>> = Mutex::new(None);
 pub fn request_new_tab(id: &str, path: &Path) {
@@ -234,7 +382,7 @@ pub fn take_new_tab() -> Option<(String, std::path::PathBuf)> {
     NEW_TAB.lock().ok().and_then(|mut n| n.take())
 }
 pub fn take_tab_request() -> Option<String> {
-    TAB_REQ.lock().ok().and_then(|mut n| n.take()).or_else(library::take_nav_request)
+    TAB_REQ.lock().ok().and_then(|mut n| n.take()).or_else(crate::project::assets::take_nav_request)
 }
 
 pub mod mailbox {
@@ -260,17 +408,40 @@ pub mod mailbox {
     }
 }
 
-pub trait AsAnyMut {
-    fn as_any_mut_(&mut self) -> &mut dyn Any;
+/// Why a file is handed to `Tab::open`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum OpenAs {
+    /// Dropped or opened while the user looks at this tab: the tab may add it to
+    /// the current document (a dropped picture as a new layer).
+    Here,
+    /// The tab the user looks at refused it, or the file opens in a new tab: open it
+    /// as this tab's own document.
+    Other,
+    /// A file from the asset library, edited in place: saving writes back to it.
+    InPlace,
 }
-impl<T: Any> AsAnyMut for T {
-    fn as_any_mut_(&mut self) -> &mut dyn Any {
-        self
+
+/// Runs the tab's actions whose keys were pressed this frame. The shell calls it
+/// just before drawing the tab, so a key acts on the tab the user looks at.
+pub fn run_pressed_actions(tab: &mut dyn Tab, ctx: &egui::Context, cx: &mut TabCtx) {
+    let actions = tab.actions();
+    if actions.is_empty() {
+        return;
     }
-}
-#[cfg(test)]
-pub fn tab_mut<T: Tab + 'static>(tabs: &mut [Box<dyn Tab>]) -> Option<&mut T> {
-    tabs.iter_mut().find_map(|t| t.as_any_mut().downcast_mut::<T>())
+    // A shortcuts editor is waiting for keys: they are the new keys, not a command.
+    if crate::ui::shortcuts_window::recording(ctx) {
+        return;
+    }
+    let typing = ctx.egui_wants_keyboard_input();
+    let tab_id = tab.id();
+    for a in actions {
+        let keys = crate::ui::keymap::keys(tab_id, a);
+        if ctx.input_mut(|i| a.pressed_with(keys, i, typing)) {
+            let place = crate::suite::MODULES.iter().find(|m| m.tabs.contains(&tab_id)).map_or(tab_id, |m| m.id);
+            crate::ui::usage::used_keys(place, a.label);
+            tab.run(a, cx);
+        }
+    }
 }
 
 pub struct TabCtx<'a> {
@@ -310,7 +481,14 @@ impl Level {
         }
     }
 }
-static NOTES: Mutex<Vec<(Level, String)>> = Mutex::new(Vec::new());
+// A message for the toast and the Messages page; `detail` is the long text (an engine log) that only the page shows.
+#[derive(Clone, Debug)]
+pub struct Notice {
+    pub level: Level,
+    pub msg: String,
+    pub detail: Option<String>,
+}
+static NOTES: Mutex<Vec<Notice>> = Mutex::new(Vec::new());
 static PROJECT: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
 pub fn project_path() -> Option<std::path::PathBuf> {
     PROJECT.lock().ok().and_then(|p| p.clone())
@@ -331,7 +509,7 @@ impl Drop for Working {
         if let Ok(mut list) = WORK.lock() {
             list.retain(|(id, _)| *id != self.0);
         }
-        if let Some(ctx) = fd::ctx() {
+        if let Some(ctx) = crate::ui::files::ctx() {
             ctx.request_repaint();
         }
     }
@@ -350,17 +528,21 @@ pub fn work_now() -> Vec<String> {
 }
 
 pub fn notify(level: Level, msg: impl Into<String>) {
+    notify_detail(level, msg, None);
+}
+// Like `notify`, with the full text behind the message (shown, with a Copy button, on the Messages page that a click on the toast opens).
+pub fn notify_detail(level: Level, msg: impl Into<String>, detail: Option<String>) {
     let m = msg.into();
     if m.trim().is_empty() {
         return;
     }
     if let Ok(mut n) = NOTES.lock() {
         if n.len() < 64 {
-            n.push((level, m));
+            n.push(Notice { level, msg: m, detail });
         }
     }
 }
-pub fn take_notes() -> Vec<(Level, String)> {
+pub fn take_notes() -> Vec<Notice> {
     NOTES.lock().map(|mut n| std::mem::take(&mut *n)).unwrap_or_default()
 }
 pub fn flush_status(s: &mut String) {
@@ -399,6 +581,7 @@ pub fn is_keyboard_owner(id: egui::Id) -> bool {
     KEY_OWNERS.lock().is_ok_and(|v| v.contains(&id))
 }
 static RAW_KEY_OWNERS: Mutex<Vec<egui::Id>> = Mutex::new(Vec::new());
+/// A canvas that wants every key (a game view, a code editor) registers here; the Shell then takes no shortcut while it has focus.
 pub fn raw_key_owner(id: egui::Id) {
     keyboard_owner(id);
     if let Ok(mut v) = RAW_KEY_OWNERS.lock() {
@@ -411,110 +594,210 @@ pub fn raw_keys_focused(ctx: &egui::Context) -> bool {
     ctx.memory(|m| m.focused()).is_some_and(|id| RAW_KEY_OWNERS.lock().is_ok_and(|v| v.contains(&id)))
 }
 
-pub trait Tab: AsAnyMut {
+/// One tab of a module. Every method below says what it is for; methods not yet
+/// reviewed are listed in docs/refactor.md ("Review the Tab trait").
+pub trait Tab {
+    /// The tab's id, the same string as its entry in the tab table (`shell::tab_table`).
+    /// The shell uses it to find the tab's title, description and module, and to
+    /// remember which tabs are open.
     fn id(&self) -> &'static str;
-    fn title(&self) -> &'static str;
+    /// Draws the tab. Called every frame while the tab is shown.
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx);
-    #[cfg(test)]
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self.as_any_mut_()
+    /// Called once when the tab becomes shown (opened, or switched back to).
+    fn on_show(&mut self, _ctx: &egui::Context) {}
+    /// True when Ctrl+N (New file, docs/design.md Shortcuts) makes a new document inside this tab, as in its field's
+    /// apps (Paint: the New canvas window, adding a canvas to the project). The shell then leaves the key to the tab,
+    /// which handles it in `ui`, and starts no new project. Default false: the shell's New project.
+    fn claims_new_key(&self) -> bool {
+        false
     }
+    /// Called once when the tab stops being shown (switched away, or popped out).
+    /// Stop what should not carry on unseen: playback, recording, game input.
+    fn on_hide(&mut self, _ctx: &egui::Context) {}
+    /// Called every frame while the tab is not shown, for work that must keep
+    /// running in the background (e.g. Board's live sync). Keep it cheap.
+    fn while_hidden(&mut self, _ctx: &egui::Context) {}
+    /// OLD, to delete (docs/refactor.md, "One undo"): true makes the shell take
+    /// snapshots of this tab for undo. Tabs move to recorded steps at their rework.
     fn shell_undo(&self) -> bool {
         false
     }
+    /// OLD, to delete with `shell_undo`: the data a snapshot keeps (default: the saved data).
     fn undo_entries(&self, cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         self.save_entries(cx)
     }
+    /// OLD, to delete with `shell_undo`: puts a snapshot back (default: loads it like a save).
     fn undo_restore(&mut self, entries: &std::collections::HashMap<String, Vec<u8>>, cx: &mut TabCtx) {
         self.load_entries(entries, cx)
     }
+    /// What the tab can do (`ui::actions::Action`): the shell lists them in the
+    /// command palette and F1, and runs one through `run` when its keys are pressed;
+    /// buttons take their tooltip from it. Replaces `help`, `commands` and
+    /// `run_command` at each tab's rework.
+    fn actions(&self) -> &'static [crate::ui::actions::Action] {
+        &[]
+    }
+    /// Runs one of `actions` (picked in the palette or by its keys).
+    fn run(&mut self, _action: &crate::ui::actions::Action, _cx: &mut TabCtx) {}
+    /// The tab's menus in the shell's one menu (the menu button at the left of the top bar), after File: Edit, View
+    /// and so on. Draw each with `theme::menu_text`; inside the shell's menu it opens as a submenu. A tab without
+    /// menus leaves this empty and the shell's menu shows just File.
+    fn menus(&mut self, _ui: &mut egui::Ui, _cx: &mut TabCtx) {}
+    /// True when `file_items` draws something: the shell then puts them in File under the module's name.
+    fn has_file_items(&self) -> bool {
+        false
+    }
+    /// The tab's own entries of the shell's File menu (New canvas…, Delete canvas…), under the shell's own.
+    fn file_items(&mut self, _ui: &mut egui::Ui, _cx: &mut TabCtx) {}
+    /// The tab's controls at the right end of the shell's top bar, laid out right to left: add the main action
+    /// (Export) first so it is right-most. Keep it to the main action; the rest belongs in `menus`.
+    fn bar_end(&mut self, _ui: &mut egui::Ui, _cx: &mut TabCtx) {}
+    /// OLD, replaced by `actions`: free text for the F1 window, shown while a tab
+    /// has no actions.
     fn help(&self) -> &'static str {
         ""
     }
+    /// Opens a file; `how` says why it came. Return true if the tab took it, false
+    /// if it is not for this tab (the shell then tries the next tab or module).
+    /// The default calls the OLD methods below; tabs override `open` at their rework.
+    fn open(&mut self, p: &Path, how: OpenAs, cx: &mut TabCtx) -> bool {
+        match how {
+            OpenAs::Here => self.open_path_active(p, cx),
+            OpenAs::Other => self.open_path(p, cx),
+            OpenAs::InPlace => self.open_asset_file(p, cx),
+        }
+    }
+    /// OLD, to merge into `open` (OpenAs::Here) at the tab's rework.
     fn open_path_active(&mut self, p: &Path, cx: &mut TabCtx) -> bool {
         self.open_path(p, cx)
     }
+    /// OLD, to merge into `open` (OpenAs::Other) at the tab's rework.
     fn open_path(&mut self, _p: &Path, _cx: &mut TabCtx) -> bool {
         false
     }
+    /// The tab's document as named entries: one JSON document plus binary files
+    /// (build them with `project::entries::Entries`). The shell prefixes each name
+    /// with the tab id and writes them into the document or project file. A panic
+    /// here is caught and the tab reported as not saved.
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         vec![]
     }
+    /// Gets back what `save_entries` returned, names without the tab id (read them
+    /// with `project::entries::Loaded`). A panic here is caught.
     fn load_entries(&mut self, _entries: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {}
+    /// OLD, to delete (docs/refactor.md, "One export on save"): runs after a
+    /// successful save; its two users (Model's Godot sync, Rig 2D's export target)
+    /// move to `export_files` with `ForgeFile::to_folder` at their rework.
     fn after_save(&mut self, _cx: &mut TabCtx) {}
+    /// OLD, to delete with `after_save`: true when the tab writes its own export on
+    /// save, so the shell does not tell the user to export by hand.
     fn exports_itself_on_save(&self) -> bool {
         false
     }
+    /// Empties the tab for a new document, or before another one is opened. Return
+    /// true if you did it in place (to keep what is slow to rebuild, such as GPU
+    /// resources), false to let the shell build a new tab. After a reset in place,
+    /// `revision` must differ from before.
     fn reset(&mut self, _cx: &mut TabCtx) -> bool {
         false
     }
+    /// Runs after New (Ctrl+N, File > New) emptied the tab, not after the resets before an Open: a tab whose empty
+    /// state has nothing to work on starts the new document here (Paint opens its New canvas window).
+    fn started_new(&mut self, _cx: &mut TabCtx) {}
+    /// A number that changes on every change to the document, used to tell unsaved
+    /// work, to skip unchanged undo snapshots and asset lists. It must change on
+    /// every change, or unsaved work can be lost when closing: with recorded undo
+    /// steps return `Some(steps.revision())`. None lets the shell compare whole
+    /// saves instead (correct, but slow for big documents).
     fn revision(&self) -> Option<u64> {
         None
     }
-    fn unsaved_work(&self) -> bool {
-        false
+    /// For tabs that edit files on disk in place (Code, Forge) instead of a Kiln
+    /// document: the files with changes not yet written. The shell shows them as
+    /// unsaved work and names them when asking to save before closing.
+    fn unsaved_files(&self) -> Vec<std::path::PathBuf> {
+        vec![]
     }
-    fn save_work(&mut self) {}
+    /// Writes every file `unsaved_files` lists. Called when the user chooses Save
+    /// before closing.
+    fn save_files(&mut self) {}
+    /// OLD, replaced by `actions`: (label, id) pairs for the command palette.
     fn commands(&self) -> Vec<(String, String)> {
         vec![]
     }
+    /// OLD, replaced by `run`: runs a `commands` id.
     fn run_command(&mut self, _id: &str) {}
+    /// Undo (or redo) the tab's last step. Return true if the tab handled it; false lets
+    /// the shell try snapshots (old) and then pass Ctrl+Z on to the focused text field.
     fn undo_step(&mut self, _redo: bool) -> bool {
         false
     }
-    fn assets(&self) -> Vec<library::Provided> {
+    /// What this tab offers to the rest of Kiln (sounds, sprites, dialogues...), read
+    /// regularly by the shell (skipped while `revision` is unchanged) and listed in the
+    /// Library. Each item makes its files only when someone asks for them.
+    fn assets(&self) -> Vec<crate::project::assets::Provided> {
         vec![]
     }
-    fn ready(&self) -> bool {
+    /// Only for tests and automated screenshots, never used by the app: true once
+    /// the tab shows its real content (document loaded, first frame drawn), so a
+    /// screenshot is not taken half-loaded.
+    fn loaded(&self) -> bool {
         true
     }
+    /// OLD, to merge into `example` at the tab's rework: sample content for the tab.
     fn test_scenario(&mut self, _cx: &mut TabCtx) {}
+    /// Going away (docs/refactor.md): true only for the shell's stand-in for a tab
+    /// that is not built yet. Real tabs keep the default.
     fn placeholder(&self) -> bool {
         false
     }
-    fn hidden(&mut self, _ctx: &egui::Context) {}
-    fn doc_name(&self) -> Option<String> {
+    /// The file name to suggest the first time a new document is saved, taken from
+    /// the document itself (a title, or the file it was imported from). None lets
+    /// the shell suggest one from the project and module names.
+    fn suggested_name(&self) -> Option<String> {
         None
     }
-    fn asset_bytes(&mut self, _ext: &str, _cx: &mut TabCtx) -> Option<Result<Vec<u8>, String>> {
+    /// OLD, to delete (docs/refactor.md, "One export on save"): the bytes of a model
+    /// opened in place, used only by Forge's write-back for .glb. A tab opened with
+    /// `OpenAs::InPlace` returns that file from `export_files` with `to_folder` instead.
+    fn asset_bytes(&mut self, _ext: &str, _cx: &mut TabCtx) -> Option<anyhow::Result<Vec<u8>>> {
         None
     }
+    /// OLD, to merge into `open` (OpenAs::InPlace) at the tab's rework.
     fn open_asset_file(&mut self, p: &Path, cx: &mut TabCtx) -> bool {
         self.open_path_active(p, cx)
     }
+    /// Files to write after a successful save; the shell writes them in the
+    /// background. `for_game` is true when the project has a game that updates on
+    /// save: then return the files the game needs. Whatever `for_game` says, return
+    /// the files headed to a folder the user chose (`ForgeFile::to_folder`), such as
+    /// a Godot folder or an export target. `stem` is the saved file's name without
+    /// extension. Exports belong here, never in `save_entries` (which also runs for
+    /// autosaves and change checks).
+    fn export_files(&mut self, for_game: bool, stem: &str, cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
+        if for_game { self.forge_files(stem, cx) } else { vec![] }
+    }
+    /// OLD, to merge into `export_files` at each tab's rework (docs/refactor.md,
+    /// "One export on save"): the files the game needs, asked only when there is a game.
     fn forge_files(&mut self, _stem: &str, _cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
         vec![]
     }
-    fn takes_drop(&self, _p: &Path) -> bool {
+    /// True when the tab's own UI already handles this dropped file where it was
+    /// dropped (Scribe puts a picture at the drop point); the shell then does
+    /// nothing more with it, so the file is not opened twice.
+    fn catches_drop(&self, _p: &Path) -> bool {
         false
     }
-    fn load_example(&mut self, cx: &mut TabCtx) {
-        self.test_scenario(cx);
-    }
-    #[cfg(test)]
-    fn make_example(&mut self, cx: &mut TabCtx) {
+    /// Fills the tab with its example, built in code (no example files ship). The
+    /// same content serves users (the Example menu), tests and the windowless
+    /// screenshots, so tests check what users see. The default calls the OLD methods.
+    fn example(&mut self, cx: &mut TabCtx) {
         self.load_example(cx);
     }
-    fn background(&mut self, _ctx: &egui::Context) {}
-}
-
-#[cfg(test)]
-pub struct Placeholder {
-    pub id: &'static str,
-    pub title: &'static str,
-}
-#[cfg(test)]
-impl Tab for Placeholder {
-    fn id(&self) -> &'static str {
-        self.id
-    }
-    fn title(&self) -> &'static str {
-        self.title
-    }
-    fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
-        ui.centered_and_justified(|ui| {
-            ui.label(format!("{} - not ported to the native app yet", self.title));
-        });
+    /// OLD, to merge into `example` at the tab's rework: a richer example than
+    /// `test_scenario` (6 tabs).
+    fn load_example(&mut self, cx: &mut TabCtx) {
+        self.test_scenario(cx);
     }
 }
 
@@ -557,6 +840,7 @@ pub fn origin_label(id: &str) -> String {
         "engine" => "Forge",
         "code" => "Code",
         "uidesign" => "UI",
+        "translate" => "Translate",
         "pixel_art" => "Pixel",
         "import" => "Imported",
         "scenes" => "Scenes",

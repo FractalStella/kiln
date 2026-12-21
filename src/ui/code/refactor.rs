@@ -1,3 +1,4 @@
+use anyhow::Context as _;
 pub fn calls(line: &str, name: &str) -> bool {
     let trimmed = line.trim_start();
     if defines(line, name) || trimmed.starts_with('#') {
@@ -27,9 +28,9 @@ pub fn defines(line: &str, name: &str) -> bool {
     after_func.is_some_and(|rest| rest.strip_prefix(name).is_some_and(|r| r.trim_start().starts_with('('))) || csharp
 }
 
-pub fn extract_function(text: &str, from: usize, to: usize, name: &str) -> Result<String, String> {
+pub fn extract_function(text: &str, from: usize, to: usize, name: &str) -> anyhow::Result<String> {
     if !name.chars().all(|c| c.is_alphanumeric() || c == '_') || name.is_empty() || name.starts_with(|c: char| c.is_ascii_digit()) {
-        return Err("Use a name made of letters, digits and _".into());
+        return Err(anyhow::anyhow!("Use a name made of letters, digits and _"));
     }
     let lines: Vec<&str> = text.split('\n').collect();
     let (first, _) = super::text::line_col(text, from);
@@ -38,16 +39,16 @@ pub fn extract_function(text: &str, from: usize, to: usize, name: &str) -> Resul
         last -= 1;
     }
     let (start, end) =
-        crate::ember::ide::function_range(text, crate::ember::Style::Gd, first as u32).ok_or("Select lines inside a function")?;
+        crate::ember::ide::function_range(text, crate::ember::Style::Gd, first as u32).context("Select lines inside a function")?;
     let (start, end) = (start as usize, end as usize);
     if first <= start || last > end {
-        return Err("Select whole lines inside one function body".into());
+        return Err(anyhow::anyhow!("Select whole lines inside one function body"));
     }
     let picked: Vec<&str> = lines[first..=last].to_vec();
     let indent: String =
         picked.iter().find(|l| !l.trim().is_empty()).map(|l| l.chars().take_while(|c| c.is_whitespace()).collect()).unwrap_or_default();
     if picked.iter().any(|l| !l.trim().is_empty() && !l.starts_with(&indent)) {
-        return Err("The selection must not start inside a block it leaves".into());
+        return Err(anyhow::anyhow!("The selection must not start inside a block it leaves"));
     }
     let word_in = |hay: &[&str], word: &str| {
         hay.iter().any(|l| {
@@ -65,7 +66,7 @@ pub fn extract_function(text: &str, from: usize, to: usize, name: &str) -> Resul
         .filter_map(|l| l.trim_start().strip_prefix("var ").map(|r| r.split([':', '=', ' ']).next().unwrap_or("").to_string()))
         .collect();
     if declared_inside.iter().any(|v| word_in(&lines[last + 1..=end], v)) {
-        return Err("A variable made in the selection is used after it. Move that use into the selection first".into());
+        return Err(anyhow::anyhow!("A variable made in the selection is used after it. Move that use into the selection first"));
     }
     let header = lines[start];
     let mut known: Vec<String> = Vec::new();
@@ -90,7 +91,7 @@ pub fn extract_function(text: &str, from: usize, to: usize, name: &str) -> Resul
     let mut body: Vec<String> =
         picked.iter().map(|l| if l.trim().is_empty() { String::new() } else { format!("\t{}", &l[indent.len()..]) }).collect();
     if body.iter().all(|l| l.trim().is_empty()) {
-        return Err("Select some code first".into());
+        return Err(anyhow::anyhow!("Select some code first"));
     }
     let tail = if lines[end].trim().is_empty() { end } else { end + 1 };
     let mut out: Vec<String> = Vec::new();

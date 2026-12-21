@@ -1,0 +1,553 @@
+//! Paint's keyboard shortcuts and the canvas: view, pointer and tool input.
+use super::*;
+use crate::gfx::brush::settings::key;
+
+/// How far, in points, an Alt + right press must move before it sizes the tip instead of picking a colour.
+const SIZE_DRAG_SLOP: f32 = 3.0;
+
+/// A canvas area smaller than this (in points) is the empty one from before the first frame.
+const HAD_AREA: f32 = 1.0;
+/// The least change of the canvas area's size that counts as a resize.
+const AREA_CHANGED: f32 = 0.5;
+
+impl Paint {
+    /// The end of a press on the canvas: the drag is done.
+    fn pointer_up(&mut self, d: &mut Doc) {
+        self.end_draw(d);
+        self.drag_button = None;
+        self.tile_off = (0, 0);
+        self.fine = None;
+        self.assist_track = None;
+        self.shift_held = false;
+        self.pressure = None;
+    }
+    pub(super) fn handle_keys(&mut self, ui: &egui::Ui, doc: &mut Doc) {
+        let ctx = ui.ctx();
+        let (events, mods) = ctx.input(|i| (i.events.clone(), i.modifiers));
+        let spring_key = self
+            .spring
+            .is_some()
+            .then(|| crate::ui::keymap::keys(super::actions::TAB, super::actions::tool_action(self.tool)).map(|k| k.logical_key))
+            .flatten();
+        // A held momentary tool's key is let go of even while a text field has the keys, so the tool does not stick.
+        if events.iter().any(|e| matches!(e, egui::Event::Key { key, pressed: false, .. } if Some(*key) == spring_key)) {
+            if let Some((t, at, used)) = self.spring.take() {
+                if used || at.elapsed() > SPRING {
+                    self.tool = t;
+                }
+            }
+        }
+        if ctx.text_edit_focused() {
+            return;
+        }
+        let mut copied = false;
+        let mut pasted = false;
+        for e in &events {
+            match e {
+                // A pen's Back button arrives as Alt+Left, Browser Back or the mouse's Back button: it undoes (QA-0070);
+                // Forward redoes. Only over the canvas, as elsewhere they belong to what is under the pointer.
+                egui::Event::Key { key: egui::Key::BrowserBack, pressed: true, .. } if self.back_undoes => self.undo(doc),
+                egui::Event::Key { key: egui::Key::BrowserForward, pressed: true, .. } if self.back_undoes => self.redo(doc),
+                egui::Event::Key { key: egui::Key::ArrowLeft, pressed: true, modifiers, repeat: false, .. }
+                    if modifiers.alt && !modifiers.command && !modifiers.shift && self.back_undoes =>
+                {
+                    self.undo(doc)
+                }
+                egui::Event::Copy => {
+                    self.copy_sel(doc);
+                    copied = true;
+                }
+                egui::Event::Cut => {
+                    self.copy_sel(doc);
+                    self.clear_sel(doc);
+                    copied = true;
+                }
+                egui::Event::Paste(_) if !pasted => {
+                    pasted = true;
+                    self.paste(doc);
+                }
+                egui::Event::Key { key, pressed: true, modifiers, repeat, .. }
+                    if !*repeat || (modifiers.command && matches!(key, egui::Key::Z | egui::Key::Y)) =>
+                {
+                    use egui::Key as K;
+                    if modifiers.command {
+                        match key {
+                            K::Z if modifiers.shift => self.redo(doc),
+                            K::Z => self.undo(doc),
+                            K::Y => self.redo(doc),
+                            // A picture alone on the clipboard sends no Paste text event, only the key.
+                            K::V if !modifiers.shift && !pasted => {
+                                pasted = true;
+                                self.paste(doc);
+                            }
+                            K::C if !modifiers.shift && !copied => self.copy_sel(doc),
+                            K::X if !copied => {
+                                self.copy_sel(doc);
+                                self.clear_sel(doc);
+                            }
+                            _ => {}
+                        }
+                        continue;
+                    }
+                    match key {
+                        K::Enter if self.xform.is_some() => self.xform_commit(doc),
+                        K::Escape if self.xform.is_some() => self.xform_cancel(doc),
+                        K::Enter if !self.outline.is_empty() => self.poly_close(doc),
+                        K::Escape if !self.outline.is_empty() => self.outline.clear(),
+                        K::Backspace if self.xform.is_some() => {}
+                        K::Backspace => {
+                            if !self.assist_remove_picked(doc) {
+                                self.clear_sel(doc);
+                            }
+                        }
+                        K::Escape => self.deselect(),
+                        _ => {}
+                    }
+                }
+                _ => {}
+            }
+        }
+        let _ = mods;
+    }
+
+    /// In the 3x3 preview a selection started in any of the nine copies belongs to the middle one (QA-0072): the offset
+    /// that moves the click into it. Other tools, and every tool without the preview, get none.
+    pub(super) fn tile_origin(&self, doc: &Doc, x: i32, y: i32) -> (i32, i32) {
+        if self.opts.tile && self.tool.selects() {
+            (x.div_euclid(doc.buf.w) * doc.buf.w, y.div_euclid(doc.buf.h) * doc.buf.h)
+        } else {
+            (0, 0)
+        }
+    }
+    fn stray(&self, pos: Pos2) -> bool {
+        self.pen_at.is_some_and(|(p, t)| t.elapsed().as_millis() < 400 && p.distance(pos) > 12.0)
+    }
+    fn shifted_fine(&self, pos: Pos2) -> (f32, f32) {
+        let (fx, fy) = self.to_texel_f(pos);
+        (fx - self.tile_off.0 as f32, fy - self.tile_off.1 as f32)
+    }
+    pub(super) fn canvas_ui(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) -> Option<usize> {
+        let rect = ui.available_rect_before_wrap();
+        let before = std::mem::replace(&mut self.canvas_rect, rect);
+        let resp = ui.allocate_rect(rect, Sense::click_and_drag());
+        let painter = ui.painter_at(rect);
+        // The work area around the canvas shows Kiln's background like the rest of the window (QA-0127); the canvas
+        // itself is cut out of it below.
+        painter.rect_filled(rect, 0.0, crate::theme::back_fill());
+        let Some(d) = doc.as_mut() else {
+            return crate::theme::empty_state(ui, rect, "Start a canvas", "", &["New canvas…", "Import"]);
+        };
+        if self.fit_pending {
+            self.fit(d);
+            self.fit_pending = false;
+        } else if before.width() > HAD_AREA && before.height() > HAD_AREA && (before.size() - rect.size()).abs().max_elem() > AREA_CHANGED {
+            // A dock was resized, shown or hidden: the view fits again, or keeps the picture where it was in the middle.
+            if self.fit_state == Some((self.pan, self.zoom)) && self.xform.is_none() {
+                self.fit(d);
+            } else {
+                self.pan += (rect.size() - before.size()) * 0.5;
+            }
+        }
+        self.flip_w = self.flip_view.then_some(d.buf.w as f32);
+        self.page_px = vec2(d.buf.w as f32, d.buf.h as f32);
+        let ctx = ui.ctx().clone();
+        let pointer = crate::ui::pointer::Pointer::of(&ctx);
+        self.pace = pointer.speed;
+        let own = |p: Pos2| ctx.layer_id_at(p).is_none_or(|l| l == ui.layer_id());
+        if resp.hovered() {
+            let (scroll, zd) = ctx.input(|i| (i.smooth_scroll_delta.y, i.zoom_delta()));
+            let hp = pointer.pos;
+            if let Some(p) = hp {
+                if scroll != 0.0 {
+                    self.zoom_at(p, (scroll * 0.004).exp());
+                }
+                if zd != 1.0 {
+                    self.zoom_at(p, zd);
+                }
+            }
+        }
+        self.back_undoes = resp.hovered() && self.dialog.is_none();
+        crate::modules::set_back_is_undo(&ctx, self.back_undoes);
+        let space = ctx.input(|i| i.key_down(egui::Key::Space)) && !ctx.text_edit_focused();
+        let events = crate::platform::tablet::merged(ctx.viewport_id(), &ctx.input(|i| i.events.clone()));
+        for e in events {
+            let mods = ctx.input(|i| i.modifiers);
+            let guide_ok = match &e {
+                egui::Event::PointerButton { pos, pressed: true, .. } => {
+                    rect.contains(*pos) && own(*pos) && !self.over_header(*pos) && !space && self.xform.is_none() && self.live.is_none()
+                }
+                _ => true,
+            };
+            if guide_ok && (self.sym_event(&e, d) || self.assist_event(&e, d) || self.guide_event(&e, d)) {
+                continue;
+            }
+            let inside = |p: Pos2| rect.contains(p) && own(p) && !self.over_header(p);
+            let used = match &e {
+                egui::Event::PointerButton { pos, .. } => self.xform_event(&e, d, inside(*pos), space, mods),
+                _ => self.xform_event(&e, d, false, space, mods),
+            };
+            if used {
+                continue;
+            }
+            match e {
+                egui::Event::PointerButton { pos, button, pressed: true, modifiers, .. }
+                    if rect.contains(pos)
+                        && own(pos)
+                        && !self.over_header(pos)
+                        && !self.over_ruler(pos)
+                        && self.drag.is_none()
+                        && !matches!(button, egui::PointerButton::Extra1 | egui::PointerButton::Extra2)
+                        && !self.stray(pos) =>
+                {
+                    let (x, y) = self.to_texel(pos);
+                    self.tile_off = self.tile_origin(d, x, y);
+                    let (x, y) = (x - self.tile_off.0, y - self.tile_off.1);
+                    let ((x, y), fine) = self.snapped(d, (x, y), self.shifted_fine(pos), None);
+                    self.fine = Some(fine);
+                    self.shift_held = modifiers.shift;
+                    if space && modifiers.command && button == egui::PointerButton::Primary {
+                        self.drag = Some(Drag::Zoom { anchor: pos, zoom0: self.zoom });
+                    } else if ((space && modifiers.shift) || (self.tool == Tool::Rotate && !space))
+                        && button == egui::PointerButton::Primary
+                    {
+                        let centre = self.to_screen(self.page_px.x * 0.5, self.page_px.y * 0.5);
+                        let angle0 = (pos - centre).angle();
+                        if let Some(s) = &mut self.spring {
+                            s.2 = true;
+                        }
+                        self.drag = Some(Drag::Turn { centre, angle0, rot0: self.rot });
+                    } else if button == egui::PointerButton::Middle || (space && button == egui::PointerButton::Primary) {
+                        self.drag = Some(Drag::Pan { start: pos, pan0: self.pan });
+                    } else if button == egui::PointerButton::Secondary && modifiers.alt && self.xform.is_none() && self.sizes_tip() {
+                        let (size0, opacity0) = self.tip_now();
+                        self.drag = Some(Drag::Size { start: pos, at: (x, y), size0, opacity0, moved: false });
+                    } else if (button == egui::PointerButton::Primary || button == egui::PointerButton::Secondary)
+                        && self.xform.is_none()
+                        && self.live.is_none()
+                    {
+                        self.begin_draw(
+                            d,
+                            x,
+                            y,
+                            if button == egui::PointerButton::Secondary { 2 } else { 1 },
+                            modifiers.alt,
+                            modifiers.command,
+                        );
+                    }
+                    self.drag_button = self.drag.is_some().then_some(button);
+                }
+                egui::Event::PointerButton { button: egui::PointerButton::Extra1, pressed: true, .. } if self.back_undoes => self.undo(d),
+                egui::Event::PointerButton { button: egui::PointerButton::Extra2, pressed: true, .. } if self.back_undoes => self.redo(d),
+                // Only the button that started the drag ends it.
+                egui::Event::PointerButton { pos, button, pressed: false, .. }
+                    if !self.stray(pos) && (self.drag.is_none() || self.drag_button.is_none_or(|b| b == button)) =>
+                {
+                    if let Some(Drag::Size { at, moved: false, .. }) = self.drag {
+                        self.drag = None;
+                        self.begin_draw(d, at.0, at.1, 2, true, false);
+                    }
+                    self.pointer_up(d);
+                }
+                egui::Event::PointerMoved(pos) if !self.stray(pos) => {
+                    let (x, y) = self.to_texel(pos);
+                    self.mouse = Some((x, y));
+                    let (x, y) = (x - self.tile_off.0, y - self.tile_off.1);
+                    let from = match &self.drag {
+                        Some(Drag::Draw(dr)) => Some((dr.x0, dr.y0)),
+                        _ => None,
+                    };
+                    let ((x, y), fine) = if from.is_some() {
+                        self.snapped(d, (x, y), self.shifted_fine(pos), from)
+                    } else {
+                        ((x, y), self.shifted_fine(pos))
+                    };
+                    let ((x, y), fine) = if from.is_some() { self.assist_follow((x, y), fine) } else { ((x, y), fine) };
+                    self.fine = Some(fine);
+                    let shift = ctx.input(|i| i.modifiers.shift);
+                    match &self.drag {
+                        Some(Drag::Pan { start, pan0 }) => self.pan = *pan0 + (pos - *start),
+                        Some(Drag::Zoom { anchor, zoom0 }) => {
+                            let (anchor, goal) = (*anchor, *zoom0 * ((pos.x - anchor.x) * ZOOM_DRAG_RATE).exp());
+                            self.zoom_at(anchor, goal / self.zoom);
+                        }
+                        Some(Drag::Turn { centre, angle0, rot0 }) => {
+                            let (centre, angle0, rot0) = (*centre, *angle0, *rot0);
+                            let mut rot = rot0 + (pos - centre).angle() - angle0;
+                            if shift && self.tool == Tool::Rotate {
+                                let step = ROTATE_STEP;
+                                rot = (rot / step).round() * step;
+                            }
+                            self.rot = rot.rem_euclid(std::f32::consts::TAU);
+                        }
+                        Some(Drag::Pick(b)) => {
+                            let b = *b;
+                            self.pick_at(d, x, y, b);
+                        }
+                        Some(Drag::Draw(_)) => self.move_draw(d, x, y, shift),
+                        Some(Drag::Folder { from, .. }) => {
+                            let from = *from;
+                            self.drag = Some(Drag::Folder { from, to: (x, y) });
+                        }
+                        Some(Drag::Size { start, size0, opacity0, moved, .. }) => {
+                            let (start, size0, opacity0, moved) = (*start, *size0, *opacity0, *moved);
+                            if moved || pos.distance(start) > SIZE_DRAG_SLOP {
+                                if let Some(Drag::Size { moved, .. }) = &mut self.drag {
+                                    *moved = true;
+                                }
+                                self.size_tip(size0, opacity0, pos - start);
+                            }
+                        }
+                        None => {}
+                    }
+                }
+                egui::Event::PointerGone => {
+                    self.pen_at = None;
+                    self.mouse = None;
+                    self.pressure = None;
+                }
+                egui::Event::Touch { phase, force, pos, .. } => {
+                    // A lift clears the pen's spot even when its end event carries no force, so the mouse is not
+                    // held back after the pen leaves (QA-0153).
+                    if matches!(phase, egui::TouchPhase::End | egui::TouchPhase::Cancel) {
+                        self.pen_at = None;
+                    } else if force.is_some() {
+                        self.pen_at = Some((pos, std::time::Instant::now()));
+                    }
+                    self.pressure = crate::modules::pen_force(self.pressure, phase, force);
+                    self.pen_seen |= force.is_some();
+                }
+                _ => {}
+            }
+        }
+        // A release that never came (let go outside the window, or the window lost the focus) still ends the drag.
+        // While the pen is down its system mouse copy can report stray button changes, so then only focus counts.
+        let pen_down = self.pen_at.is_some();
+        if self.drag.is_some() && ctx.input(|i| !i.focused || (!pen_down && !i.pointer.any_down())) {
+            self.pointer_up(d);
+        }
+        // A resting pen's tiny moves never reach egui (ui::pointer), so the hover spot is read from the sample.
+        if self.drag.is_none()
+            && resp.hovered()
+            && let Some(at) = pointer.pos.filter(|p| !self.stray(*p))
+        {
+            let (x, y) = self.to_texel(at);
+            self.mouse = Some((x, y));
+        }
+        self.hold_snap(d);
+        if !resp.hovered() && self.drag.is_none() {
+            self.mouse = None;
+        }
+        // A window over the canvas (New canvas, Import...) has the keys; Ctrl+Z must not undo a hidden canvas step.
+        if self.dialog.is_none() && self.live.is_none() {
+            self.handle_keys(ui, d);
+        }
+        if self.tool == Tool::Rotate && resp.double_clicked() {
+            self.rot = 0.0;
+        }
+        let mut own_cursor = false;
+        let (_, shown) = self.shown_tool();
+        if shown != self.cursor_tool {
+            self.cursor_tool = shown;
+            self.tool_flash = resp.hovered().then(std::time::Instant::now);
+        }
+        if resp.hovered() {
+            let zooming = matches!(self.drag, Some(Drag::Zoom { .. })) || (space && ctx.input(|i| i.modifiers.command));
+            let turning = matches!(self.drag, Some(Drag::Turn { .. })) || (self.tool == Tool::Rotate && !space && self.drag.is_none());
+            ctx.set_cursor_icon(if zooming {
+                egui::CursorIcon::ZoomIn
+            } else if turning {
+                egui::CursorIcon::Alias
+            } else if space {
+                egui::CursorIcon::Grab
+            } else if matches!(self.drag, Some(Drag::Pan { .. })) {
+                egui::CursorIcon::Grabbing
+            } else {
+                own_cursor = true;
+                egui::CursorIcon::None
+            });
+        }
+        self.xform_paint(d);
+        self.board_draw(&painter, ctx.pixels_per_point());
+        let (view, premul) = d.show(&self.gpu, self.opts.gpu_drawing);
+        let ppp = ctx.pixels_per_point();
+        let o = rect.min + self.pan + self.board_offset();
+        // Only the canvas itself keeps its true colours; Kiln's background shows faintly around it (QA-0127).
+        let page = vec2(d.buf.w as f32, d.buf.h as f32) * self.zoom;
+        let around = if self.opts.tile { page } else { vec2(0.0, 0.0) };
+        let reach = (page + around * 2.0) * 0.5;
+        crate::wallpaper::exclude(ERect::from_center_size(o + page * 0.5, super::view::inscribed(reach, self.rot) * 2.0).intersect(rect));
+        let sel = self.sel.unwrap_or(d.buf.full());
+        let mut flags = if self.srgb_target { canvas::F_SRGB } else { 0 };
+        if self.opts.tile {
+            flags |= canvas::F_TILE;
+        }
+        if self.opts.grid {
+            flags |= canvas::F_GRID;
+        }
+        if self.opts.hard_pixels {
+            flags |= canvas::F_HARD;
+        }
+        if self.flip_view {
+            flags |= canvas::F_FLIP_X;
+        }
+        if premul {
+            flags |= canvas::F_PREMUL;
+        }
+        let u = U {
+            canvas_origin: [o.x * ppp, o.y * ppp],
+            zoom: self.zoom * ppp,
+            ppp,
+            tex_size: [d.buf.w as f32, d.buf.h as f32],
+            flags,
+            mode: 0,
+            adj: [0.0; 4],
+            sel: [sel.x as f32, sel.y as f32, sel.w as f32, sel.h as f32],
+            m: [0.0; 4],
+            p0: [0.0; 4],
+            p1: [0.0; 4],
+            glow_col: [0.0; 4],
+            area: [0.0; 4],
+            reps: [0.0; 4],
+            turn: [self.rot.cos(), self.rot.sin(), 0.0, 0.0],
+        };
+        painter.add(egui_wgpu::Callback::new_paint_callback(rect, DrawCb { slot: 0, u, view }));
+        let z = self.zoom;
+        let w = d.buf.w as f32;
+        let flip = self.flip_view;
+        let (half, turn) = (self.half_page(), self.rot);
+        let tp = |x: f32, y: f32| {
+            let v = vec2((if flip { w - x } else { x }) * z, y * z) - half;
+            let (s, c) = turn.sin_cos();
+            o + half + vec2(v.x * c - v.y * s, v.x * s + v.y * c)
+        };
+        self.sym_draw(&painter, d, &tp);
+        self.assist_draw(&painter, d, &tp);
+        if !self.outline.is_empty() {
+            let line: Vec<Pos2> = self.outline.iter().map(|p| tp(p.0, p.1)).collect();
+            if self.opts.lasso_fill {
+                self.lasso_fill_preview(&painter, &line);
+            }
+            painter.add(egui::Shape::line(line.clone(), EStroke::new(2.0, crate::theme::BACKGROUND)));
+            painter.add(egui::Shape::line(line, EStroke::new(1.0, crate::theme::TEXT)));
+        }
+        self.guides_draw(&painter, d, &tp);
+        // Move on a folder: the canvas frame where its layers will land, shown until the release moves them (D19).
+        if let Some(Drag::Folder { from, to }) = self.drag {
+            let (dx, dy) = ((to.0 - from.0) as f32, (to.1 - from.1) as f32);
+            let (w, h) = (d.buf.w as f32, d.buf.h as f32);
+            let frame: Vec<Pos2> = [(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)].iter().map(|(x, y)| tp(x + dx, y + dy)).collect();
+            painter.add(egui::Shape::closed_line(frame.clone(), EStroke::new(2.0, crate::theme::BACKGROUND)));
+            painter.add(egui::Shape::closed_line(frame, EStroke::new(1.0, crate::theme::ACCENT)));
+        }
+        self.xform_draw(&painter);
+        if let Some(s) = self.sel {
+            let (a, b) = (tp(s.x as f32, s.y as f32), tp((s.x + s.w) as f32, (s.y + s.h) as f32));
+            // All four corners go through tp: with the view turned (QA-0143) the box is not upright on screen.
+            let (c, e) = (tp((s.x + s.w) as f32, s.y as f32), tp(s.x as f32, (s.y + s.h) as f32));
+            let mut pts = vec![a, c, b, e, a];
+            if let Some(shape) = self.active_shape() {
+                if !shape.edges.is_empty() {
+                    // A wand selection can have holes and several parts: its border is drawn line by line.
+                    for (a, b) in shape.edges.iter() {
+                        let line = [tp(s.x as f32 + a.0, s.y as f32 + a.1), tp(s.x as f32 + b.0, s.y as f32 + b.1)];
+                        painter.line_segment(line, EStroke::new(2.0, crate::theme::BACKGROUND));
+                        painter.line_segment(line, EStroke::new(1.0, crate::theme::TEXT));
+                    }
+                    pts.clear();
+                } else {
+                    pts = shape.outline.iter().map(|p| tp(s.x as f32 + p.0, s.y as f32 + p.1)).collect();
+                    pts.extend(pts.first().copied());
+                }
+            }
+            // Marching ants: the dashes slide along the border (about 8 px a second) and the view repaints to keep them moving.
+            let period = 9.0;
+            let phase = (ctx.input(|i| i.time) * 8.0).rem_euclid(period as f64) as f32;
+            painter.extend(egui::Shape::dashed_line_with_offset(&pts, EStroke::new(2.0, crate::theme::BACKGROUND), &[5.0], &[4.0], phase));
+            painter.extend(egui::Shape::dashed_line_with_offset(&pts, EStroke::new(1.0, crate::theme::TEXT), &[5.0], &[4.0], phase + 4.5));
+            // Only while the window has focus: an unfocused Paint keeps its ants still (the design rule for quiet animation).
+            if ctx.input(|i| i.focused) {
+                ctx.request_repaint_after(std::time::Duration::from_millis(60));
+            }
+        }
+        // Where the Clone stamp and Healing brush copy from: a ring with a cross, in the group colour (QA-0188).
+        if let (true, Some((sx, sy))) = (resp.hovered() || matches!(self.drag, Some(Drag::Draw(_))), self.clone_marker()) {
+            let (centre, r) = (tp(sx as f32 + 0.5, sy as f32 + 0.5), (self.tool_brush().vals.num(key::SIZE) * 0.5 * self.zoom).max(5.0));
+            let col = super::chrome::tool_colour(self.tool);
+            for (w, c) in [(3.0, crate::theme::BACKGROUND), (1.4, col)] {
+                painter.circle_stroke(centre, r, EStroke::new(w, c));
+                painter.line_segment([centre - egui::vec2(r, 0.0) * 0.5, centre + egui::vec2(r, 0.0) * 0.5], EStroke::new(w, c));
+                painter.line_segment([centre - egui::vec2(0.0, r) * 0.5, centre + egui::vec2(0.0, r) * 0.5], EStroke::new(w, c));
+            }
+        }
+        // The brush outline stays while drawing (QA-0084) and while Alt + right drag resizes the tip, so the size is seen
+        // changing; panning, zooming, turning and picking hide it. It follows the shared pointer sample: hover_pos is empty
+        // while a pen or touch is down, which hid the outline mid-stroke.
+        let shows_outline = matches!(self.drag, None | Some(Drag::Draw(_)) | Some(Drag::Size { .. }));
+        if let (Some((mx, my)), true) = (self.mouse, shows_outline) {
+            if (resp.hovered() || self.drag.is_some()) && !space {
+                let round = if self.is_soft(self.tool) {
+                    let vals = &self.tool_brush().vals;
+                    // Only a pen that touches (or a stroke under way) sizes the outline by pressure; a hovering pen shows
+                    // the brush at its full size, the one a hard press draws. The last reading is kept after a lift.
+                    let touching = self.pen_at.is_some() || self.drag.is_some();
+                    let held = self.pen_pressure.then(|| if touching { self.force() } else { 1.0 });
+                    let factor = held.map_or(1.0, |p| {
+                        crate::gfx::brush::engine::pressure_size_factor(
+                            crate::gfx::brush::settings::paint_app(vals),
+                            vals.dynm(key::SIZE_DYN),
+                            p,
+                        )
+                    });
+                    Some(vals.num(key::SIZE) * factor)
+                } else {
+                    None
+                };
+                if let Some(size) = round {
+                    if let Some(at) = pointer.pos {
+                        let r = size * 0.5 * self.zoom;
+                        if self.is_soft(self.tool) {
+                            let edge = self.tip_edge(at, r);
+                            painter.add(egui::Shape::closed_line(edge.clone(), EStroke::new(2.0, crate::theme::BACKGROUND)));
+                            painter.add(egui::Shape::closed_line(edge, EStroke::new(1.0, crate::theme::TEXT)));
+                        } else {
+                            painter.circle_stroke(at, r + 1.0, EStroke::new(1.0, crate::theme::BACKGROUND));
+                            painter.circle_stroke(at, r, EStroke::new(1.0, crate::theme::TEXT));
+                        }
+                    }
+                } else {
+                    let sz = if self.tool.kind() == ToolKind::Pixel { self.tool_tip().size } else { 1 };
+                    let off = -((sz - 1) / 2);
+                    let (x0, y0, x1, y1) = ((mx + off) as f32, (my + off) as f32, (mx + off + sz) as f32, (my + off + sz) as f32);
+                    // Drawn as four turned corners, so the box stays square when the view is turned (QA-0143).
+                    let box_pts = vec![tp(x0, y0), tp(x1, y0), tp(x1, y1), tp(x0, y1), tp(x0, y0)];
+                    painter.add(egui::Shape::line(box_pts.clone(), EStroke::new(3.0, crate::theme::BACKGROUND)));
+                    painter.add(egui::Shape::line(box_pts, EStroke::new(1.0, crate::theme::TEXT)));
+                }
+            }
+        }
+        if let (Some((mx, my)), true) =
+            (self.mouse, resp.hovered() && (ctx.input(|i| i.modifiers.alt) && !self.tool.selects() || self.tool == Tool::Pick))
+        {
+            if let Some((sx, sy)) = self.sample_xy(d, mx, my) {
+                crate::texgen::ui::loupe(
+                    &painter,
+                    ERect::from_center_size(tp(mx as f32 + 0.5, my as f32 + 0.5), egui::vec2(self.zoom, self.zoom)),
+                    rect,
+                    self.c1,
+                    d.seen(sx, sy),
+                );
+            }
+        }
+        if let Some(Drag::Size { start, moved: true, .. }) = self.drag {
+            let (size, opacity) = self.tip_now();
+            cursor::size_ring(&painter, start, size * self.zoom * 0.5, size, opacity);
+        }
+        if let (true, Some(at)) = (own_cursor, pointer.pos) {
+            self.draw_cursor(&painter, &ctx, at);
+        }
+        if self.drag.is_some() || d.push_at.get().is_some() {
+            ctx.request_repaint();
+        }
+        None
+    }
+}

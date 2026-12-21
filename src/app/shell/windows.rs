@@ -1,9 +1,17 @@
 use super::*;
 
+pub(super) const HELP_TITLE: &str = "Help and shortcuts";
+
+enum SaveStep {
+    Saved,
+    Working,
+    Waiting,
+}
+
 impl Shell {
     pub(super) fn help_window(&mut self, ctx: &egui::Context) {
         let mut open = self.help;
-        egui::Window::new("Help and shortcuts").open(&mut open).default_width(580.0).default_height(540.0).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| { theme::window_heat(ui);
+        egui::Window::new(HELP_TITLE).open(&mut open).default_width(580.0).default_height(540.0).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| { theme::window_heat(ui);
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.strong("Project (everywhere)");
                 ui.monospace("Ctrl+K - go to a workspace, tool or command        Ctrl + / Ctrl - - interface size\nCtrl+, - Preferences (Settings is at the top right, next to your account and Help)");
@@ -13,8 +21,37 @@ impl Shell {
                 ui.label("Projects autosave every 2 minutes while there are unsaved changes; after a crash the work is offered back on the next start. A dot in the window title means unsaved changes.");
                 let order: Vec<usize> = if self.module.is_some() { std::iter::once(self.cur).chain(self.scope().into_iter().filter(|i| *i != self.cur)).collect() } else { vec![] };
                 if self.module.is_none() { ui.separator(); ui.label("On the Kiln tab: click a module's brick to open it as a tab, right-click it for its recent files; the empty cell adds a module; recent files are on the left. Alt+Left comes back to the Kiln tab and leaves the module's work open."); }
-                for i in order { ui.separator(); let h = self.tabs[i].help(); ui.strong(format!("{}{}", self.tabs[i].title(), if i == self.cur { "  (current)" } else { "" }));
-                    if h.is_empty() { ui.weak("no shortcuts listed"); } else { ui.monospace(h); } }
+                for i in order {
+                    ui.separator();
+                    let id = self.tabs[i].id();
+                    ui.strong(format!("{}{}", tab_title(id), if i == self.cur { "  (current)" } else { "" }));
+                    let blurb = tab_blurb(id);
+                    if !blurb.is_empty() {
+                        ui.label(blurb);
+                    }
+                    // Built from the tab's actions; tabs not reworked yet still show their help text.
+                    let rows: Vec<(String, &str)> = self.tabs[i]
+                        .actions()
+                        .iter()
+                        .filter_map(|a| {
+                            let how: Vec<String> =
+                                crate::ui::keymap::keys_label(id, a).into_iter().chain(a.mouse.map(str::to_string)).collect();
+                            (!how.is_empty()).then(|| (how.join(" or "), a.label))
+                        })
+                        .collect();
+                    if !rows.is_empty() {
+                        theme::grid(("help_keys", i)).num_columns(2).show(ui, |ui| {
+                            for (k, what) in rows {
+                                ui.monospace(k);
+                                ui.label(what);
+                                ui.end_row();
+                            }
+                        });
+                    } else {
+                        let h = self.tabs[i].help();
+                        if h.is_empty() { ui.weak("no shortcuts listed"); } else { ui.monospace(h); }
+                    }
+                }
             });
         });
         self.help = open && !(self.help && theme::pressed_outside_windows(ctx));
@@ -34,9 +71,9 @@ impl Shell {
                         if m < 120 { format!(" from {m} min ago") } else { format!(" from {} h ago", m / 60) }
                     });
                     ui.label(format!("Kiln found work that was not saved when it last closed{age}."));
-                    let known = egui::Id::new(("recover_project", &a));
+                    let known = egui::Id::unique(("recover_project", &a));
                     let from: Option<String> = ui.data(|d| d.get_temp::<Option<String>>(known)).unwrap_or_else(|| {
-                        let found = project::read_zip(&a)
+                        let found = project::load_doc(&a)
                             .ok()
                             .and_then(|all| self.autosaved_in(&all))
                             .and_then(|f| self.project_name(f.as_deref()));
@@ -58,11 +95,7 @@ impl Shell {
                         {
                             choice = Some(0);
                         }
-                        if ui
-                            .button(egui::RichText::new("Discard").color(theme::DANGER))
-                            .on_hover_text("Delete this autosave permanently")
-                            .clicked()
-                        {
+                        if theme::btn(ui, "Discard").on_hover_text("Delete this autosave permanently").clicked() {
                             choice = Some(1);
                         }
                         if crate::theme::btn(ui, "Later").on_hover_text("Keep the file and ask again next time Kiln starts").clicked() {
@@ -90,12 +123,30 @@ impl Shell {
                 }
             }
         }
+        if self.unsaved_popped().is_none() {
+            self.unsaved_window(ctx);
+        }
+    }
+
+    pub(super) fn unsaved_popped(&self) -> Option<&'static str> {
+        match self.unsaved {
+            Some(Act::CloseTab(id) | Act::NewIn(id)) if self.is_popped(id) => Some(id),
+            _ => None,
+        }
+    }
+
+    pub(super) fn unsaved_window(&mut self, ctx: &egui::Context) {
         if let Some(act) = self.unsaved.clone() {
             let mut choice = None;
             let m = egui::Modal::new(egui::Id::unique("kiln_unsaved")).show(ctx, |ui| {
                 theme::window_heat(ui);
                 ui.set_max_width(420.0);
-                ui.heading("Save changes?");
+                ui.horizontal(|ui| {
+                    let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::hover());
+                    theme::glyph(ui.painter(), "save", r.center(), theme::WARNING);
+                    ui.heading("Save changes?");
+                });
+                ui.add_space(4.0);
                 let name = self
                     .project_path
                     .as_ref()
@@ -104,7 +155,7 @@ impl Shell {
                 let what = match act {
                     Act::Close => "before closing",
                     Act::CloseTab(_) => "before closing its tab",
-                    Act::New => "before starting a new one",
+                    Act::New | Act::NewIn(_) => "before starting a new one",
                     Act::Example => "before opening the example",
                     Act::Open(_) => "before opening another file",
                     Act::Project(_) => "before switching projects",
@@ -119,7 +170,7 @@ impl Shell {
                     .map(|m| m.title.to_string())
                     .collect();
                 let here = match act {
-                    Act::CloseTab(id) => {
+                    Act::CloseTab(id) | Act::NewIn(id) => {
                         let n = if self.module.is_some_and(|m| m.id == id) {
                             name.clone()
                         } else {
@@ -140,16 +191,32 @@ impl Shell {
                 } else {
                     ui.label(format!("{here} has changes that are not saved. Save them {what}?"));
                 }
+                // Tabs that edit files in place (Code, Forge) name the files.
+                let covered: Vec<&'static Module> = match act {
+                    Act::CloseTab(id) | Act::NewIn(id) => suite::module(id).into_iter().collect(),
+                    Act::Close | Act::Recover(_) | Act::Project(_) => suite::MODULES.iter().collect(),
+                    _ => self.module.into_iter().collect(),
+                };
+                let files: Vec<String> = covered
+                    .into_iter()
+                    .flat_map(|m| self.tabs_of(m))
+                    .flat_map(|i| self.tabs[i].unsaved_files())
+                    .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+                    .collect();
+                if !files.is_empty() {
+                    let more = if files.len() > 5 { format!(" and {} more", files.len() - 5) } else { String::new() };
+                    ui.label(format!("Unsaved files: {}{more}", files[..files.len().min(5)].join(", ")));
+                }
                 ui.add_space(8.0);
-                ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.add(crate::theme::main_button("Save")).clicked() {
                         choice = Some(0);
                     }
-                    if crate::theme::btn_any(ui, egui::RichText::new("Don't save").color(theme::DANGER)).clicked() {
-                        choice = Some(1);
-                    }
                     if crate::theme::btn(ui, "Cancel").clicked() {
                         choice = Some(2);
+                    }
+                    if crate::theme::btn_any(ui, egui::RichText::new("Don't save").color(theme::DANGER)).clicked() {
+                        choice = Some(1);
                     }
                 });
             });
@@ -160,36 +227,25 @@ impl Shell {
                 Some(0) => {
                     let todo = match act {
                         Act::Close | Act::Recover(_) | Act::Project(_) => self.dirty_modules(),
-                        Act::CloseTab(id) => suite::module(id).into_iter().collect(),
+                        Act::CloseTab(id) | Act::NewIn(id) => suite::module(id).into_iter().collect(),
                         _ => self.module.into_iter().collect(),
                     };
                     let mut waiting = false;
                     let mut working = false;
                     for m in todo {
-                        self.switch_to(Some(m));
-                        if let Some(saved) = self.save_linked() {
-                            if saved {
-                                continue;
-                            }
-                            self.unsaved = None;
-                            waiting = true;
-                            break;
-                        }
-                        if self.tab_work(m) {
-                            for i in self.tabs_of(m) {
-                                self.tabs[i].save_work();
-                            }
-                            working = true;
-                            continue;
-                        }
-                        if self.project_path.is_some() {
-                            self.save_project(ctx, false);
-                        } else if self.save_into_project() == Some(true) {
+                        let step = if self.is_popped(m.id) {
+                            self.with_module(m, |s| s.save_before(m, ctx, &act))
                         } else {
-                            self.unsaved = None;
-                            self.begin_save_dialog(ctx, Some(act.clone()));
-                            waiting = true;
-                            break;
+                            self.switch_to(Some(m));
+                            self.save_before(m, ctx, &act)
+                        };
+                        match step {
+                            SaveStep::Saved => {}
+                            SaveStep::Working => working = true,
+                            SaveStep::Waiting => {
+                                waiting = true;
+                                break;
+                            }
                         }
                     }
                     if working && !waiting {
@@ -207,6 +263,9 @@ impl Shell {
                     self.perform(act, ctx);
                 }
                 Some(2) => {
+                    if matches!(act, Act::Close) {
+                        crate::update::cancel_relaunch();
+                    }
                     if let Act::Recover(p) = act {
                         self.recover.insert(0, p);
                     }
@@ -217,8 +276,35 @@ impl Shell {
         }
     }
 
+    fn save_before(&mut self, m: &'static Module, ctx: &egui::Context, act: &Act) -> SaveStep {
+        if let Some(saved) = self.save_linked() {
+            if saved {
+                return SaveStep::Saved;
+            }
+            self.unsaved = None;
+            return SaveStep::Waiting;
+        }
+        if self.tab_work(m) {
+            for i in self.tabs_of(m) {
+                self.tabs[i].save_files();
+            }
+            return SaveStep::Working;
+        }
+        if self.project_path.is_some() {
+            self.save_project(ctx, false);
+        } else if self.save_into_project() != Some(true) {
+            self.unsaved = None;
+            self.begin_save_dialog(ctx, Some(act.clone()));
+            return SaveStep::Waiting;
+        }
+        SaveStep::Saved
+    }
+
     pub(super) fn toasts(&mut self, ctx: &egui::Context) {
-        for (level, msg) in tabs::take_notes() {
+        super::update_toast(ctx);
+        for note in tabs::take_notes() {
+            let (level, msg) = (note.level, note.msg.clone());
+            super::messages::record(&mut self.messages, note, crate::util::time::unix_now());
             let secs = match level {
                 Level::Error => 10,
                 Level::Warn => 7,
@@ -236,12 +322,17 @@ impl Shell {
             let k = self.toasts.len() - 5;
             self.toasts.drain(..k);
         }
+        self.messages_page(ctx);
         if self.toasts.is_empty() {
             return;
         }
         let mut dismiss = None;
+        let mut open_messages = false;
         egui::Area::new(egui::Id::unique("kiln_toasts"))
-            .anchor(egui::Align2::RIGHT_BOTTOM, vec2(-16.0, -16.0))
+            .anchor(
+                egui::Align2::RIGHT_BOTTOM,
+                vec2(-16.0, -16.0 - if super::update_toast_wanted() { super::UPDATE_TOAST_LIFT } else { 0.0 }),
+            )
             .order(egui::Order::Foreground)
             .interactable(true)
             .show(ctx, |ui| {
@@ -250,15 +341,20 @@ impl Shell {
                 for (i, t) in self.toasts.iter().enumerate() {
                     let (accent, label) = match t.level {
                         Level::Error => (theme::DANGER, "Error"),
-                        Level::Warn => (theme::WARN, "Warning"),
-                        Level::Success => (theme::MOSS, ""),
-                        Level::Info => (theme::BONE3, ""),
+                        Level::Warn => (theme::WARNING, "Warning"),
+                        Level::Success => (theme::SUCCESS, ""),
+                        Level::Info => (theme::TEXT_MUTED, ""),
                     };
                     let r = egui::Frame::new()
-                        .fill(theme::INK2)
-                        .stroke(egui::Stroke::new(1.0, if t.level == Level::Error { accent } else { theme::LINE }))
+                        .fill(theme::DOCK)
+                        .stroke(egui::Stroke::new(1.0, if t.level == Level::Error { accent } else { theme::SEPARATOR }))
                         .corner_radius(8.0)
-                        .shadow(egui::epaint::Shadow { offset: [0, 4], blur: 14, spread: 0, color: egui::Color32::from_black_alpha(90) })
+                        .shadow(egui::epaint::Shadow {
+                            offset: [0, 4],
+                            blur: 14,
+                            spread: 0,
+                            color: crate::theme::a(crate::theme::BACKGROUND, 90),
+                        })
                         .inner_margin(egui::Margin { left: 14, right: 12, top: 9, bottom: 9 })
                         .show(ui, |ui| {
                             ui.set_width(width - 28.0);
@@ -266,7 +362,7 @@ impl Shell {
                                 if !label.is_empty() {
                                     ui.label(egui::RichText::new(label).strong().color(accent));
                                 }
-                                ui.add(egui::Label::new(egui::RichText::new(&t.msg).color(theme::BONE)).wrap());
+                                ui.add(egui::Label::new(egui::RichText::new(&t.msg).color(theme::TEXT)).wrap());
                             });
                         })
                         .response;
@@ -278,14 +374,21 @@ impl Shell {
                         1.5,
                         accent,
                     );
-                    if r.interact(egui::Sense::click()).on_hover_text("Click to dismiss").clicked() {
+                    let looks = matches!(t.level, Level::Error | Level::Warn);
+                    let tip = if looks { "Click to see the full message" } else { "Click to dismiss" };
+                    if crate::theme::kit::name(ui, r.interact(egui::Sense::click()), "Message").on_hover_text(tip).clicked() {
                         dismiss = Some(i);
+                        open_messages |= looks;
                     }
                     ui.add_space(6.0);
                 }
             });
         if let Some(i) = dismiss {
             self.toasts.remove(i);
+        }
+        if open_messages {
+            self.messages_open = true;
+            ctx.request_repaint();
         }
         if let Some(next) = self.toasts.iter().map(|t| t.until).min() {
             ctx.request_repaint_after(next.saturating_duration_since(now) + Duration::from_millis(20));
@@ -316,6 +419,7 @@ impl Shell {
         }
         self.prefs.open_tabs = self.open.iter().filter(|m| !suite::is_instance(m.id)).map(|m| m.id.to_string()).collect();
         self.prefs.popped = self.popped.iter().map(|p| p.m.id.to_string()).collect();
+        self.prefs.update_channel = crate::update::chosen();
         if self.prefs != self.prefs_saved && self.prefs_at.elapsed() > Duration::from_secs(2) {
             match self.prefs.save(&dir) {
                 Ok(_) => self.prefs_saved = self.prefs.clone(),
@@ -340,7 +444,7 @@ impl Shell {
         let t = if self.module.is_some() {
             format!("{name}{} \u{2014} {}", if self.dirty_shown { " \u{2022}" } else { "" }, suite::window_title())
         } else {
-            "Kiln".to_string()
+            crate::update::app_name().to_string()
         };
         if t != self.title {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(t.clone()));

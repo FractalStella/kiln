@@ -1,16 +1,17 @@
 use super::*;
 
 impl Shell {
-    pub(super) fn open_linked(&mut self, path: PathBuf, ctx: &egui::Context) {
+    pub(super) fn open_linked(&mut self, path: PathBuf, tab: Option<&str>, ctx: &egui::Context) {
         #[cfg(not(feature = "m-engine"))]
-        let _ = (path, ctx);
+        let _ = (path, tab, ctx);
         #[cfg(feature = "m-engine")]
-        self.open_linked_file(path, ctx);
+        self.open_linked_file(path, tab, ctx);
     }
 
     #[cfg(feature = "m-engine")]
-    fn open_linked_file(&mut self, path: PathBuf, ctx: &egui::Context) {
-        let Some((_, tab_id, _)) = crate::tabs::engine::editor_for(&path) else { return };
+    fn open_linked_file(&mut self, path: PathBuf, tab: Option<&str>, ctx: &egui::Context) {
+        let editors = crate::modules::forge::tabs::forge::editors_for(&path);
+        let Some((_, tab_id, _)) = editors.iter().find(|e| tab.is_none_or(|t| t == e.1)).cloned() else { return };
         let Some(m) = suite::MODULES.iter().find(|m| m.tabs.contains(&tab_id) && suite::built(m.id)) else {
             notify(Level::Warn, "Kiln has no module for this kind of file");
             return;
@@ -30,7 +31,7 @@ impl Shell {
         }
         let gpu = self.gpu.clone();
         let mut cx = TabCtx { gpu: &gpu, rs: &self.rs, shared: &mut self.shared, dt: 0.016 };
-        if self.tabs[i].open_asset_file(&path, &mut cx) {
+        if self.tabs[i].open(&path, crate::modules::OpenAs::InPlace, &mut cx) {
             self.links.insert(m.id, path);
             self.mark_clean_soon();
         } else {
@@ -53,7 +54,8 @@ impl Shell {
 
     #[cfg(feature = "m-engine")]
     fn save_linked_file(&mut self, path: PathBuf) -> Option<bool> {
-        if !crate::tabs::engine::editor_for(&path).is_some_and(|(_, _, writes)| writes) {
+        let here = self.tabs[self.cur].id();
+        if !crate::modules::forge::tabs::forge::editors_for(&path).iter().any(|(_, tab, writes)| *tab == here && *writes) {
             notify(Level::Info, "This kind of file cannot be written back. Use the module's Export instead");
             return Some(false);
         }
@@ -64,7 +66,7 @@ impl Shell {
         let i = self.cur;
         let gpu = self.gpu.clone();
         let mut cx = TabCtx { gpu: &gpu, rs: &self.rs, shared: &mut self.shared, dt: 0.016 };
-        match crate::tabs::engine::write_back(self.tabs[i].as_mut(), &mut cx, &path) {
+        match crate::modules::forge::tabs::forge::write_back(self.tabs[i].as_mut(), &mut cx, &path) {
             Ok(_) => {
                 self.mark_clean_soon();
                 let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
@@ -85,11 +87,12 @@ impl Shell {
         let (mut save, mut back, mut drop) = (false, false, false);
         egui::Panel::top("kiln_linked_file").frame(theme::bar_card()).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.label(egui::RichText::new(format!("Editing {name} from your game")).color(theme::EMBER_HI))
+                ui.label(egui::RichText::new(format!("Editing {name} from your game")).color(theme::ACCENT))
                     .on_hover_text(path.display().to_string());
                 save = ui.add(theme::main_button("Save to game")).on_hover_text("Ctrl+S").clicked();
                 back = crate::theme::btn(ui, "Back to Forge").clicked();
-                drop = crate::theme::btn(ui, "Stop editing the game file").on_hover_text("Ctrl+S saves a normal module file again").clicked();
+                drop =
+                    crate::theme::btn(ui, "Stop editing the game file").on_hover_text("Ctrl+S saves a normal module file again").clicked();
             });
         });
         if save {
@@ -104,13 +107,16 @@ impl Shell {
     }
 }
 
+// Only the engine's linked-file saving keeps copies.
+#[cfg(feature = "m-engine")]
 const COPIES_KEPT: usize = 10;
 
+#[cfg(feature = "m-engine")]
 fn keep_copy(path: &std::path::Path) -> std::io::Result<()> {
     if !path.is_file() {
         return Ok(());
     }
-    let Some(game) = path.ancestors().skip(1).find(|a| a.join("project.godot").is_file()) else { return Ok(()) };
+    let Some(game) = path.ancestors().skip(1).find(|a| a.join(crate::project::godot::GAME_FILE).is_file()) else { return Ok(()) };
     let relative = path.strip_prefix(game).unwrap_or(path).to_string_lossy().replace(['/', '\\'], "__");
     let folder = game.join(".kiln").join("before-edit").join(relative);
     std::fs::create_dir_all(&folder)?;

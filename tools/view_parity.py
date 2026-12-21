@@ -10,7 +10,7 @@ import tempfile
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ENGINE = os.environ.get("KILN_GODOT") or os.path.expanduser("~/Projects/base/godot-src/bin/godot.linuxbsd.editor.x86_64")
+ENGINE = os.environ.get("KILN_GODOT") or sys.exit("set KILN_GODOT to the engine binary (tools/build_engine_linux.sh builds it)")
 WIDTH, HEIGHT = 640, 360
 SHOT = """extends Node
 var n := 0
@@ -33,7 +33,7 @@ def play(project, work):
     shutil.copytree(project, copy)
     with open(os.path.join(copy, "shot.gd"), "w") as handle:
         handle.write(SHOT)
-    with open(os.path.join(copy, "project.godot"), "a") as handle:
+    with open(os.path.join(copy, "game.kgame"), "a") as handle:
         handle.write('\n[autoload]\n\nShot="*res://shot.gd"\n')
     out = os.path.join(work, "play.raw")
     game = subprocess.Popen([ENGINE, "--path", copy, "--display-driver", "kiln", "--rendering-driver", "vulkan", "--kiln-shm", os.path.join(work, "play.shm"), "--resolution", f"{WIDTH}x{HEIGHT}", "res://main.tscn"],
@@ -55,7 +55,7 @@ def view(project, work, flat):
     copy = os.path.join(work, "view")
     shutil.copytree(project, copy)
     shm = os.path.join(work, "view.shm")
-    process = subprocess.Popen([ENGINE, "--path", copy, "--script", os.path.join(ROOT, "assets/engine/kiln_host.gd"), "--display-driver", "kiln", "--rendering-driver", "vulkan", "--kiln-shm", shm],
+    process = subprocess.Popen([ENGINE, "--path", copy, "--script", os.path.join(ROOT, "godot/host/kiln_host.gd"), "--display-driver", "kiln", "--rendering-driver", "vulkan", "--kiln-shm", shm],
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     os.set_blocking(process.stdout.fileno(), False)
 

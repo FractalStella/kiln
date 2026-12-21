@@ -17,43 +17,9 @@ impl Shell {
             }
             if changed || self.asset_sig.get(id).map_or(!list.is_empty(), |s| *s != sig) {
                 self.asset_sig.insert(id, sig);
-                library::provide(id, list);
+                crate::project::assets::provide(id, list);
             }
         }
-    }
-
-    /// Every Kiln document (any module) inside a collection folder, newest first.
-    pub(super) fn shelf_docs(&self, folder: &std::path::Path) -> Vec<(std::time::SystemTime, PathBuf, &'static Module)> {
-        fn walk(d: &std::path::Path, out: &mut Vec<PathBuf>, depth: u8) {
-            if depth > 5 || out.len() > 400 {
-                return;
-            }
-            for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
-                let p = e.path();
-                let n = e.file_name().to_string_lossy().to_string();
-                if n.starts_with('.') || n == "builds" {
-                    continue;
-                }
-                if p.is_dir() {
-                    walk(&p, out, depth + 1);
-                } else {
-                    out.push(p);
-                }
-            }
-        }
-        let mut files = vec![];
-        walk(folder, &mut files, 0);
-        let mut docs: Vec<(std::time::SystemTime, PathBuf, &'static Module)> = files
-            .into_iter()
-            .filter_map(|p| {
-                let _ext = p.extension()?.to_str()?.to_ascii_lowercase();
-                let m = suite::module_for(&p)?;
-                Some((mtime(&p), p, m))
-            })
-            .collect();
-        docs.sort_by(|a, b| b.0.cmp(&a.0));
-        docs.truncate(60);
-        docs
     }
 
     pub(super) fn tabs_of(&self, m: &Module) -> Vec<usize> {
@@ -82,6 +48,9 @@ impl Shell {
                     blurb: base.blurb,
                     tabs: base.tabs,
                     ext: base.ext,
+                    opens: base.opens,
+                    kit: base.kit,
+                    reworked: base.reworked,
                 }));
                 suite::register_instance(inst);
                 let idx: Vec<usize> = base
@@ -106,6 +75,11 @@ impl Shell {
 
     pub(super) fn scope(&self) -> Vec<usize> {
         self.module.map(|m| self.tabs_of(m)).unwrap_or_default()
+    }
+
+    /// No other module is open or popped out, so nothing else uses the shared textures.
+    pub(super) fn alone(&self) -> bool {
+        self.popped.is_empty() && self.open.iter().all(|o| self.module.is_some_and(|m| m.id == o.id))
     }
 
     pub(super) fn fresh_tab(&self, i: usize) -> Box<dyn Tab> {
@@ -175,8 +149,10 @@ impl Shell {
                 self.project_path = None;
                 self.cur = self.tabs_of(m).first().copied().unwrap_or(0);
                 self.mark_clean_soon();
-                if let Some(p) = self.file_to_resume(m).filter(|_| self.data_dir.is_some()) {
-                    self.open_project(&p, false);
+                if let Some(p) = self.file_to_resume(m).filter(|_| self.data_dir.is_some())
+                    && !self.open_project(&p, false)
+                {
+                    self.forget_last_file(m.id);
                 }
             }
         }
@@ -394,7 +370,8 @@ impl Shell {
         let out = home::thumb_path(&dir, &file);
         ctx.request_screenshot(move |img| {
             std::thread::spawn(move || {
-                let inside = rect.intersect(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(img.size[0] as f32, img.size[1] as f32) / ppp));
+                let inside =
+                    rect.intersect(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(img.size[0] as f32, img.size[1] as f32) / ppp));
                 if !inside.is_positive() {
                     return;
                 }
@@ -406,9 +383,9 @@ impl Shell {
                 let px: Vec<u8> = part.pixels.iter().flat_map(|c| c.to_array()).collect();
                 let Some(full) = image::RgbaImage::from_raw(w, h, px) else { return };
                 let small = image::imageops::resize(&full, 360, (360 * h / w).max(1), image::imageops::FilterType::Triangle);
-                if let Ok(b) = project::png(small.width(), small.height(), small.as_raw(), image::ExtendedColorType::Rgba8) {
+                if let Ok(b) = crate::imgfmt::png(small.width(), small.height(), small.as_raw(), image::ExtendedColorType::Rgba8) {
                     let _ = std::fs::create_dir_all(&dir);
-                    let _ = project::write_bytes_atomic(&out, &b);
+                    let _ = crate::util::files::save_file(&out, &b);
                 }
             });
         });

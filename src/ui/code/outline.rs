@@ -26,9 +26,9 @@ pub fn marks_from(found: &crate::ember::ide::Syms) -> Vec<Mark> {
         .iter()
         .filter_map(|member| {
             let color: Color32 = match member.kind {
-                SymKind::Func => Color32::from_rgb(235, 220, 170),
-                SymKind::Class | SymKind::Enum => Color32::from_rgb(110, 175, 240),
-                SymKind::Signal => Color32::from_rgb(190, 150, 230),
+                SymKind::Func => crate::theme::TEXT_SECONDARY,
+                SymKind::Class | SymKind::Enum => crate::theme::GROUP_6,
+                SymKind::Signal => crate::theme::GROUP_7,
                 _ => return None,
             };
             Some(Mark { line: member.line as usize, name: member.name.clone(), color })
@@ -41,7 +41,7 @@ pub fn mark_above(marks: &[Mark], line: usize) -> Option<String> {
 }
 
 pub fn minimap_marks(ui: &egui::Ui, path: &Path, text: &str, style: crate::ember::Style, real_cs: bool) -> std::sync::Arc<Vec<Mark>> {
-    let id: egui::Id = egui::Id::new(("minimap_marks", path));
+    let id: egui::Id = egui::Id::unique(("minimap_marks", path));
     let key: u64 = super::text::hash_of(text);
     if let Some((had, marks)) = ui.data(|data| data.get_temp::<(u64, std::sync::Arc<Vec<Mark>>)>(id)) {
         if had == key {

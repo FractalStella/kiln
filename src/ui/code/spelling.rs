@@ -1,20 +1,18 @@
 use eframe::egui;
 
-pub fn dictionary() -> Option<&'static crate::tabs::office::scribe::rich::proof::Dictionary> {
-    static WORDS: std::sync::OnceLock<Option<crate::tabs::office::scribe::rich::proof::Dictionary>> = std::sync::OnceLock::new();
+pub fn dictionary() -> Option<&'static crate::util::proof::Dictionary> {
+    static WORDS: std::sync::OnceLock<Option<crate::util::proof::Dictionary>> = std::sync::OnceLock::new();
     WORDS
         .get_or_init(|| {
             let own = crate::shell::data_dir(false).map(|d| d.join("dictionaries"));
-            crate::tabs::office::scribe::rich::proof::installed(own.as_deref())
-                .into_iter()
-                .find_map(|p| crate::tabs::office::scribe::rich::proof::Dictionary::load(&p).ok())
+            crate::util::proof::installed(own.as_deref()).into_iter().find_map(|p| crate::util::proof::Dictionary::load(&p).ok())
         })
         .as_ref()
 }
 
 pub fn spelling_marks(ctx: &egui::Context, text: &str, style: crate::ember::Style) -> Vec<(usize, usize)> {
     let Some(words) = dictionary() else { return Vec::new() };
-    let key = egui::Id::new(("spelling", super::text::hash_of(text)));
+    let key = egui::Id::unique(("spelling", super::text::hash_of(text)));
     if let Some(found) = ctx.data(|d| d.get_temp::<std::sync::Arc<Vec<(usize, usize)>>>(key)) {
         return found.to_vec();
     }
@@ -51,11 +49,7 @@ pub fn prose_spans(line: &str, style: crate::ember::Style) -> Vec<(usize, usize)
     spans
 }
 
-pub fn misspelled(
-    text: &str,
-    style: crate::ember::Style,
-    words: &crate::tabs::office::scribe::rich::proof::Dictionary,
-) -> Vec<(usize, usize)> {
+pub fn misspelled(text: &str, style: crate::ember::Style, words: &crate::util::proof::Dictionary) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut base = 0;
     for line in text.split('\n') {

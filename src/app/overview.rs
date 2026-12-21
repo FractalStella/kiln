@@ -1,10 +1,10 @@
 use crate::{
-    suite,
-    tabs::{
-        Level, notify,
-        projects::{core, net},
+    modules::{
+        Level,
+        git::tabs::projects::{core, net},
+        notify,
     },
-    team, theme, workspace,
+    suite, team, theme, workspace,
 };
 use eframe::egui::{self, RichText, vec2};
 use std::{
@@ -14,8 +14,9 @@ use std::{
     time::Instant,
 };
 
+// The boxes, in the order they are shown: what is most urgent first.
 pub const WIDGETS: [(&str, &str); 6] =
-    [("git", "Latest changes"), ("tasks", "Tasks"), ("team", "Team"), ("mine", "Mine"), ("bugs", "Playtest bugs"), ("jam", "Jam deadline")];
+    [("jam", "Jam deadline"), ("mine", "Mine"), ("tasks", "Tasks"), ("git", "Latest changes"), ("bugs", "Playtest bugs"), ("team", "Team")];
 
 #[derive(Clone, Default, Debug)]
 pub struct Commit {
@@ -28,6 +29,8 @@ pub struct Commit {
 pub struct Git {
     pub branch: String,
     pub dirty: usize,
+    pub conflicts: usize,
+    pub started: bool,
     pub ahead: usize,
     pub behind: usize,
     pub remote: String,
@@ -47,7 +50,8 @@ pub struct Task {
 pub fn todo_in(line: &str, hash_comments: bool) -> Option<(String, String)> {
     let at = line.find("TODO")?;
     let before = line[..at].trim_end();
-    let marker = if hash_comments { before.ends_with('#') } else { before.ends_with("//") || before.ends_with("/*") || before.ends_with('*') };
+    let marker =
+        if hash_comments { before.ends_with('#') } else { before.ends_with("//") || before.ends_with("/*") || before.ends_with('*') };
     if !marker && !before.ends_with("//") {
         return None;
     }
@@ -112,6 +116,7 @@ pub enum Do {
     CloseWelcome,
     FromGit,
     OpenCode(PathBuf, u32),
+    Project(workspace::Ask),
 }
 
 #[derive(Default)]
@@ -119,40 +124,69 @@ pub struct Overview {
     pub data: Data,
     loading: Option<mpsc::Receiver<Data>>,
     loaded_at: Option<Instant>,
-    fetching: Option<mpsc::Receiver<Result<(), String>>>,
+    fetching: Option<mpsc::Receiver<anyhow::Result<()>>>,
     fetched: Option<PathBuf>,
     fetched_at: Option<Instant>,
     pub relaxed: bool,
-    pulling: Option<mpsc::Receiver<Result<String, String>>>,
+    pulling: Option<mpsc::Receiver<anyhow::Result<String>>>,
     pub welcome: Option<PathBuf>,
     pub changed: u64,
     pub needs_sign_in: Option<String>,
     signed: u64,
 }
 
+/// What the top bar's Git chip shows: one state, with an icon, a colour, a count and a plain tip.
+pub struct GitChip {
+    pub icon: &'static str,
+    pub colour: egui::Color32,
+    pub count: usize,
+    pub tip: String,
+}
+
+fn files(n: usize) -> String {
+    if n == 1 { "1 file".into() } else { format!("{n} files") }
+}
+
+/// The chip state, worst first: a choice to make, files changed, waiting to sync, all saved, not started.
+pub fn git_chip(g: &Git) -> GitChip {
+    let on = if g.branch.is_empty() { String::new() } else { format!(" You are on \u{201c}{}\u{201d}.", g.branch) };
+    let (icon, colour, count, text) = if !g.started {
+        ("dashed", theme::TEXT_MUTED, 0, "Not saved anywhere yet. Click to open Projects and start saving your work".to_string())
+    } else if g.conflicts > 0 {
+        ("warning", theme::DANGER, g.conflicts, format!("{} need your choice before you can go on", files(g.conflicts)))
+    } else if g.dirty > 0 {
+        ("pencil", theme::WARNING, g.dirty, format!("{} changed since the last save", files(g.dirty)))
+    } else if g.ahead > 0 || g.behind > 0 {
+        let word = |n: usize| if n == 1 { "change" } else { "changes" };
+        let mut parts = Vec::new();
+        if g.behind > 0 {
+            parts.push(format!("{} saved {} waiting to come in from the cloud", g.behind, word(g.behind)));
+        }
+        if g.ahead > 0 {
+            parts.push(format!("{} saved {} waiting to go to the cloud", g.ahead, word(g.ahead)));
+        }
+        ("sync", theme::INFO, if g.behind > 0 { g.behind } else { g.ahead }, parts.join(", "))
+    } else {
+        ("check", theme::SUCCESS, 0, "All saved".to_string())
+    };
+    GitChip { icon, colour, count, tip: format!("{text}.{on} Click for changes and history") }
+}
+
 pub fn read_git(folder: &Path) -> Option<Git> {
-    let repo = git2::Repository::open(folder).ok()?;
+    if !folder.join(".git").exists() {
+        return None;
+    }
     let mut project = core::Project { path: folder.to_path_buf(), is_git: true, ..Default::default() };
     core::fill_git(&mut project);
-    let mut commits = vec![];
-    if let Ok(mut walk) = repo.revwalk()
-        && walk.push_head().is_ok()
-    {
-        let _ = walk.set_sorting(git2::Sort::TIME);
-        for id in walk.flatten().take(30) {
-            if let Ok(c) = repo.find_commit(id) {
-                commits.push(Commit {
-                    summary: c.summary().unwrap_or("").to_string(),
-                    who: c.author().name().unwrap_or("").to_string(),
-                    email: c.author().email().unwrap_or("").to_string(),
-                    at: c.time().seconds(),
-                });
-            }
-        }
-    }
+    let commits = crate::platform::git::log(folder, &["--date-order", "-n", "30", "HEAD"])
+        .into_iter()
+        .map(|c| Commit { summary: c.subject, who: c.author, email: c.email, at: c.when })
+        .collect();
     Some(Git {
         branch: project.branch,
         dirty: project.dirty,
+        conflicts: project.conflicts,
+        started: project.started,
         ahead: project.ahead,
         behind: project.behind,
         remote: project.remote,
@@ -171,7 +205,7 @@ pub fn entry(file: &Path, name: &str) -> Option<std::sync::Arc<serde_json::Value
         return known.2;
     }
     let made =
-        crate::project::read_zip(file).ok().and_then(|z| z.get(name).and_then(|b| serde_json::from_slice(b).ok())).map(std::sync::Arc::new);
+        crate::project::load_doc(file).ok().and_then(|z| z.get(name).and_then(|b| serde_json::from_slice(b).ok())).map(std::sync::Arc::new);
     if let Ok(mut cache) = READ.lock() {
         cache.get_or_insert_with(Default::default).insert(file.to_path_buf(), (stamp.0, stamp.1, made.clone()));
     }
@@ -275,9 +309,9 @@ pub fn gather(folder: &Path, jam: &str) -> Data {
     data
 }
 
-use crate::util::shared::unix_now as now;
+use crate::util::time::unix_now as now;
 fn since(at: i64) -> String {
-    crate::home::ago(std::time::UNIX_EPOCH + std::time::Duration::from_secs(at.max(0) as u64))
+    crate::util::time::ago(at, crate::util::time::unix_now())
 }
 pub fn mine<'a>(team: &'a team::Team, text: &str, email: &str) -> bool {
     let Some(me) = team.mine() else { return false };
@@ -297,7 +331,7 @@ impl Overview {
         let folder = self.data.folder.clone();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(net::pull(&folder, &net::load().token));
+            let _ = tx.send(net::pull(&folder).map_err(|e| anyhow::anyhow!("{e:#}")));
             ctx.request_repaint();
         });
     }
@@ -312,7 +346,7 @@ impl Overview {
         let folder = self.data.folder.clone();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(net::fetch(&folder, &net::load().token));
+            let _ = tx.send(net::fetch(&folder).map_err(|e| anyhow::anyhow!("{e:#}")));
             ctx.request_repaint();
         });
     }
@@ -363,7 +397,8 @@ impl Overview {
             });
         }
         let stale = self.fetched_at.is_some_and(|t| t.elapsed().as_secs() >= 180) && self.needs_sign_in.is_none();
-        if (self.fetched.as_deref() != Some(folder) || stale) && self.data.git.as_ref().is_some_and(|g| !g.remote.is_empty()) && !cfg!(test) {
+        if (self.fetched.as_deref() != Some(folder) || stale) && self.data.git.as_ref().is_some_and(|g| !g.remote.is_empty()) && !cfg!(test)
+        {
             self.fetch(ctx);
         }
         if let Some(rx) = &self.fetching
@@ -372,9 +407,9 @@ impl Overview {
             self.fetching = None;
             self.loaded_at = None;
             if let Err(e) = done
-                && crate::github_login::is_auth_error(&e)
+                && crate::github_login::is_auth_error(&format!("{:#}", e))
             {
-                self.needs_sign_in = Some(e);
+                self.needs_sign_in = Some(format!("{e:#}"));
             }
         }
         if let Some(rx) = &self.pulling
@@ -388,8 +423,8 @@ impl Overview {
                     notify(Level::Success, m);
                 }
                 Err(e) => {
-                    if !crate::github_login::ask_if_auth(&e) {
-                        notify(Level::Error, e)
+                    if !crate::github_login::ask_if_auth(&format!("{:#}", e)) {
+                        notify(Level::Error, format!("{e:#}"))
                     }
                 }
             }
@@ -400,7 +435,7 @@ impl Overview {
         let Some(git) = &self.data.git else { return };
         if self.pulling.is_some() {
             ui.spinner();
-            ui.label(RichText::new("Updating…").color(theme::BONE2));
+            ui.label(RichText::new("Updating…").color(theme::TEXT_SECONDARY));
         } else if self.needs_sign_in.is_some() {
             if crate::theme::btn(ui, "Sign in to check for changes").on_hover_text("The server asked who you are").clicked() {
                 acts.push(Do::SignIn);
@@ -408,9 +443,11 @@ impl Overview {
         } else if git.behind > 0 {
             if ui
                 .add(
-                    egui::Button::new(RichText::new(format!("↓  Get the team's work ({} new)", git.behind)).strong().color(theme::INK0))
-                        .fill(theme::WARN)
-                        .min_size(egui::vec2(0.0, 28.0)),
+                    crate::theme::kit::Button::new(
+                        RichText::new(format!("↓  Get the team's work ({} new)", git.behind)).strong().color(theme::BACKGROUND),
+                    )
+                    .fill(theme::WARNING)
+                    .min_size(egui::vec2(0.0, 28.0)),
                 )
                 .on_hover_text("Your teammates pushed commits you don't have yet. This pulls them")
                 .clicked()
@@ -419,10 +456,10 @@ impl Overview {
             }
         } else if self.fetching.is_some() {
             ui.spinner();
-            ui.label(RichText::new("Checking for changes…").small().color(theme::BONE3));
+            ui.label(RichText::new("Checking for changes…").small().color(theme::TEXT_MUTED));
         } else if !git.remote.is_empty() {
             if ui
-                .add(egui::Button::new(RichText::new("✔ Up to date").small().color(theme::MOSS)).frame(false))
+                .add(crate::theme::kit::Button::new(RichText::new("✔ Up to date").small().color(theme::SUCCESS)).frame(false))
                 .on_hover_text("Click to check again")
                 .clicked()
             {
@@ -442,11 +479,11 @@ impl Overview {
             ui.add_space(10.0);
         }
         ui.horizontal(|ui| {
-            ui.label(RichText::new("OVERVIEW").font(egui::FontId::new(13.0, theme::logo_font())).color(theme::EMBER_HI));
-            ui.menu_button(RichText::new("Widgets ▾").small(), |ui| {
+            ui.label(RichText::new(name).size(crate::theme::text::HEADING).strong().color(theme::TEXT));
+            crate::theme::kit::menu_button(ui, RichText::new("Show ▾").small(), |ui| {
                 for (id, title) in WIDGETS {
                     let mut on = !hidden.iter().any(|h| h == id);
-                    if ui.checkbox(&mut on, title).changed() {
+                    if crate::theme::kit::checkbox(ui, &mut on, title).changed() {
                         let mut next = hidden.to_vec();
                         next.retain(|h| h != id);
                         if !on {
@@ -471,6 +508,10 @@ impl Overview {
             cards.push((
                 "git",
                 Box::new(move |ui, acts| {
+                    // read_git only knows the folder is a repository; without git its details are empty.
+                    if !crate::forge_ui::git_missing(ui) {
+                        return;
+                    }
                     quiet(
                         ui,
                         &format!(
@@ -485,7 +526,7 @@ impl Overview {
                         ),
                     );
                     for c in git.commits.iter().take(4) {
-                        let (who, tint) = name_of(&people, &c.who, &c.email).unwrap_or((c.who.clone(), theme::TEAL));
+                        let (who, tint) = name_of(&people, &c.who, &c.email).unwrap_or((c.who.clone(), theme::INFO));
                         let side = format!("{who} · {}", since(c.at));
                         if row(ui, tint, &c.summary, &side).on_hover_text(format!("{}\nby {}", c.summary, c.who)).clicked() {
                             open(acts, "projects");
@@ -515,10 +556,8 @@ impl Overview {
                         None if !t.who.trim().is_empty() => format!("{} · {place}", t.who.trim()),
                         None => place,
                     };
-                    let tint = owner.map_or(if t.state >= 2 { theme::EMBER } else { theme::GOLD }, |o| o.1);
-                    if row(ui, tint, &t.title, &side)
-                    .clicked()
-                    {
+                    let tint = owner.map_or(if t.state >= 2 { theme::ACCENT } else { theme::DECORATION }, |o| o.1);
+                    if row(ui, tint, &t.title, &side).clicked() {
                         if t.line > 0 {
                             acts.push(Do::OpenCode(t.file.clone(), t.line));
                         } else if let Some(m) = suite::module("board") {
@@ -569,7 +608,7 @@ impl Overview {
                                 let mut picked = who.clone();
                                 picked.me = m.name.clone();
                                 if let Err(e) = team::set_identity(picked.mine()).and_then(|_| team::store(&picked)) {
-                                    crate::tabs::notify(crate::tabs::Level::Error, e);
+                                    crate::modules::notify(crate::modules::Level::Error, format!("{e:#}"));
                                 }
                             }
                         }
@@ -582,7 +621,7 @@ impl Overview {
                 quiet(ui, &format!("You are {}", me.name));
                 let cards: Vec<&Task> = data.tasks.iter().filter(|t| mine(&who, &t.who, "")).collect();
                 for t in cards.iter().take(4) {
-                    if row(ui, theme::EMBER, &t.title, &t.column).clicked() {
+                    if row(ui, theme::ACCENT, &t.title, &t.column).clicked() {
                         if t.line > 0 {
                             acts.push(Do::OpenCode(t.file.clone(), t.line));
                         } else if let Some(m) = suite::module("board") {
@@ -606,8 +645,8 @@ impl Overview {
                     for (title, severity, file) in data.bugs.iter().take(5) {
                         let tint = match severity {
                             3 => theme::DANGER,
-                            2 => theme::WARN,
-                            _ => theme::BONE3,
+                            2 => theme::WARNING,
+                            _ => theme::TEXT_MUTED,
                         };
                         if row(ui, tint, title, ["Low", "Normal", "High", "Blocker"][(*severity).min(3) as usize]).clicked()
                             && let Some(m) = suite::module("playtest")
@@ -632,8 +671,8 @@ impl Overview {
                         } else {
                             format!("{} hours left", left / 3600)
                         })
-                        .size(22.0)
-                        .color(if left < 86_400 { theme::WARN } else { theme::BONE }),
+                        .size(crate::theme::text::TITLE)
+                        .color(if left < 86_400 { theme::WARNING } else { theme::TEXT }),
                     );
                     quiet(ui, title);
                     if crate::theme::btn(ui, "Open Jams").clicked() {
@@ -643,6 +682,7 @@ impl Overview {
             ));
         }
         cards.retain(|c| !hidden.iter().any(|h| h == c.0));
+        cards.sort_by_key(|c| WIDGETS.iter().position(|w| w.0 == c.0));
         let columns = ((width / 300.0).floor() as usize).clamp(1, 4);
         let each = (width - 10.0 * (columns as f32 - 1.0)) / columns as f32;
         let mut queue = cards.into_iter().peekable();
@@ -657,8 +697,8 @@ impl Overview {
                             ui.set_min_height(120.0);
                             ui.label(
                                 RichText::new(WIDGETS.iter().find(|w| w.0 == id).map_or("", |w| w.1))
-                                    .font(egui::FontId::new(13.0, theme::semibold()))
-                                    .color(theme::BONE),
+                                    .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
+                                    .color(theme::TEXT),
                             );
                             ui.add_space(2.0);
                             body(ui, acts);
@@ -670,23 +710,59 @@ impl Overview {
         }
     }
 
+    /// The side column with no project open: what "No project" means, and the ways into a project.
+    pub fn no_project(ui: &mut egui::Ui, width: f32, ws: &workspace::Workspace, acts: &mut Vec<Do>) {
+        ui.label(RichText::new("No project").size(crate::theme::text::HEADING).strong().color(theme::TEXT));
+        quiet(ui, "For quick one-off work. New files go into the general Kiln folder.");
+        ui.add_space(8.0);
+        theme::card().show(ui, |ui| {
+            ui.set_width(width - 24.0);
+            ui.label(RichText::new("Projects").font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT));
+            ui.add_space(2.0);
+            // No cap: the column scrolls, and a "more in the menu" line would only point elsewhere.
+            let list = ws.listed();
+            for p in &list {
+                if row(ui, workspace::rgb(p.colour), &p.about.name, if p.pinned { "📌" } else { "" })
+                    .on_hover_text(format!("Open {}", p.folder.display()))
+                    .clicked()
+                {
+                    acts.push(Do::Project(workspace::Ask::Switch(Some(p.folder.clone()))));
+                }
+            }
+            if list.is_empty() {
+                quiet(ui, "No projects yet");
+            }
+            ui.add_space(6.0);
+            ui.horizontal_wrapped(|ui| {
+                if crate::theme::btn(ui, "New project").on_hover_text("Starts an empty project in the default folder").clicked() {
+                    acts.push(Do::Project(workspace::Ask::New));
+                }
+                if crate::theme::btn(ui, "Open folder").on_hover_text("Makes a folder of work you already have a project").clicked() {
+                    acts.push(Do::Project(workspace::Ask::AddFolder));
+                }
+            });
+        });
+    }
+
     fn welcome_card(&self, ui: &mut egui::Ui, width: f32, name: &str, acts: &mut Vec<Do>) {
         let data = &self.data;
         egui::Frame::new()
-            .fill(theme::INK2)
-            .stroke(egui::Stroke::new(1.5, theme::EMBER))
+            .fill(theme::DOCK)
+            .stroke(egui::Stroke::new(1.5, theme::ACCENT))
             .corner_radius(10.0)
             .inner_margin(egui::Margin::same(14))
             .show(ui, |ui| {
                 ui.set_width(width - 30.0);
-                ui.label(RichText::new(format!("✔ {name} is in Kiln. What next?")).size(16.0).strong().color(theme::BONE));
+                ui.label(
+                    RichText::new(format!("✔ {name} is in Kiln. What next?")).size(crate::theme::text::HEADING).strong().color(theme::TEXT),
+                );
                 let found = match &data.game {
                     Some((_, scenes, scripts)) => {
                         format!("It is a game with {scenes} scenes and {scripts} scripts. Forge is loaded in the tabs above.")
                     }
                     None => format!("It has {} files Kiln can open.", data.files.values().map(|f| f.0).sum::<usize>()),
                 };
-                ui.add(egui::Label::new(RichText::new(found).color(theme::BONE2)).wrap());
+                ui.add(egui::Label::new(RichText::new(found).color(theme::TEXT_SECONDARY)).wrap());
                 ui.add_space(6.0);
                 ui.horizontal_wrapped(|ui| {
                     if data.game.is_some()
@@ -695,7 +771,7 @@ impl Overview {
                     {
                         acts.push(Do::Open(m));
                     }
-                    if crate::theme::btn(ui, "Plan the work on a Board").clicked()
+                    if crate::theme::btn(ui, "Plan the work on Board").clicked()
                         && let Some(m) = suite::module("board")
                     {
                         acts.push(Do::Open(m));
@@ -706,7 +782,12 @@ impl Overview {
                     {
                         acts.push(Do::Open(m));
                     }
-                    if crate::theme::btn(ui, "Got it").clicked() {
+                    if ui
+                        .add(egui::Label::new(RichText::new("Got it").color(theme::TEXT_SECONDARY).underline()).sense(egui::Sense::click()))
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .on_hover_text("Hide this card")
+                        .clicked()
+                    {
                         acts.push(Do::CloseWelcome);
                     }
                 });
@@ -715,7 +796,7 @@ impl Overview {
 }
 
 fn quiet(ui: &mut egui::Ui, text: &str) {
-    ui.add(egui::Label::new(RichText::new(text).small().color(theme::BONE3)).wrap());
+    ui.add(egui::Label::new(RichText::new(text).small().color(theme::TEXT_MUTED)).wrap());
 }
 fn name_of(team: &team::Team, text: &str, email: &str) -> Option<(String, egui::Color32)> {
     let m = team.who(email).or_else(|| team.who(text))?;
@@ -725,26 +806,26 @@ fn name_of(team: &team::Team, text: &str, email: &str) -> Option<(String, egui::
 
 fn row(ui: &mut egui::Ui, tint: egui::Color32, title: &str, side: &str) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("{title} {side}")));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{title} {side}")));
     let p = ui.painter();
     if resp.hovered() {
-        p.rect_filled(rect, 4.0, theme::INK3);
+        p.rect_filled(rect, 4.0, theme::CONTROL);
     }
     p.rect_filled(egui::Rect::from_min_size(rect.min + vec2(2.0, 5.0), vec2(3.0, 12.0)), 1.0, tint);
-    let side_font = egui::FontId::proportional(11.0);
+    let side_font = egui::FontId::proportional(crate::theme::text::SMALL);
     let side_text = theme::elide(p, side, &side_font, rect.width() * 0.4, false);
-    let side_width = p.layout_no_wrap(side_text.clone(), side_font.clone(), theme::BONE3).size().x;
+    let side_width = p.layout_no_wrap(side_text.clone(), side_font.clone(), theme::TEXT_MUTED).size().x;
     theme::text_fit(
         p,
         rect.left_center() + vec2(11.0, 0.0),
         egui::Align2::LEFT_CENTER,
         title,
-        egui::FontId::proportional(12.0),
-        theme::BONE,
+        egui::FontId::proportional(crate::theme::text::BODY),
+        theme::TEXT,
         (rect.width() - side_width - 26.0).max(20.0),
         false,
     );
-    p.text(rect.right_center() - vec2(5.0, 0.0), egui::Align2::RIGHT_CENTER, side_text, side_font, theme::BONE3);
+    p.text(rect.right_center() - vec2(5.0, 0.0), egui::Align2::RIGHT_CENTER, side_text, side_font, theme::TEXT_MUTED);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 

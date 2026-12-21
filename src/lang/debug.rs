@@ -272,7 +272,7 @@ impl Session {
                     }
                     self.vars.clear();
                     self.evals.clear();
-            self.eval_refs.clear();
+                    self.eval_refs.clear();
                     let thread = self.thread;
                     self.client.request("stackTrace", json!({ "threadId": thread, "startFrame": 0, "levels": 64 }));
                     self.client.request("threads", json!({}));
@@ -403,5 +403,5 @@ impl Drop for Session {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/lang/debug_tests.rs"]
+#[path = "../../tests/unit/lang/debug/tests.rs"]
 mod tests;

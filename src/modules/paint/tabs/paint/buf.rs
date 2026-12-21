@@ -1,0 +1,460 @@
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct Rect {
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+}
+impl Rect {
+    pub fn new(x: i32, y: i32, w: i32, h: i32) -> Self {
+        Self { x, y, w, h }
+    }
+    pub fn contains(&self, x: i32, y: i32) -> bool {
+        x >= self.x && y >= self.y && x < self.x + self.w && y < self.y + self.h
+    }
+    pub fn union(&self, o: &Rect) -> Rect {
+        let x0 = self.x.min(o.x);
+        let y0 = self.y.min(o.y);
+        let x1 = (self.x + self.w).max(o.x + o.w);
+        let y1 = (self.y + self.h).max(o.y + o.h);
+        Rect::new(x0, y0, x1 - x0, y1 - y0)
+    }
+    pub fn clip(&self, w: i32, h: i32) -> Rect {
+        let x0 = self.x.max(0);
+        let y0 = self.y.max(0);
+        let x1 = (self.x + self.w).min(w);
+        let y1 = (self.y + self.h).min(h);
+        Rect::new(x0, y0, (x1 - x0).max(0), (y1 - y0).max(0))
+    }
+    pub fn is_empty(&self) -> bool {
+        self.w <= 0 || self.h <= 0
+    }
+}
+
+pub const TILE: i32 = 64;
+/// Where the next new buffer's `version` range starts (`PixBuf::new`).
+static FIRST_VERSION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+const UNDO_BUDGET: usize = 768 << 20;
+/// The undo memory of one canvas, every layer and mask together (`Stack::fit_undo`): a per-buffer budget alone let
+/// each of many layers on a big canvas keep `UNDO_BUDGET` (B3).
+pub const CANVAS_UNDO_BUDGET: usize = UNDO_BUDGET;
+
+/// Drops the oldest undo steps of the buffers holding the most undo memory until together they fit `budget`. Each
+/// buffer keeps its newest step.
+pub fn fit_undo(bufs: &mut [&mut PixBuf], budget: usize) {
+    let mut total: usize = bufs.iter().map(|b| b.undo_bytes).sum();
+    while total > budget {
+        let Some(b) = bufs.iter_mut().filter(|b| b.undo.len() > 1).max_by_key(|b| b.undo_bytes) else { return };
+        let e = b.undo.remove(0);
+        b.undo_bytes -= e.bytes();
+        total -= e.bytes();
+    }
+}
+
+pub enum Entry {
+    Tiles(Vec<(i32, i32, Vec<u8>)>),
+    Full { w: i32, h: i32, px: Vec<u8> },
+}
+impl Entry {
+    fn bytes(&self) -> usize {
+        match self {
+            Entry::Tiles(t) => t.iter().map(|x| x.2.len()).sum(),
+            Entry::Full { px, .. } => px.len(),
+        }
+    }
+}
+
+struct Stroke {
+    tiles: Vec<(i32, i32, Vec<u8>)>,
+    /// Per tile: 0 when not saved yet, otherwise its place in `tiles` plus one (`before` looks tiles up).
+    seen: Vec<u32>,
+}
+
+pub struct PixBuf {
+    pub w: i32,
+    pub h: i32,
+    pub px: Vec<u8>,
+    pub dirty: Option<Rect>,
+    /// Where the pixels themselves changed since the GPU layer stack last copied them (`gpu_stack`, which clears
+    /// it). `dirty` also grows for changes that only need the picture shown again (opacity, a layer switch).
+    pub px_dirty: Option<Rect>,
+    /// Where pixels changed since the selection guard last looked (`keep_inside_guard`, which clears it). Not
+    /// `dirty`: a frame takes that between pen events, so paint laid on pen press would escape the guard.
+    pub unguarded: Option<Rect>,
+    pub resized: bool,
+    pub version: u64,
+    undo: Vec<Entry>,
+    redo: Vec<Entry>,
+    undo_bytes: usize,
+    stroke: Option<Stroke>,
+    pub guard: Option<super::lasso::Shape>,
+    pub lock_alpha: bool,
+}
+
+impl PixBuf {
+    pub fn new(w: i32, h: i32, px: Vec<u8>) -> Self {
+        Self {
+            w,
+            h,
+            px,
+            dirty: Some(Rect::new(0, 0, w, h)),
+            px_dirty: Some(Rect::new(0, 0, w, h)),
+            unguarded: None,
+            resized: true,
+            // Each buffer counts from its own range, so a version (with the pixel storage) names one picture of one
+            // buffer: Paint keeps saved PNGs by it (B9). 2^32 buffers of 2^32 versions each: a 40-bit shift wrapped
+            // after 16 million buffers, which a long session with many undo steps can make.
+            version: FIRST_VERSION.fetch_add(1, std::sync::atomic::Ordering::Relaxed) << 32,
+            undo: vec![],
+            redo: vec![],
+            undo_bytes: 0,
+            stroke: None,
+            guard: None,
+            lock_alpha: false,
+        }
+    }
+    pub fn full(&self) -> Rect {
+        Rect::new(0, 0, self.w, self.h)
+    }
+    /// The smallest area holding every pixel that is not fully transparent, or None on an empty layer.
+    pub fn drawn_area(&self) -> Option<Rect> {
+        let (mut x0, mut y0, mut x1, mut y1) = (self.w, self.h, -1, -1);
+        for (i, px) in self.px.chunks_exact(4).enumerate() {
+            if px[3] != 0 {
+                let (x, y) = (i as i32 % self.w, i as i32 / self.w);
+                x0 = x0.min(x);
+                y0 = y0.min(y);
+                x1 = x1.max(x);
+                y1 = y1.max(y);
+            }
+        }
+        (x1 >= 0).then(|| Rect::new(x0, y0, x1 - x0 + 1, y1 - y0 + 1))
+    }
+    fn tiles_w(&self) -> i32 {
+        (self.w + TILE - 1) / TILE
+    }
+    fn tiles_h(&self) -> i32 {
+        (self.h + TILE - 1) / TILE
+    }
+    fn tile_rect(&self, tx: i32, ty: i32) -> Rect {
+        Rect::new(tx * TILE, ty * TILE, TILE.min(self.w - tx * TILE), TILE.min(self.h - ty * TILE))
+    }
+    pub fn mark(&mut self, r: Rect) {
+        let r = r.clip(self.w, self.h);
+        if r.is_empty() {
+            return;
+        }
+        self.dirty = Some(self.dirty.map_or(r, |d| d.union(&r)));
+        self.px_dirty = Some(self.px_dirty.map_or(r, |d| d.union(&r)));
+        self.unguarded = Some(self.unguarded.map_or(r, |d| d.union(&r)));
+        self.version += 1;
+    }
+    #[inline]
+    pub fn get(&self, x: i32, y: i32) -> [u8; 4] {
+        let i = ((y * self.w + x) * 4) as usize;
+        [self.px[i], self.px[i + 1], self.px[i + 2], self.px[i + 3]]
+    }
+    /// The pixel at (x, y) as it was when the open stroke began, read back from the stroke's saved tiles: the Clone
+    /// stamp copies from it without a snapshot of the whole canvas (B4). Transparent outside the canvas.
+    pub fn before(&self, x: i32, y: i32) -> [u8; 4] {
+        if x < 0 || y < 0 || x >= self.w || y >= self.h {
+            return [0; 4];
+        }
+        if let Some(s) = &self.stroke {
+            let at = s.seen[((y / TILE) * self.tiles_w() + x / TILE) as usize];
+            if at > 0 {
+                let (tx, ty, d) = &s.tiles[at as usize - 1];
+                let r = self.tile_rect(*tx, *ty);
+                let i = (((y - r.y) * r.w + x - r.x) * 4) as usize;
+                return [d[i], d[i + 1], d[i + 2], d[i + 3]];
+            }
+        }
+        self.get(x, y)
+    }
+
+    pub fn begin(&mut self) {
+        if self.stroke.is_none() {
+            self.stroke = Some(Stroke { tiles: vec![], seen: vec![0; (self.tiles_w() * self.tiles_h()) as usize] });
+        }
+    }
+    fn read_region(&self, r: Rect) -> Vec<u8> {
+        let mut o = Vec::with_capacity((r.w * r.h * 4) as usize);
+        for y in r.y..r.y + r.h {
+            let i = ((y * self.w + r.x) * 4) as usize;
+            o.extend_from_slice(&self.px[i..i + (r.w * 4) as usize]);
+        }
+        o
+    }
+    fn write_region(&mut self, r: Rect, d: &[u8]) {
+        for (j, y) in (r.y..r.y + r.h).enumerate() {
+            let i = ((y * self.w + r.x) * 4) as usize;
+            let n = (r.w * 4) as usize;
+            self.px[i..i + n].copy_from_slice(&d[j * n..(j + 1) * n]);
+        }
+    }
+    fn save_tile(&mut self, tx: i32, ty: i32) {
+        let idx = (ty * self.tiles_w() + tx) as usize;
+        if self.stroke.is_none() {
+            self.begin();
+        }
+        if self.stroke.as_ref().unwrap().seen[idx] > 0 {
+            return;
+        }
+        let data = self.read_region(self.tile_rect(tx, ty));
+        let s = self.stroke.as_mut().unwrap();
+        s.seen[idx] = s.tiles.len() as u32 + 1;
+        s.tiles.push((tx, ty, data));
+    }
+    pub fn touch(&mut self, r: Rect) {
+        let r = r.clip(self.w, self.h);
+        if r.is_empty() {
+            return;
+        }
+        for ty in r.y / TILE..=(r.y + r.h - 1) / TILE {
+            for tx in r.x / TILE..=(r.x + r.w - 1) / TILE {
+                self.save_tile(tx, ty);
+            }
+        }
+        self.mark(r);
+    }
+    #[inline]
+    pub fn put(&mut self, x: i32, y: i32, c: [u8; 4]) {
+        self.save_tile(x / TILE, y / TILE);
+        let i = ((y * self.w + x) * 4) as usize;
+        self.px[i..i + 4].copy_from_slice(&c);
+        let d = self.dirty.get_or_insert(Rect::new(x, y, 1, 1));
+        let (x1, y1) = (d.x + d.w, d.y + d.h);
+        d.x = d.x.min(x);
+        d.y = d.y.min(y);
+        d.w = x1.max(x + 1) - d.x;
+        d.h = y1.max(y + 1) - d.y;
+        let one = Rect::new(x, y, 1, 1);
+        self.px_dirty = Some(self.px_dirty.map_or(one, |d| d.union(&one)));
+        self.unguarded = Some(self.unguarded.map_or(one, |d| d.union(&one)));
+        self.version += 1;
+    }
+    /// Puts back what the stroke changed outside the selection guard (or, with the alpha locked, in the alpha),
+    /// where the picture changed since it was last shown: called after every pen move, so going over every tile of
+    /// a long stroke each time made it slower and slower.
+    pub fn keep_inside_guard(&mut self) {
+        if let Some(d) = self.unguarded.take() {
+            self.guard_tiles(Some(d));
+        }
+    }
+    fn guard_tiles(&mut self, near: Option<Rect>) {
+        if self.guard.is_none() && !self.lock_alpha {
+            return;
+        }
+        // Taken out rather than cloned: a lasso's mask is as big as the canvas.
+        let guard = self.guard.take();
+        let lock = self.lock_alpha;
+        let Some(s) = self.stroke.take() else {
+            self.guard = guard;
+            return;
+        };
+        for (tx, ty, old) in &s.tiles {
+            let r = self.tile_rect(*tx, *ty);
+            if near.is_some_and(|n| r.x >= n.x + n.w || r.y >= n.y + n.h || r.x + r.w <= n.x || r.y + r.h <= n.y) {
+                continue;
+            }
+            let mut changed = false;
+            for y in r.y..r.y + r.h {
+                for x in r.x..r.x + r.w {
+                    let from = (((y - r.y) * r.w + (x - r.x)) * 4) as usize;
+                    let to = ((y * self.w + x) * 4) as usize;
+                    let cover = guard.as_ref().map_or(255, |g| g.cover(x, y));
+                    if cover < 255 {
+                        let before: [u8; 4] = [self.px[to], self.px[to + 1], self.px[to + 2], self.px[to + 3]];
+                        if cover == 0 {
+                            self.px[to..to + 4].copy_from_slice(&old[from..from + 4]);
+                        } else {
+                            // A soft edge lets through part of the change.
+                            for k in 0..4 {
+                                let (o, n) = (old[from + k] as i32, self.px[to + k] as i32);
+                                self.px[to + k] = (o + (n - o) * cover as i32 / 255) as u8;
+                            }
+                        }
+                        changed |= self.px[to..to + 4] != before;
+                    } else if lock && self.px[to + 3] != old[from + 3] {
+                        if old[from + 3] == 0 {
+                            self.px[to..to + 4].copy_from_slice(&old[from..from + 4]);
+                        } else {
+                            self.px[to + 3] = old[from + 3];
+                        }
+                        changed = true;
+                    }
+                }
+            }
+            if changed {
+                self.mark(r);
+            }
+        }
+        self.stroke = Some(s);
+        self.guard = guard;
+    }
+    pub fn end(&mut self) -> bool {
+        self.guard_tiles(None);
+        let Some(s) = self.stroke.take() else { return false };
+        if s.tiles.is_empty() {
+            return false;
+        }
+        self.redo.clear();
+        let e = Entry::Tiles(s.tiles);
+        self.undo_bytes += e.bytes();
+        self.undo.push(e);
+        self.trim();
+        true
+    }
+    fn trim(&mut self) {
+        while self.undo.len() > 1 && (self.undo_bytes > UNDO_BUDGET || self.undo.len() > 100) {
+            let e = self.undo.remove(0);
+            self.undo_bytes -= e.bytes();
+        }
+    }
+    pub fn revert(&mut self) {
+        let Some(s) = self.stroke.take() else { return };
+        for (tx, ty, d) in &s.tiles {
+            let r = self.tile_rect(*tx, *ty);
+            self.write_region(r, d);
+            self.mark(r);
+        }
+        self.stroke = Some(s);
+    }
+    /// Puts back what the open stroke changed and drops it, leaving no undo step.
+    pub fn cancel(&mut self) {
+        self.revert();
+        self.stroke = None;
+    }
+    fn apply(&mut self, e: Entry) -> Entry {
+        match e {
+            Entry::Tiles(t) => Entry::Tiles(
+                t.into_iter()
+                    .map(|(tx, ty, d)| {
+                        let r = self.tile_rect(tx, ty);
+                        let cur = self.read_region(r);
+                        self.write_region(r, &d);
+                        self.mark(r);
+                        (tx, ty, cur)
+                    })
+                    .collect(),
+            ),
+            Entry::Full { w, h, px } => {
+                let old = Entry::Full { w: self.w, h: self.h, px: std::mem::replace(&mut self.px, px) };
+                self.w = w;
+                self.h = h;
+                self.resized = true;
+                self.dirty = Some(self.full());
+                self.px_dirty = Some(self.full());
+                self.version += 1;
+                old
+            }
+        }
+    }
+    pub fn undo(&mut self) -> bool {
+        self.end();
+        let Some(e) = self.undo.pop() else { return false };
+        self.undo_bytes -= e.bytes();
+        let r = self.apply(e);
+        self.redo.push(r);
+        true
+    }
+    pub fn redo(&mut self) -> bool {
+        self.end();
+        let Some(e) = self.redo.pop() else { return false };
+        let r = self.apply(e);
+        self.undo_bytes += r.bytes();
+        self.undo.push(r);
+        true
+    }
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+    /// How many undo entries this buffer still holds (`trim` drops the oldest).
+    pub fn undo_len(&self) -> usize {
+        self.undo.len()
+    }
+    /// Drops the redo entries: a new step elsewhere made them unreachable.
+    pub fn drop_redo(&mut self) {
+        self.redo.clear();
+    }
+    /// Drops the whole history: it no longer fits the pixels (`Stack::same_size`).
+    pub fn forget(&mut self) {
+        self.stroke = None;
+        self.undo.clear();
+        self.redo.clear();
+        self.undo_bytes = 0;
+    }
+    /// Puts in a whole new picture, of any size, with no undo entry of its own, and gives back the old one: a
+    /// canvas-wide change keeps the old pictures of every layer in its own step (`Stack::reshape`).
+    pub fn swap_picture(&mut self, w: i32, h: i32, px: Vec<u8>) -> (i32, i32, Vec<u8>) {
+        self.end();
+        let old = (self.w, self.h, std::mem::replace(&mut self.px, px));
+        self.w = w;
+        self.h = h;
+        self.resized = true;
+        self.dirty = Some(self.full());
+        self.px_dirty = Some(self.full());
+        self.unguarded = None;
+        self.version += 1;
+        // The undo and redo entries stay: the canvas step that swaps the picture back comes before or after them.
+        old
+    }
+    pub fn replace_all(&mut self, w: i32, h: i32, px: Vec<u8>) {
+        self.end();
+        let old = Entry::Full { w: self.w, h: self.h, px: std::mem::replace(&mut self.px, px) };
+        self.w = w;
+        self.h = h;
+        self.resized = true;
+        self.dirty = Some(self.full());
+        self.px_dirty = Some(self.full());
+        self.version += 1;
+        self.redo.clear();
+        self.undo_bytes += old.bytes();
+        self.undo.push(old);
+        self.trim();
+    }
+    /// Swaps in new pixels of the same size without an undo step: the keystrokes of one text edit after the first,
+    /// and a fill layer's settings while a slider is dragged.
+    pub fn replace_quiet(&mut self, px: Vec<u8>) {
+        self.end();
+        self.px = px;
+        self.dirty = Some(self.full());
+        self.px_dirty = Some(self.full());
+        self.version += 1;
+    }
+    /// Swaps the pixels of the area `r` for `d` without an undo step (a text edit's keystrokes): only that area is
+    /// marked changed, so the canvas is not made again whole.
+    pub fn replace_rect_quiet(&mut self, r: Rect, d: &[u8]) {
+        self.end();
+        if r.is_empty() || d.len() != (r.w * r.h * 4) as usize {
+            return;
+        }
+        self.write_region(r, d);
+        self.mark(r);
+    }
+    pub fn crop(&self, r: Rect) -> super::ops::Img {
+        let r = r.clip(self.w, self.h);
+        super::ops::Img { w: r.w, h: r.h, d: self.read_region(r) }
+    }
+    pub fn write_img(&mut self, x: i32, y: i32, img: &super::ops::Img) {
+        let r = Rect::new(x, y, img.w, img.h);
+        self.touch(r);
+        self.write_region(r, &img.d);
+    }
+}
+
+impl crate::gfx::brush::live::Canvas for PixBuf {
+    fn size(&self) -> (i32, i32) {
+        (self.w, self.h)
+    }
+    fn get(&self, x: i32, y: i32) -> [u8; 4] {
+        PixBuf::get(self, x, y)
+    }
+    fn put(&mut self, x: i32, y: i32, px: [u8; 4]) {
+        PixBuf::put(self, x, y, px)
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/paint/tabs/paint/buf/tests.rs"]
+mod tests;

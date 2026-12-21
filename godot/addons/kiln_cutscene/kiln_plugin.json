@@ -1,0 +1,13 @@
+{
+  "id": "cutscene",
+  "name": "Cutscenes",
+  "description": "A timeline of camera and property moves, animations and poses, voice, music, subtitles and event commands, played from an event. Skippable, with the skipped end state applied.",
+  "version": "1",
+  "requires": [
+    "save"
+  ],
+  "reworked": false,
+  "autoload": {
+    "KilnCutscene": "cutscene.gd"
+  }
+}

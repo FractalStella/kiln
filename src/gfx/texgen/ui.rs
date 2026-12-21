@@ -4,13 +4,12 @@ use super::{
     defs::{self, ColorDef, ParamDef},
     lab::{AnimDraw, Lab, LabTex},
 };
-use crate::tabs::TabCtx;
+use crate::modules::TabCtx;
 use eframe::{egui, egui_wgpu::RenderState, wgpu};
 use egui::{Color32, RichText, vec2};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, sync::Arc};
 
-pub const ACCENT: Color32 = Color32::from_rgb(232, 64, 12);
 pub const SIZES: &[u32] = &[16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384];
 pub fn size_fits(dev: &wgpu::Device, s: u32) -> bool {
     let l = dev.limits();
@@ -21,12 +20,12 @@ pub fn fit_size(dev: &wgpu::Device, s: u32) -> u32 {
 }
 pub fn size_combo(ui: &mut egui::Ui, dev: &wgpu::Device, id: &str, size: &mut u32, label: impl Fn(u32) -> String) -> bool {
     let before = *size;
-    egui::ComboBox::from_id_salt(id).selected_text(label(*size)).show_ui(ui, |ui| {
+    crate::theme::kit::ComboBox::from_id_salt(id).selected_text(label(*size)).show_ui(ui, |ui| {
         for &s in SIZES {
             if size_fits(dev, s) {
-                ui.selectable_value(size, s, label(s));
+                crate::theme::kit::selectable_value(ui, size, s, label(s));
             } else {
-                ui.add_enabled(false, egui::Button::selectable(false, label(s))).on_disabled_hover_text(format!(
+                ui.add_enabled(false, crate::theme::kit::Button::selectable(false, label(s))).on_disabled_hover_text(format!(
                     "Too large for this GPU (max texture {} px, max buffer {} MiB)",
                     dev.limits().max_texture_dimension_2d,
                     dev.limits().max_buffer_size >> 20
@@ -95,7 +94,7 @@ pub fn params_ui(ui: &mut egui::Ui, params: &[ParamDef], colors: &[ColorDef], v:
     let mut ch = Change::default();
     for (i, c) in colors.iter().enumerate() {
         ui.horizontal_wrapped(|ui| {
-            let r = ui.color_edit_button_srgb(&mut v.c[i]);
+            let r = crate::theme::kit::color_edit_button_srgb(ui, &mut v.c[i]);
             ch = ch.or(Change { changed: r.changed(), released: r.changed() });
             ui.label(c.label);
         });
@@ -130,7 +129,7 @@ pub fn loupe(p: &egui::Painter, px: egui::Rect, clip: egui::Rect, primary: [u8; 
     let dy = if px.center().y - 26.0 - r < clip.top() { 26.0 } else { -26.0 };
     let at = px.center() + vec2(dx, dy);
     p.circle_filled(at, r, Color32::from_rgb(primary[0], primary[1], primary[2]));
-    p.circle_stroke(at, r, egui::Stroke::new(1.5, Color32::BLACK));
+    p.circle_stroke(at, r, egui::Stroke::new(1.5, crate::theme::BACKGROUND));
     let sq = egui::Rect::from_center_size(at, vec2(2.0 * s, 2.0 * s));
     let h = s / 2.0;
     for j in 0..4 {
@@ -138,12 +137,12 @@ pub fn loupe(p: &egui::Painter, px: egui::Rect, clip: egui::Rect, primary: [u8; 
             p.rect_filled(
                 egui::Rect::from_min_size(sq.min + vec2(i as f32 * h, j as f32 * h), vec2(h, h)),
                 0.0,
-                if (i + j) & 1 == 0 { Color32::from_gray(200) } else { Color32::from_gray(120) },
+                if (i + j) & 1 == 0 { crate::theme::TEXT_SECONDARY } else { crate::theme::TEXT_MUTED },
             );
         }
     }
     p.rect_filled(sq, 0.0, Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]));
-    p.rect_stroke(sq, 0.0, egui::Stroke::new(1.0, Color32::WHITE), egui::StrokeKind::Outside);
+    p.rect_stroke(sq, 0.0, egui::Stroke::new(1.0, crate::theme::TEXT), egui::StrokeKind::Outside);
 }
 pub fn hint(ui: &mut egui::Ui, s: &str) {
     ui.label(RichText::new(s).small().weak());
@@ -151,19 +150,19 @@ pub fn hint(ui: &mut egui::Ui, s: &str) {
 
 pub fn save_png(w: u32, h: u32, rgba: &[u8], name: &str) -> Option<String> {
     let (px, n) = (rgba.to_vec(), format!("{name}.png"));
-    crate::tabs::fd::save(
-        move || crate::tabs::fd::Dialog::new().add_filter("PNG", &["png"]).set_file_name(&n),
+    crate::ui::files::save(
+        move || crate::ui::files::Dialog::new().add_filter("PNG", &["png"]).set_file_name(&n),
         move |p| {
             image::save_buffer(p, &px, w, h, image::ColorType::Rgba8)
                 .map(|_| format!("Saved {}", p.display()))
-                .map_err(|e| format!("Could not save: {e}"))
+                .map_err(|e| anyhow::anyhow!("Could not save: {e}"))
         },
     );
     None
 }
 pub fn save_text(name: &str, ext: &str, text: &str) -> Option<String> {
     let n = format!("{name}.{ext}");
-    crate::tabs::fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_file_name(&n), text.as_bytes().to_vec());
+    crate::ui::files::save_bytes(move || crate::ui::files::Dialog::new().set_file_name(&n), text.as_bytes().to_vec());
     None
 }
 pub fn slug(s: &str) -> String {
@@ -234,26 +233,27 @@ impl Thumbs {
     }
 }
 pub fn thumb_row(ui: &mut egui::Ui, tex: Option<egui::TextureId>, label: &str, selected: bool) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), egui::Sense::click());
+    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 44.0), egui::Sense::click(), label);
     let vis = ui.style().visuals.clone();
     if selected {
-        ui.painter().rect_filled(rect, 3.0, crate::theme::INK3);
+        ui.painter().rect_filled(rect, 3.0, crate::theme::CONTROL);
     } else if resp.hovered() {
         ui.painter().rect_filled(rect, 3.0, vis.widgets.hovered.weak_bg_fill);
     }
     let img = egui::Rect::from_min_size(rect.min + vec2(2.0, 2.0), vec2(40.0, 40.0));
+    crate::wallpaper::solid(ui, img, crate::wallpaper::Solid::Thumbnail);
     if let Some(t) = tex {
-        ui.painter().image(t, img, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+        ui.painter().image(t, img, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), crate::theme::NO_TINT);
     } else {
-        ui.painter().rect_filled(img, 2.0, Color32::from_gray(30));
+        ui.painter().rect_filled(img, 2.0, crate::theme::DOCK);
     }
-    ui.painter().rect_stroke(img, 2.0, egui::Stroke::new(1.0, Color32::from_gray(70)), egui::StrokeKind::Inside);
+    ui.painter().rect_stroke(img, 2.0, egui::Stroke::new(1.0, crate::theme::SEPARATOR), egui::StrokeKind::Inside);
     ui.painter().text(
         rect.min + vec2(50.0, 22.0),
         egui::Align2::LEFT_CENTER,
         label,
-        egui::FontId::proportional(13.0),
-        if selected { Color32::WHITE } else { vis.text_color() },
+        egui::FontId::proportional(crate::theme::text::BODY),
+        if selected { crate::theme::TEXT } else { vis.text_color() },
     );
     resp
 }
@@ -316,9 +316,14 @@ impl Preview {
             },
             graph,
         );
-        ui.painter().image(self.id.unwrap(), rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+        ui.painter().image(
+            self.id.unwrap(),
+            rect,
+            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+            crate::theme::NO_TINT,
+        );
         if o.guides && o.reps > 1 && o.rot == 0.0 && o.layout == 0 {
-            let st = egui::Stroke::new(1.0, Color32::from_white_alpha(46));
+            let st = egui::Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 46));
             for i in 1..o.reps {
                 let f = i as f32 / o.reps as f32;
                 ui.painter().line_segment([rect.min + vec2(rect.width() * f, 0.0), rect.min + vec2(rect.width() * f, rect.height())], st);
@@ -327,7 +332,7 @@ impl Preview {
             let c = o.reps as f32 / 2.0 - 0.5;
             let _ = c;
         }
-        ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.0, crate::theme::LINE), egui::StrokeKind::Outside);
+        ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.0, crate::theme::SEPARATOR), egui::StrokeKind::Outside);
         resp
     }
     #[cfg(test)]
@@ -425,7 +430,7 @@ impl AnimPanel {
         let mut changed = false;
         ui.horizontal_wrapped(|ui| {
             for (k, label, desc) in anim::EFFECTS {
-                if ui.selectable_label(self.o.kind == *k, *label).on_hover_text(*desc).clicked() {
+                if crate::theme::kit::selectable_label(ui, self.o.kind == *k, *label).on_hover_text(*desc).clicked() {
                     self.o.kind = (*k).into();
                     changed = true;
                 }
@@ -457,7 +462,12 @@ impl AnimPanel {
                     .iter()
                     .enumerate()
                     {
-                        if ui.add_sized([30.0, 22.0], egui::Button::new(*ch).selected(self.o.dir_x == *dx && self.o.dir_y == *dy)).clicked()
+                        if ui
+                            .add_sized(
+                                [30.0, 22.0],
+                                crate::theme::kit::Button::new(*ch).selected(self.o.dir_x == *dx && self.o.dir_y == *dy),
+                            )
+                            .clicked()
                             && (*dx != 0 || *dy != 0)
                         {
                             self.o.dir_x = *dx;
@@ -472,11 +482,11 @@ impl AnimPanel {
             }
             if k == "spin" {
                 ui.horizontal_wrapped(|ui| {
-                    if ui.selectable_label(self.o.spin >= 0.0, "clockwise").clicked() {
+                    if crate::theme::kit::selectable_label(ui, self.o.spin >= 0.0, "clockwise").clicked() {
                         self.o.spin = 1.0;
                         changed = true;
                     }
-                    if ui.selectable_label(self.o.spin < 0.0, "counter").clicked() {
+                    if crate::theme::kit::selectable_label(ui, self.o.spin < 0.0, "counter").clicked() {
                         self.o.spin = -1.0;
                         changed = true;
                     }
@@ -542,9 +552,9 @@ impl AnimPanel {
                 ui.label("x");
                 ui.add(crate::theme::drag_value(&mut self.flip.rows).range(1..=16));
                 ui.label("frame px");
-                egui::ComboBox::from_id_salt("flip_px").selected_text(self.flip.frame_px.to_string()).show_ui(ui, |ui| {
+                crate::theme::kit::ComboBox::from_id_salt("flip_px").selected_text(self.flip.frame_px.to_string()).show_ui(ui, |ui| {
                     for n in [32, 64, 128, 256, 512] {
-                        ui.selectable_value(&mut self.flip.frame_px, n, n.to_string());
+                        crate::theme::kit::selectable_value(ui, &mut self.flip.frame_px, n, n.to_string());
                     }
                 });
             });
@@ -552,8 +562,7 @@ impl AnimPanel {
                 ui.label("loop seconds");
                 ui.add(crate::theme::drag_value(&mut self.flip.duration).range(0.1..=30.0).speed(0.05));
             });
-            if ui
-                .button("Bake flipbook texture")
+            if crate::theme::btn_any(ui, "Bake flipbook texture")
                 .on_hover_text("Renders the animation on the GPU into a sprite sheet and publishes it as a shared texture")
                 .clicked()
             {

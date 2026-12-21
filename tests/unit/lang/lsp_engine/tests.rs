@@ -63,9 +63,9 @@ fn node_paths_are_offered_relative_to_the_node_that_has_the_script() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_a_loose_script_and_an_unsaved_script_are_answered_by_the_engine() {
-    if crate::lint_worker::engine_binary().is_none() {
+    if crate::platform::engine::binary().is_none() {
         return;
     }
     let mut bridge = EngineBridge::new();
@@ -75,7 +75,7 @@ fn e2e_a_loose_script_and_an_unsaved_script_are_answered_by_the_engine() {
     let wrong = "extends Node\nfunc f():\n\tvar n: int = \"words\"\n";
     let found = bridge.diagnostics(&loose, wrong, Style::Gd).expect("the engine answers outside a project");
     assert!(found.iter().any(|d| d.line == 2 && !d.warn), "{found:?}");
-    std::fs::write(folder.join("project.godot"), "config_version=5\n").unwrap();
+    std::fs::write(folder.join("game.kgame"), "config_version=5\n").unwrap();
     let unsaved = uri_of_path(&folder.join("never_saved.gd"));
     let text = "extends Node\nvar speed := 2\nfunc f():\n\treturn speed\n";
     let at = bridge.definition(&unsaved, text, Style::Gd, 3, 10).expect("engine").expect("found");
@@ -84,15 +84,15 @@ fn e2e_a_loose_script_and_an_unsaved_script_are_answered_by_the_engine() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_csharp_style_scripts_are_completed_defined_and_marked_by_the_engine() {
-    if crate::lint_worker::engine_binary().is_none() {
+    if crate::platform::engine::binary().is_none() {
         return;
     }
     let mut bridge = EngineBridge::new();
     let folder = std::env::temp_dir().join(format!("kiln-cs-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(folder.join("project.godot"), "config_version=5\n").unwrap();
+    std::fs::write(folder.join("game.kgame"), "config_version=5\n").unwrap();
     let uri = uri_of_path(&folder.join("hero.kn"));
     let typing = "public partial class Hero : Node2D\n{\n    public void Walk()\n    {\n        Position.\n    }\n}\n";
     let found = bridge.completion(&uri, typing, Style::Cs, 4, 17).expect("completion");

@@ -1,7 +1,7 @@
 use super::*;
 
 pub fn elide(p: &egui::Painter, text: &str, font: &egui::FontId, max_w: f32, middle: bool) -> String {
-    let width = |s: &str| p.layout_no_wrap(s.to_string(), font.clone(), Color32::WHITE).size().x;
+    let width = |s: &str| p.layout_no_wrap(s.to_string(), font.clone(), TEXT).size().x;
     if text.is_empty() || width(text) <= max_w {
         return text.to_string();
     }
@@ -35,6 +35,7 @@ pub fn elide(p: &egui::Painter, text: &str, font: &egui::FontId, max_w: f32, mid
     build(lo)
 }
 
+/// Use for any text painted into a fixed box (cards, tiles, graph nodes): `painter.text` draws past the box's edge.
 pub fn text_fit(
     p: &egui::Painter,
     at: egui::Pos2,
@@ -77,6 +78,8 @@ pub fn uncovered(out: &egui::FullOutput, wide: f32, tall: f32) -> egui::FullOutp
     egui::FullOutput { shapes, ..Default::default() }
 }
 
+// Only the tests use this.
+#[cfg(test)]
 pub fn text_overlaps(out: &egui::FullOutput) -> Vec<String> {
     fn collect(shape: &Shape, clip: Rect, found: &mut Vec<(Rect, String)>, cropped: &mut Vec<String>) {
         match shape {
@@ -94,6 +97,7 @@ pub fn text_overlaps(out: &egui::FullOutput) -> Vec<String> {
                     if row.row.glyphs.is_empty() {
                         continue;
                     }
+                    // Per row and without the leading space: galley.rect of a label inside a wrapped layout also covers the widgets before it, which gives false overlaps.
                     let full: Rect = row.rect_without_leading_space().translate(text.pos.to_vec2());
                     let visible: Rect = full.intersect(clip);
                     if visible.width() > 2.0 && visible.height() > 2.0 {
@@ -244,6 +248,7 @@ pub fn text_cropped(out: &egui::FullOutput) -> Vec<String> {
 }
 
 #[cfg(test)]
+// egui panics in debug when a test drops a FullOutput with texture updates: test frames go through here, and screenshot helpers apply the updates then clear textures_delta.
 pub fn run_headless(ctx: &egui::Context, input: egui::RawInput, f: impl FnMut(&mut egui::Ui)) -> egui::FullOutput {
     let mut out = ctx.run_ui(input, f);
     out.textures_delta.clear();

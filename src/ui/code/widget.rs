@@ -21,10 +21,13 @@ pub enum Lang {
 }
 
 pub fn lang_of(path: &Path) -> Lang {
-    if super::syntax::syntax_for(path).is_some() && !matches!(path.extension().and_then(|e| e.to_str()).unwrap_or(""), "cs" | "csx" | "gd" | "kn") {
+    if super::syntax::syntax_for(path).is_some()
+        && !matches!(path.extension().and_then(|e| e.to_str()).unwrap_or(""), "cs" | "csx" | "gd" | "kn")
+    {
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
         return match ext.as_str() {
-            "rs" | "c" | "h" | "cpp" | "hpp" | "cc" | "cxx" | "hh" | "java" | "js" | "mjs" | "jsx" | "ts" | "tsx" | "go" | "kt" | "json" | "css" | "scss" => Lang::CLike,
+            "rs" | "c" | "h" | "cpp" | "hpp" | "cc" | "cxx" | "hh" | "java" | "js" | "mjs" | "jsx" | "ts" | "tsx" | "go" | "kt"
+            | "json" | "css" | "scss" => Lang::CLike,
             _ => Lang::Script,
         };
     }
@@ -87,7 +90,7 @@ impl CodeDoc {
         self.lang_override.unwrap_or_else(|| lang_of(&self.path))
     }
     pub fn id(&self) -> egui::Id {
-        self.edit_id.unwrap_or_else(|| egui::Id::new(("code_view", &self.path)))
+        self.edit_id.unwrap_or_else(|| egui::Id::unique(("code_view", &self.path)))
     }
 }
 
@@ -127,12 +130,16 @@ fn rich_tip(ui: &mut egui::Ui, text: &str) {
     let mut parts = text.split("\n\u{1}\n");
     let first = parts.next().unwrap_or("");
     if let Some(prose) = first.strip_prefix('\u{2}') {
-        ui.label(egui::RichText::new(prose).size(12.0));
+        ui.label(egui::RichText::new(prose).size(crate::theme::text::BODY));
     } else {
-        ui.label(egui::RichText::new(first).monospace().size(12.0));
+        ui.label(egui::RichText::new(first).monospace().size(crate::theme::text::BODY));
     }
     for (i, extra) in parts.enumerate() {
-        ui.label(egui::RichText::new(extra).size(if i == 0 { 12.0 } else { 11.0 }).color(if i == 0 { crate::theme::BONE } else { crate::theme::BONE3 }));
+        ui.label(egui::RichText::new(extra).size(if i == 0 { 12.0 } else { 11.0 }).color(if i == 0 {
+            crate::theme::TEXT
+        } else {
+            crate::theme::TEXT_MUTED
+        }));
     }
 }
 
@@ -161,7 +168,8 @@ fn paint_guides(painter: &egui::Painter, galley: &std::sync::Arc<egui::Galley>, 
                 .unwrap_or(7.0);
             for k in 1..levels {
                 let x = top.x + row.pos.x + unit * (k * tab) as f32;
-                painter.line_segment([egui::pos2(x, y0), egui::pos2(x, y1)], egui::Stroke::new(1.0, egui::Color32::from_white_alpha(14)));
+                painter
+                    .line_segment([egui::pos2(x, y0), egui::pos2(x, y1)], egui::Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)));
             }
         }
         if row.ends_with_newline {
@@ -175,7 +183,7 @@ fn paint_guides(painter: &egui::Painter, galley: &std::sync::Arc<egui::Galley>, 
 
 fn paint_whitespace(painter: &egui::Painter, galley: &std::sync::Arc<egui::Galley>, top: egui::Pos2) {
     let clip = painter.clip_rect();
-    let ink = egui::Color32::from_white_alpha(40);
+    let ink = crate::theme::a(crate::theme::TEXT, 40);
     for row in &galley.rows {
         let y0 = top.y + row.pos.y;
         if y0 + row.height() < clip.top() || y0 > clip.bottom() {
@@ -196,7 +204,7 @@ fn paint_whitespace(painter: &egui::Painter, galley: &std::sync::Arc<egui::Galle
 fn paint_minimap(ui: &mut egui::Ui, doc: &CodeDoc, id: egui::Id, height: f32, offset: f32, content: f32, view: f32) -> Option<f32> {
     let (rect, resp) = ui.allocate_exact_size(vec2(MAP_W, height), egui::Sense::click_and_drag());
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 0.0, egui::Color32::from_black_alpha(40));
+    painter.rect_filled(rect, 0.0, crate::theme::a(crate::theme::BACKGROUND, 40));
     let lines: Vec<&str> = doc.text.split('\n').collect();
     let n = lines.len().max(1);
     let line_h = (rect.height() / n as f32).min(2.0);
@@ -209,9 +217,9 @@ fn paint_minimap(ui: &mut egui::Ui, doc: &CodeDoc, id: egui::Id, height: f32, of
             let ink = if doc.diags.iter().any(|d| d.line as usize == i && !d.warn) {
                 crate::theme::DANGER
             } else if doc.diags.iter().any(|d| d.line as usize == i) {
-                crate::theme::WARN
+                crate::theme::WARNING
             } else {
-                egui::Color32::from_white_alpha(46)
+                crate::theme::a(crate::theme::TEXT, 46)
             };
             let x0 = rect.left() + 4.0 + lead * 0.6;
             let x1 = (rect.left() + 4.0 + len * 0.6).min(rect.right() - 2.0);
@@ -226,14 +234,18 @@ fn paint_minimap(ui: &mut egui::Ui, doc: &CodeDoc, id: egui::Id, height: f32, of
                 continue;
             }
             let len = (mark.name.chars().count() as f32 * 2.4).clamp(10.0, MAP_W - 6.0);
-            painter.rect_filled(Rect::from_min_size(egui::pos2(rect.left() + 3.0, y), vec2(len, line_h.max(2.0))), 0.0, mark.color.gamma_multiply(0.85));
+            painter.rect_filled(
+                Rect::from_min_size(egui::pos2(rect.left() + 3.0, y), vec2(len, line_h.max(2.0))),
+                0.0,
+                mark.color.gamma_multiply(0.85),
+            );
         }
     }
     let total = n as f32 * line_h;
     if content > 0.0 {
         let a = rect.top() + offset / content * total;
         let h = (view / content * total).max(6.0);
-        painter.rect_filled(Rect::from_min_size(egui::pos2(rect.left(), a), vec2(MAP_W, h)), 2.0, egui::Color32::from_white_alpha(18));
+        painter.rect_filled(Rect::from_min_size(egui::pos2(rect.left(), a), vec2(MAP_W, h)), 2.0, crate::theme::a(crate::theme::TEXT, 18));
     }
     let _ = id;
     if (resp.clicked() || resp.dragged()) && content > 0.0 {
@@ -277,8 +289,16 @@ pub struct ViewOut {
     pub response: Option<egui::Response>,
 }
 
-pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: Option<u32>, tips: &[String], host: &mut dyn Surround) -> ViewOut {
+pub fn code_view(
+    ui: &mut egui::Ui,
+    doc: &mut CodeDoc,
+    prefs: &ViewPrefs,
+    exec: Option<u32>,
+    tips: &[String],
+    host: &mut dyn Surround,
+) -> ViewOut {
     let mut res = ViewOut::default();
+    crate::wallpaper::solid(ui, ui.available_rect_before_wrap(), crate::wallpaper::Solid::Code);
     let ctx = ui.ctx().clone();
     let lang = doc.lang();
     let code = lang.is_code();
@@ -351,7 +371,7 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
             ui.horizontal_top(|ui| {
                 let gx = ui.cursor().left();
                 ui.add_space(view::GUTTER_W);
-                let mut te = egui::TextEdit::multiline(&mut doc.text)
+                let mut te = crate::theme::kit::TextEdit::multiline(&mut doc.text)
                     .id(id)
                     .font(egui::TextStyle::Monospace)
                     .layouter(&mut layouter)
@@ -473,7 +493,7 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
                     let at = galley.pos_from_cursor(CCursor::new(end));
                     let x = top.x + at.max.x + 24.0;
                     let y = top.y + (at.min.y + at.max.y) * 0.5;
-                    painter.text(egui::pos2(x, y), egui::Align2::LEFT_CENTER, note, FontId::proportional(12.0), *ink);
+                    painter.text(egui::pos2(x, y), egui::Align2::LEFT_CENTER, note, FontId::proportional(crate::theme::text::BODY), *ink);
                 }
                 if focused && code {
                     if let Some(pair) = super::brackets::matching(&doc.text, style, doc.cursor) {
@@ -519,21 +539,21 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
                 }
             });
         });
-        if code && scrolled.state.offset().y > 20.0 {
+        if code && scrolled.state.clamped_offset().y > 20.0 {
             // Sticky header: the function or class you are inside, pinned at the top while its body scrolls past.
             let marks = super::outline::minimap_marks(ui, &doc.path, &doc.text, style, real_cs);
-            let top_line = ((scrolled.state.offset().y + 4.0) / 17.0) as usize;
+            let top_line = ((scrolled.state.clamped_offset().y + 4.0) / 17.0) as usize;
             if let Some(mark) = marks.iter().filter(|m| m.line < top_line).max_by_key(|m| m.line) {
                 let band = Rect::from_min_size(scrolled.inner_rect.min, vec2(scrolled.inner_rect.width(), 22.0));
                 let p = ui.painter_at(band);
-                p.rect_filled(band, 0.0, crate::theme::INK1.gamma_multiply(0.96));
+                p.rect_filled(band, 0.0, crate::theme::FIELD.gamma_multiply(0.96));
                 p.rect_filled(Rect::from_min_size(band.min, vec2(3.0, band.height())), 0.0, mark.color);
                 p.text(band.left_center() + vec2(view::GUTTER_W + 4.0, 0.0), egui::Align2::LEFT_CENTER, &mark.name, FontId::monospace(prefs.font_size), mark.color);
-                p.hline(band.x_range(), band.bottom() - 0.5, egui::Stroke::new(1.0, crate::theme::LINE));
+                p.hline(band.x_range(), band.bottom() - 0.5, egui::Stroke::new(1.0, crate::theme::SEPARATOR));
             }
         }
         if map {
-            let (offset, content, view) = (scrolled.state.offset().y, scrolled.content_size.y, scrolled.inner_rect.height());
+            let (offset, content, view) = (scrolled.state.clamped_offset().y, scrolled.content_size.y, scrolled.inner_rect.height());
             if let Some(y) = paint_minimap(ui, doc, id, scrolled.inner_rect.height(), offset, content, view) {
                 ctx.data_mut(|d| d.insert_temp(jump_key, y));
                 ctx.request_repaint();
@@ -562,5 +582,5 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/ui/code/widget_tests.rs"]
+#[path = "../../../tests/unit/ui/code/widget/tests.rs"]
 mod tests;

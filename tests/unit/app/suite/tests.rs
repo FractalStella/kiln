@@ -12,7 +12,7 @@ fn table_is_consistent() {
     exts.dedup();
     assert_eq!(exts.len(), en, "two modules share a file extension");
     for m in MODULES {
-        assert!(GROUPS.iter().any(|g| g.0 == m.group), "{} has no shelf", m.id);
+        assert!(group(m.group).is_some(), "{} has no group", m.id);
         assert!(m.tagline.len() <= 21, "{} tagline too long for its brick", m.id);
         assert!(!m.tabs.is_empty());
         for t in m.tabs {
@@ -24,12 +24,53 @@ fn table_is_consistent() {
     }
     assert_eq!(tab_ids().len(), ALL_TABS.len());
     assert!(is_project(Path::new("a.KILN")));
+    assert!(!is_project(Path::new("game/game.kgame")), "a game's settings file is not a Kiln file");
     assert!(is_project(Path::new("x.kfont")));
     assert!(!is_project(Path::new("a.png")));
     assert_eq!(module_for(Path::new("a.KRIG")).map(|m| m.id), Some("rig"));
     assert_eq!(module_for(Path::new("walk.kanim")).map(|m| m.id), Some("model"));
-    assert_eq!(module("animate").map(|m| m.id), Some("model"));
     assert_eq!(module("pose").map(|m| m.id), Some("model"));
     assert_eq!(tab_for(Path::new("a.KROOM")), Some("rooms"));
-    assert_eq!(module_for(Path::new("jump.ksfx")).map(|m| m.id), Some("audio"));
+    assert_eq!(module_for(Path::new("a.kbuild")).map(|m| m.id), Some("level"));
+    assert!(hidden("audio") && !built("audio"));
+    assert_eq!(module_for(Path::new("jump.ksfx")).map(|m| m.id), None, "a hidden module opens no files");
+}
+
+// The shell used two hand-written tables (drop_targets, and ink/csv for files Kiln
+// is asked to open) before modules declared `opens`; every type keeps its modules.
+#[test]
+fn opens_covers_the_old_tables() {
+    let old: &[(&[&str], &[&str])] = &[
+        (&crate::imgfmt::EXTS, &["paint", "photo", "pixel", "ref", "notes", "mind", "cut"]),
+        (&["psd", "psb", "clip"], &["paint", "rig"]),
+        (&["wav", "mp3", "ogg", "flac", "m4a"], &["audio", "cut"]),
+        (&["mp4", "mov", "mkv", "webm", "avi"], &["cut"]),
+        (&["md", "markdown", "txt"], &["notes", "scribe", "mind"]),
+        (&["glb", "gltf", "fbx", "vrm", "obj"], &["model", "rig"]),
+        (&["stl", "ply", "dae", "usd", "usda", "usdc", "usdz", "abc"], &["model"]),
+        (&["ink"], &["story"]),
+        (&["csv", "tsv"], &["database"]),
+    ];
+    for (exts, ids) in old {
+        let mut want: Vec<&str> = ids.iter().copied().filter(|id| built(id)).collect();
+        want.sort();
+        for ext in *exts {
+            let mut got: Vec<&str> = opening(ext).iter().map(|m| m.id).collect();
+            got.sort();
+            assert_eq!(got, want, "{ext}");
+        }
+    }
+    assert_eq!(opening("PNG").len(), opening("png").len(), "case does not matter");
+}
+
+#[test]
+fn every_group_has_its_own_colour_and_modules_take_it() {
+    for (i, a) in GROUPS.iter().enumerate() {
+        assert!(GROUPS[i + 1..].iter().all(|b| b.colour != a.colour && b.id != a.id), "{} shares a colour or id", a.id);
+    }
+    let paint = module("paint").unwrap();
+    assert_eq!(colour_of("paint"), group(paint.group).map(|g| g.colour));
+    assert_eq!(colour_of("paint"), colour_of("pixel"), "two art modules, one colour");
+    assert_ne!(colour_of("paint"), colour_of("audio"));
+    assert_eq!(colour_of("no-such-module"), None);
 }

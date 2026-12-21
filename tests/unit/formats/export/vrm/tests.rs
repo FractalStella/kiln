@@ -31,5 +31,5 @@ fn a_humanoid_skeleton_gets_the_vrm_extension_and_a_partial_one_is_refused() {
     assert!(back["extensions"]["VRMC_vrm"]["expressions"]["preset"]["happy"].is_object());
     assert!(back["extensions"]["VRMC_vrm"]["expressions"]["custom"]["wink thing"].is_object());
     let partial = json!({"asset": {"version": "2.0"}, "nodes": [{"name": "hips"}]});
-    assert!(wrap(&glb(&partial), "Hero", "", &role).unwrap_err().contains("leftHand"));
+    assert!(format!("{:#}", wrap(&glb(&partial), "Hero", "", &role).unwrap_err()).contains("leftHand"));
 }

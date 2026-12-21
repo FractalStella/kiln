@@ -1,5 +1,5 @@
 use super::Style;
-use crate::lint_worker::{LintWorker, engine_binary};
+use crate::lint_worker::LintWorker;
 use serde_json::{Value, json};
 use std::{
     path::{Path, PathBuf},
@@ -53,9 +53,9 @@ fn class_hint(path: &Path) -> String {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs a Godot project to lint: set KILN_LINT_PROJECT"]
 fn csharp_style_round_trips_godots_valid_scripts_without_new_errors() {
-    let (Some(engine), Ok(project)) = (engine_binary(), std::env::var("KILN_LINT_PROJECT")) else { return };
+    let (Some(engine), Ok(project)) = (crate::platform::engine::binary(), std::env::var("KILN_LINT_PROJECT")) else { return };
     let project: PathBuf = PathBuf::from(project);
     let mut scripts: Vec<PathBuf> = Vec::new();
     scripts_in(&project, &mut scripts);

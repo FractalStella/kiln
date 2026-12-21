@@ -183,10 +183,10 @@ pub fn kind_icon(ui: &mut egui::Ui, kind: &str, col: Color32) {
 }
 
 pub(super) fn icon_button(ui: &mut egui::Ui, tip: &str, draw: impl FnOnce(&Painter, Pos2, bool)) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(20.0, 18.0), egui::Sense::click());
+    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(20.0, 18.0), egui::Sense::click(), tip);
     let hot = resp.hovered();
     if hot {
-        ui.painter().rect_filled(rect, 4.0, INK3);
+        ui.painter().rect_filled(rect, 4.0, CONTROL);
     }
     draw(ui.painter(), rect.center(), hot);
     resp.on_hover_text(tip)
@@ -194,7 +194,7 @@ pub(super) fn icon_button(ui: &mut egui::Ui, tip: &str, draw: impl FnOnce(&Paint
 
 pub fn eye_toggle(ui: &mut egui::Ui, on: bool) -> egui::Response {
     icon_button(ui, "Show / hide", |p, c, hot| {
-        let col = if on { if hot { Color32::WHITE } else { BONE2 } } else { BONE3 };
+        let col = if on { if hot { TEXT } else { TEXT_SECONDARY } } else { TEXT_MUTED };
         let st = Stroke::new(1.3, col);
         if on {
             let pts: Vec<Pos2> = (0..=12)
@@ -218,13 +218,13 @@ pub fn eye_toggle(ui: &mut egui::Ui, on: bool) -> egui::Response {
 
 pub fn collider_toggle(ui: &mut egui::Ui, role: u8, tip: &str) -> egui::Response {
     icon_button(ui, tip, |p, c, hot| {
-        let green = Color32::from_rgb(90, 225, 130);
+        let green = GROUP_4;
         let col = match role {
             0 => {
                 if hot {
-                    BONE2
+                    TEXT_SECONDARY
                 } else {
-                    Color32::from_rgb(102, 81, 76)
+                    SEPARATOR
                 }
             }
             _ => green,
@@ -243,7 +243,10 @@ pub fn collider_toggle(ui: &mut egui::Ui, role: u8, tip: &str) -> egui::Response
 }
 
 pub fn fixed_panel<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    let rect = ui.max_rect();
+    // What is left, not the whole panel: anything placed above (Paint's dock bar space) is not covered twice, and the
+    // cursor ends exactly at the panel's edge. Item spacing added past it made a resizable panel a little taller on
+    // every frame, so a dock grew while you picked colours.
+    let rect = ui.available_rect_before_wrap();
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(*ui.layout()));
     child.set_clip_rect(rect.intersect(ui.clip_rect()));
     let sw = (rect.width() - 150.0).min(child.spacing().slider_width).max(50.0);
@@ -258,7 +261,9 @@ pub fn fixed_panel<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -
             }
         }
     }
+    let spacing = std::mem::take(&mut ui.spacing_mut().item_spacing);
     ui.advance_cursor_after_rect(rect);
+    ui.spacing_mut().item_spacing = spacing;
     r
 }
 
@@ -269,10 +274,10 @@ pub fn tab_bar(ui: &mut egui::Ui, items: &[&str], cur: usize) -> Option<usize> {
     let mut out = None;
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), egui::Sense::hover());
     let line = ui.painter();
-    line.line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, LINE));
+    line.line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, SEPARATOR));
     let mut size = 13.0f32;
     let measure = |size: f32| -> Vec<f32> {
-        items.iter().map(|l| line.layout_no_wrap(l.to_string(), FontId::new(size, semibold()), BONE).size().x).collect()
+        items.iter().map(|l| line.layout_no_wrap(l.to_string(), FontId::new(size, semibold()), TEXT).size().x).collect()
     };
     let mut texts = measure(size);
     while size > 10.0 && texts.iter().sum::<f32>() + 10.0 * items.len() as f32 > rect.width() {
@@ -285,7 +290,7 @@ pub fn tab_bar(ui: &mut egui::Ui, items: &[&str], cur: usize) -> Option<usize> {
         let w = texts[i] + spare;
         let r = Rect::from_min_size(pos2(left, rect.top()), vec2(w, 30.0));
         left += w;
-        let resp = ui.interact(r, ui.scope_id().with(("tab_bar", i)), egui::Sense::click());
+        let resp = crate::theme::kit::name(ui, ui.interact(r, ui.scope_id().with(("tab_bar", i)), egui::Sense::click()), items[i]);
         let on = i == cur;
         ui.painter().text(
             r.center(),
@@ -293,20 +298,20 @@ pub fn tab_bar(ui: &mut egui::Ui, items: &[&str], cur: usize) -> Option<usize> {
             *l,
             FontId::new(size, if on { semibold() } else { FontFamily::Proportional }),
             if on {
-                BONE
+                TEXT
             } else if resp.hovered() {
-                BONE
+                TEXT
             } else {
-                BONE2
+                TEXT_SECONDARY
             },
         );
         if on {
-            ui.painter().rect_filled(Rect::from_min_max(pos2(r.min.x + 6.0, r.max.y - 2.0), pos2(r.max.x - 6.0, r.max.y)), 1.0, EMBER);
+            ui.painter().rect_filled(Rect::from_min_max(pos2(r.min.x + 6.0, r.max.y - 2.0), pos2(r.max.x - 6.0, r.max.y)), 1.0, ACCENT);
         } else if resp.hovered() {
-            ui.painter().rect_filled(r.shrink2(vec2(2.0, 3.0)), 6.0, a(BONE, 10));
+            ui.painter().rect_filled(r.shrink2(vec2(2.0, 3.0)), 6.0, a(TEXT, 10));
         }
         if resp.has_focus() {
-            ui.painter().rect_stroke(r, 3.0, Stroke::new(1.0, BONE), StrokeKind::Inside);
+            ui.painter().rect_stroke(r, 3.0, Stroke::new(1.0, TEXT), StrokeKind::Inside);
         }
         if resp.clicked() {
             out = Some(i);
@@ -318,11 +323,11 @@ pub fn tab_bar(ui: &mut egui::Ui, items: &[&str], cur: usize) -> Option<usize> {
 pub fn lock_toggle(ui: &mut egui::Ui, on: bool) -> egui::Response {
     icon_button(ui, "Lock / unlock: locked items cannot be picked or moved on the canvas", |p, c, hot| {
         let col = if on {
-            EMBER_HI
+            ACCENT
         } else if hot {
-            BONE2
+            TEXT_SECONDARY
         } else {
-            Color32::from_rgb(102, 81, 76)
+            SEPARATOR
         };
         let st = Stroke::new(1.3, col);
         p.rect_stroke(Rect::from_min_size(pos2(c.x - 4.5, c.y - 1.0), vec2(9.0, 6.5)), 1.0, st, StrokeKind::Inside);
@@ -339,11 +344,11 @@ pub fn lock_toggle(ui: &mut egui::Ui, on: bool) -> egui::Response {
 pub fn radio_eye(ui: &mut egui::Ui, on: bool) -> egui::Response {
     icon_button(ui, "show this option", |p, c, hot| {
         let col = if on {
-            EMBER_HI
+            ACCENT
         } else if hot {
-            BONE2
+            TEXT_SECONDARY
         } else {
-            BONE3
+            TEXT_MUTED
         };
         p.circle_stroke(c, 5.5, Stroke::new(1.3, col));
         if on {
@@ -376,6 +381,33 @@ pub fn drive_icon(ui: &mut egui::Ui, col: Color32) {
     let st = Stroke::new(1.3, col);
     p.line_segment([pos2(c.x - 6.5, c.y), pos2(c.x + 6.5, c.y)], st);
     p.rect_filled(Rect::from_center_size(pos2(c.x + 2.0, c.y), vec2(4.0, 9.0)), 0.0, col);
+}
+
+/// `glyph` drawn `width` wide instead of `size::ICON`. The glyphs are drawn for the icon size, so the shapes it
+/// adds are scaled about `c` afterwards (line widths too) rather than every glyph taking a size.
+pub fn glyph_sized(p: &Painter, id: &str, c: Pos2, col: Color32, width: f32) {
+    let first = p.add(Shape::Noop);
+    glyph(p, id, c, col);
+    let end = p.add(Shape::Noop);
+    let s = width / size::ICON;
+    let t = egui::emath::TSTransform::new(c.to_vec2() * (1.0 - s), s);
+    p.ctx().graphics_mut(|g| {
+        let list = g.entry(p.layer_id());
+        for i in first.0 + 1..end.0 {
+            list.mutate_shape(egui::layers::ShapeIdx(i), |cs| cs.shape.transform(t));
+        }
+    });
+}
+
+/// A `size::BADGE` icon at the bottom right corner inside `rect` (a thumbnail), on a backing that keeps it readable
+/// over any picture. Returns the badge's rect, for its tooltip.
+pub fn corner_badge(p: &Painter, rect: Rect, id: &str, col: Color32) -> Rect {
+    let badge = Rect::from_min_size(rect.right_bottom() - vec2(size::BADGE, size::BADGE), vec2(size::BADGE, size::BADGE));
+    // The key-cap corner (3 px); the backing is mostly opaque so the picture under it can't hide the icon.
+    p.rect_filled(badge, 3.0, a(DOCK, 217));
+    // Glyphs keep about 1 px clear inside their box, so a full-size one stays off the backing's edge.
+    glyph_sized(p, id, badge.center(), col, size::BADGE);
+    badge
 }
 
 pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
@@ -507,6 +539,60 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
             l((2.5, 5.0), (7.0, 5.0), thin);
             l((7.0, 5.0), (2.5, -5.0), thin);
         }
+        "mirror_h" => {
+            l((-8.0, 0.0), (8.0, 0.0), thin);
+            l((-5.0, -2.5), (5.0, -2.5), st);
+            l((5.0, -2.5), (5.0, -7.0), st);
+            l((5.0, -7.0), (-5.0, -2.5), st);
+            l((-5.0, 2.5), (5.0, 2.5), thin);
+            l((5.0, 2.5), (5.0, 7.0), thin);
+            l((5.0, 7.0), (-5.0, 2.5), thin);
+        }
+        "radial" => {
+            p.circle_filled(pt(0.0, 0.0), 1.6, col);
+            for k in 0..6 {
+                let t = k as f32 * TAU / 6.0 - FRAC_PI_2;
+                l((3.0 * t.cos(), 3.0 * t.sin()), (7.5 * t.cos(), 7.5 * t.sin()), st);
+            }
+        }
+        "kaleido" => {
+            p.add(Shape::closed_line(
+                vec![pt(0.0, -7.5), pt(6.5, -3.75), pt(6.5, 3.75), pt(0.0, 7.5), pt(-6.5, 3.75), pt(-6.5, -3.75)],
+                thin,
+            ));
+            for k in 0..3 {
+                let t = k as f32 * PI / 3.0 - FRAC_PI_2;
+                l((-7.0 * t.cos(), -7.0 * t.sin()), (7.0 * t.cos(), 7.0 * t.sin()), thin);
+            }
+            p.circle_filled(pt(0.0, 0.0), 1.5, col);
+        }
+        "wrap" => {
+            p.rect_stroke(Rect::from_min_size(pt(-4.0, -4.0), vec2(8.0, 8.0)), 0.0, thin, StrokeKind::Inside);
+            for (dx, dy) in [(-8.0f32, 0.0f32), (8.0, 0.0), (0.0, -8.0), (0.0, 8.0)] {
+                p.rect_stroke(
+                    Rect::from_min_size(pt(-4.0 + dx, -4.0 + dy), vec2(8.0, 8.0)),
+                    0.0,
+                    Stroke::new(1.0, soft),
+                    StrokeKind::Inside,
+                );
+            }
+            l((-2.0, 0.0), (2.0, 0.0), st);
+        }
+        "paper" => {
+            p.add(Shape::closed_line(vec![pt(-6.0, -7.0), pt(3.0, -7.0), pt(6.0, -4.0), pt(6.0, 7.0), pt(-6.0, 7.0)], thin));
+            l((3.0, -7.0), (3.0, -4.0), thin);
+            l((3.0, -4.0), (6.0, -4.0), thin);
+            for (x, y) in [(-3.0f32, -1.0f32), (1.0, 1.5), (-2.0, 4.0), (2.5, 4.8)] {
+                p.circle_filled(pt(x, y), 0.9, col);
+            }
+        }
+        "pressure" => {
+            p.add(Shape::closed_line(vec![pt(-2.0, -1.0), pt(-4.5, -7.0), pt(4.5, -7.0), pt(2.0, -1.0)], thin));
+            l((0.0, -1.0), (0.0, 3.0), thin);
+            l((0.0, 7.5), (0.0, 3.5), st);
+            p.add(Shape::line(vec![pt(-3.0, 5.0), pt(0.0, 7.8), pt(3.0, 5.0)], st));
+            l((-6.0, 3.0), (6.0, 3.0), thin);
+        }
         "linked" => {
             p.circle_stroke(pt(-3.5, 0.0), 3.5, st);
             p.circle_stroke(pt(3.5, 0.0), 3.5, st);
@@ -588,9 +674,9 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
         }
         "vcolor" => {
             p.add(Shape::closed_line(vec![pt(0.0, -6.5), pt(6.5, 5.5), pt(-6.5, 5.5)], thin));
-            p.circle_filled(pt(0.0, -6.5), 2.3, Color32::from_rgb(240, 96, 74));
-            p.circle_filled(pt(6.5, 5.5), 2.3, Color32::from_rgb(110, 200, 120));
-            p.circle_filled(pt(-6.5, 5.5), 2.3, Color32::from_rgb(90, 140, 240));
+            p.circle_filled(pt(0.0, -6.5), 2.3, DANGER);
+            p.circle_filled(pt(6.5, 5.5), 2.3, GROUP_4);
+            p.circle_filled(pt(-6.5, 5.5), 2.3, GROUP_6);
         }
         "face" => {
             p.add(Shape::convex_polygon(vec![pt(-6.0, -4.0), pt(5.0, -6.0), pt(6.0, 5.0), pt(-5.0, 6.0)], a(col, 120), thin));
@@ -659,6 +745,10 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
         }
         "play" => {
             p.add(Shape::convex_polygon(vec![pt(-4.5, -6.5), pt(6.0, 0.0), pt(-4.5, 6.5)], col, Stroke::NONE));
+        }
+        "record" => {
+            p.circle_stroke(c, 6.5, thin);
+            p.circle_filled(c, 4.0, col);
         }
         "stop" => {
             p.rect_filled(Rect::from_center_size(c, vec2(11.0, 11.0)), 0.0, col);
@@ -757,6 +847,10 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
             ));
             p.circle_filled(pt(5.5, -5.5), 1.2, col);
         }
+        "folder" => {
+            p.add(Shape::closed_line(vec![pt(-8.0, -5.0), pt(-3.0, -5.0), pt(-1.5, -3.0), pt(8.0, -3.0), pt(8.0, 6.0), pt(-8.0, 6.0)], st));
+            p.add(Shape::line(vec![pt(-8.0, -1.0), pt(8.0, -1.0)], thin));
+        }
         "open" => {
             p.add(Shape::closed_line(vec![pt(-8.0, -5.0), pt(-3.0, -5.0), pt(-1.5, -3.0), pt(6.0, -3.0), pt(6.0, 6.0), pt(-8.0, 6.0)], st));
             p.add(Shape::line(vec![pt(-8.0, 6.0), pt(-5.0, 0.0), pt(8.5, 0.0), pt(6.0, 6.0)], thin));
@@ -785,6 +879,33 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
             l((0.0, 3.0), (3.5, 8.0), st);
         }
         "animate" => icon(p, "animate", c, col),
+        "music" => icon(p, "music", c, col),
+        "volume" | "mute" => {
+            p.add(Shape::convex_polygon(
+                vec![pt(-8.0, -3.0), pt(-4.0, -3.0), pt(1.0, -7.5), pt(1.0, 7.5), pt(-4.0, 3.0), pt(-8.0, 3.0)],
+                soft,
+                st,
+            ));
+            if id == "mute" {
+                l((4.0, -4.0), (9.0, 4.0), st);
+                l((9.0, -4.0), (4.0, 4.0), st);
+            } else {
+                p.add(Shape::line(arc(1.5, 0.0, 4.5, -0.9, 0.9), st));
+                p.add(Shape::line(arc(1.5, 0.0, 8.0, -0.9, 0.9), st));
+            }
+        }
+        "rows_compact" | "rows" | "rows_large" => {
+            let (n, h) = match id {
+                "rows_compact" => (4, 2.0),
+                "rows_large" => (2, 5.0),
+                _ => (3, 3.0),
+            };
+            let step = 18.0 / n as f32;
+            for k in 0..n {
+                let y = -9.0 + step * (k as f32 + 0.5) - h / 2.0;
+                p.rect_filled(Rect::from_min_size(pt(-8.0, y), vec2(16.0, h)), 1.0, col);
+            }
+        }
         "undo" | "redo" => {
             let f = if id == "redo" { -1.0 } else { 1.0 };
             let v: Vec<Pos2> =
@@ -809,11 +930,23 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
             p.rect_filled(Rect::from_min_size(pt(-2.5, -2.5), vec2(9.5, 9.5)), 0.0, soft);
             p.rect_stroke(Rect::from_min_size(pt(-2.5, -2.5), vec2(9.5, 9.5)), 0.0, st, StrokeKind::Inside);
         }
+        "paint" => {
+            // Three paint dots, fading out: the colour wheel's stand-in in the Docks menu.
+            for (x, y, alpha) in [(-3.5f32, -3.0f32, 255u8), (3.5, -3.0, 170), (0.0, 3.5, 90)] {
+                p.circle_filled(pt(x, y), 3.2, a(col, alpha));
+            }
+        }
         "layers" => {
             for (k, o) in [4.0f32, 0.0, -4.0].iter().enumerate() {
                 let cl = if k == 2 { col } else { a(col, 150) };
                 p.add(Shape::closed_line(vec![pt(0.0, o - 3.2), pt(7.5, *o), pt(0.0, o + 3.2), pt(-7.5, *o)], Stroke::new(1.2, cl)));
             }
+        }
+        "portrait" | "landscape" => {
+            let size = if id == "portrait" { vec2(10.0, 14.0) } else { vec2(14.0, 10.0) };
+            let page = Rect::from_center_size(c, size);
+            p.rect_filled(page, 1.5, soft);
+            p.rect_stroke(page, 1.5, st, StrokeKind::Inside);
         }
         "box" => {
             p.rect_filled(Rect::from_center_size(c, vec2(13.0, 10.0)), 0.0, a(col, 40));
@@ -881,6 +1014,10 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
                 p.circle_filled(v, 1.7, col);
             }
         }
+        "ellipse" => {
+            p.circle_stroke(pt(0.0, 0.0), 7.0, st);
+            p.circle_filled(pt(0.0, 0.0), 1.2, col);
+        }
         "sculpt" => {
             p.add(Shape::line(
                 (0..=14)
@@ -924,6 +1061,11 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
             p.circle_filled(pt(-1.0, 1.0), 4.0, soft);
             p.circle_stroke(pt(-1.0, 1.0), 4.0, st);
             p.circle_filled(pt(4.0, -4.0), 1.4, col);
+        }
+        "docks" => {
+            p.rect_stroke(Rect::from_center_size(c, vec2(16.0, 14.0)), 1.5, st, StrokeKind::Inside);
+            l((2.5, -6.5), (2.5, 6.5), st);
+            l((2.5, 0.0), (7.5, 0.0), thin);
         }
         "menu" => {
             for y in [-4.5f32, 0.0, 4.5] {
@@ -1056,8 +1198,48 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
                 ));
             }
         }
+        // Quick access (Paint): a lightning bolt, quick to reach.
+        "bolt" => {
+            let pts = vec![pt(1.5, -7.0), pt(-4.5, 1.0), pt(-0.5, 1.0), pt(-1.5, 7.0), pt(4.5, -1.0), pt(0.5, -1.0)];
+            p.add(Shape::closed_line(pts, Stroke::new(1.5, col)));
+        }
         "check" => {
             p.add(Shape::line(vec![pt(-5.5, 0.5), pt(-1.5, 4.5), pt(6.0, -4.5)], Stroke::new(2.0, col)));
+        }
+        // Git chip states: nothing saved yet, files changed, needs a choice, waiting to sync.
+        "dashed" => {
+            for k in 0..8 {
+                let a0 = k as f32 * TAU / 8.0;
+                p.add(Shape::line(arc(0.0, 0.0, 6.0, a0, a0 + TAU / 16.0 * 1.2), thin));
+            }
+        }
+        "pencil" => {
+            l((-5.5, 5.5), (-4.5, 2.0), st);
+            l((-5.5, 5.5), (-2.0, 4.5), st);
+            l((-4.5, 2.0), (3.5, -6.0), st);
+            l((-2.0, 4.5), (6.0, -3.5), st);
+            l((3.5, -6.0), (6.0, -3.5), st);
+        }
+        // A pen leaning over, with an arc for how far it leans (pen tilt, QA-0145).
+        "tilt" => {
+            l((-6.0, 6.0), (-5.0, 3.0), st);
+            l((-6.0, 6.0), (-3.0, 5.0), st);
+            l((-5.0, 3.0), (1.0, -3.0), st);
+            l((-3.0, 5.0), (3.0, -1.0), st);
+            l((1.0, -3.0), (3.0, -1.0), st);
+            p.add(Shape::line(arc(-6.0, 6.0, 11.0, -PI * 0.5, -PI * 0.2), st));
+        }
+        "warning" => {
+            p.add(Shape::closed_line(vec![pt(0.0, -6.5), pt(7.0, 5.5), pt(-7.0, 5.5)], st));
+            l((0.0, -2.0), (0.0, 1.5), st);
+            p.circle_filled(pt(0.0, 3.6), 0.9, col);
+        }
+        "sync" => {
+            for half in [0.0, PI] {
+                p.add(Shape::line(arc(0.0, 0.0, 5.4, half + 0.3, half + PI - 0.9), st));
+                let e = pt(5.4 * (half + PI - 0.9).cos(), 5.4 * (half + PI - 0.9).sin());
+                p.add(Shape::convex_polygon(vec![e + vec2(-2.4, -2.4), e + vec2(2.4, -2.4), e + vec2(0.0, 2.4)], col, Stroke::NONE));
+            }
         }
         "gear" => {
             p.circle_stroke(c, 4.6, st);
@@ -1080,7 +1262,7 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
         }
         "help" => {
             p.circle_stroke(c, 7.0, st);
-            p.text(c + vec2(0.0, 0.5), egui::Align2::CENTER_CENTER, "?", egui::FontId::proportional(11.0), col);
+            p.text(c + vec2(0.0, 0.5), egui::Align2::CENTER_CENTER, "?", egui::FontId::proportional(crate::theme::text::SMALL), col);
         }
         "search" => {
             p.circle_stroke(pt(-1.5, -1.5), 4.6, st);

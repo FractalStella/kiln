@@ -9,7 +9,15 @@ fn csharp_files_use_the_csharp_server_and_others_the_language_table() {
 
 #[test]
 fn a_single_suggestion_equal_to_the_typed_word_closes_the_popup() {
-    let s = |t: &str| Suggestion { label: t.into(), insert: t.into(), detail: String::new(), kind: 'm', sort: String::new(), filter: t.into(), raw: serde_json::Value::Null };
+    let s = |t: &str| Suggestion {
+        label: t.into(),
+        insert: t.into(),
+        detail: String::new(),
+        kind: 'm',
+        sort: String::new(),
+        filter: t.into(),
+        raw: serde_json::Value::Null,
+    };
     assert!(fit_list(vec![], "x").is_none());
     assert!(fit_list(vec![s("Foo")], "Foo").is_none());
     assert_eq!(fit_list(vec![s("Foo")], "Fo").map(|l| l.len()), Some(1));
@@ -89,7 +97,7 @@ impl Host for Mock {
     }
     fn show_completion(&mut self, _: &Path, _: usize, _: &str, _: Vec<Suggestion>) {}
     fn hide_completion(&mut self) {}
-    fn save(&mut self, file: &Path) -> Result<(), String> {
+    fn save(&mut self, file: &Path) -> anyhow::Result<()> {
         self.saved.push(file.to_path_buf());
         Ok(())
     }
@@ -201,6 +209,16 @@ fn the_completion_list_shows_ten_rows_around_the_selection() {
     assert_eq!(popups::completion_window(12, 30), 7..17);
     assert_eq!(popups::completion_window(29, 30), 24..30);
     assert_eq!(popups::completion_window(0, 3), 0..3);
+}
+
+#[test]
+fn every_completion_kind_has_an_icon_and_a_word() {
+    for kind in ['f', 'm', 'p', 'v', 's', 't', 'k'] {
+        let (glyph, word) = popups::kind_mark(kind);
+        assert!(!glyph.is_empty() && !word.is_empty(), "kind {kind} has no mark");
+    }
+    assert_eq!(popups::kind_mark('f').1, "func");
+    assert_eq!(popups::kind_mark('?').1, "");
 }
 
 struct Fixed(usize);

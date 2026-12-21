@@ -1,5 +1,5 @@
-use crate::model::{ImpDoc, ImportOpts};
-use crate::rig::{Chan, Ease};
+use crate::gfx::rig2d::model::{ImpDoc, ImportOpts};
+use crate::gfx::rig2d::rig::{Chan, Ease};
 use anyhow::{Result, anyhow, bail};
 use glam::{Mat4, Quat, Vec3};
 use std::{collections::HashMap, path::Path};
@@ -88,7 +88,7 @@ pub fn read_bytes(bytes: &[u8], base: Option<&Path>, stem: &str) -> Result<GltfR
     for b in doc.buffers() {
         bufs.push(match b.source() {
             gltf::buffer::Source::Bin => g.blob.clone().ok_or_else(|| anyhow!("missing BIN chunk"))?,
-            gltf::buffer::Source::Uri(u) => crate::tabs::build::import::load_uri(u, base)?,
+            gltf::buffer::Source::Uri(u) => crate::gfx::scene3d::import::load_uri(u, base)?,
         });
     }
     let n = doc.nodes().len();
@@ -148,7 +148,7 @@ pub fn read_bytes(bytes: &[u8], base: Option<&Path>, stem: &str) -> Result<GltfR
                                 .get(view.buffer().index())
                                 .and_then(|b| b.get(view.offset()..view.offset() + view.length()))
                                 .map(|s| s.to_vec()),
-                            gltf::image::Source::Uri { uri, .. } => crate::tabs::build::import::load_uri(uri, base).ok(),
+                            gltf::image::Source::Uri { uri, .. } => crate::gfx::scene3d::import::load_uri(uri, base).ok(),
                         }?;
                         let r = crate::imgfmt::load(&data).ok()?.to_rgba8();
                         Some((r.width(), r.height(), r.into_raw()))

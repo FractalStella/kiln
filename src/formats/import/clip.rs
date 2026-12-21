@@ -1,4 +1,4 @@
-use crate::model::*;
+use crate::gfx::rig2d::model::*;
 use anyhow::{Context, Result, anyhow, bail};
 use rayon::prelude::*;
 use rusqlite::{Connection, OpenFlags};
@@ -58,14 +58,14 @@ fn blend_of(id: i64) -> (Blend, bool) {
         3 => (ColorBurn, true),
         4 => (LinearBurn, true),
         5 => (Subtract, true),
-        6 => (Darken, false),
+        6 => (DarkerColor, true),
         7 => (Lighten, true),
         8 => (Screen, true),
         9 => (ColorDodge, true),
         10 => (ColorDodge, false),
         11 => (LinearDodge, true),
         12 => (LinearDodge, false),
-        13 => (Lighten, false),
+        13 => (LighterColor, true),
         14 => (Overlay, true),
         15 => (SoftLight, true),
         16 => (HardLight, true),
@@ -75,6 +75,10 @@ fn blend_of(id: i64) -> (Blend, bool) {
         20 => (HardMix, true),
         21 => (Difference, true),
         22 => (Exclusion, true),
+        23 => (Hue, true),
+        24 => (Saturation, true),
+        25 => (Color, true),
+        26 => (Luminosity, true),
         27 => (Divide, true),
         _ => (Normal, false),
     }

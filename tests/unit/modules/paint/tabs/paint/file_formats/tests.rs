@@ -1,0 +1,198 @@
+use super::*;
+use std::sync::Arc;
+
+fn layer(name: &str, x: i32, y: i32, w: u32, h: u32, c: [u8; 4]) -> ImpNode {
+    ImpNode::Layer {
+        name: name.into(),
+        opacity: 0.5,
+        hidden: false,
+        blend: Blend::Multiply,
+        x,
+        y,
+        w,
+        h,
+        rgba: c.repeat((w * h) as usize),
+        masks: vec![],
+        clip_base: None,
+    }
+}
+fn doc(nodes: Vec<ImpNode>) -> ImpDoc {
+    ImpDoc { width: 4, height: 4, nodes, notes: vec![], rig: None }
+}
+
+#[test]
+fn modes_round_trip_except_the_ones_paint_has_no_name_for() {
+    for m in 0..25u8 {
+        assert_eq!(mode_of(blend_of(m)), m);
+    }
+    assert_eq!(blend_of(25), Blend::Normal);
+    assert_eq!(mode_of(Blend::PinLight), 0);
+}
+
+#[test]
+fn a_file_layer_is_placed_on_the_canvas_and_clipped_to_it() {
+    let (s, live) = stack_from(&doc(vec![layer("a", 3, 3, 3, 3, [9, 8, 7, 255])])).unwrap();
+    assert_eq!(s.list.len(), 1);
+    assert_eq!((s.list[0].opacity, s.list[0].mode), (0.5, 1));
+    assert_eq!(live.get(3, 3), [9, 8, 7, 255]);
+    assert_eq!(live.get(2, 3)[3], 0);
+}
+
+#[test]
+fn groups_become_folders_after_their_contents_and_the_top_layer_is_current() {
+    let nodes = vec![
+        layer("bottom", 0, 0, 4, 4, [1, 1, 1, 255]),
+        ImpNode::Group {
+            name: "g".into(),
+            opacity: 1.0,
+            hidden: true,
+            blend: Blend::Normal,
+            isolated: true,
+            children: vec![layer("in", 0, 0, 1, 1, [2, 2, 2, 255])],
+        },
+    ];
+    let (s, _) = stack_from(&doc(nodes)).unwrap();
+    let names: Vec<_> = s.list.iter().map(|l| l.name.as_str()).collect();
+    assert_eq!(names, ["bottom", "in", "g"]);
+    assert!(s.list[2].folder && !s.list[2].shown);
+    assert_eq!(s.list[1].parent, s.list[2].uid);
+    assert_eq!(s.list[0].parent, 0);
+    assert_eq!(s.list[s.active].name, "in");
+}
+
+#[test]
+fn masks_are_baked_into_the_alpha_and_empty_files_are_refused() {
+    let mut l = layer("m", 0, 0, 2, 1, [10, 10, 10, 200]);
+    if let ImpNode::Layer { masks, .. } = &mut l {
+        masks.push(Arc::new(Mask { x: 0, y: 0, w: 1, h: 1, a: vec![255], init: 0 }));
+    }
+    let (_, live) = stack_from(&doc(vec![l])).unwrap();
+    assert_eq!(live.get(0, 0)[3], 200);
+    assert_eq!(live.get(1, 0)[3], 0);
+    assert!(stack_from(&doc(vec![])).is_none());
+}
+
+#[test]
+fn psd_nodes_run_top_first_and_cut_layers_to_their_paint() {
+    let (mut s, mut live) = stack_from(&doc(vec![layer("a", 0, 0, 4, 4, [1, 1, 1, 255])])).unwrap();
+    s.add(&mut live, None, Some("b".into()));
+    live.put(2, 1, [5, 6, 7, 255]);
+    let nodes = psd_nodes(&s, &live);
+    assert_eq!(nodes.len(), 2);
+    match &nodes[0] {
+        Node::Layer { name, x, y, w, h, rgba, .. } => {
+            assert_eq!((name.as_str(), *x, *y, *w, *h), ("b", 2, 1, 1, 1));
+            assert_eq!(rgba, &[5, 6, 7, 255]);
+        }
+        _ => panic!("a layer"),
+    }
+    assert!(matches!(&nodes[1], Node::Layer { name, w: 4, h: 4, .. } if name == "a"));
+}
+
+#[test]
+fn a_psd_written_from_a_stack_reads_back_with_the_same_layers() {
+    let (s, live) = stack_from(&doc(vec![layer("a", 1, 1, 2, 2, [40, 50, 60, 255])])).unwrap();
+    let bytes = ExportFmt::Psd.prepare(&s, &live, s.flat(&live), Default::default(), 90, ExportColour::default()).encode().unwrap();
+    assert_eq!(&bytes[..4], b"8BPS");
+    let dir = std::env::temp_dir().join(format!("kiln_psd_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = dir.join("t.psd");
+    std::fs::write(&p, &bytes).unwrap();
+    let (back, blive) = open_layered(&p).unwrap();
+    std::fs::remove_dir_all(&dir).ok();
+    assert_eq!(back.list.len(), 1);
+    assert_eq!(back.list[0].mode, 1);
+    assert_eq!(blive.get(1, 1), [40, 50, 60, 255]);
+}
+
+#[test]
+fn every_export_type_writes_its_own_signature() {
+    let (s, live) = stack_from(&doc(vec![layer("a", 0, 0, 4, 4, [200, 100, 50, 128])])).unwrap();
+    let sig = |f: ExportFmt| f.prepare(&s, &live, s.flat(&live), Default::default(), 80, ExportColour::default()).encode().unwrap();
+    assert_eq!(&sig(ExportFmt::Png)[1..4], b"PNG");
+    assert_eq!(&sig(ExportFmt::Jpeg)[..2], &[0xFF, 0xD8]);
+    assert_eq!(&sig(ExportFmt::Webp)[..4], b"RIFF");
+    let t = sig(ExportFmt::Tiff);
+    assert!(t.starts_with(b"II*\0") || t.starts_with(b"MM\0*"));
+    assert!(ExportFmt::Jpeg.has_quality() && !ExportFmt::Png.has_quality());
+}
+
+#[test]
+fn jpeg_flattens_transparency_over_white() {
+    assert_eq!(crate::imgfmt::over_white(&[0, 0, 0, 0, 0, 0, 0, 255, 100, 100, 100, 128]), vec![255, 255, 255, 0, 0, 0, 177, 177, 177]);
+}
+
+#[test]
+fn layered_files_are_told_by_extension() {
+    assert!(is_layered(std::path::Path::new("a.PSD")) && is_layered(std::path::Path::new("a.psb")));
+    assert!(!is_layered(std::path::Path::new("a.png")));
+}
+
+#[test]
+fn pass_through_and_isolated_groups_survive_a_psd() {
+    let group = |isolated: bool| ImpNode::Group {
+        name: "g".into(),
+        opacity: 1.0,
+        hidden: false,
+        blend: Blend::Normal,
+        isolated,
+        children: vec![layer("in", 0, 0, 2, 2, [2, 2, 2, 255])],
+    };
+    for isolated in [false, true] {
+        let (s, live) = stack_from(&doc(vec![layer("bottom", 0, 0, 4, 4, [1, 1, 1, 255]), group(isolated)])).unwrap();
+        let f = s.list.iter().position(|l| l.folder).unwrap();
+        assert_eq!(s.list[f].isolated, isolated);
+        let bytes = ExportFmt::Psd.prepare(&s, &live, s.flat(&live), Default::default(), 90, ExportColour::default()).encode().unwrap();
+        let dir = std::env::temp_dir().join(format!("kiln_psd_group_{}_{isolated}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("t.psd");
+        std::fs::write(&p, &bytes).unwrap();
+        let (back, _) = open_layered(&p).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+        let f = back.list.iter().position(|l| l.folder).unwrap();
+        assert_eq!(back.list[f].isolated, isolated, "a pass-through group is written as \"pass\" and read back");
+    }
+}
+
+#[test]
+fn a_layered_file_past_the_largest_side_is_refused_before_any_layer_is_laid_out() {
+    let side = super::super::new_texture::MAX_SIDE as u32 + 1;
+    let big = ImpDoc { width: side, height: 4, nodes: vec![layer("a", 0, 0, 1, 1, [1, 2, 3, 255])], notes: vec![], rig: None };
+    assert!(stack_from(&big).is_none());
+}
+
+#[test]
+fn linear_data_is_never_converted_and_every_format_keeps_the_print_size() {
+    let (s, live) = stack_from(&doc(vec![layer("a", 0, 0, 4, 4, [200, 100, 50, 255])])).unwrap();
+    let wide = ExportColour { space: Space::AdobeRgb, deep: false };
+    let data = PictureTags { dpi: 300, linear: true };
+    for fmt in [ExportFmt::Jpeg, ExportFmt::Webp, ExportFmt::Tiff, ExportFmt::Png] {
+        let b = fmt.prepare(&s, &live, s.flat(&live), data, 90, wide).encode().unwrap();
+        assert!(crate::imgfmt::embedded_icc(&b).is_none(), "{fmt:?} carries no profile for linear data");
+    }
+    let colour = PictureTags { dpi: 300, linear: false };
+    for fmt in [ExportFmt::Jpeg, ExportFmt::Tiff, ExportFmt::Png] {
+        let b = fmt.prepare(&s, &live, s.flat(&live), colour, 90, wide).encode().unwrap();
+        assert_eq!(crate::imgfmt::picture_tags(&b).map(|t| t.dpi), Some(300), "{fmt:?}");
+    }
+    let psd = ExportFmt::Psd.prepare(&s, &live, s.flat(&live), colour, 90, wide).encode().unwrap();
+    assert!(psd.windows(6).any(|w| w == b"8BIM\x03\xED"), "PSD resolution");
+    assert!(psd.windows(6).any(|w| w == b"8BIM\x04\x0F"), "PSD colour profile");
+}
+
+#[test]
+fn an_empty_layer_and_a_switched_off_mask_survive_a_psd() {
+    let (mut s, mut live) = stack_from(&doc(vec![layer("a", 1, 1, 2, 2, [40, 50, 60, 255])])).unwrap();
+    s.add(&mut live, None, Some("empty".into()));
+    let nodes = psd_nodes(&s, &live);
+    assert!(matches!(&nodes[0], Node::Layer { name, w: 1, h: 1, .. } if name == "empty"), "written as one clear pixel");
+    let bytes = ExportFmt::Psd.prepare(&s, &live, s.flat(&live), Default::default(), 90, ExportColour::default()).encode().unwrap();
+    let dir = std::env::temp_dir().join(format!("kiln_psd_empty_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = dir.join("e.psd");
+    std::fs::write(&p, &bytes).unwrap();
+    let back = open_layered(&p);
+    std::fs::remove_dir_all(&dir).ok();
+    let (back, _) = back.unwrap();
+    assert_eq!(back.list.len(), 2, "the empty layer comes back");
+}

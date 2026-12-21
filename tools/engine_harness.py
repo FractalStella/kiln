@@ -1,5 +1,5 @@
 import subprocess, sys, time, struct, zlib, os, select, json
-BIN=os.environ.get("KILN_GODOT") or os.path.expanduser("~/Projects/base/godot-src/bin/godot.linuxbsd.editor.x86_64"); S=os.environ.get("KILN_HARNESS_DIR") or os.path.dirname(os.path.abspath(__file__)); HOST_GD=os.path.abspath(os.environ.get("KILN_HOST_GD", "assets/engine/kiln_host.gd"))
+BIN=os.environ.get("KILN_GODOT") or sys.exit("set KILN_GODOT to the engine binary (tools/build_engine_linux.sh builds it)"); S=os.environ.get("KILN_HARNESS_DIR") or os.path.dirname(os.path.abspath(__file__)); HOST_GD=os.path.abspath(os.environ.get("KILN_HOST_GD", "godot/host/kiln_host.gd"))
 p = subprocess.Popen([BIN,"--path",S+"/project","--script",HOST_GD,"--display-driver","kiln","--rendering-driver","vulkan","--kiln-shm",S+"/shm.bin"],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
 os.set_blocking(p.stdout.fileno(), False)
 buf=b""; log=[]; replies=[]

@@ -15,6 +15,7 @@ fn a_godot_project_is_imported_where_it_is() {
     assert!(ws.import_godot(&base.join("nothing")).is_err());
     let made = ws.import_godot(&game.join("project.godot")).unwrap();
     assert_eq!(made, game);
+    assert!(game.join("game.kgame").is_file() && !game.join("project.godot").exists(), "project.godot became game.kgame");
     assert_eq!(ws.projects[0].about.name, "Moss Tower");
     assert_eq!(games_in(&made), vec![game.clone()]);
     assert_eq!(ws.import_godot(&base.join("holder")).unwrap(), game);
@@ -48,18 +49,36 @@ fn files_are_found_by_module_and_sessions_are_per_project() {
     let root = temp("files");
     std::fs::create_dir_all(root.join("art")).unwrap();
     std::fs::create_dir_all(root.join(".git")).unwrap();
-    for f in ["plan.kmind", "art/hero.kpixel", "notes.txt", ".git/x.kmind", MARK] {
+    for f in ["plan.kboard", "art/hero.kpaint", "old.kmind", "notes.txt", ".git/x.kboard", MARK] {
         std::fs::write(root.join(f), "x").unwrap();
     }
     let found: Vec<(&str, String)> =
         files(&root).into_iter().map(|(_, p, m)| (m.id, p.file_name().unwrap().to_string_lossy().to_string())).collect();
     assert_eq!(found.len(), 2, "{found:?}");
-    assert!(found.contains(&("mind", "plan.kmind".into())) && found.contains(&("pixel", "hero.kpixel".into())));
+    assert!(found.contains(&("board", "plan.kboard".into())) && found.contains(&("paint", "hero.kpaint".into())));
     let mut ws = Workspace::default();
-    ws.set_session(Session { open: vec![("mind".into(), None)], active: None });
+    ws.set_session(Session { open: vec![("board".into(), None)], active: None });
     ws.current = Some(root.clone());
-    ws.set_session(Session { open: vec![("pixel".into(), None)], active: None });
-    assert_eq!(ws.session(None).open[0].0, "mind");
-    assert_eq!(ws.session(Some(&root)).open[0].0, "pixel");
+    ws.set_session(Session { open: vec![("paint".into(), None)], active: None });
+    assert_eq!(ws.session(None).open[0].0, "board");
+    assert_eq!(ws.session(Some(&root)).open[0].0, "paint");
+    let _ = std::fs::remove_dir_all(root);
+}
+#[test]
+fn colour_and_notes_stay_on_this_computer() {
+    let root = temp("mine");
+    let mut ws = Workspace::default();
+    let folder = ws.create("Moss", &root, false).unwrap();
+    let p = ws.find_mut(&folder).unwrap();
+    p.colour = COLOURS[3];
+    p.notes = "my own reminder".into();
+    let shared = std::fs::read_to_string(folder.join(MARK)).unwrap();
+    assert!(!shared.contains("colour") && !shared.contains("notes"), "{shared}");
+    ws.save(&root).unwrap();
+    let saved = std::fs::read_to_string(root.join("workspace.json")).unwrap();
+    assert!(saved.contains("my own reminder"));
+    ws.adopt(&folder).unwrap();
+    assert_eq!(ws.projects[0].colour, COLOURS[3], "adopting again keeps what this computer chose");
+    assert_eq!(ws.projects[0].notes, "my own reminder");
     let _ = std::fs::remove_dir_all(root);
 }

@@ -1,10 +1,12 @@
 use crate::{
+    app::inject::Script,
     gpu::Gpu,
-    hearth, home,
-    inject::Script,
+    hearth,
+    home,
+    // Named tabs here: the shell has its own `modules` submodule (module list and instances).
+    modules::{self as tabs, *},
     project,
     suite::{self, Module},
-    tabs::{self, library, *},
     theme,
 };
 use eframe::{egui, egui_wgpu};
@@ -26,8 +28,9 @@ mod prefs;
 mod tab_table;
 #[allow(unused_imports)]
 use prefs::*;
-pub use prefs::{Prefs, data_dir, restore_geometry};
+pub use prefs::{Prefs, data_dir, restore_geometry, seed_test_build_dir};
 use tab_table::tab_blurb;
+pub(crate) use tab_table::tab_title;
 mod modules;
 #[allow(unused_imports)]
 use modules::*;
@@ -44,34 +47,37 @@ mod tab_strip;
 #[allow(unused_imports)]
 use tab_strip::*;
 mod menus;
+mod prefs_window;
+mod usage_window;
 #[allow(unused_imports)]
 use menus::*;
+mod home_screen;
 mod undo;
 #[allow(unused_imports)]
 use undo::*;
 
 const AUTOSAVE_EVERY: Duration = Duration::from_secs(120);
-const TAB_H: f32 = 46.0;
+const TAB_H: f32 = 36.0;
 fn tab_shape(p: &egui::Painter, r: egui::Rect, on: bool, hot: bool, accent: egui::Color32) {
     let r = r.shrink2(vec2(0.0, 1.0));
     if on {
-        p.rect_filled(r, 8.0, theme::INK2);
-        p.rect_stroke(r, 8.0, egui::Stroke::new(1.0, egui::Color32::from_white_alpha(14)), egui::StrokeKind::Inside);
+        p.rect_filled(r, 8.0, theme::DOCK);
         p.rect_filled(
             egui::Rect::from_center_size(egui::pos2(r.center().x, r.bottom() - 1.5), vec2((r.width() * 0.5).min(56.0), 2.0)),
             1.0,
             accent,
         );
     } else if hot {
-        p.rect_filled(r, 8.0, egui::Color32::from_white_alpha(10));
+        p.rect_filled(r, 8.0, crate::theme::a(crate::theme::TEXT, 10));
     }
 }
-const HEADER: egui::Color32 = egui::Color32::from_rgb(16, 12, 11);
+const HEADER: egui::Color32 = crate::theme::WINDOW_GAP;
 const RECENT_MAX: usize = 8;
 const AUTOSAVE_PROJECT: &str = "kiln-project.json";
 pub(crate) fn n_tabs() -> usize {
     crate::suite::tab_ids().len()
 }
+// Tab indices past n_tabs() are second copies of a module; this panics for them.
 pub(crate) fn make_tab(i: usize, g: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
     make_tab_id(crate::suite::tab_ids()[i], g, rs)
 }
@@ -85,9 +91,6 @@ pub(crate) fn make_tab_id(id: &str, g: &Gpu, rs: &egui_wgpu::RenderState) -> Box
 struct Unbuilt(&'static str);
 impl Tab for Unbuilt {
     fn id(&self) -> &'static str {
-        self.0
-    }
-    fn title(&self) -> &'static str {
         self.0
     }
     fn ui(&mut self, _ui: &mut egui::Ui, _cx: &mut TabCtx) {}
@@ -106,7 +109,9 @@ type PendingPng = Vec<(u32, u32, u32, Arc<Vec<u8>>)>;
 fn encode_shared(texs: PendingPng) -> Vec<(String, Vec<u8>)> {
     use rayon::prelude::*;
     texs.into_par_iter()
-        .filter_map(|(id, w, h, px)| project::png(w, h, &px, image::ExtendedColorType::Rgba8).ok().map(|b| (format!("shared/{id}.png"), b)))
+        .filter_map(|(id, w, h, px)| {
+            crate::imgfmt::png(w, h, &px, image::ExtendedColorType::Rgba8).ok().map(|b| (format!("shared/{id}.png"), b))
+        })
         .collect()
 }
 
@@ -119,6 +124,7 @@ enum Act {
     Recover(PathBuf),
     Close,
     CloseTab(&'static str),
+    NewIn(&'static str),
 }
 enum Dlg {
     Open,
@@ -131,7 +137,7 @@ struct Toast {
     until: Instant,
 }
 struct AutosaveJob {
-    rx: mpsc::Receiver<Result<(), String>>,
+    rx: mpsc::Receiver<anyhow::Result<()>>,
     handle: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -191,7 +197,7 @@ impl Session {
     }
 }
 fn legacy_owner(p: &Path, wall: &[String]) -> Option<&'static Module> {
-    let keys: Vec<String> = project::read_zip(p).ok()?.into_keys().collect();
+    let keys: Vec<String> = project::load_doc(p).ok()?.into_keys().collect();
     let has = |m: &Module| m.tabs.iter().any(|t| keys.iter().any(|k| k.starts_with(&format!("{t}/"))));
     wall.iter().filter_map(|w| suite::module(w)).chain(suite::MODULES.iter()).find(|m| suite::built(m.id) && has(m))
 }
@@ -246,28 +252,19 @@ struct ModDoc {
     unsaved: bool,
 }
 
-#[path = "shell/projects_ui.rs"]
-mod projects_ui;
 #[path = "shell/linked.rs"]
 mod linked;
+#[path = "shell/messages.rs"]
+mod messages;
 #[path = "shell/pinned_version.rs"]
 mod pinned_version;
+#[path = "shell/projects_ui.rs"]
+mod projects_ui;
+use projects_ui::FileScan;
 #[path = "shell/renumber.rs"]
 mod renumber;
 pub mod tab_groups;
 
-fn drop_targets(ext: &str) -> &'static [&'static str] {
-    match ext {
-        e if crate::imgfmt::is_ext(e) => &["paint", "photo", "pixel", "ref", "notes", "mind", "cut"],
-        "psd" | "psb" | "clip" => &["paint", "rig"],
-        "wav" | "mp3" | "ogg" | "flac" | "m4a" => &["audio", "cut"],
-        "mp4" | "mov" | "mkv" | "webm" | "avi" => &["cut"],
-        "md" | "markdown" | "txt" => &["notes", "scribe", "mind"],
-        "glb" | "gltf" | "fbx" | "vrm" | "obj" => &["model", "rig"],
-        "stl" | "ply" | "dae" | "usd" | "usda" | "usdc" | "usdz" | "abc" => &["model"],
-        _ => &[],
-    }
-}
 pub struct Shell {
     gpu: Gpu,
     rs: egui_wgpu::RenderState,
@@ -291,6 +288,8 @@ pub struct Shell {
     asset_rev: HashMap<&'static str, u64>,
     switching: Option<(Option<PathBuf>, u8)>,
     show_prefs: bool,
+    usage: usage_window::UsageView,
+    prefs_zoom: Option<f32>,
     sheet: Option<&'static Module>,
     about: Option<Vec<String>>,
     palette: Option<Palette>,
@@ -321,11 +320,12 @@ pub struct Shell {
     inst_tabs: HashMap<&'static str, Vec<usize>>,
     inst_free: Vec<&'static Module>,
     sundo: HashMap<usize, ShellUndo>,
+    home_undo: home::History<home::WallState>,
     saving_work: Option<(Act, Instant)>,
     unsavable: Vec<String>,
     dlg: Option<(Dlg, std::sync::mpsc::Receiver<Option<PathBuf>>)>,
     ws: crate::workspace::Workspace,
-    ws_files: Option<(Instant, PathBuf, Vec<(std::time::SystemTime, PathBuf, &'static Module)>)>,
+    ws_files: FileScan,
     projects_ui: projects_ui::ProjectUi,
     drop_choice: Option<PathBuf>,
     links: std::collections::HashMap<&'static str, PathBuf>,
@@ -333,6 +333,9 @@ pub struct Shell {
     unsaved: Option<Act>,
     allow_close: bool,
     toasts: Vec<Toast>,
+    // Every toast of this session with its full text, and whether the Messages page is open.
+    messages: Vec<messages::Message>,
+    messages_open: bool,
     last_focus: Option<egui::Id>,
     focus_by_key: bool,
     last_shown: Option<usize>,
@@ -343,27 +346,14 @@ pub struct Shell {
     rebuild_seen: u64,
     ids_checked: Instant,
     script: Option<Script>,
+    pen: Option<crate::platform::tablet::Tablet>,
+    /// Drops winit misses, such as pictures from a web browser (QA-0135).
+    drops: Option<crate::platform::drops::Drops>,
     input_frame: u64,
     shot_frame: u64,
     ready: bool,
 }
 
-fn workspace_title(id: &str, title: &str) -> String {
-    if id == "model" { "Build".into() } else { nice_title(title) }
-}
-
-fn nice_title(t: &str) -> String {
-    match t {
-        "DAW" => "DAW".into(),
-        "RIG 2D" => "Rig 2D".into(),
-        "SOUND FX" => "Sound FX".into(),
-        _ => {
-            let l = t.to_lowercase();
-            let mut c = l.chars();
-            c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str())
-        }
-    }
-}
 #[derive(Default)]
 struct Palette {
     query: String,
@@ -381,7 +371,12 @@ enum Cmd {
     Help,
     Prefs,
     About,
+    Messages,
+    Usage,
+    ControlNames,
     Here(usize),
+    // Index into the current tab's `actions()`.
+    Action(usize),
     File(usize),
 }
 
@@ -407,71 +402,14 @@ impl Shell {
         if let Some(d) = &data_dir {
             migrate_separate_programs(d, &mut prefs);
         }
-        for list in [&mut prefs.wall, &mut prefs.open_tabs] {
-            if let Some(k) = list.iter().position(|w| w == "build") {
-                list.splice(k..=k, ["model".to_string(), "level".to_string()]);
-            }
-        }
-        for list in [&mut prefs.wall, &mut prefs.open_tabs] {
-            let mut seen = std::collections::HashSet::new();
-            for id in list.iter_mut() {
-                *id = suite::renamed(id).to_string();
-            }
-            list.retain(|id| seen.insert(id.clone()));
-        }
-        for id in prefs.popped.iter_mut() {
-            *id = suite::renamed(id).to_string();
-        }
         for list in [&mut prefs.wall, &mut prefs.open_tabs, &mut prefs.popped] {
             list.retain(|id| !suite::is_panel(id));
         }
-        if let Some(r) = prefs.recent_by.remove("animate") {
-            let list = prefs.recent_by.entry("model".into()).or_default();
-            for p in r {
-                if !list.contains(&p) {
-                    list.push(p);
-                }
-            }
-            list.truncate(RECENT_MAX);
-        }
-        if let Some(l) = prefs.last_by.remove("animate") {
-            prefs.last_by.entry("model".into()).or_insert(l);
-        }
-        if let Some(pins) = &mut prefs.pins {
-            let mut seen = std::collections::HashSet::new();
-            for id in pins.iter_mut() {
-                *id = suite::renamed(id).to_string();
-            }
-            pins.retain(|id| seen.insert(id.clone()));
-        }
-        for old in ["pose", "rooms"] {
-            if let Some(r) = prefs.recent_by.remove(old) {
-                let list = prefs.recent_by.entry("model".into()).or_default();
-                for p in r {
-                    if !list.contains(&p) {
-                        list.push(p);
-                    }
-                }
-                list.truncate(RECENT_MAX);
-            }
-            if let Some(l) = prefs.last_by.remove(old) {
-                prefs.last_by.entry("model".into()).or_insert(l);
-            }
-        }
-        for old in ["foley", "sfx"] {
-            if let Some(r) = prefs.recent_by.remove(old) {
-                prefs.recent_by.entry("audio".into()).or_default().extend(r);
-            }
-            if let Some(l) = prefs.last_by.remove(old) {
-                prefs.last_by.entry("audio".into()).or_insert(l);
-            }
-        }
-        if let Some(r) = prefs.recent_by.remove("build") {
-            prefs.recent_by.entry("level".into()).or_insert(r);
-        }
-        if let Some(l) = prefs.last_by.remove("build") {
-            prefs.last_by.entry("level".into()).or_insert(l);
-        }
+        // Scripted and screenshot runs never count: their clicks are not a person's.
+        let counted = auto_shot.is_none() && crate::dev_env("KILN_INPUT").is_err();
+        crate::ui::usage::start(data_dir.as_deref().filter(|_| counted), prefs.usage == Some(true));
+        crate::ui::usage::set_kiln_windows(&usage_window::KILN_WINDOWS);
+        crate::ui::usage::install(&cc.egui_ctx);
         let cur = tab.clone().and_then(|t| tabs.iter().position(|x| x.id() == t)).unwrap_or(0);
         let script = match crate::dev_env("KILN_INPUT") {
             Ok(p) => match Script::load(&p) {
@@ -513,17 +451,19 @@ impl Shell {
             asset_sig: HashMap::new(),
             asset_rev: HashMap::new(),
             prefs_saved: {
-                if prefs.no_heat {
+                // Old switches that moved from Preferences to Settings > Looks and storage: carried over once.
+                if prefs.no_heat || prefs.still {
                     let mut look = crate::wallpaper::config();
-                    look.heat = false;
+                    look.heat &= !prefs.no_heat;
+                    look.sparks &= !prefs.still;
                     crate::wallpaper::set_config(look);
                     crate::wallpaper::apply_look(&cc.egui_ctx);
                     prefs.no_heat = false;
+                    prefs.still = false;
                 }
-                crate::unity::set_engine(prefs.engine);
                 theme::set_density(&cc.egui_ctx, prefs.density);
                 if prefs.ui_scale > 0.1 {
-                    cc.egui_ctx.set_zoom_factor(prefs.ui_scale);
+                    cc.egui_ctx.set_zoom_factor(theme::clamp_scale(prefs.ui_scale));
                 }
                 prefs.clone()
             },
@@ -548,6 +488,8 @@ impl Shell {
             unsaved: None,
             allow_close: false,
             toasts: vec![],
+            messages: vec![],
+            messages_open: false,
             last_focus: None,
             focus_by_key: false,
             last_shown: None,
@@ -558,11 +500,15 @@ impl Shell {
             rebuild_seen: 0,
             ids_checked: Instant::now(),
             show_prefs: false,
+            usage: Default::default(),
+            prefs_zoom: None,
             sheet: None,
             about: None,
             palette: None,
             script,
             input_frame: 0,
+            pen: crate::platform::tablet::start(cc),
+            drops: crate::platform::drops::start(cc),
             shot_frame,
             ready: false,
             ws: data_dir.as_deref().map(crate::workspace::Workspace::load).unwrap_or_default(),
@@ -570,7 +516,7 @@ impl Shell {
             session,
             dlg: None,
             projects_ui: Default::default(),
-            ws_files: None,
+            ws_files: FileScan::default(),
             drop_choice: None,
             links: Default::default(),
             crashed: None,
@@ -583,13 +529,23 @@ impl Shell {
             inst_tabs: HashMap::new(),
             inst_free: vec![],
             sundo: HashMap::new(),
+            home_undo: Default::default(),
         };
-        crate::tabs::fd::init(&cc.egui_ctx);
+        crate::platform::session_end::watch(cc);
+        crate::platform::tablet::watch(cc);
+        crate::ui::files::init(&cc.egui_ctx);
         crate::update::cleanup();
+        crate::update::set_channel(s.prefs.update_channel);
         if s.data_dir.is_some() && !crate::update::is_dev_build() {
             crate::update::check(&cc.egui_ctx);
         }
-        s.open = s.prefs.open_tabs.iter().filter_map(|t| suite::module(t)).filter(|m| suite::built(m.id)).collect();
+        let updated = s.data_dir.is_some() && !cfg!(test) && s.ws.active().is_some_and(pinned_version::asks_first);
+        if updated {
+            s.ws.current = None;
+            notify(Level::Info, format!("Kiln {} is new here: pick a project to open", crate::update::VERSION));
+        } else {
+            s.open = s.prefs.open_tabs.iter().filter_map(|t| suite::module(t)).filter(|m| suite::built(m.id)).collect();
+        }
         let start = module
             .as_deref()
             .and_then(suite::module)
@@ -604,7 +560,7 @@ impl Shell {
         if let Some(p) = open {
             s.open_file(p, &cc.egui_ctx);
         }
-        for id in s.prefs.popped.clone() {
+        for id in if updated { vec![] } else { s.prefs.popped.clone() } {
             if let Some(m) = s.open.iter().copied().find(|m| m.id == id) {
                 s.pop_out(m, &cc.egui_ctx);
             }
@@ -614,7 +570,7 @@ impl Shell {
 }
 
 fn has_undo_buttons(module: &str) -> bool {
-    !matches!(suite::base_id(module), "customize" | "projects" | "engine" | "assets")
+    !matches!(suite::base_id(module), "customize" | "projects" | "engine" | "assets" | "translate")
 }
 
 fn press(raw: &mut egui::RawInput, key: egui::Key, mut modifiers: egui::Modifiers) {
@@ -637,6 +593,10 @@ impl eframe::App for Shell {
         if crate::dev_env("KILN_DEBUG").is_ok() {
             eprintln!("hook ready={} f={}", self.ready, self.input_frame);
         }
+        let pen_fed = self.pen.as_mut().is_some_and(|pen| pen.feed(ctx, raw));
+        if let Some(d) = &mut self.drops {
+            d.feed(raw);
+        }
         if self.ready {
             self.input_frame += 1;
             if let Some(s) = &mut self.script {
@@ -651,13 +611,15 @@ impl eframe::App for Shell {
             self.release_keys = true;
             ctx.request_repaint();
         }
+        crate::ui::pointer::steady_hover(ctx, raw, pen_fed);
+        crate::platform::tablet::absorb(raw);
     }
     fn on_exit(&mut self) {
+        crate::ui::usage::save();
         crate::auto_export::wait();
         if let Some(root) = self.ws.current.clone() {
             let _ = crate::auto_export::keep_godot_ids(&root);
         }
-        crate::update::relaunch_if_requested();
         if let Some(dir) = &self.data_dir {
             if let Err(e) = self.prefs.save(dir) {
                 eprintln!("prefs: {e}");
@@ -672,9 +634,18 @@ impl eframe::App for Shell {
                 let _ = std::fs::remove_file(&s.lock_path);
             }
         }
+        crate::update::relaunch_if_requested();
     }
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        crate::tabs::set_project_path(self.project_path.clone());
+        self.frame_ui(ui);
+        // Everything after the module (Kiln's own windows) counts for Kiln, not for the module under it.
+        crate::ui::usage::collect(ui.ctx(), crate::ui::usage::KILN);
+    }
+}
+
+impl Shell {
+    fn frame_ui(&mut self, ui: &mut egui::Ui) {
+        crate::modules::set_project_path(self.project_path.clone());
         let ctx = ui.ctx().clone();
         let ctx = &ctx;
         {
@@ -685,31 +656,36 @@ impl eframe::App for Shell {
             let module = self.module.map_or("home", |m| m.id);
             let holes = crate::wallpaper::take_holes();
             let dims = crate::wallpaper::take_dims();
-            crate::wallpaper::draw_builtin_overlay(ctx, group, module, &key, &holes, &dims);
+            crate::wallpaper::paint_base(ctx);
+            let behind = ctx.layer_painter(egui::LayerId::background());
+            let picture = crate::wallpaper::draw_builtin_behind(&behind, ctx, group, module, &key, &holes, &dims);
             let cfg = crate::wallpaper::config();
             crate::backdrop::choose(&crate::wallpaper::pattern_for(&cfg, module), cfg.pattern_strength);
-            if let Some(area) = self.content_rect {
-                crate::wallpaper::draw_pattern_overlay(ctx, module, area, &holes);
-            }
+            let pattern = self.content_rect.is_some_and(|area| crate::wallpaper::draw_pattern_behind(&behind, ctx, module, area, &holes));
+            theme::set_see_through(ctx, picture || pattern);
         }
         self.manage_focus(ctx);
+        if (ctx.zoom_factor() - theme::clamp_scale(ctx.zoom_factor())).abs() > 0.001 {
+            ctx.set_zoom_factor(theme::clamp_scale(ctx.zoom_factor()));
+        }
         self.prefs.ui_scale = ctx.zoom_factor();
         let now = Instant::now();
         let dt = (now - self.last).as_secs_f32().min(0.1);
         self.last = now;
-        self.ready = self.module.is_none() || self.tabs[self.cur].ready();
+        self.ready = self.module.is_none() || self.tabs[self.cur].loaded();
         let shown: Option<usize> = self.module.filter(|m| !self.is_popped(m.id)).map(|_| self.cur);
         if shown != self.last_shown {
-            if let Some(p) = self.last_shown {
-                if let Some(t) = self.tabs.get_mut(p) {
-                    t.hidden(ctx);
-                }
+            if let Some(t) = self.last_shown.and_then(|p| self.tabs.get_mut(p)) {
+                t.on_hide(ctx);
+            }
+            if let Some(t) = shown.and_then(|p| self.tabs.get_mut(p)) {
+                t.on_show(ctx);
             }
             self.last_shown = shown;
         }
         for (i, t) in self.tabs.iter_mut().enumerate() {
             if Some(i) != shown {
-                t.background(ctx);
+                t.while_hidden(ctx);
             }
         }
         self.live_board(ctx);
@@ -738,13 +714,20 @@ impl eframe::App for Shell {
             let m = egui::Modifiers::COMMAND;
             ko = take_key(ctx, m, egui::Key::O);
             kf1 = take_key(ctx, egui::Modifiers::NONE, egui::Key::F1);
-            if has_files {
+            let claims_new = self.module.is_some() && self.tabs.get(self.cur).is_some_and(|t| t.claims_new_key());
+            if shell_takes_new_key(has_files, claims_new) {
                 kn = take_key(ctx, m, egui::Key::N);
+            }
+            if has_files {
                 kss = take_key(ctx, m | egui::Modifiers::SHIFT, egui::Key::S);
                 ks = take_key(ctx, m, egui::Key::S);
             }
             if !modal && take_key(ctx, m, egui::Key::Comma) {
                 self.show_prefs = true;
+            }
+            // The Messages page is also reachable after its toast has gone (QA review F11).
+            if !modal && take_key(ctx, m | egui::Modifiers::SHIFT, egui::Key::M) {
+                self.messages_open = !self.messages_open;
             }
             if !modal
                 && (take_key(ctx, m, egui::Key::K) || take_key(ctx, m, egui::Key::P) || take_key(ctx, egui::Modifiers::NONE, egui::Key::F3))
@@ -770,7 +753,7 @@ impl eframe::App for Shell {
                     self.save_project(ctx, false);
                 }
             }
-            if self.module.is_some() && take_key(ctx, egui::Modifiers::ALT, egui::Key::ArrowLeft) {
+            if self.module.is_some() && !crate::modules::back_is_undo(ctx) && take_key(ctx, egui::Modifiers::ALT, egui::Key::ArrowLeft) {
                 self.switch_to(None);
             }
             if let Some(m) = self.module {
@@ -843,177 +826,13 @@ impl eframe::App for Shell {
         self.link_bar(ui);
         self.rebuild_tick(ctx);
         let Some(_module) = self.module else {
-            let wall: Vec<&'static Module> =
-                self.prefs.wall.iter().filter_map(|w| suite::module(w)).filter(|m| suite::built(m.id) && !suite::is_panel(m.id)).collect();
-            let mut recent: Vec<(std::time::SystemTime, PathBuf, &'static Module)> =
-                wall.iter().flat_map(|m| self.recent_here(m.id).into_iter().map(move |f| (mtime(&f), f, *m))).collect();
-            recent.sort_by(|a, b| b.0.cmp(&a.0));
-            recent.truncate(12);
-            if let Some(folder) = self.ws.current.clone() {
-                recent = self.project_files(&folder);
-            }
-            self.home.workspace = self.ws.clone();
-            self.home.hidden_widgets = self.prefs.hidden_widgets.clone();
-            self.home.group_order = self.prefs.group_order.clone();
-            self.home.shelf_of = self.prefs.shelf_of.clone();
-            {
-                let jam = self.ws.active().map_or_else(String::new, |p| p.about.jam.clone());
-                let folder = self.ws.current.clone();
-                self.home.overview.tick(folder.as_deref(), &jam, ctx);
-            }
-            self.home.used.clear();
-            if let Some(folder) = self.ws.current.clone() {
-                for (_, _, m) in self.project_files(&folder) {
-                    *self.home.used.entry(m.id).or_default() += 1;
-                }
-                if !self.games_here(&folder).is_empty() {
-                    *self.home.used.entry("engine").or_default() += 1;
-                }
-            }
-            let mut names: Vec<String> = self.prefs.collections.clone();
-            if let Some(g) = crate::tabs::fd::game_project().map(|g| g.display().to_string()) {
-                if !names.contains(&g) {
-                    names.insert(0, g);
-                }
-            }
-            self.home.collections = names.clone();
-            self.home.collection = self.prefs.collection;
-            if self.home.shelf_mode {
-                if let Some(folder) = names.get(self.prefs.collection.min(names.len().saturating_sub(1))) {
-                    recent = self.shelf_docs(std::path::Path::new(folder));
-                } else {
-                    recent.clear();
-                }
-            }
-            if let Some(mut v) = crate::tabs::fd::take_many("collection_add") {
-                if let Some(p) = v.pop() {
-                    let s = p.display().to_string();
-                    if !self.prefs.collections.contains(&s) {
-                        self.prefs.collections.push(s);
-                    }
-                    self.prefs.collection =
-                        self.prefs.collections.len().saturating_sub(1) + usize::from(crate::tabs::fd::game_project().is_some());
-                    self.home.shelf_mode = true;
-                }
-            }
-            self.home.embers = !self.prefs.still;
-            self.home.pins = self.prefs.pins.clone();
-            self.home.thumbs =
-                self.data_dir.as_ref().map(|d| d.join("thumbs")).or_else(|| crate::dev_env("KILN_SHOT_THUMBS").ok().map(PathBuf::from));
-            let mut acts = vec![];
-            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0)).show(ui, |ui| {
-                self.home.examples = self.example_ids();
-                acts = self.home.ui(ui, &wall, &recent);
-            });
-            for a in acts {
-                match a {
-                    home::Act::Open(m) => self.switch_to(Some(m)),
-                    home::Act::Example(m) => {
-                        self.switch_to(Some(m));
-                        self.request(Act::Example, ctx);
-                    }
-                    home::Act::SetPins(v) => self.prefs.pins = Some(v),
-                    home::Act::SignIn => crate::github_login::ask(self.home.overview.needs_sign_in.as_deref().unwrap_or("")),
-                    home::Act::Pull => self.home.overview.pull(ctx),
-                    home::Act::Fetch => self.home.overview.fetch(ctx),
-                    home::Act::Widgets(hidden) => self.prefs.hidden_widgets = hidden,
-                    home::Act::WelcomeSeen => self.home.overview.welcome = None,
-                    home::Act::Reshelve(id, group) => {
-                        if suite::module(id).is_some_and(|m| m.group == group) {
-                            self.prefs.shelf_of.remove(id);
-                        } else {
-                            self.prefs.shelf_of.insert(id.to_string(), group.to_string());
-                        }
-                    }
-                    home::Act::MoveGroup(group, step) => {
-                        let mut order: Vec<String> = home::ordered_groups(&self.prefs.group_order).into_iter().map(String::from).collect();
-                        if let Some(at) = order.iter().position(|g| g == group) {
-                            let used: Vec<usize> = (0..order.len())
-                                .filter(|k| *k == at || wall.iter().any(|m| home::shelf_for(m, &self.prefs.shelf_of) == order[*k]))
-                                .collect();
-                            let here = used.iter().position(|k| *k == at).unwrap_or(0) as i32;
-                            if let Some(other) = used.get((here + step).max(0) as usize) {
-                                order.swap(at, *other);
-                                self.prefs.group_order = order;
-                            }
-                        }
-                    }
-                    home::Act::Move(from, to) => {
-                        move_on_wall(&mut self.prefs.wall, from.id, to.id);
-                    }
-                    home::Act::RemoveMany(ids) => {
-                        self.prefs.wall.retain(|w| !ids.iter().any(|i| i == w));
-                        self.prefs.off_wall.extend(ids.iter().map(|i| i.to_string()));
-                    }
-                    home::Act::AddCollection => crate::tabs::fd::pick_folder("collection_add", || {
-                        crate::tabs::fd::Dialog::new().outside_projects().set_title("Folder to gather Kiln documents from")
-                    }),
-                    home::Act::PickCollection(i) => self.prefs.collection = i,
-                    home::Act::RemoveCollection(i) => {
-                        let g = crate::tabs::fd::game_project().map(|g| g.display().to_string());
-                        let offset = usize::from(g.as_ref().is_some_and(|g| !self.prefs.collections.contains(g)));
-                        if i >= offset {
-                            let k = i - offset;
-                            if k < self.prefs.collections.len() {
-                                self.prefs.collections.remove(k);
-                            }
-                        }
-                        self.prefs.collection = 0;
-                    }
-                    home::Act::OpenCode(p, line) => {
-                        if let Some(m) = suite::module("engine") {
-                            self.switch_to(Some(m));
-                            tabs::mailbox::post("engine_code", "open", format!("{line}\n{}", p.display()));
-                        }
-                    }
-                    home::Act::OpenFile(m, p) => {
-                        self.switch_to(Some(m));
-                        if self.project_path.as_deref() != Some(p.as_path()) {
-                            self.request(Act::Open(p), ctx);
-                        }
-                    }
-                    home::Act::Add(m) => {
-                        self.prefs.off_wall.retain(|w| w != m.id);
-                        if !self.prefs.wall.iter().any(|w| w == m.id) {
-                            self.prefs.wall.push(m.id.to_string());
-                        }
-                    }
-                    home::Act::Remove(m) => {
-                        self.prefs.off_wall.push(m.id.to_string());
-                        self.prefs.wall.retain(|w| w != m.id);
-                    }
-                    home::Act::OpenDialog => self.open_dialog(ctx),
-                    home::Act::Project(ask) => self.project_ask(ask, ctx),
-                }
-            }
-            self.popped_windows(ctx, dt);
-            self.palette_window(ctx);
-            self.prefs_window(ctx);
-        self.sheet_window(ctx);
-            self.about_window(ctx);
-            self.help_window(ctx);
-            self.session_windows(ctx);
-            self.examples_window(ctx);
-            crate::tabs::fd::place::window_for(ctx, |asked| !self.popped.iter().any(|p| suite::base_id(p.m.id) == asked));
-            self.library_inbox(ctx);
-            crate::blender::ui::window(ctx);
-            self.project_windows(ctx);
-            self.switching_screen(ctx);
-            self.toasts(ctx);
-            self.remember_window(ctx);
-            self.autosave_tick();
-            self.poll_dialog(ctx);
-            if self.data_dir.is_some() {
-                self.update_title(ctx);
-            }
-            if self.auto_shot.is_some() {
-                ctx.request_repaint();
-            }
+            crate::ui::usage::visit(ctx, crate::ui::usage::HOME);
+            self.home_screen(ui, ctx, dt);
+            crate::ui::usage::collect(ctx, crate::ui::usage::HOME);
+            self.usage_windows(ctx);
             return;
         };
-        if self.module.is_none() {
-            return;
-        }
+        crate::ui::usage::visit(ctx, suite::base_id(_module.id));
         if self.frame % 60 == 0 {
             self.publish_assets();
         }
@@ -1023,20 +842,26 @@ impl eframe::App for Shell {
         let mut cx = cx!(self, dt);
         let crashed = self.crashed.as_ref().filter(|c| c.0 == cur).map(|c| c.1.clone());
         let (mut crash_now, mut card) = (false, 0u8);
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0)).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::back_fill())).show(ui, |ui| {
             self.content_rect = Some(ui.max_rect());
             match &crashed {
                 _ if away => card = popped_card(ui, _module.title),
-                Some(msg) => card = crash_card(ui, self.tabs[cur].title(), msg),
+                Some(msg) => card = crash_card(ui, tab_title(self.tabs[cur].id()), msg),
                 None => {
                     let tab = &mut self.tabs[cur];
                     tabs::set_current_tab(tab.id());
                     theme::set_accent(self.module.map(|m| hearth::glaze(m.id)));
-                    crash_now = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.ui(ui, &mut cx))).is_err();
+                    crash_now = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        crate::modules::run_pressed_actions(tab.as_mut(), ui.ctx(), &mut cx);
+                        tab.ui(ui, &mut cx)
+                    }))
+                    .is_err();
                     theme::set_accent(None);
                 }
             }
         });
+        // The top bar and the module both count for the module: its own menus sit in the top bar.
+        crate::ui::usage::collect(ctx, suite::base_id(_module.id));
         if away {
             match card {
                 1 => ctx.send_viewport_cmd_to(pop_vid(_module.id), egui::ViewportCommand::Focus),
@@ -1060,7 +885,7 @@ impl eframe::App for Shell {
                 Level::Error,
                 format!(
                     "{} hit a problem. Your project was saved for recovery; the other workspaces keep working.",
-                    self.tabs[cur].title()
+                    tab_title(self.tabs[cur].id())
                 ),
             );
         }
@@ -1077,19 +902,16 @@ impl eframe::App for Shell {
         }
         self.shared.sync_events();
         tabs::set_current_tab("");
+        if tabs::take_new_file() && !away {
+            self.request(Act::NewIn(_module.id), ctx);
+        }
         if let Some(path) = tabs::take_open_file() {
             let ext: String = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
             if let Some(m) = suite::MODULES.iter().find(|m| !m.ext.is_empty() && m.ext == ext && suite::built(m.id)) {
                 self.switch_to(Some(m));
                 self.request(Act::Open(path), ui.ctx());
-            } else if let Some(m) = (match ext.as_str() {
-                "ink" => Some("story"),
-                "csv" | "tsv" => Some("database"),
-                _ => None,
-            })
-            .and_then(suite::module)
-            .filter(|m| suite::built(m.id))
-            {
+            } else if let [m] = suite::opening(&ext)[..] {
+                // Only when one module opens this type: with several, guessing could be wrong.
                 self.switch_to(Some(m));
                 self.open_path(path);
             }
@@ -1101,7 +923,7 @@ impl eframe::App for Shell {
                     if let Some(i) = self.module.and_then(|cur| self.tabs_of(cur).first().copied()) {
                         let g = self.gpu.clone();
                         let mut cx = TabCtx { gpu: &g, rs: &self.rs, shared: &mut self.shared, dt: 0.016 };
-                        self.tabs[i].open_path(&path, &mut cx);
+                        self.tabs[i].open(&path, OpenAs::Other, &mut cx);
                     }
                 }
             }
@@ -1119,17 +941,30 @@ impl eframe::App for Shell {
                 }
             }
         }
+        if let Some(id) = crate::modules::take_beside_request() {
+            match suite::module(&id).filter(|m| suite::built(m.id)) {
+                Some(m) => {
+                    if !self.open.iter().any(|o| o.id == m.id) {
+                        let back = self.module;
+                        self.switch_to(Some(m));
+                        self.switch_to(back);
+                    }
+                    self.pop_out(m, ctx);
+                }
+                None => notify(Level::Info, "That module is not part of this edition of Kiln"),
+            }
+        }
         self.popped_windows(ctx, dt);
         self.palette_window(ctx);
         self.prefs_window(ctx);
         self.sheet_window(ctx);
         self.about_window(ctx);
         self.help_window(ctx);
+        self.usage_windows(ctx);
         self.session_windows(ctx);
-        self.examples_window(ctx);
-        crate::tabs::fd::place::window_for(ctx, |asked| !self.popped.iter().any(|p| suite::base_id(p.m.id) == asked));
+        crate::ui::files::place::window_for(ctx, |asked| !self.popped.iter().any(|p| suite::base_id(p.m.id) == asked));
         self.library_inbox(ctx);
-        crate::blender::ui::window(ctx);
+        crate::platform::blender::ui::window(ctx);
         self.project_windows(ctx);
         self.switching_screen(ctx);
         self.toasts(ctx);
@@ -1154,7 +989,7 @@ impl eframe::App for Shell {
                 if self.input_frame == 2 && !self.scenario_done && crate::dev_env("KILN_SCENARIO").is_ok() {
                     self.scenario_done = true;
                     let mut cx = cx!(self, 0.0);
-                    self.tabs[self.cur].test_scenario(&mut cx);
+                    self.tabs[self.cur].example(&mut cx);
                 }
                 if self.input_frame == self.shot_frame && self.ready {
                     shoot(path.clone(), true);
@@ -1165,13 +1000,13 @@ impl eframe::App for Shell {
             }
             ctx.request_repaint();
         } else if let Some((path, frames)) = &mut self.auto_shot {
-            if self.tabs[self.cur].ready() || self.crashed.is_some() {
+            if self.tabs[self.cur].loaded() || self.crashed.is_some() {
                 *frames += 1;
             }
             if *frames == 2 && !self.scenario_done && crate::dev_env("KILN_SCENARIO").is_ok() {
                 self.scenario_done = true;
                 let mut cx = cx!(self, 0.0);
-                self.tabs[self.cur].test_scenario(&mut cx);
+                self.tabs[self.cur].example(&mut cx);
             }
             if *frames == 10 {
                 shoot(path.clone(), true);
@@ -1184,6 +1019,25 @@ impl eframe::App for Shell {
     }
 }
 
+/// Shows or hides every control's name over it (palette or Preferences > Debug, betas only), for checking names by eye.
+fn toggle_control_names() {
+    notify(
+        Level::Info,
+        if crate::ui::usage::toggle_names() {
+            "Control names shown over every control (red outline: no name)"
+        } else {
+            "Control names hidden"
+        },
+    );
+}
+
+/// Whether the shell takes Ctrl+N as New project: only in a module with files whose shown tab does not make its own
+/// new document (`Tab::claims_new_key`).
+pub(crate) fn shell_takes_new_key(has_files: bool, tab_claims: bool) -> bool {
+    has_files && !tab_claims
+}
+
+// Exact match: egui's consume_key ignores an extra Shift or Alt, so Ctrl+S would also take Ctrl+Shift+S.
 fn take_key(ctx: &egui::Context, mods: egui::Modifiers, key: egui::Key) -> bool {
     ctx.input_mut(|i| {
         let mut hit = false;
@@ -1244,16 +1098,17 @@ fn screenshot(ctx: &egui::Context, p: PathBuf, exit: bool) {
     });
 }
 
-fn update_ui(ui: &mut egui::Ui) {
+/// `compact`: the bar is narrow, so the idle version chip (not an action) is left out rather than drawn over the tabs.
+fn update_ui(ui: &mut egui::Ui, compact: bool) {
     use crate::update::{self, State};
     let ctx = ui.ctx().clone();
     match update::state() {
         State::Available { ver, notes, .. } => {
-            let flag = egui::Id::new("update_window_open");
+            let flag = egui::Id::unique("update_window_open");
             if ui
                 .add_sized(
                     [112.0, 26.0],
-                    egui::Button::new(egui::RichText::new(format!("Update to {ver}")).strong()).fill(theme::ACTION_FILL),
+                    crate::theme::kit::Button::new(egui::RichText::new(format!("Update to {ver}")).strong()).fill(theme::ACCENT_FILL),
                 )
                 .on_hover_text("See what is new before you install")
                 .clicked()
@@ -1263,32 +1118,74 @@ fn update_ui(ui: &mut egui::Ui) {
             if ctx.data(|d| d.get_temp::<bool>(flag)).unwrap_or(false) {
                 let mut open = true;
                 let mut install = false;
-                egui::Window::new(format!("Kiln {ver} is ready")).open(&mut open).collapsible(false).resizable(true).default_width(460.0).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(&ctx, |ui| {
-                    theme::dialog_look(ui);
-                    ui.label(egui::RichText::new(format!("You have {}. Nothing is downloaded until you press Install update.", update::VERSION)).color(theme::BONE2));
-                    ui.add_space(6.0);
-                    egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-                        for line in notes.lines() {
-                            let t = line.trim();
-                            if t.is_empty() {
-                                ui.add_space(4.0);
-                            } else if let Some(h) = t.strip_prefix("**").and_then(|x| x.strip_suffix("**")) {
-                                ui.label(egui::RichText::new(h).strong().color(theme::BONE));
-                            } else {
-                                ui.add(egui::Label::new(egui::RichText::new(t.trim_start_matches("- ")).size(12.0).color(theme::BONE2)).wrap());
+                let kind = update::Channel::of(&ver);
+                let title = if kind == update::Channel::Stable {
+                    format!("Kiln {ver} is ready")
+                } else {
+                    format!("Kiln {ver} ({}) is ready", kind.label().to_lowercase())
+                };
+                egui::Window::new(title)
+                    .open(&mut open)
+                    .collapsible(false)
+                    .resizable(true)
+                    .default_width(460.0)
+                    .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                    .show(&ctx, |ui| {
+                        theme::dialog_look(ui);
+                        ui.label(
+                            egui::RichText::new(format!(
+                                "You have {}. Nothing is downloaded until you press Install update.",
+                                update::VERSION
+                            ))
+                            .color(theme::TEXT_SECONDARY),
+                        );
+                        ui.add_space(6.0);
+                        egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                            for line in notes.lines() {
+                                let t = line.trim();
+                                if t.is_empty() {
+                                    ui.add_space(4.0);
+                                } else if let Some(h) = t.strip_prefix("**").and_then(|x| x.strip_suffix("**")) {
+                                    ui.label(egui::RichText::new(h).strong().color(theme::TEXT));
+                                } else {
+                                    ui.add(
+                                        egui::Label::new(
+                                            egui::RichText::new(t.trim_start_matches("- "))
+                                                .size(crate::theme::text::BODY)
+                                                .color(theme::TEXT_SECONDARY),
+                                        )
+                                        .wrap(),
+                                    );
+                                }
+                            }
+                        });
+                        if let Some(why) = update::install_error() {
+                            ui.add_space(6.0);
+                            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Rust, &format!("The last try failed: {why}."));
+                            ui.add_space(theme::SPACE_S);
+                            if crate::theme::btn(ui, "Open releases page").clicked()
+                                && crate::open_target::open_target(&format!("https://github.com/{}/releases", update::REPO)).is_err()
+                            {
+                                crate::modules::notify(crate::modules::Level::Warn, "Couldn't open the releases page");
                             }
                         }
+                        ui.add_space(8.0);
+                        ui.horizontal(|ui| {
+                            if ui
+                                .add(
+                                    crate::theme::kit::Button::new(egui::RichText::new("Install update").strong())
+                                        .fill(theme::ACCENT_FILL)
+                                        .min_size(egui::vec2(130.0, 28.0)),
+                                )
+                                .clicked()
+                            {
+                                install = true;
+                            }
+                            if crate::theme::btn(ui, "Later").clicked() {
+                                ctx.data_mut(|d| d.insert_temp(flag, false));
+                            }
+                        });
                     });
-                    ui.add_space(8.0);
-                    ui.horizontal(|ui| {
-                        if ui.add(egui::Button::new(egui::RichText::new("Install update").strong()).fill(theme::ACTION_FILL).min_size(egui::vec2(130.0, 28.0))).clicked() {
-                            install = true;
-                        }
-                        if crate::theme::btn(ui, "Later").clicked() {
-                            ctx.data_mut(|d| d.insert_temp(flag, false));
-                        }
-                    });
-                });
                 if install {
                     ctx.data_mut(|d| d.insert_temp(flag, false));
                     update::install(&ctx);
@@ -1302,7 +1199,10 @@ fn update_ui(ui: &mut egui::Ui) {
         }
         State::Ready { ver } => {
             if ui
-                .add_sized([112.0, 26.0], egui::Button::new(egui::RichText::new("Restart to update").strong()).fill(theme::ACTION_FILL))
+                .add_sized(
+                    [112.0, 26.0],
+                    crate::theme::kit::Button::new(egui::RichText::new("Restart to update").strong()).fill(theme::ACCENT_FILL),
+                )
                 .on_hover_text(format!("{ver} is installed; it starts after a restart (you will be asked to save first)"))
                 .clicked()
             {
@@ -1310,6 +1210,7 @@ fn update_ui(ui: &mut egui::Ui) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
         }
+        _ if compact => {}
         st => {
             let (txt, tip) = match &st {
                 State::Checking => ("checking…".to_string(), "Looking for a newer version".to_string()),
@@ -1317,8 +1218,10 @@ fn update_ui(ui: &mut egui::Ui) {
                 State::Failed(e) => (format!("v{}", update::VERSION), format!("Update check failed: {e}\nClick to retry")),
                 _ => (format!("v{}", update::VERSION), "Click to check for updates".into()),
             };
+            let build = update::build_channel();
+            let col = if build == update::Channel::Stable { theme::TEXT_MUTED } else { build.colour() };
             if ui
-                .add(egui::Label::new(egui::RichText::new(txt).small().color(theme::BONE3)).sense(egui::Sense::click()))
+                .add(egui::Label::new(egui::RichText::new(txt).small().color(col)).sense(egui::Sense::click()))
                 .on_hover_text(tip)
                 .clicked()
             {
@@ -1368,18 +1271,20 @@ fn crash_card(ui: &mut egui::Ui, title: &str, msg: &str) -> u8 {
     theme::heat_lines(ui, ui.max_rect(), 0.8);
     ui.vertical_centered(|ui| {
         ui.add_space(ui.available_height() * 0.25);
-        ui.label(egui::RichText::new(format!("{title} hit a problem")).size(22.0).color(theme::BONE));
+        ui.label(egui::RichText::new(format!("{title} hit a problem")).size(crate::theme::text::TITLE).color(theme::TEXT));
         ui.add_space(6.0);
-        ui.label(egui::RichText::new("Your project was saved for recovery and the other workspaces keep working.").color(theme::BONE2));
+        ui.label(
+            egui::RichText::new("Your project was saved for recovery and the other workspaces keep working.").color(theme::TEXT_SECONDARY),
+        );
         ui.add_space(14.0);
         ui.horizontal(|ui| {
             ui.add_space((ui.available_width() - 420.0).max(0.0) / 2.0);
             if ui
                 .add_sized(
                     [110.0, 30.0],
-                    egui::Button::new(egui::RichText::new("Try again").strong())
+                    crate::theme::kit::Button::new(egui::RichText::new("Try again").strong())
                         .wrap_mode(egui::TextWrapMode::Extend)
-                        .fill(theme::ACTION_FILL)
+                        .fill(theme::ACCENT_FILL)
                         .min_size(vec2(110.0, 30.0)),
                 )
                 .clicked()
@@ -1389,7 +1294,9 @@ fn crash_card(ui: &mut egui::Ui, title: &str, msg: &str) -> u8 {
             if ui
                 .add_sized(
                     [160.0, 30.0],
-                    egui::Button::new("Reset this workspace").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(160.0, 30.0)),
+                    crate::theme::kit::Button::new("Reset this workspace")
+                        .wrap_mode(egui::TextWrapMode::Extend)
+                        .min_size(vec2(160.0, 30.0)),
                 )
                 .on_hover_text("Start this workspace fresh (its unsaved changes are lost; the recovery file keeps them)")
                 .clicked()
@@ -1399,7 +1306,7 @@ fn crash_card(ui: &mut egui::Ui, title: &str, msg: &str) -> u8 {
             if ui
                 .add_sized(
                     [110.0, 30.0],
-                    egui::Button::new("Copy details").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(110.0, 30.0)),
+                    crate::theme::kit::Button::new("Copy details").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(110.0, 30.0)),
                 )
                 .on_hover_text("For a bug report")
                 .clicked()
@@ -1409,7 +1316,7 @@ fn crash_card(ui: &mut egui::Ui, title: &str, msg: &str) -> u8 {
             }
         });
         ui.add_space(10.0);
-        ui.label(egui::RichText::new(msg.lines().nth(1).unwrap_or("")).small().color(theme::BONE3));
+        ui.label(egui::RichText::new(msg.lines().nth(1).unwrap_or("")).small().color(theme::TEXT_MUTED));
     });
     out
 }
@@ -1419,20 +1326,20 @@ fn popped_card(ui: &mut egui::Ui, title: &str) -> u8 {
     ui.vertical_centered(|ui| {
         ui.add_space(ui.available_height() * 0.32);
         let (r, _) = ui.allocate_exact_size(vec2(28.0, 28.0), egui::Sense::hover());
-        pop_glyph(ui.painter(), r.center(), theme::BONE2);
+        pop_glyph(ui.painter(), r.center(), theme::TEXT_SECONDARY);
         ui.add_space(6.0);
-        ui.label(egui::RichText::new(format!("{title} is in its own window")).size(22.0).color(theme::BONE));
+        ui.label(egui::RichText::new(format!("{title} is in its own window")).size(crate::theme::text::TITLE).color(theme::TEXT));
         ui.add_space(6.0);
-        ui.label(egui::RichText::new("Keep working there; the other modules stay here.").color(theme::BONE2));
+        ui.label(egui::RichText::new("Keep working there; the other modules stay here.").color(theme::TEXT_SECONDARY));
         ui.add_space(14.0);
         ui.horizontal(|ui| {
             ui.add_space((ui.available_width() - 250.0).max(0.0) / 2.0);
             if ui
                 .add_sized(
                     [120.0, 30.0],
-                    egui::Button::new(egui::RichText::new("Focus window").strong())
+                    crate::theme::kit::Button::new(egui::RichText::new("Focus window").strong())
                         .wrap_mode(egui::TextWrapMode::Extend)
-                        .fill(theme::ACTION_FILL)
+                        .fill(theme::ACCENT_FILL)
                         .min_size(vec2(120.0, 30.0)),
                 )
                 .clicked()
@@ -1440,7 +1347,10 @@ fn popped_card(ui: &mut egui::Ui, title: &str) -> u8 {
                 out = 1;
             }
             if ui
-                .add_sized([120.0, 30.0], egui::Button::new("Dock back").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(120.0, 30.0)))
+                .add_sized(
+                    [120.0, 30.0],
+                    crate::theme::kit::Button::new("Dock back").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(120.0, 30.0)),
+                )
                 .on_hover_text("Show it in this window again")
                 .clicked()
             {
@@ -1549,3 +1459,79 @@ mod audit;
 #[cfg(test)]
 #[path = "../../tests/unit/app/shell/tutorial.rs"]
 mod tutorial;
+
+#[cfg(test)]
+#[path = "../../tests/unit/app/shell/new_key.rs"]
+mod new_key;
+
+static UPDATE_LATER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The toast's height plus gap: other toasts stack above it.
+pub(super) const UPDATE_TOAST_LIFT: f32 = 104.0;
+
+pub(super) fn update_toast_wanted() -> bool {
+    use crate::update::State;
+    !UPDATE_LATER.load(std::sync::atomic::Ordering::Relaxed)
+        && matches!(crate::update::state(), State::Available { .. } | State::Ready { .. })
+}
+
+/// A card at the bottom right, never modal: "Later" hides it until the next launch. No network, no card.
+pub(super) fn update_toast(ctx: &egui::Context) {
+    use crate::update::{self, State};
+    if !update_toast_wanted() {
+        return;
+    }
+    let st = update::state();
+    let (ver, ready) = match &st {
+        State::Available { ver, .. } => (ver.clone(), false),
+        State::Ready { ver } => (ver.clone(), true),
+        _ => return,
+    };
+    let (what, why) = if ready {
+        ("Restart to update", "Installed. Kiln asks you to save first.")
+    } else {
+        ("Install update", "Nothing is downloaded until you press Install update.")
+    };
+    let (mut later, mut go) = (false, false);
+    egui::Area::new(egui::Id::unique("kiln_update_toast"))
+        .anchor(egui::Align2::RIGHT_BOTTOM, vec2(-16.0, -16.0))
+        .order(egui::Order::Foreground)
+        .interactable(true)
+        .show(ctx, |ui| {
+            let width = (ctx.content_rect().width() - 32.0).clamp(220.0, 340.0);
+            egui::Frame::new()
+                .fill(theme::DOCK)
+                .stroke(egui::Stroke::new(1.0, theme::SEPARATOR))
+                .corner_radius(8.0)
+                .inner_margin(egui::Margin::same(12))
+                .show(ui, |ui| {
+                    ui.set_width(width - 24.0);
+                    ui.horizontal(|ui| {
+                        let (r, _) = ui.allocate_exact_size(vec2(20.0, 20.0), egui::Sense::hover());
+                        theme::glyph(ui.painter(), theme::infer_glyph("install"), r.center(), theme::SUCCESS);
+                        ui.label(egui::RichText::new(format!("Kiln {ver} is ready")).strong().color(theme::TEXT));
+                    });
+                    ui.add(egui::Label::new(egui::RichText::new(why).color(theme::TEXT_SECONDARY)).wrap());
+                    ui.add_space(4.0);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.add(theme::main_button(what)).clicked() {
+                            go = true;
+                        }
+                        if theme::btn(ui, "Later").clicked() {
+                            later = true;
+                        }
+                    });
+                });
+        });
+    if later {
+        UPDATE_LATER.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+    if go {
+        if ready {
+            update::request_relaunch();
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        } else {
+            update::install(ctx);
+        }
+    }
+}

@@ -1,0 +1,107 @@
+// Files and folders: listing, and saving safely (a crash never leaves a half-written file).
+use std::path::{Path, PathBuf};
+
+pub fn files_into(dir: &Path, skip: &dyn Fn(&str) -> bool, keep: &dyn Fn(&Path) -> bool, out: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.file_name().is_some_and(|n| skip(&n.to_string_lossy())) {
+            continue;
+        }
+        if path.is_dir() {
+            files_into(&path, skip, keep, out);
+        } else if keep(&path) {
+            out.push(path);
+        }
+    }
+}
+
+pub fn hidden(name: &str) -> bool {
+    name.starts_with('.')
+}
+
+/// Folders a scan of a game's files never enters: hidden ones (.godot, .git), exported builds (builds/) and other
+/// tools' output. The one skip list for every project scan.
+pub fn not_source(name: &str) -> bool {
+    hidden(name) || matches!(name, "builds" | "node_modules" | "target" | "__pycache__")
+}
+
+pub fn has_ext(path: &Path, exts: &[&str]) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| exts.iter().any(|x| x.eq_ignore_ascii_case(e)))
+}
+
+/// The game's files under `dir` with one of these extensions (any case), outside `not_source` folders.
+pub fn source_files(dir: &Path, exts: &[&str]) -> Vec<PathBuf> {
+    let mut out = vec![];
+    files_into(dir, &not_source, &|p| has_ext(p, exts), &mut out);
+    out
+}
+
+pub fn save_file(path: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> std::io::Result<()> {
+    save_with(path, |file| std::io::Write::write_all(file, bytes.as_ref()))
+}
+
+// Writes through `fill` into a temporary file next to `path`, then swaps it in. The
+// temporary file (tempfile) has a unique name and is deleted if anything fails.
+// A symlink is followed, so the file it points to is the one replaced.
+pub fn save_with(path: impl AsRef<Path>, fill: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>) -> std::io::Result<()> {
+    let path = std::fs::canonicalize(path.as_ref()).unwrap_or_else(|_| path.as_ref().to_path_buf());
+    let name = path.file_name().ok_or(std::io::ErrorKind::InvalidInput)?.to_string_lossy().to_string();
+    let folder = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    std::fs::create_dir_all(folder)?;
+    let old = std::fs::metadata(&path).ok().map(|m| m.permissions());
+    if old.as_ref().is_some_and(|p| p.readonly()) {
+        return Err(std::io::ErrorKind::PermissionDenied.into());
+    }
+    let mut temp = tempfile::Builder::new().prefix(&format!(".{name}.")).suffix(".kiln-tmp").tempfile_in(folder)?;
+    fill(temp.as_file_mut())?;
+    match old {
+        Some(p) => temp.as_file().set_permissions(p)?,
+        // tempfile creates its file owner-only (0600); a new file gets the usual 0644 instead.
+        #[cfg(unix)]
+        None => {
+            use std::os::unix::fs::PermissionsExt;
+            temp.as_file().set_permissions(std::fs::Permissions::from_mode(0o644))?
+        }
+        #[cfg(not(unix))]
+        None => {}
+    }
+    temp.as_file().sync_all()?;
+    temp.persist(&path).map_err(|e| e.error)?;
+    // On Linux the rename is only durable once the folder itself is flushed.
+    #[cfg(unix)]
+    if let Ok(f) = std::fs::File::open(folder) {
+        let _ = f.sync_all();
+    }
+    Ok(())
+}
+
+/// Moves a folder. A rename when it can; across drives a full copy into a temporary sibling, renamed into place,
+/// and only then the original is deleted, so a failed copy leaves the original as it was.
+pub fn move_folder(from: &Path, to: &Path) -> std::io::Result<()> {
+    if std::fs::rename(from, to).is_ok() {
+        return Ok(());
+    }
+    let name = to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let temporary = to.with_file_name(format!(".{name}.moving"));
+    let _ = std::fs::remove_dir_all(&temporary);
+    if let Err(e) = copy_all(from, &temporary) {
+        let _ = std::fs::remove_dir_all(&temporary);
+        return Err(e);
+    }
+    std::fs::rename(&temporary, to)?;
+    std::fs::remove_dir_all(from)
+}
+
+fn copy_all(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_all(&entry.path(), &target)?;
+        } else {
+            std::fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
+}

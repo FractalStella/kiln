@@ -1,5 +1,5 @@
-pub fn rig_fixture(g: &crate::gpu::Gpu) -> crate::doc::Doc {
-    use crate::{doc::*, gpu::*, model::Blend, rig::scene::Cam, rig::*};
+pub fn rig_fixture(g: &crate::gpu::Gpu) -> crate::gfx::rig2d::doc::Doc {
+    use crate::{gfx::rig2d::doc::*, gfx::rig2d::model::Blend, gfx::rig2d::rig::scene::Cam, gfx::rig2d::rig::*, gpu::*};
     let mut doc = Doc {
         width: 400,
         height: 400,
@@ -82,35 +82,31 @@ pub fn rig_fixture(g: &crate::gpu::Gpu) -> crate::doc::Doc {
     doc
 }
 #[test]
-#[ignore]
+#[ignore = "needs KILN_RIG_IN and KILN_RIG_OUT"]
 fn export_rig_file() {
     let (Ok(inp), Ok(out)) = (std::env::var("KILN_RIG_IN"), std::env::var("KILN_RIG_OUT")) else { return };
     let g = crate::gpu::blend_test::test_gpu().expect("gpu");
-    let e: std::collections::HashMap<String, Vec<u8>> = crate::project::read_zip(std::path::Path::new(&inp))
+    let e: std::collections::HashMap<String, Vec<u8>> = crate::project::load_doc(std::path::Path::new(&inp))
         .unwrap()
         .into_iter()
         .map(|(k, v)| (k.trim_start_matches("rig2d/").to_string(), v))
         .collect();
-    let doc = crate::project::from_entries(&g, &e).unwrap();
+    let doc = crate::modules::rig::tabs::rig2d::save::from_entries(&g, &e).unwrap();
     let (name, bytes, note) = crate::export::glb(&g, &doc, 100.0, false).unwrap();
     let dir = std::path::Path::new(&out);
     std::fs::create_dir_all(dir).unwrap();
     std::fs::write(dir.join(&name), &bytes).unwrap();
-    let fx = crate::export::glb_needs_script(&bytes);
     std::fs::write(
         dir.join(format!("{}.tscn", name.trim_end_matches(".glb"))),
-        crate::export::godot_scene(&name, &crate::export::res_path(dir), fx),
+        crate::export::godot_scene(&name, &crate::export::res_path(dir)),
     )
     .unwrap();
-    if fx {
-        std::fs::write(dir.join("kiln_fx.gd"), crate::export::KILN_FX_SCRIPT).unwrap();
-    }
     println!("wrote {name} - {note}");
 }
 #[test]
-#[ignore]
+#[ignore = "dev tool: writes or prints data for a person to look at"]
 fn dump_deform_glb() {
-    use crate::{doc::*, gpu::*, model::Blend, rig::*};
+    use crate::{gfx::rig2d::doc::*, gfx::rig2d::model::Blend, gfx::rig2d::rig::*, gpu::*};
     let Ok(out) = std::env::var("KILN_OUT") else { return };
     let g = crate::gpu::blend_test::test_gpu().expect("gpu");
     let mut doc = Doc {

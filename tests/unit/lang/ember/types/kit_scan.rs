@@ -2,8 +2,19 @@ use super::*;
 #[test]
 fn real_scripts_have_no_type_errors() {
     let mut bad = vec![];
-    for e in std::fs::read_dir("assets/kit").unwrap().flatten() {
-        let p = e.path();
+    // Every script of every game package (godot/addons/<package>/, subfolders included).
+    let mut all = vec![];
+    let mut todo = vec![std::path::PathBuf::from("godot/addons")];
+    while let Some(d) = todo.pop() {
+        for e in std::fs::read_dir(&d).unwrap().flatten() {
+            if e.path().is_dir() {
+                todo.push(e.path());
+            } else {
+                all.push(e.path());
+            }
+        }
+    }
+    for p in all {
         if p.extension().and_then(|x| x.to_str()) != Some("gd") {
             continue;
         }

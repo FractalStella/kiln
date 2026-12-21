@@ -1,5 +1,5 @@
 use super::{FxPass, FxStack, PassKind};
-use crate::rig::{Anim, sample_keys};
+use crate::gfx::rig2d::rig::{Anim, sample_keys};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -30,11 +30,11 @@ impl FxDoc {
     pub fn is_effect(&self, id: usize) -> bool {
         self.effect_layers.contains_key(&id)
     }
-    pub fn any_effect_active(&self, doc: &crate::doc::Doc) -> bool {
+    pub fn any_effect_active(&self, doc: &crate::gfx::rig2d::doc::Doc) -> bool {
         let live = live_nodes(doc);
         self.effect_layers.iter().any(|(id, e)| e.stack.any_active() && live.get(*id).copied().unwrap_or(false) && !doc.nodes[*id].hidden)
     }
-    pub fn any_effect(&self, doc: &crate::doc::Doc) -> bool {
+    pub fn any_effect(&self, doc: &crate::gfx::rig2d::doc::Doc) -> bool {
         let live = live_nodes(doc);
         self.effect_layers.keys().any(|id| live.get(*id).copied().unwrap_or(false))
             || self.layer_stacks.iter().any(|(id, s)| s.any_active() && live.get(*id).copied().unwrap_or(false))
@@ -62,7 +62,7 @@ impl FxDoc {
     }
 }
 
-pub fn live_nodes(doc: &crate::doc::Doc) -> Vec<bool> {
+pub fn live_nodes(doc: &crate::gfx::rig2d::doc::Doc) -> Vec<bool> {
     let mut live = vec![false; doc.nodes.len()];
     let mut st: Vec<usize> = doc.roots.clone();
     while let Some(i) = st.pop() {

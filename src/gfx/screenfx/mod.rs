@@ -43,7 +43,7 @@ pub fn publish_stacks(list: &[FxStack]) {
     g.1 = Some(Arc::new(list.to_vec()));
 }
 
-pub fn stack_from_shader_def(def: &crate::tabs::shaders::ShaderDef) -> FxStack {
+pub fn stack_from_shader_def(def: &crate::gfx::shaderdef::ShaderDef) -> FxStack {
     let r = def.resolve();
     let mut s = FxStack::new(&def.name);
     let on = |k: &str| r[k].on;
@@ -151,37 +151,6 @@ pub fn godot_files(stack: &FxStack, dir: &str) -> Vec<(String, Vec<u8>)> {
     );
     files.push((format!("{base}.tscn"), tscn.into_bytes()));
     files.push((format!("{base}_README.txt"), format!("Kiln Screen FX stack \"{}\"\nCopy these files to res://{dir}/ and instance {base}.tscn into your scene (or add its ColorRects under any CanvasLayer).\nEffects run top to bottom; each ColorRect reads the screen behind it.\nThe light position is the `light_pos` shader parameter (0..1 of the screen) - animate it from a script/AnimationPlayer.\nTIME-driven effects (rain, fog...) animate automatically.\n", stack.name).into_bytes()));
-    files
-}
-
-pub fn unity_files(stack: &FxStack, pipe: crate::unity::Pipeline) -> Vec<(String, Vec<u8>)> {
-    let base = slug(&stack.name);
-    let mut files = vec![];
-    let mut passes = vec![];
-    for (n, it) in stack.items.iter().filter(|i| i.active()).enumerate() {
-        let t = it.template().unwrap();
-        let name = format!("{base}_{:02}_{}", n + 1, t.id);
-        files.push((
-            format!("{name}.shader"),
-            crate::unity::shader::screen_fx(&lang::godot_shader(t, it, &stack.name), &name, pipe).into_bytes(),
-        ));
-        let l = it.light_pos();
-        let mut props = vec![
-            serde_json::json!({"name": "fx_amount", "type": "float", "v": [it.amount]}),
-            serde_json::json!({"name": "fx_blend", "type": "float", "v": [it.blend as f32]}),
-            serde_json::json!({"name": "fx_mask", "type": "float", "v": [it.mask as f32]}),
-            serde_json::json!({"name": "light_pos", "type": "vector", "v": [l[0], l[1]]}),
-        ];
-        for p in t.params {
-            props.push(match p.kind {
-                lib::PKind::Color => serde_json::json!({"name": format!("c_{}", p.key), "type": "color", "v": it.color(p.key)}),
-                _ => serde_json::json!({"name": format!("p_{}", p.key), "type": "float", "v": [it.param(p.key)]}),
-            });
-        }
-        passes.push(serde_json::json!({"shader": format!("{name}.shader"), "name": name, "props": props}));
-    }
-    let doc = serde_json::json!({"kind": "screenfx", "name": base, "pipeline": pipe.key(), "passes": passes});
-    files.push((format!("{base}.kiln.json"), serde_json::to_vec_pretty(&doc).unwrap_or_default()));
     files
 }
 

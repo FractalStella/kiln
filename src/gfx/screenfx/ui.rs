@@ -5,11 +5,9 @@ use super::{
     stack::{FxItem, FxStack},
 };
 use crate::gpu::{Gpu, GpuTex};
-use crate::tabs::TabCtx;
+use crate::modules::TabCtx;
 use eframe::{egui, egui_wgpu, wgpu};
-use egui::{Color32, RichText, pos2, vec2};
-
-const ACC: Color32 = Color32::from_rgb(0xff, 0x6a, 0x3d);
+use egui::{RichText, pos2, vec2};
 
 pub trait ParamAnim {
     fn animated(&self, _uid: u32, _key: &str) -> bool {
@@ -41,7 +39,7 @@ fn key_ui(ui: &mut egui::Ui, anim: &mut dyn ParamAnim, uid: u32, key: &str, v: f
             *rel = true;
             ui.close();
         }
-        if ui.add_enabled(on, egui::Button::new(crate::theme::danger("Remove keys"))).on_disabled_hover_text("This setting has no keys").clicked() {
+        if crate::theme::btn_if(ui, on, crate::theme::danger("Remove keys")).on_disabled_hover_text("This setting has no keys").clicked() {
             anim.clear(uid, key);
             *rel = true;
             ui.close();
@@ -56,7 +54,7 @@ fn key_ui(ui: &mut egui::Ui, anim: &mut dyn ParamAnim, uid: u32, key: &str, v: f
 pub fn add_menu(ui: &mut egui::Ui, stack: &mut FxStack) -> Option<u32> {
     let mut added = None;
     for g in lib::GROUPS {
-        ui.label(RichText::new(g).small().color(ACC));
+        ui.label(RichText::new(g).small().color(crate::theme::ACCENT));
         for t in lib::TEMPLATES.iter().filter(|t| t.group == g) {
             if crate::theme::btn_any(ui, t.label).on_hover_text(t.desc).clicked() {
                 added = Some(stack.add(t.id));
@@ -94,7 +92,7 @@ pub fn stack_editor(
         let uid = it.uid;
         crate::theme::group().show(ui, |ui| {
             ui.horizontal(|ui| {
-                if ui.checkbox(&mut it.on, "").on_hover_text("Enable (keyable: right-click the key button)").changed() {
+                if crate::theme::kit::checkbox(ui, &mut it.on, "").on_hover_text("Enable (keyable: right-click the key button)").changed() {
                     changed = true;
                     released = true;
                 }
@@ -109,7 +107,7 @@ pub fn stack_editor(
                 if crate::theme::disclosure(
                     ui,
                     is_open,
-                    RichText::new(t.label).strong().color(if it.on { crate::theme::BONE } else { crate::theme::BONE3 }),
+                    RichText::new(t.label).strong().color(if it.on { crate::theme::TEXT } else { crate::theme::TEXT_MUTED }),
                 )
                 .on_hover_text(format!("{}\n(click to {} the settings)", t.desc, if is_open { "hide" } else { "show" }))
                 .clicked()
@@ -131,7 +129,7 @@ pub fn stack_editor(
             if open == Some(uid) {
                 ui.scope(|ui| {
                     ui.add_space(2.0);
-                    ui.label(RichText::new(t.desc).small().color(crate::theme::BONE3));
+                    ui.label(RichText::new(t.desc).small().color(crate::theme::TEXT_MUTED));
                     ui.add_space(4.0);
                     let mut row =
                         |ui: &mut egui::Ui, label: &str, key: &str, v: &mut f32, min: f32, max: f32, ch: &mut bool, rel: &mut bool| {
@@ -161,7 +159,7 @@ pub fn stack_editor(
                             }
                             PKind::Toggle => {
                                 let mut on = it.param(p.key) > 0.5;
-                                if ui.checkbox(&mut on, p.label).changed() {
+                                if crate::theme::kit::checkbox(ui, &mut on, p.label).changed() {
                                     it.params.insert(p.key.into(), on as u32 as f32);
                                     changed = true;
                                     released = true;
@@ -172,11 +170,14 @@ pub fn stack_editor(
                                 let b = ix;
                                 ui.horizontal(|ui| {
                                     ui.label(p.label);
-                                    egui::ComboBox::from_id_salt((salt, uid, p.key)).selected_text(opts[ix]).show_ui(ui, |ui| {
-                                        for (k, o) in opts.iter().enumerate() {
-                                            ui.selectable_value(&mut ix, k, *o);
-                                        }
-                                    });
+                                    crate::theme::kit::ComboBox::from_id_salt((salt, uid, p.key)).selected_text(opts[ix]).show_ui(
+                                        ui,
+                                        |ui| {
+                                            for (k, o) in opts.iter().enumerate() {
+                                                crate::theme::kit::selectable_value(ui, &mut ix, k, *o);
+                                            }
+                                        },
+                                    );
                                 });
                                 if ix != b {
                                     it.params.insert(p.key.into(), ix as f32);
@@ -202,8 +203,7 @@ pub fn stack_editor(
                         .default_open(false)
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
-                                if ui
-                                    .checkbox(&mut it.play, "play")
+                                if crate::theme::kit::checkbox(ui, &mut it.play, "play")
                                     .on_hover_text("Off = the effect holds one frame (set by the time offset)")
                                     .changed()
                                 {
@@ -232,18 +232,18 @@ pub fn stack_editor(
                             it.light = Some(l);
                             changed = true;
                         }
-                        if ui.selectable_label(*sel_light == Some(uid), "show handle in preview").clicked() {
+                        if crate::theme::kit::selectable_label(ui, *sel_light == Some(uid), "show handle in preview").clicked() {
                             *sel_light = if *sel_light == Some(uid) { None } else { Some(uid) };
                         }
                     }
                     ui.horizontal(|ui| {
                         let mut b = it.blend as usize;
-                        egui::ComboBox::from_id_salt((salt, uid, "blend"))
+                        crate::theme::kit::ComboBox::from_id_salt((salt, uid, "blend"))
                             .selected_text(format!("blend: {}", lang::BLEND_NAMES[b.min(8)]))
                             .width(130.0)
                             .show_ui(ui, |ui| {
                                 for (k, nme) in lang::BLEND_NAMES.iter().enumerate() {
-                                    ui.selectable_value(&mut b, k, *nme);
+                                    crate::theme::kit::selectable_value(ui, &mut b, k, *nme);
                                 }
                             });
                         if b as u8 != it.blend {
@@ -259,12 +259,12 @@ pub fn stack_editor(
                             }
                         }
                         let mut m = it.mask as usize;
-                        egui::ComboBox::from_id_salt((salt, uid, "mask"))
+                        crate::theme::kit::ComboBox::from_id_salt((salt, uid, "mask"))
                             .selected_text(format!("mask: {}", ["all", "on content", "behind"][m.min(2)]))
                             .width(130.0)
                             .show_ui(ui, |ui| {
                                 for (k, nme) in lang::MASK_NAMES.iter().enumerate() {
-                                    ui.selectable_value(&mut m, k, *nme);
+                                    crate::theme::kit::selectable_value(ui, &mut m, k, *nme);
                                 }
                             });
                         if m as u8 != it.mask {
@@ -373,14 +373,16 @@ impl FxLab {
                     self.cur = self.stacks.len() - 1;
                 }
             }
-            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() && !self.stacks.is_empty() {
+            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked()
+                && !self.stacks.is_empty()
+            {
                 self.stacks.remove(self.cur);
                 self.cur = self.cur.saturating_sub(1);
             }
         });
         egui::ScrollArea::vertical().id_salt("fx_stacks").max_height(120.0).show(ui, |ui| {
             for i in 0..self.stacks.len() {
-                if ui.selectable_label(self.cur == i, &self.stacks[i].name).clicked() {
+                if crate::theme::kit::selectable_label(ui, self.cur == i, &self.stacks[i].name).clicked() {
                     self.cur = i;
                     self.sel_light = None;
                 }
@@ -391,10 +393,13 @@ impl FxLab {
         egui::ScrollArea::vertical().id_salt("fx_tpls").show(ui, |ui| {
             for g in lib::GROUPS {
                 ui.add_space(4.0);
-                ui.label(RichText::new(g).small().color(ACC));
+                ui.label(RichText::new(g).small().color(crate::theme::ACCENT));
                 for t in lib::TEMPLATES.iter().filter(|t| t.group == g) {
                     if ui
-                        .add_sized([ui.available_width(), 20.0], egui::Button::new(t.label).wrap_mode(egui::TextWrapMode::Truncate))
+                        .add_sized(
+                            [ui.available_width(), 20.0],
+                            crate::theme::kit::Button::new(t.label).wrap_mode(egui::TextWrapMode::Truncate),
+                        )
                         .on_hover_text(t.desc)
                         .clicked()
                     {
@@ -419,7 +424,7 @@ impl FxLab {
         ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
             ui.label("name");
-            ui.text_edit_singleline(&mut st.name);
+            crate::theme::kit::text_edit_singleline(ui, &mut st.name);
         });
         if st.items.is_empty() {
             ui.weak("Empty - pick templates on the left.");
@@ -431,27 +436,53 @@ impl FxLab {
     fn bottom(&mut self, ui: &mut egui::Ui) {
         let Some(st) = self.stacks.get(self.cur).cloned() else { return };
         ui.horizontal(|ui| {
-            ui.label(RichText::new(if crate::unity::is_unity() { "Source (Godot shader language). Exports are translated for Unity" } else { "Godot 4 screen shader" }).small().color(Color32::from_rgb(0x5f, 0xa8, 0xff)));
-            if let Some(pipe) = crate::unity::pipeline() { if crate::theme::btn(ui, "Export stack (.shader + materials)…").on_hover_text(if pipe == crate::unity::Pipeline::Urp { "One shader and material per effect. Add each material to your URP Renderer as a Full Screen Pass feature, in order" } else { "One shader and material per effect, plus a prefab: select it and use Kiln > Add selected screen FX prefab to Main Camera" }).clicked() {
-                let files = super::unity_files(&st, pipe); crate::tabs::fd::save_into(|| crate::tabs::fd::Dialog::new().set_title("Save the stack into this folder (inside your project's Assets)"), move |dir| crate::unity::write_export(dir, &files).map_err(|e| format!("Export failed: {e}"))); } }
-            else if crate::theme::btn(ui, "Export stack (.gdshader + .tres + .tscn)…").on_hover_text("One shader + ShaderMaterial per effect and a CanvasLayer scene that stacks them").clicked() {
+            ui.label(RichText::new("Godot 4 screen shader").small().color(crate::theme::GROUP_6));
+            if crate::theme::btn(ui, "Export stack (.gdshader + .tres + .tscn)…")
+                .on_hover_text("One shader + ShaderMaterial per effect and a CanvasLayer scene that stacks them")
+                .clicked()
+            {
                 let files = super::godot_files(&st, "shaders/fx");
-                crate::tabs::fd::save_into(|| crate::tabs::fd::Dialog::new().set_title("Save the stack into this folder (inside your Godot project)"), move |dir| { let mut n = 0; for (name, data) in &files { let p = dir.join(name); if let Some(d) = p.parent() { let _ = std::fs::create_dir_all(d); } if std::fs::write(p, data).is_ok() { n += 1; } } Ok(format!("Wrote {n} files to {}", dir.display())) });
+                crate::ui::files::save_into(
+                    || crate::ui::files::Dialog::new().set_title("Save the stack into this folder (inside your Godot project)"),
+                    move |dir| {
+                        let mut n = 0;
+                        for (name, data) in &files {
+                            let p = dir.join(name);
+                            if let Some(d) = p.parent() {
+                                let _ = std::fs::create_dir_all(d);
+                            }
+                            if std::fs::write(p, data).is_ok() {
+                                n += 1;
+                            }
+                        }
+                        Ok(format!("Wrote {n} files to {}", dir.display()))
+                    },
+                );
             }
             let act: Vec<&FxItem> = st.items.iter().filter(|i| i.active()).collect();
-            if crate::theme::btn(ui, "Copy shader").clicked() { if let Some(it) = act.get(self.show_code.min(act.len().saturating_sub(1))) { let src = lang::godot_shader(it.template().unwrap(), it, &st.name); ui.ctx().copy_text(match crate::unity::pipeline() { Some(p) => crate::unity::shader::screen_fx(&src, &super::slug(&st.name), p), None => src }); self.status = "Shader copied".into(); } }
+            if crate::theme::btn(ui, "Copy shader").clicked() {
+                if let Some(it) = act.get(self.show_code.min(act.len().saturating_sub(1))) {
+                    let src = lang::godot_shader(it.template().unwrap(), it, &st.name);
+                    ui.ctx().copy_text(src);
+                    self.status = "Shader copied".into();
+                }
+            }
             ui.weak(&self.status);
         });
         let act: Vec<&FxItem> = st.items.iter().filter(|i| i.active()).collect();
         ui.horizontal_wrapped(|ui| {
             for (i, it) in act.iter().enumerate() {
-                ui.selectable_value(&mut self.show_code, i, it.template().unwrap().label);
+                crate::theme::kit::selectable_value(ui, &mut self.show_code, i, it.template().unwrap().label);
             }
         });
         if let Some(it) = act.get(self.show_code.min(act.len().saturating_sub(1))) {
             let code = lang::godot_shader(it.template().unwrap(), it, &st.name);
             egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
-                ui.add(egui::Label::new(RichText::new(code).monospace().size(11.0)).selectable(true).wrap_mode(egui::TextWrapMode::Extend));
+                ui.add(
+                    egui::Label::new(RichText::new(code).monospace().size(crate::theme::text::SMALL))
+                        .selectable(true)
+                        .wrap_mode(egui::TextWrapMode::Extend),
+                );
             });
         } else {
             ui.weak("Enable an effect to see its generated shader.");
@@ -484,7 +515,7 @@ impl FxLab {
     fn preview(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let rect = ui.available_rect_before_wrap();
         let resp = ui.allocate_rect(rect, egui::Sense::click_and_drag());
-        ui.painter().rect_filled(rect, 0.0, Color32::from_rgb(0x14, 0x11, 0x0e));
+        ui.painter().rect_filled(rect, 0.0, crate::theme::FIELD);
         self.ensure_input(cx);
         if self.play {
             self.time += cx.dt;
@@ -523,7 +554,7 @@ impl FxLab {
         let avail = rect.shrink(8.0);
         let s = (avail.width() / w as f32).min(avail.height() / h as f32);
         let img = egui::Rect::from_center_size(avail.center(), vec2(w as f32 * s, h as f32 * s));
-        ui.painter().image(out.2, img, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        ui.painter().image(out.2, img, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
         if let Some(uid) = self.sel_light {
             if let Some(it) = self.stacks.get_mut(self.cur).and_then(|s| s.items.iter_mut().find(|i| i.uid == uid)) {
                 let l = it.light_pos();
@@ -533,14 +564,14 @@ impl FxLab {
                     it.light = Some(n);
                 }
                 let pp = ui.painter();
-                pp.circle_stroke(p, 11.0, egui::Stroke::new(2.0, Color32::from_rgb(255, 230, 120)));
-                pp.circle_filled(p, 3.0, Color32::from_rgb(255, 230, 120));
+                pp.circle_stroke(p, 11.0, egui::Stroke::new(2.0, crate::theme::DECORATION));
+                pp.circle_filled(p, 3.0, crate::theme::DECORATION);
                 pp.text(
                     p + vec2(14.0, -14.0),
                     egui::Align2::LEFT_BOTTOM,
                     "light (drag)",
-                    egui::FontId::proportional(12.0),
-                    Color32::from_rgb(255, 230, 120),
+                    egui::FontId::proportional(crate::theme::text::BODY),
+                    crate::theme::DECORATION,
                 );
             }
         }
@@ -551,17 +582,17 @@ impl FxLab {
                     ui.horizontal(|ui| {
                         ui.label("Preview on");
                         let cur = self.src.and_then(|id| cx.shared.texture(id)).map_or("demo scene".to_string(), |t| t.name.clone());
-                        egui::ComboBox::from_id_salt("fx_src").selected_text(cur).width(130.0).show_ui(ui, |ui| {
-                            if ui.selectable_label(self.src.is_none(), "demo scene").clicked() {
+                        crate::theme::kit::ComboBox::from_id_salt("fx_src").selected_text(cur).width(130.0).show_ui(ui, |ui| {
+                            if crate::theme::kit::selectable_label(ui, self.src.is_none(), "demo scene").clicked() {
                                 self.src = None;
                             }
                             for t in &cx.shared.textures {
-                                if ui.selectable_label(self.src == Some(t.id), &t.name).clicked() {
+                                if crate::theme::kit::selectable_label(ui, self.src == Some(t.id), &t.name).clicked() {
                                     self.src = Some(t.id);
                                 }
                             }
                         });
-                        ui.checkbox(&mut self.play, "animate");
+                        crate::theme::kit::checkbox(ui, &mut self.play, "animate");
                         ui.weak(format!("t = {:.1}s", self.time));
                     })
                 });

@@ -1,0 +1,316 @@
+//! Canvas bookkeeping: loading, switching, duplicating and publishing the canvases of a Paint tab.
+use super::*;
+
+impl Paint {
+    pub(super) fn load_doc(&mut self, cx: &TabCtx, id: u32) -> Option<Doc> {
+        let t = cx.shared.texture(id)?;
+        let (w, h) = (t.w as i32, t.h as i32);
+        let kept = self.kept.get(&id);
+        let (mut stack, buf) = kept.and_then(|(meta, pictures)| layers::Stack::load(meta, pictures, &t.rgba, w, h)).unwrap_or_else(|| {
+            let (mut stack, buf) = (layers::Stack::default(), PixBuf::new(w, h, t.rgba.to_vec()));
+            // Kept layers that no longer make the picture go, but ruler layers add nothing to it: they stay.
+            for r in kept.map(|(meta, _)| layers::Stack::saved_rulers(meta)).unwrap_or_default() {
+                stack.add_ruler_layer(&buf, r);
+            }
+            (stack, buf)
+        });
+        // Drawing rulers saved before ruler layers become one ruler layer (card 229), before the stack's first
+        // `track`, so the move is not an undo step.
+        if let Some(rulers) = self.old_rulers.remove(&id).filter(|r| !r.is_empty()) {
+            stack.add_ruler_layer(&buf, layers::RulerLayer { rulers, ..Default::default() });
+        }
+        Some(self.doc_from(id, t.rev, stack, buf))
+    }
+    pub(super) fn doc_from(&self, id: u32, rev: u32, stack: layers::Stack, buf: PixBuf) -> Doc {
+        let (w, h) = (buf.w, buf.h);
+        Doc {
+            id,
+            buf,
+            gpu: GpuDoc::new(&self.gpu.device, w, h),
+            rev,
+            push_at: Cell::new(None),
+            stack,
+            view: None,
+            stale: None,
+            layers_gpu: None,
+            shown_on_gpu: false,
+            shown_at: None,
+        }
+    }
+    /// Puts the open canvas back with the others when another one opens in the same frame, so its layers and
+    /// unpublished strokes are kept (dropping it lost them).
+    pub(super) fn park(&mut self, doc: &mut Option<Doc>) {
+        if let Some(d) = doc.take() {
+            self.docs.insert(d.id, d);
+        }
+    }
+    /// `Stack::save` with each picture's PNG kept from the last save while its pixels have not changed (B9); `used`
+    /// gathers the kept PNGs this save named.
+    pub(super) fn save_stack(
+        pngs: &Mutex<HashMap<(usize, usize, u64), Vec<u8>>>,
+        stack: &layers::Stack,
+        live: &PixBuf,
+        mut used: Option<&mut std::collections::HashSet<(usize, usize, u64)>>,
+    ) -> Result<Option<layers::Kept>, String> {
+        let mut pngs = pngs.lock().unwrap_or_else(|e| e.into_inner());
+        stack.save_with(live, &mut |b| {
+            let key = (b.px.as_ptr() as usize, b.px.len(), b.version);
+            if let Some(u) = used.as_deref_mut() {
+                u.insert(key);
+            }
+            if let Some(p) = pngs.get(&key) {
+                return Ok(p.clone());
+            }
+            let p = layers::png_of(b)?;
+            pngs.insert(key, p.clone());
+            Ok(p)
+        })
+    }
+    pub(super) fn publish(doc: &mut Doc, cx: &mut TabCtx) {
+        let flat = doc.flat();
+        cx.shared.update_texture(doc.id, doc.buf.w as u32, doc.buf.h as u32, flat);
+        doc.rev = cx.shared.texture(doc.id).map_or(doc.rev, |t| t.rev);
+        doc.push_at.set(None);
+    }
+    pub(super) fn sync(&mut self, cx: &mut TabCtx) -> Option<Doc> {
+        let ids: Vec<u32> = cx.shared.textures.iter().map(|t| t.id).collect();
+        let mut lost = vec![];
+        for (id, d) in &self.docs {
+            if cx.shared.texture(*id).is_some_and(|t| t.rev != d.rev) && d.push_at.get().is_none() {
+                match Self::save_stack(&self.pngs, &d.stack, &d.buf, None) {
+                    Ok(Some(made)) => {
+                        self.kept.insert(*id, made);
+                    }
+                    Ok(None) => {
+                        self.kept.remove(id);
+                    }
+                    Err(e) => crate::modules::notify(crate::modules::Level::Error, format!("Paint could not keep the layers: {e}")),
+                }
+                if d.stack.has_history() {
+                    lost.push(*id);
+                }
+            }
+        }
+        // Another module changed the picture: Paint shows the new one and says what went with the old one.
+        if let Some(name) = lost.first().and_then(|id| cx.shared.texture(*id)).map(|t| t.name.clone()) {
+            self.status = format!("{name} was changed outside Paint: its undo history is gone");
+        }
+        self.docs.retain(|id, d| ids.contains(id) && (d.push_at.get().is_some() || cx.shared.texture(*id).is_some_and(|t| t.rev == d.rev)));
+        self.anims.retain(|id, _| ids.contains(id));
+        if self.cur.is_none_or(|c| !ids.contains(&c)) {
+            self.cur = ids.first().copied();
+            self.reset_view_state();
+        }
+        self.tidy_tabs(&ids);
+        let id = self.cur?;
+        if !self.docs.contains_key(&id) {
+            let had_layers = self.kept.contains_key(&id);
+            let d = self.load_doc(cx, id)?;
+            // Kept layers that no longer make the picture (it was changed elsewhere) are dropped: say so.
+            if had_layers && d.stack.flat_keeps_all() {
+                let name = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
+                self.status = format!("{name} was changed outside Paint: its layers were replaced by the new picture");
+            }
+            self.kept.remove(&id);
+            self.docs.insert(id, d);
+            self.fit_pending = !(self.board_on && self.view_set);
+        }
+        self.load_open(cx);
+        let dragging = self.drag.is_some();
+        // An open adjustment's preview is not the picture yet: its canvas waits for Apply or Cancel (QA F15).
+        let previewing = self.live.as_ref().map(|l| l.doc);
+        for d in self.docs.values_mut() {
+            if let Some(t) = d.push_at.get() {
+                if !dragging && previewing != Some(d.id) && t.elapsed() >= PUBLISH_DELAY {
+                    Self::publish(d, cx);
+                }
+            }
+        }
+        self.docs.remove(&id)
+    }
+    pub(super) fn consume_shared_events(&mut self, cx: &mut TabCtx) {
+        for ev in cx.shared.poll(&mut self.ev_cursor) {
+            match ev {
+                SharedEvent::Removed(id) => {
+                    self.docs.remove(&id);
+                    self.sels.remove(&id);
+                    if self.sel_of == Some(id) {
+                        self.sel_of = None;
+                    }
+                    self.kept.remove(&id);
+                    self.anims.remove(&id);
+                    self.thumbs.remove(&id);
+                    self.refs.remove(&id);
+                    self.old_rulers.remove(&id);
+                    self.timelapse.remove(&id);
+                    if self.replay.as_ref().is_some_and(|r| r.id == id) {
+                        self.replay = None;
+                    }
+                    if self.cur == Some(id) {
+                        self.cur = None;
+                        self.reset_view_state();
+                    }
+                    if matches!(self.dialog, Some(Dialog::Rename { id: i, .. } | Dialog::Delete { id: i }) if i == id) {
+                        self.dialog = None;
+                    }
+                }
+                SharedEvent::Reset => {
+                    self.docs.clear();
+                    self.kept.clear();
+                    self.anims.clear();
+                    self.thumbs.clear();
+                    self.refs.clear();
+                    self.timelapse.clear();
+                    self.replay = None;
+                    self.open.clear();
+                    self.board_pos.clear();
+                    self.view_set = false;
+                    self.guides.clear();
+                    self.old_rulers.clear();
+                    self.aid_edits.clear();
+                    self.aid_check.forget();
+                    self.linked = None;
+                    self.clone_src = None;
+                    self.layer_thumbs.clear();
+                    self.cur = None;
+                    self.sels.clear();
+                    self.reset_view_state();
+                }
+                SharedEvent::Renamed(_) | SharedEvent::Added(_) | SharedEvent::Updated(_) => {}
+            }
+        }
+        if let Some(id) = cx.shared.take_focus() {
+            if cx.shared.texture(id).is_some() {
+                self.select_tex(id);
+            }
+        }
+    }
+    /// Another canvas was picked while `d` was open: the stroke, shape or transform under way on it finishes there
+    /// as its own undo step, and nothing of it carries over to the next canvas.
+    pub(super) fn leave_doc(&mut self, d: &mut Doc) {
+        if self.drag.is_some() {
+            self.end_draw(d);
+        }
+        if self.xform.as_ref().is_some_and(|x| x.doc == d.id) {
+            self.xform_commit(d);
+        }
+        self.adjust_cancel(d);
+        d.buf.guard = None;
+        d.buf.lock_alpha = false;
+        self.outline.clear();
+        self.sel_base = None;
+        self.float = None;
+        // The switch waited for this canvas's stroke or transform: its selection, as they left it, is kept for it.
+        if self.sel_of == Some(d.id) {
+            if let Some(sel) = self.sel {
+                self.sels.insert(d.id, (sel, self.shape.clone()));
+            }
+            self.restore_sel();
+        }
+    }
+    /// The selection the canvas now shown had when it was left, or none (C12).
+    pub(super) fn restore_sel(&mut self) {
+        (self.sel, self.shape) = match self.cur.and_then(|c| self.sels.remove(&c)) {
+            Some((sel, shape)) => (Some(sel), shape),
+            None => (None, None),
+        };
+        self.sel_of = self.cur;
+    }
+    pub(super) fn reset_view_state(&mut self) {
+        self.sel = None;
+        self.shape = None;
+        self.drag = None;
+        self.fit_pending = true;
+    }
+    pub(super) fn select_tex(&mut self, id: u32) {
+        if self.cur != Some(id) {
+            self.line_from = None;
+            // The turned board pivots about the current canvas, so keep the new one where the turn has it.
+            let turned_at = self.board_turned_centre(id);
+            self.cur = Some(id);
+            if let Some(at) = turned_at {
+                self.board_keep_centre(id, at);
+            }
+            // While the selection's canvas is out drawing this frame, a drag, transform or selection under way
+            // finishes on it at the end of the frame (`leave_doc`), which then files its selection and puts back
+            // this canvas's own (C12). Otherwise the swap happens now.
+            self.fit_pending = true;
+            if self.sel_of.is_none() || self.sel_of != self.doc_open {
+                if let (Some(of), Some(sel)) = (self.sel_of, self.sel) {
+                    self.sels.insert(of, (sel, self.shape.clone()));
+                }
+                self.restore_sel();
+            }
+            if self.board_on && self.view_set {
+                self.fit_pending = false;
+                self.board_reveal(id);
+            }
+        }
+        self.open_tab(id);
+    }
+    pub(super) fn add_tex(&mut self, cx: &mut TabCtx, name: &str, w: i32, h: i32, px: Vec<u8>) -> u32 {
+        let id = cx.shared.add_texture(name, w as u32, h as u32, px);
+        self.select_tex(id);
+        id
+    }
+    /// A new canvas with the layers of `d`: its flat picture is the texture and the layers are kept beside it. Duplicate
+    /// used to flatten them into one layer.
+    pub(super) fn duplicate_canvas(&mut self, cx: &mut TabCtx, d: &Doc, name: &str) {
+        let made = match d.stack.save(&d.buf) {
+            Ok(made) => made,
+            Err(e) => {
+                self.status = format!("Could not copy the layers: {e}");
+                return;
+            }
+        };
+        let tags = cx.shared.texture(d.id).map(|t| t.tags);
+        let id = self.add_tex(cx, name, d.buf.w, d.buf.h, d.stack.flat(&d.buf));
+        // The copy keeps the print size and linear-data mark (QA F6).
+        if let Some(tags) = tags {
+            cx.shared.set_texture_tags(id, tags);
+        }
+        if let Some(made) = made {
+            self.kept.insert(id, made);
+        }
+    }
+    pub(super) fn mark_changed(doc: &Doc) {
+        doc.push_at.set(Some(Instant::now()));
+    }
+
+    pub(super) fn thumbs(&mut self, ctx: &egui::Context, cx: &TabCtx) {
+        self.thumbs.retain(|id, _| cx.shared.texture(*id).is_some());
+        for t in &cx.shared.textures {
+            if self.thumbs.get(&t.id).is_some_and(|(r, _)| *r == t.rev) {
+                continue;
+            }
+            let (tw, th, px) = ops::thumb(t.w as usize, t.h as usize, &t.rgba, 56);
+            let img = egui::ColorImage::from_rgba_unmultiplied([tw, th], &px);
+            self.thumbs.insert(t.id, (t.rev, ctx.load_texture(format!("paint_thumb_{}", t.id), img, egui::TextureOptions::NEAREST)));
+        }
+    }
+
+    /// Changes the whole canvas, every layer and mask (Resize, Crop, Rotate, Flip), as one undo step named `label`
+    /// (icon, words). An open adjustment is cancelled and a transform kept first, so no stroke is open.
+    pub(super) fn reshape_canvas(
+        &mut self,
+        doc: &mut Doc,
+        label: (&'static str, &'static str),
+        frame: Option<((f32, f32), (i32, i32))>,
+        f: impl Fn(&Img) -> Img,
+    ) {
+        self.adjust_cancel(doc);
+        if self.xform.as_ref().is_some_and(|x| x.doc == doc.id) {
+            self.xform_commit(doc);
+        }
+        if self.drag.is_some() {
+            self.end_draw(doc);
+        }
+        doc.buf.guard = None;
+        doc.buf.lock_alpha = false;
+        doc.stack.reshape(&mut doc.buf, label, frame, f);
+        self.drop_selection();
+        self.outline.clear();
+        self.fit_pending = true;
+        Self::mark_changed(doc);
+    }
+}

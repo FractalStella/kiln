@@ -1,9 +1,7 @@
 use super::*;
 mod input;
-use crate::tabs::{
-    dialogue::{addon, model::*},
-    particles,
-};
+use crate::formats::dialogue::model::*;
+use crate::modules::{particles::tabs::particles, story::tabs::dialogue::addon};
 use eframe::wgpu;
 use std::{
     collections::HashMap,
@@ -67,7 +65,7 @@ impl Img {
         }
     }
     fn png(&self) -> Vec<u8> {
-        crate::project::png(self.w, self.h, &self.px, image::ExtendedColorType::Rgba8).unwrap()
+        crate::imgfmt::png(self.w, self.h, &self.px, image::ExtendedColorType::Rgba8).unwrap()
     }
 }
 
@@ -281,22 +279,21 @@ impl Rig {
     }
     fn export(&mut self, id: &str, cmd: &str, dir: &Path) {
         std::fs::create_dir_all(dir).unwrap();
-        *tabs::fd::TEST_OUT.lock().unwrap() = Some(dir.to_path_buf());
+        *crate::ui::files::TEST_OUT.lock().unwrap() = Some(dir.to_path_buf());
         let i = self.idx(id);
         self.app.tabs[i].run_command(cmd);
         self.frames(id, 4);
-        *tabs::fd::TEST_OUT.lock().unwrap() = None;
+        *crate::ui::files::TEST_OUT.lock().unwrap() = None;
     }
 }
 fn ext(module: &str) -> &'static str {
     suite::module(module).map_or("kdoc", |m| m.ext)
 }
-fn doc(root: &Path, module: &str, name: &str, mut e: E) -> PathBuf {
+fn doc(root: &Path, module: &str, name: &str, e: E) -> PathBuf {
     let dir = root.join("kiln");
     std::fs::create_dir_all(&dir).unwrap();
-    e.insert(0, ("manifest.json".into(), project::manifest()));
     let p = dir.join(format!("{name}.{}", ext(module)));
-    project::write_zip(&p, &e).unwrap();
+    project::save_doc(&p, &e).unwrap();
     p
 }
 fn put(root: &Path, rel: &str, b: &[u8]) {
@@ -325,11 +322,11 @@ fn pixel_doc(frames: &[Img], ms: u32) -> E {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs KILN_DOGFOOD"]
 fn dogfood_keeper() {
     let Ok(root) = std::env::var("KILN_DOGFOOD") else { return };
     let root = PathBuf::from(root);
-    tabs::fd::set_game_project(Some(root.clone()));
+    crate::ui::files::set_game_project(Some(root.clone()));
     let mut r = rig();
     let mut report: Vec<String> = vec![];
 
@@ -441,7 +438,7 @@ fn dogfood_keeper() {
                     }
                 }
             }
-            fe.push((format!("g/{:04X}.png", ch as u32), crate::project::png(512, 512, &m, image::ExtendedColorType::L8).unwrap()));
+            fe.push((format!("g/{:04X}.png", ch as u32), crate::imgfmt::png(512, 512, &m, image::ExtendedColorType::L8).unwrap()));
         }
         r.load("font", &fe);
         r.frames("font", 1);
@@ -460,15 +457,15 @@ fn dogfood_keeper() {
         let png = root.join("assets/sprites/keeper_0.png");
         let opened = {
             let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
-            r.app.tabs[i].open_path(&png, &mut cx)
+            r.app.tabs[i].open(&png, crate::modules::OpenAs::Other, &mut cx)
         };
         assert!(opened, "Rig 2D did not accept a PNG sprite");
         let t = std::time::Instant::now();
-        while !r.app.tabs[i].ready() && t.elapsed().as_secs() < 20 {
+        while !r.app.tabs[i].loaded() && t.elapsed().as_secs() < 20 {
             r.frames("rig2d", 2);
             std::thread::sleep(std::time::Duration::from_millis(50));
         }
-        assert!(r.app.tabs[i].ready(), "Rig 2D never finished importing the sprite");
+        assert!(r.app.tabs[i].loaded(), "Rig 2D never finished importing the sprite");
         let saved = r.save("rig2d");
         assert!(!saved.is_empty(), "Rig 2D saved nothing after importing a sprite");
         report.push(format!("rig2d: imported keeper_0.png, saved {} entries", saved.len()));
@@ -516,7 +513,7 @@ fn dogfood_keeper() {
     addon::write_dir(&root, &files).unwrap();
 
     {
-        use crate::tabs::library::{
+        use crate::modules::assets::tabs::library::{
             export::{self, ExportOpts, Plan},
             items,
         };
@@ -525,7 +522,7 @@ fn dogfood_keeper() {
             let i = r.idx(id);
             provided.extend(r.app.tabs[i].assets());
         }
-        let scene = crate::tabs::build::model::BuildScene::default();
+        let scene = crate::gfx::scene3d::model::BuildScene::default();
         let anims = HashMap::new();
         let list = items::build_items(&r.app.shared, &scene, &HashMap::new(), &[], &provided);
         let mut plan = Plan::new(&r.app.shared, &scene, &anims, ExportOpts::default());
@@ -551,7 +548,7 @@ fn dogfood_keeper() {
         assert!(walk_files(&dest).iter().any(|f| f.ends_with(".wav")), "no sounds were sent to the game");
     }
     {
-        let pf = root.join("project.godot");
+        let pf = root.join("game.kgame");
         let t = std::fs::read_to_string(&pf).unwrap_or_default();
         if !t.contains("default_texture_filter") {
             std::fs::write(&pf, format!("{}\n[rendering]\n\n2d/snap/snap_2d_transforms_to_pixel=true\n2d/snap/snap_2d_vertices_to_pixel=true\ntextures/canvas_textures/default_texture_filter=0\n", t.trim_end())).unwrap();
@@ -581,16 +578,16 @@ fn walk_files(d: &Path) -> Vec<String> {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs KILN_DOGFOOD"]
 fn dogfood_ember() {
-    use crate::tabs::build::{
+    use crate::gfx::scene3d::{
         glb,
         levelgen::{self, GenKind, GenOpts},
         model::BuildScene,
         ops::{self, Place},
         sel::Sel,
     };
-    use crate::tabs::engine::newgame;
+    use crate::modules::forge::tabs::forge::newgame;
     use crate::texgen::{
         defs,
         lab::{Family, Lab, LabTex},
@@ -604,7 +601,7 @@ fn dogfood_ember() {
     let _ = std::fs::remove_dir_all(&root);
     let t = newgame::TEMPLATES.iter().find(|t| t.id == "three_d").expect("3d template");
     newgame::create(&parent, "EmberRun", t, false).unwrap();
-    tabs::fd::set_game_project(Some(root.clone()));
+    crate::ui::files::set_game_project(Some(root.clone()));
 
     let lab = Lab::global(&r.app.gpu);
     let mut shared = tabs::Shared::default();
@@ -620,7 +617,7 @@ fn dogfood_ember() {
     let (floor_tex, floor_px) = tex("cobble", "Stone floor");
     let (wall_tex, wall_px) = tex("brick", "Brick wall");
     report.push(format!("texture: generated cobble + brick ({} + {} bytes)", floor_px.len(), wall_px.len()));
-    put(&root, "assets/textures/cobble.png", &crate::project::png(256, 256, &floor_px, image::ExtendedColorType::Rgba8).unwrap());
+    put(&root, "assets/textures/cobble.png", &crate::imgfmt::png(256, 256, &floor_px, image::ExtendedColorType::Rgba8).unwrap());
 
     let mut scene = BuildScene::default();
     scene.name = "ember_arena".into();
@@ -749,11 +746,11 @@ fn dogfood_ember() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn library_offers_the_latest_edit_not_a_stale_copy() {
     let mut r = rig();
     let sheet = || -> Vec<u8> {
-        let (_, list) = crate::tabs::library::provided_snapshot();
+        let (_, list) = crate::project::assets::provided_snapshot();
         list.iter()
             .filter(|p| p.source == "pixel")
             .flat_map(|p| (p.files)())
@@ -774,9 +771,9 @@ fn library_offers_the_latest_edit_not_a_stale_copy() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs KILN_DOGFOOD_SHADERS"]
 fn dogfood_animated_texture_shader_compiles_in_the_engine() {
-    use crate::tabs::library::{
+    use crate::modules::assets::tabs::library::{
         export::{self, ExportOpts, Plan},
         items,
     };
@@ -798,7 +795,7 @@ fn dogfood_animated_texture_shader_compiles_in_the_engine() {
             }
         }
     }
-    let scene = crate::tabs::build::model::BuildScene::default();
+    let scene = crate::gfx::scene3d::model::BuildScene::default();
     let list = items::build_items(&s, &scene, &ids, &[], &[]);
     let mut plan = Plan::new(&s, &scene, &anims, ExportOpts::shader_only());
     for it in &list {
@@ -813,7 +810,7 @@ fn dogfood_animated_texture_shader_compiles_in_the_engine() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs KILN_DOGFOOD_PLAN"]
 fn dogfood_planning_modules() {
     let Ok(root) = std::env::var("KILN_DOGFOOD_PLAN") else { return };
     let root = PathBuf::from(root);
@@ -841,7 +838,7 @@ fn dogfood_planning_modules() {
         };
         for f in want.iter().copied() {
             let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
-            if r.app.tabs[i].open_path_active(&tmp.join(f), &mut cx) {
+            if r.app.tabs[i].open(&tmp.join(f), crate::modules::OpenAs::Here, &mut cx) {
                 accepted.push(f);
                 r.frames(tab, 2);
                 break;
@@ -869,7 +866,7 @@ fn dogfood_planning_modules() {
         let g = r.app.gpu.clone();
         {
             let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| r.app.tabs[i].test_scenario(&mut cx)));
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| r.app.tabs[i].example(&mut cx)));
         }
         r.frames(tab, 2);
         let saved = r.save(tab);
@@ -878,22 +875,26 @@ fn dogfood_planning_modules() {
             let m = suite::MODULES.iter().find(|m| m.tabs.contains(&tab)).map_or(tab, |m| m.id);
             let dir = root.join("kiln/samples");
             std::fs::create_dir_all(&dir).unwrap();
-            let mut e = saved;
-            e.insert(0, ("manifest.json".into(), project::manifest()));
-            project::write_zip(&dir.join(format!("{tab}.{}", ext(m))), &e).unwrap();
+            let e = saved;
+            project::save_doc(&dir.join(format!("{tab}.{}", ext(m))), &e).unwrap();
         }
     }
     println!("{}", report.join("\n"));
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_library_send_to_game_button_writes_every_module_asset_into_the_game() {
     use egui_kittest::{Harness, kittest::Queryable};
+    // The Library, Pixel and Audio are hidden for now (suite::HIDDEN): a hidden tab draws nothing to press.
+    if ["assets", "pixel", "audio"].iter().any(|m| suite::hidden(m)) {
+        eprintln!("skipped: the Library, Pixel or Audio is hidden in suite::HIDDEN");
+        return;
+    }
     let game = std::env::temp_dir().join(format!("kiln-send-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&game);
     std::fs::create_dir_all(&game).unwrap();
-    tabs::fd::set_game_project(Some(game.clone()));
+    crate::ui::files::set_game_project(Some(game.clone()));
     let mut r = rig();
     r.load("pixel", &pixel_doc(&[keeper(0), keeper(1)], 150));
     r.frames("pixel", 2);
@@ -946,7 +947,7 @@ fn e2e_library_send_to_game_button_writes_every_module_asset_into_the_game() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs KILN_AUDIT_ONLY"]
 fn audit_every_tab_for_widgets_without_an_accessible_name() {
     use egui_kittest::Harness;
     let only = std::env::var("KILN_AUDIT_ONLY").ok();
@@ -958,7 +959,7 @@ fn audit_every_tab_for_widgets_without_an_accessible_name() {
         {
             let g = r.app.gpu.clone();
             let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| r.app.tabs[i].test_scenario(&mut cx)));
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| r.app.tabs[i].example(&mut cx)));
         }
         let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
             let mut h = Harness::builder()
@@ -987,9 +988,9 @@ fn audit_every_tab_for_widgets_without_an_accessible_name() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_shell_keyboard_reaches_the_game_through_the_real_shell() {
-    use crate::tabs::engine::newgame;
+    use crate::modules::forge::tabs::forge::newgame;
     use egui_kittest::{Harness, kittest::Queryable};
     let Some(bin) = std::env::var_os("KILN_GODOT") else {
         eprintln!("skipped: set KILN_GODOT");
@@ -1059,9 +1060,9 @@ fn e2e_shell_keyboard_reaches_the_game_through_the_real_shell() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_shell_clipboard_and_composed_text_reach_the_running_game() {
-    use crate::tabs::engine::newgame;
+    use crate::modules::forge::tabs::forge::newgame;
     use egui_kittest::{Harness, kittest::Queryable};
     let Some(bin) = std::env::var_os("KILN_GODOT") else {
         eprintln!("skipped: set KILN_GODOT");
@@ -1130,9 +1131,20 @@ fn e2e_shell_clipboard_and_composed_text_reach_the_running_game() {
         assert!(seen.lines().any(|l| l == want), "missing {want:?} in {seen:?}");
     }
     assert_eq!(copied.as_deref(), Some("from the game \u{e9}"));
-    let tool = |h: &mut Harness<Rig>| {
-        let tab = h.state_mut().app.tabs.iter_mut().find(|t| t.id() == "engine").expect("engine tab");
-        tab.as_any_mut().downcast_mut::<crate::modules::engine::Engine>().expect("engine").stage_tool()
+    use egui_kittest::kittest::NodeT;
+    // Reads the tool from what is on screen: the stage tool button shown as selected.
+    let tool = |h: &mut Harness<Rig>| -> u8 {
+        let names = ["Select", "Move", "Rotate", "Scale", "Rect"];
+        h.root()
+            .children_recursive()
+            .find_map(|n| {
+                let a = n.accesskit_node();
+                (a.is_selected() == Some(true) || a.toggled() == Some(egui::accesskit::Toggled::True))
+                    .then(|| a.label())
+                    .flatten()
+                    .and_then(|l| names.iter().position(|x| *x == l.as_str()))
+            })
+            .map_or(u8::MAX, |i| i as u8)
     };
     h.query_all_by_label("Scene").next().expect("no Scene workspace button").click();
     step(&mut h, 2);
@@ -1152,15 +1164,16 @@ fn e2e_shell_clipboard_and_composed_text_reach_the_running_game() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_quick_open_finds_a_recent_document_of_any_module() {
     use egui_kittest::Harness;
     let dir = std::env::temp_dir().join(format!("kiln-qo-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let mut r = rig();
-    let path = doc(&dir, "pixel", "keeper_sprite", pixel_doc(&[keeper(0), keeper(1)], 150));
-    r.app.prefs.add_recent("pixel", &path);
+    let board = r.save("board");
+    let path = doc(&dir, "board", "keeper_plan", board);
+    r.app.prefs.add_recent("board", &path);
     let mut h = Harness::builder()
         .with_size(egui::vec2(1600.0, 900.0))
         .with_context_setup(|ctx| theme::apply(ctx))
@@ -1182,11 +1195,11 @@ fn e2e_quick_open_finds_a_recent_document_of_any_module() {
     h.run_steps(3);
     h.key_press(egui::Key::Enter);
     h.run_steps(6);
-    assert_eq!(h.state().app.module.map(|m| m.id), Some("pixel"), "choosing the recent file did not open its module");
+    assert_eq!(h.state().app.module.map(|m| m.id), Some("board"), "choosing the recent file did not open its module");
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
     use egui_kittest::{Harness, kittest::Queryable};
     let build = |wall: Vec<String>, w: f32, h: f32| {
@@ -1209,26 +1222,23 @@ fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
     let all: Vec<String> = suite::MODULES.iter().filter(|m| suite::built(m.id)).map(|m| m.id.to_string()).collect();
     let mut h = build(all.clone(), 1440.0, 820.0);
     h.run_steps(4);
-    assert!(h.query_all_by_label("Pinned Pixel").next().is_some(), "full wall: no pinned row");
+    assert!(h.query_all_by_label("Pinned Paint").next().is_some(), "full wall: no pinned row");
     assert!(
         h.query_all_by_label_contains("Rig ").next().is_some() && h.query_all_by_label_contains("Model ").next().is_some(),
         "full wall: the drawer is missing modules"
     );
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Num2);
     h.run_steps(4);
-    assert_eq!(h.state().app.module.map(|m| m.id), Some("pixel"), "Ctrl+2 did not open the second pin");
+    assert_eq!(h.state().app.module.map(|m| m.id), Some("paint"), "Ctrl+2 did not open the second pin");
     h.state_mut().app.switch_to(None);
     h.run_steps(4);
-    h.state_mut().app.home.find = "sound".into();
+    h.state_mut().app.home.find = "dialogue".into();
     h.run_steps(4);
-    assert!(
-        h.query_all_by_label_contains("Audio").next().is_some() || h.query_all_by_label_contains("Foley").next().is_some(),
-        "search 'sound' found no sound module"
-    );
-    assert!(h.query_all_by_label_contains("Rig ").next().is_none(), "search 'sound' did not dim/hide unrelated modules");
+    assert!(h.query_all_by_label_contains("Story").next().is_some(), "search 'dialogue' found no dialogue module");
+    assert!(h.query_all_by_label_contains("Rig ").next().is_none(), "search 'dialogue' did not dim/hide unrelated modules");
     h.state_mut().app.home.find = "zzzznothing".into();
     h.run_steps(4);
-    assert!(h.query_all_by_label_contains("No module matches").next().is_some(), "no empty-search message");
+    assert!(h.query_all_by_label_contains("No module or recent file matches").next().is_some(), "no empty-search message");
     h.state_mut().app.home.find.clear();
     h.run_steps(4);
     let spots: Vec<(String, egui::Pos2)> = suite::MODULES
@@ -1271,7 +1281,7 @@ fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
         h.get_by_label(&format!("{} {}", m.title, m.tagline)).rect().center()
     };
     let wall_now = h.state().app.prefs.wall.clone();
-    let shelf = |id: &str| crate::shell::home::shelf_for(suite::MODULES.iter().find(|m| m.id == id).unwrap(), &Default::default());
+    let shelf = |id: &str| suite::module(id).unwrap().group;
     let (first, second) = wall_now
         .iter()
         .enumerate()
@@ -1287,14 +1297,24 @@ fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
     let after = h.state().app.prefs.wall.clone();
     let place = |id: &String| after.iter().position(|x| x == id).unwrap();
     assert!(place(&second) < place(&first), "dragging did not reorder: {after:?}");
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    h.run_steps(3);
+    assert_eq!(h.state().app.prefs.wall, wall_now, "Ctrl+Z did not put the wall order back");
+    h.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Z);
+    h.run_steps(3);
+    assert_eq!(h.state().app.prefs.wall, after, "Ctrl+Shift+Z did not redo the reorder");
     let mut h = build(all.clone(), 480.0, 600.0);
     h.run_steps(4);
     assert!(h.query_all_by_label_contains("What are you making").next().is_some(), "narrow window broke the Home");
-    let mut h = build(vec!["pixel".into()], 1440.0, 820.0);
+    let mut h = build(vec!["paint".into()], 1440.0, 820.0);
     h.run_steps(4);
-    assert!(h.query_all_by_label_contains("Pixel ").next().is_some(), "one-brick wall: the brick is missing");
-    assert!(h.query_all_by_label("Pinned Pixel").next().is_none(), "one-brick wall should not show a pinned row");
-    h.query_all_by_label("Add module").next().expect("one-brick wall: no Add module brick").click();
+    assert!(h.query_all_by_label_contains("Paint ").next().is_some(), "one-brick wall: the brick is missing");
+    assert!(h.query_all_by_label("Pinned Paint").next().is_none(), "one-brick wall should not show a pinned row");
+    let brick = h.query_all_by_label_contains("Paint ").next().unwrap().rect();
+    let hole = h.query_all_by_label("Add module").next().expect("one-brick wall: no Add module brick").rect();
+    assert!((hole.width() - brick.width()).abs() < 1.0, "Add module should be one wall column wide: {hole:?} vs {brick:?}");
+    assert!((hole.left() - brick.left()).abs() < 1.0, "Add module should line up with the wall's first column: {hole:?} vs {brick:?}");
+    h.query_all_by_label("Add module").next().unwrap().click();
     h.run_steps(4);
     assert!(h.state().app.home.adding, "Add module did not open the picker");
     let mut h = build(vec![], 1440.0, 820.0);
@@ -1306,7 +1326,7 @@ fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_no_text_overlaps_on_home_and_every_module() {
     let mut r = rig();
     let mut report: Vec<String> = Vec::new();
@@ -1332,8 +1352,7 @@ fn e2e_no_text_overlaps_on_home_and_every_module() {
     };
     let only = std::env::var("KILN_OVERLAP_TABS").ok();
     let all: Vec<String> = suite::MODULES.iter().filter(|m| suite::built(m.id)).map(|m| m.id.to_string()).collect();
-    for (name, wall) in [("home-full", all.clone()), ("home-few", vec!["pixel".to_string(), "texture".to_string()]), ("home-empty", vec![])]
-    {
+    for (name, wall) in [("home-full", all.clone()), ("home-few", vec!["paint".to_string(), "board".to_string()]), ("home-empty", vec![])] {
         r.app.prefs.wall = wall;
         r.app.switch_to(None);
         for (w, h) in [(1600.0, 900.0), (1280.0, 720.0), (900.0, 600.0), (520.0, 600.0)] {
@@ -1351,6 +1370,9 @@ fn e2e_no_text_overlaps_on_home_and_every_module() {
         if only.as_ref().is_some_and(|o| !o.split(',').any(|x| x == id)) {
             continue;
         }
+        if suite::MODULES.iter().find(|m| m.tabs.contains(&id)).is_some_and(|m| suite::hidden(m.id)) {
+            continue;
+        }
         if r.app.tabs[i].placeholder() {
             let g = r.app.gpu.clone();
             r.app.tabs[i] = make_tab(i, &g, &r.rs);
@@ -1364,7 +1386,7 @@ fn e2e_no_text_overlaps_on_home_and_every_module() {
             let g = r.app.gpu.clone();
             let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
             let t = &mut r.app.tabs[i];
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.test_scenario(&mut cx)));
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.example(&mut cx)));
         }
         for (w, h) in [(1600.0, 900.0), (1366.0, 768.0), (1280.0, 720.0), (1100.0, 700.0), (960.0, 600.0), (900.0, 600.0)] {
             let mut here = vec![];
@@ -1388,6 +1410,11 @@ fn e2e_no_text_overlaps_on_home_and_every_module() {
 }
 
 fn shoot_png(r: &mut Rig, frame: &mut eframe::Frame, w: u32, h: u32, dir: &str, id: &str) {
+    shoot_png_of(r, w, h, dir, id, |app, ui| eframe::App::ui(app, ui, frame));
+}
+
+/// Like `shoot_png`, drawing what `draw` draws instead of the whole app (a window on its own, for example).
+fn shoot_png_of(r: &mut Rig, w: u32, h: u32, dir: &str, id: &str, mut draw: impl FnMut(&mut Shell, &mut egui::Ui)) {
     let mut out = None;
     for f in 0..8 {
         let _ = tabs::take_notes();
@@ -1397,7 +1424,7 @@ fn shoot_png(r: &mut Rig, frame: &mut eframe::Frame, w: u32, h: u32, dir: &str, 
             time: Some(f as f64 * 0.033),
             ..Default::default()
         };
-        let mut result = r.ctx.run_ui(input, |ui| eframe::App::ui(&mut r.app, ui, frame));
+        let mut result = r.ctx.run_ui(input, |ui| draw(&mut r.app, ui));
         {
             let mut rend = r.rs.renderer.write();
             for (tid, deltas) in &result.textures_delta.set {
@@ -1473,7 +1500,7 @@ fn shoot_png(r: &mut Rig, frame: &mut eframe::Frame, w: u32, h: u32, dir: &str, 
 }
 
 #[test]
-#[ignore]
+#[ignore = "screenshots: run by hand and look at the pictures"]
 fn screenshot_every_module() {
     let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
     std::fs::create_dir_all(&dir).unwrap();
@@ -1488,6 +1515,106 @@ fn screenshot_every_module() {
         r.app.prefs.wall = suite::MODULES.iter().filter(|m| suite::built(m.id)).map(|m| m.id.to_string()).collect();
         r.app.switch_to(None);
         shoot_png(&mut r, &mut frame, w, h, &dir, "wall");
+    }
+    // Home inside a project: the wall with the overview column beside it.
+    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "wall_project")) {
+        let root = std::env::temp_dir().join(format!("kiln-shot-project-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        r.app.prefs.wall = suite::MODULES.iter().filter(|m| suite::built(m.id)).map(|m| m.id.to_string()).collect();
+        r.app.ws.save_root = Some(root.clone());
+        let folder = r.app.ws.create("Shot project", &root, false).unwrap();
+        let ctx = r.ctx.clone();
+        r.app.request(Act::Project(Some(folder)), &ctx);
+        r.app.switch_to(None);
+        shoot_png(&mut r, &mut frame, w, h, &dir, "wall_project");
+        r.app.request(Act::Project(None), &ctx);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "guide")) {
+        r.app.switch_to(None);
+        for (name, plan) in [("guide", None), ("guide_plan", Some(0))] {
+            r.app.home.guide.show_at(plan);
+            shoot_png(&mut r, &mut frame, w, h, &dir, name);
+        }
+        r.app.home.guide.open = false;
+    }
+    // Preferences with its preview pane (QA-0054), over the wall.
+    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "prefs")) {
+        r.app.switch_to(None);
+        r.app.show_prefs = true;
+        shoot_png(&mut r, &mut frame, w, h, &dir, "prefs");
+        r.app.show_prefs = false;
+    }
+    // Paint's New canvas window on its own.
+    // Paint's built-in workspace templates, each on a canvas with the example picture (needs the dev feature).
+    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "paint_templates")) {
+        let paint = suite::module("paint").unwrap();
+        r.app.switch_to(Some(paint));
+        let i = r.idx("paint");
+        {
+            let g = r.app.gpu.clone();
+            let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
+            r.app.tabs[i].test_scenario(&mut cx);
+        }
+        for name in ["Painting", "Pixel art", "Focus", "Inking", "Review", "Canvas only"] {
+            // SAFETY: the test is single threaded while it sets the variable.
+            unsafe { std::env::set_var("KILN_PAINT_TEMPLATE", name) };
+            shoot_png(&mut r, &mut frame, w, h, &dir, &format!("paint_template_{}", name.to_lowercase().replace(' ', "_")));
+        }
+        unsafe { std::env::remove_var("KILN_PAINT_TEMPLATE") };
+    }
+    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "paint_new")) {
+        use crate::modules::paint::tabs::paint::new_texture;
+        let mut form = new_texture::Form::new("texture_1".into(), Default::default());
+        for (name, size) in [
+            ("paint_new", None),
+            ("paint_new_a4", Some(new_texture::PRINT[1].size(300))),
+            ("paint_new_landscape", Some(new_texture::PRINT[5].size(300).turned())),
+        ] {
+            if let Some(size) = size {
+                form.size = size;
+            }
+            shoot_png_of(&mut r, w, h, &dir, name, |_, ui| {
+                ui.painter().rect_filled(ui.max_rect(), 0.0, theme::BACKGROUND);
+                let _ = form.window(ui.ctx(), [232, 222, 196], [37, 31, 25], new_texture::MAX_SIDE as u32);
+            });
+        }
+    }
+    // The colour wheel with each shape inside the ring (QA-0128).
+    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "colour_wheel")) {
+        use crate::theme::colour_wheel::{self, Shape};
+        for (name, shape) in [("colour_wheel_square", Shape::Square), ("colour_wheel_triangle", Shape::Triangle)] {
+            shoot_png_of(&mut r, w, h, &dir, name, |_, ui| {
+                ui.painter().rect_filled(ui.max_rect(), 0.0, theme::DOCK);
+                let mut hsv = [0.6, 0.7, 0.8];
+                let _ = colour_wheel::wheel(ui, &mut hsv, shape, 220.0);
+            });
+        }
+    }
+    // Paint's gradient presets and preview strip on their own, one shot per preset.
+    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "paint_gradient")) {
+        use crate::modules::paint::tabs::paint::gradient::{self, Fade};
+        for (name, mut mode) in
+            [("paint_gradient", Fade::Colours), ("paint_gradient_to_clear", Fade::ToClear), ("paint_gradient_from_clear", Fade::FromClear)]
+        {
+            shoot_png_of(&mut r, w, h, &dir, name, |_, ui| {
+                ui.painter().rect_filled(ui.max_rect(), 0.0, theme::DOCK);
+                ui.allocate_ui(egui::vec2(224.0, 90.0), |ui| gradient::panel(ui, &mut mode, [255, 122, 46, 255], [40, 90, 200, 255]));
+            });
+        }
+    }
+    // The colour wheel alone, both shapes.
+    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "colour_wheel")) {
+        use crate::theme::colour_wheel::{self, Shape};
+        let mut hsv = colour_wheel::hsv_from_rgb([255, 122, 46]);
+        shoot_png_of(&mut r, w, h, &dir, "colour_wheel", |_, ui| {
+            ui.painter().rect_filled(ui.max_rect(), 0.0, theme::DOCK);
+            ui.horizontal(|ui| {
+                for shape in [Shape::Square, Shape::Triangle] {
+                    colour_wheel::wheel(ui, &mut hsv, shape, 240.0);
+                }
+            });
+        });
     }
     for i in 0..r.app.tabs.len() {
         let id = r.app.tabs[i].id().to_string();
@@ -1506,14 +1633,14 @@ fn screenshot_every_module() {
             let g = r.app.gpu.clone();
             let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
             let t = &mut r.app.tabs[i];
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.test_scenario(&mut cx)));
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.example(&mut cx)));
         }
         shoot_png(&mut r, &mut frame, w, h, &dir, &id);
     }
 }
 
 #[test]
-#[ignore]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn projects_keep_their_own_files_and_tabs() {
     let root = std::env::temp_dir().join(format!("kiln-switch-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
@@ -1523,53 +1650,53 @@ fn projects_keep_their_own_files_and_tabs() {
     r.app.ws = Default::default();
     r.app.ws.save_root = Some(root.join("files"));
     let ctx = r.ctx.clone();
-    let mind = suite::module("mind").unwrap();
-    let pixel = suite::module("pixel").unwrap();
+    let notes = suite::module("notes").unwrap();
+    let paint = suite::module("paint").unwrap();
     let one = r.app.ws.create("One", &root.join("files"), true).unwrap();
     let two = r.app.ws.create("Two", &root.join("files"), false).unwrap();
     r.app.request(Act::Project(Some(one.clone())), &ctx);
     assert_eq!(r.app.ws.current.as_ref(), Some(&one));
-    r.app.switch_to(Some(mind));
+    r.app.switch_to(Some(notes));
     assert_eq!(r.app.dialog_dir(), Some(one.clone()), "new files are offered the project folder");
     let design = r.app.tabs[r.app.cur].id();
-    assert_eq!(design, "mind");
+    assert_eq!(design, "notes");
     let i = r.app.cur;
     let md = root.join("plan.md");
     std::fs::write(&md, "# Plan\n- ferry\n- storm\n").unwrap();
     {
         let g = r.app.gpu.clone();
         let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
-        assert!(r.app.tabs[i].open_path(&md, &mut cx));
+        assert!(r.app.tabs[i].open(&md, crate::modules::OpenAs::Other, &mut cx));
     }
-    assert!(r.app.save_to(one.join("plan.kmind")));
-    let saved = r.save("mind");
+    assert!(r.app.save_to(one.join("plan.knotes")));
+    let saved = r.save("notes");
     assert!(!saved.is_empty());
     assert!(
-        !String::from_utf8_lossy(&saved.iter().find(|e| e.0 == "mind.json").unwrap().1).contains("null"),
+        !String::from_utf8_lossy(&saved.iter().find(|e| e.0 == "notes.json").unwrap().1).contains("null"),
         "importing before the first draw must not place things nowhere"
     );
     r.app.request(Act::Project(Some(two.clone())), &ctx);
     assert_eq!(r.app.ws.current.as_ref(), Some(&two));
     assert!(r.app.open.is_empty(), "the other project starts with nothing open");
-    r.app.switch_to(Some(mind));
-    assert!(r.app.project_path.is_none() && r.save("mind").is_empty(), "project two must not see project one's mind map");
-    r.app.switch_to(Some(pixel));
+    r.app.switch_to(Some(notes));
+    assert!(r.app.project_path.is_none() && r.save("notes").is_empty(), "project two must not see project one's notes");
+    r.app.switch_to(Some(paint));
     assert_eq!(r.app.dialog_dir(), Some(two.clone()));
     r.app.request(Act::Project(Some(one.clone())), &ctx);
 
-    assert_eq!(r.app.open.iter().map(|m| m.id).collect::<Vec<_>>(), vec!["mind"], "project one comes back as it was left");
-    r.app.switch_to(Some(mind));
-    assert_eq!(r.app.project_path.as_deref(), Some(one.join("plan.kmind").as_path()));
-    assert_eq!(r.save("mind"), saved);
+    assert_eq!(r.app.open.iter().map(|m| m.id).collect::<Vec<_>>(), vec!["notes"], "project one comes back as it was left");
+    r.app.switch_to(Some(notes));
+    assert_eq!(r.app.project_path.as_deref(), Some(one.join("plan.knotes").as_path()));
+    assert_eq!(r.save("notes"), saved);
     r.app.request(Act::Project(None), &ctx);
-    r.app.switch_to(Some(mind));
+    r.app.switch_to(Some(notes));
     assert!(r.app.project_path.is_none(), "outside a project the project's file is not reopened");
-    assert_eq!(r.app.dialog_dir(), Some(root.join("files").join("Mind")));
+    assert_eq!(r.app.dialog_dir(), Some(root.join("files").join("Notes")));
     let _ = std::fs::remove_dir_all(root);
 }
 
 #[test]
-#[ignore]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn nothing_follows_you_into_another_project() {
     let root = std::env::temp_dir().join(format!("kiln-leak-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
@@ -1613,7 +1740,7 @@ fn nothing_follows_you_into_another_project() {
         let g = r.app.gpu.clone();
         let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
         let tab = &mut r.app.tabs[i];
-        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.test_scenario(&mut cx)));
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.example(&mut cx)));
         r.app.shared.sync_events();
         r.app.touched = false;
     }
@@ -1642,7 +1769,7 @@ fn nothing_follows_you_into_another_project() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn reopening_and_recovering_stay_inside_the_project() {
     let root = std::env::temp_dir().join(format!("kiln-resume-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
@@ -1685,7 +1812,9 @@ fn reopening_and_recovering_stay_inside_the_project() {
     r.app.perform(Act::CloseTab("paint"), &ctx);
     r.app.request(Act::Project(Some(two.clone())), &ctx);
     r.app.switch_to(Some(paint));
+    assert_eq!(names(&r), vec!["from_two".to_string()]);
     r.app.perform(Act::New, &ctx);
+    assert!(names(&r).is_empty(), "New (or Don't save on its ask) puts the old file's canvases away");
     r.app.perform(Act::CloseTab("paint"), &ctx);
     r.app.switch_to(Some(paint));
     assert_eq!(r.app.project_path, None, "New is not undone by closing the module");
@@ -1712,7 +1841,7 @@ fn reopening_and_recovering_stay_inside_the_project() {
     entries.extend(encode_shared(textures));
     assert!(entries.iter().any(|e| e.0.starts_with(&format!("copy/{kept}/paint/"))), "a second copy is autosaved under its own name");
     let crash = root.join("crash.kiln");
-    crate::project::write_zip(&crash, &entries).unwrap();
+    crate::project::save_doc(&crash, &entries).unwrap();
     r.app.request(Act::Project(Some(two.clone())), &ctx);
     assert!(r.app.recover_all(&crash, &ctx));
     assert_eq!(r.app.ws.current.as_ref(), Some(&one), "recovered work goes back to the project it came from");
@@ -1721,4 +1850,175 @@ fn reopening_and_recovering_stay_inside_the_project() {
     assert!(names(&r).contains(&"unsaved_in_one".to_string()));
     assert!(!names(&r).contains(&"from_two".to_string()));
     let _ = std::fs::remove_dir_all(root);
+}
+
+/// How a tap on a brush tile reaches Kiln (QA-0254).
+#[derive(Clone, Copy, Debug)]
+struct Tap {
+    /// The tap comes from Kiln's tablet reader (`tablet::pen_events`); else it is a mouse.
+    pen: bool,
+    /// The pen says it is there while it hovers (a touch with no force, as a Windows pen sends), so the hover
+    /// filter (`ui::pointer::steady_hover`) works on it.
+    seen_hovering: bool,
+    /// The hand shivers a pixel or so while it rests and while the tip is down.
+    shiver: bool,
+    /// The system's mouse copy of the pen comes too, as on Linux and Windows.
+    copy: bool,
+    /// A mouse that moves once onto the tile and then rests, sending no more moves.
+    still: bool,
+    /// Canvases are open (Paint's test scenario), as when painting.
+    canvas: bool,
+}
+
+/// The brush Paint's Brush tool draws with, as Paint saves it.
+fn paint_brush(r: &mut Rig) -> String {
+    let saved = r.save("paint");
+    let state = saved.iter().find(|(k, _)| k == "state.json").map(|(_, b)| b.clone()).unwrap_or_default();
+    let v: serde_json::Value = serde_json::from_slice(&state).unwrap_or_default();
+    v["kit"]["brush"]["uuid"].as_str().unwrap_or_default().to_string()
+}
+
+/// Taps a tile of Paint's Brushes dock through the whole Shell, its raw input hook included (the pen's hover
+/// filter and touch handling). Returns the brush Paint draws with afterwards, the tile's brush, and whether egui
+/// reported a click.
+fn tap_a_brush_tile(how: Tap) -> (String, String, bool) {
+    use crate::platform::tablet::{PenFrame, PenState, pen_events};
+    use egui_kittest::{Harness, kittest::Queryable};
+    let mut r = rig();
+    r.app.switch_to(suite::module("paint"));
+    if how.canvas {
+        let i = r.idx("paint");
+        let g = r.app.gpu.clone();
+        let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
+        r.app.tabs[i].test_scenario(&mut cx);
+    }
+    let before = paint_brush(&mut r);
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1600.0, 900.0))
+        // One pass per 60 Hz frame: at kittest's default step a tap held for four passes lasts a second, past
+        // egui's longest click, and becomes a drag.
+        .with_step_dt(1.0 / 60.0)
+        .with_context_setup(|ctx| theme::apply(ctx))
+        .allow_missing_glyphs()
+        .with_accessibility_check(false)
+        .build_ui_state(
+            move |ui, r: &mut Rig| {
+                let mut frame = eframe::Frame::_new_kittest();
+                eframe::App::ui(&mut r.app, ui, &mut frame);
+            },
+            r,
+        );
+    h.run_steps(10);
+    // The first tile whose name names one control only (the pinned brushes' buttons carry their names too).
+    let (uuid, at) = crate::gfx::brush::kiln::builtins()
+        .iter()
+        .filter(|b| b.uuid != before)
+        .find_map(|b| {
+            let mut found = h.query_all_by_label(&b.name);
+            let one = found.next()?;
+            found.next().is_none().then(|| (b.uuid.clone(), one.rect().center()))
+        })
+        .expect("no brush tile in the Brushes dock");
+    let clicked = std::cell::Cell::new(false);
+    // One pass: the events go through the Shell's raw input hook first, as eframe does.
+    let pass = |h: &mut Harness<Rig>, events: Vec<egui::Event>| {
+        let ctx = h.ctx.clone();
+        let time = ctx.input(|i| i.time) + 1.0 / 60.0;
+        let mut raw = egui::RawInput { events, time: Some(time), ..Default::default() };
+        eframe::App::raw_input_hook(&mut h.state_mut().app, &ctx, &mut raw);
+        for e in raw.events {
+            h.event(e);
+        }
+        h.run_steps(1);
+        clicked.set(clicked.get() || ctx.input(|i| i.pointer.any_click()));
+    };
+    let mut pen = PenState::default();
+    let frame = |pos: egui::Pos2, tip: Option<bool>| PenFrame {
+        pos: Some((pos.x, pos.y)),
+        // Pressure comes with the touch and stays while the tip is down; a hovering pen has none.
+        pressure: tip.map(|down| if down { 0.4 } else { 0.0 }),
+        tip,
+        buttons: vec![],
+        gone: false,
+        tool: 0,
+        viewport: egui::ViewportId::ROOT,
+    };
+    let button =
+        |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+    let spot = |n: usize| if how.shiver { at + egui::vec2([0.0, 1.0, -1.0, 0.5][n % 4], [0.0, -1.0, 0.5, 1.0][n % 4]) } else { at };
+    // One pass of the hand at `n`: `tip` touches (true), lifts (false) or neither.
+    let mut hand = |h: &mut Harness<Rig>, n: usize, tip: Option<bool>| {
+        let pos = spot(n);
+        let mut e = vec![];
+        if how.pen {
+            e = pen_events(&mut pen, &frame(pos, tip), 1.0, egui::Modifiers::NONE);
+            if how.seen_hovering && tip.is_none() {
+                e.push(egui::Event::Touch {
+                    device_id: egui::TouchDeviceId(1),
+                    id: egui::TouchId(0),
+                    phase: egui::TouchPhase::Move,
+                    pos,
+                    force: Some(0.0),
+                });
+            }
+        }
+        if !how.pen || how.copy {
+            if !how.still || n == 0 {
+                e.push(egui::Event::PointerMoved(pos));
+            }
+            if let Some(down) = tip {
+                e.push(button(pos, down));
+            }
+        }
+        pass(h, e);
+    };
+    for n in 0..60 {
+        hand(&mut h, n, None);
+    }
+    hand(&mut h, 1, Some(true));
+    for n in 2..5 {
+        hand(&mut h, n, None);
+    }
+    hand(&mut h, 5, Some(false));
+    for n in 6..10 {
+        hand(&mut h, n, None);
+    }
+    (paint_brush(h.state_mut()), uuid, clicked.get())
+}
+
+/// QA-0254: a tap on a tile of the Brushes dock picks its brush with a mouse and with a pen, through the whole app.
+#[test]
+fn a_tap_on_a_brush_tile_in_the_brushes_dock_picks_it() {
+    let mut failed = vec![];
+    let still = Tap { pen: false, seen_hovering: false, shiver: false, copy: false, still: true, canvas: false };
+    let (now, want, clicked) = tap_a_brush_tile(still);
+    println!("{still:?}: egui click {clicked}, brush {now} (tile {want})");
+    if now != want {
+        failed.push(still);
+    }
+    for canvas in [Tap { canvas: true, ..still }, Tap { canvas: true, still: false, ..still }] {
+        let (now, want, clicked) = tap_a_brush_tile(canvas);
+        println!("{canvas:?}: egui click {clicked}, brush {now} (tile {want})");
+        if now != want {
+            failed.push(canvas);
+        }
+    }
+    for pen in [false, true] {
+        for seen_hovering in [false, true] {
+            for shiver in [false, true] {
+                for copy in [false, true] {
+                    if !pen && (seen_hovering || copy) {
+                        continue;
+                    }
+                    let how = Tap { pen, seen_hovering, shiver, copy, still: false, canvas: false };
+                    let (now, want, clicked) = tap_a_brush_tile(how);
+                    println!("{how:?}: egui click {clicked}, brush {now} (tile {want})");
+                    if now != want {
+                        failed.push(how);
+                    }
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "these taps on a tile did not pick its brush: {failed:?}");
 }

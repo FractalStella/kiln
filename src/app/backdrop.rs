@@ -45,7 +45,7 @@ impl Pen<'_> {
         (base * (0.4 + 0.6 * k) * self.strength).clamp(0.0, 255.0) as u8
     }
     fn ink(alpha: u8) -> Color32 {
-        Color32::from_rgba_unmultiplied(255, 122, 46, alpha)
+        crate::theme::a(crate::theme::ACCENT, alpha)
     }
     fn line(&mut self, a: Pos2, b: Pos2, width: f32, base: f32) {
         let d = b - a;
@@ -274,6 +274,8 @@ fn contours(pen: &mut Pen, rect: Rect, t: f32) {
 type Key = ([u32; 7], u64, i64);
 static CACHE: Mutex<Vec<(Key, std::sync::Arc<egui::Mesh>)>> = Mutex::new(Vec::new());
 
+// The pattern is one field in window coordinates (`screen`): every rect reveals part of the same lines, so separate
+// pieces meet seamlessly. Meshes are kept per rect for each 1/25 s tick, in a ring of the last 12.
 pub fn cached(id: &str, rect: Rect, screen: Rect, time: f64, strength: f32) -> std::sync::Arc<egui::Mesh> {
     let tick = if animated(id) { (time * 25.0).floor() as i64 } else { 0 };
     let name = id.bytes().fold(7u64, |h, b| h.wrapping_mul(31).wrapping_add(b as u64));
@@ -293,16 +295,29 @@ pub fn cached(id: &str, rect: Rect, screen: Rect, time: f64, strength: f32) -> s
     made
 }
 
+// Animated patterns repaint at ~25 fps, and only while the window is focused, to spare the CPU in the background.
 pub fn paint(painter: &egui::Painter, ctx: &egui::Context, rect: Rect, id: &str, strength: f32) {
-    let (time, focused, screen) = ctx.input(|i| (i.time, i.focused, i.content_rect()));
+    if let Some(made) = shape(ctx, rect, id, strength) {
+        painter.add(made);
+    }
+}
+
+// Decoration never slows the work (docs/design.md): after a late frame the lines stay where they were
+// (the cached mesh is reused) instead of moving on, so the next frame does no extra work.
+pub fn shape(ctx: &egui::Context, rect: Rect, id: &str, strength: f32) -> Option<Shape> {
+    let (now, late, focused, screen) = ctx.input(|i| (i.time, i.unstable_dt > LATE_S, i.focused, i.content_rect()));
+    let held = egui::Id::unique("backdrop_time");
+    let time = if late { ctx.data(|d| d.get_temp::<f64>(held)).unwrap_or(now) } else { now };
+    ctx.data_mut(|d| d.insert_temp(held, time));
     if focused && animated(id) {
         ctx.request_repaint_after(std::time::Duration::from_millis(40));
     }
     let made = cached(id, rect, screen, time, strength);
-    if !made.is_empty() {
-        painter.add(Shape::Mesh(made));
-    }
+    (!made.is_empty()).then_some(Shape::Mesh(made))
 }
+
+// A frame slower than this (20 fps) counts as late.
+pub const LATE_S: f32 = 0.05;
 
 #[cfg(test)]
 #[path = "../../tests/unit/app/backdrop/tests.rs"]

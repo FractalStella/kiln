@@ -6,56 +6,96 @@ mod glyphs;
 pub use glyphs::PANEL_OVERFLOW;
 #[allow(unused_imports)]
 use glyphs::*;
-pub use glyphs::{collider_toggle, drive_icon, eye_toggle, fixed_panel, glyph, kind_icon, lock_toggle, radio_eye, switch_icon, tab_bar};
+pub use glyphs::{
+    collider_toggle, corner_badge, drive_icon, eye_toggle, fixed_panel, glyph, glyph_sized, kind_icon, lock_toggle, radio_eye, switch_icon,
+    tab_bar,
+};
+/// The colour wheel picker (Paint's Colour panel), shared by any module that picks colours.
+pub mod colour_wheel;
+mod colours;
+pub use colours::*;
+mod plate;
+pub use plate::note_plate;
+mod states;
+pub use states::{
+    FOCUS_RING_WIDTH, StateKind, UI_SCALE_MAX, UI_SCALE_MIN, clamp_scale, error_state, focus_ring, loading_state, missing_file_state,
+    offline_state, state_card,
+};
+mod rows;
+pub use rows::{DropEdge, drop_line, selected_row_paint, selected_row_rects, selected_row_slot};
+mod buttons;
+pub mod kit;
+pub use buttons::{btn, btn_any, btn_icon, btn_icon_wide, btn_if, btn_wide, editor_entry, menu_item, menu_item_icon};
+mod keys;
+pub use keys::{is_shortcut, key_names, keycaps, keycaps_width, split_keys};
+mod bar_slider;
+pub use bar_slider::BarSlider;
+pub mod bars;
+pub use bars::{Slots, bar, bar_frame, chrome_scale, edge_bar, rail, rail_width};
 mod widgets;
 #[allow(unused_imports)]
 use widgets::*;
 pub use widgets::{
-    ACTION_FILL, PLAY_FILL, STOP_FILL, CARD, CARD_HOVER, CARD_SEL, DANGER, EXPORT_WIDTH, FRAME, GOLD, PANEL_BG, SUCCESS, WARN, WELL, a_ember, accent, bar_row,
-    color_rgb, color_rgba, danger, destroys, disclosure, drag_value, export_window, group, icon_btn, icon_btn_if, icon_menu, icon_text_button, main_button,
-    more_menu, named, parse_number, primary_button, quiet_button, section, segmented, segmented_rows, segmented_str, set_accent, slider, sub_menu, stretch_symbol, stretch_button,
-    small, tool_button, top_bar, tinted_icon_button, glyph_tint, infer_glyph, menu_item, editor_entry, btn, btn_any, btn_wide, chip_toggle,
+    EXPORT_WIDTH, accent, bar_row, chip_toggle, color_rgb, color_rgba, danger, destroys, disclosure, drag_value, export_window, glyph_tint,
+    group, icon_btn, icon_btn_if, icon_btn_tinted, icon_count_button, icon_menu, icon_menu_text, icon_text_button, icon_text_button_min,
+    icon_tip, icon_toggle, infer_glyph, main_button, menu_text, more_menu, named, not_reworked_corner, parse_number, percent_slider,
+    primary_button, quiet_button, section, section_row, section_title, segmented, segmented_rows, segmented_str, set_accent, slider,
+    slider_row, small, status_item, steady_tip, stretch_button, stretch_symbol, sub_menu, sub_menu_open, tinted_icon_button, tool_button,
+    top_bar,
 };
+pub use widgets::{MENU_SECTION_MAX_W, ROW_RAIL_MIN, ROW_VALUE_W, fit_menu, icon_toggle_tinted, segmented_icons};
+/// The gap on full pages (Add a module, Forge station pages): between Back and the title, and under the header.
+pub const PAGE_GAP: f32 = 16.0;
+/// The width a vertical scroll area's content may use so it stops `gap` short of the scrollbar instead of
+/// running under or against it (QA-0003, QA-0048). `width` is the scroll area's whole width.
+pub fn beside_scrollbar(ui: &egui::Ui, width: f32, gap: f32) -> f32 {
+    let bar = ui.spacing().scroll;
+    (width - (bar.bar_width + bar.bar_inner_margin + bar.bar_outer_margin) - gap).max(0.0)
+}
 mod chrome;
 #[allow(unused_imports)]
 use chrome::*;
 pub use chrome::{
-    brick_motif, delete_here, delete_twice, dialog_look, esc, focus_field, heat_lines, heat_on, list_keys, rename_key, scroll_list,
-    scrollbar, set_heat, window_heat,
+    back_fill, brick_motif, chrome, delete_here, delete_twice, dialog_look, dialog_window, esc, focus_field, hairline, heat_lines,
+    heat_lines_later, heat_on, list_keys, rename_key, scroll_list, scrollbar, see_through, set_heat, set_see_through, window_heat,
 };
 mod textcheck;
+#[cfg(test)]
+pub use textcheck::text_overlaps;
 #[allow(unused_imports)]
 use textcheck::*;
 pub use textcheck::{elide, text_fit};
 #[cfg(test)]
-pub use textcheck::{long_text, run_headless, small_text, text_cropped, text_overlaps, uncovered};
+pub use textcheck::{long_text, run_headless, small_text, text_cropped, uncovered};
+/// Text sizes, one per role (docs/design.md). Use these, never a written number.
+pub mod text {
+    /// Secondary details: shortcut keys, hints, metadata.
+    pub const SMALL: f32 = 11.0;
+    /// Most text: buttons, labels, lists.
+    pub const BODY: f32 = 13.0;
+    /// Panel tabs, panel body rows and values (docs/design.md, Redesign system).
+    pub const PANEL: f32 = 12.0;
+    /// Headings inside panels and cards, and the question on a start screen.
+    pub const HEADING: f32 = 16.0;
+    /// Screen and section titles.
+    pub const TITLE: f32 = 22.0;
+    /// Large headings, rare (the home page).
+    pub const DISPLAY: f32 = 28.0;
+    /// Symbols drawn as text that act as icons (+, −, ▶, ≡).
+    pub const ICON: f32 = 16.0;
+}
 mod spacing;
 #[allow(unused_imports)]
 use spacing::*;
-pub use spacing::{DENSITIES, density, set_density};
+pub use spacing::{BORDER_WIDTH, DENSITIES, SPACE_L, SPACE_M, SPACE_S, SPACE_XL, SPACE_XS, density, fit_width, set_density, size};
 pub use spacing::{
-    GAP, LABEL_W, ROW_H, autofocus, cell_label, enter_ctx, enter_pressed, esc_pressed, focus, grid, hit_rules, row, sbtn, sbtn_on,
-    spacing_rules, submitted, pressed_outside_windows,
+    GAP, LABEL_W, MODAL_W, ROW_H, autofocus, cell_label, enter_ctx, enter_pressed, esc_pressed, focus, grid, hit_rules,
+    pressed_outside_windows, row, sbtn, sbtn_on, spacing_rules, submitted,
 };
 
-pub const DEEP: Color32 = Color32::from_rgb(11, 8, 8);
-pub const INK0: Color32 = Color32::from_rgb(9, 7, 6);
-pub const INK1: Color32 = Color32::from_rgb(17, 13, 12);
-pub const INK2: Color32 = Color32::from_rgb(27, 21, 19);
-pub const INK3: Color32 = Color32::from_rgb(43, 33, 30);
-pub const LINE: Color32 = Color32::from_rgb(52, 40, 35);
-pub const BONE: Color32 = Color32::from_rgb(246, 236, 224);
-pub const BONE2: Color32 = Color32::from_rgb(206, 189, 175);
-pub const BONE3: Color32 = Color32::from_rgb(160, 140, 128);
-pub const EMBER: Color32 = Color32::from_rgb(255, 122, 46);
-pub const EMBER_HI: Color32 = Color32::from_rgb(255, 166, 92);
-pub const EMBER_DIM: Color32 = Color32::from_rgb(150, 60, 24);
-pub const TEAL: Color32 = Color32::from_rgb(63, 196, 178);
-pub const MOSS: Color32 = Color32::from_rgb(150, 214, 110);
-pub const RUST: Color32 = Color32::from_rgb(226, 84, 60);
-
-pub fn a(c: Color32, alpha: u8) -> Color32 {
-    Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), alpha)
+/// A role with transparency: `a(ACCENT, 70)`.
+pub const fn a(c: Color32, alpha: u8) -> Color32 {
+    Color32::from_rgba_unmultiplied_const(c.r(), c.g(), c.b(), alpha)
 }
 static DEV: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub fn dev() -> bool {
@@ -66,41 +106,8 @@ pub fn toggle_dev() -> bool {
 }
 pub fn empty_state(ui: &mut egui::Ui, rect: Rect, title: &str, body: &str, buttons: &[&str]) -> Option<usize> {
     heat_lines(ui, rect, 1.0);
-    let mut out = None;
-    let w = 460.0f32.min(rect.width() - 24.0);
-    let r = Rect::from_center_size(rect.center(), vec2(w, 210.0));
-    ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
-        ui.vertical_centered(|ui| {
-            let badge = buttons.first().map(|b| infer_glyph(b)).filter(|g| !g.is_empty()).unwrap_or("star");
-            let (hole, _) = ui.allocate_exact_size(vec2(52.0, 52.0), egui::Sense::hover());
-            ui.painter().circle_filled(hole.center(), 26.0, a(EMBER, 28));
-            ui.painter().circle_stroke(hole.center(), 26.0, Stroke::new(1.2, a(EMBER, 120)));
-            glyph(ui.painter(), badge, hole.center(), EMBER_HI);
-            ui.add_space(8.0);
-            ui.label(egui::RichText::new(title).size(22.0).color(BONE));
-            if !body.is_empty() {
-                ui.add_space(4.0);
-                ui.label(egui::RichText::new(body).color(BONE2));
-            }
-            ui.add_space(12.0);
-            ui.horizontal(|ui| {
-                let bw: f32 = buttons.iter().map(|b| b.len() as f32 * 7.5 + 56.0).sum();
-                ui.add_space(((ui.available_width() - bw) / 2.0).max(0.0));
-                for (i, b) in buttons.iter().enumerate() {
-                    let clicked = if i == 0 {
-                        primary_button(ui, "", b, "").clicked()
-                    } else {
-                        let g = infer_glyph(b);
-                        if g.is_empty() { ui.add(egui::Button::new(egui::RichText::new(*b).strong()).min_size(vec2(0.0, 30.0))).clicked() } else { quiet_button(ui, b, "").clicked() }
-                    };
-                    if clicked {
-                        out = Some(i);
-                    }
-                }
-            });
-        });
-    });
-    out
+    let badge = buttons.first().map(|b| infer_glyph(b)).filter(|g| !g.is_empty()).unwrap_or("");
+    state_card(ui, rect, StateKind::Empty, badge, title, body, buttons, "", "")
 }
 pub fn semibold() -> FontFamily {
     FontFamily::Name("semibold".into())
@@ -113,15 +120,34 @@ pub fn display() -> FontFamily {
 }
 pub fn card() -> egui::Frame {
     egui::Frame::new()
-        .fill(INK1)
+        .fill(FIELD)
         .inner_margin(egui::Margin::same(10))
         .outer_margin(egui::Margin::same(4))
         .corner_radius(CornerRadius::same(4))
-        .stroke(Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 236, 220, 34)))
-        .shadow(Shadow { offset: [0, 4], blur: 16, spread: 0, color: Color32::from_black_alpha(100) })
+        .stroke(Stroke::new(1.0, a(TEXT, 34)))
+        .shadow(card_shadow())
+}
+/// The shadow under a card or a floating dock.
+pub fn card_shadow() -> Shadow {
+    Shadow { offset: [0, 4], blur: 16, spread: 0, color: a(BACKGROUND, 100) }
 }
 pub fn bar_card() -> egui::Frame {
     card().inner_margin(egui::Margin::symmetric(10, 6))
+}
+/// A docked panel (docs/design.md, Redesign system): the dock fill, split from its neighbours and the window edges by
+/// a dark gap (half of size::SPLIT on each side), never an outline; an inset so its content never sits on the edge.
+pub fn dock() -> egui::Frame {
+    let inset = size::INSET as i8;
+    flush_dock().inner_margin(egui::Margin::same(inset))
+}
+/// A dock with no inset, for a panel frame (crate::ui::dock) that places its header, rows and footer itself.
+pub fn flush_dock() -> egui::Frame {
+    egui::Frame::new().fill(chrome(DOCK)).stroke(Stroke::new(size::SPLIT / 2.0, chrome(WINDOW_GAP)))
+}
+/// A docked bar (top bar, options, status): `dock` with less height.
+pub fn dock_bar() -> egui::Frame {
+    let (x, y) = (size::INSET as i8, (size::GAP_S + size::SPLIT) as i8);
+    dock().inner_margin(egui::Margin::symmetric(x, y))
 }
 
 pub fn no_substitutions(font: &[u8]) -> Vec<u8> {
@@ -197,18 +223,18 @@ pub fn apply(ctx: &egui::Context) {
 
     let mut style = (*ctx.global_style()).clone();
     style.text_styles = [
-        (TextStyle::Heading, FontId::new(13.0, semibold())),
-        (TextStyle::Body, FontId::new(13.0, FontFamily::Proportional)),
-        (TextStyle::Button, FontId::new(13.0, FontFamily::Name("medium".into()))),
-        (TextStyle::Small, FontId::new(12.0, FontFamily::Proportional)),
-        (TextStyle::Monospace, FontId::new(12.0, FontFamily::Monospace)),
+        (TextStyle::Heading, FontId::new(text::BODY, semibold())),
+        (TextStyle::Body, FontId::new(text::BODY, FontFamily::Proportional)),
+        (TextStyle::Button, FontId::new(text::BODY, FontFamily::Name("medium".into()))),
+        (TextStyle::Small, FontId::new(text::SMALL, FontFamily::Proportional)),
+        (TextStyle::Monospace, FontId::new(text::BODY, FontFamily::Monospace)),
     ]
     .into();
     spacing_rules(&mut style);
     hit_rules(&mut style);
     style.spacing.slider_width = 120.0;
     style.spacing.slider_rail_height = 4.0;
-    style.interaction.tooltip_delay = 0.35;
+    style.interaction.tooltip_delay = size::TOOLTIP_DELAY;
     style.spacing.indent = 16.0;
     style.spacing.scroll.bar_width = 10.0;
     style.spacing.scroll.floating = false;
@@ -229,56 +255,58 @@ pub fn apply(ctx: &egui::Context) {
     let v = &mut style.visuals;
     *v = egui::Visuals::dark();
     v.override_text_color = None;
-    v.panel_fill = INK1;
-    v.window_fill = INK2;
-    v.extreme_bg_color = INK0;
-    v.faint_bg_color = INK2;
-    v.code_bg_color = INK0;
-    v.window_stroke = Stroke::new(1.0, LINE);
-    v.hyperlink_color = TEAL;
-    v.warn_fg_color = WARN;
+    v.panel_fill = DOCK;
+    v.window_fill = DOCK;
+    v.extreme_bg_color = FIELD;
+    v.faint_bg_color = PANEL_HEADER;
+    v.code_bg_color = FIELD;
+    v.window_stroke = Stroke::new(1.0, SEPARATOR);
+    v.hyperlink_color = INFO;
+    v.warn_fg_color = WARNING;
     v.error_fg_color = DANGER;
     v.window_corner_radius = CornerRadius::same(4);
     v.menu_corner_radius = CornerRadius::same(3);
-    v.window_shadow = Shadow { offset: [0, 12], blur: 32, spread: 0, color: Color32::from_black_alpha(120) };
-    v.popup_shadow = Shadow { offset: [0, 6], blur: 18, spread: 0, color: Color32::from_black_alpha(110) };
-    v.selection.bg_fill = Color32::from_rgb(214, 86, 24);
-    v.selection.stroke = Stroke::new(1.0, Color32::from_rgb(255, 240, 230));
+    v.window_shadow = Shadow { offset: [0, 12], blur: 32, spread: 0, color: a(BACKGROUND, 120) };
+    v.popup_shadow = Shadow { offset: [0, 6], blur: 18, spread: 0, color: a(BACKGROUND, 110) };
+    v.selection.bg_fill = ACCENT_FILL;
+    v.selection.stroke = Stroke::new(FOCUS_RING_WIDTH, TEXT);
     v.slider_trailing_fill = true;
     v.handle_shape = egui::style::HandleShape::Circle;
-    v.weak_text_color = Some(BONE3);
+    v.weak_text_color = Some(TEXT_MUTED);
     v.striped = false;
-    v.text_cursor.stroke = Stroke::new(2.0, EMBER_HI);
+    v.text_cursor.stroke = Stroke::new(2.0, ACCENT);
     let r = CornerRadius::same(3);
-    let edge = |al: u8| Stroke::new(1.0, Color32::from_white_alpha(al));
     let w = &mut v.widgets;
-    w.noninteractive.bg_fill = INK1;
-    w.noninteractive.weak_bg_fill = INK1;
-    w.noninteractive.bg_stroke = Stroke::new(1.0, LINE);
-    w.noninteractive.fg_stroke = Stroke::new(1.0, BONE2);
+    w.noninteractive.bg_fill = DOCK;
+    w.noninteractive.weak_bg_fill = DOCK;
+    w.noninteractive.bg_stroke = Stroke::new(1.0, SEPARATOR);
+    w.noninteractive.fg_stroke = Stroke::new(1.0, TEXT_SECONDARY);
     w.noninteractive.corner_radius = r;
-    w.inactive.bg_fill = INK3;
-    w.inactive.weak_bg_fill = INK3;
-    w.inactive.bg_stroke = edge(14);
-    w.inactive.fg_stroke = Stroke::new(1.0, BONE);
+    w.inactive.bg_fill = CONTROL;
+    w.inactive.weak_bg_fill = CONTROL;
+    // Quiet chrome: a control is found by its fill, not an outline (Redesign system; replaces QA-0018's outlines).
+    w.inactive.bg_stroke = Stroke::NONE;
+    w.inactive.fg_stroke = Stroke::new(1.0, TEXT);
     w.inactive.corner_radius = r;
-    w.hovered.bg_fill = Color32::from_rgb(58, 45, 41);
-    w.hovered.weak_bg_fill = Color32::from_rgb(58, 45, 41);
-    w.hovered.bg_stroke = Stroke::new(1.0, a(EMBER, 110));
-    w.hovered.fg_stroke = Stroke::new(1.5, Color32::WHITE);
+    w.hovered.bg_fill = HOVER;
+    w.hovered.weak_bg_fill = HOVER;
+    w.hovered.bg_stroke = Stroke::NONE;
+    w.hovered.fg_stroke = Stroke::new(1.5, TEXT);
     w.hovered.corner_radius = r;
     w.hovered.expansion = 0.0;
-    w.active.bg_fill = Color32::from_rgb(74, 57, 51);
-    w.active.weak_bg_fill = Color32::from_rgb(74, 57, 51);
-    w.active.bg_stroke = Stroke::new(1.0, a(EMBER_HI, 170));
-    w.active.fg_stroke = Stroke::new(1.5, Color32::WHITE);
+    w.active.bg_fill = SELECTED;
+    w.active.weak_bg_fill = SELECTED;
+    // Pressed and key focus share egui's active look; the edge keeps focus visible without the ember.
+    w.active.bg_stroke = Stroke::new(1.0, TEXT_SECONDARY);
+    w.active.fg_stroke = Stroke::new(1.5, TEXT);
     w.active.corner_radius = r;
     w.active.expansion = 0.0;
-    w.open.bg_fill = INK2;
-    w.open.weak_bg_fill = INK2;
-    w.open.bg_stroke = Stroke::new(1.0, LINE);
-    w.open.fg_stroke = Stroke::new(1.0, BONE);
+    w.open.bg_fill = SELECTED;
+    w.open.weak_bg_fill = SELECTED;
+    w.open.bg_stroke = Stroke::NONE;
+    w.open.fg_stroke = Stroke::new(1.0, TEXT);
     w.open.corner_radius = r;
+    style.interaction.selectable_labels = false;
     let style: std::sync::Arc<egui::Style> = style.into();
     ctx.set_style_of(egui::Theme::Dark, style.clone());
     ctx.set_style_of(egui::Theme::Light, style);
@@ -295,11 +323,11 @@ pub fn kiln_mark(p: &Painter, c: Pos2, s: f32, heat: f32) {
         arch.push(pos2(c.x + 14.0 * s * t.cos(), c.y - 3.0 * s - 14.0 * s * t.sin()));
     }
     arch.push(pos2(c.x + 14.0 * s, c.y + 15.0 * s));
-    p.add(Shape::line(arch, Stroke::new(2.4 * s.max(0.7), BONE2)));
+    p.add(Shape::line(arch, Stroke::new(2.4 * s.max(0.7), TEXT_SECONDARY)));
     let h = 1.0 + heat.clamp(0.0, 1.0) * 0.22;
     let q = |x: f32, y: f32| pos2(c.x + x * s, c.y + 13.0 * s - (13.0 - y) * s * h);
-    p.add(Shape::convex_polygon(vec![q(0.0, -5.0), q(5.2, 5.0), q(2.6, 13.0), q(-2.6, 13.0), q(-5.2, 5.0)], EMBER, Stroke::NONE));
-    p.add(Shape::convex_polygon(vec![q(0.0, 2.0), q(2.4, 7.5), q(0.0, 13.0), q(-2.4, 7.5)], EMBER_HI, Stroke::NONE));
+    p.add(Shape::convex_polygon(vec![q(0.0, -5.0), q(5.2, 5.0), q(2.6, 13.0), q(-2.6, 13.0), q(-5.2, 5.0)], ACCENT, Stroke::NONE));
+    p.add(Shape::convex_polygon(vec![q(0.0, 2.0), q(2.4, 7.5), q(0.0, 13.0), q(-2.4, 7.5)], ACCENT, Stroke::NONE));
 }
 
 pub fn logo(ui: &mut egui::Ui) {
@@ -313,7 +341,7 @@ pub fn logo(ui: &mut egui::Ui) {
         arch.push(pos2(c.x + 14.0 * s * t.cos(), c.y - 3.0 * s - 14.0 * s * t.sin()));
     }
     arch.push(pos2(c.x + 14.0 * s, c.y + 15.0 * s));
-    p.add(Shape::line(arch, Stroke::new(2.4, BONE2)));
+    p.add(Shape::line(arch, Stroke::new(2.4, TEXT_SECONDARY)));
     p.add(Shape::convex_polygon(
         vec![
             pos2(c.x, c.y - 3.0),
@@ -322,30 +350,37 @@ pub fn logo(ui: &mut egui::Ui) {
             pos2(c.x - 1.8, c.y + 9.0),
             pos2(c.x - 3.5, c.y + 4.0),
         ],
-        EMBER,
+        ACCENT,
         Stroke::NONE,
     ));
     p.add(Shape::convex_polygon(
         vec![pos2(c.x, c.y + 2.0), pos2(c.x + 1.6, c.y + 5.5), pos2(c.x, c.y + 9.0), pos2(c.x - 1.6, c.y + 5.5)],
-        EMBER_HI,
+        ACCENT,
         Stroke::NONE,
     ));
     p.text(
         pos2(rect.min.x + 38.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
         "KILN",
-        FontId::new(16.0, FontFamily::Name("logo".into())),
-        BONE,
+        // The wordmark in its own logo font: drawn at the heading size, it is not a text role of its own.
+        FontId::new(text::HEADING, FontFamily::Name("logo".into())),
+        TEXT,
     );
 }
 
 pub fn terminal(ui: &mut egui::Ui, id: &str, lines: &[String], height: f32) {
-    egui::Frame::new().fill(INK0).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
+    egui::Frame::new().fill(BACKGROUND).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         egui::ScrollArea::vertical().id_salt(id).max_height(height).stick_to_bottom(true).auto_shrink([false, true]).show(ui, |ui| {
             for line in lines.iter().rev().take(300).rev() {
-                let colour = if line.starts_with("fatal") { DANGER } else if line.starts_with('$') { EMBER_HI } else { BONE2 };
-                ui.add(egui::Label::new(egui::RichText::new(line).monospace().size(12.0).color(colour)).wrap());
+                let colour = if line.starts_with("fatal") {
+                    DANGER
+                } else if line.starts_with('$') {
+                    ACCENT
+                } else {
+                    TEXT_SECONDARY
+                };
+                ui.add(egui::Label::new(egui::RichText::new(line).monospace().size(text::BODY).color(colour)).wrap());
             }
         });
     });
@@ -364,12 +399,31 @@ pub fn enabled_group<R>(ui: &mut egui::Ui, enabled: bool, why: &str, add: impl F
 mod glyph_tests;
 
 #[cfg(test)]
+#[path = "../../tests/unit/ui/theme/row_tests.rs"]
+mod row_tests;
+
+#[cfg(test)]
 #[path = "../../tests/unit/ui/theme/overlap_tests.rs"]
 mod overlap_tests;
 
 #[cfg(test)]
+#[path = "../../tests/unit/ui/theme/colour_tests.rs"]
+mod colour_tests;
+#[cfg(test)]
+#[path = "../../tests/unit/ui/theme/contrast_tests.rs"]
+mod contrast_tests;
+#[cfg(test)]
+#[path = "../../tests/unit/ui/theme/keys_tests.rs"]
+mod keys_tests;
+#[cfg(test)]
+#[path = "../../tests/unit/ui/theme/literal_tests.rs"]
+mod literal_tests;
+#[cfg(test)]
 #[path = "../../tests/unit/ui/theme/spacing_tests.rs"]
 mod spacing_tests;
 #[cfg(test)]
-#[path = "../../tests/unit/ui/type_scale.rs"]
+#[path = "../../tests/unit/ui/theme/states_tests.rs"]
+mod states_tests;
+#[cfg(test)]
+#[path = "../../tests/unit/ui/theme/type_scale.rs"]
 mod type_scale_tests;

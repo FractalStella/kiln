@@ -21,3 +21,23 @@ fn every_pattern_draws_something_different_and_cheaply() {
         assert_eq!(changed, moves, "{id} moves only if it is listed as moving");
     }
 }
+
+#[test]
+fn heat_lines_hold_still_after_a_late_frame() {
+    let ctx = egui::Context::default();
+    let rect = Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(400.0, 300.0));
+    let frame = |time: f64, dt: f32| {
+        let raw = egui::RawInput { time: Some(time), predicted_dt: dt, ..Default::default() };
+        let mut out = None;
+        let _ = ctx.run_ui(raw, |ui| out = shape(ui.ctx(), rect, "contours", 1.0));
+        match out {
+            Some(Shape::Mesh(m)) => m.vertices.iter().map(|v| v.pos.x).sum::<f32>(),
+            _ => panic!("no heat lines drawn"),
+        }
+    };
+    // egui measures a frame's time from the previous one: a jump of a second is a late frame.
+    let _ = frame(1.0, 0.016);
+    let before = frame(1.016, 0.016);
+    assert_eq!(frame(2.0, 0.016), before, "after a late frame the lines stay where they were");
+    assert_ne!(frame(2.016, 0.016), before, "on time again: the lines move on");
+}

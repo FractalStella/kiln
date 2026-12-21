@@ -496,16 +496,16 @@ fn generic_classes_and_methods_compile_with_their_type_names_erased() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_ref_out_and_operator_overloads_run_in_the_engine() {
-    let Some(engine) = crate::lint_worker::engine_binary() else { return };
+    let Some(engine) = crate::platform::engine::binary() else { return };
     let source = "public partial class Check : SceneTree\n{\n    public class Money\n    {\n        public int cents = 0;\n        public static Money Of(int c)\n        {\n            var m = new Money();\n            m.cents = c;\n            return m;\n        }\n        public static Money operator +(Money a, Money b)\n        {\n            return Money.Of(a.cents + b.cents);\n        }\n        public static bool operator ==(Money a, Money b)\n        {\n            return a.cents == b.cents;\n        }\n    }\n    public void Swap(ref int a, ref int b)\n    {\n        var held = a;\n        a = b;\n        b = held;\n    }\n    public bool TryHalf(int n, out int half)\n    {\n        half = n / 2;\n        return n % 2 == 0;\n    }\n    public void _Initialize()\n    {\n        var x = 1;\n        var y = 2;\n        Swap(ref x, ref y);\n        if (TryHalf(8, out var h))\n        {\n            GD.Print(\"HALF \", h);\n        }\n        Money total = Money.Of(5);\n        total += Money.Of(7);\n        var same = total == Money.Of(12);\n        GD.Print(\"RESULT \", x, \" \", y, \" \", total.cents, \" \", same);\n        Quit();\n    }\n}\n";
     let (made, _) = compile(source, Style::Cs).unwrap();
     let folder = std::env::temp_dir().join(format!("kiln-lower-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(folder.join("project.godot"), "config_version=5\n").unwrap();
+    std::fs::write(folder.join("game.kgame"), "config_version=5\n").unwrap();
     std::fs::write(folder.join("check.gd"), &made).unwrap();
-    let out = crate::engine_command::engine_command(&engine)
+    let out = crate::quiet_command::quiet_command(&engine)
         .args(["--headless", "--path"])
         .arg(&folder)
         .args(["--script", "res://check.gd"])
@@ -532,7 +532,8 @@ fn valid_lambdas_and_null_ternaries_are_not_errors() {
         "extends Node\nfunc row(a: String, f: Callable, id: String) -> void:\n\tpass\nfunc _ready() -> void:\n\tfor id in [\"a\"]:\n\t\trow(\"x\", func() -> void:\n\t\t\tvar r := 1\n\t\t\tif r > 0:\n\t\t\t\tprint(r)\n\t\t\tprint(2), id)\n\tprint(\"after\")\n",
         "extends Node\nfunc f(root: Node = null) -> void:\n\tvar scene := root if root != null else (get_tree().current_scene if is_inside_tree() else null)\n\tprint(scene)\n",
     ] {
-        let errors: Vec<String> = ide::lint(src, Style::Gd, &db(), &[]).into_iter().filter(|d| !d.warn).map(|d| format!("{}: {}", d.line + 1, d.msg)).collect();
+        let errors: Vec<String> =
+            ide::lint(src, Style::Gd, &db(), &[]).into_iter().filter(|d| !d.warn).map(|d| format!("{}: {}", d.line + 1, d.msg)).collect();
         assert!(errors.is_empty(), "{src}\n{errors:?}");
     }
 }

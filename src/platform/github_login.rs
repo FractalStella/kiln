@@ -1,6 +1,6 @@
 use crate::{
-    tabs::projects::{net, remote},
-    tabs::{Level, notify},
+    modules::git::tabs::projects::{net, remote},
+    modules::{Level, notify},
     theme,
 };
 use eframe::egui::{self, RichText};
@@ -26,15 +26,17 @@ struct State {
     why: String,
     token: String,
     problem: String,
-    checking: Option<mpsc::Receiver<Result<(String, String), String>>>,
+    checking: Option<mpsc::Receiver<anyhow::Result<(String, String)>>>,
     device: Option<(remote::Device, Instant)>,
-    polling: Option<mpsc::Receiver<Result<remote::Poll, String>>>,
-    starting: Option<mpsc::Receiver<Result<remote::Device, String>>>,
+    polling: Option<mpsc::Receiver<anyhow::Result<remote::Poll>>>,
+    starting: Option<mpsc::Receiver<anyhow::Result<remote::Device>>>,
     other_ways: bool,
+    then: Vec<&'static str>,
 }
 
 static OPEN: Mutex<Option<State>> = Mutex::new(None);
 static SIGNED_IN: AtomicU64 = AtomicU64::new(0);
+static READY: Mutex<Vec<&'static str>> = Mutex::new(vec![]);
 
 pub fn generation() -> u64 {
     SIGNED_IN.load(Ordering::Relaxed)
@@ -64,6 +66,26 @@ pub fn ask(why: &str) {
         open.get_or_insert_with(State::default).why = why.to_string();
     }
 }
+/// `ask`, and once the user is signed in `ready(then)` answers true once, so the button that asked carries on by itself.
+pub fn ask_then(why: &str, then: &'static str) {
+    if let Ok(mut ready) = READY.lock() {
+        ready.clear();
+    }
+    if let Ok(mut open) = OPEN.lock() {
+        let state = open.get_or_insert_with(State::default);
+        state.why = why.to_string();
+        if !state.then.contains(&then) {
+            state.then.push(then);
+        }
+    }
+}
+/// Whether a sign-in asked for with `ask_then(_, then)` has just finished; true only once.
+pub fn ready(then: &str) -> bool {
+    let Ok(mut ready) = READY.lock() else { return false };
+    let Some(i) = ready.iter().position(|t| *t == then) else { return false };
+    ready.remove(i);
+    true
+}
 pub fn ask_if_auth(message: &str) -> bool {
     let auth = is_auth_error(message);
     if auth {
@@ -84,7 +106,7 @@ fn check(token: String, state: &mut State, ctx: &egui::Context) {
 }
 
 fn from_command_line() -> Option<String> {
-    let out = crate::engine_command::engine_command("gh").args(["auth", "token"]).output().ok().filter(|o| o.status.success())?;
+    let out = crate::quiet_command::quiet_command("gh").args(["auth", "token"]).output().ok().filter(|o| o.status.success())?;
     Some(String::from_utf8_lossy(&out.stdout).trim().to_string()).filter(|t| !t.is_empty())
 }
 
@@ -109,10 +131,17 @@ pub fn window(ctx: &egui::Context) {
                 cfg.login = name.clone();
                 net::save(&cfg);
                 SIGNED_IN.fetch_add(1, Ordering::Relaxed);
-                notify(Level::Success, format!("Signed in to GitHub as {name}. Try that again"));
+                if state.then.is_empty() {
+                    notify(Level::Success, format!("Signed in to GitHub as {name}. Try that again"));
+                } else {
+                    notify(Level::Success, format!("Signed in to GitHub as {name}"));
+                    if let Ok(mut ready) = READY.lock() {
+                        ready.append(&mut state.then);
+                    }
+                }
                 close = true;
             }
-            Err(e) => state.problem = e,
+            Err(e) => state.problem = format!("{e:#}"),
         }
     }
     if let Some(rx) = &state.starting
@@ -125,7 +154,7 @@ pub fn window(ctx: &egui::Context) {
                 ctx.copy_text(d.user_code.clone());
                 state.device = Some((d, Instant::now()));
             }
-            Err(e) => state.problem = e,
+            Err(e) => state.problem = format!("{e:#}"),
         }
     }
     if let Some(rx) = &state.polling
@@ -149,7 +178,7 @@ pub fn window(ctx: &egui::Context) {
             }
             Err(e) => {
                 state.device = None;
-                state.problem = e;
+                state.problem = format!("{e:#}");
             }
         }
     }
@@ -173,18 +202,24 @@ pub fn window(ctx: &egui::Context) {
             let _ = tx.send(remote::device_poll(&client, &device));
         });
     }
-    let shown = egui::Modal::new(egui::Id::new("kiln_github_login")).show(ctx, |ui| {
+    let shown = egui::Modal::new(egui::Id::unique("kiln_github_login")).show(ctx, |ui| {
         theme::window_heat(ui);
         ui.set_width(460.0f32.min(ctx.content_rect().width() - 60.0));
         ui.heading("Sign in to GitHub");
         if !state.why.is_empty() {
-            ui.add(egui::Label::new(RichText::new(&state.why).small().color(theme::BONE3)).wrap());
+            ui.add(egui::Label::new(RichText::new(&state.why).small().color(theme::TEXT_MUTED)).wrap());
         }
         ui.add_space(8.0);
         let busy = state.checking.is_some() || state.starting.is_some();
         if let Some((d, _)) = &state.device {
             ui.label("Type this code on the GitHub page that opened (it is already copied):");
-            ui.label(RichText::new(&d.user_code).monospace().size(22.0).color(theme::EMBER_HI));
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(&d.user_code).monospace().size(crate::theme::text::TITLE).color(theme::ACCENT));
+                if crate::theme::btn(ui, "Copy code").clicked() {
+                    ui.ctx().copy_text(d.user_code.clone());
+                    notify(Level::Success, "Code copied");
+                }
+            });
             ui.horizontal(|ui| {
                 ui.spinner();
                 ui.label("Waiting for GitHub…");
@@ -213,31 +248,30 @@ pub fn window(ctx: &egui::Context) {
             }
             ui.add_space(8.0);
             ui.separator();
-            if ui.selectable_label(state.other_ways, "Other ways to sign in").clicked() {
+            if crate::theme::kit::selectable_label(ui, state.other_ways, "Other ways to sign in").clicked() {
                 state.other_ways = !state.other_ways;
             }
             if state.other_ways {
-                if !client.is_empty() && ui.add_enabled(!busy, egui::Button::new("Use my GitHub CLI sign-in")).clicked() {
+                if !client.is_empty() && ui.add_enabled(!busy, crate::theme::kit::Button::new("Use my GitHub CLI sign-in")).clicked() {
                     use_cli = true;
                 }
                 ui.label("Or use an access key:");
-                if ui
-                    .button("Open GitHub to make a key")
+                if crate::theme::btn_any(ui, "Open GitHub to make a key")
                     .on_hover_text("Opens the page with the right box already ticked. Press 'Generate token' there, then copy it")
                     .clicked()
                 {
                     open_page(TOKEN_PAGE);
                 }
                 let field = ui.add(
-                    egui::TextEdit::singleline(&mut state.token)
-                        .id(egui::Id::new("github_login_token"))
+                    crate::theme::kit::TextEdit::singleline(&mut state.token)
+                        .id(egui::Id::unique("github_login_token"))
                         .password(true)
                         .hint_text("Paste the key here")
                         .desired_width(f32::INFINITY),
                 );
                 let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 if (ui
-                    .add_enabled(!busy && !state.token.trim().is_empty(), egui::Button::new("Sign in with this key"))
+                    .add_enabled(!busy && !state.token.trim().is_empty(), crate::theme::kit::Button::new("Sign in with this key"))
                     .on_disabled_hover_text("Paste a key first, or wait for the check to finish")
                     .clicked()
                     || enter)
@@ -271,7 +305,7 @@ pub fn window(ctx: &egui::Context) {
             });
         }
         if !state.problem.is_empty() {
-            ui.add(egui::Label::new(RichText::new(&state.problem).color(theme::WARN)).wrap());
+            ui.add(egui::Label::new(RichText::new(&state.problem).color(theme::WARNING)).wrap());
         }
         ui.add_space(6.0);
         if crate::theme::btn(ui, "Cancel").clicked() {

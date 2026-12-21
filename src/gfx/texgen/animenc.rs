@@ -376,10 +376,6 @@ pub fn quantize_n(c: &Clip, dither: bool, max: usize, reserve: bool) -> Quantize
     Quantized { palette, transparent, frames }
 }
 
-fn lzw(indices: &[u8]) -> Result<Vec<u8>> {
-    let mut enc = weezl::encode::Encoder::new(weezl::BitOrder::Lsb, 8);
-    enc.encode(indices).map_err(|e| anyhow::anyhow!("lzw: {e}"))
-}
 pub fn gif(c: &Clip) -> Result<Vec<u8>> {
     gif_opts(c, true)
 }
@@ -510,150 +506,69 @@ pub fn gif_with(c: &Clip, o: &GifOpts) -> Result<Vec<u8>> {
             (x0, y0, x1, y1, px, if crop { 2 } else { 1 })
         })
         .collect();
-    let lz: Vec<Result<Vec<u8>>> = rects.par_iter().map(|r| lzw(&r.4)).collect();
-    let mut o_ = Vec::with_capacity(lz.iter().map(|b| b.as_ref().map_or(0, |b| b.len())).sum::<usize>() + 1024);
-    let o2 = &mut o_;
-    o2.extend_from_slice(b"GIF89a");
-    o2.extend_from_slice(&(c.w as u16).to_le_bytes());
-    o2.extend_from_slice(&(c.h as u16).to_le_bytes());
-    o2.extend_from_slice(&[0xF7, tr, 0]);
-    for i in 0..256 {
-        o2.extend_from_slice(&q.palette.get(i).copied().unwrap_or([0, 0, 0]));
-    }
-    if !o.once {
-        o2.extend_from_slice(&[0x21, 0xFF, 0x0B]);
-        o2.extend_from_slice(b"NETSCAPE2.0");
-        o2.extend_from_slice(&[3, 1, 0, 0, 0]);
-    }
-    for (i, data) in lz.into_iter().enumerate() {
-        let data = data?;
-        let (x0, y0, x1, y1, _, disp) = &rects[i];
-        let packed = (disp << 2) | q.transparent.is_some() as u8;
-        o2.extend_from_slice(&[0x21, 0xF9, 4, packed]);
-        o2.extend_from_slice(&delays[i].to_le_bytes());
-        o2.extend_from_slice(&[tr, 0]);
-        o2.push(0x2C);
-        for v in [*x0, *y0, x1 - x0, y1 - y0] {
-            o2.extend_from_slice(&(v as u16).to_le_bytes());
+    // Frames are compressed in parallel, then written in order by the gif crate.
+    let frames: Vec<gif::Frame> = rects
+        .into_par_iter()
+        .enumerate()
+        .map(|(i, (x0, y0, x1, y1, px, disp))| {
+            let mut f = gif::Frame {
+                left: x0 as u16,
+                top: y0 as u16,
+                width: (x1 - x0) as u16,
+                height: (y1 - y0) as u16,
+                delay: delays[i],
+                dispose: if disp == 2 { gif::DisposalMethod::Background } else { gif::DisposalMethod::Keep },
+                transparent: q.transparent,
+                buffer: std::borrow::Cow::Owned(px),
+                ..Default::default()
+            };
+            f.make_lzw_pre_encoded();
+            f
+        })
+        .collect();
+    let palette: Vec<u8> = (0..256).flat_map(|i| q.palette.get(i).copied().unwrap_or([0, 0, 0])).collect();
+    let mut out = Vec::new();
+    {
+        let mut enc = gif::Encoder::new(&mut out, c.w as u16, c.h as u16, &palette)?;
+        if !o.once {
+            enc.set_repeat(gif::Repeat::Infinite)?;
         }
-        o2.push(0);
-        o2.push(8);
-        for chunk in data.chunks(255) {
-            o2.push(chunk.len() as u8);
-            o2.extend_from_slice(chunk);
+        for f in &frames {
+            enc.write_lzw_pre_encoded_frame(f)?;
         }
-        o2.push(0);
     }
-    o2.push(0x3B);
-    Ok(o_)
+    Ok(out)
 }
 
-fn chunk(o: &mut Vec<u8>, ty: &[u8; 4], data: &[u8]) {
-    o.extend_from_slice(&(data.len() as u32).to_be_bytes());
-    o.extend_from_slice(ty);
-    o.extend_from_slice(data);
-    let mut c = flate2::Crc::new();
-    c.update(ty);
-    c.update(data);
-    o.extend_from_slice(&c.sum().to_be_bytes());
-}
-fn paeth(a: u8, b: u8, c: u8) -> u8 {
-    let (ia, ib, ic) = (a as i32, b as i32, c as i32);
-    let p = ia + ib - ic;
-    let (pa, pb, pc) = ((p - ia).abs(), (p - ib).abs(), (p - ic).abs());
-    if pa <= pb && pa <= pc {
-        a
-    } else if pb <= pc {
-        b
-    } else {
-        c
-    }
-}
-fn deflate_frame(w: usize, h: usize, px: &[u8]) -> Vec<u8> {
-    use std::io::Write;
-    let stride = w * 4;
-    let mut raw = Vec::with_capacity((stride + 1) * h);
-    let zero = vec![0u8; stride];
-    let mut cand: [Vec<u8>; 5] = std::array::from_fn(|_| vec![0u8; stride]);
-    for y in 0..h {
-        let row = &px[y * stride..(y + 1) * stride];
-        let up = if y > 0 { &px[(y - 1) * stride..y * stride] } else { &zero[..] };
-        for i in 0..stride {
-            let a = if i >= 4 { row[i - 4] } else { 0 };
-            let b = up[i];
-            let cc = if i >= 4 { up[i - 4] } else { 0 };
-            let x = row[i];
-            cand[0][i] = x;
-            cand[1][i] = x.wrapping_sub(a);
-            cand[2][i] = x.wrapping_sub(b);
-            cand[3][i] = x.wrapping_sub(((a as u16 + b as u16) / 2) as u8);
-            cand[4][i] = x.wrapping_sub(paeth(a, b, cc));
-        }
-        let best = (0..5).min_by_key(|k| cand[*k].iter().map(|v| (*v as i8).unsigned_abs() as u32).sum::<u32>()).unwrap();
-        raw.push(best as u8);
-        raw.extend_from_slice(&cand[best]);
-    }
-    let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::new(6));
-    let _ = z.write_all(&raw);
-    z.finish().unwrap_or_default()
-}
 pub fn apng(c: &Clip) -> Result<Vec<u8>> {
     if c.frames.is_empty() {
         bail!("no frames");
     }
-    let (w, h) = (c.w as usize, c.h as usize);
-    let comp: Vec<Vec<u8>> = c
-        .frames
-        .par_iter()
-        .map(|f| {
+    let mut out = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut out, c.w, c.h);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.set_animated(c.frames.len() as u32, 0)?;
+        enc.set_dispose_op(png::DisposeOp::Background)?;
+        enc.set_blend_op(png::BlendOp::Source)?;
+        let mut w = enc.write_header()?;
+        for (i, f) in c.frames.iter().enumerate() {
+            // Fully transparent pixels are made black too: same picture, and they compress better.
             let mut f = f.clone();
-            for p in f.chunks_exact_mut(4) {
-                if p[3] == 0 {
-                    p[0] = 0;
-                    p[1] = 0;
-                    p[2] = 0;
-                }
+            for p in f.chunks_exact_mut(4).filter(|p| p[3] == 0) {
+                p[..3].fill(0);
             }
-            deflate_frame(w, h, &f)
-        })
-        .collect();
-    let mut o = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
-    let mut ihdr = Vec::new();
-    ihdr.extend_from_slice(&c.w.to_be_bytes());
-    ihdr.extend_from_slice(&c.h.to_be_bytes());
-    ihdr.extend_from_slice(&[8, 6, 0, 0, 0]);
-    chunk(&mut o, b"IHDR", &ihdr);
-    let mut actl = Vec::new();
-    actl.extend_from_slice(&(c.frames.len() as u32).to_be_bytes());
-    actl.extend_from_slice(&0u32.to_be_bytes());
-    chunk(&mut o, b"acTL", &actl);
-    let mut seq = 0u32;
-    for (i, z) in comp.iter().enumerate() {
-        let mut f = Vec::new();
-        f.extend_from_slice(&seq.to_be_bytes());
-        seq += 1;
-        f.extend_from_slice(&c.w.to_be_bytes());
-        f.extend_from_slice(&c.h.to_be_bytes());
-        f.extend_from_slice(&[0; 8]);
-        f.extend_from_slice(&(c.delays_ms[i].round().clamp(1.0, 65535.0) as u16).to_be_bytes());
-        f.extend_from_slice(&1000u16.to_be_bytes());
-        f.push(1);
-        f.push(0);
-        chunk(&mut o, b"fcTL", &f);
-        if i == 0 {
-            chunk(&mut o, b"IDAT", z);
-        } else {
-            let mut d = seq.to_be_bytes().to_vec();
-            seq += 1;
-            d.extend_from_slice(z);
-            chunk(&mut o, b"fdAT", &d);
+            w.set_frame_delay(c.delays_ms[i].round().clamp(1.0, 65535.0) as u16, 1000)?;
+            w.write_image_data(&f)?;
         }
+        w.finish()?;
     }
-    chunk(&mut o, b"IEND", &[]);
-    Ok(o)
+    Ok(out)
 }
 
 const MAX_SHEET: u32 = 8192;
+
 pub fn grid_cells(n: u32) -> (u32, u32, u32) {
     let n = n.max(2);
     let cols = (n as f32).sqrt().ceil() as u32;
@@ -698,7 +613,7 @@ pub fn save_texture_anim(gpu: &Gpu, src: &LabTex, g: &Graph, name: &str, fpx: u3
     match texture_anim_tex(gpu, src, g, fpx, fps, secs, f) {
         Ok(b) => {
             let (n, label, ext) = (format!("{name}.{}", f.ext()), f.label().to_string(), f.ext().to_string());
-            crate::tabs::fd::save_bytes(move || crate::tabs::fd::Dialog::new().add_filter(label, &[ext.as_str()]).set_file_name(&n), b);
+            crate::ui::files::save_bytes(move || crate::ui::files::Dialog::new().add_filter(label, &[ext.as_str()]).set_file_name(&n), b);
             None
         }
         Err(e) => Some(format!("{} export failed: {e}", f.label())),

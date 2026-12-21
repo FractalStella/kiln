@@ -25,10 +25,10 @@ impl FindBar {
     }
 }
 
-pub fn pattern(q: &Query) -> Result<regex::Regex, String> {
+pub fn pattern(q: &Query) -> anyhow::Result<regex::Regex> {
     let core = if q.regex { q.text.clone() } else { regex::escape(&q.text) };
     let core = if q.word { format!(r"\b{core}\b") } else { core };
-    regex::RegexBuilder::new(&core).case_insensitive(!q.case).multi_line(true).build().map_err(|e| e.to_string())
+    regex::RegexBuilder::new(&core).case_insensitive(!q.case).multi_line(true).build().map_err(anyhow::Error::from)
 }
 
 fn char_at(text: &str, byte: usize) -> usize {
@@ -68,7 +68,11 @@ pub fn step(t: &mut Target, q: &Query, back: bool) {
         return;
     }
     let at = *t.cursor;
-    let pick = if back { hits.iter().rev().find(|h| h.0 < at.saturating_sub(1)).or(hits.last()) } else { hits.iter().find(|h| h.0 > at).or(hits.first()) };
+    let pick = if back {
+        hits.iter().rev().find(|h| h.0 < at.saturating_sub(1)).or(hits.last())
+    } else {
+        hits.iter().find(|h| h.0 > at).or(hits.first())
+    };
     if let Some(&(a, b)) = pick {
         *t.cursor = a;
         *t.goto = Some(super::text::line_col(t.text, a));
@@ -80,7 +84,11 @@ fn replace_one(t: &mut Target, q: &Query) {
     let hits = find_all(t.text, q);
     if let Some(&(a, b)) = hits.iter().find(|h| h.0 >= *t.cursor).or(hits.first()) {
         let piece: String = t.text.chars().skip(a).take(b - a).collect();
-        let with = if q.regex { pattern(q).map(|re| re.replace(&piece, q.with.as_str()).into_owned()).unwrap_or_default() } else { q.with.clone() };
+        let with = if q.regex {
+            pattern(q).map(|re| re.replace(&piece, q.with.as_str()).into_owned()).unwrap_or_default()
+        } else {
+            q.with.clone()
+        };
         super::text::splice(t.text, a, b, &with);
         *t.cursor = a + with.chars().count();
     }
@@ -93,7 +101,11 @@ pub fn bar_ui(ui: &mut egui::Ui, bar: &mut Option<FindBar>, t: &mut Target, id: 
     let (mut close, mut next, mut one, mut every) = (false, None::<bool>, false, false);
     let count = find_all(t.text, &fb.q).len();
     ui.horizontal(|ui| {
-        let r = ui.add(egui::TextEdit::singleline(&mut fb.q.text).desired_width(240.0).id(id).hint_text(if fb.line_mode { ":line" } else { "Find" }));
+        let r = ui.add(crate::theme::kit::TextEdit::singleline(&mut fb.q.text).desired_width(240.0).id(id).hint_text(if fb.line_mode {
+            ":line"
+        } else {
+            "Find"
+        }));
         if fb.focus || (!r.has_focus() && !r.lost_focus() && ui.memory(|m| m.focused().is_none())) {
             r.request_focus();
             fb.focus = false;
@@ -102,13 +114,13 @@ pub fn bar_ui(ui: &mut egui::Ui, bar: &mut Option<FindBar>, t: &mut Target, id: 
             next = Some(ui.input(|i| i.modifiers.shift));
             r.request_focus();
         }
-        ui.toggle_value(&mut fb.q.case, "Aa").on_hover_text("Match case");
-        ui.toggle_value(&mut fb.q.word, "W").on_hover_text("Whole word");
-        ui.toggle_value(&mut fb.q.regex, ".*").on_hover_text("Regular expression");
+        crate::theme::kit::toggle_value(ui, &mut fb.q.case, "Aa").on_hover_text("Match case");
+        crate::theme::kit::toggle_value(ui, &mut fb.q.word, "W").on_hover_text("Whole word");
+        crate::theme::kit::toggle_value(ui, &mut fb.q.regex, ".*").on_hover_text("Regular expression");
         if fb.q.regex && pattern(&fb.q).is_err() && !fb.q.text.is_empty() {
             ui.label(RichText::new("bad pattern").color(theme::DANGER));
         } else if !fb.q.text.is_empty() && !fb.line_mode {
-            ui.label(RichText::new(format!("{count} found")).color(theme::BONE3));
+            ui.label(RichText::new(format!("{count} found")).color(theme::TEXT_MUTED));
         }
         if crate::theme::btn(ui, "↑").on_hover_text("Shift+Enter or Shift+F3").clicked() {
             next = Some(true);
@@ -125,7 +137,7 @@ pub fn bar_ui(ui: &mut egui::Ui, bar: &mut Option<FindBar>, t: &mut Target, id: 
     });
     if fb.replacing {
         ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut fb.q.with).desired_width(240.0).hint_text("Replace with"));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut fb.q.with).desired_width(240.0).hint_text("Replace with"));
             if crate::theme::btn(ui, "Replace").clicked() {
                 one = true;
             }

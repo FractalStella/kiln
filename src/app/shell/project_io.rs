@@ -2,113 +2,30 @@ use super::*;
 
 impl Shell {
     pub(super) fn example_ids(&self) -> Vec<&'static str> {
-        match &self.data_dir {
-            Some(d) => crate::examples::present_cached(&crate::examples::dir(d)),
-            None => crate::examples::ALL.iter().map(|e| e.0).collect(),
-        }
+        suite::MODULES.iter().filter(|m| !m.ext.is_empty() && suite::built(m.id)).map(|m| m.id).collect()
     }
 
     pub(super) fn open_example(&mut self) {
         let Some(m) = self.module else { return };
         self.poll_autosave(true);
-        let tab = self.tabs[self.cur].id();
-        let key = if matches!(tab, "pose" | "rooms") { tab } else { m.id };
-        let file = self.data_dir.as_ref().and_then(|d| crate::examples::file_in(&crate::examples::dir(d), key));
-        match file {
-            Some(file) => {
-                let recent = self.prefs.recent_by.get(m.id).cloned();
-                self.quiet_save = true;
-                let opened = self.open_project(&file, true);
-                self.quiet_save = false;
-                if !opened {
-                    return;
-                }
-                match recent {
-                    Some(r) => {
-                        self.prefs.recent_by.insert(m.id.to_string(), r);
-                    }
-                    None => {
-                        self.prefs.recent_by.remove(m.id);
-                    }
-                }
-                self.forget_last_file(m.id);
-                self.thumb_at = u64::MAX;
-            }
-            None => {
-                self.reset_scope();
-                self.forget_last_file(m.id);
-                let i = self.cur;
-                let mut cx = cx!(self, 0.0);
-                self.tabs[i].load_example(&mut cx);
-            }
-        }
+        self.reset_scope();
+        self.forget_last_file(m.id);
+        let i = self.cur;
+        let mut cx = cx!(self, 0.0);
+        self.tabs[i].example(&mut cx);
         self.project_path = None;
         self.mark_clean_soon();
         notify(Level::Info, "This is an example: change anything you like, and save it only if you want to keep it");
-    }
-
-    pub(super) fn examples_window(&mut self, ctx: &egui::Context) {
-        let Some(data) = self.data_dir.clone() else { return };
-        if self.prefs.examples_asked
-            || self.unsaved.is_some()
-            || !self.recover.is_empty()
-            || self.script.is_some()
-            || self.auto_shot.is_some()
-        {
-            return;
-        }
-        let dir = crate::examples::dir(&data);
-        let mut choice = None;
-        egui::Modal::new(egui::Id::unique("kiln_first_examples")).show(ctx, |ui| {
-            theme::window_heat(ui);
-            ui.set_max_width(440.0);
-            ui.heading("Include example files?");
-            ui.add(
-                egui::Label::new(format!(
-                    "Kiln can put one small example for each module that saves its own files in {}. They take about {:.1} MB.",
-                    dir.display(),
-                    crate::examples::total_bytes() as f32 / 1e6
-                ))
-                .wrap(),
-            );
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new("Open one from a module menu. Erase or restore them in Settings, Storage.").color(theme::BONE2),
-                )
-                .wrap(),
-            );
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                if ui.add(crate::theme::main_button("Include the examples")).clicked() {
-                    choice = Some(true);
-                }
-                if crate::theme::btn(ui, "No thanks").clicked() {
-                    choice = Some(false);
-                }
-            });
-        });
-        match choice {
-            Some(true) => {
-                self.prefs.examples_asked = true;
-                if let Err(e) = crate::examples::write_all(&dir) {
-                    notify(Level::Error, e);
-                }
-            }
-            Some(false) => {
-                self.prefs.examples_asked = true;
-            }
-            None => {}
-        }
     }
 
     pub(super) fn switching_screen(&mut self, ctx: &egui::Context) {
         let Some((to, shown)) = self.switching.clone() else { return };
         let name = to.as_ref().and_then(|f| self.ws.projects.iter().find(|p| &p.folder == f)).map(|p| p.about.name.clone());
         let title = name.map_or_else(|| "Leaving the project…".to_string(), |n| format!("Opening {n}…"));
-        egui::Area::new(egui::Id::new("kiln_switching")).order(egui::Order::Foreground).fixed_pos(egui::Pos2::ZERO).show(ctx, |ui| {
+        egui::Area::new(egui::Id::unique("kiln_switching")).order(egui::Order::Foreground).fixed_pos(egui::Pos2::ZERO).show(ctx, |ui| {
             let screen = ctx.content_rect();
             ui.allocate_rect(screen, egui::Sense::click_and_drag());
-            ui.painter().rect_filled(screen, 0.0, theme::INK0);
+            ui.painter().rect_filled(screen, 0.0, theme::BACKGROUND);
             crate::loader::paint(ui, screen, &title, "Putting its tools back where you left them");
         });
         if shown < 2 {
@@ -126,8 +43,12 @@ impl Shell {
     }
 
     pub(super) fn reset_tabs(&mut self, scope: &[usize]) {
-        let replaced: Vec<&'static str> =
-            self.links.keys().copied().filter(|id| suite::module(id).is_some_and(|m| self.tabs_of(m).iter().any(|i| scope.contains(i)))).collect();
+        let replaced: Vec<&'static str> = self
+            .links
+            .keys()
+            .copied()
+            .filter(|id| suite::module(id).is_some_and(|m| self.tabs_of(m).iter().any(|i| scope.contains(i))))
+            .collect();
         for id in replaced {
             self.links.remove(id);
         }
@@ -142,7 +63,7 @@ impl Shell {
     }
 
     pub(super) fn recover_all(&mut self, p: &Path, ctx: &egui::Context) -> bool {
-        let all = match project::read_zip(p) {
+        let all = match project::load_doc(p) {
             Ok(a) => a,
             Err(e) => {
                 notify(Level::Error, format!("Could not read the autosave: {e}"));
@@ -198,12 +119,12 @@ impl Shell {
         }
         if self.module.is_some() {
             let i = self.cur;
-            if self.tabs[i].takes_drop(&p) {
+            if self.tabs[i].catches_drop(&p) {
                 return;
             }
             let taken = {
                 let mut cx = cx!(self, 0.0);
-                self.tabs[i].open_path_active(&p, &mut cx)
+                self.tabs[i].open(&p, OpenAs::Here, &mut cx)
             };
             if taken {
                 return;
@@ -213,7 +134,7 @@ impl Shell {
                     continue;
                 }
                 let mut cx = cx!(self, 0.0);
-                if self.tabs[k].open_path(&p, &mut cx) {
+                if self.tabs[k].open(&p, OpenAs::Other, &mut cx) {
                     self.cur = k;
                     return;
                 }
@@ -221,7 +142,7 @@ impl Shell {
         }
         let ext = p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
         let here = self.module.map(|m| m.id);
-        if drop_targets(&ext).iter().any(|id| Some(*id) != here && suite::module(id).is_some_and(|m| suite::built(m.id))) {
+        if suite::opening(&ext).iter().any(|m| Some(m.id) != here) {
             self.drop_choice = Some(p);
         } else {
             self.open_file(p, ctx);
@@ -230,12 +151,12 @@ impl Shell {
 
     pub(super) fn drop_popped(&mut self, m: &'static Module, p: PathBuf) {
         let i = self.cur;
-        if self.tabs[i].takes_drop(&p) {
+        if self.tabs[i].catches_drop(&p) {
             return;
         }
         if {
             let mut cx = cx!(self, 0.0);
-            self.tabs[i].open_path_active(&p, &mut cx)
+            self.tabs[i].open(&p, OpenAs::Here, &mut cx)
         } {
             return;
         }
@@ -244,7 +165,7 @@ impl Shell {
                 continue;
             }
             let mut cx = cx!(self, 0.0);
-            if self.tabs[k].open_path(&p, &mut cx) {
+            if self.tabs[k].open(&p, OpenAs::Other, &mut cx) {
                 self.cur = k;
                 return;
             }
@@ -256,24 +177,24 @@ impl Shell {
         let Some(path) = self.drop_choice.clone() else { return };
         let ext = path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
         let (mut picked, mut close) = (None, false);
-        let m = egui::Modal::new(egui::Id::new("drop_choice")).show(ctx, |ui| {
+        let m = egui::Modal::new(egui::Id::unique("drop_choice")).show(ctx, |ui| {
             ui.set_width(360.0);
             ui.heading("Open it where?");
             ui.add(
                 egui::Label::new(
-                    egui::RichText::new(path.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string())).color(theme::BONE2),
+                    egui::RichText::new(path.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()))
+                        .color(theme::TEXT_SECONDARY),
                 )
                 .truncate(),
             );
             ui.add_space(8.0);
-            for id in drop_targets(&ext) {
-                let Some(module) = suite::module(id).filter(|m| suite::built(m.id)) else { continue };
+            for module in suite::opening(&ext) {
                 if Some(module.id) == self.module.map(|m| m.id) {
                     continue;
                 }
                 if ui
                     .add(
-                        egui::Button::new(format!("{}  ·  {}", module.title, module.tagline))
+                        crate::theme::kit::Button::new(format!("{}  ·  {}", module.title, module.tagline))
                             .min_size(egui::vec2(ui.available_width(), 30.0)),
                     )
                     .clicked()
@@ -292,7 +213,7 @@ impl Shell {
             self.ensure_built(module);
             for i in self.tabs_of(module) {
                 let mut cx = cx!(self, 0.0);
-                if self.tabs[i].open_path_active(&path, &mut cx) {
+                if self.tabs[i].open(&path, OpenAs::Here, &mut cx) {
                     self.cur = i;
                     return;
                 }
@@ -311,14 +232,14 @@ impl Shell {
             {
                 let i = self.cur;
                 let mut cx = cx!(self, 0.0);
-                if self.tabs[i].open_path_active(&p, &mut cx) {
+                if self.tabs[i].open(&p, OpenAs::Here, &mut cx) {
                     return;
                 }
             }
             let order: Vec<usize> = self.scope().into_iter().filter(|i| *i != self.cur).collect();
             for i in order {
                 let mut cx = cx!(self, 0.0);
-                if self.tabs[i].open_path(&p, &mut cx) {
+                if self.tabs[i].open(&p, OpenAs::Other, &mut cx) {
                     self.cur = i;
                     return;
                 }
@@ -340,7 +261,7 @@ impl Shell {
             }
             for i in self.tabs_of(m) {
                 let mut cx = cx!(self, 0.0);
-                if self.tabs[i].open_path(&p, &mut cx) {
+                if self.tabs[i].open(&p, OpenAs::Other, &mut cx) {
                     self.switch_to(Some(m));
                     self.cur = i;
                     return;
@@ -372,7 +293,7 @@ impl Shell {
             return;
         }
         let start = self.dialog_dir();
-        let rx = crate::tabs::dialog_thread(ctx, move || {
+        let rx = crate::modules::dialog_thread(ctx, move || {
             let all = [
                 crate::suite::ext(),
                 "kiln",
@@ -417,7 +338,7 @@ impl Shell {
             if ext != "kiln" {
                 mine.push("kiln");
             }
-            let mut d = crate::tabs::fd::Dialog::new()
+            let mut d = crate::ui::files::Dialog::new()
                 .add_filter(format!("{} file", crate::suite::window_title()), &mine)
                 .add_filter("All supported", &all)
                 .add_filter("Layered images (.clip .psd .psb)", &["clip", "psd", "psb"])
@@ -448,8 +369,8 @@ impl Shell {
         } else {
             start
         };
-        let rx = crate::tabs::dialog_thread(ctx, move || {
-            let mut d = crate::tabs::fd::Dialog::new()
+        let rx = crate::modules::dialog_thread(ctx, move || {
+            let mut d = crate::ui::files::Dialog::new()
                 .add_filter(format!("{} file", crate::suite::window_title()), &[crate::suite::ext()])
                 .set_file_name(name);
             if let Some(dir) = start {
@@ -471,7 +392,13 @@ impl Shell {
             Err(_) => None,
         };
         let Some((kind, _)) = self.dlg.take() else { return };
-        let Some(p) = res else { return };
+        let Some(p) = res else {
+            // Save As was cancelled while closing for an update: a later ordinary quit must not restart Kiln.
+            if matches!(kind, Dlg::SaveAs(Some(Act::Close), _)) {
+                crate::update::cancel_relaunch();
+            }
+            return;
+        };
         match kind {
             Dlg::Open => self.open_file(p, ctx),
             Dlg::SaveAs(after, target) => {
@@ -511,6 +438,22 @@ impl Shell {
         }
     }
 
+    /// File > Save as single file: saves, then writes a self-contained copy where the person picks.
+    pub(super) fn save_single_copy(&mut self, ctx: &egui::Context) {
+        let Some(from) = self.project_path.clone() else { return };
+        if !self.save_project(ctx, false) {
+            return;
+        }
+        let name = from.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        crate::ui::files::save(
+            move || crate::ui::files::Dialog::new().outside_projects().set_title("Save as single file").set_file_name(name),
+            move |to| {
+                crate::project::pack::export_single(&from, to)?;
+                Ok(format!("Saved a single-file copy at {}", to.display()))
+            },
+        );
+    }
+
     pub(super) fn save_to(&mut self, path: PathBuf) -> bool {
         let t = Instant::now();
         let (mut entries, texs) = self.collect_entries();
@@ -522,13 +465,18 @@ impl Shell {
             );
             return false;
         }
-        entries.push(("kiln.json".into(), serde_json::to_vec(&serde_json::json!({"version": crate::update::VERSION})).unwrap_or_default()));
         if let (Some(known), Some(now)) = (self.live_seen.get(&path).copied(), file_time(&path))
             && known != now
         {
             let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
             let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-            let folder = self.ws.current.clone().unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default()).join(".kiln").join("overwritten");
+            let folder = self
+                .ws
+                .current
+                .clone()
+                .unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default())
+                .join(".kiln")
+                .join("overwritten");
             let kept = folder.join(format!("{stamp}-{name}"));
             if let Some(private) = folder.parent() {
                 let _ = std::fs::create_dir_all(private);
@@ -539,16 +487,22 @@ impl Shell {
             match std::fs::create_dir_all(&folder).and_then(|_| std::fs::copy(&path, &kept)) {
                 Ok(_) => notify(
                     Level::Warn,
-                    format!("{name} was changed outside Kiln (a pull, or another program) since you opened it. Your version is saved; the other one is kept in {}", kept.display()),
+                    format!(
+                        "{name} was changed outside Kiln (a pull, or another program) since you opened it. Your version is saved; the other one is kept in {}",
+                        kept.display()
+                    ),
                 ),
                 Err(e) => {
-                    notify(Level::Error, format!("Not saved: {name} changed outside Kiln and a copy of that version could not be made ({e})"));
+                    notify(
+                        Level::Error,
+                        format!("Not saved: {name} changed outside Kiln and a copy of that version could not be made ({e})"),
+                    );
                     return false;
                 }
             }
         }
         project::keep_backup(&path);
-        match project::write_zip(&path, &entries) {
+        match project::save_doc(&path, &entries) {
             Ok(_) => {
                 if let Some(t) = file_time(&path) {
                     self.live_seen.insert(path.clone(), t);
@@ -557,7 +511,7 @@ impl Shell {
                 if let Some(root) = self.ws.current.clone() {
                     let _ = crate::auto_export::forget_missing(&root);
                 }
-                self.send_to_game(&path);
+                self.export_after_save(&path);
                 if !self.quiet_save {
                     notify(
                         Level::Success,
@@ -572,7 +526,7 @@ impl Shell {
                     self.remember_file(m.id, &path);
                 }
                 self.project_path = Some(path);
-                crate::tabs::set_project_path(self.project_path.clone());
+                crate::modules::set_project_path(self.project_path.clone());
                 self.mark_clean_soon();
                 self.thumb_at = self.frame + 2;
                 self.poll_autosave(true);
@@ -585,7 +539,7 @@ impl Shell {
                     if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.after_save(&mut cx))).is_err() {
                         notify(
                             Level::Error,
-                            format!("{}: post-save step failed (internal error) - the project itself was saved", tab.title()),
+                            format!("{}: post-save step failed (internal error) - the project itself was saved", tab_title(tab.id())),
                         );
                     }
                 }
@@ -600,24 +554,20 @@ impl Shell {
 
     pub(super) fn open_project(&mut self, p: &Path, reset: bool) -> bool {
         let t = Instant::now();
-        let mut all = match project::read_zip(p) {
-            Ok(a) => a,
+        let _ = project::take_damage();
+        let (mut all, version) = match project::pack::load(p) {
+            Ok(l) => (l.entries, l.version),
             Err(e) => {
                 notify(Level::Error, format!("Could not open {}: {e}", p.display()));
                 return false;
             }
         };
-        let _ = project::take_damage();
         for (k, b) in &all {
             if k.ends_with(".json") && serde_json::from_slice::<serde::de::IgnoredAny>(b).is_err() {
                 project::note_damage(k.clone());
             }
         }
-        if let Some(v) = all
-            .get("kiln.json")
-            .and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok())
-            .and_then(|v| v["version"].as_str().map(String::from))
-        {
+        if let Some(v) = version {
             if crate::update::newer(&v, crate::update::VERSION) {
                 notify(
                     Level::Warn,
@@ -636,7 +586,7 @@ impl Shell {
         if crate::sfx::bank().rev == 0 && all.contains_key("sounds.json") {
             crate::sfx::bank().load_entries(&all);
         }
-        let alone = self.popped.is_empty() && self.open.iter().all(|o| self.module.is_some_and(|m| m.id == o.id));
+        let alone = self.alone();
         let replace = reset && alone && renumber::textures_clash(&self.shared, &all);
         if !replace {
             renumber::renumber(&self.shared, &mut all);
@@ -660,13 +610,14 @@ impl Shell {
         }
         let damage = project::take_damage();
         if !damage.is_empty() {
-            notify(
+            // What was lost, one line each, under the short notice.
+            crate::modules::notify_detail(
                 Level::Error,
-                crate::pl(format!(
-                    "{} is damaged: {} node(s) could not be read and were left out. To keep the original safe, Save will ask for a new file name",
+                format!(
+                    "{} is damaged: some of it could not be read. To keep the original safe, Save will ask for a new file name",
                     p.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()),
-                    damage.len()
-                )),
+                ),
+                Some(damage.join("\n")),
             );
             self.project_path = None;
             if let Some(m) = self.module {
@@ -697,7 +648,7 @@ impl Shell {
             if self.shared.textures.iter().any(|x| x.id == id) {
                 continue;
             }
-            match all.get(&format!("shared/{id}.png")).and_then(|b| project::decode_rgba(b)) {
+            match all.get(&format!("shared/{id}.png")).and_then(|b| crate::imgfmt::decode_rgba(b)) {
                 Some((w, h, px)) => self.shared.textures.push(SharedTex {
                     id,
                     name: t["name"].as_str().unwrap_or("tex").into(),
@@ -705,11 +656,13 @@ impl Shell {
                     h,
                     rgba: Arc::new(px),
                     rev: 1,
+                    tags: serde_json::from_value(t["tags"].clone()).unwrap_or_default(),
                 }),
                 None => project::note_damage(format!("shared/{id}.png")),
             }
         }
         self.shared.next_id = self.shared.next_id.max(self.shared.textures.iter().map(|t| t.id).max().unwrap_or(0));
+        self.shared.load_file_entries(all);
         self.shared.sync_events();
     }
 

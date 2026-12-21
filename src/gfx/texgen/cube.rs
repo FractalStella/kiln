@@ -1,16 +1,15 @@
-use crate::gfx::gfx3d::camera::Cam;
-use glam::{Mat3, Vec3};
 use super::{
     anim::Graph,
     lab::{AnimDraw, FMT, Lab, LabTex},
-    ui::ACCENT,
 };
+use crate::gfx::gfx3d::camera::Cam;
 use eframe::{
     egui,
     egui_wgpu::RenderState,
     wgpu::{self, util::DeviceExt},
 };
-use egui::{Color32, pos2, vec2};
+use egui::{pos2, vec2};
+use glam::{Mat3, Vec3};
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -81,7 +80,6 @@ fn mk(lab: &Lab) -> Pipe {
                 },
             ),
             e(2, wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering)),
-            e(3, wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering)),
         ],
     });
     let pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -123,7 +121,12 @@ pub fn camera_in_cube_space(yaw: f32, pitch: f32, aspect: f32) -> ([f32; 3], [f3
     let cam = Cam::orbit_about(Vec3::ZERO, eye.x.atan2(eye.z), (eye.y / len).asin(), len, 40f32.to_radians(), 0.1, 50.0);
     let th = 20f32.to_radians().tan();
     let rot = Mat3::from_rotation_x(-pitch) * Mat3::from_rotation_y(-yaw);
-    ((rot * cam.eye()).to_array(), (rot * cam.forward()).to_array(), (rot * cam.right() * th * aspect).to_array(), (rot * cam.up() * th).to_array())
+    (
+        (rot * cam.eye()).to_array(),
+        (rot * cam.forward()).to_array(),
+        (rot * cam.right() * th * aspect).to_array(),
+        (rot * cam.up() * th).to_array(),
+    )
 }
 
 impl CubePreview {
@@ -184,7 +187,7 @@ impl CubePreview {
             fw: [fw[0], fw[1], fw[2], 0.0],
             rt: [rt[0], rt[1], rt[2], 0.0],
             up: [up[0], up[1], up[2], 0.0],
-            p: [o.reps.max(1) as f32, o.nearest as u32 as f32, 0.7, 0.0],
+            p: [o.reps.max(1) as f32, 0.0, 0.7, 0.0],
             size: [px as f32, py as f32, 0.0, 0.0],
         };
         let g = &lab.gpu;
@@ -200,8 +203,11 @@ impl CubePreview {
             entries: &[
                 wgpu::BindGroupEntry { binding: 0, resource: ub.as_entire_binding() },
                 wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(tile_view) },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&pipe.near) },
-                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&pipe.lin) },
+                // One sampler per texture: wgpu (GL) rejects a texture sampled with two samplers.
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(if o.nearest { &pipe.near } else { &pipe.lin }),
+                },
             ],
         });
         let tv = &self.tgt.as_ref().unwrap().view;
@@ -225,8 +231,8 @@ impl CubePreview {
             p.draw(0..3, 0..1);
         }
         g.queue.submit([enc.finish()]);
-        ui.painter().image(self.id.unwrap(), rect, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
-        ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.5, ACCENT), egui::StrokeKind::Outside);
+        ui.painter().image(self.id.unwrap(), rect, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
+        ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.5, crate::theme::ACCENT), egui::StrokeKind::Outside);
         resp
     }
     pub fn column(
@@ -259,12 +265,12 @@ impl CubePreview {
 pub fn cube_controls(ui: &mut egui::Ui, o: &mut CubeOpts) {
     ui.horizontal(|ui| {
         ui.label("repeat");
-        egui::ComboBox::from_id_salt("cube_reps").selected_text(format!("x{}", o.reps)).width(50.0).show_ui(ui, |ui| {
+        crate::theme::kit::ComboBox::from_id_salt("cube_reps").selected_text(format!("x{}", o.reps)).width(50.0).show_ui(ui, |ui| {
             for n in [1u32, 2, 3, 4, 6] {
-                ui.selectable_value(&mut o.reps, n, format!("x{n}"));
+                crate::theme::kit::selectable_value(ui, &mut o.reps, n, format!("x{n}"));
             }
         });
-        ui.checkbox(&mut o.nearest, "nearest");
-        ui.checkbox(&mut o.spin, "spin");
+        crate::theme::kit::checkbox(ui, &mut o.nearest, "nearest");
+        crate::theme::kit::checkbox(ui, &mut o.spin, "spin");
     });
 }

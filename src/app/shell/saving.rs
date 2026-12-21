@@ -40,15 +40,24 @@ impl Shell {
                         entries.push((format!("{id}/{n}"), b));
                     }
                 }
-                Err(_) => self.unsavable.push(tab.title().to_string()),
+                Err(_) => self.unsavable.push(tab_title(tab.id()).to_string()),
             }
         }
-        let meta: Vec<serde_json::Value> =
-            self.shared.textures.iter().map(|t| serde_json::json!({"id": t.id, "name": t.name, "w": t.w, "h": t.h})).collect();
+        let meta: Vec<serde_json::Value> = self
+            .shared
+            .textures
+            .iter()
+            .map(|t| serde_json::json!({"id": t.id, "name": t.name, "w": t.w, "h": t.h, "tags": t.tags}))
+            .collect();
         entries.push((
             "shared.json".into(),
             serde_json::to_vec(&serde_json::json!({"textures": meta, "next_id": self.shared.next_id})).unwrap_or_default(),
         ));
+        // Shared files (sounds, meshes...) go only where the Library is saved, so
+        // that a single Paint or Pixel document does not carry every sound.
+        if scope.iter().any(|&i| self.tabs[i].id() == "library") {
+            entries.extend(self.shared.file_entries());
+        }
         entries.extend(crate::sfx::bank().save_entries());
         (entries, self.shared.textures.iter().map(|t| (t.id, t.w, t.h, t.rgba.clone())).collect())
     }
@@ -74,7 +83,7 @@ impl Shell {
     }
 
     pub(super) fn tab_work(&self, m: &'static Module) -> bool {
-        self.tabs_of(m).iter().any(|i| self.tabs[*i].unsaved_work())
+        self.tabs_of(m).iter().any(|i| !self.tabs[*i].unsaved_files().is_empty())
     }
 
     pub(super) fn finish_saving_work(&mut self, ctx: &egui::Context) {
@@ -82,7 +91,7 @@ impl Shell {
         let left = suite::MODULES
             .iter()
             .filter(|m| match act {
-                Act::CloseTab(id) => m.id == id,
+                Act::CloseTab(id) | Act::NewIn(id) => m.id == id,
                 Act::Close | Act::Recover(_) | Act::Project(_) => true,
                 _ => self.module.is_some_and(|c| c.id == m.id),
             })
@@ -164,7 +173,7 @@ impl Shell {
             .name("kiln-autosave".into())
             .spawn(move || {
                 entries.extend(encode_shared(texs));
-                let _ = tx.send(project::write_zip(&path, &entries).map_err(|e| e.to_string()));
+                let _ = tx.send(project::save_single(&path, &entries).map_err(anyhow::Error::from));
             })
             .ok();
         if handle.is_none() {
@@ -247,7 +256,7 @@ impl Shell {
         }
         let dirty = match a {
             Act::Close | Act::Recover(_) | Act::Project(_) => !self.dirty_modules().is_empty(),
-            Act::CloseTab(id) => self.module_dirty(id),
+            Act::CloseTab(id) | Act::NewIn(id) => self.module_dirty(id),
             _ => self.dirty(true),
         };
         if dirty {
@@ -262,11 +271,25 @@ impl Shell {
             Act::New => {
                 self.poll_autosave(true);
                 self.reset_scope();
+                // Open replaces the shared textures in the same case; without this a new Paint file showed the canvases
+                // it was meant to put away.
+                if self.alone() {
+                    self.shared.reset_textures();
+                }
+                for i in self.scope() {
+                    let mut cx = cx!(self, 0.0);
+                    self.tabs[i].started_new(&mut cx);
+                }
                 self.project_path = None;
                 if let Some(m) = self.module {
                     self.forget_last_file(m.id);
                 }
                 self.mark_clean_soon();
+            }
+            Act::NewIn(id) => {
+                if let Some(m) = suite::module(id) {
+                    self.with_module(m, |s| s.perform(Act::New, ctx));
+                }
             }
             Act::Example => {
                 self.open_example();

@@ -1,3 +1,4 @@
+use anyhow::Context as _;
 use serde::{Deserialize, Serialize};
 use std::{
     path::{Path, PathBuf},
@@ -62,11 +63,11 @@ pub fn source() -> Option<PathBuf> {
 fn read(f: Option<&Path>) -> Team {
     f.and_then(|f| std::fs::read(f).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
-fn write(f: &Path, team: &Team) -> Result<(), String> {
+fn write(f: &Path, team: &Team) -> anyhow::Result<()> {
     if let Some(d) = f.parent() {
-        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(d)?;
     }
-    crate::project::write_bytes_atomic(f, &serde_json::to_vec_pretty(team).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    crate::util::files::save_file(f, &serde_json::to_vec_pretty(team)?).map_err(anyhow::Error::from)
 }
 
 pub fn identity() -> Option<Member> {
@@ -81,19 +82,17 @@ fn from_git() -> Option<Member> {
     if cfg!(test) {
         return None;
     }
-    let config = git2::Config::open_default().ok()?;
-    let name = config.get_string("user.name").ok().filter(|n| !n.trim().is_empty())?;
-    let email = config.get_string("user.email").unwrap_or_default();
+    let (name, email) = crate::platform::git::identity(None).filter(|(n, _)| !n.trim().is_empty())?;
     Some(Member { name, email, ..Default::default() })
 }
 
-pub fn set_identity(me: Option<&Member>) -> Result<(), String> {
-    let f = identity_file().ok_or("There is nowhere to keep this on this computer")?;
+pub fn set_identity(me: Option<&Member>) -> anyhow::Result<()> {
+    let f = identity_file().context("There is nowhere to keep this on this computer")?;
     if let Some(d) = f.parent() {
-        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(d)?;
     }
-    let bytes = serde_json::to_vec_pretty(&me.cloned().unwrap_or_default()).map_err(|e| e.to_string())?;
-    crate::project::write_bytes_atomic(&f, &bytes).map_err(|e| e.to_string())?;
+    let bytes = serde_json::to_vec_pretty(&me.cloned().unwrap_or_default())?;
+    crate::util::files::save_file(&f, &bytes)?;
     forget();
     Ok(())
 }
@@ -144,7 +143,7 @@ pub fn load() -> Team {
     }
 }
 
-pub fn store(team: &Team) -> Result<(), String> {
+pub fn store(team: &Team) -> anyhow::Result<()> {
     let to = file();
     if let Some(f) = &to {
         let mut kept = team.clone();

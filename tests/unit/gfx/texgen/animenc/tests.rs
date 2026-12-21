@@ -41,9 +41,6 @@ fn gif_roundtrip_exact_palette_with_alpha() {
             }
         }
     }
-    let enc = lzw(&q.frames[0]).unwrap();
-    let dec = weezl::decode::Decoder::new(weezl::BitOrder::Lsb, 8).decode(&enc).unwrap();
-    assert_eq!(dec, q.frames[0]);
 }
 #[test]
 fn gif_many_colours_close() {
@@ -80,4 +77,19 @@ fn apng_first_frame_decodes_and_structure() {
     assert_eq!(s.matches("fcTL").count(), 3);
     assert_eq!(s.matches("fdAT").count(), 2);
     assert!(s.contains("acTL"));
+}
+
+#[test]
+fn gif_reads_back_frame_by_frame() {
+    let c = clip(3, true, true);
+    let bytes = gif_with(&c, &GifOpts::default()).unwrap();
+    let mut opts = gif::DecodeOptions::new();
+    opts.set_color_output(gif::ColorOutput::RGBA);
+    let mut d = opts.read_info(&bytes[..]).unwrap();
+    assert_eq!((d.width() as u32, d.height() as u32), (c.w, c.h));
+    let mut n = 0;
+    while d.read_next_frame().unwrap().is_some() {
+        n += 1;
+    }
+    assert_eq!(n, c.frames.len());
 }

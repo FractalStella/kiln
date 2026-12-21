@@ -1,4 +1,4 @@
-use super::{camera::Cam, GizmoMode};
+use super::{GizmoMode, camera::Cam};
 use eframe::egui::{self, Color32, Pos2, Stroke};
 use glam::{Vec2, Vec3};
 
@@ -32,7 +32,7 @@ impl GView<'_> {
     }
 }
 pub fn axis_color(i: usize) -> Color32 {
-    [Color32::from_rgb(235, 78, 66), Color32::from_rgb(110, 205, 80), Color32::from_rgb(80, 140, 245)][i]
+    [crate::theme::AXIS_X, crate::theme::AXIS_Y, crate::theme::AXIS_Z][i]
 }
 fn dist_seg(p: Vec2, a: Vec2, b: Vec2) -> f32 {
     crate::geom::segment_distance(p.to_array(), a.to_array(), b.to_array())
@@ -240,7 +240,7 @@ pub fn draw(
     };
     let o = tp(v.origin);
     let lit = |h: Handle| active == Some(h) || (active.is_none() && hover == Some(h));
-    let yellow = Color32::from_rgb(255, 225, 90);
+    let yellow = crate::theme::WARNING;
     match mode {
         GizmoMode::Translate | GizmoMode::Scale => {
             if mode == GizmoMode::Translate {
@@ -272,7 +272,7 @@ pub fn draw(
                 }
             }
             if mode == GizmoMode::Scale {
-                let c = if lit(Handle::Uniform) { yellow } else { Color32::from_gray(220) };
+                let c = if lit(Handle::Uniform) { yellow } else { crate::theme::TEXT };
                 painter.rect_filled(egui::Rect::from_center_size(o, egui::vec2(12.0, 12.0)), 1.0, c);
             }
         }
@@ -288,5 +288,5 @@ pub fn draw(
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/scene3d/gizmo/tests.rs"]
+#[path = "../../../tests/unit/gfx/gfx3d/gizmo/tests.rs"]
 mod tests;

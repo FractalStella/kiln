@@ -624,7 +624,7 @@ impl Server {
                 ok
             };
             tell(Start::State(State::Starting));
-            let mut command = crate::engine_command::engine_command(&program);
+            let mut command = crate::quiet_command::quiet_command(&program);
             command.current_dir(&folder).args(&args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
             let mut child = match command.spawn() {
                 Ok(c) => c,
@@ -736,6 +736,7 @@ impl Server {
                 d.text = text.to_string();
                 d.due = Some(Instant::now() + Duration::from_millis(300));
                 let version = d.version;
+                // Roslyn ignores a didChange without a range: always send the whole old range.
                 self.notify("textDocument/didChange", json!({"textDocument": {"uri": target, "version": version}, "contentChanges": [{"range": {"start": {"line": 0, "character": 0}, "end": {"line": end.0, "character": end.1}}, "text": text}]}));
             }
             _ => {}
@@ -835,7 +836,11 @@ impl Server {
     pub fn semantic_tokens(&mut self, file: &Path, hash: u64) {
         if self.ready() && !self.legend.is_empty() && self.docs.contains_key(file) {
             self.wanted.retain(|_, w| !matches!(w, Want::Tokens(f, _) if f == file));
-            self.ask("textDocument/semanticTokens/full", json!({"textDocument": {"uri": uri(file)}}), Want::Tokens(file.to_path_buf(), hash));
+            self.ask(
+                "textDocument/semanticTokens/full",
+                json!({"textDocument": {"uri": uri(file)}}),
+                Want::Tokens(file.to_path_buf(), hash),
+            );
         }
     }
     pub fn rename(&mut self, file: &Path, line: usize, col: usize, to: &str) {
@@ -1100,7 +1105,8 @@ impl Server {
             Want::Symbols(query) => self.replies.push(Reply::Symbols { query, items: symbols_of(r) }),
             Want::Tokens(file, hash) => {
                 let Some(doc) = self.docs.get(&file) else { return };
-                let data: Vec<u32> = r["data"].as_array().map(|a| a.iter().filter_map(|v| v.as_u64().map(|n| n as u32)).collect()).unwrap_or_default();
+                let data: Vec<u32> =
+                    r["data"].as_array().map(|a| a.iter().filter_map(|v| v.as_u64().map(|n| n as u32)).collect()).unwrap_or_default();
                 let spans = decode_tokens(&data, &self.legend, &doc.text);
                 self.replies.push(Reply::Tokens { file, hash, spans });
             }
