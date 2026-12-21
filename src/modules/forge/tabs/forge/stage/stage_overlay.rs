@@ -319,6 +319,7 @@ impl Engine {
                 }
             },
         );
+        crate::theme::close_menu_on_background_press(ui.ctx(), &resp);
         resp.on_hover_text("Camera: projection, smooth fly, previews and saved views");
         if save_view {
             let name: String = format!("View {}", self.xf.nav.bookmarks.len() + 1);
