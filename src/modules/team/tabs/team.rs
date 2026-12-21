@@ -843,7 +843,8 @@ impl Tab for TeamTab {
                                 ui.horizontal(|ui| {
                                     ui.spacing_mut().item_spacing.x = 6.0;
                                     for c in team::COLOURS {
-                                        let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(24.0, 24.0), egui::Sense::click(), "Use this colour");
+                                        let (r, resp) =
+                                            crate::theme::kit::hand_drawn(ui, vec2(24.0, 24.0), egui::Sense::click(), "Use this colour");
                                         ui.painter().circle_filled(r.center(), 10.0, rgb(c));
                                         if m.colour == c {
                                             ui.painter().circle_stroke(r.center(), 12.0, egui::Stroke::new(2.0, theme::TEXT));
