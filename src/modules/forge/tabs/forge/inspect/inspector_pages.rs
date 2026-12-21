@@ -345,7 +345,7 @@ fn class_band(ui: &mut egui::Ui, id: egui::Id, title: &str, glyph: Glyph, colour
 
 pub(super) fn group_head(ui: &mut egui::Ui, id: egui::Id, name: &str, open_by_default: bool) -> bool {
     let open: bool = ui.data(|d| d.get_temp(id)).unwrap_or(open_by_default);
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
+    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 24.0), Sense::click(), "Group header");
     let painter = ui.painter();
     painter.rect_filled(rect, 2.0, if resp.hovered() { theme::DOCK } else { theme::FIELD });
     painter.text(

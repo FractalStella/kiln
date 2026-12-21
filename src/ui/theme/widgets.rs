@@ -995,7 +995,7 @@ pub fn icon_menu_text(ui: &mut egui::Ui, id: &str, text: &str, add: impl FnOnce(
 pub fn disclosure(ui: &mut egui::Ui, open: bool, text: egui::RichText) -> egui::Response {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
-        let (r, a0) = ui.allocate_exact_size(vec2(16.0, 20.0), egui::Sense::click());
+        let (r, a0) = crate::theme::kit::hand_drawn(ui, vec2(16.0, 20.0), egui::Sense::click(), "Fold");
         let b = ui.add(egui::Label::new(text).sense(egui::Sense::click()));
         let hot = a0.hovered() || b.hovered();
         glyph(ui.painter(), if open { "down" } else { "right" }, r.center(), if hot { TEXT } else { TEXT_SECONDARY });

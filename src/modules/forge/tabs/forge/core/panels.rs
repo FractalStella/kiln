@@ -242,7 +242,7 @@ pub(super) fn spin(
 
 pub(super) fn resource_field(ui: &mut egui::Ui, name: &str, class: &str, open: bool) -> egui::Response {
     let w = ui.available_width().max(60.0);
-    let (r, resp) = ui.allocate_exact_size(vec2(w, theme::ROW_H - 4.0), egui::Sense::click());
+    let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(w, theme::ROW_H - 4.0), egui::Sense::click(), "Resource field");
     let p = ui.painter();
     let fill = if resp.hovered() { theme::CONTROL } else { theme::FIELD };
     p.rect_filled(r, 3.0, fill);
@@ -999,7 +999,7 @@ impl Engine {
             let ts = t.size_vec2();
             let sc = (avail.x / ts.x).min(avail.y / ts.y).min(4.0);
             let size = ts * sc;
-            let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
+            let (rect, resp) = crate::theme::kit::hand_drawn(ui, size, egui::Sense::click(), "Tile picker");
             ui.painter().image(t.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             let (cw, ch) = (size.x / grid.0 as f32, size.y / grid.1 as f32);
             for x in 0..=grid.0 {
@@ -1175,7 +1175,8 @@ impl Engine {
         let mut right = rect.right() - 6.0;
         if let Some(v) = n["v"].as_bool().filter(|v| !*v || sel || ui.rect_contains_pointer(rect)) {
             let er = Rect::from_center_size(pos2(right - 6.0, rect.center().y), vec2(16.0, 16.0));
-            let er_resp = ui.interact(er, ui.scope_id().with(("eye", &path)), egui::Sense::click());
+            let er_resp =
+                crate::theme::kit::name(ui, ui.interact(er, ui.scope_id().with(("eye", &path)), egui::Sense::click()), "Show / hide");
             super::kind_glyphs::eye(ui.painter(), er.center(), v, if v { theme::TEXT_SECONDARY } else { theme::TEXT_MUTED });
             let eye_target = egui::Id::unique("eye_drag_target");
             let over_eye: bool = ui.input(|i| i.pointer.hover_pos()).is_some_and(|pt| er.contains(pt));
@@ -1204,7 +1205,7 @@ impl Engine {
         let locked: bool = n["l"].as_bool() == Some(true);
         if (locked || resp.hovered()) && path != "." {
             let lr = Rect::from_center_size(pos2(right - 6.0, rect.center().y), vec2(16.0, 16.0));
-            let lr_resp = ui.interact(lr, ui.scope_id().with(("lock", &path)), egui::Sense::click());
+            let lr_resp = crate::theme::kit::name(ui, ui.interact(lr, ui.scope_id().with(("lock", &path)), egui::Sense::click()), "Lock");
             super::kind_glyphs::lock(ui.painter(), lr.center(), locked, if locked { theme::ACCENT } else { theme::TEXT_MUTED });
             if lr_resp.on_hover_text(if locked { "Locked: click to unlock" } else { "Lock it so it cannot be picked" }).clicked() {
                 acts.push(Act::Call("lock", json!([path.clone(), !locked]), Rk::Mut));
@@ -1229,9 +1230,9 @@ impl Engine {
         if n["s"].as_bool() == Some(true) {
             let spot = Rect::from_center_size(pos2(right - 7.0, rect.center().y), vec2(16.0, 16.0));
             super::kind_glyphs::script_mark(ui.painter(), spot.center(), theme::DECORATION);
-            let hit = ui
-                .interact(spot, ui.scope_id().with(("script", &path)), egui::Sense::click())
-                .on_hover_text("Has a script. Click to open it");
+            let hit =
+                crate::theme::kit::name(ui, ui.interact(spot, ui.scope_id().with(("script", &path)), egui::Sense::click()), "Open script")
+                    .on_hover_text("Has a script. Click to open it");
             if hit.clicked() {
                 acts.push(Act::Select(path.clone()));
                 if let (Some(rp), Some(root)) = (n["sp"].as_str().filter(|r| r.starts_with("res://") && !r.contains("::")), self.project())
@@ -1244,7 +1245,12 @@ impl Engine {
         if n["i"].as_bool() == Some(true) {
             let link: Rect = Rect::from_center_size(pos2(right - 5.0, rect.center().y), vec2(14.0, 16.0));
             let held: bool = n["ph"].as_bool() == Some(true);
-            let hit = ui.interact(link, ui.scope_id().with(("link", &path)), egui::Sense::click()).on_hover_text(if held {
+            let hit = crate::theme::kit::name(
+                ui,
+                ui.interact(link, ui.scope_id().with(("link", &path)), egui::Sense::click()),
+                "Open source scene",
+            )
+            .on_hover_text(if held {
                 "Loaded as a placeholder. Click to open the scene it comes from."
             } else {
                 "Click to open the scene it comes from"
@@ -1266,7 +1272,9 @@ impl Engine {
         for (key, lead) in [("sg", "Signals connected: "), ("gr", "In groups: ")] {
             if let Some(list) = n[key].as_str() {
                 let spot: Rect = Rect::from_center_size(pos2(right - 7.0, rect.center().y), vec2(16.0, 16.0));
-                let hit = ui.interact(spot, ui.scope_id().with((key, &path)), egui::Sense::click()).on_hover_text(format!("{lead}{list}"));
+                let hit =
+                    crate::theme::kit::name(ui, ui.interact(spot, ui.scope_id().with((key, &path)), egui::Sense::click()), "Node badge")
+                        .on_hover_text(format!("{lead}{list}"));
                 let colour = if hit.hovered() {
                     theme::ACCENT
                 } else if key == "sg" {

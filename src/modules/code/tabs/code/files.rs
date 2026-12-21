@@ -221,7 +221,7 @@ impl Code {
                 for e in entries.iter().filter(|e| matches(e, c.filter)) {
                     let is_open = e.dir && (c.expanded.contains(&e.path) || !c.filter.is_empty());
                     let here = c.current == Some(e.path.as_path());
-                    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::click());
+                    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), ROW_H), Sense::click(), "File");
                     let p = ui.painter();
                     if here {
                         p.rect_filled(rect, 3.0, theme::SELECTED);

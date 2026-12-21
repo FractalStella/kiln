@@ -191,7 +191,7 @@ impl Engine {
                     let mut linked: bool = ui.data(|data| data.get_temp::<bool>(id)).unwrap_or(item.n == "zoom");
                     let column = ui.max_rect();
                     let spot = egui::Rect::from_center_size(egui::pos2(column.left() + width - 13.0, column.center().y), vec2(22.0, 20.0));
-                    let hit = ui.interact(spot, id.with("toggle"), egui::Sense::click());
+                    let hit = crate::theme::kit::name(ui, ui.interact(spot, id.with("toggle"), egui::Sense::click()), "Trait link");
                     if linked || hit.hovered() {
                         ui.painter().rect_filled(spot, 4.0, if linked { theme::ACCENT.gamma_multiply(0.25) } else { theme::CONTROL });
                     }

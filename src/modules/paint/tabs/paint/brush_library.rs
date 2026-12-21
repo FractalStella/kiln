@@ -295,7 +295,7 @@ fn tile(
     // The name stops a gap before the star instead of running under it.
     let name = crate::theme::elide(p, &b.name, &font, star_rect.left() - size::GAP_M - at.name_at.x, false);
     p.text(at.name_at, egui::Align2::LEFT_CENTER, name, font, crate::theme::TEXT);
-    let s = ui.interact(star_rect, r.id.with("star"), Sense::click());
+    let s = crate::theme::kit::name(ui, ui.interact(star_rect, r.id.with("star"), Sense::click()), "Star");
     let tint = if star {
         crate::theme::GROUP_3
     } else if s.hovered() {

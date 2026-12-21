@@ -377,10 +377,13 @@ impl Engine {
                         let label = theme::elide(ui.painter(), &format!("{name} : {number}"), &mono, (rect.width() * 0.3).max(70.0), true);
                         let width = ui.painter().layout_no_wrap(label.clone(), mono.clone(), theme::INFO).size().x;
                         let spot = egui::Rect::from_min_max(egui::pos2(right - width, rect.top()), egui::pos2(right, rect.bottom()));
-                        let link = ui
-                            .interact(spot, ui.scope_id().with(("out_link", index)), egui::Sense::click())
-                            .on_hover_text(format!("Open {path} at line {number}"))
-                            .on_hover_cursor(egui::CursorIcon::PointingHand);
+                        let link = crate::theme::kit::name(
+                            ui,
+                            ui.interact(spot, ui.scope_id().with(("out_link", index)), egui::Sense::click()),
+                            "Open at line",
+                        )
+                        .on_hover_text(format!("Open {path} at line {number}"))
+                        .on_hover_cursor(egui::CursorIcon::PointingHand);
                         let used = ui.painter().text(
                             egui::pos2(right, rect.center().y),
                             egui::Align2::RIGHT_CENTER,

@@ -144,7 +144,7 @@ impl RefBoard {
 }
 
 fn item_row(ui: &mut egui::Ui, it: &Item, selected: bool) -> bool {
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), size::ROW), Sense::click());
+    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), size::ROW), Sense::click(), "Reference");
     if selected {
         let slot = theme::selected_row_slot(ui);
         theme::selected_row_paint(ui, slot, rect);
@@ -177,7 +177,7 @@ fn swatch(ui: &mut egui::Ui, c: [u8; 3], w: f32) {
     let h = hex(c);
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = size::GAP_S;
-        let (r, resp) = ui.allocate_exact_size(vec2(w, size::ROW_TALL), Sense::click());
+        let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(w, size::ROW_TALL), Sense::click(), "Colour");
         crate::wallpaper::solid(ui, r, crate::wallpaper::Solid::Swatches);
         ui.painter().rect_filled(r, size::SPLIT, Color32::from_rgb(c[0], c[1], c[2]));
         ui.painter().text(

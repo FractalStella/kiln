@@ -60,7 +60,8 @@ pub fn draw(ui: &mut egui::Ui, area: Rect, cam: &Cam3, ortho: bool) -> Option<Cl
     for (index, ball) in list.iter().enumerate() {
         let radius: f32 = if ball.positive { 9.0 } else { 6.5 };
         let hit: Rect = Rect::from_center_size(ball.at, vec2(radius * 2.0 + 4.0, radius * 2.0 + 4.0));
-        let response: egui::Response = ui.interact(hit, egui::Id::unique(("viewcube", index)), egui::Sense::click());
+        let response: egui::Response =
+            crate::theme::kit::name(ui, ui.interact(hit, egui::Id::unique(("viewcube", index)), egui::Sense::click()), "View cube");
         let base: Color32 = if ball.positive { ball.color } else { ball.color.gamma_multiply(0.45) };
         let color: Color32 = if response.hovered() { theme::TEXT } else { base };
         painter.circle_filled(ball.at, radius, color);

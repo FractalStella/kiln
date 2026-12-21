@@ -1457,7 +1457,9 @@ fn anchor_picker(ui: &mut egui::Ui, a: &mut u8) -> bool {
         for k in 0..9u8 {
             let c = pos2(inner.min.x + (k % 3) as f32 * inner.width() / 2.0, inner.min.y + (k / 3) as f32 * inner.height() / 2.0);
             let hr = Rect::from_center_size(c, vec2(18.0, 18.0));
-            let resp = ui.interact(hr, ui.scope_id().with(("ui_anchor", k)), Sense::click()).on_hover_text(ANCHORS[k as usize]);
+            let resp =
+                crate::theme::kit::name(ui, ui.interact(hr, ui.scope_id().with(("ui_anchor", k)), Sense::click()), ANCHORS[k as usize])
+                    .on_hover_text(ANCHORS[k as usize]);
             let on = *a == k;
             if resp.hovered() && !on {
                 p.circle_filled(c, 6.0, theme::CONTROL);
@@ -1480,7 +1482,7 @@ fn anchor_picker(ui: &mut egui::Ui, a: &mut u8) -> bool {
                         if k == 255 {
                             continue;
                         }
-                        let (r, resp) = ui.allocate_exact_size(vec2(27.0, 27.0), Sense::click());
+                        let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(27.0, 27.0), Sense::click(), ANCHORS[k as usize]);
                         let resp = resp.on_hover_text(ANCHORS[k as usize]);
                         let on = *a == k;
                         let p = ui.painter();

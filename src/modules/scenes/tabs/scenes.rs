@@ -860,7 +860,7 @@ impl Scenes {
         egui::ScrollArea::horizontal().auto_shrink([false, true]).show(ui, |ui| {
             ui.horizontal(|ui| {
                 for (k, st) in self.g.scenes[i].steps.iter().enumerate() {
-                    let (r, resp) = ui.allocate_exact_size(vec2(150.0, 78.0), Sense::click());
+                    let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(150.0, 78.0), Sense::click(), "Scene");
                     let on = on_step && k == cur;
                     let p = ui.painter().with_clip_rect(r.intersect(ui.clip_rect()));
                     let room = r.width() - 16.0;

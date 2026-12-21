@@ -72,7 +72,8 @@ fn switcher_row(ui: &mut egui::Ui, game: &Path, picture: Option<&egui::TextureHa
     const PIC: f32 = 32.0;
     let name = workspace::godot_name(game)
         .unwrap_or_else(|| game.file_name().map_or_else(|| game.display().to_string(), |n| n.to_string_lossy().into_owned()));
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width().max(300.0), PIC + 12.0), egui::Sense::click());
+    let (rect, resp) =
+        crate::theme::kit::hand_drawn(ui, egui::vec2(ui.available_width().max(300.0), PIC + 12.0), egui::Sense::click(), "Switch project");
     let p = ui.painter();
     if here || resp.hovered() {
         p.rect_filled(rect, 6.0, theme::CONTROL);

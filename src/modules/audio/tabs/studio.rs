@@ -779,7 +779,7 @@ fn slice(src: &Pcm, a: f32, b: f32) -> Arc<Pcm> {
 }
 
 fn meter_ui(ui: &mut egui::Ui, m: &Meter, clipped: bool, w: f32) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, 30.0), Sense::click());
+    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(w, 30.0), Sense::click(), "Level meter");
     let p = ui.painter_at(rect);
     p.rect_filled(rect, 3.0, FIELD);
     let x = |db: f32| rect.left() + ((db + 60.0) / 60.0).clamp(0.0, 1.0) * rect.width();
@@ -1111,7 +1111,7 @@ impl Studio {
                 for (i, l) in self.s.lines.iter().enumerate() {
                     let t: String = l.text.chars().take(80).collect();
                     let w = ui.available_width();
-                    let (r, resp) = ui.allocate_exact_size(vec2(w, 40.0), Sense::click());
+                    let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(w, 40.0), Sense::click(), "Track");
                     let p = ui.painter();
                     p.rect_filled(
                         r,

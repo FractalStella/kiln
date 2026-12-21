@@ -69,7 +69,7 @@ fn glyph(t: Ty) -> &'static str {
 }
 
 pub fn type_row(ui: &mut egui::Ui, t: Ty) -> bool {
-    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width().max(300.0), 40.0), Sense::click());
+    let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width().max(300.0), 40.0), Sense::click(), "Node type");
     let p = ui.painter();
     if resp.hovered() {
         p.rect_filled(r, 6.0, crate::theme::CONTROL);

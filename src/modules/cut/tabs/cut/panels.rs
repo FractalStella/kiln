@@ -567,7 +567,8 @@ impl Cut {
                         let mut add = None;
                         let used: Vec<usize> = self.doc.clips.iter().map(|c| c.media).collect();
                         for (i, m) in self.doc.media.iter().enumerate() {
-                            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), egui::Sense::click());
+                            let (r, resp) =
+                                crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 44.0), egui::Sense::click(), "Media clip");
                             let p = ui.painter();
                             p.rect_filled(r, 6.0, if resp.hovered() { theme::DOCK } else { theme::FIELD });
                             let col = if m.still {

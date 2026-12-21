@@ -351,7 +351,7 @@ impl Tab for TeamTab {
                             ui.label(egui::RichText::new("Colour").color(theme::TEXT_SECONDARY));
                             ui.horizontal(|ui| {
                                 for c in team::COLOURS {
-                                    let (r, resp) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::click());
+                                    let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(22.0, 22.0), egui::Sense::click(), "Person");
                                     ui.painter().circle_filled(r.center(), 8.0, egui::Color32::from_rgb(c[0], c[1], c[2]));
                                     if m.colour == c {
                                         ui.painter().circle_stroke(r.center(), 10.0, egui::Stroke::new(2.0, theme::TEXT));

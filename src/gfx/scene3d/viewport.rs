@@ -1076,7 +1076,11 @@ impl BuildTab {
             if *front {
                 p.line_segment([c, at], egui::Stroke::new(1.5, *col));
             }
-            let r = ui.interact(Rect::from_center_size(at, vec2(16.0, 16.0)), ui.scope_id().with(("axis", i)), egui::Sense::click());
+            let r = crate::theme::kit::name(
+                ui,
+                ui.interact(Rect::from_center_size(at, vec2(16.0, 16.0)), ui.scope_id().with(("axis", i)), egui::Sense::click()),
+                "View axis",
+            );
             let hot = r.hovered();
             p.circle_filled(at, if *front { 7.5 } else { 5.0 }, if *front || hot { *col } else { col.gamma_multiply(0.45) });
             if hot {

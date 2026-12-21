@@ -233,7 +233,7 @@ impl Thumbs {
     }
 }
 pub fn thumb_row(ui: &mut egui::Ui, tex: Option<egui::TextureId>, label: &str, selected: bool) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), egui::Sense::click());
+    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 44.0), egui::Sense::click(), label);
     let vis = ui.style().visuals.clone();
     if selected {
         ui.painter().rect_filled(rect, 3.0, crate::theme::CONTROL);

@@ -1085,7 +1085,8 @@ impl Tab for Particles {
                         let mut pick: Option<(usize, bool)> = None;
                         egui::Grid::new("fx_preset_grid").spacing([6.0, 6.0]).show(ui, |ui| {
                             for (i, name) in PRESETS.iter().enumerate() {
-                                let (rect, r) = ui.allocate_exact_size(egui::vec2(cw, cw * 0.72 + 20.0), egui::Sense::click());
+                                let (rect, r) =
+                                    crate::theme::kit::hand_drawn(ui, egui::vec2(cw, cw * 0.72 + 20.0), egui::Sense::click(), "Preset");
                                 let p = ui.painter();
                                 let img = Rect::from_min_size(rect.min, egui::vec2(cw, cw * 0.72));
                                 p.rect_filled(img, 4.0, crate::theme::BACKGROUND);

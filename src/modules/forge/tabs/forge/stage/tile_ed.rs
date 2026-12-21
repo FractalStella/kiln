@@ -352,7 +352,7 @@ impl Engine {
             let room: egui::Vec2 = vec2((ui.available_width() * 0.45).clamp(160.0, 460.0), 220.0);
             let natural: egui::Vec2 = texture.size_vec2();
             let size: egui::Vec2 = natural * (room.x / natural.x).min(room.y / natural.y).min(6.0);
-            let (sheet, picked) = ui.allocate_exact_size(size, Sense::click());
+            let (sheet, picked) = crate::theme::kit::hand_drawn(ui, size, Sense::click(), "Tile sheet");
             ui.painter().image(texture.id(), sheet, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             let cell: egui::Vec2 = vec2(size.x / grid.0 as f32, size.y / grid.1 as f32);
             if let Some(at) = self.xf.x.tiles.chosen {
@@ -413,7 +413,8 @@ impl Engine {
         }
         if info["physics"].as_i64().unwrap_or(0) > 0 {
             let side: f32 = 120.0;
-            let (board, drawn) = ui.allocate_exact_size(vec2(side, side * tile.1 / tile.0.max(1.0)), Sense::click());
+            let (board, drawn) =
+                crate::theme::kit::hand_drawn(ui, vec2(side, side * tile.1 / tile.0.max(1.0)), Sense::click(), "Tile board");
             let uv: Rect = Rect::from_min_max(
                 pos2(chosen.0 as f32 / grid.0 as f32, chosen.1 as f32 / grid.1 as f32),
                 pos2((chosen.0 + 1) as f32 / grid.0 as f32, (chosen.1 + 1) as f32 / grid.1 as f32),

@@ -435,7 +435,7 @@ impl Engine {
                     let (folder, file) = relative.rsplit_once('/').map_or(("", relative.as_str()), |(a, b)| (a, b));
                     let language = language_label(&entry.path);
                     let tint = super::file_kinds::tint(&entry.path);
-                    let (rect, resp) = ui.allocate_exact_size(vec2(320.0, 36.0), egui::Sense::click());
+                    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(320.0, 36.0), egui::Sense::click(), "Attach script");
                     let p = ui.painter();
                     if resp.hovered() {
                         p.rect_filled(rect, 6.0, theme::a(tint, 34));
@@ -482,7 +482,7 @@ impl Engine {
             ui.add_space(14.0);
             for (kind, label, blurb) in LANGUAGES {
                 let (rect, response): (Rect, egui::Response) =
-                    ui.allocate_exact_size(vec2(ui.available_width().min(560.0), 62.0), egui::Sense::click());
+                    crate::theme::kit::hand_drawn(ui, vec2(ui.available_width().min(560.0), 62.0), egui::Sense::click(), "New script");
                 let painter: egui::Painter = ui.painter().clone();
                 painter.rect_filled(rect, 10.0, if response.hovered() { theme::CONTROL } else { theme::DOCK });
                 painter.rect_stroke(
@@ -554,7 +554,7 @@ impl Engine {
             for entry in entries.iter().filter(|entry| needle.is_empty() || entry.path.to_string_lossy().to_lowercase().contains(&needle)) {
                 let relative: String = entry.path.strip_prefix(&project).unwrap_or(&entry.path).to_string_lossy().into_owned();
                 let (rect, response): (Rect, egui::Response) =
-                    ui.allocate_exact_size(vec2(ui.available_width(), 30.0), egui::Sense::click());
+                    crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 30.0), egui::Sense::click(), "Script");
                 let painter: egui::Painter = ui.painter().clone();
                 let active: bool = selected.as_ref() == Some(&entry.path);
                 painter.rect_filled(

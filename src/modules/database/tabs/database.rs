@@ -985,7 +985,7 @@ impl Database {
                             }
                             if i == rows.len() + 1 {
                                 let w = nc as f32 * (cw + 1.0) - 1.0;
-                                let (rect, resp) = ui.allocate_exact_size(vec2(w, ch), egui::Sense::click());
+                                let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(w, ch), egui::Sense::click(), "New row");
                                 if resp.hovered() {
                                     ui.painter().rect_filled(rect, 0.0, theme::FIELD);
                                 }
@@ -1017,7 +1017,7 @@ impl Database {
                             }
                             nresp.context_menu(|ui| row_menu(ui, todo));
                             for c in 0..nc {
-                                let (rect, resp) = ui.allocate_exact_size(vec2(cw, ch), egui::Sense::click());
+                                let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(cw, ch), egui::Sense::click(), "Cell");
                                 cells.push(((r, c), rect));
                                 if !ui.is_rect_visible(rect) {
                                     continue;

@@ -387,7 +387,7 @@ pub fn fold_band_with(
 ) -> bool {
     let open: bool = ui.data(|d| d.get_temp(id)).unwrap_or(true);
     ui.add_space(6.0);
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
+    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 26.0), Sense::click(), "Fold");
     let painter = ui.painter();
     painter.rect_filled(rect, 3.0, if resp.hovered() { DOCK } else { CONTROL });
     let font = FontId::new(crate::theme::text::BODY, theme::semibold());

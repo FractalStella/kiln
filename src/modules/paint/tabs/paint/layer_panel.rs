@@ -416,7 +416,8 @@ impl Paint {
                                 changed = true;
                             }
                         }
-                        let (rect, thumb) = ui.allocate_exact_size(egui::vec2(PREVIEW, PREVIEW), egui::Sense::click());
+                        let (rect, thumb) =
+                            crate::theme::kit::hand_drawn(ui, egui::vec2(PREVIEW, PREVIEW), egui::Sense::click(), "Layer preview");
                         thumb_clicked = thumb.clicked();
                         if l.folder {
                             let kind = layers::LayerKind::Folder;

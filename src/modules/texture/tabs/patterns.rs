@@ -1570,7 +1570,7 @@ impl PatternsTab {
             ui.horizontal_wrapped(|ui| { ui.label("primary"); crate::theme::kit::color_edit_button_srgb(ui, &mut d.c1); ui.label("secondary"); crate::theme::kit::color_edit_button_srgb(ui, &mut d.c2); if crate::theme::btn(ui, "swap").on_hover_text("[X]").clicked() { std::mem::swap(&mut d.c1, &mut d.c2); } });
             palette_menus(ui, d);
             let mut pick: Option<(u8, [u8; 3])> = None; let mut rm = None;
-            ui.horizontal_wrapped(|ui| { for (i, c) in d.palette.iter().enumerate() { let (r, resp) = ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::click()); ui.painter().rect_filled(r, 2.0, egui::Color32::from_rgb(c[0], c[1], c[2]));
+            ui.horizontal_wrapped(|ui| { for (i, c) in d.palette.iter().enumerate() { let (r, resp) = crate::theme::kit::hand_drawn(ui, egui::vec2(20.0, 20.0), egui::Sense::click(), "Palette colour"); ui.painter().rect_filled(r, 2.0, egui::Color32::from_rgb(c[0], c[1], c[2]));
                 if resp.clicked() { if ui.input(|i| i.modifiers.shift) { rm = Some(i); } else { pick = Some((1, *c)); } } if resp.secondary_clicked() { pick = Some((2, *c)); } } });
             if let Some(i) = rm { d.palette.remove(i); } if let Some((n, c)) = pick { d.set_color(n, c); }
             ui.horizontal_wrapped(|ui| { if crate::theme::btn(ui, "+ Primary").clicked() && !d.palette.contains(&d.c1) { d.palette.push(d.c1); } if crate::theme::btn(ui, "Clear").clicked() { d.palette.clear(); } });
@@ -2701,7 +2701,7 @@ fn tile_palette(img: &[u8]) -> Vec<[u8; 3]> {
     out
 }
 fn swatch_strip(ui: &mut egui::Ui, cols: &[[u8; 3]], w: f32) -> egui::Response {
-    let (r, resp) = ui.allocate_exact_size(egui::vec2(w, 14.0), egui::Sense::click());
+    let (r, resp) = crate::theme::kit::hand_drawn(ui, egui::vec2(w, 14.0), egui::Sense::click(), "Palette strip");
     let n = cols.len().max(1);
     let cw = w / n as f32;
     for (i, c) in cols.iter().enumerate() {

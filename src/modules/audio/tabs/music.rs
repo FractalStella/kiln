@@ -1476,7 +1476,7 @@ impl Music {
                         });
                         mix_sliders(ui, &mut t.mix, &mut commit);
                     });
-                    if g.response.interact(Sense::click()).clicked() && sel_track != i {
+                    if crate::theme::kit::name(ui, g.response.interact(Sense::click()), "Track").clicked() && sel_track != i {
                         new_sel = Some(i);
                     }
                     if i == sel_track {

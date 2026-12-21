@@ -92,7 +92,7 @@ fn pattern_slab(ui: &mut egui::Ui, cfg: &mut wallpaper::Config) {
             ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
             for (id, name, moves) in crate::backdrop::PATTERNS {
                 let on = cfg.pattern == id;
-                let (rect, response) = ui.allocate_exact_size(vec2(176.0, 104.0), egui::Sense::click());
+                let (rect, response) = crate::theme::kit::hand_drawn(ui, vec2(176.0, 104.0), egui::Sense::click(), "Wallpaper");
                 ui.painter().rect_filled(rect, 4.0, theme::BACKGROUND);
                 if ui.is_rect_visible(rect) {
                     crate::backdrop::paint(

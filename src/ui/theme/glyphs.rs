@@ -290,7 +290,7 @@ pub fn tab_bar(ui: &mut egui::Ui, items: &[&str], cur: usize) -> Option<usize> {
         let w = texts[i] + spare;
         let r = Rect::from_min_size(pos2(left, rect.top()), vec2(w, 30.0));
         left += w;
-        let resp = ui.interact(r, ui.scope_id().with(("tab_bar", i)), egui::Sense::click());
+        let resp = crate::theme::kit::name(ui, ui.interact(r, ui.scope_id().with(("tab_bar", i)), egui::Sense::click()), items[i]);
         let on = i == cur;
         ui.painter().text(
             r.center(),

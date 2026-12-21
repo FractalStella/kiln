@@ -1524,7 +1524,7 @@ impl FontTab {
         }
     }
     fn big_cell(&self, ui: &mut egui::Ui, c: char, size: f32) -> Option<&'static str> {
-        let (rect, resp) = ui.allocate_exact_size(vec2(size, size + 18.0), Sense::click());
+        let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(size, size + 18.0), Sense::click(), "Glyph");
         let sel = self.sel == c;
         let p = ui.painter();
         let has = self.thumbs.contains_key(&c);
@@ -1762,7 +1762,7 @@ impl FontTab {
         }
     }
     fn glyph_cell(&self, ui: &mut egui::Ui, c: char, size: f32) -> bool {
-        let (rect, resp) = ui.allocate_exact_size(vec2(size, size), Sense::click());
+        let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(size, size), Sense::click(), "Glyph");
         let sel = self.sel == c;
         let p = ui.painter();
         p.rect_filled(

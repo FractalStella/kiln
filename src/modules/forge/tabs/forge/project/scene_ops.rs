@@ -470,7 +470,8 @@ impl Engine {
                             for (_, item) in hits.iter().take(80) {
                                 let relative: &str = item.as_str();
                                 let file: PathBuf = proj.join(relative.trim_start_matches("res://"));
-                                let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 42.0), egui::Sense::click());
+                                let (rect, resp) =
+                                    crate::theme::kit::hand_drawn(ui, egui::vec2(ui.available_width(), 42.0), egui::Sense::click(), "File");
                                 if !ui.is_rect_visible(rect) {
                                     continue;
                                 }

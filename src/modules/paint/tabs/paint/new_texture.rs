@@ -594,7 +594,7 @@ fn preset_row(ui: &mut egui::Ui, name: &str, size: Size, picked: bool, width: f3
 }
 
 fn swatch(ui: &mut egui::Ui, fill: Fill, picked: bool) -> egui::Response {
-    let (rect, r) = ui.allocate_exact_size(vec2(SWATCH, SWATCH), egui::Sense::click());
+    let (rect, r) = crate::theme::kit::hand_drawn(ui, vec2(SWATCH, SWATCH), egui::Sense::click(), "Colour swatch");
     let p = ui.painter();
     let inner = rect.shrink(3.0);
     match fill {

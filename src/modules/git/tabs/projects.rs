@@ -705,7 +705,8 @@ impl Tab for Projects {
                         for &i in &shown {
                             let p = &self.list[i];
                             let on = self.sel.as_ref() == Some(&p.path);
-                            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), egui::Sense::click());
+                            let (rect, resp) =
+                                crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 46.0), egui::Sense::click(), "Project");
                             let pa = ui.painter();
                             if on || resp.hovered() {
                                 pa.rect_filled(rect, 4.0, if on { theme::CONTROL } else { theme::DOCK });

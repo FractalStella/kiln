@@ -220,7 +220,11 @@ impl Board {
                 }
                 let label_x = all.min.x + seen.min.x;
                 let label = Rect::from_min_size(pos2(label_x, y_of(row)), vec2(LABEL - 4.0, ROW));
-                let title = ui.interact(label, egui::Id::unique(("roadmap_label", pane, b, *id)), egui::Sense::click());
+                let title = crate::theme::kit::name(
+                    ui,
+                    ui.interact(label, egui::Id::unique(("roadmap_label", pane, b, *id)), egui::Sense::click()),
+                    "Card",
+                );
                 if resp.clicked() || title.clicked() {
                     acts.push(Act::Pick(b, *id, ui.input(|i| i.modifiers), order.clone()));
                 }
@@ -287,7 +291,11 @@ impl Board {
                         }
                     }
                     let label = Rect::from_min_size(pos2(label_x, y), vec2(LABEL - 4.0, ROW));
-                    let title = ui.interact(label, egui::Id::unique(("roadmap_undated", pane, b, *id)), egui::Sense::click());
+                    let title = crate::theme::kit::name(
+                        ui,
+                        ui.interact(label, egui::Id::unique(("roadmap_undated", pane, b, *id)), egui::Sense::click()),
+                        "Card",
+                    );
                     if title.clicked() {
                         acts.push(Act::Pick(b, *id, ui.input(|i| i.modifiers), vec![]));
                     }

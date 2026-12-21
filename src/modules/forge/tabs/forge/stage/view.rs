@@ -523,8 +523,7 @@ impl Engine {
             painter.image(texture_id, pane, Rect::from_min_max(pos2(0.5, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             painter.line_segment([resp.rect.center_top(), resp.rect.center_bottom()], egui::Stroke::new(2.0, theme::CONTROL));
             let title: Rect = Rect::from_min_size(pane.left_bottom() + vec2(8.0, -30.0), vec2(150.0, 22.0));
-            let hit = ui
-                .interact(title, resp.id.with("two_title"), egui::Sense::click())
+            let hit = crate::theme::kit::name(ui, ui.interact(title, resp.id.with("two_title"), egui::Sense::click()), "View title")
                 .on_hover_text("Click to work in this view. Right-click for its options.")
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
             painter.rect_filled(title, 3.0, theme::BACKGROUND.gamma_multiply(0.85));
@@ -552,8 +551,7 @@ impl Engine {
                     pos2(resp.rect.right() - pane_w - 8.0, resp.rect.top() + 8.0 + k as f32 * (pane_h + 8.0)),
                     vec2(pane_w, pane_h),
                 );
-                let hit = ui
-                    .interact(pane, resp.id.with(("quad_pane", k)), egui::Sense::click())
+                let hit = crate::theme::kit::name(ui, ui.interact(pane, resp.id.with(("quad_pane", k)), egui::Sense::click()), "View pane")
                     .on_hover_text("Click to work in this view. Right-click for its options.")
                     .on_hover_cursor(egui::CursorIcon::PointingHand);
                 painter.image(

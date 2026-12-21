@@ -507,8 +507,11 @@ impl Engine {
                     WIDE - 18.0,
                     false,
                 );
-                let spot =
-                    ui.interact(Rect::from_center_size(dot, vec2(14.0, 14.0)), egui::Id::unique(("tree_in", &name, index)), Sense::click());
+                let spot = crate::theme::kit::name(
+                    ui,
+                    ui.interact(Rect::from_center_size(dot, vec2(14.0, 14.0)), egui::Id::unique(("tree_in", &name, index)), Sense::click()),
+                    "Blend tree input",
+                );
                 if spot.secondary_clicked() {
                     calls.push(json!([selected, "disconnect", name, index]));
                 }

@@ -22,3 +22,4 @@
 2026-12-21 Feature usage: shown controls read from egui's accessibility tree (every control, no per-widget hooks), value changes counted, all hooks in ui/usage.rs; compiled only
 2026-12-21 theme::kit: Kiln's own controls mirror egui's (one finish hook), every call site moved, CLAUDE.md rule, kit tests, code-reviewer check; compiled only
 2026-12-21 theme::kit: first 41 hand-drawn controls named (kit::hand_drawn / kit::name), 152 left in UNNAMED_ALLOWED; compiled only
+2026-12-21 theme::kit: 179 of 193 hand-drawn controls named, 14 left (tasks.md); compiled only

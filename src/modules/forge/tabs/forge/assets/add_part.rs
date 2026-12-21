@@ -102,7 +102,8 @@ fn class_row(
     open: bool,
     selected: bool,
 ) -> (egui::Response, bool) {
-    let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), egui::Sense::click());
+    let (rect, response): (Rect, egui::Response) =
+        crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 22.0), egui::Sense::click(), "Part");
     let painter: egui::Painter = ui.painter().clone();
     if selected {
         painter.rect_filled(rect, 4.0, theme::ACCENT_FILL);

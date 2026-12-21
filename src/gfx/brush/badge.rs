@@ -90,7 +90,7 @@ pub fn badge(p: &egui::Painter, app: u8, r: Rect, on: bool) {
 
 /// A clickable app badge for picking an app; the picked one gets the accent edge that marks a selection.
 pub fn pick(ui: &mut egui::Ui, app: u8, picked: bool, size: f32) -> egui::Response {
-    let (r, resp) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::click());
+    let (r, resp) = crate::theme::kit::hand_drawn(ui, egui::vec2(size, size), egui::Sense::click(), "App badge");
     badge(ui.painter(), app, r.shrink(2.0), picked || resp.hovered());
     if picked {
         ui.painter().rect_stroke(r, size * 0.28, egui::Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Inside);

@@ -672,7 +672,9 @@ impl Music {
                     );
                 }
             });
-            if child.interact(hr, egui::Id::unique(("arr_head", ti)), Sense::click()).clicked() {
+            if crate::theme::kit::name(&child, child.interact(hr, egui::Id::unique(("arr_head", ti)), Sense::click()), "Track header")
+                .clicked()
+            {
                 self.arr.track = ti;
                 self.roll.track = ti;
             }

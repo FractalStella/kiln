@@ -705,7 +705,7 @@ impl Pixel {
                 ui.horizontal(|ui| {
                     ui.add_space(NAME_W);
                     for f in 0..n {
-                        let (r, resp) = ui.allocate_exact_size(vec2(CELL_W, 16.0), egui::Sense::click());
+                        let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(CELL_W, 16.0), egui::Sense::click(), "Layer cell");
                         let on = f == self.frame;
                         if on {
                             ui.painter().rect_filled(r, 3.0, crate::theme::a(crate::theme::ACCENT, 40));
@@ -757,7 +757,7 @@ impl Pixel {
                             }
                         });
                         for f in 0..n {
-                            let (r, resp) = ui.allocate_exact_size(vec2(CELL_W, ROW_H), egui::Sense::click());
+                            let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(CELL_W, ROW_H), egui::Sense::click(), "Frame cell");
                             let p = ui.painter();
                             let cur = f == self.frame && l == self.layer;
                             p.rect_filled(
@@ -813,7 +813,7 @@ fn tool_icon(p: &egui::Painter, t: Tool, c: egui::Pos2, col: Color32) {
     }
 }
 fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: &str) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 28.0), egui::Sense::click());
+    let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(30.0, 28.0), egui::Sense::click(), title);
     let p = ui.painter();
     let hot = resp.hovered();
     if selected {
@@ -1065,7 +1065,7 @@ impl Tab for Pixel {
                 ui.label(egui::RichText::new(format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2])).monospace().color(theme::TEXT_MUTED));
             });
             theme::section(ui, "Palette");
-            let mut drop = None; ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = vec2(3.0, 3.0); for (k, c) in self.meta.palette.iter().enumerate() { let (r, resp) = ui.allocate_exact_size(vec2(20.0, 20.0), egui::Sense::click()); ui.painter().rect_filled(r, 3.0, Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])); if *c == self.color { ui.painter().rect_stroke(r, 3.0, egui::Stroke::new(2.0, theme::ACCENT), egui::StrokeKind::Outside); } if resp.clicked() { self.color = *c; } if resp.secondary_clicked() { drop = Some(k); } }
+            let mut drop = None; ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = vec2(3.0, 3.0); for (k, c) in self.meta.palette.iter().enumerate() { let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(20.0, 20.0), egui::Sense::click(), "Palette colour"); ui.painter().rect_filled(r, 3.0, Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])); if *c == self.color { ui.painter().rect_stroke(r, 3.0, egui::Stroke::new(2.0, theme::ACCENT), egui::StrokeKind::Outside); } if resp.clicked() { self.color = *c; } if resp.secondary_clicked() { drop = Some(k); } }
                 if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Add the drawing colour. Right-click a colour to remove it").clicked() && !self.meta.palette.contains(&self.color) { self.meta.palette.push(self.color); self.rev += 1; } });
             if let Some(k) = drop { if self.meta.indexed { self.keep_whole(); } self.meta.palette.remove(k); self.touch(); if self.meta.indexed { self.set_indexed(true); } }
             ui.add_space(4.0);

@@ -808,7 +808,8 @@ impl Tab for Brushes {
                         let n = rows_of(self, sec, false).len();
                         let changed = TABLE.iter().filter(|s| s.sec == *sec && self.set[cur].vals.changed(s)).count();
                         let sel = self.search.is_empty() && self.section == i;
-                        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), egui::Sense::click());
+                        let (r, resp) =
+                            crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 26.0), egui::Sense::click(), "Brush section");
                         let p = ui.painter();
                         if sel {
                             p.rect_filled(r, 5.0, theme::SELECTED);
@@ -860,7 +861,7 @@ impl Tab for Brushes {
                             crate::forge_ui::toggle(ui, &mut self.only_changed, "Changed", "Only the settings you changed");
                             ui.add_space(crate::theme::size::GAP_S);
                             for (app, name) in APPS.iter().rev() {
-                                let (r, resp) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::click());
+                                let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(22.0, 22.0), egui::Sense::click(), name);
                                 if self.filter == *app {
                                     ui.painter().rect_stroke(
                                         r.expand(2.0),

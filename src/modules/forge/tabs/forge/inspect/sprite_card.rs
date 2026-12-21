@@ -78,7 +78,7 @@ impl Engine {
                 }
             };
             ui.horizontal(|ui| {
-                let (small, response) = ui.allocate_exact_size(vec2(34.0, 24.0), egui::Sense::click());
+                let (small, response) = crate::theme::kit::hand_drawn(ui, vec2(34.0, 24.0), egui::Sense::click(), "Sprite preview");
                 ui.painter().rect_filled(small, 3.0, theme::BACKGROUND);
                 if let Some(t) = &shown {
                     let s = t.size_vec2();
@@ -122,7 +122,7 @@ impl Engine {
                 }
                 None => vec2(wide, 40.0),
             };
-            let (area, response) = ui.allocate_exact_size(vec2(wide, size.y), egui::Sense::click());
+            let (area, response) = crate::theme::kit::hand_drawn(ui, vec2(wide, size.y), egui::Sense::click(), "Sprite picture");
             let view = Rect::from_center_size(area.center(), size);
             let painter = ui.painter_at(area);
             painter.rect_filled(area, 4.0, theme::BACKGROUND);

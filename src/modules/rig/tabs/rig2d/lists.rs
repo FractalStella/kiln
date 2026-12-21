@@ -50,7 +50,7 @@ impl Rig2d {
                 if theme::lock_toggle(ui, locked).clicked() { if own_lock || !locked { self.toggle_lock_row(Sel::Node(id)); } else { self.status = "Locked by a parent group: unlock the group to unlock this layer".into(); } }
                 self.tree_opacity(ui, id, selected, sn);
                 ui.add_space(depth as f32 * 12.0);
-                if is_group { let (r, resp) = ui.allocate_exact_size(vec2(12.0, 18.0), egui::Sense::click()); let c = r.center(); let col = if resp.hovered() { theme::ACCENT } else { theme::TEXT_MUTED };
+                if is_group { let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(12.0, 18.0), egui::Sense::click(), "Fold"); let c = r.center(); let col = if resp.hovered() { theme::ACCENT } else { theme::TEXT_MUTED };
                     let tri = if open { vec![c + vec2(-4.0, -2.0), c + vec2(4.0, -2.0), c + vec2(0.0, 3.0)] } else { vec![c + vec2(-2.0, -4.0), c + vec2(3.0, 0.0), c + vec2(-2.0, 4.0)] };
                     ui.painter().add(egui::Shape::convex_polygon(tri, col, Stroke::NONE)); if resp.on_hover_text(if open { "Fold" } else { "Unfold" }).clicked() { ui.data_mut(|d| d.insert_persisted(open_key, !open)); } }
                 else { ui.add_space(12.0); }

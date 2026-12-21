@@ -94,7 +94,12 @@ fn about(k: u8) -> &'static str {
     }
 }
 fn row(ui: &mut egui::Ui, glyph: &str, text: &str, on: bool, enabled: bool) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), if enabled { Sense::click() } else { Sense::hover() });
+    let (rect, resp) = crate::theme::kit::hand_drawn(
+        ui,
+        vec2(ui.available_width(), 26.0),
+        if enabled { Sense::click() } else { Sense::hover() },
+        "Export option",
+    );
     let p = ui.painter();
     let hot = resp.hovered() && enabled;
     if on {

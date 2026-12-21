@@ -210,7 +210,7 @@ impl Rig2d {
             for (i, sid) in states.iter().enumerate() {
                 let th = self.sw_thumb(*sid);
                 let sz = th.map_or(vec2(56.0, 40.0), |t| t.1) + vec2(8.0, 18.0);
-                let (rect, r) = ui.allocate_exact_size(vec2(sz.x.max(60.0), sz.y), egui::Sense::click());
+                let (rect, r) = crate::theme::kit::hand_drawn(ui, vec2(sz.x.max(60.0), sz.y), egui::Sense::click(), "Swap set");
                 let p = ui.painter();
                 p.rect_filled(rect, 0.0, if i == cur { theme::CONTROL } else { theme::FIELD });
                 p.rect_stroke(

@@ -358,13 +358,16 @@ impl Shell {
                         let cr = egui::Rect::from_min_size(egui::pos2(x, top + 6.0), vec2(w, bot - top - 12.0));
                         if cr.right() <= tabs_end {
                             let tint = crate::workspace::rgb(crate::workspace::COLOURS[groups[k].colour as usize % 8]);
-                            let chip = ui.interact(cr, ui.scope_id().with(("tab_group", k)), egui::Sense::click()).on_hover_text(
-                                if groups[k].collapsed {
-                                    "Show this group's tabs. Right-click to rename"
-                                } else {
-                                    "Fold this group away. Right-click to rename"
-                                },
-                            );
+                            let chip = crate::theme::kit::name(
+                                ui,
+                                ui.interact(cr, ui.scope_id().with(("tab_group", k)), egui::Sense::click()),
+                                "Tab group",
+                            )
+                            .on_hover_text(if groups[k].collapsed {
+                                "Show this group's tabs. Right-click to rename"
+                            } else {
+                                "Fold this group away. Right-click to rename"
+                            });
                             clip.rect_filled(cr, 5.0, tint.gamma_multiply(if chip.hovered() { 0.55 } else { 0.38 }));
                             clip.rect_stroke(cr, 5.0, egui::Stroke::new(1.0, tint), egui::StrokeKind::Inside);
                             clip.text(cr.center(), egui::Align2::CENTER_CENTER, chip_text(k), seg_font.clone(), theme::TEXT);
@@ -390,7 +393,8 @@ impl Shell {
                                 }
                                 ui.horizontal(|ui| {
                                     for (c, col) in crate::workspace::COLOURS.iter().enumerate() {
-                                        let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::click());
+                                        let (r, resp) =
+                                            crate::theme::kit::hand_drawn(ui, vec2(18.0, 18.0), egui::Sense::click(), "Group colour");
                                         ui.painter().circle_filled(r.center(), 7.0, crate::workspace::rgb(*col));
                                         if groups[k].colour as usize == c {
                                             ui.painter().circle_stroke(r.center(), 8.5, egui::Stroke::new(1.5, theme::TEXT));
@@ -467,12 +471,16 @@ impl Shell {
                     } else {
                         egui::Rect::NOTHING
                     };
-                    let pb =
-                        ui.interact(pr, ui.scope_id().with(("tab_pop", m.id)), egui::Sense::click()).on_hover_text(if popped.is_some() {
-                            "In its own window: click to bring it forward"
-                        } else {
-                            "Pop out to its own window (Ctrl+Shift+P)"
-                        });
+                    let pb = crate::theme::kit::name(
+                        ui,
+                        ui.interact(pr, ui.scope_id().with(("tab_pop", m.id)), egui::Sense::click()),
+                        "Pop out",
+                    )
+                    .on_hover_text(if popped.is_some() {
+                        "In its own window: click to bring it forward"
+                    } else {
+                        "Pop out to its own window (Ctrl+Shift+P)"
+                    });
                     if pb.hovered() {
                         clip.rect_filled(pr, 5.0, crate::theme::a(crate::theme::TEXT, 22));
                     }

@@ -1421,7 +1421,7 @@ impl Present {
         let screen = ctx.content_rect();
         let th = theme(self.deck.theme);
         egui::Area::new(egui::Id::unique("present_play")).order(egui::Order::Foreground).fixed_pos(screen.min).show(ctx, |ui| {
-            let (rr, _) = ui.allocate_exact_size(screen.size(), egui::Sense::click());
+            let (rr, _) = crate::theme::kit::hand_drawn(ui, screen.size(), egui::Sense::click(), "Slide");
             crate::wallpaper::exclude(rr);
             let p = ui.painter();
             p.rect_filled(rr, 0.0, crate::theme::BACKGROUND);

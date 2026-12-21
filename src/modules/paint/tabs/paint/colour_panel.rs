@@ -218,7 +218,7 @@ impl Paint {
 
     /// The colour wheel's inner shape (QA-0125): one button showing the shape in use; a click switches to the other.
     pub(super) fn wheel_shape(&mut self, ui: &mut egui::Ui) {
-        let (rect, r) = ui.allocate_exact_size(egui::vec2(SWATCH, SWATCH), egui::Sense::click());
+        let (rect, r) = crate::theme::kit::hand_drawn(ui, egui::vec2(SWATCH, SWATCH), egui::Sense::click(), "Colour swatch");
         let p = ui.painter();
         p.rect_filled(rect, size::GAP_S, if r.hovered() { crate::theme::HOVER } else { crate::theme::CONTROL });
         let mark = egui::Stroke::new(SHAPE_MARK, crate::theme::TEXT_SECONDARY);
@@ -247,7 +247,7 @@ impl Paint {
     /// and tool erases with it (QA-0045).
     pub(super) fn clear_button(&mut self, ui: &mut egui::Ui) {
         let (n, on) = (1, self.clear[0]);
-        let (rect, r) = ui.allocate_exact_size(egui::vec2(SWATCH, SWATCH), egui::Sense::click());
+        let (rect, r) = crate::theme::kit::hand_drawn(ui, egui::vec2(SWATCH, SWATCH), egui::Sense::click(), "Colour swatch");
         swatch(ui.painter(), rect.shrink(RING_INSET), [0; 3], true);
         let ring = if on { crate::theme::ACCENT } else { crate::theme::SEPARATOR };
         ui.painter().rect_stroke(rect.shrink(BORDER_WIDTH), SWATCH_ROUND, egui::Stroke::new(BORDER_WIDTH, ring), egui::StrokeKind::Inside);

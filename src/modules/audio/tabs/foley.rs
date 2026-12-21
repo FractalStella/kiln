@@ -523,7 +523,7 @@ impl Foley {
                 let pk = self.peaks(id, 48);
                 let ph = self.playhead(id);
                 let s = &self.doc.sounds[k];
-                let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), egui::Sense::click());
+                let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 46.0), egui::Sense::click(), "Sound");
                 let p = ui.painter();
                 p.rect_filled(
                     r,

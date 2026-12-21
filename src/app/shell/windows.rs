@@ -374,7 +374,7 @@ impl Shell {
                     );
                     let looks = matches!(t.level, Level::Error | Level::Warn);
                     let tip = if looks { "Click to see the full message" } else { "Click to dismiss" };
-                    if r.interact(egui::Sense::click()).on_hover_text(tip).clicked() {
+                    if crate::theme::kit::name(ui, r.interact(egui::Sense::click()), "Message").on_hover_text(tip).clicked() {
                         dismiss = Some(i);
                         open_messages |= looks;
                     }

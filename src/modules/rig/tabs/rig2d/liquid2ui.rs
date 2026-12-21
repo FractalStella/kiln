@@ -184,7 +184,7 @@ impl Rig2d {
                 ui,
                 |ui| {
                     for st in Style::ALL {
-                        let (rect, resp) = ui.allocate_exact_size(vec2(230.0, 38.0), egui::Sense::click());
+                        let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(230.0, 38.0), egui::Sense::click(), "Gravity");
                         if ui.is_rect_visible(rect) {
                             let p = ui.painter_at(rect);
                             if st == cur {

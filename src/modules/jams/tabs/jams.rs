@@ -990,8 +990,7 @@ impl Jams {
                 let sx = x(j.submitted);
                 p.circle_filled(pos2(sx, y + rh / 2.0), 3.0, theme::SUCCESS);
             }
-            if ui
-                .interact(row, egui::Id::unique(("jam_tl", j.id)), egui::Sense::click())
+            if crate::theme::kit::name(ui, ui.interact(row, egui::Id::unique(("jam_tl", j.id)), egui::Sense::click()), "Jam")
                 .on_hover_text(format!(
                     "{}\nStarts {}\nSubmissions close {}\nVoting ends {}",
                     j.title,
@@ -1476,7 +1475,13 @@ impl Tab for Jams {
                                     );
                                 });
                             });
-                        if ui.interact(r.response.rect, egui::Id::unique("jam_focus"), egui::Sense::click()).clicked() {
+                        if crate::theme::kit::name(
+                            ui,
+                            ui.interact(r.response.rect, egui::Id::unique("jam_focus"), egui::Sense::click()),
+                            "Focus jam",
+                        )
+                        .clicked()
+                        {
                             self.sel = Some(fid);
                         }
                         ui.add_space(8.0);

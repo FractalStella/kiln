@@ -109,7 +109,8 @@ impl ShortcutsWindow {
         ui.label(action.label);
         let keys = keymap::keys(tab, action);
         let listening = self.waiting == Some(action.id);
-        let (rect, resp) = ui.allocate_exact_size(egui::vec2(KEYS_W, theme::ROW_H - theme::SPACE_XS), egui::Sense::click());
+        let (rect, resp) =
+            crate::theme::kit::hand_drawn(ui, egui::vec2(KEYS_W, theme::ROW_H - theme::SPACE_XS), egui::Sense::click(), "Keys");
         let p = ui.painter();
         let fill = if listening {
             theme::a(theme::ACCENT, 40)

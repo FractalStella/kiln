@@ -13,7 +13,7 @@ impl Pose {
             let name = self.label(p);
             let mann = is_mann(p);
             let on = self.sel == Some(i);
-            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::click());
+            let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 24.0), egui::Sense::click(), "Pose row");
             let pt = ui.painter();
             if on {
                 pt.rect_filled(r, 5.0, crate::theme::a(crate::theme::ACCENT, 40));

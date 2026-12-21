@@ -96,7 +96,8 @@ impl Engine {
         painter.rect_stroke(pill, 15.0, Stroke::new(1.0, theme::CONTROL), egui::StrokeKind::Inside);
         for (index, (name, want_flat)) in [("3D", false), ("2D", true)].iter().enumerate() {
             let button: Rect = Rect::from_min_size(pill.min + vec2(4.0 + index as f32 * 56.0, 3.0), vec2(54.0, 24.0));
-            let response: egui::Response = ui.interact(button, egui::Id::unique(("viewmode", index)), egui::Sense::click());
+            let response: egui::Response =
+                crate::theme::kit::name(ui, ui.interact(button, egui::Id::unique(("viewmode", index)), egui::Sense::click()), "View mode");
             let active: bool = self.xf.mode2d == *want_flat;
             if active {
                 painter.rect_filled(button, 12.0, theme::ACCENT_FILL);
@@ -666,7 +667,8 @@ impl Engine {
         for index in 0..5usize {
             let active: bool = self.xf.tool == index as u8;
             let rect: Rect = Rect::from_min_size(pos2(x.0, x.1), vec2(32.0, 32.0));
-            let response: egui::Response = ui.interact(rect, egui::Id::unique(("tool", index)), egui::Sense::click());
+            let response: egui::Response =
+                crate::theme::kit::name(ui, ui.interact(rect, egui::Id::unique(("tool", index)), egui::Sense::click()), "Stage tool");
             if active {
                 painter.rect_filled(rect, 7.0, theme::ACCENT_FILL);
             } else if response.hovered() {
@@ -787,7 +789,7 @@ impl Engine {
                 for (row, line) in grid.iter().enumerate() {
                     ui.horizontal(|ui| {
                         for (col, (value, tip)) in line.iter().enumerate() {
-                            let (rect, resp) = ui.allocate_exact_size(vec2(40.0, 30.0), egui::Sense::click());
+                            let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(40.0, 30.0), egui::Sense::click(), "Anchor preset");
                             let p = ui.painter();
                             p.rect_filled(rect, 5.0, if resp.hovered() { theme::a(blue, 50) } else { theme::FIELD });
                             p.rect_stroke(rect, 5.0, Stroke::new(1.0, theme::a(blue, 90)), egui::StrokeKind::Inside);

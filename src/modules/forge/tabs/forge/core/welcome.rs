@@ -55,7 +55,8 @@ impl Engine {
                 .iter()
                 .enumerate()
                 {
-                    let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(170.0, 74.0), egui::Sense::click());
+                    let (rect, response): (Rect, egui::Response) =
+                        crate::theme::kit::hand_drawn(ui, vec2(170.0, 74.0), egui::Sense::click(), "Start card");
                     let painter: egui::Painter = ui.painter().clone();
                     painter.rect_filled(rect, 10.0, if response.hovered() { theme::CONTROL } else { theme::DOCK });
                     painter.rect_stroke(

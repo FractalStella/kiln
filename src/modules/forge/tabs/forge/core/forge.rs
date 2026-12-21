@@ -240,7 +240,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                 let m = hs.moments.iter().find(|m| m["id"].as_str() == Some(id)).cloned().unwrap_or(Value::Null);
                 let hidden = tgs.iter().any(|t| excluded.contains(t));
                 let lit = !src.is_empty() && !hidden;
-                let (rect, resp) = ui.allocate_exact_size(vec2(tw, th), egui::Sense::click());
+                let (rect, resp) = crate::theme::kit::hand_drawn(ui, vec2(tw, th), egui::Sense::click(), "Scene thumbnail");
                 let pa = ui.painter();
                 pa.rect_filled(rect, 8.0, theme::DOCK);
                 let img_rect = Rect::from_min_size(rect.min + vec2(4.0, 4.0), vec2(tw - 8.0, th - 36.0));
@@ -580,7 +580,12 @@ pub(super) fn flow_ui(ui: &mut egui::Ui, nodes: &[FlowNode], edges: &[FlowEdge],
     let per: Vec<Vec<usize>> =
         cols.iter().map(|c| nodes.iter().enumerate().filter(|(_, n)| n.kind == c.1).map(|(i, _)| i).collect()).collect();
     let rows = per.iter().map(|p| p.len()).max().unwrap_or(1).max(1);
-    let (rect, resp) = ui.allocate_exact_size(vec2(colw * 5.0 + 30.0, 30.0 + rows as f32 * (h + gap) + 10.0), egui::Sense::click());
+    let (rect, resp) = crate::theme::kit::hand_drawn(
+        ui,
+        vec2(colw * 5.0 + 30.0, 30.0 + rows as f32 * (h + gap) + 10.0),
+        egui::Sense::click(),
+        "Flow chart",
+    );
     let pa = ui.painter();
     let mut pos: HashMap<usize, Rect> = HashMap::new();
     for (ci, (title, _)) in cols.iter().enumerate() {

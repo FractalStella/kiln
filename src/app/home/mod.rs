@@ -368,7 +368,11 @@ impl Home {
                     for (k, x) in shown.iter().enumerate() {
                         let (when, file, m) = (&x.0, &x.1, x.2);
                         let r = Rect::from_min_size(pos2(zone.left() + k as f32 * (cw + gap), zone.top()), vec2(cw, card_h));
-                        let resp = ui.interact(r, ui.scope_id().with(("recent_card", k)), egui::Sense::click());
+                        let resp = crate::theme::kit::name(
+                            ui,
+                            ui.interact(r, ui.scope_id().with(("recent_card", k)), egui::Sense::click()),
+                            "Recent file",
+                        );
                         q.rect_filled(r, 9.0, if resp.hovered() { theme::CONTROL } else { theme::DOCK });
                         q.rect_stroke(
                             r,

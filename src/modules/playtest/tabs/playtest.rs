@@ -860,7 +860,8 @@ impl Tab for Playtest {
                         for k in shown {
                             let r = &self.doc.reports[k];
                             let on = self.sel == Some(r.id);
-                            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), egui::Sense::click());
+                            let (rect, resp) =
+                                crate::theme::kit::hand_drawn(ui, vec2(ui.available_width(), 52.0), egui::Sense::click(), "Report");
                             let p = ui.painter();
                             let glow = self
                                 .flash

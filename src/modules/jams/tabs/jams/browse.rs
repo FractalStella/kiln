@@ -448,7 +448,8 @@ impl Browse {
                 if !ui.is_rect_visible(bar.expand2(vec2(100.0, 0.0))) {
                     continue;
                 }
-                let resp = ui.interact(bar, ui.scope_id().with(("br_bar", l.id)), egui::Sense::click());
+                let resp =
+                    crate::theme::kit::name(ui, ui.interact(bar, ui.scope_id().with(("br_bar", l.id)), egui::Sense::click()), "Jam bar");
                 let on = self.sel.as_deref() == Some(&l.url);
                 let col = hue_col(l.hue);
                 p.rect_filled(bar, 5.0, col.gamma_multiply(if resp.hovered() || on { 0.75 } else { 0.45 }));
@@ -799,7 +800,7 @@ impl Browse {
                         let l = &self.cache.list[*k];
                         let info = self.cache.info.get(&l.url);
                         let w = ui.available_width();
-                        let (r, resp) = ui.allocate_exact_size(vec2(w, rh - 6.0), egui::Sense::click());
+                        let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(w, rh - 6.0), egui::Sense::click(), "Jam");
                         let on = self.sel.as_deref() == Some(&l.url);
                         let p = ui.painter_at(r);
                         p.rect_filled(
