@@ -49,7 +49,9 @@ pub mod key {
     pub const BRISTLE_SIZE: Key = Key("bristle_size");
     pub const BRI_JIT: Key = Key("bri_jit");
     pub const BUILD_UP: Key = Key("build_up");
+    pub const COLOR_GRAD_DYN: Key = Key("color_grad_dyn");
     pub const COLOR_PER_TIP: Key = Key("color_per_tip");
+    pub const COLOR_SRC: Key = Key("color_src");
     pub const COLOR_STRETCH: Key = Key("color_stretch");
     pub const COUNT: Key = Key("count");
     pub const COUNT_JITTER: Key = Key("count_jitter");
@@ -83,14 +85,19 @@ pub mod key {
     pub const GRAIN_BLEND: Key = Key("grain_blend");
     pub const GRAIN_BRIGHTNESS: Key = Key("grain_brightness");
     pub const GRAIN_CONTRAST: Key = Key("grain_contrast");
+    pub const GRAIN_CUTOFF: Key = Key("grain_cutoff");
+    pub const GRAIN_CUT_HI: Key = Key("grain_cut_hi");
+    pub const GRAIN_CUT_LO: Key = Key("grain_cut_lo");
     pub const GRAIN_DEPTH: Key = Key("grain_depth");
     pub const GRAIN_DEPTH_DYN: Key = Key("grain_depth_dyn");
     pub const GRAIN_EMPH: Key = Key("grain_emph");
     pub const GRAIN_INVERT: Key = Key("grain_invert");
     pub const GRAIN_MOVING: Key = Key("grain_moving");
+    pub const GRAIN_NEUTRAL: Key = Key("grain_neutral");
     pub const GRAIN_ON: Key = Key("grain_on");
     pub const GRAIN_ROTATION: Key = Key("grain_rotation");
     pub const GRAIN_SCALE: Key = Key("grain_scale");
+    pub const GRAIN_SOFT: Key = Key("grain_soft");
     pub const GRAIN_TURN: Key = Key("grain_turn");
     pub const GRANULATE: Key = Key("granulate");
     pub const HARDNESS: Key = Key("hardness");
@@ -202,6 +209,7 @@ pub mod key {
     pub const SIZE: Key = Key("size");
     pub const SIZE_DYN: Key = Key("size_dyn");
     pub const SMEAR: Key = Key("smear");
+    pub const SMEAR_COLOUR: Key = Key("smear_colour");
     pub const SPACING: Key = Key("spacing");
     pub const SPACING_ISO: Key = Key("spacing_iso");
     pub const SPACING_DYN: Key = Key("spacing_dyn");
@@ -232,7 +240,12 @@ pub mod key {
     pub const THICK_DIR: Key = Key("thick_dir");
     pub const TILT_SCALE: Key = Key("tilt_scale");
     pub const TIP: Key = Key("tip");
+    pub const TIP_DENSITY: Key = Key("tip_density");
+    pub const TIP_GAUSS: Key = Key("tip_gauss");
     pub const TIP_KIND: Key = Key("tip_kind");
+    pub const TIP_LIGHTNESS: Key = Key("tip_lightness");
+    pub const TIP_MODE: Key = Key("tip_mode");
+    pub const TIP_SPIKES: Key = Key("tip_spikes");
     pub const WC_BLUR: Key = Key("wc_blur");
     pub const WC_DARK: Key = Key("wc_dark");
     pub const WC_ON: Key = Key("wc_on");
@@ -267,7 +280,9 @@ pub const ALL: &[Key] = &[
     key::BRISTLE_SIZE,
     key::BRI_JIT,
     key::BUILD_UP,
+    key::COLOR_GRAD_DYN,
     key::COLOR_PER_TIP,
+    key::COLOR_SRC,
     key::COLOR_STRETCH,
     key::COUNT,
     key::COUNT_JITTER,
@@ -301,14 +316,19 @@ pub const ALL: &[Key] = &[
     key::GRAIN_BLEND,
     key::GRAIN_BRIGHTNESS,
     key::GRAIN_CONTRAST,
+    key::GRAIN_CUTOFF,
+    key::GRAIN_CUT_HI,
+    key::GRAIN_CUT_LO,
     key::GRAIN_DEPTH,
     key::GRAIN_DEPTH_DYN,
     key::GRAIN_EMPH,
     key::GRAIN_INVERT,
     key::GRAIN_MOVING,
+    key::GRAIN_NEUTRAL,
     key::GRAIN_ON,
     key::GRAIN_ROTATION,
     key::GRAIN_SCALE,
+    key::GRAIN_SOFT,
     key::GRAIN_TURN,
     key::GRANULATE,
     key::HARDNESS,
@@ -420,6 +440,7 @@ pub const ALL: &[Key] = &[
     key::SIZE,
     key::SIZE_DYN,
     key::SMEAR,
+    key::SMEAR_COLOUR,
     key::SPACING,
     key::SPACING_ISO,
     key::SPACING_DYN,
@@ -450,7 +471,12 @@ pub const ALL: &[Key] = &[
     key::THICK_DIR,
     key::TILT_SCALE,
     key::TIP,
+    key::TIP_DENSITY,
+    key::TIP_GAUSS,
     key::TIP_KIND,
+    key::TIP_LIGHTNESS,
+    key::TIP_MODE,
+    key::TIP_SPIKES,
     key::WC_BLUR,
     key::WC_DARK,
     key::WC_ON,

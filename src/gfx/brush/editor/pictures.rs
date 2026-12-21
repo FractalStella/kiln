@@ -84,7 +84,14 @@ pub fn picture(ui: &mut egui::Ui, brush: &mut Brush, slot: u8, owner: &str) {
     if let Some(path) = crate::ui::files::take(&pick_key) {
         // The tip is cleaned up into a stamp (`import_tip`); a grain or second tip keeps the picture as it is.
         let read = std::fs::read(&path).ok();
-        let png = if slot == TIP { read.and_then(|b| tips::import_tip(&b)) } else { read.filter(|b| Mask::from_png(b).is_some()) };
+        let coloured = brush.vals.pick(key::TIP_MODE) > 0;
+        let png = if slot == TIP && coloured {
+            read.and_then(|b| tips::import_tip_coloured(&b))
+        } else if slot == TIP {
+            read.and_then(|b| tips::import_tip(&b))
+        } else {
+            read.filter(|b| Mask::from_png(b).is_some())
+        };
         match png {
             Some(png) => {
                 let pic = &mut brush.pics[slot as usize];
