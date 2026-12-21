@@ -35,22 +35,7 @@ templates() {
 echo "== C# engine, Linux"
 GODOT_SRC="$SRC" KILN_MONO=yes tools/build_engine.sh linuxbsd
 # A clang build (use_llvm=yes, as CI does) has .llvm before .mono.
-# DIAGNOSTIC (Godot 4.8, not to merge): the first 4.8 beta's glue step printed success, then never exited (4 h). Run it in
-# the background and, if it is still alive after the glue is written, print what its threads wait on.
-"$(ls "$SRC"/bin/godot.linuxbsd.editor.x86_64*.mono | head -1)" --headless --rendering-driver dummy --generate-mono-glue "$SRC/modules/mono/glue" &
-glue_pid=$!
-for _ in $(seq 1 120); do kill -0 "$glue_pid" 2>/dev/null || break; sleep 5; done
-if kill -0 "$glue_pid" 2>/dev/null; then
-    echo "::warning::glue generator still running after 10 min; its threads:"
-    for t in /proc/"$glue_pid"/task/*; do
-        echo "-- $(cat "$t/comm") wchan=$(cat "$t/wchan" 2>/dev/null) $(grep State "$t/status")"
-        sudo cat "$t/stack" 2>/dev/null | head -8
-    done
-    sudo gdb -batch -p "$glue_pid" -ex "thread apply all bt 12" 2>/dev/null | grep -E '^Thread|^#' | head -150 || true
-    kill -9 "$glue_pid"
-else
-    wait "$glue_pid"
-fi
+"$(ls "$SRC"/bin/godot.linuxbsd.editor.x86_64*.mono | head -1)" --headless --rendering-driver dummy --generate-mono-glue "$SRC/modules/mono/glue"
 python3 "$SRC/modules/mono/build_scripts/build_assemblies.py" --godot-output-dir="$SRC/bin" \
     --push-nupkgs-local "$NUPKGS" --godot-platform=linuxbsd
 if [ "$TESTS" = yes ]; then
