@@ -120,7 +120,7 @@ impl Engine {
 
     fn view_menu(&mut self, ui: &mut egui::Ui, area: Rect, is3d: bool) {
         let button: Rect = Rect::from_min_size(pos2(area.center().x + 28.0, area.top() + 9.0), vec2(84.0, 30.0));
-        let view_resp = toolbar_menu_icon(ui, button, "eye", crate::theme::DECORATION, "View: what the view shows, display and language");
+        let view_resp = toolbar_menu_icon(ui, button, "eye", crate::theme::DECORATION, "View: grid, gizmos, display, language and editing");
         egui::Popup::menu(&view_resp).show(|ui| {
             crate::theme::section(ui, "Show");
             crate::forge_ui::toggle(ui, &mut self.xf.nav.grid, "Grid", "");
@@ -128,13 +128,8 @@ impl Engine {
             let helpers: &str = if is3d { "Gizmos (lights, cameras, shapes)" } else { "Helpers (shapes, bones, cameras, lights)" };
             crate::forge_ui::toggle(ui, &mut self.xf.nav.gizmos, helpers, "");
             if !is3d {
-                crate::forge_ui::toggle(ui, &mut self.xf.nav.show_origin, "Show the origin", "");
-                crate::forge_ui::toggle(
-                    ui,
-                    &mut self.xf.nav.show_frame,
-                    "Show the screen edge",
-                    "The area the game window shows at the start",
-                );
+                crate::forge_ui::toggle(ui, &mut self.xf.nav.show_origin, "Origin", "");
+                crate::forge_ui::toggle(ui, &mut self.xf.nav.show_frame, "Screen edge", "The area the game window shows at the start");
                 crate::forge_ui::toggle(ui, &mut self.xf.nav.rulers, "Rulers and guides", "");
                 if !self.xf.nav.guides.is_empty() && crate::theme::btn(ui, "Clear guides").clicked() {
                     self.xf.nav.guides.clear();
@@ -164,6 +159,26 @@ impl Engine {
                     for (index, name) in nav::SHADING_NAMES.iter().enumerate().skip(nav::BASIC_SHADING) {
                         if crate::theme::kit::radio(ui, self.xf.nav.shade == index as u8, *name).clicked() {
                             self.xf.nav.shade = index as u8;
+                        }
+                    }
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Layout");
+                    let now: u8 = if self.xf.nav.quad {
+                        4
+                    } else if self.xf.nav.two {
+                        2
+                    } else {
+                        1
+                    };
+                    for (count, name) in [(1u8, "One"), (2, "Two"), (4, "Four")] {
+                        if crate::theme::kit::selectable_label(ui, now == count, name).clicked() && now != count {
+                            self.xf.nav.quad = count == 4;
+                            self.xf.nav.two = count == 2;
+                            if count == 1 {
+                                self.xf.nav.quad_view = 0;
+                            }
+                            self.sent_size = (0, 0);
                         }
                     }
                 });
@@ -200,6 +215,7 @@ impl Engine {
             } else {
                 crate::forge_ui::toggle(ui, &mut self.xf.x.poly.on, "Edit the points of shapes  P", "");
             }
+            crate::theme::section(ui, "Window");
             crate::forge_ui::toggle(ui, &mut self.xf.x.zen, "Focus mode: hide the panels  Ctrl+Shift+F11", "");
         });
     }
@@ -237,8 +253,8 @@ impl Engine {
         let mut child: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(at, vec2(190.0, 28.0))));
         let resp = crate::theme::kit::menu_button(&mut child, format!("{title}  ▾"), |ui| {
             crate::theme::section(ui, "Projection");
-            for (name, ortho) in [("Perspective", false), ("Orthographic  5", true)] {
-                if crate::theme::kit::radio(ui, self.xf.nav.ortho == ortho, name).clicked() {
+            for (name, ortho) in [("Perspective", false), ("Orthographic", true)] {
+                if crate::theme::kit::radio(ui, self.xf.nav.ortho == ortho, name).on_hover_text("Switch with 5").clicked() {
                     self.xf.nav.ortho = ortho;
                     ui.close();
                 }
@@ -254,33 +270,13 @@ impl Engine {
                     }
                 }
             });
-            crate::theme::section(ui, "Camera");
+            crate::theme::section(ui, "Moving and previews");
             crate::forge_ui::toggle(
                 ui,
                 &mut self.xf.nav.inertia,
                 "Smooth fly (inertia)",
-                "Flying with WASD eases in and out instead of starting and stopping at once",
+                "Flying (hold the right mouse button, WASD) eases in and out instead of starting and stopping at once",
             );
-            ui.horizontal(|ui| {
-                ui.label("Layout");
-                let now: u8 = if self.xf.nav.quad {
-                    4
-                } else if self.xf.nav.two {
-                    2
-                } else {
-                    1
-                };
-                for (count, name) in [(1u8, "One"), (2, "Two"), (4, "Four")] {
-                    if crate::theme::kit::selectable_label(ui, now == count, name).clicked() && now != count {
-                        self.xf.nav.quad = count == 4;
-                        self.xf.nav.two = count == 2;
-                        if count == 1 {
-                            self.xf.nav.quad_view = 0;
-                        }
-                        self.sent_size = (0, 0);
-                    }
-                }
-            });
             crate::forge_ui::toggle(
                 ui,
                 &mut self.xf.nav.cinematic,
