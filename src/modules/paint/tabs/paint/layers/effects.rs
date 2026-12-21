@@ -7,12 +7,66 @@ pub const MAX_SIZE: u32 = 128;
 /// How far a shadow may sit from its layer, in pixels.
 pub const MAX_OFFSET: i32 = 512;
 
-/// An outline around what the layer shows.
+/// The most rings one Outline holds (QA-0262).
+pub const MAX_RINGS: usize = 4;
+
+/// The ring a new outline starts with, and what a slot past `Outline::count` holds, so equal outlines compare and
+/// hash equal however they were edited.
+const FIRST_RING: Ring = Ring { colour: [0, 0, 0, 255], size: 3 };
+
+/// One ring of an outline: a colour `size` pixels wide.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Ring {
+    pub colour: [u8; 4],
+    pub size: u32,
+}
+
+/// An outline around what the layer shows: one or more rings, nested (QA-0262). The first sits on the paint's edge
+/// and each next one around the one before it, so a white ring inside a black one makes a sticker edge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Outline {
     pub on: bool,
-    pub colour: [u8; 4],
-    pub size: u32,
+    /// The rings, inside first; only the first `count` are used. A fixed array keeps `Effects` a plain value.
+    pub rings: [Ring; MAX_RINGS],
+    pub count: u8,
+}
+
+impl Outline {
+    /// The rings in use, inside first.
+    pub fn used(&self) -> &[Ring] {
+        &self.rings[..(self.count as usize).clamp(1, MAX_RINGS)]
+    }
+    pub fn used_mut(&mut self) -> &mut [Ring] {
+        let n = (self.count as usize).clamp(1, MAX_RINGS);
+        &mut self.rings[..n]
+    }
+    /// How far the outermost ring reaches from the paint, in pixels.
+    pub fn width(&self) -> u32 {
+        self.used().iter().map(|r| r.size).sum()
+    }
+    /// Adds a ring around the others, in the colour that contrasts with the outermost one; false when full.
+    pub fn add_ring(&mut self) -> bool {
+        let n = (self.count as usize).clamp(1, MAX_RINGS);
+        if n == MAX_RINGS {
+            return false;
+        }
+        let last = self.rings[n - 1];
+        let light = last.colour[0] as u32 + last.colour[1] as u32 + last.colour[2] as u32 > 382;
+        let c = if light { 0 } else { 255 };
+        self.rings[n] = Ring { colour: [c, c, c, 255], size: last.size };
+        self.count = n as u8 + 1;
+        true
+    }
+    /// Takes ring `i` away, keeping at least one.
+    pub fn remove_ring(&mut self, i: usize) {
+        let n = (self.count as usize).clamp(1, MAX_RINGS);
+        if n <= 1 || i >= n {
+            return;
+        }
+        self.rings.copy_within(i + 1..n, i);
+        self.rings[n - 1] = FIRST_RING;
+        self.count = n as u8 - 1;
+    }
 }
 
 /// A soft copy of the layer's shape under it, moved by `dx`, `dy`.
@@ -46,7 +100,7 @@ impl Default for Effects {
     /// All off, with usual starting values ready for when one is turned on.
     fn default() -> Self {
         Effects {
-            outline: Outline { on: false, colour: [0, 0, 0, 255], size: 3 },
+            outline: Outline { on: false, rings: [FIRST_RING; MAX_RINGS], count: 1 },
             shadow: Shadow { on: false, colour: [0, 0, 0, 191], dx: 5, dy: 5, blur: 5 },
             glow: Glow { on: false, colour: [255, 255, 190, 191], size: 8 },
         }
@@ -61,7 +115,7 @@ impl Effects {
     pub fn reach(&self) -> i32 {
         let mut r = 0;
         if self.outline.on {
-            r = r.max(self.outline.size as i32 + 1);
+            r = r.max(self.outline.width() as i32 + 1);
         }
         if self.glow.on {
             r = r.max(self.glow.size as i32 + 1);
@@ -75,7 +129,9 @@ impl Effects {
     pub fn json(&self) -> serde_json::Value {
         let (o, s, g) = (&self.outline, &self.shadow, &self.glow);
         serde_json::json!({
-            "outline": { "on": o.on, "colour": o.colour, "size": o.size },
+            // The first ring also as "colour" and "size", the format from before rings (older Kiln reads those).
+            "outline": { "on": o.on, "colour": o.used()[0].colour, "size": o.used()[0].size,
+                "rings": o.used().iter().map(|r| serde_json::json!({ "colour": r.colour, "size": r.size })).collect::<Vec<_>>() },
             "shadow": { "on": s.on, "colour": s.colour, "dx": s.dx, "dy": s.dy, "blur": s.blur },
             "glow": { "on": g.on, "colour": g.colour, "size": g.size },
         })
@@ -88,8 +144,14 @@ impl Effects {
         let offset = |v: &serde_json::Value, or: i32| v.as_i64().map_or(or, |n| n.clamp(-MAX_OFFSET as i64, MAX_OFFSET as i64) as i32);
         let (o, s, g) = (&v["outline"], &v["shadow"], &v["glow"]);
         e.outline.on = o["on"].as_bool().unwrap_or(false);
-        e.outline.colour = colour(&o["colour"], e.outline.colour);
-        e.outline.size = size(&o["size"], e.outline.size);
+        let first = e.outline.rings[0];
+        e.outline.rings[0] = Ring { colour: colour(&o["colour"], first.colour), size: size(&o["size"], first.size) };
+        if let Some(rings) = o["rings"].as_array().filter(|r| !r.is_empty()) {
+            for (k, r) in rings.iter().take(MAX_RINGS).enumerate() {
+                e.outline.rings[k] = Ring { colour: colour(&r["colour"], first.colour), size: size(&r["size"], first.size) };
+            }
+            e.outline.count = rings.len().min(MAX_RINGS) as u8;
+        }
         e.shadow.on = s["on"].as_bool().unwrap_or(false);
         e.shadow.colour = colour(&s["colour"], e.shadow.colour);
         e.shadow.dx = offset(&s["dx"], e.shadow.dx);
@@ -279,10 +341,16 @@ pub fn render(fx: &Effects, alpha: &[u8], w: usize, h: usize) -> Vec<u8> {
             p = lay(p, fx.glow.colour, glow);
         }
         if fx.outline.on {
-            // Full out to `size` pixels, then a one pixel soft rim so diagonal edges are smooth.
-            let outline = cover(&|d| (fx.outline.size as f32 + 1.0 - d).clamp(0.0, 1.0));
-            if fx.outline.size > 0 {
-                p = lay(p, fx.outline.colour, outline);
+            // Outermost ring first, each inner one over it. A ring is full out to the rings' summed size, then a one
+            // pixel soft rim so diagonal edges are smooth.
+            let rings = fx.outline.used();
+            let mut out_to = fx.outline.width() as f32;
+            for r in rings.iter().rev() {
+                if r.size > 0 {
+                    let ring = cover(&|d| (out_to + 1.0 - d).clamp(0.0, 1.0));
+                    p = lay(p, r.colour, ring);
+                }
+                out_to -= r.size as f32;
             }
         }
         o.copy_from_slice(&p);
@@ -310,46 +378,79 @@ pub type FxPicture = (Arc<Vec<u8>>, u64, Option<Rect>);
 static NEXT_SERIAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 impl Stack {
-    /// What layer `k`'s effects are made from: its pixels' and mask's versions, the size and the settings.
+    /// What layer `k`'s effects are made from: the size, its settings and mask, and its pixels' version; for a
+    /// folder (QA-0262), everything inside it that changes the picture it shows.
     fn fx_key(&self, k: usize, live: &PixBuf) -> u64 {
+        self.fx_hash(k, live, true)
+    }
+    /// `fx_key` short of the current layer's pixels' version, so a stroke on the current layer (or on a layer inside
+    /// a folder with effects) can patch the picture where it painted instead of making it again.
+    fn fx_look(&self, k: usize, live: &PixBuf) -> u64 {
+        self.fx_hash(k, live, false)
+    }
+    fn fx_hash(&self, k: usize, live: &PixBuf, with_current: bool) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        (self.pixels(k, live).version, self.fx_look(k, live)).hash(&mut h);
+        (live.w, live.h).hash(&mut h);
+        for j in self.block(k) {
+            let l = &self.list[j];
+            (l.uid, l.effects, l.masked, l.mask_on, self.mask_px(j, live).map(|b| b.version)).hash(&mut h);
+            if j != k {
+                // What a layer inside the folder adds to the folder's picture.
+                (l.shown, l.opacity.to_bits(), l.mode, l.clipped, l.tint_on, l.tint, l.folder, l.isolated, l.parent).hash(&mut h);
+            }
+            if !l.folder && (with_current || j != self.active) {
+                self.pixels(j, live).version.hash(&mut h);
+            }
+        }
         h.finish()
     }
-    /// `fx_key` short of the pixels' version: the settings, the size and the mask.
-    fn fx_look(&self, k: usize, live: &PixBuf) -> u64 {
-        use std::hash::{Hash, Hasher};
-        let mut h = std::collections::hash_map::DefaultHasher::new();
+    /// True when a stroke on the current layer changes layer `k`'s effects: it is the current layer, or a folder
+    /// holding it.
+    fn fx_follows_current(&self, k: usize) -> bool {
+        k == self.active || (self.list[k].folder && self.is_inside(self.active, self.list[k].uid))
+    }
+    /// The shape layer `k`'s effects follow inside `win`, row by row: a layer's alpha, a folder's the alpha of what its
+    /// contents show together (their own effects included, from `fx`), each with its mask applied.
+    fn fx_alpha_in(&self, k: usize, live: &PixBuf, win: Rect, fx: &[Option<Arc<Vec<u8>>>]) -> Vec<u8> {
+        use rayon::prelude::*;
         let l = &self.list[k];
-        let px = self.pixels(k, live);
-        (px.w, px.h, l.effects, l.masked, l.mask_on, self.mask_px(k, live).map(|b| b.version)).hash(&mut h);
-        h.finish()
+        let w = live.w.max(0) as usize;
+        let mask = if l.mask_on { self.mask_px(k, live) } else { None };
+        let inside = l.folder.then(|| self.level_nodes(l.uid));
+        let src = self.pixels(k, live);
+        let mut alpha = vec![0u8; (win.w.max(0) * win.h.max(0)) as usize];
+        if alpha.is_empty() {
+            return alpha;
+        }
+        alpha.par_chunks_mut(win.w as usize).enumerate().for_each(|(j, row)| {
+            let y = win.y as usize + j;
+            for (n, a) in row.iter_mut().enumerate() {
+                let i = (y * w + win.x as usize + n) * 4;
+                let own = match &inside {
+                    Some(nodes) => (self.seen_in(nodes, live, i, fx, super::CLEAR, None)[3].clamp(0.0, 1.0) * 255.0).round() as u8,
+                    None => src.px[i + 3],
+                };
+                *a = match mask {
+                    Some(m) => ((own as u32 * mask::mask_value(&m.px[i..i + 4]) as u32) / 255) as u8,
+                    None => own,
+                };
+            }
+        });
+        alpha
     }
     /// Makes layer `k`'s effects picture `px` again inside `area` only, from a window wide enough for every effect
     /// to see all the paint that reaches into `area`.
-    fn fx_patch(&self, k: usize, live: &PixBuf, px: &mut [u8], area: Rect) {
+    fn fx_patch(&self, k: usize, live: &PixBuf, px: &mut [u8], area: Rect, fx: &[Option<Arc<Vec<u8>>>]) {
         let l = &self.list[k];
-        let src = self.pixels(k, live);
-        let (w, h) = (src.w, src.h);
+        let (w, h) = (live.w, live.h);
         let area = area.clip(w, h);
         let margin = l.effects.reach() * 2 + 4;
         let win = Rect::new(area.x - margin, area.y - margin, area.w + 2 * margin, area.h + 2 * margin).clip(w, h);
         if area.is_empty() || win.is_empty() {
             return;
         }
-        let mask = if l.mask_on { self.mask_px(k, live) } else { None };
-        let mut alpha = Vec::with_capacity((win.w * win.h) as usize);
-        for y in win.y..win.y + win.h {
-            for x in win.x..win.x + win.w {
-                let i = ((y * w + x) * 4) as usize;
-                let a = src.px[i + 3];
-                alpha.push(match mask {
-                    Some(m) => ((a as u32 * mask::mask_value(&m.px[i..i + 4]) as u32) / 255) as u8,
-                    None => a,
-                });
-            }
-        }
+        let alpha = self.fx_alpha_in(k, live, win, fx);
         let made = render(&l.effects, &alpha, win.w as usize, win.h as usize);
         for y in area.y..area.y + area.h {
             let from = (((y - win.y) * win.w + (area.x - win.x)) * 4) as usize;
@@ -358,13 +459,8 @@ impl Stack {
             px[to..to + n].copy_from_slice(&made[from..from + n]);
         }
     }
-    /// Layer `k`'s alpha with its mask applied: the shape its effects follow.
-    fn fx_alpha(&self, k: usize, live: &PixBuf) -> Vec<u8> {
-        let alpha: Vec<u8> = self.pixels(k, live).px.chunks_exact(4).map(|p| p[3]).collect();
-        mask::times(Some(alpha), self.mask_values(k, live)).unwrap_or_default()
-    }
-    /// The effects picture of every layer that has effects on (None for the rest and for folders), made again only
-    /// where the layer or its settings changed since the last call.
+    /// The effects picture of every layer or folder that has effects on (None for the rest), made again only where
+    /// the layer or its settings changed since the last call.
     pub fn fx_images(&self, live: &PixBuf) -> Vec<Option<Arc<Vec<u8>>>> {
         self.fx_images_in(live, None)
     }
@@ -380,7 +476,7 @@ impl Stack {
         self.fx_made(live, area, true)
     }
     fn fx_made(&self, live: &PixBuf, area: Option<Rect>, gpu_reads: bool) -> Vec<Option<FxPicture>> {
-        let wanted = |l: &Layer| !l.folder && l.effects.any();
+        let wanted = |l: &Layer| l.effects.any();
         if !self.list.iter().any(|l| wanted(l)) {
             if let Ok(mut c) = self.fx_cache.lock() {
                 c.clear();
@@ -390,8 +486,11 @@ impl Stack {
         let Ok(mut cache) = self.fx_cache.lock() else { return vec![None; self.list.len()] };
         cache.retain(|m| self.list.iter().any(|l| l.uid == m.uid && wanted(l)));
         let (w, h) = (live.w.max(0) as usize, live.h.max(0) as usize);
-        (0..self.list.len())
-            .map(|k| {
+        // Bottom first, so a folder's contents have their pictures before the folder's shape is read from them.
+        let mut made: Vec<Option<Arc<Vec<u8>>>> = Vec::with_capacity(self.list.len());
+        let mut out = Vec::with_capacity(self.list.len());
+        for k in 0..self.list.len() {
+            let picture = (|| {
                 let l = &self.list[k];
                 if !wanted(l) {
                     return None;
@@ -406,28 +505,41 @@ impl Stack {
                 }
                 let look = self.fx_look(k, live);
                 if let Some(area) = area
-                    && k == self.active
+                    && self.fx_follows_current(k)
                     && !self.mask_edit
                     && let Some(m) = cache.iter_mut().find(|m| m.uid == l.uid && m.look == look)
                 {
                     // Unshared again once the last frame's composing let go of it, so this copies nothing.
-                    self.fx_patch(k, live, &mut Arc::make_mut(&mut m.px)[..], area);
+                    self.fx_patch(k, live, &mut Arc::make_mut(&mut m.px)[..], area, &made);
                     m.key = key;
                     m.unread = Some(m.unread.map_or(area, |u| u.union(&area)));
                     return read(m);
                 }
-                let px = Arc::new(render(&l.effects, &self.fx_alpha(k, live), w, h));
+                let alpha = self.fx_alpha_in(k, live, live.full(), &made);
+                let px = Arc::new(render(&l.effects, &alpha, w, h));
                 cache.retain(|m| m.uid != l.uid);
                 let serial = NEXT_SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 cache.push(Made { uid: l.uid, key, look, px: px.clone(), serial, unread: None });
                 Some((px, serial, None))
-            })
-            .collect()
+            })();
+            made.push(picture.as_ref().map(|p| p.0.clone()));
+            out.push(picture);
+        }
+        out
     }
-    /// How far the current layer's effects reach past its paint: a stroke on it changes the picture that far out.
+    /// How far a stroke on the current layer changes the picture past its paint: its own effects' reach, plus that of
+    /// every folder holding it, since a folder's effects follow what its contents show, effects included.
     pub fn fx_reach(&self) -> i32 {
-        let l = &self.list[self.active];
-        if l.folder { 0 } else { l.effects.reach() }
+        let a = self.active;
+        let mut r = if self.list[a].folder { 0 } else { self.list[a].effects.reach() };
+        let mut parent = self.list[a].parent;
+        // A bound on the walk, in case a broken file loops.
+        for _ in 0..self.list.len() {
+            let Some(p) = self.index_of(parent) else { break };
+            r += self.list[p].effects.reach();
+            parent = self.list[p].parent;
+        }
+        r
     }
     /// `area` grown by `fx_reach`, for redrawing after the current layer changed there.
     pub fn fx_area(&self, area: Rect) -> Rect {

@@ -16,13 +16,14 @@ fn amount(d: Dyn, src: u8) -> f64 {
     if d.src & src != 0 { (1.0 - d.min) as f64 } else { 0.0 }
 }
 fn curve(d: Dyn) -> Vec<(f64, f64)> {
-    if (d.curve - 1.0).abs() < 0.01 {
+    // A reversed dynamic (QA-0267) is a falling curve.
+    if (d.curve - 1.0).abs() < 0.01 && !d.reverse {
         vec![(0.0, 0.0), (1.0, 1.0)]
     } else {
         (0..=4)
             .map(|i| {
                 let x = i as f64 / 4.0;
-                (x, x.powf(d.curve as f64))
+                (x, (if d.reverse { 1.0 - x } else { x }).powf(d.curve as f64))
             })
             .collect()
     }

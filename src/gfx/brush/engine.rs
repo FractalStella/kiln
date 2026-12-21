@@ -134,11 +134,16 @@ pub fn pressure_size_factor(app: u8, d: Dyn, p: f32) -> f32 {
     if sources(app, d) & PRESS == 0 {
         return 1.0;
     }
-    d.min + (1.0 - d.min) * p.clamp(0.0, 1.0).powf(d.curve.max(0.05))
+    d.min + (1.0 - d.min) * reversed(d, p).powf(d.curve.max(0.05))
+}
+/// A pen input (0 to 1) as the dynamic reads it: turned round when the dynamic is reversed (QA-0267).
+fn reversed(d: Dyn, x: f32) -> f32 {
+    let x = x.clamp(0.0, 1.0);
+    if d.reverse { 1.0 - x } else { x }
 }
 fn dynf(app: u8, d: Dyn, pt: &Pt, r: f32, idx: usize, fade: f32) -> f32 {
     let src = sources(app, d);
-    let k = |x: f32| d.min + (1.0 - d.min) * x.clamp(0.0, 1.0).powf(d.curve.max(0.05));
+    let k = |x: f32| d.min + (1.0 - d.min) * reversed(d, x).powf(d.curve.max(0.05));
     let mut v = 1.0;
     if src & PRESS != 0 {
         v *= k(pt.p);
@@ -150,7 +155,8 @@ fn dynf(app: u8, d: Dyn, pt: &Pt, r: f32, idx: usize, fade: f32) -> f32 {
         v *= k(1.0 - pt.speed);
     }
     if src & FADE != 0 {
-        v *= 1.0 - (1.0 - d.min) * (idx as f32 / fade.max(1.0)).min(1.0);
+        // Reversed, the setting fades in over the steps instead of out.
+        v *= 1.0 - (1.0 - d.min) * reversed(d, idx as f32 / fade.max(1.0));
     }
     if src & RAND != 0 {
         v *= 1.0 - d.jitter * r;
@@ -439,8 +445,17 @@ impl Planner {
             if asrc & TILT != 0 {
                 ang += pt.az;
             }
+            // Pressure, speed and fade turn the tip by up to half a turn (less as Lowest rises) along the curve: a
+            // light touch, a fast stroke or the end of the fade turns it most; Reverse turns that round (QA-0267).
+            let swing = |x: f32| reversed(an_d, x).powf(an_d.curve.max(0.05)) * std::f32::consts::PI * (1.0 - an_d.min);
             if asrc & PRESS != 0 {
-                ang += (1.0 - pt.p) * std::f32::consts::PI * (1.0 - an_d.min);
+                ang += swing(1.0 - pt.p);
+            }
+            if asrc & SPEED != 0 {
+                ang += swing(pt.speed);
+            }
+            if asrc & FADE != 0 {
+                ang += swing(idx as f32 / fade.max(1.0));
             }
             if asrc & RAND != 0 {
                 ang += (rng.f() - 0.5) * std::f32::consts::TAU * an_d.jitter;
@@ -510,6 +525,10 @@ impl Planner {
             // Only a Wetness with a source draws a random number, so other wet brushes keep their stamps.
             if wd.src != 0 {
                 w.set_pickup(dynf(app, wd, &pt, rng.f(), idx, fade));
+            }
+            let ld = b.dynm(app, key::WET_LOAD_DYN);
+            if ld.src != 0 {
+                w.set_feed(dynf(app, ld, &pt, rng.f(), idx, fade));
             }
             let out = w.step(col, under, (pt.x, pt.y), s * 0.5, at);
             col = out.colour;

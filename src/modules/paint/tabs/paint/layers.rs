@@ -12,7 +12,7 @@ mod rulers;
 mod text_layer;
 mod undo;
 pub use draw_plan::{Draw as PlanDraw, Picture, Step as PlanStep};
-pub use effects::{Effects, MAX_OFFSET as FX_MAX_OFFSET, MAX_SIZE as FX_MAX_SIZE};
+pub use effects::{Effects, MAX_OFFSET as FX_MAX_OFFSET, MAX_RINGS as FX_MAX_RINGS, MAX_SIZE as FX_MAX_SIZE};
 pub use fill_layer::{Fill, KINDS as FILL_KINDS, Kind as FillKind};
 pub use folders::Place;
 pub use kind::{Edit, LayerKind};
@@ -145,9 +145,10 @@ impl Layer {
         }
     }
     /// A folder whose contents mix straight onto what is under it, as if they were not in a folder, its opacity and
-    /// mask fading them in. A blend mode, colour or clipping needs the folder's own picture, so it isolates the folder.
+    /// mask fading them in. A blend mode, colour, clipping or effects (QA-0262: they follow the folder's own shape)
+    /// need the folder's own picture, so they isolate the folder.
     pub fn passes_through(&self) -> bool {
-        self.folder && !self.isolated && self.mode == 0 && !self.tint_on && !self.clipped
+        self.folder && !self.isolated && self.mode == 0 && !self.tint_on && !self.clipped && !self.effects.any()
     }
     fn is_plain(&self) -> bool {
         self.shown

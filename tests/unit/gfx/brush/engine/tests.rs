@@ -175,3 +175,27 @@ fn blurring_spreads_a_bright_pixel_into_its_neighbours() {
     let total: f32 = b.iter().map(|p| p[0]).sum();
     assert!((total - 1.0).abs() < 0.01, "blurring keeps the light: {total}");
 }
+
+/// QA-0267: the tip turns with the hand's speed: a fast stroke's stamps lie at a different angle from a slow one's.
+#[test]
+fn speed_turns_the_tip() {
+    let look = Look { main: [0.0; 3], second: [1.0, 0.0, 0.0], bg: 0 };
+    let mut b = super::super::model::Brush::default();
+    b.vals.set(key::ROUNDNESS, 30.0);
+    b.vals.d.insert(key::ANGLE_DYN.0.into(), Dyn { src: SPEED, ..Dyn::default() });
+    let angle = |speed: f32| {
+        let stroke: Vec<Pt> = (0..20).map(|i| Pt { x: 10.0 + i as f32 * 3.0, y: 20.0, p: 1.0, tilt: 0.0, az: 0.0, speed }).collect();
+        plan_strokes(KILN, &b, 120.0, 40.0, 1.0, &look, &[stroke])[0][5].angle
+    };
+    let (slow, fast) = (angle(0.0), angle(1.0));
+    assert!((fast - slow - std::f32::consts::PI).abs() < 1e-3, "a full-speed stroke turns the tip half a turn: {slow} {fast}");
+}
+
+/// QA-0267: Reverse turns a dynamic round, so a light touch gives the most and a hard press the least.
+#[test]
+fn a_reversed_dynamic_runs_the_other_way() {
+    let d = Dyn { src: PRESS, min: 0.2, ..Dyn::default() };
+    let r = Dyn { reverse: true, ..d };
+    assert!((pressure_size_factor(KILN, d, 1.0) - 1.0).abs() < 1e-6 && (pressure_size_factor(KILN, d, 0.0) - 0.2).abs() < 1e-6);
+    assert!((pressure_size_factor(KILN, r, 1.0) - 0.2).abs() < 1e-6 && (pressure_size_factor(KILN, r, 0.0) - 1.0).abs() < 1e-6);
+}
