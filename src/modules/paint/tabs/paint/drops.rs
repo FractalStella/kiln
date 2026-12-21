@@ -39,7 +39,7 @@ const SECTIONS: [(&str, &str, &str, bool); 13] = [
     ("Tilt", "tilt", "What leaning the pen changes", true),
     ("Motion", "wind", "What the stroke's speed and direction change", true),
     ("Paint mixing", "paint", "How colours mix, and a brush that carries paint", false),
-    ("Engine", "grid", "Hatching, grid, curve and normal engines; smudge, deform and filter brushes", false),
+    ("Engine", "effect", "How the brush lays down paint", false),
     ("Grain", "patterns", "The brush's texture and the canvas's paper", false),
     ("Colour dynamics", "sparkle", "Colour that changes along the stroke", false),
     ("Spray", "scatter", "Small dabs sprayed around the tip", false),
@@ -438,9 +438,11 @@ fn engine_rows(ui: &mut egui::Ui, br: &mut Brush) {
     rows(ui, br, &[key::SMEAR, key::SMEAR_MODE, key::SMEAR_RADIUS, key::SMEAR_LIGHT]);
     theme::section(ui, "Deform");
     rows(ui, br, &[key::DEFORM, key::DEFORM_AMOUNT]);
-    // "Paints with" (Stroke) picks Filter; these say which filter and how strong.
-    theme::section(ui, "Filter brush");
-    rows(ui, br, &[key::FILTER_KIND, key::FILTER_AMOUNT]);
+    // "Paints with" (Stroke) picks Filter; these say which filter and how strong, so they show only then.
+    if br.vals.pick(key::PAINTS) == 4 {
+        theme::section(ui, "Filter brush");
+        rows(ui, br, &[key::FILTER_KIND, key::FILTER_AMOUNT]);
+    }
 }
 
 /// Colour mixing and the wet brush's settings.
