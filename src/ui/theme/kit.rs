@@ -18,7 +18,8 @@ use std::sync::Arc;
 
 /// Every control's response passes here once it is drawn: the seam for behaviour all controls share. Feature usage
 /// (`ui::usage`) needs nothing more than the control's name, which egui already reports.
-fn finish(_ui: &Ui, resp: Response) -> Response {
+fn finish(ui: &Ui, resp: Response) -> Response {
+    crate::ui::usage::note(ui.ctx(), &resp);
     resp
 }
 

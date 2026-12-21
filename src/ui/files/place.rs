@@ -270,7 +270,7 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
         ui.horizontal_wrapped(|ui| {
             for (label, at) in &ask.suggestions {
                 let shown = if at.is_empty() { "the project folder itself" } else { at.as_str() };
-                if crate::theme::kit::selectable_label(ui, form.folder == *at, label.as_str()).on_hover_text(shown).clicked() {
+                if crate::ui::usage::as_one("Folder row", || crate::theme::kit::selectable_label(ui, form.folder == *at, label.as_str())).on_hover_text(shown).clicked() {
                     form.folder = at.clone();
                 }
             }

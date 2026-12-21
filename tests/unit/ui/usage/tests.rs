@@ -57,7 +57,8 @@ fn shown_controls_splits_kiln_windows_from_the_module() {
     let mut text = Node::new(Role::Label);
     text.set_label("Just words");
     let nodes = vec![(NodeId(1), window), (NodeId(2), in_window), (NodeId(3), in_module), (NodeId(4), text)];
-    let found = shown_controls(&nodes, &["Preferences".to_string()]);
+    let found: Vec<(bool, String)> =
+        shown_controls(&nodes, &["Preferences".to_string()]).into_iter().map(|(k, _, _, l)| (k, l)).collect();
     assert_eq!(found, vec![(true, "Interface size".to_string()), (false, "Fill".to_string())]);
 }
 
@@ -67,4 +68,20 @@ fn value_changes_count_as_uses() {
     d.record("paint", "Size", How::Change, 5);
     assert_eq!(d.places["paint"].used["Size"].changes, 1);
     assert_eq!(d.places["paint"].used["Size"].total(), 1);
+}
+
+#[test]
+fn the_users_names_count_under_a_generic_name() {
+    // Kiln's wording stays; a name Kiln never wrote (a layer called after the user's scene) does not.
+    assert_eq!(feature_name(None, "Add layer", "Button").as_deref(), Some("Add layer"));
+    assert_eq!(feature_name(None, "Background sky over Zorbleton", "Row").as_deref(), Some("Row (your names)"));
+    assert_eq!(feature_name(Some("Layer row"), "Background sky over Zorbleton", "Row").as_deref(), Some("Layer row"));
+    assert_eq!(feature_name(None, "42", "Button"), None);
+}
+
+#[test]
+fn as_one_names_the_group_only_inside_it() {
+    let inside = as_one("Layer row", || GROUP.with(|g| g.borrow().last().copied()));
+    assert_eq!(inside, Some("Layer row"));
+    assert!(GROUP.with(|g| g.borrow().is_empty()));
 }

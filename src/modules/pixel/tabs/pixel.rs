@@ -749,7 +749,7 @@ impl Pixel {
                                             .desired_width(NAME_W - 44.0),
                                     )
                                     .changed();
-                            } else if crate::theme::kit::selectable_label(ui, false, self.meta.layers[l].0.as_str())
+                            } else if crate::ui::usage::as_one("Layer row", || crate::theme::kit::selectable_label(ui, false, self.meta.layers[l].0.as_str()))
                                 .on_hover_text("Click to draw on this layer")
                                 .clicked()
                             {

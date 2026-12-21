@@ -8,6 +8,10 @@
 //! - Shown: while counting is on, egui's accessibility tree is built every frame; `Shown` reads every control in it,
 //!   with its name, the way the screen-reader names in `ui::a11y` do.
 //! - Keys: `modules::run_pressed_actions` calls `used_keys`.
+//!
+//! Names are Kiln's own words only (owner, 2026-12-21): a control named after the user's things (a layer, file or
+//! scene) counts under a generic name, "Row (your names)", so counts and exports never hold them. Rows that do the
+//! same thing can be counted as one feature with `as_one("Layer row", ...)` around them.
 
 use eframe::egui;
 use serde::{Deserialize, Serialize};
@@ -193,6 +197,9 @@ struct Live {
     tree_ours: bool,
     // Click events already counted in a viewport's current pass: (pass number, events read).
     read: HashMap<egui::ViewportId, (u64, usize)>,
+    // `as_one` features: by the clicked label (events carry no id) and by widget id (the accessibility tree).
+    alias_label: HashMap<String, String>,
+    alias_id: HashMap<egui::accesskit::NodeId, String>,
     place: String,
     tick: Option<Instant>,
 }
@@ -226,6 +233,8 @@ pub fn start(dir: Option<&Path>, on: bool) {
         tree_ours: false,
         named: HashMap::new(),
         read: HashMap::new(),
+        alias_label: HashMap::new(),
+        alias_id: HashMap::new(),
         place: String::new(),
         tick: None,
     };
@@ -285,13 +294,15 @@ pub fn collect(ctx: &egui::Context, place: &str) {
     })
     .unwrap_or(0);
     let (events, total) = ctx.output(|o| {
-        let events: Vec<(How, String)> = o
+        let events: Vec<(How, String, &'static str)> = o
             .events
             .iter()
             .skip(done)
             .filter_map(|e| match e {
-                egui::output::OutputEvent::Clicked(info) => Some((How::Click, info.label.clone().unwrap_or_default())),
-                egui::output::OutputEvent::ValueChanged(info) => Some((How::Change, info.label.clone().unwrap_or_default())),
+                egui::output::OutputEvent::Clicked(info) => Some((How::Click, info.label.clone().unwrap_or_default(), kind_of_role(info.role))),
+                egui::output::OutputEvent::ValueChanged(info) => {
+                    Some((How::Change, info.label.clone().unwrap_or_default(), kind_of_role(info.role)))
+                }
                 _ => None,
             })
             .collect();
@@ -299,8 +310,8 @@ pub fn collect(ctx: &egui::Context, place: &str) {
     });
     let at = Instant::now();
     with(|l| {
-        for (how, raw) in &events {
-            let Some(label) = clean_label(raw) else { continue };
+        for (how, raw, kind) in &events {
+            let Some(label) = feature_name(l.alias_label.get(raw).map(String::as_str), raw, kind) else { continue };
             if *how == How::Change {
                 let last = l.changed.insert((place.to_string(), label.clone()), at);
                 if last.is_some_and(|t| at.duration_since(t) < CHANGE_GAP) {
@@ -439,8 +450,8 @@ impl egui::Plugin for Shown {
         let module = module.unwrap_or_else(|| HOME.to_string());
         let found = shown_controls(&update.nodes, &kiln_windows);
         with(|l| {
-            for (in_kiln, raw) in found {
-                if let Some(label) = clean_label(&raw) {
+            for (in_kiln, id, role, raw) in found {
+                if let Some(label) = feature_name(l.alias_id.get(&id).map(String::as_str), &raw, kind_of_role(role)) {
                     l.data.see(if in_kiln { KILN } else { &module }, &label);
                 }
             }
@@ -502,7 +513,10 @@ fn is_control(role: egui::accesskit::Role) -> bool {
 }
 
 /// The named controls of a frame's accessibility tree, each with whether it sits in one of Kiln's own windows.
-pub fn shown_controls(nodes: &[(egui::accesskit::NodeId, egui::accesskit::Node)], kiln_windows: &[String]) -> Vec<(bool, String)> {
+pub fn shown_controls(
+    nodes: &[(egui::accesskit::NodeId, egui::accesskit::Node)],
+    kiln_windows: &[String],
+) -> Vec<(bool, egui::accesskit::NodeId, egui::accesskit::Role, String)> {
     let by_id: HashMap<egui::accesskit::NodeId, &egui::accesskit::Node> = nodes.iter().map(|(id, n)| (*id, n)).collect();
     let mut in_kiln: std::collections::HashSet<egui::accesskit::NodeId> = std::collections::HashSet::new();
     let mut stack: Vec<egui::accesskit::NodeId> = nodes
@@ -517,7 +531,96 @@ pub fn shown_controls(nodes: &[(egui::accesskit::NodeId, egui::accesskit::Node)]
             }
         }
     }
-    nodes.iter().filter(|(_, n)| is_control(n.role())).filter_map(|(id, n)| Some((in_kiln.contains(id), n.label()?.to_string()))).collect()
+    nodes
+        .iter()
+        .filter(|(_, n)| is_control(n.role()))
+        .filter_map(|(id, n)| Some((in_kiln.contains(id), *id, n.role(), n.label()?.to_string())))
+        .collect()
+}
+
+/// The name a control counts under: its `as_one` feature, else its own name when that is Kiln's wording, else
+/// `kind` with "(your names)", so the user's names never reach the counts.
+pub fn feature_name(alias: Option<&str>, raw: &str, kind: &str) -> Option<String> {
+    if let Some(a) = alias {
+        return Some(a.to_string());
+    }
+    let label = clean_label(raw)?;
+    Some(if is_kiln_wording(&label) { label } else { format!("{kind} (your names)") })
+}
+
+/// Whether a cleaned name is Kiln's own: a string written in Kiln's code (the build lists them all) or a Godot class
+/// or property name, as the Forge inspector shows them.
+pub fn is_kiln_wording(label: &str) -> bool {
+    static OWN: std::sync::OnceLock<std::collections::HashSet<String>> = std::sync::OnceLock::new();
+    let own = OWN.get_or_init(|| {
+        let ours = include_str!(concat!(env!("OUT_DIR"), "/kiln_labels.txt")).lines().filter_map(clean_label);
+        let classes = include_str!(concat!(env!("OUT_DIR"), "/godot_api/classes.txt")).lines().map(str::to_string);
+        let members = include_str!(concat!(env!("OUT_DIR"), "/godot_api/members.txt"))
+            .lines()
+            .filter_map(|l| l.rsplit(':').next())
+            .map(|m| m.replace('_', " "));
+        ours.chain(classes).chain(members).map(|s| s.to_lowercase()).collect()
+    });
+    own.contains(&label.to_lowercase())
+}
+
+fn kind_of_role(r: egui::accesskit::Role) -> &'static str {
+    use egui::accesskit::Role;
+    match r {
+        Role::Button | Role::Switch | Role::MenuItem => "Button",
+        Role::Tab | Role::MenuItemCheckBox | Role::MenuItemRadio => "Row",
+        Role::CheckBox => "Check box",
+        Role::RadioButton => "Choice",
+        Role::ComboBox => "Drop-down",
+        Role::Slider | Role::SpinButton => "Number",
+        Role::TextInput | Role::MultilineTextInput => "Text field",
+        Role::Link => "Link",
+        _ => "Control",
+    }
+}
+
+thread_local! {
+    static GROUP: std::cell::RefCell<Vec<&'static str>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+// Bounds the alias maps; they are rebuilt as rows are drawn again.
+const MAX_ALIASES: usize = 4096;
+
+/// Counts every control drawn inside `add` as one feature, `name` (Kiln's wording, e.g. "Layer row"), whatever
+/// each is called: rows that do the same thing add up, and their own names (the user's) stay out of the counts.
+pub fn as_one<R>(name: &'static str, add: impl FnOnce() -> R) -> R {
+    GROUP.with(|g| g.borrow_mut().push(name));
+    let r = add();
+    GROUP.with(|g| g.borrow_mut().pop());
+    r
+}
+
+/// Called by `theme::kit` for every control right after it is drawn: inside `as_one`, remembers which feature the
+/// control and its click (the event it just added) belong to.
+pub fn note(ctx: &egui::Context, resp: &egui::Response) {
+    if !is_on() {
+        return;
+    }
+    let Some(name) = GROUP.with(|g| g.borrow().last().copied()) else { return };
+    let label = (resp.clicked() || resp.changed())
+        .then(|| {
+            ctx.output(|o| match o.events.last() {
+                Some(egui::output::OutputEvent::Clicked(i) | egui::output::OutputEvent::ValueChanged(i)) => i.label.clone(),
+                _ => None,
+            })
+        })
+        .flatten();
+    with(|l| {
+        if l.alias_id.len() > MAX_ALIASES {
+            l.alias_id.clear();
+        }
+        if l.alias_label.len() > MAX_ALIASES {
+            l.alias_label.clear();
+        }
+        l.alias_id.insert(resp.id.accesskit_id(), name.to_string());
+        if let Some(label) = label {
+            l.alias_label.insert(label, name.to_string());
+        }
+    });
 }
 
 #[cfg(test)]

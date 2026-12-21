@@ -25,3 +25,4 @@
 2026-12-21 theme::kit: 179 of 193 hand-drawn controls named, 14 left (tasks.md); compiled only
 2026-12-21 Control names overlay (palette, Preferences > Debug in test builds) and Preferences > Feature usage switch; compiled only
 2026-12-21 Feature usage review fixes: no Ctrl+Shift+L (clashed with Forge unlock and Scribe align left), names overlay betas only, one counting switch (Preferences), calmer dashboard, question says names are in exports; compiled only
+2026-12-21 Feature usage keeps only Kiln's own wording (build/labels.rs lists src literals); user-named controls count as "<kind> (your names)" or under ui::usage::as_one groups (Layer/Project/Folder rows marked); compiled only

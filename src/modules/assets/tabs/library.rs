@@ -1325,11 +1325,11 @@ impl Library {
         if crate::theme::kit::selectable_label(ui, self.filter.folder.is_none(), "All folders").clicked() {
             set = Some(None);
         }
-        let r = crate::theme::kit::selectable_label(
+        let r = crate::ui::usage::as_one("Folder row", || crate::theme::kit::selectable_label(
             ui,
             self.filter.folder.as_deref() == Some(""),
             format!("Unfiled  ({})", count("", &self.items)),
-        );
+        ));
         if r.clicked() {
             set = Some(Some(String::new()));
         }
@@ -1353,11 +1353,11 @@ impl Library {
                 }
                 continue;
             }
-            let r = crate::theme::kit::selectable_label(
+            let r = crate::ui::usage::as_one("Folder row", || crate::theme::kit::selectable_label(
                 ui,
                 self.filter.folder.as_deref() == Some(f.as_str()),
                 format!("{}📁 {leaf}  ({})", "    ".repeat(depth), count(f, &self.items)),
-            )
+            ))
             .on_hover_text(f.as_str());
             if r.clicked() {
                 set = Some(Some(f.clone()));
@@ -1507,7 +1507,7 @@ impl Library {
                         pick = Some(String::new());
                     }
                     for f in &folders {
-                        if crate::theme::kit::selectable_label(ui, it.folder == *f, f.as_str()).clicked() {
+                        if crate::ui::usage::as_one("Folder row", || crate::theme::kit::selectable_label(ui, it.folder == *f, f.as_str())).clicked() {
                             pick = Some(f.clone());
                         }
                     }

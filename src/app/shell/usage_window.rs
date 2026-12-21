@@ -19,8 +19,8 @@ const DEFAULT_SIZE: [f32; 2] = [820.0, 560.0];
 // Same colour as the Feature usage row in Preferences, where the button leads.
 const PREFS_INK: egui::Color32 = theme::GROUP_3;
 const ASK_MORE: &str = "You can then see, in File > Feature usage, what you use in each module and what you never touch. \
-     The counts include the names shown on controls (which can be file or layer names) and leave this computer only if \
-     you export them. Preferences > Feature usage turns it on or off";
+     Controls named after your files or layers count under a general name, and the counts leave this computer \
+     only if you export them. Preferences > Feature usage turns it on or off";
 const USED_INK: egui::Color32 = theme::SUCCESS;
 // Never used is not a problem, so it gets no warning colour.
 const NEVER_INK: egui::Color32 = theme::TEXT_MUTED;
@@ -213,7 +213,7 @@ impl Shell {
             });
         }
         if theme::btn_icon(ui, "export", theme::GROUP_4, "Export counts")
-            .on_hover_text("Save this computer's counts as a file you can send. It holds the names shown on controls, which can include file and layer names")
+            .on_hover_text("Save this computer's counts as a file you can send. Your own file and layer names are never in it")
             .clicked()
         {
             usage::save();

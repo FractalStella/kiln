@@ -6,6 +6,7 @@ mod godot_api;
 mod godot_icons;
 mod godot_props;
 mod host;
+mod labels;
 mod packages;
 
 fn main() {
@@ -13,4 +14,5 @@ fn main() {
     godot::generate();
     packages::generate();
     host::generate();
+    labels::generate();
 }

@@ -379,8 +379,8 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
                     let (r, _) = ui.allocate_exact_size(egui::vec2(10.0, 18.0), egui::Sense::hover());
                     ui.painter().circle_filled(r.center(), 4.5, rgb(p.colour));
                     let on = ws.current.as_ref() == Some(&p.folder);
-                    if ui
-                        .add(crate::theme::kit::Button::selectable(on, p.about.name.as_str()).truncate().min_size(egui::vec2(180.0, 22.0)))
+                    if crate::ui::usage::as_one("Project row", || ui
+                        .add(crate::theme::kit::Button::selectable(on, p.about.name.as_str()).truncate().min_size(egui::vec2(180.0, 22.0))))
                         .on_hover_text(p.folder.display().to_string())
                         .clicked()
                     {
