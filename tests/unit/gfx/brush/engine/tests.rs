@@ -242,6 +242,7 @@ fn stamp_on(b: &Brush, pics: &Pics, hard: f32, seed: u32, depth: f32) -> Buf {
         back: (0.0, 0.0),
         sharp: b.num(KILN, key::SHARPNESS) / 100.0,
         soft: 0.0,
+        frame: 0,
     };
     let mut buf = Buf::new(64, 64);
     paint(KILN, b, pics, &mut buf, &[dab]);

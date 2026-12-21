@@ -3,6 +3,7 @@
 
 use crate::gfx::brush::model::Brush;
 use crate::gfx::brush::settings::key;
+use crate::gfx::brush::tipfiles;
 use crate::gfx::brush::tips::{self, Mask};
 use crate::modules::{Level, notify};
 use crate::theme::{self, size};
@@ -61,6 +62,23 @@ fn round_mask(hard: f32) -> Mask {
     b.tip_picture()
 }
 
+/// Picture `slot` of `brush` is the file `png` as it is.
+fn set_pic(brush: &mut Brush, slot: u8, png: Vec<u8>) {
+    let pic = &mut brush.pics[slot as usize];
+    pic.png = png;
+    pic.frames.clear();
+    pic.builtin.clear();
+}
+
+/// Picture `slot` of `brush` is `frames` (the tip, or the second tip, takes the first of several).
+fn set_mask(brush: &mut Brush, slot: u8, frames: &[Mask]) {
+    if slot == TIP {
+        tipfiles::use_as_tip(brush, frames);
+    } else if let Some(m) = frames.first() {
+        set_pic(brush, slot, m.tip_png());
+    }
+}
+
 /// What the picture `slot` paints with now, and the cache key of its thumbnail.
 fn current(brush: &Brush, slot: u8) -> (String, String) {
     let pic = &brush.pics[slot as usize];
@@ -82,26 +100,23 @@ fn current(brush: &Brush, slot: u8) -> (String, String) {
 pub fn picture(ui: &mut egui::Ui, brush: &mut Brush, slot: u8, owner: &str) {
     let pick_key = format!("{owner}_pic_{slot}");
     if let Some(path) = crate::ui::files::take(&pick_key) {
-        // The tip is cleaned up into a stamp (`import_tip`); a grain or second tip keeps the picture as it is.
+        // The tip is cleaned up into a stamp (a .gih keeps its frames); a grain keeps the picture as it is.
         let read = std::fs::read(&path).ok();
-        let coloured = brush.vals.pick(key::TIP_MODE) > 0;
-        let png = if slot == TIP && coloured {
-            read.and_then(|b| tips::import_tip_coloured(&b))
-        } else if slot == TIP {
-            read.and_then(|b| tips::import_tip(&b))
-        } else {
-            read.filter(|b| Mask::from_png(b).is_some())
-        };
-        match png {
-            Some(png) => {
-                let pic = &mut brush.pics[slot as usize];
-                pic.png = png;
-                pic.builtin.clear();
-                if slot == TIP {
-                    brush.vals.set(key::TIP_KIND, 0.0);
-                }
+        // A colour tip mode keeps the picture's own colours; an animation (.gih) keeps its frames as masks.
+        let coloured = slot == TIP && brush.vals.pick(key::TIP_MODE) > 0;
+        let still = if coloured { read.as_deref().and_then(tips::import_tip_coloured) } else { None };
+        let ok = match (read, still) {
+            (_, Some(png)) => {
+                set_pic(brush, slot, png);
+                brush.vals.set(key::TIP_KIND, 0.0);
+                true
             }
-            None => notify(Level::Warn, "That picture could not be read (PNG, JPG, WebP, GIF, BMP)"),
+            (Some(bytes), None) if slot == GRAIN => Mask::from_png(&bytes).map(|_| set_pic(brush, slot, bytes)).is_some(),
+            (Some(bytes), None) => tipfiles::read_tip(&bytes).map(|frames| set_mask(brush, slot, &frames)).is_some(),
+            (None, None) => false,
+        };
+        if !ok {
+            notify(Level::Warn, "That file could not be read as a picture or brush tip");
         }
     }
     let ctx = ui.ctx().clone();
@@ -165,13 +180,51 @@ pub fn picture(ui: &mut egui::Ui, brush: &mut Brush, slot: u8, owner: &str) {
             )
             .clicked()
             {
-                crate::ui::files::pick(&pick_key, || {
+                crate::ui::files::pick(&pick_key, move || {
+                    let mut exts = crate::imgfmt::EXTS.to_vec();
+                    if slot != GRAIN {
+                        exts.extend(["gbr", "gih"]);
+                    }
                     crate::ui::files::Dialog::new()
                         .set_title("A picture for the brush (white or transparent = empty)")
-                        .add_filter("Pictures", &crate::imgfmt::EXTS)
+                        .add_filter("Pictures and brush tips", &exts)
                 });
+            }
+            if slot != GRAIN {
+                tip_makers(ui, brush, slot, what);
             }
         });
     });
     ui.add_space(theme::SPACE_XS);
+}
+
+/// The picture on the clipboard, and typed words, as the tip (QA: Krita's "from clipboard" and text tips). A tip from
+/// the selection is in Paint's Edit menu.
+fn tip_makers(ui: &mut egui::Ui, brush: &mut Brush, slot: u8, what: &str) {
+    ui.horizontal_wrapped(|ui| {
+        if theme::icon_text_button(ui, "paste", "Tip from clipboard", false, &format!("Use the picture on the clipboard as the {what}"))
+            .clicked()
+        {
+            let from = crate::platform::clipboard::paste_image().and_then(|(w, h, px)| Mask::from_rgba(w, h, &px));
+            match from {
+                Some(m) => set_mask(brush, slot, &[m]),
+                None => notify(Level::Warn, "There is no picture on the clipboard"),
+            }
+        }
+        let open = theme::icon_text_button(ui, "text", "Tip from text", false, &format!("Type words to use as the {what}"));
+        egui::Popup::menu(&open).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+            let id = ui.scope_id().with(("brush_tip_text", slot));
+            let mut words = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_default();
+            ui.add(theme::kit::TextEdit::singleline(&mut words).hint_text("Words or one letter").desired_width(160.0));
+            let made = tipfiles::text_mask(&words);
+            if crate::theme::btn_if(ui, made.is_some(), &format!("Use as {what}")).on_disabled_hover_text("Type something first").clicked()
+            {
+                if let Some(m) = made {
+                    set_mask(brush, slot, &[m]);
+                }
+                ui.close();
+            }
+            ui.data_mut(|d| d.insert_temp(id, words));
+        });
+    });
 }

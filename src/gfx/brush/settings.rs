@@ -278,6 +278,14 @@ pub const TABLE: &[S] = &[
         "Round = a computed circle shaped by Hardness (CSP: Circle, Photoshop: computed tip)",
     ),
     s(
+        "tip_anim",
+        "Tip shape",
+        "Animated tip",
+        KILN,
+        K::C(&["Off", "Each stamp", "Random", "Pressure", "Direction"], 0),
+        "How a tip with several frames (a .gih file) picks its frame: the next one each stamp, by chance, by pressure or by the stroke's direction",
+    ),
+    s(
         "tip_mode",
         "Tip shape",
         "Tip colours",
