@@ -280,8 +280,6 @@ mod profiler;
 mod project_menu;
 #[path = "forge/core/recovery.rs"]
 mod recovery;
-#[path = "forge/project/refs.rs"]
-mod refs;
 #[path = "forge/debug/run_debug.rs"]
 mod run_debug;
 #[path = "forge/project/scene_ops.rs"]
@@ -323,6 +321,7 @@ mod viewcube;
 #[path = "forge/core/welcome.rs"]
 mod welcome;
 use crate::ember::{self, Diag, ide as eide};
+use crate::project::refs;
 use host::Host;
 
 const HOST_FILES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/host_files.rs"));

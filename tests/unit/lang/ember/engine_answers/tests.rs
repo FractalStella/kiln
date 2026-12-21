@@ -1,4 +1,5 @@
 use super::*;
+use serde_json::json;
 #[test]
 fn a_method_name_finds_its_documentation_from_csharp_or_gdscript() {
     let cs = "public partial class P : CharacterBody2D {\n  void F() { MoveAndSlide(); }\n}\n";
@@ -76,14 +77,6 @@ fn a_call_hint_is_split_around_the_active_parameter() {
     );
     assert_eq!(split_hint("no marker"), ("no marker".to_string(), String::new(), String::new()));
     assert_eq!(split_hint("a(\u{FFFF}b\u{FFFF}, c\u{FFFF})").2, ", c)");
-}
-
-#[test]
-fn the_start_of_a_line_is_counted_in_characters() {
-    assert_eq!(line_start_index("ab\ncd\nef", 0), 0);
-    assert_eq!(line_start_index("ab\ncd\nef", 1), 3);
-    assert_eq!(line_start_index("ab\ncd\nef", 2), 6);
-    assert_eq!(line_start_index("é\nx", 1), 2);
 }
 
 #[test]

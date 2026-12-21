@@ -1,3 +1,4 @@
+pub(super) use crate::ember::project::{project_files, project_groups};
 use super::*;
 use anyhow::Context as _;
 use eframe::egui::Key;
@@ -95,31 +96,6 @@ const FLAGS: [(&str, i64, &str); 4] = [
     ("Shrink centre", 4, "Stay small, in the middle"),
     ("Shrink end", 8, "Stay small, at the far end"),
 ];
-
-pub(super) fn project_files(root: &Path, exts: &[&str]) -> Vec<String> {
-    let mut v: Vec<String> = crate::util::files::source_files(root, exts).iter().map(|p| res_path(root, p)).collect();
-    v.sort();
-    v.truncate(5000);
-    v
-}
-
-pub(super) fn project_groups(root: &Path) -> Vec<String> {
-    let mut found: std::collections::BTreeSet<String> = Default::default();
-    for scene in project_files(root, &["tscn"]) {
-        let text = std::fs::read_to_string(root.join(scene.trim_start_matches("res://"))).unwrap_or_default();
-        let mut rest: &str = &text;
-        while let Some(i) = rest.find("groups=[") {
-            rest = &rest[i + 8..];
-            let end = rest.find(']').unwrap_or(rest.len());
-            for part in rest[..end].split('"').skip(1).step_by(2) {
-                if !part.is_empty() {
-                    found.insert(part.to_string());
-                }
-            }
-        }
-    }
-    found.into_iter().collect()
-}
 
 pub(super) fn descendants(n: &Value) -> usize {
     n["k"].as_array().map_or(0, |k| k.iter().map(|c| 1 + descendants(c)).sum())

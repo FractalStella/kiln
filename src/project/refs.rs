@@ -242,5 +242,5 @@ pub fn ini_set(text: &str, section: &str, key: &str, value: &str) -> String {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/project/refs/tests.rs"]
+#[path = "../../tests/unit/project/refs/tests.rs"]
 mod tests;

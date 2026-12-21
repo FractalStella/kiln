@@ -1,0 +1,286 @@
+//! GDScript and Ember scripts of a Godot game: Kiln's own help with them, and the messages to and from the running engine in Forge
+//! (`modules::scripting`). Everything here still works, with less detail, when no engine runs.
+
+mod ask;
+mod edit;
+mod rename;
+mod show;
+
+use super::{Bottom, Code};
+use crate::ember::ide::Db;
+use crate::ember::{Diag, project, script_checks};
+use crate::modules::scripting::{self, Paused, ToCode, ToForge};
+use crate::modules::{Level, mailbox, notify, request_tab};
+use crate::ui::code::reference::Reference;
+use crate::ui::code::shader_preview::ShaderPreview;
+use crate::ui::code::text::hash_of;
+use crate::ui::code::widget::Lang;
+use crate::ui::code::{drag, spelling};
+use eframe::egui;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+/// Checking waits until typing pauses this long.
+const CHECK_AFTER: Duration = Duration::from_millis(250);
+
+#[derive(Default)]
+pub struct Godot {
+    db: Db,
+    /// The global classes the project's scripts define.
+    classes: Vec<String>,
+    /// The project `db` was read from; none asks for a fresh read.
+    read_for: Option<PathBuf>,
+    asks: ask::Asks,
+    checked: HashMap<PathBuf, u64>,
+    check_at: Option<Instant>,
+    pub paused: Option<Paused>,
+    sent_breakpoints: u64,
+    sent_unsaved: u64,
+    pub reference: Reference,
+    pub rename: Option<rename::RenameAsk>,
+    preview: ShaderPreview,
+    pub preview_open: bool,
+    preview_errors: Vec<String>,
+    pub outline_open: bool,
+}
+
+impl Code {
+    /// The folder of the open Godot game.
+    pub(super) fn game(&self) -> Option<PathBuf> {
+        self.root.clone().filter(|r| crate::project::godot::is_game(r))
+    }
+
+    /// The open file is a script Godot runs, so Kiln helps with it itself instead of a language server.
+    pub(super) fn script_here(&self) -> bool {
+        self.current().is_some_and(|d| project::is_script(&d.path))
+    }
+
+    /// Forge has this very project open, so it can run it.
+    fn forge_has_this(&self) -> bool {
+        self.root.is_some() && scripting::engine().root == self.root
+    }
+
+    pub(super) fn game_playing(&self) -> bool {
+        self.forge_has_this() && scripting::engine().playing
+    }
+
+    /// Run and Debug in a Godot game start it in Forge, except from a C# file: those have their own debugger here.
+    /// False when this is not such a file.
+    pub(super) fn play_game(&mut self) -> bool {
+        let ours = self.game().is_some_and(|root| match self.current() {
+            Some(d) => project::is_script(&d.path) || d.path.extension().is_some_and(|e| e == "gdshader" || e == "gdshaderinc"),
+            None => super::run::find_csproj_for(&root, None).is_none(),
+        });
+        if ours && self.forge_has_this() {
+            self.save_all();
+            mailbox::send(ToForge::Play);
+            request_tab("engine");
+        } else if ours {
+            self.say("Open this game in Forge first: it runs the game");
+        }
+        ours
+    }
+
+    pub(super) fn stop_game(&mut self) {
+        if self.game_playing() {
+            mailbox::send(ToForge::Stop);
+        }
+    }
+
+    /// Before the open file is drawn: its spelling marks and how undo groups typing.
+    pub(super) fn prepare_doc(&mut self, ctx: &egui::Context) {
+        let Some(d) = self.docs.get_mut(self.cur) else { return };
+        drag::undo_steps(ctx, d.id(), self.settings.undo_pause);
+        let lang = d.lang();
+        let checked = self.settings.spell_check && matches!(lang, Lang::Gd | Lang::Kn | Lang::Cs);
+        d.spelling = if checked { spelling::spelling_marks(ctx, &d.text, lang.style(&d.text)) } else { vec![] };
+    }
+
+    /// Runs every frame, also while another module is on screen.
+    pub(super) fn pump_godot(&mut self) {
+        for message in mailbox::receive::<ToCode>() {
+            self.take_message(message);
+        }
+        self.tell_unsaved();
+        self.tell_breakpoints();
+    }
+
+    fn take_message(&mut self, message: ToCode) {
+        match message {
+            ToCode::Open { root, file, at } => self.open_asked(root, file, at),
+            ToCode::Write { file, text } => {
+                if let Some(i) = self.docs.iter().position(|d| d.path == file) {
+                    self.docs[i].text = text;
+                    self.save_or_tell(i);
+                } else if let Err(e) = crate::util::files::save_file(&file, &text) {
+                    self.say(format!("Could not save {}: {e}", file.display()));
+                }
+            }
+            ToCode::SaveAll => self.save_all(),
+            ToCode::DropNode(node) => self.drop_node(&node),
+            ToCode::Moved { from, to } => self.file_moved(&from, to.as_deref()),
+            ToCode::FindInFiles => {
+                self.folder.open = true;
+                self.bottom = Bottom::Search;
+            }
+            ToCode::Tools => self.tools.open = true,
+            ToCode::Reference(page) => self.godot.reference.open_at(page),
+            ToCode::Paused(at) => {
+                if let Some(p) = &at {
+                    self.godot.reference.open = false;
+                    self.open_file(&p.file, Some((p.line as usize, 0)));
+                }
+                self.godot.paused = at;
+            }
+            ToCode::Answer { id, reply } => self.take_answer(id, &reply),
+        }
+    }
+
+    fn open_asked(&mut self, root: PathBuf, file: Option<PathBuf>, at: Option<(usize, usize)>) {
+        if self.root.as_ref() != Some(&root) {
+            if self.docs.iter().any(|d| d.dirty()) {
+                self.save_all();
+            }
+            // A file that could not be saved keeps its tab.
+            self.docs.retain(|d| d.dirty());
+            self.open_folder(root);
+        }
+        if let Some(file) = file {
+            self.godot.reference.open = false;
+            if !self.open_file(&file, at) {
+                notify(Level::Error, format!("{} could not be opened as text", file.display()));
+            }
+        }
+    }
+
+    /// Follows a file or folder that Forge moved or deleted.
+    fn file_moved(&mut self, from: &Path, to: Option<&Path>) {
+        let Some(to) = to else {
+            // Text not saved yet stays open, so deleting a file never loses it.
+            let gone = |d: &crate::ui::code::widget::CodeDoc| d.path.starts_with(from) && !d.dirty();
+            while let Some(i) = self.docs.iter().position(gone) {
+                self.close(i);
+            }
+            self.dbg.bps.retain(|p, _| !p.starts_with(from));
+            return;
+        };
+        let moved =
+            |p: &Path| p.strip_prefix(from).ok().map(|rest| if rest.as_os_str().is_empty() { to.to_path_buf() } else { to.join(rest) });
+        for d in &mut self.docs {
+            if let Some(new) = moved(&d.path) {
+                d.path = new;
+            }
+        }
+        self.dbg.bps = std::mem::take(&mut self.dbg.bps).into_iter().map(|(p, b)| (moved(&p).unwrap_or(p), b)).collect();
+        self.refresh_tree();
+    }
+
+    fn tell_unsaved(&mut self) {
+        let dirty = || self.docs.iter().filter(|d| d.dirty());
+        let now = hash_of(&dirty().map(|d| format!("{}:{};", d.path.display(), hash_of(&d.text))).collect::<String>());
+        if now != self.godot.sent_unsaved {
+            scripting::publish_unsaved(dirty().map(|d| (d.path.clone(), d.text.clone())).collect());
+            self.godot.sent_unsaved = now;
+        }
+    }
+
+    fn tell_breakpoints(&mut self) {
+        if self.game().is_none() {
+            return;
+        }
+        let scripts: HashMap<_, _> =
+            self.dbg.bps.iter().filter(|(p, _)| project::is_script(p)).map(|(p, b)| (p.clone(), b.clone())).collect();
+        let mut sorted: Vec<_> = scripts.iter().collect();
+        sorted.sort_by_key(|(p, _)| p.as_path());
+        let now = if scripts.is_empty() { 0 } else { hash_of(&format!("{sorted:?}")) };
+        if now != self.godot.sent_breakpoints {
+            self.godot.sent_breakpoints = now;
+            mailbox::send(ToForge::Breakpoints(scripts));
+        }
+    }
+
+    /// Reads the project's classes again before the next use.
+    pub(super) fn classes_changed(&mut self) {
+        self.godot.read_for = None;
+    }
+
+    fn read_classes(&mut self) {
+        let Some(root) = self.root.clone() else { return };
+        if self.godot.read_for.as_ref() == Some(&root) {
+            return;
+        }
+        if self.godot.db.parents.is_empty() {
+            self.godot.db = Db::new();
+        }
+        self.godot.classes = project::scan(&root, &mut self.godot.db);
+        self.godot.read_for = Some(root);
+        self.godot.checked.clear();
+    }
+
+    /// Checks the open scripts whose text changed since the last check.
+    pub(super) fn check_scripts(&mut self, ctx: &egui::Context) {
+        if !self.docs.iter().any(|d| project::is_script(&d.path)) {
+            return;
+        }
+        self.read_classes();
+        self.ask_classes();
+        let stale: Vec<usize> = (0..self.docs.len())
+            .filter(|i| {
+                let d = &self.docs[*i];
+                project::is_script(&d.path) && self.godot.checked.get(&d.path) != Some(&hash_of(&d.text))
+            })
+            .collect();
+        if stale.is_empty() {
+            self.godot.check_at = None;
+            return;
+        }
+        let since = *self.godot.check_at.get_or_insert_with(Instant::now);
+        if since.elapsed() < CHECK_AFTER {
+            ctx.request_repaint_after(CHECK_AFTER);
+            return;
+        }
+        self.godot.check_at = None;
+        for i in stale {
+            let (path, text) = (self.docs[i].path.clone(), self.docs[i].text.clone());
+            self.godot.checked.insert(path.clone(), hash_of(&text));
+            // While the engine works on its answer the last problems stay, so they do not flicker.
+            if !self.ask_check(&path, &text) {
+                self.docs[i].diags = self.quick_check(&path, &text);
+            }
+        }
+    }
+
+    fn quick_check(&self, path: &Path, text: &str) -> Vec<Diag> {
+        script_checks::quick_check(self.root.as_deref(), path, text, &self.godot.db, &self.godot.classes)
+    }
+
+    /// After a file is written: the GDScript of an Ember file, the classes, and the engine's copy.
+    pub(super) fn script_saved(&mut self, i: usize, before: String) {
+        let (path, after) = (self.docs[i].path.clone(), self.docs[i].text.clone());
+        if self.game().is_none() {
+            return;
+        }
+        if path.extension().is_some_and(|e| e == "kn")
+            && let Err(d) = project::compile_to_disk(&path, &after)
+        {
+            self.say(format!("Saved, but line {} stops it from running: {}", d.line + 1, d.msg));
+            self.docs[i].diags = vec![d];
+        }
+        if project::is_script(&path) {
+            self.classes_changed();
+        }
+        if self.engine_ready() {
+            mailbox::send(ToForge::Saved { file: path, before, after });
+        }
+    }
+
+    /// Written by Kiln from an Ember file: shown, never edited.
+    pub(super) fn is_generated(&self, path: &Path) -> bool {
+        self.root.is_some() && project::is_generated(path)
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/code/tabs/code/godot/tests.rs"]
+mod tests;

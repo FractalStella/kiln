@@ -2,6 +2,7 @@ mod checks;
 mod cs;
 mod debug;
 mod files;
+mod godot;
 mod history;
 mod nav;
 mod prefs;
@@ -10,6 +11,7 @@ pub mod run;
 mod sample;
 mod search;
 mod start;
+mod tools;
 pub mod tree;
 
 use crate::modules::{Tab, TabCtx};
@@ -67,6 +69,8 @@ pub struct Code {
     term_dir: Option<PathBuf>,
     term_run: bool,
     pub checks: checks::Checks,
+    pub godot: godot::Godot,
+    pub tools: tools::CodeTools,
     pub settings: prefs::Settings,
     pub settings_open: bool,
     typed_at: Option<Instant>,
@@ -133,6 +137,8 @@ impl Code {
             term_dir: None,
             term_run: false,
             checks: checks::Checks::default(),
+            godot: godot::Godot::default(),
+            tools: tools::CodeTools::default(),
             settings: prefs::Settings::default(),
             settings_open: false,
             typed_at: None,
@@ -181,6 +187,8 @@ impl Code {
         self.ide.reset();
         self.term = None;
         self.root = Some(dir.clone());
+        self.classes_changed();
+        self.godot.paused = None;
         self.hints_dismissed = false;
         self.hints_off = !std::fs::read_to_string(dir.join(".editorconfig")).is_ok_and(|t| t.contains("IDE0090"));
         if !cfg!(test) {
@@ -235,6 +243,11 @@ impl Code {
     }
 
     pub fn save_now(&mut self) {
+        if self.settings.format_on_save && self.script_here() {
+            self.script_format();
+            self.save_or_tell(self.cur);
+            return;
+        }
         if self.settings.format_on_save {
             if let Some(path) = self.current().map(|d| d.path.clone()) {
                 if self.with_ide(|ide, c| ide.format_then_save(c, &path)) {
@@ -242,25 +255,46 @@ impl Code {
                 }
             }
         }
-        if let Err(e) = self.save(self.cur) {
-            self.output.push(format!("Could not save: {e}"));
+        self.save_or_tell(self.cur);
+    }
+
+    pub(super) fn save_or_tell(&mut self, i: usize) {
+        if let Err(e) = self.save(i) {
+            let name = self.docs.get(i).map(|d| d.path.display().to_string()).unwrap_or_default();
+            self.output.push(format!("Could not save {name}: {e}"));
+            self.say(format!("Could not save {name}: {e}"));
         }
     }
 
     pub fn save(&mut self, i: usize) -> anyhow::Result<()> {
-        let Some(d) = self.docs.get_mut(i) else { return Ok(()) };
-        if d.saved != d.text {
-            history::keep(&d.path, &d.saved);
+        let Some(path) = self.docs.get(i).map(|d| d.path.clone()) else { return Ok(()) };
+        if self.is_generated(&path) {
+            return Ok(());
         }
-        crate::util::files::save_file(&d.path, d.text.as_bytes())?;
-        d.saved = d.text.clone();
-        let path = d.path.clone();
+        let d = &mut self.docs[i];
+        if self.settings.trim_on_save && d.lang().is_code() {
+            d.text = crate::ui::code::text::trim_lines(&d.text);
+        }
+        // Another program changed the file since it was read: its version is kept too, so nothing is lost.
+        let outside = std::fs::read_to_string(&path).ok().map(|t| t.replace("\r\n", "\n")).filter(|t| *t != d.saved && *t != d.text);
+        if let Some(outside) = &outside {
+            history::keep(&path, outside);
+        }
+        if d.saved != d.text {
+            history::keep(&path, &d.saved);
+        }
+        crate::util::files::save_file(&path, d.text.as_bytes())?;
+        let before = std::mem::replace(&mut d.saved, d.text.clone());
+        if outside.is_some() {
+            self.say("Another program had changed this file. Its version is under Git, Earlier Versions of This File");
+        }
         if let Ok(m) = std::fs::metadata(&path).and_then(|m| m.modified()) {
             self.stamps.insert(path.clone(), m);
         }
         if let Some(s) = self.ide.server_mut(&path) {
             s.saved(&path);
         }
+        self.script_saved(i, before);
         self.git_saved(&path);
         if self.tree_at.is_none_or(|t| t.elapsed() > Duration::from_secs(1)) {
             self.refresh_tree();
@@ -299,6 +333,7 @@ impl Code {
                 }
                 Some(old) if *old != now => {
                     self.stamps.insert(path.clone(), now);
+                    self.classes_changed();
                     let Ok(text) = std::fs::read_to_string(&path).map(|t| t.replace("\r\n", "\n")) else { continue };
                     let d = &mut self.docs[i];
                     if text == d.saved || text == d.text {
@@ -322,9 +357,7 @@ impl Code {
     pub fn save_all(&mut self) {
         for i in 0..self.docs.len() {
             if self.docs[i].dirty() {
-                if let Err(e) = self.save(i) {
-                    self.output.push(format!("Could not save {}: {e}", self.docs[i].path.display()));
-                }
+                self.save_or_tell(i);
             }
         }
     }
@@ -353,6 +386,9 @@ impl Code {
 
     pub fn run(&mut self, ctx: &egui::Context) {
         let Some(root) = self.root.clone() else { return };
+        if self.play_game() {
+            return;
+        }
         self.save_all();
         let file = self.current().map(|d| d.path.clone());
         let Some(plan) = run::plan_for(&root, file.as_deref()) else {
@@ -393,6 +429,7 @@ impl Code {
     }
 
     pub fn stop(&mut self) {
+        self.stop_game();
         if self.term_run {
             if let Some(t) = &mut self.term {
                 t.send(b"\x03");
@@ -455,7 +492,10 @@ impl Code {
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
-        self.debug_keys(ctx);
+        if !self.paused_keys(ctx) {
+            self.debug_keys(ctx);
+        }
+        self.script_keys(ctx);
         self.nav_keys(ctx);
         self.search_keys(ctx);
         self.jetbrains_keys(ctx);
@@ -505,7 +545,7 @@ impl Code {
     }
 
     fn top(&mut self, ui: &mut egui::Ui) {
-        let running = self.running();
+        let running = self.running() || self.game_playing();
         let debugging = self.debugging();
         let mut debug = false;
         let mut open = false;
@@ -606,6 +646,7 @@ impl Code {
                     pick = true;
                 }
             }
+            self.script_status(ui);
         });
         if pick {
             self.ide.open_symbols(false);
@@ -984,6 +1025,7 @@ impl Code {
     fn main_editor(&mut self, ui: &mut egui::Ui) {
         self.crumbs(ui);
         self.banners(ui);
+        self.paused_bar(ui);
         if let Some((path, kind)) = self.current().and_then(|d| preview::kind_of(&d.path).map(|k| (d.path.clone(), k))) {
             self.preview_ui(ui, &path, kind);
             return;
@@ -993,8 +1035,8 @@ impl Code {
             let mut tips: Vec<String> = Vec::new();
             if let Some(i) = at {
                 let word = self.docs.get(self.cur).map(|d| crate::ui::code::text::ide_word(&d.text, i)).unwrap_or_default();
-                tips.extend(self.data_tip(&word));
-                tips.extend(self.cs_hover_text(i));
+                tips.extend(self.paused_value(&word).or_else(|| self.data_tip(&word)));
+                tips.extend(self.hover_texts(i));
             }
             tips
         };
@@ -1004,9 +1046,16 @@ impl Code {
         let prefs = self.prefs.clone();
         self.comp_keys(ui.ctx());
         let query = self.find.as_ref().map(|f| f.q.clone());
+        self.prepare_doc(ui.ctx());
+        let read_only = self.current().is_some_and(|d| self.is_generated(&d.path));
+        let mut beside = self.take_beside();
         let Some(doc) = self.docs.get_mut(self.cur) else { return };
         doc.found = query.map(|q| crate::ui::code::find::find_all(&doc.text, &q)).unwrap_or_default();
-        let out = widget::code_view(ui, doc, &prefs, exec, &hover_tip, &mut widget::Plain);
+        let out = widget::code_view(ui, doc, &prefs, exec, &hover_tip, &mut beside);
+        if read_only && doc.dirty() {
+            doc.text = doc.saved.clone();
+        }
+        self.put_beside_back(beside);
         if let Some(l) = out.breakpoint_toggled {
             self.toggled_breakpoint(l);
         }
@@ -1016,6 +1065,7 @@ impl Code {
         if out.changed {
             self.cs_typed();
         }
+        self.script_popups(ui.ctx(), out.caret_top);
         self.cs_popups(ui.ctx(), out.caret);
         if let Some(r) = &out.response {
             r.context_menu(|ui| self.editor_menu(ui));
@@ -1100,6 +1150,8 @@ impl Tab for Code {
             ("code_refresh".into(), "Refresh the file list".into()),
             ("code_blame".into(), "Show who last changed each line".into()),
             ("code_tests".into(), "Run tests".into()),
+            ("code_tools".into(), "Code tools: tasks, script tests, sizes, snippets".into()),
+            ("code_reference".into(), "Reference: Ember and Godot classes (F1)".into()),
             ("code_editorconfig".into(), "Add modern C# suggestions (.editorconfig)".into()),
         ]
     }
@@ -1115,6 +1167,9 @@ impl Tab for Code {
             "code_editorconfig" => self.add_editorconfig(),
             "code_blame" => self.checks.blame_on = !self.checks.blame_on,
             "code_tests" => self.bottom = Bottom::Tests,
+            "code_tools" => self.tools.open = true,
+            "code_reference" => self.godot.reference.open = true,
+            "code_outline" => self.godot.outline_open = !self.godot.outline_open,
             "code_settings" => self.settings_open = true,
             "code_terminal" => self.bottom = Bottom::Terminal,
             "code_search" => self.bottom = Bottom::Search,
@@ -1136,26 +1191,7 @@ impl Tab for Code {
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
-        // Other modules open a file here through the mailbox: "goto" with "<line>\n<project root>\n<file>".
-        let goto = crate::modules::mailbox::take("code")
-            .into_iter()
-            .filter(|(k, _)| k == "goto")
-            .filter_map(|(_, p)| {
-                let mut it = p.splitn(3, '\n');
-                let line = it.next()?.parse::<usize>().ok()?;
-                Some((PathBuf::from(it.next()?), PathBuf::from(it.next()?), line))
-            })
-            .last();
-        if let Some((root, file, line)) = goto {
-            if self.root.as_ref() != Some(&root) {
-                if self.docs.iter().any(|d| d.dirty()) {
-                    self.save_all();
-                }
-                self.docs.clear();
-                self.open_folder(root);
-            }
-            self.open_file(&file, Some((line, 0)));
-        }
+        self.pump_godot();
         if let Some(dir) = crate::ui::files::take("code_open_folder") {
             if self.docs.iter().any(|d| d.dirty()) {
                 self.leave = Some(prefs::Leave::Folder(dir));
@@ -1184,6 +1220,7 @@ impl Tab for Code {
         self.pump_debug(&ctx);
         self.pump_tests(&ctx);
         self.pump_cs(&ctx);
+        self.check_scripts(&ctx);
         self.keys(&ctx);
         if self.running() {
             ctx.request_repaint_after(Duration::from_millis(200));
@@ -1197,7 +1234,9 @@ impl Tab for Code {
         egui::Panel::left(egui::Id::unique("code_tree_panel")).resizable(true).default_size(220.0).show(ui, |ui| self.tree_panel(ui));
         egui::Panel::bottom(egui::Id::unique("code_bottom_panel")).resizable(true).default_size(180.0).show(ui, |ui| self.bottom_ui(ui));
         egui::CentralPanel::default().show(ui, |ui| {
-            if self.docs.is_empty() {
+            if self.godot.reference.open {
+                self.reference_page(ui);
+            } else if self.docs.is_empty() {
                 let rect = ui.available_rect_before_wrap();
                 if theme::empty_state(ui, rect, "No file open", "", &["Go to file"]) == Some(0) {
                     self.quick = Some((String::new(), 0));
@@ -1214,6 +1253,17 @@ impl Tab for Code {
         self.leave_window(&ctx);
         self.palette_window(&ctx);
         self.views_windows(&ctx);
+        self.rename_window(&ctx);
+        self.code_tools_window(&ctx);
+    }
+    fn while_hidden(&mut self, ctx: &egui::Context) {
+        self.pump_godot();
+        if self.testing_scripts() {
+            ctx.request_repaint_after(Duration::from_millis(200));
+        }
+    }
+    fn on_show(&mut self, _ctx: &egui::Context) {
+        self.classes_changed();
     }
 }
 

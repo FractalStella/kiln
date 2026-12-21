@@ -121,61 +121,7 @@ pub(super) struct Comp {
 
 pub(super) use crate::ui::code::find::FindBar;
 
-#[derive(Clone)]
-pub(crate) struct NodeDrop {
-    pub path: String,
-    pub name: String,
-    pub class: String,
-    pub from: String,
-}
-
-pub(super) fn node_drop_text(drop: &NodeDrop, file: &std::path::Path, declare: bool) -> String {
-    let path = if drop.path.is_empty() { ".".to_string() } else { drop.path.clone() };
-    let csharp = file.extension().is_some_and(|e| e == "cs");
-    let plain = path.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '/' || c == '%');
-    let fetch = if csharp {
-        format!("GetNode<{}>(\"{path}\")", if drop.class.is_empty() { "Node" } else { &drop.class })
-    } else if path.starts_with('%') && plain {
-        path.clone()
-    } else if plain {
-        format!("${path}")
-    } else {
-        format!("$\"{path}\"")
-    };
-    if !declare {
-        return fetch;
-    }
-    let chars: Vec<char> = drop.name.chars().collect();
-    let mut var = String::new();
-    for (i, &c) in chars.iter().enumerate() {
-        let prev = if i > 0 { Some(chars[i - 1]) } else { None };
-        let next = chars.get(i + 1).copied();
-        if !c.is_alphanumeric() {
-            if !var.ends_with('_') {
-                var.push('_');
-            }
-            continue;
-        }
-        let gap = match prev {
-            Some(p) if c.is_uppercase() => p.is_lowercase() || (p.is_uppercase() && next.is_some_and(|n| n.is_lowercase())),
-            Some(p) if c.is_ascii_digit() => p.is_alphabetic(),
-            _ => false,
-        };
-        if gap && !var.ends_with('_') {
-            var.push('_');
-        }
-        var.extend(c.to_lowercase());
-    }
-    let var = var.trim_matches('_').to_string();
-    let var = if var.is_empty() || var.starts_with(|c: char| c.is_ascii_digit()) { format!("node_{var}") } else { var };
-    if csharp {
-        format!("{} {} => {fetch};", if drop.class.is_empty() { "Node" } else { &drop.class }, var)
-    } else if drop.class.is_empty() {
-        format!("@onready var {var} = {fetch}")
-    } else {
-        format!("@onready var {var}: {} = {fetch}", drop.class)
-    }
-}
+pub(crate) use crate::modules::scripting::NodeDrop;
 
 #[derive(Clone, Copy)]
 pub(super) enum EditorAct {

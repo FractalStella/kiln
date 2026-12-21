@@ -113,6 +113,16 @@ impl Host for Code {
         self.record_jump();
     }
 
+    /// The language server knows nothing about the name: a Godot class still has its reference page.
+    fn fallback(&mut self, index: usize, tell: bool) -> bool {
+        let Some(text) = Code::current(self).filter(|d| d.lang() == Lang::Cs).map(|d| d.text.clone()) else { return false };
+        let shown = self.game().is_some() && self.show_docs(&text, index);
+        if !shown && tell {
+            Code::say(self, "No definition was found for that name");
+        }
+        shown
+    }
+
     fn symbols_here(&self) -> Vec<(String, usize)> {
         self.file_symbols()
     }
@@ -139,26 +149,45 @@ impl Code {
     }
 
     pub(super) fn cs_typed(&mut self) {
+        if self.script_here() {
+            return self.script_typed();
+        }
         self.with_ide(|ide, c| ide.typed(c));
     }
 
-    pub(super) fn cs_hover_text(&mut self, index: usize) -> Option<String> {
-        self.with_ide(|ide, c| ide.hover(&*c, index))
+    pub(super) fn hover_texts(&mut self, index: usize) -> Vec<String> {
+        if self.script_here() {
+            return self.script_hover(index);
+        }
+        self.with_ide(|ide, c| ide.hover(&*c, index)).into_iter().collect()
     }
 
     pub(super) fn go_definition(&mut self, index: usize) {
+        if self.script_here() {
+            self.record_jump();
+            return self.script_definition(index);
+        }
         self.with_ide(|ide, c| ide.definition(c, index, true));
     }
 
     pub(super) fn find_references(&mut self) {
+        if self.script_here() {
+            return self.script_references();
+        }
         self.with_ide(|ide, c| ide.references(c));
     }
 
     pub(super) fn go_implementations(&mut self) {
+        if self.script_here() {
+            return self.script_implementations();
+        }
         self.with_ide(|ide, c| ide.implementations(c));
     }
 
     pub(super) fn go_callers(&mut self) {
+        if self.script_here() {
+            return self.script_callers();
+        }
         self.with_ide(|ide, c| ide.callers(c));
     }
 
@@ -171,6 +200,9 @@ impl Code {
     }
 
     pub(super) fn format(&mut self) {
+        if self.script_here() {
+            return self.script_format();
+        }
         self.with_ide(|ide, c| ide.format(c));
     }
 
@@ -183,6 +215,9 @@ impl Code {
     }
 
     pub(super) fn start_rename(&mut self) {
+        if self.script_here() {
+            return self.start_script_rename();
+        }
         self.with_ide(|ide, c| ide.start_rename(&*c));
     }
 
@@ -213,7 +248,7 @@ impl Code {
         } else if kc(Key::ArrowUp) {
             c.sel = c.sel.saturating_sub(1);
         } else if kc(Key::Escape) {
-            self.comp = None;
+            self.shut_list();
         } else if kc(Key::Enter) || kc(Key::Tab) {
             self.accept_comp();
         }

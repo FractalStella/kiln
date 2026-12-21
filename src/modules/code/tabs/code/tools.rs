@@ -1,6 +1,13 @@
-use super::*;
-use eframe::egui::RichText;
+//! The Code tools window: tasks, the game's test scripts, sizes, and the project's own snippets.
+
+use super::Code;
+use crate::ember::engine_answers::Snippet;
+use crate::modules::{Level, notify};
+use crate::ui::theme;
+use eframe::egui::{self, RichText};
 use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 #[derive(Default)]
 pub struct CodeTools {
@@ -9,7 +16,6 @@ pub struct CodeTools {
     pub output: Vec<String>,
     pub running: Option<std::sync::mpsc::Receiver<String>>,
     pub tests: Vec<TestResult>,
-    pub waiting_tests: Option<std::sync::mpsc::Receiver<String>>,
     pub new_task: (String, String),
     pub new_snippet: (String, String, String),
 }
@@ -18,14 +24,6 @@ pub struct CodeTools {
 pub struct Task {
     pub name: String,
     pub command: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Snippet {
-    pub word: String,
-    pub body: String,
-    #[serde(default)]
-    pub about: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -177,14 +175,14 @@ pub fn read_test_results(reply: &str) -> Vec<TestResult> {
         .collect()
 }
 
-impl Engine {
+impl Code {
     pub(super) fn code_tools_window(&mut self, ctx: &egui::Context) {
-        let Some(project) = self.project() else { return };
-        if let Some(rx) = &self.xf.x.tools.running {
+        let Some(project) = self.root.clone() else { return };
+        if let Some(rx) = &self.tools.running {
             let mut done = false;
             loop {
                 match rx.try_recv() {
-                    Ok(line) => self.xf.x.tools.output.push(line),
+                    Ok(line) => self.tools.output.push(line),
                     Err(std::sync::mpsc::TryRecvError::Empty) => break,
                     Err(_) => {
                         done = true;
@@ -193,18 +191,11 @@ impl Engine {
                 }
             }
             if done {
-                self.xf.x.tools.running = None;
+                self.tools.running = None;
             }
             ctx.request_repaint_after(Duration::from_millis(200));
         }
-        if let Some(rx) = &self.xf.x.tools.waiting_tests {
-            if let Ok(reply) = rx.try_recv() {
-                self.xf.x.tools.tests = read_test_results(&reply);
-                self.xf.x.tools.waiting_tests = None;
-            }
-            ctx.request_repaint_after(Duration::from_millis(200));
-        }
-        if !self.xf.x.tools.open {
+        if !self.tools.open {
             return;
         }
         let mut open = !theme::pressed_outside_windows(ctx);
@@ -212,7 +203,7 @@ impl Engine {
             theme::dialog_look(ui);
             theme::segmented(
                 ui,
-                &mut self.xf.x.tools.tab,
+                &mut self.tools.tab,
                 &[
                     (0, "Tasks", "Commands you run often"),
                     (1, "Tests", "Run the game's test scripts"),
@@ -221,7 +212,7 @@ impl Engine {
                 ],
             );
             ui.add_space(6.0);
-            match self.xf.x.tools.tab {
+            match self.tools.tab {
                 0 => self.tasks_tab(ui, &project),
                 1 => self.tests_tab(ui, &project),
                 2 => stats_tab(ui, &project),
@@ -229,7 +220,7 @@ impl Engine {
             }
         });
         if !open {
-            self.xf.x.tools.open = false;
+            self.tools.open = false;
         }
     }
 
@@ -255,19 +246,19 @@ impl Engine {
             changed = true;
         }
         ui.horizontal(|ui| {
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.xf.x.tools.new_task.0).hint_text("name").desired_width(120.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.tools.new_task.0).hint_text("name").desired_width(120.0));
             ui.add(
-                crate::theme::kit::TextEdit::singleline(&mut self.xf.x.tools.new_task.1)
+                crate::theme::kit::TextEdit::singleline(&mut self.tools.new_task.1)
                     .hint_text("command, e.g. git status")
                     .desired_width(260.0),
             );
-            let (name, command) = self.xf.x.tools.new_task.clone();
+            let (name, command) = self.tools.new_task.clone();
             if crate::theme::btn_if(ui, !name.trim().is_empty() && !command.trim().is_empty(), "Add")
                 .on_disabled_hover_text("Fill in both")
                 .clicked()
             {
                 tasks.push(Task { name: name.trim().into(), command: command.trim().into() });
-                self.xf.x.tools.new_task = Default::default();
+                self.tools.new_task = Default::default();
                 changed = true;
             }
         });
@@ -277,12 +268,12 @@ impl Engine {
             }
         }
         if let Some(task) = run {
-            self.xf.x.tools.output.clear();
-            self.xf.x.tools.running = Some(run_task(project, &task));
+            self.tools.output.clear();
+            self.tools.running = Some(run_task(project, &task));
         }
         ui.separator();
         egui::ScrollArea::vertical().id_salt("task_output").max_height(220.0).stick_to_bottom(true).show(ui, |ui| {
-            for line in &self.xf.x.tools.output {
+            for line in &self.tools.output {
                 ui.label(RichText::new(line).monospace().size(crate::theme::text::BODY));
             }
         });
@@ -298,13 +289,14 @@ impl Engine {
             .size(crate::theme::text::BODY)
             .color(theme::TEXT_MUTED),
         );
-        let ready = self.host.as_ref().is_some_and(|h| h.is_ready()) && !scripts.is_empty() && self.xf.x.tools.waiting_tests.is_none();
-        if crate::theme::btn_if(ui, ready, "Run the tests").on_disabled_hover_text("Needs test scripts and a started engine").clicked() {
-            if let Some(host) = &mut self.host {
-                self.xf.x.tools.waiting_tests = Some(host.eval(&test_runner(&scripts)));
-            }
+        let ready = self.engine_ready() && !scripts.is_empty() && !self.testing_scripts();
+        if crate::theme::btn_if(ui, ready, "Run the tests")
+            .on_disabled_hover_text("Needs test scripts and the game open in Forge, with its engine started")
+            .clicked()
+        {
+            self.ask_tests(test_runner(&scripts));
         }
-        let tests = &self.xf.x.tools.tests;
+        let tests = &self.tools.tests;
         if !tests.is_empty() {
             let failed = tests.iter().filter(|t| !t.problems.is_empty()).count();
             ui.label(RichText::new(format!("{} passed, {failed} failed", tests.len() - failed)).color(if failed == 0 {
@@ -352,24 +344,22 @@ impl Engine {
                 .size(crate::theme::text::BODY)
                 .color(theme::TEXT_MUTED),
         );
-        ui.add(crate::theme::kit::TextEdit::singleline(&mut self.xf.x.tools.new_snippet.0).hint_text("word").desired_width(120.0));
+        ui.add(crate::theme::kit::TextEdit::singleline(&mut self.tools.new_snippet.0).hint_text("word").desired_width(120.0));
         ui.add(
-            crate::theme::kit::TextEdit::multiline(&mut self.xf.x.tools.new_snippet.1)
+            crate::theme::kit::TextEdit::multiline(&mut self.tools.new_snippet.1)
                 .hint_text("code")
                 .desired_rows(3)
                 .desired_width(380.0)
                 .font(egui::TextStyle::Monospace),
         );
         ui.add(
-            crate::theme::kit::TextEdit::singleline(&mut self.xf.x.tools.new_snippet.2)
-                .hint_text("what it is (optional)")
-                .desired_width(380.0),
+            crate::theme::kit::TextEdit::singleline(&mut self.tools.new_snippet.2).hint_text("what it is (optional)").desired_width(380.0),
         );
-        let (word, body, about) = self.xf.x.tools.new_snippet.clone();
+        let (word, body, about) = self.tools.new_snippet.clone();
         let ok = word.trim().chars().all(|c| c.is_alphanumeric() || c == '_') && !word.trim().is_empty() && !body.trim().is_empty();
         if crate::theme::btn_if(ui, ok, "Add snippet").on_disabled_hover_text("A one-word name and some code").clicked() {
             snippets.push(Snippet { word: word.trim().into(), body, about: about.trim().into() });
-            self.xf.x.tools.new_snippet = Default::default();
+            self.tools.new_snippet = Default::default();
             changed = true;
         }
         if changed {
@@ -410,5 +400,5 @@ fn stats_tab(ui: &mut egui::Ui, project: &Path) {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/script/code_tools/tests.rs"]
+#[path = "../../../../../tests/unit/modules/code/tabs/code/tools/tests.rs"]
 mod tests;

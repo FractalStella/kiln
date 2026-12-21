@@ -71,6 +71,9 @@ impl Code {
 
     pub(super) fn debug_start(&mut self, ctx: &egui::Context) {
         let Some(root) = self.root.clone() else { return };
+        if self.play_game() {
+            return;
+        }
         let file = self.current().map(|d| d.path.clone());
         let Some(project) = super::run::find_csproj_for(&root, file.as_deref()) else {
             if root.join("Cargo.toml").is_file() {
@@ -392,6 +395,9 @@ impl Code {
     }
 
     pub(super) fn exec_line(&self, path: &Path) -> Option<u32> {
+        if let Some(paused) = self.godot.paused.as_ref().filter(|p| p.file == path) {
+            return Some(paused.line);
+        }
         let s = self.dbg.session.as_ref().filter(|s| s.state == State::Paused)?;
         let f = s.top()?;
         (f.file.as_deref() == Some(path)).then_some(f.line)
@@ -514,6 +520,10 @@ impl Code {
                 ui.label("Only when").on_hover_text("An expression; the program stops only when it is true");
                 ui.add(crate::theme::kit::TextEdit::singleline(&mut b.condition).desired_width(260.0));
                 ui.end_row();
+                // Godot's own debugger, which stops in scripts, knows conditions only.
+                if crate::ember::project::is_script(&path) {
+                    return;
+                }
                 ui.label("After hits").on_hover_text("Stop only after the line ran this many times");
                 ui.add(crate::theme::kit::TextEdit::singleline(&mut b.hit).desired_width(260.0));
                 ui.end_row();

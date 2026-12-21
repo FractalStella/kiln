@@ -103,7 +103,7 @@ pub struct Extras {
     pub locales: Vec<String>,
     pub preview_locale: String,
     pub vs: super::vshader::VsEd,
-    pub preview: super::vshader::ShaderPreview,
+    pub preview: crate::ui::code::shader_preview::ShaderPreview,
     pub tiles: super::tile_ed::Tiles,
     pub handles: super::tile_ed::Handles,
     pub anim: super::anim_ed::AnimEd,

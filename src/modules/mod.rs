@@ -32,6 +32,7 @@ pub mod refboard;
 pub mod rig;
 pub mod scenes;
 pub mod scribe;
+pub mod scripting;
 pub mod settings;
 pub mod story;
 pub mod team;
@@ -404,6 +405,29 @@ pub mod mailbox {
                 true
             }
         });
+        out
+    }
+
+    static TYPED: Mutex<Vec<Box<dyn std::any::Any + Send>>> = Mutex::new(Vec::new());
+    /// Leaves a typed message for whichever module takes messages of type `T`. The type is the address: one module receives each type.
+    pub fn send<T: std::any::Any + Send>(message: T) {
+        if let Ok(mut b) = TYPED.lock() {
+            b.push(Box::new(message));
+        }
+        if let Some(ctx) = crate::ui::files::ctx() {
+            ctx.request_repaint();
+        }
+    }
+    /// Every waiting message of type `T`, oldest first.
+    pub fn receive<T: std::any::Any + Send>() -> Vec<T> {
+        let Ok(mut b) = TYPED.lock() else { return vec![] };
+        let mut out = vec![];
+        for message in std::mem::take(&mut *b) {
+            match message.downcast::<T>() {
+                Ok(m) => out.push(*m),
+                Err(other) => b.push(other),
+            }
+        }
         out
     }
 }
