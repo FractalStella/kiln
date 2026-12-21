@@ -660,7 +660,12 @@ const DEFS: &[Def] = &[
         group: "Texture and effects",
         note: "A swarm of fine trails that chase the pen and curl round it",
         soft: Soft { size: 30.0, hardness: 1.0, flow: 1.0, steady: 0.0, pressure_size: false, ..ROUND },
-        set: &[(key::PARTICLE_ON, 1.0), (key::PARTICLE_COUNT, 40.0), (key::PARTICLE_WEIGHT, 25.0), (key::PARTICLE_ITER, 8.0)],
+        set: &[
+            (key::ENGINE, crate::gfx::brush::engines::PARTICLES as f32),
+            (key::PARTICLE_COUNT, 40.0),
+            (key::PARTICLE_WEIGHT, 25.0),
+            (key::PARTICLE_ITER, 8.0),
+        ],
         ..BASE
     },
     Def {
@@ -668,7 +673,7 @@ const DEFS: &[Def] = &[
         group: "Sketch",
         note: "Go over a shape again and fine joining lines hatch it in",
         soft: Soft { size: 40.0, hardness: 1.0, opacity: 0.8, flow: 0.35, steady: 0.1, pressure_size: false, ..ROUND },
-        set: &[(key::SKETCH_ON, 1.0), (key::SKETCH_DENSITY, 40.0)],
+        set: &[(key::ENGINE, crate::gfx::brush::engines::SKETCH as f32), (key::SKETCH_DENSITY, 40.0)],
         dyns: &[(key::FLOW_DYN, dy(PRESS, 0.2, 1.0, false))],
         ..BASE
     },

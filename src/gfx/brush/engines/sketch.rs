@@ -1,7 +1,8 @@
 //! Sketch: as the pen moves, thin lines join it to the earlier points of the stroke that are close by, so going over
 //! a shape again fills it with hatching, the way a quick pencil sketch builds up. Reach is how far the joins go
 //! (in brush sizes), Density how many are drawn; nearer points can be joined more often and more darkly.
-use super::{Ctx, Rng, line, samples};
+use super::stroke::{Ctx, line, samples};
+use crate::gfx::brush::engine::Rng;
 use crate::gfx::brush::engine::{Dab, Pt};
 use crate::gfx::brush::settings::{KILN, key};
 

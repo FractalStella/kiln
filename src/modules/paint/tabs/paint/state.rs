@@ -4,6 +4,7 @@ use super::*;
 impl Paint {
     pub(super) fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Self {
         rs.renderer.write().callback_resources.insert(Pipes::new(&gpu.device, rs.target_format));
+        super::filter_brush::register();
         let s = Saved::default();
         Self {
             tool_order: super::tool_column::load(),

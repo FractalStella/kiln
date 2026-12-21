@@ -14,7 +14,7 @@ Module-scope exceptions (docs/design.md, "Two scopes"):
 - The pixel grid shows from 2x zoom (QA-0161; it was 4x, so the Grid button looked dead at normal zoom) and inks dark on light pixels and light on dark ones.
 - A selection started in any copy of the 3x3 preview belongs to the middle copy; hidden layers take no paint.
 - Brushes panel: the "Tilt" group is named for the pen input, not a kind of brush (QA-0145), so the tilt samples are found in one place.
-- Brush drop-down: a Bristles section (the hair settings), then Particles and Sketch (the other stroke engines, `gfx/brush/engines/`), between Spray and Edges. Smear brushes wear the Smudge icon, or Blur when they soften (`tool_icons`).
+- Brush drop-down: a Bristles section (the hair settings), between Spray and Edges. The Engine section's Brush engine also offers Particles and Sketch (`gfx/brush/engines/stroke.rs`), with their rows under it. Smear brushes wear the Smudge icon, or Blur when they soften (`tool_icons`).
 
 Keys (QA-0119; Ctrl+J duplicates the layer, QA-0265): every key except the fixed ones (Ctrl+Z/Y, Ctrl+C/X/V, Esc, Backspace) is an action in `tabs/paint/actions.rs`; the user changes them in More > Keyboard shortcuts (`ui/shortcuts_window.rs`, saved by `ui/keymap.rs`). Tooltips and menu labels must read keys through `actions::tip/keys/menu_label`, never hard-code them.
 
@@ -287,3 +287,5 @@ Colour range (QA-0259, like Clip Studio's Select Color Gamut; it replaced Edit >
 - 2026-12-21 (QA-0267 follow-up, PR 239): the Blending brush picks up no canvas colour at a full press (Wetness reversed, Lowest 0); with 10 % pigment mixing darkened its colour.
 
 - 2026-12-21 (Krita brush batch 1, rest): under each brush dock section (`drops.rs` `brush_section`) an anchor toggle locks that section's brush settings: `ToolKit::lock` keeps them (and the tip/grain picture) when another brush is picked (`Brush::keep_locked`); the list is saved with the kit and Paint has no other entry point. `Paint::airbrush` (called each frame after `hold_snap`) asks the live stroke to add paint under a still pen when the brush has Build-up (airbrush) on.
+
+Engine section (Krita gap plan batch 5): the brush drop-down's Engine section (`drops.rs::engine_rows`) lists the brush engine and its rows, Smudge (Smear, mode, radius, paint thickness), Deform, and the filter brush's kind and amount (shown when "Paints with" is Filter). `filter_brush.rs` registers Paint's Filter-menu functions with the brush engine (`gfx::brush::engines::set_filters`), called from `Paint::new`. See Brushes.md.

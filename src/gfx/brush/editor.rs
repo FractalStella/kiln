@@ -5,6 +5,7 @@
 
 pub mod pictures;
 
+use super::engines;
 use super::model::Brush;
 use super::settings::{ANGLE_FROM, Dyn, K, KILN, Key, RAND, S, SOURCES, TABLE, Vals, find, key};
 use crate::theme::{self, size};
@@ -284,29 +285,32 @@ pub fn table(ui: &mut egui::Ui, brush: &mut Brush, view: View, sec: &str, skip: 
     }
 }
 
-/// The stroke engine that replaces the stamps, if any: the first switched on, as `engines::Other::of` picks it.
-fn engine_on(v: &Vals) -> Option<(Key, &'static str)> {
-    [(key::PARTICLE_ON, "Use a particle swarm"), (key::SKETCH_ON, "Use sketch lines")].into_iter().find(|(k, _)| v.on(*k))
+/// The engine that draws the stroke instead of stamps, if the brush picks one (`engines::stroke::Other`).
+fn engine_on(v: &Vals) -> Option<&'static str> {
+    match v.pick(key::ENGINE) {
+        engines::PARTICLES => Some("Particles"),
+        engines::SKETCH => Some("Sketch"),
+        _ => None,
+    }
 }
 
 /// Why setting `id` does nothing with the brush as it is, if it does nothing: its row is greyed with this reason.
 pub fn needs(v: &Vals, id: Key) -> Option<String> {
     let first = |k: Key, label: &str| (!v.on(k)).then(|| format!("Turn on {label} first"));
-    let engine = engine_on(v);
-    let replaced = || engine.map(|(_, label)| format!("{label} is on: it draws the stroke instead of stamps"));
+    let picked = |engine: usize, label: &str| (v.pick(key::ENGINE) != engine).then(|| format!("Pick {label} as the Brush engine first"));
+    let replaced = || engine_on(v).map(|label| format!("The {label} engine draws the stroke instead of stamps"));
     match id {
         key::GRAIN_TURN => {
             (!v.on(key::GRAIN_MOVING)).then(|| "Turn on Grain per stamp first: a texture fixed to the canvas cannot turn".into())
         }
         key::BRISTLES_ON | key::SPRAY_ON | key::DUAL_ON => replaced(),
-        key::SKETCH_ON => engine.filter(|(k, _)| *k != id).map(|(_, label)| format!("{label} is on: one stroke engine draws at a time")),
         key::PARTICLE_COUNT
         | key::PARTICLE_WEIGHT
         | key::PARTICLE_DX
         | key::PARTICLE_DY
         | key::PARTICLE_GRAVITY
         | key::PARTICLE_ITER
-        | key::PARTICLE_WIDTH => first(key::PARTICLE_ON, "Use a particle swarm").or_else(|| needs(v, key::PARTICLE_ON)),
+        | key::PARTICLE_WIDTH => picked(engines::PARTICLES, "Particles"),
         key::SKETCH_REACH
         | key::SKETCH_DENSITY
         | key::SKETCH_WIDTH
@@ -314,7 +318,7 @@ pub fn needs(v: &Vals, id: Key) -> Option<String> {
         | key::SKETCH_NEAR_MORE
         | key::SKETCH_NEAR_DARK
         | key::SKETCH_RAND_COLOUR
-        | key::SKETCH_RAND_OPACITY => first(key::SKETCH_ON, "Use sketch lines").or_else(|| needs(v, key::SKETCH_ON)),
+        | key::SKETCH_RAND_OPACITY => picked(engines::SKETCH, "Sketch"),
         key::BRISTLE_COUNT | key::BRISTLE_SIZE | key::BRISTLE_DRY | key::BRISTLE_JIT | key::BRISTLE_SOAK | key::BRISTLE_PICKUP => {
             first(key::BRISTLES_ON, "Use bristles").or_else(replaced)
         }

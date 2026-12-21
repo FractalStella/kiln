@@ -1,6 +1,7 @@
 //! Particles: a swarm of points that chase the pen, each pulled towards it, swept along by its moves and dropped by
 //! gravity, and each leaves a thin trail. The brush size is how wide the swarm starts.
-use super::{Ctx, Rng, line, samples};
+use super::stroke::{Ctx, line, samples};
+use crate::gfx::brush::engine::Rng;
 use crate::gfx::brush::engine::{Dab, Pt};
 use crate::gfx::brush::settings::{KILN, key};
 

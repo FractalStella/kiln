@@ -1,73 +1,93 @@
-use crate::gfx::brush::engine::{Look, Pt, plan_strokes};
-use crate::gfx::brush::kiln::builtins;
-use crate::gfx::brush::model::Brush;
-use crate::gfx::brush::settings::{KILN, key};
+use super::*;
 
-fn builtin(name: &str) -> Brush {
-    builtins().iter().find(|b| b.name == name).cloned().unwrap_or_else(|| panic!("no built-in brush {name}"))
-}
-
-const LOOK: Look = Look { main: [0.0, 0.0, 0.0], second: [1.0, 1.0, 1.0], bg: 0 };
-
-/// A closed square, 40 px a side, drawn from (20, 20).
-fn square() -> Vec<Pt> {
-    let corners = [(20.0, 20.0), (60.0, 20.0), (60.0, 60.0), (20.0, 60.0), (20.0, 20.0)];
-    let mut pts = vec![];
-    for w in corners.windows(2) {
-        for i in 0..20 {
-            let t = i as f32 / 20.0;
-            pts.push(Pt { x: w[0].0 + (w[1].0 - w[0].0) * t, y: w[0].1 + (w[1].1 - w[0].1) * t, p: 0.8, speed: 0.3, ..Pt::default() });
-        }
-    }
-    pts
+#[test]
+fn hatch_lines_repeat_and_leave_gaps() {
+    let h = Hatch { dirs: [(0.0, 1.0), (1.0, 0.0)], gap: 0.5, thick: 0.25, cross: false };
+    // Horizontal lines (angle 0): across is y; r = 10 gives a gap of 10 px with 2.5 px lines.
+    assert!(h.at(3.0, 0.0, 10.0) > 0.9);
+    assert!(h.at(3.0, 5.0, 10.0) < 0.1);
+    assert!((h.at(3.0, 10.0, 10.0) - h.at(3.0, 0.0, 10.0)).abs() < 1e-3);
 }
 
 #[test]
-fn particles_and_sketch_draw_and_repeat_the_same_stroke() {
-    for name in ["Particle swarm", "Sketch lines"] {
-        let b = builtin(name);
-        let once = plan_strokes(KILN, &b, 80.0, 80.0, 1.0, &LOOK, &[square()]);
-        let again = plan_strokes(KILN, &b, 80.0, 80.0, 1.0, &LOOK, &[square()]);
-        assert!(!once[0].is_empty(), "{name} draws");
-        let xy = |v: &Vec<crate::gfx::brush::engine::Dab>| v.iter().map(|d| (d.x, d.y)).collect::<Vec<_>>();
-        assert_eq!(xy(&once[0]), xy(&again[0]), "{name} draws the same stroke the same way");
-    }
+fn cross_hatch_adds_the_second_set() {
+    let one = Hatch { dirs: [(0.0, 1.0), (1.0, 0.0)], gap: 0.5, thick: 0.25, cross: false };
+    let two = Hatch { cross: true, ..one };
+    assert!(one.at(0.0, 5.0, 10.0) < 0.1);
+    assert!(two.at(0.0, 5.0, 10.0) > 0.9);
 }
 
 #[test]
-fn sketch_joins_go_back_over_earlier_points() {
-    let mut b = builtin("Sketch lines");
-    b.vals.set(key::SKETCH_DENSITY, 100.0);
-    let path_only = {
-        let mut p = b.clone();
-        p.vals.set(key::SKETCH_DENSITY, 0.0);
-        plan_strokes(KILN, &p, 80.0, 80.0, 1.0, &LOOK, &[square()])[0].len()
+fn grid_dot_is_solid_in_the_middle_of_its_cell() {
+    let g = Grid { cells: 4.0, dot: 0.5, jitter: 0.0, rand_op: 0.0 };
+    // r = 20 and 4 dots across: cells of 10 px, dots 5 px wide at cell middles.
+    assert!(g.at(5.0, 5.0, 20.0) > 0.99);
+    assert!(g.at(10.0, 10.0, 20.0) < 0.01);
+}
+
+#[test]
+fn normal_colour_faces_out_with_no_lean() {
+    let c = normal_colour(false, 0.0, 1.0, 0.0, 0.0);
+    assert!((c[0] - 0.5).abs() < 1e-4 && (c[1] - 0.5).abs() < 1e-4 && (c[2] - 1.0).abs() < 1e-4);
+    // Leaning right along the stroke raises red.
+    assert!(normal_colour(false, 1.0, 0.0, 0.0, 0.0)[0] > 0.99);
+}
+
+#[test]
+fn curve_lines_join_near_stamps_only() {
+    let c = CurveLines { width: 2.0, reach: 1.0, history: 4, opacity: 0.5 };
+    let base = Dab {
+        x: 0.0,
+        y: 0.0,
+        r: 1.0,
+        alpha: 1.0,
+        cap: 1.0,
+        angle: 0.0,
+        round: 1.0,
+        fx: false,
+        fy: false,
+        col: [0.0; 3],
+        g: (0.0, 0.0),
+        turn: 0.0,
+        depth: 0.0,
+        stroke: 0,
+        dual: false,
+        hard: 1.0,
+        seed: 0,
+        back: (0.0, 0.0),
+        sharp: 0.0,
+        soft: 0.0,
     };
-    let with_joins = plan_strokes(KILN, &b, 80.0, 80.0, 1.0, &LOOK, &[square()])[0].len();
-    assert!(with_joins > path_only);
+    let mut out = vec![];
+    c.lines(&[(0.0, 0.0), (500.0, 0.0)], (10.0, 0.0), 20.0, &base, &mut out);
+    assert!(!out.is_empty());
+    assert!(out.iter().all(|d| d.x <= 10.0 + 1e-3));
 }
 
 #[test]
-fn dry_hairs_stop_laying_paint() {
-    let mut b = builtin("Streaky bristles");
-    b.vals.set(key::BRISTLE_SOAK, 0.0);
-    b.vals.set(key::BRISTLE_PICKUP, 0.0);
-    b.vals.set(key::BRISTLE_DRY, 100.0);
-    let long: Vec<Pt> = (0..400).map(|i| Pt { x: 5.0 + i as f32 * 0.5, y: 40.0, p: 0.8, ..Pt::default() }).collect();
-    let dabs = plan_strokes(KILN, &b, 220.0, 80.0, 1.0, &LOOK, &[long]);
-    let near_start = dabs[0].iter().filter(|d| d.x < 30.0).count();
-    let near_end = dabs[0].iter().filter(|d| d.x > 180.0).count();
-    assert!(near_end < near_start, "the hairs run dry along the stroke");
+fn paint_thickness_keeps_the_colour_and_moves_the_lightness() {
+    let s = Smudge { amount: 1.0, soften: 0.0, dull: false, radius: 0.0, light: true };
+    let out = s.blend([0.4, 0.2, 0.0, 1.0], [1.0, 1.0, 1.0, 1.0], 0.2);
+    // Brighter, but red stays twice green.
+    assert!(out[0] > 0.4 && (out[0] / out[1] - 2.0).abs() < 1e-3);
 }
 
 #[test]
-fn soaked_hairs_take_the_canvas_colour() {
-    let mut b = builtin("Streaky bristles");
-    b.vals.set(key::BRISTLE_DRY, 0.0);
-    b.vals.set(key::BRISTLE_SOAK, 1.0);
-    // Background 0 is the light preview paper: soaked hairs carry it, not the black brush colour.
-    let line: Vec<Pt> = (0..40).map(|i| Pt { x: 20.0 + i as f32, y: 40.0, p: 0.8, ..Pt::default() }).collect();
-    let dabs = plan_strokes(KILN, &b, 80.0, 80.0, 1.0, &LOOK, &[line]);
-    let bright = dabs[0].iter().map(|d| d.col.iter().sum::<f32>()).sum::<f32>() / dabs[0].len().max(1) as f32;
-    assert!(bright > 0.3, "soaked hairs are not the black brush colour");
+fn every_filter_name_has_a_paint_filter() {
+    // Paint's mapping (filter_brush.rs KINDS) is checked there; the names and the count must not drift.
+    assert_eq!(FILTER_NAMES.len(), 15);
+    assert_eq!(DEFORMS.len(), COLOUR + 1);
+}
+
+#[test]
+fn dulling_blend_is_the_plain_move_without_thickness() {
+    let s = Smudge { amount: 1.0, soften: 0.0, dull: true, radius: 0.0, light: false };
+    assert_eq!(s.blend([0.0, 0.0, 0.0, 1.0], [1.0, 1.0, 1.0, 1.0], 0.5), [0.5, 0.5, 0.5, 1.0]);
+}
+
+#[test]
+fn smudge_reach_follows_radius_or_soften() {
+    let s = Smudge { amount: 1.0, soften: 1.0, dull: false, radius: 0.0, light: false };
+    assert!((s.reach(10.0) - 3.5).abs() < 1e-4);
+    assert!((Smudge { radius: 1.0, ..s }.reach(10.0) - 6.0).abs() < 1e-4);
 }

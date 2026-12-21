@@ -1,21 +1,16 @@
-//! Stroke engines beside stamping the tip along the line, written from Krita's manual (its brush engine pages),
-//! never from its code. Bristles is still a stamping brush whose tip is a bundle of hairs; Particles and Sketch
-//! replace the stamps with strokes of their own. Each turns the pen's path into stamps, which the stamp
+//! The engines that draw a stroke instead of stamping the tip along the line (Particles, Sketch), written from
+//! Krita's manual (its brush engine pages), never from its code. They replace the stamps with strokes of their own. Each turns the pen's path into stamps, which the stamp
 //! painter (`engine::paint_on`) lays like any other, so Paint, the Brushes previews and the GPU path need nothing new.
-pub mod bristle;
-pub mod particle;
-pub mod sketch;
+use super::particle::Particles;
+use super::sketch::Sketch;
+use crate::gfx::brush::engine::{Dab, Look, Pt, Rng, dynf};
+use crate::gfx::brush::model::Brush;
+use crate::gfx::brush::settings::{KILN, key};
 
-use super::engine::Rng;
-use super::engine::{Dab, Look, Pt, dynf};
-use super::model::Brush;
-use super::settings::{KILN, key};
-
-/// The engine that draws a stroke in place of the stamps, if the brush turns one on. One at a time: Particles
-/// before Sketch.
+/// The engine that draws a stroke in place of the stamps, if the brush picks one.
 pub enum Other {
-    Particles(particle::Particles),
-    Sketch(sketch::Sketch),
+    Particles(Particles),
+    Sketch(Sketch),
 }
 
 impl Other {
@@ -25,12 +20,10 @@ impl Other {
         }
         // Its own stream from the stroke's seed: mirrored copies of a stroke share it, so they match.
         let rng = Rng(0x6C8E_9CF5 ^ seed.wrapping_add(7).wrapping_mul(0x9E37_79B9) | 1);
-        if b.on(app, key::PARTICLE_ON) {
-            Some(Other::Particles(particle::Particles::new(rng)))
-        } else if b.on(app, key::SKETCH_ON) {
-            Some(Other::Sketch(sketch::Sketch::new(rng)))
-        } else {
-            None
+        match super::kind(app, b) {
+            super::PARTICLES => Some(Other::Particles(Particles::new(rng))),
+            super::SKETCH => Some(Other::Sketch(Sketch::new(rng))),
+            _ => None,
         }
     }
 
@@ -114,7 +107,7 @@ pub fn line(out: &mut Vec<Dab>, a: (f32, f32), z: (f32, f32), r: f32, alpha: f32
 
 /// Whether the brush draws with one of these engines instead of stamps.
 pub fn replaces_stamps(app: u8, b: &Brush) -> bool {
-    app == KILN && (b.on(app, key::PARTICLE_ON) || b.on(app, key::SKETCH_ON))
+    matches!(super::kind(app, b), super::PARTICLES | super::SKETCH)
 }
 
 /// Most stamps one piece of line may add, so the largest swarm or the densest sketch cannot stall the pen.
@@ -145,5 +138,5 @@ pub fn samples(a: Pt, z: Pt, step: f32, left: &mut f32) -> Vec<Pt> {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/unit/gfx/brush/engines/tests.rs"]
+#[path = "../../../../tests/unit/gfx/brush/engines/stroke/tests.rs"]
 mod tests;
