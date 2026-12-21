@@ -153,7 +153,7 @@ fn has_templates(dir: &Path) -> bool {
         || dir.join("windows_release_x86_64.exe").exists()
         || dir.join("web_release.zip").exists()
 }
-/// Another patch release of the same minor version (4.7.2 for 4.7) can export for this engine: link it instead of downloading again.
+/// Another patch release of the same minor version (4.8.2 for 4.8) can export for this engine: link it instead of downloading again.
 pub(super) fn adopt_close_templates(version: &str) -> bool {
     let Some(want) = templates_dir(version) else { return false };
     let Some(parent) = want.parent() else { return false };

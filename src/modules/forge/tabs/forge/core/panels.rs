@@ -737,7 +737,8 @@ pub(super) fn prop_edit(
                 let shown = if it.s.is_empty() { "<empty>".to_string() } else { it.s.rsplit('/').next().unwrap_or(&it.s).to_string() };
                 let resp = super::list_edit::field_menu(ui, &shown, |ui| {
                     if it.h == 17 && !it.hs.is_empty() {
-                        let base = it.hs.split(',').next().unwrap_or("").to_string();
+                        // The whole list: Godot 4.8 lists every class a resource property takes ("BoxMesh,...,Mesh").
+                        let base = it.hs.clone();
                         match resclasses.get(&base) {
                             Some(l) => {
                                 egui::ScrollArea::vertical().id_salt("new_res").max_height(220.0).show(ui, |ui| {

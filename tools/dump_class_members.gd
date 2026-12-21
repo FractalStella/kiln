@@ -3,8 +3,15 @@ extends SceneTree
 const SKIP: Array = ["RenderingServer", "Engine", "OS", "ResourceLoader", "Time", "Input", "ProjectSettings", "ClassDB", "AudioServer", "DisplayServer"]
 
 func type_name(info: Dictionary) -> String:
-	if info.get("class_name", "") != "":
-		return str(info["class_name"])
+	var named: String = str(info.get("class_name", ""))
+	if named.contains(","):
+		# Since Godot 4.8 a resource property can list every class it takes ("BoxMesh,...,Mesh"): keep the one the others extend.
+		var listed: PackedStringArray = named.split(",")
+		for base in listed:
+			if Array(listed).all(func(other): return ClassDB.is_parent_class(other, base)):
+				return base
+	if named != "":
+		return named
 	var kind: int = int(info.get("type", 0))
 	return "" if kind == TYPE_NIL else type_string(kind)
 

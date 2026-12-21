@@ -1023,7 +1023,8 @@ impl Engine {
         let proj = self.project().unwrap_or_default();
         let at = |sel: &str, sub: &[String], prop: &str| json!([sel, sub, prop]);
         let has: bool = !item.res.is_empty();
-        let base: String = item.hs.split(',').next().unwrap_or("").to_string();
+        // The whole list: Godot 4.8 lists every class a resource property takes ("BoxMesh,...,Mesh").
+        let base: String = item.hs.clone();
         if item.h == 17 && !base.is_empty() {
             crate::theme::kit::menu_button(ui, "New", |ui| match self.resclasses.get(&base) {
                 Some(list) => {

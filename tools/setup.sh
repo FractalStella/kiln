@@ -1,6 +1,6 @@
 #!/bin/sh
 # One-time setup of a new machine or cloud session before tools/check.sh: the system
-# libraries CI installs, Godot 4.7's docs for the build script, and a note about the engine.
+# libraries CI installs, Godot's docs (godot/patches/VERSION) for the build script, and a note about the engine.
 cd "$(dirname "$0")/.." || exit 1
 libs="libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libx11-dev mesa-vulkan-drivers pkg-config"
 if command -v apt-get >/dev/null 2>&1; then

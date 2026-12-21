@@ -67,7 +67,7 @@ Categories=Graphics;
 DESK
 update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
 if [ -n "$KILN_VERIFY_LINT" ] && [ -f "$SHARE/engine/kiln-godot" ]; then
-  GODOT_SOURCE="${KILN_GODOT_SRC:?KILN_VERIFY_LINT needs KILN_GODOT_SRC set to a Godot 4.7 checkout}"
+  GODOT_SOURCE="${KILN_GODOT_SRC:?KILN_VERIFY_LINT needs KILN_GODOT_SRC set to a Godot checkout of the version in godot/patches/VERSION}"
   if [ -d "$GODOT_SOURCE/modules/gdscript/tests/scripts" ]; then
     echo "Checking the installed engine against Godot's own GDScript tests..."
     SUMMARY="$(KILN_GODOT="$SHARE/engine/kiln-godot" KILN_GODOT_SRC="$GODOT_SOURCE" python3 -I "$SRC/tools/engine_lint_conformance.py" "${TMPDIR:-/tmp}/kiln-lint-check" | tail -1)"

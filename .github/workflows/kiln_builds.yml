@@ -113,7 +113,7 @@ jobs:
         with:
           persist-credentials: false
       - name: System libraries
-        run: (sudo apt-get update -qq || echo "::warning::apt update had errors") && sudo apt-get install -y -qq $KILN_LIBS scons
+        run: (sudo apt-get update -qq || echo "::warning::apt update had errors") && sudo apt-get install -y -qq $KILN_LIBS scons python3-zstandard
       - name: llvm-mingw
         run: |
           curl -fsSL -o "$RUNNER_TEMP/llvm-mingw.tar.xz" "$LLVM_MINGW_URL"

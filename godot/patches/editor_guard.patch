@@ -12,23 +12,23 @@ index 57bf619..7a6cef3 100644
  			}
  
 diff --git a/scene/3d/occluder_instance_3d.cpp b/scene/3d/occluder_instance_3d.cpp
-index f64748d..c0672eb 100644
+index 4d5a5d0..cccc361 100644
 --- a/scene/3d/occluder_instance_3d.cpp
 +++ b/scene/3d/occluder_instance_3d.cpp
-@@ -459,7 +459,7 @@ void OccluderInstance3D::set_occluder(const Ref<Occluder3D> &p_occluder) {
- 
+@@ -465,7 +465,7 @@ void OccluderInstance3D::set_occluder(const Ref<Occluder3D> &p_occluder) {
  #ifdef TOOLS_ENABLED
- 	// PolygonOccluder3D is edited via an editor plugin, this ensures the plugin is shown/hidden when necessary
--	if (Engine::get_singleton()->is_editor_hint()) {
-+	if (Engine::get_singleton()->is_editor_hint() && EditorNode::get_singleton()) {
+ 	// PolygonOccluder3D is edited via an editor plugin, this ensures the plugin is shown/hidden when necessary.
+ 	// HACK: This should only be called when this node is the currently edited object (i.e. when edited through the inspector) to prevent side effects. We use `is_part_of_edited_scene()` as approximation.
+-	if (is_part_of_edited_scene()) {
++	if (is_part_of_edited_scene() && EditorNode::get_singleton()) {
  		callable_mp(EditorNode::get_singleton(), &EditorNode::edit_current).call_deferred();
  	}
  #endif
 diff --git a/scene/animation/animation_mixer.cpp b/scene/animation/animation_mixer.cpp
-index 29655d4..a219fa7 100644
+index 2f4fd11..99e00d5 100644
 --- a/scene/animation/animation_mixer.cpp
 +++ b/scene/animation/animation_mixer.cpp
-@@ -2323,7 +2323,7 @@ Ref<AnimatedValuesBackup> AnimationMixer::apply_reset(bool p_user_initiated) {
+@@ -2334,7 +2334,7 @@ Ref<AnimatedValuesBackup> AnimationMixer::apply_reset(bool p_user_initiated) {
  	ERR_FAIL_COND_V(reset_anim.is_null(), Ref<AnimatedValuesBackup>());
  
  	Ref<AnimatedValuesBackup> backup_current = make_backup();
@@ -38,10 +38,10 @@ index 29655d4..a219fa7 100644
  		ur->create_action(TTR("Animation Apply Reset"));
  		ur->add_do_method(this, "_reset");
 diff --git a/scene/gui/line_edit.cpp b/scene/gui/line_edit.cpp
-index b6209ab..c37aa67 100644
+index 5e1507f..cd9e004 100644
 --- a/scene/gui/line_edit.cpp
 +++ b/scene/gui/line_edit.cpp
-@@ -1227,7 +1227,7 @@ void LineEdit::_notification(int p_what) {
+@@ -1270,7 +1270,7 @@ void LineEdit::_notification(int p_what) {
  	switch (p_what) {
  #ifdef TOOLS_ENABLED
  		case NOTIFICATION_ENTER_TREE: {
@@ -64,10 +64,10 @@ index 849be77..c3d30c7 100644
  		}
  #endif
 diff --git a/scene/resources/packed_scene.cpp b/scene/resources/packed_scene.cpp
-index 49a7248..fec52e9 100644
+index 3668b8f..e1a1c02 100644
 --- a/scene/resources/packed_scene.cpp
 +++ b/scene/resources/packed_scene.cpp
-@@ -482,7 +482,7 @@ Node *SceneState::instantiate(GenEditState p_edit_state) const {
+@@ -558,7 +558,7 @@ Node *SceneState::_instantiate(GenEditState p_edit_state, LocalVector<DeferredNo
  						}
  
  						bool set_valid = true;
@@ -77,18 +77,18 @@ index 49a7248..fec52e9 100644
  							if (mr.is_valid()) {
  								missing_resource_properties[snames[nprops[j].name]] = mr;
 diff --git a/scene/resources/shader.cpp b/scene/resources/shader.cpp
-index 2b8c130..d643df8 100644
+index e996d69..88e62bd 100644
 --- a/scene/resources/shader.cpp
 +++ b/scene/resources/shader.cpp
-@@ -42,6 +42,7 @@
- 
+@@ -43,6 +43,7 @@
  #ifdef TOOLS_ENABLED
+ #include "core/string/regex.h"
  #include "editor/doc/editor_help.h"
 +#include "editor/editor_node.h"
+ #endif
  
- #include "modules/modules_enabled.gen.h" // For regex.
- #ifdef MODULE_REGEX_ENABLED
-@@ -206,7 +207,7 @@ void Shader::get_shader_uniform_list(List<PropertyInfo> *p_params, bool p_get_gr
+ Shader::Mode Shader::get_mode() const {
+@@ -202,7 +203,7 @@ void Shader::get_shader_uniform_list(List<PropertyInfo> *p_params, bool p_get_gr
  		}
  	}
  #ifdef TOOLS_ENABLED

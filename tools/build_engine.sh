@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Applies Kiln's engine patches to a Godot 4.7 checkout and builds the engine there (incremental: only what changed).
+# Applies Kiln's engine patches to a Godot checkout (the version in godot/patches/VERSION) and builds the engine there (incremental: only what changed).
 #   GODOT_SRC=../godot-src tools/build_engine.sh linuxbsd   (or windows)
-#   GODOT_SRC     the Godot 4.7-stable checkout to build in (required). Its core, scene, servers and platform folders are reset first.
+#   GODOT_SRC     the Godot checkout to build in, at the version in godot/patches/VERSION (required). Its core, scene, servers and platform folders are reset first.
 #   SCONS_ARGS    extra scons arguments (a Windows cross build on Linux: use_mingw=yes)
 #   KILN_MONO     yes builds the C# (.NET) engine instead (tools/build_csharp.sh)
 # Writes bin/kiln-patches.txt next to the engine: the id of godot/patches it was built from. Kiln compares it with its own
@@ -16,7 +16,11 @@ case "$PLATFORM" in
     windows) PATCH=windows; ARGS="d3d12=no" ;;
     *) echo "usage: GODOT_SRC=<godot checkout> tools/build_engine.sh linuxbsd|windows"; exit 2 ;;
 esac
-: "${GODOT_SRC:?set GODOT_SRC to a Godot 4.7-stable checkout}"
+: "${GODOT_SRC:?set GODOT_SRC to a Godot checkout of the version in godot/patches/VERSION}"
+# An old clone left from the previous Godot version would build, then fail in Kiln: stop here instead.
+WANT="$(cat godot/patches/VERSION)"
+HAVE="$(sed -nE 's/^(major|minor|patch) = ([0-9]+)$/\2/p' "$GODOT_SRC/version.py" | paste -sd.)"
+[ "${HAVE%.0}" = "$WANT" ] || { echo "GODOT_SRC is Godot $HAVE, Kiln needs $WANT (godot/patches/VERSION): delete it or check out $WANT-stable"; exit 1; }
 # Same id as build/app.rs: every patch file but README.md.
 STAMP="$(git ls-tree -r HEAD godot/patches | grep -v '/README.md$' | git hash-object --stdin)"
 # Kiln's logo in place of Godot's default pictures (splash, window icon, Windows .ico, Android icons), at their own sizes.
