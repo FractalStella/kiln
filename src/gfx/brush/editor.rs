@@ -149,7 +149,7 @@ fn dynamic(ui: &mut egui::Ui, v: &mut Vals, s: &'static S, view: View, changed: 
     // With several inputs on: how they combine, and a curve for each of them.
     if (d.src & GRADED).count_ones() > 1 {
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Combine").color(theme::TEXT_SECONDARY))
+            ui.label(egui::RichText::new("Combine").color(if d.mix != 0 { theme::TEXT } else { theme::TEXT_SECONDARY }))
                 .on_hover_text("How the pen inputs together set the value");
             let mut mix = (d.mix as usize).min(MIXES.len() - 1);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -173,7 +173,7 @@ fn dynamic(ui: &mut egui::Ui, v: &mut Vals, s: &'static S, view: View, changed: 
             let r = theme::slider_row(
                 ui,
                 &format!("{label} curve"),
-                "This input's own curve. Equal to the shared curve means it follows that one",
+                "Curve for this input only. Matching the shared curve resets it",
                 d.own[idx] > 0.0,
                 theme::slider(&mut own, CURVE_RANGE).logarithmic(true),
             );

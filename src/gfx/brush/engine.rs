@@ -45,7 +45,7 @@ impl Default for Pt {
             pin: 0.0,
             dist: 0.0,
             fuzz: 0.0,
-            rot: 0.0,
+            rot: 1.0,
             tang: 1.0,
             persp: 1.0,
         }

@@ -319,7 +319,7 @@ impl Stroke {
             pen: at,
             lean: (0.0, 0.0),
             pace: AT_REST,
-            barrel: (0.0, 1.0),
+            barrel: (1.0, 1.0),
             vanish: None,
             stab: Stab { tail: vec![], vel: (0.0, 0.0), at: std::time::Instant::now() },
             began: std::time::Instant::now(),
@@ -395,7 +395,7 @@ impl Stroke {
     /// The pen's barrel rotation (a turn, 0 to 1) and tangential pressure (0 to 1) from now on; None keeps what a
     /// mouse has: no rotation and the full wheel.
     pub fn barrel(&mut self, rot: Option<f32>, tang: Option<f32>) {
-        self.barrel = (rot.unwrap_or(0.0).rem_euclid(1.0), tang.unwrap_or(1.0).clamp(0.0, 1.0));
+        self.barrel = (rot.map_or(1.0, |r| r.rem_euclid(1.0)), tang.unwrap_or(1.0).clamp(0.0, 1.0));
     }
 
     /// Where the picture's vanishing point is, for the Perspective sensor; None means there is none (the sensor then
@@ -546,6 +546,8 @@ impl Stroke {
             self.steadied(to)
         } else {
             self.stab.vel = (0.0, 0.0);
+            self.stab.tail.clear();
+            self.stab.at = std::time::Instant::now();
             to
         };
         self.pen = to;
@@ -616,7 +618,7 @@ impl Stroke {
                     az: p1.az + engine::turn(p2.az - p1.az) * t,
                     speed: m(p1.speed, p2.speed),
                     time: m(p1.time, p2.time),
-                    rot: p1.rot + engine::turn((p2.rot - p1.rot) * std::f32::consts::TAU) / std::f32::consts::TAU * t,
+                    rot: (p1.rot + engine::turn((p2.rot - p1.rot) * std::f32::consts::TAU) / std::f32::consts::TAU * t).rem_euclid(1.0),
                     tang: m(p1.tang, p2.tang),
                     persp: m(p1.persp, p2.persp),
                     ..Pt::default()
