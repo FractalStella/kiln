@@ -20,7 +20,7 @@ pub struct Sketch {
 }
 
 impl Sketch {
-    pub fn new(rng: Rng) -> Sketch {
+    pub(super) fn new(rng: Rng) -> Sketch {
         Sketch { rng, pts: vec![], left: 0.0 }
     }
 

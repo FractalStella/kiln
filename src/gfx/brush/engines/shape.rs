@@ -21,7 +21,7 @@ pub struct Shape {
 }
 
 impl Shape {
-    pub fn new(rng: Rng) -> Shape {
+    pub(super) fn new(rng: Rng) -> Shape {
         Shape { rng, first: None, last: (0.0, 0.0), pen: (0.0, 0.0) }
     }
 

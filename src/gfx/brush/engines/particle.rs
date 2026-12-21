@@ -29,7 +29,7 @@ pub struct Particles {
 }
 
 impl Particles {
-    pub fn new(rng: Rng) -> Particles {
+    pub(super) fn new(rng: Rng) -> Particles {
         Particles { rng, list: vec![], pen: (0.0, 0.0), left: 0.0 }
     }
 
