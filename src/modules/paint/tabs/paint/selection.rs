@@ -243,17 +243,24 @@ impl Paint {
     }
     pub(super) fn copy_sel(&mut self, doc: &Doc) {
         match self.sel {
-            Some(s) => {
-                let piece = lasso::crop(&doc.buf, s, self.active_shape().as_ref());
-                // Also on the system clipboard, so Paste takes the newest copy from here or from another program.
-                let _ = crate::platform::clipboard::copy_image(piece.w as usize, piece.h as usize, piece.d.clone());
-                // Read back: the clipboard may change the picture's format, so this is what to recognise later.
-                self.clip_mark = crate::platform::clipboard::paste_image().map(|(w, h, d)| clip_print(w, h, &d));
-                self.clip = Some(piece);
-                self.note("Copied");
-            }
+            Some(s) => self.clip_put(lasso::crop(&doc.buf, s, self.active_shape().as_ref())),
             None => self.status = "Nothing selected".into(),
         }
+    }
+    /// Ctrl+C: the selection, or with nothing selected the whole current layer (QA-0264).
+    pub(super) fn copy_or_layer(&mut self, doc: &Doc) {
+        if self.sel.is_some() {
+            return self.copy_sel(doc);
+        }
+        self.clip_put(lasso::crop(&doc.buf, Rect { x: 0, y: 0, w: doc.buf.w, h: doc.buf.h }, None));
+    }
+    fn clip_put(&mut self, piece: Img) {
+        // Also on the system clipboard, so Paste takes the newest copy from here or from another program.
+        let _ = crate::platform::clipboard::copy_image(piece.w as usize, piece.h as usize, piece.d.clone());
+        // Read back: the clipboard may change the picture's format, so this is what to recognise later.
+        self.clip_mark = crate::platform::clipboard::paste_image().map(|(w, h, d)| clip_print(w, h, &d));
+        self.clip = Some(piece);
+        self.note("Copied");
     }
     pub(super) fn clear_sel(&mut self, doc: &mut Doc) {
         if self.refuse(doc, layers::Edit::Paint) {

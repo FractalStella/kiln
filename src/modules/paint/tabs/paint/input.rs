@@ -54,7 +54,7 @@ impl Paint {
                     self.undo(doc)
                 }
                 egui::Event::Copy => {
-                    self.copy_sel(doc);
+                    self.copy_or_layer(doc);
                     copied = true;
                 }
                 egui::Event::Cut => {
@@ -80,7 +80,7 @@ impl Paint {
                                 pasted = true;
                                 self.paste(doc);
                             }
-                            K::C if !modifiers.shift && !copied => self.copy_sel(doc),
+                            K::C if !modifiers.shift && !copied => self.copy_or_layer(doc),
                             K::X if !copied => {
                                 self.copy_sel(doc);
                                 self.clear_sel(doc);

@@ -270,9 +270,13 @@ impl Paint {
                 egui::FontId::proportional(crate::theme::text::BODY),
                 if is_cur { crate::theme::TEXT } else { crate::theme::TEXT_SECONDARY },
             );
-            let resp = resp.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text("Drag to move this canvas on the board");
+            let resp = resp.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text("Drag to move this canvas on the board, double-click to rename it");
             if resp.clicked() || resp.drag_started() {
                 picked = Some(*id);
+            }
+            // QA-0260: double-click the name to rename, as the tab's Rename does.
+            if resp.double_clicked() {
+                self.dialog = Some(Dialog::Rename { id: *id, name: cx.shared.texture(*id).map_or(String::new(), |t| t.name.clone()) });
             }
             if resp.dragged() {
                 self.board_acc += self.turn(resp.drag_delta(), -self.rot) / self.zoom;

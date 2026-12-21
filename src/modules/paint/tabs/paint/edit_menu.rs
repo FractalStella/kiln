@@ -14,13 +14,11 @@ impl Paint {
         let selected = self.sel.is_some();
         crate::theme::menu_text(ui, "pen", "Edit", |ui| {
             let none = "Select an area first";
-            if crate::theme::enabled_group(ui, selected, none, |ui| {
-                crate::theme::menu_item(ui, "Copy selection").on_hover_text("Copy the selected area (Ctrl+C)")
-            })
-            .inner
-            .clicked()
+            if crate::theme::menu_item(ui, "Copy")
+                .on_hover_text("Copy the selected area, or the whole layer with nothing selected (Ctrl+C)")
+                .clicked()
             {
-                self.copy_sel(d);
+                self.copy_or_layer(d);
                 ui.close();
             }
             if crate::theme::enabled_group(ui, selected, none, |ui| {
