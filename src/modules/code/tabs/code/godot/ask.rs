@@ -206,7 +206,7 @@ impl Code {
             }
             Want::Tests => {
                 self.godot.asks.testing = false;
-                self.tools.tests = super::super::tools::read_test_results(reply["result"].as_str().unwrap_or(""));
+                self.script_tests_done(reply);
             }
             Want::Shown => {
                 if let Some(message) = reply["err"].as_str().or(reply["msg"].as_str()) {
@@ -368,7 +368,7 @@ impl Code {
         let hit = ide::doc_hit(text, style, line, column, &self.godot.db);
         let summary = hit.as_ref().and_then(ide::doc_summary);
         let more = match (&hit, &summary) {
-            (Some(DocHit::Ref(_)), _) => "\n\u{1}\nCtrl+click or F1 for the full reference",
+            (Some(DocHit::Ref(_)), _) => "\n\u{1}\nCtrl+click or Shift+F1 for the full reference",
             (Some(DocHit::Local(_)), Some(_)) => "\n\u{1}\nCtrl+click to jump to it",
             _ => "",
         };

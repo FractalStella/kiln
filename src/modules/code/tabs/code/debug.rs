@@ -559,6 +559,10 @@ impl Code {
     }
 
     pub(super) fn debug_ui(&mut self, ui: &mut egui::Ui) {
+        if self.godot.paused.is_some() {
+            self.paused_ui(ui);
+            return;
+        }
         let state = self.dbg.session.as_ref().map(|s| s.state);
         let ctx = ui.ctx().clone();
         let mut act: Option<&str> = None;

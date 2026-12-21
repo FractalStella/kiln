@@ -8,8 +8,11 @@ use crate::modules::scripting::{Renamed, ToForge};
 use crate::project::refs;
 use crate::ui::code::text::line_col;
 use crate::ui::theme;
-use eframe::egui::{self, Key};
+use eframe::egui::{self, Key, RichText};
 use std::path::{Path, PathBuf};
+
+/// The rename window lists this many files by name.
+const SHOWN_FILES: usize = 8;
 
 pub struct RenameAsk {
     file: PathBuf,
@@ -18,6 +21,8 @@ pub struct RenameAsk {
     /// The line it was asked on when the name is a local of the function there.
     local: Option<u32>,
     everywhere: bool,
+    /// The other files a rename everywhere changes.
+    others: Vec<PathBuf>,
 }
 
 /// `text` with every use of `old` renamed, or only the ones in a range of lines.
@@ -39,7 +44,7 @@ impl Code {
         let (Some(old), Some(d)) = (self.name_here(), self.current()) else { return };
         let (line, _) = line_col(&d.text, d.cursor);
         let local = project::is_local(&d.path, &d.text, &old, line).then_some(line as u32);
-        self.godot.rename = Some(RenameAsk { file: d.path.clone(), new: old.clone(), old, local, everywhere: false });
+        self.godot.rename = Some(RenameAsk { file: d.path.clone(), new: old.clone(), old, local, everywhere: false, others: vec![] });
     }
 
     pub(in super::super) fn rename_window(&mut self, ctx: &egui::Context) {
@@ -54,8 +59,14 @@ impl Code {
                 let field = ui.add(theme::kit::TextEdit::singleline(&mut ask.new).hint_text("New name"));
                 theme::autofocus(&field);
                 if ask.local.is_none() {
-                    theme::kit::checkbox(ui, &mut ask.everywhere, "In every script and scene of the game")
+                    let everywhere = theme::kit::checkbox(ui, &mut ask.everywhere, "In every script and scene of the game")
                         .on_hover_text("Changes every use of this exact name, also where it belongs to something else");
+                    if everywhere.changed() {
+                        ask.others = if ask.everywhere { self.others_with(&ask.file, &ask.old) } else { vec![] };
+                    }
+                }
+                if ask.everywhere {
+                    self.affected(ui, &ask.others);
                 }
                 let valid = is_name(&ask.new) && ask.new != ask.old;
                 ui.horizontal(|ui| {
@@ -71,6 +82,28 @@ impl Code {
         }
     }
 
+    fn others_with(&self, file: &Path, name: &str) -> Vec<PathBuf> {
+        let (Some(root), Some(d)) = (&self.root, self.docs.iter().find(|d| d.path == file)) else { return vec![] };
+        let mut files: Vec<PathBuf> = project::references_in_project(root, file, &d.text, name).into_iter().map(|r| r.0).collect();
+        files.retain(|f| f != file);
+        files.sort();
+        files.dedup();
+        files
+    }
+
+    /// Says what a rename everywhere changes, because Ctrl+Z here undoes one open script at a time.
+    fn affected(&self, ui: &mut egui::Ui, others: &[PathBuf]) {
+        let root = self.root.clone().unwrap_or_default();
+        let muted = |text: String| RichText::new(text).size(theme::text::BODY).color(theme::TEXT_MUTED);
+        for file in others.iter().take(SHOWN_FILES) {
+            ui.label(muted(super::super::tree::relative(&root, file)));
+        }
+        if others.len() > SHOWN_FILES {
+            ui.label(muted(format!("and {} more scripts", others.len() - SHOWN_FILES)));
+        }
+        ui.label(muted("Changes these scripts and the scenes at once. To undo it, rename it back".into()));
+    }
+
     fn rename_name(&mut self, ask: &RenameAsk) {
         let Some(i) = self.docs.iter().position(|d| d.path == ask.file) else { return };
         let (old, new) = (ask.old.as_str(), ask.new.as_str());
@@ -83,9 +116,7 @@ impl Code {
         let Some(root) = self.root.clone() else { return };
         let mut files = vec![ask.file.clone()];
         if ask.everywhere {
-            files.extend(project::references_in_project(&root, &ask.file, &text, old).into_iter().map(|r| r.0));
-            files.sort();
-            files.dedup();
+            files.extend(self.others_with(&ask.file, old));
         }
         let mut exported_by = vec![];
         for file in files {

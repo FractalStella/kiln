@@ -152,7 +152,7 @@ Every gap comes from this scale, by name; nothing in between.
 - Identity test: Godot-friendly (Godot's class names, layout logic and habits are welcome) but with Kiln's own look: Kiln's colour roles (primary, secondary, ...) used where Godot uses its colours (for example one colour per node family), no Godot icons, no Godot panel re-skinned in a new colour, Godot never named in the UI.
 
 ## Redesign system (Fractal, 2026-12-14; all kept modules)
-Mockups: docs/design/redesign-modules/*.png (13 modules, Home, Shell, Adaptive, States, Access) and docs/design/paint-ui/redesign/*.png (Paint). Plan: docs/design/redesign-modules/PLAN.md. Kept modules: Forge; Paint, Fonts, Brushes, Rig, Ref; Model; Level; Story; Board, Notes, Team, Git Tracker; Settings. The others are hidden from users for now.
+Mockups: docs/design/redesign-modules/*.png (13 modules, Home, Shell, Adaptive, States, Access) and docs/design/paint-ui/redesign/*.png (Paint). Plan: docs/design/redesign-modules/PLAN.md. Kept modules: Forge; Paint, Fonts, Brushes, Rig, Ref; Model; Level; Story; Board, Notes, Team, Git Tracker; Code (shown since 2026-12-21, when Forge lost its own editor); Settings. The others are hidden from users for now.
 
 ### Look
 - Quiet warm charcoal chrome. Surfaces: window gap #080606, back #120f0e, dock #1a1614, header #151110, field #0f0c0b, control #241e1b, hover #2e2622, line #2a221e, selected #2f2723. Text: #f3ebe4, #c9bbb0, #a39385. Dark 1 to 3 px gaps split docks, never outlines.

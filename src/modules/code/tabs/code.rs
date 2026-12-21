@@ -31,6 +31,9 @@ pub enum Bottom {
     Terminal,
     Tests,
     Search,
+    Tasks,
+    Snippets,
+    Sizes,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -215,6 +218,7 @@ impl Code {
     }
 
     pub fn open_file(&mut self, path: &Path, at: Option<(usize, usize)>) -> bool {
+        self.godot.reference.open = false;
         if at.is_some() && path.is_file() {
             self.record_jump();
         }
@@ -582,7 +586,9 @@ impl Code {
                     if theme::primary_button(ui, "play", "Run", "Ctrl+F5").clicked() {
                         go = true;
                     }
-                    if theme::quiet_button(ui, "Debug", "F5").clicked() {
+                    // A game's script has one way to run: Forge plays it, and it stops at breakpoints anyway.
+                    let plays = self.script_here() && self.game().is_some();
+                    if !plays && theme::quiet_button(ui, "Debug", "F5").clicked() {
                         debug = true;
                     }
                 }
@@ -763,6 +769,9 @@ impl Code {
                 (Bottom::Tests, "Tests".to_string()),
                 (Bottom::Search, "Search".to_string()),
                 (Bottom::Found, if self.found_title.is_empty() { "Found".into() } else { self.found_title.clone() }),
+                (Bottom::Tasks, "Tasks".to_string()),
+                (Bottom::Snippets, "Snippets".to_string()),
+                (Bottom::Sizes, "Sizes".to_string()),
             ];
             for (b, label) in chips {
                 let (glyph, tint) = match b {
@@ -772,6 +781,9 @@ impl Code {
                     Bottom::Terminal => ("text", theme::GROUP_4),
                     Bottom::Tests => ("check", theme::SUCCESS),
                     Bottom::Search | Bottom::Found => ("search", theme::WARNING),
+                    Bottom::Tasks => ("play", theme::GROUP_6),
+                    Bottom::Snippets => ("text", theme::GROUP_6),
+                    Bottom::Sizes => ("menu", theme::GROUP_6),
                 };
                 if crate::forge_ui::tab_chip_icon(ui, self.bottom == b, glyph, tint, &label, "").clicked() {
                     self.bottom = b;
@@ -812,6 +824,10 @@ impl Code {
             self.folder_search_ui(ui);
             return;
         }
+        if matches!(self.bottom, Bottom::Tasks | Bottom::Snippets | Bottom::Sizes) {
+            self.tools_ui(ui);
+            return;
+        }
         let mut jump: Option<(PathBuf, usize, usize)> = None;
         if self.bottom == Bottom::Output && self.runner.as_ref().is_some_and(|r| r.accepts_input()) {
             ui.horizontal(|ui| {
@@ -841,7 +857,7 @@ impl Code {
                 Bottom::Debug => self.debug_ui(ui),
                 Bottom::Terminal => {}
                 Bottom::Tests => {}
-                Bottom::Search => {}
+                Bottom::Search | Bottom::Tasks | Bottom::Snippets | Bottom::Sizes => {}
                 Bottom::Output => {
                     let root = self.root.clone().unwrap_or_default();
                     // Unlimited output: only the lines in view are laid out, so a long run stays smooth.
@@ -1150,8 +1166,10 @@ impl Tab for Code {
             ("code_refresh".into(), "Refresh the file list".into()),
             ("code_blame".into(), "Show who last changed each line".into()),
             ("code_tests".into(), "Run tests".into()),
-            ("code_tools".into(), "Code tools: tasks, script tests, sizes, snippets".into()),
-            ("code_reference".into(), "Reference: Ember and Godot classes (F1)".into()),
+            ("code_tasks".into(), "Tasks: commands you run often".into()),
+            ("code_snippets".into(), "Your code snippets".into()),
+            ("code_sizes".into(), "Sizes of the scripts".into()),
+            ("code_reference".into(), "Reference: Ember and Godot classes (Shift+F1)".into()),
             ("code_editorconfig".into(), "Add modern C# suggestions (.editorconfig)".into()),
         ]
     }
@@ -1167,7 +1185,9 @@ impl Tab for Code {
             "code_editorconfig" => self.add_editorconfig(),
             "code_blame" => self.checks.blame_on = !self.checks.blame_on,
             "code_tests" => self.bottom = Bottom::Tests,
-            "code_tools" => self.tools.open = true,
+            "code_tasks" => self.bottom = Bottom::Tasks,
+            "code_snippets" => self.bottom = Bottom::Snippets,
+            "code_sizes" => self.bottom = Bottom::Sizes,
             "code_reference" => self.godot.reference.open = true,
             "code_outline" => self.godot.outline_open = !self.godot.outline_open,
             "code_settings" => self.settings_open = true,
@@ -1219,6 +1239,7 @@ impl Tab for Code {
         }
         self.pump_debug(&ctx);
         self.pump_tests(&ctx);
+        self.pump_task(&ctx);
         self.pump_cs(&ctx);
         self.check_scripts(&ctx);
         self.keys(&ctx);
@@ -1254,7 +1275,6 @@ impl Tab for Code {
         self.palette_window(&ctx);
         self.views_windows(&ctx);
         self.rename_window(&ctx);
-        self.code_tools_window(&ctx);
     }
     fn while_hidden(&mut self, ctx: &egui::Context) {
         self.pump_godot();

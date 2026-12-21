@@ -1,23 +1,27 @@
-//! The Code tools window: tasks, the game's test scripts, sizes, and the project's own snippets.
+//! The Tasks, Snippets and Sizes tabs under the editor, and running a game's test scripts for the Tests tab.
 
-use super::Code;
+use super::{Bottom, Code};
 use crate::ember::engine_answers::Snippet;
 use crate::modules::{Level, notify};
 use crate::ui::theme;
 use eframe::egui::{self, RichText};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+/// The sizes are counted again this often while they are shown.
+const COUNT_EVERY: Duration = Duration::from_secs(3);
 
 #[derive(Default)]
 pub struct CodeTools {
-    pub open: bool,
-    pub tab: u8,
-    pub output: Vec<String>,
-    pub running: Option<std::sync::mpsc::Receiver<String>>,
-    pub tests: Vec<TestResult>,
-    pub new_task: (String, String),
-    pub new_snippet: (String, String, String),
+    output: Vec<String>,
+    running: Option<std::sync::mpsc::Receiver<String>>,
+    new_task: (String, String),
+    new_snippet: (String, String, String),
+    /// What × took away last and its place in the list, for Undo.
+    removed_task: Option<(usize, Task)>,
+    removed_snippet: Option<(usize, Snippet)>,
+    sizes: Option<(Instant, PathBuf, Vec<(String, Metrics)>)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -176,51 +180,50 @@ pub fn read_test_results(reply: &str) -> Vec<TestResult> {
 }
 
 impl Code {
-    pub(super) fn code_tools_window(&mut self, ctx: &egui::Context) {
-        let Some(project) = self.root.clone() else { return };
-        if let Some(rx) = &self.tools.running {
-            let mut done = false;
-            loop {
-                match rx.try_recv() {
-                    Ok(line) => self.tools.output.push(line),
-                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
-                    Err(_) => {
-                        done = true;
-                        break;
-                    }
+    pub(super) fn pump_task(&mut self, ctx: &egui::Context) {
+        let Some(rx) = &self.tools.running else { return };
+        loop {
+            match rx.try_recv() {
+                Ok(line) => self.tools.output.push(line),
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(_) => {
+                    self.tools.running = None;
+                    return;
                 }
             }
-            if done {
-                self.tools.running = None;
-            }
-            ctx.request_repaint_after(Duration::from_millis(200));
         }
-        if !self.tools.open {
-            return;
-        }
-        let mut open = !theme::pressed_outside_windows(ctx);
-        egui::Window::new("Code tools").open(&mut open).default_size([560.0, 420.0]).show(ctx, |ui| {
-            theme::dialog_look(ui);
-            theme::segmented(
-                ui,
-                &mut self.tools.tab,
-                &[
-                    (0, "Tasks", "Commands you run often"),
-                    (1, "Tests", "Run the game's test scripts"),
-                    (2, "Stats", "Size of each script"),
-                    (3, "Snippets", "Your own code snippets"),
-                ],
-            );
-            ui.add_space(6.0);
-            match self.tools.tab {
-                0 => self.tasks_tab(ui, &project),
-                1 => self.tests_tab(ui, &project),
-                2 => stats_tab(ui, &project),
-                _ => self.snippets_tab(ui, &project),
+        ctx.request_repaint_after(Duration::from_millis(200));
+    }
+
+    pub(super) fn tools_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(project) = self.root.clone() else { return };
+        egui::ScrollArea::vertical().id_salt(("code_tools", self.bottom as u8)).auto_shrink([false, false]).show(ui, |ui| {
+            match self.bottom {
+                Bottom::Tasks => self.tasks_tab(ui, &project),
+                Bottom::Snippets => self.snippets_tab(ui, &project),
+                _ => self.sizes_tab(ui, &project),
             }
         });
-        if !open {
-            self.tools.open = false;
+    }
+
+    /// The engine's answer about the game's test scripts, added to the Tests tab.
+    pub(super) fn script_tests_done(&mut self, reply: &serde_json::Value) {
+        let Some(result) = reply["result"].as_str() else {
+            self.checks.problem = Some(reply["err"].as_str().unwrap_or("The engine did not answer").to_string());
+            return;
+        };
+        let Some(root) = self.root.clone() else { return };
+        for t in read_test_results(result) {
+            let file = root.join(t.script.trim_start_matches("res://"));
+            let text = std::fs::read_to_string(&file).unwrap_or_default();
+            let line = text.lines().position(|l| l.trim_start().starts_with(&format!("func {}(", t.test))).unwrap_or(0);
+            self.checks.tests.push(super::checks::TestResult {
+                name: format!("{}  {}", t.script.trim_start_matches("res://"), t.test),
+                passed: t.problems.is_empty(),
+                skipped: false,
+                message: t.problems.join("\n"),
+                spot: Some((file, line)),
+            });
         }
     }
 
@@ -242,18 +245,25 @@ impl Code {
             });
         }
         if let Some(i) = remove {
-            tasks.remove(i);
+            self.tools.removed_task = Some((i, tasks.remove(i)));
+            changed = true;
+        }
+        let name = self.tools.removed_task.as_ref().map(|(_, t)| t.name.clone());
+        if name.is_some_and(|name| undo_removed(ui, &name))
+            && let Some((i, task)) = self.tools.removed_task.take()
+        {
+            tasks.insert(i.min(tasks.len()), task);
             changed = true;
         }
         ui.horizontal(|ui| {
-            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.tools.new_task.0).hint_text("name").desired_width(120.0));
+            ui.add(crate::theme::kit::TextEdit::singleline(&mut self.tools.new_task.0).hint_text("Name, e.g. Status").desired_width(120.0));
             ui.add(
                 crate::theme::kit::TextEdit::singleline(&mut self.tools.new_task.1)
-                    .hint_text("command, e.g. git status")
+                    .hint_text("Command, e.g. git status")
                     .desired_width(260.0),
             );
             let (name, command) = self.tools.new_task.clone();
-            if crate::theme::btn_if(ui, !name.trim().is_empty() && !command.trim().is_empty(), "Add")
+            if crate::theme::btn_if(ui, !name.trim().is_empty() && !command.trim().is_empty(), "Add task")
                 .on_disabled_hover_text("Fill in both")
                 .clicked()
             {
@@ -272,54 +282,9 @@ impl Code {
             self.tools.running = Some(run_task(project, &task));
         }
         ui.separator();
-        egui::ScrollArea::vertical().id_salt("task_output").max_height(220.0).stick_to_bottom(true).show(ui, |ui| {
-            for line in &self.tools.output {
-                ui.label(RichText::new(line).monospace().size(crate::theme::text::BODY));
-            }
-        });
-    }
-
-    fn tests_tab(&mut self, ui: &mut egui::Ui, project: &Path) {
-        let scripts = test_scripts(project);
-        ui.label(
-            RichText::new(format!(
-                "{} test scripts (files named test_*.gd with test_ functions; extend KilnTest for check())",
-                scripts.len()
-            ))
-            .size(crate::theme::text::BODY)
-            .color(theme::TEXT_MUTED),
-        );
-        let ready = self.engine_ready() && !scripts.is_empty() && !self.testing_scripts();
-        if crate::theme::btn_if(ui, ready, "Run the tests")
-            .on_disabled_hover_text("Needs test scripts and the game open in Forge, with its engine started")
-            .clicked()
-        {
-            self.ask_tests(test_runner(&scripts));
+        for line in &self.tools.output {
+            ui.label(RichText::new(line).monospace().size(crate::theme::text::BODY));
         }
-        let tests = &self.tools.tests;
-        if !tests.is_empty() {
-            let failed = tests.iter().filter(|t| !t.problems.is_empty()).count();
-            ui.label(RichText::new(format!("{} passed, {failed} failed", tests.len() - failed)).color(if failed == 0 {
-                theme::SUCCESS
-            } else {
-                theme::DANGER
-            }));
-        }
-        egui::ScrollArea::vertical().id_salt("test_results").max_height(260.0).show(ui, |ui| {
-            for t in tests {
-                ui.horizontal(|ui| {
-                    ui.label(if t.problems.is_empty() {
-                        RichText::new("✓").color(theme::SUCCESS)
-                    } else {
-                        RichText::new("✗").color(theme::DANGER)
-                    });
-                    ui.label(format!("{}  {}", t.script.trim_start_matches("res://"), t.test));
-                });
-                for p in &t.problems {
-                    ui.label(RichText::new(format!("    {p}")).size(crate::theme::text::BODY).color(theme::DANGER));
-                }
-            }
-        });
     }
 
     fn snippets_tab(&mut self, ui: &mut egui::Ui, project: &Path) {
@@ -330,13 +295,20 @@ impl Code {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(&s.word).strong());
                 ui.label(RichText::new(s.body.replace('\n', " ⏎ ")).monospace().size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
-                if theme::sbtn(ui, "×").clicked() {
+                if theme::sbtn(ui, "×").on_hover_text("Remove this snippet").clicked() {
                     remove = Some(i);
                 }
             });
         }
         if let Some(i) = remove {
-            snippets.remove(i);
+            self.tools.removed_snippet = Some((i, snippets.remove(i)));
+            changed = true;
+        }
+        let word = self.tools.removed_snippet.as_ref().map(|(_, s)| s.word.clone());
+        if word.is_some_and(|word| undo_removed(ui, &word))
+            && let Some((i, snippet)) = self.tools.removed_snippet.take()
+        {
+            snippets.insert(i.min(snippets.len()), snippet);
             changed = true;
         }
         ui.label(
@@ -344,16 +316,18 @@ impl Code {
                 .size(crate::theme::text::BODY)
                 .color(theme::TEXT_MUTED),
         );
-        ui.add(crate::theme::kit::TextEdit::singleline(&mut self.tools.new_snippet.0).hint_text("word").desired_width(120.0));
+        ui.add(crate::theme::kit::TextEdit::singleline(&mut self.tools.new_snippet.0).hint_text("Word, e.g. hp").desired_width(120.0));
         ui.add(
             crate::theme::kit::TextEdit::multiline(&mut self.tools.new_snippet.1)
-                .hint_text("code")
+                .hint_text("Code, e.g. var health := 100")
                 .desired_rows(3)
                 .desired_width(380.0)
                 .font(egui::TextStyle::Monospace),
         );
         ui.add(
-            crate::theme::kit::TextEdit::singleline(&mut self.tools.new_snippet.2).hint_text("what it is (optional)").desired_width(380.0),
+            crate::theme::kit::TextEdit::singleline(&mut self.tools.new_snippet.2)
+                .hint_text("What it does (optional)")
+                .desired_width(380.0),
         );
         let (word, body, about) = self.tools.new_snippet.clone();
         let ok = word.trim().chars().all(|c| c.is_alphanumeric() || c == '_') && !word.trim().is_empty() && !body.trim().is_empty();
@@ -368,26 +342,20 @@ impl Code {
             }
         }
     }
-}
 
-fn stats_tab(ui: &mut egui::Ui, project: &Path) {
-    let mut files = crate::util::files::source_files(project, &["gd", "kn", "cs"]);
-    files.sort();
-    let all: Vec<(String, Metrics)> = files
-        .iter()
-        .filter_map(|p| {
-            std::fs::read_to_string(p).ok().map(|t| (p.strip_prefix(project).unwrap_or(p).to_string_lossy().into_owned(), metrics(&t)))
-        })
-        .collect();
-    let total: usize = all.iter().map(|a| a.1.code).sum();
-    ui.label(RichText::new(format!("{} scripts, {total} lines of code", all.len())).color(theme::TEXT_SECONDARY));
-    egui::ScrollArea::vertical().id_salt("code_stats").max_height(300.0).show(ui, |ui| {
-        egui::Grid::new("code_stats_grid").striped(true).num_columns(5).show(ui, |ui| {
+    fn sizes_tab(&mut self, ui: &mut egui::Ui, project: &Path) {
+        if self.tools.sizes.as_ref().is_none_or(|(at, root, _)| at.elapsed() > COUNT_EVERY || root != project) {
+            self.tools.sizes = Some((Instant::now(), project.to_path_buf(), sizes(project)));
+        }
+        let Some((_, _, all)) = &self.tools.sizes else { return };
+        let total: usize = all.iter().map(|a| a.1.code).sum();
+        ui.label(RichText::new(format!("{} scripts, {total} lines of code", all.len())).color(theme::TEXT_SECONDARY));
+        egui::Grid::new("code_sizes_grid").striped(true).num_columns(5).show(ui, |ui| {
             for head in ["Script", "Code", "Functions", "Longest function", "Branches"] {
                 ui.label(RichText::new(head).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
             }
             ui.end_row();
-            for (name, m) in &all {
+            for (name, m) in all {
                 ui.label(name);
                 ui.label(m.code.to_string());
                 ui.label(m.functions.to_string());
@@ -396,7 +364,23 @@ fn stats_tab(ui: &mut egui::Ui, project: &Path) {
                 ui.end_row();
             }
         });
-    });
+    }
+}
+
+/// The line that offers the last removed entry back. True when it was asked for.
+fn undo_removed(ui: &mut egui::Ui, name: &str) -> bool {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(format!("Removed {name}")).color(theme::TEXT_MUTED));
+        theme::sbtn(ui, "Undo").on_hover_text("Put it back").clicked()
+    })
+    .inner
+}
+
+fn sizes(project: &Path) -> Vec<(String, Metrics)> {
+    let mut files = crate::util::files::source_files(project, &["gd", "kn", "cs"]);
+    files.sort();
+    let name = |p: &Path| p.strip_prefix(project).unwrap_or(p).to_string_lossy().into_owned();
+    files.iter().filter_map(|p| Some((name(p), metrics(&std::fs::read_to_string(p).ok()?)))).collect()
 }
 
 #[cfg(test)]

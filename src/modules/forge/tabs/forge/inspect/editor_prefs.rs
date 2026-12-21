@@ -221,7 +221,7 @@ impl Engine {
     }
 
     pub(super) fn menu_help_more(&mut self, ui: &mut egui::Ui, _acts: &mut Vec<Act>) {
-        if ui.add(crate::theme::kit::Button::new("Reference: Ember, Kiln and Godot...").shortcut_text("F1")).clicked() {
+        if ui.add(crate::theme::kit::Button::new("Reference: Ember, Kiln and Godot...").shortcut_text("Shift+F1")).clicked() {
             self.show_reference(None);
             ui.close();
         }
@@ -240,7 +240,8 @@ impl Engine {
                 self.xf.x.ep.prefs = EditorPrefs::load_from(&path);
             }
         }
-        if !self.playing && ctx.input(|input| input.key_pressed(egui::Key::F1)) {
+        // F1 alone is Kiln's own help in every module.
+        if !self.playing && ctx.input_mut(|input| input.consume_key(egui::Modifiers::SHIFT, egui::Key::F1)) {
             self.show_reference(None);
         }
         self.apply_editor_prefs(ctx);

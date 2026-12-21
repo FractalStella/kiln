@@ -126,7 +126,6 @@ impl Code {
                 self.folder.open = true;
                 self.bottom = Bottom::Search;
             }
-            ToCode::Tools => self.tools.open = true,
             ToCode::Reference(Some(page)) => self.godot.reference.open_at(page),
             ToCode::Reference(None) => self.godot.reference.open = true,
             ToCode::Paused(at) => {

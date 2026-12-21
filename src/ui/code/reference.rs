@@ -426,7 +426,9 @@ fn entry_page(ui: &mut egui::Ui, e: &docs::Entry, nav: &mut Option<Target>) {
 fn home(ui: &mut egui::Ui, d: &Docs, nav: &mut Option<Target>) {
     use crate::forge_ui::{self as f, Tone};
     ui.label(RichText::new("Reference").font(egui::FontId::new(crate::theme::text::DISPLAY, theme::display())).color(theme::TEXT));
-    ui.label(RichText::new("F1 on a word in the code editor opens its page.").size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
+    ui.label(
+        RichText::new("Shift+F1 on a word in the code editor opens its page.").size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY),
+    );
     ui.add_space(10.0);
     let icons: [(&str, &str); 6] = [
         ("Guide", "book"),

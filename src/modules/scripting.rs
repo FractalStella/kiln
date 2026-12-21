@@ -32,8 +32,6 @@ pub enum ToCode {
         to: Option<PathBuf>,
     },
     FindInFiles,
-    /// Show the tasks, tests, sizes and snippets of the project.
-    Tools,
     /// Open the class reference, at a page when there is one.
     Reference(Option<crate::ember::docs::Target>),
     /// The game stopped at a line, or runs again.

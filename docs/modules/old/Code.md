@@ -18,7 +18,7 @@
 | Ctrl+G, Ctrl+L | go to line | Code |
 | Ctrl+Alt+B | toggle bookmark | Code |
 | Ctrl+B / Ctrl+Shift+B | next / previous bookmark | Code |
-| F1 | docs for the word | Code |
+| Shift+F1 | docs for the word (F1 alone is Kiln's help) | Code |
 | F12, Ctrl+click | go to definition | Code |
 | Shift+F12 | references (file or project) | Code |
 | F2 | rename (local / member / project by text) | Code |

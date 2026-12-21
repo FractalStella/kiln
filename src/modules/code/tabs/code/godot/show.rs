@@ -5,8 +5,8 @@ use crate::ember::Style;
 use crate::ember::ide::SymKind;
 use crate::ember::project;
 use crate::lang::ide::popups;
-use crate::modules::mailbox;
 use crate::modules::scripting::{Step, ToForge};
+use crate::modules::{mailbox, request_tab};
 use crate::ui::code::outline;
 use crate::ui::code::text::line_col;
 use crate::ui::code::widget::{CodeDoc, Lang, Surround};
@@ -43,6 +43,8 @@ struct ShaderPanel {
     picture: crate::ui::code::shader_preview::ShaderPreview,
     root: std::path::PathBuf,
     errors: Vec<String>,
+    /// The engine that draws it runs.
+    ready: bool,
 }
 
 impl Surround for Beside {
@@ -54,6 +56,13 @@ impl Surround for Beside {
             ui.vertical(|ui| {
                 ui.set_width(PREVIEW_W - theme::size::GAP_M * 2.0);
                 theme::section(ui, "Preview");
+                if !shader.ready {
+                    ui.label(RichText::new("Open this game in Forge to see the shader").color(theme::TEXT_MUTED));
+                    if theme::btn(ui, "Open Forge").clicked() {
+                        request_tab("engine");
+                    }
+                    return;
+                }
                 shader.picture.picture(ui, &shader.root, PREVIEW_W - theme::size::GAP_M * 3.0);
                 for line in &shader.errors {
                     ui.add(egui::Label::new(RichText::new(line).size(theme::text::SMALL).color(theme::DANGER)).wrap());
@@ -99,13 +108,18 @@ impl Code {
         if self.godot.preview_open && is_shader(&d.path) {
             let text = d.text.clone();
             let stale = self.godot.preview.asked_at.is_none_or(|at| at.elapsed() > REDRAW);
-            if self.engine_ready() && self.godot.preview.should_ask(&text, stale) {
+            let ready = self.engine_ready();
+            if ready && self.godot.preview.should_ask(&text, stale) {
                 self.ask_shader(&text);
             }
             if let Some(root) = self.root.clone() {
                 beside.preview = true;
-                beside.shader =
-                    Some(ShaderPanel { picture: std::mem::take(&mut self.godot.preview), root, errors: self.godot.preview_errors.clone() });
+                beside.shader = Some(ShaderPanel {
+                    picture: std::mem::take(&mut self.godot.preview),
+                    root,
+                    errors: self.godot.preview_errors.clone(),
+                    ready,
+                });
             }
         }
         beside
@@ -169,13 +183,27 @@ impl Code {
     /// While the game is stopped at a line: why, and the buttons to go on.
     pub(in super::super) fn paused_bar(&mut self, ui: &mut egui::Ui) {
         let Some(paused) = &self.godot.paused else { return };
+        let ink = if paused.error.is_empty() { theme::ACCENT } else { theme::DANGER };
         let why = if paused.error.is_empty() { "The game is paused".into() } else { format!("The game is paused: {}", paused.error) };
         ui.horizontal(|ui| {
-            ui.label(RichText::new(why).color(theme::ACCENT));
+            ui.label(RichText::new(why).color(ink));
             for (step, glyph, name, keys) in STEPS {
                 if theme::icon_btn(ui, glyph, &format!("{name} ({keys})")).clicked() {
                     mailbox::send(ToForge::Step(step));
                 }
+            }
+        });
+    }
+
+    /// The Debug tab while the game Forge runs is stopped at a line.
+    pub(in super::super) fn paused_ui(&mut self, ui: &mut egui::Ui) {
+        self.paused_bar(ui);
+        let Some(paused) = &self.godot.paused else { return };
+        egui::Grid::new("code_paused_values").num_columns(2).show(ui, |ui| {
+            for (name, value) in &paused.vars {
+                ui.label(RichText::new(name).color(theme::TEXT_SECONDARY));
+                ui.label(RichText::new(value).monospace().size(theme::text::BODY));
+                ui.end_row();
             }
         });
     }
@@ -219,7 +247,8 @@ impl Code {
                 self.go_bookmark(true);
             }
         }
-        if kc(Modifiers::NONE, Key::F1) {
+        // F1 alone is Kiln's own help in every module.
+        if kc(Modifiers::SHIFT, Key::F1) {
             self.docs_for_caret();
         }
         if !self.script_here() {
@@ -262,9 +291,8 @@ impl Code {
 
     pub(in super::super) fn reference_page(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            theme::section(ui, "Reference");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let leave = theme::quiet_button(ui, "Back to the code", "Escape").clicked();
+                let leave = theme::quiet_button(ui, "Close reference", "Escape").clicked();
                 if leave || ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
                     self.godot.reference.open = false;
                 }
@@ -276,7 +304,7 @@ impl Code {
     /// The entries of the editor's right-click menu that only scripts have.
     pub(in super::super) fn script_menu(&mut self, ui: &mut egui::Ui) {
         let named = self.name_here().is_some();
-        if theme::editor_entry(ui, "help", "Show Documentation", "F1", named).clicked() {
+        if theme::editor_entry(ui, "help", "Show Documentation", "Shift+F1", named).clicked() {
             self.docs_for_caret();
             ui.close();
         }
