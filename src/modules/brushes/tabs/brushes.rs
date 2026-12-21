@@ -462,7 +462,7 @@ impl Brushes {
             return;
         }
         if restart || self.pics.is_none() {
-            self.pics = Some(Pics::of(b));
+            self.pics = Some(Pics::of(&b));
         }
         let pics = self.pics.take().unwrap();
         let dt = ctx.input(|i| i.stable_dt).min(0.05);

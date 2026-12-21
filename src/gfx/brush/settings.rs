@@ -264,7 +264,7 @@ pub const TABLE: &[S] = &[
         "Tip colours",
         KILN,
         K::C(&["Alpha mask", "Colour image", "Lightness map", "Gradient map"], 0),
-        "Alpha mask: the tip is a stamp. Colour image: the picture's own colours. Lightness map: its light and dark make the brush colour lighter and darker. Gradient map: its light and dark pick a colour from the brush colour to the second colour. A round tip uses its soft edge as the light and dark",
+        "How the tip colours the stroke: a plain stamp, its own colours, or a light and dark map (import the picture after choosing)",
     ),
     s(
         "tip_lightness",
@@ -285,7 +285,7 @@ pub const TABLE: &[S] = &[
     s(
         "tip_density",
         "Tip shape",
-        "Density",
+        "Round tip density",
         KILN,
         n(1.0, 100.0, 100.0, "%"),
         "Round tip: how many of its pixels are painted; the rest are left empty at random",
@@ -293,7 +293,7 @@ pub const TABLE: &[S] = &[
     s(
         "tip_gauss",
         "Tip shape",
-        "Gaussian fade",
+        "Round tip Gaussian fade",
         KILN,
         K::B(false),
         "Round tip: the soft edge falls off in a bell curve instead of a straight ramp",
@@ -420,6 +420,9 @@ pub const TABLE: &[S] = &[
         "What changes the texture depth (Procreate: Depth jitter)",
     ),
     s("grain_blend", "Grain & texture", "Texture mode", ALL, K::C(TEX_BLENDS, 0), "How the texture cuts into the stroke"),
+    s("grain_invert", "Grain & texture", "Invert", ALL, K::B(false), "Swap light and dark of the texture"),
+    s("grain_brightness", "Grain & texture", "Brightness", ALL, n(-150.0, 150.0, 0.0, ""), "Texture brightness"),
+    s("grain_contrast", "Grain & texture", "Contrast", ALL, n(-50.0, 100.0, 0.0, ""), "Texture contrast"),
     s("grain_soft", "Grain & texture", "Soft texturing", KILN, K::B(false), "Blurs the texture a little so its steps look smoother"),
     s(
         "grain_neutral",
@@ -439,9 +442,6 @@ pub const TABLE: &[S] = &[
     ),
     s("grain_cut_lo", "Grain & texture", "Cutoff low", KILN, n(0.0, 100.0, 0.0, "%"), "Everything at or below this is empty"),
     s("grain_cut_hi", "Grain & texture", "Cutoff high", KILN, n(0.0, 100.0, 100.0, "%"), "Everything at or above this is full"),
-    s("grain_invert", "Grain & texture", "Invert", ALL, K::B(false), "Swap light and dark of the texture"),
-    s("grain_brightness", "Grain & texture", "Brightness", ALL, n(-150.0, 150.0, 0.0, ""), "Texture brightness"),
-    s("grain_contrast", "Grain & texture", "Contrast", ALL, n(-50.0, 100.0, 0.0, ""), "Texture contrast"),
     s("grain_rotation", "Grain & texture", "Rotation", CSP | PC, n(-180.0, 180.0, 0.0, "°"), "Texture angle"),
     s("grain_emph", "Grain & texture", "Emphasize density", CSP, K::B(false), "Clip Studio: stronger texture contrast"),
     s("pc_grain_movement", "Grain & texture", "Movement", PC, n(0.0, 100.0, 100.0, "%"), "Procreate: how far a moving grain rolls"),
@@ -487,7 +487,7 @@ pub const TABLE: &[S] = &[
         "Colour source",
         KILN,
         K::C(&["Plain colour", "Gradient", "Pattern"], 0),
-        "Gradient: the colour runs from the brush colour to the second colour along the stroke. Pattern: it follows the texture picture, fixed to the canvas",
+        "Gradient runs from the brush colour to the second colour along the stroke; Pattern follows the texture picture",
     ),
     s(
         "color_grad_dyn",
@@ -628,14 +628,7 @@ pub const TABLE: &[S] = &[
     s("wet_time", "Wet paint & mixing", "Stays wet", KILN, n(0.0, 60.0, 8.0, "s"), "How long the paper stays wet for the next stroke"),
     s("mix_on", "Wet paint & mixing", "Color mixing", CSP | PS, K::B(false), "Paint picks up the colours under it (PS: Mixer brush)"),
     s("smear", "Wet paint & mixing", "Smear", KILN, n(0.0, 100.0, 0.0, "%"), "Drags the picture under the brush along the stroke"),
-    s(
-        "smear_colour",
-        "Wet paint & mixing",
-        "Smear colour",
-        KILN,
-        n(0.0, 100.0, 0.0, "%"),
-        "Smears in the tip's colours too (a Gradient map or Colour image tip, or a Gradient or Pattern colour source) instead of only dragging the picture",
-    ),
+    s("smear_colour", "Wet paint & mixing", "Smear colour", KILN, n(0.0, 100.0, 0.0, "%"), "Smears the tip's own colours in too"),
     s("mix_mode", "Wet paint & mixing", "Mixing mode", CSP, K::C(&["Blend", "Running color"], 0), "Clip Studio colour mixing type"),
     s(
         "paint_amount",

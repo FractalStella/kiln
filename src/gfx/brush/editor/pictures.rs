@@ -77,7 +77,7 @@ fn current(brush: &Brush, slot: u8) -> (String, String) {
 
 /// Picture `slot` of `brush` (0 the tip, 1 the grain, 2 the second tip): a thumbnail of the current picture that opens
 /// a grid of the built-ins (and, for the tip, the computed round tip), and an Import button that makes any picture the
-/// stamp: a transparent picture paints where it has colour, an opaque one where it is dark. `owner` keeps the file
+/// stamp: a transparent picture paints where it has colour, an opaque one where it is dark. Other tip colours keep the picture's colours. `owner` keeps the file
 /// picker's answer for the editor that asked (Paint's drop-down and the Brushes module may both show one).
 pub fn picture(ui: &mut egui::Ui, brush: &mut Brush, slot: u8, owner: &str) {
     let pick_key = format!("{owner}_pic_{slot}");

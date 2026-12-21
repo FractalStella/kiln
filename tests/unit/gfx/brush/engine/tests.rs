@@ -214,7 +214,7 @@ fn kiln_round(set: &[(super::super::settings::Key, f32)]) -> Brush {
 
 /// One stamp of `b` at the middle of a 64 × 64 buffer, as its coverage per pixel.
 fn one_stamp(b: &Brush, hard: f32, seed: u32) -> Vec<f32> {
-    let buf = stamp_on(b, &Pics::new(b.mask(0), b.mask(1), b.mask(2)), hard, seed, 0.0);
+    let mut buf = stamp_on(b, &Pics::new(b.mask(0), b.mask(1), b.mask(2)), hard, seed, 0.0);
     (0..64 * 64).map(|i| buf.get(i % 64, i / 64).map_or(0.0, |p| p.a)).collect()
 }
 
@@ -442,7 +442,7 @@ fn the_photoshop_height_modes_are_in_the_list_after_the_old_ones() {
 }
 
 /// The colour (straight, 0 to 1) of pixel (x, y) of a stamp, or None where it laid nothing.
-fn colour_at(buf: &Buf, x: usize, y: usize) -> Option<[f32; 3]> {
+fn colour_at(buf: &mut Buf, x: usize, y: usize) -> Option<[f32; 3]> {
     buf.get(x, y).filter(|p| p.a > 0.01).map(|p| p.c.map(|v| v / p.a))
 }
 fn partial(v: &[f32]) -> usize {
@@ -486,9 +486,9 @@ fn a_gaussian_fade_is_solid_in_the_middle_and_gone_at_the_rim() {
 #[test]
 fn a_gradient_map_tip_runs_from_the_brush_colour_to_the_second_colour() {
     let b = kiln_round(&[(key::TIP_MODE, 3.0)]);
-    let buf = stamp_on(&b, &pics_of(&b), 0.0, 1, 0.0);
-    let middle = colour_at(&buf, 32, 32).expect("the middle is painted");
-    let rim = colour_at(&buf, 32 + 15, 32).expect("the rim is painted");
+    let mut buf = stamp_on(&b, &pics_of(&b), 0.0, 1, 0.0);
+    let middle = colour_at(&mut buf, 32, 32).expect("the middle is painted");
+    let rim = colour_at(&mut buf, 32 + 15, 32).expect("the rim is painted");
     assert!(middle[0] > 0.9, "full coverage reads the second colour: {middle:?}");
     assert!(rim[0] < middle[0] - 0.2, "a thinner edge is nearer the brush colour: {rim:?}");
 }
@@ -496,12 +496,12 @@ fn a_gradient_map_tip_runs_from_the_brush_colour_to_the_second_colour() {
 #[test]
 fn a_lightness_map_tip_lightens_where_it_is_solid_and_strength_scales_it() {
     let b = kiln_round(&[(key::TIP_MODE, 2.0)]);
-    let buf = stamp_on(&b, &pics_of(&b), 0.0, 1, 0.0);
-    let middle = colour_at(&buf, 32, 32).expect("painted");
+    let mut buf = stamp_on(&b, &pics_of(&b), 0.0, 1, 0.0);
+    let middle = colour_at(&mut buf, 32, 32).expect("painted");
     assert!(middle[0] > 0.9, "a black brush goes white where the tip is full: {middle:?}");
     let weak = kiln_round(&[(key::TIP_MODE, 2.0), (key::TIP_LIGHTNESS, 0.0)]);
-    let buf = stamp_on(&weak, &pics_of(&weak), 0.0, 1, 0.0);
-    assert!(colour_at(&buf, 32, 32).expect("painted")[0] < 0.01, "no strength leaves the colour");
+    let mut buf = stamp_on(&weak, &pics_of(&weak), 0.0, 1, 0.0);
+    assert!(colour_at(&mut buf, 32, 32).expect("painted")[0] < 0.01, "no strength leaves the colour");
 }
 
 #[test]
@@ -513,9 +513,9 @@ fn a_colour_image_tip_paints_the_pictures_own_colours() {
     b.pics[0].png = png;
     let pics = pics_of(&b);
     assert!(pics.tint.is_some());
-    let buf = stamp_on(&b, &pics, 1.0, 1, 0.0);
-    let left = colour_at(&buf, 24, 32).expect("painted");
-    let right = colour_at(&buf, 40, 32).expect("painted");
+    let mut buf = stamp_on(&b, &pics, 1.0, 1, 0.0);
+    let left = colour_at(&mut buf, 24, 32).expect("painted");
+    let right = colour_at(&mut buf, 40, 32).expect("painted");
     assert!(left[0] > left[1] && right[1] > right[0], "{left:?} {right:?}");
     // Without a coloured mode the tip keeps no colours.
     b.vals.set(key::TIP_MODE, 0.0);
@@ -525,11 +525,11 @@ fn a_colour_image_tip_paints_the_pictures_own_colours() {
 #[test]
 fn the_lightness_map_texture_mode_tints_pixels_without_cutting_the_stroke() {
     let plain = kiln_round(&[(key::GRAIN_ON, 1.0), (key::GRAIN_BLEND, 15.0), (key::GRAIN_SCALE, 30.0)]);
-    let buf = stamp_on(&plain, &pics_of(&plain), 1.0, 1, 1.0);
+    let mut buf = stamp_on(&plain, &pics_of(&plain), 1.0, 1, 1.0);
     let covered = (0..64 * 64).filter(|i| buf.get(i % 64, i / 64).is_some_and(|p| p.a > 0.99)).count();
     let flat = one_stamp(&kiln_round(&[]), 1.0, 1).iter().filter(|a| **a > 0.99).count();
     assert_eq!(covered, flat, "the shape stays whole");
-    let shades: Vec<f32> = (24..40).filter_map(|x| colour_at(&buf, x, 32)).map(|c| c[0]).collect();
+    let shades: Vec<f32> = (24..40).filter_map(|x| colour_at(&mut buf, x, 32)).map(|c| c[0]).collect();
     let (lo, hi) = shades.iter().fold((1.0f32, 0.0f32), |(l, h), v| (l.min(*v), h.max(*v)));
     assert!(hi - lo > 0.1, "the texture's light and dark change the colour: {lo} {hi}");
 }
@@ -537,8 +537,8 @@ fn the_lightness_map_texture_mode_tints_pixels_without_cutting_the_stroke() {
 #[test]
 fn the_gradient_map_texture_mode_stays_between_the_two_colours() {
     let b = kiln_round(&[(key::GRAIN_ON, 1.0), (key::GRAIN_BLEND, 16.0), (key::GRAIN_SCALE, 30.0)]);
-    let buf = stamp_on(&b, &pics_of(&b), 1.0, 1, 1.0);
-    let shades: Vec<f32> = (24..40).filter_map(|x| colour_at(&buf, x, 32)).map(|c| c[0]).collect();
+    let mut buf = stamp_on(&b, &pics_of(&b), 1.0, 1, 1.0);
+    let shades: Vec<f32> = (24..40).filter_map(|x| colour_at(&mut buf, x, 32)).map(|c| c[0]).collect();
     assert!(shades.iter().all(|v| (0.0..=1.0).contains(v)));
     assert!(shades.iter().any(|v| *v > 0.5) && shades.iter().any(|v| *v < 0.5), "{shades:?}");
 }
@@ -546,8 +546,8 @@ fn the_gradient_map_texture_mode_stays_between_the_two_colours() {
 #[test]
 fn a_pattern_colour_source_follows_the_texture_picture() {
     let b = kiln_round(&[(key::COLOR_SRC, 2.0), (key::GRAIN_SCALE, 30.0)]);
-    let buf = stamp_on(&b, &pics_of(&b), 1.0, 1, 0.0);
-    let shades: Vec<f32> = (24..40).filter_map(|x| colour_at(&buf, x, 32)).map(|c| c[0]).collect();
+    let mut buf = stamp_on(&b, &pics_of(&b), 1.0, 1, 0.0);
+    let shades: Vec<f32> = (24..40).filter_map(|x| colour_at(&mut buf, x, 32)).map(|c| c[0]).collect();
     assert!(shades.windows(2).any(|w| (w[0] - w[1]).abs() > 0.02), "{shades:?}");
 }
 
@@ -564,7 +564,7 @@ fn a_gradient_colour_source_moves_to_the_second_colour_along_the_stroke() {
 #[test]
 fn neutral_point_shifts_the_texture_and_cutoff_hardens_it() {
     let depth = |b: &Brush| -> Vec<f32> {
-        let buf = stamp_on(b, &pics_of(b), 1.0, 1, 1.0);
+        let mut buf = stamp_on(b, &pics_of(b), 1.0, 1, 1.0);
         (0..64 * 64).map(|i| buf.get(i % 64, i / 64).map_or(0.0, |p| p.a)).collect()
     };
     let base = kiln_round(&[(key::GRAIN_ON, 1.0), (key::GRAIN_SCALE, 30.0)]);
@@ -586,7 +586,7 @@ fn neutral_point_shifts_the_texture_and_cutoff_hardens_it() {
 #[test]
 fn soft_texturing_smooths_the_texture() {
     let rough = |b: &Brush| -> f32 {
-        let buf = stamp_on(b, &pics_of(b), 1.0, 1, 1.0);
+        let mut buf = stamp_on(b, &pics_of(b), 1.0, 1, 1.0);
         let row: Vec<f32> = (20..44).map(|x| buf.get(x, 32).map_or(0.0, |p| p.a)).collect();
         row.windows(2).map(|w| (w[0] - w[1]).abs()).sum()
     };

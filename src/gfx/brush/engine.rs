@@ -1165,8 +1165,8 @@ pub fn paint_on<S: Store>(
     let density = b.num(app, key::TIP_DENSITY) / 100.0;
     let tip_mode = b.pick(app, key::TIP_MODE);
     let strength = b.num(app, key::TIP_LIGHTNESS) / 100.0;
-    let pattern = b.pick(app, key::COLOR_SRC) == super::settings::SRC_PATTERN;
-    let tex_tint = grain_on && tblend >= super::settings::TEX_TINT;
+    let pattern = kiln && b.pick(app, key::COLOR_SRC) == super::settings::SRC_PATTERN;
+    let tex_tint = kiln && grain_on && tblend >= super::settings::TEX_TINT;
     // Some stamps colour each pixel on its own (a coloured tip, a texture that tints, a pattern colour source).
     let colourful = tip_mode > 0 || tex_tint || pattern;
     let smear_colour = if smear > 0.0 && colourful { b.num(app, key::SMEAR_COLOUR) / 100.0 } else { 0.0 };
