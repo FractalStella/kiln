@@ -12,7 +12,7 @@ Rules:
 - CLAUDE.md changes need the user's approval: you may suggest one, but edit it only after the user approves it.
 - Do not rely on chat history.
 - Keep context small: every action resends the whole conversation. Read only the lines you need, never print huge outputs, do not re-read what you just wrote, keep replies short.
-- Compiles run on GitHub runners (CI), not in cloud containers, for speed. Do not run `tools/setup.sh` or `tools/check.sh` there; the build and tests run in CI on the pull request.
+- Compiles run on GitHub runners (CI), not in cloud containers, for speed. Do not run `tools/setup.sh` or `tools/check.sh` in cloud sessions; the build runs in CI on the pull request, and the tests as set out in the Tests rule below.
 - Search with `tools/s.sh`. After editing .gd files also run `tools/gdcheck.sh` (godot/host, godot/tools) or `tools/kitcheck.sh` (godot/kit, dialogue addon). What each tool does: docs/tools.md.
 - Before you start, read the guide for what you are changing: docs/coding.md for how code is written, docs/architecture.md for where code goes (shared engines, modules, folders), docs/design.md for how the interface looks and behaves (including the Forge habit and identity tests).
 - Reasons for odd code go in a short comment next to it.
@@ -38,4 +38,4 @@ Rules:
 - Ember QA cards: read docs/ember-cards.md; cloud sessions use its HTTPS control API with the `EMBER_API_TOKEN` environment variable (never print it).
 - Deploys: when the user asks to deploy a beta or release, first decide whether the tests must pass. Require them unless the change touches only docs or assets. State that decision in the reply before deploying.
 - Model choice: Opus for complex work, Sonnet for ordinary work, Haiku for mechanical or very easy work. Do not choose by difficulty alone: if Sonnet would need about twice the tokens Opus needs (it fails more and retries), use Opus, since that costs less overall. Reviewers follow the same rule and are not Opus by default.
-- Fixes and features: design the architecture first. Find the module or shared piece the change belongs to (docs/architecture.md), make it generic, and reuse existing code. No hardcoded values, quick patches or copied code, even for small or urgent fixes, and whether or not the user asks for speed.
+- Fixes and features: design the architecture first. Find the module or shared piece the change belongs to (docs/architecture.md), make it generic, and reuse existing code. No hardcoded special cases, quick patches or copied code, even for small or urgent fixes, and whether or not the user asks for speed.
