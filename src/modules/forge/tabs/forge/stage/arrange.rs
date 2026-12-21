@@ -64,7 +64,7 @@ impl Engine {
         let mut full_size: bool = false;
         let arrange_resp =
             super::stage_overlay::toolbar_menu_icon(ui, button, "layers", crate::theme::INFO, "Arrange: lock, group, snap and measure");
-        egui::Popup::menu(&arrange_resp).show(|ui| {
+        crate::theme::kit::settings_menu(&arrange_resp, |ui| {
             for (label, on) in [("Lock selected", true), ("Unlock selected", false)] {
                 if crate::theme::btn_if(ui, any, label).on_disabled_hover_text("Select one or more nodes first").clicked() {
                     for path in &targets {

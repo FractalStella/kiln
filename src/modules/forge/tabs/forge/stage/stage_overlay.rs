@@ -121,7 +121,7 @@ impl Engine {
     fn view_menu(&mut self, ui: &mut egui::Ui, area: Rect, is3d: bool) {
         let button: Rect = Rect::from_min_size(pos2(area.center().x + 28.0, area.top() + 9.0), vec2(84.0, 30.0));
         let view_resp = toolbar_menu_icon(ui, button, "eye", crate::theme::DECORATION, "View: grid, gizmos, display, language and editing");
-        egui::Popup::menu(&view_resp).show(|ui| {
+        crate::theme::kit::settings_menu(&view_resp, |ui| {
             crate::theme::section(ui, "Show");
             crate::forge_ui::toggle(ui, &mut self.xf.nav.grid, "Grid", "");
             // One switch for both views: 2D and 3D share `nav.gizmos`, only the name of what it draws differs.
@@ -251,73 +251,75 @@ impl Engine {
         let mut save_view: bool = false;
         let mut moved: bool = false;
         let mut child: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(at, vec2(190.0, 28.0))));
-        let resp = crate::theme::kit::menu_button(&mut child, format!("{title}  ▾"), |ui| {
-            crate::theme::section(ui, "Projection");
-            for (name, ortho) in [("Perspective", false), ("Orthographic", true)] {
-                if crate::theme::kit::radio(ui, self.xf.nav.ortho == ortho, name).on_hover_text("Switch with 5").clicked() {
-                    self.xf.nav.ortho = ortho;
-                    ui.close();
-                }
-            }
-            ui.horizontal_wrapped(|ui| {
-                for (name, angles) in WAYS {
-                    if crate::theme::btn_any(ui, name).clicked() {
-                        self.cam3[0] = angles[0];
-                        self.cam3[1] = angles[1];
-                        self.xf.nav.ortho = true;
-                        moved = true;
-                        ui.close();
+        let (resp, _) = crate::theme::kit::MenuButton::new(format!("{title}  ▾")).config(crate::theme::kit::settings_menu_config()).ui(
+            &mut child,
+            |ui| {
+                crate::theme::section(ui, "Projection");
+                for (name, ortho) in [("Perspective", false), ("Orthographic", true)] {
+                    if crate::theme::kit::radio(ui, self.xf.nav.ortho == ortho, name).on_hover_text("Switch with 5").clicked() {
+                        self.xf.nav.ortho = ortho;
                     }
                 }
-            });
-            crate::theme::section(ui, "Moving and previews");
-            crate::forge_ui::toggle(
-                ui,
-                &mut self.xf.nav.inertia,
-                "Smooth fly (inertia)",
-                "Flying (hold the right mouse button, WASD) eases in and out instead of starting and stopping at once",
-            );
-            crate::forge_ui::toggle(
-                ui,
-                &mut self.xf.nav.cinematic,
-                "Cinematic preview",
-                "Show what the scene's current camera sees, with no editor lines",
-            );
-            crate::forge_ui::toggle(
-                ui,
-                &mut self.xf.nav.preview,
-                "Camera preview",
-                "A small picture in the corner: the selected camera, or the scene's first camera",
-            );
-            if self.xf.nav.look_through.is_empty() {
-                if crate::theme::btn_if(ui, selected_is_camera, "Look through the selected camera")
-                    .on_disabled_hover_text("Select a 3D camera first")
-                    .clicked()
-                {
-                    self.xf.nav.look_through = selected.clone();
-                    ui.close();
-                }
-            } else if crate::theme::btn(ui, "Leave the camera view").clicked() {
-                self.xf.nav.look_through.clear();
-                ui.close();
-            }
-            crate::theme::section(ui, "Saved views");
-            if crate::theme::btn(ui, "Save this view").clicked() {
-                save_view = true;
-            }
-            for (index, (name, cam)) in self.xf.nav.bookmarks.iter().enumerate() {
-                ui.horizontal(|ui| {
-                    if crate::theme::btn_any(ui, name).clicked() {
-                        recall = Some(*cam);
-                        ui.close();
-                    }
-                    if crate::theme::small(ui, "x").on_hover_text("Forget this view").clicked() {
-                        remove = Some(index);
+                ui.horizontal_wrapped(|ui| {
+                    for (name, angles) in WAYS {
+                        if crate::theme::btn_any(ui, name).clicked() {
+                            self.cam3[0] = angles[0];
+                            self.cam3[1] = angles[1];
+                            self.xf.nav.ortho = true;
+                            moved = true;
+                            ui.close();
+                        }
                     }
                 });
-            }
-        });
-        resp.response.on_hover_text("Camera: projection, smooth fly, previews and saved views");
+                crate::theme::section(ui, "Moving and previews");
+                crate::forge_ui::toggle(
+                    ui,
+                    &mut self.xf.nav.inertia,
+                    "Smooth fly (inertia)",
+                    "Flying (hold the right mouse button, WASD) eases in and out instead of starting and stopping at once",
+                );
+                crate::forge_ui::toggle(
+                    ui,
+                    &mut self.xf.nav.cinematic,
+                    "Cinematic preview",
+                    "Show what the scene's current camera sees, with no editor lines",
+                );
+                crate::forge_ui::toggle(
+                    ui,
+                    &mut self.xf.nav.preview,
+                    "Camera preview",
+                    "A small picture in the corner: the selected camera, or the scene's first camera",
+                );
+                if self.xf.nav.look_through.is_empty() {
+                    if crate::theme::btn_if(ui, selected_is_camera, "Look through the selected camera")
+                        .on_disabled_hover_text("Select a 3D camera first")
+                        .clicked()
+                    {
+                        self.xf.nav.look_through = selected.clone();
+                        ui.close();
+                    }
+                } else if crate::theme::btn(ui, "Leave the camera view").clicked() {
+                    self.xf.nav.look_through.clear();
+                    ui.close();
+                }
+                crate::theme::section(ui, "Saved views");
+                if crate::theme::btn(ui, "Save this view").clicked() {
+                    save_view = true;
+                }
+                for (index, (name, cam)) in self.xf.nav.bookmarks.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        if crate::theme::btn_any(ui, name).clicked() {
+                            recall = Some(*cam);
+                            ui.close();
+                        }
+                        if crate::theme::small(ui, "x").on_hover_text("Forget this view").clicked() {
+                            remove = Some(index);
+                        }
+                    });
+                }
+            },
+        );
+        resp.on_hover_text("Camera: projection, smooth fly, previews and saved views");
         if save_view {
             let name: String = format!("View {}", self.xf.nav.bookmarks.len() + 1);
             self.xf.nav.bookmarks.push((name, current_cam));
@@ -993,7 +995,7 @@ fn icon_popup(ui: &mut egui::Ui, x: f32, y: f32, glyph_id: &str, tint: Color32, 
         Stroke::NONE,
     ));
     let resp = resp.on_hover_text(tip);
-    egui::Popup::menu(&resp).show(|ui| {
+    crate::theme::kit::settings_menu(&resp, |ui| {
         ui.set_min_width(220.0);
         add(ui);
     });
