@@ -31,7 +31,7 @@ fn zoom_scrolls_are_not_classified() {
 #[test]
 fn the_last_device_routes_the_eased_scroll() {
     let ctx = Context::default();
-    let mut run = |events: Vec<Event>| {
+    let run = |events: Vec<Event>| {
         let mut out = Scroll::default();
         let _ = ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| out = Scroll::of(ui.ctx()));
         out
