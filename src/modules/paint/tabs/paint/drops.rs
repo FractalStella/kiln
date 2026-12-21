@@ -42,7 +42,7 @@ const SECTIONS: [(&str, &str, &str, bool); 12] = [
     ("Grain", "patterns", "The brush's texture and the canvas's paper", false),
     ("Colour dynamics", "sparkle", "Colour that changes along the stroke", false),
     ("Spray", "scatter", "Small dabs sprayed around the tip", false),
-    ("Bristles", "brush", "A tip of separate hairs, each leaving a line", false),
+    ("Bristles", "bristles", "A tip of separate hairs, each leaving a line", false),
     ("Edges", "effect", "Watercolour edges", false),
     ("Stabilizer", "curve", "Smooths out a shaky hand", true),
 ];

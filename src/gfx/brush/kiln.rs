@@ -152,7 +152,7 @@ const DEFS: &[Def] = &[
     Def {
         name: "Tilt pencil",
         group: "Tilt",
-        note: "Thin lines upright; lean the pen over to shade wide and dark with the side of the lead",
+        note: "Thin upright, wide shading when tilted",
         soft: Soft { size: 18.0, hardness: 0.55, opacity: 0.9, flow: 0.5, steady: 0.15, ..ROUND },
         grain: "Paper",
         set: &[(key::GRAIN_DEPTH, 75.0), (key::GRAIN_BLEND, 1.0), (key::SPECKLE, 20.0)],
@@ -322,7 +322,7 @@ const DEFS: &[Def] = &[
     Def {
         name: "Oil brush",
         group: "Paint",
-        note: "Thick, flat bristles: the paint drags and blends into what is wet under it",
+        note: "Thick, flat bristles that blend into wet paint",
         soft: Soft { size: 32.0, hardness: 0.75, flow: 0.8, roundness: 0.6, angle: 90.0, steady: 0.25, ..ROUND },
         grain: "Canvas",
         set: &[
@@ -379,7 +379,7 @@ const DEFS: &[Def] = &[
     Def {
         name: "Mixer brush",
         group: "Wet and blend",
-        note: "Bristles that mix with the canvas as they go, streaking the colours together",
+        note: "Bristles that streak the colours together",
         soft: Soft { size: 34.0, hardness: 0.8, flow: 0.85, roundness: 0.45, angle: 90.0, steady: 0.2, ..ROUND },
         set: &[
             (key::WET_ON, 1.0),
@@ -396,7 +396,7 @@ const DEFS: &[Def] = &[
     Def {
         name: "Blender",
         group: "Wet and blend",
-        note: "Soft, empty brush that picks up the paint it passes over and blends it into the next colour",
+        note: "Empty brush that blends the colours it passes",
         soft: Soft { size: 30.0, hardness: 0.3, flow: 0.8, spacing: 0.05, steady: 0.1, pressure_size: false, ..ROUND },
         set: &[(key::WET_ON, 1.0), (key::WET_LOAD, 0.0), (key::WET_DRAG, 88.0), (key::WET_BLUR, 20.0)],
         dyns: &[(key::FLOW_DYN, dy(PRESS, 0.3, 1.0, false))],
@@ -405,7 +405,7 @@ const DEFS: &[Def] = &[
     Def {
         name: "Smudge",
         group: "Wet and blend",
-        note: "Pushes the paint along the stroke, streaks and all, like a finger in wet paint",
+        note: "Pushes the paint along, like a finger",
         soft: Soft { size: 24.0, hardness: 0.4, spacing: 0.05, steady: 0.1, pressure_size: false, ..ROUND },
         set: &[(key::SMEAR, 92.0)],
         dyns: &[(key::FLOW_DYN, dy(PRESS, 0.3, 1.0, false))],
@@ -424,7 +424,7 @@ const DEFS: &[Def] = &[
     Def {
         name: "Watercolour",
         group: "Watercolour",
-        note: "Blotchy, see-through washes with darker, pooled edges that build up where they overlap",
+        note: "See-through washes with darker edges",
         soft: Soft { size: 40.0, hardness: 0.9, opacity: 0.95, flow: 0.4, spacing: 0.22, steady: 0.15, pressure_flow: true, ..ROUND },
         tip: "Ink blob",
         grain: "Watercolour paper",
@@ -487,7 +487,7 @@ const DEFS: &[Def] = &[
     Def {
         name: "Dry watercolour",
         group: "Watercolour",
-        note: "Paint on a drier brush: grainy colour that builds up stroke on stroke and settles in the paper's dips",
+        note: "Grainy colour that settles in the paper",
         soft: Soft { size: 34.0, hardness: 0.35, opacity: 1.0, flow: 0.18, spacing: 0.06, steady: 0.15, pressure_flow: true, ..ROUND },
         grain: "Watercolour paper",
         set: &[
@@ -519,7 +519,7 @@ const DEFS: &[Def] = &[
     Def {
         name: "Charcoal stick",
         group: "Chalk and charcoal",
-        note: "The side of a stick of charcoal: broad, broken strokes that turn with the line",
+        note: "Broad, broken strokes from the side of the stick",
         soft: Soft {
             size: 40.0,
             hardness: 0.8,
@@ -562,7 +562,7 @@ const DEFS: &[Def] = &[
     Def {
         name: "Oil pastel",
         group: "Chalk and charcoal",
-        note: "Thick, waxy colour with a rough edge that smears a little into what is under it",
+        note: "Thick, waxy colour with a rough edge",
         soft: Soft { size: 24.0, hardness: 0.85, flow: 0.8, spacing: 0.06, steady: 0.15, ..ROUND },
         grain: "Canvas",
         set: &[
@@ -674,7 +674,7 @@ const DEFS: &[Def] = &[
     Def {
         name: "Tilt nib",
         group: "Tilt",
-        note: "A flat nib that turns to the way the pen leans, like a real calligraphy pen",
+        note: "Flat nib that turns with the pen's lean",
         soft: Soft { size: 18.0, hardness: 1.0, roundness: 0.2, angle: 0.0, spacing: 0.04, steady: 0.35, pressure_size: false, ..ROUND },
         dyns: &[(key::ANGLE_DYN, dy(TILT, 0.0, 1.0, false)), (key::SIZE_DYN, dy(PRESS, 0.6, 1.0, false))],
         ..BASE
@@ -682,7 +682,7 @@ const DEFS: &[Def] = &[
     Def {
         name: "Tilt shader",
         group: "Tilt",
-        note: "A soft, flattened tip for blending: it grows and stretches the way the pen leans",
+        note: "Soft blending tip that stretches with the lean",
         soft: Soft {
             size: 60.0,
             hardness: 0.1,
@@ -802,7 +802,7 @@ const DEFS: &[Def] = &[
     Def {
         name: "Healing brush",
         group: "Pattern and copy",
-        note: "Copies texture and matches the colour around it: Ctrl+click sets the source",
+        note: "Copies texture, matches colour; Ctrl+click sets the source",
         soft: Soft { size: 24.0, hardness: 0.5, flow: 1.0, spacing: 0.08, ..ROUND },
         set: &[(key::PAINTS, 3.0)],
         ..BASE

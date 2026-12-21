@@ -70,8 +70,8 @@ pub struct Wet {
 
 /// The most drag a brush can have: at 1 the colour would never change, however far the stroke goes.
 const MAX_DRAG: f32 = 0.97;
-/// How much of the reservoir's paint the bristles take on per brush width moved (a quarter of it per stamp a
-/// quarter of a width apart).
+/// Share of the reservoir's paint the bristles take on per stamp, reached once stamps are a quarter of a width
+/// apart; closer stamps take proportionally less, so the feed follows distance, not stamp count.
 const FEED: f32 = 1.0;
 /// How fast the reservoir empties: it falls by a factor of e every 1 / (2 * USE_UP) = 25 brush widths.
 const USE_UP: f32 = 0.02;

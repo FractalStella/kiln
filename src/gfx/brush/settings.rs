@@ -355,7 +355,7 @@ pub const TABLE: &[S] = &[
     s("pc_tilt_sat", "Color dynamics", "Tilt saturation", PC, n(-100.0, 100.0, 0.0, "%"), "Procreate"),
     s("pc_tilt_bri", "Color dynamics", "Tilt brightness", PC, n(-100.0, 100.0, 0.0, "%"), "Procreate"),
     s("pc_tilt_sec", "Color dynamics", "Tilt secondary", PC, n(0.0, 100.0, 0.0, "%"), "Procreate"),
-    s("bristles_on", "Bristles", "Bristles", KILN, K::B(false), "The tip is a bundle of hairs, each leaving its own line"),
+    s("bristles_on", "Bristles", "Use bristles", KILN, K::B(false), "The tip is a bundle of hairs, each leaving its own line"),
     s("bristle_count", "Bristles", "Hairs", KILN, n(2.0, 200.0, 40.0, ""), "How many hairs the tip has"),
     s("bristle_size", "Bristles", "Hair width", KILN, n(1.0, 100.0, 8.0, "%"), "Each hair's width, in percent of the brush size"),
     s("bristle_dry", "Bristles", "Runs dry", KILN, n(0.0, 100.0, 0.0, "%"), "How soon the hairs run out of paint, each at its own pace"),
@@ -473,7 +473,7 @@ pub const TABLE: &[S] = &[
         "Smear",
         KILN,
         n(0.0, 100.0, 0.0, "%"),
-        "Pushes the picture under the brush along the stroke, streaks and all (Wet blur softens it as it goes)",
+        "Drags the picture under the brush along the stroke",
     ),
     s("mix_mode", "Wet paint & mixing", "Mixing mode", CSP, K::C(&["Blend", "Running color"], 0), "Clip Studio colour mixing type"),
     s(
