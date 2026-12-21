@@ -5,7 +5,8 @@ use egui::RichText;
 impl Rig2d {
     fn doc_title(&self) -> String {
         let src = self.doc.as_ref().and_then(|d| d.ext.source.as_ref());
-        src.and_then(|s| std::path::Path::new(&s.path).file_stem().map(|n| n.to_string_lossy().to_string())).unwrap_or_else(|| "Untitled rig".into())
+        src.and_then(|s| std::path::Path::new(&s.path).file_stem().map(|n| n.to_string_lossy().to_string()))
+            .unwrap_or_else(|| "Untitled rig".into())
     }
 
     /// The module bar: the open rig's tab, File / Edit / Keys / View, then undo, redo, Setup / Animate and the one main action.
@@ -20,13 +21,24 @@ impl Rig2d {
             self.file_menu(ui, has);
             self.edit_menu(ui, has);
             menu_text(ui, "Keys", |ui| {
-                if has { self.keys_menu(ui) } else { ui.label(RichText::new("Open a file first").small().color(theme::TEXT_MUTED)); }
+                if has {
+                    self.keys_menu(ui)
+                } else {
+                    ui.label(RichText::new("Open a file first").small().color(theme::TEXT_MUTED));
+                }
             });
             self.view_menu(ui, has);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = theme::size::GAP_S;
                 theme::enabled_group(ui, has, "Open a file first", |ui| {
-                    if theme::primary_button(ui, "export", "Export", "Open the Export window: Godot / glTF model, sprite sheet, PNG frames, GIF, APNG or video, with their settings").clicked() {
+                    if theme::primary_button(
+                        ui,
+                        "export",
+                        "Export",
+                        "Open the Export window: Godot / glTF model, sprite sheet, PNG frames, GIF, APNG or video, with their settings",
+                    )
+                    .clicked()
+                    {
                         self.open_export();
                     }
                 });
@@ -40,10 +52,26 @@ impl Rig2d {
                 }
                 ui.add_space(theme::size::GAP_M);
                 // Right to left: Animate first, so Setup lands on its left.
-                if theme::icon_text_button(ui, "animate", "Animate", self.mode == Mode::Animate, "Animate (Tab): moving, rotating or scaling records keys at the playhead on the timeline.").clicked() {
+                if theme::icon_text_button(
+                    ui,
+                    "animate",
+                    "Animate",
+                    self.mode == Mode::Animate,
+                    "Animate (Tab): moving, rotating or scaling records keys at the playhead on the timeline.",
+                )
+                .clicked()
+                {
                     self.set_mode(Mode::Animate);
                 }
-                if theme::icon_text_button(ui, "setup", "Setup", self.mode == Mode::Setup, "Setup (Tab): edit the rest pose: draw bones, bind layers, shape meshes. Moves change the rest values.").clicked() {
+                if theme::icon_text_button(
+                    ui,
+                    "setup",
+                    "Setup",
+                    self.mode == Mode::Setup,
+                    "Setup (Tab): edit the rest pose: draw bones, bind layers, shape meshes. Moves change the rest values.",
+                )
+                .clicked()
+                {
                     self.set_mode(Mode::Setup);
                 }
             });
@@ -52,11 +80,18 @@ impl Rig2d {
 
     fn file_menu(&mut self, ui: &mut egui::Ui, has: bool) {
         menu_text(ui, "File", |ui| {
-            if menu_item_icon(ui, "open", theme::INFO, "Open…   Ctrl+O").on_hover_text("Open a layered file (.psd, .clip) or a PNG / JPG. You can also drop a file on the window.").clicked() {
+            if menu_item_icon(ui, "open", theme::INFO, "Open…   Ctrl+O")
+                .on_hover_text("Open a layered file (.psd, .clip) or a PNG / JPG. You can also drop a file on the window.")
+                .clicked()
+            {
                 self.open_dialog(ui.ctx());
                 ui.close();
             }
-            if ui.add_enabled(has, |ui: &mut egui::Ui| menu_item_icon(ui, "plus", theme::SUCCESS, "New rig   Ctrl+N")).on_hover_text("Put the open file away and start an empty rig. You are asked to save first if it has changes.").clicked() {
+            if ui
+                .add_enabled(has, |ui: &mut egui::Ui| menu_item_icon(ui, "plus", theme::SUCCESS, "New rig   Ctrl+N"))
+                .on_hover_text("Put the open file away and start an empty rig. You are asked to save first if it has changes.")
+                .clicked()
+            {
                 crate::modules::request_new_file();
                 ui.close();
             }
@@ -64,9 +99,24 @@ impl Rig2d {
                 theme::sub_menu(ui, "Import options", "import", |ui| {
                     crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Applies the next time you open a file");
                     crate::forge_ui::toggle(ui, &mut self.opts.masks, "Layer masks", "Apply the file's layer masks to the imported layers");
-                    crate::forge_ui::toggle(ui, &mut self.opts.clip, "Clipping groups", "Keep clipping relationships (a layer drawn only where the one below is opaque)");
-                    crate::forge_ui::toggle(ui, &mut self.opts.hidden, "Hidden layers", "Also import layers that are switched off in the file");
-                    crate::forge_ui::toggle(ui, &mut self.opts.paper, "Paper layer", "Include the white paper / background layer of CLIP files");
+                    crate::forge_ui::toggle(
+                        ui,
+                        &mut self.opts.clip,
+                        "Clipping groups",
+                        "Keep clipping relationships (a layer drawn only where the one below is opaque)",
+                    );
+                    crate::forge_ui::toggle(
+                        ui,
+                        &mut self.opts.hidden,
+                        "Hidden layers",
+                        "Also import layers that are switched off in the file",
+                    );
+                    crate::forge_ui::toggle(
+                        ui,
+                        &mut self.opts.paper,
+                        "Paper layer",
+                        "Include the white paper / background layer of CLIP files",
+                    );
                     ui.separator();
                     self.source_ui(ui);
                 });
@@ -81,20 +131,34 @@ impl Rig2d {
 
     fn edit_menu(&mut self, ui: &mut egui::Ui, has: bool) {
         menu_text(ui, "Edit", |ui| {
-            if ui.add_enabled(self.undo.len() > 1, |ui: &mut egui::Ui| menu_item_icon(ui, "undo", theme::TEXT_SECONDARY, "Undo   Ctrl+Z")).clicked() {
+            if ui
+                .add_enabled(self.undo.len() > 1, |ui: &mut egui::Ui| menu_item_icon(ui, "undo", theme::TEXT_SECONDARY, "Undo   Ctrl+Z"))
+                .clicked()
+            {
                 self.do_undo();
                 ui.close();
             }
-            if ui.add_enabled(!self.redo.is_empty(), |ui: &mut egui::Ui| menu_item_icon(ui, "redo", theme::TEXT_SECONDARY, "Redo   Ctrl+Y")).clicked() {
+            if ui
+                .add_enabled(!self.redo.is_empty(), |ui: &mut egui::Ui| menu_item_icon(ui, "redo", theme::TEXT_SECONDARY, "Redo   Ctrl+Y"))
+                .clicked()
+            {
                 self.do_redo();
                 ui.close();
             }
             ui.separator();
-            if ui.add_enabled(has, |ui: &mut egui::Ui| menu_item_icon(ui, "duplicate", theme::INFO, "Duplicate   Ctrl+D")).on_hover_text("Copy the selected layers or groups.").clicked() {
+            if ui
+                .add_enabled(has, |ui: &mut egui::Ui| menu_item_icon(ui, "duplicate", theme::INFO, "Duplicate   Ctrl+D"))
+                .on_hover_text("Copy the selected layers or groups.")
+                .clicked()
+            {
                 self.duplicate_selection();
                 ui.close();
             }
-            if ui.add_enabled(has, |ui: &mut egui::Ui| menu_item_icon(ui, "delete", theme::DANGER, "Delete   Del")).on_hover_text("Delete everything selected (layers, groups, bones). In Animate mode you are asked first.").clicked() {
+            if ui
+                .add_enabled(has, |ui: &mut egui::Ui| menu_item_icon(ui, "delete", theme::DANGER, "Delete   Del"))
+                .on_hover_text("Delete everything selected (layers, groups, bones). In Animate mode you are asked first.")
+                .clicked()
+            {
                 self.request_delete();
                 ui.close();
             }
@@ -108,14 +172,23 @@ impl Rig2d {
                 self.view.request_fit();
                 ui.close();
             }
-            if menu_item_icon(ui, tick(!self.clean, "eye"), theme::INFO, "Helpers   H").on_hover_text("Show or hide everything drawn on top of the picture: bones, meshes, handles, gizmos.").clicked() {
+            if menu_item_icon(ui, tick(!self.clean, "eye"), theme::INFO, "Helpers   H")
+                .on_hover_text("Show or hide everything drawn on top of the picture: bones, meshes, handles, gizmos.")
+                .clicked()
+            {
                 self.clean = !self.clean;
             }
-            if menu_item_icon(ui, tick(self.mini.on, "play"), theme::GROUP_6, "Mini preview   P").on_hover_text("A small floating window that plays the current animation on its own loop while you keep editing.").clicked() {
+            if menu_item_icon(ui, tick(self.mini.on, "play"), theme::GROUP_6, "Mini preview   P")
+                .on_hover_text("A small floating window that plays the current animation on its own loop while you keep editing.")
+                .clicked()
+            {
                 self.mini.on = !self.mini.on;
             }
             let simple = self.qa.simple;
-            if menu_item_icon(ui, tick(simple, "sparkle"), theme::GROUP_7, "Simple mode").on_hover_text("Only the basics for emotes and quick animations. Click again for every tool.").clicked() {
+            if menu_item_icon(ui, tick(simple, "sparkle"), theme::GROUP_7, "Simple mode")
+                .on_hover_text("Only the basics for emotes and quick animations. Click again for every tool.")
+                .clicked()
+            {
                 self.set_simple(!simple);
             }
         });
@@ -151,7 +224,8 @@ impl Rig2d {
 
     /// The Clips tab beside the timeline: every clip, click to open it, drag to reorder.
     pub(super) fn clips_tab(&mut self, ui: &mut egui::Ui) {
-        let anims: Vec<(u32, String)> = self.doc.as_ref().map(|d| d.anims.iter().map(|a| (a.id, a.name.clone())).collect()).unwrap_or_default();
+        let anims: Vec<(u32, String)> =
+            self.doc.as_ref().map(|d| d.anims.iter().map(|a| (a.id, a.name.clone())).collect()).unwrap_or_default();
         let (pick, drop) = timeline::clip_list(ui, &anims, self.anim);
         if let Some(id) = pick {
             self.anim = Some(id);

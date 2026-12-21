@@ -170,7 +170,6 @@ impl Rig2d {
         });
     }
 
-
     pub(super) fn coach(&self) -> String {
         if self.doc.is_none() {
             return if self.loading.is_some() {

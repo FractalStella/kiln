@@ -1087,11 +1087,12 @@ impl Rig2d {
             .show(ui, |ui| {
                 let id = ui.make_persistent_id("rig_timeline_tab");
                 let active = ui.data(|d| d.get_temp::<usize>(id)).unwrap_or(0);
-                let out = crate::ui::dock::show(ui, &PanelSpec { active, ..spec("rig_timeline", TIMELINE_TABS) }, Default::default(), |ui| {
-                    egui::Frame::NONE.inner_margin(egui::Margin::same(theme::size::GAP_S as i8)).show(ui, |ui| {
-                        if active == 0 { self.timeline(ui) } else { self.clips_tab(ui) }
+                let out =
+                    crate::ui::dock::show(ui, &PanelSpec { active, ..spec("rig_timeline", TIMELINE_TABS) }, Default::default(), |ui| {
+                        egui::Frame::NONE
+                            .inner_margin(egui::Margin::same(theme::size::GAP_S as i8))
+                            .show(ui, |ui| if active == 0 { self.timeline(ui) } else { self.clips_tab(ui) });
                     });
-                });
                 if let Some(i) = out.picked {
                     ui.data_mut(|d| d.insert_temp(id, i));
                 }
