@@ -11,6 +11,7 @@ pub mod lower;
 pub mod names;
 pub mod parse;
 pub mod strict;
+pub mod syntax;
 pub mod types;
 pub mod warning_ignore_edit;
 pub mod warnings;

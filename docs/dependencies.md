@@ -33,6 +33,7 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | resvg | 0.45 | Apache-2.0/MIT | SVG renderer and parser | draws SVG pictures in Vector and Forge; reads SVG files into Vector (its text feature adds fontdb, rustybuzz and three unicode crates, all MIT/Apache) |
 | rfd | 0.17 | MIT | native file dialogs | native file dialogs |
 | roxmltree | 0.20 | MIT/Apache-2.0 | XML reader | reading Word files (Scribe) and XLIFF translations (Forge) |
+| rowan | 0.17 | MIT/Apache-2.0 | lossless syntax tree (rust-analyzer's) | Ember's syntax tree: keeps comments and spacing, error nodes, text ranges (owner approved 2026-12-21) |
 | rtrb | 0.4 | MIT/Apache-2.0 | lock-free ring buffer | real-time audio buffer |
 | rusqlite | 0.41 | MIT | SQLite database | SQLite: PureRef boards (.pur), brush files (.sut) |
 | rustls | 0.23 | Apache-2.0/ISC/MIT | TLS (encrypted connections) | HTTPS for testing web exports on phones (Forge web export: Also over HTTPS) |
