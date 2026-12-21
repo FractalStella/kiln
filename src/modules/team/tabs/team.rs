@@ -178,19 +178,20 @@ impl Tab for TeamTab {
                             }
                         }
                         Some(login) => {
-                            let shown = if login.is_empty() { "GitHub connected".to_string() } else { format!("GitHub: @{login}") };
-                            let tip = if login.is_empty() {
-                                "Signed in to GitHub. Click to fill in your own name, e-mail and handle, and mark that person as you"
-                                    .to_string()
-                            } else {
-                                format!(
-                                    "Signed in to GitHub as @{login}. Click to fill in your own name, e-mail and handle, and mark that person as you"
+                            let shown = if login.is_empty() { "Signed in to GitHub".to_string() } else { format!("@{login}") };
+                            ui.label(egui::RichText::new(shown).color(theme::TEXT_SECONDARY))
+                                .on_hover_text("The GitHub account Kiln is signed in with");
+                            if !known_me
+                                && theme::quiet_button(
+                                    ui,
+                                    "Add me from GitHub",
+                                    "Fills in your own name, e-mail and handle, and marks that person as you",
                                 )
-                            };
-                            if theme::quiet_button(ui, &shown, &tip).clicked() {
+                                .clicked()
+                            {
                                 connect = true;
                             }
-                            if theme::quiet_button(ui, "Change account", "Sign in to GitHub as someone else").clicked() {
+                            if theme::quiet_button(ui, "Change GitHub account", "Sign in to GitHub as someone else").clicked() {
                                 change = true;
                             }
                         }
@@ -234,7 +235,7 @@ impl Tab for TeamTab {
             from_github = slug.is_some();
         }
         if change {
-            crate::github_login::ask_then("Sign in with the GitHub account you want to use", "team_connect");
+            crate::github_login::ask("Sign in with the GitHub account you want to use");
         }
         if connect || from_github {
             let token = crate::modules::git::tabs::projects::net::load().token;

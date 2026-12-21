@@ -41,6 +41,7 @@ static READY: Mutex<Vec<&'static str>> = Mutex::new(vec![]);
 pub fn generation() -> u64 {
     SIGNED_IN.load(Ordering::Relaxed)
 }
+// generation() counts sign-outs too, so tabs holding the GitHub config reload it.
 pub fn signed_out() {
     SIGNED_IN.fetch_add(1, Ordering::Relaxed);
 }
