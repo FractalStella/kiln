@@ -79,6 +79,8 @@ pub fn dab(x: f32, y: f32, r: f32, alpha: f32, cap: f32, col: [f32; 3], hard: f3
         fx: false,
         fy: false,
         col,
+        // One colour: these engines draw no gradient tips or colour sources.
+        col2: col,
         g: (x, y),
         turn: 0.0,
         depth: 0.0,
