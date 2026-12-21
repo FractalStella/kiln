@@ -314,6 +314,7 @@ fn the_blending_brush_covers_when_pressed_and_blends_when_light() {
         pic.get(40, 16)
     };
     let (hard, light) = (across(1.0), across(0.1));
-    assert!(hard[2] > 200 && hard[0] < 60, "a hard press lays the blue: {hard:?}");
+    // Even a hard press blends in a little of the canvas, as Krita's Wet Paint does (owner, 2026-12-21).
+    assert!(hard[2] > 200 && hard[0] < 90, "a hard press lays mostly the blue: {hard:?}");
     assert!(light[0] > 150, "a light touch keeps mostly the red under it: {light:?}");
 }

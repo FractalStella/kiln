@@ -70,6 +70,9 @@ pub struct Wet {
 
 /// The most drag a brush can have: at 1 the colour would never change, however far the stroke goes.
 const MAX_DRAG: f32 = 0.97;
+/// How much of the reservoir's paint the bristles take on per brush width moved (a quarter of it per stamp a
+/// quarter of a width apart).
+const FEED: f32 = 1.0;
 /// How fast the reservoir empties: it falls by a factor of e every 1 / (2 * USE_UP) = 25 brush widths.
 const USE_UP: f32 = 0.02;
 
@@ -184,14 +187,17 @@ impl Wet {
                 // The more the stroke moves, the more of the picture's colour the bristles take on; water helps it.
                 let keep = self.drag.powf((k * if c_loaded { 2.0 } else { 4.0 }).max(0.0));
                 let mut refresh = (1.0 - keep) * self.pickup;
-                refresh += (1.0 - refresh) * self.dilution * 0.5;
+                // Water thins the paint as the brush moves, not per stamp, so the spacing does not change the mix.
+                refresh += (1.0 - refresh) * self.dilution * 0.5 * (k * 4.0).min(1.0);
                 let mut c = self.carry.unwrap_or(Carry { colour: paint, cover: 0.0, load: 0.0 });
                 // Bare canvas has no colour to give: only covered canvas mixes in.
                 c.colour = self.mix(c.colour, seen, refresh * seen_cover);
                 // Paint in the reservoir keeps the bristles covered: only what is not fed from it fades to the canvas.
                 c.cover += (seen_cover - c.cover) * refresh * (1.0 - c.load);
                 if c.load > 0.0 {
-                    let feed = c.load * (k * 4.0).min(1.0) * 0.5 * self.feed;
+                    // Twice what the canvas gives a loaded brush at full drag, so a loaded brush keeps its own
+                    // colour as Krita's and real paint do, and only tints with what it passes over.
+                    let feed = c.load * (k * 4.0).min(1.0) * FEED * self.feed;
                     c.colour = self.mix(c.colour, paint, feed);
                     c.cover += (1.0 - c.cover) * feed;
                     if !self.endless {

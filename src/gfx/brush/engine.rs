@@ -61,6 +61,12 @@ pub struct Dab {
     pub depth: f32,
     pub stroke: u8,
     pub dual: bool,
+    /// The edge's hardness for this stamp, 0 to 1 (the Hardness setting through its dynamics).
+    pub hard: f32,
+    /// Picks this stamp's random rough edge and speckle, so each stamp breaks up differently.
+    pub seed: u32,
+    /// From this stamp back to the last one, in pixels: where a smearing brush reads the picture it pushes here.
+    pub back: (f32, f32),
 }
 
 struct Rng(u32);
@@ -72,6 +78,32 @@ impl Rng {
         (self.0 >> 8) as f32 / 16_777_216.0
     }
 }
+
+/// A random number 0..1 that only depends on its inputs, for patterns drawn the same every time a stamp is laid.
+fn hash01(x: i32, y: i32, seed: u32) -> f32 {
+    let mut h = (x as u32).wrapping_mul(0x8DA6_B343) ^ (y as u32).wrapping_mul(0xD816_3841) ^ seed.wrapping_mul(0xCB1A_B31F);
+    h ^= h >> 13;
+    h = h.wrapping_mul(0x5BD1_E995);
+    h ^= h >> 15;
+    (h >> 8) as f32 / 16_777_216.0
+}
+
+/// How far a stamp's rough edge pushes out (above 0) or pulls in at the angle `a` (radians), -0.5..0.5 before
+/// `amount`: two rings of smooth random bumps that close up around the tip, different for every `seed`.
+fn rough_edge(a: f32, seed: u32) -> f32 {
+    let ring = |lobes: i32, salt: u32| {
+        let t = (a / std::f32::consts::TAU + 0.5) * lobes as f32;
+        let i = t.floor() as i32;
+        let f = t - i as f32;
+        let f = f * f * (3.0 - 2.0 * f);
+        let at = |k: i32| hash01(k.rem_euclid(lobes), 0, seed ^ salt);
+        at(i) + (at(i + 1) - at(i)) * f - 0.5
+    };
+    ring(7, 0x51) * 0.7 + ring(29, 0xA3) * 0.3
+}
+
+/// How much bigger a rough edge can make a stamp, at full Rough edge.
+const ROUGH_REACH: f32 = 0.3;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Look {
@@ -224,7 +256,50 @@ pub struct Planner {
     stroke_hsv: [f32; 3],
     stroke_jit: [f32; 3],
     wet: Option<Wet>,
+    /// A bristle brush's hairs, the same for the whole stroke; empty for other brushes.
+    hairs: Vec<Hair>,
+    /// The stroke's seed, which with a stamp's number picks its rough edge and speckle without drawing a random
+    /// number (other brushes keep their stamps).
+    seed: u32,
+    /// Where the last stamp went, for a smearing brush.
+    last_xy: Option<(f32, f32)>,
 }
+
+/// One hair of a bristle brush: where it sits in the tip (a unit disc), how wide it is and how long its paint
+/// lasts next to the others, and its own colour jitter.
+#[derive(Clone, Copy, Debug)]
+struct Hair {
+    u: f32,
+    v: f32,
+    width: f32,
+    ink: f32,
+    jit: [f32; 3],
+}
+
+/// The hairs of a bristle brush, spread evenly over the tip (a sunflower spiral) and moved about by Unevenness.
+fn hairs(app: u8, b: &Brush, rng: &mut Rng) -> Vec<Hair> {
+    if app != KILN || !b.on(app, key::BRISTLES_ON) || b.on(app, key::SPRAY_ON) {
+        return vec![];
+    }
+    let n = b.num(app, key::BRISTLE_COUNT).round().clamp(2.0, 200.0) as usize;
+    let jit = b.num(app, key::BRISTLE_JIT) / 100.0;
+    let golden = std::f32::consts::PI * (3.0 - 5f32.sqrt());
+    (0..n)
+        .map(|i| {
+            let r = ((i as f32 + 0.5) / n as f32).sqrt();
+            let a = i as f32 * golden;
+            let push = jit / (n as f32).sqrt();
+            let u = (r * a.cos() + (rng.f() - 0.5) * 2.0 * push).clamp(-1.0, 1.0);
+            let v = (r * a.sin() + (rng.f() - 0.5) * 2.0 * push).clamp(-1.0, 1.0);
+            let width = 1.0 + (rng.f() - 0.5) * jit;
+            let ink = (1.0 + (rng.f() - 0.5) * 1.6 * jit).max(0.1);
+            Hair { u, v, width, ink, jit: [rng.f() - 0.5, rng.f() - 0.5, rng.f() - 0.5] }
+        })
+        .collect()
+}
+
+/// How far, in brush sizes, a bristle brush's hairs carry paint at Runs dry 1 % (100 % runs dry in about 2).
+const HAIR_REACH: f32 = 60.0;
 
 impl Planner {
     /// `seed` picks the stroke's random numbers: mirrored copies of one stroke share it, so they match.
@@ -237,6 +312,7 @@ impl Planner {
             (rng.f() - 0.5) * (b.num(app, key::PC_STROKE_BRI) - b.num(app, key::PC_STROKE_DARK)) / 100.0,
         ];
         let stroke_jit = [rng.f() - 0.5, rng.f() - 0.5, rng.f() - 0.5];
+        let hairs = hairs(app, b, &mut rng);
         Planner {
             app,
             rng,
@@ -253,6 +329,9 @@ impl Planner {
             stroke_hsv,
             stroke_jit,
             wet: Wet::of(app, b),
+            hairs,
+            seed,
+            last_xy: None,
         }
     }
 
@@ -311,7 +390,12 @@ impl Planner {
                 (CSP, 2) => 25.0,
                 _ => b.num(self.app, key::SPACING),
             };
-            self.at += (spacing / 100.0 * s).max(0.5);
+            let mut step = spacing / 100.0 * s;
+            if !self.hairs.is_empty() {
+                // Each hair draws a line: its stamps sit closer than its own width, whatever the brush's spacing.
+                step = step.min(s * b.num(self.app, key::BRISTLE_SIZE) / 100.0 * 0.35);
+            }
+            self.at += step.max(0.5);
             self.idx += 1;
         }
         if b.on(self.app, key::DUAL_ON) {
@@ -339,6 +423,9 @@ impl Planner {
                         depth: 0.0,
                         stroke: 0,
                         dual: true,
+                        hard: 1.0,
+                        seed: 0,
+                        back: (0.0, 0.0),
                     });
                 }
                 self.dual_at += step;
@@ -355,6 +442,8 @@ impl Planner {
     /// The stamps at one spacing step; returns the stamp size, which sets the gap to the next one.
     fn stamp(&mut self, b: &Brush, look: &Look, pt: Pt, under: &Under, out: &mut Vec<Dab>) -> f32 {
         let (app, at, idx, dir) = (self.app, self.at, self.idx, self.dir);
+        let back = self.last_xy.map_or((0.0, 0.0), |(x, y)| (x - pt.x, y - pt.y));
+        self.last_xy = Some((pt.x, pt.y));
         let kiln = app == KILN;
         let size = b.num(app, key::SIZE) * self.scale;
         // Unknown while drawing: a stroke is guessed at 30 brush sizes, and never shorter than drawn so far.
@@ -548,9 +637,13 @@ impl Planner {
         let moving = b.on(app, key::GRAIN_MOVING);
         // A grain fixed to the canvas cannot turn per stamp: it would tear where two stamps overlap.
         let turns = moving && app == KILN && b.on(app, key::GRAIN_TURN);
+        let hd = b.dynm(app, key::HARDNESS_DYN);
+        // Only a Hardness dynamic with a source draws a random number, so other brushes keep their stamps.
+        let hard = b.num(app, key::HARDNESS) / 100.0 * if hd.src != 0 { dynf(app, hd, &pt, rng.f(), idx, fade) } else { 1.0 };
+        let mut seed = self.seed.wrapping_mul(0x2C1B_3C6D) ^ (idx as u32).wrapping_mul(0x9E37_79B9);
         // Spray particles share one grain centre, so they all turn it by the stamp's angle, not each its own.
         let grain_turn = if turns { ang } else { 0.0 };
-        let dab = |x: f32, y: f32, r: f32, angle: f32, g: (f32, f32)| Dab {
+        let mut dab = |x: f32, y: f32, r: f32, angle: f32, g: (f32, f32)| Dab {
             x,
             y,
             r,
@@ -566,6 +659,12 @@ impl Planner {
             depth,
             stroke: 0,
             dual: false,
+            hard,
+            back,
+            seed: {
+                seed = seed.wrapping_add(0x6D2B_79F5);
+                seed
+            },
         };
         for _ in 0..n {
             let (mut x, mut y) = (pt.x, pt.y);
@@ -603,6 +702,27 @@ impl Planner {
                     };
                     out.push(dab(x + a.cos() * rr, y + a.sin() * rr, (ps * 0.5).max(0.3), pa, g));
                 }
+            } else if !self.hairs.is_empty() {
+                let (sin, cos) = ang.sin_cos();
+                let (r, wide) = (s * 0.5, s * b.num(app, key::BRISTLE_SIZE) / 100.0 * 0.5);
+                let dry = b.num(app, key::BRISTLE_DRY) / 100.0;
+                let reach = size * (2.0 + HAIR_REACH * (1.0 - dry) * (1.0 - dry));
+                let jit = b.num(app, key::BRISTLE_JIT) / 100.0;
+                let hsv = [b.num(app, key::HUE_JIT) / 100.0, b.num(app, key::SAT_JIT) / 50.0, b.num(app, key::BRI_JIT) / 50.0];
+                for h in &self.hairs {
+                    // Paint left on this hair: each runs out at its own pace, so the stroke breaks into streaks.
+                    // Squared, so a hair holds its paint for a while and then gives out.
+                    let ink = if dry > 0.0 { 1.0 - (at / (reach * h.ink)).powi(2) } else { 1.0 };
+                    if ink <= 0.0 {
+                        continue;
+                    }
+                    let (u, v) = (h.u * r, h.v * r * round);
+                    let (hx, hy) = (x + u * cos - v * sin, y + u * sin + v * cos);
+                    // Every hair holds a slightly different shade of the paint, more as the hairs are less even.
+                    let shade = hsv_jitter(col, h.jit[0] * hsv[0], h.jit[1] * hsv[1], h.jit[2] * (hsv[2] + 0.25 * jit));
+                    let d = dab(hx, hy, (wide * h.width).max(0.35), ang, g);
+                    out.push(Dab { cap: d.cap * ink, col: shade, ..d });
+                }
             } else {
                 out.push(dab(x, y, s * 0.5, ang, g));
             }
@@ -618,6 +738,9 @@ pub struct Px {
     pub a: f32,
     pub c: [f32; 3],
     pub dual: f32,
+    /// The pixel holds the whole picture there, not paint laid over it: a smearing brush moved it here, so `a` and
+    /// `c` replace what was under the stroke.
+    pub whole: bool,
 }
 
 /// Where `paint` lays a stroke down: a whole picture (`Buf`) or only the pixels a stroke touches (Paint).
@@ -626,6 +749,8 @@ pub trait Store {
     /// None where the stroke may not paint (outside a selection).
     fn get(&mut self, x: usize, y: usize) -> Option<Px>;
     fn set(&mut self, x: usize, y: usize, px: Px);
+    /// The picture at (x, y) as it stands now, stroke included, premultiplied: what a smearing brush pushes along.
+    fn shown(&mut self, x: usize, y: usize) -> Option<[f32; 4]>;
 }
 
 pub struct Buf {
@@ -646,11 +771,16 @@ impl Store for Buf {
     }
     fn get(&mut self, x: usize, y: usize) -> Option<Px> {
         let i = y * self.w + x;
-        Some(Px { a: self.a[i], c: self.c[i], dual: self.dual[i] })
+        Some(Px { a: self.a[i], c: self.c[i], dual: self.dual[i], whole: false })
     }
     fn set(&mut self, x: usize, y: usize, px: Px) {
         let i = y * self.w + x;
         (self.a[i], self.c[i], self.dual[i]) = (px.a, px.c, px.dual);
+    }
+    fn shown(&mut self, x: usize, y: usize) -> Option<[f32; 4]> {
+        let i = y * self.w + x;
+        let c = self.c[i];
+        Some([c[0], c[1], c[2], self.a[i]])
     }
 }
 
@@ -847,7 +977,11 @@ pub fn paint_on<S: Store>(
 ) -> Option<(usize, usize, usize, usize)> {
     let kiln = app == KILN;
     let round_tip = app != PC && b.pick(app, key::TIP_KIND) == super::settings::ROUND_TIP;
-    let hard = b.num(app, key::HARDNESS) / 100.0;
+    let rough = if kiln { b.num(app, key::EDGE_ROUGH) / 100.0 } else { 0.0 };
+    let speckle = if kiln { b.num(app, key::SPECKLE) / 100.0 } else { 0.0 };
+    let smear = if kiln { b.num(app, key::SMEAR) / 100.0 } else { 0.0 };
+    let soften = b.num(app, key::WET_BLUR) / 100.0;
+    let mut moved: Vec<(usize, usize, [f32; 4])> = vec![];
     let grain_on = b.on(app, key::GRAIN_ON);
     let grain = Grain::new(app, b);
     let invert = b.on(app, key::PC_INVERT_SHAPE);
@@ -859,13 +993,17 @@ pub fn paint_on<S: Store>(
     let mut cover: Vec<f32> = vec![];
     for d in dabs {
         let smooth_round = kiln && round_tip && !d.dual;
+        let hard = d.hard;
+        let speck = (d.r / 24.0).max(1.0) as i32;
+        let rough = if d.dual { 0.0 } else { rough };
         let (s, c) = d.angle.sin_cos();
         let ry = (d.r * d.round).max(0.3);
         // The box around the tip turned by its angle (a round tip's edge reaches half a pixel past its radius).
+        let grow = 1.0 + rough * ROUGH_REACH;
         let (ex, ey) = if smooth_round {
-            (d.r.max(0.4) + 1.0, d.r.max(0.4) + 1.0)
+            (d.r.max(0.4) * grow + 1.0, d.r.max(0.4) * grow + 1.0)
         } else {
-            (d.r * c.abs() + ry * s.abs() + 1.0, d.r * s.abs() + ry * c.abs() + 1.0)
+            ((d.r * c.abs() + ry * s.abs()) * grow + 1.0, (d.r * s.abs() + ry * c.abs()) * grow + 1.0)
         };
         let reach2 = ex * ex;
         let (x0, x1) = (((d.x - ex).floor() as i32).max(0), ((d.x + ex).ceil() as i32).min(w as i32 - 1));
@@ -882,9 +1020,18 @@ pub fn paint_on<S: Store>(
         // How much the stamp covers at a pixel after tip, grain and paper, or SKIP where it lays nothing. It reads
         // only the stamp and the pictures, so a big stamp's pixels are worked out on every core.
         let at = |x: usize, y: usize| -> f32 {
-            let (dx, dy) = (x as f32 + 0.5 - d.x, y as f32 + 0.5 - d.y);
+            let (mut dx, mut dy) = (x as f32 + 0.5 - d.x, y as f32 + 0.5 - d.y);
             if smooth_round && dx * dx + dy * dy > reach2 {
                 return SKIP;
+            }
+            if rough > 0.0 {
+                // A rough edge reads the tip nearer its middle where the edge pushes out, further where it pulls in.
+                // The bumps are placed in the tip's own turn, so a mirrored stamp mirrors them.
+                let (tx, ty) = (dx * c + dy * s, -dx * s + dy * c);
+                let a = ty.atan2(tx) * if d.fx != d.fy { -1.0 } else { 1.0 };
+                let k = 1.0 / (1.0 + rough_edge(a, d.seed) * rough * ROUGH_REACH * 2.0);
+                dx *= k;
+                dy *= k;
             }
             let mut lx = (dx * c + dy * s) / d.r;
             let mut ly = (-dx * s + dy * c) / ry;
@@ -918,6 +1065,10 @@ pub fn paint_on<S: Store>(
             }
             if d.dual {
                 return m;
+            }
+            // Specks a pixel wide on small stamps, a little bigger on big ones, so they read as texture, not noise.
+            if speckle > 0.0 && hash01(x as i32 / speck, y as i32 / speck, d.seed) < speckle * 0.85 {
+                return SKIP;
             }
             if aa == 0 {
                 m = if m > 0.5 { 1.0 } else { 0.0 };
@@ -967,6 +1118,10 @@ pub fn paint_on<S: Store>(
             cover.par_chunks_mut(bw).enumerate().for_each(fill);
         } else {
             cover.chunks_mut(bw).enumerate().for_each(fill);
+        }
+        if smear > 0.0 && !d.dual {
+            smear_stamp(buf, d, &cover, (x0, y0, x1, y1), smear, soften, &mut moved);
+            continue;
         }
         for y in y0..=y1 {
             for x in x0..=x1 {
@@ -1034,10 +1189,92 @@ pub fn paint_on<S: Store>(
     touched
 }
 
+/// Lays one stamp of a smearing brush: each pixel the stamp covers (`cover`, over the box `x0..=x1`, `y0..=y1`)
+/// moves towards the picture where the last stamp was, by the stamp's strength times `smear`. With `soften` it reads
+/// an average around that point, so the picture blurs as it is pushed. All reads come before any write, so a stamp
+/// moves the picture as it was. `moved` is scratch space kept between stamps.
+fn smear_stamp<S: Store>(
+    buf: &mut S,
+    d: &Dab,
+    cover: &[f32],
+    (x0, y0, x1, y1): (usize, usize, usize, usize),
+    smear: f32,
+    soften: f32,
+    moved: &mut Vec<(usize, usize, [f32; 4])>,
+) {
+    let (w, h) = buf.size();
+    let bw = x1 - x0 + 1;
+    let reach = soften * d.r * SMEAR_SOFT_REACH;
+    // The picture at a point between pixels: bilinear, so a slow push moves it smoothly.
+    let read = |buf: &mut S, fx: f32, fy: f32| -> Option<[f32; 4]> {
+        let (fx, fy) = ((fx - 0.5).clamp(0.0, (w - 1) as f32), (fy - 0.5).clamp(0.0, (h - 1) as f32));
+        let (ix, iy) = (fx.floor() as usize, fy.floor() as usize);
+        let (tx, ty) = (fx - ix as f32, fy - iy as f32);
+        let (jx, jy) = ((ix + 1).min(w - 1), (iy + 1).min(h - 1));
+        let (p00, p10, p01, p11) = (buf.shown(ix, iy)?, buf.shown(jx, iy)?, buf.shown(ix, jy)?, buf.shown(jx, jy)?);
+        Some(std::array::from_fn(|k| {
+            let top = p00[k] + (p10[k] - p00[k]) * tx;
+            let bottom = p01[k] + (p11[k] - p01[k]) * tx;
+            top + (bottom - top) * ty
+        }))
+    };
+    let strength = (d.alpha.min(1.0) * d.cap * smear).clamp(0.0, 1.0);
+    moved.clear();
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            let m = cover[(y - y0) * bw + x - x0];
+            if m < 0.0 {
+                continue;
+            }
+            let Some(here) = buf.shown(x, y) else { continue };
+            let (sx, sy) = (x as f32 + 0.5 + d.back.0, y as f32 + 0.5 + d.back.1);
+            let src = if reach >= 0.5 {
+                // The middle and a ring of eight points around it.
+                let mut sum = [0.0f32; 4];
+                let mut n = 0.0;
+                for k in 0..9 {
+                    let (ox, oy) = if k == 0 {
+                        (0.0, 0.0)
+                    } else {
+                        let a = k as f32 / 8.0 * std::f32::consts::TAU;
+                        (a.cos() * reach, a.sin() * reach)
+                    };
+                    if let Some(p) = read(buf, sx + ox, sy + oy) {
+                        (0..4).for_each(|i| sum[i] += p[i]);
+                        n += 1.0;
+                    }
+                }
+                if n == 0.0 { here } else { sum.map(|v| v / n) }
+            } else {
+                read(buf, sx, sy).unwrap_or(here)
+            };
+            let t = m.min(1.0) * strength;
+            moved.push((x, y, std::array::from_fn(|k| here[k] + (src[k] - here[k]) * t)));
+        }
+    }
+    for &(x, y, p) in moved.iter() {
+        if let Some(mut px) = buf.get(x, y) {
+            px.a = p[3];
+            px.c = [p[0], p[1], p[2]];
+            px.whole = true;
+            buf.set(x, y, px);
+        }
+    }
+}
+
+/// How far around the point it reads a smearing brush looks at full Wet blur, in tip radii.
+const SMEAR_SOFT_REACH: f32 = 0.35;
+
 /// How far the Blur brush reaches, as a fraction of its size at full strength.
 const BLUR_REACH: f32 = 0.25;
 /// The most pixels a blur reaches.
 const BLUR_MOST: usize = 64;
+
+/// Whether the brush lays no paint of its own and only moves or blends what is there: a wet brush with no paint
+/// loaded (Blender) or a smearing brush (Smudge, Blur).
+pub fn carries_no_paint(app: u8, b: &Brush) -> bool {
+    app == KILN && ((b.on(app, key::WET_ON) && b.num(app, key::WET_LOAD) <= 0.0) || b.num(app, key::SMEAR) > 0.0)
+}
 
 /// The Blur brush's radius in pixels, or None for a brush that is not a pure blur (no paint of its own, no drag).
 pub fn blur_radius(app: u8, b: &Brush) -> Option<usize> {
@@ -1357,7 +1594,7 @@ pub fn compose(app: u8, b: &Brush, bufs: &[Buf], look: &Look, done: &[bool], sca
             if let Some(p) = &paper {
                 al = settle(al, gran, p.height(x as f32 + 0.5, y as f32 + 0.5));
             }
-            let col = lit(colour(&Px { a: buf.a[i], c: buf.c[i], dual: 0.0 }, dark[i]), shade[i]);
+            let col = lit(colour(&Px { a: buf.a[i], c: buf.c[i], ..Px::default() }, dark[i]), shade[i]);
             if look.bg == 3 {
                 out[o..o + 4].copy_from_slice(&[
                     (col[0] * 255.0) as u8,

@@ -665,6 +665,10 @@ impl Stroke {
                     }
                     let Some(cell) = cells.get(px, py) else { continue };
                     let i = y * w + x;
+                    if cell.px.whole {
+                        out.push((px, py, whole(cell.px)));
+                        continue;
+                    }
                     let mut al = fin.alpha(a[i], px as usize, py as usize);
                     if let Some(t) = &tex {
                         al = engine::settle(al, gran, t.height(px as f32 + 0.5, py as f32 + 0.5));
@@ -798,6 +802,26 @@ impl Store for Cells<'_> {
             cell.px = px;
         }
     }
+    fn shown(&mut self, x: usize, y: usize) -> Option<[f32; 4]> {
+        self.get(x, y)?;
+        let cell = self.cells.get(x as i32, y as i32)?;
+        if cell.px.whole {
+            return Some([cell.px.c[0], cell.px.c[1], cell.px.c[2], cell.px.a]);
+        }
+        // Only smearing brushes read the picture back, and they write whole pixels: anything else is the base.
+        let a = cell.base[3] as f32 / 255.0;
+        let c = |k: usize| cell.base[k] as f32 / 255.0 * a;
+        Some([c(0), c(1), c(2), a])
+    }
+}
+
+/// A pixel a smearing brush moved here (premultiplied, 0 to 1), as straight 8-bit colour.
+fn whole(px: Px) -> [u8; 4] {
+    if px.a <= 0.0 {
+        return [0; 4];
+    }
+    let c = px.c.map(|v| (v / px.a * 255.0).round().clamp(0.0, 255.0) as u8);
+    [c[0], c[1], c[2], (px.a * 255.0).round().clamp(0.0, 255.0) as u8]
 }
 
 /// `under` moved towards `blurred` (premultiplied, 0 to 1) by `amount`.
