@@ -14,12 +14,12 @@ One line per tool in tools/.
 - `kitcheck.sh`: check that every game package in godot/addons/ parses; run after editing them.
 - `eframe.sh update VERSION | save | diff`: Kiln's patched eframe (vendor/eframe = crates.io release + vendor/eframe.patch). `update` fetches a release, re-applies the patch and moves the egui family in Cargo.toml and Cargo.lock; `save` rewrites the patch after a hand edit; see docs/dependencies.md.
 - `build_windows.sh`: cross-build Kiln for Windows on Linux with llvm-mingw (release.sh uses it).
-- `build_engine.sh linuxbsd|windows`: apply godot/patches to a Godot 4.7 checkout (`GODOT_SRC`, required) and build the engine there (`KILN_MONO=yes`: the C# engine), incrementally; writes bin/kiln-patches.txt (an id of every patch file but README.md); Kiln refuses an engine whose id differs from its own. Run it after pulling changes to godot/patches.
-- `build_engine_linux.sh` / `build_engine_windows.sh`: clone Godot 4.7 if needed, build with build_engine.sh, and pack the engine as a download.
+- `build_engine.sh linuxbsd|windows`: apply godot/patches to a Godot checkout (version in godot/patches/VERSION) (`GODOT_SRC`, required) and build the engine there (`KILN_MONO=yes`: the C# engine), incrementally; writes bin/kiln-patches.txt (an id of every patch file but README.md); Kiln refuses an engine whose id differs from its own. Run it after pulling changes to godot/patches.
+- `build_engine_linux.sh` / `build_engine_windows.sh`: clone Godot (godot/patches/VERSION) if needed, build with build_engine.sh, and pack the engine as a download.
 - `build_templates.sh`: build Kiln's export templates (Linux, Windows, web, Android and the slim 2D players; KILN_TEMPLATES_PLATFORMS picks some) from the patched engine into dist/templates; fetches Emscripten and the Android SDK into ../toolchains the first time (Android also needs Java 17).
 - `slim_templates.sh [2d|small] [linux|windows]`: build a smaller release template without 3D/VR (2d) or a few modules (small).
 - `setup.sh`: run once on a new machine before `check.sh` (not in cloud sessions, which use CI): installs the system libraries CI uses (apt), fetches Godot's docs when there is no ../godot-src, and says when the engine for kitcheck/gdcheck is missing.
-- `fetch_godot_docs.sh`: download Godot 4.7's class reference and editor icons for the build script (build/) (not needed with ../godot-src).
+- `fetch_godot_docs.sh`: download the class reference of the Godot in godot/patches/VERSION and editor icons for the build script (build/) (not needed with ../godot-src).
 - `build_icon_font.py`: rebuild Kiln's icon font from pinned Noto fonts.
 - `test.sh [--changed|<module>|engine|shared|window|all|<path>]`: run the tests for one part (docs/testing.md); each window and engine test runs in its own sealed process, four at a time; logs in target/test-logs. `KILN_TEST_PLAN=1` prints what would run.
 - `view_parity.py 2d|3d`: compare Forge's editor view with the running game, no window (needs KILN_GODOT).

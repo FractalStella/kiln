@@ -83,6 +83,12 @@ Never claim these work. Add a line the same turn something is skipped, stubbed o
 
 - 2026-12-14 (redesign step 13, Level, branch claude/redesign-step13): the four-view order and framing, pane labels, the Checker dock and the World and Camera menus are only compiled and unit-tested headless, never seen on screen. Not built from M-Level.png: view label pills with icons and the Textured/Fly F chips, the object labels drawn in the views (Player spawn, Button...), the 1 view/4 views switch inside the tool bar row (stays in the top bar), the Checker rows showing a green ok line for passed checks, door/button link marks in the Outliner, the tool row W/D readout. Checker dock shows only while Check is on (button or F7). Ember cards for Level were not read (the Ember host timed out).
 
+## Godot 4.8 (2026-12-21, branch claude/project-thread-9339r2): compiled only
+- No 4.8 engine, template or C# pack built yet. The patches apply and Kiln's C++ (kiln/, module/) and the patched Godot files pass `g++ -fsyntax-only` with the Linux editor defines; the module also passes without TOOLS_ENABLED (as templates build it; KilnLint has no completion, hints or lookup there). The Windows files (godot_windows.cpp, Windows branches of kiln/) were not checked.
+- KilnLint completion, hints and lookup now go through GDScriptEditorLanguage (editor builds only): never run.
+- Forge's "New" resource menu takes every class of Godot 4.8's hint lists ("BoxMesh,...,Mesh"; props.gd `_api_resclasses`): parse-checked with stock 4.8, never run.
+- Godot 4.8 behaviour changes not looked at in Kiln: the built-in Alt+Enter fullscreen shortcut inside a game played in Forge, Balloon focus and joypad-on-unfocused defaults for new games, Android build folder move (Gradle builds).
+
 ## Game packages (godot/addons): none checked in a real game
 Every package below is only written or reviewed, never played in a running game by a person, and none was parse-checked or run in the kit fixture since the package move (2026-12-09, branch addons; CI not running, no engine in the cloud). Check each in a game, then delete its line here.
 - `kiln_achievements` (Achievements)

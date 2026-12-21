@@ -247,13 +247,18 @@ func _api_new_res_file(a):
 		return _err("Could not save: " + error_string(error))
 	return _ok({"path": path})
 
+# a[0] is a resource property's hint string: one class, or since Godot 4.8 often every class it takes ("BoxMesh,...,Mesh").
 func _api_resclasses(a):
-	var out := []
-	for c in ClassDB.get_inheriters_from_class(a[0]):
-		if ClassDB.can_instantiate(c):
-			out.append(c)
-	if ClassDB.can_instantiate(a[0]):
-		out.append(a[0])
+	var found := {}
+	for base in str(a[0]).split(",", false):
+		if not ClassDB.class_exists(base):
+			continue
+		if ClassDB.can_instantiate(base):
+			found[base] = true
+		for c in ClassDB.get_inheriters_from_class(base):
+			if ClassDB.can_instantiate(c):
+				found[c] = true
+	var out := found.keys()
 	out.sort()
 	return {"classes": out}
 

@@ -17,7 +17,7 @@ The modules cover 3D modelling and levels, 2D rigging, paint and pixel art, text
 - Not a set of separate apps that share a window: modules hand work to each other on their own.
 
 ## Editions
-- **Kiln Studio**: every module plus the game engine (a patched Godot 4.7, see `godot/patches/`).
+- **Kiln Studio**: every module plus the game engine (a patched Godot 4.8, see `godot/patches/`).
 - **Kiln**: the same modules without the engine.
 
 ## Build and install
