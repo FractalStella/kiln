@@ -46,9 +46,18 @@ pub struct TeamTab {
     from: Option<std::path::PathBuf>,
     fetching: Option<Fetched>,
     slug: (Option<std::path::PathBuf>, Option<String>),
+    github: (u64, Option<String>),
 }
 pub fn new() -> Box<dyn Tab> {
-    Box::new(TeamTab { team: team::load(), sel: 0, error: String::new(), from: team::source(), fetching: None, slug: (None, None) })
+    Box::new(TeamTab {
+        team: team::load(),
+        sel: 0,
+        error: String::new(),
+        from: team::source(),
+        fetching: None,
+        slug: (None, None),
+        github: (u64::MAX, None),
+    })
 }
 
 impl Tab for TeamTab {
@@ -77,6 +86,10 @@ impl Tab for TeamTab {
         let project = crate::workspace::current_folder();
         if self.slug.0 != project {
             self.slug = (project.clone(), project_slug());
+        }
+        if self.github.0 != crate::github_login::generation() {
+            let cfg = crate::modules::git::tabs::projects::net::load();
+            self.github = (crate::github_login::generation(), (!cfg.token.is_empty()).then_some(cfg.login));
         }
         if let Some(rx) = &self.fetching {
             match rx.try_recv() {
@@ -112,7 +125,9 @@ impl Tab for TeamTab {
             }
         }
         let mut connect = false;
+        let mut change = false;
         let mut from_github = false;
+        let signed_as = self.github.1.clone();
         let mut bring = false;
         let busy = self.fetching.is_some();
         let slug = self.slug.1.clone();
@@ -150,10 +165,36 @@ impl Tab for TeamTab {
                     .color(theme::TEXT_SECONDARY),
                 );
                 theme::enabled_group(ui, !busy, "Asking GitHub…", |ui| {
-                    if theme::quiet_button(ui, "Connect GitHub", "Fills in your own name, e-mail and handle, and marks that person as you")
-                        .clicked()
-                    {
-                        connect = true;
+                    match &signed_as {
+                        None => {
+                            if theme::quiet_button(
+                                ui,
+                                "Connect GitHub",
+                                "Fills in your own name, e-mail and handle, and marks that person as you",
+                            )
+                            .clicked()
+                            {
+                                connect = true;
+                            }
+                        }
+                        Some(login) => {
+                            let shown = if login.is_empty() { "Signed in to GitHub".to_string() } else { format!("@{login}") };
+                            ui.label(egui::RichText::new(shown).color(theme::TEXT_SECONDARY))
+                                .on_hover_text("The GitHub account Kiln is signed in with");
+                            if !known_me
+                                && theme::quiet_button(
+                                    ui,
+                                    "Add me from GitHub",
+                                    "Fills in your own name, e-mail and handle, and marks that person as you",
+                                )
+                                .clicked()
+                            {
+                                connect = true;
+                            }
+                            if theme::quiet_button(ui, "Change GitHub account", "Sign in to GitHub as someone else").clicked() {
+                                change = true;
+                            }
+                        }
                     }
                     if slug.is_some()
                         && theme::quiet_button(ui, "Add people from GitHub", "Everyone with access to this repository").clicked()
@@ -192,6 +233,9 @@ impl Tab for TeamTab {
         }
         if crate::github_login::ready("team_people") {
             from_github = slug.is_some();
+        }
+        if change {
+            crate::github_login::ask("Sign in with the GitHub account you want to use");
         }
         if connect || from_github {
             let token = crate::modules::git::tabs::projects::net::load().token;
@@ -308,6 +352,8 @@ impl Tab for TeamTab {
                             let r = ui.max_rect();
                             let shown = if self.slug.1.is_some() {
                                 &["Add people from GitHub", "Add person"][..]
+                            } else if self.github.1.is_some() {
+                                &["Add me from GitHub", "Add person"][..]
                             } else {
                                 &["Connect GitHub", "Add person"][..]
                             };

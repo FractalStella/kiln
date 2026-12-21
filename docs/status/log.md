@@ -28,3 +28,4 @@
 2026-12-21 Feature usage keeps only Kiln's own wording (build/labels.rs lists src literals); user-named controls count as "<kind> (your names)" or under ui::usage::as_one groups (Layer/Project/Folder rows marked); compiled only
 2026-12-21 Tests: Windows test runs that crash with an access violation now print the test, the faulting DLL and a backtrace in the job log, to find the intermittent crash.
 2026-12-21 Tests: the Windows unit-test crash is WARP (DirectX's software renderer on CI) racing when several GPU tests run at once; on Windows GPU tests now take turns.
+2026-12-21 Team: when signed in to GitHub the top bar shows "@login" as a label, "Add me from GitHub" (until you are marked) and "Change GitHub account" (sign-in window only); empty state says "Add me from GitHub"; Projects Sign out bumps github_login::generation so the Team tab notices.

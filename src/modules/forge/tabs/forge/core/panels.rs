@@ -2641,8 +2641,7 @@ fn effect_button(ui: &mut egui::Ui, acts: &mut Vec<Act>, bus: usize, slot: usize
     let name = effect["c"].as_str().unwrap_or("").trim_start_matches("AudioEffect").to_string();
     let enabled = effect["on"].as_bool().unwrap_or(true);
     let title = if enabled { format!("{name} ▾") } else { format!("{name} (off) ▾") };
-    let button = crate::theme::kit::MenuButton::new(title)
-        .config(egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside));
+    let button = crate::theme::kit::MenuButton::new(title).config(crate::theme::kit::settings_menu_config());
     button.ui(ui, |ui| {
         ui.set_min_width(300.0);
         let mut on = enabled;
