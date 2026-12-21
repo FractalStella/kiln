@@ -24,9 +24,27 @@ pub enum Tool {
     Move,
     /// Selects an area of similar colour (QA-0006).
     Wand,
+    /// Selects every pixel of the clicked colour wherever it is, lines or not (QA-0259, like Clip Studio's Select
+    /// Color Gamut).
+    ColourRange,
     /// Turns the view, not the picture: drag round the canvas centre, Shift snaps, double-click turns it upright (QA-0244).
     Rotate,
 }
+/// The picture a selection by colour reads (QA-0259, Clip Studio's "Refer multiple"). A reference layer, when one
+/// is set, is read instead of any of them, as Fill does.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum Sample {
+    /// The current layer alone.
+    #[default]
+    Layer,
+    /// Every layer as it shows.
+    Picture,
+    /// The layers of the folder holding the current layer, as they show together.
+    Folder,
+    /// The layers picked in the layer panel (Ctrl or Shift+click), as they show together.
+    Picked,
+}
+
 /// What kind of work a tool does. Every question about a tool (does it paint, select, take the symmetry...) is
 /// answered from its `ToolSpec`, never from a written list of tools.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -152,7 +170,7 @@ use crate::ui::actions::Action;
 use egui::{Key, Modifiers as M};
 
 /// Every tool, in the tool column's order.
-pub const SPECS: [ToolSpec; 15] = [
+pub const SPECS: [ToolSpec; 16] = [
     spec(
         Tool::Move,
         Action::new("tool_move", "Move layer").keys(M::NONE, Key::V),
@@ -180,6 +198,14 @@ pub const SPECS: [ToolSpec; 15] = [
         ToolKind::Select,
         ToolGroup::Select,
         "Click to select the touching area of similar colour (tolerance in options)",
+    )
+    .click(),
+    spec(
+        Tool::ColourRange,
+        Action::new("tool_colour_range", "Colour range").keys(M::SHIFT, Key::W),
+        ToolKind::Select,
+        ToolGroup::Select,
+        "Click a colour to select it everywhere, on the picture the tool bar names (a reference layer wins). Shift adds, Alt takes away",
     )
     .click(),
     spec(
@@ -301,10 +327,10 @@ pub struct Opts {
     pub lasso_poly: bool,
     /// Lasso paints the loop with the main colour when it closes, and makes no selection.
     pub lasso_fill: bool,
-    /// Magic wand: only the area the click reaches (on) or every pixel of that colour (off).
-    pub wand_contig: bool,
     /// Magic wand samples every layer as it shows, not the current layer alone.
     pub wand_all: bool,
+    /// The picture the Colour range tool reads (QA-0259).
+    pub range_from: Sample,
     /// The picker reads the current layer alone, not every layer as it shows.
     pub pick_layer: bool,
     /// Move layer: a press first makes the topmost layer with paint under the pointer the current one.
@@ -415,8 +441,8 @@ impl Default for Opts {
             sel_ellipse: false,
             lasso_poly: false,
             lasso_fill: false,
-            wand_contig: true,
             wand_all: false,
+            range_from: Sample::Layer,
             pick_layer: false,
             move_auto: false,
             pick_size: 1,

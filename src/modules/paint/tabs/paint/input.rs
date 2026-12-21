@@ -54,7 +54,7 @@ impl Paint {
                     self.undo(doc)
                 }
                 egui::Event::Copy => {
-                    self.copy_sel(doc);
+                    self.copy_or_layer(doc);
                     copied = true;
                 }
                 egui::Event::Cut => {
@@ -80,7 +80,7 @@ impl Paint {
                                 pasted = true;
                                 self.paste(doc);
                             }
-                            K::C if !modifiers.shift && !copied => self.copy_sel(doc),
+                            K::C if !modifiers.shift && !copied => self.copy_or_layer(doc),
                             K::X if !copied => {
                                 self.copy_sel(doc);
                                 self.clear_sel(doc);
@@ -155,11 +155,14 @@ impl Paint {
         self.pace = pointer.speed;
         let own = |p: Pos2| ctx.layer_id_at(p).is_none_or(|l| l == ui.layer_id());
         if resp.hovered() {
-            let (scroll, zd) = ctx.input(|i| (i.smooth_scroll_delta.y, i.zoom_delta()));
+            // A wheel zooms, a touchpad's two-finger slide pans and its pinch zooms (QA-0268).
+            let scroll = crate::ui::touchpad::Scroll::of(&ctx);
+            let zd = ctx.input(|i| i.zoom_delta());
+            self.pan += scroll.pan;
             let hp = pointer.pos;
             if let Some(p) = hp {
-                if scroll != 0.0 {
-                    self.zoom_at(p, (scroll * 0.004).exp());
+                if scroll.wheel != 0.0 {
+                    self.zoom_at(p, (scroll.wheel * 0.004).exp());
                 }
                 if zd != 1.0 {
                     self.zoom_at(p, zd);

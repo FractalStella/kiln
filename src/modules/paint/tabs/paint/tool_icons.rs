@@ -49,6 +49,8 @@ pub(super) fn paint_icon(p: &egui::Painter, icon: Icon, c: Pos2, col: Color32) {
         Icon::Tool(Tool::Pencil) => crate::theme::glyph(p, "pen", c, col),
         Icon::Tool(Tool::Move) => crate::theme::glyph(p, "move", c, col),
         Icon::Tool(Tool::Rotate) => crate::theme::glyph(p, "rotate", c, col),
+        // Dots spread over the canvas: one colour picked wherever it is (QA-0259).
+        Icon::Tool(Tool::ColourRange) => crate::theme::glyph(p, "scatter", c, col),
         Icon::Tool(Tool::Wand) => {
             // A wand with a sparkle at its tip (QA-0142).
             p.line_segment([c + vec2(-6.5, 6.5), c + vec2(1.0, -1.0)], EStroke::new(2.4, col));

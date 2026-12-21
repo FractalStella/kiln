@@ -1,8 +1,8 @@
 //! The layer stack as drawing steps for the GPU compositor (`gpu_stack.rs`), following `Stack::seen_in` exactly: an
 //! isolated folder is a group, a pass-through folder at full opacity without a mask is its contents drawn in place,
-//! a layer with effects is a group of its effects picture under it, a clipped layer is cut to its base layer's alpha
-//! and takes on the base's opacity. What the steps cannot say makes `draw_plan` return None, and the CPU composes
-//! that frame.
+//! a layer or folder with effects is a group of its effects picture under it, a clipped layer is cut to its base
+//! layer's alpha and takes on the base's opacity. What the steps cannot say makes `draw_plan` return None, and the CPU
+//! composes that frame.
 use super::super::buf::PixBuf;
 use super::folders::Node;
 use super::{Layer, Stack};
@@ -75,7 +75,7 @@ impl Stack {
             let l: &Layer = &self.list[k];
             let masked = self.mask_shows(k, live);
             let folder = matches!(node, Node::Folder(..));
-            let effects = !folder && l.effects.any();
+            let effects = l.effects.any();
             if !l.clipped {
                 base = match () {
                     _ if !l.shown => Base::Nothing,
@@ -106,7 +106,17 @@ impl Stack {
                         return None;
                     }
                     out.push(Step::Begin { opacity: l.opacity, mode: l.mode });
-                    self.plan_level(inside, live, out)?;
+                    if effects {
+                        // As in `seen_in`: the contents mixed on their own, then over the folder's effects picture.
+                        let draw =
+                            Draw { k, uid: l.uid, picture: Picture::Effects, opacity: 1.0, mode: 0, tint: None, masked: false, clip: None };
+                        out.push(Step::Draw(draw));
+                        out.push(Step::Begin { opacity: 1.0, mode: 0 });
+                        self.plan_level(inside, live, out)?;
+                        out.push(Step::End);
+                    } else {
+                        self.plan_level(inside, live, out)?;
+                    }
                     out.push(Step::End);
                 }
                 Node::Layer(_) if effects => {
