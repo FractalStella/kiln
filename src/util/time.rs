@@ -31,6 +31,12 @@ pub fn today() -> (i32, u32, u32) {
     civil(unix_now().div_euclid(86400))
 }
 
+/// A day number (days since 1970-01-01) as YYYY-MM-DD.
+pub fn ymd(days: i64) -> String {
+    let (y, m, d) = civil(days);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
 // Year, month (1-12) and day for a day number; out of range (beyond year 9999) gives the nearest end.
 pub fn civil(days: i64) -> (i32, u32, u32) {
     let julian = (days + UNIX_JULIAN_DAY).clamp(time::Date::MIN.to_julian_day() as i64, time::Date::MAX.to_julian_day() as i64);

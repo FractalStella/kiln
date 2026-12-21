@@ -1,5 +1,7 @@
 use super::*;
 
+pub(super) const HELP_TITLE: &str = "Help and shortcuts";
+
 enum SaveStep {
     Saved,
     Working,
@@ -9,7 +11,7 @@ enum SaveStep {
 impl Shell {
     pub(super) fn help_window(&mut self, ctx: &egui::Context) {
         let mut open = self.help;
-        egui::Window::new("Help and shortcuts").open(&mut open).default_width(580.0).default_height(540.0).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| { theme::window_heat(ui);
+        egui::Window::new(HELP_TITLE).open(&mut open).default_width(580.0).default_height(540.0).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| { theme::window_heat(ui);
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.strong("Project (everywhere)");
                 ui.monospace("Ctrl+K - go to a workspace, tool or command        Ctrl + / Ctrl - - interface size\nCtrl+, - Preferences (Settings is at the top right, next to your account and Help)");

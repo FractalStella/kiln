@@ -23,4 +23,5 @@
 2026-12-21 theme::kit: Kiln's own controls mirror egui's (one finish hook), every call site moved, CLAUDE.md rule, kit tests, code-reviewer check; compiled only
 2026-12-21 theme::kit: first 41 hand-drawn controls named (kit::hand_drawn / kit::name), 152 left in UNNAMED_ALLOWED; compiled only
 2026-12-21 theme::kit: 179 of 193 hand-drawn controls named, 14 left (tasks.md); compiled only
-2026-12-21 Control names overlay (Ctrl+Shift+L, palette, Preferences > Debug in test builds) and Preferences > Feature usage switch; compiled only
+2026-12-21 Control names overlay (palette, Preferences > Debug in test builds) and Preferences > Feature usage switch; compiled only
+2026-12-21 Feature usage review fixes: no Ctrl+Shift+L (clashed with Forge unlock and Scribe align left), names overlay betas only, one counting switch (Preferences), calmer dashboard, question says names are in exports; compiled only

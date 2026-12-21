@@ -347,11 +347,7 @@ fn today_s() -> String {
     let (y, m, d) = crate::util::time::today();
     format!("{y:04}-{m:02}-{d:02}")
 }
-use crate::util::time::days;
-fn ymd(n: i64) -> String {
-    let (y, m, d) = crate::util::time::civil(n);
-    format!("{y:04}-{m:02}-{d:02}")
-}
+use crate::util::time::{days, ymd};
 fn shift(s: &str, n: i64) -> String {
     ymd(days(s).unwrap_or(0) + n)
 }

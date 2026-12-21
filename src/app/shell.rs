@@ -711,9 +711,6 @@ impl Shell {
                     },
                 );
             }
-            if take_key(ctx, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::L) {
-                toggle_control_names();
-            }
             let m = egui::Modifiers::COMMAND;
             ko = take_key(ctx, m, egui::Key::O);
             kf1 = take_key(ctx, egui::Modifiers::NONE, egui::Key::F1);
@@ -1022,12 +1019,12 @@ impl Shell {
     }
 }
 
-/// Shows or hides every control's name over it (Ctrl+Shift+L or the palette), for checking names by eye.
+/// Shows or hides every control's name over it (palette or Preferences > Debug, betas only), for checking names by eye.
 fn toggle_control_names() {
     notify(
         Level::Info,
         if crate::ui::usage::toggle_names() {
-            "Control names shown over every control (red outline: no name) - Ctrl+Shift+L hides them"
+            "Control names shown over every control (red outline: no name)"
         } else {
             "Control names hidden"
         },

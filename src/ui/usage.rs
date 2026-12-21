@@ -198,7 +198,7 @@ struct Live {
 }
 
 static ON: AtomicBool = AtomicBool::new(false);
-// Control names overlay (Ctrl+Shift+L): every control's name painted over it, for checking names by eye.
+// Control names overlay (palette or Preferences > Debug, betas only): every control's name painted over it, for checking names by eye.
 static NAMES: AtomicBool = AtomicBool::new(false);
 // The overlay's label text size and padding; it sits on the debug layer, so it never moves the layout.
 const NAME_TEXT: f32 = crate::theme::text::SMALL;

@@ -6,19 +6,25 @@ use crate::ui::usage::{self, Data, Place};
 
 const ASK_TITLE: &str = "Count which features you use?";
 const TITLE: &str = "Feature usage";
-// Kiln's own windows by title (each written where its window is drawn): controls in them count for Kiln, not for
-// the module under them. A window missing here only files its controls under that module.
-pub(super) const KILN_WINDOWS: [&str; 6] = ["About Kiln", "palette", "Preferences", ASK_TITLE, TITLE, "Help and shortcuts"];
+// Kiln's own windows by title: controls in them count for Kiln, not for the module under them. A window missing
+// here (the update window and module sheets have titles built at run time) files its controls under the module.
+pub(super) const KILN_WINDOWS: [&str; 6] =
+    [menus::ABOUT_TITLE, menus::PALETTE_TITLE, prefs_window::PREFS_TITLE, ASK_TITLE, TITLE, windows::HELP_TITLE];
 const IMPORT_KEY: &str = "usage_import";
 const LIST_W: f32 = 260.0;
 const BAR_H: f32 = 4.0;
 const MARK_SCALE: f32 = 0.42;
 const COUNT_W: f32 = 64.0;
 const DEFAULT_SIZE: [f32; 2] = [820.0, 560.0];
-const ASK_W: f32 = 380.0;
+// Same colour as the Feature usage row in Preferences, where the button leads.
+const PREFS_INK: egui::Color32 = theme::GROUP_3;
+const ASK_MORE: &str = "You can then see, in File > Feature usage, what you use in each module and what you never touch. \
+     The counts include the names shown on controls (which can be file or layer names) and leave this computer only if \
+     you export them. Preferences > Feature usage turns it on or off";
 const USED_INK: egui::Color32 = theme::SUCCESS;
-const NEVER_INK: egui::Color32 = theme::WARNING;
-const OPENED_INK: egui::Color32 = theme::ACCENT;
+// Never used is not a problem, so it gets no warning colour.
+const NEVER_INK: egui::Color32 = theme::TEXT_MUTED;
+const OPENED_INK: egui::Color32 = theme::GROUP_6;
 // Alpha for a bar's empty part and for modules never opened.
 const FAINT: u8 = 70;
 
@@ -57,30 +63,26 @@ impl Shell {
             return;
         }
         let mut answer = None;
+        let w = theme::fit_width(ctx, theme::MODAL_W);
+        // Opens unasked, once, on first start: the owner wants consent asked before anything is counted
+        // (2026-12-20), an exception to "nothing happens unasked". Small, in a corner, and it blocks nothing.
         egui::Window::new(ASK_TITLE)
             .collapsible(false)
             .resizable(false)
-            .default_width(ASK_W)
+            .default_width(w)
             .anchor(egui::Align2::RIGHT_BOTTOM, [-theme::SPACE_L, -theme::SPACE_L])
             .show(ctx, |ui| {
                 theme::window_heat(ui);
-                ui.set_max_width(ASK_W);
-                ui.label(
-                    "Kiln can count which buttons, menus and shortcuts you use in each module, so you can see what you use \
-                     and what you never touch.",
-                );
-                ui.add_space(theme::SPACE_S);
-                ui.label(
-                    egui::RichText::new("It stays on this computer: nothing is sent. Turn it off any time in File > Feature usage.")
-                        .color(theme::TEXT_SECONDARY),
-                );
+                ui.set_max_width(w);
+                ui.label("Count the buttons and shortcuts you use, on this computer only?").on_hover_text(ASK_MORE);
                 ui.add_space(theme::SPACE_M);
                 ui.horizontal(|ui| {
-                    if theme::btn_icon(ui, "check", theme::SUCCESS, "Yes, count").clicked() {
-                        answer = Some(true);
-                    }
+                    // The safe choice first.
                     if theme::btn_icon(ui, "close", theme::TEXT_MUTED, "No thanks").clicked() {
                         answer = Some(false);
+                    }
+                    if theme::btn_icon(ui, "check", theme::SUCCESS, "Yes, count").on_hover_text(ASK_MORE).clicked() {
+                        answer = Some(true);
                     }
                 });
             });
@@ -129,14 +131,24 @@ impl Shell {
             self.usage.chosen = rows.first().map(|r| r.id.clone());
         }
         let mut open = true;
-        let mut counting = usage::is_on();
-        let was_counting = counting;
-        egui::Window::new(TITLE).open(&mut open).collapsible(false).default_size(DEFAULT_SIZE).show(ctx, |ui| {
+        let counting = usage::is_on();
+        let mut to_prefs = false;
+        let size = [theme::fit_width(ctx, DEFAULT_SIZE[0]), DEFAULT_SIZE[1]];
+        egui::Window::new(TITLE).open(&mut open).collapsible(false).default_size(size).show(ctx, |ui| {
             theme::window_heat(ui);
             ui.horizontal(|ui| {
-                theme::chip_toggle(ui, &mut counting, "Counting").on_hover_text("Count clicks and shortcuts on this computer");
-                let since = if data.since > 0 { format!("Since {}", day_text(data.since)) } else { String::new() };
-                ui.label(egui::RichText::new(format!("{since}  ·  stays on this computer")).color(theme::TEXT_MUTED));
+                // Status only: Preferences holds the one switch.
+                if counting {
+                    status(ui, "check", USED_INK, "Counting");
+                } else {
+                    status(ui, "close", theme::TEXT_MUTED, "Not counting");
+                    if theme::btn_icon(ui, "gear", PREFS_INK, "Turn on in Preferences").clicked() {
+                        to_prefs = true;
+                    }
+                }
+                if data.since > 0 {
+                    ui.label(egui::RichText::new(format!("Since {}", day_text(data.since))).color(theme::TEXT_MUTED));
+                }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     self.usage_file_buttons(ui, &mine);
                 });
@@ -168,8 +180,8 @@ impl Shell {
                 });
             });
         });
-        if counting != was_counting {
-            self.set_usage(counting);
+        if to_prefs {
+            self.show_prefs = true;
         }
         if !open {
             self.usage.open = false;
@@ -186,7 +198,7 @@ impl Shell {
             if theme::btn_icon(ui, "close", theme::TEXT_MUTED, "Keep").clicked() {
                 self.usage.confirm_reset = false;
             }
-        } else if theme::btn(ui, "Reset").on_hover_text("Forget everything counted on this computer").clicked() {
+        } else if theme::btn(ui, "Reset counts").on_hover_text("Forget everything counted on this computer").clicked() {
             self.usage.confirm_reset = true;
         }
         let busy = crate::ui::files::busy(IMPORT_KEY);
@@ -200,8 +212,8 @@ impl Shell {
                 crate::ui::files::Dialog::new().set_title("Feature usage files").add_filter("Feature usage", &["json"]).outside_projects()
             });
         }
-        if theme::btn_icon(ui, "export", theme::GROUP_4, "Export")
-            .on_hover_text("Save this computer's counts as a file you can send")
+        if theme::btn_icon(ui, "export", theme::GROUP_4, "Export counts")
+            .on_hover_text("Save this computer's counts as a file you can send. It holds the names shown on controls, which can include file and layer names")
             .clicked()
         {
             usage::save();
@@ -283,28 +295,37 @@ fn summary_tiles(ui: &mut egui::Ui, rows: &[Row]) {
     ui.columns(3, |cols| {
         tile(&mut cols[0], "eye", OPENED_INK, &format!("{opened} of {}", modules.len()), "modules opened");
         tile(&mut cols[1], "check", USED_INK, &used.to_string(), "features used");
-        tile(&mut cols[2], "warning", NEVER_INK, &never.to_string(), "shown but never used");
+        tile(&mut cols[2], "dashed", NEVER_INK, &never.to_string(), "shown but never used");
     });
 }
 
+fn status(ui: &mut egui::Ui, glyph: &str, ink: egui::Color32, text: &str) {
+    let (r, _) = ui.allocate_exact_size(vec2(theme::text::ICON, theme::text::ICON), egui::Sense::hover());
+    theme::glyph(ui.painter(), glyph, r.center(), ink);
+    ui.label(egui::RichText::new(text).color(theme::TEXT_SECONDARY));
+}
+
 fn tile(ui: &mut egui::Ui, glyph: &str, ink: egui::Color32, value: &str, caption: &str) {
-    egui::Frame::new().fill(theme::CONTROL).corner_radius(theme::size::GAP_S).inner_margin(theme::SPACE_M).show(ui, |ui| {
+    // DOCK, not CONTROL: a tile is a number to read, not something to press.
+    egui::Frame::new().fill(theme::DOCK).corner_radius(theme::size::GAP_S).inner_margin(theme::SPACE_M).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
             let (r, _) = ui.allocate_exact_size(vec2(theme::text::ICON, theme::text::ICON), egui::Sense::hover());
             theme::glyph(ui.painter(), glyph, r.center(), ink);
-            ui.label(egui::RichText::new(value).size(theme::text::TITLE).color(theme::TEXT));
+            ui.label(egui::RichText::new(value).size(theme::text::HEADING).color(theme::TEXT));
         });
         ui.label(egui::RichText::new(caption).color(theme::TEXT_SECONDARY));
     });
 }
 
 fn module_row(ui: &mut egui::Ui, r: &Row, chosen: bool) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), theme::size::ROW_TALL), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, chosen, &r.title));
+    let size = vec2(ui.available_width(), theme::size::ROW_TALL);
+    let (rect, resp) = crate::theme::kit::hand_drawn_selected(ui, size, egui::Sense::click(), &r.title, chosen);
     let p = ui.painter();
     if chosen {
-        p.rect_filled(rect, theme::size::GAP_S, theme::SELECTED);
+        let (fill, edge) = theme::selected_row_rects(rect, rect.left(), rect.right());
+        p.rect_filled(fill, theme::size::GAP_S, theme::SELECTED);
+        p.rect_filled(edge, theme::size::GAP_S, theme::TEXT_SECONDARY);
     } else if resp.hovered() {
         p.rect_filled(rect, theme::size::GAP_S, theme::HOVER);
     }
@@ -388,21 +409,13 @@ fn place_detail(ui: &mut egui::Ui, r: &Row, place: Option<&Place>) {
     if !never.is_empty() {
         ui.add_space(theme::SPACE_M);
         theme::section_title(ui, &format!("Shown but never used ({})", never.len()));
-        ui.horizontal_wrapped(|ui| {
-            for label in never {
-                egui::Frame::new()
-                    .stroke(egui::Stroke::new(theme::BORDER_WIDTH, theme::a(NEVER_INK, FAINT)))
-                    .corner_radius(theme::size::GAP_S)
-                    .inner_margin(egui::Margin::symmetric(theme::SPACE_M as i8, theme::SPACE_XS as i8))
-                    .show(ui, |ui| ui.label(egui::RichText::new(label).color(theme::TEXT_SECONDARY)));
-            }
-        });
+        // Plain wrapped text: boxes would read as buttons.
+        ui.label(egui::RichText::new(never.join("  ·  ")).color(theme::TEXT_SECONDARY));
     }
 }
 
 fn day_text(unix: i64) -> String {
-    let (y, m, d) = crate::util::time::civil(unix.div_euclid(86_400));
-    format!("{y}-{m:02}-{d:02}")
+    crate::util::time::ymd(unix.div_euclid(86_400))
 }
 
 fn time_text(seconds: f64) -> String {

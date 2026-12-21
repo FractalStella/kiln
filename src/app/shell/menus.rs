@@ -1,5 +1,8 @@
 use super::*;
 
+pub(super) const ABOUT_TITLE: &str = "About Kiln";
+pub(super) const PALETTE_TITLE: &str = "palette";
+
 impl Shell {
     pub(super) fn open_about(&mut self) {
         use std::io::Read;
@@ -12,7 +15,7 @@ impl Shell {
     pub(super) fn about_window(&mut self, ctx: &egui::Context) {
         let Some(lines) = &self.about else { return };
         let mut open = true;
-        egui::Window::new("About Kiln").open(&mut open).collapsible(false).default_size([620.0, 480.0]).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+        egui::Window::new(ABOUT_TITLE).open(&mut open).collapsible(false).default_size([620.0, 480.0]).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
             theme::window_heat(ui);
             let (hr, _) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), egui::Sense::hover()); hearth::wordmark(ui.painter(), egui::pos2(hr.left(), hr.center().y));
             ui.painter().text(egui::pos2(hr.left() + 104.0, hr.center().y + 2.0), egui::Align2::LEFT_CENTER, format!("v{}", crate::update::VERSION), egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT_MUTED);
@@ -129,7 +132,11 @@ impl Shell {
         }
         cmds.push(("Messages  ·  Ctrl+Shift+M".to_string(), "Project", Cmd::Messages));
         cmds.push(("Feature usage".to_string(), "Project", Cmd::Usage));
-        cmds.push(("Show control names  ·  Ctrl+Shift+L".to_string(), "Project", Cmd::ControlNames));
+        // Debug overlay: betas only, like Preferences > Debug.
+        if crate::update::is_preview(crate::update::VERSION) {
+            let label = if crate::ui::usage::names_shown() { "Hide control names" } else { "Show control names" };
+            cmds.push((label.to_string(), "Project", Cmd::ControlNames));
+        }
         cmds.push(("About Kiln".to_string(), "Project", Cmd::About));
         let here = if self.module.is_some() { self.tabs[self.cur].commands() } else { vec![] };
         let names: Vec<String> = here.iter().map(|c| c.1.clone()).collect();
@@ -182,7 +189,7 @@ impl Shell {
         let mut run = if enter { list.get(pal.sel).map(|c| c.2) } else { None };
         let room = ctx.content_rect().size();
         let size = vec2((room.x - 40.0).clamp(160.0, 480.0), (room.y - 130.0).clamp(90.0, 360.0));
-        let win = egui::Window::new("palette")
+        let win = egui::Window::new(PALETTE_TITLE)
             .title_bar(false)
             .resizable(false)
             .collapsible(false)

@@ -79,7 +79,8 @@ impl Widget for TextEdit<'_> {
 #[must_use]
 pub struct ComboBox<'a>(egui::ComboBox<'a>);
 
-// Builder methods, forwarded one for one from egui 0.37.
+// Builder methods, forwarded one for one from egui 0.37 (written once by a script, now kept by hand): after an egui
+// upgrade, compare them with the new builders and add or drop methods to match.
 impl<'a> Button<'a> {
     pub fn new(atoms: impl IntoAtoms<'a>) -> Self {
         Self(egui::Button::new(atoms))
@@ -591,6 +592,13 @@ impl<'a> MenuButton<'a> {
 pub fn hand_drawn(ui: &mut Ui, size: Vec2, sense: Sense, name: &str) -> (Rect, Response) {
     let (rect, resp) = ui.allocate_exact_size(size, sense);
     resp.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), name));
+    (rect, finish(ui, resp))
+}
+
+/// `hand_drawn` for a row or tab that can be the chosen one: screen readers hear whether it is selected.
+pub fn hand_drawn_selected(ui: &mut Ui, size: Vec2, sense: Sense, name: &str, selected: bool) -> (Rect, Response) {
+    let (rect, resp) = ui.allocate_exact_size(size, sense);
+    resp.widget_info(|| WidgetInfo::selected(Role::Button, ui.is_enabled(), selected, name));
     (rect, finish(ui, resp))
 }
 
