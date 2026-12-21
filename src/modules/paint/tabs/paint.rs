@@ -42,6 +42,7 @@ mod edit_menu;
 mod effects;
 mod file_formats;
 mod fill;
+mod filter_brush;
 mod float;
 mod gpu_stack;
 pub mod gradient;

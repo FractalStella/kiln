@@ -7,6 +7,7 @@
 use super::tools::Opts;
 use super::{Paint, Tool};
 use crate::gfx::brush::editor::{self, View, flag, num};
+use crate::gfx::brush::engines;
 use crate::gfx::brush::model::Brush;
 use crate::gfx::brush::settings::{APPS, Dyn, RAND, ROUND_TIP, Vals, find, paint_app_index};
 use crate::gfx::brush::settings::{Key, key};
@@ -32,13 +33,14 @@ const STRIP_H: f32 = 18.0;
 
 /// The sections in order: name, icon, what it holds, and whether the smooth eraser (which has no shape, colour or
 /// paint of its own) shows it.
-const SECTIONS: [(&str, &str, &str, bool); 12] = [
+const SECTIONS: [(&str, &str, &str, bool); 13] = [
     ("Tip shape", "nib", "The tip's picture, size, roundness and edge", true),
     ("Stroke", "pen", "Opacity, flow, spacing and how the stroke blends", true),
     ("Pressure", "pencil", "What a harder press changes", true),
     ("Tilt", "tilt", "What leaning the pen changes", true),
     ("Motion", "wind", "What the stroke's speed and direction change", true),
     ("Paint mixing", "paint", "How colours mix, and a brush that carries paint", false),
+    ("Engine", "effect", "How the brush lays down paint", false),
     ("Grain", "patterns", "The brush's texture and the canvas's paper", false),
     ("Colour dynamics", "sparkle", "Colour that changes along the stroke", false),
     ("Spray", "scatter", "Small dabs sprayed around the tip", false),
@@ -292,6 +294,7 @@ impl Paint {
             }
             "Motion" => motion(ui, br, turns, eraser),
             "Paint mixing" => paint_mixing(ui, b),
+            "Engine" => engine_rows(ui, br),
             "Colour dynamics" => table(ui, br, "Color dynamics", &[]),
             "Spray" => table(ui, br, "Spray", &[]),
             "Bristles" => table(ui, br, "Bristles", &[]),
@@ -409,6 +412,38 @@ fn angle_jitter(ui: &mut egui::Ui, b: &mut Vals) {
             ui.close();
         }
     });
+}
+
+/// One settings row for each of `ids`, in the Brushes module's editor.
+fn rows(ui: &mut egui::Ui, br: &mut Brush, ids: &[Key]) {
+    for id in ids {
+        if let Some(s) = find(*id) {
+            editor::row(ui, br, s, View::PAINT);
+        }
+    }
+}
+
+/// The Engine section: which engine the brush uses and that engine's rows, then the brushes that move or filter the
+/// picture instead of laying paint: smudge, deform and filter.
+fn engine_rows(ui: &mut egui::Ui, br: &mut Brush) {
+    rows(ui, br, &[key::ENGINE]);
+    let own: &[Key] = match br.vals.pick(key::ENGINE) {
+        engines::HATCHING => &[key::HATCH_ANGLE, key::HATCH_GAP, key::HATCH_THICK, key::HATCH_CROSS],
+        engines::GRID => &[key::GRID_CELLS, key::GRID_DOT, key::GRID_JITTER, key::GRID_RAND_OP],
+        engines::CURVE => &[key::CURVE_WIDTH, key::CURVE_REACH, key::CURVE_HISTORY, key::CURVE_OPACITY],
+        engines::NORMAL => &[key::NORMAL_SRC, key::NORMAL_FLAT],
+        _ => &[],
+    };
+    rows(ui, br, own);
+    theme::section(ui, "Smudge");
+    rows(ui, br, &[key::SMEAR, key::SMEAR_MODE, key::SMEAR_RADIUS, key::SMEAR_LIGHT]);
+    theme::section(ui, "Deform");
+    rows(ui, br, &[key::DEFORM, key::DEFORM_AMOUNT]);
+    // "Paints with" (Stroke) picks Filter; these say which filter and how strong, so they show only then.
+    if br.vals.pick(key::PAINTS) == engines::PAINTS_FILTER {
+        theme::section(ui, "Filter brush");
+        rows(ui, br, &[key::FILTER_KIND, key::FILTER_AMOUNT]);
+    }
 }
 
 /// Colour mixing and the wet brush's settings.

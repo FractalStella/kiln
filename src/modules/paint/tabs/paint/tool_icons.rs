@@ -25,6 +25,7 @@ impl Icon {
             Paints::Dither => Icon::Dither,
             Paints::Clone => Icon::Clone,
             Paints::Heal => Icon::Heal,
+            Paints::Filter => Icon::Blur,
             Paints::Colour if engine::blur_radius(app, b).is_some() => Icon::Blur,
             Paints::Colour if b.num(app, key::SMEAR) > 0.0 && b.num(app, key::WET_BLUR) > 0.0 => Icon::Blur,
             Paints::Colour if engine::carries_no_paint(app, b) => Icon::Smudge,
