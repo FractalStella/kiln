@@ -296,6 +296,8 @@ pub struct Planner {
     /// line (1 for a round or isotropic one).
     space_k: f32,
     reach: f32,
+    /// Where the last stamps went, for the Curve engine's lines.
+    trail: Vec<(f32, f32)>,
 }
 
 /// One hair of a bristle brush: where it sits in the tip (a unit disc), how wide it is and how long its paint
@@ -371,6 +373,7 @@ impl Planner {
             p_in: 0.0,
             space_k: 1.0,
             reach: 1.0,
+            trail: vec![],
         }
     }
 
@@ -713,6 +716,10 @@ impl Planner {
             cap *= out.cover;
             dry = out.dry;
         }
+        if super::engines::kind(app, b) == super::engines::NORMAL {
+            col =
+                super::engines::normal_colour(b.pick(app, key::NORMAL_SRC) == 1, b.num(app, key::NORMAL_FLAT) / 100.0, dir, pt.tilt, pt.az);
+        }
         let depth = (b.num(app, key::GRAIN_DEPTH) / 100.0
             * dynf(app, gd_d, &pt, rng.f(), idx, fade)
             * (1.0 + b.num(app, key::PC_PRESS_BLEED) / 100.0 * (1.0 - pt.p) + b.num(app, key::PC_TILT_BLEED) / 100.0 * pt.tilt))
@@ -766,6 +773,17 @@ impl Planner {
                 seed
             },
         };
+        if let Some(curve) = super::engines::CurveLines::of(app, b) {
+            // The Curve engine lays no tip: it joins this stamp to the last few with lines.
+            let base = dab(pt.x, pt.y, s * 0.5, ang, (0.0, 0.0));
+            curve.lines(&self.trail, (pt.x, pt.y), s, &base, out);
+            self.trail.push((pt.x, pt.y));
+            if self.trail.len() > curve.history {
+                let extra = self.trail.len() - curve.history;
+                self.trail.drain(..extra);
+            }
+            return s;
+        }
         for _ in 0..n {
             let (mut x, mut y) = (pt.x, pt.y);
             if matches!(app, PS | KILN) {
@@ -1152,8 +1170,10 @@ pub fn paint_on<S: Store>(
     let round_tip = app != PC && b.pick(app, key::TIP_KIND) == super::settings::ROUND_TIP;
     let rough = if kiln { b.num(app, key::EDGE_ROUGH) / 100.0 } else { 0.0 };
     let speckle = if kiln { b.num(app, key::SPECKLE) / 100.0 } else { 0.0 };
-    let smear = if kiln { b.num(app, key::SMEAR) / 100.0 } else { 0.0 };
-    let soften = b.num(app, key::WET_BLUR) / 100.0;
+    let smudge = super::engines::Smudge::of(app, b);
+    let deform = super::engines::Deform::of(app, b);
+    let hatch = super::engines::Hatch::of(app, b);
+    let grid = super::engines::Grid::of(app, b);
     let mut moved: Vec<(usize, usize, [f32; 4])> = vec![];
     let grain_on = b.on(app, key::GRAIN_ON);
     let grain = Grain::new(app, b);
@@ -1169,7 +1189,7 @@ pub fn paint_on<S: Store>(
     let tex_tint = kiln && grain_on && tblend >= super::settings::TEX_TINT;
     // Some stamps colour each pixel on its own (a coloured tip, a texture that tints, a pattern colour source).
     let colourful = tip_mode > 0 || tex_tint || pattern;
-    let smear_colour = if smear > 0.0 && colourful { b.num(app, key::SMEAR_COLOUR) / 100.0 } else { 0.0 };
+    let smear_colour = if smudge.amount > 0.0 && colourful { b.num(app, key::SMEAR_COLOUR) / 100.0 } else { 0.0 };
     let cut_brush = (grain_on && b.pick(app, key::GRAIN_CUTOFF) == 2).then(|| cutoff_range(b, app));
     let aa = if app == CSP { b.pick(app, key::ANTIALIAS) } else { 2 };
     let (w, h) = buf.size();
@@ -1263,6 +1283,15 @@ pub fn paint_on<S: Store>(
                 return m;
             }
             if round_tip && density < 0.999 && hash01(x as i32, y as i32, d.seed ^ 0x5DEE_CE66) > density {
+                return SKIP;
+            }
+            if let Some(h) = &hatch {
+                m *= h.at(x as f32 + 0.5, y as f32 + 0.5, d.r);
+            }
+            if let Some(g) = &grid {
+                m *= g.at(x as f32 + 0.5, y as f32 + 0.5, d.r);
+            }
+            if m <= 0.002 {
                 return SKIP;
             }
             // Specks a pixel wide on small stamps, a little bigger on big ones, so they read as texture, not noise.
@@ -1385,14 +1414,18 @@ pub fn paint_on<S: Store>(
         } else {
             cover.chunks_mut(bw).enumerate().for_each(fill);
         }
-        if smear > 0.0 && !d.dual {
+        if let Some(df) = deform.filter(|_| !d.dual) {
+            df.stamp(buf, d, &cover, (x0, y0, x1, y1), &mut moved);
+            continue;
+        }
+        if smudge.amount > 0.0 && !d.dual {
             // Gradient smudge: the tip's colours are smeared in as well, at the Smear colour rate.
             let inks: Vec<[f32; 3]> = if smear_colour > 0.0 {
                 (0..cover.len()).map(|i| if cover[i] < 0.0 { d.col } else { tone(x0 + i % bw, y0 + i / bw, cover[i]) }).collect()
             } else {
                 vec![]
             };
-            smear_stamp(buf, d, &cover, (x0, y0, x1, y1), smear, soften, (&inks, smear_colour), &mut moved);
+            smear_stamp(buf, d, &cover, (x0, y0, x1, y1), &smudge, (&inks, smear_colour), &mut moved);
             continue;
         }
         for y in y0..=y1 {
@@ -1463,36 +1496,25 @@ pub fn paint_on<S: Store>(
 }
 
 /// Lays one stamp of a smearing brush: each pixel the stamp covers (`cover`, over the box `x0..=x1`, `y0..=y1`)
-/// moves towards the picture where the last stamp was, by the stamp's strength times `smear`. With `soften` it reads
-/// an average around that point, so the picture blurs as it is pushed. All reads come before any write, so a stamp
+/// moves towards the picture where the last stamp was, by the stamp's strength times the smear. With soften or a
+/// smudge radius it reads an average around that point, so the picture blurs as it is pushed; a dulling smudge pulls
+/// every pixel towards the average colour round the stamp instead. All reads come before any write, so a stamp
 /// moves the picture as it was. `moved` is scratch space kept between stamps.
 fn smear_stamp<S: Store>(
     buf: &mut S,
     d: &Dab,
     cover: &[f32],
     (x0, y0, x1, y1): (usize, usize, usize, usize),
-    smear: f32,
-    soften: f32,
+    smudge: &super::engines::Smudge,
     (inks, ink_rate): (&[[f32; 3]], f32),
     moved: &mut Vec<(usize, usize, [f32; 4])>,
 ) {
-    let (w, h) = buf.size();
+    use super::engines::bilinear;
     let bw = x1 - x0 + 1;
-    let reach = soften * d.r * SMEAR_SOFT_REACH;
-    // The picture at a point between pixels: bilinear, so a slow push moves it smoothly.
-    let read = |buf: &mut S, fx: f32, fy: f32| -> Option<[f32; 4]> {
-        let (fx, fy) = ((fx - 0.5).clamp(0.0, (w - 1) as f32), (fy - 0.5).clamp(0.0, (h - 1) as f32));
-        let (ix, iy) = (fx.floor() as usize, fy.floor() as usize);
-        let (tx, ty) = (fx - ix as f32, fy - iy as f32);
-        let (jx, jy) = ((ix + 1).min(w - 1), (iy + 1).min(h - 1));
-        let (p00, p10, p01, p11) = (buf.shown(ix, iy)?, buf.shown(jx, iy)?, buf.shown(ix, jy)?, buf.shown(jx, jy)?);
-        Some(std::array::from_fn(|k| {
-            let top = p00[k] + (p10[k] - p00[k]) * tx;
-            let bottom = p01[k] + (p11[k] - p01[k]) * tx;
-            top + (bottom - top) * ty
-        }))
-    };
-    let strength = (d.alpha.min(1.0) * d.cap * smear).clamp(0.0, 1.0);
+    let reach = smudge.reach(d.r);
+    let strength = (d.alpha.min(1.0) * d.cap * smudge.amount).clamp(0.0, 1.0);
+    // Dulling reads one colour for the whole stamp: the average round its middle.
+    let dulled = if smudge.dull { smudge.average(buf, d.x, d.y, reach.max(d.r * 0.5)) } else { None };
     moved.clear();
     for y in y0..=y1 {
         for x in x0..=x1 {
@@ -1502,7 +1524,9 @@ fn smear_stamp<S: Store>(
             }
             let Some(here) = buf.shown(x, y) else { continue };
             let (sx, sy) = (x as f32 + 0.5 + d.back.0, y as f32 + 0.5 + d.back.1);
-            let src = if reach >= 0.5 {
+            let src = if let Some(avg) = dulled {
+                avg
+            } else if reach >= 0.5 {
                 // The middle and a ring of eight points around it.
                 let mut sum = [0.0f32; 4];
                 let mut n = 0.0;
@@ -1513,17 +1537,17 @@ fn smear_stamp<S: Store>(
                         let a = k as f32 / 8.0 * std::f32::consts::TAU;
                         (a.cos() * reach, a.sin() * reach)
                     };
-                    if let Some(p) = read(buf, sx + ox, sy + oy) {
+                    if let Some(p) = bilinear(buf, sx + ox, sy + oy) {
                         (0..4).for_each(|i| sum[i] += p[i]);
                         n += 1.0;
                     }
                 }
                 if n == 0.0 { here } else { sum.map(|v| v / n) }
             } else {
-                read(buf, sx, sy).unwrap_or(here)
+                bilinear(buf, sx, sy).unwrap_or(here)
             };
             let t = m.min(1.0) * strength;
-            let mut p: [f32; 4] = std::array::from_fn(|k| here[k] + (src[k] - here[k]) * t);
+            let mut p: [f32; 4] = smudge.blend(here, src, t);
             if ink_rate > 0.0 {
                 // Colour added to the smear: towards the tip's colour, fully opaque.
                 let add = (m.min(1.0) * d.alpha.min(1.0) * d.cap * ink_rate).clamp(0.0, 1.0);
@@ -1543,9 +1567,6 @@ fn smear_stamp<S: Store>(
     }
 }
 
-/// How far around the point it reads a smearing brush looks at full Wet blur, in tip radii.
-const SMEAR_SOFT_REACH: f32 = 0.35;
-
 /// How far the Blur brush reaches, as a fraction of its size at full strength.
 const BLUR_REACH: f32 = 0.25;
 /// The most pixels a blur reaches.
@@ -1554,7 +1575,10 @@ const BLUR_MOST: usize = 64;
 /// Whether the brush lays no paint of its own and only moves or blends what is there: a wet brush with no paint
 /// loaded (Blender) or a smearing brush (Smudge, Blur).
 pub fn carries_no_paint(app: u8, b: &Brush) -> bool {
-    app == KILN && ((b.on(app, key::WET_ON) && b.num(app, key::WET_LOAD) <= 0.0) || b.num(app, key::SMEAR) > 0.0)
+    app == KILN
+        && ((b.on(app, key::WET_ON) && b.num(app, key::WET_LOAD) <= 0.0)
+            || b.num(app, key::SMEAR) > 0.0
+            || super::engines::Deform::of(app, b).is_some())
 }
 
 /// The Blur brush's radius in pixels, or None for a brush that is not a pure blur (no paint of its own, no drag).
