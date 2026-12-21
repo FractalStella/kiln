@@ -6,3 +6,5 @@
 - 2026-12-18 (card 236): Kiln Paint brushes gain scatter dynamics (`scatter_dyn`) and `grain_turn` (the per-stamp grain turns with the tip, `Dab::turn`). The engine steadies the stroke's direction over short pieces (`DIR_SPAN`) and works out a big stamp's coverage on every core before laying it (`paint_on`, `PARALLEL_STAMP`).
 
 Brush setting ids are typed: `settings::Key`, one constant per `TABLE` id in `settings::key::*` (list in `gfx/brush/settings/keys.rs`, a unit test checks it against `TABLE`). Write `key::SIZE`, never a string; `find("id")` still takes strings for data-driven lookups.
+
+- 2026-12-21 (QA-0267): every dynamic has a Reverse switch (`Dyn::reverse`, under Curve in `editor::dynamic`; the curve graph falls): a light touch, upright pen or slow stroke gives the most. Speed and Fade now turn the tip in Kiln Paint (they did nothing before), along the curve. Wet brushes gain Paint dynamics (`wet_load_dyn`, `Wet::set_feed`) and Never runs out (`wet_endless`). The Clip Studio and Procreate exports write a reversed dynamic as a falling curve.

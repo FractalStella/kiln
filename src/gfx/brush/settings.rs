@@ -383,6 +383,22 @@ pub const TABLE: &[S] = &[
         "How long the brush keeps the paint it carries; low picks up the colour under it at once, high drags it far",
     ),
     s(
+        "wet_load_dyn",
+        "Wet paint & mixing",
+        "Paint dynamics",
+        KILN,
+        K::D(0, 0.0),
+        "What changes how much fresh paint each stamp takes from the brush; with pressure, a light touch only blends (QA-0267)",
+    ),
+    s(
+        "wet_endless",
+        "Wet paint & mixing",
+        "Never runs out",
+        KILN,
+        K::B(false),
+        "The brush keeps its paint over the whole stroke instead of running dry, like a digital blending brush",
+    ),
+    s(
         "wet_dilution",
         "Wet paint & mixing",
         "Dilution",
@@ -570,10 +586,13 @@ pub struct Dyn {
     pub min: f32,
     pub curve: f32,
     pub jitter: f32,
+    /// Runs the pen inputs the other way round (QA-0267): a light touch, an upright pen or a slow stroke gives the
+    /// most, a hard press the least. Random is not turned round.
+    pub reverse: bool,
 }
 impl Default for Dyn {
     fn default() -> Self {
-        Dyn { src: 0, min: 0.0, curve: 1.0, jitter: 0.5 }
+        Dyn { src: 0, min: 0.0, curve: 1.0, jitter: 0.5, reverse: false }
     }
 }
 

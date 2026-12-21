@@ -146,11 +146,24 @@ fn dynamic(ui: &mut egui::Ui, v: &mut Vals, s: &'static S, view: View, changed: 
         d.curve != def.curve,
         theme::slider(&mut d.curve, CURVE_RANGE).logarithmic(true),
     );
+    if d.src & GRADED != 0 {
+        ui.horizontal(|ui| {
+            crate::forge_ui::toggle_resp(
+                ui,
+                &mut d.reverse,
+                "Reverse",
+                "Turn the inputs round: a light touch, an upright pen or a slow stroke gives the most",
+            );
+        });
+    }
     curve_graph(ui, d);
     if d != before {
         v.d.insert(s.id.0.into(), d);
     }
 }
+
+/// The pen inputs that run from a low to a high value, which Reverse can turn round (Random and Direction cannot).
+const GRADED: u8 = !(RAND | super::settings::DIR);
 
 /// The dynamic's response from a light touch (left) to a hard press (right).
 fn curve_graph(ui: &mut egui::Ui, d: Dyn) {
@@ -160,7 +173,7 @@ fn curve_graph(ui: &mut egui::Ui, d: Dyn) {
     let pts: Vec<egui::Pos2> = (0..=32)
         .map(|i| {
             let x = i as f32 / 32.0;
-            let y = d.min + (1.0 - d.min) * x.powf(d.curve);
+            let y = d.min + (1.0 - d.min) * (if d.reverse { 1.0 - x } else { x }).powf(d.curve);
             pos2(r.left() + x * r.width(), r.bottom() - y * r.height())
         })
         .collect();
