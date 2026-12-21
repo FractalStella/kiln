@@ -100,10 +100,10 @@ attachment links, owner decisions, the rules below, the PR template), so the wor
   Never work on `master` or `release`.
 - Work in a **git worktree** (`git worktree add -b <branch> ../<dir> origin/release && git -C ../<dir> branch --unset-upstream`; `-b` refuses a branch that already exists, never reset one) when another agent is using the
   main checkout. Builds share the compiled dependencies: `export CARGO_TARGET_DIR=<main checkout>/target`, and
-  `KILN_JOBS=2 tools/check.sh` (this machine has 14 GB: two builds at once is the limit, a third gets killed).
+  Compiles run on CI, not in the cloud container (CLAUDE.md). Do not run `tools/check.sh` here.
   **Lesson:** `tools/test.sh` looks for the test binary under `$ROOT/target`: symlink the worktree's `target` to the main
   one instead of using the env var for test runs.
-- Compile with `tools/check.sh` (both editions, 0 warnings). Compile only until the test split in docs/status/tasks.md is done
+- Compiles run on CI (both editions, 0 warnings). Until the test split in docs/status/tasks.md is done, CI only compiles
   (CLAUDE.md); after it, run only the new tests by name. CI runs the whole suite on the PR when it can, and the beta build
   (section 8) runs it too.
 - Format with `cargo fmt` before committing (docs/coding.md: CI refuses unformatted code). If it changes files the card
@@ -145,7 +145,7 @@ The merge train, one PR at a time, in a separate worktree, run by the orchestrat
 1. Order the PRs: small and independent first, big module PR last, PRs that edit the same files next to each other.
 2. For each PR: `git fetch origin`; `git switch -c merge-<n> origin/<pr-branch>` (delete a stale `merge-<n>` first, never reset it); `git merge origin/release` (never rebase,
    never force-push). Resolve conflicts keeping the intent of both sides: docs and status files keep both lines, code is
-   reconciled. `tools/check.sh` must show 0 warnings. Commit and push to the PR branch.
+   reconciled. CI must show 0 warnings. Commit and push to the PR branch.
 3. Run `code-reviewer` (and `design-reviewer` for UI) on the PR. Fix real rule breaks. Where a request contradicts an
    explicit owner decision written in the PR, keep the decision, write it as a note in the PR and leave a short comment in the code saying why (CLAUDE.md).
 4. If fixes were made, merge `release` again if it moved, re-run check, and run the reviewers once more on the final head.

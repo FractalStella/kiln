@@ -61,6 +61,11 @@ pub struct Wet {
     last: f32,
     /// How much of the picture's colour this stamp may take up, 0 to 1: the brush's Wetness dynamics (pressure...).
     pickup: f32,
+    /// How much fresh paint this stamp takes from the reservoir, 0 to 1: the brush's Paint dynamics. With pressure a
+    /// light touch takes none and only blends what is on the canvas, a hard press lays the brush colour (QA-0267).
+    feed: f32,
+    /// The reservoir never runs dry ("Never runs out").
+    endless: bool,
 }
 
 /// The most drag a brush can have: at 1 the colour would never change, however far the stroke goes.
@@ -87,6 +92,8 @@ impl Wet {
             resume: None,
             last: 0.0,
             pickup: 1.0,
+            feed: 1.0,
+            endless: b.on(app, key::WET_ENDLESS),
         })
     }
 
@@ -99,6 +106,12 @@ impl Wet {
     /// with Wetness on pressure picks up less.
     pub fn set_pickup(&mut self, k: f32) {
         self.pickup = k.clamp(0.0, 1.0);
+    }
+
+    /// Sets how much fresh paint the next stamps take from the reservoir (1 all it gives, 0 none, so the brush only
+    /// blends what it carries with the canvas).
+    pub fn set_feed(&mut self, k: f32) {
+        self.feed = k.clamp(0.0, 1.0);
     }
 
     pub fn blend_in(&mut self, space: BlendSpace) {
@@ -156,8 +169,11 @@ impl Wet {
         let k = (moved / (radius * 2.0).max(1.0)).clamp(0.0, 1.0);
         match &mut self.carry {
             None => {
+                // A stroke started with a light touch under Paint dynamics starts from the canvas colour, so it
+                // blends from its first stamp; bare canvas gives no colour, so there it starts from the paint.
+                let first = if self.feed >= 1.0 { paint } else { self.mix(seen, paint, 1.0 - (1.0 - self.feed) * seen_cover) };
                 let c = self.resume.take().unwrap_or(if self.load > 0.0 {
-                    Carry { colour: paint, cover: 1.0, load: self.load }
+                    Carry { colour: first, cover: 1.0, load: self.load }
                 } else {
                     Carry { colour: seen, cover: seen_cover, load: 0.0 }
                 });
@@ -175,10 +191,13 @@ impl Wet {
                 // Paint in the reservoir keeps the bristles covered: only what is not fed from it fades to the canvas.
                 c.cover += (seen_cover - c.cover) * refresh * (1.0 - c.load);
                 if c.load > 0.0 {
-                    let feed = c.load * (k * 4.0).min(1.0) * 0.5;
+                    let feed = c.load * (k * 4.0).min(1.0) * 0.5 * self.feed;
                     c.colour = self.mix(c.colour, paint, feed);
                     c.cover += (1.0 - c.cover) * feed;
-                    c.load *= (-k * 2.0 * USE_UP).exp();
+                    if !self.endless {
+                        // Paint only leaves the brush as it is laid: a stamp that takes none keeps the reservoir.
+                        c.load *= (-k * 2.0 * USE_UP * self.feed).exp();
+                    }
                 }
                 self.carry = Some(c);
             }

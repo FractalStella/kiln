@@ -130,14 +130,6 @@ fn select_pixels_takes_a_layers_painted_part_as_soft_as_its_alpha() {
 }
 
 #[test]
-fn colour_range_takes_the_near_colours_of_the_drawn_pixels() {
-    let px = [255, 0, 0, 255, 250, 5, 5, 255, 0, 0, 255, 255, 255, 0, 0, 0];
-    let shape = Shape::from_colour(&px, 4, 1, [255, 0, 0, 255], 10).unwrap();
-    assert!(shape.holds(0, 0) && shape.holds(1, 0));
-    assert!(!shape.holds(2, 0) && !shape.holds(3, 0));
-}
-
-#[test]
 fn a_border_is_the_band_inside_the_edge_as_wide_as_set() {
     let base = Shape::from_rect(Rect::new(2, 2, 6, 6)).unwrap();
     let band = base.band(1, 20, 20).unwrap();

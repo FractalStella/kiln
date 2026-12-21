@@ -95,4 +95,50 @@ impl Doc {
         }
         self.buf.px.clone()
     }
+
+    /// The picture a selection by colour reads (the wand, Colour range; QA-0259): the reference layer when one is
+    /// set, else what `from` names. `picked` are the layer panel's picked layers (uids); with none, the current layer.
+    /// A folder has no pixels of its own: on one, `Layer` reads the whole picture, as the wand always has.
+    pub(super) fn sampled(&mut self, from: Sample, picked: &[u32]) -> std::borrow::Cow<'_, [u8]> {
+        use std::borrow::Cow;
+        // Decided first and read after, so the borrow of what is returned never meets `refresh_view`'s.
+        enum Src {
+            Reference(usize),
+            Picture,
+            Layers(Vec<usize>),
+            Layer,
+        }
+        let s = &self.stack;
+        let current = &s.list[s.active];
+        let on_folder = current.folder && !s.editing_mask();
+        let src = match (s.reference_at().filter(|k| s.list[*k].buf.is_some()), from) {
+            (Some(k), _) => Src::Reference(k),
+            (None, Sample::Layer) if on_folder => Src::Picture,
+            (None, Sample::Layer) => Src::Layer,
+            (None, Sample::Picture) => Src::Picture,
+            (None, Sample::Folder) => {
+                let folder = if on_folder { Some(s.active) } else { s.list.iter().position(|l| l.folder && l.uid == current.parent) };
+                // At the top level the folder is the whole picture.
+                folder.map_or(Src::Picture, |f| Src::Layers(vec![f]))
+            }
+            (None, Sample::Picked) => {
+                let at: Vec<usize> = (0..s.list.len()).filter(|k| picked.contains(&s.list[*k].uid)).collect();
+                if at.is_empty() { Src::Layers(vec![s.active]) } else { Src::Layers(at) }
+            }
+        };
+        match src {
+            Src::Reference(k) => Cow::Borrowed(self.stack.list[k].buf.as_ref().map_or(&self.buf.px[..], |b| &b.px[..])),
+            Src::Picture => {
+                if self.refresh_view()
+                    && let Some(v) = &self.view
+                {
+                    Cow::Borrowed(&v.px[..])
+                } else {
+                    Cow::Borrowed(&self.buf.px[..])
+                }
+            }
+            Src::Layers(at) => Cow::Owned(self.stack.picture_of(&self.buf, &at)),
+            Src::Layer => Cow::Borrowed(&self.buf.px[..]),
+        }
+    }
 }
