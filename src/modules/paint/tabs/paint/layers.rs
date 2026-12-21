@@ -828,11 +828,6 @@ impl Stack {
         }
         self.merge_many(live, &[self.active - 1, self.active]);
     }
-    /// Merges the layers at `at` (QA-0151) into the lowest of them, which then holds exactly what they showed
-    /// together: their masks, colours, effects, clipping and the settings of the folders they are in baked in, as a
-    /// Normal layer at full opacity in the deepest folder holding them all (a clipped lowest layer stays clipped to
-    /// its base). The others, and folders left empty, are removed; Undo gives them all back, and so does "Bring
-    /// back". Layers in between that are not listed keep their place. Nothing merges into a layer with locked pixels.
     /// What a picture of the layers `at` takes: them and the folders between them and their deepest common folder,
     /// which comes with it (merges, and the picked layers Colour range reads).
     fn only(&self, at: &[usize]) -> (u32, Only) {
@@ -850,6 +845,11 @@ impl Stack {
         }
         (lca, Only { keep, open_base: None })
     }
+    /// Merges the layers at `at` (QA-0151) into the lowest of them, which then holds exactly what they showed
+    /// together: their masks, colours, effects, clipping and the settings of the folders they are in baked in, as a
+    /// Normal layer at full opacity in the deepest folder holding them all (a clipped lowest layer stays clipped to
+    /// its base). The others, and folders left empty, are removed; Undo gives them all back, and so does "Bring
+    /// back". Layers in between that are not listed keep their place. Nothing merges into a layer with locked pixels.
     pub fn merge_many(&mut self, live: &mut PixBuf, at: &[usize]) {
         let mut at: Vec<usize> = at.iter().copied().filter(|k| self.list.get(*k).is_some_and(Layer::has_pixels)).collect();
         at.sort_unstable();

@@ -170,7 +170,7 @@ use crate::ui::actions::Action;
 use egui::{Key, Modifiers as M};
 
 /// Every tool, in the tool column's order.
-pub const SPECS: [ToolSpec; 15] = [
+pub const SPECS: [ToolSpec; 16] = [
     spec(
         Tool::Move,
         Action::new("tool_move", "Move layer").keys(M::NONE, Key::V),
@@ -205,7 +205,7 @@ pub const SPECS: [ToolSpec; 15] = [
         Action::new("tool_colour_range", "Colour range").keys(M::SHIFT, Key::W),
         ToolKind::Select,
         ToolGroup::Select,
-        "Click a colour to select it everywhere on the layer, all layers or the folder. Shift adds colours, Alt takes them away",
+        "Click a colour to select it everywhere, on the picture the tool bar names (a reference layer wins). Shift adds, Alt takes away",
     )
     .click(),
     spec(

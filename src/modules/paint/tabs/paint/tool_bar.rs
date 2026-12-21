@@ -278,9 +278,9 @@ impl Paint {
                     &mut self.opts.range_from,
                     &[
                         (Sample::Layer, "paper", "Layer", "Read the current layer alone"),
-                        (Sample::Picture, "eye", "All layers", "Read every layer as it shows"),
+                        (Sample::Picture, "layers", "All layers", "Read every layer as it shows"),
                         (Sample::Folder, "folder", "Folder", "Read the layers of the current layer's folder"),
-                        (Sample::Picked, "layers", "Picked", "Read the layers picked in the layer panel (Ctrl or Shift+click)"),
+                        (Sample::Picked, "check", "Picked", "Read the layers picked in the layer panel (Ctrl or Shift+click)"),
                     ],
                 );
             }
