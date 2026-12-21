@@ -246,6 +246,7 @@ pub mod key {
     pub const THICK_DIR: Key = Key("thick_dir");
     pub const TILT_SCALE: Key = Key("tilt_scale");
     pub const TIP: Key = Key("tip");
+    pub const TIP_ANIM: Key = Key("tip_anim");
     pub const TIP_DENSITY: Key = Key("tip_density");
     pub const TIP_GAUSS: Key = Key("tip_gauss");
     pub const TIP_KIND: Key = Key("tip_kind");
@@ -505,6 +506,7 @@ pub const ALL: &[Key] = &[
     key::THICK_DIR,
     key::TILT_SCALE,
     key::TIP,
+    key::TIP_ANIM,
     key::TIP_DENSITY,
     key::TIP_GAUSS,
     key::TIP_KIND,

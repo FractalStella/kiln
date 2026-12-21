@@ -24,9 +24,9 @@ impl Default for Brush {
             uuid: new_uuid(),
             vals: Vals::default(),
             pics: [
-                Pic { builtin: "Round".into(), png: vec![] },
-                Pic { builtin: "Paper".into(), png: vec![] },
-                Pic { builtin: "Splatter".into(), png: vec![] },
+                Pic { builtin: "Round".into(), ..Pic::default() },
+                Pic { builtin: "Paper".into(), ..Pic::default() },
+                Pic { builtin: "Splatter".into(), ..Pic::default() },
             ],
             group: String::new(),
             note: String::new(),
@@ -167,6 +167,11 @@ impl Brush {
                 let _ = z.start_file(format!("pic{i}.png"), o);
                 let _ = z.write_all(&p.png);
             }
+            // An animated tip's later frames: pic0_1.png, pic0_2.png...
+            for (n, f) in p.frames.iter().enumerate() {
+                let _ = z.start_file(format!("pic{i}_{}.png", n + 1), o);
+                let _ = z.write_all(f);
+            }
         }
         z.finish().map(|c| c.into_inner()).unwrap_or_default()
     }
@@ -181,6 +186,16 @@ impl Brush {
                 if f.read_to_end(&mut v).is_ok() {
                     br.pics[i].png = v;
                 }
+            }
+            br.pics[i].frames.clear();
+            let mut n = 1;
+            while let Ok(mut f) = z.by_name(&format!("pic{i}_{n}.png")) {
+                let mut v = vec![];
+                if f.read_to_end(&mut v).is_err() {
+                    break;
+                }
+                br.pics[i].frames.push(v);
+                n += 1;
             }
         }
         Some(br)
