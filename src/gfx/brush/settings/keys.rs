@@ -49,6 +49,11 @@ pub mod key {
     pub const BRISTLE_DRY: Key = Key("bristle_dry");
     pub const BRISTLE_JIT: Key = Key("bristle_jit");
     pub const BRISTLE_SIZE: Key = Key("bristle_size");
+    pub const BRISTLE_FADES: Key = Key("bristle_fades");
+    pub const BRISTLE_GREYS: Key = Key("bristle_greys");
+    pub const BRISTLE_PICKUP: Key = Key("bristle_pickup");
+    pub const BRISTLE_PRESS_INK: Key = Key("bristle_press_ink");
+    pub const BRISTLE_SOAK: Key = Key("bristle_soak");
     pub const BRI_JIT: Key = Key("bri_jit");
     pub const BUILD_UP: Key = Key("build_up");
     pub const COLOR_GRAD_DYN: Key = Key("color_grad_dyn");
@@ -229,6 +234,21 @@ pub mod key {
     pub const SPRAY_DEV: Key = Key("spray_dev");
     pub const SPRAY_DIR: Key = Key("spray_dir");
     pub const SPRAY_ON: Key = Key("spray_on");
+    pub const PARTICLE_COUNT: Key = Key("particle_count");
+    pub const PARTICLE_WEIGHT: Key = Key("particle_weight");
+    pub const PARTICLE_DX: Key = Key("particle_dx");
+    pub const PARTICLE_DY: Key = Key("particle_dy");
+    pub const PARTICLE_GRAVITY: Key = Key("particle_gravity");
+    pub const PARTICLE_ITER: Key = Key("particle_iter");
+    pub const PARTICLE_WIDTH: Key = Key("particle_width");
+    pub const SKETCH_REACH: Key = Key("sketch_reach");
+    pub const SKETCH_DENSITY: Key = Key("sketch_density");
+    pub const SKETCH_WIDTH: Key = Key("sketch_width");
+    pub const SKETCH_LINE: Key = Key("sketch_line");
+    pub const SKETCH_NEAR_MORE: Key = Key("sketch_near_more");
+    pub const SKETCH_NEAR_DARK: Key = Key("sketch_near_dark");
+    pub const SKETCH_RAND_COLOUR: Key = Key("sketch_rand_colour");
+    pub const SKETCH_RAND_OPACITY: Key = Key("sketch_rand_opacity");
     pub const SPRAY_SIZE: Key = Key("spray_size");
     pub const SPRAY_SIZE_DYN: Key = Key("spray_size_dyn");
     pub const STABILIZE: Key = Key("stabilize");
@@ -246,6 +266,7 @@ pub mod key {
     pub const THICK_DIR: Key = Key("thick_dir");
     pub const TILT_SCALE: Key = Key("tilt_scale");
     pub const TIP: Key = Key("tip");
+    pub const TIP_ANIM: Key = Key("tip_anim");
     pub const TIP_DENSITY: Key = Key("tip_density");
     pub const TIP_GAUSS: Key = Key("tip_gauss");
     pub const TIP_KIND: Key = Key("tip_kind");
@@ -308,6 +329,11 @@ pub const ALL: &[Key] = &[
     key::BRISTLE_DRY,
     key::BRISTLE_JIT,
     key::BRISTLE_SIZE,
+    key::BRISTLE_FADES,
+    key::BRISTLE_GREYS,
+    key::BRISTLE_PICKUP,
+    key::BRISTLE_PRESS_INK,
+    key::BRISTLE_SOAK,
     key::BRI_JIT,
     key::BUILD_UP,
     key::COLOR_GRAD_DYN,
@@ -488,6 +514,21 @@ pub const ALL: &[Key] = &[
     key::SPRAY_DEV,
     key::SPRAY_DIR,
     key::SPRAY_ON,
+    key::PARTICLE_COUNT,
+    key::PARTICLE_WEIGHT,
+    key::PARTICLE_DX,
+    key::PARTICLE_DY,
+    key::PARTICLE_GRAVITY,
+    key::PARTICLE_ITER,
+    key::PARTICLE_WIDTH,
+    key::SKETCH_REACH,
+    key::SKETCH_DENSITY,
+    key::SKETCH_WIDTH,
+    key::SKETCH_LINE,
+    key::SKETCH_NEAR_MORE,
+    key::SKETCH_NEAR_DARK,
+    key::SKETCH_RAND_COLOUR,
+    key::SKETCH_RAND_OPACITY,
     key::SPRAY_SIZE,
     key::SPRAY_SIZE_DYN,
     key::STABILIZE,
@@ -505,6 +546,7 @@ pub const ALL: &[Key] = &[
     key::THICK_DIR,
     key::TILT_SCALE,
     key::TIP,
+    key::TIP_ANIM,
     key::TIP_DENSITY,
     key::TIP_GAUSS,
     key::TIP_KIND,

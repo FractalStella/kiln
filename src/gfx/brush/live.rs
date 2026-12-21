@@ -944,7 +944,7 @@ fn pictures(b: &Brush) -> std::sync::Arc<Pics> {
     static CACHE: Mutex<Vec<(String, Arc<Pics>)>> = Mutex::new(vec![]);
     let key = format!(
         "{:?}|{}|{}|{}|{:?}",
-        b.pics.iter().map(|p| (&p.builtin, digest(&p.png))).collect::<Vec<_>>(),
+        b.pics.iter().map(|p| (&p.builtin, digest(&p.png), p.frames.iter().map(|f| digest(f)).collect::<Vec<_>>())).collect::<Vec<_>>(),
         b.vals.pick(key::TIP_KIND),
         b.vals.num(key::HARDNESS),
         b.vals.pick(key::TIP_MODE),
