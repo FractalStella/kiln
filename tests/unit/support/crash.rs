@@ -9,7 +9,7 @@ use windows_sys::Win32::System::LibraryLoader::{
 static REPORTS: AtomicU32 = AtomicU32::new(0);
 
 /// Windows CI dies now and then with STATUS_ACCESS_VIOLATION during the GPU tests and libtest says nothing about where
-/// (docs/status/broken.md). This prints the test (libtest names each test's thread after it), the DLL that faulted and a
+/// (docs/status/broken.md). This prints the thread (libtest names each test's thread after the test; other threads show "?"), the DLL that faulted and a
 /// backtrace for the first few access violations. Vectored handlers also see violations that the faulting code catches
 /// itself (FXC does), so a report is "first chance" and is not always the crash.
 pub(crate) fn install() {
@@ -36,10 +36,11 @@ unsafe extern "system" fn report(info: *mut EXCEPTION_POINTERS) -> i32 {
     };
     let thread = std::thread::current();
     let mut err = std::io::stderr().lock();
-    // Nothing above the backtrace allocates: a fault inside the heap may hold its lock.
+    // Little above the backtrace allocates (only thread::current() on a thread Rust did not start, such as WARP's), so
+    // the first line gets out even if a fault inside the heap holds its lock.
     let _ = write!(
         err,
-        "\n=== access violation (first chance) in test thread {:?}: {kind} {target:#x} at {at:#x} in ",
+        "\n=== access violation (first chance) in thread {:?}: {kind} {target:#x} at {at:#x} in ",
         thread.name().unwrap_or("?")
     );
     write_module(&mut err, at);
