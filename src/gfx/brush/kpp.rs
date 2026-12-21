@@ -21,7 +21,7 @@ pub fn from_bundle(file: &[u8]) -> Vec<Brush> {
     let (mut presets, mut tips) = (Vec::new(), HashMap::new());
     for i in 0..z.len() {
         let Ok(mut f) = z.by_index(i) else { continue };
-        let name = f.name().to_string();
+        let name = f.name().map(|n| n.into_owned()).unwrap_or_default();
         let lower = name.to_ascii_lowercase();
         let base = name.rsplit('/').next().unwrap_or(&name).to_string();
         if f.size() > 64 * 1024 * 1024 || f.is_dir() {
