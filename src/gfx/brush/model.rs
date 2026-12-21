@@ -85,6 +85,26 @@ impl Brush {
             Vals::default().dynm(id)
         }
     }
+    /// Locked brush settings: takes the settings of the table sections `sections` (and the picture each shows) from
+    /// `from`, so picking another brush leaves them as they were.
+    pub fn keep_locked(&mut self, from: &Brush, sections: &[String]) {
+        for s in super::settings::TABLE.iter().filter(|s| sections.iter().any(|x| x == s.sec)) {
+            let id = s.id.0;
+            match from.vals.n.get(id) {
+                Some(v) => drop(self.vals.n.insert(id.to_string(), *v)),
+                None => drop(self.vals.n.remove(id)),
+            }
+            match from.vals.d.get(id) {
+                Some(d) => drop(self.vals.d.insert(id.to_string(), *d)),
+                None => drop(self.vals.d.remove(id)),
+            }
+        }
+        for (slot, sec) in [(0, "Tip shape"), (1, "Grain & texture"), (2, "Dual brush")] {
+            if sections.iter().any(|x| x == sec) {
+                self.pics[slot] = from.pics[slot].clone();
+            }
+        }
+    }
     pub fn mask(&self, slot: u8) -> Mask {
         resolve(&self.pics[slot as usize], slot)
     }

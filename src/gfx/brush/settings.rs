@@ -15,17 +15,25 @@ pub const ALL: u8 = 15;
 pub const ROUND_TIP: usize = 1;
 pub const APPS: [(u8, &str); 4] = [(CSP, "Clip Studio Paint"), (PS, "Photoshop"), (PC, "Procreate"), (KILN, "Kiln Paint")];
 
-pub const PRESS: u8 = 1;
-pub const TILT: u8 = 2;
-pub const SPEED: u8 = 4;
-pub const RAND: u8 = 8;
-pub const FADE: u8 = 16;
-pub const DIR: u8 = 32;
-pub const WHEEL: u8 = 64;
-pub const ROT: u8 = 128;
+pub const PRESS: u16 = 1;
+pub const TILT: u16 = 2;
+pub const SPEED: u16 = 4;
+pub const RAND: u16 = 8;
+pub const FADE: u16 = 16;
+pub const DIR: u16 = 32;
+pub const WHEEL: u16 = 64;
+pub const ROT: u16 = 128;
+/// Krita's PressureIn: the most pressure the stroke has had so far (lessening the pressure does not lower it).
+pub const PRESS_IN: u16 = 256;
+/// How far the stroke has gone, in brush sizes (Krita's Distance sensor).
+pub const DIST: u16 = 512;
+/// How long the stroke has lasted (Krita's Time sensor).
+pub const TIME: u16 = 1024;
+/// One random number for the whole stroke (Krita's Fuzzy Stroke); Random is a new one per stamp.
+pub const FUZZ_STROKE: u16 = 2048;
 /// The pen inputs that set the tip's angle outright: it follows one of them, as their angles do not add up to anything.
-pub const ANGLE_FROM: u8 = DIR | TILT;
-pub const SOURCES: [(u8, &str, &str, u8); 8] = [
+pub const ANGLE_FROM: u16 = DIR | TILT;
+pub const SOURCES: [(u16, &str, &str, u8); 12] = [
     (PRESS, "Pressure", "Pen pressure", ALL),
     // Kiln Paint reads tilt itself (platform::tablet, QA-0145); it gets no wheel or barrel rotation, which no
     // platform reader passes on yet.
@@ -36,6 +44,10 @@ pub const SOURCES: [(u8, &str, &str, u8); 8] = [
     (DIR, "Direction", "Follows the direction of the line", CSP | PS | KILN),
     (WHEEL, "Wheel", "Airbrush stylus wheel", PS),
     (ROT, "Rotation", "Pen barrel rotation", PS),
+    (PRESS_IN, "Pressure in", "The most pressure so far in the stroke; lightening the pen does not lower it", KILN),
+    (DIST, "Distance", "How far the stroke has gone (to the end of 30 brush sizes)", KILN),
+    (TIME, "Time", "How long the stroke has lasted (reaches the end after 3 seconds)", KILN),
+    (FUZZ_STROKE, "Fuzzy stroke", "A random amount that stays the same for the whole stroke", KILN),
 ];
 
 #[derive(Clone, Copy, Debug)]
@@ -43,7 +55,7 @@ pub enum K {
     N(f32, f32, f32, &'static str),
     B(bool),
     C(&'static [&'static str], u8),
-    D(u8, f32),
+    D(u16, f32),
     Img(u8),
 }
 pub struct S {
@@ -91,6 +103,8 @@ pub const TEX_BLENDS: &[&str] = &[
     // Appended, so the older indices (saved brushes, ABR import) keep their modes.
     "Linear dodge",
     "Hard mix softer",
+    "Height (PS)",
+    "Linear height (PS)",
 ];
 
 const fn s(id: &'static str, sec: &'static str, label: &'static str, apps: u8, k: K, help: &'static str) -> S {
@@ -134,6 +148,46 @@ pub const TABLE: &[S] = &[
         "How much each stamp lays down (CSP: Brush density, Procreate: Flow)",
     ),
     s("spacing", "Brush", "Spacing", ALL, n(1.0, 1000.0, 10.0, "%"), "Gap between stamps, in percent of the brush size"),
+    s(
+        "spacing_iso",
+        "Brush",
+        "Isotropic spacing",
+        KILN,
+        K::B(true),
+        "On: the gap follows the brush size alone. Off: it follows how wide the flattened tip is along the line, so a thin tip drawn across its width is spaced closer",
+    ),
+    s(
+        "spacing_auto",
+        "Brush",
+        "Auto spacing",
+        KILN,
+        K::B(false),
+        "The gap in brush sizes grows with the square root of the size, so small brushes are spaced closer than large ones",
+    ),
+    s(
+        "spacing_dyn",
+        "Brush",
+        "Spacing dynamics",
+        KILN,
+        K::D(0, 0.25),
+        "What changes the gap between stamps; Lowest is the smallest share of the Spacing it gets",
+    ),
+    s(
+        "paint_mode",
+        "Brush",
+        "Painting mode",
+        KILN,
+        K::C(&["Wash", "Build-up"], 0),
+        "Wash: Opacity is the most one stroke covers. Build-up: Opacity is part of each stamp, so a stroke keeps getting darker where it crosses itself",
+    ),
+    s(
+        "airbrush_rate",
+        "Brush",
+        "Airbrush rate",
+        KILN,
+        n(10.0, 1000.0, 100.0, "ms"),
+        "With Build-up (airbrush) on: how often a resting pen adds paint",
+    ),
     s(
         "gap_mode",
         "Brush",
@@ -185,7 +239,7 @@ pub const TABLE: &[S] = &[
         "Whose rules Kiln's Paint module follows for this brush: its own, or one of the apps above",
     ),
     s("antialias", "Brush", "Anti-aliasing", CSP, K::C(&["None", "Weak", "Medium", "Strong"], 2), "Edge smoothing of the stroke"),
-    s("build_up", "Brush", "Build-up (airbrush)", PS, K::B(false), "Keeps adding paint while the pen rests"),
+    s("build_up", "Brush", "Build-up (airbrush)", PS | KILN, K::B(false), "Keeps adding paint while the pen rests"),
     s("tip", "Tip shape", "Tip", ALL, K::Img(0), "The stamp: white is paint. Pick a built-in tip or import a picture"),
     s(
         "tip_kind",
@@ -234,6 +288,25 @@ pub const TABLE: &[S] = &[
     s("opacity_dyn", "Size & opacity", "Opacity dynamics", ALL, K::D(0, 0.0), "What changes the opacity"),
     s("flow_dyn", "Size & opacity", "Flow / density dynamics", ALL, K::D(0, 0.0), "What changes the flow (CSP: density)"),
     s("hardness_dyn", "Size & opacity", "Hardness dynamics", KILN, K::D(0, 0.0), "What softens the edge of a round tip"),
+    s(
+        "sharpness",
+        "Tip shape",
+        "Sharpness",
+        KILN,
+        n(0.0, 100.0, 0.0, "%"),
+        "Cuts the tip at a threshold: a stamp is all or nothing, for ink and pixel brushes. 0 leaves the tip as it is",
+    ),
+    s("sharp_soften", "Tip shape", "Soften edge", KILN, n(0.0, 100.0, 0.0, "%"), "Lets a few partly covered pixels stay at the cut edge"),
+    s("sharpness_dyn", "Tip shape", "Sharpness dynamics", KILN, K::D(0, 0.0), "What moves the threshold"),
+    s(
+        "darken",
+        "Color dynamics",
+        "Darken",
+        KILN,
+        n(0.0, 100.0, 0.0, "%"),
+        "Darkens the colour towards black; at 100 % the colour ends up black",
+    ),
+    s("darken_dyn", "Color dynamics", "Darken dynamics", KILN, K::D(0, 0.0), "What darkens the colour (the Darken amount scales it)"),
     s("fade_steps", "Size & opacity", "Fade steps", PS | KILN, n(1.0, 1000.0, 25.0, ""), "Stamps until a Fade control reaches its minimum"),
     s("tilt_scale", "Size & opacity", "Tilt scale", PS, n(0.0, 200.0, 0.0, "%"), "Photoshop: how much tilt scales the tip"),
     s("angle_dyn", "Angle & roundness", "Angle dynamics", CSP | PS, K::D(0, 0.0), "What turns the tip; Random is angle jitter"),
@@ -327,10 +400,10 @@ pub const TABLE: &[S] = &[
     ),
     s("dual_size", "Dual brush", "Size", CSP | PS, n(1.0, 2000.0, 20.0, "px"), "Second tip size"),
     s("dual_spacing", "Dual brush", "Spacing", CSP | PS, n(1.0, 1000.0, 25.0, "%"), "Second tip spacing"),
-    s("dual_scatter", "Dual brush", "Scatter", PS, n(0.0, 1000.0, 0.0, "%"), "Second tip scatter"),
-    s("dual_both", "Dual brush", "Both axes", PS, K::B(false), "Scatter along the line too"),
-    s("dual_count", "Dual brush", "Count", PS, n(1.0, 16.0, 1.0, ""), "Second tip count"),
-    s("dual_flip", "Dual brush", "Flip", PS, K::B(false), "Randomly flips the second tip"),
+    s("dual_scatter", "Dual brush", "Scatter", PS | KILN, n(0.0, 1000.0, 0.0, "%"), "Second tip scatter"),
+    s("dual_both", "Dual brush", "Both axes", PS | KILN, K::B(false), "Scatter along the line too"),
+    s("dual_count", "Dual brush", "Count", PS | KILN, n(1.0, 16.0, 1.0, ""), "Second tip count"),
+    s("dual_flip", "Dual brush", "Flip", PS | KILN, K::B(false), "Randomly flips the second tip"),
     s("color_per_tip", "Color dynamics", "Per stamp", CSP | PS, K::B(true), "Jitter each stamp; off = once per stroke"),
     s(
         "fgbg_dyn",
@@ -595,7 +668,7 @@ pub fn find(id: impl AsRef<str>) -> Option<&'static S> {
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
 #[serde(default)]
 pub struct Dyn {
-    pub src: u8,
+    pub src: u16,
     pub min: f32,
     pub curve: f32,
     pub jitter: f32,

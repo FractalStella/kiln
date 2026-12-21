@@ -200,6 +200,7 @@ impl Brushes {
                     tilt: 0.0,
                     az: 0.0,
                     speed: (far / 24.0).clamp(0.05, 1.0),
+                    ..Default::default()
                 });
                 self.pad.stamp = None;
             }

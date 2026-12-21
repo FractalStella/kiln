@@ -126,7 +126,7 @@ fn dynamic(ui: &mut egui::Ui, v: &mut Vals, s: &'static S, view: View, changed: 
     if r.changed() {
         d.min = lowest / 100.0;
     }
-    if d.src & RAND != 0 {
+    if d.src & (RAND | super::settings::FUZZ_STROKE) != 0 {
         let mut j = d.jitter * 100.0;
         let r = theme::slider_row(
             ui,
@@ -159,7 +159,7 @@ fn dynamic(ui: &mut egui::Ui, v: &mut Vals, s: &'static S, view: View, changed: 
 }
 
 /// The pen inputs that run from a low to a high value, which Reverse can turn round (Random and Direction cannot).
-const GRADED: u8 = !(RAND | super::settings::DIR);
+const GRADED: u16 = !(RAND | super::settings::FUZZ_STROKE | super::settings::DIR);
 
 /// The dynamic's response from a light touch (left) to a hard press (right).
 fn curve_graph(ui: &mut egui::Ui, d: Dyn) {
@@ -181,13 +181,13 @@ fn curve_graph(ui: &mut egui::Ui, d: Dyn) {
 }
 
 /// The icon of a pen input.
-pub fn source_glyph(bit: u8) -> &'static str {
-    use super::settings::{DIR, FADE, PRESS, ROT, SPEED, TILT, WHEEL};
+pub fn source_glyph(bit: u16) -> &'static str {
+    use super::settings::{DIR, FADE, FUZZ_STROKE, PRESS, PRESS_IN, ROT, SPEED, TILT, WHEEL};
     match bit {
-        PRESS => "pressure",
+        PRESS | PRESS_IN => "pressure",
         TILT => "tilt",
         SPEED => "wind",
-        RAND => "sparkle",
+        RAND | FUZZ_STROKE => "sparkle",
         FADE => "fog",
         DIR => "curve",
         WHEEL => "sync",
@@ -199,7 +199,7 @@ pub fn source_glyph(bit: u8) -> &'static str {
 /// Switches the pen input `src` (pressure, tilt) on or off for the dynamic `id`, keeping its other inputs (speed,
 /// random...). The tip's angle follows one of the inputs that set it outright; a first switch-on starts at
 /// `first_min`.
-pub fn set_source(v: &mut Vals, id: Key, src: u8, on: bool, first_min: f32) {
+pub fn set_source(v: &mut Vals, id: Key, src: u16, on: bool, first_min: f32) {
     let mut d: Dyn = v.dynm(id);
     d.src = if on { d.src | src } else { d.src & !src };
     if on && id == key::ANGLE_DYN && src & ANGLE_FROM != 0 {

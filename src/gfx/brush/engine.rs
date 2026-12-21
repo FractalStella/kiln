@@ -1,11 +1,11 @@
 use super::model::Brush;
-use super::settings::{CSP, DIR, Dyn, FADE, KILN, PC, PRESS, PS, RAND, ROT, SPEED, TILT, WHEEL};
+use super::settings::{CSP, DIR, DIST, Dyn, FADE, FUZZ_STROKE, KILN, PC, PRESS, PRESS_IN, PS, RAND, ROT, SPEED, TILT, TIME, WHEEL};
 use super::tips::{Mask, Mips};
 pub use super::wet::Under;
 use super::wet::{Carry, Wet};
 use crate::gfx::brush::settings::key;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Pt {
     pub x: f32,
     pub y: f32,
@@ -13,6 +13,13 @@ pub struct Pt {
     pub tilt: f32,
     pub az: f32,
     pub speed: f32,
+    /// Seconds since the stroke began (the Time sensor); 0 where the caller has no clock.
+    pub time: f32,
+    /// Worked out by the planner for each stamp: the most pressure so far (Pressure in), the length drawn in brush
+    /// sizes (Distance, 0 to 1) and the stroke's one random number (Fuzzy stroke).
+    pub pin: f32,
+    pub dist: f32,
+    pub fuzz: f32,
 }
 
 /// An angle difference the short way round, in -π..π: a pen's direction that crosses ±π between two points must not
@@ -32,9 +39,9 @@ pub fn path(which: u8, w: f32, h: f32) -> Vec<Pt> {
             let y = cy + (u * std::f32::consts::TAU * 1.0).sin() * band * 0.22 * (1.0 - 0.3 * u);
             let speed = 0.25 + 0.6 * (u * std::f32::consts::PI).sin();
             if which == 0 {
-                Pt { x, y, p: (u * std::f32::consts::PI).sin().powf(0.9), tilt: 0.0, az: 0.0, speed }
+                Pt { x, y, p: (u * std::f32::consts::PI).sin().powf(0.9), tilt: 0.0, az: 0.0, speed, time: u * 1.5, ..Pt::default() }
             } else {
-                Pt { x, y, p: 0.65, tilt: u, az: std::f32::consts::FRAC_PI_4 * 3.0, speed }
+                Pt { x, y, p: 0.65, tilt: u, az: std::f32::consts::FRAC_PI_4 * 3.0, speed, time: u * 1.5, ..Pt::default() }
             }
         })
         .collect()
@@ -67,6 +74,9 @@ pub struct Dab {
     pub seed: u32,
     /// From this stamp back to the last one, in pixels: where a smearing brush reads the picture it pushes here.
     pub back: (f32, f32),
+    /// Sharpness: the coverage (0 to 1) the tip is cut at, 0 for no cut, and how softly (0 to 1).
+    pub sharp: f32,
+    pub soft: f32,
 }
 
 struct Rng(u32);
@@ -155,7 +165,7 @@ fn hsv_jitter(c: [f32; 3], dh: f32, ds: f32, dv: f32) -> [f32; 3] {
     }
 }
 
-fn sources(app: u8, d: Dyn) -> u8 {
+fn sources(app: u8, d: Dyn) -> u16 {
     if app != PS {
         return d.src;
     }
@@ -193,8 +203,23 @@ fn dynf(app: u8, d: Dyn, pt: &Pt, r: f32, idx: usize, fade: f32) -> f32 {
     if src & RAND != 0 {
         v *= 1.0 - d.jitter * r;
     }
+    if src & PRESS_IN != 0 {
+        v *= k(pt.pin);
+    }
+    if src & DIST != 0 {
+        v *= k(1.0 - pt.dist);
+    }
+    if src & TIME != 0 {
+        v *= k(1.0 - (pt.time / TIME_SPAN).min(1.0));
+    }
+    if src & FUZZ_STROKE != 0 {
+        v *= 1.0 - d.jitter * pt.fuzz;
+    }
     v
 }
+
+/// Seconds a stroke takes to run the Time sensor from its start to its end.
+const TIME_SPAN: f32 = 3.0;
 
 pub fn plan(app: u8, b: &Brush, w: f32, h: f32, scale: f32, look: &Look) -> [Vec<Dab>; 2] {
     let mut made = plan_strokes(app, b, w, h, scale, look, &[path(0, w, h), path(1, w, h)]).into_iter();
@@ -263,6 +288,12 @@ pub struct Planner {
     seed: u32,
     /// Where the last stamp went, for a smearing brush.
     last_xy: Option<(f32, f32)>,
+    /// The most pressure so far in the stroke (Pressure in).
+    p_in: f32,
+    /// What the last stamp says of the gap to the next: the spacing dynamics' share, and how wide the tip is along the
+    /// line (1 for a round or isotropic one).
+    space_k: f32,
+    reach: f32,
 }
 
 /// One hair of a bristle brush: where it sits in the tip (a unit disc), how wide it is and how long its paint
@@ -298,6 +329,9 @@ fn hairs(app: u8, b: &Brush, rng: &mut Rng) -> Vec<Hair> {
         .collect()
 }
 
+/// The size, in pixels, at which Auto spacing gives the same gap as plain spacing.
+const AUTO_REF: f32 = 24.0;
+
 /// How far, in brush sizes, a bristle brush's hairs carry paint at Runs dry 1 % (100 % runs dry in about 2).
 const HAIR_REACH: f32 = 60.0;
 
@@ -332,6 +366,9 @@ impl Planner {
             hairs,
             seed,
             last_xy: None,
+            p_in: 0.0,
+            space_k: 1.0,
+            reach: 1.0,
         }
     }
 
@@ -379,6 +416,8 @@ impl Planner {
                 tilt: m(a.tilt, z.tilt),
                 az: a.az + turn(z.az - a.az) * t,
                 speed: m(a.speed, z.speed),
+                time: m(a.time, z.time),
+                ..a
             }
         };
         while self.at <= to && self.idx < self.most {
@@ -390,7 +429,14 @@ impl Planner {
                 (CSP, 2) => 25.0,
                 _ => b.num(self.app, key::SPACING),
             };
-            let mut step = spacing / 100.0 * s;
+            let mut step = (if b.on(self.app, key::SPACING_AUTO) {
+                // Its own curve: the gap, in brush sizes, grows with the square root of the size (the plain gap at
+                // AUTO_REF px), so a small brush lays its stamps closer than a big one.
+                spacing / 100.0 * s * (s / AUTO_REF).sqrt().clamp(0.25, 4.0)
+            } else {
+                spacing / 100.0 * s
+            }) * self.space_k
+                * self.reach;
             if !self.hairs.is_empty() {
                 // Each hair draws a line: its stamps sit closer than its own width, whatever the brush's spacing.
                 step = step.min(s * b.num(self.app, key::BRISTLE_SIZE) / 100.0 * 0.35);
@@ -404,12 +450,16 @@ impl Planner {
             let step = (b.num(app, key::DUAL_SPACING) / 100.0 * ds).max(0.6);
             while self.dual_at <= to {
                 let pt = lerp(self.dual_at);
-                let sc = if app == PS { b.num(app, key::DUAL_SCATTER) / 100.0 * ds } else { 0.0 };
+                let sc = if matches!(app, PS | KILN) { b.num(app, key::DUAL_SCATTER) / 100.0 * ds } else { 0.0 };
+                let both = b.on(app, key::DUAL_BOTH);
+                let (sin, cos) = self.dir.sin_cos();
                 for _ in 0..b.num(app, key::DUAL_COUNT).max(1.0) as i32 {
+                    // Across the line; with Both axes along it too.
                     let o = (self.rng.f() * 2.0 - 1.0) * sc;
+                    let along = if both { (self.rng.f() * 2.0 - 1.0) * sc } else { 0.0 };
                     out.push(Dab {
-                        x: pt.x,
-                        y: pt.y + o,
+                        x: pt.x - sin * o + cos * along,
+                        y: pt.y + cos * o + sin * along,
                         r: ds * 0.5,
                         alpha: 1.0,
                         cap: 1.0,
@@ -426,6 +476,8 @@ impl Planner {
                         hard: 1.0,
                         seed: 0,
                         back: (0.0, 0.0),
+                        sharp: 0.0,
+                        soft: 0.0,
                     });
                 }
                 self.dual_at += step;
@@ -442,6 +494,11 @@ impl Planner {
     /// The stamps at one spacing step; returns the stamp size, which sets the gap to the next one.
     fn stamp(&mut self, b: &Brush, look: &Look, pt: Pt, under: &Under, out: &mut Vec<Dab>) -> f32 {
         let (app, at, idx, dir) = (self.app, self.at, self.idx, self.dir);
+        self.p_in = self.p_in.max(pt.p);
+        let mut pt = pt;
+        pt.pin = self.p_in;
+        pt.fuzz = self.stroke_rand;
+        pt.dist = (at / (b.num(app, key::SIZE) * self.scale * 30.0).max(1.0)).min(1.0);
         let back = self.last_xy.map_or((0.0, 0.0), |(x, y)| (x - pt.x, y - pt.y));
         self.last_xy = Some((pt.x, pt.y));
         let kiln = app == KILN;
@@ -485,8 +542,16 @@ impl Planner {
         let strength = dynf(app, op_d, &pt, rng.f(), idx, fade);
         // Kiln Paint's opacity is the most a stroke covers, which flow builds up towards; the apps fold it into
         // each stamp and cap the stroke later. Either way, what fades the paint scales `strength`.
-        let mut cap = if kiln { b.num(app, key::OPACITY) / 100.0 * strength } else { 1.0 };
-        let mut fading = if kiln { 1.0 } else { strength };
+        // Build-up folds the opacity into each stamp, like the apps do, so nothing caps the stroke.
+        let wash = kiln && b.pick(app, key::PAINT_MODE) == 0;
+        let mut cap = if wash { b.num(app, key::OPACITY) / 100.0 * strength } else { 1.0 };
+        let mut fading = if wash {
+            1.0
+        } else if kiln {
+            b.num(app, key::OPACITY) / 100.0 * strength
+        } else {
+            strength
+        };
         if k < 1.0 {
             if app == PC {
                 let sharp = 0.4 + b.num(app, key::PC_TAPER_TIP) / 100.0 * 1.6;
@@ -516,7 +581,7 @@ impl Planner {
         if app == CSP && b.on(app, key::MIX_ON) {
             fading *= 0.4 + 0.6 * b.num(app, key::PAINT_DENSITY) / 100.0;
         }
-        if kiln {
+        if wash {
             cap *= fading;
         } else {
             alpha *= fading;
@@ -571,6 +636,15 @@ impl Planner {
             let mn = ro_d.min;
             round = round.max(mn * b.num(app, key::ROUNDNESS) / 100.0);
         }
+        let sd = b.dynm(app, key::SPACING_DYN);
+        self.space_k = if sd.src != 0 { dynf(app, sd, &pt, rng.f(), idx, fade).max(0.01) } else { 1.0 };
+        self.reach = if b.on(app, key::SPACING_ISO) {
+            1.0
+        } else {
+            // How far the flattened tip reaches along the line (a unit circle's 1 when it is round).
+            let (sin, cos) = (ang - dir).sin_cos();
+            (cos * cos + round * round * sin * sin).sqrt().max(0.05)
+        };
         let fx = b.on(app, key::FLIP_X) ^ (b.on(app, key::FLIP_X_JIT) && rng.f() < 0.5);
         let fy = b.on(app, key::FLIP_Y) ^ (b.on(app, key::FLIP_Y_JIT) && rng.f() < 0.5);
         let mut col = look.main;
@@ -595,6 +669,13 @@ impl Planner {
         }
         if dh != 0.0 || ds != 0.0 || dv != 0.0 {
             col = hsv_jitter(col, dh, ds, dv);
+        }
+        let dk = b.num(app, key::DARKEN) / 100.0;
+        if dk > 0.0 {
+            let dd = b.dynm(app, key::DARKEN_DYN);
+            // The colour ends up black at 100 %; a sensor takes the amount from 0 up to it.
+            let amount = dk * if dd.src != 0 { dynf(app, dd, &pt, rng.f(), idx, fade) } else { 1.0 };
+            col = col.map(|v| v * (1.0 - amount.clamp(0.0, 1.0)));
         }
         let pick = match app {
             CSP | KILN if b.on(app, key::MIX_ON) => {
@@ -640,6 +721,14 @@ impl Planner {
         let hd = b.dynm(app, key::HARDNESS_DYN);
         // Only a Hardness dynamic with a source draws a random number, so other brushes keep their stamps.
         let hard = b.num(app, key::HARDNESS) / 100.0 * if hd.src != 0 { dynf(app, hd, &pt, rng.f(), idx, fade) } else { 1.0 };
+        let sh = b.num(app, key::SHARPNESS) / 100.0;
+        let sharp = if sh > 0.0 {
+            let sd = b.dynm(app, key::SHARPNESS_DYN);
+            (sh * if sd.src != 0 { dynf(app, sd, &pt, rng.f(), idx, fade) } else { 1.0 }).clamp(0.0, 0.99)
+        } else {
+            0.0
+        };
+        let soft = b.num(app, key::SHARP_SOFTEN) / 100.0;
         let mut seed = self.seed.wrapping_mul(0x2C1B_3C6D) ^ (idx as u32).wrapping_mul(0x9E37_79B9);
         // Spray particles share one grain centre, so they all turn it by the stamp's angle, not each its own.
         let grain_turn = if turns { ang } else { 0.0 };
@@ -661,6 +750,8 @@ impl Planner {
             dual: false,
             hard,
             back,
+            sharp,
+            soft,
             seed: {
                 seed = seed.wrapping_add(0x6D2B_79F5);
                 seed
@@ -1073,6 +1164,13 @@ pub fn paint_on<S: Store>(
             if aa == 0 {
                 m = if m > 0.5 { 1.0 } else { 0.0 };
             }
+            if d.sharp > 0.0 {
+                // A threshold over the tip; Soften edge widens the step it makes.
+                m = ((m - d.sharp) / (d.soft + 0.02) + 0.5).clamp(0.0, 1.0);
+                if m <= 0.002 {
+                    return SKIP;
+                }
+            }
             if grain_on {
                 let g = grain.at(&pics.grain, x as f32, y as f32, d, turned);
                 let dep = d.depth.min(1.0);
@@ -1102,6 +1200,11 @@ pub fn paint_on<S: Store>(
                         let hard = (((m + g) - 1.0) * (1.0 + 3.0 * dep) + 0.5 - 0.5 * (1.0 - dep)).clamp(0.0, 1.0);
                         m + (hard - m) * 0.5
                     }
+                    // Height (Photoshop): like Subtract, but the strength is stretched, so 0.1 is as strong as Subtract
+                    // at 1 and the stroke can cover fully in one pass (Krita docs; the exact curve is unchecked).
+                    13 => (m - (1.0 - g) * (dep * 10.0).min(1.0)).max(0.0),
+                    // Linear height (Photoshop): the same, with Multiply for softer steps.
+                    14 => (m - (1.0 - g) * (dep * 10.0).min(1.0)).max(0.0) * (1.0 - dep + g * dep),
                     _ => m * (1.0 - dep + g * dep),
                 };
             }

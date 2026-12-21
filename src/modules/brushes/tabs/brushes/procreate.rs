@@ -12,7 +12,7 @@ fn grain_blend_no(i: usize) -> i64 {
     [1, 7, 19, 11, 9, 10, 8, 20, 1, 1, 1][i.min(10)]
 }
 
-fn amount(d: Dyn, src: u8) -> f64 {
+fn amount(d: Dyn, src: u16) -> f64 {
     if d.src & src != 0 { (1.0 - d.min) as f64 } else { 0.0 }
 }
 fn curve(d: Dyn) -> Vec<(f64, f64)> {

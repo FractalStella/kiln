@@ -111,7 +111,7 @@ struct Def {
 const BASE: Def = Def { name: "", group: "", note: "", soft: ROUND, tip: "", grain: "", set: &[], dyns: &[] };
 
 /// A dynamic: what drives it, its lowest value, its curve, and whether it runs the other way.
-const fn dy(src: u8, min: f32, curve: f32, reverse: bool) -> Dyn {
+const fn dy(src: u16, min: f32, curve: f32, reverse: bool) -> Dyn {
     Dyn { src, min, curve, jitter: 0.5, reverse }
 }
 /// A random dynamic: each stamp changes by up to `jitter` (an angle by up to that part of a turn).
