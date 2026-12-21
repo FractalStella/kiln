@@ -56,6 +56,8 @@ pub struct ToolKit {
     /// The brush in use before a pinned brush was picked, for the Brush button to go back to.
     #[serde(skip)]
     before_pin: Option<String>,
+    /// Locked brush settings: the brush settings sections that keep their values when another brush is picked.
+    locked: Vec<String>,
 }
 
 impl Default for ToolKit {
@@ -67,6 +69,7 @@ impl Default for ToolKit {
             tweaks: BTreeMap::new(),
             changed_outside: None,
             before_pin: None,
+            locked: vec![],
         }
     }
 }
@@ -101,14 +104,31 @@ impl ToolKit {
     /// them again; one back to how it is stored keeps nothing (QA-0088). `stored` finds a brush as it is stored.
     pub fn pick(&mut self, b: Brush, stored: &dyn Fn(&str) -> Option<Brush>) {
         let left = std::mem::replace(&mut self.brush, kiln::default_brush());
+        let kept = if self.locked.is_empty() { None } else { Some(left.clone()) };
         match stored(&left.uuid) {
             Some(original) if original == left => drop(self.tweaks.remove(&left.uuid)),
             Some(_) => drop(self.tweaks.insert(left.uuid.clone(), left)),
             None => {}
         }
         self.brush = self.tweaks.get(&b.uuid).cloned().unwrap_or(b);
+        if let Some(kept) = kept {
+            self.brush.keep_locked(&kept, &self.locked);
+        }
         if self.changed_outside.as_ref().is_some_and(|c| c.uuid != self.brush.uuid) {
             self.changed_outside = None;
+        }
+    }
+
+    /// Whether the brush settings section `sec` is locked.
+    pub fn is_locked(&self, sec: &str) -> bool {
+        self.locked.iter().any(|s| s == sec)
+    }
+
+    /// Locks or unlocks the brush settings section `sec`: while locked, other brushes picked keep its values.
+    pub fn lock(&mut self, sec: &str, on: bool) {
+        self.locked.retain(|s| s != sec);
+        if on {
+            self.locked.push(sec.to_string());
         }
     }
 

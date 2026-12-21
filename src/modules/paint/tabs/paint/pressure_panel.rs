@@ -74,7 +74,7 @@ pub fn speed_rows(ui: &mut egui::Ui, v: &mut Vals, ids: &[Key]) {
 }
 
 /// How the rows of source `src` name it: lower case, capitalised, and what the lowest value is.
-fn words(src: u8) -> (&'static str, &'static str, &'static str) {
+fn words(src: u16) -> (&'static str, &'static str, &'static str) {
     match src {
         TILT => ("tilt", "Tilt", "An upright pen gives"),
         SPEED => ("speed", "Speed", "A fast stroke gives"),
@@ -101,7 +101,7 @@ pub fn wet_ready(v: &Vals, id: Key, app: u8) -> (bool, &'static str) {
     }
 }
 
-fn source_rows(ui: &mut egui::Ui, v: &mut Vals, table: &[(Key, &str, &str, &str, f32)], src: u8, ids: &[Key]) {
+fn source_rows(ui: &mut egui::Ui, v: &mut Vals, table: &[(Key, &str, &str, &str, f32)], src: u16, ids: &[Key]) {
     let app = paint_app(v);
     let (what, what_cap, lowest_tip) = words(src);
     let source_has = SOURCES.iter().any(|s| s.0 == src && s.3 & app != 0);

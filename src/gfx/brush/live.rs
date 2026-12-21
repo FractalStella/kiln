@@ -219,6 +219,10 @@ pub struct Stroke {
     lean: (f32, f32),
     /// How fast the hand moves, 0 at rest to 1 at `FAST_HAND`, for brushes that follow speed.
     pace: f32,
+    /// When the stroke began, for the Time sensor.
+    began: std::time::Instant,
+    /// When a resting pen last added paint (Build-up airbrush).
+    last_rest: std::time::Instant,
     started: bool,
     /// What a wet brush that samples all layers looks at, flattened when the stroke began.
     sample: Option<std::sync::Arc<Flat>>,
@@ -293,6 +297,8 @@ impl Stroke {
             pen: at,
             lean: (0.0, 0.0),
             pace: AT_REST,
+            began: std::time::Instant::now(),
+            last_rest: std::time::Instant::now(),
             started: false,
             sample: None,
             paper: None,
@@ -369,10 +375,20 @@ impl Stroke {
 
     /// A stamp where the pen is: the stroke's first, or one more where the pen rests.
     pub fn dab(&mut self, c: &mut dyn Canvas, at: (f32, f32), pressure: f32, clip: Clip) {
-        let p = Pt { x: at.0, y: at.1, p: pressure.clamp(0.0, 1.0), tilt: self.lean.0, az: self.lean.1, speed: self.pace };
+        let p = Pt {
+            x: at.0,
+            y: at.1,
+            p: pressure.clamp(0.0, 1.0),
+            tilt: self.lean.0,
+            az: self.lean.1,
+            speed: self.pace,
+            time: self.began.elapsed().as_secs_f32(),
+            ..Pt::default()
+        };
         self.pen = at;
         if !self.started {
             self.started = true;
+            self.began = std::time::Instant::now();
             self.points.push(p);
             self.walk(c, p, p, clip);
             return;
@@ -390,12 +406,28 @@ impl Stroke {
         self.lay(c, &dabs, clip);
     }
 
+    /// Called while the pen is down and still: with Build-up (airbrush) on it adds a stamp where the pen is every
+    /// Airbrush rate. Returns whether the brush airbrushes, so the caller keeps asking.
+    pub fn rest(&mut self, c: &mut dyn Canvas, pressure: f32, clip: Clip) -> bool {
+        if !self.started || !self.brush.on(self.app, key::BUILD_UP) {
+            return false;
+        }
+        let gap = std::time::Duration::from_millis(self.brush.num(self.app, key::AIRBRUSH_RATE).max(10.0) as u64);
+        if self.last_rest.elapsed() >= gap {
+            self.last_rest = std::time::Instant::now();
+            self.dab(c, self.pen, pressure, clip);
+        }
+        true
+    }
+
     /// The pen moved. `steady` false skips the steadying, for the first and last points.
     pub fn move_to(&mut self, c: &mut dyn Canvas, to: (f32, f32), pressure: f32, clip: Clip, steady: bool) {
         if !self.started {
             self.dab(c, to, pressure, clip);
             return;
         }
+        // A moving pen is not resting: the airbrush waits a whole rate after the last move.
+        self.last_rest = std::time::Instant::now();
         let amount = if steady { (self.brush.num(self.app, key::STABILIZE) / 100.0).clamp(0.0, 0.95) } else { 0.0 };
         let follow = 1.0 - amount;
         let to = (self.pen.0 + (to.0 - self.pen.0) * follow, self.pen.1 + (to.1 - self.pen.1) * follow);
@@ -403,7 +435,16 @@ impl Stroke {
         if self.points.is_empty() {
             return;
         }
-        let p = Pt { x: to.0, y: to.1, p: pressure.clamp(0.0, 1.0), tilt: self.lean.0, az: self.lean.1, speed: self.pace };
+        let p = Pt {
+            x: to.0,
+            y: to.1,
+            p: pressure.clamp(0.0, 1.0),
+            tilt: self.lean.0,
+            az: self.lean.1,
+            speed: self.pace,
+            time: self.began.elapsed().as_secs_f32(),
+            ..Pt::default()
+        };
         self.points.push(p);
         // A piece is drawn once the point after it is known, so it can bend towards it (one pen event late).
         while self.drawn + 2 < self.points.len() {
@@ -454,6 +495,8 @@ impl Stroke {
                     tilt: m(p1.tilt, p2.tilt),
                     az: p1.az + engine::turn(p2.az - p1.az) * t,
                     speed: m(p1.speed, p2.speed),
+                    time: m(p1.time, p2.time),
+                    ..Pt::default()
                 };
                 self.planner.walk(&self.brush, &self.look, from, to, &under, &mut dabs);
                 from = to;

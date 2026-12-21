@@ -4,7 +4,8 @@ use crate::gfx::brush::settings::key;
 fn a_hand_drawn_stroke_paints_where_it_was_drawn() {
     let look = Look { main: [0.0, 0.0, 0.0], second: [1.0, 0.0, 0.0], bg: 0 };
     let b = super::super::model::preset("Inking pen");
-    let stroke: Vec<Pt> = (0..40).map(|i| Pt { x: 20.0 + i as f32 * 2.0, y: 20.0, p: 0.8, tilt: 0.0, az: 0.0, speed: 0.4 }).collect();
+    let stroke: Vec<Pt> =
+        (0..40).map(|i| Pt { x: 20.0 + i as f32 * 2.0, y: 20.0, p: 0.8, tilt: 0.0, az: 0.0, speed: 0.4, ..Pt::default() }).collect();
     let dabs = plan_strokes(CSP, &b, 160.0, 80.0, 0.4, &look, &[stroke]);
     assert_eq!(dabs.len(), 1);
     assert!(!dabs[0].is_empty());
@@ -93,7 +94,8 @@ fn paper_catch_keeps_peaks_and_drops_valleys() {
 fn paper_is_fixed_to_the_canvas_and_breaks_up_a_stroke() {
     let look = Look { main: [0.0, 0.0, 0.0], second: [1.0, 0.0, 0.0], bg: 0 };
     let b = super::super::model::preset("Inking pen");
-    let stroke: Vec<Pt> = (0..40).map(|i| Pt { x: 20.0 + i as f32 * 2.0, y: 40.0, p: 1.0, tilt: 0.0, az: 0.0, speed: 0.4 }).collect();
+    let stroke: Vec<Pt> =
+        (0..40).map(|i| Pt { x: 20.0 + i as f32 * 2.0, y: 40.0, p: 1.0, tilt: 0.0, az: 0.0, speed: 0.4, ..Pt::default() }).collect();
     let dabs = plan_strokes(KILN, &b, 160.0, 80.0, 1.0, &look, &[stroke]);
     let pics = Pics::new(b.mask(0), b.mask(1), b.mask(2));
     let paper = Paper::builtin("Rough", 0.5, 1.0);
@@ -184,7 +186,8 @@ fn speed_turns_the_tip() {
     b.vals.set(key::ROUNDNESS, 30.0);
     b.vals.d.insert(key::ANGLE_DYN.0.into(), Dyn { src: SPEED, ..Dyn::default() });
     let angle = |speed: f32| {
-        let stroke: Vec<Pt> = (0..20).map(|i| Pt { x: 10.0 + i as f32 * 3.0, y: 20.0, p: 1.0, tilt: 0.0, az: 0.0, speed }).collect();
+        let stroke: Vec<Pt> =
+            (0..20).map(|i| Pt { x: 10.0 + i as f32 * 3.0, y: 20.0, p: 1.0, tilt: 0.0, az: 0.0, speed, ..Pt::default() }).collect();
         plan_strokes(KILN, &b, 120.0, 40.0, 1.0, &look, &[stroke])[0][5].angle
     };
     let (slow, fast) = (angle(0.0), angle(1.0));
@@ -230,6 +233,8 @@ fn one_stamp(b: &Brush, hard: f32, seed: u32) -> Vec<f32> {
         hard,
         seed,
         back: (0.0, 0.0),
+        sharp: b.num(KILN, key::SHARPNESS) / 100.0,
+        soft: 0.0,
     };
     let pics = Pics::new(b.mask(0), b.mask(1), b.mask(2));
     let mut buf = Buf::new(64, 64);
@@ -280,7 +285,7 @@ fn the_hardness_dynamic_softens_a_light_touch() {
     b.vals.d.insert(key::HARDNESS_DYN.0.into(), Dyn { src: PRESS, min: 0.0, ..Dyn::default() });
     let look = Look { main: [0.0; 3], second: [0.0; 3], bg: 0 };
     let hard_at = |p: f32| {
-        let pt = Pt { x: 30.0, y: 30.0, p, tilt: 0.0, az: 0.0, speed: 0.0 };
+        let pt = Pt { x: 30.0, y: 30.0, p, tilt: 0.0, az: 0.0, speed: 0.0, ..Pt::default() };
         let mut out = vec![];
         Planner::new(KILN, &b, 1.0, 1, None, 100).walk(&b, &look, pt, pt, &|_, _| [1.0; 4], &mut out);
         out[0].hard
@@ -291,7 +296,8 @@ fn the_hardness_dynamic_softens_a_light_touch() {
 /// A straight 300 px stroke of `b`, coverage across it at x (pixels from y 10 to 70).
 fn across_stroke(b: &Brush, x: usize) -> Vec<f32> {
     let look = Look { main: [0.0; 3], second: [0.0; 3], bg: 0 };
-    let stroke: Vec<Pt> = (0..=60).map(|i| Pt { x: 20.0 + i as f32 * 5.0, y: 40.0, p: 1.0, tilt: 0.0, az: 0.0, speed: 0.0 }).collect();
+    let stroke: Vec<Pt> =
+        (0..=60).map(|i| Pt { x: 20.0 + i as f32 * 5.0, y: 40.0, p: 1.0, tilt: 0.0, az: 0.0, speed: 0.0, ..Pt::default() }).collect();
     let dabs = plan_strokes(KILN, b, 340.0, 80.0, 1.0, &look, &[stroke]);
     let pics = Pics::new(b.mask(0), b.mask(1), b.mask(2));
     let mut buf = Buf::new(340, 80);
@@ -312,4 +318,118 @@ fn bristles_leave_separate_streaks_and_can_run_dry() {
     let dry = kiln_round(&dry);
     let paint = |x| across_stroke(&dry, x).iter().sum::<f32>();
     assert!(paint(300) < paint(30) * 0.2, "the hairs run out of paint along the stroke");
+}
+
+/// How many stamps a straight 200 px line of `b` gets.
+fn stamps(b: &Brush, pts: &[Pt]) -> Vec<Dab> {
+    let look = Look { main: [0.0; 3], second: [1.0; 3], bg: 0 };
+    plan_strokes(KILN, b, 300.0, 100.0, 1.0, &look, &[pts.to_vec()]).remove(0)
+}
+fn line(n: usize, p: f32) -> Vec<Pt> {
+    (0..n).map(|i| Pt { x: 20.0 + i as f32 * 4.0, y: 50.0, p, ..Pt::default() }).collect()
+}
+
+#[test]
+fn the_spacing_sensor_spaces_a_light_touch_closer() {
+    let mut b = kiln_round(&[(key::SPACING, 50.0), (key::SIZE, 20.0)]);
+    let plain = stamps(&b, &line(50, 0.3)).len();
+    b.vals.d.insert(key::SPACING_DYN.0.into(), Dyn { src: PRESS, min: 0.25, ..Dyn::default() });
+    assert!(stamps(&b, &line(50, 0.3)).len() > plain, "a light press is spaced at a share of the gap");
+}
+
+#[test]
+fn auto_spacing_is_denser_on_small_brushes() {
+    let small = kiln_round(&[(key::SPACING, 50.0), (key::SIZE, 6.0)]);
+    let mut auto = small.clone();
+    auto.vals.set(key::SPACING_AUTO, 1.0);
+    assert!(stamps(&auto, &line(50, 1.0)).len() > stamps(&small, &line(50, 1.0)).len());
+}
+
+#[test]
+fn a_thin_tip_drawn_across_its_width_is_spaced_closer_unless_isotropic() {
+    let mut b = kiln_round(&[(key::SPACING, 50.0), (key::SIZE, 20.0), (key::ROUNDNESS, 20.0), (key::ANGLE, 90.0)]);
+    b.vals.set(key::SPACING_ISO, 0.0);
+    let thin = stamps(&b, &line(50, 1.0)).len();
+    b.vals.set(key::SPACING_ISO, 1.0);
+    assert!(thin > stamps(&b, &line(50, 1.0)).len());
+}
+
+#[test]
+fn the_new_sensors_read_the_stroke() {
+    let k = |x: f32| Dyn { src: x as u16, min: 0.0, ..Dyn::default() };
+    let at = |pin: f32, dist: f32, time: f32| Pt { p: 0.1, pin, dist, time, fuzz: 0.5, ..Pt::default() };
+    let f = |src: u16, pt: &Pt| dynf(KILN, k(src as f32), pt, 0.5, 0, 10.0);
+    use crate::gfx::brush::settings::{DIST, FUZZ_STROKE, PRESS_IN, TIME};
+    assert!(f(PRESS_IN, &at(0.9, 0.0, 0.0)) > f(PRESS_IN, &at(0.2, 0.0, 0.0)));
+    assert!(f(DIST, &at(0.0, 0.1, 0.0)) > f(DIST, &at(0.0, 0.9, 0.0)));
+    assert!(f(TIME, &at(0.0, 0.0, 0.2)) > f(TIME, &at(0.0, 0.0, 2.5)));
+    assert!((f(FUZZ_STROKE, &at(0.0, 0.0, 0.0)) - 0.75).abs() < 1e-5);
+}
+
+#[test]
+fn pressure_in_keeps_the_most_pressure_of_the_stroke() {
+    let mut b = kiln_round(&[(key::SPACING, 100.0), (key::SIZE, 20.0)]);
+    b.vals.d.insert(key::SIZE_DYN.0.into(), Dyn { src: crate::gfx::brush::settings::PRESS_IN, min: 0.0, ..Dyn::default() });
+    let mut pts = line(30, 1.0);
+    for p in &mut pts[10..] {
+        p.p = 0.1;
+    }
+    let dabs = stamps(&b, &pts);
+    let last = dabs.last().map_or(0.0, |d| d.r);
+    assert!(last > 8.0, "lightening the pen leaves the size at the firmest press, got {last}");
+}
+
+#[test]
+fn the_dual_brush_counts_scatters_and_flips_in_kiln_paint() {
+    let mut b = kiln_round(&[(key::DUAL_ON, 1.0), (key::DUAL_SPACING, 100.0), (key::DUAL_SIZE, 10.0)]);
+    let one = stamps(&b, &line(30, 1.0)).iter().filter(|d| d.dual).count();
+    b.vals.set(key::DUAL_COUNT, 3.0);
+    b.vals.set(key::DUAL_SCATTER, 200.0);
+    b.vals.set(key::DUAL_FLIP, 1.0);
+    let many = stamps(&b, &line(30, 1.0));
+    let duals: Vec<&Dab> = many.iter().filter(|d| d.dual).collect();
+    assert_eq!(duals.len(), one * 3);
+    assert!(duals.iter().any(|d| d.fx) && duals.iter().any(|d| !d.fx));
+    assert!(duals.iter().any(|d| (d.y - 50.0).abs() > 1.0), "scatter moves stamps off the line");
+}
+
+#[test]
+fn sharpness_cuts_the_soft_edge_of_a_stamp() {
+    let soft = kiln_round(&[(key::HARDNESS, 0.0)]);
+    let before = one_stamp(&soft, 0.0, 1);
+    let mut sharp = soft.clone();
+    sharp.vals.set(key::SHARPNESS, 50.0);
+    let after = one_stamp(&sharp, 0.0, 1);
+    let partial = |v: &[f32]| v.iter().filter(|a| **a > 0.05 && **a < 0.95).count();
+    assert!(partial(&after) < partial(&before) / 2, "{} against {}", partial(&after), partial(&before));
+}
+
+#[test]
+fn darken_takes_the_colour_towards_black() {
+    let mut b = kiln_round(&[]);
+    let look = Look { main: [0.8, 0.6, 0.4], second: [1.0; 3], bg: 0 };
+    let pts = line(5, 1.0);
+    let first = |b: &Brush| plan_strokes(KILN, b, 300.0, 100.0, 1.0, &look, &[pts.clone()])[0][0].col;
+    let plain = first(&b);
+    b.vals.set(key::DARKEN, 100.0);
+    let dark = first(&b);
+    assert!(plain[0] > 0.7 && dark.iter().all(|v| *v < 0.01), "{plain:?} {dark:?}");
+}
+
+#[test]
+fn build_up_lets_a_stroke_cover_more_than_its_opacity() {
+    let mut b = kiln_round(&[(key::OPACITY, 40.0), (key::FLOW, 100.0)]);
+    let cap = |b: &Brush| stamps(b, &line(5, 1.0))[0].cap;
+    assert!((cap(&b) - 0.4).abs() < 1e-5);
+    b.vals.set(key::PAINT_MODE, 1.0);
+    let d = stamps(&b, &line(5, 1.0))[0];
+    assert_eq!(d.cap, 1.0);
+    assert!((d.alpha - 0.4).abs() < 1e-5, "opacity moves into each stamp: {}", d.alpha);
+}
+
+#[test]
+fn the_photoshop_height_modes_are_in_the_list_after_the_old_ones() {
+    use crate::gfx::brush::settings::TEX_BLENDS;
+    assert_eq!(TEX_BLENDS[12], "Hard mix softer");
+    assert_eq!(&TEX_BLENDS[13..], ["Height (PS)", "Linear height (PS)"]);
 }

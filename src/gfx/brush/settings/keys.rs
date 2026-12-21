@@ -203,6 +203,16 @@ pub mod key {
     pub const SIZE_DYN: Key = Key("size_dyn");
     pub const SMEAR: Key = Key("smear");
     pub const SPACING: Key = Key("spacing");
+    pub const SPACING_ISO: Key = Key("spacing_iso");
+    pub const SPACING_DYN: Key = Key("spacing_dyn");
+    pub const SPACING_AUTO: Key = Key("spacing_auto");
+    pub const SHARP_SOFTEN: Key = Key("sharp_soften");
+    pub const SHARPNESS_DYN: Key = Key("sharpness_dyn");
+    pub const SHARPNESS: Key = Key("sharpness");
+    pub const PAINT_MODE: Key = Key("paint_mode");
+    pub const DARKEN_DYN: Key = Key("darken_dyn");
+    pub const DARKEN: Key = Key("darken");
+    pub const AIRBRUSH_RATE: Key = Key("airbrush_rate");
     pub const SPECKLE: Key = Key("speckle");
     pub const SPRAY_DENSITY: Key = Key("spray_density");
     pub const SPRAY_DENSITY_DYN: Key = Key("spray_density_dyn");
@@ -411,6 +421,16 @@ pub const ALL: &[Key] = &[
     key::SIZE_DYN,
     key::SMEAR,
     key::SPACING,
+    key::SPACING_ISO,
+    key::SPACING_DYN,
+    key::SPACING_AUTO,
+    key::SHARP_SOFTEN,
+    key::SHARPNESS_DYN,
+    key::SHARPNESS,
+    key::PAINT_MODE,
+    key::DARKEN_DYN,
+    key::DARKEN,
+    key::AIRBRUSH_RATE,
     key::SPECKLE,
     key::SPRAY_DENSITY,
     key::SPRAY_DENSITY_DYN,

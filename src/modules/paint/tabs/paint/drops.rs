@@ -211,8 +211,34 @@ impl Paint {
         }
     }
 
-    /// The rows of section `sec`.
+    /// The rows of section `sec`, and under them the lock for the settings it shows.
     fn brush_section(&mut self, ui: &mut egui::Ui, sec: &str, eraser: bool) {
+        self.brush_section_rows(ui, sec, eraser);
+        if eraser {
+            return;
+        }
+        // Locked brush settings: the table sections each dock section shows; the others have no lock.
+        let tables: &[&str] = match sec {
+            "Tip shape" => &["Tip shape"],
+            "Grain" => &["Grain & texture"],
+            "Stroke" => &["Brush", "Size & opacity"],
+            "Colour dynamics" => &["Color dynamics"],
+            "Spray" => &["Spray"],
+            "Bristles" => &["Bristles"],
+            "Edges" => &["Edges & effects"],
+            _ => return,
+        };
+        let mut on = tables.iter().all(|t| self.kit.is_locked(t));
+        if theme::icon_toggle(ui, &mut on, "anchor", &format!("Keep the {} settings when another brush is picked", sec.to_lowercase()))
+            .changed()
+        {
+            for t in tables {
+                self.kit.lock(t, on);
+            }
+        }
+    }
+
+    fn brush_section_rows(&mut self, ui: &mut egui::Ui, sec: &str, eraser: bool) {
         let tool = self.tool;
         if sec == "Grain" {
             table(ui, self.kit.brush_for_mut(tool), "Grain & texture", &[key::GRAIN_DEPTH_DYN]);

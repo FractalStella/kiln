@@ -32,6 +32,10 @@ impl Stroke {
     pub fn dab(&mut self, b: &mut PixBuf, at: (f32, f32), pressure: f32, sel: Option<Rect>) {
         self.0.dab(b, at, pressure, clip(sel));
     }
+    /// A still pen: an airbrush brush adds paint where it is. Returns whether the brush airbrushes.
+    pub fn rest(&mut self, b: &mut PixBuf, pressure: f32, sel: Option<Rect>) -> bool {
+        self.0.rest(b, pressure, clip(sel))
+    }
     /// `steady` false skips the steadying, for the first and last points of a stroke.
     pub fn move_to(&mut self, b: &mut PixBuf, to: (f32, f32), pressure: f32, sel: Option<Rect>, steady: bool) {
         self.0.move_to(b, to, pressure, clip(sel), steady);

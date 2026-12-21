@@ -337,6 +337,9 @@ impl Paint {
             self.mouse = Some((x, y));
         }
         self.hold_snap(d);
+        if self.airbrush(d) {
+            ctx.request_repaint();
+        }
         if !resp.hovered() && self.drag.is_none() {
             self.mouse = None;
         }

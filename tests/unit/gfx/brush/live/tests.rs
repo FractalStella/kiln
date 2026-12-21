@@ -324,7 +324,7 @@ fn brush_set_sheet() {
 }
 
 fn pt(x: f32, y: f32) -> Pt {
-    Pt { x, y, p: 1.0, tilt: 0.0, az: 0.0, speed: 0.0 }
+    Pt { x, y, p: 1.0, ..Pt::default() }
 }
 
 #[test]
