@@ -47,6 +47,7 @@ fn curve_lines_join_near_stamps_only() {
         fx: false,
         fy: false,
         col: [0.0; 3],
+        col2: [1.0; 3],
         g: (0.0, 0.0),
         turn: 0.0,
         depth: 0.0,

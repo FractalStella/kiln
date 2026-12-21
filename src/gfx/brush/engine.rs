@@ -91,6 +91,8 @@ pub struct Dab {
     pub fx: bool,
     pub fy: bool,
     pub col: [f32; 3],
+    /// The second colour, which gradient tips, textures and colour sources run towards.
+    pub col2: [f32; 3],
     pub g: (f32, f32),
     /// How far the grain turns around `g` for this stamp (radians): the tip's angle when the grain turns with the
     /// tip, else 0.
@@ -552,6 +554,7 @@ impl Planner {
                         fx: b.on(app, key::DUAL_FLIP) && self.rng.f() < 0.5,
                         fy: false,
                         col: [0.0; 3],
+                        col2: [0.0; 3],
                         g: (0.0, 0.0),
                         turn: 0.0,
                         depth: 0.0,
@@ -761,6 +764,11 @@ impl Planner {
             let t = 1.0 - dynf(app, fg, &pt, rng.f(), idx, fade);
             col = [0, 1, 2].map(|c| col[c] + (look.second[c] - col[c]) * t);
         }
+        if kiln && b.pick(app, key::COLOR_SRC) == super::settings::SRC_GRADIENT {
+            // Krita's gradient colour source: the brush colour runs to the second one as the sensor moves.
+            let t = 1.0 - dynf(app, b.dynm(app, key::COLOR_GRAD_DYN), &pt, rng.f(), idx, fade);
+            col = [0, 1, 2].map(|c| look.main[c] + (look.second[c] - look.main[c]) * t.clamp(0.0, 1.0));
+        }
         let j = if per_tip { [rng.f() - 0.5, rng.f() - 0.5, rng.f() - 0.5] } else { self.stroke_jit };
         let [sh, ss, sv] = self.stroke_hsv;
         let mut dh = j[0] * b.num(app, key::HUE_JIT) / 100.0 + sh;
@@ -855,6 +863,7 @@ impl Planner {
             fx,
             fy,
             col,
+            col2: look.second,
             g,
             turn: grain_turn,
             depth,
@@ -1003,13 +1012,65 @@ pub struct Pics {
     pub tip: Mips,
     pub grain: Mips,
     pub dual: Mips,
+    /// The tip's own colours and alpha, for a Colour image, Lightness map or Gradient map tip with a picture.
+    pub tint: Option<Tint>,
+}
+
+/// A coloured tip picture, one plane per channel so each reads through its own mip chain.
+pub struct Tint {
+    pub r: Mips,
+    pub g: Mips,
+    pub b: Mips,
+    pub a: Mips,
+}
+impl Tint {
+    fn of(b: &Brush) -> Option<Tint> {
+        let pic = &b.pics[0];
+        if b.vals.pick(key::TIP_MODE) == 0 || pic.png.is_empty() || b.vals.pick(key::TIP_KIND) == super::settings::ROUND_TIP {
+            return None;
+        }
+        let (w, h, px) = crate::imgfmt::decode_rgba(&pic.png)?;
+        let plane = |k: usize| Mips::new(Mask { w: w as usize, h: h as usize, a: px.chunks_exact(4).map(|c| c[k]).collect() });
+        Some(Tint { r: plane(0), g: plane(1), b: plane(2), a: plane(3) })
+    }
 }
 impl Pics {
     pub fn new(tip: Mask, grain: Mask, dual: Mask) -> Pics {
-        Pics { tip: Mips::new(tip), grain: Mips::new(grain), dual: Mips::new(dual) }
+        Pics { tip: Mips::new(tip), grain: Mips::new(grain), dual: Mips::new(dual), tint: None }
     }
     pub fn of(b: &Brush) -> Pics {
-        Pics::new(b.tip_picture(), b.mask(1), b.mask(2))
+        Pics { tint: Tint::of(b), ..Pics::new(b.tip_picture(), b.mask(1), b.mask(2)) }
+    }
+}
+
+/// The brush colour `col` made lighter (`l` above a half) or darker (below), by `strength`.
+fn lightened(col: [f32; 3], l: f32, strength: f32) -> [f32; 3] {
+    let k = ((l - 0.5) * 2.0 * strength).clamp(-1.0, 1.0);
+    col.map(|v| if k < 0.0 { v * (1.0 + k) } else { v + (1.0 - v) * k })
+}
+/// `a` towards `b` by `t`.
+fn mixed(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
+    [0, 1, 2].map(|k| a[k] + (b[k] - a[k]) * t.clamp(0.0, 1.0))
+}
+
+/// How far the round tip's edge reaches at the direction of (lx, ly), as a share of its radius: 1 for a circle, a star
+/// with `spikes` points for more than 2 (the points reach the full radius, the notches 40 % of it).
+pub fn spike_reach(lx: f32, ly: f32, spikes: f32) -> f32 {
+    if spikes < 2.5 {
+        return 1.0;
+    }
+    0.4 + 0.6 * (spikes * ly.atan2(lx) * 0.5).cos().abs().powi(2)
+}
+
+/// A round tip's coverage at distance `rr` (0 centre, 1 edge) with `hard` the share that stays solid: the straight
+/// ramp Kiln has always used, or a bell curve (Krita's Gaussian fade).
+pub fn round_fall(rr: f32, hard: f32, gauss: bool) -> f32 {
+    if gauss {
+        let u = ((rr - hard) / (1.0 - hard).max(0.001)).clamp(0.0, 1.0);
+        let end = (-5.0f32).exp();
+        ((-5.0 * u * u).exp() - end) / (1.0 - end)
+    } else {
+        ((1.0 - rr) / (1.0 - hard).max(0.001)).clamp(0.0, 1.0).powf(1.4)
     }
 }
 
@@ -1068,6 +1129,10 @@ struct Grain {
     invert: bool,
     contrast: f32,
     brightness: f32,
+    /// Krita's soft texturing: read the texture from a blurrier copy.
+    blur: f32,
+    /// The texture cut at its low and high points, when the cutoff is set to the texture.
+    cut: Option<(f32, f32)>,
 }
 impl Grain {
     fn new(app: u8, b: &Brush) -> Grain {
@@ -1079,7 +1144,10 @@ impl Grain {
             moving: if app == PC { b.num(app, key::PC_GRAIN_MOVEMENT) / 100.0 } else { 1.0 },
             invert: b.on(app, key::GRAIN_INVERT),
             contrast: 1.0 + b.num(app, key::GRAIN_CONTRAST) / 50.0 * if b.on(app, key::GRAIN_EMPH) { 1.6 } else { 1.0 },
-            brightness: b.num(app, key::GRAIN_BRIGHTNESS) / 300.0,
+            // The neutral point moves the grey that counts as the middle (50 % leaves the texture as it is).
+            brightness: b.num(app, key::GRAIN_BRIGHTNESS) / 300.0 + 0.5 - b.num(app, key::GRAIN_NEUTRAL) / 100.0,
+            blur: if b.on(app, key::GRAIN_SOFT) { 3.0 } else { 1.0 },
+            cut: (b.pick(app, key::GRAIN_CUTOFF) == 1).then(|| cutoff_range(b, app)),
         }
     }
     /// The grain's (sin, cos) for stamp `d`: the brush's grain rotation plus the stamp's own turn.
@@ -1097,12 +1165,26 @@ impl Grain {
         let (rx, ry) = (px * cos - py * sin, px * sin + py * cos);
         let full = g.full();
         // Below 100 % scale one canvas pixel spans several grain pixels.
-        let mut v = g.sample(rx / (full.w as f32 * self.scale), ry / (full.h as f32 * self.scale), true, 1.0 / self.scale);
+        let mut v = g.sample(rx / (full.w as f32 * self.scale), ry / (full.h as f32 * self.scale), true, self.blur / self.scale);
         if self.invert {
             v = 1.0 - v;
         }
-        ((v - 0.5) * self.contrast + 0.5 + self.brightness).clamp(0.0, 1.0)
+        let v = ((v - 0.5) * self.contrast + 0.5 + self.brightness).clamp(0.0, 1.0);
+        match self.cut {
+            Some(range) => cut(v, range),
+            None => v,
+        }
     }
+}
+
+/// The low and high cutoff points, 0 to 1, with the high one kept above the low one.
+fn cutoff_range(b: &Brush, app: u8) -> (f32, f32) {
+    let lo = b.num(app, key::GRAIN_CUT_LO) / 100.0;
+    (lo, (b.num(app, key::GRAIN_CUT_HI) / 100.0).max(lo + 0.01))
+}
+/// `v` stretched so `lo` is 0 and `hi` is 1, clamped.
+fn cut(v: f32, (lo, hi): (f32, f32)) -> f32 {
+    ((v - lo) / (hi - lo)).clamp(0.0, 1.0)
 }
 
 /// Below this short radius, a round Kiln Paint tip's edge is worked out from 4 × 4 points per pixel instead of
@@ -1203,12 +1285,24 @@ pub fn paint_on<S: Store>(
     let invert = b.on(app, key::PC_INVERT_SHAPE);
     let mode = if app == PC { b.pick(app, key::PC_RENDER) } else { 0 };
     let tblend = b.pick(app, key::GRAIN_BLEND);
+    let spikes = b.num(app, key::TIP_SPIKES).round();
+    let gauss = b.on(app, key::TIP_GAUSS);
+    let density = b.num(app, key::TIP_DENSITY) / 100.0;
+    let tip_mode = b.pick(app, key::TIP_MODE);
+    let strength = b.num(app, key::TIP_LIGHTNESS) / 100.0;
+    let pattern = kiln && b.pick(app, key::COLOR_SRC) == super::settings::SRC_PATTERN;
+    let tex_tint = kiln && grain_on && tblend >= super::settings::TEX_TINT;
+    // Some stamps colour each pixel on its own (a coloured tip, a texture that tints, a pattern colour source).
+    let colourful = tip_mode > 0 || tex_tint || pattern;
+    let smear_colour = if smudge.amount > 0.0 && colourful { b.num(app, key::SMEAR_COLOUR) / 100.0 } else { 0.0 };
+    let cut_brush = (grain_on && b.pick(app, key::GRAIN_CUTOFF) == 2).then(|| cutoff_range(b, app));
     let aa = if app == CSP { b.pick(app, key::ANTIALIAS) } else { 2 };
     let (w, h) = buf.size();
     let mut touched: Option<(usize, usize, usize, usize)> = None;
     let mut cover: Vec<f32> = vec![];
     for d in dabs {
-        let smooth_round = kiln && round_tip && !d.dual;
+        // Spikes and a Gaussian fade are worked out per pixel, which the smooth round edge does not do.
+        let smooth_round = kiln && round_tip && !d.dual && spikes < 2.5 && !gauss;
         let hard = d.hard;
         let speck = (d.r / 24.0).max(1.0) as i32;
         let rough = if d.dual { 0.0 } else { rough };
@@ -1235,11 +1329,9 @@ pub fn paint_on<S: Store>(
         let turned = grain.turned(d);
         // How much the stamp covers at a pixel after tip, grain and paper, or SKIP where it lays nothing. It reads
         // only the stamp and the pictures, so a big stamp's pixels are worked out on every core.
-        let at = |x: usize, y: usize| -> f32 {
+        // The pixel's place in the stamp: its offset from the middle, and in the tip's own unit square (-1 to 1).
+        let local = |x: usize, y: usize| -> (f32, f32, f32, f32) {
             let (mut dx, mut dy) = (x as f32 + 0.5 - d.x, y as f32 + 0.5 - d.y);
-            if smooth_round && dx * dx + dy * dy > reach2 {
-                return SKIP;
-            }
             if rough > 0.0 {
                 // A rough edge reads the tip nearer its middle where the edge pushes out, further where it pulls in.
                 // The bumps are placed in the tip's own turn, so a mirrored stamp mirrors them.
@@ -1257,19 +1349,32 @@ pub fn paint_on<S: Store>(
             if d.fy {
                 ly = -ly;
             }
+            (dx, dy, lx, ly)
+        };
+        let at = |x: usize, y: usize| -> f32 {
+            let (px, py) = (x as f32 + 0.5 - d.x, y as f32 + 0.5 - d.y);
+            if smooth_round && px * px + py * py > reach2 {
+                return SKIP;
+            }
+            let (dx, dy, lx, ly) = local(x, y);
             if !smooth_round && (lx.abs() > 1.0 || ly.abs() > 1.0) {
                 return SKIP;
             }
             let mut m = if smooth_round {
                 tip_cover(dx, dy, d.r.max(0.4), d.round, d.angle, hard)
             } else if round_tip && !d.dual {
-                let rr = (lx * lx + ly * ly).sqrt();
+                let rr = (lx * lx + ly * ly).sqrt() / spike_reach(lx, ly, spikes);
                 let edge = 1.0 / d.r.max(0.5);
-                if hard >= 0.999 {
+                if gauss && hard < 0.999 {
+                    round_fall(rr, hard, true) * ((1.0 - rr) / edge + 0.5).clamp(0.0, 1.0)
+                } else if hard >= 0.999 {
                     ((1.0 - rr) / edge + 0.5).clamp(0.0, 1.0)
                 } else {
                     ((1.0 - rr) / (1.0 - hard).max(edge)).clamp(0.0, 1.0).powf(1.4)
                 }
+            } else if let (Some(t), true) = (&pics.tint, tip_mode > 0 && !d.dual) {
+                // A coloured tip is as solid as its own alpha.
+                t.a.sample(lx * 0.5 + 0.5, ly * 0.5 + 0.5, false, tip_texels)
             } else {
                 tip.sample(lx * 0.5 + 0.5, ly * 0.5 + 0.5, false, tip_texels)
             };
@@ -1281,6 +1386,9 @@ pub fn paint_on<S: Store>(
             }
             if d.dual {
                 return m;
+            }
+            if round_tip && density < 0.999 && hash01(x as i32, y as i32, d.seed ^ 0x5DEE_CE66) > density {
+                return SKIP;
             }
             if let Some(h) = &hatch {
                 m *= h.at(x as f32 + 0.5, y as f32 + 0.5, d.r);
@@ -1334,6 +1442,8 @@ pub fn paint_on<S: Store>(
                         let hard = (((m + g) - 1.0) * (1.0 + 3.0 * dep) + 0.5 - 0.5 * (1.0 - dep)).clamp(0.0, 1.0);
                         m + (hard - m) * 0.5
                     }
+                    // These two only tint the colour (see `tone`); the stroke's shape stays as it is.
+                    15 | 16 => m,
                     // Height (Photoshop): like Subtract, but the strength is stretched, so 0.1 is as strong as Subtract
                     // at 1 and the stroke can cover fully in one pass (Krita docs; the exact curve is unchecked).
                     13 => (m - (1.0 - g) * (dep * 10.0).min(1.0)).max(0.0),
@@ -1342,6 +1452,12 @@ pub fn paint_on<S: Store>(
                     _ => m * (1.0 - dep + g * dep),
                 };
             }
+            if let Some(range) = cut_brush {
+                m = cut(m, range);
+                if m <= 0.002 {
+                    return SKIP;
+                }
+            }
             if let Some(p) = paper {
                 m = p.catch(m, x as f32 + 0.5, y as f32 + 0.5);
                 if m <= 0.0 {
@@ -1349,6 +1465,45 @@ pub fn paint_on<S: Store>(
                 }
             }
             m
+        };
+        // The colour of the pixel the stamp covers by `m`: the brush colour, or what a coloured tip, a tinting texture
+        // or a pattern colour source makes of it.
+        let tone = |x: usize, y: usize, m: f32| -> [f32; 3] {
+            let mut col = d.col;
+            if !colourful {
+                return col;
+            }
+            if tip_mode > 0 && !d.dual {
+                let (_, _, lx, ly) = local(x, y);
+                let (u, v) = (lx * 0.5 + 0.5, ly * 0.5 + 0.5);
+                let (rgb, light) = match &pics.tint {
+                    Some(t) => {
+                        let s = |p: &Mips| p.sample(u, v, false, tip_texels);
+                        let c = [s(&t.r), s(&t.g), s(&t.b)];
+                        (Some(c), c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11)
+                    }
+                    // A tip without a picture of its own reads its soft edge as the lightness.
+                    None => (None, m),
+                };
+                match (tip_mode, rgb) {
+                    (1, Some(c)) => col = c,
+                    (2, _) => col = lightened(col, light, strength),
+                    (3, _) => col = mixed(col, mixed(d.col, d.col2, light), strength),
+                    _ => {}
+                }
+            }
+            if tex_tint || pattern {
+                let g = grain.at(&pics.grain, x as f32, y as f32, d, turned);
+                if pattern {
+                    col = mixed(col, d.col2, g);
+                }
+                if tex_tint {
+                    let dep = d.depth.min(1.0);
+                    col =
+                        if tblend == super::settings::TEX_TINT { lightened(col, g, dep) } else { mixed(col, mixed(d.col, d.col2, g), dep) };
+                }
+            }
+            col
         };
         let bw = x1 - x0 + 1;
         cover.clear();
@@ -1369,7 +1524,13 @@ pub fn paint_on<S: Store>(
             continue;
         }
         if smudge.amount > 0.0 && !d.dual {
-            smear_stamp(buf, d, &cover, (x0, y0, x1, y1), &smudge, &mut moved);
+            // Gradient smudge: the tip's colours are smeared in as well, at the Smear colour rate.
+            let inks: Vec<[f32; 3]> = if smear_colour > 0.0 {
+                (0..cover.len()).map(|i| if cover[i] < 0.0 { d.col } else { tone(x0 + i % bw, y0 + i / bw, cover[i]) }).collect()
+            } else {
+                vec![]
+            };
+            smear_stamp(buf, d, &cover, (x0, y0, x1, y1), &smudge, (&inks, smear_colour), &mut moved);
             continue;
         }
         for y in y0..=y1 {
@@ -1385,6 +1546,7 @@ pub fn paint_on<S: Store>(
                     continue;
                 }
                 let a = px.a;
+                let ink = if colourful { tone(x, y, m) } else { d.col };
                 if kiln {
                     // Paint's flow: each stamp closes part of the gap to the stroke's strength, so a stroke darkens
                     // where it crosses itself but never past its opacity; full flow paints straight at it.
@@ -1396,9 +1558,9 @@ pub fn paint_on<S: Store>(
                     if na <= a {
                         continue;
                     }
-                    let was = if a > 0.0 { px.c.map(|v| v / a) } else { d.col };
+                    let was = if a > 0.0 { px.c.map(|v| v / a) } else { ink };
                     let t = (na - a) / na;
-                    px.c = [0, 1, 2].map(|k| (was[k] + (d.col[k] - was[k]) * t) * na);
+                    px.c = [0, 1, 2].map(|k| (was[k] + (ink[k] - was[k]) * t) * na);
                     px.a = na;
                     buf.set(x, y, px);
                     continue;
@@ -1410,15 +1572,15 @@ pub fn paint_on<S: Store>(
                 match mode {
                     1 | 4 => {
                         let na = a.max(m);
-                        let sc = if a > 0.0 { [0, 1, 2].map(|k| px.c[k] / a) } else { d.col };
+                        let sc = if a > 0.0 { [0, 1, 2].map(|k| px.c[k] / a) } else { ink };
                         let t = if mode == 4 { m * 0.5 } else { m };
-                        let col = [0, 1, 2].map(|k| sc[k] + (d.col[k] - sc[k]) * t);
+                        let col = [0, 1, 2].map(|k| sc[k] + (ink[k] - sc[k]) * t);
                         px.c = col.map(|v| v * na);
                         px.a = na;
                     }
                     2 | 5 => {
                         let m = (m * 1.6).min(1.0);
-                        let col = if mode == 5 && a > 0.0 { [0, 1, 2].map(|k| d.col[k] * 0.6 + px.c[k] / a * 0.4) } else { d.col };
+                        let col = if mode == 5 && a > 0.0 { [0, 1, 2].map(|k| ink[k] * 0.6 + px.c[k] / a * 0.4) } else { ink };
                         for k in 0..3 {
                             px.c[k] = col[k] * m + px.c[k] * (1.0 - m);
                         }
@@ -1426,7 +1588,7 @@ pub fn paint_on<S: Store>(
                     }
                     _ => {
                         for k in 0..3 {
-                            px.c[k] = d.col[k] * m + px.c[k] * (1.0 - m);
+                            px.c[k] = ink[k] * m + px.c[k] * (1.0 - m);
                         }
                         px.a = m + a * (1.0 - m);
                     }
@@ -1449,6 +1611,7 @@ fn smear_stamp<S: Store>(
     cover: &[f32],
     (x0, y0, x1, y1): (usize, usize, usize, usize),
     smudge: &super::engines::Smudge,
+    (inks, ink_rate): (&[[f32; 3]], f32),
     moved: &mut Vec<(usize, usize, [f32; 4])>,
 ) {
     use super::engines::bilinear;
@@ -1489,7 +1652,14 @@ fn smear_stamp<S: Store>(
                 bilinear(buf, sx, sy).unwrap_or(here)
             };
             let t = m.min(1.0) * strength;
-            moved.push((x, y, smudge.blend(here, src, t)));
+            let mut p: [f32; 4] = smudge.blend(here, src, t);
+            if ink_rate > 0.0 {
+                // Colour added to the smear: towards the tip's colour, fully opaque.
+                let add = (m.min(1.0) * d.alpha.min(1.0) * d.cap * ink_rate).clamp(0.0, 1.0);
+                let ink = inks[(y - y0) * bw + x - x0];
+                p = [p[0] + (ink[0] - p[0]) * add, p[1] + (ink[1] - p[1]) * add, p[2] + (ink[2] - p[2]) * add, p[3] + (1.0 - p[3]) * add];
+            }
+            moved.push((x, y, p));
         }
     }
     for &(x, y, p) in moved.iter() {

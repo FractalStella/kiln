@@ -943,10 +943,12 @@ fn pictures(b: &Brush) -> std::sync::Arc<Pics> {
     const KEPT: usize = 8;
     static CACHE: Mutex<Vec<(String, Arc<Pics>)>> = Mutex::new(vec![]);
     let key = format!(
-        "{:?}|{}|{}",
+        "{:?}|{}|{}|{}|{:?}",
         b.pics.iter().map(|p| (&p.builtin, digest(&p.png))).collect::<Vec<_>>(),
         b.vals.pick(key::TIP_KIND),
-        b.vals.num(key::HARDNESS)
+        b.vals.num(key::HARDNESS),
+        b.vals.pick(key::TIP_MODE),
+        (b.vals.num(key::TIP_SPIKES), b.vals.on(key::TIP_GAUSS))
     );
     let Ok(mut cache) = CACHE.lock() else { return Arc::new(Pics::of(b)) };
     if let Some(p) = cache.iter().find(|(k, _)| *k == key) {
