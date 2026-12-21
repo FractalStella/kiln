@@ -573,7 +573,7 @@ impl Tab for RefBoard {
                 egui::Area::new(egui::Id::unique("ref_sel")).order(egui::Order::Middle).pivot(egui::Align2::LEFT_BOTTOM).fixed_pos(bar_at).show(&ctx, |ui| pill(ui, &mut |ui| {
                     let it = &self.doc.items[k];
                     for (g, id, tip, on) in [("mirror", "flip", "Mirror left to right (H)", it.flip), ("rotate", "turn", "Quarter turn (R)", it.turn != 0), ("blend", "grey", "Show in greyscale, to judge values (G)", it.grey), ("lock", "lock", "Locked pictures cannot be moved", it.locked)] { if theme::tool_button(ui, g, on, tip, "", "").clicked() { want = Some(id); } }
-                    ui.label(egui::RichText::new("Opacity").color(theme::TEXT_MUTED)); ui.add(egui::DragValue::new(&mut self.doc.items[k].opacity).range(0.1..=1.0).speed(0.01).custom_formatter(|v, _| format!("{:.0}", v * 100.0)).custom_parser(|t| t.trim().parse::<f64>().ok().map(|v| v / 100.0)));
+                    ui.label(egui::RichText::new("Opacity").color(theme::TEXT_MUTED)); ui.add(crate::theme::kit::DragValue::new(&mut self.doc.items[k].opacity).range(0.1..=1.0).speed(0.01).custom_formatter(|v, _| format!("{:.0}", v * 100.0)).custom_parser(|t| t.trim().parse::<f64>().ok().map(|v| v / 100.0)));
                     if theme::tool_button(ui, "delete", false, "Remove from the board", "Del", "").clicked() { want = Some("delete"); }
                 }));
             }
