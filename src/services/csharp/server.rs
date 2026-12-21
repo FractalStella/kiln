@@ -482,7 +482,6 @@ pub struct Server {
     pub fresh_marks: Vec<PathBuf>,
     pub language: String,
     pub name: String,
-    roslyn: bool,
     legend: Vec<String>,
 }
 
@@ -602,79 +601,6 @@ impl Server {
             fresh_marks: vec![],
             language: "csharp".into(),
             name: "C#".into(),
-            roslyn: true,
-            legend: vec![],
-        }
-    }
-
-    pub fn start_generic(
-        program: PathBuf,
-        args: Vec<String>,
-        root: PathBuf,
-        language: &str,
-        name: &str,
-        wake: impl Fn() + Send + 'static,
-    ) -> Server {
-        let (tx, rx) = mpsc::channel();
-        let folder = root.clone();
-        std::thread::spawn(move || {
-            let tell = |s: Start| {
-                let ok = tx.send(s).is_ok();
-                wake();
-                ok
-            };
-            tell(Start::State(State::Starting));
-            let mut command = crate::quiet_command::quiet_command(&program);
-            command.current_dir(&folder).args(&args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
-            let mut child = match command.spawn() {
-                Ok(c) => c,
-                Err(e) => {
-                    tell(Start::Error(format!("Could not start {}: {e}", program.display())));
-                    tell(Start::Closed);
-                    return;
-                }
-            };
-            let (Some(mut stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
-                let _ = child.kill();
-                return;
-            };
-            let (send, sends) = mpsc::channel::<Value>();
-            std::thread::spawn(move || {
-                for message in sends {
-                    let body = message.to_string();
-                    if write!(stdin, "Content-Length: {}\r\n\r\n{}", body.len(), body).and_then(|_| stdin.flush()).is_err() {
-                        break;
-                    }
-                }
-            });
-            if !tell(Start::Running(child, send)) {
-                return;
-            }
-            let mut reader = BufReader::new(stdout);
-            while let Some(m) = read_message(&mut reader) {
-                if !tell(Start::Message(m)) {
-                    return;
-                }
-            }
-            tell(Start::Closed);
-        });
-        Server {
-            root: root.clone(),
-            state: State::Starting,
-            error: None,
-            child: None,
-            out: None,
-            inbox: rx,
-            next: 0,
-            wanted: HashMap::new(),
-            docs: HashMap::new(),
-            queued: vec![],
-            replies: vec![],
-            project: root,
-            fresh_marks: vec![],
-            language: language.to_string(),
-            name: name.to_string(),
-            roslyn: false,
             legend: vec![],
         }
     }
@@ -915,7 +841,7 @@ impl Server {
                 Start::Message(m) => self.receive(m),
             }
         }
-        if self.ready() && self.roslyn {
+        if self.ready() {
             let now = Instant::now();
             let due: Vec<(PathBuf, i64)> = self
                 .docs
@@ -994,17 +920,13 @@ impl Server {
                     .map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect())
                     .unwrap_or_default();
                 self.send(json!({"method": "initialized", "params": {}}));
-                if self.roslyn {
-                    let sln = self.project.extension().is_some_and(|e| e == "sln" || e == "slnx");
-                    if sln {
-                        self.send(json!({"method": "solution/open", "params": {"solution": uri(&self.project)}}));
-                    } else {
-                        self.send(json!({"method": "project/open", "params": {"projects": [uri(&self.project)]}}));
-                    }
-                    self.state = State::Loading;
+                let sln = self.project.extension().is_some_and(|e| e == "sln" || e == "slnx");
+                if sln {
+                    self.send(json!({"method": "solution/open", "params": {"solution": uri(&self.project)}}));
                 } else {
-                    self.state = State::Ready;
+                    self.send(json!({"method": "project/open", "params": {"projects": [uri(&self.project)]}}));
                 }
+                self.state = State::Loading;
                 for queued in std::mem::take(&mut self.queued) {
                     self.send(queued);
                 }

@@ -102,8 +102,6 @@ eframe 0.37.0 (MIT/Apache-2.0, unchanged licence) is vendored, used through `[pa
 | Roslyn language server | 5.11.0 | MIT | Microsoft's C# language server | C# editing help (completion, errors, go to definition) | NuGet | SHA256 |
 | .NET SDK | 10.0.404 | MIT | Microsoft's C# compiler and runtime | building and running C# (own copy in Kiln's data folder) | Microsoft | SHA512 |
 | netcoredbg | 3.2.0-1092 | MIT | Samsung's .NET debugger | C# debugger in the Code module (Microsoft's vsdbg may not be used outside its products) | GitHub | SHA256 |
-| rust-analyzer | 2026-11-30 | MIT/Apache-2.0 | Rust language server | Rust editing help in the Code module | GitHub | SHA256 |
-| clangd | 23.1.0 | Apache-2.0 with LLVM exception | C/C++ language server | C/C++ editing help in the Code module | GitHub | SHA256 |
 | MinGit (Windows only) | 2.56.1.2 | GPLv2 | Git for Windows' build for apps, run as a separate program | every git job (Git Tracker, merges, Code and Forge git views); credited in assets/licenses/credits.txt | GitHub | SHA256 |
 | ffmpeg (Windows only) | 9.1 (BtbN autobuild-2026-11-30) | GPL build (libx264 for Cut's MP4; runs as a separate program) | audio and video converter | video in Cut, MP4/WebM/MOV export | GitHub BtbN | SHA256 |
 | Blender | 5.2.5 | GPL | 3D suite, run as a separate program | heavy 3D jobs (normal-map bake); Kiln's Blender scripts are GPL and ship separately | blender.org | SHA256 |
@@ -118,7 +116,6 @@ eframe 0.37.0 (MIT/Apache-2.0, unchanged licence) is vendored, used through `[pa
 | tar (Linux) | GPL | archive tool | unpacking Blender (.tar.xz) |
 | Java, keytool | GPLv2 with Classpath exception (OpenJDK) | Java runtime and key tool | Android export, signing keys |
 | openssl | Apache-2.0 | crypto toolkit | a self-signed certificate for testing web exports on phones over HTTPS (optional) |
-| pyright, typescript-language-server, gopls | MIT, MIT, BSD-3-Clause | language servers | Python, TypeScript and Go editing help |
 
 ### Used only by CI (GitHub Actions on GitHub's machines, never shipped with Kiln)
 

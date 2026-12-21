@@ -26,8 +26,7 @@ pub fn lang_of(path: &Path) -> Lang {
     {
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
         return match ext.as_str() {
-            "rs" | "c" | "h" | "cpp" | "hpp" | "cc" | "cxx" | "hh" | "java" | "js" | "mjs" | "jsx" | "ts" | "tsx" | "go" | "kt"
-            | "json" | "css" | "scss" => Lang::CLike,
+            "json" => Lang::CLike,
             _ => Lang::Script,
         };
     }
@@ -35,9 +34,8 @@ pub fn lang_of(path: &Path) -> Lang {
         "gd" => Lang::Gd,
         "kn" => Lang::Kn,
         "cs" | "csx" => Lang::Cs,
-        "rs" | "c" | "h" | "cpp" | "hpp" | "cc" | "cxx" | "hh" | "java" | "js" | "mjs" | "jsx" | "ts" | "tsx" | "go" | "gdshader"
-        | "gdshaderinc" | "shader" | "glsl" | "hlsl" | "json" | "kt" | "swift" | "zig" => Lang::CLike,
-        "py" | "rb" | "sh" | "bash" | "toml" | "yaml" | "yml" | "cfg" | "ini" => Lang::Script,
+        "gdshader" | "gdshaderinc" | "shader" | "glsl" | "json" => Lang::CLike,
+        "toml" | "cfg" | "ini" => Lang::Script,
         _ => Lang::Plain,
     }
 }

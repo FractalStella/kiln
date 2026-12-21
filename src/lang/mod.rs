@@ -7,4 +7,3 @@ pub mod ide;
 pub mod lint_worker;
 pub mod lsp;
 pub mod lsp_engine;
-pub mod servers;

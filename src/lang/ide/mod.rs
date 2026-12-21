@@ -2,13 +2,11 @@ pub mod popups;
 
 use crate::csharp::server::{self, FileEdits, Reply, Server, Spot, Suggestion};
 use crate::ember::Diag;
-use crate::lang::servers;
 use crate::ui::code::text::{char_idx, hash_of, ide_word, in_string_or_comment, line_col, word_start};
 use crate::ui::code::widget::{Lang, lang_of};
 use eframe::egui::{self, Color32};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 pub const SHOWN: usize = 60;
@@ -117,7 +115,6 @@ pub fn run_check(host: &mut dyn Host, checker: &mut dyn Checker, path: &Path, te
 #[derive(Default)]
 pub struct Ide {
     pub servers: HashMap<String, Server>,
-    pub notes: Arc<Mutex<Vec<String>>>,
     pub actions: Option<(PathBuf, Vec<serde_json::Value>)>,
     pub rename: Option<String>,
     pub save_after_format: Option<PathBuf>,
@@ -129,7 +126,6 @@ pub struct Ide {
     pub rename_preview: Option<FileEdits>,
     root: Option<PathBuf>,
     tried: HashMap<String, Instant>,
-    tried_download: Vec<String>,
     pool: Option<(PathBuf, usize, Vec<Suggestion>)>,
     hover: Option<((u64, usize), Option<String>)>,
     hover_asked: Option<(u64, usize)>,
@@ -200,10 +196,8 @@ pub fn call_depth(before: &str) -> i32 {
 
 impl Ide {
     pub fn key_of(path: &Path) -> Option<String> {
-        if lang_of(path) == Lang::Cs {
-            return Some("csharp".into());
-        }
-        servers::spec_for(path).map(|s| s.key.to_string())
+        // Only C# has a language server; Ember and GDScript are answered by Kiln itself.
+        (lang_of(path) == Lang::Cs).then(|| "csharp".into())
     }
 
     pub fn reset(&mut self) {
@@ -255,34 +249,6 @@ impl Ide {
                         self.servers.insert(key.clone(), Server::start(setup, root, project, move || wake.request_repaint()));
                     }
                 }
-            } else if let Some(spec) = servers::spec_for(path) {
-                match servers::find(spec) {
-                    Some(bin) => {
-                        let args = spec.args.iter().map(|a| a.to_string()).collect();
-                        let server = Server::start_generic(bin, args, root, servers::language_id(spec, path), spec.name, move || {
-                            wake.request_repaint()
-                        });
-                        self.servers.insert(key.clone(), server);
-                    }
-                    None if spec.download.is_some() && !servers::installing(spec) && !self.tried_download.contains(&key) => {
-                        self.tried_download.push(key.clone());
-                        let notes = self.notes.clone();
-                        let name = spec.name;
-                        if let Ok(mut n) = notes.lock() {
-                            n.push(format!("Getting the {name} language server"));
-                        }
-                        servers::start_install(spec, move |r| {
-                            if let Ok(mut n) = notes.lock() {
-                                n.push(match r {
-                                    Ok(_) => format!("The {name} language server is ready"),
-                                    Err(e) => format!("Could not get the {name} language server: {e}"),
-                                });
-                            }
-                            wake.request_repaint();
-                        });
-                    }
-                    None => {}
-                }
             }
         }
         self.servers.get_mut(&key)
@@ -302,14 +268,7 @@ impl Ide {
                 "C#: waiting".into()
             });
         }
-        let spec = servers::spec_for(path)?;
-        Some(if servers::installing(spec) {
-            format!("{}: getting the language server", spec.name)
-        } else if spec.install.is_empty() {
-            format!("{}: no language server", spec.name)
-        } else {
-            format!("{}: no language server ({})", spec.name, spec.install)
-        })
+        None
     }
 
     pub fn status_here(&self, host: &dyn Host) -> Option<String> {

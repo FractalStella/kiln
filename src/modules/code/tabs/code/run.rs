@@ -86,22 +86,10 @@ pub fn plan_for(root: &Path, file: Option<&Path>) -> Option<Plan> {
             label: format!("dotnet run {name}"),
         });
     }
-    if root.join("Cargo.toml").is_file() {
-        return Some(Plan {
-            program: "cargo".into(),
-            args: vec!["run".into()],
-            dir: root.to_path_buf(),
-            dotnet: false,
-            label: "cargo run".into(),
-        });
-    }
     let file = file?;
     let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let (program, args, dotnet_run): (PathBuf, Vec<String>, bool) = match ext.as_str() {
         "cs" => (dotnet(), vec!["run".into(), file.display().to_string()], true),
-        "py" => (PathBuf::from(if cfg!(windows) { "python" } else { "python3" }), vec![file.display().to_string()], false),
-        "js" | "mjs" => (PathBuf::from("node"), vec![file.display().to_string()], false),
-        "sh" => (PathBuf::from("sh"), vec![file.display().to_string()], false),
         _ => return None,
     };
     let label = format!("{} {name}", program.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
@@ -261,24 +249,6 @@ impl Drop for Runner {
             self.stop();
         }
     }
-}
-
-pub fn short_problem(line: &str, root: &Path) -> Option<super::Row> {
-    let (head, rest) = line.split_once(": ")?;
-    let (warn, text) = if let Some(t) = rest.strip_prefix("error") {
-        (false, t)
-    } else if let Some(t) = rest.strip_prefix("warning") {
-        (true, t)
-    } else {
-        return None;
-    };
-    let text = text.trim_start_matches(|c: char| c != ':').trim_start_matches(':').trim();
-    let mut parts = head.rsplitn(3, ':');
-    let col: usize = parts.next()?.trim().parse().ok()?;
-    let line_no: usize = parts.next()?.trim().parse().ok()?;
-    let file = PathBuf::from(parts.next()?.trim());
-    let file = if file.is_absolute() { file } else { root.join(file) };
-    Some(super::Row { file, line: line_no.saturating_sub(1), col: col.saturating_sub(1), text: text.to_string(), warn })
 }
 
 pub fn spot_in(line: &str, root: &Path) -> Option<(PathBuf, usize, usize)> {

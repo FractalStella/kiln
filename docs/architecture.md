@@ -122,7 +122,7 @@ Protocols differ for debugging (DAP vs Godot remote): share the UI behind a trai
 ### Languages: one `Language` trait
 Today, GDScript is checked in two layers: Kiln's own Rust checker (src/lang/ember/lint.rs, warnings.rs) answers instantly while typing and when no engine runs (it copies 9 of Godot's 48 warnings, with Godot's default levels, project settings and @warning_ignore); when the engine runs, Godot's own analyzer answers (KilnLint in the engine, or the headless lint worker), exactly like Godot's editor, matching 496 of 496 of Godot's GDScript tests (tools/engine_lint_conformance.py).
 
-Today a language is spread over six places, each matching on the extension: `lang/servers.rs Spec` (LSP), `ui/code/syntax.rs syntax_for` (colours), `code/run.rs plan_for` (run), `code/debug.rs debug_start` (cargo/python only), `code/search.rs template_for` + `engine/script/scripts.rs gd_template` (new file), `lang/ember` + `lint_worker` (checks). Adding a language means touching all of them.
+Kiln edits only the languages its games use (owner, 2026-12-21): Ember, GDScript, C#, plus colours for shaders and data files. Today a language is spread over several places, each matching on the extension: `ui/code/syntax.rs syntax_for` (colours), `code/run.rs plan_for` (run), `code/debug.rs debug_start` (C# only), `code/search.rs template_for` + `engine/script/scripts.rs gd_template` (new file), `lang/ember` + `lint_worker` (checks). Adding a language means touching all of them.
 Target: `lang/language/` with one trait and a registry; each language is one file (`lang/language/csharp.rs`...). Everything optional except id/name/matches.
 ```
 trait Language: Sync {
@@ -153,25 +153,25 @@ Ember (`.kn`) has two syntaxes. GD-style is GDScript itself (plain `.gd` files g
 
 K = Kiln's own code that understands the language; L = Kiln, simple (keyword colours, fixed template text, launching the language's build/run/test tool); S = outside helper Kiln talks to (language server, debugger, Godot); - = missing.
 
-| Feature | Ember | GD | C# | Rust | Py | C++ | JS/TS | Sh |
-|---|---|---|---|---|---|---|---|---|
-| Colours | K | K | L | L | L | L | L | L |
-| Builds to | GDScript (K) | Godot | .NET (L) | Native (L) | Script | Native (-) | Script | Script |
-| Checks | K+S | K+S | S | S | S | S | S | - |
-| Completion | K | K | S | S | S | S | S | - |
-| Hover | K | K | S | S | S | S | S | - |
-| Signature | K | K | S | S | S | S | S | - |
-| Definition | K | K | S | S | S | S | S | - |
-| References | K | K | S | S | S | S | S | - |
-| Rename | - | - | S | S | S | S | S | - |
-| Quick fixes | - | - | S | S | S | S | S | - |
-| Format | K | K | S | S | S | S | S | - |
-| Outline | K | K | S | S | S | S | S | - |
-| Case convert | K | - | - | - | - | - | - | - |
-| GD<->C# style | K | K | - | - | - | - | - | - |
-| API docs | K | K | S | S | S | S | S | - |
-| Template | L | L | L | - | - | - | - | - |
-| Tests | - | L | L (Code) | - | - | - | - | - |
+| Feature | Ember | GD | C# |
+|---|---|---|---|
+| Colours | K | K | L |
+| Builds to | GDScript (K) | Godot | .NET (L) |
+| Checks | K+S | K+S | S |
+| Completion | K | K | S |
+| Hover | K | K | S |
+| Signature | K | K | S |
+| Definition | K | K | S |
+| References | K | K | S |
+| Rename | - | - | S |
+| Quick fixes | - | - | S |
+| Format | K | K | S |
+| Outline | K | K | S |
+| Case convert | K | - | - |
+| GD<->C# style | K | K | - |
+| API docs | K | K | S |
+| Template | L | L | L |
+| Tests | - | L | L (Code) |
 tree-sitter: use tree-sitter for colours and simple outlines of every language except Ember (replaces the keyword tables in `ui/code/syntax.rs`).
 
 ### Ember redo (owner decisions 2026-12-21)
@@ -187,19 +187,17 @@ Rule: do not rebuild what others spent years on; use a library or keep our own c
 
 Generic naming and converting: case convert becomes a shared module; each language only returns its naming rules (types Pascal, members snake/Pascal, consts UPPER_SNAKE, locals kept) and the converter maps names between two rule sets. Engine API names that are not just case (`Vector2.Zero` -> `ZERO`, `GD.Print` -> `print`, `.Count` -> `.size()`) stay a mapping table per engine API, not per language. Converting between languages is generic the same way: a language that can read into the shared tree (`to_tree`) and write from it (`from_tree`) converts to any other that can (today Ember GD-style, Ember C#-style, GDScript; `ember::convert` already works this way). Real C# <-> GDScript is not covered: different runtimes, not just syntax.
 
-GDScript as an S language: GDScript only runs inside Godot, and Godot ships a GDScript language server (completion, hover, signature, definition, references, rename, symbols) plus a debug adapter. A headless editor serves both: `godot --path <project> --editor --headless --lsp-port N --dap-port M`. Plan: one headless Godot per project replaces the separate lint process (`lint_worker`); GDScript goes through the shared server client like C#/Rust; Godot debugging can move from the Godot remote protocol (`engine/debug/dbg.rs`) to the same DAP client as Rust/Python. Keep in Kiln: Ember (needs its own parser to transpile), and the scene-aware checks in `lsp_engine.rs` (missing node paths, missing connections, cyclic preload) as extra checks on top. Check first: our Godot build answers with these flags; startup time; Ember C#-style features that rely on Kiln's GDScript tools (cursor mapping `cs_bridge`).
+GDScript as an S language: GDScript only runs inside Godot, and Godot ships a GDScript language server (completion, hover, signature, definition, references, rename, symbols) plus a debug adapter. A headless editor serves both: `godot --path <project> --editor --headless --lsp-port N --dap-port M`. Plan: one headless Godot per project replaces the separate lint process (`lint_worker`); GDScript goes through the shared server client like C#/Rust; Godot debugging can move from the Godot remote protocol (`engine/debug/dbg.rs`) to the same DAP client as C#. Keep in Kiln: Ember (needs its own parser to transpile), and the scene-aware checks in `lsp_engine.rs` (missing node paths, missing connections, cyclic preload) as extra checks on top. Check first: our Godot build answers with these flags; startup time; Ember C#-style features that rely on Kiln's GDScript tools (cursor mapping `cs_bridge`).
 
 Run and debug belong to what the build produces, not to the language:
 
 | Runner | Run | Debug | Fed by |
 |---|---|---|---|
-| Native | L (exe) | S (lldb-dap) | Rust; C++ missing |
 | .NET | L (dotnet) | S (netcoredbg), Code only today | C# |
-| Script | L (python, node, sh) | S (Python only) | Python, JS/TS, shell |
 | Godot | L (play) | S (Godot remote) + K line map for Ember | GDScript, Ember via GDScript |
 
 Design: `Language::build(file) -> Output`, `enum Output { Native, DotNet, Script, Godot }` (closed set), `trait Runner { run, debug }`, `runner_for(&Output)` picks it. A transpiled language hands its result to the target language's build; the line map travels with the Output so errors and breakpoints point at the source. New language = build step only; new output kind = one Runner.
-Ember/GD Godot parts: checks via the engine binary (`lint_worker`), debugging via Godot remote (`engine/debug/dbg.rs`); Ember debugging maps lines back (K). Kiln's own Ember tools are also served to outside editors by `lsp_engine.rs`. S servers go through the shared client (`services/csharp/server.rs`, started per `lang/servers.rs`). Ember/GD tooling is reached only from Forge; server languages only from Code (C# from both, by two copies of the glue).
+Ember/GD Godot parts: checks via the engine binary (`lint_worker`), debugging via Godot remote (`engine/debug/dbg.rs`); Ember debugging maps lines back (K). Kiln's own Ember tools are also served to outside editors by `lsp_engine.rs`. S servers go through the shared client (`services/csharp/server.rs`, C# only). Ember/GD tooling is reached only from Forge; server languages only from Code (C# from both, by two copies of the glue).
 
 ### 3D (into `gfx3d`)
 - The real renderer lives in a module: `scene3d/render.rs` 2584, `render/ext.rs`, `scene3d/shaders/*.wgsl`, `picker.rs`, `bvh.rs`, `ray_tri` in `play.rs`, `ray_plane` copy in `viewport.rs` (gizmo.rs has one). Move to `gfx3d::{render, pick}`.

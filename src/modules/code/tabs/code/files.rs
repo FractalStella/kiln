@@ -9,12 +9,9 @@ pub const ROW_H: f32 = 22.0;
 pub fn badge_of(name: &str) -> (&'static str, Color32) {
     let lower = name.to_ascii_lowercase();
     match lower.as_str() {
-        "dockerfile" | ".dockerignore" | "docker-compose.yml" | "docker-compose.yaml" => return ("DK", theme::GROUP_6),
         ".gitignore" | ".gitattributes" | ".gitmodules" => return ("GIT", theme::GROUP_2),
         ".editorconfig" => return ("EC", theme::GROUP_2),
-        "cargo.toml" | "cargo.lock" => return ("CG", theme::GROUP_2),
         "license" | "license.md" | "license.txt" => return ("LIC", theme::TEXT_SECONDARY),
-        "makefile" | "cmakelists.txt" => return ("MK", theme::GROUP_3),
         "readme.md" | "readme" => return ("MD", theme::GROUP_2),
         _ => {}
     }
@@ -26,24 +23,12 @@ pub fn badge_of(name: &str) -> (&'static str, Color32) {
         "json" | "jsonc" | "json5" => ("{}", theme::GROUP_2),
         "xml" | "xaml" | "axaml" | "config" | "resx" | "plist" | "svg" => ("<>", theme::GROUP_5),
         "html" | "htm" | "razor" | "cshtml" => ("<>", theme::GROUP_2),
-        "css" | "scss" | "sass" | "less" => ("#", theme::GROUP_6),
-        "js" | "mjs" | "cjs" | "jsx" => ("JS", theme::GROUP_3),
-        "ts" | "tsx" => ("TS", theme::GROUP_6),
-        "py" | "pyw" | "pyi" => ("PY", theme::GROUP_6),
-        "rs" => ("RS", theme::GROUP_2),
-        "go" => ("GO", theme::GROUP_5),
-        "c" | "h" => ("C", theme::GROUP_6),
-        "cpp" | "cc" | "cxx" | "hpp" | "hh" => ("C++", theme::GROUP_6),
-        "java" | "kt" | "kts" => ("JV", theme::GROUP_2),
         "gd" | "gdshader" | "gdshaderinc" => ("GD", theme::GROUP_5),
         "kn" => ("KN", theme::GROUP_2),
         "tscn" | "scn" | "tres" | "res" => ("SC", theme::GROUP_6),
         "md" | "markdown" | "mdx" => ("MD", theme::GROUP_2),
         "txt" | "log" | "rtf" => ("TXT", theme::TEXT_MUTED),
-        "yml" | "yaml" => ("YML", theme::GROUP_1),
         "toml" | "ini" | "cfg" | "conf" | "env" => ("CFG", theme::GROUP_2),
-        "sh" | "bash" | "zsh" | "fish" | "ps1" | "bat" | "cmd" => ("SH", theme::GROUP_3),
-        "sql" => ("SQL", theme::GROUP_2),
         "db" | "sqlite" | "sqlite3" | "mdb" => ("DB", theme::GROUP_1),
         "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "ico" | "tga" | "psd" | "tif" | "tiff" => ("IMG", theme::GROUP_3),
         "wav" | "ogg" | "mp3" | "flac" | "opus" => ("SND", theme::GROUP_5),

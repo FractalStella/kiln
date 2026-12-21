@@ -13,28 +13,12 @@ fn colour_of(list: &[(String, Color32)], word: &str) -> Option<Color32> {
 
 #[test]
 fn formats_are_recognised_by_name_or_extension() {
-    for f in [
-        "a.csproj",
-        "Dockerfile",
-        ".gitignore",
-        "x.yml",
-        "x.toml",
-        "a.json",
-        "m.md",
-        "x.sql",
-        "s.sh",
-        "a.rs",
-        "a.py",
-        "a.ts",
-        "a.go",
-        "a.cpp",
-        "a.css",
-        "a.xml",
-        "p.sln",
-    ] {
+    for f in ["a.csproj", ".gitignore", "x.toml", "a.json", "m.md", "a.xml", "p.sln"] {
         assert!(syntax_for(Path::new(f)).is_some(), "{f}");
     }
-    assert!(syntax_for(Path::new("notes.txt")).is_none());
+    for f in ["notes.txt", "a.rs", "a.py", "Dockerfile"] {
+        assert!(syntax_for(Path::new(f)).is_none(), "{f}");
+    }
 }
 
 #[test]
@@ -45,15 +29,6 @@ fn csproj_gets_tag_and_attribute_colours() {
     let value = colour_of(&c, "\"Microsoft.NET.Sdk\"").unwrap();
     let comment = colour_of(&c, "<!-- hi -->").unwrap();
     assert!(tag != attr && attr != value && value != comment);
-}
-
-#[test]
-fn dockerfile_keywords_and_comments() {
-    let c = colours("Dockerfile", "# base\nFROM mcr.microsoft.com/dotnet/aspnet:8.0 AS base\nRUN echo $HOME");
-    assert_eq!(colour_of(&c, "FROM"), colour_of(&c, "RUN"));
-    assert!(colour_of(&c, "FROM") != colour_of(&c, "base"));
-    assert!(colour_of(&c, "# base").is_some());
-    assert!(colour_of(&c, "$HOME").is_some());
 }
 
 #[test]

@@ -4,7 +4,8 @@ use super::*;
 fn languages_come_from_the_extension() {
     assert_eq!(lang_of(Path::new("Day01.cs")), Lang::Cs);
     assert_eq!(lang_of(Path::new("player.gd")), Lang::Gd);
-    assert_eq!(lang_of(Path::new("main.rs")), Lang::CLike);
+    assert_eq!(lang_of(Path::new("water.gdshader")), Lang::CLike);
+    assert_eq!(lang_of(Path::new("main.rs")), Lang::Plain);
     assert_eq!(lang_of(Path::new("notes.txt")), Lang::Plain);
     assert!(!Lang::Plain.is_code());
     assert_eq!(Lang::Cs.style(""), Style::Cs);

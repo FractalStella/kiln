@@ -356,7 +356,7 @@ impl Code {
         self.save_all();
         let file = self.current().map(|d| d.path.clone());
         let Some(plan) = run::plan_for(&root, file.as_deref()) else {
-            self.output.push("Nothing to run here: open a folder with a .csproj or Cargo.toml, or a .cs, .py or .js file".into());
+            self.output.push("Nothing to run here: open a folder with a .csproj, or a .cs file".into());
             self.bottom = Bottom::Output;
             return;
         };
@@ -437,12 +437,10 @@ impl Code {
         }
         if let Some(root) = &self.root {
             for line in &self.output {
-                let found = crate::csharp::parse_build_line(line)
-                    .map(|p| {
-                        let file = if p.file.is_absolute() { p.file } else { root.join(p.file) };
-                        Row { file, line: p.line as usize, col: p.col as usize, text: format!("{}: {}", p.code, p.message), warn: p.warn }
-                    })
-                    .or_else(|| run::short_problem(line, root));
+                let found = crate::csharp::parse_build_line(line).map(|p| {
+                    let file = if p.file.is_absolute() { p.file } else { root.join(p.file) };
+                    Row { file, line: p.line as usize, col: p.col as usize, text: format!("{}: {}", p.code, p.message), warn: p.warn }
+                });
                 if let Some(row) = found {
                     if !rows.contains(&row) {
                         rows.push(row);
@@ -643,15 +641,12 @@ impl Code {
     pub fn check_all(&mut self, ctx: &egui::Context) {
         let Some(root) = self.root.clone() else { return };
         self.save_all();
-        let (program, args, dotnet): (PathBuf, Vec<String>, bool) = if let Some(p) = run::find_project(&root) {
-            let (d, ok) = run::dotnet_program();
-            (d, vec!["build".into(), p.display().to_string(), "-nologo".into(), "-v".into(), "q".into()], ok)
-        } else if root.join("Cargo.toml").is_file() {
-            ("cargo".into(), vec!["check".into(), "--message-format=short".into()], false)
-        } else {
-            self.output.push("Checking everything works for .csproj and Cargo.toml folders".into());
+        let Some(project) = run::find_project(&root) else {
+            self.output.push("Checking everything works for folders with a .csproj".into());
             return;
         };
+        let (program, dotnet) = run::dotnet_program();
+        let args = vec!["build".into(), project.display().to_string(), "-nologo".into(), "-v".into(), "q".into()];
         let plan = run::Plan { program, args, dir: root, dotnet, label: "check".into() };
         if let Some(r) = &mut self.runner {
             r.stop();
@@ -1178,9 +1173,6 @@ impl Tab for Code {
         }
         self.watch_disk();
         self.pump_runner();
-        if let Ok(mut n) = self.ide.notes.clone().lock() {
-            self.output.extend(n.drain(..));
-        }
         self.pump_debug(&ctx);
         self.pump_tests(&ctx);
         self.pump_cs(&ctx);

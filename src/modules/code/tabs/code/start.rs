@@ -8,19 +8,15 @@ pub enum Template {
     Empty,
     CsConsole,
     CsLibrary,
-    Python,
-    Rust,
 }
 
 impl Template {
-    pub const ALL: [Template; 5] = [Template::CsConsole, Template::CsLibrary, Template::Python, Template::Rust, Template::Empty];
+    pub const ALL: [Template; 3] = [Template::CsConsole, Template::CsLibrary, Template::Empty];
     pub fn label(self) -> &'static str {
         match self {
             Template::Empty => "Empty folder",
             Template::CsConsole => "C# console program",
             Template::CsLibrary => "C# class library",
-            Template::Python => "Python script",
-            Template::Rust => "Rust program",
         }
     }
 }
@@ -72,17 +68,6 @@ pub fn files_for(template: Template, name: &str) -> Vec<(String, String)> {
             ("Class1.cs".into(), format!("namespace {ident};\n\npublic class Class1\n{{\n}}\n")),
             (".gitignore".into(), "bin/\nobj/\n".into()),
         ],
-        Template::Python => {
-            vec![("main.py".into(), "def main():\n    print(\"Hello from Kiln\")\n\n\nif __name__ == \"__main__\":\n    main()\n".into())]
-        }
-        Template::Rust => vec![
-            (
-                "Cargo.toml".into(),
-                format!("[package]\nname = \"{}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n", name.to_lowercase().replace(' ', "_")),
-            ),
-            ("src/main.rs".into(), "fn main() {\n    println!(\"Hello from Kiln\");\n}\n".into()),
-            (".gitignore".into(), "target/\n".into()),
-        ],
     }
 }
 
@@ -91,8 +76,6 @@ pub fn first_file(template: Template) -> Option<&'static str> {
         Template::Empty => None,
         Template::CsConsole => Some("Program.cs"),
         Template::CsLibrary => Some("Class1.cs"),
-        Template::Python => Some("main.py"),
-        Template::Rust => Some("src/main.rs"),
     }
 }
 

@@ -8,14 +8,11 @@ pub struct Syntax {
     pub line: &'static [&'static str],
     pub block: Option<(&'static str, &'static str)>,
     pub strings: &'static str,
-    pub triple: bool,
     pub keywords: &'static [&'static str],
-    pub fold_case: bool,
     pub tags: bool,
     pub keys: &'static str,
     pub sections: bool,
     pub markdown: bool,
-    pub vars: bool,
     pub types: bool,
 }
 
@@ -24,417 +21,22 @@ const NONE: Syntax = Syntax {
     line: &[],
     block: None,
     strings: "",
-    triple: false,
     keywords: &[],
-    fold_case: false,
     tags: false,
     keys: "",
     sections: false,
     markdown: false,
-    vars: false,
     types: false,
 };
 
 const SLASH: Option<(&str, &str)> = Some(("/*", "*/"));
 
-static RUST: Syntax = Syntax {
-    name: "Rust",
-    line: &["//"],
-    block: SLASH,
-    strings: "\"",
-    types: true,
-    keywords: &[
-        "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum", "extern", "false", "fn", "for", "if", "impl",
-        "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref", "return", "self", "Self", "static", "struct", "super", "trait",
-        "true", "type", "unsafe", "use", "where", "while",
-    ],
-    ..NONE
-};
-static PYTHON: Syntax = Syntax {
-    name: "Python",
-    line: &["#"],
-    strings: "\"'",
-    triple: true,
-    types: true,
-    keywords: &[
-        "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del", "elif", "else", "except", "False", "finally",
-        "for", "from", "global", "if", "import", "in", "is", "lambda", "None", "nonlocal", "not", "or", "pass", "raise", "return", "True",
-        "try", "while", "with", "yield", "self", "match", "case",
-    ],
-    ..NONE
-};
-static JS: Syntax = Syntax {
-    name: "JavaScript",
-    line: &["//"],
-    block: SLASH,
-    strings: "\"'`",
-    types: true,
-    keywords: &[
-        "async",
-        "await",
-        "break",
-        "case",
-        "catch",
-        "class",
-        "const",
-        "continue",
-        "default",
-        "delete",
-        "do",
-        "else",
-        "enum",
-        "export",
-        "extends",
-        "false",
-        "finally",
-        "for",
-        "from",
-        "function",
-        "if",
-        "implements",
-        "import",
-        "in",
-        "instanceof",
-        "interface",
-        "let",
-        "new",
-        "null",
-        "of",
-        "private",
-        "protected",
-        "public",
-        "readonly",
-        "return",
-        "static",
-        "super",
-        "switch",
-        "this",
-        "throw",
-        "true",
-        "try",
-        "type",
-        "typeof",
-        "undefined",
-        "var",
-        "void",
-        "while",
-        "yield",
-    ],
-    ..NONE
-};
-static GO: Syntax = Syntax {
-    name: "Go",
-    line: &["//"],
-    block: SLASH,
-    strings: "\"'`",
-    types: true,
-    keywords: &[
-        "break",
-        "case",
-        "chan",
-        "const",
-        "continue",
-        "default",
-        "defer",
-        "else",
-        "fallthrough",
-        "false",
-        "for",
-        "func",
-        "go",
-        "goto",
-        "if",
-        "import",
-        "interface",
-        "map",
-        "nil",
-        "package",
-        "range",
-        "return",
-        "select",
-        "struct",
-        "switch",
-        "true",
-        "type",
-        "var",
-    ],
-    ..NONE
-};
-static C: Syntax = Syntax {
-    name: "C/C++",
-    line: &["//"],
-    block: SLASH,
-    strings: "\"'",
-    types: true,
-    keywords: &[
-        "auto",
-        "bool",
-        "break",
-        "case",
-        "catch",
-        "char",
-        "class",
-        "const",
-        "constexpr",
-        "continue",
-        "default",
-        "delete",
-        "do",
-        "double",
-        "else",
-        "enum",
-        "explicit",
-        "extern",
-        "false",
-        "float",
-        "for",
-        "friend",
-        "goto",
-        "if",
-        "inline",
-        "int",
-        "long",
-        "namespace",
-        "new",
-        "noexcept",
-        "nullptr",
-        "operator",
-        "private",
-        "protected",
-        "public",
-        "register",
-        "return",
-        "short",
-        "signed",
-        "sizeof",
-        "static",
-        "struct",
-        "switch",
-        "template",
-        "this",
-        "throw",
-        "true",
-        "try",
-        "typedef",
-        "typename",
-        "union",
-        "unsigned",
-        "using",
-        "virtual",
-        "void",
-        "volatile",
-        "while",
-        "#include",
-        "#define",
-        "#ifdef",
-        "#ifndef",
-        "#endif",
-        "#if",
-        "#else",
-        "#pragma",
-    ],
-    ..NONE
-};
-static JAVA: Syntax = Syntax {
-    name: "Java/Kotlin",
-    line: &["//"],
-    block: SLASH,
-    strings: "\"'",
-    types: true,
-    keywords: &[
-        "abstract",
-        "boolean",
-        "break",
-        "case",
-        "catch",
-        "class",
-        "const",
-        "continue",
-        "data",
-        "default",
-        "do",
-        "else",
-        "enum",
-        "extends",
-        "false",
-        "final",
-        "finally",
-        "for",
-        "fun",
-        "if",
-        "implements",
-        "import",
-        "in",
-        "interface",
-        "is",
-        "new",
-        "null",
-        "object",
-        "override",
-        "package",
-        "private",
-        "protected",
-        "public",
-        "return",
-        "static",
-        "super",
-        "switch",
-        "this",
-        "throw",
-        "throws",
-        "true",
-        "try",
-        "val",
-        "var",
-        "void",
-        "when",
-        "while",
-    ],
-    ..NONE
-};
-static SQL: Syntax = Syntax {
-    name: "SQL",
-    line: &["--"],
-    block: SLASH,
-    strings: "'\"",
-    fold_case: true,
-    keywords: &[
-        "select",
-        "from",
-        "where",
-        "and",
-        "or",
-        "not",
-        "insert",
-        "into",
-        "values",
-        "update",
-        "set",
-        "delete",
-        "create",
-        "table",
-        "alter",
-        "drop",
-        "index",
-        "join",
-        "left",
-        "right",
-        "inner",
-        "outer",
-        "on",
-        "group",
-        "by",
-        "order",
-        "having",
-        "limit",
-        "offset",
-        "as",
-        "distinct",
-        "union",
-        "null",
-        "primary",
-        "key",
-        "foreign",
-        "references",
-        "default",
-        "constraint",
-        "in",
-        "like",
-        "between",
-        "is",
-        "case",
-        "when",
-        "then",
-        "else",
-        "end",
-        "begin",
-        "commit",
-        "rollback",
-        "view",
-    ],
-    ..NONE
-};
-static SHELL: Syntax = Syntax {
-    name: "Shell",
-    line: &["#"],
-    strings: "\"'`",
-    vars: true,
-    keywords: &[
-        "if",
-        "then",
-        "else",
-        "elif",
-        "fi",
-        "for",
-        "while",
-        "until",
-        "do",
-        "done",
-        "case",
-        "esac",
-        "function",
-        "in",
-        "return",
-        "exit",
-        "export",
-        "local",
-        "echo",
-        "cd",
-        "set",
-        "unset",
-        "source",
-        "alias",
-        "true",
-        "false",
-        "Write-Host",
-        "param",
-    ],
-    ..NONE
-};
 static JSON: Syntax =
     Syntax { name: "JSON", line: &["//"], block: SLASH, strings: "\"", keys: ":", keywords: &["true", "false", "null"], ..NONE };
-static YAML: Syntax = Syntax {
-    name: "YAML",
-    line: &["#"],
-    strings: "\"'",
-    keys: ":",
-    keywords: &["true", "false", "null", "yes", "no", "on", "off"],
-    ..NONE
-};
 static TOML: Syntax =
     Syntax { name: "Config", line: &["#", ";"], strings: "\"'", keys: "=", sections: true, keywords: &["true", "false"], ..NONE };
 static XML: Syntax = Syntax { name: "XML", block: Some(("<!--", "-->")), strings: "\"'", tags: true, ..NONE };
-static CSS: Syntax = Syntax { name: "CSS", block: SLASH, strings: "\"'", keys: ":", ..NONE };
 static MARKDOWN: Syntax = Syntax { name: "Markdown", markdown: true, ..NONE };
-static DOCKER: Syntax = Syntax {
-    name: "Dockerfile",
-    line: &["#"],
-    strings: "\"'",
-    vars: true,
-    fold_case: false,
-    keywords: &[
-        "FROM",
-        "RUN",
-        "CMD",
-        "LABEL",
-        "MAINTAINER",
-        "EXPOSE",
-        "ENV",
-        "ADD",
-        "COPY",
-        "ENTRYPOINT",
-        "VOLUME",
-        "USER",
-        "WORKDIR",
-        "ARG",
-        "ONBUILD",
-        "STOPSIGNAL",
-        "HEALTHCHECK",
-        "SHELL",
-        "AS",
-    ],
-    ..NONE
-};
 static IGNORE: Syntax = Syntax { name: "Ignore list", line: &["#"], ..NONE };
 static CSHARP_PLAIN: Syntax = Syntax {
     name: "C#",
@@ -502,32 +104,17 @@ static CSHARP_PLAIN: Syntax = Syntax {
 pub fn syntax_for(path: &Path) -> Option<&'static Syntax> {
     let name = path.file_name()?.to_string_lossy().to_ascii_lowercase();
     match name.as_str() {
-        "dockerfile" | ".dockerignore" => return Some(if name == "dockerfile" { &DOCKER } else { &IGNORE }),
-        ".gitignore" | ".gitattributes" | ".npmignore" | ".gitmodules" => return Some(&IGNORE),
-        "makefile" | "cmakelists.txt" => return Some(&SHELL),
-        ".editorconfig" | "cargo.lock" => return Some(&TOML),
+        ".gitignore" | ".gitattributes" | ".gitmodules" => return Some(&IGNORE),
+        ".editorconfig" => return Some(&TOML),
         "license" | "readme" => return None,
         _ => {}
     }
-    if name.starts_with("dockerfile.") {
-        return Some(&DOCKER);
-    }
     let ext = name.rsplit_once('.').map(|(_, e)| e).unwrap_or("");
     Some(match ext {
-        "rs" => &RUST,
-        "py" | "pyw" | "pyi" => &PYTHON,
-        "js" | "mjs" | "cjs" | "jsx" | "ts" | "tsx" => &JS,
-        "go" => &GO,
-        "c" | "h" | "cpp" | "cc" | "cxx" | "hpp" | "hh" => &C,
-        "java" | "kt" | "kts" => &JAVA,
-        "sql" => &SQL,
-        "sh" | "bash" | "zsh" | "fish" | "ps1" | "bat" | "cmd" | "mk" => &SHELL,
         "json" | "jsonc" | "json5" | "gltf" | "asmdef" => &JSON,
-        "yml" | "yaml" => &YAML,
         "toml" | "ini" | "cfg" | "conf" | "env" | "properties" | "gitconfig" => &TOML,
         "xml" | "xaml" | "axaml" | "csproj" | "fsproj" | "vbproj" | "props" | "targets" | "sln" | "slnx" | "resx" | "config" | "html"
         | "htm" | "svg" | "razor" | "cshtml" | "plist" | "nuspec" | "manifest" => &XML,
-        "css" | "scss" | "sass" | "less" => &CSS,
         "md" | "markdown" | "mdx" => &MARKDOWN,
         "cs" | "csx" => &CSHARP_PLAIN,
         _ => return None,
@@ -676,18 +263,8 @@ pub fn highlight_syntax(text: &str, font: FontId, syn: &Syntax) -> LayoutJob {
             push(&cs[s0..i], col_kw);
         } else if syn.strings.contains(c) {
             let q = c;
-            if syn.triple && starts(&cs, i, &q.to_string().repeat(3)) {
-                let tri = q.to_string().repeat(3);
-                let mut k = i + 3;
-                while k < n && !starts(&cs, k, &tri) {
-                    k += 1;
-                }
-                i = (k + 3).min(n);
-                push(&cs[s0..i], col_str);
-                continue;
-            }
             i += 1;
-            while i < n && cs[i] != q && (cs[i] != '\n' || q == '`') {
+            while i < n && cs[i] != q && cs[i] != '\n' {
                 if cs[i] == '\\' {
                     i += 1;
                 }
@@ -701,38 +278,17 @@ pub fn highlight_syntax(text: &str, font: FontId, syn: &Syntax) -> LayoutJob {
                 i += 1;
             }
             push(&cs[s0..i], col_num);
-        } else if syn.vars && (c == '$' || c == '%') && i + 1 < n && (cs[i + 1].is_alphanumeric() || matches!(cs[i + 1], '{' | '(' | '_')) {
-            i += 1;
-            if cs[i] == '{' || cs[i] == '(' {
-                while i < n && !matches!(cs[i], '}' | ')' | '\n') {
-                    i += 1;
-                }
-                i = (i + 1).min(n);
-            } else {
-                while i < n && (cs[i].is_alphanumeric() || cs[i] == '_') {
-                    i += 1;
-                }
-            }
-            push(&cs[s0..i], col_an);
-        } else if c == '#' && syn.keywords.iter().any(|k| k.starts_with('#')) {
-            i += 1;
-            while i < n && cs[i].is_alphanumeric() {
-                i += 1;
-            }
-            let w: String = cs[s0..i].iter().collect();
-            push(&cs[s0..i], if syn.keywords.contains(&w.as_str()) { col_kw } else { theme::TEXT_SECONDARY });
         } else if c.is_alphabetic() || c == '_' || c == '@' {
             i += 1;
             while i < n && (word_char(cs[i]) || (syn.keys == ":" && cs[i] == '-')) {
                 i += 1;
             }
             let w: String = cs[s0..i].iter().collect();
-            let probe = if syn.fold_case { w.to_lowercase() } else { w.clone() };
             let call = next_is(&cs, i, "(");
             let key = !syn.keys.is_empty() && next_is(&cs, i, syn.keys) && c != '@';
             let colour = if c == '@' {
                 col_an
-            } else if syn.keywords.contains(&probe.as_str()) {
+            } else if syn.keywords.contains(&w.as_str()) {
                 col_kw
             } else if key {
                 col_ty

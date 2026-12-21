@@ -22,7 +22,6 @@ pub struct DebugUi {
     pub build_lines: Vec<String>,
     pub want: bool,
     pub shown_stop: Option<(PathBuf, u32, usize)>,
-    pub cargo: bool,
     pub godot: bool,
 }
 
@@ -34,26 +33,6 @@ pub struct Target {
     pub launch: serde_json::Value,
     pub label: String,
     pub filters: (String, String),
-}
-
-pub fn exe_from_cargo(lines: &[String]) -> Option<PathBuf> {
-    lines.iter().rev().find_map(|l| {
-        let v: serde_json::Value = serde_json::from_str(l.trim()).ok()?;
-        if v["reason"] != "compiler-artifact" {
-            return None;
-        }
-        v["executable"].as_str().map(PathBuf::from)
-    })
-}
-
-pub fn lldb_dap() -> Option<PathBuf> {
-    ["lldb-dap", "lldb-vscode", "lldb-dap-19", "lldb-dap-20", "lldb-dap-21", "lldb-dap-22"]
-        .iter()
-        .find_map(|n| crate::lang::servers::on_path(n))
-}
-
-pub fn python() -> Option<PathBuf> {
-    ["python3", "python"].iter().find_map(|n| crate::lang::servers::on_path(n))
 }
 
 pub fn dll_from_build(lines: &[String]) -> Option<PathBuf> {
@@ -73,15 +52,8 @@ impl Code {
         let Some(root) = self.root.clone() else { return };
         let file = self.current().map(|d| d.path.clone());
         let Some(project) = super::run::find_csproj_for(&root, file.as_deref()) else {
-            if root.join("Cargo.toml").is_file() {
-                self.debug_cargo(ctx, root);
-            } else if let Some(f) = file.filter(|f| f.extension().is_some_and(|e| e == "py")) {
-                self.debug_python(ctx, root, f);
-            } else {
-                self.output
-                    .push("Debugging works for a .csproj or Cargo.toml folder and for .py files, so this runs without the debugger".into());
-                self.run(ctx);
-            }
+            self.output.push("Debugging works for a folder with a .csproj, so this runs without the debugger".into());
+            self.run(ctx);
             return;
         };
         let Some(setup) = crate::csharp::setup() else { return };
@@ -212,77 +184,6 @@ impl Code {
         self.bottom = Bottom::Debug;
     }
 
-    fn debug_cargo(&mut self, ctx: &egui::Context, root: PathBuf) {
-        if lldb_dap().is_none() {
-            self.output.push("Debugging Rust needs lldb-dap (it comes with LLVM)".into());
-            self.bottom = Bottom::Output;
-            return;
-        }
-        self.debug_stop();
-        self.save_all();
-        self.section_break();
-        self.output.push("> cargo build".into());
-        let plan = run::Plan {
-            program: "cargo".into(),
-            args: vec!["build".into(), "--message-format=json-render-diagnostics".into()],
-            dir: root,
-            dotnet: false,
-            label: "cargo build".into(),
-        };
-        let wake = ctx.clone();
-        match run::Runner::start(&plan, None, move || wake.request_repaint()) {
-            Ok(r) => {
-                self.dbg.building = Some(r);
-                self.dbg.build_lines.clear();
-                self.dbg.cargo = true;
-                self.bottom = Bottom::Output;
-            }
-            Err(e) => self.output.push(format!("Could not build: {e}")),
-        }
-    }
-
-    fn debug_native(&mut self, ctx: &egui::Context, exe: PathBuf) {
-        let (Some(root), Some(adapter)) = (self.root.clone(), lldb_dap()) else { return };
-        let label = exe.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let launch = json!({ "name": "native", "type": "lldb-dap", "request": "launch", "program": exe, "args": [], "cwd": root, "stopOnEntry": false });
-        self.launch_target(
-            ctx,
-            Target {
-                adapter,
-                args: vec![],
-                env: vec![],
-                id: "lldb-dap".into(),
-                launch,
-                label,
-                filters: ("cpp_throw".into(), String::new()),
-            },
-        );
-    }
-
-    fn debug_python(&mut self, ctx: &egui::Context, root: PathBuf, file: PathBuf) {
-        let Some(py) = python() else {
-            self.output.push("Debugging Python needs python3 with debugpy (pip install debugpy)".into());
-            return;
-        };
-        self.debug_stop();
-        self.save_all();
-        self.section_break();
-        let label = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let launch = json!({ "name": "python", "type": "debugpy", "request": "launch", "program": file, "cwd": root, "console": "internalConsole", "justMyCode": true });
-        self.launch_target(
-            ctx,
-            Target {
-                adapter: py,
-                args: vec!["-m".into(), "debugpy.adapter".into()],
-                env: vec![],
-                id: "debugpy".into(),
-                launch,
-                label,
-                filters: ("raised".into(), "uncaught".into()),
-            },
-        );
-    }
-
     pub(super) fn debug_stop(&mut self) {
         if let Some(b) = &mut self.dbg.building {
             b.stop();
@@ -325,14 +226,6 @@ impl Code {
                 self.dbg.build_lines.extend(more.iter().cloned());
                 self.output.extend(more.into_iter().filter(|l| !l.starts_with('{')));
                 self.dbg.building = None;
-                if std::mem::take(&mut self.dbg.cargo) {
-                    match (code, exe_from_cargo(&self.dbg.build_lines)) {
-                        (Some(0), Some(exe)) => self.debug_native(ctx, exe),
-                        (Some(0), None) => self.output.push("The build made no program to run".into()),
-                        _ => self.output.push("The build failed".into()),
-                    }
-                    return;
-                }
                 if std::mem::take(&mut self.dbg.godot) {
                     if code == Some(0) {
                         self.debug_game(ctx);

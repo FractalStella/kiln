@@ -8,7 +8,6 @@ Ask, do not guess. When answered, delete the line, write the answer where it bel
 - Web export pages: are the names (fullscreen, framed, embed, landing, `kiln-loader.js`) OK? Include send/on messaging in v1?
 - Architecture: approve the target tree in docs/architecture.md before code moves.
 - Kiln projects: how far should a Kiln project drive everything (Forge, every module)? To discuss.
-- Code module languages: keep Rust, C/C++, Python, TypeScript and Go support? (to discuss)
 - Later: Kiln's own file dialog (project-aware, Kiln's look, with a "System dialog..." button) instead of the system ones (rfd)? Decided: keep the system dialogs for now (2026-12-06).
 - Top bar: should its tabs only ever open whole modules, with Settings, Git Tracker and Team as panels opened from buttons? To review (removed from design.md 2026-12-06).
 - Shared library: where does it live (Kiln's data folder or a folder the user picks)?
