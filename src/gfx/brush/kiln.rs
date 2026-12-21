@@ -344,6 +344,8 @@ const DEFS: &[Def] = &[
             (key::BRISTLE_COUNT, 60.0),
             (key::BRISTLE_SIZE, 12.0),
             (key::BRISTLE_JIT, 50.0),
+            // Each hair mixes the paint it passes, so the stroke streaks instead of laying one flat colour.
+            (key::BRISTLE_PICKUP, 25.0),
         ],
         dyns: &[FOLLOW, (key::WET_LOAD_DYN, dy(PRESS, 0.25, 1.0, false))],
         ..BASE
@@ -396,8 +398,28 @@ const DEFS: &[Def] = &[
             (key::BRISTLE_COUNT, 70.0),
             (key::BRISTLE_SIZE, 16.0),
             (key::BRISTLE_JIT, 50.0),
+            (key::BRISTLE_PICKUP, 40.0),
         ],
         dyns: &[FOLLOW, (key::WET_LOAD_DYN, dy(PRESS, 0.2, 1.0, false))],
+        ..BASE
+    },
+    Def {
+        name: "Soaked bristles",
+        group: "Wet and blend",
+        note: "Hairs that soak up the colours under them and drag them out until they run dry",
+        soft: Soft { size: 36.0, hardness: 0.8, flow: 1.0, roundness: 0.5, angle: 90.0, steady: 0.2, ..ROUND },
+        set: &[
+            (key::BRISTLES_ON, 1.0),
+            (key::BRISTLE_COUNT, 60.0),
+            (key::BRISTLE_SIZE, 12.0),
+            (key::BRISTLE_JIT, 60.0),
+            (key::BRISTLE_DRY, 45.0),
+            (key::BRISTLE_SOAK, 1.0),
+            (key::BRISTLE_PICKUP, 20.0),
+            (key::BRISTLE_GREYS, 1.0),
+            (key::BRISTLE_PRESS_INK, 40.0),
+        ],
+        dyns: &[FOLLOW],
         ..BASE
     },
     Def {
@@ -632,6 +654,31 @@ const DEFS: &[Def] = &[
         note: "Small dabs sprayed around the tip: the old Spray tool",
         soft: Soft { size: 40.0, hardness: 1.0, flow: 1.0, spacing: 0.25, steady: 0.1, pressure_size: false, ..ROUND },
         set: &[(key::SPRAY_ON, 1.0), (key::SPRAY_SIZE, 8.0), (key::SPRAY_DENSITY, 12.0), (key::SPRAY_DEV, 50.0)],
+        ..BASE
+    },
+    Def {
+        name: "Particle swarm",
+        group: "Texture and effects",
+        note: "A swarm of fine trails that chase the pen and curl round it",
+        soft: Soft { size: 30.0, hardness: 1.0, flow: 1.0, steady: 0.0, pressure_size: false, ..ROUND },
+        set: &[(key::PARTICLE_ON, 1.0), (key::PARTICLE_COUNT, 40.0), (key::PARTICLE_WEIGHT, 25.0), (key::PARTICLE_ITER, 8.0)],
+        ..BASE
+    },
+    Def {
+        name: "Sketch lines",
+        group: "Sketch",
+        note: "Go over a shape again and fine joining lines hatch it in",
+        soft: Soft { size: 40.0, hardness: 1.0, opacity: 0.8, flow: 0.35, steady: 0.1, pressure_size: false, ..ROUND },
+        set: &[(key::SKETCH_ON, 1.0), (key::SKETCH_DENSITY, 40.0)],
+        dyns: &[(key::FLOW_DYN, dy(PRESS, 0.2, 1.0, false))],
+        ..BASE
+    },
+    Def {
+        name: "Shape fill",
+        group: "Ink",
+        note: "Draw round a shape and it fills in solid as you go",
+        soft: Soft { size: 4.0, hardness: 1.0, flow: 1.0, steady: 0.2, pressure_size: false, ..ROUND },
+        set: &[(key::SHAPE_ON, 1.0)],
         ..BASE
     },
     Def {

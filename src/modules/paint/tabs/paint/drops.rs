@@ -32,7 +32,7 @@ const STRIP_H: f32 = 18.0;
 
 /// The sections in order: name, icon, what it holds, and whether the smooth eraser (which has no shape, colour or
 /// paint of its own) shows it.
-const SECTIONS: [(&str, &str, &str, bool); 12] = [
+const SECTIONS: [(&str, &str, &str, bool); 15] = [
     ("Tip shape", "nib", "The tip's picture, size, roundness and edge", true),
     ("Stroke", "pen", "Opacity, flow, spacing and how the stroke blends", true),
     ("Pressure", "pencil", "What a harder press changes", true),
@@ -43,6 +43,9 @@ const SECTIONS: [(&str, &str, &str, bool); 12] = [
     ("Colour dynamics", "sparkle", "Colour that changes along the stroke", false),
     ("Spray", "scatter", "Small dabs sprayed around the tip", false),
     ("Bristles", "bristles", "A tip of separate hairs, each leaving a line", false),
+    ("Shape fill", "poly", "A stroke that fills the shape it outlines", false),
+    ("Particles", "physics", "A swarm of particles that chase the pen", false),
+    ("Sketch", "wire", "Thin lines that join the pen to what it drew nearby", false),
     ("Edges", "effect", "Watercolour edges", false),
     ("Stabilizer", "curve", "Smooths out a shaky hand", true),
 ];
@@ -225,6 +228,9 @@ impl Paint {
             "Colour dynamics" => &["Color dynamics"],
             "Spray" => &["Spray"],
             "Bristles" => &["Bristles"],
+            "Shape fill" => &["Shape fill"],
+            "Particles" => &["Particles"],
+            "Sketch" => &["Sketch"],
             "Edges" => &["Edges & effects"],
             _ => return,
         };
@@ -295,6 +301,9 @@ impl Paint {
             "Colour dynamics" => table(ui, br, "Color dynamics", &[]),
             "Spray" => table(ui, br, "Spray", &[]),
             "Bristles" => table(ui, br, "Bristles", &[]),
+            "Shape fill" => table(ui, br, "Shape fill", &[]),
+            "Particles" => table(ui, br, "Particles", &[]),
+            "Sketch" => table(ui, br, "Sketch", &[]),
             "Edges" => table(ui, br, "Edges & effects", &[]),
             _ => num(ui, b, key::STABILIZE, "Steady", "Smooths out a shaky hand", 0.0..=95.0),
         }

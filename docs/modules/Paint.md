@@ -14,7 +14,7 @@ Module-scope exceptions (docs/design.md, "Two scopes"):
 - The pixel grid shows from 2x zoom (QA-0161; it was 4x, so the Grid button looked dead at normal zoom) and inks dark on light pixels and light on dark ones.
 - A selection started in any copy of the 3x3 preview belongs to the middle copy; hidden layers take no paint.
 - Brushes panel: the "Tilt" group is named for the pen input, not a kind of brush (QA-0145), so the tilt samples are found in one place.
-- Brush drop-down: a Bristles section (the hair settings), between Spray and Edges. Smear brushes wear the Smudge icon, or Blur when they soften (`tool_icons`).
+- Brush drop-down: a Bristles section (the hair settings), then Shape fill, Particles and Sketch (the other stroke engines, `gfx/brush/engines/`), between Spray and Edges. Smear brushes wear the Smudge icon, or Blur when they soften (`tool_icons`).
 
 Keys (QA-0119; Ctrl+J duplicates the layer, QA-0265): every key except the fixed ones (Ctrl+Z/Y, Ctrl+C/X/V, Esc, Backspace) is an action in `tabs/paint/actions.rs`; the user changes them in More > Keyboard shortcuts (`ui/shortcuts_window.rs`, saved by `ui/keymap.rs`). Tooltips and menu labels must read keys through `actions::tip/keys/menu_label`, never hard-code them.
 

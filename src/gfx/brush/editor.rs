@@ -284,6 +284,31 @@ pub fn table(ui: &mut egui::Ui, brush: &mut Brush, view: View, sec: &str, skip: 
 pub fn needs(id: Key) -> Option<(Key, &'static str)> {
     match id {
         key::GRAIN_TURN => Some((key::GRAIN_MOVING, "Turn on Grain per stamp first: a texture fixed to the canvas cannot turn")),
+        key::SHAPE_SMOOTH | key::SHAPE_SPEED | key::SHAPE_WOBBLE | key::SHAPE_HARD => Some((key::SHAPE_ON, "Turn on Fill the shape first")),
+        key::PARTICLE_COUNT
+        | key::PARTICLE_WEIGHT
+        | key::PARTICLE_DX
+        | key::PARTICLE_DY
+        | key::PARTICLE_GRAVITY
+        | key::PARTICLE_ITER
+        | key::PARTICLE_WIDTH => Some((key::PARTICLE_ON, "Turn on Use particles first")),
+        key::SKETCH_REACH
+        | key::SKETCH_DENSITY
+        | key::SKETCH_WIDTH
+        | key::SKETCH_LINE
+        | key::SKETCH_NEAR_MORE
+        | key::SKETCH_NEAR_DARK
+        | key::SKETCH_RAND_COLOUR
+        | key::SKETCH_RAND_OPACITY => Some((key::SKETCH_ON, "Turn on Use sketch lines first")),
+        key::BRISTLE_COUNT
+        | key::BRISTLE_SIZE
+        | key::BRISTLE_DRY
+        | key::BRISTLE_JIT
+        | key::BRISTLE_PRESS_INK
+        | key::BRISTLE_FADES
+        | key::BRISTLE_GREYS
+        | key::BRISTLE_SOAK
+        | key::BRISTLE_PICKUP => Some((key::BRISTLES_ON, "Turn on Use bristles first")),
         _ => None,
     }
 }

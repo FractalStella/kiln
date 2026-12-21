@@ -1,3 +1,5 @@
+use super::engines::Other;
+use super::engines::bristle::{self, Hairs};
 use super::model::Brush;
 use super::settings::{CSP, DIR, DIST, Dyn, FADE, FUZZ_STROKE, KILN, PC, PRESS, PRESS_IN, PS, RAND, ROT, SPEED, TILT, TIME, WHEEL};
 use super::tips::{Mask, Mips};
@@ -133,7 +135,7 @@ pub fn background(bg: u8, x: f32, y: f32, w: f32, h: f32) -> [f32; 3] {
     }
 }
 
-fn hsv_jitter(c: [f32; 3], dh: f32, ds: f32, dv: f32) -> [f32; 3] {
+pub(super) fn hsv_jitter(c: [f32; 3], dh: f32, ds: f32, dv: f32) -> [f32; 3] {
     let (r, g, b) = (c[0], c[1], c[2]);
     let mx = r.max(g).max(b);
     let mn = r.min(g).min(b);
@@ -183,7 +185,7 @@ fn reversed(d: Dyn, x: f32) -> f32 {
     let x = x.clamp(0.0, 1.0);
     if d.reverse { 1.0 - x } else { x }
 }
-fn dynf(app: u8, d: Dyn, pt: &Pt, r: f32, idx: usize, fade: f32) -> f32 {
+pub(super) fn dynf(app: u8, d: Dyn, pt: &Pt, r: f32, idx: usize, fade: f32) -> f32 {
     let src = sources(app, d);
     let k = |x: f32| d.min + (1.0 - d.min) * reversed(d, x).powf(d.curve.max(0.05));
     let mut v = 1.0;
@@ -281,8 +283,10 @@ pub struct Planner {
     stroke_hsv: [f32; 3],
     stroke_jit: [f32; 3],
     wet: Option<Wet>,
-    /// A bristle brush's hairs, the same for the whole stroke; empty for other brushes.
-    hairs: Vec<Hair>,
+    /// A bristle brush's hairs, the same for the whole stroke; none for other brushes.
+    hairs: Hairs,
+    /// The engine that draws the stroke in place of the stamps (Shape, Particles, Sketch), if one is on.
+    other: Option<Other>,
     /// The stroke's seed, which with a stamp's number picks its rough edge and speckle without drawing a random
     /// number (other brushes keep their stamps).
     seed: u32,
@@ -296,44 +300,8 @@ pub struct Planner {
     reach: f32,
 }
 
-/// One hair of a bristle brush: where it sits in the tip (a unit disc), how wide it is and how long its paint
-/// lasts next to the others, and its own colour jitter.
-#[derive(Clone, Copy, Debug)]
-struct Hair {
-    u: f32,
-    v: f32,
-    width: f32,
-    ink: f32,
-    jit: [f32; 3],
-}
-
-/// The hairs of a bristle brush, spread evenly over the tip (a sunflower spiral) and moved about by Unevenness.
-fn hairs(app: u8, b: &Brush, rng: &mut Rng) -> Vec<Hair> {
-    if app != KILN || !b.on(app, key::BRISTLES_ON) || b.on(app, key::SPRAY_ON) {
-        return vec![];
-    }
-    let n = b.num(app, key::BRISTLE_COUNT).round().clamp(2.0, 200.0) as usize;
-    let jit = b.num(app, key::BRISTLE_JIT) / 100.0;
-    let golden = std::f32::consts::PI * (3.0 - 5f32.sqrt());
-    (0..n)
-        .map(|i| {
-            let r = ((i as f32 + 0.5) / n as f32).sqrt();
-            let a = i as f32 * golden;
-            let push = jit / (n as f32).sqrt();
-            let u = (r * a.cos() + (rng.f() - 0.5) * 2.0 * push).clamp(-1.0, 1.0);
-            let v = (r * a.sin() + (rng.f() - 0.5) * 2.0 * push).clamp(-1.0, 1.0);
-            let width = 1.0 + (rng.f() - 0.5) * jit;
-            let ink = (1.0 + (rng.f() - 0.5) * 1.6 * jit).max(0.1);
-            Hair { u, v, width, ink, jit: [rng.f() - 0.5, rng.f() - 0.5, rng.f() - 0.5] }
-        })
-        .collect()
-}
-
 /// The size, in pixels, at which Auto spacing gives the same gap as plain spacing.
 const AUTO_REF: f32 = 24.0;
-
-/// How far, in brush sizes, a bristle brush's hairs carry paint at Runs dry 1 % (100 % runs dry in about 2).
-const HAIR_REACH: f32 = 60.0;
 
 impl Planner {
     /// `seed` picks the stroke's random numbers: mirrored copies of one stroke share it, so they match.
@@ -346,7 +314,7 @@ impl Planner {
             (rng.f() - 0.5) * (b.num(app, key::PC_STROKE_BRI) - b.num(app, key::PC_STROKE_DARK)) / 100.0,
         ];
         let stroke_jit = [rng.f() - 0.5, rng.f() - 0.5, rng.f() - 0.5];
-        let hairs = hairs(app, b, &mut rng);
+        let hairs = Hairs::new(app, b, &mut || rng.f());
         Planner {
             app,
             rng,
@@ -364,6 +332,7 @@ impl Planner {
             stroke_jit,
             wet: Wet::of(app, b),
             hairs,
+            other: Other::of(app, b, seed),
             seed,
             last_xy: None,
             p_in: 0.0,
@@ -395,6 +364,11 @@ impl Planner {
     /// `under` is the colour already under a point, for brushes that pick up paint.
     pub fn walk(&mut self, b: &Brush, look: &Look, a: Pt, z: Pt, under: &Under, out: &mut Vec<Dab>) {
         let length = (z.x - a.x).hypot(z.y - a.y);
+        if let Some(o) = &mut self.other {
+            o.walk(b, look, self.scale, a, z, out);
+            self.walked += length;
+            return;
+        }
         if length > 1e-4 {
             let heading = (z.y - a.y).atan2(z.x - a.x);
             // A short piece's heading is mostly the hand's shake: it turns the stroke's direction only in part, so a
@@ -488,6 +462,11 @@ impl Planner {
 
     /// One more stamp where the pen rests, without moving along the stroke (Paint: a click held in place).
     pub fn stamp_at(&mut self, b: &Brush, look: &Look, pt: Pt, under: &Under, out: &mut Vec<Dab>) {
+        if let Some(o) = &mut self.other {
+            // Particles keep moving round a resting pen; the other engines draw nothing new.
+            o.walk(b, look, self.scale, pt, pt, out);
+            return;
+        }
         self.stamp(b, look, pt, under, out);
     }
 
@@ -794,26 +773,8 @@ impl Planner {
                     out.push(dab(x + a.cos() * rr, y + a.sin() * rr, (ps * 0.5).max(0.3), pa, g));
                 }
             } else if !self.hairs.is_empty() {
-                let (sin, cos) = ang.sin_cos();
-                let (r, wide) = (s * 0.5, s * b.num(app, key::BRISTLE_SIZE) / 100.0 * 0.5);
-                let dry = b.num(app, key::BRISTLE_DRY) / 100.0;
-                let reach = size * (2.0 + HAIR_REACH * (1.0 - dry) * (1.0 - dry));
-                let jit = b.num(app, key::BRISTLE_JIT) / 100.0;
-                let hsv = [b.num(app, key::HUE_JIT) / 100.0, b.num(app, key::SAT_JIT) / 50.0, b.num(app, key::BRI_JIT) / 50.0];
-                for h in &self.hairs {
-                    // Paint left on this hair: each runs out at its own pace, so the stroke breaks into streaks.
-                    // Squared, so a hair holds its paint for a while and then gives out.
-                    let ink = if dry > 0.0 { 1.0 - (at / (reach * h.ink)).powi(2) } else { 1.0 };
-                    if ink <= 0.0 {
-                        continue;
-                    }
-                    let (u, v) = (h.u * r, h.v * r * round);
-                    let (hx, hy) = (x + u * cos - v * sin, y + u * sin + v * cos);
-                    // Every hair holds a slightly different shade of the paint, more as the hairs are less even.
-                    let shade = hsv_jitter(col, h.jit[0] * hsv[0], h.jit[1] * hsv[1], h.jit[2] * (hsv[2] + 0.25 * jit));
-                    let d = dab(hx, hy, (wide * h.width).max(0.35), ang, g);
-                    out.push(Dab { cap: d.cap * ink, col: shade, ..d });
-                }
+                let st = bristle::Stamp { x, y, s, ang, round, size, at, p: pt.p, col };
+                self.hairs.lay(b, &st, under, &mut |hx, hy, r, a| dab(hx, hy, r, a, g), out);
             } else {
                 out.push(dab(x, y, s * 0.5, ang, g));
             }
