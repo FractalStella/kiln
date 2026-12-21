@@ -72,7 +72,7 @@ fn value_changes_count_as_uses() {
 #[test]
 fn the_users_names_count_under_a_generic_name() {
     // Kiln's wording stays; a name Kiln never wrote (a layer called after the user's scene) does not.
-    assert_eq!(feature_name(None, "Add layer", "Button").as_deref(), Some("Add layer"));
+    assert_eq!(feature_name(None, "Export counts", "Button").as_deref(), Some("Export counts"));
     assert_eq!(feature_name(None, "Background sky over Zorbleton", "Row").as_deref(), Some("Row (your names)"));
     assert_eq!(feature_name(Some("Layer row"), "Background sky over Zorbleton", "Row").as_deref(), Some("Layer row"));
     assert_eq!(feature_name(None, "42", "Button"), None);

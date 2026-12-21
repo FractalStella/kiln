@@ -202,8 +202,7 @@ impl Shell {
             self.usage.confirm_reset = true;
         }
         let busy = crate::ui::files::busy(IMPORT_KEY);
-        if ui
-            .add_enabled_ui(!busy, |ui| theme::btn_icon(ui, "import", theme::GROUP_6, "Add tester files"))
+        if theme::enabled_group(ui, !busy, "Files are being opened", |ui| theme::btn_icon(ui, "import", theme::GROUP_6, "Add tester files"))
             .inner
             .on_hover_text("Open feature usage files that testers exported, to see them together")
             .clicked()
