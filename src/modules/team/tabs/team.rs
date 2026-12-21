@@ -84,7 +84,7 @@ fn heading(ui: &mut egui::Ui, title: &str, link: Option<(&str, &str)>) -> bool {
 
 fn icon_field(ui: &mut egui::Ui, glyph: &str, id: egui::Id, value: &mut String, hint: &str, width: f32) {
     let r = ui.add(
-        egui::TextEdit::singleline(value)
+        crate::theme::kit::TextEdit::singleline(value)
             .id(id)
             .hint_text(hint)
             .margin(egui::Margin { left: 30, right: 8, top: 6, bottom: 6 })
@@ -204,7 +204,8 @@ impl TeamTab {
 }
 
 fn person_row(ui: &mut egui::Ui, m: &Member, selected: bool, you: bool, cards: Option<usize>) -> egui::Response {
-    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), egui::Sense::click());
+    let name = if m.name.trim().is_empty() { "New person" } else { m.name.as_str() };
+    let (r, resp) = crate::theme::kit::hand_drawn_selected(ui, vec2(ui.available_width(), 40.0), egui::Sense::click(), name, selected);
     if selected {
         ui.painter().rect_filled(r, 0.0, theme::SELECTED);
         ui.painter().rect_filled(egui::Rect::from_min_size(r.min, vec2(2.0, r.height())), 0.0, rgb(m.colour));
@@ -433,7 +434,7 @@ impl Tab for TeamTab {
                 ui.horizontal_centered(|ui| {
                     let w = ui.available_width() - theme::size::ROW;
                     let r = ui.add(
-                        egui::TextEdit::singleline(&mut query)
+                        crate::theme::kit::TextEdit::singleline(&mut query)
                             .hint_text("Search people")
                             .margin(egui::Margin { left: 28, right: 8, top: 5, bottom: 5 })
                             .desired_width(w),
@@ -842,7 +843,7 @@ impl Tab for TeamTab {
                                 ui.horizontal(|ui| {
                                     ui.spacing_mut().item_spacing.x = 6.0;
                                     for c in team::COLOURS {
-                                        let (r, resp) = ui.allocate_exact_size(vec2(24.0, 24.0), egui::Sense::click());
+                                        let (r, resp) = crate::theme::kit::hand_drawn(ui, vec2(24.0, 24.0), egui::Sense::click(), "Use this colour");
                                         ui.painter().circle_filled(r.center(), 10.0, rgb(c));
                                         if m.colour == c {
                                             ui.painter().circle_stroke(r.center(), 12.0, egui::Stroke::new(2.0, theme::TEXT));
@@ -856,7 +857,7 @@ impl Tab for TeamTab {
                             });
                             ui.end_row();
                             ui.label(egui::RichText::new("Notes").color(theme::TEXT_SECONDARY));
-                            ui.add(egui::TextEdit::multiline(&mut m.notes).desired_rows(3).desired_width(field_w));
+                            ui.add(crate::theme::kit::TextEdit::multiline(&mut m.notes).desired_rows(3).desired_width(field_w));
                             ui.end_row();
                         });
                         if work.is_some() && !m.name.trim().is_empty() {
