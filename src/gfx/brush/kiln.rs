@@ -129,6 +129,13 @@ const PRESS_TOOTH: (Key, Dyn) = (key::GRAIN_DEPTH_DYN, dy(PRESS, 0.35, 1.0, true
 const DEFS: &[Def] = &[
     // Sketch
     Def {
+        name: "Quick round",
+        group: "Sketch",
+        note: "A fast, soft round brush for quick sketches: small spacing, pressure still sets the size",
+        soft: Soft { size: 10.0, hardness: 0.6, opacity: 1.0, flow: 1.0, spacing: 0.15, steady: 0.1, ..ROUND },
+        ..BASE
+    },
+    Def {
         name: "Hard pencil",
         group: "Sketch",
         note: "Light, thin lines with the tooth of the paper",
