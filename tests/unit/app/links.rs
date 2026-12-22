@@ -7,11 +7,10 @@ const TAB_NAMES: &[(&str, &[&str])] = &[
     ("texture", &["Generate", "Patterns", "Anim nodes", "Shaders"]),
     ("audio", &["Sound bank", "Sound FX"]),
     ("assets", &["Library module"]),
-    ("ui", &["UI design"]),
 ];
 
 fn hidden_names() -> Vec<&'static str> {
-    let mut names: Vec<&str> = HIDDEN.iter().filter_map(|id| module(id)).map(|m| m.title).filter(|t| *t != "UI").collect();
+    let mut names: Vec<&str> = HIDDEN.iter().filter_map(|id| module(id)).map(|m| m.title).collect();
     names.extend(TAB_NAMES.iter().filter(|(id, _)| hidden(id)).flat_map(|(_, n)| n.iter().copied()));
     names
 }
