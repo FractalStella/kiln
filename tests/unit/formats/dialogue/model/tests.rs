@@ -78,7 +78,7 @@ fn kdlg_shape() {
 fn layout_places_columns() {
     let mut d = sample();
     let g = &mut d.graphs[0];
-    auto_layout(g, &|_| 100.0);
+    auto_layout(g, &|_| (244.0, 100.0));
     let s = g.node(&g.start.clone()).unwrap();
     assert_eq!((s.x, s.y), (40.0, 40.0));
     let l = g.node(&s.next).unwrap();
