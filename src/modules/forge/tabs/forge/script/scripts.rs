@@ -223,14 +223,15 @@ pub(super) fn new_script_window(
     ctx: &egui::Context,
     dir: &Path,
     name: &mut String,
-    attach: &mut Option<(String, String)>,
+    attach: Option<&(String, String)>,
+    detached: &mut bool,
     kind: &mut u8,
     template: &mut u8,
     project: &Path,
     acts: &mut Vec<Act>,
 ) -> bool {
     let mut close: bool = false;
-    egui::Window::new("Add a script").collapsible(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).default_width(560.0).show(ctx, |ui| { theme::dialog_look(ui); ui.set_width(560.0f32.min(ctx.content_rect().width() - 60.0));
+    egui::Window::new("Add a script").collapsible(false).anchor(Align2::CENTER_TOP, [0.0, 72.0]).default_width(560.0).show(ctx, |ui| { theme::dialog_look(ui); ui.set_width(560.0f32.min(ctx.content_rect().width() - 60.0));
         ui.label(RichText::new("Name").color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
         let name_box = ui.add(crate::theme::kit::TextEdit::singleline(name).hint_text("mover").desired_width(f32::INFINITY));
         theme::autofocus(&name_box);
@@ -240,13 +241,13 @@ pub(super) fn new_script_window(
         let mut languages: Vec<(u8, &str, &str)> = LANGUAGES.to_vec();
         if sharp_ready { languages.push((SHARP, "C#", "Real C#, with completion and error checking as you type. Desktop only: C# games cannot be exported to the web.")); }
         else if *kind == SHARP { *kind = LANGUAGES[0].0; }
-        let last = last_language();
-        languages.sort_by_key(|l| l.0 != last);
-        let items: Vec<crate::theme::kit::Tile> = languages.iter().map(|(_, label, blurb)| crate::theme::kit::Tile { title: label, about: "", icon: "text", ink: theme::ACCENT,  tip: blurb }).collect();
-        let current: Option<usize> = languages.iter().position(|(value, _, _)| value == kind);
-        if let Some(i) = crate::theme::kit::tiles(ui, 190.0, &items, current) { *kind = languages[i].0; }
+        let shown_language = languages.iter().find(|l| l.0 == *kind).map_or("", |l| l.1);
+        crate::theme::kit::ComboBox::from_id_salt("script_language").selected_text(shown_language).width(220.0).show_ui(ui, |ui| {
+            for (value, label, blurb) in &languages {
+                crate::theme::kit::selectable_value(ui, kind, *value, *label).on_hover_text(*blurb);
+            }
+        });
         if *kind == SHARP && !matches!(*template, 0 | 1 | 3) { *template = 1; }
-        if let Some(i) = current { ui.label(RichText::new(languages[i].2).color(theme::TEXT_MUTED).size(crate::theme::text::BODY)); }
         ui.add_space(6.0);
         ui.label(RichText::new("Start from").color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
         ui.horizontal_wrapped(|ui| {
@@ -256,16 +257,6 @@ pub(super) fn new_script_window(
             }
         });
         ui.label(RichText::new(TEMPLATES[(*template as usize).min(TEMPLATES.len() - 1)].1).color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
-        {
-            let base: &str = attach.as_ref().map_or("Node", |entry| entry.1.as_str());
-            let shown: String = if *kind == SHARP { let class = crate::csharp::identifier(name); super::csharp_ui::preview(if name.trim().is_empty() { "Mover" } else { &class }, base, *template) } else { let stem = safe_stem(name); script_text(base, *template, *kind, &crate::ember::names::to_pascal(if stem.is_empty() { "mover" } else { &stem })) };
-            ui.add_space(4.0);
-            ui.label(RichText::new("What you get").color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
-            egui::Frame::NONE.fill(theme::BACKGROUND).stroke(egui::Stroke::new(1.0, theme::CONTROL)).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
-                egui::ScrollArea::both().id_salt("script_preview").max_height(190.0).min_scrolled_height(190.0).auto_shrink([false, false]).show(ui, |ui| { ui.add(egui::Label::new(RichText::new(shown.trim_end()).monospace().size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY)).extend()); });
-            });
-            if *kind == SHARP { ui.add(egui::Label::new(RichText::new("\"partial\" has to stay: Godot writes the other half of the class itself, for signals and exported values. Without it the game does not build.").color(theme::TEXT_MUTED).size(crate::theme::text::BODY)).wrap()); }
-        }
         let stem: String = safe_stem(name);
         let extension: &str = if *kind == SHARP { "cs" } else if *kind == 0 { "gd" } else { "kn" };
         let stem: String = if *kind == SHARP && !stem.is_empty() { crate::csharp::identifier(name) } else { stem };
@@ -273,26 +264,41 @@ pub(super) fn new_script_window(
         let clash: bool = !stem.is_empty() && (dir.join(format!("{stem}.{extension}")).exists() || dir.join(format!("{stem}.gd")).exists());
         ui.add_space(4.0);
         ui.label(RichText::new(if stem.is_empty() { "Saved in the project.".to_string() } else { format!("It will be saved as {relative}") }).color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
-        let mut loose = false;
-        if let Some((part, class)) = attach.as_ref() {
-            ui.horizontal_wrapped(|ui| { ui.label(RichText::new(format!("It will be attached to {} ({})", if part == "." { "the scene root" } else { part.as_str() }, kinds::label(class))).color(theme::ACCENT).size(crate::theme::text::BODY)); if crate::theme::kit::small_button(ui, "Don't attach").clicked() { loose = true; } });
+        let target: Option<(String, String)> = attach.filter(|_| !*detached).cloned();
+        if let Some((part, class)) = attach {
+            let node = if part == "." { "the scene root" } else { part.as_str() };
+            let mut on = !*detached;
+            crate::theme::kit::checkbox(ui, &mut on, format!("Attach to {node} ({})", kinds::label(class)));
+            *detached = !on;
         }
         if clash {
             ui.label(RichText::new("A script with that name already exists.").color(crate::theme::DANGER));
         }
-        if loose { *attach = None; }
+        let open_id = egui::Id::unique("script_preview_open");
+        let open: bool = ui.data(|d| d.get_temp(open_id)).unwrap_or(false);
+        if theme::disclosure(ui, open, RichText::new("Preview").color(theme::TEXT_SECONDARY)).clicked() {
+            ui.data_mut(|d| d.insert_temp(open_id, !open));
+        }
+        if open {
+            let base: &str = target.as_ref().map_or("Node", |entry| entry.1.as_str());
+            let shown: String = if *kind == SHARP { let class = crate::csharp::identifier(name); super::csharp_ui::preview(if name.trim().is_empty() { "Mover" } else { &class }, base, *template) } else { let stem = safe_stem(name); script_text(base, *template, *kind, &crate::ember::names::to_pascal(if stem.is_empty() { "mover" } else { &stem })) };
+            egui::Frame::NONE.fill(theme::BACKGROUND).stroke(egui::Stroke::new(1.0, theme::CONTROL)).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
+                egui::ScrollArea::both().id_salt("script_preview").max_height(190.0).min_scrolled_height(190.0).auto_shrink([false, false]).show(ui, |ui| { ui.add(egui::Label::new(RichText::new(shown.trim_end()).monospace().size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY)).extend()); });
+            });
+            if *kind == SHARP { ui.add(egui::Label::new(RichText::new("\"partial\" has to stay: Godot writes the other half of the class itself, for signals and exported values. Without it the game does not build.").color(theme::TEXT_MUTED).size(crate::theme::text::BODY)).wrap()); }
+        }
         ui.add_space(8.0);
         let enter: bool = theme::enter_ctx(ctx) && !stem.is_empty() && !clash;
         if theme::esc_pressed(ctx) { close = true; }
         theme::row(ui, |ui| {
             crate::theme::enabled_group(ui, !stem.is_empty() && !clash, "Type a name that is not taken", |ui| {
                 if theme::primary_button(ui, "", "Create", "Create the file and open it (Enter)").clicked() || enter {
-                    let base: String = attach.as_ref().map(|entry| entry.1.clone()).unwrap_or_else(|| "Node".into());
+                    let base: String = target.as_ref().map(|entry| entry.1.clone()).unwrap_or_else(|| "Node".into());
                     let made = if *kind == SHARP { super::csharp_ui::add_script(project, dir, name, *template, &base).map(|source| (source.clone(), source)) } else { create_script(dir, name, *kind, *template, &base) };
                     match made {
                         Ok((source, runtime)) => {
                             remember_language(*kind);
-                            if let Some((part, _)) = attach.as_ref() {
+                            if let Some((part, _)) = target.as_ref() {
                                 acts.push(Act::Select(part.clone()));
                                 acts.push(Act::SetProp("script".into(), res_path(project, &runtime)));
                             }
@@ -337,7 +343,8 @@ impl Engine {
             })
             .unwrap_or_else(|| "new_script".into());
         let template: u8 = if attach.is_some() { 1 } else { 0 };
-        self.dlg = Some(Dlg::NewScript { dir: self.scripts_dir(), name: stem, attach, kind: self.project_language(), template });
+        self.dlg =
+            Some(Dlg::NewScript { dir: self.scripts_dir(), name: stem, attach, detached: false, kind: self.project_language(), template });
     }
 
     /// The language New script starts on: the one the game already uses, as the top bar shows it.
