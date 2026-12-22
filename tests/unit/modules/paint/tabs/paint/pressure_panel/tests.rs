@@ -1,4 +1,5 @@
 use super::*;
+use crate::gfx::brush::settings::find;
 use crate::gfx::brush::settings::key;
 
 #[test]
